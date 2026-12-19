@@ -496,7 +496,10 @@ byte UMS_LoadByte(string key) { return UMS_LoadInt(key); }
 void UMS_SaveText(string key,text value) {
     if (ums_saving) {
         BankValueSetFromText(ums_src,ums_sec,"NameT"+key,value);
-        if (!BankKeyExists(ums_src,ums_sec,"NameT"+key)) { ums_writeFailed=true; }
+        if (!ums_writeFailed && !BankKeyExists(ums_src,ums_sec,"NameT"+key)) {
+            ums_error="Missing localized text key NameT"+key;
+            ums_writeFailed=true;
+        }
     }
 }
 // Return an empty label when no text was recorded.

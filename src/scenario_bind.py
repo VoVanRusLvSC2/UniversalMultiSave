@@ -1,4 +1,4 @@
-"""UMS 0.21. Expand a clean components map or generate a standalone Galaxy adapter."""
+"""UMS 0.22. Expand a clean components map or generate a standalone Galaxy adapter."""
 import argparse
 import hashlib
 import re
@@ -7,6 +7,70 @@ import tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+
+PLAYER_SLOTS=range(1,16)
+
+def bank_names(map_id):
+    """Match ums_bankFile byte for byte. SC2 preloads require literal names."""
+    if not re.fullmatch(r'[A-Za-z0-9_]{1,48}',map_id):
+        raise ValueError('Choose a literal map ID of 1–48 letters, digits or underscores.')
+    base='UMS'+map_id.replace('0','00').replace('_','0X')
+    return base+'A',base+'B'
+
+def register_banks(root,map_id):
+    """Replace only UMS-owned preloads. Preserve campaign-specific banks."""
+    names=bank_names(map_id)
+    for entry in list(root.findall('Bank')):
+        if entry.get('Name') in (*names,'UniversalMultiSave','UniversalMultiSaveB'):
+            root.remove(entry)
+    for slot in PLAYER_SLOTS:
+        for name in names:
+            ET.SubElement(root,'Bank',Name=name,Player=str(slot))
+
+def literal_preloads(root,trigger,load,map_id):
+    """Create an editable map-owned preload helper so saving in SC2 preserves BankList."""
+    names=bank_names(map_id)
+    # Maps such as the demo may already preload all slots directly in this trigger.
+    nodes={e.get('Id'):e for e in root.findall('Element') if e.get('Type') in ('Param','FunctionCall')}
+    existing=[]
+    for action in trigger.findall('Action'):
+        call=nodes.get(action.get('Id'))
+        if call is None or call.find("FunctionDef[@Library='Ntve'][@Id='7D278C76']") is None: continue
+        args=call.findall('Parameter')
+        if len(args)!=2 or any(a.get('Id') not in nodes for a in args): continue
+        name,slot=(nodes[a.get('Id')].findtext('Value') for a in args)
+        if name in names and slot and slot.isdigit(): existing.append((name,int(slot)))
+    required={(name,p) for name in names for p in PLAYER_SLOTS}
+    if set(existing)==required and len(existing)==len(required): return
+    if existing: raise ValueError('Remove partial or duplicate map bank preloads before generating the copy.')
+    helper='AB220000'
+    used={e.get('Id') for e in root.findall('Element')}
+    serial=0
+    def add(kind):
+        nonlocal serial
+        uid=f'{0xAB220000+serial:08X}'
+        serial+=1
+        if uid in used:
+            raise ValueError('Preload ID collision. Start from the original map.')
+        return ET.SubElement(root,'Element',Type=kind,Id=uid)
+    fn=add('FunctionDef')
+    ET.SubElement(fn,'Identifier').text='UMSMapBanks'
+    ET.SubElement(fn,'FlagAction')
+    root.find('Root').insert(0,ET.Element('Item',Type='FunctionDef',Id=helper))
+    for name in names:
+        for slot in PLAYER_SLOTS:
+            call=add('FunctionCall')
+            ET.SubElement(fn,'FunctionCall',Type='FunctionCall',Id=call.get('Id'))
+            ET.SubElement(call,'FunctionDef',Type='FunctionDef',Library='Ntve',Id='7D278C76')
+            for key,kind,value in [('437A2BAF','string',name),('6B3940B7','int',str(slot))]:
+                arg=add('Param')
+                ET.SubElement(call,'Parameter',Type='Param',Id=arg.get('Id'))
+                ET.SubElement(arg,'ParameterDef',Type='ParamDef',Library='Ntve',Id=key)
+                ET.SubElement(arg,'Value').text=value
+                ET.SubElement(arg,'ValueType',Type=kind)
+    call=add('FunctionCall')
+    ET.SubElement(call,'FunctionDef',Type='FunctionDef',Id=helper)
+    trigger.insert(list(trigger).index(load),ET.Element('Action',Type='FunctionCall',Id=call.get('Id')))
 
 TOKEN = re.compile(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"', re.S)
 PATH = r'gv_\w+(?:\.\w+|\[[^\n;\]]*\])*'
@@ -1502,7 +1566,8 @@ void UMSW_Install() {
     UMS_OnLoaded(TriggerCreate("UMSW_Launch"));
 """.replace('@schema',digest))
     for owner,(name,worker,count,counts) in workers.items():
-        lines.append(f'    uwMap[{owner}]={name}; uwLimit[{owner}]={count};')
+        init='' if name==f'uwMap[{owner}]' else f'uwMap[{owner}]={name}; '
+        lines.append(f'    {init}uwLimit[{owner}]={count};')
     lines+=['}',*(value[1] for value in workers.values())]
     report='DataTableSetString(true,"UMS.WaitReport","Expanded waits    "+IntToString(uwStarted)+" / "+IntToString(uwRestored)+"     Skipped sites    '+str(skipped)+'     Issues    "+IntToString(uwOverflow));'
     if any('uwFilm[uwSlot]' in entry[1] for entry in workers.values()):
@@ -1551,6 +1616,116 @@ bool UMSW_Guard(fixed delay,int clock) {
 }
 """
 
+def delayed_library_entries(root,code,next_owner):
+    """Move a single initial game delay to a map worker. Keep the original GUI tail."""
+    mask=clean(code)
+    changes=[]
+    extra=[]
+    for lib in root.findall('Library'):
+        prefix='lib'+lib.get('Id','')+'_gt_'
+        if lib.find('Root') is None or lib.get('Id')=='A55E0401': continue
+        names=re.findall(r'^trigger\s+('+re.escape(prefix)+r'\w+)\s*;',mask,re.M)
+        nodes=gui_order(lib)
+        if len(names)!=len(nodes): continue
+        calls={e.get('Id'):e for e in lib.findall("Element[@Type='FunctionCall']")}
+        moved=False
+        for name,node in zip(names,nodes):
+            event=node.find('Event')
+            action=node.find('Action')
+            if event is None or action is None or len(node.findall('Event'))!=1 or node.find('Condition') is not None: continue
+            if len(node.findall('Action'))<2 or node.find('InitiallyOff') is not None: continue
+            if any(ref.get('Id') not in calls or calls[ref.get('Id')].find(
+                    f"FunctionDef[@Library='Ntve'][@Id='{fid}']") is None
+                   for ref,fid in [(event,'00000120'),(action,'00000242')]): continue
+            # Declaration, creation and MapInit must be the only references to this handler.
+            if len(re.findall(r'\b'+name+r'\b',mask))!=3: continue
+            body=re.search(r'^bool '+name+r'_Func\s*\(bool testConds,\s*bool runActions\)\s*\{(.*?)^\}',mask,re.M|re.S)
+            start=re.search(r'(?m)^[ \t]*TriggerAddEventMapInit\('+name+r'\);',mask)
+            if not body or not start or len(re.findall(r'\bWait\s*\(',body[1]))!=1: continue
+            gate=re.search(r'if\s*\(!runActions\)\s*\{\s*return true;\s*\}\s*(Wait\((\d+(?:\.\d+)?),\s*c_timeGame\);)',body[1])
+            if not gate or re.search(r'\bEvent\w+\(',body[1]): continue
+            owner=next_owner+len(extra)
+            if owner>512: break
+            # The saved timer is map-owned. The library never calls a later map definition.
+            text=('// Actions\n    if (!runActions) { return true; }\n    '+gate[1]+
+                  '\n    if (TriggerIsEnabled('+name+')) {\n        TriggerExecute('+name+',false,true);\n    }\n    return true;')
+            worker,num,counts=wait_worker(f'uwMap[{owner}]',text,owner)
+            changes.extend([(start.start(),start.end()),(body.start(1)+gate.start(1),body.start(1)+gate.end(1))])
+            node.remove(event)
+            node.remove(action)
+            moved=True
+            extra.append((owner,name,worker,num,counts))
+        if moved: prune_actions(lib)
+    for a,b in sorted(changes,reverse=True): code=code[:a]+code[b:]
+    return code,extra
+
+def helper_entries(root,code,helpers,next_owner):
+    """Give an otherwise uncalled GUI action a real continuation for later direct use."""
+    functions=[]
+    def visit(parent):
+        for ref in parent.findall('Item'):
+            kind=ref.get('Type')
+            if kind not in ('Category','FunctionDef'): continue
+            node=root.find(f"Element[@Type='{kind}'][@Id='{ref.get('Id')}']")
+            if node is None or node.find('Disabled') is not None: continue
+            if kind=='Category': visit(node)
+            elif node.findtext('Identifier')!='UMSMapBanks': functions.append(node)
+    visit(root.find('Root'))
+    mask=clean(code)
+    definitions=list(re.finditer(r'^(\w+) (gf_\w+)\s*\(([^;\n]*)\)\s*\{(.*?)^\}',mask,re.M|re.S))
+    if len(definitions)!=len(functions): return code,[]
+    extra=[]
+    edits=[]
+    defaults={'int':'0','bool':'false','string':'""','fixed':'0.0','point':'null','unit':'null','unitgroup':'null','playergroup':'null','byte':'0'}
+    for node,m in zip(functions,definitions):
+        kind,name,signature,body=m.groups()
+        if name not in helpers or kind!='void' or node.find('FlagAction') is None: continue
+        # Reachable helpers are handled by inline expansion at each supported caller.
+        if len(re.findall(r'\b'+name+r'\s*\(',mask))!=2 or not re.search(r'void\s+'+name+r'\s*\([^;{}]*\);',mask[:m.start()]): continue
+        if re.search(r'\b(?:Event\w+|TriggerExecute|TriggerGetCurrent|gf_\w+)\s*\(',body): continue
+        params=re.findall(r'\b(\w+)\s+(lp_\w+)\b',signature)
+        if len(params)!=len(node.findall('Parameter')) or any(t not in defaults for t,_ in params): continue
+        original=node.findall('FunctionCall')
+        waits=sum(root.find(f"Element[@Type='FunctionCall'][@Id='{ref.get('Id')}']/FunctionDef[@Library='Ntve'][@Id='00000242']") is not None for ref in original)
+        if waits==0 or waits!=len(re.findall(r'\bWait\s*\(',body)): continue
+        owner=next_owner+len(extra)
+        if owner>512: break
+        argnames=[f'uwArg{i}' for i in range(len(params))]
+        declaration=','.join(t+' '+v for (t,_),v in zip(params,argnames))
+        invoke=f'UMSW_Run{owner}('+','.join(v for _,v in params)+');'
+        entry='// Actions\n    if (!runActions) { return true; }\n    '+name+'('+','.join(argnames)+');\n    return true;'
+        try:
+            flat,_=flatten_calls(entry,helpers)
+            worker,num,counts=wait_worker('TriggerGetCurrent()',flat,owner)
+        except (ValueError,RecursionError): continue
+        if num!=waits or len(worker.encode('utf8'))>MAX_WORKER_BYTES: continue
+        worker=worker.replace(f'bool UMSW_Run{owner}()',f'bool UMSW_Run{owner}({declaration})')
+        # Never schedule the helper on a fresh game. Its entry is for an existing saved frame.
+        uid=f'{0xAB225000+owner:08X}'
+        if root.find(f"Element[@Id='{uid}']") is not None: raise ValueError('Helper ID collision')
+        for ref in original: node.remove(ref)
+        ET.SubElement(node,'FunctionCall',Type='FunctionCall',Id=uid)
+        call=ET.SubElement(root,'Element',Type='FunctionCall',Id=uid)
+        ET.SubElement(call,'FunctionDef',Type='FunctionDef',Library='Ntve',Id='00000123')
+        ET.SubElement(call,'ScriptCode').text=block(invoke)
+        edits.extend([(m.start(),m.start(),f'bool UMSW_Run{owner}({declaration});\n'),(m.start(4),m.end(4),'\n    '+invoke+'\n')])
+        extra.append((owner,name,worker,num,counts,','.join(defaults[t] for t,_ in params)))
+    for a,b,text in sorted(edits,reverse=True): code=code[:a]+text+code[b:]
+    return code,extra
+
+def extra_entries(workers,entries,report):
+    """Bind synthetic resume handles. Map-init continuations also start once on install."""
+    install=[]
+    callbacks=[]
+    for owner,name,worker,n,counts,*args in entries:
+        fn=f'UMSW_Entry{owner}'
+        workers[owner]=(f'uwMap[{owner}]',worker,n,counts)
+        install.append(f'    uwMap[{owner}]=TriggerCreate("{fn}");')
+        callbacks.append(f'// Resume {name} through its saved worker.\nbool {fn}(bool testConds,bool runActions) {{\n    if (!runActions) {{ return true; }}\n    return UMSW_Run{owner}({args[0] if args else ""});\n}}')
+        if not args:install.append(f'    TriggerExecute(uwMap[{owner}],false,false);')
+        report.append(('HelperWait' if args else 'LibraryInitWait')+f'\t{n}\t{name}')
+    return install,callbacks
+
 def expand_waits(root,code,cinema=False):
     """Replace supported trigger actions only in the generated components copy."""
     pin_fields(root,code)
@@ -1561,6 +1736,8 @@ def expand_waits(root,code,cinema=False):
     if len(names)>512: raise ValueError('Expanded supports 512 map triggers.')
     nodes=dict(zip(names,order))
     helpers=helper_graph(code)
+    code,library=delayed_library_entries(root,code,len(names)+1)
+    code,standalone=helper_entries(root,code,helpers,len(names)+len(library)+1)
     workers={}
     specialized=set()
     guarded=0
@@ -1643,8 +1820,12 @@ def expand_waits(root,code,cinema=False):
         if n:
             skipped+=n
             report.append(f'LibraryWait\t{n}\t{lib[1]} (outside map triggers)')
+    install,callbacks=extra_entries(workers,library+standalone,report)
     if not workers and not guarded: return code,'','\n'.join(report)+'\n'
     runtime=frame_io(workers,skipped)+(GUARD_RUNTIME if guarded else '')
+    if install:
+        runtime=runtime.replace('void UMSW_Install() {','void UMSW_Install() {\n'+'\n'.join(install))
+        runtime+='\n'+'\n'.join(callbacks)
     return code,runtime,'\n'.join(report)+'\n'
 
 def prune_actions(root):
@@ -1656,7 +1837,7 @@ def prune_actions(root):
     while pending:
         parent=pending.pop()
         for ref in parent.iter():
-            if ref is parent or ref.get('Library'): continue
+            if ref is parent or (ref.get('Library') and ref.get('Library')!=root.get('Id')): continue
             key=(ref.get('Type'),ref.get('Id'))
             if key[0] in ephemeral and key in nodes and key not in used:
                 used.add(key)
@@ -1824,7 +2005,7 @@ void UMSE_IO(bool save) {
 """+'\n'.join(io)+'\n}\n'
     return code,definitions,'\n'.join(report)+'\n'
 
-def expand(source,target,dialogs=(),controls=(),verify=None,keep=False,expanded=False):
+def expand(source,target,dialogs=(),controls=(),verify=None,keep=False,expanded=False,banks_only=False):
     """Install both editable GUI definitions and matching runtime code atomically."""
     source=source.resolve()
     target=target.resolve()
@@ -1845,6 +2026,22 @@ def expand(source,target,dialogs=(),controls=(),verify=None,keep=False,expanded=
         raise ValueError('Expected one direct GUI load_UMS action in a map trigger. Save and export again.')
     if any(e.get('Id') in ('AB170000','AB170001') for e in root.iter()):
         raise ValueError('Adapter already present or ID collision.')
+    match=re.search(init,clean(code),re.M)
+    call_text=code[match.start():match.end()]
+    map_literal=re.search(r'LoadUMS\s*\(\s*"([a-zA-Z0-9_]{1,48})"\s*,',call_text)
+    if not map_literal:
+        raise ValueError('Set a literal map ID in load_UMS so the editor can preload both files.')
+    map_id=map_literal[1]
+    trigger,load=actions[0]
+    call=root.find(f"Element[@Type='FunctionCall'][@Id='{load.get('Id')}']")
+    param=call.find('Parameter')
+    if param is None or root.findtext(f"Element[@Type='Param'][@Id='{param.get('Id')}']/Value")!=map_id:
+        raise ValueError('GUI map ID differs from MapScript. Save the original in the editor again.')
+    literal_preloads(root,trigger,load,map_id)
+    bank_review='MapBanks\t'+map_id+'\t'+' '.join(bank_names(map_id))+'\n'
+    if banks_only:
+        write_copy(source,target,root,code,map_id,bank_review,False)
+        return
     if keep:
         code=retain(root,code)
     # Only instrument native calls present in editable map-level custom code.
@@ -1917,6 +2114,11 @@ def expand(source,target,dialogs=(),controls=(),verify=None,keep=False,expanded=
     code=code[:at]+adapter+'\n'+code[at:]
     if expanded or films:
         review+=f'Cleanup\tDetached GUI nodes\t{prune_actions(root)}\n'
+    write_copy(source,target,root,code,map_id,bank_review+review,True)
+
+def write_copy(source,target,root,code,map_id,review,has_adapter):
+    """Publish the components folder only after all XML and scripts were written."""
+    report=target.with_suffix('.tsv')
     target.parent.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(dir=target.parent) as temp:
         out=Path(temp)/target.name
@@ -1924,10 +2126,7 @@ def expand(source,target,dialogs=(),controls=(),verify=None,keep=False,expanded=
         # Standalone installation. Preserve every bank owned by the map itself.
         banks=out/'BankList.xml'
         bank_root=ET.parse(banks).getroot() if banks.exists() else ET.Element('BankList')
-        for bank_name in ('UniversalMultiSave','UniversalMultiSaveB'):
-            for slot in range(1,16):
-                if bank_root.find(f"Bank[@Name='{bank_name}'][@Player='{slot}']") is None:
-                    ET.SubElement(bank_root,'Bank',Name=bank_name,Player=str(slot))
+        register_banks(bank_root,map_id)
         ET.indent(bank_root,space='    ')
         ET.ElementTree(bank_root).write(banks,encoding='utf-8',xml_declaration=True)
         ET.indent(root,space='    ')
@@ -1935,7 +2134,9 @@ def expand(source,target,dialogs=(),controls=(),verify=None,keep=False,expanded=
         (out/'MapScript.galaxy').write_text(code,'utf8')
         for loc in out.glob('*.SC2Data/LocalizedData/TriggerStrings.txt'):
             with loc.open('a',encoding='utf8') as f:
-                f.write('\nCustomScript/Name/AB170000=UMS - Automatic bindings\n')
+                if root.find("Element[@Type='FunctionDef'][@Id='AB220000']") is not None:
+                    f.write('\nFunctionDef/Name/AB220000=UMS - Preload map banks\nFunctionDef/Grammar/AB220000=Preload banks for '+map_id+'\n')
+                if has_adapter: f.write('CustomScript/Name/AB170000=UMS - Automatic bindings\n')
         out.rename(target)
     report.write_text(review,'utf-8-sig')
     print(target,report,sep='\n')
@@ -1949,13 +2150,16 @@ if __name__=='__main__':
     parser.add_argument('--verify-export',type=Path)
     parser.add_argument('--retain-ui',action='store_true',help='Hide standard GUI dialogs instead of destroying them')
     parser.add_argument('--expanded',action='store_true',help='Compile supported trigger waits into resumable actions')
+    parser.add_argument('--banks-only',action='store_true',help='Install just the literal bank preloads for this map ID')
     args=parser.parse_args()
+    if args.banks_only and (args.source.suffix.lower()=='.galaxy' or args.expanded or args.retain_ui or args.verify_export or args.dialog or args.control):
+        parser.error('--banks-only requires a components folder without scenario options')
     try:
         if args.source.suffix.lower()=='.galaxy':
             if args.retain_ui or args.expanded: parser.error('Expanded and UI retention require components')
             bind(args.source,args.destination or args.source.with_name('Scenario.galaxy'),args.dialog,args.control,args.verify_export)
         else:
             expand(args.source,args.destination or args.source.with_name(args.source.stem+'_UMS.SC2Map'),
-                   args.dialog,args.control,args.verify_export,args.retain_ui,args.expanded)
+                   args.dialog,args.control,args.verify_export,args.retain_ui,args.expanded,args.banks_only)
     except (OSError,ValueError,ET.ParseError) as error:
         parser.error(str(error))

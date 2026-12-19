@@ -1,4 +1,4 @@
-// Exercise format 6 unit records using the actual Galaxy readers.
+// Exercise format 7 unit records using the actual Galaxy readers.
 import fs from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
@@ -6,7 +6,7 @@ const core=fs.readFileSync('Core.galaxy','utf8');
 const bank=fs.readFileSync('Bank.galaxy','utf8');
 const db={},dict={};
 const api={
- ums_num:String,ums_dictSize:0,ums_src:db,ums_sec:'work',ums_writeFailed:false,
+ ums_num:String,ums_size:806,ums_number:Number,ums_unitPage:"",ums_dictSize:0,ums_src:db,ums_sec:'work',ums_writeFailed:false,
  StringWord:(s,i)=>s.split(' ')[i-1]??'',StringLength:s=>s.length,
  StringFind:(s,v)=>s.indexOf(v)+1,StringSub:(s,a,b)=>s.slice(a-1,b),
  DataTableValueExists:(_,k)=>k in dict,DataTableSetInt:(_,k,v)=>dict[k]=v,
@@ -23,15 +23,31 @@ for(const [src,fn] of [[core,'ums_get'],[core,'ums_put'],[core,'ums_packUnit'],[
  const code=src.slice(start,src.indexOf('\n}',start)+2)
     .replace(/^ (\w+)\(([^)]*)\)/,(_,n,a)=>'function '+n+'('+a.replace(/\w+ (\w+)/g,'$1') +')')
     .replace(/^    (int|bool|string) /gm,'    let ');
- vm.runInNewContext(code,api);
+ vm.runInNewContext(code.replaceAll('row/4','Math.trunc(row/4)'),api);
 }
+const filename=core.match(/^string ums_bankFile\([^]*?^}/m)[0]
+ .replace('string ums_bankFile(string mapId,string suffix)','function ums_bankFile(mapId,suffix)')
+ .replace(/^    (int|string) /gm,'    let ');
+vm.runInNewContext(filename,api);
+assert.equal(api.ums_bankFile('KSP3_71_E22','A'),'UMSKSP30X710XE22A');
+assert.equal(api.ums_bankFile('KSP3_71_E22','B'),'UMSKSP30X710XE22B');
+const ids=['Alpha','Beta','Map_1','Map0X1','A__','0X0X','A0X0X','KSP3_71_E22'];
+assert.equal(new Set(ids.flatMap(n=>['A','B'].map(b=>api.ums_bankFile(n,b)))).size,2*ids.length);
+console.log('PASS isolated file pairs and escaped 0X map IDs');
 const base='Marine 1 4 5 0 0 0 45 0 0 0 0 0 0 0 -1 45 0 0';
 const detail='39 0 0 0 0 0 0 0';
 for(let i=1;i<=806;i++){
  api.ums_packUnit(String(i),base+'|'+i+' Marine_1_4 5|'+detail+'|0|0');
 }
 assert.equal(api.ums_writeFailed,false);
-assert.equal(Object.keys(db.work).length,807);
+assert.equal(Object.keys(db.work).length,203);
+assert.equal(db.work.page201.split('~').length,2);
+assert.equal(api.ums_unitField('807',0),'');
+const page=db.work.page0;
+db.work.page0=page.split('~').slice(0,3).join('~');
+assert.equal(api.ums_record('4'),'');
+db.work.page0=page;
+console.log('PASS final partial page and truncated page rejection');
 for(const i of [1,723,726,806]){
  assert.equal(api.ums_record(String(i)),base);
  assert.equal(api.ums_unitField(String(i),1,'identity'),i+' Marine_1_4 5');
@@ -41,13 +57,22 @@ for(const i of [1,723,726,806]){
 db.work.u807=base;
 db.work.identity807='legacy';
 assert.equal(api.ums_unitField('807',1),'');
-assert.equal(api.ums_copy({limit:750},'s'),false);
+assert.equal(api.ums_copy({limit:190},'s'),false);
 const target={};
 assert.equal(api.ums_copy(target,'s'),true);
 assert.deepEqual(target.s,db.work);
-db.limit=800;
+db.limit=195;
 api.ums_put('missing','1');
 assert.equal(api.ums_writeFailed,true);
+assert.match(api.ums_error,/Missing bank key missing/);
+api.ums_writeFailed=false;
+const original=api.BankValueSetFromString;
+api.BankValueSetFromString=(b,s,k,v)=>{b[s][k]=v.slice(0,2)};
+api.ums_put('cut','long string');
+assert(api.ums_writeFailed);
+assert.match(api.ums_error,/read-back mismatch at cut/);
+api.BankValueSetFromString=original;
+api.ums_writeFailed=false;
 console.log('PASS 806 packed units, identities 723/726, legacy rejection and rejected partial writes/copies');
 
 // Run the actual bank rotation, commit and fallback helpers for four nonconsecutive players.
@@ -67,7 +92,7 @@ function write(n,value){
  for(const p of players)api.ums_target[p]=api.ums_destination(p,n);
  api.ums_sec=api.ums_section(n);
  api.ums_src=api.ums_banks[api.ums_target[1]];
- api.ums_src[api.ums_sec]={format:'6',version:'1',map:'demo',count:'1',stage:String(n),
+ api.ums_src[api.ums_sec]={format:'7',version:'1',map:'demo',count:'1',stage:String(n),
     rev:String(++api.ums_revision),stamp:'10',Check:value,payload:value};
  return api.ums_publish(api.ums_sec);
 }

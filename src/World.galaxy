@@ -224,6 +224,7 @@ void ums_writeUnit(int i) {
     unit u=ums_ref(i);
     unit bag=ums_ref(ums_bag[i]);
     string packed;
+    string firstBuff="";
     string key=ums_num(i);
     string s;
     string id;
@@ -252,7 +253,10 @@ void ums_writeUnit(int i) {
         id=UnitBehaviorGet(u,j);
         if (id!="" && UnitBehaviorCount(u,id)>0) {
             cnt+=1;
-            ums_put("b"+key+"_"+ums_num(cnt),id+" "+ums_num(UnitBehaviorCount(u,id))+" "+ums_num(ums_uid(UnitBehaviorEffectUnit(u,id,c_effectUnitCaster,0)))+" "+ums_fix(UnitBehaviorDuration(u,id)));
+            s=id+" "+ums_num(UnitBehaviorCount(u,id))+" "+ums_num(ums_uid(UnitBehaviorEffectUnit(u,id,c_effectUnitCaster,0)))+" "+ums_fix(UnitBehaviorDuration(u,id));
+            // Most campaign units have just one behavior. Avoid a separate XML key.
+            if (cnt==1) { firstBuff=s; }
+            else { ums_put("b"+key+"_"+ums_num(cnt),s); }
         }
         j+=1;
     }
@@ -279,7 +283,7 @@ void ums_writeUnit(int i) {
         else { ums_skippedOrders+=1; }
         j+=1;
     }
-    ums_packUnit(key,packed+"|"+ums_num(cnt));
+    ums_packUnit(key,packed+"|"+ums_num(cnt)+"|"+firstBuff);
 }
 // Match only completed buildings. Keeping the original actor preserves model, command card and selection.
 unit[8193] ums_kept;
@@ -394,7 +398,8 @@ void ums_restoreUnit(int i) {
     if (ums_kept[i]==null || !UnitTypeTestAttribute(UnitGetType(u),c_unitAttributeStructure)) { ums_restoreCombat(u,key); }
     ums_costs(u,key,false);
     while (j<=ums_number(ums_unitField(key,3))) {
-        v=ums_get("b"+key+"_"+ums_num(j));
+        if (j==1) { v=ums_unitField(key,5); }
+        else { v=ums_get("b"+key+"_"+ums_num(j)); }
         id=StringWord(v,1);
         delta=ums_i(v,2)-UnitBehaviorCount(u,id);
         caster=ums_ref(ums_i(v,3));

@@ -6,7 +6,21 @@ const int c_umsConfirmReplacement = 2;
 const int c_umsLeader = 0;
 const int c_umsMajority = 1;
 const int c_umsUnanimous = 2;
-const string ums_bankName = "UniversalMultiSave";
+// Escape zero and underscore so the bank file uses only letters and digits.
+// The standalone map preparer emits these same literal names for preloading.
+string ums_bankFile(string mapId,string suffix) {
+    string name="UMS";
+    string letter;
+    int i=1;
+    while (i<=StringLength(mapId)) {
+        letter=StringSub(mapId,i,i);
+        if (letter=="0") { name+="00"; }
+        else if (letter=="_") { name+="0X"; }
+        else { name+=letter; }
+        i+=1;
+    }
+    return name+suffix;
+}
 string ums_map = "";
 string ums_title;
 int ums_version;
@@ -264,7 +278,7 @@ bool ums_id(string s) {
 }
 // Include the ID length to separate similarly named maps.
 // Separate map IDs and snapshot generations.
-string ums_prefix() { return "M" + ums_num(StringLength(ums_map)) + "_" + ums_map + "_V6_"+ums_num(ums_version)+"_S"; }
+string ums_prefix() { return "M" + ums_num(StringLength(ums_map)) + "_" + ums_map + "_V7_"+ums_num(ums_version)+"_S"; }
 // Build the section name for one checkpoint.
 string ums_section(int n) { return ums_prefix() + ums_num(n); }
 // Read a field from the current bank section.
@@ -277,17 +291,30 @@ int ums_int(string k) { return ums_number(ums_get(k)); }
 bool ums_writeFailed;
 // Detect missing and truncated writes before the old checkpoint can be overwritten.
 void ums_put(string k, string v) {
+    if (ums_writeFailed) { return; }
+    if (v==null) { v=""; }
     BankValueSetFromString(ums_src,ums_sec,k,v);
-    if (!BankKeyExists(ums_src,ums_sec,k) || (v!=null && BankValueGetAsString(ums_src,ums_sec,k)!=v)) { ums_writeFailed=true; }
+    if (!BankKeyExists(ums_src,ums_sec,k)) {
+        ums_error="Missing bank key "+k+" after "+ums_num(BankKeyCount(ums_src,ums_sec))+" records";
+        ums_writeFailed=true;
+    }
+    else if (BankValueGetAsString(ums_src,ums_sec,k)!=v) {
+        ums_error="Bank read-back mismatch at "+k+" ("+ums_num(StringLength(v))+" characters)";
+        ums_writeFailed=true;
+    }
 }
 
 // Assign short dictionary IDs inside each snapshot.
 int ums_dictSize;
+// Store four consecutive numeric records in one key. Never split a unit.
+// Only dictionary indices, engine IDs and numeric columns occur in a record.
+string ums_unitPage;
 // Replace repeated unit type names with dictionary indices.
 void ums_packUnit(string key,string s) {
     string id=StringWord(s,1);
     string k="UMS.dict."+id;
     int index=0;
+    int row=ums_number(key)-1;
     if (DataTableValueExists(true,k)) { index=DataTableGetInt(true,k); }
     if (index<=0 || index>ums_dictSize || ums_get("type"+ums_num(index))!=id) {
         ums_dictSize+=1;
@@ -295,12 +322,27 @@ void ums_packUnit(string key,string s) {
         DataTableSetInt(true,k,index);
         ums_put("type"+ums_num(index),id);
     }
-    ums_put("u"+key,"#"+ums_num(index)+StringSub(s,StringLength(id)+1,StringLength(s)));
+    if (row%4==0) { ums_unitPage=""; }
+    else { ums_unitPage+="~"; }
+    ums_unitPage+="#"+ums_num(index)+StringSub(s,StringLength(id)+1,StringLength(s));
+    if (row%4==3 || row+1==ums_size) { ums_put("page"+ums_num(row/4),ums_unitPage); }
 }
 // A compact record combines the unit, identity, combat state and queue counts.
 string ums_unitField(string key,int part) {
-    string s=ums_get("u"+key);
-    int end=StringFind(s,"|",true);
+    int row=ums_number(key)-1;
+    int offset=row%4;
+    string s=ums_get("page"+ums_num(row/4));
+    int end;
+    while (offset>0) {
+        end=StringFind(s,"~",true);
+        if (end<=0 || end>=StringLength(s)) { return ""; }
+        s=StringSub(s,end+1,StringLength(s));
+        offset-=1;
+    }
+    end=StringFind(s,"~",true);
+    if (end>1) { s=StringSub(s,1,end-1); }
+    else if (end==1) { return ""; }
+    end=StringFind(s,"|",true);
     if (end<1) { return ""; }
     while (part>0) {
         if (end<1 || end>=StringLength(s)) { return ""; }

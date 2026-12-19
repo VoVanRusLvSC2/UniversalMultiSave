@@ -183,10 +183,12 @@ assert 'Unsupported' in generate('revealer gv_area;',[],[])[1]
 print('PASS typed nested arrays, schema guard, stale ping and unavailable revealer')
 
 # A single GUI action must still preload each bank once for every human slot.
-from slots import BANK_NAMES, PLAYER_SLOTS, register_banks
+from scenario_bind import bank_names, PLAYER_SLOTS, register_banks
+BANK_NAMES=bank_names('First_01')
+assert not set(BANK_NAMES) & set(bank_names('First0X01'))
 banks=ET.fromstring('<BankList><Bank Name="Campaign" Player="4"/></BankList>')
-register_banks(banks)
-register_banks(banks)
+register_banks(banks,'First_01')
+register_banks(banks,'First_01')
 assert len(banks)==31 and banks[0].get('Name')=='Campaign'
 assert {(b.get('Name'),int(b.get('Player'))) for b in banks[1:]}=={(n,i) for n in BANK_NAMES for i in PLAYER_SLOTS}
 print('PASS dual bank preloads for all eligible slots')
@@ -266,3 +268,73 @@ bool gt_One_Func (bool testConds, bool runActions) {
 assert 'InlinedCall' in helper_report('') and 'NativeWait' not in helper_report('')
 assert 'NativeWait' in helper_report('void Fallback () {\n    gf_Callee();\n}\n')
 print('PASS helper coverage distinguishes converted calls and residual native entry points')
+
+# Preload syntax must survive editor regeneration without adding an adapter.
+with TemporaryDirectory() as tmp:
+    src=Path(tmp)/'Input.SC2Map'
+    shutil.copytree(Path(__file__).parent/'UniversalMultiSave_Test.SC2Map',src)
+    out=Path(tmp)/'BankOnly.SC2Map'
+    expand(src,out,banks_only=True)
+    assert (out/'MapScript.galaxy').read_bytes().replace(b'\r\n',b'\n')==(src/'MapScript.galaxy').read_bytes().replace(b'\r\n',b'\n')
+    assert len(ET.parse(out/'Triggers').findall(".//FunctionDef[@Id='7D278C76']"))==30
+    tree=ET.parse(src/'Triggers')
+    trigger=tree.find("Element[@Type='Trigger']")
+    for action in trigger.findall('Action')[:-2]: trigger.remove(action)
+    tree.write(src/'Triggers',encoding='utf-8')
+    fresh=Path(tmp)/'Fresh.SC2Map'
+    expand(src,fresh,banks_only=True)
+    t=ET.parse(fresh/'Triggers')
+    assert len(t.findall("Element[@Type='FunctionDef'][@Id='AB220000']/FunctionCall"))==30
+    assert t.find("Element[@Type='CustomScript'][@Id='AB170000']") is None
+    assert len(ET.parse(fresh/'BankList.xml').findall('Bank'))==30
+    assert 'MapBanks\tUMS_Demo\tUMSUMS0XDemoA UMSUMS0XDemoB' in fresh.with_suffix('.tsv').read_text('utf-8-sig')
+    script=src/'MapScript.galaxy'
+    script.write_text(script.read_text('utf8').replace('"UMS_Demo"','"Other"'),'utf8')
+    try: expand(src,Path(tmp)/'Wrong.SC2Map',banks_only=True)
+    except ValueError as exc: assert 'differs from MapScript' in str(exc)
+    else: raise AssertionError('stale map ID allowed')
+print('PASS bank-only setup, existing preloads and mismatched map IDs')
+
+# Delayed libraries keep their original native UI tail. Helpers with no current
+# caller are callable after conversion but can only relaunch from a saved frame.
+tree=ET.fromstring("""<TriggerData><Library Id="5"><Root><Item Type="Trigger" Id="A"/></Root>
+<Element Type="Trigger" Id="A"><Event Type="FunctionCall" Library="5" Id="B"/>
+<Action Type="FunctionCall" Library="5" Id="C"/><Action Type="FunctionCall" Library="5" Id="D"/></Element>
+<Element Type="FunctionCall" Id="B"><FunctionDef Library="Ntve" Id="00000120"/></Element>
+<Element Type="FunctionCall" Id="C"><FunctionDef Library="Ntve" Id="00000242"/></Element>
+<Element Type="FunctionCall" Id="D"><FunctionDef Library="Ntve" Id="00000123"/></Element>
+</Library><Root><Item Type="FunctionDef" Id="F"/></Root>
+<Element Type="FunctionDef" Id="F"><FlagAction/><Parameter Type="ParamDef" Id="P"/>
+<FunctionCall Type="FunctionCall" Id="W"/><FunctionCall Type="FunctionCall" Id="W2"/></Element>
+<Element Type="FunctionCall" Id="W"><FunctionDef Library="Ntve" Id="00000242"/></Element>
+<Element Type="FunctionCall" Id="W2"><FunctionDef Library="Ntve" Id="00000242"/></Element>
+</TriggerData>""")
+fixture="""trigger lib5_gt_Tip;
+bool lib5_gt_Tip_Func (bool testConds, bool runActions) {
+    // Actions
+    if (!runActions) { return true; }
+    Wait(5.0, c_timeGame);
+    Tip();
+    return true;
+}
+void lib5_gt_Tip_Init () {
+    lib5_gt_Tip = TriggerCreate("lib5_gt_Tip_Func");
+    TriggerAddEventMapInit(lib5_gt_Tip);
+}
+void gf_Drop (int lp_count);
+void gf_Drop (int lp_count) {
+    Start();
+    Wait(2.5, c_timeGame);
+    Spawn(lp_count);
+    Wait(1.5, c_timeGame);
+    Finish();
+}
+"""
+script,workers,report=expand_waits(tree,fixture)
+assert 'LibraryInitWait\t1' in report and 'HelperWait\t2' in report
+assert 'Wait(' not in script and 'TriggerAddEventMapInit' not in script and 'Tip();' in script
+assert 'UMSW_Run2(lp_count);' in script and 'Spawn(uwFrame1v0)' in workers
+assert 'TriggerExecute(uwMap[1],false,false)' in workers and 'TriggerExecute(uwMap[2]' not in workers
+assert tree.find(".//Library/Element[@Id='D']") is not None
+assert tree.find(".//Library/Element[@Id='C']") is None
+print('PASS embedded library timer, preserved UI tail and dormant two-wait helper')

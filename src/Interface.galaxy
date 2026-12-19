@@ -495,14 +495,14 @@ void ums_apply() {
     ums_step(12,"Preparing recovery snapshot");
     ums_backup=true;
     ums_saving=true;
-    ums_sec="UMS6_Recovery";
+    ums_sec="UMS7_Recovery";
     ok=ums_capture(ums_stage,"Recovery","");
     ums_backup=false;
     ums_saving=false;
     ums_sec=selected;
     ums_roster();
     if (!ok || ums_approvedTeam!=ums_teamMask() || !ums_match()) {
-        BankSectionRemove(chosen,"UMS6_Recovery");
+        BankSectionRemove(chosen,"UMS7_Recovery");
         ums_finishScreen();
         ums_loading=false;
         ums_busy=false;
@@ -519,13 +519,13 @@ void ums_apply() {
     ok=ums_rebuild();
     if (!ok) {
         ums_reverting=true;
-        ums_sec="UMS6_Recovery";
+        ums_sec="UMS7_Recovery";
         ums_step(30,"Returning to previous world");
         ums_roster();
         if (ums_match()) { ums_commitRoute(); rescued=ums_rebuild(); }
         ums_reverting=false;
     }
-    BankSectionRemove(chosen,"UMS6_Recovery");
+    BankSectionRemove(chosen,"UMS7_Recovery");
     ums_sec=selected;
     if (ok) { ums_step(100,ums_get("title")); }
     ums_finishScreen();
@@ -744,7 +744,15 @@ void UMS_OPEN(string mapId,string title,int version) {
         ums_dest[p]=p;
         ums_shared[p]=false;
         ums_absentId[p]="";
-        if (ums_human(p)) { ums_banks[p]=BankLoad(ums_bankName,p); ums_banks[p+16]=BankLoad("UniversalMultiSaveB",p); }
+        if (ums_human(p)) {
+            ums_banks[p]=BankLoad(ums_bankFile(mapId,"A"),p);
+            ums_banks[p+16]=BankLoad(ums_bankFile(mapId,"B"),p);
+            if (ums_banks[p]==null || ums_banks[p+16]==null) {
+                ums_map="";
+                ums_fail("Map bank unavailable. Check the literal preloads for "+mapId);
+                return;
+            }
+        }
         p+=1;
     }
     ums_measured=false;

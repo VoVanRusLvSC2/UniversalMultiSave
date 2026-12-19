@@ -238,18 +238,7 @@ def trig(name,event,actions):
     if event.startswith('-'): call(e,'Event',0,'chat',('2999701E',event,'00000073'))
     else: call(e,'Event',0,event)
     for i,(fn,*args) in enumerate(actions): call(e,'Action',i,fn,args)
-from slots import BANK_NAMES, PLAYER_SLOTS, register_banks
-pre=[('preload',name,p) for name in BANK_NAMES for p in PLAYER_SLOTS]
-helper=make('FunctionDef','preloadAll','UMS — Preload player banks',cats[90])
-sub(helper,'Identifier','PreloadPlayerBanks')
-label(helper,90)
-sub(helper,'FlagAction')
-sub(helper,'FlagHidden')
-info['preloadAll']=(helper.get('Id'),[])
-loc(helper,'Grammar','Preload UMS banks for every supported player slot')
-loc(helper,'Hint','SC2 requires literal bank names and slot numbers before the session starts.')
-for i,(fn,*args) in enumerate(pre): call(helper,'FunctionCall',i,fn,args)
-# Preloading is a compiler macro. Keep literal slots in one editable GUI function.
+from scenario_bind import register_banks, bank_names, PLAYER_SLOTS
 load=make('FunctionDef','load_UMS','load_UMS',cats[1])
 sub(load,'Identifier','LoadUMS')
 label(load,1)
@@ -263,9 +252,8 @@ for name,typ in [('mapId','string'),('title','string'),('version','int')]:
     lp.append((p.get('Id'),typ))
 info['load_UMS']=(load.get('Id'),lp)
 loc(load,'Grammar','load_UMS(~mapId~, ~title~, ~version~)')
-loc(load,'Hint','Open this map for all active human players. No slot setup required.')
-call(load,'FunctionCall',0,'preloadAll')
-call(load,'FunctionCall',1,'UMS_OPEN',[(id,) for id,t in lp])
+loc(load,'Hint','Open map-specific banks. Prepare literal multiplayer preloads with scenario_bind.py --banks-only or --expanded.')
+call(load,'FunctionCall',0,'UMS_OPEN',[(id,) for id,t in lp])
 trig('Example — Initialization','init',[('load_UMS','MyMap','My mission',1)])
 trig('Example — Save Stage','-save',[('UMS_SaveStageWithDescription',2,'Base secured','Prepare the base for the next attack.')])
 trig('Example — Load Stage','-load',[('UMS_LoadStage',2)])
@@ -319,7 +307,7 @@ else:
 
 begin(False)
 banklist=E.Element('BankList')
-register_banks(banklist)
+register_banks(banklist,'UMS_Demo')
 xml(demo/'BankList.xml',banklist)
 setup="""// Set up the army and camera for each active player.
 void DemoArmy(bool first) {
@@ -391,7 +379,7 @@ sub(make('CustomScript','demo','Demo army',root),'ScriptCode','\n'+setup)
 script='include "TriggerLibs/NativeLib"\ninclude "Lib'+L+'"\n'+setup
 init=''
 cases=[
-('Start','init',[('load_UMS','UMS_Demo','UMS testing grounds',1),('script','DemoArmy(true); DemoScenario(); DemoHelp();')]),
+('Start','init',[('preload',b,p) for b in bank_names('UMS_Demo') for p in PLAYER_SLOTS]+[('load_UMS','UMS_Demo','UMS testing grounds',1),('script','DemoArmy(true); DemoScenario(); DemoHelp();')]),
 ('Scenario','-scenario',[('UMS_StartScene','Briefing'),('UMS_StartSequence','Raid')]),
 ('First','-s1',[('UMS_SaveStageWithDescription',1,'First landing','The initial landing party')]),
 ('More','-add',[('script','DemoArmy(false);')]),

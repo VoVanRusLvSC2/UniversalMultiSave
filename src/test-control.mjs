@@ -1,0 +1,52 @@
+// Run the actual map control serializer. Swapping the players changes the destination
+// of their controls. No geometry read may use the unsupported integer property API.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+const body=fs.readFileSync('Presentation.galaxy','utf8').match(/^void ums_controlIO[^]*?^}/m)[0]
+ .replace('void ums_controlIO(int id,string key,bool save)','function ums_controlIO(id,key,save)')
+ .replace(/^    (int|string|playergroup) /gm,'    let ');
+const bank={},results={};
+const word=(s,i)=>s.split(' ')[i-1]??'';
+const api={c_maxPlayers:5,ums_dest:[0,1,2,3,4],ums_controlsApplied:0,ums_src:bank,ums_sec:'here',
+ ums_human:p=>p===1||p===4,ums_num:String,ums_bit:Number,ums_fix:String,ums_put:(k,v)=>bank[k]=v,
+ ums_get:k=>bank[k],ums_int:k=>Number(bank[k]),ums_i:(s,i)=>Number(word(s,i)),ums_f:(s,i)=>Number(word(s,i)),
+ StringWord:word,PlayerGroupSingle:p=>p,BankKeyExists:(_,s,k)=>k in bank,
+ BankValueSetFromText:(_,s,k,v)=>bank[k]=v,BankValueGetAsText:(_,s,k)=>bank[k],
+ DialogControlGetType:id=>id,DialogControlIsVisible:(id,p)=>p===1,DialogControlIsEnabled:(id,p)=>p===4,
+ DialogControlGetWidth:()=>180,DialogControlGetHeight:()=>36,DialogControlGetAnchor:()=>7,
+ DialogControlGetOffsetX:(id,p)=>-10*p,DialogControlGetOffsetY:()=>15,DialogControlGetRelativeControl:()=>0,
+ DialogControlIsFullDialog:()=>false,DialogControlGetSelectedItem:(id,p)=>p,DialogControlGetItemCount:()=>3,
+ DialogControlSetVisible:(id,p,x)=>results[id+'v'+p]=x,DialogControlSetEnabled:(id,p,x)=>results[id+'e'+p]=x,
+ DialogControlSetSize:(id,p,w,h)=>results[id+'s'+p]=[w,h],
+ DialogControlSetPosition:(id,p,a,x,y)=>results[id+'p'+p]=[a,x,y],
+ DialogControlSelectItem:(id,p,n)=>results[id+'i'+p]=n,DialogControlClearSelectedItem:(id,p)=>results[id+'i'+p]=0};
+const types=['Button','Label','EditBox','Image','Slider','ProgressBar','ListBox','Pulldown','CheckBox'];
+types.forEach((v,i)=>api['c_triggerControlType'+v]=i+1);
+for(const [kind,property,initial] of [['Text','Text','Hero'],['String','Image','Icon.dds'],['Fixed','Value',0.75],['Bool','Checked',true]]){
+ api['c_triggerControlProperty'+property]=kind;
+ api['DialogControlGetPropertyAs'+kind]=(id,k,p)=>{assert.equal(k,kind);return initial};
+ api['DialogControlSetPropertyAs'+kind]=(id,k,p,x)=>{assert.equal(k,kind);assert.equal(x,initial);results[id+'t'+p]=kind};
+}
+vm.runInNewContext(body,api);
+for(let id=1;id<=types.length;id++)api.ums_controlIO(id,'choice'+id,true);
+api.ums_dest=[0,4,2,3,1];
+for(let n=0;n<20;n++){
+ for(let id=1;id<=types.length;id++){
+  api.ums_controlIO(id,'choice'+id,false);
+  assert(results[id+'v4']&&!results[id+'e4']);
+  assert(!results[id+'v1']&&results[id+'e1']);
+  assert.deepEqual(results[id+'s1'],[180,36]);
+  assert.deepEqual(results[id+'p1'],[7,-40,15]);
+  assert(!(id+'p2' in results));
+ }
+}
+assert.equal(results['7i1'],0);
+assert.equal(results['8i4'],1);
+assert.equal(results['1t4'],'Text');
+assert.equal(results['4t1'],'String');
+assert.equal(results['6t1'],'Fixed');
+assert.equal(results['9t4'],'Bool');
+api.ums_controlIO(4,'choice1',false);
+assert.equal(api.ums_controlsApplied,180);
+console.log('PASS nine control types across 20 restores, player remap, list bounds, incompatible handle rejection');

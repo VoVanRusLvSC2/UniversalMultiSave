@@ -190,9 +190,6 @@ unitref UMS_LoadReference(string key) { return UnitRefFromUnit(UMS_LoadUnit(key)
             if x.name in ('true','false'):
                 sub(p,'Value',x.name)
                 sub(p,'ValueType',Type='bool')
-            elif x.name=='ums_bankName':
-                sub(p,'Value','UniversalMultiSave')
-                sub(p,'ValueType',Type='string')
             elif x.name=='null':
                 ref(p,'Preset','PresetValue',{'marker':'21ECAF71','camerainfo':'B7F3795B','region':'F5E3F3AD','unitref':'00000092','timer':'80CC2F64','trigger':'00000542','playergroup':'7D49CEF9','unit':'00000092','point':'568CBBF1','bank':'BFF08621','order':'99AB77FB','unitgroup':'7EDF376B','string':'72E1E8E7'}[t],'Ntve')
             elif x.name in presets:ref(p,'Preset','PresetValue',presets[x.name],'Ntve')

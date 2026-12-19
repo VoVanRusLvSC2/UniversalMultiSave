@@ -23,7 +23,6 @@ def norm(x):
         return tuple(v for a in x.block_items or [] if (v:=norm(a))!=None)
     if isinstance(x,A.Decl):return ('=',x.name,norm(x.init)) if x.init else None
     if isinstance(x,A.ID):
-        if x.name=='ums_bankName':return '"UniversalMultiSave"'
         return names.get(x.name,re.sub('^(libA55E0401_gv_|lp_|lv_)','',x.name))
     if isinstance(x,A.Constant):return ('real',__import__('decimal').Decimal(x.value)) if x.type=='double' else x.value
     if isinstance(x,A.Assignment):

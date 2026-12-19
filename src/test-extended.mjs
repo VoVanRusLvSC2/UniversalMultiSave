@@ -3,7 +3,7 @@ import vm from 'node:vm';
 import assert from 'node:assert/strict';
 const state={},cache={},hits=[];
 const api={
- ums_num:String,ums_dictSize:0,ums_put:(k,v)=>state[k]=v,ums_get:k=>state[k]??'',
+ ums_num:String,ums_size:806,ums_number:Number,ums_unitPage:"",ums_dictSize:0,ums_put:(k,v)=>state[k]=v,ums_get:k=>state[k]??'',
  DataTableSetInt:(_,k,v)=>cache[k]=v,DataTableGetInt:(_,k)=>cache[k],DataTableValueExists:(_,k)=>k in cache,
  StringFind:(s,v)=>s.indexOf(v)+1,StringLength:s=>s.length,StringWord:(s,i)=>s.split(' ')[i-1]??'',StringSub:(s,i,j)=>s.slice(i-1,j),
  ums_precision:1,ums_reverting:false,ums_replayed:[],UMS_MissileCount:()=>3,
@@ -20,11 +20,11 @@ for(const [file,names] of [['Core',['ums_packUnit','ums_unitField','ums_record']
  for(const name of names){
   const start=code.indexOf(' '+name+'(');
   const fn=code.slice(start,code.indexOf('\n}',start)+2).replace(/^ (\w+)\(([^)]*)\)/,(_,n,a)=>'function '+n+'('+a.replace(/\w+ (\w+)/g,'$1')+')').replace(/^    (int|unit|point|bool|string|timer) /gm,'    let ');
-  vm.runInNewContext(fn.replaceAll('x/30','Math.trunc(x/30)'),api);
+  vm.runInNewContext(fn.replaceAll('row/4','Math.trunc(row/4)').replaceAll('x/30','Math.trunc(x/30)'),api);
  }
 }
 for(const size of [500,1000,2000,4000]){
- api.ums_dictSize=0;
+ api.ums_dictSize=0;api.ums_size=size;
  const row=i=>'ExampleUnit'+(i%37)+' 2 1.125 4.0 0 0 0 90';
  for(let i=1;i<=size;i++)api.ums_packUnit(String(i),row(i)+'|object|combat|0|0');
  for(let pass=0;pass<20;pass++)for(let i=1;i<=size;i++)assert.equal(api.ums_record(String(i)),row(i));
@@ -50,7 +50,7 @@ function use(file,name){
  const code=fs.readFileSync(file+'.galaxy','utf8');
  const start=code.indexOf(' '+name+'(');
  const fn=code.slice(start,code.indexOf('\n}',start)+2).replace(/^ (\w+)\(([^)]*)\)/,(_,n,a)=>'function '+n+'('+a.replace(/\w+ (\w+)/g,'$1')+')').replace(/^    (int|unit|point|bool|string|timer|fixed) /gm,'    let ');
- vm.runInNewContext(fn.replaceAll('x/30','Math.trunc(x/30)'),api);
+ vm.runInNewContext(fn.replaceAll('row/4','Math.trunc(row/4)').replaceAll('x/30','Math.trunc(x/30)'),api);
 }
 use('Advanced','ums_costs');
 api.ums_costs(1,'1',true);costs.fill(9);

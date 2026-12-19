@@ -1,9 +1,9 @@
-# Universal Multi Save 0.21
+# Universal Multi Save 0.22
 
 ## 01. Standalone checkpoints
-One GUI action enables world checkpoints for the active human players.
+One GUI action opens the prepared banks for the active human players.
 The map's original triggers keep running. UMS never rewrites their source.
-No adapter, registration, Python or MCP is required to play or integrate.
+Players never need Python or MCP. Multiplayer needs literal bank preloads.
 
 ## 02. Installation
 Add Mods/UniversalMultiSave.SC2Mod to the dependencies of your map.
@@ -14,7 +14,10 @@ The BNet variant requires the original campaign dependency.
 ## 03. Start here
 At Map Initialization run load_UMS("MyMap", "My Map", 1) once.
 Pick a stable unique map ID. Increase version for incompatible changes.
-The editor needs literal bank preload slots. UMS provides slots 1 through 15.
+For multiplayer, prepare the map once with scenario_bind.py --banks-only.
+Expanded also installs both bank preloads for slots 1 through 15.
+Для сетевой игры подготовьте копию карты с флагом --banks-only или --expanded.
+Не меняйте ID после подготовки. При смене ID соберите копию заново.
 Only active humans participate in bank copying and voting.
 
 ## 04. Save
@@ -50,8 +53,11 @@ Details in Restore Report show shared slots and skipped copies.
 Армия и ресурсы останутся у владельца. Управление получат союзники.
 При строгой проверке требуется прежний состав.
 Publisher and region boundaries still apply. Keep bank sizes small.
-Format 6 alternates UniversalMultiSave and UniversalMultiSaveB for each stage.
-Earlier sections are ignored. Both files need literal preloads for slots 1 through 15.
+Format 7 stores two generations in a separate pair of files per map ID.
+MyMap uses UMSMyMapA and UMSMyMapB. Zero becomes 00 and underscore becomes 0X.
+For manual setup preload both names for slots 1 through 15 in the map.
+Each key holds up to four unit records with their first behavior.
+Old shared files remain untouched.
 Use load_UMS once. Review skipped or partial fields in the optional adapter TSV.
 
 ## 08. World
