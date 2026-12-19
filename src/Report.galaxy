@@ -1,0 +1,112 @@
+int ums_pageWorld;
+int ums_pageScenario;
+int ums_pageLog;
+int[16] ums_tab;
+// Count only fields that can be read back. A launch is an attempt, not a confirmed hit.
+int ums_report;
+int ums_reportBody;
+int ums_reportMore;
+int ums_reportClose;
+int ums_reportTotals;
+bool[16] ums_details;
+int[4] ums_expected;
+int[4] ums_actual;
+int ums_lastFlights;
+int ums_lastTable;
+int ums_lastSkipped;
+bool ums_measured;
+bool ums_integrity;
+// Format a measured count without inventing unknown totals.
+string ums_rowText(string title,int ok,int total) {
+    string shade="70E5B1";
+    if (total==0) { return "<c val=899AAA>"+title+"    —</c><n/>"; }
+    if (ok<total) { shade="FF8068"; }
+    return "<c val="+shade+">"+title+"    "+ums_num(ok)+" / "+ums_num(total)+"</c><n/>";
+}
+// Verify restored objects and record report counters.
+void ums_measure(int n) {
+    int i=0;
+    int group;
+    string s;
+    unit u;
+    while (i<4) { ums_expected[i]=0; ums_actual[i]=0; i+=1; }
+    i=1;
+    while (i<=n) {
+        s=ums_record(ums_num(i));
+        u=ums_ref(i);
+        group=0;
+        if (ums_i(s,6)>0) { group=2; }
+        else if (ums_i(s,7)>0) { group=3; }
+        else if (UnitTypeTestAttribute(StringWord(s,1),c_unitAttributeStructure)) { group=1; }
+        ums_expected[group]+=1;
+        if (u!=null && UnitIsValid(u) && UnitIsAlive(u) && UnitGetType(u)==StringWord(s,1) && UnitGetOwner(u)==ums_dest[ums_i(s,2)]) {
+            if (group==2) {
+                if (UnitGroupHasUnit(UnitCargoGroup(ums_ref(ums_i(s,6))),u)) { ums_actual[group]+=1; }
+            }
+            else if (group==3) {
+                if (UnitGroupHasUnit(UnitInventoryGroup(ums_ref(ums_i(s,7))),u)) { ums_actual[group]+=1; }
+            }
+            else { ums_actual[group]+=1; }
+        }
+        if (i%128==0) { ums_step(95+4*i/n,"Verifying restored objects"); }
+        i+=1;
+    }
+    ums_lastFlights=ums_int("flights");
+    ums_lastTable=ums_tableCount;
+    ums_lastSkipped=ums_tableSkipped;
+    ums_measured=true;
+}
+// Render the selected diagnostics page for one player.
+void ums_showReport(int p,bool details) {
+    int line=1;
+    playergroup pg=PlayerGroupSingle(p);
+    string s;
+    string t;
+    ums_details[p]=details;
+    if (!ums_measured) {
+        s="<c val=9BAFC3>No completed restore yet.</c><n/><n/>Choose a checkpoint, then open this report after loading.";
+        t="Only the last completed restore is measured.";
+    }
+    else {
+        s=ums_rowText("Units",ums_actual[0],ums_expected[0])+ums_rowText("Buildings",ums_actual[1],ums_expected[1])+ums_rowText("Passengers",ums_actual[2],ums_expected[2])+ums_rowText("Inventory",ums_actual[3],ums_expected[3]);
+        s+=ums_rowText("Ability costs",ums_verified,ums_abilities)+ums_rowText("Production slots",ums_jobMatches,ums_jobs)+ums_rowText("Timers",ums_timerOK,ums_timerCount)+ums_rowText("Objectives",ums_goalOK,ums_goalCount);
+        s+="<c val=F5C96D>Missiles relaunched    "+ums_num(ums_launched)+" / "+ums_num(ums_lastFlights)+"<n/>Decorations applied    "+ums_num(ums_decorDone)+"</c>";
+        t="Reused   "+ums_num(ums_reused)+"      Recreated   "+ums_num(ums_created)+"      Scenario   PARTIAL";
+        if (details) {
+            s="Observed data table entries    "+ums_num(ums_lastTable)+"<n/>Unsupported entries    "+ums_num(ums_lastSkipped)+"<n/>Production commands issued    "+ums_num(ums_attempted)+"<n/><n/>Checks cover type and owner, cargo membership, clock remainder and objective priority.<n/><n/>Actor messages and projectile impacts cannot be verified.<n/>Private globals, AI scripts and Wait threads remain live.";
+        }
+    }
+    DialogControlSetVisible(ums_reportMore,pg,ums_tab[p]==0);
+    if (ums_tab[p]==1) {
+        s="Phase    "+UMS_GetMissionPhase()+"<n/>Managed values    "+ums_num(ums_fieldCount)+"<n/>Random draws    "+ums_num(ums_readNumber("draws"));
+        if (ums_measured) {
+            s+="<n/>Trigger states verified    "+ums_num(ums_triggerMatches)+" / "+ums_num(ums_triggerSeen);
+            s+="<n/>Sequences resumed    "+ums_num(ums_resumed)+"     Pending waits    "+ums_num(ums_waits);
+            s+="<n/>Waves tracked    "+ums_num(ums_sent)+"     Scenes restarted    "+ums_num(ums_restarted);
+            s+="<n/>Unmatched records    "+ums_num(ums_unknown)+"     Execution risks    "+ums_num(ums_conflicts);
+        }
+        t="<c val=FFCC66>Partial coverage. Existing threads may still run.</c><n/>Private globals, native waits, random state and AI are unverified.";
+    }
+    if (ums_tab[p]==2) {
+        s="";
+        while (line<=9 && line<=ums_logCount) { s+=UMS_GetScenarioLog(line)+"<n/>"; line+=1; }
+        t="Newest events first. Each checkpoint stores up to 24 events.";
+    }
+    if (ums_integrity) { t+="<n/><c val=70E5B1>Checkpoint checksum passed</c>"; }
+    if (ums_lastRecovery!="") { t+="<n/><c val=FF8068>"+ums_lastRecovery+"</c>"; }
+    ums_caption(ums_reportBody,pg,StringToText(s));
+    ums_caption(ums_reportTotals,pg,StringToText(t));
+    if (details) { ums_caption(ums_reportMore,pg,StringToText("Summary")); }
+    else { ums_caption(ums_reportMore,pg,StringToText("Details")); }
+    DialogControlSetEnabled(ums_reportMore,pg,ums_measured);
+    DialogSetVisible(ums_report,pg,true);
+}
+// Show the last restore report to the team.
+void UMS_ShowRestoreReport() {
+    int p=1;
+    if (!UMS_IsOpen() || ums_busy || ums_pending) { return; }
+    while (p<c_maxPlayers) {
+        if (ums_human(p)) { ums_showReport(p,false); }
+        p+=1;
+    }
+}

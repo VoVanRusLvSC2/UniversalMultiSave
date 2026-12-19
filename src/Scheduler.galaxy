@@ -1,0 +1,215 @@
+// Immutable definitions are built by initialization actions on every client.
+int ums_defs;
+int ums_steps;
+string[257] ums_defKey;
+int[257] ums_first;
+int[257] ums_tail;
+int[257] ums_length;
+int[257] ums_signature;
+int[4097] ums_nextStep;
+trigger[4097] ums_action;
+fixed[4097] ums_delay;
+int[257] ums_def;
+int[257] ums_stepId;
+int[257] ums_ordinal;
+int[257] ums_instance;
+int[257] ums_state;
+bool[257] ums_executing;
+fixed[257] ums_remaining;
+int ums_nextInstance;
+int ums_current;
+int ums_active;
+int ums_waits;
+// Look up a sequence by stable key.
+int ums_definition(string key) {
+    int i=1;
+    while (i<=ums_defs) { if (ums_defKey[i]==key) { return i; } i+=1; }
+    return 0;
+}
+// Create Sequence for the current mission checkpoint.
+void UMS_CreateSequence(string key) {
+    if (!ums_id(key) || ums_definition(key)>0) { return; }
+    if (ums_defs>=256) { ums_fail("Sequence definition limit reached"); return; }
+    ums_defs+=1;
+    ums_defKey[ums_defs]=key;
+    ums_first[ums_defs]=0;
+    ums_tail[ums_defs]=0;
+    ums_length[ums_defs]=0;
+    ums_signature[ums_defs]=ums_hash(key);
+}
+// Append an action or delay and update the definition signature.
+void ums_addStep(string key,trigger action,fixed seconds) {
+    int d=ums_definition(key);
+    string sig;
+    if (d==0 || ums_steps>=4096) { ums_fail("Missing definition or step limit reached"); return; }
+    ums_steps+=1;
+    if (ums_tail[d]>0) { ums_nextStep[ums_tail[d]]=ums_steps; }
+    else { ums_first[d]=ums_steps; }
+    ums_tail[d]=ums_steps;
+    ums_nextStep[ums_steps]=0;
+    ums_action[ums_steps]=action;
+    ums_delay[ums_steps]=seconds;
+    ums_length[d]+=1;
+    sig=ums_fix(seconds);
+    if (action!=null) { sig=TriggerGetFunction(action); }
+    ums_signature[d]=ums_hash(ums_num(ums_signature[d])+"_"+sig);
+}
+// Append a short trigger action without native waits.
+void UMS_AddAction(string key,trigger action) {
+    if (action!=null) { ums_addStep(key,action,0.0); }
+}
+// Append a resumable game-time delay in seconds.
+void UMS_AddWait(string key,fixed seconds) {
+    if (seconds>=0.0) { ums_addStep(key,null,seconds); }
+}
+// Read the instance ID inside a managed action.
+int UMS_GetCurrentInstance() { return ums_current; }
+// Get Sequence Instance for the current mission checkpoint.
+int UMS_GetSequenceInstance(string key) {
+    int i=1;
+    int d=ums_definition(key);
+    while (i<=256) {
+        if (ums_state[i]>0 && ums_def[i]==d) { return ums_instance[i]; }
+        i+=1;
+    }
+    return 0;
+}
+// Start an independent instance with its own local values.
+void UMS_StartSequence(string key) {
+    int d=ums_definition(key);
+    int i=1;
+    if (d==0 || ums_first[d]==0 || ums_loading) { return; }
+    while (i<=256 && ums_state[i]!=0) { i+=1; }
+    if (i>256) { ums_fail("256 active sequences"); return; }
+    ums_nextInstance+=1;
+    ums_instance[i]=ums_nextInstance;
+    ums_state[i]=1;
+    ums_def[i]=d;
+    ums_stepId[i]=ums_first[d];
+    ums_ordinal[i]=1;
+    ums_executing[i]=false;
+    ums_remaining[i]=ums_delay[ums_first[d]];
+    ums_noteEvent("Start "+key);
+}
+// Change the state of all instances of this sequence.
+void ums_changeSequence(string key,int mode) {
+    int i=1;
+    int d=ums_definition(key);
+    while (i<=256) {
+        if (ums_state[i]!=0 && ums_def[i]==d) { ums_state[i]=mode; }
+        i+=1;
+    }
+}
+// Pause Sequence for the current mission checkpoint.
+void UMS_PauseSequence(string key) { ums_changeSequence(key,2); }
+// Resume Sequence for the current mission checkpoint.
+void UMS_ResumeSequence(string key) { ums_changeSequence(key,1); }
+// Stop Sequence for the current mission checkpoint.
+void UMS_StopSequence(string key) { ums_changeSequence(key,0); }
+// Reset Sequence for the current mission checkpoint.
+void UMS_ResetSequence(string key) { UMS_StopSequence(key); UMS_StartSequence(key); }
+// Get Sequence Step for the current mission checkpoint.
+int UMS_GetSequenceStep(string key) {
+    int i=1;
+    int d=ums_definition(key);
+    while (i<=256) {
+        if (ums_state[i]!=0 && ums_def[i]==d) { return ums_ordinal[i]; }
+        i+=1;
+    }
+    return 0;
+}
+// Get Sequence Remaining for the current mission checkpoint.
+fixed UMS_GetSequenceRemaining(string key) {
+    int i=1;
+    int d=ums_definition(key);
+    while (i<=256) {
+        if (ums_state[i]!=0 && ums_def[i]==d) { return ums_remaining[i]; }
+        i+=1;
+    }
+    return 0.0;
+}
+// Is Sequence Running for the current mission checkpoint.
+bool UMS_IsSequenceRunning(string key) {
+    int i=1;
+    int d=ums_definition(key);
+    while (i<=256) {
+        if (ums_state[i]==1 && ums_def[i]==d) { return true; }
+        i+=1;
+    }
+    return false;
+}
+// One step per instance per tick. Advance before dispatch so a save inside an action never replays it.
+// Move the cursor before dispatch to avoid replay during a nested save.
+void ums_advance(int i) {
+    int step=ums_stepId[i];
+    int epoch=ums_generation;
+    int instance=ums_instance[i];
+    int old=ums_current;
+    if (ums_remaining[i]>0.0) { ums_remaining[i]-=0.0625; }
+    if (ums_remaining[i]>0.0) { return; }
+    ums_stepId[i]=ums_nextStep[step];
+    ums_remaining[i]=ums_delay[ums_stepId[i]];
+    ums_ordinal[i]+=1;
+    if (ums_action[step]!=null) {
+        ums_executing[i]=true;
+        ums_current=instance;
+        TriggerExecute(ums_action[step],false,true);
+        if (epoch!=ums_generation) { return; }
+        ums_current=old;
+        if (instance!=ums_instance[i]) { return; }
+        ums_executing[i]=false;
+    }
+    if (ums_stepId[i]==0) { ums_state[i]=0; ums_noteEvent("Finish "+ums_defKey[ums_def[i]]); }
+}
+// Store the next step and remaining delay for each live instance.
+void ums_sequenceIO(bool save) {
+    int i=1;
+    int d;
+    int j;
+    int step;
+    int n=0;
+    string s;
+    string k;
+    if (!save) {
+        ums_current=0;
+        ums_active=0;
+        ums_waits=0;
+        ums_nextInstance=ums_int("sqID");
+    }
+    while (i<=256) {
+        if (save && ums_state[i]!=0 && ums_stepId[i]!=0) {
+            n+=1;
+            d=ums_def[i];
+            s=ums_defKey[d]+" "+ums_num(ums_signature[d])+" "+ums_num(ums_ordinal[i])+" "+ums_num(ums_instance[i])+" "+ums_num(ums_state[i])+" "+ums_fix(ums_remaining[i])+" "+ums_bit(ums_executing[i]);
+            ums_put("sq"+ums_num(n),s);
+        }
+        else if (!save) {
+            if (ums_executing[i]) { ums_conflicts+=1; }
+            ums_state[i]=0;
+            ums_executing[i]=false;
+            if (i<=ums_int("sqN")) {
+                k="sq"+ums_num(i);
+                s=ums_get(k);
+                d=ums_definition(StringWord(s,1));
+                j=ums_i(s,3);
+                if (d>0 && ums_signature[d]==ums_i(s,2) && j>0 && j<=ums_length[d] && ums_i(s,4)>0 && (ums_i(s,5)==1 || ums_i(s,5)==2)) {
+                    step=ums_first[d];
+                    ums_ordinal[i]=j;
+                    while (j>1) { step=ums_nextStep[step]; j-=1; }
+                    ums_def[i]=d;
+                    ums_stepId[i]=step;
+                    ums_instance[i]=ums_i(s,4);
+                    ums_state[i]=ums_i(s,5);
+                    ums_remaining[i]=ums_f(s,6);
+                    if (ums_i(s,7)==1) { ums_conflicts+=1; }
+                    if (ums_remaining[i]>0.0) { ums_waits+=1; }
+                    if (ums_state[i]==1) { ums_resumed+=1; }
+                    ums_active+=1;
+                }
+                else { ums_unknown+=1; }
+            }
+        }
+        i+=1;
+    }
+    if (save) { ums_put("sqN",ums_num(n)); ums_put("sqID",ums_num(ums_nextInstance)); }
+}

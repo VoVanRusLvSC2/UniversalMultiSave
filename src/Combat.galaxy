@@ -1,0 +1,200 @@
+// Store missiles separately from ordinary units.
+// Legacy records without this key have no projectiles.
+// Collect accessible projectile information.
+unitgroup ums_flights() {
+    return UnitGroup(null,c_playerAny,RegionEntireMap(),UnitFilter((1 << c_targetFilterMissile),0,0,(1 << (c_targetFilterDead-32))),0);
+}
+bool[8193] ums_replayed;
+bool ums_flightWindow;
+// Capture airborne objects while unit references are indexed.
+void ums_captureFlights() {
+    unitgroup g=ums_flights();
+    int n=UnitGroupCount(g,c_unitCountAll);
+    int i=1;
+    unit u;
+    point goal;
+    string s;
+    string fx;
+    order flight;
+    if (n>8192) { ums_overflow=true; return; }
+    ums_put("flights",ums_num(n));
+    while (i<=n) {
+        u=UnitGroupUnit(g,i);
+        goal=UnitGetGoalPosition(u);
+        fx=UnitGetOriginalEffect(u);
+        s=UnitGetType(u)+" "+ums_num(UnitGetOwner(u))+" "+ums_num(ums_uid(UnitGetOriginalCaster(u)));
+        s+=" "+ums_pos(UnitGetPosition(u))+" "+ums_fix(UnitGetHeight(u))+" "+ums_fix(UnitGetFacing(u));
+        if (goal!=null) { s+=" 1 "+ums_pos(goal); }
+        else { s+=" 0 0 0"; }
+        if (fx!=null && fx!="") { s+=" "+fx; }
+        if (UnitOrderCount(u)>0) {
+            flight=UnitOrder(u,0);
+            if (OrderGetTargetType(flight)==c_orderTargetUnit) { ums_put("target"+ums_num(i),ums_num(ums_uid(OrderGetTargetUnit(flight)))); }
+        }
+        ums_put("shot"+ums_num(i),s);
+        i+=1;
+    }
+}
+// Return the number of captured missiles during WorldRestored.
+int UMS_MissileCount() {
+    if (!ums_flightWindow) { return 0; }
+    return ums_int("flights");
+}
+// Read a serialized missile by index.
+string ums_shot(int index) {
+    if (index<=0 || index>UMS_MissileCount()) { return ""; }
+    return ums_get("shot"+ums_num(index));
+}
+// Read a missile type using a one-based index during WorldRestored.
+string UMS_MissileType(int index) { return StringWord(ums_shot(index),1); }
+// Read the original launch effect.
+string UMS_MissileEffect(int index) { return StringWord(ums_shot(index),11); }
+// Find the restored caster if it still exists.
+unit UMS_MissileCaster(int index) { return ums_ref(ums_i(ums_shot(index),3)); }
+// Get the remapped owner of a captured missile.
+int UMS_MissileOwner(int index) { return ums_dest[ums_i(ums_shot(index),2)]; }
+// Read the captured position.
+point UMS_MissilePosition(int index) {
+    string s=ums_shot(index);
+    if (s=="") { return null; }
+    return ums_pt(s,4);
+}
+// Read the destination point if available.
+point UMS_MissileGoal(int index) {
+    string s=ums_shot(index);
+    if (s=="" || ums_i(s,8)!=1) { return null; }
+    return ums_pt(s,9);
+}
+// Only launch effects explicitly chosen by the author.
+// Replay starts at the restored caster and targets a point.
+// Relaunch an approved point effect once in WorldRestored.
+void UMS_ReplayMissiles(string effectId) {
+    int i=1;
+    int n=UMS_MissileCount();
+    unit caster;
+    point goal;
+    if (n==0 || effectId=="" || !CatalogEntryIsValid(c_gameCatalogEffect,effectId)) { return; }
+    while (i<=n) {
+        if (!ums_replayed[i] && UMS_MissileEffect(i)==effectId) {
+            caster=UMS_MissileCaster(i);
+            goal=UMS_MissileGoal(i);
+            if (caster!=null && UnitIsAlive(caster) && goal!=null && UnitValidateEffectPoint(caster,effectId,goal)==0) {
+                ums_replayed[i]=true;
+                UnitCreateEffectPoint(caster,effectId,goal);
+            }
+        }
+        i+=1;
+    }
+}
+// Prepare saved missile records for recovery.
+void ums_openFlights() {
+    int i=ums_int("flights");
+    while (i>0) { ums_replayed[i]=false; i-=1; }
+    ums_flightWindow=true;
+}
+// The x record stores flags, regeneration and carried resources.
+// Store only nonzero custom values and weapon delays.
+// Capture accessible combat state and effects.
+void ums_saveCombat(unit u,string key) {
+    int j=0;
+    int flags=0;
+    fixed f;
+    string s="";
+    string id;
+    int count;
+    while (j<64) {
+        f=UnitGetCustomValue(u,j);
+        if (f!=0.0) { s+=ums_num(j)+" "+ums_fix(f)+" "; }
+        j+=1;
+    }
+    if (s!="") { ums_put("cv"+key,s); }
+    j=1;
+    count=UnitWeaponCount(u);
+    while (j<=count) {
+        f=UnitWeaponPeriodRemaining(u,j);
+        if (f>0.0) { ums_put("wp"+key+"_"+ums_num(j),UnitWeaponGet(u,j)+" "+ums_fix(f)); }
+        j+=1;
+    }
+    j=1;
+    count=UnitAbilityCount(u);
+    s="";
+    while (j<=count) {
+        id=UnitAbilityGet(u,j);
+        if (id!="" && !UnitAbilityCheck(u,id,true)) { s+=id+" "; }
+        j+=1;
+    }
+    if (s!="") { ums_put("off"+key,s); }
+    j=16;
+    while (j<=21) {
+        if (UnitTestState(u,j)) { flags=flags | (1 << (j-16)); }
+        j+=1;
+    }
+    if (UnitTestState(u,c_unitStateHighlightable)) { flags=flags | 64; }
+    if (UnitTestState(u,c_unitStateIgnoreTerrainZ)) { flags=flags | 512; }
+    s=ums_num(flags);
+    j=3;
+    while (j<=11) { s+=" "+ums_fix(UnitGetPropertyFixed(u,j,c_unitPropNormal)); j+=4; }
+    j=31;
+    while (j<=34) { s+=" "+ums_fix(UnitGetPropertyFixed(u,j,c_unitPropCurrent)); j+=1; }
+    ums_put("x"+key,s);
+}
+// Apply combat state after units exist.
+void ums_restoreCombat(unit u,string key) {
+    string s=ums_get("x"+key);
+    int flags;
+    int j;
+    int n;
+    string id;
+    fixed f;
+    if (s=="") { return; }
+    // Global pause temporarily suppresses movement and turning. Ignore these bits even in older records.
+    flags=ums_i(s,1);
+    j=16;
+    while (j<=21) {
+        UnitSetState(u,j,(flags & (1 << (j-16)))!=0);
+        j+=1;
+    }
+    UnitSetState(u,c_unitStateHighlightable,(flags & 64)!=0);
+    UnitSetState(u,c_unitStateIgnoreTerrainZ,(flags & 512)!=0);
+    j=3;
+    while (j<=11) {
+        f=ums_f(s,2+j/4);
+        if (f!=UnitGetPropertyFixed(u,j,c_unitPropNormal)) { UnitSetPropertyFixed(u,j,f); }
+        j+=4;
+    }
+    j=31;
+    while (j<=34) {
+        f=ums_f(s,j-26);
+        if (f>0.0) { UnitSetPropertyFixed(u,j,f); }
+        j+=1;
+    }
+    if (ums_kept[ums_number(key)]!=null) {
+        j=0;
+        while (j<64) {
+            if (UnitGetCustomValue(u,j)!=0.0) { UnitSetCustomValue(u,j,0.0); }
+            j+=1;
+        }
+    }
+    s=ums_get("cv"+key);
+    j=1;
+    while (j<=127 && StringWord(s,j+1)!="") {
+        n=ums_i(s,j);
+        if (n>=0 && n<64) { UnitSetCustomValue(u,n,ums_f(s,j+1)); }
+        j+=2;
+    }
+    j=1;
+    n=UnitWeaponCount(u);
+    while (j<=n) {
+        s=ums_get("wp"+key+"_"+ums_num(j));
+        if (s!="" && StringWord(s,1)==UnitWeaponGet(u,j)) { UnitWeaponSetPeriodRemaining(u,j,ums_f(s,2)); }
+        j+=1;
+    }
+    s=ums_get("off"+key);
+    j=1;
+    n=UnitAbilityCount(u);
+    while (j<=n && StringWord(s,j)!="") {
+        id=StringWord(s,j);
+        if (UnitAbilityExists(u,id)) { UnitAbilityEnable(u,id,false); }
+        j+=1;
+    }
+}

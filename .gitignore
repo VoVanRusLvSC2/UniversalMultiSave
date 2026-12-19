@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+.sc2mcp*
+*.bak
+*.SC2Bank

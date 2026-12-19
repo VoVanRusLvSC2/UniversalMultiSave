@@ -1,0 +1,154 @@
+<?xml version="1.0" encoding="utf-8"?>
+<terrain version="115">
+    <heightMap tileSet="KorhalCity" uvtiling="12 12 0 0" dim="65 65" offset="0 0 0" scale="1 1 1">
+        <cliffSetList num="1">
+            <cliffSet i="0" name="KorhalCityCliff0"/>
+        </cliffSetList>
+        <rampList num="0"></rampList>
+        <vertData quantizeBias="9" quantizeScale="0.0002746624" standardHeight="8" name="t3HeightMap"/>
+        <masks name="t3TextureMasks"/>
+        <textureSetList num="8">
+            <textureSet i="0" name="KorhalCity"/>
+            <textureSet i="1" name=""/>
+            <textureSet i="2" name=""/>
+            <textureSet i="3" name=""/>
+            <textureSet i="4" name=""/>
+            <textureSet i="5" name=""/>
+            <textureSet i="6" name=""/>
+            <textureSet i="7" name=""/>
+        </textureSetList>
+        <textureList num="64">
+            <texture i="0" name="KorhalCity1"/>
+            <texture i="1" name="KorhalCity2"/>
+            <texture i="2" name="KorhalCity3"/>
+            <texture i="3" name="KorhalCity4"/>
+            <texture i="4" name="KorhalCity5"/>
+            <texture i="5" name="KorhalCity6"/>
+            <texture i="6" name="KorhalCity7"/>
+            <texture i="7" name="KorhalCity8"/>
+            <texture i="8" name=""/>
+            <texture i="9" name=""/>
+            <texture i="10" name=""/>
+            <texture i="11" name=""/>
+            <texture i="12" name=""/>
+            <texture i="13" name=""/>
+            <texture i="14" name=""/>
+            <texture i="15" name=""/>
+            <texture i="16" name=""/>
+            <texture i="17" name=""/>
+            <texture i="18" name=""/>
+            <texture i="19" name=""/>
+            <texture i="20" name=""/>
+            <texture i="21" name=""/>
+            <texture i="22" name=""/>
+            <texture i="23" name=""/>
+            <texture i="24" name=""/>
+            <texture i="25" name=""/>
+            <texture i="26" name=""/>
+            <texture i="27" name=""/>
+            <texture i="28" name=""/>
+            <texture i="29" name=""/>
+            <texture i="30" name=""/>
+            <texture i="31" name=""/>
+            <texture i="32" name=""/>
+            <texture i="33" name=""/>
+            <texture i="34" name=""/>
+            <texture i="35" name=""/>
+            <texture i="36" name=""/>
+            <texture i="37" name=""/>
+            <texture i="38" name=""/>
+            <texture i="39" name=""/>
+            <texture i="40" name=""/>
+            <texture i="41" name=""/>
+            <texture i="42" name=""/>
+            <texture i="43" name=""/>
+            <texture i="44" name=""/>
+            <texture i="45" name=""/>
+            <texture i="46" name=""/>
+            <texture i="47" name=""/>
+            <texture i="48" name=""/>
+            <texture i="49" name=""/>
+            <texture i="50" name=""/>
+            <texture i="51" name=""/>
+            <texture i="52" name=""/>
+            <texture i="53" name=""/>
+            <texture i="54" name=""/>
+            <texture i="55" name=""/>
+            <texture i="56" name=""/>
+            <texture i="57" name=""/>
+            <texture i="58" name=""/>
+            <texture i="59" name=""/>
+            <texture i="60" name=""/>
+            <texture i="61" name=""/>
+            <texture i="62" name=""/>
+            <texture i="63" name=""/>
+        </textureList>
+        <blockTextureSetList num="64">
+            <blockTextureSet i="0" tileSet="0"/>
+            <blockTextureSet i="1" tileSet="0"/>
+            <blockTextureSet i="2" tileSet="0"/>
+            <blockTextureSet i="3" tileSet="0"/>
+            <blockTextureSet i="4" tileSet="0"/>
+            <blockTextureSet i="5" tileSet="0"/>
+            <blockTextureSet i="6" tileSet="0"/>
+            <blockTextureSet i="7" tileSet="0"/>
+            <blockTextureSet i="8" tileSet="0"/>
+            <blockTextureSet i="9" tileSet="0"/>
+            <blockTextureSet i="10" tileSet="0"/>
+            <blockTextureSet i="11" tileSet="0"/>
+            <blockTextureSet i="12" tileSet="0"/>
+            <blockTextureSet i="13" tileSet="0"/>
+            <blockTextureSet i="14" tileSet="0"/>
+            <blockTextureSet i="15" tileSet="0"/>
+            <blockTextureSet i="16" tileSet="0"/>
+            <blockTextureSet i="17" tileSet="0"/>
+            <blockTextureSet i="18" tileSet="0"/>
+            <blockTextureSet i="19" tileSet="0"/>
+            <blockTextureSet i="20" tileSet="0"/>
+            <blockTextureSet i="21" tileSet="0"/>
+            <blockTextureSet i="22" tileSet="0"/>
+            <blockTextureSet i="23" tileSet="0"/>
+            <blockTextureSet i="24" tileSet="0"/>
+            <blockTextureSet i="25" tileSet="0"/>
+            <blockTextureSet i="26" tileSet="0"/>
+            <blockTextureSet i="27" tileSet="0"/>
+            <blockTextureSet i="28" tileSet="0"/>
+            <blockTextureSet i="29" tileSet="0"/>
+            <blockTextureSet i="30" tileSet="0"/>
+            <blockTextureSet i="31" tileSet="0"/>
+            <blockTextureSet i="32" tileSet="0"/>
+            <blockTextureSet i="33" tileSet="0"/>
+            <blockTextureSet i="34" tileSet="0"/>
+            <blockTextureSet i="35" tileSet="0"/>
+            <blockTextureSet i="36" tileSet="0"/>
+            <blockTextureSet i="37" tileSet="0"/>
+            <blockTextureSet i="38" tileSet="0"/>
+            <blockTextureSet i="39" tileSet="0"/>
+            <blockTextureSet i="40" tileSet="0"/>
+            <blockTextureSet i="41" tileSet="0"/>
+            <blockTextureSet i="42" tileSet="0"/>
+            <blockTextureSet i="43" tileSet="0"/>
+            <blockTextureSet i="44" tileSet="0"/>
+            <blockTextureSet i="45" tileSet="0"/>
+            <blockTextureSet i="46" tileSet="0"/>
+            <blockTextureSet i="47" tileSet="0"/>
+            <blockTextureSet i="48" tileSet="0"/>
+            <blockTextureSet i="49" tileSet="0"/>
+            <blockTextureSet i="50" tileSet="0"/>
+            <blockTextureSet i="51" tileSet="0"/>
+            <blockTextureSet i="52" tileSet="0"/>
+            <blockTextureSet i="53" tileSet="0"/>
+            <blockTextureSet i="54" tileSet="0"/>
+            <blockTextureSet i="55" tileSet="0"/>
+            <blockTextureSet i="56" tileSet="0"/>
+            <blockTextureSet i="57" tileSet="0"/>
+            <blockTextureSet i="58" tileSet="0"/>
+            <blockTextureSet i="59" tileSet="0"/>
+            <blockTextureSet i="60" tileSet="0"/>
+            <blockTextureSet i="61" tileSet="0"/>
+            <blockTextureSet i="62" tileSet="0"/>
+            <blockTextureSet i="63" tileSet="0"/>
+        </blockTextureSetList>
+        <cliffCellList num="1024" numOccupied="52"><cc i="710" f="1" cid="0" cvar="0"/><cc i="711" f="1" cid="0" cvar="0"/><cc i="712" f="1" cid="0" cvar="0"/><cc i="713" f="1" cid="0" cvar="0"/><cc i="714" f="1" cid="0" cvar="0"/><cc i="715" f="1" cid="0" cvar="0"/><cc i="716" f="1" cid="0" cvar="0"/><cc i="717" f="1" cid="0" cvar="0"/><cc i="718" f="1" cid="0" cvar="0"/><cc i="719" f="1" cid="0" cvar="0"/><cc i="720" f="1" cid="0" cvar="0"/><cc i="721" f="1" cid="0" cvar="0"/><cc i="722" f="1" cid="0" cvar="0"/><cc i="723" f="1" cid="0" cvar="0"/><cc i="724" f="1" cid="0" cvar="0"/><cc i="725" f="1" cid="0" cvar="0"/><cc i="726" f="1" cid="0" cvar="0"/><cc i="727" f="1" cid="0" cvar="0"/><cc i="728" f="1" cid="0" cvar="0"/><cc i="729" f="1" cid="0" cvar="0"/><cc i="742" f="1" cid="0" cvar="0"/><cc i="761" f="1" cid="0" cvar="0"/><cc i="774" f="1" cid="0" cvar="0"/><cc i="793" f="1" cid="0" cvar="0"/><cc i="806" f="1" cid="0" cvar="0"/><cc i="825" f="1" cid="0" cvar="0"/><cc i="838" f="1" cid="0" cvar="0"/><cc i="857" f="1" cid="0" cvar="0"/><cc i="870" f="1" cid="0" cvar="0"/><cc i="889" f="1" cid="0" cvar="0"/><cc i="902" f="1" cid="0" cvar="0"/><cc i="921" f="1" cid="0" cvar="0"/><cc i="934" f="1" cid="0" cvar="0"/><cc i="935" f="1" cid="0" cvar="0"/><cc i="936" f="1" cid="0" cvar="0"/><cc i="937" f="1" cid="0" cvar="0"/><cc i="938" f="1" cid="0" cvar="0"/><cc i="939" f="1" cid="0" cvar="0"/><cc i="940" f="1" cid="0" cvar="0"/><cc i="941" f="1" cid="0" cvar="0"/><cc i="942" f="1" cid="0" cvar="0"/><cc i="943" f="1" cid="0" cvar="0"/><cc i="944" f="1" cid="0" cvar="0"/><cc i="945" f="1" cid="0" cvar="0"/><cc i="946" f="1" cid="0" cvar="0"/><cc i="947" f="1" cid="0" cvar="0"/><cc i="948" f="1" cid="0" cvar="0"/><cc i="949" f="1" cid="0" cvar="0"/><cc i="950" f="1" cid="0" cvar="0"/><cc i="951" f="1" cid="0" cvar="0"/><cc i="952" f="1" cid="0" cvar="0"/><cc i="953" f="1" cid="0" cvar="0"/></cliffCellList>
+    </heightMap>
+</terrain>

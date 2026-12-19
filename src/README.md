@@ -1,0 +1,110 @@
+# Universal Multi Save 16
+
+## 01. Standalone checkpoints
+One GUI action enables world checkpoints for the active human players.
+The map's original triggers keep running. UMS never rewrites their source.
+No adapter, registration, Python or MCP is required to play or integrate.
+
+## 02. Installation
+Add Mods/UniversalMultiSave.SC2Mod to the dependencies of your map.
+Use either the mod or a library import with its UI assets, never both.
+KSP test maps embed the library and UI. Offline omits KSP_MOD_VoVan.
+The BNet variant requires the original campaign dependency.
+
+## 03. Start here
+At Map Initialization run load_UMS("MyMap", "My Map", 1) once.
+Pick a stable unique map ID. Increase version for incompatible changes.
+The editor needs literal bank preload slots. UMS provides slots 1 through 15.
+Only active humans participate in bank copying and voting.
+
+## 04. Save
+Open F10 and select Custom Save Settings. The leader can save a checkpoint.
+The browser reopens with the newest checkpoint selected after a manual save.
+The list verifies in-memory records. Disk persistence requires a fresh session.
+For a scripted save use UMS_SaveStageWithDescription(2, "Base", "Hold the gate").
+The simpler UMS_SaveStage(2, "Base") also works.
+Save at a quiet point between waves for the closest match.
+
+## 05. Load
+Select a checkpoint in F10 and press Load to propose a team restore.
+Use UMS_ShowLoadMenu(true, false) before defeat for a mandatory choice.
+The game session must still be running. A completed defeat cannot be undone.
+A temporary recovery snapshot protects against object creation failures.
+Recovery is best effort. It cannot undo arbitrary trigger side effects.
+
+## 06. Mission time and references
+UMS_GetMissionTime returns the restored mission clock.
+The engine clock and running Wait threads continue on their original timeline.
+UMS reuses compatible live units and matches unique initial sites across runs.
+References to dead or recreated units in private map variables can be stale.
+
+## 07. Multiplayer
+The default vote requires a majority. A tie does not load.
+The default roster policy asks for confirmation when a player changes.
+Each participant stores a copy in UniversalMultiSave.SC2Bank.
+Publisher and region boundaries still apply. Keep bank sizes small.
+Format 5 hides earlier stages and leaves their sections intact.
+
+## 08. World
+UMS captures supported player resources, alliances, objects and orders.
+The snapshot also includes selection, camera target, fog alpha and daylight.
+SetDecoration records visibility. Set scale, tint and animation after binding.
+RegisterDialog and RegisterControl accept live IDs. Pass zero before destruction.
+RegisterDialogBuilder takes the same key and a short trigger without waits.
+That trigger must recreate the dialog and register its new handles.
+Use WorldRestored to reconnect click events and any private map variables.
+A restored window cannot resume a native Wait in an unrelated map trigger.
+A Data Table dialog or control must remain valid. UMS never guesses IDs.
+Fog tracking samples a four-unit grid. Short glimpses can be missed.
+An incomplete scan leaves exploration alone. Disable for custom vision rules.
+Safe skips replay. Balanced retries simple point launches and known orders.
+Extended adds approved launch and production commands. Replay can change timing.
+Register custom cooldown links and test shared costs in the target mod.
+
+## 09. Accessible scenario data
+UMS scans the global Data Table and skips reserved UMS names.
+Restore requires an existing entry with the same name and type.
+Supported values include numbers, flags, strings, points, units and groups.
+For exposed triggers and objectives UMS restores enabled or objective state.
+Data Table timers restore pause only. RegisterTimerEx restores a known period.
+RegisterTimerWindow uses the timer key. Use DestroyObjective for owned goals.
+Session IDs from GetObjectId survive recreation in the same game.
+Use BeforeSave and WorldRestored for private variables and cross-session links.
+Ordinary GUI globals are separate. Optional hooks can handle private data.
+
+Use stable keys for optional GUI actions at map initialization.
+UMS_RegisterTrigger records enabled flags and logical execution counts.
+Load immediately restores known flags. Live threads can still complete.
+UMS_SetInt and related actions track values, array elements and instance locals.
+Use UMS_GetCurrentInstance inside short sequence actions.
+CreateSequence, AddWait, AddAction and StartSequence define a resumable flow.
+Use UMS waits between actions. Never sleep inside the action itself.
+UMS_SetMissionPhase and UMS_SetChoice record progress and branch decisions.
+UMS_RunOnce claims a reward before dispatch. Interrupted claims stay blocked.
+UMS_RegisterScene accepts a short start trigger. CompleteScene closes it.
+Mode 0 restarts unfinished scenes. Mode 1 relies on a managed sequence.
+Mode 2 skips to the registered finish trigger.
+RegisterAIWave binds an owner. SetAIWaveGroup binds existing troops.
+AddAIWaypoint and SetAIWaveTarget provide attack orders for StartAIWave.
+Balanced mode can reissue a route for idle survivors. No armies are spawned.
+UMS_SetRandomSeed and UMS_RandomStreamInt isolate repeatable random draws.
+Limits are 512 triggers, 256 sequences, 4096 steps and 256 active instances.
+There are 4096 managed values and 64 waves and scenes each.
+The report shows observed conflicts. Unknown scripts may still run.
+
+## 10. Limits
+A checkpoint restores world state. It cannot rewind the script interpreter.
+An already completed scene may stay completed. A wave may run out of order.
+Trigger events from recreated units can still reach the map.
+The object limit is 8192. Large snapshots may exceed SC2 bank limits.
+If all F10 slots are occupied, call UMS_ShowLoadMenu directly.
+
+## 11. Test
+In the demo enter -scenario and save within 30 seconds from F10.
+The new checkpoint should be selected automatically after saving.
+Wait for Defense, load the checkpoint and compare the reward and random roll.
+Check Restore Report under Scenario and Log.
+The KSP copies include UMS. Install the mod for the demo only. Open F10 and save twice.
+Move a unit and change resources. Load the first checkpoint and compare.
+Open Restore report for object reuse and skipped data. Repeat on four clients.
+The test copy adds only load_UMS and has no custom chat commands.

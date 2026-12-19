@@ -1,0 +1,174 @@
+// Registered dialogs are hidden during the curtain. Snapshot their pre-mask visibility.
+int[256] ums_widget;
+string[256] ums_scale;
+string[256] ums_anim;
+string[256] ums_tint;
+int ums_decorDone;
+// Track a live dialog or pass zero before destruction.
+void UMS_RegisterDialog(string key,int dialogId) {
+    int i=ums_register("dialog",key);
+    if (i<0) { return; }
+    if (ums_widget[i]>0) { UMS_SetLoadingOverlay(ums_widget[i],false); }
+    ums_widget[i]=dialogId;
+    if (dialogId>0) { UMS_SetLoadingOverlay(dialogId,true); }
+}
+// Track a live control or pass zero before destruction.
+void UMS_RegisterControl(string key,int controlId) {
+    int i=ums_register("control",key);
+    if (i>=0) { ums_widget[i]=controlId; }
+}
+// Transfer supported dialog properties.
+void ums_panelIO(int id,string key,bool save) {
+    int p=1;
+    int mask=0;
+    int j=0;
+    bool visible;
+    string s;
+    if (id<=0 || id==ums_report || id==ums_prompt || id==ums_dialog || id==ums_progress || id==ums_shade) { return; }
+    while (j<ums_overlayCount && ums_overlays[j]!=id) { j+=1; }
+    if (save) {
+        while (p<c_maxPlayers) {
+            visible=DialogIsVisible(id,p);
+            if (ums_masked && j<ums_overlayCount) { visible=ums_overlayVisible[p][j]; }
+            if (visible) { mask=mask | (1 << p); }
+            p+=1;
+        }
+        ums_put(key,ums_num(mask)+" "+ums_bit(DialogIsEnabled(id))+" "+ums_num(DialogGetWidth(id))+" "+ums_num(DialogGetHeight(id))+" "+ums_num(DialogGetAnchor(id))+" "+ums_num(DialogGetOffsetX(id))+" "+ums_num(DialogGetOffsetY(id))+" "+ums_fix(DialogGetTransparency(id)));
+        ums_put("img"+key,DialogGetImage(id));
+        BankValueSetFromText(ums_src,ums_sec,"NameUI"+key,DialogGetTitle(id));
+    }
+    else {
+        s=ums_get(key);
+        if (s=="") { return; }
+        DialogSetEnabled(id,ums_i(s,2)==1);
+        DialogSetTitle(id,BankValueGetAsText(ums_src,ums_sec,"NameUI"+key));
+        DialogSetImage(id,ums_get("img"+key));
+        DialogSetTransparency(id,ums_f(s,8));
+        if (!DialogIsFullscreen(id) && DialogGetRelativeDialog(id)<=0) {
+            DialogSetSize(id,ums_i(s,3),ums_i(s,4));
+            DialogSetPosition(id,ums_i(s,5),ums_i(s,6),ums_i(s,7));
+        }
+        while (p<c_maxPlayers) {
+            visible=(ums_i(s,1) & (1 << p))!=0;
+            if (ums_masked && j<ums_overlayCount) { ums_overlayVisible[ums_dest[p]][j]=visible; }
+            else { DialogSetVisible(id,PlayerGroupSingle(ums_dest[p]),visible); }
+            p+=1;
+        }
+    }
+}
+// Transfer supported control state by player.
+void ums_controlIO(int id,string key,bool save) {
+    int p=1;
+    int q;
+    int t;
+    int n;
+    string k;
+    string s;
+    playergroup pg;
+    if (id<=0) { return; }
+    t=DialogControlGetType(id);
+    if (save) { ums_put(key,ums_num(t)); }
+    else if (t!=ums_int(key)) { return; }
+    while (p<c_maxPlayers) {
+        q=ums_dest[p];
+        pg=PlayerGroupSingle(q);
+        k=key+"_"+ums_num(p);
+        if (save && ums_human(p)) {
+            s=ums_bit(DialogControlIsVisible(id,p))+" "+ums_bit(DialogControlIsEnabled(id,p))+" "+ums_num(DialogControlGetWidth(id,p))+" "+ums_num(DialogControlGetHeight(id,p))+" "+ums_num(DialogControlGetAnchor(id,p))+" "+ums_num(DialogControlGetOffsetX(id,p))+" "+ums_num(DialogControlGetOffsetY(id,p));
+            if (t==c_triggerControlTypeButton || t==c_triggerControlTypeLabel || t==c_triggerControlTypeEditBox) { BankValueSetFromText(ums_src,ums_sec,"NameUI"+k,DialogControlGetPropertyAsText(id,c_triggerControlPropertyText,p)); }
+            if (t==c_triggerControlTypeImage) { ums_put("img"+k,DialogControlGetPropertyAsString(id,c_triggerControlPropertyImage,p)); }
+            if (t==c_triggerControlTypeSlider || t==c_triggerControlTypeProgressBar) { s+=" "+ums_fix(DialogControlGetPropertyAsFixed(id,c_triggerControlPropertyValue,p)); }
+            if (t==c_triggerControlTypeListBox || t==c_triggerControlTypePulldown) { s+=" "+ums_num(DialogControlGetSelectedItem(id,p)); }
+            if (t==c_triggerControlTypeCheckBox) { s+=" "+ums_bit(DialogControlGetPropertyAsBool(id,c_triggerControlPropertyChecked,p)); }
+            ums_put(k,s);
+        }
+        else if (!save && BankKeyExists(ums_src,ums_sec,k) && ums_get(k)!="") {
+            s=ums_get(k);
+            if (t==c_triggerControlTypeCheckBox && StringWord(s,8)!="") { DialogControlSetPropertyAsBool(id,c_triggerControlPropertyChecked,pg,ums_i(s,8)==1); }
+            DialogControlSetVisible(id,pg,ums_i(s,1)==1);
+            DialogControlSetEnabled(id,pg,ums_i(s,2)==1);
+            if (DialogControlGetRelativeControl(id,q)<=0 && !DialogControlIsFullDialog(id,q)) {
+                DialogControlSetSize(id,pg,ums_i(s,3),ums_i(s,4));
+                DialogControlSetPosition(id,pg,ums_i(s,5),ums_i(s,6),ums_i(s,7));
+            }
+            if (t==c_triggerControlTypeButton || t==c_triggerControlTypeLabel || t==c_triggerControlTypeEditBox) { DialogControlSetPropertyAsText(id,c_triggerControlPropertyText,pg,BankValueGetAsText(ums_src,ums_sec,"NameUI"+k)); }
+            if (t==c_triggerControlTypeImage) { DialogControlSetPropertyAsString(id,c_triggerControlPropertyImage,pg,ums_get("img"+k)); }
+            if (t==c_triggerControlTypeSlider || t==c_triggerControlTypeProgressBar) { DialogControlSetPropertyAsFixed(id,c_triggerControlPropertyValue,pg,ums_f(s,8)); }
+            if (t==c_triggerControlTypeListBox || t==c_triggerControlTypePulldown) {
+                n=ums_i(s,8);
+                if (n>0 && n<=DialogControlGetItemCount(id,q)) { DialogControlSelectItem(id,pg,n); }
+                else { DialogControlClearSelectedItem(id,pg); }
+            }
+        }
+        p+=1;
+    }
+}
+// Actor messages have no general readback. Record only UMS-owned changes.
+// Set and track uniform scale on a registered doodad.
+void UMS_SetDecorationScale(string key,fixed scale) {
+    int i=ums_matchKey("decor",key);
+    if (i>=0 && scale>0.0) {
+        ums_scale[i]=FixedToString(scale,4);
+        ActorSend(ActorFromDoodad(ums_decor[i]),"SetScale "+ums_scale[i]+" "+ums_scale[i]+" "+ums_scale[i]);
+    }
+}
+// Set and track RGB tint on a registered doodad.
+void UMS_SetDecorationTint(string key,color tint) {
+    int i=ums_matchKey("decor",key);
+    if (i>=0) {
+        ums_tint[i]=FixedToString(ColorGetComponent(tint,0),4)+" "+FixedToString(ColorGetComponent(tint,1),4)+" "+FixedToString(ColorGetComponent(tint,2),4);
+        ActorSend(ActorFromDoodad(ums_decor[i]),"SetTintColor "+ums_tint[i]);
+    }
+}
+// Play and track one animation token on a registered doodad.
+void UMS_SetDecorationAnimation(string key,string animation) {
+    int i=ums_matchKey("decor",key);
+    if (i>=0 && ums_id(animation)) {
+        ums_anim[i]=animation;
+        ActorSend(ActorFromDoodad(ums_decor[i]),"AnimPlay UMS "+animation);
+    }
+}
+// Apply registered decoration changes in order.
+void ums_decorIO(int i,string k,bool save) {
+    string scale;
+    string tint;
+    string anim;
+    if (save) {
+        ums_put(k,ums_bit(ums_show[i]));
+        if (ums_scale[i]!="") { ums_put("scale"+k,ums_scale[i]); }
+        if (ums_tint[i]!="") { ums_put("tint"+k,ums_tint[i]); }
+        if (ums_anim[i]!="") { ums_put("anim"+k,ums_anim[i]); }
+    }
+    else {
+        UMS_SetDecoration(ums_keys[i],ums_decor[i],ums_int(k)==1);
+        scale=ums_get("scale"+k);
+        tint=ums_get("tint"+k);
+        anim=ums_get("anim"+k);
+        if (scale!="") { UMS_SetDecorationScale(ums_keys[i],StringToFixed(scale)); }
+        if (tint!="") { UMS_SetDecorationTint(ums_keys[i],ColorWithAlpha(StringToFixed(StringWord(tint,1)),StringToFixed(StringWord(tint,2)),StringToFixed(StringWord(tint,3)),1.0)); }
+        if (anim!="") { UMS_SetDecorationAnimation(ums_keys[i],anim); }
+        ums_decorDone+=1;
+    }
+}
+
+// Bind a short map callback to a stable dialog key. Recreate widgets only if absent.
+trigger[256] ums_factoryDialog;
+void UMS_RegisterDialogBuilder(string key,trigger builder) {
+    int i=ums_register("dialog",key);
+    if (i>=0) { ums_factoryDialog[i]=builder; }
+}
+// Evaluate the saved visibility mask before rebuilding destroyed map windows.
+void ums_rebuildDialogs() {
+    int i=0;
+    int n=ums_reg;
+    string key;
+    while (i<n) {
+        if (ums_kind[i]=="dialog" && ums_widget[i]<=0 && ums_factoryDialog[i]!=null) {
+            key="dialog_"+ums_keys[i];
+            if (BankKeyExists(ums_src,ums_sec,key) && ums_i(ums_get(key),1)!=0) {
+                TriggerExecute(ums_factoryDialog[i],false,true);
+            }
+        }
+        i+=1;
+    }
+}

@@ -1,0 +1,121 @@
+// Sample the shared simulation in bounded batches. Missing history never grants sight.
+bool ums_track=true;
+int ums_cell=4;
+int ums_width;
+int ums_height;
+int ums_chunks;
+int ums_cursor;
+int ums_reader=1;
+int[16][2304] ums_bits;
+bool[16] ums_scanned;
+trigger ums_scan;
+// Track visible cells from initialization.
+void UMS_SetFogTracking(bool flag) { ums_track=flag; }
+// Initialize exploration tracking for the playable area.
+void ums_grid() {
+    point edge=RegionGetBoundsMax(RegionEntireMap());
+    int p=1;
+    int j;
+    ums_width=(FixedToInt(PointGetX(edge))+ums_cell-1)/ums_cell;
+    ums_height=(FixedToInt(PointGetY(edge))+ums_cell-1)/ums_cell;
+    ums_chunks=(ums_width+29)/30;
+    ums_cursor=0;
+    ums_reader=1;
+    if (ums_chunks*ums_height>2304 || ums_width<=0 || ums_height<=0) { ums_track=false; ums_chunks=0; return; }
+    while (p<c_maxPlayers) {
+        ums_scanned[p]=false;
+        j=0;
+        while (j<ums_chunks*ums_height) { ums_bits[p][j]=0; j+=1; }
+        p+=1;
+    }
+}
+// Reset sampled history with a cell size of 2 to 16.
+void UMS_SetFogResolution(int size) {
+    if (!ums_busy && size>=2 && size<=16 && size!=ums_cell) { ums_cell=size; ums_grid(); }
+}
+// Sample a bounded portion of the visibility grid.
+bool ums_tick(bool testConds,bool runActions) {
+    int budget=256;
+    int x;
+    int y;
+    int j;
+    int m;
+    int p=ums_reader;
+    if (!runActions || !ums_track || ums_chunks==0 || ums_busy || !UMS_IsOpen()) { return true; }
+    while (budget>0 && p<c_maxPlayers) {
+        if (!ums_human(p)) { p+=1; ums_cursor=0; }
+        else {
+            x=ums_cursor%ums_width;
+            y=ums_cursor/ums_width;
+            j=y*ums_chunks+x/30;
+            m=1 << (x%30);
+            if ((ums_bits[p][j] & m)==0 && VisIsVisibleForPlayer(p,Point(IntToFixed(x*ums_cell+ums_cell/2),IntToFixed(y*ums_cell+ums_cell/2)))) {
+                ums_bits[p][j]=ums_bits[p][j] | m;
+            }
+            budget-=1;
+            ums_cursor+=1;
+            if (ums_cursor>=ums_width*ums_height) { ums_cursor=0; ums_scanned[p]=true; p+=1; }
+        }
+    }
+    if (p>=c_maxPlayers) { p=1; }
+    ums_reader=p;
+    return true;
+}
+// Transfer sampled exploration masks by player.
+void ums_fogIO(bool save) {
+    int p=1;
+    int q;
+    int y;
+    int x;
+    int j;
+    int start;
+    int mask;
+    string k;
+    bool seen;
+    if (!ums_track || ums_chunks==0) { return; }
+    if (save) { ums_put("grid",ums_num(ums_cell)+" "+ums_num(ums_width)+" "+ums_num(ums_height)); }
+    else if (ums_get("grid")!=ums_num(ums_cell)+" "+ums_num(ums_width)+" "+ums_num(ums_height)) { return; }
+    while (p<c_maxPlayers) {
+        k="fog"+ums_num(p)+"_";
+        if (ums_human(p) && ((save && ums_scanned[p]) || (!save && ums_int(k+"ok")==1))) {
+            q=ums_dest[p];
+            if (save) { ums_put(k+"ok","1"); }
+            else {
+                VisExploreArea(q,RegionEntireMap(),false,false);
+                ums_scanned[q]=true;
+            }
+            j=0;
+            while (j<ums_chunks*ums_height) {
+                if (save) {
+                    if (ums_bits[p][j]!=0) { ums_put(k+ums_num(j),ums_num(ums_bits[p][j])); }
+                }
+                else { ums_bits[q][j]=ums_int(k+ums_num(j)); }
+                j+=1;
+                if (j%256==0) { Wait(0.0625,c_timeReal); }
+            }
+            if (!save) {
+                y=0;
+                while (y<ums_height) {
+                    x=0;
+                    start=-1;
+                    while (x<=ums_width) {
+                        seen=false;
+                        if (x<ums_width) {
+                            mask=ums_bits[q][y*ums_chunks+x/30];
+                            seen=(mask & (1 << (x%30)))!=0;
+                        }
+                        if (seen && start<0) { start=x; }
+                        if (!seen && start>=0) {
+                            VisExploreArea(q,RegionRect(IntToFixed(start*ums_cell),IntToFixed(y*ums_cell),IntToFixed(x*ums_cell),IntToFixed((y+1)*ums_cell)),true,false);
+                            start=-1;
+                        }
+                        x+=1;
+                    }
+                    y+=1;
+                    if (y%16==0) { Wait(0.0625,c_timeReal); }
+                }
+            }
+        }
+        p+=1;
+    }
+}

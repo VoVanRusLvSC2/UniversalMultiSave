@@ -1,0 +1,379 @@
+// Universal Multi Save. State is shared by all clients.
+// Player zero owns neutral objects. Human slots range from 1 to 15.
+const int c_umsStrict = 0;
+const int c_umsAllowReplacement = 1;
+const int c_umsConfirmReplacement = 2;
+const int c_umsLeader = 0;
+const int c_umsMajority = 1;
+const int c_umsUnanimous = 2;
+const string ums_bankName = "UniversalMultiSave";
+string ums_map = "";
+string ums_title;
+int ums_version;
+int ums_stage;
+int ums_policy = 2;
+int ums_mode = 1;
+bool ums_allowed = true;
+bool ums_busy;
+bool ums_loading;
+bool ums_saving;
+bool ums_broken;
+string ums_error = "";
+bank[c_maxPlayers] ums_banks;
+bank ums_src;
+string ums_sec;
+playergroup ums_users;
+int ums_lead;
+int[c_maxPlayers] ums_dest;
+text ums_changes;
+bool ums_changed;
+trigger[16][64] ums_hooks;
+int[16] ums_hookCount;
+// Keep stable snapshot indices regardless of group ordering.
+unit[8193] ums_objects;
+int[8193] ums_parent;
+int[8193] ums_bag;
+int ums_size;
+bool ums_overflow;
+int ums_list;
+int ums_progress;
+int ums_status;
+int ums_fill;
+int ums_detail;
+
+void ums_step(int percent,string phase);
+void ums_finishScreen();
+void ums_clearBrowsers();
+bool ums_holdActive;
+bool ums_aiHeld;
+bool ums_dayHeld;
+bool ums_missionHeld;
+// Keep simulation timers independent from the real-time transition and restore prior pauses.
+// Preserve pause state while capturing or replacing the world.
+void ums_hold(bool pause) {
+    if (pause==ums_holdActive) { return; }
+    ums_holdActive=pause;
+    if (pause) {
+        ums_aiHeld=AITimeIsPaused();
+        ums_dayHeld=GameTimeOfDayIsPaused();
+        ums_missionHeld=GameIsMissionTimePaused();
+    }
+    if (!ums_missionHeld) { GameSetMissionTimePaused(pause); }
+    if (!ums_dayHeld) { GameTimeOfDayPause(pause); }
+    if (!ums_aiHeld) { AITimePause(pause); }
+    UnitPauseAll(pause);
+}
+// Placed references are rebound when a snapshot is restored.
+int ums_serial;
+int ums_bound;
+int[8192] ums_ids;
+unit[8192] ums_boundUnits;
+// Resolve a placed unit after a restore.
+unit UMS_Placed(int id) {
+    string k="UMS.bind."+IntToString(id);
+    if (DataTableValueExists(true,k)) { return ums_boundUnits[DataTableGetInt(true,k)]; }
+    return UnitFromId(id);
+}
+// Register an editor unit ID after opening the map.
+void UMS_BindPlaced(int id) {
+    string k="UMS.bind."+IntToString(id);
+    if (ums_bound>=8192 || DataTableValueExists(true,k)) { return; }
+    DataTableSetInt(true,k,ums_bound);
+    ums_ids[ums_bound]=id;
+    ums_boundUnits[ums_bound]=UnitFromId(id);
+    ums_bound+=1;
+}
+// The map packager generates these GUI actions directly from Objects.
+// Register up to 64 space-separated placement IDs on Ready.
+void UMS_BindBatch(string ids) {
+    int i=1;
+    string word=StringWord(ids,1);
+    while (word!="" && i<=64) {
+        UMS_BindPlaced(StringToInt(word));
+        i+=1;
+        word=StringWord(ids,i);
+    }
+}
+// End the mission for active human players.
+void UMS_EndSession() {
+    int p=1;
+    while (p<c_maxPlayers) {
+        if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive) { GameOver(p,c_gameOverDefeat,true,true); }
+        p+=1;
+    }
+}
+
+fixed ums_offset;
+fixed ums_start;
+bool ums_frozen;
+int ums_dialog;
+int ums_shade;
+int ums_prompt;
+bool ums_visible;
+bool ums_pending;
+bool ums_cancel;
+bool ums_exit;
+int ums_proposal;
+int ums_yes;
+int ums_no;
+int[c_maxPlayers] ums_selected;
+
+int[c_maxPlayers] ums_votes;
+
+int ums_load;
+int ums_quit;
+int ums_back;
+int ums_label;
+int ums_question;
+int ums_accept;
+int ums_decline;
+int ums_bg;
+trigger ums_click;
+trigger ums_leave;
+string[256] ums_keys;
+timer[256] ums_timers;
+int[256] ums_objectives;
+doodad[256] ums_decor;
+bool[256] ums_show;
+string[256] ums_kind;
+int ums_reg;
+string[64] ums_cd;
+int ums_cdCount;
+
+// Event handlers run synchronously. Do not wait inside callbacks.
+// Attach an event handler to the selected UMS event.
+void ums_hook(trigger t, int e) {
+    if (ums_hookCount[e] < 64) {
+        ums_hooks[e][ums_hookCount[e]] = t;
+        ums_hookCount[e] += 1;
+    }
+}
+// Execute enabled subscribers in registration order.
+void ums_fire(int e) {
+    int i = 0;
+    while (i < ums_hookCount[e]) {
+        if (TriggerIsEnabled(ums_hooks[e][i])) { TriggerExecute(ums_hooks[e][i], true, true); }
+        i += 1;
+    }
+}
+// Show a message to the participants.
+void ums_msg(text s) { UIDisplayMessage(PlayerGroupAll(), c_messageAreaSubtitle, s); }
+// Record and announce a failure to error handlers.
+void ums_fail(string s) {
+    ums_error = s;
+    ums_msg(StringToText("UMS — " + s));
+    ums_fire(6);
+}
+// Check whether a restore is in progress.
+bool UMS_IsLoading() { return ums_loading; }
+// Check whether capture is in progress.
+bool UMS_IsSaving() { return ums_saving; }
+// Check whether the bank is open.
+bool UMS_IsOpen() { return ums_map != ""; }
+// Mission scripts can rewind this clock independently of the SC2 engine clock.
+// Mission seconds since initialization or the last restored checkpoint.
+fixed UMS_GetMissionTime() {
+    if (!UMS_IsOpen()) { return 0.0; }
+    if (ums_frozen) { return ums_offset; }
+    return ums_offset+(GameGetMissionTime()-ums_start);
+}
+// Set the UMS clock in seconds without changing the engine clock.
+void UMS_SetMissionTime(fixed seconds) {
+    if (!UMS_IsOpen() || seconds<0.0) { return; }
+    ums_offset=seconds;
+    ums_start=GameGetMissionTime();
+}
+// Restart the UMS mission clock from zero.
+void UMS_ResetMissionTime() { UMS_SetMissionTime(0.0); }
+// Get the last stage saved or loaded.
+int UMS_GetCurrentStage() { return ums_stage; }
+// Get the most recent error.
+string UMS_GetLastError() { return ums_error; }
+// Read the mission title.
+string UMS_GetMapName() { return ums_title; }
+// Choose strict (0), allow replacements (1) or confirm replacements (2).
+void UMS_SetPlayerPolicy(int mode) { if (mode >= 0 && mode <= 2 && !ums_pending) { ums_policy = mode; } }
+// Choose leader (0), majority (1) or unanimous (2).
+void UMS_SetVotingMode(int mode) { if (mode >= 0 && mode <= 2 && !ums_pending) { ums_mode = mode; } }
+// Enable or disable checkpoint creation.
+void UMS_SetSavingAllowed(bool flag) { ums_allowed = flag; }
+// Test whether a slot is an active human participant.
+bool ums_human(int p) { return PlayerStatus(p) == c_playerStatusActive && PlayerType(p) == c_playerTypeUser; }
+// Rebuild the participant group and select its leader.
+void ums_roster() {
+    int p = 1;
+    ums_users = PlayerGroupEmpty();
+    ums_lead = 0;
+    while (p<c_maxPlayers) {
+        if (ums_human(p)) {
+            PlayerGroupAdd(ums_users, p);
+            if (ums_lead == 0) { ums_lead = p; }
+        }
+        p += 1;
+    }
+}
+// Encode a signed integer.
+string ums_num(int n) { return IntToString(n); }
+// Encode a real number with fixed precision.
+string ums_fix(fixed x) { return FixedToString(x, 5); }
+// Encode the horizontal coordinates of a point.
+string ums_pos(point p) { return ums_fix(PointGetX(p)) + " " + ums_fix(PointGetY(p)); }
+// Sparse fields such as user15 and missing upgrades mean zero, including older banks.
+// Read a decimal integer with an empty value fallback.
+int ums_number(string value) {
+    if (value==null || value=="") { return 0; }
+    return StringToInt(value);
+}
+// Read a real number with an empty value fallback.
+fixed ums_real(string value) {
+    if (value==null || value=="") { return 0.0; }
+    return StringToFixed(value);
+}
+// Decode one integer column of a packed record.
+int ums_i(string s, int k) { return ums_number(StringWord(s,k)); }
+// Decode one real column of a packed record.
+fixed ums_f(string s, int k) { return ums_real(StringWord(s,k)); }
+// Read adjacent coordinates as a map point.
+point ums_pt(string s, int k) { return Point(ums_f(s,k),ums_f(s,k+1)); }
+// Encode a boolean as a single digit.
+string ums_bit(bool b) { if (b) { return "1"; } return "0"; }
+// Validate the length and characters of a persistent key.
+bool ums_id(string s) {
+    int i = 1;
+    if (s == "" || StringLength(s) > 48) { return false; }
+    while (i <= StringLength(s)) {
+        if (StringFind("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_",StringSub(s,i,i),true) < 1) { return false; }
+        i += 1;
+    }
+    return true;
+}
+// Include the ID length to separate similarly named maps.
+// Separate map IDs and snapshot generations.
+string ums_prefix() { return "M" + ums_num(StringLength(ums_map)) + "_" + ums_map + "_V5_S"; }
+// Build the section name for one checkpoint.
+string ums_section(int n) { return ums_prefix() + ums_num(n); }
+// Read a field from the current bank section.
+string ums_get(string k) {
+    if (ums_src==null || !BankKeyExists(ums_src,ums_sec,k)) { return ""; }
+    return BankValueGetAsString(ums_src,ums_sec,k);
+}
+// Decode an integer from the current section.
+int ums_int(string k) { return ums_number(ums_get(k)); }
+// Store a field in the current snapshot.
+void ums_put(string k, string v) { BankValueSetFromString(ums_src,ums_sec,k,v); }
+
+// Assign short dictionary IDs inside each snapshot. Early format-4 builds stored raw IDs.
+int ums_dictSize;
+// Replace repeated unit type names with dictionary indices.
+void ums_packUnit(string key,string s) {
+    string id=StringWord(s,1);
+    string k="UMS.dict."+id;
+    int index=0;
+    if (DataTableValueExists(true,k)) { index=DataTableGetInt(true,k); }
+    if (index<=0 || index>ums_dictSize || ums_get("type"+ums_num(index))!=id) {
+        ums_dictSize+=1;
+        index=ums_dictSize;
+        DataTableSetInt(true,k,index);
+        ums_put("type"+ums_num(index),id);
+    }
+    ums_put("u"+key,"#"+ums_num(index)+StringSub(s,StringLength(id)+1,StringLength(s)));
+}
+// Expand the unit type dictionary when reading a record.
+string ums_record(string key) {
+    string s=ums_get("u"+key);
+    string code=StringWord(s,1);
+    string id;
+    if (StringLength(code)<2 || StringSub(code,1,1)!="#") { return s; }
+    id=ums_get("type"+StringSub(code,2,StringLength(code)));
+    if (id=="" || StringLength(s)<=StringLength(code)) { return ""; }
+    return id+StringSub(s,StringLength(code)+1,StringLength(s));
+}
+// Checksums do not depend on key order.
+// This detects accidental damage only.
+// Compute a bounded hash of a serialized string.
+int ums_hash(string s) {
+    int i = 1;
+    int h = 17;
+    while (i <= StringLength(s)) {
+        h = (h * 127 + StringFind(" 0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_.:-+/АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдеёжзийклмнопрстуфхцчшщъыьэюя",StringSub(s,i,i),true)) % 16000001;
+        i += 1;
+    }
+    return h;
+}
+// Combine record hashes independently of bank iteration order.
+int ums_sum() {
+    int n = BankKeyCount(ums_src,ums_sec);
+    int total = n;
+    int h = ums_hash(ums_map + "_" + ums_get("stage"));
+    string key;
+    while (n > 0) {
+        n -= 1;
+        if (n>0 && n%128==0) {
+            if (ums_saving) { Wait(0.0625,c_timeReal); }
+            else { ums_step(5+(total-n)*5/total,"Checking snapshot"); }
+        }
+        key = BankKeyName(ums_src,ums_sec,n);
+        if (key != "Check" && StringSub(key,1,4) != "Name") { h = (h + ums_hash(key + ":" + ums_get(key))) % 1000000007; }
+    }
+    return h;
+}
+// Unit tags can change. Serialize snapshot indices instead.
+// Convert a unit handle to its snapshot index.
+int ums_uid(unit u) {
+    if (u == null || !UnitIsAlive(u)) { return 0; }
+    if (!DataTableValueExists(true,"UMS" + ums_num(ums_serial) + "_" + ums_num(UnitGetTag(u)))) { return 0; }
+    return DataTableGetInt(true,"UMS" + ums_num(ums_serial) + "_" + ums_num(UnitGetTag(u)));
+}
+// Resolve a snapshot index after object creation.
+unit ums_ref(int i) {
+    if (i <= 0 || i > ums_size) { return null; }
+    return ums_objects[i];
+}
+// Save a named Int value in the checkpoint hook.
+void UMS_SaveInt(string key, int value) { if (ums_saving) { ums_put("I"+key,ums_num(value)); } }
+// Save a named Bool value in the checkpoint hook.
+void UMS_SaveBool(string key, bool value) { if (ums_saving) { ums_put("B"+key,ums_bit(value)); } }
+// Save a named Real value in the checkpoint hook.
+void UMS_SaveReal(string key, fixed value) { if (ums_saving) { ums_put("F"+key,ums_fix(value)); } }
+// Save a named String value in the checkpoint hook.
+void UMS_SaveString(string key, string value) { if (ums_saving) { ums_put("S"+key,value); } }
+// Save a named Point value in the checkpoint hook.
+void UMS_SavePoint(string key, point value) { if (ums_saving) { ums_put("P"+key,ums_pos(value)); } }
+// Save a named Unit value in the checkpoint hook.
+void UMS_SaveUnit(string key, unit value) { if (ums_saving) { ums_put("R"+key,ums_num(ums_uid(value))); } }
+// Load a named Int value in the checkpoint hook.
+int UMS_LoadInt(string key) { return ums_int("I"+key); }
+// Load a named Bool value in the checkpoint hook.
+bool UMS_LoadBool(string key) { return ums_int("B"+key)==1; }
+// Load a named Real value in the checkpoint hook.
+fixed UMS_LoadReal(string key) { return ums_real(ums_get("F"+key)); }
+// Load a named String value in the checkpoint hook.
+string UMS_LoadString(string key) { return ums_get("S"+key); }
+// Load a named Point value in the checkpoint hook.
+point UMS_LoadPoint(string key) { return ums_pt(ums_get("P"+key),1); }
+// Load a named Unit value in the checkpoint hook.
+unit UMS_LoadUnit(string key) { return ums_ref(ums_int("R"+key)); }
+// Save a named Group value in the checkpoint hook.
+void UMS_SaveGroup(string key, unitgroup value) {
+    int i = 0;
+    if (value!=null) { i=UnitGroupCount(value,c_unitCountAll); }
+    if (!ums_saving) { return; }
+    ums_put("G"+key,ums_num(i));
+    while (i>0) {
+        ums_put("g"+ums_num(i)+"_"+key,ums_num(ums_uid(UnitGroupUnit(value,i))));
+        i -= 1;
+    }
+}
+// Load a named Group value in the checkpoint hook.
+unitgroup UMS_LoadGroup(string key) {
+    unitgroup g = UnitGroupEmpty();
+    int i = 1;
+    unit u;
+    while (i<=8192 && i<=ums_int("G"+key)) {
+        u = ums_ref(ums_int("g"+ums_num(i)+"_"+key));
+        if (u!=null) { UnitGroupAdd(g,u); }
+        i += 1;
+    }
+    return g;
+}
+

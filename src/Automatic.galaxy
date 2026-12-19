@@ -1,0 +1,258 @@
+// Standalone mode never inspects map source, rewrites triggers or kills their threads.
+int ums_reused;
+int ums_created;
+int ums_tableCount;
+int ums_tableSkipped;
+int ums_skippedOrders;
+int ums_savingButton;
+int ums_diag;
+int ums_epoch;
+bool ums_sameSession;
+bool ums_backup;
+bool ums_reverting;
+string ums_lastRecovery="";
+// Isolate transient data from previous sessions.
+string ums_sessionKey(string key) {
+    return "UMS.auto."+ums_num(ums_epoch)+"."+key;
+}
+// Build an origin key for a placed unit.
+string ums_spawnSite(unit u) {
+    return UnitGetType(u)+"_"+ums_num(UnitGetOwner(u))+"_"+ums_pos(UnitGetPosition(u));
+}
+// Match preplaced objects by unique initial site across sessions, and by handle within one session.
+// Ambiguous sites are intentionally left unresolved.
+// Mark ambiguous placements before matching any objects.
+void ums_origins() {
+    unitgroup all=UnitGroup(null,c_playerAny,RegionEntireMap(),UnitFilter(0,0,(1 << c_targetFilterMissile),(1 << (c_targetFilterDead-32))),0);
+    int i=UnitGroupCount(all,c_unitCountAll);
+    string site;
+    string tag;
+    unit u;
+    ums_epoch+=1;
+    while (i>0) {
+        if (i%256==0) { Wait(0.0625,c_timeReal); }
+        u=UnitGroupUnit(all,i);
+        if (u!=null && UnitIsAlive(u) && !UnitTestState(u,c_unitStateInsideTransport)) {
+            tag=ums_num(UMS_GetObjectId(u));
+            site=ums_spawnSite(u);
+            DataTableSetString(true,ums_sessionKey("origin"+tag),site);
+            if (DataTableValueExists(true,ums_sessionKey("site"+site))) {
+                DataTableSetBool(true,ums_sessionKey("ambiguous"+site),true);
+            }
+            else { DataTableSetUnit(true,ums_sessionKey("site"+site),u); }
+        }
+        i-=1;
+    }
+}
+// Associate a live handle with its original placement.
+void ums_remember(unit u,string key) {
+    string tag=ums_num(UMS_GetObjectId(u));
+    string site="";
+    if (DataTableValueExists(true,ums_sessionKey("origin"+tag))) {
+        site=DataTableGetString(true,ums_sessionKey("origin"+tag));
+        if (DataTableValueExists(true,ums_sessionKey("ambiguous"+site))) { site=""; }
+    }
+    DataTableSetUnit(true,ums_sessionKey("live"+tag),u);
+    ums_put("identity"+key,tag+" "+site);
+}
+// Find a compatible survivor before creating a replacement.
+unit ums_existing(int i,unitgroup all,string record) {
+    string info=ums_get("identity"+ums_num(i));
+    string tag=StringWord(info,1);
+    string site="";
+    unit u=null;
+    unitgroup bag;
+    if (StringLength(info)>StringLength(tag)+1) { site=StringSub(info,StringLength(tag)+2,StringLength(info)); }
+    if (ums_i(record,6)>0 || ums_i(record,7)>0 || ums_f(record,16)>=0.0) { return null; }
+    if (ums_sameSession && DataTableValueExists(true,ums_sessionKey("live"+tag))) {
+        u=DataTableGetUnit(true,ums_sessionKey("live"+tag));
+    }
+    if (u==null && site!="" && !DataTableValueExists(true,ums_sessionKey("ambiguous"+site)) && DataTableValueExists(true,ums_sessionKey("site"+site))) {
+        u=DataTableGetUnit(true,ums_sessionKey("site"+site));
+    }
+    if (u==null || !UnitIsValid(u) || !UnitIsAlive(u) || !UnitGroupHasUnit(all,u)) { return null; }
+    if (UnitGetType(u)!=StringWord(record,1) || UnitTestState(u,c_unitStateInsideTransport) || UnitTestState(u,c_unitStateUnderConstruction)) { return null; }
+    if (UnitTestState(u,c_unitStateIsTransport) && UnitCargoValue(u,c_unitCargoUnitCount)>0) { return null; }
+    bag=UnitInventoryGroup(u);
+    if (bag!=null && UnitGroupCount(bag,c_unitCountAll)>0) { return null; }
+    return u;
+}
+// The game's global data table is enumerable. Ordinary GUI globals are not.
+// Never turn an arbitrary bank key into a new entry or overwrite a mismatched handle.
+// Transfer supported public table entries while excluding private UMS keys.
+void ums_table(bool save) {
+    int i=DataTableValueCount(true);
+    int t;
+    int j;
+    int p;
+    int mask;
+    string name;
+    string k;
+    string token;
+    string v;
+    unitgroup g;
+    unitgroup loaded;
+    playergroup team;
+    trigger tr;
+    timer tm;
+    point pt;
+    int objective;
+    ums_tableCount=0;
+    ums_tableSkipped=0;
+    while (i>0) {
+        if (i%512==0) { Wait(0.0625,c_timeReal); }
+        name=DataTableValueName(true,i);
+        i-=1;
+        if (name!="" && StringSub(name,1,3)!="UMS" && StringLength(name)<=128) {
+            t=DataTableValueType(true,name);
+            k="DT"+ums_num(ums_hash(name));
+            token=ums_num(t)+" "+name;
+            if (save && BankKeyExists(ums_src,ums_sec,k)) { ums_tableSkipped+=1; }
+            else if (save || ums_get(k)==token) {
+                v="V"+k;
+                if (save) { ums_put(k,token); }
+                ums_tableCount+=1;
+                if (t==c_dataTypeBool) {
+                    if (save) { ums_put(v,ums_bit(DataTableGetBool(true,name))); }
+                    else { DataTableSetBool(true,name,ums_int(v)==1); }
+                }
+                else if (t==c_dataTypeInt) {
+                    if (save) { ums_put(v,ums_num(DataTableGetInt(true,name))); }
+                    else { DataTableSetInt(true,name,ums_int(v)); }
+                }
+                else if (t==c_dataTypeFixed) {
+                    if (save) { ums_put(v,ums_fix(DataTableGetFixed(true,name))); }
+                    else { DataTableSetFixed(true,name,ums_real(ums_get(v))); }
+                }
+                else if (t==c_dataTypeDialog) { ums_panelIO(DataTableGetDialog(true,name),v,save); }
+                else if (t==c_dataTypeControl) { ums_controlIO(DataTableGetControl(true,name),v,save); }
+                else if (t==c_dataTypeDoodad && ums_matchKey("decor",name)>=0) {
+                    j=ums_matchKey("decor",name);
+                    ums_decor[j]=DataTableGetDoodad(true,name);
+                    ums_decorIO(j,v,save);
+                }
+                else if (t==c_dataTypeText) {
+                    if (save) { BankValueSetFromText(ums_src,ums_sec,"NameV"+k,DataTableGetText(true,name)); }
+                    else { DataTableSetText(true,name,BankValueGetAsText(ums_src,ums_sec,"NameV"+k)); }
+                }
+                else if (t==c_dataTypeString) {
+                    if (save) { ums_put(v,DataTableGetString(true,name)); }
+                    else { DataTableSetString(true,name,ums_get(v)); }
+                }
+                else if (t==c_dataTypePoint) {
+                    pt=DataTableGetPoint(true,name);
+                    if (save) {
+                        if (pt!=null) { ums_put(v,ums_pos(pt)); }
+                    }
+                    else if (ums_get(v)!="") { DataTableSetPoint(true,name,ums_pt(ums_get(v),1)); }
+                }
+                else if (t==c_dataTypeUnit) {
+                    if (save) { ums_put(v,ums_num(ums_uid(DataTableGetUnit(true,name)))); }
+                    else { DataTableSetUnit(true,name,ums_ref(ums_int(v))); }
+                }
+                else if (t==c_dataTypeUnitGroup) {
+                    g=DataTableGetUnitGroup(true,name);
+                    if (save) { UMS_SaveGroup(v,g); }
+                    else if (g!=null) {
+                        loaded=UMS_LoadGroup(v);
+                        UnitGroupClear(g);
+                        UnitGroupAddUnitGroup(g,loaded);
+                    }
+                }
+                else if (t==c_dataTypePlayerGroup) {
+                    team=DataTableGetPlayerGroup(true,name);
+                    p=0;
+                    mask=0;
+                    if (save) {
+                        while (p<c_maxPlayers) {
+                            if (team!=null && PlayerGroupHasPlayer(team,p)) { mask=mask | (1 << p); }
+                            p+=1;
+                        }
+                        ums_put(v,ums_num(mask));
+                    }
+                    else {
+                        mask=ums_int(v);
+                        team=PlayerGroupEmpty();
+                        while (p<c_maxPlayers) {
+                            if ((mask & (1 << p))!=0) { PlayerGroupAdd(team,ums_dest[p]); }
+                            p+=1;
+                        }
+                        DataTableSetPlayerGroup(true,name,team);
+                    }
+                }
+                else if (t==c_dataTypeTrigger) {
+                    tr=DataTableGetTrigger(true,name);
+                    if (save && tr!=null) { ums_discoverTrigger(name,tr); }
+                    if (tr!=null) {
+                        if (save) { ums_put(v,ums_bit(TriggerIsEnabled(tr))); }
+                        else if (ums_get(v)!="") { TriggerEnable(tr,ums_int(v)==1); }
+                    }
+                }
+                else if (t==c_dataTypeObjective) {
+                    objective=DataTableGetObjective(true,name);
+                    if (objective>0) {
+                        objective=ums_goalIO(objective,v,save,false);
+                    }
+                }
+                else if (t==c_dataTypeTimer) {
+                    tm=DataTableGetTimer(true,name);
+                    if (tm!=null) {
+                        if (save) { ums_put(v,ums_fix(TimerGetRemaining(tm))+" "+ums_bit(TimerIsPaused(tm))); }
+                        else if (ums_get(v)!="") { TimerPause(tm,ums_i(ums_get(v),2)==1); }
+                    }
+                }
+                else { ums_tableSkipped+=1; ums_tableCount-=1; }
+            }
+        }
+    }
+}
+// Synchronized camera targets and selections only. Never read local UI state here.
+// Transfer camera targets and selections by player slot.
+void ums_view(bool save) {
+    int p=1;
+    int dest;
+    string k;
+    string v;
+    point target;
+    unitgroup g;
+    if (save) {
+        ums_put("daylight",GameTimeOfDayGet());
+        ums_put("dayLength",ums_fix(GameTimeOfDayGetLength()));
+    }
+    else if (ums_get("daylight")!="") {
+        if (ums_real(ums_get("dayLength"))>0.0) { GameTimeOfDaySetLength(ums_real(ums_get("dayLength"))); }
+        GameTimeOfDaySet(ums_get("daylight"));
+    }
+    while (p<c_maxPlayers) {
+        if (ums_human(p)) {
+            k="view"+ums_num(p);
+            if (save) {
+                target=CameraGetTarget(p);
+                if (target!=null) {
+                    ums_put(k,ums_pos(target)+" "+ums_fix(CameraGetPitch(p))+" "+ums_fix(CameraGetYaw(p))+" "+ums_fix(CameraGetDistance(p))+" "+ums_fix(VisGetFoWAlpha(p)));
+                }
+                UMS_SaveGroup(k,UnitGroupSelected(p));
+            }
+            else {
+                dest=ums_dest[p];
+                v=ums_get(k);
+                if (StringWord(v,6)!="") {
+                    CameraPan(dest,ums_pt(v,1),0.0,0.0,0.0,false);
+                    CameraSetValue(dest,c_cameraValuePitch,ums_f(v,3),0.0,0.0,0.0);
+                    CameraSetValue(dest,c_cameraValueYaw,ums_f(v,4),0.0,0.0,0.0);
+                    CameraSetValue(dest,c_cameraValueDistance,ums_f(v,5),0.0,0.0,0.0);
+                    VisSetFoWAlpha(dest,ums_f(v,6));
+                }
+                g=UMS_LoadGroup(k);
+                UnitClearSelection(dest);
+                UnitGroupSelect(g,dest,true);
+            }
+        }
+        p+=1;
+    }
+}
+// Report automatic capture and live map limitations.
+void UMS_ShowDiagnostics() {
+    ums_msg(StringToText("UMS 16  /  "+ums_title+"<n/>Active players: "+ums_num(PlayerGroupCount(ums_users))+"   •   Data table: "+ums_num(ums_tableCount)+"   •   Skipped: "+ums_num(ums_tableSkipped)+"<n/>Reused: "+ums_num(ums_reused)+"   •   Recreated: "+ums_num(ums_created)+"   •   Unsupported orders: "+ums_num(ums_skippedOrders)+"<n/>GUI globals, Wait threads and private AI state remain live.<n/>"+ums_lastRecovery));
+}
+

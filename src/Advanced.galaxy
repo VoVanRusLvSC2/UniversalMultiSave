@@ -1,0 +1,287 @@
+const int c_umsSafe = 0;
+const int c_umsBalanced = 1;
+const int c_umsExtended = 2;
+int ums_precision=1;
+int ums_abilities;
+int ums_verified;
+int ums_launched;
+int ums_jobs;
+int ums_jobMatches;
+int ums_attempted;
+// Choose Safe (0), Balanced (1) or Extended (2).
+void UMS_SetRestoreMode(int mode) {
+    if (!ums_busy && mode>=0 && mode<=2) { ums_precision=mode; }
+}
+// Allow this single launch effect in Extended mode.
+void UMS_AllowLaunch(string effectId) {
+    if (effectId!="") { DataTableSetBool(true,ums_sessionKey("launch"+effectId),true); }
+}
+// Allow this ability in Extended mode.
+void UMS_AllowProduction(string ability) {
+    if (ability!="") { DataTableSetBool(true,ums_sessionKey("order"+ability),true); }
+}
+// Count verified ability states after restore.
+int UMS_GetAbilityMatches() { return ums_verified; }
+// Never infer a unit target from an unrelated unit standing near the impact point.
+// Retry approved launch effects only once per saved missile.
+void ums_retryFlights() {
+    int i=UMS_MissileCount();
+    string fx;
+    string hit;
+    unit caster;
+    point goal;
+    unit target;
+    bool allow;
+    ums_launched=0;
+    if (ums_precision==0 || ums_reverting) { return; }
+    while (i>0) {
+        if (i%64==0) { Wait(0.0625,c_timeReal); }
+        fx=UMS_MissileEffect(i);
+        caster=UMS_MissileCaster(i);
+        goal=UMS_MissileGoal(i);
+        if (!ums_replayed[i] && caster!=null && UnitIsAlive(caster) && goal!=null && fx!="" && CatalogEntryIsValid(c_gameCatalogEffect,fx) && CatalogEntryScope(c_gameCatalogEffect,fx)=="CEffectLaunchMissile") {
+            allow=ums_precision==2 && DataTableValueExists(true,ums_sessionKey("launch"+fx));
+            hit=CatalogFieldValueGet(c_gameCatalogEffect,fx,"ImpactEffect",UnitGetOwner(caster));
+            if (hit!="" && CatalogEntryIsValid(c_gameCatalogEffect,hit) && CatalogEntryScope(c_gameCatalogEffect,hit)=="CEffectDamage" && CatalogFieldValueGet(c_gameCatalogEffect,fx,"LaunchEffect",UnitGetOwner(caster))=="" && CatalogFieldValueCount(c_gameCatalogEffect,hit,"AreaArray",UnitGetOwner(caster))==0) { allow=true; }
+            target=ums_ref(ums_int("target"+ums_num(i)));
+            if (allow && target!=null && UnitValidateEffectUnit(caster,fx,target)==0) {
+                ums_replayed[i]=true;
+                UnitCreateEffectUnit(caster,fx,target);
+                ums_launched+=1;
+            }
+            else if (allow && UnitValidateEffectPoint(caster,fx,goal)==0) {
+                ums_replayed[i]=true;
+                UnitCreateEffectPoint(caster,fx,goal);
+                ums_launched+=1;
+            }
+        }
+        i-=1;
+    }
+}
+// Cache catalog links per owner and ability. A shared link is restored by delta.
+// Cache ability cost links by player and ability.
+string ums_links(string id,int p) {
+    string cache=ums_sessionKey("links"+ums_num(p)+"_"+id);
+    string scope;
+    string path="Cost";
+    string cd="";
+    string charge="";
+    if (DataTableValueExists(true,cache)) { return DataTableGetString(true,cache); }
+    scope=CatalogEntryScope(c_gameCatalogAbil,id);
+    if (CatalogFieldExists(scope,"Cost")) {
+        if (CatalogFieldIsArray(scope,"Cost")) {
+            path="";
+            if (CatalogFieldValueCount(c_gameCatalogAbil,id,"Cost",p)>0) { path="Cost[0]"; }
+        }
+        if (path!="") {
+            cd=CatalogFieldValueGet(c_gameCatalogAbil,id,path+".Cooldown.Link",p);
+            charge=CatalogFieldValueGet(c_gameCatalogAbil,id,path+".Charge.Link",p);
+        }
+    }
+    if (cd=="") { cd="-"; }
+    if (charge=="") { charge="-"; }
+    DataTableSetString(true,cache,cd+" "+charge);
+    return cd+" "+charge;
+}
+// Transfer cooldown and charge data for this unit.
+void ums_costs(unit u,string key,bool save) {
+    int p=UnitGetOwner(u);
+    int j=UnitAbilityCount(u);
+    string id;
+    string links;
+    string cd;
+    string ch;
+    string k;
+    string v;
+    bool ok;
+    fixed a;
+    fixed b;
+    fixed c;
+    fixed d;
+    fixed e;
+    fixed f;
+    fixed r;
+    while (j>0) {
+        id=UnitAbilityGet(u,j);
+        j-=1;
+        if (id!="" && CatalogEntryIsValid(c_gameCatalogAbil,id)) {
+            links=ums_links(id,p);
+            if (links!="- -") {
+                k="cost"+key+"_"+id;
+                cd=StringWord(links,1);
+                ch=StringWord(links,2);
+                ok=true;
+                a=0.0;
+                b=0.0;
+                c=0.0;
+                d=0.0;
+                e=0.0;
+                f=0.0;
+                r=0.0;
+                if (cd!="-") {
+                    a=UnitAbilityGetCooldown(u,id,cd);
+                    b=UnitGetCooldown(u,cd);
+                    c=PlayerGetCooldown(p,cd);
+                }
+                if (ch!="-") {
+                    d=UnitAbilityGetChargeUsed(u,id,ch);
+                    e=UnitGetChargeUsed(u,ch);
+                    f=PlayerGetChargeUsed(p,ch);
+                    r=UnitAbilityGetChargeRegen(u,id,ch);
+                }
+                if (save) {
+                    if (a!=0.0 || b!=0.0 || c!=0.0 || d!=0.0 || e!=0.0 || f!=0.0 || r!=0.0) {
+                        ums_put(k,ums_fix(a)+" "+ums_fix(b)+" "+ums_fix(c)+" "+ums_fix(d)+" "+ums_fix(e)+" "+ums_fix(f)+" "+ums_fix(r));
+                    }
+                }
+                else {
+                    ums_abilities+=1;
+                    v=ums_get(k);
+                    if (v=="") { v="0 0 0 0 0 0 0"; }
+                    if (cd!="-") {
+                        if (c!=ums_f(v,3)) { PlayerAddCooldown(p,cd,ums_f(v,3)-c); }
+                        if (UnitGetCooldown(u,cd)!=ums_f(v,2)) { UnitAddCooldown(u,cd,ums_f(v,2)-UnitGetCooldown(u,cd)); }
+                        if (UnitAbilityGetCooldown(u,id,cd)!=ums_f(v,1)) { UnitAbilityAddCooldown(u,id,cd,ums_f(v,1)-UnitAbilityGetCooldown(u,id,cd)); }
+                        ok=UnitAbilityGetCooldown(u,id,cd)==ums_f(v,1) && UnitGetCooldown(u,cd)==ums_f(v,2) && PlayerGetCooldown(p,cd)==ums_f(v,3);
+                    }
+                    if (ch!="-") {
+                        if (f!=ums_f(v,6)) { PlayerAddChargeUsed(p,ch,ums_f(v,6)-f); }
+                        if (UnitGetChargeUsed(u,ch)!=ums_f(v,5)) { UnitAddChargeUsed(u,ch,ums_f(v,5)-UnitGetChargeUsed(u,ch)); }
+                        if (UnitAbilityGetChargeUsed(u,id,ch)!=ums_f(v,4)) { UnitAbilityAddChargeUsed(u,id,ch,ums_f(v,4)-UnitAbilityGetChargeUsed(u,id,ch)); }
+                        if (r!=ums_f(v,7)) { UnitAbilityAddChargeRegenRemaining(u,id,ch,ums_f(v,7)-UnitAbilityGetChargeRegen(u,id,ch)); }
+                        ok=ok && UnitAbilityGetChargeUsed(u,id,ch)==ums_f(v,4) && UnitGetChargeUsed(u,ch)==ums_f(v,5) && PlayerGetChargeUsed(p,ch)==ums_f(v,6) && UnitAbilityGetChargeRegen(u,id,ch)==ums_f(v,7);
+                    }
+                    if (ok) { ums_verified+=1; }
+                }
+            }
+        }
+    }
+}
+
+// Preserve occupied slots. Only rebuild an empty queue from observed commands.
+// Encode production commands in slot order.
+string ums_queue(unit u,int slot) {
+    int j=1;
+    int n=UnitQueueItemCount(u,slot);
+    string s="";
+    while (j<=n) {
+        s+=UnitQueueItemGet(u,j,slot)+" ";
+        j+=1;
+    }
+    return s;
+}
+// Check whether a command belongs to a supported production ability.
+bool ums_factory(string id) {
+    string scope;
+    if (id=="" || !CatalogEntryIsValid(c_gameCatalogAbil,id)) { return false; }
+    scope=CatalogEntryScope(c_gameCatalogAbil,id);
+    return scope=="CAbilTrain" || scope=="CAbilResearch" || scope=="CAbilMorph" || (ums_precision==2 && DataTableValueExists(true,ums_sessionKey("order"+id)));
+}
+// Record production queues and construction progress.
+void ums_factorySave(unit u,string key) {
+    int slot=0;
+    int total=UnitQueueGetProperty(u,c_unitQueuePropertyTotal);
+    int j=0;
+    int n=0;
+    string s;
+    string id;
+    order o;
+    abilcmd cmd;
+    unit target;
+    point pt;
+    while (slot<total && slot<32) {
+        s=ums_queue(u,slot);
+        if (s!="") {
+            ums_put("q"+key+"_"+ums_num(slot),s);
+            ums_put("progress"+key+"_"+ums_num(slot),ums_fix(UnitGetProgressComplete(u,slot)));
+            if (slot==0) { ums_put("left"+key,ums_fix(UnitQueueItemTime(u,c_unitQueueTimeRemaining,1))); }
+        }
+        slot+=1;
+    }
+    while (j<UnitOrderCount(u)) {
+        o=UnitOrder(u,j);
+        cmd=OrderGetAbilityCommand(o);
+        id=AbilityCommandGetAbility(cmd);
+        if (OrderGetTargetType(o)==c_orderTargetNone && ums_factory(id)) {
+            n+=1;
+            ums_put("job"+key+"_"+ums_num(n),id+" "+ums_num(AbilityCommandGetCommand(cmd)));
+        }
+        j+=1;
+    }
+    if (n>0) { ums_put("jobs"+key,ums_num(n)); }
+    if (UnitRallyPointCount(u)>0 && UnitRallyPointTargetCount(u,1)>0) {
+        target=UnitRallyPointTargetUnit(u,1,1);
+        pt=UnitRallyPointTargetPoint(u,1,1);
+        if (target!=null) { ums_put("rally"+key,ums_num(ums_uid(target))); }
+        else if (pt!=null) { ums_put("rally"+key,"0 "+ums_pos(pt)); }
+    }
+}
+// Keep matching queues and rebuild supported differences.
+void ums_factoryLoad(unit u,string key) {
+    int slot=0;
+    int total=UnitQueueGetProperty(u,c_unitQueuePropertyTotal);
+    int j=1;
+    int n=ums_int("jobs"+key);
+    string s;
+    string id;
+    string v;
+    unit target;
+    order o=null;
+    bool empty=true;
+    while (slot<total && slot<32) {
+        if (UnitQueueItemCount(u,slot)>0) { empty=false; }
+        slot+=1;
+    }
+    if (empty && UnitOrderCount(u)==0 && ums_precision>0) {
+        while (j<=n && j<=128) {
+            v=ums_get("job"+key+"_"+ums_num(j));
+            id=StringWord(v,1);
+            if (ums_factory(id) && UnitAbilityExists(u,id) && UnitIssueOrder(u,Order(AbilityCommand(id,ums_i(v,2))),c_orderQueueAddToEnd)) { ums_attempted+=1; }
+            j+=1;
+        }
+    }
+    slot=0;
+    while (slot<total && slot<32) {
+        s=ums_get("q"+key+"_"+ums_num(slot));
+        if (s!="" || UnitQueueItemCount(u,slot)>0) {
+            ums_jobs+=1;
+            if (s!="" && s==ums_queue(u,slot)) {
+                v=ums_get("progress"+key+"_"+ums_num(slot));
+                if (v!="" && UnitGetProgressComplete(u,slot)!=ums_real(v)) { UnitSetProgressComplete(u,slot,FixedToInt(ums_real(v))); }
+                if (FixedToInt(UnitGetProgressComplete(u,slot))==FixedToInt(ums_real(v))) { ums_jobMatches+=1; }
+            }
+        }
+        slot+=1;
+    }
+    v=ums_get("rally"+key);
+    if (v!="" && UnitAbilityExists(u,"Rally")) {
+        target=ums_ref(ums_i(v,1));
+        if (target!=null) { o=OrderTargetingUnit(AbilityCommand("Rally",0),target); }
+        else if (StringWord(v,3)!="") { o=OrderTargetingPoint(AbilityCommand("Rally",0),ums_pt(v,2)); }
+        if (o!=null) { UnitIssueOrder(u,o,c_orderQueueAddToEnd); }
+    }
+}
+// Restore production before resetting player resources.
+void ums_jobsLoad(int n) {
+    int i=1;
+    int p=1;
+    int j;
+    ums_jobs=0;
+    ums_jobMatches=0;
+    ums_attempted=0;
+    while (i<=n) {
+        if (i%64==0) { ums_step(65+10*i/n,"Production and research"); }
+        ums_factoryLoad(ums_ref(i),ums_num(i));
+        i+=1;
+    }
+    while (p<c_maxPlayers) {
+        if (ums_int("active"+ums_num(p))==1) {
+            j=0;
+            while (j<=3) {
+                PlayerModifyPropertyInt(ums_dest[p],j,c_playerPropOperSetTo,ums_int("res"+ums_num(p)+"_"+ums_num(j)));
+                j+=1;
+            }
+        }
+        p+=1;
+    }
+}

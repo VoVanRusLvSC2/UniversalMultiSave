@@ -1,0 +1,150 @@
+include "TriggerLibs/NativeLib"
+include "LibA55E0401"
+// Set up the army and camera for each active player.
+void DemoArmy(bool first) {
+    int p=1;
+    int q;
+    point pos;
+    while (p<c_maxPlayers) {
+        if (PlayerStatus(p)==c_playerStatusActive && PlayerType(p)==c_playerTypeUser) {
+            pos=Point(14+9*((p-1)%5),18+12*((p-1)/5));
+            if (first) {
+                CameraPan(p,pos,0.0,0.0,0.0,false);
+                q=1;
+                while (q<c_maxPlayers) {
+                    if (q!=p && PlayerStatus(q)==c_playerStatusActive && PlayerType(q)==c_playerTypeUser) { PlayerSetAlliance(p,c_allianceIdPassive,q,true); PlayerSetAlliance(p,c_allianceIdVision,q,true); }
+                    q+=1;
+                }
+            }
+            UnitCreate(3,"Marine",0,p,pos,270.0);
+            PlayerModifyPropertyInt(p,c_playerPropMinerals,c_playerPropOperAdd,100);
+        }
+        p+=1;
+    }
+}
+// Run a single reward after the saved delay.
+bool DemoReward(bool testConds,bool runActions) {
+    if (runActions) {
+        DemoArmy(false);
+        UMS_SetMissionPhase("Defense");
+        UMS_CompleteScene("Briefing");
+        UMS_SetInt("Roll",UMS_RandomStreamInt("Raid",1,100));
+        UIDisplayMessage(PlayerGroupAll(),c_messageAreaSubtitle,StringToText("Defense roll "+IntToString(UMS_GetInt("Roll"))));
+    }
+    return true;
+}
+// Use a claim key so reentrant calls cannot grant the same reward twice.
+bool DemoStep(bool testConds,bool runActions) {
+    if (runActions) { UMS_RunOnce("Prize",UMS_GetTrigger("Reward")); }
+    return true;
+}
+// Only the unfinished briefing will play again.
+bool DemoScene(bool testConds,bool runActions) {
+    if (runActions) { UIDisplayMessage(PlayerGroupAll(),c_messageAreaSubtitle,StringToText("Briefing. Save now to test the pending delay.")); }
+    return true;
+}
+// Define all callbacks before opening any checkpoint.
+void DemoScenario() {
+    UMS_RegisterTrigger("Reward",TriggerCreate("DemoReward"));
+    UMS_RegisterScene("Briefing",TriggerCreate("DemoScene"));
+    UMS_CreateSequence("Raid");
+    UMS_AddWait("Raid",30.0);
+    UMS_AddAction("Raid",TriggerCreate("DemoStep"));
+    UMS_SetMissionPhase("Landing");
+    UMS_SetRandomSeed(47);
+}
+// End the demo after a successful exit vote.
+void DemoExit() {
+    int p=1;
+    while (p<c_maxPlayers) {
+        if (PlayerStatus(p)==c_playerStatusActive && PlayerType(p)==c_playerTypeUser) { GameOver(p,c_gameOverDefeat,true,true); }
+        p+=1;
+    }
+}
+// List the demo chat commands.
+void DemoHelp() {
+    UIDisplayMessage(PlayerGroupAll(),c_messageAreaSubtitle,StringToText("UMS • -scenario  -s1  -add  -s2  -menu  -loss  -load"));
+}
+bool DemoStartTrigger(bool testConds,bool runActions) {
+    if (!runActions) { return true; }
+    libA55E0401_gf_LoadUMS("UMS_Demo","UMS testing grounds",1);
+    DemoArmy(true); DemoScenario(); DemoHelp();
+    return true;
+}
+bool DemoScenarioTrigger(bool testConds,bool runActions) {
+    if (!runActions) { return true; }
+    UMS_StartScene("Briefing");
+    UMS_StartSequence("Raid");
+    return true;
+}
+bool DemoFirstTrigger(bool testConds,bool runActions) {
+    if (!runActions) { return true; }
+    UMS_SaveStageWithDescription(1,"First landing","The initial landing party");
+    return true;
+}
+bool DemoMoreTrigger(bool testConds,bool runActions) {
+    if (!runActions) { return true; }
+    DemoArmy(false);
+    return true;
+}
+bool DemoSecondTrigger(bool testConds,bool runActions) {
+    if (!runActions) { return true; }
+    UMS_SaveStageWithDescription(2,"Reinforcements arrive","New troops have arrived");
+    return true;
+}
+bool DemoMenuTrigger(bool testConds,bool runActions) {
+    if (!runActions) { return true; }
+    UMS_ShowLoadMenu(true,true);
+    return true;
+}
+bool DemoDefeatTrigger(bool testConds,bool runActions) {
+    if (!runActions) { return true; }
+    UMS_ShowLoadMenu(true,false);
+    return true;
+}
+bool DemoRestoreTrigger(bool testConds,bool runActions) {
+    if (!runActions) { return true; }
+    UMS_LoadStage(1);
+    return true;
+}
+bool DemoExitTrigger(bool testConds,bool runActions) {
+    if (!runActions) { return true; }
+    DemoExit();
+    return true;
+}
+bool DemoSaveWaveTrigger(bool testConds,bool runActions) {
+    if (!runActions) { return true; }
+    UMS_SaveInt("DemoMinerals",100);
+    return true;
+}
+bool DemoLoadedTrigger(bool testConds,bool runActions) {
+    if (!runActions) { return true; }
+    DemoHelp();
+    return true;
+}
+void InitMap() {
+    trigger t;
+    libA55E0401_InitLib();
+    t=TriggerCreate("DemoStartTrigger");
+    TriggerAddEventMapInit(t);
+    t=TriggerCreate("DemoScenarioTrigger");
+    TriggerAddEventChatMessage(t,c_playerAny,"-scenario",true);
+    t=TriggerCreate("DemoFirstTrigger");
+    TriggerAddEventChatMessage(t,c_playerAny,"-s1",true);
+    t=TriggerCreate("DemoMoreTrigger");
+    TriggerAddEventChatMessage(t,c_playerAny,"-add",true);
+    t=TriggerCreate("DemoSecondTrigger");
+    TriggerAddEventChatMessage(t,c_playerAny,"-s2",true);
+    t=TriggerCreate("DemoMenuTrigger");
+    TriggerAddEventChatMessage(t,c_playerAny,"-menu",true);
+    t=TriggerCreate("DemoDefeatTrigger");
+    TriggerAddEventChatMessage(t,c_playerAny,"-loss",true);
+    t=TriggerCreate("DemoRestoreTrigger");
+    TriggerAddEventChatMessage(t,c_playerAny,"-load",true);
+    t=TriggerCreate("DemoExitTrigger");
+    UMS_OnExit(t);
+    t=TriggerCreate("DemoSaveWaveTrigger");
+    UMS_OnBeforeSave(t);
+    t=TriggerCreate("DemoLoadedTrigger");
+    UMS_OnLoaded(t);
+}

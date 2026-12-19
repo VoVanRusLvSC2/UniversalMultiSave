@@ -1,0 +1,619 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Desc>
+    <Frame type="Frame" name="Dimmer">
+        <Anchor relative="$parent" />
+        <Frame type="Image" name="Curtain">
+            <Anchor relative="$parent" />
+            <AcceptsMouse val="false" />
+            <Texture val="Assets/Textures/White.dds" />
+            <Color val="0,0,0" />
+        </Frame>
+    </Frame>
+    <Frame type="Frame" name="Checkpoints" template="StandardTemplates/StandardLargePanelTemplate">
+        <Anchor relative="$parent" />
+        <Frame type="Image" name="FileBorder" template="StandardTemplates/StandardOuterBorderTemplate">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="77" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="99" />
+            <Width val="1126" />
+            <Height val="579" />
+            <AcceptsMouse val="false" />
+        </Frame>
+        <Frame type="Image" name="FileTop">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="812" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="99" />
+            <Width val="390" />
+            <Height val="55" />
+            <AcceptsMouse val="false" />
+            <Texture val="@@UI/FilePanelTop" />
+        </Frame>
+        <Frame type="Image" name="TitleBorder">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="88" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="111" />
+            <Width val="348" />
+            <Height val="78" />
+            <AcceptsMouse val="false" />
+            <Texture val="@@UI/HelpMenuDialogTitleBorder" />
+            <TextureType val="HorizontalBorder" />
+            <LayerColor val="##StandardBorder" />
+        </Frame>
+        <Frame type="Label" name="Heading">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="94" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="111" />
+            <Width val="336" />
+            <Height val="78" />
+            <AcceptsMouse val="false" />
+            <Style val="@@HelpMenuDialogTitle" />
+            <Text val="@UI/FilePanelLoadGame" />
+        </Frame>
+        <Frame type="Label" name="Mission">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="106" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="195" />
+            <Width val="430" />
+            <Height val="45" />
+            <AcceptsMouse val="false" />
+            <Style val="@@FilePanelDetailsName" />
+        </Frame>
+        <Frame type="Button" name="Sort" template="StandardTemplates/StandardButtonTemplate">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="444" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="112" />
+            <Width val="320" />
+            <Height val="75" />
+            <Text val="Stage order" />
+        </Frame>
+        <Frame type="ListBox" name="Stages" template="StandardTemplates/StandardListBoxTemplate">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="97" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="244" />
+            <Width val="664" />
+            <Height val="409" />
+            <ItemHeight val="40" />
+            <Style val="@@FilePanelFileListItemName" />
+        </Frame>
+        <Frame type="Image" name="DetailsContainerBorderImage">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="774" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="144" />
+            <Width val="412" />
+            <Height val="514" />
+            <AcceptsMouse val="false" />
+            <Texture val="@@UI/FilePanelDetailsBorder" />
+        </Frame>
+        <Frame type="Label" name="DetailsContainerTitleLabel">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="812" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="177" />
+            <Width val="338" />
+            <Height val="44" />
+            <AcceptsMouse val="false" />
+            <Style val="@@FilePanelDetailsTitle" />
+            <Text val="@UI/FilePanelDetailsContainerTitle" />
+        </Frame>
+        <Frame type="Label" name="Stage">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="818" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="231" />
+            <Width val="316" />
+            <Height val="34" />
+            <AcceptsMouse val="false" />
+            <Style val="@@FilePanelDetailsHeading" />
+        </Frame>
+        <Frame type="Label" name="StageTitle">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="818" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="267" />
+            <Width val="316" />
+            <Height val="55" />
+            <AcceptsMouse val="false" />
+            <Style val="@@FilePanelDetailsName" />
+        </Frame>
+        <Frame type="Label" name="Description">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="818" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="328" />
+            <Width val="320" />
+            <Height val="94" />
+            <AcceptsMouse val="false" />
+            <Style val="@@FilePanelDetailsValue" />
+        </Frame>
+        <Frame type="Label" name="VersionHeadingLabel">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="818" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="426" />
+            <Width val="170" />
+            <Height val="36" />
+            <AcceptsMouse val="false" />
+            <Style val="@@FilePanelDetailsHeading" />
+            <Text val="@UI/FilePanelDetailsContainerVersion" />
+        </Frame>
+        <Frame type="Label" name="VersionLabel">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="997" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="426" />
+            <Width val="140" />
+            <Height val="36" />
+            <AcceptsMouse val="false" />
+            <Style val="@@FilePanelDetailsValue" />
+        </Frame>
+        <Frame type="Label" name="DetailsText">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="818" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="468" />
+            <Width val="324" />
+            <Height val="144" />
+            <AcceptsMouse val="false" />
+            <Style val="@@FilePanelDetailsValue" />
+        </Frame>
+        <Frame type="Button" name="NewSave" template="StandardTemplates/StandardButtonTemplate">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="475" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="690" />
+            <Width val="330" />
+            <Height val="75" />
+            <RenderPriority val="565" />
+            <Text val="Save checkpoint" />
+        </Frame>
+        <Frame type="Button" name="Diagnostics" template="StandardTemplates/StandardButtonTemplate">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="549" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="187" />
+            <Width val="209" />
+            <Height val="59" />
+            <Text val="Restore report" />
+        </Frame>
+        <Frame type="Button" name="Cancel" template="StandardTemplates/StandardLargePanelLeftButtonTemplate">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="28" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="678" />
+            <Width val="400" />
+            <Height val="140" />
+            <RenderPriority val="530" />
+            <Text val="@UI/GameMenuCancel_Control" />
+        </Frame>
+        <Frame type="Button" name="Leave" template="StandardTemplates/StandardButtonTemplate">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="872" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="101" />
+            <Width val="255" />
+            <Height val="64" />
+            <RenderPriority val="566" />
+            <Text val="Exit mission" />
+        </Frame>
+        <Frame type="Button" name="Confirm" template="StandardTemplates/StandardLargePanelRightButtonTemplate">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="853" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="678" />
+            <Width val="400" />
+            <Height val="140" />
+            <RenderPriority val="530" />
+            <Text val="@UI/GameMenuLoad_Control" />
+        </Frame>
+    </Frame>
+    <Frame type="Frame" name="Vote" template="StandardTemplates/StandardMediumPanelTemplate">
+        <Anchor relative="$parent" />
+        <Frame type="Label" name="Heading">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="92" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="100" />
+            <Width val="712" />
+            <Height val="54" />
+            <AcceptsMouse val="false" />
+            <Style val="@@HelpMenuDialogTitle" />
+            <Text val="Team vote" />
+        </Frame>
+        <Frame type="Label" name="Question">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="109" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="175" />
+            <Width val="678" />
+            <Height val="151" />
+            <AcceptsMouse val="false" />
+            <Style val="@@FilePanelDetailsValue" />
+        </Frame>
+        <Frame type="Label" name="Count">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="109" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="338" />
+            <Width val="678" />
+            <Height val="50" />
+            <AcceptsMouse val="false" />
+            <Style val="@@FilePanelDetailsHeading" />
+        </Frame>
+        <Frame type="Button" name="Accept" template="StandardTemplates/StandardLargePanelLeftButtonTemplate">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="36" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="390" />
+            <Width val="400" />
+            <Height val="140" />
+            <RenderPriority val="530" />
+            <Text val="Accept" />
+        </Frame>
+        <Frame type="Button" name="Reject" template="StandardTemplates/StandardLargePanelRightButtonTemplate">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="460" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="390" />
+            <Width val="400" />
+            <Height val="140" />
+            <RenderPriority val="530" />
+            <Text val="Decline" />
+        </Frame>
+    </Frame>
+    <Frame type="Frame" name="Loading">
+        <Anchor relative="$parent" />
+        <Frame type="Image" name="PanelEdge" template="StandardTemplates/StandardOuterBorderTemplate">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="22" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="4" />
+            <Width val="1076" />
+            <Height val="296" />
+            <AcceptsMouse val="false" />
+        </Frame>
+        <Frame type="Label" name="Heading">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="60" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="31" />
+            <Width val="1000" />
+            <Height val="60" />
+            <AcceptsMouse val="false" />
+            <Style val="@@HelpMenuDialogTitle" />
+            <Text val="Restoring mission" />
+        </Frame>
+        <Frame type="Label" name="Status">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="80" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="103" />
+            <Width val="774" />
+            <Height val="48" />
+            <AcceptsMouse val="false" />
+            <Style val="@@FilePanelDetailsName" />
+        </Frame>
+        <Frame type="Label" name="Percent">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="865" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="100" />
+            <Width val="175" />
+            <Height val="54" />
+            <AcceptsMouse val="false" />
+            <Style val="@@HelpMenuDialogTitle" />
+        </Frame>
+        <Frame type="Image" name="ProgressBorder" template="StandardTemplates/StandardOuterBorderTemplate">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="60" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="147" />
+            <Width val="1000" />
+            <Height val="72" />
+            <AcceptsMouse val="false" />
+        </Frame>
+        <Frame type="Image" name="Rail">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="76" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="163" />
+            <Width val="968" />
+            <Height val="40" />
+            <AcceptsMouse val="false" />
+            <Texture val="Assets/Textures/White.dds" />
+            <Color val="255,255,255" />
+            <LayerColor val="##StandardBorder" />
+        </Frame>
+        <Frame type="Image" name="Track">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="78" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="165" />
+            <Width val="964" />
+            <Height val="36" />
+            <AcceptsMouse val="false" />
+            <Texture val="Assets/Textures/White.dds" />
+            <Color val="8,17,26" />
+        </Frame>
+        <Frame type="Image" name="Fill">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="80" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="167" />
+            <Width val="1" />
+            <Height val="32" />
+            <AcceptsMouse val="false" />
+            <Texture val="Assets/Textures/White.dds" />
+            <Color val="255,255,255" />
+            <LayerColor val="##StandardBorder" />
+        </Frame>
+        <Frame type="Image" name="Gleam">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="80" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="167" />
+            <Width val="960" />
+            <Height val="8" />
+            <AcceptsMouse val="false" />
+            <Texture val="Assets/Textures/White.dds" />
+            <Color val="255,255,255" />
+            <Alpha val="66" />
+        </Frame>
+        <Frame type="Image" name="Shadow">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="80" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="191" />
+            <Width val="960" />
+            <Height val="8" />
+            <AcceptsMouse val="false" />
+            <Texture val="Assets/Textures/White.dds" />
+            <Color val="0,0,0" />
+            <Alpha val="66" />
+        </Frame>
+        <Frame type="Image" name="Tick1">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="127" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="167" />
+            <Width val="2" />
+            <Height val="32" />
+            <AcceptsMouse val="false" />
+            <Texture val="Assets/Textures/White.dds" />
+            <Color val="0,0,0" />
+            <Alpha val="152" />
+        </Frame>
+        <Frame type="Image" name="Tick2">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="175" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="167" />
+            <Width val="2" />
+            <Height val="32" />
+            <AcceptsMouse val="false" />
+            <Texture val="Assets/Textures/White.dds" />
+            <Color val="0,0,0" />
+            <Alpha val="152" />
+        </Frame>
+        <Frame type="Image" name="Tick3">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="223" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="167" />
+            <Width val="2" />
+            <Height val="32" />
+            <AcceptsMouse val="false" />
+            <Texture val="Assets/Textures/White.dds" />
+            <Color val="0,0,0" />
+            <Alpha val="152" />
+        </Frame>
+        <Frame type="Image" name="Tick4">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="271" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="167" />
+            <Width val="2" />
+            <Height val="32" />
+            <AcceptsMouse val="false" />
+            <Texture val="Assets/Textures/White.dds" />
+            <Color val="0,0,0" />
+            <Alpha val="152" />
+        </Frame>
+        <Frame type="Image" name="Tick5">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="319" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="167" />
+            <Width val="2" />
+            <Height val="32" />
+            <AcceptsMouse val="false" />
+            <Texture val="Assets/Textures/White.dds" />
+            <Color val="0,0,0" />
+            <Alpha val="152" />
+        </Frame>
+        <Frame type="Image" name="Tick6">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="367" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="167" />
+            <Width val="2" />
+            <Height val="32" />
+            <AcceptsMouse val="false" />
+            <Texture val="Assets/Textures/White.dds" />
+            <Color val="0,0,0" />
+            <Alpha val="152" />
+        </Frame>
+        <Frame type="Image" name="Tick7">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="415" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="167" />
+            <Width val="2" />
+            <Height val="32" />
+            <AcceptsMouse val="false" />
+            <Texture val="Assets/Textures/White.dds" />
+            <Color val="0,0,0" />
+            <Alpha val="152" />
+        </Frame>
+        <Frame type="Image" name="Tick8">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="463" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="167" />
+            <Width val="2" />
+            <Height val="32" />
+            <AcceptsMouse val="false" />
+            <Texture val="Assets/Textures/White.dds" />
+            <Color val="0,0,0" />
+            <Alpha val="152" />
+        </Frame>
+        <Frame type="Image" name="Tick9">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="511" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="167" />
+            <Width val="2" />
+            <Height val="32" />
+            <AcceptsMouse val="false" />
+            <Texture val="Assets/Textures/White.dds" />
+            <Color val="0,0,0" />
+            <Alpha val="152" />
+        </Frame>
+        <Frame type="Image" name="Tick10">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="559" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="167" />
+            <Width val="2" />
+            <Height val="32" />
+            <AcceptsMouse val="false" />
+            <Texture val="Assets/Textures/White.dds" />
+            <Color val="0,0,0" />
+            <Alpha val="152" />
+        </Frame>
+        <Frame type="Image" name="Tick11">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="607" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="167" />
+            <Width val="2" />
+            <Height val="32" />
+            <AcceptsMouse val="false" />
+            <Texture val="Assets/Textures/White.dds" />
+            <Color val="0,0,0" />
+            <Alpha val="152" />
+        </Frame>
+        <Frame type="Image" name="Tick12">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="655" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="167" />
+            <Width val="2" />
+            <Height val="32" />
+            <AcceptsMouse val="false" />
+            <Texture val="Assets/Textures/White.dds" />
+            <Color val="0,0,0" />
+            <Alpha val="152" />
+        </Frame>
+        <Frame type="Image" name="Tick13">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="703" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="167" />
+            <Width val="2" />
+            <Height val="32" />
+            <AcceptsMouse val="false" />
+            <Texture val="Assets/Textures/White.dds" />
+            <Color val="0,0,0" />
+            <Alpha val="152" />
+        </Frame>
+        <Frame type="Image" name="Tick14">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="751" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="167" />
+            <Width val="2" />
+            <Height val="32" />
+            <AcceptsMouse val="false" />
+            <Texture val="Assets/Textures/White.dds" />
+            <Color val="0,0,0" />
+            <Alpha val="152" />
+        </Frame>
+        <Frame type="Image" name="Tick15">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="799" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="167" />
+            <Width val="2" />
+            <Height val="32" />
+            <AcceptsMouse val="false" />
+            <Texture val="Assets/Textures/White.dds" />
+            <Color val="0,0,0" />
+            <Alpha val="152" />
+        </Frame>
+        <Frame type="Image" name="Tick16">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="847" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="167" />
+            <Width val="2" />
+            <Height val="32" />
+            <AcceptsMouse val="false" />
+            <Texture val="Assets/Textures/White.dds" />
+            <Color val="0,0,0" />
+            <Alpha val="152" />
+        </Frame>
+        <Frame type="Image" name="Tick17">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="895" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="167" />
+            <Width val="2" />
+            <Height val="32" />
+            <AcceptsMouse val="false" />
+            <Texture val="Assets/Textures/White.dds" />
+            <Color val="0,0,0" />
+            <Alpha val="152" />
+        </Frame>
+        <Frame type="Image" name="Tick18">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="943" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="167" />
+            <Width val="2" />
+            <Height val="32" />
+            <AcceptsMouse val="false" />
+            <Texture val="Assets/Textures/White.dds" />
+            <Color val="0,0,0" />
+            <Alpha val="152" />
+        </Frame>
+        <Frame type="Image" name="Tick19">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="991" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="167" />
+            <Width val="2" />
+            <Height val="32" />
+            <AcceptsMouse val="false" />
+            <Texture val="Assets/Textures/White.dds" />
+            <Color val="0,0,0" />
+            <Alpha val="152" />
+        </Frame>
+        <Frame type="Label" name="Scale0">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="77" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="218" />
+            <Width val="72" />
+            <Height val="32" />
+            <AcceptsMouse val="false" />
+            <Style val="@@FilePanelDetailsHeading" />
+            <Text val="0" />
+        </Frame>
+        <Frame type="Label" name="Scale1">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="309" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="218" />
+            <Width val="72" />
+            <Height val="32" />
+            <AcceptsMouse val="false" />
+            <Style val="@@FilePanelDetailsHeading" />
+            <Text val="25" />
+        </Frame>
+        <Frame type="Label" name="Scale2">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="541" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="218" />
+            <Width val="72" />
+            <Height val="32" />
+            <AcceptsMouse val="false" />
+            <Style val="@@FilePanelDetailsHeading" />
+            <Text val="50" />
+        </Frame>
+        <Frame type="Label" name="Scale3">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="773" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="218" />
+            <Width val="72" />
+            <Height val="32" />
+            <AcceptsMouse val="false" />
+            <Style val="@@FilePanelDetailsHeading" />
+            <Text val="75" />
+        </Frame>
+        <Frame type="Label" name="Scale4">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="1005" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="218" />
+            <Width val="72" />
+            <Height val="32" />
+            <AcceptsMouse val="false" />
+            <Style val="@@FilePanelDetailsHeading" />
+            <Text val="100" />
+        </Frame>
+    </Frame>
+    <Frame type="Frame" name="Report" template="StandardTemplates/StandardLargePanelTemplate">
+        <Anchor relative="$parent" />
+        <Frame type="Image" name="ReportBorder" template="StandardTemplates/StandardOuterBorderTemplate">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="80" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="96" />
+            <Width val="920" />
+            <Height val="586" />
+            <AcceptsMouse val="false" />
+        </Frame>
+        <Frame type="Label" name="ReportTitle">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="115" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="105" />
+            <Width val="345" />
+            <Height val="62" />
+            <AcceptsMouse val="false" />
+            <Style val="@@HelpMenuDialogTitle" />
+            <Text val="RESTORE REPORT" />
+        </Frame>
+        <Frame type="Button" name="TabWorld" template="StandardTemplates/StandardButtonTemplate">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="456" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="104" />
+            <Width val="174" />
+            <Height val="62" />
+            <Text val="World" />
+        </Frame>
+        <Frame type="Button" name="TabScenario" template="StandardTemplates/StandardButtonTemplate">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="630" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="104" />
+            <Width val="174" />
+            <Height val="62" />
+            <Text val="Scenario" />
+        </Frame>
+        <Frame type="Button" name="TabLog" template="StandardTemplates/StandardButtonTemplate">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="804" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="104" />
+            <Width val="174" />
+            <Height val="62" />
+            <Text val="Log" />
+        </Frame>
+        <Frame type="Label" name="ReportBody">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="125" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="177" />
+            <Width val="820" />
+            <Height val="354" />
+            <AcceptsMouse val="false" />
+            <Style val="@@FilePanelDetailsName" />
+        </Frame>
+        <Frame type="Label" name="ReportTotals">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="125" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="542" />
+            <Width val="830" />
+            <Height val="122" />
+            <AcceptsMouse val="false" />
+            <Style val="@@FilePanelDetailsHeading" />
+        </Frame>
+        <Frame type="Button" name="ReportMore" template="StandardTemplates/StandardLargePanelLeftButtonTemplate">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="34" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="676" />
+            <Width val="400" />
+            <Height val="140" />
+            <RenderPriority val="530" />
+            <Text val="Details" />
+        </Frame>
+        <Frame type="Button" name="ReportClose" template="StandardTemplates/StandardLargePanelRightButtonTemplate">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="646" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="676" />
+            <Width val="400" />
+            <Height val="140" />
+            <RenderPriority val="530" />
+            <Text val="Close" />
+        </Frame>
+    </Frame>
+</Desc>

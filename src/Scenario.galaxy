@@ -1,0 +1,253 @@
+// Scenario flags use separate namespaces. Native trigger counters are read-only.
+int ums_trackCount;
+trigger[512] ums_tracked;
+string[512] ums_trackKeys;
+int[512] ums_baseRun;
+int[512] ums_baseEval;
+int[512] ums_seenRun;
+int[512] ums_lastRun;
+bool[512] ums_savedOn;
+int[512] ums_savedActive;
+int[512] ums_savedRun;
+int ums_triggerMatches;
+int ums_triggerSeen;
+int ums_scanIndex;
+int ums_tickIndex;
+int[16] ums_money;
+int[256] ums_goalLast;
+// Write private integer state without colliding with user keys.
+void ums_setNumber(string key,int value) {
+    string k=ums_field(key,true);
+    if (k!="") { DataTableSetInt(true,k,value); }
+}
+// Read a private counter or return zero.
+int ums_readNumber(string key) {
+    string k=ums_field(key,false);
+    if (k=="") { return 0; }
+    return DataTableGetInt(true,k);
+}
+// Store a named scenario choice or phase.
+void ums_setWord(string key,string value) {
+    string k=ums_field(key,true);
+    if (k!="") { DataTableSetString(true,k,value); }
+}
+// Return a named scenario string or an empty value.
+string ums_readWord(string key) {
+    string k=ums_field(key,false);
+    if (k=="") { return ""; }
+    return DataTableGetString(true,k);
+}
+// Set Mission Phase for the current mission checkpoint.
+void UMS_SetMissionPhase(string key) {
+    if (ums_id(key)) { ums_setWord("Phase",key); ums_noteEvent("Phase "+key); }
+}
+// Get Mission Phase for the current mission checkpoint.
+string UMS_GetMissionPhase() { return ums_readWord("Phase"); }
+// Is Phase for the current mission checkpoint.
+bool UMS_IsPhase(string key) { return key!="" && UMS_GetMissionPhase()==key; }
+// Complete Phase for the current mission checkpoint.
+void UMS_CompletePhase(string key) { if (ums_id(key)) { ums_setNumber("P."+key,1); } }
+// Is Phase Completed for the current mission checkpoint.
+bool UMS_IsPhaseCompleted(string key) { return ums_readNumber("P."+key)==1; }
+// Set Choice for the current mission checkpoint.
+void UMS_SetChoice(string key,string value) { if (ums_id(key)) { ums_setWord("C."+key,value); } }
+// Get Choice for the current mission checkpoint.
+string UMS_GetChoice(string key) { return ums_readWord("C."+key); }
+// Set Event Completed for the current mission checkpoint.
+void UMS_SetEventCompleted(string key) { if (ums_id(key)) { ums_setNumber("E."+key,2); ums_noteEvent("Completed "+key); } }
+// Read event state 0 unused, 1 running, 2 complete or 3 interrupted.
+int UMS_GetEventState(string key) { return ums_readNumber("E."+key); }
+// Is Event Completed for the current mission checkpoint.
+bool UMS_IsEventCompleted(string key) { return UMS_GetEventState(key)==2; }
+// Claim a key before dispatch to prevent repeated rewards.
+void UMS_RunOnce(string key,trigger action) {
+    int epoch=ums_generation;
+    if (!ums_id(key) || action==null || UMS_GetEventState(key)!=0 || ums_loading) { return; }
+    ums_setNumber("E."+key,1);
+    if (UMS_GetEventState(key)!=1) { return; }
+    TriggerExecute(action,false,true);
+    if (epoch==ums_generation && UMS_GetEventState(key)==1) { UMS_SetEventCompleted(key); }
+}
+// Schrage decomposition of the Park-Miller update, without touching GameSetSeed.
+// Set Random Seed for the current mission checkpoint.
+void UMS_SetRandomSeed(int seed) {
+    if (seed<1 || seed>=2147483647) { seed=1; }
+    ums_setNumber("seed",seed);
+    ums_setNumber("rng",seed);
+    ums_setNumber("draws",0);
+    ums_setNumber("reset",ums_readNumber("reset")+1);
+}
+// Advance one deterministic stream using bounded integer arithmetic.
+int ums_next(string stream) {
+    string k="rng";
+    string d="draws";
+    int seed=ums_readNumber("seed");
+    int n;
+    if (seed<1) { seed=1; }
+    if (stream!="") {
+        k="R."+stream;
+        d="D."+stream;
+        if (ums_readNumber("S."+stream)!=ums_readNumber("reset") || ums_readNumber(k)==0) {
+            ums_setNumber(k,1+(seed%2000000000+ums_hash(stream))%2147483646);
+            ums_setNumber(d,0);
+            ums_setNumber("S."+stream,ums_readNumber("reset"));
+        }
+    }
+    n=ums_readNumber(k);
+    if (n<1) { n=seed; }
+    n=16807*(n%127773)-2836*(n/127773);
+    if (n<=0) { n+=2147483647; }
+    ums_setNumber(k,n);
+    ums_setNumber(d,ums_readNumber(d)+1);
+    return n;
+}
+// Random Stream Int for the current mission checkpoint.
+int UMS_RandomStreamInt(string key,int low,int high) {
+    int span=high-low+1;
+    if (span<=0 || (key!="" && !ums_id(key))) { return low; }
+    return low+(ums_next(key)-1)%span;
+}
+// Random Int for the current mission checkpoint.
+int UMS_RandomInt(int low,int high) { return UMS_RandomStreamInt("",low,high); }
+// Random Real for the current mission checkpoint.
+fixed UMS_RandomReal(fixed low,fixed high) {
+    if (high<=low) { return low; }
+    return low+(high-low)*(IntToFixed(ums_next("")%4096)/4096.0);
+}
+// Roll a percentage from 0 to 100.
+bool UMS_RandomBool(int percent) { return UMS_RandomInt(1,100)<=percent; }
+// Find a tracked trigger by its stable key.
+int ums_trIndex(string key) {
+    int i=0;
+    while (i<ums_trackCount) {
+        if (ums_trackKeys[i]==key) { return i; }
+        i+=1;
+    }
+    return -1;
+}
+// Track a stable trigger key and restore its enabled flag.
+void UMS_RegisterTrigger(string key,trigger value) {
+    int i;
+    if (value==null || !ums_id(key)) { return; }
+    i=ums_trIndex(key);
+    if (i<0) {
+        if (ums_trackCount>=512) { ums_fail("Trigger limit reached"); return; }
+        i=ums_trackCount;
+        ums_trackCount+=1;
+    }
+    else if (ums_tracked[i]==value) { return; }
+    ums_trackKeys[i]=key;
+    ums_tracked[i]=value;
+    ums_baseRun[i]=0;
+    ums_baseEval[i]=0;
+    ums_seenRun[i]=TriggerGetExecCount(value);
+    ums_lastRun[i]=0;
+    ums_savedRun[i]=0;
+    ums_savedActive[i]=0;
+    ums_savedOn[i]=TriggerIsEnabled(value);
+}
+// Get Trigger for the current mission checkpoint.
+trigger UMS_GetTrigger(string key) {
+    int i=ums_trIndex(key);
+    if (i<0) { return null; }
+    return ums_tracked[i];
+}
+// Trigger Was Executed for the current mission checkpoint.
+bool UMS_TriggerWasExecuted(string key) {
+    int i=ums_trIndex(key);
+    return i>=0 && ums_savedRun[i]>0;
+}
+// Trigger Was Enabled for the current mission checkpoint.
+bool UMS_TriggerWasEnabled(string key) {
+    int i=ums_trIndex(key);
+    return i>=0 && ums_savedOn[i];
+}
+// Trigger Was Running for the current mission checkpoint.
+bool UMS_TriggerWasRunning(string key) {
+    int i=ums_trIndex(key);
+    return i>=0 && ums_savedActive[i]>0;
+}
+// Get Trigger Execution Count for the current mission checkpoint.
+int UMS_GetTriggerExecutionCount(string key) {
+    int i=ums_trIndex(key);
+    if (i<0) { return 0; }
+    return TriggerGetExecCount(ums_tracked[i])+ums_baseRun[i];
+}
+// Get Trigger Active Count for the current mission checkpoint.
+int UMS_GetTriggerActiveCount(string key) {
+    trigger t=UMS_GetTrigger(key);
+    if (t==null) { return 0; }
+    return TriggerActiveCount(t);
+}
+// Match trigger names and restore enabled flags without replaying threads.
+void ums_triggerIO(bool save) {
+    int i=0;
+    trigger t;
+    string k;
+    string s;
+    int n;
+    if (save) { ums_put("trN",ums_num(ums_trackCount)); }
+    else { ums_triggerMatches=0; ums_triggerSeen=ums_int("trN"); }
+    while (i<ums_trackCount) {
+        t=ums_tracked[i];
+        k="tr_"+ums_trackKeys[i];
+        if (save) {
+            n=TriggerGetExecCount(t)+ums_baseRun[i];
+            ums_put(k,ums_bit(TriggerIsEnabled(t))+" "+ums_num(n)+" "+ums_num(TriggerGetEvalCount(t)+ums_baseEval[i])+" "+ums_num(TriggerActiveCount(t))+" "+ums_num(ums_lastRun[i])+" "+TriggerGetFunction(t));
+            if (!ums_backup) {
+                ums_savedOn[i]=TriggerIsEnabled(t);
+                ums_savedRun[i]=n;
+                ums_savedActive[i]=TriggerActiveCount(t);
+            }
+        }
+        else {
+            s="";
+            if (BankKeyExists(ums_src,ums_sec,k)) { s=ums_get(k); }
+            if (s!="" && StringWord(s,6)==TriggerGetFunction(t)) {
+                ums_savedOn[i]=ums_i(s,1)==1;
+                ums_savedRun[i]=ums_i(s,2);
+                ums_savedActive[i]=ums_i(s,4);
+                ums_lastRun[i]=ums_i(s,5);
+                ums_seenRun[i]=TriggerGetExecCount(t);
+                ums_baseRun[i]=ums_savedRun[i]-ums_seenRun[i];
+                ums_baseEval[i]=ums_i(s,3)-TriggerGetEvalCount(t);
+                if (TriggerActiveCount(t)>0 || ums_savedActive[i]>0) { ums_conflicts+=1; }
+                TriggerEnable(t,ums_savedOn[i]);
+                if (TriggerIsEnabled(t)==ums_savedOn[i]) { ums_triggerMatches+=1; }
+            }
+        }
+        i+=1;
+        if (i%64==0) { Wait(0.0625,c_timeReal); }
+    }
+    if (!save && ums_triggerSeen>ums_triggerMatches) { ums_unknown+=ums_triggerSeen-ums_triggerMatches; }
+}
+// Sample a small rotating subset of observed changes.
+void ums_sample() {
+    int i=0;
+    int p=1+ums_tickIndex%15;
+    int j;
+    int n;
+    ums_tickIndex+=1;
+    while (i<8 && i<ums_trackCount) {
+        j=ums_scanIndex%ums_trackCount;
+        ums_scanIndex+=1;
+        n=TriggerGetExecCount(ums_tracked[j]);
+        if (n!=ums_seenRun[j]) {
+            ums_seenRun[j]=n;
+            ums_lastRun[j]=FixedToInt(UMS_GetMissionTime());
+            ums_noteEvent("Executed "+ums_trackKeys[j]);
+        }
+        i+=1;
+    }
+    if (PlayerStatus(p)==c_playerStatusActive) {
+        n=PlayerGetPropertyInt(p,0);
+        if (ums_money[p]!=n) { ums_money[p]=n; ums_noteEvent("P"+ums_num(p)+" minerals "+ums_num(n)); }
+    }
+    if (ums_reg>0) {
+        j=ums_tickIndex%ums_reg;
+        if (ums_kind[j]=="goal" && ums_objectives[j]>0) {
+            n=ObjectiveGetState(ums_objectives[j]);
+            if (ums_goalLast[j]!=n) { ums_goalLast[j]=n; ums_noteEvent("Goal "+ums_keys[j]+" "+ums_num(n)); }
+        }
+    }
+}

@@ -1,0 +1,779 @@
+// The hosts only route input. All frames, anchors, skins and static text live in UMS.SC2Layout.
+// F10 is a personal browser. Only a load proposal goes to the team.
+trigger ums_menuEvent;
+int[c_maxPlayers] ums_menuSlot;
+bool[c_maxPlayers] ums_browsing;
+bool[c_maxPlayers] ums_ascending;
+int ums_sort;
+int ums_versionLabel;
+int ums_percent;
+int ums_heading;
+int ums_note;
+int ums_loadingPanel;
+bool ums_screen;
+bool ums_masked;
+bool[c_maxPlayers][40] ums_hud;
+int[64] ums_overlays;
+int ums_overlayCount;
+bool[c_maxPlayers][64] ums_overlayVisible;
+int ums_stageName;
+int ums_stats;
+int ums_tally;
+// Set localized text for the requested viewers.
+void ums_caption(int control,playergroup pg,text caption) {
+    DialogControlSetPropertyAsText(control,c_triggerControlPropertyText,pg,caption);
+}
+// Create a dialog container with explicit layering.
+int ums_host(int w,int h,int priority,bool modal) {
+    int d=DialogCreate(w,h,c_anchorCenter,0,0,modal);
+    DialogSetVisible(d,PlayerGroupAll(),false);
+    DialogSetImageVisible(d,false);
+    DialogSetRenderPriority(d,priority);
+    return d;
+}
+// Attach a named layout panel to its host.
+int ums_panel(int host,string name) {
+    int panel=DialogControlCreateFromTemplate(host,c_triggerControlTypePanel,"UMS/"+name);
+    DialogControlSetFullDialog(panel,PlayerGroupAll(),true);
+    DialogControlSetVisible(panel,PlayerGroupAll(),true);
+    return panel;
+}
+// Bind the menu and report controls from SC2Layout.
+void ums_ui() {
+    int root;
+    ums_shade=ums_host(1,1,2000,false);
+    DialogSetFullscreen(ums_shade,true);
+    root=ums_panel(ums_shade,"Dimmer");
+    ums_bg=DialogControlHookup(root,c_triggerControlTypeImage,"Curtain");
+    ums_dialog=ums_host(1280,828,2010,true);
+    root=ums_panel(ums_dialog,"Checkpoints");
+    ums_label=DialogControlHookup(root,c_triggerControlTypeLabel,"Mission");
+    ums_list=DialogControlHookup(root,c_triggerControlTypeListBox,"Stages");
+    ums_detail=DialogControlHookup(root,c_triggerControlTypeLabel,"Stage");
+    ums_stageName=DialogControlHookup(root,c_triggerControlTypeLabel,"StageTitle");
+    ums_stats=DialogControlHookup(root,c_triggerControlTypeLabel,"DetailsText");
+    ums_savingButton=DialogControlHookup(root,c_triggerControlTypeButton,"NewSave");
+    ums_diag=DialogControlHookup(root,c_triggerControlTypeButton,"Diagnostics");
+    ums_sort=DialogControlHookup(root,c_triggerControlTypeButton,"Sort");
+    ums_note=DialogControlHookup(root,c_triggerControlTypeLabel,"Description");
+    ums_versionLabel=DialogControlHookup(root,c_triggerControlTypeLabel,"VersionLabel");
+    ums_load=DialogControlHookup(root,c_triggerControlTypeButton,"Confirm");
+    ums_back=DialogControlHookup(root,c_triggerControlTypeButton,"Cancel");
+    ums_quit=DialogControlHookup(root,c_triggerControlTypeButton,"Leave");
+    ums_report=ums_host(1080,828,2030,true);
+    root=ums_panel(ums_report,"Report");
+    ums_pageWorld=DialogControlHookup(root,c_triggerControlTypeButton,"TabWorld");
+    ums_pageScenario=DialogControlHookup(root,c_triggerControlTypeButton,"TabScenario");
+    ums_pageLog=DialogControlHookup(root,c_triggerControlTypeButton,"TabLog");
+    ums_reportBody=DialogControlHookup(root,c_triggerControlTypeLabel,"ReportBody");
+    ums_reportTotals=DialogControlHookup(root,c_triggerControlTypeLabel,"ReportTotals");
+    ums_reportMore=DialogControlHookup(root,c_triggerControlTypeButton,"ReportMore");
+    ums_reportClose=DialogControlHookup(root,c_triggerControlTypeButton,"ReportClose");
+    ums_prompt=ums_host(896,540,2020,true);
+    root=ums_panel(ums_prompt,"Vote");
+    ums_question=DialogControlHookup(root,c_triggerControlTypeLabel,"Question");
+    ums_tally=DialogControlHookup(root,c_triggerControlTypeLabel,"Count");
+    ums_accept=DialogControlHookup(root,c_triggerControlTypeButton,"Accept");
+    ums_decline=DialogControlHookup(root,c_triggerControlTypeButton,"Reject");
+    ums_progress=ums_host(1120,318,2030,true);
+    root=ums_panel(ums_progress,"Loading");
+    ums_loadingPanel=root;
+    ums_heading=DialogControlHookup(root,c_triggerControlTypeLabel,"Heading");
+    ums_status=DialogControlHookup(root,c_triggerControlTypeLabel,"Status");
+    ums_percent=DialogControlHookup(root,c_triggerControlTypeLabel,"Percent");
+    ums_fill=DialogControlHookup(root,c_triggerControlTypeImage,"Fill");
+}
+
+
+// Register persistent map-specific HUD dialogs after creation. Remove before destruction.
+// Register a persistent dialog for hiding during load. Unregister it before destruction.
+void UMS_SetLoadingOverlay(int dialogId,bool registered) {
+    int i=0;
+    int p=1;
+    if (dialogId<=0) { return; }
+    while (i<ums_overlayCount) {
+        if (ums_overlays[i]==dialogId) {
+            if (!registered) {
+                ums_overlayCount-=1;
+                ums_overlays[i]=ums_overlays[ums_overlayCount];
+                while (p<c_maxPlayers) {
+                    ums_overlayVisible[p][i]=ums_overlayVisible[p][ums_overlayCount];
+                    p+=1;
+                }
+            }
+            return;
+        }
+        i+=1;
+    }
+    if (registered && ums_overlayCount<64) {
+        ums_overlays[ums_overlayCount]=dialogId;
+        // A restore callback may have rebuilt a window after the mask was applied.
+        if (ums_masked) {
+            while (p<c_maxPlayers) {
+                if (ums_human(p)) { ums_overlayVisible[p][ums_overlayCount]=DialogIsVisible(dialogId,p); }
+                p+=1;
+            }
+            DialogSetVisible(dialogId,ums_users,false);
+        }
+        ums_overlayCount+=1;
+    }
+}
+// Save visibility per player only once even if the progress bar advances many times.
+// Hide and restore the HUD without losing previous visibility.
+void ums_maskHud(bool hide) {
+    int p=1;
+    int i;
+    playergroup pg;
+    if (hide==ums_masked) { return; }
+    ums_masked=hide;
+    while (p<c_maxPlayers) {
+        if (ums_human(p)) {
+            pg=PlayerGroupSingle(p);
+            i=0;
+            while (i<40) {
+                if (i==c_syncFrameTypeMenuBar || i==c_syncFrameTypeObjectivePanel || i==c_syncFrameTypeAlertPanel || i==c_syncFrameTypeTipAlertPanel || i==c_syncFrameTypeResourcePanel || i==c_syncFrameTypeHeroPanel || i==c_syncFrameTypeConsolePanel || i==c_syncFrameTypeMissionTimePanel) {
+                    if (hide) { ums_hud[p][i]=UIFrameVisible(p,i); }
+                    if (ums_hud[p][i]) { UISetFrameVisible(pg,i,!hide); }
+                }
+                i+=1;
+            }
+            i=0;
+            while (i<ums_overlayCount) {
+                if (hide) { ums_overlayVisible[p][i]=DialogIsVisible(ums_overlays[i],p); }
+                DialogSetVisible(ums_overlays[i],pg,!hide && ums_overlayVisible[p][i]);
+                i+=1;
+            }
+        }
+        p+=1;
+    }
+}
+// Update the progress indicator once per processed batch.
+// Update progress and yield for rendering.
+void ums_step(int percent,string phase) {
+    string heading="Restoring mission";
+    if (ums_saving && !ums_backup) { heading="Saving checkpoint"; }
+    else if (!ums_loading) { heading="Checking checkpoint"; }
+    if (!ums_screen) {
+        ums_screen=true;
+        ums_maskHud(true);
+        DialogSetVisible(ums_dialog,ums_users,false);
+        if (!ums_visible) { DialogControlFadeTransparency(ums_bg,ums_users,0.0,100.0); }
+        DialogSetVisible(ums_shade,ums_users,true);
+        DialogControlFadeTransparency(ums_bg,ums_users,0.28,0.0);
+        DialogControlFadeTransparency(ums_loadingPanel,ums_users,0.0,100.0);
+        DialogSetVisible(ums_progress,ums_users,true);
+        DialogControlFadeTransparency(ums_loadingPanel,ums_users,0.25,0.0);
+    }
+    if (percent==100 && ums_saving) { heading="Checkpoint saved"; }
+    if (percent==100 && ums_loading) { heading="Mission restored"; }
+    ums_caption(ums_heading,ums_users,StringToText(heading));
+    ums_caption(ums_status,ums_users,StringToText(phase));
+    ums_caption(ums_percent,ums_users,StringToText(ums_num(percent)+" %"));
+    DialogControlSetSize(ums_fill,ums_users,960*percent/100,32);
+    if (percent==1) { Wait(0.20,c_timeReal); }
+    else { Wait(0.0625,c_timeReal); }
+}
+// Do not release the simulation while the player still sees the loading curtain.
+// Restore visibility and release the pause held by UMS.
+void ums_finishScreen() {
+    fixed fade=0.32;
+    if (ums_saving) { fade=0.30; }
+    if (ums_loading) { Wait(0.22,c_timeReal); }
+    else { Wait(0.28,c_timeReal); }
+    DialogControlFadeTransparency(ums_loadingPanel,ums_users,0.12,100.0);
+    Wait(0.13,c_timeReal);
+    DialogSetVisible(ums_progress,PlayerGroupAll(),false);
+    DialogControlFadeTransparency(ums_bg,ums_users,fade,100.0);
+    Wait(fade,c_timeReal);
+    DialogSetVisible(ums_shade,PlayerGroupAll(),false);
+    ums_maskHud(false);
+    ums_screen=false;
+    ums_hold(false);
+}
+// Finish the current progress transition.
+void ums_endStep() {
+    ums_screen=false;
+    ums_maskHud(false);
+    DialogSetVisible(ums_progress,ums_users,false);
+    DialogSetVisible(ums_dialog,ums_users,ums_visible);
+    DialogControlFadeTransparency(ums_bg,ums_users,0.12,23.0);
+    DialogSetVisible(ums_shade,ums_users,ums_visible);
+}
+// Pad short clock fields to two digits.
+string ums_two(int n) { if (n<10) { return "0"+ums_num(n); } return ums_num(n); }
+// Format mission seconds as hours minutes and seconds.
+string ums_clock(int t) { return ums_two(t/3600)+":"+ums_two((t/60)%60)+":"+ums_two(t%60); }
+// Resolve a list row using the viewing player's sort order.
+int ums_row(int p,int row) {
+    if (ums_ascending[p]) { return ums_at(ums_total+1-row); }
+    return ums_at(row);
+}
+// Show details for the selected checkpoint and update permissions.
+void ums_select(int p,int row) {
+    int n=ums_row(p,row);
+    int q;
+    string s;
+    string label="NO SELECTION";
+    string title="Select a checkpoint";
+    string stats="";
+    string shots;
+    string version="-";
+    string note="";
+    playergroup pg=PlayerGroupSingle(p);
+    ums_selected[p]=n;
+    if (ums_total==0) { title="No checkpoints saved yet"; }
+    if (n>0) {
+        q=ums_best(n,0);
+        s=ums_section(n);
+        label="CHECKPOINT  "+ums_num(n);
+        if (BankKeyExists(ums_banks[q],s,"description")) { note=BankValueGetAsString(ums_banks[q],s,"description"); }
+        if (note=="") { note="No description"; }
+        version=BankValueGetAsString(ums_banks[q],s,"version");
+        title=BankValueGetAsString(ums_banks[q],s,"title");
+        stats="Mission time      "+ums_clock(ums_number(BankValueGetAsString(ums_banks[q],s,"time")));
+        stats+="<n/>Players      "+BankValueGetAsString(ums_banks[q],s,"users");
+        stats+="<n/>Objects      "+BankValueGetAsString(ums_banks[q],s,"count");
+        if (BankKeyExists(ums_banks[q],s,"flights")) {
+            shots=BankValueGetAsString(ums_banks[q],s,"flights");
+            stats+="<n/>Missiles in flight      "+shots;
+        }
+    }
+    ums_caption(ums_note,pg,StringToText(note));
+    ums_caption(ums_versionLabel,pg,StringToText(version));
+    ums_caption(ums_stageName,pg,StringToText(title));
+    ums_caption(ums_stats,pg,StringToText(stats));
+    ums_caption(ums_detail,pg,StringToText(label));
+    DialogControlSetEnabled(ums_load,pg,n>0 && (ums_mode!=0 || p==ums_lead));
+}
+// Rebuild a player-specific checkpoint list and select its first entry.
+void ums_draw(int p) {
+    int i=1;
+    int n;
+    int q;
+    string s;
+    playergroup pg=PlayerGroupSingle(p);
+    ums_caption(ums_label,pg,StringToText(ums_title+"     /     Checkpoints: "+ums_num(ums_total)));
+    if (ums_ascending[p]) { ums_caption(ums_sort,pg,StringToText("Stage: low to high")); }
+    else { ums_caption(ums_sort,pg,StringToText("Stage: high to low")); }
+    DialogControlRemoveAllItems(ums_list,pg);
+    while (i<=ums_total) {
+        n=ums_row(p,i);
+        q=ums_best(n,0);
+        s=ums_section(n);
+        DialogControlAddItem(ums_list,pg,StringToText(BankValueGetAsString(ums_banks[q],s,"title")+"      •      "+ums_clock(ums_number(BankValueGetAsString(ums_banks[q],s,"time")))+"      •      #"+ums_num(n)));
+        i+=1;
+    }
+    if (ums_total>0) { DialogControlSelectItem(ums_list,pg,1); }
+    ums_select(p,1);
+    DialogControlSetVisible(ums_savingButton,pg,ums_browsing[p] || (ums_visible && ums_cancel));
+    DialogControlSetEnabled(ums_savingButton,pg,p==ums_lead && ums_allowed && !ums_broken);
+    DialogControlSetPropertyAsText(ums_savingButton,c_triggerControlPropertyText,pg,StringToText("Save checkpoint"));
+    if (p!=ums_lead) { DialogControlSetPropertyAsText(ums_savingButton,c_triggerControlPropertyText,pg,StringToText("Save - Leader only")); }
+    else if (!ums_allowed) { DialogControlSetPropertyAsText(ums_savingButton,c_triggerControlPropertyText,pg,StringToText("Saving disabled")); }
+    DialogControlSetVisible(ums_back,pg,ums_cancel && !ums_broken);
+    DialogControlSetVisible(ums_quit,pg,ums_exit || ums_broken);
+    DialogControlSetEnabled(ums_quit,pg,ums_mode!=0 || p==ums_lead);
+}
+// Use the last free generic button for each player. Leave other map buttons alone.
+// Claim a free F10 slot without replacing map commands.
+void ums_installMenu(bool show) {
+    int p=1;
+    int slot;
+    playergroup pg;
+    while (p<c_maxPlayers) {
+        pg=PlayerGroupSingle(p);
+        if (show && ums_human(p)) {
+            slot=10;
+            while (slot>0 && UIGameMenuItemVisible(p,slot)) { slot-=1; }
+            ums_menuSlot[p]=slot;
+            if (slot>0) {
+                UISetGameMenuItemText(pg,slot,StringToText("Custom Save Settings"));
+                UISetGameMenuItemVisible(pg,slot,true);
+            }
+        }
+        else if (ums_menuSlot[p]>0) {
+            UISetGameMenuItemVisible(pg,ums_menuSlot[p],false);
+            ums_menuSlot[p]=0;
+        }
+        p+=1;
+    }
+}
+// Close one player's private checkpoint window.
+void ums_closeBrowser(int p) {
+    playergroup pg=PlayerGroupSingle(p);
+    if (!ums_browsing[p]) { return; }
+    DialogSetVisible(ums_report,pg,false);
+    ums_browsing[p]=false;
+    DialogSetVisible(ums_dialog,pg,false);
+    DialogSetVisible(ums_shade,pg,false);
+}
+// Close private browsers before a shared operation.
+void ums_clearBrowsers() {
+    int p=1;
+    DialogSetVisible(ums_report,PlayerGroupAll(),false);
+    while (p<c_maxPlayers) { ums_closeBrowser(p); p+=1; }
+}
+// Open the checkpoint browser for the F10 caller.
+bool ums_onMenu(bool testConds,bool runActions) {
+    int p=EventPlayer();
+    playergroup pg;
+    if (!runActions || !UMS_IsOpen() || ums_busy || ums_pending || ums_visible || ums_broken) { return true; }
+    if (p<=0 || p>=c_maxPlayers || !ums_human(p)) { return true; }
+    if (ums_menuSlot[p]==0 || EventGameMenuItemSelected()!=ums_menuSlot[p]) { return true; }
+    pg=PlayerGroupSingle(p);
+    ums_roster();
+    ums_catalog();
+    ums_browsing[p]=true;
+    ums_draw(p);
+    DialogControlSetVisible(ums_back,pg,true);
+    DialogControlSetVisible(ums_quit,pg,false);
+    DialogControlFadeTransparency(ums_bg,pg,0.0,23.0);
+    DialogSetVisible(ums_shade,pg,true);
+    DialogSetVisible(ums_dialog,pg,true);
+    return true;
+}
+// Fade the background behind the shared menu.
+void ums_fadeIn() {
+    DialogSetVisible(ums_shade,ums_users,true);
+    DialogControlFadeTransparency(ums_bg,ums_users,0.0,100.0);
+    DialogControlFadeTransparency(ums_bg,ums_users,0.22,23.0);
+}
+// Dismiss the checkpoint browser and pending vote.
+void UMS_HideLoadMenu() {
+    if (!UMS_IsOpen()) { return; }
+    ums_maskHud(false);
+    ums_clearBrowsers();
+    ums_pending=false;
+    ums_visible=false;
+    DialogSetVisible(ums_prompt,PlayerGroupAll(),false);
+    DialogSetVisible(ums_dialog,PlayerGroupAll(),false);
+    DialogControlFadeTransparency(ums_bg,PlayerGroupAll(),0.15,100.0);
+    Wait(0.16,c_timeReal);
+    if (!ums_visible && !ums_pending && UMS_IsOpen()) { DialogSetVisible(ums_shade,PlayerGroupAll(),false); }
+}
+// Open the checkpoint browser before defeat. Choose whether to allow exit and cancellation.
+void UMS_ShowLoadMenu(bool allowExit,bool allowCancel) {
+    int p=1;
+    if (ums_busy || ums_pending || !UMS_IsOpen()) { return; }
+    ums_maskHud(false);
+    DialogSetVisible(ums_progress,PlayerGroupAll(),false);
+    ums_roster();
+    ums_catalog();
+    ums_clearBrowsers();
+    ums_visible=true;
+    ums_exit=allowExit || (ums_total==0 && !allowCancel);
+    ums_cancel=allowCancel;
+    ums_fadeIn();
+    while (p<c_maxPlayers) {
+        if (ums_human(p)) {
+            ums_selected[p]=ums_at(1);
+            ums_draw(p);
+        }
+        p+=1;
+    }
+    DialogSetVisible(ums_dialog,ums_users,true);
+}
+// Restore the exact snapshot approved by the team.
+// Restore world objects before resolving scenario references.
+bool ums_rebuild() {
+    int i;
+    unitgroup old;
+    unit u;
+    int count=ums_int("count");
+    ums_measured=false;
+    ums_integrity=false;
+    ums_abilities=0;
+    ums_verified=0;
+    ums_decorDone=0;
+    ums_goalCount=0;
+    ums_goalOK=0;
+    ums_timerCount=0;
+    ums_timerOK=0;
+    ums_reused=0;
+    ums_created=0;
+    ums_sameSession=ums_reverting || (DataTableValueExists(true,ums_sessionKey("check"+ums_sec)) && DataTableGetInt(true,ums_sessionKey("check"+ums_sec))==ums_int("Check"));
+    old=ums_world();
+    ums_keepStructures(old,count);
+    UnitGroupAddUnitGroup(old,ums_flights());
+    i=UnitGroupCount(old,c_unitCountAll);
+    while (i>0) {
+        u=UnitGroupUnit(old,i);
+        if (u!=null && UnitIsAlive(u)) { UnitRemove(u); }
+        i-=1;
+    }
+    ums_players(false);
+    ums_size=0;
+    ums_step(30,"Restoring players and objects");
+    i=1;
+    while (i<=count) {
+        if (i%64==0) {
+            if (ums_i(ums_record(ums_num(i)),6)>0 || ums_i(ums_record(ums_num(i)),7)>0) { ums_step(30+25*i/count,"Passengers and inventory"); }
+            else { ums_step(30+25*i/count,"Restoring objects"); }
+        }
+        if (!ums_spawn(i)) { return false; }
+        i+=1;
+    }
+    i=1;
+    while (i<=count) {
+        if (i%64==0) { ums_step(55+10*i/count,"Restoring stats and orders"); }
+        ums_relink(i);
+        ums_restoreUnit(i);
+        i+=1;
+    }
+    ums_jobsLoad(count);
+    ums_step(75,"Restoring projectiles");
+    ums_openFlights();
+    ums_retryFlights();
+    ums_step(80,"Restoring mission data");
+    i=0;
+    while (i<ums_bound) {
+        if (BankKeyExists(ums_src,ums_sec,"placed"+ums_num(ums_ids[i]))) {
+            ums_boundUnits[i]=ums_ref(ums_int("placed"+ums_num(ums_ids[i])));
+        }
+        else if (ums_boundUnits[i]!=null && !UnitIsAlive(ums_boundUnits[i])) { ums_boundUnits[i]=null; }
+        i+=1;
+    }
+    ums_step(85,"Timers and objectives");
+    if (!ums_reverting) { ums_rebuildDialogs(); }
+    ums_extra(false);
+    ums_stage=ums_int("stage");
+    if (BankKeyExists(ums_src,ums_sec,"clock")) { UMS_SetMissionTime(ums_real(ums_get("clock"))); }
+    else { UMS_SetMissionTime(IntToFixed(ums_int("time"))); }
+    ums_frozen=true;
+    ums_broken=false;
+    ums_conflicts=0;
+    ums_unknown=0;
+    ums_sent=0;
+    ums_restarted=0;
+    ums_step(86,"Restoring scenario data");
+    ums_table(false);
+    ums_fieldsIO(false);
+    ums_logIO(false);
+    ums_triggerIO(false);
+    if (!ums_reverting) { ums_fire(9); ums_fire(10); ums_fire(11); }
+    ums_step(88,"Restoring sequences and waves");
+    ums_sequenceIO(false);
+    ums_directIO(false);
+    if (!ums_reverting) { ums_fire(12); ums_fire(13); ums_fire(14); }
+    ums_step(90,"Restoring vision and camera");
+    ums_view(false);
+    ums_fogIO(false);
+    if (!ums_reverting) {
+        ums_fire(4);
+    }
+    ums_flightWindow=false;
+    ums_step(95,"Verifying restored objects");
+    ums_measure(count);
+    ums_integrity=true;
+    return true;
+}
+// Create a recovery snapshot and attempt the selected checkpoint.
+void ums_apply() {
+    bank chosen=ums_src;
+    string selected=ums_sec;
+    bool ok;
+    bool rescued=false;
+    ums_busy=true;
+    ums_loading=true;
+    ums_error="";
+    ums_visible=false;
+    ums_hold(true);
+    ums_step(10,"Checking team");
+    ums_roster();
+    if (!ums_match()) {
+        ums_hold(false);
+        ums_screen=false;
+        ums_loading=false;
+        ums_busy=false;
+        ums_fail("Team changed during the vote");
+        UMS_ShowLoadMenu(true,true);
+        return;
+    }
+    ums_step(12,"Preparing recovery snapshot");
+    ums_backup=true;
+    ums_saving=true;
+    ums_sec="UMS5_Recovery";
+    ok=ums_capture(ums_stage,"Recovery","");
+    ums_backup=false;
+    ums_saving=false;
+    ums_sec=selected;
+    ums_roster();
+    if (!ok || !ums_match()) {
+        BankSectionRemove(chosen,"UMS5_Recovery");
+        ums_finishScreen();
+        ums_loading=false;
+        ums_busy=false;
+        ums_fail("Recovery check failed. The current world was not removed.");
+        return;
+    }
+    ums_generation+=1;
+    ums_current=0;
+    ums_dispatching=false;
+    ums_fire(8);
+    ums_fire(3);
+    ums_step(20,"Matching saved objects");
+    ok=ums_rebuild();
+    if (!ok) {
+        ums_reverting=true;
+        ums_sec="UMS5_Recovery";
+        ums_step(30,"Returning to previous world");
+        ums_roster();
+        if (ums_match()) { rescued=ums_rebuild(); }
+        ums_reverting=false;
+    }
+    BankSectionRemove(chosen,"UMS5_Recovery");
+    ums_sec=selected;
+    if (ok) { ums_step(100,ums_get("title")); }
+    ums_finishScreen();
+    ums_loading=false;
+    ums_busy=false;
+    if (ok || rescued) {
+        ums_start=GameGetMissionTime();
+        ums_frozen=false;
+    }
+    if (!ok) {
+        ums_broken=!rescued;
+        ums_lastRecovery="Restore failed. Previous world recovered.";
+        if (!rescued) { ums_lastRecovery="Restore and recovery failed. Select another checkpoint."; }
+        ums_fail(ums_lastRecovery);
+        if (!rescued) { UMS_ShowLoadMenu(true,false); }
+        return;
+    }
+    ums_lastRecovery="";
+    ums_releaseDirectors();
+    ums_fire(15);
+    ums_fire(5);
+}
+// Finish the current team vote and apply its outcome.
+void ums_decide(bool accepted) {
+    int stage=ums_proposal;
+    ums_pending=false;
+    DialogSetVisible(ums_prompt,PlayerGroupAll(),false);
+    if (!accepted) {
+        if (ums_visible) { DialogSetVisible(ums_dialog,ums_users,true); }
+        else { UMS_HideLoadMenu(); }
+        return;
+    }
+    if (stage==0) { UMS_HideLoadMenu(); ums_fire(7); }
+    else { ums_apply(); }
+}
+// Count each eligible participant once.
+void ums_vote(int p,bool yes) {
+    int total=PlayerGroupCount(ums_users);
+    int needed=total/2+1;
+    if (!ums_pending || ums_votes[p]!=0 || !ums_human(p)) { return; }
+    if (ums_mode==0) {
+        if (p!=ums_lead) { return; }
+        needed=1;
+        total=1;
+    }
+    if (ums_mode==2) { needed=total; }
+    ums_votes[p]=1;
+    if (yes) { ums_yes+=1; } else { ums_no+=1; }
+    DialogControlSetEnabled(ums_accept,PlayerGroupSingle(p),false);
+    DialogControlSetEnabled(ums_decline,PlayerGroupSingle(p),false);
+    ums_caption(ums_tally,ums_users,StringToText("Yes   "+ums_num(ums_yes)+"       No   "+ums_num(ums_no)+"       Required   "+ums_num(needed)));
+    if (ums_yes>=needed) { ums_decide(true); }
+    else if (ums_no>total-needed) { ums_decide(false); }
+}
+// Check permissions and request a load or exit.
+void ums_request(int stage,bool fromMenu,int proposer) {
+    int p=1;
+    text question=StringToText("Exit the mission?");
+    bool confirm=false;
+    if (!UMS_IsOpen() || ums_busy || ums_pending) { return; }
+    ums_roster();
+    if (ums_lead==0 || (fromMenu && ums_mode==0 && proposer!=ums_lead)) { return; }
+    ums_clearBrowsers();
+    if (stage>0) {
+        ums_busy=true;
+        ums_step(1,"Checking checkpoint");
+        confirm=ums_choose(stage);
+        ums_busy=false;
+        if (!confirm) { ums_endStep(); ums_fail("No valid compatible checkpoint"); return; }
+        confirm=false;
+        if (!ums_match()) { ums_endStep(); ums_fail("Use the same player slots and team size"); return; }
+        question=StringToText("Load stage "+ums_num(stage)+" — "+ums_get("title")+"?");
+        if (ums_changed) {
+            ums_msg(ums_changes);
+            if (ums_policy==0) { ums_endStep(); ums_fail("Player replacement is disabled"); return; }
+            if (ums_policy==2) {
+                confirm=true;
+                question=question+StringToText("<n/>Player changes and army transfer<n/>")+ums_changes;
+            }
+        }
+    }
+    ums_proposal=stage;
+    if (!confirm && (!fromMenu || PlayerGroupCount(ums_users)==1 || ums_mode==0)) { ums_decide(true); return; }
+    ums_endStep();
+    ums_pending=true;
+    ums_yes=0;
+    ums_no=0;
+    while (p<c_maxPlayers) {
+        ums_votes[p]=0;
+        DialogControlSetEnabled(ums_accept,PlayerGroupSingle(p),ums_mode!=0 || p==ums_lead);
+        DialogControlSetEnabled(ums_decline,PlayerGroupSingle(p),ums_mode!=0 || p==ums_lead);
+        p+=1;
+    }
+    ums_caption(ums_tally,ums_users,StringToText("Waiting for votes"));
+    ums_caption(ums_question,ums_users,question);
+    DialogSetVisible(ums_dialog,ums_users,false);
+    ums_fadeIn();
+    DialogSetVisible(ums_prompt,ums_users,true);
+    if (fromMenu && !confirm) { ums_vote(proposer,true); }
+}
+// Load a checkpoint directly by number.
+void UMS_LoadStage(int stage) {
+    if (stage>0) { ums_request(stage,false,0); }
+}
+// Dispatch menu commands after checking the caller and current state.
+bool ums_onClick(bool testConds,bool runActions) {
+    int p=EventPlayer();
+    int c=EventDialogControl();
+    int i=0;
+    if (!runActions || !UMS_IsOpen() || !ums_human(p) || ums_busy) { return true; }
+    if (ums_pending) {
+        if (c==ums_accept || c==ums_decline) { ums_vote(p,c==ums_accept); }
+        return true;
+    }
+    if (c==ums_pageWorld) { ums_tab[p]=0; ums_showReport(p,false); return true; }
+    if (c==ums_pageScenario) { ums_tab[p]=1; ums_showReport(p,false); return true; }
+    if (c==ums_pageLog) { ums_tab[p]=2; ums_showReport(p,false); return true; }
+    if (c==ums_reportClose) { DialogSetVisible(ums_report,PlayerGroupSingle(p),false); return true; }
+    if (c==ums_reportMore) { ums_showReport(p,!ums_details[p]); return true; }
+    if (!ums_visible && !ums_browsing[p]) { return true; }
+    if (c==ums_diag) { ums_tab[p]=0; ums_showReport(p,false); return true; }
+    if (c==ums_savingButton && (ums_browsing[p] || (ums_visible && ums_cancel)) && p==ums_lead && ums_allowed && !ums_broken) {
+        if (ums_visible) { ums_visible=false; DialogSetVisible(ums_dialog,ums_users,false); }
+        ums_catalog();
+        i=ums_at(1)+1;
+        if (i<1) { ums_fail("Checkpoint number out of range"); return true; }
+        UMS_SaveStageWithDescription(i,"Checkpoint "+ums_num(i),ums_title+"   /   "+ums_clock(FixedToInt(UMS_GetMissionTime())));
+        // The save closed every browser. Rebuild the leader's list with the new row first.
+        if (UMS_IsOpen() && !ums_busy && !ums_pending && !ums_visible && ums_human(p)) {
+            ums_ascending[p]=false;
+            ums_browsing[p]=true;
+            ums_catalog();
+            ums_draw(p);
+            DialogControlSetVisible(ums_back,PlayerGroupSingle(p),true);
+            DialogControlSetVisible(ums_quit,PlayerGroupSingle(p),false);
+            DialogControlFadeTransparency(ums_bg,PlayerGroupSingle(p),0.0,23.0);
+            DialogSetVisible(ums_shade,PlayerGroupSingle(p),true);
+            DialogSetVisible(ums_dialog,PlayerGroupSingle(p),true);
+        }
+        return true;
+    }
+    if (c==ums_back && ums_browsing[p]) { ums_closeBrowser(p); return true; }
+    if (c==ums_sort) {
+        ums_ascending[p]=!ums_ascending[p];
+        ums_draw(p);
+        if (ums_browsing[p]) {
+            DialogControlSetVisible(ums_back,PlayerGroupSingle(p),true);
+            DialogControlSetVisible(ums_quit,PlayerGroupSingle(p),false);
+        }
+        return true;
+    }
+    if (c==ums_back && ums_cancel && !ums_broken) { UMS_HideLoadMenu(); return true; }
+    if (c==ums_quit && ums_visible && (ums_exit || ums_broken)) { ums_request(0,true,p); return true; }
+    if (c==ums_list) {
+        i=DialogControlGetSelectedItem(ums_list,p);
+        ums_select(p,i);
+        if (EventDialogControlEventType()!=c_triggerControlEventTypeSelectionDoubleClicked) { return true; }
+    }
+    if ((c==ums_list || c==ums_load) && ums_selected[p]>0) { ums_request(ums_selected[p],true,p); }
+    return true;
+}
+// Refresh participant and vote state when a player leaves.
+bool ums_onLeave(bool testConds,bool runActions) {
+    if (runActions && UMS_IsOpen() && !ums_busy) {
+        ums_clearBrowsers();
+        if (ums_pending) { ums_decide(false); }
+        if (ums_visible) { UMS_ShowLoadMenu(ums_exit,ums_cancel); }
+    }
+    return true;
+}
+// Release the bank and interface.
+void UMS_Close() {
+    if (!UMS_IsOpen() || ums_busy) { return; }
+    ums_busy=true;
+    UMS_HideLoadMenu();
+    DialogDestroy(ums_report);
+    DialogDestroy(ums_progress);
+    DialogDestroy(ums_prompt);
+    DialogDestroy(ums_dialog);
+    DialogDestroy(ums_shade);
+    ums_installMenu(false);
+    TriggerDestroy(ums_menuEvent);
+    TriggerDestroy(ums_click);
+    TriggerDestroy(ums_leave);
+    ums_closeScenario();
+    ums_map="";
+    while (ums_bound>0) { ums_bound-=1; DataTableValueRemove(true,"UMS.bind."+ums_num(ums_ids[ums_bound])); }
+    if (ums_scan!=null) { TriggerDestroy(ums_scan); ums_scan=null; }
+    ums_stopWatch();
+    ums_reg=0;
+    ums_cdCount=0;
+    ums_stage=0;
+    ums_overlayCount=0;
+    ums_frozen=false;
+    ums_offset=0.0;
+    ums_total=0;
+    ums_busy=false;
+}
+// Open the map bank after preloading the required player slots.
+void UMS_OPEN(string mapId,string title,int version) {
+    int p=1;
+    if (ums_busy || ums_map==mapId && UMS_IsOpen()) { return; }
+    if (!ums_id(mapId) || version<1) { ums_fail("Use a map ID with letters, digits or underscores and a positive version"); return; }
+    if (UMS_IsOpen()) { UMS_Close(); }
+    ums_roster();
+    if (ums_lead==0) { ums_fail("No active players"); return; }
+    ums_map=mapId;
+    ums_title=title;
+    ums_version=version;
+    ums_error="";
+    ums_broken=false;
+    UMS_ResetMissionTime();
+    while (p<c_maxPlayers) {
+        ums_dest[p]=p;
+        if (ums_human(p)) { ums_banks[p]=BankLoad(ums_bankName,p); }
+        p+=1;
+    }
+    ums_measured=false;
+    ums_integrity=false;
+    ums_busy=true;
+    ums_origins();
+    ums_busy=false;
+    ums_grid();
+    ums_scan=TriggerCreate("ums_tick");
+    TriggerAddEventTimePeriodic(ums_scan,0.125,c_timeGame);
+    ums_watch=TriggerCreate("ums_observe");
+    TriggerAddEventUnitCreated(ums_watch,null,null,null);
+    TriggerAddEventUnitDied(ums_watch,null);
+    TriggerAddEventUnitChangeOwner(ums_watch,null);
+    ums_catalog();
+    ums_ui();
+    ums_installMenu(true);
+    ums_menuEvent=TriggerCreate("ums_onMenu");
+    TriggerAddEventGameMenuItemSelected(ums_menuEvent,c_playerAny,-1);
+    ums_click=TriggerCreate("ums_onClick");
+    TriggerAddEventDialogControl(ums_click,c_playerAny,ums_savingButton,c_triggerControlEventTypeClick);
+    TriggerAddEventDialogControl(ums_click,c_playerAny,ums_pageWorld,c_triggerControlEventTypeClick);
+    TriggerAddEventDialogControl(ums_click,c_playerAny,ums_pageScenario,c_triggerControlEventTypeClick);
+    TriggerAddEventDialogControl(ums_click,c_playerAny,ums_pageLog,c_triggerControlEventTypeClick);
+    TriggerAddEventDialogControl(ums_click,c_playerAny,ums_reportClose,c_triggerControlEventTypeClick);
+    TriggerAddEventDialogControl(ums_click,c_playerAny,ums_reportMore,c_triggerControlEventTypeClick);
+    TriggerAddEventDialogControl(ums_click,c_playerAny,ums_diag,c_triggerControlEventTypeClick);
+    TriggerAddEventDialogControl(ums_click,c_playerAny,ums_sort,c_triggerControlEventTypeClick);
+    TriggerAddEventDialogControl(ums_click,c_playerAny,ums_load,c_triggerControlEventTypeClick);
+    TriggerAddEventDialogControl(ums_click,c_playerAny,ums_back,c_triggerControlEventTypeClick);
+    TriggerAddEventDialogControl(ums_click,c_playerAny,ums_quit,c_triggerControlEventTypeClick);
+    TriggerAddEventDialogControl(ums_click,c_playerAny,ums_accept,c_triggerControlEventTypeClick);
+    TriggerAddEventDialogControl(ums_click,c_playerAny,ums_decline,c_triggerControlEventTypeClick);
+    TriggerAddEventDialogControl(ums_click,c_playerAny,ums_list,c_triggerControlEventTypeSelectionChanged);
+    TriggerAddEventDialogControl(ums_click,c_playerAny,ums_list,c_triggerControlEventTypeSelectionDoubleClicked);
+    ums_leave=TriggerCreate("ums_onLeave");
+    TriggerAddEventPlayerLeft(ums_leave,c_playerAny,c_gameResultUndecided);
+    ums_initScenario();
+    ums_fire(0);
+}

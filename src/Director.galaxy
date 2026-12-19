@@ -1,0 +1,261 @@
+const int c_umsSceneRestart=0;
+const int c_umsSceneResume=1;
+const int c_umsSceneSkip=2;
+int ums_waves;
+string[65] ums_waveKey;
+int[65] ums_ownerSlot;
+int[65] ums_phaseWave;
+fixed[65] ums_countdown;
+int ums_scenes;
+string[65] ums_sceneKey;
+trigger[65] ums_beginScene;
+trigger[65] ums_endScene;
+int[65] ums_sceneMode;
+int[65] ums_sceneState;
+fixed[65] ums_sceneTime;
+bool ums_dispatching;
+// Look up a registered attack wave by stable key.
+int ums_waveIndex(string key) {
+    int i=1;
+    while (i<=ums_waves) { if (ums_waveKey[i]==key) { return i; } i+=1; }
+    return 0;
+}
+// Register AIWave for the current mission checkpoint.
+void UMS_RegisterAIWave(string key,int player) {
+    if (!ums_id(key) || player<1 || player>=c_maxPlayers || ums_waveIndex(key)>0 || ums_waves>=64) { return; }
+    ums_waves+=1;
+    ums_waveKey[ums_waves]=key;
+    ums_ownerSlot[ums_waves]=player;
+    ums_phaseWave[ums_waves]=0;
+    ums_countdown[ums_waves]=0.0;
+}
+// Set AIWave Group for the current mission checkpoint.
+void UMS_SetAIWaveGroup(string key,unitgroup value) {
+    string k;
+    if (ums_waveIndex(key)==0 || value==null) { return; }
+    k=ums_field("WG."+key,true);
+    if (k!="") { DataTableSetUnitGroup(true,k,value); }
+}
+// Set AIWave Target for the current mission checkpoint.
+void UMS_SetAIWaveTarget(string key,unit target) {
+    string k;
+    if (ums_waveIndex(key)==0 || target==null) { return; }
+    k=ums_field("WT."+key,true);
+    if (k!="") { DataTableSetUnit(true,k,target); }
+}
+// Add AIWaypoint for the current mission checkpoint.
+void UMS_AddAIWaypoint(string key,point value) {
+    int n=ums_readNumber("WN."+key);
+    string k;
+    if (ums_waveIndex(key)==0 || n>=16 || value==null) { return; }
+    k=ums_field("WP"+ums_num(n)+"."+key,true);
+    if (k!="") { DataTableSetPoint(true,k,value); ums_setNumber("WN."+key,n+1); }
+}
+// Set AIWave Delay for the current mission checkpoint.
+void UMS_SetAIWaveDelay(string key,fixed seconds) {
+    int i=ums_waveIndex(key);
+    if (i>0 && seconds>=0.0) { ums_countdown[i]=seconds; }
+}
+// Start AIWave for the current mission checkpoint.
+void UMS_StartAIWave(string key) {
+    int i=ums_waveIndex(key);
+    if (i>0) { ums_phaseWave[i]=1; }
+}
+// Order surviving troops without recreating the army.
+void ums_sendWave(int i,bool idleOnly) {
+    string key=ums_waveKey[i];
+    string k=ums_field("WG."+key,false);
+    unitgroup g;
+    unit target;
+    unit u;
+    int j;
+    int a;
+    int queue;
+    int n=ums_readNumber("WN."+key);
+    ums_phaseWave[i]=2;
+    if (k=="") { ums_unknown+=1; return; }
+    g=DataTableGetUnitGroup(true,k);
+    if (g==null) { ums_unknown+=1; return; }
+    k=ums_field("WT."+key,false);
+    if (k!="") { target=DataTableGetUnit(true,k); }
+    j=UnitGroupCount(g,c_unitCountAll);
+    while (j>0) {
+        u=UnitGroupUnit(g,j);
+        if (u!=null && UnitIsAlive(u) && UnitGetOwner(u)==ums_ownerSlot[i] && (!idleOnly || UnitOrderCount(u)==0)) {
+            a=0;
+            queue=c_orderQueueReplace;
+            while (a<n) {
+                k=ums_field("WP"+ums_num(a)+"."+key,false);
+                if (k!="") {
+                    UnitIssueOrder(u,OrderTargetingPoint(AbilityCommand("attack",0),DataTableGetPoint(true,k)),queue);
+                    queue=c_orderQueueAddToEnd;
+                }
+                a+=1;
+            }
+            if (target!=null && UnitIsAlive(target)) { UnitIssueOrder(u,OrderTargetingUnit(AbilityCommand("attack",0),target),queue); }
+        }
+        j-=1;
+    }
+    ums_noteEvent("Wave orders "+key);
+}
+// Look up a registered scene by stable key.
+int ums_sceneIndex(string key) {
+    int i=1;
+    while (i<=ums_scenes) { if (ums_sceneKey[i]==key) { return i; } i+=1; }
+    return 0;
+}
+// Register Scene for the current mission checkpoint.
+void UMS_RegisterScene(string key,trigger action) {
+    if (!ums_id(key) || action==null || ums_sceneIndex(key)>0 || ums_scenes>=64) { return; }
+    ums_scenes+=1;
+    ums_sceneKey[ums_scenes]=key;
+    ums_beginScene[ums_scenes]=action;
+    ums_endScene[ums_scenes]=null;
+    ums_sceneMode[ums_scenes]=0;
+    ums_sceneState[ums_scenes]=0;
+    ums_sceneTime[ums_scenes]=0.0;
+}
+// Choose 0 restart, 1 continue a managed sequence or 2 skip to completion.
+void UMS_SetSceneRestoreMode(string key,int mode) {
+    int i=ums_sceneIndex(key);
+    if (i>0 && mode>=0 && mode<=2) { ums_sceneMode[i]=mode; }
+}
+// Set Scene Finish Trigger for the current mission checkpoint.
+void UMS_SetSceneFinishTrigger(string key,trigger action) {
+    int i=ums_sceneIndex(key);
+    if (i>0) { ums_endScene[i]=action; }
+}
+// Get Scene Time for the current mission checkpoint.
+fixed UMS_GetSceneTime(string key) { return ums_sceneTime[ums_sceneIndex(key)]; }
+// Start Scene for the current mission checkpoint.
+void UMS_StartScene(string key) {
+    int i=ums_sceneIndex(key);
+    if (i==0 || ums_loading || ums_sceneState[i]!=0) { return; }
+    ums_sceneState[i]=1;
+    ums_sceneTime[i]=0.0;
+    ums_noteEvent("Scene "+key);
+    TriggerExecute(ums_beginScene[i],false,false);
+}
+// Complete Scene for the current mission checkpoint.
+void UMS_CompleteScene(string key) {
+    int i=ums_sceneIndex(key);
+    if (i==0 || ums_sceneState[i]!=1) { return; }
+    ums_sceneState[i]=2;
+    if (ums_endScene[i]!=null) { TriggerExecute(ums_endScene[i],false,false); }
+}
+// Transfer wave deadlines and scene progress by name.
+void ums_directIO(bool save) {
+    int i=1;
+    string k;
+    string s;
+    while (i<=ums_waves) {
+        k="wave_"+ums_waveKey[i];
+        if (save) { ums_put(k,ums_num(ums_ownerSlot[i])+" "+ums_num(ums_phaseWave[i])+" "+ums_fix(ums_countdown[i])); }
+        else {
+            ums_phaseWave[i]=0;
+            ums_countdown[i]=0.0;
+            if (BankKeyExists(ums_src,ums_sec,k)) {
+                s=ums_get(k);
+                ums_ownerSlot[i]=UMS_GetMappedPlayer(ums_i(s,1));
+                ums_phaseWave[i]=ums_i(s,2);
+                ums_countdown[i]=ums_f(s,3);
+                if (ums_phaseWave[i]>0) { ums_sent+=1; }
+            }
+        }
+        i+=1;
+    }
+    i=1;
+    while (i<=ums_scenes) {
+        k="scene_"+ums_sceneKey[i];
+        if (save) { ums_put(k,ums_num(ums_sceneState[i])+" "+ums_fix(ums_sceneTime[i])); }
+        else {
+            ums_sceneState[i]=0;
+            ums_sceneTime[i]=0.0;
+            if (BankKeyExists(ums_src,ums_sec,k)) {
+                s=ums_get(k);
+                ums_sceneState[i]=ums_i(s,1);
+                ums_sceneTime[i]=ums_f(s,2);
+            }
+        }
+        i+=1;
+    }
+}
+// Resume only saved active scenes and idle wave survivors.
+void ums_releaseDirectors() {
+    int i=1;
+    while (i<=ums_waves) {
+        if (ums_phaseWave[i]==2 && ums_precision!=0) { ums_sendWave(i,true); }
+        i+=1;
+    }
+    i=1;
+    while (i<=ums_scenes) {
+        if (ums_sceneState[i]==1) {
+            if (TriggerActiveCount(ums_beginScene[i])>0) { ums_conflicts+=1; }
+            else if (ums_sceneMode[i]==2) { UMS_CompleteScene(ums_sceneKey[i]); }
+            else if (ums_sceneMode[i]==0) {
+                ums_sceneState[i]=0;
+                UMS_StartScene(ums_sceneKey[i]);
+                ums_restarted+=1;
+            }
+        }
+        i+=1;
+    }
+}
+// Advance game-time waits while no snapshot is in progress.
+bool ums_scheduleTick(bool testConds,bool runActions) {
+    int i=1;
+    int epoch=ums_generation;
+    if (!runActions || ums_busy || ums_dispatching || !UMS_IsOpen()) { return true; }
+    ums_dispatching=true;
+    ums_sample();
+    while (i<=ums_waves) {
+        if (ums_phaseWave[i]==1) {
+            ums_countdown[i]-=0.0625;
+            if (ums_countdown[i]<=0.0) { ums_sendWave(i,false); }
+        }
+        i+=1;
+    }
+    i=1;
+    while (i<=ums_scenes) {
+        if (ums_sceneState[i]==1) { ums_sceneTime[i]+=0.0625; }
+        i+=1;
+    }
+    i=1;
+    while (i<=256 && !ums_busy && epoch==ums_generation) {
+        if (ums_state[i]==1 && !ums_executing[i]) { ums_advance(i); }
+        i+=1;
+    }
+    if (epoch==ums_generation) { ums_dispatching=false; }
+    return true;
+}
+// Deduplicate trigger handles found in the global table.
+void ums_discoverTrigger(string key,trigger t) {
+    int i=0;
+    string name="DT_"+ums_num(ums_hash(key));
+    if (t==null) { return; }
+    while (i<ums_trackCount) { if (ums_tracked[i]==t) { return; } i+=1; }
+    if (ums_trIndex(name)<0) { UMS_RegisterTrigger(name,t); }
+}
+// Start one synchronized scenario clock.
+void ums_initScenario() {
+    ums_scheduler=TriggerCreate("ums_scheduleTick");
+    TriggerAddEventTimePeriodic(ums_scheduler,0.0625,c_timeGame);
+}
+// Invalidate outstanding callbacks and release scenario state.
+void ums_closeScenario() {
+    int i=1;
+    if (ums_scheduler!=null) { TriggerDestroy(ums_scheduler); ums_scheduler=null; }
+    ums_generation+=1;
+    ums_dispatching=false;
+    ums_current=0;
+    ums_clearFields();
+    while (i<=256) { ums_state[i]=0; ums_executing[i]=false; i+=1; }
+    ums_defs=0;
+    ums_steps=0;
+    ums_trackCount=0;
+    ums_waves=0;
+    ums_scenes=0;
+    ums_logHead=0;
+    ums_logCount=0;
+    ums_logSerial=0;
+}

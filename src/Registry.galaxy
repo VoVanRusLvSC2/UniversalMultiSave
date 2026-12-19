@@ -1,0 +1,237 @@
+// The session registry survives repeated loads. Never reuse foreign tags as local IDs.
+trigger ums_watch;
+trigger[256] ums_expiry;
+bool[256] ums_periodic;
+fixed[256] ums_period;
+int[256] ums_clockType;
+bool[256] ums_armed;
+int[256] ums_windows;
+bool[256] ums_ownedGoal;
+int ums_goalCount;
+int ums_timerCount;
+int ums_goalOK;
+int ums_timerOK;
+// Keep this session ID before the unit dies.
+int UMS_GetObjectId(unit value) {
+    string k;
+    int id;
+    if (!UMS_IsOpen() || value==null || !UnitIsValid(value)) { return 0; }
+    id=UnitGetTag(value);
+    k=ums_sessionKey("alias"+ums_num(id));
+    if (DataTableValueExists(true,k)) { return DataTableGetInt(true,k); }
+    DataTableSetInt(true,k,id);
+    DataTableSetUnit(true,ums_sessionKey("live"+ums_num(id)),value);
+    return id;
+}
+// Resolve a session ID to a live unit.
+unit UMS_GetObjectById(int objectId) {
+    string k=ums_sessionKey("live"+ums_num(objectId));
+    unit u;
+    if (!DataTableValueExists(true,k)) { return null; }
+    u=DataTableGetUnit(true,k);
+    if (u==null || !UnitIsValid(u) || !UnitIsAlive(u)) { return null; }
+    return u;
+}
+// Resolve a still valid handle after load.
+unit UMS_ResolveUnit(unit value) { return UMS_GetObjectById(UMS_GetObjectId(value)); }
+// Test the latest rebuild of this session ID.
+bool UMS_WasRecreated(int objectId) {
+    string k=ums_sessionKey("rebuilt"+ums_num(objectId));
+    return DataTableValueExists(true,k) && DataTableGetInt(true,k)==ums_serial;
+}
+// Track ownership and journal unit events outside restoration.
+bool ums_observe(bool testConds,bool runActions) {
+    unit u=EventUnit();
+    int id;
+    if (runActions && !ums_loading && u!=null && UnitIsValid(u)) {
+        id=UMS_GetObjectId(u);
+        if (!UnitIsAlive(u)) { ums_noteEvent("Lost "+UnitGetType(u)); }
+        else { ums_noteEvent("Object "+UnitGetType(u)+" P"+ums_num(UnitGetOwner(u))); }
+        DataTableSetInt(true,ums_sessionKey("owner"+ums_num(id)),UnitGetOwner(u));
+    }
+    return true;
+}
+// Reconnect the original object ID to the restored handle.
+void ums_relink(int i) {
+    unit u=ums_ref(i);
+    int id=UMS_GetObjectId(u);
+    string info=ums_get("identity"+ums_num(i));
+    if (ums_sameSession) {
+        id=ums_i(info,1);
+        DataTableSetInt(true,ums_sessionKey("alias"+ums_num(UnitGetTag(u))),id);
+        DataTableSetUnit(true,ums_sessionKey("live"+ums_num(id)),u);
+    }
+    if (ums_kept[i]==null) { DataTableSetInt(true,ums_sessionKey("rebuilt"+ums_num(id)),ums_serial); }
+}
+// Find an existing registration by category and key.
+int ums_matchKey(string kind,string key) {
+    int i=0;
+    while (i<ums_reg) {
+        if (ums_kind[i]==kind && ums_keys[i]==key) { return i; }
+        i+=1;
+    }
+    return -1;
+}
+// Reuse the map's timer. Defer until its normal expiry handlers have run.
+// Restore the repeating period after the first partial interval.
+bool ums_expire(bool testConds,bool runActions) {
+    int i=0;
+    timer t=EventTimer();
+    int generation=ums_epoch;
+    if (!runActions) { return true; }
+    while (i<ums_reg) {
+        if (ums_kind[i]=="timer" && ums_timers[i]==t && ums_armed[i]) {
+            ums_armed[i]=false;
+            Wait(0.0625,c_timeReal);
+            if (generation==ums_epoch && i<ums_reg && ums_timers[i]==t && !ums_armed[i] && !TimerIsPaused(t) && TimerGetRemaining(t)<=0.0 && ums_period[i]>0.0) {
+                TimerStart(t,ums_period[i],true,ums_clockType[i]);
+            }
+            return true;
+        }
+        i+=1;
+    }
+    return true;
+}
+// Track a running timer with known period and clock.
+void UMS_RegisterTimerEx(string key,timer value,bool periodic,fixed period,int clockType) {
+    int i;
+    if (value==null || (periodic && period<=0.0)) { return; }
+    i=ums_register("timer",key);
+    if (i<0) { return; }
+    if (ums_expiry[i]!=null) { TriggerDestroy(ums_expiry[i]); ums_expiry[i]=null; }
+    ums_timers[i]=value;
+    ums_periodic[i]=periodic;
+    ums_period[i]=period;
+    ums_clockType[i]=clockType;
+    ums_armed[i]=false;
+    if (periodic) {
+        ums_expiry[i]=TriggerCreate("ums_expire");
+        TriggerAddEventTimer(ums_expiry[i],value);
+    }
+}
+// Use the same key as the registered timer.
+void UMS_RegisterTimerWindow(string key,int window) {
+    int i=ums_register("window",key);
+    if (i>=0) { ums_windows[i]=window; }
+}
+// Transfer timer duration and remaining time.
+void ums_timeIO(int i,string k,bool save) {
+    timer t=ums_timers[i];
+    string v;
+    int p=1;
+    int mask=0;
+    int link;
+    if (ums_kind[i]=="window" && ums_windows[i]>0) {
+        link=ums_matchKey("timer",ums_keys[i]);
+        if (!save && link>=0) { TimerWindowSetTimer(ums_windows[i],ums_timers[link]); }
+        while (p<c_maxPlayers) {
+            if (save && TimerWindowVisible(ums_windows[i],p)) { mask=mask | (1 << p); }
+            if (!save) { TimerWindowShow(ums_windows[i],PlayerGroupSingle(ums_dest[p]),(ums_int(k) & (1 << p))!=0); }
+            p+=1;
+        }
+        if (save) { ums_put(k,ums_num(mask)); }
+    }
+    if (ums_kind[i]!="timer" || t==null) { return; }
+    if (save) {
+        ums_put(k,ums_fix(TimerGetRemaining(t))+" "+ums_bit(TimerIsPaused(t))+" "+ums_fix(TimerGetDuration(t))+" "+ums_bit(ums_periodic[i])+" "+ums_fix(ums_period[i])+" "+ums_num(ums_clockType[i]));
+    }
+    else {
+        v=ums_get(k);
+        ums_timerCount+=1;
+        if ((ums_i(v,4)==1)!=ums_periodic[i] || ums_i(v,6)!=ums_clockType[i]) { return; }
+        ums_period[i]=ums_f(v,5);
+        ums_armed[i]=ums_periodic[i] && ums_f(v,1)>0.0;
+        if (ums_f(v,1)>0.0) {
+            TimerStart(t,ums_f(v,1),false,ums_clockType[i]);
+            TimerPause(t,ums_i(v,2)==1);
+            if (TimerIsPaused(t)==(ums_i(v,2)==1) && TimerGetRemaining(t)==ums_f(v,1)) { ums_timerOK+=1; }
+        }
+        else { TimerPause(t,true); }
+    }
+}
+// Read the current objective ID.
+int UMS_GetObjective(string key) {
+    int i=ums_matchKey("goal",key);
+    if (i<0) { return 0; }
+    return ums_objectives[i];
+}
+// Create a UMS managed goal.
+void UMS_CreateObjective(string key,text titleText,text descriptionText,int state,bool primary) {
+    int i=ums_register("goal",key);
+    if (i<0 || ums_objectives[i]>0) { return; }
+    ums_ownedGoal[i]=true;
+    ums_objectives[i]=ObjectiveCreate(titleText,descriptionText,state,primary);
+}
+// Remove a managed goal and keep its registration.
+void UMS_DestroyObjective(string key) {
+    int i=ums_matchKey("goal",key);
+    if (i>=0 && ums_ownedGoal[i] && ums_objectives[i]>0) {
+        ObjectiveDestroy(ums_objectives[i]);
+        ums_objectives[i]=0;
+    }
+}
+// Transfer accessible mission objective properties.
+int ums_goalIO(int id,string k,bool save,bool owned) {
+    int p=1;
+    int team=0;
+    int visible=0;
+    playergroup group=PlayerGroupEmpty();
+    string v;
+    if (save) {
+        if (id<=0) { ums_put(k,"gone"); return 0; }
+        group=ObjectiveGetPlayerGroup(id);
+        while (p<c_maxPlayers) {
+            if (PlayerGroupHasPlayer(group,p)) { team=team | (1 << p); }
+            if (ObjectiveVisible(id,p)) { visible=visible | (1 << p); }
+            p+=1;
+        }
+        BankValueSetFromText(ums_src,ums_sec,"NameT"+k,ObjectiveGetName(id));
+        BankValueSetFromText(ums_src,ums_sec,"NameD"+k,ObjectiveGetDescription(id));
+        ums_put(k,ums_num(ObjectiveGetState(id))+" "+ums_bit(ObjectiveGetPrimary(id))+" "+ums_num(ObjectiveGetPriority(id))+" "+ums_num(team)+" "+ums_num(visible));
+    }
+    else {
+        v=ums_get(k);
+        if (v=="gone") {
+            if (owned && id>0) { ObjectiveDestroy(id); return 0; }
+            return id;
+        }
+        if (v=="") { return id; }
+        ums_goalCount+=1;
+        if (id<=0 && owned) { id=ObjectiveCreate(BankValueGetAsText(ums_src,ums_sec,"NameT"+k),BankValueGetAsText(ums_src,ums_sec,"NameD"+k),ums_i(v,1),ums_i(v,2)==1); }
+        if (id<=0) { return 0; }
+        ObjectiveSetName(id,BankValueGetAsText(ums_src,ums_sec,"NameT"+k));
+        ObjectiveSetDescription(id,BankValueGetAsText(ums_src,ums_sec,"NameD"+k));
+        if (ObjectiveGetState(id)!=ums_i(v,1)) { ObjectiveSetState(id,ums_i(v,1)); }
+        ObjectiveSetPrimary(id,ums_i(v,2)==1);
+        ObjectiveSetPriority(id,ums_i(v,3));
+        while (p<c_maxPlayers) {
+            if ((ums_i(v,4) & (1 << p))!=0) { PlayerGroupAdd(group,ums_dest[p]); }
+            p+=1;
+        }
+        ObjectiveSetPlayerGroup(id,group);
+        p=1;
+        while (p<c_maxPlayers) {
+            ObjectiveShow(id,PlayerGroupSingle(ums_dest[p]),(ums_i(v,5) & (1 << p))!=0);
+            p+=1;
+        }
+        if (ObjectiveGetState(id)==ums_i(v,1) && ObjectiveGetPriority(id)==ums_i(v,3)) { ums_goalOK+=1; }
+    }
+    return id;
+}
+// Detach observers and clear session references.
+void ums_stopWatch() {
+    int i=0;
+    if (ums_watch!=null) { TriggerDestroy(ums_watch); ums_watch=null; }
+    while (i<ums_reg) {
+        if (ums_expiry[i]!=null) { TriggerDestroy(ums_expiry[i]); ums_expiry[i]=null; }
+        ums_ownedGoal[i]=false;
+        ums_objectives[i]=0;
+        ums_windows[i]=0;
+        ums_widget[i]=0;
+        ums_scale[i]="";
+        ums_anim[i]="";
+        ums_tint[i]="";
+        ums_armed[i]=false;
+        i+=1;
+    }
+}

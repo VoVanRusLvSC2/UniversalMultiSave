@@ -1,0 +1,490 @@
+// Typed persistent values. Hidden namespaces isolate game data and instance locals.
+int ums_generation;
+trigger ums_scheduler;
+int ums_conflicts;
+int ums_unknown;
+int ums_resumed;
+int ums_restarted;
+int ums_sent;
+int ums_logHead;
+int ums_logCount;
+int ums_logSerial;
+string[2048] ums_journal;
+// Append a timestamped entry to the bounded journal.
+void ums_noteEvent(string message) {
+    if (ums_loading || ums_saving || !UMS_IsOpen()) { return; }
+    ums_logSerial+=1;
+    ums_journal[ums_logHead]=ums_num(ums_logSerial)+"  "+ums_clock(FixedToInt(UMS_GetMissionTime()))+"  "+message;
+    ums_logHead=(ums_logHead+1)%2048;
+    if (ums_logCount<2048) { ums_logCount+=1; }
+}
+// Read journal entries starting at 1 for the newest event.
+string UMS_GetScenarioLog(int index) {
+    if (index<1 || index>ums_logCount) { return ""; }
+    return ums_journal[(ums_logHead+2048-index)%2048];
+}
+// Transfer the most recent journal entries in chronological order.
+void ums_logIO(bool save) {
+    int i=1;
+    int n=ums_logCount;
+    if (n>24) { n=24; }
+    if (save) {
+        ums_put("logN",ums_num(n));
+        ums_put("logID",ums_num(ums_logSerial));
+        while (i<=n) { ums_put("log"+ums_num(i),UMS_GetScenarioLog(i)); i+=1; }
+    }
+    else {
+        n=ums_int("logN");
+        ums_logCount=n;
+        ums_logSerial=ums_int("logID");
+        ums_logHead=n;
+        while (i<=n) { ums_journal[n-i]=ums_get("log"+ums_num(i)); i+=1; }
+    }
+}
+string[4096] ums_fields;
+int ums_fieldCount;
+// Reserve a managed key once and enforce the value limit.
+string ums_field(string key,bool create) {
+    string k="UMS.V."+key;
+    if (!UMS_IsOpen() || key=="" || StringLength(key)>112) { return ""; }
+    if (!DataTableValueExists(true,k)) {
+        if (!create) { return ""; }
+        if (ums_fieldCount>=4096) { ums_fail("Scenario value limit reached"); return ""; }
+        ums_fields[ums_fieldCount]=key;
+        ums_fieldCount+=1;
+    }
+    return k;
+}
+// Remove values created after the selected snapshot.
+void ums_clearFields() {
+    while (ums_fieldCount>0) {
+        ums_fieldCount-=1;
+        DataTableValueRemove(true,"UMS.V."+ums_fields[ums_fieldCount]);
+    }
+}
+// Pack a player group into a slot bit mask.
+int ums_mask(playergroup g) {
+    int p=0;
+    int m=0;
+    if (g==null) { return 0; }
+    while (p<c_maxPlayers) {
+        if (PlayerGroupHasPlayer(g,p)) { m=m | (1 << p); }
+        p+=1;
+    }
+    return m;
+}
+// Remap saved slots while rebuilding a player group.
+playergroup ums_fromMask(int mask) {
+    int p=0;
+    playergroup g=PlayerGroupEmpty();
+    while (p<c_maxPlayers) {
+        if ((mask & (1 << p))!=0) { PlayerGroupAdd(g,ums_dest[p]); }
+        p+=1;
+    }
+    return g;
+}
+// Set Int for the current mission checkpoint.
+void UMS_SetInt(string key,int value) {
+    string k;
+    if (!ums_id(key)) { return; }
+    k=ums_field("G."+key,true);
+    if (k!="") { DataTableSetInt(true,k,value); }
+}
+// Get Int for the current mission checkpoint.
+int UMS_GetInt(string key) {
+    string k=ums_field("G."+key,false);
+    if (k!="" && DataTableValueType(true,k)==c_dataTypeInt) { return DataTableGetInt(true,k); }
+    return 0;
+}
+// Set Local Int for the current mission checkpoint.
+void UMS_SetLocalInt(int instanceId,string key,int value) {
+    string k;
+    if (instanceId<=0 || !ums_id(key)) { return; }
+    k=ums_field("L"+ums_num(instanceId)+"."+key,true);
+    if (k!="") { DataTableSetInt(true,k,value); }
+}
+// Get Local Int for the current mission checkpoint.
+int UMS_GetLocalInt(int instanceId,string key) {
+    string k=ums_field("L"+ums_num(instanceId)+"."+key,false);
+    if (k!="" && DataTableValueType(true,k)==c_dataTypeInt) { return DataTableGetInt(true,k); }
+    return 0;
+}
+// Set Array Int for the current mission checkpoint.
+void UMS_SetArrayInt(string key,int index,int value) {
+    string k;
+    if (index<0 || !ums_id(key)) { return; }
+    k=ums_field("A"+ums_num(index)+"."+key,true);
+    if (k!="") { DataTableSetInt(true,k,value); }
+}
+// Get Array Int for the current mission checkpoint.
+int UMS_GetArrayInt(string key,int index) {
+    string k=ums_field("A"+ums_num(index)+"."+key,false);
+    if (k!="" && DataTableValueType(true,k)==c_dataTypeInt) { return DataTableGetInt(true,k); }
+    return 0;
+}
+// Set Bool for the current mission checkpoint.
+void UMS_SetBool(string key,bool value) {
+    string k;
+    if (!ums_id(key)) { return; }
+    k=ums_field("G."+key,true);
+    if (k!="") { DataTableSetBool(true,k,value); }
+}
+// Get Bool for the current mission checkpoint.
+bool UMS_GetBool(string key) {
+    string k=ums_field("G."+key,false);
+    if (k!="" && DataTableValueType(true,k)==c_dataTypeBool) { return DataTableGetBool(true,k); }
+    return false;
+}
+// Set Local Bool for the current mission checkpoint.
+void UMS_SetLocalBool(int instanceId,string key,bool value) {
+    string k;
+    if (instanceId<=0 || !ums_id(key)) { return; }
+    k=ums_field("L"+ums_num(instanceId)+"."+key,true);
+    if (k!="") { DataTableSetBool(true,k,value); }
+}
+// Get Local Bool for the current mission checkpoint.
+bool UMS_GetLocalBool(int instanceId,string key) {
+    string k=ums_field("L"+ums_num(instanceId)+"."+key,false);
+    if (k!="" && DataTableValueType(true,k)==c_dataTypeBool) { return DataTableGetBool(true,k); }
+    return false;
+}
+// Set Array Bool for the current mission checkpoint.
+void UMS_SetArrayBool(string key,int index,bool value) {
+    string k;
+    if (index<0 || !ums_id(key)) { return; }
+    k=ums_field("A"+ums_num(index)+"."+key,true);
+    if (k!="") { DataTableSetBool(true,k,value); }
+}
+// Get Array Bool for the current mission checkpoint.
+bool UMS_GetArrayBool(string key,int index) {
+    string k=ums_field("A"+ums_num(index)+"."+key,false);
+    if (k!="" && DataTableValueType(true,k)==c_dataTypeBool) { return DataTableGetBool(true,k); }
+    return false;
+}
+// Set Real for the current mission checkpoint.
+void UMS_SetReal(string key,fixed value) {
+    string k;
+    if (!ums_id(key)) { return; }
+    k=ums_field("G."+key,true);
+    if (k!="") { DataTableSetFixed(true,k,value); }
+}
+// Get Real for the current mission checkpoint.
+fixed UMS_GetReal(string key) {
+    string k=ums_field("G."+key,false);
+    if (k!="" && DataTableValueType(true,k)==c_dataTypeFixed) { return DataTableGetFixed(true,k); }
+    return 0.0;
+}
+// Set Local Real for the current mission checkpoint.
+void UMS_SetLocalReal(int instanceId,string key,fixed value) {
+    string k;
+    if (instanceId<=0 || !ums_id(key)) { return; }
+    k=ums_field("L"+ums_num(instanceId)+"."+key,true);
+    if (k!="") { DataTableSetFixed(true,k,value); }
+}
+// Get Local Real for the current mission checkpoint.
+fixed UMS_GetLocalReal(int instanceId,string key) {
+    string k=ums_field("L"+ums_num(instanceId)+"."+key,false);
+    if (k!="" && DataTableValueType(true,k)==c_dataTypeFixed) { return DataTableGetFixed(true,k); }
+    return 0.0;
+}
+// Set Array Real for the current mission checkpoint.
+void UMS_SetArrayReal(string key,int index,fixed value) {
+    string k;
+    if (index<0 || !ums_id(key)) { return; }
+    k=ums_field("A"+ums_num(index)+"."+key,true);
+    if (k!="") { DataTableSetFixed(true,k,value); }
+}
+// Get Array Real for the current mission checkpoint.
+fixed UMS_GetArrayReal(string key,int index) {
+    string k=ums_field("A"+ums_num(index)+"."+key,false);
+    if (k!="" && DataTableValueType(true,k)==c_dataTypeFixed) { return DataTableGetFixed(true,k); }
+    return 0.0;
+}
+// Set String for the current mission checkpoint.
+void UMS_SetString(string key,string value) {
+    string k;
+    if (!ums_id(key)) { return; }
+    k=ums_field("G."+key,true);
+    if (k!="") { DataTableSetString(true,k,value); }
+}
+// Get String for the current mission checkpoint.
+string UMS_GetString(string key) {
+    string k=ums_field("G."+key,false);
+    if (k!="" && DataTableValueType(true,k)==c_dataTypeString) { return DataTableGetString(true,k); }
+    return "";
+}
+// Set Local String for the current mission checkpoint.
+void UMS_SetLocalString(int instanceId,string key,string value) {
+    string k;
+    if (instanceId<=0 || !ums_id(key)) { return; }
+    k=ums_field("L"+ums_num(instanceId)+"."+key,true);
+    if (k!="") { DataTableSetString(true,k,value); }
+}
+// Get Local String for the current mission checkpoint.
+string UMS_GetLocalString(int instanceId,string key) {
+    string k=ums_field("L"+ums_num(instanceId)+"."+key,false);
+    if (k!="" && DataTableValueType(true,k)==c_dataTypeString) { return DataTableGetString(true,k); }
+    return "";
+}
+// Set Array String for the current mission checkpoint.
+void UMS_SetArrayString(string key,int index,string value) {
+    string k;
+    if (index<0 || !ums_id(key)) { return; }
+    k=ums_field("A"+ums_num(index)+"."+key,true);
+    if (k!="") { DataTableSetString(true,k,value); }
+}
+// Get Array String for the current mission checkpoint.
+string UMS_GetArrayString(string key,int index) {
+    string k=ums_field("A"+ums_num(index)+"."+key,false);
+    if (k!="" && DataTableValueType(true,k)==c_dataTypeString) { return DataTableGetString(true,k); }
+    return "";
+}
+// Set Text for the current mission checkpoint.
+void UMS_SetText(string key,text value) {
+    string k;
+    if (!ums_id(key)) { return; }
+    k=ums_field("G."+key,true);
+    if (k!="") { DataTableSetText(true,k,value); }
+}
+// Get Text for the current mission checkpoint.
+text UMS_GetText(string key) {
+    string k=ums_field("G."+key,false);
+    if (k!="" && DataTableValueType(true,k)==c_dataTypeText) { return DataTableGetText(true,k); }
+    return StringToText("");
+}
+// Set Local Text for the current mission checkpoint.
+void UMS_SetLocalText(int instanceId,string key,text value) {
+    string k;
+    if (instanceId<=0 || !ums_id(key)) { return; }
+    k=ums_field("L"+ums_num(instanceId)+"."+key,true);
+    if (k!="") { DataTableSetText(true,k,value); }
+}
+// Get Local Text for the current mission checkpoint.
+text UMS_GetLocalText(int instanceId,string key) {
+    string k=ums_field("L"+ums_num(instanceId)+"."+key,false);
+    if (k!="" && DataTableValueType(true,k)==c_dataTypeText) { return DataTableGetText(true,k); }
+    return StringToText("");
+}
+// Set Array Text for the current mission checkpoint.
+void UMS_SetArrayText(string key,int index,text value) {
+    string k;
+    if (index<0 || !ums_id(key)) { return; }
+    k=ums_field("A"+ums_num(index)+"."+key,true);
+    if (k!="") { DataTableSetText(true,k,value); }
+}
+// Get Array Text for the current mission checkpoint.
+text UMS_GetArrayText(string key,int index) {
+    string k=ums_field("A"+ums_num(index)+"."+key,false);
+    if (k!="" && DataTableValueType(true,k)==c_dataTypeText) { return DataTableGetText(true,k); }
+    return StringToText("");
+}
+// Set Unit for the current mission checkpoint.
+void UMS_SetUnit(string key,unit value) {
+    string k;
+    if (!ums_id(key)) { return; }
+    k=ums_field("G."+key,true);
+    if (k!="") { DataTableSetUnit(true,k,value); }
+}
+// Get Unit for the current mission checkpoint.
+unit UMS_GetUnit(string key) {
+    string k=ums_field("G."+key,false);
+    if (k!="" && DataTableValueType(true,k)==c_dataTypeUnit) { return DataTableGetUnit(true,k); }
+    return null;
+}
+// Set Local Unit for the current mission checkpoint.
+void UMS_SetLocalUnit(int instanceId,string key,unit value) {
+    string k;
+    if (instanceId<=0 || !ums_id(key)) { return; }
+    k=ums_field("L"+ums_num(instanceId)+"."+key,true);
+    if (k!="") { DataTableSetUnit(true,k,value); }
+}
+// Get Local Unit for the current mission checkpoint.
+unit UMS_GetLocalUnit(int instanceId,string key) {
+    string k=ums_field("L"+ums_num(instanceId)+"."+key,false);
+    if (k!="" && DataTableValueType(true,k)==c_dataTypeUnit) { return DataTableGetUnit(true,k); }
+    return null;
+}
+// Set Array Unit for the current mission checkpoint.
+void UMS_SetArrayUnit(string key,int index,unit value) {
+    string k;
+    if (index<0 || !ums_id(key)) { return; }
+    k=ums_field("A"+ums_num(index)+"."+key,true);
+    if (k!="") { DataTableSetUnit(true,k,value); }
+}
+// Get Array Unit for the current mission checkpoint.
+unit UMS_GetArrayUnit(string key,int index) {
+    string k=ums_field("A"+ums_num(index)+"."+key,false);
+    if (k!="" && DataTableValueType(true,k)==c_dataTypeUnit) { return DataTableGetUnit(true,k); }
+    return null;
+}
+// Set Point for the current mission checkpoint.
+void UMS_SetPoint(string key,point value) {
+    string k;
+    if (!ums_id(key)) { return; }
+    if (value==null) { return; }
+    k=ums_field("G."+key,true);
+    if (k!="") { DataTableSetPoint(true,k,value); }
+}
+// Get Point for the current mission checkpoint.
+point UMS_GetPoint(string key) {
+    string k=ums_field("G."+key,false);
+    if (k!="" && DataTableValueType(true,k)==c_dataTypePoint) { return DataTableGetPoint(true,k); }
+    return null;
+}
+// Set Local Point for the current mission checkpoint.
+void UMS_SetLocalPoint(int instanceId,string key,point value) {
+    string k;
+    if (instanceId<=0 || !ums_id(key)) { return; }
+    if (value==null) { return; }
+    k=ums_field("L"+ums_num(instanceId)+"."+key,true);
+    if (k!="") { DataTableSetPoint(true,k,value); }
+}
+// Get Local Point for the current mission checkpoint.
+point UMS_GetLocalPoint(int instanceId,string key) {
+    string k=ums_field("L"+ums_num(instanceId)+"."+key,false);
+    if (k!="" && DataTableValueType(true,k)==c_dataTypePoint) { return DataTableGetPoint(true,k); }
+    return null;
+}
+// Set Array Point for the current mission checkpoint.
+void UMS_SetArrayPoint(string key,int index,point value) {
+    string k;
+    if (index<0 || !ums_id(key)) { return; }
+    if (value==null) { return; }
+    k=ums_field("A"+ums_num(index)+"."+key,true);
+    if (k!="") { DataTableSetPoint(true,k,value); }
+}
+// Get Array Point for the current mission checkpoint.
+point UMS_GetArrayPoint(string key,int index) {
+    string k=ums_field("A"+ums_num(index)+"."+key,false);
+    if (k!="" && DataTableValueType(true,k)==c_dataTypePoint) { return DataTableGetPoint(true,k); }
+    return null;
+}
+// Set Group for the current mission checkpoint.
+void UMS_SetGroup(string key,unitgroup value) {
+    string k;
+    if (!ums_id(key)) { return; }
+    k=ums_field("G."+key,true);
+    if (k!="") { DataTableSetUnitGroup(true,k,value); }
+}
+// Get Group for the current mission checkpoint.
+unitgroup UMS_GetGroup(string key) {
+    string k=ums_field("G."+key,false);
+    if (k!="" && DataTableValueType(true,k)==c_dataTypeUnitGroup) { return DataTableGetUnitGroup(true,k); }
+    return null;
+}
+// Set Local Group for the current mission checkpoint.
+void UMS_SetLocalGroup(int instanceId,string key,unitgroup value) {
+    string k;
+    if (instanceId<=0 || !ums_id(key)) { return; }
+    k=ums_field("L"+ums_num(instanceId)+"."+key,true);
+    if (k!="") { DataTableSetUnitGroup(true,k,value); }
+}
+// Get Local Group for the current mission checkpoint.
+unitgroup UMS_GetLocalGroup(int instanceId,string key) {
+    string k=ums_field("L"+ums_num(instanceId)+"."+key,false);
+    if (k!="" && DataTableValueType(true,k)==c_dataTypeUnitGroup) { return DataTableGetUnitGroup(true,k); }
+    return null;
+}
+// Set Array Group for the current mission checkpoint.
+void UMS_SetArrayGroup(string key,int index,unitgroup value) {
+    string k;
+    if (index<0 || !ums_id(key)) { return; }
+    k=ums_field("A"+ums_num(index)+"."+key,true);
+    if (k!="") { DataTableSetUnitGroup(true,k,value); }
+}
+// Get Array Group for the current mission checkpoint.
+unitgroup UMS_GetArrayGroup(string key,int index) {
+    string k=ums_field("A"+ums_num(index)+"."+key,false);
+    if (k!="" && DataTableValueType(true,k)==c_dataTypeUnitGroup) { return DataTableGetUnitGroup(true,k); }
+    return null;
+}
+// Set Player Group for the current mission checkpoint.
+void UMS_SetPlayerGroup(string key,playergroup value) {
+    string k;
+    if (!ums_id(key)) { return; }
+    k=ums_field("G."+key,true);
+    if (k!="") { DataTableSetPlayerGroup(true,k,value); }
+}
+// Get Player Group for the current mission checkpoint.
+playergroup UMS_GetPlayerGroup(string key) {
+    string k=ums_field("G."+key,false);
+    if (k!="" && DataTableValueType(true,k)==c_dataTypePlayerGroup) { return DataTableGetPlayerGroup(true,k); }
+    return null;
+}
+// Set Local Player Group for the current mission checkpoint.
+void UMS_SetLocalPlayerGroup(int instanceId,string key,playergroup value) {
+    string k;
+    if (instanceId<=0 || !ums_id(key)) { return; }
+    k=ums_field("L"+ums_num(instanceId)+"."+key,true);
+    if (k!="") { DataTableSetPlayerGroup(true,k,value); }
+}
+// Get Local Player Group for the current mission checkpoint.
+playergroup UMS_GetLocalPlayerGroup(int instanceId,string key) {
+    string k=ums_field("L"+ums_num(instanceId)+"."+key,false);
+    if (k!="" && DataTableValueType(true,k)==c_dataTypePlayerGroup) { return DataTableGetPlayerGroup(true,k); }
+    return null;
+}
+// Set Array Player Group for the current mission checkpoint.
+void UMS_SetArrayPlayerGroup(string key,int index,playergroup value) {
+    string k;
+    if (index<0 || !ums_id(key)) { return; }
+    k=ums_field("A"+ums_num(index)+"."+key,true);
+    if (k!="") { DataTableSetPlayerGroup(true,k,value); }
+}
+// Get Array Player Group for the current mission checkpoint.
+playergroup UMS_GetArrayPlayerGroup(string key,int index) {
+    string k=ums_field("A"+ums_num(index)+"."+key,false);
+    if (k!="" && DataTableValueType(true,k)==c_dataTypePlayerGroup) { return DataTableGetPlayerGroup(true,k); }
+    return null;
+}
+
+// Restore typed values after object handles become available.
+void ums_fieldsIO(bool save) {
+    int i=0;
+    int n=ums_fieldCount;
+    int t;
+    string id;
+    string k;
+    string v;
+    if (save) { ums_put("svN",ums_num(n)); }
+    else { ums_clearFields(); n=ums_int("svN"); }
+    while (i<n) {
+        id="sv"+ums_num(i);
+        v="v"+id;
+        if (save) {
+            k="UMS.V."+ums_fields[i];
+            t=DataTableValueType(true,k);
+            ums_put(id,ums_fields[i]);
+            ums_put("t"+id,ums_num(t));
+            if (t==c_dataTypeInt) { ums_put(v,ums_num(DataTableGetInt(true,k))); }
+            else if (t==c_dataTypeBool) { ums_put(v,ums_bit(DataTableGetBool(true,k))); }
+            else if (t==c_dataTypeFixed) { ums_put(v,ums_fix(DataTableGetFixed(true,k))); }
+            else if (t==c_dataTypeString) { ums_put(v,DataTableGetString(true,k)); }
+            else if (t==c_dataTypeText) { BankValueSetFromText(ums_src,ums_sec,"Name"+v,DataTableGetText(true,k)); }
+            else if (t==c_dataTypeUnit) { UMS_SaveUnit(v,DataTableGetUnit(true,k)); }
+            else if (t==c_dataTypePoint) { UMS_SavePoint(v,DataTableGetPoint(true,k)); }
+            else if (t==c_dataTypeUnitGroup) { UMS_SaveGroup(v,DataTableGetUnitGroup(true,k)); }
+            else if (t==c_dataTypePlayerGroup) { ums_put(v,ums_num(ums_mask(DataTableGetPlayerGroup(true,k)))); }
+        }
+        else {
+            k="UMS.V."+ums_get(id);
+            t=ums_int("t"+id);
+            if (t==c_dataTypeInt) { DataTableSetInt(true,k,ums_int(v)); }
+            else if (t==c_dataTypeBool) { DataTableSetBool(true,k,ums_int(v)==1); }
+            else if (t==c_dataTypeFixed) { DataTableSetFixed(true,k,ums_real(ums_get(v))); }
+            else if (t==c_dataTypeString) { DataTableSetString(true,k,ums_get(v)); }
+            else if (t==c_dataTypeText) { DataTableSetText(true,k,BankValueGetAsText(ums_src,ums_sec,"Name"+v)); }
+            else if (t==c_dataTypeUnit) { DataTableSetUnit(true,k,UMS_LoadUnit(v)); }
+            else if (t==c_dataTypePoint) { DataTableSetPoint(true,k,UMS_LoadPoint(v)); }
+            else if (t==c_dataTypeUnitGroup) { DataTableSetUnitGroup(true,k,UMS_LoadGroup(v)); }
+            else if (t==c_dataTypePlayerGroup) { DataTableSetPlayerGroup(true,k,ums_fromMask(ums_int(v))); }
+            if (t==c_dataTypeInt && StringSub(ums_get(id),1,2)=="E." && ums_int(v)==1) {
+                DataTableSetInt(true,k,3);
+                ums_conflicts+=1;
+            }
+            if (DataTableValueExists(true,k)) { ums_fields[ums_fieldCount]=ums_get(id); ums_fieldCount+=1; }
+        }
+        i+=1;
+        if (i%64==0) { Wait(0.0625,c_timeReal); }
+    }
+}
