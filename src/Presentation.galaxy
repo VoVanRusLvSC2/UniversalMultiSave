@@ -8,6 +8,7 @@ int ums_decorDone;
 void UMS_RegisterDialog(string key,int dialogId) {
     int i=ums_register("dialog",key);
     if (i<0) { return; }
+    if (ums_widget[i]==dialogId) { return; }
     if (ums_widget[i]>0) { UMS_SetLoadingOverlay(ums_widget[i],false); }
     ums_widget[i]=dialogId;
     if (dialogId>0) { UMS_SetLoadingOverlay(dialogId,true); }

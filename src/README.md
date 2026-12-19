@@ -1,4 +1,4 @@
-# Universal Multi Save 16
+# Universal Multi Save 0.17
 
 ## 01. Standalone checkpoints
 One GUI action enables world checkpoints for the active human players.

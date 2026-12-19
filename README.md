@@ -1,4 +1,6 @@
-# Universal Multi Save 16
+# Universal Multi Save 0.17
+
+[Инструкция на русском](docs/ru.md) · [Download 0.17](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/tag/v0.17) · [Standalone Python script](src/scenario_bind.py)
 
 Multiplayer checkpoints for StarCraft II custom maps. A single GUI action starts the shared checkpoint browser. The optional scenario adapter adds access to map-owned state.
 
@@ -37,19 +39,30 @@ Register a persistent dialog with UMS_RegisterDialog and its buttons with UMS_Re
 
 If a window can be destroyed, register **UMS_RegisterDialogBuilder** with the same dialog key. Its short trigger must rebuild missing widgets, bind click handlers and register the replacement handles. Restore the selected option, voter flags and remaining time in WorldRestored. Resume one countdown after Loaded. Stop only the old countdown that belongs to this window.
 
-## Optional map script adapter
+## Automatic Expanded bindings
 
-Run the following command using Python 3.10+ on an exported copy of your map script, before adding any generated bindings.
+Use Python 3.10+ and the single **scenario_bind.py** release asset. No packages, editor plugin or runtime Python installation are required for players.
 
-~~~sh
-python src/scenario_bind.py MapScript.galaxy Scenario.galaxy --dialog gv_Menu --control gv_Confirm
+1. Add the mod and exactly one direct **load_UMS** GUI action to the map initialization trigger. Increase the compatibility version for an existing map.
+2. Save a clean map as **SC2Components** in the editor. Close it. The folder must contain Triggers and MapScript.galaxy.
+3. Run this command next to the script and the folder.
+
+~~~powershell
+python .\scenario_bind.py ".\Outpost.SC2Map" --retain-ui
 ~~~
 
-If possible, export the same clean map twice and add **--verify-export Second.galaxy**. This skips declarations with a changed name or type signature and marks them Unstable in the report. It checks symbol names and types, not field ownership. Always compile the map after adding the adapter.
+4. Open Outpost_UMS.SC2Map/ComponentList.SC2Components, check the script, inspect Outpost_UMS.tsv and save as a packed map. The copy contains an editable custom script and one automatic call after load_UMS. Regenerate from the clean original after changes.
+5. Save at a choice, make a selection, load, then choose again. Check the continuation and the Restore Report.
 
-Replace the names with your own persistent GUI variables or omit the two flags. Inspect Scenario.tsv and Scenario.galaxy. The tool reads exported declarations and writes separate files. It does not edit your map. Add the reviewed code as map-level Custom Script, then call UMS_BindScenario() once after load_UMS and after trigger initialization. Call UMS_RebindWindows() when the specified controls change.
+**--retain-ui** replaces standard GUI dialog and control destruction with hiding in the copy. Omit it for frequently recreated windows. Destruction with unsafe lifetime can suppress automatic UI bindings. Use a builder for transient UI. For two independent exports use **--verify-export Second.galaxy** to compare paths, dimensions and types. Anonymous names are filtered conservatively by default.
 
-The adapter is optional and experimental. Review numeric IDs, array sizes and timer code. The underlying autostate generator assumes one-shot game timers. For periodic timers remove those generated timer operations and use UMS_RegisterTimerEx. Use the GUI-only approach for maps with no exported Galaxy. Never import both the mod and its SC2Lib into the same map.
+The scanner handles map-level gv_ and gt_ declarations, nested records, fixed numeric arrays and typed dialog assignments. It refreshes handles at startup and before save and load. Inspect Skip, Unstable and UnsafeLifetime rows. Unknown timers preserve pause only. Use UMS_RegisterTimerEx for periods. The registry allows 512 triggers, 256 shared registrations and 64 hidden dialog overlays. Array elements use individual slots. Check large maps against bank limits.
+
+Components mode instruments direct Custom Script CutsceneCreate, CutsceneCreateNew, CutsceneCreateNoPosition, Play, Pause, SetTime and Stop calls and recognizes some blocking Void campaign actions with literal paths. One active film is tracked. Seeking uses estimated game time. Parallel scenes, bookmarks, audio, private campaign state and the continuation of an old Wait require map-specific handling.
+
+For an exported script only, run **python scenario_bind.py MapScript.galaxy Scenario.galaxy**. Add the output as a map-level Custom Script definition and call UMS_BindScenario() once after load_UMS. This mode does not rewrite scene or UI actions. Use one integration method per map.
+
+Versions 0.16 and 0.16.1 have matching zero-prefixed tags. Original release links remain available.
 
 ## Scope and limits
 

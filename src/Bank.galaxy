@@ -20,7 +20,7 @@ bool UMS_HasStage(int stage) {
 // Reject sections belonging to another map or schema.
 bool ums_header(bank b,string sec,int stage) {
     return stage>0 && BankSectionExists(b,sec) && BankValueGetAsString(b,sec,"map")==ums_map
-        && BankValueGetAsString(b,sec,"format")=="5" && ums_number(BankValueGetAsString(b,sec,"count"))>0 && BankValueGetAsString(b,sec,"version")==ums_num(ums_version)
+        && BankValueGetAsString(b,sec,"format")=="5" && (ums_number(BankValueGetAsString(b,sec,"count"))>0 || (BankValueGetAsString(b,sec,"count")=="0" && BankValueGetAsString(b,sec,"emptyWorld")=="1")) && BankValueGetAsString(b,sec,"version")==ums_num(ums_version)
         && BankValueGetAsString(b,sec,"stage")==ums_num(stage) && BankKeyExists(b,sec,"Check");
 }
 // Merge compatible player banks in descending checkpoint order.
@@ -81,22 +81,22 @@ bool ums_valid(bool verifyChecksum) {
     int n=ums_int("count");
     string s;
     int shots=ums_int("flights");
-    if (ums_get("format")!="5" || ums_get("map")!=ums_map || ums_int("version")!=ums_version || ums_int("users")<1 || ums_int("users")>=c_maxPlayers) { return false; }
-    if (ums_int("svN")<0 || ums_int("svN")>4096 || ums_int("sqN")<0 || ums_int("sqN")>256) { return false; }
-    if (ums_int("logN")<0 || ums_int("logN")>24 || ums_int("trN")<0 || ums_int("trN")>512) { return false; }
-    if (shots<0 || shots>8192 || shots>BankKeyCount(ums_src,ums_sec)) { return false; }
-    if (n<0 || (n==0 && !ums_backup) || n>8192 || n>BankKeyCount(ums_src,ums_sec) || !BankKeyExists(ums_src,ums_sec,"count") || (verifyChecksum && ums_int("Check")!=ums_sum())) { return false; }
+    if (ums_get("format")!="5" || ums_get("map")!=ums_map || ums_int("version")!=ums_version || ums_int("users")<1 || ums_int("users")>=c_maxPlayers) { if (ums_saving) { ums_error="Invalid metadata"; } return false; }
+    if (ums_int("svN")<0 || ums_int("svN")>4096 || ums_int("sqN")<0 || ums_int("sqN")>256) { if (ums_saving) { ums_error="Invalid scenario counts"; } return false; }
+    if (ums_int("logN")<0 || ums_int("logN")>24 || ums_int("trN")<0 || ums_int("trN")>512) { if (ums_saving) { ums_error="Invalid trigger counts"; } return false; }
+    if (shots<0 || shots>8192 || shots>BankKeyCount(ums_src,ums_sec)) { if (ums_saving) { ums_error="Invalid missile count"; } return false; }
+    if (n<0 || (n==0 && (ums_get("count")!="0" || ums_get("emptyWorld")!="1")) || n>8192 || n>BankKeyCount(ums_src,ums_sec) || !BankKeyExists(ums_src,ums_sec,"count") || (verifyChecksum && ums_int("Check")!=ums_sum())) { if (ums_saving) { ums_error="Invalid object count or checksum"; } return false; }
     while (shots>0) {
         s=ums_get("shot"+ums_num(shots));
-        if (StringWord(s,10)=="" || ums_i(s,2)<0 || ums_i(s,2)>=c_maxPlayers || ums_i(s,3)<0 || ums_i(s,3)>n) { return false; }
+        if (StringWord(s,10)=="" || ums_i(s,2)<0 || ums_i(s,2)>=c_maxPlayers || ums_i(s,3)<0 || ums_i(s,3)>n) { if (ums_saving) { ums_error="Invalid missile"; } return false; }
         shots-=1;
     }
     while (i<=n) {
         if (i%128==0) { Wait(0.0625,c_timeReal); }
         s=ums_record(ums_num(i));
-        if (StringWord(s,19)=="" || !CatalogEntryIsValid(c_gameCatalogUnit,StringWord(s,1)) || ums_i(s,2)<0 || ums_i(s,2)>=c_maxPlayers) { return false; }
-        if (StringWord(ums_get("identity"+ums_num(i)),1)=="" || ums_int("bc"+ums_num(i))>4096 || ums_int("oc"+ums_num(i))>4096) { return false; }
-        if (ums_i(s,6)<0 || ums_i(s,6)>=i || ums_i(s,7)<0 || ums_i(s,7)>=i || (ums_i(s,6)>0 && ums_i(s,7)>0)) { return false; }
+        if (StringWord(s,19)=="" || !CatalogEntryIsValid(c_gameCatalogUnit,StringWord(s,1)) || ums_i(s,2)<0 || ums_i(s,2)>=c_maxPlayers) { if (ums_saving) { ums_error="Invalid unit type or owner"+" #"+ums_num(i); } return false; }
+        if (StringWord(ums_get("identity"+ums_num(i)),1)=="" || ums_int("bc"+ums_num(i))>4096 || ums_int("oc"+ums_num(i))>4096) { if (ums_saving) { ums_error="Invalid unit identity"+" #"+ums_num(i); } return false; }
+        if (ums_i(s,6)<0 || ums_i(s,6)>=i || ums_i(s,7)<0 || ums_i(s,7)>=i || (ums_i(s,6)>0 && ums_i(s,7)>0)) { if (ums_saving) { ums_error="Invalid transport link"+" #"+ums_num(i); } return false; }
         i+=1;
     }
     return true;
@@ -199,7 +199,8 @@ bool ums_capture(int stage,string title,string description) {
     while (i<c_maxPlayers) { ums_dest[i]=i; i+=1; }
     ums_index();
     if (!ums_overflow) { ums_captureFlights(); }
-    if ((ums_size==0 && !ums_backup) || ums_overflow) {
+    if (ums_overflow) {
+        ums_error="Object or missile limit exceeded";
         ums_unindex();
         return false;
     }
@@ -223,6 +224,8 @@ bool ums_capture(int stage,string title,string description) {
     ums_players(true);
     ums_extra(true);
     n=ums_size;
+    // A cutscene can have no world units. Require an explicit marker.
+    if (n==0) { ums_put("emptyWorld","1"); }
     ums_put("count",ums_num(n));
     i=1;
     while (i<=n) {
@@ -259,7 +262,8 @@ void UMS_SaveStageWithDescription(int stage,string title,string description) {
         ums_finishScreen();
         ums_saving=false;
         ums_busy=false;
-        ums_fail("Snapshot incomplete. Previous checkpoint retained.");
+        if (ums_error=="") { ums_error="Snapshot incomplete"; }
+        ums_fail(ums_error+". Previous checkpoint retained.");
         return;
     }
     n=ums_size;

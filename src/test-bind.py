@@ -34,3 +34,60 @@ trigger gt_UMSInitialize;
     assert 'gv_wave' not in dst.read_text()
     assert 'Unstable' in dst.with_suffix('.tsv').read_text(encoding='utf-8-sig')
     print('PASS scenario binding and source preservation')
+
+# Simulate two GUI records with identically named fields and a late UI array.
+import shutil
+import xml.etree.ElementTree as ET
+from scenario_bind import expand, generate, instrument
+
+code = """struct A {
+    int lv_x;
+};
+struct B {
+    int lv_x;
+};
+A gv_menu;
+B gv_stats;
+int[4] gv_buttons;
+timer gv_clock;
+trigger gt_Start;
+// gv_stats.lv_x = DialogLastCreated();
+void Build() {
+    gv_menu.lv_x = DialogLastCreated();
+    gv_buttons[0] = DialogControlLastCreated();
+}
+"""
+adapter,report=generate(code,[],[])
+assert 'gv_stats.lv_x=UMS_LoadInt' in adapter
+assert 'gv_menu.lv_x=UMS_LoadInt' not in adapter
+assert 'UMS_RegisterDialog(k,gv_menu.lv_x)' in adapter
+assert 'UMS_RegisterControl(k,gv_buttons[i0])' in adapter
+assert 'TimerStart(' not in adapter and 'TimerPause(' in adapter
+assert 'UMS_Film' not in adapter
+assert 'UnsafeLifetime' in generate(code+'DialogDestroy(gv_menu.lv_x);',[],[])[1]
+assert 'Unstable' in generate(code,[],[],code.replace('int[4]','int[5]'))[1]
+assert instrument('// CutsceneStop(x);\nCutsceneStop(x);')=='// CutsceneStop(x);\nUMS_FilmStop(x);'
+with TemporaryDirectory() as tmp:
+    src=Path(tmp)/'Input.SC2Map'
+    shutil.copytree(Path(__file__).parent/'UniversalMultiSave_Test.SC2Map',src)
+    out=Path(tmp)/'Output.SC2Map'
+    script=src/'MapScript.galaxy'
+    xml=src/'Triggers'
+    tree=ET.parse(xml)
+    film='CutsceneCreate("Intro.SC2Cutscene",Point(1,1),PlayerGroupAll(),true);'
+    tree.find('Element/ScriptCode').text='\n            '+film+'\n        '
+    tree.write(xml,encoding='utf8')
+    script.write_text(script.read_text('utf8').replace('    int p=1;', '    int p=1;\n    '+film),'utf8')
+    original=xml.read_bytes(),script.read_bytes()
+    expand(src,out)
+    assert original==(xml.read_bytes(),script.read_bytes())
+    for name in ['Triggers','MapScript.galaxy']:
+        data=(out/name).read_text('utf8')
+        assert data.count('UMS_BindScenario();')==1
+        assert 'UMS_FilmCreate("Intro.SC2Cutscene"' in data
+        assert 'UMS_FilmRestore();' in data
+    for target in [src,out,src/'bad.SC2Map']:
+        try: expand(src,target)
+        except ValueError: pass
+        else: raise AssertionError('Refuse unsafe output')
+print('PASS component installation, typed arrays, cutscene interception and guards')

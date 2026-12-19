@@ -74,3 +74,13 @@ api.ums_map='Other';api.ums_onMenu(false,true);assert.equal(rows.length,0);
 api.ums_onClick(false,true);assert.equal(rows.length,1);
 api.ums_clearBrowsers();api.ums_map='Mission';api.ums_onMenu(false,true);assert.equal(rows.length,5);
 console.log('PASS F10 repeated save, descending selection, merged banks, map isolation, reopen');
+
+// An explicitly empty intro is valid. Missing and malformed counts are not.
+const intro={map:'Mission',format:'5',version:'1',stage:'9',Check:'42',count:'0'};
+const source={intro};
+assert.equal(api.ums_header(source,'intro',9),false);
+intro.emptyWorld='1';
+assert.equal(api.ums_header(source,'intro',9),true);
+delete intro.count;
+assert.equal(api.ums_header(source,'intro',9),false);
+console.log('PASS explicit empty-world marker and missing count rejection');

@@ -98,7 +98,8 @@ for i,section in enumerate((base/'README.md').read_text(encoding='utf-8').split(
     comment(folder,'doc'+str(i),body)
 generator=make('Category','python','12. Variable generator • Python 3',cats[0])
 label(generator,7)
-comment(generator,'usage', '''Optional build tool for map authors.
+comment(generator,'usage', '''For automatic bindings use scenario_bind.py from the GitHub release.
+The embedded fallback below covers variables only.
 Copy the following Python comment including indentation into autostate.py.
 Export your current map script from the Trigger Editor.
 Run this command in the same folder.

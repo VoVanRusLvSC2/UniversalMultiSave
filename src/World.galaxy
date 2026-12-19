@@ -43,7 +43,6 @@ void UMS_RegisterCooldown(string key) {
 void ums_extra(bool save) {
     int i = 0;
     string k;
-    string v;
     while (i < ums_reg) {
         k = ums_kind[i] + "_" + ums_keys[i];
         if (save || BankKeyExists(ums_src,ums_sec,k)) {
