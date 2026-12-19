@@ -28,4 +28,9 @@ trigger gt_UMSInitialize;
         pass
     else:
         raise AssertionError('The source must never be replaced.')
+    second=folder/'Second.galaxy'
+    second.write_text(fixture.replace('gv_wave','gv_changed'))
+    bind(src,dst,[],[],second)
+    assert 'gv_wave' not in dst.read_text()
+    assert 'Unstable' in dst.with_suffix('.tsv').read_text(encoding='utf-8-sig')
     print('PASS scenario binding and source preservation')

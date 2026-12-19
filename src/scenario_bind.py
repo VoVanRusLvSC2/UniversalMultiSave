@@ -13,7 +13,7 @@ def symbol(value):
     return value
 
 
-def bind(source, destination, dialogs, controls):
+def bind(source, destination, dialogs, controls, verify_export=None):
     """Write GUI value handlers, a review report and deterministic trigger registrations."""
     review = destination.with_suffix('.tsv')
     paths = [p.resolve() for p in (source, destination, review)]
@@ -22,6 +22,22 @@ def bind(source, destination, dialogs, controls):
     code = source.read_text(encoding='utf-8-sig')
     if 'void UMS_BindScenario(' in code:
         raise ValueError('Export your map without a previously generated adapter.')
+    skipped = []
+    if verify_export is not None:
+        if verify_export.resolve() in paths:
+            raise ValueError('Use a separate second export for verification.')
+        # Anonymous editor fields can receive different names after regeneration.
+        # Exclude their declarations before generating any load or save expressions.
+        declaration = re.compile(r'^([ \t]*\w+(?:\[\d+\])*\s+)((?:gv|lv|gt)_\w+)\s*(?:=[^;\n]*)?;',re.M)
+        reference = verify_export.read_text(encoding='utf-8-sig')
+        known = {(head.split()[0],name) for head,name in declaration.findall(reference)}
+        def keep(match):
+            kind,name = match[1].split()[0], match[2]
+            if (kind,name) in known:
+                return match[0]
+            skipped.append((kind,name))
+            return ''
+        code = declaration.sub(keep,code)
     triggers = sorted(set(re.findall(r'^trigger\s+(gt_\w+)\s*;', code, re.M)))
     triggers = [name for name in triggers if not name.lower().startswith('gt_ums')]
     if len(triggers)>512 or len(dialogs)+len(controls)>256:
@@ -37,6 +53,8 @@ def bind(source, destination, dialogs, controls):
     lines = [base, '// Register only live UI handles supplied explicitly by the map author.',
              'void UMS_RebindWindows() {']
     with review.open('a',encoding='utf8') as report:
+        for kind,name in skipped:
+            report.write(f'Unstable\t{kind}\t{name}\n')
         for kind, fields in [('Dialog', dialogs), ('Control', controls)]:
             for field in fields:
                 key = 'Widget_'+hashlib.sha256(field.encode()).hexdigest()[:16]
@@ -60,5 +78,6 @@ if __name__ == '__main__':
     parser.add_argument('destination',type=Path)
     parser.add_argument('--dialog',action='append',type=symbol,default=[])
     parser.add_argument('--control',action='append',type=symbol,default=[])
+    parser.add_argument('--verify-export',type=Path,help='A second clean export to detect renamed fields')
     args = parser.parse_args()
-    bind(args.source,args.destination,args.dialog,args.control)
+    bind(args.source,args.destination,args.dialog,args.control,args.verify_export)

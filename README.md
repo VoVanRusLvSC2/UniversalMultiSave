@@ -45,6 +45,8 @@ Run the following command using Python 3.10+ on an exported copy of your map scr
 python src/scenario_bind.py MapScript.galaxy Scenario.galaxy --dialog gv_Menu --control gv_Confirm
 ~~~
 
+If possible, export the same clean map twice and add **--verify-export Second.galaxy**. This skips declarations with a changed name or type signature and marks them Unstable in the report. It checks symbol names and types, not field ownership. Always compile the map after adding the adapter.
+
 Replace the names with your own persistent GUI variables or omit the two flags. Inspect Scenario.tsv and Scenario.galaxy. The tool reads exported declarations and writes separate files. It does not edit your map. Add the reviewed code as map-level Custom Script, then call UMS_BindScenario() once after load_UMS and after trigger initialization. Call UMS_RebindWindows() when the specified controls change.
 
 The adapter is optional and experimental. Review numeric IDs, array sizes and timer code. The underlying autostate generator assumes one-shot game timers. For periodic timers remove those generated timer operations and use UMS_RegisterTimerEx. Use the GUI-only approach for maps with no exported Galaxy. Never import both the mod and its SC2Lib into the same map.
