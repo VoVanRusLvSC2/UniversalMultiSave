@@ -125,11 +125,11 @@ bool gt_Two_Func (bool testConds, bool runActions) {
 }
 """
 patched,script,rows=expand_waits(root,fixture)
-assert 'UMSW_Run1();' in patched and 'UMSW_Run2' not in patched
-assert 'Wait(1.0, c_timeReal)' in patched
+assert 'UMSW_Run1();' in patched and 'UMSW_Run2' in patched
+assert 'uwReal[uwSlot]=true' in script and 'left-=TimerGetElapsed(uwClock)' in script
 assert 'uwDataint1[uwSlot]=lv_i' in script
-assert 'ResumableWait\t1\tgt_One' in rows and 'NativeWait\t1\tgt_Two' in rows
-assert root.find("Element[@Id='00000002']/Action").get('Id')=='B'
+assert 'ResumableWait\t1\tgt_One' in rows and 'ResumableWait\t1\tgt_Two' in rows
+assert root.find("Element[@Id='00000002']/Action").get('Id')!='B'
 assert root.find("Element[@Type='FunctionCall']/ScriptCode").text.strip()=='UMSW_Run1();'
 try:
     expand_waits(root,fixture.replace('trigger gt_One;',''))
@@ -363,3 +363,38 @@ assert 'UMSX_Action' not in workers and patched.count('UMSX_Observe(')==1
 assert patched.index('RegionFromId')<patched.index('UMSX_Observe')<patched.rindex('return true;')
 assert 'SetTintColor' in restore and 'libVCMI_gf_SendActorMessageToDoodadsInRegion' in report
 print('PASS campaign GUI dependency retained beside the generated visual observer')
+
+
+# Probe a custom map with a nested include and external references.
+from scenario_bind import coverage, observed_calls, local_sources, restart_bind, restart_hooks, frame_io
+with TemporaryDirectory() as tmp:
+    source=Path(tmp)/'Input.SC2Map'
+    source.mkdir()
+    folder=source/'Base.SC2Data'
+    folder.mkdir()
+    (source/'MapScript.galaxy').write_text('include "a"\ninclude "TriggerLibs/NativeLib"\n')
+    (folder/'a.galaxy').write_text('include "b"\n// include "ignore"\n')
+    helper='int PauseAndReturn (int x) {\n    if (x==0) { return 1; }\n    Wait(1.0, c_timeReal);\n    return x;\n}\n'
+    (folder/'b.galaxy').write_text(helper)
+    (folder/'DescIndex.SC2Layout').write_text('<Desc><Include path="UI/Test.SC2Layout"/></Desc>')
+    (folder/'Test.SC2Layout').write_text('<Desc><Frame name="Panel"><Frame type="Button" name="Action"/></Frame></Desc>')
+    result=coverage(source)
+    assert len(result['files'])==3 and result['externalIncludes']==['triggerlibs/nativelib.galaxy']
+    assert result['layouts']['Base.SC2Data/Test.SC2Layout']['frames'][1]['path']=='Panel/Action'
+    original='// CatalogReferenceSet("x",1,"1");\nDialogControlSetVisible(F(),P(),true);\nstring s="DialogControlSetVisible()";'
+    assert observed_calls(original)==original.replace('DialogControlSetVisible(F','UMSX_DialogControlSetVisible(F')
+    body='    int lv_x;\n    // Actions\n    if (!runActions) { return true; }\n    lv_x = PauseAndReturn(NextValue());\n    Reward(lv_x);\n    return true;'
+    flat,sites=flatten_calls(body,helper_graph(helper))
+    assert flat.count('NextValue()')==1 and 'lv_x = 1;' in flat
+    compiled,n,fields=wait_worker('gt_Lab',flat,1)
+    assert n==1 and 'TimerGetElapsed(uwClock)' in compiled
+    print('PASS local include closure, XML paths, literal safety, early result and real-time delay')
+
+xml=ET.fromstring('<T><Element Type="Trigger" Id="T"><Action Type="FunctionCall" Id="A"/></Element><Element Type="FunctionCall" Id="A"><ScriptCode>Wait(3.0, c_timeGame);</ScriptCode></Element></T>')
+assert restart_bind(xml,xml[0],'EventPlayer();\nWait(3.0, c_timeGame);','gt_A',1)[1]==0
+patched,n=restart_bind(xml,xml[0],'\nWait(3.0, c_timeGame);','gt_A',1)
+assert n==1 and 'UMSW_RestartWait(1,' in patched and 'UMSW_RestartWait' in xml[1].findtext('ScriptCode')
+hooks=restart_hooks(frame_io({},1),[(1,'gt_A')])
+assert hooks.count('UMSW_Drain(1,gt_A);')==1 and 'UMSW_RecordRestart(1,gt_A);' in hooks
+assert hooks.index('urPending[owner]=0;')<hooks.index('TriggerExecute(handler,false,false);')
+print('PASS only context-free active wait owners receive a single restart path')

@@ -157,7 +157,7 @@ assert.equal(api.ums_extras,1); assert.equal(combat,20);
 console.log('PASS post-save buff removed, caster restored, structure combat pass x20');
 
 // Rebuilt controls receive new IDs. List content follows the saved player, not the live ID.
-const lists={};
+const lists={};api.uxUnknown=0;
 const list=(id,p)=>lists[id+'.'+p]??=[];
 Object.assign(api,{
  c_triggerControlTypeButton:1,c_triggerControlTypeLabel:2,c_triggerControlTypeListBox:3,c_triggerControlTypePulldown:4,
@@ -171,7 +171,7 @@ Object.assign(api,{
  DialogControlRemoveItem:(id,pg,index)=>pg.forEach(p=>list(id,p).splice(index-1,1)),
  DialogControlGetItemCount:(id,p)=>list(id,p).length
 });
-load('Tracked','UMSX_ListKey','UMSX_RemoveAllItems','UMSX_AddItem','UMSX_RemoveItem','UMSX_Control');
+load('Tracked','UMSX_ListKey','UMSX_RemoveAllItems','UMSX_AddItem','UMSX_RemoveItem','UMSX_State','UMSX_Control');
 api.UMSX_AddItem(53,[1,2],'line A');api.UMSX_AddItem(53,[2],'line B');
 api.UMSX_RemoveItem(53,[2],1);api.UMSX_Fade(53,[2],0.5,35);
 api.UMSX_Control('List',53,true);
@@ -182,3 +182,42 @@ for(let pass=0;pass<20;pass++){
  assert.equal(registry['UMS.fade.94.1'],35);
 }
 console.log('PASS two viewers, list deletion and fade restored on a new control after seat swap x20');
+
+// Readback of 6, 11, 12, 13, 14 and 15 is forbidden even on ordinary buttons.
+const mirror={};
+Object.assign(api,{
+ c_triggerControlPropertyColor:6,c_triggerControlPropertyTooltip:11,
+ DialogControlGetType:()=>1,DataTableSetColor:api.DataTableSetString,DataTableGetColor:api.DataTableGetString,
+ DataTableSetBool:api.DataTableSetString,DataTableGetBool:api.DataTableGetString,
+ UMS_SaveColor:api.UMS_SaveString,UMS_LoadColor:api.UMS_LoadString,
+ DialogControlSetVisible:(id,pg,v)=>mirror[id+'visible'+pg]=v,
+ DialogControlSetEnabled:(id,pg,v)=>mirror[id+'enabled'+pg]=v,
+ DialogControlSetSize:(id,pg,w,h)=>mirror[id+'size'+pg]=[w,h],
+ DialogControlSetPropertyAsColor:(id,k,pg,v)=>mirror[id+'color'+pg]=v,
+ DialogControlSetPropertyAsText:(id,k,pg,v)=>mirror[id+'tip'+pg]=v
+});
+load('Tracked',...['Visible','Enabled','Size','PropertyAsText','PropertyAsColor'].map(s=>'UMSX_DialogControlSet'+s));
+api.UMSX_DialogControlSetVisible(100,[1],false);
+api.UMSX_DialogControlSetEnabled(100,[1],true);
+api.UMSX_DialogControlSetSize(100,[1],0,18);
+api.UMSX_DialogControlSetPropertyAsColor(100,6,[1],'red');
+api.UMSX_DialogControlSetPropertyAsText(100,11,[1],'');
+api.UMSX_Control('Widget',100,true);
+api.UMSX_Control('Widget',101,false);
+assert.equal(mirror['101visible2'],false);assert.equal(mirror['101enabled2'],true);
+assert.equal(mirror['101tip2'],'');assert.equal(mirror['101color2'],'red');
+assert.deepEqual(mirror['101size2'],[0,18]);assert(!('101visible1' in mirror));
+console.log('PASS mirrored UI writes, missing values, hidden and zero bounds, empty tooltip, player swap');
+
+const catalog={1:'10',2:'35'};
+Object.assign(api,{uxCatalog:[],uxOwner:[],uxEntry:[],uxPath:[],uxOriginal:[],uxFields:0,UMS_GetMappedPlayer:p=>p,
+ CatalogReferenceGet:(k,p)=>catalog[p],CatalogReferenceSet:(k,p,v)=>{catalog[p]=v;return true},
+ CatalogReferenceModify:(k,p,v,op)=>{catalog[p]=String(+catalog[p]+Number(v));return true}
+});
+load('Tracked','UMSX_Field','UMSX_Changed','UMSX_CatalogReferenceSet','UMSX_CatalogReferenceModify','UMSX_SaveFields','UMSX_LoadFields');
+api.UMSX_CatalogReferenceModify('damage',1,5,0);
+api.UMSX_CatalogReferenceModify('damage',1,7,0);
+api.UMSX_SaveFields();
+api.UMSX_CatalogReferenceSet('damage',2,'0');
+for(let i=0;i<20;i++){api.UMSX_LoadFields();assert.deepEqual(catalog,{1:'22',2:'35'});assert.equal(api.uxFields,1)}
+console.log('PASS catalog baseline rewind and 20 absolute restores without stacking');

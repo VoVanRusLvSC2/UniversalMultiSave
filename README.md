@@ -1,10 +1,10 @@
-# Universal Multi Save 0.23 beta
+# Universal Multi Save 0.24 beta
 
-[Инструкция на русском](docs/ru.md) · [Download 0.23](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/tag/v0.23) · [Standalone Python script](src/scenario_bind.py)
+[Инструкция на русском](docs/ru.md) · [Download 0.24](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/tag/v0.24) · [Standalone Python script](src/scenario_bind.py)
 
 Multiplayer checkpoints for StarCraft II custom maps. A single GUI action starts the shared checkpoint browser. The optional scenario adapter adds access to map-owned state.
 
-[Download the mod](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/download/v0.23/UniversalMultiSave.SC2Mod) · [Test map](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/download/v0.23/UniversalMultiSave_Test.SC2Map) · [GUI library](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/download/v0.23/UniversalMultiSave.SC2Lib) · [Author guide](./src/README.md)
+[Download the mod](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/download/v0.24/UniversalMultiSave.SC2Mod) · [Test map](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/download/v0.24/UniversalMultiSave_Test.SC2Map) · [GUI library](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/download/v0.24/UniversalMultiSave.SC2Lib) · [Author guide](./src/README.md)
 
 ## Which files do I need?
 
@@ -14,20 +14,35 @@ Multiplayer checkpoints for StarCraft II custom maps. A single GUI action starts
 | Install multiplayer bank preloads without scenario changes | Use **--banks-only** on a clean components map, or add literal preloads in the editor |
 | Save specific mission values, timers or a scripted sequence | Optional GUI actions in the mod |
 | Bind supported map globals, GUI records, live controls and trigger enablement automatically | Run **scenario_bind.py** once on a clean components copy |
-| Resume supported game-time Wait actions, branches and loops | Add **--expanded** to that command |
+| Resume supported game-time and real-time Wait actions, branches and loops | Add **--expanded** to that command |
 | Keep buttons alive after a GUI destroy action | Add **--retain-ui** for maps with persistent choices |
 
 Players never run Python. Authors can enter literal bank preloads manually or use the standalone preparation script. Expanded includes bank preparation.
 
-## Changes in 0.23
+## Changes in 0.24
 
-**Use the matching mod and generator.** Format 8 uses new stage sections. Existing format 7 stages stay on disk and are hidden. Keep the original map. Prepare a new components copy for this version.
+Run the optional preflight from a clean **components folder** containing MapScript.galaxy and Triggers. The report goes beside the source. It lists local include paths, calls, layout frames, candidate bindings and conversion risks. Use a fresh report filename on another run.
 
-**World restoration.** UMS reads additional cost rows, shared charges, command auto-cast, behavior stacks, production progress, rally links and queued targets. Reused buildings also receive their combat state. See the [property matrix](docs/restore-023.md).
+~~~powershell
+python scenario_bind.py MyMap.SC2Map --analyze
+python scenario_bind.py MyMap.SC2Map BeforeRelease.json --analyze --dependency MyMod.SC2Mod
+python scenario_bind.py MyMap.SC2Map --expanded --retain-ui
+~~~
+
+Expanded mirrors direct writes to control size, visibility, availability, color and tooltip. It captures successful catalog mutations per player. Loading restores the pre-change baseline and applies the saved absolute values. Missing writes stay unknown. See **Restore Report → Scenario → Details** and the [support table](docs/restore-024.md).
+
+**Restarted** in the TSV means a context-free handler can run again from the beginning if saved during a matched wait. Side effects such as rewards can repeat. Look for **GuardedWait**, **NativeWait** and **Unsupported** before testing a public map.
+
+[Scenario Lab](UMS_ScenarioLab.SC2Map) exercises a destroyed window and nested waits. [Combat Lab](UMS_CombatLab.SC2Map) exercises production, custom resources and batch spawning. Both require the matching installed mod. [Test instructions](ValidationReport.md).
+
+
+**Use the matching mod and generator.** Format 9 uses new stage sections. Existing format 8 stages stay on disk and are hidden. Keep the original map. Prepare a new components copy for this version.
+
+**World restoration.** UMS reads additional cost rows, shared charges, command auto-cast, behavior stacks, production progress, rally links and queued targets. Reused buildings also receive their combat state. See the [property matrix](docs/restore-024.md).
 
 **Scenario restoration.** Expanded records known timer starts and window builders, guards missing control fades and remembers selected visual actions. The Restore Report includes Verify and a payload breakdown. Expanded starts in Extended mode. A replay can fire map events or consume resources. Use UMS_SetRestoreMode(0) after the generated binding for conservative order replay.
 
-**Map-specific banks.** Each map ID owns two alternating files. Format 8 groups four object records per key and keeps the first behavior inside each record. A failed write now identifies the first missing key or read-back mismatch. The previous generation is retained when available. Start with a new checkpoint.
+**Map-specific banks.** Each map ID owns two alternating files. Format 9 groups four object records per key and keeps the first behavior inside each record. A failed write now identifies the first missing key or read-back mismatch. The previous generation is retained when available. Start with a new checkpoint.
 
 **More game-time waits.** Expanded can move eligible one-shot library startup delays into the map scheduler while retaining the original UI actions. It can also prepare an uncalled GUI helper for later invocation without launching it during initialization. In the private KSP 3 test build, all 196 source waits have generated continuation points. This is a compilation count. It does not measure live gameplay success.
 
@@ -45,7 +60,7 @@ Players never run Python. Authors can enter literal bank preloads manually or us
 
 **Recover the newest compatible checkpoint.** UMS tries both banks of every connected participant. A newer copy with an incompatible team no longer blocks an older valid revision. The list previews compatible metadata. Load verifies the contents before requesting a vote. Check the stage title on the prompt and the skipped-copy count in Restore Report.
 
-**Resume more of the mission.** Expanded now recognizes nested calls to simple map helpers, timer-array matches, blocking film boundaries, live button keys and selected runtime events. Campaign maps using AICampaignStart can preserve 36 readable AI options on running computer players. See the [Russian coverage report and test procedure](docs/ru.md#что-возвращает-версия-023).
+**Resume more of the mission.** Expanded now recognizes nested calls to simple map helpers, timer-array matches, blocking film boundaries, live button keys and selected runtime events. Campaign maps using AICampaignStart can preserve 36 readable AI options on running computer players. See the [Russian coverage report and test procedure](docs/ru.md#что-возвращает-версия-024).
 
 ## Bank files
 
@@ -59,7 +74,7 @@ For multiplayer, install literal preloads for both names for slots 1–15. Use t
 python .\scenario_bind.py ".\Outpost.SC2Map" --banks-only
 ~~~
 
-Open the generated copy and check the MapBanks row in its TSV report. After changing the map ID, regenerate from the original. For full scenario support, use **--expanded** on that original instead of running the two commands in sequence. Do not mix 0.22 and 0.23. BankSave cannot confirm disk persistence or guarantee more network capacity. Test after a client restart.
+Open the generated copy and check the MapBanks row in its TSV report. After changing the map ID, regenerate from the original. For full scenario support, use **--expanded** on that original instead of running the two commands in sequence. Do not mix 0.23 and 0.24. BankSave cannot confirm disk persistence or guarantee more network capacity. Test after a client restart.
 
 [Variable coverage and migration guide](docs/types.md) · [Test results](ValidationReport.md)
 
@@ -114,11 +129,11 @@ python .\scenario_bind.py ".\Outpost.SC2Map" --expanded --retain-ui
 
 The tool replaces supported GUI action lists in the copy with generated workers. It keeps the original conditions. A recognized single periodic game-time attack event is replaced by one timer subscription on the same handler. The TSV marks it as AttackClock. Real-time or ambiguous attack clocks keep their original events. At a game-time Wait, a worker records its location, deadline, loop counters and supported local values. A checkpoint 17 seconds into a 30-second delay has 13 seconds left. On successful restoration the old generation stops at the wait boundary. Each restored invocation re-enters its saved branch and runs the remaining delay once. Check **Restore Report → Scenario** and the TSV rows **ResumableWait** and **NativeWait**.
 
-Use the original to edit your mission. Always regenerate the copy and increment the map compatibility version when changing its script. A schema mismatch prevents applying old wait locations. Up to 128 simultaneous parked invocations are supported. Excess waits run normally and appear as issues. This targets standard editor-generated gt_ trigger bodies. The adapter expands direct, non-recursive gf_ calls, including a simple result such as lv_value = gf_ReadValue(). A helper returning a value needs one final return. Each trigger gets a 128 KiB expansion budget counting call sites, generated locals and emitted statements, and a 256 KiB limit for the generated nested worker. There is no fixed eight-level cutoff. It evaluates arguments once and saves live scalar fields in the worker frame. Recursion, indirect dispatch, reference parameters, early exits and unsupported local types are excluded. This is a generated continuation. The Galaxy interpreter stack is inaccessible.
+Use the original to edit your mission. Always regenerate the copy and increment the map compatibility version when changing its script. A schema mismatch prevents applying old wait locations. Up to 128 simultaneous parked invocations are supported. Excess waits run normally and appear as issues. This targets standard editor-generated gt_ trigger bodies. The adapter expands direct, non-recursive gf_ calls, including a simple result such as lv_value = gf_ReadValue(). A value-returning helper needs a final return. Simple top-level conditional early results are supported. Each trigger gets a 128 KiB expansion budget counting call sites, generated locals and emitted statements, and a 256 KiB limit for the generated nested worker. There is no fixed eight-level cutoff. It evaluates arguments once and saves live scalar fields in the worker frame. Recursion, indirect dispatch, reference parameters, complex early exits and unsupported local types are excluded. This is a generated continuation. The Galaxy interpreter stack is inaccessible.
 
 A **GuardedWait** exits the old timeline at the next matched GUI wait, with no resume point. **LibraryInitWait** marks a converted initial library delay. **HelperWait** marks a converted dormant action. **LibraryWait** marks an untouched library wait. **FilmContinuation** rejoins the active film before running the following action. **InlinedCall** lists specialized helpers. **BoundEvent** marks a direct custom Timer or DialogControl registration on a stable gt_ target and a global handle. The adapter replaces its own listener on reload, forwarding the current event to the original enabled endpoint. Use native handlers for code that relies on trigger identity, execution counters or several concurrent registrations at one call site. Other dynamic events remain map-owned.
 
-Expanded stores a captured EventDialogControl by its bound field key. Recreate the window before restoration or retain it. An unresolved control drops the affected frame and increments Issues. The mod also restores live widget geometry, relative offsets and panel image visibility. Real-time waits, unsupported event contexts, arbitrary blocking calls and private engine state cannot be restored exactly. A script already running outside a converted wait may continue. Recreated dialog IDs and native last-created references may change. Test custom missions in game.
+Expanded stores a captured EventDialogControl by its bound field key. Recreate the window before restoration or retain it. An unresolved control drops the affected frame and increments Issues. The mod also restores live widget geometry, relative offsets and panel image visibility. Unconverted real-time waits, unsupported event contexts, arbitrary blocking calls and private engine state cannot be restored exactly. A script already running outside a converted wait may continue. Recreated dialog IDs and native last-created references may change. Test custom missions in game.
 
 **--retain-ui** replaces standard GUI dialog and control destruction with hiding in the copy. Omit it for frequently recreated windows. Destruction with unsafe lifetime can suppress automatic UI bindings. Use a builder for transient UI. For two independent exports use **--verify-export Second.galaxy** to compare paths, dimensions and types. Anonymous names are filtered conservatively by default.
 
@@ -128,7 +143,7 @@ Components mode instruments supported direct Custom Script cutscene calls. It tr
 
 For an exported script only, run **python scenario_bind.py MapScript.galaxy Scenario.galaxy**. Add the output as a map-level Custom Script definition and call UMS_BindScenario() once after load_UMS. This mode does not rewrite scene or UI actions. Use one integration method per map.
 
-[Validation report](ValidationReport.md) · [Previous release 0.22](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/tag/v0.22)
+[Validation report](ValidationReport.md) · [Previous release 0.23](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/tag/v0.23)
 
 Versions 0.16 and 0.16.1 have matching zero-prefixed tags. Original release links remain available.
 
@@ -136,7 +151,7 @@ Versions 0.16 and 0.16.1 have matching zero-prefixed tags. Original release link
 
 UMS restores accessible units, player state, registered UI, managed values and sequences. It cannot rewind the Galaxy interpreter, arbitrary native Wait threads, private AI internals or callbacks for destroyed controls. Use UMS_AddWait between short sequence actions. Existing custom threads may continue while a checkpoint loads. Scenario and Log report observed state and conflicts. The optional generator cannot reconstruct an arbitrary call stack.
 
-Format 8 leaves earlier files untouched. Bank size and network limits still apply. Back up your maps and banks before testing. The included test map uses the mod dependency. Campaign maps are not included.
+Format 9 leaves earlier files untouched. Bank size and network limits still apply. Back up your maps and banks before testing. The included test map uses the mod dependency. Campaign maps are not included.
 
 ## Source and verification
 

@@ -28,15 +28,16 @@ for(const [kind,property,initial] of [['Text','Text','Hero'],['String','Image','
  api['DialogControlGetPropertyAs'+kind]=(id,k,p)=>{assert.equal(k,kind);return initial};
  api['DialogControlSetPropertyAs'+kind]=(id,k,p,x)=>{assert.equal(k,kind);assert.equal(x,initial);results[id+'t'+p]=kind};
 }
+api.DataTableValueExists=()=>false;
+api.IntToString=String;
+for(const name of ['IsVisible','IsEnabled','GetWidth','GetHeight']) api['DialogControl'+name]=()=>assert.fail(name);
 vm.runInNewContext(body,api);
 for(let id=1;id<=types.length;id++)api.ums_controlIO(id,'choice'+id,true);
 api.ums_dest=[0,4,2,3,1];
 for(let n=0;n<20;n++){
  for(let id=1;id<=types.length;id++){
   api.ums_controlIO(id,'choice'+id,false);
-  assert(results[id+'v4']&&!results[id+'e4']);
-  assert(!results[id+'v1']&&results[id+'e1']);
-  assert.deepEqual(results[id+'s1'],[180,36]);
+  assert(!(id+'v4' in results || id+'s1' in results || id+'e1' in results));
   assert.deepEqual(results[id+'p1'],[7,-40,15]);
   assert(!(id+'p2' in results));
  }

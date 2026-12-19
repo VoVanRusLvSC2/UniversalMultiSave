@@ -27,9 +27,9 @@
             <Texture val="@@UI/FilePanelTop" />
         </Frame>
         <Frame type="Image" name="TitleBorder">
-            <Anchor side="Left" relative="$parent" pos="Min" offset="88" />
+            <Anchor side="Left" relative="$parent" pos="Min" offset="86" />
             <Anchor side="Top" relative="$parent" pos="Min" offset="111" />
-            <Width val="348" />
+            <Width val="226" />
             <Height val="78" />
             <AcceptsMouse val="false" />
             <Texture val="@@UI/HelpMenuDialogTitleBorder" />
@@ -37,9 +37,9 @@
             <LayerColor val="##StandardBorder" />
         </Frame>
         <Frame type="Label" name="Heading">
-            <Anchor side="Left" relative="$parent" pos="Min" offset="94" />
+            <Anchor side="Left" relative="$parent" pos="Min" offset="90" />
             <Anchor side="Top" relative="$parent" pos="Min" offset="111" />
-            <Width val="336" />
+            <Width val="218" />
             <Height val="78" />
             <AcceptsMouse val="false" />
             <Style val="@@HelpMenuDialogTitle" />
@@ -48,17 +48,17 @@
         <Frame type="Label" name="Mission">
             <Anchor side="Left" relative="$parent" pos="Min" offset="106" />
             <Anchor side="Top" relative="$parent" pos="Min" offset="195" />
-            <Width val="430" />
+            <Width val="645" />
             <Height val="45" />
             <AcceptsMouse val="false" />
             <Style val="@@FilePanelDetailsName" />
         </Frame>
         <Frame type="Button" name="Sort" template="StandardTemplates/StandardButtonTemplate">
-            <Anchor side="Left" relative="$parent" pos="Min" offset="444" />
+            <Anchor side="Left" relative="$parent" pos="Min" offset="310" />
             <Anchor side="Top" relative="$parent" pos="Min" offset="112" />
-            <Width val="320" />
+            <Width val="149" />
             <Height val="75" />
-            <Text val="Stage order" />
+            <Text val="Sort" />
         </Frame>
         <Frame type="ListBox" name="Stages" template="StandardTemplates/StandardListBoxTemplate">
             <Anchor side="Left" relative="$parent" pos="Min" offset="97" />
@@ -135,18 +135,18 @@
             <Style val="@@FilePanelDetailsValue" />
         </Frame>
         <Frame type="Button" name="NewSave" template="StandardTemplates/StandardButtonTemplate">
-            <Anchor side="Left" relative="$parent" pos="Min" offset="475" />
-            <Anchor side="Top" relative="$parent" pos="Min" offset="690" />
-            <Width val="330" />
-            <Height val="75" />
+            <Anchor side="Left" relative="$parent" pos="Min" offset="438" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="699" />
+            <Width val="404" />
+            <Height val="84" />
             <RenderPriority val="565" />
             <Text val="Save checkpoint" />
         </Frame>
         <Frame type="Button" name="Diagnostics" template="StandardTemplates/StandardButtonTemplate">
-            <Anchor side="Left" relative="$parent" pos="Min" offset="549" />
-            <Anchor side="Top" relative="$parent" pos="Min" offset="187" />
-            <Width val="209" />
-            <Height val="59" />
+            <Anchor side="Left" relative="$parent" pos="Min" offset="459" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="112" />
+            <Width val="308" />
+            <Height val="75" />
             <Text val="Restore report" />
         </Frame>
         <Frame type="Button" name="Cancel" template="StandardTemplates/StandardLargePanelLeftButtonTemplate">

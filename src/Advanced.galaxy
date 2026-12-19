@@ -524,7 +524,7 @@ void ums_jobsLoad(int n) {
         if (ums_int("active"+ums_num(p))==1) {
             j=0;
             while (j<=3) {
-                PlayerModifyPropertyInt(ums_dest[p],j,c_playerPropOperSetTo,ums_int("res"+ums_num(p)+"_"+ums_num(j)));
+                PlayerModifyPropertyFixed(ums_dest[p],j,c_playerPropOperSetTo,ums_real(ums_get("res"+ums_num(p)+"_"+ums_num(j))));
                 j+=1;
             }
         }

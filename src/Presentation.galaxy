@@ -75,6 +75,9 @@ void ums_controlIO(int id,string key,bool save) {
     playergroup pg;
     if (id<=0) { return; }
     t=DialogControlGetType(id);
+    // XML frames inherit property support from their template. Only replay observed writes.
+    if (DataTableValueExists(true,"UMS.xml."+IntToString(id))) { return; }
+    if (t!=c_triggerControlTypeButton && t!=c_triggerControlTypeLabel && t!=c_triggerControlTypeEditBox && t!=c_triggerControlTypeImage && t!=c_triggerControlTypeSlider && t!=c_triggerControlTypeProgressBar && t!=c_triggerControlTypeListBox && t!=c_triggerControlTypePulldown && t!=c_triggerControlTypeCheckBox) { return; }
     if (save) { ums_put(key,ums_num(t)); }
     else if (t!=ums_int(key) || !BankKeyExists(ums_src,ums_sec,key)) { return; }
     else { ums_controlsApplied+=1; }
@@ -83,7 +86,7 @@ void ums_controlIO(int id,string key,bool save) {
         pg=PlayerGroupSingle(q);
         k=key+"_"+ums_num(p);
         if (save && ums_human(p)) {
-            s=ums_bit(DialogControlIsVisible(id,p))+" "+ums_bit(DialogControlIsEnabled(id,p))+" " +ums_num(DialogControlGetWidth(id,p))+" "+ums_num(DialogControlGetHeight(id,p))+" "+ums_num(DialogControlGetAnchor(id,p))+" "+ums_num(DialogControlGetOffsetX(id,p))+" "+ums_num(DialogControlGetOffsetY(id,p));
+            s=ums_num(DialogControlGetAnchor(id,p))+" "+ums_num(DialogControlGetOffsetX(id,p))+" "+ums_num(DialogControlGetOffsetY(id,p));
             if (t==c_triggerControlTypeButton || t==c_triggerControlTypeLabel || t==c_triggerControlTypeEditBox) { BankValueSetFromText(ums_src,ums_sec,"NameUI"+k,DialogControlGetPropertyAsText(id,c_triggerControlPropertyText,p)); }
             if (t==c_triggerControlTypeImage) { ums_put("img"+k,DialogControlGetPropertyAsString(id,c_triggerControlPropertyImage,p)); }
             if (t==c_triggerControlTypeSlider || t==c_triggerControlTypeProgressBar) { s+=" "+ums_fix(DialogControlGetPropertyAsFixed(id,c_triggerControlPropertyValue,p)); }
@@ -93,22 +96,19 @@ void ums_controlIO(int id,string key,bool save) {
         }
         else if (!save && BankKeyExists(ums_src,ums_sec,k) && ums_get(k)!="") {
             s=ums_get(k);
-            if (t==c_triggerControlTypeCheckBox && StringWord(s,8)!="") { DialogControlSetPropertyAsBool(id,c_triggerControlPropertyChecked,pg,ums_i(s,8)==1); }
-            DialogControlSetVisible(id,pg,ums_i(s,1)==1);
-            DialogControlSetEnabled(id,pg,ums_i(s,2)==1);
+            if (t==c_triggerControlTypeCheckBox && StringWord(s,4)!="") { DialogControlSetPropertyAsBool(id,c_triggerControlPropertyChecked,pg,ums_i(s,4)==1); }
             // Keep the live parent. Never serialize its temporary control ID.
             if (!DialogControlIsFullDialog(id,q)) {
-                if (ums_i(s,3)>0 && ums_i(s,4)>0) { DialogControlSetSize(id,pg,ums_i(s,3),ums_i(s,4)); }
                 if (DialogControlGetRelativeControl(id,q)>0) {
-                    DialogControlSetPositionRelative(id,pg,ums_i(s,5),DialogControlGetRelativeControl(id,q),DialogControlGetRelativeAnchor(id,q),ums_i(s,6),ums_i(s,7));
+                    DialogControlSetPositionRelative(id,pg,ums_i(s,1),DialogControlGetRelativeControl(id,q),DialogControlGetRelativeAnchor(id,q),ums_i(s,2),ums_i(s,3));
                 }
-                else { DialogControlSetPosition(id,pg,ums_i(s,5),ums_i(s,6),ums_i(s,7)); }
+                else { DialogControlSetPosition(id,pg,ums_i(s,1),ums_i(s,2),ums_i(s,3)); }
             }
             if (t==c_triggerControlTypeButton || t==c_triggerControlTypeLabel || t==c_triggerControlTypeEditBox) { DialogControlSetPropertyAsText(id,c_triggerControlPropertyText,pg,BankValueGetAsText(ums_src,ums_sec,"NameUI"+k)); }
             if (t==c_triggerControlTypeImage) { DialogControlSetPropertyAsString(id,c_triggerControlPropertyImage,pg,ums_get("img"+k)); }
-            if (t==c_triggerControlTypeSlider || t==c_triggerControlTypeProgressBar) { DialogControlSetPropertyAsFixed(id,c_triggerControlPropertyValue,pg,ums_f(s,8)); }
+            if (t==c_triggerControlTypeSlider || t==c_triggerControlTypeProgressBar) { DialogControlSetPropertyAsFixed(id,c_triggerControlPropertyValue,pg,ums_f(s,4)); }
             if (t==c_triggerControlTypeListBox || t==c_triggerControlTypePulldown) {
-                n=ums_i(s,8);
+                n=ums_i(s,4);
                 if (n>0 && n<=DialogControlGetItemCount(id,q)) { DialogControlSelectItem(id,pg,n); }
                 else { DialogControlClearSelectedItem(id,pg); }
             }

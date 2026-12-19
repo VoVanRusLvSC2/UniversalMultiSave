@@ -1,66 +1,36 @@
-# Universal Multi Save 0.23 beta
+# Universal Multi Save 0.24 beta verification
 
-## Package verification
+19 December 2026. **Beta for playtesting.** The editor compiled the offline test maps. No live campaign, four-client or persistence result is claimed.
 
-SC2EditorMCP packed and reopened the mod (20 entries), demo (33) and two private KSP 3 7.1 archives (153 each). All 359 entry digests matched their component files. All three BankList.xml files preload both UMS bank names exactly once per slot 1 through 15. The source campaign and earlier releases were preserved.
+## Build and static checks
 
 | Check | Result |
 | --- | --- |
-| Native editor 5.0.17, mod | Saved and reopened. Native XML to Galaxy compilation passed. The comparison covered 380 GUI function bodies with zero differences. The GUI has 258 variables, 212 exported definitions and 11 demo triggers. |
-| Native editor, demo | Passed native map compilation with installed 0.23 components. |
-| Layout | Verified 30 hook paths, core template references, textures and the packaged Russian editor notes. |
-| KSP 3 Offline | Packed map opened and compiled successfully. The regenerated script includes VoidCampaignMissionLib and its initializer, one load_UMS, 68 wait workers and 203 park sites. The missing-label and difficulty vote simulations also passed on the native regenerated script. |
-| Talv Galaxy, Offline | 0 errors, 0 warnings, 546 hints. |
-| KSP 3 Battle.net | Packed and reopened. MapScript.galaxy, BankList.xml and the adapter report match Offline byte for byte. The map retains its KSP_MOD_VoVan dependency. Online dependency resolution and clients were unavailable. |
+| SC2EditorMCP map.export, reopen and SHA-256 | Matched every exported entry in the mod (20), demo (33), Scenario Lab (35), Combat Lab (33), private KSP 3 Offline (153) and BNet (153) |
+| Native editor | Mod save and reopen passed. Native XML to Galaxy compilation passed for the mod, demo, both labs and KSP 3 Offline |
+| GUI source comparison | All 381 generated function bodies matched |
+| Talv Galaxy 1.10.5 | Zero errors and warnings on the demo, both labs and KSP 3 Offline. The three public maps used the local mod components for dependency resolution |
+| BNet | MapScript, preload list and binding TSV match Offline. Talv could not resolve remote KSP_MOD_VoVan 1.2. Native online compilation and gameplay remain unchecked. Offline omits that dependency |
+| SC2Layout | Verified references, textures and 30 hookups. Checked header and footer rectangles and modeled the window at 1280×720, 1920×1080, 2560×1440 and 3440×1440. No screenshots or font-fit measurement in the client |
+| Analysis | SHA-256 and paths matched for all 153 source files before and after the private map preflight |
+| Campaign events | Both worker creation registrations use a null creator filter. The owner and SCV type checks run inside the handlers. The final regenerated GUI script retained the campaign mission dependency |
+| Control errors | The regenerated KSP script contains no width, height, visible or enabled probes or direct reads of the six reported properties. The current build still needs a client log check |
 
-The Offline test omits the Battle.net dependency. Gameplay can differ. The two private maps use the same test ID KSP3_71_E23. Public artifacts exclude the campaign, local keys, bank files and game content.
-
-## What the KSP 3 generator found
-
-- Coverage includes 88 supported field paths, 193 partial, 8 unsupported and 7 unstable. The eight skipped paths include five revealers, one ping and two objectives with unsafe lifetimes. One path can represent many array elements.
-- The generator provided continuation points for 196 of 196 source game-time waits. The 62 map handlers account for 192 waits, two embedded startup actions account for two more, and an uncalled helper accounts for two. Five handlers have seven additional movie boundaries. The exported script has 203 park sites in 68 workers. Re-running the release script on clean Offline components produced byte-identical MapScript.galaxy, Triggers, BankList.xml and TSV files. This measures source coverage, including dormant code.
-- Expanded observed 98 control fades, five timer starts, three timer window destruction sites, 23 regional visibility calls, 15 lighting changes, three actor templates and five campaign playback calls. Four recognized dialog builders and three timer-window builders were emitted. The bookmark guard covers 49 registrations on the map handler.
-- Six registered attack intervals use 180, 300, 220, 180, 300 and 180 game seconds. Hidden AI decisions, private execution stacks, camera paths and audio offsets remain unavailable.
-- The difficulty chooser has a progress indicator at index 4 without a matching label. The old loop passed handle zero into the fade native and could abort before enabling the click handler. The new adapter skips an absent fade target. A private simulation ran the actual generated handler UMSW_Run19 from both maps, from entry and from the saved continuation. Each run enabled selection exactly once. A second single-voter simulation ran the real generated click handler from entry and from each of its four waits. Across both maps and all four difficulties, all 40 cases recorded the selected vote, rejected a repeat click and dispatched the next trigger once. Separate checks exercised delayed UI callbacks, a helper at both waits and the final movie continuation. These simulations do not cover the full live hero-selection flow.
-
-An initial offline attempt timed out while opening campaign data. A later editor compile found a missing mission include that standalone script checks missed. Expanded had moved the last GUI reference into a script block. The corrected generator preserves straight-line GUI actions and appends the observed values when no control flow or action replacement is needed. A regression checks that the original campaign function still appears in the GUI tree.
+The private KSP 3 build has 196 covered source waits, seven additional film boundaries, five campaign playback calls, 49 guarded bookmark registrations, six attack clocks, five window builder recipes and two standard panel recipes. Of the field declarations checked against a second export, 88 were supported, 193 partial, 8 unsupported and 7 unstable. The eight skips comprise five revealers, one ping and two objectives with unsafe lifetimes. Counts refer to code sites or declarations. They do not predict the number of active callbacks in a real match.
 
 ## Automated checks
 
-Run `python run-tests.py` from src with Python 3.10+ and Node.js. The Python fixtures and 16 Node suites produced 53 passing checks. These execute selected Galaxy bodies and generated workers with substitutes for SC2 natives.
+Run **python run-tests.py** from **src** with Python and Node.js. The 62 passing checks cover generator output and Galaxy routines run with simulated engine calls. Cases include bank rollover, a corrupt newer generation, a failed writer, 4 → 3 routing, 20 repeated loads, typed arrays, nested results, early exits, real-time continuation generation, context-free restart eligibility, selection bounds, recipient remapping, control writes, two production slots, ten orders, linked units, effects, cooldowns, AI and film filters. Packed-record round trips passed for 500, 1000, 2000 and 4000 records. Those are in-memory sizes, without SC2 bank quotas or game-thread limits.
 
-| Scenario | Evidence |
-| --- | --- |
-| Combat | Multiple catalog rows and per-owner caches. Cooldowns, spent charges, remaining regeneration and zero values round-trip 20 times. A reused object drops its late buff and regains its missing stack. |
-| Production and orders | Two changed slots rebuilt once, progress and pause restored, then preserved across 19 reloads. Ten valid orders issued in sequence per run. Missing item references and rejected commands skipped. |
-| Presentation | Last-write ordering for overlapping region changes. A per-viewer list and fade survived new control IDs and a player swap across 20 restores. Missing fade targets never called the native. |
-| Timer | A periodic timer with 17 seconds remaining out of 60 survives another checkpoint before expiry. One registered handler, one partial interval and one rearm each time across 20 restores. |
-| Four to three | Real resolver and player loop exercised with a vacant slot, reordered accounts, preserved wallet, mutual allies, an enemy, CPU conflicts, replacement, strict mode and offline handles. Temporary grants are excluded from a subsequent save. |
-| Eligible fallback | Newest copy has the wrong roster, second has a damaged payload, third is usable. Selection skips two copies. Bank rotation and failed writes are tested separately. The mock substitutes the payload validation predicate. |
-| Nested waits | Two nested helpers, one argument evaluation, two isolated locals, 6 seconds left out of 10, original caller resumes. Recursive and early-return helpers rejected. An 81-level chain generated a worker. A 17-level worker restored 4 of 9 seconds remaining and returned the expected result without repeating its argument. Oversized expansions were rejected. |
-| Stale invocations | Twenty reloads of two simultaneous waiters, branches, loop counters and remaining time. No duplicate test rewards. A separate guard test checks cancellation code for a real-clock GUI wait. |
-| Dialog events | Rebind a click to a different handle and reject an absent binding. Twenty proxy rebuilds preserve one active timer and button subscription. Disabled endpoints do not fire. |
-| Cinematics | Five restores of two concurrent movies and an overlay, remapped audiences, pause, visibility, filters, bookmark, stale end callbacks, skip and single execution of post-scene actions across two blocking boundaries. |
-| AI | Save 36 public flags, change them, restore them on one simulated active campaign player. Twenty restores of a live wave verified one startup and one retarget, rate, town, flags, Safe mode and ambiguous wave rejection. |
-| Attack clocks | Five partial restores per KSP interval, full-period handoff, paused boundary and a map overriding the next interval. |
+Separate local simulations executed the generated KSP handlers in both variants. Each of four difficulty choices was exercised at entry and at four suspension points. Repeated clicks were rejected and one mission dispatch was observed. Missing label, delayed buttons, two drop waits and movie continuation were also exercised. These tests do not verify a real mouse click, actual hero replacement, movie rendering or sound.
 
-## Storage and performance
+## Reproduction and open tests
 
-The new V8 sections ignore old saves. A checkpoint still needs space in one bank and recovery needs temporary space. A failed stage write can leave a previous generation available. The editor cannot establish disk persistence. The per-group counters in Verify are string lengths from the latest capture. They exclude XML, keys, native localized text and other overhead.
+1. Install the matching mod for the three public test maps. Use fresh format 9 saves. Check F10 → Custom Save Settings → Save checkpoint, close the browser, restart the game and load from disk.
+2. In **Scenario Lab**, save before pressing the choice button. Click, save again during the 15-second game wait and during the 4-second real wait. The first checkpoint should rebuild the window. The other checkpoints should finish the pending choice once. Use **-open** to open the window again.
+3. In **Combat Lab**, check the fractional custom balance, supply, two barracks jobs and controller orders. Request **-500**, **-1000**, **-2000** or **-4000** in separate sessions. Let each batch finish. Compare actual counts, progress, bank space and frame time after loading.
+4. In the private campaign copy, repeat a checkpoint before difficulty, midway through the button animation, after a hero choice, before an attack and while a movie is playing. Try a different hero. Compare generators, timings, skips, subtitles, command rows and rewards through 20 loads.
+5. The reported **No rows available to add** message names SimpleCommandRow. It did not occur in the supplied script log and has no corresponding row definition in the map layouts. The cause remains open. Check the stock command panel with the same unit selection, hotkeys and tutorial settings in a clean mission and the Expanded copy.
+6. Verify fresh sessions on Battle.net, actual bank persistence, player replacement and four players dropping to three. Test corruption only on disposable copies of both bank files. Compare gameplay speed, state and desync logs across clients.
 
-Node microbenchmark with the same dictionary fixture on 0.22 (508ea5a) and 0.23. Each process warmed up on 500 records. Each measured sample wrote a synthetic dataset once and decoded all its rows 20 times. The numbers are medians of five alternating runs in milliseconds. Other editor tasks were running during the measurement.
-
-| Records | 0.22 | 0.23 |
-| ---: | ---: | ---: |
-| 500 | 153.27 | 155.48 |
-| 1,000 | 298.75 | 303.40 |
-| 2,000 | 552.67 | 549.70 |
-| 4,000 | 1,090.34 | 1,080.78 |
-
-The differences are within observed run-to-run variation. This test cannot predict total restore time, bank capacity or real client performance. Measure those separately through Restore Report and a client restart.
-
-## Still required before 1.0
-
-Check full client restart and both files on disk, 20 consecutive client loads during combat, live charge and production state, destroyed choice controls, real dialog choices, cinematic skipping, interrupted waits, map-specific UI, three unrelated maps, 500–4000 live units, player replacement and four-client Battle.net synchronization. Test a damaged newest copy on a backup bank pair. Record real save and load durations in Restore Report. BankSave has no success return. Read-back checks cannot prove durable writes, atomic cross-client persistence or an increase in network capacity. The checksum excludes localized text values. Keep both backups and the original map.
-
-Also prepare a four-person checkpoint, reopen with the original fourth seat vacant, confirm shared unit control and save again. Verify the inactive slot retains its units and resources in the game client. Rejoin using the original account and check the temporary control grant is gone. Map-specific defeat triggers can still remove a vacant army. Verify the reduced-roster case and fallback on multiple clients before relying on them.
+See the [property matrix](docs/restore-024.md) for conditional operations. The test campaign is private and is excluded from release assets.

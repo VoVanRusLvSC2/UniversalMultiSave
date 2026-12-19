@@ -255,8 +255,8 @@ void ums_draw(int p) {
     string s;
     playergroup pg=PlayerGroupSingle(p);
     ums_caption(ums_label,pg,StringToText(ums_title+"     /     Checkpoints: "+ums_num(ums_total)));
-    if (ums_ascending[p]) { ums_caption(ums_sort,pg,StringToText("Stage: low to high")); }
-    else { ums_caption(ums_sort,pg,StringToText("Stage: high to low")); }
+    if (ums_ascending[p]) { ums_caption(ums_sort,pg,StringToText("Sort ↑")); DialogControlSetPropertyAsText(ums_sort,c_triggerControlPropertyTooltip,pg,StringToText("Stage number: low to high")); }
+    else { ums_caption(ums_sort,pg,StringToText("Sort ↓")); DialogControlSetPropertyAsText(ums_sort,c_triggerControlPropertyTooltip,pg,StringToText("Stage number: high to low")); }
     DialogControlRemoveAllItems(ums_list,pg);
     while (i<=ums_total) {
         n=ums_row(p,i);
@@ -300,12 +300,29 @@ void ums_installMenu(bool show) {
         p+=1;
     }
 }
+// Preserve each player's underlying map dialogs across a private browser session.
+void ums_browserLayer(int p,bool hide) {
+    int i=0;
+    playergroup pg=PlayerGroupSingle(p);
+    string key="UMS.browser."+ums_num(p);
+    DataTableSetBool(true,key,hide);
+    while (i<ums_overlayCount && !ums_masked) {
+        if (hide) { ums_overlayVisible[p][i]=DialogIsVisible(ums_overlays[i],p); }
+        DialogSetVisible(ums_overlays[i],pg,!hide && ums_overlayVisible[p][i]);
+        i+=1;
+    }
+    if (!hide && DataTableValueExists(true,key+"Text")) {
+        UIDisplayMessage(pg,c_messageAreaSubtitle,DataTableGetText(true,key+"Text"));
+        DataTableValueRemove(true,key+"Text");
+    }
+}
 // Close one player's private checkpoint window.
 void ums_closeBrowser(int p) {
     playergroup pg=PlayerGroupSingle(p);
     if (!ums_browsing[p]) { return; }
     DialogSetVisible(ums_report,pg,false);
     ums_browsing[p]=false;
+    ums_browserLayer(p,false);
     DialogSetVisible(ums_dialog,pg,false);
     DialogSetVisible(ums_shade,pg,false);
 }
@@ -326,6 +343,7 @@ bool ums_onMenu(bool testConds,bool runActions) {
     ums_roster();
     ums_catalog();
     ums_browsing[p]=true;
+    ums_browserLayer(p,true);
     ums_draw(p);
     DialogControlSetVisible(ums_back,pg,true);
     DialogControlSetVisible(ums_quit,pg,false);
@@ -513,14 +531,14 @@ void ums_apply() {
     ums_step(12,"Preparing recovery snapshot");
     ums_backup=true;
     ums_saving=true;
-    ums_sec="UMS8_Recovery";
+    ums_sec="UMS9_Recovery";
     ok=ums_capture(ums_stage,"Recovery","");
     ums_backup=false;
     ums_saving=false;
     ums_sec=selected;
     ums_roster();
     if (!ok || ums_approvedTeam!=ums_teamMask() || !ums_match()) {
-        BankSectionRemove(chosen,"UMS8_Recovery");
+        BankSectionRemove(chosen,"UMS9_Recovery");
         ums_finishScreen();
         ums_loading=false;
         ums_busy=false;
@@ -537,13 +555,13 @@ void ums_apply() {
     ok=ums_rebuild();
     if (!ok) {
         ums_reverting=true;
-        ums_sec="UMS8_Recovery";
+        ums_sec="UMS9_Recovery";
         ums_step(30,"Returning to previous world");
         ums_roster();
         if (ums_match()) { ums_commitRoute(); rescued=ums_rebuild(); }
         ums_reverting=false;
     }
-    BankSectionRemove(chosen,"UMS8_Recovery");
+    BankSectionRemove(chosen,"UMS9_Recovery");
     ums_sec=selected;
     if (ok) { ums_step(100,ums_get("title")); }
     ums_finishScreen();
@@ -677,6 +695,7 @@ bool ums_onClick(bool testConds,bool runActions) {
         if (UMS_IsOpen() && !ums_busy && !ums_pending && !ums_visible && ums_human(p)) {
             ums_ascending[p]=false;
             ums_browsing[p]=true;
+    ums_browserLayer(p,true);
             ums_catalog();
             ums_draw(p);
             DialogControlSetVisible(ums_back,PlayerGroupSingle(p),true);

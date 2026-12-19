@@ -6,11 +6,13 @@ const ui=fs.readFileSync('Interface.galaxy','utf8');
 const part=(first,last)=>ui.slice(ui.indexOf(first),ui.indexOf(last,ui.indexOf(first)));
 let code=part('int ums_row(','void ums_select(')+part('void ums_installMenu(','void ums_fadeIn(')+part('bool ums_onClick(','bool ums_onLeave(');
 code=code.replace(/^(bool|void|int) (\w+)\(([^)]*)\) \{/gm,(_,type,name,args)=>'function '+name+'('+args.replace(/\w+ (\w+)/g,'$1')+') {')
-         .replace(/^    (int|playergroup) /gm,'    let ');
+         .replace(/^    (int|string|playergroup) /gm,'    let ');
 const occupied=new Set(['1:10',...Array.from({length:10},(_,i)=>'4:'+(i+1))]);
 let who=1,slot=9,click=0,request;
 let saved;
-const api={ums_pageVerify:33,ums_pageWorld:30,ums_pageScenario:31,ums_pageLog:32,ums_tab:[],ums_report:11,ums_reportClose:12,ums_reportMore:13,PlayerGroupAll:()=>0,ums_cancel:true,
+const layer={1:true,15:false};
+const api={ums_overlayCount:1,ums_overlays:[99],ums_masked:false,ums_overlayVisible:Array.from({length:16},()=>[]),
+ DialogIsVisible:(id,p)=>layer[p],DataTableSetBool(){},DataTableValueExists:()=>false,ums_pageVerify:33,ums_pageWorld:30,ums_pageScenario:31,ums_pageLog:32,ums_tab:[],ums_report:11,ums_reportClose:12,ums_reportMore:13,PlayerGroupAll:()=>0,ums_cancel:true,
  ums_diag:9,ums_savingButton:10,ums_lead:1,ums_allowed:true,ums_title:"Demo",
  ums_num:String,ums_clock:String,FixedToInt:Math.floor,UMS_GetMissionTime:()=>123,
  UMS_SaveStageWithDescription:(...args)=>{saved=args;api.ums_clearBrowsers();api.ums_total++;const prior=api.ums_at;api.ums_at=i=>i===1?args[0]:prior(i-1)},
@@ -24,20 +26,20 @@ const api={ums_pageVerify:33,ums_pageWorld:30,ums_pageScenario:31,ums_pageLog:32
  StringToText:t=>t,ums_catalog(){},ums_roster(){},ums_draw(p){api.ums_selected[p]=api.ums_row(p,1)},
  ums_total:3,ums_at:i=>[0,12,8,2][i],ums_selected:[],ums_back:1,ums_sort:2,ums_quit:3,
  ums_load:4,ums_list:5,ums_dialog:6,ums_shade:7,ums_bg:8,DialogControlFadeTransparency(){},
- DialogControlSetVisible(){},DialogSetVisible(){},ums_request:(...args)=>request=args
+ DialogControlSetVisible(){},DialogSetVisible(id,p,show){if(id===99)layer[p]=show},ums_request:(...args)=>request=args
 };
 vm.runInNewContext(code,api);
 api.ums_installMenu(true);
 assert.equal(api.ums_menuSlot[1],9);assert.equal(api.ums_menuSlot[4],0);assert.equal(api.ums_menuSlot[15],10);
 slot=10;api.ums_onMenu(false,true);assert(!api.ums_browsing[1]);
-slot=9;api.ums_onMenu(false,true);assert(api.ums_browsing[1]);assert(!api.ums_browsing[15]);
+slot=9;api.ums_onMenu(false,true);assert.equal(layer[1],false);assert(api.ums_browsing[1]);assert(!api.ums_browsing[15]);
 who=15;slot=10;api.ums_onMenu(false,true);click=2;api.ums_onClick(false,true);
 assert.equal(api.ums_selected[1],12);assert.equal(api.ums_selected[15],2);
 click=10;api.ums_onClick(false,true);assert.equal(saved,undefined);click=4;api.ums_onClick(false,true);assert.deepEqual(request,[2,true,15]);
 click=1;api.ums_onClick(false,true);assert(!api.ums_browsing[15]);assert(api.ums_browsing[1]);
 who=1;click=10;api.ums_onClick(false,true);assert.equal(saved[0],13);assert(api.ums_browsing[1]);assert.equal(api.ums_selected[1],13);
 api.ums_at=()=>0;api.ums_onClick(false,true);assert.equal(saved[0],1);
-api.ums_clearBrowsers();api.ums_pending=true;api.ums_onMenu(false,true);assert(!api.ums_browsing[15]);
+api.ums_clearBrowsers();assert.deepEqual(layer,{1:true,15:false});api.ums_pending=true;api.ums_onMenu(false,true);assert(!api.ums_browsing[15]);
 api.ums_installMenu(false);assert(occupied.has('1:10'));assert.equal(occupied.size,11);
 console.log('PASS F10: occupied slots, personal sorting, proposal, cancel, busy vote and cleanup');
 
@@ -48,16 +50,16 @@ const rows=[],idx={};
 api.ums_preview=n=>api.ums_best(n,0);
 Object.assign(api,{
  ums_pending:false,ums_mode:1,ums_exit:false,ums_map:'Mission',ums_version:1,ums_total:0,
- ums_banks:{1:{SYSTEM:{}},4:{},15:{},17:{},20:{},31:{}},BankKeyCount:(b,s)=>Object.keys(b[s]).length,ums_prefix:()=>api.ums_map+'_V8_1_S',ums_section:i=>api.ums_prefix()+i,
+ ums_banks:{1:{SYSTEM:{}},4:{},15:{},17:{},20:{},31:{}},BankKeyCount:(b,s)=>Object.keys(b[s]).length,ums_prefix:()=>api.ums_map+'_V9_1_S',ums_section:i=>api.ums_prefix()+i,
  BankSectionCount:b=>Object.keys(b).length,BankSectionName:(b,j)=>Object.keys(b)[j],BankSectionExists:(b,s)=>s in b,
  BankValueGetAsString:(b,s,k)=>b[s][k],BankKeyExists:(b,s,k)=>k in b[s],StringFind:(s,v)=>s.indexOf(v)+1,
- DataTableSetInt:(_,k,v)=>idx[k]=v,DataTableGetInt:(_,k)=>idx[k],DataTableValueRemove:(_,k)=>delete idx[k],
+ ums_overlayCount:0,DataTableSetBool(){},DataTableValueExists:()=>false,DataTableSetInt:(_,k,v)=>idx[k]=v,DataTableGetInt:(_,k)=>idx[k],DataTableValueRemove:(_,k)=>delete idx[k],
  ums_number:Number,ums_caption(){},ums_label:22,ums_note:23,ums_versionLabel:24,ums_stageName:25,ums_stats:26,ums_detail:27,
  DialogControlRemoveAllItems:()=>rows.length=0,DialogControlAddItem:(_,p,s)=>rows.push(s),DialogControlSelectItem(){},
- DialogControlSetEnabled(){},DialogControlSetPropertyAsText(){},c_triggerControlPropertyText:1,
+ DialogControlSetEnabled(){},DialogControlSetPropertyAsText(){},c_triggerControlPropertyTooltip:11,c_triggerControlPropertyText:1,
  UMS_SaveStageWithDescription(n,title,description){
   api.ums_clearBrowsers();
-  for(const b of Object.values(api.ums_banks)) b[api.ums_section(n)]={map:api.ums_map,format:'8',Ready:'13',version:'1',count:'32',Check:'42',stage:String(n),title,description,users:'3',time:'10',rev:'1',stamp:'2'};
+  for(const b of Object.values(api.ums_banks)) b[api.ums_section(n)]={map:api.ums_map,format:'9',Ready:'13',version:'1',count:'32',Check:'42',stage:String(n),title,description,users:'3',time:'10',rev:'1',stamp:'2'};
  }
 });
 vm.runInNewContext(lib.replace(/^(bool|void|int|string) (\w+)\(([^)]*)\) \{/gm,(_,t,n,p)=>'function '+n+'('+p.replace(/\w+ (\w+)/g,'$1')+') {')
@@ -77,7 +79,7 @@ api.ums_clearBrowsers();api.ums_map='Mission';api.ums_onMenu(false,true);assert.
 console.log('PASS F10 repeated save, descending selection, merged banks, map isolation, reopen');
 
 // An explicitly empty intro is valid. Missing and malformed counts are not.
-const intro={map:'Mission',format:'8',Ready:'13',version:'1',stage:'9',Check:'42',count:'0'};
+const intro={map:'Mission',format:'9',Ready:'13',version:'1',stage:'9',Check:'42',count:'0'};
 const source={intro};
 assert.equal(api.ums_header(source,'intro',9),false);
 intro.emptyWorld='1';intro.Ready='8';

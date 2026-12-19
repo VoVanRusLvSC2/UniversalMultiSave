@@ -1,4 +1,4 @@
-"""UMS 0.23. Expand a clean components map or generate a standalone Galaxy adapter."""
+"""UMS 0.24. Expand a clean components map or generate a standalone Galaxy adapter."""
 import argparse
 import hashlib
 import re
@@ -316,11 +316,23 @@ void UMSA_Waves(bool save) {
 }
 """
 
+def layout_recipes(source):
+    """Recognize immutable XML paths only. Never create a missing stock panel."""
+    candidates={}
+    pattern=(r'\bDialogControlHookupStandard\(\s*(c_triggerControlType\w+)\s*,\s*'
+             r'("[a-zA-Z0-9_/$.:@ -]+")\s*\);\s*(gv_\w+(?:\.\w+)*)\s*=\s*DialogControlLastCreated\(\);')
+    mask=clean(source)
+    for m in re.finditer(pattern,source):
+        if not mask.startswith('DialogControlHookupStandard',m.start()): continue
+        candidates.setdefault(m[3],set()).add((m[1],m[2]))
+    return {path:next(iter(keys)) for path,keys in candidates.items() if len(keys)==1}
+
 def generate(source,dialogs,controls,reference=None,cinema=False,expanded=False):
     """Emit only bindings recognized in this map and list every skipped field."""
     code=clean(source)
     if re.search(r'\bUMS_(?:BindScenario|AutoBind)\s*\(',code):
         raise ValueError('Start from the clean map, without prior bindings.')
+    frames=layout_recipes(source) if expanded else {}
     windows=window_templates(source) if expanded else {}
     builders=dialog_templates(source) if expanded else {}
     hints=discover(code)
@@ -377,7 +389,7 @@ def generate(source,dialogs,controls,reference=None,cinema=False,expanded=False)
         raise ValueError("More than 512 trigger registrations.")
     schema=hashlib.sha256(repr(rows).encode()).hexdigest()[:16]
     lines=[]
-    ai=bool(re.search(r'\bAICampaignStart\s*\(',code))
+    ai=bool(re.search(r'\b(?:AICampaignStart|AISetDifficulty|AISetAPM|AIAttackWaveSend|AIWaveSend)\s*\(',code))
     if ai:
         lines.append(AI_STATE+AI_WAVES)
         report.append('CampaignAI\t36\tPublic options on active campaign computers')
@@ -415,7 +427,12 @@ def generate(source,dialogs,controls,reference=None,cinema=False,expanded=False)
             v=path
             lines.append(pad+'k="'+key+'"'+''.join('+"_"+IntToString('+i+')' for i,_ in loops)+';')
             if expanded and action=='Prepare':
-                if t=='Control': stmt=f'if ({v}>0) {{ UMSX_Control(k,{v},false); }}'
+                if t=='Control':
+                    stmt=f'if ({v}>0) {{ UMSX_Control(k,{v},false); }}'
+                    if path in frames:
+                        kind,layout=frames[path]
+                        stmt=f'if ({v}<=0 && UMS_LoadBool(k+"Live")) {{ {v}=UMSX_DialogControlHookupStandard({kind},{layout}); }} '+stmt
+                        report.append(f'LayoutBinding\t{kind}\t{path}\t{layout}')
                 elif t=='timer': stmt=f'UMSX_Timer(k,{v},false);'
                 elif t=='Dialog' and path in builders:
                     stmt=f'if (UMS_LoadBool(k+"Live") && {v}<=0) {{ UMSX_UI{key}(); }}'
@@ -426,7 +443,10 @@ def generate(source,dialogs,controls,reference=None,cinema=False,expanded=False)
                     hide='DialogSetVisible' if t=='Dialog' else 'TimerWindowShow'
                     stmt+=f' if (!UMS_LoadBool(k+"Live") && {v}>0) {{ {hide}({v},PlayerGroupAll(),false); }}'
             elif expanded and t=='Control' and action in ('Save','Restore'):
-                stmt=f'if ({v}>0) {{ UMSX_Control(k,{v},{str(save).lower()}); }}'
+                # List contents must exist before the ordinary selection pass.
+                # Prepare has already replayed the writes. Do not clear the selection again.
+                stmt=f'if ({v}>0) {{ UMSX_Control(k,{v},true); }}' if save else ''
+                if save and path in frames: stmt=f'UMS_SaveBool(k+"Live",{v}>0); '+stmt
             elif expanded and save and t=='Dialog':
                 stmt=f'UMS_SaveBool(k+"Live",{v}>0);'
             elif t in UI:
@@ -535,6 +555,8 @@ string[17] ufSuppress;
 string[17] ufLastEvent;
 int[17] ufEventTime;
 string[17] ufMarker;
+string[17] ufRangeEnd;
+fixed[17] ufRangeDuration;
 trigger[17] ufEnd;
 string ufGlobal="";
 int ufFocus;
@@ -615,6 +637,8 @@ int UMS_FilmTrack(int slot,int id,string path,point pos,fixed facing,playergroup
     ufLastEvent[slot]="";
     ufEventTime[slot]=0;
     ufMarker[slot]="";
+    ufRangeEnd[slot]="";
+    ufRangeDuration[slot]=0.0;
     ufFocus=slot;
     if (slot!=16) {
         ufEnd[slot]=TriggerCreate("UMS_FilmEnd");
@@ -659,14 +683,27 @@ void UMS_FilmPlay(int id) {
 // A numeric seek supersedes a bookmark.
 void UMS_FilmSetTime(int id,int ms) {
     int slot=UMS_FilmSlot(id);
-    if (slot>0) { ufOffset[slot]=ms; ufStart[slot]=UMS_GetMissionTime(); ufMarker[slot]=""; }
+    if (slot>0) { ufOffset[slot]=ms; ufStart[slot]=UMS_GetMissionTime(); ufMarker[slot]=""; ufRangeEnd[slot]=""; }
     if (id!=c_cutsceneNone) { CutsceneSetTime(id,ms); }
 }
 // Named bookmarks have no readable absolute timestamp. Resume at the named bookmark.
 void UMS_FilmGoToBookmark(int id,string bookmark) {
     int slot=UMS_FilmSlot(id);
-    if (slot>0) { ufMarker[slot]=bookmark; }
+    if (slot>0) { ufMarker[slot]=bookmark; ufRangeEnd[slot]=""; ufStart[slot]=UMS_GetMissionTime(); ufOffset[slot]=0; }
     if (id!=c_cutsceneNone) { CutsceneGoToBookmark(id,bookmark); }
+}
+// Timed ranges have no readable absolute endpoints. Preserve both bookmark names.
+void UMS_FilmPlayCutsceneRangeOverTime(int id,string first,string last,fixed duration) {
+    int slot=UMS_FilmSlot(id);
+    if (slot>0) {
+        ufMarker[slot]=first;
+        ufRangeEnd[slot]=last;
+        ufRangeDuration[slot]=duration;
+        ufOffset[slot]=0;
+        ufStart[slot]=UMS_GetMissionTime();
+        ufPlaying[slot]=true;
+    }
+    if (id!=c_cutsceneNone) { CutscenePlayCutsceneRangeOverTime(id,first,last,duration); }
 }
 // Persist explicit visibility changes for each movie separately.
 void UMS_FilmShow(int id,bool shown) {
@@ -765,6 +802,10 @@ void UMS_FilmSave() {
                 item+=1;
             }
             UMS_SaveString(key+"mark",ufMarker[slot]);
+            if (ufRangeEnd[slot]!="") {
+                UMS_SaveString(key+"range",ufRangeEnd[slot]);
+                UMS_SaveReal(key+"duration",ufRangeDuration[slot]);
+            }
             UMS_SaveReal(key+"yaw",ufFacing[slot]);
             if (ufPos[slot]!=null) { UMS_SavePoint(key+"pos",ufPos[slot]); }
         }
@@ -832,6 +873,8 @@ void UMS_FilmRestore() {
                 if (bookmark!="") { UMS_FilmGoToBookmark(id,bookmark); bookmarks+=1; }
                 else { UMS_FilmSetTime(id,UMS_LoadInt(key+"ms")); }
                 if (!UMS_LoadBool(key+"show")) { UMS_FilmShow(id,false); }
+                ufRangeEnd[slot]=UMS_LoadString(key+"range");
+                ufRangeDuration[slot]=UMS_LoadReal(key+"duration");
                 ufPlaying[slot]=UMS_LoadBool(key+"play");
             }
         }
@@ -847,7 +890,11 @@ bool UMS_FilmResume(bool testConds,bool runActions) {
     while (i<=16) {
         if (ufId[i]!=c_cutsceneNone) {
             ufStart[i]=UMS_GetMissionTime();
-            if (ufPlaying[i]) { CutscenePlay(ufId[i]); }
+            if (ufRangeEnd[i]!="" && ufRangeDuration[i]>0.0) {
+                CutscenePlayCutsceneRangeOverTime(ufId[i],ufMarker[i],ufRangeEnd[i],ufRangeDuration[i]);
+                if (!ufPlaying[i]) { CutscenePause(ufId[i]); }
+            }
+            else if (ufPlaying[i]) { CutscenePlay(ufId[i]); }
         }
         i+=1;
     }
@@ -858,7 +905,7 @@ bool UMS_FilmResume(bool testConds,bool runActions) {
 
 def instrument(code):
     """Wrap direct custom calls, leaving library code, comments and quoted paths alone."""
-    pattern=r'\bCutscene(CreateNoPosition|CreateNew|Create|Pause|Play|SetTime|Stop|Show|SetGlobalFilter|SetFilter|RemoveFilter|GoToBookmark)(?=\s*\()'
+    pattern=r'\bCutscene(CreateNoPosition|CreateNew|Create|Pause|Play|PlayCutsceneRangeOverTime|SetTime|Stop|Show|SetGlobalFilter|SetFilter|RemoveFilter|GoToBookmark)(?=\s*\()'
     for m in reversed(list(re.finditer(pattern,clean(code)))):
         code=code[:m.start()]+'UMS_Film'+m[1]+code[m.end():]
     return code
@@ -1141,9 +1188,10 @@ def wait_tree(body):
         elif re.fullmatch(r'(?:UMS_FilmCampaign\(.*\)|UMSW_EndFilm\(.*\));',token):
             count+=1
             stack[-1].append((count,('film',line)))
-        elif re.fullmatch(r'Wait\s*\(.*,\s*c_timeGame\s*\);',token):
+        elif re.fullmatch(r'Wait\s*\(.*,\s*c_time(?:Game|Real)\s*\);',token):
             count+=1
-            stack[-1].append((count,line[line.index('(')+1:line.rindex(',')]))
+            delay=line[line.index('(')+1:line.rindex(',')]
+            stack[-1].append((count,('real',delay) if 'c_timeReal' in token else delay))
         elif re.fullmatch(r'if .*\{ (break|continue); \}',token):
             stack[-1].append(line)
         elif re.search(r'\bWait\s*\(|[{}]',token) or not token.endswith(';'):
@@ -1239,13 +1287,16 @@ def render_waits(nodes,owner,trigger,fields,indent='    '):
         if isinstance(head,int):
             emit(f'if (uwPc=={head}) {{ uwPc=0; }}')
             emit('else if (uwPc==0) {')
-            film=isinstance(body,tuple)
+            real=isinstance(body,tuple) and body[0]=='real'
+            film=isinstance(body,tuple) and not real
+            if real: body=body[1]
             if film:
                 emit('    uwDelay=0.0;')
             else:
                 emit(f'    uwDelay={body};')
             emit(f'    uwSlot=UMSW_Park({owner},{head},uwDelay,{trigger});')
             emit('    if (uwSlot>0) {')
+            if real: emit('        uwReal[uwSlot]=true; uwDeadline[uwSlot]=TimerGetElapsed(uwClock)+uwDelay;')
             for name,array in fields: emit(f'        {array}[uwSlot]={name};')
             if film:
                 if body[1].startswith('UMSW_EndFilm('):
@@ -1283,13 +1334,20 @@ def helper_graph(code):
     """Find map helpers that may suspend, including callers without a direct Wait."""
     helpers={}
     blocked=set()
-    pattern=r'^(\w+)[ \t]+(gf_\w+)\s*\(([^;\n]*)\)\s*\{(.*?)^\}'
-    for match in re.finditer(pattern,clean(code),re.M|re.S):
-        kind,name,signature,_=match.groups()
-        body=code[match.start(4):match.end(4)]
+    pattern=r'^(\w+)[ \t]+((?!lib\w+_|UMS|gt_|InitMap\b)\w+)\s*\(([^;{}\n]*)\)\s*\{'
+    masked=clean(code)
+    for match in re.finditer(pattern,masked,re.M):
+        kind,name,signature=match.groups()
+        depth=1
+        for brace in re.compile(r'[{}]').finditer(masked,match.end()):
+            depth+=1 if brace[0]=='{' else -1
+            if depth==0:break
+        if depth:continue
+        body=code[match.end():brace.start()]
+        if name in helpers: raise ValueError('Ambiguous helper '+name)
         helpers[name]=(kind,signature,body)
         if re.search(r'\b(?:Wait|WaitFor\w+)\s*\(',clean(body)): blocked.add(name)
-    edges={n:set(re.findall(r'\b(gf_\w+)\s*\(',clean(v[2]))) for n,v in helpers.items()}
+    edges={n:set(re.findall(r'\b(\w+)\s*\(',clean(v[2]))) for n,v in helpers.items()}
     while True:
         more={n for n,targets in edges.items() if targets & blocked}-blocked
         if not more: break
@@ -1373,13 +1431,26 @@ def flatten_calls(body,helpers):
         text='\n'.join(statements)
         for m in reversed(list(re.finditer(r'(?<!\.)\b\w+\b',clean(text)))):
             if m[0] in aliases: text=text[:m.start()]+aliases[m[0]]+text[m.end():]
-        # A single final return is the only supported value-producing exit.
+        # Rewrite an early result into a branch. Its alternative owns the remaining frame.
+        # This preserves short-circuit evaluation and avoids a synthetic loop around break.
+
         if destination:
             final=re.search(r'(?m)^[ \t]*return[ \t]+[^\n;]+;[ \t]*\Z',text)
             if not final: raise ValueError('missing final helper result')
             text=text[:final.start()]+destination+' = '+final[0].strip()[6:].lstrip()
         else:
             text=re.sub(r'(?m)^[ \t]*return;[ \t]*\Z','',text)
+        if destination:
+            early=r'(?m)^([ \t]*)if\s*(\([^\n]+\))\s*\{\s*return\s+([^;]+);\s*\}[ \t]*$'
+            closing=[]
+            for match in reversed(list(re.finditer(early,clean(text)))):
+                prefix=clean(text[:match.start()])
+                if prefix.count('{')!=prefix.count('}'): continue
+                cond=text[match.start(2):match.end(2)]
+                result=text[match.start(3):match.end(3)]
+                text=text[:match.start()]+f'if {cond} {{\n    {destination} = {result};\n}}\nelse {{'+text[match.end():]
+                closing.append('}')
+            if closing: text+='\n'+'\n'.join(closing)
         if re.search(r'\b(?:return|TriggerExecuteWait|WaitFor\w+)\b|^\s*\w+(?:\[\d+\])?\s+\w+\s*[;=]',clean(text),re.M):
             raise ValueError('early return or unsupported helper body')
         return text
@@ -1395,17 +1466,17 @@ def flatten_calls(body,helpers):
             if parent: active.remove(parent)
             continue
         line,token=item
-        calls=set(re.findall(r'\b(gf_\w+)\s*\(',token)) & helpers.keys()
+        calls=set(re.findall(r'\b(\w+)\s*\(',token)) & helpers.keys()
         if not calls:
             emit(line)
             continue
-        match=re.fullmatch(r'\s*(?:(\w+)\s*=\s*)?(gf_\w+)\s*\((.*)\);\s*',token)
+        match=re.fullmatch(r'\s*(?:(\w+)\s*=\s*)?(\w+)\s*\((.*)\);\s*',token)
         if not match or match[2] not in helpers or len(calls)!=1:
             raise ValueError('suspending expression')
         destination,name=match[1],match[2]
         if name in active: raise ValueError('recursive call to '+name)
         args=arguments(line[match.start(3):match.end(3)])
-        if any(set(re.findall(r'\b(gf_\w+)\s*\(',clean(arg))) & helpers.keys() for arg in args):
+        if any(set(re.findall(r'\b(\w+)\s*\(',clean(arg))) & helpers.keys() for arg in args):
             raise ValueError('suspending argument')
         # Account for each invocation, even if a caller has no local variables.
         charge(line)
@@ -1460,7 +1531,8 @@ def wait_worker(name,body,owner,code='',film=False):
     for event,kind in [('EventPlayer','int'),('EventDialogControl','int'),('EventUnit','unit')]:
         if event+'()' in clean(actions):
             var='uw'+event
-            actions=actions.replace(event+'()',var)
+            for match in reversed(list(re.finditer(r'\b'+event+r'\(\)',clean(actions)))):
+                actions=actions[:match.start()]+var+actions[match.end():]
             events.append((kind,var,event+'()'))
     if re.search(r'\bEvent\w+\(',clean(actions)): raise ValueError('unsupported event context')
     tree,count=wait_tree(actions)
@@ -1486,7 +1558,7 @@ def wait_worker(name,body,owner,code='',film=False):
             if isinstance(item,str): continue
             head,child=item
             if isinstance(head,int):
-                if isinstance(child,tuple): yield head
+                if isinstance(child,tuple) and child[0]=='film': yield head
             else: yield from movie_steps(child)
     movies=list(movie_steps(tree))
     if movies: lines+=['    int uwGeneration;']
@@ -1681,6 +1753,14 @@ void UMSW_Install() {
         lines=[line.replace('    uwStep[i]=step;\n    uwDeadline[i]=GameGetMissionTime()', '    uwStep[i]=step;\n    uwFilm[i]=0;\n    uwDeadline[i]=GameGetMissionTime()')
                .replace('            UMSW_Fields(i,k,true);','            if (uwFilm[i]>0) { UMS_SaveInt(k+"film",uwFilm[i]); }\n            UMSW_Fields(i,k,true);')
                .replace('                UMSW_Fields(i,k,false);','                uwFilm[i]=UMS_LoadInt(k+"film");\n                UMSW_Fields(i,k,false);') for line in lines]
+    if any('uwReal[uwSlot]' in entry[1] for entry in workers.values()):
+        lines.insert(0,'timer uwClock;\nbool[129] uwReal;')
+        lines=[line.replace('    uwSerial[i]+=1;', '    uwReal[i]=false;\n    uwSerial[i]+=1;')
+               .replace('    Wait(delay,c_timeGame);','    if (uwReal[i]) { Wait(delay,c_timeReal); }\n    else { Wait(delay,c_timeGame); }')
+               .replace('if (!uwPending[i]) { left-=GameGetMissionTime(); }','UMS_SaveBool(k+"rt",uwReal[i]);\n            if (!uwPending[i]) { if (uwReal[i]) { left-=TimerGetElapsed(uwClock); } else { left-=GameGetMissionTime(); } }')
+               .replace('uwDeadline[i]=UMS_LoadReal','uwReal[i]=UMS_LoadBool(k+"rt");\n                uwDeadline[i]=UMS_LoadReal')
+               .replace('uwDeadline[uwSlot]=GameGetMissionTime()+uwDelay;', 'if (uwReal[uwSlot]) { uwDeadline[uwSlot]=TimerGetElapsed(uwClock)+uwDelay; }\n        else { uwDeadline[uwSlot]=GameGetMissionTime()+uwDelay; }')
+               .replace('void UMSW_Install() {','void UMSW_Install() {\n    uwClock=TimerCreate();\n    TimerStart(uwClock,500000.0,false,c_timeReal);') for line in lines]
     return '\n'.join(lines).replace('uwStarted+=1;','uwStarted+=1;\n            '+report).replace('    return true;\n}\n\n// Use the original','    '+report+'\n    return true;\n}\n\n// Use the original')
 
 def guard_waits(root,node,body):
@@ -1721,6 +1801,95 @@ bool UMSW_Guard(fixed delay,int clock) {
     return epoch==uwEpoch;
 }
 """
+
+def restart_bind(root,node,body,name,owner):
+    """Restart only an identified context-free instance suspended at a direct wait."""
+    masked=clean(body)
+    if re.search(r'\b(?:Event\w+|TriggerGetCurrent|WaitFor\w+|TriggerExecuteWait|lib\w+_gf_LoadUMS)\s*\(',masked):
+        return body,0
+    pauses=list(re.finditer(r'(?m)^[ \t]*Wait\(([^;\n]+),\s*(c_timeGame|c_timeReal)\);[ \t]*$',masked))
+    if not pauses or len(pauses)!=len(re.findall(r'\bWait\s*\(',masked)): return body,0
+    # Match each authored action to its generated code before touching the XML.
+    calls={e.get('Id'):e for e in root.findall("Element[@Type='FunctionCall']")}
+    edits=[]
+    seen=set()
+    for ref in node.findall('Action'):
+        action=calls.get(ref.get('Id'))
+        if action is None or action.find('Disabled') is not None: continue
+        if id(action) in seen: return body,0
+        seen.add(id(action))
+        custom=action.find('ScriptCode')
+        if custom is not None:
+            for m in re.finditer(r'(?m)^[ \t]*Wait\([^;\n]+\);[ \t]*$',clean(custom.text or '')):
+                edits.append((custom,m))
+        elif action.find("FunctionDef[@Library='Ntve'][@Id='00000242']") is not None:
+            edits.append((action,None))
+    if len(edits)!=len(pauses): return body,0
+    for (element,local),m in zip(edits,pauses):
+        if local and element.text[local.start():local.end()].strip()!=body[m.start():m.end()].strip(): return body,0
+        if not local and re.search(r'\bauto\w+|["{}]',body[m.start():m.end()]): return body,0
+    for (element,local),m in reversed(list(zip(edits,pauses))):
+        duration=body[m.start(1):m.end(1)]
+        line=f'if (!UMSW_RestartWait({owner},{duration},{m[2]})) {{ return true; }}'
+        if local:
+            element.text=element.text[:local.start()]+'            '+line+element.text[local.end():]
+        else:
+            for child in list(element):element.remove(child)
+            ET.SubElement(element,'FunctionDef',Type='FunctionDef',Library='Ntve',Id='00000123')
+            ET.SubElement(element,'ScriptCode').text=block(line)
+        body=body[:m.start()]+'    '+line+body[m.end():]
+    return body,len(pauses)
+
+def restart_hooks(runtime,owners):
+    """Serialize active counts for known owners and drain each restored count exactly once."""
+    if not owners:return runtime
+    support="""
+int[513] urSleeping;
+int[513] urPending;
+int urTotal;
+// Only live, direct waits may request a replay on the next timeline.
+bool UMSW_RestartWait(int owner,fixed delay,int clock) {
+    int epoch=uwEpoch;
+    urSleeping[owner]+=1;
+    Wait(delay,clock);
+    while (epoch==uwEpoch && (UMS_IsLoading() || UMS_IsSaving())) { Wait(0.0625,c_timeReal); }
+    if (epoch!=uwEpoch) { return false; }
+    urSleeping[owner]-=1;
+    return true;
+}
+// Stopped handlers cannot be restarted from a stale sleeping count.
+void UMSW_RecordRestart(int owner,trigger handler) {
+    int n=TriggerActiveCount(handler);
+    if (n>urSleeping[owner]) { n=urSleeping[owner]; }
+    if (n>0) { UMS_SaveInt("UR"+IntToString(owner),n); }
+}
+// Clear the pending count before re-entry, including synchronous trigger calls.
+void UMSW_Drain(int owner,trigger handler) {
+    int n=urPending[owner];
+    urPending[owner]=0;
+    while (n>0 && urTotal<128) {
+        urTotal+=1;
+        TriggerExecute(handler,false,false);
+        n-=1;
+    }
+    if (n>0) { uwOverflow+=n; }
+}
+"""
+    runtime=runtime.replace('// Store the remaining game time',support+'\n// Store the remaining game time')
+    save=[]
+    load=['    urTotal=0;']
+    launch=[]
+    for owner,name in owners:
+        save.append(f'    UMSW_RecordRestart({owner},{name});')
+        load.append(f'    urSleeping[{owner}]=0; urPending[{owner}]=UMS_LoadInt("UR{owner}");')
+        launch.append(f'    UMSW_Drain({owner},{name});')
+    launch.append('    DataTableSetString(true,"UMS.Restarts","Restarted  "+IntToString(urTotal)+"    Repeated rewards possible");')
+    for fn,parts in [('Save',save),('Load',load),('Launch',launch)]:
+        start=runtime.index('bool UMSW_'+fn+'(')
+        pos=runtime.index('\n}',start)
+        at=runtime.rindex('    return true;',start,pos)
+        runtime=runtime[:at]+'\n'.join(parts)+'\n'+runtime[at:]
+    return runtime
 
 def delayed_library_entries(root,code,next_owner):
     """Move a single initial game delay to a map worker. Keep the original GUI tail."""
@@ -1832,7 +2001,7 @@ def extra_entries(workers,entries,report):
         report.append(('HelperWait' if args else 'LibraryInitWait')+f'\t{n}\t{name}')
     return install,callbacks
 
-def expand_waits(root,code,cinema=False):
+def expand_waits(root,code,cinema=False,local_code=""):
     """Replace supported trigger actions only in the generated components copy."""
     pin_fields(root,code)
     order=gui_order(root)
@@ -1841,12 +2010,13 @@ def expand_waits(root,code,cinema=False):
         raise ValueError('GUI order differs from generated trigger declarations. Re-export a clean map.')
     if len(names)>512: raise ValueError('Expanded supports 512 map triggers.')
     nodes=dict(zip(names,order))
-    helpers=helper_graph(code)
+    helpers=helper_graph(code+'\n'+local_code)
     code,library=delayed_library_entries(root,code,len(names)+1)
     code,standalone=helper_entries(root,code,helpers,len(names)+len(library)+1)
     workers={}
     specialized=set()
     guarded=0
+    restartable=[]
     skipped=0
     report=[]
     pattern=r'^bool (gt_\w+)_Func\s*\(bool testConds,\s*bool runActions\)\s*\{(.*?)^\}'
@@ -1858,7 +2028,7 @@ def expand_waits(root,code,cinema=False):
     for owner,m in enumerate(matches,1):
         name,body=m.groups()
         count=len(re.findall(r'\bWait\s*\(',clean(body)))
-        nested=set(re.findall(r'\b(gf_\w+)\s*\(',clean(body))) & helpers.keys()
+        nested=set(re.findall(r'\b(\w+)\s*\(',clean(body))) & helpers.keys()
         cinema_count=len(re.findall(r'\b(?:UMS_FilmCampaign\(|WaitForCutsceneToEnd\((?:CutsceneLastCreated\(\)|gv_\w+[^;\n]*)\))',clean(body))) if cinema else 0
         if not count and not nested and not cinema_count: continue
         node=nodes[name]
@@ -1875,6 +2045,13 @@ def expand_waits(root,code,cinema=False):
                 report.append(f'InlinedCall\t{depth}\t{name} -> {target}')
         except (ValueError,RecursionError) as exc:
             skipped+=count+cinema_count
+            if count and not nested and not cinema_count and 'LoadUMS(' not in body:
+                patched,n=restart_bind(root,node,body,name,owner)
+                if n:
+                    restartable.append((owner,name))
+                    patches.append((m.start(2),m.end(2),patched))
+                    report.append(f'Restarted\t{n}\t{name} (active only, repeated actions possible)')
+                    continue
             guarded_body,n=guard_waits(root,node,body) if 'LoadUMS(' not in body else (body,0)
             if n:
                 patches.append((m.start(2),m.end(2),guarded_body))
@@ -1904,10 +2081,10 @@ def expand_waits(root,code,cinema=False):
             remaining=remaining[:start]+remaining[end:]
         definitions=r'^\w+[ \t]+gf_\w+\s*\([^;\n]*\)\s*(?:;|\{.*?^\})'
         remaining=re.sub(definitions,'',remaining,flags=re.M|re.S)
-        native=set(re.findall(r'\b(gf_\w+)\s*\(',remaining)) & helpers.keys()
+        native=set(re.findall(r'\b(\w+)\s*\(',remaining)) & helpers.keys()
         pending=list(native)
         while pending:
-            targets=set(re.findall(r'\b(gf_\w+)\s*\(',clean(helpers[pending.pop()][2])))
+            targets=set(re.findall(r'\b(\w+)\s*\(',clean(helpers[pending.pop()][2])))
             extra=(targets & helpers.keys())-native
             pending.extend(extra)
             native.update(extra)
@@ -1927,8 +2104,8 @@ def expand_waits(root,code,cinema=False):
             skipped+=n
             report.append(f'LibraryWait\t{n}\t{lib[1]} (outside map triggers)')
     install,callbacks=extra_entries(workers,library+standalone,report)
-    if not workers and not guarded: return code,'','\n'.join(report)+'\n'
-    runtime=frame_io(workers,skipped)+(GUARD_RUNTIME if guarded else '')
+    if not workers and not guarded and not restartable: return code,'','\n'.join(report)+'\n'
+    runtime=restart_hooks(frame_io(workers,skipped),restartable)+(GUARD_RUNTIME if guarded else '')
     if install:
         runtime=runtime.replace('void UMSW_Install() {','void UMSW_Install() {\n'+'\n'.join(install))
         runtime+='\n'+'\n'.join(callbacks)
@@ -1989,9 +2166,9 @@ def ai_workers(runtime,adapter):
 def bind_attack_clocks(root,code):
     """Replace a verified periodic wave event with a timer on the very same trigger."""
     source=clean(code)
-    if 'AIAttackWaveSend' not in source: return code,'',''
+    if not re.search(r'\b(?:AIAttackWaveSend|AIWaveSend|AIWaveSetType|AIWaveSetTarget)\s*\(',source): return code,'',''
     helpers={m[1]:m[2] for m in re.finditer(r'^\w+ (gf_\w+)\s*\([^;\n]*\)\s*\{(.*?)^\}',source,re.M|re.S)}
-    waves={'AIAttackWaveSend'}
+    waves={'AIAttackWaveSend','AIWaveSend','AIWaveSetType','AIWaveSetTarget'}
     edges={n:set(re.findall(r'\b(\w+)\s*\(',body)) for n,body in helpers.items()}
     while True:
         extra={name for name,targets in edges.items() if targets & waves}-waves
@@ -2202,7 +2379,7 @@ def observe_actions(body,recipes,counts,actors):
                 recipes[token]=replay
                 lines[i]=line.rstrip()+'\n'+pad+f'UMSX_Observe("{prop}","{token}");\n'
                 counts[fn]=counts.get(fn,0)+1
-    return ''.join(lines)
+    return observed_calls(''.join(lines))
 
 
 def visual_bindings(root,code,runtime,cinema):
@@ -2243,6 +2420,23 @@ def visual_bindings(root,code,runtime,cinema):
         observed=re.findall(r'(?m)^    UMSX_Observe\("[0-9a-f]{16}","[0-9a-f]{16}"\);\n',after)
         plain=re.sub(r'(?m)^    UMSX_Observe\("[0-9a-f]{16}","[0-9a-f]{16}"\);\n','',after)
         tail=re.search(r'(?m)^    return true;\s*\Z',actions)
+        # Preserve native dependency discovery when a straight-line block also
+        # contains catalog writes. Replace only matching, unshared action nodes.
+        if observed and plain!=actions and tail and plain==observed_calls(actions):
+            raw=[line.strip() for line in actions[:tail.start()].splitlines() if line.strip()]
+            gui=node.findall('Action')
+            if len(raw)==len(gui) and all(re.fullmatch(r'\w+\(.*\);',line) for line in raw):
+                edits=[(item.get('Id'),observed_calls(line)) for item,line in zip(gui,raw)
+                       if observed_calls(line)!=line]
+                if all(len(root.findall(f"Element/Action[@Id='{idx}']"))==1 and
+                       root.find(f"Element[@Type='FunctionCall'][@Id='{idx}']/FunctionDef[@Library='Ntve']") is not None
+                       for idx,_ in edits):
+                    for idx,line in edits:
+                        action=root.find(f"Element[@Type='FunctionCall'][@Id='{idx}']")
+                        for child in list(action): action.remove(child)
+                        ET.SubElement(action,'FunctionDef',Type='FunctionDef',Library='Ntve',Id='00000123')
+                        ET.SubElement(action,'ScriptCode').text=block(line)
+                    plain=actions
         if observed and plain==actions and tail and not re.search(
                 r'[{}]|\b(?:return|if|else|while|for|switch|break|continue|Wait\w*|TriggerExecute)\b',
                 clean(actions[:tail.start()])):
@@ -2267,7 +2461,7 @@ def visual_bindings(root,code,runtime,cinema):
     repaint=['// Replay only constant visual operations generated for this map.',
              'bool UMSX_Repaint(bool testConds,bool runActions) {','    int i=0;','    int n;',
              '    string key;','    bool matched;','    if (!runActions) { return true; }',
-             '    n=UMSX_LoadPresentation();','    while (i<n) {','        key=UMSX_Read(i);','        matched=false;']
+             '    UMSX_LoadCoverage();','    n=UMSX_LoadPresentation();','    while (i<n) {','        key=UMSX_Read(i);','        matched=false;']
     for field in sorted(actors):
         repaint.insert(7,f'    if ({field}!=null) {{ ActorSend({field},"Destroy"); {field}=null; }}')
     repaint.append('        if (key=="absent") { matched=true; }')
@@ -2325,6 +2519,135 @@ def dialog_templates(code):
     return builders
 
 
+# Only rename the callee token. Arguments, comments and string offsets are preserved.
+OBSERVERS=set("""
+CatalogReferenceModify CatalogReferenceSet CatalogFieldValueSet CatalogFieldValueModify
+DialogControlSetVisible DialogControlSetEnabled DialogControlSetSize DialogControlSetPropertyAsColor
+DialogControlSetPropertyAsText DialogControlHookupStandard DialogControlHookup
+DialogControlCreateFromTemplate UIDisplayMessage
+""".split())
+OBS_CALL=re.compile(r'\b('+'|'.join(sorted(OBSERVERS))+r')(?=\s*\()')
+
+def observed_calls(source):
+    """Apply library wrappers once without re-evaluating the original arguments."""
+    spans=[m.span() for m in OBS_CALL.finditer(clean(source))]
+    parts=[]
+    last=0
+    for start,end in spans:
+        parts.extend((source[last:start],'UMSX_'+source[start:end]))
+        last=end
+    return ''.join(parts)+source[last:]
+
+def local_sources(source):
+    """Resolve includes inside the map only. External paths are read-only boundaries."""
+    galaxy={p.relative_to(source).as_posix().lower():p for p in source.rglob('*')
+            if p.is_file() and p.suffix.lower()=='.galaxy' and p.resolve().is_relative_to(source.resolve())}
+    pending=[galaxy['mapscript.galaxy']]
+    files={}
+    missing=set()
+    while pending:
+        path=pending.pop()
+        if path in files: continue
+        data=read(path)
+        files[path]=data
+        mask=clean(data)
+        for match in re.finditer(r'(?mi)^[ \t]*include\s+"([^"\n]+)"',data):
+            if 'include' not in mask[match.start():match.end()].lower(): continue
+            name=match[1].lower().replace('\\','/')
+            if not name.endswith('.galaxy'): name+='.galaxy'
+            if name.endswith('liba55e0401.galaxy'): continue
+            base=path.parent.relative_to(source).as_posix()
+            opts=(str(Path(base,name).as_posix()),name,'base.sc2data/'+name)
+            local=next((galaxy[k] for k in opts if k in galaxy),None)
+            if local is None: missing.add(name)
+            else: pending.append(local)
+    return files,sorted(missing)
+
+def coverage(source,dependencies=()):
+    """Inventory local scripts and layout frames without modifying the input map."""
+    import collections
+    files,external=local_sources(source)
+    result={'externalIncludes':external,'files':{},'layouts':{},'risks':[]}
+    # Resolve declarations for review only. Never copy or instrument dependency code.
+    result['externalDeclarations']={}
+    for dependency in dependencies:
+        for path in sorted(dependency.rglob('*.galaxy')):
+            if not path.resolve().is_relative_to(dependency.resolve()):continue
+            relative=path.relative_to(dependency).as_posix()
+            names=re.findall(r'(?m)^[ \t]*(?:native\s+)?\w+\s+(\w+)\s*\([^;{}]*\)\s*[;{]',clean(read(path)))
+            result['externalDeclarations'][dependency.name+'/'+relative]=sorted(set(names))
+    result['guiCustomBlocks']=0
+    if (source/'Triggers').is_file():
+        root=ET.parse(source/'Triggers')
+        result['guiCustomBlocks']=len(root.findall('Element/ScriptCode'))
+    for path,raw in files.items():
+        if path.name.lower()=='mapscript.galaxy' and 'void libA55E0401_InitLib (' in raw:
+            pos=raw.find('// Global Structures',raw.index('void libA55E0401_InitLib ('))
+            if pos>=0: raw=raw[pos:]
+        code=clean(raw)
+        funcs={}
+        for m in re.finditer(r'(?m)^\w+\s+(\w+)\s*\([^;{}]*\)\s*\{',code):
+            depth=1
+            for b in re.finditer(r'[{}]',code[m.end():]):
+                depth+=1 if b[0]=='{' else -1
+                if depth==0:break
+            if depth: result['risks'].append('Incomplete function '+m[1]);continue
+            calls=re.findall(r'\b(\w+)\s*\(',code[m.end():m.end()+b.start()])
+            funcs[m[1]]={'calls':sorted(set(calls)-{'if','while','for','switch'}),'waits':calls.count('Wait')}
+        result['files'][path.relative_to(source).as_posix()]={
+            'functions':funcs,'globals':sorted(set(re.findall(r'\bgv_\w+',code))),
+            'observedCalls':dict(collections.Counter(m[1] for m in OBS_CALL.finditer(code))),
+            'aiCalls':sorted(set(re.findall(r'\b(?:AI|lib\w+_gf_AI)\w+(?=\s*\()',code))),
+            'bindings':[raw[m.start():m.end()].strip() for m in re.finditer(r'\bDialogControl(?:Hookup\w*|CreateFromTemplate)\s*\([^;\n]*\)',code)]}
+    for path in sorted(source.rglob('*')):
+        if path.suffix.lower()!='.sc2layout' or not path.is_file(): continue
+        try: xml=ET.parse(path)
+        except ET.ParseError as exc:
+            result['risks'].append(str(path.relative_to(source))+' '+str(exc));continue
+        info={'includes':[e.get('path') for e in xml.iter('Include')],'frames':[]}
+        def walk(node,parent):
+            for e in node:
+                current=parent
+                if e.tag=='Frame':
+                    current=(parent+'/'+e.get('name','')).strip('/')
+                    info['frames'].append(dict(path=current,parent=parent,type=e.get('type'),template=e.get('template')))
+                walk(e,current)
+        walk(xml.getroot(),'')
+        result['layouts'][path.relative_to(source).as_posix()]=info
+    frame_index={}
+    for layout,info in result['layouts'].items():
+        for frame in info['frames']:
+            full=frame['path']
+            for alias in {full,Path(layout).stem+'/'+full,full.split('/')[-1]}:
+                frame_index.setdefault(alias,[]).append([layout,full])
+    result['layoutBindings']=[]
+    for path,info in result['files'].items():
+        for binding in info['bindings']:
+            target=re.search(r'"([^"]+)"\s*\)$',binding)
+            literal=target[1] if target else ''
+            matches=frame_index.get(literal.lstrip('$'),[])
+            result['layoutBindings'].append({'file':path,'call':binding,'matches':matches,
+                'status':'Matched' if len(matches)==1 else 'Ambiguous' if matches else 'External or dynamic'})
+    return result
+
+def analyze(source,destination=None,dependencies=()):
+    """Run the actual conversion in an isolated folder and retain only JSON."""
+    import json
+    source=source.resolve()
+    target=(destination or source.with_suffix('.analysis.json')).resolve()
+    if source in target.parents or target.exists(): raise ValueError('Choose a new report outside the source map.')
+    if any(p.is_symlink() for p in source.rglob('*')): raise ValueError('Symbolic links are not supported.')
+    result=coverage(source,dependencies)
+    with tempfile.TemporaryDirectory(dir=target.parent) as temp:
+        probe=Path(temp)/'Check.SC2Map'
+        try:
+            expand(source,probe,keep=True,expanded=True)
+            result['coverage']=[line.split('\t') for line in read(probe.with_suffix('.tsv')).splitlines()]
+            result['risks']+=[row for row in result['coverage'] if any(s in row for s in ('Unsupported','Unstable','GuardedWait','NativeWait','Restarted'))]
+        except (ValueError,ET.ParseError) as exc: result['risks'].append(str(exc))
+    target.write_text(json.dumps(result,ensure_ascii=False,indent=2),'utf8')
+    print(target)
+
 def expand(source,target,dialogs=(),controls=(),verify=None,keep=False,expanded=False,banks_only=False):
     """Install both editable GUI definitions and matching runtime code atomically."""
     source=source.resolve()
@@ -2362,6 +2685,7 @@ def expand(source,target,dialogs=(),controls=(),verify=None,keep=False,expanded=
     if banks_only:
         write_copy(source,target,root,code,map_id,bank_review,False)
         return
+    locals_={path.relative_to(source):text for path,text in local_sources(source)[0].items() if path.name.lower()!='mapscript.galaxy'} if expanded else {}
     if keep:
         code=retain(root,code)
     # Only instrument native calls present in editable map-level custom code.
@@ -2377,8 +2701,8 @@ def expand(source,target,dialogs=(),controls=(),verify=None,keep=False,expanded=
         # Instrument the map portion, never dependency implementations.
         split=max(0,code.rfind('// Global Structures',0,re.search(init,clean(code),re.M).start()))
         code=code[:split]+instrument(code[split:])
-    cinema=cinema or bool(films) or (expanded and bool(re.search(r'\bWaitForCutsceneToEnd\((?:CutsceneLastCreated\(\)|gv_)',clean(code))))
-    adapter,review=generate(code,dialogs,controls,read(verify) if verify else None,cinema,expanded)
+    cinema=cinema or any(instrument(v)!=v for v in locals_.values()) or bool(films) or (expanded and bool(re.search(r'\bWaitForCutsceneToEnd\((?:CutsceneLastCreated\(\)|gv_)',clean(code))))
+    adapter,review=generate(code+"\n"+"\n".join(locals_.values()),dialogs,controls,read(verify) if verify else None,cinema,expanded)
     if films:
         adapter=adapter.replace(CINEMA,film_source(True))
         review+=f'TrackedPlayback\tCampaign\t{films} calls\n'
@@ -2394,7 +2718,7 @@ def expand(source,target,dialogs=(),controls=(),verify=None,keep=False,expanded=
         if events:
             adapter=adapter.replace('UMS_AutoRefresh(); UMS_AutoSave();','UMS_AutoRefresh(); UMS_AutoSave(); UMSE_IO(true);')
             adapter=adapter.replace('UMS_AutoRestore(); }','UMS_AutoRestore(); UMSE_IO(false); }')
-        code,runtime,wait_report=expand_waits(root,code,cinema)
+        code,runtime,wait_report=expand_waits(root,code,cinema,'\n'.join(locals_.values()))
         review+=wait_report
         runtime,adapter,ai_calls=ai_workers(runtime,adapter)
         if ai_calls: review+=f'AIWorkerCalls\t{ai_calls}\tObserved startup and rate settings\n'
@@ -2403,7 +2727,7 @@ def expand(source,target,dialogs=(),controls=(),verify=None,keep=False,expanded=
         code,runtime,repaint,visual_report=visual_bindings(root,code,runtime,cinema)
         review+=visual_report
         adapter=repaint+'\n'+adapter.replace('    umsAutoBound = true;', '    UMS_SetRestoreMode(2);\n    UMSX_Bind(17,TriggerCreate("UMSX_Repaint"));\n    UMSX_Bind(18,TriggerCreate("UMSX_Prepare"));\n    umsAutoBound = true;')
-        adapter=adapter.replace('UMS_AutoRefresh(); UMS_AutoSave();','UMS_AutoRefresh(); UMS_AutoSave(); UMSX_SavePresentation();')
+        adapter=adapter.replace('UMS_AutoRefresh(); UMS_AutoSave();','UMS_AutoRefresh(); UMS_AutoSave(); UMSX_SavePresentation(); UMSX_SaveCoverage();')
         # Automatic hooks also run on backup and rollback. Authored callbacks stay isolated.
         for event,idx in [('BeforeSave',16),('WorldRestored',19),('Loaded',20)]:
             adapter=adapter.replace('UMS_On'+event+'(',f'UMSX_Bind({idx},')
@@ -2415,6 +2739,18 @@ def expand(source,target,dialogs=(),controls=(),verify=None,keep=False,expanded=
     if 'void UMSW_Track(' in runtime:
         adapter=re.sub(r'(void UMS_AutoRefresh\(\) \{\n(?:    (?:int|string) \w+;\n|\n)*)',r'\1    uwButtonCount=0;\n',adapter)
         adapter=re.sub(r'UMS_RegisterControl\(k,([^\n;]+)\);',r'UMS_RegisterControl(k,\1); UMSW_Track(k,\1);',adapter)
+    if expanded:
+        adapter=observed_calls(adapter)
+        for elem in root.findall('Element/ScriptCode'):
+            if elem.text: elem.text=observed_calls(elem.text)
+        # Exclude embedded libraries, including UMS itself, from call rewriting.
+        start=code.find('// Global Structures',max(0,code.find('void libA55E0401_InitLib (')))
+        if start<0: start=max(0,code.find('trigger gt_'))
+        tail=code[start:]
+        import collections
+        for fn,n in sorted(collections.Counter(m[1] for m in OBS_CALL.finditer(clean(tail))).items()):
+            review+=f'ObservedCall\t{n}\t{fn}\n'
+        code=code[:start]+observed_calls(tail)
     if events: runtime=events+runtime
     if runtime:
         # Keep cinematic helpers before the workers that reference them.
@@ -2442,15 +2778,19 @@ def expand(source,target,dialogs=(),controls=(),verify=None,keep=False,expanded=
     code=code[:at]+adapter+'\n'+code[at:]
     if expanded or films:
         review+=f'Cleanup\tDetached GUI nodes\t{prune_actions(root)}\n'
-    write_copy(source,target,root,code,map_id,bank_review+review,True)
+    for path in locals_: review+=f'LocalScript\t{path.as_posix()}\tRead and instrument local calls\n'
+    write_copy(source,target,root,code,map_id,bank_review+review,True,locals_)
 
-def write_copy(source,target,root,code,map_id,review,has_adapter):
+def write_copy(source,target,root,code,map_id,review,has_adapter,local_files=None):
     """Publish the components folder only after all XML and scripts were written."""
     report=target.with_suffix('.tsv')
     target.parent.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(dir=target.parent) as temp:
         out=Path(temp)/target.name
         shutil.copytree(source,out)
+        for relative,original in (local_files or {}).items():
+            changed=observed_calls(instrument(original))
+            if changed!=original: (out/relative).write_text(changed,'utf8')
         # Standalone installation. Preserve every bank owned by the map itself.
         banks=out/'BankList.xml'
         bank_root=ET.parse(banks).getroot() if banks.exists() else ET.Element('BankList')
@@ -2477,13 +2817,19 @@ if __name__=='__main__':
     parser.add_argument('--control',action='append',type=symbol,default=[])
     parser.add_argument('--verify-export',type=Path)
     parser.add_argument('--retain-ui',action='store_true',help='Hide standard GUI dialogs instead of destroying them')
+    parser.add_argument('--dependency',type=Path,action='append',default=[],help='Read declarations from a dependency folder during analysis')
+    parser.add_argument('--analyze',action='store_true',help='Write a read-only JSON coverage report beside the components folder')
     parser.add_argument('--expanded',action='store_true',help='Compile supported trigger waits into resumable actions')
     parser.add_argument('--banks-only',action='store_true',help='Install just the literal bank preloads for this map ID')
     args=parser.parse_args()
+    if args.dependency and (not args.analyze or not all(p.is_dir() for p in args.dependency)):
+        parser.error('--dependency expects an existing directory and --analyze')
     if args.banks_only and (args.source.suffix.lower()=='.galaxy' or args.expanded or args.retain_ui or args.verify_export or args.dialog or args.control):
         parser.error('--banks-only requires a components folder without scenario options')
     try:
-        if args.source.suffix.lower()=='.galaxy':
+        if args.analyze:
+            analyze(args.source,args.destination,args.dependency)
+        elif args.source.suffix.lower()=='.galaxy':
             if args.retain_ui or args.expanded: parser.error('Expanded and UI retention require components')
             bind(args.source,args.destination or args.source.with_name('Scenario.galaxy'),args.dialog,args.control,args.verify_export)
         else:

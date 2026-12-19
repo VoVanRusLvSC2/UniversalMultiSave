@@ -1,4 +1,4 @@
-# Universal Multi Save 0.23
+# Universal Multi Save 0.24
 
 ## 01. Standalone checkpoints
 One GUI action opens the prepared banks for the active human players.
@@ -53,7 +53,7 @@ Details in Restore Report show shared slots and skipped copies.
 Армия и ресурсы останутся у владельца. Управление получат союзники.
 При строгой проверке требуется прежний состав.
 Publisher and region boundaries still apply. Keep bank sizes small.
-Format 8 stores two generations in a separate pair of files per map ID.
+Format 9 stores two generations in a separate pair of files per map ID.
 MyMap uses UMSMyMapA and UMSMyMapB. Zero becomes 00 and underscore becomes 0X.
 For manual setup preload both names for slots 1 through 15 in the map.
 Each key holds up to four unit records with their first behavior.
@@ -129,7 +129,7 @@ The object limit is 8192. Large snapshots may exceed SC2 bank limits.
 If all F10 slots are occupied, call UMS_ShowLoadMenu directly.
 
 ## 11. Test
-UMS 0.23 reads format 8 only. Keep the earlier files as backups.
+UMS 0.24 reads format 9 only. Keep the earlier files as backups.
 Expanded selects Extended. Use UMS_SetRestoreMode(0) after binding for Safe.
 Use Verify to compare buildings, abilities, behaviors, orders and timers.
 Details counts saved string characters, excluding XML and localized text.
@@ -137,7 +137,7 @@ Control fades ignore missing slots. A timer start records its period and clock.
 Check the TSV for available window builders and observed visual calls.
 Movie time is estimated. A named bookmark can repeat part of the animation.
 
-Проверка версии 0.23.
+Проверка версии 0.24.
 Сделайте копию карты и добавьте load_UMS при инициализации.
 Для продолжения сценария подготовьте копию с --expanded --retain-ui.
 Сохранитесь в окне выбора и загрузите этап после выбора героя.

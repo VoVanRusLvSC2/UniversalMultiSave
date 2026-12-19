@@ -278,7 +278,7 @@ bool ums_id(string s) {
 }
 // Include the ID length to separate similarly named maps.
 // Separate map IDs and snapshot generations.
-string ums_prefix() { return "M" + ums_num(StringLength(ums_map)) + "_" + ums_map + "_V8_"+ums_num(ums_version)+"_S"; }
+string ums_prefix() { return "M" + ums_num(StringLength(ums_map)) + "_" + ums_map + "_V9_"+ums_num(ums_version)+"_S"; }
 // Build the section name for one checkpoint.
 string ums_section(int n) { return ums_prefix() + ums_num(n); }
 // Read a field from the current bank section.

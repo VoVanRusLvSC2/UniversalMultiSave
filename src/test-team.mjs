@@ -25,7 +25,7 @@ for(const name of ['ums_header','ums_best','ums_seat','ums_teamMask','ums_mutual
  vm.runInNewContext('function '+name+'('+m[1].replace(/\w+ (\w+)/g,'$1')+') '+m[2].replace(/^    (int|string|bool|bank) /gm,'    let '),api);
 }
 function copy(rev,roster,shared=0){
- const s={rev,map:'Test',format:'8',version:'1',stage:'1',stamp:1,count:'1',Check:'ok',users:Object.keys(roster).length};
+ const s={rev,map:'Test',format:'9',version:'1',stage:'1',stamp:1,count:'1',Check:'ok',users:Object.keys(roster).length};
  for(const p of Object.keys(roster).map(Number)){
   s['active'+p]='1';s['user'+p]='1';s['id'+p]=roster[p];
   // Enemy slot 3 has only a one-way alliance with slot 4.
@@ -60,6 +60,8 @@ const restored={};
 Object.assign(api,{
   c_gameCatalogUpgrade:1,c_playerTypeComputer:3,PlayerType:p=>live[p]?1:0,c_allianceIdPower:10,CatalogEntryCount:()=>0,
   BankValueSetFromText:(b,s,k,v)=>b[s][k]=v,ums_put:(k,v)=>api.ums_src.S[k]=v,
+  c_playerPropSuppliesLimit:6,ums_real:Number,ums_fix:String,PlayerGetPropertyFixed:(p,j)=>100*p+j,
+  PlayerModifyPropertyFixed:(p,j,op,v)=>restored[p+'_'+j]=v,
   PlayerGetPropertyInt:(p,j)=>100*p+j,
   PlayerModifyPropertyInt:(p,j,op,v)=>restored[p+'_'+j]=v,c_playerPropOperSetTo:1,
   PlayerGetAlliance:(p,a,j)=>a===0?p!==3:a===2&&p===4&&j!==3

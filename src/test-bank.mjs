@@ -1,4 +1,4 @@
-// Exercise format 8 unit records using the actual Galaxy readers.
+// Exercise format 9 unit records using the actual Galaxy readers.
 import fs from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
@@ -36,6 +36,16 @@ assert.equal(new Set(ids.flatMap(n=>['A','B'].map(b=>api.ums_bankFile(n,b)))).si
 console.log('PASS isolated file pairs and escaped 0X map IDs');
 const base='Marine 1 4 5 0 0 0 45 0 0 0 0 0 0 0 -1 45 0 0';
 const detail='39 0 0 0 0 0 0 0';
+// Exercise the real record packer, independent of SC2's disk and network limits.
+for(const n of [500,1000,2000,4000]){
+ api.ums_size=n;
+ api.ums_sec='stress'+n; db[api.ums_sec]={};
+ for(let i=1;i<=n;i++)api.ums_packUnit(String(i),base+'|'+i+' Marine_1_4 5|'+detail+'|0|0');
+ for(let i=1;i<=n;i++)assert.equal(api.ums_unitField(String(i),1),i+' Marine_1_4 5');
+ assert.equal(api.ums_writeFailed,false);
+ console.log('PASS simulated record roundtrip',n);
+}
+api.ums_sec='work';api.ums_size=806;
 for(let i=1;i<=806;i++){
  api.ums_packUnit(String(i),base+'|'+i+' Marine_1_4 5|'+detail+'|0|0');
 }
@@ -92,7 +102,7 @@ function write(n,value){
  for(const p of players)api.ums_target[p]=api.ums_destination(p,n);
  api.ums_sec=api.ums_section(n);
  api.ums_src=api.ums_banks[api.ums_target[1]];
- api.ums_src[api.ums_sec]={format:'8',version:'1',map:'demo',count:'1',stage:String(n),
+ api.ums_src[api.ums_sec]={format:'9',version:'1',map:'demo',count:'1',stage:String(n),
     rev:String(++api.ums_revision),stamp:'10',Check:value,payload:value};
  return api.ums_publish(api.ums_sec);
 }

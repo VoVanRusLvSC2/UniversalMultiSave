@@ -90,10 +90,12 @@ void ums_players(bool save) {
             }
             j=0;
             while (j<=3) {
-                if (save) { ums_put("res"+k+ums_num(j),ums_num(PlayerGetPropertyInt(p,j))); }
-                else { PlayerModifyPropertyInt(ums_dest[p],j,c_playerPropOperSetTo,ums_int("res"+k+ums_num(j))); }
+                if (save) { ums_put("res"+k+ums_num(j),ums_fix(PlayerGetPropertyFixed(p,j))); }
+                else { PlayerModifyPropertyFixed(ums_dest[p],j,c_playerPropOperSetTo,ums_real(ums_get("res"+k+ums_num(j)))); }
                 j+=1;
             }
+            if (save) { ums_put("supply"+k,ums_num(PlayerGetPropertyInt(p,c_playerPropSuppliesLimit))); }
+            else { PlayerModifyPropertyInt(ums_dest[p],c_playerPropSuppliesLimit,c_playerPropOperSetTo,ums_int("supply"+k)); }
             j=1;
             row="";
             while (j<c_maxPlayers) {
@@ -468,6 +470,8 @@ void ums_checkBuffs(unit u,string key) {
         s=ums_buffRecord(key,j);
         id=StringWord(s,1);
         caster=ums_ref(ums_i(s,3));
+        // Linked auras may have added a stack while restoring another source.
+        if (ums_precision==2 && UnitBehaviorCount(u,id)>ums_i(s,2)) { UnitBehaviorRemove(u,id,UnitBehaviorCount(u,id)-ums_i(s,2)); }
         ums_buffs+=1;
         if (UnitBehaviorCount(u,id)==ums_i(s,2) && UnitBehaviorEnabled(u,id)==(ums_i(s,6)==1) && (caster==null || caster==UnitBehaviorEffectUnit(u,id,c_effectUnitCaster,0))) { ums_buffOK+=1; }
         j+=1;

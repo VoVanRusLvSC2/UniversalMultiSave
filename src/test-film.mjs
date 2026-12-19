@@ -96,3 +96,13 @@ api.UMS_FilmStop(api.ufId[2]);
 api.UMS_FilmSave();
 assert.equal(bank.Film21Mask,0);
 console.log('PASS parallel scenes, paused seek, viewers, filters, bookmark, five overlay restores, stale callbacks and skip');
+
+const ranges=[];
+api.CutscenePlayCutsceneRangeOverTime=(id,a,b,t)=>ranges.push([a,b,t]);
+const clip=api.UMS_FilmCreateNoPosition('range',api.PlayerGroupAll(),true);
+api.UMS_FilmPlayCutsceneRangeOverTime(clip,'Arrival','Launch',11);
+api.UMS_FilmPause(clip);
+api.UMS_FilmSave();api.UMS_FilmRestore();api.UMS_FilmResume(false,true);
+assert.deepEqual(ranges,[['Arrival','Launch',11],['Arrival','Launch',11]]);
+assert.equal(movies[api.ufId[1]].playing,false);
+console.log('PASS timed bookmark range restored once and paused');

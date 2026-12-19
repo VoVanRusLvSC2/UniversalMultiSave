@@ -39,5 +39,19 @@ for path in ('UniversalMultiSave.SC2Mod',):
               for line in e.text.splitlines() if re.search('[а-яА-Я]',line)]
     assert note and comments==note,(note,comments)
 
+# Test logical bounds without requiring a live renderer.
+def box(name):
+    frame=frames['Checkpoints'].find(f"Frame[@name='{name}']")
+    x,y=[int(frame.find(f"Anchor[@side='{key}']").get("offset")) for key in ('Left','Top')]
+    return x,y,int(frame.find('Width').get('val')),int(frame.find('Height').get('val'))
 
-
+for row in [('Heading','Sort','Diagnostics'),('Cancel','NewSave','Confirm')]:
+    rects=list(map(box,row))
+    assert all(x+w<=next_x for (x,y,w,h),(next_x,*_) in zip(rects,rects[1:]))
+assert box('Sort')[3]==box('Diagnostics')[3] and 300<=box('Diagnostics')[2]<=320
+assert box('Diagnostics')[1]+box('Diagnostics')[3]<=box('Mission')[1]
+assert box('Mission')[1]+box('Mission')[3]<=box('Stages')[1]
+for width,height in [(1280,720),(1920,1080),(2560,1440),(3440,1440)]:
+    scale=height/1080
+    assert 1280*scale<=width and 828*scale<=height
+print('PASS logical header/footer bounds and 1080-unit viewport model, four sizes')

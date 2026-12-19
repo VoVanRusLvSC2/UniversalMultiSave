@@ -202,6 +202,17 @@ void ums_showReport(int p,bool details) {
             t="Save   "+FixedToString(ums_saveSeconds,2)+" s    Load   "+FixedToString(ums_loadSeconds,2)+" s";
         }
     }
+    if (ums_tab[p]==1 && details) {
+        s="Expanded / restore diagnostics<n/>";
+        if (DataTableValueExists(true,"UMS.CatalogReport")) { s+="<n/>"+DataTableGetString(true,"UMS.CatalogReport"); }
+        if (DataTableValueExists(true,"UMS.UIReport")) { s+="<n/>"+DataTableGetString(true,"UMS.UIReport"); }
+        s+="<n/>Tracked UI only: color, tooltip, visible, enabled, size";
+        if (DataTableValueExists(true,"UMS.VisualReport")) { s+="<n/>"+DataTableGetString(true,"UMS.VisualReport"); }
+        if (DataTableValueExists(true,"UMS.WaitReport")) { s+="<n/>"+DataTableGetString(true,"UMS.WaitReport"); }
+        if (DataTableValueExists(true,"UMS.Restarts")) { s+="<n/>"+DataTableGetString(true,"UMS.Restarts"); }
+        s+="<n/>Missing unit references   "+ums_num(ums_badReferences);
+        t="Applied commands lack readback. Scene cursors are estimated.";
+    }
     if (ums_integrity) { t+="<n/><c val=70E5B1>Checkpoint checksum passed</c>"; }
     if (ums_lastRecovery!="") { t+="<n/><c val=FF8068>"+ums_lastRecovery+"</c>"; }
     ums_caption(ums_reportBody,pg,StringToText(s));

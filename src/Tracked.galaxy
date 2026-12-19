@@ -38,6 +38,114 @@ void UMSX_Observe(string key,string token) {
     uxKey[i]=key;
     uxValue[i]=token;
 }
+
+// Keep the first map value and last successful result, never a list of modifiers.
+int uxFields;
+int[1024] uxCatalog;
+int[1024] uxOwner;
+string[1024] uxEntry;
+string[1024] uxPath;
+string[1024] uxOriginal;
+
+// Catalog references use a negative catalog as a discriminator.
+string UMSX_Field(int cat,string entry,string path,int owner) {
+    if (cat<0) { return CatalogReferenceGet(entry,owner); }
+    return CatalogFieldValueGet(cat,entry,path,owner);
+}
+// A mutation is registered only after the native accepted it.
+void UMSX_Changed(int cat,string entry,string path,int owner,string before) {
+    int i=0;
+    while (i<uxFields) {
+        if (uxCatalog[i]==cat && uxEntry[i]==entry && uxPath[i]==path && uxOwner[i]==owner) { return; }
+        i+=1;
+    }
+    if (i>=1024) { uxSkipped+=1; return; }
+    uxCatalog[i]=cat;
+    uxEntry[i]=entry;
+    uxPath[i]=path;
+    uxOwner[i]=owner;
+    uxOriginal[i]=before;
+    uxFields+=1;
+}
+// Preserve the native return value, including failed writes.
+bool UMSX_CatalogReferenceSet(string entry,int owner,string value) {
+    string before=UMSX_Field(-1,entry,"",owner);
+    bool success=CatalogReferenceSet(entry,owner,value);
+    if (success) { UMSX_Changed(-1,entry,"",owner,before); }
+    return success;
+}
+// Preserve the native return value, including failed writes.
+bool UMSX_CatalogReferenceModify(string entry,int owner,string value,int operation) {
+    string before=UMSX_Field(-1,entry,"",owner);
+    bool success=CatalogReferenceModify(entry,owner,value,operation);
+    if (success) { UMSX_Changed(-1,entry,"",owner,before); }
+    return success;
+}
+// Preserve the native return value, including failed writes.
+bool UMSX_CatalogFieldValueSet(int cat,string entry,string path,int owner,string value) {
+    string before=UMSX_Field(cat,entry,path,owner);
+    bool success=CatalogFieldValueSet(cat,entry,path,owner,value);
+    if (success) { UMSX_Changed(cat,entry,path,owner,before); }
+    return success;
+}
+// Preserve the native return value, including failed writes.
+bool UMSX_CatalogFieldValueModify(int cat,string entry,string path,int owner,string value,int operation) {
+    string before=UMSX_Field(cat,entry,path,owner);
+    bool success=CatalogFieldValueModify(cat,entry,path,owner,value,operation);
+    if (success) { UMSX_Changed(cat,entry,path,owner,before); }
+    return success;
+}
+
+// Read back the live value at checkpoint time, including a return to zero.
+void UMSX_SaveFields() {
+    int i=0;
+    string k;
+    UMS_SaveInt("XC",uxFields);
+    while (i<uxFields) {
+        k="XC"+IntToString(i);
+        UMS_SaveInt(k+"C",uxCatalog[i]);
+        UMS_SaveInt(k+"P",uxOwner[i]);
+        UMS_SaveString(k+"E",uxEntry[i]);
+        UMS_SaveString(k+"F",uxPath[i]);
+        UMS_SaveString(k+"V",UMSX_Field(uxCatalog[i],uxEntry[i],uxPath[i],uxOwner[i]));
+        i+=1;
+    }
+}
+// Revert changes made after the checkpoint, then install absolute values.
+void UMSX_LoadFields() {
+    int i=uxFields-1;
+    int n=UMS_LoadInt("XC");
+    int owner;
+    int cat;
+    int passed=0;
+    string k;
+    string entry;
+    string path;
+    string value;
+    if (n<0 || n>1024) { uxSkipped+=1; return; }
+    while (i>=0) {
+        if (uxCatalog[i]<0) { CatalogReferenceSet(uxEntry[i],uxOwner[i],uxOriginal[i]); }
+        else { CatalogFieldValueSet(uxCatalog[i],uxEntry[i],uxPath[i],uxOwner[i],uxOriginal[i]); }
+        i-=1;
+    }
+    uxFields=0;
+    i=0;
+    while (i<n) {
+        k="XC"+IntToString(i);
+        cat=UMS_LoadInt(k+"C");
+        owner=UMS_LoadInt(k+"P");
+        if (owner>0 && owner<c_maxPlayers) { owner=UMS_GetMappedPlayer(owner); }
+        entry=UMS_LoadString(k+"E");
+        path=UMS_LoadString(k+"F");
+        value=UMS_LoadString(k+"V");
+        if (cat<0) { UMSX_CatalogReferenceSet(entry,owner,value); }
+        else { UMSX_CatalogFieldValueSet(cat,entry,path,owner,value); }
+        if (UMSX_Field(cat,entry,path,owner)==value) { passed+=1; }
+        i+=1;
+    }
+    DataTableSetString(true,"UMS.CatalogReport","Catalog verified  "+IntToString(passed)+" / "+IntToString(n)+"    Failed  "+IntToString(n-passed));
+}
+
 // Only the generated map knows which constant call corresponds to a token.
 // The bank cannot inject Galaxy source or an arbitrary actor message.
 void UMSX_SavePresentation() {
@@ -196,6 +304,140 @@ void UMSX_RemoveItem(int id,playergroup audience,int index) {
     }
 }
 // Restore the list before selection. Only use type-specific property getters.
+// Keep template bindings out of the ordinary property reader.
+int UMSX_DialogControlHookupStandard(int kind,string path) {
+    int id=DialogControlHookupStandard(kind,path);
+    if (id>0) { DataTableSetString(true,"UMS.xml."+IntToString(id),path); }
+    return id;
+}
+// Keep template bindings out of the ordinary property reader.
+int UMSX_DialogControlHookup(int panel,int kind,string path) {
+    int id=DialogControlHookup(panel,kind,path);
+    if (id>0) { DataTableSetString(true,"UMS.xml."+IntToString(id),path); }
+    return id;
+}
+// Keep template bindings out of the ordinary property reader.
+int UMSX_DialogControlCreateFromTemplate(int panel,int kind,string path) {
+    int id=DialogControlCreateFromTemplate(panel,kind,path);
+    if (id>0) { DataTableSetString(true,"UMS.xml."+IntToString(id),path); }
+    return id;
+}
+// Mirror Visible per recipient without querying an unsupported property.
+void UMSX_DialogControlSetVisible(int id,playergroup pg,bool value) {
+    int p=1;
+    string k;
+    if (id<=0) { uxSkipped+=1; return; }
+    DialogControlSetVisible(id,pg,value);
+    while (p<c_maxPlayers) {
+        if (PlayerGroupHasPlayer(pg,p)) {
+            k="UMS.ui."+IntToString(id)+"."+IntToString(p);
+            DataTableSetBool(true,k+"V",value);
+        }
+        p+=1;
+    }
+}
+// Mirror Enabled per recipient without querying an unsupported property.
+void UMSX_DialogControlSetEnabled(int id,playergroup pg,bool value) {
+    int p=1;
+    string k;
+    if (id<=0) { uxSkipped+=1; return; }
+    DialogControlSetEnabled(id,pg,value);
+    while (p<c_maxPlayers) {
+        if (PlayerGroupHasPlayer(pg,p)) {
+            k="UMS.ui."+IntToString(id)+"."+IntToString(p);
+            DataTableSetBool(true,k+"E",value);
+        }
+        p+=1;
+    }
+}
+// Mirror Size per recipient without querying an unsupported property.
+void UMSX_DialogControlSetSize(int id,playergroup pg,int w,int h) {
+    int p=1;
+    string k;
+    if (id<=0) { uxSkipped+=1; return; }
+    DialogControlSetSize(id,pg,w,h);
+    while (p<c_maxPlayers) {
+        if (PlayerGroupHasPlayer(pg,p)) {
+            k="UMS.ui."+IntToString(id)+"."+IntToString(p);
+            DataTableSetInt(true,k+"W",w);
+            DataTableSetInt(true,k+"H",h);
+        }
+        p+=1;
+    }
+}
+// Mirror Color per recipient without querying an unsupported property.
+void UMSX_DialogControlSetPropertyAsColor(int id,int property,playergroup pg,color value) {
+    int p=1;
+    string k;
+    if (id<=0) { uxSkipped+=1; return; }
+    DialogControlSetPropertyAsColor(id,property,pg,value);
+    if (property!=c_triggerControlPropertyColor) { return; }
+    while (p<c_maxPlayers) {
+        if (PlayerGroupHasPlayer(pg,p)) {
+            k="UMS.ui."+IntToString(id)+"."+IntToString(p);
+            DataTableSetColor(true,k+"C",value);
+        }
+        p+=1;
+    }
+}
+// Mirror Tooltip per recipient without querying an unsupported property.
+void UMSX_DialogControlSetPropertyAsText(int id,int property,playergroup pg,text value) {
+    int p=1;
+    string k;
+    if (id<=0) { uxSkipped+=1; return; }
+    DialogControlSetPropertyAsText(id,property,pg,value);
+    if (property!=c_triggerControlPropertyTooltip) { return; }
+    while (p<c_maxPlayers) {
+        if (PlayerGroupHasPlayer(pg,p)) {
+            k="UMS.ui."+IntToString(id)+"."+IntToString(p);
+            DataTableSetText(true,k+"T",value);
+        }
+        p+=1;
+    }
+}
+
+int uxUnknown;
+// A missing write is distinct from false, zero or an empty tooltip.
+void UMSX_State(string k,int id,int p,playergroup pg,bool save) {
+    string m="UMS.ui."+IntToString(id)+"."+IntToString(p);
+    if (save) {
+        if (DataTableValueExists(true,m+"V")) {
+            UMS_SaveBool(k+"HasV",true);
+            UMS_SaveBool(k+"V",DataTableGetBool(true,m+"V"));
+        }
+        else { uxUnknown+=1; }
+        if (DataTableValueExists(true,m+"E")) {
+            UMS_SaveBool(k+"HasE",true);
+            UMS_SaveBool(k+"E",DataTableGetBool(true,m+"E"));
+        }
+        else { uxUnknown+=1; }
+        if (DataTableValueExists(true,m+"W")) {
+            UMS_SaveBool(k+"HasW",true);
+            UMS_SaveInt(k+"W",DataTableGetInt(true,m+"W"));
+            UMS_SaveInt(k+"H",DataTableGetInt(true,m+"H"));
+        }
+        else { uxUnknown+=1; }
+        if (DataTableValueExists(true,m+"C")) {
+            UMS_SaveBool(k+"HasC",true);
+            UMS_SaveColor(k+"C",DataTableGetColor(true,m+"C"));
+        }
+        else { uxUnknown+=1; }
+        if (DataTableValueExists(true,m+"T")) {
+            UMS_SaveBool(k+"HasT",true);
+            UMS_SaveText(k+"T",DataTableGetText(true,m+"T"));
+        }
+        else { uxUnknown+=1; }
+    }
+    else {
+        if (UMS_LoadBool(k+"HasV")) { UMSX_DialogControlSetVisible(id,pg,UMS_LoadBool(k+"V")); }
+        if (UMS_LoadBool(k+"HasE")) { UMSX_DialogControlSetEnabled(id,pg,UMS_LoadBool(k+"E")); }
+        if (UMS_LoadBool(k+"HasW")) { UMSX_DialogControlSetSize(id,pg,UMS_LoadInt(k+"W"),UMS_LoadInt(k+"H")); }
+        if (UMS_LoadBool(k+"HasC")) { UMSX_DialogControlSetPropertyAsColor(id,c_triggerControlPropertyColor,pg,UMS_LoadColor(k+"C")); }
+        if (UMS_LoadBool(k+"HasT")) { UMSX_DialogControlSetPropertyAsText(id,c_triggerControlPropertyTooltip,pg,UMS_LoadText(k+"T")); }
+    }
+}
+
+// Replay only properties belonging to the original control kind.
 void UMSX_Control(string key,int id,bool save) {
     int p=1;
     int q;
@@ -222,10 +464,7 @@ void UMSX_Control(string key,int id,bool save) {
                     UMS_SaveBool(k+"F",true);
                     UMS_SaveReal(k+"F",DataTableGetFixed(true,fade));
                 }
-                if (t==c_triggerControlTypeButton || t==c_triggerControlTypeLabel) {
-                    UMS_SaveText(k+"Tip",DialogControlGetPropertyAsText(id,c_triggerControlPropertyTooltip,p));
-                    UMS_SaveColor(k,DialogControlGetPropertyAsColor(id,c_triggerControlPropertyColor,p));
-                }
+                UMSX_State(k,id,q,pg,true);
                 if (t==c_triggerControlTypeListBox || t==c_triggerControlTypePulldown) {
                     n=DialogControlGetItemCount(id,p);
                     if (n==0 || (DataTableValueExists(true,list) && DataTableGetInt(true,list)==n)) {
@@ -240,10 +479,7 @@ void UMSX_Control(string key,int id,bool save) {
             }
             else if (UMS_LoadInt(k+"Type")==t+1) {
                 if (UMS_LoadBool(k+"F")) { UMSX_Fade(id,pg,0.0,UMS_LoadReal(k+"F")); }
-                if (t==c_triggerControlTypeButton || t==c_triggerControlTypeLabel) {
-                    DialogControlSetPropertyAsText(id,c_triggerControlPropertyTooltip,pg,UMS_LoadText(k+"Tip"));
-                    DialogControlSetPropertyAsColor(id,c_triggerControlPropertyColor,pg,UMS_LoadColor(k));
-                }
+                UMSX_State(k,id,q,pg,false);
                 n=UMS_LoadInt(k+"List")-1;
                 if (n>=0 && n<=4096 && (t==c_triggerControlTypeListBox || t==c_triggerControlTypePulldown)) {
                     UMSX_RemoveAllItems(id,pg);
@@ -257,4 +493,30 @@ void UMSX_Control(string key,int id,bool save) {
         }
         p+=1;
     }
+}
+
+// Defer only replaceable subtitles, never chat or error notifications.
+void UMSX_UIDisplayMessage(playergroup audience,int area,text message) {
+    int p=1;
+    string key;
+    if (area!=c_messageAreaSubtitle) { UIDisplayMessage(audience,area,message); return; }
+    while (p<c_maxPlayers) {
+        if (PlayerGroupHasPlayer(audience,p)) {
+            key="UMS.browser."+IntToString(p);
+            if (DataTableValueExists(true,key) && DataTableGetBool(true,key)) { DataTableSetText(true,key+"Text",message); }
+            else { UIDisplayMessage(PlayerGroupSingle(p),area,message); }
+        }
+        p+=1;
+    }
+}
+// Capture unknown writes separately from successfully observed properties.
+void UMSX_SaveCoverage() {
+    UMS_SaveInt("XUnknown",uxUnknown);
+    uxUnknown=0;
+    UMSX_SaveFields();
+}
+// Publish diagnostics after the bank reader has mapped the saved roster.
+void UMSX_LoadCoverage() {
+    UMSX_LoadFields();
+    DataTableSetString(true,"UMS.UIReport","Unsupported UI properties  "+IntToString(UMS_LoadInt("XUnknown"))+"  (unobserved writes)");
 }
