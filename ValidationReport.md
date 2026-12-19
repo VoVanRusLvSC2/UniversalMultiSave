@@ -4,6 +4,7 @@
 
 - SC2EditorMCP exported the mod, demo and separate local KSP 3 test archives. Campaign assets are excluded from the public repository.
 - Native SC2 Editor save, reopen and compilation passed for the mod. The source comparison matched all 342 GUI bodies. The layout audit checked 29 hookups.
+- The native editor opened the final KSP 3 Offline archive and compiled the GUI map root successfully. Its generated Galaxy includes 60 wait workers and their calls. A regression test checks that converted cinematic actions retain their If/Else branch. Both repacked archives reopened in SC2EditorMCP and all 153 files in each matched their input hashes. The Battle.net variant was not compiled independently.
 - The KSP 3 offline script passed Talv with zero errors and zero warnings. Talv still reports 485 hints, largely unused generated variables. The Battle.net variant has identical MapScript.galaxy bytes and requires the external KSP dependency.
 - The two test maps use a new map ID to isolate their checkpoint list. Old banks are not migrated or erased.
 - The binder converted 189 game-time waits across 60 triggers. It left three waits in triggers with a timer event or blocking cinematic and two waits in a helper function native. Five recognized campaign playback calls now use a map-owned overlay without campaign telemetry.
