@@ -107,7 +107,7 @@ void ums_showReport(int p,bool details) {
         s+="<c val=F5C96D>Missiles relaunched    "+ums_num(ums_launched)+" / "+ums_num(ums_lastFlights)+"<n/>Decorations applied    "+ums_num(ums_decorDone)+"</c>";
         t="Reused   "+ums_num(ums_reused)+"      Recreated   "+ums_num(ums_created)+"      Scenario   PARTIAL";
         if (details) {
-            s="Observed data table entries    "+ums_num(ums_lastTable)+"<n/>Unsupported entries    "+ums_num(ums_lastSkipped)+"<n/>Production commands issued    "+ums_num(ums_attempted)+"<n/><n/>Save    "+FixedToString(ums_saveSeconds,2)+" s      Load    "+FixedToString(ums_loadSeconds,2)+" s<n/>Load excludes voting time.<n/><n/>Actor messages and projectile impacts cannot be verified.<n/>Unbound globals, AI and unmanaged waits may continue.";
+            s="Observed data table entries    "+ums_num(ums_lastTable)+"<n/>Unsupported entries    "+ums_num(ums_lastSkipped)+"<n/>Production commands issued    "+ums_num(ums_attempted)+"<n/>Shared slots    "+ums_num(ums_lastShared)+"    Copies skipped    "+ums_num(ums_lastSkippedCopies)+"<n/>Save    "+FixedToString(ums_saveSeconds,2)+" s      Load    "+FixedToString(ums_loadSeconds,2)+" s<n/>Load excludes voting time.<n/><n/>Actor messages and projectile impacts cannot be verified.<n/>Unbound globals, AI and unmanaged waits may continue.";
         }
     }
     DialogControlSetVisible(ums_reportMore,pg,ums_tab[p]==0);

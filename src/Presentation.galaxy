@@ -34,7 +34,7 @@ void ums_panelIO(int id,string key,bool save) {
             if (visible) { mask=mask | (1 << p); }
             p+=1;
         }
-        ums_put(key,ums_num(mask)+" "+ums_bit(DialogIsEnabled(id))+" "+ums_num(DialogGetWidth(id))+" "+ums_num(DialogGetHeight(id))+" "+ums_num(DialogGetAnchor(id))+" "+ums_num(DialogGetOffsetX(id))+" "+ums_num(DialogGetOffsetY(id))+" "+ums_fix(DialogGetTransparency(id)));
+        ums_put(key,ums_num(mask)+" "+ums_bit(DialogIsEnabled(id))+" "+ums_num(DialogGetWidth(id))+" "+ums_num(DialogGetHeight(id))+" "+ums_num(DialogGetAnchor(id))+" "+ums_num(DialogGetOffsetX(id))+" "+ums_num(DialogGetOffsetY(id))+" "+ums_fix(DialogGetTransparency(id))+" "+ums_bit(DialogIsImageVisible(id))+" "+ums_num(DialogGetRelativeAnchor(id)));
         ums_put("img"+key,DialogGetImage(id));
         BankValueSetFromText(ums_src,ums_sec,"NameUI"+key,DialogGetTitle(id));
     }
@@ -46,9 +46,15 @@ void ums_panelIO(int id,string key,bool save) {
         DialogSetTitle(id,BankValueGetAsText(ums_src,ums_sec,"NameUI"+key));
         DialogSetImage(id,ums_get("img"+key));
         DialogSetTransparency(id,ums_f(s,8));
-        if (!DialogIsFullscreen(id) && DialogGetRelativeDialog(id)<=0) {
+        if (StringWord(s,9)!="") { DialogSetImageVisible(id,ums_i(s,9)==1); }
+        if (!DialogIsFullscreen(id)) {
             DialogSetSize(id,ums_i(s,3),ums_i(s,4));
-            DialogSetPosition(id,ums_i(s,5),ums_i(s,6),ums_i(s,7));
+            if (DialogGetRelativeDialog(id)<=0) {
+                DialogSetPosition(id,ums_i(s,5),ums_i(s,6),ums_i(s,7));
+            }
+            else if (StringWord(s,10)!="") {
+                DialogSetPositionRelative(id,ums_i(s,5),DialogGetRelativeDialog(id),ums_i(s,10),ums_i(s,6),ums_i(s,7));
+            }
         }
         while (p<c_maxPlayers) {
             visible=(ums_i(s,1) & (1 << p))!=0;
@@ -77,7 +83,7 @@ void ums_controlIO(int id,string key,bool save) {
         pg=PlayerGroupSingle(q);
         k=key+"_"+ums_num(p);
         if (save && ums_human(p)) {
-            s=ums_bit(DialogControlIsVisible(id,p))+" "+ums_bit(DialogControlIsEnabled(id,p))+" "+"0 0"+" "+ums_num(DialogControlGetAnchor(id,p))+" "+ums_num(DialogControlGetOffsetX(id,p))+" "+ums_num(DialogControlGetOffsetY(id,p));
+            s=ums_bit(DialogControlIsVisible(id,p))+" "+ums_bit(DialogControlIsEnabled(id,p))+" " +ums_num(DialogControlGetWidth(id,p))+" "+ums_num(DialogControlGetHeight(id,p))+" "+ums_num(DialogControlGetAnchor(id,p))+" "+ums_num(DialogControlGetOffsetX(id,p))+" "+ums_num(DialogControlGetOffsetY(id,p));
             if (t==c_triggerControlTypeButton || t==c_triggerControlTypeLabel || t==c_triggerControlTypeEditBox) { BankValueSetFromText(ums_src,ums_sec,"NameUI"+k,DialogControlGetPropertyAsText(id,c_triggerControlPropertyText,p)); }
             if (t==c_triggerControlTypeImage) { ums_put("img"+k,DialogControlGetPropertyAsString(id,c_triggerControlPropertyImage,p)); }
             if (t==c_triggerControlTypeSlider || t==c_triggerControlTypeProgressBar) { s+=" "+ums_fix(DialogControlGetPropertyAsFixed(id,c_triggerControlPropertyValue,p)); }
@@ -90,9 +96,13 @@ void ums_controlIO(int id,string key,bool save) {
             if (t==c_triggerControlTypeCheckBox && StringWord(s,8)!="") { DialogControlSetPropertyAsBool(id,c_triggerControlPropertyChecked,pg,ums_i(s,8)==1); }
             DialogControlSetVisible(id,pg,ums_i(s,1)==1);
             DialogControlSetEnabled(id,pg,ums_i(s,2)==1);
-            if (DialogControlGetRelativeControl(id,q)<=0 && !DialogControlIsFullDialog(id,q)) {
-                // Width and height are layout-owned on some frames (properties 14 and 15).
-                DialogControlSetPosition(id,pg,ums_i(s,5),ums_i(s,6),ums_i(s,7));
+            // Keep the live parent. Never serialize its temporary control ID.
+            if (!DialogControlIsFullDialog(id,q)) {
+                if (ums_i(s,3)>0 && ums_i(s,4)>0) { DialogControlSetSize(id,pg,ums_i(s,3),ums_i(s,4)); }
+                if (DialogControlGetRelativeControl(id,q)>0) {
+                    DialogControlSetPositionRelative(id,pg,ums_i(s,5),DialogControlGetRelativeControl(id,q),DialogControlGetRelativeAnchor(id,q),ums_i(s,6),ums_i(s,7));
+                }
+                else { DialogControlSetPosition(id,pg,ums_i(s,5),ums_i(s,6),ums_i(s,7)); }
             }
             if (t==c_triggerControlTypeButton || t==c_triggerControlTypeLabel || t==c_triggerControlTypeEditBox) { DialogControlSetPropertyAsText(id,c_triggerControlPropertyText,pg,BankValueGetAsText(ums_src,ums_sec,"NameUI"+k)); }
             if (t==c_triggerControlTypeImage) { DialogControlSetPropertyAsString(id,c_triggerControlPropertyImage,pg,ums_get("img"+k)); }

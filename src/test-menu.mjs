@@ -45,6 +45,7 @@ console.log('PASS F10: occupied slots, personal sorting, proposal, cancel, busy 
 const bank=fs.readFileSync('Bank.galaxy','utf8');
 const lib=bank.slice(bank.indexOf('string ums_slot('),bank.indexOf('bool ums_valid('))+part('void ums_select(','void ums_installMenu(');
 const rows=[],idx={};
+api.ums_preview=n=>api.ums_best(n,0);
 Object.assign(api,{
  ums_pending:false,ums_mode:1,ums_exit:false,ums_map:'Mission',ums_version:1,ums_total:0,
  ums_banks:{1:{SYSTEM:{}},4:{},15:{},17:{},20:{},31:{}},BankKeyCount:(b,s)=>Object.keys(b[s]).length,ums_prefix:()=>api.ums_map+'_V6_1_S',ums_section:i=>api.ums_prefix()+i,

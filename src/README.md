@@ -1,4 +1,4 @@
-# Universal Multi Save 0.19
+# Universal Multi Save 0.20
 
 ## 01. Standalone checkpoints
 One GUI action enables world checkpoints for the active human players.
@@ -41,7 +41,14 @@ References to dead or recreated units in private map variables can be stale.
 ## 07. Multiplayer
 The default vote requires a majority. A tie does not load.
 The default roster policy asks for confirmation when a player changes.
-Each participant stores a copy in UniversalMultiSave.SC2Bank.
+A missing player keeps the original slot, resources and army.
+Only mutual allies in the checkpoint receive control of that army.
+The empty slot must stay free. Strict mode rejects roster changes.
+A corrupt or incompatible copy is skipped before the vote.
+Details in Restore Report show shared slots and skipped copies.
+При игре втроём оставьте четвёртый слот свободным.
+Армия и ресурсы останутся у владельца. Управление получат союзники.
+При строгой проверке требуется прежний состав.
 Publisher and region boundaries still apply. Keep bank sizes small.
 Format 6 alternates UniversalMultiSave and UniversalMultiSaveB for each stage.
 Earlier sections are ignored. Both files need literal preloads for slots 1 through 15.
@@ -49,6 +56,7 @@ Use load_UMS once. Review skipped or partial fields in the optional adapter TSV.
 
 ## 08. World
 UMS captures supported player resources, alliances, objects and orders.
+Computer difficulty is restored where exposed. Private AI plans are unknown.
 The snapshot also includes selection, camera target, fog alpha and daylight.
 SetDecoration records visibility. Set scale, tint and animation after binding.
 RegisterDialog and RegisterControl accept live IDs. Pass zero before destruction.
@@ -72,6 +80,9 @@ Data Table timers restore pause only. RegisterTimerEx restores a known period.
 RegisterTimerWindow uses the timer key. Use DestroyObjective for owned goals.
 Session IDs from GetObjectId survive recreation in the same game.
 Use BeforeSave and WorldRestored for private variables and cross-session links.
+The optional Python adapter runs once on a map copy, never on a client.
+Expanded can resume supported waits, including simple nested helper calls.
+Check the generated report for unsupported triggers and event contexts.
 Ordinary GUI globals are separate. Optional hooks can handle private data.
 
 Use stable keys for optional GUI actions at map initialization.

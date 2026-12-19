@@ -27,6 +27,16 @@ string ums_sec;
 playergroup ums_users;
 int ums_lead;
 int[c_maxPlayers] ums_dest;
+// Candidate routing is private until a vote commits it.
+int[c_maxPlayers] ums_route;
+bool[c_maxPlayers] ums_shared;
+int[c_maxPlayers] ums_originalControl;
+string[c_maxPlayers] ums_absentId;
+int ums_vacant;
+int ums_approvedTeam;
+int ums_fallbacks;
+int ums_lastSkippedCopies;
+int ums_lastShared;
 text ums_changes;
 bool ums_changed;
 trigger[16][64] ums_hooks;

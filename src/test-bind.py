@@ -190,3 +190,18 @@ register_banks(banks)
 assert len(banks)==31 and banks[0].get('Name')=='Campaign'
 assert {(b.get('Name'),int(b.get('Player'))) for b in banks[1:]}=={(n,i) for n in BANK_NAMES for i in PLAYER_SLOTS}
 print('PASS dual bank preloads for all eligible slots')
+
+# Keep the original GUI condition tree for a real-clock wait, guard only its return.
+from scenario_bind import guard_waits, helper_graph, flatten_calls
+root=ET.fromstring('''<T><Element Type="Trigger"><Action Type="FunctionCall" Id="A"/></Element>
+<Element Type="FunctionCall" Id="A"><FunctionDef Library="Ntve" Id="00000242"/></Element></T>''')
+guarded,changed=guard_waits(root,root[0],'\n    Wait(4.0, c_timeReal);\n')
+assert changed==1 and 'UMSW_Guard(4.0, c_timeReal)' in guarded
+assert root[1].find('ScriptCode').text.strip()==guarded.strip()
+for body in ('    gf_Loop();\n    Wait(1.0, c_timeGame);',
+             '    return;\n    Wait(1.0, c_timeGame);'):
+    graph=helper_graph('void gf_Loop () {\n'+body+'\n}\n')
+    try: flatten_calls('// Actions\n    gf_Loop();',graph)
+    except ValueError: pass
+    else: raise AssertionError('unsafe helper was flattened')
+print('PASS GUI guard and refusal of recursive and early-return helpers')

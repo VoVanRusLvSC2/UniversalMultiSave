@@ -25,6 +25,15 @@ string libA55E0401_gv_ums_sec;
 playergroup libA55E0401_gv_ums_users;
 int libA55E0401_gv_ums_lead;
 int[16] libA55E0401_gv_ums_dest;
+int[16] libA55E0401_gv_ums_route;
+bool[16] libA55E0401_gv_ums_shared;
+int[16] libA55E0401_gv_ums_originalControl;
+string[16] libA55E0401_gv_ums_absentId;
+int libA55E0401_gv_ums_vacant;
+int libA55E0401_gv_ums_approvedTeam;
+int libA55E0401_gv_ums_fallbacks;
+int libA55E0401_gv_ums_lastSkippedCopies;
+int libA55E0401_gv_ums_lastShared;
 text libA55E0401_gv_ums_changes;
 bool libA55E0401_gv_ums_changed;
 trigger[16][64] libA55E0401_gv_ums_hooks;
@@ -551,8 +560,14 @@ bool libA55E0401_gf_GuiHeader (bank lp_b, string lp_sec, int lp_stage);
 void libA55E0401_gf_GuiCatalog ();
 int libA55E0401_gf_GuiBest (int lp_stage, int lp_skip);
 bool libA55E0401_gf_GuiValid (bool lp_verifyChecksum);
-bool libA55E0401_gf_GuiChoose (int lp_stage);
+bool libA55E0401_gf_GuiSeat (int lp_p);
+int libA55E0401_gf_GuiTeamMask ();
+bool libA55E0401_gf_GuiMutual (int lp_p, int lp_q);
 bool libA55E0401_gf_GuiMatch ();
+int libA55E0401_gf_GuiPreview (int lp_stage);
+bool libA55E0401_gf_GuiChoose (int lp_stage);
+void libA55E0401_gf_GuiCommitRoute ();
+void libA55E0401_gf_GuiShareSeats ();
 bool libA55E0401_gf_GuiCopy (bank lp_target, string lp_sec);
 bool libA55E0401_gf_GuiCapture (int lp_stage, string lp_title, string lp_description);
 int libA55E0401_gf_GuiDestination (int lp_player, int lp_stage);
@@ -1144,6 +1159,8 @@ void libA55E0401_gf_GuiOPEN (string lp_mapId, string lp_title, int lp_version) {
     libA55E0401_gf_GuiResetMissionTime();
     while ((lv_p < c_maxPlayers)) {
         libA55E0401_gv_ums_dest[lv_p] = lv_p;
+        libA55E0401_gv_ums_shared[lv_p] = false;
+        libA55E0401_gv_ums_absentId[lv_p] = "";
         if ((libA55E0401_gf_GuiHuman(lv_p) == true)) {
             libA55E0401_gv_ums_banks[lv_p] = BankLoad("UniversalMultiSave", lv_p);
             libA55E0401_gv_ums_banks[(lv_p + 16)] = BankLoad("UniversalMultiSaveB", lv_p);
@@ -2127,7 +2144,7 @@ void libA55E0401_gf_GuiRegisterDialogBuilder (string lp_key, trigger lp_builder)
 void libA55E0401_gf_GuiShowDiagnostics () {
     // Automatic Variable Declarations
     // Implementation
-    libA55E0401_gf_GuiMsg(StringToText(((((((((((((((("UMS 0.19  /  " + libA55E0401_gv_ums_title) + "<n/>Active players: ") + libA55E0401_gf_GuiNum(PlayerGroupCount(libA55E0401_gv_ums_users))) + "   •   Data table: ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_tableCount)) + "   •   Skipped: ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_tableSkipped)) + "<n/>Reused: ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_reused)) + "   •   Recreated: ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_created)) + "   •   Unsupported orders: ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_skippedOrders)) + "<n/>Unbound globals, unmanaged waits and private AI may continue.<n/>") + libA55E0401_gv_ums_lastRecovery)));
+    libA55E0401_gf_GuiMsg(StringToText(((((((((((((((("UMS 0.20  /  " + libA55E0401_gv_ums_title) + "<n/>Active players: ") + libA55E0401_gf_GuiNum(PlayerGroupCount(libA55E0401_gv_ums_users))) + "   •   Data table: ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_tableCount)) + "   •   Skipped: ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_tableSkipped)) + "<n/>Reused: ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_reused)) + "   •   Recreated: ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_created)) + "   •   Unsupported orders: ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_skippedOrders)) + "<n/>Unbound globals, unmanaged waits and private AI may continue.<n/>") + libA55E0401_gv_ums_lastRecovery)));
 }
 
 void libA55E0401_gf_GuiShowRestoreReport () {
@@ -6211,7 +6228,7 @@ void libA55E0401_gf_GuiPanelIO (int lp_id, string lp_key, bool lp_save) {
 
             lv_p = (lv_p + 1);
         }
-        libA55E0401_gf_GuiPut(lp_key, ((((((((((((((libA55E0401_gf_GuiNum(lv_mask) + " ") + libA55E0401_gf_GuiBit(DialogIsEnabled(lp_id))) + " ") + libA55E0401_gf_GuiNum(DialogGetWidth(lp_id))) + " ") + libA55E0401_gf_GuiNum(DialogGetHeight(lp_id))) + " ") + libA55E0401_gf_GuiNum(DialogGetAnchor(lp_id))) + " ") + libA55E0401_gf_GuiNum(DialogGetOffsetX(lp_id))) + " ") + libA55E0401_gf_GuiNum(DialogGetOffsetY(lp_id))) + " ") + libA55E0401_gf_GuiFix(DialogGetTransparency(lp_id))));
+        libA55E0401_gf_GuiPut(lp_key, ((((((((((((((((((libA55E0401_gf_GuiNum(lv_mask) + " ") + libA55E0401_gf_GuiBit(DialogIsEnabled(lp_id))) + " ") + libA55E0401_gf_GuiNum(DialogGetWidth(lp_id))) + " ") + libA55E0401_gf_GuiNum(DialogGetHeight(lp_id))) + " ") + libA55E0401_gf_GuiNum(DialogGetAnchor(lp_id))) + " ") + libA55E0401_gf_GuiNum(DialogGetOffsetX(lp_id))) + " ") + libA55E0401_gf_GuiNum(DialogGetOffsetY(lp_id))) + " ") + libA55E0401_gf_GuiFix(DialogGetTransparency(lp_id))) + " ") + libA55E0401_gf_GuiBit(DialogIsImageVisible(lp_id))) + " ") + libA55E0401_gf_GuiNum(DialogGetRelativeAnchor(lp_id))));
         libA55E0401_gf_GuiPut(("img" + lp_key), DialogGetImage(lp_id));
         BankValueSetFromText(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec, ("NameUI" + lp_key), DialogGetTitle(lp_id));
     }
@@ -6226,9 +6243,21 @@ void libA55E0401_gf_GuiPanelIO (int lp_id, string lp_key, bool lp_save) {
         DialogSetTitle(lp_id, BankValueGetAsText(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec, ("NameUI" + lp_key)));
         DialogSetImage(lp_id, libA55E0401_gf_GuiGet(("img" + lp_key)));
         DialogSetTransparency(lp_id, libA55E0401_gf_GuiF(lv_s, 8));
-        if ((((DialogIsFullscreen(lp_id) == false) && (DialogGetRelativeDialog(lp_id) <= 0)) == true)) {
+        if ((StringWord(lv_s, 9) != "")) {
+            DialogSetImageVisible(lp_id, (libA55E0401_gf_GuiI(lv_s, 9) == 1));
+        }
+
+        if (((DialogIsFullscreen(lp_id) == false) == true)) {
             DialogSetSize(lp_id, libA55E0401_gf_GuiI(lv_s, 3), libA55E0401_gf_GuiI(lv_s, 4));
-            DialogSetPosition(lp_id, libA55E0401_gf_GuiI(lv_s, 5), libA55E0401_gf_GuiI(lv_s, 6), libA55E0401_gf_GuiI(lv_s, 7));
+            if ((DialogGetRelativeDialog(lp_id) <= 0)) {
+                DialogSetPosition(lp_id, libA55E0401_gf_GuiI(lv_s, 5), libA55E0401_gf_GuiI(lv_s, 6), libA55E0401_gf_GuiI(lv_s, 7));
+            }
+            else {
+                if ((StringWord(lv_s, 10) != "")) {
+                    DialogSetPositionRelative(lp_id, libA55E0401_gf_GuiI(lv_s, 5), DialogGetRelativeDialog(lp_id), libA55E0401_gf_GuiI(lv_s, 10), libA55E0401_gf_GuiI(lv_s, 6), libA55E0401_gf_GuiI(lv_s, 7));
+                }
+
+            }
         }
 
         while ((lv_p < c_maxPlayers)) {
@@ -6280,7 +6309,7 @@ void libA55E0401_gf_GuiControlIO (int lp_id, string lp_key, bool lp_save) {
         lv_pg = PlayerGroupSingle(lv_q);
         lv_k = ((lp_key + "_") + libA55E0401_gf_GuiNum(lv_p));
         if (((lp_save && libA55E0401_gf_GuiHuman(lv_p)) == true)) {
-            lv_s = ((((((((((libA55E0401_gf_GuiBit(DialogControlIsVisible(lp_id, lv_p)) + " ") + libA55E0401_gf_GuiBit(DialogControlIsEnabled(lp_id, lv_p))) + " ") + "0 0") + " ") + libA55E0401_gf_GuiNum(DialogControlGetAnchor(lp_id, lv_p))) + " ") + libA55E0401_gf_GuiNum(DialogControlGetOffsetX(lp_id, lv_p))) + " ") + libA55E0401_gf_GuiNum(DialogControlGetOffsetY(lp_id, lv_p)));
+            lv_s = ((((((((((((libA55E0401_gf_GuiBit(DialogControlIsVisible(lp_id, lv_p)) + " ") + libA55E0401_gf_GuiBit(DialogControlIsEnabled(lp_id, lv_p))) + " ") + libA55E0401_gf_GuiNum(DialogControlGetWidth(lp_id, lv_p))) + " ") + libA55E0401_gf_GuiNum(DialogControlGetHeight(lp_id, lv_p))) + " ") + libA55E0401_gf_GuiNum(DialogControlGetAnchor(lp_id, lv_p))) + " ") + libA55E0401_gf_GuiNum(DialogControlGetOffsetX(lp_id, lv_p))) + " ") + libA55E0401_gf_GuiNum(DialogControlGetOffsetY(lp_id, lv_p)));
             if (((((lv_t == c_triggerControlTypeButton) || (lv_t == c_triggerControlTypeLabel)) || (lv_t == c_triggerControlTypeEditBox)) == true)) {
                 BankValueSetFromText(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec, ("NameUI" + lv_k), DialogControlGetPropertyAsText(lp_id, c_triggerControlPropertyText, lv_p));
             }
@@ -6312,8 +6341,17 @@ void libA55E0401_gf_GuiControlIO (int lp_id, string lp_key, bool lp_save) {
 
                 DialogControlSetVisible(lp_id, lv_pg, (libA55E0401_gf_GuiI(lv_s, 1) == 1));
                 DialogControlSetEnabled(lp_id, lv_pg, (libA55E0401_gf_GuiI(lv_s, 2) == 1));
-                if ((((DialogControlGetRelativeControl(lp_id, lv_q) <= 0) && (DialogControlIsFullDialog(lp_id, lv_q) == false)) == true)) {
-                    DialogControlSetPosition(lp_id, lv_pg, libA55E0401_gf_GuiI(lv_s, 5), libA55E0401_gf_GuiI(lv_s, 6), libA55E0401_gf_GuiI(lv_s, 7));
+                if (((DialogControlIsFullDialog(lp_id, lv_q) == false) == true)) {
+                    if ((((libA55E0401_gf_GuiI(lv_s, 3) > 0) && (libA55E0401_gf_GuiI(lv_s, 4) > 0)) == true)) {
+                        DialogControlSetSize(lp_id, lv_pg, libA55E0401_gf_GuiI(lv_s, 3), libA55E0401_gf_GuiI(lv_s, 4));
+                    }
+
+                    if ((DialogControlGetRelativeControl(lp_id, lv_q) > 0)) {
+                        DialogControlSetPositionRelative(lp_id, lv_pg, libA55E0401_gf_GuiI(lv_s, 5), DialogControlGetRelativeControl(lp_id, lv_q), DialogControlGetRelativeAnchor(lp_id, lv_q), libA55E0401_gf_GuiI(lv_s, 6), libA55E0401_gf_GuiI(lv_s, 7));
+                    }
+                    else {
+                        DialogControlSetPosition(lp_id, lv_pg, libA55E0401_gf_GuiI(lv_s, 5), libA55E0401_gf_GuiI(lv_s, 6), libA55E0401_gf_GuiI(lv_s, 7));
+                    }
                 }
 
                 if (((((lv_t == c_triggerControlTypeButton) || (lv_t == c_triggerControlTypeLabel)) || (lv_t == c_triggerControlTypeEditBox)) == true)) {
@@ -6573,7 +6611,7 @@ void libA55E0401_gf_GuiShowReport (int lp_p, bool lp_details) {
         lv_s = (lv_s + (((((("<c val=F5C96D>Missiles relaunched    " + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_launched)) + " / ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_lastFlights)) + "<n/>Decorations applied    ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_decorDone)) + "</c>"));
         lv_t = (((("Reused   " + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_reused)) + "      Recreated   ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_created)) + "      Scenario   PARTIAL");
         if ((lp_details == true)) {
-            lv_s = (((((((((("Observed data table entries    " + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_lastTable)) + "<n/>Unsupported entries    ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_lastSkipped)) + "<n/>Production commands issued    ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_attempted)) + "<n/><n/>Save    ") + FixedToString(libA55E0401_gv_ums_saveSeconds, 2)) + " s      Load    ") + FixedToString(libA55E0401_gv_ums_loadSeconds, 2)) + " s<n/>Load excludes voting time.<n/><n/>Actor messages and projectile impacts cannot be verified.<n/>Unbound globals, AI and unmanaged waits may continue.");
+            lv_s = (((((((((((((("Observed data table entries    " + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_lastTable)) + "<n/>Unsupported entries    ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_lastSkipped)) + "<n/>Production commands issued    ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_attempted)) + "<n/>Shared slots    ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_lastShared)) + "    Copies skipped    ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_lastSkippedCopies)) + "<n/>Save    ") + FixedToString(libA55E0401_gv_ums_saveSeconds, 2)) + " s      Load    ") + FixedToString(libA55E0401_gv_ums_loadSeconds, 2)) + " s<n/>Load excludes voting time.<n/><n/>Actor messages and projectile impacts cannot be verified.<n/>Unbound globals, AI and unmanaged waits may continue.");
         }
 
     }
@@ -7636,7 +7674,7 @@ void libA55E0401_gf_GuiPlayers (bool lp_save) {
     lv_p = 1;
     lv_n = CatalogEntryCount(c_gameCatalogUpgrade);
     while ((lv_p < c_maxPlayers)) {
-        if ((((lp_save && (PlayerStatus(lv_p) == c_playerStatusActive)) || ((lp_save == false) && (libA55E0401_gf_GuiInt(("active" + libA55E0401_gf_GuiNum(lv_p))) == 1))) == true)) {
+        if ((((lp_save && ((PlayerStatus(lv_p) == c_playerStatusActive) || libA55E0401_gv_ums_shared[lv_p])) || ((lp_save == false) && (libA55E0401_gf_GuiInt(("active" + libA55E0401_gf_GuiNum(lv_p))) == 1))) == true)) {
             lv_k = (libA55E0401_gf_GuiNum(lv_p) + "_");
             if ((lp_save == true)) {
                 libA55E0401_gf_GuiPut(("active" + libA55E0401_gf_GuiNum(lv_p)), "1");
@@ -7645,9 +7683,25 @@ void libA55E0401_gf_GuiPlayers (bool lp_save) {
                     libA55E0401_gf_GuiPut(("id" + libA55E0401_gf_GuiNum(lv_p)), PlayerHandle(lv_p));
                     BankValueSetFromText(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec, ("Name" + libA55E0401_gf_GuiNum(lv_p)), PlayerName(lv_p));
                 }
+                else {
+                    if ((libA55E0401_gv_ums_shared[lv_p] == true)) {
+                        libA55E0401_gf_GuiPut(("shared" + libA55E0401_gf_GuiNum(lv_p)), "1");
+                        libA55E0401_gf_GuiPut(("id" + libA55E0401_gf_GuiNum(lv_p)), libA55E0401_gv_ums_absentId[lv_p]);
+                    }
+                    else {
+                        if ((PlayerType(lv_p) == c_playerTypeComputer)) {
+                            libA55E0401_gf_GuiPut(("difficulty" + libA55E0401_gf_GuiNum(lv_p)), libA55E0401_gf_GuiNum(PlayerDifficulty(lv_p)));
+                        }
+
+                    }
+                }
+            }
+            else {
+                if ((((PlayerType(libA55E0401_gv_ums_dest[lv_p]) == c_playerTypeComputer) && BankKeyExists(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec, ("difficulty" + libA55E0401_gf_GuiNum(lv_p)))) == true)) {
+                    PlayerSetDifficulty(libA55E0401_gv_ums_dest[lv_p], libA55E0401_gf_GuiInt(("difficulty" + libA55E0401_gf_GuiNum(lv_p))));
+                }
 
             }
-
             lv_j = 0;
             while ((lv_j <= 3)) {
                 if ((lp_save == true)) {
@@ -7669,10 +7723,18 @@ void libA55E0401_gf_GuiPlayers (bool lp_save) {
                 lv_a = 0;
                 while ((((lv_a <= c_allianceIdPower) && (lv_j != lv_p)) == true)) {
                     if ((lp_save == true)) {
-                        if ((PlayerGetAlliance(lv_p, lv_a, lv_j) == true)) {
-                            lv_bits = UMSOpBitOr(lv_bits, UMSOpShiftLeft(1, lv_a));
-                        }
+                        if ((((libA55E0401_gv_ums_shared[lv_p] && (lv_a == c_allianceIdControl)) && libA55E0401_gf_GuiHuman(lv_j)) == true)) {
+                            if ((UMSOpBitAnd(libA55E0401_gv_ums_originalControl[lv_p], UMSOpShiftLeft(1, lv_j)) != 0)) {
+                                lv_bits = UMSOpBitOr(lv_bits, UMSOpShiftLeft(1, lv_a));
+                            }
 
+                        }
+                        else {
+                            if ((PlayerGetAlliance(lv_p, lv_a, lv_j) == true)) {
+                                lv_bits = UMSOpBitOr(lv_bits, UMSOpShiftLeft(1, lv_a));
+                            }
+
+                        }
                     }
                     else {
                         PlayerSetAlliance(libA55E0401_gv_ums_dest[lv_p], lv_a, libA55E0401_gv_ums_dest[lv_j], (UMSOpBitAnd(lv_bits, UMSOpShiftLeft(1, lv_a)) != 0));
@@ -8419,6 +8481,228 @@ bool libA55E0401_gf_GuiValid (bool lp_verifyChecksum) {
     return true;
 }
 
+bool libA55E0401_gf_GuiSeat (int lp_p) {
+    // Automatic Variable Declarations
+    // Implementation
+    return ((libA55E0401_gf_GuiInt(("user" + libA55E0401_gf_GuiNum(lp_p))) == 1) || (libA55E0401_gf_GuiInt(("shared" + libA55E0401_gf_GuiNum(lp_p))) == 1));
+}
+
+int libA55E0401_gf_GuiTeamMask () {
+    // Variable Declarations
+    int lv_p;
+    int lv_mask;
+
+    // Automatic Variable Declarations
+    // Variable Initialization
+
+    // Implementation
+    lv_p = 1;
+    lv_mask = 0;
+    while ((lv_p < c_maxPlayers)) {
+        if ((libA55E0401_gf_GuiHuman(lv_p) == true)) {
+            lv_mask = UMSOpBitOr(lv_mask, UMSOpShiftLeft(1, lv_p));
+        }
+
+        lv_p = (lv_p + 1);
+    }
+    return lv_mask;
+}
+
+bool libA55E0401_gf_GuiMutual (int lp_p, int lp_q) {
+    // Variable Declarations
+    int lv_flag;
+
+    // Automatic Variable Declarations
+    // Variable Initialization
+
+    // Implementation
+    lv_flag = UMSOpShiftLeft(1, c_allianceIdPassive);
+    return ((UMSOpBitAnd(libA55E0401_gf_GuiI(libA55E0401_gf_GuiGet((("ally" + libA55E0401_gf_GuiNum(lp_p)) + "_")), lp_q), lv_flag) != 0) && (UMSOpBitAnd(libA55E0401_gf_GuiI(libA55E0401_gf_GuiGet((("ally" + libA55E0401_gf_GuiNum(lp_q)) + "_")), lp_p), lv_flag) != 0));
+}
+
+bool libA55E0401_gf_GuiMatch () {
+    // Variable Declarations
+    int lv_p;
+    int lv_q;
+    int lv_seats;
+    int lv_users;
+    int lv_taken;
+    int lv_live;
+    string lv_h;
+    bool lv_ally;
+    bool lv_previous;
+
+    // Automatic Variable Declarations
+    // Variable Initialization
+
+    // Implementation
+    lv_p = 1;
+    lv_seats = 0;
+    lv_users = 0;
+    lv_taken = 0;
+    lv_live = libA55E0401_gf_GuiTeamMask();
+    libA55E0401_gv_ums_changed = false;
+    libA55E0401_gv_ums_changes = StringToText("");
+    libA55E0401_gv_ums_vacant = 0;
+    if ((lv_live == 0)) {
+        return false;
+    }
+
+    while ((lv_p < c_maxPlayers)) {
+        libA55E0401_gv_ums_route[lv_p] = lv_p;
+        if ((libA55E0401_gf_GuiSeat(lv_p) == true)) {
+            if ((libA55E0401_gf_GuiInt(("active" + libA55E0401_gf_GuiNum(lv_p))) != 1)) {
+                return false;
+            }
+
+            if ((libA55E0401_gf_GuiInt(("user" + libA55E0401_gf_GuiNum(lv_p))) == 1)) {
+                lv_users = (lv_users + 1);
+            }
+
+            lv_seats = UMSOpBitOr(lv_seats, UMSOpShiftLeft(1, lv_p));
+            if (((libA55E0401_gf_GuiHuman(lv_p) == false) == true)) {
+                if ((PlayerStatus(lv_p) == c_playerStatusActive)) {
+                    return false;
+                }
+
+                libA55E0401_gv_ums_vacant = UMSOpBitOr(libA55E0401_gv_ums_vacant, UMSOpShiftLeft(1, lv_p));
+            }
+            else {
+                libA55E0401_gv_ums_route[lv_p] = 0;
+            }
+        }
+        else {
+            if ((libA55E0401_gf_GuiHuman(lv_p) == true)) {
+                return false;
+            }
+
+        }
+        lv_p = (lv_p + 1);
+    }
+    if ((lv_users != libA55E0401_gf_GuiInt("users"))) {
+        return false;
+    }
+
+    lv_p = 1;
+    while ((lv_p < c_maxPlayers)) {
+        if ((UMSOpBitAnd(lv_seats, UMSOpShiftLeft(1, lv_p)) != 0)) {
+            lv_h = libA55E0401_gf_GuiGet(("id" + libA55E0401_gf_GuiNum(lv_p)));
+            lv_q = 1;
+            while ((lv_q < c_maxPlayers)) {
+                if (((libA55E0401_gf_GuiHuman(lv_q) && (((lv_h != "") && (lv_h == PlayerHandle(lv_q))) || (((lv_h == "") && (lv_p == lv_q)) && (PlayerHandle(lv_q) == "")))) == true)) {
+                    if ((((UMSOpBitAnd(lv_taken, UMSOpShiftLeft(1, lv_q)) != 0) || (libA55E0401_gf_GuiHuman(lv_p) == false)) == true)) {
+                        return false;
+                    }
+
+                    libA55E0401_gv_ums_route[lv_p] = lv_q;
+                    lv_taken = UMSOpBitOr(lv_taken, UMSOpShiftLeft(1, lv_q));
+                }
+
+                lv_q = (lv_q + 1);
+            }
+        }
+
+        lv_p = (lv_p + 1);
+    }
+    lv_p = 1;
+    while ((lv_p < c_maxPlayers)) {
+        if ((UMSOpBitAnd(lv_seats, UMSOpShiftLeft(1, lv_p)) != 0)) {
+            lv_previous = (libA55E0401_gf_GuiInt(("shared" + libA55E0401_gf_GuiNum(lv_p))) == 1);
+            if ((UMSOpBitAnd(libA55E0401_gv_ums_vacant, UMSOpShiftLeft(1, lv_p)) != 0)) {
+                lv_ally = false;
+                lv_q = 1;
+                while ((lv_q < c_maxPlayers)) {
+                    if (((libA55E0401_gf_GuiHuman(lv_q) && libA55E0401_gf_GuiMutual(lv_p, lv_q)) == true)) {
+                        lv_ally = true;
+                    }
+
+                    lv_q = (lv_q + 1);
+                }
+                if (((lv_ally == false) == true)) {
+                    return false;
+                }
+
+                if (((lv_previous == false) == true)) {
+                    libA55E0401_gv_ums_changed = true;
+                    libA55E0401_gv_ums_changes = (libA55E0401_gv_ums_changes + StringToText((("Slot " + libA55E0401_gf_GuiNum(lv_p)) + " stays under allied control<n/>")));
+                }
+
+            }
+            else {
+                if ((((libA55E0401_gv_ums_route[lv_p] == 0) || lv_previous) == true)) {
+                    lv_q = libA55E0401_gv_ums_route[lv_p];
+                    if ((lv_q == 0)) {
+                        lv_q = lv_p;
+                        if ((UMSOpBitAnd(lv_taken, UMSOpShiftLeft(1, lv_p)) != 0)) {
+                            lv_q = 1;
+                            while ((((lv_q < c_maxPlayers) && ((libA55E0401_gf_GuiHuman(lv_q) == false) || (UMSOpBitAnd(lv_taken, UMSOpShiftLeft(1, lv_q)) != 0))) == true)) {
+                                lv_q = (lv_q + 1);
+                            }
+                        }
+
+                        if ((lv_q >= c_maxPlayers)) {
+                            return false;
+                        }
+
+                        libA55E0401_gv_ums_route[lv_p] = lv_q;
+                        lv_taken = UMSOpBitOr(lv_taken, UMSOpShiftLeft(1, lv_q));
+                    }
+
+                    libA55E0401_gv_ums_changed = true;
+                    libA55E0401_gv_ums_changes = (libA55E0401_gv_ums_changes + StringToText((("Slot " + libA55E0401_gf_GuiNum(lv_p)) + " ")));
+                    if (((lv_previous == false) == true)) {
+                        libA55E0401_gv_ums_changes = (libA55E0401_gv_ums_changes + BankValueGetAsText(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec, ("Name" + libA55E0401_gf_GuiNum(lv_p))));
+                    }
+
+                    libA55E0401_gv_ums_changes = (((libA55E0401_gv_ums_changes + StringToText(" → ")) + PlayerName(lv_q)) + StringToText("<n/>"));
+                }
+
+            }
+        }
+
+        lv_p = (lv_p + 1);
+    }
+    return ((lv_taken == lv_live) && ((libA55E0401_gv_ums_changed == false) || (libA55E0401_gv_ums_policy != 0)));
+}
+
+int libA55E0401_gf_GuiPreview (int lp_stage) {
+    // Variable Declarations
+    bank lv_old;
+    string lv_section;
+    int lv_skip;
+    int lv_p;
+    int lv_newest;
+    bool lv_found;
+
+    // Automatic Variable Declarations
+    // Variable Initialization
+
+    // Implementation
+    lv_old = libA55E0401_gv_ums_src;
+    lv_section = libA55E0401_gv_ums_sec;
+    lv_skip = 0;
+    lv_p = libA55E0401_gf_GuiBest(lp_stage, lv_skip);
+    lv_newest = lv_p;
+    lv_found = false;
+    libA55E0401_gv_ums_sec = libA55E0401_gf_GuiSection(lp_stage);
+    while ((((lv_p > 0) && (lv_found == false)) == true)) {
+        libA55E0401_gv_ums_src = libA55E0401_gv_ums_banks[lv_p];
+        lv_found = libA55E0401_gf_GuiMatch();
+        if (((lv_found == false) == true)) {
+            lv_skip = UMSOpBitOr(lv_skip, UMSOpShiftLeft(1, (lv_p - 1)));
+            lv_p = libA55E0401_gf_GuiBest(lp_stage, lv_skip);
+        }
+
+    }
+    libA55E0401_gv_ums_src = lv_old;
+    libA55E0401_gv_ums_sec = lv_section;
+    if ((lv_found == true)) {
+        return lv_p;
+    }
+
+    return lv_newest;
+}
+
 bool libA55E0401_gf_GuiChoose (int lp_stage) {
     // Variable Declarations
     int lv_skip;
@@ -8431,51 +8715,66 @@ bool libA55E0401_gf_GuiChoose (int lp_stage) {
     lv_skip = 0;
     lv_p = libA55E0401_gf_GuiBest(lp_stage, lv_skip);
     libA55E0401_gv_ums_sec = libA55E0401_gf_GuiSection(lp_stage);
+    libA55E0401_gv_ums_fallbacks = 0;
+    libA55E0401_gv_ums_approvedTeam = libA55E0401_gf_GuiTeamMask();
     while ((lv_p > 0)) {
         libA55E0401_gv_ums_src = libA55E0401_gv_ums_banks[lv_p];
-        if ((libA55E0401_gf_GuiValid(true) == true)) {
+        if ((((libA55E0401_gf_GuiMatch() && libA55E0401_gf_GuiValid(true)) && (libA55E0401_gv_ums_approvedTeam == libA55E0401_gf_GuiTeamMask())) == true)) {
             return true;
         }
 
         lv_skip = UMSOpBitOr(lv_skip, UMSOpShiftLeft(1, (lv_p - 1)));
+        libA55E0401_gv_ums_fallbacks = (libA55E0401_gv_ums_fallbacks + 1);
         lv_p = libA55E0401_gf_GuiBest(lp_stage, lv_skip);
     }
     return false;
 }
 
-bool libA55E0401_gf_GuiMatch () {
+void libA55E0401_gf_GuiCommitRoute () {
     // Variable Declarations
     int lv_p;
-    int lv_q;
-    int lv_taken;
-    string lv_h;
 
     // Automatic Variable Declarations
     // Variable Initialization
 
     // Implementation
     lv_p = 1;
-    lv_taken = 0;
-    libA55E0401_gv_ums_changed = false;
-    libA55E0401_gv_ums_changes = StringToText("");
-    if ((libA55E0401_gf_GuiInt("users") != PlayerGroupCount(libA55E0401_gv_ums_users))) {
-        return false;
-    }
-
+    libA55E0401_gv_ums_lastShared = 0;
+    libA55E0401_gv_ums_lastSkippedCopies = libA55E0401_gv_ums_fallbacks;
     while ((lv_p < c_maxPlayers)) {
-        libA55E0401_gv_ums_dest[lv_p] = lv_p;
-        if (((libA55E0401_gf_GuiInt(("user" + libA55E0401_gf_GuiNum(lv_p))) == 1) != libA55E0401_gf_GuiHuman(lv_p))) {
-            return false;
+        libA55E0401_gv_ums_dest[lv_p] = libA55E0401_gv_ums_route[lv_p];
+        libA55E0401_gv_ums_shared[lv_p] = (UMSOpBitAnd(libA55E0401_gv_ums_vacant, UMSOpShiftLeft(1, lv_p)) != 0);
+        libA55E0401_gv_ums_absentId[lv_p] = "";
+        if ((libA55E0401_gv_ums_shared[lv_p] == true)) {
+            libA55E0401_gv_ums_absentId[lv_p] = libA55E0401_gf_GuiGet(("id" + libA55E0401_gf_GuiNum(lv_p)));
+            libA55E0401_gv_ums_lastShared = (libA55E0401_gv_ums_lastShared + 1);
         }
 
-        if ((libA55E0401_gf_GuiHuman(lv_p) == true)) {
-            lv_h = libA55E0401_gf_GuiGet(("id" + libA55E0401_gf_GuiNum(lv_p)));
-            libA55E0401_gv_ums_dest[lv_p] = 0;
+        lv_p = (lv_p + 1);
+    }
+}
+
+void libA55E0401_gf_GuiShareSeats () {
+    // Variable Declarations
+    int lv_p;
+    int lv_q;
+
+    // Automatic Variable Declarations
+    // Variable Initialization
+
+    // Implementation
+    lv_p = 1;
+    while ((lv_p < c_maxPlayers)) {
+        if ((libA55E0401_gv_ums_shared[lv_p] == true)) {
+            libA55E0401_gv_ums_originalControl[lv_p] = 0;
             lv_q = 1;
-            while ((((lv_q < c_maxPlayers) && (libA55E0401_gv_ums_dest[lv_p] == 0)) == true)) {
-                if ((((libA55E0401_gf_GuiHuman(lv_q) && (UMSOpBitAnd(lv_taken, UMSOpShiftLeft(1, lv_q)) == 0)) && (((lv_h != "") && (lv_h == PlayerHandle(lv_q))) || (((lv_h == "") && (lv_p == lv_q)) && (PlayerHandle(lv_q) == "")))) == true)) {
-                    libA55E0401_gv_ums_dest[lv_p] = lv_q;
-                    lv_taken = UMSOpBitOr(lv_taken, UMSOpShiftLeft(1, lv_q));
+            while ((lv_q < c_maxPlayers)) {
+                if ((libA55E0401_gf_GuiHuman(libA55E0401_gv_ums_dest[lv_q]) == true)) {
+                    if ((PlayerGetAlliance(lv_p, c_allianceIdControl, libA55E0401_gv_ums_dest[lv_q]) == true)) {
+                        libA55E0401_gv_ums_originalControl[lv_p] = UMSOpBitOr(libA55E0401_gv_ums_originalControl[lv_p], UMSOpShiftLeft(1, libA55E0401_gv_ums_dest[lv_q]));
+                    }
+
+                    PlayerSetAlliance(lv_p, c_allianceIdControl, libA55E0401_gv_ums_dest[lv_q], libA55E0401_gf_GuiMutual(lv_p, lv_q));
                 }
 
                 lv_q = (lv_q + 1);
@@ -8484,26 +8783,6 @@ bool libA55E0401_gf_GuiMatch () {
 
         lv_p = (lv_p + 1);
     }
-    lv_p = 1;
-    while ((lv_p < c_maxPlayers)) {
-        if ((libA55E0401_gv_ums_dest[lv_p] == 0)) {
-            lv_q = 1;
-            while ((((lv_q < c_maxPlayers) && ((libA55E0401_gf_GuiHuman(lv_q) == false) || (UMSOpBitAnd(lv_taken, UMSOpShiftLeft(1, lv_q)) != 0))) == true)) {
-                lv_q = (lv_q + 1);
-            }
-            if ((lv_q >= c_maxPlayers)) {
-                return false;
-            }
-
-            lv_taken = UMSOpBitOr(lv_taken, UMSOpShiftLeft(1, lv_q));
-            libA55E0401_gv_ums_dest[lv_p] = lv_q;
-            libA55E0401_gv_ums_changed = true;
-            libA55E0401_gv_ums_changes = ((((libA55E0401_gv_ums_changes + BankValueGetAsText(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec, ("Name" + libA55E0401_gf_GuiNum(lv_p)))) + StringToText(" → ")) + PlayerName(lv_q)) + StringToText("<n/>"));
-        }
-
-        lv_p = (lv_p + 1);
-    }
-    return true;
 }
 
 bool libA55E0401_gf_GuiCopy (bank lp_target, string lp_sec) {
@@ -9042,7 +9321,7 @@ void libA55E0401_gf_GuiSelect (int lp_p, int lp_row) {
     }
 
     if ((lv_n > 0)) {
-        lv_q = libA55E0401_gf_GuiBest(lv_n, 0);
+        lv_q = libA55E0401_gf_GuiPreview(lv_n);
         lv_s = libA55E0401_gf_GuiSection(lv_n);
         lv_label = ("CHECKPOINT  " + libA55E0401_gf_GuiNum(lv_n));
         lv_note = BankValueGetAsString(libA55E0401_gv_ums_banks[lv_q], lv_s, "description");
@@ -9094,7 +9373,7 @@ void libA55E0401_gf_GuiDraw (int lp_p) {
     DialogControlRemoveAllItems(libA55E0401_gv_ums_list, lv_pg);
     while ((lv_i <= libA55E0401_gv_ums_total)) {
         lv_n = libA55E0401_gf_GuiRow(lp_p, lv_i);
-        lv_q = libA55E0401_gf_GuiBest(lv_n, 0);
+        lv_q = libA55E0401_gf_GuiPreview(lv_n);
         lv_s = libA55E0401_gf_GuiSection(lv_n);
         DialogControlAddItem(libA55E0401_gv_ums_list, lv_pg, StringToText(((((BankValueGetAsString(libA55E0401_gv_ums_banks[lv_q], lv_s, "title") + "      •      ") + libA55E0401_gf_GuiClock(libA55E0401_gf_GuiNumber(BankValueGetAsString(libA55E0401_gv_ums_banks[lv_q], lv_s, "time")))) + "      •      #") + libA55E0401_gf_GuiNum(lv_n))));
         lv_i = (lv_i + 1);
@@ -9272,6 +9551,7 @@ bool libA55E0401_gf_GuiRebuild () {
         lv_i = (lv_i - 1);
     }
     libA55E0401_gf_GuiPlayers(false);
+    libA55E0401_gf_GuiShareSeats();
     libA55E0401_gv_ums_size = 0;
     libA55E0401_gv_ums_panelsApplied = 0;
     libA55E0401_gv_ums_controlsApplied = 0;
@@ -9390,7 +9670,7 @@ void libA55E0401_gf_GuiApply () {
     libA55E0401_gf_GuiHold(true);
     libA55E0401_gf_GuiStep(10, "Checking team");
     libA55E0401_gf_GuiRoster();
-    if (((libA55E0401_gf_GuiMatch() == false) == true)) {
+    if ((((libA55E0401_gv_ums_approvedTeam != libA55E0401_gf_GuiTeamMask()) || (libA55E0401_gf_GuiMatch() == false)) == true)) {
         libA55E0401_gf_GuiHold(false);
         libA55E0401_gv_ums_screen = false;
         libA55E0401_gv_ums_loading = false;
@@ -9409,7 +9689,7 @@ void libA55E0401_gf_GuiApply () {
     libA55E0401_gv_ums_saving = false;
     libA55E0401_gv_ums_sec = lv_selected;
     libA55E0401_gf_GuiRoster();
-    if ((((lv_ok == false) || (libA55E0401_gf_GuiMatch() == false)) == true)) {
+    if (((((lv_ok == false) || (libA55E0401_gv_ums_approvedTeam != libA55E0401_gf_GuiTeamMask())) || (libA55E0401_gf_GuiMatch() == false)) == true)) {
         BankSectionRemove(lv_chosen, "UMS6_Recovery");
         libA55E0401_gf_GuiFinishScreen();
         libA55E0401_gv_ums_loading = false;
@@ -9418,6 +9698,7 @@ void libA55E0401_gf_GuiApply () {
         return ;
     }
 
+    libA55E0401_gf_GuiCommitRoute();
     libA55E0401_gv_ums_generation = (libA55E0401_gv_ums_generation + 1);
     libA55E0401_gv_ums_current = 0;
     libA55E0401_gv_ums_dispatching = false;
@@ -9431,6 +9712,7 @@ void libA55E0401_gf_GuiApply () {
         libA55E0401_gf_GuiStep(30, "Returning to previous world");
         libA55E0401_gf_GuiRoster();
         if ((libA55E0401_gf_GuiMatch() == true)) {
+            libA55E0401_gf_GuiCommitRoute();
             lv_rescued = libA55E0401_gf_GuiRebuild();
         }
 
@@ -9587,24 +9869,16 @@ void libA55E0401_gf_GuiRequest (int lp_stage, bool lp_fromMenu, int lp_proposer)
         }
 
         lv_confirm = false;
-        if (((libA55E0401_gf_GuiMatch() == false) == true)) {
-            libA55E0401_gf_GuiEndStep();
-            libA55E0401_gf_GuiFail("Use the same player slots and team size");
-            return ;
+        if ((libA55E0401_gv_ums_fallbacks > 0)) {
+            libA55E0401_gf_GuiMsg(StringToText(("Using a verified fallback copy. Skipped: " + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_fallbacks))));
         }
 
         lv_question = StringToText((((("Load stage " + libA55E0401_gf_GuiNum(lp_stage)) + " — ") + libA55E0401_gf_GuiGet("title")) + "?"));
         if ((libA55E0401_gv_ums_changed == true)) {
             libA55E0401_gf_GuiMsg(libA55E0401_gv_ums_changes);
-            if ((libA55E0401_gv_ums_policy == 0)) {
-                libA55E0401_gf_GuiEndStep();
-                libA55E0401_gf_GuiFail("Player replacement is disabled");
-                return ;
-            }
-
             if ((libA55E0401_gv_ums_policy == 2)) {
                 lv_confirm = true;
-                lv_question = ((lv_question + StringToText("<n/>Player changes and army transfer<n/>")) + libA55E0401_gv_ums_changes);
+                lv_question = ((lv_question + StringToText("<n/>Changes to player control<n/>")) + libA55E0401_gv_ums_changes);
             }
 
         }

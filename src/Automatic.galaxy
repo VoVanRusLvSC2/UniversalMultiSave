@@ -284,6 +284,6 @@ void ums_view(bool save) {
 }
 // Report automatic capture and live map limitations.
 void UMS_ShowDiagnostics() {
-    ums_msg(StringToText("UMS 0.19  /  "+ums_title+"<n/>Active players: "+ums_num(PlayerGroupCount(ums_users))+"   •   Data table: "+ums_num(ums_tableCount)+"   •   Skipped: "+ums_num(ums_tableSkipped)+"<n/>Reused: "+ums_num(ums_reused)+"   •   Recreated: "+ums_num(ums_created)+"   •   Unsupported orders: "+ums_num(ums_skippedOrders)+"<n/>Unbound globals, unmanaged waits and private AI may continue.<n/>"+ums_lastRecovery));
+    ums_msg(StringToText("UMS 0.20  /  "+ums_title+"<n/>Active players: "+ums_num(PlayerGroupCount(ums_users))+"   •   Data table: "+ums_num(ums_tableCount)+"   •   Skipped: "+ums_num(ums_tableSkipped)+"<n/>Reused: "+ums_num(ums_reused)+"   •   Recreated: "+ums_num(ums_created)+"   •   Unsupported orders: "+ums_num(ums_skippedOrders)+"<n/>Unbound globals, unmanaged waits and private AI may continue.<n/>"+ums_lastRecovery));
 }
 

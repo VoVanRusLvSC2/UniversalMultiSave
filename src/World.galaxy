@@ -68,7 +68,7 @@ void ums_players(bool save) {
     string id;
     string row;
     while (p<c_maxPlayers) {
-        if ((save && PlayerStatus(p)==c_playerStatusActive) || (!save && ums_int("active"+ums_num(p))==1)) {
+        if ((save && (PlayerStatus(p)==c_playerStatusActive || ums_shared[p])) || (!save && ums_int("active"+ums_num(p))==1)) {
             k = ums_num(p)+"_";
             if (save) {
                 ums_put("active"+ums_num(p),"1");
@@ -77,6 +77,16 @@ void ums_players(bool save) {
                     ums_put("id"+ums_num(p),PlayerHandle(p));
                     BankValueSetFromText(ums_src,ums_sec,"Name"+ums_num(p),PlayerName(p));
                 }
+                else if (ums_shared[p]) {
+                    ums_put("shared"+ums_num(p),"1");
+                    ums_put("id"+ums_num(p),ums_absentId[p]);
+                }
+                else if (PlayerType(p)==c_playerTypeComputer) {
+                    ums_put("difficulty"+ums_num(p),ums_num(PlayerDifficulty(p)));
+                }
+            }
+            else if (PlayerType(ums_dest[p])==c_playerTypeComputer && BankKeyExists(ums_src,ums_sec,"difficulty"+ums_num(p))) {
+                PlayerSetDifficulty(ums_dest[p],ums_int("difficulty"+ums_num(p)));
             }
             j=0;
             while (j<=3) {
@@ -92,7 +102,11 @@ void ums_players(bool save) {
                 a=0;
                 while (a<=c_allianceIdPower && j!=p) {
                     if (save) {
-                        if (PlayerGetAlliance(p,a,j)) { bits=bits | (1 << a); }
+                        // Temporary allied control must expire when the original player returns.
+                        if (ums_shared[p] && a==c_allianceIdControl && ums_human(j)) {
+                            if ((ums_originalControl[p] & (1<<j))!=0) { bits=bits | (1<<a); }
+                        }
+                        else if (PlayerGetAlliance(p,a,j)) { bits=bits | (1 << a); }
                     }
                     else { PlayerSetAlliance(ums_dest[p],a,ums_dest[j],(bits & (1 << a))!=0); }
                     a+=1;

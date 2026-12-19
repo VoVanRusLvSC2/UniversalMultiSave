@@ -110,40 +110,67 @@ bool ums_valid(bool verifyChecksum) {
     }
     return true;
 }
-// Try alternate player copies when verification fails.
-bool ums_choose(int stage) {
-    int skip=0;
-    int p=ums_best(stage,skip);
-    ums_sec=ums_section(stage);
-    while (p>0) {
-        ums_src=ums_banks[p];
-        if (ums_valid(true)) { return true; }
-        skip=skip | (1<<(p-1));
-        p=ums_best(stage,skip);
-    }
-    return false;
+// A shared seat is never surrendered to an enemy or an active computer.
+bool ums_seat(int p) {
+    return ums_int("user"+ums_num(p))==1 || ums_int("shared"+ums_num(p))==1;
 }
-// Match known accounts before assigning replacements.
-// Offline tests use player slots when account IDs are absent.
-// Map saved participants to active slots according to team policy.
+// Compute a signature for the participating human slots, independent of observers.
+int ums_teamMask() {
+    int p=1;
+    int mask=0;
+    while (p<c_maxPlayers) {
+        if (ums_human(p)) { mask=mask | (1<<p); }
+        p+=1;
+    }
+    return mask;
+}
+// Check both directions of the saved alliance, before applying any changes.
+bool ums_mutual(int p,int q) {
+    int flag=1<<c_allianceIdPassive;
+    return (ums_i(ums_get("ally"+ums_num(p)+"_"),q) & flag)!=0 && (ums_i(ums_get("ally"+ums_num(q)+"_"),p) & flag)!=0;
+}
+// Make a one-to-one plan, preserving the original number of every empty seat.
+// With no account handle, offline tests can only identify a player by slot.
 bool ums_match() {
     int p=1;
     int q;
+    int seats=0;
+    int users=0;
     int taken=0;
+    int live=ums_teamMask();
     string h;
+    bool ally;
+    bool previous;
     ums_changed=false;
     ums_changes=StringToText("");
-    if (ums_int("users")!=PlayerGroupCount(ums_users)) { return false; }
+    ums_vacant=0;
+    if (live==0) { return false; }
     while (p<c_maxPlayers) {
-        ums_dest[p]=p;
-        if ((ums_int("user"+ums_num(p))==1)!=ums_human(p)) { return false; }
-        if (ums_human(p)) {
+        ums_route[p]=p;
+        if (ums_seat(p)) {
+            if (ums_int("active"+ums_num(p))!=1) { return false; }
+            if (ums_int("user"+ums_num(p))==1) { users+=1; }
+            seats=seats | (1<<p);
+            if (!ums_human(p)) {
+                if (PlayerStatus(p)==c_playerStatusActive) { return false; }
+                ums_vacant=ums_vacant | (1<<p);
+            }
+            else { ums_route[p]=0; }
+        }
+        else if (ums_human(p)) { return false; }
+        p+=1;
+    }
+    if (users!=ums_int("users")) { return false; }
+    // Reserve accounts before considering a same-seat replacement.
+    p=1;
+    while (p<c_maxPlayers) {
+        if ((seats & (1<<p))!=0) {
             h=ums_get("id"+ums_num(p));
-            ums_dest[p]=0;
             q=1;
-            while (q<c_maxPlayers && ums_dest[p]==0) {
-                if (ums_human(q) && (taken & (1<<q))==0 && ((h!="" && h==PlayerHandle(q)) || (h=="" && p==q && PlayerHandle(q)==""))) {
-                    ums_dest[p]=q;
+            while (q<c_maxPlayers) {
+                if (ums_human(q) && ((h!="" && h==PlayerHandle(q)) || (h=="" && p==q && PlayerHandle(q)==""))) {
+                    if ((taken & (1<<q))!=0 || !ums_human(p)) { return false; }
+                    ums_route[p]=q;
                     taken=taken | (1<<q);
                 }
                 q+=1;
@@ -153,18 +180,117 @@ bool ums_match() {
     }
     p=1;
     while (p<c_maxPlayers) {
-        if (ums_dest[p]==0) {
-            q=1;
-            while (q<c_maxPlayers && (!ums_human(q) || (taken & (1<<q))!=0)) { q+=1; }
-            if (q>=c_maxPlayers) { return false; }
-            taken=taken | (1<<q);
-            ums_dest[p]=q;
-            ums_changed=true;
-            ums_changes=ums_changes+BankValueGetAsText(ums_src,ums_sec,"Name"+ums_num(p))+StringToText(" → ")+PlayerName(q)+StringToText("<n/>");
+        if ((seats & (1<<p))!=0) {
+            previous=ums_int("shared"+ums_num(p))==1;
+            if ((ums_vacant & (1<<p))!=0) {
+                ally=false;
+                q=1;
+                while (q<c_maxPlayers) {
+                    if (ums_human(q) && ums_mutual(p,q)) { ally=true; }
+                    q+=1;
+                }
+                if (!ally) { return false; }
+                if (!previous) {
+                    ums_changed=true;
+                    ums_changes=ums_changes+StringToText("Slot "+ums_num(p)+" stays under allied control<n/>");
+                }
+            }
+            else if (ums_route[p]==0 || previous) {
+                q=ums_route[p];
+                if (q==0) {
+                    q=p;
+                    if ((taken & (1<<p))!=0) {
+                        q=1;
+                        while (q<c_maxPlayers && (!ums_human(q) || (taken & (1<<q))!=0)) { q+=1; }
+                    }
+                    if (q>=c_maxPlayers) { return false; }
+                    ums_route[p]=q;
+                    taken=taken | (1<<q);
+                }
+                ums_changed=true;
+                ums_changes=ums_changes+StringToText("Slot "+ums_num(p)+" ");
+                if (!previous) { ums_changes=ums_changes+BankValueGetAsText(ums_src,ums_sec,"Name"+ums_num(p)); }
+                ums_changes=ums_changes+StringToText(" → ")+PlayerName(q)+StringToText("<n/>");
+            }
         }
         p+=1;
     }
-    return true;
+    return taken==live && (!ums_changed || ums_policy!=0);
+}
+// A preview checks team metadata only. Never change the last applied player map.
+int ums_preview(int stage) {
+    bank old=ums_src;
+    string section=ums_sec;
+    int skip=0;
+    int p=ums_best(stage,skip);
+    int newest=p;
+    bool found=false;
+    ums_sec=ums_section(stage);
+    while (p>0 && !found) {
+        ums_src=ums_banks[p];
+        found=ums_match();
+        if (!found) {
+            skip=skip | (1<<(p-1));
+            p=ums_best(stage,skip);
+        }
+    }
+    ums_src=old;
+    ums_sec=section;
+    if (found) { return p; }
+    return newest;
+}
+// Check policy and integrity on each candidate, including both banks of every player.
+bool ums_choose(int stage) {
+    int skip=0;
+    int p=ums_best(stage,skip);
+    ums_sec=ums_section(stage);
+    ums_fallbacks=0;
+    ums_approvedTeam=ums_teamMask();
+    while (p>0) {
+        ums_src=ums_banks[p];
+        if (ums_match() && ums_valid(true) && ums_approvedTeam==ums_teamMask()) { return true; }
+        skip=skip | (1<<(p-1));
+        ums_fallbacks+=1;
+        p=ums_best(stage,skip);
+    }
+    return false;
+}
+// Commit only after the emergency snapshot and a final team check.
+void ums_commitRoute() {
+    int p=1;
+    ums_lastShared=0;
+    ums_lastSkippedCopies=ums_fallbacks;
+    while (p<c_maxPlayers) {
+        ums_dest[p]=ums_route[p];
+        ums_shared[p]=(ums_vacant & (1<<p))!=0;
+        ums_absentId[p]="";
+        if (ums_shared[p]) {
+            ums_absentId[p]=ums_get("id"+ums_num(p));
+            ums_lastShared+=1;
+        }
+        p+=1;
+    }
+}
+// Grant unit control only. Keep the owner, wallet and technology in the saved slot.
+void ums_shareSeats() {
+    int p=1;
+    int q;
+    while (p<c_maxPlayers) {
+        if (ums_shared[p]) {
+            ums_originalControl[p]=0;
+            q=1;
+            while (q<c_maxPlayers) {
+                if (ums_human(ums_dest[q])) {
+                    if (PlayerGetAlliance(p,c_allianceIdControl,ums_dest[q])) {
+                        ums_originalControl[p]=ums_originalControl[p] | (1<<ums_dest[q]);
+                    }
+                    PlayerSetAlliance(p,c_allianceIdControl,ums_dest[q],ums_mutual(p,q));
+                }
+                q+=1;
+            }
+        }
+        p+=1;
+    }
 }
 // Resolve a saved slot to the active player.
 int UMS_GetMappedPlayer(int slot) {

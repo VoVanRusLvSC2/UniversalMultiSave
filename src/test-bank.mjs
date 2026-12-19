@@ -57,7 +57,7 @@ Object.assign(api,{
   ums_target:Array(16).fill(0),ums_banks:Array.from({length:32},()=>({})),
   ums_human:p=>players.includes(p),ums_number:Number,ums_section:n=>'map_S'+n,
   ums_int:k=>Number(api.ums_get(k)),BankSave:b=>saves.push(b),
-  ums_valid:()=>api.ums_get('Check')===api.ums_get('payload')
+  ums_match:()=>true,ums_teamMask:()=>1,ums_valid:()=>api.ums_get('Check')===api.ums_get('payload')
 });
 for(const name of ['ums_header','ums_best','ums_choose','ums_destination','ums_publish']){
  const match=bank.match(new RegExp('^(?:bool|int) '+name+'\\(([^)]*)\\) (\\{[^]*?^\\})','m'));

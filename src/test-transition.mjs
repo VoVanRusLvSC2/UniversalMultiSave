@@ -19,7 +19,7 @@ for(const saving of [true,false]){
   DialogSetVisible(){},PlayerGroupAll:()=>1,DialogControlFadeTransparency:(c,p,t,a)=>trace.push(['fade',c,t,a]),
   ums_caption:(c,p,v)=>captions[c]=v,StringToText:String,ums_num:String,DialogControlSetSize:(c,p,w,h)=>trace.push(['bar',w,h]),
   Wait:(t,k)=>{assert.equal(k,1);assert(api.ums_holdActive);trace.push(['wait',t])},
-  ums_selected:[],ums_total:2,ums_row:(p,i)=>i,ums_banks:[0,1],ums_best:()=>1,ums_section:i=>i,PlayerGroupSingle:p=>p,
+  ums_selected:[],ums_total:2,ums_row:(p,i)=>i,ums_banks:[0,1],ums_preview:()=>1,ums_section:i=>i,PlayerGroupSingle:p=>p,
   ums_clock:String,ums_number:Number,DialogControlSetEnabled(){},
   BankKeyExists:(b,i,k)=>k==='description'&&i===1,
   BankValueGetAsString:(b,i,k)=>k==='description'?(i===1?'Это первое сохранение':''):'1'};

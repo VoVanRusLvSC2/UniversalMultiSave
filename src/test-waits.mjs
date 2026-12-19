@@ -32,9 +32,9 @@ const source=execFileSync('python',['-c',[
     'assert n==3',
     'print(b.frame_io({1:("gt_Demo",worker,n,counts)},0))'
 ].join('\n')],{input:fixture,encoding:'utf8'});
-const code=source.replace(/^(int|fixed|bool|trigger|unit)\[(\d+)\] (\w+);/gm,
+const compile=source=>source.replace(/^(int|fixed|bool|trigger|unit|string)\[(\d+)\] (\w+);/gm,
     (_,t,n,k)=>'var '+k+'=Array('+n+').fill(0);')
-    .replace(/^(bool|void|int) (\w+)\(([^)]*)\) \{/gm,(_,t,n,p)=>
+    .replace(/^(bool|void|int|string) (\w+)\(([^)]*)\) \{/gm,(_,t,n,p)=>
         'function'+(/UMSW_(Sleep|Run)/.test(n)?'*':'')+' '+n+'('+p.replace(/\w+ (\w+)/g,'$1')+') {')
     .replace(/^(\s*)(int|fixed|bool|string|trigger|unit) (\w+);/gm,'$1var $3=0;')
     .replace(/^(\s*)(int|fixed|bool|string|trigger|unit) (\w+)=/gm,'$1var $3=')
@@ -56,7 +56,7 @@ for(const t of ['Int','Real','String']){
  api['UMS_Load'+t]=k=>bank[k]??0;
 }
 // Galaxy Wait takes a duration and a time domain. JS comma expressions drop the duration.
-vm.runInNewContext(code.replaceAll('yield (delay,c_timeGame)','yield delay'),api);
+vm.runInNewContext(compile(source).replaceAll('yield (delay,c_timeGame)','yield delay'),api);
 api.UMSW_Install();
 const a=api.UMSW_Run1();
 assert.equal(a.next().value,30);
@@ -93,3 +93,96 @@ for(let repeat=0;repeat<20;repeat++){
 assert.deepEqual(results,[[1,-1],[2,-1],...Array(20).fill([[1,0],[4,0],[1,1],[4,1],[1,9],[4,9]]).flat()]);
 assert.equal(api.uwOwner.filter(Boolean).length,0);
 console.log('PASS 17/30 remaining time, simultaneous invocations, saved branch, loop locals, stale epoch and 20 loads');
+
+// Resume three stack levels and resolve the button by field after a client restart.
+const nested=execFileSync('python',['-B','-c',[
+    'import scenario_bind as b, sys',
+    'code=sys.stdin.read()',
+    'body,sites=b.flatten_calls(code.split("// trigger")[1],b.helper_graph(code))',
+    'assert sites==[("gf_Outer",1),("gf_Inner",2)]',
+    'worker,n,counts=b.wait_worker("gt_Demo",body,1)',
+    'assert n==2',
+    'print(b.frame_io({1:("gt_Demo",worker,n,counts)},0))'
+].join('\n')],{input:[
+    'void gf_Inner (int lp_value) {',
+    '    int lv_x;',
+    '    lv_x = lp_value + 1;',
+    '    Wait(10.0, c_timeGame);',
+    '    Reward(lv_x,lp_value);',
+    '}',
+    'void gf_Outer (int lp_value) {',
+    '    int lv_x;',
+    '    lv_x = lp_value * 2;',
+    '    gf_Inner(lv_x);',
+    '    Wait(5.0, c_timeGame);',
+    '    Reward(lv_x,lp_value);',
+    '}',
+    '// trigger',
+    '    // Actions',
+    '    if (!runActions) { return true; }',
+    '    Reward(0,0);',
+    '    gf_Outer(Arg(4,5));',
+    '    Reward(EventDialogControl(),1);',
+    '    return true;'
+].join('\n'),encoding:'utf8'});
+let calls=0;
+const ctx={...api,Arg:(a,b)=>{calls++;return a+b},EventDialogControl:()=>300};
+ctx.TriggerExecute=()=>ready.push(ctx.UMSW_Run1());
+vm.runInNewContext(compile(nested).replaceAll('yield (delay,c_timeGame)','yield delay'),ctx);
+ctx.UMSW_Install();ctx.UMSW_Track('Hero',300);
+results.length=0;now=0;
+const old=ctx.UMSW_Run1();
+assert.equal(old.next().value,10);
+now=4;ctx.UMSW_Save(false,true);
+assert.equal(bank.UW18_1_control1,'Hero');
+ctx.uwButtonCount=0;ctx.UMSW_Track('Unrelated',300);ctx.UMSW_Track('Hero',700);
+ctx.UMSW_Load(false,true);ctx.UMSW_Launch(false,true);
+assert(old.next().done);
+const restored=ready.shift();
+assert.equal(restored.next().value,6);
+assert.equal(restored.next().value,5);
+assert(restored.next().done);
+assert.equal(calls,1);
+assert.deepEqual(results,[[0,0],[19,18],[18,9],[700,1]]);
+ctx.uwButtonCount=0;ctx.UMSW_Load(false,true);ctx.UMSW_Launch(false,true);
+assert.equal(ready.length,0);assert.equal(ctx.uwOverflow,1);
+console.log('PASS nested helpers, one argument evaluation, frame isolation, control rebinding and missing-control rejection');
+
+// Resume a blocking scene without launching a second copy of its effects.
+const movie=execFileSync('python',['-B','-c',[
+    'import scenario_bind as b, sys',
+    'worker,n,counts=b.wait_worker("gt_Demo",sys.stdin.read(),1,film=True)',
+    'assert n==2',
+    'print(b.frame_io({1:("gt_Demo",worker,n,counts)},0))'
+].join('\n')],{input:[
+    '    // Actions',
+    '    if (!runActions) { return true; }',
+    '    UMS_FilmCampaign("intro");',
+    '    Reward(1,1);',
+    '    CutsceneCreateNoPosition("outro",PlayerGroupAll(),true);',
+    '    WaitForCutsceneToEnd(CutsceneLastCreated());',
+    '    Reward(2,2);',
+    '    return true;'
+].join('\n'),encoding:'utf8'});
+let starts=0;
+const film={...api,PlayerGroupAll:()=>0,c_cutsceneNone:0,umsFilmId:44,
+ UMS_FilmCampaign:()=>{starts++;return 'playing'},
+ UMS_FilmCreateNoPosition:()=>{film.umsFilmId=45;starts++}};
+film.TriggerExecute=()=>ready.push(film.UMSW_Run1());
+vm.runInNewContext(compile(movie).replaceAll('UMS_FilmCampaign("intro");','yield UMS_FilmCampaign("intro");')
+    .replaceAll('WaitForCutsceneToEnd(umsFilmId);','yield umsFilmId;'),film);
+results.length=0;film.UMSW_Install();
+const watch=film.UMSW_Run1();
+assert.equal(watch.next().value,'playing');
+film.UMSW_Save(false,true);film.UMSW_Load(false,true);film.UMSW_Launch(false,true);
+assert(watch.next().done);
+const copy=ready.shift();
+assert.equal(copy.next().value,44);
+assert.equal(copy.next().value,45);
+film.UMSW_Save(false,true);film.UMSW_Load(false,true);film.UMSW_Launch(false,true);
+assert(copy.next().done);
+const last=ready.shift();
+assert.equal(last.next().value,45);assert(last.next().done);
+assert.equal(starts,2);
+assert.deepEqual(results,[[1,1],[2,2]]);
+console.log('PASS two film boundaries, no repeated scene start or duplicate post-film actions');

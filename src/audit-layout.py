@@ -31,7 +31,12 @@ for path in ('UniversalMultiSave.SC2Mod',):
     assert ET.parse(d/'DescIndex.SC2Layout').find('Include[@path="UI/Layout/UMS.SC2Layout"]') is not None
     strings=(p/'enUS.SC2Data/LocalizedData/TriggerStrings.txt').read_text('utf8')
     assert not re.search('[а-яА-Я]',strings)
-    assert not any(re.search('[а-яА-Я]',e.text) for e in ET.parse(p/'Triggers').iter('Comment'))
+    # Keep English labels and code hints. Only the multiplayer README has a Russian note.
+    manual=Path('README.md').read_text('utf8').split('## 07. Multiplayer\n')[1].split('## 08.')[0]
+    note=[s.strip() for s in re.split(r'(?<=\.)\s+',manual) if re.search('[а-яА-Я]',s)]
+    comments=[line.strip() for e in ET.parse(p/'Triggers').iter('Comment')
+              for line in e.text.splitlines() if re.search('[а-яА-Я]',line)]
+    assert note and comments==note,(note,comments)
 
 
 

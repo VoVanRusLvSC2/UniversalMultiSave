@@ -224,7 +224,7 @@ void ums_select(int p,int row) {
     ums_selected[p]=n;
     if (ums_total==0) { title="No checkpoints saved yet"; }
     if (n>0) {
-        q=ums_best(n,0);
+        q=ums_preview(n);
         s=ums_section(n);
         label="CHECKPOINT  "+ums_num(n);
         note=BankValueGetAsString(ums_banks[q],s,"description");
@@ -259,7 +259,7 @@ void ums_draw(int p) {
     DialogControlRemoveAllItems(ums_list,pg);
     while (i<=ums_total) {
         n=ums_row(p,i);
-        q=ums_best(n,0);
+        q=ums_preview(n);
         s=ums_section(n);
         DialogControlAddItem(ums_list,pg,StringToText(BankValueGetAsString(ums_banks[q],s,"title")+"      •      "+ums_clock(ums_number(BankValueGetAsString(ums_banks[q],s,"time")))+"      •      #"+ums_num(n)));
         i+=1;
@@ -403,6 +403,7 @@ bool ums_rebuild() {
         i-=1;
     }
     ums_players(false);
+    ums_shareSeats();
     ums_size=0;
     ums_panelsApplied=0;
     ums_controlsApplied=0;
@@ -482,7 +483,7 @@ void ums_apply() {
     ums_hold(true);
     ums_step(10,"Checking team");
     ums_roster();
-    if (!ums_match()) {
+    if (ums_approvedTeam!=ums_teamMask() || !ums_match()) {
         ums_hold(false);
         ums_screen=false;
         ums_loading=false;
@@ -500,7 +501,7 @@ void ums_apply() {
     ums_saving=false;
     ums_sec=selected;
     ums_roster();
-    if (!ok || !ums_match()) {
+    if (!ok || ums_approvedTeam!=ums_teamMask() || !ums_match()) {
         BankSectionRemove(chosen,"UMS6_Recovery");
         ums_finishScreen();
         ums_loading=false;
@@ -508,6 +509,7 @@ void ums_apply() {
         ums_fail("Recovery check failed. The current world was not removed.");
         return;
     }
+    ums_commitRoute();
     ums_generation+=1;
     ums_current=0;
     ums_dispatching=false;
@@ -520,7 +522,7 @@ void ums_apply() {
         ums_sec="UMS6_Recovery";
         ums_step(30,"Returning to previous world");
         ums_roster();
-        if (ums_match()) { rescued=ums_rebuild(); }
+        if (ums_match()) { ums_commitRoute(); rescued=ums_rebuild(); }
         ums_reverting=false;
     }
     BankSectionRemove(chosen,"UMS6_Recovery");
@@ -595,14 +597,13 @@ void ums_request(int stage,bool fromMenu,int proposer) {
         ums_busy=false;
         if (!confirm) { ums_endStep(); ums_fail("No valid compatible checkpoint"); return; }
         confirm=false;
-        if (!ums_match()) { ums_endStep(); ums_fail("Use the same player slots and team size"); return; }
+        if (ums_fallbacks>0) { ums_msg(StringToText("Using a verified fallback copy. Skipped: "+ums_num(ums_fallbacks))); }
         question=StringToText("Load stage "+ums_num(stage)+" — "+ums_get("title")+"?");
         if (ums_changed) {
             ums_msg(ums_changes);
-            if (ums_policy==0) { ums_endStep(); ums_fail("Player replacement is disabled"); return; }
             if (ums_policy==2) {
                 confirm=true;
-                question=question+StringToText("<n/>Player changes and army transfer<n/>")+ums_changes;
+                question=question+StringToText("<n/>Changes to player control<n/>")+ums_changes;
             }
         }
     }
@@ -741,6 +742,8 @@ void UMS_OPEN(string mapId,string title,int version) {
     UMS_ResetMissionTime();
     while (p<c_maxPlayers) {
         ums_dest[p]=p;
+        ums_shared[p]=false;
+        ums_absentId[p]="";
         if (ums_human(p)) { ums_banks[p]=BankLoad(ums_bankName,p); ums_banks[p+16]=BankLoad("UniversalMultiSaveB",p); }
         p+=1;
     }
