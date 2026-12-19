@@ -136,3 +136,35 @@ try:
 except ValueError: pass
 else: raise AssertionError('Refuse unmatched declarations')
 print('PASS editable GUI wait conversion, native fallback and stale declaration guard')
+
+# A replaced action can leave a chain of unused arguments. Preserve shared references.
+from scenario_bind import prune_actions
+tree=ET.fromstring("""<TriggerData><Root><Item Type="Trigger" Id="A"/></Root>
+<Element Type="Trigger" Id="A"><Action Type="FunctionCall" Id="B"/></Element>
+<Element Type="FunctionCall" Id="B"><Parameter Type="Param" Id="C"/></Element>
+<Element Type="Param" Id="C"/>
+<Element Type="FunctionCall" Id="D"><Parameter Type="Param" Id="C"/><Parameter Type="Param" Id="E"/></Element>
+<Element Type="Param" Id="E"><FunctionCall Type="FunctionCall" Id="F"/></Element>
+<Element Type="FunctionCall" Id="F"/>
+</TriggerData>""")
+assert prune_actions(tree)==3
+assert {e.get('Id') for e in tree.findall('Element')}=={'A','B','C'}
+assert prune_actions(tree)==0
+print('PASS abandoned GUI nodes removed and shared parameters preserved')
+
+# Nested movie calls need their original If/Else slot after conversion.
+from scenario_bind import local_films
+tree=ET.fromstring('''<TriggerData>
+<Element Type="FunctionCall" Id="A">
+<FunctionDef Type="FunctionDef" Library="VoiC" Id="8FBBBBAF"/>
+<SubFunctionType Type="SubFuncType" Library="Ntve" Id="00000004"/>
+<Parameter Type="Param" Id="B"/>
+</Element>
+<Element Type="Param" Id="B"><Value>Test.SC2Cutscene</Value></Element>
+</TriggerData>''')
+script,count=local_films(tree,'libVoiC_gf_CampaignPlayCutscene2("Test.SC2Cutscene", true, true);')
+assert count==1 and script=='UMS_FilmCampaign("Test.SC2Cutscene");'
+action=tree.find("Element[@Id='A']")
+assert [child.tag for child in action]==['FunctionDef','SubFunctionType','ScriptCode']
+assert action.find('SubFunctionType').get('Id')=='00000004'
+print('PASS campaign playback keeps its GUI branch')

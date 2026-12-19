@@ -398,8 +398,11 @@ def local_films(root,code):
         if len(choices)!=1: continue
         match=choices[0]
         statement='UMS_FilmCampaign('+match[2]+');'
+        # Preserve the enclosing GUI branch when replacing a nested movie action.
+        branch=action.find('SubFunctionType')
         for child in list(action): action.remove(child)
         ET.SubElement(action,'FunctionDef',Type='FunctionDef',Library='Ntve',Id='00000123')
+        if branch is not None: action.append(branch)
         ET.SubElement(action,'ScriptCode').text=block(statement)
         updates.append((match.start(),match.end(),match[1]+statement))
     for start,end,statement in sorted(updates,reverse=True):
@@ -907,6 +910,26 @@ def expand_waits(root,code):
     runtime=frame_io(workers,skipped)
     return code,runtime,'\n'.join(report)+'\n'
 
+def prune_actions(root):
+    """Remove detached action trees that make SC2 mark a clean copy dirty on open."""
+    ephemeral={'FunctionCall','Param','Comment'}
+    nodes={(e.get('Type'),e.get('Id')):e for e in root.findall('Element')}
+    pending=[root.find('Root')]+[n for (kind,_),n in nodes.items() if kind not in ephemeral]
+    used=set()
+    while pending:
+        parent=pending.pop()
+        for ref in parent.iter():
+            if ref is parent or ref.get('Library'): continue
+            key=(ref.get('Type'),ref.get('Id'))
+            if key[0] in ephemeral and key in nodes and key not in used:
+                used.add(key)
+                pending.append(nodes[key])
+    stale=[e for key,e in nodes.items() if key[0] in ephemeral and key not in used]
+    if stale:
+        removed=set(stale)
+        root[:]=[e for e in root if e not in removed]
+    return len(stale)
+
 def expand(source,target,dialogs=(),controls=(),verify=None,keep=False,expanded=False):
     """Install both editable GUI definitions and matching runtime code atomically."""
     source=source.resolve()
@@ -982,6 +1005,8 @@ def expand(source,target,dialogs=(),controls=(),verify=None,keep=False,expanded=
         at=next(m.start() for m in starts if m.start()>library_end)
         adapter=CINEMA+(LOCAL_FILM if films else "")
     code=code[:at]+adapter+'\n'+code[at:]
+    if expanded or films:
+        review+=f'Cleanup\tDetached GUI nodes\t{prune_actions(root)}\n'
     target.parent.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(dir=target.parent) as temp:
         out=Path(temp)/target.name
