@@ -19,7 +19,9 @@ bool ums_loading;
 bool ums_saving;
 bool ums_broken;
 string ums_error = "";
-bank[c_maxPlayers] ums_banks;
+// Index p is bank A. Index p+16 is bank B for the same player.
+bank[32] ums_banks;
+int[16] ums_target;
 bank ums_src;
 string ums_sec;
 playergroup ums_users;
@@ -221,7 +223,7 @@ string ums_fix(fixed x) {
 }
 // Encode the horizontal coordinates of a point.
 string ums_pos(point p) { return ums_fix(PointGetX(p)) + " " + ums_fix(PointGetY(p)); }
-// Sparse fields such as user15 and missing upgrades mean zero, including older banks.
+// Sparse fields such as user15 and missing upgrades mean zero, when omitted.
 // Read a decimal integer with an empty value fallback.
 int ums_number(string value) {
     if (value==null || value=="") { return 0; }
@@ -252,7 +254,7 @@ bool ums_id(string s) {
 }
 // Include the ID length to separate similarly named maps.
 // Separate map IDs and snapshot generations.
-string ums_prefix() { return "M" + ums_num(StringLength(ums_map)) + "_" + ums_map + "_V5_S"; }
+string ums_prefix() { return "M" + ums_num(StringLength(ums_map)) + "_" + ums_map + "_V6_"+ums_num(ums_version)+"_S"; }
 // Build the section name for one checkpoint.
 string ums_section(int n) { return ums_prefix() + ums_num(n); }
 // Read a field from the current bank section.
@@ -269,7 +271,7 @@ void ums_put(string k, string v) {
     if (!BankKeyExists(ums_src,ums_sec,k) || (v!=null && BankValueGetAsString(ums_src,ums_sec,k)!=v)) { ums_writeFailed=true; }
 }
 
-// Assign short dictionary IDs inside each snapshot. Early format-4 builds stored raw IDs.
+// Assign short dictionary IDs inside each snapshot.
 int ums_dictSize;
 // Replace repeated unit type names with dictionary indices.
 void ums_packUnit(string key,string s) {
@@ -286,14 +288,10 @@ void ums_packUnit(string key,string s) {
     ums_put("u"+key,"#"+ums_num(index)+StringSub(s,StringLength(id)+1,StringLength(s)));
 }
 // A compact record combines the unit, identity, combat state and queue counts.
-// Older checkpoints keep separate fields. Missing packed fields stay invalid.
-string ums_unitField(string key,int part,string legacy) {
+string ums_unitField(string key,int part) {
     string s=ums_get("u"+key);
     int end=StringFind(s,"|",true);
-    if (end<1) {
-        if (part==0) { return s; }
-        return ums_get(legacy+key);
-    }
+    if (end<1) { return ""; }
     while (part>0) {
         if (end<1 || end>=StringLength(s)) { return ""; }
         s=StringSub(s,end+1,StringLength(s));
@@ -306,10 +304,10 @@ string ums_unitField(string key,int part,string legacy) {
 }
 // Expand the unit type dictionary when reading a record.
 string ums_record(string key) {
-    string s=ums_unitField(key,0,"u");
+    string s=ums_unitField(key,0);
     string code=StringWord(s,1);
     string id;
-    if (StringLength(code)<2 || StringSub(code,1,1)!="#") { return s; }
+    if (StringLength(code)<2 || StringSub(code,1,1)!="#") { return ""; }
     id=ums_get("type"+StringSub(code,2,StringLength(code)));
     if (id=="" || StringLength(s)<=StringLength(code)) { return ""; }
     return id+StringSub(s,StringLength(code)+1,StringLength(s));
@@ -339,7 +337,7 @@ int ums_sum() {
             else { ums_step(5+(total-n)*5/total,"Checking snapshot"); }
         }
         key = BankKeyName(ums_src,ums_sec,n);
-        if (key != "Check" && StringSub(key,1,4) != "Name") { h = (h + ums_hash(key + ":" + ums_get(key))) % 1000000007; }
+        if (key != "Check" && key != "Ready" && StringSub(key,1,4) != "Name") { h = (h + ums_hash(key + ":" + BankValueGetAsString(ums_src,ums_sec,key))) % 1000000007; }
     }
     return h;
 }
@@ -364,9 +362,17 @@ void UMS_SaveReal(string key, fixed value) { if (ums_saving) { ums_put("F"+key,u
 // Save a named String value in the checkpoint hook.
 void UMS_SaveString(string key, string value) { if (ums_saving) { ums_put("S"+key,value); } }
 // Save a named Point value in the checkpoint hook.
-void UMS_SavePoint(string key, point value) { if (ums_saving) { ums_put("P"+key,ums_pos(value)); } }
+void UMS_SavePoint(string key, point value) {
+    if (!ums_saving) { return; }
+    if (value==null) { ums_put("P"+key,""); }
+    else { ums_put("P"+key,ums_pos(value)+" "+ums_fix(PointGetHeight(value))+" "+ums_fix(PointGetFacing(value))); }
+}
 // Save a named Unit value in the checkpoint hook.
-void UMS_SaveUnit(string key, unit value) { if (ums_saving) { ums_put("R"+key,ums_num(ums_uid(value))); } }
+void UMS_SaveUnit(string key, unit value) {
+    int index=ums_uid(value);
+    if (index==0 && value!=null) { index=-1; }
+    if (ums_saving) { ums_put("R"+key,ums_num(index)); }
+}
 // Load a named Int value in the checkpoint hook.
 int UMS_LoadInt(string key) { return ums_int("I"+key); }
 // Load a named Bool value in the checkpoint hook.
@@ -376,9 +382,22 @@ fixed UMS_LoadReal(string key) { return ums_real(ums_get("F"+key)); }
 // Load a named String value in the checkpoint hook.
 string UMS_LoadString(string key) { return ums_get("S"+key); }
 // Load a named Point value in the checkpoint hook.
-point UMS_LoadPoint(string key) { return ums_pt(ums_get("P"+key),1); }
+point UMS_LoadPoint(string key) {
+    string data=ums_get("P"+key);
+    point result;
+    if (data=="") { return null; }
+    result=ums_pt(data,1);
+    PointSetHeight(result,ums_f(data,3));
+    PointSetFacing(result,ums_f(data,4));
+    return result;
+}
 // Load a named Unit value in the checkpoint hook.
-unit UMS_LoadUnit(string key) { return ums_ref(ums_int("R"+key)); }
+unit UMS_LoadUnit(string key) {
+    int index=ums_int("R"+key);
+    unit result=ums_ref(index);
+    if (index!=0 && result==null) { ums_badReferences+=1; }
+    return result;
+}
 // Save a named Group value in the checkpoint hook.
 void UMS_SaveGroup(string key, unitgroup value) {
     int i = 0;

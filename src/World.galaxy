@@ -364,7 +364,7 @@ void ums_restoreUnit(int i) {
     abilcmd cmd;
     if (ums_kept[i]==null || !UnitTypeTestAttribute(UnitGetType(u),c_unitAttributeStructure)) { ums_restoreCombat(u,key); }
     ums_costs(u,key,false);
-    while (j<=ums_number(ums_unitField(key,3,"bc"))) {
+    while (j<=ums_number(ums_unitField(key,3))) {
         v=ums_get("b"+key+"_"+ums_num(j));
         id=StringWord(v,1);
         delta=ums_i(v,2)-UnitBehaviorCount(u,id);
@@ -394,7 +394,7 @@ void ums_restoreUnit(int i) {
         j+=1;
     }
     j=1;
-    while (j<=ums_number(ums_unitField(key,4,"oc"))) {
+    while (j<=ums_number(ums_unitField(key,4))) {
         v=ums_get("o"+key+"_"+ums_num(j));
         cmd=AbilityCommand(StringWord(v,1),ums_i(v,2));
         kind=ums_i(v,3);

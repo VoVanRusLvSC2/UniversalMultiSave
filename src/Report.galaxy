@@ -1,3 +1,37 @@
+// Elapsed real-time ticks measure the visible phases. No gameplay decisions depend on timing.
+timer ums_profileTimer;
+string ums_phaseLabel="";
+fixed ums_phaseStart;
+fixed ums_saveSeconds;
+fixed ums_loadSeconds;
+fixed ums_checkSeconds;
+int ums_panelsApplied;
+int ums_controlsApplied;
+int ums_badReferences;
+// Time repeated batches of the same phase together and keep the last run in the session.
+void ums_profile(int percent,string phase) {
+    fixed elapsed;
+    if (ums_profileTimer==null) { ums_profileTimer=TimerCreate(); }
+    if (percent==1 || percent==10) {
+        TimerStart(ums_profileTimer,3600.0,false,c_timeReal);
+        ums_phaseLabel="";
+        ums_phaseStart=0.0;
+    }
+    elapsed=TimerGetElapsed(ums_profileTimer);
+    if (ums_phaseLabel!=phase || percent==100) {
+        if (ums_phaseLabel!="") {
+            DataTableSetFixed(true,"UMS.Phase."+ums_phaseLabel,elapsed-ums_phaseStart);
+        }
+        ums_phaseLabel=phase;
+        ums_phaseStart=elapsed;
+    }
+    if (!ums_loading && !ums_saving) { ums_checkSeconds=elapsed; }
+    if (percent==100) {
+        if (ums_saving) { ums_saveSeconds=elapsed; }
+        else { ums_loadSeconds=elapsed+ums_checkSeconds; }
+        TimerPause(ums_profileTimer,true);
+    }
+}
 int ums_pageWorld;
 int ums_pageScenario;
 int ums_pageLog;
@@ -73,7 +107,7 @@ void ums_showReport(int p,bool details) {
         s+="<c val=F5C96D>Missiles relaunched    "+ums_num(ums_launched)+" / "+ums_num(ums_lastFlights)+"<n/>Decorations applied    "+ums_num(ums_decorDone)+"</c>";
         t="Reused   "+ums_num(ums_reused)+"      Recreated   "+ums_num(ums_created)+"      Scenario   PARTIAL";
         if (details) {
-            s="Observed data table entries    "+ums_num(ums_lastTable)+"<n/>Unsupported entries    "+ums_num(ums_lastSkipped)+"<n/>Production commands issued    "+ums_num(ums_attempted)+"<n/><n/>Checks cover type and owner, cargo membership, clock remainder and objective priority.<n/><n/>Actor messages and projectile impacts cannot be verified.<n/>Unbound globals, AI and unmanaged waits may continue.";
+            s="Observed data table entries    "+ums_num(ums_lastTable)+"<n/>Unsupported entries    "+ums_num(ums_lastSkipped)+"<n/>Production commands issued    "+ums_num(ums_attempted)+"<n/><n/>Save    "+FixedToString(ums_saveSeconds,2)+" s      Load    "+FixedToString(ums_loadSeconds,2)+" s<n/>Load excludes voting time.<n/><n/>Actor messages and projectile impacts cannot be verified.<n/>Unbound globals, AI and unmanaged waits may continue.";
         }
     }
     DialogControlSetVisible(ums_reportMore,pg,ums_tab[p]==0);
@@ -85,7 +119,10 @@ void ums_showReport(int p,bool details) {
             if (DataTableValueExists(true,"UMS.WaitReport")) {
                 s+="<n/>"+DataTableGetString(true,"UMS.WaitReport");
             }
-            s+="<n/>Waves tracked    "+ums_num(ums_sent)+"     Scenes restarted    "+ums_num(ums_restarted);
+            if (DataTableValueExists(true,"UMS.FieldReport")) { s+="<n/>"+DataTableGetString(true,"UMS.FieldReport"); }
+            s+="<n/>Dialogs applied    "+ums_num(ums_panelsApplied)+"     Controls    "+ums_num(ums_controlsApplied);
+            s+="<n/>Unresolved unit references    "+ums_num(ums_badReferences);
+            s+="<n/>Scenes restarted    "+ums_num(ums_restarted);
             s+="<n/>Unmatched records    "+ums_num(ums_unknown)+"     Execution risks    "+ums_num(ums_conflicts);
         }
         t="<c val=FFCC66>Partial coverage. Existing threads may still run.</c><n/>Private globals, native waits, random state and AI are unverified.";

@@ -1,5 +1,4 @@
 // Store missiles separately from ordinary units.
-// Legacy records without this key have no projectiles.
 // Collect accessible projectile information.
 unitgroup ums_flights() {
     return UnitGroup(null,c_playerAny,RegionEntireMap(),UnitFilter((1 << c_targetFilterMissile),0,0,(1 << (c_targetFilterDead-32))),0);
@@ -140,7 +139,7 @@ string ums_saveCombat(unit u,string key) {
 }
 // Apply combat state after units exist.
 void ums_restoreCombat(unit u,string key) {
-    string s=ums_unitField(key,2,"x");
+    string s=ums_unitField(key,2);
     int flags;
     int j;
     int n;

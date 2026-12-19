@@ -3,3 +3,4 @@ __pycache__/
 .sc2mcp*
 *.bak
 *.SC2Bank
+/src/UniversalMultiSave.SC2Lib

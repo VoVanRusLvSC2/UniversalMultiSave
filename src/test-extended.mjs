@@ -26,9 +26,9 @@ for(const [file,names] of [['Core',['ums_packUnit','ums_unitField','ums_record']
 for(const size of [500,1000,2000,4000]){
  api.ums_dictSize=0;
  const row=i=>'ExampleUnit'+(i%37)+' 2 1.125 4.0 0 0 0 90';
- for(let i=1;i<=size;i++)api.ums_packUnit(String(i),row(i));
- for(let pass=0;pass<5;pass++)for(let i=1;i<=size;i++)assert.equal(api.ums_record(String(i)),row(i));
- assert.equal(api.ums_dictSize,37);console.log('PASS dictionary round trip x5',size);
+ for(let i=1;i<=size;i++)api.ums_packUnit(String(i),row(i)+'|object|combat|0|0');
+ for(let pass=0;pass<20;pass++)for(let i=1;i<=size;i++)assert.equal(api.ums_record(String(i)),row(i));
+ assert.equal(api.ums_dictSize,37);console.log('PASS dictionary round trip x20',size);
 }
 delete state.type1;assert.equal(api.ums_record('1'),'');
 api.ums_retryFlights();api.ums_retryFlights();assert.deepEqual(hits,['launch']);
@@ -54,8 +54,8 @@ function use(file,name){
 }
 use('Advanced','ums_costs');
 api.ums_costs(1,'1',true);costs.fill(9);
-for(let pass=0;pass<5;pass++)api.ums_costs(1,'1',false);
-assert.deepEqual(costs,[15,3,7,2,1,3,5]);assert.equal(api.ums_verified,5);
+for(let pass=0;pass<20;pass++)api.ums_costs(1,'1',false);
+assert.deepEqual(costs,[15,3,7,2,1,3,5]);assert.equal(api.ums_verified,20);
 const areas=[];
 Object.assign(api,{ums_track:true,ums_cell:4,ums_width:60,ums_height:2,ums_chunks:2,ums_bits:[[],[1,2,0,0],[4,0,0,0]],
  ums_scanned:[false,true,false],ums_dest:[0,2,1],ums_human:()=>true,c_maxPlayers:3,ums_int:k=>Number(state[k]??0),
@@ -65,5 +65,5 @@ api.ums_fogIO(true);api.ums_fogIO(false);
 assert.deepEqual(api.ums_bits[2],[1,2,0,0]);
 assert.deepEqual(areas,[[2,null,false,false],[2,[0,0,4,4],true,false],[2,[124,0,128,4],true,false]]);
 api.ums_cell=8;api.ums_fogIO(false);assert.equal(areas.length,3);
-console.log('PASS five cooldown and charge restores, sparse grid, remapping, incomplete and incompatible fog');
+console.log('PASS 20 cooldown and charge restores, sparse grid, remapping, incomplete and incompatible fog');
 

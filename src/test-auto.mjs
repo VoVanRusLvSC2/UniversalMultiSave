@@ -8,7 +8,7 @@ const code=src.slice(src.indexOf('string ums_remember'),src.indexOf('void ums_vi
 .replace(/^    (int|unit|unitgroup|playergroup|timer|trigger|point|string) /gm,'    let ');
 const bank={},table={},types={Wave:2,Active:1,'UMS.x':2};
 const api={ UMS_GetObjectId:u=>u.tag,
- ums_sessionKey:k=>'UMS.'+k, ums_unitField:(key,i,n)=>bank[n+key],ums_num:String,ums_get:k=>bank[k]??'',ums_put:(k,v)=>bank[k]=v,
+ ums_sessionKey:k=>'UMS.'+k, ums_unitField:(key,i)=>bank['identity'+key],ums_num:String,ums_get:k=>bank[k]??'',ums_put:(k,v)=>bank[k]=v,
  StringWord:(s,i)=>s.split(' ')[i-1],StringLength:s=>s.length,StringSub:(s,i,j)=>s.slice(i-1,j),
  ums_i:()=>0,ums_f:()=>-1,ums_sameSession:true,UnitGetTag:u=>u.tag,UnitGetType:u=>u.kind,
  UnitIsValid:Boolean,UnitIsAlive:u=>!u.dead, UnitGroupHasUnit:(g,u)=>g.includes(u),

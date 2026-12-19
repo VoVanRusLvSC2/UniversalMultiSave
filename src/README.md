@@ -1,4 +1,4 @@
-# Universal Multi Save 0.18
+# Universal Multi Save 0.19
 
 ## 01. Standalone checkpoints
 One GUI action enables world checkpoints for the active human players.
@@ -43,7 +43,9 @@ The default vote requires a majority. A tie does not load.
 The default roster policy asks for confirmation when a player changes.
 Each participant stores a copy in UniversalMultiSave.SC2Bank.
 Publisher and region boundaries still apply. Keep bank sizes small.
-Format 5 hides earlier stages and leaves their sections intact.
+Format 6 alternates UniversalMultiSave and UniversalMultiSaveB for each stage.
+Earlier sections are ignored. Both files need literal preloads for slots 1 through 15.
+Use load_UMS once. Review skipped or partial fields in the optional adapter TSV.
 
 ## 08. World
 UMS captures supported player resources, alliances, objects and orders.
@@ -84,12 +86,13 @@ UMS_RunOnce claims a reward before dispatch. Interrupted claims stay blocked.
 UMS_RegisterScene accepts a short start trigger. CompleteScene closes it.
 Mode 0 restarts unfinished scenes. Mode 1 relies on a managed sequence.
 Mode 2 skips to the registered finish trigger.
-RegisterAIWave binds an owner. SetAIWaveGroup binds existing troops.
-AddAIWaypoint and SetAIWaveTarget provide attack orders for StartAIWave.
-Balanced mode can reissue a route for idle survivors. No armies are spawned.
+Use the AI restore event to reconnect your map AI to surviving units.
+UMS restores accessible orders. Private AI plans stay with the map.
+Use typed values for camera information, filters, colors, sound links, orders and commands.
+Keep live windows, markers and pings valid. The adapter skips known destruction sites.
 UMS_SetRandomSeed and UMS_RandomStreamInt isolate repeatable random draws.
 Limits are 512 triggers, 256 sequences, 4096 steps and 256 active instances.
-There are 4096 managed values and 64 waves and scenes each.
+There are 4096 managed values and 64 scenes.
 The report shows observed conflicts. Unknown scripts may still run.
 
 ## 10. Limits

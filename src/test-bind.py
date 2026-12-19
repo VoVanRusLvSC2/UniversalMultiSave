@@ -168,3 +168,25 @@ action=tree.find("Element[@Id='A']")
 assert [child.tag for child in action]==['FunctionDef','SubFunctionType','ScriptCode']
 assert action.find('SubFunctionType').get('Id')=='00000004'
 print('PASS campaign playback keeps its GUI branch')
+
+# Repeated array fields need independent keys and must retain their declared types.
+from scenario_bind import TYPES
+fixture="struct Saved {\n"+''.join(f'    {kind} lv_{kind};\n' for kind in TYPES)+"};\nSaved[2][3] gv_matrix;\n"
+script,report=generate(fixture,[],[])
+for kind,suffix in TYPES.items():
+    assert f'UMS_Save{suffix}(k,gv_matrix[i0][i1].lv_{kind})' in script,kind
+    assert f'gv_matrix[i0][i1].lv_{kind}=UMS_Load{suffix}(k)' in script,kind
+assert 'Bindings19' in script
+script,report=generate("int gv_ping;\nvoid A(){gv_ping=PingLastCreated();PingDestroy(gv_ping);}",[],[])
+assert 'UnsafeLifetime' in report and 'UMS_PingState' not in script and 'UMS_SaveInt(k,gv_ping)' not in script
+assert 'Unsupported' in generate('revealer gv_area;',[],[])[1]
+print('PASS typed nested arrays, schema guard, stale ping and unavailable revealer')
+
+# A single GUI action must still preload each bank once for every human slot.
+from slots import BANK_NAMES, PLAYER_SLOTS, register_banks
+banks=ET.fromstring('<BankList><Bank Name="Campaign" Player="4"/></BankList>')
+register_banks(banks)
+register_banks(banks)
+assert len(banks)==31 and banks[0].get('Name')=='Campaign'
+assert {(b.get('Name'),int(b.get('Player'))) for b in banks[1:]}=={(n,i) for n in BANK_NAMES for i in PLAYER_SLOTS}
+print('PASS dual bank preloads for all eligible slots')

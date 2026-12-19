@@ -20,8 +20,9 @@ bool UMS_HasStage(int stage) {
 // Reject sections belonging to another map or schema.
 bool ums_header(bank b,string sec,int stage) {
     return stage>0 && BankSectionExists(b,sec) && BankValueGetAsString(b,sec,"map")==ums_map
-        && BankValueGetAsString(b,sec,"format")=="5" && (ums_number(BankValueGetAsString(b,sec,"count"))>0 || (BankValueGetAsString(b,sec,"count")=="0" && BankValueGetAsString(b,sec,"emptyWorld")=="1")) && BankValueGetAsString(b,sec,"version")==ums_num(ums_version)
-        && BankValueGetAsString(b,sec,"stage")==ums_num(stage) && BankKeyExists(b,sec,"Check");
+        && BankValueGetAsString(b,sec,"format")=="6" && (ums_number(BankValueGetAsString(b,sec,"count"))>0 || (BankValueGetAsString(b,sec,"count")=="0" && BankValueGetAsString(b,sec,"emptyWorld")=="1")) && BankValueGetAsString(b,sec,"version")==ums_num(ums_version)
+        && BankValueGetAsString(b,sec,"stage")==ums_num(stage) && BankKeyExists(b,sec,"Check")
+        && BankKeyExists(b,sec,"Ready") && ums_number(BankValueGetAsString(b,sec,"Ready"))==BankKeyCount(b,sec);
 }
 // Merge compatible player banks in descending checkpoint order.
 void ums_catalog() {
@@ -32,8 +33,8 @@ void ums_catalog() {
     string s;
     bank b;
     while (ums_total>0) { DataTableValueRemove(true,ums_slot(ums_total)); ums_total-=1; }
-    while (p<c_maxPlayers) {
-        if (ums_human(p)) {
+    while (p<32) {
+        if (p!=16 && ums_human(p%16)) {
             b=ums_banks[p];
             j=BankSectionCount(b);
             while (j>0) {
@@ -65,11 +66,11 @@ int ums_best(int stage,int skip) {
     int t;
     int r;
     string s=ums_section(stage);
-    while (p<c_maxPlayers) {
-        if (ums_human(p) && (skip & (1<<p))==0 && ums_header(ums_banks[p],s,stage)) {
+    while (p<32) {
+        if (p!=16 && ums_human(p%16) && (skip & (1<<(p-1)))==0 && ums_header(ums_banks[p],s,stage)) {
             t=ums_number(BankValueGetAsString(ums_banks[p],s,"stamp"));
             r=ums_number(BankValueGetAsString(ums_banks[p],s,"rev"));
-            if (t>stamp || (t==stamp && r>rev)) { stamp=t; rev=r; out=p; }
+            if (r>rev || (r==rev && t>stamp)) { stamp=t; rev=r; out=p; }
         }
         p+=1;
     }
@@ -81,7 +82,9 @@ bool ums_valid(bool verifyChecksum) {
     int n=ums_int("count");
     string s;
     int shots=ums_int("flights");
-    if (ums_get("format")!="5" || ums_get("map")!=ums_map || ums_int("version")!=ums_version || ums_int("users")<1 || ums_int("users")>=c_maxPlayers) { if (ums_saving) { ums_error="Invalid metadata"; } return false; }
+    int behaviors;
+    string orders;
+    if (ums_get("format")!="6" || ums_get("map")!=ums_map || ums_int("version")!=ums_version || ums_int("users")<1 || ums_int("users")>=c_maxPlayers) { if (ums_saving) { ums_error="Invalid metadata"; } return false; }
     if (ums_int("svN")<0 || ums_int("svN")>4096 || ums_int("sqN")<0 || ums_int("sqN")>256) { if (ums_saving) { ums_error="Invalid scenario counts"; } return false; }
     if (ums_int("logN")<0 || ums_int("logN")>24 || ums_int("trN")<0 || ums_int("trN")>512) { if (ums_saving) { ums_error="Invalid trigger counts"; } return false; }
     if (shots<0 || shots>8192 || shots>BankKeyCount(ums_src,ums_sec)) { if (ums_saving) { ums_error="Invalid missile count"; } return false; }
@@ -95,8 +98,10 @@ bool ums_valid(bool verifyChecksum) {
         if (i%128==0) { Wait(0.0625,c_timeReal); }
         s=ums_record(ums_num(i));
         if (StringWord(s,19)=="" || !CatalogEntryIsValid(c_gameCatalogUnit,StringWord(s,1)) || ums_i(s,2)<0 || ums_i(s,2)>=c_maxPlayers) { if (ums_saving) { ums_error="Invalid unit type or owner"+" #"+ums_num(i); } return false; }
-        if (StringWord(ums_unitField(ums_num(i),1,"identity"),1)=="" || ums_number(ums_unitField(ums_num(i),3,"bc"))>4096 || ums_number(ums_unitField(ums_num(i),4,"oc"))>4096) { if (ums_saving) { ums_error="Invalid unit identity"+" #"+ums_num(i); } return false; }
-        if (ums_get("packedUnits")=="1" && ums_unitField(ums_num(i),4,"oc")=="") {
+        orders=ums_unitField(ums_num(i),4);
+        behaviors=ums_number(ums_unitField(ums_num(i),3));
+        if (StringWord(ums_unitField(ums_num(i),1),1)=="" || behaviors<0 || behaviors>4096 || ums_number(orders)<0 || ums_number(orders)>4096) { if (ums_saving) { ums_error="Invalid unit identity"+" #"+ums_num(i); } return false; }
+        if (orders=="") {
             if (ums_saving) { ums_error="Incomplete object record #"+ums_num(i); }
             return false;
         }
@@ -113,7 +118,7 @@ bool ums_choose(int stage) {
     while (p>0) {
         ums_src=ums_banks[p];
         if (ums_valid(true)) { return true; }
-        skip=skip | (1<<p);
+        skip=skip | (1<<(p-1));
         p=ums_best(stage,skip);
     }
     return false;
@@ -181,10 +186,9 @@ bool ums_copy(bank target,string sec) {
         else {
             value=ums_get(k);
             BankValueSetFromString(target,sec,k,value);
-            if (BankValueGetAsString(target,sec,k)!=value) { return false; }
+            if (!BankKeyExists(target,sec,k) || BankValueGetAsString(target,sec,k)!=value) { return false; }
         }
     }
-    BankValueSetFromInt(target,"SYSTEM","FormatVersion",5);
     return BankKeyCount(target,sec)==expected;
 }
 // Also used for the volatile emergency copy. Never flush that section to disk.
@@ -197,8 +201,7 @@ bool ums_capture(int stage,string title,string description) {
     if (BankSectionExists(ums_src,ums_sec)) { BankSectionRemove(ums_src,ums_sec); }
     ums_dictSize=0;
     ums_revision+=1;
-    ums_put("format","5");
-    ums_put("packedUnits","1");
+    ums_put("format","6");
     ums_put("map",ums_map);
     ums_put("version",ums_num(ums_version));
     ums_put("stage",ums_num(stage));
@@ -242,7 +245,7 @@ bool ums_capture(int stage,string title,string description) {
     ums_put("count",ums_num(n));
     i=1;
     while (i<=n) {
-        if (i%48==0) { if (ums_backup) { ums_step(12+7*i/n,"Preparing recovery snapshot"); } else { ums_step(10+60*i/n,"Saving objects"); } }
+        if (i%64==0) { if (ums_backup) { ums_step(12+7*i/n,"Preparing recovery snapshot"); } else { ums_step(10+60*i/n,"Saving objects"); } }
         ums_writeUnit(i);
         i+=1;
     }
@@ -256,6 +259,59 @@ bool ums_capture(int stage,string title,string description) {
     // The emergency section is never exported. Validate its records without hashing it twice.
     if (!ums_backup) { ums_put("Check",ums_num(ums_sum())); }
     return !ums_writeFailed && ums_int("count")==n && ums_valid(false);
+}
+// Keep the newest valid generation for each participant, even after a damaged write.
+// Alternate the first destination by stage to spread single-generation checkpoints.
+int ums_destination(int player,int stage) {
+    string sec=ums_section(stage);
+    int a=player;
+    int b=player+16;
+    int ra=-1;
+    int rb=-1;
+    if (ums_header(ums_banks[a],sec,stage)) { ra=ums_number(BankValueGetAsString(ums_banks[a],sec,"rev")); }
+    if (ums_header(ums_banks[b],sec,stage)) { rb=ums_number(BankValueGetAsString(ums_banks[b],sec,"rev")); }
+    if (ra>ums_revision) { ums_revision=ra; }
+    if (rb>ums_revision) { ums_revision=rb; }
+    if (ra<0 && rb<0 && stage%2==0) { return b; }
+    if (ra<0) { return a; }
+    if (rb<0) { return b; }
+    ums_sec=sec;
+    if (ra>=rb) {
+        ums_src=ums_banks[a];
+        if (ums_valid(true)) { return b; }
+        return a;
+    }
+    ums_src=ums_banks[b];
+    if (ums_valid(true)) { return a; }
+    return b;
+}
+// Prepare every bank before any BankSave. A missing Ready marker is never loadable.
+bool ums_publish(string sec) {
+    int p=1;
+    bank target;
+    string expected=ums_num(BankKeyCount(ums_src,sec)+1);
+    while (p<c_maxPlayers) {
+        if (ums_target[p]>0 && p!=ums_lead) {
+            target=ums_banks[ums_target[p]];
+            if (!ums_copy(target,sec)) { return false; }
+        }
+        p+=1;
+    }
+    p=1;
+    while (p<c_maxPlayers) {
+        if (ums_target[p]>0) {
+            target=ums_banks[ums_target[p]];
+            BankValueSetFromString(target,sec,"Ready",expected);
+            if (!ums_header(target,sec,ums_int("stage"))) { return false; }
+        }
+        p+=1;
+    }
+    p=1;
+    while (p<c_maxPlayers) {
+        if (ums_target[p]>0) { BankSave(ums_banks[ums_target[p]]); }
+        p+=1;
+    }
+    return true;
 }
 // Save or autosave the team with a short note shown in Details.
 void UMS_SaveStageWithDescription(int stage,string title,string description) {
@@ -271,9 +327,16 @@ void UMS_SaveStageWithDescription(int stage,string title,string description) {
     ums_clearBrowsers();
     ums_hold(true);
     ums_step(1,"Preparing checkpoint");
-    ums_src=ums_banks[ums_lead];
     final=ums_section(stage);
-    ums_sec="UMS5_Work";
+    i=1;
+    while (i<c_maxPlayers) {
+        ums_target[i]=0;
+        if (ums_human(i)) { ums_target[i]=ums_destination(i,stage); }
+        i+=1;
+    }
+    ums_error="";
+    ums_src=ums_banks[ums_target[ums_lead]];
+    ums_sec=final;
     if (!ums_capture(stage,title,description)) {
         BankSectionRemove(ums_src,ums_sec);
         ums_finishScreen();
@@ -284,26 +347,21 @@ void UMS_SaveStageWithDescription(int stage,string title,string description) {
         return;
     }
     n=ums_size;
-    DataTableSetInt(true,ums_sessionKey("check"+final),ums_int("Check"));
     ums_step(86,"Writing player banks");
-    i=1;
-    while (i<c_maxPlayers) {
-        // Do not flush any player bank if a copy is incomplete.
-        if (ums_human(i) && !ums_copy(ums_banks[i],final)) {
-            BankSectionRemove(ums_src,ums_sec);
-            ums_finishScreen();
-            ums_saving=false;
-            ums_busy=false;
-            ums_broken=true;
-            ums_fail("Bank copy incomplete. Disk saves unchanged. Restart before saving again.");
-            return;
+    if (!ums_publish(final)) {
+        i=1;
+        while (i<c_maxPlayers) {
+            if (ums_target[i]>0) { BankSectionRemove(ums_banks[ums_target[i]],final); }
+            i+=1;
         }
-        i+=1;
+        ums_finishScreen();
+        ums_saving=false;
+        ums_busy=false;
+        ums_catalog();
+        ums_fail("Bank copy incomplete. Previous checkpoint retained.");
+        return;
     }
-    BankSectionRemove(ums_src,ums_sec);
-    ums_sec=final;
-    i=1;
-    while (i<c_maxPlayers) { if (ums_human(i)) { BankSave(ums_banks[i]); } i+=1; }
+    DataTableSetInt(true,ums_sessionKey("check"+final+ums_get("rev")),ums_int("Check"));
     ums_stage=stage;
     ums_clearBrowsers();
     ums_catalog();
@@ -330,8 +388,8 @@ void UMS_SaveStage(int stage,string title) {
 void UMS_DeleteStage(int stage) {
     int p=1;
     if (!UMS_IsOpen() || ums_busy || ums_visible || ums_pending || stage<1) { return; }
-    while (p<c_maxPlayers) {
-        if (ums_human(p) && BankSectionExists(ums_banks[p],ums_section(stage))) {
+    while (p<32) {
+        if (p!=16 && ums_human(p%16) && BankSectionExists(ums_banks[p],ums_section(stage))) {
             BankSectionRemove(ums_banks[p],ums_section(stage));
             BankSave(ums_banks[p]);
         }

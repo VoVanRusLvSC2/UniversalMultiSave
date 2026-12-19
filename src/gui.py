@@ -14,7 +14,7 @@ def convert(ns):
     for i,(name,role) in enumerate(zip(['State','Core','Automatic','Combat','Advanced','Registry','Fog','Presentation','Report','Values','Scenario','Scheduler','Director','World','Bank','Interface','Events','Engine bindings'],[7,13,7,4,14,19,18,20,21,25,22,23,28,6,3,10,11,90])):
         folders[name]=make('Category','GUI'+name,f'{i+1:02}. {name}',cats[90])
         label(folders[name],role)
-    types='abilcmd bank bool color doodad fixed order playergroup point string text timer trigger unit unitgroup'
+    types='marker soundlink unitfilter camerainfo region byte unitref abilcmd bank bool color doodad fixed order playergroup point string text timer trigger unit unitgroup'
     header=''.join('typedef int '+t+'; ' for t in types.split())
     def parse(src):
         src=re.sub(r'//[^\n]*','',src)
@@ -109,6 +109,18 @@ def convert(ns):
             if n.startswith('UMS_') or n in ('ums_onClick','ums_onLeave','ums_onMenu','ums_observe','ums_expire','ums_tick','ums_scheduleTick'):
                 aliases.append(f"{ret} {n}("+', '.join(t+' '+k for t,k in params)+') { '+('return ' if ret!='void' else '')+'lib'+L+'_gf_'+ident+'('+', '.join(k for t,k in params)+'); }')
     bridge=sub(make('CustomScript','compat','Galaxy API and callback names',folders['Engine bindings']),'ScriptCode','\n'+'\n'.join(aliases)+'\n')
+    # NativeLib exposes unit references as units in the GUI. Resolve explicitly in Galaxy.
+    signatures['UMSReadReference']=('unit',[('string','name')])
+    signatures['UMSWriteReference']=('void',[('string','name'),('unit','value')])
+    bridge.text+='''// Resolve a Data Table reference before saving its unit.
+unit UMSReadReference(string name) { return UnitRefToUnit(DataTableGetUnitRef(true,name)); }
+// Rebind a reference only after the restored unit is available.
+void UMSWriteReference(string name,unit value) { DataTableSetUnitRef(true,name,UnitRefFromUnit(value)); }
+// Store the current target of a map-owned unit reference.
+void UMS_SaveReference(string key,unitref value) { UMS_SaveUnit(key,UnitRefToUnit(value)); }
+// Rebuild a reference from a stable snapshot index.
+unitref UMS_LoadReference(string key) { return UnitRefFromUnit(UMS_LoadUnit(key)); }
+'''
     def resolve(n):
         if n in refs:return refs[n]
         r,ps=signatures.get(n,('void',[]))
@@ -178,7 +190,7 @@ def convert(ns):
                 sub(p,'Value','UniversalMultiSave')
                 sub(p,'ValueType',Type='string')
             elif x.name=='null':
-                ref(p,'Preset','PresetValue',{'unitref':'00000092','timer':'80CC2F64','trigger':'00000542','playergroup':'7D49CEF9','unit':'00000092','point':'568CBBF1','bank':'BFF08621','order':'99AB77FB','unitgroup':'7EDF376B','string':'72E1E8E7'}[t],'Ntve')
+                ref(p,'Preset','PresetValue',{'marker':'21ECAF71','camerainfo':'B7F3795B','region':'F5E3F3AD','unitref':'00000092','timer':'80CC2F64','trigger':'00000542','playergroup':'7D49CEF9','unit':'00000092','point':'568CBBF1','bank':'BFF08621','order':'99AB77FB','unitgroup':'7EDF376B','string':'72E1E8E7'}[t],'Ntve')
             elif x.name in presets:ref(p,'Preset','PresetValue',presets[x.name],'Ntve')
             else:raise ValueError(x.name)
         elif isinstance(x,A.Constant):

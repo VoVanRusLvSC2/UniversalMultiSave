@@ -57,7 +57,7 @@ string ums_remember(unit u) {
 }
 // Find a compatible survivor before creating a replacement.
 unit ums_existing(int i,unitgroup all,string record) {
-    string info=ums_unitField(ums_num(i),1,"identity");
+    string info=ums_unitField(ums_num(i),1);
     string tag=StringWord(info,1);
     string site="";
     unit u=null;
@@ -95,7 +95,6 @@ void ums_table(bool save) {
     playergroup team;
     trigger tr;
     timer tm;
-    point pt;
     int objective;
     ums_tableCount=0;
     ums_tableSkipped=0;
@@ -124,6 +123,41 @@ void ums_table(bool save) {
                     if (save) { ums_put(v,ums_fix(DataTableGetFixed(true,name))); }
                     else { DataTableSetFixed(true,name,ums_real(ums_get(v))); }
                 }
+                else if (t==c_dataTypeByte) {
+                    if (save) { UMS_SaveByte(v,DataTableGetByte(true,name)); }
+                    else { DataTableSetByte(true,name,UMS_LoadByte(v)); }
+                }
+                else if (t==c_dataTypeUnitRef) {
+                    if (save) { UMS_SaveUnit(v,UMSReadReference(name)); }
+                    else { UMSWriteReference(name,UMS_LoadUnit(v)); }
+                }
+                else if (t==c_dataTypeAbilCmd) {
+                    if (save) { UMS_SaveCommand(v,DataTableGetAbilCmd(true,name)); }
+                    else { DataTableSetAbilCmd(true,name,UMS_LoadCommand(v)); }
+                }
+                else if (t==c_dataTypeOrder) {
+                    if (save) { UMS_SaveOrder(v,DataTableGetOrder(true,name)); }
+                    else { DataTableSetOrder(true,name,UMS_LoadOrder(v)); }
+                }
+                else if (t==c_dataTypeColor) {
+                    if (save) { UMS_SaveColor(v,DataTableGetColor(true,name)); }
+                    else { DataTableSetColor(true,name,UMS_LoadColor(v)); }
+                }
+                else if (t==c_dataTypeRegion) { UMS_RegionState(v,DataTableGetRegion(true,name),save); }
+                else if (t==c_dataTypePing) { UMS_PingState(v,DataTableGetPing(true,name),save); }
+                else if (t==c_dataTypeCameraInfo) {
+                    if (save) { UMS_SaveCameraInfo(v,DataTableGetCameraInfo(true,name)); }
+                    else { DataTableSetCameraInfo(true,name,UMS_LoadCameraInfo(v)); }
+                }
+                else if (t==c_dataTypeSoundLink) {
+                    if (save) { UMS_SaveSoundLink(v,DataTableGetSoundLink(true,name)); }
+                    else { DataTableSetSoundLink(true,name,UMS_LoadSoundLink(v)); }
+                }
+                else if (t==c_dataTypeUnitFilter) {
+                    if (save) { UMS_SaveFilter(v,DataTableGetUnitFilter(true,name)); }
+                    else { DataTableSetUnitFilter(true,name,UMS_LoadFilter(v)); }
+                }
+                else if (t==c_dataTypeMarker) { UMS_MarkerState(v,DataTableGetMarker(true,name),save); }
                 else if (t==c_dataTypeDialog) { ums_panelIO(DataTableGetDialog(true,name),v,save); }
                 else if (t==c_dataTypeControl) { ums_controlIO(DataTableGetControl(true,name),v,save); }
                 else if (t==c_dataTypeDoodad && ums_matchKey("decor",name)>=0) {
@@ -140,15 +174,12 @@ void ums_table(bool save) {
                     else { DataTableSetString(true,name,ums_get(v)); }
                 }
                 else if (t==c_dataTypePoint) {
-                    pt=DataTableGetPoint(true,name);
-                    if (save) {
-                        if (pt!=null) { ums_put(v,ums_pos(pt)); }
-                    }
-                    else if (ums_get(v)!="") { DataTableSetPoint(true,name,ums_pt(ums_get(v),1)); }
+                    if (save) { UMS_SavePoint(v,DataTableGetPoint(true,name)); }
+                    else { DataTableSetPoint(true,name,UMS_LoadPoint(v)); }
                 }
                 else if (t==c_dataTypeUnit) {
-                    if (save) { ums_put(v,ums_num(ums_uid(DataTableGetUnit(true,name)))); }
-                    else { DataTableSetUnit(true,name,ums_ref(ums_int(v))); }
+                    if (save) { UMS_SaveUnit(v,DataTableGetUnit(true,name)); }
+                    else { DataTableSetUnit(true,name,UMS_LoadUnit(v)); }
                 }
                 else if (t==c_dataTypeUnitGroup) {
                     g=DataTableGetUnitGroup(true,name);
@@ -253,6 +284,6 @@ void ums_view(bool save) {
 }
 // Report automatic capture and live map limitations.
 void UMS_ShowDiagnostics() {
-    ums_msg(StringToText("UMS 0.18  /  "+ums_title+"<n/>Active players: "+ums_num(PlayerGroupCount(ums_users))+"   •   Data table: "+ums_num(ums_tableCount)+"   •   Skipped: "+ums_num(ums_tableSkipped)+"<n/>Reused: "+ums_num(ums_reused)+"   •   Recreated: "+ums_num(ums_created)+"   •   Unsupported orders: "+ums_num(ums_skippedOrders)+"<n/>Unbound globals, unmanaged waits and private AI may continue.<n/>"+ums_lastRecovery));
+    ums_msg(StringToText("UMS 0.19  /  "+ums_title+"<n/>Active players: "+ums_num(PlayerGroupCount(ums_users))+"   •   Data table: "+ums_num(ums_tableCount)+"   •   Skipped: "+ums_num(ums_tableSkipped)+"<n/>Reused: "+ums_num(ums_reused)+"   •   Recreated: "+ums_num(ums_created)+"   •   Unsupported orders: "+ums_num(ums_skippedOrders)+"<n/>Unbound globals, unmanaged waits and private AI may continue.<n/>"+ums_lastRecovery));
 }
 

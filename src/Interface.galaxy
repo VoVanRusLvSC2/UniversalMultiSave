@@ -151,6 +151,7 @@ void ums_maskHud(bool hide) {
 // Update progress and yield for rendering.
 void ums_step(int percent,string phase) {
     string heading="Restoring mission";
+    ums_profile(percent,phase);
     if (ums_saving && !ums_backup) { heading="Saving checkpoint"; }
     else if (!ums_loading) { heading="Checking checkpoint"; }
     if (!ums_screen) {
@@ -226,7 +227,7 @@ void ums_select(int p,int row) {
         q=ums_best(n,0);
         s=ums_section(n);
         label="CHECKPOINT  "+ums_num(n);
-        if (BankKeyExists(ums_banks[q],s,"description")) { note=BankValueGetAsString(ums_banks[q],s,"description"); }
+        note=BankValueGetAsString(ums_banks[q],s,"description");
         if (note=="") { note="No description"; }
         version=BankValueGetAsString(ums_banks[q],s,"version");
         title=BankValueGetAsString(ums_banks[q],s,"title");
@@ -391,7 +392,7 @@ bool ums_rebuild() {
     ums_timerOK=0;
     ums_reused=0;
     ums_created=0;
-    ums_sameSession=ums_reverting || (DataTableValueExists(true,ums_sessionKey("check"+ums_sec)) && DataTableGetInt(true,ums_sessionKey("check"+ums_sec))==ums_int("Check"));
+    ums_sameSession=ums_reverting || (DataTableValueExists(true,ums_sessionKey("check"+ums_sec+ums_get("rev"))) && DataTableGetInt(true,ums_sessionKey("check"+ums_sec+ums_get("rev")))==ums_int("Check"));
     old=ums_world();
     ums_keepStructures(old,count);
     UnitGroupAddUnitGroup(old,ums_flights());
@@ -403,6 +404,9 @@ bool ums_rebuild() {
     }
     ums_players(false);
     ums_size=0;
+    ums_panelsApplied=0;
+    ums_controlsApplied=0;
+    ums_badReferences=0;
     ums_step(30,"Restoring players and objects");
     i=1;
     while (i<=count) {
@@ -437,13 +441,11 @@ bool ums_rebuild() {
     if (!ums_reverting) { ums_rebuildDialogs(); }
     ums_extra(false);
     ums_stage=ums_int("stage");
-    if (BankKeyExists(ums_src,ums_sec,"clock")) { UMS_SetMissionTime(ums_real(ums_get("clock"))); }
-    else { UMS_SetMissionTime(IntToFixed(ums_int("time"))); }
+    UMS_SetMissionTime(ums_real(ums_get("clock")));
     ums_frozen=true;
     ums_broken=false;
     ums_conflicts=0;
     ums_unknown=0;
-    ums_sent=0;
     ums_restarted=0;
     ums_step(86,"Restoring scenario data");
     ums_table(false);
@@ -451,7 +453,7 @@ bool ums_rebuild() {
     ums_logIO(false);
     ums_triggerIO(false);
     if (!ums_reverting) { ums_fire(9); ums_fire(10); ums_fire(11); }
-    ums_step(88,"Restoring sequences and waves");
+    ums_step(88,"Restoring sequences");
     ums_sequenceIO(false);
     ums_directIO(false);
     if (!ums_reverting) { ums_fire(12); ums_fire(13); ums_fire(14); }
@@ -492,14 +494,14 @@ void ums_apply() {
     ums_step(12,"Preparing recovery snapshot");
     ums_backup=true;
     ums_saving=true;
-    ums_sec="UMS5_Recovery";
+    ums_sec="UMS6_Recovery";
     ok=ums_capture(ums_stage,"Recovery","");
     ums_backup=false;
     ums_saving=false;
     ums_sec=selected;
     ums_roster();
     if (!ok || !ums_match()) {
-        BankSectionRemove(chosen,"UMS5_Recovery");
+        BankSectionRemove(chosen,"UMS6_Recovery");
         ums_finishScreen();
         ums_loading=false;
         ums_busy=false;
@@ -515,13 +517,13 @@ void ums_apply() {
     ok=ums_rebuild();
     if (!ok) {
         ums_reverting=true;
-        ums_sec="UMS5_Recovery";
+        ums_sec="UMS6_Recovery";
         ums_step(30,"Returning to previous world");
         ums_roster();
         if (ums_match()) { rescued=ums_rebuild(); }
         ums_reverting=false;
     }
-    BankSectionRemove(chosen,"UMS5_Recovery");
+    BankSectionRemove(chosen,"UMS6_Recovery");
     ums_sec=selected;
     if (ok) { ums_step(100,ums_get("title")); }
     ums_finishScreen();
@@ -589,6 +591,7 @@ void ums_request(int stage,bool fromMenu,int proposer) {
         ums_busy=true;
         ums_step(1,"Checking checkpoint");
         confirm=ums_choose(stage);
+        ums_checkSeconds=TimerGetElapsed(ums_profileTimer);
         ums_busy=false;
         if (!confirm) { ums_endStep(); ums_fail("No valid compatible checkpoint"); return; }
         confirm=false;
@@ -723,11 +726,13 @@ void UMS_Close() {
 // Open the map bank after preloading the required player slots.
 void UMS_OPEN(string mapId,string title,int version) {
     int p=1;
-    if (ums_busy || ums_map==mapId && UMS_IsOpen()) { return; }
+    if (ums_busy || (ums_map==mapId && version==ums_version && UMS_IsOpen())) { return; }
     if (!ums_id(mapId) || version<1) { ums_fail("Use a map ID with letters, digits or underscores and a positive version"); return; }
     if (UMS_IsOpen()) { UMS_Close(); }
     ums_roster();
     if (ums_lead==0) { ums_fail("No active players"); return; }
+    ums_saveSeconds=0.0;
+    ums_loadSeconds=0.0;
     ums_map=mapId;
     ums_title=title;
     ums_version=version;
@@ -736,7 +741,7 @@ void UMS_OPEN(string mapId,string title,int version) {
     UMS_ResetMissionTime();
     while (p<c_maxPlayers) {
         ums_dest[p]=p;
-        if (ums_human(p)) { ums_banks[p]=BankLoad(ums_bankName,p); }
+        if (ums_human(p)) { ums_banks[p]=BankLoad(ums_bankName,p); ums_banks[p+16]=BankLoad("UniversalMultiSaveB",p); }
         p+=1;
     }
     ums_measured=false;

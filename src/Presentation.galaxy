@@ -41,6 +41,7 @@ void ums_panelIO(int id,string key,bool save) {
     else {
         s=ums_get(key);
         if (s=="") { return; }
+        ums_panelsApplied+=1;
         DialogSetEnabled(id,ums_i(s,2)==1);
         DialogSetTitle(id,BankValueGetAsText(ums_src,ums_sec,"NameUI"+key));
         DialogSetImage(id,ums_get("img"+key));
@@ -69,7 +70,8 @@ void ums_controlIO(int id,string key,bool save) {
     if (id<=0) { return; }
     t=DialogControlGetType(id);
     if (save) { ums_put(key,ums_num(t)); }
-    else if (t!=ums_int(key)) { return; }
+    else if (t!=ums_int(key) || !BankKeyExists(ums_src,ums_sec,key)) { return; }
+    else { ums_controlsApplied+=1; }
     while (p<c_maxPlayers) {
         q=ums_dest[p];
         pg=PlayerGroupSingle(q);
@@ -152,8 +154,8 @@ void ums_decorIO(int i,string k,bool save) {
     }
 }
 
-// Bind a short map callback to a stable dialog key. Recreate widgets only if absent.
 trigger[256] ums_factoryDialog;
+// Bind a short map callback to a stable dialog key. Recreate widgets only if absent.
 void UMS_RegisterDialogBuilder(string key,trigger builder) {
     int i=ums_register("dialog",key);
     if (i>=0) { ums_factoryDialog[i]=builder; }

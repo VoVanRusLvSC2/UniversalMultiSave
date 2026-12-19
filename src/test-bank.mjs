@@ -1,4 +1,4 @@
-// Exercise compact and legacy unit records using the actual Galaxy readers.
+// Exercise format 6 unit records using the actual Galaxy readers.
 import fs from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
@@ -40,7 +40,7 @@ for(const i of [1,723,726,806]){
 }
 db.work.u807=base;
 db.work.identity807='legacy';
-assert.equal(api.ums_unitField('807',1,'identity'),'legacy');
+assert.equal(api.ums_unitField('807',1),'');
 assert.equal(api.ums_copy({limit:750},'s'),false);
 const target={};
 assert.equal(api.ums_copy(target,'s'),true);
@@ -48,4 +48,40 @@ assert.deepEqual(target.s,db.work);
 db.limit=800;
 api.ums_put('missing','1');
 assert.equal(api.ums_writeFailed,true);
-console.log('PASS 806 packed units, identities 723/726, legacy reads and rejected partial writes/copies');
+console.log('PASS 806 packed units, identities 723/726, legacy rejection and rejected partial writes/copies');
+
+// Run the actual bank rotation, commit and fallback helpers for four nonconsecutive players.
+const players=[1,4,9,15], saves=[];
+Object.assign(api,{
+  ums_map:'demo',ums_version:1,ums_lead:1,c_maxPlayers:16,ums_revision:0,
+  ums_target:Array(16).fill(0),ums_banks:Array.from({length:32},()=>({})),
+  ums_human:p=>players.includes(p),ums_number:Number,ums_section:n=>'map_S'+n,
+  ums_int:k=>Number(api.ums_get(k)),BankSave:b=>saves.push(b),
+  ums_valid:()=>api.ums_get('Check')===api.ums_get('payload')
+});
+for(const name of ['ums_header','ums_best','ums_choose','ums_destination','ums_publish']){
+ const match=bank.match(new RegExp('^(?:bool|int) '+name+'\\(([^)]*)\\) (\\{[^]*?^\\})','m'));
+ vm.runInNewContext('function '+name+'('+match[1].replace(/\w+ (\w+)/g,'$1')+') '+match[2].replace(/^    (int|string|bank) /gm,'    let '),api);
+}
+function write(n,value){
+ for(const p of players)api.ums_target[p]=api.ums_destination(p,n);
+ api.ums_sec=api.ums_section(n);
+ api.ums_src=api.ums_banks[api.ums_target[1]];
+ api.ums_src[api.ums_sec]={format:'6',version:'1',map:'demo',count:'1',stage:String(n),
+    rev:String(++api.ums_revision),stamp:'10',Check:value,payload:value};
+ return api.ums_publish(api.ums_sec);
+}
+assert(write(1,'first'));assert(write(1,'next'));assert(write(2,'other'));
+assert.equal(saves.length,12);
+assert(api.ums_choose(1));assert.equal(api.ums_get('payload'),'next');
+for(const p of players)api.ums_banks[p+16].map_S1.payload='damaged';
+assert(api.ums_choose(1));assert.equal(api.ums_get('payload'),'first');
+api.ums_banks[31].limit=3;
+assert.equal(write(1,'incomplete'),false);assert.equal(saves.length,12);
+assert(api.ums_choose(1));assert.equal(api.ums_get('payload'),'first');
+delete api.ums_banks[31].limit;
+for(let n=0;n<20;n++){
+ assert(write(1,'run'+n));assert(api.ums_choose(1));assert.equal(api.ums_get('payload'),'run'+n);
+}
+assert(api.ums_choose(2));assert.equal(api.ums_get('payload'),'other');
+console.log('PASS 20 alternating saves, slots 1/4/9/15, corrupt latest copy, failed fourth writer and stage isolation');

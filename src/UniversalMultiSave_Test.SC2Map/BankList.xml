@@ -1,18 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
 <BankList>
     <Bank Name="UniversalMultiSave" Player="1" />
+    <Bank Name="UniversalMultiSaveB" Player="1" />
     <Bank Name="UniversalMultiSave" Player="2" />
+    <Bank Name="UniversalMultiSaveB" Player="2" />
     <Bank Name="UniversalMultiSave" Player="3" />
+    <Bank Name="UniversalMultiSaveB" Player="3" />
     <Bank Name="UniversalMultiSave" Player="4" />
+    <Bank Name="UniversalMultiSaveB" Player="4" />
     <Bank Name="UniversalMultiSave" Player="5" />
+    <Bank Name="UniversalMultiSaveB" Player="5" />
     <Bank Name="UniversalMultiSave" Player="6" />
+    <Bank Name="UniversalMultiSaveB" Player="6" />
     <Bank Name="UniversalMultiSave" Player="7" />
+    <Bank Name="UniversalMultiSaveB" Player="7" />
     <Bank Name="UniversalMultiSave" Player="8" />
+    <Bank Name="UniversalMultiSaveB" Player="8" />
     <Bank Name="UniversalMultiSave" Player="9" />
+    <Bank Name="UniversalMultiSaveB" Player="9" />
     <Bank Name="UniversalMultiSave" Player="10" />
+    <Bank Name="UniversalMultiSaveB" Player="10" />
     <Bank Name="UniversalMultiSave" Player="11" />
+    <Bank Name="UniversalMultiSaveB" Player="11" />
     <Bank Name="UniversalMultiSave" Player="12" />
+    <Bank Name="UniversalMultiSaveB" Player="12" />
     <Bank Name="UniversalMultiSave" Player="13" />
+    <Bank Name="UniversalMultiSaveB" Player="13" />
     <Bank Name="UniversalMultiSave" Player="14" />
+    <Bank Name="UniversalMultiSaveB" Player="14" />
     <Bank Name="UniversalMultiSave" Player="15" />
+    <Bank Name="UniversalMultiSaveB" Player="15" />
 </BankList>

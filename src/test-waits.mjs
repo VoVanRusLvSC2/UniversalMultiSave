@@ -71,7 +71,7 @@ assert.equal(bank.UW18_1_left,13);
 assert.equal(bank.UW18_2_left,18);
 api.choose=false;
 who=10;
-for(let repeat=0;repeat<5;repeat++){
+for(let repeat=0;repeat<20;repeat++){
  now+=100;
  api.UMSW_Load(false,true);
  api.UMSW_Launch(false,true);
@@ -90,6 +90,6 @@ for(let repeat=0;repeat<5;repeat++){
  assert.equal(first.next().done,true);
  assert.equal(second.next().done,true);
 }
-assert.deepEqual(results,[[1,-1],[2,-1],...Array(5).fill([[1,0],[4,0],[1,1],[4,1],[1,9],[4,9]]).flat()]);
+assert.deepEqual(results,[[1,-1],[2,-1],...Array(20).fill([[1,0],[4,0],[1,1],[4,1],[1,9],[4,9]]).flat()]);
 assert.equal(api.uwOwner.filter(Boolean).length,0);
-console.log('PASS 17/30 remaining time, simultaneous invocations, saved branch, loop locals, stale epoch and five loads');
+console.log('PASS 17/30 remaining time, simultaneous invocations, saved branch, loop locals, stale epoch and 20 loads');

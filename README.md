@@ -1,6 +1,6 @@
-# Universal Multi Save 0.18
+# Universal Multi Save 0.19 beta
 
-[Инструкция на русском](docs/ru.md) · [Download 0.18](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/tag/v0.18) · [Standalone Python script](src/scenario_bind.py)
+[Инструкция на русском](docs/ru.md) · [Download 0.19](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/tag/v0.19) · [Standalone Python script](src/scenario_bind.py)
 
 Multiplayer checkpoints for StarCraft II custom maps. A single GUI action starts the shared checkpoint browser. The optional scenario adapter adds access to map-owned state.
 
@@ -16,7 +16,15 @@ Multiplayer checkpoints for StarCraft II custom maps. A single GUI action starts
 | Resume supported game-time Wait actions, branches and loops | Add **--expanded** to that command |
 | Keep buttons alive after a GUI destroy action | Add **--retain-ui** for maps with persistent choices |
 
-Players never run Python. The mod does not need the AI Waves folder for ordinary saving. Those actions are for authors who explicitly schedule waves through UMS.
+Players never run Python. The mod works on its own. The optional generator runs once per map revision on the author's machine.
+
+## Changes in 0.19
+
+Use a **new checkpoint**. Format 6 isolates map IDs and compatibility versions. The first generation of odd stages uses UniversalMultiSave, even stages use UniversalMultiSaveB. The next revision goes into the other file for each player. UMS checks each copy and adds a completion marker before asking the engine to save. On load it checks the newest revision first and tries older copies on failure. The browser shows one row per stage.
+
+Both files must be preloaded for eligible slots 1–15. The GUI action and components adapter handle this. Back up both files. Keeping two generations costs space. This does not split a large individual stage across files or guarantee a higher Battle.net quota. A bank write request does not confirm physical persistence. Check again after restarting SC2.
+
+[Variable coverage and migration guide](docs/types.md) · [Test results](ValidationReport.md)
 
 ## Play the demo
 
@@ -40,7 +48,7 @@ UMS_SaveStageWithDescription(1, "Landing", "Choose a hero before the first wave.
 UMS_ShowLoadMenu(true, false);
 ~~~
 
-Call the menu before ending a game. Players vote on a common checkpoint. The leader can also save from F10. The shared UniversalMultiSave bank separates maps by ID and compatibility version. SC2 bank storage also depends on the publisher.
+Call the menu before ending a game. Players vote on a common checkpoint. The leader can also save from F10. The two shared UMS banks separate maps by ID and compatibility version. SC2 bank storage also depends on the publisher.
 
 ## Restore a choice dialog
 
@@ -74,13 +82,13 @@ Use the original to edit your mission. Always regenerate the copy and increment 
 
 **--retain-ui** replaces standard GUI dialog and control destruction with hiding in the copy. Omit it for frequently recreated windows. Destruction with unsafe lifetime can suppress automatic UI bindings. Use a builder for transient UI. For two independent exports use **--verify-export Second.galaxy** to compare paths, dimensions and types. Anonymous names are filtered conservatively by default.
 
-The scanner handles map-level gv_ and gt_ declarations, nested records, fixed numeric arrays and typed dialog assignments. It refreshes handles at startup and before save and load. Inspect Skip, Unstable and UnsafeLifetime rows. Unknown timers preserve pause only. Use UMS_RegisterTimerEx for periods. The registry allows 512 triggers, 256 shared registrations and 64 hidden dialog overlays. Array elements use individual slots. Check large maps against bank limits.
+The scanner handles map-level gv_ and gt_ declarations, nested records, fixed numeric arrays and typed dialog assignments. It refreshes handles at startup and before save and load. Inspect Supported, Partial, Unsupported and Unstable rows together with the reason column. The adapter skips known destroyed timer windows, objectives and pings. Unknown timers preserve pause only. Use UMS_RegisterTimerEx for periods. The registry allows 512 triggers, 256 shared registrations and 64 hidden dialog overlays. Array elements use individual slots. Check large maps against bank limits.
 
 Components mode instruments direct Custom Script CutsceneCreate, CutsceneCreateNew, CutsceneCreateNoPosition, Play, Pause, SetTime and Stop calls and routes recognized blocking Void campaign actions through a map-owned player without campaign statistics. One active film is tracked. Seeking uses estimated game time. Parallel scenes, bookmarks, audio, private campaign state and the continuation of an old Wait require map-specific handling.
 
 For an exported script only, run **python scenario_bind.py MapScript.galaxy Scenario.galaxy**. Add the output as a map-level Custom Script definition and call UMS_BindScenario() once after load_UMS. This mode does not rewrite scene or UI actions. Use one integration method per map.
 
-[Validation report](ValidationReport.md) · [Previous release 0.17](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/tag/v0.17)
+[Validation report](ValidationReport.md) · [Previous release 0.18](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/tag/v0.18)
 
 Versions 0.16 and 0.16.1 have matching zero-prefixed tags. Original release links remain available.
 
@@ -88,22 +96,16 @@ Versions 0.16 and 0.16.1 have matching zero-prefixed tags. Original release link
 
 UMS restores accessible units, player state, registered UI, managed values and sequences. It cannot rewind the Galaxy interpreter, arbitrary native Wait threads, private AI internals or callbacks for destroyed controls. Use UMS_AddWait between short sequence actions. Existing custom threads may continue while a checkpoint loads. Scenario and Log report observed state and conflicts. The optional generator cannot reconstruct an arbitrary call stack.
 
-Format 5 keeps earlier bank formats separate. Bank size and network limits still apply. Back up your maps and banks before testing. The included test map uses the mod dependency. Campaign maps are not included.
+Format 6 leaves earlier bank sections untouched. Bank size and network limits still apply. Back up your maps and banks before testing. The included test map uses the mod dependency. Campaign maps are not included.
 
 ## Source and verification
 
-The src directory includes editable SC2 components, commented Galaxy modules, layout XML, generator and tests. The packed files at the root are ready for testing. The editor compiler generated all 342 GUI function bodies. The source comparison reported zero differences. The JavaScript tests simulate Galaxy native calls. Interactive multiplayer, Battle.net persistence and actual load time need gameplay testing.
+The src directory includes editable SC2 components, commented Galaxy modules, layout XML, generator and tests. The packed files at the root are ready for testing. The editor compiler generated the GUI function bodies. The source comparison reported zero differences. The JavaScript tests simulate Galaxy native calls. Interactive multiplayer, Battle.net persistence and actual load time need gameplay testing.
 
 Run from src with Node.js and Python.
 
 ~~~sh
-node test-menu.mjs
-node test-scenario.mjs
-node test-transition.mjs
-node test-rewind.mjs
-node test-auto.mjs
-node test-extended.mjs
-python test-bind.py
+python run-tests.py
 ~~~
 
 For GUI regeneration use pycparser, set NATIVE to NativeLib.TriggerLib and NAT to natives.galaxy from your SC2 installation or development data. Run layout.py and build.py from src. Compile the resulting components in the SC2 Editor, set UMS_GENERATED to the editor-generated library script, and run build.py again to compare bodies. Save as a packed mod or use SC2EditorMCP map.export. Always regenerate and verify the Galaxy script after changing the GUI.

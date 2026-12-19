@@ -5,7 +5,6 @@ int ums_conflicts;
 int ums_unknown;
 int ums_resumed;
 int ums_restarted;
-int ums_sent;
 int ums_logHead;
 int ums_logCount;
 int ums_logSerial;
@@ -486,5 +485,216 @@ void ums_fieldsIO(bool save) {
         }
         i+=1;
         if (i%64==0) { Wait(0.0625,c_timeReal); }
+    }
+}
+
+// Keep byte values in the ordinary integer namespace.
+void UMS_SaveByte(string key,byte value) { UMS_SaveInt(key,value); }
+// Read only a byte that fits the Galaxy byte range.
+byte UMS_LoadByte(string key) { return UMS_LoadInt(key); }
+// Preserve localized text without converting it to the local client's language.
+void UMS_SaveText(string key,text value) {
+    if (ums_saving) {
+        BankValueSetFromText(ums_src,ums_sec,"NameT"+key,value);
+        if (!BankKeyExists(ums_src,ums_sec,"NameT"+key)) { ums_writeFailed=true; }
+    }
+}
+// Return an empty label when no text was recorded.
+text UMS_LoadText(string key) {
+    if (!BankKeyExists(ums_src,ums_sec,"NameT"+key)) { return StringToText(""); }
+    return BankValueGetAsText(ums_src,ums_sec,"NameT"+key);
+}
+// Keep all four color channels including transparency.
+void UMS_SaveColor(string key,color value) {
+    if (ums_saving) { ums_put("C"+key,ums_fix(ColorGetComponent(value,0))+" "+ums_fix(ColorGetComponent(value,1))+" "+ums_fix(ColorGetComponent(value,2))+" "+ums_fix(ColorGetComponent(value,3))); }
+}
+// Decode RGBA in the same component order used by the engine.
+color UMS_LoadColor(string key) {
+    string s=ums_get("C"+key);
+    return ColorWithAlpha(ums_f(s,1),ums_f(s,2),ums_f(s,3),ums_f(s,4));
+}
+// Store the catalog link separately from the command slot.
+void UMS_SaveCommand(string key,abilcmd value) {
+    UMS_SaveString(key,AbilityCommandGetAbility(value));
+    UMS_SaveInt(key,AbilityCommandGetCommand(value));
+}
+// Recover the ability without executing it.
+abilcmd UMS_LoadCommand(string key) {
+    return AbilityCommand(UMS_LoadString(key),UMS_LoadInt(key));
+}
+// Orders held by variables are data. Never issue them to a unit during decoding.
+void UMS_SaveOrder(string key,order value) {
+    int kind;
+    if (!ums_saving) { return; }
+    if (value==null) { ums_put("O"+key,"-1"); return; }
+    kind=OrderGetTargetType(value);
+    ums_put("O"+key,ums_num(kind)+" "+ums_num(OrderGetPlayer(value)));
+    UMS_SaveCommand(key,OrderGetAbilityCommand(value));
+    if (kind==c_orderTargetPoint) { UMS_SavePoint(key,OrderGetTargetPoint(value)); }
+    if (kind==c_orderTargetUnit) { UMS_SaveUnit(key,OrderGetTargetUnit(value)); }
+    if (kind==c_orderTargetItem) { UMS_SaveUnit(key,OrderGetTargetItem(value)); }
+}
+// Missing targets invalidate the order instead of changing its target mode.
+order UMS_LoadOrder(string key) {
+    string data=ums_get("O"+key);
+    int kind=ums_i(data,1);
+    int player;
+    abilcmd cmd;
+    order result=null;
+    unit target;
+    if (data=="" || kind<0) { return null; }
+    cmd=UMS_LoadCommand(key);
+    if (kind==c_orderTargetNone) { result=Order(cmd); }
+    if (kind==c_orderTargetPoint) { result=OrderTargetingPoint(cmd,UMS_LoadPoint(key)); }
+    if (kind==c_orderTargetUnit || kind==c_orderTargetItem) {
+        target=UMS_LoadUnit(key);
+        if (target==null) { return null; }
+        if (kind==c_orderTargetUnit) { result=OrderTargetingUnit(cmd,target); }
+        else { result=OrderTargetingItem(cmd,target); }
+    }
+    player=ums_i(data,2);
+    if (result!=null && player>=0 && player<c_maxPlayers) { OrderSetPlayer(result,ums_dest[player]); }
+    return result;
+}
+// Retain the map-owned shape. Only the current offset is reversible.
+void UMS_RegionState(string key,region area,bool save) {
+    if (area==null) { return; }
+    if (save) { UMS_SavePoint(key,RegionGetOffset(area)); }
+    else if (BankKeyExists(ums_src,ums_sec,"P"+key)) { RegionSetOffset(area,UMS_LoadPoint(key)); }
+}
+// Restore visibility on a live timer window without guessing its timer.
+void UMS_WindowState(string key,int window,bool save) {
+    int p=1;
+    int mask=0;
+    if (window<=0) { return; }
+    if (!save && !BankKeyExists(ums_src,ums_sec,"I"+key)) { return; }
+    if (!save) { mask=UMS_LoadInt(key); }
+    while (p<c_maxPlayers) {
+        if (save) {
+            if (TimerWindowVisible(window,p)) { mask=mask | (1<<p); }
+        }
+        else { TimerWindowShow(window,PlayerGroupSingle(ums_dest[p]),(mask & (1<<p))!=0); }
+        p+=1;
+    }
+    if (save) { UMS_SaveInt(key,mask); }
+}
+// Restore only properties of a ping that the map still owns.
+void UMS_PingState(string key,int ping,bool save) {
+    unit target;
+    if (ping<=0) { return; }
+    if (save) {
+        UMS_SavePoint(key,PingGetPosition(ping));
+        UMS_SaveColor(key,PingGetColor(ping));
+        UMS_SaveUnit(key,PingGetUnit(ping));
+        UMS_SaveBool(key,PingIsVisible(ping));
+        UMS_SaveInt(key,ums_mask(PingGetPlayerGroup(ping)));
+        UMS_SaveText(key,PingGetTooltip(ping));
+        UMS_SaveReal(key+"D",PingGetDepth(ping));
+        UMS_SaveReal(key+"S",PingGetScale(ping));
+        UMS_SaveReal(key+"R",PingGetRotation(ping));
+    }
+    else if (BankKeyExists(ums_src,ums_sec,"I"+key)) {
+        target=UMS_LoadUnit(key);
+        PingSetPosition(ping,UMS_LoadPoint(key));
+        if (target!=null) { PingSetUnit(ping,target); }
+        PingSetColor(ping,UMS_LoadColor(key));
+        PingSetPlayerGroup(ping,ums_fromMask(UMS_LoadInt(key)));
+        PingSetTooltip(ping,UMS_LoadText(key));
+        PingSetDepth(ping,UMS_LoadReal(key+"D"));
+        PingSetScale(ping,UMS_LoadReal(key+"S"));
+        PingSetRotation(ping,UMS_LoadReal(key+"R"));
+        PingSetVisible(ping,UMS_LoadBool(key));
+    }
+}
+
+// Keep the asset selection, without replaying a sound during loading.
+void UMS_SaveSoundLink(string key,soundlink value) {
+    UMS_SaveString(key,SoundLinkId(value));
+    UMS_SaveInt(key,SoundLinkAsset(value));
+}
+// Reconstruct a catalog sound reference, not a playing sound.
+soundlink UMS_LoadSoundLink(string key) {
+    return SoundLink(UMS_LoadString(key),UMS_LoadInt(key));
+}
+// Persist the stock camera fields and target. Do not pan the player's camera here.
+void UMS_SaveCameraInfo(string key,camerainfo value) {
+    int i=0;
+    string s="";
+    if (!ums_saving || value==null) { return; }
+    UMS_SavePoint(key,CameraInfoGetTarget(value));
+    while (i<=14) {
+        s+=ums_fix(CameraInfoGetValue(value,i))+" ";
+        i+=1;
+    }
+    ums_put("Cam"+key,s);
+}
+// Build an independent camera value from the saved fields.
+camerainfo UMS_LoadCameraInfo(string key) {
+    int i=0;
+    string s=ums_get("Cam"+key);
+    camerainfo value;
+    point target;
+    if (s=="") { return null; }
+    value=CameraInfoDefault();
+    target=UMS_LoadPoint(key);
+    if (target!=null) { CameraInfoSetTarget(value,target); }
+    while (i<=14) {
+        CameraInfoSetValue(value,i,ums_f(s,i+1));
+        i+=1;
+    }
+    return value;
+}
+// Store the allowed, required or excluded state of each stock target flag.
+void UMS_SaveFilter(string key,unitfilter value) {
+    int i=0;
+    string s="";
+    if (!ums_saving) { return; }
+    while (i<=61) {
+        s+=ums_num(UnitFilterGetState(value,i));
+        i+=1;
+    }
+    ums_put("Filter"+key,s);
+}
+// Decode only complete filters. Unknown flags are left at their engine defaults.
+unitfilter UMS_LoadFilter(string key) {
+    int i=0;
+    string s=ums_get("Filter"+key);
+    unitfilter value;
+    if (StringLength(s)!=62) { return UnitFilter(0,0,0,0); }
+    value=UnitFilter(0,0,0,0);
+    while (i<=61) {
+        UnitFilterSetState(value,i,ums_number(StringSub(s,i+1,i+1)));
+        i+=1;
+    }
+    return value;
+}
+// Keep the original marker link. Only the caster and four match flags are readable.
+void UMS_MarkerState(string key,marker value,bool save) {
+    int i=0;
+    int mask=0;
+    unit caster;
+    int player;
+    if (value==null) { return; }
+    if (save) {
+        UMS_SaveUnit(key,MarkerGetCastingUnit(value));
+        UMS_SaveInt(key,MarkerGetCastingPlayer(value));
+        while (i<4) {
+            if (MarkerGetMatchFlag(value,i)) { mask=mask | (1<<i); }
+            if (MarkerGetMismatchFlag(value,i)) { mask=mask | (1<<(i+4)); }
+            i+=1;
+        }
+        ums_put("Mark"+key,ums_num(mask));
+    }
+    else if (BankKeyExists(ums_src,ums_sec,"Mark"+key)) {
+        caster=UMS_LoadUnit(key);
+        player=UMS_LoadInt(key);
+        if (player>=0 && player<c_maxPlayers) { MarkerSetCastingPlayer(value,ums_dest[player]); }
+        if (caster!=null) { MarkerSetCastingUnit(value,caster); }
+        mask=ums_int("Mark"+key);
+        while (i<4) {
+            MarkerSetMatchFlag(value,i,(mask & (1<<i))!=0);
+            MarkerSetMismatchFlag(value,i,(mask & (1<<(i+4)))!=0);
+            i+=1;
+        }
     }
 }

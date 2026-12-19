@@ -1,22 +1,33 @@
-# Validation for 0.18
+# Universal Multi Save 0.19 beta
 
-## Build and static checks
+## Package verification
 
-- SC2EditorMCP exported the mod, demo and separate local KSP 3 test archives. Campaign assets are excluded from the public repository.
-- Native SC2 Editor save, reopen and compilation passed for the mod. The source comparison matched all 342 GUI bodies. The layout audit checked 29 hookups.
-- The native editor opened the final KSP 3 Offline archive and compiled the GUI map root successfully. Its generated Galaxy includes 60 wait workers and their calls. A regression test checks that converted cinematic actions retain their If/Else branch. Both repacked archives reopened in SC2EditorMCP and all 153 files in each matched their input hashes. The Battle.net variant was not compiled independently.
-- The KSP 3 offline script passed Talv with zero errors and zero warnings. Talv still reports 485 hints, largely unused generated variables. The Battle.net variant has identical MapScript.galaxy bytes and requires the external KSP dependency.
-- The two test maps use a new map ID to isolate their checkpoint list. Old banks are not migrated or erased.
-- The binder converted 189 game-time waits across 60 triggers. It left three waits in triggers with a timer event or blocking cinematic and two waits in a helper function native. Five recognized campaign playback calls now use a map-owned overlay without campaign telemetry.
+- SC2EditorMCP packed and reopened the public mod (20 files), demo (33 files) and the two private KSP 3 7.1 archives (153 files each). Every entry matched its source content hash. The two bank names each appear once per player slot 1–15 in all three map manifests. Existing campaign bank declarations remain.
+- Native SC2 Editor save/reopen and compilation passed for the mod. The generated Galaxy expression comparison matched 357 GUI bodies with zero differences. The demo passed native compilation against the installed 0.19 mod. KSP 3 Offline also passed native map-root compilation. The layout audit checked 29 hookups.
+- Talv checked the final KSP 3 Offline MapScript.galaxy with 0 errors, 0 warnings and 485 hints, largely unused generated variables. The Battle.net variant has identical script bytes. The external KSP_MOD_VoVan dependency was not verified online.
+- Both private builds use KSP3_71_E19. The adapter found 88 supported, 190 partial, 11 unsupported and 7 unstable field paths. Partial includes 148 trigger bindings, 25 controls, 5 dialogs, 7 cutscene fields, 4 timers and 1 region. Unreadable revealers and handles with explicit destruction sites are skipped. These are static counts.
+- Expanded converted 189 of 194 game-time waits across 60 triggers. Three waits are in triggers with an unsupported event or blocking cinematic. Two are inside a helper function. These five retain native behavior.
 
-## Reproducible tests
+## Automated checks
 
-Run python test-bind.py and each test-*.mjs with Node from the src folder.
+Run python run-tests.py in src with Python 3.10+ and Node.js. The Python fixtures and eleven Node suites reported 27 passing checks. The simulations execute selected Galaxy bodies and generated workers with substitutes for SC2 natives.
 
-- The wait test executes generated workers with simulated game time. Two simultaneous instances checkpoint with 13 and 18 seconds left. Their saved branch and loop state survive five loads, including player remapping. Obsolete sleepers produce no rewards.
-- The bank test round-trips 806 synthetic objects and checks records 723 and 726, old keys, truncation and incomplete copies. The compact record stores identity, combat and queue counts beside the unit. This reduces key usage. A read-only packing check on two 806-object campaign sections reduced key counts from 3873 to 1736 and from 3869 to 1732. A third section lacked required records and was rejected. No fixed bank capacity is assumed.
-- Other tests cover UI binding and source preservation, menu indexing, empty-world checks, object identity, films, timer rearming, scenario sequencing and dictionary round trips up to 4000 records.
+- The bank test rotates two banks for simulated slots 1, 4, 9 and 15. It corrupts the newest payload and rejects a partial write on the last player. The previous checkpoint remains selectable. The host substitutes the payload validation predicate. A separate validator test covers empty worlds, malformed counts and checksum failure.
+- Twenty repeated worker restores preserve branches, loop counters and delays for two parked invocations. Old workers do not repeat rewards. The managed sequence test checks trigger conflicts, phases, local values and deterministic rolls.
+- Tests cover typed arrays, points, colors, sound links, camera fields, filter flags, commands, unit targets, groups, existing pings, windows, markers and regions. The [coverage table](docs/types.md) accounts for all 43 DataTableGet types in the inspected natives. Several are intentionally skipped. Native object lifetimes and localized text persistence require gameplay tests.
+- Dictionary round trips cover 500, 1000, 2000 and 4000 records for 20 passes. This measures serialization behavior, not a 4000-unit game.
 
-## Gameplay checks still required
+## Comparison with 0.18
 
-The errors seen on the original campaign were not reproduced in a live game client. Game-time drift, simultaneous trigger stops, trigger event order, custom UI, cinematic skipping, physical bank persistence, load times and four-player Battle.net play remain unverified. Read-back checks precede BankSave. They cannot guarantee that a client wrote its local file successfully. Keep a backup of your bank.
+The copy helper was run with 1736 synthetic string keys per stage. 0.18 copied to every participant. 0.19 captures directly in the leader's inactive bank and copies to the remaining participants. This excludes capture, validation, completion markers and physical writes.
+
+| Players | 0.18 copied keys | 0.19 copied keys | Explicit yields in copy loop |
+| --- | ---: | ---: | --- |
+| 1 | 1736 | 0 | 6 to 0 |
+| 4 | 6944 | 5208 | 24 to 18 |
+
+Full elapsed time can increase when existing generations require checksum verification. No gameplay speedup is claimed.
+
+## Still required before 1.0
+
+Check full client restart and both files on disk, repeated loading during combat, real dialog choices, cinematic skipping, interrupted waits, map-specific UI, three unrelated maps, 500–4000 live units, player replacement and four-client Battle.net synchronization. Test a damaged newest copy on a backup bank pair. Record real save and load durations in Restore Report. BankSave has no success return. Read-back checks cannot prove durable writes, atomic cross-client persistence or an increase in network capacity. The checksum excludes localized text values. Keep both backups and the original map.

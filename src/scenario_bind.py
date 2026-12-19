@@ -1,4 +1,4 @@
-"""UMS 0.18. Expand a clean components map or generate a standalone Galaxy adapter."""
+"""UMS 0.19. Expand a clean components map or generate a standalone Galaxy adapter."""
 import argparse
 import hashlib
 import re
@@ -11,7 +11,16 @@ from pathlib import Path
 TOKEN = re.compile(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"', re.S)
 PATH = r'gv_\w+(?:\.\w+|\[[^\n;\]]*\])*'
 TYPES = dict(int='Int', fixed='Real', string='String', bool='Bool', unit='Unit',
-             unitgroup='Group', point='Point')
+             unitgroup='Group', point='Point', soundlink='SoundLink', unitfilter='Filter', camerainfo='CameraInfo',
+             byte='Byte', color='Color', text='Text',
+             unitref='Reference', abilcmd='Command', order='Order')
+LIVE = {'marker':'MarkerState', 'TimerWindow':'WindowState', 'region':'RegionState', 'Ping':'PingState'}
+PARTIAL = {'marker':'Existing marker caster and flags', 'timer':'Pause state only. Use RegisterTimerEx for a known period.',
+           'TimerWindow':'Visibility on an existing window', 'region':'Existing region offset',
+           'Ping':'Readable properties on a live ping', 'unitref':'Resolved target only',
+           'order':'Command, player and directly readable targets', 'Objective':'Existing objective state',
+           'Dialog':'Existing window', 'Control':'Existing control', 'trigger':'Enabled flag',
+           'revealer':'Keep current handle. Galaxy has no enabled-state getter.'}
 UI = {'Dialog','Control'}
 
 def clean(code):
@@ -72,36 +81,55 @@ def generate(source,dialogs,controls,reference=None,cinema=False):
     if re.search(r'\bUMS_(?:BindScenario|AutoBind)\s*\(',code):
         raise ValueError('Start from the clean map, without prior bindings.')
     hints=discover(code)
+    # A positive id may still name a destroyed object. Never probe such ids.
+    destroyed={shape(path) for path in re.findall(
+        r'\b(?:TimerWindow|Ping|Objective)Destroy\s*\(\s*('+PATH+r')\s*\)',code)}
+    destroyed_all=set(re.findall(r'\b(TimerWindow|Ping|Objective)DestroyAll\s*\(',code))
     other=None
     if reference is not None:
         other={p:(t,a) for p,t,a in fields(clean(reference))}
     manual={symbol(x):'Dialog' for x in dialogs}
     manual.update({symbol(x):'Control' for x in controls})
-    report=['Mode\tType\tField']
+    report=['Mode\tType\tField\tReason']
     rows=[]
     for path,t,loops in fields(code):
         if path.lower().startswith('gt_ums'):
             continue
         if (other is not None and other.get(path)!=(t,loops)) or (other is None and re.search(r'\b(?:gv|lv|gt)_[a-z]{16}\b',path)):
-            report.append(f'Unstable\t{t}\t{path}')
+            report.append(f'Unstable\t{t}\t{path}\tDeclaration changed or name is unstable')
             continue
         if t=='int':
             t=hints.get(shape(path),t)
             for name in list(manual):
                 if shape(name)==shape(path):
                     t=manual.pop(name)
-        if t in UI and re.search(r'\bDialog(?:Control)?Destroy(?:All)?\s*\(\s*(?:gv_|EventDialogControl|DialogLastCreated|\))',code):
-            report.append(f'UnsafeLifetime\t{t}\t{path}')
+        if t in {'Ping','TimerWindow','Objective'} and (shape(path) in destroyed or t in destroyed_all):
+            report.append(f'Unsupported\t{t}\t{path}\tUnsafeLifetime: the map destroys this handle')
             continue
-        mode='Binding' if t in UI|{'trigger'} else 'Auto' if t in TYPES or t in {'playergroup','timer','text','Objective'} else 'Skip'
-        if t=='timer': mode='PauseOnly'
-        if t=='Cutscene' and cinema: mode='ActiveFilmOnly'
-        report.append(f'{mode}\t{t}\t{path}')
+        if t in UI and re.search(r'\bDialog(?:Control)?Destroy(?:All)?\s*\(\s*(?:gv_|EventDialogControl|DialogLastCreated|\))',code):
+            report.append(f'Unsupported\t{t}\t{path}\tUnsafeLifetime: the map destroys UI handles')
+            continue
+        if t=='revealer':
+            mode,reason='Unsupported',PARTIAL[t]
+        elif t in PARTIAL:
+            mode,reason='Partial',PARTIAL[t]
+        elif t in TYPES or t=='playergroup':
+            mode,reason='Supported','Typed checkpoint value'
+        elif t=='Cutscene' and cinema:
+            mode,reason='Partial','One active film'
+        else:
+            mode,reason='Unsupported','No safe value decoder or live handle binding'
+        report.append(f'{mode}\t{t}\t{path}\t{reason}')
         rows.append((path,t,loops))
     if manual:
         raise ValueError('Unknown integer handle: '+next(iter(manual)))
-    if sum(t=="trigger" and not a for _,t,a in rows)>512:
+    def slots(loops):
+        count=1
+        for _,size in loops: count*=int(size)
+        return count
+    if sum(slots(a) for _,t,a in rows if t=='trigger')>512:
         raise ValueError("More than 512 trigger registrations.")
+    schema=hashlib.sha256(repr(rows).encode()).hexdigest()[:16]
     lines=[]
     if cinema:
         lines.append(CINEMA)
@@ -110,12 +138,16 @@ def generate(source,dialogs,controls,reference=None,cinema=False):
         lines+=['// '+dict(Refresh='Refresh handles created by late map events.',Save='Write supported map globals.',Restore='Apply values after world objects exist.')[action],
                 'void UMS_Auto'+action+'() {','    string k;','    int p;','    int mask;']
         lines+=['    int i%d;'%i for i in range(max((len(a) for _,_,a in rows),default=0))]
+        if action=='Save':
+            lines.append(f'    UMS_SaveString("Bindings19","{schema}");')
+        if action=='Restore':
+            lines.append(f'    if (UMS_LoadString("Bindings19")!="{schema}") {{ DataTableSetString(true,"UMS.FieldReport","Bindings missing or changed. Map variables untouched."); return; }}')
         if cinema and action!='Refresh':
             lines.append('    UMS_Film'+action+'();')
         for path,t,loops in rows:
             if action=='Refresh':
                 if t not in UI|{'trigger'}: continue
-            elif t not in TYPES and t not in {'Objective','playergroup','timer','text'} and not (cinema and t=='Cutscene'): continue
+            elif t not in TYPES and t not in LIVE and t not in {'Objective','playergroup','timer','text'} and not (cinema and t=='Cutscene'): continue
             key='A'+hashlib.sha256((path+t).encode()).hexdigest()[:16]
             pad='    '
             for i,size in loops:
@@ -130,13 +162,13 @@ def generate(source,dialogs,controls,reference=None,cinema=False):
             elif t=='Cutscene':
                 stmt=(f'UMS_SaveBool(k,umsFilmPath!="" && {v}!=c_cutsceneNone && {v}==umsFilmId);' if save else
                       f'if (UMS_LoadBool(k)) {{ {v}=umsFilmId; }}')
-            elif t=='text':
-                stmt=f'UMS_SetText(k,{v});' if save else f'{v}=UMS_GetText(k);'
+            elif t in LIVE:
+                stmt=f'UMS_{LIVE[t]}(k,{v},{str(save).lower()});'
             elif t=='timer':
                 stmt=(f'if ({v}!=null) {{ UMS_SaveBool(k,TimerIsPaused({v})); UMS_SaveInt(k,1); }}' if save else
                       f'if ({v}!=null && UMS_LoadInt(k)==1) {{ TimerPause({v},UMS_LoadBool(k)); }}')
-            elif t=='point':
-                stmt=(f'UMS_SaveBool(k,{v}!=null); if ({v}!=null) {{ UMS_SavePoint(k,{v}); }}' if save else f'if (UMS_LoadBool(k)) {{ {v}=UMS_LoadPoint(k); }} else {{ {v}=null; }}')
+            elif t in ('point','unitgroup'):
+                stmt=(f'UMS_SaveBool(k,{v}!=null); if ({v}!=null) {{ UMS_Save{TYPES[t]}(k,{v}); }}' if save else f'if (UMS_LoadBool(k)) {{ {v}=UMS_Load{TYPES[t]}(k); }} else {{ {v}=null; }}')
             elif t in TYPES:
                 fn=TYPES[t]
                 stmt=f'UMS_Save{fn}(k,{v});' if save else f'{v}=UMS_Load{fn}(k);'
@@ -152,6 +184,8 @@ def generate(source,dialogs,controls,reference=None,cinema=False):
                 pad=pad[:-4]
                 lines.append(pad+'}')
         lines.append('}')
+    counts=[sum(row.startswith(mode+'\t') for row in report) for mode in ('Supported','Partial','Unsupported','Unstable')]
+    summary='Fields   %d supported   %d partial   %d skipped   %d unstable'%tuple(counts)
     lines.append("""
 // Capture after refreshing dynamically assigned references.
 bool UMS_AutoCapture(bool testConds, bool runActions) {
@@ -174,6 +208,7 @@ void UMS_BindScenario() {
     UMS_AutoRefresh();
     if (umsAutoBound) { return; }
     umsAutoBound = true;
+    DataTableSetString(true,"UMS.FieldReport","@FIELDS");
     UMS_OnBeforeSave(TriggerCreate("UMS_AutoCapture"));
     UMS_OnBeforeLoad(TriggerCreate("UMS_AutoPrepare"));
     UMS_OnWorldRestored(TriggerCreate("UMS_AutoApply"));
@@ -187,7 +222,7 @@ void UMS_BindScenario() {
                 local=re.fullmatch(r'    (?:int|string) (\w+);',lines[j])
                 if local and not re.search(r'\b'+local[1]+r'\b',' '.join(lines[j+1:end])):
                     lines[j]=''
-    return '\n'.join(lines),'\n'.join(report)+'\n'
+    return '\n'.join(lines).replace('@FIELDS',summary),'\n'.join(report)+'\n'
 
 CINEMA=r"""
 // Track the most recent custom-script film. Never serialize a native handle.
@@ -1011,6 +1046,15 @@ def expand(source,target,dialogs=(),controls=(),verify=None,keep=False,expanded=
     with tempfile.TemporaryDirectory(dir=target.parent) as temp:
         out=Path(temp)/target.name
         shutil.copytree(source,out)
+        # Standalone installation. Preserve every bank owned by the map itself.
+        banks=out/'BankList.xml'
+        bank_root=ET.parse(banks).getroot() if banks.exists() else ET.Element('BankList')
+        for bank_name in ('UniversalMultiSave','UniversalMultiSaveB'):
+            for slot in range(1,16):
+                if bank_root.find(f"Bank[@Name='{bank_name}'][@Player='{slot}']") is None:
+                    ET.SubElement(bank_root,'Bank',Name=bank_name,Player=str(slot))
+        ET.indent(bank_root,space='    ')
+        ET.ElementTree(bank_root).write(banks,encoding='utf-8',xml_declaration=True)
         ET.indent(root,space='    ')
         ET.ElementTree(root).write(out/'Triggers',encoding='utf-8',xml_declaration=True)
         (out/'MapScript.galaxy').write_text(code,'utf8')

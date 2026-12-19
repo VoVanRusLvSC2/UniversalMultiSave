@@ -10,7 +10,7 @@ const code=funcs.map(n=>(n==='ums_hold'?core:ui).match(new RegExp('void '+n+'\\(
 .replace(/^    (fixed|string|playergroup|int) /gm,'    let ');
 for(const saving of [true,false]){
  const trace=[],captions={};
- const api={ums_backup:false,ums_holdActive:false,ums_screen:false,ums_visible:false,ums_saving:saving,ums_loading:!saving,
+ const api={ums_profile(){},ums_backup:false,ums_holdActive:false,ums_screen:false,ums_visible:false,ums_saving:saving,ums_loading:!saving,
   ums_users:1,ums_dialog:2,ums_progress:3,ums_shade:4,ums_bg:5,ums_loadingPanel:6,ums_heading:7,ums_status:8,ums_percent:9,ums_fill:10,
   ums_note:11,ums_versionLabel:12,ums_stageName:13,ums_stats:14,ums_detail:15,ums_load:16,ums_mode:1,
   c_timeReal:1,GameIsMissionTimePaused:()=>false,GameTimeOfDayIsPaused:()=>true,AITimeIsPaused:()=>false,
@@ -22,7 +22,7 @@ for(const saving of [true,false]){
   ums_selected:[],ums_total:2,ums_row:(p,i)=>i,ums_banks:[0,1],ums_best:()=>1,ums_section:i=>i,PlayerGroupSingle:p=>p,
   ums_clock:String,ums_number:Number,DialogControlSetEnabled(){},
   BankKeyExists:(b,i,k)=>k==='description'&&i===1,
-  BankValueGetAsString:(b,i,k)=>k==='description'?'Это первое сохранение':'1'};
+  BankValueGetAsString:(b,i,k)=>k==='description'?(i===1?'Это первое сохранение':''):'1'};
  vm.runInNewContext(code,api);
  api.ums_hold(true);api.ums_step(saving?1:19,'Start');api.ums_step(100,'End');
  assert.equal(captions[9],'100 %');assert.equal(captions[7],saving?'Checkpoint saved':'Mission restored');
@@ -35,5 +35,5 @@ for(const saving of [true,false]){
 }
 assert(bank.includes('ums_put("description",description)'));
 assert(bank.includes('UMS_SaveStageWithDescription(stage,title,"")'));
-console.log('PASS save/load, pre-paused daylight, full progress before fade and release, legacy notes');
+console.log('PASS save/load, pre-paused daylight, full progress before fade and release, empty notes');
 

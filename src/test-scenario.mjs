@@ -23,7 +23,7 @@ for(const file of ['Values','Scenario','Scheduler','Director']){
  a[key]=size?Array(+size).fill(init):init;
  }
  for(const [,name,args,body] of s.matchAll(/^\w+ (\w+)\(([^)]*)\) (\{[^\n]*\}|\{[\s\S]*?^\})/gm)){
- vm.runInNewContext('function '+name+'('+args.replace(/\w+ (\w+)/g,'$1')+') '+body.replace(/^    \b(int|fixed|bool|trigger|unitgroup|point|string|unit|playergroup|text) /gm,'    let ').replaceAll('(n/127773)','Math.trunc(n/127773)'),a);
+ vm.runInNewContext('function '+name+'('+args.replace(/\w+ (\w+)/g,'$1')+') '+body.replace(/^    \b(int|fixed|bool|trigger|unitgroup|point|string|unit|playergroup|text|order|abilcmd|color|region|unitref|unitfilter|camerainfo|marker|soundlink) /gm,'    let ').replaceAll('(n/127773)','Math.trunc(n/127773)'),a);
  }
 }
 let hits=0,scene=0;
@@ -42,7 +42,7 @@ a.ums_setNumber('E.busy',1);
 const io=save=>{for(const fn of ['ums_fieldsIO','ums_logIO','ums_sequenceIO','ums_triggerIO','ums_directIO'])a[fn](save)};
 io(true);
 const roll=a.UMS_RandomStreamInt('raid',1,999);
-for(let pass=1;pass<=5;pass++){
+for(let pass=1;pass<=20;pass++){
  a.UMS_SetInt('future',5);step.on=false;step.active=1;step.count++;a.UMS_CompleteScene('intro');
  io(false);a.ums_releaseDirectors();
  assert.equal(scene,pass+1);assert.equal(step.on,true);assert(a.ums_conflicts>0);
@@ -53,5 +53,5 @@ for(let pass=1;pass<=5;pass++){
  for(let i=0;i<9;i++){a.ums_advance(1);a.ums_advance(2)}
  assert.equal(hits,pass);assert.equal(a.UMS_IsSequenceRunning('wave'),false);
 }
-a.UMS_CompleteScene('intro');io(true);io(false);a.ums_releaseDirectors();assert.equal(scene,6);
-console.log('PASS five restores, two instances, local values, reward claims, trigger conflict, scene, seeded stream');
+a.UMS_CompleteScene('intro');io(true);io(false);a.ums_releaseDirectors();assert.equal(scene,21);
+console.log('PASS 20 restores, two instances, local values, reward claims, trigger conflict, scene, seeded stream');
