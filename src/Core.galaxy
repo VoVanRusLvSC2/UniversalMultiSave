@@ -53,8 +53,8 @@ int ums_lastSkippedCopies;
 int ums_lastShared;
 text ums_changes;
 bool ums_changed;
-trigger[16][64] ums_hooks;
-int[16] ums_hookCount;
+trigger[21][64] ums_hooks;
+int[21] ums_hookCount;
 // Keep stable snapshot indices regardless of group ordering.
 unit[8193] ums_objects;
 int[8193] ums_parent;
@@ -278,7 +278,7 @@ bool ums_id(string s) {
 }
 // Include the ID length to separate similarly named maps.
 // Separate map IDs and snapshot generations.
-string ums_prefix() { return "M" + ums_num(StringLength(ums_map)) + "_" + ums_map + "_V7_"+ums_num(ums_version)+"_S"; }
+string ums_prefix() { return "M" + ums_num(StringLength(ums_map)) + "_" + ums_map + "_V8_"+ums_num(ums_version)+"_S"; }
 // Build the section name for one checkpoint.
 string ums_section(int n) { return ums_prefix() + ums_num(n); }
 // Read a field from the current bank section.
@@ -290,9 +290,13 @@ string ums_get(string k) {
 int ums_int(string k) { return ums_number(ums_get(k)); }
 bool ums_writeFailed;
 // Detect missing and truncated writes before the old checkpoint can be overwritten.
+int[8] ums_payload;
+int ums_bucket;
+// Count string payload separately from storage overhead.
 void ums_put(string k, string v) {
     if (ums_writeFailed) { return; }
     if (v==null) { v=""; }
+    if (!ums_backup) { ums_payload[ums_bucket]+=StringLength(v); }
     BankValueSetFromString(ums_src,ums_sec,k,v);
     if (!BankKeyExists(ums_src,ums_sec,k)) {
         ums_error="Missing bank key "+k+" after "+ums_num(BankKeyCount(ums_src,ums_sec))+" records";

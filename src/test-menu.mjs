@@ -10,7 +10,7 @@ code=code.replace(/^(bool|void|int) (\w+)\(([^)]*)\) \{/gm,(_,type,name,args)=>'
 const occupied=new Set(['1:10',...Array.from({length:10},(_,i)=>'4:'+(i+1))]);
 let who=1,slot=9,click=0,request;
 let saved;
-const api={ums_pageWorld:30,ums_pageScenario:31,ums_pageLog:32,ums_tab:[],ums_report:11,ums_reportClose:12,ums_reportMore:13,PlayerGroupAll:()=>0,ums_cancel:true,
+const api={ums_pageVerify:33,ums_pageWorld:30,ums_pageScenario:31,ums_pageLog:32,ums_tab:[],ums_report:11,ums_reportClose:12,ums_reportMore:13,PlayerGroupAll:()=>0,ums_cancel:true,
  ums_diag:9,ums_savingButton:10,ums_lead:1,ums_allowed:true,ums_title:"Demo",
  ums_num:String,ums_clock:String,FixedToInt:Math.floor,UMS_GetMissionTime:()=>123,
  UMS_SaveStageWithDescription:(...args)=>{saved=args;api.ums_clearBrowsers();api.ums_total++;const prior=api.ums_at;api.ums_at=i=>i===1?args[0]:prior(i-1)},
@@ -48,7 +48,7 @@ const rows=[],idx={};
 api.ums_preview=n=>api.ums_best(n,0);
 Object.assign(api,{
  ums_pending:false,ums_mode:1,ums_exit:false,ums_map:'Mission',ums_version:1,ums_total:0,
- ums_banks:{1:{SYSTEM:{}},4:{},15:{},17:{},20:{},31:{}},BankKeyCount:(b,s)=>Object.keys(b[s]).length,ums_prefix:()=>api.ums_map+'_V7_1_S',ums_section:i=>api.ums_prefix()+i,
+ ums_banks:{1:{SYSTEM:{}},4:{},15:{},17:{},20:{},31:{}},BankKeyCount:(b,s)=>Object.keys(b[s]).length,ums_prefix:()=>api.ums_map+'_V8_1_S',ums_section:i=>api.ums_prefix()+i,
  BankSectionCount:b=>Object.keys(b).length,BankSectionName:(b,j)=>Object.keys(b)[j],BankSectionExists:(b,s)=>s in b,
  BankValueGetAsString:(b,s,k)=>b[s][k],BankKeyExists:(b,s,k)=>k in b[s],StringFind:(s,v)=>s.indexOf(v)+1,
  DataTableSetInt:(_,k,v)=>idx[k]=v,DataTableGetInt:(_,k)=>idx[k],DataTableValueRemove:(_,k)=>delete idx[k],
@@ -57,7 +57,7 @@ Object.assign(api,{
  DialogControlSetEnabled(){},DialogControlSetPropertyAsText(){},c_triggerControlPropertyText:1,
  UMS_SaveStageWithDescription(n,title,description){
   api.ums_clearBrowsers();
-  for(const b of Object.values(api.ums_banks)) b[api.ums_section(n)]={map:api.ums_map,format:'7',Ready:'13',version:'1',count:'32',Check:'42',stage:String(n),title,description,users:'3',time:'10',rev:'1',stamp:'2'};
+  for(const b of Object.values(api.ums_banks)) b[api.ums_section(n)]={map:api.ums_map,format:'8',Ready:'13',version:'1',count:'32',Check:'42',stage:String(n),title,description,users:'3',time:'10',rev:'1',stamp:'2'};
  }
 });
 vm.runInNewContext(lib.replace(/^(bool|void|int|string) (\w+)\(([^)]*)\) \{/gm,(_,t,n,p)=>'function '+n+'('+p.replace(/\w+ (\w+)/g,'$1')+') {')
@@ -77,7 +77,7 @@ api.ums_clearBrowsers();api.ums_map='Mission';api.ums_onMenu(false,true);assert.
 console.log('PASS F10 repeated save, descending selection, merged banks, map isolation, reopen');
 
 // An explicitly empty intro is valid. Missing and malformed counts are not.
-const intro={map:'Mission',format:'7',Ready:'13',version:'1',stage:'9',Check:'42',count:'0'};
+const intro={map:'Mission',format:'8',Ready:'13',version:'1',stage:'9',Check:'42',count:'0'};
 const source={intro};
 assert.equal(api.ums_header(source,'intro',9),false);
 intro.emptyWorld='1';intro.Ready='8';

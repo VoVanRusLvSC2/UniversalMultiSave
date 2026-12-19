@@ -40,7 +40,11 @@ const costs=[15,3,7,2,1,3,5];
 Object.assign(api,{
  ums_links:()=> 'cd charge',UnitAbilityCount:()=>1,UnitAbilityGet:()=> 'Ability',
  c_gameCatalogAbil:0,ums_fix:String,ums_f:(s,n)=>+s.split(' ')[n-1],
- ums_abilities:0,ums_verified:0
+ ums_abilities:0,ums_verified:0,ums_levels:0,ums_levelsOK:0,
+ ums_record:()=>"ExampleUnit 1",ums_costPass:1,ums_unverified:0,ums_bit:Number,ums_sessionKey:String,ums_real:x=>Number(x||0),
+ ums_i:(s,n)=>+s.split(' ')[n-1],UnitAbilityGetLevel:()=>0,UnitAbilityCheck:()=>true,
+ CatalogFieldExists:()=>false,AbilityCommand:(id,index)=>[id,index],c_cmdStateCanAutoCast:4,
+ UnitCheckAbilCmdState:()=>false,UnitAbilityGetChargeRegenFull:()=>0
 });
 for(const [i,[scope,field]] of [['UnitAbility','Cooldown'],['Unit','Cooldown'],['Player','Cooldown'],['UnitAbility','ChargeUsed'],['Unit','ChargeUsed'],['Player','ChargeUsed'],['UnitAbility','ChargeRegen']].entries()){
  api[scope+'Get'+field]=()=>costs[i];
@@ -49,12 +53,12 @@ for(const [i,[scope,field]] of [['UnitAbility','Cooldown'],['Unit','Cooldown'],[
 function use(file,name){
  const code=fs.readFileSync(file+'.galaxy','utf8');
  const start=code.indexOf(' '+name+'(');
- const fn=code.slice(start,code.indexOf('\n}',start)+2).replace(/^ (\w+)\(([^)]*)\)/,(_,n,a)=>'function '+n+'('+a.replace(/\w+ (\w+)/g,'$1')+')').replace(/^    (int|unit|point|bool|string|timer|fixed) /gm,'    let ');
+ const fn=code.slice(start,code.indexOf('\n}',start)+2).replace(/^ (\w+)\(([^)]*)\)/,(_,n,a)=>'function '+n+'('+a.replace(/\w+ (\w+)/g,'$1')+')').replace(/^    (int|unit|point|bool|string|timer|fixed|abilcmd|order) /gm,'    let ');
  vm.runInNewContext(fn.replaceAll('row/4','Math.trunc(row/4)').replaceAll('x/30','Math.trunc(x/30)'),api);
 }
-use('Advanced','ums_costs');
+for(const fn of ['ums_sharedCost','ums_pair','ums_abilityState','ums_costs'])use('Advanced',fn);
 api.ums_costs(1,'1',true);costs.fill(9);
-for(let pass=0;pass<20;pass++)api.ums_costs(1,'1',false);
+for(let pass=0;pass<20;pass++){api.ums_costPass++;api.ums_costs(1,'1',false);}
 assert.deepEqual(costs,[15,3,7,2,1,3,5]);assert.equal(api.ums_verified,20);
 const areas=[];
 Object.assign(api,{ums_track:true,ums_cell:4,ums_width:60,ums_height:2,ums_chunks:2,ums_bits:[[],[1,2,0,0],[4,0,0,0]],

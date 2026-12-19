@@ -1,0 +1,184 @@
+// Execute the library functions with deterministic stand-ins for SC2 natives.
+import fs from 'node:fs';
+import vm from 'node:vm';
+import assert from 'node:assert/strict';
+const store={}, registry={}, actions=[];
+const api={
+ c_maxPlayers:3,UMS_IsLoading:()=>false,uxN:0,uxKey:[],uxValue:[],uxSkipped:0,uxReplayed:0,
+ IntToString:String,GameGetSpeedValue:()=>2,GameGetSpeedValueMinimum:()=>0,c_gameSpeedFaster:4,
+ PlayerGroupHasPlayer:(pg,p)=>pg.includes(p),DataTableSetFixed:(_,key,x)=>registry[key]=x,
+ DialogControlFadeTransparency:(id,pg,time,target)=>{assert(id>0);actions.push([id,target])},
+ UMS_SaveInt:(k,v)=>store[k]=v,UMS_SaveString:(k,v)=>store[k]=v,UMS_LoadInt:k=>store[k]??0,
+ UMS_LoadString:k=>store[k]??'',ums_num:String,ums_get:k=>store[k]??'',ums_put:(k,v)=>store[k]=v,
+ ums_int:k=>Number(store[k]??0),ums_number:Number,ums_fix:String,ums_real:Number,
+ StringWord:(s,j)=>s.trim().split(' ')[j-1]??'',ums_i:(s,j)=>Number(s.split(' ')[j-1]),
+ ums_f:(s,j)=>Number(s.split(' ')[j-1]),ums_bit:p=>p?'1':'0',StringFind:(s,v)=>s.indexOf(v)+1,
+ DataTableValueExists:(_,k)=>k in registry,DataTableSetString:(_,k,v)=>registry[k]=v,
+ DataTableGetString:(_,k)=>registry[k],CatalogEntryScope:()=>1,ums_sessionKey:String,
+ CatalogFieldIsArray:()=>true,CatalogFieldExists:()=>true,c_gameCatalogAbil:1,CatalogFieldValueCount:()=>3,
+ CatalogFieldValueGet:(_,id,path)=>path.includes('Cooldown')?(path.includes('[1]')?'long':'short'):'charge',
+ ums_precision:2,ums_missing:0,ums_issued:0,ums_orders:0,ums_retries:0,
+ c_orderQueueReplace:0,c_orderQueueAddToEnd:1,c_unitQueuePropertyUsed:2,
+ c_orderTargetNone:0,c_orderTargetPoint:1,c_orderTargetUnit:2,c_orderTargetItem:3,
+ UnitAbilityExists:()=>true,UnitQueueGetProperty:()=>0,AbilityCommand:(id,index)=>[id,index],
+ OrderTargetingUnit:(cmd,target)=>[cmd,target],OrderTargetingItem:(cmd,target)=>[cmd,target],
+ OrderTargetingPoint:(cmd,target)=>[cmd,target],Order:cmd=>[cmd],ums_ref:i=>i===8?84:null,
+ ums_pt:(s,j)=>s.split(' ').slice(j-1).map(Number),UnitOrderIsValid:(u,o)=>o[0][0]!=='forbidden',
+ UnitIssueOrder:(u,o,mode)=>{actions.push([o,mode]);return true},ums_unitField:()=>String(12)
+};
+function load(file,...names){
+ const src=fs.readFileSync(file+'.galaxy','utf8');
+ for(const name of names){
+  const raw=src.match(new RegExp('^\\w+ '+name+'\\([^]*?^}', 'm'))[0];
+  const fn=raw.replace(/^\w+ (\w+)\(([^)]*)\)/,(_,n,a)=>'function '+n+'('+a.replace(/\w+ (\w+)/g,'$1')+')')
+     .replace(/^(\s*)(int|fixed|bool|point|order|unit|abilcmd|string|timer|playergroup) /gm,'$1let ');
+  vm.runInNewContext(fn,api);
+ }
+}
+load('Tracked','UMSX_Fade','UMSX_Observe','UMSX_SavePresentation','UMSX_LoadPresentation');
+api.UMSX_Fade(0,[1],1,100);
+api.UMSX_Fade(12,[1,2],1,0);
+assert.deepEqual(actions,[[12,0]]);
+assert.equal(api.uxSkipped,1);
+assert.equal(registry['UMS.fade.12.2'],0);
+console.log('PASS missing difficulty label does not call native, next control still fades');
+for(const [k,v] of [['region','red'],['all','hidden'],['region','blue']])api.UMSX_Observe(k,v);
+api.UMSX_SavePresentation();
+for(let i=0;i<20;i++){
+ api.UMSX_Observe('later','destroy');
+ assert.equal(api.UMSX_LoadPresentation(),2);
+ assert.deepEqual(api.uxValue.slice(0,2),['hidden','blue']);
+}
+console.log('PASS overlapping visual transforms compacted in order and rewound 20 times');
+load('Advanced','ums_links','ums_commands');
+assert.equal(api.ums_links('Blink',3),'short charge long charge ');
+api.CatalogFieldValueGet=()=>{throw new Error('cache miss')};
+assert.equal(api.ums_links('Blink',3),'short charge long charge ');
+console.log('PASS multiple cost rows, deduplication and player cache');
+for(let i=1;i<=8;i++)store['o1_'+i]='move 0 1 '+i+' 1';
+store.o1_9='Repair 0 2 8'; store.o1_10='Item 0 3 8';store.o1_11='Item 0 3 9';store.o1_12='forbidden 0 0';
+for(let n=0;n<20;n++){
+ actions.length=0; api.ums_commands(2,'1');
+ assert.equal(actions.length,10);
+ assert.equal(actions[0][1],0);
+ assert(actions.slice(1).every(x=>x[1]===1));
+ assert.equal(actions[9][0][1],84);
+}
+assert.equal(api.ums_missing,20);
+console.log('PASS 10 orders per restore, item and unit relink, missing and invalid targets skipped');
+
+// Checkpoint during the restored first interval. The later save must not cancel rearming.
+let creates=0, remaining=17, duration=60, paused=false;
+const t={}, starts=[];
+Object.assign(api,{
+ uxCount:0,uxTimers:[],uxLoop:[],uxPeriod:[],uxClock:[],ums_reg:1,ums_epoch:2,
+ ums_expiry:[],ums_kind:['timer'],ums_timers:[],ums_armed:[],ums_periodic:[],ums_period:[],
+ ums_timerCount:0,ums_timerOK:0,ums_clockType:[],c_timeReal:1,
+ ums_register:()=>0,UMS_SaveReal:api.UMS_SaveInt,UMS_SaveBool:api.UMS_SaveInt,
+ UMS_LoadReal:api.UMS_LoadInt,UMS_LoadBool:api.UMS_LoadInt,TimerIsPaused:()=>paused,
+ TimerGetRemaining:()=>remaining,TimerGetDuration:()=>duration,EventTimer:()=>t,
+ TimerStart:(_,d,loop,clock)=>{duration=d;remaining=d;starts.push([d,loop,clock]);},
+ TimerPause:(_,value)=>paused=value,TriggerCreate:()=>++creates,TriggerAddEventTimer(){},
+ TriggerDestroy(){throw Error('repeated registration lost the original callback')},Wait(){}
+});
+load('Registry','UMS_RegisterTimerEx','ums_timeIO','ums_expire');
+load('Tracked','UMSX_TimerIndex','UMSX_Start','UMSX_Timer','UMSX_Restart');
+api.UMSX_Start(t,60,true,0);
+remaining=17;
+api.UMSX_Timer('wave',t,true); api.ums_timeIO(0,'timer_wave',true);
+for(let pass=0;pass<20;pass++){
+ api.UMSX_Timer('wave',t,false); api.ums_timeIO(0,'timer_wave',false);
+ assert.equal(remaining,17);
+ api.UMSX_Timer('wave',t,true);
+ remaining=0;
+ api.ums_expire(false,true);api.ums_expire(false,true);
+ assert.deepEqual(starts.slice(-2),[[17,false,0],[60,true,0]]);
+}
+assert.equal(creates,1);assert.equal(starts.length,41);assert.equal(api.ums_timerOK,20);
+console.log('PASS timer save after restore, 17 s then 60 s without duplicate callbacks x20');
+
+// The initial charge and cooldown can both be zero. Delta application must be idempotent.
+const costs=[0,0,0,0,0,0];
+Object.assign(api,{ums_sharedCost(){},UnitGetOwner:()=>1,ums_abilities:0,ums_verified:0});
+for(const [i,name] of ['AbilityGetCooldown','GetCooldown','AbilityGetChargeUsed','GetChargeUsed','AbilityGetChargeRegen','AbilityGetChargeRegenFull'].entries()){
+ api['Unit'+name]=()=>costs[i];
+ api['Unit'+name.replace('Get','Add').replace(/Regen$/,'RegenRemaining')]=(...args)=>{costs[i]+=args.at(-1)};
+}
+load('Advanced','ums_pair');
+for(const [id,expected] of [['zero',[0,0,0,0,0,0]],['reload',[10,12,2,3,7.5,2]]]){
+ costs.splice(0,6,...expected);
+ api.ums_pair(1,'Blink',id,'shared','charge',1,true);
+ costs.fill(8);
+ for(let pass=0;pass<20;pass++)api.ums_pair(1,'Blink',id,'shared','charge',1,false);
+ assert.deepEqual(costs,expected);
+}
+assert.equal(api.ums_verified,40);
+console.log('PASS charges, cooldown and regeneration differences including zero x20');
+
+// Keep both production slots intact on a second load. Verify progress and pause separately.
+const slots=[['Marine'],['Tank']],progress=[98,99],hold=[false,true];
+let issued=0,cancels=0;
+Object.assign(store,{jobs2:'2',q2_0:'Ghost ',q2_1:'Upgrade ',job2_1:'Train 0',job2_2:'Research 1',
+ progress2_0:'12',progress2_1:'37',qp2_0:'1',qp2_1:'0'});
+Object.assign(api,{c_unitQueuePropertyTotal:3,c_unitProgressStageCancel:4,c_unitProgressStagePause:5,
+ c_unitProgressStageResume:6,c_unitProgressStatePaused:7,FixedToInt:Math.trunc,
+ UnitQueueGetProperty:()=>2,UnitQueueItemCount:(_,s)=>slots[s].length,UnitQueueItemGet:(_,i,s)=>slots[s][i-1],
+ UnitCheckProgressState:(_,s)=>hold[s],UnitGetProgressComplete:(_,s)=>progress[s],
+ UnitSetProgressComplete:(_,s,v)=>progress[s]=v,
+ UnitSetProgressStage:(_,s,v)=>{if(v===4){slots[s].shift();cancels++}else hold[s]=v===5},
+ UnitIssueOrder:(_,[[id,s]])=>{issued++;slots[s].push(id==='Train'?'Ghost':'Upgrade');return true},
+ ums_factory:()=>true,ums_rallies(){},ums_jobs:0,ums_jobMatches:0,ums_attempted:0,ums_unverified:0});
+load('Advanced','ums_queue','ums_factoryLoad');
+api.ums_precision=0; api.ums_factoryLoad(2,'2'); assert.equal(cancels,0);
+api.ums_precision=2;
+for(let pass=0;pass<20;pass++)api.ums_factoryLoad(2,'2');
+assert.equal(cancels,2); assert.equal(issued,2); assert.equal(api.ums_jobMatches,40);
+assert.deepEqual(progress,[12,37]); assert.deepEqual(hold,[true,false]);
+console.log('PASS two changed production slots, progress and pause, no duplicate jobs x20');
+
+// Restore a reused structure with an extra effect and a missing stack.
+const effects={Shield:1,Late:2};
+let combat=0,applied=0;
+Object.assign(api,{
+ ums_record:()=>Array(26).fill('0').join(' '),ums_unitField:()=>1,ums_buffRecord:()=> 'Shield 2 8 11 1 1',
+ ums_dest:[0,1,2],ums_extras:0,ums_buffs:0,ums_buffOK:0,ums_cdCount:0,ums_waveFlags(){},ums_behaviorCosts(){},
+ ums_restoreCombat:()=>combat++,ums_costs(){},UnitBehaviorCountAll:()=>Object.keys(effects).length,
+ UnitBehaviorGet:(_,i)=>Object.keys(effects)[i-1],UnitBehaviorCount:(_,k)=>effects[k]??0,
+ UnitBehaviorAdd:(_,k,c,n)=>{assert.equal(c,84);effects[k]+=n;applied+=n},
+ UnitBehaviorRemove:(_,k,n)=>{effects[k]-=n;if(!effects[k])delete effects[k]},
+ UnitBehaviorSetDurationRemaining:(_,k,d)=>assert.equal(d,11),UnitBehaviorEnabled:()=>true,
+ UnitBehaviorEffectUnit:()=>84,UnitTestState:()=>false,UnitSetPropertyFixed(){},UnitGetPropertyFixed:()=>0
+});
+for(const token of fs.readFileSync('World.galaxy','utf8').matchAll(/\bc_(?:unitProp|unitState|effectUnit)\w+/g))api[token[0]]=0;
+load('World','ums_restoreUnit','ums_checkBuffs');
+for(let pass=0;pass<20;pass++){api.ums_restoreUnit(8);api.ums_checkBuffs(84,'8')}
+assert.deepEqual(effects,{Shield:2}); assert.equal(applied,1); assert.equal(api.ums_buffOK,20);
+assert.equal(api.ums_extras,1); assert.equal(combat,20);
+console.log('PASS post-save buff removed, caster restored, structure combat pass x20');
+
+// Rebuilt controls receive new IDs. List content follows the saved player, not the live ID.
+const lists={};
+const list=(id,p)=>lists[id+'.'+p]??=[];
+Object.assign(api,{
+ c_triggerControlTypeButton:1,c_triggerControlTypeLabel:2,c_triggerControlTypeListBox:3,c_triggerControlTypePulldown:4,
+ c_playerTypeUser:1,c_playerStatusActive:1,PlayerType:()=>1,PlayerStatus:()=>1,PlayerGroupSingle:q=>[q],
+ UMS_GetMappedPlayer:p=>3-p,DialogControlGetType:()=>3,
+ UMS_SaveText:api.UMS_SaveString,UMS_LoadText:api.UMS_LoadString,
+ DataTableSetText:api.DataTableSetString,DataTableGetText:api.DataTableGetString,
+ DataTableSetInt:api.DataTableSetString,DataTableGetInt:api.DataTableGetString,DataTableGetFixed:api.DataTableGetString,
+ DialogControlRemoveAllItems:(id,pg)=>pg.forEach(p=>list(id,p).length=0),
+ DialogControlAddItem:(id,pg,x)=>pg.forEach(p=>list(id,p).push(x)),
+ DialogControlRemoveItem:(id,pg,index)=>pg.forEach(p=>list(id,p).splice(index-1,1)),
+ DialogControlGetItemCount:(id,p)=>list(id,p).length
+});
+load('Tracked','UMSX_ListKey','UMSX_RemoveAllItems','UMSX_AddItem','UMSX_RemoveItem','UMSX_Control');
+api.UMSX_AddItem(53,[1,2],'line A');api.UMSX_AddItem(53,[2],'line B');
+api.UMSX_RemoveItem(53,[2],1);api.UMSX_Fade(53,[2],0.5,35);
+api.UMSX_Control('List',53,true);
+for(let pass=0;pass<20;pass++){
+ api.UMSX_AddItem(94,[1,2],'newer');
+ api.UMSX_Control('List',94,false);
+ assert.deepEqual(list(94,1),['line B']);assert.deepEqual(list(94,2),['line A']);
+ assert.equal(registry['UMS.fade.94.1'],35);
+}
+console.log('PASS two viewers, list deletion and fade restored on a new control after seat swap x20');

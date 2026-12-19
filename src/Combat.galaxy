@@ -185,15 +185,21 @@ void ums_restoreCombat(unit u,string key) {
     n=UnitWeaponCount(u);
     while (j<=n) {
         s=ums_get("wp"+key+"_"+ums_num(j));
+        if (s=="" && UnitWeaponPeriodRemaining(u,j)>0.0) { UnitWeaponSetPeriodRemaining(u,j,0.0); }
         if (s!="" && StringWord(s,1)==UnitWeaponGet(u,j)) { UnitWeaponSetPeriodRemaining(u,j,ums_f(s,2)); }
         j+=1;
     }
     s=ums_get("off"+key);
     j=1;
     n=UnitAbilityCount(u);
-    while (j<=n && StringWord(s,j)!="") {
-        id=StringWord(s,j);
-        if (UnitAbilityExists(u,id)) { UnitAbilityEnable(u,id,false); }
+    while (j<=n) {
+        id=UnitAbilityGet(u,j);
+        if (id!="") {
+            if (StringFind(" "+s," "+id+" ",true)>0) {
+                if (UnitAbilityCheck(u,id,true)) { UnitAbilityEnable(u,id,false); }
+            }
+            else if (!UnitAbilityCheck(u,id,true)) { UnitAbilityEnable(u,id,true); }
+        }
         j+=1;
     }
 }

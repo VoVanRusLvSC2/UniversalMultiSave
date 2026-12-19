@@ -60,107 +60,195 @@ void ums_retryFlights() {
         i-=1;
     }
 }
-// Cache catalog links per owner and ability. A shared link is restored by delta.
-// Cache ability cost links by player and ability.
+// A catalog entry can expose several costs. Keep one list of distinct pairs per owner.
+int ums_costPass;
+int ums_levels;
+int ums_levelsOK;
+int ums_buffs;
+int ums_buffOK;
+int ums_orders;
+int ums_issued;
+int ums_missing;
+int ums_extras;
+int ums_retries;
+int ums_unverified;
+int ums_critical;
+// Resolve every readable cost row, including levels above zero.
 string ums_links(string id,int p) {
     string cache=ums_sessionKey("links"+ums_num(p)+"_"+id);
     string scope;
-    string path="Cost";
-    string cd="";
-    string charge="";
+    string path;
+    string cd;
+    string charge;
+    string pair;
+    string list="";
+    int i=0;
+    int count=1;
+    bool array;
     if (DataTableValueExists(true,cache)) { return DataTableGetString(true,cache); }
     scope=CatalogEntryScope(c_gameCatalogAbil,id);
     if (CatalogFieldExists(scope,"Cost")) {
-        if (CatalogFieldIsArray(scope,"Cost")) {
-            path="";
-            if (CatalogFieldValueCount(c_gameCatalogAbil,id,"Cost",p)>0) { path="Cost[0]"; }
-        }
-        if (path!="") {
+        array=CatalogFieldIsArray(scope,"Cost");
+        if (array) { count=CatalogFieldValueCount(c_gameCatalogAbil,id,"Cost",p); }
+        while (i<count) {
+            path="Cost";
+            if (array) { path+="["+ums_num(i)+"]"; }
             cd=CatalogFieldValueGet(c_gameCatalogAbil,id,path+".Cooldown.Link",p);
             charge=CatalogFieldValueGet(c_gameCatalogAbil,id,path+".Charge.Link",p);
+            if (cd=="") { cd="-"; }
+            if (charge=="") { charge="-"; }
+            pair=cd+" "+charge+" ";
+            if (pair!="- - " && StringFind(" "+list," "+pair,true)<1) { list+=pair; }
+            i+=1;
         }
     }
-    if (cd=="") { cd="-"; }
-    if (charge=="") { charge="-"; }
-    DataTableSetString(true,cache,cd+" "+charge);
-    return cd+" "+charge;
+    DataTableSetString(true,cache,list);
+    return list;
 }
-// Transfer cooldown and charge data for this unit.
+// Player links belong to the saved owner, even when the roster has moved.
+void ums_sharedCost(int p,int old,string link,bool charge,bool save) {
+    string k="pool"+ums_num(old)+"_"+ums_bit(charge)+"_"+link;
+    string epoch=ums_sessionKey(k);
+    fixed value;
+    fixed target;
+    if (DataTableValueExists(true,epoch) && DataTableGetInt(true,epoch)==ums_costPass) { return; }
+    DataTableSetInt(true,epoch,ums_costPass);
+    if (charge) { value=PlayerGetChargeUsed(p,link); }
+    else { value=PlayerGetCooldown(p,link); }
+    if (save) {
+        if (value!=0.0) { ums_put(k,ums_fix(value)); }
+        return;
+    }
+    target=ums_real(ums_get(k));
+    if (target!=value) {
+        if (charge) { PlayerAddChargeUsed(p,link,target-value); }
+        else { PlayerAddCooldown(p,link,target-value); }
+    }
+    if (charge && PlayerGetChargeUsed(p,link)!=target) { ums_unverified+=1; }
+    if (!charge && PlayerGetCooldown(p,link)!=target) { ums_unverified+=1; }
+}
+// Restore a linked charge, its rate adjustment and both cooldown scopes by difference.
+void ums_pair(unit u,string id,string k,string cd,string ch,int old,bool save) {
+    fixed a=0.0;
+    fixed b=0.0;
+    fixed d=0.0;
+    fixed e=0.0;
+    fixed r=0.0;
+    fixed rate=0.0;
+    string v;
+    bool ok=true;
+    if (cd!="-") {
+        ums_sharedCost(UnitGetOwner(u),old,cd,false,save);
+        a=UnitAbilityGetCooldown(u,id,cd);
+        b=UnitGetCooldown(u,cd);
+    }
+    if (ch!="-") {
+        ums_sharedCost(UnitGetOwner(u),old,ch,true,save);
+        d=UnitAbilityGetChargeUsed(u,id,ch);
+        e=UnitGetChargeUsed(u,ch);
+        r=UnitAbilityGetChargeRegen(u,id,ch);
+        rate=UnitAbilityGetChargeRegenFull(u,id,ch,true);
+    }
+    if (save) {
+        if (a!=0.0 || b!=0.0 || d!=0.0 || e!=0.0 || r!=0.0 || rate!=0.0) {
+            ums_put(k,ums_fix(a)+" "+ums_fix(b)+" "+ums_fix(d)+" "+ums_fix(e)+" "+ums_fix(r)+" "+ums_fix(rate));
+        }
+        return;
+    }
+    ums_abilities+=1;
+    v=ums_get(k);
+    if (v=="") { v="0 0 0 0 0 0"; }
+    if (cd!="-") {
+        if (b!=ums_f(v,2)) { UnitAddCooldown(u,cd,ums_f(v,2)-b); }
+        if (UnitAbilityGetCooldown(u,id,cd)!=ums_f(v,1)) { UnitAbilityAddCooldown(u,id,cd,ums_f(v,1)-UnitAbilityGetCooldown(u,id,cd)); }
+        ok=UnitAbilityGetCooldown(u,id,cd)==ums_f(v,1) && UnitGetCooldown(u,cd)==ums_f(v,2);
+    }
+    if (ch!="-") {
+        if (rate!=ums_f(v,6)) { UnitAbilityAddChargeRegenFull(u,id,ch,ums_f(v,6)-rate); }
+        if (e!=ums_f(v,4)) { UnitAddChargeUsed(u,ch,ums_f(v,4)-e); }
+        if (UnitAbilityGetChargeUsed(u,id,ch)!=ums_f(v,3)) { UnitAbilityAddChargeUsed(u,id,ch,ums_f(v,3)-UnitAbilityGetChargeUsed(u,id,ch)); }
+        r=UnitAbilityGetChargeRegen(u,id,ch);
+        if (r!=ums_f(v,5)) { UnitAbilityAddChargeRegenRemaining(u,id,ch,ums_f(v,5)-r); }
+        ok=ok && UnitAbilityGetChargeUsed(u,id,ch)==ums_f(v,3) && UnitGetChargeUsed(u,ch)==ums_f(v,4) && UnitAbilityGetChargeRegen(u,id,ch)==ums_f(v,5) && UnitAbilityGetChargeRegenFull(u,id,ch,true)==ums_f(v,6);
+    }
+    if (ok) { ums_verified+=1; }
+}
+// Only issue an auto-cast toggle when the command supports it and its state differs.
+void ums_abilityState(unit u,string key,string id,bool save) {
+    string k="ab"+key+"_"+id;
+    int level=UnitAbilityGetLevel(u,id);
+    int flags=0;
+    int index=0;
+    int count=1;
+    string data="";
+    string scope=CatalogEntryScope(c_gameCatalogAbil,id);
+    abilcmd cmd;
+    bool ok=true;
+    bool enabled=UnitAbilityCheck(u,id,true);
+    bool shown=UnitAbilityCheck(u,id,false);
+    order autoOrder;
+    if (CatalogFieldExists(scope,"InfoArray") && CatalogFieldIsArray(scope,"InfoArray")) {
+        count=CatalogFieldValueCount(c_gameCatalogAbil,id,"InfoArray",UnitGetOwner(u));
+        if (count<1) { count=1; }
+    }
+    if (!save) {
+        data=ums_get(k);
+        if (data=="") { data="0 1 1"; }
+        if (level!=ums_i(data,1)) { UnitAbilityChangeLevel(u,id,ums_i(data,1)-level); }
+        if (enabled!=(ums_i(data,2)==1)) { UnitAbilityEnable(u,id,ums_i(data,2)==1); }
+        if (shown!=(ums_i(data,3)==1)) { UnitAbilityShow(u,id,ums_i(data,3)==1); }
+        ok=UnitAbilityGetLevel(u,id)==ums_i(data,1) && UnitAbilityCheck(u,id,true)==(ums_i(data,2)==1) && UnitAbilityCheck(u,id,false)==(ums_i(data,3)==1);
+    }
+    while (index<count) {
+        cmd=AbilityCommand(id,index);
+        if (UnitCheckAbilCmdState(u,cmd,c_cmdStateCanAutoCast)) {
+            if (save) {
+                if (UnitCheckAbilCmdState(u,cmd,c_cmdStateIsAutoCast)) { data+=" a"+ums_num(index)+" "; }
+            }
+            else {
+                flags=StringFind(" "+data+" "," a"+ums_num(index)+" ",true);
+                if (UnitCheckAbilCmdState(u,cmd,c_cmdStateIsAutoCast)!=(flags>0)) {
+                    autoOrder=OrderSetAutoCast(cmd,flags>0);
+                    if (UnitOrderIsValid(u,autoOrder)) { UnitIssueOrder(u,autoOrder,c_orderQueueAddToEnd); }
+                    if (UnitCheckAbilCmdState(u,cmd,c_cmdStateIsAutoCast)!=(flags>0)) { ok=false; }
+                }
+            }
+        }
+        index+=1;
+    }
+    if (save) {
+        if (level!=0 || !enabled || !shown || data!="") { ums_put(k,ums_num(level)+" "+ums_bit(enabled)+" "+ums_bit(shown)+data); }
+    }
+    else {
+        ums_levels+=1;
+        if (ok) { ums_levelsOK+=1; }
+    }
+}
+// Process each ability once. Avoid a full catalog scan for every unit.
 void ums_costs(unit u,string key,bool save) {
     int p=UnitGetOwner(u);
+    int old=p;
     int j=UnitAbilityCount(u);
+    int n;
     string id;
     string links;
-    string cd;
-    string ch;
-    string k;
-    string v;
-    bool ok;
-    fixed a;
-    fixed b;
-    fixed c;
-    fixed d;
-    fixed e;
-    fixed f;
-    fixed r;
+    if (!save) { old=ums_i(ums_record(key),2); }
     while (j>0) {
         id=UnitAbilityGet(u,j);
         j-=1;
         if (id!="" && CatalogEntryIsValid(c_gameCatalogAbil,id)) {
+            ums_abilityState(u,key,id,save);
             links=ums_links(id,p);
-            if (links!="- -") {
-                k="cost"+key+"_"+id;
-                cd=StringWord(links,1);
-                ch=StringWord(links,2);
-                ok=true;
-                a=0.0;
-                b=0.0;
-                c=0.0;
-                d=0.0;
-                e=0.0;
-                f=0.0;
-                r=0.0;
-                if (cd!="-") {
-                    a=UnitAbilityGetCooldown(u,id,cd);
-                    b=UnitGetCooldown(u,cd);
-                    c=PlayerGetCooldown(p,cd);
-                }
-                if (ch!="-") {
-                    d=UnitAbilityGetChargeUsed(u,id,ch);
-                    e=UnitGetChargeUsed(u,ch);
-                    f=PlayerGetChargeUsed(p,ch);
-                    r=UnitAbilityGetChargeRegen(u,id,ch);
-                }
-                if (save) {
-                    if (a!=0.0 || b!=0.0 || c!=0.0 || d!=0.0 || e!=0.0 || f!=0.0 || r!=0.0) {
-                        ums_put(k,ums_fix(a)+" "+ums_fix(b)+" "+ums_fix(c)+" "+ums_fix(d)+" "+ums_fix(e)+" "+ums_fix(f)+" "+ums_fix(r));
-                    }
-                }
-                else {
-                    ums_abilities+=1;
-                    v=ums_get(k);
-                    if (v=="") { v="0 0 0 0 0 0 0"; }
-                    if (cd!="-") {
-                        if (c!=ums_f(v,3)) { PlayerAddCooldown(p,cd,ums_f(v,3)-c); }
-                        if (UnitGetCooldown(u,cd)!=ums_f(v,2)) { UnitAddCooldown(u,cd,ums_f(v,2)-UnitGetCooldown(u,cd)); }
-                        if (UnitAbilityGetCooldown(u,id,cd)!=ums_f(v,1)) { UnitAbilityAddCooldown(u,id,cd,ums_f(v,1)-UnitAbilityGetCooldown(u,id,cd)); }
-                        ok=UnitAbilityGetCooldown(u,id,cd)==ums_f(v,1) && UnitGetCooldown(u,cd)==ums_f(v,2) && PlayerGetCooldown(p,cd)==ums_f(v,3);
-                    }
-                    if (ch!="-") {
-                        if (f!=ums_f(v,6)) { PlayerAddChargeUsed(p,ch,ums_f(v,6)-f); }
-                        if (UnitGetChargeUsed(u,ch)!=ums_f(v,5)) { UnitAddChargeUsed(u,ch,ums_f(v,5)-UnitGetChargeUsed(u,ch)); }
-                        if (UnitAbilityGetChargeUsed(u,id,ch)!=ums_f(v,4)) { UnitAbilityAddChargeUsed(u,id,ch,ums_f(v,4)-UnitAbilityGetChargeUsed(u,id,ch)); }
-                        if (r!=ums_f(v,7)) { UnitAbilityAddChargeRegenRemaining(u,id,ch,ums_f(v,7)-UnitAbilityGetChargeRegen(u,id,ch)); }
-                        ok=ok && UnitAbilityGetChargeUsed(u,id,ch)==ums_f(v,4) && UnitGetChargeUsed(u,ch)==ums_f(v,5) && PlayerGetChargeUsed(p,ch)==ums_f(v,6) && UnitAbilityGetChargeRegen(u,id,ch)==ums_f(v,7);
-                    }
-                    if (ok) { ums_verified+=1; }
-                }
+            n=1;
+            while (StringWord(links,n)!="") {
+                ums_pair(u,id,"cost"+key+"_"+id+"_"+ums_num(n),StringWord(links,n),StringWord(links,n+1),old,save);
+                n+=2;
             }
         }
     }
 }
 
-// Preserve occupied slots. Only rebuild an empty queue from observed commands.
+// Compare all slots before touching a queue.
 // Encode production commands in slot order.
 string ums_queue(unit u,int slot) {
     int j=1;
@@ -191,11 +279,12 @@ void ums_factorySave(unit u,string key) {
     abilcmd cmd;
     unit target;
     point pt;
-    while (slot<total && slot<32) {
+    while (slot<total) {
         s=ums_queue(u,slot);
         if (s!="") {
             ums_put("q"+key+"_"+ums_num(slot),s);
             ums_put("progress"+key+"_"+ums_num(slot),ums_fix(UnitGetProgressComplete(u,slot)));
+            ums_put("qp"+key+"_"+ums_num(slot),ums_bit(UnitCheckProgressState(u,slot,c_unitProgressStatePaused)));
             if (slot==0) { ums_put("left"+key,ums_fix(UnitQueueItemTime(u,c_unitQueueTimeRemaining,1))); }
         }
         slot+=1;
@@ -211,56 +300,210 @@ void ums_factorySave(unit u,string key) {
         j+=1;
     }
     if (n>0) { ums_put("jobs"+key,ums_num(n)); }
-    if (UnitRallyPointCount(u)>0 && UnitRallyPointTargetCount(u,1)>0) {
-        target=UnitRallyPointTargetUnit(u,1,1);
-        pt=UnitRallyPointTargetPoint(u,1,1);
-        if (target!=null) { ums_put("rally"+key,ums_num(ums_uid(target))); }
-        else if (pt!=null) { ums_put("rally"+key,"0 "+ums_pos(pt)); }
+    slot=1;
+    n=0;
+    while (slot<=UnitRallyPointCount(u)) {
+        j=1;
+        while (j<=UnitRallyPointTargetCount(u,slot)) {
+            target=UnitRallyPointTargetUnit(u,slot,j);
+            pt=UnitRallyPointTargetPoint(u,slot,j);
+            if (target!=null || pt!=null) {
+                n+=1;
+                s=ums_num(slot)+" "+ums_num(j)+" "+ums_num(ums_uid(target));
+                if (pt!=null) { s+=" "+ums_pos(pt); }
+                ums_put("rp"+key+"_"+ums_num(n),s);
+            }
+            j+=1;
+        }
+        slot+=1;
+    }
+    if (n>0) { ums_put("rn"+key,ums_num(n)); }
+}
+// Keep rally addresses independent from the production order queue.
+void ums_rallies(unit u,string key) {
+    int j=1;
+    int slot;
+    int item;
+    int mode;
+    string s;
+    unit target;
+    point pt;
+    order o;
+    abilcmd cmd;
+    bool same;
+    string id="Rally";
+    if (!UnitAbilityExists(u,id) && UnitAbilityExists(u,"RallyWorkers")) { id="RallyWorkers"; }
+    while (j<=ums_int("rn"+key)) {
+        s=ums_get("rp"+key+"_"+ums_num(j));
+        slot=ums_i(s,1);
+        item=ums_i(s,2);
+        target=ums_ref(ums_i(s,3));
+        same=false;
+        o=null;
+        if (slot>0 && slot<=UnitRallyPointCount(u) && item<=UnitRallyPointTargetCount(u,slot)) {
+            if (target!=null) { same=UnitRallyPointTargetUnit(u,slot,item)==target; }
+            else {
+                pt=UnitRallyPointTargetPoint(u,slot,item);
+                same=pt!=null && ums_pos(pt)==StringWord(s,4)+" "+StringWord(s,5);
+            }
+        }
+        if (!same && UnitAbilityExists(u,id)) {
+            cmd=AbilityCommand(id,slot-1);
+            if (target!=null) { o=OrderTargetingUnit(cmd,target); }
+            else if (StringWord(s,5)!="") { o=OrderTargetingPoint(cmd,ums_pt(s,4)); }
+            mode=c_orderQueueAddToEnd;
+            if (o!=null && UnitOrderIsValid(u,o)) {
+                if (!UnitIssueOrder(u,o,mode)) { ums_unverified+=1; }
+            }
+            else { ums_unverified+=1; }
+        }
+        else if (!same) { ums_unverified+=1; }
+        j+=1;
     }
 }
-// Keep matching queues and rebuild supported differences.
+// Rebuild a changed queue once, only when every expected job has a command.
 void ums_factoryLoad(unit u,string key) {
     int slot=0;
     int total=UnitQueueGetProperty(u,c_unitQueuePropertyTotal);
     int j=1;
     int n=ums_int("jobs"+key);
+    int wanted=0;
+    int mode=c_orderQueueAddToEnd;
+    int live=0;
     string s;
     string id;
     string v;
-    unit target;
-    order o=null;
-    bool empty=true;
-    while (slot<total && slot<32) {
-        if (UnitQueueItemCount(u,slot)>0) { empty=false; }
+    bool match=true;
+    bool paused;
+    order o;
+    while (slot<total) {
+        s=ums_get("q"+key+"_"+ums_num(slot));
+        if (s!=ums_queue(u,slot)) { match=false; }
+        live+=UnitQueueItemCount(u,slot);
+        j=1;
+        while (StringWord(s,j)!="") { wanted+=1; j+=1; }
         slot+=1;
     }
-    if (empty && UnitOrderCount(u)==0 && ums_precision>0) {
-        while (j<=n && j<=128) {
+    if (!match && ums_precision>0 && n==wanted && (live==0 || ums_precision==2)) {
+        j=1;
+        while (j<=n) {
             v=ums_get("job"+key+"_"+ums_num(j));
             id=StringWord(v,1);
-            if (ums_factory(id) && UnitAbilityExists(u,id) && UnitIssueOrder(u,Order(AbilityCommand(id,ums_i(v,2))),c_orderQueueAddToEnd)) { ums_attempted+=1; }
+            if (!ums_factory(id) || !UnitAbilityExists(u,id)) { return; }
+            j+=1;
+        }
+        if (live>0) {
+            slot=0;
+            while (slot<total) {
+                j=UnitQueueItemCount(u,slot);
+                while (j>0 && UnitQueueItemCount(u,slot)>0) {
+                    UnitSetProgressStage(u,slot,c_unitProgressStageCancel);
+                    j-=1;
+                }
+                slot+=1;
+            }
+        }
+        slot=0;
+        while (slot<total) {
+            if (UnitQueueItemCount(u,slot)>0) { ums_unverified+=1; return; }
+            slot+=1;
+        }
+        j=1;
+        while (j<=n) {
+            v=ums_get("job"+key+"_"+ums_num(j));
+            o=Order(AbilityCommand(StringWord(v,1),ums_i(v,2)));
+            if (UnitOrderIsValid(u,o) && UnitIssueOrder(u,o,mode)) { ums_attempted+=1; }
+            else { ums_unverified+=1; }
             j+=1;
         }
     }
     slot=0;
-    while (slot<total && slot<32) {
+    while (slot<total) {
         s=ums_get("q"+key+"_"+ums_num(slot));
         if (s!="" || UnitQueueItemCount(u,slot)>0) {
             ums_jobs+=1;
             if (s!="" && s==ums_queue(u,slot)) {
                 v=ums_get("progress"+key+"_"+ums_num(slot));
                 if (v!="" && UnitGetProgressComplete(u,slot)!=ums_real(v)) { UnitSetProgressComplete(u,slot,FixedToInt(ums_real(v))); }
-                if (FixedToInt(UnitGetProgressComplete(u,slot))==FixedToInt(ums_real(v))) { ums_jobMatches+=1; }
+                paused=ums_int("qp"+key+"_"+ums_num(slot))==1;
+                if (paused!=UnitCheckProgressState(u,slot,c_unitProgressStatePaused)) {
+                    if (paused) { UnitSetProgressStage(u,slot,c_unitProgressStagePause); }
+                    else { UnitSetProgressStage(u,slot,c_unitProgressStageResume); }
+                }
+                if (FixedToInt(UnitGetProgressComplete(u,slot))==FixedToInt(ums_real(v)) && paused==UnitCheckProgressState(u,slot,c_unitProgressStatePaused)) { ums_jobMatches+=1; }
+                if (slot==0 && ums_get("left"+key)!="" && UnitQueueItemTime(u,c_unitQueueTimeRemaining,1)!=ums_real(ums_get("left"+key))) { ums_unverified+=1; }
             }
         }
         slot+=1;
     }
-    v=ums_get("rally"+key);
-    if (v!="" && UnitAbilityExists(u,"Rally")) {
-        target=ums_ref(ums_i(v,1));
-        if (target!=null) { o=OrderTargetingUnit(AbilityCommand("Rally",0),target); }
-        else if (StringWord(v,3)!="") { o=OrderTargetingPoint(AbilityCommand("Rally",0),ums_pt(v,2)); }
-        if (o!=null) { UnitIssueOrder(u,o,c_orderQueueAddToEnd); }
+    ums_rallies(u,key);
+}
+// Preserve target kinds and order position. Never issue an unresolved target as a ground attack.
+int ums_snapshotOrders(unit u,string key) {
+    int j=0;
+    int count=0;
+    int kind;
+    order o;
+    abilcmd cmd;
+    string id;
+    string s;
+    while (j<UnitOrderCount(u)) {
+        o=UnitOrder(u,j);
+        cmd=OrderGetAbilityCommand(o);
+        id=AbilityCommandGetAbility(cmd);
+        kind=OrderGetTargetType(o);
+        if (id!="" && !ums_factory(id) && id!="Rally" && id!="RallyWorkers") {
+            if (kind>=0 && kind<=3) {
+                count+=1;
+                s=id+" "+ums_num(AbilityCommandGetCommand(cmd))+" "+ums_num(kind);
+                if (kind==c_orderTargetPoint) { s+=" "+ums_pos(OrderGetTargetPoint(o)); }
+                if (kind==c_orderTargetUnit) { s+=" "+ums_num(ums_uid(OrderGetTargetUnit(o))); }
+                if (kind==c_orderTargetItem) { s+=" "+ums_num(ums_uid(OrderGetTargetItem(o))); }
+                ums_put("o"+key+"_"+ums_num(count),s);
+            }
+            else { ums_skippedOrders+=1; }
+        }
+        j+=1;
+    }
+    return count;
+}
+// Orders wait for all transports, abilities, behaviors and production queues.
+void ums_commands(unit u,string key) {
+    int n=ums_number(ums_unitField(key,4));
+    int j=1;
+    string s;
+    string id;
+    int kind;
+    int mode=c_orderQueueReplace;
+    abilcmd cmd;
+    order o;
+    unit target;
+    bool allowed;
+    if (ums_int("jobs"+key)>0 || UnitQueueGetProperty(u,c_unitQueuePropertyUsed)>0) { mode=c_orderQueueAddToEnd; }
+    while (j<=n) {
+        ums_orders+=1;
+        s=ums_get("o"+key+"_"+ums_num(j));
+        id=StringWord(s,1);
+        kind=ums_i(s,3);
+        allowed=id=="move" || id=="attack" || id=="patrol" || id=="holdposition" || id=="stop";
+        if (!allowed && ums_precision==2) { allowed=true; ums_retries+=1; }
+        o=null;
+        if (allowed && UnitAbilityExists(u,id)) {
+            cmd=AbilityCommand(id,ums_i(s,2));
+            if (kind==c_orderTargetNone) { o=Order(cmd); }
+            if (kind==c_orderTargetPoint) { o=OrderTargetingPoint(cmd,ums_pt(s,4)); }
+            if (kind==c_orderTargetUnit || kind==c_orderTargetItem) {
+                target=ums_ref(ums_i(s,4));
+                if (target==null) { ums_missing+=1; }
+                else if (kind==c_orderTargetItem) { o=OrderTargetingItem(cmd,target); }
+                else { o=OrderTargetingUnit(cmd,target); }
+            }
+        }
+        if (o!=null && UnitOrderIsValid(u,o) && UnitIssueOrder(u,o,mode)) {
+            ums_issued+=1;
+            mode=c_orderQueueAddToEnd;
+        }
+        j+=1;
     }
 }
 // Restore production before resetting player resources.
@@ -272,8 +515,9 @@ void ums_jobsLoad(int n) {
     ums_jobMatches=0;
     ums_attempted=0;
     while (i<=n) {
-        if (i%64==0) { ums_step(65+10*i/n,"Production and research"); }
+        if (i%64==0) { ums_step(55+10*i/n,"Production and research"); }
         ums_factoryLoad(ums_ref(i),ums_num(i));
+        ums_commands(ums_ref(i),ums_num(i));
         i+=1;
     }
     while (p<c_maxPlayers) {

@@ -1,4 +1,4 @@
-# Variable coverage and migration in 0.22
+# Variable coverage and migration in 0.23
 
 The table covers the 43 DataTableGet types in the inspected SC2 natives. Counts in the adapter report describe field paths. One array path can contain many elements. They are not measurements of successful in-game restoration.
 
@@ -18,9 +18,9 @@ The table covers the 43 DataTableGet types in the inspected SC2 natives. Counts 
 | Bank, GenericHandle | Never serialize a bank or opaque handle as a reusable ID. |
 | Cinematic, Conversation, Planet, Portrait, Reply, Sound, Transmission, TransmissionSource | No generic playback or conversation stack. The optional cinematic adapter handles specific calls separately. |
 
-TimerWindow is a typed integer in map scripts. The adapter restores per-player visibility for known live windows. It skips direct destruction sites for timer windows, pings and objectives. Aliasing, expiration and custom destruction can defeat static analysis. Keep the clean map and review the TSV. The adapter does not add object tracking to discover unreadable fields.
+TimerWindow is a typed integer in map scripts. The adapter restores per-player visibility for known live windows. In Expanded mode a recognized window builder can reconstruct a destroyed window. Unsupported lifetimes for pings, objectives and other handles appear in the TSV. Aliases, expiration and indirect destruction can defeat static analysis. Keep the clean map and review the TSV. See [the coverage matrix](restore-023.md) for tracked timer, interface and visual changes.
 
-## Expanded in 0.22
+## Expanded in 0.23
 
 For generated wait frames, a recognized click is stored as the bound control field key, including array coordinates. The adapter resolves the live control on the current map. Missing keys cancel that frame. A supported timer-array equality test uses a saved match mask with up to 30 entries. Neither method serializes the underlying handle. Direct calls use distinct typed locals. A helper can return a value through a single final return. The generator bounds emitted code per trigger and rejects recursion. A cutscene field stores a tracked slot, which resolves to the new player once opened. Unknown handles are never serialized as persistent IDs. AttackClock records a game-time wave timer. Campaign AI recovery checks complete groups and goals, without serializing native wave handles. See [coverage and limitations](../README.md#how-expanded-resumes-a-trigger).
 
@@ -36,6 +36,6 @@ For generated wait frames, a recognized click is stored as the bound control fie
 | UMS_StartAIWave | Run the mission trigger and issue native orders once |
 | autostate.py | Use scenario_bind.py on the original clean components folder |
 
-Rebuild from the original map. Remove obsolete actions before updating the dependency. Existing 0.18 snapshots remain on disk. Do not mix the 0.18 adapter with the 0.22 mod.
+Rebuild from the original map. Remove obsolete actions before updating the dependency. Existing 0.18 snapshots remain on disk. Do not mix the 0.18 adapter with the 0.23 mod.
 
 Restore Report lists observed results separately from static coverage. The most recent phase durations are available in the global Data Table under UMS.Phase. followed by the English phase label. They use SC2 real-time timer ticks, not CPU measurements. Repeated labels retain the latest interval.

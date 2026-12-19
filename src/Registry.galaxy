@@ -98,6 +98,8 @@ void UMS_RegisterTimerEx(string key,timer value,bool periodic,fixed period,int c
     if (value==null || (periodic && period<=0.0)) { return; }
     i=ums_register("timer",key);
     if (i<0) { return; }
+    // A save between a partial first interval and its expiry must keep the rearm callback.
+    if (ums_timers[i]==value && ums_periodic[i]==periodic && ums_period[i]==period && ums_clockType[i]==clockType && (!periodic || ums_expiry[i]!=null)) { return; }
     if (ums_expiry[i]!=null) { TriggerDestroy(ums_expiry[i]); ums_expiry[i]=null; }
     ums_timers[i]=value;
     ums_periodic[i]=periodic;

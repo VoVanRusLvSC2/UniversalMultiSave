@@ -1,4 +1,4 @@
-"""UMS 0.22. Expand a clean components map or generate a standalone Galaxy adapter."""
+"""UMS 0.23. Expand a clean components map or generate a standalone Galaxy adapter."""
 import argparse
 import hashlib
 import re
@@ -316,11 +316,13 @@ void UMSA_Waves(bool save) {
 }
 """
 
-def generate(source,dialogs,controls,reference=None,cinema=False):
+def generate(source,dialogs,controls,reference=None,cinema=False,expanded=False):
     """Emit only bindings recognized in this map and list every skipped field."""
     code=clean(source)
     if re.search(r'\bUMS_(?:BindScenario|AutoBind)\s*\(',code):
         raise ValueError('Start from the clean map, without prior bindings.')
+    windows=window_templates(source) if expanded else {}
+    builders=dialog_templates(source) if expanded else {}
     hints=discover(code)
     # A positive id may still name a destroyed object. Never probe such ids.
     destroyed={shape(path) for path in re.findall(
@@ -344,7 +346,7 @@ def generate(source,dialogs,controls,reference=None,cinema=False):
             for name in list(manual):
                 if shape(name)==shape(path):
                     t=manual.pop(name)
-        if t in {'Ping','TimerWindow','Objective'} and (shape(path) in destroyed or t in destroyed_all):
+        if t in {'Ping','TimerWindow','Objective'} and (shape(path) in destroyed or t in destroyed_all) and not (t=='TimerWindow' and windows.get(shape(path)) and t not in destroyed_all):
             report.append(f'Unsupported\t{t}\t{path}\tUnsafeLifetime: the map destroys this handle')
             continue
         if t in UI and re.search(r'\bDialog(?:Control)?Destroy(?:All)?\s*\(\s*(?:gv_|EventDialogControl|DialogLastCreated|\))',code):
@@ -360,6 +362,9 @@ def generate(source,dialogs,controls,reference=None,cinema=False):
             mode,reason='Partial','Tracked scene slot, estimated cursor or named bookmark'
         else:
             mode,reason='Unsupported','No safe value decoder or live handle binding'
+        if expanded and t=='timer': reason='Observed start, clock and period. Unobserved timers retain pause only.'
+        if t=='TimerWindow' and windows.get(shape(path)): reason='Generated builder and per-player visibility'
+        if t=='Dialog' and path in builders: reason='UI-only builder and live controls'
         report.append(f'{mode}\t{t}\t{path}\t{reason}')
         rows.append((path,t,loops))
     if manual:
@@ -378,23 +383,29 @@ def generate(source,dialogs,controls,reference=None,cinema=False):
         report.append('CampaignAI\t36\tPublic options on active campaign computers')
     if cinema:
         lines.append(CINEMA)
-    for action in ['Refresh','Save','Restore']:
+    if expanded:
+        for path,body in builders.items():
+            lines.append('// Rebuild the window without replaying scenario actions.\nvoid UMSX_UI'+binding_key(path,'Dialog')+'() {'+body+'\n}')
+    for action in (['Refresh','Save','Restore','Prepare'] if expanded else ['Refresh','Save','Restore']):
         save=action=='Save'
-        lines+=['// '+dict(Refresh='Refresh handles created by late map events.',Save='Write supported map globals.',Restore='Apply values after world objects exist.')[action],
+        lines+=['// '+dict(Refresh='Refresh handles created by late map events.',Save='Write supported map globals.',Restore='Apply values after world objects exist.',Prepare='Bind new live handles before applying the snapshot.')[action],
                 'void UMS_Auto'+action+'() {','    string k;','    int p;','    int mask;']
         lines+=['    int i%d;'%i for i in range(max((len(a) for _,_,a in rows),default=0))]
         if action=='Save':
             lines.append(f'    UMS_SaveString("Bindings19","{schema}");')
         if action=='Restore':
             lines.append(f'    if (UMS_LoadString("Bindings19")!="{schema}") {{ DataTableSetString(true,"UMS.FieldReport","Bindings missing or changed. Map variables untouched."); return; }}')
-        if cinema and action!='Refresh':
+        if cinema and action in ('Save','Restore'):
             lines.append('    UMS_Film'+action+'();')
-        if ai and action!='Refresh':
+        if ai and action in ('Save','Restore'):
             lines.append('    UMSA_Waves('+str(save).lower()+');')
             lines.append('    UMSA_Options('+str(save).lower()+');')
-        for path,t,loops in rows:
+        ordered=sorted(rows,key=lambda field:field[1]=='Control') if action=='Prepare' else rows
+        for path,t,loops in ordered:
+            if action=='Prepare' and t not in ('timer','TimerWindow','Dialog','Control'): continue
             if action=='Refresh':
                 if t not in UI|{'trigger'}: continue
+            elif expanded and (t=='Dialog' and action in ('Save','Prepare') or t=='Control' and action in ('Save','Prepare')): pass
             elif t not in TYPES and t not in LIVE and t not in {'Objective','playergroup','timer','text'} and not (cinema and t=='Cutscene'): continue
             key='A'+hashlib.sha256((path+t).encode()).hexdigest()[:16]
             pad='    '
@@ -403,18 +414,40 @@ def generate(source,dialogs,controls,reference=None,cinema=False):
                 pad+='    '
             v=path
             lines.append(pad+'k="'+key+'"'+''.join('+"_"+IntToString('+i+')' for i,_ in loops)+';')
-            if t in UI:
+            if expanded and action=='Prepare':
+                if t=='Control': stmt=f'if ({v}>0) {{ UMSX_Control(k,{v},false); }}'
+                elif t=='timer': stmt=f'UMSX_Timer(k,{v},false);'
+                elif t=='Dialog' and path in builders:
+                    stmt=f'if (UMS_LoadBool(k+"Live") && {v}<=0) {{ UMSX_UI{key}(); }}'
+                elif t=='TimerWindow' and windows.get(shape(path)):
+                    stmt=f'if (UMS_LoadBool(k+"Live") && {v}<=0) {{ {windows[shape(path)]} }}'
+                else: stmt=''
+                if t in ('Dialog','TimerWindow'):
+                    hide='DialogSetVisible' if t=='Dialog' else 'TimerWindowShow'
+                    stmt+=f' if (!UMS_LoadBool(k+"Live") && {v}>0) {{ {hide}({v},PlayerGroupAll(),false); }}'
+            elif expanded and t=='Control' and action in ('Save','Restore'):
+                stmt=f'if ({v}>0) {{ UMSX_Control(k,{v},{str(save).lower()}); }}'
+            elif expanded and save and t=='Dialog':
+                stmt=f'UMS_SaveBool(k+"Live",{v}>0);'
+            elif t in UI:
                 stmt=f'if ({v}>0) {{ UMS_Register{t}(k,{v}); }}'
             elif t=='trigger':
                 stmt=f'if ({v}!=null) {{ UMS_RegisterTrigger(k,{v}); }}'
             elif t=='Cutscene':
                 stmt=(f'UMS_SaveInt(k,UMS_FilmSlot({v}));' if save else
                       f'if (UMS_LoadInt(k)!=0) {{ {v}=UMS_FilmHandle(UMS_LoadInt(k)); }}')
+            elif expanded and t=='TimerWindow':
+                stmt=(f'UMS_SaveBool(k+"Live",{v}>0); ' if save else '')+f'if ({v}>0) {{ UMS_WindowState(k,{v},{str(save).lower()}); }}'
             elif t in LIVE:
                 stmt=f'UMS_{LIVE[t]}(k,{v},{str(save).lower()});'
             elif t=='timer':
                 stmt=(f'if ({v}!=null) {{ UMS_SaveBool(k,TimerIsPaused({v})); UMS_SaveInt(k,1); }}' if save else
                       f'if ({v}!=null && UMS_LoadInt(k)==1) {{ TimerPause({v},UMS_LoadBool(k)); }}')
+                # An idle timer can be running in the newer timeline. Never resume that interval.
+                if expanded and save:
+                    stmt=f'UMSX_Timer(k,{v},true); if ({v}!=null) {{ UMS_SaveBool(k,TimerIsPaused({v}) || TimerGetDuration({v})<=0.0); UMS_SaveInt(k,1); }}'
+                if expanded and not save:
+                    stmt=f'if ({v}!=null && UMS_LoadInt(k)==1 && !UMS_LoadBool(k+"Known")) {{ TimerPause({v},UMS_LoadBool(k)); }}'
             elif t in ('point','unitgroup'):
                 stmt=(f'UMS_SaveBool(k,{v}!=null); if ({v}!=null) {{ UMS_Save{TYPES[t]}(k,{v}); }}' if save else f'if (UMS_LoadBool(k)) {{ {v}=UMS_Load{TYPES[t]}(k); }} else {{ {v}=null; }}')
             elif t in TYPES:
@@ -434,6 +467,13 @@ def generate(source,dialogs,controls,reference=None,cinema=False):
         lines.append('}')
     counts=[sum(row.startswith(mode+'\t') for row in report) for mode in ('Supported','Partial','Unsupported','Unstable')]
     summary='Fields   %d supported   %d partial   %d skipped   %d unstable'%tuple(counts)
+    if expanded:
+        lines.append("""// Build UI before refreshing references used by the mod.
+bool UMSX_Prepare(bool testConds,bool runActions) {
+    if (runActions) { UMS_AutoPrepareFields(); UMS_AutoRefresh(); }
+    return true;
+}""")
+        lines=[x.replace('void UMS_AutoPrepare()', 'void UMS_AutoPrepareFields()') for x in lines]
     lines.append("""
 // Capture after refreshing dynamically assigned references.
 bool UMS_AutoCapture(bool testConds, bool runActions) {
@@ -488,6 +528,12 @@ int[17] ufOffset;
 bool[17] ufPlaying;
 bool[17] ufVisible;
 string[17] ufFilter;
+int[17] ufFilterCount;
+string[272] ufFilters;
+string[17] ufSeen;
+string[17] ufSuppress;
+string[17] ufLastEvent;
+int[17] ufEventTime;
 string[17] ufMarker;
 trigger[17] ufEnd;
 string ufGlobal="";
@@ -563,6 +609,11 @@ int UMS_FilmTrack(int slot,int id,string path,point pos,fixed facing,playergroup
     ufOffset[slot]=0;
     ufVisible[slot]=true;
     ufFilter[slot]="";
+    ufFilterCount[slot]=0;
+    ufSeen[slot]="";
+    ufSuppress[slot]="";
+    ufLastEvent[slot]="";
+    ufEventTime[slot]=0;
     ufMarker[slot]="";
     ufFocus=slot;
     if (slot!=16) {
@@ -628,16 +679,51 @@ void UMS_FilmSetGlobalFilter(string filter) {
     ufGlobal=filter;
     CutsceneSetGlobalFilter(filter);
 }
-// Keep the most recent individual filter.
+// A seek can repeat a subtitle or grant. Suppress only callbacks already
+// delivered in this scene to this player and this handler before the save.
+bool UMS_FilmEvent(int handler,int id,string mark,int player) {
+    int slot=UMS_FilmSlot(id);
+    string token;
+    if (UMS_IsLoading()) { return false; }
+    if (slot<=0) { return true; }
+    token="|"+IntToString(handler)+"_"+IntToString(player)+"_"+mark+"|";
+    if (StringFind(ufSuppress[slot],token,true)>0) { return false; }
+    if (StringFind(ufSeen[slot],token,true)<1) { ufSeen[slot]+=token; }
+    ufLastEvent[slot]=mark;
+    ufEventTime[slot]=UMS_FilmTime(slot);
+    return true;
+}
+// Retain the sequence as well as the most recent filter.
+
 void UMS_FilmSetFilter(int id,string filter) {
     int slot=UMS_FilmSlot(id);
-    if (slot>0) { ufFilter[slot]=filter; }
+    int i=0;
+    if (slot>0) {
+        while (i<ufFilterCount[slot] && ufFilters[slot*16+i]!=filter) { i+=1; }
+        if (i==ufFilterCount[slot] && i<16) {
+            ufFilters[slot*16+i]=filter;
+            ufFilterCount[slot]+=1;
+        }
+        else if (i>=16) { ufOverflow+=1; }
+        ufFilter[slot]=filter;
+    }
     if (id!=c_cutsceneNone) { CutsceneSetFilter(id,filter); }
 }
 // Remove only a matching tracked filter.
 void UMS_FilmRemoveFilter(int id,string filter) {
     int slot=UMS_FilmSlot(id);
-    if (slot>0 && ufFilter[slot]==filter) { ufFilter[slot]=""; }
+    int i=0;
+    if (slot>0) {
+        while (i<ufFilterCount[slot] && ufFilters[slot*16+i]!=filter) { i+=1; }
+        if (i<ufFilterCount[slot]) {
+            ufFilterCount[slot]-=1;
+            while (i<ufFilterCount[slot]) {
+                ufFilters[slot*16+i]=ufFilters[slot*16+i+1];
+                i+=1;
+            }
+        }
+        if (ufFilter[slot]==filter) { ufFilter[slot]=""; }
+    }
     if (id!=c_cutsceneNone) { CutsceneRemoveFilter(id,filter); }
 }
 // Leave unrelated native movie handles under the author's control.
@@ -648,6 +734,7 @@ void UMS_FilmStop(int id) {
 }
 // Only occupied slots consume per-scene bank records.
 void UMS_FilmSave() {
+    int item;
     int slot=1;
     int p;
     int viewers;
@@ -668,7 +755,15 @@ void UMS_FilmSave() {
             UMS_SaveInt(key+"ms",UMS_FilmTime(slot));
             UMS_SaveBool(key+"play",ufPlaying[slot]);
             UMS_SaveBool(key+"show",ufVisible[slot]);
-            UMS_SaveString(key+"filter",ufFilter[slot]);
+            UMS_SaveString(key+"seen",ufSeen[slot]);
+            UMS_SaveString(key+"last",ufLastEvent[slot]);
+            UMS_SaveInt(key+"lastMs",ufEventTime[slot]);
+            UMS_SaveInt(key+"filters",ufFilterCount[slot]);
+            item=0;
+            while (item<ufFilterCount[slot]) {
+                UMS_SaveString(key+"filter"+IntToString(item),ufFilters[slot*16+item]);
+                item+=1;
+            }
             UMS_SaveString(key+"mark",ufMarker[slot]);
             UMS_SaveReal(key+"yaw",ufFacing[slot]);
             if (ufPos[slot]!=null) { UMS_SavePoint(key+"pos",ufPos[slot]); }
@@ -683,6 +778,8 @@ void UMS_FilmSave() {
 // UMS_CAMPAIGN_PLAYER
 // Recreate each player paused. Seek before showing the mission and starting clocks.
 void UMS_FilmRestore() {
+    int item;
+    int filters;
     int mask=UMS_LoadInt("Film21Mask");
     int slot=1;
     int p;
@@ -720,8 +817,17 @@ void UMS_FilmRestore() {
             }
             if (id!=c_cutsceneNone) {
                 opened+=1;
-                filter=UMS_LoadString(key+"filter");
-                if (filter!="") { UMS_FilmSetFilter(id,filter); }
+                ufSeen[slot]=UMS_LoadString(key+"seen");
+                ufSuppress[slot]=ufSeen[slot];
+                ufLastEvent[slot]=UMS_LoadString(key+"last");
+                ufEventTime[slot]=UMS_LoadInt(key+"lastMs");
+                item=0;
+                filters=UMS_LoadInt(key+"filters");
+                while (item<filters && item<16) {
+                    filter=UMS_LoadString(key+"filter"+IntToString(item));
+                    if (filter!="") { UMS_FilmSetFilter(id,filter); }
+                    item+=1;
+                }
                 bookmark=UMS_LoadString(key+"mark");
                 if (bookmark!="") { UMS_FilmGoToBookmark(id,bookmark); bookmarks+=1; }
                 else { UMS_FilmSetTime(id,UMS_LoadInt(key+"ms")); }
@@ -2005,6 +2111,220 @@ void UMSE_IO(bool save) {
 """+'\n'.join(io)+'\n}\n'
     return code,definitions,'\n'.join(report)+'\n'
 
+def binding_key(path,kind):
+    """Match the stable keys used by the typed field adapter."""
+    return 'A'+hashlib.sha256((path+kind).encode()).hexdigest()[:16]
+
+
+def presentation_token(fn,args):
+    """Select replayable, constant visual commands. Never execute strings from the bank."""
+    body=','.join(args)
+    masked=clean(body)
+    if re.search(r'\b(?:gv_|lv_|auto|gf_|Event|Random|Trigger|UMS_)\w*',masked):
+        return None
+    if set(re.findall(r'\b(\w+)\s*\(',masked))-{
+        'RegionEntireMap','RegionFromId','ActorFromDoodad','DoodadFromId',
+        'PlayerGroupAll','PlayerGroupSingle','Color','ColorWithAlpha','StringExternal',
+        'StringToText','ActorScopeFromActor','ActorScopeFromUnit','UnitFromId'}:
+        return None
+    if fn=='libNtve_gf_ShowHideDoodadsInRegion':
+        return 'visibility:'+','.join(args[1:])
+    if fn=='libNtve_gf_PlayAnimationOnDoodadsInRegion':
+        return 'anim:'+','.join(args[:3])
+    if fn=='libNtve_gf_PlayAnimation' and 'ActorFromDoodad(' in body:
+        return 'anim:'+','.join(args[:2])
+    if fn in ('ActorSend','libVCMI_gf_SendActorMessageToDoodadsInRegion'):
+        index=1 if fn=='ActorSend' else 0
+        if index and 'ActorFromDoodad(' not in body: return None
+        message=re.match(r'"(SetScale|SetTintColor|SetOpacity|SetPosition|SetRotation|SetFacing|SetTimeScale|SetModel|SetVisibility|ModelSwap|AnimPlay|AnimSetTimeScale|AnimSetTime|SetHeight|SetOpacityTime)\b',args[index])
+        if message: return message[1]+':'+','.join(args[:index]+args[index+1:])
+    if fn in ('GameSetLighting','EnvironmentShow','FogSetDensity','UISetWorldVisible',
+              'UISetCursorVisible','CinematicFade','CutsceneFade','UISetUIVisible'):
+        audience=next((x for x in args if 'PlayerGroup' in x),'')
+        return fn+':'+audience
+    return None
+
+
+def observe_actions(body,recipes,counts,actors):
+    """Decorate only top-level statements. Keep argument expressions single-evaluation."""
+    lines=body.splitlines(True)
+    for i,line in enumerate(lines):
+        match=re.fullmatch(r'([ \t]*)(\w+)\((.*)\);[ \t]*\n?',line)
+        if not match: continue
+        pad,fn,raw=match.groups()
+        if fn in ('libNtve_gf_CreateActorAtPoint','ActorCreate') and i+1<len(lines):
+            # Require both a stable actor variable and a reconstructible template.
+            slot=re.fullmatch(r'\s*(gv_\w+(?:\.\w+|\[\d+\])*)\s*=\s*(?:libNtve_gf_)?ActorLastCreated\(\);\s*',lines[i+1])
+            static=re.fullmatch(r'"[a-zA-Z0-9_]+",\s*PointFromId\(\d+\)',raw)
+            scoped=re.fullmatch(r'ActorScopeFromActor\(ActorFromDoodad\(DoodadFromId\(\d+\)\)\),\s*"\w+",\s*null,\s*null,\s*null',raw)
+            if slot and (static or scoped):
+                field=slot[1]
+                prop=hashlib.sha256(('actor:'+field).encode()).hexdigest()[:16]
+                token=hashlib.sha256((field+line.strip()).encode()).hexdigest()[:16]
+                actors[field]=prop
+                lines[i+1]=lines[i+1].rstrip()+'\n'+pad+f'UMSX_Observe("{prop}","{token}");\n'
+                recipes[token]=line.strip()+' '+slot[0].strip()
+                counts['ActorTemplate']=counts.get('ActorTemplate',0)+1
+                continue
+        if fn=='ActorSend' and raw.endswith('"Destroy"'):
+            field=raw.split(',')[0].strip()
+            if re.fullmatch(r'gv_\w+(?:\.\w+|\[\d+\])*',field):
+                prop=hashlib.sha256(('actor:'+field).encode()).hexdigest()[:16]
+                lines[i]=pad+f'if ({field}!=null) {{ ActorSend({field},"Destroy"); {field}=null; }}\n'+pad+f'UMSX_Observe("{prop}","absent");\n'
+                counts['ActorRetire']=counts.get('ActorRetire',0)+1
+                continue
+        if fn in ('DialogControlAddItem','DialogControlRemoveItem','DialogControlRemoveAllItems'):
+            lines[i]=line.replace(fn+'(','UMSX_'+fn[13:]+'(',1)
+            counts[fn]=counts.get(fn,0)+1
+            continue
+        if fn in ('DialogControlFadeTransparency','TimerStart','TimerRestart'):
+            alias={'DialogControlFadeTransparency':'UMSX_Fade','TimerStart':'UMSX_Start','TimerRestart':'UMSX_Restart'}[fn]
+            lines[i]=line.replace(fn+'(',alias+'(',1)
+            counts[fn]=counts.get(fn,0)+1
+            continue
+        if fn=='TimerWindowDestroy' and re.fullmatch(PATH,raw):
+            lines[i]=pad+f'if ({raw}>0) {{ TimerWindowDestroy({raw}); {raw}=0; }}\n'
+            counts[fn]=counts.get(fn,0)+1
+            continue
+        if fn.startswith(('libNtve_gf_','libVCMI_gf_','Actor','GameSetLighting','EnvironmentShow',
+                          'FogSetDensity','UISet','CinematicFade','CutsceneFade')):
+            key=presentation_token(fn,arguments(raw))
+            if key is not None:
+                token=hashlib.sha256(line.strip().encode()).hexdigest()[:16]
+                prop=hashlib.sha256(key.encode()).hexdigest()[:16]
+                replay=line.strip()
+                # Seeking to the target state must never introduce a blocking fade.
+                if fn in ('CinematicFade','CutsceneFade'):
+                    values=arguments(raw)
+                    values[1]='0.0'
+                    values[-1]='false'
+                    replay=fn+'('+','.join(values)+');'
+                recipes[token]=replay
+                lines[i]=line.rstrip()+'\n'+pad+f'UMSX_Observe("{prop}","{token}");\n'
+                counts[fn]=counts.get(fn,0)+1
+    return ''.join(lines)
+
+
+def visual_bindings(root,code,runtime,cinema):
+    """Preserve GUI event definitions and conditions. Touch only selected actions in the copy."""
+    recipes={}
+    actors={}
+    counts={}
+    report=[]
+    runtime=observe_actions(runtime,recipes,counts,actors)
+    listeners=re.findall(r'(?m)^\s*TriggerAddEventCutsceneBookmarkFired\(\s*(gt_\w+)\s*,',clean(code))
+    names=re.findall(r'^trigger\s+(gt_\w+)\s*;',clean(code),re.M)
+    nodes=dict(zip(names,gui_order(root)))
+    patches=[]
+    extra=[]
+    used={e.get('Id') for e in root.findall('Element')}
+    for index,m in enumerate(re.finditer(r'^bool (gt_\w+)_Func\s*\(bool testConds,\s*bool runActions\)\s*\{(.*?)^\}',code,re.M|re.S)):
+        name,body=m.groups()
+        if name not in nodes or '// Actions' not in body: continue
+        pre,actions=body.split('// Actions',1)
+        guard=re.match(r'\s*if\s*\(!runActions\)\s*\{\s*return true;\s*\}',actions)
+        if not guard or 'UMSW_Run' in actions or 'libA55E0401_gf_LoadUMS(' in actions: continue
+        actions=actions[guard.end():]
+        # Never duplicate a local initializer with effects or lose a lexical event context.
+        prefix=pre.split('// Conditions')[0]
+        if re.search(r'=\s*\w+\s*\(',clean(prefix)) or 'Wait(' in clean(actions): continue
+        after=observe_actions(actions,recipes,counts,actors)
+        if name in listeners and cinema:
+            after='\n    if (!UMS_FilmEvent('+str(index)+',EventCutsceneId(),EventCutsceneBookmark(),EventPlayer())) { return true; }\n'+after
+            report.append(f'BookmarkGuard\t{listeners.count(name)}\t{name}')
+        if after==actions: continue
+        uid=f'{0xAB230000+index:08X}'
+        if uid in used: raise ValueError('Observation action ID collision')
+        worker='UMSX_Action'+str(index)
+        node=nodes[name]
+        # The editor discovers external library includes through native GUI actions.
+        # Keep a straight-line block intact when we only need to record its visual writes.
+        # Never move observations past a branch, a suspended action or an early return.
+        observed=re.findall(r'(?m)^    UMSX_Observe\("[0-9a-f]{16}","[0-9a-f]{16}"\);\n',after)
+        plain=re.sub(r'(?m)^    UMSX_Observe\("[0-9a-f]{16}","[0-9a-f]{16}"\);\n','',after)
+        tail=re.search(r'(?m)^    return true;\s*\Z',actions)
+        if observed and plain==actions and tail and not re.search(
+                r'[{}]|\b(?:return|if|else|while|for|switch|break|continue|Wait\w*|TriggerExecute)\b',
+                clean(actions[:tail.start()])):
+            record=''.join(observed)
+            ET.SubElement(node,'Action',Type='FunctionCall',Id=uid)
+            call=ET.SubElement(root,'Element',Type='FunctionCall',Id=uid)
+            ET.SubElement(call,'FunctionDef',Type='FunctionDef',Library='Ntve',Id='00000123')
+            ET.SubElement(call,'ScriptCode').text=block(record.strip())
+            offset=m.end(2)-len(actions)+tail.start()
+            patches.append((offset,offset,record))
+            continue
+        for act in node.findall('Action'): node.remove(act)
+        ET.SubElement(node,'Action',Type='FunctionCall',Id=uid)
+        call=ET.SubElement(root,'Element',Type='FunctionCall',Id=uid)
+        ET.SubElement(call,'FunctionDef',Type='FunctionDef',Library='Ntve',Id='00000123')
+        ET.SubElement(call,'ScriptCode').text=block(worker+'();')
+        extra.append('// Observe reversible presentation changes in this map handler.\nbool '+worker+'() {'+prefix+after+'}')
+        patches.append((m.start(2)+body.index('// Actions'),m.end(2),
+                        '// Actions\n    if (!runActions) { return true; }\n    '+worker+'();\n    return true;\n'))
+    for start,end,patch in reversed(patches): code=code[:start]+patch+code[end:]
+    for name,count in sorted(counts.items()): report.append(f'Observed\t{count}\t{name}')
+    repaint=['// Replay only constant visual operations generated for this map.',
+             'bool UMSX_Repaint(bool testConds,bool runActions) {','    int i=0;','    int n;',
+             '    string key;','    bool matched;','    if (!runActions) { return true; }',
+             '    n=UMSX_LoadPresentation();','    while (i<n) {','        key=UMSX_Read(i);','        matched=false;']
+    for field in sorted(actors):
+        repaint.insert(7,f'    if ({field}!=null) {{ ActorSend({field},"Destroy"); {field}=null; }}')
+    repaint.append('        if (key=="absent") { matched=true; }')
+    for token,line in recipes.items():
+        repaint.append(f'        if (key=="{token}") {{ {line} matched=true; }}')
+    repaint+=['        UMSX_Result(matched);','        i+=1;','    }','    return true;','}']
+    return code,runtime+'\n'+'\n'.join(extra),'\n'.join(repaint),'\n'.join(report)+'\n'
+
+
+def window_templates(code):
+    """Extract timer-window builders whose arguments are stable across map restarts."""
+    table={}
+    lines=code.splitlines()
+    for i,line in enumerate(lines[:-1]):
+        if not line.strip().startswith('TimerWindowCreate('): continue
+        field=re.fullmatch(r'\s*('+PATH+r')\s*=\s*TimerWindowLastCreated\(\);',lines[i+1])
+        if not field: continue
+        path=field[1]
+        args=arguments(line.strip()[18:-2])
+        if len(args)!=4 or not re.fullmatch(PATH,args[0]): continue
+        body=[line.strip(),lines[i+1].strip()]
+        for x in lines[i+2:i+16]:
+            if x.strip() in ('}','return true;') or 'TimerWindowCreate(' in x: break
+            if re.match(r'\s*TimerWindow(?:Set\w+|ShowBorder|ShowProgressBar)\(',x) and (path in x or 'TimerWindowLastCreated()' in x):
+                body.append(x.strip())
+        template=' '.join(body)
+        for j,index in enumerate(re.findall(r'\[(\w+)\]',path)):
+            template=re.sub(r'\b'+index+r'\b','i'+str(j),template)
+        if re.search(r'\b(?:lv_|auto|Event|Trigger|Random|gf_)\w+',re.sub(r'gv_\w+(?:\.\w+|\[\w+\])*','',clean(template))): continue
+        if shape(path) in table and table[shape(path)]!=template: table[shape(path)]=None
+        else: table[shape(path)]=template
+    return table
+
+
+def dialog_templates(code):
+    """Extract plain GUI construction blocks. Reject callbacks, waits and mission side effects."""
+    builders={}
+    for m in re.finditer(r'^bool gt_\w+_Func\s*\([^;]*?\)\s*\{(.*?)^\}',code,re.M|re.S):
+        prefix,_,actions=m[1].partition('// Actions')
+        match=re.search(r'(?m)^    DialogCreate\(.*?\);\s+('+PATH+r')\s*=\s*DialogLastCreated\(\);',actions)
+        if not match or '[' in match[1]: continue
+        prefix=prefix.split('// Conditions')[0]
+        if re.search(r'=\s*\w+\s*\(',clean(prefix)): continue
+        block=[]
+        for line in actions[match.start():].splitlines():
+            text=line.strip()
+            if not text: continue
+            if re.match(r'(?:Dialog(?:Control)?(?:Create|Set|Fade)|libNtve_gf_(?:Create|Set)DialogItem|for\s*\(|\}|(?:lv_|auto)\w+\s*[+-]?=)',text) or re.fullmatch(PATH+r'\s*=\s*Dialog(?:Control)?LastCreated\(\);',text):
+                block.append(line)
+            else: break
+        recipe='\n'.join(block)
+        if recipe.count('{')!=recipe.count('}') or recipe.count('DialogCreate(')!=1: continue
+        if re.search(r'\b(?:gf_|Event|Trigger|Random|UnitCreate|PlayerModify)\w*\(',clean(recipe)): continue
+        builders[match[1]]=prefix+recipe.replace('DialogControlFadeTransparency(','UMSX_Fade(')
+    return builders
+
+
 def expand(source,target,dialogs=(),controls=(),verify=None,keep=False,expanded=False,banks_only=False):
     """Install both editable GUI definitions and matching runtime code atomically."""
     source=source.resolve()
@@ -2058,7 +2378,7 @@ def expand(source,target,dialogs=(),controls=(),verify=None,keep=False,expanded=
         split=max(0,code.rfind('// Global Structures',0,re.search(init,clean(code),re.M).start()))
         code=code[:split]+instrument(code[split:])
     cinema=cinema or bool(films) or (expanded and bool(re.search(r'\bWaitForCutsceneToEnd\((?:CutsceneLastCreated\(\)|gv_)',clean(code))))
-    adapter,review=generate(code,dialogs,controls,read(verify) if verify else None,cinema)
+    adapter,review=generate(code,dialogs,controls,read(verify) if verify else None,cinema,expanded)
     if films:
         adapter=adapter.replace(CINEMA,film_source(True))
         review+=f'TrackedPlayback\tCampaign\t{films} calls\n'
@@ -2079,7 +2399,15 @@ def expand(source,target,dialogs=(),controls=(),verify=None,keep=False,expanded=
         runtime,adapter,ai_calls=ai_workers(runtime,adapter)
         if ai_calls: review+=f'AIWorkerCalls\t{ai_calls}\tObserved startup and rate settings\n'
         if runtime:
-            adapter=adapter.replace('    umsAutoBound = true;', '    umsAutoBound = true;\n    UMSW_Install();')
+            adapter=adapter.replace('    UMS_OnWorldRestored(TriggerCreate("UMS_AutoApply"));', '    UMS_OnWorldRestored(TriggerCreate("UMS_AutoApply"));\n    UMSW_Install();')
+        code,runtime,repaint,visual_report=visual_bindings(root,code,runtime,cinema)
+        review+=visual_report
+        adapter=repaint+'\n'+adapter.replace('    umsAutoBound = true;', '    UMS_SetRestoreMode(2);\n    UMSX_Bind(17,TriggerCreate("UMSX_Repaint"));\n    UMSX_Bind(18,TriggerCreate("UMSX_Prepare"));\n    umsAutoBound = true;')
+        adapter=adapter.replace('UMS_AutoRefresh(); UMS_AutoSave();','UMS_AutoRefresh(); UMS_AutoSave(); UMSX_SavePresentation();')
+        # Automatic hooks also run on backup and rollback. Authored callbacks stay isolated.
+        for event,idx in [('BeforeSave',16),('WorldRestored',19),('Loaded',20)]:
+            adapter=adapter.replace('UMS_On'+event+'(',f'UMSX_Bind({idx},')
+            runtime=runtime.replace('UMS_On'+event+'(',f'UMSX_Bind({idx},')
     trigger,load=actions[0]
     trigger.insert(list(trigger).index(load)+1,ET.Element('Action',Type='FunctionCall',Id='AB170001'))
     root.find('Root').insert(0,ET.Element('Item',Type='CustomScript',Id='AB170000'))

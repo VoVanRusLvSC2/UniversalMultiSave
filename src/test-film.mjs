@@ -14,7 +14,7 @@ let now=0,id=0,dialog=0,event,listener,callback,globalFilter='',loading=false;
 const bank={},movies={},open=new Set(),watchers=[];
 const create=()=>{movies[++id]={playing:false,shown:true};return id};
 const api={c_cutsceneNone:0,c_maxPlayers:16,UMS_GetMissionTime:()=>now,UMS_IsLoading:()=>loading,
-    FixedToInt:Math.trunc,IntToFixed:Number,IntToString:String,DataTableSetString(){},
+    StringFind:(s,v)=>s.indexOf(v)+1,FixedToInt:Math.trunc,IntToFixed:Number,IntToString:String,DataTableSetString(){},
     PlayerGroupEmpty:()=>new Set(),PlayerGroupHasPlayer:(g,p)=>g.has(p),PlayerGroupCopy:g=>new Set(g),
     PlayerGroupAdd:(g,p)=>g.add(p),PlayerGroupAll:()=>new Set([1,4]),UMS_GetMappedPlayer:p=>p===4?8:p,
     CutsceneCreateNew:create,CutsceneCreateNoPosition:create,CutsceneGetTriggerControl:create,
@@ -47,6 +47,8 @@ now=15;
 api.UMS_FilmCampaign('Movie');
 assert.deepEqual(watchers,[true]);
 now=16.25;
+assert(api.UMS_FilmEvent(3,first,"Intro_1",1));
+api.UMS_FilmSetFilter(first,'Second');
 api.UMS_FilmSave();
 api.UMS_FilmSetGlobalFilter('Different');
 listener=api.ufEnd[1];
@@ -58,7 +60,11 @@ for(let i=0;i<5;i++){
     assert.equal(globalFilter,'Mission');
     assert.equal(a.seek,5500);
     assert.equal(a.shown,false);
-    assert.equal(a.filter,'Hero');
+    assert.equal(a.filter,'Second');
+    assert.equal(api.ufFilters[16],'Hero');
+    assert.equal(api.ufFilterCount[1],2);
+    assert(!api.UMS_FilmEvent(3,api.ufId[1],"Intro_1",1));
+    assert(api.UMS_FilmEvent(3,api.ufId[1],"Intro_2",1));
     assert.equal(b.bookmark,'Break');
     assert.equal(api.ufFacing[2],62);
     assert.deepEqual([...api.ufAudience[1]],[1,8]);

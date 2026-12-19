@@ -13,7 +13,7 @@ for part in code.split('root=ums_panel(')[1:]:
     for typ,child in re.findall(r'DialogControlHookup\(root,c_triggerControlType(\w+),"(\w+)"\)',part):
         assert frames[name].find(f'Frame[@type="{typ}"][@name="{child}"]') is not None, (typ,child)
         refs+=1
-assert refs==29,refs
+assert refs==30,refs
 core={p.stem:ET.parse(p) for p in (layout/'StandardTemplates.SC2Layout',layout/'StandardBattlenetTemplates.SC2Layout')}
 stock=''.join(f.read_text('utf-8-sig') for f in [layout/'StandardTemplates.SC2Layout',layout/'StandardFilePanel.SC2Layout',layout.parent/'UI/GameMenuDialog.SC2Layout'])
 for e in xml.iter():
@@ -31,9 +31,9 @@ for path in ('UniversalMultiSave.SC2Mod',):
     assert ET.parse(d/'DescIndex.SC2Layout').find('Include[@path="UI/Layout/UMS.SC2Layout"]') is not None
     strings=(p/'enUS.SC2Data/LocalizedData/TriggerStrings.txt').read_text('utf8')
     assert not re.search('[а-яА-Я]',strings)
-    # Both installation and multiplayer include short Russian editor notes.
+    # Check installation, multiplayer and test notes against the editor manual.
     sections=Path('README.md').read_text('utf8').split('\n## ')
-    manual='\n'.join(part.split('\n',1)[1] for part in sections if part.startswith(('03. ','07. ')))
+    manual='\n'.join(part.split('\n',1)[1] for part in sections if part.startswith(('03. ','07. ','11. ')))
     note=[s.strip() for s in re.split(r'(?<=\.)\s+',manual) if re.search('[а-яА-Я]',s)]
     comments=[line.strip() for e in ET.parse(p/'Triggers').iter('Comment')
               for line in e.text.splitlines() if re.search('[а-яА-Я]',line)]

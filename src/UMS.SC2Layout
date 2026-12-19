@@ -563,25 +563,32 @@
             <Text val="RESTORE REPORT" />
         </Frame>
         <Frame type="Button" name="TabWorld" template="StandardTemplates/StandardButtonTemplate">
-            <Anchor side="Left" relative="$parent" pos="Min" offset="456" />
+            <Anchor side="Left" relative="$parent" pos="Min" offset="432" />
             <Anchor side="Top" relative="$parent" pos="Min" offset="104" />
-            <Width val="174" />
+            <Width val="136" />
             <Height val="62" />
             <Text val="World" />
         </Frame>
         <Frame type="Button" name="TabScenario" template="StandardTemplates/StandardButtonTemplate">
-            <Anchor side="Left" relative="$parent" pos="Min" offset="630" />
+            <Anchor side="Left" relative="$parent" pos="Min" offset="568" />
             <Anchor side="Top" relative="$parent" pos="Min" offset="104" />
-            <Width val="174" />
+            <Width val="136" />
             <Height val="62" />
             <Text val="Scenario" />
         </Frame>
         <Frame type="Button" name="TabLog" template="StandardTemplates/StandardButtonTemplate">
-            <Anchor side="Left" relative="$parent" pos="Min" offset="804" />
+            <Anchor side="Left" relative="$parent" pos="Min" offset="704" />
             <Anchor side="Top" relative="$parent" pos="Min" offset="104" />
-            <Width val="174" />
+            <Width val="136" />
             <Height val="62" />
             <Text val="Log" />
+        </Frame>
+        <Frame type="Button" name="TabVerify" template="StandardTemplates/StandardButtonTemplate">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="840" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="104" />
+            <Width val="136" />
+            <Height val="62" />
+            <Text val="Verify" />
         </Frame>
         <Frame type="Label" name="ReportBody">
             <Anchor side="Left" relative="$parent" pos="Min" offset="125" />

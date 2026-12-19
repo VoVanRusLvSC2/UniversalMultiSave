@@ -338,3 +338,28 @@ assert 'TriggerExecute(uwMap[1],false,false)' in workers and 'TriggerExecute(uwM
 assert tree.find(".//Library/Element[@Id='D']") is not None
 assert tree.find(".//Library/Element[@Id='C']") is None
 print('PASS embedded library timer, preserved UI tail and dormant two-wait helper')
+
+# The editor adds campaign includes from live GUI calls, even if an earlier worker
+# now references the same library through custom code. Preserve that last GUI edge.
+from scenario_bind import visual_bindings
+tree=ET.fromstring("""<T>
+<Root><Item Type="Trigger" Id="T"/></Root>
+<Element Type="Trigger" Id="T"><Action Type="FunctionCall" Id="A"/></Element>
+<Element Type="FunctionCall" Id="A"><FunctionDef Type="FunctionDef" Library="VCMI" Id="Paint"/></Element>
+</T>""")
+source="""trigger gt_Paint;
+bool gt_Paint_Func (bool testConds, bool runActions) {
+    // Actions
+    if (!runActions) { return true; }
+    libVCMI_gf_SendActorMessageToDoodadsInRegion("SetTintColor 0,128,255 1.0", "Lamp", RegionFromId(2));
+    return true;
+}
+"""
+patched,workers,restore,report=visual_bindings(tree,source,'',False)
+actions=tree.find("Element[@Id='T']").findall("Action")
+assert len(actions)==2 and actions[0].get('Id')=='A'
+assert tree.find("Element[@Id='A']/FunctionDef").get('Library')=='VCMI'
+assert 'UMSX_Action' not in workers and patched.count('UMSX_Observe(')==1
+assert patched.index('RegionFromId')<patched.index('UMSX_Observe')<patched.rindex('return true;')
+assert 'SetTintColor' in restore and 'libVCMI_gf_SendActorMessageToDoodadsInRegion' in report
+print('PASS campaign GUI dependency retained beside the generated visual observer')

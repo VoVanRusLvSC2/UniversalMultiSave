@@ -91,8 +91,8 @@ for i in range(5):
 p=frame(root,'Frame','Report',template='StandardLargePanelTemplate')
 frame(p,'Image','ReportBorder',(80,96,920,586),'StandardOuterBorderTemplate')
 label('ReportTitle',(115,105,345,62),'RESTORE REPORT','@@HelpMenuDialogTitle')
-for i,caption in enumerate(['World','Scenario','Log']):
-    prop(frame(p,'Button','Tab'+caption,(456+i*174,104,174,62),'StandardButtonTemplate'),'Text',caption)
+for i,caption in enumerate(['World','Scenario','Log','Verify']):
+    prop(frame(p,'Button','Tab'+caption,(432+i*136,104,136,62),'StandardButtonTemplate'),'Text',caption)
 label('ReportBody',(125,177,820,354),'','@@FilePanelDetailsName')
 label('ReportTotals',(125,542,830,122),'','@@FilePanelDetailsHeading')
 button('ReportMore',34,676,'Details','Left')

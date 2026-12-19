@@ -1,0 +1,260 @@
+// Expanded adapters bind internal callbacks separately from map-authored events.
+// This lets rollback capture and restore state without firing user rewards.
+void UMSX_Bind(int phase, trigger callback) {
+    if (phase>=16 && phase<=20) { libA55E0401_gf_GuiHook(callback,phase); }
+}
+
+int uxSkipped;
+int uxReplayed;
+int uxN;
+string[1024] uxKey;
+string[1024] uxValue;
+
+// Guard a nullable control exactly once. An empty array slot must not abort the worker.
+void UMSX_Fade(int control, playergroup audience, fixed delay, fixed value) {
+    int p=1;
+    if (control<=0) { uxSkipped+=1; return; }
+    while (p<c_maxPlayers) {
+        if (PlayerGroupHasPlayer(audience,p)) { DataTableSetFixed(true,"UMS.fade."+IntToString(control)+"."+IntToString(p),value); }
+        p+=1;
+    }
+    DialogControlFadeTransparency(control,audience,delay,value);
+}
+// Keep only the latest operation per object and property. Moving the entry
+// to the end preserves precedence for overlapping map and region operations.
+void UMSX_Observe(string key,string token) {
+    int i=0;
+    if (UMS_IsLoading()) { return; }
+    while (i<uxN && uxKey[i]!=key) { i+=1; }
+    if (i==uxN) {
+        if (uxN>=1024) { uxSkipped+=1; return; }
+        uxN+=1;
+    }
+    while (i+1<uxN) {
+        uxKey[i]=uxKey[i+1];
+        uxValue[i]=uxValue[i+1];
+        i+=1;
+    }
+    uxKey[i]=key;
+    uxValue[i]=token;
+}
+// Only the generated map knows which constant call corresponds to a token.
+// The bank cannot inject Galaxy source or an arbitrary actor message.
+void UMSX_SavePresentation() {
+    int i=0;
+    string key;
+    UMS_SaveInt("XCount",uxN);
+    UMS_SaveInt("XSpeed",GameGetSpeedValue());
+    while (i<uxN) {
+        key="X"+IntToString(i);
+        UMS_SaveString(key+"K",uxKey[i]);
+        UMS_SaveString(key+"V",uxValue[i]);
+        i+=1;
+    }
+}
+// Rehydrate the registry for the next checkpoint, including a rewind to an empty scene.
+int UMSX_LoadPresentation() {
+    int i=0;
+    string key;
+    int speed=UMS_LoadInt("XSpeed");
+    uxReplayed=0;
+    uxN=UMS_LoadInt("XCount");
+    if (uxN<0 || uxN>1024) { uxN=0; uxSkipped+=1; }
+    while (i<uxN) {
+        key="X"+IntToString(i);
+        uxKey[i]=UMS_LoadString(key+"K");
+        uxValue[i]=UMS_LoadString(key+"V");
+        i+=1;
+    }
+    if (speed>=GameGetSpeedValueMinimum() && speed<=c_gameSpeedFaster && speed!=GameGetSpeedValue()) { GameSetSpeedValue(speed); }
+    return uxN;
+}
+// Resolve a token only in the validated range.
+string UMSX_Read(int index) {
+    if (index<0 || index>=uxN) { return ""; }
+    return uxValue[index];
+}
+// Report actor commands as applied. They have no general readback.
+void UMSX_Result(bool matched) {
+    if (matched) { uxReplayed+=1; }
+    else { uxSkipped+=1; }
+    DataTableSetString(true,"UMS.VisualReport","Visual actions applied  "+IntToString(uxReplayed)+" / "+IntToString(uxN)+"    Skipped  "+IntToString(uxSkipped));
+}
+
+timer[256] uxTimers;
+int uxCount;
+fixed[256] uxPeriod;
+bool[256] uxLoop;
+int[256] uxClock;
+// Find native timer identity only inside this session. Persistent references are field keys.
+int UMSX_TimerIndex(timer t) {
+    int i=0;
+    while (i<uxCount && uxTimers[i]!=t) { i+=1; }
+    return i;
+}
+// Learn the original period, including a start that precedes the first save.
+void UMSX_Start(timer t,fixed duration,bool periodic,int clock) {
+    int i=UMSX_TimerIndex(t);
+    if (t==null) { uxSkipped+=1; return; }
+    TimerStart(t,duration,periodic,clock);
+    if (i>=256) { uxSkipped+=1; return; }
+    if (i==uxCount) { uxCount+=1; }
+    uxTimers[i]=t;
+    uxPeriod[i]=duration;
+    uxLoop[i]=periodic;
+    uxClock[i]=clock;
+}
+// A restarted timer must use its original duration, not a restored first interval.
+void UMSX_Restart(timer t) {
+    int i=UMSX_TimerIndex(t);
+    if (t==null) { return; }
+    if (i<uxCount) { TimerStart(t,uxPeriod[i],uxLoop[i],uxClock[i]); }
+    else { TimerRestart(t); }
+}
+// Register a known timer before the normal mod timer pass in either direction.
+void UMSX_Timer(string key,timer t,bool save) {
+    int i;
+    if (t==null) { return; }
+    i=UMSX_TimerIndex(t);
+    if (save) {
+        UMS_SaveBool(key+"Known",i<uxCount);
+        if (i>=uxCount) { return; }
+        UMS_SaveReal(key+"Period",uxPeriod[i]);
+        UMS_SaveBool(key+"Loop",uxLoop[i]);
+        UMS_SaveInt(key+"Clock",uxClock[i]);
+    }
+    else {
+        if (!UMS_LoadBool(key+"Known")) {
+            if (i<uxCount) { TimerPause(t,true); }
+            return;
+        }
+        if (i>=256) { uxSkipped+=1; return; }
+        if (i==uxCount) { uxCount+=1; }
+        uxTimers[i]=t;
+        uxPeriod[i]=UMS_LoadReal(key+"Period");
+        uxLoop[i]=UMS_LoadBool(key+"Loop");
+        uxClock[i]=UMS_LoadInt(key+"Clock");
+    }
+    UMS_RegisterTimerEx(key,t,uxLoop[i],uxPeriod[i],uxClock[i]);
+}
+
+// The list API exposes count and selection but no item text. Mirror only complete lists.
+string UMSX_ListKey(int id,int p) {
+    return "UMS.list."+IntToString(id)+"."+IntToString(p)+".";
+}
+// Clear both the native list and its session-only mirror.
+void UMSX_RemoveAllItems(int id,playergroup audience) {
+    int p=1;
+    if (id<=0) { return; }
+    DialogControlRemoveAllItems(id,audience);
+    while (p<c_maxPlayers) {
+        if (PlayerGroupHasPlayer(audience,p)) { DataTableSetInt(true,UMSX_ListKey(id,p),0); }
+        p+=1;
+    }
+}
+// Record an inserted label only if no earlier label is unknown.
+void UMSX_AddItem(int id,playergroup audience,text value) {
+    int p=1;
+    int count;
+    string k;
+    if (id<=0) { return; }
+    DialogControlAddItem(id,audience,value);
+    while (p<c_maxPlayers) {
+        if (PlayerGroupHasPlayer(audience,p)) {
+            k=UMSX_ListKey(id,p);
+            count=DialogControlGetItemCount(id,p);
+            if (count==1 || (DataTableValueExists(true,k) && DataTableGetInt(true,k)==count-1)) {
+                DataTableSetText(true,k+IntToString(count),value);
+                DataTableSetInt(true,k,count);
+            }
+        }
+        p+=1;
+    }
+}
+// Maintain list item indices for every viewer independently.
+void UMSX_RemoveItem(int id,playergroup audience,int index) {
+    int p=1;
+    int count;
+    int j;
+    string k;
+    if (id<=0) { return; }
+    DialogControlRemoveItem(id,audience,index);
+    while (p<c_maxPlayers) {
+        if (PlayerGroupHasPlayer(audience,p)) {
+            k=UMSX_ListKey(id,p);
+            count=DialogControlGetItemCount(id,p);
+            if (DataTableValueExists(true,k) && DataTableGetInt(true,k)==count+1 && index>0 && index<=count+1) {
+                j=index;
+                while (j<=count) {
+                    DataTableSetText(true,k+IntToString(j),DataTableGetText(true,k+IntToString(j+1)));
+                    j+=1;
+                }
+                DataTableSetInt(true,k,count);
+            }
+        }
+        p+=1;
+    }
+}
+// Restore the list before selection. Only use type-specific property getters.
+void UMSX_Control(string key,int id,bool save) {
+    int p=1;
+    int q;
+    int j;
+    int n;
+    int t;
+    string k;
+    string fade;
+    string list;
+    playergroup pg;
+    if (id<=0) { return; }
+    t=DialogControlGetType(id);
+    while (p<c_maxPlayers) {
+        q=p;
+        if (!save) { q=UMS_GetMappedPlayer(p); }
+        k=key+"u"+IntToString(p);
+        if (q>0 && q<c_maxPlayers && PlayerType(q)==c_playerTypeUser && PlayerStatus(q)==c_playerStatusActive) {
+            pg=PlayerGroupSingle(q);
+            fade="UMS.fade."+IntToString(id)+"."+IntToString(q);
+            list=UMSX_ListKey(id,q);
+            if (save) {
+                UMS_SaveInt(k+"Type",t+1);
+                if (DataTableValueExists(true,fade)) {
+                    UMS_SaveBool(k+"F",true);
+                    UMS_SaveReal(k+"F",DataTableGetFixed(true,fade));
+                }
+                if (t==c_triggerControlTypeButton || t==c_triggerControlTypeLabel) {
+                    UMS_SaveText(k+"Tip",DialogControlGetPropertyAsText(id,c_triggerControlPropertyTooltip,p));
+                    UMS_SaveColor(k,DialogControlGetPropertyAsColor(id,c_triggerControlPropertyColor,p));
+                }
+                if (t==c_triggerControlTypeListBox || t==c_triggerControlTypePulldown) {
+                    n=DialogControlGetItemCount(id,p);
+                    if (n==0 || (DataTableValueExists(true,list) && DataTableGetInt(true,list)==n)) {
+                        UMS_SaveInt(k+"List",n+1);
+                        j=1;
+                        while (j<=n) {
+                            UMS_SaveText(k+"L"+IntToString(j),DataTableGetText(true,list+IntToString(j)));
+                            j+=1;
+                        }
+                    }
+                }
+            }
+            else if (UMS_LoadInt(k+"Type")==t+1) {
+                if (UMS_LoadBool(k+"F")) { UMSX_Fade(id,pg,0.0,UMS_LoadReal(k+"F")); }
+                if (t==c_triggerControlTypeButton || t==c_triggerControlTypeLabel) {
+                    DialogControlSetPropertyAsText(id,c_triggerControlPropertyTooltip,pg,UMS_LoadText(k+"Tip"));
+                    DialogControlSetPropertyAsColor(id,c_triggerControlPropertyColor,pg,UMS_LoadColor(k));
+                }
+                n=UMS_LoadInt(k+"List")-1;
+                if (n>=0 && n<=4096 && (t==c_triggerControlTypeListBox || t==c_triggerControlTypePulldown)) {
+                    UMSX_RemoveAllItems(id,pg);
+                    j=1;
+                    while (j<=n) {
+                        UMSX_AddItem(id,pg,UMS_LoadText(k+"L"+IntToString(j)));
+                        j+=1;
+                    }
+                }
+            }
+        }
+        p+=1;
+    }
+}

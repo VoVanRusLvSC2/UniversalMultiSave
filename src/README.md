@@ -1,4 +1,4 @@
-# Universal Multi Save 0.22
+# Universal Multi Save 0.23
 
 ## 01. Standalone checkpoints
 One GUI action opens the prepared banks for the active human players.
@@ -53,7 +53,7 @@ Details in Restore Report show shared slots and skipped copies.
 Армия и ресурсы останутся у владельца. Управление получат союзники.
 При строгой проверке требуется прежний состав.
 Publisher and region boundaries still apply. Keep bank sizes small.
-Format 7 stores two generations in a separate pair of files per map ID.
+Format 8 stores two generations in a separate pair of files per map ID.
 MyMap uses UMSMyMapA and UMSMyMapB. Zero becomes 00 and underscore becomes 0X.
 For manual setup preload both names for slots 1 through 15 in the map.
 Each key holds up to four unit records with their first behavior.
@@ -129,6 +129,22 @@ The object limit is 8192. Large snapshots may exceed SC2 bank limits.
 If all F10 slots are occupied, call UMS_ShowLoadMenu directly.
 
 ## 11. Test
+UMS 0.23 reads format 8 only. Keep the earlier files as backups.
+Expanded selects Extended. Use UMS_SetRestoreMode(0) after binding for Safe.
+Use Verify to compare buildings, abilities, behaviors, orders and timers.
+Details counts saved string characters, excluding XML and localized text.
+Control fades ignore missing slots. A timer start records its period and clock.
+Check the TSV for available window builders and observed visual calls.
+Movie time is estimated. A named bookmark can repeat part of the animation.
+
+Проверка версии 0.23.
+Сделайте копию карты и добавьте load_UMS при инициализации.
+Для продолжения сценария подготовьте копию с --expanded --retain-ui.
+Сохранитесь в окне выбора и загрузите этап после выбора героя.
+Проверьте повторное нажатие, отсчёт и запуск следующей сцены.
+В F10 откройте Restore Report и выберите Verify.
+Команды с пометкой Applied требуют проверки в игре.
+
 In the demo enter -scenario and save within 30 seconds from F10.
 The new checkpoint should be selected automatically after saving.
 Wait for Defense, load the checkpoint and compare the reward and random roll.

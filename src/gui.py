@@ -125,6 +125,8 @@ void UMS_SaveReference(string key,unitref value) { UMS_SaveUnit(key,UnitRefToUni
 // Rebuild a reference from a stable snapshot index.
 unitref UMS_LoadReference(string key) { return UnitRefFromUnit(UMS_LoadUnit(key)); }
 '''
+    # Low-level live handle adapters are included in both the mod and standalone SC2Lib.
+    bridge.text+='\n'+(base/'Tracked.galaxy').read_text('utf8')+'\n'
     def resolve(n):
         if n in refs:return refs[n]
         r,ps=signatures.get(n,('void',[]))

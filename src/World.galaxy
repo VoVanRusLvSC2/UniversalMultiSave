@@ -48,7 +48,7 @@ void ums_extra(bool save) {
         if (save || BankKeyExists(ums_src,ums_sec,k)) {
             if (ums_kind[i]=="timer" || ums_kind[i]=="window") { ums_timeIO(i,k,save); }
             if (ums_kind[i]=="goal") { ums_objectives[i]=ums_goalIO(ums_objectives[i],k,save,ums_ownedGoal[i]); }
-            if (ums_kind[i]=="decor") { ums_decorIO(i,k,save); }
+            if (ums_kind[i]=="decor") { ums_bucket=6; ums_decorIO(i,k,save); ums_bucket=5; }
             if (ums_kind[i]=="dialog") { ums_panelIO(ums_widget[i],k,save); }
             if (ums_kind[i]=="control") { ums_controlIO(ums_widget[i],k,save); }
         }
@@ -231,8 +231,7 @@ void ums_writeUnit(int i) {
     int j;
     int n;
     int cnt;
-    order o;
-    abilcmd cmd;
+    string seen=" ";
     // Record type, owner, position, facing, transport and inventory.
     // Then store vitals, resources, experience, kills, flags and construction.
     s=UnitGetType(u)+" "+ums_num(UnitGetOwner(u))+" "+ums_pos(UnitGetPosition(u))+" "+ums_fix(UnitGetFacing(u));
@@ -243,17 +242,23 @@ void ums_writeUnit(int i) {
     else { s+=" -1"; }
     if (bag!=null) { s+=" "+ums_num(UnitInventoryContainer(u))+" "+ums_num(UnitInventorySlot(u)); }
     s+=ums_stat(u,2)+ums_stat(u,6)+ums_stat(u,10)+" "+ums_num(ums_waveBits(u));
+    ums_bucket=3;
     packed=s+"|"+ums_remember(u)+"|"+ums_saveCombat(u,key);
     ums_costs(u,key,true);
+    ums_bucket=4;
     ums_factorySave(u,key);
+    ums_bucket=3;
     j=1;
     cnt=0;
     n=UnitBehaviorCountAll(u);
     while (j<=n) {
         id=UnitBehaviorGet(u,j);
-        if (id!="" && UnitBehaviorCount(u,id)>0) {
+        if (id!="" && UnitBehaviorCount(u,id)>0 && StringFind(seen," "+id+" ",true)<1) {
+            seen+=id+" ";
             cnt+=1;
             s=id+" "+ums_num(UnitBehaviorCount(u,id))+" "+ums_num(ums_uid(UnitBehaviorEffectUnit(u,id,c_effectUnitCaster,0)))+" "+ums_fix(UnitBehaviorDuration(u,id));
+            s+=" "+ums_num(UnitBehaviorEffectPlayer(u,id,c_effectUnitCaster,0))+" "+ums_bit(UnitBehaviorEnabled(u,id));
+            ums_behaviorCosts(u,key,id,true);
             // Most campaign units have just one behavior. Avoid a separate XML key.
             if (cnt==1) { firstBuff=s; }
             else { ums_put("b"+key+"_"+ums_num(cnt),s); }
@@ -266,22 +271,13 @@ void ums_writeUnit(int i) {
         if (UnitGetCooldown(u,ums_cd[j])>0.0) { ums_put("cd"+key+"_"+ums_cd[j],ums_fix(UnitGetCooldown(u,ums_cd[j]))); }
         j+=1;
     }
-    // Avoid charging for production and construction a second time.
-    j=0;
-    cnt=0;
-    while (j<UnitOrderCount(u)) {
-        o=UnitOrder(u,j);
-        cmd=OrderGetAbilityCommand(o);
-        id=AbilityCommandGetAbility(cmd);
-        if (id=="move" || id=="attack" || id=="patrol" || id=="holdposition" || id=="stop") {
-            s=id+" "+ums_num(AbilityCommandGetCommand(cmd))+" "+ums_num(OrderGetTargetType(o));
-            if (OrderGetTargetType(o)==c_orderTargetPoint) { s+=" "+ums_pos(OrderGetTargetPoint(o)); }
-            if (OrderGetTargetType(o)==c_orderTargetUnit) { s+=" "+ums_num(ums_uid(OrderGetTargetUnit(o))); }
-            cnt+=1;
-            ums_put("o"+key+"_"+ums_num(cnt),s);
-        }
-        else { ums_skippedOrders+=1; }
-        j+=1;
+    // Each queue has a single writer. Production and rally orders use the factory pass.
+    ums_bucket=4;
+    cnt=ums_snapshotOrders(u,key);
+    ums_bucket=2;
+    if (UnitTypeTestAttribute(UnitGetType(u),c_unitAttributeStructure)) {
+        if (UnitAddOnParent(u)!=null) { ums_put("addon"+key,ums_num(ums_uid(UnitAddOnParent(u)))); }
+        if (UnitTestState(u,c_unitStateUnderConstruction)) { ums_put("paused"+key,ums_bit(UnitCheckProgressState(u,0,c_unitProgressStatePaused))); }
     }
     ums_packUnit(key,packed+"|"+ums_num(cnt)+"|"+firstBuff);
 }
@@ -379,7 +375,10 @@ bool ums_spawn(int i) {
     ums_objects[i]=u;
     ums_size=i;
     if (UnitGetOwner(u)!=p) { UnitSetOwner(u,p,true); }
-    if (ums_f(s,16)>=0.0) { UnitSetProgressComplete(u,0,FixedToInt(ums_f(s,16))); }
+    if (ums_f(s,16)>=0.0) {
+        UnitSetProgressComplete(u,0,FixedToInt(ums_f(s,16)));
+        if (ums_int("paused"+ums_num(i))==1) { UnitSetProgressStage(u,0,c_unitProgressStagePause); }
+    }
     return true;
 }
 // Apply saved attributes to the resolved unit.
@@ -392,23 +391,47 @@ void ums_restoreUnit(int i) {
     int j=1;
     int delta;
     unit caster;
-    int kind;
-    order o;
-    abilcmd cmd;
-    if (ums_kept[i]==null || !UnitTypeTestAttribute(UnitGetType(u),c_unitAttributeStructure)) { ums_restoreCombat(u,key); }
-    ums_costs(u,key,false);
-    while (j<=ums_number(ums_unitField(key,3))) {
-        if (j==1) { v=ums_unitField(key,5); }
-        else { v=ums_get("b"+key+"_"+ums_num(j)); }
+    int source;
+    int count=ums_number(ums_unitField(key,3));
+    string keep=" ";
+    // Read the saved set first. Iterate the live set backwards because removal changes it.
+    while (j<=count) {
+        keep+=StringWord(ums_buffRecord(key,j),1)+" ";
+        j+=1;
+    }
+    j=UnitBehaviorCountAll(u);
+    while (j>0) {
+        id=UnitBehaviorGet(u,j);
+        if (id!="" && StringFind(keep," "+id+" ",true)<1 && UnitBehaviorCount(u,id)>0) {
+            UnitBehaviorRemove(u,id,UnitBehaviorCount(u,id));
+            ums_extras+=1;
+            if (UnitBehaviorCount(u,id)>0) { ums_unverified+=1; }
+        }
+        j-=1;
+    }
+    j=1;
+    while (j<=count) {
+        v=ums_buffRecord(key,j);
         id=StringWord(v,1);
         delta=ums_i(v,2)-UnitBehaviorCount(u,id);
         caster=ums_ref(ums_i(v,3));
-        if (caster==null) { caster=u; }
-        if (delta>0) { UnitBehaviorAdd(u,id,caster,delta); }
-        if (ums_f(v,4)>0.0 && UnitBehaviorCount(u,id)>0) { UnitBehaviorSetDurationRemaining(u,id,ums_f(v,4)); }
+        source=ums_i(v,5);
+        if (source>=0 && source<c_maxPlayers) { source=ums_dest[source]; }
+        if (delta>0) {
+            if (caster!=null) { UnitBehaviorAdd(u,id,caster,delta); }
+            else if (source>=0 && source<c_maxPlayers) { UnitBehaviorAddPlayer(u,id,source,delta); }
+            else { UnitBehaviorAdd(u,id,u,delta); ums_unverified+=1; }
+        }
         if (delta<0) { UnitBehaviorRemove(u,id,-delta); }
+        if (UnitBehaviorCount(u,id)>0) {
+            if (ums_f(v,4)>0.0) { UnitBehaviorSetDurationRemaining(u,id,ums_f(v,4)); }
+            ums_behaviorCosts(u,key,id,false);
+        }
         j+=1;
     }
+    // Buildings also need to clear changed weapon periods and disabled abilities.
+    ums_restoreCombat(u,key);
+    ums_costs(u,key,false);
     if (ums_f(s,12)>0.0 || UnitGetPropertyFixed(u,c_unitPropXP,true)>0.0) { UnitSetPropertyFixed(u,c_unitPropXP,ums_f(s,12)); }
     UnitSetPropertyFixed(u,c_unitPropKills,ums_f(s,13));
     j=17;
@@ -428,19 +451,59 @@ void ums_restoreUnit(int i) {
         UnitAddCooldown(u,ums_cd[j],ums_real(ums_get("cd"+key+"_"+ums_cd[j]))-UnitGetCooldown(u,ums_cd[j]));
         j+=1;
     }
-    j=1;
-    while (j<=ums_number(ums_unitField(key,4))) {
-        v=ums_get("o"+key+"_"+ums_num(j));
-        cmd=AbilityCommand(StringWord(v,1),ums_i(v,2));
-        kind=ums_i(v,3);
-        o=null;
-        if (kind==c_orderTargetNone) { o=Order(cmd); }
-        if (kind==c_orderTargetPoint) { o=OrderTargetingPoint(cmd,ums_pt(v,4)); }
-        if (kind==c_orderTargetUnit && ums_ref(ums_i(v,4))!=null) { o=OrderTargetingUnit(cmd,ums_ref(ums_i(v,4))); }
-        if (o!=null && (ums_kept[i]==null || !UnitTypeTestAttribute(UnitGetType(u),c_unitAttributeStructure))) {
-            if (j==1) { UnitIssueOrder(u,o,c_orderQueueReplace); }
-            else { UnitIssueOrder(u,o,c_orderQueueAddToEnd); }
-        }
+}
+// Read the inline first behavior and subsequent sparse rows through the same accessor.
+string ums_buffRecord(string key,int j) {
+    if (j==1) { return ums_unitField(key,5); }
+    return ums_get("b"+key+"_"+ums_num(j));
+}
+// Check after the last source is present so auras have a chance to settle.
+void ums_checkBuffs(unit u,string key) {
+    int j=1;
+    int count=ums_number(ums_unitField(key,3));
+    string s;
+    string id;
+    unit caster;
+    while (j<=count) {
+        s=ums_buffRecord(key,j);
+        id=StringWord(s,1);
+        caster=ums_ref(ums_i(s,3));
+        ums_buffs+=1;
+        if (UnitBehaviorCount(u,id)==ums_i(s,2) && UnitBehaviorEnabled(u,id)==(ums_i(s,6)==1) && (caster==null || caster==UnitBehaviorEffectUnit(u,id,c_effectUnitCaster,0))) { ums_buffOK+=1; }
         j+=1;
+    }
+}
+// Transfer known behavior-specific linked costs. Never assume every behavior has a Cost field.
+void ums_behaviorCosts(unit u,string key,string id,bool save) {
+    string scope=CatalogEntryScope(c_gameCatalogBehavior,id);
+    string cd;
+    string ch;
+    string k="bc"+key+"_"+id;
+    string v;
+    fixed a=0.0;
+    fixed b=0.0;
+    fixed r=0.0;
+    fixed rate=0.0;
+    if (!CatalogFieldExists(scope,"Cost") || CatalogFieldIsArray(scope,"Cost")) { return; }
+    cd=CatalogFieldValueGet(c_gameCatalogBehavior,id,"Cost.Cooldown.Link",UnitGetOwner(u));
+    ch=CatalogFieldValueGet(c_gameCatalogBehavior,id,"Cost.Charge.Link",UnitGetOwner(u));
+    if (cd!="") { a=UnitBehaviorGetCooldown(u,id,cd); }
+    if (ch!="") {
+        b=UnitBehaviorGetChargeUsed(u,id,ch);
+        r=UnitBehaviorGetChargeRegen(u,id,ch);
+        rate=UnitBehaviorGetChargeRegenFull(u,id,ch,true);
+    }
+    if (save) {
+        if (a!=0.0 || b!=0.0 || r!=0.0 || rate!=0.0) { ums_put(k,ums_fix(a)+" "+ums_fix(b)+" "+ums_fix(r)+" "+ums_fix(rate)); }
+        return;
+    }
+    v=ums_get(k);
+    if (v=="") { v="0 0 0 0"; }
+    if (cd!="" && a!=ums_f(v,1)) { UnitBehaviorAddCooldown(u,id,cd,ums_f(v,1)-a); }
+    if (ch!="") {
+        if (rate!=ums_f(v,4)) { UnitBehaviorAddChargeRegenFull(u,id,ch,ums_f(v,4)-rate); }
+        if (b!=ums_f(v,2)) { UnitBehaviorAddChargeUsed(u,id,ch,ums_f(v,2)-b); }
+        r=UnitBehaviorGetChargeRegen(u,id,ch);
+        if (r!=ums_f(v,3)) { UnitBehaviorAddChargeRegenRemaining(u,id,ch,ums_f(v,3)-r); }
     }
 }

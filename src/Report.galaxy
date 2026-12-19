@@ -2,6 +2,19 @@
 timer ums_profileTimer;
 string ums_phaseLabel="";
 fixed ums_phaseStart;
+fixed[8] ums_phaseSeconds;
+int ums_phaseBucket;
+// Match load passes to the payload rows. Combined categories share a measurement.
+int ums_phaseGroup(int percent) {
+    if (percent<20 || percent>=95) { return 7; }
+    if (percent<30) { return 1; }
+    if (percent<45) { return 2; }
+    if (percent<55) { return 3; }
+    if (percent<65) { return 4; }
+    if (percent>=72 && percent<80) { return 5; }
+    if (percent>=80 && percent<88) { return 0; }
+    return 6;
+}
 fixed ums_saveSeconds;
 fixed ums_loadSeconds;
 fixed ums_checkSeconds;
@@ -11,17 +24,23 @@ int ums_badReferences;
 // Time repeated batches of the same phase together and keep the last run in the session.
 void ums_profile(int percent,string phase) {
     fixed elapsed;
+    int i=0;
     if (ums_profileTimer==null) { ums_profileTimer=TimerCreate(); }
     if (percent==1 || percent==10) {
         TimerStart(ums_profileTimer,3600.0,false,c_timeReal);
         ums_phaseLabel="";
         ums_phaseStart=0.0;
+        if (percent==10 && ums_loading) {
+            while (i<8) { ums_phaseSeconds[i]=0.0; i+=1; }
+        }
     }
     elapsed=TimerGetElapsed(ums_profileTimer);
     if (ums_phaseLabel!=phase || percent==100) {
         if (ums_phaseLabel!="") {
+            if (ums_loading) { ums_phaseSeconds[ums_phaseBucket]+=elapsed-ums_phaseStart; }
             DataTableSetFixed(true,"UMS.Phase."+ums_phaseLabel,elapsed-ums_phaseStart);
         }
+        ums_phaseBucket=ums_phaseGroup(percent);
         ums_phaseLabel=phase;
         ums_phaseStart=elapsed;
     }
@@ -35,6 +54,7 @@ void ums_profile(int percent,string phase) {
 int ums_pageWorld;
 int ums_pageScenario;
 int ums_pageLog;
+int ums_pageVerify;
 int[16] ums_tab;
 // Count only fields that can be read back. A launch is an attempt, not a confirmed hit.
 int ums_report;
@@ -68,13 +88,17 @@ void ums_measure(int n) {
     while (i<=n) {
         s=ums_record(ums_num(i));
         u=ums_ref(i);
+        if (u!=null && UnitIsValid(u)) { ums_checkBuffs(u,ums_num(i)); }
         group=0;
         if (ums_i(s,6)>0) { group=2; }
         else if (ums_i(s,7)>0) { group=3; }
         else if (UnitTypeTestAttribute(StringWord(s,1),c_unitAttributeStructure)) { group=1; }
         ums_expected[group]+=1;
         if (u!=null && UnitIsValid(u) && UnitIsAlive(u) && UnitGetType(u)==StringWord(s,1) && UnitGetOwner(u)==ums_dest[ums_i(s,2)]) {
-            if (group==2) {
+            if (group==1) {
+                if (ums_pos(UnitGetPosition(u))==StringWord(s,3)+" "+StringWord(s,4) && UnitTestState(u,c_unitStateUnderConstruction)==(ums_f(s,16)>=0.0) && (ums_f(s,16)<0.0 || FixedToInt(UnitGetProgressComplete(u,0))==FixedToInt(ums_f(s,16))) && UnitAddOnParent(u)==ums_ref(ums_int("addon"+ums_num(i)))) { ums_actual[group]+=1; }
+            }
+            else if (group==2) {
                 if (UnitGroupHasUnit(UnitCargoGroup(ums_ref(ums_i(s,6))),u)) { ums_actual[group]+=1; }
             }
             else if (group==3) {
@@ -89,6 +113,40 @@ void ums_measure(int n) {
     ums_lastTable=ums_tableCount;
     ums_lastSkipped=ums_tableSkipped;
     ums_measured=true;
+}
+// Distinguish an accepted command from an engine value verified by readback.
+string ums_comparison() {
+    string s=ums_rowText("Buildings",ums_actual[1],ums_expected[1]);
+    s+=ums_rowText("Ability state",ums_levelsOK,ums_levels);
+    s+=ums_rowText("Linked costs",ums_verified,ums_abilities);
+    s+=ums_rowText("Behavior stacks",ums_buffOK,ums_buffs);
+    s+=ums_rowText("Production",ums_jobMatches,ums_jobs);
+    s+=ums_rowText("Timers",ums_timerOK,ums_timerCount);
+    s+="<c val=F5C96D>Orders accepted   "+ums_num(ums_issued)+" / "+ums_num(ums_orders);
+    s+="<n/>Dialogs applied   "+ums_num(ums_panelsApplied)+"    Controls   "+ums_num(ums_controlsApplied)+"</c>";
+    if (DataTableValueExists(true,"UMS.VisualReport")) { s+="<n/>"+DataTableGetString(true,"UMS.VisualReport"); }
+    return s;
+}
+// A payload count excludes XML overhead, localized text and bank metadata.
+string ums_payloadReport() {
+    int i=0;
+    string s="Last capture (chars)    /    Restore pass (s)";
+    while (i<8) {
+        s+="<n/>"+ums_sectionName(i)+"   "+ums_num(ums_payload[i])+"    /    "+FixedToString(ums_phaseSeconds[i],2);
+        i+=1;
+    }
+    return s;
+}
+// Display labels for the grouped bank sections.
+string ums_sectionName(int i) {
+    if (i==0) { return "Scenario and metadata"; }
+    if (i==1) { return "Players and matching"; }
+    if (i==2) { return "Objects and references"; }
+    if (i==3) { return "Abilities and effects"; }
+    if (i==4) { return "Production and orders"; }
+    if (i==5) { return "Timers and UI"; }
+    if (i==6) { return "Environment and scenes"; }
+    return "Checks, backup and fog";
 }
 // Render the selected diagnostics page for one player.
 void ums_showReport(int p,bool details) {
@@ -134,6 +192,15 @@ void ums_showReport(int p,bool details) {
         s="";
         while (line<=9 && line<=ums_logCount) { s+=UMS_GetScenarioLog(line)+"<n/>"; line+=1; }
         t="Newest events first. Each checkpoint stores up to 24 events.";
+    }
+    if (ums_tab[p]==3 && ums_measured) {
+        DialogControlSetVisible(ums_reportMore,pg,true);
+        s=ums_comparison();
+        t="Unverified   "+ums_num(ums_unverified)+"   Missing targets   "+ums_num(ums_missing)+"   Extended attempts   "+ums_num(ums_retries);
+        if (details) {
+            s=ums_payloadReport();
+            t="Save   "+FixedToString(ums_saveSeconds,2)+" s    Load   "+FixedToString(ums_loadSeconds,2)+" s";
+        }
     }
     if (ums_integrity) { t+="<n/><c val=70E5B1>Checkpoint checksum passed</c>"; }
     if (ums_lastRecovery!="") { t+="<n/><c val=FF8068>"+ums_lastRecovery+"</c>"; }

@@ -62,6 +62,7 @@ void ums_ui() {
     ums_quit=DialogControlHookup(root,c_triggerControlTypeButton,"Leave");
     ums_report=ums_host(1080,828,2030,true);
     root=ums_panel(ums_report,"Report");
+    ums_pageVerify=DialogControlHookup(root,c_triggerControlTypeButton,"TabVerify");
     ums_pageWorld=DialogControlHookup(root,c_triggerControlTypeButton,"TabWorld");
     ums_pageScenario=DialogControlHookup(root,c_triggerControlTypeButton,"TabScenario");
     ums_pageLog=DialogControlHookup(root,c_triggerControlTypeButton,"TabLog");
@@ -382,7 +383,18 @@ bool ums_rebuild() {
     unit u;
     int count=ums_int("count");
     ums_measured=false;
+    ums_costPass+=1;
     ums_integrity=false;
+    ums_levels=0;
+    ums_levelsOK=0;
+    ums_retries=0;
+    ums_buffs=0;
+    ums_buffOK=0;
+    ums_extras=0;
+    ums_unverified=0;
+    ums_orders=0;
+    ums_issued=0;
+    ums_missing=0;
     ums_abilities=0;
     ums_verified=0;
     ums_decorDone=0;
@@ -412,24 +424,26 @@ bool ums_rebuild() {
     i=1;
     while (i<=count) {
         if (i%64==0) {
-            if (ums_i(ums_record(ums_num(i)),6)>0 || ums_i(ums_record(ums_num(i)),7)>0) { ums_step(30+25*i/count,"Passengers and inventory"); }
-            else { ums_step(30+25*i/count,"Restoring objects"); }
+            if (ums_i(ums_record(ums_num(i)),6)>0 || ums_i(ums_record(ums_num(i)),7)>0) { ums_step(30+15*i/count,"Passengers and inventory"); }
+            else { ums_step(30+15*i/count,"Restoring objects"); }
         }
         if (!ums_spawn(i)) { return false; }
         i+=1;
     }
     i=1;
     while (i<=count) {
-        if (i%64==0) { ums_step(55+10*i/count,"Restoring stats and orders"); }
+        if (i%64==0) { ums_step(45+10*i/count,"Restoring stats and orders"); }
+        if (i==1) { ums_profile(45,"Restoring stats and orders"); }
         ums_relink(i);
         ums_restoreUnit(i);
         i+=1;
     }
+    ums_profile(55,"Production and research");
     ums_jobsLoad(count);
-    ums_step(75,"Restoring projectiles");
+    ums_step(65,"Restoring projectiles");
     ums_openFlights();
     ums_retryFlights();
-    ums_step(80,"Restoring mission data");
+    ums_step(66,"Restoring mission data");
     i=0;
     while (i<ums_bound) {
         if (BankKeyExists(ums_src,ums_sec,"placed"+ums_num(ums_ids[i]))) {
@@ -438,7 +452,10 @@ bool ums_rebuild() {
         else if (ums_boundUnits[i]!=null && !UnitIsAlive(ums_boundUnits[i])) { ums_boundUnits[i]=null; }
         i+=1;
     }
-    ums_step(85,"Timers and objectives");
+    ums_step(68,"Decorations and lighting");
+    ums_fire(17);
+    ums_step(72,"Timers and objectives");
+    ums_fire(18);
     if (!ums_reverting) { ums_rebuildDialogs(); }
     ums_extra(false);
     ums_stage=ums_int("stage");
@@ -448,7 +465,7 @@ bool ums_rebuild() {
     ums_conflicts=0;
     ums_unknown=0;
     ums_restarted=0;
-    ums_step(86,"Restoring scenario data");
+    ums_step(80,"Restoring scenario data");
     ums_table(false);
     ums_fieldsIO(false);
     ums_logIO(false);
@@ -461,6 +478,7 @@ bool ums_rebuild() {
     ums_step(90,"Restoring vision and camera");
     ums_view(false);
     ums_fogIO(false);
+    ums_fire(19);
     if (!ums_reverting) {
         ums_fire(4);
     }
@@ -495,14 +513,14 @@ void ums_apply() {
     ums_step(12,"Preparing recovery snapshot");
     ums_backup=true;
     ums_saving=true;
-    ums_sec="UMS7_Recovery";
+    ums_sec="UMS8_Recovery";
     ok=ums_capture(ums_stage,"Recovery","");
     ums_backup=false;
     ums_saving=false;
     ums_sec=selected;
     ums_roster();
     if (!ok || ums_approvedTeam!=ums_teamMask() || !ums_match()) {
-        BankSectionRemove(chosen,"UMS7_Recovery");
+        BankSectionRemove(chosen,"UMS8_Recovery");
         ums_finishScreen();
         ums_loading=false;
         ums_busy=false;
@@ -519,13 +537,13 @@ void ums_apply() {
     ok=ums_rebuild();
     if (!ok) {
         ums_reverting=true;
-        ums_sec="UMS7_Recovery";
+        ums_sec="UMS8_Recovery";
         ums_step(30,"Returning to previous world");
         ums_roster();
         if (ums_match()) { ums_commitRoute(); rescued=ums_rebuild(); }
         ums_reverting=false;
     }
-    BankSectionRemove(chosen,"UMS7_Recovery");
+    BankSectionRemove(chosen,"UMS8_Recovery");
     ums_sec=selected;
     if (ok) { ums_step(100,ums_get("title")); }
     ums_finishScreen();
@@ -535,6 +553,7 @@ void ums_apply() {
         ums_start=GameGetMissionTime();
         ums_frozen=false;
     }
+    if (ok || rescued) { ums_fire(20); }
     if (!ok) {
         ums_broken=!rescued;
         ums_lastRecovery="Restore failed. Previous world recovered.";
@@ -640,6 +659,7 @@ bool ums_onClick(bool testConds,bool runActions) {
         if (c==ums_accept || c==ums_decline) { ums_vote(p,c==ums_accept); }
         return true;
     }
+    if (c==ums_pageVerify) { ums_tab[p]=3; ums_showReport(p,false); return true; }
     if (c==ums_pageWorld) { ums_tab[p]=0; ums_showReport(p,false); return true; }
     if (c==ums_pageScenario) { ums_tab[p]=1; ums_showReport(p,false); return true; }
     if (c==ums_pageLog) { ums_tab[p]=2; ums_showReport(p,false); return true; }
@@ -756,6 +776,7 @@ void UMS_OPEN(string mapId,string title,int version) {
         p+=1;
     }
     ums_measured=false;
+    ums_costPass+=1;
     ums_integrity=false;
     ums_busy=true;
     ums_origins();
@@ -774,6 +795,7 @@ void UMS_OPEN(string mapId,string title,int version) {
     TriggerAddEventGameMenuItemSelected(ums_menuEvent,c_playerAny,-1);
     ums_click=TriggerCreate("ums_onClick");
     TriggerAddEventDialogControl(ums_click,c_playerAny,ums_savingButton,c_triggerControlEventTypeClick);
+    TriggerAddEventDialogControl(ums_click,c_playerAny,ums_pageVerify,c_triggerControlEventTypeClick);
     TriggerAddEventDialogControl(ums_click,c_playerAny,ums_pageWorld,c_triggerControlEventTypeClick);
     TriggerAddEventDialogControl(ums_click,c_playerAny,ums_pageScenario,c_triggerControlEventTypeClick);
     TriggerAddEventDialogControl(ums_click,c_playerAny,ums_pageLog,c_triggerControlEventTypeClick);

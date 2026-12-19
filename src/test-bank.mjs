@@ -1,11 +1,11 @@
-// Exercise format 7 unit records using the actual Galaxy readers.
+// Exercise format 8 unit records using the actual Galaxy readers.
 import fs from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 const core=fs.readFileSync('Core.galaxy','utf8');
 const bank=fs.readFileSync('Bank.galaxy','utf8');
 const db={},dict={};
-const api={
+const api={ums_backup:false,ums_payload:Array(8).fill(0),ums_bucket:0,
  ums_num:String,ums_size:806,ums_number:Number,ums_unitPage:"",ums_dictSize:0,ums_src:db,ums_sec:'work',ums_writeFailed:false,
  StringWord:(s,i)=>s.split(' ')[i-1]??'',StringLength:s=>s.length,
  StringFind:(s,v)=>s.indexOf(v)+1,StringSub:(s,a,b)=>s.slice(a-1,b),
@@ -92,7 +92,7 @@ function write(n,value){
  for(const p of players)api.ums_target[p]=api.ums_destination(p,n);
  api.ums_sec=api.ums_section(n);
  api.ums_src=api.ums_banks[api.ums_target[1]];
- api.ums_src[api.ums_sec]={format:'7',version:'1',map:'demo',count:'1',stage:String(n),
+ api.ums_src[api.ums_sec]={format:'8',version:'1',map:'demo',count:'1',stage:String(n),
     rev:String(++api.ums_revision),stamp:'10',Check:value,payload:value};
  return api.ums_publish(api.ums_sec);
 }
