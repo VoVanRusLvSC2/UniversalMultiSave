@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 const store={}, registry={}, actions=[];
-const api={uxLayoutCount:0,uxLayoutNames:[],uxLayoutIds:[],uxLayoutPlayers:[],UMSX_Layout(){},ums_costPass:1,UMSX_Command:()=>true, UMSX_TimerPaused:t=>api.TimerIsPaused(t), UMSX_SetTimerPause:(t,b)=>api.TimerPause(t,b),
+const api={uxHeld:false,uxLayoutCount:0,uxLayoutNames:[],uxLayoutIds:[],uxLayoutPlayers:[],UMSX_Layout(){},ums_costPass:1,UMSX_Command:()=>true, UMSX_TimerPaused:t=>api.TimerIsPaused(t), UMSX_SetTimerPause:(t,b)=>api.TimerPause(t,b),
  c_maxPlayers:3,UMS_IsLoading:()=>false,uxN:0,uxKey:[],uxValue:[],uxSkipped:0,uxReplayed:0,
  IntToString:String,GameGetSpeedValue:()=>2,GameGetSpeedValueMinimum:()=>0,c_gameSpeedFaster:4,
  PlayerGroupHasPlayer:(pg,p)=>pg.includes(p),DataTableSetFixed:(_,key,x)=>registry[key]=x,
@@ -31,7 +31,7 @@ function load(file,...names){
  for(const name of names){
   const raw=src.match(new RegExp('^\\w+ '+name+'\\([^]*?^}', 'm'))[0];
   const fn=raw.replace(/^\w+ (\w+)\(([^)]*)\)/,(_,n,a)=>'function '+n+'('+a.replace(/\w+ (\w+)/g,'$1')+')')
-     .replace(/^(\s*)(int|fixed|bool|point|order|unit|abilcmd|string|timer|playergroup) /gm,'$1let ');
+     .replace(/^(\s*)(int|fixed|bool|point|order|unit|unitgroup|abilcmd|string|timer|playergroup) /gm,'$1let ');
   vm.runInNewContext(fn,api);
  }
 }
@@ -141,7 +141,7 @@ console.log('PASS two changed production slots, progress and pause, no duplicate
 const effects={Shield:1,Late:2};
 let combat=0,applied=0;
 Object.assign(api,{
- ums_record:()=>Array(26).fill('0').join(' '),ums_unitField:()=>1,ums_buffRecord:()=> 'Shield 2 8 11 1 1',
+ UMSX_RestorePause(){},ums_record:()=>Array(26).fill('0').join(' '),ums_unitField:()=>1,ums_buffRecord:()=> 'Shield 2 8 11 1 1',
  ums_dest:[0,1,2],ums_extras:0,ums_buffs:0,ums_buffOK:0,ums_cdCount:0,ums_waveFlags(){},ums_behaviorCosts(){},
  ums_restoreCombat:()=>combat++,ums_costs(){},UnitBehaviorCountAll:()=>Object.keys(effects).length,
  UnitBehaviorGet:(_,i)=>Object.keys(effects)[i-1],UnitBehaviorCount:(_,k)=>effects[k]??0,
@@ -259,10 +259,51 @@ console.log('PASS gray transition restores only known lighting and respects a ne
 api.UMSX_RegionPlayableMapSet(null);
 api.UMSX_RegionPlayableMapSet([1,1,1,23]);
 api.UMSX_RegionPlayableMapSet([1,0,257,64]);
+api.UMSX_RegionPlayableMapSet([0,0,256,256]);
 api.UMSX_RegionPlayableMapSet([3,5,21,28]);
-assert.deepEqual(rectangles,[[1,0,256,64],[3,5,21,28]]);
+assert.deepEqual(rectangles,[[1,1,255,64],[1,1,255,255],[3,5,21,28]]);
 assert.equal(api.UMSX_OrderAtUnit(1,[],null,0),false);
 api.UMSX_PanToUnit(1,null);
 api.UMSX_PanToUnit(1,{pos:[1,2]});
 assert.deepEqual(pans,[[1,2]]);
 console.log('PASS missing heroes and random targets are skipped and oversized map bounds are limited');
+
+// A later timeline can pause a previously running survivor or create new units.
+const world=Array.from({length:9000},(_,i)=>({paused:i%13===0,alive:true}));
+const visible=new Map();
+Object.assign(api,{
+ c_targetFilterMissile:0,c_targetFilterDead:33,c_playerAny:-1,
+ UnitGroup:()=>world,RegionEntireMap(){},UnitFilter(){},UnitGroupEmpty:()=>[],
+ c_unitCountAll:0,UnitGroupCount:g=>g.length,UnitGroupUnit:(g,i)=>g[i-1],
+ UnitGroupAdd:(g,u)=>g.push(u),UnitGroupHasUnit:(g,u)=>g.includes(u),
+ UnitIsAlive:u=>u.alive,c_unitStatePaused:9,UnitTestState:u=>u.paused,
+ UnitSetState:(u,kind,value)=>{assert.equal(kind,9);u.paused=value},
+ uxRunning:null,uxPaused:null,uxClockLabel:0,uxEngineLabel:0,uxLastSecond:-1,
+ c_triggerControlTypeLabel:5,c_triggerControlPropertyText:1,PlayerGroupAll:()=>1,
+ DialogControlHookupStandard:(_,path)=>path.endsWith('UMSTime')?20:21,
+ DialogControlSetVisible:(id,pg,state)=>visible.set(id,state),
+ DialogControlSetPropertyAsText:(id,prop,pg,t)=>visible.set('text',t),
+ StringToText:String
+});
+load('Tracked','UMSX_SnapshotPauses','UMSX_WasPaused','UMSX_ResetPauses','UMSX_RestorePause','UMSX_ApplyPauses','UMSX_ReleasePauses');
+api.UMSX_SnapshotPauses();
+const flags=world.map(u=>api.UMSX_WasPaused(u));
+for(let turn=0;turn<20;turn++){
+ api.UMSX_ResetPauses();
+ world.forEach((unit,i)=>{unit.paused=!flags[i];api.UMSX_RestorePause(unit,flags[i])});
+ api.UMSX_ReleasePauses();
+ assert.deepEqual(world.map(u=>u.paused),flags);
+}
+console.log('PASS 9000 unit pause states through 20 rewinds, including previously frozen survivors');
+load('Tracked','UMSX_ShowClock');
+vm.runInNewContext(api.UMSX_ShowClock.toString().replace('seconds/60','Math.trunc(seconds/60)'),api);
+api.UMSX_ShowClock(416);
+assert.equal(visible.get('text'),'6:56');
+api.UMSX_ShowClock(40);
+assert.equal(visible.get('text'),'0:40');
+assert.equal(visible.get(20),true);
+assert.equal(visible.get(21),false);
+api.UMSX_ShowClock(-1);
+assert.equal(visible.get(20),false);
+assert.equal(visible.get(21),true);
+console.log('PASS restored mission clock replaces only the time label and releases it on close');

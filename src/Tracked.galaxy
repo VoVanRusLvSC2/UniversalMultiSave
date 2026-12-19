@@ -4,6 +4,11 @@ void UMSX_Bind(int phase, trigger callback) {
     if (phase>=16 && phase<=22) { libA55E0401_gf_GuiHook(callback,phase); }
 }
 
+// Managed map fields share the registry's text-safe objective and emergency storage.
+int UMSX_Objective(int id,string key,bool save) {
+    return libA55E0401_gf_GuiGoalIO(id,"AutoGoal"+key,save,true);
+}
+
 bool uxHeld;
 int uxSkipped;
 int uxReplayed;
@@ -201,11 +206,13 @@ int UMSX_TimerIndex(timer t) {
     while (i<uxCount && uxTimers[i]!=t) { i+=1; }
     return i;
 }
+void UMSX_SetTimerPause(timer t,bool pause);
 // Learn the original period, including a start that precedes the first save.
 void UMSX_Start(timer t,fixed duration,bool periodic,int clock) {
     int i=UMSX_TimerIndex(t);
     if (t==null) { uxSkipped+=1; return; }
     TimerStart(t,duration,periodic,clock);
+    if (uxHeld) { UMSX_SetTimerPause(t,false); }
     if (i>=256) { uxSkipped+=1; return; }
     if (i==uxCount) { uxCount+=1; }
     uxTimers[i]=t;
@@ -219,9 +226,9 @@ void UMSX_Restart(timer t) {
     if (t==null) { return; }
     if (i<uxCount) { TimerStart(t,uxPeriod[i],uxLoop[i],uxClock[i]); }
     else { TimerRestart(t); }
+    if (uxHeld) { UMSX_SetTimerPause(t,false); }
 }
 // Register a known timer before the normal mod timer pass in either direction.
-void UMSX_SetTimerPause(timer t,bool pause);
 void UMSX_Timer(string key,timer t,bool save) {
     int i;
     if (t==null) { return; }
@@ -1213,25 +1220,115 @@ bool UMSX_OrderAtUnit(unit who,abilcmd cmd,unit destination,int queue) {
 void UMSX_PanToUnit(int p,unit subject,fixed duration,fixed speed,fixed decel,bool smart) {
     if (subject!=null) { UMSX_CameraPan(p,UnitGetPosition(subject),duration,speed,decel,smart); }
 }
-// The editor allows 256-cell worlds but the playable rectangle is at most 255.
+// SC2 validates the absolute coordinates as well as the rectangle size.
+// Preserve valid non-rectangular regions. Clip only an out-of-range boundary.
 void UMSX_RegionPlayableMapSet(region area) {
     point lo;
     point hi;
     fixed x;
     fixed y;
+    fixed right;
+    fixed top;
     if (area==null) { return; }
     lo=RegionGetBoundsMin(area);
     hi=RegionGetBoundsMax(area);
     if (lo==null || hi==null) { return; }
-    x=PointGetX(hi)-PointGetX(lo);
-    y=PointGetY(hi)-PointGetY(lo);
-    if (x<1.0 || y<1.0) { return; }
-    if (x>255.0 || y>255.0) {
-        if (x>255.0) { x=255.0; }
-        if (y>255.0) { y=255.0; }
-        area=RegionRect(PointGetX(lo),PointGetY(lo),PointGetX(lo)+x,PointGetY(lo)+y);
+    x=PointGetX(lo);
+    y=PointGetY(lo);
+    right=PointGetX(hi);
+    top=PointGetY(hi);
+    if (right-x<1.0 || top-y<1.0) { return; }
+    if (x<1.0 || y<1.0 || right>255.0 || top>255.0) {
+        if (x<1.0) { x=1.0; }
+        if (y<1.0) { y=1.0; }
+        if (right>255.0) { right=255.0; }
+        if (top>255.0) { top=255.0; }
+        if (right-x<1.0 || top-y<1.0) { return; }
+        area=RegionRect(x,y,right,top);
     }
     RegionPlayableMapSet(area);
+}
+
+// Keep only individual pauses owned by the map. The temporary blanket pause
+// must never become part of the checkpoint.
+unitgroup uxPaused;
+unitgroup uxRunning;
+void UMSX_SnapshotPauses() {
+    unitgroup all=UnitGroup(null,c_playerAny,RegionEntireMap(),UnitFilter(0,0,(1 << c_targetFilterMissile),(1 << (c_targetFilterDead-32))),0);
+    int i=UnitGroupCount(all,c_unitCountAll);
+    unit u;
+    uxPaused=UnitGroupEmpty();
+    uxRunning=UnitGroupEmpty();
+    while (i>0) {
+        u=UnitGroupUnit(all,i);
+        if (u!=null && UnitTestState(u,c_unitStatePaused)) { UnitGroupAdd(uxPaused,u); }
+        i-=1;
+    }
+}
+// Rebuilding and emergency rollback each supply their own complete pause set.
+void UMSX_ResetPauses() {
+    uxPaused=UnitGroupEmpty();
+    uxRunning=UnitGroupEmpty();
+}
+bool UMSX_WasPaused(unit u) {
+    return uxPaused!=null && UnitGroupHasUnit(uxPaused,u);
+}
+void UMSX_RestorePause(unit u,bool paused) {
+    if (u==null) { return; }
+    if (paused) { UnitGroupAdd(uxPaused,u); }
+    else { UnitGroupAdd(uxRunning,u); }
+}
+// Release a paused survivor even if the later scenario had frozen it.
+void UMSX_ApplyPauses(unitgroup members,bool paused) {
+    int i;
+    unit u;
+    if (members==null) { return; }
+    i=UnitGroupCount(members,c_unitCountAll);
+    while (i>0) {
+        u=UnitGroupUnit(members,i);
+        if (u!=null && UnitIsAlive(u) && UnitTestState(u,c_unitStatePaused)!=paused) {
+            UnitSetState(u,c_unitStatePaused,paused);
+        }
+        i-=1;
+    }
+}
+void UMSX_ReleasePauses() {
+    UMSX_ApplyPauses(uxRunning,false);
+    UMSX_ApplyPauses(uxPaused,true);
+    uxPaused=null;
+    uxRunning=null;
+}
+
+// The native mission counter has no setter. Replace just its label after a
+// rewind and leave visibility, positioning and skin to MissionTimePanel.
+int uxClockLabel;
+int uxEngineLabel;
+int uxLastSecond=-1;
+void UMSX_ShowClock(int seconds) {
+    string path="UIContainer/ConsoleUIContainer/MissionTimePanel/";
+    string minutes;
+    string rest;
+    if (seconds<0) {
+        if (uxClockLabel>0) { DialogControlSetVisible(uxClockLabel,PlayerGroupAll(),false); }
+        if (uxEngineLabel>0) { DialogControlSetVisible(uxEngineLabel,PlayerGroupAll(),true); }
+        uxLastSecond=-1;
+        return;
+    }
+    if (uxLastSecond==seconds) { return; }
+    if (uxLastSecond<0) {
+        uxClockLabel=DialogControlHookupStandard(c_triggerControlTypeLabel,path+"UMSTime");
+        uxEngineLabel=DialogControlHookupStandard(c_triggerControlTypeLabel,path+"TimeLabel");
+        if (uxClockLabel>0 && uxEngineLabel>0) {
+            DialogControlSetVisible(uxEngineLabel,PlayerGroupAll(),false);
+            DialogControlSetVisible(uxClockLabel,PlayerGroupAll(),true);
+        }
+    }
+    uxLastSecond=seconds;
+    if (uxClockLabel<=0 || uxEngineLabel<=0) { return; }
+    minutes=IntToString(seconds/60);
+    rest=IntToString(seconds%60);
+    if (seconds%60<10) { rest="0"+rest; }
+    DialogControlSetPropertyAsText(uxClockLabel,c_triggerControlPropertyText,PlayerGroupAll(),StringToText(minutes+":"+rest));
 }
 
 // Record real map changes only. UMS never records its own temporary grade.

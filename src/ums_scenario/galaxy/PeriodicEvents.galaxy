@@ -1,0 +1,10 @@
+
+// A real timer owns the phase. The original handler keeps its conditions and enabled state.
+void UMSA_Clock(trigger handler,string key,fixed period) {
+    timer clock=TimerCreate();
+    TriggerAddEventTimer(handler,clock);
+    TimerStart(clock,period,true,c_timeGame);
+    UMS_RegisterTimerEx(key,clock,true,period,c_timeGame);
+}
+// Called by the one-time binding guard after load_UMS.
+void UMSA_InstallClocks() {

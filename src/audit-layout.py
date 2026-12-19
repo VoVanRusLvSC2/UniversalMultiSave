@@ -15,7 +15,7 @@ for part in code.split('root=ums_panel(')[1:]:
         refs+=1
 assert refs==32,refs
 core={p.stem:ET.parse(p) for p in (layout/'StandardTemplates.SC2Layout',layout/'StandardBattlenetTemplates.SC2Layout')}
-stock=''.join(f.read_text('utf-8-sig') for f in [layout/'StandardTemplates.SC2Layout',layout/'StandardFilePanel.SC2Layout',layout.parent/'UI/GameMenuDialog.SC2Layout'])
+stock=''.join(f.read_text('utf-8-sig') for f in [layout/'StandardTemplates.SC2Layout',layout/'StandardFilePanel.SC2Layout',layout.parent/'UI/GameMenuDialog.SC2Layout',layout.parent/'UI/MissionTimePanel.SC2Layout'])
 for e in xml.iter():
     if e.get('template') or e.get('val','').startswith('$root/'):
         f,n=(e.get('template') or e.get('val')[6:]).split('/')

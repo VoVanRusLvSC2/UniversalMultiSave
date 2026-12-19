@@ -56,9 +56,9 @@ bool ums_changed;
 trigger[23][64] ums_hooks;
 int[23] ums_hookCount;
 // Keep stable snapshot indices regardless of group ordering.
-unit[8193] ums_objects;
-int[8193] ums_parent;
-int[8193] ums_bag;
+unit[16385] ums_objects;
+int[16385] ums_parent;
+int[16385] ums_bag;
 int ums_size;
 bool ums_overflow;
 int ums_list;
@@ -82,6 +82,7 @@ void ums_hold(bool pause) {
     if (pause==ums_holdActive) { return; }
     ums_holdActive=pause;
     if (pause) {
+        UMSX_SnapshotPauses();
         ums_aiHeld=AITimeIsPaused();
         ums_dayHeld=GameTimeOfDayIsPaused();
         ums_missionHeld=GameIsMissionTimePaused();
@@ -90,6 +91,7 @@ void ums_hold(bool pause) {
     if (!ums_dayHeld) { GameTimeOfDayPause(pause); }
     if (!ums_aiHeld) { AITimePause(pause); }
     UnitPauseAll(pause);
+    if (!pause) { UMSX_ReleasePauses(); }
     UMSX_Hold(pause);
     ums_holdRegistered(pause);
     if (pause) { ums_fire(21); }
@@ -98,8 +100,8 @@ void ums_hold(bool pause) {
 // Placed references are rebound when a snapshot is restored.
 int ums_serial;
 int ums_bound;
-int[8192] ums_ids;
-unit[8192] ums_boundUnits;
+int[16384] ums_ids;
+unit[16384] ums_boundUnits;
 // Resolve a placed unit after a restore.
 unit UMS_Placed(int id) {
     string k="UMS.bind."+IntToString(id);
@@ -109,7 +111,7 @@ unit UMS_Placed(int id) {
 // Register an editor unit ID after opening the map.
 void UMS_BindPlaced(int id) {
     string k="UMS.bind."+IntToString(id);
-    if (ums_bound>=8192 || DataTableValueExists(true,k)) { return; }
+    if (ums_bound>=16384 || DataTableValueExists(true,k)) { return; }
     DataTableSetInt(true,k,ums_bound);
     ums_ids[ums_bound]=id;
     ums_boundUnits[ums_bound]=UnitFromId(id);
@@ -213,6 +215,7 @@ bool UMS_IsSaving() { return ums_saving; }
 bool UMS_IsOpen() { return ums_map != ""; }
 // Mission scripts can rewind this clock independently of the SC2 engine clock.
 // Mission seconds since initialization or the last restored checkpoint.
+bool ums_customClock;
 fixed UMS_GetMissionTime() {
     if (!UMS_IsOpen()) { return 0.0; }
     if (ums_frozen) { return ums_offset; }
@@ -222,6 +225,7 @@ fixed UMS_GetMissionTime() {
 void UMS_SetMissionTime(fixed seconds) {
     if (!UMS_IsOpen() || seconds<0.0) { return; }
     ums_offset=seconds;
+    ums_customClock=true;
     ums_start=GameGetMissionTime();
 }
 // Restart the UMS mission clock from zero.
@@ -495,7 +499,7 @@ unitgroup UMS_LoadGroup(string key) {
     unitgroup g = UnitGroupEmpty();
     int i = 1;
     unit u;
-    while (i<=8192 && i<=ums_int("G"+key)) {
+    while (i<=16384 && i<=ums_int("G"+key)) {
         u = ums_ref(ums_int("g"+ums_num(i)+"_"+key));
         if (u!=null) { UnitGroupAdd(g,u); }
         i += 1;

@@ -1,0 +1,38 @@
+// Save map state after the unit index is available, including emergency snapshots.
+bool UMS_AutoCapture(bool testConds, bool runActions) {
+    if (!runActions) { return true; }
+    UMS_AutoRefresh();
+    UMS_AutoSave();
+$capture
+    return true;
+}
+
+// The mod dispatches this hook after validating the bank and capturing recovery data.
+bool UMS_AutoPrepare(bool testConds, bool runActions) {
+    if (!runActions) { return true; }
+$before_load
+    UMS_AutoRefresh();
+    return true;
+}
+
+// Restore variables before reconnecting events, then commit the visible stage.
+bool UMS_AutoApply(bool testConds, bool runActions) {
+    if (!runActions) { return true; }
+    UMS_AutoRestore();
+$restore
+    return true;
+}
+
+bool umsAutoBound = false;
+// Install each callback exactly once per game.
+void UMS_BindScenario() {
+    UMS_AutoRefresh();
+    if (umsAutoBound) { return; }
+    umsAutoBound = true;
+$install
+    DataTableSetString(true,"UMS.FieldReport","@FIELDS");
+    UMS_OnBeforeSave(TriggerCreate("UMS_AutoCapture"));
+    UMS_OnBeforeLoad(TriggerCreate("UMS_AutoPrepare"));
+    UMS_OnWorldRestored(TriggerCreate("UMS_AutoApply"));
+$continuations
+}

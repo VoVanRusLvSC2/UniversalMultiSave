@@ -88,7 +88,7 @@ bool ums_valid(bool verifyChecksum) {
     if (ums_int("svN")<0 || ums_int("svN")>4096 || ums_int("sqN")<0 || ums_int("sqN")>256) { if (ums_saving) { ums_error="Invalid scenario counts"; } return false; }
     if (ums_int("logN")<0 || ums_int("logN")>24 || ums_int("trN")<0 || ums_int("trN")>512) { if (ums_saving) { ums_error="Invalid trigger counts"; } return false; }
     if (shots<0 || shots>8192 || shots>UMSX_BankKeyCount(ums_src,ums_sec)) { if (ums_saving) { ums_error="Invalid missile count"; } return false; }
-    if (n<0 || (n==0 && (ums_get("count")!="0" || ums_get("emptyWorld")!="1")) || n>8192 || (n+3)/4>UMSX_BankKeyCount(ums_src,ums_sec) || !UMSX_BankKeyExists(ums_src,ums_sec,"count") || (verifyChecksum && ums_int("Check")!=ums_sum())) { if (ums_saving) { ums_error="Invalid object count or checksum"; } return false; }
+    if (n<0 || (n==0 && (ums_get("count")!="0" || ums_get("emptyWorld")!="1")) || n>16384 || (n+3)/4>UMSX_BankKeyCount(ums_src,ums_sec) || !UMSX_BankKeyExists(ums_src,ums_sec,"count") || (verifyChecksum && ums_int("Check")!=ums_sum())) { if (ums_saving) { ums_error="Invalid object count or checksum"; } return false; }
     while (shots>0) {
         s=ums_get("shot"+ums_num(shots));
         if (StringWord(s,10)=="" || ums_i(s,2)<0 || ums_i(s,2)>=c_maxPlayers || ums_i(s,3)<0 || ums_i(s,3)>n) { if (ums_saving) { ums_error="Invalid missile"; } return false; }
@@ -340,6 +340,7 @@ bool ums_capture(int stage,string title,string description) {
     ums_put("rev",ums_num(ums_revision));
     ums_put("time",ums_num(FixedToInt(UMS_GetMissionTime())));
     ums_put("clock",ums_fix(UMS_GetMissionTime()));
+    ums_put("bounds",ums_pos(RegionGetBoundsMin(RegionPlayableMap()))+" "+ums_pos(RegionGetBoundsMax(RegionPlayableMap())));
     ums_put("users",ums_num(PlayerGroupCount(ums_users)));
     while (i<c_maxPlayers) { ums_dest[i]=i; i+=1; }
     ums_index();

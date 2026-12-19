@@ -1,0 +1,8 @@
+
+// An unsupported wait can exit safely, but it has no restorable stack.
+bool UMSW_Guard(fixed delay,int clock) {
+    int epoch=uwEpoch;
+    Wait(delay,clock);
+    while (epoch==uwEpoch && (UMSX_Held() || UMS_IsLoading() || UMS_IsSaving())) { Wait(0.0625,c_timeReal); }
+    return epoch==uwEpoch;
+}

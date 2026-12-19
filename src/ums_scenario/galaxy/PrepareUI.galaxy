@@ -1,0 +1,9 @@
+// Bind existing windows before refreshing references used by the mod.
+bool UMSX_Prepare(bool testConds,bool runActions) {
+    if (!runActions) { return true; }
+    UMSX_BeginLayout();
+    UMS_AutoPrepareFields();
+    UMS_AutoRefresh();
+    UMSX_EndLayout();
+    return true;
+}

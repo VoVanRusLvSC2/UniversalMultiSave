@@ -23,9 +23,12 @@ for(const saving of [true,false]){
   ums_clock:String,ums_number:Number,DialogControlSetEnabled(){},
   BankKeyExists:(b,i,k)=>k==='description'&&i===1,
   BankValueGetAsString:(b,i,k)=>k==='description'?(i===1?'Это первое сохранение':''):'1'};
- Object.assign(api,{UMSX_Gray:v=>trace.push(["gray",v]),UMSX_Hold(){},ums_holdRegistered(){},ums_fire(){}});
+ Object.assign(api,{UMSX_Gray:v=>trace.push(["gray",v]),UMSX_Hold(){},UMSX_SnapshotPauses(){},UMSX_ReleasePauses(){},ums_holdRegistered(){},ums_fire(){}});
  vm.runInNewContext(code,api);
- api.ums_hold(true);api.ums_step(saving?1:19,'Start');api.ums_step(100,'End');
+ api.ums_hold(true);api.ums_step(saving?1:19,'Start');api.ums_step(80,'Scenario');api.ums_step(90,'View');api.ums_step(100,'End');
+ assert.ok(trace.some(e=>e[0]==='fade' && e[1]===5 && e[3]===15));
+ assert.deepEqual(trace.filter(e=>e[0]==='fade' && e[1]===5).slice(-3).map(e=>e[3]),[15,7.5,0]);
+ if(saving) assert.ok(trace.findIndex(e=>e[0]==='gray' && e[1]) < trace.findIndex(e=>e[0]==='wait'));
  assert.equal(captions[9],'100 %');assert.equal(captions[7],saving?'Checkpoint saved':'Mission restored');
  api.ums_finishScreen();
  const end=trace.findIndex(e=>e[0]==='bar'&&e[1]===960);

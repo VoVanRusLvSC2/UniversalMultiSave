@@ -207,7 +207,7 @@ def window(smoke=False):
     from tkinter import filedialog, ttk
 
     root=tk.Tk()
-    root.title("Universal Multi Save   •   0.26 Beta")
+    root.title("Universal Multi Save   •   0.28 Beta")
     root.configure(background="#0a1622")
     root.minsize(660,500)
     root.columnconfigure(0,weight=1)
@@ -223,7 +223,7 @@ def window(smoke=False):
     panel.grid(sticky="nsew")
     panel.columnconfigure(0,weight=1)
     ttk.Label(panel,text="Universal Multi Save",font=("Segoe UI Semibold",21)).grid(row=0,column=0,sticky="w")
-    ttk.Label(panel,text="0.26   BETA",foreground="#68dbc4").grid(row=0,column=1,sticky="e")
+    ttk.Label(panel,text="0.28   BETA",foreground="#68dbc4").grid(row=0,column=1,sticky="e")
     def label(row,text):
         ttk.Label(panel,text=text,foreground="#a7cadb",wraplength=600).grid(row=row,column=0,columnspan=2,sticky="w",pady=(12,5))
     label(1,"1    Выберите исходную карту без UMS. Оригинал останется на месте.")

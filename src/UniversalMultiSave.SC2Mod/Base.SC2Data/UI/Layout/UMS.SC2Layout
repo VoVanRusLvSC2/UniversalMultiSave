@@ -1,5 +1,17 @@
 <?xml version='1.0' encoding='utf-8'?>
 <Desc>
+    <Frame type="MissionTimePanel" name="GameUI/UIContainer/ConsoleUIContainer/MissionTimePanel" file="GameUI">
+        <Frame type="Label" name="UMSTime">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="15" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="7" />
+            <Width val="118" />
+            <Height val="33" />
+            <AcceptsMouse val="false" />
+            <Style val="@@@MissionTimePanel" />
+            <Visible val="false" />
+            <RenderPriority val="550" />
+        </Frame>
+    </Frame>
     <Frame type="Frame" name="Dimmer">
         <Anchor relative="$parent" />
         <Frame type="Image" name="Curtain">
@@ -53,44 +65,71 @@
             <AcceptsMouse val="false" />
             <Style val="@@FilePanelDetailsName" />
         </Frame>
-        <Frame type="Button" name="Sort" template="StandardTemplates/StandardButtonTemplate">
+        <Frame type="Button" name="Sort" template="StandardTemplates/StandardLargePanelMiddleButtonTemplate">
             <Anchor side="Left" relative="$parent" pos="Min" offset="351" />
             <Anchor side="Top" relative="$parent" pos="Min" offset="112" />
             <Width val="167" />
             <Height val="75" />
             <Text val="Sort" />
+            <Frame type="Image" name="BackgroundImage">
+                <Visible val="false" />
+            </Frame>
+            <Frame type="Image" name="NormalImage">
+                <Anchor side="Left" relative="$parent" pos="Min" offset="0" />
+                <Anchor side="Right" relative="$parent" pos="Max" offset="0" />
+                <Anchor side="Top" relative="$parent" pos="Min" offset="0" />
+                <Height val="75" />
+            </Frame>
+            <Frame type="Image" name="HoverImage">
+                <Anchor side="Left" relative="$parent" pos="Min" offset="0" />
+                <Anchor side="Right" relative="$parent" pos="Max" offset="0" />
+                <Anchor side="Top" relative="$parent" pos="Min" offset="0" />
+                <Height val="75" />
+            </Frame>
+            <Frame type="Frame" name="HitTestFrame">
+                <Anchor side="Left" relative="$parent" pos="Min" offset="10" />
+                <Anchor side="Right" relative="$parent" pos="Max" offset="-10" />
+                <Anchor side="Top" relative="$parent" pos="Min" offset="11" />
+                <Height val="53" />
+            </Frame>
+            <Frame type="Label" name="ButtonLabel">
+                <Anchor side="Left" relative="$parent" pos="Min" offset="16" />
+                <Anchor side="Right" relative="$parent" pos="Max" offset="-16" />
+                <Anchor side="Top" relative="$parent" pos="Min" offset="11" />
+                <Height val="53" />
+            </Frame>
         </Frame>
         <Frame type="ListBox" name="Stages" template="StandardTemplates/StandardListBoxTemplate">
             <Anchor side="Left" relative="$parent" pos="Min" offset="97" />
             <Anchor side="Top" relative="$parent" pos="Min" offset="244" />
             <Width val="664" />
-            <Height val="292" />
+            <Height val="300" />
             <ItemHeight val="40" />
             <Style val="@@FilePanelFileListItemName" />
         </Frame>
         <Frame type="Label" name="NameLabel">
             <Anchor side="Left" relative="$parent" pos="Min" offset="104" />
-            <Anchor side="Top" relative="$parent" pos="Min" offset="539" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="550" />
             <Width val="647" />
-            <Height val="36" />
+            <Height val="32" />
             <AcceptsMouse val="false" />
             <Style val="@@FilePanelDetailsHeading" />
             <Text val="Save name  (1-32)" />
         </Frame>
         <Frame type="Image" name="EditBorder">
-            <Anchor side="Left" relative="$parent" pos="Min" offset="88" />
-            <Anchor side="Top" relative="$parent" pos="Min" offset="567" />
-            <Width val="682" />
-            <Height val="100" />
+            <Anchor side="Left" relative="$parent" pos="Min" offset="92" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="582" />
+            <Width val="674" />
+            <Height val="68" />
             <AcceptsMouse val="false" />
             <Texture val="@@UI/FilePanelEditBoxBorder" />
             <TextureType val="EndCap" />
         </Frame>
         <Frame type="EditBox" name="SaveName" template="StandardTemplates/StandardEditBoxTemplate">
-            <Anchor side="Left" relative="$parent" pos="Min" offset="118" />
-            <Anchor side="Top" relative="$parent" pos="Min" offset="597" />
-            <Width val="622" />
-            <Height val="40" />
+            <Anchor side="Left" relative="$parent" pos="Min" offset="114" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="598" />
+            <Width val="626" />
+            <Height val="36" />
             <Image val="BorderImage" />
             <Insets top="0" left="0" bottom="0" right="0" />
             <Frame type="Image" name="BorderImage">
@@ -134,15 +173,15 @@
         </Frame>
         <Frame type="Label" name="Description">
             <Anchor side="Left" relative="$parent" pos="Min" offset="818" />
-            <Anchor side="Top" relative="$parent" pos="Min" offset="328" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="322" />
             <Width val="320" />
-            <Height val="94" />
+            <Height val="78" />
             <AcceptsMouse val="false" />
             <Style val="@@FilePanelDetailsValue" />
         </Frame>
         <Frame type="Label" name="VersionHeadingLabel">
             <Anchor side="Left" relative="$parent" pos="Min" offset="818" />
-            <Anchor side="Top" relative="$parent" pos="Min" offset="426" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="400" />
             <Width val="170" />
             <Height val="36" />
             <AcceptsMouse val="false" />
@@ -151,7 +190,7 @@
         </Frame>
         <Frame type="Label" name="VersionLabel">
             <Anchor side="Left" relative="$parent" pos="Min" offset="997" />
-            <Anchor side="Top" relative="$parent" pos="Min" offset="426" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="400" />
             <Width val="140" />
             <Height val="36" />
             <AcceptsMouse val="false" />
@@ -159,33 +198,87 @@
         </Frame>
         <Frame type="Label" name="DetailsText">
             <Anchor side="Left" relative="$parent" pos="Min" offset="818" />
-            <Anchor side="Top" relative="$parent" pos="Min" offset="468" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="436" />
             <Width val="324" />
             <Height val="114" />
             <AcceptsMouse val="false" />
             <Style val="@@FilePanelDetailsValue" />
         </Frame>
-        <Frame type="Button" name="ClearBank" template="StandardTemplates/StandardButtonTemplate">
-            <Anchor side="Left" relative="$parent" pos="Min" offset="824" />
-            <Anchor side="Top" relative="$parent" pos="Min" offset="583" />
-            <Width val="300" />
-            <Height val="68" />
+        <Frame type="Button" name="ClearBank" template="StandardTemplates/StandardLargePanelMiddleButtonTemplate">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="812" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="548" />
+            <Width val="328" />
+            <Height val="74" />
             <Text val="Clear bank" />
+            <Frame type="Image" name="BackgroundImage">
+                <Visible val="false" />
+            </Frame>
+            <Frame type="Image" name="NormalImage">
+                <Anchor side="Left" relative="$parent" pos="Min" offset="0" />
+                <Anchor side="Right" relative="$parent" pos="Max" offset="0" />
+                <Anchor side="Top" relative="$parent" pos="Min" offset="0" />
+                <Height val="74" />
+            </Frame>
+            <Frame type="Image" name="HoverImage">
+                <Anchor side="Left" relative="$parent" pos="Min" offset="0" />
+                <Anchor side="Right" relative="$parent" pos="Max" offset="0" />
+                <Anchor side="Top" relative="$parent" pos="Min" offset="0" />
+                <Height val="74" />
+            </Frame>
+            <Frame type="Frame" name="HitTestFrame">
+                <Anchor side="Left" relative="$parent" pos="Min" offset="10" />
+                <Anchor side="Right" relative="$parent" pos="Max" offset="-10" />
+                <Anchor side="Top" relative="$parent" pos="Min" offset="11" />
+                <Height val="52" />
+            </Frame>
+            <Frame type="Label" name="ButtonLabel">
+                <Anchor side="Left" relative="$parent" pos="Min" offset="16" />
+                <Anchor side="Right" relative="$parent" pos="Max" offset="-16" />
+                <Anchor side="Top" relative="$parent" pos="Min" offset="11" />
+                <Height val="52" />
+            </Frame>
         </Frame>
-        <Frame type="Button" name="NewSave" template="StandardTemplates/StandardButtonTemplate">
-            <Anchor side="Left" relative="$parent" pos="Min" offset="438" />
-            <Anchor side="Top" relative="$parent" pos="Min" offset="674" />
-            <Width val="404" />
-            <Height val="94" />
+        <Frame type="Button" name="NewSave" template="StandardTemplates/StandardLargePanelMiddleButtonTemplate">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="429" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="678" />
+            <Width val="423" />
+            <Height val="140" />
             <RenderPriority val="565" />
-            <Text val="Save checkpoint" />
+            <Text val="Save game" />
         </Frame>
-        <Frame type="Button" name="Diagnostics" template="StandardTemplates/StandardButtonTemplate">
+        <Frame type="Button" name="Diagnostics" template="StandardTemplates/StandardLargePanelMiddleButtonTemplate">
             <Anchor side="Left" relative="$parent" pos="Min" offset="518" />
             <Anchor side="Top" relative="$parent" pos="Min" offset="112" />
             <Width val="300" />
             <Height val="75" />
             <Text val="Restore report" />
+            <Frame type="Image" name="BackgroundImage">
+                <Visible val="false" />
+            </Frame>
+            <Frame type="Image" name="NormalImage">
+                <Anchor side="Left" relative="$parent" pos="Min" offset="0" />
+                <Anchor side="Right" relative="$parent" pos="Max" offset="0" />
+                <Anchor side="Top" relative="$parent" pos="Min" offset="0" />
+                <Height val="75" />
+            </Frame>
+            <Frame type="Image" name="HoverImage">
+                <Anchor side="Left" relative="$parent" pos="Min" offset="0" />
+                <Anchor side="Right" relative="$parent" pos="Max" offset="0" />
+                <Anchor side="Top" relative="$parent" pos="Min" offset="0" />
+                <Height val="75" />
+            </Frame>
+            <Frame type="Frame" name="HitTestFrame">
+                <Anchor side="Left" relative="$parent" pos="Min" offset="10" />
+                <Anchor side="Right" relative="$parent" pos="Max" offset="-10" />
+                <Anchor side="Top" relative="$parent" pos="Min" offset="11" />
+                <Height val="53" />
+            </Frame>
+            <Frame type="Label" name="ButtonLabel">
+                <Anchor side="Left" relative="$parent" pos="Min" offset="16" />
+                <Anchor side="Right" relative="$parent" pos="Max" offset="-16" />
+                <Anchor side="Top" relative="$parent" pos="Min" offset="11" />
+                <Height val="53" />
+            </Frame>
         </Frame>
         <Frame type="Button" name="Cancel" template="StandardTemplates/StandardLargePanelLeftButtonTemplate">
             <Anchor side="Left" relative="$parent" pos="Min" offset="28" />
@@ -195,13 +288,40 @@
             <RenderPriority val="530" />
             <Text val="@UI/GameMenuCancel_Control" />
         </Frame>
-        <Frame type="Button" name="Leave" template="StandardTemplates/StandardButtonTemplate">
+        <Frame type="Button" name="Leave" template="StandardTemplates/StandardLargePanelMiddleButtonTemplate">
             <Anchor side="Left" relative="$parent" pos="Min" offset="872" />
             <Anchor side="Top" relative="$parent" pos="Min" offset="101" />
             <Width val="255" />
             <Height val="64" />
-            <RenderPriority val="566" />
             <Text val="Exit mission" />
+            <Frame type="Image" name="BackgroundImage">
+                <Visible val="false" />
+            </Frame>
+            <Frame type="Image" name="NormalImage">
+                <Anchor side="Left" relative="$parent" pos="Min" offset="0" />
+                <Anchor side="Right" relative="$parent" pos="Max" offset="0" />
+                <Anchor side="Top" relative="$parent" pos="Min" offset="0" />
+                <Height val="64" />
+            </Frame>
+            <Frame type="Image" name="HoverImage">
+                <Anchor side="Left" relative="$parent" pos="Min" offset="0" />
+                <Anchor side="Right" relative="$parent" pos="Max" offset="0" />
+                <Anchor side="Top" relative="$parent" pos="Min" offset="0" />
+                <Height val="64" />
+            </Frame>
+            <Frame type="Frame" name="HitTestFrame">
+                <Anchor side="Left" relative="$parent" pos="Min" offset="10" />
+                <Anchor side="Right" relative="$parent" pos="Max" offset="-10" />
+                <Anchor side="Top" relative="$parent" pos="Min" offset="11" />
+                <Height val="42" />
+            </Frame>
+            <Frame type="Label" name="ButtonLabel">
+                <Anchor side="Left" relative="$parent" pos="Min" offset="16" />
+                <Anchor side="Right" relative="$parent" pos="Max" offset="-16" />
+                <Anchor side="Top" relative="$parent" pos="Min" offset="11" />
+                <Height val="42" />
+            </Frame>
+            <RenderPriority val="566" />
         </Frame>
         <Frame type="Button" name="Confirm" template="StandardTemplates/StandardLargePanelRightButtonTemplate">
             <Anchor side="Left" relative="$parent" pos="Min" offset="853" />
@@ -268,14 +388,137 @@
             <Color val="4,13,22" />
             <Alpha val="248" />
         </Frame>
-        <Frame type="Image" name="Glass">
-            <Anchor side="Left" relative="$parent" pos="Min" offset="26" />
-            <Anchor side="Top" relative="$parent" pos="Min" offset="8" />
-            <Width val="1068" />
-            <Height val="288" />
+        <Frame type="Image" name="Glass0">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="28" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="10" />
+            <Width val="1064" />
+            <Height val="23" />
             <AcceptsMouse val="false" />
-            <Texture val="@@UI/FilePanelDetailsBorder" />
-            <Alpha val="125" />
+            <Texture val="Assets/Textures/White.dds" />
+            <Color val="255,255,255" />
+            <LayerColor val="##StandardBorder" />
+            <Alpha val="19" />
+        </Frame>
+        <Frame type="Image" name="Glass1">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="28" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="33" />
+            <Width val="1064" />
+            <Height val="23" />
+            <AcceptsMouse val="false" />
+            <Texture val="Assets/Textures/White.dds" />
+            <Color val="255,255,255" />
+            <LayerColor val="##StandardBorder" />
+            <Alpha val="13" />
+        </Frame>
+        <Frame type="Image" name="Glass2">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="28" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="56" />
+            <Width val="1064" />
+            <Height val="23" />
+            <AcceptsMouse val="false" />
+            <Texture val="Assets/Textures/White.dds" />
+            <Color val="255,255,255" />
+            <LayerColor val="##StandardBorder" />
+            <Alpha val="9" />
+        </Frame>
+        <Frame type="Image" name="Glass3">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="28" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="79" />
+            <Width val="1064" />
+            <Height val="23" />
+            <AcceptsMouse val="false" />
+            <Texture val="Assets/Textures/White.dds" />
+            <Color val="255,255,255" />
+            <LayerColor val="##StandardBorder" />
+            <Alpha val="6" />
+        </Frame>
+        <Frame type="Image" name="Glass4">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="28" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="102" />
+            <Width val="1064" />
+            <Height val="23" />
+            <AcceptsMouse val="false" />
+            <Texture val="Assets/Textures/White.dds" />
+            <Color val="255,255,255" />
+            <LayerColor val="##StandardBorder" />
+            <Alpha val="4" />
+        </Frame>
+        <Frame type="Image" name="Glass5">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="28" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="125" />
+            <Width val="1064" />
+            <Height val="23" />
+            <AcceptsMouse val="false" />
+            <Texture val="Assets/Textures/White.dds" />
+            <Color val="255,255,255" />
+            <LayerColor val="##StandardBorder" />
+            <Alpha val="4" />
+        </Frame>
+        <Frame type="Image" name="Glass6">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="28" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="148" />
+            <Width val="1064" />
+            <Height val="23" />
+            <AcceptsMouse val="false" />
+            <Texture val="Assets/Textures/White.dds" />
+            <Color val="255,255,255" />
+            <LayerColor val="##StandardBorder" />
+            <Alpha val="4" />
+        </Frame>
+        <Frame type="Image" name="Glass7">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="28" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="171" />
+            <Width val="1064" />
+            <Height val="23" />
+            <AcceptsMouse val="false" />
+            <Texture val="Assets/Textures/White.dds" />
+            <Color val="255,255,255" />
+            <LayerColor val="##StandardBorder" />
+            <Alpha val="6" />
+        </Frame>
+        <Frame type="Image" name="Glass8">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="28" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="194" />
+            <Width val="1064" />
+            <Height val="23" />
+            <AcceptsMouse val="false" />
+            <Texture val="Assets/Textures/White.dds" />
+            <Color val="255,255,255" />
+            <LayerColor val="##StandardBorder" />
+            <Alpha val="9" />
+        </Frame>
+        <Frame type="Image" name="Glass9">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="28" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="217" />
+            <Width val="1064" />
+            <Height val="23" />
+            <AcceptsMouse val="false" />
+            <Texture val="Assets/Textures/White.dds" />
+            <Color val="255,255,255" />
+            <LayerColor val="##StandardBorder" />
+            <Alpha val="13" />
+        </Frame>
+        <Frame type="Image" name="Glass10">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="28" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="240" />
+            <Width val="1064" />
+            <Height val="23" />
+            <AcceptsMouse val="false" />
+            <Texture val="Assets/Textures/White.dds" />
+            <Color val="255,255,255" />
+            <LayerColor val="##StandardBorder" />
+            <Alpha val="19" />
+        </Frame>
+        <Frame type="Image" name="Glass11">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="28" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="263" />
+            <Width val="1064" />
+            <Height val="23" />
+            <AcceptsMouse val="false" />
+            <Texture val="Assets/Textures/White.dds" />
+            <Color val="255,255,255" />
+            <LayerColor val="##StandardBorder" />
+            <Alpha val="26" />
         </Frame>
         <Frame type="Image" name="Rail57_27">
             <Anchor side="Left" relative="$parent" pos="Min" offset="57" />
@@ -326,7 +569,17 @@
             <Texture val="Assets/Textures/White.dds" />
             <Color val="255,255,255" />
             <LayerColor val="##StandardBorder" />
-            <Alpha val="220" />
+            <Animation name="Activity">
+                <Event event="OnShown" action="Reset" />
+                <Event event="OnShown" action="Play" />
+                <Controller type="Fade" end="Loop">
+                    <Key type="Curve" time="0" value="48" />
+                    <Key type="Curve" time="0.06" value="48" />
+                    <Key type="Curve" time="0.26" value="248" />
+                    <Key type="Curve" time="0.6" value="48" />
+                    <Key type="Curve" time="1.3" value="48" />
+                </Controller>
+            </Animation>
         </Frame>
         <Frame type="Image" name="Mark1049">
             <Anchor side="Left" relative="$parent" pos="Min" offset="1049" />
@@ -337,7 +590,17 @@
             <Texture val="Assets/Textures/White.dds" />
             <Color val="255,255,255" />
             <LayerColor val="##StandardBorder" />
-            <Alpha val="220" />
+            <Animation name="Activity">
+                <Event event="OnShown" action="Reset" />
+                <Event event="OnShown" action="Play" />
+                <Controller type="Fade" end="Loop">
+                    <Key type="Curve" time="0" value="48" />
+                    <Key type="Curve" time="0.06" value="48" />
+                    <Key type="Curve" time="0.26" value="248" />
+                    <Key type="Curve" time="0.6" value="48" />
+                    <Key type="Curve" time="1.3" value="48" />
+                </Controller>
+            </Animation>
         </Frame>
         <Frame type="Image" name="Mark74">
             <Anchor side="Left" relative="$parent" pos="Min" offset="74" />
@@ -348,7 +611,17 @@
             <Texture val="Assets/Textures/White.dds" />
             <Color val="255,255,255" />
             <LayerColor val="##StandardBorder" />
-            <Alpha val="200" />
+            <Animation name="Activity">
+                <Event event="OnShown" action="Reset" />
+                <Event event="OnShown" action="Play" />
+                <Controller type="Fade" end="Loop">
+                    <Key type="Curve" time="0" value="48" />
+                    <Key type="Curve" time="0.125" value="48" />
+                    <Key type="Curve" time="0.325" value="248" />
+                    <Key type="Curve" time="0.665" value="48" />
+                    <Key type="Curve" time="1.3" value="48" />
+                </Controller>
+            </Animation>
         </Frame>
         <Frame type="Image" name="Mark1037">
             <Anchor side="Left" relative="$parent" pos="Min" offset="1037" />
@@ -359,7 +632,17 @@
             <Texture val="Assets/Textures/White.dds" />
             <Color val="255,255,255" />
             <LayerColor val="##StandardBorder" />
-            <Alpha val="200" />
+            <Animation name="Activity">
+                <Event event="OnShown" action="Reset" />
+                <Event event="OnShown" action="Play" />
+                <Controller type="Fade" end="Loop">
+                    <Key type="Curve" time="0" value="48" />
+                    <Key type="Curve" time="0.125" value="48" />
+                    <Key type="Curve" time="0.325" value="248" />
+                    <Key type="Curve" time="0.665" value="48" />
+                    <Key type="Curve" time="1.3" value="48" />
+                </Controller>
+            </Animation>
         </Frame>
         <Frame type="Image" name="Mark86">
             <Anchor side="Left" relative="$parent" pos="Min" offset="86" />
@@ -370,7 +653,17 @@
             <Texture val="Assets/Textures/White.dds" />
             <Color val="255,255,255" />
             <LayerColor val="##StandardBorder" />
-            <Alpha val="180" />
+            <Animation name="Activity">
+                <Event event="OnShown" action="Reset" />
+                <Event event="OnShown" action="Play" />
+                <Controller type="Fade" end="Loop">
+                    <Key type="Curve" time="0" value="48" />
+                    <Key type="Curve" time="0.19" value="48" />
+                    <Key type="Curve" time="0.39" value="248" />
+                    <Key type="Curve" time="0.73" value="48" />
+                    <Key type="Curve" time="1.3" value="48" />
+                </Controller>
+            </Animation>
         </Frame>
         <Frame type="Image" name="Mark1025">
             <Anchor side="Left" relative="$parent" pos="Min" offset="1025" />
@@ -381,7 +674,17 @@
             <Texture val="Assets/Textures/White.dds" />
             <Color val="255,255,255" />
             <LayerColor val="##StandardBorder" />
-            <Alpha val="180" />
+            <Animation name="Activity">
+                <Event event="OnShown" action="Reset" />
+                <Event event="OnShown" action="Play" />
+                <Controller type="Fade" end="Loop">
+                    <Key type="Curve" time="0" value="48" />
+                    <Key type="Curve" time="0.19" value="48" />
+                    <Key type="Curve" time="0.39" value="248" />
+                    <Key type="Curve" time="0.73" value="48" />
+                    <Key type="Curve" time="1.3" value="48" />
+                </Controller>
+            </Animation>
         </Frame>
         <Frame type="Image" name="Mark98">
             <Anchor side="Left" relative="$parent" pos="Min" offset="98" />
@@ -392,7 +695,17 @@
             <Texture val="Assets/Textures/White.dds" />
             <Color val="255,255,255" />
             <LayerColor val="##StandardBorder" />
-            <Alpha val="160" />
+            <Animation name="Activity">
+                <Event event="OnShown" action="Reset" />
+                <Event event="OnShown" action="Play" />
+                <Controller type="Fade" end="Loop">
+                    <Key type="Curve" time="0" value="48" />
+                    <Key type="Curve" time="0.255" value="48" />
+                    <Key type="Curve" time="0.455" value="248" />
+                    <Key type="Curve" time="0.795" value="48" />
+                    <Key type="Curve" time="1.3" value="48" />
+                </Controller>
+            </Animation>
         </Frame>
         <Frame type="Image" name="Mark1013">
             <Anchor side="Left" relative="$parent" pos="Min" offset="1013" />
@@ -403,7 +716,17 @@
             <Texture val="Assets/Textures/White.dds" />
             <Color val="255,255,255" />
             <LayerColor val="##StandardBorder" />
-            <Alpha val="160" />
+            <Animation name="Activity">
+                <Event event="OnShown" action="Reset" />
+                <Event event="OnShown" action="Play" />
+                <Controller type="Fade" end="Loop">
+                    <Key type="Curve" time="0" value="48" />
+                    <Key type="Curve" time="0.255" value="48" />
+                    <Key type="Curve" time="0.455" value="248" />
+                    <Key type="Curve" time="0.795" value="48" />
+                    <Key type="Curve" time="1.3" value="48" />
+                </Controller>
+            </Animation>
         </Frame>
         <Frame type="Image" name="Mark110">
             <Anchor side="Left" relative="$parent" pos="Min" offset="110" />
@@ -414,7 +737,17 @@
             <Texture val="Assets/Textures/White.dds" />
             <Color val="255,255,255" />
             <LayerColor val="##StandardBorder" />
-            <Alpha val="140" />
+            <Animation name="Activity">
+                <Event event="OnShown" action="Reset" />
+                <Event event="OnShown" action="Play" />
+                <Controller type="Fade" end="Loop">
+                    <Key type="Curve" time="0" value="48" />
+                    <Key type="Curve" time="0.32" value="48" />
+                    <Key type="Curve" time="0.52" value="248" />
+                    <Key type="Curve" time="0.86" value="48" />
+                    <Key type="Curve" time="1.3" value="48" />
+                </Controller>
+            </Animation>
         </Frame>
         <Frame type="Image" name="Mark1001">
             <Anchor side="Left" relative="$parent" pos="Min" offset="1001" />
@@ -425,7 +758,17 @@
             <Texture val="Assets/Textures/White.dds" />
             <Color val="255,255,255" />
             <LayerColor val="##StandardBorder" />
-            <Alpha val="140" />
+            <Animation name="Activity">
+                <Event event="OnShown" action="Reset" />
+                <Event event="OnShown" action="Play" />
+                <Controller type="Fade" end="Loop">
+                    <Key type="Curve" time="0" value="48" />
+                    <Key type="Curve" time="0.32" value="48" />
+                    <Key type="Curve" time="0.52" value="248" />
+                    <Key type="Curve" time="0.86" value="48" />
+                    <Key type="Curve" time="1.3" value="48" />
+                </Controller>
+            </Animation>
         </Frame>
         <Frame type="Image" name="Mark122">
             <Anchor side="Left" relative="$parent" pos="Min" offset="122" />
@@ -436,7 +779,17 @@
             <Texture val="Assets/Textures/White.dds" />
             <Color val="255,255,255" />
             <LayerColor val="##StandardBorder" />
-            <Alpha val="120" />
+            <Animation name="Activity">
+                <Event event="OnShown" action="Reset" />
+                <Event event="OnShown" action="Play" />
+                <Controller type="Fade" end="Loop">
+                    <Key type="Curve" time="0" value="48" />
+                    <Key type="Curve" time="0.385" value="48" />
+                    <Key type="Curve" time="0.585" value="248" />
+                    <Key type="Curve" time="0.925" value="48" />
+                    <Key type="Curve" time="1.3" value="48" />
+                </Controller>
+            </Animation>
         </Frame>
         <Frame type="Image" name="Mark989">
             <Anchor side="Left" relative="$parent" pos="Min" offset="989" />
@@ -447,7 +800,17 @@
             <Texture val="Assets/Textures/White.dds" />
             <Color val="255,255,255" />
             <LayerColor val="##StandardBorder" />
-            <Alpha val="120" />
+            <Animation name="Activity">
+                <Event event="OnShown" action="Reset" />
+                <Event event="OnShown" action="Play" />
+                <Controller type="Fade" end="Loop">
+                    <Key type="Curve" time="0" value="48" />
+                    <Key type="Curve" time="0.385" value="48" />
+                    <Key type="Curve" time="0.585" value="248" />
+                    <Key type="Curve" time="0.925" value="48" />
+                    <Key type="Curve" time="1.3" value="48" />
+                </Controller>
+            </Animation>
         </Frame>
         <Frame type="Image" name="Mark134">
             <Anchor side="Left" relative="$parent" pos="Min" offset="134" />
@@ -458,7 +821,17 @@
             <Texture val="Assets/Textures/White.dds" />
             <Color val="255,255,255" />
             <LayerColor val="##StandardBorder" />
-            <Alpha val="100" />
+            <Animation name="Activity">
+                <Event event="OnShown" action="Reset" />
+                <Event event="OnShown" action="Play" />
+                <Controller type="Fade" end="Loop">
+                    <Key type="Curve" time="0" value="48" />
+                    <Key type="Curve" time="0.45" value="48" />
+                    <Key type="Curve" time="0.65" value="248" />
+                    <Key type="Curve" time="0.99" value="48" />
+                    <Key type="Curve" time="1.3" value="48" />
+                </Controller>
+            </Animation>
         </Frame>
         <Frame type="Image" name="Mark977">
             <Anchor side="Left" relative="$parent" pos="Min" offset="977" />
@@ -469,7 +842,17 @@
             <Texture val="Assets/Textures/White.dds" />
             <Color val="255,255,255" />
             <LayerColor val="##StandardBorder" />
-            <Alpha val="100" />
+            <Animation name="Activity">
+                <Event event="OnShown" action="Reset" />
+                <Event event="OnShown" action="Play" />
+                <Controller type="Fade" end="Loop">
+                    <Key type="Curve" time="0" value="48" />
+                    <Key type="Curve" time="0.45" value="48" />
+                    <Key type="Curve" time="0.65" value="248" />
+                    <Key type="Curve" time="0.99" value="48" />
+                    <Key type="Curve" time="1.3" value="48" />
+                </Controller>
+            </Animation>
         </Frame>
         <Frame type="Image" name="Mark146">
             <Anchor side="Left" relative="$parent" pos="Min" offset="146" />
@@ -480,7 +863,17 @@
             <Texture val="Assets/Textures/White.dds" />
             <Color val="255,255,255" />
             <LayerColor val="##StandardBorder" />
-            <Alpha val="80" />
+            <Animation name="Activity">
+                <Event event="OnShown" action="Reset" />
+                <Event event="OnShown" action="Play" />
+                <Controller type="Fade" end="Loop">
+                    <Key type="Curve" time="0" value="48" />
+                    <Key type="Curve" time="0.515" value="48" />
+                    <Key type="Curve" time="0.715" value="248" />
+                    <Key type="Curve" time="1.055" value="48" />
+                    <Key type="Curve" time="1.3" value="48" />
+                </Controller>
+            </Animation>
         </Frame>
         <Frame type="Image" name="Mark965">
             <Anchor side="Left" relative="$parent" pos="Min" offset="965" />
@@ -491,7 +884,17 @@
             <Texture val="Assets/Textures/White.dds" />
             <Color val="255,255,255" />
             <LayerColor val="##StandardBorder" />
-            <Alpha val="80" />
+            <Animation name="Activity">
+                <Event event="OnShown" action="Reset" />
+                <Event event="OnShown" action="Play" />
+                <Controller type="Fade" end="Loop">
+                    <Key type="Curve" time="0" value="48" />
+                    <Key type="Curve" time="0.515" value="48" />
+                    <Key type="Curve" time="0.715" value="248" />
+                    <Key type="Curve" time="1.055" value="48" />
+                    <Key type="Curve" time="1.3" value="48" />
+                </Controller>
+            </Animation>
         </Frame>
         <Frame type="Image" name="Mark158">
             <Anchor side="Left" relative="$parent" pos="Min" offset="158" />
@@ -502,7 +905,17 @@
             <Texture val="Assets/Textures/White.dds" />
             <Color val="255,255,255" />
             <LayerColor val="##StandardBorder" />
-            <Alpha val="60" />
+            <Animation name="Activity">
+                <Event event="OnShown" action="Reset" />
+                <Event event="OnShown" action="Play" />
+                <Controller type="Fade" end="Loop">
+                    <Key type="Curve" time="0" value="48" />
+                    <Key type="Curve" time="0.58" value="48" />
+                    <Key type="Curve" time="0.78" value="248" />
+                    <Key type="Curve" time="1.12" value="48" />
+                    <Key type="Curve" time="1.3" value="48" />
+                </Controller>
+            </Animation>
         </Frame>
         <Frame type="Image" name="Mark953">
             <Anchor side="Left" relative="$parent" pos="Min" offset="953" />
@@ -513,16 +926,17 @@
             <Texture val="Assets/Textures/White.dds" />
             <Color val="255,255,255" />
             <LayerColor val="##StandardBorder" />
-            <Alpha val="60" />
-        </Frame>
-        <Frame type="Image" name="Lens">
-            <Anchor side="Left" relative="$parent" pos="Min" offset="188" />
-            <Anchor side="Top" relative="$parent" pos="Min" offset="13" />
-            <Width val="744" />
-            <Height val="88" />
-            <AcceptsMouse val="false" />
-            <Texture val="@@UI/HelpMenuDialogTitleBorder" />
-            <Alpha val="130" />
+            <Animation name="Activity">
+                <Event event="OnShown" action="Reset" />
+                <Event event="OnShown" action="Play" />
+                <Controller type="Fade" end="Loop">
+                    <Key type="Curve" time="0" value="48" />
+                    <Key type="Curve" time="0.58" value="48" />
+                    <Key type="Curve" time="0.78" value="248" />
+                    <Key type="Curve" time="1.12" value="48" />
+                    <Key type="Curve" time="1.3" value="48" />
+                </Controller>
+            </Animation>
         </Frame>
         <Frame type="Image" name="PanelEdge" template="StandardTemplates/StandardOuterBorderTemplate">
             <Anchor side="Left" relative="$parent" pos="Min" offset="22" />
@@ -596,11 +1010,11 @@
             <Anchor side="Left" relative="$parent" pos="Min" offset="80" />
             <Anchor side="Top" relative="$parent" pos="Min" offset="167" />
             <Width val="960" />
-            <Height val="8" />
+            <Height val="5" />
             <AcceptsMouse val="false" />
             <Texture val="Assets/Textures/White.dds" />
             <Color val="255,255,255" />
-            <Alpha val="66" />
+            <Alpha val="48" />
         </Frame>
         <Frame type="Image" name="Shadow">
             <Anchor side="Left" relative="$parent" pos="Min" offset="80" />
@@ -850,63 +1264,189 @@
     </Frame>
     <Frame type="Frame" name="Report" template="StandardTemplates/StandardLargePanelTemplate">
         <Anchor relative="$parent" />
+        <Frame type="Image" name="ReportWell">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="83" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="100" />
+            <Width val="1114" />
+            <Height val="575" />
+            <AcceptsMouse val="false" />
+            <Texture val="Assets/Textures/White.dds" />
+            <Color val="3,13,19" />
+        </Frame>
         <Frame type="Image" name="ReportBorder" template="StandardTemplates/StandardOuterBorderTemplate">
             <Anchor side="Left" relative="$parent" pos="Min" offset="80" />
             <Anchor side="Top" relative="$parent" pos="Min" offset="96" />
-            <Width val="920" />
+            <Width val="1120" />
             <Height val="586" />
             <AcceptsMouse val="false" />
         </Frame>
         <Frame type="Label" name="ReportTitle">
-            <Anchor side="Left" relative="$parent" pos="Min" offset="115" />
+            <Anchor side="Left" relative="$parent" pos="Min" offset="126" />
             <Anchor side="Top" relative="$parent" pos="Min" offset="105" />
-            <Width val="345" />
-            <Height val="62" />
+            <Width val="460" />
+            <Height val="60" />
             <AcceptsMouse val="false" />
             <Style val="@@HelpMenuDialogTitle" />
             <Text val="RESTORE REPORT" />
         </Frame>
-        <Frame type="Button" name="TabWorld" template="StandardTemplates/StandardButtonTemplate">
-            <Anchor side="Left" relative="$parent" pos="Min" offset="432" />
-            <Anchor side="Top" relative="$parent" pos="Min" offset="104" />
-            <Width val="136" />
-            <Height val="62" />
+        <Frame type="Label" name="ReportHint">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="607" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="106" />
+            <Width val="540" />
+            <Height val="58" />
+            <AcceptsMouse val="false" />
+            <Style val="@@FilePanelDetailsHeading" />
+            <Text val="For bug reports only. No changes to the game." />
+        </Frame>
+        <Frame type="Button" name="TabWorld" template="StandardTemplates/StandardLargePanelMiddleButtonTemplate">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="112" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="162" />
+            <Width val="260" />
+            <Height val="70" />
             <Text val="World" />
+            <Frame type="Image" name="BackgroundImage">
+                <Visible val="false" />
+            </Frame>
+            <Frame type="Image" name="NormalImage">
+                <Anchor side="Left" relative="$parent" pos="Min" offset="0" />
+                <Anchor side="Right" relative="$parent" pos="Max" offset="0" />
+                <Anchor side="Top" relative="$parent" pos="Min" offset="0" />
+                <Height val="70" />
+            </Frame>
+            <Frame type="Image" name="HoverImage">
+                <Anchor side="Left" relative="$parent" pos="Min" offset="0" />
+                <Anchor side="Right" relative="$parent" pos="Max" offset="0" />
+                <Anchor side="Top" relative="$parent" pos="Min" offset="0" />
+                <Height val="70" />
+            </Frame>
+            <Frame type="Frame" name="HitTestFrame">
+                <Anchor side="Left" relative="$parent" pos="Min" offset="10" />
+                <Anchor side="Right" relative="$parent" pos="Max" offset="-10" />
+                <Anchor side="Top" relative="$parent" pos="Min" offset="11" />
+                <Height val="48" />
+            </Frame>
+            <Frame type="Label" name="ButtonLabel">
+                <Anchor side="Left" relative="$parent" pos="Min" offset="16" />
+                <Anchor side="Right" relative="$parent" pos="Max" offset="-16" />
+                <Anchor side="Top" relative="$parent" pos="Min" offset="11" />
+                <Height val="48" />
+            </Frame>
         </Frame>
-        <Frame type="Button" name="TabScenario" template="StandardTemplates/StandardButtonTemplate">
-            <Anchor side="Left" relative="$parent" pos="Min" offset="568" />
-            <Anchor side="Top" relative="$parent" pos="Min" offset="104" />
-            <Width val="136" />
-            <Height val="62" />
+        <Frame type="Button" name="TabScenario" template="StandardTemplates/StandardLargePanelMiddleButtonTemplate">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="377" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="162" />
+            <Width val="260" />
+            <Height val="70" />
             <Text val="Scenario" />
+            <Frame type="Image" name="BackgroundImage">
+                <Visible val="false" />
+            </Frame>
+            <Frame type="Image" name="NormalImage">
+                <Anchor side="Left" relative="$parent" pos="Min" offset="0" />
+                <Anchor side="Right" relative="$parent" pos="Max" offset="0" />
+                <Anchor side="Top" relative="$parent" pos="Min" offset="0" />
+                <Height val="70" />
+            </Frame>
+            <Frame type="Image" name="HoverImage">
+                <Anchor side="Left" relative="$parent" pos="Min" offset="0" />
+                <Anchor side="Right" relative="$parent" pos="Max" offset="0" />
+                <Anchor side="Top" relative="$parent" pos="Min" offset="0" />
+                <Height val="70" />
+            </Frame>
+            <Frame type="Frame" name="HitTestFrame">
+                <Anchor side="Left" relative="$parent" pos="Min" offset="10" />
+                <Anchor side="Right" relative="$parent" pos="Max" offset="-10" />
+                <Anchor side="Top" relative="$parent" pos="Min" offset="11" />
+                <Height val="48" />
+            </Frame>
+            <Frame type="Label" name="ButtonLabel">
+                <Anchor side="Left" relative="$parent" pos="Min" offset="16" />
+                <Anchor side="Right" relative="$parent" pos="Max" offset="-16" />
+                <Anchor side="Top" relative="$parent" pos="Min" offset="11" />
+                <Height val="48" />
+            </Frame>
         </Frame>
-        <Frame type="Button" name="TabLog" template="StandardTemplates/StandardButtonTemplate">
-            <Anchor side="Left" relative="$parent" pos="Min" offset="704" />
-            <Anchor side="Top" relative="$parent" pos="Min" offset="104" />
-            <Width val="136" />
-            <Height val="62" />
+        <Frame type="Button" name="TabLog" template="StandardTemplates/StandardLargePanelMiddleButtonTemplate">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="642" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="162" />
+            <Width val="260" />
+            <Height val="70" />
             <Text val="Log" />
+            <Frame type="Image" name="BackgroundImage">
+                <Visible val="false" />
+            </Frame>
+            <Frame type="Image" name="NormalImage">
+                <Anchor side="Left" relative="$parent" pos="Min" offset="0" />
+                <Anchor side="Right" relative="$parent" pos="Max" offset="0" />
+                <Anchor side="Top" relative="$parent" pos="Min" offset="0" />
+                <Height val="70" />
+            </Frame>
+            <Frame type="Image" name="HoverImage">
+                <Anchor side="Left" relative="$parent" pos="Min" offset="0" />
+                <Anchor side="Right" relative="$parent" pos="Max" offset="0" />
+                <Anchor side="Top" relative="$parent" pos="Min" offset="0" />
+                <Height val="70" />
+            </Frame>
+            <Frame type="Frame" name="HitTestFrame">
+                <Anchor side="Left" relative="$parent" pos="Min" offset="10" />
+                <Anchor side="Right" relative="$parent" pos="Max" offset="-10" />
+                <Anchor side="Top" relative="$parent" pos="Min" offset="11" />
+                <Height val="48" />
+            </Frame>
+            <Frame type="Label" name="ButtonLabel">
+                <Anchor side="Left" relative="$parent" pos="Min" offset="16" />
+                <Anchor side="Right" relative="$parent" pos="Max" offset="-16" />
+                <Anchor side="Top" relative="$parent" pos="Min" offset="11" />
+                <Height val="48" />
+            </Frame>
         </Frame>
-        <Frame type="Button" name="TabVerify" template="StandardTemplates/StandardButtonTemplate">
-            <Anchor side="Left" relative="$parent" pos="Min" offset="840" />
-            <Anchor side="Top" relative="$parent" pos="Min" offset="104" />
-            <Width val="136" />
-            <Height val="62" />
+        <Frame type="Button" name="TabVerify" template="StandardTemplates/StandardLargePanelMiddleButtonTemplate">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="907" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="162" />
+            <Width val="260" />
+            <Height val="70" />
             <Text val="Verify" />
+            <Frame type="Image" name="BackgroundImage">
+                <Visible val="false" />
+            </Frame>
+            <Frame type="Image" name="NormalImage">
+                <Anchor side="Left" relative="$parent" pos="Min" offset="0" />
+                <Anchor side="Right" relative="$parent" pos="Max" offset="0" />
+                <Anchor side="Top" relative="$parent" pos="Min" offset="0" />
+                <Height val="70" />
+            </Frame>
+            <Frame type="Image" name="HoverImage">
+                <Anchor side="Left" relative="$parent" pos="Min" offset="0" />
+                <Anchor side="Right" relative="$parent" pos="Max" offset="0" />
+                <Anchor side="Top" relative="$parent" pos="Min" offset="0" />
+                <Height val="70" />
+            </Frame>
+            <Frame type="Frame" name="HitTestFrame">
+                <Anchor side="Left" relative="$parent" pos="Min" offset="10" />
+                <Anchor side="Right" relative="$parent" pos="Max" offset="-10" />
+                <Anchor side="Top" relative="$parent" pos="Min" offset="11" />
+                <Height val="48" />
+            </Frame>
+            <Frame type="Label" name="ButtonLabel">
+                <Anchor side="Left" relative="$parent" pos="Min" offset="16" />
+                <Anchor side="Right" relative="$parent" pos="Max" offset="-16" />
+                <Anchor side="Top" relative="$parent" pos="Min" offset="11" />
+                <Height val="48" />
+            </Frame>
         </Frame>
         <Frame type="Label" name="ReportBody">
-            <Anchor side="Left" relative="$parent" pos="Min" offset="125" />
-            <Anchor side="Top" relative="$parent" pos="Min" offset="177" />
-            <Width val="820" />
-            <Height val="354" />
+            <Anchor side="Left" relative="$parent" pos="Min" offset="140" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="239" />
+            <Width val="998" />
+            <Height val="304" />
             <AcceptsMouse val="false" />
-            <Style val="@@FilePanelDetailsName" />
+            <Style val="@@FilePanelDetailsValue" />
         </Frame>
         <Frame type="Label" name="ReportTotals">
-            <Anchor side="Left" relative="$parent" pos="Min" offset="125" />
-            <Anchor side="Top" relative="$parent" pos="Min" offset="542" />
-            <Width val="830" />
-            <Height val="122" />
+            <Anchor side="Left" relative="$parent" pos="Min" offset="140" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="548" />
+            <Width val="998" />
+            <Height val="114" />
             <AcceptsMouse val="false" />
             <Style val="@@FilePanelDetailsHeading" />
         </Frame>

@@ -1,0 +1,80 @@
+
+int uwEpoch;
+int uwPauseSerial;
+// A native Wait can expire under the curtain. Recheck its deadline on wake.
+bool UMSW_Freeze(bool testConds,bool runActions) {
+    if (runActions) { uwPauseSerial+=1; }
+    return true;
+}
+int uwOverflow;
+int[129] uwOwner;
+int[129] uwStep;
+fixed[129] uwDeadline;
+bool[129] uwPending;
+trigger[129] uwTrigger;
+int[129] uwSerial;
+int uwRestored;
+int uwStarted;
+
+// Match a restored invocation to one pending frame of this trigger.
+int UMSW_Claim(int owner) {
+    int i=1;
+    while (i<=128) {
+        if (uwPending[i] && uwOwner[i]==owner) {
+            uwPending[i]=false;
+            uwStarted+=1;
+            return i;
+        }
+        i+=1;
+    }
+    return 0;
+}
+
+// A map can stop a trigger while it is sleeping.
+bool UMSW_Alive(int i) {
+    if (uwOwner[i]==0) { return false; }
+    if (!uwPending[i] && TriggerActiveCount(uwTrigger[i])==0) { uwOwner[i]=0; return false; }
+    return true;
+}
+
+// Keep simultaneous invocations separate, even at the same wait site.
+int UMSW_Park(int owner,int step,fixed delay,trigger original) {
+    int i=1;
+    while (i<=128 && UMSW_Alive(i)) { i+=1; }
+    if (i>128) { uwOverflow+=1; return 0; }
+    uwSerial[i]+=1;
+    uwTrigger[i]=original;
+    uwOwner[i]=owner;
+    uwStep[i]=step;
+    uwDeadline[i]=GameGetMissionTime()+delay;
+    return i;
+}
+
+// A stopped film may release a waiter during a restore. Check its generation first.
+bool UMSW_EndBlock(int i,int epoch) {
+    while (epoch==uwEpoch && (UMSX_Held() || UMS_IsLoading() || UMS_IsSaving())) { Wait(0.0625,c_timeReal); }
+    if (epoch!=uwEpoch) { return false; }
+    uwOwner[i]=0;
+    return true;
+}
+
+// Old threads must never release a slot now used by a loaded checkpoint.
+bool UMSW_Sleep(int i,fixed delay) {
+    int epoch=uwEpoch;
+    int serial=uwSerial[i];
+    int generation=uwPauseSerial;
+    fixed remaining=delay;
+    while (true) {
+        Wait(remaining,c_timeGame);
+        while (epoch==uwEpoch && UMSX_Held()) { Wait(0.0625,c_timeReal); }
+        if (epoch!=uwEpoch || serial!=uwSerial[i]) { return false; }
+        if (i==0 || generation==uwPauseSerial) { break; }
+        generation=uwPauseSerial;
+        remaining=uwDeadline[i]-GameGetMissionTime();
+        if (remaining<=0.0) { break; }
+    }
+    while (epoch==uwEpoch && (UMSX_Held() || UMS_IsLoading() || UMS_IsSaving())) { Wait(0.0625,c_timeReal); }
+    if (epoch!=uwEpoch || serial!=uwSerial[i]) { return false; }
+    uwOwner[i]=0;
+    return true;
+}

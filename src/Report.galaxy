@@ -72,10 +72,8 @@ bool ums_measured;
 bool ums_integrity;
 // Format a measured count without inventing unknown totals.
 string ums_rowText(string title,int ok,int total) {
-    string shade="70E5B1";
-    if (total==0) { return "<c val=899AAA>"+title+"    —</c><n/>"; }
-    if (ok<total) { shade="FF8068"; }
-    return "<c val="+shade+">"+title+"    "+ums_num(ok)+" / "+ums_num(total)+"</c><n/>";
+    if (total==0) { return title+"    —<n/>"; }
+    return title+"    "+ums_num(ok)+" / "+ums_num(total)+"<n/>";
 }
 // Verify restored objects and record report counters.
 void ums_measure(int n) {
@@ -122,8 +120,8 @@ string ums_comparison() {
     s+=ums_rowText("Behavior stacks",ums_buffOK,ums_buffs);
     s+=ums_rowText("Production",ums_jobMatches,ums_jobs);
     s+=ums_rowText("Timers",ums_timerOK,ums_timerCount);
-    s+="<c val=F5C96D>Orders accepted   "+ums_num(ums_issued)+" / "+ums_num(ums_orders);
-    s+="<n/>Dialogs applied   "+ums_num(ums_panelsApplied)+"    Controls   "+ums_num(ums_controlsApplied)+"</c>";
+    s+="Orders accepted   "+ums_num(ums_issued)+" / "+ums_num(ums_orders);
+    s+="<n/>Dialogs applied   "+ums_num(ums_panelsApplied)+"    Controls   "+ums_num(ums_controlsApplied)+"";
     if (DataTableValueExists(true,"UMS.VisualReport")) { s+="<n/>"+DataTableGetString(true,"UMS.VisualReport"); }
     return s;
 }
@@ -156,13 +154,13 @@ void ums_showReport(int p,bool details) {
     string t;
     ums_details[p]=details;
     if (!ums_measured) {
-        s="<c val=9BAFC3>No completed restore yet.</c><n/><n/>Choose a checkpoint, then open this report after loading.";
+        s="No completed restore yet.<n/><n/>Choose a checkpoint, then open this report after loading.";
         t="Only the last completed restore is measured.";
     }
     else {
         s=ums_rowText("Units",ums_actual[0],ums_expected[0])+ums_rowText("Buildings",ums_actual[1],ums_expected[1])+ums_rowText("Passengers",ums_actual[2],ums_expected[2])+ums_rowText("Inventory",ums_actual[3],ums_expected[3]);
         s+=ums_rowText("Ability costs",ums_verified,ums_abilities)+ums_rowText("Production slots",ums_jobMatches,ums_jobs)+ums_rowText("Timers",ums_timerOK,ums_timerCount)+ums_rowText("Objectives",ums_goalOK,ums_goalCount);
-        s+="<c val=F5C96D>Missiles relaunched    "+ums_num(ums_launched)+" / "+ums_num(ums_lastFlights)+"<n/>Decorations applied    "+ums_num(ums_decorDone)+"</c>";
+        s+="Missiles relaunched    "+ums_num(ums_launched)+" / "+ums_num(ums_lastFlights)+"<n/>Decorations applied    "+ums_num(ums_decorDone)+"";
         t="Reused   "+ums_num(ums_reused)+"      Recreated   "+ums_num(ums_created)+"      Scenario   PARTIAL";
         if (details) {
             s="Observed data table entries    "+ums_num(ums_lastTable)+"<n/>Unsupported entries    "+ums_num(ums_lastSkipped)+"<n/>Production commands issued    "+ums_num(ums_attempted)+"<n/>Shared slots    "+ums_num(ums_lastShared)+"    Copies skipped    "+ums_num(ums_lastSkippedCopies)+"<n/>Save    "+FixedToString(ums_saveSeconds,2)+" s      Load    "+FixedToString(ums_loadSeconds,2)+" s<n/>Load excludes voting time.";
@@ -171,7 +169,7 @@ void ums_showReport(int p,bool details) {
             s+="<n/>Private AI and unmanaged waits may continue.";
         }
     }
-    DialogControlSetVisible(ums_reportMore,pg,ums_tab[p]==0);
+    DialogControlSetVisible(ums_reportMore,pg,ums_tab[p]==0 || ums_tab[p]==1);
     if (ums_tab[p]==1) {
         s="Phase    "+UMS_GetMissionPhase()+"<n/>Managed values    "+ums_num(ums_fieldCount)+"<n/>Random draws    "+ums_num(ums_readNumber("draws"));
         if (ums_measured) {
@@ -186,11 +184,11 @@ void ums_showReport(int p,bool details) {
             s+="<n/>Scenes restarted    "+ums_num(ums_restarted);
             s+="<n/>Unmatched records    "+ums_num(ums_unknown)+"     Execution risks    "+ums_num(ums_conflicts);
         }
-        t="<c val=FFCC66>Partial coverage. Existing threads may still run.</c><n/>Private globals, native waits, random state and AI are unverified.";
+        t="Partial coverage. Existing threads may still run.<n/>Private globals, native waits, random state and AI are unverified.";
     }
     if (ums_tab[p]==2) {
         s="";
-        while (line<=9 && line<=ums_logCount) { s+=UMS_GetScenarioLog(line)+"<n/>"; line+=1; }
+        while (line<=7 && line<=ums_logCount) { s+=UMS_GetScenarioLog(line)+"<n/>"; line+=1; }
         t="Newest events first. Each checkpoint stores up to 24 events.";
     }
     if (ums_tab[p]==3 && ums_measured) {
@@ -213,13 +211,14 @@ void ums_showReport(int p,bool details) {
         s+="<n/>Missing unit references   "+ums_num(ums_badReferences);
         t="Applied commands lack readback. Scene cursors are estimated.";
     }
-    if (ums_integrity) { t+="<n/><c val=70E5B1>Checkpoint checksum passed</c>"; }
-    if (ums_lastRecovery!="") { t+="<n/><c val=FF8068>"+ums_lastRecovery+"</c>"; }
+    if (ums_integrity) { t+="<n/>Checkpoint checksum passed"; }
+    if (ums_lastRecovery!="") { t+="<n/>"+ums_lastRecovery+""; }
     ums_caption(ums_reportBody,pg,StringToText(s));
     ums_caption(ums_reportTotals,pg,StringToText(t));
     if (details) { ums_caption(ums_reportMore,pg,StringToText("Summary")); }
     else { ums_caption(ums_reportMore,pg,StringToText("Details")); }
     DialogControlSetEnabled(ums_reportMore,pg,ums_measured);
+    DialogSetVisible(ums_dialog,pg,false);
     DialogSetVisible(ums_report,pg,true);
 }
 // Show the last restore report to the team.

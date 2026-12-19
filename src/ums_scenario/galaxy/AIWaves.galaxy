@@ -1,0 +1,137 @@
+
+// Walk each computer's units once and store each wave only once.
+void UMSA_CaptureWaves(int player,string prefix) {
+    unitgroup pool=UnitGroup(null,player,RegionEntireMap(),UnitFilter(0,0,0,0),0);
+    unitgroup seen=UnitGroupEmpty();
+    unitgroup members;
+    unit u;
+    wave w;
+    point goal;
+    string key;
+    int i=UnitGroupCount(pool,c_unitCountAll);
+    int count=0;
+    int main=AIGetMainTown(player);
+    if (main>=0 && main<c_townMax && AIGetTownState(player,main)==c_townStateEstablished) {
+        UMS_SaveInt(prefix+"town",main+1);
+        UMS_SavePoint(prefix+"home",AIGetTownLocation(player,main));
+    }
+    while (i>0) {
+        u=UnitGroupUnit(pool,i);
+        if (u!=null && UnitIsAlive(u) && !UnitGroupHasUnit(seen,u)) {
+            w=AIUnitGetWave(u);
+            if (w!=null) {
+                members=AIWaveGetUnits(w);
+                if (members!=null && UnitGroupCount(members,c_unitCountAll)>0) {
+                    UnitGroupAddUnitGroup(seen,members);
+                    count+=1;
+                    key=prefix+IntToString(count);
+                    UMS_SaveGroup(key,members);
+                    UMS_SaveInt(key+"size",UnitGroupCount(members,c_unitCountAll));
+                    UMS_SaveInt(key+"state",AIWaveState(w));
+                    goal=AIWaveGoal(w);
+                    if (goal!=null) { UMS_SavePoint(key+"goal",goal); }
+                }
+            }
+        }
+        i-=1;
+        if (i>0 && i%128==0) { Wait(0.0625,c_timeReal); }
+    }
+    UMS_SaveInt(prefix+"n",count);
+}
+
+// Confirm that all surviving members agree on a single, uncontaminated live wave.
+// A missing or ambiguous cohort keeps its restored unit orders.
+bool UMSA_Rejoin(int player,string key,bool allowOrders) {
+    unitgroup saved=UMS_LoadGroup(key);
+    unitgroup current;
+    unit u;
+    wave w=null;
+    wave other;
+    int i=UnitGroupCount(saved,c_unitCountAll);
+    int state=UMS_LoadInt(key+"state");
+    point goal;
+    point now;
+    if (i<=0 || i!=UMS_LoadInt(key+"size")) { return false; }
+    if (state!=c_waveStateAttack && state!=c_waveStateDefend) { return false; }
+    goal=UMS_LoadPoint(key+"goal");
+    if (goal==null) { return false; }
+    while (i>0) {
+        u=UnitGroupUnit(saved,i);
+        if (u==null || !UnitIsAlive(u) || UnitGetOwner(u)!=player) { return false; }
+        other=AIUnitGetWave(u);
+        if (other!=null) {
+            if (w!=null && w!=other) { return false; }
+            w=other;
+        }
+        else if (!allowOrders || AIIsNotUsableInWaves(u)) { return false; }
+        i-=1;
+    }
+    if (w==null) { return false; }
+    current=AIWaveGetUnits(w);
+    if (current==null) { return false; }
+    i=UnitGroupCount(current,c_unitCountAll);
+    while (i>0) {
+        if (!UnitGroupHasUnit(saved,UnitGroupUnit(current,i))) { return false; }
+        i-=1;
+    }
+    i=UnitGroupCount(saved,c_unitCountAll);
+    while (i>0) {
+        u=UnitGroupUnit(saved,i);
+        if (AIUnitGetWave(u)==null) { AIWaveAddUnit(w,u); }
+        if (AIUnitGetWave(u)!=w) { return false; }
+        i-=1;
+    }
+    // Preserve native targets when the live order already agrees.
+    now=AIWaveGoal(w);
+    if (AIWaveState(w)==state && now!=null && DistanceBetweenPoints(now,goal)<=0.25) { return true; }
+    if (!allowOrders) { return false; }
+    AIWaveSetType(w,state,AIWaveTargetPoint(goal));
+    now=AIWaveGoal(w);
+    return AIWaveState(w)==state && now!=null && DistanceBetweenPoints(now,goal)<=0.25;
+}
+
+// Reopen a recorded campaign controller once, without rerunning the map initializer.
+void UMSA_Waves(bool save) {
+    int p=1;
+    int main;
+    int count;
+    int checked=0;
+    int total=0;
+    int computers=0;
+    int matched=0;
+    bool allowOrders=UMS_GetRestoreMode()>0;
+    point home;
+    string prefix;
+    while (p<c_maxPlayers) {
+        prefix="AI21_"+IntToString(p)+"_";
+        if (save && PlayerType(p)==c_playerTypeComputer && PlayerStatus(p)==c_playerStatusActive && AIIsCampaign(p)) {
+            UMS_SaveBool(prefix+"on",true);
+            UMSA_CaptureWaves(p,prefix);
+        }
+        else if (!save && UMS_LoadBool(prefix+"on")) {
+            computers+=1;
+            count=UMS_LoadInt(prefix+"n");
+            total+=count;
+            if (PlayerType(p)==c_playerTypeComputer && PlayerStatus(p)==c_playerStatusActive) {
+                if (allowOrders && !AIIsCampaign(p)) { AICampaignStart(p); }
+                if (AIIsCampaign(p)) {
+                    matched+=1;
+                    main=UMS_LoadInt(prefix+"town")-1;
+                    if (allowOrders && main>=0 && main<c_townMax && AIGetTownState(p,main)==c_townStateEstablished && AIGetMainTown(p)!=main) {
+                        home=UMS_LoadPoint(prefix+"home");
+                        if (home!=null && DistanceBetweenPoints(home,AIGetTownLocation(p,main))<=0.25) { AISetMainTown(p,main); }
+                    }
+                    while (count>0 && count<=16384) {
+                        if (UMSA_Rejoin(p,prefix+IntToString(count),allowOrders)) { checked+=1; }
+                        count-=1;
+                        if (count>0 && count%16==0) { Wait(0.0625,c_timeReal); }
+                    }
+                }
+            }
+        }
+        p+=1;
+    }
+    if (!save) {
+        DataTableSetString(true,"UMS.AIReport","Campaign AI   "+IntToString(matched)+" / "+IntToString(computers)+"    Wave goals   "+IntToString(checked)+" / "+IntToString(total));
+    }
+}

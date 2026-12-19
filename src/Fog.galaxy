@@ -41,7 +41,8 @@ bool ums_tick(bool testConds,bool runActions) {
     int j;
     int m;
     int p=ums_reader;
-    if (!runActions || !ums_track || ums_chunks==0 || ums_busy || !UMS_IsOpen()) { return true; }
+    if (runActions && ums_customClock && !ums_busy) { UMSX_ShowClock(FixedToInt(UMS_GetMissionTime())); }
+    if (!runActions || ums_holdActive || !ums_track || ums_chunks==0 || ums_busy || !UMS_IsOpen()) { return true; }
     while (budget>0 && p<c_maxPlayers) {
         if (!ums_human(p)) { p+=1; ums_cursor=0; }
         else {

@@ -37,7 +37,7 @@ console.log('PASS isolated file pairs and escaped 0X map IDs');
 const base='Marine 1 4 5 0 0 0 45 0 0 0 0 0 0 0 -1 45 0 0';
 const detail='39 0 0 0 0 0 0 0';
 // Exercise the real record packer, independent of SC2's disk and network limits.
-for(const n of [500,1000,2000,4000]){
+for(const n of [500,1000,2000,4000,9000]){
  api.ums_size=n;
  api.ums_sec='stress'+n; db[api.ums_sec]={};
  for(let i=1;i<=n;i++)api.ums_packUnit(String(i),base+'|'+i+' Marine_1_4 5|'+detail+'|0|0');

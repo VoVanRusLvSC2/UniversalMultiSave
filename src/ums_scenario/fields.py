@@ -1,0 +1,450 @@
+"""Generate typed checkpoint readers, writers and UI bindings."""
+
+import hashlib
+import re
+
+from .films import CINEMA
+from .presentation import binding_key
+from .source import (
+    LIVE,
+    PARTIAL,
+    PATH,
+    TYPES,
+    UI,
+    arguments,
+    clean,
+    discover,
+    fields,
+    read,
+    shape,
+    symbol,
+)
+from .templates import Lifecycle, galaxy
+
+# Only maps already using campaign AI need the campaign natives.
+AI_STATE = galaxy("AIOptions")
+
+# Wave membership is stored through UMS unit references. Never save a wave handle.
+AI_WAVES = galaxy("AIWaves")
+
+
+def layout_recipes(source):
+    """Recognize immutable XML paths only. Never create a missing stock panel."""
+    candidates = {}
+    pattern = (
+        r"\bDialogControlHookupStandard\(\s*(c_triggerControlType\w+)\s*,\s*"
+        r'("[a-zA-Z0-9_/$.:@ -]+")\s*\);\s*(gv_\w+(?:\.\w+)*)\s*=\s*DialogControlLastCreated\(\);'
+    )
+    mask = clean(source)
+    for m in re.finditer(pattern, source):
+        if not mask.startswith("DialogControlHookupStandard", m.start()):
+            continue
+        candidates.setdefault(m[3], set()).add((m[1], m[2]))
+    return {path: next(iter(keys)) for path, keys in candidates.items() if len(keys) == 1}
+
+
+def named_variables(source, root):
+    """Distinguish a real multiword GUI label from a random 16-letter symbol."""
+    ids = {node.get("Id") for node in root.findall("Element[@Type='Variable']")}
+    labels = {}
+    for path in source.glob("*.SC2Data/LocalizedData/TriggerStrings.txt"):
+        for line in read(path).splitlines():
+            match = re.fullmatch(
+                r"Variable/Name/([0-9A-Fa-f]{8})=([A-Za-z]+(?: +[A-Za-z]+)+)", line
+            )
+            if match and match[1] in ids:
+                key = match[2].replace(" ", "").lower()
+                if len(key) == 16:
+                    labels.setdefault(key, set()).add(match[1])
+    return {name for name, ids in labels.items() if len(ids) == 1}
+
+
+def generate(
+    source,
+    dialogs,
+    controls,
+    reference=None,
+    cinema=False,
+    expanded=False,
+    named=(),
+    lifecycle=None,
+):
+    """Emit only bindings recognized in this map and list every skipped field."""
+    code = clean(source)
+    if re.search(r"\bUMS_(?:BindScenario|AutoBind)\s*\(", code):
+        raise ValueError("Start from the clean map, without prior bindings.")
+    frames = layout_recipes(source) if expanded else {}
+    windows = window_templates(source) if expanded else {}
+    builders = dialog_templates(source) if expanded else {}
+    hints = discover(code)
+    # A positive id may still name a destroyed object. Never probe such ids.
+    destroyed = {
+        shape(path)
+        for path in re.findall(
+            r"\b(?:TimerWindow|Ping|Objective)Destroy\s*\(\s*(" + PATH + r")\s*\)", code
+        )
+    }
+    # Only own objective variables with a direct factory assignment and a clearable lifetime.
+    goals = {
+        shape(v)
+        for v in re.findall(r"(?m)^\s*(" + PATH + r")\s*=\s*ObjectiveLastCreated\(\);", code)
+    }
+    destroyed_all = set(re.findall(r"\b(TimerWindow|Ping|Objective)DestroyAll\s*\(", code))
+    other = None
+    if reference is not None:
+        other = {p: (t, a) for p, t, a in fields(clean(reference))}
+    manual = {symbol(x): "Dialog" for x in dialogs}
+    manual.update({symbol(x): "Control" for x in controls})
+    report = ["Mode\tType\tField\tReason"]
+    rows = []
+    for path, t, loops in fields(code):
+        if path.lower().startswith("gt_ums"):
+            continue
+        # Independent exports take precedence over a display-name match.
+        anonymous = any(
+            kind == "gt" or name not in named
+            for kind, name in re.findall(r"\b(gv|lv|gt)_([a-z]{16})\b", path)
+        )
+        if (other is not None and other.get(path) != (t, loops)) or (other is None and anonymous):
+            report.append(f"Unstable\t{t}\t{path}\tDeclaration changed or name is unstable")
+            continue
+        if t == "int":
+            t = hints.get(shape(path), t)
+            for name in list(manual):
+                if shape(name) == shape(path):
+                    t = manual.pop(name)
+        managed = expanded and t == "Objective" and shape(path) in goals and t not in destroyed_all
+        if (
+            not managed
+            and t in {"Ping", "TimerWindow", "Objective"}
+            and (shape(path) in destroyed or t in destroyed_all)
+            and not (t == "TimerWindow" and windows.get(shape(path)) and t not in destroyed_all)
+        ):
+            report.append(f"Unsupported\t{t}\t{path}\tUnsafeLifetime: the map destroys this handle")
+            continue
+        if t in UI and re.search(
+            r"\bDialog(?:Control)?Destroy(?:All)?\s*\(\s*(?:gv_|EventDialogControl|DialogLastCreated|\))",
+            code,
+        ):
+            report.append(f"Unsupported\t{t}\t{path}\tUnsafeLifetime: the map destroys UI handles")
+            continue
+        if managed:
+            mode, reason = (
+                "Supported",
+                "Managed objective with text, state, visibility and lifetime",
+            )
+        elif t == "revealer":
+            mode, reason = "Unsupported", PARTIAL[t]
+        elif t in PARTIAL:
+            mode, reason = "Partial", PARTIAL[t]
+        elif t in TYPES or t == "playergroup":
+            mode, reason = "Supported", "Typed checkpoint value"
+        elif t == "Cutscene" and cinema:
+            mode, reason = "Partial", "Tracked scene slot, estimated cursor or named bookmark"
+        else:
+            mode, reason = "Unsupported", "No safe value decoder or live handle binding"
+        if expanded and t == "timer":
+            reason = "Observed start, clock and period. Unobserved timers retain pause only."
+        if t == "TimerWindow" and windows.get(shape(path)):
+            reason = "Generated builder and per-player visibility"
+        if t == "Dialog" and path in builders:
+            reason = "UI-only builder and live controls"
+        report.append(f"{mode}\t{t}\t{path}\t{reason}")
+        rows.append((path, t, loops))
+    if manual:
+        raise ValueError("Unknown integer handle: " + next(iter(manual)))
+
+    def slots(loops):
+        count = 1
+        for _, size in loops:
+            count *= int(size)
+        return count
+
+    if sum(slots(a) for _, t, a in rows if t == "trigger") > 512:
+        raise ValueError("More than 512 trigger registrations.")
+    schema = hashlib.sha256(repr(rows).encode()).hexdigest()[:16]
+    lines = []
+    ai = bool(
+        re.search(
+            r"\b(?:AICampaignStart|AISetDifficulty|AISetAPM|AIAttackWaveSend|AIWaveSend)\s*\(", code
+        )
+    )
+    if ai:
+        lines.append(AI_STATE + AI_WAVES)
+        report.append("CampaignAI\t36\tPublic options on active campaign computers")
+    if cinema:
+        lines.append(CINEMA)
+    if expanded:
+        for path, body in builders.items():
+            lines.append(
+                "// Rebuild the window without replaying scenario actions.\nvoid UMSX_UI"
+                + binding_key(path, "Dialog")
+                + "() {"
+                + body
+                + "\n}"
+            )
+    for action in (
+        ["Refresh", "Save", "Restore", "Prepare"] if expanded else ["Refresh", "Save", "Restore"]
+    ):
+        save = action == "Save"
+        lines += [
+            "// "
+            + {
+                "Refresh": "Refresh handles created by late map events.",
+                "Save": "Write supported map globals.",
+                "Restore": "Apply values after world objects exist.",
+                "Prepare": "Bind new live handles before applying the snapshot.",
+            }[action],
+            "void UMS_Auto" + action + "() {",
+            "    string k;",
+            "    int p;",
+            "    int mask;",
+        ]
+        lines += [f"    int i{i};" for i in range(max((len(a) for _, _, a in rows), default=0))]
+        if action == "Save":
+            lines.append(f'    UMS_SaveString("Bindings19","{schema}");')
+        if action == "Restore":
+            lines.append(
+                f'    if (UMS_LoadString("Bindings19")!="{schema}") {{ DataTableSetString(true,"UMS.FieldReport","Bindings missing or changed. Map variables untouched."); return; }}'
+            )
+        if cinema and action in ("Save", "Restore"):
+            lines.append("    UMS_Film" + action + "();")
+        if ai and action in ("Save", "Restore"):
+            lines.append("    UMSA_Waves(" + str(save).lower() + ");")
+            lines.append("    UMSA_Options(" + str(save).lower() + ");")
+        ordered = (
+            sorted(rows, key=lambda field: field[1] == "Control") if action == "Prepare" else rows
+        )
+        for path, t, loops in ordered:
+            if action == "Prepare" and t not in ("timer", "TimerWindow", "Dialog", "Control"):
+                continue
+            if action == "Refresh":
+                if t not in UI | {"trigger"}:
+                    continue
+            elif expanded and (
+                t == "Dialog"
+                and action in ("Save", "Prepare")
+                or t == "Control"
+                and action in ("Save", "Prepare")
+            ):
+                pass
+            elif (
+                t not in TYPES
+                and t not in LIVE
+                and t not in {"Objective", "playergroup", "timer", "text"}
+                and not (cinema and t == "Cutscene")
+            ):
+                continue
+            key = "A" + hashlib.sha256((path + t).encode()).hexdigest()[:16]
+            pad = "    "
+            for i, size in loops:
+                lines += [pad + i + "=0;", pad + f"while ({i}<{size}) {{"]
+                pad += "    "
+            v = path
+            lines.append(
+                pad
+                + 'k="'
+                + key
+                + '"'
+                + "".join('+"_"+IntToString(' + i + ")" for i, _ in loops)
+                + ";"
+            )
+            if expanded and action == "Prepare":
+                if t == "Control":
+                    stmt = f"if ({v}>0) {{ UMSX_Control(k,{v},false); }}"
+                    if path in frames:
+                        kind, layout = frames[path]
+                        stmt = (
+                            f'if ({v}<=0 && UMS_LoadBool(k+"Live")) {{ {v}=UMSX_DialogControlHookupStandard({kind},{layout}); }} '
+                            + stmt
+                        )
+                        report.append(f"LayoutBinding\t{kind}\t{path}\t{layout}")
+                elif t == "timer":
+                    stmt = f"UMSX_Timer(k,{v},false);"
+                elif t == "Dialog" and path in builders:
+                    stmt = f'if (UMS_LoadBool(k+"Live") && {v}<=0) {{ UMSX_UI{key}(); }}'
+                elif t == "TimerWindow" and windows.get(shape(path)):
+                    stmt = f'if (UMS_LoadBool(k+"Live") && {v}<=0) {{ {windows[shape(path)]} }}'
+                else:
+                    stmt = ""
+                if t in ("Dialog", "TimerWindow"):
+                    hide = "DialogSetVisible" if t == "Dialog" else "TimerWindowShow"
+                    stmt += f' if (!UMS_LoadBool(k+"Live") && {v}>0) {{ {hide}({v},PlayerGroupAll(),false); }}'
+            elif expanded and t == "Control" and action in ("Save", "Restore"):
+                # List contents must exist before the ordinary selection pass.
+                # Prepare has already replayed the writes. Do not clear the selection again.
+                stmt = f"if ({v}>0) {{ UMSX_Control(k,{v},true); }}" if save else ""
+                if save and path in frames:
+                    stmt = f'UMS_SaveBool(k+"Live",{v}>0); ' + stmt
+            elif expanded and save and t == "Dialog":
+                stmt = f'UMS_SaveBool(k+"Live",{v}>0);'
+            elif t in UI:
+                stmt = f"if ({v}>0) {{ UMS_Register{t}(k,{v}); }}"
+            elif t == "trigger":
+                stmt = f"if ({v}!=null) {{ UMS_RegisterTrigger(k,{v}); }}"
+            elif t == "Cutscene":
+                stmt = (
+                    f"UMS_SaveInt(k,UMS_FilmSlot({v}));"
+                    if save
+                    else f"if (UMS_LoadInt(k)!=0) {{ {v}=UMS_FilmHandle(UMS_LoadInt(k)); }}"
+                )
+            elif expanded and t == "TimerWindow":
+                if save:
+                    stmt = f'UMS_SaveBool(k+"Live",{v}>0); if ({v}>0) {{ UMS_WindowState(k,{v},true); }}'
+                else:
+                    # TimerWindowLastCreated is process-local. Always target the restored
+                    # field, including when reusing an existing window after a rewind.
+                    recipe = windows.get(shape(path))
+                    skin = ""
+                    if recipe:
+                        match = re.fullmatch(
+                            r"TimerWindowCreate\((.*?)\); .*? = TimerWindowLastCreated\(\);(.*)",
+                            recipe,
+                        )
+                        if match:
+                            owner = arguments(match[1])[0]
+                            skin = f"TimerWindowSetTimer({v},{owner});" + match[2].replace(
+                                "TimerWindowLastCreated()", v
+                            )
+                    stmt = f'if ({v}>0 && UMS_LoadBool(k+"Live")) {{ UMS_WindowState(k,{v},false); {skin} }}'
+            elif t in LIVE:
+                stmt = f"UMS_{LIVE[t]}(k,{v},{str(save).lower()});"
+            elif t == "timer":
+                stmt = (
+                    f"if ({v}!=null) {{ UMS_SaveBool(k,TimerIsPaused({v})); UMS_SaveInt(k,1); }}"
+                    if save
+                    else f"if ({v}!=null && UMS_LoadInt(k)==1) {{ TimerPause({v},UMS_LoadBool(k)); }}"
+                )
+                # An idle timer can be running in the newer timeline. Never resume that interval.
+                if expanded and save:
+                    stmt = f"UMSX_Timer(k,{v},true); if ({v}!=null) {{ UMS_SaveBool(k,UMSX_TimerPaused({v}) || TimerGetDuration({v})<=0.0); UMS_SaveInt(k,1); }}"
+                if expanded and not save:
+                    stmt = f'if ({v}!=null && UMS_LoadInt(k)==1 && !UMS_LoadBool(k+"Known")) {{ UMSX_SetTimerPause({v},UMS_LoadBool(k)); }}'
+            elif t in ("point", "unitgroup"):
+                stmt = (
+                    f"UMS_SaveBool(k,{v}!=null); if ({v}!=null) {{ UMS_Save{TYPES[t]}(k,{v}); }}"
+                    if save
+                    else f"if (UMS_LoadBool(k)) {{ {v}=UMS_Load{TYPES[t]}(k); }} else {{ {v}=null; }}"
+                )
+            elif t in TYPES:
+                fn = TYPES[t]
+                stmt = f"UMS_Save{fn}(k,{v});" if save else f"{v}=UMS_Load{fn}(k);"
+            elif expanded and t == "Objective" and shape(path) in goals and t not in destroyed_all:
+                stmt = f"{v}=UMSX_Objective({v},k,{str(save).lower()});"
+            elif t == "Objective":
+                stmt = (
+                    f"if ({v}>0) {{ UMS_SaveInt(k,ObjectiveGetState({v})+1); }}"
+                    if save
+                    else f"if ({v}>0 && UMS_LoadInt(k)>0) {{ ObjectiveSetState({v},UMS_LoadInt(k)-1); }}"
+                )
+            elif t == "playergroup":
+                stmt = (
+                    f"mask=0; p=0; while (p<=15) {{ if ({v}!=null && PlayerGroupHasPlayer({v},p)) {{ mask=mask | (1<<p); }} p+=1; }} UMS_SaveInt(k,mask);"
+                    if save
+                    else f"mask=UMS_LoadInt(k); {v}=PlayerGroupEmpty(); p=0; while (p<=15) {{ if ((mask & (1<<p))!=0) {{ PlayerGroupAdd({v},UMS_GetMappedPlayer(p)); }} p+=1; }}"
+                )
+            lines.append(pad + stmt)
+            for i, _ in reversed(loops):
+                lines.append(pad + i + "+=1;")
+                pad = pad[:-4]
+                lines.append(pad + "}")
+        lines.append("}")
+    counts = [
+        sum(row.startswith(mode + "\t") for row in report)
+        for mode in ("Supported", "Partial", "Unsupported", "Unstable")
+    ]
+    summary = "Fields   {} supported   {} partial   {} skipped   {} unstable".format(*counts)
+    if expanded:
+        lines.append(galaxy("PrepareUI"))
+        lines = [x.replace("void UMS_AutoPrepare()", "void UMS_AutoPrepareFields()") for x in lines]
+    callbacks = lifecycle if lifecycle is not None else Lifecycle()
+    if cinema:
+        callbacks.bind(21, "UMS_FilmHold")
+        callbacks.bind(22, "UMS_FilmReleaseHold")
+        callbacks.install.append('UMS_OnLoaded(TriggerCreate("UMS_FilmResume"));')
+    template = galaxy("Lifecycle")
+    lines.append(template if lifecycle is not None else callbacks.render(template))
+    # Omit unused local variables from small adapters.
+    for index, line in enumerate(lines):
+        if line.startswith("void UMS_Auto") and line.endswith("() {"):
+            end = lines.index("}", index + 1)
+            for j in range(index + 1, end):
+                local = re.fullmatch(r"    (?:int|string) (\w+);", lines[j])
+                if local and not re.search(r"\b" + local[1] + r"\b", " ".join(lines[j + 1 : end])):
+                    lines[j] = ""
+    return "\n".join(lines).replace("@FIELDS", summary), "\n".join(report) + "\n"
+
+
+def window_templates(code):
+    """Extract timer-window builders whose arguments are stable across map restarts."""
+    table = {}
+    lines = code.splitlines()
+    for i, line in enumerate(lines[:-1]):
+        if not line.strip().startswith("TimerWindowCreate("):
+            continue
+        field = re.fullmatch(r"\s*(" + PATH + r")\s*=\s*TimerWindowLastCreated\(\);", lines[i + 1])
+        if not field:
+            continue
+        path = field[1]
+        args = arguments(line.strip()[18:-2])
+        if len(args) != 4 or not re.fullmatch(PATH, args[0]):
+            continue
+        body = [line.strip(), lines[i + 1].strip()]
+        for x in lines[i + 2 : i + 16]:
+            if x.strip() in ("}", "return true;") or "TimerWindowCreate(" in x:
+                break
+            if re.match(r"\s*TimerWindow(?:Set\w+|ShowBorder|ShowProgressBar)\(", x) and (
+                path in x or "TimerWindowLastCreated()" in x
+            ):
+                body.append(x.strip())
+        template = " ".join(body).replace(
+            path + "=TimerWindowLastCreated()", path + " = TimerWindowLastCreated()"
+        )
+        for j, index in enumerate(re.findall(r"\[(\w+)\]", path)):
+            template = re.sub(r"\b" + index + r"\b", "i" + str(j), template)
+        if re.search(
+            r"\b(?:lv_|auto|Event|Trigger|Random|gf_)\w+",
+            re.sub(r"gv_\w+(?:\.\w+|\[\w+\])*", "", clean(template)),
+        ):
+            continue
+        if shape(path) in table and table[shape(path)] != template:
+            table[shape(path)] = None
+        else:
+            table[shape(path)] = template
+    return table
+
+
+def dialog_templates(code):
+    """Extract plain GUI construction blocks. Reject callbacks, waits and mission side effects."""
+    builders = {}
+    for m in re.finditer(
+        r"^bool gt_\w+_Func\s*\([^;]*?\)\s*\{(.*?)^\}", code, re.MULTILINE | re.DOTALL
+    ):
+        prefix, _, actions = m[1].partition("// Actions")
+        match = re.search(
+            r"(?m)^    DialogCreate\(.*?\);\s+(" + PATH + r")\s*=\s*DialogLastCreated\(\);", actions
+        )
+        if not match or "[" in match[1]:
+            continue
+        prefix = prefix.split("// Conditions")[0]
+        if re.search(r"=\s*\w+\s*\(", clean(prefix)):
+            continue
+        block = []
+        for line in actions[match.start() :].splitlines():
+            text = line.strip()
+            if not text:
+                continue
+            if re.match(
+                r"(?:Dialog(?:Control)?(?:Create|Set|Fade)|libNtve_gf_(?:Create|Set)DialogItem|for\s*\(|\}|(?:lv_|auto)\w+\s*[+-]?=)",
+                text,
+            ) or re.fullmatch(PATH + r"\s*=\s*Dialog(?:Control)?LastCreated\(\);", text):
+                block.append(line)
+            else:
+                break
+        recipe = "\n".join(block)
+        if recipe.count("{") != recipe.count("}") or recipe.count("DialogCreate(") != 1:
+            continue
+        if re.search(r"\b(?:gf_|Event|Trigger|Random|UnitCreate|PlayerModify)\w*\(", clean(recipe)):
+            continue
+        builders[match[1]] = prefix + recipe.replace("DialogControlFadeTransparency(", "UMSX_Fade(")
+    return builders

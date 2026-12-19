@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 const source=execFileSync('python',['-B','-c',
-    'import scenario_bind as b; r,a,n=b.ai_workers("// test\\nAISetAPM(2,70);",b.AI_WAVES); print(b.AI_HOOKS+a)'],
+    'import ums_scenario.events as b; r,a,n=b.ai_workers("// test\\nAISetAPM(2,70);",b.AI_WAVES); print(b.AI_HOOKS+a)'],
     {encoding:'utf8'});
 const flags=fs.readFileSync('World.galaxy','utf8').match(/int ums_waveBits[\s\S]*?void ums_waveFlags[\s\S]*?^}/m)[0];
 const code=(source+flags).replace(/^(int|bool)\[16\] (\w+);/gm,'var $2=Array(16).fill(0);')
@@ -89,7 +89,7 @@ const clock={ums_timers:[t],ums_reg:1,ums_epoch:1,ums_kind:['timer'],ums_armed:[
     TimerStart:(t,duration,repeat)=>Object.assign(t,{duration,left:duration,repeat,paused:false})};
 clock.UMSX_TimerPaused=clock.TimerIsPaused;clock.UMSX_SetTimerPause=clock.TimerPause;
 vm.runInNewContext(timerCode,clock);
-for(const remaining of [7,17]) for(const period of [180,300,220,180,300,180]){
+for(const remaining of [7,17,40]) for(const period of [180,300,220,180,300,180]){
     clock.ums_period[0]=period;
     clock.TimerStart(t,period,true);t.left=remaining;
     clock.ums_timeIO(0,'Wave',true);
@@ -113,4 +113,4 @@ for(const remaining of [7,17]) for(const period of [180,300,220,180,300,180]){
     clock.ums_timeIO(0,'Wave',false);
     assert(t.repeat && t.paused && t.left===period);
 }
-console.log('PASS 7s and 17s on six attack periods, five partial reloads each, exact expiry and map-owned timer restart');
+console.log('PASS 7s, 17s and 40s on six attack periods, five partial reloads each, exact expiry and map-owned timer restart');

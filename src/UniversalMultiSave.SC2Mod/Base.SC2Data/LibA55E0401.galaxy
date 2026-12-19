@@ -38,9 +38,9 @@ text libA55E0401_gv_ums_changes;
 bool libA55E0401_gv_ums_changed;
 trigger[23][64] libA55E0401_gv_ums_hooks;
 int[23] libA55E0401_gv_ums_hookCount;
-unit[8193] libA55E0401_gv_ums_objects;
-int[8193] libA55E0401_gv_ums_parent;
-int[8193] libA55E0401_gv_ums_bag;
+unit[16385] libA55E0401_gv_ums_objects;
+int[16385] libA55E0401_gv_ums_parent;
+int[16385] libA55E0401_gv_ums_bag;
 int libA55E0401_gv_ums_size;
 bool libA55E0401_gv_ums_overflow;
 int libA55E0401_gv_ums_list;
@@ -54,8 +54,8 @@ bool libA55E0401_gv_ums_dayHeld;
 bool libA55E0401_gv_ums_missionHeld;
 int libA55E0401_gv_ums_serial;
 int libA55E0401_gv_ums_bound;
-int[8192] libA55E0401_gv_ums_ids;
-unit[8192] libA55E0401_gv_ums_boundUnits;
+int[16384] libA55E0401_gv_ums_ids;
+unit[16384] libA55E0401_gv_ums_boundUnits;
 fixed libA55E0401_gv_ums_offset;
 fixed libA55E0401_gv_ums_start;
 bool libA55E0401_gv_ums_frozen;
@@ -90,6 +90,7 @@ string[256] libA55E0401_gv_ums_kind;
 int libA55E0401_gv_ums_reg;
 string[64] libA55E0401_gv_ums_cd;
 int libA55E0401_gv_ums_cdCount;
+bool libA55E0401_gv_ums_customClock;
 bool libA55E0401_gv_ums_writeFailed;
 int[8] libA55E0401_gv_ums_payload;
 int libA55E0401_gv_ums_bucket;
@@ -243,7 +244,7 @@ int[65] libA55E0401_gv_ums_sceneMode;
 int[65] libA55E0401_gv_ums_sceneState;
 fixed[65] libA55E0401_gv_ums_sceneTime;
 bool libA55E0401_gv_ums_dispatching;
-unit[8193] libA55E0401_gv_ums_kept;
+unit[16385] libA55E0401_gv_ums_kept;
 int libA55E0401_gv_ums_total;
 int libA55E0401_gv_ums_revision;
 trigger libA55E0401_gv_ums_menuEvent;
@@ -940,6 +941,10 @@ unitref UMS_LoadReference(string key) { return UnitRefFromUnit(UMS_LoadUnit(key)
 void UMSX_Bind(int phase, trigger callback) {
     if (phase>=16 && phase<=22) { libA55E0401_gf_GuiHook(callback,phase); }
 }
+// Managed map fields share the registry's text-safe objective and emergency storage.
+int UMSX_Objective(int id,string key,bool save) {
+    return libA55E0401_gf_GuiGoalIO(id,"AutoGoal"+key,save,true);
+}
 bool uxHeld;
 int uxSkipped;
 int uxReplayed;
@@ -1131,11 +1136,13 @@ int UMSX_TimerIndex(timer t) {
     while (i<uxCount && uxTimers[i]!=t) { i+=1; }
     return i;
 }
+void UMSX_SetTimerPause(timer t,bool pause);
 // Learn the original period, including a start that precedes the first save.
 void UMSX_Start(timer t,fixed duration,bool periodic,int clock) {
     int i=UMSX_TimerIndex(t);
     if (t==null) { uxSkipped+=1; return; }
     TimerStart(t,duration,periodic,clock);
+    if (uxHeld) { UMSX_SetTimerPause(t,false); }
     if (i>=256) { uxSkipped+=1; return; }
     if (i==uxCount) { uxCount+=1; }
     uxTimers[i]=t;
@@ -1149,9 +1156,9 @@ void UMSX_Restart(timer t) {
     if (t==null) { return; }
     if (i<uxCount) { TimerStart(t,uxPeriod[i],uxLoop[i],uxClock[i]); }
     else { TimerRestart(t); }
+    if (uxHeld) { UMSX_SetTimerPause(t,false); }
 }
 // Register a known timer before the normal mod timer pass in either direction.
-void UMSX_SetTimerPause(timer t,bool pause);
 void UMSX_Timer(string key,timer t,bool save) {
     int i;
     if (t==null) { return; }
@@ -2127,25 +2134,113 @@ bool UMSX_OrderAtUnit(unit who,abilcmd cmd,unit destination,int queue) {
 void UMSX_PanToUnit(int p,unit subject,fixed duration,fixed speed,fixed decel,bool smart) {
     if (subject!=null) { UMSX_CameraPan(p,UnitGetPosition(subject),duration,speed,decel,smart); }
 }
-// The editor allows 256-cell worlds but the playable rectangle is at most 255.
+// SC2 validates the absolute coordinates as well as the rectangle size.
+// Preserve valid non-rectangular regions. Clip only an out-of-range boundary.
 void UMSX_RegionPlayableMapSet(region area) {
     point lo;
     point hi;
     fixed x;
     fixed y;
+    fixed right;
+    fixed top;
     if (area==null) { return; }
     lo=RegionGetBoundsMin(area);
     hi=RegionGetBoundsMax(area);
     if (lo==null || hi==null) { return; }
-    x=PointGetX(hi)-PointGetX(lo);
-    y=PointGetY(hi)-PointGetY(lo);
-    if (x<1.0 || y<1.0) { return; }
-    if (x>255.0 || y>255.0) {
-        if (x>255.0) { x=255.0; }
-        if (y>255.0) { y=255.0; }
-        area=RegionRect(PointGetX(lo),PointGetY(lo),PointGetX(lo)+x,PointGetY(lo)+y);
+    x=PointGetX(lo);
+    y=PointGetY(lo);
+    right=PointGetX(hi);
+    top=PointGetY(hi);
+    if (right-x<1.0 || top-y<1.0) { return; }
+    if (x<1.0 || y<1.0 || right>255.0 || top>255.0) {
+        if (x<1.0) { x=1.0; }
+        if (y<1.0) { y=1.0; }
+        if (right>255.0) { right=255.0; }
+        if (top>255.0) { top=255.0; }
+        if (right-x<1.0 || top-y<1.0) { return; }
+        area=RegionRect(x,y,right,top);
     }
     RegionPlayableMapSet(area);
+}
+// Keep only individual pauses owned by the map. The temporary blanket pause
+// must never become part of the checkpoint.
+unitgroup uxPaused;
+unitgroup uxRunning;
+void UMSX_SnapshotPauses() {
+    unitgroup all=UnitGroup(null,c_playerAny,RegionEntireMap(),UnitFilter(0,0,(1 << c_targetFilterMissile),(1 << (c_targetFilterDead-32))),0);
+    int i=UnitGroupCount(all,c_unitCountAll);
+    unit u;
+    uxPaused=UnitGroupEmpty();
+    uxRunning=UnitGroupEmpty();
+    while (i>0) {
+        u=UnitGroupUnit(all,i);
+        if (u!=null && UnitTestState(u,c_unitStatePaused)) { UnitGroupAdd(uxPaused,u); }
+        i-=1;
+    }
+}
+// Rebuilding and emergency rollback each supply their own complete pause set.
+void UMSX_ResetPauses() {
+    uxPaused=UnitGroupEmpty();
+    uxRunning=UnitGroupEmpty();
+}
+bool UMSX_WasPaused(unit u) {
+    return uxPaused!=null && UnitGroupHasUnit(uxPaused,u);
+}
+void UMSX_RestorePause(unit u,bool paused) {
+    if (u==null) { return; }
+    if (paused) { UnitGroupAdd(uxPaused,u); }
+    else { UnitGroupAdd(uxRunning,u); }
+}
+// Release a paused survivor even if the later scenario had frozen it.
+void UMSX_ApplyPauses(unitgroup members,bool paused) {
+    int i;
+    unit u;
+    if (members==null) { return; }
+    i=UnitGroupCount(members,c_unitCountAll);
+    while (i>0) {
+        u=UnitGroupUnit(members,i);
+        if (u!=null && UnitIsAlive(u) && UnitTestState(u,c_unitStatePaused)!=paused) {
+            UnitSetState(u,c_unitStatePaused,paused);
+        }
+        i-=1;
+    }
+}
+void UMSX_ReleasePauses() {
+    UMSX_ApplyPauses(uxRunning,false);
+    UMSX_ApplyPauses(uxPaused,true);
+    uxPaused=null;
+    uxRunning=null;
+}
+// The native mission counter has no setter. Replace just its label after a
+// rewind and leave visibility, positioning and skin to MissionTimePanel.
+int uxClockLabel;
+int uxEngineLabel;
+int uxLastSecond=-1;
+void UMSX_ShowClock(int seconds) {
+    string path="UIContainer/ConsoleUIContainer/MissionTimePanel/";
+    string minutes;
+    string rest;
+    if (seconds<0) {
+        if (uxClockLabel>0) { DialogControlSetVisible(uxClockLabel,PlayerGroupAll(),false); }
+        if (uxEngineLabel>0) { DialogControlSetVisible(uxEngineLabel,PlayerGroupAll(),true); }
+        uxLastSecond=-1;
+        return;
+    }
+    if (uxLastSecond==seconds) { return; }
+    if (uxLastSecond<0) {
+        uxClockLabel=DialogControlHookupStandard(c_triggerControlTypeLabel,path+"UMSTime");
+        uxEngineLabel=DialogControlHookupStandard(c_triggerControlTypeLabel,path+"TimeLabel");
+        if (uxClockLabel>0 && uxEngineLabel>0) {
+            DialogControlSetVisible(uxEngineLabel,PlayerGroupAll(),false);
+            DialogControlSetVisible(uxClockLabel,PlayerGroupAll(),true);
+        }
+    }
+    uxLastSecond=seconds;
+    if (uxClockLabel<=0 || uxEngineLabel<=0) { return; }
+    minutes=IntToString(seconds/60);
+    rest=IntToString(seconds%60);
+    if (seconds%60<10) { rest="0"+rest; }
+    DialogControlSetPropertyAsText(uxClockLabel,c_triggerControlPropertyText,PlayerGroupAll(),StringToText(minutes+":"+rest));
 }
 // Record real map changes only. UMS never records its own temporary grade.
 string uxAuthoredLight;
@@ -2371,6 +2466,11 @@ void libA55E0401_gf_GuiClose () {
 
     libA55E0401_gv_ums_busy = true;
     libA55E0401_gf_GuiHideLoadMenu();
+    if ((libA55E0401_gv_ums_customClock == true)) {
+        UMSX_ShowClock((0 - 1));
+        libA55E0401_gv_ums_customClock = false;
+    }
+
     DialogDestroy(libA55E0401_gv_ums_report);
     DialogDestroy(libA55E0401_gv_ums_progress);
     DialogDestroy(libA55E0401_gv_ums_prompt);
@@ -2438,6 +2538,7 @@ void libA55E0401_gf_GuiOPEN (string lp_mapId, string lp_title, int lp_version) {
     libA55E0401_gv_ums_error = "";
     libA55E0401_gv_ums_broken = false;
     libA55E0401_gf_GuiResetMissionTime();
+    libA55E0401_gv_ums_customClock = false;
     while ((lv_p < c_maxPlayers)) {
         libA55E0401_gv_ums_dest[lv_p] = lv_p;
         libA55E0401_gv_ums_shared[lv_p] = false;
@@ -2600,7 +2701,7 @@ void libA55E0401_gf_GuiBindPlaced (int lp_id) {
 
     // Implementation
     lv_k = ("UMS.bind." + IntToString(lp_id));
-    if ((((libA55E0401_gv_ums_bound >= 8192) || DataTableValueExists(true, lv_k)) == true)) {
+    if ((((libA55E0401_gv_ums_bound >= 16384) || DataTableValueExists(true, lv_k)) == true)) {
         return ;
     }
 
@@ -2862,7 +2963,7 @@ unitgroup libA55E0401_gf_GuiLoadGroup (string lp_key) {
     // Implementation
     lv_g = UnitGroupEmpty();
     lv_i = 1;
-    while ((((lv_i <= 8192) && (lv_i <= libA55E0401_gf_GuiInt(("G" + lp_key)))) == true)) {
+    while ((((lv_i <= 16384) && (lv_i <= libA55E0401_gf_GuiInt(("G" + lp_key)))) == true)) {
         lv_u = libA55E0401_gf_GuiRef(libA55E0401_gf_GuiInt(((("g" + libA55E0401_gf_GuiNum(lv_i)) + "_") + lp_key)));
         if ((lv_u != null)) {
             UnitGroupAdd(lv_g, lv_u);
@@ -2895,6 +2996,7 @@ void libA55E0401_gf_GuiSetMissionTime (fixed lp_seconds) {
     }
 
     libA55E0401_gv_ums_offset = lp_seconds;
+    libA55E0401_gv_ums_customClock = true;
     libA55E0401_gv_ums_start = GameGetMissionTime();
 }
 
@@ -3445,7 +3547,7 @@ void libA55E0401_gf_GuiRegisterDialogBuilder (string lp_key, trigger lp_builder)
 void libA55E0401_gf_GuiShowDiagnostics () {
     // Automatic Variable Declarations
     // Implementation
-    libA55E0401_gf_GuiMsg(StringToText(((((((((((((((("UMS 0.26  /  " + libA55E0401_gv_ums_title) + "<n/>Active players: ") + libA55E0401_gf_GuiNum(PlayerGroupCount(libA55E0401_gv_ums_users))) + "   •   Data table: ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_tableCount)) + "   •   Skipped: ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_tableSkipped)) + "<n/>Reused: ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_reused)) + "   •   Recreated: ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_created)) + "   •   Unsupported orders: ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_skippedOrders)) + "<n/>Unbound globals, unmanaged waits and private AI may continue.<n/>") + libA55E0401_gv_ums_lastRecovery)));
+    libA55E0401_gf_GuiMsg(StringToText(((((((((((((((("UMS 0.28  /  " + libA55E0401_gv_ums_title) + "<n/>Active players: ") + libA55E0401_gf_GuiNum(PlayerGroupCount(libA55E0401_gv_ums_users))) + "   •   Data table: ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_tableCount)) + "   •   Skipped: ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_tableSkipped)) + "<n/>Reused: ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_reused)) + "   •   Recreated: ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_created)) + "   •   Unsupported orders: ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_skippedOrders)) + "<n/>Unbound globals, unmanaged waits and private AI may continue.<n/>") + libA55E0401_gv_ums_lastRecovery)));
 }
 
 void libA55E0401_gf_GuiShowRestoreReport () {
@@ -5453,6 +5555,7 @@ void libA55E0401_gf_GuiHold (bool lp_pause) {
 
     libA55E0401_gv_ums_holdActive = lp_pause;
     if ((lp_pause == true)) {
+        UMSX_SnapshotPauses();
         libA55E0401_gv_ums_aiHeld = AITimeIsPaused();
         libA55E0401_gv_ums_dayHeld = GameTimeOfDayIsPaused();
         libA55E0401_gv_ums_missionHeld = GameIsMissionTimePaused();
@@ -5471,6 +5574,10 @@ void libA55E0401_gf_GuiHold (bool lp_pause) {
     }
 
     UnitPauseAll(lp_pause);
+    if (((lp_pause == false) == true)) {
+        UMSX_ReleasePauses();
+    }
+
     UMSX_Hold(lp_pause);
     libA55E0401_gf_GuiHoldRegistered(lp_pause);
     if ((lp_pause == true)) {
@@ -6643,7 +6750,10 @@ void libA55E0401_gf_GuiRestoreCombat (unit lp_u, string lp_key) {
     lv_flags = libA55E0401_gf_GuiI(lv_s, 1);
     lv_j = 16;
     while ((lv_j <= 21)) {
-        UnitSetState(lp_u, lv_j, (UMSOpBitAnd(lv_flags, UMSOpShiftLeft(1, (lv_j - 16))) != 0));
+        if ((UnitTestState(lp_u, lv_j) != (UMSOpBitAnd(lv_flags, UMSOpShiftLeft(1, (lv_j - 16))) != 0))) {
+            UnitSetState(lp_u, lv_j, (UMSOpBitAnd(lv_flags, UMSOpShiftLeft(1, (lv_j - 16))) != 0));
+        }
+
         lv_j = (lv_j + 1);
     }
     UnitSetState(lp_u, c_unitStateHighlightable, (UMSOpBitAnd(lv_flags, 64) != 0));
@@ -7946,7 +8056,11 @@ bool libA55E0401_gf_GuiTick (bool lp_testConds, bool lp_runActions) {
     // Implementation
     lv_budget = 256;
     lv_p = libA55E0401_gv_ums_reader;
-    if (((((((lp_runActions == false) || (libA55E0401_gv_ums_track == false)) || (libA55E0401_gv_ums_chunks == 0)) || libA55E0401_gv_ums_busy) || (libA55E0401_gf_GuiIsOpen() == false)) == true)) {
+    if ((((lp_runActions && libA55E0401_gv_ums_customClock) && (libA55E0401_gv_ums_busy == false)) == true)) {
+        UMSX_ShowClock(FixedToInt(libA55E0401_gf_GuiGetMissionTime()));
+    }
+
+    if ((((((((lp_runActions == false) || libA55E0401_gv_ums_holdActive) || (libA55E0401_gv_ums_track == false)) || (libA55E0401_gv_ums_chunks == 0)) || libA55E0401_gv_ums_busy) || (libA55E0401_gf_GuiIsOpen() == false)) == true)) {
         return true;
     }
 
@@ -8435,23 +8549,13 @@ void libA55E0401_gf_GuiProfile (int lp_percent, string lp_phase) {
 }
 
 string libA55E0401_gf_GuiRowText (string lp_title, int lp_ok, int lp_total) {
-    // Variable Declarations
-    string lv_shade;
-
     // Automatic Variable Declarations
-    // Variable Initialization
-
     // Implementation
-    lv_shade = "70E5B1";
     if ((lp_total == 0)) {
-        return (("<c val=899AAA>" + lp_title) + "    —</c><n/>");
+        return (lp_title + "    —<n/>");
     }
 
-    if ((lp_ok < lp_total)) {
-        lv_shade = "FF8068";
-    }
-
-    return (((((((("<c val=" + lv_shade) + ">") + lp_title) + "    ") + libA55E0401_gf_GuiNum(lp_ok)) + " / ") + libA55E0401_gf_GuiNum(lp_total)) + "</c><n/>");
+    return (((((lp_title + "    ") + libA55E0401_gf_GuiNum(lp_ok)) + " / ") + libA55E0401_gf_GuiNum(lp_total)) + "<n/>");
 }
 
 void libA55E0401_gf_GuiMeasure (int lp_n) {
@@ -8549,8 +8653,8 @@ string libA55E0401_gf_GuiComparison () {
     lv_s = (lv_s + libA55E0401_gf_GuiRowText("Behavior stacks", libA55E0401_gv_ums_buffOK, libA55E0401_gv_ums_buffs));
     lv_s = (lv_s + libA55E0401_gf_GuiRowText("Production", libA55E0401_gv_ums_jobMatches, libA55E0401_gv_ums_jobs));
     lv_s = (lv_s + libA55E0401_gf_GuiRowText("Timers", libA55E0401_gv_ums_timerOK, libA55E0401_gv_ums_timerCount));
-    lv_s = (lv_s + ((("<c val=F5C96D>Orders accepted   " + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_issued)) + " / ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_orders)));
-    lv_s = (lv_s + (((("<n/>Dialogs applied   " + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_panelsApplied)) + "    Controls   ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_controlsApplied)) + "</c>"));
+    lv_s = (lv_s + ((("Orders accepted   " + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_issued)) + " / ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_orders)));
+    lv_s = (lv_s + (((("<n/>Dialogs applied   " + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_panelsApplied)) + "    Controls   ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_controlsApplied)) + ""));
     if ((DataTableValueExists(true, "UMS.VisualReport") == true)) {
         lv_s = (lv_s + ("<n/>" + DataTableGetString(true, "UMS.VisualReport")));
     }
@@ -8625,13 +8729,13 @@ void libA55E0401_gf_GuiShowReport (int lp_p, bool lp_details) {
     lv_pg = PlayerGroupSingle(lp_p);
     libA55E0401_gv_ums_details[lp_p] = lp_details;
     if (((libA55E0401_gv_ums_measured == false) == true)) {
-        lv_s = "<c val=9BAFC3>No completed restore yet.</c><n/><n/>Choose a checkpoint, then open this report after loading.";
+        lv_s = "No completed restore yet.<n/><n/>Choose a checkpoint, then open this report after loading.";
         lv_t = "Only the last completed restore is measured.";
     }
     else {
         lv_s = (((libA55E0401_gf_GuiRowText("Units", libA55E0401_gv_ums_actual[0], libA55E0401_gv_ums_expected[0]) + libA55E0401_gf_GuiRowText("Buildings", libA55E0401_gv_ums_actual[1], libA55E0401_gv_ums_expected[1])) + libA55E0401_gf_GuiRowText("Passengers", libA55E0401_gv_ums_actual[2], libA55E0401_gv_ums_expected[2])) + libA55E0401_gf_GuiRowText("Inventory", libA55E0401_gv_ums_actual[3], libA55E0401_gv_ums_expected[3]));
         lv_s = (lv_s + (((libA55E0401_gf_GuiRowText("Ability costs", libA55E0401_gv_ums_verified, libA55E0401_gv_ums_abilities) + libA55E0401_gf_GuiRowText("Production slots", libA55E0401_gv_ums_jobMatches, libA55E0401_gv_ums_jobs)) + libA55E0401_gf_GuiRowText("Timers", libA55E0401_gv_ums_timerOK, libA55E0401_gv_ums_timerCount)) + libA55E0401_gf_GuiRowText("Objectives", libA55E0401_gv_ums_goalOK, libA55E0401_gv_ums_goalCount)));
-        lv_s = (lv_s + (((((("<c val=F5C96D>Missiles relaunched    " + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_launched)) + " / ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_lastFlights)) + "<n/>Decorations applied    ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_decorDone)) + "</c>"));
+        lv_s = (lv_s + (((((("Missiles relaunched    " + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_launched)) + " / ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_lastFlights)) + "<n/>Decorations applied    ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_decorDone)) + ""));
         lv_t = (((("Reused   " + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_reused)) + "      Recreated   ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_created)) + "      Scenario   PARTIAL");
         if ((lp_details == true)) {
             lv_s = (((((((((((((("Observed data table entries    " + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_lastTable)) + "<n/>Unsupported entries    ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_lastSkipped)) + "<n/>Production commands issued    ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_attempted)) + "<n/>Shared slots    ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_lastShared)) + "    Copies skipped    ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_lastSkippedCopies)) + "<n/>Save    ") + FixedToString(libA55E0401_gv_ums_saveSeconds, 2)) + " s      Load    ") + FixedToString(libA55E0401_gv_ums_loadSeconds, 2)) + " s<n/>Load excludes voting time.");
@@ -8647,7 +8751,7 @@ void libA55E0401_gf_GuiShowReport (int lp_p, bool lp_details) {
         }
 
     }
-    DialogControlSetVisible(libA55E0401_gv_ums_reportMore, lv_pg, (libA55E0401_gv_ums_tab[lp_p] == 0));
+    DialogControlSetVisible(libA55E0401_gv_ums_reportMore, lv_pg, ((libA55E0401_gv_ums_tab[lp_p] == 0) || (libA55E0401_gv_ums_tab[lp_p] == 1)));
     if ((libA55E0401_gv_ums_tab[lp_p] == 1)) {
         lv_s = ((((("Phase    " + libA55E0401_gf_GuiGetMissionPhase()) + "<n/>Managed values    ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_fieldCount)) + "<n/>Random draws    ") + libA55E0401_gf_GuiNum(libA55E0401_gf_GuiReadNumber("draws")));
         if ((libA55E0401_gv_ums_measured == true)) {
@@ -8667,12 +8771,12 @@ void libA55E0401_gf_GuiShowReport (int lp_p, bool lp_details) {
             lv_s = (lv_s + ((("<n/>Unmatched records    " + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_unknown)) + "     Execution risks    ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_conflicts)));
         }
 
-        lv_t = "<c val=FFCC66>Partial coverage. Existing threads may still run.</c><n/>Private globals, native waits, random state and AI are unverified.";
+        lv_t = "Partial coverage. Existing threads may still run.<n/>Private globals, native waits, random state and AI are unverified.";
     }
 
     if ((libA55E0401_gv_ums_tab[lp_p] == 2)) {
         lv_s = "";
-        while ((((lv_line <= 9) && (lv_line <= libA55E0401_gv_ums_logCount)) == true)) {
+        while ((((lv_line <= 7) && (lv_line <= libA55E0401_gv_ums_logCount)) == true)) {
             lv_s = (lv_s + (libA55E0401_gf_GuiGetScenarioLog(lv_line) + "<n/>"));
             lv_line = (lv_line + 1);
         }
@@ -8718,11 +8822,11 @@ void libA55E0401_gf_GuiShowReport (int lp_p, bool lp_details) {
     }
 
     if ((libA55E0401_gv_ums_integrity == true)) {
-        lv_t = (lv_t + "<n/><c val=70E5B1>Checkpoint checksum passed</c>");
+        lv_t = (lv_t + "<n/>Checkpoint checksum passed");
     }
 
     if ((libA55E0401_gv_ums_lastRecovery != "")) {
-        lv_t = (lv_t + (("<n/><c val=FF8068>" + libA55E0401_gv_ums_lastRecovery) + "</c>"));
+        lv_t = (lv_t + (("<n/>" + libA55E0401_gv_ums_lastRecovery) + ""));
     }
 
     libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_reportBody, lv_pg, StringToText(lv_s));
@@ -8734,6 +8838,7 @@ void libA55E0401_gf_GuiShowReport (int lp_p, bool lp_details) {
         libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_reportMore, lv_pg, StringToText("Details"));
     }
     DialogControlSetEnabled(libA55E0401_gv_ums_reportMore, lv_pg, libA55E0401_gv_ums_measured);
+    DialogSetVisible(libA55E0401_gv_ums_dialog, lv_pg, false);
     DialogSetVisible(libA55E0401_gv_ums_report, lv_pg, true);
 }
 
@@ -9867,7 +9972,7 @@ void libA55E0401_gf_GuiAppend (unit lp_u, int lp_cargo, int lp_bag) {
         return ;
     }
 
-    if ((libA55E0401_gv_ums_size >= 8192)) {
+    if ((libA55E0401_gv_ums_size >= 16384)) {
         libA55E0401_gv_ums_overflow = true;
         return ;
     }
@@ -9948,6 +10053,10 @@ void libA55E0401_gf_GuiIndex () {
     }
     lv_i = 1;
     while ((lv_i <= libA55E0401_gv_ums_size)) {
+        if ((UMSOpRemainder(lv_i, 256) == 0)) {
+            Wait(0.0625, c_timeReal);
+        }
+
         lv_u = libA55E0401_gv_ums_objects[lv_i];
         if ((UnitTestState(lv_u, c_unitStateIsTransport) == true)) {
             libA55E0401_gf_GuiAppendGroup(UnitCargoGroup(lv_u), lv_i, 0);
@@ -10061,6 +10170,7 @@ void libA55E0401_gf_GuiWriteUnit (int lp_i) {
 
     lv_s = (lv_s + ((((libA55E0401_gf_GuiStat(lv_u, 2) + libA55E0401_gf_GuiStat(lv_u, 6)) + libA55E0401_gf_GuiStat(lv_u, 10)) + " ") + libA55E0401_gf_GuiNum(libA55E0401_gf_GuiWaveBits(lv_u))));
     libA55E0401_gv_ums_bucket = 3;
+    lv_s = (lv_s + (" " + libA55E0401_gf_GuiBit(UMSX_WasPaused(lv_u))));
     lv_packed = ((((lv_s + "|") + libA55E0401_gf_GuiRemember(lv_u)) + "|") + libA55E0401_gf_GuiSaveCombat(lv_u, lv_key));
     libA55E0401_gf_GuiCosts(lv_u, lv_key, true);
     libA55E0401_gv_ums_bucket = 4;
@@ -10294,6 +10404,12 @@ void libA55E0401_gf_GuiRestoreUnit (int lp_i) {
     lv_j = 1;
     lv_count = libA55E0401_gf_GuiNumber(libA55E0401_gf_GuiUnitField(lv_key, 3));
     lv_keep = " ";
+    if ((libA55E0401_gf_GuiI(lv_s, 7) > 0)) {
+        UMSX_RestorePause(lv_u, (StringWord(lv_s, 23) == "1"));
+    }
+    else {
+        UMSX_RestorePause(lv_u, (StringWord(lv_s, 21) == "1"));
+    }
     while ((lv_j <= lv_count)) {
         lv_keep = (lv_keep + (StringWord(libA55E0401_gf_GuiBuffRecord(lv_key, lv_j), 1) + " "));
         lv_j = (lv_j + 1);
@@ -10665,7 +10781,7 @@ bool libA55E0401_gf_GuiValid (bool lp_verifyChecksum) {
         return false;
     }
 
-    if ((((((((lv_n < 0) || ((lv_n == 0) && ((libA55E0401_gf_GuiGet("count") != "0") || (libA55E0401_gf_GuiGet("emptyWorld") != "1")))) || (lv_n > 8192)) || (((lv_n + 3) / 4) > UMSX_BankKeyCount(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec))) || (UMSX_BankKeyExists(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec, "count") == false)) || (lp_verifyChecksum && (libA55E0401_gf_GuiInt("Check") != libA55E0401_gf_GuiSum()))) == true)) {
+    if ((((((((lv_n < 0) || ((lv_n == 0) && ((libA55E0401_gf_GuiGet("count") != "0") || (libA55E0401_gf_GuiGet("emptyWorld") != "1")))) || (lv_n > 16384)) || (((lv_n + 3) / 4) > UMSX_BankKeyCount(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec))) || (UMSX_BankKeyExists(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec, "count") == false)) || (lp_verifyChecksum && (libA55E0401_gf_GuiInt("Check") != libA55E0401_gf_GuiSum()))) == true)) {
         if ((libA55E0401_gv_ums_saving == true)) {
             libA55E0401_gv_ums_error = "Invalid object count or checksum";
         }
@@ -11111,6 +11227,7 @@ bool libA55E0401_gf_GuiCapture (int lp_stage, string lp_title, string lp_descrip
     libA55E0401_gf_GuiPut("rev", libA55E0401_gf_GuiNum(libA55E0401_gv_ums_revision));
     libA55E0401_gf_GuiPut("time", libA55E0401_gf_GuiNum(FixedToInt(libA55E0401_gf_GuiGetMissionTime())));
     libA55E0401_gf_GuiPut("clock", libA55E0401_gf_GuiFix(libA55E0401_gf_GuiGetMissionTime()));
+    libA55E0401_gf_GuiPut("bounds", ((libA55E0401_gf_GuiPos(RegionGetBoundsMin(RegionPlayableMap())) + " ") + libA55E0401_gf_GuiPos(RegionGetBoundsMax(RegionPlayableMap()))));
     libA55E0401_gf_GuiPut("users", libA55E0401_gf_GuiNum(PlayerGroupCount(libA55E0401_gv_ums_users)));
     while ((lv_i < c_maxPlayers)) {
         libA55E0401_gv_ums_dest[lv_i] = lv_i;
@@ -11402,7 +11519,7 @@ void libA55E0401_gf_GuiUi () {
     libA55E0401_gv_ums_load = DialogControlHookup(lv_root, c_triggerControlTypeButton, "Confirm");
     libA55E0401_gv_ums_back = DialogControlHookup(lv_root, c_triggerControlTypeButton, "Cancel");
     libA55E0401_gv_ums_quit = DialogControlHookup(lv_root, c_triggerControlTypeButton, "Leave");
-    libA55E0401_gv_ums_report = libA55E0401_gf_GuiHost(1080, 828, 2030, true);
+    libA55E0401_gv_ums_report = libA55E0401_gf_GuiHost(1280, 828, 2030, true);
     lv_root = libA55E0401_gf_GuiPanel(libA55E0401_gv_ums_report, "Report");
     libA55E0401_gv_ums_pageVerify = DialogControlHookup(lv_root, c_triggerControlTypeButton, "TabVerify");
     libA55E0401_gv_ums_pageWorld = DialogControlHookup(lv_root, c_triggerControlTypeButton, "TabWorld");
@@ -11504,10 +11621,18 @@ void libA55E0401_gf_GuiStep (int lp_percent, string lp_phase) {
         }
 
         DialogSetVisible(libA55E0401_gv_ums_shade, libA55E0401_gv_ums_users, true);
-        DialogControlFadeTransparency(libA55E0401_gv_ums_bg, libA55E0401_gv_ums_users, 0.28, 0.0);
+        if (((libA55E0401_gv_ums_saving && (libA55E0401_gv_ums_backup == false)) == true)) {
+            UMSX_Gray(true);
+        }
+
+        DialogControlFadeTransparency(libA55E0401_gv_ums_bg, libA55E0401_gv_ums_users, 0.22, 15.0);
         DialogControlFadeTransparency(libA55E0401_gv_ums_loadingPanel, libA55E0401_gv_ums_users, 0.0, 100.0);
         DialogSetVisible(libA55E0401_gv_ums_progress, libA55E0401_gv_ums_users, true);
         DialogControlFadeTransparency(libA55E0401_gv_ums_loadingPanel, libA55E0401_gv_ums_users, 0.25, 0.0);
+    }
+
+    if ((lp_percent >= 80)) {
+        DialogControlFadeTransparency(libA55E0401_gv_ums_bg, libA55E0401_gv_ums_users, 0.09, (0.75 * (100 - lp_percent)));
     }
 
     if ((((lp_percent == 100) && libA55E0401_gv_ums_saving) == true)) {
@@ -11552,7 +11677,10 @@ void libA55E0401_gf_GuiFinishScreen () {
     DialogControlFadeTransparency(libA55E0401_gv_ums_loadingPanel, libA55E0401_gv_ums_users, 0.12, 100.0);
     Wait(0.13, c_timeReal);
     DialogSetVisible(libA55E0401_gv_ums_progress, PlayerGroupAll(), false);
-    UMSX_Gray(true);
+    if (((libA55E0401_gv_ums_saving == false) == true)) {
+        UMSX_Gray(true);
+    }
+
     DialogControlFadeTransparency(libA55E0401_gv_ums_bg, libA55E0401_gv_ums_users, lv_fade, 100.0);
     Wait(lv_fade, c_timeReal);
     UMSX_Gray(false);
@@ -11565,6 +11693,7 @@ void libA55E0401_gf_GuiFinishScreen () {
 void libA55E0401_gf_GuiEndStep () {
     // Automatic Variable Declarations
     // Implementation
+    UMSX_Gray(false);
     libA55E0401_gv_ums_screen = false;
     libA55E0401_gf_GuiMaskHud(false);
     DialogSetVisible(libA55E0401_gv_ums_progress, libA55E0401_gv_ums_users, false);
@@ -11717,13 +11846,13 @@ void libA55E0401_gf_GuiDraw (int lp_p) {
     DialogControlSetVisible(libA55E0401_gv_ums_savingButton, lv_pg, (libA55E0401_gv_ums_browsing[lp_p] || (libA55E0401_gv_ums_visible && libA55E0401_gv_ums_cancel)));
     DialogControlSetEnabled(libA55E0401_gv_ums_nameBox, lv_pg, (((lp_p == libA55E0401_gv_ums_lead) && libA55E0401_gv_ums_allowed) && (libA55E0401_gv_ums_browsing[lp_p] || libA55E0401_gv_ums_cancel)));
     DialogControlSetEnabled(libA55E0401_gv_ums_savingButton, lv_pg, ((((lp_p == libA55E0401_gv_ums_lead) && libA55E0401_gv_ums_allowed) && (libA55E0401_gv_ums_broken == false)) && (libA55E0401_gv_ums_draft[lp_p] != "")));
-    DialogControlSetPropertyAsText(libA55E0401_gv_ums_savingButton, c_triggerControlPropertyText, lv_pg, StringToText("Save checkpoint"));
+    DialogControlSetPropertyAsText(libA55E0401_gv_ums_savingButton, c_triggerControlPropertyText, lv_pg, StringToText("Save game"));
     if ((lp_p != libA55E0401_gv_ums_lead)) {
-        DialogControlSetPropertyAsText(libA55E0401_gv_ums_savingButton, c_triggerControlPropertyText, lv_pg, StringToText("Save - Leader only"));
+        DialogControlSetPropertyAsText(libA55E0401_gv_ums_savingButton, c_triggerControlPropertyText, lv_pg, StringToText("Leader only"));
     }
     else {
         if (((libA55E0401_gv_ums_allowed == false) == true)) {
-            DialogControlSetPropertyAsText(libA55E0401_gv_ums_savingButton, c_triggerControlPropertyText, lv_pg, StringToText("Saving disabled"));
+            DialogControlSetPropertyAsText(libA55E0401_gv_ums_savingButton, c_triggerControlPropertyText, lv_pg, StringToText("Disabled"));
         }
 
     }
@@ -11923,10 +12052,15 @@ bool libA55E0401_gf_GuiRebuild () {
     libA55E0401_gv_ums_created = 0;
     libA55E0401_gv_ums_sameSession = (libA55E0401_gv_ums_reverting || (DataTableValueExists(true, libA55E0401_gf_GuiSessionKey((("check" + libA55E0401_gv_ums_sec) + libA55E0401_gf_GuiGet("rev")))) && (DataTableGetInt(true, libA55E0401_gf_GuiSessionKey((("check" + libA55E0401_gv_ums_sec) + libA55E0401_gf_GuiGet("rev")))) == libA55E0401_gf_GuiInt("Check"))));
     lv_old = libA55E0401_gf_GuiWorld();
+    UMSX_ResetPauses();
     libA55E0401_gf_GuiKeepStructures(lv_old, lv_count);
     UnitGroupAddUnitGroup(lv_old, libA55E0401_gf_GuiFlights());
     lv_i = UnitGroupCount(lv_old, c_unitCountAll);
     while ((lv_i > 0)) {
+        if ((UMSOpRemainder(lv_i, 256) == 0)) {
+            Wait(0.0625, c_timeReal);
+        }
+
         lv_u = UnitGroupUnit(lv_old, lv_i);
         if ((((lv_u != null) && UnitIsAlive(lv_u)) == true)) {
             UnitRemove(lv_u);
@@ -11934,6 +12068,10 @@ bool libA55E0401_gf_GuiRebuild () {
 
         lv_i = (lv_i - 1);
     }
+    if ((StringWord(libA55E0401_gf_GuiGet("bounds"), 4) != "")) {
+        UMSX_RegionPlayableMapSet(RegionRect(libA55E0401_gf_GuiF(libA55E0401_gf_GuiGet("bounds"), 1), libA55E0401_gf_GuiF(libA55E0401_gf_GuiGet("bounds"), 2), libA55E0401_gf_GuiF(libA55E0401_gf_GuiGet("bounds"), 3), libA55E0401_gf_GuiF(libA55E0401_gf_GuiGet("bounds"), 4)));
+    }
+
     libA55E0401_gf_GuiPlayers(false);
     libA55E0401_gf_GuiShareSeats();
     libA55E0401_gv_ums_size = 0;
@@ -12376,6 +12514,10 @@ bool libA55E0401_gf_GuiOnClick (bool lp_testConds, bool lp_runActions) {
 
     if ((lv_c == libA55E0401_gv_ums_reportClose)) {
         DialogSetVisible(libA55E0401_gv_ums_report, PlayerGroupSingle(lv_p), false);
+        if (((libA55E0401_gv_ums_visible || libA55E0401_gv_ums_browsing[lv_p]) == true)) {
+            DialogSetVisible(libA55E0401_gv_ums_dialog, PlayerGroupSingle(lv_p), true);
+        }
+
         return true;
     }
 
@@ -12385,12 +12527,6 @@ bool libA55E0401_gf_GuiOnClick (bool lp_testConds, bool lp_runActions) {
     }
 
     if ((((libA55E0401_gv_ums_visible == false) && (libA55E0401_gv_ums_browsing[lv_p] == false)) == true)) {
-        return true;
-    }
-
-    if ((lv_c == libA55E0401_gv_ums_diag)) {
-        libA55E0401_gv_ums_tab[lv_p] = 0;
-        libA55E0401_gf_GuiShowReport(lv_p, false);
         return true;
     }
 
@@ -12426,6 +12562,12 @@ bool libA55E0401_gf_GuiOnClick (bool lp_testConds, bool lp_runActions) {
         libA55E0401_gv_ums_confirmClear[lv_p] = false;
         libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_clearButton, PlayerGroupSingle(lv_p), StringToText("Clear bank"));
         libA55E0401_gf_GuiSelect(lv_p, DialogControlGetSelectedItem(libA55E0401_gv_ums_list, lv_p));
+    }
+
+    if ((lv_c == libA55E0401_gv_ums_diag)) {
+        libA55E0401_gv_ums_tab[lv_p] = 0;
+        libA55E0401_gf_GuiShowReport(lv_p, false);
+        return true;
     }
 
     if ((((lv_c == libA55E0401_gv_ums_nameBox) || (lv_c == libA55E0401_gv_ums_savingButton)) == true)) {

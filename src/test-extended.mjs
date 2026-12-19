@@ -23,7 +23,7 @@ for(const [file,names] of [['Core',['ums_packUnit','ums_unitField','ums_record']
   vm.runInNewContext(fn.replaceAll('row/4','Math.trunc(row/4)').replaceAll('x/30','Math.trunc(x/30)'),api);
  }
 }
-for(const size of [500,1000,2000,4000]){
+for(const size of [500,1000,2000,4000,9000]){
  api.ums_dictSize=0;api.ums_size=size;
  const row=i=>'ExampleUnit'+(i%37)+' 2 1.125 4.0 0 0 0 90';
  for(let i=1;i<=size;i++)api.ums_packUnit(String(i),row(i)+'|object|combat|0|0');

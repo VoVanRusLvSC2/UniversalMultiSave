@@ -1,14 +1,20 @@
-# Universal Multi Save 0.26 beta
+# Universal Multi Save 0.28 beta
 
-[Инструкция на русском](docs/ru.md) · [Download 0.26](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/tag/v0.26) · [Standalone Python script](src/scenario_bind.py)
+[Инструкция на русском](docs/ru.md) · [Public builds](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases) · [Expanded command line](src/scenario_bind.py)
 
 Multiplayer checkpoints for StarCraft II custom maps. A single GUI action starts the shared checkpoint browser. The optional scenario adapter adds access to map-owned state.
 
-[Download the mod](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/download/v0.26/UniversalMultiSave.SC2Mod) · [Test map](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/download/v0.26/UniversalMultiSave_Test.SC2Map) · [GUI library](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/download/v0.26/UniversalMultiSave.SC2Lib) · [Author guide](./src/README.md)
+[Download the mod](./UniversalMultiSave.SC2Mod) · [Test map](./UniversalMultiSave_Test.SC2Map) · [GUI library](./UniversalMultiSave.SC2Lib) · [Author guide](./src/README.md)
+
+## Changes in 0.28
+
+Expanded separates map analysis from the Galaxy runtime templates. After checking a checkpoint and capturing a recovery snapshot, the mod asks the map to stop active registered handlers. The adapter restores supported objectives, reconnects unit listeners when handles change and reapplies stage visibility and camera limits. Use a fresh checkpoint for the new bindings. See the [generator guide](src/ums_scenario/README.md).
+
+The checkpoint restores the playable rectangle and individual unit pauses. Expanded also tracks supported terrain switches and periodic trigger schedules. The HUD shows checkpoint time after a restore. The diagnostic window is for bug reports. See [verification](ValidationReport.md) for limits and client tests.
 
 ## First map on Windows
 
-1. [Download UMS-Setup.exe](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/download/v0.26/UMS-Setup.exe) and run it. The wizard is in Russian. It includes Python, the GUI library, XML and light data.
+1. Run UMS-Setup.exe from the matching distribution. The wizard is in Russian. It includes Python, the GUI library, XML and light data.
 2. Click **Выбрать карту** and choose your editable .SC2Map without UMS, or its ComponentList.SC2Components file.
 3. Leave **Expanded** checked. Click **Создать копию с UMS**. The wizard adds one map initialization action and prepares a new folder next to the original. Do not install the mod or add a second call when using the wizard.
 4. Click **Открыть папку**. Open the new ComponentList.SC2Components in the SC2 Editor, test with **Ctrl+F9** and use **F10 → Custom Save Settings**. Save As under a new name for a packed map.
@@ -26,11 +32,11 @@ For archives with missing file lists or unsupported storage, export editable com
 | Resume supported game-time and real-time Wait actions, branches and loops | Add **--expanded** to that command |
 | Keep buttons alive after a GUI destroy action | Add **--retain-ui** for maps with persistent choices |
 
-Players never run Python. Authors can enter literal bank preloads manually or use the standalone preparation script. Expanded includes bank preparation.
+Players never run Python. Authors can enter literal bank preloads manually or use the Expanded folder. Expanded includes bank preparation.
 
-## Saving in 0.26
+## Saving in 0.28
 
-In **F10 → Custom Save Settings**, keep the suggested name or edit it and select **Save checkpoint**. The leader can use Russian or English letters, digits, spaces and basic punctuation. Names can repeat. The limit is 32 characters. After a successful save, gameplay resumes. Open the menu again to load a checkpoint by name and mission time.
+In **F10 → Custom Save Settings**, keep the suggested name or edit it and select **Save game**. The leader can use Russian or English letters, digits, spaces and basic punctuation. Names can repeat. The limit is 32 characters. After a successful save, gameplay resumes. Open the menu again to load a checkpoint by name and mission time.
 
 **Clear bank → Delete saves?** permanently removes your copies for this map ID and version from both banks. Cancel keeps them. Teammates retain their copies. Sort changes stage order.
 
@@ -81,7 +87,7 @@ Expanded mirrors direct writes to control size, visibility, availability, color 
 
 **Recover the newest compatible checkpoint.** UMS tries both banks of every connected participant. A newer copy with an incompatible team no longer blocks an older valid revision. The list previews compatible metadata. Load verifies the contents before requesting a vote. Check the stage title on the prompt and the skipped-copy count in Restore Report.
 
-**Resume more of the mission.** Expanded now recognizes nested calls to simple map helpers, timer-array matches, blocking film boundaries, live button keys and selected runtime events. Campaign maps using AICampaignStart can preserve 36 readable AI options on running computer players. See the [Russian coverage report and test procedure](docs/ru.md#что-возвращает-версия-026).
+**Resume more of the mission.** Expanded now recognizes nested calls to simple map helpers, timer-array matches, blocking film boundaries, live button keys and selected runtime events. Campaign maps using AICampaignStart can preserve 36 readable AI options on running computer players. See the [Russian coverage report and test procedure](docs/ru.md#что-возвращает-версия-028).
 
 ## Bank files
 
@@ -95,7 +101,7 @@ For multiplayer, install literal preloads for both names for human seats only. U
 python .\scenario_bind.py ".\Outpost.SC2Map" --banks-only
 ~~~
 
-Open the generated copy and check the MapBanks row in its TSV report. After changing the map ID, regenerate from the original. For full scenario support, use **--expanded** on that original instead of running the two commands in sequence. Do not mix 0.25 and 0.26. BankSave cannot confirm disk persistence or guarantee more network capacity. Test after a client restart.
+Open the generated copy and check the MapBanks row in its TSV report. After changing the map ID, regenerate from the original. For full scenario support, use **--expanded** on that original instead of running the two commands in sequence. Do not mix different releases. BankSave cannot confirm disk persistence or guarantee more network capacity. Test after a client restart.
 
 [Variable coverage and migration guide](docs/types.md) · [Test results](ValidationReport.md)
 
@@ -103,7 +109,7 @@ Open the generated copy and check the MapBanks row in its TSV report. After chan
 
 1. Download the packed mod and put it in your StarCraft II Mods folder under the name UniversalMultiSave.SC2Mod.
 2. Open UniversalMultiSave_Test.SC2Map in the editor and use Test Document.
-3. Enter **-scenario** in game chat. During the 30-second delay, open **F10 → Custom Save Settings**, enter a name and click **Save checkpoint**.
+3. Enter **-scenario** in game chat. During the 30-second delay, open **F10 → Custom Save Settings**, enter a name and click **Save game**.
 4. Wait for the reward, reload the checkpoint and compare the remaining delay and random roll. Inspect **Restore Report → Scenario**.
 
 ## Add checkpoints to your own map
@@ -133,7 +139,7 @@ If a window can be destroyed, register **UMS_RegisterDialogBuilder** with the sa
 
 ## Automatic Expanded bindings
 
-Use Python 3.10+ and the single **scenario_bind.py** release asset. No packages, editor plugin or runtime Python installation are required for players.
+Use Python 3.10+ and the complete **UMS-Expanded-0.28.zip** folder with **scenario_bind.py** beside [ums_scenario/](src/ums_scenario/). No packages, editor plugin or runtime Python installation are required for players.
 
 1. Add the mod and exactly one direct **load_UMS** GUI action to the map initialization trigger. Increase the compatibility version for an existing map.
 2. Save a clean map as **SC2Components** in the editor. Close it. The folder must contain Triggers and MapScript.galaxy.

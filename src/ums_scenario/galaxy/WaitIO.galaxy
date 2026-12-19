@@ -1,0 +1,82 @@
+
+// Store the remaining game time, never an absolute deadline from the old session.
+bool UMSW_Save(bool testConds,bool runActions) {
+    int i=1;
+    int n=0;
+    string k;
+    fixed left;
+    if (!runActions) { return true; }
+    UMS_SaveString("UW18Schema","@schema");
+    while (i<=128) {
+        if (UMSW_Alive(i)) {
+            n+=1;
+            k="UW18_"+IntToString(n)+"_";
+            left=uwDeadline[i];
+            if (!uwPending[i]) { left-=GameGetMissionTime(); }
+            if (left<0.0) { left=0.0; }
+            UMS_SaveInt(k+"owner",uwOwner[i]);
+            UMS_SaveInt(k+"step",uwStep[i]);
+            UMS_SaveReal(k+"left",left);
+            UMSW_Fields(i,k,true);
+        }
+        i+=1;
+    }
+    UMS_SaveInt("UW18Count",n);
+    UMS_SaveInt("UW18Overflow",uwOverflow);
+    return true;
+}
+
+// Advance the epoch only after successful world reconstruction.
+bool UMSW_Load(bool testConds,bool runActions) {
+    int i=1;
+    int n;
+    int owner;
+    int step;
+    string k;
+    if (!runActions) { return true; }
+    uwEpoch+=1;
+    uwStarted=0;
+    uwRestored=0;
+    uwOverflow=UMS_LoadInt("UW18Overflow");
+    n=UMS_LoadInt("UW18Count");
+    if (UMS_LoadString("UW18Schema")!="@schema" || n<0 || n>128) { n=0; uwOverflow+=1; }
+    while (i<=128) {
+        uwPending[i]=false;
+        uwOwner[i]=0;
+        if (i<=n) {
+            k="UW18_"+IntToString(i)+"_";
+            owner=UMS_LoadInt(k+"owner");
+            step=UMS_LoadInt(k+"step");
+            if (owner>0 && owner<=512 && step>0 && step<=uwLimit[owner] && uwMap[owner]!=null) {
+                uwOwner[i]=owner;
+                uwStep[i]=step;
+                uwTrigger[i]=uwMap[owner];
+                uwDeadline[i]=UMS_LoadReal(k+"left");
+                UMSW_Fields(i,k,false);
+                if (uwOwner[i]>0) { uwPending[i]=true; uwRestored+=1; }
+                else { uwOverflow+=1; }
+            }
+            else { uwOverflow+=1; }
+        }
+        i+=1;
+    }
+    return true;
+}
+
+// Use the original trigger so map-side Stop Trigger still owns its wait.
+bool UMSW_Launch(bool testConds,bool runActions) {
+    int i=1;
+    if (!runActions) { return true; }
+    while (i<=128) {
+        if (uwPending[i]) { TriggerExecute(uwTrigger[i],false,false); }
+        i+=1;
+    }
+    return true;
+}
+
+// Install these hooks after map variables have been bound.
+void UMSW_Install() {
+    UMSX_Bind(21,TriggerCreate("UMSW_Freeze"));
+    UMS_OnBeforeSave(TriggerCreate("UMSW_Save"));
+    UMS_OnWorldRestored(TriggerCreate("UMSW_Load"));
+    UMS_OnLoaded(TriggerCreate("UMSW_Launch"));

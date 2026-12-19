@@ -150,7 +150,10 @@ void ums_restoreCombat(unit u,string key) {
     flags=ums_i(s,1);
     j=16;
     while (j<=21) {
-        UnitSetState(u,j,(flags & (1 << (j-16)))!=0);
+        // Preserve existing selection and target flags without forcing redundant overrides.
+        if (UnitTestState(u,j)!=((flags & (1 << (j-16)))!=0)) {
+            UnitSetState(u,j,(flags & (1 << (j-16)))!=0);
+        }
         j+=1;
     }
     UnitSetState(u,c_unitStateHighlightable,(flags & 64)!=0);

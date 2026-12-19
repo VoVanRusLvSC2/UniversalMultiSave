@@ -1,37 +1,47 @@
-// Run the actual UMS helper bodies with simulated engine time and per-player HUD.
+// Execute the mod's objective save and restore function against a small objective registry.
+import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import assert from 'node:assert/strict';
-const src=['Core','Interface'].map(n=>fs.readFileSync(n+'.galaxy','utf8')).join('\n');
-let code='';
-for (let name of ['ums_number','ums_real','ums_int','UMS_GetMissionTime','UMS_SetMissionTime','UMS_ResetMissionTime','UMS_SetLoadingOverlay','ums_maskHud']) {
- const a=src.indexOf(' '+name+'(');
- const start=src.lastIndexOf('\n',a)+1;
- let end=src.indexOf('{',a)+1, depth=1;
- while(depth){ if(src[end]=='{')++depth; if(src[end]=='}')--depth; ++end; }
- code+=src.slice(start,end)+'\n';
-}
-code=code.replace(/^(int|fixed|void) (\w+)\(([^)]*)\) \{/gm,(_,t,n,args)=>'function '+n+'('+args.replace(/\w+ (\w+)/g,'$1')+') {')
-         .replace(/^    (int|playergroup) /gm,'    let ');
-const array=()=>Array.from({length:16},()=>Array(64).fill(false));
-let time=9.75;
-const hud=array(),dialogs=array();hud[1][0]=true;hud[15][3]=true;dialogs[1][9]=true;
-const api={c_syncFrameTypeTextTag:37,c_maxPlayers:16,ums_human:p=>p==1||p==15,ums_get:k=>k=='user1'?'1':'',
- StringToInt:s=>{assert.notEqual(s,'');return Number(s)},StringToFixed:s=>{assert.notEqual(s,'');return Number(s)},
- UMS_IsOpen:()=>true,GameGetMissionTime:()=>time,ums_frozen:false,ums_masked:false,
- ums_hud:array(),ums_overlayVisible:array(),ums_overlays:[],ums_overlayCount:0,
- PlayerGroupSingle:p=>p,DialogIsVisible:(i,p)=>dialogs[p][i],DialogSetVisible:(i,p,v)=>dialogs[p][i]=v,
- UIFrameVisible:(p,i)=>hud[p][i],UISetFrameVisible:(p,i,v)=>hud[p][i]=v};
-for(const [i,n] of Object.entries({0:'MenuBar',2:'TipAlertPanel',3:'ObjectivePanel',6:'ResourcePanel',14:'AlertPanel',15:'HeroPanel',28:'MissionTimePanel',31:'ConsolePanel'}))api['c_syncFrameType'+n]=Number(i);
-vm.runInNewContext(code,api);
-for(let p=1;p<16;p++)assert.equal(api.ums_int('user'+p),p==1?1:0);
-assert.equal(api.ums_real(''),0);
-api.UMS_ResetMissionTime();time+=0.375;assert.equal(api.UMS_GetMissionTime(),0.375);
-api.UMS_SetMissionTime(58.5);api.ums_frozen=true;time+=5;assert.equal(api.UMS_GetMissionTime(),58.5);
-api.ums_start=time;api.ums_frozen=false;time+=1;assert.equal(api.UMS_GetMissionTime(),59.5);
-api.UMS_SetLoadingOverlay(9,true);api.UMS_SetLoadingOverlay(9,true);assert.equal(api.ums_overlayCount,1);
-api.ums_maskHud(true);api.ums_maskHud(true);assert(!hud[1][0]&&!hud[15][3]&&!dialogs[1][9]);
-api.ums_maskHud(false);assert(hud[1][0]&&hud[15][3]&&dialogs[1][9]);assert(!hud[15][0]&&!dialogs[15][9]);
-api.UMS_SetLoadingOverlay(9,false);assert.equal(api.ums_overlayCount,0);
-console.log('PASS: sparse keys, reset, rewind, frozen checkpoint time, per-slot HUD visibility and dialog removal');
 
+const body = fs.readFileSync('Registry.galaxy','utf8')
+    .match(/^int ums_goalIO\([^]*?^}/m)[0]
+    .replace(/^int ums_goalIO.*$/m, 'function ums_goalIO(id,k,save,owned) {')
+    .replace(/^    (int|string|playergroup) /gm, '    let ');
+const bank = new Map(), goals = new Map();
+let serial = 0;
+const api = {
+    c_maxPlayers: 4, ums_src: null, ums_sec: '', ums_dest: [0,2,1,3], ums_goalOK: 0, ums_goalCount: 0,
+    ums_num: String, ums_bit: b=>String(Number(b)), ums_i:(s,i)=>Number(s.split(' ')[i-1]),
+    ums_put:(k,v)=>bank.set(k,v), ums_get:k=>bank.get(k)??'',
+    UMSX_BankValueSetFromText:(_,s,k,v)=>bank.set(k,v),
+    UMSX_BankValueGetAsText:(_,s,k)=>bank.get(k),
+    PlayerGroupEmpty:()=>new Set(), PlayerGroupHasPlayer:(g,p)=>g.has(p),
+    PlayerGroupAdd:(g,p)=>g.add(p), PlayerGroupSingle:p=>p,
+    ObjectiveCreate(Name,Description,State,Primary) {
+        goals.set(++serial, {Name,Description,State,Primary,Priority:3,PlayerGroup:new Set([1]),visible:new Set([1])});
+        return serial;
+    },
+    ObjectiveDestroy:id=>goals.delete(id),
+    ObjectiveVisible:(id,p)=>goals.get(id).visible.has(p),
+    ObjectiveShow:(id,p,b)=>goals.get(id).visible[b?'add':'delete'](p)
+};
+for(const prop of ['Name','Description','State','Primary','Priority','PlayerGroup']){
+    api['ObjectiveGet'+prop]=id=>goals.get(id)[prop];
+    api['ObjectiveSet'+prop]=(id,v)=>goals.get(id)[prop]=v;
+}
+vm.runInNewContext(body,api);
+let id=api.ObjectiveCreate('Crystals 1/2','One left',1,true);
+api.ums_goalIO(id,'main',true,true);
+api.ums_goalIO(0,'future',true,true);
+for(let i=0;i<20;i++){
+    Object.assign(goals.get(id),{Name:'Crystals 2/2',Description:'Complete',State:2,Priority:0});
+    if(i%2){api.ObjectiveDestroy(id);id=0;}
+    const future=api.ObjectiveCreate('Next','New goal',1,true);
+    assert.equal(api.ums_goalIO(future,'future',false,true),0);
+    id=api.ums_goalIO(id,'main',false,true);
+    assert.equal(goals.size,1);
+    assert.deepEqual(goals.get(id),{Name:'Crystals 1/2',Description:'One left',State:1,Primary:true,
+        Priority:3,PlayerGroup:new Set([2]),visible:new Set([2])});
+}
+assert.equal(api.ums_goalOK,20);
+console.log('PASS 20 objective rewinds, missing or reused crystal goal, future goal removed, audience remapped');

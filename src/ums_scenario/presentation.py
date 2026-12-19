@@ -1,0 +1,545 @@
+"""Track map-owned visual state and protect trigger entry points."""
+
+import hashlib
+import re
+import xml.etree.ElementTree as ET
+
+from .rewind import rewrite_placed_xml
+from .source import PATH, arguments, block, clean, gui_order
+
+
+def binding_key(path, kind):
+    """Match the stable keys used by the typed field adapter."""
+    return "A" + hashlib.sha256((path + kind).encode()).hexdigest()[:16]
+
+
+def presentation_token(fn, args):
+    """Select replayable, constant visual commands. Never execute strings from the bank."""
+    body = ",".join(args)
+    masked = clean(body)
+    if re.search(r"\b(?:gv_|lv_|auto|gf_|Event|Random|Trigger|UMS_)\w*", masked):
+        return None
+    if set(re.findall(r"\b(\w+)\s*\(", masked)) - {
+        "RegionEntireMap",
+        "RegionFromId",
+        "ActorFromDoodad",
+        "DoodadFromId",
+        "PlayerGroupAll",
+        "PlayerGroupSingle",
+        "Color",
+        "ColorWithAlpha",
+        "StringExternal",
+        "StringToText",
+        "ActorScopeFromActor",
+        "ActorScopeFromUnit",
+        "UnitFromId",
+    }:
+        return None
+    if fn == "TerrainShowRegion" and len(args) == 2:
+        return "terrain:" + args[0]
+    if fn == "RegionPlayableMapSet" and len(args) == 1:
+        return "playable"
+    if fn in ("PlayerSetBounds", "CameraSetBounds") and len(args) >= 2:
+        return fn + ":" + args[0]
+    if fn == "libNtve_gf_ShowHideDoodadsInRegion":
+        return "visibility:" + ",".join(args[1:])
+    if fn == "libNtve_gf_PlayAnimationOnDoodadsInRegion":
+        return "anim:" + ",".join(args[:3])
+    if fn == "libNtve_gf_PlayAnimation" and "ActorFromDoodad(" in body:
+        return "anim:" + ",".join(args[:2])
+    if fn in ("ActorSend", "libVCMI_gf_SendActorMessageToDoodadsInRegion"):
+        index = 1 if fn == "ActorSend" else 0
+        if index and "ActorFromDoodad(" not in body:
+            return None
+        message = re.match(
+            r'"(SetScale|SetTintColor|SetOpacity|SetPosition|SetRotation|SetFacing|SetTimeScale|SetModel|SetVisibility|ModelSwap|AnimPlay|AnimSetTimeScale|AnimSetTime|SetHeight|SetOpacityTime)\b',
+            args[index],
+        )
+        if message:
+            return message[1] + ":" + ",".join(args[:index] + args[index + 1 :])
+    if fn in (
+        "GameSetLighting",
+        "EnvironmentShow",
+        "FogSetDensity",
+        "UISetWorldVisible",
+        "UISetCursorVisible",
+        "CinematicFade",
+        "CutsceneFade",
+        "UISetUIVisible",
+    ):
+        audience = next((x for x in args if "PlayerGroup" in x), "")
+        return fn + ":" + audience
+    return None
+
+
+def placed_actions(body):
+    """Resolve literal placements in code while preserving quoted text and comments."""
+    # Resolve editor placements inside executable actions, including resumed workers.
+    # Masked spans keep quoted script samples and comments byte-for-byte intact.
+    spans = list(re.finditer(r"\bUnitFromId(?=\(\d+\))", clean(body)))
+    for m in reversed(spans):
+        body = body[: m.start()] + "UMS_Placed" + body[m.end() :]
+    return body
+
+
+def observe_actions(body, recipes, counts, actors):
+    """Decorate only top-level statements. Keep argument expressions single-evaluation."""
+    body = placed_actions(body)
+    lines = body.splitlines(True)
+    for i, line in enumerate(lines):
+        match = re.fullmatch(r"([ \t]*)(\w+)\((.*)\);[ \t]*\n?", line)
+        if not match:
+            continue
+        pad, fn, raw = match.groups()
+        if fn in ("libNtve_gf_CreateActorAtPoint", "ActorCreate") and i + 1 < len(lines):
+            # Require both a stable actor variable and a reconstructible template.
+            slot = re.fullmatch(
+                r"\s*(gv_\w+(?:\.\w+|\[\d+\])*)\s*=\s*(?:libNtve_gf_)?ActorLastCreated\(\);\s*",
+                lines[i + 1],
+            )
+            static = re.fullmatch(r'"[a-zA-Z0-9_]+",\s*PointFromId\(\d+\)', raw)
+            scoped = re.fullmatch(
+                r'ActorScopeFromActor\(ActorFromDoodad\(DoodadFromId\(\d+\)\)\),\s*"\w+",\s*null,\s*null,\s*null',
+                raw,
+            )
+            if slot and (static or scoped):
+                field = slot[1]
+                prop = hashlib.sha256(("actor:" + field).encode()).hexdigest()[:16]
+                token = hashlib.sha256((field + line.strip()).encode()).hexdigest()[:16]
+                actors[field] = prop
+                lines[i + 1] = (
+                    lines[i + 1].rstrip() + "\n" + pad + f'UMSX_Observe("{prop}","{token}");\n'
+                )
+                recipes[token] = line.strip() + " " + slot[0].strip()
+                counts["ActorTemplate"] = counts.get("ActorTemplate", 0) + 1
+                continue
+        if fn == "ActorSend" and raw.endswith('"Destroy"'):
+            field = raw.split(",")[0].strip()
+            if re.fullmatch(r"gv_\w+(?:\.\w+|\[\d+\])*", field):
+                prop = hashlib.sha256(("actor:" + field).encode()).hexdigest()[:16]
+                lines[i] = (
+                    pad
+                    + f'if ({field}!=null) {{ ActorSend({field},"Destroy"); {field}=null; }}\n'
+                    + pad
+                    + f'UMSX_Observe("{prop}","absent");\n'
+                )
+                counts["ActorRetire"] = counts.get("ActorRetire", 0) + 1
+                continue
+        if fn in ("DialogControlAddItem", "DialogControlRemoveItem", "DialogControlRemoveAllItems"):
+            lines[i] = line.replace(fn + "(", "UMSX_" + fn[13:] + "(", 1)
+            counts[fn] = counts.get(fn, 0) + 1
+            continue
+        if fn in ("DialogControlFadeTransparency", "TimerStart", "TimerRestart"):
+            alias = {
+                "DialogControlFadeTransparency": "UMSX_Fade",
+                "TimerStart": "UMSX_Start",
+                "TimerRestart": "UMSX_Restart",
+            }[fn]
+            lines[i] = line.replace(fn + "(", alias + "(", 1)
+            counts[fn] = counts.get(fn, 0) + 1
+            continue
+        if fn in ("ObjectiveDestroy", "PingDestroy") and re.fullmatch(
+            r"gv_\w+(?:\.\w+|\[\d+\])*", raw
+        ):
+            # A destroyed handle may stay positive in Galaxy. Clear it at its owner.
+            lines[i] = pad + f"if ({raw}>0) {{ {fn}({raw}); {raw}=0; }}\n"
+            counts[fn] = counts.get(fn, 0) + 1
+            continue
+        if fn in ("PlayerSetBounds", "CameraSetBounds"):
+            args = arguments(raw)
+            if len(args) == (2 if fn == "PlayerSetBounds" else 3):
+                player = re.fullmatch(r"(?:PlayerGroupSingle\()?(auto\w+_var)\)?", args[0])
+                if (
+                    player
+                    and re.fullmatch(r"RegionFromId\(\d+\)", args[1])
+                    and (len(args) == 2 or args[2] in ("true", "false"))
+                ):
+                    # Record the player at execution, not the loop cursor at load time.
+                    for slot in range(1, 16):
+                        call = line.strip().replace(player[1], str(slot))
+                        token = hashlib.sha256(call.encode()).hexdigest()[:16]
+                        prop = hashlib.sha256(
+                            (fn + ":" + args[0].replace(player[1], str(slot))).encode()
+                        ).hexdigest()[:16]
+                        recipes[token] = call
+                        lines[i] += (
+                            pad
+                            + f'if ({player[1]}=={slot}) {{ UMSX_Observe("{prop}","{token}"); }}\n'
+                        )
+                    counts[fn] = counts.get(fn, 0) + 1
+                    continue
+        if fn == "TimerWindowDestroy" and re.fullmatch(PATH, raw):
+            lines[i] = pad + f"if ({raw}>0) {{ TimerWindowDestroy({raw}); {raw}=0; }}\n"
+            counts[fn] = counts.get(fn, 0) + 1
+            continue
+        if fn.startswith(
+            (
+                "libNtve_gf_",
+                "libVCMI_gf_",
+                "Actor",
+                "GameSetLighting",
+                "EnvironmentShow",
+                "FogSetDensity",
+                "UISet",
+                "CinematicFade",
+                "CutsceneFade",
+                "TerrainShowRegion",
+                "RegionPlayableMapSet",
+                "CameraSetBounds",
+                "PlayerSetBounds",
+            )
+        ):
+            key = presentation_token(fn, arguments(raw))
+            if key is not None:
+                token = hashlib.sha256(line.strip().encode()).hexdigest()[:16]
+                prop = hashlib.sha256(key.encode()).hexdigest()[:16]
+                replay = line.strip()
+                # Seeking to the target state must never introduce a blocking fade.
+                if fn in ("CinematicFade", "CutsceneFade"):
+                    values = arguments(raw)
+                    values[1] = "0.0"
+                    values[-1] = "false"
+                    replay = fn + "(" + ",".join(values) + ");"
+                recipes[token] = replay
+                lines[i] = line.rstrip() + "\n" + pad + f'UMSX_Observe("{prop}","{token}");\n'
+                counts[fn] = counts.get(fn, 0) + 1
+    return observed_calls("".join(lines))
+
+
+def gate_events(root, code):
+    """Fence event actions in both the editor tree and its matching source export."""
+    names = re.findall(r"^trigger\s+(gt_\w+)\s*;", clean(code), re.MULTILINE)
+    nodes = dict(zip(names, gui_order(root)))
+    used = {e.get("Id") for e in root.findall("Element")}
+    changes = []
+    for index, m in enumerate(
+        re.finditer(
+            r"^bool (gt_\w+)_Func\s*\(bool testConds,\s*bool runActions\)\s*\{(.*?)^\}",
+            code,
+            re.MULTILINE | re.DOTALL,
+        )
+    ):
+        node = nodes.get(m[1])
+        if node is None or node.find("Action") is None:
+            continue
+        if "LoadUMS(" in m[2] or "UMSW_Run" in m[2] or "UMS_On" in m[2]:
+            continue
+        mark = re.search(r"// Actions\s*if\s*\(!runActions\)\s*\{\s*return true;\s*\}", m[2])
+        if not mark:
+            continue
+        uid = f"{0xAB250000 + index:08X}"
+        if uid in used:
+            raise ValueError("Pause action ID collision")
+        check = "if (UMSX_Held()) { return true; }"
+        node.insert(
+            list(node).index(node.find("Action")), ET.Element("Action", Type="FunctionCall", Id=uid)
+        )
+        action = ET.SubElement(root, "Element", Type="FunctionCall", Id=uid)
+        ET.SubElement(action, "FunctionDef", Type="FunctionDef", Library="Ntve", Id="00000123")
+        ET.SubElement(action, "ScriptCode").text = block(check)
+        changes.append(m.start(2) + mark.end())
+    for offset in reversed(changes):
+        code = code[:offset] + "\n    " + check + code[offset:]
+    return code, len(changes)
+
+
+def bind_caption_leaves(root, node, actions, after):
+    """Keep campaign GUI dependencies when only top-level transmissions changed."""
+    if (
+        "lib" not in actions
+        or after.replace(
+            "UMSX_TransmissionSendForPlayerSelect(", "TransmissionSendForPlayerSelect("
+        )
+        != actions
+    ):
+        return False
+    lines = re.findall(r"(?m)^    (UMSX_TransmissionSendForPlayerSelect\([^\n]*\);)$", after)
+    if not lines or len(lines) != after.count("UMSX_TransmissionSendForPlayerSelect("):
+        return False
+    # Match the editor's localized text parameters, never just the line number.
+    calls = []
+    for ref in node.findall("Action[@Type='FunctionCall']"):
+        uid = ref.get("Id")
+        call = root.find(f"Element[@Type='FunctionCall'][@Id='{uid}']")
+        if call is None or call.find("FunctionDef[@Library='Ntve'][@Id='00B542C6']") is None:
+            continue
+        if len(root.findall(f"Element/Action[@Id='{uid}']")) != 1:
+            return False
+        calls.append(call)
+    if len(calls) != len(lines):
+        return False
+    for call, line in zip(calls, lines):
+        ids = set(re.findall(r'StringExternal\("Param/Value/(\w+)"\)', line))
+        if not ids or not ids.issubset({p.get("Id") for p in call.findall("Parameter")}):
+            return False
+    for call, line in zip(calls, lines):
+        for child in list(call):
+            call.remove(child)
+        ET.SubElement(call, "FunctionDef", Type="FunctionDef", Library="Ntve", Id="00000123")
+        ET.SubElement(call, "ScriptCode").text = block(line)
+    return True
+
+
+def visual_bindings(root, code, runtime, cinema):
+    """Preserve GUI event definitions and conditions. Touch only selected actions in the copy."""
+    recipes = {}
+    actors = {}
+    counts = {}
+    report = []
+    runtime = observe_actions(runtime, recipes, counts, actors)
+    listeners = re.findall(
+        r"(?m)^\s*TriggerAddEventCutsceneBookmarkFired\(\s*(gt_\w+)\s*,", clean(code)
+    )
+    names = re.findall(r"^trigger\s+(gt_\w+)\s*;", clean(code), re.MULTILINE)
+    nodes = dict(zip(names, gui_order(root)))
+    patches = []
+    extra = []
+    used = {e.get("Id") for e in root.findall("Element")}
+    for index, m in enumerate(
+        re.finditer(
+            r"^bool (gt_\w+)_Func\s*\(bool testConds,\s*bool runActions\)\s*\{(.*?)^\}",
+            code,
+            re.MULTILINE | re.DOTALL,
+        )
+    ):
+        name, body = m.groups()
+        if name not in nodes or "// Actions" not in body:
+            continue
+        pre, actions = body.split("// Actions", 1)
+        guard = re.match(r"\s*if\s*\(!runActions\)\s*\{\s*return true;\s*\}", actions)
+        if not guard or "UMSW_Run" in actions or "libA55E0401_gf_LoadUMS(" in actions:
+            continue
+        actions = actions[guard.end() :]
+        # Never duplicate a local initializer with effects or lose a lexical event context.
+        prefix = pre.split("// Conditions")[0]
+        if re.search(r"=\s*\w+\s*\(", clean(prefix)) or "Wait(" in clean(actions):
+            continue
+        after = observe_actions(actions, recipes, counts, actors)
+        if name in listeners and cinema:
+            after = (
+                "\n    if (!UMS_FilmEvent("
+                + str(index)
+                + ",EventCutsceneId(),EventCutsceneBookmark(),EventPlayer())) { return true; }\n"
+                + after
+            )
+            report.append(f"BookmarkGuard\t{listeners.count(name)}\t{name}")
+        if after == actions:
+            continue
+        uid = f"{0xAB230000 + index:08X}"
+        if uid in used:
+            raise ValueError("Observation action ID collision")
+        worker = "UMSX_Action" + str(index)
+        node = nodes[name]
+        # Campaign includes come from GUI references. Preserve those nodes when
+        # only their unit arguments or top-level transmissions need a binding.
+        original = actions
+        if re.search(r"\blib\w+_gf_", clean(actions)):
+            actions = placed_actions(actions)
+            if actions != original:
+                rewrite_placed_xml(root, node.findall("Action"))
+        if after == actions or bind_caption_leaves(root, node, actions, after):
+            patches.append((m.end(2) - len(original), m.end(2), after))
+            continue
+        # The editor discovers external library includes through native GUI actions.
+        # Keep a straight-line block intact when we only need to record its visual writes.
+        # Never move observations past a branch, a suspended action or an early return.
+        observed = re.findall(r'(?m)^    UMSX_Observe\("[0-9a-f]{16}","[0-9a-f]{16}"\);\n', after)
+        plain = re.sub(r'(?m)^    UMSX_Observe\("[0-9a-f]{16}","[0-9a-f]{16}"\);\n', "", after)
+        tail = re.search(r"(?m)^    return true;\s*\Z", actions)
+        # Preserve native dependency discovery when a straight-line block also
+        # contains catalog writes. Replace only matching, unshared action nodes.
+        if observed and plain != actions and tail and plain == observed_calls(actions):
+            raw = [line.strip() for line in actions[: tail.start()].splitlines() if line.strip()]
+            gui = node.findall("Action")
+            if len(raw) == len(gui) and all(re.fullmatch(r"\w+\(.*\);", line) for line in raw):
+                edits = [
+                    (item.get("Id"), observed_calls(line))
+                    for item, line in zip(gui, raw)
+                    if observed_calls(line) != line
+                ]
+                if all(
+                    len(root.findall(f"Element/Action[@Id='{idx}']")) == 1
+                    and root.find(
+                        f"Element[@Type='FunctionCall'][@Id='{idx}']/FunctionDef[@Library='Ntve']"
+                    )
+                    is not None
+                    for idx, _ in edits
+                ):
+                    for idx, line in edits:
+                        action = root.find(f"Element[@Type='FunctionCall'][@Id='{idx}']")
+                        for child in list(action):
+                            action.remove(child)
+                        ET.SubElement(
+                            action, "FunctionDef", Type="FunctionDef", Library="Ntve", Id="00000123"
+                        )
+                        ET.SubElement(action, "ScriptCode").text = block(line)
+                    plain = actions
+        if (
+            observed
+            and plain == actions
+            and tail
+            and not re.search(
+                r"[{}]|\b(?:return|if|else|while|for|switch|break|continue|Wait\w*|TriggerExecute)\b",
+                clean(actions[: tail.start()]),
+            )
+        ):
+            record = "".join(observed)
+            ET.SubElement(node, "Action", Type="FunctionCall", Id=uid)
+            call = ET.SubElement(root, "Element", Type="FunctionCall", Id=uid)
+            ET.SubElement(call, "FunctionDef", Type="FunctionDef", Library="Ntve", Id="00000123")
+            ET.SubElement(call, "ScriptCode").text = block(record.strip())
+            merged = actions[: tail.start()] + record + actions[tail.start() :]
+            patches.append((m.end(2) - len(original), m.end(2), merged))
+            continue
+        for act in node.findall("Action"):
+            node.remove(act)
+        ET.SubElement(node, "Action", Type="FunctionCall", Id=uid)
+        call = ET.SubElement(root, "Element", Type="FunctionCall", Id=uid)
+        ET.SubElement(call, "FunctionDef", Type="FunctionDef", Library="Ntve", Id="00000123")
+        ET.SubElement(call, "ScriptCode").text = block(worker + "();")
+        extra.append(
+            "// Observe reversible presentation changes in this map handler.\nbool "
+            + worker
+            + "() {"
+            + prefix
+            + after
+            + "}"
+        )
+        patches.append(
+            (
+                m.start(2) + body.index("// Actions"),
+                m.end(2),
+                "// Actions\n    if (!runActions) { return true; }\n    "
+                + worker
+                + "();\n    return true;\n",
+            )
+        )
+    for start, end, patch in reversed(patches):
+        code = code[:start] + patch + code[end:]
+    for name, count in sorted(counts.items()):
+        report.append(f"Observed\t{count}\t{name}")
+    repaint = [
+        "// Replay only constant visual operations generated for this map.",
+        "bool UMSX_Repaint(bool testConds,bool runActions) {",
+        "    int i=0;",
+        "    int n;",
+        "    string key;",
+        "    bool matched;",
+        "    if (!runActions) { return true; }",
+        "    UMSX_LoadCoverage();",
+        "    n=UMSX_LoadPresentation();",
+        "    while (i<n) {",
+        "        key=UMSX_Read(i);",
+        "        matched=false;",
+    ]
+    for field in sorted(actors):
+        repaint.insert(
+            7, f'    if ({field}!=null) {{ ActorSend({field},"Destroy"); {field}=null; }}'
+        )
+    repaint.append('        if (key=="absent") { matched=true; }')
+    for token, line in recipes.items():
+        repaint.append(f'        if (key=="{token}") {{ {line} matched=true; }}')
+    repaint += ["        UMSX_Result(matched);", "        i+=1;", "    }", "    return true;", "}"]
+    # Restore the map mask after fog and camera work, while all original handlers are fenced.
+    final = [
+        "// Reassert the recorded stage after the engine updates vision and the minimap.",
+        "void UMSR_Stage() {",
+        "    int i=0;",
+        "    string key=UMSX_Read(0);",
+        '    while (i<1024 && key!=null && key!="") {',
+    ]
+    for token, line in recipes.items():
+        if line.startswith(
+            (
+                "TerrainShowRegion(",
+                "PlayerSetBounds(",
+                "CameraSetBounds(",
+                "RegionPlayableMapSet(",
+                "libNtve_gf_ShowHideDoodadsInRegion(",
+            )
+        ):
+            final.append(f'        if (key=="{token}") {{ {line} }}')
+    final += ["        i+=1;", "        key=UMSX_Read(i);", "    }", "}"]
+    if len(final) > 9:
+        repaint += final
+    return code, runtime + "\n" + "\n".join(extra), "\n".join(repaint), "\n".join(report) + "\n"
+
+
+# Only rename the callee token. Arguments, comments and string offsets are preserved.
+OBSERVERS = {
+    "CatalogReferenceModify",
+    "CatalogReferenceSet",
+    "CatalogFieldValueSet",
+    "CatalogFieldValueModify",
+    "DialogControlSetVisible",
+    "DialogControlSetEnabled",
+    "DialogControlSetSize",
+    "DialogControlSetPropertyAsColor",
+    "DialogControlSetPropertyAsText",
+    "DialogControlHookupStandard",
+    "DialogControlHookup",
+    "DialogControlCreateFromTemplate",
+    "UIDisplayMessage",
+    "DialogControlSetPosition",
+    "DialogControlSetPositionRelative",
+    "DialogControlSetFullDialog",
+    "CameraApplyInfo",
+    "CameraPan",
+    "SoundPause",
+    "SoundPlayForPlayer",
+    "TransmissionSendForPlayerSelect",
+    "SoundtrackPlay",
+    "SoundtrackStopCurrent",
+    "SoundtrackStop",
+    "SoundtrackPause",
+    "SoundChannelPause",
+    "GamePauseAllCharges",
+    "GamePauseAllCooldowns",
+    "RegionPlayableMapSet",
+    "GameSetLighting",
+}
+OBS_CALL = re.compile(r"\b(" + "|".join(sorted(OBSERVERS)) + r")(?=\s*\()")
+
+
+def observed_calls(source):
+    """Apply library wrappers once without re-evaluating the original arguments."""
+    # Keep unit resolution and random choices single-evaluation, even for empty groups.
+    for pattern, replacement in (
+        (
+            r"^([ \t]*)CameraPan\((\w+),\s*UnitGetPosition\(([\w.\[\]]+)\),([^\n;]+)\);",
+            r"\1UMSX_PanToUnit(\2,\3,\4);",
+        ),
+        (
+            r'^([ \t]*)UnitIssueOrder\((\w+),\s*OrderTargetingPoint\((AbilityCommand\("[\w]+",\s*\d+\)),\s*UnitGetPosition\((UnitGroupRandomUnit\([^\n;]*\))\)\),\s*(c_orderQueue\w+)\);',
+            r"\1UMSX_OrderAtUnit(\2,\3,\4,\5);",
+        ),
+    ):
+        masked = clean(source)
+        source = re.sub(
+            pattern,
+            lambda m, template=replacement, code=masked: (
+                m.expand(template) if code[m.start() : m.end()].strip() else m[0]
+            ),
+            source,
+            flags=re.MULTILINE,
+        )
+    simple = re.compile(
+        r'(?m)^([ \t]*)UnitIssueOrder\((\w+),\s*Order\(AbilityCommand\(("[A-Za-z0-9_]+"),\s*(\d+)\)\),\s*(c_orderQueue\w+)\);'
+    )
+    # Rewrite standalone orders without duplicating expressions or touching comments.
+    tokens = clean(source)
+    source = simple.sub(
+        lambda m: (
+            m.expand(r"\1UMSX_IssueSimple(\2,\3,\4,\5);")
+            if "UnitIssueOrder" in tokens[m.start() : m.end()]
+            else m[0]
+        ),
+        source,
+    )
+    spans = [m.span() for m in OBS_CALL.finditer(clean(source))]
+    parts = []
+    last = 0
+    for start, end in spans:
+        parts.extend((source[last:start], "UMSX_" + source[start:end]))
+        last = end
+    return "".join(parts) + source[last:]

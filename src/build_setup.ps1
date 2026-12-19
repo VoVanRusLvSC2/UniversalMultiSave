@@ -9,6 +9,6 @@ python -c 'import mpyq, tkinter, PyInstaller'
 if ($LASTEXITCODE) { throw 'Install mpyq and PyInstaller in Python with Tk support.' }
 python -m PyInstaller --noconfirm --onefile --windowed --name UMS-Setup `
     --distpath $Output --workpath $work --specpath $work `
-    --add-data "$mod;UniversalMultiSave.SC2Mod" --add-data "$license;." $entry
+    --add-data "$PSScriptRoot/ums_scenario/galaxy;ums_scenario/galaxy" --add-data "$mod;UniversalMultiSave.SC2Mod" --add-data "$license;." $entry
 if ($LASTEXITCODE) { throw 'Could not build UMS-Setup.exe.' }
 Copy-Item -LiteralPath $license -Destination $Output

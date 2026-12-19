@@ -1,4 +1,4 @@
-# Universal Multi Save 0.26
+# Universal Multi Save 0.28
 
 ## 01. Standalone checkpoints
 One GUI action opens the prepared banks for the active human players.
@@ -141,7 +141,8 @@ The object limit is 8192. Large snapshots may exceed SC2 bank limits.
 If all F10 slots are occupied, call UMS_ShowLoadMenu directly.
 
 ## 11. Test
-UMS 0.26 reads format 9 only. Keep the earlier files as backups.
+UMS 0.28 restores playable bounds, individual pauses and the mission clock.
+UMS 0.28 reads format 9 only. Keep the earlier files as backups.
 Expanded selects Extended. Use UMS_SetRestoreMode(0) after binding for Safe.
 Use Verify to compare buildings, abilities, behaviors, orders and timers.
 Details counts saved string characters, excluding XML and localized text.
@@ -149,7 +150,8 @@ Control fades ignore missing slots. A timer start records its period and clock.
 Check the TSV for available window builders and observed visual calls.
 Movie time is estimated. A named bookmark can repeat part of the animation.
 
-Проверка версии 0.26.
+Проверка версии 0.28.
+Проверьте границы участка и таймер при возврате к предыдущей атаке.
 Сделайте копию карты и добавьте load_UMS при инициализации.
 Для продолжения сценария подготовьте копию с --expanded --retain-ui.
 Сохранитесь в окне выбора и загрузите этап после выбора героя.

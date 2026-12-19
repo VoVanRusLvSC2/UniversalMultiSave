@@ -146,7 +146,7 @@ unitgroup ums_world() {
 // Assign an index and track cargo or inventory membership.
 void ums_append(unit u,int cargo,int bag) {
     if (u==null || !UnitIsAlive(u) || ums_uid(u)>0) { return; }
-    if (ums_size>=8192) { ums_overflow=true; return; }
+    if (ums_size>=16384) { ums_overflow=true; return; }
     ums_size+=1;
     ums_objects[ums_size]=u;
     ums_parent[ums_size]=cargo;
@@ -190,6 +190,7 @@ void ums_index() {
     }
     i=1;
     while (i<=ums_size) {
+        if (i%256==0) { Wait(0.0625,c_timeReal); }
         u=ums_objects[i];
         if (UnitTestState(u,c_unitStateIsTransport)) { ums_appendGroup(UnitCargoGroup(u),i,0); }
         ums_appendGroup(UnitInventoryGroup(u),0,i);
@@ -245,6 +246,7 @@ void ums_writeUnit(int i) {
     if (bag!=null) { s+=" "+ums_num(UnitInventoryContainer(u))+" "+ums_num(UnitInventorySlot(u)); }
     s+=ums_stat(u,2)+ums_stat(u,6)+ums_stat(u,10)+" "+ums_num(ums_waveBits(u));
     ums_bucket=3;
+    s+=" "+ums_bit(UMSX_WasPaused(u));
     packed=s+"|"+ums_remember(u)+"|"+ums_saveCombat(u,key);
     ums_costs(u,key,true);
     ums_bucket=4;
@@ -284,7 +286,7 @@ void ums_writeUnit(int i) {
     ums_packUnit(key,packed+"|"+ums_num(cnt)+"|"+firstBuff);
 }
 // Match only completed buildings. Keeping the original actor preserves model, command card and selection.
-unit[8193] ums_kept;
+unit[16385] ums_kept;
 // Build the object matching key from owner type and position.
 string ums_site(string id,int owner,point pos) {
     return "UMS.site."+id+"."+ums_num(owner)+"."+ums_pos(pos);
@@ -396,6 +398,9 @@ void ums_restoreUnit(int i) {
     int source;
     int count=ums_number(ums_unitField(key,3));
     string keep=" ";
+    // Items include two inventory columns before the final pause bit.
+    if (ums_i(s,7)>0) { UMSX_RestorePause(u,StringWord(s,23)=="1"); }
+    else { UMSX_RestorePause(u,StringWord(s,21)=="1"); }
     // Read the saved set first. Iterate the live set backwards because removal changes it.
     while (j<=count) {
         keep+=StringWord(ums_buffRecord(key,j),1)+" ";

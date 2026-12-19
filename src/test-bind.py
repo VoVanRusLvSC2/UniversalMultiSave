@@ -477,3 +477,82 @@ with TemporaryDirectory() as work:
     loc.write_text(loc.read_text()+'Variable/Name/00002222=Wait for all button\n')
     assert not named_variables(src,root)
 print('PASS unique GUI labels distinguish real fields from random names without bypassing export checks')
+
+from scenario_bind import observe_actions, window_templates
+recipes,counts={},{}
+lines=observe_actions("""    TerrainShowRegion(RegionEntireMap(), false);
+    TerrainShowRegion(RegionFromId(35), true);
+    RegionPlayableMapSet(RegionFromId(4));
+    TerrainShowRegion(RegionFromId(36), true);
+    TerrainShowRegion(RegionEntireMap(), true);
+    TerrainShowRegion(RegionFromId(RandomInt(1,10)), false);
+""",recipes,counts,{})
+assert counts['TerrainShowRegion']==4 and counts['RegionPlayableMapSet']==1
+assert len(recipes)==5 and all('RandomInt' not in x for x in recipes.values())
+keys=[line.split('"')[1] for line in lines.splitlines() if 'UMSX_Observe(' in line]
+assert keys[0]==keys[-1] and len(set(keys))==4
+print('PASS overlapping terrain masks keep replay order and exclude random region choices')
+fixture="""timer gv_attack;
+int gv_window;
+void gf_start () {
+    TimerWindowCreate(gv_attack, StringToText("Attack"), true, false);
+    gv_window = TimerWindowLastCreated();
+    TimerWindowSetStyle(gv_window, c_timerWindowStyleVerticalTitleTime, false);
+    TimerWindowSetColor(gv_window, c_timerWindowColorBackground, Color(0.0,100.0,0.0),0.0);
+    TimerWindowShowBorder(gv_window, true);
+}
+"""
+generated,_=generate(fixture,[],[],expanded=True)
+assert 'TimerWindowSetTimer(gv_window,gv_attack)' in generated
+assert generated.count('TimerWindowShowBorder(gv_window, true)')==2
+print('PASS attack timer restores background, style and link on both reused and rebuilt windows')
+
+# A native campaign action can be the sole reason the editor imports its library.
+from ums_scenario.presentation import visual_bindings
+from ums_scenario.rewind import rewind_handlers
+from ums_scenario.templates import Lifecycle, galaxy
+
+mission = ET.fromstring("""
+<TriggerData>
+  <Root><Item Type="Trigger" Id="A"/></Root>
+  <Element Type="Trigger" Id="A"><Action Type="FunctionCall" Id="B"/></Element>
+  <Element Type="FunctionCall" Id="B">
+    <FunctionDef Library="Story" Type="FunctionDef" Id="C"/>
+    <Parameter Type="Param" Id="D"/>
+  </Element>
+  <Element Type="Param" Id="D"><ValueType Type="unit"/><ValueId Id="123"/></Element>
+</TriggerData>
+""")
+actions = """trigger gt_Stage;
+bool gt_Stage_Func(bool testConds, bool runActions) {
+    // Actions
+    if (!runActions) { return true; }
+    libStory_gf_Mark(UnitFromId(123));
+    // Keep UnitFromId(456) in comments.
+    return true;
+}
+"""
+emitted, _, _, _ = visual_bindings(mission, actions, "", False)
+assert "libStory_gf_Mark(UMS_Placed(123));" in emitted and "UnitFromId(456)" in emitted
+assert mission.find("Element[@Id='A']/Action[@Id='B']") is not None
+assert mission.find("Element[@Id='B']/FunctionDef[@Library='Story']") is not None
+assert mission.find("Element[@Id='D']/FunctionCall") is not None
+assert mission.find("Element/Value").text == "123"
+print("PASS native campaign dependency and placed-unit argument survive the same GUI rewrite")
+
+plan = Lifecycle()
+events = "TriggerAddEventUnitDied(gt_Stage, UnitRefFromUnit(UnitFromId(123)));"
+registry = "UMS_RegisterTrigger(k,gt_Stage); UMS_RegisterTrigger(k,gt_UMS); void UMSR_Stage() {}"
+hooks, _ = rewind_handlers(events, registry, plan)
+assert "TriggerStop(gt_Stage)" in hooks and "TriggerStop(gt_UMS)" not in hooks
+assert plan.before_load == ["UMSR_Stop();"] and not plan.capture
+assert plan.restore == ["UMSR_Rebind();", "UMSR_Stage();"]
+generated = plan.render(galaxy("Lifecycle"))
+assert generated.index("UMSR_Stop();") < generated.index("UMS_AutoRestore();") < generated.index("UMSR_Rebind();")
+try:
+    plan.render(galaxy("Lifecycle").replace("$before_load", ""))
+except ValueError:
+    pass
+else:
+    raise AssertionError("Incomplete lifecycle must fail generation")
+print("PASS old map handlers stopped only before load and unit events restored before bounds")

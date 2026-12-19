@@ -1,0 +1,12 @@
+
+int[16] uaRate;
+bool[16] uaRateKnown;
+// Only rates observed in generated actions have a trustworthy value.
+void UMSA_Rate(int p,int value) {
+    AISetAPM(p,value);
+    if (p>0 && p<c_maxPlayers) { uaRate[p]=value; uaRateKnown[p]=true; }
+}
+// A restored campaign controller must not be initialized twice by a worker.
+void UMSA_Start(int p) {
+    if (!AIIsCampaign(p)) { AICampaignStart(p); }
+}

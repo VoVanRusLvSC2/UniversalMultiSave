@@ -1,0 +1,55 @@
+
+// A dedicated watcher owns skip controls for the current overlay generation.
+trigger uwSkip;
+trigger uwWatch;
+// Skip the live campaign overlay without touching any map-space movies.
+bool UMS_FilmSkip(bool testConds,bool runActions) {
+    if (runActions && !ufHeld && !UMS_IsLoading() && uwFilmDialog>0) { UMS_FilmRelease(16,true); }
+    return true;
+}
+// An old watcher released by a load must not close the replacement dialog.
+bool UMS_FilmWatch(bool testConds,bool runActions) {
+    int serial=uwFilmSerial;
+    int id=ufId[16];
+    if (!runActions || id==c_cutsceneNone) { return true; }
+    TriggerSkippableBegin(ufAudience[16],0,uwSkip,false,false);
+    WaitForCutsceneToEnd(id);
+    TriggerSkippableEnd();
+    if (serial==uwFilmSerial && id==ufId[16]) { UMS_FilmRelease(16,false); }
+    return true;
+}
+// Use the same full-screen HDR control on first play and after loading.
+int UMS_FilmOverlay(string path,playergroup viewers) {
+    int control;
+    int id;
+    UMS_FilmRelease(16,true);
+    if (uwWatch==null) {
+        uwWatch=TriggerCreate("UMS_FilmWatch");
+        uwSkip=TriggerCreate("UMS_FilmSkip");
+    }
+    uwFilmSerial+=1;
+    uwFilmDialog=DialogCreate(500,400,c_anchorCenter,0,0,true);
+    DialogSetFullscreen(uwFilmDialog,true);
+    DialogSetImageVisible(uwFilmDialog,false);
+    control=DialogControlCreate(uwFilmDialog,c_triggerControlTypeCutscene);
+    DialogControlSetFullDialog(control,viewers,true);
+    libNtve_gf_SetDialogItemCutscene(control,path,viewers);
+    libNtve_gf_SetDialogItemRenderType(control,c_triggerRenderTypeHDR,viewers);
+    id=CutsceneGetTriggerControl(control);
+    if (id==c_cutsceneNone) {
+        DialogDestroy(uwFilmDialog);
+        uwFilmDialog=0;
+        ufOverflow+=1;
+        return c_cutsceneNone;
+    }
+    CutscenePause(id);
+    return UMS_FilmTrack(16,id,path,null,0.0,viewers,false);
+}
+// The initial caller waits for the movie. Restoring a checkpoint never blocks the loader.
+void UMS_FilmCampaign(string path) {
+    int id=UMS_FilmOverlay(path,PlayerGroupAll());
+    if (id==c_cutsceneNone) { return; }
+    DialogSetVisible(uwFilmDialog,ufAudience[16],true);
+    UMS_FilmPlay(id);
+    TriggerExecute(uwWatch,true,true);
+}

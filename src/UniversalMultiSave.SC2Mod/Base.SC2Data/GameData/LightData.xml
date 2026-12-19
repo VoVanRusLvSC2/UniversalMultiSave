@@ -3,14 +3,14 @@
     <CLight id="UMSResumeGray" parent="default">
         <ToDInfoArray index="0">
             <Id value="UMSResumeGray"/>
-            <AmbientColor value="0.32,0.32,0.32"/>
+            <AmbientColor value="0.035,0.035,0.035"/>
             <Colorize value="1"/>
             <Param index="ColorizationSaturation" value="0"/>
             <Param index="ColorizationBlend" value="1"/>
-            <Param index="ColorizationBrightness" value="1"/>
-            <DirectionalLight index="Key" Color="0.82,0.82,0.82" Direction="0.45,-0.47,-0.76"/>
-            <DirectionalLight index="Fill" Color="0.33,0.33,0.33" Direction="-0.6,0.6,-0.53"/>
-            <DirectionalLight index="Back" Color="0.50,0.50,0.50" Direction="0.4,0.8,-0.45"/>
+            <Param index="ColorizationBrightness" value="0.26"/>
+            <DirectionalLight index="Key" Color="0.30,0.30,0.30" ColorMultiplier="0.25" Direction="0.45,-0.47,-0.76"/>
+            <DirectionalLight index="Fill" Color="0.12,0.12,0.12" ColorMultiplier="0.25" Direction="-0.6,0.6,-0.53"/>
+            <DirectionalLight index="Back" Color="0.18,0.18,0.18" ColorMultiplier="0.25" Direction="0.4,0.8,-0.45"/>
         </ToDInfoArray>
     </CLight>
 </Catalog>

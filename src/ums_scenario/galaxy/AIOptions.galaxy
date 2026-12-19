@@ -1,0 +1,34 @@
+
+// Copy the 36 public campaign AI options in two masks. Never resend an attack wave.
+void UMSA_Options(bool save) {
+    int p=1;
+    int index;
+    int part;
+    int mask;
+    int flag;
+    string key;
+    while (p<c_maxPlayers) {
+        if (PlayerType(p)==c_playerTypeComputer && PlayerStatus(p)==c_playerStatusActive && AIIsCampaign(p)) {
+            part=0;
+            while (part<2) {
+                key="AI20_"+IntToString(p)+"_"+IntToString(part);
+                mask=0;
+                if (!save) { mask=UMS_LoadInt(key); }
+                index=0;
+                while (index<18) {
+                    flag=part*18+index;
+                    if (save) {
+                        if (AIGetDifficulty(p,flag)) { mask=mask | (1<<index); }
+                    }
+                    else if ((mask & (1<<18))!=0 && AIGetDifficulty(p,flag)!=((mask & (1<<index))!=0)) {
+                        AISetDifficulty(p,flag,(mask & (1<<index))!=0);
+                    }
+                    index+=1;
+                }
+                if (save) { UMS_SaveInt(key,mask | (1<<18)); }
+                part+=1;
+            }
+        }
+        p+=1;
+    }
+}

@@ -65,7 +65,7 @@ void ums_ui() {
     ums_load=DialogControlHookup(root,c_triggerControlTypeButton,"Confirm");
     ums_back=DialogControlHookup(root,c_triggerControlTypeButton,"Cancel");
     ums_quit=DialogControlHookup(root,c_triggerControlTypeButton,"Leave");
-    ums_report=ums_host(1080,828,2030,true);
+    ums_report=ums_host(1280,828,2030,true);
     root=ums_panel(ums_report,"Report");
     ums_pageVerify=DialogControlHookup(root,c_triggerControlTypeButton,"TabVerify");
     ums_pageWorld=DialogControlHookup(root,c_triggerControlTypeButton,"TabWorld");
@@ -166,10 +166,15 @@ void ums_step(int percent,string phase) {
         DialogSetVisible(ums_dialog,ums_users,false);
         if (!ums_visible) { DialogControlFadeTransparency(ums_bg,ums_users,0.0,100.0); }
         DialogSetVisible(ums_shade,ums_users,true);
-        DialogControlFadeTransparency(ums_bg,ums_users,0.28,0.0);
+        // Start at 85 percent opacity and close the remaining gap during the last fifth.
+        if (ums_saving && !ums_backup) { UMSX_Gray(true); }
+        DialogControlFadeTransparency(ums_bg,ums_users,0.22,15.0);
         DialogControlFadeTransparency(ums_loadingPanel,ums_users,0.0,100.0);
         DialogSetVisible(ums_progress,ums_users,true);
         DialogControlFadeTransparency(ums_loadingPanel,ums_users,0.25,0.0);
+    }
+    if (percent>=80) {
+        DialogControlFadeTransparency(ums_bg,ums_users,0.09,0.75*(100-percent));
     }
     if (percent==100 && ums_saving) { heading="Checkpoint saved"; }
     if (percent==100 && ums_loading) { heading="Mission restored"; }
@@ -190,7 +195,7 @@ void ums_finishScreen() {
     DialogControlFadeTransparency(ums_loadingPanel,ums_users,0.12,100.0);
     Wait(0.13,c_timeReal);
     DialogSetVisible(ums_progress,PlayerGroupAll(),false);
-    UMSX_Gray(true);
+    if (!ums_saving) { UMSX_Gray(true); }
     DialogControlFadeTransparency(ums_bg,ums_users,fade,100.0);
     Wait(fade,c_timeReal);
     UMSX_Gray(false);
@@ -201,6 +206,7 @@ void ums_finishScreen() {
 }
 // Finish the current progress transition.
 void ums_endStep() {
+    UMSX_Gray(false);
     ums_screen=false;
     ums_maskHud(false);
     DialogSetVisible(ums_progress,ums_users,false);
@@ -288,9 +294,9 @@ void ums_draw(int p) {
     DialogControlSetVisible(ums_savingButton,pg,ums_browsing[p] || (ums_visible && ums_cancel));
     DialogControlSetEnabled(ums_nameBox,pg,p==ums_lead && ums_allowed && (ums_browsing[p] || ums_cancel));
     DialogControlSetEnabled(ums_savingButton,pg,p==ums_lead && ums_allowed && !ums_broken && ums_draft[p]!="");
-    DialogControlSetPropertyAsText(ums_savingButton,c_triggerControlPropertyText,pg,StringToText("Save checkpoint"));
-    if (p!=ums_lead) { DialogControlSetPropertyAsText(ums_savingButton,c_triggerControlPropertyText,pg,StringToText("Save - Leader only")); }
-    else if (!ums_allowed) { DialogControlSetPropertyAsText(ums_savingButton,c_triggerControlPropertyText,pg,StringToText("Saving disabled")); }
+    DialogControlSetPropertyAsText(ums_savingButton,c_triggerControlPropertyText,pg,StringToText("Save game"));
+    if (p!=ums_lead) { DialogControlSetPropertyAsText(ums_savingButton,c_triggerControlPropertyText,pg,StringToText("Leader only")); }
+    else if (!ums_allowed) { DialogControlSetPropertyAsText(ums_savingButton,c_triggerControlPropertyText,pg,StringToText("Disabled")); }
     DialogControlSetVisible(ums_back,pg,ums_cancel && !ums_broken);
     DialogControlSetVisible(ums_quit,pg,ums_exit || ums_broken);
     DialogControlSetEnabled(ums_quit,pg,ums_mode!=0 || p==ums_lead);
@@ -450,13 +456,18 @@ bool ums_rebuild() {
     ums_created=0;
     ums_sameSession=ums_reverting || (DataTableValueExists(true,ums_sessionKey("check"+ums_sec+ums_get("rev"))) && DataTableGetInt(true,ums_sessionKey("check"+ums_sec+ums_get("rev")))==ums_int("Check"));
     old=ums_world();
+    UMSX_ResetPauses();
     ums_keepStructures(old,count);
     UnitGroupAddUnitGroup(old,ums_flights());
     i=UnitGroupCount(old,c_unitCountAll);
     while (i>0) {
+        if (i%256==0) { Wait(0.0625,c_timeReal); }
         u=UnitGroupUnit(old,i);
         if (u!=null && UnitIsAlive(u)) { UnitRemove(u); }
         i-=1;
+    }
+    if (StringWord(ums_get("bounds"),4)!="") {
+        UMSX_RegionPlayableMapSet(RegionRect(ums_f(ums_get("bounds"),1),ums_f(ums_get("bounds"),2),ums_f(ums_get("bounds"),3),ums_f(ums_get("bounds"),4)));
     }
     ums_players(false);
     ums_shareSeats();
@@ -711,10 +722,13 @@ bool ums_onClick(bool testConds,bool runActions) {
     if (c==ums_pageWorld) { ums_tab[p]=0; ums_showReport(p,false); return true; }
     if (c==ums_pageScenario) { ums_tab[p]=1; ums_showReport(p,false); return true; }
     if (c==ums_pageLog) { ums_tab[p]=2; ums_showReport(p,false); return true; }
-    if (c==ums_reportClose) { DialogSetVisible(ums_report,PlayerGroupSingle(p),false); return true; }
+    if (c==ums_reportClose) {
+        DialogSetVisible(ums_report,PlayerGroupSingle(p),false);
+        if (ums_visible || ums_browsing[p]) { DialogSetVisible(ums_dialog,PlayerGroupSingle(p),true); }
+        return true;
+    }
     if (c==ums_reportMore) { ums_showReport(p,!ums_details[p]); return true; }
     if (!ums_visible && !ums_browsing[p]) { return true; }
-    if (c==ums_diag) { ums_tab[p]=0; ums_showReport(p,false); return true; }
     if (c==ums_clearButton && ums_browsing[p] && !ums_visible && !ums_broken) {
         if (!ums_confirmClear[p]) {
             ums_confirmClear[p]=true;
@@ -742,6 +756,7 @@ bool ums_onClick(bool testConds,bool runActions) {
         ums_caption(ums_clearButton,PlayerGroupSingle(p),StringToText("Clear bank"));
         ums_select(p,DialogControlGetSelectedItem(ums_list,p));
     }
+    if (c==ums_diag) { ums_tab[p]=0; ums_showReport(p,false); return true; }
     if (c==ums_nameBox || c==ums_savingButton) {
         if (p!=ums_lead || !ums_allowed || ums_broken || (!ums_browsing[p] && !ums_cancel)) { return true; }
         name=UMSX_Name(ums_nameBox,p);
@@ -793,6 +808,7 @@ void UMS_Close() {
     if (!UMS_IsOpen() || ums_busy) { return; }
     ums_busy=true;
     UMS_HideLoadMenu();
+    if (ums_customClock) { UMSX_ShowClock(-1); ums_customClock=false; }
     DialogDestroy(ums_report);
     DialogDestroy(ums_progress);
     DialogDestroy(ums_prompt);
@@ -832,6 +848,7 @@ void UMS_OPEN(string mapId,string title,int version) {
     ums_error="";
     ums_broken=false;
     UMS_ResetMissionTime();
+    ums_customClock=false;
     while (p<c_maxPlayers) {
         ums_dest[p]=p;
         ums_shared[p]=false;
