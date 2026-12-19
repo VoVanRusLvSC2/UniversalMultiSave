@@ -95,7 +95,7 @@ void ums_openFlights() {
 // The x record stores flags, regeneration and carried resources.
 // Store only nonzero custom values and weapon delays.
 // Capture accessible combat state and effects.
-void ums_saveCombat(unit u,string key) {
+string ums_saveCombat(unit u,string key) {
     int j=0;
     int flags=0;
     fixed f;
@@ -136,11 +136,11 @@ void ums_saveCombat(unit u,string key) {
     while (j<=11) { s+=" "+ums_fix(UnitGetPropertyFixed(u,j,c_unitPropNormal)); j+=4; }
     j=31;
     while (j<=34) { s+=" "+ums_fix(UnitGetPropertyFixed(u,j,c_unitPropCurrent)); j+=1; }
-    ums_put("x"+key,s);
+    return s;
 }
 // Apply combat state after units exist.
 void ums_restoreCombat(unit u,string key) {
-    string s=ums_get("x"+key);
+    string s=ums_unitField(key,2,"x");
     int flags;
     int j;
     int n;

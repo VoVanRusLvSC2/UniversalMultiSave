@@ -194,6 +194,7 @@ string ums_stat(unit u,int prop) { return " "+ums_fix(UnitGetPropertyFixed(u,pro
 void ums_writeUnit(int i) {
     unit u=ums_ref(i);
     unit bag=ums_ref(ums_bag[i]);
+    string packed;
     string key=ums_num(i);
     string s;
     string id;
@@ -212,9 +213,7 @@ void ums_writeUnit(int i) {
     else { s+=" -1"; }
     if (bag!=null) { s+=" "+ums_num(UnitInventoryContainer(u))+" "+ums_num(UnitInventorySlot(u)); }
     s+=ums_stat(u,2)+ums_stat(u,6)+ums_stat(u,10);
-    ums_packUnit(key,s);
-    ums_remember(u,key);
-    ums_saveCombat(u,key);
+    packed=s+"|"+ums_remember(u)+"|"+ums_saveCombat(u,key);
     ums_costs(u,key,true);
     ums_factorySave(u,key);
     j=1;
@@ -228,7 +227,7 @@ void ums_writeUnit(int i) {
         }
         j+=1;
     }
-    if (cnt>0) { ums_put("bc"+key,ums_num(cnt)); }
+    packed+="|"+ums_num(cnt);
     j=0;
     while (j<ums_cdCount) {
         if (UnitGetCooldown(u,ums_cd[j])>0.0) { ums_put("cd"+key+"_"+ums_cd[j],ums_fix(UnitGetCooldown(u,ums_cd[j]))); }
@@ -251,7 +250,7 @@ void ums_writeUnit(int i) {
         else { ums_skippedOrders+=1; }
         j+=1;
     }
-    if (cnt>0) { ums_put("oc"+key,ums_num(cnt)); }
+    ums_packUnit(key,packed+"|"+ums_num(cnt));
 }
 // Match only completed buildings. Keeping the original actor preserves model, command card and selection.
 unit[8193] ums_kept;
@@ -365,7 +364,7 @@ void ums_restoreUnit(int i) {
     abilcmd cmd;
     if (ums_kept[i]==null || !UnitTypeTestAttribute(UnitGetType(u),c_unitAttributeStructure)) { ums_restoreCombat(u,key); }
     ums_costs(u,key,false);
-    while (j<=ums_int("bc"+key)) {
+    while (j<=ums_number(ums_unitField(key,3,"bc"))) {
         v=ums_get("b"+key+"_"+ums_num(j));
         id=StringWord(v,1);
         delta=ums_i(v,2)-UnitBehaviorCount(u,id);
@@ -395,7 +394,7 @@ void ums_restoreUnit(int i) {
         j+=1;
     }
     j=1;
-    while (j<=ums_int("oc"+key)) {
+    while (j<=ums_number(ums_unitField(key,4,"oc"))) {
         v=ums_get("o"+key+"_"+ums_num(j));
         cmd=AbilityCommand(StringWord(v,1),ums_i(v,2));
         kind=ums_i(v,3);

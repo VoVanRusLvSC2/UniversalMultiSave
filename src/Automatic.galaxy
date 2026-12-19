@@ -45,7 +45,7 @@ void ums_origins() {
     }
 }
 // Associate a live handle with its original placement.
-void ums_remember(unit u,string key) {
+string ums_remember(unit u) {
     string tag=ums_num(UMS_GetObjectId(u));
     string site="";
     if (DataTableValueExists(true,ums_sessionKey("origin"+tag))) {
@@ -53,11 +53,11 @@ void ums_remember(unit u,string key) {
         if (DataTableValueExists(true,ums_sessionKey("ambiguous"+site))) { site=""; }
     }
     DataTableSetUnit(true,ums_sessionKey("live"+tag),u);
-    ums_put("identity"+key,tag+" "+site);
+    return tag+" "+site;
 }
 // Find a compatible survivor before creating a replacement.
 unit ums_existing(int i,unitgroup all,string record) {
-    string info=ums_get("identity"+ums_num(i));
+    string info=ums_unitField(ums_num(i),1,"identity");
     string tag=StringWord(info,1);
     string site="";
     unit u=null;
@@ -253,6 +253,6 @@ void ums_view(bool save) {
 }
 // Report automatic capture and live map limitations.
 void UMS_ShowDiagnostics() {
-    ums_msg(StringToText("UMS 0.17  /  "+ums_title+"<n/>Active players: "+ums_num(PlayerGroupCount(ums_users))+"   •   Data table: "+ums_num(ums_tableCount)+"   •   Skipped: "+ums_num(ums_tableSkipped)+"<n/>Reused: "+ums_num(ums_reused)+"   •   Recreated: "+ums_num(ums_created)+"   •   Unsupported orders: "+ums_num(ums_skippedOrders)+"<n/>GUI globals, Wait threads and private AI state remain live.<n/>"+ums_lastRecovery));
+    ums_msg(StringToText("UMS 0.18  /  "+ums_title+"<n/>Active players: "+ums_num(PlayerGroupCount(ums_users))+"   •   Data table: "+ums_num(ums_tableCount)+"   •   Skipped: "+ums_num(ums_tableSkipped)+"<n/>Reused: "+ums_num(ums_reused)+"   •   Recreated: "+ums_num(ums_created)+"   •   Unsupported orders: "+ums_num(ums_skippedOrders)+"<n/>Unbound globals, unmanaged waits and private AI may continue.<n/>"+ums_lastRecovery));
 }
 

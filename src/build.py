@@ -88,7 +88,7 @@ def components(d):
     xml(d/'Triggers',tree)
 begin(True)
 cats={}
-for s in ('00. README — Getting started','01. Main','02. Settings','03. Players','04. Units','05. Decorations','06. Environment','07. Variables','08. Timers','09. Multiplayer','10. Interface','11. Events','12. Conditions','13. Functions','14. Abilities & Charges','15. Missiles','16. Production & Research','17. Objectives','18. Fog of War','19. Object References','20. Custom Interface','21. Diagnostics','22. Trigger Registry','23. Sequences','24. Waits','25. Scenario Values','26. Mission Phases','27. Once Events','28. AI Waves','29. Scenes','30. Random Streams','31. Scenario Log','32. Local Values','33. Array Values','90. Internal','99. Examples'):
+for s in ('00. README — Getting started','01. Main','02. Settings','03. Players','04. Units','05. Decorations','06. Environment','07. Variables','08. Timers','09. Multiplayer','10. Interface','11. Events','12. Conditions','13. Functions','14. Abilities & Charges','15. Missiles','16. Production & Research','17. Objectives','18. Fog of War','19. Object References','20. Custom Interface','21. Diagnostics','22. Trigger Registry','23. Sequences','24. Waits','25. Scenario Values','26. Mission Phases','27. Once Events','28. AI Waves (optional)','29. Scenes','30. Random Streams','31. Scenario Log','32. Local Values','33. Array Values','90. Internal','99. Examples'):
     cats[int(s[:2])]=make('Category',s[:2],s,root)
 for role,cat in cats.items(): label(cat,role)
 for i,section in enumerate((base/'README.md').read_text(encoding='utf-8').split('\n## ')[1:]):
@@ -98,7 +98,10 @@ for i,section in enumerate((base/'README.md').read_text(encoding='utf-8').split(
     comment(folder,'doc'+str(i),body)
 generator=make('Category','python','12. Variable generator • Python 3',cats[0])
 label(generator,7)
-comment(generator,'usage', '''For automatic bindings use scenario_bind.py from the GitHub release.
+comment(generator,'usage', '''The mod alone saves the world and registered state.
+For globals and supported trigger waits use scenario_bind.py --expanded.
+Run it on a clean components folder with one load_UMS action.
+Check the TSV report before testing the copy.
 The embedded fallback below covers variables only.
 Copy the following Python comment including indentation into autostate.py.
 Export your current map script from the Trigger Editor.

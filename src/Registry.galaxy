@@ -55,7 +55,7 @@ bool ums_observe(bool testConds,bool runActions) {
 void ums_relink(int i) {
     unit u=ums_ref(i);
     int id=UMS_GetObjectId(u);
-    string info=ums_get("identity"+ums_num(i));
+    string info=ums_unitField(ums_num(i),1,"identity");
     if (ums_sameSession) {
         id=ums_i(info,1);
         DataTableSetInt(true,ums_sessionKey("alias"+ums_num(UnitGetTag(u))),id);

@@ -95,7 +95,11 @@ bool ums_valid(bool verifyChecksum) {
         if (i%128==0) { Wait(0.0625,c_timeReal); }
         s=ums_record(ums_num(i));
         if (StringWord(s,19)=="" || !CatalogEntryIsValid(c_gameCatalogUnit,StringWord(s,1)) || ums_i(s,2)<0 || ums_i(s,2)>=c_maxPlayers) { if (ums_saving) { ums_error="Invalid unit type or owner"+" #"+ums_num(i); } return false; }
-        if (StringWord(ums_get("identity"+ums_num(i)),1)=="" || ums_int("bc"+ums_num(i))>4096 || ums_int("oc"+ums_num(i))>4096) { if (ums_saving) { ums_error="Invalid unit identity"+" #"+ums_num(i); } return false; }
+        if (StringWord(ums_unitField(ums_num(i),1,"identity"),1)=="" || ums_number(ums_unitField(ums_num(i),3,"bc"))>4096 || ums_number(ums_unitField(ums_num(i),4,"oc"))>4096) { if (ums_saving) { ums_error="Invalid unit identity"+" #"+ums_num(i); } return false; }
+        if (ums_get("packedUnits")=="1" && ums_unitField(ums_num(i),4,"oc")=="") {
+            if (ums_saving) { ums_error="Incomplete object record #"+ums_num(i); }
+            return false;
+        }
         if (ums_i(s,6)<0 || ums_i(s,6)>=i || ums_i(s,7)<0 || ums_i(s,7)>=i || (ums_i(s,6)>0 && ums_i(s,7)>0)) { if (ums_saving) { ums_error="Invalid transport link"+" #"+ums_num(i); } return false; }
         i+=1;
     }
@@ -163,29 +167,38 @@ int UMS_GetMappedPlayer(int slot) {
     return ums_dest[slot];
 }
 // Copy a verified section while preserving localized text.
-void ums_copy(bank target,string sec) {
+bool ums_copy(bank target,string sec) {
     int i=BankKeyCount(ums_src,ums_sec);
+    int expected=i;
     string k;
+    string value;
     if (BankSectionExists(target,sec)) { BankSectionRemove(target,sec); }
     while (i>0) {
         i-=1;
         if (i>0 && i%256==0) { Wait(0.0625,c_timeReal); }
         k=BankKeyName(ums_src,ums_sec,i);
         if (StringSub(k,1,4)=="Name") { BankValueSetFromText(target,sec,k,BankValueGetAsText(ums_src,ums_sec,k)); }
-        else { BankValueSetFromString(target,sec,k,ums_get(k)); }
+        else {
+            value=ums_get(k);
+            BankValueSetFromString(target,sec,k,value);
+            if (BankValueGetAsString(target,sec,k)!=value) { return false; }
+        }
     }
     BankValueSetFromInt(target,"SYSTEM","FormatVersion",5);
+    return BankKeyCount(target,sec)==expected;
 }
 // Also used for the volatile emergency copy. Never flush that section to disk.
 // Write a complete temporary snapshot before committing any stage.
 bool ums_capture(int stage,string title,string description) {
     int i=0;
     int n;
+    ums_writeFailed=false;
     ums_skippedOrders=0;
     if (BankSectionExists(ums_src,ums_sec)) { BankSectionRemove(ums_src,ums_sec); }
     ums_dictSize=0;
     ums_revision+=1;
     ums_put("format","5");
+    ums_put("packedUnits","1");
     ums_put("map",ums_map);
     ums_put("version",ums_num(ums_version));
     ums_put("stage",ums_num(stage));
@@ -234,11 +247,15 @@ bool ums_capture(int stage,string title,string description) {
         i+=1;
     }
     ums_unindex();
+    if (ums_writeFailed) {
+        ums_error="Bank capacity reached while writing checkpoint data";
+        return false;
+    }
     if (!ums_backup) { ums_step(72,"Verifying checkpoint"); }
     // Check the new snapshot before overwriting an existing stage.
     // The emergency section is never exported. Validate its records without hashing it twice.
     if (!ums_backup) { ums_put("Check",ums_num(ums_sum())); }
-    return ums_int("count")==n && ums_valid(false);
+    return !ums_writeFailed && ums_int("count")==n && ums_valid(false);
 }
 // Save or autosave the team with a short note shown in Details.
 void UMS_SaveStageWithDescription(int stage,string title,string description) {
@@ -271,7 +288,16 @@ void UMS_SaveStageWithDescription(int stage,string title,string description) {
     ums_step(86,"Writing player banks");
     i=1;
     while (i<c_maxPlayers) {
-        if (ums_human(i)) { ums_copy(ums_banks[i],final); }
+        // Do not flush any player bank if a copy is incomplete.
+        if (ums_human(i) && !ums_copy(ums_banks[i],final)) {
+            BankSectionRemove(ums_src,ums_sec);
+            ums_finishScreen();
+            ums_saving=false;
+            ums_busy=false;
+            ums_broken=true;
+            ums_fail("Bank copy incomplete. Disk saves unchanged. Restart before saving again.");
+            return;
+        }
         i+=1;
     }
     BankSectionRemove(ums_src,ums_sec);

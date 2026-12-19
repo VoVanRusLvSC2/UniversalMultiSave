@@ -215,7 +215,10 @@ void ums_roster() {
 // Encode a signed integer.
 string ums_num(int n) { return IntToString(n); }
 // Encode a real number with fixed precision.
-string ums_fix(fixed x) { return FixedToString(x, 5); }
+string ums_fix(fixed x) {
+    if (x==IntToFixed(FixedToInt(x))) { return IntToString(FixedToInt(x)); }
+    return FixedToString(x, 5);
+}
 // Encode the horizontal coordinates of a point.
 string ums_pos(point p) { return ums_fix(PointGetX(p)) + " " + ums_fix(PointGetY(p)); }
 // Sparse fields such as user15 and missing upgrades mean zero, including older banks.
@@ -259,8 +262,12 @@ string ums_get(string k) {
 }
 // Decode an integer from the current section.
 int ums_int(string k) { return ums_number(ums_get(k)); }
-// Store a field in the current snapshot.
-void ums_put(string k, string v) { BankValueSetFromString(ums_src,ums_sec,k,v); }
+bool ums_writeFailed;
+// Detect missing and truncated writes before the old checkpoint can be overwritten.
+void ums_put(string k, string v) {
+    BankValueSetFromString(ums_src,ums_sec,k,v);
+    if (!BankKeyExists(ums_src,ums_sec,k) || (v!=null && BankValueGetAsString(ums_src,ums_sec,k)!=v)) { ums_writeFailed=true; }
+}
 
 // Assign short dictionary IDs inside each snapshot. Early format-4 builds stored raw IDs.
 int ums_dictSize;
@@ -278,9 +285,28 @@ void ums_packUnit(string key,string s) {
     }
     ums_put("u"+key,"#"+ums_num(index)+StringSub(s,StringLength(id)+1,StringLength(s)));
 }
+// A compact record combines the unit, identity, combat state and queue counts.
+// Older checkpoints keep separate fields. Missing packed fields stay invalid.
+string ums_unitField(string key,int part,string legacy) {
+    string s=ums_get("u"+key);
+    int end=StringFind(s,"|",true);
+    if (end<1) {
+        if (part==0) { return s; }
+        return ums_get(legacy+key);
+    }
+    while (part>0) {
+        if (end<1 || end>=StringLength(s)) { return ""; }
+        s=StringSub(s,end+1,StringLength(s));
+        end=StringFind(s,"|",true);
+        part-=1;
+    }
+    if (end==1) { return ""; }
+    if (end>1) { return StringSub(s,1,end-1); }
+    return s;
+}
 // Expand the unit type dictionary when reading a record.
 string ums_record(string key) {
-    string s=ums_get("u"+key);
+    string s=ums_unitField(key,0,"u");
     string code=StringWord(s,1);
     string id;
     if (StringLength(code)<2 || StringSub(code,1,1)!="#") { return s; }

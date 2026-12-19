@@ -73,7 +73,7 @@ void ums_showReport(int p,bool details) {
         s+="<c val=F5C96D>Missiles relaunched    "+ums_num(ums_launched)+" / "+ums_num(ums_lastFlights)+"<n/>Decorations applied    "+ums_num(ums_decorDone)+"</c>";
         t="Reused   "+ums_num(ums_reused)+"      Recreated   "+ums_num(ums_created)+"      Scenario   PARTIAL";
         if (details) {
-            s="Observed data table entries    "+ums_num(ums_lastTable)+"<n/>Unsupported entries    "+ums_num(ums_lastSkipped)+"<n/>Production commands issued    "+ums_num(ums_attempted)+"<n/><n/>Checks cover type and owner, cargo membership, clock remainder and objective priority.<n/><n/>Actor messages and projectile impacts cannot be verified.<n/>Private globals, AI scripts and Wait threads remain live.";
+            s="Observed data table entries    "+ums_num(ums_lastTable)+"<n/>Unsupported entries    "+ums_num(ums_lastSkipped)+"<n/>Production commands issued    "+ums_num(ums_attempted)+"<n/><n/>Checks cover type and owner, cargo membership, clock remainder and objective priority.<n/><n/>Actor messages and projectile impacts cannot be verified.<n/>Unbound globals, AI and unmanaged waits may continue.";
         }
     }
     DialogControlSetVisible(ums_reportMore,pg,ums_tab[p]==0);
@@ -82,6 +82,9 @@ void ums_showReport(int p,bool details) {
         if (ums_measured) {
             s+="<n/>Trigger states verified    "+ums_num(ums_triggerMatches)+" / "+ums_num(ums_triggerSeen);
             s+="<n/>Sequences resumed    "+ums_num(ums_resumed)+"     Pending waits    "+ums_num(ums_waits);
+            if (DataTableValueExists(true,"UMS.WaitReport")) {
+                s+="<n/>"+DataTableGetString(true,"UMS.WaitReport");
+            }
             s+="<n/>Waves tracked    "+ums_num(ums_sent)+"     Scenes restarted    "+ums_num(ums_restarted);
             s+="<n/>Unmatched records    "+ums_num(ums_unknown)+"     Execution risks    "+ums_num(ums_conflicts);
         }

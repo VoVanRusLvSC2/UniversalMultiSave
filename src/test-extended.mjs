@@ -5,7 +5,7 @@ const state={},cache={},hits=[];
 const api={
  ums_num:String,ums_dictSize:0,ums_put:(k,v)=>state[k]=v,ums_get:k=>state[k]??'',
  DataTableSetInt:(_,k,v)=>cache[k]=v,DataTableGetInt:(_,k)=>cache[k],DataTableValueExists:(_,k)=>k in cache,
- StringLength:s=>s.length,StringWord:(s,i)=>s.split(' ')[i-1]??'',StringSub:(s,i,j)=>s.slice(i-1,j),
+ StringFind:(s,v)=>s.indexOf(v)+1,StringLength:s=>s.length,StringWord:(s,i)=>s.split(' ')[i-1]??'',StringSub:(s,i,j)=>s.slice(i-1,j),
  ums_precision:1,ums_reverting:false,ums_replayed:[],UMS_MissileCount:()=>3,
  UMS_MissileEffect:i=>['','launch','area','spawn'][i],UMS_MissileCaster:()=>1,UMS_MissileGoal:()=>1,
  UnitIsAlive:Boolean,UnitGetOwner:()=>1,c_gameCatalogEffect:1,CatalogEntryIsValid:()=>true,
@@ -15,7 +15,7 @@ const api={
  EventTimer:()=>1,ums_epoch:1,ums_reg:1,ums_kind:['timer'],ums_timers:[1],ums_armed:[true],ums_period:[60],
  ums_clockType:[0],Wait(){},c_timeReal:1,TimerIsPaused:()=>false,TimerGetRemaining:()=>0,TimerStart:(...a)=>hits.push(a)
 };
-for(const [file,names] of [['Core',['ums_packUnit','ums_record']],['Advanced',['ums_retryFlights']],['Registry',['ums_expire']]]){
+for(const [file,names] of [['Core',['ums_packUnit','ums_unitField','ums_record']],['Advanced',['ums_retryFlights']],['Registry',['ums_expire']]]){
  const code=fs.readFileSync(file+'.galaxy','utf8');
  for(const name of names){
   const start=code.indexOf(' '+name+'(');

@@ -91,3 +91,48 @@ with TemporaryDirectory() as tmp:
         except ValueError: pass
         else: raise AssertionError('Refuse unsafe output')
 print('PASS component installation, typed arrays, cutscene interception and guards')
+
+# Simulate a map with a wait in a branch and an unsupported real-time trigger.
+from scenario_bind import expand_waits
+root=ET.fromstring("""<TriggerData><Root>
+<Item Type="Trigger" Id="00000001"/><Item Type="Trigger" Id="00000002"/>
+</Root><Element Type="Trigger" Id="00000001"><Action Id="A"/></Element>
+<Element Type="Trigger" Id="00000002"><Action Id="B"/></Element></TriggerData>""")
+fixture="""trigger gt_One;
+trigger gt_Two;
+bool gt_One_Func (bool testConds, bool runActions) {
+    // Variable Declarations
+    int lv_i;
+    // Variable Initialization
+    // Actions
+    if (!runActions) {
+        return true;
+    }
+    lv_i=2;
+    if (EventPlayer()==1) {
+        Wait(3.0, c_timeGame);
+        Reward(lv_i);
+    }
+    return true;
+}
+bool gt_Two_Func (bool testConds, bool runActions) {
+    // Actions
+    if (!runActions) {
+        return true;
+    }
+    Wait(1.0, c_timeReal);
+    return true;
+}
+"""
+patched,script,rows=expand_waits(root,fixture)
+assert 'UMSW_Run1();' in patched and 'UMSW_Run2' not in patched
+assert 'Wait(1.0, c_timeReal)' in patched
+assert 'uwDataint1[uwSlot]=lv_i' in script
+assert 'ResumableWait\t1\tgt_One' in rows and 'NativeWait\t1\tgt_Two' in rows
+assert root.find("Element[@Id='00000002']/Action").get('Id')=='B'
+assert root.find("Element[@Type='FunctionCall']/ScriptCode").text.strip()=='UMSW_Run1();'
+try:
+    expand_waits(root,fixture.replace('trigger gt_One;',''))
+except ValueError: pass
+else: raise AssertionError('Refuse unmatched declarations')
+print('PASS editable GUI wait conversion, native fallback and stale declaration guard')

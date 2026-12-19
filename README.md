@@ -1,10 +1,22 @@
-# Universal Multi Save 0.17
+# Universal Multi Save 0.18
 
-[Инструкция на русском](docs/ru.md) · [Download 0.17](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/tag/v0.17) · [Standalone Python script](src/scenario_bind.py)
+[Инструкция на русском](docs/ru.md) · [Download 0.18](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/tag/v0.18) · [Standalone Python script](src/scenario_bind.py)
 
 Multiplayer checkpoints for StarCraft II custom maps. A single GUI action starts the shared checkpoint browser. The optional scenario adapter adds access to map-owned state.
 
 [Download the mod](./UniversalMultiSave.SC2Mod) · [Test map](./UniversalMultiSave_Test.SC2Map) · [GUI library](./UniversalMultiSave.SC2Lib) · [Author guide](./src/README.md)
+
+## Which files do I need?
+
+| Goal | Use |
+| --- | --- |
+| Save the accessible world, armies, resources, team state and checkpoints through F10 | **SC2Mod** and one GUI action, load_UMS |
+| Save specific mission values, timers or a scripted sequence | Optional GUI actions in the mod |
+| Bind supported map globals, GUI records, live controls and trigger enablement automatically | Run **scenario_bind.py** once on a clean components copy |
+| Resume supported game-time Wait actions, branches and loops | Add **--expanded** to that command |
+| Keep buttons alive after a GUI destroy action | Add **--retain-ui** for maps with persistent choices |
+
+Players never run Python. The mod does not need the AI Waves folder for ordinary saving. Those actions are for authors who explicitly schedule waves through UMS.
 
 ## Play the demo
 
@@ -48,19 +60,27 @@ Use Python 3.10+ and the single **scenario_bind.py** release asset. No packages,
 3. Run this command next to the script and the folder.
 
 ~~~powershell
-python .\scenario_bind.py ".\Outpost.SC2Map" --retain-ui
+python .\scenario_bind.py ".\Outpost.SC2Map" --expanded --retain-ui
 ~~~
 
 4. Open Outpost_UMS.SC2Map/ComponentList.SC2Components, check the script, inspect Outpost_UMS.tsv and save as a packed map. The copy contains an editable custom script and one automatic call after load_UMS. Regenerate from the clean original after changes.
 5. Save at a choice, make a selection, load, then choose again. Check the continuation and the Restore Report.
 
+### How Expanded resumes a trigger
+
+The tool replaces supported GUI action lists in the copy with generated workers. It preserves the trigger events and conditions. At a game-time Wait, a worker records its location, deadline, loop counters and supported local values. A checkpoint 17 seconds into a 30-second delay has 13 seconds left. On successful restoration the old generation stops at the wait boundary. Each restored invocation re-enters its saved branch and runs the remaining delay once. Check **Restore Report → Scenario** and the TSV rows **ResumableWait** and **NativeWait**.
+
+Use the original to edit your mission. Always regenerate the copy and increment the map compatibility version when changing its script. A schema mismatch prevents applying old wait locations. Up to 128 simultaneous parked invocations are supported. Excess waits run normally and appear as issues. This targets standard editor-generated gt_ trigger bodies. Function stacks, real-time waits, unsupported event contexts, blocking calls, anonymous handles and private engine state cannot be restored exactly. A script already running outside a converted wait may continue. Recreated dialog IDs and native last-created references may change. Test custom missions in game.
+
 **--retain-ui** replaces standard GUI dialog and control destruction with hiding in the copy. Omit it for frequently recreated windows. Destruction with unsafe lifetime can suppress automatic UI bindings. Use a builder for transient UI. For two independent exports use **--verify-export Second.galaxy** to compare paths, dimensions and types. Anonymous names are filtered conservatively by default.
 
 The scanner handles map-level gv_ and gt_ declarations, nested records, fixed numeric arrays and typed dialog assignments. It refreshes handles at startup and before save and load. Inspect Skip, Unstable and UnsafeLifetime rows. Unknown timers preserve pause only. Use UMS_RegisterTimerEx for periods. The registry allows 512 triggers, 256 shared registrations and 64 hidden dialog overlays. Array elements use individual slots. Check large maps against bank limits.
 
-Components mode instruments direct Custom Script CutsceneCreate, CutsceneCreateNew, CutsceneCreateNoPosition, Play, Pause, SetTime and Stop calls and recognizes some blocking Void campaign actions with literal paths. One active film is tracked. Seeking uses estimated game time. Parallel scenes, bookmarks, audio, private campaign state and the continuation of an old Wait require map-specific handling.
+Components mode instruments direct Custom Script CutsceneCreate, CutsceneCreateNew, CutsceneCreateNoPosition, Play, Pause, SetTime and Stop calls and routes recognized blocking Void campaign actions through a map-owned player without campaign statistics. One active film is tracked. Seeking uses estimated game time. Parallel scenes, bookmarks, audio, private campaign state and the continuation of an old Wait require map-specific handling.
 
 For an exported script only, run **python scenario_bind.py MapScript.galaxy Scenario.galaxy**. Add the output as a map-level Custom Script definition and call UMS_BindScenario() once after load_UMS. This mode does not rewrite scene or UI actions. Use one integration method per map.
+
+[Validation report](ValidationReport.md) · [Previous release 0.17](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/tag/v0.17)
 
 Versions 0.16 and 0.16.1 have matching zero-prefixed tags. Original release links remain available.
 
@@ -72,7 +92,7 @@ Format 5 keeps earlier bank formats separate. Bank size and network limits still
 
 ## Source and verification
 
-The src directory includes editable SC2 components, commented Galaxy modules, layout XML, generator and tests. The packed files at the root are ready for testing. The editor compiler generated all 341 GUI function bodies. The source comparison reported zero differences. The JavaScript tests simulate Galaxy native calls. Interactive multiplayer, Battle.net persistence and actual load time need gameplay testing.
+The src directory includes editable SC2 components, commented Galaxy modules, layout XML, generator and tests. The packed files at the root are ready for testing. The editor compiler generated all 342 GUI function bodies. The source comparison reported zero differences. The JavaScript tests simulate Galaxy native calls. Interactive multiplayer, Battle.net persistence and actual load time need gameplay testing.
 
 Run from src with Node.js and Python.
 
