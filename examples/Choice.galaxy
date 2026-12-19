@@ -1,0 +1,86 @@
+// Optional map-level example. Call RouteInit once after load_UMS.
+// One shared decision. The first valid click selects a route for the team.
+int routePanel;
+int routeNorth;
+int routeSouth;
+trigger routeClick;
+
+// The click stays bound while the panel is hidden. Loading an earlier save reopens it.
+bool RouteChoose(bool testConds,bool runActions) {
+    int control=EventDialogControl();
+    if (!runActions || UMS_IsLoading() || UMS_IsSaving() || UMS_GetChoice("Route")!="") { return true; }
+    if (control==routeNorth) { UMS_SetChoice("Route","North"); }
+    else if (control==routeSouth) { UMS_SetChoice("Route","South"); }
+    else { return true; }
+    DialogSetVisible(routePanel,PlayerGroupAll(),false);
+    UMS_SetMissionPhase("March");
+    UMS_StartSequence("March");
+    return true;
+}
+
+// Bind a stable key and event handler to the actual live widget, never to a saved numeric ID.
+int RouteButton(string key,int offset) {
+    int id=DialogControlCreate(routePanel,c_triggerControlTypeButton);
+    DialogControlSetSize(id,PlayerGroupAll(),180,58);
+    DialogControlSetPosition(id,PlayerGroupAll(),c_anchorCenter,offset,18);
+    DialogControlSetPropertyAsText(id,c_triggerControlPropertyText,PlayerGroupAll(),StringToText(key));
+    DialogControlSetVisible(id,PlayerGroupAll(),true);
+    UMS_RegisterControl(key,id);
+    TriggerAddEventDialogControl(routeClick,c_playerAny,id,c_triggerControlEventTypeClick);
+    return id;
+}
+
+// Construct a fresh window if a later phase explicitly destroyed it.
+bool RouteBuild(bool testConds,bool runActions) {
+    if (!runActions || routePanel!=0) { return true; }
+    routePanel=DialogCreate(480,210,c_anchorCenter,0,0,true);
+    DialogSetTitle(routePanel,StringToText("Choose a route"));
+    UMS_RegisterDialog("RoutePanel",routePanel);
+    routeClick=TriggerCreate("RouteChoose");
+    routeNorth=RouteButton("North",-100);
+    routeSouth=RouteButton("South",100);
+    return true;
+}
+
+// Use this only when destruction is necessary. A hidden panel can be reused directly.
+void RouteDestroy() {
+    if (routePanel==0) { return; }
+    UMS_RegisterControl("North",0);
+    UMS_RegisterControl("South",0);
+    UMS_RegisterDialog("RoutePanel",0);
+    TriggerDestroy(routeClick);
+    DialogDestroy(routePanel);
+    routePanel=0;
+    routeNorth=0;
+    routeSouth=0;
+}
+
+// A managed delay restores its remaining time. Keep the action free of native waits.
+bool RouteArrive(bool testConds,bool runActions) {
+    if (runActions && UMS_IsPhase("March")) {
+        UIDisplayMessage(PlayerGroupAll(),c_messageAreaSubtitle,StringToText("Reached "+UMS_GetChoice("Route")));
+        UMS_SetMissionPhase("Arrived");
+        RouteDestroy();
+    }
+    return true;
+}
+
+// A checkpoint made after destruction has no panel record. Hide any newer panel on rewind.
+bool RouteLoaded(bool testConds,bool runActions) {
+    if (runActions && routePanel!=0 && UMS_GetChoice("Route")!="") {
+        DialogSetVisible(routePanel,PlayerGroupAll(),false);
+    }
+    return true;
+}
+
+// Define the sequence in the same order on every client before opening a checkpoint.
+void RouteInit() {
+    UMS_RegisterDialogBuilder("RoutePanel",TriggerCreate("RouteBuild"));
+    UMS_OnLoaded(TriggerCreate("RouteLoaded"));
+    UMS_CreateSequence("March");
+    UMS_AddWait("March",10.0);
+    UMS_AddAction("March",TriggerCreate("RouteArrive"));
+    UMS_SetMissionPhase("Choose");
+    RouteBuild(false,true);
+    DialogSetVisible(routePanel,PlayerGroupAll(),true);
+}

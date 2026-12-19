@@ -30,6 +30,9 @@ Call the menu before ending a game. Players vote on a common checkpoint. The lea
 
 ## Restore a choice dialog
 
+[Choice.galaxy](examples/Choice.galaxy) is a complete map-level example. Paste it into a Custom Script definition, then call RouteInit() once after load_UMS. Save while choosing a route, choose North and wait for arrival. Load that checkpoint and choose South. A second save during the march tests the remaining ten-second delay.
+
+
 Register a persistent dialog with UMS_RegisterDialog and its buttons with UMS_RegisterControl. Prefer hiding widgets while their callbacks still reference them. Before destroying a registered widget, unregister it by passing zero with its key.
 
 If a window can be destroyed, register **UMS_RegisterDialogBuilder** with the same dialog key. Its short trigger must rebuild missing widgets, bind click handlers and register the replacement handles. Restore the selected option, voter flags and remaining time in WorldRestored. Resume one countdown after Loaded. Stop only the old countdown that belongs to this window.
