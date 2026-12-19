@@ -14,7 +14,7 @@ const a={c_timeReal:1,Wait(){},ums_id:Boolean,ums_num:String,ums_fix:String,ums_
  c_dataTypeInt:1,c_dataTypeBool:2,c_dataTypeFixed:3,c_dataTypeString:4,
  TriggerExecute:t=>t(),TriggerGetFunction:t=>t.name,TriggerActiveCount:t=>t.active??0,TriggerEnable:(t,v)=>t.on=v,
  TriggerIsEnabled:t=>t.on,TriggerGetExecCount:t=>t.count,TriggerGetEvalCount:t=>t.count,ums_backup:false,ums_loading:false,
- ums_saving:false,ums_clock:String,FixedToInt:Math.floor,UMS_GetMissionTime:()=>9,ums_fail:assert.fail,ums_src:bank,ums_sec:'test',BankKeyExists:(_,s,k)=>k in bank
+ ums_saving:false,ums_clock:String,FixedToInt:Math.floor,UMS_GetMissionTime:()=>9,ums_fail:assert.fail,ums_src:bank,ums_sec:'test',UMSX_BankKeyExists:(_,s,k)=>k in bank
 };
 for(const file of ['Values','Scenario','Scheduler','Director']){
  let s=fs.readFileSync(file+'.galaxy','utf8');

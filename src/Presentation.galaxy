@@ -36,14 +36,14 @@ void ums_panelIO(int id,string key,bool save) {
         }
         ums_put(key,ums_num(mask)+" "+ums_bit(DialogIsEnabled(id))+" "+ums_num(DialogGetWidth(id))+" "+ums_num(DialogGetHeight(id))+" "+ums_num(DialogGetAnchor(id))+" "+ums_num(DialogGetOffsetX(id))+" "+ums_num(DialogGetOffsetY(id))+" "+ums_fix(DialogGetTransparency(id))+" "+ums_bit(DialogIsImageVisible(id))+" "+ums_num(DialogGetRelativeAnchor(id)));
         ums_put("img"+key,DialogGetImage(id));
-        BankValueSetFromText(ums_src,ums_sec,"NameUI"+key,DialogGetTitle(id));
+        UMSX_BankValueSetFromText(ums_src,ums_sec,"NameUI"+key,DialogGetTitle(id));
     }
     else {
         s=ums_get(key);
         if (s=="") { return; }
         ums_panelsApplied+=1;
         DialogSetEnabled(id,ums_i(s,2)==1);
-        DialogSetTitle(id,BankValueGetAsText(ums_src,ums_sec,"NameUI"+key));
+        DialogSetTitle(id,UMSX_BankValueGetAsText(ums_src,ums_sec,"NameUI"+key));
         if (ums_get("img"+key)!="") { DialogSetImage(id,ums_get("img"+key)); }
         DialogSetTransparency(id,ums_f(s,8));
         if (StringWord(s,9)!="") { DialogSetImageVisible(id,ums_i(s,9)==1); }
@@ -79,7 +79,7 @@ void ums_controlIO(int id,string key,bool save) {
     if (DataTableValueExists(true,"UMS.xml."+IntToString(id))) { return; }
     if (t!=c_triggerControlTypeButton && t!=c_triggerControlTypeLabel && t!=c_triggerControlTypeEditBox && t!=c_triggerControlTypeImage && t!=c_triggerControlTypeSlider && t!=c_triggerControlTypeProgressBar && t!=c_triggerControlTypeListBox && t!=c_triggerControlTypePulldown && t!=c_triggerControlTypeCheckBox) { return; }
     if (save) { ums_put(key,ums_num(t)); }
-    else if (t!=ums_int(key) || !BankKeyExists(ums_src,ums_sec,key)) { return; }
+    else if (t!=ums_int(key) || !UMSX_BankKeyExists(ums_src,ums_sec,key)) { return; }
     else { ums_controlsApplied+=1; }
     while (p<c_maxPlayers) {
         q=ums_dest[p];
@@ -88,7 +88,7 @@ void ums_controlIO(int id,string key,bool save) {
         if (save && ums_human(p)) {
             // Reserve the first three format-9 fields. Expanded owns the layout record.
             s="0 0 0";
-            if (t==c_triggerControlTypeButton || t==c_triggerControlTypeLabel) { BankValueSetFromText(ums_src,ums_sec,"NameUI"+k,DialogControlGetPropertyAsText(id,c_triggerControlPropertyText,p)); }
+            if (t==c_triggerControlTypeButton || t==c_triggerControlTypeLabel) { UMSX_BankValueSetFromText(ums_src,ums_sec,"NameUI"+k,DialogControlGetPropertyAsText(id,c_triggerControlPropertyText,p)); }
             if (t==c_triggerControlTypeEditBox) { ums_put("edit"+k,DialogControlGetPropertyAsString(id,c_triggerControlPropertyEditText,p)); }
             if (t==c_triggerControlTypeImage) { ums_put("img"+k,DialogControlGetPropertyAsString(id,c_triggerControlPropertyImage,p)); }
             if (t==c_triggerControlTypeSlider || t==c_triggerControlTypeProgressBar) { s+=" "+ums_fix(DialogControlGetPropertyAsFixed(id,c_triggerControlPropertyValue,p)); }
@@ -96,12 +96,12 @@ void ums_controlIO(int id,string key,bool save) {
             if (t==c_triggerControlTypeCheckBox) { s+=" "+ums_bit(DialogControlGetPropertyAsBool(id,c_triggerControlPropertyChecked,p)); }
             ums_put(k,s);
         }
-        else if (!save && BankKeyExists(ums_src,ums_sec,k) && ums_get(k)!="") {
+        else if (!save && UMSX_BankKeyExists(ums_src,ums_sec,k) && ums_get(k)!="") {
             s=ums_get(k);
             if (t==c_triggerControlTypeCheckBox && StringWord(s,4)!="") { DialogControlSetPropertyAsBool(id,c_triggerControlPropertyChecked,pg,ums_i(s,4)==1); }
             // Expanded resolves observed layout anchors only after controls are rebound.
-            if (t==c_triggerControlTypeButton || t==c_triggerControlTypeLabel) { DialogControlSetPropertyAsText(id,c_triggerControlPropertyText,pg,BankValueGetAsText(ums_src,ums_sec,"NameUI"+k)); }
-            if (t==c_triggerControlTypeEditBox && BankKeyExists(ums_src,ums_sec,"edit"+k)) { DialogControlSetPropertyAsString(id,c_triggerControlPropertyEditText,pg,ums_get("edit"+k)); }
+            if (t==c_triggerControlTypeButton || t==c_triggerControlTypeLabel) { DialogControlSetPropertyAsText(id,c_triggerControlPropertyText,pg,UMSX_BankValueGetAsText(ums_src,ums_sec,"NameUI"+k)); }
+            if (t==c_triggerControlTypeEditBox && UMSX_BankKeyExists(ums_src,ums_sec,"edit"+k)) { DialogControlSetPropertyAsString(id,c_triggerControlPropertyEditText,pg,ums_get("edit"+k)); }
             if (t==c_triggerControlTypeImage && ums_get("img"+k)!="") { DialogControlSetPropertyAsString(id,c_triggerControlPropertyImage,pg,ums_get("img"+k)); }
             if (t==c_triggerControlTypeSlider || t==c_triggerControlTypeProgressBar) { DialogControlSetPropertyAsFixed(id,c_triggerControlPropertyValue,pg,ums_f(s,4)); }
             if (t==c_triggerControlTypeListBox || t==c_triggerControlTypePulldown) {
@@ -175,7 +175,7 @@ void ums_rebuildDialogs() {
     while (i<n) {
         if (ums_kind[i]=="dialog" && ums_widget[i]<=0 && ums_factoryDialog[i]!=null) {
             key="dialog_"+ums_keys[i];
-            if (BankKeyExists(ums_src,ums_sec,key) && ums_i(ums_get(key),1)!=0) {
+            if (UMSX_BankKeyExists(ums_src,ums_sec,key) && ums_i(ums_get(key),1)!=0) {
                 TriggerExecute(ums_factoryDialog[i],false,true);
             }
         }

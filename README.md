@@ -1,12 +1,21 @@
-# Universal Multi Save 0.25 beta
+# Universal Multi Save 0.26 beta
 
-[Инструкция на русском](docs/ru.md) · [Download 0.25](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/tag/v0.25) · [Standalone Python script](src/scenario_bind.py)
+[Инструкция на русском](docs/ru.md) · [Download 0.26](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/tag/v0.26) · [Standalone Python script](src/scenario_bind.py)
 
 Multiplayer checkpoints for StarCraft II custom maps. A single GUI action starts the shared checkpoint browser. The optional scenario adapter adds access to map-owned state.
 
-[Download the mod](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/download/v0.25/UniversalMultiSave.SC2Mod) · [Test map](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/download/v0.25/UniversalMultiSave_Test.SC2Map) · [GUI library](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/download/v0.25/UniversalMultiSave.SC2Lib) · [Author guide](./src/README.md)
+[Download the mod](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/download/v0.26/UniversalMultiSave.SC2Mod) · [Test map](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/download/v0.26/UniversalMultiSave_Test.SC2Map) · [GUI library](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/download/v0.26/UniversalMultiSave.SC2Lib) · [Author guide](./src/README.md)
 
-## Which files do I need?
+## First map on Windows
+
+1. [Download UMS-Setup.exe](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/download/v0.26/UMS-Setup.exe) and run it. The wizard is in Russian. It includes Python, the GUI library, XML and light data.
+2. Click **Выбрать карту** and choose your editable .SC2Map without UMS, or its ComponentList.SC2Components file.
+3. Leave **Expanded** checked. Click **Создать копию с UMS**. The wizard adds one map initialization action and prepares a new folder next to the original. Do not install the mod or add a second call when using the wizard.
+4. Click **Открыть папку**. Open the new ComponentList.SC2Components in the SC2 Editor, test with **Ctrl+F9** and use **F10 → Custom Save Settings**. Save As under a new name for a packed map.
+
+For archives with missing file lists or unsupported storage, export editable components in the editor first. The wizard reads human seats from MapInfo v39. Supply a comma-separated list such as **1,3,4** in **Игроки** for other versions. Use a stable, unique ID for each mission. Keep editing the original and regenerate the copy on every update. Inspect the adjacent TSV for coverage limits.
+
+## Manual installation options
 
 | Goal | Use |
 | --- | --- |
@@ -19,17 +28,19 @@ Multiplayer checkpoints for StarCraft II custom maps. A single GUI action starts
 
 Players never run Python. Authors can enter literal bank preloads manually or use the standalone preparation script. Expanded includes bank preparation.
 
-## Saving in 0.25
+## Saving in 0.26
 
-In **F10 → Custom Save Settings**, enter a name and select **Save checkpoint**. The leader can use Russian or English letters, digits, spaces and basic punctuation. Names can repeat. The limit is 32 characters. After a successful save, gameplay resumes. Open the menu again to load a checkpoint by name and mission time.
+In **F10 → Custom Save Settings**, keep the suggested name or edit it and select **Save checkpoint**. The leader can use Russian or English letters, digits, spaces and basic punctuation. Names can repeat. The limit is 32 characters. After a successful save, gameplay resumes. Open the menu again to load a checkpoint by name and mission time.
+
+**Clear bank → Delete saves?** permanently removes your copies for this map ID and version from both banks. Cancel keeps them. Teammates retain their copies. Sort changes stage order.
 
 Solo browsing pauses the mission. In multiplayer, everyone keeps playing while the leader types. The shared hold begins on save or when a load is approved. A failed manual save keeps the draft for the next attempt. Scripted checkpoints still use the title supplied by the author.
 
 **SC2Mod** holds units, AI, mission clocks, cooldowns, charges, known timers and sound channels. **Expanded** also protects supported map actions, tracks direct camera moves, subtitle requests, sound commands and movie players, and preserves managed wait deadlines. Rebuild a fresh copy from the original map with the matching mod and script. Players need no Python installation.
 
-A soundtrack can restart at the saved cue. Camera interpolation and subtitle duration are estimates. Private engine threads and unobserved events may advance. See [coverage and limitations](docs/restore-025.md).
+A soundtrack can restart at the saved cue. Camera interpolation and subtitle duration are estimates. Private engine threads and unobserved events may advance. See [coverage and limitations](docs/restore-026.md).
 
-## Preparing a map
+## Preparing a map without the wizard
 
 Run the optional preflight from a clean **components folder** containing MapScript.galaxy and Triggers. The report goes beside the source. It lists local include paths, calls, layout frames, candidate bindings and conversion risks. Use a fresh report filename on another run.
 
@@ -70,7 +81,7 @@ Expanded mirrors direct writes to control size, visibility, availability, color 
 
 **Recover the newest compatible checkpoint.** UMS tries both banks of every connected participant. A newer copy with an incompatible team no longer blocks an older valid revision. The list previews compatible metadata. Load verifies the contents before requesting a vote. Check the stage title on the prompt and the skipped-copy count in Restore Report.
 
-**Resume more of the mission.** Expanded now recognizes nested calls to simple map helpers, timer-array matches, blocking film boundaries, live button keys and selected runtime events. Campaign maps using AICampaignStart can preserve 36 readable AI options on running computer players. See the [Russian coverage report and test procedure](docs/ru.md#что-возвращает-версия-025).
+**Resume more of the mission.** Expanded now recognizes nested calls to simple map helpers, timer-array matches, blocking film boundaries, live button keys and selected runtime events. Campaign maps using AICampaignStart can preserve 36 readable AI options on running computer players. See the [Russian coverage report and test procedure](docs/ru.md#что-возвращает-версия-026).
 
 ## Bank files
 
@@ -78,13 +89,13 @@ Use a **new checkpoint**. File names use UMS, the case-stable map ID with each o
 
 Each stage rotates between the two files. The browser presents one stage and checks each candidate's compatibility and integrity before loading. An interrupted write can fall back to another generation. Both files need free space. A single snapshot still has to fit in one bank.
 
-For multiplayer, install literal preloads for both names for slots 1–15. Use the GUI Bank preload action in the map, or run this command once on a clean components folder with one literal load_UMS call.
+For multiplayer, install literal preloads for both names for human seats only. Use the GUI Bank preload action in the map, or run this command once on a clean components folder with one literal load_UMS call.
 
 ~~~powershell
 python .\scenario_bind.py ".\Outpost.SC2Map" --banks-only
 ~~~
 
-Open the generated copy and check the MapBanks row in its TSV report. After changing the map ID, regenerate from the original. For full scenario support, use **--expanded** on that original instead of running the two commands in sequence. Do not mix 0.24 and 0.25. BankSave cannot confirm disk persistence or guarantee more network capacity. Test after a client restart.
+Open the generated copy and check the MapBanks row in its TSV report. After changing the map ID, regenerate from the original. For full scenario support, use **--expanded** on that original instead of running the two commands in sequence. Do not mix 0.25 and 0.26. BankSave cannot confirm disk persistence or guarantee more network capacity. Test after a client restart.
 
 [Variable coverage and migration guide](docs/types.md) · [Test results](ValidationReport.md)
 
@@ -103,7 +114,7 @@ Add the mod dependency. At map initialization choose the **load_UMS** action in 
 load_UMS("Example01", "Landing", 1);
 ~~~
 
-The example shows the GUI action. If you write Galaxy directly, call UMS_OPEN and provide the same map-specific bank preloads. Inspect BankList.xml after saving. Each name should occur once for every slot from 1 through 15.
+The example shows the GUI action. If you write Galaxy directly, call UMS_OPEN and provide the same map-specific bank preloads. Inspect BankList.xml after saving. Each name should occur once for every human slot.
 
 ~~~galaxy
 UMS_SaveStageWithDescription(1, "Landing", "Choose a hero before the first wave.");
@@ -145,7 +156,7 @@ A **GuardedWait** exits the old timeline at the next matched GUI wait, with no r
 
 Expanded stores a captured EventDialogControl by its bound field key. Recreate the window before restoration or retain it. An unresolved control drops the affected frame and increments Issues. The mod also restores live widget geometry, relative offsets and panel image visibility. Unconverted real-time waits, unsupported event contexts, arbitrary blocking calls and private engine state cannot be restored exactly. A script already running outside a converted wait may continue. Recreated dialog IDs and native last-created references may change. Test custom missions in game.
 
-**--retain-ui** replaces standard GUI dialog and control destruction with hiding in the copy. Omit it for frequently recreated windows. Destruction with unsafe lifetime can suppress automatic UI bindings. Use a builder for transient UI. For two independent exports use **--verify-export Second.galaxy** to compare paths, dimensions and types. Anonymous names are filtered conservatively by default.
+**--retain-ui** replaces standard GUI dialog and control destruction with hiding in the copy. Omit it for frequently recreated windows. Destruction with unsafe lifetime can suppress automatic UI bindings. Use a builder for transient UI. For two independent exports use **--verify-export Second.galaxy** to compare paths, dimensions and types. The generator skips ambiguous 16-letter identifiers unless a unique matching multiword GUI variable label or an independent export confirms them.
 
 The scanner handles map-level gv_ and gt_ declarations, nested records, fixed numeric arrays and typed dialog assignments. It refreshes handles at startup and before save and load. Inspect Supported, Partial, Unsupported and Unstable rows together with the reason column. The adapter skips known destroyed timer windows, objectives and pings. Unknown timers preserve pause only. Use UMS_RegisterTimerEx for periods. The registry allows 512 triggers, 256 shared registrations and 64 hidden dialog overlays. Array elements use individual slots. Check large maps against bank limits.
 
@@ -174,3 +185,5 @@ python run-tests.py
 ~~~
 
 For GUI regeneration use pycparser, set NATIVE to NativeLib.TriggerLib and NAT to natives.galaxy from your SC2 installation or development data. Run layout.py and build.py from src. Compile the resulting components in the SC2 Editor, set UMS_GENERATED to the editor-generated library script, and run build.py again to compare bodies. Save as a packed mod or use SC2EditorMCP map.export. Always regenerate and verify the Galaxy script after changing the GUI.
+
+To build the Windows wizard from this checkout, install Python 3.11 with Tk, mpyq 0.2.5 and PyInstaller 6.22.3. From src run **pwsh -File build_setup.ps1**. The output folder contains UMS-Setup.exe and the [mpyq notice](docs/mpyq-license.txt).

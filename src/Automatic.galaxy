@@ -107,7 +107,7 @@ void ums_table(bool save) {
             t=DataTableValueType(true,name);
             k="DT"+ums_num(ums_hash(name));
             token=ums_num(t)+" "+name;
-            if (save && BankKeyExists(ums_src,ums_sec,k)) { ums_tableSkipped+=1; }
+            if (save && UMSX_BankKeyExists(ums_src,ums_sec,k)) { ums_tableSkipped+=1; }
             else if (save || ums_get(k)==token) {
                 v="V"+k;
                 if (save) { ums_put(k,token); }
@@ -167,8 +167,8 @@ void ums_table(bool save) {
                     ums_decorIO(j,v,save);
                 }
                 else if (t==c_dataTypeText) {
-                    if (save) { BankValueSetFromText(ums_src,ums_sec,"NameV"+k,DataTableGetText(true,name)); }
-                    else { DataTableSetText(true,name,BankValueGetAsText(ums_src,ums_sec,"NameV"+k)); }
+                    if (save) { UMSX_BankValueSetFromText(ums_src,ums_sec,"NameV"+k,DataTableGetText(true,name)); }
+                    else { DataTableSetText(true,name,UMSX_BankValueGetAsText(ums_src,ums_sec,"NameV"+k)); }
                 }
                 else if (t==c_dataTypeString) {
                     if (save) { ums_put(v,DataTableGetString(true,name)); }
@@ -285,6 +285,6 @@ void ums_view(bool save) {
 }
 // Report automatic capture and live map limitations.
 void UMS_ShowDiagnostics() {
-    ums_msg(StringToText("UMS 0.25  /  "+ums_title+"<n/>Active players: "+ums_num(PlayerGroupCount(ums_users))+"   •   Data table: "+ums_num(ums_tableCount)+"   •   Skipped: "+ums_num(ums_tableSkipped)+"<n/>Reused: "+ums_num(ums_reused)+"   •   Recreated: "+ums_num(ums_created)+"   •   Unsupported orders: "+ums_num(ums_skippedOrders)+"<n/>Unbound globals, unmanaged waits and private AI may continue.<n/>"+ums_lastRecovery));
+    ums_msg(StringToText("UMS 0.26  /  "+ums_title+"<n/>Active players: "+ums_num(PlayerGroupCount(ums_users))+"   •   Data table: "+ums_num(ums_tableCount)+"   •   Skipped: "+ums_num(ums_tableSkipped)+"<n/>Reused: "+ums_num(ums_reused)+"   •   Recreated: "+ums_num(ums_created)+"   •   Unsupported orders: "+ums_num(ums_skippedOrders)+"<n/>Unbound globals, unmanaged waits and private AI may continue.<n/>"+ums_lastRecovery));
 }
 

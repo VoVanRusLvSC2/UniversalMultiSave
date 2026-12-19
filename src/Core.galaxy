@@ -298,7 +298,8 @@ string ums_prefix() { return "M" + ums_num(StringLength(ums_map)) + "_" + ums_ma
 string ums_section(int n) { return ums_prefix() + ums_num(n); }
 // Read a field from the current bank section.
 string ums_get(string k) {
-    if (ums_src==null || !BankKeyExists(ums_src,ums_sec,k)) { return ""; }
+    if (ums_src==null || !UMSX_BankKeyExists(ums_src,ums_sec,k)) { return ""; }
+    if (ums_sec=="UMS9_Recovery") { return DataTableGetString(true,"UMS.ram."+k); }
     return BankValueGetAsString(ums_src,ums_sec,k);
 }
 // Decode an integer from the current section.
@@ -311,10 +312,19 @@ int ums_bucket;
 void ums_put(string k, string v) {
     if (ums_writeFailed) { return; }
     if (v==null) { v=""; }
-    if (!ums_backup) { ums_payload[ums_bucket]+=StringLength(v); }
+    if (ums_backup) {
+        if (!UMSX_Reserve(k)) { ums_writeFailed=true; ums_error="Recovery index overflow at "+k; return; }
+        DataTableSetString(true,"UMS.ram."+k,v);
+        if (!DataTableValueExists(true,"UMS.ram."+k) || DataTableGetString(true,"UMS.ram."+k)!=v) {
+            ums_writeFailed=true;
+            ums_error="Recovery read-back failed at "+k;
+        }
+        return;
+    }
+    ums_payload[ums_bucket]+=StringLength(v);
     BankValueSetFromString(ums_src,ums_sec,k,v);
-    if (!BankKeyExists(ums_src,ums_sec,k)) {
-        ums_error="Missing bank key "+k+" after "+ums_num(BankKeyCount(ums_src,ums_sec))+" records";
+    if (!UMSX_BankKeyExists(ums_src,ums_sec,k)) {
+        ums_error="Missing bank key "+k+" after "+ums_num(UMSX_BankKeyCount(ums_src,ums_sec))+" records";
         ums_writeFailed=true;
     }
     else if (BankValueGetAsString(ums_src,ums_sec,k)!=v) {
@@ -397,7 +407,7 @@ int ums_hash(string s) {
 }
 // Combine record hashes independently of bank iteration order.
 int ums_sum() {
-    int n = BankKeyCount(ums_src,ums_sec);
+    int n = UMSX_BankKeyCount(ums_src,ums_sec);
     int total = n;
     int h = ums_hash(ums_map + "_" + ums_get("stage"));
     string key;

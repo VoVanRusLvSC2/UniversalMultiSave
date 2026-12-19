@@ -195,8 +195,8 @@ int ums_goalIO(int id,string k,bool save,bool owned) {
             if (ObjectiveVisible(id,p)) { visible=visible | (1 << p); }
             p+=1;
         }
-        BankValueSetFromText(ums_src,ums_sec,"NameT"+k,ObjectiveGetName(id));
-        BankValueSetFromText(ums_src,ums_sec,"NameD"+k,ObjectiveGetDescription(id));
+        UMSX_BankValueSetFromText(ums_src,ums_sec,"NameT"+k,ObjectiveGetName(id));
+        UMSX_BankValueSetFromText(ums_src,ums_sec,"NameD"+k,ObjectiveGetDescription(id));
         ums_put(k,ums_num(ObjectiveGetState(id))+" "+ums_bit(ObjectiveGetPrimary(id))+" "+ums_num(ObjectiveGetPriority(id))+" "+ums_num(team)+" "+ums_num(visible));
     }
     else {
@@ -207,10 +207,10 @@ int ums_goalIO(int id,string k,bool save,bool owned) {
         }
         if (v=="") { return id; }
         ums_goalCount+=1;
-        if (id<=0 && owned) { id=ObjectiveCreate(BankValueGetAsText(ums_src,ums_sec,"NameT"+k),BankValueGetAsText(ums_src,ums_sec,"NameD"+k),ums_i(v,1),ums_i(v,2)==1); }
+        if (id<=0 && owned) { id=ObjectiveCreate(UMSX_BankValueGetAsText(ums_src,ums_sec,"NameT"+k),UMSX_BankValueGetAsText(ums_src,ums_sec,"NameD"+k),ums_i(v,1),ums_i(v,2)==1); }
         if (id<=0) { return 0; }
-        ObjectiveSetName(id,BankValueGetAsText(ums_src,ums_sec,"NameT"+k));
-        ObjectiveSetDescription(id,BankValueGetAsText(ums_src,ums_sec,"NameD"+k));
+        ObjectiveSetName(id,UMSX_BankValueGetAsText(ums_src,ums_sec,"NameT"+k));
+        ObjectiveSetDescription(id,UMSX_BankValueGetAsText(ums_src,ums_sec,"NameD"+k));
         if (ObjectiveGetState(id)!=ums_i(v,1)) { ObjectiveSetState(id,ums_i(v,1)); }
         ObjectiveSetPrimary(id,ums_i(v,2)==1);
         ObjectiveSetPriority(id,ums_i(v,3));

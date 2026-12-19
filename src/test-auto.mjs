@@ -16,7 +16,7 @@ const api={ UMS_GetObjectId:u=>u.tag,
  UnitTestState:(u,t)=>u.state===t,UnitInventoryGroup:()=>null,
  DataTableValueExists:(_,k)=>k in table,DataTableValueType:(_,k)=>types[k],DataTableValueCount:()=>Object.keys(table).length,
  DataTableValueName:(_,i)=>Object.keys(table)[i-1],ums_src:1,ums_sec:1,ums_hash:k=>k,ums_int:k=>Number(bank[k]),ums_bit:v=>v?'1':'0',
- c_dataTypeInt:2,c_dataTypeBool:1,BankKeyExists:(_,s,k)=>k in bank
+ c_dataTypeInt:2,c_dataTypeBool:1,UMSX_BankKeyExists:(_,s,k)=>k in bank
 };
 for(const t of ['String','Unit','Bool','Int']){
  api['DataTableSet'+t]=(_,k,v)=>table[k]=v;

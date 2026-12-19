@@ -50,6 +50,7 @@ for(let i=0;i<20;i++){
  assert.deepEqual(api.uxValue.slice(0,2),['hidden','blue']);
 }
 console.log('PASS overlapping visual transforms compacted in order and rewound 20 times');
+load('Tracked','UMSX_TargetKind');
 load('Advanced','ums_links','ums_commands');
 assert.equal(api.ums_links('Blink',3),'short charge long charge ');
 api.CatalogFieldValueGet=()=>{throw new Error('cache miss')};
@@ -221,3 +222,47 @@ api.UMSX_SaveFields();
 api.UMSX_CatalogReferenceSet('damage',2,'0');
 for(let i=0;i<20;i++){api.UMSX_LoadFields();assert.deepEqual(catalog,{1:'22',2:'35'});assert.equal(api.uxFields,1)}
 console.log('PASS catalog baseline rewind and 20 absolute restores without stacking');
+
+const ops=[];
+const q={...api,CatalogEntryScope:(_,id)=>id.endsWith('Harvest')?'CAbilHarvest':'CAbilEffectInstant',
+ ums_unitField:()=>'3',ums_get:k=>({o1_1:'SCVHarvest 1 2 8',o1_2:'CustomHarvest 0 2 8',o1_3:'BlinkInstant 0 2 8'})[k]??'',
+ UnitQueueGetProperty:()=>0,ums_int:()=>0,UnitOrderIsValid:()=>true,
+ UnitIssueOrder:(_,o)=>{ops.push(o);return true}};
+vm.runInNewContext(api.UMSX_TargetKind.toString()+'\n'+api.ums_commands.toString(),q);
+q.ums_commands(2,'1');
+assert.equal(ops.length,3);assert.equal(ops[0].length,1);assert.equal(ops[1].length,2);assert.equal(ops[2].length,1);
+console.log('PASS return cargo has no target, gather retains mineral, instant strips implicit target');
+
+// Execute the same guards that Expanded calls from the mission.
+const lights=[], rectangles=[], pans=[];
+Object.assign(api,{
+ uxAuthoredLight:'',uxRestoreLight:'',c_gameCatalogLight:1,
+ CatalogEntryIsValid:(_,id)=>['Day','Night','UMSResumeGray'].includes(id),
+ GameSetLighting:(id,duration)=>lights.push([id,duration]),
+ RegionGetBoundsMin:r=>r.slice(0,2),RegionGetBoundsMax:r=>r.slice(2),
+ PointGetX:p=>p[0],PointGetY:p=>p[1],RegionRect:(...args)=>args,
+ RegionPlayableMapSet:r=>rectangles.push(r),UMSX_CameraPan:(p,pos)=>pans.push(pos),
+ UnitGetPosition:u=>{assert.ok(u);return u.pos}
+});
+load('Tracked','UMSX_GameSetLighting','UMSX_Gray','UMSX_OrderAtUnit','UMSX_PanToUnit','UMSX_RegionPlayableMapSet');
+function resume(){api.UMSX_Gray(true);api.UMSX_Gray(false)}
+resume();
+assert.deepEqual(lights,[]);
+api.UMSX_GameSetLighting('Day',0);
+resume();
+assert.deepEqual(lights,[['Day',0],['UMSResumeGray',0],['Day',0.8]]);
+api.UMSX_Gray(true);
+api.UMSX_GameSetLighting('Night',1);
+api.UMSX_Gray(false);
+assert.deepEqual(lights.at(-1),['Night',1]);
+console.log('PASS gray transition restores only known lighting and respects a new authored cue');
+api.UMSX_RegionPlayableMapSet(null);
+api.UMSX_RegionPlayableMapSet([1,1,1,23]);
+api.UMSX_RegionPlayableMapSet([1,0,257,64]);
+api.UMSX_RegionPlayableMapSet([3,5,21,28]);
+assert.deepEqual(rectangles,[[1,0,256,64],[3,5,21,28]]);
+assert.equal(api.UMSX_OrderAtUnit(1,[],null,0),false);
+api.UMSX_PanToUnit(1,null);
+api.UMSX_PanToUnit(1,{pos:[1,2]});
+assert.deepEqual(pans,[[1,2]]);
+console.log('PASS missing heroes and random targets are skipped and oversized map bounds are limited');

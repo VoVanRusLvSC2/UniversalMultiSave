@@ -87,8 +87,8 @@ bool ums_valid(bool verifyChecksum) {
     if (ums_get("format")!="9" || ums_get("map")!=ums_map || ums_int("version")!=ums_version || ums_int("users")<1 || ums_int("users")>=c_maxPlayers) { if (ums_saving) { ums_error="Invalid metadata"; } return false; }
     if (ums_int("svN")<0 || ums_int("svN")>4096 || ums_int("sqN")<0 || ums_int("sqN")>256) { if (ums_saving) { ums_error="Invalid scenario counts"; } return false; }
     if (ums_int("logN")<0 || ums_int("logN")>24 || ums_int("trN")<0 || ums_int("trN")>512) { if (ums_saving) { ums_error="Invalid trigger counts"; } return false; }
-    if (shots<0 || shots>8192 || shots>BankKeyCount(ums_src,ums_sec)) { if (ums_saving) { ums_error="Invalid missile count"; } return false; }
-    if (n<0 || (n==0 && (ums_get("count")!="0" || ums_get("emptyWorld")!="1")) || n>8192 || (n+3)/4>BankKeyCount(ums_src,ums_sec) || !BankKeyExists(ums_src,ums_sec,"count") || (verifyChecksum && ums_int("Check")!=ums_sum())) { if (ums_saving) { ums_error="Invalid object count or checksum"; } return false; }
+    if (shots<0 || shots>8192 || shots>UMSX_BankKeyCount(ums_src,ums_sec)) { if (ums_saving) { ums_error="Invalid missile count"; } return false; }
+    if (n<0 || (n==0 && (ums_get("count")!="0" || ums_get("emptyWorld")!="1")) || n>8192 || (n+3)/4>UMSX_BankKeyCount(ums_src,ums_sec) || !UMSX_BankKeyExists(ums_src,ums_sec,"count") || (verifyChecksum && ums_int("Check")!=ums_sum())) { if (ums_saving) { ums_error="Invalid object count or checksum"; } return false; }
     while (shots>0) {
         s=ums_get("shot"+ums_num(shots));
         if (StringWord(s,10)=="" || ums_i(s,2)<0 || ums_i(s,2)>=c_maxPlayers || ums_i(s,3)<0 || ums_i(s,3)>n) { if (ums_saving) { ums_error="Invalid missile"; } return false; }
@@ -209,7 +209,7 @@ bool ums_match() {
                 }
                 ums_changed=true;
                 ums_changes=ums_changes+StringToText("Slot "+ums_num(p)+" ");
-                if (!previous) { ums_changes=ums_changes+BankValueGetAsText(ums_src,ums_sec,"Name"+ums_num(p)); }
+                if (!previous) { ums_changes=ums_changes+UMSX_BankValueGetAsText(ums_src,ums_sec,"Name"+ums_num(p)); }
                 ums_changes=ums_changes+StringToText(" → ")+PlayerName(q)+StringToText("<n/>");
             }
         }
@@ -299,7 +299,7 @@ int UMS_GetMappedPlayer(int slot) {
 }
 // Copy a verified section while preserving localized text.
 bool ums_copy(bank target,string sec) {
-    int i=BankKeyCount(ums_src,ums_sec);
+    int i=UMSX_BankKeyCount(ums_src,ums_sec);
     int expected=i;
     string k;
     string value;
@@ -308,7 +308,7 @@ bool ums_copy(bank target,string sec) {
         i-=1;
         if (i>0 && i%256==0) { Wait(0.0625,c_timeReal); }
         k=BankKeyName(ums_src,ums_sec,i);
-        if (StringSub(k,1,4)=="Name") { BankValueSetFromText(target,sec,k,BankValueGetAsText(ums_src,ums_sec,k)); }
+        if (StringSub(k,1,4)=="Name") { BankValueSetFromText(target,sec,k,UMSX_BankValueGetAsText(ums_src,ums_sec,k)); }
         else {
             value=ums_get(k);
             BankValueSetFromString(target,sec,k,value);
@@ -324,7 +324,7 @@ bool ums_capture(int stage,string title,string description) {
     int n;
     ums_writeFailed=false;
     ums_skippedOrders=0;
-    if (BankSectionExists(ums_src,ums_sec)) { BankSectionRemove(ums_src,ums_sec); }
+    if (!ums_backup && BankSectionExists(ums_src,ums_sec)) { BankSectionRemove(ums_src,ums_sec); }
     ums_dictSize=0;
     ums_costPass+=1;
     ums_bucket=0;
@@ -516,6 +516,31 @@ void UMS_SaveStageWithDescription(int stage,string title,string description) {
 // Capture all players and supported objects at this checkpoint.
 void UMS_SaveStage(int stage,string title) {
     UMS_SaveStageWithDescription(stage,title,"");
+}
+// Only clear the confirming player's current map and version. Keep foreign sections.
+void ums_clearPersonal(int player) {
+    int i=player;
+    int j;
+    string section;
+    bank b;
+    bool changed;
+    if (!ums_human(player) || ums_busy || ums_pending || !ums_browsing[player]) { return; }
+    while (i<32) {
+        b=ums_banks[i];
+        changed=false;
+        j=BankSectionCount(b);
+        while (j>0) {
+            j-=1;
+            section=BankSectionName(b,j);
+            if (StringFind(section,ums_prefix(),true)==1) {
+                BankSectionRemove(b,section);
+                changed=true;
+            }
+        }
+        if (changed) { BankSave(b); }
+        i+=16;
+    }
+    ums_catalog();
 }
 // Delete this checkpoint from connected player banks.
 void UMS_DeleteStage(int stage) {

@@ -128,7 +128,7 @@ unitref UMS_LoadReference(string key) { return UnitRefFromUnit(UMS_LoadUnit(key)
     # Low-level live handle adapters are included in both the mod and standalone SC2Lib.
     bridge.text+='\n'+(base/'Tracked.galaxy').read_text('utf8')+'\n'
     # Typed internal adapters callable from the generated GUI.
-    for ret,name,params in re.findall(r'^(bool|void|string) (UMSX_\w+)\(([^)]*)\) \{',(base/'Tracked.galaxy').read_text('utf8'),re.M):
+    for ret,name,params in re.findall(r'^(bool|void|string|text|int) (UMSX_\w+)\(([^)]*)\) \{',(base/'Tracked.galaxy').read_text('utf8'),re.M):
         signatures[name]=(ret,[tuple(a.strip().split()) for a in params.split(',') if a.strip()])
     def resolve(n):
         if n in refs:return refs[n]

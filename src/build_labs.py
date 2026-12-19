@@ -1,4 +1,4 @@
-"""Generate the two editable 0.25 labs from the shipped demo components."""
+"""Generate the two editable 0.26 labs from the shipped demo components."""
 from pathlib import Path
 import argparse
 import shutil
@@ -174,7 +174,7 @@ def make(root,kind):
             ET.ElementTree(xml).write(p,encoding='utf-8',xml_declaration=True)
         else: p.write_text(data.replace('bool DemoStartTrigger(',lab+'\nbool DemoStartTrigger('),'utf8')
     for p in out.glob('*.SC2Data/LocalizedData/GameStrings.txt'):
-        p.write_text('DocInfo/Name='+title+'\nDocInfo/DescShort=UMS 0.25 checkpoint lab\n','utf8')
+        p.write_text('DocInfo/Name='+title+'\nDocInfo/DescShort=UMS 0.26 checkpoint lab\n','utf8')
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)

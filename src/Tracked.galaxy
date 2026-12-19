@@ -643,10 +643,12 @@ string UMSX_Name(int control,int player) {
     string russian="абвгдеёжзийклмнопрстуфхцчшщъыьэюяАБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ";
     string ch;
     int a=1;
-    int b=StringLength(s);
+    int b;
     int i;
     int count=0;
     int width=StringLength("Я");
+    if (s==null || s=="") { return ""; }
+    b=StringLength(s);
     while (a<=b && StringSub(s,a,a)==" ") { a+=1; }
     while (b>=a && StringSub(s,b,b)==" ") { b-=1; }
     i=a;
@@ -1082,6 +1084,7 @@ void UMSX_CameraApplyInfo(int p,camerainfo info,fixed duration,fixed speed,fixed
     }
 }
 void UMSX_CameraPan(int p,point goal,fixed duration,fixed speed,fixed decel,bool smart) {
+    if (goal==null) { return; }
     CameraPan(p,goal,duration,speed,decel,smart);
     if (!uxHeld && p>0 && p<c_maxPlayers) {
         uxPan[p]=goal;
@@ -1140,5 +1143,115 @@ void UMSX_CameraIO(bool save) {
             }
         }
         p+=1;
+    }
+}
+
+// A recovery snapshot must fit even when the selected A/B file is full.
+// Keep typed values and an exact list of temporary keys in the reserved namespace.
+int uxRecoveryCount;
+bool UMSX_Reserve(string k) {
+    string item;
+    if (DataTableValueExists(true,"UMS.ram."+k)) { return true; }
+    item="UMS.ridx."+IntToString(uxRecoveryCount);
+    DataTableSetString(true,item,k);
+    if (!DataTableValueExists(true,item)) { return false; }
+    uxRecoveryCount+=1;
+    return true;
+}
+// Release only keys allocated by this transaction.
+void UMSX_FreeRecovery() {
+    string item;
+    while (uxRecoveryCount>0) {
+        uxRecoveryCount-=1;
+        item="UMS.ridx."+IntToString(uxRecoveryCount);
+        DataTableValueRemove(true,"UMS.ram."+DataTableGetString(true,item));
+        DataTableValueRemove(true,item);
+        if (uxRecoveryCount>0 && uxRecoveryCount%512==0) { Wait(0.0625,c_timeReal); }
+    }
+}
+// Keep key presence distinct from a saved empty string.
+bool UMSX_BankKeyExists(bank source,string section,string k) {
+    if (section=="UMS9_Recovery") { return DataTableValueExists(true,"UMS.ram."+k); }
+    return BankKeyExists(source,section,k);
+}
+// Validate the same record count for both storage types.
+int UMSX_BankKeyCount(bank source,string section) {
+    if (section=="UMS9_Recovery") { return uxRecoveryCount; }
+    return BankKeyCount(source,section);
+}
+// Preserve localized text without rendering it on a particular client.
+void UMSX_BankValueSetFromText(bank source,string section,string k,text value) {
+    if (section=="UMS9_Recovery") {
+        if (UMSX_Reserve(k)) { DataTableSetText(true,"UMS.ram."+k,value); }
+        return;
+    }
+    BankValueSetFromText(source,section,k,value);
+}
+// Resolve localized UI, scenario and player names during rollback.
+text UMSX_BankValueGetAsText(bank source,string section,string k) {
+    if (section=="UMS9_Recovery") { return DataTableGetText(true,"UMS.ram."+k); }
+    return BankValueGetAsText(source,section,k);
+}
+
+// A harvest order can report the depot as its implicit target. Return cargo
+// and instant commands must be reconstructed without passing that engine target.
+int UMSX_TargetKind(string ability,int command,int kind) {
+    string scope;
+    if (kind==c_orderTargetNone || ability=="") { return kind; }
+    scope=CatalogEntryScope(c_gameCatalogAbil,ability);
+    if ((scope=="CAbilHarvest" && command==1) || scope=="CAbilEffectInstant" || scope=="CAbilStop" || scope=="CAbilHoldPosition") {
+        return c_orderTargetNone;
+    }
+    return kind;
+}
+// Resolve a random target only once. An empty group is a skipped order.
+bool UMSX_OrderAtUnit(unit who,abilcmd cmd,unit destination,int queue) {
+    if (who==null || destination==null) { return false; }
+    return UnitIssueOrder(who,OrderTargetingPoint(cmd,UnitGetPosition(destination)),queue);
+}
+// Some seats have no hero during the transition from a cinematic.
+void UMSX_PanToUnit(int p,unit subject,fixed duration,fixed speed,fixed decel,bool smart) {
+    if (subject!=null) { UMSX_CameraPan(p,UnitGetPosition(subject),duration,speed,decel,smart); }
+}
+// The editor allows 256-cell worlds but the playable rectangle is at most 255.
+void UMSX_RegionPlayableMapSet(region area) {
+    point lo;
+    point hi;
+    fixed x;
+    fixed y;
+    if (area==null) { return; }
+    lo=RegionGetBoundsMin(area);
+    hi=RegionGetBoundsMax(area);
+    if (lo==null || hi==null) { return; }
+    x=PointGetX(hi)-PointGetX(lo);
+    y=PointGetY(hi)-PointGetY(lo);
+    if (x<1.0 || y<1.0) { return; }
+    if (x>255.0 || y>255.0) {
+        if (x>255.0) { x=255.0; }
+        if (y>255.0) { y=255.0; }
+        area=RegionRect(PointGetX(lo),PointGetY(lo),PointGetX(lo)+x,PointGetY(lo)+y);
+    }
+    RegionPlayableMapSet(area);
+}
+
+// Record real map changes only. UMS never records its own temporary grade.
+string uxAuthoredLight;
+string uxRestoreLight;
+void UMSX_GameSetLighting(string name,fixed blend) {
+    uxAuthoredLight=name;
+    GameSetLighting(name,blend);
+}
+// Do not guess a map's original light. Unknown profiles keep their original fade.
+void UMSX_Gray(bool start) {
+    if (start) {
+        uxRestoreLight="";
+        if (uxAuthoredLight==null || uxAuthoredLight=="" || !CatalogEntryIsValid(c_gameCatalogLight,uxAuthoredLight)) { return; }
+        if (!CatalogEntryIsValid(c_gameCatalogLight,"UMSResumeGray")) { return; }
+        uxRestoreLight=uxAuthoredLight;
+        GameSetLighting("UMSResumeGray",0.0);
+    }
+    else if (uxRestoreLight!=null && uxRestoreLight!="") {
+        if (uxAuthoredLight==uxRestoreLight) { GameSetLighting(uxRestoreLight,0.80); }
+        uxRestoreLight="";
     }
 }

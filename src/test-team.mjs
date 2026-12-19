@@ -16,7 +16,7 @@ const api={
  PlayerStatus:p=>live[p]||p===cpu?1:0,PlayerName:p=>live[p],
  PlayerSetAlliance:(...args)=>grants.push(args),StringToText:String,
  ums_i:(s,i)=>Number(s.split(' ')[i-1]),
- BankValueGetAsString:(b,s,k)=>b[s]?.[k]??'',BankValueGetAsText:(b,s,k)=>b[s]?.[k]??'',
+ BankValueGetAsString:(b,s,k)=>b[s]?.[k]??'',UMSX_BankValueGetAsText:(b,s,k)=>b[s]?.[k]??'',
  BankSectionExists:(b,s)=>!!b[s],BankKeyExists:(b,s,k)=>k in b[s],BankKeyCount:(b,s)=>Object.keys(b[s]).length,
  ums_valid:()=>api.ums_get('Check')==='ok'
 };
@@ -59,7 +59,7 @@ vm.runInNewContext(playerCode.replace('void ums_players(bool save)','function um
 const restored={};
 Object.assign(api,{
   c_gameCatalogUpgrade:1,c_playerTypeComputer:3,PlayerType:p=>live[p]?1:0,c_allianceIdPower:10,CatalogEntryCount:()=>0,
-  BankValueSetFromText:(b,s,k,v)=>b[s][k]=v,ums_put:(k,v)=>api.ums_src.S[k]=v,
+  UMSX_BankValueSetFromText:(b,s,k,v)=>b[s][k]=v,ums_put:(k,v)=>api.ums_src.S[k]=v,
   c_playerPropSuppliesLimit:6,ums_real:Number,ums_fix:String,PlayerGetPropertyFixed:(p,j)=>100*p+j,
   PlayerModifyPropertyFixed:(p,j,op,v)=>restored[p+'_'+j]=v,
   PlayerGetPropertyInt:(p,j)=>100*p+j,

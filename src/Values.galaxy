@@ -459,7 +459,7 @@ void ums_fieldsIO(bool save) {
             else if (t==c_dataTypeBool) { ums_put(v,ums_bit(DataTableGetBool(true,k))); }
             else if (t==c_dataTypeFixed) { ums_put(v,ums_fix(DataTableGetFixed(true,k))); }
             else if (t==c_dataTypeString) { ums_put(v,DataTableGetString(true,k)); }
-            else if (t==c_dataTypeText) { BankValueSetFromText(ums_src,ums_sec,"Name"+v,DataTableGetText(true,k)); }
+            else if (t==c_dataTypeText) { UMSX_BankValueSetFromText(ums_src,ums_sec,"Name"+v,DataTableGetText(true,k)); }
             else if (t==c_dataTypeUnit) { UMS_SaveUnit(v,DataTableGetUnit(true,k)); }
             else if (t==c_dataTypePoint) { UMS_SavePoint(v,DataTableGetPoint(true,k)); }
             else if (t==c_dataTypeUnitGroup) { UMS_SaveGroup(v,DataTableGetUnitGroup(true,k)); }
@@ -472,7 +472,7 @@ void ums_fieldsIO(bool save) {
             else if (t==c_dataTypeBool) { DataTableSetBool(true,k,ums_int(v)==1); }
             else if (t==c_dataTypeFixed) { DataTableSetFixed(true,k,ums_real(ums_get(v))); }
             else if (t==c_dataTypeString) { DataTableSetString(true,k,ums_get(v)); }
-            else if (t==c_dataTypeText) { DataTableSetText(true,k,BankValueGetAsText(ums_src,ums_sec,"Name"+v)); }
+            else if (t==c_dataTypeText) { DataTableSetText(true,k,UMSX_BankValueGetAsText(ums_src,ums_sec,"Name"+v)); }
             else if (t==c_dataTypeUnit) { DataTableSetUnit(true,k,UMS_LoadUnit(v)); }
             else if (t==c_dataTypePoint) { DataTableSetPoint(true,k,UMS_LoadPoint(v)); }
             else if (t==c_dataTypeUnitGroup) { DataTableSetUnitGroup(true,k,UMS_LoadGroup(v)); }
@@ -495,8 +495,8 @@ byte UMS_LoadByte(string key) { return UMS_LoadInt(key); }
 // Preserve localized text without converting it to the local client's language.
 void UMS_SaveText(string key,text value) {
     if (ums_saving) {
-        BankValueSetFromText(ums_src,ums_sec,"NameT"+key,value);
-        if (!ums_writeFailed && !BankKeyExists(ums_src,ums_sec,"NameT"+key)) {
+        UMSX_BankValueSetFromText(ums_src,ums_sec,"NameT"+key,value);
+        if (!ums_writeFailed && !UMSX_BankKeyExists(ums_src,ums_sec,"NameT"+key)) {
             ums_error="Missing localized text key NameT"+key;
             ums_writeFailed=true;
         }
@@ -504,8 +504,8 @@ void UMS_SaveText(string key,text value) {
 }
 // Return an empty label when no text was recorded.
 text UMS_LoadText(string key) {
-    if (!BankKeyExists(ums_src,ums_sec,"NameT"+key)) { return StringToText(""); }
-    return BankValueGetAsText(ums_src,ums_sec,"NameT"+key);
+    if (!UMSX_BankKeyExists(ums_src,ums_sec,"NameT"+key)) { return StringToText(""); }
+    return UMSX_BankValueGetAsText(ums_src,ums_sec,"NameT"+key);
 }
 // Keep all four color channels including transparency.
 void UMS_SaveColor(string key,color value) {
@@ -547,6 +547,7 @@ order UMS_LoadOrder(string key) {
     unit target;
     if (data=="" || kind<0) { return null; }
     cmd=UMS_LoadCommand(key);
+    kind=UMSX_TargetKind(AbilityCommandGetAbility(cmd),AbilityCommandGetCommand(cmd),kind);
     if (kind==c_orderTargetNone) { result=Order(cmd); }
     if (kind==c_orderTargetPoint) { result=OrderTargetingPoint(cmd,UMS_LoadPoint(key)); }
     if (kind==c_orderTargetUnit || kind==c_orderTargetItem) {
@@ -563,14 +564,14 @@ order UMS_LoadOrder(string key) {
 void UMS_RegionState(string key,region area,bool save) {
     if (area==null) { return; }
     if (save) { UMS_SavePoint(key,RegionGetOffset(area)); }
-    else if (BankKeyExists(ums_src,ums_sec,"P"+key)) { RegionSetOffset(area,UMS_LoadPoint(key)); }
+    else if (UMSX_BankKeyExists(ums_src,ums_sec,"P"+key)) { RegionSetOffset(area,UMS_LoadPoint(key)); }
 }
 // Restore visibility on a live timer window without guessing its timer.
 void UMS_WindowState(string key,int window,bool save) {
     int p=1;
     int mask=0;
     if (window<=0) { return; }
-    if (!save && !BankKeyExists(ums_src,ums_sec,"I"+key)) { return; }
+    if (!save && !UMSX_BankKeyExists(ums_src,ums_sec,"I"+key)) { return; }
     if (!save) { mask=UMS_LoadInt(key); }
     while (p<c_maxPlayers) {
         if (save) {
@@ -596,7 +597,7 @@ void UMS_PingState(string key,int ping,bool save) {
         UMS_SaveReal(key+"S",PingGetScale(ping));
         UMS_SaveReal(key+"R",PingGetRotation(ping));
     }
-    else if (BankKeyExists(ums_src,ums_sec,"I"+key)) {
+    else if (UMSX_BankKeyExists(ums_src,ums_sec,"I"+key)) {
         target=UMS_LoadUnit(key);
         PingSetPosition(ping,UMS_LoadPoint(key));
         if (target!=null) { PingSetUnit(ping,target); }
@@ -688,7 +689,7 @@ void UMS_MarkerState(string key,marker value,bool save) {
         }
         ums_put("Mark"+key,ums_num(mask));
     }
-    else if (BankKeyExists(ums_src,ums_sec,"Mark"+key)) {
+    else if (UMSX_BankKeyExists(ums_src,ums_sec,"Mark"+key)) {
         caster=UMS_LoadUnit(key);
         player=UMS_LoadInt(key);
         if (player>=0 && player<c_maxPlayers) { MarkerSetCastingPlayer(value,ums_dest[player]); }

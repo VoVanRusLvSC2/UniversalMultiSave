@@ -65,7 +65,7 @@ void ums_directIO(bool save) {
         else {
             ums_sceneState[i]=0;
             ums_sceneTime[i]=0.0;
-            if (BankKeyExists(ums_src,ums_sec,k)) {
+            if (UMSX_BankKeyExists(ums_src,ums_sec,k)) {
                 s=ums_get(k);
                 ums_sceneState[i]=ums_i(s,1);
                 ums_sceneTime[i]=ums_f(s,2);

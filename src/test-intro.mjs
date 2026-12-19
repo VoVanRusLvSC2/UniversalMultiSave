@@ -10,7 +10,7 @@ const check=bank.slice(start,bank.indexOf('\n}',start)+2)
 const record={format:'9',version:'1',users:'1',map:'Intro',count:'0',emptyWorld:'1',Check:'42'};
 const env={ums_src:record,ums_sec:'work',ums_map:'Intro',ums_version:1,c_maxPlayers:16,
  ums_saving:true,ums_error:'',ums_get:k=>record[k]??'',ums_int:k=>Number(record[k])|0,
- BankKeyCount:()=>Object.keys(record).length,BankKeyExists:(b,s,k)=>k in b,ums_sum:()=>42};
+ UMSX_BankKeyCount:()=>Object.keys(record).length,UMSX_BankKeyExists:(b,s,k)=>k in b,ums_sum:()=>42};
 vm.runInNewContext(check,env);
 assert.equal(env.ums_valid(true),true);
 delete record.emptyWorld;

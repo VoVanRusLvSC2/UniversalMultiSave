@@ -10,11 +10,11 @@ const api={ums_backup:false,ums_payload:Array(8).fill(0),ums_bucket:0,
  StringWord:(s,i)=>s.split(' ')[i-1]??'',StringLength:s=>s.length,
  StringFind:(s,v)=>s.indexOf(v)+1,StringSub:(s,a,b)=>s.slice(a-1,b),
  DataTableValueExists:(_,k)=>k in dict,DataTableSetInt:(_,k,v)=>dict[k]=v,
- DataTableGetInt:(_,k)=>dict[k],BankKeyExists:(b,s,k)=>k in b[s],
+ DataTableGetInt:(_,k)=>dict[k],UMSX_BankKeyExists:(b,s,k)=>k in b[s],
  BankValueGetAsString:(b,s,k)=>b[s]?.[k]??'',
  BankValueSetFromString:(b,s,k,v)=>{if(Object.keys(b[s]??{}).length<(b.limit??4096))(b[s]??={})[k]=v},
  BankSectionExists:(b,s)=>s in b,BankSectionRemove:(b,s)=>delete b[s],
- BankKeyCount:(b,s)=>Object.keys(b[s]??{}).length,BankKeyName:(b,s,i)=>Object.keys(b[s])[i],
+ BankKeyExists:(b,s,k)=>k in b[s], BankKeyCount:(b,s)=>Object.keys(b[s]??{}).length,UMSX_BankKeyCount:(b,s)=>Object.keys(b[s]??{}).length,BankKeyName:(b,s,i)=>Object.keys(b[s])[i],
  BankValueSetFromInt(){},Wait(){},c_timeReal:1
 };
 db.work={};
@@ -120,3 +120,30 @@ for(let n=0;n<20;n++){
 }
 assert(api.ums_choose(2));assert.equal(api.ums_get('payload'),'other');
 console.log('PASS 20 alternating saves, slots 1/4/9/15, corrupt latest copy, failed fourth writer and stage isolation');
+
+// Model a full bank while capturing the rollback copy. Never touch the live bank.
+const ram={};
+const scratch={...api,uxRecoveryCount:0,ums_src:Object.freeze({}),ums_sec:"UMS9_Recovery",ums_backup:true,
+ ums_writeFailed:false,DataTableSetString:(_,k,v)=>ram[k]=v,DataTableSetText:(_,k,v)=>ram[k]=v,
+ DataTableGetText:(_,k)=>ram[k],DataTableGetString:(_,k)=>ram[k],DataTableValueExists:(_,k)=>k in ram,
+ DataTableValueRemove:(_,k)=>delete ram[k], IntToString:String};
+const tracked=fs.readFileSync('Tracked.galaxy','utf8');
+for(const n of ['ums_get','ums_put','UMSX_Reserve','UMSX_BankKeyExists','UMSX_BankKeyCount','UMSX_BankValueSetFromText','UMSX_BankValueGetAsText','UMSX_FreeRecovery']){
+ const s=(n.startsWith('ums_')?core:tracked).match(new RegExp('^\\w+ '+n+'\\([^]*?^}', 'm'))[0];
+ vm.runInNewContext(s.replace(/^\w+ (\w+)\(([^)]*)\)/,(_,n,a)=>'function '+n+'('+a.replace(/\w+ (\w+)/g,'$1')+')').replace(/^    (int|bool|string) /gm,'    let '),scratch);
+}
+for(let turn=0;turn<20;turn++){
+ for(let i=0;i<6300;i++)scratch.ums_put('item'+i,String(i));
+ scratch.ums_put('item7','7');
+ scratch.UMSX_BankValueSetFromText(scratch.ums_src,scratch.ums_sec,"Name","Оборона");
+ scratch.ums_backup=false;
+ assert.equal(scratch.ums_get('item7'),'7');
+ assert.equal(scratch.ums_get('item6299'),'6299');
+ assert.equal(scratch.UMSX_BankKeyCount(null,scratch.ums_sec),6301);
+ assert.equal(scratch.UMSX_BankValueGetAsText(null,scratch.ums_sec,'Name'),'Оборона');
+ assert(!scratch.ums_writeFailed);
+ scratch.UMSX_FreeRecovery();
+ assert.equal(Object.keys(ram).length,0);
+ scratch.ums_backup=true;
+}
+console.log('PASS 20 volatile recoveries of 6300 keys plus localized text without bank writes');

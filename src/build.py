@@ -238,7 +238,7 @@ def trig(name,event,actions):
     if event.startswith('-'): call(e,'Event',0,'chat',('2999701E',event,'00000073'))
     else: call(e,'Event',0,event)
     for i,(fn,*args) in enumerate(actions): call(e,'Action',i,fn,args)
-from scenario_bind import register_banks, bank_names, PLAYER_SLOTS
+from scenario_bind import register_banks, bank_names, player_slots
 load=make('FunctionDef','load_UMS','load_UMS',cats[1])
 sub(load,'Identifier','LoadUMS')
 label(load,1)
@@ -307,7 +307,8 @@ else:
 
 begin(False)
 banklist=E.Element('BankList')
-register_banks(banklist,'UMS_Demo')
+demo_slots=player_slots(demo)
+register_banks(banklist,'UMS_Demo',demo_slots)
 xml(demo/'BankList.xml',banklist)
 setup="""// Set up the army and camera for each active player.
 void DemoArmy(bool first) {
@@ -379,7 +380,7 @@ sub(make('CustomScript','demo','Demo army',root),'ScriptCode','\n'+setup)
 script='include "TriggerLibs/NativeLib"\ninclude "Lib'+L+'"\n'+setup
 init=''
 cases=[
-('Start','init',[('preload',b,p) for b in bank_names('UMS_Demo') for p in PLAYER_SLOTS]+[('load_UMS','UMS_Demo','UMS testing grounds',1),('script','DemoArmy(true); DemoScenario(); DemoHelp();')]),
+('Start','init',[('preload',b,p) for b in bank_names('UMS_Demo') for p in demo_slots]+[('load_UMS','UMS_Demo','UMS testing grounds',1),('script','DemoArmy(true); DemoScenario(); DemoHelp();')]),
 ('Scenario','-scenario',[('UMS_StartScene','Briefing'),('UMS_StartSequence','Raid')]),
 ('First','-s1',[('UMS_SaveStageWithDescription',1,'First landing','The initial landing party')]),
 ('More','-add',[('script','DemoArmy(false);')]),

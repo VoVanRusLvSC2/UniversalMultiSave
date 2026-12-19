@@ -202,7 +202,7 @@ void ums_triggerIO(bool save) {
         }
         else {
             s="";
-            if (BankKeyExists(ums_src,ums_sec,k)) { s=ums_get(k); }
+            if (UMSX_BankKeyExists(ums_src,ums_sec,k)) { s=ums_get(k); }
             if (s!="" && StringWord(s,6)==TriggerGetFunction(t)) {
                 ums_savedOn[i]=ums_i(s,1)==1;
                 ums_savedRun[i]=ums_i(s,2);

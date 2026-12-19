@@ -1,4 +1,4 @@
-"""UMS 0.25. Expand a clean components map or generate a standalone Galaxy adapter."""
+"""UMS 0.26. Expand a clean components map or generate a standalone Galaxy adapter."""
 import argparse
 import hashlib
 import re
@@ -10,6 +10,54 @@ from pathlib import Path
 
 PLAYER_SLOTS=range(1,16)
 
+def player_slots(source, override=None):
+    """Read the User rows from the v39 MapInfo stream, leaving the map untouched."""
+    if override is not None:
+        slots=tuple(sorted(set(override)))
+        if not slots or any(n not in PLAYER_SLOTS for n in slots):
+            raise ValueError('Specify human slots from 1 to 15.')
+        return slots
+    import struct
+    path=source/'MapInfo'
+    if not path.is_file():
+        raise ValueError('Missing MapInfo. Specify human slots with --players 1,2.')
+    data=path.read_bytes()
+    pos=24
+    def take(n):
+        nonlocal pos
+        start=pos
+        pos+=n
+        if pos>len(data): raise ValueError('Truncated MapInfo.')
+        return data[start:pos]
+    def u32(): return int.from_bytes(take(4),'little')
+    def string(): take(data.index(0,pos)-pos+1)
+    def short(): take(int.from_bytes(take(2),'little'))
+    try:
+        if data[:8]!=b'IpaM'+struct.pack('<I',39): raise ValueError('Unsupported MapInfo version.')
+        for _ in range(2):
+            mode=u32()
+            if mode>2: raise ValueError('Invalid MapInfo mode.')
+            if mode==2: string()
+        string(); string(); take(8); string(); string()
+        take(24); string(); short(); take(24); string(); short(); short()
+        take(4+20+1)
+        authors=u32()
+        if authors>999: raise ValueError('Invalid author count.')
+        for _ in range(authors): string(); take(12)
+        short()
+        count=u32()
+        if not 1<=count<=16: raise ValueError('Invalid player count.')
+        seats={}
+        for _ in range(count):
+            seat=take(1)[0]
+            role=u32()
+            if role>4 or seat>16 or seat in seats: raise ValueError('Invalid player table.')
+            seats[seat]=role
+            take(4); string(); take(12); string()
+        return player_slots(source,[n for n,role in seats.items() if role==1])
+    except ValueError as exc:
+        raise ValueError(f'{exc} Confirm the human slots with --players 1,2.') from exc
+
 def bank_names(map_id):
     """Match ums_bankFile byte for byte. SC2 preloads require literal names."""
     if not re.fullmatch(r'[A-Za-z0-9_]{1,48}',map_id):
@@ -17,17 +65,17 @@ def bank_names(map_id):
     base='UMS'+map_id.replace('0','00').replace('_','0X')
     return base+'A',base+'B'
 
-def register_banks(root,map_id):
+def register_banks(root,map_id,slots=PLAYER_SLOTS):
     """Replace only UMS-owned preloads. Preserve campaign-specific banks."""
     names=bank_names(map_id)
     for entry in list(root.findall('Bank')):
         if entry.get('Name') in (*names,'UniversalMultiSave','UniversalMultiSaveB'):
             root.remove(entry)
-    for slot in PLAYER_SLOTS:
+    for slot in slots:
         for name in names:
             ET.SubElement(root,'Bank',Name=name,Player=str(slot))
 
-def literal_preloads(root,trigger,load,map_id):
+def literal_preloads(root,trigger,load,map_id,slots=PLAYER_SLOTS):
     """Create an editable map-owned preload helper so saving in SC2 preserves BankList."""
     names=bank_names(map_id)
     # Maps such as the demo may already preload all slots directly in this trigger.
@@ -40,7 +88,7 @@ def literal_preloads(root,trigger,load,map_id):
         if len(args)!=2 or any(a.get('Id') not in nodes for a in args): continue
         name,slot=(nodes[a.get('Id')].findtext('Value') for a in args)
         if name in names and slot and slot.isdigit(): existing.append((name,int(slot)))
-    required={(name,p) for name in names for p in PLAYER_SLOTS}
+    required={(name,p) for name in names for p in slots}
     if set(existing)==required and len(existing)==len(required): return
     if existing: raise ValueError('Remove partial or duplicate map bank preloads before generating the copy.')
     helper='AB220000'
@@ -58,7 +106,7 @@ def literal_preloads(root,trigger,load,map_id):
     ET.SubElement(fn,'FlagAction')
     root.find('Root').insert(0,ET.Element('Item',Type='FunctionDef',Id=helper))
     for name in names:
-        for slot in PLAYER_SLOTS:
+        for slot in slots:
             call=add('FunctionCall')
             ET.SubElement(fn,'FunctionCall',Type='FunctionCall',Id=call.get('Id'))
             ET.SubElement(call,'FunctionDef',Type='FunctionDef',Library='Ntve',Id='7D278C76')
@@ -327,7 +375,21 @@ def layout_recipes(source):
         candidates.setdefault(m[3],set()).add((m[1],m[2]))
     return {path:next(iter(keys)) for path,keys in candidates.items() if len(keys)==1}
 
-def generate(source,dialogs,controls,reference=None,cinema=False,expanded=False):
+def named_variables(source, root):
+    """Distinguish a real multiword GUI label from a random 16-letter symbol."""
+    ids={node.get("Id") for node in root.findall("Element[@Type='Variable']")}
+    labels={}
+    for path in source.glob("*.SC2Data/LocalizedData/TriggerStrings.txt"):
+        for line in read(path).splitlines():
+            match=re.fullmatch(r"Variable/Name/([0-9A-Fa-f]{8})=([A-Za-z]+(?: +[A-Za-z]+)+)",line)
+            if match and match[1] in ids:
+                key=match[2].replace(" ","").lower()
+                if len(key)==16:
+                    labels.setdefault(key,set()).add(match[1])
+    return {name for name,ids in labels.items() if len(ids)==1}
+
+
+def generate(source,dialogs,controls,reference=None,cinema=False,expanded=False,named=()):
     """Emit only bindings recognized in this map and list every skipped field."""
     code=clean(source)
     if re.search(r'\bUMS_(?:BindScenario|AutoBind)\s*\(',code):
@@ -350,7 +412,10 @@ def generate(source,dialogs,controls,reference=None,cinema=False,expanded=False)
     for path,t,loops in fields(code):
         if path.lower().startswith('gt_ums'):
             continue
-        if (other is not None and other.get(path)!=(t,loops)) or (other is None and re.search(r'\b(?:gv|lv|gt)_[a-z]{16}\b',path)):
+        # Independent exports take precedence over a display-name match.
+        anonymous=any(kind=="gt" or name not in named
+                      for kind,name in re.findall(r'\b(gv|lv|gt)_([a-z]{16})\b',path))
+        if (other is not None and other.get(path)!=(t,loops)) or (other is None and anonymous):
             report.append(f'Unstable\t{t}\t{path}\tDeclaration changed or name is unstable')
             continue
         if t=='int':
@@ -2638,12 +2703,20 @@ DialogControlSetPropertyAsText DialogControlHookupStandard DialogControlHookup
 DialogControlCreateFromTemplate UIDisplayMessage
 DialogControlSetPosition DialogControlSetPositionRelative DialogControlSetFullDialog
 CameraApplyInfo CameraPan SoundPause SoundPlayForPlayer TransmissionSendForPlayerSelect SoundtrackPlay SoundtrackStopCurrent SoundtrackStop SoundtrackPause SoundChannelPause
-GamePauseAllCharges GamePauseAllCooldowns
+GamePauseAllCharges GamePauseAllCooldowns RegionPlayableMapSet GameSetLighting
 """.split())
 OBS_CALL=re.compile(r'\b('+'|'.join(sorted(OBSERVERS))+r')(?=\s*\()')
 
 def observed_calls(source):
     """Apply library wrappers once without re-evaluating the original arguments."""
+    # Keep unit resolution and random choices single-evaluation, even for empty groups.
+    for pattern,replacement in (
+        (r'^([ \t]*)CameraPan\((\w+),\s*UnitGetPosition\(([\w.\[\]]+)\),([^\n;]+)\);',
+         r'\1UMSX_PanToUnit(\2,\3,\4);'),
+        (r'^([ \t]*)UnitIssueOrder\((\w+),\s*OrderTargetingPoint\((AbilityCommand\("[\w]+",\s*\d+\)),\s*UnitGetPosition\((UnitGroupRandomUnit\([^\n;]*\))\)\),\s*(c_orderQueue\w+)\);',
+         r'\1UMSX_OrderAtUnit(\2,\3,\4,\5);')):
+        masked=clean(source)
+        source=re.sub(pattern,lambda m: m.expand(replacement) if masked[m.start():m.end()].strip() else m[0],source,flags=re.M)
     simple=re.compile(r'(?m)^([ \t]*)UnitIssueOrder\((\w+),\s*Order\(AbilityCommand\(("[A-Za-z0-9_]+"),\s*(\d+)\)\),\s*(c_orderQueue\w+)\);')
     # Rewrite standalone orders without duplicating expressions or touching comments.
     tokens=clean(source)
@@ -2766,7 +2839,7 @@ def analyze(source,destination=None,dependencies=()):
     target.write_text(json.dumps(result,ensure_ascii=False,indent=2),'utf8')
     print(target)
 
-def expand(source,target,dialogs=(),controls=(),verify=None,keep=False,expanded=False,banks_only=False):
+def expand(source,target,dialogs=(),controls=(),verify=None,keep=False,expanded=False,banks_only=False,players=None):
     """Install both editable GUI definitions and matching runtime code atomically."""
     source=source.resolve()
     target=target.resolve()
@@ -2798,10 +2871,11 @@ def expand(source,target,dialogs=(),controls=(),verify=None,keep=False,expanded=
     param=call.find('Parameter')
     if param is None or root.findtext(f"Element[@Type='Param'][@Id='{param.get('Id')}']/Value")!=map_id:
         raise ValueError('GUI map ID differs from MapScript. Save the original in the editor again.')
-    literal_preloads(root,trigger,load,map_id)
-    bank_review='MapBanks\t'+map_id+'\t'+' '.join(bank_names(map_id))+'\n'
+    slots=player_slots(source,players)
+    literal_preloads(root,trigger,load,map_id,slots)
+    bank_review='MapBanks\t'+map_id+'\t'+' '.join(bank_names(map_id))+'\nHumanSlots\t'+','.join(map(str,slots))+'\tMap bank preloads\n'
     if banks_only:
-        write_copy(source,target,root,code,map_id,bank_review,False)
+        write_copy(source,target,root,code,map_id,bank_review,False,slots=slots)
         return
     locals_={path.relative_to(source):text for path,text in local_sources(source)[0].items() if path.name.lower()!='mapscript.galaxy'} if expanded else {}
     if keep:
@@ -2820,7 +2894,7 @@ def expand(source,target,dialogs=(),controls=(),verify=None,keep=False,expanded=
         split=max(0,code.rfind('// Global Structures',0,re.search(init,clean(code),re.M).start()))
         code=code[:split]+instrument(code[split:])
     cinema=cinema or any(instrument(v)!=v for v in locals_.values()) or bool(films) or (expanded and bool(re.search(r'\bWaitForCutsceneToEnd\((?:CutsceneLastCreated\(\)|gv_)',clean(code))))
-    adapter,review=generate(code+"\n"+"\n".join(locals_.values()),dialogs,controls,read(verify) if verify else None,cinema,expanded)
+    adapter,review=generate(code+"\n"+"\n".join(locals_.values()),dialogs,controls,read(verify) if verify else None,cinema,expanded,named_variables(source,root))
     if films:
         adapter=adapter.replace(CINEMA,film_source(True))
         review+=f'TrackedPlayback\tCampaign\t{films} calls\n'
@@ -2904,9 +2978,9 @@ def expand(source,target,dialogs=(),controls=(),verify=None,keep=False,expanded=
     if expanded or films:
         review+=f'Cleanup\tDetached GUI nodes\t{prune_actions(root)}\n'
     for path in locals_: review+=f'LocalScript\t{path.as_posix()}\tRead and instrument local calls\n'
-    write_copy(source,target,root,code,map_id,bank_review+review,True,locals_)
+    write_copy(source,target,root,code,map_id,bank_review+review,True,locals_,slots)
 
-def write_copy(source,target,root,code,map_id,review,has_adapter,local_files=None):
+def write_copy(source,target,root,code,map_id,review,has_adapter,local_files=None,slots=PLAYER_SLOTS):
     """Publish the components folder only after all XML and scripts were written."""
     report=target.with_suffix('.tsv')
     target.parent.mkdir(parents=True,exist_ok=True)
@@ -2919,7 +2993,7 @@ def write_copy(source,target,root,code,map_id,review,has_adapter,local_files=Non
         # Standalone installation. Preserve every bank owned by the map itself.
         banks=out/'BankList.xml'
         bank_root=ET.parse(banks).getroot() if banks.exists() else ET.Element('BankList')
-        register_banks(bank_root,map_id)
+        register_banks(bank_root,map_id,slots)
         ET.indent(bank_root,space='    ')
         ET.ElementTree(bank_root).write(banks,encoding='utf-8',xml_declaration=True)
         ET.indent(root,space='    ')
@@ -2942,6 +3016,7 @@ if __name__=='__main__':
     parser.add_argument('--control',action='append',type=symbol,default=[])
     parser.add_argument('--verify-export',type=Path)
     parser.add_argument('--retain-ui',action='store_true',help='Hide standard GUI dialogs instead of destroying them')
+    parser.add_argument('--players',type=lambda s: [int(x) for x in s.split(',')],help='Override human slot IDs, for example 1,3,4')
     parser.add_argument('--dependency',type=Path,action='append',default=[],help='Read declarations from a dependency folder during analysis')
     parser.add_argument('--analyze',action='store_true',help='Write a read-only JSON coverage report beside the components folder')
     parser.add_argument('--expanded',action='store_true',help='Compile supported trigger waits into resumable actions')
@@ -2959,6 +3034,6 @@ if __name__=='__main__':
             bind(args.source,args.destination or args.source.with_name('Scenario.galaxy'),args.dialog,args.control,args.verify_export)
         else:
             expand(args.source,args.destination or args.source.with_name(args.source.stem+'_UMS.SC2Map'),
-                   args.dialog,args.control,args.verify_export,args.retain_ui,args.expanded,args.banks_only)
+                   args.dialog,args.control,args.verify_export,args.retain_ui,args.expanded,args.banks_only,args.players)
     except (OSError,ValueError,ET.ParseError) as error:
         parser.error(str(error))

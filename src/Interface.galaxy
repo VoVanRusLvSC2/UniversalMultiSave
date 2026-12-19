@@ -5,6 +5,9 @@ int[c_maxPlayers] ums_menuSlot;
 bool[c_maxPlayers] ums_browsing;
 bool[c_maxPlayers] ums_ascending;
 int ums_sort;
+int ums_clearButton;
+bool[c_maxPlayers] ums_confirmClear;
+string[c_maxPlayers] ums_draft;
 int ums_versionLabel;
 int ums_percent;
 int ums_heading;
@@ -55,6 +58,7 @@ void ums_ui() {
     ums_nameBox=DialogControlHookup(root,c_triggerControlTypeEditBox,"SaveName");
     ums_savingButton=DialogControlHookup(root,c_triggerControlTypeButton,"NewSave");
     ums_diag=DialogControlHookup(root,c_triggerControlTypeButton,"Diagnostics");
+    ums_clearButton=DialogControlHookup(root,c_triggerControlTypeButton,"ClearBank");
     ums_sort=DialogControlHookup(root,c_triggerControlTypeButton,"Sort");
     ums_note=DialogControlHookup(root,c_triggerControlTypeLabel,"Description");
     ums_versionLabel=DialogControlHookup(root,c_triggerControlTypeLabel,"VersionLabel");
@@ -186,8 +190,10 @@ void ums_finishScreen() {
     DialogControlFadeTransparency(ums_loadingPanel,ums_users,0.12,100.0);
     Wait(0.13,c_timeReal);
     DialogSetVisible(ums_progress,PlayerGroupAll(),false);
+    UMSX_Gray(true);
     DialogControlFadeTransparency(ums_bg,ums_users,fade,100.0);
     Wait(fade,c_timeReal);
+    UMSX_Gray(false);
     DialogSetVisible(ums_shade,PlayerGroupAll(),false);
     ums_maskHud(false);
     ums_screen=false;
@@ -248,6 +254,13 @@ void ums_select(int p,int row) {
     ums_caption(ums_detail,pg,StringToText(label));
     DialogControlSetEnabled(ums_load,pg,n>0 && (ums_mode!=0 || p==ums_lead));
 }
+// Seed the native control before reading EditText. An empty, untouched box has no property 21.
+void ums_seedName(int p) {
+    string name=ums_draft[p];
+    if (name==null || name=="") { name="Checkpoint "+ums_num(ums_at(1)+1); }
+    ums_draft[p]=name;
+    DialogControlSetPropertyAsString(ums_nameBox,c_triggerControlPropertyEditText,PlayerGroupSingle(p),name);
+}
 // Rebuild a player-specific checkpoint list and select its first entry.
 void ums_draw(int p) {
     int i=1;
@@ -255,6 +268,10 @@ void ums_draw(int p) {
     int q;
     string s;
     playergroup pg=PlayerGroupSingle(p);
+    ums_confirmClear[p]=false;
+    ums_caption(ums_clearButton,pg,StringToText("Clear bank"));
+    DialogControlSetVisible(ums_clearButton,pg,ums_browsing[p] && !ums_broken);
+    DialogControlSetPropertyAsText(ums_clearButton,c_triggerControlPropertyTooltip,pg,StringToText("Remove your checkpoints for this map. Other players keep their copies."));
     ums_caption(ums_label,pg,StringToText(ums_title+"     /     Checkpoints: "+ums_num(ums_total)));
     if (ums_ascending[p]) { ums_caption(ums_sort,pg,StringToText("Sort ↑")); DialogControlSetPropertyAsText(ums_sort,c_triggerControlPropertyTooltip,pg,StringToText("Stage number: low to high")); }
     else { ums_caption(ums_sort,pg,StringToText("Sort ↓")); DialogControlSetPropertyAsText(ums_sort,c_triggerControlPropertyTooltip,pg,StringToText("Stage number: high to low")); }
@@ -270,7 +287,7 @@ void ums_draw(int p) {
     ums_select(p,1);
     DialogControlSetVisible(ums_savingButton,pg,ums_browsing[p] || (ums_visible && ums_cancel));
     DialogControlSetEnabled(ums_nameBox,pg,p==ums_lead && ums_allowed && (ums_browsing[p] || ums_cancel));
-    DialogControlSetEnabled(ums_savingButton,pg,p==ums_lead && ums_allowed && !ums_broken && UMSX_Name(ums_nameBox,p)!="");
+    DialogControlSetEnabled(ums_savingButton,pg,p==ums_lead && ums_allowed && !ums_broken && ums_draft[p]!="");
     DialogControlSetPropertyAsText(ums_savingButton,c_triggerControlPropertyText,pg,StringToText("Save checkpoint"));
     if (p!=ums_lead) { DialogControlSetPropertyAsText(ums_savingButton,c_triggerControlPropertyText,pg,StringToText("Save - Leader only")); }
     else if (!ums_allowed) { DialogControlSetPropertyAsText(ums_savingButton,c_triggerControlPropertyText,pg,StringToText("Saving disabled")); }
@@ -324,6 +341,7 @@ void ums_closeBrowser(int p) {
     if (!ums_browsing[p]) { return; }
     DialogSetVisible(ums_report,pg,false);
     ums_browsing[p]=false;
+    ums_confirmClear[p]=false;
     ums_browserLayer(p,false);
     DialogSetVisible(ums_dialog,pg,false);
     DialogSetVisible(ums_shade,pg,false);
@@ -348,6 +366,7 @@ bool ums_onMenu(bool testConds,bool runActions) {
     ums_catalog();
     ums_browsing[p]=true;
     ums_browserLayer(p,true);
+    ums_seedName(p);
     ums_draw(p);
     DialogControlSetVisible(ums_back,pg,true);
     DialogControlSetVisible(ums_quit,pg,false);
@@ -393,6 +412,7 @@ void UMS_ShowLoadMenu(bool allowExit,bool allowCancel) {
     while (p<c_maxPlayers) {
         if (ums_human(p)) {
             ums_selected[p]=ums_at(1);
+            ums_seedName(p);
             ums_draw(p);
         }
         p+=1;
@@ -470,7 +490,7 @@ bool ums_rebuild() {
     ums_step(66,"Restoring mission data");
     i=0;
     while (i<ums_bound) {
-        if (BankKeyExists(ums_src,ums_sec,"placed"+ums_num(ums_ids[i]))) {
+        if (UMSX_BankKeyExists(ums_src,ums_sec,"placed"+ums_num(ums_ids[i]))) {
             ums_boundUnits[i]=ums_ref(ums_int("placed"+ums_num(ums_ids[i])));
         }
         else if (ums_boundUnits[i]!=null && !UnitIsAlive(ums_boundUnits[i])) { ums_boundUnits[i]=null; }
@@ -514,7 +534,6 @@ bool ums_rebuild() {
 }
 // Create a recovery snapshot and attempt the selected checkpoint.
 void ums_apply() {
-    bank chosen=ums_src;
     string selected=ums_sec;
     bool ok;
     bool rescued=false;
@@ -534,6 +553,7 @@ void ums_apply() {
         return;
     }
     ums_step(12,"Preparing recovery snapshot");
+    UMSX_FreeRecovery();
     ums_backup=true;
     ums_saving=true;
     ums_sec="UMS9_Recovery";
@@ -543,11 +563,14 @@ void ums_apply() {
     ums_sec=selected;
     ums_roster();
     if (!ok || ums_approvedTeam!=ums_teamMask() || !ums_match()) {
-        BankSectionRemove(chosen,"UMS9_Recovery");
+        UMSX_FreeRecovery();
         ums_finishScreen();
         ums_loading=false;
         ums_busy=false;
-        ums_fail("Recovery check failed. The current world was not removed.");
+        if (ok) { ums_error="Team changed during recovery"; }
+        if (ums_error=="") { ums_error="Recovery snapshot failed validation"; }
+        ums_lastRecovery=ums_error;
+        ums_fail(ums_error+". The current world was kept.");
         return;
     }
     ums_commitRoute();
@@ -566,7 +589,7 @@ void ums_apply() {
         if (ums_match()) { ums_commitRoute(); rescued=ums_rebuild(); }
         ums_reverting=false;
     }
-    BankSectionRemove(chosen,"UMS9_Recovery");
+    UMSX_FreeRecovery();
     ums_sec=selected;
     if (ok) { ums_step(100,ums_get("title")); }
     ums_finishScreen();
@@ -692,9 +715,37 @@ bool ums_onClick(bool testConds,bool runActions) {
     if (c==ums_reportMore) { ums_showReport(p,!ums_details[p]); return true; }
     if (!ums_visible && !ums_browsing[p]) { return true; }
     if (c==ums_diag) { ums_tab[p]=0; ums_showReport(p,false); return true; }
+    if (c==ums_clearButton && ums_browsing[p] && !ums_visible && !ums_broken) {
+        if (!ums_confirmClear[p]) {
+            ums_confirmClear[p]=true;
+            ums_caption(ums_clearButton,PlayerGroupSingle(p),StringToText("Delete saves?"));
+            ums_caption(ums_note,PlayerGroupSingle(p),StringToText("Click Delete saves to erase your copies for this map. Cancel to keep them."));
+            return true;
+        }
+        ums_confirmClear[p]=false;
+        ums_clearPersonal(p);
+        ums_draft[p]="";
+        i=1;
+        while (i<c_maxPlayers) {
+            if (ums_browsing[i]) {
+                if (i==p) { ums_seedName(i); }
+                ums_draw(i);
+                DialogControlSetVisible(ums_back,PlayerGroupSingle(i),true);
+                DialogControlSetVisible(ums_quit,PlayerGroupSingle(i),false);
+            }
+            i+=1;
+        }
+        return true;
+    }
+    if (ums_confirmClear[p]) {
+        ums_confirmClear[p]=false;
+        ums_caption(ums_clearButton,PlayerGroupSingle(p),StringToText("Clear bank"));
+        ums_select(p,DialogControlGetSelectedItem(ums_list,p));
+    }
     if (c==ums_nameBox || c==ums_savingButton) {
         if (p!=ums_lead || !ums_allowed || ums_broken || (!ums_browsing[p] && !ums_cancel)) { return true; }
         name=UMSX_Name(ums_nameBox,p);
+        ums_draft[p]=name;
         DialogControlSetEnabled(ums_savingButton,PlayerGroupSingle(p),name!="");
         if (c==ums_nameBox || name=="") { return true; }
         ums_catalog();
@@ -703,7 +754,7 @@ bool ums_onClick(bool testConds,bool runActions) {
         if (ums_visible) { ums_visible=false; DialogSetVisible(ums_dialog,ums_users,false); }
         UMS_SaveStageWithDescription(i,name,ums_title+"   /   "+ums_clock(FixedToInt(UMS_GetMissionTime())));
         if (ums_error=="" && UMS_IsOpen()) {
-            DialogControlSetPropertyAsString(ums_nameBox,c_triggerControlPropertyEditText,PlayerGroupSingle(p),"");
+            ums_draft[p]="";
         }
         return true;
     }
@@ -824,6 +875,7 @@ void UMS_OPEN(string mapId,string title,int version) {
     TriggerAddEventDialogControl(ums_click,c_playerAny,ums_reportClose,c_triggerControlEventTypeClick);
     TriggerAddEventDialogControl(ums_click,c_playerAny,ums_reportMore,c_triggerControlEventTypeClick);
     TriggerAddEventDialogControl(ums_click,c_playerAny,ums_diag,c_triggerControlEventTypeClick);
+    TriggerAddEventDialogControl(ums_click,c_playerAny,ums_clearButton,c_triggerControlEventTypeClick);
     TriggerAddEventDialogControl(ums_click,c_playerAny,ums_sort,c_triggerControlEventTypeClick);
     TriggerAddEventDialogControl(ums_click,c_playerAny,ums_load,c_triggerControlEventTypeClick);
     TriggerAddEventDialogControl(ums_click,c_playerAny,ums_back,c_triggerControlEventTypeClick);

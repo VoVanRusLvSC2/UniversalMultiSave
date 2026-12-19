@@ -453,7 +453,7 @@ int ums_snapshotOrders(unit u,string key) {
         o=UnitOrder(u,j);
         cmd=OrderGetAbilityCommand(o);
         id=AbilityCommandGetAbility(cmd);
-        kind=OrderGetTargetType(o);
+        kind=UMSX_TargetKind(id,AbilityCommandGetCommand(cmd),OrderGetTargetType(o));
         if (id!="" && !ums_factory(id) && id!="Rally" && id!="RallyWorkers") {
             if (kind>=0 && kind<=3) {
                 count+=1;
@@ -492,6 +492,7 @@ void ums_commands(unit u,string key) {
         o=null;
         if (allowed && UMSX_Command(u,id,ums_i(s,2),ums_costPass)) {
             cmd=AbilityCommand(id,ums_i(s,2));
+            kind=UMSX_TargetKind(id,ums_i(s,2),kind);
             if (kind==c_orderTargetNone) { o=Order(cmd); }
             if (kind==c_orderTargetPoint) { o=OrderTargetingPoint(cmd,ums_pt(s,4)); }
             if (kind==c_orderTargetUnit || kind==c_orderTargetItem) {

@@ -276,7 +276,7 @@ with TemporaryDirectory() as tmp:
     out=Path(tmp)/'BankOnly.SC2Map'
     expand(src,out,banks_only=True)
     assert (out/'MapScript.galaxy').read_bytes().replace(b'\r\n',b'\n')==(src/'MapScript.galaxy').read_bytes().replace(b'\r\n',b'\n')
-    assert len(ET.parse(out/'Triggers').findall(".//FunctionDef[@Id='7D278C76']"))==30
+    assert len(ET.parse(out/'Triggers').findall(".//FunctionDef[@Id='7D278C76']"))==8
     tree=ET.parse(src/'Triggers')
     trigger=tree.find("Element[@Type='Trigger']")
     for action in trigger.findall('Action')[:-2]: trigger.remove(action)
@@ -284,9 +284,9 @@ with TemporaryDirectory() as tmp:
     fresh=Path(tmp)/'Fresh.SC2Map'
     expand(src,fresh,banks_only=True)
     t=ET.parse(fresh/'Triggers')
-    assert len(t.findall("Element[@Type='FunctionDef'][@Id='AB220000']/FunctionCall"))==30
+    assert len(t.findall("Element[@Type='FunctionDef'][@Id='AB220000']/FunctionCall"))==8
     assert t.find("Element[@Type='CustomScript'][@Id='AB170000']") is None
-    assert len(ET.parse(fresh/'BankList.xml').findall('Bank'))==30
+    assert len(ET.parse(fresh/'BankList.xml').findall('Bank'))==8
     assert 'MapBanks\tUMS_Demo\tUMSUMS0XDemoA UMSUMS0XDemoB' in fresh.with_suffix('.tsv').read_text('utf-8-sig')
     script=src/'MapScript.galaxy'
     script.write_text(script.read_text('utf8').replace('"UMS_Demo"','"Other"'),'utf8')
@@ -420,3 +420,60 @@ hooks=restart_hooks(frame_io({},1),[(1,'gt_A')])
 assert hooks.count('UMSW_Drain(1,gt_A);')==1 and 'UMSW_RecordRestart(1,gt_A);' in hooks
 assert hooks.index('urPending[owner]=0;')<hooks.index('TriggerExecute(handler,false,false);')
 print('PASS only context-free active wait owners receive a single restart path')
+
+# Exercise the beginner path using an actual MapInfo and minimal editor output.
+from setup_ums import default_id, prepare
+from scenario_bind import player_slots
+import xml.etree.ElementTree as ET
+with TemporaryDirectory() as work:
+    src=Path(work)/'Пробная карта.SC2Map'
+    src.mkdir()
+    try: prepare(src)
+    except ValueError: pass
+    else: raise AssertionError('Refused a non-map directory')
+    for name,value in {
+        'ComponentList.SC2Components':'<Components/>', 'DocumentInfo':'<DocInfo/>',
+        'Triggers':'<TriggerData><Root/></TriggerData>',
+        'MapScript.galaxy':'void InitMap () { libNtve_InitLib(); }'
+    }.items(): (src/name).write_text(value,'utf8')
+    (src/'MapInfo').write_bytes(Path('UniversalMultiSave_Test.SC2Map/MapInfo').read_bytes())
+    original={p.name:p.read_bytes() for p in src.iterdir()}
+    assert player_slots(src)==(1,2,3,4)
+    first=prepare(src/'ComponentList.SC2Components')
+    second=prepare(src,players=[5,2,2],expanded=False)
+    assert first!=second and {p.name:p.read_bytes() for p in src.iterdir()}==original
+    for target,slots in [(first,[1,2,3,4]),(second,[2,5])]:
+        root=ET.parse(target/'Triggers')
+        assert len(root.findall("Library[@Id='A55E0401']"))==1
+        assert len(root.findall("Element/FunctionDef[@Library='A55E0401'][@Id='40E86460']"))==1
+        assert sorted(int(b.get('Player')) for b in ET.parse(target/'BankList.xml').findall('Bank'))==sorted(slots*2)
+        assert default_id(src) in (target/'MapScript.galaxy').read_text('utf8')
+        assert (target/'Base.SC2Data/UI/Layout/UMS.SC2Layout').is_file()
+        assert 'UMSResumeGray' in (target/'Base.SC2Data/GameData/LightData.xml').read_text('utf8')
+    for invalid in [first,second]:
+        try: prepare(invalid)
+        except ValueError as exc: assert 'already present' in str(exc)
+        else: raise AssertionError('Duplicate UMS installation')
+    (src/'MapInfo').write_bytes(b'unknown')
+    try: player_slots(src)
+    except ValueError: pass
+    else: raise AssertionError('Guessing player slots')
+    assert player_slots(src,[1,7])==(1,7)
+print('PASS installer keeps the source, embeds one GUI action, isolates human slots and rejects duplicate installs')
+
+from scenario_bind import named_variables
+with TemporaryDirectory() as work:
+    src=Path(work)
+    loc=src/'enUS.SC2Data/LocalizedData/TriggerStrings.txt'
+    loc.parent.mkdir(parents=True)
+    root=ET.fromstring('<TriggerData><Element Type="Variable" Id="00001111"/><Element Type="Variable" Id="00002222"/></TriggerData>')
+    loc.write_text('Variable/Name/00001111=Wait for all button\nVariable/Name/99999999=Wait for difficult\n')
+    names=named_variables(src,root)
+    assert names=={'waitforallbutton'}
+    code='int gv_waitforallbutton;\nint gv_waitfordifficult;\ntrigger gt_waitforallbutton;\n'
+    _,review=generate(code,[],[],named=names)
+    assert 'Supported\tint\tgv_waitforallbutton' in review and review.count('Unstable')==2,review
+    assert generate(code,[],[],reference='',named=names)[1].count('Unstable')==3
+    loc.write_text(loc.read_text()+'Variable/Name/00002222=Wait for all button\n')
+    assert not named_variables(src,root)
+print('PASS unique GUI labels distinguish real fields from random names without bypassing export checks')

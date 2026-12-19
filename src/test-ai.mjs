@@ -89,13 +89,13 @@ const clock={ums_timers:[t],ums_reg:1,ums_epoch:1,ums_kind:['timer'],ums_armed:[
     TimerStart:(t,duration,repeat)=>Object.assign(t,{duration,left:duration,repeat,paused:false})};
 clock.UMSX_TimerPaused=clock.TimerIsPaused;clock.UMSX_SetTimerPause=clock.TimerPause;
 vm.runInNewContext(timerCode,clock);
-for(const period of [180,300,220,180,300,180]){
+for(const remaining of [7,17]) for(const period of [180,300,220,180,300,180]){
     clock.ums_period[0]=period;
-    clock.TimerStart(t,period,true);t.left=17;
+    clock.TimerStart(t,period,true);t.left=remaining;
     clock.ums_timeIO(0,'Wave',true);
     for(let i=0;i<5;i++){
         clock.ums_timeIO(0,'Wave',false);
-        assert.equal(t.left,17);
+        assert.equal(t.left,remaining);
         assert(!t.repeat);
         t.left=0;
         clock.ums_expire(false,true);
@@ -113,4 +113,4 @@ for(const period of [180,300,220,180,300,180]){
     clock.ums_timeIO(0,'Wave',false);
     assert(t.repeat && t.paused && t.left===period);
 }
-console.log('PASS all six attack periods, five partial reloads each, exact expiry and map-owned timer restart');
+console.log('PASS 7s and 17s on six attack periods, five partial reloads each, exact expiry and map-owned timer restart');

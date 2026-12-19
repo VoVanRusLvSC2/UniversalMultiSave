@@ -45,7 +45,7 @@ void ums_extra(bool save) {
     string k;
     while (i < ums_reg) {
         k = ums_kind[i] + "_" + ums_keys[i];
-        if (save || BankKeyExists(ums_src,ums_sec,k)) {
+        if (save || UMSX_BankKeyExists(ums_src,ums_sec,k)) {
             if (ums_kind[i]=="timer" || ums_kind[i]=="window") { ums_timeIO(i,k,save); }
             if (ums_kind[i]=="goal") { ums_objectives[i]=ums_goalIO(ums_objectives[i],k,save,ums_ownedGoal[i]); }
             if (ums_kind[i]=="decor") { ums_bucket=6; ums_decorIO(i,k,save); ums_bucket=5; }
@@ -75,7 +75,7 @@ void ums_players(bool save) {
                 if (ums_human(p)) {
                     ums_put("user"+ums_num(p),"1");
                     ums_put("id"+ums_num(p),PlayerHandle(p));
-                    BankValueSetFromText(ums_src,ums_sec,"Name"+ums_num(p),PlayerName(p));
+                    UMSX_BankValueSetFromText(ums_src,ums_sec,"Name"+ums_num(p),PlayerName(p));
                 }
                 else if (ums_shared[p]) {
                     ums_put("shared"+ums_num(p),"1");
@@ -85,7 +85,7 @@ void ums_players(bool save) {
                     ums_put("difficulty"+ums_num(p),ums_num(PlayerDifficulty(p)));
                 }
             }
-            else if (PlayerType(ums_dest[p])==c_playerTypeComputer && BankKeyExists(ums_src,ums_sec,"difficulty"+ums_num(p))) {
+            else if (PlayerType(ums_dest[p])==c_playerTypeComputer && UMSX_BankKeyExists(ums_src,ums_sec,"difficulty"+ums_num(p))) {
                 PlayerSetDifficulty(ums_dest[p],ums_int("difficulty"+ums_num(p)));
             }
             j=0;

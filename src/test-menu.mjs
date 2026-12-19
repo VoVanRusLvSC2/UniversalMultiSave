@@ -4,7 +4,7 @@ import vm from 'node:vm';
 import assert from 'node:assert/strict';
 const ui=fs.readFileSync('Interface.galaxy','utf8');
 const part=(first,last)=>ui.slice(ui.indexOf(first),ui.indexOf(last,ui.indexOf(first)));
-let code=part('int ums_row(','void ums_select(')+part('void ums_installMenu(','void ums_fadeIn(')+part('bool ums_onClick(','bool ums_onLeave(');
+let code=part('void ums_seedName(','void ums_draw(')+part('int ums_row(','void ums_select(')+part('void ums_installMenu(','void ums_fadeIn(')+part('bool ums_onClick(','bool ums_onLeave(');
 code=code.replace(/^(bool|void|int) (\w+)\(([^)]*)\) \{/gm,(_,type,name,args)=>'function '+name+'('+args.replace(/\w+ (\w+)/g,'$1')+') {')
          .replace(/^    (int|string|playergroup) /gm,'    let ');
 const occupied=new Set(['1:10',...Array.from({length:10},(_,i)=>'4:'+(i+1))]);
@@ -13,7 +13,7 @@ let saved;
 const layer={1:true,15:false};
 let input='',paused=false;
 const api={ums_holdActive:false,ums_hold:v=>paused=v,PlayerGroupCount:()=>3,ums_users:0,
- ums_error:'',ums_nameBox:21,UMSX_Name:()=>input.trim(),DialogControlSetEnabled(){},
+ ums_confirmClear:[],ums_draft:[],ums_clearButton:71,ums_error:'',ums_nameBox:21,UMSX_Name:()=>input.trim(),DialogControlSetEnabled(){},
  c_triggerControlPropertyEditText:21,DialogControlSetPropertyAsString:(_,prop,pg,value)=>input=value,
  ums_overlayCount:1,ums_overlays:[99],ums_masked:false,ums_overlayVisible:Array.from({length:16},()=>[]),
  DialogIsVisible:(id,p)=>layer[p],DataTableSetBool(){},DataTableValueExists:()=>false,ums_pageVerify:33,ums_pageWorld:30,ums_pageScenario:31,ums_pageLog:32,ums_tab:[],ums_report:11,ums_reportClose:12,ums_reportMore:13,PlayerGroupAll:()=>0,ums_cancel:true,
@@ -41,9 +41,9 @@ who=15;slot=10;api.ums_onMenu(false,true);click=2;api.ums_onClick(false,true);
 assert.equal(api.ums_selected[1],12);assert.equal(api.ums_selected[15],2);
 click=10;api.ums_onClick(false,true);assert.equal(saved,undefined);click=4;api.ums_onClick(false,true);assert.deepEqual(request,[2,true,15]);
 click=1;api.ums_onClick(false,true);assert(!api.ums_browsing[15]);assert(api.ums_browsing[1]);
-who=1;click=10;api.ums_onClick(false,true);assert.equal(saved,undefined);
+who=1;click=10;assert.equal(api.ums_draft[1],'Checkpoint 13');input='';api.ums_onClick(false,true);assert.equal(saved,undefined);
 input=' Оборона ';api.ums_onClick(false,true);assert.equal(saved[0],13);assert.equal(saved[1],'Оборона');
-assert(!api.ums_browsing[1]);assert.equal(input,'');assert(!paused);
+assert(!api.ums_browsing[1]);assert.equal(api.ums_draft[1],'');assert(!paused);
 slot=9;api.ums_at=()=>0;api.ums_onMenu(false,true);input='Landing';api.ums_onClick(false,true);assert.equal(saved[0],1);
 api.ums_clearBrowsers();assert.deepEqual(layer,{1:true,15:false});api.ums_pending=true;api.ums_onMenu(false,true);assert(!api.ums_browsing[15]);
 api.ums_installMenu(false);assert(occupied.has('1:10'));assert.equal(occupied.size,11);
@@ -101,3 +101,25 @@ api.PlayerGroupCount=()=>3;api.ums_onMenu(false,true);assert(!paused);
 api.UMS_SaveStageWithDescription=()=>{api.ums_clearBrowsers();api.ums_error='bank full'};
 click=10;input='Сохранение';api.ums_onClick(false,true);assert.equal(input,'Сохранение');
 console.log('PASS solo F10 pause, network browsing and draft retention on write failure');
+
+// A first click only arms the command. No write can touch the teammate's copy.
+const personal=fs.readFileSync("Bank.galaxy","utf8").match(/void ums_clearPersonal\([^]*?^}/m)[0]
+ .replace('void ums_clearPersonal(int player)','function ums_clearPersonal(player)')
+ .replace(/^    (int|string|bool|bank) /gm,'    let ');
+const writes=[];
+Object.assign(api,{BankSectionRemove:(b,k)=>delete b[k],BankSave:b=>writes.push(b),ums_caption(){},ums_note:91,DialogControlGetSelectedItem:()=>1});
+vm.runInNewContext(personal,api);
+api.ums_onMenu(false,true);
+assert.equal(input,'Сохранение');
+const others=JSON.stringify(api.ums_banks[4]);
+click=71;api.ums_onClick(false,true);assert.equal(writes.length,0);
+click=1;api.ums_onClick(false,true);assert(!api.ums_confirmClear[1]);
+api.ums_onMenu(false,true);click=71;api.ums_onClick(false,true);api.ums_onClick(false,true);
+assert.equal(writes.length,2);
+assert.equal(JSON.stringify(api.ums_banks[4]),others);
+for(const i of [1,17]){
+ assert(!Object.keys(api.ums_banks[i]).some(k=>k.startsWith('Mission_V9_1_S')));
+ assert(Object.keys(api.ums_banks[i]).some(k=>k.startsWith('Other_V9_1_S')));
+}
+assert('SYSTEM' in api.ums_banks[1]);
+console.log('PASS cancel and confirm personal clearing, other players and map names preserved');

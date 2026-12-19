@@ -1,4 +1,4 @@
-# Universal Multi Save 0.25
+# Universal Multi Save 0.26
 
 ## 01. Standalone checkpoints
 One GUI action opens the prepared banks for the active human players.
@@ -15,10 +15,13 @@ The BNet variant requires the original campaign dependency.
 At Map Initialization run load_UMS("MyMap", "My Map", 1) once.
 Pick a stable unique map ID. Increase version for incompatible changes.
 For multiplayer, prepare the map once with scenario_bind.py --banks-only.
-Expanded also installs both bank preloads for slots 1 through 15.
+Expanded reads human slots in MapInfo and installs their two bank preloads.
 Для сетевой игры подготовьте копию карты с флагом --banks-only или --expanded.
 Не меняйте ID после подготовки. При смене ID соберите копию заново.
-В F10 введите название до 32 символов и нажмите Save checkpoint.
+Мастер UMS Setup создаёт копию карты с библиотекой и одним load_UMS.
+Если используете мастер, второй вызов добавлять не нужно.
+В F10 оставьте готовое имя или введите своё и нажмите Save checkpoint.
+Clear bank удаляет ваши сохранения этой карты после подтверждения.
 В одиночной игре пауза начинается при открытии меню.
 В сети название вводит лидер, пока остальные игроки продолжают миссию.
 Only active humans participate in bank copying and voting.
@@ -64,7 +67,7 @@ Details in Restore Report show shared slots and skipped copies.
 Publisher and region boundaries still apply. Keep bank sizes small.
 Format 9 stores two generations in a separate pair of files per map ID.
 MyMap uses UMSMyMapA and UMSMyMapB. Zero becomes 00 and underscore becomes 0X.
-For manual setup preload both names for slots 1 through 15 in the map.
+For manual setup preload both names for every human slot in the map.
 Each key holds up to four unit records with their first behavior.
 Old shared files remain untouched.
 Use load_UMS once. Review skipped or partial fields in the optional adapter TSV.
@@ -138,7 +141,7 @@ The object limit is 8192. Large snapshots may exceed SC2 bank limits.
 If all F10 slots are occupied, call UMS_ShowLoadMenu directly.
 
 ## 11. Test
-UMS 0.25 reads format 9 only. Keep the earlier files as backups.
+UMS 0.26 reads format 9 only. Keep the earlier files as backups.
 Expanded selects Extended. Use UMS_SetRestoreMode(0) after binding for Safe.
 Use Verify to compare buildings, abilities, behaviors, orders and timers.
 Details counts saved string characters, excluding XML and localized text.
@@ -146,7 +149,7 @@ Control fades ignore missing slots. A timer start records its period and clock.
 Check the TSV for available window builders and observed visual calls.
 Movie time is estimated. A named bookmark can repeat part of the animation.
 
-Проверка версии 0.25.
+Проверка версии 0.26.
 Сделайте копию карты и добавьте load_UMS при инициализации.
 Для продолжения сценария подготовьте копию с --expanded --retain-ui.
 Сохранитесь в окне выбора и загрузите этап после выбора героя.
@@ -155,7 +158,7 @@ Movie time is estimated. A named bookmark can repeat part of the animation.
 Команды с пометкой Applied требуют проверки в игре.
 
 In the demo enter -scenario and save within 30 seconds from F10.
-The new checkpoint should be selected automatically after saving.
+Reopen the menu to see the new checkpoint at the top of the list.
 Wait for Defense, load the checkpoint and compare the reward and random roll.
 Check Restore Report under Scenario and Log.
 The KSP copies include UMS. Install the mod for the demo only. Open F10 and save twice.
