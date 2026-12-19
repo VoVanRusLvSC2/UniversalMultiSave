@@ -4,6 +4,7 @@ int ums_created;
 int ums_tableCount;
 int ums_tableSkipped;
 int ums_skippedOrders;
+int ums_nameBox;
 int ums_savingButton;
 int ums_diag;
 int ums_epoch;
@@ -228,8 +229,8 @@ void ums_table(bool save) {
                 else if (t==c_dataTypeTimer) {
                     tm=DataTableGetTimer(true,name);
                     if (tm!=null) {
-                        if (save) { ums_put(v,ums_fix(TimerGetRemaining(tm))+" "+ums_bit(TimerIsPaused(tm))); }
-                        else if (ums_get(v)!="") { TimerPause(tm,ums_i(ums_get(v),2)==1); }
+                        if (save) { ums_put(v,ums_fix(TimerGetRemaining(tm))+" "+ums_bit(UMSX_TimerPaused(tm))); }
+                        else if (ums_get(v)!="") { UMSX_SetTimerPause(tm,ums_i(ums_get(v),2)==1); }
                     }
                 }
                 else { ums_tableSkipped+=1; ums_tableCount-=1; }
@@ -284,6 +285,6 @@ void ums_view(bool save) {
 }
 // Report automatic capture and live map limitations.
 void UMS_ShowDiagnostics() {
-    ums_msg(StringToText("UMS 0.24  /  "+ums_title+"<n/>Active players: "+ums_num(PlayerGroupCount(ums_users))+"   •   Data table: "+ums_num(ums_tableCount)+"   •   Skipped: "+ums_num(ums_tableSkipped)+"<n/>Reused: "+ums_num(ums_reused)+"   •   Recreated: "+ums_num(ums_created)+"   •   Unsupported orders: "+ums_num(ums_skippedOrders)+"<n/>Unbound globals, unmanaged waits and private AI may continue.<n/>"+ums_lastRecovery));
+    ums_msg(StringToText("UMS 0.25  /  "+ums_title+"<n/>Active players: "+ums_num(PlayerGroupCount(ums_users))+"   •   Data table: "+ums_num(ums_tableCount)+"   •   Skipped: "+ums_num(ums_tableSkipped)+"<n/>Reused: "+ums_num(ums_reused)+"   •   Recreated: "+ums_num(ums_created)+"   •   Unsupported orders: "+ums_num(ums_skippedOrders)+"<n/>Unbound globals, unmanaged waits and private AI may continue.<n/>"+ums_lastRecovery));
 }
 

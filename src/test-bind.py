@@ -365,6 +365,28 @@ assert 'SetTintColor' in restore and 'libVCMI_gf_SendActorMessageToDoodadsInRegi
 print('PASS campaign GUI dependency retained beside the generated visual observer')
 
 
+# A localized transmission beside a campaign call must not remove Swarm's include.
+tree=ET.fromstring("""<T>
+<Root><Item Type="Trigger" Id="T"/></Root>
+<Element Type="Trigger" Id="T"><Action Type="FunctionCall" Id="A"/><Action Type="FunctionCall" Id="B"/></Element>
+<Element Type="FunctionCall" Id="A"><FunctionDef Type="FunctionDef" Library="Ntve" Id="00B542C6"/><Parameter Id="C"/></Element>
+<Element Type="FunctionCall" Id="B"><FunctionDef Type="FunctionDef" Library="SwaC" Id="Ping"/></Element>
+</T>""")
+source="""trigger gt_Caption;
+bool gt_Caption_Func (bool testConds, bool runActions) {
+    // Actions
+    if (!runActions) { return true; }
+    TransmissionSendForPlayerSelect(StringExternal("Param/Value/C"));
+    libSwaC_gf_PingMinimapCampaign();
+    return true;
+}
+"""
+patched,workers,_,_=visual_bindings(tree,source,'',False)
+assert 'UMSX_Action' not in workers and patched.count('UMSX_TransmissionSendForPlayerSelect(')==1
+assert 'UMSX_TransmissionSendForPlayerSelect(' in tree.find("Element[@Id='A']/ScriptCode").text
+assert tree.find("Element[@Id='T']/Action[@Id='B']") is not None
+print('PASS campaign GUI dependency retained beside a localized transmission')
+
 # Probe a custom map with a nested include and external references.
 from scenario_bind import coverage, observed_calls, local_sources, restart_bind, restart_hooks, frame_io
 with TemporaryDirectory() as tmp:

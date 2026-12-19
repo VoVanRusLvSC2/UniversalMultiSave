@@ -189,7 +189,8 @@ void ums_abilityState(unit u,string key,string id,bool save) {
     order autoOrder;
     if (CatalogFieldExists(scope,"InfoArray") && CatalogFieldIsArray(scope,"InfoArray")) {
         count=CatalogFieldValueCount(c_gameCatalogAbil,id,"InfoArray",UnitGetOwner(u));
-        if (count<1) { count=1; }
+        // Production rows can be sparse. They are never Auto Cast toggles.
+        if (scope=="CAbilTrain" || scope=="CAbilResearch" || scope=="CAbilBuild" || scope=="CAbilMorph") { count=0; }
     }
     if (!save) {
         data=ums_get(k);
@@ -411,8 +412,9 @@ void ums_factoryLoad(unit u,string key) {
         j=1;
         while (j<=n) {
             v=ums_get("job"+key+"_"+ums_num(j));
-            o=Order(AbilityCommand(StringWord(v,1),ums_i(v,2)));
-            if (UnitOrderIsValid(u,o) && UnitIssueOrder(u,o,mode)) { ums_attempted+=1; }
+            o=null;
+            if (UMSX_Command(u,StringWord(v,1),ums_i(v,2),ums_costPass)) { o=Order(AbilityCommand(StringWord(v,1),ums_i(v,2))); }
+            if (o!=null && UnitOrderIsValid(u,o) && UnitIssueOrder(u,o,mode)) { ums_attempted+=1; }
             else { ums_unverified+=1; }
             j+=1;
         }
@@ -488,7 +490,7 @@ void ums_commands(unit u,string key) {
         allowed=id=="move" || id=="attack" || id=="patrol" || id=="holdposition" || id=="stop";
         if (!allowed && ums_precision==2) { allowed=true; ums_retries+=1; }
         o=null;
-        if (allowed && UnitAbilityExists(u,id)) {
+        if (allowed && UMSX_Command(u,id,ums_i(s,2),ums_costPass)) {
             cmd=AbilityCommand(id,ums_i(s,2));
             if (kind==c_orderTargetNone) { o=Order(cmd); }
             if (kind==c_orderTargetPoint) { o=OrderTargetingPoint(cmd,ums_pt(s,4)); }

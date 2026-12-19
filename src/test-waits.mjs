@@ -42,7 +42,7 @@ const compile=source=>source.replace(/^(int|fixed|bool|trigger|unit|string)\[(\d
     .replace(/\bWait\(/g,'yield (');
 let now=0,who=1;
 const bank={},results=[],ready=[];
-const api={
+const api={UMSX_Held:()=>false,UMSX_Bind(){},
  gt_Demo:1,c_timeGame:0,c_timeReal:0,GameGetMissionTime:()=>now,
  TriggerActiveCount:()=>1,TriggerCreate:x=>x,DataTableSetString(){},
  UMS_OnBeforeSave(){},UMS_OnWorldRestored(){},UMS_OnLoaded(){},
@@ -56,8 +56,20 @@ for(const t of ['Int','Real','String']){
  api['UMS_Load'+t]=k=>bank[k]??0;
 }
 // Galaxy Wait takes a duration and a time domain. JS comma expressions drop the duration.
-vm.runInNewContext(compile(source).replaceAll('yield (delay,c_timeGame)','yield delay'),api);
+vm.runInNewContext(compile(source).replaceAll('yield (remaining,c_timeGame)','yield remaining'),api);
 api.UMSW_Install();
+const pausedWorker=api.UMSW_Run1();
+assert.equal(pausedWorker.next().value,30);
+now=13;
+api.UMSW_Freeze(false,true);
+api.UMSX_Held=()=>true;
+assert.equal(pausedWorker.next().done,false);
+api.UMSX_Held=()=>false;
+assert.equal(pausedWorker.next().value,17);
+api.uwOwner.fill(0); api.uwEpoch++; now=0;
+assert(pausedWorker.next().done);
+assert.deepEqual(results.splice(0),[[1,-1]]);
+console.log('PASS native wait expiry under the curtain retains 17s of 30s');
 const a=api.UMSW_Run1();
 assert.equal(a.next().value,30);
 now=5;
@@ -128,7 +140,7 @@ const nested=execFileSync('python',['-B','-c',[
 let calls=0;
 const ctx={...api,Arg:(a,b)=>{calls++;return a+b},EventDialogControl:()=>300};
 ctx.TriggerExecute=()=>ready.push(ctx.UMSW_Run1());
-vm.runInNewContext(compile(nested).replaceAll('yield (delay,c_timeGame)','yield delay'),ctx);
+vm.runInNewContext(compile(nested).replaceAll('yield (remaining,c_timeGame)','yield remaining'),ctx);
 ctx.UMSW_Install();ctx.UMSW_Track('Hero',300);
 results.length=0;now=0;
 const old=ctx.UMSW_Run1();
@@ -205,7 +217,7 @@ const deep=execFileSync('python',['-B','-c',[
 ].join('\n')],{input:deepInput,encoding:'utf8'});
 const depth={...api,Arg:ctx.Arg};
 depth.TriggerExecute=()=>ready.push(depth.UMSW_Run1());
-vm.runInNewContext(compile(deep).replaceAll('yield (delay,c_timeGame)','yield delay'),depth);
+vm.runInNewContext(compile(deep).replaceAll('yield (remaining,c_timeGame)','yield remaining'),depth);
 depth.UMSW_Install();results.length=0;calls=0;now=0;
 const stack=depth.UMSW_Run1();
 assert.equal(stack.next().value,9);

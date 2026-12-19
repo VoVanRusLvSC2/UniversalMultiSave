@@ -29,7 +29,7 @@
         <Frame type="Image" name="TitleBorder">
             <Anchor side="Left" relative="$parent" pos="Min" offset="86" />
             <Anchor side="Top" relative="$parent" pos="Min" offset="111" />
-            <Width val="226" />
+            <Width val="275" />
             <Height val="78" />
             <AcceptsMouse val="false" />
             <Texture val="@@UI/HelpMenuDialogTitleBorder" />
@@ -39,7 +39,7 @@
         <Frame type="Label" name="Heading">
             <Anchor side="Left" relative="$parent" pos="Min" offset="90" />
             <Anchor side="Top" relative="$parent" pos="Min" offset="111" />
-            <Width val="218" />
+            <Width val="267" />
             <Height val="78" />
             <AcceptsMouse val="false" />
             <Style val="@@HelpMenuDialogTitle" />
@@ -54,9 +54,9 @@
             <Style val="@@FilePanelDetailsName" />
         </Frame>
         <Frame type="Button" name="Sort" template="StandardTemplates/StandardButtonTemplate">
-            <Anchor side="Left" relative="$parent" pos="Min" offset="310" />
+            <Anchor side="Left" relative="$parent" pos="Min" offset="361" />
             <Anchor side="Top" relative="$parent" pos="Min" offset="112" />
-            <Width val="149" />
+            <Width val="124" />
             <Height val="75" />
             <Text val="Sort" />
         </Frame>
@@ -64,9 +64,35 @@
             <Anchor side="Left" relative="$parent" pos="Min" offset="97" />
             <Anchor side="Top" relative="$parent" pos="Min" offset="244" />
             <Width val="664" />
-            <Height val="409" />
+            <Height val="312" />
             <ItemHeight val="40" />
             <Style val="@@FilePanelFileListItemName" />
+        </Frame>
+        <Frame type="Label" name="NameLabel">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="104" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="557" />
+            <Width val="647" />
+            <Height val="36" />
+            <AcceptsMouse val="false" />
+            <Style val="@@FilePanelDetailsHeading" />
+            <Text val="Save name  (1-32)" />
+        </Frame>
+        <Frame type="Image" name="EditBorder">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="97" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="592" />
+            <Width val="664" />
+            <Height val="60" />
+            <AcceptsMouse val="false" />
+            <Texture val="@@UI/FilePanelEditBoxBorder" />
+            <TextureType val="HorizontalBorder" />
+        </Frame>
+        <Frame type="EditBox" name="SaveName" template="StandardTemplates/StandardEditBoxTemplate">
+            <Anchor side="Left" relative="$parent" pos="Min" offset="110" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="599" />
+            <Width val="638" />
+            <Height val="46" />
+            <Style val="GlueEditBox" />
+            <MaxCharacters val="32" />
         </Frame>
         <Frame type="Image" name="DetailsContainerBorderImage">
             <Anchor side="Left" relative="$parent" pos="Min" offset="774" />
@@ -136,16 +162,16 @@
         </Frame>
         <Frame type="Button" name="NewSave" template="StandardTemplates/StandardButtonTemplate">
             <Anchor side="Left" relative="$parent" pos="Min" offset="438" />
-            <Anchor side="Top" relative="$parent" pos="Min" offset="699" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="674" />
             <Width val="404" />
-            <Height val="84" />
+            <Height val="94" />
             <RenderPriority val="565" />
             <Text val="Save checkpoint" />
         </Frame>
         <Frame type="Button" name="Diagnostics" template="StandardTemplates/StandardButtonTemplate">
-            <Anchor side="Left" relative="$parent" pos="Min" offset="459" />
+            <Anchor side="Left" relative="$parent" pos="Min" offset="485" />
             <Anchor side="Top" relative="$parent" pos="Min" offset="112" />
-            <Width val="308" />
+            <Width val="305" />
             <Height val="75" />
             <Text val="Restore report" />
         </Frame>

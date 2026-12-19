@@ -11,7 +11,11 @@ const occupied=new Set(['1:10',...Array.from({length:10},(_,i)=>'4:'+(i+1))]);
 let who=1,slot=9,click=0,request;
 let saved;
 const layer={1:true,15:false};
-const api={ums_overlayCount:1,ums_overlays:[99],ums_masked:false,ums_overlayVisible:Array.from({length:16},()=>[]),
+let input='',paused=false;
+const api={ums_holdActive:false,ums_hold:v=>paused=v,PlayerGroupCount:()=>3,ums_users:0,
+ ums_error:'',ums_nameBox:21,UMSX_Name:()=>input.trim(),DialogControlSetEnabled(){},
+ c_triggerControlPropertyEditText:21,DialogControlSetPropertyAsString:(_,prop,pg,value)=>input=value,
+ ums_overlayCount:1,ums_overlays:[99],ums_masked:false,ums_overlayVisible:Array.from({length:16},()=>[]),
  DialogIsVisible:(id,p)=>layer[p],DataTableSetBool(){},DataTableValueExists:()=>false,ums_pageVerify:33,ums_pageWorld:30,ums_pageScenario:31,ums_pageLog:32,ums_tab:[],ums_report:11,ums_reportClose:12,ums_reportMore:13,PlayerGroupAll:()=>0,ums_cancel:true,
  ums_diag:9,ums_savingButton:10,ums_lead:1,ums_allowed:true,ums_title:"Demo",
  ums_num:String,ums_clock:String,FixedToInt:Math.floor,UMS_GetMissionTime:()=>123,
@@ -37,8 +41,10 @@ who=15;slot=10;api.ums_onMenu(false,true);click=2;api.ums_onClick(false,true);
 assert.equal(api.ums_selected[1],12);assert.equal(api.ums_selected[15],2);
 click=10;api.ums_onClick(false,true);assert.equal(saved,undefined);click=4;api.ums_onClick(false,true);assert.deepEqual(request,[2,true,15]);
 click=1;api.ums_onClick(false,true);assert(!api.ums_browsing[15]);assert(api.ums_browsing[1]);
-who=1;click=10;api.ums_onClick(false,true);assert.equal(saved[0],13);assert(api.ums_browsing[1]);assert.equal(api.ums_selected[1],13);
-api.ums_at=()=>0;api.ums_onClick(false,true);assert.equal(saved[0],1);
+who=1;click=10;api.ums_onClick(false,true);assert.equal(saved,undefined);
+input=' Оборона ';api.ums_onClick(false,true);assert.equal(saved[0],13);assert.equal(saved[1],'Оборона');
+assert(!api.ums_browsing[1]);assert.equal(input,'');assert(!paused);
+slot=9;api.ums_at=()=>0;api.ums_onMenu(false,true);input='Landing';api.ums_onClick(false,true);assert.equal(saved[0],1);
 api.ums_clearBrowsers();assert.deepEqual(layer,{1:true,15:false});api.ums_pending=true;api.ums_onMenu(false,true);assert(!api.ums_browsing[15]);
 api.ums_installMenu(false);assert(occupied.has('1:10'));assert.equal(occupied.size,11);
 console.log('PASS F10: occupied slots, personal sorting, proposal, cancel, busy vote and cleanup');
@@ -68,13 +74,14 @@ api.ums_installMenu(true);
 who=1;slot=9;click=10;
 api.ums_onMenu(false,true);
 for(let i=1;i<=5;i++){
- api.ums_ascending[1]=true;
+ input='Первый этап';
  api.ums_onClick(false,true);
- assert.equal(rows.length,i);assert.equal(api.ums_selected[1],i);assert(rows[0].startsWith('Checkpoint '+i+' '));
+ assert(!api.ums_browsing[1]);api.ums_onMenu(false,true);
+ assert.equal(rows.length,i);assert.equal(api.ums_selected[1],i);assert(rows[0].startsWith('Первый этап '));assert(!rows[0].includes('#'));
 }
 api.ums_clearBrowsers();
 api.ums_map='Other';api.ums_onMenu(false,true);assert.equal(rows.length,0);
-api.ums_onClick(false,true);assert.equal(rows.length,1);
+input='Landing';api.ums_onClick(false,true);api.ums_onMenu(false,true);assert.equal(rows.length,1);
 api.ums_clearBrowsers();api.ums_map='Mission';api.ums_onMenu(false,true);assert.equal(rows.length,5);
 console.log('PASS F10 repeated save, descending selection, merged banks, map isolation, reopen');
 
@@ -87,3 +94,10 @@ assert.equal(api.ums_header(source,'intro',9),true);
 delete intro.count;
 assert.equal(api.ums_header(source,'intro',9),false);
 console.log('PASS explicit empty-world marker and missing count rejection');
+
+api.PlayerGroupCount=()=>1;api.ums_clearBrowsers();api.ums_onMenu(false,true);
+assert(paused);click=1;api.ums_onClick(false,true);assert(!paused);
+api.PlayerGroupCount=()=>3;api.ums_onMenu(false,true);assert(!paused);
+api.UMS_SaveStageWithDescription=()=>{api.ums_clearBrowsers();api.ums_error='bank full'};
+click=10;input='Сохранение';api.ums_onClick(false,true);assert.equal(input,'Сохранение');
+console.log('PASS solo F10 pause, network browsing and draft retention on write failure');

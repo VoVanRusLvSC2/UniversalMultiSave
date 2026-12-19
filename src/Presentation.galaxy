@@ -16,7 +16,7 @@ void UMS_RegisterDialog(string key,int dialogId) {
 // Track a live control or pass zero before destruction.
 void UMS_RegisterControl(string key,int controlId) {
     int i=ums_register("control",key);
-    if (i>=0) { ums_widget[i]=controlId; }
+    if (i>=0) { UMSX_Key(key,ums_widget[i],controlId); ums_widget[i]=controlId; }
 }
 // Transfer supported dialog properties.
 void ums_panelIO(int id,string key,bool save) {
@@ -44,7 +44,7 @@ void ums_panelIO(int id,string key,bool save) {
         ums_panelsApplied+=1;
         DialogSetEnabled(id,ums_i(s,2)==1);
         DialogSetTitle(id,BankValueGetAsText(ums_src,ums_sec,"NameUI"+key));
-        DialogSetImage(id,ums_get("img"+key));
+        if (ums_get("img"+key)!="") { DialogSetImage(id,ums_get("img"+key)); }
         DialogSetTransparency(id,ums_f(s,8));
         if (StringWord(s,9)!="") { DialogSetImageVisible(id,ums_i(s,9)==1); }
         if (!DialogIsFullscreen(id)) {
@@ -86,8 +86,10 @@ void ums_controlIO(int id,string key,bool save) {
         pg=PlayerGroupSingle(q);
         k=key+"_"+ums_num(p);
         if (save && ums_human(p)) {
-            s=ums_num(DialogControlGetAnchor(id,p))+" "+ums_num(DialogControlGetOffsetX(id,p))+" "+ums_num(DialogControlGetOffsetY(id,p));
-            if (t==c_triggerControlTypeButton || t==c_triggerControlTypeLabel || t==c_triggerControlTypeEditBox) { BankValueSetFromText(ums_src,ums_sec,"NameUI"+k,DialogControlGetPropertyAsText(id,c_triggerControlPropertyText,p)); }
+            // Reserve the first three format-9 fields. Expanded owns the layout record.
+            s="0 0 0";
+            if (t==c_triggerControlTypeButton || t==c_triggerControlTypeLabel) { BankValueSetFromText(ums_src,ums_sec,"NameUI"+k,DialogControlGetPropertyAsText(id,c_triggerControlPropertyText,p)); }
+            if (t==c_triggerControlTypeEditBox) { ums_put("edit"+k,DialogControlGetPropertyAsString(id,c_triggerControlPropertyEditText,p)); }
             if (t==c_triggerControlTypeImage) { ums_put("img"+k,DialogControlGetPropertyAsString(id,c_triggerControlPropertyImage,p)); }
             if (t==c_triggerControlTypeSlider || t==c_triggerControlTypeProgressBar) { s+=" "+ums_fix(DialogControlGetPropertyAsFixed(id,c_triggerControlPropertyValue,p)); }
             if (t==c_triggerControlTypeListBox || t==c_triggerControlTypePulldown) { s+=" "+ums_num(DialogControlGetSelectedItem(id,p)); }
@@ -97,15 +99,10 @@ void ums_controlIO(int id,string key,bool save) {
         else if (!save && BankKeyExists(ums_src,ums_sec,k) && ums_get(k)!="") {
             s=ums_get(k);
             if (t==c_triggerControlTypeCheckBox && StringWord(s,4)!="") { DialogControlSetPropertyAsBool(id,c_triggerControlPropertyChecked,pg,ums_i(s,4)==1); }
-            // Keep the live parent. Never serialize its temporary control ID.
-            if (!DialogControlIsFullDialog(id,q)) {
-                if (DialogControlGetRelativeControl(id,q)>0) {
-                    DialogControlSetPositionRelative(id,pg,ums_i(s,1),DialogControlGetRelativeControl(id,q),DialogControlGetRelativeAnchor(id,q),ums_i(s,2),ums_i(s,3));
-                }
-                else { DialogControlSetPosition(id,pg,ums_i(s,1),ums_i(s,2),ums_i(s,3)); }
-            }
-            if (t==c_triggerControlTypeButton || t==c_triggerControlTypeLabel || t==c_triggerControlTypeEditBox) { DialogControlSetPropertyAsText(id,c_triggerControlPropertyText,pg,BankValueGetAsText(ums_src,ums_sec,"NameUI"+k)); }
-            if (t==c_triggerControlTypeImage) { DialogControlSetPropertyAsString(id,c_triggerControlPropertyImage,pg,ums_get("img"+k)); }
+            // Expanded resolves observed layout anchors only after controls are rebound.
+            if (t==c_triggerControlTypeButton || t==c_triggerControlTypeLabel) { DialogControlSetPropertyAsText(id,c_triggerControlPropertyText,pg,BankValueGetAsText(ums_src,ums_sec,"NameUI"+k)); }
+            if (t==c_triggerControlTypeEditBox && BankKeyExists(ums_src,ums_sec,"edit"+k)) { DialogControlSetPropertyAsString(id,c_triggerControlPropertyEditText,pg,ums_get("edit"+k)); }
+            if (t==c_triggerControlTypeImage && ums_get("img"+k)!="") { DialogControlSetPropertyAsString(id,c_triggerControlPropertyImage,pg,ums_get("img"+k)); }
             if (t==c_triggerControlTypeSlider || t==c_triggerControlTypeProgressBar) { DialogControlSetPropertyAsFixed(id,c_triggerControlPropertyValue,pg,ums_f(s,4)); }
             if (t==c_triggerControlTypeListBox || t==c_triggerControlTypePulldown) {
                 n=ums_i(s,4);

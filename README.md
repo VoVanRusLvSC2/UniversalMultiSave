@@ -1,10 +1,10 @@
-# Universal Multi Save 0.24 beta
+# Universal Multi Save 0.25 beta
 
-[Инструкция на русском](docs/ru.md) · [Download 0.24](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/tag/v0.24) · [Standalone Python script](src/scenario_bind.py)
+[Инструкция на русском](docs/ru.md) · [Download 0.25](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/tag/v0.25) · [Standalone Python script](src/scenario_bind.py)
 
 Multiplayer checkpoints for StarCraft II custom maps. A single GUI action starts the shared checkpoint browser. The optional scenario adapter adds access to map-owned state.
 
-[Download the mod](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/download/v0.24/UniversalMultiSave.SC2Mod) · [Test map](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/download/v0.24/UniversalMultiSave_Test.SC2Map) · [GUI library](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/download/v0.24/UniversalMultiSave.SC2Lib) · [Author guide](./src/README.md)
+[Download the mod](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/download/v0.25/UniversalMultiSave.SC2Mod) · [Test map](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/download/v0.25/UniversalMultiSave_Test.SC2Map) · [GUI library](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/download/v0.25/UniversalMultiSave.SC2Lib) · [Author guide](./src/README.md)
 
 ## Which files do I need?
 
@@ -19,7 +19,17 @@ Multiplayer checkpoints for StarCraft II custom maps. A single GUI action starts
 
 Players never run Python. Authors can enter literal bank preloads manually or use the standalone preparation script. Expanded includes bank preparation.
 
-## Changes in 0.24
+## Saving in 0.25
+
+In **F10 → Custom Save Settings**, enter a name and select **Save checkpoint**. The leader can use Russian or English letters, digits, spaces and basic punctuation. Names can repeat. The limit is 32 characters. After a successful save, gameplay resumes. Open the menu again to load a checkpoint by name and mission time.
+
+Solo browsing pauses the mission. In multiplayer, everyone keeps playing while the leader types. The shared hold begins on save or when a load is approved. A failed manual save keeps the draft for the next attempt. Scripted checkpoints still use the title supplied by the author.
+
+**SC2Mod** holds units, AI, mission clocks, cooldowns, charges, known timers and sound channels. **Expanded** also protects supported map actions, tracks direct camera moves, subtitle requests, sound commands and movie players, and preserves managed wait deadlines. Rebuild a fresh copy from the original map with the matching mod and script. Players need no Python installation.
+
+A soundtrack can restart at the saved cue. Camera interpolation and subtitle duration are estimates. Private engine threads and unobserved events may advance. See [coverage and limitations](docs/restore-025.md).
+
+## Preparing a map
 
 Run the optional preflight from a clean **components folder** containing MapScript.galaxy and Triggers. The report goes beside the source. It lists local include paths, calls, layout frames, candidate bindings and conversion risks. Use a fresh report filename on another run.
 
@@ -60,7 +70,7 @@ Expanded mirrors direct writes to control size, visibility, availability, color 
 
 **Recover the newest compatible checkpoint.** UMS tries both banks of every connected participant. A newer copy with an incompatible team no longer blocks an older valid revision. The list previews compatible metadata. Load verifies the contents before requesting a vote. Check the stage title on the prompt and the skipped-copy count in Restore Report.
 
-**Resume more of the mission.** Expanded now recognizes nested calls to simple map helpers, timer-array matches, blocking film boundaries, live button keys and selected runtime events. Campaign maps using AICampaignStart can preserve 36 readable AI options on running computer players. See the [Russian coverage report and test procedure](docs/ru.md#что-возвращает-версия-024).
+**Resume more of the mission.** Expanded now recognizes nested calls to simple map helpers, timer-array matches, blocking film boundaries, live button keys and selected runtime events. Campaign maps using AICampaignStart can preserve 36 readable AI options on running computer players. See the [Russian coverage report and test procedure](docs/ru.md#что-возвращает-версия-025).
 
 ## Bank files
 
@@ -74,7 +84,7 @@ For multiplayer, install literal preloads for both names for slots 1–15. Use t
 python .\scenario_bind.py ".\Outpost.SC2Map" --banks-only
 ~~~
 
-Open the generated copy and check the MapBanks row in its TSV report. After changing the map ID, regenerate from the original. For full scenario support, use **--expanded** on that original instead of running the two commands in sequence. Do not mix 0.23 and 0.24. BankSave cannot confirm disk persistence or guarantee more network capacity. Test after a client restart.
+Open the generated copy and check the MapBanks row in its TSV report. After changing the map ID, regenerate from the original. For full scenario support, use **--expanded** on that original instead of running the two commands in sequence. Do not mix 0.24 and 0.25. BankSave cannot confirm disk persistence or guarantee more network capacity. Test after a client restart.
 
 [Variable coverage and migration guide](docs/types.md) · [Test results](ValidationReport.md)
 
@@ -82,7 +92,7 @@ Open the generated copy and check the MapBanks row in its TSV report. After chan
 
 1. Download the packed mod and put it in your StarCraft II Mods folder under the name UniversalMultiSave.SC2Mod.
 2. Open UniversalMultiSave_Test.SC2Map in the editor and use Test Document.
-3. Enter **-scenario** in game chat. Open **F10 → Custom Save Settings → Save checkpoint** during the 30-second delay.
+3. Enter **-scenario** in game chat. During the 30-second delay, open **F10 → Custom Save Settings**, enter a name and click **Save checkpoint**.
 4. Wait for the reward, reload the checkpoint and compare the remaining delay and random roll. Inspect **Restore Report → Scenario**.
 
 ## Add checkpoints to your own map

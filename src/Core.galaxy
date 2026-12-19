@@ -53,8 +53,8 @@ int ums_lastSkippedCopies;
 int ums_lastShared;
 text ums_changes;
 bool ums_changed;
-trigger[21][64] ums_hooks;
-int[21] ums_hookCount;
+trigger[23][64] ums_hooks;
+int[23] ums_hookCount;
 // Keep stable snapshot indices regardless of group ordering.
 unit[8193] ums_objects;
 int[8193] ums_parent;
@@ -75,6 +75,8 @@ bool ums_aiHeld;
 bool ums_dayHeld;
 bool ums_missionHeld;
 // Keep simulation timers independent from the real-time transition and restore prior pauses.
+void ums_fire(int e);
+void ums_holdRegistered(bool pause);
 // Preserve pause state while capturing or replacing the world.
 void ums_hold(bool pause) {
     if (pause==ums_holdActive) { return; }
@@ -88,6 +90,10 @@ void ums_hold(bool pause) {
     if (!ums_dayHeld) { GameTimeOfDayPause(pause); }
     if (!ums_aiHeld) { AITimePause(pause); }
     UnitPauseAll(pause);
+    UMSX_Hold(pause);
+    ums_holdRegistered(pause);
+    if (pause) { ums_fire(21); }
+    else { ums_fire(22); }
 }
 // Placed references are rebound when a snapshot is restored.
 int ums_serial;
@@ -166,6 +172,15 @@ int ums_reg;
 string[64] ums_cd;
 int ums_cdCount;
 
+// Include manual registrations even if no Expanded adapter is installed.
+void ums_holdRegistered(bool pause) {
+    int i=0;
+    if (!pause) { return; }
+    while (i<ums_reg) {
+        if (ums_kind[i]=="timer") { UMSX_HoldTimer(ums_timers[i]); }
+        i+=1;
+    }
+}
 // Event handlers run synchronously. Do not wait inside callbacks.
 // Attach an event handler to the selected UMS event.
 void ums_hook(trigger t, int e) {

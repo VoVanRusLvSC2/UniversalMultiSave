@@ -1,0 +1,87 @@
+// Run the actual Galaxy helpers with synchronized clocks and typed native stubs.
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import vm from "node:vm";
+const src=fs.readFileSync("Tracked.galaxy","utf8");
+const grid=()=>Array.from({length:16},()=>Array(64).fill(false));
+let input="", playing=[],channels=[],music=[],table=new Map(),values=new Map();
+const a={
+  uxHeld:false,uxFrozen:0,uxCount:0,uxFrozenTimer:[],uxWasPaused:[],uxTimers:[],
+  uxChannel:grid(),uxMusic:grid(),uxCue:grid(),uxIndex:grid(),uxDefault:grid(),uxTrackPause:grid(),
+  uxCharges:false,uxCooldowns:true,uxSkipped:0,c_maxPlayers:3,c_playerTypeUser:1,c_playerStatusActive:1,
+  c_soundtrackCategoryAmbience:0,c_soundtrackCategoryMusic:1,c_messageAreaSubtitle:5,
+  c_messageAreaDirective:3,c_messageAreaCinematic:6,c_triggerControlPropertyEditText:21,
+  PlayerType:()=>1,PlayerStatus:()=>1,PlayerGroupSingle:p=>[p],PlayerGroupHasPlayer:(pg,p)=>pg.includes(p),
+  StringSub:(s,i,j)=>s.slice(i-1,j),StringLength:s=>s.length,StringFind:(s,v)=>s.indexOf(v)+1,
+  DialogControlGetPropertyAsString:(id,prop,p)=>{assert.equal(prop,21);return input},
+  TimerIsPaused:t=>t.paused,TimerGetRemaining:t=>t.left,TimerPause:(t,b)=>t.paused=b,
+  UMSX_HoldScene(){},uxMove:[0,0,0],uxEnd:[0,0,0],GameGetMissionTime:()=>0,DataTableValueCount:()=>0,DataTableValueExists:(_,k)=>table.has(k),
+  SoundChannelPause:([p],i,v)=>channels[p+":"+i]=v,SoundtrackPause:([p],i,v)=>music[p+":"+i]=v,
+  SoundtrackPlay:([p],c,n)=>playing.push([p,c,n]),SoundtrackStopCurrent(){},
+  GamePauseAllCharges(){},GamePauseAllCooldowns(v){assert(v)},UIClearMessages(){},
+  IntToString:String,UMS_GetMappedPlayer:p=>p,UMS_IsLoading:()=>false
+};
+for(const [type,def] of [['String',''],['Int',0],['Bool',false]]){
+ a['UMS_Save'+type]=(k,v)=>values.set(k,v);
+ a['UMS_Load'+type]=k=>values.get(k)??def;
+ a['DataTableSet'+type]=(_,k,v)=>table.set(k,v);
+ a['DataTableGet'+type]=(_,k)=>table.get(k)??def;
+}
+for(const name of ['Name','HoldTimer','TimerPaused','SetTimerPause','FrozenIndex','Hold','SoundChannelPause',
+ 'Move','CameraApplyInfo','CameraPan','HoldCamera','CameraIO','TrackMusic','SoundtrackPlay','SoundtrackStopCurrent','SoundtrackPause','MusicIO','Command']){
+ const body=src.match(new RegExp('^\\w+ UMSX_'+name+'\\(([^)]*)\\) \\{[^]*?^\\}','m'));
+ assert(body,name);
+ const js=body[0].replace(/^\w+ (\w+)\(([^)]*)\)/,(_,n,p)=>'function '+n+'('+p.replace(/\w+ (\w+)/g,'$1')+')')
+  .replace(/^(\s*)(int|playergroup|string|bool|point|fixed) /gm,'$1let ');
+ vm.runInNewContext(js,a);
+}
+for(const [s,v] of [['',''],['  ',''],['<c val="red">',''],['x\nY',''],['  Бой 7  ','Бой 7'],['Ё'.repeat(32),'Ё'.repeat(32)],['Я'.repeat(33),''],['Checkpoint 02','Checkpoint 02']]){
+ input=s;assert.equal(a.UMSX_Name(1,1),v);
+}
+console.log('PASS plain Russian and English titles, length, whitespace and markup');
+const live={paused:false,left:17},frozen={paused:true,left:8};
+a.uxTimers=[live,frozen,live];a.uxCount=3;
+a.UMSX_SoundChannelPause([2],6,true);
+a.UMSX_SoundtrackPlay([1],1,'Song',3,2,true);
+a.UMSX_SoundtrackPause([2],1,true,false);
+for(let i=0;i<20;i++){
+ a.UMSX_Hold(true);a.UMSX_Hold(true);
+ assert.equal(a.uxFrozen,2);assert(live.paused && frozen.paused);
+ assert(!a.UMSX_TimerPaused(live));assert(a.UMSX_TimerPaused(frozen));
+ assert(channels['1:6'] && channels['2:6'] && music['1:1']);
+ a.UMSX_SetTimerPause(live,false);assert(live.paused);
+ a.UMSX_Hold(false);a.UMSX_Hold(false);
+ assert(!live.paused && frozen.paused);assert(!channels['1:6'] && channels['2:6']);
+ assert(!music['1:1'] && music['2:1']);
+}
+console.log('PASS timer aliases, prior pauses, two sound audiences and 20 hold/release cycles');
+a.UMSX_Hold(true);a.UMSX_MusicIO(true);
+a.UMSX_SoundtrackPlay([1],1,'Later',0,0,false);
+a.UMSX_MusicIO(false);a.UMSX_Hold(false);
+assert.deepEqual(playing.at(-1),[1,1,'Song']);assert(music['2:1']);
+console.log('PASS music cue replacement and original audience pause');
+let probes=0, count=0;
+Object.assign(a,{c_gameCatalogAbil:1,UnitAbilityExists:()=>true,UnitGetOwner:u=>u.p,
+ CatalogEntryScope:()=>'CAbilTrain',CatalogFieldValueCount:(_,id,path)=>path==='InfoArray'?2:count,
+ CatalogFieldValueGet:()=>{probes++;return 'ValidUnit'}});
+assert(!a.UMSX_Command({p:6},'GatewayTrain',0,1));assert.equal(probes,0);
+count=1;assert(!a.UMSX_Command({p:6},'GatewayTrain',0,1));
+assert(a.UMSX_Command({p:6},'GatewayTrain',0,2));assert(a.UMSX_Command({p:3},'GatewayTrain',0,2));
+assert.equal(probes,2);
+console.log('PASS empty train entry skipped before probe, cache scoped to player and pass');
+
+let now=20;
+const destinations=[];
+Object.assign(a,{uxMove:[0,0,0],uxEnd:[],uxDestination:[],uxPan:[],uxVelocity:[],uxDecel:[],uxUseTarget:[],
+ GameGetMissionTime:()=>now,CameraApplyInfo:(p,goal,time)=>destinations.push([p,goal,time]),
+ CameraGetPitch:()=>1,CameraGetYaw:()=>2,CameraGetDistance:()=>3,CameraGetTarget:()=>[9,15],
+ CameraSetValue(){},CameraPan(){},c_cameraValuePitch:1,c_cameraValueYaw:2,c_cameraValueDistance:3,
+ UMS_SaveReal:a.UMS_SaveInt,UMS_LoadReal:a.UMS_LoadInt,
+ UMS_SaveCameraInfo:a.UMS_SaveString,UMS_LoadCameraInfo:a.UMS_LoadString});
+a.UMSX_CameraApplyInfo(1,'Landing',17,-1,10,true);now+=6;
+a.UMSX_Hold(true);a.UMSX_CameraIO(true);a.UMSX_Hold(false);
+assert.deepEqual(destinations.at(-1),[1,'Landing',11]);
+now+=200;
+a.UMSX_Hold(true);a.UMSX_CameraIO(false);a.UMSX_Hold(false);
+assert.deepEqual(destinations.at(-1),[1,'Landing',11]);
+console.log('PASS the camera target and remaining 11/17 seconds survive a later timeline');

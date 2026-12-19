@@ -52,6 +52,7 @@ void ums_ui() {
     ums_detail=DialogControlHookup(root,c_triggerControlTypeLabel,"Stage");
     ums_stageName=DialogControlHookup(root,c_triggerControlTypeLabel,"StageTitle");
     ums_stats=DialogControlHookup(root,c_triggerControlTypeLabel,"DetailsText");
+    ums_nameBox=DialogControlHookup(root,c_triggerControlTypeEditBox,"SaveName");
     ums_savingButton=DialogControlHookup(root,c_triggerControlTypeButton,"NewSave");
     ums_diag=DialogControlHookup(root,c_triggerControlTypeButton,"Diagnostics");
     ums_sort=DialogControlHookup(root,c_triggerControlTypeButton,"Sort");
@@ -132,7 +133,7 @@ void ums_maskHud(bool hide) {
             pg=PlayerGroupSingle(p);
             i=0;
             while (i<40) {
-                if (i==c_syncFrameTypeMenuBar || i==c_syncFrameTypeObjectivePanel || i==c_syncFrameTypeAlertPanel || i==c_syncFrameTypeTipAlertPanel || i==c_syncFrameTypeResourcePanel || i==c_syncFrameTypeHeroPanel || i==c_syncFrameTypeConsolePanel || i==c_syncFrameTypeMissionTimePanel) {
+                if (i==c_syncFrameTypeTextTag || i==c_syncFrameTypeMenuBar || i==c_syncFrameTypeObjectivePanel || i==c_syncFrameTypeAlertPanel || i==c_syncFrameTypeTipAlertPanel || i==c_syncFrameTypeResourcePanel || i==c_syncFrameTypeHeroPanel || i==c_syncFrameTypeConsolePanel || i==c_syncFrameTypeMissionTimePanel) {
                     if (hide) { ums_hud[p][i]=UIFrameVisible(p,i); }
                     if (ums_hud[p][i]) { UISetFrameVisible(pg,i,!hide); }
                 }
@@ -262,13 +263,14 @@ void ums_draw(int p) {
         n=ums_row(p,i);
         q=ums_preview(n);
         s=ums_section(n);
-        DialogControlAddItem(ums_list,pg,StringToText(BankValueGetAsString(ums_banks[q],s,"title")+"      •      "+ums_clock(ums_number(BankValueGetAsString(ums_banks[q],s,"time")))+"      •      #"+ums_num(n)));
+        DialogControlAddItem(ums_list,pg,StringToText(BankValueGetAsString(ums_banks[q],s,"title")+"      •      "+ums_clock(ums_number(BankValueGetAsString(ums_banks[q],s,"time")))));
         i+=1;
     }
     if (ums_total>0) { DialogControlSelectItem(ums_list,pg,1); }
     ums_select(p,1);
     DialogControlSetVisible(ums_savingButton,pg,ums_browsing[p] || (ums_visible && ums_cancel));
-    DialogControlSetEnabled(ums_savingButton,pg,p==ums_lead && ums_allowed && !ums_broken);
+    DialogControlSetEnabled(ums_nameBox,pg,p==ums_lead && ums_allowed && (ums_browsing[p] || ums_cancel));
+    DialogControlSetEnabled(ums_savingButton,pg,p==ums_lead && ums_allowed && !ums_broken && UMSX_Name(ums_nameBox,p)!="");
     DialogControlSetPropertyAsText(ums_savingButton,c_triggerControlPropertyText,pg,StringToText("Save checkpoint"));
     if (p!=ums_lead) { DialogControlSetPropertyAsText(ums_savingButton,c_triggerControlPropertyText,pg,StringToText("Save - Leader only")); }
     else if (!ums_allowed) { DialogControlSetPropertyAsText(ums_savingButton,c_triggerControlPropertyText,pg,StringToText("Saving disabled")); }
@@ -311,7 +313,7 @@ void ums_browserLayer(int p,bool hide) {
         DialogSetVisible(ums_overlays[i],pg,!hide && ums_overlayVisible[p][i]);
         i+=1;
     }
-    if (!hide && DataTableValueExists(true,key+"Text")) {
+    if (!hide && !ums_busy && !ums_holdActive && DataTableValueExists(true,key+"Text")) {
         UIDisplayMessage(pg,c_messageAreaSubtitle,DataTableGetText(true,key+"Text"));
         DataTableValueRemove(true,key+"Text");
     }
@@ -341,6 +343,8 @@ bool ums_onMenu(bool testConds,bool runActions) {
     if (ums_menuSlot[p]==0 || EventGameMenuItemSelected()!=ums_menuSlot[p]) { return true; }
     pg=PlayerGroupSingle(p);
     ums_roster();
+    if (ums_browsing[p]) { return true; }
+    if (PlayerGroupCount(ums_users)==1) { ums_hold(true); }
     ums_catalog();
     ums_browsing[p]=true;
     ums_browserLayer(p,true);
@@ -365,6 +369,7 @@ void UMS_HideLoadMenu() {
     ums_clearBrowsers();
     ums_pending=false;
     ums_visible=false;
+    ums_hold(false);
     DialogSetVisible(ums_prompt,PlayerGroupAll(),false);
     DialogSetVisible(ums_dialog,PlayerGroupAll(),false);
     DialogControlFadeTransparency(ums_bg,PlayerGroupAll(),0.15,100.0);
@@ -380,6 +385,7 @@ void UMS_ShowLoadMenu(bool allowExit,bool allowCancel) {
     ums_roster();
     ums_catalog();
     ums_clearBrowsers();
+    if (PlayerGroupCount(ums_users)==1) { ums_hold(true); }
     ums_visible=true;
     ums_exit=allowExit || (ums_total==0 && !allowCancel);
     ums_cancel=allowCancel;
@@ -520,8 +526,7 @@ void ums_apply() {
     ums_step(10,"Checking team");
     ums_roster();
     if (ums_approvedTeam!=ums_teamMask() || !ums_match()) {
-        ums_hold(false);
-        ums_screen=false;
+        ums_finishScreen();
         ums_loading=false;
         ums_busy=false;
         ums_fail("Team changed during the vote");
@@ -627,12 +632,13 @@ void ums_request(int stage,bool fromMenu,int proposer) {
     if (ums_lead==0 || (fromMenu && ums_mode==0 && proposer!=ums_lead)) { return; }
     ums_clearBrowsers();
     if (stage>0) {
+        if (PlayerGroupCount(ums_users)==1) { ums_hold(true); }
         ums_busy=true;
         ums_step(1,"Checking checkpoint");
         confirm=ums_choose(stage);
         ums_checkSeconds=TimerGetElapsed(ums_profileTimer);
         ums_busy=false;
-        if (!confirm) { ums_endStep(); ums_fail("No valid compatible checkpoint"); return; }
+        if (!confirm) { ums_endStep(); if (!ums_visible) { ums_hold(false); } ums_fail("No valid compatible checkpoint"); return; }
         confirm=false;
         if (ums_fallbacks>0) { ums_msg(StringToText("Using a verified fallback copy. Skipped: "+ums_num(ums_fallbacks))); }
         question=StringToText("Load stage "+ums_num(stage)+" — "+ums_get("title")+"?");
@@ -671,6 +677,7 @@ void UMS_LoadStage(int stage) {
 bool ums_onClick(bool testConds,bool runActions) {
     int p=EventPlayer();
     int c=EventDialogControl();
+    string name;
     int i=0;
     if (!runActions || !UMS_IsOpen() || !ums_human(p) || ums_busy) { return true; }
     if (ums_pending) {
@@ -685,28 +692,22 @@ bool ums_onClick(bool testConds,bool runActions) {
     if (c==ums_reportMore) { ums_showReport(p,!ums_details[p]); return true; }
     if (!ums_visible && !ums_browsing[p]) { return true; }
     if (c==ums_diag) { ums_tab[p]=0; ums_showReport(p,false); return true; }
-    if (c==ums_savingButton && (ums_browsing[p] || (ums_visible && ums_cancel)) && p==ums_lead && ums_allowed && !ums_broken) {
-        if (ums_visible) { ums_visible=false; DialogSetVisible(ums_dialog,ums_users,false); }
+    if (c==ums_nameBox || c==ums_savingButton) {
+        if (p!=ums_lead || !ums_allowed || ums_broken || (!ums_browsing[p] && !ums_cancel)) { return true; }
+        name=UMSX_Name(ums_nameBox,p);
+        DialogControlSetEnabled(ums_savingButton,PlayerGroupSingle(p),name!="");
+        if (c==ums_nameBox || name=="") { return true; }
         ums_catalog();
         i=ums_at(1)+1;
         if (i<1) { ums_fail("Checkpoint number out of range"); return true; }
-        UMS_SaveStageWithDescription(i,"Checkpoint "+ums_num(i),ums_title+"   /   "+ums_clock(FixedToInt(UMS_GetMissionTime())));
-        // The save closed every browser. Rebuild the leader's list with the new row first.
-        if (UMS_IsOpen() && !ums_busy && !ums_pending && !ums_visible && ums_human(p)) {
-            ums_ascending[p]=false;
-            ums_browsing[p]=true;
-    ums_browserLayer(p,true);
-            ums_catalog();
-            ums_draw(p);
-            DialogControlSetVisible(ums_back,PlayerGroupSingle(p),true);
-            DialogControlSetVisible(ums_quit,PlayerGroupSingle(p),false);
-            DialogControlFadeTransparency(ums_bg,PlayerGroupSingle(p),0.0,23.0);
-            DialogSetVisible(ums_shade,PlayerGroupSingle(p),true);
-            DialogSetVisible(ums_dialog,PlayerGroupSingle(p),true);
+        if (ums_visible) { ums_visible=false; DialogSetVisible(ums_dialog,ums_users,false); }
+        UMS_SaveStageWithDescription(i,name,ums_title+"   /   "+ums_clock(FixedToInt(UMS_GetMissionTime())));
+        if (ums_error=="" && UMS_IsOpen()) {
+            DialogControlSetPropertyAsString(ums_nameBox,c_triggerControlPropertyEditText,PlayerGroupSingle(p),"");
         }
         return true;
     }
-    if (c==ums_back && ums_browsing[p]) { ums_closeBrowser(p); return true; }
+    if (c==ums_back && ums_browsing[p]) { ums_closeBrowser(p); ums_hold(false); return true; }
     if (c==ums_sort) {
         ums_ascending[p]=!ums_ascending[p];
         ums_draw(p);
@@ -730,6 +731,7 @@ bool ums_onClick(bool testConds,bool runActions) {
 bool ums_onLeave(bool testConds,bool runActions) {
     if (runActions && UMS_IsOpen() && !ums_busy) {
         ums_clearBrowsers();
+        ums_hold(false);
         if (ums_pending) { ums_decide(false); }
         if (ums_visible) { UMS_ShowLoadMenu(ums_exit,ums_cancel); }
     }
@@ -813,6 +815,7 @@ void UMS_OPEN(string mapId,string title,int version) {
     ums_menuEvent=TriggerCreate("ums_onMenu");
     TriggerAddEventGameMenuItemSelected(ums_menuEvent,c_playerAny,-1);
     ums_click=TriggerCreate("ums_onClick");
+    TriggerAddEventDialogControl(ums_click,c_playerAny,ums_nameBox,c_triggerControlEventTypeTextChanged);
     TriggerAddEventDialogControl(ums_click,c_playerAny,ums_savingButton,c_triggerControlEventTypeClick);
     TriggerAddEventDialogControl(ums_click,c_playerAny,ums_pageVerify,c_triggerControlEventTypeClick);
     TriggerAddEventDialogControl(ums_click,c_playerAny,ums_pageWorld,c_triggerControlEventTypeClick);

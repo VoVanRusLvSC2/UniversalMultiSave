@@ -1,4 +1,4 @@
-"""UMS 0.24. Expand a clean components map or generate a standalone Galaxy adapter."""
+"""UMS 0.25. Expand a clean components map or generate a standalone Galaxy adapter."""
 import argparse
 import hashlib
 import re
@@ -465,9 +465,9 @@ def generate(source,dialogs,controls,reference=None,cinema=False,expanded=False)
                       f'if ({v}!=null && UMS_LoadInt(k)==1) {{ TimerPause({v},UMS_LoadBool(k)); }}')
                 # An idle timer can be running in the newer timeline. Never resume that interval.
                 if expanded and save:
-                    stmt=f'UMSX_Timer(k,{v},true); if ({v}!=null) {{ UMS_SaveBool(k,TimerIsPaused({v}) || TimerGetDuration({v})<=0.0); UMS_SaveInt(k,1); }}'
+                    stmt=f'UMSX_Timer(k,{v},true); if ({v}!=null) {{ UMS_SaveBool(k,UMSX_TimerPaused({v}) || TimerGetDuration({v})<=0.0); UMS_SaveInt(k,1); }}'
                 if expanded and not save:
-                    stmt=f'if ({v}!=null && UMS_LoadInt(k)==1 && !UMS_LoadBool(k+"Known")) {{ TimerPause({v},UMS_LoadBool(k)); }}'
+                    stmt=f'if ({v}!=null && UMS_LoadInt(k)==1 && !UMS_LoadBool(k+"Known")) {{ UMSX_SetTimerPause({v},UMS_LoadBool(k)); }}'
             elif t in ('point','unitgroup'):
                 stmt=(f'UMS_SaveBool(k,{v}!=null); if ({v}!=null) {{ UMS_Save{TYPES[t]}(k,{v}); }}' if save else f'if (UMS_LoadBool(k)) {{ {v}=UMS_Load{TYPES[t]}(k); }} else {{ {v}=null; }}')
             elif t in TYPES:
@@ -532,7 +532,7 @@ void UMS_BindScenario() {
                     lines[j]=''
     if cinema:
         # Resume the saved player before a restored action joins the film.
-        lines=[line.replace('    umsAutoBound = true;', '    UMS_OnLoaded(TriggerCreate("UMS_FilmResume"));\n    umsAutoBound = true;') for line in lines]
+        lines=[line.replace('    umsAutoBound = true;', '    UMSX_Bind(21,TriggerCreate("UMS_FilmHold"));\n    UMSX_Bind(22,TriggerCreate("UMS_FilmReleaseHold"));\n    UMS_OnLoaded(TriggerCreate("UMS_FilmResume"));\n    umsAutoBound = true;') for line in lines]
     return '\n'.join(lines).replace('@FIELDS',summary),'\n'.join(report)+'\n'
 
 CINEMA=r"""
@@ -563,6 +563,9 @@ int ufFocus;
 int ufOverflow;
 int uwFilmDialog;
 int uwFilmSerial;
+bool ufHeld;
+bool[17] ufWasRunning;
+int[17] ufHeldId;
 
 // Resolve a saved scene reference only if that movie actually opened.
 int UMS_FilmHandle(int slot) {
@@ -588,7 +591,7 @@ int UMS_FilmSlot(int id) {
 int UMS_FilmTime(int slot) {
     fixed elapsed;
     int seconds;
-    if (!ufPlaying[slot]) { return ufOffset[slot]; }
+    if (!ufPlaying[slot] || ufHeld) { return ufOffset[slot]; }
     elapsed=UMS_GetMissionTime()-ufStart[slot];
     if (elapsed<0.0) { elapsed=0.0; }
     seconds=FixedToInt(elapsed);
@@ -680,6 +683,37 @@ void UMS_FilmPlay(int id) {
     if (slot>0 && !ufPlaying[slot]) { ufStart[slot]=UMS_GetMissionTime(); ufPlaying[slot]=true; }
     if (id!=c_cutsceneNone) { CutscenePlay(id); }
 }
+// Freeze the playheads before progress rendering yields. Keep the saved play bit.
+bool UMS_FilmHold(bool testConds,bool runActions) {
+    int i=1;
+    if (!runActions || ufHeld) { return true; }
+    while (i<=16) {
+        ufHeldId[i]=ufId[i];
+        ufWasRunning[i]=ufId[i]!=c_cutsceneNone && ufPlaying[i];
+        if (ufWasRunning[i]) {
+            ufOffset[i]=UMS_FilmTime(i);
+            CutscenePause(ufId[i]);
+        }
+        i+=1;
+    }
+    ufHeld=true;
+    return true;
+}
+// Only unpause the same live instance. Restored players use the Loaded phase.
+bool UMS_FilmReleaseHold(bool testConds,bool runActions) {
+    int i=1;
+    if (!runActions || !ufHeld) { return true; }
+    ufHeld=false;
+    while (i<=16) {
+        if (ufWasRunning[i] && ufHeldId[i]==ufId[i] && ufPlaying[i] && ufId[i]!=c_cutsceneNone) {
+            ufStart[i]=UMS_GetMissionTime();
+            CutscenePlay(ufId[i]);
+        }
+        ufWasRunning[i]=false;
+        i+=1;
+    }
+    return true;
+}
 // A numeric seek supersedes a bookmark.
 void UMS_FilmSetTime(int id,int ms) {
     int slot=UMS_FilmSlot(id);
@@ -721,7 +755,7 @@ void UMS_FilmSetGlobalFilter(string filter) {
 bool UMS_FilmEvent(int handler,int id,string mark,int player) {
     int slot=UMS_FilmSlot(id);
     string token;
-    if (UMS_IsLoading()) { return false; }
+    if (ufHeld || UMS_IsLoading()) { return false; }
     if (slot<=0) { return true; }
     token="|"+IntToString(handler)+"_"+IntToString(player)+"_"+mark+"|";
     if (StringFind(ufSuppress[slot],token,true)>0) { return false; }
@@ -790,6 +824,7 @@ void UMS_FilmSave() {
             UMS_SaveInt(key+"aud",viewers);
             UMS_SaveString(key,ufPath[slot]);
             UMS_SaveInt(key+"ms",UMS_FilmTime(slot));
+            UMS_SaveBool(key+"absolute",ufMarker[slot]=="");
             UMS_SaveBool(key+"play",ufPlaying[slot]);
             UMS_SaveBool(key+"show",ufVisible[slot]);
             UMS_SaveString(key+"seen",ufSeen[slot]);
@@ -834,7 +869,7 @@ void UMS_FilmRestore() {
     string bookmark;
     string filter;
     playergroup viewers;
-    while (slot<=16) { UMS_FilmRelease(slot,true); slot+=1; }
+    while (slot<=16) { ufWasRunning[slot]=false; UMS_FilmRelease(slot,true); slot+=1; }
     ufOverflow=UMS_LoadInt("Film21Skipped");
     filter=UMS_LoadString("Film21Global");
     if (filter!=ufGlobal) { UMS_FilmSetGlobalFilter(filter); }
@@ -870,7 +905,10 @@ void UMS_FilmRestore() {
                     item+=1;
                 }
                 bookmark=UMS_LoadString(key+"mark");
-                if (bookmark!="") { UMS_FilmGoToBookmark(id,bookmark); bookmarks+=1; }
+                if (bookmark!="" && !UMS_LoadBool(key+"absolute")) {
+                    UMS_FilmGoToBookmark(id,bookmark);
+                    bookmarks+=1;
+                }
                 else { UMS_FilmSetTime(id,UMS_LoadInt(key+"ms")); }
                 if (!UMS_LoadBool(key+"show")) { UMS_FilmShow(id,false); }
                 ufRangeEnd[slot]=UMS_LoadString(key+"range");
@@ -1024,7 +1062,7 @@ trigger uwSkip;
 trigger uwWatch;
 // Skip the live campaign overlay without touching any map-space movies.
 bool UMS_FilmSkip(bool testConds,bool runActions) {
-    if (runActions && !UMS_IsLoading() && uwFilmDialog>0) { UMS_FilmRelease(16,true); }
+    if (runActions && !ufHeld && !UMS_IsLoading() && uwFilmDialog>0) { UMS_FilmRelease(16,true); }
     return true;
 }
 // An old watcher released by a load must not close the replacement dialog.
@@ -1086,6 +1124,12 @@ def film_source(campaign):
 # Slot zero means an ordinary entry. A generation invalidates obsolete sleepers.
 WAIT_RUNTIME = """
 int uwEpoch;
+int uwPauseSerial;
+// A native Wait can expire under the curtain. Recheck its deadline on wake.
+bool UMSW_Freeze(bool testConds,bool runActions) {
+    if (runActions) { uwPauseSerial+=1; }
+    return true;
+}
 int uwOverflow;
 int[129] uwOwner;
 int[129] uwStep;
@@ -1132,7 +1176,7 @@ int UMSW_Park(int owner,int step,fixed delay,trigger original) {
 
 // A stopped film may release a waiter during a restore. Check its generation first.
 bool UMSW_EndBlock(int i,int epoch) {
-    while (epoch==uwEpoch && (UMS_IsLoading() || UMS_IsSaving())) { Wait(0.0625,c_timeReal); }
+    while (epoch==uwEpoch && (UMSX_Held() || UMS_IsLoading() || UMS_IsSaving())) { Wait(0.0625,c_timeReal); }
     if (epoch!=uwEpoch) { return false; }
     uwOwner[i]=0;
     return true;
@@ -1142,8 +1186,18 @@ bool UMSW_EndBlock(int i,int epoch) {
 bool UMSW_Sleep(int i,fixed delay) {
     int epoch=uwEpoch;
     int serial=uwSerial[i];
-    Wait(delay,c_timeGame);
-    while (epoch==uwEpoch && (UMS_IsLoading() || UMS_IsSaving())) { Wait(0.0625,c_timeReal); }
+    int generation=uwPauseSerial;
+    fixed remaining=delay;
+    while (true) {
+        Wait(remaining,c_timeGame);
+        while (epoch==uwEpoch && UMSX_Held()) { Wait(0.0625,c_timeReal); }
+        if (epoch!=uwEpoch || serial!=uwSerial[i]) { return false; }
+        if (i==0 || generation==uwPauseSerial) { break; }
+        generation=uwPauseSerial;
+        remaining=uwDeadline[i]-GameGetMissionTime();
+        if (remaining<=0.0) { break; }
+    }
+    while (epoch==uwEpoch && (UMSX_Held() || UMS_IsLoading() || UMS_IsSaving())) { Wait(0.0625,c_timeReal); }
     if (epoch!=uwEpoch || serial!=uwSerial[i]) { return false; }
     uwOwner[i]=0;
     return true;
@@ -1565,7 +1619,7 @@ def wait_worker(name,body,owner,code='',film=False):
     if re.search(r'TriggerExecute\([^\n]+,\s*true\);',clean(actions)):
         lines+=['    int uwEntry=uwEpoch;']
     lines+=['    '+line for line in locals_]
-    lines+=['    if (UMS_IsLoading()) { return true; }']
+    lines+=['    if (UMS_IsLoading() || UMSX_Held()) { return true; }']
     lines+=[f'    uwSlot=UMSW_Claim({owner});','    if (uwSlot>0) {',
             '        uwPc=uwStep[uwSlot];','        uwDelay=uwDeadline[uwSlot];',
             '        uwDeadline[uwSlot]=GameGetMissionTime()+uwDelay;']
@@ -1739,6 +1793,7 @@ bool UMSW_Launch(bool testConds,bool runActions) {
 
 // Install these hooks after map variables have been bound.
 void UMSW_Install() {
+    UMSX_Bind(21,TriggerCreate("UMSW_Freeze"));
     UMS_OnBeforeSave(TriggerCreate("UMSW_Save"));
     UMS_OnWorldRestored(TriggerCreate("UMSW_Load"));
     UMS_OnLoaded(TriggerCreate("UMSW_Launch"));
@@ -1756,7 +1811,10 @@ void UMSW_Install() {
     if any('uwReal[uwSlot]' in entry[1] for entry in workers.values()):
         lines.insert(0,'timer uwClock;\nbool[129] uwReal;')
         lines=[line.replace('    uwSerial[i]+=1;', '    uwReal[i]=false;\n    uwSerial[i]+=1;')
-               .replace('    Wait(delay,c_timeGame);','    if (uwReal[i]) { Wait(delay,c_timeReal); }\n    else { Wait(delay,c_timeGame); }')
+               .replace('        Wait(remaining,c_timeGame);','        if (uwReal[i]) { Wait(remaining,c_timeReal); }\n        else { Wait(remaining,c_timeGame); }')
+               .replace('remaining=uwDeadline[i]-GameGetMissionTime();','if (uwReal[i]) { remaining=uwDeadline[i]-TimerGetElapsed(uwClock); }\n        else { remaining=uwDeadline[i]-GameGetMissionTime(); }')
+               .replace('uwPauseSerial+=1;', 'uwPauseSerial+=1; TimerPause(uwClock,true);')
+               .replace('void UMSW_Install() {','bool UMSW_Thaw(bool testConds,bool runActions) { if (runActions) { TimerPause(uwClock,false); } return true; }\nvoid UMSW_Install() {\n    UMSX_Bind(22,TriggerCreate("UMSW_Thaw"));')
                .replace('if (!uwPending[i]) { left-=GameGetMissionTime(); }','UMS_SaveBool(k+"rt",uwReal[i]);\n            if (!uwPending[i]) { if (uwReal[i]) { left-=TimerGetElapsed(uwClock); } else { left-=GameGetMissionTime(); } }')
                .replace('uwDeadline[i]=UMS_LoadReal','uwReal[i]=UMS_LoadBool(k+"rt");\n                uwDeadline[i]=UMS_LoadReal')
                .replace('uwDeadline[uwSlot]=GameGetMissionTime()+uwDelay;', 'if (uwReal[uwSlot]) { uwDeadline[uwSlot]=TimerGetElapsed(uwClock)+uwDelay; }\n        else { uwDeadline[uwSlot]=GameGetMissionTime()+uwDelay; }')
@@ -1797,7 +1855,7 @@ GUARD_RUNTIME="""
 bool UMSW_Guard(fixed delay,int clock) {
     int epoch=uwEpoch;
     Wait(delay,clock);
-    while (epoch==uwEpoch && (UMS_IsLoading() || UMS_IsSaving())) { Wait(0.0625,c_timeReal); }
+    while (epoch==uwEpoch && (UMSX_Held() || UMS_IsLoading() || UMS_IsSaving())) { Wait(0.0625,c_timeReal); }
     return epoch==uwEpoch;
 }
 """
@@ -1852,7 +1910,7 @@ bool UMSW_RestartWait(int owner,fixed delay,int clock) {
     int epoch=uwEpoch;
     urSleeping[owner]+=1;
     Wait(delay,clock);
-    while (epoch==uwEpoch && (UMS_IsLoading() || UMS_IsSaving())) { Wait(0.0625,c_timeReal); }
+    while (epoch==uwEpoch && (UMSX_Held() || UMS_IsLoading() || UMS_IsSaving())) { Wait(0.0625,c_timeReal); }
     if (epoch!=uwEpoch) { return false; }
     urSleeping[owner]-=1;
     return true;
@@ -2382,6 +2440,56 @@ def observe_actions(body,recipes,counts,actors):
     return observed_calls(''.join(lines))
 
 
+def gate_events(root,code):
+    """Fence event actions in both the editor tree and its matching source export."""
+    names=re.findall(r'^trigger\s+(gt_\w+)\s*;',clean(code),re.M)
+    nodes=dict(zip(names,gui_order(root)))
+    used={e.get("Id") for e in root.findall("Element")}
+    changes=[]
+    for index,m in enumerate(re.finditer(r'^bool (gt_\w+)_Func\s*\(bool testConds,\s*bool runActions\)\s*\{(.*?)^\}',code,re.M|re.S)):
+        node=nodes.get(m[1])
+        if node is None or node.find('Event') is None or node.find('Action') is None: continue
+        if 'LoadUMS(' in m[2] or 'UMSW_Run' in m[2] or 'UMS_On' in m[2]: continue
+        mark=re.search(r'// Actions\s*if\s*\(!runActions\)\s*\{\s*return true;\s*\}',m[2])
+        if not mark: continue
+        uid=f'{0xAB250000+index:08X}'
+        if uid in used: raise ValueError('Pause action ID collision')
+        check='if (UMSX_Held()) { return true; }'
+        node.insert(list(node).index(node.find('Action')),ET.Element('Action',Type='FunctionCall',Id=uid))
+        action=ET.SubElement(root,'Element',Type='FunctionCall',Id=uid)
+        ET.SubElement(action,'FunctionDef',Type='FunctionDef',Library='Ntve',Id='00000123')
+        ET.SubElement(action,'ScriptCode').text=block(check)
+        changes.append(m.start(2)+mark.end())
+    for offset in reversed(changes): code=code[:offset]+'\n    '+check+code[offset:]
+    return code,len(changes)
+
+def bind_caption_leaves(root,node,actions,after):
+    """Keep campaign GUI dependencies when only top-level transmissions changed."""
+    if 'lib' not in actions or after.replace('UMSX_TransmissionSendForPlayerSelect(', 'TransmissionSendForPlayerSelect(')!=actions:
+        return False
+    lines=re.findall(r'(?m)^    (UMSX_TransmissionSendForPlayerSelect\([^\n]*\);)$',after)
+    if not lines or len(lines)!=after.count('UMSX_TransmissionSendForPlayerSelect('):
+        return False
+    # Match the editor's localized text parameters, never just the line number.
+    calls=[]
+    for ref in node.findall("Action[@Type='FunctionCall']"):
+        uid=ref.get('Id')
+        call=root.find(f"Element[@Type='FunctionCall'][@Id='{uid}']")
+        if call is None or call.find("FunctionDef[@Library='Ntve'][@Id='00B542C6']") is None:
+            continue
+        if len(root.findall(f"Element/Action[@Id='{uid}']"))!=1: return False
+        calls.append(call)
+    if len(calls)!=len(lines): return False
+    for call,line in zip(calls,lines):
+        ids=set(re.findall(r'StringExternal\("Param/Value/(\w+)"\)',line))
+        if not ids or not ids.issubset({p.get('Id') for p in call.findall('Parameter')}):
+            return False
+    for call,line in zip(calls,lines):
+        for child in list(call): call.remove(child)
+        ET.SubElement(call,'FunctionDef',Type='FunctionDef',Library='Ntve',Id='00000123')
+        ET.SubElement(call,'ScriptCode').text=block(line)
+    return True
+
 def visual_bindings(root,code,runtime,cinema):
     """Preserve GUI event definitions and conditions. Touch only selected actions in the copy."""
     recipes={}
@@ -2414,6 +2522,9 @@ def visual_bindings(root,code,runtime,cinema):
         if uid in used: raise ValueError('Observation action ID collision')
         worker='UMSX_Action'+str(index)
         node=nodes[name]
+        if bind_caption_leaves(root,node,actions,after):
+            patches.append((m.end(2)-len(actions),m.end(2),after))
+            continue
         # The editor discovers external library includes through native GUI actions.
         # Keep a straight-line block intact when we only need to record its visual writes.
         # Never move observations past a branch, a suspended action or an early return.
@@ -2525,11 +2636,18 @@ CatalogReferenceModify CatalogReferenceSet CatalogFieldValueSet CatalogFieldValu
 DialogControlSetVisible DialogControlSetEnabled DialogControlSetSize DialogControlSetPropertyAsColor
 DialogControlSetPropertyAsText DialogControlHookupStandard DialogControlHookup
 DialogControlCreateFromTemplate UIDisplayMessage
+DialogControlSetPosition DialogControlSetPositionRelative DialogControlSetFullDialog
+CameraApplyInfo CameraPan SoundPause SoundPlayForPlayer TransmissionSendForPlayerSelect SoundtrackPlay SoundtrackStopCurrent SoundtrackStop SoundtrackPause SoundChannelPause
+GamePauseAllCharges GamePauseAllCooldowns
 """.split())
 OBS_CALL=re.compile(r'\b('+'|'.join(sorted(OBSERVERS))+r')(?=\s*\()')
 
 def observed_calls(source):
     """Apply library wrappers once without re-evaluating the original arguments."""
+    simple=re.compile(r'(?m)^([ \t]*)UnitIssueOrder\((\w+),\s*Order\(AbilityCommand\(("[A-Za-z0-9_]+"),\s*(\d+)\)\),\s*(c_orderQueue\w+)\);')
+    # Rewrite standalone orders without duplicating expressions or touching comments.
+    tokens=clean(source)
+    source=simple.sub(lambda m: m.expand(r'\1UMSX_IssueSimple(\2,\3,\4,\5);') if 'UnitIssueOrder' in tokens[m.start():m.end()] else m[0],source)
     spans=[m.span() for m in OBS_CALL.finditer(clean(source))]
     parts=[]
     last=0
@@ -2725,7 +2843,8 @@ def expand(source,target,dialogs=(),controls=(),verify=None,keep=False,expanded=
         if runtime:
             adapter=adapter.replace('    UMS_OnWorldRestored(TriggerCreate("UMS_AutoApply"));', '    UMS_OnWorldRestored(TriggerCreate("UMS_AutoApply"));\n    UMSW_Install();')
         code,runtime,repaint,visual_report=visual_bindings(root,code,runtime,cinema)
-        review+=visual_report
+        code,gates=gate_events(root,code)
+        review+=visual_report+f"PauseGuards\t{gates}\tMap event entry points\n"
         adapter=repaint+'\n'+adapter.replace('    umsAutoBound = true;', '    UMS_SetRestoreMode(2);\n    UMSX_Bind(17,TriggerCreate("UMSX_Repaint"));\n    UMSX_Bind(18,TriggerCreate("UMSX_Prepare"));\n    umsAutoBound = true;')
         adapter=adapter.replace('UMS_AutoRefresh(); UMS_AutoSave();','UMS_AutoRefresh(); UMS_AutoSave(); UMSX_SavePresentation(); UMSX_SaveCoverage();')
         # Automatic hooks also run on backup and rollback. Authored callbacks stay isolated.
@@ -2740,7 +2859,13 @@ def expand(source,target,dialogs=(),controls=(),verify=None,keep=False,expanded=
         adapter=re.sub(r'(void UMS_AutoRefresh\(\) \{\n(?:    (?:int|string) \w+;\n|\n)*)',r'\1    uwButtonCount=0;\n',adapter)
         adapter=re.sub(r'UMS_RegisterControl\(k,([^\n;]+)\);',r'UMS_RegisterControl(k,\1); UMSW_Track(k,\1);',adapter)
     if expanded:
-        adapter=observed_calls(adapter)
+        adapter=adapter.replace("UMS_AutoPrepareFields(); UMS_AutoRefresh();", "UMSX_BeginLayout(); UMS_AutoPrepareFields(); UMS_AutoRefresh(); UMSX_EndLayout();")
+        # Keep the loader's own full-screen controls outside map observation.
+        if cinema:
+            original_film=film_source(films)
+            adapter=observed_calls(adapter).replace(observed_calls(original_film),original_film)
+        else:
+            adapter=observed_calls(adapter)
         for elem in root.findall('Element/ScriptCode'):
             if elem.text: elem.text=observed_calls(elem.text)
         # Exclude embedded libraries, including UMS itself, from call rewriting.

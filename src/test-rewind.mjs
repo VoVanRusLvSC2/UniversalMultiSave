@@ -16,7 +16,7 @@ code=code.replace(/^(int|fixed|void) (\w+)\(([^)]*)\) \{/gm,(_,t,n,args)=>'funct
 const array=()=>Array.from({length:16},()=>Array(64).fill(false));
 let time=9.75;
 const hud=array(),dialogs=array();hud[1][0]=true;hud[15][3]=true;dialogs[1][9]=true;
-const api={c_maxPlayers:16,ums_human:p=>p==1||p==15,ums_get:k=>k=='user1'?'1':'',
+const api={c_syncFrameTypeTextTag:37,c_maxPlayers:16,ums_human:p=>p==1||p==15,ums_get:k=>k=='user1'?'1':'',
  StringToInt:s=>{assert.notEqual(s,'');return Number(s)},StringToFixed:s=>{assert.notEqual(s,'');return Number(s)},
  UMS_IsOpen:()=>true,GameGetMissionTime:()=>time,ums_frozen:false,ums_masked:false,
  ums_hud:array(),ums_overlayVisible:array(),ums_overlays:[],ums_overlayCount:0,

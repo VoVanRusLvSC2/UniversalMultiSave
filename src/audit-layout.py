@@ -13,7 +13,7 @@ for part in code.split('root=ums_panel(')[1:]:
     for typ,child in re.findall(r'DialogControlHookup\(root,c_triggerControlType(\w+),"(\w+)"\)',part):
         assert frames[name].find(f'Frame[@type="{typ}"][@name="{child}"]') is not None, (typ,child)
         refs+=1
-assert refs==30,refs
+assert refs==31,refs
 core={p.stem:ET.parse(p) for p in (layout/'StandardTemplates.SC2Layout',layout/'StandardBattlenetTemplates.SC2Layout')}
 stock=''.join(f.read_text('utf-8-sig') for f in [layout/'StandardTemplates.SC2Layout',layout/'StandardFilePanel.SC2Layout',layout.parent/'UI/GameMenuDialog.SC2Layout'])
 for e in xml.iter():
@@ -51,6 +51,9 @@ for row in [('Heading','Sort','Diagnostics'),('Cancel','NewSave','Confirm')]:
 assert box('Sort')[3]==box('Diagnostics')[3] and 300<=box('Diagnostics')[2]<=320
 assert box('Diagnostics')[1]+box('Diagnostics')[3]<=box('Mission')[1]
 assert box('Mission')[1]+box('Mission')[3]<=box('Stages')[1]
+assert box('Stages')[1]+box('Stages')[3]<=box('NameLabel')[1]
+assert box('NameLabel')[1]+box('NameLabel')[3]<=box('SaveName')[1]
+assert box('SaveName')[1]+box('SaveName')[3]<=box('NewSave')[1]
 for width,height in [(1280,720),(1920,1080),(2560,1440),(3440,1440)]:
     scale=height/1080
     assert 1280*scale<=width and 828*scale<=height

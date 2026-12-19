@@ -1,4 +1,4 @@
-# Universal Multi Save 0.24
+# Universal Multi Save 0.25
 
 ## 01. Standalone checkpoints
 One GUI action opens the prepared banks for the active human players.
@@ -18,11 +18,20 @@ For multiplayer, prepare the map once with scenario_bind.py --banks-only.
 Expanded also installs both bank preloads for slots 1 through 15.
 Для сетевой игры подготовьте копию карты с флагом --banks-only или --expanded.
 Не меняйте ID после подготовки. При смене ID соберите копию заново.
+В F10 введите название до 32 символов и нажмите Save checkpoint.
+В одиночной игре пауза начинается при открытии меню.
+В сети название вводит лидер, пока остальные игроки продолжают миссию.
 Only active humans participate in bank copying and voting.
 
 ## 04. Save
 Open F10 and select Custom Save Settings. The leader can save a checkpoint.
-The browser reopens with the newest checkpoint selected after a manual save.
+Enter a save name of 1 to 32 Russian or English letters, spaces or digits.
+Save checkpoint returns to the mission. Reopen F10 to see the new row.
+A repeated name creates a separate checkpoint. Scripted saves keep their title.
+Solo browsing holds the mission. Network browsing leaves the team playing.
+The shared pause covers the write and the confirmed restore.
+Expanded tracks movie players, music commands and supported waits.
+A loaded soundtrack can restart at the beginning. Timing is approximate.
 The list verifies in-memory records. Disk persistence requires a fresh session.
 For a scripted save use UMS_SaveStageWithDescription(2, "Base", "Hold the gate").
 The simpler UMS_SaveStage(2, "Base") also works.
@@ -129,7 +138,7 @@ The object limit is 8192. Large snapshots may exceed SC2 bank limits.
 If all F10 slots are occupied, call UMS_ShowLoadMenu directly.
 
 ## 11. Test
-UMS 0.24 reads format 9 only. Keep the earlier files as backups.
+UMS 0.25 reads format 9 only. Keep the earlier files as backups.
 Expanded selects Extended. Use UMS_SetRestoreMode(0) after binding for Safe.
 Use Verify to compare buildings, abilities, behaviors, orders and timers.
 Details counts saved string characters, excluding XML and localized text.
@@ -137,7 +146,7 @@ Control fades ignore missing slots. A timer start records its period and clock.
 Check the TSV for available window builders and observed visual calls.
 Movie time is estimated. A named bookmark can repeat part of the animation.
 
-Проверка версии 0.24.
+Проверка версии 0.25.
 Сделайте копию карты и добавьте load_UMS при инициализации.
 Для продолжения сценария подготовьте копию с --expanded --retain-ui.
 Сохранитесь в окне выбора и загрузите этап после выбора героя.

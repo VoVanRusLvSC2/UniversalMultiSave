@@ -87,6 +87,7 @@ const clock={ums_timers:[t],ums_reg:1,ums_epoch:1,ums_kind:['timer'],ums_armed:[
     Wait:()=>override?.(),TimerPause:(t,paused)=>t.paused=paused,TimerIsPaused:t=>t.paused,
     TimerGetDuration:t=>t.duration,TimerGetRemaining:t=>t.left,
     TimerStart:(t,duration,repeat)=>Object.assign(t,{duration,left:duration,repeat,paused:false})};
+clock.UMSX_TimerPaused=clock.TimerIsPaused;clock.UMSX_SetTimerPause=clock.TimerPause;
 vm.runInNewContext(timerCode,clock);
 for(const period of [180,300,220,180,300,180]){
     clock.ums_period[0]=period;

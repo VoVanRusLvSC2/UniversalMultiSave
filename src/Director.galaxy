@@ -94,7 +94,7 @@ void ums_releaseDirectors() {
 bool ums_scheduleTick(bool testConds,bool runActions) {
     int i=1;
     int epoch=ums_generation;
-    if (!runActions || ums_busy || ums_dispatching || !UMS_IsOpen()) { return true; }
+    if (!runActions || ums_busy || ums_holdActive || ums_dispatching || !UMS_IsOpen()) { return true; }
     ums_dispatching=true;
     ums_sample();
     while (i<=ums_scenes) {

@@ -30,7 +30,8 @@ for(const [kind,property,initial] of [['Text','Text','Hero'],['String','Image','
 }
 api.DataTableValueExists=()=>false;
 api.IntToString=String;
-for(const name of ['IsVisible','IsEnabled','GetWidth','GetHeight']) api['DialogControl'+name]=()=>assert.fail(name);
+api.c_triggerControlPropertyEditText='String';
+for(const name of ['IsVisible','IsEnabled','GetWidth','GetHeight','GetRelativeControl','GetRelativeAnchor','IsFullDialog']) api['DialogControl'+name]=()=>assert.fail(name);
 vm.runInNewContext(body,api);
 for(let id=1;id<=types.length;id++)api.ums_controlIO(id,'choice'+id,true);
 api.ums_dest=[0,4,2,3,1];
@@ -38,7 +39,7 @@ for(let n=0;n<20;n++){
  for(let id=1;id<=types.length;id++){
   api.ums_controlIO(id,'choice'+id,false);
   assert(!(id+'v4' in results || id+'s1' in results || id+'e1' in results));
-  assert.deepEqual(results[id+'p1'],[7,-40,15]);
+  assert(!(id+'p1' in results));
   assert(!(id+'p2' in results));
  }
 }

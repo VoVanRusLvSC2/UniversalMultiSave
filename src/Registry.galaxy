@@ -135,7 +135,7 @@ void ums_timeIO(int i,string k,bool save) {
     }
     if (ums_kind[i]!="timer" || t==null) { return; }
     if (save) {
-        ums_put(k,ums_fix(TimerGetRemaining(t))+" "+ums_bit(TimerIsPaused(t))+" "+ums_fix(TimerGetDuration(t))+" "+ums_bit(ums_periodic[i])+" "+ums_fix(ums_period[i])+" "+ums_num(ums_clockType[i]));
+        ums_put(k,ums_fix(TimerGetRemaining(t))+" "+ums_bit(UMSX_TimerPaused(t))+" "+ums_fix(TimerGetDuration(t))+" "+ums_bit(ums_periodic[i])+" "+ums_fix(ums_period[i])+" "+ums_num(ums_clockType[i]));
     }
     else {
         v=ums_get(k);
@@ -146,17 +146,17 @@ void ums_timeIO(int i,string k,bool save) {
         if (ums_periodic[i] && ums_f(v,1)<=0.0 && ums_period[i]>0.0) {
             ums_armed[i]=false;
             TimerStart(t,ums_period[i],true,ums_clockType[i]);
-            TimerPause(t,ums_i(v,2)==1);
-            if (TimerIsPaused(t)==(ums_i(v,2)==1) && TimerGetDuration(t)==ums_period[i]) { ums_timerOK+=1; }
+            UMSX_SetTimerPause(t,ums_i(v,2)==1);
+            if (UMSX_TimerPaused(t)==(ums_i(v,2)==1) && TimerGetDuration(t)==ums_period[i]) { ums_timerOK+=1; }
             return;
         }
         ums_armed[i]=ums_periodic[i] && ums_f(v,1)>0.0;
         if (ums_f(v,1)>0.0) {
             TimerStart(t,ums_f(v,1),false,ums_clockType[i]);
-            TimerPause(t,ums_i(v,2)==1);
-            if (TimerIsPaused(t)==(ums_i(v,2)==1) && TimerGetRemaining(t)==ums_f(v,1)) { ums_timerOK+=1; }
+            UMSX_SetTimerPause(t,ums_i(v,2)==1);
+            if (UMSX_TimerPaused(t)==(ums_i(v,2)==1) && TimerGetRemaining(t)==ums_f(v,1)) { ums_timerOK+=1; }
         }
-        else { TimerPause(t,true); }
+        else { UMSX_SetTimerPause(t,true); }
     }
 }
 // Read the current objective ID.

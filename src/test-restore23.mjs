@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 const store={}, registry={}, actions=[];
-const api={
+const api={uxLayoutCount:0,uxLayoutNames:[],uxLayoutIds:[],uxLayoutPlayers:[],UMSX_Layout(){},ums_costPass:1,UMSX_Command:()=>true, UMSX_TimerPaused:t=>api.TimerIsPaused(t), UMSX_SetTimerPause:(t,b)=>api.TimerPause(t,b),
  c_maxPlayers:3,UMS_IsLoading:()=>false,uxN:0,uxKey:[],uxValue:[],uxSkipped:0,uxReplayed:0,
  IntToString:String,GameGetSpeedValue:()=>2,GameGetSpeedValueMinimum:()=>0,c_gameSpeedFaster:4,
  PlayerGroupHasPlayer:(pg,p)=>pg.includes(p),DataTableSetFixed:(_,key,x)=>registry[key]=x,
