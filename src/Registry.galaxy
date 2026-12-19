@@ -140,6 +140,14 @@ void ums_timeIO(int i,string k,bool save) {
         ums_timerCount+=1;
         if ((ums_i(v,4)==1)!=ums_periodic[i] || ums_i(v,6)!=ums_clockType[i]) { return; }
         ums_period[i]=ums_f(v,5);
+        // A periodic event saved exactly at the boundary still needs a next tick.
+        if (ums_periodic[i] && ums_f(v,1)<=0.0 && ums_period[i]>0.0) {
+            ums_armed[i]=false;
+            TimerStart(t,ums_period[i],true,ums_clockType[i]);
+            TimerPause(t,ums_i(v,2)==1);
+            if (TimerIsPaused(t)==(ums_i(v,2)==1) && TimerGetDuration(t)==ums_period[i]) { ums_timerOK+=1; }
+            return;
+        }
         ums_armed[i]=ums_periodic[i] && ums_f(v,1)>0.0;
         if (ums_f(v,1)>0.0) {
             TimerStart(t,ums_f(v,1),false,ums_clockType[i]);

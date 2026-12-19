@@ -205,3 +205,64 @@ for body in ('    gf_Loop();\n    Wait(1.0, c_timeGame);',
     except ValueError: pass
     else: raise AssertionError('unsafe helper was flattened')
 print('PASS GUI guard and refusal of recursive and early-return helpers')
+
+# Bound the generated source rather than assigning a fixed number of frames.
+from scenario_bind import bind_attack_clocks, wait_worker
+chain=''.join(f'int gf_H{i} (int x) {{\n    int v;\n    v = gf_H{i+1}(x);\n    return v+1;\n}}\n' for i in range(80))
+chain+='int gf_H80 (int x) {\n    Wait(3.0, c_timeGame);\n    return x;\n}\n'
+body='    int lv_x;\n    // Actions\n    if (!runActions) { return true; }\n    lv_x = gf_H0(NextValue());\n    Reward(lv_x);\n    return true;'
+flat,sites=flatten_calls(body,helper_graph(chain))
+assert len(sites)==81 and sites[-1][1]==81
+assert flat.count('NextValue()')==1 and 'gf_H' not in flat and 'lv_x = uwFrame' in flat
+assert wait_worker('gt_Deep',flat,1)[1]==1
+large={'gf_Large':('void','','    Wait(2.0, c_timeGame);\n' * 6000)}
+try: flatten_calls('// Actions\n    gf_Large();',large)
+except ValueError as e: assert 'exceeds' in str(e)
+else: raise AssertionError('unsafe expansion accepted')
+print('PASS 81 nested value-returning helpers, one evaluation and a bounded expansion')
+
+# A clock must replace exactly one periodic event. Keep real-time events native.
+sample="""trigger gt_Wave;
+void gf_Send () {
+    AIAttackWaveSend(2, null);
+}
+bool gt_Wave_Func (bool testConds, bool runActions) {
+    gf_Send();
+    return true;
+}
+void gt_Wave_Init () {
+    TriggerAddEventTimePeriodic(gt_Wave, 180.0, c_timeGame);
+}
+"""
+xml=ET.fromstring("""<T><Root><Item Type="Trigger" Id="T"/></Root>
+<Element Type="Trigger" Id="T"><Event Type="FunctionCall" Id="A"/></Element>
+<Element Type="FunctionCall" Id="A"><FunctionDef Library="Ntve" Id="6D565EB4"/></Element></T>""")
+assert not bind_attack_clocks(xml,sample.replace('c_timeGame','c_timeReal'))[1]
+assert xml.find('.//Event') is not None
+script,clocks,report=bind_attack_clocks(xml,sample)
+assert xml.find('.//Event') is None and 'TriggerAddEventTimePeriodic' not in script
+assert clocks.count('UMSA_Clock(gt_Wave,')==1 and 'UMS_RegisterTimerEx(' in clocks
+assert 'AttackClock\t180.0' in report
+print('PASS campaign wave clock through a helper and untouched real-time event')
+
+# Do not charge a fully converted helper as another missed Wait. A second,
+# native entry point must still appear in the coverage report.
+from scenario_bind import expand_waits
+def helper_report(extra):
+    root=ET.fromstring('<T><Root><Item Type="Trigger" Id="T"/></Root><Element Type="Trigger" Id="T"/></T>')
+    code="""trigger gt_One;
+void gf_Callee ();
+void gf_Callee () {
+    Wait(2.0, c_timeGame);
+}
+bool gt_One_Func (bool testConds, bool runActions) {
+    // Actions
+    if (!runActions) { return true; }
+    gf_Callee();
+    return true;
+}
+"""
+    return expand_waits(root,code+extra)[2]
+assert 'InlinedCall' in helper_report('') and 'NativeWait' not in helper_report('')
+assert 'NativeWait' in helper_report('void Fallback () {\n    gf_Callee();\n}\n')
+print('PASS helper coverage distinguishes converted calls and residual native entry points')

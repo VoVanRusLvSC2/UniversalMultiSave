@@ -1,4 +1,4 @@
-"""UMS 0.20. Expand a clean components map or generate a standalone Galaxy adapter."""
+"""UMS 0.21. Expand a clean components map or generate a standalone Galaxy adapter."""
 import argparse
 import hashlib
 import re
@@ -112,6 +112,146 @@ void UMSA_Options(bool save) {
 }
 """
 
+# Wave membership is stored through UMS unit references. Never save a wave handle.
+AI_WAVES=r"""
+// Walk each computer's units once and store each wave only once.
+void UMSA_CaptureWaves(int player,string prefix) {
+    unitgroup pool=UnitGroup(null,player,RegionEntireMap(),UnitFilter(0,0,0,0),0);
+    unitgroup seen=UnitGroupEmpty();
+    unitgroup members;
+    unit u;
+    wave w;
+    point goal;
+    string key;
+    int i=UnitGroupCount(pool,c_unitCountAll);
+    int count=0;
+    int main=AIGetMainTown(player);
+    if (main>=0 && main<c_townMax && AIGetTownState(player,main)==c_townStateEstablished) {
+        UMS_SaveInt(prefix+"town",main+1);
+        UMS_SavePoint(prefix+"home",AIGetTownLocation(player,main));
+    }
+    while (i>0) {
+        u=UnitGroupUnit(pool,i);
+        if (u!=null && UnitIsAlive(u) && !UnitGroupHasUnit(seen,u)) {
+            w=AIUnitGetWave(u);
+            if (w!=null) {
+                members=AIWaveGetUnits(w);
+                if (members!=null && UnitGroupCount(members,c_unitCountAll)>0) {
+                    UnitGroupAddUnitGroup(seen,members);
+                    count+=1;
+                    key=prefix+IntToString(count);
+                    UMS_SaveGroup(key,members);
+                    UMS_SaveInt(key+"size",UnitGroupCount(members,c_unitCountAll));
+                    UMS_SaveInt(key+"state",AIWaveState(w));
+                    goal=AIWaveGoal(w);
+                    if (goal!=null) { UMS_SavePoint(key+"goal",goal); }
+                }
+            }
+        }
+        i-=1;
+        if (i>0 && i%128==0) { Wait(0.0625,c_timeReal); }
+    }
+    UMS_SaveInt(prefix+"n",count);
+}
+
+// Confirm that all surviving members agree on a single, uncontaminated live wave.
+// A missing or ambiguous cohort keeps its restored unit orders.
+bool UMSA_Rejoin(int player,string key,bool allowOrders) {
+    unitgroup saved=UMS_LoadGroup(key);
+    unitgroup current;
+    unit u;
+    wave w=null;
+    wave other;
+    int i=UnitGroupCount(saved,c_unitCountAll);
+    int state=UMS_LoadInt(key+"state");
+    point goal;
+    point now;
+    if (i<=0 || i!=UMS_LoadInt(key+"size")) { return false; }
+    if (state!=c_waveStateAttack && state!=c_waveStateDefend) { return false; }
+    goal=UMS_LoadPoint(key+"goal");
+    if (goal==null) { return false; }
+    while (i>0) {
+        u=UnitGroupUnit(saved,i);
+        if (u==null || !UnitIsAlive(u) || UnitGetOwner(u)!=player) { return false; }
+        other=AIUnitGetWave(u);
+        if (other!=null) {
+            if (w!=null && w!=other) { return false; }
+            w=other;
+        }
+        else if (!allowOrders || AIIsNotUsableInWaves(u)) { return false; }
+        i-=1;
+    }
+    if (w==null) { return false; }
+    current=AIWaveGetUnits(w);
+    if (current==null) { return false; }
+    i=UnitGroupCount(current,c_unitCountAll);
+    while (i>0) {
+        if (!UnitGroupHasUnit(saved,UnitGroupUnit(current,i))) { return false; }
+        i-=1;
+    }
+    i=UnitGroupCount(saved,c_unitCountAll);
+    while (i>0) {
+        u=UnitGroupUnit(saved,i);
+        if (AIUnitGetWave(u)==null) { AIWaveAddUnit(w,u); }
+        if (AIUnitGetWave(u)!=w) { return false; }
+        i-=1;
+    }
+    // Preserve native targets when the live order already agrees.
+    now=AIWaveGoal(w);
+    if (AIWaveState(w)==state && now!=null && DistanceBetweenPoints(now,goal)<=0.25) { return true; }
+    if (!allowOrders) { return false; }
+    AIWaveSetType(w,state,AIWaveTargetPoint(goal));
+    now=AIWaveGoal(w);
+    return AIWaveState(w)==state && now!=null && DistanceBetweenPoints(now,goal)<=0.25;
+}
+
+// Reopen a recorded campaign controller once, without rerunning the map initializer.
+void UMSA_Waves(bool save) {
+    int p=1;
+    int main;
+    int count;
+    int checked=0;
+    int total=0;
+    int computers=0;
+    int matched=0;
+    bool allowOrders=UMS_GetRestoreMode()>0;
+    point home;
+    string prefix;
+    while (p<c_maxPlayers) {
+        prefix="AI21_"+IntToString(p)+"_";
+        if (save && PlayerType(p)==c_playerTypeComputer && PlayerStatus(p)==c_playerStatusActive && AIIsCampaign(p)) {
+            UMS_SaveBool(prefix+"on",true);
+            UMSA_CaptureWaves(p,prefix);
+        }
+        else if (!save && UMS_LoadBool(prefix+"on")) {
+            computers+=1;
+            count=UMS_LoadInt(prefix+"n");
+            total+=count;
+            if (PlayerType(p)==c_playerTypeComputer && PlayerStatus(p)==c_playerStatusActive) {
+                if (allowOrders && !AIIsCampaign(p)) { AICampaignStart(p); }
+                if (AIIsCampaign(p)) {
+                    matched+=1;
+                    main=UMS_LoadInt(prefix+"town")-1;
+                    if (allowOrders && main>=0 && main<c_townMax && AIGetTownState(p,main)==c_townStateEstablished && AIGetMainTown(p)!=main) {
+                        home=UMS_LoadPoint(prefix+"home");
+                        if (home!=null && DistanceBetweenPoints(home,AIGetTownLocation(p,main))<=0.25) { AISetMainTown(p,main); }
+                    }
+                    while (count>0 && count<=8192) {
+                        if (UMSA_Rejoin(p,prefix+IntToString(count),allowOrders)) { checked+=1; }
+                        count-=1;
+                        if (count>0 && count%16==0) { Wait(0.0625,c_timeReal); }
+                    }
+                }
+            }
+        }
+        p+=1;
+    }
+    if (!save) {
+        DataTableSetString(true,"UMS.AIReport","Campaign AI   "+IntToString(matched)+" / "+IntToString(computers)+"    Wave goals   "+IntToString(checked)+" / "+IntToString(total));
+    }
+}
+"""
+
 def generate(source,dialogs,controls,reference=None,cinema=False):
     """Emit only bindings recognized in this map and list every skipped field."""
     code=clean(source)
@@ -153,7 +293,7 @@ def generate(source,dialogs,controls,reference=None,cinema=False):
         elif t in TYPES or t=='playergroup':
             mode,reason='Supported','Typed checkpoint value'
         elif t=='Cutscene' and cinema:
-            mode,reason='Partial','One active film'
+            mode,reason='Partial','Tracked scene slot, estimated cursor or named bookmark'
         else:
             mode,reason='Unsupported','No safe value decoder or live handle binding'
         report.append(f'{mode}\t{t}\t{path}\t{reason}')
@@ -170,7 +310,7 @@ def generate(source,dialogs,controls,reference=None,cinema=False):
     lines=[]
     ai=bool(re.search(r'\bAICampaignStart\s*\(',code))
     if ai:
-        lines.append(AI_STATE)
+        lines.append(AI_STATE+AI_WAVES)
         report.append('CampaignAI\t36\tPublic options on active campaign computers')
     if cinema:
         lines.append(CINEMA)
@@ -186,6 +326,7 @@ def generate(source,dialogs,controls,reference=None,cinema=False):
         if cinema and action!='Refresh':
             lines.append('    UMS_Film'+action+'();')
         if ai and action!='Refresh':
+            lines.append('    UMSA_Waves('+str(save).lower()+');')
             lines.append('    UMSA_Options('+str(save).lower()+');')
         for path,t,loops in rows:
             if action=='Refresh':
@@ -203,8 +344,8 @@ def generate(source,dialogs,controls,reference=None,cinema=False):
             elif t=='trigger':
                 stmt=f'if ({v}!=null) {{ UMS_RegisterTrigger(k,{v}); }}'
             elif t=='Cutscene':
-                stmt=(f'UMS_SaveBool(k,umsFilmPath!="" && {v}!=c_cutsceneNone && {v}==umsFilmId);' if save else
-                      f'if (UMS_LoadBool(k)) {{ {v}=umsFilmId; }}')
+                stmt=(f'UMS_SaveInt(k,UMS_FilmSlot({v}));' if save else
+                      f'if (UMS_LoadInt(k)!=0) {{ {v}=UMS_FilmHandle(UMS_LoadInt(k)); }}')
             elif t in LIVE:
                 stmt=f'UMS_{LIVE[t]}(k,{v},{str(save).lower()});'
             elif t=='timer':
@@ -265,124 +406,289 @@ void UMS_BindScenario() {
                 local=re.fullmatch(r'    (?:int|string) (\w+);',lines[j])
                 if local and not re.search(r'\b'+local[1]+r'\b',' '.join(lines[j+1:end])):
                     lines[j]=''
+    if cinema:
+        # Resume the saved player before a restored action joins the film.
+        lines=[line.replace('    umsAutoBound = true;', '    UMS_OnLoaded(TriggerCreate("UMS_FilmResume"));\n    umsAutoBound = true;') for line in lines]
     return '\n'.join(lines).replace('@FIELDS',summary),'\n'.join(report)+'\n'
 
 CINEMA=r"""
-// A change of timeline invalidates an old overlay before its watcher can close a new film.
+// Slots are checkpoint keys. Native cutscene IDs only live in this session.
+// Slot 16 is reserved for the single skippable full-screen campaign player.
+int[17] ufId;
+string[17] ufPath;
+point[17] ufPos;
+fixed[17] ufFacing;
+playergroup[17] ufAudience;
+fixed[17] ufStart;
+int[17] ufOffset;
+bool[17] ufPlaying;
+bool[17] ufVisible;
+string[17] ufFilter;
+string[17] ufMarker;
+trigger[17] ufEnd;
+string ufGlobal="";
+int ufFocus;
+int ufOverflow;
 int uwFilmDialog;
-// Track the most recent custom-script film. Never serialize a native handle.
-int umsFilmId = c_cutsceneNone;
-string umsFilmPath = "";
-point umsFilmPoint;
-fixed umsFilmFacing;
-playergroup umsFilmViewers;
-fixed umsFilmStart;
-int umsFilmOffset;
-bool umsFilmPlaying;
-// Compute elapsed milliseconds without converting a long interval to fixed milliseconds.
-int UMS_FilmTime() {
+int uwFilmSerial;
+
+// Resolve a saved scene reference only if that movie actually opened.
+int UMS_FilmHandle(int slot) {
+    if (slot<=0 || slot>16) { return c_cutsceneNone; }
+    return ufId[slot];
+}
+// The logical last scene can differ from the engine's creation order after restore.
+int UMS_FilmLast() {
+    if (ufFocus==0) { return CutsceneLastCreated(); }
+    return UMS_FilmHandle(ufFocus);
+}
+// Unknown external IDs never become persistent integers.
+int UMS_FilmSlot(int id) {
+    int i=1;
+    if (id==c_cutsceneNone) { return -1; }
+    while (i<=16) {
+        if (ufId[i]==id) { return i; }
+        i+=1;
+    }
+    return 0;
+}
+// Estimate the playhead from the mission clock and the most recent explicit seek.
+int UMS_FilmTime(int slot) {
     fixed elapsed;
     int seconds;
-    if (!umsFilmPlaying) { return umsFilmOffset; }
-    elapsed=UMS_GetMissionTime()-umsFilmStart;
+    if (!ufPlaying[slot]) { return ufOffset[slot]; }
+    elapsed=UMS_GetMissionTime()-ufStart[slot];
+    if (elapsed<0.0) { elapsed=0.0; }
     seconds=FixedToInt(elapsed);
-    return umsFilmOffset+seconds*1000+FixedToInt((elapsed-IntToFixed(seconds))*1000.0);
+    return ufOffset[slot]+seconds*1000+FixedToInt((elapsed-IntToFixed(seconds))*1000.0);
 }
-// Track creation while preserving the original return value.
+// Detach the end callback before stopping the old player. A stale watcher owns no new window.
+void UMS_FilmRelease(int slot,bool stop) {
+    int id=ufId[slot];
+    trigger listener=ufEnd[slot];
+    if (id==c_cutsceneNone) { return; }
+    ufId[slot]=c_cutsceneNone;
+    ufEnd[slot]=null;
+    ufPath[slot]="";
+    ufPlaying[slot]=false;
+    if (slot==ufFocus) { ufFocus=0; }
+    if (slot==16) { uwFilmSerial+=1; }
+    if (stop) { CutsceneStop(id); }
+    if (slot==16 && uwFilmDialog>0) {
+        DialogDestroy(uwFilmDialog);
+        uwFilmDialog=0;
+    }
+    if (listener!=null) { TriggerDestroy(listener); }
+}
+// End notifications from the previous timeline cannot close an unrelated player.
+bool UMS_FilmEnd(bool testConds,bool runActions) {
+    int slot=UMS_FilmSlot(EventCutsceneId());
+    if (runActions && slot>0 && ufEnd[slot]==TriggerGetCurrent()) { UMS_FilmRelease(slot,false); }
+    return true;
+}
+// Record the exact audience, geometry and initial clock of a new scene.
+int UMS_FilmTrack(int slot,int id,string path,point pos,fixed facing,playergroup viewers,bool play) {
+    if (slot<=0 || id==c_cutsceneNone) { ufOverflow+=1; ufFocus=0; return id; }
+    ufId[slot]=id;
+    ufPath[slot]=path;
+    ufPos[slot]=pos;
+    ufFacing[slot]=facing;
+    ufAudience[slot]=PlayerGroupCopy(viewers);
+    ufPlaying[slot]=play;
+    ufStart[slot]=UMS_GetMissionTime();
+    ufOffset[slot]=0;
+    ufVisible[slot]=true;
+    ufFilter[slot]="";
+    ufMarker[slot]="";
+    ufFocus=slot;
+    if (slot!=16) {
+        ufEnd[slot]=TriggerCreate("UMS_FilmEnd");
+        TriggerAddEventCutsceneEndSceneFired(ufEnd[slot],id);
+    }
+    return id;
+}
+// Allocate map-space films separately from the campaign overlay.
+int UMS_FilmOpen(int slot,string path,point pos,fixed facing,playergroup viewers,bool play) {
+    int id;
+    if (pos==null) { id=CutsceneCreateNoPosition(path,viewers,play); }
+    else { id=CutsceneCreateNew(path,pos,facing,viewers,play); }
+    return UMS_FilmTrack(slot,id,path,pos,facing,viewers,play);
+}
+// Preserve normal creation if every tracked slot is already occupied.
 int UMS_FilmCreateNew(string path,point pos,fixed facing,playergroup viewers,bool play) {
-    umsFilmPath=path;
-    umsFilmPoint=pos;
-    umsFilmFacing=facing;
-    umsFilmViewers=viewers;
-    umsFilmPlaying=play;
-    umsFilmStart=UMS_GetMissionTime();
-    umsFilmOffset=0;
-    if (pos==null) { umsFilmId=CutsceneCreateNoPosition(path,viewers,play); }
-    else { umsFilmId=CutsceneCreateNew(path,pos,facing,viewers,play); }
-    TriggerAddEventCutsceneEndSceneFired(TriggerCreate("UMS_FilmEnd"),umsFilmId);
-    return umsFilmId;
+    int slot=1;
+    while (slot<16 && ufId[slot]!=c_cutsceneNone) { slot+=1; }
+    if (slot==16) { slot=0; }
+    return UMS_FilmOpen(slot,path,pos,facing,viewers,play);
 }
-// Keep a scene without a map-space anchor.
+// Keep the native no-position signature for editable map code.
 int UMS_FilmCreateNoPosition(string path,playergroup viewers,bool play) {
     return UMS_FilmCreateNew(path,null,0.0,viewers,play);
 }
-// Supply the default facing for a positioned scene.
+// A positioned scene uses zero facing unless the caller supplied one.
 int UMS_FilmCreate(string path,point pos,playergroup viewers,bool play) {
     return UMS_FilmCreateNew(path,pos,0.0,viewers,play);
 }
-// Preserve the cursor while paused.
+// Stop just this playhead while the rest of the mission runs.
 void UMS_FilmPause(int id) {
-    if (id==umsFilmId) { umsFilmOffset=UMS_FilmTime(); umsFilmPlaying=false; }
-    CutscenePause(id);
+    int slot=UMS_FilmSlot(id);
+    if (slot>0) { ufOffset[slot]=UMS_FilmTime(slot); ufPlaying[slot]=false; }
+    if (id!=c_cutsceneNone) { CutscenePause(id); }
 }
-// Continue from the stored cursor.
+// Continue the saved clock from the current mission time.
 void UMS_FilmPlay(int id) {
-    if (id==umsFilmId && !umsFilmPlaying) { umsFilmStart=UMS_GetMissionTime(); umsFilmPlaying=true; }
-    CutscenePlay(id);
+    int slot=UMS_FilmSlot(id);
+    if (slot>0 && !ufPlaying[slot]) { ufStart[slot]=UMS_GetMissionTime(); ufPlaying[slot]=true; }
+    if (id!=c_cutsceneNone) { CutscenePlay(id); }
 }
-// Record an explicit seek.
+// A numeric seek supersedes a bookmark.
 void UMS_FilmSetTime(int id,int ms) {
-    if (id==umsFilmId) { umsFilmOffset=ms; umsFilmStart=UMS_GetMissionTime(); }
-    CutsceneSetTime(id,ms);
+    int slot=UMS_FilmSlot(id);
+    if (slot>0) { ufOffset[slot]=ms; ufStart[slot]=UMS_GetMissionTime(); ufMarker[slot]=""; }
+    if (id!=c_cutsceneNone) { CutsceneSetTime(id,ms); }
 }
-// Forget completed scenes so a later save cannot replay them.
+// Named bookmarks have no readable absolute timestamp. Resume at the named bookmark.
+void UMS_FilmGoToBookmark(int id,string bookmark) {
+    int slot=UMS_FilmSlot(id);
+    if (slot>0) { ufMarker[slot]=bookmark; }
+    if (id!=c_cutsceneNone) { CutsceneGoToBookmark(id,bookmark); }
+}
+// Persist explicit visibility changes for each movie separately.
+void UMS_FilmShow(int id,bool shown) {
+    int slot=UMS_FilmSlot(id);
+    if (slot>0) { ufVisible[slot]=shown; }
+    if (id!=c_cutsceneNone) { CutsceneShow(id,shown); }
+}
+// Remember the last global filter set by instrumented code.
+void UMS_FilmSetGlobalFilter(string filter) {
+    ufGlobal=filter;
+    CutsceneSetGlobalFilter(filter);
+}
+// Keep the most recent individual filter.
+void UMS_FilmSetFilter(int id,string filter) {
+    int slot=UMS_FilmSlot(id);
+    if (slot>0) { ufFilter[slot]=filter; }
+    if (id!=c_cutsceneNone) { CutsceneSetFilter(id,filter); }
+}
+// Remove only a matching tracked filter.
+void UMS_FilmRemoveFilter(int id,string filter) {
+    int slot=UMS_FilmSlot(id);
+    if (slot>0 && ufFilter[slot]==filter) { ufFilter[slot]=""; }
+    if (id!=c_cutsceneNone) { CutsceneRemoveFilter(id,filter); }
+}
+// Leave unrelated native movie handles under the author's control.
 void UMS_FilmStop(int id) {
-    if (id==umsFilmId) { umsFilmPath=""; umsFilmId=c_cutsceneNone; }
-    CutsceneStop(id);
+    int slot=UMS_FilmSlot(id);
+    if (slot>0) { UMS_FilmRelease(slot,true); }
+    else if (id!=c_cutsceneNone) { CutsceneStop(id); }
 }
-// Ignore end events from superseded scenes.
-bool UMS_FilmEnd(bool testConds,bool runActions) {
-    if (runActions && EventCutsceneId()==umsFilmId) { umsFilmPath=""; umsFilmId=c_cutsceneNone; }
-    return true;
-}
-// Save the audience, transform and estimated cursor.
+// Only occupied slots consume per-scene bank records.
 void UMS_FilmSave() {
-    int p=1;
-    if (umsFilmPath!="" && umsFilmId==c_cutsceneNone) { umsFilmId=CutsceneLastCreated(); }
-    UMS_SaveString("FilmPath",umsFilmPath);
-    if (umsFilmPath=="") { return; }
-    UMS_SaveInt("FilmMs",UMS_FilmTime());
-    UMS_SaveBool("FilmPlay",umsFilmPlaying);
-    UMS_SaveReal("FilmFacing",umsFilmFacing);
-    UMS_SaveBool("FilmPos",umsFilmPoint!=null);
-    if (umsFilmPoint!=null) { UMS_SavePoint("FilmPoint",umsFilmPoint); }
-    while (p<c_maxPlayers) {
-        UMS_SaveBool("FilmP"+IntToString(p),PlayerGroupHasPlayer(umsFilmViewers,p));
-        p+=1;
-    }
-}
-// Reuse a live scene when possible, otherwise rebuild it before seeking.
-void UMS_FilmRestore() {
-    string path=UMS_LoadString("FilmPath");
-    int p=1;
-    playergroup viewers=PlayerGroupEmpty();
-    point pos=null;
-    if (umsFilmPath!="" && umsFilmId==c_cutsceneNone) { umsFilmId=CutsceneLastCreated(); }
-    if (uwFilmDialog>0) {
-        CutsceneStop(umsFilmId);
-        if (uwFilmDialog>0) { DialogDestroy(uwFilmDialog); uwFilmDialog=0; }
-        umsFilmPath="";
-        umsFilmId=c_cutsceneNone;
-    }
-    if (umsFilmPath!="" && path!=umsFilmPath) { UMS_FilmStop(umsFilmId); }
-    if (path=="") { return; }
-    if (umsFilmPath=="") {
-        while (p<c_maxPlayers) {
-            if (UMS_LoadBool("FilmP"+IntToString(p))) { PlayerGroupAdd(viewers,UMS_GetMappedPlayer(p)); }
-            p+=1;
+    int slot=1;
+    int p;
+    int viewers;
+    int mask=0;
+    string key;
+    while (slot<=16) {
+        if (ufId[slot]!=c_cutsceneNone) {
+            key="Film21_"+IntToString(slot);
+            mask=mask | (1<<slot);
+            p=1;
+            viewers=0;
+            while (p<c_maxPlayers) {
+                if (PlayerGroupHasPlayer(ufAudience[slot],p)) { viewers=viewers | (1<<p); }
+                p+=1;
+            }
+            UMS_SaveInt(key+"aud",viewers);
+            UMS_SaveString(key,ufPath[slot]);
+            UMS_SaveInt(key+"ms",UMS_FilmTime(slot));
+            UMS_SaveBool(key+"play",ufPlaying[slot]);
+            UMS_SaveBool(key+"show",ufVisible[slot]);
+            UMS_SaveString(key+"filter",ufFilter[slot]);
+            UMS_SaveString(key+"mark",ufMarker[slot]);
+            UMS_SaveReal(key+"yaw",ufFacing[slot]);
+            if (ufPos[slot]!=null) { UMS_SavePoint(key+"pos",ufPos[slot]); }
         }
-        if (UMS_LoadBool("FilmPos")) { pos=UMS_LoadPoint("FilmPoint"); }
-        UMS_FilmCreateNew(path,pos,UMS_LoadReal("FilmFacing"),viewers,false);
+        slot+=1;
     }
-    UMS_FilmPause(umsFilmId);
-    UMS_FilmSetTime(umsFilmId,UMS_LoadInt("FilmMs"));
-    if (UMS_LoadBool("FilmPlay")) { UMS_FilmPlay(umsFilmId); }
+    UMS_SaveInt("Film21Mask",mask);
+    UMS_SaveInt("Film21Focus",ufFocus);
+    UMS_SaveString("Film21Global",ufGlobal);
+    UMS_SaveInt("Film21Skipped",ufOverflow);
+}
+// UMS_CAMPAIGN_PLAYER
+// Recreate each player paused. Seek before showing the mission and starting clocks.
+void UMS_FilmRestore() {
+    int mask=UMS_LoadInt("Film21Mask");
+    int slot=1;
+    int p;
+    int audience;
+    int id;
+    int expected=0;
+    int opened=0;
+    int bookmarks=0;
+    string key;
+    string path;
+    string bookmark;
+    string filter;
+    playergroup viewers;
+    while (slot<=16) { UMS_FilmRelease(slot,true); slot+=1; }
+    ufOverflow=UMS_LoadInt("Film21Skipped");
+    filter=UMS_LoadString("Film21Global");
+    if (filter!=ufGlobal) { UMS_FilmSetGlobalFilter(filter); }
+    slot=1;
+    while (slot<=16) {
+        if ((mask & (1<<slot))!=0) {
+            expected+=1;
+            key="Film21_"+IntToString(slot);
+            path=UMS_LoadString(key);
+            audience=UMS_LoadInt(key+"aud");
+            viewers=PlayerGroupEmpty();
+            p=1;
+            while (p<c_maxPlayers) {
+                if ((audience & (1<<p))!=0) { PlayerGroupAdd(viewers,UMS_GetMappedPlayer(p)); }
+                p+=1;
+            }
+            id=c_cutsceneNone;
+            if (path!="") {
+                if (slot<16) { id=UMS_FilmOpen(slot,path,UMS_LoadPoint(key+"pos"),UMS_LoadReal(key+"yaw"),viewers,false); }
+                // UMS_REOPEN_OVERLAY
+            }
+            if (id!=c_cutsceneNone) {
+                opened+=1;
+                filter=UMS_LoadString(key+"filter");
+                if (filter!="") { UMS_FilmSetFilter(id,filter); }
+                bookmark=UMS_LoadString(key+"mark");
+                if (bookmark!="") { UMS_FilmGoToBookmark(id,bookmark); bookmarks+=1; }
+                else { UMS_FilmSetTime(id,UMS_LoadInt(key+"ms")); }
+                if (!UMS_LoadBool(key+"show")) { UMS_FilmShow(id,false); }
+                ufPlaying[slot]=UMS_LoadBool(key+"play");
+            }
+        }
+        slot+=1;
+    }
+    ufFocus=UMS_LoadInt("Film21Focus");
+    DataTableSetString(true,"UMS.FilmReport","Films opened   "+IntToString(opened)+" / "+IntToString(expected)+"    Bookmarks   "+IntToString(bookmarks)+"    Skipped   "+IntToString(ufOverflow));
+}
+// The loading fade should not consume the opening seconds of a restored movie.
+bool UMS_FilmResume(bool testConds,bool runActions) {
+    int i=1;
+    if (!runActions) { return true; }
+    while (i<=16) {
+        if (ufId[i]!=c_cutsceneNone) {
+            ufStart[i]=UMS_GetMissionTime();
+            if (ufPlaying[i]) { CutscenePlay(ufId[i]); }
+        }
+        i+=1;
+    }
+    // UMS_WATCH_OVERLAY
+    return true;
 }
 """
 
 def instrument(code):
     """Wrap direct custom calls, leaving library code, comments and quoted paths alone."""
-    pattern=r'\bCutscene(CreateNoPosition|CreateNew|Create|Pause|Play|SetTime|Stop)(?=\s*\()'
+    pattern=r'\bCutscene(CreateNoPosition|CreateNew|Create|Pause|Play|SetTime|Stop|Show|SetGlobalFilter|SetFilter|RemoveFilter|GoToBookmark)(?=\s*\()'
     for m in reversed(list(re.finditer(pattern,clean(code)))):
         code=code[:m.start()]+'UMS_Film'+m[1]+code[m.end():]
     return code
@@ -496,68 +802,68 @@ def local_films(root,code):
     return code,len(updates)
 
 LOCAL_FILM=r"""
-// A custom map owns this overlay and never submits Blizzard campaign statistics.
+// A dedicated watcher owns skip controls for the current overlay generation.
 trigger uwSkip;
 trigger uwWatch;
-
-// Close only the overlay created by this player.
-void UMS_FilmClose() {
-    if (uwFilmDialog>0) {
-        DialogDestroy(uwFilmDialog);
-        uwFilmDialog=0;
-    }
-    umsFilmPath="";
-    umsFilmId=c_cutsceneNone;
-}
-
-// The skip action belongs to the isolated playback trigger.
+// Skip the live campaign overlay without touching any map-space movies.
 bool UMS_FilmSkip(bool testConds,bool runActions) {
-    if (runActions && uwFilmDialog>0) {
-        CutsceneStop(umsFilmId);
-        UMS_FilmClose();
-    }
+    if (runActions && !UMS_IsLoading() && uwFilmDialog>0) { UMS_FilmRelease(16,true); }
     return true;
 }
-
-// Keep the caller blocked until playback ends or the players skip it.
+// An old watcher released by a load must not close the replacement dialog.
 bool UMS_FilmWatch(bool testConds,bool runActions) {
-    int watched=uwFilmDialog;
-    if (!runActions) { return true; }
-    TriggerSkippableBegin(PlayerGroupAll(),0,uwSkip,false,false);
-    WaitForCutsceneToEnd(umsFilmId);
+    int serial=uwFilmSerial;
+    int id=ufId[16];
+    if (!runActions || id==c_cutsceneNone) { return true; }
+    TriggerSkippableBegin(ufAudience[16],0,uwSkip,false,false);
+    WaitForCutsceneToEnd(id);
     TriggerSkippableEnd();
-    if (watched==uwFilmDialog) { UMS_FilmClose(); }
+    if (serial==uwFilmSerial && id==ufId[16]) { UMS_FilmRelease(16,false); }
     return true;
 }
-
-// Present a full-screen campaign cutscene without the campaign-only telemetry.
-void UMS_FilmCampaign(string path) {
+// Use the same full-screen HDR control on first play and after loading.
+int UMS_FilmOverlay(string path,playergroup viewers) {
     int control;
-    if (uwFilmDialog>0) { CutsceneStop(umsFilmId); UMS_FilmClose(); }
+    int id;
+    UMS_FilmRelease(16,true);
     if (uwWatch==null) {
         uwWatch=TriggerCreate("UMS_FilmWatch");
         uwSkip=TriggerCreate("UMS_FilmSkip");
     }
+    uwFilmSerial+=1;
     uwFilmDialog=DialogCreate(500,400,c_anchorCenter,0,0,true);
     DialogSetFullscreen(uwFilmDialog,true);
     DialogSetImageVisible(uwFilmDialog,false);
-    DialogSetVisible(uwFilmDialog,PlayerGroupAll(),true);
     control=DialogControlCreate(uwFilmDialog,c_triggerControlTypeCutscene);
-    DialogControlSetFullDialog(control,PlayerGroupAll(),true);
-    libNtve_gf_SetDialogItemCutscene(control,path,PlayerGroupAll());
-    libNtve_gf_SetDialogItemRenderType(control,c_triggerRenderTypeHDR,PlayerGroupAll());
-    umsFilmId=CutsceneGetTriggerControl(control);
-    umsFilmPath=path;
-    umsFilmViewers=PlayerGroupAll();
-    umsFilmPoint=null;
-    umsFilmFacing=0.0;
-    umsFilmStart=UMS_GetMissionTime();
-    umsFilmOffset=0;
-    umsFilmPlaying=true;
-    CutscenePlay(umsFilmId);
+    DialogControlSetFullDialog(control,viewers,true);
+    libNtve_gf_SetDialogItemCutscene(control,path,viewers);
+    libNtve_gf_SetDialogItemRenderType(control,c_triggerRenderTypeHDR,viewers);
+    id=CutsceneGetTriggerControl(control);
+    if (id==c_cutsceneNone) {
+        DialogDestroy(uwFilmDialog);
+        uwFilmDialog=0;
+        ufOverflow+=1;
+        return c_cutsceneNone;
+    }
+    CutscenePause(id);
+    return UMS_FilmTrack(16,id,path,null,0.0,viewers,false);
+}
+// The initial caller waits for the movie. Restoring a checkpoint never blocks the loader.
+void UMS_FilmCampaign(string path) {
+    int id=UMS_FilmOverlay(path,PlayerGroupAll());
+    if (id==c_cutsceneNone) { return; }
+    DialogSetVisible(uwFilmDialog,ufAudience[16],true);
+    UMS_FilmPlay(id);
     TriggerExecute(uwWatch,true,true);
 }
 """
+
+def film_source(campaign):
+    """Emit the full-screen player only when the map uses a campaign movie action."""
+    if not campaign: return CINEMA
+    return (CINEMA.replace('// UMS_CAMPAIGN_PLAYER',LOCAL_FILM)
+            .replace('// UMS_REOPEN_OVERLAY','else { id=UMS_FilmOverlay(path,viewers); }')
+            .replace('// UMS_WATCH_OVERLAY','if (ufId[16]!=c_cutsceneNone) { DialogSetVisible(uwFilmDialog,ufAudience[16],true); TriggerExecute(uwWatch,true,false); }'))
 
 # The native trigger still owns its wait. Only parked invocations need a frame.
 # Slot zero means an ordinary entry. A generation invalidates obsolete sleepers.
@@ -662,7 +968,7 @@ def wait_tree(body):
             children=[]
             stack[-1].append((line[:-1].strip(),children))
             stack.append(children)
-        elif re.fullmatch(r'(?:UMS_FilmCampaign\(.*\)|UMSW_EndFilm\(\));',token):
+        elif re.fullmatch(r'(?:UMS_FilmCampaign\(.*\)|UMSW_EndFilm\(.*\));',token):
             count+=1
             stack[-1].append((count,('film',line)))
         elif re.fullmatch(r'Wait\s*\(.*,\s*c_timeGame\s*\);',token):
@@ -771,11 +1077,17 @@ def render_waits(nodes,owner,trigger,fields,indent='    '):
             emit(f'    uwSlot=UMSW_Park({owner},{head},uwDelay,{trigger});')
             emit('    if (uwSlot>0) {')
             for name,array in fields: emit(f'        {array}[uwSlot]={name};')
+            if film:
+                if body[1].startswith('UMSW_EndFilm('):
+                    expr=body[1][len('UMSW_EndFilm('):-2]
+                    emit(f'        uwFilm[uwSlot]=UMS_FilmSlot({expr});')
+                else:
+                    emit('        uwFilm[uwSlot]=16;')
             emit('    }')
             if film:
                 emit('    uwGeneration=uwEpoch;')
-                if body[1]=='UMSW_EndFilm();':
-                    emit('    if (umsFilmId!=c_cutsceneNone) { WaitForCutsceneToEnd(umsFilmId); }')
+                if body[1].startswith('UMSW_EndFilm('):
+                    emit(f'    if ({expr}!=c_cutsceneNone) {{ WaitForCutsceneToEnd({expr}); }}')
                 else:
                     emit('    '+body[1])
                 emit('    if (!UMSW_EndBlock(uwSlot,uwGeneration)) { return true; }')
@@ -829,72 +1141,108 @@ def arguments(text):
     if depth: raise ValueError('unbalanced arguments')
     return values+[text[start:].strip()]
 
+# Generator budgets, not Galaxy depth limits. Stop runaway fan-out on a single trigger.
+MAX_EXPANDED_BYTES = 128 * 1024
+MAX_WORKER_BYTES = 256 * 1024
+
 def flatten_calls(body,helpers):
-    """Specialize each direct void call site into an isolated, resumable frame."""
-    locals_=[]
+    """Expand a finite call path iteratively, using a distinct frame per call site."""
+    declarations=[]
     sites=[]
-    def visit(text,stack):
-        result=[]
-        for line,token in zip(text.splitlines(),clean(text).splitlines()):
-            calls=set(re.findall(r'\b(gf_\w+)\s*\(',token)) & helpers.keys()
-            if not calls:
-                result.append(line)
+    active=set()
+    output=[]
+    cost=0
+
+    def charge(line):
+        nonlocal cost
+        cost+=len(line.encode('utf8'))+1
+        if cost>MAX_EXPANDED_BYTES:
+            raise ValueError(f'expanded body exceeds {MAX_EXPANDED_BYTES} bytes')
+
+    def emit(line):
+        charge(line)
+        output.append(line)
+
+    def lines(text):
+        return iter(zip(text.splitlines(),clean(text).splitlines()))
+
+    def specialize(name,args,destination):
+        """Evaluate input arguments once and rename locals without touching strings."""
+        kind,signature,inner=helpers[name]
+        params=arguments(signature)
+        if len(params)!=len(args) or (kind!='void' and kind not in TYPES):
+            raise ValueError('unsupported helper signature')
+        if (kind=='void')!=(destination is None):
+            raise ValueError('expected a direct call or a simple result assignment')
+        aliases={}
+        def declare(spec):
+            match=re.fullmatch(r'(\w+)\s+(\w+)',spec)
+            if not match or match[1] not in TYPES.keys()|{'playergroup'}:
+                raise ValueError('unsupported nested local or reference')
+            key='uwFrame'+str(len(sites))+'v'+str(len(aliases))
+            aliases[match[2]]=key
+            declaration=match[1]+' '+key+';'
+            charge(declaration)
+            declarations.append(declaration)
+            return key
+        for param,arg in zip(params,args):
+            emit(declare(param)+' = '+arg+';')
+        statements=[]
+        defaults={'bool':'false','int':'0','byte':'0','fixed':'0.0','string':'""',
+                  'point':'null','playergroup':'null','unit':'null','unitgroup':'null'}
+        for raw,masked in lines(inner):
+            masked=masked.strip()
+            if not masked: continue
+            if not statements and re.fullmatch(r'\w+\s+\w+;',masked) and not masked.startswith('return'):
+                typ=masked.split()[0]
+                if typ not in defaults:
+                    raise ValueError('nested local needs an explicit default')
+                emit(declare(masked[:-1])+' = '+defaults[typ]+';')
                 continue
-            call=re.fullmatch(r'\s*(gf_\w+)\s*\((.*)\);\s*',token)
-            if not call or call[1] not in helpers or len(calls)!=1:
-                raise ValueError('suspending expression')
-            name=call[1]
-            args=arguments(line[call.start(2):call.end(2)])
-            if any(set(re.findall(r'\b(gf_\w+)\s*\(',clean(arg))) & helpers.keys() for arg in args):
-                raise ValueError('suspending argument')
-            if name in stack or len(stack)>=8 or len(sites)>=64:
-                raise ValueError('recursive or oversized stack')
-            kind,signature,inner=helpers[name]
-            params=arguments(signature)
-            if kind!='void' or len(params)!=len(args):
-                raise ValueError('unsupported helper signature')
-            sites.append((name,len(stack)+1))
-            aliases={}
-            def declare(spec):
-                match=re.fullmatch(r'(\w+)\s+(\w+)',spec)
-                if not match or match[1] not in TYPES.keys()|{'playergroup'}:
-                    raise ValueError('unsupported nested local or reference')
-                key='uwFrame'+str(len(sites))+'v'+str(len(aliases))
-                aliases[match[2]]=key
-                locals_.append(match[1]+' '+key+';')
-                return key
-            for param,arg in zip(params,args):
-                result.append(declare(param)+' = '+arg+';')
-            lines=[]
-            prologue=True
-            for raw in inner.splitlines():
-                masked=clean(raw).strip()
-                if not masked: continue
-                if prologue and re.fullmatch(r'\w+\s+\w+;',masked) and not masked.startswith('return'):
-                    declare(masked[:-1])
-                    continue
-                prologue=False
-                lines.append(raw)
-            if lines and clean(lines[-1]).strip()=='return;': lines.pop()
-            text='\n'.join(lines)
-            if re.search(r'\b(?:return|TriggerExecuteWait|WaitFor\w+)\b|^\s*\w+(?:\[\d+\])?\s+\w+\s*[;=]',clean(text),re.M):
-                raise ValueError('early return or unsupported helper body')
-            for m in reversed(list(re.finditer(r'(?<!\.)\b\w+\b',clean(text)))):
-                if m[0] in aliases: text=text[:m.start()]+aliases[m[0]]+text[m.end():]
-            # Clear reused frame locals on every iteration of the parent loop.
-            for declaration in locals_:
-                typ,key=declaration[:-1].split()
-                if key in list(aliases.values())[len(params):]:
-                    if typ not in ('bool','int','byte','fixed','unit','unitgroup','point','playergroup','string'):
-                        raise ValueError('nested local needs an explicit default')
-                    default={'bool':'false','int':'0','byte':'0','fixed':'0.0','string':'""'}.get(typ,'null')
-                    result.append(key+' = '+default+';')
-            result.extend(visit(text,stack+(name,)))
-        return result
+            statements.append(raw)
+        text='\n'.join(statements)
+        for m in reversed(list(re.finditer(r'(?<!\.)\b\w+\b',clean(text)))):
+            if m[0] in aliases: text=text[:m.start()]+aliases[m[0]]+text[m.end():]
+        # A single final return is the only supported value-producing exit.
+        if destination:
+            final=re.search(r'(?m)^[ \t]*return[ \t]+[^\n;]+;[ \t]*\Z',text)
+            if not final: raise ValueError('missing final helper result')
+            text=text[:final.start()]+destination+' = '+final[0].strip()[6:].lstrip()
+        else:
+            text=re.sub(r'(?m)^[ \t]*return;[ \t]*\Z','',text)
+        if re.search(r'\b(?:return|TriggerExecuteWait|WaitFor\w+)\b|^\s*\w+(?:\[\d+\])?\s+\w+\s*[;=]',clean(text),re.M):
+            raise ValueError('early return or unsupported helper body')
+        return text
+
     pre,marker,actions=body.partition('// Actions')
     if not marker: raise ValueError('custom action section')
-    result=visit(actions,())
-    return '\n'.join(locals_)+'\n'+pre+marker+'\n'.join(result),sites
+    frames=[(None,lines(actions))]
+    while frames:
+        parent,source=frames[-1]
+        item=next(source,None)
+        if item is None:
+            frames.pop()
+            if parent: active.remove(parent)
+            continue
+        line,token=item
+        calls=set(re.findall(r'\b(gf_\w+)\s*\(',token)) & helpers.keys()
+        if not calls:
+            emit(line)
+            continue
+        match=re.fullmatch(r'\s*(?:(\w+)\s*=\s*)?(gf_\w+)\s*\((.*)\);\s*',token)
+        if not match or match[2] not in helpers or len(calls)!=1:
+            raise ValueError('suspending expression')
+        destination,name=match[1],match[2]
+        if name in active: raise ValueError('recursive call to '+name)
+        args=arguments(line[match.start(3):match.end(3)])
+        if any(set(re.findall(r'\b(gf_\w+)\s*\(',clean(arg))) & helpers.keys() for arg in args):
+            raise ValueError('suspending argument')
+        # Account for each invocation, even if a caller has no local variables.
+        charge(line)
+        active.add(name)
+        sites.append((name,len(frames)))
+        frames.append((name,lines(specialize(name,args,destination))))
+    return '\n'.join(declarations)+'\n'+pre+marker+'\n'.join(output),sites
 
 def timer_context(actions,code):
     """Save matches for a timer array as bits, never the transient event handle."""
@@ -921,7 +1269,9 @@ def wait_worker(name,body,owner,code='',film=False):
     if 'EventTimer(' in actions: actions,timer_init=timer_context(actions,code)
     if film:
         actions=instrument(actions)
-        actions=re.sub(r'(?m)^([ \t]*)WaitForCutsceneToEnd\(CutsceneLastCreated\(\)\);',r'\1UMSW_EndFilm();',actions)
+        actions=re.sub(r'(?m)^([ \t]*)WaitForCutsceneToEnd\((CutsceneLastCreated\(\)|'+PATH+r')\);',r'\1UMSW_EndFilm(\2);',actions)
+        for last in reversed(list(re.finditer(r'\bCutsceneLastCreated\(\)',clean(actions)))):
+            actions=actions[:last.start()]+'UMS_FilmLast()'+actions[last.end():]
     if re.search(r'\b(?:testConds|runActions|EventTimer|WaitFor\w+)\b',clean(actions)):
         raise ValueError('unsupported event or blocking action')
     if '// Variable Initialization' in pre:
@@ -981,7 +1331,8 @@ def wait_worker(name,body,owner,code='',film=False):
     if movies:
         condition=' || '.join('uwPc=='+str(step) for step in movies)
         lines+=['        if ('+condition+') {','            uwGeneration=uwEpoch;',
-                '            if (umsFilmId!=c_cutsceneNone) { WaitForCutsceneToEnd(umsFilmId); }',
+                '            if (UMS_FilmHandle(uwFilm[uwSlot])==c_cutsceneNone) { uwOwner[uwSlot]=0; uwOverflow+=1; return true; }',
+                '            WaitForCutsceneToEnd(UMS_FilmHandle(uwFilm[uwSlot]));',
                 '            if (!UMSW_EndBlock(uwSlot,uwGeneration)) { return true; }','        }',
                 '        else if (!UMSW_Sleep(uwSlot,uwDelay)) { return true; }']
     else:
@@ -1154,6 +1505,11 @@ void UMSW_Install() {
         lines.append(f'    uwMap[{owner}]={name}; uwLimit[{owner}]={count};')
     lines+=['}',*(value[1] for value in workers.values())]
     report='DataTableSetString(true,"UMS.WaitReport","Expanded waits    "+IntToString(uwStarted)+" / "+IntToString(uwRestored)+"     Skipped sites    '+str(skipped)+'     Issues    "+IntToString(uwOverflow));'
+    if any('uwFilm[uwSlot]' in entry[1] for entry in workers.values()):
+        lines.insert(0,'int[129] uwFilm;')
+        lines=[line.replace('    uwStep[i]=step;\n    uwDeadline[i]=GameGetMissionTime()', '    uwStep[i]=step;\n    uwFilm[i]=0;\n    uwDeadline[i]=GameGetMissionTime()')
+               .replace('            UMSW_Fields(i,k,true);','            if (uwFilm[i]>0) { UMS_SaveInt(k+"film",uwFilm[i]); }\n            UMSW_Fields(i,k,true);')
+               .replace('                UMSW_Fields(i,k,false);','                uwFilm[i]=UMS_LoadInt(k+"film");\n                UMSW_Fields(i,k,false);') for line in lines]
     return '\n'.join(lines).replace('uwStarted+=1;','uwStarted+=1;\n            '+report).replace('    return true;\n}\n\n// Use the original','    '+report+'\n    return true;\n}\n\n// Use the original')
 
 def guard_waits(root,node,body):
@@ -1206,6 +1562,7 @@ def expand_waits(root,code,cinema=False):
     nodes=dict(zip(names,order))
     helpers=helper_graph(code)
     workers={}
+    specialized=set()
     guarded=0
     skipped=0
     report=[]
@@ -1219,7 +1576,7 @@ def expand_waits(root,code,cinema=False):
         name,body=m.groups()
         count=len(re.findall(r'\bWait\s*\(',clean(body)))
         nested=set(re.findall(r'\b(gf_\w+)\s*\(',clean(body))) & helpers.keys()
-        cinema_count=len(re.findall(r'\b(?:UMS_FilmCampaign\(|WaitForCutsceneToEnd\(CutsceneLastCreated\(\)\))',clean(body))) if cinema else 0
+        cinema_count=len(re.findall(r'\b(?:UMS_FilmCampaign\(|WaitForCutsceneToEnd\((?:CutsceneLastCreated\(\)|gv_\w+[^;\n]*)\))',clean(body))) if cinema else 0
         if not count and not nested and not cinema_count: continue
         node=nodes[name]
         try:
@@ -1227,10 +1584,13 @@ def expand_waits(root,code,cinema=False):
             expanded,chain=flatten_calls(body,helpers) if nested else (body,[])
             count=len(re.findall(r'\bWait\s*\(',clean(expanded)))
             worker,num,counts=wait_worker(name,expanded,owner,code,cinema)
-            for target,depth in chain:
-                report.append(f'InlinedCall\t{depth}\t{name} -> {target}')
             if num!=count+cinema_count: raise ValueError('unmatched waits')
-        except ValueError as exc:
+            if chain and len(worker.encode('utf8'))>MAX_WORKER_BYTES:
+                raise ValueError(f'worker exceeds {MAX_WORKER_BYTES} bytes')
+            for target,depth in chain:
+                specialized.add(target)
+                report.append(f'InlinedCall\t{depth}\t{name} -> {target}')
+        except (ValueError,RecursionError) as exc:
             skipped+=count+cinema_count
             guarded_body,n=guard_waits(root,node,body) if 'LoadUMS(' not in body else (body,0)
             if n:
@@ -1252,8 +1612,26 @@ def expand_waits(root,code,cinema=False):
         workers[owner]=(name,worker,num,counts)
         if cinema_count: report.append(f'FilmContinuation\t{cinema_count}\t{name}')
         if count: report.append(f'ResumableWait\t{count}\t{name}')
+    # A retained helper definition is not a second native wait when all callers
+    # were converted. Follow the remaining entry points through the helper graph.
+    native=set()
+    if specialized:
+        remaining=clean(code)
+        for start,end,_ in reversed(patches):
+            remaining=remaining[:start]+remaining[end:]
+        definitions=r'^\w+[ \t]+gf_\w+\s*\([^;\n]*\)\s*(?:;|\{.*?^\})'
+        remaining=re.sub(definitions,'',remaining,flags=re.M|re.S)
+        native=set(re.findall(r'\b(gf_\w+)\s*\(',remaining)) & helpers.keys()
+        pending=list(native)
+        while pending:
+            targets=set(re.findall(r'\b(gf_\w+)\s*\(',clean(helpers[pending.pop()][2])))
+            extra=(targets & helpers.keys())-native
+            pending.extend(extra)
+            native.update(extra)
     for m in re.finditer(r'^\w+ (gf_\w+)\s*\([^\n]*\)\s*\{(.*?)^\}',code,re.M|re.S):
         n=len(re.findall(r'\bWait\s*\(',clean(m[2])))
+        if m[1] in specialized and m[1] not in native:
+            continue
         if n and len(re.findall(r'\b'+m[1]+r'\s*\(',clean(code)))<=2 and re.search(r'\b'+m[1]+r'\s*\([^;{}]*\);',clean(code[:m.start()])):
             report.append(f'UnusedHelper\t{n}\t{m[1]} (no direct calls)')
         elif n:
@@ -1288,6 +1666,91 @@ def prune_actions(root):
         removed=set(stale)
         root[:]=[e for e in root if e not in removed]
     return len(stale)
+
+AI_HOOKS=r"""
+int[16] uaRate;
+bool[16] uaRateKnown;
+// Only rates observed in generated actions have a trustworthy value.
+void UMSA_Rate(int p,int value) {
+    AISetAPM(p,value);
+    if (p>0 && p<c_maxPlayers) { uaRate[p]=value; uaRateKnown[p]=true; }
+}
+// A restored campaign controller must not be initialized twice by a worker.
+void UMSA_Start(int p) {
+    if (!AIIsCampaign(p)) { AICampaignStart(p); }
+}
+"""
+
+def ai_workers(runtime,adapter):
+    """Wrap AI calls only in converted action bodies, keeping the XML and export identical."""
+    if AI_WAVES not in adapter or not runtime: return runtime,adapter,0
+    hits=list(re.finditer(r'\b(AISetAPM|AICampaignStart)\s*(?=\()',clean(runtime)))
+    if not hits: return runtime,adapter,0
+    for hit in reversed(hits):
+        name='UMSA_Rate' if hit[1]=='AISetAPM' else 'UMSA_Start'
+        runtime=runtime[:hit.start()]+name+runtime[hit.end():]
+    adapter=adapter.replace('            UMSA_CaptureWaves(p,prefix);',r"""            if (uaRateKnown[p]) {
+                UMS_SaveBool(prefix+"rateSet",true);
+                UMS_SaveInt(prefix+"rate",uaRate[p]);
+            }
+            UMSA_CaptureWaves(p,prefix);""")
+    adapter=adapter.replace('                    matched+=1;',r"""                    matched+=1;
+                    uaRateKnown[p]=false;
+                    if (UMS_LoadBool(prefix+"rateSet")) { UMSA_Rate(p,UMS_LoadInt(prefix+"rate")); }""")
+    return AI_HOOKS+runtime,adapter,len(hits)
+
+def bind_attack_clocks(root,code):
+    """Replace a verified periodic wave event with a timer on the very same trigger."""
+    source=clean(code)
+    if 'AIAttackWaveSend' not in source: return code,'',''
+    helpers={m[1]:m[2] for m in re.finditer(r'^\w+ (gf_\w+)\s*\([^;\n]*\)\s*\{(.*?)^\}',source,re.M|re.S)}
+    waves={'AIAttackWaveSend'}
+    edges={n:set(re.findall(r'\b(\w+)\s*\(',body)) for n,body in helpers.items()}
+    while True:
+        extra={name for name,targets in edges.items() if targets & waves}-waves
+        if not extra: break
+        waves.update(extra)
+    calls={e.get('Id'):e for e in root.findall("Element[@Type='FunctionCall']")}
+    names=re.findall(r'^trigger\s+(gt_\w+)\s*;',source,re.M)
+    nodes=dict(zip(names,gui_order(root)))
+    pattern=r'^bool (gt_\w+)_Func\s*\(bool testConds,\s*bool runActions\)\s*\{(.*?)^\}'
+    installs=[]
+    report=[]
+    deletes=[]
+    for m in re.finditer(pattern,source,re.M|re.S):
+        name=m[1]
+        if not set(re.findall(r'\b(\w+)\s*\(',m[2])) & waves or name not in nodes: continue
+        node=nodes[name]
+        refs=node.findall('Event')
+        if len(refs)!=1 or refs[0].get('Id') not in calls: continue
+        event=calls[refs[0].get('Id')]
+        if event.find("FunctionDef[@Library='Ntve'][@Id='6D565EB4']") is None: continue
+        init=re.search(r'^void '+name+r'_Init\s*\(\)\s*\{(.*?)^\}',source,re.M|re.S)
+        if not init: continue
+        tick=re.search(r'(?m)^[ \t]*TriggerAddEventTimePeriodic\('+name+r',\s*(\d+(?:\.\d+)?),\s*c_timeGame\);[ \t]*$',init[1])
+        if not tick or float(tick[1])<=0 or 'EventTimer(' in m[2]:
+            report.append(f'NativeAttackClock\t0\t{name} (unsupported event)')
+            continue
+        period=tick[1]
+        key='WaveClock'+hashlib.sha256((name+'_'+period).encode()).hexdigest()[:14]
+        installs.append(f'    UMSA_Clock({name},"{key}",{period});')
+        deletes.append((init.start(1)+tick.start(),init.start(1)+tick.end()))
+        node.remove(refs[0])
+        report.append(f'AttackClock\t{period}\t{name}')
+    if not installs: return code,'',''.join(x+'\n' for x in report)
+    for start,end in sorted(deletes,reverse=True): code=code[:start]+code[end:]
+    runtime="""
+// A real timer owns the phase. The original handler keeps its conditions and enabled state.
+void UMSA_Clock(trigger handler,string key,fixed period) {
+    timer clock=TimerCreate();
+    TriggerAddEventTimer(handler,clock);
+    TimerStart(clock,period,true,c_timeGame);
+    UMS_RegisterTimerEx(key,clock,true,period,c_timeGame);
+}
+// Called by the one-time binding guard after load_UMS.
+void UMSA_InstallClocks() {
+"""+'\n'.join(installs)+'\n}\n'
+    return code,runtime,'\n'.join(report)+'\n'
 
 def bind_events(root,code):
     """Own only direct map custom registrations whose target and handle are stable."""
@@ -1397,14 +1860,18 @@ def expand(source,target,dialogs=(),controls=(),verify=None,keep=False,expanded=
         # Instrument the map portion, never dependency implementations.
         split=max(0,code.rfind('// Global Structures',0,re.search(init,clean(code),re.M).start()))
         code=code[:split]+instrument(code[split:])
-    cinema=cinema or bool(films) or (expanded and 'WaitForCutsceneToEnd(CutsceneLastCreated());' in code)
+    cinema=cinema or bool(films) or (expanded and bool(re.search(r'\bWaitForCutsceneToEnd\((?:CutsceneLastCreated\(\)|gv_)',clean(code))))
     adapter,review=generate(code,dialogs,controls,read(verify) if verify else None,cinema)
     if films:
-        adapter=adapter.replace(CINEMA,CINEMA+LOCAL_FILM)
+        adapter=adapter.replace(CINEMA,film_source(True))
         review+=f'TrackedPlayback\tCampaign\t{films} calls\n'
     runtime=''
     events=''
     if expanded:
+        code,clocks,clock_report=bind_attack_clocks(root,code)
+        review+=clock_report
+        if clocks:
+            adapter=clocks+adapter.replace('    umsAutoBound = true;', '    umsAutoBound = true;\n    UMSA_InstallClocks();')
         code,events,event_report=bind_events(root,code)
         review+=event_report
         if events:
@@ -1412,6 +1879,8 @@ def expand(source,target,dialogs=(),controls=(),verify=None,keep=False,expanded=
             adapter=adapter.replace('UMS_AutoRestore(); }','UMS_AutoRestore(); UMSE_IO(false); }')
         code,runtime,wait_report=expand_waits(root,code,cinema)
         review+=wait_report
+        runtime,adapter,ai_calls=ai_workers(runtime,adapter)
+        if ai_calls: review+=f'AIWorkerCalls\t{ai_calls}\tObserved startup and rate settings\n'
         if runtime:
             adapter=adapter.replace('    umsAutoBound = true;', '    umsAutoBound = true;\n    UMSW_Install();')
     trigger,load=actions[0]
@@ -1424,7 +1893,7 @@ def expand(source,target,dialogs=(),controls=(),verify=None,keep=False,expanded=
     if events: runtime=events+runtime
     if runtime:
         # Keep cinematic helpers before the workers that reference them.
-        film=(CINEMA+(LOCAL_FILM if films else "")) if cinema else ""
+        film=film_source(films) if cinema else ""
         gui=film+'\n'+runtime+'\n'+adapter.replace(film,'')
         at=re.search(r'^bool gt_\w+_Func\s*\([^;\n]*\)\s*\{',code,re.M).start()
         code=code[:at]+runtime+'\n'+code[at:]
@@ -1439,12 +1908,12 @@ def expand(source,target,dialogs=(),controls=(),verify=None,keep=False,expanded=
     if not starts: raise ValueError('Cannot find the initialization function.')
     at=starts[-1].start()
     if cinema:
-        adapter=adapter.replace(CINEMA+(LOCAL_FILM if films else ""), "")
+        adapter=adapter.replace(film_source(films), "")
         code=code[:at]+adapter+code[at:]
         # An embedded UMS library must be declared before its consumers.
         library_end=code.find('void libA55E0401_InitLib (')
         at=next(m.start() for m in starts if m.start()>library_end)
-        adapter=CINEMA+(LOCAL_FILM if films else "")
+        adapter=film_source(films)
     code=code[:at]+adapter+'\n'+code[at:]
     if expanded or films:
         review+=f'Cleanup\tDetached GUI nodes\t{prune_actions(root)}\n'

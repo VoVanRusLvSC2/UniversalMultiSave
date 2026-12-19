@@ -1,6 +1,6 @@
-# Universal Multi Save 0.20 beta
+# Universal Multi Save 0.21 beta
 
-[Инструкция на русском](docs/ru.md) · [Download 0.20](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/tag/v0.20) · [Standalone Python script](src/scenario_bind.py)
+[Инструкция на русском](docs/ru.md) · [Download 0.21](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/tag/v0.21) · [Standalone Python script](src/scenario_bind.py)
 
 Multiplayer checkpoints for StarCraft II custom maps. A single GUI action starts the shared checkpoint browser. The optional scenario adapter adds access to map-owned state.
 
@@ -18,13 +18,21 @@ Multiplayer checkpoints for StarCraft II custom maps. A single GUI action starts
 
 Players never run Python. The mod works on its own. The optional generator runs once per map revision on the author's machine.
 
-## Changes in 0.20
+## Changes in 0.21
+
+**Campaign attacks.** The mod saves two flags per unit that control wave recruitment and targeting. Expanded links supported game-time attack events to registered timers. It captures the remaining delay and period. On campaign maps it checks live wave membership, the main town and attack or defence goals. It only reapplies APM settings seen in generated actions. An ambiguous wave keeps its unit orders. UMS never calls the mission's wave sender to reconstruct a previous attack. Safe mode skips campaign startup, town changes, wave additions and target changes.
+
+**Cutscenes.** Expanded can reopen a full-screen campaign movie in its own player, track parallel scenes and rejoin a supported end-of-movie wait. Open Restore Report → World → Details for controller, wave goal and movie counts. An opened movie can still differ in timing, sound or internal events.
+
+**Nested functions.** Expanded now accepts longer direct call sequences, including simple assignments from functions with a single final return. See [the conversion rules](#how-expanded-resumes-a-trigger). Rebuild from the original map with the matching mod and script, increment the compatibility version and create a fresh checkpoint.
+
+## Multiplayer and checkpoint selection
 
 **Continue a four-player save with three people.** Leave the absent player's original slot open. The army, wallet and technology stay in that slot. Mutual allies get unit control. The default policy requests confirmation. Strict mode requires the saved participants. A computer occupying the missing seat or a vacant owner without an eligible ally makes that copy incompatible. A later checkpoint keeps the vacant seat and its original access rights.
 
 **Recover the newest compatible checkpoint.** UMS tries both banks of every connected participant. A newer copy with an incompatible team no longer blocks an older valid revision. The list previews compatible metadata. Load verifies the contents before requesting a vote. Check the stage title on the prompt and the skipped-copy count in Restore Report.
 
-**Resume more of the mission.** Expanded now recognizes nested calls to simple map helpers, timer-array matches, blocking film boundaries, live button keys and selected runtime events. Campaign maps using AICampaignStart can preserve 36 readable AI options on running computer players. See the [Russian coverage report and test procedure](docs/ru.md#что-возвращает-версия-020).
+**Resume more of the mission.** Expanded now recognizes nested calls to simple map helpers, timer-array matches, blocking film boundaries, live button keys and selected runtime events. Campaign maps using AICampaignStart can preserve 36 readable AI options on running computer players. See the [Russian coverage report and test procedure](docs/ru.md#что-возвращает-версия-021).
 
 ## Bank files
 
@@ -84,9 +92,9 @@ python .\scenario_bind.py ".\Outpost.SC2Map" --expanded --retain-ui
 
 ### How Expanded resumes a trigger
 
-The tool replaces supported GUI action lists in the copy with generated workers. It preserves the trigger events and conditions. At a game-time Wait, a worker records its location, deadline, loop counters and supported local values. A checkpoint 17 seconds into a 30-second delay has 13 seconds left. On successful restoration the old generation stops at the wait boundary. Each restored invocation re-enters its saved branch and runs the remaining delay once. Check **Restore Report → Scenario** and the TSV rows **ResumableWait** and **NativeWait**.
+The tool replaces supported GUI action lists in the copy with generated workers. It keeps the original conditions. A recognized single periodic game-time attack event is replaced by one timer subscription on the same handler. The TSV marks it as AttackClock. Real-time or ambiguous attack clocks keep their original events. At a game-time Wait, a worker records its location, deadline, loop counters and supported local values. A checkpoint 17 seconds into a 30-second delay has 13 seconds left. On successful restoration the old generation stops at the wait boundary. Each restored invocation re-enters its saved branch and runs the remaining delay once. Check **Restore Report → Scenario** and the TSV rows **ResumableWait** and **NativeWait**.
 
-Use the original to edit your mission. Always regenerate the copy and increment the map compatibility version when changing its script. A schema mismatch prevents applying old wait locations. Up to 128 simultaneous parked invocations are supported. Excess waits run normally and appear as issues. This targets standard editor-generated gt_ trigger bodies. The adapter specializes direct calls to non-recursive void gf_ helpers up to eight levels and 64 call sites per worker. It evaluates arguments once and saves live scalar fields in the worker frame. Recursion, indirect dispatch, reference parameters, early exits and unsupported local types are excluded. This is a generated continuation. The Galaxy interpreter stack is inaccessible.
+Use the original to edit your mission. Always regenerate the copy and increment the map compatibility version when changing its script. A schema mismatch prevents applying old wait locations. Up to 128 simultaneous parked invocations are supported. Excess waits run normally and appear as issues. This targets standard editor-generated gt_ trigger bodies. The adapter expands direct, non-recursive gf_ calls, including a simple result such as lv_value = gf_ReadValue(). A helper returning a value needs one final return. Each trigger gets a 128 KiB expansion budget counting call sites, generated locals and emitted statements, and a 256 KiB limit for the generated nested worker. There is no fixed eight-level cutoff. It evaluates arguments once and saves live scalar fields in the worker frame. Recursion, indirect dispatch, reference parameters, early exits and unsupported local types are excluded. This is a generated continuation. The Galaxy interpreter stack is inaccessible.
 
 A **GuardedWait** exits the old timeline at the next matched GUI wait, with no resume point. **LibraryWait** marks an imported library outside the map rewrite. **FilmContinuation** rejoins the active film before running the following action. **InlinedCall** lists specialized helpers. **BoundEvent** marks a direct custom Timer or DialogControl registration on a stable gt_ target and a global handle. The adapter replaces its own listener on reload, forwarding the current event to the original enabled endpoint. Use native handlers for code that relies on trigger identity, execution counters or several concurrent registrations at one call site. Other dynamic events remain map-owned.
 
@@ -96,11 +104,11 @@ Expanded stores a captured EventDialogControl by its bound field key. Recreate t
 
 The scanner handles map-level gv_ and gt_ declarations, nested records, fixed numeric arrays and typed dialog assignments. It refreshes handles at startup and before save and load. Inspect Supported, Partial, Unsupported and Unstable rows together with the reason column. The adapter skips known destroyed timer windows, objectives and pings. Unknown timers preserve pause only. Use UMS_RegisterTimerEx for periods. The registry allows 512 triggers, 256 shared registrations and 64 hidden dialog overlays. Array elements use individual slots. Check large maps against bank limits.
 
-Components mode instruments direct Custom Script CutsceneCreate, CutsceneCreateNew, CutsceneCreateNoPosition, Play, Pause, SetTime and Stop calls and routes recognized blocking Void campaign actions through a map-owned player without campaign statistics. One active film is tracked. Seeking uses estimated game time. Parallel scenes, bookmarks, sound, movie-specific overlays and private campaign state may need map-specific handling.
+Components mode instruments supported direct Custom Script cutscene calls. It tracks up to 15 map scenes and one full-screen campaign player, each with its audience, pause state, explicit visibility, last filter and estimated position. A named bookmark resumes at the bookmark until a numeric seek supersedes it. The player opens paused and resumes when loading finishes. The adapter does not rewind independent audio, private campaign state, or unobserved scene events. The optional generator runs before publication. Players only use the compiled map and its dependencies.
 
 For an exported script only, run **python scenario_bind.py MapScript.galaxy Scenario.galaxy**. Add the output as a map-level Custom Script definition and call UMS_BindScenario() once after load_UMS. This mode does not rewrite scene or UI actions. Use one integration method per map.
 
-[Validation report](ValidationReport.md) · [Previous release 0.19](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/tag/v0.19)
+[Validation report](ValidationReport.md) · [Previous release 0.20](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/tag/v0.20)
 
 Versions 0.16 and 0.16.1 have matching zero-prefixed tags. Original release links remain available.
 

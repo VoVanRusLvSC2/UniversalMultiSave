@@ -259,6 +259,7 @@ void libA55E0401_gf_GuiOPEN (string lp_mapId, string lp_title, int lp_version);
 void libA55E0401_gf_LoadUMS (string lp_mapId, string lp_title, int lp_version);
 void libA55E0401_gf_GuiSetSavingAllowed (bool lp_flag);
 void libA55E0401_gf_GuiSetRestoreMode (int lp_mode);
+int libA55E0401_gf_GuiGetRestoreMode ();
 void libA55E0401_gf_GuiDeleteStage (int lp_stage);
 void libA55E0401_gf_GuiDeleteMapSaves ();
 int libA55E0401_gf_GuiGetMappedPlayer (int lp_slot);
@@ -549,6 +550,8 @@ void libA55E0401_gf_GuiAppendGroup (unitgroup lp_g, int lp_cargo, int lp_bag);
 void libA55E0401_gf_GuiIndex ();
 void libA55E0401_gf_GuiUnindex ();
 string libA55E0401_gf_GuiStat (unit lp_u, int lp_prop);
+int libA55E0401_gf_GuiWaveBits (unit lp_u);
+void libA55E0401_gf_GuiWaveFlags (unit lp_u, string lp_row, int lp_field);
 void libA55E0401_gf_GuiWriteUnit (int lp_i);
 string libA55E0401_gf_GuiSite (string lp_id, int lp_owner, point lp_pos);
 void libA55E0401_gf_GuiKeepStructures (unitgroup lp_old, int lp_count);
@@ -704,6 +707,7 @@ const int c_umsSafe = 0;
 const int c_umsBalanced = 1;
 const int c_umsExtended = 2;
 void UMS_SetRestoreMode(int mode) { libA55E0401_gf_GuiSetRestoreMode(mode); }
+int UMS_GetRestoreMode() { return libA55E0401_gf_GuiGetRestoreMode(); }
 void UMS_AllowLaunch(string effectId) { libA55E0401_gf_GuiAllowLaunch(effectId); }
 void UMS_AllowProduction(string ability) { libA55E0401_gf_GuiAllowProduction(ability); }
 int UMS_GetAbilityMatches() { return libA55E0401_gf_GuiGetAbilityMatches(); }
@@ -1227,6 +1231,12 @@ void libA55E0401_gf_GuiSetRestoreMode (int lp_mode) {
         libA55E0401_gv_ums_precision = lp_mode;
     }
 
+}
+
+int libA55E0401_gf_GuiGetRestoreMode () {
+    // Automatic Variable Declarations
+    // Implementation
+    return libA55E0401_gv_ums_precision;
 }
 
 void libA55E0401_gf_GuiDeleteStage (int lp_stage) {
@@ -2144,7 +2154,7 @@ void libA55E0401_gf_GuiRegisterDialogBuilder (string lp_key, trigger lp_builder)
 void libA55E0401_gf_GuiShowDiagnostics () {
     // Automatic Variable Declarations
     // Implementation
-    libA55E0401_gf_GuiMsg(StringToText(((((((((((((((("UMS 0.20  /  " + libA55E0401_gv_ums_title) + "<n/>Active players: ") + libA55E0401_gf_GuiNum(PlayerGroupCount(libA55E0401_gv_ums_users))) + "   •   Data table: ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_tableCount)) + "   •   Skipped: ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_tableSkipped)) + "<n/>Reused: ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_reused)) + "   •   Recreated: ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_created)) + "   •   Unsupported orders: ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_skippedOrders)) + "<n/>Unbound globals, unmanaged waits and private AI may continue.<n/>") + libA55E0401_gv_ums_lastRecovery)));
+    libA55E0401_gf_GuiMsg(StringToText(((((((((((((((("UMS 0.21  /  " + libA55E0401_gv_ums_title) + "<n/>Active players: ") + libA55E0401_gf_GuiNum(PlayerGroupCount(libA55E0401_gv_ums_users))) + "   •   Data table: ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_tableCount)) + "   •   Skipped: ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_tableSkipped)) + "<n/>Reused: ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_reused)) + "   •   Recreated: ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_created)) + "   •   Unsupported orders: ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_skippedOrders)) + "<n/>Unbound globals, unmanaged waits and private AI may continue.<n/>") + libA55E0401_gv_ums_lastRecovery)));
 }
 
 void libA55E0401_gf_GuiShowRestoreReport () {
@@ -5875,6 +5885,17 @@ void libA55E0401_gf_GuiTimeIO (int lp_i, string lp_k, bool lp_save) {
         }
 
         libA55E0401_gv_ums_period[lp_i] = libA55E0401_gf_GuiF(lv_v, 5);
+        if ((((libA55E0401_gv_ums_periodic[lp_i] && (libA55E0401_gf_GuiF(lv_v, 1) <= 0.0)) && (libA55E0401_gv_ums_period[lp_i] > 0.0)) == true)) {
+            libA55E0401_gv_ums_armed[lp_i] = false;
+            TimerStart(lv_t, libA55E0401_gv_ums_period[lp_i], true, libA55E0401_gv_ums_clockType[lp_i]);
+            TimerPause(lv_t, (libA55E0401_gf_GuiI(lv_v, 2) == 1));
+            if ((((TimerIsPaused(lv_t) == (libA55E0401_gf_GuiI(lv_v, 2) == 1)) && (TimerGetDuration(lv_t) == libA55E0401_gv_ums_period[lp_i])) == true)) {
+                libA55E0401_gv_ums_timerOK = (libA55E0401_gv_ums_timerOK + 1);
+            }
+
+            return ;
+        }
+
         libA55E0401_gv_ums_armed[lp_i] = (libA55E0401_gv_ums_periodic[lp_i] && (libA55E0401_gf_GuiF(lv_v, 1) > 0.0));
         if ((libA55E0401_gf_GuiF(lv_v, 1) > 0.0)) {
             TimerStart(lv_t, libA55E0401_gf_GuiF(lv_v, 1), false, libA55E0401_gv_ums_clockType[lp_i]);
@@ -6611,7 +6632,16 @@ void libA55E0401_gf_GuiShowReport (int lp_p, bool lp_details) {
         lv_s = (lv_s + (((((("<c val=F5C96D>Missiles relaunched    " + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_launched)) + " / ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_lastFlights)) + "<n/>Decorations applied    ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_decorDone)) + "</c>"));
         lv_t = (((("Reused   " + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_reused)) + "      Recreated   ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_created)) + "      Scenario   PARTIAL");
         if ((lp_details == true)) {
-            lv_s = (((((((((((((("Observed data table entries    " + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_lastTable)) + "<n/>Unsupported entries    ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_lastSkipped)) + "<n/>Production commands issued    ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_attempted)) + "<n/>Shared slots    ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_lastShared)) + "    Copies skipped    ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_lastSkippedCopies)) + "<n/>Save    ") + FixedToString(libA55E0401_gv_ums_saveSeconds, 2)) + " s      Load    ") + FixedToString(libA55E0401_gv_ums_loadSeconds, 2)) + " s<n/>Load excludes voting time.<n/><n/>Actor messages and projectile impacts cannot be verified.<n/>Unbound globals, AI and unmanaged waits may continue.");
+            lv_s = (((((((((((((("Observed data table entries    " + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_lastTable)) + "<n/>Unsupported entries    ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_lastSkipped)) + "<n/>Production commands issued    ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_attempted)) + "<n/>Shared slots    ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_lastShared)) + "    Copies skipped    ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_lastSkippedCopies)) + "<n/>Save    ") + FixedToString(libA55E0401_gv_ums_saveSeconds, 2)) + " s      Load    ") + FixedToString(libA55E0401_gv_ums_loadSeconds, 2)) + " s<n/>Load excludes voting time.");
+            if ((DataTableValueExists(true, "UMS.AIReport") == true)) {
+                lv_s = (lv_s + ("<n/>" + DataTableGetString(true, "UMS.AIReport")));
+            }
+
+            if ((DataTableValueExists(true, "UMS.FilmReport") == true)) {
+                lv_s = (lv_s + ("<n/>" + DataTableGetString(true, "UMS.FilmReport")));
+            }
+
+            lv_s = (lv_s + "<n/>Private AI and unmanaged waits may continue.");
         }
 
     }
@@ -7901,6 +7931,49 @@ string libA55E0401_gf_GuiStat (unit lp_u, int lp_prop) {
     return (" " + libA55E0401_gf_GuiFix(UnitGetPropertyFixed(lp_u, lp_prop, true)));
 }
 
+int libA55E0401_gf_GuiWaveBits (unit lp_u) {
+    // Variable Declarations
+    int lv_flags;
+
+    // Automatic Variable Declarations
+    // Variable Initialization
+
+    // Implementation
+    lv_flags = 0;
+    if ((AIIsIgnoredByWave(lp_u) == true)) {
+        lv_flags = UMSOpBitOr(lv_flags, 1);
+    }
+
+    if ((AIIsNotUsableInWaves(lp_u) == true)) {
+        lv_flags = UMSOpBitOr(lv_flags, 2);
+    }
+
+    return lv_flags;
+}
+
+void libA55E0401_gf_GuiWaveFlags (unit lp_u, string lp_row, int lp_field) {
+    // Variable Declarations
+    int lv_flags;
+
+    // Automatic Variable Declarations
+    // Variable Initialization
+
+    // Implementation
+    if ((StringWord(lp_row, lp_field) == "")) {
+        return ;
+    }
+
+    lv_flags = libA55E0401_gf_GuiI(lp_row, lp_field);
+    if ((AIIsIgnoredByWave(lp_u) != (UMSOpBitAnd(lv_flags, 1) != 0))) {
+        AISetIgnoredByWave(lp_u, (UMSOpBitAnd(lv_flags, 1) != 0));
+    }
+
+    if ((AIIsNotUsableInWaves(lp_u) != (UMSOpBitAnd(lv_flags, 2) != 0))) {
+        AISetUnitNotUsableInWaves(lp_u, (UMSOpBitAnd(lv_flags, 2) != 0));
+    }
+
+}
+
 void libA55E0401_gf_GuiWriteUnit (int lp_i) {
     // Variable Declarations
     unit lv_u;
@@ -7936,7 +8009,7 @@ void libA55E0401_gf_GuiWriteUnit (int lp_i) {
         lv_s = (lv_s + (((" " + libA55E0401_gf_GuiNum(UnitInventoryContainer(lv_u))) + " ") + libA55E0401_gf_GuiNum(UnitInventorySlot(lv_u))));
     }
 
-    lv_s = (lv_s + ((libA55E0401_gf_GuiStat(lv_u, 2) + libA55E0401_gf_GuiStat(lv_u, 6)) + libA55E0401_gf_GuiStat(lv_u, 10)));
+    lv_s = (lv_s + ((((libA55E0401_gf_GuiStat(lv_u, 2) + libA55E0401_gf_GuiStat(lv_u, 6)) + libA55E0401_gf_GuiStat(lv_u, 10)) + " ") + libA55E0401_gf_GuiNum(libA55E0401_gf_GuiWaveBits(lv_u))));
     lv_packed = ((((lv_s + "|") + libA55E0401_gf_GuiRemember(lv_u)) + "|") + libA55E0401_gf_GuiSaveCombat(lv_u, lv_key));
     libA55E0401_gf_GuiCosts(lv_u, lv_key, true);
     libA55E0401_gf_GuiFactorySave(lv_u, lv_key);
@@ -8201,6 +8274,7 @@ void libA55E0401_gf_GuiRestoreUnit (int lp_i) {
         lv_j = 19;
     }
 
+    libA55E0401_gf_GuiWaveFlags(lv_u, lv_s, (lv_j + 3));
     if ((libA55E0401_gf_GuiF(lv_s, lv_j) > 0.0)) {
         UnitSetPropertyFixed(lv_u, c_unitPropLifeMax, libA55E0401_gf_GuiF(lv_s, lv_j));
     }

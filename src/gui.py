@@ -7,6 +7,10 @@ def convert(ns):
     defs={x.findtext('Identifier'):x for x in native.iter('Element') if x.get('Type')=='FunctionDef'}
     presets={x.findtext('Value'):x.get('Id') for x in native.iter('Element') if x.get('Type')=='PresetValue'}
     txt=Path(os.environ['NAT']).read_text('utf-8-sig')
+    # The editor exposes unit wave flags in NativeLib, with signatures in AI.galaxy.
+    ai=Path(os.environ['NATIVE']).with_name('AI.galaxy')
+    if ai.is_file():
+        txt+='\n'+ai.read_text('utf-8-sig')
     signatures={n:(r,[tuple(p.split()[:2]) for p in a.split(',') if p.strip()]) for r,n,a in re.findall(r'native\s+(\w+)\s+(\w+)\s*\(([^)]*)\)',txt)}
     constants={n:t for t,n in re.findall(r'const\s+(\w+)\s+(\w+)',txt)}
     constants.update(true='bool',false='bool',null='null')

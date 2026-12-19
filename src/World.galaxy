@@ -204,6 +204,21 @@ void ums_unindex() {
 }
 // Read the requested unit statistic.
 string ums_stat(unit u,int prop) { return " "+ums_fix(UnitGetPropertyFixed(u,prop,true)); }
+// Preserve both targeting exclusions, even on player units attacked by a wave.
+int ums_waveBits(unit u) {
+    int flags=0;
+    if (AIIsIgnoredByWave(u)) { flags=flags | 1; }
+    if (AIIsNotUsableInWaves(u)) { flags=flags | 2; }
+    return flags;
+}
+// Restore explicit false values too. Older records have no wave column.
+void ums_waveFlags(unit u,string row,int field) {
+    int flags;
+    if (StringWord(row,field)=="") { return; }
+    flags=ums_i(row,field);
+    if (AIIsIgnoredByWave(u)!=((flags & 1)!=0)) { AISetIgnoredByWave(u,(flags & 1)!=0); }
+    if (AIIsNotUsableInWaves(u)!=((flags & 2)!=0)) { AISetUnitNotUsableInWaves(u,(flags & 2)!=0); }
+}
 // Record one unit and its relationships.
 void ums_writeUnit(int i) {
     unit u=ums_ref(i);
@@ -226,7 +241,7 @@ void ums_writeUnit(int i) {
     if (UnitTestState(u,c_unitStateUnderConstruction)) { s+=" "+ums_fix(UnitGetProgressComplete(u,0)); }
     else { s+=" -1"; }
     if (bag!=null) { s+=" "+ums_num(UnitInventoryContainer(u))+" "+ums_num(UnitInventorySlot(u)); }
-    s+=ums_stat(u,2)+ums_stat(u,6)+ums_stat(u,10);
+    s+=ums_stat(u,2)+ums_stat(u,6)+ums_stat(u,10)+" "+ums_num(ums_waveBits(u));
     packed=s+"|"+ums_remember(u)+"|"+ums_saveCombat(u,key);
     ums_costs(u,key,true);
     ums_factorySave(u,key);
@@ -393,6 +408,7 @@ void ums_restoreUnit(int i) {
     UnitSetPropertyFixed(u,c_unitPropKills,ums_f(s,13));
     j=17;
     if (ums_i(s,7)>0) { j=19; }
+    ums_waveFlags(u,s,j+3);
     if (ums_f(s,j)>0.0) { UnitSetPropertyFixed(u,c_unitPropLifeMax,ums_f(s,j)); }
     if (ums_f(s,j+1)>0.0) { UnitSetPropertyFixed(u,c_unitPropEnergyMax,ums_f(s,j+1)); }
     if (ums_f(s,j+2)>0.0) { UnitSetPropertyFixed(u,c_unitPropShieldsMax,ums_f(s,j+2)); }

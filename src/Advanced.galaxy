@@ -12,6 +12,8 @@ int ums_attempted;
 void UMS_SetRestoreMode(int mode) {
     if (!ums_busy && mode>=0 && mode<=2) { ums_precision=mode; }
 }
+// Let generated map adapters respect the same safety choice as the world loader.
+int UMS_GetRestoreMode() { return ums_precision; }
 // Allow this single launch effect in Extended mode.
 void UMS_AllowLaunch(string effectId) {
     if (effectId!="") { DataTableSetBool(true,ums_sessionKey("launch"+effectId),true); }

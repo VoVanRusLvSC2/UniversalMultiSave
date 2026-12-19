@@ -166,11 +166,13 @@ const movie=execFileSync('python',['-B','-c',[
 ].join('\n'),encoding:'utf8'});
 let starts=0;
 const film={...api,PlayerGroupAll:()=>0,c_cutsceneNone:0,umsFilmId:44,
+ UMS_FilmSlot:id=>id===45?1:16,UMS_FilmHandle:slot=>slot===16?44:slot===1?45:0,
+ UMS_FilmLast:()=>film.umsFilmId,CutsceneLastCreated:()=>film.umsFilmId,
  UMS_FilmCampaign:()=>{starts++;return 'playing'},
  UMS_FilmCreateNoPosition:()=>{film.umsFilmId=45;starts++}};
 film.TriggerExecute=()=>ready.push(film.UMSW_Run1());
 vm.runInNewContext(compile(movie).replaceAll('UMS_FilmCampaign("intro");','yield UMS_FilmCampaign("intro");')
-    .replaceAll('WaitForCutsceneToEnd(umsFilmId);','yield umsFilmId;'),film);
+    .replace(/WaitForCutsceneToEnd\(([^;]+)\);/g,'yield $1;'),film);
 results.length=0;film.UMSW_Install();
 const watch=film.UMSW_Run1();
 assert.equal(watch.next().value,'playing');
@@ -186,3 +188,33 @@ assert.equal(last.next().value,45);assert(last.next().done);
 assert.equal(starts,2);
 assert.deepEqual(results,[[1,1],[2,2]]);
 console.log('PASS two film boundaries, no repeated scene start or duplicate post-film actions');
+
+// Suspend inside a value-returning call beyond the old eight-level limit.
+const deepInput=Array.from({length:16},(_,i)=>[
+    'int gf_L'+i+' (int x) {','    int v;',
+    '    v = gf_L'+(i+1)+'(x);','    return v+1;','}'].join('\n')).join('\n')+[
+    '', 'int gf_L16 (int x) {','    Wait(9.0, c_timeGame);','    return x;','}',
+    '// trigger','    int lv_x;','    // Actions','    if (!runActions) { return true; }',
+    '    lv_x = gf_L0(Arg(4,5));','    Reward(lv_x,0);','    return true;'].join('\n');
+const deep=execFileSync('python',['-B','-c',[
+    'import scenario_bind as b, sys',
+    'code=sys.stdin.read()',
+    'body,sites=b.flatten_calls(code.split("// trigger")[1],b.helper_graph(code))',
+    'worker,n,counts=b.wait_worker("gt_Demo",body,1)',
+    'print(b.frame_io({1:("gt_Demo",worker,n,counts)},0))'
+].join('\n')],{input:deepInput,encoding:'utf8'});
+const depth={...api,Arg:ctx.Arg};
+depth.TriggerExecute=()=>ready.push(depth.UMSW_Run1());
+vm.runInNewContext(compile(deep).replaceAll('yield (delay,c_timeGame)','yield delay'),depth);
+depth.UMSW_Install();results.length=0;calls=0;now=0;
+const stack=depth.UMSW_Run1();
+assert.equal(stack.next().value,9);
+now=5;
+depth.UMSW_Save(false,true);depth.UMSW_Load(false,true);depth.UMSW_Launch(false,true);
+assert(stack.next().done);
+const next=ready.shift();
+assert.equal(next.next().value,4);
+assert(next.next().done);
+assert.equal(calls,1);
+assert.deepEqual(results,[[25,0]]);
+console.log('PASS 17 nested calls restore 4/9 seconds, return the computed value and never replay the initial argument');

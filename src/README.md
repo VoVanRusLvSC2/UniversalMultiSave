@@ -1,4 +1,4 @@
-# Universal Multi Save 0.20
+# Universal Multi Save 0.21
 
 ## 01. Standalone checkpoints
 One GUI action enables world checkpoints for the active human players.
@@ -56,7 +56,13 @@ Use load_UMS once. Review skipped or partial fields in the optional adapter TSV.
 
 ## 08. World
 UMS captures supported player resources, alliances, objects and orders.
-Computer difficulty is restored where exposed. Private AI plans are unknown.
+UMS restores computer difficulty and the two wave exclusions on each unit.
+Expanded also captures active campaign AI options and supported attack timers.
+Safe leaves controller startup, wave membership and wave orders alone.
+Balanced can reattach restored units to a compatible live attack group.
+A missing group keeps its unit orders. UMS never resends an attack wave.
+See Restore Report, World, Details for wave and cinematic diagnostics.
+Private AI plans and exact movie frames are unavailable.
 The snapshot also includes selection, camera target, fog alpha and daylight.
 SetDecoration records visibility. Set scale, tint and animation after binding.
 RegisterDialog and RegisterControl accept live IDs. Pass zero before destruction.
@@ -81,7 +87,10 @@ RegisterTimerWindow uses the timer key. Use DestroyObjective for owned goals.
 Session IDs from GetObjectId survive recreation in the same game.
 Use BeforeSave and WorldRestored for private variables and cross-session links.
 The optional Python adapter runs once on a map copy, never on a client.
-Expanded can resume supported waits, including simple nested helper calls.
+Expanded resumes eligible waits inside nested direct void helper calls.
+Conversion checks generated size and rejects recursive calls.
+A campaign movie reopens in a full-screen window with its saved position.
+Always test the complete sequence, including skip and the following action.
 Check the generated report for unsupported triggers and event contexts.
 Ordinary GUI globals are separate. Optional hooks can handle private data.
 
