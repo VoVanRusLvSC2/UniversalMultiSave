@@ -92,8 +92,8 @@ def restore_components(folder, backup):
         if "triggers" not in seen or not files.get("triggers"):
             raise ValueError("Missing game trigger tree")
         if conflicts:
-            raise ValueError("Другая сборка или изменены компоненты UMS — " +
-                             ", ".join(conflicts[:4]) + ". Сохраните правки в Edit. Карта не изменена.")
+            raise ValueError("Different build or modified UMS components — " +
+                             ", ".join(conflicts[:4]) + ". Keep your changes in Edit. The map is unchanged.")
         for file, old, entry in changes:
             if old is None:
                 file.unlink()

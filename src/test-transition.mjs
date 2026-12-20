@@ -12,7 +12,7 @@ for(const saving of [true,false]){
  const trace=[],captions={};
  const api={ums_profile(){},ums_backup:false,ums_holdActive:false,ums_screen:false,ums_visible:false,ums_saving:saving,ums_loading:!saving,
   ums_users:1,ums_dialog:2,ums_progress:3,ums_shade:4,ums_bg:5,ums_loadingPanel:6,ums_heading:7,ums_status:8,ums_percent:9,ums_fill:10,
-  ums_note:11,ums_versionLabel:12,ums_stageName:13,ums_stats:14,ums_detail:15,ums_load:16,ums_mode:1,
+  ums_note:11,ums_versionLabel:12,ums_stageName:13,ums_stats:14,ums_detail:15,ums_load:16,ums_browsing:[],ums_mode:1,
   c_timeReal:1,GameIsMissionTimePaused:()=>false,GameTimeOfDayIsPaused:()=>true,AITimeIsPaused:()=>false,
   GameSetMissionTimePaused:v=>trace.push(['time',v]),GameTimeOfDayPause:()=>assert.fail('pre-paused day changed'),
   AITimePause:v=>trace.push(['ai',v]),UnitPauseAll:v=>trace.push(['units',v]),ums_maskHud:v=>trace.push(['HUD',v]),

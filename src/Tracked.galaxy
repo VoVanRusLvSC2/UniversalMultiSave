@@ -594,11 +594,39 @@ void UMSX_EndLayout() {
     }
     uxLayoutCount=0;
 }
+// Property 4 is not readable on every image, including an empty tinted panel.
+void UMSX_RememberImage(int id,playergroup pg,string value) {
+    int p=1;
+    if (id<=0 || value==null || value=="") { return; }
+    while (p<c_maxPlayers) {
+        if (PlayerGroupHasPlayer(pg,p)) {
+            DataTableSetString(true,"UMS.ui."+IntToString(id)+"."+IntToString(p)+"Image",value);
+        }
+        p+=1;
+    }
+}
+void UMSX_DialogControlSetPropertyAsString(int id,int property,playergroup pg,string value) {
+    if (id<=0) { uxSkipped+=1; return; }
+    DialogControlSetPropertyAsString(id,property,pg,value);
+    if (property==c_triggerControlPropertyImage) { UMSX_RememberImage(id,pg,value); }
+}
+void UMSX_libNtve_gf_SetDialogItemImage(int id,string value,playergroup pg) {
+    UMSX_DialogControlSetPropertyAsString(id,c_triggerControlPropertyImage,pg,value);
+}
+int UMSX_libNtve_gf_CreateDialogItemImage(int dialogId,int width,int height,int anchor,int x,int y,text tooltip,string image,int kind,bool tiled,color tint,int blend) {
+    int id=libNtve_gf_CreateDialogItemImage(dialogId,width,height,anchor,x,y,tooltip,image,kind,tiled,tint,blend);
+    UMSX_RememberImage(id,PlayerGroupAll(),image);
+    return id;
+}
 // A missing write is distinct from false, zero or an empty tooltip.
 void UMSX_State(string k,int id,int p,playergroup pg,bool save) {
     string m="UMS.ui."+IntToString(id)+"."+IntToString(p);
     if (save) {
         UMSX_Layout(k,id,p,true);
+        if (DataTableValueExists(true,m+"Image")) {
+            UMS_SaveString(k+"Image",DataTableGetString(true,m+"Image"));
+        }
+        else if (DialogControlGetType(id)==c_triggerControlTypeImage) { uxUnknown+=1; }
         if (DataTableValueExists(true,m+"V")) {
             UMS_SaveBool(k+"HasV",true);
             UMS_SaveBool(k+"V",DataTableGetBool(true,m+"V"));
@@ -627,6 +655,9 @@ void UMSX_State(string k,int id,int p,playergroup pg,bool save) {
         else { uxUnknown+=1; }
     }
     else {
+        if (UMS_LoadString(k+"Image")!="") {
+            UMSX_DialogControlSetPropertyAsString(id,c_triggerControlPropertyImage,pg,UMS_LoadString(k+"Image"));
+        }
         if (UMS_LoadBool(k+"HasV")) { UMSX_DialogControlSetVisible(id,pg,UMS_LoadBool(k+"V")); }
         if (UMS_LoadBool(k+"HasE")) { UMSX_DialogControlSetEnabled(id,pg,UMS_LoadBool(k+"E")); }
         if (UMS_LoadBool(k+"HasW")) { UMSX_DialogControlSetSize(id,pg,UMS_LoadInt(k+"W"),UMS_LoadInt(k+"H")); }

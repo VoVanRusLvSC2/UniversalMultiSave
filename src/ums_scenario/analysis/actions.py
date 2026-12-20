@@ -6,6 +6,42 @@ import zlib
 from ..source import clean
 
 ACTION_IDS = {
+    "CameraApplyInfo": "A1037B3E",
+    "CameraPan": "DC635AEF",
+    "CatalogFieldValueModify": "56331453",
+    "CatalogFieldValueSet": "03D7A0F2",
+    "CatalogReferenceModify": "CC1B23D8",
+    "CatalogReferenceSet": "02E83924",
+    "DialogControlCreateFromTemplate": "5C08CD1C",
+    "DialogControlHookup": "397B15D6",
+    "DialogControlHookupStandard": "CC29332F",
+    "DialogControlSetPropertyAsColor": "BB078836",
+    "DialogControlSetPropertyAsText": "6D32EA83",
+    "GamePauseAllCharges": "38D102EB",
+    "GamePauseAllCooldowns": "344B7296",
+    "GameSetLighting": "BB08B228",
+    "RegionPlayableMapSet": "9AD8B4CA",
+    "SoundChannelPause": "43EB1F65",
+    "SoundPause": "9BA6D89A",
+    "SoundPlayForPlayer": "651D9322",
+    "SoundtrackPause": "5A41C578",
+    "SoundtrackPlay": "9D67F076",
+    "SoundtrackStop": "BF972A93",
+    "SoundtrackStopCurrent": "29E51225",
+    "TransmissionSendForPlayerSelect": "00B542C6",
+    "TriggerStop": "698FE891",
+    "UIDisplayMessage": "0366EE04",
+    "BoardCreate": "503B2E7F",
+    "BoardDestroy": "00000448",
+    "BoardShowAll": "00000449",
+    "BoardSetAnchor": "49934F8F",
+    "BoardItemSetText": "00000457",
+    "BoardItemSetTextColor": "00000458",
+    "BoardItemSetIcon": "00000460",
+    "BoardItemSetFontSize": "23BAB430",
+    "DialogControlSetPropertyAsString": "532D2F6A",
+    "libNtve_gf_SetDialogItemImage": "D5F9189A",
+    "libNtve_gf_CreateDialogItemImage": "CFF28424",
     "DialogControlSetVisible": "E37ACA0E",
     "DialogControlSetEnabled": "CF9D5789",
     "DialogControlSetPosition": "A2C9BF0F",
@@ -95,3 +131,46 @@ def action_report(source):
         f"ActionSite\t{count}\t{name}\tSource sites before expansion\n"
         for name, count in sorted(counts.items())
     )
+
+
+def call_audit(sources, generated):
+    """Report source sites separately from residual raw calls after rewriting.
+
+    A call in a helper may be expanded into several state-machine branches.
+    Never equate the number of generated sites with successful restoration.
+    """
+    from .call_graph import functions, suspending
+    from .dependencies import library_helpers
+
+    parsed = [(path, fn) for path, code in sources.items() for fn in functions(code)]
+    local = {fn.name for _, fn in parsed}
+    waits = suspending([fn for _, fn in parsed])
+    libraries = library_helpers()
+    rows = []
+    for path, fn in parsed:
+        for name, line in fn.calls:
+            if name in local:
+                kind = "MapFunction"
+            elif name in ACTION_IDS:
+                kind = "AdapterTarget"
+            elif name in libraries:
+                kind = "Dependency"
+            else:
+                kind = "DirectCall"
+            if name in waits or (name, line) in fn.waits:
+                kind += " / may suspend"
+            if name.startswith("DialogControlGetPropertyAs"):
+                kind += " / check property availability"
+            rows.append(f"GalaxyCall\t{path}:{line}\t{fn.name} -> {name}\t{kind}\n")
+    for path, code in generated.items():
+        masked = clean(code)
+        # A full Galaxy parse is unnecessary for files without raw targets.
+        if not re.search(r"\b(?:" + "|".join(ACTION_IDS) + r")\s*\(", masked):
+            continue
+        for fn in functions(code):
+            if fn.name.startswith(("UMSX_", "libA55E0401_")):
+                continue
+            for name, line in fn.calls:
+                if name in ACTION_IDS:
+                    rows.append(f"AdapterBypass\t{path}:{line}\t{fn.name} -> {name}\tRaw call remains in generated Galaxy, review manually\n")
+    return "".join(rows)

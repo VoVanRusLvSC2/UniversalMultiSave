@@ -10,7 +10,7 @@ const bank={},results={};
 const word=(s,i)=>s.split(' ')[i-1]??'';
 const api={c_maxPlayers:5,ums_dest:[0,1,2,3,4],ums_controlsApplied:0,ums_src:bank,ums_sec:'here',
  ums_human:p=>p===1||p===4,ums_num:String,ums_bit:Number,ums_fix:String,ums_put:(k,v)=>bank[k]=v,
- ums_get:k=>bank[k],ums_int:k=>Number(bank[k]),ums_i:(s,i)=>Number(word(s,i)),ums_f:(s,i)=>Number(word(s,i)),
+ ums_get:k=>bank[k]??'',ums_int:k=>Number(bank[k]),ums_i:(s,i)=>Number(word(s,i)),ums_f:(s,i)=>Number(word(s,i)),
  StringWord:word,PlayerGroupSingle:p=>p,UMSX_BankKeyExists:(_,s,k)=>k in bank,
  UMSX_BankValueSetFromText:(_,s,k,v)=>bank[k]=v,UMSX_BankValueGetAsText:(_,s,k)=>bank[k],
  DialogControlGetType:id=>id,DialogControlIsVisible:(id,p)=>p===1,DialogControlIsEnabled:(id,p)=>p===4,
@@ -28,6 +28,7 @@ for(const [kind,property,initial] of [['Text','Text','Hero'],['String','Image','
  api['DialogControlGetPropertyAs'+kind]=(id,k,p)=>{assert.equal(k,kind);return initial};
  api['DialogControlSetPropertyAs'+kind]=(id,k,p,x)=>{assert.equal(k,kind);assert.equal(x,initial);results[id+'t'+p]=kind};
 }
+api.DialogControlGetPropertyAsString=id=>{assert.equal(id,api.c_triggerControlTypeEditBox);return 'Icon.dds'};
 api.DataTableValueExists=()=>false;
 api.IntToString=String;
 api.c_triggerControlPropertyEditText='String';
@@ -46,7 +47,7 @@ for(let n=0;n<20;n++){
 assert.equal(results['7i1'],0);
 assert.equal(results['8i4'],1);
 assert.equal(results['1t4'],'Text');
-assert.equal(results['4t1'],'String');
+assert.equal(results['4t1'],undefined);
 assert.equal(results['6t1'],'Fixed');
 assert.equal(results['9t4'],'Bool');
 api.ums_controlIO(4,'choice1',false);

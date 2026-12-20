@@ -498,40 +498,9 @@ def visual_bindings(root, code, runtime, cinema, vision=False):
 
 
 # Only rename the callee token. Arguments, comments and string offsets are preserved.
-OBSERVERS = {
-    "TriggerStop",
-    "UnitSetScale", "UnitSetHeight", "VisFillArea", "UISetMode", "PlayerSetSkin",
-    "CatalogReferenceModify",
-    "CatalogReferenceSet",
-    "CatalogFieldValueSet",
-    "CatalogFieldValueModify",
-    "DialogControlSetVisible",
-    "DialogControlSetEnabled",
-    "DialogControlSetSize",
-    "DialogControlSetPropertyAsColor",
-    "DialogControlSetPropertyAsText",
-    "DialogControlHookupStandard",
-    "DialogControlHookup",
-    "DialogControlCreateFromTemplate",
-    "UIDisplayMessage",
-    "DialogControlSetPosition",
-    "DialogControlSetPositionRelative",
-    "DialogControlSetFullDialog",
-    "CameraApplyInfo",
-    "CameraPan",
-    "SoundPause",
-    "SoundPlayForPlayer",
-    "TransmissionSendForPlayerSelect",
-    "SoundtrackPlay",
-    "SoundtrackStopCurrent",
-    "SoundtrackStop",
-    "SoundtrackPause",
-    "SoundChannelPause",
-    "GamePauseAllCharges",
-    "GamePauseAllCooldowns",
-    "RegionPlayableMapSet",
-    "GameSetLighting",
-}
+from .analysis.actions import ACTION_IDS
+
+OBSERVERS = frozenset(ACTION_IDS)
 OBS_CALL = re.compile(r"\b(" + "|".join(sorted(OBSERVERS)) + r")(?=\s*\()")
 
 

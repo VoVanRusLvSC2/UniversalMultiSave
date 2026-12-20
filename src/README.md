@@ -20,16 +20,16 @@ Expanded reads human slots in MapInfo and installs their two bank preloads.
 Не меняйте ID после подготовки. При смене ID соберите копию заново.
 Мастер UMS Setup создаёт копию карты с библиотекой и одним load_UMS.
 Если используете мастер, второй вызов добавлять не нужно.
-В F10 оставьте готовое имя или введите своё и нажмите Save checkpoint.
+В F10 оставьте готовое имя или введите своё и нажмите Save game.
 Clear bank удаляет ваши сохранения этой карты после подтверждения.
 В одиночной игре пауза начинается при открытии меню.
-В сети название вводит лидер, пока остальные игроки продолжают миссию.
+В сети сохранение или загрузку из F10 может предложить любой активный игрок. Остальным нужно подтвердить запрос за 30 секунд.
 Only active humans participate in bank copying and voting.
 
 ## 04. Save
-Open F10 and select Custom Save Settings. The leader can save a checkpoint.
+Open F10 and select Custom Save Settings. Any active player can request a checkpoint.
 Enter a save name of 1 to 32 Russian or English letters, spaces or digits.
-Save checkpoint returns to the mission. Reopen F10 to see the new row.
+Save game returns to the mission. Reopen F10 to see the new row.
 A repeated name creates a separate checkpoint. Scripted saves keep their title.
 Solo browsing holds the mission. Network browsing leaves the team playing.
 The shared pause covers the write and the confirmed restore.
@@ -54,12 +54,12 @@ UMS reuses compatible live units and matches unique initial sites across runs.
 References to dead or recreated units in private map variables can be stale.
 
 ## 07. Multiplayer
-The default vote requires a majority. A tie does not load.
+F10 saves and loads require unanimous approval. The requester accepts automatically. A decline or 30 seconds without agreement cancels the request. Scripted saves and automatic loads keep their existing rules.
 The default roster policy asks for confirmation when a player changes.
 A missing player keeps the original slot, resources and army.
 Only mutual allies in the checkpoint receive control of that army.
 The empty slot must stay free. Strict mode rejects roster changes.
-A corrupt or incompatible copy is skipped before the vote.
+A corrupt or incompatible copy is skipped before world restoration.
 Details in Restore Report show shared slots and skipped copies.
 При игре втроём оставьте четвёртый слот свободным.
 Армия и ресурсы останутся у владельца. Управление получат союзники.

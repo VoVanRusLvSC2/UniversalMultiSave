@@ -179,7 +179,7 @@ console.log('PASS post-save buff removed, caster restored, structure combat pass
 const lists={};api.uxUnknown=0;
 const list=(id,p)=>lists[id+'.'+p]??=[];
 Object.assign(api,{
- c_triggerControlTypeButton:1,c_triggerControlTypeLabel:2,c_triggerControlTypeListBox:3,c_triggerControlTypePulldown:4,
+ c_triggerControlTypeImage:5,c_triggerControlTypeButton:1,c_triggerControlTypeLabel:2,c_triggerControlTypeListBox:3,c_triggerControlTypePulldown:4,
  c_playerTypeUser:1,c_playerStatusActive:1,PlayerType:()=>1,PlayerStatus:()=>1,PlayerGroupSingle:q=>[q],
  UMS_GetMappedPlayer:p=>3-p,DialogControlGetType:()=>3,
  UMS_SaveText:api.UMS_SaveString,UMS_LoadText:api.UMS_LoadString,
@@ -415,3 +415,21 @@ api.ums_fire=()=>api.DataTableSetString(true,"UMS.Block","Missing reference");
 assert.equal(api.ums_waitReady(),false);
 assert.equal(waited,.5);
 console.log("PASS transient dispatch retries, persistent unsafe handler refused, unrelated refusal immediate");
+
+// Dynamic image writes are tracked per player, including after a control gets a new ID.
+load('Tracked','UMSX_RememberImage','UMSX_DialogControlSetPropertyAsString');
+const paints=[];
+Object.assign(api,{
+ UMS_GetMappedPlayer:p=>3-p,c_triggerControlPropertyImage:4,DialogControlGetType:()=>api.c_triggerControlTypeImage,
+ DialogControlGetPropertyAsString:()=>assert.fail('Unassigned image read'),
+ DialogControlSetPropertyAsString:(id,prop,pg,value)=>paints.push([id,prop,pg,value]),
+ PlayerGroupHasPlayer:(pg,p)=>pg.includes(p)
+});
+api.UMSX_DialogControlSetPropertyAsString(201,4,[2],'Wave.dds');
+api.UMSX_Control('Wave',201,true);
+api.UMSX_DialogControlSetPropertyAsString(201,4,[2],'Later.dds');
+paints.length=0;
+api.UMSX_Control('Wave',202,false);
+assert.deepEqual(paints,[[202,4,[1],'Wave.dds']]);
+assert.equal(registry['UMS.ui.202.1Image'],'Wave.dds');
+console.log('PASS observed image remaps to new player and handle, unset texture untouched');

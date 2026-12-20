@@ -516,6 +516,7 @@ def analyze(source, destination=None, dependencies=(), verify=None):
                     for s in (
                         "Unsupported",
                         "Unstable",
+                        "AdapterBypass",
                         "GuardedWait",
                         "NativeWait",
                         "LibraryWait",
@@ -653,6 +654,7 @@ def expand(
                 raise ValueError("Unowned script initializer can suspend: "+", ".join(sorted(unsafe_init)))
     from ums_scenario.source import campaign_includes
     external_libs = campaign_includes(root, code) if expanded else {}
+    audit_sources = {"MapScript.galaxy":code, **{p.as_posix():v for p,v in locals_.items()}} if expanded else {}
     scripts = scan_scripts(root, code, locals_) if expanded else None
     if keep:
         code = retain(root, code)
@@ -896,6 +898,9 @@ def expand(
     if expanded:
         from ums_scenario.analysis.actions import route_xml
         route_xml(root)
+        from ums_scenario.analysis.actions import call_audit
+        emitted = {"MapScript.galaxy":code, **{p.as_posix():observed_calls(instrument(v)) for p,v in locals_.items()}}
+        review += call_audit(audit_sources, emitted)
     if strict:
         blockers = [
             line
@@ -903,6 +908,7 @@ def expand(
             if line.split("\t")[0]
             in {
                 "Blocked",
+                "AdapterBypass",
                 "GuardedWait",
                 "NativeWait",
                 "LibraryWait",

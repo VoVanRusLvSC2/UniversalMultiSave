@@ -6,13 +6,29 @@ const ui=fs.readFileSync('Interface.galaxy','utf8');
 const part=(first,last)=>ui.slice(ui.indexOf(first),ui.indexOf(last,ui.indexOf(first)));
 let code=part('void ums_seedName(','void ums_draw(')+part('int ums_row(','void ums_select(')+part('void ums_installMenu(','void ums_fadeIn(')+part('bool ums_waitForManualSave(','bool ums_onLeave(');
 code=code.replace(/^(bool|void|int) (\w+)\(([^)]*)\) \{/gm,(_,type,name,args)=>'function '+name+'('+args.replace(/\w+ (\w+)/g,'$1')+') {')
-         .replace(/^    (int|string|playergroup) /gm,'    let ');
+         .replace(/^    (int|string|text|playergroup) /gm,'    let ');
 const occupied=new Set(['1:10',...Array.from({length:10},(_,i)=>'4:'+(i+1))]);
 let who=1,slot=9,click=0,request;
 let saved;
 const layer={1:true,15:false};
 let input='',paused=false;
-const api={ums_requestSerial:0,ums_waitReady:()=>true,ums_holdActive:false,ums_hold:v=>paused=v,PlayerGroupCount:()=>3,ums_users:0,
+let voting='yes', rounds=0, messages=[];
+const api={ums_ballot:false,ums_votes:[],ums_prompt:80,ums_accept:81,ums_decline:82,ums_voteHeading:83,
+ ums_question:84,ums_voteHint:85,ums_tally:86,ums_caption(){},ums_msg:s=>messages.push(s),
+ PlayerGroupHasPlayer:(_,p)=>[1,4,15].includes(p), PlayerName:p=>'P'+p,c_timeReal:1,
+ ums_preview:()=>1,ums_banks:{1:{}},ums_section:String,BankValueGetAsString:()=> 'Night',
+ Wait(dt,clock){
+   assert.equal(dt,.25);assert.equal(clock,1);assert(!paused);rounds++;
+   const owner=who, action=click;
+   function vote(p,yes){who=p;click=yes?81:82;api.ums_onClick(false,true)}
+   vote(owner,false);vote(3,true); // duplicate and nonparticipant
+   const other=[1,4,15].filter(p=>p!==owner);
+   vote(other[0],true);vote(other[0],true);
+   assert.equal(api.ums_yes,2);
+   if(voting==='preempt') api.ums_clearBrowsers();
+   if(voting==='no'||voting==='yes') vote(other[1],voting==='yes');
+   who=owner;click=action;
+ },ums_requestSerial:0,ums_waitReady:()=>true,ums_holdActive:false,ums_hold:v=>paused=v,PlayerGroupCount:()=>3,ums_users:0,
  ums_confirmClear:[],ums_draft:[],ums_clearButton:71,ums_error:'',ums_nameBox:21,UMSX_Name:()=>input.trim(),DialogControlSetEnabled(){},
  c_triggerControlPropertyEditText:21,DialogControlSetPropertyAsString:(_,prop,pg,value)=>input=value,
  ums_overlayCount:1,ums_overlays:[99],ums_masked:false,ums_overlayVisible:Array.from({length:16},()=>[]),
@@ -39,7 +55,15 @@ slot=10;api.ums_onMenu(false,true);assert(!api.ums_browsing[1]);
 slot=9;api.ums_onMenu(false,true);assert.equal(layer[1],false);assert(api.ums_browsing[1]);assert(!api.ums_browsing[15]);
 who=15;slot=10;api.ums_onMenu(false,true);assert.equal(api.catalogScans,0);click=2;api.ums_onClick(false,true);
 assert.equal(api.ums_selected[1],12);assert.equal(api.ums_selected[15],2);
-click=10;api.ums_onClick(false,true);assert.equal(saved,undefined);click=4;api.ums_onClick(false,true);assert.deepEqual(request,[2,true,15]);
+voting='no';click=10;api.ums_onClick(false,true);assert.equal(saved,undefined);assert.match(messages.pop(),/declined/);
+api.ums_onMenu(false,true);click=4;voting='timeout';rounds=0;api.ums_onClick(false,true);
+assert.equal(request,undefined);assert.equal(rounds,120);assert.match(messages.pop(),/timed out/);
+api.ums_onMenu(false,true);voting='preempt';api.ums_onClick(false,true);assert.equal(request,undefined);
+api.ums_onMenu(false,true);voting='yes';api.ums_onClick(false,true);assert.deepEqual(request,[2,false,0]);
+api.ums_onMenu(false,true);input='Nonleader';click=10;api.ums_onClick(false,true);assert.equal(saved[1],input);
+saved=undefined;api.ums_total=3;api.ums_at=i=>[0,12,8,2][i];
+who=1;slot=9;api.ums_onMenu(false,true);who=15;slot=10;api.ums_onMenu(false,true);
+
 click=1;api.ums_onClick(false,true);assert(!api.ums_browsing[15]);assert(api.ums_browsing[1]);
 who=1;click=10;assert.equal(api.ums_draft[1],'Checkpoint 13');input='';api.ums_onClick(false,true);assert.equal(saved,undefined);
 input=' Оборона ';api.ums_onClick(false,true);assert.equal(saved[0],13);assert.equal(saved[1],'Оборона');
@@ -146,3 +170,31 @@ mode='timeout';ticks=0;assert(!api.ums_waitForManualSave(1));assert.equal(ticks,
 assert.match(failed,/No safe checkpoint/);
 reason='Missing unit';ticks=0;assert(!api.ums_waitForManualSave(1));assert.equal(ticks,0);
 console.log("PASS manual save at next safe cut, menu cancellation, timeout and missing-reference refusal");
+
+// A majority is insufficient even if the initiator is not the host.
+const humans=new Set([1,4,9,15]);
+let lastVote=true,teamTicks=0;
+Object.assign(api,{
+ ums_allowed:true,ums_visible:false,ums_pending:false,ums_busy:false,ums_broken:false,
+ ums_users:humans,ums_human:p=>humans.has(p),PlayerGroupCount:g=>g.size,
+ PlayerGroupHasPlayer:(g,p)=>g.has(p),PlayerGroupAll:()=>humans,
+ ums_preview:()=>1,BankValueGetAsString:()=> 'Night',ums_msg(){},
+ Wait(){
+   teamTicks++;
+   api.ums_answer(1,true);api.ums_answer(9,true);
+   assert.equal(api.ums_yes,3);
+   if(lastVote!==null) api.ums_answer(15,lastVote);
+ }
+});
+for(const stage of [0,5]){
+ for(lastVote of [true,false,null]){
+   teamTicks=0;
+   assert.equal(api.ums_consent(4,stage,'Night'),lastVote===true);
+   assert.equal(teamTicks,lastVote===null?120:1);
+   assert(!api.ums_ballot);
+ }
+}
+humans.clear();humans.add(4);teamTicks=0;
+assert(api.ums_consent(4,0,'Solo'));assert.equal(teamTicks,0);
+assert(!bank.includes('ums_consent('));
+console.log('PASS four-player save and load require 4/4, solo bypass, scripted bank independent');

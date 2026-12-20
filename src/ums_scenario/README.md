@@ -95,3 +95,15 @@ The compiler scans reachable map scripts and indexes possible suspension paths t
 Timed waits use the selected game, real or AI clock. A simple end-relative SoundWait after SoundPlay uses a queried duration to estimate time left after a reload. The original sound is not played twice. A portrait, synchronization barrier or trigger event requires a valid target on restore. Arbitrary handle lifetimes, engine-private resources and external progress are outside this model.
 
 Run audit-actions.py on an extracted source tree, then audit-continuations.py with its output folder, a baseline audit.json and the source directory. Resolved.csv keeps editor templates and inline code separate from inferred symbols. Continuations.csv records code generation with symbolic arguments and a fixed timer example. Timed and Conditional describe generated code. Both require validation in a running map.
+
+### Auditing Galaxy calls
+
+Expanded emits one GalaxyCall row per direct call inside an indexed function. The row gives the source location, caller, callee and classification. MapFunction includes map helpers. AdapterTarget identifies a native or library action with an observer. DirectCall means the call has no dedicated observer in this registry. These are source counts, including calls inside arguments. The wizard also inserts initialization code. AdapterBypass records a raw target remaining in a generated function outside the UMS implementation. Strict mode rejects these findings. Review dynamic callbacks and external functions separately.
+
+Run `python audit_actions.py <TriggerLibs> <source.galaxy> <generated.galaxy>` from src with NATIVE pointing to NativeLib.TriggerLib. Use the directory containing natives.galaxy, AI.galaxy and NativeLib.galaxy. The checker reads supplementary declarations from natives_missing.galaxy beside NATIVE. It checks adapter signatures, GUI parameter IDs and return types, then direct call arities in each supplied script. It reports names absent from the SDK and the script, including declarations from unprovided includes. Runtime property availability, dynamic dispatch and gameplay effects still need testing.
+
+UMS Setup writes ScriptSnapshot rows for Edit and Game. To check a report, run
+```powershell
+python audit_actions.py path/to/TriggerLibs MyMap_UMS.SC2Map/MapScript.galaxy --report MyMap_UMS.tsv
+```
+For the authoring project supply the Edit script and add `--role Edit`. Use the unpacked components. The checker compares script bytes, reachable local Galaxy includes, Triggers, DocumentInfo and BankList.xml when present. It tracks external include names only. A matching report does not verify assets, external mod versions or game state.

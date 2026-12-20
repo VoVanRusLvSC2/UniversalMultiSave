@@ -126,7 +126,7 @@ void UMS_SaveReference(string key,unitref value) { UMS_SaveUnit(key,UnitRefToUni
 unitref UMS_LoadReference(string key) { return UnitRefFromUnit(UMS_LoadUnit(key)); }
 '''
     # Low-level live handle adapters are included in both the mod and standalone SC2Lib.
-    tracked=(base/'Tracked.galaxy').read_text('utf8')+'\n'+(base/'VisualState.galaxy').read_text('utf8')+'\n'+(base/'Animation.galaxy').read_text('utf8')
+    tracked=(base/'Tracked.galaxy').read_text('utf8')+'\n'+(base/'VisualState.galaxy').read_text('utf8')+'\n'+(base/'Animation.galaxy').read_text('utf8')+'\n'+(base/'Boards.galaxy').read_text('utf8')
     bridge.text+='\n'+tracked+'\n'
     # Typed internal adapters callable from the generated GUI.
     for ret,name,params in re.findall(r'^(bool|void|string|text|int) (UMSX_\w+)\(([^)]*)\) \{',tracked,re.M):
@@ -134,7 +134,7 @@ unitref UMS_LoadReference(string key) { return UnitRefFromUnit(UMS_LoadUnit(key)
     # Share the original editor's parameter definitions with our hidden native adapters.
     from ums_scenario.analysis.actions import ACTION_IDS,adapter_id
     for name,native_id in ACTION_IDS.items():
-        native_node=defs[name]
+        native_node=defs[name.removeprefix('libNtve_gf_')]
         assert native_node.get('Id')==native_id
         ident='UMSX_'+name
         f=make('FunctionDef','observe30/'+name,ident,folders['Engine bindings'])
@@ -144,6 +144,10 @@ unitref UMS_LoadReference(string key) { return UnitRefFromUnit(UMS_LoadUnit(key)
         sub(f,'FlagAction')
         sub(f,'FlagNative')
         sub(f,'FlagHidden')
+        result_type=native_node.find('ReturnType')
+        if result_type is not None:
+            from copy import deepcopy
+            f.append(deepcopy(result_type))
         for node in native_node.findall('Parameter'):
             ref(f,'Parameter','ParamDef',node.get('Id'),'Ntve')
         loc(f,'Grammar',ident+'('+', '.join('~'+native.findtext("Element[@Type='ParamDef'][@Id='"+node.get('Id')+"']/Identifier",default='arg')+'~' for node in native_node.findall('Parameter'))+')')

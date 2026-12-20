@@ -90,7 +90,7 @@ void ums_controlIO(int id,string key,bool save) {
             s="0 0 0";
             if (t==c_triggerControlTypeButton || t==c_triggerControlTypeLabel) { UMSX_BankValueSetFromText(ums_src,ums_sec,"NameUI"+k,DialogControlGetPropertyAsText(id,c_triggerControlPropertyText,p)); }
             if (t==c_triggerControlTypeEditBox) { ums_put("edit"+k,DialogControlGetPropertyAsString(id,c_triggerControlPropertyEditText,p)); }
-            if (t==c_triggerControlTypeImage) { ums_put("img"+k,DialogControlGetPropertyAsString(id,c_triggerControlPropertyImage,p)); }
+            // Image controls may be textureless. Expanded stores only observed writes.
             if (t==c_triggerControlTypeSlider || t==c_triggerControlTypeProgressBar) { s+=" "+ums_fix(DialogControlGetPropertyAsFixed(id,c_triggerControlPropertyValue,p)); }
             if (t==c_triggerControlTypeListBox || t==c_triggerControlTypePulldown) { s+=" "+ums_num(DialogControlGetSelectedItem(id,p)); }
             if (t==c_triggerControlTypeCheckBox) { s+=" "+ums_bit(DialogControlGetPropertyAsBool(id,c_triggerControlPropertyChecked,p)); }

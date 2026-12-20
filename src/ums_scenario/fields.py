@@ -94,6 +94,12 @@ def generate(
                 builders[path] = recipe
     scripts = scripts or ScriptState()
     hints = discover(code)
+    boards = {
+        shape(field) for field in re.findall(
+            r"\b(" + PATH + r")\s*=\s*(?:BoardLastCreated|BoardCreate)\s*\(", code
+        )
+    } if expanded else set()
+    track_boards = expanded and bool(boards or re.search(r"\bBoardCreate\s*\(", code))
     hints.update(scripts.hints)
     # A positive id may still name a destroyed object. Never probe such ids.
     destroyed = {
@@ -228,6 +234,8 @@ def generate(
             )
         else:
             mode, reason = "Unsupported", "No safe value decoder or live handle binding"
+        if t == "int" and shape(path) in boards:
+            mode, reason = "Partial", "Board slots and observed text, header, icon, font, color, anchor and visibility"
         if expanded and t == "timer":
             reason = (
                 "Observed start, clock and period. Unobserved timers retain pause only."
@@ -320,6 +328,8 @@ def generate(
             lines.append(
                 f'    if (UMS_LoadString("Bindings19")!="{schema}") {{ DataTableSetString(true,"UMS.FieldReport","Bindings missing or changed. Map variables untouched."); return; }}'
             )
+        if track_boards and action in ("Save", "Restore"):
+            lines.append("    UMSX_BoardIO(" + str(save).lower() + ");")
         if cinema and action in ("Save", "Restore"):
             lines.append("    UMS_Film" + action + "();")
         if ai and action in ("Save", "Restore"):
@@ -464,6 +474,11 @@ def generate(
             elif t in TYPES:
                 fn = TYPES[t]
                 stmt = f"UMS_Save{fn}(k,{v});" if save else f"{v}=UMS_Load{fn}(k);"
+                if t == "int" and shape(path) in boards:
+                    if save:
+                        stmt += f' UMS_SaveInt(k+"Board",UMSX_BoardSlot({v}));'
+                    else:
+                        stmt = f'if (UMS_LoadInt("BoardSlots")>0) {{ {v}=UMSX_BoardHandle(UMS_LoadInt(k+"Board")); }}'
             elif (
                 expanded
                 and t == "Objective"

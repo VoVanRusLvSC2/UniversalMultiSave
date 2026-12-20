@@ -13,7 +13,7 @@ for part in code.split('root=ums_panel(')[1:]:
     for typ,child in re.findall(r'DialogControlHookup\(root,c_triggerControlType(\w+),"(\w+)"\)',part):
         assert frames[name].find(f'Frame[@type="{typ}"][@name="{child}"]') is not None, (typ,child)
         refs+=1
-assert refs==32,refs
+assert refs==34,refs
 core={p.stem:ET.parse(p) for p in (layout/'StandardTemplates.SC2Layout',layout/'StandardBattlenetTemplates.SC2Layout')}
 stock=''.join(f.read_text('utf-8-sig') for f in [layout/'StandardTemplates.SC2Layout',layout/'StandardFilePanel.SC2Layout',layout.parent/'UI/GameMenuDialog.SC2Layout',layout.parent/'UI/MissionTimePanel.SC2Layout'])
 for e in xml.iter():

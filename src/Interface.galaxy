@@ -1,5 +1,5 @@
 // The hosts only route input. All frames, anchors, skins and static text live in UMS.SC2Layout.
-// F10 is a personal browser. Only a load proposal goes to the team.
+// F10 is personal until a player requests a team checkpoint or rewind.
 trigger ums_menuEvent;
 int[c_maxPlayers] ums_menuSlot;
 bool[c_maxPlayers] ums_browsing;
@@ -23,6 +23,9 @@ int ums_stageName;
 int ums_requestSerial;
 int ums_stats;
 int ums_tally;
+int ums_voteHeading;
+int ums_voteHint;
+bool ums_ballot;
 // Set localized text for the requested viewers.
 void ums_caption(int control,playergroup pg,text caption) {
     DialogControlSetPropertyAsText(control,c_triggerControlPropertyText,pg,caption);
@@ -78,6 +81,8 @@ void ums_ui() {
     ums_reportClose=DialogControlHookup(root,c_triggerControlTypeButton,"ReportClose");
     ums_prompt=ums_host(896,540,2020,true);
     root=ums_panel(ums_prompt,"Vote");
+    ums_voteHeading=DialogControlHookup(root,c_triggerControlTypeLabel,"Heading");
+    ums_voteHint=DialogControlHookup(root,c_triggerControlTypeLabel,"VoteHint");
     ums_question=DialogControlHookup(root,c_triggerControlTypeLabel,"Question");
     ums_tally=DialogControlHookup(root,c_triggerControlTypeLabel,"Count");
     ums_accept=DialogControlHookup(root,c_triggerControlTypeButton,"Accept");
@@ -269,7 +274,7 @@ void ums_select(int p,int row) {
     ums_caption(ums_stageName,pg,StringToText(title));
     ums_caption(ums_stats,pg,StringToText(stats));
     ums_caption(ums_detail,pg,StringToText(label));
-    DialogControlSetEnabled(ums_load,pg,n>0 && (ums_mode!=0 || p==ums_lead));
+    DialogControlSetEnabled(ums_load,pg,n>0 && (ums_browsing[p] || ums_mode!=0 || p==ums_lead));
 }
 // Seed the native control before reading EditText. An empty, untouched box has no property 21.
 void ums_seedName(int p) {
@@ -303,10 +308,10 @@ void ums_draw(int p) {
     if (ums_total>0) { DialogControlSelectItem(ums_list,pg,1); }
     ums_select(p,1);
     DialogControlSetVisible(ums_savingButton,pg,ums_browsing[p] || (ums_visible && ums_cancel));
-    DialogControlSetEnabled(ums_nameBox,pg,p==ums_lead && ums_allowed && (ums_browsing[p] || ums_cancel));
-    DialogControlSetEnabled(ums_savingButton,pg,p==ums_lead && ums_allowed && !ums_broken && ums_draft[p]!="");
+    DialogControlSetEnabled(ums_nameBox,pg,(ums_browsing[p] || p==ums_lead) && ums_allowed && (ums_browsing[p] || ums_cancel));
+    DialogControlSetEnabled(ums_savingButton,pg,(ums_browsing[p] || p==ums_lead) && ums_allowed && !ums_broken && ums_draft[p]!="");
     DialogControlSetPropertyAsText(ums_savingButton,c_triggerControlPropertyText,pg,UMSX_ButtonLabel("Save game"));
-    if (p!=ums_lead) { DialogControlSetPropertyAsText(ums_savingButton,c_triggerControlPropertyText,pg,UMSX_ButtonLabel("Leader only")); }
+    if (!ums_browsing[p] && p!=ums_lead) { DialogControlSetPropertyAsText(ums_savingButton,c_triggerControlPropertyText,pg,UMSX_ButtonLabel("Leader only")); }
     else if (!ums_allowed) { DialogControlSetPropertyAsText(ums_savingButton,c_triggerControlPropertyText,pg,UMSX_ButtonLabel("Disabled")); }
     DialogControlSetVisible(ums_back,pg,ums_cancel && !ums_broken);
     DialogControlSetVisible(ums_quit,pg,ums_exit || ums_broken);
@@ -367,6 +372,10 @@ void ums_closeBrowser(int p) {
 void ums_clearBrowsers() {
     int p=1;
     ums_requestSerial+=1;
+    if (ums_ballot) {
+        ums_ballot=false;
+        DialogSetVisible(ums_prompt,PlayerGroupAll(),false);
+    }
     DialogSetVisible(ums_report,PlayerGroupAll(),false);
     while (p<c_maxPlayers) { ums_closeBrowser(p); p+=1; }
 }
@@ -374,13 +383,13 @@ void ums_clearBrowsers() {
 bool ums_onMenu(bool testConds,bool runActions) {
     int p=EventPlayer();
     playergroup pg;
-    if (!runActions || !UMS_IsOpen() || ums_busy || ums_pending || ums_visible || ums_broken) { return true; }
+    if (!runActions || !UMS_IsOpen() || ums_busy || ums_pending || ums_ballot || ums_visible || ums_broken) { return true; }
     if (p<=0 || p>=c_maxPlayers || !ums_human(p)) { return true; }
     if (ums_menuSlot[p]==0 || EventGameMenuItemSelected()!=ums_menuSlot[p]) { return true; }
     pg=PlayerGroupSingle(p);
     ums_roster();
     if (ums_browsing[p]) { return true; }
-    if (p==ums_lead) { ums_requestSerial+=1; }
+    ums_requestSerial+=1;
     if (PlayerGroupCount(ums_users)==1) { ums_hold(true); }
     // Open, commit, erase and roster changes already maintain the index.
     ums_browsing[p]=true;
@@ -715,6 +724,8 @@ void ums_request(int stage,bool fromMenu,int proposer) {
         DialogControlSetEnabled(ums_decline,PlayerGroupSingle(p),ums_mode!=0 || p==ums_lead);
         p+=1;
     }
+    ums_caption(ums_voteHeading,ums_users,StringToText("Team decision"));
+    ums_caption(ums_voteHint,ums_users,StringToText("Review the mission request before accepting."));
     ums_caption(ums_tally,ums_users,StringToText("Waiting for votes"));
     ums_caption(ums_question,ums_users,question);
     DialogSetVisible(ums_dialog,ums_users,false);
@@ -746,7 +757,7 @@ bool ums_waitForManualSave(int player) {
         }
         if (tries==0) { ums_msg(StringToText("UMS: mission running. Saving at next safe moment (30 s). Reopen the save menu to cancel.<n/>"+reason)); }
         Wait(0.0625,c_timeReal);
-        if (!UMS_IsOpen() || ticket!=ums_requestSerial || ums_busy || ums_pending || ums_visible || ums_broken || !ums_allowed || player!=ums_lead || !ums_human(player)) {
+        if (!UMS_IsOpen() || ticket!=ums_requestSerial || ums_busy || ums_pending || ums_visible || ums_broken || !ums_allowed || !ums_human(player)) {
             if (UMS_IsOpen()) { ums_msg(StringToText("UMS: queued save cancelled.")); }
             return false;
         }
@@ -759,6 +770,74 @@ bool ums_waitForManualSave(int player) {
     ums_fail("No safe checkpoint in 30 s. "+reason);
     return false;
 }
+// Let scenario actions preempt a manual vote. No hold, bank write or world
+// validation occurs until every active human has consented to the same request.
+void ums_answer(int p,bool yes) {
+    if (!ums_ballot || ums_votes[p]!=0 || !PlayerGroupHasPlayer(ums_users,p) || !ums_human(p)) { return; }
+    if (yes) { ums_votes[p]=1; ums_yes+=1; }
+    else { ums_votes[p]=-1; ums_no+=1; }
+    DialogSetVisible(ums_prompt,PlayerGroupSingle(p),false);
+}
+// A new request, roster change, scripted save or map shutdown invalidates the ticket.
+bool ums_consent(int owner,int stage,string name) {
+    int p=1;
+    int tick=0;
+    int total;
+    int ticket;
+    string action="Save game";
+    string hint="The mission keeps running until everyone agrees.";
+    text question;
+    if (ums_ballot || ums_pending || ums_busy || !ums_human(owner)) { return false; }
+    ums_roster();
+    total=PlayerGroupCount(ums_users);
+    if (total<=1) { return total==1; }
+    if (stage>0) {
+        p=ums_preview(stage);
+        if (p<=0) { ums_fail("This checkpoint is no longer available."); return false; }
+        name=BankValueGetAsString(ums_banks[p],ums_section(stage),"title");
+        action="Load game";
+        hint="Loading replaces current progress for everyone.";
+    }
+    ums_clearBrowsers();
+    ticket=ums_requestSerial;
+    ums_ballot=true;
+    ums_yes=0;
+    ums_no=0;
+    question=PlayerName(owner)+StringToText(" requests a team checkpoint.");
+    if (stage>0) { question=PlayerName(owner)+StringToText(" wants to return to checkpoint "+ums_num(stage)+"."); }
+    ums_caption(ums_voteHeading,ums_users,StringToText(action));
+    ums_caption(ums_question,ums_users,question+StringToText("<n/>"+name));
+    ums_caption(ums_voteHint,ums_users,StringToText(hint));
+    p=1;
+    while (p<c_maxPlayers) {
+        ums_votes[p]=0;
+        if (ums_human(p)) {
+            DialogControlSetEnabled(ums_accept,PlayerGroupSingle(p),true);
+            DialogControlSetEnabled(ums_decline,PlayerGroupSingle(p),true);
+        }
+        p+=1;
+    }
+    ums_answer(owner,true);
+    DialogSetVisible(ums_prompt,ums_users,true);
+    DialogControlSetEnabled(ums_accept,PlayerGroupSingle(owner),false);
+    DialogControlSetEnabled(ums_decline,PlayerGroupSingle(owner),false);
+    while (tick<120 && ums_ballot && ticket==ums_requestSerial && ums_yes<total && ums_no==0) {
+        ums_caption(ums_tally,ums_users,StringToText("Approved  "+ums_num(ums_yes)+" / "+ums_num(total)+"     •     All required     •     "+ums_num(30-tick/4)+" s"));
+        Wait(0.25,c_timeReal);
+        tick+=1;
+    }
+    if (!ums_ballot || ticket!=ums_requestSerial) { return false; }
+    ums_ballot=false;
+    DialogSetVisible(ums_prompt,PlayerGroupAll(),false);
+    if (ums_no>0) { ums_msg(StringToText(action+" cancelled. A player declined.")); return false; }
+    if (ums_yes<total) { ums_msg(StringToText(action+" cancelled. Voting timed out.")); return false; }
+    p=1;
+    while (p<c_maxPlayers) {
+        if (ums_human(p)!=PlayerGroupHasPlayer(ums_users,p) || (ums_human(p) && ums_votes[p]!=1)) { return false; }
+        p+=1;
+    }
+    return UMS_IsOpen() && !ums_busy && !ums_pending && !ums_visible && !ums_broken && (stage>0 || ums_allowed);
+}
 // Dispatch menu commands after checking the caller and current state.
 bool ums_onClick(bool testConds,bool runActions) {
     int p=EventPlayer();
@@ -766,6 +845,10 @@ bool ums_onClick(bool testConds,bool runActions) {
     string name;
     int i=0;
     if (!runActions || !UMS_IsOpen() || !ums_human(p) || ums_busy) { return true; }
+    if (ums_ballot) {
+        if (c==ums_accept || c==ums_decline) { ums_answer(p,c==ums_accept); }
+        return true;
+    }
     if (ums_pending) {
         if (c==ums_accept || c==ums_decline) { ums_vote(p,c==ums_accept); }
         return true;
@@ -810,12 +893,13 @@ bool ums_onClick(bool testConds,bool runActions) {
     }
     if (c==ums_diag) { ums_tab[p]=0; ums_showReport(p,false); return true; }
     if (c==ums_nameBox || c==ums_savingButton) {
-        if (p!=ums_lead || !ums_allowed || ums_broken || (!ums_browsing[p] && !ums_cancel)) { return true; }
+        if (!ums_allowed || ums_broken || (!ums_browsing[p] && (p!=ums_lead || !ums_cancel))) { return true; }
         name=UMSX_Name(ums_nameBox,p);
         ums_draft[p]=name;
         DialogControlSetEnabled(ums_savingButton,PlayerGroupSingle(p),name!="");
         if (c==ums_nameBox || name=="") { return true; }
         if (ums_visible) { ums_visible=false; DialogSetVisible(ums_dialog,ums_users,false); }
+        if (ums_browsing[p] && !ums_consent(p,0,name)) { return true; }
         if (!ums_waitForManualSave(p)) { return true; }
         ums_catalog();
         i=ums_at(1)+1;
@@ -843,7 +927,13 @@ bool ums_onClick(bool testConds,bool runActions) {
         ums_select(p,i);
         if (EventDialogControlEventType()!=c_triggerControlEventTypeSelectionDoubleClicked) { return true; }
     }
-    if ((c==ums_list || c==ums_load) && ums_selected[p]>0) { ums_request(ums_selected[p],true,p); }
+    if ((c==ums_list || c==ums_load) && ums_selected[p]>0) {
+        i=ums_selected[p];
+        if (ums_browsing[p] && PlayerGroupCount(ums_users)>1) {
+            if (ums_consent(p,i,"")) { ums_request(i,false,0); }
+        }
+        else { ums_request(i,true,p); }
+    }
     return true;
 }
 // Refresh participant and vote state when a player leaves.

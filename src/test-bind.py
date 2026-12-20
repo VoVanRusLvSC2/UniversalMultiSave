@@ -1052,3 +1052,95 @@ worker,n,_ = wait_worker("gt_Speech",intro+'if (EventCutsceneBookmark()=="a") { 
                           'TriggerAddEventCutsceneBookmarkFired(gt_Speech,id,"a");',True)
 assert n==1 and worker.count("UMS_FilmEvent(")==1 and "uwEventCutsceneBookmark" in worker
 print("PASS blocking transmissions, selection flag, nested arguments and bookmark context")
+
+# The wave counter is ordinary board text. No mission-specific variable names.
+from ums_scenario.presentation import observed_calls
+board_src = """int gv_status;
+void Render() {
+    BoardCreate(2,2,StringToText("Status"),Color(100,100,100));
+    gv_status = BoardLastCreated();
+    BoardItemSetText(gv_status,2,c_boardRowHeader,IntToText(5));
+}"""
+bound,_ = generate(board_src,[],[],expanded=True)
+assert "UMSX_BoardSlot(gv_status)" in bound
+assert bound.index("UMSX_BoardIO(false)") < bound.index("gv_status=UMSX_BoardHandle")
+assert "UMSX_BoardIO(true)" in bound
+tracked = observed_calls(board_src)
+assert "UMSX_BoardCreate(" in tracked and "UMSX_BoardItemSetText(gv_status" in tracked
+assert observed_calls(tracked) == tracked
+assert "UMSX_BoardIO(" not in generate("int gv_plain;",[],[],expanded=True)[0]
+print("PASS board handles and replay order in Expanded")
+
+# Mixed MPQ sectors occur in packed PNGs. Raw data may start with any byte.
+from io import BytesIO
+from types import SimpleNamespace
+import struct, zlib
+from setup_ums import read_entry
+try:
+    import mpyq
+except ImportError:
+    print("SKIP MPQ sectors without optional mpyq")
+else:
+    raw = bytes(range(255,-1,-1))*2
+    tail = b"A"*512
+    compressed = bytes([2])+zlib.compress(tail)
+    data = struct.pack("<III",12,524,524+len(compressed))+raw+compressed
+    archive = SimpleNamespace(file=BytesIO(data),header=dict(offset=0,sector_size_shift=0))
+    block = SimpleNamespace(size=1024,offset=0,archived_size=len(data),flags=mpyq.MPQ_FILE_COMPRESS)
+    assert read_entry(archive,b"test",block)==raw+tail
+    archive.file = BytesIO(data[:-1])
+    try:
+        read_entry(archive,b"test",block)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Truncated MPQ entry accepted")
+    print("PASS mixed raw/compressed MPQ sectors and incomplete entry rejection")
+
+# Every adapter can be reached from nested Galaxy, library custom script and GUI XML.
+from ums_scenario.analysis.actions import ACTION_IDS, route_xml, route_libraries, adapter_id, call_audit
+for name, ident in ACTION_IDS.items():
+    statement = f'Outer({name} /* inline */ (Next())); // {name}()'
+    expected = statement.replace(name, "UMSX_"+name, 1)
+    assert observed_calls(statement) == expected
+    root = ET.fromstring(f'<TriggerData><Library Id="Mine"><Element Type="FunctionCall"><FunctionDef Library="Ntve" Id="{ident}"/><ScriptCode/></Element></Library></TriggerData>')
+    node = root.find(".//ScriptCode")
+    node.text = statement
+    body = 'void libMine_Custom() { '+statement+'\n}'
+    assert route_libraries(root,body) == body.replace(statement,expected)
+    assert node.text == expected
+    route_xml(root)
+    assert root.find(".//FunctionDef").get("Id")==adapter_id(name)
+calls={"local.galaxy":'void Helper(){ BoardDestroy(GetId()); }\nvoid Caller(){ Helper(); }'}
+audit=call_audit(calls,calls)
+assert "Caller -> Helper\tMapFunction" in audit and "Helper -> GetId" in audit
+assert "AdapterBypass\tlocal.galaxy:1" in audit
+assert "AdapterBypass" not in call_audit(calls,{"local.galaxy":observed_calls(calls["local.galaxy"])})
+print("PASS nested, embedded and XML call dispatch for",len(ACTION_IDS),"adapter names")
+
+from audit_actions import audit_calls, signatures
+sdk = signatures("native void Paint(int id, string label);")
+checked,unknown,errors = audit_calls(
+    'int Id(){return 1;} void Run(){ Paint(Id(), "a,b"); Paint(1); Other(); }',sdk)
+assert checked==3 and unknown=={"Other":1} and errors==[("Run","Paint",1,2)]
+print("PASS direct call arity checks and unresolved names")
+
+from ums_scenario.analysis.evidence import record, verify
+with TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    (root/"MapScript.galaxy").write_text('include "Sub/Helper"\n// include "ignore"')
+    (root/"Sub").mkdir()
+    (root/"Sub/Helper.galaxy").write_text('include "Nested"')
+    nested=root/"Sub/Nested.galaxy"
+    nested.write_text("void Test() {}")
+    report=root/"check.tsv"
+    report.write_text(record(root,"Game"),"utf8")
+    assert len(verify(root,report,"Game")["files"])==3
+    nested.write_text("void Test() { Wait(1,0); }")
+    try:
+        verify(root,report,"Game")
+    except ValueError as exc:
+        assert "Nested.galaxy" in str(exc)
+    else:
+        raise AssertionError("Changed nested include passed verification")
+print("PASS stale report detection for nested include")

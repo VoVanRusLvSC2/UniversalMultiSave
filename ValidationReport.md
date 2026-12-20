@@ -1,4 +1,14 @@
-# Universal Multi Save 0.34 beta verification
+# Universal Multi Save 0.37 beta verification
+
+## Editor and offline checks
+
+SC2 Editor compiled the library and a private custom map. The library comparison matched all 394 function bodies. The editor regenerated the map with all three wave header updates routed through the adapter. Talv reported zero errors and zero warnings. The layout audit checked 34 bindings and four logical viewport sizes.
+
+The local SDK index contained 3,354 declarations. All 47 adapter signatures matched. The call audit checked 6,816 direct calls in the source map, 13,808 in the game copy and 13,811 in the editor output. No unresolved names or argument count mismatches appeared in these samples. This does not measure restoration coverage.
+
+Simulations covered board rollback over 20 cycles, missing texture reads, player remapping and unanimous F10 requests. Live multiplayer, in-game wave progression and complete custom campaign playthroughs remain unverified. An older save cannot supply board cells it never recorded.
+
+## Previous checks for 0.34
 
 20 December 2026. Previous reports are archived in [0.29](docs/verification-029.md) and [0.28](docs/verification-028.md).
 
