@@ -1,5 +1,9 @@
 # Как подключить Universal Multi Save 0.37
 
+## Установка в Windows
+
+[Скачать установщик 0.37](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/download/v0.37/UMS-Installer-0.37.exe). Запустите его и откройте Universal Multi Save через меню «Пуск». В комплект входят мастер, мод, библиотека и тестовая карта. Установщик не меняет папку игры. Для запуска без установки скачайте UMS-Setup.exe.
+
 ## Что нового в 0.37
 
 [Скачать мастер для Windows и файлы выпуска](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/tag/v0.37). Соберите игровую копию заново из редактируемой карты. Встроенный код старых копий сам не обновляется.

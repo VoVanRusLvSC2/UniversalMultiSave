@@ -1,10 +1,14 @@
-# Universal Multi Save 0.37 beta
+# Universal Multi Save 0.37
 
 [Инструкция на русском](docs/ru.md) · [Public builds](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases) · [Expanded command line](src/scenario_bind.py)
 
 Multiplayer checkpoints for StarCraft II custom maps. A single GUI action starts the shared checkpoint browser. The optional scenario adapter adds access to map-owned state.
 
 [Download the mod](./UniversalMultiSave.SC2Mod) · [Test map](./UniversalMultiSave_Test.SC2Map) · [GUI library](./UniversalMultiSave.SC2Lib) · [Author guide](./src/README.md)
+
+## Windows installer
+
+[Install Universal Multi Save 0.37](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/download/v0.37/UMS-Installer-0.37.exe) for the current Windows user. Launch Universal Multi Save from Start. The installer includes the wizard, mod, library and test map. It leaves the game directory unchanged. For portable use download UMS-Setup.exe instead.
 
 ## New in 0.37
 

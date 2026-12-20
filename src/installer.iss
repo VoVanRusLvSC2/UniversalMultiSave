@@ -1,0 +1,45 @@
+#define Version "0.37"
+#ifndef WizardDir
+#define WizardDir "dist"
+#endif
+
+[Setup]
+AppId=VoVanRusLvSC2.UniversalMultiSave
+AppName=Universal Multi Save
+AppVersion={#Version}
+AppPublisher=VoVanRusLvSC2
+AppPublisherURL=https://github.com/VoVanRusLvSC2/UniversalMultiSave
+DefaultDirName={localappdata}\Programs\Universal Multi Save
+PrivilegesRequired=lowest
+DisableProgramGroupPage=yes
+DefaultGroupName=Universal Multi Save
+AllowNoIcons=yes
+WizardStyle=modern
+OutputDir=dist
+OutputBaseFilename=UMS-Installer-{#Version}
+UninstallDisplayIcon={app}\UMS-Setup.exe
+Compression=lzma2
+SolidCompression=yes
+SetupLogging=no
+ArchitecturesAllowed=x64compatible
+VersionInfoVersion=0.37.0.0
+
+[Tasks]
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
+
+[Files]
+Source: "{#WizardDir}\UMS-Setup.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\docs\mpyq-license.txt"; DestDir: "{app}"
+Source: "..\README.md"; DestDir: "{app}"
+Source: "..\docs\ru.md"; DestDir: "{app}\docs"
+Source: "..\UniversalMultiSave.SC2Mod"; DestDir: "{app}"
+Source: "..\UniversalMultiSave.SC2Lib"; DestDir: "{app}"
+Source: "..\UniversalMultiSave_Test.SC2Map"; DestDir: "{app}"
+
+[Icons]
+Name: "{group}\Universal Multi Save"; Filename: "{app}\UMS-Setup.exe"
+Name: "{group}\Open installed files"; Filename: "{app}"
+Name: "{autodesktop}\Universal Multi Save"; Filename: "{app}\UMS-Setup.exe"; Tasks: desktopicon
+
+[Run]
+Filename: "{app}\UMS-Setup.exe"; Description: "Open Universal Multi Save"; Flags: postinstall nowait skipifsilent

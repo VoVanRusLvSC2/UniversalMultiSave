@@ -1,4 +1,4 @@
-# Universal Multi Save 0.37 beta verification
+# Universal Multi Save 0.37 verification
 
 ## Editor and offline checks
 
