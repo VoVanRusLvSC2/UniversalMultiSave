@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import vm from 'node:vm';
+import {compare, world} from './labs/world-sample.mjs';
 const fixture=`
     // Variable Declarations
     int lv_i;
@@ -32,12 +33,12 @@ const source=execFileSync('python',['-c',[
     'assert n==3',
     'print(b.frame_io({1:("gt_Demo",worker,n,counts)},0))'
 ].join('\n')],{input:fixture,encoding:'utf8'});
-const compile=source=>source.replace(/^(int|fixed|bool|trigger|unit|string)\[(\d+)\] (\w+);/gm,
+const compile=source=>source.replace(/^(int|fixed|bool|trigger|unit|unitgroup|playergroup|string|timer)\[(\d+)\] (\w+);/gm,
     (_,t,n,k)=>'var '+k+'=Array('+n+').fill(0);')
     .replace(/^(bool|void|int|string) (\w+)\(([^)]*)\) \{/gm,(_,t,n,p)=>
         'function'+(/UMSW_(Sleep|Run)/.test(n)?'*':'')+' '+n+'('+p.replace(/\w+ (\w+)/g,'$1')+') {')
-    .replace(/^(\s*)(int|fixed|bool|string|trigger|unit) (\w+);/gm,'$1var $3=0;')
-    .replace(/^(\s*)(int|fixed|bool|string|trigger|unit) (\w+)=/gm,'$1var $3=')
+    .replace(/^(\s*)(int|fixed|bool|string|trigger|unit|timer) (\w+);/gm,'$1var $3=0;')
+    .replace(/^(\s*)(int|fixed|bool|string|trigger|unit|timer) (\w+)=/gm,'$1var $3=')
     .replaceAll('!UMSW_Sleep(uwSlot,uwDelay)','!(yield* UMSW_Sleep(uwSlot,uwDelay))')
     .replace(/\bWait\(/g,'yield (');
 let now=0,who=1;
@@ -45,13 +46,13 @@ const bank={},results=[],ready=[];
 const api={UMSX_Held:()=>false,UMSX_Bind(){},
  gt_Demo:1,c_timeGame:0,c_timeReal:0,GameGetMissionTime:()=>now,
  TriggerActiveCount:()=>1,TriggerCreate:x=>x,DataTableSetString(){},
- UMS_OnBeforeSave(){},UMS_OnWorldRestored(){},UMS_OnLoaded(){},
+ UMS_OnBeforeLoad(){},UMS_OnBeforeSave(){},UMS_OnWorldRestored(){},UMS_OnLoaded(){},
  TriggerExecute(){ready.push(api.UMSW_Run1())},EventPlayer:()=>who,
  IntToString:String,UMS_GetMappedPlayer:p=>p===2?4:p,
  UMS_IsSaving:()=>false,UMS_IsLoading:()=>false,
  Reward:(p,i)=>results.push([p,i]),choose:true
 };
-for(const t of ['Int','Real','String']){
+for(const t of ['Int','Real','String','Bool']){
  api['UMS_Save'+t]=(k,v)=>bank[k]=v;
  api['UMS_Load'+t]=k=>bank[k]??0;
 }
@@ -230,3 +231,315 @@ assert(next.next().done);
 assert.equal(calls,1);
 assert.deepEqual(results,[[25,0]]);
 console.log('PASS 17 nested calls restore 4/9 seconds, return the computed value and never replay the initial argument');
+
+// Exercise one source site with a full pool of independently suspended calls.
+let active=512,blocked="";
+let stopped=0,beforeLoad;
+const queue=[],pool={...api,TriggerActiveCount:()=>active,
+    UMS_OnBeforeLoad:t=>beforeLoad=t,
+    TriggerStop:t=>{assert.equal(t,1);active=0;stopped++},TriggerGetFunction:()=>"gt_Demo",
+    DataTableSetString:(_,k,v)=>{if(k==="UMS.Block") blocked=v},
+    TriggerExecute:()=>{active++;queue.push(pool.UMSW_Run1())},choose:true,Reward(){}};
+vm.runInNewContext(compile(source).replaceAll("yield (remaining,c_timeGame)","yield remaining"),pool);
+pool.uwMap.fill(null); // Galaxy initializes unused trigger handles to null.
+pool.UMSW_Install();
+now=0;
+const original=Array.from({length:512},()=>pool.UMSW_Run1());
+for(const worker of original) assert.equal(worker.next().value,30);
+now=13;
+assert(pool.UMSW_CheckActive(false,true));
+assert(pool.UMSW_Save(false,true));
+assert.equal(bank.UW18Count,512);
+assert.equal(new Set(original.map((_,i)=>bank["UW18_"+(i+1)+"_id"])).size,512);
+for(const [k,v] of Object.entries({UW18Schema:"bad",UW18Count:513,UWSeal:1,UW18_512_id:bank.UW18_511_id,UW18_1_id:0,UW18_512_left:-1})){
+    const old=bank[k];bank[k]=v;
+    assert.equal(pool.UMSW_Validate(false,true),false,k);
+    bank[k]=old;
+}
+active++;
+assert.equal(pool.UMSW_Park(1,1,1,1),0);
+assert.equal(pool.UMSW_CheckActive(false,true),false);
+assert.match(blocked,/gt_Demo/);
+active--;
+now=300;
+assert.equal(stopped,0);
+assert(pool[beforeLoad](false,true));
+assert.equal(active,0);
+assert(pool.UMSW_Load(false,true));
+assert(pool.UMSW_Launch(false,true));
+assert.equal(queue.length,512);
+for(const worker of original) assert(worker.next().done);
+for(const worker of queue) assert.equal(worker.next().value,17);
+assert.equal(pool.uwStarted,512);
+assert(pool.UMSW_CheckActive(false,true));
+for(let round=1;round<20;round++){
+    const stale=queue.splice(0);
+    now+=100;
+    assert.equal(active,512);
+    assert(pool.UMSW_CheckActive(false,true));
+    assert(pool[beforeLoad](false,true));
+    assert.equal(active,0);
+    assert(pool.UMSW_Load(false,true));
+    assert(pool.UMSW_Launch(false,true));
+    assert.equal(queue.length,512);
+    for(const worker of stale) assert(worker.next().done);
+    for(const worker of queue) assert.equal(worker.next().value,17);
+    assert.equal(pool.uwStarted,512);
+    assert(pool.UMSW_CheckActive(false,true));
+}
+assert.equal(stopped,20);
+const completions=[];
+pool.Reward=(p,i)=>completions.push(i);
+for(const worker of queue){
+    assert.equal(worker.next().value,30);
+    assert.equal(worker.next().value,15);
+    assert(worker.next().done);
+    active--;
+}
+assert.equal(completions.length,3*512);
+assert.equal(completions.filter(i=>i===9).length,512);
+assert(pool.UMSW_CheckActive(false,true));
+console.log("PASS 512 live frames x20 rewinds, 513 blocked, corrupt frames rejected, 512 completions");
+
+// An older live worker in slot 512 must precede the new worker in slot 1.
+pool.uwCursor=510;
+active=2;
+assert.equal(pool.UMSW_Park(1,1,6,1),511);
+assert.equal(pool.UMSW_Park(1,1,7,1),512);
+pool.uwOwner[511]=0;
+assert.equal(pool.UMSW_Park(1,1,8,1),1);
+assert(pool.UMSW_Save(false,true));
+assert.equal(bank.UW18Count,2);
+assert.equal(bank.UW18_1_left,7);
+assert.equal(bank.UW18_2_left,8);
+assert(pool.UMSW_Validate(false,true));
+console.log("PASS pre-load worker cancellation, FIFO on pool wrap and duplicate rejection");
+
+// Compile a separate local file through the same callback path as the CLI.
+const localSource=execFileSync('python',['-c',[
+    'import scenario_bind as b, sys, xml.etree.ElementTree as ET',
+    'from pathlib import Path',
+    'path=Path("LocalMission.galaxy")',
+    'files={path:sys.stdin.read()}',
+    'xml=ET.fromstring("<TriggerData><Root/></TriggerData>")',
+    '_,runtime,report=b.expand_waits(xml,"",local_files=files)',
+    'assert "CustomWait\\t2" in report and "return UMSW_Run1();" in files[path]',
+    'assert "Wait(2.0" not in files[path]',
+    'print(runtime)'
+].join('\n')],{input:`
+trigger story;
+int DelayCount(int n) { int delta = n + 1; Wait /* held */ (7.0,c_timeGame) ; return delta; }
+bool ContinueStory(bool test,bool perform) {
+    if (!perform) { return true; }
+    int amount;
+    int who;
+    who=EventPlayer ( );
+    amount=DelayCount (StartReward(who)) + 2;
+    Wait (2.0,c_timeReal) ;
+    Reward(who,amount);
+    return true;
+}
+void RegisterStory() { story=TriggerCreate("ContinueStory"); }
+`,encoding:"utf8"});
+let real=0,localStarts=0,localActive=0;
+const localQueue=[],localRewards=[];
+const local={...api,story:null,c_timeReal:1,TimerCreate:()=>1,TimerStart(){},TimerPause(){},
+    TimerGetElapsed:()=>real,TriggerActiveCount:t=>t==="story"?localActive:0,
+    TriggerStop:t=>{assert.equal(t,"story");localActive=0},
+    TriggerExecute:t=>{assert.equal(t,"story");localActive++;localQueue.push(local.UMSW_Run1())},
+    StartReward:p=>{assert.equal(p,2);localStarts++;return 17},Reward:(p,n)=>localRewards.push([p,n])};
+vm.runInNewContext(compile(localSource).replaceAll(/yield \(remaining,c_time(Game|Real)\)/g,"yield remaining"),local);
+local.uwMap.fill(null);
+local.UMSW_Install();
+local.story="story";
+who=2;now=0;localActive=1;
+let job=local.UMSW_Run1();
+assert.equal(job.next().value,7);
+function rewindJob(){
+    assert(local.UMSW_CheckActive(false,true));
+    assert(local.UMSW_Save(false,true));
+    assert(local.UMSW_Validate(false,true));
+    local.UMSW_StopWorkers(false,true);
+    now+=100;real+=50;who=9;
+    assert(local.UMSW_Load(false,true));
+    assert(local.UMSW_Launch(false,true));
+    assert(job.next().done);
+    job=localQueue.shift();
+}
+now=4;rewindJob();
+assert.equal(job.next().value,3);
+now+=3;
+assert.equal(job.next().value,2);
+real+=0.75;
+rewindJob();
+assert.equal(job.next().value,1.25);
+assert(job.next().done);
+assert.equal(localStarts,1);
+assert.deepEqual(localRewards,[[4,20]]);
+console.log("PASS local callback registered late, mixed game and real deadlines, remapped player and once-only reward");
+
+// Compare the whole reward timeline against an uninterrupted run. Galaxy owns
+// the worker, frame serialization and sample hash. The harness models the world.
+function playMission(cut) {
+    Object.assign(world,{life:40,minerals:50,upgrade:1});
+    now=0;
+    who=3;
+    const trace=[];
+    let active=1,resumed;
+    const client={...api,choose:true,TriggerActiveCount:()=>active,
+        TriggerStop(){active=0},
+        TriggerExecute(){active++;resumed=client.UMSW_Run1()},
+        Reward(p,step){
+            assert.equal(p,3);
+            if(step===-1) world.minerals+=10;
+            if(step===0) world.life-=5;
+            if(step===1) world.upgrade++;
+            if(step===9) world.minerals+=100;
+            trace.push([now,step,compare()[1],{...world}]);
+        }};
+    vm.runInNewContext(compile(source).replaceAll("yield (remaining,c_timeGame)","yield remaining"),client);
+    client.uwMap.fill(null);
+    client.UMSW_Install();
+    let worker=client.UMSW_Run1();
+    for(let delay=worker.next();!delay.done;delay=worker.next()){
+        const end=now+delay.value;
+        if(now<=cut && cut<end){
+            now=cut;
+            const checkpoint={...world};
+            assert(client.UMSW_CheckActive(false,true));
+            assert(client.UMSW_Save(false,true));
+            // Advance into the following action before returning to the cut.
+            now=end;
+            const keep=trace.length;
+            const advanced=worker.next();
+            if(advanced.done) active--;
+            assert.notDeepEqual(world,checkpoint);
+            trace.length=keep;
+            assert(client.UMSW_Validate(false,true));
+            client.UMSW_StopWorkers(false,true);
+            Object.assign(world,checkpoint);
+            now=cut;
+            assert(client.UMSW_Load(false,true));
+            assert(client.UMSW_Launch(false,true));
+            assert(worker.next().done);
+            worker=resumed;
+            assert.equal(worker.next().value,end-cut);
+        }
+        now=end;
+    }
+    return trace;
+}
+const baseline=playMission(-1);
+assert.deepEqual(baseline.map(r=>r[0]),[0,30,60,75]);
+assert.equal(new Set(baseline.map(r=>r[2])).size,4);
+// Include each boundary and the last 1/16 second before the next action.
+const ticks = 75 * 16;
+for(let tick=0;tick<ticks;tick++){
+    const cut = tick / 16;
+    assert.deepEqual(playMission(cut),baseline,"reward timeline at "+cut);
+}
+console.log("PASS uninterrupted vs restored mission at all 1200 cuts, action times and world sample hashes");
+
+// A checkpoint may only commit if every parked reference can round-trip.
+const refsSource=execFileSync("python",["-c",[
+    "from ums_scenario.compiler.frames import frame_io",
+    "print(frame_io({1:('gt_Demo','',1,dict(unit=1,unitgroup=1,playergroup=1))},0))"
+].join("\n")],{encoding:"utf8"});
+const alive={id:1},dead={id:2},units=new Map([[1,alive]]);
+const data=new Map();
+let rejection="";
+const refs={...api,c_maxPlayers:6,c_unitCountAll:0,
+    DataTableSetString:(_,key,value)=>{if(key==="UMS.Block") rejection=value},
+    PlayerGroupEmpty:()=>new Set(),PlayerGroupHasPlayer:(g,p)=>g.has(p),
+    PlayerGroupAdd:(g,p)=>g.add(p),UnitGroupCount:g=>g.length,
+    UMS_SaveUnit:(key,u)=>data.set(key,u?.id),UMS_LoadUnit:key=>units.get(data.get(key))??null,
+    UMS_SaveGroup:(key,g)=>data.set(key,g.map(u=>u.id)),
+    UMS_LoadGroup:key=>data.get(key).map(id=>units.get(id)).filter(Boolean)};
+for(const kind of ["Int","Bool"]){
+    refs["UMS_Save"+kind]=(k,v)=>data.set(kind+k,v);
+    refs["UMS_Load"+kind]=k=>data.get(kind+k);
+}
+vm.runInNewContext(compile(refsSource),refs);
+refs.uwOwner[1]=1;
+refs.uwDataunit1[1]=dead;
+refs.uwDataunitgroup1[1]=null;
+refs.uwDataplayergroup1[1]=null;
+refs.UMSW_Fields(1,"a",true);
+assert.match(rejection,/Missing wait unit/);
+refs.uwDataunit1[1]=alive;
+refs.uwDataunitgroup1[1]=[alive,dead];
+refs.UMSW_Fields(1,"a",true);
+assert.match(rejection,/Missing wait group member/);
+rejection="";
+refs.uwDataunitgroup1[1]=[alive];
+refs.UMSW_Fields(1,"a",true);
+assert.equal(rejection,"");
+refs.uwDataplayergroup1[1]=new Set([2]);
+refs.UMSW_Fields(1,"b",true);
+const replacement={id:1};
+units.set(1,replacement);
+refs.UMSW_Fields(1,"a",false);
+assert.equal(refs.uwDataunit1[1],replacement);
+assert.deepEqual(refs.uwDataunitgroup1[1],[replacement]);
+assert.equal(refs.uwDataplayergroup1[1],null);
+refs.UMSW_Fields(1,"b",false);
+assert.deepEqual([...refs.uwDataplayergroup1[1]],[4]);
+assert.equal(refs.uwOwner[1],1);
+data.set("bunitgroup1",[2]);
+refs.UMSW_Fields(1,"b",false);
+assert.equal(refs.uwOwner[1],0);
+console.log("PASS missing wait references block capture, groups remap, null stays distinct and incomplete restore fails");
+
+// The trigger factory may return a different callback on every call.
+const dynamic=execFileSync('python',['-c',[
+    'import scenario_bind as b, sys, xml.etree.ElementTree as ET',
+    'from pathlib import Path',
+    'p=Path("Dynamic.galaxy")',
+    'files={p:sys.stdin.read()}',
+    'xml=ET.fromstring("<TriggerData><Root/></TriggerData>")',
+    'code,runtime,report=b.expand_waits(xml,"",local_files=files)',
+    'assert "Blocked" in report and "UMSW_WatchCreate(Choose())" in files[p]',
+    'assert "UMSW_WatchDestroy(t)" in files[p] and "/* TriggerCreate(x) */" in files[p]',
+    'print(code+runtime)'
+].join('\n')],{input:'void Install(){ /* TriggerCreate(x) */ trigger t=TriggerCreate(Choose()); TriggerDestroy(t); }',encoding:"utf8"});
+let seq=0,running=null;
+const tracked={...api,TriggerCreate:name=>({name,id:++seq}),TriggerDestroy(){},
+    TriggerGetFunction:t=>t.name,TriggerActiveCount:t=>t===running?1:0};
+vm.runInNewContext(compile(dynamic.replace('trigger UMSW_WatchCreate','int UMSW_WatchCreate')),tracked);
+tracked.uwMap.fill(null);
+const firstDynamic=tracked.UMSW_WatchCreate("first");
+running=tracked.UMSW_WatchCreate("second");
+assert.equal(tracked.UMSW_CheckActive(false,true),false);
+tracked.UMSW_WatchDestroy(firstDynamic);
+assert.equal(tracked.UMSW_CheckActive(false,true),false);
+tracked.UMSW_WatchDestroy(running);
+assert.equal(tracked.UMSW_CheckActive(false,true),true);
+for(let i=0;i<512;i++)tracked.UMSW_WatchCreate("idle");
+assert.equal(tracked.UMSW_CheckActive(false,true),true);
+tracked.UMSW_WatchCreate("excess");
+assert.equal(tracked.UMSW_CheckActive(false,true),false);
+console.log("PASS dynamic callbacks block while active, release on destroy, fail closed on overflow");
+
+// A helper executing in the caller's thread uses a private handle only on resume.
+let activeHost=1,reason="";
+const hosts={...api,TriggerActiveCount:t=>t===1?activeHost:0,TriggerGetFunction:t=>"Host"+t,
+ UMSX_StoppedTrigger:()=>1,DataTableSetString:(_,k,v)=>{if(k==="UMS.Block")reason=v}};
+vm.runInNewContext(compile(source),hosts);
+hosts.uwMap.fill(null);
+hosts.UMSW_Install();
+hosts.uwMap[2]=2;
+hosts.uwLimit[2]=1;
+const helperSlot=hosts.UMSW_Park(2,1,3,1);
+assert(hosts.UMSW_CheckActive(false,true));
+assert.equal(hosts.uwParked[1],1);
+assert.equal(hosts.uwParked[2],0);
+assert.equal(hosts.uwOwner[helperSlot],2);
+activeHost=2;
+assert.equal(hosts.UMSW_CheckActive(false,true),false);
+assert.match(reason,/handler #1 active 2 .*frames 1/);
+hosts.UMSW_CancelStopped(false,true);
+assert.equal(hosts.uwOwner[helperSlot],0);
+activeHost=1;
+hosts.UMSW_Park(1,1,10,1);
+assert(hosts.UMSW_CheckActive(false,true));
+console.log("PASS helper counted on real host, stale frame released on stop, untracked invocation rejected");

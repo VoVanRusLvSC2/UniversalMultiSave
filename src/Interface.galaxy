@@ -20,6 +20,7 @@ int[64] ums_overlays;
 int ums_overlayCount;
 bool[c_maxPlayers][64] ums_overlayVisible;
 int ums_stageName;
+int ums_requestSerial;
 int ums_stats;
 int ums_tally;
 // Set localized text for the requested viewers.
@@ -355,6 +356,7 @@ void ums_closeBrowser(int p) {
 // Close private browsers before a shared operation.
 void ums_clearBrowsers() {
     int p=1;
+    ums_requestSerial+=1;
     DialogSetVisible(ums_report,PlayerGroupAll(),false);
     while (p<c_maxPlayers) { ums_closeBrowser(p); p+=1; }
 }
@@ -368,6 +370,7 @@ bool ums_onMenu(bool testConds,bool runActions) {
     pg=PlayerGroupSingle(p);
     ums_roster();
     if (ums_browsing[p]) { return true; }
+    if (p==ums_lead) { ums_requestSerial+=1; }
     if (PlayerGroupCount(ums_users)==1) { ums_hold(true); }
     ums_catalog();
     ums_browsing[p]=true;
@@ -442,6 +445,7 @@ bool ums_rebuild() {
     ums_buffOK=0;
     ums_extras=0;
     ums_unverified=0;
+    ums_timedEffects=0;
     ums_orders=0;
     ums_issued=0;
     ums_missing=0;
@@ -533,7 +537,12 @@ bool ums_rebuild() {
     ums_step(90,"Restoring vision and camera");
     ums_view(false);
     ums_fogIO(false);
+    DataTableSetString(true,"UMS.Block","");
     ums_fire(19);
+    if (DataTableGetString(true,"UMS.Block")!="") {
+        ums_error=DataTableGetString(true,"UMS.Block");
+        return false;
+    }
     if (!ums_reverting) {
         ums_fire(4);
     }
@@ -567,7 +576,7 @@ void ums_apply() {
     UMSX_FreeRecovery();
     ums_backup=true;
     ums_saving=true;
-    ums_sec="UMS9_Recovery";
+    ums_sec="UMS10_Recovery";
     ok=ums_capture(ums_stage,"Recovery","");
     ums_backup=false;
     ums_saving=false;
@@ -594,7 +603,7 @@ void ums_apply() {
     ok=ums_rebuild();
     if (!ok) {
         ums_reverting=true;
-        ums_sec="UMS9_Recovery";
+        ums_sec="UMS10_Recovery";
         ums_step(30,"Returning to previous world");
         ums_roster();
         if (ums_match()) { ums_commitRoute(); rescued=ums_rebuild(); }
@@ -707,6 +716,39 @@ void ums_request(int stage,bool fromMenu,int proposer) {
 void UMS_LoadStage(int stage) {
     if (stage>0) { ums_request(stage,false,0); }
 }
+// A manual request may outlive its menu. Never silently move a scripted checkpoint.
+bool ums_waitForManualSave(int player) {
+    string reason;
+    int ticket;
+    int tries=0;
+    ums_busy=true;
+    if (ums_waitReady()) { ums_busy=false; return true; }
+    ums_busy=false;
+    reason=DataTableGetString(true,"UMS.Block");
+    ums_clearBrowsers();
+    DialogSetVisible(ums_shade,PlayerGroupAll(),false);
+    ums_hold(false);
+    ticket=ums_requestSerial;
+    while (tries<480) {
+        if (StringFind(reason,"Unsafe active handler",true)!=1 && StringFind(reason,"Unsafe handler ",true)!=1 && StringFind(reason,"Active dynamic handler ",true)!=1 && StringFind(reason,"Child is not a unique managed invocation",true)!=1 && StringFind(reason,"Event already running or missing",true)!=1) {
+            ums_fail(reason);
+            return false;
+        }
+        if (tries==0) { ums_msg(StringToText("UMS: mission running. Saving at next safe moment (30 s). Reopen the save menu to cancel.<n/>"+reason)); }
+        Wait(0.0625,c_timeReal);
+        if (!UMS_IsOpen() || ticket!=ums_requestSerial || ums_busy || ums_pending || ums_visible || ums_broken || !ums_allowed || player!=ums_lead || !ums_human(player)) {
+            if (UMS_IsOpen()) { ums_msg(StringToText("UMS: queued save cancelled.")); }
+            return false;
+        }
+        DataTableSetString(true,"UMS.Block","");
+        ums_fire(23);
+        reason=DataTableGetString(true,"UMS.Block");
+        if (reason=="") { return true; }
+        tries+=1;
+    }
+    ums_fail("No safe checkpoint in 30 s. "+reason);
+    return false;
+}
 // Dispatch menu commands after checking the caller and current state.
 bool ums_onClick(bool testConds,bool runActions) {
     int p=EventPlayer();
@@ -763,10 +805,11 @@ bool ums_onClick(bool testConds,bool runActions) {
         ums_draft[p]=name;
         DialogControlSetEnabled(ums_savingButton,PlayerGroupSingle(p),name!="");
         if (c==ums_nameBox || name=="") { return true; }
+        if (ums_visible) { ums_visible=false; DialogSetVisible(ums_dialog,ums_users,false); }
+        if (!ums_waitForManualSave(p)) { return true; }
         ums_catalog();
         i=ums_at(1)+1;
-        if (i<1) { ums_fail("Checkpoint number out of range"); return true; }
-        if (ums_visible) { ums_visible=false; DialogSetVisible(ums_dialog,ums_users,false); }
+        if (i<1) { ums_clearBrowsers(); ums_hold(false); ums_fail("Checkpoint number out of range"); return true; }
         UMS_SaveStageWithDescription(i,name,ums_title+"   /   "+ums_clock(FixedToInt(UMS_GetMissionTime())));
         if (ums_error=="" && UMS_IsOpen()) {
             ums_draft[p]="";

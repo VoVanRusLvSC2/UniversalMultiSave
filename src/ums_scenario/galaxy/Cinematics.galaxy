@@ -2,6 +2,7 @@
 // Slots are checkpoint keys. Native cutscene IDs only live in this session.
 // Slot 16 is reserved for the single skippable full-screen campaign player.
 int[17] ufId;
+int[17] ufControl;
 string[17] ufPath;
 point[17] ufPos;
 fixed[17] ufFacing;
@@ -88,6 +89,7 @@ bool UMS_FilmEnd(bool testConds,bool runActions) {
 int UMS_FilmTrack(int slot,int id,string path,point pos,fixed facing,playergroup viewers,bool play) {
     if (slot<=0 || id==c_cutsceneNone) { ufOverflow+=1; ufFocus=0; return id; }
     ufId[slot]=id;
+    ufControl[slot]=0;
     ufPath[slot]=path;
     ufPos[slot]=pos;
     ufFacing[slot]=facing;
@@ -112,6 +114,32 @@ int UMS_FilmTrack(int slot,int id,string path,point pos,fixed facing,playergroup
     }
     return id;
 }
+// A dialog movie belongs to a control. Never reopen it in map space.
+int UMS_FilmAttach(int slot,int control,string path,playergroup viewers,bool play) {
+    int id;
+    if (control<=0 || path=="") { return c_cutsceneNone; }
+    libNtve_gf_SetDialogItemCutscene(control,path,viewers);
+    id=CutsceneGetTriggerControl(control);
+    if (id==c_cutsceneNone) { return id; }
+    if (!play) { CutscenePause(id); }
+    UMS_FilmTrack(slot,id,path,null,0.0,viewers,play);
+    if (slot>0) { ufControl[slot]=control; }
+    return id;
+}
+
+// Replace a movie in place and preserve the original audience.
+void UMS_FilmDialog(int control,string path,playergroup viewers) {
+    int i=1;
+    int slot=0;
+    while (i<16) {
+        if (ufId[i]!=c_cutsceneNone && ufControl[i]==control) { UMS_FilmRelease(i,true); }
+        if (slot==0 && ufId[i]==c_cutsceneNone) { slot=i; }
+        i+=1;
+    }
+    if (path=="") { libNtve_gf_SetDialogItemCutscene(control,path,viewers); return; }
+    UMS_FilmAttach(slot,control,path,viewers,true);
+}
+
 // Allocate map-space films separately from the campaign overlay.
 int UMS_FilmOpen(int slot,string path,point pos,fixed facing,playergroup viewers,bool play) {
     int id;
@@ -268,6 +296,9 @@ void UMS_FilmStop(int id) {
 }
 // Only occupied slots consume per-scene bank records.
 void UMS_FilmSave() {
+    int elapsed;
+    fixed remaining;
+    string reference;
     int item;
     int slot=1;
     int p;
@@ -286,6 +317,14 @@ void UMS_FilmSave() {
             }
             UMS_SaveInt(key+"aud",viewers);
             UMS_SaveString(key,ufPath[slot]);
+            if (ufControl[slot]>0) {
+                reference="UMS.id."+IntToString(ufControl[slot]);
+                if (!DataTableValueExists(true,reference)) {
+                    DataTableSetString(true,"UMS.Block","Unbound dialog movie "+ufPath[slot]);
+                    return;
+                }
+                UMS_SaveString(key+"control",DataTableGetString(true,reference));
+            }
             UMS_SaveInt(key+"ms",UMS_FilmTime(slot));
             UMS_SaveBool(key+"absolute",ufMarker[slot]=="");
             UMS_SaveBool(key+"play",ufPlaying[slot]);
@@ -302,7 +341,10 @@ void UMS_FilmSave() {
             UMS_SaveString(key+"mark",ufMarker[slot]);
             if (ufRangeEnd[slot]!="") {
                 UMS_SaveString(key+"range",ufRangeEnd[slot]);
-                UMS_SaveReal(key+"duration",ufRangeDuration[slot]);
+                elapsed=UMS_FilmTime(slot);
+                remaining=ufRangeDuration[slot]-IntToFixed(elapsed/1000)-IntToFixed(elapsed%1000)/1000.0;
+                if (remaining<0.0) { remaining=0.0; }
+                UMS_SaveReal(key+"duration",remaining);
             }
             UMS_SaveReal(key+"yaw",ufFacing[slot]);
             if (ufPos[slot]!=null) { UMS_SavePoint(key+"pos",ufPos[slot]); }
@@ -317,6 +359,7 @@ void UMS_FilmSave() {
 // UMS_CAMPAIGN_PLAYER
 // Recreate each player paused. Seek before showing the mission and starting clocks.
 void UMS_FilmRestore() {
+    string binding;
     int item;
     int filters;
     int mask=UMS_LoadInt("Film21Mask");
@@ -351,7 +394,14 @@ void UMS_FilmRestore() {
             }
             id=c_cutsceneNone;
             if (path!="") {
-                if (slot<16) { id=UMS_FilmOpen(slot,path,UMS_LoadPoint(key+"pos"),UMS_LoadReal(key+"yaw"),viewers,false); }
+                binding=UMS_LoadString(key+"control");
+                if (binding!="") {
+                    if (DataTableValueExists(true,"UMS.key."+binding)) {
+                        id=UMS_FilmAttach(slot,DataTableGetInt(true,"UMS.key."+binding),path,viewers,false);
+                    }
+                    if (id==c_cutsceneNone) { DataTableSetString(true,"UMS.Block","Missing movie control "+binding); }
+                }
+                else if (slot<16) { id=UMS_FilmOpen(slot,path,UMS_LoadPoint(key+"pos"),UMS_LoadReal(key+"yaw"),viewers,false); }
                 // UMS_REOPEN_OVERLAY
             }
             if (id!=c_cutsceneNone) {
@@ -382,7 +432,7 @@ void UMS_FilmRestore() {
         slot+=1;
     }
     ufFocus=UMS_LoadInt("Film21Focus");
-    DataTableSetString(true,"UMS.FilmReport","Films opened   "+IntToString(opened)+" / "+IntToString(expected)+"    Bookmarks   "+IntToString(bookmarks)+"    Skipped   "+IntToString(ufOverflow));
+    DataTableSetString(true,"UMS.FilmReport","Films opened   "+IntToString(opened)+" / "+IntToString(expected)+"    Estimated bookmarks   "+IntToString(bookmarks)+"    Skipped   "+IntToString(ufOverflow));
 }
 // The loading fade should not consume the opening seconds of a restored movie.
 bool UMS_FilmResume(bool testConds,bool runActions) {

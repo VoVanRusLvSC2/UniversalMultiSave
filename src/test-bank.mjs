@@ -1,11 +1,11 @@
-// Exercise format 9 unit records using the actual Galaxy readers.
+// Exercise format 10 unit records using the actual Galaxy readers.
 import fs from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 const core=fs.readFileSync('Core.galaxy','utf8');
 const bank=fs.readFileSync('Bank.galaxy','utf8');
 const db={},dict={};
-const api={ums_backup:false,ums_payload:Array(8).fill(0),ums_bucket:0,
+const api={ums_fire(){},DataTableSetString:(_,k,v)=>api[k]=v,DataTableGetString:(_,k)=>api[k],ums_backup:false,ums_payload:Array(8).fill(0),ums_bucket:0,
  ums_num:String,ums_size:806,ums_number:Number,ums_unitPage:"",ums_dictSize:0,ums_src:db,ums_sec:'work',ums_writeFailed:false,
  StringWord:(s,i)=>s.split(' ')[i-1]??'',StringLength:s=>s.length,
  StringFind:(s,v)=>s.indexOf(v)+1,StringSub:(s,a,b)=>s.slice(a-1,b),
@@ -29,8 +29,8 @@ const filename=core.match(/^string ums_bankFile\([^]*?^}/m)[0]
  .replace('string ums_bankFile(string mapId,string suffix)','function ums_bankFile(mapId,suffix)')
  .replace(/^    (int|string) /gm,'    let ');
 vm.runInNewContext(filename,api);
-assert.equal(api.ums_bankFile('KSP3_71_E22','A'),'UMSKSP30X710XE22A');
-assert.equal(api.ums_bankFile('KSP3_71_E22','B'),'UMSKSP30X710XE22B');
+assert.equal(api.ums_bankFile('KSP3_71_E22','A'),'UMS01KSP30X710XE22A');
+assert.equal(api.ums_bankFile('KSP3_71_E22','B'),'UMS01KSP30X710XE22B');
 const ids=['Alpha','Beta','Map_1','Map0X1','A__','0X0X','A0X0X','KSP3_71_E22'];
 assert.equal(new Set(ids.flatMap(n=>['A','B'].map(b=>api.ums_bankFile(n,b)))).size,2*ids.length);
 console.log('PASS isolated file pairs and escaped 0X map IDs');
@@ -102,13 +102,25 @@ function write(n,value){
  for(const p of players)api.ums_target[p]=api.ums_destination(p,n);
  api.ums_sec=api.ums_section(n);
  api.ums_src=api.ums_banks[api.ums_target[1]];
- api.ums_src[api.ums_sec]={format:'9',version:'1',map:'demo',count:'1',stage:String(n),
+ api.ums_src[api.ums_sec]={format:'10',version:'1',map:'demo',count:'1',stage:String(n),
     rev:String(++api.ums_revision),stamp:'10',Check:value,payload:value};
  return api.ums_publish(api.ums_sec);
 }
 assert(write(1,'first'));assert(write(1,'next'));assert(write(2,'other'));
 assert.equal(saves.length,12);
 assert(api.ums_choose(1));assert.equal(api.ums_get('payload'),'next');
+// Reject a structurally intact but incompatible wait schema before any world edits.
+api.ums_fire=phase=>{
+  assert.equal(phase,24);
+  if(api.ums_get('payload')==='next')api['UMS.Block']='incompatible frame';
+};
+assert(api.ums_choose(1));
+assert.equal(api.ums_get('payload'),'first');
+assert.equal(api['UMS.Block'],'');
+api.ums_fire=()=>{api['UMS.Block']='incompatible frame'};
+assert(!api.ums_choose(1));
+api.ums_fire=()=>{};
+console.log('PASS incompatible wait schema falls back to older copy or refuses all candidates');
 for(const p of players)api.ums_banks[p+16].map_S1.payload='damaged';
 assert(api.ums_choose(1));assert.equal(api.ums_get('payload'),'first');
 api.ums_banks[31].limit=3;
@@ -123,7 +135,7 @@ console.log('PASS 20 alternating saves, slots 1/4/9/15, corrupt latest copy, fai
 
 // Model a full bank while capturing the rollback copy. Never touch the live bank.
 const ram={};
-const scratch={...api,uxRecoveryCount:0,ums_src:Object.freeze({}),ums_sec:"UMS9_Recovery",ums_backup:true,
+const scratch={...api,StringToText:x=>x,uxRecoveryCount:0,ums_src:Object.freeze({}),ums_sec:"UMS10_Recovery",ums_backup:true,
  ums_writeFailed:false,DataTableSetString:(_,k,v)=>ram[k]=v,DataTableSetText:(_,k,v)=>ram[k]=v,
  DataTableGetText:(_,k)=>ram[k],DataTableGetString:(_,k)=>ram[k],DataTableValueExists:(_,k)=>k in ram,
  DataTableValueRemove:(_,k)=>delete ram[k], IntToString:String};

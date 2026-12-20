@@ -9,7 +9,7 @@ const int c_umsUnanimous = 2;
 // Escape zero and underscore so the bank file uses only letters and digits.
 // The standalone map preparer emits these same literal names for preloading.
 string ums_bankFile(string mapId,string suffix) {
-    string name="UMS";
+    string name="UMS01";
     string letter;
     int i=1;
     while (i<=StringLength(mapId)) {
@@ -53,8 +53,8 @@ int ums_lastSkippedCopies;
 int ums_lastShared;
 text ums_changes;
 bool ums_changed;
-trigger[23][64] ums_hooks;
-int[23] ums_hookCount;
+trigger[25][64] ums_hooks;
+int[25] ums_hookCount;
 // Keep stable snapshot indices regardless of group ordering.
 unit[16385] ums_objects;
 int[16385] ums_parent;
@@ -177,9 +177,9 @@ int ums_cdCount;
 // Include manual registrations even if no Expanded adapter is installed.
 void ums_holdRegistered(bool pause) {
     int i=0;
-    if (!pause) { return; }
     while (i<ums_reg) {
-        if (ums_kind[i]=="timer") { UMSX_HoldTimer(ums_timers[i]); }
+        if (ums_kind[i]=="control") { UMSX_HoldControl(ums_widget[i],pause); }
+        if (pause && ums_kind[i]=="timer") { UMSX_HoldTimer(ums_timers[i]); }
         i+=1;
     }
 }
@@ -303,7 +303,7 @@ string ums_section(int n) { return ums_prefix() + ums_num(n); }
 // Read a field from the current bank section.
 string ums_get(string k) {
     if (ums_src==null || !UMSX_BankKeyExists(ums_src,ums_sec,k)) { return ""; }
-    if (ums_sec=="UMS9_Recovery") { return DataTableGetString(true,"UMS.ram."+k); }
+    if (ums_sec=="UMS10_Recovery") { return DataTableGetString(true,"UMS.ram."+k); }
     return BankValueGetAsString(ums_src,ums_sec,k);
 }
 // Decode an integer from the current section.

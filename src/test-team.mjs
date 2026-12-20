@@ -6,7 +6,7 @@ const src=fs.readFileSync('Bank.galaxy','utf8');
 let live={},cpu=0;
 const grants=[];
 const banks=Array.from({length:32},()=>({}));
-const api={
+const api={ums_fire(){},DataTableSetString:(_,k,v)=>api[k]=v,DataTableGetString:(_,k)=>api[k],
  c_maxPlayers:16,c_playerStatusActive:1,c_allianceIdPassive:0,c_allianceIdControl:2,
  ums_src:{},ums_sec:'S',ums_banks:banks,ums_policy:2,ums_map:'Test',ums_version:1,
  ums_dest:[0],ums_route:[0],ums_shared:[],ums_originalControl:[],PlayerGetAlliance:(p,a,q)=>q===1,ums_absentId:[],
@@ -25,7 +25,7 @@ for(const name of ['ums_header','ums_best','ums_seat','ums_teamMask','ums_mutual
  vm.runInNewContext('function '+name+'('+m[1].replace(/\w+ (\w+)/g,'$1')+') '+m[2].replace(/^    (int|string|bool|bank) /gm,'    let '),api);
 }
 function copy(rev,roster,shared=0){
- const s={rev,map:'Test',format:'9',version:'1',stage:'1',stamp:1,count:'1',Check:'ok',users:Object.keys(roster).length};
+ const s={rev,map:'Test',format:'10',version:'1',stage:'1',stamp:1,count:'1',Check:'ok',users:Object.keys(roster).length};
  for(const p of Object.keys(roster).map(Number)){
   s['active'+p]='1';s['user'+p]='1';s['id'+p]=roster[p];
   // Enemy slot 3 has only a one-way alliance with slot 4.

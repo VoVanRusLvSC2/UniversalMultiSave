@@ -1,0 +1,39 @@
+int labPanel;
+int labTitle;
+// Repeat a transition in either direction, including while another is active.
+bool LabFade(bool testConds,bool runActions) {
+    if (!runActions || UMSX_Held()) { return true; }
+    if (EventChatMessage(false)=="-fade") { UMSX_Fade(labTitle,PlayerGroupAll(),30.0,100.0); }
+    else { UMSX_Fade(labTitle,PlayerGroupAll(),30.0,0.0); }
+    return true;
+}
+// Capture the transition along with the registered control.
+bool LabStore(bool testConds,bool runActions) {
+    if (runActions) { UMSX_Control("LabTitle",labTitle,true); UMS_FilmSave(); }
+    return true;
+}
+// Reapply the remaining duration from this checkpoint.
+bool LabRead(bool testConds,bool runActions) {
+    if (runActions) { UMSX_Control("LabTitle",labTitle,false); UMS_FilmRestore(); }
+    return true;
+}
+// Exercise the same pause and replay hooks used by an Expanded map.
+void LabInit() {
+    trigger change=TriggerCreate("LabFade");
+    playergroup all=PlayerGroupAll();
+    labPanel=DialogCreate(600,150,c_anchorTop,0,120,true);
+    labTitle=DialogControlCreate(labPanel,c_triggerControlTypeLabel);
+    DialogControlSetPosition(labTitle,all,c_anchorCenter,0,0);
+    DialogControlSetSize(labTitle,all,500,50);
+    DialogControlSetPropertyAsText(labTitle,c_triggerControlPropertyText,all,StringToText("Type -fade or -show. Save during the 30 second transition."));
+    DialogSetVisible(labPanel,all,true);
+    UMS_RegisterDialog("LabPanel",labPanel);
+    UMS_RegisterControl("LabTitle",labTitle);
+    UMSX_Bind(16,TriggerCreate("LabStore"));
+    UMSX_Bind(19,TriggerCreate("LabRead"));
+    UMSX_Bind(20,TriggerCreate("UMS_FilmResume"));
+    UMSX_Bind(21,TriggerCreate("UMS_FilmHold"));
+    UMSX_Bind(22,TriggerCreate("UMS_FilmReleaseHold"));
+    TriggerAddEventChatMessage(change,c_playerAny,"-fade",true);
+    TriggerAddEventChatMessage(change,c_playerAny,"-show",true);
+}

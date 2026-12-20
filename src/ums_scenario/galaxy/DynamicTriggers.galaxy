@@ -1,0 +1,47 @@
+// Retain the actual handle even if a script overwrites its variable or array.
+trigger[@slots] uwObserved;
+int uwObservedCount;
+bool uwObservedOverflow;
+
+trigger UMSW_WatchCreate(string callback) {
+    trigger instance=TriggerCreate(callback);
+    if (instance==null) { return null; }
+    if (uwObservedCount>=@capacity) { uwObservedOverflow=true; }
+    else {
+        uwObservedCount+=1;
+        uwObserved[uwObservedCount]=instance;
+    }
+    return instance;
+}
+
+// Remove the reference before Galaxy releases the trigger.
+void UMSW_WatchDestroy(trigger instance) {
+    int i=1;
+    while (i<=uwObservedCount) {
+        if (uwObserved[i]==instance) {
+            uwObserved[i]=uwObserved[uwObservedCount];
+            uwObserved[uwObservedCount]=null;
+            uwObservedCount-=1;
+            break;
+        }
+        i+=1;
+    }
+    TriggerDestroy(instance);
+}
+
+// The callback is opaque. Never restart it or capture an unrepresented stack.
+bool UMSW_ObservedIdle() {
+    int i=1;
+    if (uwObservedOverflow) {
+        DataTableSetString(true,"UMS.Block","Dynamic trigger registry full");
+        return false;
+    }
+    while (i<=uwObservedCount) {
+        if (uwObserved[i]!=null && TriggerActiveCount(uwObserved[i])>0) {
+            DataTableSetString(true,"UMS.Block","Active dynamic handler "+TriggerGetFunction(uwObserved[i]));
+            return false;
+        }
+        i+=1;
+    }
+    return true;
+}

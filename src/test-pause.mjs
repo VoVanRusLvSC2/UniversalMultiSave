@@ -15,7 +15,7 @@ const a={
   StringSub:(s,i,j)=>s.slice(i-1,j),StringLength:s=>s.length,StringFind:(s,v)=>s.indexOf(v)+1,
   DialogControlGetPropertyAsString:(id,prop,p)=>{assert.equal(prop,21);return input},
   TimerIsPaused:t=>t.paused,TimerGetRemaining:t=>t.left,TimerPause:(t,b)=>t.paused=b,
-  UMSX_HoldScene(){},uxMove:[0,0,0],uxEnd:[0,0,0],GameGetMissionTime:()=>0,DataTableValueCount:()=>0,DataTableValueExists:(_,k)=>table.has(k),
+  UMSX_ReleaseModes(){},UMSX_HoldScene(){},uxMove:[0,0,0],uxEnd:[0,0,0],GameGetMissionTime:()=>0,DataTableValueCount:()=>0,DataTableValueExists:(_,k)=>table.has(k),
   SoundChannelPause:([p],i,v)=>channels[p+":"+i]=v,SoundtrackPause:([p],i,v)=>music[p+":"+i]=v,
   SoundtrackPlay:([p],c,n)=>playing.push([p,c,n]),SoundtrackStopCurrent(){},
   GamePauseAllCharges(){},GamePauseAllCooldowns(v){assert(v)},UIClearMessages(){},

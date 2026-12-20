@@ -32,7 +32,7 @@ const api={c_cutsceneNone:0,c_maxPlayers:16,UMS_GetMissionTime:()=>now,UMS_IsLoa
     DialogControlSetFullDialog(){},libNtve_gf_SetDialogItemCutscene(){},libNtve_gf_SetDialogItemRenderType(){}};
 for(const t of ['Int','Bool','Real','String','Point']){
     api['UMS_Save'+t]=(k,v)=>bank[k]=v;
-    api['UMS_Load'+t]=k=>bank[k]??null;
+    api['UMS_Load'+t]=k=>bank[k]??(t==="String"?"":null);
 }
 vm.runInNewContext(code,api);
 const first=api.UMS_FilmCreateNoPosition('Intro',new Set([1,4]),true);
@@ -111,8 +111,20 @@ const ranges=[];
 api.CutscenePlayCutsceneRangeOverTime=(id,a,b,t)=>ranges.push([a,b,t]);
 const clip=api.UMS_FilmCreateNoPosition('range',api.PlayerGroupAll(),true);
 api.UMS_FilmPlayCutsceneRangeOverTime(clip,'Arrival','Launch',11);
+now+=4;
 api.UMS_FilmPause(clip);
 api.UMS_FilmSave();api.UMS_FilmRestore();api.UMS_FilmResume(false,true);
-assert.deepEqual(ranges,[['Arrival','Launch',11],['Arrival','Launch',11]]);
+assert.deepEqual(ranges,[['Arrival','Launch',11],['Arrival','Launch',7]]);
 assert.equal(movies[api.ufId[1]].playing,false);
 console.log('PASS timed bookmark range restored once and paused');
+
+const values=new Map([['UMS.id.45','Intro'],['UMS.key.Intro',63]]);
+api.DataTableValueExists=(_,k)=>values.has(k);
+api.DataTableGetInt=api.DataTableGetString=(_,k)=>values.get(k);
+api.UMS_FilmDialog(45,"Intro.SC2Cutscene",api.PlayerGroupAll());
+now+=2;
+api.UMS_FilmSave();
+api.UMS_FilmRestore();
+assert.equal(api.ufControl[2],63);
+assert.equal(movies[api.ufId[2]].seek,2000);
+console.log("PASS dialog movie rebound by key after control recreation");

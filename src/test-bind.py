@@ -1,6 +1,7 @@
 """Check the optional generator with a small exported map fixture."""
 from pathlib import Path
 from tempfile import TemporaryDirectory
+
 from scenario_bind import bind, symbol
 
 with TemporaryDirectory() as tmp:
@@ -38,6 +39,7 @@ trigger gt_UMSInitialize;
 # Simulate two GUI records with identically named fields and a late UI array.
 import shutil
 import xml.etree.ElementTree as ET
+
 from scenario_bind import expand, generate, instrument
 
 code = """struct A {
@@ -94,6 +96,7 @@ print('PASS component installation, typed arrays, cutscene interception and guar
 
 # Simulate a map with a wait in a branch and an unsupported real-time trigger.
 from scenario_bind import expand_waits
+
 root=ET.fromstring("""<TriggerData><Root>
 <Item Type="Trigger" Id="00000001"/><Item Type="Trigger" Id="00000002"/>
 </Root><Element Type="Trigger" Id="00000001"><Action Id="A"/></Element>
@@ -139,6 +142,7 @@ print('PASS editable GUI wait conversion, native fallback and stale declaration 
 
 # A replaced action can leave a chain of unused arguments. Preserve shared references.
 from scenario_bind import prune_actions
+
 tree=ET.fromstring("""<TriggerData><Root><Item Type="Trigger" Id="A"/></Root>
 <Element Type="Trigger" Id="A"><Action Type="FunctionCall" Id="B"/></Element>
 <Element Type="FunctionCall" Id="B"><Parameter Type="Param" Id="C"/></Element>
@@ -154,6 +158,7 @@ print('PASS abandoned GUI nodes removed and shared parameters preserved')
 
 # Nested movie calls need their original If/Else slot after conversion.
 from scenario_bind import local_films
+
 tree=ET.fromstring('''<TriggerData>
 <Element Type="FunctionCall" Id="A">
 <FunctionDef Type="FunctionDef" Library="VoiC" Id="8FBBBBAF"/>
@@ -171,6 +176,7 @@ print('PASS campaign playback keeps its GUI branch')
 
 # Repeated array fields need independent keys and must retain their declared types.
 from scenario_bind import TYPES
+
 fixture="struct Saved {\n"+''.join(f'    {kind} lv_{kind};\n' for kind in TYPES)+"};\nSaved[2][3] gv_matrix;\n"
 script,report=generate(fixture,[],[])
 for kind,suffix in TYPES.items():
@@ -183,7 +189,8 @@ assert 'Unsupported' in generate('revealer gv_area;',[],[])[1]
 print('PASS typed nested arrays, schema guard, stale ping and unavailable revealer')
 
 # A single GUI action must still preload each bank once for every human slot.
-from scenario_bind import bank_names, PLAYER_SLOTS, register_banks
+from scenario_bind import PLAYER_SLOTS, bank_names, register_banks
+
 BANK_NAMES=bank_names('First_01')
 assert not set(BANK_NAMES) & set(bank_names('First0X01'))
 banks=ET.fromstring('<BankList><Bank Name="Campaign" Player="4"/></BankList>')
@@ -194,7 +201,8 @@ assert {(b.get('Name'),int(b.get('Player'))) for b in banks[1:]}=={(n,i) for n i
 print('PASS dual bank preloads for all eligible slots')
 
 # Keep the original GUI condition tree for a real-clock wait, guard only its return.
-from scenario_bind import guard_waits, helper_graph, flatten_calls
+from scenario_bind import flatten_calls, guard_waits, helper_graph
+
 root=ET.fromstring('''<T><Element Type="Trigger"><Action Type="FunctionCall" Id="A"/></Element>
 <Element Type="FunctionCall" Id="A"><FunctionDef Library="Ntve" Id="00000242"/></Element></T>''')
 guarded,changed=guard_waits(root,root[0],'\n    Wait(4.0, c_timeReal);\n')
@@ -210,6 +218,7 @@ print('PASS GUI guard and refusal of recursive and early-return helpers')
 
 # Bound the generated source rather than assigning a fixed number of frames.
 from scenario_bind import bind_attack_clocks, wait_worker
+
 chain=''.join(f'int gf_H{i} (int x) {{\n    int v;\n    v = gf_H{i+1}(x);\n    return v+1;\n}}\n' for i in range(80))
 chain+='int gf_H80 (int x) {\n    Wait(3.0, c_timeGame);\n    return x;\n}\n'
 body='    int lv_x;\n    // Actions\n    if (!runActions) { return true; }\n    lv_x = gf_H0(NextValue());\n    Reward(lv_x);\n    return true;'
@@ -250,6 +259,8 @@ print('PASS campaign wave clock through a helper and untouched real-time event')
 # Do not charge a fully converted helper as another missed Wait. A second,
 # native entry point must still appear in the coverage report.
 from scenario_bind import expand_waits
+
+
 def helper_report(extra):
     root=ET.fromstring('<T><Root><Item Type="Trigger" Id="T"/></Root><Element Type="Trigger" Id="T"/></T>')
     code="""trigger gt_One;
@@ -287,7 +298,7 @@ with TemporaryDirectory() as tmp:
     assert len(t.findall("Element[@Type='FunctionDef'][@Id='AB220000']/FunctionCall"))==8
     assert t.find("Element[@Type='CustomScript'][@Id='AB170000']") is None
     assert len(ET.parse(fresh/'BankList.xml').findall('Bank'))==8
-    assert 'MapBanks\tUMS_Demo\tUMSUMS0XDemoA UMSUMS0XDemoB' in fresh.with_suffix('.tsv').read_text('utf-8-sig')
+    assert 'MapBanks\tUMS_Demo\tUMS01UMS0XDemoA UMS01UMS0XDemoB' in fresh.with_suffix('.tsv').read_text('utf-8-sig')
     script=src/'MapScript.galaxy'
     script.write_text(script.read_text('utf8').replace('"UMS_Demo"','"Other"'),'utf8')
     try: expand(src,Path(tmp)/'Wrong.SC2Map',banks_only=True)
@@ -342,6 +353,7 @@ print('PASS embedded library timer, preserved UI tail and dormant two-wait helpe
 # The editor adds campaign includes from live GUI calls, even if an earlier worker
 # now references the same library through custom code. Preserve that last GUI edge.
 from scenario_bind import visual_bindings
+
 tree=ET.fromstring("""<T>
 <Root><Item Type="Trigger" Id="T"/></Root>
 <Element Type="Trigger" Id="T"><Action Type="FunctionCall" Id="A"/></Element>
@@ -388,7 +400,8 @@ assert tree.find("Element[@Id='T']/Action[@Id='B']") is not None
 print('PASS campaign GUI dependency retained beside a localized transmission')
 
 # Probe a custom map with a nested include and external references.
-from scenario_bind import coverage, observed_calls, local_sources, restart_bind, restart_hooks, frame_io
+from scenario_bind import coverage, frame_io, observed_calls
+
 with TemporaryDirectory() as tmp:
     source=Path(tmp)/'Input.SC2Map'
     source.mkdir()
@@ -412,19 +425,17 @@ with TemporaryDirectory() as tmp:
     assert n==1 and 'TimerGetElapsed(uwClock)' in compiled
     print('PASS local include closure, XML paths, literal safety, early result and real-time delay')
 
-xml=ET.fromstring('<T><Element Type="Trigger" Id="T"><Action Type="FunctionCall" Id="A"/></Element><Element Type="FunctionCall" Id="A"><ScriptCode>Wait(3.0, c_timeGame);</ScriptCode></Element></T>')
-assert restart_bind(xml,xml[0],'EventPlayer();\nWait(3.0, c_timeGame);','gt_A',1)[1]==0
-patched,n=restart_bind(xml,xml[0],'\nWait(3.0, c_timeGame);','gt_A',1)
-assert n==1 and 'UMSW_RestartWait(1,' in patched and 'UMSW_RestartWait' in xml[1].findtext('ScriptCode')
-hooks=restart_hooks(frame_io({},1),[(1,'gt_A')])
-assert hooks.count('UMSW_Drain(1,gt_A);')==1 and 'UMSW_RecordRestart(1,gt_A);' in hooks
-assert hooks.index('urPending[owner]=0;')<hooks.index('TriggerExecute(handler,false,false);')
-print('PASS only context-free active wait owners receive a single restart path')
+unsafe=frame_io({},1,["gt_A"])
+assert "TriggerActiveCount(gt_A)" in unsafe and "UMSW_Drain" not in unsafe
+assert "UMSW_Validate" in unsafe and "UMSW_CheckActive" in unsafe
+print("PASS unsafe waits refuse capture without replay")
 
 # Exercise the beginner path using an actual MapInfo and minimal editor output.
-from setup_ums import default_id, prepare
-from scenario_bind import player_slots
 import xml.etree.ElementTree as ET
+
+from scenario_bind import player_slots
+from setup_ums import default_id, prepare
+
 with TemporaryDirectory() as work:
     src=Path(work)/'Пробная карта.SC2Map'
     src.mkdir()
@@ -450,6 +461,23 @@ with TemporaryDirectory() as work:
         assert default_id(src) in (target/'MapScript.galaxy').read_text('utf8')
         assert (target/'Base.SC2Data/UI/Layout/UMS.SC2Layout').is_file()
         assert 'UMSResumeGray' in (target/'Base.SC2Data/GameData/LightData.xml').read_text('utf8')
+    skin=src.parent/'Mods'/'Campaign'/'Skin & Light.SC2Mod'
+    skin.parent.mkdir(parents=True)
+    skin.write_bytes(b'assets')
+    (src/'DocumentInfo').write_text('<DocInfo><Dependencies><Value>bnet:Story/0.0/999,file:Mods/Story.SC2Mod</Value></Dependencies></DocInfo>','utf8')
+    story=skin.parents[1]/'Story.SC2Mod'
+    story.write_bytes(b'story')
+    offline=prepare(src,local_mods=[skin,skin,story])
+    assert [e.text for e in ET.parse(offline/'DocumentInfo').findall('Dependencies/Value')]==[
+        'bnet:Story/0.0/999,file:Mods/Story.SC2Mod','file:Mods/Campaign/Skin & Light.SC2Mod']
+    assert skin.read_bytes()==b'assets' and 'Skin' not in (src/'DocumentInfo').read_text('utf8')
+    assert offline.with_suffix('.tsv').read_text('utf-8-sig').count('LocalMod')==2
+    for bad in [src.parent/'Outside.SC2Mod',skin.parent/'UniversalMultiSave.SC2Mod']:
+        bad.write_bytes(b'test')
+        try: prepare(src,local_mods=[bad])
+        except ValueError: pass
+        else: raise AssertionError('Invalid mod link')
+    print('PASS optional installed mods preserve original dependencies and reject invalid links')
     for invalid in [first,second]:
         try: prepare(invalid)
         except ValueError as exc: assert 'already present' in str(exc)
@@ -462,6 +490,7 @@ with TemporaryDirectory() as work:
 print('PASS installer keeps the source, embeds one GUI action, isolates human slots and rejects duplicate installs')
 
 from scenario_bind import named_variables
+
 with TemporaryDirectory() as work:
     src=Path(work)
     loc=src/'enUS.SC2Data/LocalizedData/TriggerStrings.txt'
@@ -478,7 +507,8 @@ with TemporaryDirectory() as work:
     assert not named_variables(src,root)
 print('PASS unique GUI labels distinguish real fields from random names without bypassing export checks')
 
-from scenario_bind import observe_actions, window_templates
+from scenario_bind import observe_actions
+
 recipes,counts={},{}
 lines=observe_actions("""    TerrainShowRegion(RegionEntireMap(), false);
     TerrainShowRegion(RegionFromId(35), true);
@@ -556,3 +586,417 @@ except ValueError:
 else:
     raise AssertionError("Incomplete lifecycle must fail generation")
 print("PASS old map handlers stopped only before load and unit events restored before bounds")
+
+from ums_scenario.analysis.call_graph import describe
+from ums_scenario.films import instrument
+from ums_scenario.parser.statements import canonical, parse
+
+multiline = """
+// Wait(1, c_timeGame);
+void Step(
+    int x
+) {
+    Show("Wait( ; }");
+    if (x > 0) { Wait(
+        4, c_timeReal
+    ); Reward(x); }
+}
+void Next() { Step(1); }
+void Cold() { /* Next(); */ }
+"""
+graph = describe({"Custom.galaxy": multiline})
+assert {entry["name"] for entry in graph.values() if entry["canSuspend"]} == {"Step", "Next"}
+assert set(helper_graph(multiline)) == {"Step", "Next"}
+assert len(list(canonical(parse('if (x) { Say("}"); Wait(2,c_timeGame); }'))))==4
+stmt = "libNtve_gf_SetDialogItemCutscene(control,path,players);"
+assert instrument("// "+stmt+"\n"+stmt)=="// "+stmt+"\nUMS_FilmDialog(control,path,players);"
+for statement in ("if (x) { Wait(\n1.0, c_timeReal); }", "do { Wait(1.0,c_timeGame); } while (x);",
+                  "switch (x) { case 1: Wait(1.0,c_timeGame); break; default: Move(); break; }"):
+    assert wait_worker("gt_T", "// Actions\nif (!runActions) { return true; }\n"+statement+"\nreturn true;", 1)[1]==1
+print("PASS multiline Galaxy, comment/string protection, transitive calls, switch and do loops")
+
+from ums_scenario.analysis.call_graph import custom_entries
+
+entry_source = """
+trigger pending;
+bool Job(bool testConds,bool runActions) { Wait(1,c_timeGame); return true; }
+void Setup() { pending = TriggerCreate("Job"); }
+"""
+assert list(custom_entries(entry_source,helper_graph(entry_source)))==[("pending","Job",4)]
+value_calls = """
+int Delayed(int n) { Wait(1,c_timeReal); return n; }
+int Merge(int x, int y, int z) { Wait(2,c_timeGame); return x+y+z; }
+"""
+flat,sites=flatten_calls(
+"int lv_x;\n// Actions\nif (!runActions) { return true; }\nlv_x=Merge(NextValue(),Delayed(Second()),Third());\nreturn true;", helper_graph(value_calls))
+assert [site[0] for site in sites]==["Delayed","Merge"]
+assert flat.index("NextValue()")<flat.index("Second()")<flat.index("Wait(")<flat.index("Third()")
+assert wait_worker("gt_T",flat,1)[1]==2
+print("PASS custom active callback guard and nested suspending argument evaluation order")
+
+# The editor runs custom scripts in tree order. A reference to a later include
+# passes raw Galaxy analysis and fails during native XML generation.
+with TemporaryDirectory() as work:
+    src=Path(work)/'Local.SC2Map'
+    src.mkdir()
+    folder=src/'Base.SC2Data'
+    folder.mkdir()
+    (src/'MapInfo').write_bytes(Path('UniversalMultiSave_Test.SC2Map/MapInfo').read_bytes())
+    (src/'ComponentList.SC2Components').write_text('<Components/>')
+    (src/'DocumentInfo').write_text('<DocInfo/>')
+    (src/'Triggers').write_text('<TriggerData><Root><Item Type="CustomScript" Id="A0000011"/></Root>'
+        '<Element Type="CustomScript" Id="A0000011"><ScriptCode>include "Story"</ScriptCode></Element></TriggerData>')
+    (src/'MapScript.galaxy').write_text('include "Story"\nvoid InitMap () { libNtve_InitLib(); if (true) { Register(); } }')
+    local=folder/'Story.galaxy'
+    callback="""
+trigger chapter;
+bool Reward(bool test,bool run) {
+    int value=5;
+    if (run) { Wait(9.0,c_timeGame); Credit(value); }
+    return true;
+}
+void Register() { chapter=TriggerCreate("Reward"); }
+"""
+    local.write_text(callback)
+    copy=prepare(src)
+    converted=(copy/'Base.SC2Data/Story.galaxy').read_text('utf8')
+    assert 'return UMSW_Run2();' in converted and 'Credit(value)' not in converted
+    assert 'CustomWait\t1' in copy.with_suffix('.tsv').read_text('utf8')
+    assert local.read_text()==callback
+    items=[x.get("Id") for x in ET.parse(copy/'Triggers').getroot().find("Root")]
+    assert items.index('A0000011')<items.index('AB170000')
+    # A condition-only query stays outside the worker. Never replay it at resume.
+    local.write_text(callback.replace("int value=5;","if (test) { return Check(); } int value=5;"))
+    checked=prepare(src)
+    assert 'CustomWait' in checked.with_suffix('.tsv').read_text('utf8')
+    assert 'Check()' in (checked/'Base.SC2Data/Story.galaxy').read_text('utf8')
+    # A condition that itself suspends still requires a safe boundary.
+    local.write_text(callback.replace("int value=5;","if (test) { Wait(1.0,c_timeGame); return Check(); } int value=5;"))
+    unsafe=prepare(src)
+    assert 'TriggerActiveCount(chapter)' in (unsafe/'MapScript.galaxy').read_text('utf8')
+    assert 'Blocked\t' in unsafe.with_suffix('.tsv').read_text('utf8')
+    assert (unsafe/'Base.SC2Data/Story.galaxy').read_text('utf8')==local.read_text()
+print("PASS custom callback prologue, native include order and conditional fallback")
+
+
+from ums_scenario.analysis.call_graph import NATIVE_WAITS, wait_calls
+
+for call in NATIVE_WAITS:
+    source=f"void A() {{ {call} (); }} void B() {{ A(); }}"
+    assert set(helper_graph(source))=={"A","B"}
+    assert list(wait_calls(f'Print("{call}()"); /* {call}() */'))==[]
+for arg,blocks in [('false',False),('((false))',False),('true',True),('sync',True),('!false',True)]:
+    assert bool(list(wait_calls(f'TriggerExecute(Get(t,1),true,{arg});')))==blocks
+body="// Actions\nif (!runActions) { return true; }\n"
+try:
+    wait_worker("gt_T",body+"Wait(1,c_timeGame); BankWait(b); return true;",1)
+except ValueError as exc:
+    assert "BankWait" in str(exc)
+else:
+    raise AssertionError("opaque wait counted as resumable")
+worker,_,widths=wait_worker("gt_T",body+"int prize=Next(); Wait (2,c_timeGame); Credit(prize); return true;",1)
+assert widths=={"int":1} and worker.count("Next()")==1
+assert worker.index("int prize;")<worker.index("UMSW_Claim") and "uwDataint1[uwSlot]=prize" in worker
+assert "libX_Job" in helper_graph("", "void libX_Job(){ AnimLengthQueryWait(); }")
+print("PASS native waits, conditional trigger execution and mixed opaque/resumable paths")
+
+story="""trigger chapter;
+bool Reward(bool test,bool run) {
+    if (!run) { return true; }
+    int value=5;
+    Wait ( 9.0, c_timeGame ) ;
+    Credit(value);
+    return true;
+}
+void Register() { chapter=TriggerCreate("Reward"); }
+"""
+xml=ET.fromstring('<TriggerData><Root><Item Type="CustomScript" Id="ABCD1234"/></Root>'
+    '<Element Type="CustomScript" Id="ABCD1234"><ScriptCode/></Element></TriggerData>')
+xml.find("Element/ScriptCode").text=story
+generated,workers,report=expand_waits(xml,story)
+assert "CustomWait\t1" in report and "uwDataint1" in workers
+script_lines=xml.findtext("Element/ScriptCode").splitlines()
+assert script_lines[0]=="" and script_lines[-1]==" "*8
+assert all(line.startswith(" "*12) for line in script_lines[1:-1])
+assert generated.strip()=="\n".join(line[12:] for line in script_lines[1:-1]).strip()
+assert "return UMSW_Run1();" in generated
+assert "Credit(value)" not in generated and "Credit(value)" in workers
+print("PASS GUI custom callback XML and exported Galaxy receive identical resumable delegation")
+
+helpers=helper_graph("""
+int Later(int x) { int old=x; int y=old+1; Wait(1,c_timeReal); return y; }
+void Maybe(int x) { if (x==0) { return; } Wait(2,c_timeGame); }
+""")
+flat,_=flatten_calls(body+"Maybe(1); Credit(Later(Next()) + 2); return true;",helpers)
+assert flat.count("Next()")==1 and "Credit(uwEval1 + 2)" in flat and wait_worker("gt_T",flat,1)[1]==2
+for stmt in ["if (ready) { return Later(1); }","if (ready && Later(1)) { End(); }","Credit(Next(),Later(3));","while (Later(2)) { Next(); }"]:
+    try:
+        flatten_calls(body+stmt,helpers)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("moved a wait across a condition or side effect")
+for stmt in ["do { if (x) { continue; } Wait(2,c_timeGame); } while (Next());",
+             "switch (x) { case 1: case 2: Wait(1,c_timeGame); break; default: Next(); break; }",
+             "while (x) { if (ready) { break; } else { Wait(1,c_timeGame); } }"]:
+    assert wait_worker("gt_T",body+stmt,1)[1]==1
+print("PASS initialized frames, early void exits, first-argument results, do/continue and grouped cases")
+
+# A missing GUI label changes the Galaxy name each time the editor exports.
+from ums_scenario.analysis.records import pin_fields
+
+script = """struct gs_Story {
+    bool lv_abcdefghijklmnop;
+    int[3] lv_counter;
+};
+gs_Story gv_story;
+"""
+other = script.replace("abcdefghijklmnop", "ponmlkjihgfedcba")
+root = ET.fromstring("""<TriggerData>
+<Element Type="Structure" Id="00001100">
+  <Variable Type="Variable" Id="00000001"/>
+  <Variable Type="Comment" Id="00000010"/>
+  <Variable Type="Variable" Id="00000002"/>
+</Element>
+<Element Type="Variable" Id="00000001"><VariableType><Type Value="bool"/></VariableType></Element>
+<Element Type="Variable" Id="00000002"><VariableType><Type Value="int"/><ArraySize Dim="0" Value="2"/></VariableType></Element>
+</TriggerData>""")
+pins = pin_fields(root, script, other)
+path = "gv_story.lv_abcdefghijklmnop"
+assert pins == {path:"00000001"}
+assert root.findtext("Element[@Id='00000001']/Identifier") == "abcdefghijklmnop"
+assert pin_fields(root, script, other) == pins
+adapter, report = generate(script, [], [], other, expanded=True, pins=pins)
+assert f"UMS_SaveBool(k,{path});" in adapter
+assert f"{path}=UMS_LoadBool(k);" in adapter and "Unstable" not in report
+for changed in (other.replace("int[3]", "int[4]"), other.replace("bool ", "int "),
+                other.replace("gv_story", "gv_unknown")):
+    assert not pin_fields(root,script,changed)
+    assert "Unstable" in generate(script,[],[],changed,expanded=True)[1]
+root.find("Element[@Id='00000002']/VariableType/ArraySize").set("Value","1")
+assert not pin_fields(root,script,other)
+print("PASS anonymous cinematic flag pinned by GUI identity with mismatched declarations rejected")
+
+
+from ums_scenario.analysis.globals import after_scripts, scan_scripts
+from ums_scenario.source import clean, fields
+
+# A name prefix cannot identify persistent state inside a function body.
+assert list(fields(clean("void F() {\n int gv_fake;\n}\n int gv_real;\n")))==[("gv_real","int",[])]
+root=ET.fromstring('<TriggerData><Root><Item Type="Category" Id="A"/></Root>'
+    '<Element Type="Category" Id="A"><Item Type="CustomScript" Id="B"/></Element>'
+    '<Element Type="CustomScript" Id="B"><ScriptCode>int crystals; const int M=3;</ScriptCode></Element></TriggerData>')
+state=scan_scripts(root,'int crystals; const int M=3;',{})
+assert state.rows==[("crystals","int",[])] and after_scripts(root,state.scripts)==1
+source="""const int N=3;
+int[N+1] loot;
+int[X] hidden;
+funcref<Handler> callback;
+int button;
+void Show() { button=DialogControlLastCreated(); }
+"""
+state=scan_scripts(root,'',{'local.galaxy': source})
+adapter,report=generate(source,[],[],expanded=True,scripts=state)
+assert 'Supported\tint\tloot[i0]' in report and 'while (i0<4)' in adapter
+assert 'Unsupported\tDynamicArray\thidden' in report
+assert 'Unsupported\tfuncref\tcallback' in report
+assert "UMS_RegisterControl(k,button)" in adapter and "button=UMS_LoadInt" not in adapter
+print("PASS custom declarations, script folder order, const extents and typed UI handles")
+
+with TemporaryDirectory() as work:
+    src=Path(work)/'Raw.SC2Map'
+    src.mkdir()
+    (src/'MapInfo').write_bytes(Path('UniversalMultiSave_Test.SC2Map/MapInfo').read_bytes())
+    (src/'ComponentList.SC2Components').write_text('<Components/>')
+    (src/'DocumentInfo').write_text('<DocInfo/>')
+    raw="""include "TriggerLibs/NativeLib"
+int objective;
+trigger pending;
+bool Work(bool test,bool run) {
+    if (!run) { return true; }
+    Wait(1,c_timeGame);
+    objective+=1;
+    return true;
+}
+void InitMap () {
+    libNtve_InitLib();
+    pending=TriggerCreate("Work");
+    TriggerAddEventChatMessage(pending,c_playerAny,"-job",true);
+}
+"""
+    (src/'MapScript.galaxy').write_text(raw)
+    out=Path(work)/"Result.SC2Map"
+    expand(src,out,expanded=True,strict=True)
+    wizard=prepare(src)
+    for result in (out,wizard):
+        text=(result/'MapScript.galaxy').read_text('utf8')
+        local=(result/'Base.SC2Data/UMSMapSource.galaxy').read_text("utf8")
+        xml=ET.parse(result/'Triggers')
+        assert xml.findtext("Element[@Id='AB260010']/InitFunc")=="umsSourceInit"
+        assert (result/'Triggers.version').read_bytes()==Path('UniversalMultiSave_Test.SC2Map/Triggers.version').read_bytes()
+        assert text.count("umsSourceInit();")==1 and 'objective=UMS_LoadInt(k)' in text
+        assert 'libNtve_InitLib();' not in local and 'return UMSW_Run2();' in local
+        assert 'CustomWait\t1' in result.with_suffix('.tsv').read_text("utf8")
+    assert 'UniversalMultiSave.SC2Mod' in (out/'DocumentInfo').read_text("utf8")
+    assert 'UniversalMultiSave.SC2Mod' not in (wizard/'DocumentInfo').read_text("utf8")
+    assert (src/'MapScript.galaxy').read_text()==raw and not (src/'Triggers').exists()
+    (src/'Base.SC2Data').mkdir()
+    (src/'Base.SC2Data/Delay.galaxy').write_text("void HoldStartup(){ Wait(2,c_timeGame); }")
+    (src/'MapScript.galaxy').write_text('include "Delay"\n'+raw.replace("pending=TriggerCreate", "HoldStartup(); pending=TriggerCreate"))
+    try: prepare(src)
+    except ValueError as exc: assert 'suspend' in str(exc)
+    else: raise AssertionError("indirect wait under a script initializer was accepted")
+    (src/'MapScript.galaxy').write_text(raw.replace('libNtve_InitLib();','Wait(1,c_timeGame);'))
+    try: prepare(src)
+    except ValueError as exc: assert 'suspend' in str(exc)
+    else: raise AssertionError("an unowned initializer wait was accepted")
+print("PASS script-only map conversion, preserved startup, compiler/wizard parity and unsafe init rejection")
+
+
+# User resources and private libraries may hide a yield behind a local helper.
+from ums_scenario.analysis.call_graph import wait_calls, functions, suspending
+from ums_scenario.analysis.library_effects import LIBRARY_WAITS
+from ums_scenario.analysis.dependencies import dependency_scope
+from ums_scenario.compiler.timer_wait import lower_timer_waits
+from ums_scenario.presentation import observed_calls
+
+assert len(LIBRARY_WAITS)>=476
+for symbol in LIBRARY_WAITS:
+    assert list(wait_calls(f'{symbol}(a,b,c);'))==[(symbol,1)]
+assert not list(wait_calls('libNtve_gf_TriggerExecuteByName("Task",true,false);'))
+assert list(wait_calls('libNtve_gf_TriggerExecuteByName("Task",true,condition);'))
+assert list(wait_calls('libVoiC_gf_CampaignPlayCutscene2(0);'))
+assert not list(wait_calls('// libNtve_gf_WaitForTimer()\nPrint("libNtve_gf_WaitForTimer()");'))
+timer_code="timer attack=TimerCreate();"
+body="// Actions\nif (!runActions) { return true; }\nlibNtve_gf_WaitForTimer(attack,17.0,false);\nReward();\nreturn true;"
+assert 'TimerGetRemaining(attack) > 17.0' in lower_timer_waits(body,timer_code)[0]
+assert wait_worker('gt_Library',body,1,timer_code)[1]==1
+assert lower_timer_waits(body.replace("17.0","Roll()"),timer_code)[1]==0
+assert lower_timer_waits(body,timer_code+"\nattack=TimerCreate();")[1]==0
+assert "libShop_gf_Outer" in helper_graph("void libShop_gf_Outer(){libNtve_gf_WaitForTimer(attack,3.0,true);}")
+print("PASS standard library effect index, timer thresholds and conditional execution")
+
+@dependency_scope
+def check_private(dependencies=()):
+    return suspending(list(functions("void Action(){Store();}")))
+
+with TemporaryDirectory() as work:
+    src=Path(work)/'Wallet.SC2Map'
+    src.mkdir()
+    folder=src/'Base.SC2Data'/'Resources'
+    folder.mkdir(parents=True)
+    (src/'MapInfo').write_bytes(Path('UniversalMultiSave_Test.SC2Map/MapInfo').read_bytes())
+    (src/'ComponentList.SC2Components').write_text('<Components/>')
+    (src/'DocumentInfo').write_text('<DocInfo/>')
+    (src/'MapScript.galaxy').write_text('include "Resources/Story"\nvoid InitMap () { Register(); }')
+    local=folder/'Story.galaxy'
+    callback="""include "Wallet"
+trigger buyer;
+bool Buy(bool test,bool run) {
+    if (!run) { return true; }
+    Deposit();
+    return true;
+}
+void Register() { buyer=TriggerCreate("Buy"); }
+"""
+    local.write_text(callback)
+    wallet=folder/'Wallet.galaxy'
+    text='int[16] coins;\nvoid Deposit(){ Wait(1.0,c_timeGame); coins[1]+=5; }'
+    wallet.write_text(text)
+    copy=prepare(src)
+    converted=(copy/'Base.SC2Data/Resources/Story.galaxy').read_text('utf8')
+    assert "return UMSW_Run" in converted and "CustomWait\t1" in copy.with_suffix('.tsv').read_text('utf8')
+    assert "coins[i0]" in copy.with_suffix('.tsv').read_text('utf8')
+    assert local.read_text()==callback and wallet.read_text()==text
+    private=Path(work)/'Dependency.SC2Mod'
+    private.mkdir()
+    (private/'Base.galaxy').write_text("void Await(){SoundWait(soundInstance,0.0);}")
+    (private/'Shop.galaxy').write_text("void Store(){Await();}")
+    assert check_private([private])=={"Action"} and not check_private()
+    wallet.write_text("void Deposit(){ Store(); }")
+    protected=prepare(src,dependencies=[private])
+    assert 'TriggerActiveCount(buyer)' in (protected/'MapScript.galaxy').read_text('utf8')
+    assert 'LibraryEffect\t1\tStore' in protected.with_suffix('.tsv').read_text('utf8')
+    assert (private/'Shop.galaxy').read_text()=="void Store(){Await();}"
+    assert not (protected/'Shop.galaxy').exists()
+    (private/'Base.galaxy').write_text("void Await(){Wait(3.0,c_timeGame); Credit();}")
+    staged=prepare(src,dependencies=[private])
+    actual=(staged/'MapScript.galaxy').read_text('utf8')
+    assert "CustomWait\t1" in staged.with_suffix('.tsv').read_text("utf8")
+    assert "UMSW_Park(" in actual and actual.count("Credit();")==1
+    assert (private/'Base.galaxy').read_text()=="void Await(){Wait(3.0,c_timeGame); Credit();}"
+    assert not check_private()
+print("PASS Resource includes, custom currency, transitive external wait and per-map isolation")
+
+
+# A helper can exit through a loop without discarding the caller or overwriting another invocation.
+from ums_scenario.compiler.recursive import RecursiveEntries
+from ums_scenario.analysis.liveness import live_after_wait
+assert "x" not in live_after_wait("Wait(1,c_timeGame); if(c){x=1;}else{x=2;} Use(x);")
+assert "x" in live_after_wait("Wait(1,c_timeGame); if(c){x=1;} Use(x);")
+nested = helper_graph("void Branch(){ int[2][3] x; x[1][2]=7; Wait(1.0,c_timeAI); Give(x[1][2]); }")
+body = "// Actions\nif (!runActions) {return true;}\n"
+flat,_ = flatten_calls(body+"Branch(); return true;", nested)
+worker,n,widths=wait_worker("gt_Step",flat,1)
+assert widths["int"]==6 and "AIGetTime()" in worker
+ai_script=frame_io({1:("gt_Step",worker,n,widths)},0)
+assert "Wait(remaining,c_timeAI)" in ai_script and "else Wait(" not in ai_script
+cycle=helper_graph("void Outer(){ Wait(2,c_timeGame); if (again){ Inner(); } } void Inner(){ Outer(); }")
+pool=RecursiveEntries(2,"",False,flatten_calls,wait_worker)
+folded,_=pool.expand(body+"Outer(); return true;",cycle)
+assert "TriggerExecute(uwMap[512]" in folded and len(pool.entries)==1
+assert "UMSW_Call" in pool.entries["Outer"][2]
+print("PASS recursive call edge, local array, branch liveness and AI clock")
+worker,n,_=wait_worker("gt_Sound",body+"SoundPlay(song, users, level, 0.0); SoundWait(SoundLastPlayed(), 0.25, c_soundOffsetEnd); return true;",1)
+assert n==2 and worker.count("SoundPlay(")==1 and "SoundLengthSync(song)-0.25" in worker
+movie,n,_=wait_worker("gt_Story",body+"WaitForCutsceneToEnd(libMine_gv_movie); return true;",1,"",True)
+assert n==1 and "libMine_gv_movie=UMS_FilmHandle(" in movie
+print("PASS native sound deadline and library cutscene handle rebinding")
+
+from ums_scenario.presentation import observed_calls
+wave = 'UnitGroupIssueOrder(gv_army.lv_group, OrderTargetingPoint(AbilityCommand("attack4", 0), UnitGetPosition(UnitGroupRandomUnit(UnitGroup(null, 0), c_unitCountAlive))), c_orderQueueReplace);'
+safe_wave = observed_calls(wave)
+assert safe_wave.startswith("UMSX_GroupOrderAtUnit(") and safe_wave.count("UnitGroupRandomUnit(")==1
+assert observed_calls("// "+wave)=="// "+wave
+assert observed_calls("TriggerStop(gt_Work);")=="UMSX_TriggerStop(gt_Work);"
+print("PASS generated group attack validates the random target once and observes trigger stop")
+
+from ums_scenario.waits import expand_waits
+import xml.etree.ElementTree as ET
+xml=ET.fromstring('<TriggerData><Root/></TriggerData>')
+path=Path('Two.galaxy')
+files={path:'''trigger first;
+trigger second;
+bool Reward(bool test,bool run);
+bool Reward(bool test,bool run) {
+    if (test) { if (!Available()) { return false; } }
+    if (!run) { return true; }
+    Wait(9.0,c_timeGame);
+    Credit(TriggerGetCurrent());
+    return true;
+}
+void Register() { first=TriggerCreate("Reward"); second=TriggerCreate("Reward"); }
+'''}
+_,workers,report=expand_waits(xml,"",local_files=files)
+assert "Blocked" not in report and "CustomWait" in report
+assert "TriggerGetCurrent()==first" in files[path] and "TriggerGetCurrent()==second" in files[path]
+assert files[path].count("Available()")==1 and "Available()" not in workers
+assert "UMSW_Park(1,1,uwDelay,first)" in workers and "UMSW_Park(2,1,uwDelay,second)" in workers
+print("PASS shared conditional callback with two stable handles, prototype and original trigger identity")
+
+# Native speech waits depend on argument 11, including in custom helpers.
+from ums_scenario.analysis.call_graph import wait_calls
+speech = 'TransmissionSendForPlayerSelect(pg,src,1,"","",null,speaker,Caption(a,b),Seconds(),mode,true,1,false);'
+assert list(wait_calls(speech)) == [("TransmissionSendForPlayerSelect",1)]
+assert not list(wait_calls(speech.replace(",true,1,false",",false,1,true")))
+assert list(wait_calls(speech.replace(",true,",",MayWait(),")))
+assert list(wait_calls(speech.replace("PlayerSelect","Player").replace(",1,false);",",1);")))
+intro = "// Actions\nif (!runActions) { return true; }\n"
+worker,n,widths = wait_worker("gt_Speech",intro+speech*5+"Wait(4.0,c_timeGame); Credit(); return true;",1)
+assert n==6 and worker.count("UMSW_LineTime(uwSlot,Seconds())")==5
+assert worker.index("UMSW_Park(")<worker.index("TransmissionSend")<worker.index("UMSW_EndBlock(")
+assert worker.count("Credit();")==1
+worker,n,_ = wait_worker("gt_Speech",intro+'if (EventCutsceneBookmark()=="a") { '+speech+' } return true;',1,
+                          'TriggerAddEventCutsceneBookmarkFired(gt_Speech,id,"a");',True)
+assert n==1 and worker.count("UMS_FilmEvent(")==1 and "uwEventCutsceneBookmark" in worker
+print("PASS blocking transmissions, selection flag, nested arguments and bookmark context")

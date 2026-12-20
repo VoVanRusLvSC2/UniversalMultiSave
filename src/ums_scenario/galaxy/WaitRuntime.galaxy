@@ -1,33 +1,69 @@
 
 int uwEpoch;
+int uwCursor;
+int[@slots] uwFilm;
+int[@slots] uwInvocation;
+int uwNextId;
+int uwFirst;
+int uwLast;
+int[@slots] uwPrevPark;
+int[@slots] uwNextPark;
+
+// A reused slot belongs at the tail, even when the circular pool wraps.
+// Inactive slots stay linked until reuse so removal is constant time.
+void UMSW_Append(int i) {
+    int prev=uwPrevPark[i];
+    int next=uwNextPark[i];
+    if (prev>0) { uwNextPark[prev]=next; }
+    else if (uwFirst==i) { uwFirst=next; }
+    if (next>0) { uwPrevPark[next]=prev; }
+    else if (uwLast==i) { uwLast=prev; }
+    if (uwLast>0) { uwNextPark[uwLast]=i; }
+    else { uwFirst=i; }
+    uwPrevPark[i]=uwLast;
+    uwNextPark[i]=0;
+    uwLast=i;
+}
+@clockGlobals
 int uwPauseSerial;
 // A native Wait can expire under the curtain. Recheck its deadline on wake.
 bool UMSW_Freeze(bool testConds,bool runActions) {
-    if (runActions) { uwPauseSerial+=1; }
+    if (runActions) { uwPauseSerial+=1; @clockPause }
     return true;
 }
 int uwOverflow;
-int[129] uwOwner;
-int[129] uwStep;
-fixed[129] uwDeadline;
-bool[129] uwPending;
-trigger[129] uwTrigger;
-int[129] uwSerial;
+int[@slots] uwOwner;
+int[@slots] uwStep;
+fixed[@slots] uwDeadline;
+bool[@slots] uwPending;
+trigger[@slots] uwTrigger;
+int[@slots] uwSerial;
 int uwRestored;
 int uwStarted;
 
-// Match a restored invocation to one pending frame of this trigger.
+// Each trigger claims its own invocations in checkpoint order.
+int[@ownerSlots] uwHead;
+int[@ownerSlots] uwTail;
+int[@slots] uwNext;
 int UMSW_Claim(int owner) {
-    int i=1;
-    while (i<=128) {
-        if (uwPending[i] && uwOwner[i]==owner) {
-            uwPending[i]=false;
-            uwStarted+=1;
-            return i;
-        }
-        i+=1;
+    int i=uwHead[owner];
+    if (i>0) {
+        uwHead[owner]=uwNext[i];
+        uwPending[i]=false;
+        uwStarted+=1;
+        @report
     }
-    return 0;
+    return i;
+}
+
+// Build a fresh FIFO for this load, even after an interrupted restore.
+void UMSW_Enqueue(int owner,int i) {
+    if (uwHead[owner]==0) { uwHead[owner]=i; }
+    else { uwNext[uwTail[owner]]=i; }
+    uwNext[i]=0;
+    uwTail[owner]=i;
+    uwPending[i]=true;
+    uwRestored+=1;
 }
 
 // A map can stop a trigger while it is sleeping.
@@ -40,8 +76,21 @@ bool UMSW_Alive(int i) {
 // Keep simultaneous invocations separate, even at the same wait site.
 int UMSW_Park(int owner,int step,fixed delay,trigger original) {
     int i=1;
-    while (i<=128 && UMSW_Alive(i)) { i+=1; }
-    if (i>128) { uwOverflow+=1; return 0; }
+    int searched=0;
+    i=uwCursor+1;
+    if (i>@capacity) { i=1; }
+    while (searched<@capacity && UMSW_Alive(i)) {
+        i+=1;
+        if (i>@capacity) { i=1; }
+        searched+=1;
+    }
+    if (searched>=@capacity) { uwOverflow+=1; return 0; }
+    uwCursor=i;
+    UMSW_Append(i);
+    uwNextId+=1;
+    uwInvocation[i]=uwNextId;
+    uwFilm[i]=0;@joinReset
+    @clockReset
     uwSerial[i]+=1;
     uwTrigger[i]=original;
     uwOwner[i]=owner;
@@ -65,12 +114,12 @@ bool UMSW_Sleep(int i,fixed delay) {
     int generation=uwPauseSerial;
     fixed remaining=delay;
     while (true) {
-        Wait(remaining,c_timeGame);
+        @clockSleep
         while (epoch==uwEpoch && UMSX_Held()) { Wait(0.0625,c_timeReal); }
         if (epoch!=uwEpoch || serial!=uwSerial[i]) { return false; }
         if (i==0 || generation==uwPauseSerial) { break; }
         generation=uwPauseSerial;
-        remaining=uwDeadline[i]-GameGetMissionTime();
+        @clockRemaining
         if (remaining<=0.0) { break; }
     }
     while (epoch==uwEpoch && (UMSX_Held() || UMS_IsLoading() || UMS_IsSaving())) { Wait(0.0625,c_timeReal); }

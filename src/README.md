@@ -1,4 +1,4 @@
-# Universal Multi Save 0.28
+# Universal Multi Save 0.34
 
 ## 01. Standalone checkpoints
 One GUI action opens the prepared banks for the active human players.
@@ -65,8 +65,8 @@ Details in Restore Report show shared slots and skipped copies.
 Армия и ресурсы останутся у владельца. Управление получат союзники.
 При строгой проверке требуется прежний состав.
 Publisher and region boundaries still apply. Keep bank sizes small.
-Format 9 stores two generations in a separate pair of files per map ID.
-MyMap uses UMSMyMapA and UMSMyMapB. Zero becomes 00 and underscore becomes 0X.
+Format 10 stores two generations in a separate pair of files per map ID.
+MyMap uses UMS01MyMapA and UMS01MyMapB. Zero becomes 00 and underscore becomes 0X.
 For manual setup preload both names for every human slot in the map.
 Each key holds up to four unit records with their first behavior.
 Old shared files remain untouched.
@@ -129,7 +129,7 @@ UMS restores accessible orders. Private AI plans stay with the map.
 Use typed values for camera information, filters, colors, sound links, orders and commands.
 Keep live windows, markers and pings valid. The adapter skips known destruction sites.
 UMS_SetRandomSeed and UMS_RandomStreamInt isolate repeatable random draws.
-Limits are 512 triggers, 256 sequences, 4096 steps and 256 active instances.
+Limits are 512 triggers, 256 sequences, 4096 steps and 512 active instances.
 There are 4096 managed values and 64 scenes.
 The report shows observed conflicts. Unknown scripts may still run.
 
@@ -140,9 +140,24 @@ Trigger events from recreated units can still reach the map.
 The object limit is 8192. Large snapshots may exceed SC2 bank limits.
 If all F10 slots are occupied, call UMS_ShowLoadMenu directly.
 
-## 11. Test
-UMS 0.28 restores playable bounds, individual pauses and the mission clock.
-UMS 0.28 reads format 9 only. Keep the earlier files as backups.
+## 11. Custom libraries in 0.34
+
+Rebuild from the original map. Use the matching 0.34 mod with Expanded.
+For map-owned Galaxy files, keep the include chain reachable from MapScript.
+For an external library, supply its extracted Galaxy source directory.
+
+    python scenario_bind.py MyMap.SC2Map --analyze --dependency MyMod.SC2Mod
+    python scenario_bind.py MyMap.SC2Map --expanded --retain-ui --dependency MyMod.SC2Mod
+
+Repeat --dependency for additional sources. Expanded reads them without editing them.
+Check LibraryEffect for possible blocking calls and ActionSite for source counts.
+A guarded handler can prevent saving until it finishes. It cannot safely restart.
+The 512 frame limit applies to live continuations, independently of source counts.
+The prepared map writes its own checkpoint data. It leaves external bank files alone.
+
+## 12. Test
+UMS 0.34 restores playable bounds, individual pauses and the mission clock.
+UMS 0.34 reads format 10 only. Keep the earlier files as backups.
 Expanded selects Extended. Use UMS_SetRestoreMode(0) after binding for Safe.
 Use Verify to compare buildings, abilities, behaviors, orders and timers.
 Details counts saved string characters, excluding XML and localized text.
@@ -150,7 +165,14 @@ Control fades ignore missing slots. A timer start records its period and clock.
 Check the TSV for available window builders and observed visual calls.
 Movie time is estimated. A named bookmark can repeat part of the animation.
 
-Проверка версии 0.28.
+Проверка версии 0.34.
+Банки начинаются с UMS01. В тестовых КСП 3 используется новый ID KSP3_71_W32. Сохранения 0.29 остаются отдельно.
+Expanded сохраняет до 512 одновременных ожиданий на карту.
+Если активное ожидание нельзя продолжить, сохранение блокируется.
+Завершите действие и повторите попытку. Старый снимок останется доступен.
+Для точек этапов используйте UMS_SaveStage. Они необязательны.
+В отчёте сравните контрольные суммы и первое расхождение.
+Плавные переходы и позиция ролика между закладками приблизительны.
 Проверьте границы участка и таймер при возврате к предыдущей атаке.
 Сделайте копию карты и добавьте load_UMS при инициализации.
 Для продолжения сценария подготовьте копию с --expanded --retain-ui.

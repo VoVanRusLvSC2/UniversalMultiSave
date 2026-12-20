@@ -14,33 +14,11 @@ def instrument(code):
     pattern = r"\bCutscene(CreateNoPosition|CreateNew|Create|Pause|Play|PlayCutsceneRangeOverTime|SetTime|Stop|Show|SetGlobalFilter|SetFilter|RemoveFilter|GoToBookmark)(?=\s*\()"
     for m in reversed(list(re.finditer(pattern, clean(code)))):
         code = code[: m.start()] + "UMS_Film" + m[1] + code[m.end() :]
+    for match in reversed(
+        list(re.finditer(r"\blibNtve_gf_SetDialogItemCutscene(?=\s*\()", clean(code)))
+    ):
+        code = code[: match.start()] + "UMS_FilmDialog" + code[match.end() :]
     return code
-
-
-def pin_fields(root, code):
-    """Keep anonymous editor record members stable across save and reopen."""
-    structs = re.findall(r"^struct\s+(gs_\w+)\s*\{(.*?)^\};", clean(code), re.MULTILINE | re.DOTALL)
-    definitions = root.findall("Element[@Type='Structure']")
-    variables = {v.get("Id"): v for v in root.findall("Element[@Type='Variable']")}
-    if len(structs) != len(definitions):
-        return {}
-    pinned = {}
-    for (_, body), node in zip(structs, definitions):
-        names = re.findall(r"^\s*\w+(?:\[\d+\])*\s+lv_(\w+)\s*;", body, re.MULTILINE)
-        members = [
-            variables[v.get("Id")]
-            for v in node.findall("Variable")
-            if v.get("Id") in variables and variables[v.get("Id")].find("Disabled") is None
-        ]
-        if len(names) != len(members):
-            continue
-        for name, member in zip(names, members):
-            if re.fullmatch("[a-z]{16}", name) and member.find("Identifier") is None:
-                field = ET.Element("Identifier")
-                field.text = name
-                member.insert(0, field)
-                pinned[member.get("Id")] = name
-    return pinned
 
 
 def local_films(root, code):

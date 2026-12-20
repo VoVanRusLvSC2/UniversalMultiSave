@@ -20,7 +20,7 @@ bool UMS_HasStage(int stage) {
 // Reject sections belonging to another map or schema.
 bool ums_header(bank b,string sec,int stage) {
     return stage>0 && BankSectionExists(b,sec) && BankValueGetAsString(b,sec,"map")==ums_map
-        && BankValueGetAsString(b,sec,"format")=="9" && (ums_number(BankValueGetAsString(b,sec,"count"))>0 || (BankValueGetAsString(b,sec,"count")=="0" && BankValueGetAsString(b,sec,"emptyWorld")=="1")) && BankValueGetAsString(b,sec,"version")==ums_num(ums_version)
+        && BankValueGetAsString(b,sec,"format")=="10" && (ums_number(BankValueGetAsString(b,sec,"count"))>0 || (BankValueGetAsString(b,sec,"count")=="0" && BankValueGetAsString(b,sec,"emptyWorld")=="1")) && BankValueGetAsString(b,sec,"version")==ums_num(ums_version)
         && BankValueGetAsString(b,sec,"stage")==ums_num(stage) && BankKeyExists(b,sec,"Check")
         && BankKeyExists(b,sec,"Ready") && ums_number(BankValueGetAsString(b,sec,"Ready"))==BankKeyCount(b,sec);
 }
@@ -84,8 +84,8 @@ bool ums_valid(bool verifyChecksum) {
     int shots=ums_int("flights");
     int behaviors;
     string orders;
-    if (ums_get("format")!="9" || ums_get("map")!=ums_map || ums_int("version")!=ums_version || ums_int("users")<1 || ums_int("users")>=c_maxPlayers) { if (ums_saving) { ums_error="Invalid metadata"; } return false; }
-    if (ums_int("svN")<0 || ums_int("svN")>4096 || ums_int("sqN")<0 || ums_int("sqN")>256) { if (ums_saving) { ums_error="Invalid scenario counts"; } return false; }
+    if (ums_get("format")!="10" || ums_get("map")!=ums_map || ums_int("version")!=ums_version || ums_int("users")<1 || ums_int("users")>=c_maxPlayers) { if (ums_saving) { ums_error="Invalid metadata"; } return false; }
+    if (ums_int("svN")<0 || ums_int("svN")>4096 || ums_int("sqN")<0 || ums_int("sqN")>512) { if (ums_saving) { ums_error="Invalid scenario counts"; } return false; }
     if (ums_int("logN")<0 || ums_int("logN")>24 || ums_int("trN")<0 || ums_int("trN")>512) { if (ums_saving) { ums_error="Invalid trigger counts"; } return false; }
     if (shots<0 || shots>8192 || shots>UMSX_BankKeyCount(ums_src,ums_sec)) { if (ums_saving) { ums_error="Invalid missile count"; } return false; }
     if (n<0 || (n==0 && (ums_get("count")!="0" || ums_get("emptyWorld")!="1")) || n>16384 || (n+3)/4>UMSX_BankKeyCount(ums_src,ums_sec) || !UMSX_BankKeyExists(ums_src,ums_sec,"count") || (verifyChecksum && ums_int("Check")!=ums_sum())) { if (ums_saving) { ums_error="Invalid object count or checksum"; } return false; }
@@ -248,7 +248,11 @@ bool ums_choose(int stage) {
     ums_approvedTeam=ums_teamMask();
     while (p>0) {
         ums_src=ums_banks[p];
-        if (ums_match() && ums_valid(true) && ums_approvedTeam==ums_teamMask()) { return true; }
+        if (ums_match() && ums_valid(true) && ums_approvedTeam==ums_teamMask()) {
+            DataTableSetString(true,"UMS.Block","");
+            ums_fire(24);
+            if (DataTableGetString(true,"UMS.Block")=="") { return true; }
+        }
         skip=skip | (1<<(p-1));
         ums_fallbacks+=1;
         p=ums_best(stage,skip);
@@ -323,6 +327,11 @@ bool ums_capture(int stage,string title,string description) {
     int i=0;
     int n;
     ums_writeFailed=false;
+    // Refuse unsafe normal and emergency snapshots before touching either bank.
+    DataTableSetString(true,"UMS.Block","");
+    ums_fire(23);
+    ums_error=DataTableGetString(true,"UMS.Block");
+    if (ums_error!="") { return false; }
     ums_skippedOrders=0;
     if (!ums_backup && BankSectionExists(ums_src,ums_sec)) { BankSectionRemove(ums_src,ums_sec); }
     ums_dictSize=0;
@@ -330,7 +339,7 @@ bool ums_capture(int stage,string title,string description) {
     ums_bucket=0;
     if (!ums_backup) { while (i<8) { ums_payload[i]=0; i+=1; } i=0; }
     ums_revision+=1;
-    ums_put("format","9");
+    ums_put("format","10");
     ums_put("map",ums_map);
     ums_put("version",ums_num(ums_version));
     ums_put("stage",ums_num(stage));
@@ -356,6 +365,9 @@ bool ums_capture(int stage,string title,string description) {
     }
     // The automatic adapter is safe for the volatile backup too.
     ums_fire(16);
+    if (ums_writeFailed) { ums_unindex(); return false; }
+    ums_error=DataTableGetString(true,"UMS.Block");
+    if (ums_error!="") { ums_unindex(); return false; }
     ums_table(true);
     ums_fieldsIO(true);
     ums_triggerIO(true);
@@ -447,6 +459,22 @@ bool ums_publish(string sec) {
     }
     return true;
 }
+// Give a transient trigger dispatch time to finish while the mission is held.
+// Never write a bank unless the same strict frame check succeeds.
+bool ums_waitReady() {
+    int tries=0;
+    string reason;
+    while (tries<=8) {
+        DataTableSetString(true,"UMS.Block","");
+        ums_fire(23);
+        reason=DataTableGetString(true,"UMS.Block");
+        if (reason=="") { return true; }
+        if (StringFind(reason,"Unsafe active handler",true)!=1 || tries==8) { return false; }
+        Wait(0.0625,c_timeReal);
+        tries+=1;
+    }
+    return false;
+}
 // Save or autosave the team with a short note shown in Details.
 void UMS_SaveStageWithDescription(int stage,string title,string description) {
     int i=0;
@@ -469,6 +497,14 @@ void UMS_SaveStageWithDescription(int stage,string title,string description) {
         i+=1;
     }
     ums_error="";
+    if (!ums_waitReady()) {
+        ums_error=DataTableGetString(true,"UMS.Block");
+        ums_finishScreen();
+        ums_saving=false;
+        ums_busy=false;
+        ums_fail(ums_error);
+        return;
+    }
     ums_src=ums_banks[ums_target[ums_lead]];
     ums_sec=final;
     if (!ums_capture(stage,title,description)) {

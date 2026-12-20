@@ -1,0 +1,11 @@
+    int lv_ticket;
+    // Actions
+    if (!runActions) { return true; }
+    labStarted+=1;
+    lv_ticket=labStarted;
+    Wait(90.0,c_timeGame);
+    labDone+=1;
+    if (labDone>=512) {
+        UIDisplayMessage(PlayerGroupAll(),c_messageAreaSubtitle,StringToText("Completed "+IntToString(labDone)+" / 512. Last ticket "+IntToString(lv_ticket)));
+    }
+    return true;

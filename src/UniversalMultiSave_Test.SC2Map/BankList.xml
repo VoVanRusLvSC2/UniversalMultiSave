@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <BankList>
-    <Bank Name="UMSUMS0XDemoA" Player="1" />
-    <Bank Name="UMSUMS0XDemoB" Player="1" />
-    <Bank Name="UMSUMS0XDemoA" Player="2" />
-    <Bank Name="UMSUMS0XDemoB" Player="2" />
-    <Bank Name="UMSUMS0XDemoA" Player="3" />
-    <Bank Name="UMSUMS0XDemoB" Player="3" />
-    <Bank Name="UMSUMS0XDemoA" Player="4" />
-    <Bank Name="UMSUMS0XDemoB" Player="4" />
+    <Bank Name="UMS01UMS0XDemoA" Player="1" />
+    <Bank Name="UMS01UMS0XDemoB" Player="1" />
+    <Bank Name="UMS01UMS0XDemoA" Player="2" />
+    <Bank Name="UMS01UMS0XDemoB" Player="2" />
+    <Bank Name="UMS01UMS0XDemoA" Player="3" />
+    <Bank Name="UMS01UMS0XDemoB" Player="3" />
+    <Bank Name="UMS01UMS0XDemoA" Player="4" />
+    <Bank Name="UMS01UMS0XDemoB" Player="4" />
 </BankList>

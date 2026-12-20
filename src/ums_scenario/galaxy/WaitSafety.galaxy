@@ -1,0 +1,105 @@
+// A helper parks on its caller, but resumes on a private entry after loading.
+// A stopped invocation must never become live again when its handle is reused.
+bool UMSW_CancelStopped(bool testConds,bool runActions) {
+    int i=1;
+    trigger stopped;
+    if (!runActions) { return true; }
+    stopped=UMSX_StoppedTrigger();
+    if (stopped==null) { return true; }
+    while (i<=@capacity) {
+        if (!uwPending[i] && uwOwner[i]>0 && uwTrigger[i]==stopped) {
+            uwSerial[i]+=1;
+            uwOwner[i]=0;
+        }
+        i+=1;
+    }
+    return true;
+}
+
+// Count actual execution hosts separately from the bank's continuation owners.
+int[@ownerSlots] uwParked;
+bool UMSW_CheckActive(bool testConds,bool runActions) {
+    int i=1;
+    int owner;
+    int host;
+    int active;
+    if (!runActions) { return true; }
+@refresh
+    while (i<=@owners) { uwParked[i]=0; i+=1; }
+    i=1;
+    while (i<=@capacity) {
+        if (UMSW_Alive(i)) {
+            owner=uwOwner[i];
+            host=owner;
+            if (uwMap[owner]!=uwTrigger[i]) {
+                host=1;
+                while (host<=@owners && uwMap[host]!=uwTrigger[i]) { host+=1; }
+            }
+            // An unregistered host still has a serializable helper frame.
+            if (host<=@owners) { uwParked[host]+=1; }@joinCheck
+        }
+        i+=1;
+    }
+    i=1;
+    while (i<=@owners) {
+        if (uwMap[i]!=null) {
+            active=TriggerActiveCount(uwMap[i]);
+            if (active!=uwParked[i]) {
+                DataTableSetString(true,"UMS.Block","Unsafe active handler #"+IntToString(i)+" active "+IntToString(active)+" / frames "+IntToString(uwParked[i])+" "+TriggerGetFunction(uwMap[i]));
+                return false;
+            }
+        }
+        i+=1;
+    }
+@unsafe
+    return true;
+}
+
+// Called only after approval and emergency capture. Synthetic workers and
+// hand-bound labs are outside the map's ordinary trigger registry.
+bool UMSW_StopWorkers(bool testConds,bool runActions) {
+    int owner=1;
+    if (!runActions) { return true; }
+    while (owner<=@owners) {
+        if (uwMap[owner]!=null && TriggerActiveCount(uwMap[owner])>0) {
+            TriggerStop(uwMap[owner]);
+        }
+        owner+=1;
+    }
+    return true;
+}
+
+// Validate the selected bank while another A/B candidate is still available.
+bool UMSW_Validate(bool testConds,bool runActions) {
+    int n;
+    int i=1;
+    int owner;
+    int step;
+    int lastId;
+    int previous=0;
+    int current;
+    string k;
+    if (!runActions) { return true; }
+@refresh
+    n=UMS_LoadInt("UW18Count");
+    if (UMS_LoadString("UW18Schema")!="@schema" || n<0 || n>@capacity || UMS_LoadInt("UWSeal")!=n+1) {
+        DataTableSetString(true,"UMS.Block","Incompatible or incomplete wait schema");
+        return false;
+    }
+    @joinPrepare
+    lastId=UMS_LoadInt("UWNext");
+    while (i<=n) {
+        k="UW18_"+IntToString(i)+"_";
+        owner=UMS_LoadInt(k+"owner");
+        step=UMS_LoadInt(k+"step");
+        current=UMS_LoadInt(k+"id");
+        if (owner<=0 || owner>@owners || uwMap[owner]==null || step<=0 || step>uwLimit[owner] || current<=previous || current>lastId || UMS_LoadReal(k+"left")<0.0) {
+            DataTableSetString(true,"UMS.Block","Invalid wait frame "+IntToString(i));
+            return false;
+        }
+@joinValidate        previous=current;
+        i+=1;
+    }
+    return true;
+}
+@clockThaw

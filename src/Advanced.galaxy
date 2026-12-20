@@ -35,6 +35,7 @@ void ums_retryFlights() {
     unit target;
     bool allow;
     ums_launched=0;
+    ums_missileEstimates=i;
     if (ums_precision==0 || ums_reverting) { return; }
     while (i>0) {
         if (i%64==0) { Wait(0.0625,c_timeReal); }
@@ -68,6 +69,10 @@ int ums_buffs;
 int ums_buffOK;
 int ums_orders;
 int ums_issued;
+int ums_orderMatches;
+int ums_castEstimates;
+int ums_timedEffects;
+int ums_missileEstimates;
 int ums_missing;
 int ums_extras;
 int ums_retries;
@@ -268,6 +273,17 @@ bool ums_factory(string id) {
     scope=CatalogEntryScope(c_gameCatalogAbil,id);
     return scope=="CAbilTrain" || scope=="CAbilResearch" || scope=="CAbilMorph" || (ums_precision==2 && DataTableValueExists(true,ums_sessionKey("order"+id)));
 }
+// The time API indexes items, not parallel slots. Keep every exposed deadline.
+string ums_queueTimes(unit u) {
+    int j=1;
+    int count=UnitQueueItemCount(u,0);
+    string data="";
+    while (j<=count) {
+        data+=ums_fix(UnitQueueItemTime(u,c_unitQueueTimeRemaining,j))+" ";
+        j+=1;
+    }
+    return data;
+}
 // Record production queues and construction progress.
 void ums_factorySave(unit u,string key) {
     int slot=0;
@@ -286,7 +302,7 @@ void ums_factorySave(unit u,string key) {
             ums_put("q"+key+"_"+ums_num(slot),s);
             ums_put("progress"+key+"_"+ums_num(slot),ums_fix(UnitGetProgressComplete(u,slot)));
             ums_put("qp"+key+"_"+ums_num(slot),ums_bit(UnitCheckProgressState(u,slot,c_unitProgressStatePaused)));
-            if (slot==0) { ums_put("left"+key,ums_fix(UnitQueueItemTime(u,c_unitQueueTimeRemaining,1))); }
+            if (slot==0) { ums_put("left"+key,ums_queueTimes(u)); }
         }
         slot+=1;
     }
@@ -296,7 +312,7 @@ void ums_factorySave(unit u,string key) {
         id=AbilityCommandGetAbility(cmd);
         if (OrderGetTargetType(o)==c_orderTargetNone && ums_factory(id)) {
             n+=1;
-            ums_put("job"+key+"_"+ums_num(n),id+" "+ums_num(AbilityCommandGetCommand(cmd)));
+            ums_put("job"+key+"_"+ums_num(n),id+" "+ums_num(AbilityCommandGetCommand(cmd))+" "+ums_num(UMSX_OrderFlags(o))+" "+ums_num(OrderGetPlayer(o)));
         }
         j+=1;
     }
@@ -390,7 +406,7 @@ void ums_factoryLoad(unit u,string key) {
         while (j<=n) {
             v=ums_get("job"+key+"_"+ums_num(j));
             id=StringWord(v,1);
-            if (!ums_factory(id) || !UnitAbilityExists(u,id)) { return; }
+            if (!ums_factory(id) || !UMSX_Command(u,id,ums_i(v,2),ums_costPass)) { ums_unverified+=1; ums_jobs+=1; return; }
             j+=1;
         }
         if (live>0) {
@@ -414,6 +430,7 @@ void ums_factoryLoad(unit u,string key) {
             v=ums_get("job"+key+"_"+ums_num(j));
             o=null;
             if (UMSX_Command(u,StringWord(v,1),ums_i(v,2),ums_costPass)) { o=Order(AbilityCommand(StringWord(v,1),ums_i(v,2))); }
+            if (o!=null && StringWord(v,4)!="") { UMSX_OrderApply(o,ums_i(v,3),UMS_GetMappedPlayer(ums_i(v,4))); }
             if (o!=null && UnitOrderIsValid(u,o) && UnitIssueOrder(u,o,mode)) { ums_attempted+=1; }
             else { ums_unverified+=1; }
             j+=1;
@@ -432,8 +449,9 @@ void ums_factoryLoad(unit u,string key) {
                     if (paused) { UnitSetProgressStage(u,slot,c_unitProgressStagePause); }
                     else { UnitSetProgressStage(u,slot,c_unitProgressStageResume); }
                 }
-                if (FixedToInt(UnitGetProgressComplete(u,slot))==FixedToInt(ums_real(v)) && paused==UnitCheckProgressState(u,slot,c_unitProgressStatePaused)) { ums_jobMatches+=1; }
-                if (slot==0 && ums_get("left"+key)!="" && UnitQueueItemTime(u,c_unitQueueTimeRemaining,1)!=ums_real(ums_get("left"+key))) { ums_unverified+=1; }
+                if (UnitGetProgressComplete(u,slot)!=ums_real(v) || paused!=UnitCheckProgressState(u,slot,c_unitProgressStatePaused)) { ums_unverified+=1; }
+                else if (slot==0 && ums_get("left"+key)!="" && ums_queueTimes(u)!=ums_get("left"+key) && ums_queueTimes(u)!=ums_get("left"+key)+" ") { ums_unverified+=1; }
+                else { ums_jobMatches+=1; }
             }
         }
         slot+=1;
@@ -445,6 +463,7 @@ int ums_snapshotOrders(unit u,string key) {
     int j=0;
     int count=0;
     int kind;
+    int flags;
     order o;
     abilcmd cmd;
     string id;
@@ -461,13 +480,53 @@ int ums_snapshotOrders(unit u,string key) {
                 if (kind==c_orderTargetPoint) { s+=" "+ums_pos(OrderGetTargetPoint(o)); }
                 if (kind==c_orderTargetUnit) { s+=" "+ums_num(ums_uid(OrderGetTargetUnit(o))); }
                 if (kind==c_orderTargetItem) { s+=" "+ums_num(ums_uid(OrderGetTargetItem(o))); }
-                ums_put("o"+key+"_"+ums_num(count),s);
+                flags=UMSX_OrderFlags(o);
+                if (UnitOrderIsAcquired(u,j)) { flags+=256; }
+                if (j==0 && UMSX_Command(u,id,AbilityCommandGetCommand(cmd),ums_costPass) && UnitCheckAbilCmdState(u,cmd,c_cmdStateExecuting)) { flags+=512; }
+                ums_put("o"+key+"_"+ums_num(count),s+" "+ums_num(flags)+" "+ums_num(OrderGetPlayer(o)));
             }
             else { ums_skippedOrders+=1; }
         }
         j+=1;
     }
     return count;
+}
+// Target payloads have zero, one or two words. Old rows have no modifiers.
+int ums_orderColumn(int kind) {
+    if (kind==c_orderTargetNone) { return 4; }
+    if (kind==c_orderTargetPoint) { return 6; }
+    return 5;
+}
+// Compare the complete queue, not merely the acceptance of an order.
+// An already executing cast must not be issued again on a surviving unit.
+bool ums_matchingOrders(unit u,string key,int n) {
+    int j=0;
+    int k=0;
+    int kind;
+    int column;
+    string s;
+    string id;
+    order o;
+    abilcmd cmd;
+    while (j<UnitOrderCount(u)) {
+        o=UnitOrder(u,j);
+        cmd=OrderGetAbilityCommand(o);
+        id=AbilityCommandGetAbility(cmd);
+        if (id!="" && !ums_factory(id) && id!="Rally" && id!="RallyWorkers") {
+            k+=1;
+            if (k>n) { return false; }
+            s=ums_get("o"+key+"_"+ums_num(k));
+            kind=UMSX_TargetKind(id,AbilityCommandGetCommand(cmd),OrderGetTargetType(o));
+            if (id!=StringWord(s,1) || AbilityCommandGetCommand(cmd)!=ums_i(s,2) || kind!=ums_i(s,3)) { return false; }
+            column=ums_orderColumn(kind);
+            if (StringWord(s,column)!="" && (ums_i(s,column) & 63)!=(UMSX_OrderFlags(o) & 63)) { return false; }
+            if (kind==c_orderTargetPoint && (OrderGetTargetPoint(o)==null || ums_pos(OrderGetTargetPoint(o))!=StringWord(s,4)+" "+StringWord(s,5))) { return false; }
+            if (kind==c_orderTargetUnit && (ums_ref(ums_i(s,4))==null || OrderGetTargetUnit(o)!=ums_ref(ums_i(s,4)))) { return false; }
+            if (kind==c_orderTargetItem && (ums_ref(ums_i(s,4))==null || OrderGetTargetItem(o)!=ums_ref(ums_i(s,4)))) { return false; }
+        }
+        j+=1;
+    }
+    return k==n;
 }
 // Orders wait for all transports, abilities, behaviors and production queues.
 void ums_commands(unit u,string key) {
@@ -481,12 +540,17 @@ void ums_commands(unit u,string key) {
     order o;
     unit target;
     bool allowed;
+    int column;
+    if (n==0) { return; }
+    if (ums_matchingOrders(u,key,n)) { ums_orderMatches+=n; return; }
     if (ums_int("jobs"+key)>0 || UnitQueueGetProperty(u,c_unitQueuePropertyUsed)>0) { mode=c_orderQueueAddToEnd; }
     while (j<=n) {
         ums_orders+=1;
         s=ums_get("o"+key+"_"+ums_num(j));
         id=StringWord(s,1);
         kind=ums_i(s,3);
+        column=ums_orderColumn(kind);
+        if (StringWord(s,column)!="" && (ums_i(s,column) & 512)!=0) { ums_castEstimates+=1; }
         allowed=id=="move" || id=="attack" || id=="patrol" || id=="holdposition" || id=="stop";
         if (!allowed && ums_precision==2) { allowed=true; ums_retries+=1; }
         o=null;
@@ -502,12 +566,15 @@ void ums_commands(unit u,string key) {
                 else { o=OrderTargetingUnit(cmd,target); }
             }
         }
+        if (o!=null && StringWord(s,column+1)!="") { UMSX_OrderApply(o,ums_i(s,column),UMS_GetMappedPlayer(ums_i(s,column+1))); }
         if (o!=null && UnitOrderIsValid(u,o) && UnitIssueOrder(u,o,mode)) {
             ums_issued+=1;
             mode=c_orderQueueAddToEnd;
         }
         j+=1;
     }
+    if (ums_matchingOrders(u,key,n)) { ums_orderMatches+=n; }
+    else { ums_unverified+=1; }
 }
 // Restore production before resetting player resources.
 void ums_jobsLoad(int n) {
@@ -517,6 +584,8 @@ void ums_jobsLoad(int n) {
     ums_jobs=0;
     ums_jobMatches=0;
     ums_attempted=0;
+    ums_orderMatches=0;
+    ums_castEstimates=0;
     while (i<=n) {
         if (i%64==0) { ums_step(55+10*i/n,"Production and research"); }
         ums_factoryLoad(ums_ref(i),ums_num(i));

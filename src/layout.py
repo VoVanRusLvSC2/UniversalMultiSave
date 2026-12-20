@@ -84,7 +84,7 @@ label('VersionHeadingLabel',(818,400,170,36),'@UI/FilePanelDetailsContainerVersi
 label('VersionLabel',(997,400,140,36))
 label('DetailsText',(818,436,324,114))
 clear=compact('ClearBank',(812,548,328,74),'Clear bank')
-save=frame(p,'Button','NewSave',(429,678,423,140),'StandardLargePanelMiddleButtonTemplate')
+save=frame(p,'Button','NewSave',(429,666,423,140),'StandardLargePanelMiddleButtonTemplate')
 prop(save,'RenderPriority',565)
 prop(save,'Text','Save game')
 diag=compact('Diagnostics',(518,112,300,75),'Restore report')

@@ -1,27 +1,17 @@
 """Install UMS into a fresh editable copy. No changes to the SC2 installation."""
-from pathlib import Path, PureWindowsPath
 import argparse
-import hashlib
 import os
 import re
 import shutil
+import sys
 import tempfile
 import xml.etree.ElementTree as ET
+from pathlib import Path, PureWindowsPath
 
 import scenario_bind as bind
+from ums_scenario.installation import LIB, add_start, default_id
 
 MOD = Path(__file__).resolve().with_name("UniversalMultiSave.SC2Mod")
-LIB = "A55E0401"
-E = ET.SubElement
-
-
-def default_id(path):
-    """Keep the same bank ID when the map is moved between computers."""
-    name = path.stem
-    slug = re.sub("[^A-Za-z0-9_]", "_", name).strip("_")
-    if name == slug and len(slug) <= 48:
-        return slug
-    return (slug[:32] or "Map") + "_" + hashlib.sha256(name.encode()).hexdigest()[:10]
 
 
 def stage_map(source, folder):
@@ -71,61 +61,6 @@ def stage_map(source, folder):
             raise ValueError("Some files are not listed. Export SC2Components first.")
 
 
-def add_start(folder, map_id, title):
-    """Add one GUI map-init action plus matching Galaxy for the adapter to analyze."""
-    xml, script = folder/"Triggers", folder/"MapScript.galaxy"
-    if not all((folder/f).is_file() for f in ("Triggers","MapScript.galaxy","MapInfo","DocumentInfo","ComponentList.SC2Components")):
-        raise ValueError("Save the map with editable triggers in the SC2 Editor first.")
-    root = ET.parse(xml,parser=ET.XMLParser(target=ET.TreeBuilder(insert_comments=True))).getroot()
-    code = bind.read(script)
-    if (LIB in code or LIB in bind.read(xml) or "universalmultisave.sc2mod" in bind.read(folder/"DocumentInfo").lower()
-            or "gt_UMSStart" in code):
-        raise ValueError("UMS is already present. Choose the original map without UMS.")
-    if not re.search(r"(?m)^\s*void\s+InitMap\s*\(\s*\)\s*\{",bind.clean(code)):
-        raise ValueError("The map has no editor InitMap function.")
-    ids = [f"AB2600{i:02X}" for i in range(6)]
-    if {n.get("Id") for n in root.findall("Element")} & set(ids):
-        raise ValueError("A trigger ID conflicts with the installer.")
-    tree = root.find("Root")
-    if tree is None: raise ValueError("Missing GUI root. Export the editable map.")
-    E(tree,"Item",Type="Trigger",Id=ids[0])
-    trigger=E(root,"Element",Type="Trigger",Id=ids[0])
-    E(trigger,"Identifier").text="UMSStart"
-    E(trigger,"Label",Type="Label",Library="Ntve",Id="00000011")
-    E(trigger,"Event",Type="FunctionCall",Id=ids[1])
-    E(trigger,"Action",Type="FunctionCall",Id=ids[2])
-    event=E(root,"Element",Type="FunctionCall",Id=ids[1])
-    E(event,"FunctionDef",Type="FunctionDef",Library="Ntve",Id="00000120")
-    load=E(root,"Element",Type="FunctionCall",Id=ids[2])
-    E(load,"FunctionDef",Type="FunctionDef",Library=LIB,Id="40E86460")
-    for uid,(pid,value,t) in zip(ids[3:],[("A6BF8277",map_id,"string"),("960617C6",title,"string"),("79B8D09E","1","int")]):
-        E(load,"Parameter",Type="Param",Id=uid)
-        arg=E(root,"Element",Type="Param",Id=uid)
-        E(arg,"ParameterDef",Type="ParamDef",Library=LIB,Id=pid)
-        E(arg,"Value").text=value
-        E(arg,"ValueType",Type=t)
-    ET.ElementTree(root).write(xml,encoding="utf-8",xml_declaration=True)
-    # Append the trigger in the same order as the GUI tree. Register once.
-    init=re.search(r"(?m)^void\s+InitMap\s*\(\s*\)\s*\{",bind.clean(code))
-    if not init: raise ValueError("Unsupported map initialization.")
-    end=bind.clean(code).find("}",init.end())
-    if end<0 or "{" in bind.clean(code)[init.end():end]:
-        raise ValueError("Custom InitMap flow needs manual setup.")
-    call=f'    libA55E0401_gf_LoadUMS("{map_id}", "{title}", 1);'
-    worker="""trigger gt_UMSStart;
-bool gt_UMSStart_Func (bool testConds, bool runActions) {
-    // Actions
-    if (!runActions) { return true; }
-"""+call+"""
-    return true;
-}
-
-"""
-    setup='    gt_UMSStart=TriggerCreate("gt_UMSStart_Func");\n    TriggerAddEventMapInit(gt_UMSStart);\n'
-    code=code[:init.start()]+worker+code[init.start():end]+"\n    libA55E0401_InitLib();\n"+setup+code[end:]
-    script.write_text(code,"utf-8")
-
-
 def embed(folder):
     """Install the exact editor-generated library and its local art and data."""
     xml=folder/"Triggers"
@@ -168,7 +103,42 @@ def embed(folder):
     ET.parse(xml)
 
 
-def prepare(source, map_id="", players=None, expanded=True):
+def link_local_mods(folder, mods):
+    """Keep installed asset mods as relative dependencies, outside the UMS library."""
+    if not mods:
+        return []
+    xml = folder / "DocumentInfo"
+    tree = ET.parse(xml, parser=ET.XMLParser(target=ET.TreeBuilder(insert_comments=True)))
+    deps = tree.find("Dependencies")
+    if deps is None:
+        deps = ET.SubElement(tree.getroot(), "Dependencies")
+    known = {
+        spec.strip().replace("\\", "/").casefold()
+        for value in deps.findall("Value")
+        for spec in (value.text or "").split(",")
+    }
+    linked = []
+    for path in mods:
+        source = Path(path).resolve(strict=True)
+        root = next((p for p in source.parents if p.name.casefold() == "mods"), None)
+        if (root is None or source.suffix.casefold() != ".sc2mod"
+                or source.name.casefold() == "universalmultisave.sc2mod"
+                or any(c in source.relative_to(root).as_posix() for c in ",:\t\r\n")
+                or (source.is_dir() and not (source / "DocumentInfo").is_file())
+                or (source.is_file() and not source.stat().st_size)):
+            raise ValueError("Выберите локальный мод из папки Mods StarCraft II. UMS уже встроена в карту.")
+        ref = "file:Mods/" + source.relative_to(root).as_posix()
+        if ref.casefold() not in known:
+            ET.SubElement(deps, "Value").text = ref
+            known.add(ref.casefold())
+        if ref not in linked:
+            linked.append(ref)
+    ET.indent(tree, space="    ")
+    tree.write(xml, encoding="utf-8", xml_declaration=True)
+    return linked
+
+
+def prepare(source, map_id="", players=None, expanded=True, dependencies=(), local_mods=()):
     """Publish only a fully prepared sibling folder and matching coverage report."""
     source=Path(source).resolve(strict=True)
     if source.name.lower()=="componentlist.sc2components": source=source.parent
@@ -187,8 +157,13 @@ def prepare(source, map_id="", players=None, expanded=True):
         stage_map(source,original)
         add_start(original,map_id,title)
         result=Path(work)/"Result.SC2Map"
-        bind.expand(original,result,expanded=expanded,keep=expanded,banks_only=not expanded,players=players)
+        bind.expand(original,result,expanded=expanded,keep=expanded,banks_only=not expanded,players=players,dependencies=dependencies)
         embed(result)
+        linked = link_local_mods(result, local_mods)
+        if linked:
+            with result.with_suffix(".tsv").open("a", encoding="utf-8") as audit:
+                for ref in linked:
+                    audit.write(f"LocalMod\t1\t{ref}\tRequired in the game Mods folder\n")
         report=target.with_suffix(".tsv")
         if target.exists() or report.exists(): raise FileExistsError(target)
         result.with_suffix(".tsv").rename(report)
@@ -207,7 +182,7 @@ def window(smoke=False):
     from tkinter import filedialog, ttk
 
     root=tk.Tk()
-    root.title("Universal Multi Save   •   0.28 Beta")
+    root.title("Universal Multi Save   •   0.34 Beta")
     root.configure(background="#0a1622")
     root.minsize(660,500)
     root.columnconfigure(0,weight=1)
@@ -223,7 +198,7 @@ def window(smoke=False):
     panel.grid(sticky="nsew")
     panel.columnconfigure(0,weight=1)
     ttk.Label(panel,text="Universal Multi Save",font=("Segoe UI Semibold",21)).grid(row=0,column=0,sticky="w")
-    ttk.Label(panel,text="0.28   BETA",foreground="#68dbc4").grid(row=0,column=1,sticky="e")
+    ttk.Label(panel,text="0.34   BETA",foreground="#68dbc4").grid(row=0,column=1,sticky="e")
     def label(row,text):
         ttk.Label(panel,text=text,foreground="#a7cadb",wraplength=600).grid(row=row,column=0,columnspan=2,sticky="w",pady=(12,5))
     label(1,"1    Выберите исходную карту без UMS. Оригинал останется на месте.")
@@ -234,12 +209,25 @@ def window(smoke=False):
     state=tk.StringVar(value="Копия появится рядом с исходной картой. Устанавливать мод отдельно не нужно.")
     path=ttk.Entry(panel,textvariable=selected)
     path.grid(row=2,column=0,sticky="ew",padx=(0,8))
+    local_mods = []
+    mod_label = tk.StringVar(value="Дополнительные моды не выбраны")
+    def select_mods():
+        paths = filedialog.askopenfilenames(parent=root, title="Локальные моды из папки Mods StarCraft II",
+                                             filetypes=[("StarCraft II", "*.SC2Mod")])
+        if paths:
+            local_mods[:] = paths
+            names = ", ".join(Path(p).name for p in paths)
+            mod_label.set(names if len(names) <= 56 else names[:53] + "…")
+    def clear_mods():
+        local_mods.clear()
+        mod_label.set("Дополнительные моды не выбраны")
     def choose():
         value=filedialog.askopenfilename(parent=root,title="Карта или файл из папки компонентов",
             filetypes=[("StarCraft II","*.SC2Map *.SC2Components"),("Все файлы","*.*")])
         if not value: return
         src=Path(value)
         if src.name.lower()=="componentlist.sc2components": src=src.parent
+        clear_mods()
         ident.set(default_id(src))
         selected.set(str(src))
         slots.set("")
@@ -261,12 +249,20 @@ def window(smoke=False):
     seats.grid(row=0,column=3)
     check=ttk.Checkbutton(panel,variable=full,text="Expanded   •   подключить сценарий, ожидания и интерфейс")
     check.grid(row=5,column=0,columnspan=2,sticky="w",pady=(16,8))
-    label(6,"3    Мастер встроит библиотеку, оформит меню и добавит один вызов load_UMS.")
+    assets = ttk.Frame(panel)
+    assets.grid(row=6,column=0,columnspan=2,sticky="ew",pady=6)
+    assets.columnconfigure(1,weight=1)
+    pick_mods=ttk.Button(assets,text="Моды из Mods…",command=select_mods)
+    pick_mods.grid(row=0,column=0)
+    ttk.Label(assets,textvariable=mod_label,wraplength=345).grid(row=0,column=1,padx=10,sticky="w")
+    reset_mods=ttk.Button(assets,text="Сбросить",command=clear_mods)
+    reset_mods.grid(row=0,column=2)
+    label(7,"3    UMS встраивается в копию. Выбранные моды должны оставаться в папке Mods у каждого игрока.")
     result=queue.Queue()
-    def task(src,mid,players,extended):
+    def task(src,mid,players,extended,mods):
         try:
             values=[int(n.strip()) for n in players.split(",")] if players.strip() else None
-            result.put(prepare(src,mid,values,extended))
+            result.put(prepare(src,mid,values,extended,local_mods=mods))
         except Exception as exc:
             result.put(exc)
     def finish():
@@ -288,16 +284,16 @@ def window(smoke=False):
         for item in controls+[reveal]: item.configure(state="disabled")
         state.set("Подготовка копии и проверка привязок…")
         progress.start(12)
-        threading.Thread(target=task,args=(selected.get().strip(),ident.get().strip(),slots.get(),full.get())).start()
+        threading.Thread(target=task,args=(selected.get().strip(),ident.get().strip(),slots.get(),full.get(),tuple(local_mods))).start()
         root.after(100,finish)
     go=ttk.Button(panel,text="Создать копию с UMS",style="Go.TButton",command=start)
-    go.grid(row=7,column=0,sticky="ew",padx=(0,8))
+    go.grid(row=8,column=0,sticky="ew",padx=(0,8))
     reveal=ttk.Button(panel,text="Открыть папку",state="disabled")
-    reveal.grid(row=7,column=1,sticky="ew")
-    controls=[path,browse,key,seats,check,go]
+    reveal.grid(row=8,column=1,sticky="ew")
+    controls=[path,browse,key,seats,check,pick_mods,reset_mods,go]
     progress=ttk.Progressbar(panel,mode="indeterminate")
-    progress.grid(row=8,column=0,columnspan=2,sticky="ew",pady=12)
-    ttk.Label(panel,textvariable=state,wraplength=600,foreground="#71d5c4").grid(row=9,column=0,columnspan=2,sticky="w")
+    progress.grid(row=9,column=0,columnspan=2,sticky="ew",pady=12)
+    ttk.Label(panel,textvariable=state,wraplength=600,foreground="#71d5c4").grid(row=10,column=0,columnspan=2,sticky="w")
     if smoke:
         root.withdraw()
         root.update_idletasks()
@@ -312,6 +308,17 @@ if __name__=="__main__":
     parser.add_argument("--smoke",action="store_true")
     parser.add_argument("--basic",action="store_true")
     parser.add_argument("--id",default="")
+    parser.add_argument("--dependency",type=Path,action="append",default=[])
+    parser.add_argument("--local-mod",type=Path,action="append",default=[],
+                        help="Link an installed SC2Mod under StarCraft II/Mods in the copy. Repeat for multiple mods.")
     args=parser.parse_args()
-    if args.prepare: print(prepare(args.prepare,args.id,expanded=not args.basic))
+    if args.prepare:
+        try:
+            print(prepare(args.prepare,args.id,expanded=not args.basic,dependencies=args.dependency,local_mods=args.local_mod))
+        except (ValueError,OSError,ET.ParseError) as error:
+            # A windowed PyInstaller build must not wait for a modal error
+            # dialog when invoked non-interactively by a build script.
+            if sys.stderr is not None:
+                print(error,file=sys.stderr)
+            raise SystemExit(2) from None
     else: window(args.smoke)

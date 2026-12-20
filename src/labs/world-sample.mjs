@@ -1,0 +1,32 @@
+// Exercise the Galaxy comparison against a changed world and a remapped player.
+import fs from "node:fs";
+import vm from "node:vm";
+
+export const world={life:40,minerals:50,upgrade:1};
+const binding={
+    ums_dest:[0,3], ums_actual:[], ums_expected:[], c_maxPlayers:4,
+    ums_tableCount:0,ums_tableSkipped:0,c_gameCatalogUpgrade:1,c_techCountCompleteOnly:0,
+    c_unitAttributeStructure:0, CatalogEntryCount:()=>1,CatalogEntryGet:()=>"Weapons",
+    CatalogEntryIsDefault:()=>false,TechTreeUpgradeCount:()=>world.upgrade,
+    ums_record:()=>"Marine 1 11 22 90 0 0 40",ums_ref:()=>world,
+    ums_checkBuffs(){}, UnitIsValid:()=>true,UnitIsAlive:()=>true,UnitGetType:()=>"Marine",
+    UnitGetOwner:()=>3, UnitGetPosition:()=>"11 22", UnitGetPropertyFixed:u=>u.life,
+    UnitTypeTestAttribute:()=>false,ums_num:String,ums_fix:String,ums_pos:String,
+    ums_int:k=>Number(["active1","up1_Weapons"].includes(k)),
+    ums_get:k=>k==="res1_0"?"50":"0",
+    PlayerGetPropertyFixed:(player,index)=>player===3&&index===0?world.minerals:0,
+    StringLength:s=>s.length, StringSub:(s,a,b)=>s.slice(a-1,b),
+    StringFind:(s,v)=>s.indexOf(v)+1, StringWord:(s,i)=>s.split(" ")[i-1],
+    ums_i:(s,i)=>Number(s.split(" ")[i-1]),
+    DataTableSetString:(_,key,value)=>binding[key]=value
+};
+for(const [file,fn] of [["Core","ums_hash"],["Report","ums_measure"]]){
+    const source=fs.readFileSync(file+".galaxy","utf8");
+    const code=source.match(new RegExp("^\\w+ "+fn+"\\([^]*?^}","m"))[0];
+    vm.runInNewContext(code.replace(/^\w+ (\w+)\(\w+ (\w+)\)/,"function $1($2)")
+        .replace(/^(\s*)(int|string|unit) /gm,"$1let "),binding);
+}
+export function compare(){
+    binding.ums_measure(1);
+    return binding["UMS.Compare"].match(/^World sample (\d+) \/ (\d+) (.*)$/).slice(1);
+}

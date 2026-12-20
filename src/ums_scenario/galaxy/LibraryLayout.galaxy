@@ -1,0 +1,45 @@
+// Large local libraries can keep hundreds of live grid cells. Store only observed values.
+void UMSL_Grid(string key,int id,bool save) {
+    int p=1;
+    int q;
+    string k;
+    string m;
+    string pos;
+    string row;
+    int visible;
+    playergroup group;
+    while (p<c_maxPlayers) {
+        q=p;
+        if (!save) { q=UMS_GetMappedPlayer(p); }
+        if (q>0 && q<c_maxPlayers && PlayerType(q)==c_playerTypeUser && PlayerStatus(q)==c_playerStatusActive) {
+            k=key+"g"+IntToString(p);
+            if (save) {
+                m="UMS.ui."+IntToString(id)+"."+IntToString(q);
+                pos=UMSX_LayoutKey(id,q);
+                visible=0;
+                if (DataTableValueExists(true,m+"V")) {
+                    visible=1;
+                    if (DataTableGetBool(true,m+"V")) { visible=2; }
+                }
+                row=IntToString(visible);
+                if (DataTableValueExists(true,m+"W")) {
+                    row+=" 1 "+IntToString(DataTableGetInt(true,m+"W"))+" "+IntToString(DataTableGetInt(true,m+"H"));
+                }
+                else { row+=" 0"; }
+                if (row!="0 0") { UMS_SaveString(k,row); }
+                if (DataTableValueExists(true,pos)) { UMSX_Layout(k,id,q,true); }
+            }
+            else {
+                group=PlayerGroupSingle(q);
+                row=UMS_LoadString(k);
+                if (row!="") {
+                    visible=StringToInt(StringWord(row,1));
+                    if (visible>0) { UMSX_DialogControlSetVisible(id,group,visible==2); }
+                    if (StringWord(row,2)=="1") { UMSX_DialogControlSetSize(id,group,StringToInt(StringWord(row,3)),StringToInt(StringWord(row,4))); }
+                }
+                UMSX_Layout(k,id,q,false);
+            }
+        }
+        p+=1;
+    }
+}

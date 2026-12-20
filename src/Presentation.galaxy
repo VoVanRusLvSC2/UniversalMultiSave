@@ -86,7 +86,7 @@ void ums_controlIO(int id,string key,bool save) {
         pg=PlayerGroupSingle(q);
         k=key+"_"+ums_num(p);
         if (save && ums_human(p)) {
-            // Reserve the first three format-9 fields. Expanded owns the layout record.
+            // Reserve the first three format-10 fields. Expanded owns the layout record.
             s="0 0 0";
             if (t==c_triggerControlTypeButton || t==c_triggerControlTypeLabel) { UMSX_BankValueSetFromText(ums_src,ums_sec,"NameUI"+k,DialogControlGetPropertyAsText(id,c_triggerControlPropertyText,p)); }
             if (t==c_triggerControlTypeEditBox) { ums_put("edit"+k,DialogControlGetPropertyAsString(id,c_triggerControlPropertyEditText,p)); }

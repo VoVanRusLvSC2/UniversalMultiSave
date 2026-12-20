@@ -223,6 +223,22 @@ void ums_waveFlags(unit u,string row,int field) {
     if (AIIsNotUsableInWaves(u)!=((flags & 2)!=0)) { AISetUnitNotUsableInWaves(u,(flags & 2)!=0); }
 }
 // Record one unit and its relationships.
+// Single-source stacks share the inline record. Only differing casters need extra storage.
+void ums_saveStackSources(unit u,string key,string id,int count) {
+    int j=1;
+    int first=ums_uid(UnitBehaviorEffectUnit(u,id,c_effectUnitCaster,0));
+    int player=UnitBehaviorEffectPlayer(u,id,c_effectUnitCaster,0);
+    int caster;
+    int p;
+    string refs="";
+    while (j<count) {
+        caster=ums_uid(UnitBehaviorEffectUnit(u,id,c_effectUnitCaster,j));
+        p=UnitBehaviorEffectPlayer(u,id,c_effectUnitCaster,j);
+        if (caster!=first || p!=player) { refs+=ums_num(j)+" "+ums_num(caster)+" "+ums_num(p)+" "; }
+        j+=1;
+    }
+    if (refs!="") { ums_put("st"+key,refs); }
+}
 void ums_writeUnit(int i) {
     unit u=ums_ref(i);
     unit bag=ums_ref(ums_bag[i]);
@@ -235,6 +251,7 @@ void ums_writeUnit(int i) {
     int n;
     int cnt;
     string seen=" ";
+    UMSX_UnitVisualIO(u,key,true);
     // Record type, owner, position, facing, transport and inventory.
     // Then store vitals, resources, experience, kills, flags and construction.
     s=UnitGetType(u)+" "+ums_num(UnitGetOwner(u))+" "+ums_pos(UnitGetPosition(u))+" "+ums_fix(UnitGetFacing(u));
@@ -262,6 +279,7 @@ void ums_writeUnit(int i) {
             cnt+=1;
             s=id+" "+ums_num(UnitBehaviorCount(u,id))+" "+ums_num(ums_uid(UnitBehaviorEffectUnit(u,id,c_effectUnitCaster,0)))+" "+ums_fix(UnitBehaviorDuration(u,id));
             s+=" "+ums_num(UnitBehaviorEffectPlayer(u,id,c_effectUnitCaster,0))+" "+ums_bit(UnitBehaviorEnabled(u,id));
+            if (UnitBehaviorCount(u,id)>1) { ums_saveStackSources(u,key+"_"+ums_num(cnt),id,UnitBehaviorCount(u,id)); }
             ums_behaviorCosts(u,key,id,true);
             // Most campaign units have just one behavior. Avoid a separate XML key.
             if (cnt==1) { firstBuff=s; }
@@ -386,6 +404,56 @@ bool ums_spawn(int i) {
     return true;
 }
 // Apply saved attributes to the resolved unit.
+// Inspect each readable caster, including the player-only fallback after a unit dies.
+// A changed prefix cannot be corrected by appending the missing count alone.
+bool ums_stacks(unit u,string row,string refs,bool apply) {
+    string id=StringWord(row,1);
+    int wanted=ums_i(row,2);
+    int have=UnitBehaviorCount(u,id);
+    int j=0;
+    int k=1;
+    int pass=0;
+    int index;
+    int p;
+    unit caster;
+    bool different=false;
+    bool resolved=true;
+    while (pass<2) {
+        j=0;
+        k=1;
+        while (j<wanted) {
+            index=ums_i(row,3);
+            p=ums_i(row,5);
+            if (StringWord(refs,k)!="" && ums_i(refs,k)==j) {
+                index=ums_i(refs,k+1);
+                p=ums_i(refs,k+2);
+                k+=3;
+            }
+            caster=ums_ref(index);
+            if (p>=0 && p<c_maxPlayers) { p=ums_dest[p]; }
+            if (index>0 && caster==null) { resolved=false; }
+            if (pass==0 && j<have) {
+                if (caster!=null && caster!=UnitBehaviorEffectUnit(u,id,c_effectUnitCaster,j)) { different=true; }
+                if (p>=0 && p<c_maxPlayers && p!=UnitBehaviorEffectPlayer(u,id,c_effectUnitCaster,j)) { different=true; }
+            }
+            if (pass==1 && j>=have && UnitBehaviorCount(u,id)<wanted) {
+                if (caster!=null) { UnitBehaviorAdd(u,id,caster,1); }
+                else if (p>=0 && p<c_maxPlayers) { UnitBehaviorAddPlayer(u,id,p,1); }
+                else { UnitBehaviorAdd(u,id,u,1); resolved=false; }
+            }
+            j+=1;
+        }
+        if (!apply) { return resolved && !different && have==wanted; }
+        if (pass==0) {
+            if (different && resolved && ums_precision==2) { UnitBehaviorRemove(u,id,have); }
+            else if (have>wanted) { UnitBehaviorRemove(u,id,have-wanted); }
+            have=UnitBehaviorCount(u,id);
+            if (have>=wanted) { return resolved && have==wanted; }
+        }
+        pass+=1;
+    }
+    return resolved && UnitBehaviorCount(u,id)==wanted;
+}
 void ums_restoreUnit(int i) {
     string key=ums_num(i);
     string s=ums_record(key);
@@ -393,9 +461,7 @@ void ums_restoreUnit(int i) {
     string v;
     string id;
     int j=1;
-    int delta;
-    unit caster;
-    int source;
+    string refs;
     int count=ums_number(ums_unitField(key,3));
     string keep=" ";
     // Items include two inventory columns before the final pause bit.
@@ -420,16 +486,9 @@ void ums_restoreUnit(int i) {
     while (j<=count) {
         v=ums_buffRecord(key,j);
         id=StringWord(v,1);
-        delta=ums_i(v,2)-UnitBehaviorCount(u,id);
-        caster=ums_ref(ums_i(v,3));
-        source=ums_i(v,5);
-        if (source>=0 && source<c_maxPlayers) { source=ums_dest[source]; }
-        if (delta>0) {
-            if (caster!=null) { UnitBehaviorAdd(u,id,caster,delta); }
-            else if (source>=0 && source<c_maxPlayers) { UnitBehaviorAddPlayer(u,id,source,delta); }
-            else { UnitBehaviorAdd(u,id,u,delta); ums_unverified+=1; }
-        }
-        if (delta<0) { UnitBehaviorRemove(u,id,-delta); }
+        refs="";
+        if (ums_i(v,2)>1) { refs=ums_get("st"+key+"_"+ums_num(j)); }
+        if (!ums_stacks(u,v,refs,true)) { ums_unverified+=1; }
         if (UnitBehaviorCount(u,id)>0) {
             if (ums_f(v,4)>0.0) { UnitBehaviorSetDurationRemaining(u,id,ums_f(v,4)); }
             ums_behaviorCosts(u,key,id,false);
@@ -437,6 +496,7 @@ void ums_restoreUnit(int i) {
         j+=1;
     }
     // Buildings also need to clear changed weapon periods and disabled abilities.
+    UMSX_UnitVisualIO(u,key,false);
     ums_restoreCombat(u,key);
     ums_costs(u,key,false);
     if (ums_f(s,12)>0.0 || UnitGetPropertyFixed(u,c_unitPropXP,true)>0.0) { UnitSetPropertyFixed(u,c_unitPropXP,ums_f(s,12)); }
@@ -470,15 +530,17 @@ void ums_checkBuffs(unit u,string key) {
     int count=ums_number(ums_unitField(key,3));
     string s;
     string id;
-    unit caster;
+    string refs;
     while (j<=count) {
         s=ums_buffRecord(key,j);
         id=StringWord(s,1);
-        caster=ums_ref(ums_i(s,3));
-        // Linked auras may have added a stack while restoring another source.
+        refs="";
+        if (ums_i(s,2)>1) { refs=ums_get("st"+key+"_"+ums_num(j)); }
         if (ums_precision==2 && UnitBehaviorCount(u,id)>ums_i(s,2)) { UnitBehaviorRemove(u,id,UnitBehaviorCount(u,id)-ums_i(s,2)); }
         ums_buffs+=1;
-        if (UnitBehaviorCount(u,id)==ums_i(s,2) && UnitBehaviorEnabled(u,id)==(ums_i(s,6)==1) && (caster==null || caster==UnitBehaviorEffectUnit(u,id,c_effectUnitCaster,0))) { ums_buffOK+=1; }
+        if (ums_f(s,4)>0.0) { ums_timedEffects+=1; }
+        if (ums_stacks(u,s,refs,false) && UnitBehaviorEnabled(u,id)==(ums_i(s,6)==1)) { ums_buffOK+=1; }
+        if (ums_f(s,4)>0.0 && UnitBehaviorCount(u,id)>0 && UnitBehaviorDuration(u,id)!=ums_f(s,4)) { ums_unverified+=1; }
         j+=1;
     }
 }

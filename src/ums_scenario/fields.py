@@ -3,6 +3,8 @@
 import hashlib
 import re
 
+from .analysis.globals import ScriptState
+from .analysis.ui_factory import image_builders
 from .films import CINEMA
 from .presentation import binding_key
 from .source import (
@@ -40,7 +42,9 @@ def layout_recipes(source):
         if not mask.startswith("DialogControlHookupStandard", m.start()):
             continue
         candidates.setdefault(m[3], set()).add((m[1], m[2]))
-    return {path: next(iter(keys)) for path, keys in candidates.items() if len(keys) == 1}
+    return {
+        path: next(iter(keys)) for path, keys in candidates.items() if len(keys) == 1
+    }
 
 
 def named_variables(source, root):
@@ -68,15 +72,29 @@ def generate(
     expanded=False,
     named=(),
     lifecycle=None,
+    pins=None,
+    owners=None,
+    scripts=None,
 ):
     """Emit only bindings recognized in this map and list every skipped field."""
     code = clean(source)
+    pins = pins or {}
+    owners = owners or {}
     if re.search(r"\bUMS_(?:BindScenario|AutoBind)\s*\(", code):
         raise ValueError("Start from the clean map, without prior bindings.")
     frames = layout_recipes(source) if expanded else {}
     windows = window_templates(source) if expanded else {}
     builders = dialog_templates(source) if expanded else {}
+    if expanded:
+        for path, recipe in image_builders(source).items():
+            if path in builders:
+                # The last creator cannot be inferred from two unrelated factories.
+                del builders[path]
+            else:
+                builders[path] = recipe
+    scripts = scripts or ScriptState()
     hints = discover(code)
+    hints.update(scripts.hints)
     # A positive id may still name a destroyed object. Never probe such ids.
     destroyed = {
         shape(path)
@@ -87,9 +105,13 @@ def generate(
     # Only own objective variables with a direct factory assignment and a clearable lifetime.
     goals = {
         shape(v)
-        for v in re.findall(r"(?m)^\s*(" + PATH + r")\s*=\s*ObjectiveLastCreated\(\);", code)
+        for v in re.findall(
+            r"(?m)^\s*(" + PATH + r")\s*=\s*ObjectiveLastCreated\(\);", code
+        )
     }
-    destroyed_all = set(re.findall(r"\b(TimerWindow|Ping|Objective)DestroyAll\s*\(", code))
+    destroyed_all = set(
+        re.findall(r"\b(TimerWindow|Ping|Objective)DestroyAll\s*\(", code)
+    )
     other = None
     if reference is not None:
         other = {p: (t, a) for p, t, a in fields(clean(reference))}
@@ -97,7 +119,17 @@ def generate(
     manual.update({symbol(x): "Control" for x in controls})
     report = ["Mode\tType\tField\tReason"]
     rows = []
-    for path, t, loops in fields(code):
+    absent = set()
+    report.extend(scripts.warnings)
+    # A hand-written record may also match the GUI naming pattern. Give the
+    # parsed declaration exclusive ownership and never serialize a field twice.
+    gui_rows = [
+        row for row in fields(code)
+        if re.match(r"\w+", row[0])[0] not in scripts.roots
+    ]
+    grids=set()
+    script_paths = {name for name,_,_ in scripts.rows}
+    for path, t, loops in gui_rows + scripts.rows:
         if path.lower().startswith("gt_ums"):
             continue
         # Independent exports take precedence over a display-name match.
@@ -105,28 +137,68 @@ def generate(
             kind == "gt" or name not in named
             for kind, name in re.findall(r"\b(gv|lv|gt)_([a-z]{16})\b", path)
         )
-        if (other is not None and other.get(path) != (t, loops)) or (other is None and anonymous):
-            report.append(f"Unstable\t{t}\t{path}\tDeclaration changed or name is unstable")
+        if path in script_paths:
+            report.append(f"ScriptGlobal\t{t}\t{path}\tMap-owned Galaxy declaration")
+        elif path in pins:
+            report.append(f"PinnedMember\t{t}\t{path}\tGUI variable {pins[path]}")
+        elif (other is not None and other.get(path) != (t, loops)) or (
+            other is None and anonymous
+        ):
+            report.append(
+                f"Unstable\t{t}\t{path}\tDeclaration changed or name is unstable"
+            )
             continue
         if t == "int":
             t = hints.get(shape(path), t)
             for name in list(manual):
                 if shape(name) == shape(path):
                     t = manual.pop(name)
-        managed = expanded and t == "Objective" and shape(path) in goals and t not in destroyed_all
+        if expanded and shape(path) in owners and t in ("Ping", "actor", "revealer"):
+            report.append(f"Partial\t{t}\t{path}\t{owners[shape(path)]}")
+            continue
+        managed = (
+            expanded
+            and t == "Objective"
+            and shape(path) in goals
+            and t not in destroyed_all
+        )
         if (
             not managed
             and t in {"Ping", "TimerWindow", "Objective"}
             and (shape(path) in destroyed or t in destroyed_all)
-            and not (t == "TimerWindow" and windows.get(shape(path)) and t not in destroyed_all)
+            and not (
+                t == "TimerWindow"
+                and windows.get(shape(path))
+                and t not in destroyed_all
+            )
         ):
-            report.append(f"Unsupported\t{t}\t{path}\tUnsafeLifetime: the map destroys this handle")
+            report.append(
+                f"Unsupported\t{t}\t{path}\tUnsafeLifetime: the map destroys this handle"
+            )
+            continue
+        if path in script_paths and t == "trigger" and re.search(
+            r"\bTriggerDestroy\s*\(\s*" + re.escape(re.match(r"\w+",path)[0]) + r"\b",code
+        ):
+            report.append(f"Unsupported\t{t}\t{path}\tDestroyed script trigger")
+            continue
+        if path in script_paths and t in UI and re.search(
+            r"\bDialog(?:Control)?Destroy(?:All)?\s*\((?!\s*(?:libA55E0401_gv_ums_\w+|uwFilmDialog)\s*\))",code
+        ):
+            report.append(f"Unsupported\t{t}\t{path}\tUntracked script UI lifetime")
             continue
         if t in UI and re.search(
             r"\bDialog(?:Control)?Destroy(?:All)?\s*\(\s*(?:gv_|EventDialogControl|DialogLastCreated|\))",
             code,
         ):
-            report.append(f"Unsupported\t{t}\t{path}\tUnsafeLifetime: the map destroys UI handles")
+            report.append(
+                f"Unsupported\t{t}\t{path}\tUnsafeLifetime: the map destroys UI handles"
+            )
+            continue
+        if expanded and path in script_paths and re.match(r"lib\w+_gv_",path) and t=="Control" and loops:
+            # Keep large menu grids out of the mod's fixed-size widget registry.
+            grids.add(path)
+            report.append(f"Partial\tControl\t{path}\tSparse placement, size and visibility on live library controls")
+            rows.append((path,t,loops))
             continue
         if managed:
             mode, reason = (
@@ -134,17 +206,32 @@ def generate(
                 "Managed objective with text, state, visibility and lifetime",
             )
         elif t == "revealer":
-            mode, reason = "Unsupported", PARTIAL[t]
+            # Never infer absence from the declaration alone. Check the live handle
+            # during both capture passes and reject surprises from external code.
+            leaf = path.rsplit(".", 1)[-1].split("[")[0]
+            if expanded and len(re.findall(r"\b" + re.escape(leaf) + r"\b", code)) == 1:
+                absent.add(path)
+                mode, reason = (
+                    "Partial",
+                    "Absent only. A non-null handle blocks capture.",
+                )
+            else:
+                mode, reason = "Unsupported", PARTIAL[t]
         elif t in PARTIAL:
             mode, reason = "Partial", PARTIAL[t]
         elif t in TYPES or t == "playergroup":
             mode, reason = "Supported", "Typed checkpoint value"
         elif t == "Cutscene" and cinema:
-            mode, reason = "Partial", "Tracked scene slot, estimated cursor or named bookmark"
+            mode, reason = (
+                "Partial",
+                "Tracked scene slot, estimated cursor or named bookmark",
+            )
         else:
             mode, reason = "Unsupported", "No safe value decoder or live handle binding"
         if expanded and t == "timer":
-            reason = "Observed start, clock and period. Unobserved timers retain pause only."
+            reason = (
+                "Observed start, clock and period. Unobserved timers retain pause only."
+            )
         if t == "TimerWindow" and windows.get(shape(path)):
             reason = "Generated builder and per-player visibility"
         if t == "Dialog" and path in builders:
@@ -162,11 +249,17 @@ def generate(
 
     if sum(slots(a) for _, t, a in rows if t == "trigger") > 512:
         raise ValueError("More than 512 trigger registrations.")
-    schema = hashlib.sha256(repr(rows).encode()).hexdigest()[:16]
-    lines = []
+    signature = (
+        (rows, sorted(pins.items()), sorted(owners.items()), sorted(absent))
+        if expanded
+        else rows
+    )
+    schema = hashlib.sha256(repr(signature).encode()).hexdigest()[:16]
+    lines = [galaxy("LibraryLayout")] if grids else []
     ai = bool(
         re.search(
-            r"\b(?:AICampaignStart|AISetDifficulty|AISetAPM|AIAttackWaveSend|AIWaveSend)\s*\(", code
+            r"\b(?:AICampaignStart|AISetDifficulty|AISetAPM|AIAttackWaveSend|AIWaveSend)\s*\(",
+            code,
         )
     )
     if ai:
@@ -175,17 +268,34 @@ def generate(
     if cinema:
         lines.append(CINEMA)
     if expanded:
+        eligible = {path for path,kind,_ in rows if kind=="Dialog"}
         for path, body in builders.items():
+            if path not in eligible:
+                continue
+            param = "int i0" if "[i0]" in path else ""
             lines.append(
                 "// Rebuild the window without replaying scenario actions.\nvoid UMSX_UI"
                 + binding_key(path, "Dialog")
-                + "() {"
+                + f"({param}) {{"
                 + body
                 + "\n}"
             )
+    # Reserve distinct names if the map itself owns a variable called k,
+    # mask, p or i0. Mark the root of each conflicting expression until the
+    # local identifiers have been renamed, including array subscripts.
+    conflicts = {n for n in scripts.roots if re.fullmatch(r"k|mask|p|i\d+", n)}
+    labels = {}
+    for name in sorted(conflicts):
+        fresh = "umsLocal_" + name
+        while re.search(r"\b"+fresh+r"\b",code):
+            fresh += "_"
+        labels[name]=fresh
     for action in (
-        ["Refresh", "Save", "Restore", "Prepare"] if expanded else ["Refresh", "Save", "Restore"]
+        ["Refresh", "Save", "Restore", "Prepare"]
+        if expanded
+        else ["Refresh", "Save", "Restore"]
     ):
+        first_line = len(lines)
         save = action == "Save"
         lines += [
             "// "
@@ -200,7 +310,10 @@ def generate(
             "    int p;",
             "    int mask;",
         ]
-        lines += [f"    int i{i};" for i in range(max((len(a) for _, _, a in rows), default=0))]
+        lines += [
+            f"    int i{i};"
+            for i in range(max((len(a) for _, _, a in rows), default=0))
+        ]
         if action == "Save":
             lines.append(f'    UMS_SaveString("Bindings19","{schema}");')
         if action == "Restore":
@@ -213,10 +326,19 @@ def generate(
             lines.append("    UMSA_Waves(" + str(save).lower() + ");")
             lines.append("    UMSA_Options(" + str(save).lower() + ");")
         ordered = (
-            sorted(rows, key=lambda field: field[1] == "Control") if action == "Prepare" else rows
+            sorted(rows, key=lambda field: field[1] == "Control")
+            if action == "Prepare"
+            else rows
         )
         for path, t, loops in ordered:
-            if action == "Prepare" and t not in ("timer", "TimerWindow", "Dialog", "Control"):
+            if path in grids and action not in ("Save","Prepare"):
+                continue
+            if action == "Prepare" and t not in (
+                "timer",
+                "TimerWindow",
+                "Dialog",
+                "Control",
+            ):
                 continue
             if action == "Refresh":
                 if t not in UI | {"trigger"}:
@@ -230,6 +352,7 @@ def generate(
                 pass
             elif (
                 t not in TYPES
+                and path not in absent
                 and t not in LIVE
                 and t not in {"Objective", "playergroup", "timer", "text"}
                 and not (cinema and t == "Cutscene")
@@ -240,7 +363,8 @@ def generate(
             for i, size in loops:
                 lines += [pad + i + "=0;", pad + f"while ({i}<{size}) {{"]
                 pad += "    "
-            v = path
+            root_name = re.match(r"\w+",path)[0]
+            v = ("@global@" if root_name in conflicts else "") + path
             lines.append(
                 pad
                 + 'k="'
@@ -249,7 +373,9 @@ def generate(
                 + "".join('+"_"+IntToString(' + i + ")" for i, _ in loops)
                 + ";"
             )
-            if expanded and action == "Prepare":
+            if path in grids:
+                stmt=f"if ({v}>0) {{ UMSL_Grid(k,{v},{str(save).lower()}); }}"
+            elif expanded and action == "Prepare":
                 if t == "Control":
                     stmt = f"if ({v}>0) {{ UMSX_Control(k,{v},false); }}"
                     if path in frames:
@@ -262,7 +388,8 @@ def generate(
                 elif t == "timer":
                     stmt = f"UMSX_Timer(k,{v},false);"
                 elif t == "Dialog" and path in builders:
-                    stmt = f'if (UMS_LoadBool(k+"Live") && {v}<=0) {{ UMSX_UI{key}(); }}'
+                    index = "i0" if "[i0]" in path else ""
+                    stmt = f'if (UMS_LoadBool(k+"Live") && {v}<=0) {{ UMSX_UI{key}({index}); }}'
                 elif t == "TimerWindow" and windows.get(shape(path)):
                     stmt = f'if (UMS_LoadBool(k+"Live") && {v}<=0) {{ {windows[shape(path)]} }}'
                 else:
@@ -303,10 +430,12 @@ def generate(
                         )
                         if match:
                             owner = arguments(match[1])[0]
-                            skin = f"TimerWindowSetTimer({v},{owner});" + match[2].replace(
-                                "TimerWindowLastCreated()", v
-                            )
+                            skin = f"TimerWindowSetTimer({v},{owner});" + match[
+                                2
+                            ].replace("TimerWindowLastCreated()", v)
                     stmt = f'if ({v}>0 && UMS_LoadBool(k+"Live")) {{ UMS_WindowState(k,{v},false); {skin} }}'
+            elif path in absent:
+                stmt = f'if ({v}!=null) {{ DataTableSetString(true,"UMS.Block","Unknown vision handle {path}"); return; }}'
             elif t in LIVE:
                 stmt = f"UMS_{LIVE[t]}(k,{v},{str(save).lower()});"
             elif t == "timer":
@@ -329,7 +458,12 @@ def generate(
             elif t in TYPES:
                 fn = TYPES[t]
                 stmt = f"UMS_Save{fn}(k,{v});" if save else f"{v}=UMS_Load{fn}(k);"
-            elif expanded and t == "Objective" and shape(path) in goals and t not in destroyed_all:
+            elif (
+                expanded
+                and t == "Objective"
+                and shape(path) in goals
+                and t not in destroyed_all
+            ):
                 stmt = f"{v}=UMSX_Objective({v},k,{str(save).lower()});"
             elif t == "Objective":
                 stmt = (
@@ -349,15 +483,37 @@ def generate(
                 pad = pad[:-4]
                 lines.append(pad + "}")
         lines.append("}")
+        if labels:
+            for j in range(first_line,len(lines)):
+                lines[j]=re.sub(r"(?<![.@])\b\w+\b",lambda m:labels.get(m[0],m[0]),lines[j]).replace("@global@","")
     counts = [
         sum(row.startswith(mode + "\t") for row in report)
         for mode in ("Supported", "Partial", "Unsupported", "Unstable")
     ]
-    summary = "Fields   {} supported   {} partial   {} skipped   {} unstable".format(*counts)
+    summary = "Fields   {} supported   {} partial   {} skipped   {} unstable".format(
+        *counts
+    )
     if expanded:
         lines.append(galaxy("PrepareUI"))
-        lines = [x.replace("void UMS_AutoPrepare()", "void UMS_AutoPrepareFields()") for x in lines]
+        lines = [
+            x.replace("void UMS_AutoPrepare()", "void UMS_AutoPrepareFields()")
+            for x in lines
+        ]
     callbacks = lifecycle if lifecycle is not None else Lifecycle()
+    if expanded:
+        lines.extend(
+            [
+                "// Reject changed fields before the world is touched or a backup is chosen.",
+                "bool UMS_AutoCheckFields(bool testConds,bool runActions) {",
+                f'    if (runActions && UMS_LoadString("Bindings19")!="{schema}") {{',
+                '        DataTableSetString(true,"UMS.Block","Incompatible map field layout");',
+                "        return false;",
+                "    }",
+                "    return true;",
+                "}",
+            ]
+        )
+        callbacks.bind(24, "UMS_AutoCheckFields")
     if cinema:
         callbacks.bind(21, "UMS_FilmHold")
         callbacks.bind(22, "UMS_FilmReleaseHold")
@@ -370,7 +526,9 @@ def generate(
             end = lines.index("}", index + 1)
             for j in range(index + 1, end):
                 local = re.fullmatch(r"    (?:int|string) (\w+);", lines[j])
-                if local and not re.search(r"\b" + local[1] + r"\b", " ".join(lines[j + 1 : end])):
+                if local and not re.search(
+                    r"\b" + local[1] + r"\b", " ".join(lines[j + 1 : end])
+                ):
                     lines[j] = ""
     return "\n".join(lines).replace("@FIELDS", summary), "\n".join(report) + "\n"
 
@@ -382,7 +540,9 @@ def window_templates(code):
     for i, line in enumerate(lines[:-1]):
         if not line.strip().startswith("TimerWindowCreate("):
             continue
-        field = re.fullmatch(r"\s*(" + PATH + r")\s*=\s*TimerWindowLastCreated\(\);", lines[i + 1])
+        field = re.fullmatch(
+            r"\s*(" + PATH + r")\s*=\s*TimerWindowLastCreated\(\);", lines[i + 1]
+        )
         if not field:
             continue
         path = field[1]
@@ -393,9 +553,9 @@ def window_templates(code):
         for x in lines[i + 2 : i + 16]:
             if x.strip() in ("}", "return true;") or "TimerWindowCreate(" in x:
                 break
-            if re.match(r"\s*TimerWindow(?:Set\w+|ShowBorder|ShowProgressBar)\(", x) and (
-                path in x or "TimerWindowLastCreated()" in x
-            ):
+            if re.match(
+                r"\s*TimerWindow(?:Set\w+|ShowBorder|ShowProgressBar)\(", x
+            ) and (path in x or "TimerWindowLastCreated()" in x):
                 body.append(x.strip())
         template = " ".join(body).replace(
             path + "=TimerWindowLastCreated()", path + " = TimerWindowLastCreated()"
@@ -422,7 +582,10 @@ def dialog_templates(code):
     ):
         prefix, _, actions = m[1].partition("// Actions")
         match = re.search(
-            r"(?m)^    DialogCreate\(.*?\);\s+(" + PATH + r")\s*=\s*DialogLastCreated\(\);", actions
+            r"(?m)^    DialogCreate\(.*?\);\s+("
+            + PATH
+            + r")\s*=\s*DialogLastCreated\(\);",
+            actions,
         )
         if not match or "[" in match[1]:
             continue
@@ -437,14 +600,21 @@ def dialog_templates(code):
             if re.match(
                 r"(?:Dialog(?:Control)?(?:Create|Set|Fade)|libNtve_gf_(?:Create|Set)DialogItem|for\s*\(|\}|(?:lv_|auto)\w+\s*[+-]?=)",
                 text,
-            ) or re.fullmatch(PATH + r"\s*=\s*Dialog(?:Control)?LastCreated\(\);", text):
+            ) or re.fullmatch(
+                PATH + r"\s*=\s*Dialog(?:Control)?LastCreated\(\);", text
+            ):
                 block.append(line)
             else:
                 break
         recipe = "\n".join(block)
         if recipe.count("{") != recipe.count("}") or recipe.count("DialogCreate(") != 1:
             continue
-        if re.search(r"\b(?:gf_|Event|Trigger|Random|UnitCreate|PlayerModify)\w*\(", clean(recipe)):
+        if re.search(
+            r"\b(?:gf_|Event|Trigger|Random|UnitCreate|PlayerModify)\w*\(",
+            clean(recipe),
+        ):
             continue
-        builders[match[1]] = prefix + recipe.replace("DialogControlFadeTransparency(", "UMSX_Fade(")
+        builders[match[1]] = prefix + recipe.replace(
+            "DialogControlFadeTransparency(", "UMSX_Fade("
+        )
     return builders

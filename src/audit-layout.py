@@ -54,6 +54,8 @@ assert box('Mission')[1]+box('Mission')[3]<=box('Stages')[1]
 assert box('Stages')[1]+box('Stages')[3]<=box('NameLabel')[1]
 assert box('NameLabel')[1]+box('NameLabel')[3]<=box('SaveName')[1]
 assert box('SaveName')[1]+box('SaveName')[3]<=box('NewSave')[1]
+assert box('EditBorder')[1]+box('EditBorder')[3] < box('NewSave')[1]
+assert box('NewSave')[1] < min(box('Cancel')[1],box('Confirm')[1])
 for width,height in [(1280,720),(1920,1080),(2560,1440),(3440,1440)]:
     scale=height/1080
     assert 1280*scale<=width and 828*scale<=height

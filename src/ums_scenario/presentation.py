@@ -82,7 +82,7 @@ def placed_actions(body):
     return body
 
 
-def observe_actions(body, recipes, counts, actors):
+def observe_actions(body, recipes, counts, actors, vision=False):
     """Decorate only top-level statements. Keep argument expressions single-evaluation."""
     body = placed_actions(body)
     lines = body.splitlines(True)
@@ -136,6 +136,10 @@ def observe_actions(body, recipes, counts, actors):
                 "TimerRestart": "UMSX_Restart",
             }[fn]
             lines[i] = line.replace(fn + "(", alias + "(", 1)
+            counts[fn] = counts.get(fn, 0) + 1
+            continue
+        if vision and fn=="VisRevealerDestroy":
+            lines[i] = line.replace("VisRevealerDestroy(", "UMSR_DropVision(", 1)
             counts[fn] = counts.get(fn, 0) + 1
             continue
         if fn in ("ObjectiveDestroy", "PingDestroy") and re.fullmatch(
@@ -206,15 +210,18 @@ def observe_actions(body, recipes, counts, actors):
     return observed_calls("".join(lines))
 
 
-def gate_events(root, code):
+def gate_events(root, code, library=""):
     """Fence event actions in both the editor tree and its matching source export."""
-    names = re.findall(r"^trigger\s+(gt_\w+)\s*;", clean(code), re.MULTILINE)
+    prefix=re.escape("lib"+library+"_") if library else ""
+    names = re.findall(r"^trigger\s+("+prefix+r"gt_\w+)\s*;",clean(code),re.MULTILINE)
+    if library and len(names)!=len(gui_order(root)):
+        raise ValueError(f"Unmatched GUI trigger declaration order in library {library}")
     nodes = dict(zip(names, gui_order(root)))
     used = {e.get("Id") for e in root.findall("Element")}
     changes = []
     for index, m in enumerate(
         re.finditer(
-            r"^bool (gt_\w+)_Func\s*\(bool testConds,\s*bool runActions\)\s*\{(.*?)^\}",
+            r"^bool ("+prefix+r"gt_\w+)_Func\s*\(bool testConds,\s*bool runActions\)\s*\{(.*?)^\}",
             code,
             re.MULTILINE | re.DOTALL,
         )
@@ -232,7 +239,7 @@ def gate_events(root, code):
             raise ValueError("Pause action ID collision")
         check = "if (UMSX_Held()) { return true; }"
         node.insert(
-            list(node).index(node.find("Action")), ET.Element("Action", Type="FunctionCall", Id=uid)
+            list(node).index(node.find("Action")), ET.Element("Action", Type="FunctionCall", Id=uid, **({"Library":library} if library else {}))
         )
         action = ET.SubElement(root, "Element", Type="FunctionCall", Id=uid)
         ET.SubElement(action, "FunctionDef", Type="FunctionDef", Library="Ntve", Id="00000123")
@@ -240,38 +247,58 @@ def gate_events(root, code):
         changes.append(m.start(2) + mark.end())
     for offset in reversed(changes):
         code = code[:offset] + "\n    " + check + code[offset:]
-    return code, len(changes)
+    total=len(changes)
+    if not library:
+        for lib in root.findall("Library"):
+            ident=lib.get("Id")
+            if ident and ident!="A55E0401" and lib.find("Root") is not None:
+                code,count=gate_events(lib,code,ident)
+                total+=count
+    return code,total
 
 
 def bind_caption_leaves(root, node, actions, after):
-    """Keep campaign GUI dependencies when only top-level transmissions changed."""
-    if (
-        "lib" not in actions
-        or after.replace(
-            "UMSX_TransmissionSendForPlayerSelect(", "TransmissionSendForPlayerSelect("
-        )
-        != actions
-    ):
+    """Patch individual GUI leaves so native campaign references survive export."""
+    if "lib" not in actions or len(actions.splitlines()) != len(after.splitlines()):
         return False
-    lines = re.findall(r"(?m)^    (UMSX_TransmissionSendForPlayerSelect\([^\n]*\);)$", after)
-    if not lines or len(lines) != after.count("UMSX_TransmissionSendForPlayerSelect("):
-        return False
-    # Match the editor's localized text parameters, never just the line number.
-    calls = []
-    for ref in node.findall("Action[@Type='FunctionCall']"):
-        uid = ref.get("Id")
-        call = root.find(f"Element[@Type='FunctionCall'][@Id='{uid}']")
-        if call is None or call.find("FunctionDef[@Library='Ntve'][@Id='00B542C6']") is None:
+    kinds = {
+        "TransmissionSendForPlayerSelect": ("00B542C6", "UMSX_TransmissionSendForPlayerSelect"),
+        "UnitGroupIssueOrder": ("00000108", "UMSX_GroupOrderAtUnit"),
+        "TriggerStop": ("698FE891", "UMSX_TriggerStop"),
+    }
+    pending = {}
+    for before, changed in zip(actions.splitlines(), after.splitlines()):
+        if before == changed:
             continue
-        if len(root.findall(f"Element/Action[@Id='{uid}']")) != 1:
+        match = re.fullmatch(r"    (\w+)\(.*\);", before)
+        if not match or match[1] not in kinds:
             return False
-        calls.append(call)
-    if len(calls) != len(lines):
+        key, wrapper = kinds[match[1]]
+        if not changed.startswith("    " + wrapper + "(") or not changed.endswith(");"):
+            return False
+        pending.setdefault(key, []).append(changed.strip())
+    if not pending:
         return False
-    for call, line in zip(calls, lines):
-        ids = set(re.findall(r'StringExternal\("Param/Value/(\w+)"\)', line))
-        if not ids or not ids.issubset({p.get("Id") for p in call.findall("Parameter")}):
+    calls, lines = [], []
+    for key, edits in pending.items():
+        targets = []
+        for ref in node.findall("Action[@Type='FunctionCall']"):
+            uid = ref.get("Id")
+            call = root.find(f"Element[@Type='FunctionCall'][@Id='{uid}']")
+            if call is None or call.find(f"FunctionDef[@Library='Ntve'][@Id='{key}']") is None:
+                continue
+            if len(root.findall(f"Element/Action[@Id='{uid}']")) != 1:
+                return False
+            targets.append(call)
+        if len(targets) != len(edits):
             return False
+        if key == "00B542C6":
+            for call, line in zip(targets, edits):
+                ids = set(re.findall(r'StringExternal\("Param/Value/(\w+)"\)', line))
+                if not ids or not ids.issubset({p.get("Id") for p in call.findall("Parameter")}):
+                    return False
+        calls.extend(targets)
+        lines.extend(edits)
     for call, line in zip(calls, lines):
         for child in list(call):
             call.remove(child)
@@ -280,13 +307,13 @@ def bind_caption_leaves(root, node, actions, after):
     return True
 
 
-def visual_bindings(root, code, runtime, cinema):
+def visual_bindings(root, code, runtime, cinema, vision=False):
     """Preserve GUI event definitions and conditions. Touch only selected actions in the copy."""
     recipes = {}
     actors = {}
     counts = {}
     report = []
-    runtime = observe_actions(runtime, recipes, counts, actors)
+    runtime = observe_actions(runtime, recipes, counts, actors, vision)
     listeners = re.findall(
         r"(?m)^\s*TriggerAddEventCutsceneBookmarkFired\(\s*(gt_\w+)\s*,", clean(code)
     )
@@ -314,7 +341,7 @@ def visual_bindings(root, code, runtime, cinema):
         prefix = pre.split("// Conditions")[0]
         if re.search(r"=\s*\w+\s*\(", clean(prefix)) or "Wait(" in clean(actions):
             continue
-        after = observe_actions(actions, recipes, counts, actors)
+        after = observe_actions(actions, recipes, counts, actors, vision)
         if name in listeners and cinema:
             after = (
                 "\n    if (!UMS_FilmEvent("
@@ -467,6 +494,8 @@ def visual_bindings(root, code, runtime, cinema):
 
 # Only rename the callee token. Arguments, comments and string offsets are preserved.
 OBSERVERS = {
+    "TriggerStop",
+    "UnitSetScale", "UnitSetHeight", "VisFillArea", "UISetMode", "PlayerSetSkin",
     "CatalogReferenceModify",
     "CatalogReferenceSet",
     "CatalogFieldValueSet",
@@ -508,6 +537,10 @@ def observed_calls(source):
         (
             r"^([ \t]*)CameraPan\((\w+),\s*UnitGetPosition\(([\w.\[\]]+)\),([^\n;]+)\);",
             r"\1UMSX_PanToUnit(\2,\3,\4);",
+        ),
+        (
+            r'^([ \t]*)UnitGroupIssueOrder\(([\w.\[\]]+),\s*OrderTargetingPoint\((AbilityCommand\("[\w]+",\s*\d+\)),\s*UnitGetPosition\((UnitGroupRandomUnit\([^\n;]*\))\)\),\s*(c_orderQueue\w+)\);',
+            r"\1UMSX_GroupOrderAtUnit(\2,\3,\4,\5);",
         ),
         (
             r'^([ \t]*)UnitIssueOrder\((\w+),\s*OrderTargetingPoint\((AbilityCommand\("[\w]+",\s*\d+\)),\s*UnitGetPosition\((UnitGroupRandomUnit\([^\n;]*\))\)\),\s*(c_orderQueue\w+)\);',

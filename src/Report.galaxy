@@ -77,6 +77,16 @@ string ums_rowText(string title,int ok,int total) {
 }
 // Verify restored objects and record report counters.
 void ums_measure(int n) {
+    int expectedHash=17;
+    int actualHash=17;
+    int p=1;
+    int j;
+    int total=CatalogEntryCount(c_gameCatalogUpgrade);
+    string expected;
+    string actual;
+    string key;
+    string id;
+    string first="";
     int i=0;
     int group;
     string s;
@@ -86,7 +96,15 @@ void ums_measure(int n) {
     while (i<=n) {
         s=ums_record(ums_num(i));
         u=ums_ref(i);
-        if (u!=null && UnitIsValid(u)) { ums_checkBuffs(u,ums_num(i)); }
+        expected=StringWord(s,1)+" "+ums_num(ums_dest[ums_i(s,2)])+" "+StringWord(s,3)+" "+StringWord(s,4)+" "+StringWord(s,8);
+        actual="missing";
+        if (u!=null && UnitIsValid(u)) {
+            ums_checkBuffs(u,ums_num(i));
+            actual=UnitGetType(u)+" "+ums_num(UnitGetOwner(u))+" "+ums_pos(UnitGetPosition(u))+" "+ums_fix(UnitGetPropertyFixed(u,0,true));
+        }
+        if (actual!=expected && first=="") { first="Unit "+ums_num(i)+" "+expected+" / "+actual; }
+        expectedHash=ums_hash(ums_num(expectedHash)+" "+expected);
+        actualHash=ums_hash(ums_num(actualHash)+" "+actual);
         group=0;
         if (ums_i(s,6)>0) { group=2; }
         else if (ums_i(s,7)>0) { group=3; }
@@ -107,6 +125,35 @@ void ums_measure(int n) {
         if (i%128==0) { ums_step(95+4*i/n,"Verifying restored objects"); }
         i+=1;
     }
+    while (p<c_maxPlayers) {
+        if (ums_int("active"+ums_num(p))==1) {
+            key=ums_num(p)+"_";
+            j=0;
+            while (j<=3) {
+                actual=ums_fix(PlayerGetPropertyFixed(ums_dest[p],j));
+                expected=ums_get("res"+key+ums_num(j));
+                if (actual!=expected && first=="") { first="Resource "+key+ums_num(j)+" "+expected+" / "+actual; }
+                expectedHash=ums_hash(ums_num(expectedHash)+" "+expected);
+                actualHash=ums_hash(ums_num(actualHash)+" "+actual);
+                j+=1;
+            }
+            j=1;
+            while (j<=total) {
+                id=CatalogEntryGet(c_gameCatalogUpgrade,j);
+                if (id!="" && !CatalogEntryIsDefault(c_gameCatalogUpgrade,id)) {
+                    expected=ums_num(ums_int("up"+key+id));
+                    actual=ums_num(TechTreeUpgradeCount(ums_dest[p],id,c_techCountCompleteOnly));
+                    if (actual!=expected && first=="") { first="Upgrade "+id+" "+expected+" / "+actual; }
+                    if (expected!="0") { expectedHash=ums_hash(ums_num(expectedHash)+id+expected); }
+                    if (actual!="0") { actualHash=ums_hash(ums_num(actualHash)+id+actual); }
+                }
+                if (j%256==0) { Wait(0.0625,c_timeReal); }
+                j+=1;
+            }
+        }
+        p+=1;
+    }
+    DataTableSetString(true,"UMS.Compare","World sample "+ums_num(expectedHash)+" / "+ums_num(actualHash)+" "+first);
     ums_lastFlights=ums_int("flights");
     ums_lastTable=ums_tableCount;
     ums_lastSkipped=ums_tableSkipped;
@@ -120,7 +167,7 @@ string ums_comparison() {
     s+=ums_rowText("Behavior stacks",ums_buffOK,ums_buffs);
     s+=ums_rowText("Production",ums_jobMatches,ums_jobs);
     s+=ums_rowText("Timers",ums_timerOK,ums_timerCount);
-    s+="Orders accepted   "+ums_num(ums_issued)+" / "+ums_num(ums_orders);
+    s+="Order readback   "+ums_num(ums_orderMatches)+"    Issued   "+ums_num(ums_issued)+" / "+ums_num(ums_orders);
     s+="<n/>Dialogs applied   "+ums_num(ums_panelsApplied)+"    Controls   "+ums_num(ums_controlsApplied)+"";
     if (DataTableValueExists(true,"UMS.VisualReport")) { s+="<n/>"+DataTableGetString(true,"UMS.VisualReport"); }
     return s;
@@ -204,7 +251,9 @@ void ums_showReport(int p,bool details) {
         s="Expanded / restore diagnostics<n/>";
         if (DataTableValueExists(true,"UMS.CatalogReport")) { s+="<n/>"+DataTableGetString(true,"UMS.CatalogReport"); }
         if (DataTableValueExists(true,"UMS.UIReport")) { s+="<n/>"+DataTableGetString(true,"UMS.UIReport"); }
-        s+="<n/>Tracked UI only: color, tooltip, visible, enabled, size";
+        s+="<n/>Estimated phases   Casts "+ums_num(ums_castEstimates)+"   Timed buffs "+ums_num(ums_timedEffects);
+        s+="<n/>Missiles relaunched   "+ums_num(ums_launched)+" / "+ums_num(ums_missileEstimates);
+        if (DataTableValueExists(true,"UMS.Compare")) { s+="<n/>"+DataTableGetString(true,"UMS.Compare"); }
         if (DataTableValueExists(true,"UMS.VisualReport")) { s+="<n/>"+DataTableGetString(true,"UMS.VisualReport"); }
         if (DataTableValueExists(true,"UMS.WaitReport")) { s+="<n/>"+DataTableGetString(true,"UMS.WaitReport"); }
         if (DataTableValueExists(true,"UMS.Restarts")) { s+="<n/>"+DataTableGetString(true,"UMS.Restarts"); }

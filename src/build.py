@@ -94,7 +94,7 @@ for role,cat in cats.items(): label(cat,role)
 for i,section in enumerate((base/'README.md').read_text(encoding='utf-8').split('\n## ')[1:]):
     head,body=section.split('\n',1)
     folder=make('Category','read'+str(i),head,cats[0])
-    label(folder,[0,1,1,1,10,11,9,5,7,2,99][i])
+    label(folder,[0,1,1,1,10,11,9,5,7,2,7,99][i])
     comment(folder,'doc'+str(i),body)
 generator=make('Category','python','12. Variable generator • Python 3',cats[0])
 label(generator,7)

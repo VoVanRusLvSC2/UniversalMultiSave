@@ -1,0 +1,5 @@
+// This expression occupies the original duration argument, which runs only once.
+fixed UMSW_LineTime(int slot,fixed duration) {
+    if (slot>0 && duration>0.0) { uwDeadline[slot]=GameGetMissionTime()+duration; }
+    return duration;
+}

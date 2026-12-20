@@ -1,0 +1,56 @@
+// This local file intentionally uses hand-written record and variable names.
+const int StorySlots=2;
+struct StoryChapter {
+    int crystals;
+    bool complete;
+    string label;
+};
+struct StoryCampaign {
+    StoryChapter[StorySlots+1] chapters;
+};
+StoryCampaign[2] story;
+trigger recordCrystal;
+trigger checkProgress;
+
+// Let testers inspect the actual saved state independently of any old messages.
+void StoryStatus() {
+    string status=story[1].chapters[2].label+"   "+IntToString(story[1].chapters[2].crystals)+"/2";
+    if (story[1].chapters[2].complete) { status=status+"   Complete"; }
+    UIDisplayMessage(PlayerGroupAll(),c_messageAreaSubtitle,StringToText(status));
+}
+
+// Advance the objective once, with a second finish action on the last crystal.
+bool StoryCrystal(bool test,bool run) {
+    if (!run) { return true; }
+    if (story[1].chapters[2].crystals<2) {
+        story[1].chapters[2].crystals+=1;
+        if (story[1].chapters[2].crystals==2) {
+            story[1].chapters[2].complete=true;
+            story[1].chapters[2].label="Beacon";
+        }
+    }
+    StoryStatus();
+    return true;
+}
+
+// The status command reads the restored record without changing it.
+bool StoryInspect(bool test,bool run) {
+    if (run) { StoryStatus(); }
+    return true;
+}
+
+// Register ordinary map events without any manual save callbacks.
+void StoryRegister() {
+    story[1].chapters[2].label="Crystals";
+    recordCrystal=TriggerCreate("StoryCrystal");
+    TriggerAddEventChatMessage(recordCrystal,c_playerAny,"-crystal",true);
+    checkProgress=TriggerCreate("StoryInspect");
+    TriggerAddEventChatMessage(checkProgress,c_playerAny,"-status",true);
+}
+
+// Preserve an initialized local and return it across a game-time delay.
+int StoryReward(int amount) {
+    int payout=amount+1;
+    Wait (7.0,c_timeGame);
+    return payout;
+}

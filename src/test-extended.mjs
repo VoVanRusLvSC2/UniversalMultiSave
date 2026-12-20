@@ -61,7 +61,7 @@ api.ums_costs(1,'1',true);costs.fill(9);
 for(let pass=0;pass<20;pass++){api.ums_costPass++;api.ums_costs(1,'1',false);}
 assert.deepEqual(costs,[15,3,7,2,1,3,5]);assert.equal(api.ums_verified,20);
 const areas=[];
-Object.assign(api,{ums_track:true,ums_cell:4,ums_width:60,ums_height:2,ums_chunks:2,ums_bits:[[],[1,2,0,0],[4,0,0,0]],
+Object.assign(api,{ums_fogFill:[0,0,0],ums_track:true,ums_cell:4,ums_width:60,ums_height:2,ums_chunks:2,ums_bits:[[],[1,2,0,0],[4,0,0,0]],
  ums_scanned:[false,true,false],ums_dest:[0,2,1],ums_human:()=>true,c_maxPlayers:3,ums_int:k=>Number(state[k]??0),
  RegionEntireMap:()=>null,RegionRect:(...a)=>a,IntToFixed:x=>x,VisExploreArea:(...a)=>areas.push(a)});
 use('Fog','ums_fogIO');

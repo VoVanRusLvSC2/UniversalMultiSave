@@ -4,7 +4,7 @@ import vm from 'node:vm';
 import assert from 'node:assert/strict';
 const ui=fs.readFileSync('Interface.galaxy','utf8');
 const part=(first,last)=>ui.slice(ui.indexOf(first),ui.indexOf(last,ui.indexOf(first)));
-let code=part('void ums_seedName(','void ums_draw(')+part('int ums_row(','void ums_select(')+part('void ums_installMenu(','void ums_fadeIn(')+part('bool ums_onClick(','bool ums_onLeave(');
+let code=part('void ums_seedName(','void ums_draw(')+part('int ums_row(','void ums_select(')+part('void ums_installMenu(','void ums_fadeIn(')+part('bool ums_waitForManualSave(','bool ums_onLeave(');
 code=code.replace(/^(bool|void|int) (\w+)\(([^)]*)\) \{/gm,(_,type,name,args)=>'function '+name+'('+args.replace(/\w+ (\w+)/g,'$1')+') {')
          .replace(/^    (int|string|playergroup) /gm,'    let ');
 const occupied=new Set(['1:10',...Array.from({length:10},(_,i)=>'4:'+(i+1))]);
@@ -12,7 +12,7 @@ let who=1,slot=9,click=0,request;
 let saved;
 const layer={1:true,15:false};
 let input='',paused=false;
-const api={ums_holdActive:false,ums_hold:v=>paused=v,PlayerGroupCount:()=>3,ums_users:0,
+const api={ums_requestSerial:0,ums_waitReady:()=>true,ums_holdActive:false,ums_hold:v=>paused=v,PlayerGroupCount:()=>3,ums_users:0,
  ums_confirmClear:[],ums_draft:[],ums_clearButton:71,ums_error:'',ums_nameBox:21,UMSX_Name:()=>input.trim(),DialogControlSetEnabled(){},
  c_triggerControlPropertyEditText:21,DialogControlSetPropertyAsString:(_,prop,pg,value)=>input=value,
  ums_overlayCount:1,ums_overlays:[99],ums_masked:false,ums_overlayVisible:Array.from({length:16},()=>[]),
@@ -65,7 +65,7 @@ Object.assign(api,{
  DialogControlSetEnabled(){},DialogControlSetPropertyAsText(){},c_triggerControlPropertyTooltip:11,c_triggerControlPropertyText:1,
  UMS_SaveStageWithDescription(n,title,description){
   api.ums_clearBrowsers();
-  for(const b of Object.values(api.ums_banks)) b[api.ums_section(n)]={map:api.ums_map,format:'9',Ready:'13',version:'1',count:'32',Check:'42',stage:String(n),title,description,users:'3',time:'10',rev:'1',stamp:'2'};
+  for(const b of Object.values(api.ums_banks)) b[api.ums_section(n)]={map:api.ums_map,format:'10',Ready:'13',version:'1',count:'32',Check:'42',stage:String(n),title,description,users:'3',time:'10',rev:'1',stamp:'2'};
  }
 });
 vm.runInNewContext(lib.replace(/^(bool|void|int|string) (\w+)\(([^)]*)\) \{/gm,(_,t,n,p)=>'function '+n+'('+p.replace(/\w+ (\w+)/g,'$1')+') {')
@@ -86,7 +86,7 @@ api.ums_clearBrowsers();api.ums_map='Mission';api.ums_onMenu(false,true);assert.
 console.log('PASS F10 repeated save, descending selection, merged banks, map isolation, reopen');
 
 // An explicitly empty intro is valid. Missing and malformed counts are not.
-const intro={map:'Mission',format:'9',Ready:'13',version:'1',stage:'9',Check:'42',count:'0'};
+const intro={map:'Mission',format:'10',Ready:'13',version:'1',stage:'9',Check:'42',count:'0'};
 const source={intro};
 assert.equal(api.ums_header(source,'intro',9),false);
 intro.emptyWorld='1';intro.Ready='8';
@@ -126,3 +126,22 @@ for(const i of [1,17]){
 }
 assert('SYSTEM' in api.ums_banks[1]);
 console.log('PASS cancel and confirm personal clearing, other players and map names preserved');
+
+let reason='Unsafe active handler #33',ticks=0,mode='clear',failed='',notices=[];
+Object.assign(api,{
+ ums_pending:false,ums_visible:false,ums_allowed:true,ums_busy:false,ums_lead:1,ums_broken:false,
+ c_timeReal:1,ums_waitReady:()=>false,DataTableGetString:()=>reason,
+ DataTableSetString:(_,k,v)=>reason=v,ums_msg:t=>notices.push(t),ums_fail:t=>failed=t,
+ StringFind:(s,n)=>s.indexOf(n)+1,
+ Wait:(dt,clock)=>{assert(!paused); assert.equal(dt,.0625);assert.equal(clock,1);ticks++;if(mode==='cancel') api.ums_requestSerial++},
+ ums_fire:n=>{assert.equal(n,23);if(ticks<7 || mode==='timeout') reason='Unsafe handler custom'}
+});
+paused=true;
+assert(api.ums_waitForManualSave(1));assert.equal(ticks,7);
+assert.equal(notices.length,1);
+mode='cancel';reason='Active dynamic handler custom';ticks=0;
+assert(!api.ums_waitForManualSave(1));assert.equal(ticks,1);
+mode='timeout';ticks=0;assert(!api.ums_waitForManualSave(1));assert.equal(ticks,480);
+assert.match(failed,/No safe checkpoint/);
+reason='Missing unit';ticks=0;assert(!api.ums_waitForManualSave(1));assert.equal(ticks,0);
+console.log("PASS manual save at next safe cut, menu cancellation, timeout and missing-reference refusal");

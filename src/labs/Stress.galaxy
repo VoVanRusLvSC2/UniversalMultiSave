@@ -1,0 +1,64 @@
+trigger gt_Stress;
+int labStarted;
+int labDone;
+bool labSpawning;
+
+@runtime
+
+// Run exactly one real generated worker per invocation.
+bool LabThread(bool testConds,bool runActions) {
+    if (runActions) { return UMSW_Run1(); }
+    return true;
+}
+
+// The batch launcher is not a continuation. Refuse partial snapshots.
+bool LabReady(bool testConds,bool runActions) {
+    if (runActions && labSpawning) { DataTableSetString(true,"UMS.Block","Wait for the batch to finish starting"); return false; }
+    return true;
+}
+
+// Keep the completion counter aligned with the loaded wait pool.
+bool LabStore(bool testConds,bool runActions) {
+    if (runActions) {
+        UMS_SaveInt("StressStarted",labStarted);
+        UMS_SaveInt("StressDone",labDone);
+    }
+    return true;
+}
+
+// Restore the exact progress observed at capture.
+bool LabRead(bool testConds,bool runActions) {
+    if (runActions) {
+        labStarted=UMS_LoadInt("StressStarted");
+        labDone=UMS_LoadInt("StressDone");
+    }
+    return true;
+}
+
+// Spread initial launches across ticks so a busy frame cannot hide a failure.
+bool LabBatch(bool testConds,bool runActions) {
+    int i=0;
+    if (!runActions || labSpawning || labStarted!=labDone || UMSX_Held()) { return true; }
+    labSpawning=true;
+    labStarted=0;
+    labDone=0;
+    while (i<512) {
+        TriggerExecute(gt_Stress,false,false);
+        i+=1;
+        if (i%16==0) { Wait(0.0625,c_timeGame); }
+    }
+    labSpawning=false;
+    UIDisplayMessage(PlayerGroupAll(),c_messageAreaSubtitle,StringToText("Live workers "+IntToString(TriggerActiveCount(gt_Stress))+" / 512. Save now."));
+    return true;
+}
+
+// Type -stress to park up to 512 copies at one wait site.
+void LabInit() {
+    trigger batch=TriggerCreate("LabBatch");
+    gt_Stress=TriggerCreate("LabThread");
+    TriggerAddEventChatMessage(batch,c_playerAny,"-stress",true);
+    UMSX_Bind(23,TriggerCreate("LabReady"));
+    UMSX_Bind(16,TriggerCreate("LabStore"));
+    UMSX_Bind(19,TriggerCreate("LabRead"));
+    UMSW_Install();
+}

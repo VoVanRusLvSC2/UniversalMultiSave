@@ -1,0 +1,79 @@
+// Join a synchronous child without executing its action prefix again on load.
+// A blocking call lends its invocation ID to the child only at fresh entry.
+// Subsequent waits carry it as a local, even when the ring slot changes.
+int uwCalling;
+int[@slots] uwPosition;
+int[@slots] uwJoinedBy;
+int UMSW_Parent(int owner,int slot) {
+    int i=uwCalling;
+    if (slot>0) { return uwParentId[slot]; }
+    if (i>0 && uwOwner[i]>0 && uwMap[owner]==uwChild[i]) {
+        uwCalling=0;
+        return uwInvocation[i];
+    }
+    return 0;
+}
+
+// A child can move to a new slot without changing its parent's invocation.
+int UMSW_LinkedSlot(int parent) {
+    int i=uwNextPark[parent];
+    while (i>0) {
+        if (uwParentId[i]==uwInvocation[parent] && UMSW_Alive(i)) { return i; }
+        i=uwNextPark[i];
+    }
+    return 0;
+}
+
+void UMSW_NumberFrames() {
+    int i=uwFirst;
+    int pos=0;
+    while (i>0) {
+        if (UMSW_Alive(i)) { pos+=1; uwPosition[i]=pos; }
+        i=uwNextPark[i];
+    }
+}
+
+int UMSW_ChildOwner(trigger target) {
+    int j=1;
+    if (target==null) { return 0; }
+    while (j<=@owners) {
+        if (uwMap[j]==target && uwLimit[j]>0) { return j; }
+        j+=1;
+    }
+    return 0;
+}
+
+// Execute the original native exactly once, with arguments evaluated at the call site.
+bool UMSW_Call(int i,trigger target,bool testConds,bool blocking) {
+    int epoch=uwEpoch;
+    if (i>0 && blocking) { uwChild[i]=target; uwCalling=i; }
+    TriggerExecute(target,testConds,blocking);
+    if (epoch!=uwEpoch) { return false; }
+    if (i==0) { return true; }
+    if (uwCalling==i) { uwCalling=0; }
+    return UMSW_EndBlock(i,epoch);
+}
+
+// Children are launched through the ordinary checkpoint FIFO, possibly after the parent.
+bool UMSW_Rejoin(int i) {
+    int epoch=uwEpoch;
+    trigger child=uwChild[i];
+    int owner=UMSW_ChildOwner(child);
+    if (owner<=0) { uwOverflow+=1; return false; }
+    while (epoch==uwEpoch && UMSW_LinkedSlot(i)>0) {
+        Wait(0.0625,c_timeReal);
+    }
+    return UMSW_EndBlock(i,epoch);
+}
+
+// Every synchronous child must have one later frame. Forward edges exclude cycles.
+bool UMSW_ValidJoin(int i,int n,int owner,int step,int child) {
+    int row=UMS_LoadInt("UW18_"+IntToString(i)+"_link");
+    bool required=@joinSteps;
+    if (!required) { return child==0 && row==0; }
+    if (child<=0 || child>@owners || uwMap[child]==null) { return false; }
+    if (row<=i || row>n || uwJoinedBy[row]!=0) { return false; }
+    if (UMS_LoadInt("UW18_"+IntToString(row)+"_owner")!=child) { return false; }
+    uwJoinedBy[row]=i;
+    return true;
+}

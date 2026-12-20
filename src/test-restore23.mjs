@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 const store={}, registry={}, actions=[];
-const api={uxHeld:false,uxLayoutCount:0,uxLayoutNames:[],uxLayoutIds:[],uxLayoutPlayers:[],UMSX_Layout(){},ums_costPass:1,UMSX_Command:()=>true, UMSX_TimerPaused:t=>api.TimerIsPaused(t), UMSX_SetTimerPause:(t,b)=>api.TimerPause(t,b),
+const api={GameGetMissionTime:()=>0,DataTableGetFixed:(_,k)=>registry[k]??0,uxHeld:false,uxLayoutCount:0,uxLayoutNames:[],uxLayoutIds:[],uxLayoutPlayers:[],UMSX_Layout(){},ums_costPass:1,UMSX_Command:()=>true, UMSX_TimerPaused:t=>api.TimerIsPaused(t), UMSX_SetTimerPause:(t,b)=>api.TimerPause(t,b),
  c_maxPlayers:3,UMS_IsLoading:()=>false,uxN:0,uxKey:[],uxValue:[],uxSkipped:0,uxReplayed:0,
  IntToString:String,GameGetSpeedValue:()=>2,GameGetSpeedValueMinimum:()=>0,c_gameSpeedFaster:4,
  PlayerGroupHasPlayer:(pg,p)=>pg.includes(p),DataTableSetFixed:(_,key,x)=>registry[key]=x,
@@ -35,7 +35,7 @@ function load(file,...names){
   vm.runInNewContext(fn,api);
  }
 }
-load('Tracked','UMSX_Fade','UMSX_Observe','UMSX_SavePresentation','UMSX_LoadPresentation');
+load('Tracked','UMSX_FadeValue','UMSX_FadeIO','UMSX_HoldControl','UMSX_Fade','UMSX_Observe','UMSX_SavePresentation','UMSX_LoadPresentation');
 api.UMSX_Fade(0,[1],1,100);
 api.UMSX_Fade(12,[1,2],1,0);
 assert.deepEqual(actions,[[12,0]]);
@@ -51,7 +51,8 @@ for(let i=0;i<20;i++){
 }
 console.log('PASS overlapping visual transforms compacted in order and rewound 20 times');
 load('Tracked','UMSX_TargetKind');
-load('Advanced','ums_links','ums_commands');
+Object.assign(api,{UnitOrderCount:()=>0,ums_orderMatches:0,ums_unverified:0,ums_castEstimates:0,ums_timedEffects:0});
+load('Advanced','ums_links','ums_orderColumn','ums_matchingOrders','ums_commands');
 assert.equal(api.ums_links('Blink',3),'short charge long charge ');
 api.CatalogFieldValueGet=()=>{throw new Error('cache miss')};
 assert.equal(api.ums_links('Blink',3),'short charge long charge ');
@@ -129,7 +130,7 @@ Object.assign(api,{c_unitQueuePropertyTotal:3,c_unitProgressStageCancel:4,c_unit
  UnitSetProgressStage:(_,s,v)=>{if(v===4){slots[s].shift();cancels++}else hold[s]=v===5},
  UnitIssueOrder:(_,[[id,s]])=>{issued++;slots[s].push(id==='Train'?'Ghost':'Upgrade');return true},
  ums_factory:()=>true,ums_rallies(){},ums_jobs:0,ums_jobMatches:0,ums_attempted:0,ums_unverified:0});
-load('Advanced','ums_queue','ums_factoryLoad');
+load('Advanced','ums_queue','ums_queueTimes','ums_factoryLoad');
 api.ums_precision=0; api.ums_factoryLoad(2,'2'); assert.equal(cancels,0);
 api.ums_precision=2;
 for(let pass=0;pass<20;pass++)api.ums_factoryLoad(2,'2');
@@ -141,7 +142,7 @@ console.log('PASS two changed production slots, progress and pause, no duplicate
 const effects={Shield:1,Late:2};
 let combat=0,applied=0;
 Object.assign(api,{
- UMSX_RestorePause(){},ums_record:()=>Array(26).fill('0').join(' '),ums_unitField:()=>1,ums_buffRecord:()=> 'Shield 2 8 11 1 1',
+ UMSX_UnitVisualIO(){},UMSX_RestorePause(){},ums_record:()=>Array(26).fill('0').join(' '),ums_unitField:()=>1,ums_buffRecord:()=> 'Shield 2 8 11 1 1',
  ums_dest:[0,1,2],ums_extras:0,ums_buffs:0,ums_buffOK:0,ums_cdCount:0,ums_waveFlags(){},ums_behaviorCosts(){},
  ums_restoreCombat:()=>combat++,ums_costs(){},UnitBehaviorCountAll:()=>Object.keys(effects).length,
  UnitBehaviorGet:(_,i)=>Object.keys(effects)[i-1],UnitBehaviorCount:(_,k)=>effects[k]??0,
@@ -151,9 +152,26 @@ Object.assign(api,{
  UnitBehaviorEffectUnit:()=>84,UnitTestState:()=>false,UnitSetPropertyFixed(){},UnitGetPropertyFixed:()=>0
 });
 for(const token of fs.readFileSync('World.galaxy','utf8').matchAll(/\bc_(?:unitProp|unitState|effectUnit)\w+/g))api[token[0]]=0;
-load('World','ums_restoreUnit','ums_checkBuffs');
+api.UnitBehaviorEffectPlayer=()=>1;api.UnitBehaviorDuration=()=>11;
+load('World','ums_saveStackSources','ums_stacks','ums_restoreUnit','ums_checkBuffs');
 for(let pass=0;pass<20;pass++){api.ums_restoreUnit(8);api.ums_checkBuffs(84,'8')}
 assert.deepEqual(effects,{Shield:2}); assert.equal(applied,1); assert.equal(api.ums_buffOK,20);
+const sources=[84,98,84],casters={84:8,98:9};
+const stacks={...api,ums_uid:u=>casters[u],ums_ref:i=>i===8?84:98,
+ UnitBehaviorCount:()=>sources.length,UnitBehaviorEffectUnit:(_u,_b,_c,i)=>sources[i],
+ UnitBehaviorEffectPlayer:(_u,_b,_c,i)=>sources[i]===84?1:2,
+ UnitBehaviorAdd:(_u,_b,caster)=>sources.push(caster),UnitBehaviorRemove:(_u,_b,n)=>sources.splice(-n)};
+vm.runInNewContext(api.ums_saveStackSources.toString()+'\n'+api.ums_stacks.toString(),stacks);
+stacks.ums_saveStackSources(1,'8_1','Poison',3);
+assert.equal(store.st8_1,'1 9 2 ');
+for(let step=0;step<20;step++){
+ sources.splice(0,3,98,98,84);
+ assert.equal(stacks.ums_stacks(1,'Poison 3 8 10 1 1',store.st8_1,false),false);
+ assert(stacks.ums_stacks(1,'Poison 3 8 10 1 1',store.st8_1,true));
+ assert.deepEqual(sources,[84,98,84]);
+ assert(stacks.ums_stacks(1,'Poison 3 8 10 1 1',store.st8_1,false));
+}
+console.log("PASS mixed stack casters and changed prefix x20");
 assert.equal(api.ums_extras,1); assert.equal(combat,20);
 console.log('PASS post-save buff removed, caster restored, structure combat pass x20');
 
@@ -307,3 +325,86 @@ api.UMSX_ShowClock(-1);
 assert.equal(visible.get(20),false);
 assert.equal(visible.get(21),true);
 console.log('PASS restored mission clock replaces only the time label and releases it on close');
+
+let stamp=0;
+api.GameGetMissionTime=()=>stamp;
+const transitions=[];
+api.DialogControlFadeTransparency=(control,pg,duration,value)=>transitions.push([control,duration,value]);
+for(const percent of [0,25,50,75,99]){
+    const handle=100+percent, key="UMS.fade."+handle+".1", field="progress"+percent;
+    stamp=0;
+    api.UMSX_Fade(handle,[1],100,100);
+    stamp=percent;
+    api.UMSX_HoldControl(handle,true);
+    api.UMSX_FadeIO(field,key,handle,[1],true);
+    assert.equal(store[field+"now"],percent);
+    assert.equal(store[field+"left"],100-percent);
+    stamp+=123;
+    api.uxHeld=true;
+    api.UMSX_FadeIO(field,key,handle,[1],false);
+    assert.deepEqual(transitions.at(-1),[handle,0,percent]);
+    api.uxHeld=false;
+    api.UMSX_HoldControl(handle,false);
+    assert.deepEqual(transitions.at(-1),[handle,100-percent,100]);
+    api.UMSX_Fade(handle,[1],4,0);
+    stamp+=2;
+    assert.equal(api.UMSX_FadeValue(key),percent/2);
+}
+console.log("PASS fades at 0/25/50/75/99 percent, held restore, replaced curve");
+
+const chosen={name:'Repair',index:2,kind:2,target:84,player:1,flags:new Set([0,8,26])};
+let orders=[chosen];
+Object.assign(api,{
+ c_cmdAlternate:0,c_cmdRepeat:17,c_cmdTargetSelf:19,c_cmdContinuous:20,c_cmdBuildOnSelf:24,
+ c_cmdAttackOnce:26,c_cmdQueued:1,c_cmdUser:8,c_cmdStateExecuting:2,
+ OrderGetFlag:(o,f)=>o.flags.has(f),OrderSetFlag:(o,f)=>o.flags.add(f),
+ OrderSetPlayer:(o,p)=>o.player=p,OrderGetPlayer:o=>o.player,
+ UnitOrderCount:()=>orders.length,UnitOrder:(_,i)=>orders[i],
+ OrderGetAbilityCommand:o=>[o.name,o.index],AbilityCommandGetAbility:cmd=>cmd[0],
+ AbilityCommandGetCommand:cmd=>cmd[1],OrderGetTargetType:o=>o.kind,OrderGetTargetUnit:o=>o.target,
+ UnitOrderIsAcquired:()=>false,UnitCheckAbilCmdState:()=>true,ums_factory:()=>false,
+ ums_uid:t=>t===84?8:0,ums_ref:t=>t===8?84:null,ums_unitField:()=>"1",
+ OrderTargetingUnit:([name,index],target)=>({name,index,target,kind:2,flags:new Set()}),
+ UnitOrderIsValid:()=>true,UMS_GetMappedPlayer:p=>p===1?2:p,ums_orderMatches:0,
+ UnitIssueOrder:(_,o)=>{orders.push(o);return true;}
+});
+load("Tracked","UMSX_OrderFlags","UMSX_OrderApply");
+load("Advanced","ums_snapshotOrders");
+assert.equal(api.ums_snapshotOrders(2,'cast'),1);
+assert.equal(store.ocast_1,"Repair 2 2 8 673 1");
+orders=[];
+for(let i=0;i<20;i++)api.ums_commands(2,'cast');
+assert.equal(orders.length,1);
+assert.equal(orders[0].player,2);
+assert.deepEqual([...orders[0].flags],[0,26]);
+assert.equal(api.ums_orderMatches,20);
+assert.equal(api.ums_castEstimates,1);
+console.log("PASS repair target, command flags, remapped issuer and no repeated cast x20");
+let rolls=0;
+Object.assign(api,{UnitIsAlive:u=>!!u,UnitGetPosition:u=>u,UnitGroupIssueOrder:()=>{rolls++;return true;}});
+load("Tracked","UMSX_GroupOrderAtUnit");
+assert(!api.UMSX_GroupOrderAtUnit(1,2,null,0));
+assert(api.UMSX_GroupOrderAtUnit(1,2,84,0));
+assert.equal(rolls,1);
+console.log("PASS attack wave with an empty random target skips the invalid order");
+
+load("Bank","ums_waitReady");
+let checks=0, waited=0;
+Object.assign(api,{
+ c_timeReal:1,
+ Wait:(dt,clock)=>{assert.equal(clock,1);waited+=dt},
+ ums_fire:mode=>{
+  assert.equal(mode,23);
+  if(++checks<=2) api.DataTableSetString(true,'UMS.Block','Unsafe active handler #3');
+ }
+});
+assert(api.ums_waitReady());
+assert.equal(waited,.125);
+api.ums_fire=()=>api.DataTableSetString(true,"UMS.Block","Unsafe active handler #3");
+waited=0;
+assert.equal(api.ums_waitReady(),false);
+assert.equal(waited,.5);
+api.ums_fire=()=>api.DataTableSetString(true,"UMS.Block","Missing reference");
+assert.equal(api.ums_waitReady(),false);
+assert.equal(waited,.5);
+console.log("PASS transient dispatch retries, persistent unsafe handler refused, unrelated refusal immediate");

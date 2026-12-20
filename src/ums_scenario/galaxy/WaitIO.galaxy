@@ -1,27 +1,33 @@
 
 // Store the remaining game time, never an absolute deadline from the old session.
 bool UMSW_Save(bool testConds,bool runActions) {
-    int i=1;
+    int i=uwFirst;
     int n=0;
     string k;
     fixed left;
     if (!runActions) { return true; }
+    @joinNumber
+    UMS_SaveInt("UWNext",uwNextId);
     UMS_SaveString("UW18Schema","@schema");
-    while (i<=128) {
+    while (i>0) {
         if (UMSW_Alive(i)) {
             n+=1;
             k="UW18_"+IntToString(n)+"_";
             left=uwDeadline[i];
-            if (!uwPending[i]) { left-=GameGetMissionTime(); }
+            UMS_SaveInt(k+"id",uwInvocation[i]);
+            @checkFilm@joinSave
+            if (uwFilm[i]>0) { UMS_SaveInt(k+"film",uwFilm[i]); }
+            @clockSave
             if (left<0.0) { left=0.0; }
             UMS_SaveInt(k+"owner",uwOwner[i]);
             UMS_SaveInt(k+"step",uwStep[i]);
             UMS_SaveReal(k+"left",left);
             UMSW_Fields(i,k,true);
         }
-        i+=1;
+        i=uwNextPark[i];
     }
     UMS_SaveInt("UW18Count",n);
+    UMS_SaveInt("UWSeal",n+1);
     UMS_SaveInt("UW18Overflow",uwOverflow);
     return true;
 }
@@ -34,32 +40,49 @@ bool UMSW_Load(bool testConds,bool runActions) {
     int step;
     string k;
     if (!runActions) { return true; }
+    if (!UMSW_Validate(false,true)) { return false; }
+    @joinClear
     uwEpoch+=1;
+    uwNextId=UMS_LoadInt("UWNext");
+    uwCursor=0;
+    uwFirst=0;
+    uwLast=0;
+    while (i<=@owners) { uwHead[i]=0; i+=1; }
+    i=1;
     uwStarted=0;
     uwRestored=0;
     uwOverflow=UMS_LoadInt("UW18Overflow");
     n=UMS_LoadInt("UW18Count");
-    if (UMS_LoadString("UW18Schema")!="@schema" || n<0 || n>128) { n=0; uwOverflow+=1; }
-    while (i<=128) {
+
+    while (i<=@capacity) {
+        uwNextPark[i]=0;
+        uwPrevPark[i]=0;
         uwPending[i]=false;
         uwOwner[i]=0;
         if (i<=n) {
             k="UW18_"+IntToString(i)+"_";
             owner=UMS_LoadInt(k+"owner");
             step=UMS_LoadInt(k+"step");
-            if (owner>0 && owner<=512 && step>0 && step<=uwLimit[owner] && uwMap[owner]!=null) {
+            if (owner>0 && owner<=@owners && step>0 && step<=uwLimit[owner] && uwMap[owner]!=null) {
                 uwOwner[i]=owner;
                 uwStep[i]=step;
                 uwTrigger[i]=uwMap[owner];
+                uwInvocation[i]=UMS_LoadInt(k+"id");
+                UMSW_Append(i);
+                uwFilm[i]=UMS_LoadInt(k+"film");
+                @restoreFilm@joinLoad
+                @clockLoad
                 uwDeadline[i]=UMS_LoadReal(k+"left");
                 UMSW_Fields(i,k,false);
-                if (uwOwner[i]>0) { uwPending[i]=true; uwRestored+=1; }
+                if (uwOwner[i]>0) { UMSW_Enqueue(owner,i); }
                 else { uwOverflow+=1; }
             }
             else { uwOverflow+=1; }
         }
         i+=1;
     }
+    @report
+    if (uwRestored!=n) { DataTableSetString(true,"UMS.Block","Missing continuation reference"); return false; }
     return true;
 }
 
@@ -67,7 +90,7 @@ bool UMSW_Load(bool testConds,bool runActions) {
 bool UMSW_Launch(bool testConds,bool runActions) {
     int i=1;
     if (!runActions) { return true; }
-    while (i<=128) {
+    while (i<=@capacity) {
         if (uwPending[i]) { TriggerExecute(uwTrigger[i],false,false); }
         i+=1;
     }
@@ -76,7 +99,12 @@ bool UMSW_Launch(bool testConds,bool runActions) {
 
 // Install these hooks after map variables have been bound.
 void UMSW_Install() {
+    @clockStart
+    UMS_OnBeforeLoad(TriggerCreate("UMSW_StopWorkers"));
+    UMSX_Bind(25,TriggerCreate("UMSW_CancelStopped"));
+    UMSX_Bind(23,TriggerCreate("UMSW_CheckActive"));
+    UMSX_Bind(24,TriggerCreate("UMSW_Validate"));
     UMSX_Bind(21,TriggerCreate("UMSW_Freeze"));
-    UMS_OnBeforeSave(TriggerCreate("UMSW_Save"));
-    UMS_OnWorldRestored(TriggerCreate("UMSW_Load"));
-    UMS_OnLoaded(TriggerCreate("UMSW_Launch"));
+    UMSX_Bind(16,TriggerCreate("UMSW_Save"));
+    UMSX_Bind(19,TriggerCreate("UMSW_Load"));
+    UMSX_Bind(20,TriggerCreate("UMSW_Launch"));

@@ -1,0 +1,26 @@
+include "Story"
+trigger pendingReward;
+int payouts;
+
+// This complete GUI Custom Script handler calls a suspending function in a local file.
+bool StoryDelay(bool test,bool run) {
+    if (!run) { return true; }
+    int amount;
+    int who;
+    who=EventPlayer();
+    amount=StoryReward(17)+2;
+    Wait(2.0,c_timeReal);
+    payouts+=1;
+    PlayerModifyPropertyInt(who,c_playerPropMinerals,c_playerPropOperAdd,amount);
+    UIDisplayMessage(PlayerGroupAll(),c_messageAreaSubtitle,StringToText("Payouts "+IntToString(payouts)+"   +"+IntToString(amount)));
+    return true;
+}
+
+// Keep the test playable without console commands or an external dependency.
+void StorySetup() {
+    StoryRegister();
+    pendingReward=TriggerCreate("StoryDelay");
+    TriggerAddEventChatMessage(pendingReward,c_playerAny,"-delay",true);
+    UnitCreate(1,"Marine",0,1,Point(18,18),270.0);
+    UIDisplayMessage(PlayerGroupAll(),c_messageAreaSubtitle,StringToText("Chat commands   -crystal   -status   -delay"));
+}

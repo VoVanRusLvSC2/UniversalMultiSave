@@ -62,6 +62,37 @@ bool ums_tick(bool testConds,bool runActions) {
     ums_reader=p;
     return true;
 }
+// A full-map fill replaces older exploration. Partial fills touch only sampled cells.
+int[16] ums_fogFill;
+void ums_forgetSight(int p,region area,int state) {
+    int i=0;
+    int x;
+    int y=0;
+    int bit;
+    if (!ums_track || ums_chunks==0 || p<=0 || p>=c_maxPlayers) { return; }
+    if (area==RegionEntireMap()) {
+        ums_fogFill[p]=state+1;
+        while (i<ums_chunks*ums_height) {
+            ums_bits[p][i]=0;
+            i+=1;
+        }
+        ums_scanned[p]=true;
+        return;
+    }
+    while (y<ums_height) {
+        x=0;
+        while (x<ums_width) {
+            i=y*ums_chunks+x/30;
+            bit=1 << (x%30);
+            if (((ums_bits[p][i] & bit)!=0 || state==c_fillTypeFogged) && RegionContainsPoint(area,Point(IntToFixed(x*ums_cell+ums_cell/2),IntToFixed(y*ums_cell+ums_cell/2)))) {
+                if (state==c_fillTypeFogged) { ums_bits[p][i]=ums_bits[p][i] | bit; }
+                else { ums_bits[p][i]=ums_bits[p][i]-bit; }
+            }
+            x+=1;
+        }
+        y+=1;
+    }
+}
 // Transfer sampled exploration masks by player.
 void ums_fogIO(bool save) {
     int p=1;
@@ -80,9 +111,11 @@ void ums_fogIO(bool save) {
         k="fog"+ums_num(p)+"_";
         if (ums_human(p) && ((save && ums_scanned[p]) || (!save && ums_int(k+"ok")==1))) {
             q=ums_dest[p];
-            if (save) { ums_put(k+"ok","1"); }
+            if (save) { ums_put(k+"ok","1"); ums_put(k+"fill",ums_num(ums_fogFill[p])); }
             else {
-                VisExploreArea(q,RegionEntireMap(),false,false);
+                ums_fogFill[q]=ums_int(k+"fill");
+                if (ums_fogFill[q]>0) { VisFillArea(q,RegionEntireMap(),ums_fogFill[q]-1,false); }
+                else { VisExploreArea(q,RegionEntireMap(),false,false); }
                 ums_scanned[q]=true;
             }
             j=0;

@@ -240,7 +240,7 @@
         </Frame>
         <Frame type="Button" name="NewSave" template="StandardTemplates/StandardLargePanelMiddleButtonTemplate">
             <Anchor side="Left" relative="$parent" pos="Min" offset="429" />
-            <Anchor side="Top" relative="$parent" pos="Min" offset="678" />
+            <Anchor side="Top" relative="$parent" pos="Min" offset="666" />
             <Width val="423" />
             <Height val="140" />
             <RenderPriority val="565" />

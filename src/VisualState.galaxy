@@ -1,0 +1,159 @@
+// Expanded captures only map writes. Live tags never become checkpoint identities.
+string UMSX_VisualKey(unit u) {
+    return "UMS.visual."+IntToString(UnitGetTag(u))+".";
+}
+
+// Store original percentages. Repeated resizes replace the previous assignment.
+void UMSX_UnitSetScale(unit u,fixed x,fixed y,fixed z) {
+    if (u==null) { uxSkipped+=1; return; }
+    DataTableSetString(true,UMSX_VisualKey(u)+"S",FixedToString(x,6)+" "+FixedToString(y,6)+" "+FixedToString(z,6));
+    UnitSetScale(u,x,y,z);
+}
+
+// Heights in the setter are offsets. The engine's absolute Z getter is unsuitable here.
+fixed UMSX_HeightAt(string k) {
+    fixed last=DataTableGetFixed(true,k);
+    fixed duration=DataTableGetFixed(true,k+"D");
+    fixed left=DataTableGetFixed(true,k+"E")-GameGetMissionTime();
+    if (duration<=0.0 || left<=0.0) { return last; }
+    return last+(DataTableGetFixed(true,k+"A")-last)*(left/duration);
+}
+
+// Track a replacement curve from its current offset using the paused mission clock.
+void UMSX_UnitSetHeight(unit u,fixed height,fixed duration) {
+    string k;
+    fixed start=0.0;
+    if (u==null) { uxSkipped+=1; return; }
+    k=UMSX_VisualKey(u)+"H";
+    if (DataTableValueExists(true,k)) { start=UMSX_HeightAt(k); }
+    DataTableSetFixed(true,k+"A",start);
+    DataTableSetFixed(true,k+"D",duration);
+    DataTableSetFixed(true,k+"E",GameGetMissionTime()+duration);
+    DataTableSetFixed(true,k,height);
+    UnitSetHeight(u,height,duration);
+}
+
+// Transfer sparse visual records through the same unit index as the world snapshot.
+void UMSX_UnitVisualIO(unit u,string key,bool save) {
+    string live=UMSX_VisualKey(u);
+    string h=live+"H";
+    string s;
+    fixed left;
+    if (save) {
+        if (DataTableValueExists(true,live+"S")) { UMS_SaveString("XS"+key,DataTableGetString(true,live+"S")); }
+        if (DataTableValueExists(true,h)) {
+            left=DataTableGetFixed(true,h+"E")-GameGetMissionTime();
+            if (left<0.0) { left=0.0; }
+            UMS_SaveString("XH"+key,FixedToString(UMSX_HeightAt(h),6)+" "+FixedToString(DataTableGetFixed(true,h),6)+" "+FixedToString(left,6));
+        }
+        return;
+    }
+    s=UMS_LoadString("XS"+key);
+    if (s!="" && s!=null) {
+        UMSX_UnitSetScale(u,StringToFixed(StringWord(s,1)),StringToFixed(StringWord(s,2)),StringToFixed(StringWord(s,3)));
+    }
+    else if (DataTableValueExists(true,live+"S")) {
+        UnitSetScale(u,100.0,100.0,100.0);
+        DataTableValueRemove(true,live+"S");
+    }
+    s=UMS_LoadString("XH"+key);
+    if (s!="" && s!=null) {
+        UMSX_UnitSetHeight(u,StringToFixed(StringWord(s,1)),0.0);
+        left=StringToFixed(StringWord(s,3));
+        if (left>0.0) { UMSX_UnitSetHeight(u,StringToFixed(StringWord(s,2)),left); }
+    }
+    else if (DataTableValueExists(true,h)) {
+        UnitSetHeight(u,0.0,0.0);
+        DataTableValueRemove(true,h);
+        DataTableValueRemove(true,h+"A");
+        DataTableValueRemove(true,h+"D");
+        DataTableValueRemove(true,h+"E");
+    }
+}
+
+int[16] uxMode30;
+fixed[16] uxModeEnd30;
+bool[16] uxModePending30;
+bool[16] uxSkin30;
+
+// Zero means unobserved, so a saved fullscreen mode (0) remains distinguishable.
+void UMSX_UISetMode(playergroup players,int mode,fixed duration) {
+    int p=1;
+    while (p<c_maxPlayers) {
+        if (PlayerGroupHasPlayer(players,p)) {
+            uxMode30[p]=mode+1;
+            uxModeEnd30[p]=GameGetMissionTime()+duration;
+        }
+        p+=1;
+    }
+    UISetMode(players,mode,duration);
+}
+
+// The player skin getter supplies the final value, even after multiple commands.
+void UMSX_PlayerSetSkin(int player,string skin) {
+    if (player>=0 && player<c_maxPlayers) { uxSkin30[player]=true; }
+    PlayerSetSkin(player,skin);
+}
+
+// Reapply screen modes after the progress overlay has released its own visibility.
+void UMSX_ReleaseModes() {
+    int p=1;
+    fixed left;
+    while (p<c_maxPlayers) {
+        if (uxModePending30[p]) {
+            uxModePending30[p]=false;
+            left=uxModeEnd30[p]-GameGetMissionTime();
+            if (left<0.0) { left=0.0; }
+            if (uxMode30[p]==0) { UISetMode(PlayerGroupSingle(p),c_uiModeConsole,0.0); }
+            else { UISetMode(PlayerGroupSingle(p),uxMode30[p]-1,left); }
+        }
+        p+=1;
+    }
+}
+
+// Save baseline skins as well so a first change made after a checkpoint is reversible.
+void UMSX_AudienceIO(bool save) {
+    int p=0;
+    int q;
+    string k;
+    string skin;
+    int mode;
+    while (p<c_maxPlayers) {
+        k="XP30_"+IntToString(p);
+        if (save) {
+            skin=PlayerSkin(p);
+            if (skin!=null && skin!="") { UMS_SaveString(k,skin); }
+            if (uxSkin30[p]) { UMS_SaveBool(k+"s",true); }
+            if (uxMode30[p]>0) {
+                UMS_SaveInt(k+"m",uxMode30[p]);
+                if (uxModeEnd30[p]>GameGetMissionTime()) { UMS_SaveReal(k+"t",uxModeEnd30[p]-GameGetMissionTime()); }
+            }
+        }
+        else {
+            q=p;
+            if (p>0) { q=UMS_GetMappedPlayer(p); }
+            if (q<c_maxPlayers && (q>0 || p==0)) {
+                if (uxSkin30[q] || UMS_LoadBool(k+"s")) {
+                    skin=UMS_LoadString(k);
+                    if (skin==null) { skin=""; }
+                    if (skin!=PlayerSkin(q)) { PlayerSetSkin(q,skin); }
+                    if (skin!=PlayerSkin(q)) { uxSkipped+=1; }
+                    uxSkin30[q]=UMS_LoadBool(k+"s");
+                }
+                mode=UMS_LoadInt(k+"m");
+                uxModePending30[q]=mode>0 || uxMode30[q]>0;
+                uxMode30[q]=mode;
+                uxModeEnd30[q]=GameGetMissionTime()+UMS_LoadReal(k+"t");
+            }
+        }
+        p+=1;
+    }
+}
+
+// Invalidate sampled exploration before the next visibility tick.
+void UMSX_VisFillArea(int p,region area,int state,bool cliffs) {
+    VisFillArea(p,area,state,cliffs);
+    if (p>0 && p<c_maxPlayers && area!=null) {
+        libA55E0401_gf_GuiForgetSight(p,area,state);
+    }
+}

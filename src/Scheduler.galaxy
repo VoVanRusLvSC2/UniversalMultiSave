@@ -9,13 +9,13 @@ int[257] ums_signature;
 int[4097] ums_nextStep;
 trigger[4097] ums_action;
 fixed[4097] ums_delay;
-int[257] ums_def;
-int[257] ums_stepId;
-int[257] ums_ordinal;
-int[257] ums_instance;
-int[257] ums_state;
-bool[257] ums_executing;
-fixed[257] ums_remaining;
+int[513] ums_def;
+int[513] ums_stepId;
+int[513] ums_ordinal;
+int[513] ums_instance;
+int[513] ums_state;
+bool[513] ums_executing;
+fixed[513] ums_remaining;
 int ums_nextInstance;
 int ums_current;
 int ums_active;
@@ -68,7 +68,7 @@ int UMS_GetCurrentInstance() { return ums_current; }
 int UMS_GetSequenceInstance(string key) {
     int i=1;
     int d=ums_definition(key);
-    while (i<=256) {
+    while (i<=512) {
         if (ums_state[i]>0 && ums_def[i]==d) { return ums_instance[i]; }
         i+=1;
     }
@@ -79,8 +79,8 @@ void UMS_StartSequence(string key) {
     int d=ums_definition(key);
     int i=1;
     if (d==0 || ums_first[d]==0 || ums_loading) { return; }
-    while (i<=256 && ums_state[i]!=0) { i+=1; }
-    if (i>256) { ums_fail("256 active sequences"); return; }
+    while (i<=512 && ums_state[i]!=0) { i+=1; }
+    if (i>512) { ums_fail("512 active sequences"); return; }
     ums_nextInstance+=1;
     ums_instance[i]=ums_nextInstance;
     ums_state[i]=1;
@@ -95,7 +95,7 @@ void UMS_StartSequence(string key) {
 void ums_changeSequence(string key,int mode) {
     int i=1;
     int d=ums_definition(key);
-    while (i<=256) {
+    while (i<=512) {
         if (ums_state[i]!=0 && ums_def[i]==d) { ums_state[i]=mode; }
         i+=1;
     }
@@ -112,7 +112,7 @@ void UMS_ResetSequence(string key) { UMS_StopSequence(key); UMS_StartSequence(ke
 int UMS_GetSequenceStep(string key) {
     int i=1;
     int d=ums_definition(key);
-    while (i<=256) {
+    while (i<=512) {
         if (ums_state[i]!=0 && ums_def[i]==d) { return ums_ordinal[i]; }
         i+=1;
     }
@@ -122,7 +122,7 @@ int UMS_GetSequenceStep(string key) {
 fixed UMS_GetSequenceRemaining(string key) {
     int i=1;
     int d=ums_definition(key);
-    while (i<=256) {
+    while (i<=512) {
         if (ums_state[i]!=0 && ums_def[i]==d) { return ums_remaining[i]; }
         i+=1;
     }
@@ -132,7 +132,7 @@ fixed UMS_GetSequenceRemaining(string key) {
 bool UMS_IsSequenceRunning(string key) {
     int i=1;
     int d=ums_definition(key);
-    while (i<=256) {
+    while (i<=512) {
         if (ums_state[i]==1 && ums_def[i]==d) { return true; }
         i+=1;
     }
@@ -176,7 +176,7 @@ void ums_sequenceIO(bool save) {
         ums_waits=0;
         ums_nextInstance=ums_int("sqID");
     }
-    while (i<=256) {
+    while (i<=512) {
         if (save && ums_state[i]!=0 && ums_stepId[i]!=0) {
             n+=1;
             d=ums_def[i];

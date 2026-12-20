@@ -70,7 +70,16 @@ def fields(code):
         k: re.findall(decl % r"lv_\w+", body, re.MULTILINE)
         for k, body in re.findall(r"^struct\s+(\w+)\s*\{(.*?)^\};", code, re.MULTILINE | re.DOTALL)
     }
-    roots = re.findall(decl.replace("[ \t]*", "") % r"(?:gv|gt)_\w+", code, re.MULTILINE)
+    # Whitespace does not identify a global. A script can declare gv_* inside
+    # a function, while a genuine top-level variable may be indented.
+    def roots():
+        depth = 0
+        start = 0
+        for match in re.finditer(decl % r"(?:gv|gt)_\w+", code, re.MULTILINE):
+            depth += code.count("{", start, match.start()) - code.count("}", start, match.start())
+            start = match.start()
+            if depth == 0:
+                yield match.groups()
 
     def visit(t, dims, name, path, loops, parents):
         path += name
@@ -88,7 +97,7 @@ def fields(code):
         else:
             yield path, t, loops
 
-    for root in roots:
+    for root in roots():
         yield from visit(*root, "", [], [])
 
 
@@ -168,3 +177,23 @@ def arguments(text):
     if depth:
         raise ValueError("unbalanced arguments")
     return values + [text[start:].strip()]
+
+
+def campaign_includes(root, code):
+    """Match the editor's external includes to its InitLib calls in order.
+
+    Detached GUI actions can remove the editor's last reference to a library
+    used in a worker. Local libraries are defined in the map itself.
+    """
+    header = code.split("// Library:", 1)[0].split("// Global Structures", 1)[0]
+    paths = re.findall(r'(?m)^include "(TriggerLibs/[\w./-]+)"', header)
+    init = re.search(r"(?ms)^void InitLibs\s*\(\s*\)\s*\{(.*?)^\}", clean(code))
+    if not init or not paths:
+        return {}
+    local = {item.get("Id") for item in root.findall("Library")}
+    calls = re.findall(r"\blib(\w+)_InitLib\(\);", init[1])
+    ids = [name for name in calls if name not in local]
+    if len(ids) != len(paths):
+        return {}
+    used = {elem.get("Library") for elem in root.iter()}
+    return {name: path for name, path in zip(ids, paths) if name in used and name != "Ntve"}

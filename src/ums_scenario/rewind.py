@@ -13,7 +13,7 @@ def rewind_handlers(code, adapter, lifecycle):
     hooks = []
     install = []
     report = []
-    registered = set(re.findall(r"\bUMS_RegisterTrigger\(k,(gt_\w+)\)", adapter))
+    registered = set(re.findall(r"\bUMS_RegisterTrigger\(\w+,(gt_\w+)\)", adapter))
     targets = sorted(
         t
         for t in registered

@@ -1,7 +1,21 @@
 // Expanded adapters bind internal callbacks separately from map-authored events.
 // This lets rollback capture and restore state without firing user rewards.
+trigger uxStopListener;
+trigger uxStopped;
+trigger UMSX_StoppedTrigger() { return uxStopped; }
+// This notification runs synchronously, including when a trigger stops itself.
+void UMSX_TriggerStop(trigger target) {
+    if (target==null) { return; }
+    if (uxStopListener!=null && TriggerActiveCount(target)>0) {
+        uxStopped=target;
+        TriggerExecute(uxStopListener,false,true);
+        uxStopped=null;
+    }
+    TriggerStop(target);
+}
 void UMSX_Bind(int phase, trigger callback) {
-    if (phase>=16 && phase<=22) { libA55E0401_gf_GuiHook(callback,phase); }
+    if (phase==25) { uxStopListener=callback; return; }
+    if (phase>=16 && phase<=24) { libA55E0401_gf_GuiHook(callback,phase); }
 }
 
 // Managed map fields share the registry's text-safe objective and emergency storage.
@@ -16,15 +30,82 @@ int uxN;
 string[1024] uxKey;
 string[1024] uxValue;
 
-// Guard a nullable control exactly once. An empty array slot must not abort the worker.
-void UMSX_Fade(int control, playergroup audience, fixed delay, fixed value) {
+// Interpolate only a tracked linear fade. The first unobserved starting value is estimated.
+fixed UMSX_FadeValue(string k) {
+    fixed duration=DataTableGetFixed(true,k+"D");
+    fixed left=DataTableGetFixed(true,k+"E")-GameGetMissionTime();
+    fixed target=DataTableGetFixed(true,k);
+    if (duration<=0.0 || left<=0.0) { return target; }
+    return target+(DataTableGetFixed(true,k+"S")-target)*(left/duration);
+}
+// A new fade replaces the previous curve at its current position.
+void UMSX_Fade(int control,playergroup audience,fixed delay,fixed value) {
     int p=1;
+    string k;
+    fixed start;
     if (control<=0) { uxSkipped+=1; return; }
     while (p<c_maxPlayers) {
-        if (PlayerGroupHasPlayer(audience,p)) { DataTableSetFixed(true,"UMS.fade."+IntToString(control)+"."+IntToString(p),value); }
+        if (PlayerGroupHasPlayer(audience,p)) {
+            k="UMS.fade."+IntToString(control)+"."+IntToString(p);
+            start=0.0;
+            if (DataTableValueExists(true,k)) { start=UMSX_FadeValue(k); }
+            DataTableSetFixed(true,k+"S",start);
+            DataTableSetFixed(true,k+"D",delay);
+            DataTableSetFixed(true,k+"E",GameGetMissionTime()+delay);
+            DataTableSetFixed(true,k,value);
+        }
         p+=1;
     }
     DialogControlFadeTransparency(control,audience,delay,value);
+}
+// Keep the cursor fixed while the mod owns the mission clock.
+void UMSX_HoldControl(int control,bool pause) {
+    int p=1;
+    string k;
+    fixed left;
+    if (control<=0) { return; }
+    while (p<c_maxPlayers) {
+        k="UMS.fade."+IntToString(control)+"."+IntToString(p);
+        if (DataTableValueExists(true,k)) {
+            left=DataTableGetFixed(true,k+"E")-GameGetMissionTime();
+            if (left>0.0) {
+                if (pause) { DialogControlFadeTransparency(control,PlayerGroupSingle(p),0.0,UMSX_FadeValue(k)); }
+                else { DialogControlFadeTransparency(control,PlayerGroupSingle(p),left,DataTableGetFixed(true,k)); }
+            }
+        }
+        p+=1;
+    }
+}
+// Save the current value separately so a reused control cannot inherit a future curve.
+void UMSX_FadeIO(string key,string k,int control,playergroup pg,bool save) {
+    fixed left;
+    fixed current;
+    if (save) {
+        if (!DataTableValueExists(true,k)) { return; }
+        UMS_SaveBool(key+"F",true);
+        UMS_SaveReal(key+"F",DataTableGetFixed(true,k));
+        left=DataTableGetFixed(true,k+"E")-GameGetMissionTime();
+        if (left>0.0) {
+            UMS_SaveReal(key+"left",left);
+            UMS_SaveReal(key+"now",UMSX_FadeValue(k));
+        }
+    }
+    else if (UMS_LoadBool(key+"F")) {
+        left=UMS_LoadReal(key+"left");
+        current=UMS_LoadReal(key+"F");
+        if (left>0.0) { current=UMS_LoadReal(key+"now"); uxReplayed+=1; }
+        DataTableSetFixed(true,k+"S",current);
+        DataTableSetFixed(true,k+"D",left);
+        DataTableSetFixed(true,k+"E",GameGetMissionTime()+left);
+        DataTableSetFixed(true,k,UMS_LoadReal(key+"F"));
+        DialogControlFadeTransparency(control,pg,0.0,current);
+        if (left>0.0 && !uxHeld) { DialogControlFadeTransparency(control,pg,left,UMS_LoadReal(key+"F")); }
+    }
+    else if (DataTableValueExists(true,k)) {
+        DialogControlFadeTransparency(control,pg,0.0,0.0);
+        DataTableValueRemove(true,k);
+        uxSkipped+=1;
+    }
 }
 // Keep only the latest operation per object and property. Moving the entry
 // to the end preserves precedence for overlapping map and region operations.
@@ -565,10 +646,7 @@ void UMSX_Control(string key,int id,bool save) {
             list=UMSX_ListKey(id,q);
             if (save) {
                 UMS_SaveInt(k+"Type",t+1);
-                if (DataTableValueExists(true,fade)) {
-                    UMS_SaveBool(k+"F",true);
-                    UMS_SaveReal(k+"F",DataTableGetFixed(true,fade));
-                }
+                UMSX_FadeIO(k,fade,id,pg,true);
                 UMSX_State(k,id,q,pg,true);
                 if (t==c_triggerControlTypeListBox || t==c_triggerControlTypePulldown) {
                     n=DialogControlGetItemCount(id,p);
@@ -583,7 +661,7 @@ void UMSX_Control(string key,int id,bool save) {
                 }
             }
             else if (UMS_LoadInt(k+"Type")==t+1) {
-                if (UMS_LoadBool(k+"F")) { UMSX_Fade(id,pg,0.0,UMS_LoadReal(k+"F")); }
+                UMSX_FadeIO(k,fade,id,pg,false);
                 UMSX_State(k,id,q,pg,false);
                 if (uxLayoutCount<4096) {
                     uxLayoutNames[uxLayoutCount]=k;
@@ -626,7 +704,10 @@ void UMSX_SceneIO(bool save);
 void UMSX_CameraIO(bool save);
 void UMSX_HoldCamera(bool pause);
 // Capture unknown writes separately from successfully observed properties.
+void UMSX_AudienceIO(bool save);
+void UMSX_ReleaseModes();
 void UMSX_SaveCoverage() {
+    UMSX_AudienceIO(true);
     UMS_SaveInt("XUnknown",uxUnknown);
     uxUnknown=0;
     UMSX_SaveFields();
@@ -636,11 +717,12 @@ void UMSX_SaveCoverage() {
 }
 // Publish diagnostics after the bank reader has mapped the saved roster.
 void UMSX_LoadCoverage() {
+    UMSX_AudienceIO(false);
     UMSX_LoadFields();
     UMSX_MusicIO(false);
     UMSX_SceneIO(false);
     UMSX_CameraIO(false);
-    DataTableSetString(true,"UMS.UIReport","Unsupported UI properties  "+IntToString(UMS_LoadInt("XUnknown"))+"  (unobserved writes)<n/>Estimated audio and captions. Music restarts from its cue.");
+    DataTableSetString(true,"UMS.UIReport","Unsupported UI properties  "+IntToString(UMS_LoadInt("XUnknown"))+"  (unobserved writes)<n/>Estimated audio, height transitions, screen modes and sampled fog.");
 }
 
 // Accept one plain, trimmed name. Advance over a full Russian letter on byte-indexed clients.
@@ -847,6 +929,7 @@ void UMSX_Hold(bool pause) {
     playergroup pg;
     if (uxHeld==pause) { return; }
     uxHeld=pause;
+    if (!pause) { UMSX_ReleaseModes(); }
     UMSX_HoldCamera(pause);
     if (pause) { UMSX_HoldScene(true); }
     GamePauseAllCharges(pause || uxCharges);
@@ -968,7 +1051,9 @@ void UMSX_HoldScene(bool pause) {
             if (uxCaptionPending[i] && uxTransmission[i]>0 && TransmissionIsComplete(uxTransmission[i])) { uxCaptionPending[i]=false; }
         }
         else if (uxCaptionPending[i]) {
-            UIDisplayMessage(PlayerGroupSingle(i),c_messageAreaSubtitle,uxCaption[i]);
+            // Only bank-restored captions lack a live transmission. The client
+            // already displays its own caption after a menu pause or a save.
+            if (uxTransmission[i]==0) { UIDisplayMessage(PlayerGroupSingle(i),c_messageAreaSubtitle,uxCaption[i]); }
             uxCaptionPending[i]=false;
         }
         i+=1;
@@ -1122,7 +1207,7 @@ void UMSX_HoldCamera(bool pause) {
         p+=1;
     }
 }
-// Optional format-9 extension. An absent transition cancels the later timeline.
+// Optional format-10 extension. An absent transition cancels the later timeline.
 void UMSX_CameraIO(bool save) {
     int p=1;
     int q;
@@ -1178,17 +1263,20 @@ void UMSX_FreeRecovery() {
 }
 // Keep key presence distinct from a saved empty string.
 bool UMSX_BankKeyExists(bank source,string section,string k) {
-    if (section=="UMS9_Recovery") { return DataTableValueExists(true,"UMS.ram."+k); }
+    if (section=="UMS10_Recovery") { return DataTableValueExists(true,"UMS.ram."+k); }
     return BankKeyExists(source,section,k);
 }
 // Validate the same record count for both storage types.
 int UMSX_BankKeyCount(bank source,string section) {
-    if (section=="UMS9_Recovery") { return uxRecoveryCount; }
+    if (section=="UMS10_Recovery") { return uxRecoveryCount; }
     return BankKeyCount(source,section);
 }
 // Preserve localized text without rendering it on a particular client.
 void UMSX_BankValueSetFromText(bank source,string section,string k,text value) {
-    if (section=="UMS9_Recovery") {
+    // SC2 silently omits a null text. Concatenation creates a real localized
+    // value, including for uninitialized map variables and rollback copies.
+    value=StringToText("")+value;
+    if (section=="UMS10_Recovery") {
         if (UMSX_Reserve(k)) { DataTableSetText(true,"UMS.ram."+k,value); }
         return;
     }
@@ -1196,7 +1284,7 @@ void UMSX_BankValueSetFromText(bank source,string section,string k,text value) {
 }
 // Resolve localized UI, scenario and player names during rollback.
 text UMSX_BankValueGetAsText(bank source,string section,string k) {
-    if (section=="UMS9_Recovery") { return DataTableGetText(true,"UMS.ram."+k); }
+    if (section=="UMS10_Recovery") { return DataTableGetText(true,"UMS.ram."+k); }
     return BankValueGetAsText(source,section,k);
 }
 
@@ -1212,6 +1300,10 @@ int UMSX_TargetKind(string ability,int command,int kind) {
     return kind;
 }
 // Resolve a random target only once. An empty group is a skipped order.
+bool UMSX_GroupOrderAtUnit(unitgroup who,abilcmd cmd,unit destination,int queue) {
+    if (who==null || destination==null || !UnitIsAlive(destination)) { uxSkipped+=1; return false; }
+    return UnitGroupIssueOrder(who,OrderTargetingPoint(cmd,UnitGetPosition(destination)),queue);
+}
 bool UMSX_OrderAtUnit(unit who,abilcmd cmd,unit destination,int queue) {
     if (who==null || destination==null) { return false; }
     return UnitIssueOrder(who,OrderTargetingPoint(cmd,UnitGetPosition(destination)),queue);
@@ -1351,4 +1443,28 @@ void UMSX_Gray(bool start) {
         if (uxAuthoredLight==uxRestoreLight) { GameSetLighting(uxRestoreLight,0.80); }
         uxRestoreLight="";
     }
+}
+
+// Preserve command modifiers. Queue insertion is controlled separately.
+// Never forge a user-input event or a system dispatch on replay.
+int UMSX_OrderFlags(order o) {
+    int flags=0;
+    if (OrderGetFlag(o,c_cmdAlternate)) { flags+=1; }
+    if (OrderGetFlag(o,c_cmdRepeat)) { flags+=2; }
+    if (OrderGetFlag(o,c_cmdTargetSelf)) { flags+=4; }
+    if (OrderGetFlag(o,c_cmdContinuous)) { flags+=8; }
+    if (OrderGetFlag(o,c_cmdBuildOnSelf)) { flags+=16; }
+    if (OrderGetFlag(o,c_cmdAttackOnce)) { flags+=32; }
+    if (OrderGetFlag(o,c_cmdQueued)) { flags+=64; }
+    if (OrderGetFlag(o,c_cmdUser)) { flags+=128; }
+    return flags;
+}
+void UMSX_OrderApply(order o,int flags,int player) {
+    if (player>0 && player<c_maxPlayers) { OrderSetPlayer(o,player); }
+    if ((flags & 1)!=0) { OrderSetFlag(o,c_cmdAlternate,true); }
+    if ((flags & 2)!=0) { OrderSetFlag(o,c_cmdRepeat,true); }
+    if ((flags & 4)!=0) { OrderSetFlag(o,c_cmdTargetSelf,true); }
+    if ((flags & 8)!=0) { OrderSetFlag(o,c_cmdContinuous,true); }
+    if ((flags & 16)!=0) { OrderSetFlag(o,c_cmdBuildOnSelf,true); }
+    if ((flags & 32)!=0) { OrderSetFlag(o,c_cmdAttackOnce,true); }
 }

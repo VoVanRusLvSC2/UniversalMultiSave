@@ -1,36 +1,29 @@
-# Universal Multi Save 0.28 beta verification
+# Universal Multi Save 0.34 beta verification
 
-19 December 2026. Local playtest build. [Previous results](docs/verification-027.md)
+20 December 2026. Previous reports are archived in [0.29](docs/verification-029.md) and [0.28](docs/verification-028.md).
 
-## Scope
+## Offline SC2 client
 
-This is a local beta. Keep the Python package and its 13 Galaxy files together. Rebuild a fresh map from its original components. New checkpoints include managed objectives and stage bindings. Old campaign banks remain separate.
+The baseline reproduced two independent failures on a private KSP 3 7.1 test copy. One trigger was waiting for a transmission with no continuation. A separate save failed because SC2 omitted the key for an uninitialized text variable. A control experiment wrote the empty and normalized text keys while the untreated variable produced no key.
 
-## Reproduction and checks
+The final run used an instrumented copy of the wizard output, separate bank IDs, accelerated attack and night timers and scripted calls to UMS_SaveStage and UMS_LoadStage. The test recorded the actual client state in a separate bank. The distribution map retains the campaign timings and contains no test driver.
 
-| Check | Result | Evidence and limits |
-|---|---|---|
-| Automated suite | Passed | 86 PASS lines from run-tests.py, including the menu, pause state, timer window, bounds and clock. The layout audit also checked 32 hookups and four logical viewport sizes. |
-| Objectives | Simulated | The actual counter increment, title expression, generated save/load assignments and mod objective routine ran with mock SC2 APIs. Across 20 cycles the counter and title returned to 1/2, the later objective disappeared and a destroyed objective was recreated. |
-| Event lifetime | Simulated | Only the active test trigger stopped. The same unit did not accumulate new listeners through 20 passes. Replacing a unit added one listener. |
-| Reproduction | Passed | A second export of the campaign produced identical Triggers, MapScript.galaxy, BankList.xml and coverage TSV. Ruff and the automated suite passed. |
-| Source package | Passed | The packaged Windows wizard prepared a packed test map and editable campaign components. The resulting campaign retained GUI calls needed to import the Swarm and Void campaign libraries. |
-| Scenario rewind | Simulated | The generated stage handlers and presentation replay ran against a terrain and doodad model. The second stage was blocked during hold. After each of 20 rewinds from the third stage only the first region remained visible. Camera and player bounds returned to stage one for slots 1 through 4. |
-| Timer remaining | Simulated | Six attack schedules with 7, 17 and 40 seconds remaining. Five restores per case, then a check of the next period and a map-owned restart. |
-| Load | Simulated | 9,000 synthetic records, dictionary round trips and mixed paused/running unit states across 20 restores. Real static doodads are handled by known region actions. A 9,000-unit bank can still exceed storage or script budgets. |
-| Campaign generation | Static | 196 wait sites, seven film boundaries, 49 bookmark guards, 148 registered handlers checked on load, 71 editor unit IDs, seven unit event bindings and six persistent marker recipes. The adapter tracks four terrain changes and five playable-area calls. Seven fields have unstable declaration names. Their persistence across editor regeneration is uncertain. |
-| Editor | Passed | SC2EditorMCP archive checks and native library save, reopen and compilation. Demo, both labs and local Offline campaign compiled. |
-| Talv Galaxy | Passed locally | Demo, labs and Offline script. The Battle.net variant requires the remote campaign dependency. It shares the Offline script and preload list. |
+| Measurement | Saved | Loaded | After resume |
+|---|---|---|---|
+| Before the attack | 1.56 s left, UMS clock 8.50 s | 1.56 s left, clock 8.50 s, zero active instances of handler 68 | One instance and one frame after expiry |
+| Before dawn, during speech | 1.56 s left, clock 14.00 s, speech step 1 | 1.56 s left, clock 14.00 s, step 1, one frame | Step 2 and one new dawn callback |
+| Snapshot size | 806 world objects in each | Both checkpoints loaded | No save or load error recorded |
 
-The initial campaign compile failed because generated custom actions removed the last GUI references to required libraries. The generator now retains native GUI nodes when only placed arguments or top-level transmissions change. The final editor result above applies to the regenerated build.
+The run crossed dawn once, rewound to before dawn, crossed it again, then rewound to before the attack. The final attack handler reached its alliance change once and released its frame. An earlier diagnostic run also restored an 8.06 s pre-attack timer and a 417.06 s night timer. Engine mission time continues monotonically. UMS exposes checkpoint time through UMS_GetMissionTime.
 
-## What remains to test in the client
+These checks exercise the scenario API in a real client. They do not establish complete campaign correctness, manual menu behavior, cold-start bank persistence or Battle.net synchronization. The client also logged missing campaign models, including Gestalt_CommandCenter.m3 and SupplyDepot_Umojan.m3. The local skin dependency was present. Asset resolution remains unverified.
 
-1. Save after destroying one crystal, destroy the second, restore and finish the objective again. Check for duplicate rewards.
-2. Save with 40 seconds until the attack. Note the HUD clock, building and unit state, attack timer frame and playable limits.
-3. Survive the attack, reveal the next section, then restore. Check bounds, terrain and decorations separately from fog exploration. Verify the attack starts exactly once.
-4. Issue a second order to a survivor. Verify scripted pauses remain active and ordinary units move. Repeat after a failed save.
-5. Inspect the progress panel, grayscale on a known lighting profile, timer frame, race-specific buttons and diagnostic report. Confirm the command to clear personal saves requires a fresh confirmation after viewing diagnostics.
-6. Check bank persistence after a full restart and play a four-client game. Verify recovery with one participant absent.
+## Build and simulation
 
-The HUD uses a checkpoint clock. Raw engine time, unknown lighting profiles, unmanaged scripts, unexplored fog history, external assets and native AI internals remain engine-dependent. The automated tests do not establish client rendering or Battle.net stability.
+- The stock editor saved and reopened the mod, compiled its GUI library and compiled the private offline map from XML. The first hidden editor launch failed during graphics startup. The retry after closing the test client passed.
+- SC2EditorMCP exported and reopened the private archive. All 154 component hashes matched. The installed mod matched 21 manifest entries.
+- Talv Galaxy reported zero errors, zero warnings and 629 hints on the prepared script.
+- The converter emitted 274 suspension sites, including 196 ordinary waits, 69 transmission waits, seven cinematic boundaries and two joins. The editor-generated script has the same site counts. The subtitle handler has 49 bookmark registrations. No blocked handler was listed in this map's conversion report. The report still lists 212 partially supported entries.
+- The frame simulation round-tripped 265 timed sites and seven film sites. It skipped both joins. The offline test runner exited successfully with 127 PASS lines, including a simulated 512 concurrent frames across 20 restores. The longest Python module is 1,441 lines.
+
+The engine provides no exact speech playhead through this path. Restored logic uses the remaining duration estimate and skips resending the current line. Unsupported active code, exhausted capacity and failed writes retain their safety checks. Rebuild from source when the continuation schema changes.
