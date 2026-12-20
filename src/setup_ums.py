@@ -1,10 +1,13 @@
 """Install UMS into a fresh editable copy. No changes to the SC2 installation."""
 import argparse
+import json
 import os
 import re
 import shutil
 import sys
 import tempfile
+import zipfile
+from ums_scenario.undo import restore_components, undo_path, write_undo
 import xml.etree.ElementTree as ET
 from pathlib import Path, PureWindowsPath
 
@@ -138,23 +141,82 @@ def link_local_mods(folder, mods):
     return linked
 
 
+def edit_manifest(source):
+    """Only read scalar settings from a sibling file. Never follow paths from a map."""
+    meta = source.with_suffix(".ums-edit.json")
+    if not meta.is_file() or source.suffix.lower() != ".sc2map":
+        return None
+    data = json.loads(meta.read_text("utf-8"))
+    if data.get("schema") != 1 or not isinstance(data.get("id"),str):
+        raise ValueError("Invalid UMS authoring settings.")
+    bind.bank_names(data["id"])
+    return data
+
+
+def author_folder(target):
+    return target.with_name(target.stem + "_Edit.SC2Map")
+
+
+def remove_ums(source, backup=None):
+    """Export a new authoring copy. Keep both the game and its undo file intact."""
+    source = Path(source).resolve(strict=True)
+    if source.name.lower() == "componentlist.sc2components":
+        source = source.parent
+    if source.is_dir() and not (source / "ComponentList.SC2Components").is_file():
+        raise ValueError("Выберите карту или ComponentList.SC2Components.")
+    backup = Path(backup) if backup else undo_path(source)
+    if not backup.is_file():
+        raise ValueError("Нужен файл .ums-undo.zip именно этой сборки. Можно открыть проект Edit.")
+    with tempfile.TemporaryDirectory(dir=source.parent, prefix="ums-") as work:
+        result = Path(work) / "Clean.SC2Map"
+        stage_map(source, result)
+        try:
+            restore_components(result, backup)
+        except (KeyError, zipfile.BadZipFile, RuntimeError) as error:
+            raise ValueError("Повреждён файл возврата UMS.") from error
+        stem = source.stem + "_Clean"
+        target = source.with_name(stem + ".SC2Map")
+        i = 1
+        while target.exists():
+            i += 1
+            target = source.with_name(f"{stem}_{i}.SC2Map")
+        result.rename(target)
+    return target
+
+
 def prepare(source, map_id="", players=None, expanded=True, dependencies=(), local_mods=()):
     """Publish only a fully prepared sibling folder and matching coverage report."""
     source=Path(source).resolve(strict=True)
     if source.name.lower()=="componentlist.sc2components": source=source.parent
     if source.is_dir() and (source.parent==source or not (source/"ComponentList.SC2Components").is_file()):
         raise ValueError("Выберите ComponentList.SC2Components из папки редактируемой карты.")
-    map_id=map_id or default_id(source)
+    edit = edit_manifest(source)
+    map_id = map_id or (edit["id"] if edit else default_id(source))
+    if edit and players is None and edit.get("players"):
+        players = [int(p) for p in edit["players"]]
     bind.bank_names(map_id)
     title=re.sub(r"[^a-zA-Zа-яА-ЯёЁ0-9 ._()-]"," ",source.stem).strip()[:40] or map_id
-    target=source.with_name(source.stem+"_UMS.SC2Map")
+    stem = source.stem.removesuffix("_Edit") if edit else source.stem + "_UMS"
+    if edit:
+        title = edit.get("title",title)
+        if not isinstance(title,str) or not re.fullmatch(r"[a-zA-Zа-яА-ЯёЁ0-9 ._()-]{1,40}",title):
+            raise ValueError("Invalid UMS map title.")
+    target=source.with_name(stem+".SC2Map")
     i=1
-    while target.exists() or target.with_suffix(".tsv").exists():
+    while (target.exists() or target.with_suffix(".tsv").exists() or undo_path(target).exists()
+           or author_folder(target).exists() or author_folder(target).with_suffix(".ums-edit.json").exists()):
         i+=1
-        target=source.with_name(f"{source.stem}_UMS_{i}.SC2Map")
+        target=source.with_name(f"{stem}_{i}.SC2Map")
     with tempfile.TemporaryDirectory(dir=source.parent,prefix="ums-") as work:
         original=Path(work)/"Source.SC2Map"
         stage_map(source,original)
+        # No GUI conversion, ID rewrites, UMS library or runtime event registrations
+        # are ever written to the authoring tree. Only compile a temporary clone.
+        author = source if edit else author_folder(target)
+        staged_edit = Path(work)/"Edit.SC2Map"
+        # Freeze the build input before inserting load_UMS. Edit may change later.
+        shutil.copytree(original, staged_edit)
+        link_local_mods(staged_edit, local_mods)
         add_start(original,map_id,title)
         result=Path(work)/"Result.SC2Map"
         bind.expand(original,result,expanded=expanded,keep=expanded,banks_only=not expanded,players=players,dependencies=dependencies)
@@ -164,12 +226,33 @@ def prepare(source, map_id="", players=None, expanded=True, dependencies=(), loc
             with result.with_suffix(".tsv").open("a", encoding="utf-8") as audit:
                 for ref in linked:
                     audit.write(f"LocalMod\t1\t{ref}\tRequired in the game Mods folder\n")
+        undo = Path(work) / "undo.zip"
+        write_undo(staged_edit, result, undo)
         report=target.with_suffix(".tsv")
         if target.exists() or report.exists(): raise FileExistsError(target)
-        result.with_suffix(".tsv").rename(report)
-        try: result.rename(target)
+        if expanded:
+            if not edit:
+                settings = author.with_suffix(".ums-edit.json")
+                payload = {"schema":1,"id":map_id,"title":title,"players":players}
+                with settings.open("x", encoding="utf-8") as handle:
+                    json.dump(payload,handle,ensure_ascii=False,indent=2)
+                try:
+                    staged_edit.rename(author)
+                except Exception:
+                    settings.unlink()
+                    raise
+            with result.with_suffix(".tsv").open("a",encoding="utf-8") as audit:
+                audit.write(f"Authoring\t{author.name}\tEdit this source and rebuild with UMS Setup.\n")
+        undo.rename(undo_path(target))
+        try:
+            result.with_suffix(".tsv").rename(report)
+            try:
+                result.rename(target)
+            except Exception:
+                report.unlink()
+                raise
         except Exception:
-            report.unlink()
+            undo_path(target).unlink()
             raise
     return target
 
@@ -201,7 +284,7 @@ def window(smoke=False):
     ttk.Label(panel,text="0.34   BETA",foreground="#68dbc4").grid(row=0,column=1,sticky="e")
     def label(row,text):
         ttk.Label(panel,text=text,foreground="#a7cadb",wraplength=600).grid(row=row,column=0,columnspan=2,sticky="w",pady=(12,5))
-    label(1,"1    Выберите исходную карту без UMS. Оригинал останется на месте.")
+    label(1,"1    Выберите исходник для сборки или игровую карту для снятия UMS.")
     selected=tk.StringVar()
     ident=tk.StringVar()
     slots=tk.StringVar()
@@ -228,13 +311,20 @@ def window(smoke=False):
         src=Path(value)
         if src.name.lower()=="componentlist.sc2components": src=src.parent
         clear_mods()
-        ident.set(default_id(src))
+        try:
+            project=edit_manifest(src)
+        except (ValueError,OSError) as exc:
+            state.set(str(exc))
+            return
+        ident.set(project["id"] if project else default_id(src))
         selected.set(str(src))
         slots.set("")
         if src.is_dir():
             try: slots.set(", ".join(map(str,bind.player_slots(src))))
             except ValueError: pass
-        state.set("Готово к подготовке. Оставьте настройки ниже без изменений для первой карты.")
+        if project and project.get("players"):
+            slots.set(", ".join(map(str,project["players"])))
+        state.set("Правки из Edit попадут в новую игровую копию. При необходимости снова выберите локальные моды." if project else "Готово к подготовке. Оставьте настройки ниже без изменений для первой карты.")
     browse=ttk.Button(panel,text="Выбрать карту",command=choose)
     browse.grid(row=2,column=1,sticky="ew")
     label(3,"2    Имя банка и слоты игроков определяются автоматически.")
@@ -259,7 +349,14 @@ def window(smoke=False):
     reset_mods.grid(row=0,column=2)
     label(7,"3    UMS встраивается в копию. Выбранные моды должны оставаться в папке Mods у каждого игрока.")
     result=queue.Queue()
-    def task(src,mid,players,extended,mods):
+    removing = False
+    def task(src,mid,players,extended,mods,backup):
+        if backup:
+            try:
+                result.put(remove_ums(src,backup))
+            except Exception as exc:
+                result.put(exc)
+            return
         try:
             values=[int(n.strip()) for n in players.split(",")] if players.strip() else None
             result.put(prepare(src,mid,values,extended,local_mods=mods))
@@ -272,25 +369,61 @@ def window(smoke=False):
             return
         progress.stop()
         for item in controls: item.configure(state="normal")
+        if removing:
+            if isinstance(answer,Exception):
+                state.set("Не удалось снять UMS. " + str(answer))
+            else:
+                state.set("Готова копия без UMS. Откройте её в редакторе через ComponentList.SC2Components.\n"+str(answer))
+                edit_button.configure(state="normal", command=lambda:os.startfile(str(answer)))
+            return
         if isinstance(answer,Exception):
             state.set("Копия не создана. Проверьте исходник и номера игроков. Для архивов попробуйте сохранить карту как SC2Components.\n"+str(answer))
             return
-        state.set("Готово! Откройте ComponentList.SC2Components в созданной папке через редактор. Нажмите Ctrl+F9, затем F10 → Custom Save Settings.\n"+str(answer))
+        if full.get():
+            src = Path(selected.get()).resolve()
+            if src.name.lower()=="componentlist.sc2components": src=src.parent
+            author = src if edit_manifest(src) else author_folder(answer)
+            state.set(f"Редактируйте {author.name} и снова выберите её в мастере. Для игры откройте {answer.name} и нажмите Ctrl+F9.")
+            edit_button.configure(state="normal",command=lambda:os.startfile(str(author)))
+        else:
+            state.set("Готово! Откройте ComponentList.SC2Components в созданной папке через редактор и нажмите Ctrl+F9.\n"+str(answer))
         reveal.configure(state="normal",command=lambda:os.startfile(str(answer)))
-    def start():
+    def start(remove=False):
+        nonlocal removing
         if not selected.get().strip():
             choose()
             if not selected.get(): return
-        for item in controls+[reveal]: item.configure(state="disabled")
-        state.set("Подготовка копии и проверка привязок…")
+        backup = None
+        if remove:
+            source = Path(selected.get().strip())
+            if source.name.lower()=="componentlist.sc2components":
+                source = source.parent
+            backup = undo_path(source)
+            if not backup.is_file():
+                backup = filedialog.askopenfilename(parent=root, title="Файл возврата этой сборки",
+                    initialdir=str(source.parent),filetypes=[("UMS","*.ums-undo.zip")])
+                if not backup:
+                    state.set("Для снятия UMS нужен файл возврата этой сборки. Если его нет, откройте исходник Edit.")
+                    return
+        removing = remove
+        for item in controls+[reveal,edit_button]: item.configure(state="disabled")
+        state.set("Проверка компонентов и снятие UMS…" if remove else "Подготовка копии и проверка привязок…")
         progress.start(12)
-        threading.Thread(target=task,args=(selected.get().strip(),ident.get().strip(),slots.get(),full.get(),tuple(local_mods))).start()
+        threading.Thread(target=task,args=(selected.get().strip(),ident.get().strip(),slots.get(),full.get(),tuple(local_mods),backup)).start()
         root.after(100,finish)
     go=ttk.Button(panel,text="Создать копию с UMS",style="Go.TButton",command=start)
     go.grid(row=8,column=0,sticky="ew",padx=(0,8))
-    reveal=ttk.Button(panel,text="Открыть папку",state="disabled")
-    reveal.grid(row=8,column=1,sticky="ew")
-    controls=[path,browse,key,seats,check,pick_mods,reset_mods,go]
+    outputs=ttk.Frame(panel)
+    outputs.grid(row=8,column=1,sticky="ew")
+    edit_button=ttk.Button(outputs,text="Исходник",state="disabled")
+    edit_button.pack(side="left")
+    reveal=ttk.Button(outputs,text="Для игры",state="disabled")
+    reveal.pack(side="left")
+    undo_button=ttk.Button(panel,text="Снять UMS",command=lambda:start(True))
+    undo_button.grid(row=11,column=0,sticky="w",pady=(10,0))
+    ttk.Label(panel,text="Для возврата сохраните рядом с картой файл .ums-undo.zip.",
+              wraplength=320,foreground="#a7cadb").grid(row=11,column=1,sticky="w",pady=(10,0))
+    controls=[path,browse,key,seats,check,pick_mods,reset_mods,go,undo_button]
     progress=ttk.Progressbar(panel,mode="indeterminate")
     progress.grid(row=9,column=0,columnspan=2,sticky="ew",pady=12)
     ttk.Label(panel,textvariable=state,wraplength=600,foreground="#71d5c4").grid(row=10,column=0,columnspan=2,sticky="w")
@@ -304,7 +437,10 @@ def window(smoke=False):
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--prepare",type=Path)
+    operation=parser.add_mutually_exclusive_group()
+    operation.add_argument("--prepare",type=Path)
+    operation.add_argument("--remove",type=Path,help="Create a clean copy without UMS using the matching .ums-undo.zip")
+    parser.add_argument("--backup",type=Path,help="Recovery archive for a renamed or packed game map")
     parser.add_argument("--smoke",action="store_true")
     parser.add_argument("--basic",action="store_true")
     parser.add_argument("--id",default="")
@@ -312,9 +448,14 @@ if __name__=="__main__":
     parser.add_argument("--local-mod",type=Path,action="append",default=[],
                         help="Link an installed SC2Mod under StarCraft II/Mods in the copy. Repeat for multiple mods.")
     args=parser.parse_args()
-    if args.prepare:
+    if args.backup and not args.remove:
+        parser.error("--backup requires --remove")
+    if args.prepare or args.remove:
         try:
-            print(prepare(args.prepare,args.id,expanded=not args.basic,dependencies=args.dependency,local_mods=args.local_mod))
+            if args.remove:
+                print(remove_ums(args.remove,args.backup))
+            else:
+                print(prepare(args.prepare,args.id,expanded=not args.basic,dependencies=args.dependency,local_mods=args.local_mod))
         except (ValueError,OSError,ET.ParseError) as error:
             # A windowed PyInstaller build must not wait for a modal error
             # dialog when invoked non-interactively by a build script.

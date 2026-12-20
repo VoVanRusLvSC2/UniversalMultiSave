@@ -29,7 +29,15 @@ The checkpoint restores the playable rectangle and individual unit pauses. Expan
 1. Run UMS-Setup.exe from the matching distribution. The wizard is in Russian. It includes Python, the GUI library, XML and light data.
 2. Click **Выбрать карту** and choose your editable .SC2Map without UMS, or its ComponentList.SC2Components file.
 3. Leave **Expanded** checked. Click **Создать копию с UMS**. The wizard adds one map initialization action and prepares a new folder next to the original. Do not install the mod or add a second call when using the wizard.
-4. Click **Открыть папку**. Open the new ComponentList.SC2Components in the SC2 Editor, test with **Ctrl+F9** and use **F10 → Custom Save Settings**. Save As under a new name for a packed map.
+4. Click **Для игры**. Open the new ComponentList.SC2Components in the SC2 Editor, test with **Ctrl+F9** and use **F10 → Custom Save Settings**. Save As under a new name for a packed map.
+
+**Editing with Expanded.** Open **Исходник** to edit the separate `*_UMS_Edit.SC2Map` project. Its GUI trigger tree and local scripts remain as authored. Keep its sibling `.ums-edit.json` for the map ID and slot settings. Select the project's `ComponentList.SC2Components` in Setup after saving changes. The wizard builds a fresh playable copy. Only the playable copy runs the transformed scenario. Use that copy for Ctrl+F9. Basic mode only produces a playable copy.
+
+**Remove UMS.** Keep the matching `.ums-undo.zip` beside each playable map. Setup creates this file in both Basic and Expanded mode. It contains original versions of the components affected by the build and can contain private map scripts. Keep it with the authoring files. Players do not need it. In Setup select the playable archive or its `ComponentList.SC2Components` and click **Снять UMS**. The wizard writes a new `*_Clean.SC2Map` components folder. It preserves unrelated asset changes and the chosen local art dependencies. It stops on conflicting changes in managed components, including triggers. Edit gameplay logic in the Edit project. For a renamed map, select its original recovery ZIP when prompted.
+
+From source use `python setup_ums.py --remove Demo_UMS.SC2Map`. Optionally pass `--backup Demo_UMS.ums-undo.zip`. Only use a trusted recovery file for the exact build. Older maps need the original editable source or a matching recovery file.
+
+The minimap sampler skips global fog and mask overrides and players in cinematic mode. A completely explored legacy grid without a recorded fill or visibility modes can contain cinematic reveal data. When both modes are enabled, UMS clears that ambiguous history and counts it as unknown. New checkpoints distinguish a genuine full grid. Main actor animation commands preserve named channels, flags, blend, speed and time overrides. The cursor is estimated. Engine-selected locomotion and combat frames depend on restored unit state and orders. Hidden renderer state is unavailable.
 
 For archives with missing file lists or unsupported storage, export editable components in the editor first. The wizard reads human seats from MapInfo v39. Supply a comma-separated list such as **1,3,4** in **Игроки** for other versions. Use a stable, unique ID for each mission. Keep editing the original and regenerate the copy on every update. Inspect the adjacent TSV for coverage limits.
 

@@ -2,6 +2,17 @@
 
 20 December 2026. Previous reports are archived in [0.29](docs/verification-029.md) and [0.28](docs/verification-028.md).
 
+## Edit and restore hotfix
+
+The wizard passed its startup check and rebuilt the private offline test map from the Edit project. The original and editing projects had identical SHA-256 digests for every component apart from DocumentInfo, which links the selected local art mod. This includes all 187 trigger definitions and the original map script. The playable copy has one UMS initialization. The eight bank preloads target slots 1 through 4. Both field and wait schema identifiers matched all three available checkpoint records. No player bank was edited.
+
+- The native editor saved, reopened and compiled the mod and compiled the final offline map from XML. The normalized comparison covered 392 GUI functions without mismatches. SC2EditorMCP verified 21 mod components and 154 offline map components. Talv reported zero errors, zero warnings and 629 hints for the playable copy.
+- The generator reported 192 resumable wait sites, two library initialization waits, two helper waits, 49 bookmark registrations in the generated script and 212 partial records. Active continuation capacity is 512.
+- The offline runner passed with 131 PASS lines. Tests include 20 animation rewinds, named channels, blend, loop, expiry, property changes and a recreated unit. The fog fixture distinguishes legacy full-map samples from genuine exploration in a new checkpoint. The menu fixture verifies zero catalog rebuilds on opening. Checking 1,000 static controls used 1,000 fade marker lookups. Four viewport models and 32 UI bindings passed the layout audit.
+- Setup removed UMS from the packed offline build. All 152 restored component hashes matched the editing project, including the 187 source triggers. Repacking the clean project and extracting it again preserved those hashes. Basic and Expanded reversal tests cover later asset changes, changed managed triggers, wrong recovery files and damaged original data.
+- The Windows executable rebuilt the packed Edit map into an identical 154-component game tree and reversed it again. Talv reported zero errors and warnings on the clean tree. The additional native check for the clean archive stopped before opening the document. The hidden editor failed to become ready on legacy graphics and exited on automatic graphics selection. The clean archive has no native compiler verdict.
+- This build has no fresh client or Battle.net run. On-screen timer backgrounds, mask appearance at the crystal objective, native animation frames, in-game F10 latency and multiplayer styling remain unverified. Earlier in-game results below refer to the preceding build.
+
 ## Offline SC2 client
 
 The baseline reproduced two independent failures on a private KSP 3 7.1 test copy. One trigger was waiting for a transmission with no continuation. A separate save failed because SC2 omitted the key for an uninitialized text variable. A control experiment wrote the empty and normalized text keys while the untreated variable produced no key.

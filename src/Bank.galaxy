@@ -225,6 +225,7 @@ int ums_preview(int stage) {
     int p=ums_best(stage,skip);
     int newest=p;
     bool found=false;
+    if (p>0 && ums_best(stage,1<<(p-1))==0) { return newest; }
     ums_sec=ums_section(stage);
     while (p>0 && !found) {
         ums_src=ums_banks[p];

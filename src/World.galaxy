@@ -252,6 +252,7 @@ void ums_writeUnit(int i) {
     int cnt;
     string seen=" ";
     UMSX_UnitVisualIO(u,key,true);
+    UMSX_AnimationIO(u,key,true);
     // Record type, owner, position, facing, transport and inventory.
     // Then store vitals, resources, experience, kills, flags and construction.
     s=UnitGetType(u)+" "+ums_num(UnitGetOwner(u))+" "+ums_pos(UnitGetPosition(u))+" "+ums_fix(UnitGetFacing(u));
@@ -497,6 +498,8 @@ void ums_restoreUnit(int i) {
     }
     // Buildings also need to clear changed weapon periods and disabled abilities.
     UMSX_UnitVisualIO(u,key,false);
+    if (i==1) { DataTableSetInt(true,"UMS.AnimEstimated",0); }
+    UMSX_AnimationIO(u,key,false);
     ums_restoreCombat(u,key);
     ums_costs(u,key,false);
     if (ums_f(s,12)>0.0 || UnitGetPropertyFixed(u,c_unitPropXP,true)>0.0) { UnitSetPropertyFixed(u,c_unitPropXP,ums_f(s,12)); }

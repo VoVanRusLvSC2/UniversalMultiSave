@@ -35,7 +35,7 @@ function load(file,...names){
   vm.runInNewContext(fn,api);
  }
 }
-load('Tracked','UMSX_FadeValue','UMSX_FadeIO','UMSX_HoldControl','UMSX_Fade','UMSX_Observe','UMSX_SavePresentation','UMSX_LoadPresentation');
+load('Tracked','UMSX_MarkFade','UMSX_FadeValue','UMSX_FadeIO','UMSX_HoldControl','UMSX_Fade','UMSX_Observe','UMSX_SavePresentation','UMSX_LoadPresentation');
 api.UMSX_Fade(0,[1],1,100);
 api.UMSX_Fade(12,[1,2],1,0);
 assert.deepEqual(actions,[[12,0]]);
@@ -142,7 +142,7 @@ console.log('PASS two changed production slots, progress and pause, no duplicate
 const effects={Shield:1,Late:2};
 let combat=0,applied=0;
 Object.assign(api,{
- UMSX_UnitVisualIO(){},UMSX_RestorePause(){},ums_record:()=>Array(26).fill('0').join(' '),ums_unitField:()=>1,ums_buffRecord:()=> 'Shield 2 8 11 1 1',
+ UMSX_UnitVisualIO(){},UMSX_AnimationIO(){},UMSX_RestorePause(){},ums_record:()=>Array(26).fill('0').join(' '),ums_unitField:()=>1,ums_buffRecord:()=> 'Shield 2 8 11 1 1',
  ums_dest:[0,1,2],ums_extras:0,ums_buffs:0,ums_buffOK:0,ums_cdCount:0,ums_waveFlags(){},ums_behaviorCosts(){},
  ums_restoreCombat:()=>combat++,ums_costs(){},UnitBehaviorCountAll:()=>Object.keys(effects).length,
  UnitBehaviorGet:(_,i)=>Object.keys(effects)[i-1],UnitBehaviorCount:(_,k)=>effects[k]??0,
@@ -350,6 +350,13 @@ for(const percent of [0,25,50,75,99]){
     stamp+=2;
     assert.equal(api.UMSX_FadeValue(key),percent/2);
 }
+// The menu can visit many static controls. None needs a player-by-player scan.
+const oldExists=api.DataTableValueExists;
+let staticChecks=0;
+api.DataTableValueExists=(...args)=>{staticChecks++;return oldExists(...args)};
+for(let i=10000;i<11000;i++)api.UMSX_HoldControl(i,true);
+assert.equal(staticChecks,1000);
+api.DataTableValueExists=oldExists;
 console.log("PASS fades at 0/25/50/75/99 percent, held restore, replaced curve");
 
 const chosen={name:'Repair',index:2,kind:2,target:84,player:1,flags:new Set([0,8,26])};

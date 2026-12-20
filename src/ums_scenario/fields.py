@@ -326,7 +326,7 @@ def generate(
             lines.append("    UMSA_Waves(" + str(save).lower() + ");")
             lines.append("    UMSA_Options(" + str(save).lower() + ");")
         ordered = (
-            sorted(rows, key=lambda field: field[1] == "Control")
+            sorted(rows, key=lambda field: {"timer": 0, "TimerWindow": 2, "Control": 3}.get(field[1], 1))
             if action == "Prepare"
             else rows
         )
@@ -423,6 +423,7 @@ def generate(
                     # field, including when reusing an existing window after a rewind.
                     recipe = windows.get(shape(path))
                     skin = ""
+                    layers = []
                     if recipe:
                         match = re.fullmatch(
                             r"TimerWindowCreate\((.*?)\); .*? = TimerWindowLastCreated\(\);(.*)",
@@ -430,10 +431,15 @@ def generate(
                         )
                         if match:
                             owner = arguments(match[1])[0]
-                            skin = f"TimerWindowSetTimer({v},{owner});" + match[
-                                2
-                            ].replace("TimerWindowLastCreated()", v)
-                    stmt = f'if ({v}>0 && UMS_LoadBool(k+"Live")) {{ UMS_WindowState(k,{v},false); {skin} }}'
+                            style = match[2].replace("TimerWindowLastCreated()", v)
+                            # Rebinding the timer and switching style rebuild the background.
+                            # Reapply authored image types and colors after layout and visibility.
+                            layers = re.findall(r"TimerWindowSet(?:Color|ImageType|ProgressColor)\([^;]+;", style)
+                            layout = re.sub(r"TimerWindowSet(?:Color|ImageType|ProgressColor)\([^;]+;", "", style)
+                            skin = f"TimerWindowSetTimer({v},{owner}); TimerWindowSetTitle({v},{arguments(match[1])[1]});" + layout
+                            if "c_timerWindowColorBackground" in style and "c_timerWindowImageBackground" not in style:
+                                layers.insert(0, f"TimerWindowSetImageType({v},c_timerWindowImageBackground,c_triggerImageTypeNineSlice);")
+                    stmt = f'if ({v}>0 && UMS_LoadBool(k+"Live")) {{ {skin} UMS_WindowState(k,{v},false); {" ".join(layers)} }}'
             elif path in absent:
                 stmt = f'if ({v}!=null) {{ DataTableSetString(true,"UMS.Block","Unknown vision handle {path}"); return; }}'
             elif t in LIVE:

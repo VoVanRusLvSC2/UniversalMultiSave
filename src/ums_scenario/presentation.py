@@ -45,7 +45,12 @@ def presentation_token(fn, args):
         return "visibility:" + ",".join(args[1:])
     if fn == "libNtve_gf_PlayAnimationOnDoodadsInRegion":
         return "anim:" + ",".join(args[:3])
-    if fn == "libNtve_gf_PlayAnimation" and "ActorFromDoodad(" in body:
+    if fn == "libNtve_gf_ClearAnimationOnDoodadsInRegion":
+        return "anim:" + ",".join(args[:3])
+    if fn in ("libNtve_gf_SetAnimationTime", "libNtve_gf_SetAnimationTimeScale",
+              "libNtve_gf_SetAnimationDuration", "libNtve_gf_SetAnimationCompletion") and "ActorFromDoodad(" in body:
+        return fn + ":" + ",".join(args[:2])
+    if fn in ("libNtve_gf_PlayAnimation", "libNtve_gf_ClearAnimation") and "ActorFromDoodad(" in body:
         return "anim:" + ",".join(args[:2])
     if fn in ("ActorSend", "libVCMI_gf_SendActorMessageToDoodadsInRegion"):
         index = 1 if fn == "ActorSend" else 0
@@ -530,8 +535,41 @@ OBSERVERS = {
 OBS_CALL = re.compile(r"\b(" + "|".join(sorted(OBSERVERS)) + r")(?=\s*\()")
 
 
+def unit_animations(source):
+    """Keep arbitrary unit expressions single-evaluation, even inside another call."""
+    pattern = re.compile(
+        r"\blibNtve_gf_(PlayAnimation|ClearAnimation|SetAnimationTimeScale|SetAnimationTime|SetAnimationDuration|SetAnimationCompletion|TurnAnimationPropertiesOn|TurnAnimationPropertiesOnWithBlendInOut|TurnAnimationPropertiesOff|TurnAllAnimationPropertiesOff)"
+        r"\s*\(\s*(?:libNtve_gf_MainActorofUnit|(?P<scope>ActorFromScope\s*\(\s*ActorScopeFromUnit))\s*\("
+    )
+    masked = clean(source)
+    edits = []
+    for m in pattern.finditer(masked):
+        depth = 1
+        for end in range(m.end(), len(masked)):
+            if masked[end] == "(":
+                depth += 1
+            elif masked[end] == ")":
+                depth -= 1
+                if not depth:
+                    if m["scope"]:
+                        tail = re.match(r'\s*,\s*"::Main"\s*\)', source[end + 1:])
+                        if not tail:
+                            break
+                        close = end + 1 + tail.end()
+                    else:
+                        close = end + 1
+                    if re.match(r"\s*[),]", masked[close:]) and not re.search(r"/[/*]",source[m.start():m.end()]):
+                        edits.extend([(m.start(), m.end(), "UMSX_" + m[1] + "("), (end, close, "")])
+                    break
+    for start,end,value in reversed(sorted(edits)):
+        source = source[:start] + value + source[end:]
+    return source
+
+
 def observed_calls(source):
     """Apply library wrappers once without re-evaluating the original arguments."""
+    if "MainActorofUnit" in source or "ActorScopeFromUnit" in source:
+        source = unit_animations(source)
     # Keep unit resolution and random choices single-evaluation, even for empty groups.
     for pattern, replacement in (
         (

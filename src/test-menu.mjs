@@ -27,7 +27,7 @@ const api={ums_requestSerial:0,ums_waitReady:()=>true,ums_holdActive:false,ums_h
  UISetGameMenuItemVisible:(p,s,v)=>v?occupied.add(p+':'+s):occupied.delete(p+':'+s),
  UISetGameMenuItemText:(p,s,t)=>assert.equal(t,'Custom Save Settings'),
  EventPlayer:()=>who,EventGameMenuItemSelected:()=>slot,EventDialogControl:()=>click,
- StringToText:t=>t,ums_catalog(){},ums_roster(){},ums_draw(p){api.ums_selected[p]=api.ums_row(p,1)},
+ UMSX_ButtonLabel:t=>t,StringToText:t=>t,catalogScans:0,ums_catalog(){api.catalogScans++},ums_roster(){},ums_draw(p){api.ums_selected[p]=api.ums_row(p,1)},
  ums_total:3,ums_at:i=>[0,12,8,2][i],ums_selected:[],ums_back:1,ums_sort:2,ums_quit:3,
  ums_load:4,ums_list:5,ums_dialog:6,ums_shade:7,ums_bg:8,DialogControlFadeTransparency(){},
  DialogControlSetVisible(){},DialogSetVisible(id,p,show){if(id===99)layer[p]=show},ums_request:(...args)=>request=args
@@ -37,7 +37,7 @@ api.ums_installMenu(true);
 assert.equal(api.ums_menuSlot[1],9);assert.equal(api.ums_menuSlot[4],0);assert.equal(api.ums_menuSlot[15],10);
 slot=10;api.ums_onMenu(false,true);assert(!api.ums_browsing[1]);
 slot=9;api.ums_onMenu(false,true);assert.equal(layer[1],false);assert(api.ums_browsing[1]);assert(!api.ums_browsing[15]);
-who=15;slot=10;api.ums_onMenu(false,true);click=2;api.ums_onClick(false,true);
+who=15;slot=10;api.ums_onMenu(false,true);assert.equal(api.catalogScans,0);click=2;api.ums_onClick(false,true);
 assert.equal(api.ums_selected[1],12);assert.equal(api.ums_selected[15],2);
 click=10;api.ums_onClick(false,true);assert.equal(saved,undefined);click=4;api.ums_onClick(false,true);assert.deepEqual(request,[2,true,15]);
 click=1;api.ums_onClick(false,true);assert(!api.ums_browsing[15]);assert(api.ums_browsing[1]);
@@ -66,6 +66,7 @@ Object.assign(api,{
  UMS_SaveStageWithDescription(n,title,description){
   api.ums_clearBrowsers();
   for(const b of Object.values(api.ums_banks)) b[api.ums_section(n)]={map:api.ums_map,format:'10',Ready:'13',version:'1',count:'32',Check:'42',stage:String(n),title,description,users:'3',time:'10',rev:'1',stamp:'2'};
+  api.ums_catalog(); // Mirrors the bank commit callback.
  }
 });
 vm.runInNewContext(lib.replace(/^(bool|void|int|string) (\w+)\(([^)]*)\) \{/gm,(_,t,n,p)=>'function '+n+'('+p.replace(/\w+ (\w+)/g,'$1')+') {')
@@ -80,9 +81,9 @@ for(let i=1;i<=5;i++){
  assert.equal(rows.length,i);assert.equal(api.ums_selected[1],i);assert(rows[0].startsWith('Первый этап '));assert(!rows[0].includes('#'));
 }
 api.ums_clearBrowsers();
-api.ums_map='Other';api.ums_onMenu(false,true);assert.equal(rows.length,0);
+api.ums_map='Other';api.ums_catalog();api.ums_onMenu(false,true);assert.equal(rows.length,0);
 input='Landing';api.ums_onClick(false,true);api.ums_onMenu(false,true);assert.equal(rows.length,1);
-api.ums_clearBrowsers();api.ums_map='Mission';api.ums_onMenu(false,true);assert.equal(rows.length,5);
+api.ums_clearBrowsers();api.ums_map='Mission';api.ums_catalog();api.ums_onMenu(false,true);assert.equal(rows.length,5);
 console.log('PASS F10 repeated save, descending selection, merged banks, map isolation, reopen');
 
 // An explicitly empty intro is valid. Missing and malformed counts are not.

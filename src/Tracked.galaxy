@@ -38,12 +38,21 @@ fixed UMSX_FadeValue(string k) {
     if (duration<=0.0 || left<=0.0) { return target; }
     return target+(DataTableGetFixed(true,k+"S")-target)*(left/duration);
 }
+// Skip per-player lookups on controls that have no active fade.
+void UMSX_MarkFade(int control,fixed left) {
+    string k="UMS.fadeEnd."+IntToString(control);
+    fixed untilTime=GameGetMissionTime()+left;
+    if (left>0.0 && (!DataTableValueExists(true,k) || untilTime>DataTableGetFixed(true,k))) {
+        DataTableSetFixed(true,k,untilTime);
+    }
+}
 // A new fade replaces the previous curve at its current position.
 void UMSX_Fade(int control,playergroup audience,fixed delay,fixed value) {
     int p=1;
     string k;
     fixed start;
     if (control<=0) { uxSkipped+=1; return; }
+    UMSX_MarkFade(control,delay);
     while (p<c_maxPlayers) {
         if (PlayerGroupHasPlayer(audience,p)) {
             k="UMS.fade."+IntToString(control)+"."+IntToString(p);
@@ -64,6 +73,8 @@ void UMSX_HoldControl(int control,bool pause) {
     string k;
     fixed left;
     if (control<=0) { return; }
+    k="UMS.fadeEnd."+IntToString(control);
+    if (!DataTableValueExists(true,k) || DataTableGetFixed(true,k)<=GameGetMissionTime()) { return; }
     while (p<c_maxPlayers) {
         k="UMS.fade."+IntToString(control)+"."+IntToString(p);
         if (DataTableValueExists(true,k)) {
@@ -99,6 +110,7 @@ void UMSX_FadeIO(string key,string k,int control,playergroup pg,bool save) {
         DataTableSetFixed(true,k+"E",GameGetMissionTime()+left);
         DataTableSetFixed(true,k,UMS_LoadReal(key+"F"));
         DialogControlFadeTransparency(control,pg,0.0,current);
+        UMSX_MarkFade(control,left);
         if (left>0.0 && !uxHeld) { DialogControlFadeTransparency(control,pg,left,UMS_LoadReal(key+"F")); }
     }
     else if (DataTableValueExists(true,k)) {
@@ -273,7 +285,7 @@ string UMSX_Read(int index) {
 void UMSX_Result(bool matched) {
     if (matched) { uxReplayed+=1; }
     else { uxSkipped+=1; }
-    DataTableSetString(true,"UMS.VisualReport","Visual actions applied  "+IntToString(uxReplayed)+" / "+IntToString(uxN)+"    Skipped  "+IntToString(uxSkipped));
+    DataTableSetString(true,"UMS.VisualReport","Visual actions applied  "+IntToString(uxReplayed)+" / "+IntToString(uxN)+"    Skipped  "+IntToString(uxSkipped)+"    Estimated animations  "+IntToString(DataTableGetInt(true,"UMS.AnimEstimated")));
 }
 
 timer[256] uxTimers;

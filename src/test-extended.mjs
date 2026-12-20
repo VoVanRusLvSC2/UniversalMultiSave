@@ -61,7 +61,7 @@ api.ums_costs(1,'1',true);costs.fill(9);
 for(let pass=0;pass<20;pass++){api.ums_costPass++;api.ums_costs(1,'1',false);}
 assert.deepEqual(costs,[15,3,7,2,1,3,5]);assert.equal(api.ums_verified,20);
 const areas=[];
-Object.assign(api,{ums_fogFill:[0,0,0],ums_track:true,ums_cell:4,ums_width:60,ums_height:2,ums_chunks:2,ums_bits:[[],[1,2,0,0],[4,0,0,0]],
+Object.assign(api,{VisIsEnabled:()=>true,VisEnable(){},c_visTypeMask:0,c_visTypeFog:1,ums_bit:v=>v?"1":"0",ums_fogFill:[0,0,0],ums_track:true,ums_cell:4,ums_width:60,ums_height:2,ums_chunks:2,ums_bits:[[],[1,2,0,0],[4,0,0,0]],
  ums_scanned:[false,true,false],ums_dest:[0,2,1],ums_human:()=>true,c_maxPlayers:3,ums_int:k=>Number(state[k]??0),
  RegionEntireMap:()=>null,RegionRect:(...a)=>a,IntToFixed:x=>x,VisExploreArea:(...a)=>areas.push(a)});
 use('Fog','ums_fogIO');
@@ -71,3 +71,25 @@ assert.deepEqual(areas,[[2,null,false,false],[2,[0,0,4,4],true,false],[2,[124,0,
 api.ums_cell=8;api.ums_fogIO(false);assert.equal(areas.length,3);
 console.log('PASS 20 cooldown and charge restores, sparse grid, remapping, incomplete and incompatible fog');
 
+
+// A legacy movie exposed the whole 62 x 64 grid, including a partial last word.
+const modes=[true,true], fills=[];
+Object.assign(api,{ums_cell:4,ums_width:62,ums_height:64,ums_chunks:3,ums_unknown:0,
+ VisEnable:(t,on)=>modes[t]=on,VisIsEnabled:t=>modes[t],VisFillArea:(...a)=>fills.push(a),c_fillTypeHidden:0,
+ ums_holdActive:false,ums_customClock:false,ums_busy:false,UMS_IsOpen:()=>true,ums_reader:1,ums_cursor:0,
+ UMSX_InMovie:()=>false,VisIsVisibleForPlayer:()=>{throw Error('sampled a cinematic')}});
+state.grid='4 62 64';delete state.fogModes;
+for(let i=0;i<192;i++)state['fog1_'+i]=String(i%3===2?3:1073741823);
+api.ums_fogIO(false);
+assert.equal(api.ums_unknown,1);
+assert.deepEqual(fills,[[2,null,0,false]]);
+assert.ok(api.ums_bits[2].every(v=>v===0));
+use('Fog','ums_tick');
+for(const t of [0,1]){modes[t]=false;api.ums_tick(false,true);modes[t]=true;}
+api.UMSX_InMovie=()=>true;api.ums_tick(false,true);
+assert.equal(api.ums_cursor,0);
+state.fogModes='4';modes.fill(false);api.ums_fogIO(false);
+assert.deepEqual(modes,[true,true]);
+assert.equal(api.ums_bits[2][191],3);
+assert.equal(api.ums_unknown,1);
+console.log('PASS cinematic sampling excluded, legacy grid cleared, new full exploration retained');

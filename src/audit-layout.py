@@ -33,7 +33,7 @@ for path in ('UniversalMultiSave.SC2Mod',):
     assert not re.search('[а-яА-Я]',strings)
     # Check installation, multiplayer and test notes against the editor manual.
     sections=Path('README.md').read_text('utf8').split('\n## ')
-    manual='\n'.join(part.split('\n',1)[1] for part in sections if part.startswith(('03. ','07. ','11. ')))
+    manual='\n'.join(part.split('\n',1)[1] for part in sections if part.startswith(('03. ','07. ','12. ')))
     note=[s.strip() for s in re.split(r'(?<=\.)\s+',manual) if re.search('[а-яА-Я]',s)]
     comments=[line.strip() for e in ET.parse(p/'Triggers').iter('Comment')
               for line in e.text.splitlines() if re.search('[а-яА-Я]',line)]

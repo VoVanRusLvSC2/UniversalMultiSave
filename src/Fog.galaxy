@@ -43,8 +43,11 @@ bool ums_tick(bool testConds,bool runActions) {
     int p=ums_reader;
     if (runActions && ums_customClock && !ums_busy) { UMSX_ShowClock(FixedToInt(UMS_GetMissionTime())); }
     if (!runActions || ums_holdActive || !ums_track || ums_chunks==0 || ums_busy || !UMS_IsOpen()) { return true; }
+    // A campaign can temporarily reveal every point during a movie.
+    // These samples must never become permanent exploration.
+    if (!VisIsEnabled(c_visTypeMask) || !VisIsEnabled(c_visTypeFog)) { return true; }
     while (budget>0 && p<c_maxPlayers) {
-        if (!ums_human(p)) { p+=1; ums_cursor=0; }
+        if (!ums_human(p) || UMSX_InMovie(p)) { p+=1; ums_cursor=0; }
         else {
             x=ums_cursor%ums_width;
             y=ums_cursor/ums_width;
@@ -104,9 +107,21 @@ void ums_fogIO(bool save) {
     int mask;
     string k;
     bool seen;
+    bool legacy;
+    bool full;
+    int cells;
     if (!ums_track || ums_chunks==0) { return; }
     if (save) { ums_put("grid",ums_num(ums_cell)+" "+ums_num(ums_width)+" "+ums_num(ums_height)); }
     else if (ums_get("grid")!=ums_num(ums_cell)+" "+ums_num(ums_width)+" "+ums_num(ums_height)) { return; }
+    if (save) {
+        ums_put("fogModes",ums_num(1+ums_number(ums_bit(VisIsEnabled(c_visTypeMask)))+2*ums_number(ums_bit(VisIsEnabled(c_visTypeFog)))));
+    }
+    legacy=false;
+    if (!save) { legacy=ums_int("fogModes")==0; }
+    if (!save && !legacy) {
+        VisEnable(c_visTypeMask,((ums_int("fogModes")-1) & 1)!=0);
+        VisEnable(c_visTypeFog,((ums_int("fogModes")-1) & 2)!=0);
+    }
     while (p<c_maxPlayers) {
         k="fog"+ums_num(p)+"_";
         if (ums_human(p) && ((save && ums_scanned[p]) || (!save && ums_int(k+"ok")==1))) {
@@ -118,16 +133,33 @@ void ums_fogIO(bool save) {
                 else { VisExploreArea(q,RegionEntireMap(),false,false); }
                 ums_scanned[q]=true;
             }
+            full=legacy && ums_fogFill[q]==0 && VisIsEnabled(c_visTypeMask) && VisIsEnabled(c_visTypeFog);
             j=0;
             while (j<ums_chunks*ums_height) {
                 if (save) {
                     if (ums_bits[p][j]!=0) { ums_put(k+ums_num(j),ums_num(ums_bits[p][j])); }
                 }
-                else { ums_bits[q][j]=ums_int(k+ums_num(j)); }
+                else {
+                    ums_bits[q][j]=ums_int(k+ums_num(j));
+                    if (full) {
+                        cells=ums_width-(j%ums_chunks)*30;
+                        if (cells>30) { cells=30; }
+                        if (ums_bits[q][j]!=(1 << cells)-1) { full=false; }
+                    }
+                }
                 j+=1;
                 if (j%256==0) { Wait(0.0625,c_timeReal); }
             }
             if (!save) {
+                // Old cinematic samples have no provenance. Never grant the
+                // entire map on the strength of a saturated legacy grid.
+                if (full) {
+                    VisFillArea(q,RegionEntireMap(),c_fillTypeHidden,false);
+                    ums_fogFill[q]=c_fillTypeHidden+1;
+                    j=0;
+                    while (j<ums_chunks*ums_height) { ums_bits[q][j]=0; j+=1; }
+                    ums_unknown+=1;
+                }
                 y=0;
                 while (y<ums_height) {
                     x=0;

@@ -4,3 +4,7 @@ __pycache__/
 *.bak
 *.SC2Bank
 /src/UniversalMultiSave.SC2Lib
+
+# Local recovery data contains author scripts.
+*.ums-undo.zip
+*.ums-edit.json

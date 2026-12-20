@@ -94,9 +94,9 @@ Object.assign(api,{
   ums_int:k=>Number(api.ums_get(k)),BankSave:b=>saves.push(b),
   ums_match:()=>true,ums_teamMask:()=>1,ums_valid:()=>api.ums_get('Check')===api.ums_get('payload')
 });
-for(const name of ['ums_header','ums_best','ums_choose','ums_destination','ums_publish']){
+for(const name of ['ums_header','ums_best','ums_preview','ums_choose','ums_destination','ums_publish']){
  const match=bank.match(new RegExp('^(?:bool|int) '+name+'\\(([^)]*)\\) (\\{[^]*?^\\})','m'));
- vm.runInNewContext('function '+name+'('+match[1].replace(/\w+ (\w+)/g,'$1')+') '+match[2].replace(/^    (int|string|bank) /gm,'    let '),api);
+ vm.runInNewContext('function '+name+'('+match[1].replace(/\w+ (\w+)/g,'$1')+') '+match[2].replace(/^    (int|string|bank|bool) /gm,'    let '),api);
 }
 function write(n,value){
  for(const p of players)api.ums_target[p]=api.ums_destination(p,n);
@@ -108,6 +108,13 @@ function write(n,value){
 }
 assert(write(1,'first'));assert(write(1,'next'));assert(write(2,'other'));
 assert.equal(saves.length,12);
+const priorSection=api.ums_sec,priorBank=api.ums_src;
+const best=api.ums_best;
+api.ums_best=(n,skip)=>skip?0:1;
+assert.equal(api.ums_preview(1),1);
+assert.equal(api.ums_sec,priorSection);
+assert.equal(api.ums_src,priorBank);
+api.ums_best=best;
 assert(api.ums_choose(1));assert.equal(api.ums_get('payload'),'next');
 // Reject a structurally intact but incompatible wait schema before any world edits.
 api.ums_fire=phase=>{

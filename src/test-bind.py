@@ -451,8 +451,48 @@ with TemporaryDirectory() as work:
     original={p.name:p.read_bytes() for p in src.iterdir()}
     assert player_slots(src)==(1,2,3,4)
     first=prepare(src/'ComponentList.SC2Components')
+    from setup_ums import author_folder
+    author=author_folder(first)
+    assert {p.name:p.read_bytes() for p in author.iterdir()}==original
+    script=author/'MapScript.galaxy'
+    script.write_text('int gv_authorUpdate = 71;\n'+script.read_text('utf8'),'utf8')
+    updated=prepare(author/'ComponentList.SC2Components')
+    runtime=(updated/'MapScript.galaxy').read_text('utf8')
+    assert updated!=first and 'gv_authorUpdate' in runtime and default_id(src) in runtime
+    assert (author/'Triggers').read_bytes()==original['Triggers'] and 'load_UMS' not in script.read_text('utf8')
+    assert (first/'BankList.xml').read_bytes()==(updated/'BankList.xml').read_bytes()
     second=prepare(src,players=[5,2,2],expanded=False)
     assert first!=second and {p.name:p.read_bytes() for p in src.iterdir()}==original
+    from setup_ums import remove_ums, undo_path
+    import zipfile
+    def map_bytes(folder):
+        return {p.relative_to(folder).as_posix():p.read_bytes() for p in folder.rglob("*") if p.is_file()}
+    for game in (first,second,updated):
+        assert undo_path(game).is_file()
+        clean=remove_ums(game/'ComponentList.SC2Components')
+        assert map_bytes(clean)==(map_bytes(author) if game==updated else original)
+    (first/'TerrainEdit.dat').write_bytes(b"later edit")
+    retained=remove_ums(first)
+    assert map_bytes(retained)=={**original,'TerrainEdit.dat':b'later edit'}
+    before=map_bytes(first)
+    try: remove_ums(first,undo_path(updated))
+    except ValueError: pass
+    else: raise AssertionError('Mismatched undo file accepted')
+    damaged=src.parent/'damaged.zip'
+    with zipfile.ZipFile(undo_path(first)) as source,zipfile.ZipFile(damaged,'w') as archive:
+        for info in source.infolist():
+            archive.writestr(info.filename,source.read(info.filename) if info.filename=='manifest.json' else b'corrupt')
+    try: remove_ums(first,damaged)
+    except ValueError: pass
+    else: raise AssertionError('Damaged originals accepted')
+    assert map_bytes(first)==before
+    (first/'Triggers').write_bytes(b'changed manually')
+    try: remove_ums(first)
+    except ValueError as exc: assert 'Triggers' in str(exc)
+    else: raise AssertionError('Manual trigger edits overwritten')
+    assert (first/'Triggers').read_bytes()==b'changed manually'
+    (first/'Triggers').write_bytes(before['Triggers'])
+    print("PASS reversible Expanded and Basic, independent Edit rebuilds, later assets, changed triggers and damaged backup")
     for target,slots in [(first,[1,2,3,4]),(second,[2,5])]:
         root=ET.parse(target/'Triggers')
         assert len(root.findall("Library[@Id='A55E0401']"))==1
@@ -535,6 +575,18 @@ void gf_start () {
 generated,_=generate(fixture,[],[],expanded=True)
 assert 'TimerWindowSetTimer(gv_window,gv_attack)' in generated
 assert generated.count('TimerWindowShowBorder(gv_window, true)')==2
+assert generated.index('TimerWindowSetTimer(gv_window,gv_attack)') < generated.index('UMS_WindowState(k,gv_window,false)') < generated.index('TimerWindowSetImageType(gv_window,c_timerWindowImageBackground') < generated.rindex('TimerWindowSetColor(gv_window')
+from ums_scenario.presentation import observed_calls
+for main in ['libNtve_gf_MainActorofUnit(getUnit(5))', 'ActorFromScope(ActorScopeFromUnit(getUnit(5)), "::Main")']:
+    assert observed_calls(f'libNtve_gf_TurnAllAnimationPropertiesOff({main});')=='UMSX_TurnAllAnimationPropertiesOff(getUnit(5));'
+    for verb in ['PlayAnimation','ClearAnimation','SetAnimationTimeScale','SetAnimationCompletion','SetAnimationDuration','SetAnimationTime','TurnAnimationPropertiesOn','TurnAnimationPropertiesOff','TurnAnimationPropertiesOnWithBlendInOut']:
+        call=f'libNtve_gf_{verb}({main}, "channel", value);'
+        assert observed_calls(call)==f'UMSX_{verb}(getUnit(5), "channel", value);'
+        assert observed_calls('// '+call)=='// '+call
+        assert observed_calls('/* '+call+' */')=='/* '+call+' */'
+        if '::Main' in main:
+            other=call.replace('::Main','::Turret')
+            assert observed_calls(other)==other
 print('PASS attack timer restores background, style and link on both reused and rebuilt windows')
 
 # A native campaign action can be the sole reason the editor imports its library.

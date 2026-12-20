@@ -89,6 +89,16 @@ void ums_ui() {
     ums_status=DialogControlHookup(root,c_triggerControlTypeLabel,"Status");
     ums_percent=DialogControlHookup(root,c_triggerControlTypeLabel,"Percent");
     ums_fill=DialogControlHookup(root,c_triggerControlTypeImage,"Fill");
+    DialogControlSetPropertyAsText(ums_diag,c_triggerControlPropertyText,PlayerGroupAll(),UMSX_ButtonLabel("Restore report"));
+    DialogControlSetPropertyAsText(ums_pageVerify,c_triggerControlPropertyText,PlayerGroupAll(),UMSX_ButtonLabel("Verify"));
+    DialogControlSetPropertyAsText(ums_pageWorld,c_triggerControlPropertyText,PlayerGroupAll(),UMSX_ButtonLabel("World"));
+    DialogControlSetPropertyAsText(ums_pageScenario,c_triggerControlPropertyText,PlayerGroupAll(),UMSX_ButtonLabel("Scenario"));
+    DialogControlSetPropertyAsText(ums_pageLog,c_triggerControlPropertyText,PlayerGroupAll(),UMSX_ButtonLabel("Log"));
+    DialogControlSetPropertyAsText(ums_reportMore,c_triggerControlPropertyText,PlayerGroupAll(),UMSX_ButtonLabel("Details"));
+    DialogControlSetPropertyAsText(ums_reportClose,c_triggerControlPropertyText,PlayerGroupAll(),UMSX_ButtonLabel("Close"));
+    DialogControlSetPropertyAsText(ums_accept,c_triggerControlPropertyText,PlayerGroupAll(),UMSX_ButtonLabel("Accept"));
+    DialogControlSetPropertyAsText(ums_decline,c_triggerControlPropertyText,PlayerGroupAll(),UMSX_ButtonLabel("Decline"));
+    DialogControlSetPropertyAsText(ums_quit,c_triggerControlPropertyText,PlayerGroupAll(),UMSX_ButtonLabel("Exit mission"));
 }
 
 
@@ -276,12 +286,12 @@ void ums_draw(int p) {
     string s;
     playergroup pg=PlayerGroupSingle(p);
     ums_confirmClear[p]=false;
-    ums_caption(ums_clearButton,pg,StringToText("Clear bank"));
+    ums_caption(ums_clearButton,pg,UMSX_ButtonLabel("Clear bank"));
     DialogControlSetVisible(ums_clearButton,pg,ums_browsing[p] && !ums_broken);
     DialogControlSetPropertyAsText(ums_clearButton,c_triggerControlPropertyTooltip,pg,StringToText("Remove your checkpoints for this map. Other players keep their copies."));
     ums_caption(ums_label,pg,StringToText(ums_title+"     /     Checkpoints: "+ums_num(ums_total)));
-    if (ums_ascending[p]) { ums_caption(ums_sort,pg,StringToText("Sort ↑")); DialogControlSetPropertyAsText(ums_sort,c_triggerControlPropertyTooltip,pg,StringToText("Stage number: low to high")); }
-    else { ums_caption(ums_sort,pg,StringToText("Sort ↓")); DialogControlSetPropertyAsText(ums_sort,c_triggerControlPropertyTooltip,pg,StringToText("Stage number: high to low")); }
+    if (ums_ascending[p]) { ums_caption(ums_sort,pg,UMSX_ButtonLabel("Sort ↑")); DialogControlSetPropertyAsText(ums_sort,c_triggerControlPropertyTooltip,pg,StringToText("Stage number: low to high")); }
+    else { ums_caption(ums_sort,pg,UMSX_ButtonLabel("Sort ↓")); DialogControlSetPropertyAsText(ums_sort,c_triggerControlPropertyTooltip,pg,StringToText("Stage number: high to low")); }
     DialogControlRemoveAllItems(ums_list,pg);
     while (i<=ums_total) {
         n=ums_row(p,i);
@@ -295,9 +305,9 @@ void ums_draw(int p) {
     DialogControlSetVisible(ums_savingButton,pg,ums_browsing[p] || (ums_visible && ums_cancel));
     DialogControlSetEnabled(ums_nameBox,pg,p==ums_lead && ums_allowed && (ums_browsing[p] || ums_cancel));
     DialogControlSetEnabled(ums_savingButton,pg,p==ums_lead && ums_allowed && !ums_broken && ums_draft[p]!="");
-    DialogControlSetPropertyAsText(ums_savingButton,c_triggerControlPropertyText,pg,StringToText("Save game"));
-    if (p!=ums_lead) { DialogControlSetPropertyAsText(ums_savingButton,c_triggerControlPropertyText,pg,StringToText("Leader only")); }
-    else if (!ums_allowed) { DialogControlSetPropertyAsText(ums_savingButton,c_triggerControlPropertyText,pg,StringToText("Disabled")); }
+    DialogControlSetPropertyAsText(ums_savingButton,c_triggerControlPropertyText,pg,UMSX_ButtonLabel("Save game"));
+    if (p!=ums_lead) { DialogControlSetPropertyAsText(ums_savingButton,c_triggerControlPropertyText,pg,UMSX_ButtonLabel("Leader only")); }
+    else if (!ums_allowed) { DialogControlSetPropertyAsText(ums_savingButton,c_triggerControlPropertyText,pg,UMSX_ButtonLabel("Disabled")); }
     DialogControlSetVisible(ums_back,pg,ums_cancel && !ums_broken);
     DialogControlSetVisible(ums_quit,pg,ums_exit || ums_broken);
     DialogControlSetEnabled(ums_quit,pg,ums_mode!=0 || p==ums_lead);
@@ -315,7 +325,7 @@ void ums_installMenu(bool show) {
             while (slot>0 && UIGameMenuItemVisible(p,slot)) { slot-=1; }
             ums_menuSlot[p]=slot;
             if (slot>0) {
-                UISetGameMenuItemText(pg,slot,StringToText("Custom Save Settings"));
+                UISetGameMenuItemText(pg,slot,UMSX_ButtonLabel("Custom Save Settings"));
                 UISetGameMenuItemVisible(pg,slot,true);
             }
         }
@@ -372,7 +382,7 @@ bool ums_onMenu(bool testConds,bool runActions) {
     if (ums_browsing[p]) { return true; }
     if (p==ums_lead) { ums_requestSerial+=1; }
     if (PlayerGroupCount(ums_users)==1) { ums_hold(true); }
-    ums_catalog();
+    // Open, commit, erase and roster changes already maintain the index.
     ums_browsing[p]=true;
     ums_browserLayer(p,true);
     ums_seedName(p);
@@ -774,7 +784,7 @@ bool ums_onClick(bool testConds,bool runActions) {
     if (c==ums_clearButton && ums_browsing[p] && !ums_visible && !ums_broken) {
         if (!ums_confirmClear[p]) {
             ums_confirmClear[p]=true;
-            ums_caption(ums_clearButton,PlayerGroupSingle(p),StringToText("Delete saves?"));
+            ums_caption(ums_clearButton,PlayerGroupSingle(p),UMSX_ButtonLabel("Delete saves?"));
             ums_caption(ums_note,PlayerGroupSingle(p),StringToText("Click Delete saves to erase your copies for this map. Cancel to keep them."));
             return true;
         }
@@ -795,7 +805,7 @@ bool ums_onClick(bool testConds,bool runActions) {
     }
     if (ums_confirmClear[p]) {
         ums_confirmClear[p]=false;
-        ums_caption(ums_clearButton,PlayerGroupSingle(p),StringToText("Clear bank"));
+        ums_caption(ums_clearButton,PlayerGroupSingle(p),UMSX_ButtonLabel("Clear bank"));
         ums_select(p,DialogControlGetSelectedItem(ums_list,p));
     }
     if (c==ums_diag) { ums_tab[p]=0; ums_showReport(p,false); return true; }
@@ -839,6 +849,7 @@ bool ums_onClick(bool testConds,bool runActions) {
 // Refresh participant and vote state when a player leaves.
 bool ums_onLeave(bool testConds,bool runActions) {
     if (runActions && UMS_IsOpen() && !ums_busy) {
+        ums_catalog();
         ums_clearBrowsers();
         ums_hold(false);
         if (ums_pending) { ums_decide(false); }

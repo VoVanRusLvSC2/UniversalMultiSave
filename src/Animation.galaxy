@@ -1,0 +1,250 @@
+// Only synchronized map writes are sampled. Actor pointers and render state stay local.
+// Named channels belong to the unit snapshot, even if restoration assigns a new tag.
+string UMSX_AnimSlot(unit u,string name,bool allocate) {
+    string base=UMSX_VisualKey(u)+"A";
+    int n=DataTableGetInt(true,base);
+    int i=0;
+    string k;
+    string freeKey="";
+    while (i<n) {
+        k=base+IntToString(i);
+        if (DataTableGetString(true,k)==name) { return k; }
+        if (!DataTableValueExists(true,k)) { freeKey=k; }
+        i+=1;
+    }
+    if (!allocate) { return ""; }
+    if (freeKey!="") { return freeKey; }
+    if (n>=32) { uxSkipped+=1; return ""; }
+    DataTableSetInt(true,base,n+1);
+    return base+IntToString(n);
+}
+fixed UMSX_AnimCursor(string k) {
+    return DataTableGetFixed(true,k+"T")+(GameGetMissionTime()-DataTableGetFixed(true,k+"At"))*DataTableGetFixed(true,k+"Rate");
+}
+void UMSX_PlayAnimation(unit u,string name,string props,int flags,fixed blend) {
+    string k;
+    if (u==null || !UnitIsAlive(u)) { uxSkipped+=1; return; }
+    libNtve_gf_PlayAnimation(libNtve_gf_MainActorofUnit(u),name,props,flags,blend);
+    if (name==null || name=="" || props==null || props=="") { uxSkipped+=1; return; }
+    k=UMSX_AnimSlot(u,name,true);
+    if (k=="") { return; }
+    DataTableSetString(true,k,name);
+    DataTableSetString(true,k+"P",props);
+    DataTableSetInt(true,k+"F",flags);
+    DataTableSetFixed(true,k+"B",blend);
+    DataTableSetFixed(true,k+"At",GameGetMissionTime());
+    DataTableSetFixed(true,k+"T",0.0);
+    DataTableSetFixed(true,k+"Rate",1.0);
+    DataTableSetFixed(true,k+"D",0.0);
+    DataTableSetFixed(true,k+"C",-1.0);
+    DataTableSetBool(true,k+"S",false);
+}
+void UMSX_ClearAnimation(unit u,string name) {
+    string k;
+    if (u==null || !UnitIsAlive(u)) { return; }
+    libNtve_gf_ClearAnimation(libNtve_gf_MainActorofUnit(u),name);
+    k=UMSX_AnimSlot(u,name,false);
+    if (k!="") { DataTableValueRemove(true,k); }
+}
+void UMSX_SetAnimationTimeScale(unit u,string name,fixed rate) {
+    string k;
+    if (u==null || !UnitIsAlive(u)) { return; }
+    libNtve_gf_SetAnimationTimeScale(libNtve_gf_MainActorofUnit(u),name,rate);
+    k=UMSX_AnimSlot(u,name,false);
+    if (k=="") { uxSkipped+=1; return; }
+    DataTableSetFixed(true,k+"T",UMSX_AnimCursor(k));
+    DataTableSetFixed(true,k+"At",GameGetMissionTime());
+    DataTableSetFixed(true,k+"Rate",rate);
+}
+void UMSX_SetAnimationTime(unit u,string name,fixed cursor,bool scaled) {
+    string k;
+    if (u==null || !UnitIsAlive(u)) { return; }
+    libNtve_gf_SetAnimationTime(libNtve_gf_MainActorofUnit(u),name,cursor,scaled);
+    k=UMSX_AnimSlot(u,name,false);
+    if (k=="") { uxSkipped+=1; return; }
+    DataTableSetFixed(true,k+"T",cursor);
+    DataTableSetFixed(true,k+"At",GameGetMissionTime());
+    DataTableSetFixed(true,k+"C",-1.0);
+    DataTableSetBool(true,k+"S",scaled);
+}
+void UMSX_SetAnimationDuration(unit u,string name,fixed duration) {
+    string k;
+    if (u==null || !UnitIsAlive(u)) { return; }
+    libNtve_gf_SetAnimationDuration(libNtve_gf_MainActorofUnit(u),name,duration);
+    k=UMSX_AnimSlot(u,name,false);
+    if (k=="") { uxSkipped+=1; return; }
+    DataTableSetFixed(true,k+"D",duration);
+}
+void UMSX_SetAnimationCompletion(unit u,string name,fixed percent) {
+    string k;
+    if (u==null || !UnitIsAlive(u)) { return; }
+    libNtve_gf_SetAnimationCompletion(libNtve_gf_MainActorofUnit(u),name,percent);
+    k=UMSX_AnimSlot(u,name,false);
+    if (k=="") { uxSkipped+=1; return; }
+    DataTableSetFixed(true,k+"C",percent);
+    DataTableSetFixed(true,k+"T",0.0);
+    DataTableSetFixed(true,k+"At",GameGetMissionTime());
+}
+// A unit's locomotion and attack variations can have scripted property overrides.
+// Keep last-write order for sets with overlapping tokens, including explicit Off.
+void UMSX_AnimProperty(unit u,string prop,int mode,string enter,string leave) {
+    string base;
+    int n;
+    int i;
+    string k;
+    string next;
+    actor target;
+    if (u==null || !UnitIsAlive(u)) { uxSkipped+=1; return; }
+    target=libNtve_gf_MainActorofUnit(u);
+    base=UMSX_VisualKey(u)+"Props";
+    if (mode==0) {
+        libNtve_gf_TurnAllAnimationPropertiesOff(target);
+        DataTableSetInt(true,base,0);
+        DataTableSetBool(true,base+"Reset",true);
+        return;
+    }
+    if (mode==1) { libNtve_gf_TurnAnimationPropertiesOn(target,prop); }
+    else if (mode==2) { libNtve_gf_TurnAnimationPropertiesOff(target,prop); }
+    else { libNtve_gf_TurnAnimationPropertiesOnWithBlendInOut(target,prop,enter,leave); }
+    n=DataTableGetInt(true,base);
+    i=0;
+    while (i<n && DataTableGetString(true,base+IntToString(i))!=prop) { i+=1; }
+    if (i>=32) { uxSkipped+=1; return; }
+    if (i==n) { n+=1; DataTableSetInt(true,base,n); }
+    while (i+1<n) {
+        k=base+IntToString(i);
+        next=base+IntToString(i+1);
+        DataTableSetString(true,k,DataTableGetString(true,next));
+        DataTableSetInt(true,k+"M",DataTableGetInt(true,next+"M"));
+        DataTableSetString(true,k+"I",DataTableGetString(true,next+"I"));
+        DataTableSetString(true,k+"O",DataTableGetString(true,next+"O"));
+        i+=1;
+    }
+    k=base+IntToString(i);
+    DataTableSetString(true,k,prop);
+    DataTableSetInt(true,k+"M",mode);
+    DataTableSetString(true,k+"I",enter);
+    DataTableSetString(true,k+"O",leave);
+}
+void UMSX_TurnAnimationPropertiesOn(unit u,string prop) {
+    UMSX_AnimProperty(u,prop,1,"","");
+}
+void UMSX_TurnAnimationPropertiesOff(unit u,string prop) {
+    UMSX_AnimProperty(u,prop,2,"","");
+}
+void UMSX_TurnAnimationPropertiesOnWithBlendInOut(unit u,string prop,string enter,string leave) {
+    UMSX_AnimProperty(u,prop,3,enter,leave);
+}
+void UMSX_TurnAllAnimationPropertiesOff(unit u) {
+    UMSX_AnimProperty(u,"",0,"","");
+}
+void UMSX_AnimPropertiesIO(unit u,string prefix,bool save) {
+    string base=UMSX_VisualKey(u)+"Props";
+    int n=DataTableGetInt(true,base);
+    int i=0;
+    int mode;
+    string k;
+    string b;
+    if (save && DataTableGetBool(true,base+"Reset")) { UMS_SaveBool(prefix+"Reset",true); }
+    while (i<n) {
+        k=base+IntToString(i);
+        b=prefix+IntToString(i);
+        mode=DataTableGetInt(true,k+"M");
+        if (save) {
+            UMS_SaveString(b,DataTableGetString(true,k));
+            UMS_SaveInt(b+"M",mode);
+            if (mode==3) {
+                UMS_SaveString(b+"I",DataTableGetString(true,k+"I"));
+                UMS_SaveString(b+"O",DataTableGetString(true,k+"O"));
+            }
+        }
+        else if (mode!=2) {
+            libNtve_gf_TurnAnimationPropertiesOff(libNtve_gf_MainActorofUnit(u),DataTableGetString(true,k));
+        }
+        i+=1;
+    }
+    if (save) {
+        if (n>0) { UMS_SaveInt(prefix+"N",n); }
+        return;
+    }
+    if (n>0) { DataTableSetInt(true,base,0); }
+    if (DataTableGetBool(true,base+"Reset")) { DataTableValueRemove(true,base+"Reset"); }
+    if (UMS_LoadBool(prefix+"Reset")) { UMSX_TurnAllAnimationPropertiesOff(u); }
+    n=UMS_LoadInt(prefix+"N");
+    i=0;
+    while (i<n && i<32) {
+        b=prefix+IntToString(i);
+        mode=UMS_LoadInt(b+"M");
+        if (mode==3) { UMSX_AnimProperty(u,UMS_LoadString(b),mode,UMS_LoadString(b+"I"),UMS_LoadString(b+"O")); }
+        else if (mode==1 || mode==2) { UMSX_AnimProperty(u,UMS_LoadString(b),mode,"",""); }
+        i+=1;
+    }
+}
+// No actor queries here. Seeking is estimated from the simulation clock.
+void UMSX_AnimationIO(unit u,string key,bool save) {
+    string base=UMSX_VisualKey(u)+"A";
+    string prefix="XA"+key+"_";
+    int n=DataTableGetInt(true,base);
+    int i=0;
+    int count=0;
+    string k;
+    string b;
+    string name;
+    fixed cursor;
+    fixed duration;
+    fixed completion;
+    int flags;
+    UMSX_AnimPropertiesIO(u,prefix+"P",save);
+    while (i<n) {
+        k=base+IntToString(i);
+        if (DataTableValueExists(true,k)) {
+            name=DataTableGetString(true,k);
+            if (!save) { UMSX_ClearAnimation(u,name); }
+            else {
+                cursor=UMSX_AnimCursor(k);
+                duration=DataTableGetFixed(true,k+"D");
+                flags=DataTableGetInt(true,k+"F");
+                completion=DataTableGetFixed(true,k+"C");
+                if (duration>0.0 && completion>=0.0) {
+                    cursor+=duration*completion/100.0;
+                    completion=-1.0;
+                }
+                if (duration<=0.0 || cursor<duration || (flags & (c_animFlagPlayForever | c_animFlagForceLooping))!=0) {
+                    if (duration>0.0 && cursor>=duration) { cursor-=duration*FixedToInt(cursor/duration); }
+                    b=prefix+IntToString(count);
+                    UMS_SaveString(b,name);
+                    UMS_SaveString(b+"P",DataTableGetString(true,k+"P"));
+                    UMS_SaveInt(b+"F",flags);
+                    UMS_SaveReal(b+"B",DataTableGetFixed(true,k+"B"));
+                    UMS_SaveReal(b+"T",cursor);
+                    UMS_SaveReal(b+"D",duration);
+                    UMS_SaveReal(b+"C",completion);
+                    UMS_SaveReal(b+"R",DataTableGetFixed(true,k+"Rate"));
+                    UMS_SaveBool(b+"S",DataTableGetBool(true,k+"S"));
+                    count+=1;
+                }
+            }
+        }
+        i+=1;
+    }
+    if (save) {
+        if (count>0) { UMS_SaveInt(prefix+"N",count); }
+        return;
+    }
+    if (n>0) { DataTableValueRemove(true,base); }
+    n=UMS_LoadInt(prefix+"N");
+    i=0;
+    while (i<n && i<32) {
+        b=prefix+IntToString(i);
+        name=UMS_LoadString(b);
+        UMSX_PlayAnimation(u,name,UMS_LoadString(b+"P"),UMS_LoadInt(b+"F"),UMS_LoadReal(b+"B"));
+        duration=UMS_LoadReal(b+"D");
+        completion=UMS_LoadReal(b+"C");
+        if (duration>0.0) { UMSX_SetAnimationDuration(u,name,duration); }
+        UMSX_SetAnimationTimeScale(u,name,UMS_LoadReal(b+"R"));
+        if (completion>=0.0) { UMSX_SetAnimationCompletion(u,name,completion); }
+        else { UMSX_SetAnimationTime(u,name,UMS_LoadReal(b+"T"),UMS_LoadBool(b+"S")); }
+        i+=1;
+    }
+    if (i>0) { DataTableSetInt(true,"UMS.AnimEstimated",DataTableGetInt(true,"UMS.AnimEstimated")+i); }
+}

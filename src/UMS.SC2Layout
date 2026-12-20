@@ -239,10 +239,10 @@
             </Frame>
         </Frame>
         <Frame type="Button" name="NewSave" template="StandardTemplates/StandardLargePanelMiddleButtonTemplate">
-            <Anchor side="Left" relative="$parent" pos="Min" offset="429" />
+            <Anchor side="Left" relative="$parent" pos="Min" offset="430" />
             <Anchor side="Top" relative="$parent" pos="Min" offset="666" />
-            <Width val="423" />
-            <Height val="140" />
+            <Width val="466" />
+            <Height val="148" />
             <RenderPriority val="565" />
             <Text val="Save game" />
         </Frame>
@@ -324,9 +324,9 @@
             <RenderPriority val="566" />
         </Frame>
         <Frame type="Button" name="Confirm" template="StandardTemplates/StandardLargePanelRightButtonTemplate">
-            <Anchor side="Left" relative="$parent" pos="Min" offset="853" />
+            <Anchor side="Left" relative="$parent" pos="Min" offset="896" />
             <Anchor side="Top" relative="$parent" pos="Min" offset="678" />
-            <Width val="400" />
+            <Width val="357" />
             <Height val="140" />
             <RenderPriority val="530" />
             <Text val="@UI/GameMenuLoad_Control" />

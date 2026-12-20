@@ -987,12 +987,21 @@ fixed UMSX_FadeValue(string k) {
     if (duration<=0.0 || left<=0.0) { return target; }
     return target+(DataTableGetFixed(true,k+"S")-target)*(left/duration);
 }
+// Skip per-player lookups on controls that have no active fade.
+void UMSX_MarkFade(int control,fixed left) {
+    string k="UMS.fadeEnd."+IntToString(control);
+    fixed untilTime=GameGetMissionTime()+left;
+    if (left>0.0 && (!DataTableValueExists(true,k) || untilTime>DataTableGetFixed(true,k))) {
+        DataTableSetFixed(true,k,untilTime);
+    }
+}
 // A new fade replaces the previous curve at its current position.
 void UMSX_Fade(int control,playergroup audience,fixed delay,fixed value) {
     int p=1;
     string k;
     fixed start;
     if (control<=0) { uxSkipped+=1; return; }
+    UMSX_MarkFade(control,delay);
     while (p<c_maxPlayers) {
         if (PlayerGroupHasPlayer(audience,p)) {
             k="UMS.fade."+IntToString(control)+"."+IntToString(p);
@@ -1013,6 +1022,8 @@ void UMSX_HoldControl(int control,bool pause) {
     string k;
     fixed left;
     if (control<=0) { return; }
+    k="UMS.fadeEnd."+IntToString(control);
+    if (!DataTableValueExists(true,k) || DataTableGetFixed(true,k)<=GameGetMissionTime()) { return; }
     while (p<c_maxPlayers) {
         k="UMS.fade."+IntToString(control)+"."+IntToString(p);
         if (DataTableValueExists(true,k)) {
@@ -1048,6 +1059,7 @@ void UMSX_FadeIO(string key,string k,int control,playergroup pg,bool save) {
         DataTableSetFixed(true,k+"E",GameGetMissionTime()+left);
         DataTableSetFixed(true,k,UMS_LoadReal(key+"F"));
         DialogControlFadeTransparency(control,pg,0.0,current);
+        UMSX_MarkFade(control,left);
         if (left>0.0 && !uxHeld) { DialogControlFadeTransparency(control,pg,left,UMS_LoadReal(key+"F")); }
     }
     else if (DataTableValueExists(true,k)) {
@@ -1218,7 +1230,7 @@ string UMSX_Read(int index) {
 void UMSX_Result(bool matched) {
     if (matched) { uxReplayed+=1; }
     else { uxSkipped+=1; }
-    DataTableSetString(true,"UMS.VisualReport","Visual actions applied  "+IntToString(uxReplayed)+" / "+IntToString(uxN)+"    Skipped  "+IntToString(uxSkipped));
+    DataTableSetString(true,"UMS.VisualReport","Visual actions applied  "+IntToString(uxReplayed)+" / "+IntToString(uxN)+"    Skipped  "+IntToString(uxSkipped)+"    Estimated animations  "+IntToString(DataTableGetInt(true,"UMS.AnimEstimated")));
 }
 timer[256] uxTimers;
 int uxCount;
@@ -2540,6 +2552,262 @@ void UMSX_VisFillArea(int p,region area,int state,bool cliffs) {
     if (p>0 && p<c_maxPlayers && area!=null) {
         libA55E0401_gf_GuiForgetSight(p,area,state);
     }
+}
+bool UMSX_InMovie(int p) {
+    return libNtve_gf_PlayerInCinematicMode(p);
+}
+text UMSX_ButtonLabel(string caption) {
+    return TextWithColor(StringToText(StringSub(caption,1,1)),Color(100.0,100.0,100.0))+StringToText(StringSub(caption,2,StringLength(caption)));
+}
+// Only synchronized map writes are sampled. Actor pointers and render state stay local.
+// Named channels belong to the unit snapshot, even if restoration assigns a new tag.
+string UMSX_AnimSlot(unit u,string name,bool allocate) {
+    string base=UMSX_VisualKey(u)+"A";
+    int n=DataTableGetInt(true,base);
+    int i=0;
+    string k;
+    string freeKey="";
+    while (i<n) {
+        k=base+IntToString(i);
+        if (DataTableGetString(true,k)==name) { return k; }
+        if (!DataTableValueExists(true,k)) { freeKey=k; }
+        i+=1;
+    }
+    if (!allocate) { return ""; }
+    if (freeKey!="") { return freeKey; }
+    if (n>=32) { uxSkipped+=1; return ""; }
+    DataTableSetInt(true,base,n+1);
+    return base+IntToString(n);
+}
+fixed UMSX_AnimCursor(string k) {
+    return DataTableGetFixed(true,k+"T")+(GameGetMissionTime()-DataTableGetFixed(true,k+"At"))*DataTableGetFixed(true,k+"Rate");
+}
+void UMSX_PlayAnimation(unit u,string name,string props,int flags,fixed blend) {
+    string k;
+    if (u==null || !UnitIsAlive(u)) { uxSkipped+=1; return; }
+    libNtve_gf_PlayAnimation(libNtve_gf_MainActorofUnit(u),name,props,flags,blend);
+    if (name==null || name=="" || props==null || props=="") { uxSkipped+=1; return; }
+    k=UMSX_AnimSlot(u,name,true);
+    if (k=="") { return; }
+    DataTableSetString(true,k,name);
+    DataTableSetString(true,k+"P",props);
+    DataTableSetInt(true,k+"F",flags);
+    DataTableSetFixed(true,k+"B",blend);
+    DataTableSetFixed(true,k+"At",GameGetMissionTime());
+    DataTableSetFixed(true,k+"T",0.0);
+    DataTableSetFixed(true,k+"Rate",1.0);
+    DataTableSetFixed(true,k+"D",0.0);
+    DataTableSetFixed(true,k+"C",-1.0);
+    DataTableSetBool(true,k+"S",false);
+}
+void UMSX_ClearAnimation(unit u,string name) {
+    string k;
+    if (u==null || !UnitIsAlive(u)) { return; }
+    libNtve_gf_ClearAnimation(libNtve_gf_MainActorofUnit(u),name);
+    k=UMSX_AnimSlot(u,name,false);
+    if (k!="") { DataTableValueRemove(true,k); }
+}
+void UMSX_SetAnimationTimeScale(unit u,string name,fixed rate) {
+    string k;
+    if (u==null || !UnitIsAlive(u)) { return; }
+    libNtve_gf_SetAnimationTimeScale(libNtve_gf_MainActorofUnit(u),name,rate);
+    k=UMSX_AnimSlot(u,name,false);
+    if (k=="") { uxSkipped+=1; return; }
+    DataTableSetFixed(true,k+"T",UMSX_AnimCursor(k));
+    DataTableSetFixed(true,k+"At",GameGetMissionTime());
+    DataTableSetFixed(true,k+"Rate",rate);
+}
+void UMSX_SetAnimationTime(unit u,string name,fixed cursor,bool scaled) {
+    string k;
+    if (u==null || !UnitIsAlive(u)) { return; }
+    libNtve_gf_SetAnimationTime(libNtve_gf_MainActorofUnit(u),name,cursor,scaled);
+    k=UMSX_AnimSlot(u,name,false);
+    if (k=="") { uxSkipped+=1; return; }
+    DataTableSetFixed(true,k+"T",cursor);
+    DataTableSetFixed(true,k+"At",GameGetMissionTime());
+    DataTableSetFixed(true,k+"C",-1.0);
+    DataTableSetBool(true,k+"S",scaled);
+}
+void UMSX_SetAnimationDuration(unit u,string name,fixed duration) {
+    string k;
+    if (u==null || !UnitIsAlive(u)) { return; }
+    libNtve_gf_SetAnimationDuration(libNtve_gf_MainActorofUnit(u),name,duration);
+    k=UMSX_AnimSlot(u,name,false);
+    if (k=="") { uxSkipped+=1; return; }
+    DataTableSetFixed(true,k+"D",duration);
+}
+void UMSX_SetAnimationCompletion(unit u,string name,fixed percent) {
+    string k;
+    if (u==null || !UnitIsAlive(u)) { return; }
+    libNtve_gf_SetAnimationCompletion(libNtve_gf_MainActorofUnit(u),name,percent);
+    k=UMSX_AnimSlot(u,name,false);
+    if (k=="") { uxSkipped+=1; return; }
+    DataTableSetFixed(true,k+"C",percent);
+    DataTableSetFixed(true,k+"T",0.0);
+    DataTableSetFixed(true,k+"At",GameGetMissionTime());
+}
+// A unit's locomotion and attack variations can have scripted property overrides.
+// Keep last-write order for sets with overlapping tokens, including explicit Off.
+void UMSX_AnimProperty(unit u,string prop,int mode,string enter,string leave) {
+    string base;
+    int n;
+    int i;
+    string k;
+    string next;
+    actor target;
+    if (u==null || !UnitIsAlive(u)) { uxSkipped+=1; return; }
+    target=libNtve_gf_MainActorofUnit(u);
+    base=UMSX_VisualKey(u)+"Props";
+    if (mode==0) {
+        libNtve_gf_TurnAllAnimationPropertiesOff(target);
+        DataTableSetInt(true,base,0);
+        DataTableSetBool(true,base+"Reset",true);
+        return;
+    }
+    if (mode==1) { libNtve_gf_TurnAnimationPropertiesOn(target,prop); }
+    else if (mode==2) { libNtve_gf_TurnAnimationPropertiesOff(target,prop); }
+    else { libNtve_gf_TurnAnimationPropertiesOnWithBlendInOut(target,prop,enter,leave); }
+    n=DataTableGetInt(true,base);
+    i=0;
+    while (i<n && DataTableGetString(true,base+IntToString(i))!=prop) { i+=1; }
+    if (i>=32) { uxSkipped+=1; return; }
+    if (i==n) { n+=1; DataTableSetInt(true,base,n); }
+    while (i+1<n) {
+        k=base+IntToString(i);
+        next=base+IntToString(i+1);
+        DataTableSetString(true,k,DataTableGetString(true,next));
+        DataTableSetInt(true,k+"M",DataTableGetInt(true,next+"M"));
+        DataTableSetString(true,k+"I",DataTableGetString(true,next+"I"));
+        DataTableSetString(true,k+"O",DataTableGetString(true,next+"O"));
+        i+=1;
+    }
+    k=base+IntToString(i);
+    DataTableSetString(true,k,prop);
+    DataTableSetInt(true,k+"M",mode);
+    DataTableSetString(true,k+"I",enter);
+    DataTableSetString(true,k+"O",leave);
+}
+void UMSX_TurnAnimationPropertiesOn(unit u,string prop) {
+    UMSX_AnimProperty(u,prop,1,"","");
+}
+void UMSX_TurnAnimationPropertiesOff(unit u,string prop) {
+    UMSX_AnimProperty(u,prop,2,"","");
+}
+void UMSX_TurnAnimationPropertiesOnWithBlendInOut(unit u,string prop,string enter,string leave) {
+    UMSX_AnimProperty(u,prop,3,enter,leave);
+}
+void UMSX_TurnAllAnimationPropertiesOff(unit u) {
+    UMSX_AnimProperty(u,"",0,"","");
+}
+void UMSX_AnimPropertiesIO(unit u,string prefix,bool save) {
+    string base=UMSX_VisualKey(u)+"Props";
+    int n=DataTableGetInt(true,base);
+    int i=0;
+    int mode;
+    string k;
+    string b;
+    if (save && DataTableGetBool(true,base+"Reset")) { UMS_SaveBool(prefix+"Reset",true); }
+    while (i<n) {
+        k=base+IntToString(i);
+        b=prefix+IntToString(i);
+        mode=DataTableGetInt(true,k+"M");
+        if (save) {
+            UMS_SaveString(b,DataTableGetString(true,k));
+            UMS_SaveInt(b+"M",mode);
+            if (mode==3) {
+                UMS_SaveString(b+"I",DataTableGetString(true,k+"I"));
+                UMS_SaveString(b+"O",DataTableGetString(true,k+"O"));
+            }
+        }
+        else if (mode!=2) {
+            libNtve_gf_TurnAnimationPropertiesOff(libNtve_gf_MainActorofUnit(u),DataTableGetString(true,k));
+        }
+        i+=1;
+    }
+    if (save) {
+        if (n>0) { UMS_SaveInt(prefix+"N",n); }
+        return;
+    }
+    if (n>0) { DataTableSetInt(true,base,0); }
+    if (DataTableGetBool(true,base+"Reset")) { DataTableValueRemove(true,base+"Reset"); }
+    if (UMS_LoadBool(prefix+"Reset")) { UMSX_TurnAllAnimationPropertiesOff(u); }
+    n=UMS_LoadInt(prefix+"N");
+    i=0;
+    while (i<n && i<32) {
+        b=prefix+IntToString(i);
+        mode=UMS_LoadInt(b+"M");
+        if (mode==3) { UMSX_AnimProperty(u,UMS_LoadString(b),mode,UMS_LoadString(b+"I"),UMS_LoadString(b+"O")); }
+        else if (mode==1 || mode==2) { UMSX_AnimProperty(u,UMS_LoadString(b),mode,"",""); }
+        i+=1;
+    }
+}
+// No actor queries here. Seeking is estimated from the simulation clock.
+void UMSX_AnimationIO(unit u,string key,bool save) {
+    string base=UMSX_VisualKey(u)+"A";
+    string prefix="XA"+key+"_";
+    int n=DataTableGetInt(true,base);
+    int i=0;
+    int count=0;
+    string k;
+    string b;
+    string name;
+    fixed cursor;
+    fixed duration;
+    fixed completion;
+    int flags;
+    UMSX_AnimPropertiesIO(u,prefix+"P",save);
+    while (i<n) {
+        k=base+IntToString(i);
+        if (DataTableValueExists(true,k)) {
+            name=DataTableGetString(true,k);
+            if (!save) { UMSX_ClearAnimation(u,name); }
+            else {
+                cursor=UMSX_AnimCursor(k);
+                duration=DataTableGetFixed(true,k+"D");
+                flags=DataTableGetInt(true,k+"F");
+                completion=DataTableGetFixed(true,k+"C");
+                if (duration>0.0 && completion>=0.0) {
+                    cursor+=duration*completion/100.0;
+                    completion=-1.0;
+                }
+                if (duration<=0.0 || cursor<duration || (flags & (c_animFlagPlayForever | c_animFlagForceLooping))!=0) {
+                    if (duration>0.0 && cursor>=duration) { cursor-=duration*FixedToInt(cursor/duration); }
+                    b=prefix+IntToString(count);
+                    UMS_SaveString(b,name);
+                    UMS_SaveString(b+"P",DataTableGetString(true,k+"P"));
+                    UMS_SaveInt(b+"F",flags);
+                    UMS_SaveReal(b+"B",DataTableGetFixed(true,k+"B"));
+                    UMS_SaveReal(b+"T",cursor);
+                    UMS_SaveReal(b+"D",duration);
+                    UMS_SaveReal(b+"C",completion);
+                    UMS_SaveReal(b+"R",DataTableGetFixed(true,k+"Rate"));
+                    UMS_SaveBool(b+"S",DataTableGetBool(true,k+"S"));
+                    count+=1;
+                }
+            }
+        }
+        i+=1;
+    }
+    if (save) {
+        if (count>0) { UMS_SaveInt(prefix+"N",count); }
+        return;
+    }
+    if (n>0) { DataTableValueRemove(true,base); }
+    n=UMS_LoadInt(prefix+"N");
+    i=0;
+    while (i<n && i<32) {
+        b=prefix+IntToString(i);
+        name=UMS_LoadString(b);
+        UMSX_PlayAnimation(u,name,UMS_LoadString(b+"P"),UMS_LoadInt(b+"F"),UMS_LoadReal(b+"B"));
+        duration=UMS_LoadReal(b+"D");
+        completion=UMS_LoadReal(b+"C");
+        if (duration>0.0) { UMSX_SetAnimationDuration(u,name,duration); }
+        UMSX_SetAnimationTimeScale(u,name,UMS_LoadReal(b+"R"));
+        if (completion>=0.0) { UMSX_SetAnimationCompletion(u,name,completion); }
+        else { UMSX_SetAnimationTime(u,name,UMS_LoadReal(b+"T"),UMS_LoadBool(b+"S")); }
+        i+=1;
+    }
+    if (i>0) { DataTableSetInt(true,"UMS.AnimEstimated",DataTableGetInt(true,"UMS.AnimEstimated")+i); }
 }
 int UMSOpRemainder(int a, int b) { return (a % b); }
 int UMSOpShiftLeft(int a, int b) { return (a << b); }
@@ -8489,8 +8757,12 @@ bool libA55E0401_gf_GuiTick (bool lp_testConds, bool lp_runActions) {
         return true;
     }
 
+    if ((((VisIsEnabled(c_visTypeMask) == false) || (VisIsEnabled(c_visTypeFog) == false)) == true)) {
+        return true;
+    }
+
     while ((((lv_budget > 0) && (lv_p < c_maxPlayers)) == true)) {
-        if (((libA55E0401_gf_GuiHuman(lv_p) == false) == true)) {
+        if ((((libA55E0401_gf_GuiHuman(lv_p) == false) || UMSX_InMovie(lv_p)) == true)) {
             lv_p = (lv_p + 1);
             libA55E0401_gv_ums_cursor = 0;
         }
@@ -8579,6 +8851,9 @@ void libA55E0401_gf_GuiFogIO (bool lp_save) {
     int lv_mask;
     string lv_k;
     bool lv_seen;
+    bool lv_legacy;
+    bool lv_full;
+    int lv_cells;
 
     // Automatic Variable Declarations
     // Variable Initialization
@@ -8598,6 +8873,20 @@ void libA55E0401_gf_GuiFogIO (bool lp_save) {
         }
 
     }
+    if ((lp_save == true)) {
+        libA55E0401_gf_GuiPut("fogModes", libA55E0401_gf_GuiNum(((1 + libA55E0401_gf_GuiNumber(libA55E0401_gf_GuiBit(VisIsEnabled(c_visTypeMask)))) + (2 * libA55E0401_gf_GuiNumber(libA55E0401_gf_GuiBit(VisIsEnabled(c_visTypeFog)))))));
+    }
+
+    lv_legacy = false;
+    if (((lp_save == false) == true)) {
+        lv_legacy = (libA55E0401_gf_GuiInt("fogModes") == 0);
+    }
+
+    if ((((lp_save == false) && (lv_legacy == false)) == true)) {
+        VisEnable(c_visTypeMask, (UMSOpBitAnd((libA55E0401_gf_GuiInt("fogModes") - 1), 1) != 0));
+        VisEnable(c_visTypeFog, (UMSOpBitAnd((libA55E0401_gf_GuiInt("fogModes") - 1), 2) != 0));
+    }
+
     while ((lv_p < c_maxPlayers)) {
         lv_k = (("fog" + libA55E0401_gf_GuiNum(lv_p)) + "_");
         if (((libA55E0401_gf_GuiHuman(lv_p) && ((lp_save && libA55E0401_gv_ums_scanned[lv_p]) || ((lp_save == false) && (libA55E0401_gf_GuiInt((lv_k + "ok")) == 1)))) == true)) {
@@ -8616,6 +8905,7 @@ void libA55E0401_gf_GuiFogIO (bool lp_save) {
                 }
                 libA55E0401_gv_ums_scanned[lv_q] = true;
             }
+            lv_full = (((lv_legacy && (libA55E0401_gv_ums_fogFill[lv_q] == 0)) && VisIsEnabled(c_visTypeMask)) && VisIsEnabled(c_visTypeFog));
             lv_j = 0;
             while ((lv_j < (libA55E0401_gv_ums_chunks * libA55E0401_gv_ums_height))) {
                 if ((lp_save == true)) {
@@ -8626,6 +8916,18 @@ void libA55E0401_gf_GuiFogIO (bool lp_save) {
                 }
                 else {
                     libA55E0401_gv_ums_bits[lv_q][lv_j] = libA55E0401_gf_GuiInt((lv_k + libA55E0401_gf_GuiNum(lv_j)));
+                    if ((lv_full == true)) {
+                        lv_cells = (libA55E0401_gv_ums_width - (UMSOpRemainder(lv_j, libA55E0401_gv_ums_chunks) * 30));
+                        if ((lv_cells > 30)) {
+                            lv_cells = 30;
+                        }
+
+                        if ((libA55E0401_gv_ums_bits[lv_q][lv_j] != (UMSOpShiftLeft(1, lv_cells) - 1))) {
+                            lv_full = false;
+                        }
+
+                    }
+
                 }
                 lv_j = (lv_j + 1);
                 if ((UMSOpRemainder(lv_j, 256) == 0)) {
@@ -8634,6 +8936,17 @@ void libA55E0401_gf_GuiFogIO (bool lp_save) {
 
             }
             if (((lp_save == false) == true)) {
+                if ((lv_full == true)) {
+                    VisFillArea(lv_q, RegionEntireMap(), c_fillTypeHidden, false);
+                    libA55E0401_gv_ums_fogFill[lv_q] = (c_fillTypeHidden + 1);
+                    lv_j = 0;
+                    while ((lv_j < (libA55E0401_gv_ums_chunks * libA55E0401_gv_ums_height))) {
+                        libA55E0401_gv_ums_bits[lv_q][lv_j] = 0;
+                        lv_j = (lv_j + 1);
+                    }
+                    libA55E0401_gv_ums_unknown = (libA55E0401_gv_ums_unknown + 1);
+                }
+
                 lv_y = 0;
                 while ((lv_y < libA55E0401_gv_ums_height)) {
                     lv_x = 0;
@@ -10741,6 +11054,7 @@ void libA55E0401_gf_GuiWriteUnit (int lp_i) {
     lv_key = libA55E0401_gf_GuiNum(lp_i);
     lv_seen = " ";
     UMSX_UnitVisualIO(lv_u, lv_key, true);
+    UMSX_AnimationIO(lv_u, lv_key, true);
     lv_s = ((((((UnitGetType(lv_u) + " ") + libA55E0401_gf_GuiNum(UnitGetOwner(lv_u))) + " ") + libA55E0401_gf_GuiPos(UnitGetPosition(lv_u))) + " ") + libA55E0401_gf_GuiFix(UnitGetFacing(lv_u)));
     lv_s = (lv_s + (((" " + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_parent[lp_i])) + " ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_bag[lp_i])));
     lv_s = (lv_s + (((((libA55E0401_gf_GuiStat(lv_u, 0) + libA55E0401_gf_GuiStat(lv_u, 4)) + libA55E0401_gf_GuiStat(lv_u, 8)) + libA55E0401_gf_GuiStat(lv_u, 22)) + libA55E0401_gf_GuiStat(lv_u, 24)) + libA55E0401_gf_GuiStat(lv_u, 14)));
@@ -11142,6 +11456,11 @@ void libA55E0401_gf_GuiRestoreUnit (int lp_i) {
         lv_j = (lv_j + 1);
     }
     UMSX_UnitVisualIO(lv_u, lv_key, false);
+    if ((lp_i == 1)) {
+        DataTableSetInt(true, "UMS.AnimEstimated", 0);
+    }
+
+    UMSX_AnimationIO(lv_u, lv_key, false);
     libA55E0401_gf_GuiRestoreCombat(lv_u, lv_key);
     libA55E0401_gf_GuiCosts(lv_u, lv_key, false);
     if ((((libA55E0401_gf_GuiF(lv_s, 12) > 0.0) || (UnitGetPropertyFixed(lv_u, c_unitPropXP, true) > 0.0)) == true)) {
@@ -11735,6 +12054,10 @@ int libA55E0401_gf_GuiPreview (int lp_stage) {
     lv_p = libA55E0401_gf_GuiBest(lp_stage, lv_skip);
     lv_newest = lv_p;
     lv_found = false;
+    if ((((lv_p > 0) && (libA55E0401_gf_GuiBest(lp_stage, UMSOpShiftLeft(1, (lv_p - 1))) == 0)) == true)) {
+        return lv_newest;
+    }
+
     libA55E0401_gv_ums_sec = libA55E0401_gf_GuiSection(lp_stage);
     while ((((lv_p > 0) && (lv_found == false)) == true)) {
         libA55E0401_gv_ums_src = libA55E0401_gv_ums_banks[lv_p];
@@ -12279,6 +12602,16 @@ void libA55E0401_gf_GuiUi () {
     libA55E0401_gv_ums_status = DialogControlHookup(lv_root, c_triggerControlTypeLabel, "Status");
     libA55E0401_gv_ums_percent = DialogControlHookup(lv_root, c_triggerControlTypeLabel, "Percent");
     libA55E0401_gv_ums_fill = DialogControlHookup(lv_root, c_triggerControlTypeImage, "Fill");
+    DialogControlSetPropertyAsText(libA55E0401_gv_ums_diag, c_triggerControlPropertyText, PlayerGroupAll(), UMSX_ButtonLabel("Restore report"));
+    DialogControlSetPropertyAsText(libA55E0401_gv_ums_pageVerify, c_triggerControlPropertyText, PlayerGroupAll(), UMSX_ButtonLabel("Verify"));
+    DialogControlSetPropertyAsText(libA55E0401_gv_ums_pageWorld, c_triggerControlPropertyText, PlayerGroupAll(), UMSX_ButtonLabel("World"));
+    DialogControlSetPropertyAsText(libA55E0401_gv_ums_pageScenario, c_triggerControlPropertyText, PlayerGroupAll(), UMSX_ButtonLabel("Scenario"));
+    DialogControlSetPropertyAsText(libA55E0401_gv_ums_pageLog, c_triggerControlPropertyText, PlayerGroupAll(), UMSX_ButtonLabel("Log"));
+    DialogControlSetPropertyAsText(libA55E0401_gv_ums_reportMore, c_triggerControlPropertyText, PlayerGroupAll(), UMSX_ButtonLabel("Details"));
+    DialogControlSetPropertyAsText(libA55E0401_gv_ums_reportClose, c_triggerControlPropertyText, PlayerGroupAll(), UMSX_ButtonLabel("Close"));
+    DialogControlSetPropertyAsText(libA55E0401_gv_ums_accept, c_triggerControlPropertyText, PlayerGroupAll(), UMSX_ButtonLabel("Accept"));
+    DialogControlSetPropertyAsText(libA55E0401_gv_ums_decline, c_triggerControlPropertyText, PlayerGroupAll(), UMSX_ButtonLabel("Decline"));
+    DialogControlSetPropertyAsText(libA55E0401_gv_ums_quit, c_triggerControlPropertyText, PlayerGroupAll(), UMSX_ButtonLabel("Exit mission"));
 }
 
 void libA55E0401_gf_GuiMaskHud (bool lp_hide) {
@@ -12555,16 +12888,16 @@ void libA55E0401_gf_GuiDraw (int lp_p) {
     lv_i = 1;
     lv_pg = PlayerGroupSingle(lp_p);
     libA55E0401_gv_ums_confirmClear[lp_p] = false;
-    libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_clearButton, lv_pg, StringToText("Clear bank"));
+    libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_clearButton, lv_pg, UMSX_ButtonLabel("Clear bank"));
     DialogControlSetVisible(libA55E0401_gv_ums_clearButton, lv_pg, (libA55E0401_gv_ums_browsing[lp_p] && (libA55E0401_gv_ums_broken == false)));
     DialogControlSetPropertyAsText(libA55E0401_gv_ums_clearButton, c_triggerControlPropertyTooltip, lv_pg, StringToText("Remove your checkpoints for this map. Other players keep their copies."));
     libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_label, lv_pg, StringToText(((libA55E0401_gv_ums_title + "     /     Checkpoints: ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_total))));
     if ((libA55E0401_gv_ums_ascending[lp_p] == true)) {
-        libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_sort, lv_pg, StringToText("Sort ↑"));
+        libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_sort, lv_pg, UMSX_ButtonLabel("Sort ↑"));
         DialogControlSetPropertyAsText(libA55E0401_gv_ums_sort, c_triggerControlPropertyTooltip, lv_pg, StringToText("Stage number: low to high"));
     }
     else {
-        libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_sort, lv_pg, StringToText("Sort ↓"));
+        libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_sort, lv_pg, UMSX_ButtonLabel("Sort ↓"));
         DialogControlSetPropertyAsText(libA55E0401_gv_ums_sort, c_triggerControlPropertyTooltip, lv_pg, StringToText("Stage number: high to low"));
     }
     DialogControlRemoveAllItems(libA55E0401_gv_ums_list, lv_pg);
@@ -12583,13 +12916,13 @@ void libA55E0401_gf_GuiDraw (int lp_p) {
     DialogControlSetVisible(libA55E0401_gv_ums_savingButton, lv_pg, (libA55E0401_gv_ums_browsing[lp_p] || (libA55E0401_gv_ums_visible && libA55E0401_gv_ums_cancel)));
     DialogControlSetEnabled(libA55E0401_gv_ums_nameBox, lv_pg, (((lp_p == libA55E0401_gv_ums_lead) && libA55E0401_gv_ums_allowed) && (libA55E0401_gv_ums_browsing[lp_p] || libA55E0401_gv_ums_cancel)));
     DialogControlSetEnabled(libA55E0401_gv_ums_savingButton, lv_pg, ((((lp_p == libA55E0401_gv_ums_lead) && libA55E0401_gv_ums_allowed) && (libA55E0401_gv_ums_broken == false)) && (libA55E0401_gv_ums_draft[lp_p] != "")));
-    DialogControlSetPropertyAsText(libA55E0401_gv_ums_savingButton, c_triggerControlPropertyText, lv_pg, StringToText("Save game"));
+    DialogControlSetPropertyAsText(libA55E0401_gv_ums_savingButton, c_triggerControlPropertyText, lv_pg, UMSX_ButtonLabel("Save game"));
     if ((lp_p != libA55E0401_gv_ums_lead)) {
-        DialogControlSetPropertyAsText(libA55E0401_gv_ums_savingButton, c_triggerControlPropertyText, lv_pg, StringToText("Leader only"));
+        DialogControlSetPropertyAsText(libA55E0401_gv_ums_savingButton, c_triggerControlPropertyText, lv_pg, UMSX_ButtonLabel("Leader only"));
     }
     else {
         if (((libA55E0401_gv_ums_allowed == false) == true)) {
-            DialogControlSetPropertyAsText(libA55E0401_gv_ums_savingButton, c_triggerControlPropertyText, lv_pg, StringToText("Disabled"));
+            DialogControlSetPropertyAsText(libA55E0401_gv_ums_savingButton, c_triggerControlPropertyText, lv_pg, UMSX_ButtonLabel("Disabled"));
         }
 
     }
@@ -12618,7 +12951,7 @@ void libA55E0401_gf_GuiInstallMenu (bool lp_show) {
             }
             libA55E0401_gv_ums_menuSlot[lv_p] = lv_slot;
             if ((lv_slot > 0)) {
-                UISetGameMenuItemText(lv_pg, lv_slot, StringToText("Custom Save Settings"));
+                UISetGameMenuItemText(lv_pg, lv_slot, UMSX_ButtonLabel("Custom Save Settings"));
                 UISetGameMenuItemVisible(lv_pg, lv_slot, true);
             }
 
@@ -12737,7 +13070,6 @@ bool libA55E0401_gf_GuiOnMenu (bool lp_testConds, bool lp_runActions) {
         libA55E0401_gf_GuiHold(true);
     }
 
-    libA55E0401_gf_GuiCatalog();
     libA55E0401_gv_ums_browsing[lv_p] = true;
     libA55E0401_gf_GuiBrowserLayer(lv_p, true);
     libA55E0401_gf_GuiSeedName(lv_p);
@@ -13337,7 +13669,7 @@ bool libA55E0401_gf_GuiOnClick (bool lp_testConds, bool lp_runActions) {
     if ((((((lv_c == libA55E0401_gv_ums_clearButton) && libA55E0401_gv_ums_browsing[lv_p]) && (libA55E0401_gv_ums_visible == false)) && (libA55E0401_gv_ums_broken == false)) == true)) {
         if (((libA55E0401_gv_ums_confirmClear[lv_p] == false) == true)) {
             libA55E0401_gv_ums_confirmClear[lv_p] = true;
-            libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_clearButton, PlayerGroupSingle(lv_p), StringToText("Delete saves?"));
+            libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_clearButton, PlayerGroupSingle(lv_p), UMSX_ButtonLabel("Delete saves?"));
             libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_note, PlayerGroupSingle(lv_p), StringToText("Click Delete saves to erase your copies for this map. Cancel to keep them."));
             return true;
         }
@@ -13364,7 +13696,7 @@ bool libA55E0401_gf_GuiOnClick (bool lp_testConds, bool lp_runActions) {
 
     if ((libA55E0401_gv_ums_confirmClear[lv_p] == true)) {
         libA55E0401_gv_ums_confirmClear[lv_p] = false;
-        libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_clearButton, PlayerGroupSingle(lv_p), StringToText("Clear bank"));
+        libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_clearButton, PlayerGroupSingle(lv_p), UMSX_ButtonLabel("Clear bank"));
         libA55E0401_gf_GuiSelect(lv_p, DialogControlGetSelectedItem(libA55E0401_gv_ums_list, lv_p));
     }
 
@@ -13459,6 +13791,7 @@ bool libA55E0401_gf_GuiOnLeave (bool lp_testConds, bool lp_runActions) {
     // Automatic Variable Declarations
     // Implementation
     if ((((lp_runActions && libA55E0401_gf_GuiIsOpen()) && (libA55E0401_gv_ums_busy == false)) == true)) {
+        libA55E0401_gf_GuiCatalog();
         libA55E0401_gf_GuiClearBrowsers();
         libA55E0401_gf_GuiHold(false);
         if ((libA55E0401_gv_ums_pending == true)) {
