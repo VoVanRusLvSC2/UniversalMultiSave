@@ -4,7 +4,7 @@ import hashlib
 import re
 
 from .fields import AI_WAVES
-from .source import arguments, clean, fields, gui_order
+from .source import arguments, clean, fields, gui_order, trigger_nodes
 from .templates import galaxy
 
 AI_HOOKS = galaxy("AIHooks")
@@ -57,7 +57,7 @@ def bind_attack_clocks(root, code):
         waves.update(extra)
     calls = {e.get("Id"): e for e in root.findall("Element[@Type='FunctionCall']")}
     names = re.findall(r"^trigger\s+(gt_\w+)\s*;", source, re.MULTILINE)
-    nodes = dict(zip(names, gui_order(root)))
+    nodes = trigger_nodes(names, root)
     pattern = r"^bool (gt_\w+)_Func\s*\(bool testConds,\s*bool runActions\)\s*\{(.*?)^\}"
     installs = []
     report = []

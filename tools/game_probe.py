@@ -15,6 +15,27 @@ import time
 import xml.etree.ElementTree as ET
 
 
+def verify_opening(tree):
+    """Check the scripted slot-1 rollback protocol, independent of SC2 startup."""
+    stages = {}
+    for section in tree.findall("Section"):
+        name = section.get("name")
+        if name in stages:
+            raise ValueError(f"Duplicate evidence section {name}")
+        stages[name] = {k.get("name"): next(iter(k[0].attrib.values()))
+                        for k in section.findall("Key")}
+    for name in ("Before", "Saved", "Restored", "Final"):
+        values = stages.get(name, {})
+        if values.get("error") != "":
+            raise ValueError(f"{name} error: {values.get('error', 'missing evidence')}")
+        if name != "Before" and values.get("stage") != "1":
+            raise ValueError(f"{name} did not reach slot 1")
+    times = [float(stages[name]["mission"]) for name in ("Before", "Saved", "Restored", "Final")]
+    if not 0 < times[0] == times[1] == times[2] < times[3]:
+        raise ValueError(f"Mission clock did not roll back and advance: {times}")
+    return times
+
+
 def run(args):
     import win32job
     import win32process
@@ -55,6 +76,7 @@ def run(args):
             win32process.TerminateProcess(process, 1)
             raise
         win32process.ResumeThread(thread)
+        previous = None
         while time.monotonic() - start < args.timeout:
             if bank.is_file():
                 try:
@@ -64,11 +86,15 @@ def run(args):
                     time.sleep(0.25)
                     continue
                 names = [s.get("name") for s in tree.findall("Section")]
+                if previous != data:
+                    (output / "evidence.SC2Bank").write_bytes(data)
+                    previous = data
                 if names != report["sections"]:
                     report["sections"] = names
-                    (output / "evidence.SC2Bank").write_bytes(data)
                     print(names, flush=True)
                 if args.finish in names:
+                    if args.verify_opening:
+                        report["clock"] = verify_opening(tree)
                     report["status"] = "completed"
                     return
             if not win32job.QueryInformationJobObject(job, 1)["ActiveProcesses"]:
@@ -89,4 +115,5 @@ if __name__ == "__main__":
     cli.add_argument("--finish", default="Final")
     cli.add_argument("--install", type=Path, default=Path(os.environ["ProgramFiles(x86)"]) / "StarCraft II")
     cli.add_argument("--timeout", type=int, default=360)
+    cli.add_argument("--verify-opening", action="store_true", help="Require a successful slot-1 rollback and clock advance")
     run(cli.parse_args())

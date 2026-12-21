@@ -49,7 +49,7 @@ def launch(prepare, remove, stage, manifest, author_folder, smoke):
                          cursor="hand2",padx=px(10),pady=px(7),disabledforeground="#686F7E")
     header=row()
     label(header,"Universal Multi Save",FG,17,True).pack(side="left")
-    label(header,"0.39",GREEN).pack(side="right")
+    label(header,"0.40",GREEN).pack(side="right")
     label(panel,"Add checkpoint saving to your StarCraft II map.",DIM).pack(fill="x",pady=(0,px(16)))
     src=tk.StringVar()
     bank=tk.StringVar()

@@ -1307,7 +1307,7 @@ void UMSX_FreeRecovery() {
 // Keep key presence distinct from a saved empty string.
 // Physical files are predeclared for multiplayer, opened on demand.
 // Part zero owns the commit record. Unlisted tail files are never read.
-bank[256] uxParts;
+bank[1025] uxParts;
 int uxPage;
 int uxBytes;
 bool uxFull;
@@ -1326,7 +1326,7 @@ int UMSX_Pages(bank root,string section) {
     int n;
     if (!BankKeyExists(root,section,"Parts")) { return 0; }
     n=StringToInt(BankValueGetAsString(root,section,"Parts"));
-    if (n<1 || n>7) { return -1; }
+    if (n<1 || n>31) { return -1; }
     return n;
 }
 void UMSX_ClearParts(bank root,string section,bool flush) {
@@ -1367,7 +1367,7 @@ bank UMSX_WritePart(bank root,string section,string k,int size) {
     }
     b=UMSX_Part(root,uxPage);
     if (BankKeyCount(b,section)>=10000 || uxBytes+size>450000) {
-        if (uxPage>=7) { uxFull=true; return root; }
+        if (uxPage>=31) { uxFull=true; return root; }
         uxPage+=1;
         b=UMSX_Part(root,uxPage);
         if (BankSectionExists(b,section)) { BankSectionRemove(b,section); }

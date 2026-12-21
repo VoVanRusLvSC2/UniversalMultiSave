@@ -7,7 +7,7 @@ from ..source import TYPES
 from ..templates import galaxy
 
 CAPACITY = 512
-MAX_OWNERS = 512
+MAX_OWNERS = 1024
 
 CONTROL_INDEX = galaxy("ControlIndex")
 
@@ -234,7 +234,7 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
             return worker
         worker = worker.replace("    int uwSlot;", "    int uwSlot;\n    int uwParent;", 1)
         claim = f"    uwSlot=UMSW_Claim({owner});"
-        worker = worker.replace(claim, claim + f"\n    uwParent=UMSW_Parent({owner},uwSlot);", 1)
+        worker = worker.replace(claim, claim + f"\n    uwParent=UMSW_Parent({workers[owner][0]},uwSlot);", 1)
         return re.sub(
             r"(?m)^([ \t]*)uwSlot=UMSW_Park\([^\n]+;",
             r"\g<0>\n\1if (uwSlot>0) { uwParentId[uwSlot]=uwParent; }",

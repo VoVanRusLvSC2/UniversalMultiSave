@@ -127,6 +127,19 @@ bool gt_Two_Func (bool testConds, bool runActions) {
     return true;
 }
 """
+# Converted projects may order declarations, GUI nodes and bodies independently.
+converted = ET.fromstring(ET.tostring(root))
+for element, ident in zip(converted.findall("Element"), ("Two", "One")):
+    ET.SubElement(element, "Identifier").text = ident
+one = fixture.index("bool gt_One")
+two = fixture.index("bool gt_Two")
+reordered = fixture[:one] + fixture[two:] + fixture[one:two]
+changed, generated, _ = expand_waits(converted, reordered)
+assert changed.index("gt_Two_Func") < changed.index("UMSW_Run2();") < changed.index("gt_One_Func") < changed.index("UMSW_Run1();")
+for element, owner in zip(converted.findall("Element[@Type='Trigger']"), (2, 1)):
+    action = element.find("Action").get("Id")
+    assert converted.find(f"Element[@Id='{action}']/ScriptCode").text.strip() == f"UMSW_Run{owner}();"
+
 patched,script,rows=expand_waits(root,fixture)
 assert 'UMSW_Run1();' in patched and 'UMSW_Run2' in patched
 assert 'uwReal[uwSlot]=true' in script and 'left-=TimerGetElapsed(uwClock)' in script
@@ -196,7 +209,7 @@ assert not set(BANK_NAMES) & set(bank_names('First0X01'))
 banks=ET.fromstring('<BankList><Bank Name="Campaign" Player="4"/></BankList>')
 register_banks(banks,'First_01')
 register_banks(banks,'First_01')
-assert len(banks)==1+16*len(PLAYER_SLOTS) and banks[0].get('Name')=='Campaign'
+assert len(banks)==1+64*len(PLAYER_SLOTS) and banks[0].get('Name')=='Campaign'
 assert {(b.get('Name'),int(b.get('Player'))) for b in banks[1:]}=={(n,i) for n in BANK_NAMES for i in PLAYER_SLOTS}
 print('PASS dual bank preloads for all eligible slots')
 
@@ -1001,7 +1014,7 @@ assert "Wait(remaining,c_timeAI)" in ai_script and "else Wait(" not in ai_script
 cycle=helper_graph("void Outer(){ Wait(2,c_timeGame); if (again){ Inner(); } } void Inner(){ Outer(); }")
 pool=RecursiveEntries(2,"",False,flatten_calls,wait_worker)
 folded,_=pool.expand(body+"Outer(); return true;",cycle)
-assert "TriggerExecute(uwMap[512]" in folded and len(pool.entries)==1
+assert "TriggerExecute(uwMap[1024]" in folded and len(pool.entries)==1
 assert "UMSW_Call" in pool.entries["Outer"][2]
 print("PASS recursive call edge, local array, branch liveness and AI clock")
 worker,n,_=wait_worker("gt_Sound",body+"SoundPlay(song, users, level, 0.0); SoundWait(SoundLastPlayed(), 0.25, c_soundOffsetEnd); return true;",1)
@@ -1244,3 +1257,28 @@ for unsafe in ["DialogDestroy(gv_root);", "gv_icon=Other();", "DialogControlDest
 dynamic = recipe.replace("64, 64", "RandomInt(1,3), 64")
 assert worker_images(dynamic, "") == (dynamic, {})
 print("PASS literal image rebind excludes destroyed parents, reassignment, dynamic arguments")
+
+
+from ums_scenario.compiler.sound import sound_waits
+cue = ('UMSX_SoundPlayForPlayer(SoundLink("Intro", -1), c_maxPlayers, PlayerGroupAll(), 100.0, 0.0);\n'
+       'SoundWait(SoundLastPlayed(), 0.0, c_soundOffsetEnd);')
+lowered = sound_waits(cue)
+assert 'UMSW_Audio(SoundLink("Intro", -1),0.0);' in lowered
+assert lowered.count('UMSX_SoundPlayForPlayer(') == 1
+for unsafe in (cue.replace('"Intro"', 'GetLink()'), cue.replace('\n','\nChangeAudio();\n'), '/*\n'+cue+'\n*/'):
+    assert sound_waits(unsafe) == unsafe
+print("PASS player sound wait with literal link, dynamic and interrupted playback excluded")
+
+body = "// Actions\nif (!runActions) {return true;}\n"
+parent_code, n, widths = wait_worker("gt_First",body+"TriggerExecute(gt_Second, true, true); return true;",1,"",False)
+child_code, m, sizes = wait_worker("gt_Second",body+"Wait(1,c_timeGame); return true;",2,"",False)
+joined = frame_io({1:("gt_First",parent_code,n,widths),2:("gt_Second",child_code,m,sizes)},0)
+assert "UMSW_Parent(gt_Second,uwSlot)" in joined and "target==uwChild[i]" in joined
+print("PASS synchronous triggers bind before the runtime map is populated")
+
+play = 'SoundPlay(SoundLink("Title", 0), PlayerGroupAll(), 100.0, 2.0);\ngv_title = SoundLastPlayed();\nSoundWait(SoundLastPlayed(), 0.25, c_soundOffsetEnd);'
+worker, _, _ = wait_worker("gt_Music", body+play+"\nreturn true;",1,"",False)
+assert 'SoundLengthSync(SoundLink("Title", 0))-0.25-2.0;' in worker
+assert 'SoundWait(SoundLastPlayed(),0.25,c_soundOffsetEnd);' in worker
+assert worker.count("gv_title = SoundLastPlayed();")==1
+print("PASS sound start offset, end offset and adjacent handle assignment")

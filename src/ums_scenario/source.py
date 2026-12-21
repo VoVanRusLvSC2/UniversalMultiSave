@@ -197,3 +197,12 @@ def campaign_includes(root, code):
         return {}
     used = {elem.get("Library") for elem in root.iter()}
     return {name: path for name, path in zip(ids, paths) if name in used and name != "Ntve"}
+
+
+def trigger_nodes(names, root, prefix=""):
+    """Match explicit IDs first. Converted maps can reorder declarations."""
+    order = gui_order(root)
+    explicit = {prefix + "gt_" + (node.findtext("Identifier") or ""): node for node in order}
+    if len(explicit) == len(order) == len(names) and set(names) == explicit.keys():
+        return explicit
+    return dict(zip(names, order))

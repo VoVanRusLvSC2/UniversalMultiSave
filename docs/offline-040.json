@@ -1,0 +1,186 @@
+{
+  "Probes vs Zealot 2": {
+    "probe_archive_sha256": "5b3b4de62aaf89fd6fdbbe36b08a7b4dc41e1d8cd3e6ba65e7838b1e71afb29a",
+    "probe_seconds": 132.41,
+    "clock": [
+      8.0,
+      8.0,
+      8.0,
+      11.0
+    ],
+    "stage": "1",
+    "objects": 1023,
+    "keys": 7986,
+    "parts": [
+      {
+        "keys": 7986,
+        "bytes": 935237
+      }
+    ],
+    "outcome": "clock rollback and advance"
+  },
+  "Ice Baneling Escape 2": {
+    "probe_archive_sha256": "3806f8361097b52dd1b60e3d938071c11209a8d961fd304758396d77dd8ad9cc",
+    "probe_seconds": 82.32,
+    "clock": [
+      8.0,
+      8.0,
+      8.0,
+      11.0
+    ],
+    "stage": "1",
+    "objects": 394,
+    "keys": 1925,
+    "parts": [
+      {
+        "keys": 1925,
+        "bytes": 236691
+      }
+    ],
+    "outcome": "clock rollback and advance"
+  },
+  "Fallen World: Last Stand": {
+    "probe_archive_sha256": "17dfcb53ce87d2337a819e6e0136ea69b9de38e20a1d8fc1eab67b251b35bf98",
+    "probe_seconds": 749.16,
+    "clock": [
+      8.0,
+      8.0,
+      8.0,
+      11.0
+    ],
+    "stage": "1",
+    "objects": 60,
+    "keys": 8896,
+    "parts": [
+      {
+        "keys": 8896,
+        "bytes": 923611
+      }
+    ],
+    "outcome": "clock rollback and advance"
+  },
+  "Unitazophobia": {
+    "probe_archive_sha256": "c2c6d4d136259e95f9dad38590e21b3dc3d2c8c4621f7bd67061840fcd5d906d",
+    "probe_seconds": 102.41,
+    "clock": [
+      0.0625,
+      0.0625,
+      0.0625,
+      0.0625
+    ],
+    "stage": "1",
+    "objects": 385,
+    "keys": 11456,
+    "parts": [
+      {
+        "keys": 10004,
+        "bytes": 1010269
+      },
+      {
+        "keys": 1452,
+        "bytes": 216941
+      }
+    ],
+    "outcome": "restored while paused"
+  },
+  "Mercs: Episode 3": {
+    "probe_archive_sha256": "7dfcf8d073e952e852d1e92e6775b3122d4222fd51eea8daeec8ef069c964f1d",
+    "probe_seconds": 80.35,
+    "clock": [
+      8.0,
+      8.0,
+      8.0,
+      11.0
+    ],
+    "stage": "1",
+    "objects": 64,
+    "keys": 2300,
+    "parts": [
+      {
+        "keys": 2300,
+        "bytes": 237031
+      }
+    ],
+    "outcome": "clock rollback and advance"
+  },
+  "STAR CRAFT: Roleplaying": {
+    "probe_archive_sha256": "b584a059d382964c87b1e41405dcd794656a3539fca6437531dca51f13e6c3cd",
+    "probe_seconds": 337.01,
+    "clock": [
+      8.0,
+      8.0,
+      8.0,
+      11.0
+    ],
+    "stage": "1",
+    "objects": 60,
+    "keys": 153784,
+    "parts": [
+      {
+        "keys": 10004,
+        "bytes": 953032
+      },
+      {
+        "keys": 10000,
+        "bytes": 946754
+      },
+      {
+        "keys": 10000,
+        "bytes": 962438
+      },
+      {
+        "keys": 10000,
+        "bytes": 950101
+      },
+      {
+        "keys": 10000,
+        "bytes": 962441
+      },
+      {
+        "keys": 10000,
+        "bytes": 962435
+      },
+      {
+        "keys": 10000,
+        "bytes": 958433
+      },
+      {
+        "keys": 10000,
+        "bytes": 962441
+      },
+      {
+        "keys": 10000,
+        "bytes": 958426
+      },
+      {
+        "keys": 10000,
+        "bytes": 962438
+      },
+      {
+        "keys": 10000,
+        "bytes": 962441
+      },
+      {
+        "keys": 10000,
+        "bytes": 959440
+      },
+      {
+        "keys": 10000,
+        "bytes": 949325
+      },
+      {
+        "keys": 10000,
+        "bytes": 948257
+      },
+      {
+        "keys": 10000,
+        "bytes": 943615
+      },
+      {
+        "keys": 3780,
+        "bytes": 391064
+      }
+    ],
+    "outcome": "clock rollback and advance"
+  }
+}

@@ -309,6 +309,11 @@ def generate(
         if expanded
         else rows
     )
+    sparse_defaults = {"text": "null", "int": "0", "bool": "false", "unit": "null"}
+    sparse = {path for path, kind, dims in rows if expanded and kind in sparse_defaults
+              and slots(dims) >= 512 and path not in absent}
+    if sparse:
+        signature = (signature, "occupancy30", sorted(sparse))
     schema = hashlib.sha256(repr(signature).encode()).hexdigest()[:16]
     lines = [galaxy("LibraryLayout")] if grids else []
     ai = bool(
@@ -421,6 +426,9 @@ def generate(
                 continue
             key = "A" + hashlib.sha256((path + t).encode()).hexdigest()[:16]
             pad = "    "
+            compact = path in sparse and action in ("Save", "Restore")
+            if compact:
+                lines += ["    p=0;", "    mask=0;"]
             for i, size in loops:
                 lines += [pad + i + "=0;", pad + f"while ({i}<{size}) {{"]
                 pad += "    "
@@ -557,7 +565,24 @@ def generate(
                     if save
                     else f"mask=UMS_LoadInt(k); {v}=PlayerGroupEmpty(); p=0; while (p<=15) {{ if ((mask & (1<<p))!=0) {{ PlayerGroupAdd({v},UMS_GetMappedPlayer(p)); }} p+=1; }}"
                 )
-            lines.append(pad + stmt)
+            if compact:
+                # The ordinal spans all dimensions. An unset bit must also undo
+                # a value assigned later in the timeline, including localized text.
+                key_line = lines.pop()
+                mask_key = f'"M{key}"+IntToString(p/30)'
+                default = sparse_defaults[t]
+                bit = "(1<<(p%30))"
+                if save:
+                    lines += [pad + f"if ({v}!={default}) {{", "    " + key_line,
+                              pad + f"    mask=mask|{bit}; " + stmt, pad + "}",
+                              pad + f"if (p%30==29 || p=={slots(loops)-1}) {{ UMS_SaveInt({mask_key},mask); mask=0; }}"]
+                else:
+                    lines += [pad + f"if (p%30==0) {{ mask=UMS_LoadInt({mask_key}); }}",
+                              pad + f"if ((mask&{bit})!=0) {{", "    " + key_line,
+                              pad + "    " + stmt, pad + f"}} else {{ {v}={default}; }}"]
+                lines += [pad + "p+=1;", pad + "if (p%4096==0) { Wait(0.0625,c_timeReal); }"]
+            else:
+                lines.append(pad + stmt)
             for i, _ in reversed(loops):
                 lines.append(pad + i + "+=1;")
                 pad = pad[:-4]

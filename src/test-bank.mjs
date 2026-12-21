@@ -203,3 +203,16 @@ for(let i=0;i<26750;i++)assert.equal(api.ums_get('IX'+i),i===14711?'updated':'v'
 api.UMSX_ClearParts(clone39,'bulk',false);
 assert.equal(api.ums_get('IX26749'),'');
 console.log('PASS 26750 records, three bank files, update in part two, full copy and tail removal');
+
+const big40={};
+api.ums_src=big40;
+api.ums_sec='large';
+api.ums_writeFailed=false;
+api.UMSX_BeginParts(big40,'large');
+for(let i=0;i<91000;i++)api.ums_put('row'+i,'v'+i);
+assert.equal(api.UMSX_Pages(big40,'large'),9);
+assert.equal(api.ums_writeFailed,false);
+for(const i of [0,79999,81000,90999])assert.equal(api.ums_get('row'+i),'v'+i);
+big40.large.Parts='32';
+assert.equal(api.UMSX_Pages(big40,'large'),-1);
+console.log('PASS 91000 records across ten parts and rejection of an invalid manifest');

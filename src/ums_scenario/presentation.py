@@ -5,7 +5,7 @@ import re
 import xml.etree.ElementTree as ET
 
 from .rewind import rewrite_placed_xml
-from .source import PATH, arguments, block, clean, gui_order
+from .source import PATH, arguments, block, clean, gui_order, trigger_nodes
 
 
 def binding_key(path, kind):
@@ -221,7 +221,7 @@ def gate_events(root, code, library=""):
     names = re.findall(r"^trigger\s+("+prefix+r"gt_\w+)\s*;",clean(code),re.MULTILINE)
     if library and len(names)!=len(gui_order(root)):
         raise ValueError(f"Unmatched GUI trigger declaration order in library {library}")
-    nodes = dict(zip(names, gui_order(root)))
+    nodes = trigger_nodes(names, root, "lib"+library+"_" if library else "")
     used = {e.get("Id") for e in root.findall("Element")}
     changes = []
     for index, m in enumerate(
@@ -323,7 +323,7 @@ def visual_bindings(root, code, runtime, cinema, vision=False):
         r"(?m)^\s*TriggerAddEventCutsceneBookmarkFired\(\s*(gt_\w+)\s*,", clean(code)
     )
     names = re.findall(r"^trigger\s+(gt_\w+)\s*;", clean(code), re.MULTILINE)
-    nodes = dict(zip(names, gui_order(root)))
+    nodes = trigger_nodes(names, root)
     patches = []
     extra = []
     used = {e.get("Id") for e in root.findall("Element")}

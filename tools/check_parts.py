@@ -11,7 +11,7 @@ def inspect_parts(root: Path, stage: int) -> dict:
     section = selected.attrib["name"]
     data = {k.attrib["name"]: k.find("Value").get("string") for k in selected}
     n = int(data.get("Parts", "0"))
-    if not 0 <= n <= 7 or int(data["Ready"]) != len(selected) or "Check" not in data:
+    if not 0 <= n <= 31 or int(data["Ready"]) != len(selected) or "Check" not in data:
         raise ValueError("Invalid manifest or commit marker")
     seen = set()
     parts = []
@@ -26,7 +26,7 @@ def inspect_parts(root: Path, stage: int) -> dict:
             raise ValueError("Temporary recovery section was flushed")
         seen.update(names)
         parts.append(dict(file=path.name, keys=len(keys), bytes=path.stat().st_size))
-    return dict(stage=stage, mission=data["time"], objects=data["count"], total=len(seen),
+    return dict(stage=stage, mission=data.get("clock", data["time"]), objects=data["count"], total=len(seen),
                 parts=parts, check_on_disk=data["Check"])
 
 

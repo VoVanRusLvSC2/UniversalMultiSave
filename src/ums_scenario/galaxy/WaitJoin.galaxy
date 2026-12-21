@@ -4,10 +4,12 @@
 int uwCalling;
 int[@slots] uwPosition;
 int[@slots] uwJoinedBy;
-int UMSW_Parent(int owner,int slot) {
+// Map initialization can call synchronous children before UMSW_Install fills uwMap.
+// Compare the actual trigger handle, including during that first invocation.
+int UMSW_Parent(trigger target,int slot) {
     int i=uwCalling;
     if (slot>0) { return uwParentId[slot]; }
-    if (i>0 && uwOwner[i]>0 && uwMap[owner]==uwChild[i]) {
+    if (i>0 && uwOwner[i]>0 && target!=null && target==uwChild[i]) {
         uwCalling=0;
         return uwInvocation[i];
     }

@@ -22,10 +22,10 @@ from .compiler.dynamic import instrument_dynamic
 from .compiler.exits import exit_scope
 from .compiler.expressions import first_result
 from .compiler.frames import MAX_OWNERS, frame_io
-from .compiler.sound import sound_waits
+from .compiler.sound import LITERAL_LINK, sound_waits
 from .films import instrument
 from .parser.statements import canonical, parse
-from .source import PATH, TYPES, arguments, block, clean, fields, gui_order
+from .source import PATH, TYPES, arguments, block, clean, fields, gui_order, trigger_nodes
 from .templates import galaxy
 
 
@@ -89,7 +89,7 @@ def wait_tree(body):
                 line == "SoundLengthQueryWait();"
                 and stack[-1]
                 and isinstance(stack[-1][-1], str)
-                and re.fullmatch(r"SoundLengthQuery\(\w+(?:\[\w+\])?\);", stack[-1][-1])
+                and re.fullmatch(rf"SoundLengthQuery\((?:\w+(?:\[\w+\])?|{LITERAL_LINK})\);", stack[-1][-1])
             ):
                 replay = stack[-1][-1] + " " + line
             stack[-1].append((count, ("barrier", line, replay)))
@@ -303,7 +303,8 @@ def render_waits(nodes, owner, trigger, fields, indent="    "):
                 body = body[1]
             audio = isinstance(body, tuple) and body[0] == "audio"
             if audio:
-                emit(f"    uwDelay=SoundLengthSync({body[1][0]})-{body[1][1]};")
+                start = "-" + body[1][2] if len(body[1]) == 3 else ""
+                emit(f"    uwDelay=SoundLengthSync({body[1][0]})-{body[1][1]}{start};")
                 emit("    if (uwDelay<0.0) { uwDelay=0.0; }")
             elif isinstance(body, tuple) and body[0] == "dialogue":
                 emit("    uwDelay=0.0;")
@@ -1179,8 +1180,8 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None):
             "GUI order differs from generated trigger declarations. Re-export a clean map."
         )
     if len(names) > MAX_OWNERS:
-        raise ValueError("Expanded supports 512 map triggers.")
-    nodes = dict(zip(names, order))
+        raise ValueError(f"Expanded supports {MAX_OWNERS} map triggers.")
+    nodes = trigger_nodes(names, root)
     helpers = helper_graph(code, local_code)
     code, library = delayed_library_entries(root, code, len(names) + 1)
     code, standalone = helper_entries(
@@ -1240,6 +1241,12 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None):
         r"^bool (gt_\w+)_Func\s*\(bool testConds,\s*bool runActions\)\s*\{(.*?)^\}"
     )
     matches = list(re.finditer(pattern, code, re.MULTILINE | re.DOTALL))
+    if [m[1] for m in matches] != names:
+        # Only accept a permutation when all three sets match exactly.
+        declared = {"gt_" + (node.findtext("Identifier") or "") for node in order}
+        by_name = {m[1]: m for m in matches}
+        if len(matches)==len(names) and declared==by_name.keys()==set(names):
+            matches = [by_name[name] for name in names]
     if [m[1] for m in matches] != names:
         raise ValueError(
             "Expected editor-generated trigger functions in declaration order."
@@ -1365,6 +1372,8 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None):
             report.append(f"FilmContinuation\t{cinema_count}\t{name}")
         if count:
             report.append(f"ResumableWait\t{count}\t{name}")
+    # Declaration order defines owners, but patches use source offsets.
+    patches.sort(key=lambda patch: patch[0])
     # A retained helper definition is not a second native wait when all callers
     # were converted. Follow the remaining entry points through the helper graph.
     native = set()

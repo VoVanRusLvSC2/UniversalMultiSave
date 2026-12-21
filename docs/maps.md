@@ -26,6 +26,7 @@ A scripted probe requests a save at mission second 8, loads slot 1 five game sec
 
 | Map | Objects | Bank keys | Save / restore / later | Whole probe |
 | --- | ---: | ---: | --- | ---: |
+| STAR CRAFT: Roleplaying | 60 | 153784 | 8 / 8 / 11 | 337.01 s |
 | Probes vs Zealot 2 | 1023 | 7986 | 8 / 8 / 11 | 132.41 s |
 | Ice Baneling Escape 2 | 394 | 1925 | 8 / 8 / 11 | 82.32 s |
 | Mercs: Episode 3 | 64 | 2300 | 8 / 8 / 11 | 80.35 s |
@@ -35,9 +36,13 @@ A scripted probe requests a save at mission second 8, loads slot 1 five game sec
 
 - Unitazophobia previously refused the opening save during a player sound wait. The second probe wrote 11,456 keys across two files for 385 objects and restored slot 1. The mission clock stayed paused at 0.0625 s during player readiness. Later progression is unverified.
 - Ultimate Boss Battles uses MapInfo 34. Slot detection succeeded, but the editor export gate only preserves this version and refused to package the playable probe.
-- The first STAR CRAFT: Roleplaying probe reached the eight-file limit. The new implementation has a 32-file ceiling per generation. The ten-file offline simulation verifies 91,000 records. It does not measure SC2 disk or network limits.
+- The first STAR CRAFT: Roleplaying probe reached the eight-file limit. The new implementation has a 32-file ceiling per generation. The second run failed on a localized text array. The third used occupancy masks for large arrays and passed with 16 physical bank files. [Per-part counts and timings](offline-040.json) cover the scripted probes.
 - Mercs initially refused a synchronous child during startup and then an intro music wait. The third probe passed after binding the child handle at entry and preserving the start and end offsets of the sound wait.
-- Fallen World saved slot 1. Two attempts timed out before a third completed with a longer observation window. Performance remains an open issue. The original script on line 10383 uses a group lookup as the argument to a region check. The in-game null unit errors require a baseline comparison before attributing them to the map or the adapter.
+- Fallen World saved slot 1. Two attempts timed out before a third completed with a longer observation window. Performance remains an open issue. The original script on line 10383 uses a group lookup as the argument to a region check. Both invalid argument errors were reproduced without UMS.
+
+### Baseline comparison
+
+The comparison builds kept the map scripts without UMS, redirected named banks and added a completion marker at 18 game seconds. Comparing trigger names and error messages with variable argument values removed, all 17 distinct errors in the Roleplaying probe also appeared among 26 in its baseline. Both distinct Fallen World errors appeared in both runs. These are short runs with different wall times, so the counts do not measure error rates or prove full equivalence.
 
 ## Automated checks
 

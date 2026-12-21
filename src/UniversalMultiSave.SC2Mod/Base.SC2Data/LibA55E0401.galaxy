@@ -506,7 +506,7 @@ void libA55E0401_gf_GuiPackUnit (string lp_key, string lp_s);
 string libA55E0401_gf_GuiUnitField (string lp_key, int lp_part);
 string libA55E0401_gf_GuiRecord (string lp_key);
 int libA55E0401_gf_GuiHash (string lp_s);
-int libA55E0401_gf_GuiPartSum (bank lp_b, int lp_h);
+int libA55E0401_gf_GuiPartSum (bank lp_b, int lp_h, int lp_part, int lp_parts);
 int libA55E0401_gf_GuiSum ();
 int libA55E0401_gf_GuiUid (unit lp_u);
 unit libA55E0401_gf_GuiRef (int lp_i);
@@ -2247,7 +2247,7 @@ void UMSX_FreeRecovery() {
 // Keep key presence distinct from a saved empty string.
 // Physical files are predeclared for multiplayer, opened on demand.
 // Part zero owns the commit record. Unlisted tail files are never read.
-bank[256] uxParts;
+bank[1025] uxParts;
 int uxPage;
 int uxBytes;
 bool uxFull;
@@ -2266,7 +2266,7 @@ int UMSX_Pages(bank root,string section) {
     int n;
     if (!BankKeyExists(root,section,"Parts")) { return 0; }
     n=StringToInt(BankValueGetAsString(root,section,"Parts"));
-    if (n<1 || n>7) { return -1; }
+    if (n<1 || n>31) { return -1; }
     return n;
 }
 void UMSX_ClearParts(bank root,string section,bool flush) {
@@ -2307,7 +2307,7 @@ bank UMSX_WritePart(bank root,string section,string k,int size) {
     }
     b=UMSX_Part(root,uxPage);
     if (BankKeyCount(b,section)>=10000 || uxBytes+size>450000) {
-        if (uxPage>=7) { uxFull=true; return root; }
+        if (uxPage>=31) { uxFull=true; return root; }
         uxPage+=1;
         b=UMSX_Part(root,uxPage);
         if (BankSectionExists(b,section)) { BankSectionRemove(b,section); }
@@ -6777,7 +6777,7 @@ void libA55E0401_gf_GuiPut (string lp_k, string lp_v) {
     lv_b = UMSX_WritePart(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec, lp_k, (StringLength(lp_k) + StringLength(lp_v)));
     if ((UMSX_Full() == true)) {
         libA55E0401_gv_ums_writeFailed = true;
-        libA55E0401_gv_ums_error = "All 8 bank parts used";
+        libA55E0401_gv_ums_error = "All 32 bank parts used";
         return ;
     }
 
@@ -6934,7 +6934,7 @@ int libA55E0401_gf_GuiHash (string lp_s) {
     return lv_h;
 }
 
-int libA55E0401_gf_GuiPartSum (bank lp_b, int lp_h) {
+int libA55E0401_gf_GuiPartSum (bank lp_b, int lp_h, int lp_part, int lp_parts) {
     // Variable Declarations
     int lv_n;
     int lv_total;
@@ -6953,7 +6953,7 @@ int libA55E0401_gf_GuiPartSum (bank lp_b, int lp_h) {
                 Wait(0.0625, c_timeReal);
             }
             else {
-                libA55E0401_gf_GuiStep((5 + (((lv_total - lv_n) * 5) / lv_total)), "Checking snapshot");
+                libA55E0401_gf_GuiStep((5 + (((lp_part * 500) + (((lv_total - lv_n) * 500) / lv_total)) / (lp_parts * 100))), "Checking snapshot");
             }
         }
 
@@ -6969,6 +6969,7 @@ int libA55E0401_gf_GuiPartSum (bank lp_b, int lp_h) {
 int libA55E0401_gf_GuiSum () {
     // Variable Declarations
     int lv_n;
+    int lv_parts;
     int lv_h;
     bank lv_b;
 
@@ -6977,6 +6978,7 @@ int libA55E0401_gf_GuiSum () {
 
     // Implementation
     lv_n = UMSX_Pages(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec);
+    lv_parts = (lv_n + 1);
     lv_h = libA55E0401_gf_GuiHash(((libA55E0401_gv_ums_map + "_") + libA55E0401_gf_GuiGet("stage")));
     if ((lv_n < 0)) {
         return (0 - 1);
@@ -6992,7 +6994,7 @@ int libA55E0401_gf_GuiSum () {
             lv_h = libA55E0401_gf_GuiHash(((((libA55E0401_gf_GuiNum(lv_h) + "_") + libA55E0401_gf_GuiNum(lv_n)) + "_") + libA55E0401_gf_GuiNum(BankKeyCount(lv_b, libA55E0401_gv_ums_sec))));
         }
 
-        lv_h = libA55E0401_gf_GuiPartSum(lv_b, lv_h);
+        lv_h = libA55E0401_gf_GuiPartSum(lv_b, lv_h, ((lv_parts - 1) - lv_n), lv_parts);
         lv_n = (lv_n - 1);
     }
     return lv_h;

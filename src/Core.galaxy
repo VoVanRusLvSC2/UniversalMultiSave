@@ -331,7 +331,7 @@ void ums_put(string k, string v) {
     }
     ums_payload[ums_bucket]+=StringLength(v);
     b=UMSX_WritePart(ums_src,ums_sec,k,StringLength(k)+StringLength(v));
-    if (UMSX_Full()) { ums_writeFailed=true; ums_error="All 8 bank parts used"; return; }
+    if (UMSX_Full()) { ums_writeFailed=true; ums_error="All 32 bank parts used"; return; }
     BankValueSetFromString(b,ums_sec,k,v);
     if (!BankKeyExists(b,ums_sec,k)) {
         ums_error="Missing bank key "+k+" after "+ums_num(UMSX_BankKeyCount(b,ums_sec))+" records";
@@ -416,7 +416,7 @@ int ums_hash(string s) {
     return h;
 }
 // Combine record hashes independently of bank iteration order.
-int ums_partSum(bank b,int h) {
+int ums_partSum(bank b,int h,int part,int parts) {
     int n = BankKeyCount(b,ums_sec);
     int total = n;
     string key;
@@ -424,7 +424,7 @@ int ums_partSum(bank b,int h) {
         n -= 1;
         if (n>0 && n%128==0) {
             if (ums_saving) { Wait(0.0625,c_timeReal); }
-            else { ums_step(5+(total-n)*5/total,"Checking snapshot"); }
+            else { ums_step(5+(part*500+(total-n)*500/total)/(parts*100),"Checking snapshot"); }
         }
         key = BankKeyName(b,ums_sec,n);
         if (key != "Check" && key != "Ready" && StringSub(key,1,4) != "Name") { h = (h + ums_hash(key + ":" + BankValueGetAsString(b,ums_sec,key))) % 1000000007; }
@@ -433,6 +433,7 @@ int ums_partSum(bank b,int h) {
 }
 int ums_sum() {
     int n=UMSX_Pages(ums_src,ums_sec);
+    int parts=n+1;
     int h=ums_hash(ums_map+"_"+ums_get("stage"));
     bank b;
     if (n<0) { return -1; }
@@ -440,7 +441,7 @@ int ums_sum() {
         b=UMSX_Part(ums_src,n);
         if (!BankSectionExists(b,ums_sec) || BankKeyCount(b,ums_sec)==0) { return -1; }
         if (n>0) { h=ums_hash(ums_num(h)+"_"+ums_num(n)+"_"+ums_num(BankKeyCount(b,ums_sec))); }
-        h=ums_partSum(b,h);
+        h=ums_partSum(b,h,parts-1-n,parts);
         n-=1;
     }
     return h;

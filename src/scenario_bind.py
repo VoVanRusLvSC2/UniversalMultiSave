@@ -76,7 +76,7 @@ PLAYER_SLOTS = range(1, 16)
 
 
 def player_slots(source, override=None):
-    """Read the User rows from the v39 MapInfo stream, leaving the map untouched."""
+    """Read the User rows from the v34 or v39 MapInfo stream, leaving the map untouched."""
     if override is not None:
         slots = tuple(sorted(set(override)))
         if not slots or any(n not in PLAYER_SLOTS for n in slots):
@@ -108,7 +108,8 @@ def player_slots(source, override=None):
         take(int.from_bytes(take(2), "little"))
 
     try:
-        if data[:8] != b"IpaM" + struct.pack("<I", 39):
+        version = int.from_bytes(data[4:8], "little")
+        if data[:4] != b"IpaM" or version not in (34,39):
             raise ValueError("Unsupported MapInfo version.")
         for _ in range(2):
             mode = u32()
@@ -117,7 +118,8 @@ def player_slots(source, override=None):
             if mode == 2:
                 string()
         string()
-        string()
+        if version==39:
+            string()
         take(8)
         string()
         string()
@@ -125,17 +127,20 @@ def player_slots(source, override=None):
         string()
         short()
         take(24)
-        string()
-        short()
-        short()
-        take(4 + 20 + 1)
-        authors = u32()
-        if authors > 999:
-            raise ValueError("Invalid author count.")
-        for _ in range(authors):
+        if version==34:
+            take(29)
+        else:
             string()
-            take(12)
-        short()
+            short()
+            short()
+            take(4 + 20 + 1)
+            authors = u32()
+            if authors > 999:
+                raise ValueError("Invalid author count.")
+            for _ in range(authors):
+                string()
+                take(12)
+            short()
         count = u32()
         if not 1 <= count <= 16:
             raise ValueError("Invalid player count.")
@@ -162,7 +167,7 @@ def bank_names(map_id):
             "Choose a literal map ID of 1–48 letters, digits or underscores."
         )
     base = "UMS11" + map_id.replace("0", "00").replace("_", "0X")
-    return tuple(base + side + part for part in ("", "1", "2", "3", "4", "5", "6", "7") for side in "AB")
+    return tuple(base + side + part for part in ("", *map(str, range(1, 32))) for side in "AB")
 
 
 def register_banks(root, map_id, slots=PLAYER_SLOTS):
@@ -295,7 +300,8 @@ def retain(root, code):
                 continue
             param = elements[e.find("Parameter").get("Id")]
             ref = param.find("Variable")
-            if ref is not None and ref.get("Id") in locals_ and not ref.get("Library"):
+            if (param.find("Parameter[@Type='ParamDef']") is not None
+                    or (ref is not None and ref.get("Id") in locals_ and not ref.get("Library"))):
                 local_count += 1
                 continue
             count += 1
@@ -327,9 +333,9 @@ def retain(root, code):
         pat = (
             r"^([ \t]*)"
             + name
-            + r"Destroy\(((?:gv_|EventDialogControl|DialogLastCreated)[^;\n]+)\);"
+            + r"Destroy\(((?:gv_|EventDialogControl|DialogControlLastCreated|DialogLastCreated)[^;\n]+)\);"
         )
-        local_pat = rf"^[ \t]*{name}Destroy\(lv_\w+(?:\[[^;\n]+\])?\);"
+        local_pat = rf"^[ \t]*{name}Destroy\(l[vp]_\w+(?:\.\w+|\[[^;\n]+\])*\);"
         if (len(re.findall(pat, clean(code), re.MULTILINE)) != count
                 or len(re.findall(local_pat, clean(code), re.MULTILINE)) != local_count):
             raise ValueError(
