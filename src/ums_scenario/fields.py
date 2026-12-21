@@ -77,10 +77,12 @@ def generate(
     owners=None,
     scripts=None,
     transformed=None,
+    image_recipes=None,
 ):
     """Emit only bindings recognized in this map and list every skipped field."""
     code = clean(source)
     pins = pins or {}
+    image_recipes = image_recipes or {}
     owners = owners or {}
     if re.search(r"\bUMS_(?:BindScenario|AutoBind)\s*\(", code):
         raise ValueError("Start from the clean map, without prior bindings.")
@@ -196,6 +198,10 @@ def generate(
         ):
             report.append(f"Unsupported\t{t}\t{path}\tDestroyed script trigger")
             continue
+        if path in script_paths and t=="Control" and path in image_recipes:
+            report.append(f"ImageRebind\tControl\t{path}\tRecreate literal image on surviving dialog")
+            rows.append((path,t,loops))
+            continue
         if path in script_paths and t in UI and re.search(
             r"\bDialog(?:Control)?Destroy(?:All)?\s*\((?!\s*(?:libA55E0401_gv_ums_\w+|uwFilmDialog)\s*\))",code
         ):
@@ -264,8 +270,40 @@ def generate(
             count *= int(size)
         return count
 
-    if sum(slots(a) for _, t, a in rows if t == "trigger") > 512:
-        raise ValueError("More than 512 trigger registrations.")
+    if expanded and sum(slots(a) for _, t, a in rows if t == "trigger") > 1024:
+        # A dispatch table of named triggers does not own additional handlers.
+        # Keep each named registration. Reject expressions and computed targets.
+        named_handlers = {p for p,t,a in rows if t=="trigger" and not a and p.startswith("gt_")}
+        for path, kind, dims in rows.copy():
+            if kind!="trigger" or slots(dims)<=512 or "." in path:
+                continue
+            base = path.split("[")[0]
+            from .parser.lexer import tokens, pairs
+            ts = list(tokens(source))
+            links = pairs(ts)
+            words = [token.text for token in ts]
+            writes = 0
+            for i, word in enumerate(words):
+                if word != base:
+                    continue
+                j = i+1
+                while words[j] == "[":
+                    j = links[j]+1
+                if j == i+1:
+                    if words[i-1] == "]" and words[j] == ";":
+                        continue
+                    break
+                if words[j] == "=":
+                    if words[j+1] not in named_handlers or words[j+2] != ";":
+                        break
+                    writes += 1
+            else:
+                if writes:
+                    rows.remove((path,kind,dims))
+                    report[:] = [row for row in report if not row.startswith(f"Partial\ttrigger\t{path}\t")]
+                    report.append(f"Partial\ttrigger\t{path}\tNamed handlers registered independently. Dispatch table membership stays live.")
+    if sum(slots(a) for _, t, a in rows if t == "trigger") > 1024:
+        raise ValueError("More than 1024 trigger registrations.")
     signature = (
         (rows, sorted(pins.items()), sorted(owners.items()), sorted(absent))
         if expanded
@@ -331,6 +369,8 @@ def generate(
             f"    int i{i};"
             for i in range(max((len(a) for _, _, a in rows), default=0))
         ]
+        if action=="Restore" and any(t=="soundlink" for _,t,_ in rows):
+            lines.append("    soundlink umsEmptySound;")
         if action == "Save":
             lines.append(f'    UMS_SaveString("Bindings19","{schema}");')
         if action == "Restore":
@@ -350,6 +390,8 @@ def generate(
             else rows
         )
         for path, t, loops in ordered:
+            if path in image_recipes and action not in ("Save","Prepare"):
+                continue
             if path in grids and action not in ("Save","Prepare"):
                 continue
             if action == "Prepare" and t not in (
@@ -397,6 +439,12 @@ def generate(
             elif expanded and action == "Prepare":
                 if t == "Control":
                     stmt = f"if ({v}>0) {{ UMSX_Control(k,{v},false); }}"
+                    if path in image_recipes:
+                        parent, create = image_recipes[path]
+                        stmt = (
+                            f'if (UMS_LoadBool(k+"Live")) {{ if ({v}<=0 && {parent}>0) {{ {v}={create}; }} {stmt} }} '
+                            f'else if ({v}>0) {{ DialogControlDestroy({v}); {v}=c_invalidDialogControlId; }}'
+                        )
                     if path in frames:
                         kind, layout = frames[path]
                         stmt = (
@@ -420,7 +468,7 @@ def generate(
                 # List contents must exist before the ordinary selection pass.
                 # Prepare has already replayed the writes. Do not clear the selection again.
                 stmt = f"if ({v}>0) {{ UMSX_Control(k,{v},true); }}" if save else ""
-                if save and path in frames:
+                if save and (path in frames or path in image_recipes):
                     stmt = f'UMS_SaveBool(k+"Live",{v}>0); ' + stmt
             elif expanded and save and t == "Dialog":
                 stmt = f'UMS_SaveBool(k+"Live",{v}>0);'
@@ -483,6 +531,8 @@ def generate(
             elif t in TYPES:
                 fn = TYPES[t]
                 stmt = f"UMS_Save{fn}(k,{v});" if save else f"{v}=UMS_Load{fn}(k);"
+                if t=="soundlink" and not save:
+                    stmt = f'if (UMS_LoadString(k)!="") {{ {stmt} }} else {{ {v}=umsEmptySound; }}'
                 if t == "int" and shape(path) in boards:
                     if save:
                         stmt += f' UMS_SaveInt(k+"Board",UMSX_BoardSlot({v}));'

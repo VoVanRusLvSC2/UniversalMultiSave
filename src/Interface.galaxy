@@ -572,9 +572,19 @@ bool ums_rebuild() {
     ums_integrity=true;
     return true;
 }
+// Large rollback copies use transient sections in the already open parts.
+// No BankSave is issued while these sections exist.
+void ums_releaseScratch() {
+    UMSX_FreeRecovery();
+    if (BankSectionExists(ums_src,"UMS11_Staging")) {
+        UMSX_ClearParts(ums_src,"UMS11_Staging",false);
+        BankSectionRemove(ums_src,"UMS11_Staging");
+    }
+}
 // Create a recovery snapshot and attempt the selected checkpoint.
 void ums_apply() {
     string selected=ums_sec;
+    string scratch="UMS11_Recovery";
     bool ok;
     bool rescued=false;
     ums_busy=true;
@@ -593,17 +603,18 @@ void ums_apply() {
         return;
     }
     ums_step(12,"Preparing recovery snapshot");
-    UMSX_FreeRecovery();
+    ums_releaseScratch();
+    if (UMSX_Pages(ums_src,selected)>0) { scratch="UMS11_Staging"; }
     ums_backup=true;
     ums_saving=true;
-    ums_sec="UMS11_Recovery";
+    ums_sec=scratch;
     ok=ums_capture(ums_stage,"Recovery","");
     ums_backup=false;
     ums_saving=false;
     ums_sec=selected;
     ums_roster();
     if (!ok || ums_approvedTeam!=ums_teamMask() || !ums_match()) {
-        UMSX_FreeRecovery();
+        ums_releaseScratch();
         ums_finishScreen();
         ums_loading=false;
         ums_busy=false;
@@ -623,13 +634,13 @@ void ums_apply() {
     ok=ums_rebuild();
     if (!ok) {
         ums_reverting=true;
-        ums_sec="UMS11_Recovery";
+        ums_sec=scratch;
         ums_step(30,"Returning to previous world");
         ums_roster();
         if (ums_match()) { ums_commitRoute(); rescued=ums_rebuild(); }
         ums_reverting=false;
     }
-    UMSX_FreeRecovery();
+    ums_releaseScratch();
     ums_sec=selected;
     if (ok) { ums_step(100,ums_get("title")); }
     ums_finishScreen();

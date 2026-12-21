@@ -18,11 +18,22 @@ const api={ums_fire(){},DataTableSetString:(_,k,v)=>api[k]=v,DataTableGetString:
  BankValueSetFromInt(){},Wait(){},c_timeReal:1
 };
 db.work={};
-for(const [src,fn] of [[core,'ums_get'],[core,'ums_put'],[core,'ums_packUnit'],[core,'ums_unitField'],[core,'ums_record'],[bank,'ums_copy']]){
+const tracked=fs.readFileSync('Tracked.galaxy','utf8');
+const parts=new Map();
+Object.assign(api,{uxPage:0,uxBytes:0,uxFull:false,UMSX_Full:()=>api.uxFull,IntToString:String,StringToInt:Number,
+ UMSX_Part:(root,n)=>{
+    if(!n)return root;
+    if(!parts.has(root))parts.set(root,[]);
+    return parts.get(root)[n]??={};
+ },BankKeyExists:(b,s,k)=>k in (b[s]??{})});
+for(const match of tracked.matchAll(/^(?:bool|void|bank|int) (UMSX_(?:BeginParts|ClearParts|Pages|FindPart|WritePart))\(([^)]*)\) (\{[^]*?^\})/gm)){
+ vm.runInNewContext('function '+match[1]+'('+match[2].replace(/\w+ (\w+)/g,'$1')+') '+match[3].replace(/^    (int|string|bank|bool) /gm,'    let '),api);
+}
+for(const [src,fn] of [[core,'ums_get'],[core,'ums_put'],[core,'ums_packUnit'],[core,'ums_unitField'],[core,'ums_record'],[bank,'ums_copyPart'],[bank,'ums_copy']]){
  const start=src.indexOf(' '+fn+'(',src.search(new RegExp('^(string|void|bool) '+fn+'\\(','m')));
  const code=src.slice(start,src.indexOf('\n}',start)+2)
     .replace(/^ (\w+)\(([^)]*)\)/,(_,n,a)=>'function '+n+'('+a.replace(/\w+ (\w+)/g,'$1') +')')
-    .replace(/^    (int|bool|string) /gm,'    let ');
+    .replace(/^    (int|bool|string|bank) /gm,'    let ');
  vm.runInNewContext(code.replaceAll('row/4','Math.trunc(row/4)'),api);
 }
 const filename=core.match(/^string ums_bankFile\([^]*?^}/m)[0]
@@ -38,6 +49,7 @@ const base='Marine 1 4 5 0 0 0 45 0 0 0 0 0 0 0 -1 45 0 0';
 const detail='39 0 0 0 0 0 0 0';
 // Exercise the real record packer, independent of SC2's disk and network limits.
 for(const n of [500,1000,2000,4000,9000]){
+ api.UMSX_BeginParts(db,"stress"+n,false);
  api.ums_size=n;
  api.ums_sec='stress'+n; db[api.ums_sec]={};
  for(let i=1;i<=n;i++)api.ums_packUnit(String(i),base+'|'+i+' Marine_1_4 5|'+detail+'|0|0');
@@ -45,6 +57,7 @@ for(const n of [500,1000,2000,4000,9000]){
  assert.equal(api.ums_writeFailed,false);
  console.log('PASS simulated record roundtrip',n);
 }
+api.UMSX_BeginParts(db,'work',false);
 api.ums_sec='work';api.ums_size=806;
 for(let i=1;i<=806;i++){
  api.ums_packUnit(String(i),base+'|'+i+' Marine_1_4 5|'+detail+'|0|0');
@@ -146,10 +159,10 @@ const scratch={...api,StringToText:x=>x,uxRecoveryCount:0,ums_src:Object.freeze(
  ums_writeFailed:false,DataTableSetString:(_,k,v)=>ram[k]=v,DataTableSetText:(_,k,v)=>ram[k]=v,
  DataTableGetText:(_,k)=>ram[k],DataTableGetString:(_,k)=>ram[k],DataTableValueExists:(_,k)=>k in ram,
  DataTableValueRemove:(_,k)=>delete ram[k], IntToString:String};
-const tracked=fs.readFileSync('Tracked.galaxy','utf8');
+
 for(const n of ['ums_get','ums_put','UMSX_Reserve','UMSX_BankKeyExists','UMSX_BankKeyCount','UMSX_BankValueSetFromText','UMSX_BankValueGetAsText','UMSX_FreeRecovery']){
  const s=(n.startsWith('ums_')?core:tracked).match(new RegExp('^\\w+ '+n+'\\([^]*?^}', 'm'))[0];
- vm.runInNewContext(s.replace(/^\w+ (\w+)\(([^)]*)\)/,(_,n,a)=>'function '+n+'('+a.replace(/\w+ (\w+)/g,'$1')+')').replace(/^    (int|bool|string) /gm,'    let '),scratch);
+ vm.runInNewContext(s.replace(/^\w+ (\w+)\(([^)]*)\)/,(_,n,a)=>'function '+n+'('+a.replace(/\w+ (\w+)/g,'$1')+')').replace(/^    (int|bool|string|bank) /gm,'    let '),scratch);
 }
 for(let turn=0;turn<20;turn++){
  for(let i=0;i<6300;i++)scratch.ums_put('item'+i,String(i));
@@ -166,3 +179,27 @@ for(let turn=0;turn<20;turn++){
  scratch.ums_backup=true;
 }
 console.log('PASS 20 volatile recoveries of 6300 keys plus localized text without bank writes');
+
+// Cross two physical boundaries at the failed Warships record count.
+// Cache key lists for the mock engine's indexed enumeration.
+const root39={}, clone39={}, names39=new WeakMap();
+Object.assign(api,{ums_src:root39,ums_sec:'bulk',ums_writeFailed:false,
+ BankKeyCount:(b,s)=>names39.get(b)?.length??0,
+ UMSX_BankKeyCount:(b,s)=>api.BankKeyCount(b,s),
+ BankValueSetFromString:(b,s,k,v)=>{
+    const row=b[s]??={};
+    if(!names39.has(b))names39.set(b,[]);
+    if(!(k in row))names39.get(b).push(k);
+    row[k]=v;
+ },BankKeyName:(b,s,i)=>names39.get(b)[i]});
+api.UMSX_BeginParts(root39,'bulk');
+for(let i=0;i<26750;i++)api.ums_put('IX'+i,'v'+i);
+assert.equal(api.UMSX_Pages(root39,'bulk'),2);
+assert.equal(api.ums_writeFailed,false);
+api.ums_put('IX14711','updated');
+assert(api.ums_copy(clone39,'bulk'));
+api.ums_src=clone39;
+for(let i=0;i<26750;i++)assert.equal(api.ums_get('IX'+i),i===14711?'updated':'v'+i);
+api.UMSX_ClearParts(clone39,'bulk',false);
+assert.equal(api.ums_get('IX26749'),'');
+console.log('PASS 26750 records, three bank files, update in part two, full copy and tail removal');

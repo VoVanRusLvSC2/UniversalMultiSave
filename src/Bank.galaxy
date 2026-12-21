@@ -86,7 +86,7 @@ bool ums_valid(bool verifyChecksum) {
     string orders;
     if (ums_get("format")!="11" || ums_get("map")!=ums_map || ums_int("version")!=ums_version || ums_int("users")<1 || ums_int("users")>=c_maxPlayers) { if (ums_saving) { ums_error="Invalid metadata"; } return false; }
     if (ums_int("svN")<0 || ums_int("svN")>4096 || ums_int("sqN")<0 || ums_int("sqN")>512) { if (ums_saving) { ums_error="Invalid scenario counts"; } return false; }
-    if (ums_int("logN")<0 || ums_int("logN")>24 || ums_int("trN")<0 || ums_int("trN")>512) { if (ums_saving) { ums_error="Invalid trigger counts"; } return false; }
+    if (ums_int("logN")<0 || ums_int("logN")>24 || ums_int("trN")<0 || ums_int("trN")>1024) { if (ums_saving) { ums_error="Invalid trigger counts"; } return false; }
     if (shots<0 || shots>8192 || shots>UMSX_BankKeyCount(ums_src,ums_sec)) { if (ums_saving) { ums_error="Invalid missile count"; } return false; }
     if (n<0 || (n==0 && (ums_get("count")!="0" || ums_get("emptyWorld")!="1")) || n>16384 || (n+3)/4>UMSX_BankKeyCount(ums_src,ums_sec) || !UMSX_BankKeyExists(ums_src,ums_sec,"count") || (verifyChecksum && ums_int("Check")!=ums_sum())) { if (ums_saving) { ums_error="Invalid object count or checksum"; } return false; }
     while (shots>0) {
@@ -303,8 +303,8 @@ int UMS_GetMappedPlayer(int slot) {
     return ums_dest[slot];
 }
 // Copy a verified section while preserving localized text.
-bool ums_copy(bank target,string sec) {
-    int i=UMSX_BankKeyCount(ums_src,ums_sec);
+bool ums_copyPart(bank source,bank target,string sec) {
+    int i=UMSX_BankKeyCount(source,ums_sec);
     int expected=i;
     string k;
     string value;
@@ -312,15 +312,24 @@ bool ums_copy(bank target,string sec) {
     while (i>0) {
         i-=1;
         if (i>0 && i%256==0) { Wait(0.0625,c_timeReal); }
-        k=BankKeyName(ums_src,ums_sec,i);
-        if (StringSub(k,1,4)=="Name") { BankValueSetFromText(target,sec,k,UMSX_BankValueGetAsText(ums_src,ums_sec,k)); }
+        k=BankKeyName(source,ums_sec,i);
+        if (StringSub(k,1,4)=="Name") { BankValueSetFromText(target,sec,k,BankValueGetAsText(source,ums_sec,k)); }
         else {
-            value=ums_get(k);
+            value=BankValueGetAsString(source,ums_sec,k);
             BankValueSetFromString(target,sec,k,value);
             if (!BankKeyExists(target,sec,k) || BankValueGetAsString(target,sec,k)!=value) { return false; }
         }
     }
     return BankKeyCount(target,sec)==expected;
+}
+bool ums_copy(bank target,string sec) {
+    int n=UMSX_Pages(ums_src,ums_sec);
+    UMSX_ClearParts(target,sec,false);
+    while (n>=0) {
+        if (!ums_copyPart(UMSX_Part(ums_src,n),UMSX_Part(target,n),sec)) { return false; }
+        n-=1;
+    }
+    return true;
 }
 // Also used for the volatile emergency copy. Never flush that section to disk.
 // Write a complete temporary snapshot before committing any stage.
@@ -334,7 +343,8 @@ bool ums_capture(int stage,string title,string description) {
     ums_error=DataTableGetString(true,"UMS.Block");
     if (ums_error!="") { return false; }
     ums_skippedOrders=0;
-    if (!ums_backup && BankSectionExists(ums_src,ums_sec)) { BankSectionRemove(ums_src,ums_sec); }
+    if (ums_sec!="UMS11_Recovery") { UMSX_BeginParts(ums_src,ums_sec); }
+    if (ums_sec!="UMS11_Recovery" && BankSectionExists(ums_src,ums_sec)) { BankSectionRemove(ums_src,ums_sec); }
     ums_dictSize=0;
     ums_costPass+=1;
     ums_bucket=0;
@@ -404,7 +414,11 @@ bool ums_capture(int stage,string title,string description) {
     // Check the new snapshot before overwriting an existing stage.
     // The emergency section is never exported. Validate its records without hashing it twice.
     ums_bucket=7;
-    if (!ums_backup) { ums_put("Check",ums_num(ums_sum())); }
+    if (!ums_backup) {
+        i=ums_sum();
+        if (i<0 || UMSX_Full()) { ums_error="Incomplete bank parts"; return false; }
+        ums_put("Check",ums_num(i));
+    }
     return !ums_writeFailed && ums_int("count")==n && ums_valid(false);
 }
 // Keep the newest valid generation for each participant, even after a damaged write.
@@ -436,6 +450,7 @@ int ums_destination(int player,int stage) {
 bool ums_publish(string sec) {
     int p=1;
     bank target;
+    int part;
     string expected=ums_num(BankKeyCount(ums_src,sec)+1);
     while (p<c_maxPlayers) {
         if (ums_target[p]>0 && p!=ums_lead) {
@@ -448,6 +463,12 @@ bool ums_publish(string sec) {
     while (p<c_maxPlayers) {
         if (ums_target[p]>0) {
             target=ums_banks[ums_target[p]];
+            part=UMSX_Pages(target,sec);
+            if (part<0) { return false; }
+            while (part>0) {
+                BankSave(UMSX_Part(target,part));
+                part-=1;
+            }
             BankValueSetFromString(target,sec,"Ready",expected);
             if (!ums_header(target,sec,ums_int("stage"))) { return false; }
         }
@@ -571,6 +592,7 @@ void ums_clearPersonal(int player) {
             j-=1;
             section=BankSectionName(b,j);
             if (StringFind(section,ums_prefix(),true)==1) {
+                UMSX_ClearParts(b,section,true);
                 BankSectionRemove(b,section);
                 changed=true;
             }
@@ -586,6 +608,7 @@ void UMS_DeleteStage(int stage) {
     if (!UMS_IsOpen() || ums_busy || ums_visible || ums_pending || stage<1) { return; }
     while (p<32) {
         if (p!=16 && ums_human(p%16) && BankSectionExists(ums_banks[p],ums_section(stage))) {
+            UMSX_ClearParts(ums_banks[p],ums_section(stage),true);
             BankSectionRemove(ums_banks[p],ums_section(stage));
             BankSave(ums_banks[p]);
         }

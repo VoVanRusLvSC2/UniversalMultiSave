@@ -1,12 +1,12 @@
 // The session registry survives repeated loads. Never reuse foreign tags as local IDs.
 trigger ums_watch;
-trigger[256] ums_expiry;
-bool[256] ums_periodic;
-fixed[256] ums_period;
-int[256] ums_clockType;
-bool[256] ums_armed;
-int[256] ums_windows;
-bool[256] ums_ownedGoal;
+trigger[2048] ums_expiry;
+bool[2048] ums_periodic;
+fixed[2048] ums_period;
+int[2048] ums_clockType;
+bool[2048] ums_armed;
+int[2048] ums_windows;
+bool[2048] ums_ownedGoal;
 int ums_goalCount;
 int ums_timerCount;
 int ums_goalOK;

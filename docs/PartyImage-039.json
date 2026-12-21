@@ -1,0 +1,69 @@
+{
+  "backend": "windowed",
+  "source": "7935ecf7a792cfc26455d23d6bc54cf36b31e060096180f6f39edbbdbb2c06d2",
+  "status": "completed",
+  "sections": [
+    "Final",
+    "Boot",
+    "Saved",
+    "Progress",
+    "Before",
+    "Restored"
+  ],
+  "seconds": 96.26,
+  "probe": {
+    "Final": {
+      "mission": "11",
+      "error": "",
+      "stage": "1"
+    },
+    "Boot": {
+      "mission": "3",
+      "error": "",
+      "stage": "0"
+    },
+    "Saved": {
+      "mission": "8",
+      "error": "",
+      "stage": "1"
+    },
+    "Progress": {
+      "pct": "100",
+      "phase": "Probe"
+    },
+    "Before": {
+      "mission": "8",
+      "error": "",
+      "stage": "0"
+    },
+    "Restored": {
+      "mission": "8",
+      "error": "",
+      "stage": "1"
+    }
+  },
+  "snapshot": {
+    "stage": 1,
+    "mission": "8",
+    "objects": "0",
+    "total": 24952,
+    "parts": [
+      {
+        "file": "UMS11PartyImageA.SC2Bank",
+        "keys": 10005,
+        "bytes": 942639
+      },
+      {
+        "file": "UMS11PartyImageA1.SC2Bank",
+        "keys": 10000,
+        "bytes": 942246
+      },
+      {
+        "file": "UMS11PartyImageA2.SC2Bank",
+        "keys": 4947,
+        "bytes": 467359
+      }
+    ],
+    "check_on_disk": "176062195"
+  }
+}

@@ -1,4 +1,6 @@
-# Universal Multi Save 0.38
+# Universal Multi Save 0.39
+
+Rebuild gameplay copies from the editable original for multipart saves. Each A/B generation can use up to eight files per player. Keep all files with the same bank prefix together. [0.39 validation](docs/verification-039.md)
 
 [Инструкция на русском](docs/ru.md) · [Public builds](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases) · [Expanded command line](src/scenario_bind.py)
 

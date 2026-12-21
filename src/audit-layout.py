@@ -70,7 +70,7 @@ assert loading.find("Frame[@name='Gleam']/Width").get("val") == "960"
 assert len([n for n in loading.findall("Frame") if n.get("name").startswith("Tick")]) == 19
 
 def check_halves(frame):
-    children = frame.findall("Frame")
+    children = [n for n in frame.findall("Frame") if n.get("name").startswith("Light")]
     if not children:
         fade = frame.find("Animation/Controller")
         assert fade.attrib == {"type": "Fade", "end": "Loop"}

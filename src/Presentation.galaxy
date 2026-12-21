@@ -1,8 +1,8 @@
 // Registered dialogs are hidden during the curtain. Snapshot their pre-mask visibility.
-int[256] ums_widget;
-string[256] ums_scale;
-string[256] ums_anim;
-string[256] ums_tint;
+int[2048] ums_widget;
+string[2048] ums_scale;
+string[2048] ums_anim;
+string[2048] ums_tint;
 int ums_decorDone;
 // Track a live dialog or pass zero before destruction.
 void UMS_RegisterDialog(string key,int dialogId) {
@@ -161,7 +161,7 @@ void ums_decorIO(int i,string k,bool save) {
     }
 }
 
-trigger[256] ums_factoryDialog;
+trigger[2048] ums_factoryDialog;
 // Bind a short map callback to a stable dialog key. Recreate widgets only if absent.
 void UMS_RegisterDialogBuilder(string key,trigger builder) {
     int i=ums_register("dialog",key);

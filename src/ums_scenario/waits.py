@@ -714,9 +714,16 @@ def wait_worker(name, body, owner, code="", film=False):
         # A dead initializer already ran in the GUI prologue. Never call it twice.
         lhs = re.fullmatch(r"(lv_\w+)\s*=\s*[^;\n]+;", initial)
         first = re.search(r"\b" + lhs[1] + r"\b", clean(actions)) if lhs else None
-        if not lhs or (first and not re.match(r"\s*=(?!=)", actions[first.end() :])):
+        if not lhs:
             raise ValueError("dynamic local initializer")
-        initial = ""
+        if first and not re.match(r"\s*=(?!=)", actions[first.end() :]):
+            # Copy the GUI prologue value into the worker before its first yield.
+            kind = re.search(r"\b(int|fixed|bool|string)\s+" + lhs[1] + r"\s*;", declarations)
+            if not kind or not name.startswith("gt_"):
+                raise ValueError("dynamic local initializer")
+            initial = f"{lhs[1]}=uwEntry{owner};"
+        else:
+            initial = ""
     events = []
     for event, kind in [
         ("EventPlayer", "int"),
@@ -1320,6 +1327,12 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None):
             if count + cinema_count > n or nested:
                 report.append(f"NativeWait\t{count + cinema_count - n}\t{name} ({exc})")
             continue
+        invoke = f"UMSW_Run{owner}();"
+        entry = re.search(rf"(lv_\w+)=uwEntry{owner};", worker)
+        if entry:
+            typ = re.search(r"\b(int|fixed|bool|string)\s+" + entry[1] + r"\s*;", worker)[1]
+            worker = f"{typ} uwEntry{owner};\n" + worker
+            invoke = f"uwEntry{owner}={entry[1]}; " + invoke
         uid = f"{0xAB180000 + owner:08X}"
         if uid in present:
             raise ValueError("Wait action ID collision.")
@@ -1330,13 +1343,13 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None):
         ET.SubElement(
             call, "FunctionDef", Type="FunctionDef", Library="Ntve", Id="00000123"
         )
-        ET.SubElement(call, "ScriptCode").text = block(f"UMSW_Run{owner}();")
+        ET.SubElement(call, "ScriptCode").text = block(invoke)
         pos = m.start(2) + body.index("// Actions")
         patches.append(
             (
                 pos,
                 m.end(2),
-                f"// Actions\n    if (!runActions) {{ return true; }}\n    UMSW_Run{owner}();\n    return true;\n",
+                f"// Actions\n    if (!runActions) {{ return true; }}\n    {invoke}\n    return true;\n",
             )
         )
         workers[owner] = (name, worker, num, counts)

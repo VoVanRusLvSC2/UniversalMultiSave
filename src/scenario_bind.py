@@ -162,7 +162,7 @@ def bank_names(map_id):
             "Choose a literal map ID of 1–48 letters, digits or underscores."
         )
     base = "UMS11" + map_id.replace("0", "00").replace("_", "0X")
-    return base + "A", base + "B"
+    return tuple(base + side + part for part in ("", "1", "2", "3", "4", "5", "6", "7") for side in "AB")
 
 
 def register_banks(root, map_id, slots=PLAYER_SLOTS):
@@ -279,14 +279,24 @@ def retain(root, code):
         used.add(uid)
         return ET.SubElement(root, "Element", Type=kind, Id=uid)
 
+    # Local handles expire with the invocation. Hiding them would leak controls.
+    locals_ = {v.get("Id") for owner in elements.values()
+               if owner.get("Type") in ("Trigger","FunctionDef")
+               for v in owner.findall("Variable[@Type='Variable']")}
     for name, old, new, first, group, visible in [
         ("Dialog", "F4B5BEE7", "72C1FB76", "CB9F19F9", "FF091149", "25A88BC6"),
         ("DialogControl", "6BA3F195", "E37ACA0E", "21F36F40", "0EAACCBD", "3A302059"),
     ]:
         count = 0
+        local_count = 0
         for e in elements.values():
             fn = e.find(f"FunctionDef[@Library='Ntve'][@Id='{old}']")
             if fn is None:
+                continue
+            param = elements[e.find("Parameter").get("Id")]
+            ref = param.find("Variable")
+            if ref is not None and ref.get("Id") in locals_ and not ref.get("Library"):
+                local_count += 1
                 continue
             count += 1
             fn.set("Id", new)
@@ -319,7 +329,9 @@ def retain(root, code):
             + name
             + r"Destroy\(((?:gv_|EventDialogControl|DialogLastCreated)[^;\n]+)\);"
         )
-        if len(re.findall(pat, clean(code), re.MULTILINE)) != count:
+        local_pat = rf"^[ \t]*{name}Destroy\(lv_\w+(?:\[[^;\n]+\])?\);"
+        if (len(re.findall(pat, clean(code), re.MULTILINE)) != count
+                or len(re.findall(local_pat, clean(code), re.MULTILINE)) != local_count):
             raise ValueError(
                 "Mixed or stale destroy calls. Review the map without --retain-ui."
             )
@@ -735,6 +747,8 @@ def expand(
         code, runtime, repaint, visual_report = visual_bindings(
             root, code, runtime, cinema, bool(recipes)
         )
+        from ums_scenario.analysis.ui_factory import worker_images
+        runtime, image_recipes = worker_images(runtime, "\n".join([code, *locals_.values()]))
         transformed = "\n".join([code, runtime, *locals_.values()])
         helpers, owners = vision.emit(recipes, transformed, lifecycle)
         runtime = helpers + runtime
@@ -754,6 +768,7 @@ def expand(
         owners,
         scripts,
         transformed=transformed if expanded else None,
+        image_recipes=image_recipes if expanded else None,
     )
     if films:
         adapter = adapter.replace(CINEMA, film_source(True))

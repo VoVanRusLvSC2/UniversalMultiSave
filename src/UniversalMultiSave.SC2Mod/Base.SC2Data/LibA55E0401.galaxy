@@ -81,12 +81,12 @@ int libA55E0401_gv_ums_decline;
 int libA55E0401_gv_ums_bg;
 trigger libA55E0401_gv_ums_click;
 trigger libA55E0401_gv_ums_leave;
-string[256] libA55E0401_gv_ums_keys;
-timer[256] libA55E0401_gv_ums_timers;
-int[256] libA55E0401_gv_ums_objectives;
-doodad[256] libA55E0401_gv_ums_decor;
-bool[256] libA55E0401_gv_ums_show;
-string[256] libA55E0401_gv_ums_kind;
+string[2048] libA55E0401_gv_ums_keys;
+timer[2048] libA55E0401_gv_ums_timers;
+int[2048] libA55E0401_gv_ums_objectives;
+doodad[2048] libA55E0401_gv_ums_decor;
+bool[2048] libA55E0401_gv_ums_show;
+string[2048] libA55E0401_gv_ums_kind;
 int libA55E0401_gv_ums_reg;
 string[64] libA55E0401_gv_ums_cd;
 int libA55E0401_gv_ums_cdCount;
@@ -135,13 +135,13 @@ int libA55E0401_gv_ums_retries;
 int libA55E0401_gv_ums_unverified;
 int libA55E0401_gv_ums_critical;
 trigger libA55E0401_gv_ums_watch;
-trigger[256] libA55E0401_gv_ums_expiry;
-bool[256] libA55E0401_gv_ums_periodic;
-fixed[256] libA55E0401_gv_ums_period;
-int[256] libA55E0401_gv_ums_clockType;
-bool[256] libA55E0401_gv_ums_armed;
-int[256] libA55E0401_gv_ums_windows;
-bool[256] libA55E0401_gv_ums_ownedGoal;
+trigger[2048] libA55E0401_gv_ums_expiry;
+bool[2048] libA55E0401_gv_ums_periodic;
+fixed[2048] libA55E0401_gv_ums_period;
+int[2048] libA55E0401_gv_ums_clockType;
+bool[2048] libA55E0401_gv_ums_armed;
+int[2048] libA55E0401_gv_ums_windows;
+bool[2048] libA55E0401_gv_ums_ownedGoal;
 int libA55E0401_gv_ums_goalCount;
 int libA55E0401_gv_ums_timerCount;
 int libA55E0401_gv_ums_goalOK;
@@ -157,12 +157,12 @@ int[16][2304] libA55E0401_gv_ums_bits;
 bool[16] libA55E0401_gv_ums_scanned;
 trigger libA55E0401_gv_ums_scan;
 int[16] libA55E0401_gv_ums_fogFill;
-int[256] libA55E0401_gv_ums_widget;
-string[256] libA55E0401_gv_ums_scale;
-string[256] libA55E0401_gv_ums_anim;
-string[256] libA55E0401_gv_ums_tint;
+int[2048] libA55E0401_gv_ums_widget;
+string[2048] libA55E0401_gv_ums_scale;
+string[2048] libA55E0401_gv_ums_anim;
+string[2048] libA55E0401_gv_ums_tint;
 int libA55E0401_gv_ums_decorDone;
-trigger[256] libA55E0401_gv_ums_factoryDialog;
+trigger[2048] libA55E0401_gv_ums_factoryDialog;
 timer libA55E0401_gv_ums_profileTimer;
 string libA55E0401_gv_ums_phaseLabel;
 fixed libA55E0401_gv_ums_phaseStart;
@@ -205,21 +205,21 @@ string[2048] libA55E0401_gv_ums_journal;
 string[4096] libA55E0401_gv_ums_fields;
 int libA55E0401_gv_ums_fieldCount;
 int libA55E0401_gv_ums_trackCount;
-trigger[512] libA55E0401_gv_ums_tracked;
-string[512] libA55E0401_gv_ums_trackKeys;
-int[512] libA55E0401_gv_ums_baseRun;
-int[512] libA55E0401_gv_ums_baseEval;
-int[512] libA55E0401_gv_ums_seenRun;
-int[512] libA55E0401_gv_ums_lastRun;
-bool[512] libA55E0401_gv_ums_savedOn;
-int[512] libA55E0401_gv_ums_savedActive;
-int[512] libA55E0401_gv_ums_savedRun;
+trigger[1024] libA55E0401_gv_ums_tracked;
+string[1024] libA55E0401_gv_ums_trackKeys;
+int[1024] libA55E0401_gv_ums_baseRun;
+int[1024] libA55E0401_gv_ums_baseEval;
+int[1024] libA55E0401_gv_ums_seenRun;
+int[1024] libA55E0401_gv_ums_lastRun;
+bool[1024] libA55E0401_gv_ums_savedOn;
+int[1024] libA55E0401_gv_ums_savedActive;
+int[1024] libA55E0401_gv_ums_savedRun;
 int libA55E0401_gv_ums_triggerMatches;
 int libA55E0401_gv_ums_triggerSeen;
 int libA55E0401_gv_ums_scanIndex;
 int libA55E0401_gv_ums_tickIndex;
 int[16] libA55E0401_gv_ums_money;
-int[256] libA55E0401_gv_ums_goalLast;
+int[2048] libA55E0401_gv_ums_goalLast;
 int libA55E0401_gv_ums_defs;
 int libA55E0401_gv_ums_steps;
 string[257] libA55E0401_gv_ums_defKey;
@@ -506,6 +506,7 @@ void libA55E0401_gf_GuiPackUnit (string lp_key, string lp_s);
 string libA55E0401_gf_GuiUnitField (string lp_key, int lp_part);
 string libA55E0401_gf_GuiRecord (string lp_key);
 int libA55E0401_gf_GuiHash (string lp_s);
+int libA55E0401_gf_GuiPartSum (bank lp_b, int lp_h);
 int libA55E0401_gf_GuiSum ();
 int libA55E0401_gf_GuiUid (unit lp_u);
 unit libA55E0401_gf_GuiRef (int lp_i);
@@ -624,6 +625,7 @@ int libA55E0401_gf_GuiPreview (int lp_stage);
 bool libA55E0401_gf_GuiChoose (int lp_stage);
 void libA55E0401_gf_GuiCommitRoute ();
 void libA55E0401_gf_GuiShareSeats ();
+bool libA55E0401_gf_GuiCopyPart (bank lp_source, bank lp_target, string lp_sec);
 bool libA55E0401_gf_GuiCopy (bank lp_target, string lp_sec);
 bool libA55E0401_gf_GuiCapture (int lp_stage, string lp_title, string lp_description);
 int libA55E0401_gf_GuiDestination (int lp_player, int lp_stage);
@@ -651,6 +653,7 @@ void libA55E0401_gf_GuiClearBrowsers ();
 bool libA55E0401_gf_GuiOnMenu (bool lp_testConds, bool lp_runActions);
 void libA55E0401_gf_GuiFadeIn ();
 bool libA55E0401_gf_GuiRebuild ();
+void libA55E0401_gf_GuiReleaseScratch ();
 void libA55E0401_gf_GuiApply ();
 void libA55E0401_gf_GuiDecide (bool lp_accepted);
 void libA55E0401_gf_GuiVote (int lp_p, bool lp_yes);
@@ -1240,11 +1243,11 @@ void UMSX_Result(bool matched) {
     else { uxSkipped+=1; }
     DataTableSetString(true,"UMS.VisualReport","Visual actions applied  "+IntToString(uxReplayed)+" / "+IntToString(uxN)+"    Skipped  "+IntToString(uxSkipped)+"    Estimated animations  "+IntToString(DataTableGetInt(true,"UMS.AnimEstimated")));
 }
-timer[256] uxTimers;
+timer[2048] uxTimers;
 int uxCount;
-fixed[256] uxPeriod;
-bool[256] uxLoop;
-int[256] uxClock;
+fixed[2048] uxPeriod;
+bool[2048] uxLoop;
+int[2048] uxClock;
 // Find native timer identity only inside this session. Persistent references are field keys.
 int UMSX_TimerIndex(timer t) {
     int i=0;
@@ -1258,7 +1261,7 @@ void UMSX_Start(timer t,fixed duration,bool periodic,int clock) {
     if (t==null) { uxSkipped+=1; return; }
     TimerStart(t,duration,periodic,clock);
     if (uxHeld) { UMSX_SetTimerPause(t,false); }
-    if (i>=256) { uxSkipped+=1; return; }
+    if (i>=2048) { uxSkipped+=1; return; }
     if (i==uxCount) { uxCount+=1; }
     uxTimers[i]=t;
     uxPeriod[i]=duration;
@@ -1290,7 +1293,7 @@ void UMSX_Timer(string key,timer t,bool save) {
             if (i<uxCount) { UMSX_SetTimerPause(t,true); }
             return;
         }
-        if (i>=256) { uxSkipped+=1; return; }
+        if (i>=2048) { uxSkipped+=1; return; }
         if (i==uxCount) { uxCount+=1; }
         uxTimers[i]=t;
         uxPeriod[i]=UMS_LoadReal(key+"Period");
@@ -2242,9 +2245,82 @@ void UMSX_FreeRecovery() {
     }
 }
 // Keep key presence distinct from a saved empty string.
+// Physical files are predeclared for multiplayer, opened on demand.
+// Part zero owns the commit record. Unlisted tail files are never read.
+bank[256] uxParts;
+int uxPage;
+int uxBytes;
+bool uxFull;
+bool UMSX_Full() { return uxFull; }
+bank UMSX_Part(bank root,int page) {
+    int index;
+    if (page==0) { return root; }
+    index=BankPlayer(root)+32*page;
+    if (StringSub(BankName(root),StringLength(BankName(root)),StringLength(BankName(root)))=="B") { index+=16; }
+    if (uxParts[index]==null || BankName(uxParts[index])!=BankName(root)+IntToString(page)) {
+        uxParts[index]=BankLoad(BankName(root)+IntToString(page),BankPlayer(root));
+    }
+    return uxParts[index];
+}
+int UMSX_Pages(bank root,string section) {
+    int n;
+    if (!BankKeyExists(root,section,"Parts")) { return 0; }
+    n=StringToInt(BankValueGetAsString(root,section,"Parts"));
+    if (n<1 || n>7) { return -1; }
+    return n;
+}
+void UMSX_ClearParts(bank root,string section,bool flush) {
+    int n=UMSX_Pages(root,section);
+    bank b;
+    while (n>0) {
+        b=UMSX_Part(root,n);
+        if (BankSectionExists(b,section)) { BankSectionRemove(b,section); }
+        if (flush) { BankSave(b); }
+        n-=1;
+    }
+}
+void UMSX_BeginParts(bank root,string section) {
+    uxPage=0;
+    uxBytes=0;
+    uxFull=false;
+    UMSX_ClearParts(root,section,false);
+}
+bank UMSX_FindPart(bank root,string section,string k) {
+    int n;
+    bank b;
+    if (BankKeyExists(root,section,k)) { return root; }
+    n=UMSX_Pages(root,section);
+    while (n>0) {
+        b=UMSX_Part(root,n);
+        if (BankKeyExists(b,section,k)) { return b; }
+        n-=1;
+    }
+    return root;
+}
+bank UMSX_WritePart(bank root,string section,string k,int size) {
+    bank b;
+    // Catalog and verification fields are readable without opening the payload.
+    if (k=="Check" || k=="count" || k=="emptyWorld" || k=="flights" || k=="Parts") { return root; }
+    if (uxPage>0) {
+        b=UMSX_FindPart(root,section,k);
+        if (BankKeyExists(b,section,k)) { return b; }
+    }
+    b=UMSX_Part(root,uxPage);
+    if (BankKeyCount(b,section)>=10000 || uxBytes+size>450000) {
+        if (uxPage>=7) { uxFull=true; return root; }
+        uxPage+=1;
+        b=UMSX_Part(root,uxPage);
+        if (BankSectionExists(b,section)) { BankSectionRemove(b,section); }
+        BankValueSetFromString(root,section,"Parts",IntToString(uxPage));
+        if (UMSX_Pages(root,section)!=uxPage) { uxFull=true; }
+        uxBytes=0;
+    }
+    uxBytes+=size;
+    return b;
+}
 bool UMSX_BankKeyExists(bank source,string section,string k) {
     if (section=="UMS11_Recovery") { return DataTableValueExists(true,"UMS.ram."+k); }
-    return BankKeyExists(source,section,k);
+    return BankKeyExists(UMSX_FindPart(source,section,k),section,k);
 }
 // Validate the same record count for both storage types.
 int UMSX_BankKeyCount(bank source,string section) {
@@ -2260,12 +2336,12 @@ void UMSX_BankValueSetFromText(bank source,string section,string k,text value) {
         if (UMSX_Reserve(k)) { DataTableSetText(true,"UMS.ram."+k,value); }
         return;
     }
-    BankValueSetFromText(source,section,k,value);
+    BankValueSetFromText(UMSX_WritePart(source,section,k,64),section,k,value);
 }
 // Resolve localized UI, scenario and player names during rollback.
 text UMSX_BankValueGetAsText(bank source,string section,string k) {
     if (section=="UMS11_Recovery") { return DataTableGetText(true,"UMS.ram."+k); }
-    return BankValueGetAsText(source,section,k);
+    return BankValueGetAsText(UMSX_FindPart(source,section,k),section,k);
 }
 // A harvest order can report the depot as its implicit target. Return cargo
 // and instant commands must be reconstructed without passing that engine target.
@@ -3484,6 +3560,7 @@ void libA55E0401_gf_GuiDeleteStage (int lp_stage) {
 
     while ((lv_p < 32)) {
         if (((((lv_p != 16) && libA55E0401_gf_GuiHuman(UMSOpRemainder(lv_p, 16))) && BankSectionExists(libA55E0401_gv_ums_banks[lv_p], libA55E0401_gf_GuiSection(lp_stage))) == true)) {
+            UMSX_ClearParts(libA55E0401_gv_ums_banks[lv_p], libA55E0401_gf_GuiSection(lp_stage), true);
             BankSectionRemove(libA55E0401_gv_ums_banks[lv_p], libA55E0401_gf_GuiSection(lp_stage));
             BankSave(libA55E0401_gv_ums_banks[lv_p]);
         }
@@ -4429,7 +4506,7 @@ void libA55E0401_gf_GuiRegisterTrigger (string lp_key, trigger lp_value) {
 
     lv_i = libA55E0401_gf_GuiTrIndex(lp_key);
     if ((lv_i < 0)) {
-        if ((libA55E0401_gv_ums_trackCount >= 512)) {
+        if ((libA55E0401_gv_ums_trackCount >= 1024)) {
             libA55E0401_gf_GuiFail("Trigger limit reached");
             return ;
         }
@@ -6631,17 +6708,31 @@ string libA55E0401_gf_GuiSection (int lp_n) {
 }
 
 string libA55E0401_gf_GuiGet (string lp_k) {
+    // Variable Declarations
+    bank lv_b;
+
     // Automatic Variable Declarations
+    // Variable Initialization
+
     // Implementation
-    if ((((libA55E0401_gv_ums_src == null) || (UMSX_BankKeyExists(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec, lp_k) == false)) == true)) {
+    if ((libA55E0401_gv_ums_src == null)) {
         return "";
     }
 
     if ((libA55E0401_gv_ums_sec == "UMS11_Recovery")) {
+        if (((UMSX_BankKeyExists(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec, lp_k) == false) == true)) {
+            return "";
+        }
+
         return DataTableGetString(true, ("UMS.ram." + lp_k));
     }
 
-    return BankValueGetAsString(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec, lp_k);
+    lv_b = UMSX_FindPart(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec, lp_k);
+    if (((BankKeyExists(lv_b, libA55E0401_gv_ums_sec, lp_k) == false) == true)) {
+        return "";
+    }
+
+    return BankValueGetAsString(lv_b, libA55E0401_gv_ums_sec, lp_k);
 }
 
 int libA55E0401_gf_GuiInt (string lp_k) {
@@ -6651,7 +6742,12 @@ int libA55E0401_gf_GuiInt (string lp_k) {
 }
 
 void libA55E0401_gf_GuiPut (string lp_k, string lp_v) {
+    // Variable Declarations
+    bank lv_b;
+
     // Automatic Variable Declarations
+    // Variable Initialization
+
     // Implementation
     if ((libA55E0401_gv_ums_writeFailed == true)) {
         return ;
@@ -6661,7 +6757,7 @@ void libA55E0401_gf_GuiPut (string lp_k, string lp_v) {
         lp_v = "";
     }
 
-    if ((libA55E0401_gv_ums_backup == true)) {
+    if (((libA55E0401_gv_ums_backup && (libA55E0401_gv_ums_sec == "UMS11_Recovery")) == true)) {
         if (((UMSX_Reserve(lp_k) == false) == true)) {
             libA55E0401_gv_ums_writeFailed = true;
             libA55E0401_gv_ums_error = ("Recovery index overflow at " + lp_k);
@@ -6678,13 +6774,20 @@ void libA55E0401_gf_GuiPut (string lp_k, string lp_v) {
     }
 
     libA55E0401_gv_ums_payload[libA55E0401_gv_ums_bucket] = (libA55E0401_gv_ums_payload[libA55E0401_gv_ums_bucket] + StringLength(lp_v));
-    BankValueSetFromString(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec, lp_k, lp_v);
-    if (((UMSX_BankKeyExists(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec, lp_k) == false) == true)) {
-        libA55E0401_gv_ums_error = (((("Missing bank key " + lp_k) + " after ") + libA55E0401_gf_GuiNum(UMSX_BankKeyCount(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec))) + " records");
+    lv_b = UMSX_WritePart(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec, lp_k, (StringLength(lp_k) + StringLength(lp_v)));
+    if ((UMSX_Full() == true)) {
+        libA55E0401_gv_ums_writeFailed = true;
+        libA55E0401_gv_ums_error = "All 8 bank parts used";
+        return ;
+    }
+
+    BankValueSetFromString(lv_b, libA55E0401_gv_ums_sec, lp_k, lp_v);
+    if (((BankKeyExists(lv_b, libA55E0401_gv_ums_sec, lp_k) == false) == true)) {
+        libA55E0401_gv_ums_error = (((("Missing bank key " + lp_k) + " after ") + libA55E0401_gf_GuiNum(UMSX_BankKeyCount(lv_b, libA55E0401_gv_ums_sec))) + " records");
         libA55E0401_gv_ums_writeFailed = true;
     }
     else {
-        if ((BankValueGetAsString(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec, lp_k) != lp_v)) {
+        if ((BankValueGetAsString(lv_b, libA55E0401_gv_ums_sec, lp_k) != lp_v)) {
             libA55E0401_gv_ums_error = (((("Bank read-back mismatch at " + lp_k) + " (") + libA55E0401_gf_GuiNum(StringLength(lp_v))) + " characters)");
             libA55E0401_gv_ums_writeFailed = true;
         }
@@ -6831,20 +6934,18 @@ int libA55E0401_gf_GuiHash (string lp_s) {
     return lv_h;
 }
 
-int libA55E0401_gf_GuiSum () {
+int libA55E0401_gf_GuiPartSum (bank lp_b, int lp_h) {
     // Variable Declarations
     int lv_n;
     int lv_total;
-    int lv_h;
     string lv_key;
 
     // Automatic Variable Declarations
     // Variable Initialization
 
     // Implementation
-    lv_n = UMSX_BankKeyCount(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec);
+    lv_n = BankKeyCount(lp_b, libA55E0401_gv_ums_sec);
     lv_total = lv_n;
-    lv_h = libA55E0401_gf_GuiHash(((libA55E0401_gv_ums_map + "_") + libA55E0401_gf_GuiGet("stage")));
     while ((lv_n > 0)) {
         lv_n = (lv_n - 1);
         if ((((lv_n > 0) && (UMSOpRemainder(lv_n, 128) == 0)) == true)) {
@@ -6856,11 +6957,43 @@ int libA55E0401_gf_GuiSum () {
             }
         }
 
-        lv_key = BankKeyName(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec, lv_n);
+        lv_key = BankKeyName(lp_b, libA55E0401_gv_ums_sec, lv_n);
         if (((((lv_key != "Check") && (lv_key != "Ready")) && (StringSub(lv_key, 1, 4) != "Name")) == true)) {
-            lv_h = UMSOpRemainder((lv_h + libA55E0401_gf_GuiHash(((lv_key + ":") + BankValueGetAsString(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec, lv_key)))), 1000000007);
+            lp_h = UMSOpRemainder((lp_h + libA55E0401_gf_GuiHash(((lv_key + ":") + BankValueGetAsString(lp_b, libA55E0401_gv_ums_sec, lv_key)))), 1000000007);
         }
 
+    }
+    return lp_h;
+}
+
+int libA55E0401_gf_GuiSum () {
+    // Variable Declarations
+    int lv_n;
+    int lv_h;
+    bank lv_b;
+
+    // Automatic Variable Declarations
+    // Variable Initialization
+
+    // Implementation
+    lv_n = UMSX_Pages(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec);
+    lv_h = libA55E0401_gf_GuiHash(((libA55E0401_gv_ums_map + "_") + libA55E0401_gf_GuiGet("stage")));
+    if ((lv_n < 0)) {
+        return (0 - 1);
+    }
+
+    while ((lv_n >= 0)) {
+        lv_b = UMSX_Part(libA55E0401_gv_ums_src, lv_n);
+        if ((((BankSectionExists(lv_b, libA55E0401_gv_ums_sec) == false) || (BankKeyCount(lv_b, libA55E0401_gv_ums_sec) == 0)) == true)) {
+            return (0 - 1);
+        }
+
+        if ((lv_n > 0)) {
+            lv_h = libA55E0401_gf_GuiHash(((((libA55E0401_gf_GuiNum(lv_h) + "_") + libA55E0401_gf_GuiNum(lv_n)) + "_") + libA55E0401_gf_GuiNum(BankKeyCount(lv_b, libA55E0401_gv_ums_sec))));
+        }
+
+        lv_h = libA55E0401_gf_GuiPartSum(lv_b, lv_h);
+        lv_n = (lv_n - 1);
     }
     return lv_h;
 }
@@ -10929,8 +11062,13 @@ int libA55E0401_gf_GuiRegister (string lp_kind, string lp_key) {
 
         lv_i = (lv_i + 1);
     }
-    if ((((lv_i >= 256) || (libA55E0401_gf_GuiId(lp_key) == false)) == true)) {
-        libA55E0401_gf_GuiFail("Invalid key or registration limit reached (256)");
+    if (((libA55E0401_gf_GuiId(lp_key) == false) == true)) {
+        libA55E0401_gf_GuiFail(((("Invalid " + lp_kind) + " key ") + lp_key));
+        return (0 - 1);
+    }
+
+    if ((lv_i >= 2048)) {
+        libA55E0401_gf_GuiFail(((("Registry full at " + lp_kind) + " ") + lp_key));
         return (0 - 1);
     }
 
@@ -12054,7 +12192,7 @@ bool libA55E0401_gf_GuiValid (bool lp_verifyChecksum) {
         return false;
     }
 
-    if ((((((libA55E0401_gf_GuiInt("logN") < 0) || (libA55E0401_gf_GuiInt("logN") > 24)) || (libA55E0401_gf_GuiInt("trN") < 0)) || (libA55E0401_gf_GuiInt("trN") > 512)) == true)) {
+    if ((((((libA55E0401_gf_GuiInt("logN") < 0) || (libA55E0401_gf_GuiInt("logN") > 24)) || (libA55E0401_gf_GuiInt("trN") < 0)) || (libA55E0401_gf_GuiInt("trN") > 1024)) == true)) {
         if ((libA55E0401_gv_ums_saving == true)) {
             libA55E0401_gv_ums_error = "Invalid trigger counts";
         }
@@ -12448,7 +12586,7 @@ void libA55E0401_gf_GuiShareSeats () {
     }
 }
 
-bool libA55E0401_gf_GuiCopy (bank lp_target, string lp_sec) {
+bool libA55E0401_gf_GuiCopyPart (bank lp_source, bank lp_target, string lp_sec) {
     // Variable Declarations
     int lv_i;
     int lv_expected;
@@ -12459,7 +12597,7 @@ bool libA55E0401_gf_GuiCopy (bank lp_target, string lp_sec) {
     // Variable Initialization
 
     // Implementation
-    lv_i = UMSX_BankKeyCount(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec);
+    lv_i = UMSX_BankKeyCount(lp_source, libA55E0401_gv_ums_sec);
     lv_expected = lv_i;
     if ((BankSectionExists(lp_target, lp_sec) == true)) {
         BankSectionRemove(lp_target, lp_sec);
@@ -12471,12 +12609,12 @@ bool libA55E0401_gf_GuiCopy (bank lp_target, string lp_sec) {
             Wait(0.0625, c_timeReal);
         }
 
-        lv_k = BankKeyName(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec, lv_i);
+        lv_k = BankKeyName(lp_source, libA55E0401_gv_ums_sec, lv_i);
         if ((StringSub(lv_k, 1, 4) == "Name")) {
-            BankValueSetFromText(lp_target, lp_sec, lv_k, UMSX_BankValueGetAsText(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec, lv_k));
+            BankValueSetFromText(lp_target, lp_sec, lv_k, BankValueGetAsText(lp_source, libA55E0401_gv_ums_sec, lv_k));
         }
         else {
-            lv_value = libA55E0401_gf_GuiGet(lv_k);
+            lv_value = BankValueGetAsString(lp_source, libA55E0401_gv_ums_sec, lv_k);
             BankValueSetFromString(lp_target, lp_sec, lv_k, lv_value);
             if ((((BankKeyExists(lp_target, lp_sec, lv_k) == false) || (BankValueGetAsString(lp_target, lp_sec, lv_k) != lv_value)) == true)) {
                 return false;
@@ -12485,6 +12623,26 @@ bool libA55E0401_gf_GuiCopy (bank lp_target, string lp_sec) {
         }
     }
     return (BankKeyCount(lp_target, lp_sec) == lv_expected);
+}
+
+bool libA55E0401_gf_GuiCopy (bank lp_target, string lp_sec) {
+    // Variable Declarations
+    int lv_n;
+
+    // Automatic Variable Declarations
+    // Variable Initialization
+
+    // Implementation
+    lv_n = UMSX_Pages(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec);
+    UMSX_ClearParts(lp_target, lp_sec, false);
+    while ((lv_n >= 0)) {
+        if (((libA55E0401_gf_GuiCopyPart(UMSX_Part(libA55E0401_gv_ums_src, lv_n), UMSX_Part(lp_target, lv_n), lp_sec) == false) == true)) {
+            return false;
+        }
+
+        lv_n = (lv_n - 1);
+    }
+    return true;
 }
 
 bool libA55E0401_gf_GuiCapture (int lp_stage, string lp_title, string lp_description) {
@@ -12506,7 +12664,11 @@ bool libA55E0401_gf_GuiCapture (int lp_stage, string lp_title, string lp_descrip
     }
 
     libA55E0401_gv_ums_skippedOrders = 0;
-    if ((((libA55E0401_gv_ums_backup == false) && BankSectionExists(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec)) == true)) {
+    if ((libA55E0401_gv_ums_sec != "UMS11_Recovery")) {
+        UMSX_BeginParts(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec);
+    }
+
+    if ((((libA55E0401_gv_ums_sec != "UMS11_Recovery") && BankSectionExists(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec)) == true)) {
         BankSectionRemove(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec);
     }
 
@@ -12616,7 +12778,13 @@ bool libA55E0401_gf_GuiCapture (int lp_stage, string lp_title, string lp_descrip
 
     libA55E0401_gv_ums_bucket = 7;
     if (((libA55E0401_gv_ums_backup == false) == true)) {
-        libA55E0401_gf_GuiPut("Check", libA55E0401_gf_GuiNum(libA55E0401_gf_GuiSum()));
+        lv_i = libA55E0401_gf_GuiSum();
+        if ((((lv_i < 0) || UMSX_Full()) == true)) {
+            libA55E0401_gv_ums_error = "Incomplete bank parts";
+            return false;
+        }
+
+        libA55E0401_gf_GuiPut("Check", libA55E0401_gf_GuiNum(lv_i));
     }
 
     return (((libA55E0401_gv_ums_writeFailed == false) && (libA55E0401_gf_GuiInt("count") == lv_n)) && libA55E0401_gf_GuiValid(false));
@@ -12689,6 +12857,7 @@ bool libA55E0401_gf_GuiPublish (string lp_sec) {
     // Variable Declarations
     int lv_p;
     bank lv_target;
+    int lv_part;
     string lv_expected;
 
     // Automatic Variable Declarations
@@ -12712,6 +12881,15 @@ bool libA55E0401_gf_GuiPublish (string lp_sec) {
     while ((lv_p < c_maxPlayers)) {
         if ((libA55E0401_gv_ums_target[lv_p] > 0)) {
             lv_target = libA55E0401_gv_ums_banks[libA55E0401_gv_ums_target[lv_p]];
+            lv_part = UMSX_Pages(lv_target, lp_sec);
+            if ((lv_part < 0)) {
+                return false;
+            }
+
+            while ((lv_part > 0)) {
+                BankSave(UMSX_Part(lv_target, lv_part));
+                lv_part = (lv_part - 1);
+            }
             BankValueSetFromString(lv_target, lp_sec, "Ready", lv_expected);
             if (((libA55E0401_gf_GuiHeader(lv_target, lp_sec, libA55E0401_gf_GuiInt("stage")) == false) == true)) {
                 return false;
@@ -12785,6 +12963,7 @@ void libA55E0401_gf_GuiClearPersonal (int lp_player) {
             lv_j = (lv_j - 1);
             lv_section = BankSectionName(lv_b, lv_j);
             if ((StringFind(lv_section, libA55E0401_gf_GuiPrefix(), true) == 1)) {
+                UMSX_ClearParts(lv_b, lv_section, true);
                 BankSectionRemove(lv_b, lv_section);
                 lv_changed = true;
             }
@@ -13549,9 +13728,21 @@ bool libA55E0401_gf_GuiRebuild () {
     return true;
 }
 
+void libA55E0401_gf_GuiReleaseScratch () {
+    // Automatic Variable Declarations
+    // Implementation
+    UMSX_FreeRecovery();
+    if ((BankSectionExists(libA55E0401_gv_ums_src, "UMS11_Staging") == true)) {
+        UMSX_ClearParts(libA55E0401_gv_ums_src, "UMS11_Staging", false);
+        BankSectionRemove(libA55E0401_gv_ums_src, "UMS11_Staging");
+    }
+
+}
+
 void libA55E0401_gf_GuiApply () {
     // Variable Declarations
     string lv_selected;
+    string lv_scratch;
     bool lv_ok;
     bool lv_rescued;
 
@@ -13560,6 +13751,7 @@ void libA55E0401_gf_GuiApply () {
 
     // Implementation
     lv_selected = libA55E0401_gv_ums_sec;
+    lv_scratch = "UMS11_Recovery";
     lv_rescued = false;
     libA55E0401_gv_ums_busy = true;
     libA55E0401_gv_ums_loading = true;
@@ -13578,17 +13770,21 @@ void libA55E0401_gf_GuiApply () {
     }
 
     libA55E0401_gf_GuiStep(12, "Preparing recovery snapshot");
-    UMSX_FreeRecovery();
+    libA55E0401_gf_GuiReleaseScratch();
+    if ((UMSX_Pages(libA55E0401_gv_ums_src, lv_selected) > 0)) {
+        lv_scratch = "UMS11_Staging";
+    }
+
     libA55E0401_gv_ums_backup = true;
     libA55E0401_gv_ums_saving = true;
-    libA55E0401_gv_ums_sec = "UMS11_Recovery";
+    libA55E0401_gv_ums_sec = lv_scratch;
     lv_ok = libA55E0401_gf_GuiCapture(libA55E0401_gv_ums_stage, "Recovery", "");
     libA55E0401_gv_ums_backup = false;
     libA55E0401_gv_ums_saving = false;
     libA55E0401_gv_ums_sec = lv_selected;
     libA55E0401_gf_GuiRoster();
     if (((((lv_ok == false) || (libA55E0401_gv_ums_approvedTeam != libA55E0401_gf_GuiTeamMask())) || (libA55E0401_gf_GuiMatch() == false)) == true)) {
-        UMSX_FreeRecovery();
+        libA55E0401_gf_GuiReleaseScratch();
         libA55E0401_gf_GuiFinishScreen();
         libA55E0401_gv_ums_loading = false;
         libA55E0401_gv_ums_busy = false;
@@ -13615,7 +13811,7 @@ void libA55E0401_gf_GuiApply () {
     lv_ok = libA55E0401_gf_GuiRebuild();
     if (((lv_ok == false) == true)) {
         libA55E0401_gv_ums_reverting = true;
-        libA55E0401_gv_ums_sec = "UMS11_Recovery";
+        libA55E0401_gv_ums_sec = lv_scratch;
         libA55E0401_gf_GuiStep(30, "Returning to previous world");
         libA55E0401_gf_GuiRoster();
         if ((libA55E0401_gf_GuiMatch() == true)) {
@@ -13626,7 +13822,7 @@ void libA55E0401_gf_GuiApply () {
         libA55E0401_gv_ums_reverting = false;
     }
 
-    UMSX_FreeRecovery();
+    libA55E0401_gf_GuiReleaseScratch();
     libA55E0401_gv_ums_sec = lv_selected;
     if ((lv_ok == true)) {
         libA55E0401_gf_GuiStep(100, libA55E0401_gf_GuiGet("title"));

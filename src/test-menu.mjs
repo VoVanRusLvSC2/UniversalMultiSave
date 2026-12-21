@@ -132,7 +132,7 @@ const personal=fs.readFileSync("Bank.galaxy","utf8").match(/void ums_clearPerson
  .replace('void ums_clearPersonal(int player)','function ums_clearPersonal(player)')
  .replace(/^    (int|string|bool|bank) /gm,'    let ');
 const writes=[];
-Object.assign(api,{BankSectionRemove:(b,k)=>delete b[k],BankSave:b=>writes.push(b),ums_caption(){},ums_note:91,DialogControlGetSelectedItem:()=>1});
+Object.assign(api,{UMSX_ClearParts(){},BankSectionRemove:(b,k)=>delete b[k],BankSave:b=>writes.push(b),ums_caption(){},ums_note:91,DialogControlGetSelectedItem:()=>1});
 vm.runInNewContext(personal,api);
 api.ums_onMenu(false,true);
 assert.equal(input,'Сохранение');

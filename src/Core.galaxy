@@ -164,12 +164,12 @@ int ums_decline;
 int ums_bg;
 trigger ums_click;
 trigger ums_leave;
-string[256] ums_keys;
-timer[256] ums_timers;
-int[256] ums_objectives;
-doodad[256] ums_decor;
-bool[256] ums_show;
-string[256] ums_kind;
+string[2048] ums_keys;
+timer[2048] ums_timers;
+int[2048] ums_objectives;
+doodad[2048] ums_decor;
+bool[2048] ums_show;
+string[2048] ums_kind;
 int ums_reg;
 string[64] ums_cd;
 int ums_cdCount;
@@ -302,9 +302,12 @@ string ums_prefix() { return "M" + ums_num(StringLength(ums_map)) + "_" + ums_ma
 string ums_section(int n) { return ums_prefix() + ums_num(n); }
 // Read a field from the current bank section.
 string ums_get(string k) {
-    if (ums_src==null || !UMSX_BankKeyExists(ums_src,ums_sec,k)) { return ""; }
-    if (ums_sec=="UMS11_Recovery") { return DataTableGetString(true,"UMS.ram."+k); }
-    return BankValueGetAsString(ums_src,ums_sec,k);
+    bank b;
+    if (ums_src==null) { return ""; }
+    if (ums_sec=="UMS11_Recovery") { if (!UMSX_BankKeyExists(ums_src,ums_sec,k)) { return ""; } return DataTableGetString(true,"UMS.ram."+k); }
+    b=UMSX_FindPart(ums_src,ums_sec,k);
+    if (!BankKeyExists(b,ums_sec,k)) { return ""; }
+    return BankValueGetAsString(b,ums_sec,k);
 }
 // Decode an integer from the current section.
 int ums_int(string k) { return ums_number(ums_get(k)); }
@@ -314,9 +317,10 @@ int[8] ums_payload;
 int ums_bucket;
 // Count string payload separately from storage overhead.
 void ums_put(string k, string v) {
+    bank b;
     if (ums_writeFailed) { return; }
     if (v==null) { v=""; }
-    if (ums_backup) {
+    if (ums_backup && ums_sec=="UMS11_Recovery") {
         if (!UMSX_Reserve(k)) { ums_writeFailed=true; ums_error="Recovery index overflow at "+k; return; }
         DataTableSetString(true,"UMS.ram."+k,v);
         if (!DataTableValueExists(true,"UMS.ram."+k) || DataTableGetString(true,"UMS.ram."+k)!=v) {
@@ -326,12 +330,14 @@ void ums_put(string k, string v) {
         return;
     }
     ums_payload[ums_bucket]+=StringLength(v);
-    BankValueSetFromString(ums_src,ums_sec,k,v);
-    if (!UMSX_BankKeyExists(ums_src,ums_sec,k)) {
-        ums_error="Missing bank key "+k+" after "+ums_num(UMSX_BankKeyCount(ums_src,ums_sec))+" records";
+    b=UMSX_WritePart(ums_src,ums_sec,k,StringLength(k)+StringLength(v));
+    if (UMSX_Full()) { ums_writeFailed=true; ums_error="All 8 bank parts used"; return; }
+    BankValueSetFromString(b,ums_sec,k,v);
+    if (!BankKeyExists(b,ums_sec,k)) {
+        ums_error="Missing bank key "+k+" after "+ums_num(UMSX_BankKeyCount(b,ums_sec))+" records";
         ums_writeFailed=true;
     }
-    else if (BankValueGetAsString(ums_src,ums_sec,k)!=v) {
+    else if (BankValueGetAsString(b,ums_sec,k)!=v) {
         ums_error="Bank read-back mismatch at "+k+" ("+ums_num(StringLength(v))+" characters)";
         ums_writeFailed=true;
     }
@@ -410,10 +416,9 @@ int ums_hash(string s) {
     return h;
 }
 // Combine record hashes independently of bank iteration order.
-int ums_sum() {
-    int n = UMSX_BankKeyCount(ums_src,ums_sec);
+int ums_partSum(bank b,int h) {
+    int n = BankKeyCount(b,ums_sec);
     int total = n;
-    int h = ums_hash(ums_map + "_" + ums_get("stage"));
     string key;
     while (n > 0) {
         n -= 1;
@@ -421,8 +426,22 @@ int ums_sum() {
             if (ums_saving) { Wait(0.0625,c_timeReal); }
             else { ums_step(5+(total-n)*5/total,"Checking snapshot"); }
         }
-        key = BankKeyName(ums_src,ums_sec,n);
-        if (key != "Check" && key != "Ready" && StringSub(key,1,4) != "Name") { h = (h + ums_hash(key + ":" + BankValueGetAsString(ums_src,ums_sec,key))) % 1000000007; }
+        key = BankKeyName(b,ums_sec,n);
+        if (key != "Check" && key != "Ready" && StringSub(key,1,4) != "Name") { h = (h + ums_hash(key + ":" + BankValueGetAsString(b,ums_sec,key))) % 1000000007; }
+    }
+    return h;
+}
+int ums_sum() {
+    int n=UMSX_Pages(ums_src,ums_sec);
+    int h=ums_hash(ums_map+"_"+ums_get("stage"));
+    bank b;
+    if (n<0) { return -1; }
+    while (n>=0) {
+        b=UMSX_Part(ums_src,n);
+        if (!BankSectionExists(b,ums_sec) || BankKeyCount(b,ums_sec)==0) { return -1; }
+        if (n>0) { h=ums_hash(ums_num(h)+"_"+ums_num(n)+"_"+ums_num(BankKeyCount(b,ums_sec))); }
+        h=ums_partSum(b,h);
+        n-=1;
     }
     return h;
 }

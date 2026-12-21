@@ -2,10 +2,66 @@
 <BankList>
     <Bank Name="UMS11UMS0XDemoA" Player="1" />
     <Bank Name="UMS11UMS0XDemoB" Player="1" />
+    <Bank Name="UMS11UMS0XDemoA1" Player="1" />
+    <Bank Name="UMS11UMS0XDemoB1" Player="1" />
+    <Bank Name="UMS11UMS0XDemoA2" Player="1" />
+    <Bank Name="UMS11UMS0XDemoB2" Player="1" />
+    <Bank Name="UMS11UMS0XDemoA3" Player="1" />
+    <Bank Name="UMS11UMS0XDemoB3" Player="1" />
+    <Bank Name="UMS11UMS0XDemoA4" Player="1" />
+    <Bank Name="UMS11UMS0XDemoB4" Player="1" />
+    <Bank Name="UMS11UMS0XDemoA5" Player="1" />
+    <Bank Name="UMS11UMS0XDemoB5" Player="1" />
+    <Bank Name="UMS11UMS0XDemoA6" Player="1" />
+    <Bank Name="UMS11UMS0XDemoB6" Player="1" />
+    <Bank Name="UMS11UMS0XDemoA7" Player="1" />
+    <Bank Name="UMS11UMS0XDemoB7" Player="1" />
     <Bank Name="UMS11UMS0XDemoA" Player="2" />
     <Bank Name="UMS11UMS0XDemoB" Player="2" />
+    <Bank Name="UMS11UMS0XDemoA1" Player="2" />
+    <Bank Name="UMS11UMS0XDemoB1" Player="2" />
+    <Bank Name="UMS11UMS0XDemoA2" Player="2" />
+    <Bank Name="UMS11UMS0XDemoB2" Player="2" />
+    <Bank Name="UMS11UMS0XDemoA3" Player="2" />
+    <Bank Name="UMS11UMS0XDemoB3" Player="2" />
+    <Bank Name="UMS11UMS0XDemoA4" Player="2" />
+    <Bank Name="UMS11UMS0XDemoB4" Player="2" />
+    <Bank Name="UMS11UMS0XDemoA5" Player="2" />
+    <Bank Name="UMS11UMS0XDemoB5" Player="2" />
+    <Bank Name="UMS11UMS0XDemoA6" Player="2" />
+    <Bank Name="UMS11UMS0XDemoB6" Player="2" />
+    <Bank Name="UMS11UMS0XDemoA7" Player="2" />
+    <Bank Name="UMS11UMS0XDemoB7" Player="2" />
     <Bank Name="UMS11UMS0XDemoA" Player="3" />
     <Bank Name="UMS11UMS0XDemoB" Player="3" />
+    <Bank Name="UMS11UMS0XDemoA1" Player="3" />
+    <Bank Name="UMS11UMS0XDemoB1" Player="3" />
+    <Bank Name="UMS11UMS0XDemoA2" Player="3" />
+    <Bank Name="UMS11UMS0XDemoB2" Player="3" />
+    <Bank Name="UMS11UMS0XDemoA3" Player="3" />
+    <Bank Name="UMS11UMS0XDemoB3" Player="3" />
+    <Bank Name="UMS11UMS0XDemoA4" Player="3" />
+    <Bank Name="UMS11UMS0XDemoB4" Player="3" />
+    <Bank Name="UMS11UMS0XDemoA5" Player="3" />
+    <Bank Name="UMS11UMS0XDemoB5" Player="3" />
+    <Bank Name="UMS11UMS0XDemoA6" Player="3" />
+    <Bank Name="UMS11UMS0XDemoB6" Player="3" />
+    <Bank Name="UMS11UMS0XDemoA7" Player="3" />
+    <Bank Name="UMS11UMS0XDemoB7" Player="3" />
     <Bank Name="UMS11UMS0XDemoA" Player="4" />
     <Bank Name="UMS11UMS0XDemoB" Player="4" />
+    <Bank Name="UMS11UMS0XDemoA1" Player="4" />
+    <Bank Name="UMS11UMS0XDemoB1" Player="4" />
+    <Bank Name="UMS11UMS0XDemoA2" Player="4" />
+    <Bank Name="UMS11UMS0XDemoB2" Player="4" />
+    <Bank Name="UMS11UMS0XDemoA3" Player="4" />
+    <Bank Name="UMS11UMS0XDemoB3" Player="4" />
+    <Bank Name="UMS11UMS0XDemoA4" Player="4" />
+    <Bank Name="UMS11UMS0XDemoB4" Player="4" />
+    <Bank Name="UMS11UMS0XDemoA5" Player="4" />
+    <Bank Name="UMS11UMS0XDemoB5" Player="4" />
+    <Bank Name="UMS11UMS0XDemoA6" Player="4" />
+    <Bank Name="UMS11UMS0XDemoB6" Player="4" />
+    <Bank Name="UMS11UMS0XDemoA7" Player="4" />
+    <Bank Name="UMS11UMS0XDemoB7" Player="4" />
 </BankList>

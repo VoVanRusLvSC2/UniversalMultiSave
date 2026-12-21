@@ -196,7 +196,7 @@ assert not set(BANK_NAMES) & set(bank_names('First0X01'))
 banks=ET.fromstring('<BankList><Bank Name="Campaign" Player="4"/></BankList>')
 register_banks(banks,'First_01')
 register_banks(banks,'First_01')
-assert len(banks)==31 and banks[0].get('Name')=='Campaign'
+assert len(banks)==1+16*len(PLAYER_SLOTS) and banks[0].get('Name')=='Campaign'
 assert {(b.get('Name'),int(b.get('Player'))) for b in banks[1:]}=={(n,i) for n in BANK_NAMES for i in PLAYER_SLOTS}
 print('PASS dual bank preloads for all eligible slots')
 
@@ -287,7 +287,7 @@ with TemporaryDirectory() as tmp:
     out=Path(tmp)/'BankOnly.SC2Map'
     expand(src,out,banks_only=True)
     assert (out/'MapScript.galaxy').read_bytes().replace(b'\r\n',b'\n')==(src/'MapScript.galaxy').read_bytes().replace(b'\r\n',b'\n')
-    assert len(ET.parse(out/'Triggers').findall(".//FunctionDef[@Id='7D278C76']"))==8
+    assert len(ET.parse(out/'Triggers').findall(".//FunctionDef[@Id='7D278C76']"))==4*len(BANK_NAMES)
     tree=ET.parse(src/'Triggers')
     trigger=tree.find("Element[@Type='Trigger']")
     for action in trigger.findall('Action')[:-2]: trigger.remove(action)
@@ -295,9 +295,9 @@ with TemporaryDirectory() as tmp:
     fresh=Path(tmp)/'Fresh.SC2Map'
     expand(src,fresh,banks_only=True)
     t=ET.parse(fresh/'Triggers')
-    assert len(t.findall("Element[@Type='FunctionDef'][@Id='AB220000']/FunctionCall"))==8
+    assert len(t.findall("Element[@Type='FunctionDef'][@Id='AB220000']/FunctionCall"))==4*len(BANK_NAMES)
     assert t.find("Element[@Type='CustomScript'][@Id='AB170000']") is None
-    assert len(ET.parse(fresh/'BankList.xml').findall('Bank'))==8
+    assert len(ET.parse(fresh/'BankList.xml').findall('Bank'))==4*len(BANK_NAMES)
     assert 'MapBanks\tUMS_Demo\tUMS11UMS0XDemoA UMS11UMS0XDemoB' in fresh.with_suffix('.tsv').read_text('utf-8-sig')
     script=src/'MapScript.galaxy'
     script.write_text(script.read_text('utf8').replace('"UMS_Demo"','"Other"'),'utf8')
@@ -497,7 +497,7 @@ with TemporaryDirectory() as work:
         root=ET.parse(target/'Triggers')
         assert len(root.findall("Library[@Id='A55E0401']"))==1
         assert len(root.findall("Element/FunctionDef[@Library='A55E0401'][@Id='40E86460']"))==1
-        assert sorted(int(b.get('Player')) for b in ET.parse(target/'BankList.xml').findall('Bank'))==sorted(slots*2)
+        assert sorted(int(b.get('Player')) for b in ET.parse(target/'BankList.xml').findall('Bank'))==sorted(slots*len(BANK_NAMES))
         assert default_id(src) in (target/'MapScript.galaxy').read_text('utf8')
         assert (target/'Base.SC2Data/UI/Layout/UMS.SC2Layout').is_file()
         assert 'UMSResumeGray' in (target/'Base.SC2Data/GameData/LightData.xml').read_text('utf8')
@@ -1180,3 +1180,67 @@ assert ownership(window_uses, {"gv_a"})["gv_a[].lv_w"][1] == "TimerRegistry"
 assert not ownership(window_uses + "Other(gv_a[i].lv_w);", {"gv_a"})
 assert not ownership(window_uses.replace("udWindow[x]", "Other()"), {"gv_a"})
 print("PASS GUI identity, timer window ownership and write-only external bank checks")
+
+from ums_scenario.compiler.custom import action_body, functions as parse_callbacks
+from ums_scenario.fields import generate as generate_fields
+callback = """bool Handler(bool testConds, bool runActions) {
+    const int limit = 6;
+    int i;
+    if (!runActions) {return true;}
+    for(i=0;i<limit;i+=1){Wait(1.0,c_timeGame);}
+    return true;
+}"""
+_, worker_body, _ = action_body(next(iter(parse_callbacks(callback))))
+assert "limit = 6;" in worker_body
+dispatch = "trigger gt_X;\ntrigger[101][41] gv_handlers;\nvoid f(){gv_handlers[1][3]=gt_X;}"
+_, audit = generate_fields(dispatch, [], [], expanded=True)
+assert "Dispatch table membership stays live" in audit
+try:
+    generate_fields(dispatch.replace("=gt_X;", "=Factory();"), [], [], expanded=True)
+except ValueError as exc:
+    assert "1024 trigger" in str(exc)
+else:
+    raise AssertionError("Dynamic handler table incorrectly certified")
+print("PASS constant loop bounds and named dispatch table ownership")
+
+from ums_scenario.compiler.custom import action_body
+from types import SimpleNamespace
+bound = SimpleNamespace(kind="bool", arguments="bool testConds, bool runActions", body='''
+const int limit = playerCount;
+int index;
+if (!runActions) { return true; }
+while (true) {
+    Wait(1.0, c_timeGame);
+    for (index=1; index<=limit; index+=1) { Tick(index); }
+}
+return true;
+''')
+
+from ums_scenario.waits import wait_worker
+_, loop, _ = action_body(bound)
+worker, count, _ = wait_worker("gt_Loop", loop, 1, "const int playerCount=6;", {})
+assert count == 1 and worker.count("playerCount") == 1
+bound.body = bound.body.replace("playerCount", "NextPlayer()")
+try:
+    action_body(bound)
+except ValueError:
+    pass
+else:
+    raise AssertionError("executable precondition initializer moved")
+print("PASS named constant loop bounds and rejected side effects")
+
+from ums_scenario.analysis.ui_factory import worker_images
+recipe = """
+gv_root = DialogLastCreated();
+UMSX_libNtve_gf_CreateDialogItemImage(gv_root, 64, 64, c_anchorCenter, 0, 0, StringToText(""), "icon.dds", c_triggerImageTypeNormal, false, Color(100,100,100), c_triggerBlendModeNormal);
+gv_icon = DialogControlLastCreated();
+DialogControlDestroy(gv_icon);
+"""
+patched, recipes = worker_images(recipe, "int gv_root; int gv_icon;")
+assert recipes["gv_icon"][0] == "gv_root"
+assert "gv_icon=c_invalidDialogControlId;" in patched
+for unsafe in ["DialogDestroy(gv_root);", "gv_icon=Other();", "DialogControlDestroyAll(gv_root);"]:
+    assert worker_images(recipe, unsafe) == (recipe, {})
+dynamic = recipe.replace("64, 64", "RandomInt(1,3), 64")
+assert worker_images(dynamic, "") == (dynamic, {})
+print("PASS literal image rebind excludes destroyed parents, reassignment, dynamic arguments")

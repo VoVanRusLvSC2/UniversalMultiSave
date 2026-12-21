@@ -1472,6 +1472,106 @@
                     </Frame>
                 </Frame>
             </Frame>
+            <Frame type="Image" name="Halo0">
+                <Anchor side="Left" relative="$parent" pos="Min" offset="0" />
+                <Anchor side="Right" relative="$parent" pos="Max" offset="0" />
+                <Anchor side="Top" relative="$parent" pos="Mid" offset="-13" />
+                <Height val="26" />
+                <Texture val="Assets/Textures/White.dds" />
+                <Alpha val="0" />
+                <AcceptsMouse val="false" />
+                <Animation name="Breathe">
+                    <Event event="OnShown" action="Reset" />
+                    <Event event="OnShown" action="Play" />
+                    <Controller type="Fade" end="Loop">
+                        <Key type="Curve" time="0" value="3" />
+                        <Key type="Curve" time="0.48" value="8" />
+                        <Key type="Curve" time="0.92" value="17" />
+                        <Key type="Curve" time="1.48" value="8" />
+                        <Key type="Curve" time="1.95" value="3" />
+                    </Controller>
+                </Animation>
+            </Frame>
+            <Frame type="Image" name="Halo1">
+                <Anchor side="Left" relative="$parent" pos="Min" offset="0" />
+                <Anchor side="Right" relative="$parent" pos="Max" offset="0" />
+                <Anchor side="Top" relative="$parent" pos="Mid" offset="-9" />
+                <Height val="18" />
+                <Texture val="Assets/Textures/White.dds" />
+                <Alpha val="0" />
+                <AcceptsMouse val="false" />
+                <Animation name="Breathe">
+                    <Event event="OnShown" action="Reset" />
+                    <Event event="OnShown" action="Play" />
+                    <Controller type="Fade" end="Loop">
+                        <Key type="Curve" time="0" value="4" />
+                        <Key type="Curve" time="0.48" value="12" />
+                        <Key type="Curve" time="0.92" value="24" />
+                        <Key type="Curve" time="1.48" value="12" />
+                        <Key type="Curve" time="1.95" value="4" />
+                    </Controller>
+                </Animation>
+            </Frame>
+            <Frame type="Image" name="Halo2">
+                <Anchor side="Left" relative="$parent" pos="Min" offset="0" />
+                <Anchor side="Right" relative="$parent" pos="Max" offset="0" />
+                <Anchor side="Top" relative="$parent" pos="Mid" offset="-5" />
+                <Height val="10" />
+                <Texture val="Assets/Textures/White.dds" />
+                <Alpha val="0" />
+                <AcceptsMouse val="false" />
+                <Animation name="Breathe">
+                    <Event event="OnShown" action="Reset" />
+                    <Event event="OnShown" action="Play" />
+                    <Controller type="Fade" end="Loop">
+                        <Key type="Curve" time="0" value="6" />
+                        <Key type="Curve" time="0.48" value="16" />
+                        <Key type="Curve" time="0.92" value="32" />
+                        <Key type="Curve" time="1.48" value="16" />
+                        <Key type="Curve" time="1.95" value="6" />
+                    </Controller>
+                </Animation>
+            </Frame>
+            <Frame type="Image" name="Halo3">
+                <Anchor side="Left" relative="$parent" pos="Min" offset="0" />
+                <Anchor side="Right" relative="$parent" pos="Max" offset="0" />
+                <Anchor side="Top" relative="$parent" pos="Mid" offset="-2" />
+                <Height val="4" />
+                <Texture val="Assets/Textures/White.dds" />
+                <Alpha val="0" />
+                <AcceptsMouse val="false" />
+                <Animation name="Breathe">
+                    <Event event="OnShown" action="Reset" />
+                    <Event event="OnShown" action="Play" />
+                    <Controller type="Fade" end="Loop">
+                        <Key type="Curve" time="0" value="10" />
+                        <Key type="Curve" time="0.48" value="26" />
+                        <Key type="Curve" time="0.92" value="52" />
+                        <Key type="Curve" time="1.48" value="26" />
+                        <Key type="Curve" time="1.95" value="10" />
+                    </Controller>
+                </Animation>
+            </Frame>
+            <Frame type="Image" name="Halo4">
+                <Anchor side="Left" relative="$parent" pos="Min" offset="0" />
+                <Anchor side="Right" relative="$parent" pos="Max" offset="0" />
+                <Anchor side="Top" relative="$parent" pos="Mid" offset="-1" />
+                <Height val="2" />
+                <Texture val="Assets/Textures/White.dds" />
+                <Alpha val="0" />
+                <AcceptsMouse val="false" />
+                <Animation name="Breathe">
+                    <Event event="OnShown" action="Reset" />
+                    <Event event="OnShown" action="Play" />
+                    <Controller type="Fade" end="Loop">
+                        <Key type="Curve" time="0" value="15" />
+                        <Key type="Curve" time="0.48" value="37" />
+                        <Key type="Curve" time="0.92" value="75" />
+                        <Key type="Curve" time="1.48" value="37" />
+                        <Key type="Curve" time="1.95" value="15" />
+                    </Controller>
+                </Animation>
+            </Frame>
         </Frame>
         <Frame type="Image" name="Gleam">
             <Anchor side="Left" relative="$parent" pos="Min" offset="80" />

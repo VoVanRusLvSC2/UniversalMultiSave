@@ -1,4 +1,11 @@
-# Universal Multi Save 0.38
+# Universal Multi Save 0.39
+
+Rebuild from the editable project for 0.39. Each player preloads A and B
+and seven optional parts per side. Keep all files with the same prefix
+together. The primary file stores the manifest and commit marker.
+A large snapshot can use up to eight files per side. Physical storage
+and multiplayer preload limits still apply. Avoid opening a multipart
+save with an older runtime.
 
 ## 01. Standalone checkpoints
 One GUI action opens the prepared banks for the active human players.
@@ -129,7 +136,7 @@ UMS restores accessible orders. Private AI plans stay with the map.
 Use typed values for camera information, filters, colors, sound links, orders and commands.
 Keep live windows, markers and pings valid. The adapter skips known destruction sites.
 UMS_SetRandomSeed and UMS_RandomStreamInt isolate repeatable random draws.
-Limits are 512 triggers, 256 sequences, 4096 steps and 512 active instances.
+Limits are 1024 triggers, 256 sequences, 4096 steps and 512 active instances.
 There are 4096 managed values and 64 scenes.
 The report shows observed conflicts. Unknown scripts may still run.
 
@@ -157,7 +164,7 @@ The prepared map writes its own checkpoint data. It leaves external bank files a
 
 ## 12. Test
 UMS 0.34 restores playable bounds, individual pauses and the mission clock.
-UMS 0.38 reads format 11 only. Keep the earlier files as backups.
+UMS 0.39 reads format 11 only. Keep the earlier files as backups.
 Expanded selects Extended. Use UMS_SetRestoreMode(0) after binding for Safe.
 Use Verify to compare buildings, abilities, behaviors, orders and timers.
 Details counts saved string characters, excluding XML and localized text.

@@ -156,6 +156,21 @@ def shimmer(parent,first,count):
         for time,value in [(0,0),(t,0),(t+.14,22),(t+.23,62),(t+.35,26),(t+.54,0),(1.95,0)]:
             E(controller,'Key',type='Curve',time=str(round(time,3)),value=str(value))
 shimmer(fill,0,16)
+# Soft luminous ribbon, clipped to the actual fill, retaining the race tint.
+for i,(height,peak) in enumerate([(26,17),(18,24),(10,32),(4,52),(2,75)]):
+    halo=E(fill,'Frame',type='Image',name=f'Halo{i}')
+    for side,pos in [('Left','Min'),('Right','Max'),('Top','Mid')]:
+        E(halo,'Anchor',side=side,relative='$parent',pos=pos,offset=str(-height//2 if side=='Top' else 0))
+    prop(halo,'Height',height)
+    prop(halo,'Texture','Assets/Textures/White.dds')
+    prop(halo,'Alpha',0)
+    prop(halo,'AcceptsMouse','false')
+    anim=E(halo,'Animation',name='Breathe')
+    for action in ('Reset','Play'):
+        E(anim,'Event',event='OnShown',action=action)
+    controller=E(anim,'Controller',type='Fade',end='Loop')
+    for t,a in [(0,peak//5),(.48,peak//2),(.92,peak),(1.48,peak//2),(1.95,peak//5)]:
+        E(controller,'Key',type='Curve',time=str(t),value=str(a))
 prop(solid('Gleam',(80,167,960,5),'255,255,255'),'Alpha',48)
 prop(solid('Shadow',(80,191,960,8),'0,0,0'),'Alpha',66)
 for i in range(1,20):

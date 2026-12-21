@@ -288,11 +288,11 @@ void UMSX_Result(bool matched) {
     DataTableSetString(true,"UMS.VisualReport","Visual actions applied  "+IntToString(uxReplayed)+" / "+IntToString(uxN)+"    Skipped  "+IntToString(uxSkipped)+"    Estimated animations  "+IntToString(DataTableGetInt(true,"UMS.AnimEstimated")));
 }
 
-timer[256] uxTimers;
+timer[2048] uxTimers;
 int uxCount;
-fixed[256] uxPeriod;
-bool[256] uxLoop;
-int[256] uxClock;
+fixed[2048] uxPeriod;
+bool[2048] uxLoop;
+int[2048] uxClock;
 // Find native timer identity only inside this session. Persistent references are field keys.
 int UMSX_TimerIndex(timer t) {
     int i=0;
@@ -306,7 +306,7 @@ void UMSX_Start(timer t,fixed duration,bool periodic,int clock) {
     if (t==null) { uxSkipped+=1; return; }
     TimerStart(t,duration,periodic,clock);
     if (uxHeld) { UMSX_SetTimerPause(t,false); }
-    if (i>=256) { uxSkipped+=1; return; }
+    if (i>=2048) { uxSkipped+=1; return; }
     if (i==uxCount) { uxCount+=1; }
     uxTimers[i]=t;
     uxPeriod[i]=duration;
@@ -338,7 +338,7 @@ void UMSX_Timer(string key,timer t,bool save) {
             if (i<uxCount) { UMSX_SetTimerPause(t,true); }
             return;
         }
-        if (i>=256) { uxSkipped+=1; return; }
+        if (i>=2048) { uxSkipped+=1; return; }
         if (i==uxCount) { uxCount+=1; }
         uxTimers[i]=t;
         uxPeriod[i]=UMS_LoadReal(key+"Period");
@@ -1305,9 +1305,82 @@ void UMSX_FreeRecovery() {
     }
 }
 // Keep key presence distinct from a saved empty string.
+// Physical files are predeclared for multiplayer, opened on demand.
+// Part zero owns the commit record. Unlisted tail files are never read.
+bank[256] uxParts;
+int uxPage;
+int uxBytes;
+bool uxFull;
+bool UMSX_Full() { return uxFull; }
+bank UMSX_Part(bank root,int page) {
+    int index;
+    if (page==0) { return root; }
+    index=BankPlayer(root)+32*page;
+    if (StringSub(BankName(root),StringLength(BankName(root)),StringLength(BankName(root)))=="B") { index+=16; }
+    if (uxParts[index]==null || BankName(uxParts[index])!=BankName(root)+IntToString(page)) {
+        uxParts[index]=BankLoad(BankName(root)+IntToString(page),BankPlayer(root));
+    }
+    return uxParts[index];
+}
+int UMSX_Pages(bank root,string section) {
+    int n;
+    if (!BankKeyExists(root,section,"Parts")) { return 0; }
+    n=StringToInt(BankValueGetAsString(root,section,"Parts"));
+    if (n<1 || n>7) { return -1; }
+    return n;
+}
+void UMSX_ClearParts(bank root,string section,bool flush) {
+    int n=UMSX_Pages(root,section);
+    bank b;
+    while (n>0) {
+        b=UMSX_Part(root,n);
+        if (BankSectionExists(b,section)) { BankSectionRemove(b,section); }
+        if (flush) { BankSave(b); }
+        n-=1;
+    }
+}
+void UMSX_BeginParts(bank root,string section) {
+    uxPage=0;
+    uxBytes=0;
+    uxFull=false;
+    UMSX_ClearParts(root,section,false);
+}
+bank UMSX_FindPart(bank root,string section,string k) {
+    int n;
+    bank b;
+    if (BankKeyExists(root,section,k)) { return root; }
+    n=UMSX_Pages(root,section);
+    while (n>0) {
+        b=UMSX_Part(root,n);
+        if (BankKeyExists(b,section,k)) { return b; }
+        n-=1;
+    }
+    return root;
+}
+bank UMSX_WritePart(bank root,string section,string k,int size) {
+    bank b;
+    // Catalog and verification fields are readable without opening the payload.
+    if (k=="Check" || k=="count" || k=="emptyWorld" || k=="flights" || k=="Parts") { return root; }
+    if (uxPage>0) {
+        b=UMSX_FindPart(root,section,k);
+        if (BankKeyExists(b,section,k)) { return b; }
+    }
+    b=UMSX_Part(root,uxPage);
+    if (BankKeyCount(b,section)>=10000 || uxBytes+size>450000) {
+        if (uxPage>=7) { uxFull=true; return root; }
+        uxPage+=1;
+        b=UMSX_Part(root,uxPage);
+        if (BankSectionExists(b,section)) { BankSectionRemove(b,section); }
+        BankValueSetFromString(root,section,"Parts",IntToString(uxPage));
+        if (UMSX_Pages(root,section)!=uxPage) { uxFull=true; }
+        uxBytes=0;
+    }
+    uxBytes+=size;
+    return b;
+}
 bool UMSX_BankKeyExists(bank source,string section,string k) {
     if (section=="UMS11_Recovery") { return DataTableValueExists(true,"UMS.ram."+k); }
-    return BankKeyExists(source,section,k);
+    return BankKeyExists(UMSX_FindPart(source,section,k),section,k);
 }
 // Validate the same record count for both storage types.
 int UMSX_BankKeyCount(bank source,string section) {
@@ -1323,12 +1396,12 @@ void UMSX_BankValueSetFromText(bank source,string section,string k,text value) {
         if (UMSX_Reserve(k)) { DataTableSetText(true,"UMS.ram."+k,value); }
         return;
     }
-    BankValueSetFromText(source,section,k,value);
+    BankValueSetFromText(UMSX_WritePart(source,section,k,64),section,k,value);
 }
 // Resolve localized UI, scenario and player names during rollback.
 text UMSX_BankValueGetAsText(bank source,string section,string k) {
     if (section=="UMS11_Recovery") { return DataTableGetText(true,"UMS.ram."+k); }
-    return BankValueGetAsText(source,section,k);
+    return BankValueGetAsText(UMSX_FindPart(source,section,k),section,k);
 }
 
 // A harvest order can report the depot as its implicit target. Return cargo

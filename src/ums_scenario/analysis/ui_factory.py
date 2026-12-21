@@ -121,3 +121,47 @@ def image_builders(source):
             + f"\n    {dialog}=DialogLastCreated();\n    {control}=DialogControlLastCreated();\n"
         )
     return {path: items[0] for path, items in candidates.items() if len(items) == 1}
+
+
+def worker_images(runtime, other):
+    """Match literal image creation paired with a direct worker-owned destroy."""
+    masked = clean(runtime)
+    all_code = masked + "\n" + clean(other)
+    if re.search(r"\bDialog(?:Control)?DestroyAll\s*\(", all_code):
+        return runtime, {}
+    recipes = {}
+    patches = []
+    pattern = (r"(?m)^[ \t]*((?:UMSX_)?libNtve_gf_CreateDialogItemImage\(([^\n;]*)\));\s*"
+               r"(gv_\w+)\s*=\s*DialogControlLastCreated\(\);")
+    for m in re.finditer(pattern, runtime):
+        if not masked.startswith(("UMSX_", "libNtve_"), m.start(1)):
+            continue
+        args = arguments(m[2])
+        field = m[3]
+        if len(args) != 12 or not re.fullmatch(r"gv_\w+", args[0]):
+            continue
+        parent = args[0]
+        if not all(LITERAL.fullmatch(a) or re.fullmatch(
+                r'StringToText\(""\)|Color\([\d., ]+\)', a) for a in args[1:]):
+            continue
+        if not re.fullmatch(r'"[^"]+"', args[7]):
+            continue
+        destroy = rf"\bDialogControlDestroy\(\s*{field}\s*\);"
+        hits = list(re.finditer(destroy, masked))
+        if not hits or len(hits) != len(re.findall(destroy, all_code)):
+            continue
+        if re.search(rf"\bDialog(?:Control)?Destroy\(\s*{parent}\s*\)", all_code):
+            continue
+        def writes(name, factory_name, invalid):
+            values = re.findall(rf"\b{name}\s*=(?!=)\s*([^;]+);", all_code)
+            return [v.strip() for v in values if v.strip() != invalid] == [factory_name+"()"]
+        if not writes(field,"DialogControlLastCreated","c_invalidDialogControlId"):
+            continue
+        if not writes(parent,"DialogLastCreated","c_invalidDialogId"):
+            continue
+        recipes[field] = (parent, m[1])
+        for hit in hits:
+            patches.append((hit.start(), hit.end(), field))
+    for a,b,field in sorted(patches, reverse=True):
+        runtime = runtime[:a] + "{ " + runtime[a:b] + f" {field}=c_invalidDialogControlId; }}" + runtime[b:]
+    return runtime, recipes

@@ -28,12 +28,19 @@ def action_body(fn):
         """Hoist declarations only, keeping each executable initializer at entry."""
         while items:
             match = re.fullmatch(r"(\w+)\s+(\w+)\s*(?:=\s*(.+))?;", items[0].header)
+            if not match:
+                # A literal or bare scalar loop bound can occupy a typed frame slot. Never
+                # move an executable constant initializer across the guard.
+                match = re.fullmatch(
+                    r"const\s+(int|fixed|bool)\s+(\w+)\s*=\s*([A-Za-z_]\w*|-?\d+(?:\.\d+)?);",
+                    items[0].header,
+                )
             if not match or match[1] == "return":
                 break
             if (
                 before_guard
                 and match[3]
-                and not re.fullmatch(r"(?:true|false|null|-?\d+(?:\.\d+)?)", match[3])
+                and not re.fullmatch(r"(?:[A-Za-z_]\w*|-?\d+(?:\.\d+)?)", match[3])
             ):
                 raise ValueError("side effects before the action guard")
             items.pop(0)

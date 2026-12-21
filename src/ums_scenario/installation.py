@@ -39,17 +39,23 @@ def expose_script(folder):
         raise ValueError(
             "The script initializer can suspend. Move delayed actions to a map event."
         )
-    if re.search(
-        r"\b(?:umsSourceInit|InitCustomScript|InitTriggers|InitLibs|InitGlobals|InitVariables|InitBanks)\b",
-        mask,
-    ):
-        raise ValueError(
-            "A script symbol collides with editor initialization. Keep its original trigger XML."
-        )
+    reserved = {"InitCustomScript","InitTriggers","InitLibs","InitGlobals","InitVariables","InitBanks"}
+    names = {t.text for t in tokens(text)}
+    renames = {"InitMap": "umsSourceInit"}
+    for symbol in sorted(reserved & names):
+        definitions = [fn for fn in functions(text) if fn.name == symbol]
+        if (len(definitions)!=1 or definitions[0].kind!="void"
+                or definitions[0].arguments.strip() or '"'+symbol+'"' in names):
+            raise ValueError(f"Ambiguous editor initializer {symbol}")
+        renames[symbol] = "umsSource" + symbol
+    if names.intersection(renames.values()):
+        raise ValueError("A script symbol collides with editor initialization.")
     init = initializers[0]
     calls = list(re.finditer(r"\blibNtve_InitLib\s*\(\s*\)\s*;", mask))
     edits = []
     if calls:
+        if "InitLibs" in renames and re.match(r"\s*InitLibs\s*\(\s*\)\s*;", mask[init.body_start:init.body_end]):
+            init = next(fn for fn in functions(text) if fn.name == "InitLibs")
         if (
             len(calls) != 1
             or not init.body_start <= calls[0].start() < init.body_end
@@ -65,8 +71,8 @@ def expose_script(folder):
         if "include" in mask[m.start() : m.end()].lower():
             edits.append((m.start(), m.end(), ""))
     for token in tokens(text):
-        if token.text == "InitMap":
-            edits.append((token.start, token.end, "umsSourceInit"))
+        if token.text in renames:
+            edits.append((token.start, token.end, renames[token.text]))
     for a, b, fragment in sorted(edits, reverse=True):
         text = text[:a] + fragment + text[b:]
     local = folder / "Base.SC2Data/UMSMapSource.galaxy"
@@ -137,7 +143,9 @@ def add_start(folder, map_id, title):
         )
     ):
         raise ValueError("Save the map with editable triggers in the SC2 Editor first.")
-    if not xml.exists():
+    document = ET.parse(xml).getroot() if xml.exists() else None
+    if document is None or (document.tag=="TriggerData" and not len(document)
+                            and not document.attrib and not (document.text or "").strip()):
         expose_script(folder)
     root = ET.parse(
         xml, parser=ET.XMLParser(target=ET.TreeBuilder(insert_comments=True))

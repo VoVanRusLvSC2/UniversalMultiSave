@@ -1,20 +1,20 @@
 // Scenario flags use separate namespaces. Native trigger counters are read-only.
 int ums_trackCount;
-trigger[512] ums_tracked;
-string[512] ums_trackKeys;
-int[512] ums_baseRun;
-int[512] ums_baseEval;
-int[512] ums_seenRun;
-int[512] ums_lastRun;
-bool[512] ums_savedOn;
-int[512] ums_savedActive;
-int[512] ums_savedRun;
+trigger[1024] ums_tracked;
+string[1024] ums_trackKeys;
+int[1024] ums_baseRun;
+int[1024] ums_baseEval;
+int[1024] ums_seenRun;
+int[1024] ums_lastRun;
+bool[1024] ums_savedOn;
+int[1024] ums_savedActive;
+int[1024] ums_savedRun;
 int ums_triggerMatches;
 int ums_triggerSeen;
 int ums_scanIndex;
 int ums_tickIndex;
 int[16] ums_money;
-int[256] ums_goalLast;
+int[2048] ums_goalLast;
 // Write private integer state without colliding with user keys.
 void ums_setNumber(string key,int value) {
     string k=ums_field(key,true);
@@ -131,7 +131,7 @@ void UMS_RegisterTrigger(string key,trigger value) {
     if (value==null || !ums_id(key)) { return; }
     i=ums_trIndex(key);
     if (i<0) {
-        if (ums_trackCount>=512) { ums_fail("Trigger limit reached"); return; }
+        if (ums_trackCount>=1024) { ums_fail("Trigger limit reached"); return; }
         i=ums_trackCount;
         ums_trackCount+=1;
     }

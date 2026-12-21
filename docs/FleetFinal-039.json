@@ -1,0 +1,74 @@
+{
+  "backend": "windowed",
+  "source": "36b9016004a9cc3b8a7d9d8d382f7d9dfa800c3f383468ea50e7375e52c8be45",
+  "status": "completed",
+  "sections": [
+    "Final",
+    "Boot",
+    "Saved",
+    "Progress",
+    "Before",
+    "Restored"
+  ],
+  "seconds": 105.33,
+  "probe": {
+    "Final": {
+      "mission": "11",
+      "error": "",
+      "stage": "1"
+    },
+    "Boot": {
+      "mission": "3",
+      "error": "",
+      "stage": "0"
+    },
+    "Saved": {
+      "mission": "8",
+      "error": "",
+      "stage": "1"
+    },
+    "Progress": {
+      "pct": "100",
+      "phase": "Probe"
+    },
+    "Before": {
+      "mission": "8",
+      "error": "",
+      "stage": "0"
+    },
+    "Restored": {
+      "mission": "8",
+      "error": "",
+      "stage": "1"
+    }
+  },
+  "snapshot": {
+    "stage": 1,
+    "mission": "8",
+    "objects": "168",
+    "total": 31638,
+    "parts": [
+      {
+        "file": "UMS11TmpFleetFinalWarshipsA.SC2Bank",
+        "keys": 10004,
+        "bytes": 981944
+      },
+      {
+        "file": "UMS11TmpFleetFinalWarshipsA1.SC2Bank",
+        "keys": 10000,
+        "bytes": 988168
+      },
+      {
+        "file": "UMS11TmpFleetFinalWarshipsA2.SC2Bank",
+        "keys": 10000,
+        "bytes": 950016
+      },
+      {
+        "file": "UMS11TmpFleetFinalWarshipsA3.SC2Bank",
+        "keys": 1634,
+        "bytes": 193199
+      }
+    ],
+    "check_on_disk": "551339400"
+  }
+}

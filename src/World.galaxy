@@ -6,7 +6,8 @@ int ums_register(string kind, string key) {
         if (ums_kind[i] == kind && ums_keys[i] == key) { return i; }
         i += 1;
     }
-    if (i >= 256 || !ums_id(key)) { ums_fail("Invalid key or registration limit reached (256)"); return -1; }
+    if (!ums_id(key)) { ums_fail("Invalid "+kind+" key "+key); return -1; }
+    if (i>=2048) { ums_fail("Registry full at "+kind+" "+key); return -1; }
     ums_widget[i]=0;
     ums_factoryDialog[i]=null;
     ums_kind[i] = kind;
