@@ -13,7 +13,7 @@ All eight inputs built. Counts in the first two columns are literal call sites i
 | STAR CRAFT: Roleplaying | 3153 | 514 | 76 |
 | Unitazophobia | 388 | 195 | 17 |
 | Probes vs Zealot 2 | 48 | 436 | 12 |
-| Mercs: Episode 3 | 645 | 447 | 92 |
+| Mercs: Episode 3 | 645 | 447 | 91 |
 | Ice Baneling Escape 2 | 247 | 385 | 39 |
 | StarCraft Fortress | 33 | 124 | 27 |
 | Fallen World: Last Stand | 42 | 135 | 4 |
@@ -28,6 +28,20 @@ A scripted probe requests a save at mission second 8, loads slot 1 five game sec
 | --- | ---: | ---: | --- | ---: |
 | Probes vs Zealot 2 | 1023 | 7986 | 8 / 8 / 11 | 132.41 s |
 | Ice Baneling Escape 2 | 394 | 1925 | 8 / 8 / 11 | 82.32 s |
+| Mercs: Episode 3 | 64 | 2300 | 8 / 8 / 11 | 80.35 s |
+| Fallen World: Last Stand | 60 | 8896 | 8 / 8 / 11 | 749.16 s |
+
+### Other outcomes
+
+- Unitazophobia previously refused the opening save during a player sound wait. The second probe wrote 11,456 keys across two files for 385 objects and restored slot 1. The mission clock stayed paused at 0.0625 s during player readiness. Later progression is unverified.
+- Ultimate Boss Battles uses MapInfo 34. Slot detection succeeded, but the editor export gate only preserves this version and refused to package the playable probe.
+- The first STAR CRAFT: Roleplaying probe reached the eight-file limit. The new implementation has a 32-file ceiling per generation. The ten-file offline simulation verifies 91,000 records. It does not measure SC2 disk or network limits.
+- Mercs initially refused a synchronous child during startup and then an intro music wait. The third probe passed after binding the child handle at entry and preserving the start and end offsets of the sound wait.
+- Fallen World saved slot 1. Two attempts timed out before a third completed with a longer observation window. Performance remains an open issue. The original script on line 10383 uses a group lookup as the argument to a region check. The in-game null unit errors require a baseline comparison before attributing them to the map or the adapter.
+
+## Automated checks
+
+The 0.40 candidate passed 153 offline checks, native mod save/reopen, editor XML-to-Galaxy compilation and Windows wizard smoke testing. The live probes cover several iterations of the candidate. A final transport section alone does not count as a successful rollback. Use the optional `--verify-opening` switch with `tools/game_probe.py` for the slot-1 opening protocol, then validate the physical bank with `tools/check_parts.py`.
 
 ## Earlier coverage
 
