@@ -60,3 +60,31 @@ for width,height in [(1280,720),(1920,1080),(2560,1440),(3440,1440)]:
     scale=height/1080
     assert 1280*scale<=width and 828*scale<=height
 print('PASS logical header/footer bounds and 1080-unit viewport model, four sizes')
+
+# Every pulse is constrained by its own half of the resized native fill.
+loading = frames['Loading']
+meter = loading.find("Frame[@name='Fill']")
+assert meter.find("LayerColor").get("val") == "##StandardBorder"
+assert meter.find("Height").get("val") == "32"
+assert loading.find("Frame[@name='Gleam']/Width").get("val") == "960"
+assert len([n for n in loading.findall("Frame") if n.get("name").startswith("Tick")]) == 19
+
+def check_halves(frame):
+    children = frame.findall("Frame")
+    if not children:
+        fade = frame.find("Animation/Controller")
+        assert fade.attrib == {"type": "Fade", "end": "Loop"}
+        keys = [(float(k.get('time')),int(k.get('value'))) for k in fade.findall("Key")]
+        assert keys == sorted(keys) and keys[0] == (0,0) and keys[-1] == (1.95,0)
+        return [max(keys,key=lambda k:k[1])[0]]
+    assert len(children)==2
+    peaks=[]
+    for child, bounds in zip(children,[("Min","Mid"),("Mid","Max")]):
+        assert tuple(child.find(f"Anchor[@side='{s}']").get("pos") for s in ("Left","Right")) == bounds
+        assert child.find("AcceptsMouse").get("val") == "false"
+        peaks.extend(check_halves(child))
+    return peaks
+
+peaks = check_halves(meter)
+assert len(peaks)==16 and peaks == sorted(set(peaks))
+print("PASS race-tinted 960 x 32 meter and 16 ordered highlight phases")

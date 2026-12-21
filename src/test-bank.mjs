@@ -1,4 +1,4 @@
-// Exercise format 10 unit records using the actual Galaxy readers.
+// Exercise format 11 unit records using the actual Galaxy readers.
 import fs from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
@@ -29,8 +29,8 @@ const filename=core.match(/^string ums_bankFile\([^]*?^}/m)[0]
  .replace('string ums_bankFile(string mapId,string suffix)','function ums_bankFile(mapId,suffix)')
  .replace(/^    (int|string) /gm,'    let ');
 vm.runInNewContext(filename,api);
-assert.equal(api.ums_bankFile('KSP3_71_E22','A'),'UMS01KSP30X710XE22A');
-assert.equal(api.ums_bankFile('KSP3_71_E22','B'),'UMS01KSP30X710XE22B');
+assert.equal(api.ums_bankFile('KSP3_71_E22','A'),'UMS11KSP30X710XE22A');
+assert.equal(api.ums_bankFile('KSP3_71_E22','B'),'UMS11KSP30X710XE22B');
 const ids=['Alpha','Beta','Map_1','Map0X1','A__','0X0X','A0X0X','KSP3_71_E22'];
 assert.equal(new Set(ids.flatMap(n=>['A','B'].map(b=>api.ums_bankFile(n,b)))).size,2*ids.length);
 console.log('PASS isolated file pairs and escaped 0X map IDs');
@@ -102,7 +102,7 @@ function write(n,value){
  for(const p of players)api.ums_target[p]=api.ums_destination(p,n);
  api.ums_sec=api.ums_section(n);
  api.ums_src=api.ums_banks[api.ums_target[1]];
- api.ums_src[api.ums_sec]={format:'10',version:'1',map:'demo',count:'1',stage:String(n),
+ api.ums_src[api.ums_sec]={format:'11',version:'1',map:'demo',count:'1',stage:String(n),
     rev:String(++api.ums_revision),stamp:'10',Check:value,payload:value};
  return api.ums_publish(api.ums_sec);
 }
@@ -142,7 +142,7 @@ console.log('PASS 20 alternating saves, slots 1/4/9/15, corrupt latest copy, fai
 
 // Model a full bank while capturing the rollback copy. Never touch the live bank.
 const ram={};
-const scratch={...api,StringToText:x=>x,uxRecoveryCount:0,ums_src:Object.freeze({}),ums_sec:"UMS10_Recovery",ums_backup:true,
+const scratch={...api,StringToText:x=>x,uxRecoveryCount:0,ums_src:Object.freeze({}),ums_sec:"UMS11_Recovery",ums_backup:true,
  ums_writeFailed:false,DataTableSetString:(_,k,v)=>ram[k]=v,DataTableSetText:(_,k,v)=>ram[k]=v,
  DataTableGetText:(_,k)=>ram[k],DataTableGetString:(_,k)=>ram[k],DataTableValueExists:(_,k)=>k in ram,
  DataTableValueRemove:(_,k)=>delete ram[k], IntToString:String};

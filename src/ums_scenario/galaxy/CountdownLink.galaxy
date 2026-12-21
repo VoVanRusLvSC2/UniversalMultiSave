@@ -1,0 +1,7 @@
+void UMSD_Bind(int i,int index,int binding) {
+    udIndex[i]=index;
+    udBinding[i]=binding;
+}
+void UMSD_Link(int i,int id) {
+@links
+}

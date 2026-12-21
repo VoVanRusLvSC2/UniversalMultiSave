@@ -1,4 +1,4 @@
-# Universal Multi Save 0.37
+# Universal Multi Save 0.38
 
 [Инструкция на русском](docs/ru.md) · [Public builds](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases) · [Expanded command line](src/scenario_bind.py)
 
@@ -6,13 +6,23 @@ Multiplayer checkpoints for StarCraft II custom maps. A single GUI action starts
 
 [Download the mod](./UniversalMultiSave.SC2Mod) · [Test map](./UniversalMultiSave_Test.SC2Map) · [GUI library](./UniversalMultiSave.SC2Lib) · [Author guide](./src/README.md)
 
-## Windows installer
+## Using 0.38
 
-[Install Universal Multi Save 0.37](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/download/v0.37/UMS-Installer-0.37.exe) for the current Windows user. Launch Universal Multi Save from Start. The installer includes the wizard, mod, library and test map. It leaves the game directory unchanged. For portable use download UMS-Setup.exe instead.
+The original race-colored progress bar now includes a moving highlight using native SC2Layout. [Test results and limitations](docs/verification-038.md).
+
+Version 0.38 uses separate format 11 banks. Keep your editable project and rebuild its game copy. Avoid mixing a 0.37 library with the 0.38 preloads.
+
+Drop the original map on the Windows wizard. Use **Analyze map** to review call sites and conversion warnings, then **Build map** to create a playable sibling. **Advanced settings** accepts an optional bank ID, comma-separated human slots and installed local mods. Keep the undo archive beside the game copy. **Remove UMS** creates a clean copy. **Cancel** takes effect at a stage boundary before publication.
+
+For component maps run `python scenario_bind.py MyMap.SC2Map --analyze --audit-all` from `src`. The report lists each call with its file, owner, line and source offsets. Unclassified entries and SDK disagreements require review. An adapter entry alone does not establish that the action survives a load.
+
+## Public Windows installer
+
+[Install Universal Multi Save 0.38](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/download/v0.38/UMS-Installer-0.38.exe) for the current Windows user. Launch Universal Multi Save from Start. The installer includes the wizard, mod, library and test map. It leaves the game directory unchanged. For portable use download UMS-Setup.exe instead.
 
 ## New in 0.37
 
-[Download the Windows setup and release files](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/tag/v0.37). Rebuild from the editable source to update an embedded copy.
+[Download the Windows setup and release files](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/tag/v0.38). Rebuild from the editable source to update an embedded copy.
 
 Expanded shares 47 action adapters between GUI triggers, map functions and embedded libraries. The TSV lists Galaxy call sites and reports potential bypasses. Setup records SHA-256 digests for the Edit and Game scripts, nested local includes, trigger XML and available map metadata. Run the [call audit](src/ums_scenario/README.md#auditing-galaxy-calls) before relying on a previously generated report. External include names are listed separately. External mod contents and map assets are outside this check.
 
@@ -36,7 +46,7 @@ Local Galaxy includes and matching GUI Custom Script definitions can provide res
 
 Expanded also binds hand-written globals and arrays of records. A script-only components folder with one synchronous `void InitMap()` can be prepared without an existing trigger tree. The [Script Lab](UMS_ScriptLab.SC2Map) tests the return from two completed crystals to one and a delayed payout. See the [fixture source](src/build_script_lab.py).
 
-Each map gets two new format 10 banks. Keep the 0.28 files for the previous release. Run the [Stress Lab](UMS_StressLab.SC2Map) with `-stress` to test 512 simultaneous waits and the [Cinematic Lab](UMS_CinematicLab.SC2Map) with `-fade` and `-show` to test reversing a fade. See the [generator guide](src/ums_scenario/README.md).
+Each map gets two new format 11 banks. Keep the 0.28 files for the previous release. Run the [Stress Lab](UMS_StressLab.SC2Map) with `-stress` to test 512 simultaneous waits and the [Cinematic Lab](UMS_CinematicLab.SC2Map) with `-fade` and `-show` to test reversing a fade. See the [generator guide](src/ums_scenario/README.md).
 
 The checkpoint restores the playable rectangle and individual unit pauses. Expanded also tracks supported terrain switches and periodic trigger schedules. The HUD shows checkpoint time after a restore. The diagnostic window is for bug reports. See [verification](ValidationReport.md) for limits and client tests.
 
@@ -70,7 +80,7 @@ For archives with missing file lists or unsupported storage, export editable com
 
 Players never run Python. Authors can enter literal bank preloads manually or use the Expanded folder. Expanded includes bank preparation.
 
-## Saving in 0.37
+## Saving in 0.38
 
 In **F10 → Custom Save Settings**, keep the suggested name or edit it and select **Save game**. Players can use Russian or English letters, digits, spaces and basic punctuation. Names can repeat. The limit is 32 characters. After a successful save, gameplay resumes. Open the menu again to load a checkpoint by name and mission time.
 
@@ -127,7 +137,7 @@ Expanded mirrors direct writes to control size, visibility, availability, color 
 
 ## Bank files
 
-Use a **new checkpoint**. File names use UMS01, the case-stable map ID with each original zero encoded as 00 and each underscore as 0X, then A or B. For example, Outpost uses UMS01OutpostA and UMS01OutpostB. Keep IDs distinct even on case-insensitive file systems. The version and stage remain separate sections. Old shared banks stay untouched.
+Use a **new checkpoint**. File names use UMS11, the case-stable map ID with each original zero encoded as 00 and each underscore as 0X, then A or B. For example, Outpost uses UMS11OutpostA and UMS11OutpostB. Keep IDs distinct even on case-insensitive file systems. The version and stage remain separate sections. Old shared banks stay untouched.
 
 Each stage rotates between the two files. The browser presents one stage and checks each candidate's compatibility and integrity before loading. An interrupted write can fall back to another generation. Both files need free space. A single snapshot still has to fit in one bank.
 

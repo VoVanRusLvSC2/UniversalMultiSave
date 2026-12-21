@@ -1,6 +1,10 @@
-#define Version "0.37"
+#define Version "0.38"
 #ifndef WizardDir
 #define WizardDir "dist"
+#endif
+
+#ifndef PayloadDir
+#define PayloadDir ".."
 #endif
 
 [Setup]
@@ -22,7 +26,7 @@ Compression=lzma2
 SolidCompression=yes
 SetupLogging=no
 ArchitecturesAllowed=x64compatible
-VersionInfoVersion=0.37.0.0
+VersionInfoVersion=0.38.0.0
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
@@ -32,9 +36,9 @@ Source: "{#WizardDir}\UMS-Setup.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\docs\mpyq-license.txt"; DestDir: "{app}"
 Source: "..\README.md"; DestDir: "{app}"
 Source: "..\docs\ru.md"; DestDir: "{app}\docs"
-Source: "..\UniversalMultiSave.SC2Mod"; DestDir: "{app}"
-Source: "..\UniversalMultiSave.SC2Lib"; DestDir: "{app}"
-Source: "..\UniversalMultiSave_Test.SC2Map"; DestDir: "{app}"
+Source: "{#PayloadDir}\UniversalMultiSave.SC2Mod"; DestDir: "{app}"
+Source: "{#PayloadDir}\UniversalMultiSave.SC2Lib"; DestDir: "{app}"
+Source: "{#PayloadDir}\UniversalMultiSave_Test.SC2Map"; DestDir: "{app}"
 
 [Icons]
 Name: "{group}\Universal Multi Save"; Filename: "{app}\UMS-Setup.exe"

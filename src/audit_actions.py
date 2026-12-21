@@ -91,6 +91,8 @@ if __name__=="__main__":
     parser.add_argument("scripts",nargs="*",type=Path)
     parser.add_argument("--report",type=Path,help="Verify the matching UMS Setup TSV before auditing")
     parser.add_argument("--role",choices=("Edit","Game"),default="Game")
+    parser.add_argument("--library-root",type=Path,action="append",default=[],
+                        help="Resolve additional read-only library declarations under this directory")
     args=parser.parse_args()
     if args.report and len(args.scripts)!=1:
         parser.error("--report requires one MapScript.galaxy")
@@ -103,6 +105,20 @@ if __name__=="__main__":
     if supplemental.is_file():
         for key,value in signatures(supplemental.read_text("utf-8-sig")).items():
             sdk.setdefault(key,value)
+    # Different campaign versions can declare the same symbol. Only accept
+    # a unique external signature, and never shadow a core SDK declaration.
+    extra={}
+    for root in args.library_root:
+        if not root.is_dir():
+            parser.error(f"Missing library directory: {root}")
+        for path in sorted(root.rglob("*.galaxy")):
+            for name, signature in signatures(path.read_text("utf-8-sig")).items():
+                if name not in sdk:
+                    extra.setdefault(name,set()).add(signature)
+    if extra:
+        ambiguous=sorted(name for name,choices in extra.items() if len(choices)>1)
+        sdk.update({name:next(iter(choices)) for name,choices in extra.items() if len(choices)==1})
+        print("Ambiguous external signatures omitted",len(ambiguous))
     code=(mod/"Base.SC2Data/LibA55E0401.galaxy").read_text("utf-8-sig")
     audit_getters(code)
     runtime=signatures(code)

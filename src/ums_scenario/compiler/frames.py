@@ -106,7 +106,8 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
         init = "" if name == f"uwMap[{owner}]" else f"uwMap[{owner}]={name}; "
         lines.append(f"    {init}uwLimit[{owner}]={count};")
     lines.append("}")
-    real = any("uwReal[uwSlot]" in entry[1] for entry in workers.values())
+    countdown = any("UMSD_Start(" in entry[1] for entry in workers.values())
+    real = countdown or any("uwReal[uwSlot]" in entry[1] for entry in workers.values())
     reject = [
         f'    if ({name}!=null && TriggerActiveCount({name})>0) {{ DataTableSetString(true,"UMS.Block","Unsafe handler {name}"); return false; }}'
         for name in sorted(set(unsafe))
@@ -210,6 +211,23 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
             joinClear="uwCalling=0;",
             joinPrepare="while (i<=n) { uwJoinedBy[i]=0; i+=1; } i=1;",
         )
+    if countdown:
+        links = []
+        for owner,(name,worker,count,counts) in workers.items():
+            aliases = re.findall(r"(\w+)\[udIndex\[(\w+)\]\]((?:\.\w+)*)\s*=\s*udWindow\[\2\]",worker)
+            for base,var,tail in aliases:
+                number = str(len(links)+1)
+                path = base + "[udIndex[i]]" + tail
+                links.append(galaxy("CountdownAlias").replace("@number",number).replace("@path",path))
+                worker = re.sub(r"(UMSD_Bind\("+var+r",[^;]*)\);",r"\1,"+number+");",worker)
+            workers[owner]=(name,worker,count,counts)
+        values["bindingCode"] = galaxy("CountdownLink").replace("@links","\n".join(links))
+        template = galaxy("Countdown") + "\n" + template
+        values["unsafe"] = '    if (udOverflow) { DataTableSetString(true,"UMS.Block","Countdown capacity exceeded"); return false; }\n' + values["unsafe"]
+        values["clockPause"] += " UMSD_Hold(true);"
+        values["clockThaw"] = values["clockThaw"].replace("TimerPause(uwClock,false);", "TimerPause(uwClock,false); UMSD_Hold(false);")
+        values["joinNumber"] += " UMSD_IO(true);"
+        values["joinClear"] += " UMSD_IO(false);"
     runtime = re.sub(r"@(\w+)", lambda m: values[m[1]], template)
     def entry(owner, worker):
         if not joins:

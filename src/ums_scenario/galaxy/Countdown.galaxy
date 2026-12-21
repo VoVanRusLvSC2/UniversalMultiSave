@@ -1,0 +1,137 @@
+// Scoped, non-periodic timers. Never persist a native handle.
+timer[@slots] udTimer;
+int[@slots] udWindow;
+text[@slots] udTitle;
+bool[@slots] udElapsed;
+bool[@slots] udShowElapsed;
+bool[@slots] udPaused;
+int[@slots] udClock;
+int[@slots] udAnchor;
+int[@slots] udX;
+int[@slots] udY;
+fixed[@slots] udLimit;
+fixed[@slots] udOffset;
+bool udOverflow;
+int[@slots] udBinding;
+int[@slots] udIndex;
+@bindingCode
+
+void UMSD_Destroy(int id) {
+    int i=1;
+    if (id<=0) { return; }
+    while (i<=@capacity) {
+        if (udWindow[i]==id) { UMSD_Link(i,0); udWindow[i]=0; break; }
+        i+=1;
+    }
+    TimerWindowDestroy(id);
+}
+
+int UMSD_Start(fixed duration,int clock) {
+    int i=1;
+    while (i<=@capacity && udTimer[i]!=null) { i+=1; }
+    if (i>@capacity) { udOverflow=true; return 0; }
+    udTimer[i]=TimerCreate();
+    udClock[i]=clock;
+    udAnchor[i]=-1;
+    udBinding[i]=0;
+    udOffset[i]=0.0;
+    TimerStart(udTimer[i],duration,false,clock);
+    return i;
+}
+void UMSD_Create(int i,text title,bool show,bool elapsed) {
+    udTitle[i]=title;
+    udShowElapsed[i]=elapsed;
+    udWindow[i]=TimerWindowCreate(udTimer[i],title,show,elapsed);
+}
+void UMSD_SetAnchor(int i,int a,int x,int y) {
+    udAnchor[i]=a;
+    udX[i]=x;
+    udY[i]=y;
+    TimerWindowSetAnchor(udWindow[i],a,x,y);
+}
+void UMSD_Show(int i,playergroup audience,bool visible) {
+    TimerWindowShow(udWindow[i],audience,visible);
+}
+void UMSD_Limit(int i,fixed threshold,bool elapsed) {
+    udLimit[i]=threshold;
+    udElapsed[i]=elapsed;
+}
+bool UMSD_Pending(int i) {
+    if (udElapsed[i]) { return udOffset[i]+TimerGetElapsed(udTimer[i])<udLimit[i]; }
+    return TimerGetRemaining(udTimer[i])>udLimit[i];
+}
+void UMSD_Close(int i) {
+    if (udWindow[i]>0) { UMSD_Link(i,0); TimerWindowDestroy(udWindow[i]); }
+    udWindow[i]=0;
+    udTimer[i]=null;
+    udTitle[i]=StringToText("");
+}
+void UMSD_Hold(bool hold) {
+    int i=1;
+    while (i<=@capacity) {
+        if (udTimer[i]!=null) {
+            if (hold) { udPaused[i]=TimerIsPaused(udTimer[i]); }
+            if (!udPaused[i]) { TimerPause(udTimer[i],hold); }
+        }
+        i+=1;
+    }
+}
+void UMSD_IO(bool save) {
+    int i=1;
+    int p;
+    int mask;
+    string k;
+    while (i<=@capacity) {
+        k="TimerRegistry_"+IntToString(i)+"_";
+        if (save && udTimer[i]!=null) {
+            UMS_SaveBool(k+"live",true);
+            UMS_SaveReal(k+"left",TimerGetRemaining(udTimer[i]));
+            UMS_SaveReal(k+"offset",udOffset[i]+TimerGetElapsed(udTimer[i]));
+            UMS_SaveReal(k+"limit",udLimit[i]);
+            UMS_SaveBool(k+"elapsed",udElapsed[i]);
+            UMS_SaveBool(k+"paused",udPaused[i]);
+            UMS_SaveInt(k+"clock",udClock[i]);
+            UMS_SaveText(k+"title",udTitle[i]);
+            UMS_SaveBool(k+"style",udShowElapsed[i]);
+            UMS_SaveInt(k+"anchor",udAnchor[i]);
+            UMS_SaveInt(k+"x",udX[i]);
+            UMS_SaveInt(k+"y",udY[i]);
+            UMS_SaveInt(k+"binding",udBinding[i]);
+            UMS_SaveInt(k+"index",udIndex[i]);
+            UMS_SaveBool(k+"window",udWindow[i]>0);
+            mask=0;
+            p=1;
+            while (p<c_maxPlayers) {
+                if (udWindow[i]>0 && TimerWindowVisible(udWindow[i],p)) { mask=mask | (1<<p); }
+                p+=1;
+            }
+            UMS_SaveInt(k+"mask",mask);
+        }
+        if (!save) {
+            if (udTimer[i]!=null) { UMSD_Close(i); }
+            if (UMS_LoadBool(k+"live")) {
+                udTimer[i]=TimerCreate();
+                udClock[i]=UMS_LoadInt(k+"clock");
+                TimerStart(udTimer[i],UMS_LoadReal(k+"left"),false,udClock[i]);
+                TimerPause(udTimer[i],true);
+                udPaused[i]=UMS_LoadBool(k+"paused");
+                udOffset[i]=UMS_LoadReal(k+"offset");
+                UMSD_Limit(i,UMS_LoadReal(k+"limit"),UMS_LoadBool(k+"elapsed"));
+                udBinding[i]=UMS_LoadInt(k+"binding");
+                udIndex[i]=UMS_LoadInt(k+"index");
+                if (!UMS_LoadBool(k+"window")) { i+=1; continue; }
+                UMSD_Create(i,UMS_LoadText(k+"title"),false,UMS_LoadBool(k+"style"));
+                udAnchor[i]=UMS_LoadInt(k+"anchor");
+                if (udAnchor[i]>=0) { UMSD_SetAnchor(i,udAnchor[i],UMS_LoadInt(k+"x"),UMS_LoadInt(k+"y")); }
+                UMSD_Link(i,udWindow[i]);
+                mask=UMS_LoadInt(k+"mask");
+                p=1;
+                while (p<c_maxPlayers) {
+                    if ((mask & (1<<p))!=0) { UMSD_Show(i,PlayerGroupSingle(UMS_GetMappedPlayer(p)),true); }
+                    p+=1;
+                }
+            }
+        }
+        i+=1;
+    }
+}

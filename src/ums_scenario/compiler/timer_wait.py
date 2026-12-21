@@ -1,43 +1,46 @@
-"""Lower simple NativeLib timer thresholds while preserving single evaluation."""
-
-import re
-
-from ..source import clean
-
-WAIT = re.compile(
-    r"(?m)^[ \t]*libNtve_gf_WaitForTimer\s*\(\s*(\w+)\s*,\s*"
-    r"(\d+(?:\.\d+)?)\s*,\s*(true|false)\s*\)\s*;"
-)
+"""Bind NativeLib timer references and evaluate thresholds once at entry."""
+from ..frontend.calls import calls, tokens
+from ..semantics.symbols import stable_timers
+from .countdown import countdowns
 
 
 def lower_timer_waits(body, source):
-    """Only a persistent, never reassigned timer may be reread on each poll."""
     if "libNtve_gf_WaitForTimer" not in body:
         return body, 0
-    code = clean(source)
-    count = 0
-    for hit in reversed(list(WAIT.finditer(clean(body)))):
-        timer, limit, elapsed = hit.groups()
-        if not re.search(
-            r"(?m)^timer\s+" + timer + r"\s*(?:;|=\s*TimerCreate\(\)\s*;)", code
-        ):
+    body, count = countdowns(body)
+    ts = list(tokens(body))
+    waits = [c for c in calls(body) if c.name=="libNtve_gf_WaitForTimer"]
+    if not waits:
+        return body,count
+    timers = stable_timers(source)
+    hidden = {ts[i+1].text for i,t in enumerate(ts[:-1]) if t.text=="timer"}
+    identifiers = {t.text for t in ts}
+    for c in reversed(waits):
+        if len(c.args)!=3 or c.after>=len(ts) or ts[c.after].text!=";":
             continue
-        if re.search(r"\btimer\s+" + timer + r"\b", clean(body)):
+        if c.index and ts[c.index-1].text not in {";", "{", "}"}:
             continue
-        writes = re.findall(r"\b" + timer + r"\s*=(?!=)", code)
-        if len(writes) != 1 or (
-            writes and not re.search(r"\b" + timer + r"\s*=\s*TimerCreate\(\)", code)
-        ):
+        timer,limit,mode = c.args
+        if timer not in timers-hidden:
             continue
-        test = (
-            f"TimerGetElapsed({timer}) < {limit}"
-            if elapsed == "true"
-            else f"TimerGetRemaining({timer}) > {limit}"
-        )
-        body = (
-            body[: hit.start()]
-            + f"    while ({test}) {{\n        Wait(0.05, c_timeGame);\n    }}"
-            + body[hit.end() :]
-        )
+        prefix = []
+        def capture(expr,kind):
+            var = f"lv_ums{kind}{c.index}"
+            while var in identifiers:
+                var += "_"
+            prefix.append(f"{kind} {var} = {expr};")
+            return var
+        parts = list(tokens(limit))
+        if len(parts)!=1 or parts[0].kind!="number":
+            limit = capture(limit,"fixed")
+        elapsed = f"TimerGetElapsed({timer}) < {limit}"
+        remaining = f"TimerGetRemaining({timer}) > {limit}"
+        if mode in {"true","false"}:
+            test = elapsed if mode=="true" else remaining
+        else:
+            flag = capture(mode,"bool")
+            test = f"({flag} && {elapsed}) || (!{flag} && {remaining})"
+        prefix.extend([f"while ({test}) {{","    Wait(0.05, c_timeGame);","}"])
+        body = body[:c.start]+"\n".join(prefix)+body[ts[c.after].end:]
         count += 1
-    return body, count
+    return body,count

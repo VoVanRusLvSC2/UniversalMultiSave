@@ -80,22 +80,33 @@ def route_xml(root):
 
 
 def route_libraries(root, code):
-    """Match only functions owned by an embedded map library, never UMS itself."""
+    """Route bodies by author ownership even when they precede the GUI trigger section."""
+    from .call_graph import functions
+    from ..frontend.calls import calls
+
     prefixes = tuple(
         "lib" + node.get("Id") + "_"
         for node in root.findall("Library")
         if node.get("Id") and node.get("Id") != API
     )
-    if not prefixes:
+    owned = set()
+    for node in root.findall("./Element[@Type='CustomScript']/ScriptCode"):
+        if node.text:
+            try:
+                owned.update(fn.name for fn in functions(node.text))
+            except ValueError:
+                # A fragment can cross GUI nodes. The residual call audit still runs.
+                continue
+    if not prefixes and not owned:
         return code
-    from .call_graph import functions
 
     def decorate(text):
-        mask = clean(text)
-        for hit in reversed(
-            list(re.finditer(r"\b(?:" + "|".join(ACTION_IDS) + r")(?=\s*\()", mask))
-        ):
-            text = text[: hit.start()] + "UMSX_" + text[hit.start() :]
+        try:
+            edits = [c.start for c in calls(text) if c.name in ACTION_IDS]
+        except ValueError:
+            return text
+        for start in reversed(edits):
+            text = text[:start] + "UMSX_" + text[start:]
         return text
 
     for lib in root.findall("Library"):
@@ -105,7 +116,9 @@ def route_libraries(root, code):
                     node.text = decorate(node.text)
     patches = []
     for fn in functions(code):
-        if fn.name.startswith(prefixes):
+        if fn.name.startswith(("UMSX_", "lib"+API+"_")):
+            continue
+        if fn.name in owned or fn.name.startswith(prefixes):
             text = decorate(fn.body)
             if text != fn.body:
                 patches.append((fn.body_start, fn.body_end, text))

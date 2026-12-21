@@ -1,0 +1,10 @@
+
+    int lv_result;
+    // Actions
+    if (!runActions) { return true; }
+    LabDestroy();
+    labCount[0]+=1;
+    lv_result = gf_Confirm(labCount[0]);
+    labCount[1]+=1;
+    UIDisplayMessage(PlayerGroupAll(),c_messageAreaSubtitle,StringToText("Choice "+IntToString(lv_result)+" / completions "+IntToString(labCount[1])));
+    return true;

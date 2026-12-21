@@ -1,4 +1,4 @@
-# Universal Multi Save 0.34
+# Universal Multi Save 0.38
 
 ## 01. Standalone checkpoints
 One GUI action opens the prepared banks for the active human players.
@@ -66,7 +66,7 @@ Details in Restore Report show shared slots and skipped copies.
 При строгой проверке требуется прежний состав.
 Publisher and region boundaries still apply. Keep bank sizes small.
 Format 10 stores two generations in a separate pair of files per map ID.
-MyMap uses UMS01MyMapA and UMS01MyMapB. Zero becomes 00 and underscore becomes 0X.
+MyMap uses UMS11MyMapA and UMS11MyMapB. Zero becomes 00 and underscore becomes 0X.
 For manual setup preload both names for every human slot in the map.
 Each key holds up to four unit records with their first behavior.
 Old shared files remain untouched.
@@ -157,7 +157,7 @@ The prepared map writes its own checkpoint data. It leaves external bank files a
 
 ## 12. Test
 UMS 0.34 restores playable bounds, individual pauses and the mission clock.
-UMS 0.34 reads format 10 only. Keep the earlier files as backups.
+UMS 0.38 reads format 11 only. Keep the earlier files as backups.
 Expanded selects Extended. Use UMS_SetRestoreMode(0) after binding for Safe.
 Use Verify to compare buildings, abilities, behaviors, orders and timers.
 Details counts saved string characters, excluding XML and localized text.
@@ -166,7 +166,7 @@ Check the TSV for available window builders and observed visual calls.
 Movie time is estimated. A named bookmark can repeat part of the animation.
 
 Проверка версии 0.34.
-Банки начинаются с UMS01. В тестовых КСП 3 используется новый ID KSP3_71_W32. Сохранения 0.29 остаются отдельно.
+Банки начинаются с UMS11. В тестовых КСП 3 используется новый ID KSP3_71_W32. Сохранения 0.29 остаются отдельно.
 Expanded сохраняет до 512 одновременных ожиданий на карту.
 Если активное ожидание нельзя продолжить, сохранение блокируется.
 Завершите действие и повторите попытку. Старый снимок останется доступен.

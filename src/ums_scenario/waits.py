@@ -707,6 +707,9 @@ def wait_worker(name, body, owner, code="", film=False):
         initial = initial.split("// Conditions")[0].strip()
     else:
         declarations, initial = pre.split("// Conditions")[0], ""
+    if re.fullmatch(r"\w+\s*=\s*EventPlayer\(\)\s*;", initial):
+        actions = initial + "\n" + actions
+        initial = ""
     if "(" in initial:
         # A dead initializer already ran in the GUI prologue. Never call it twice.
         lhs = re.fullmatch(r"(lv_\w+)\s*=\s*[^;\n]+;", initial)
@@ -719,6 +722,7 @@ def wait_worker(name, body, owner, code="", film=False):
         ("EventPlayer", "int"),
         ("EventDialogControl", "int"),
         ("EventUnit", "unit"),
+        ("EventUnitInventoryItem", "unit"),
         ("EventCutsceneBookmark", "string"),
     ]:
         if event + "()" in clean(actions):
@@ -752,7 +756,9 @@ def wait_worker(name, body, owner, code="", film=False):
         data.append(("int", "uwTimerMask"))
     for kind, var, expr in events:
         locals_.append(kind + " " + var + ";")
-        data.append((kind, var))
+        # A killed event source used only before parking is not a live reference.
+        if kind != "unit" or "UMSD_Start(" not in actions or var in actions[actions.index("Wait("):] or "while" in actions.split("UMSD_Start(")[0]:
+            data.append((kind, var))
     counts = {}
     fields = []
     # A direct copy of EventPlayer is a slot, even when declared as an integer.

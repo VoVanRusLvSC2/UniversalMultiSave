@@ -233,25 +233,34 @@ assert.deepEqual(results,[[25,0]]);
 console.log('PASS 17 nested calls restore 4/9 seconds, return the computed value and never replay the initial argument');
 
 // Exercise one source site with a full pool of independently suspended calls.
-let active=512,blocked="";
+const capacity = Number(process.env.UMS_TEST_CAPACITY || 512);
+assert([512,1024,2048,4096].includes(capacity));
+const stressStart=performance.now();
+const stressSource=execFileSync('python',['-c',[
+    'import scenario_bind as b, sys, ums_scenario.compiler.frames as f',
+    'f.CAPACITY='+capacity,
+    'worker,n,counts=b.wait_worker("gt_Demo",sys.stdin.read(),1)',
+    'print(f.frame_io({1:("gt_Demo",worker,n,counts)},0))'
+].join('\n')],{input:fixture,encoding:'utf8'});
+let active=capacity,blocked="";
 let stopped=0,beforeLoad;
 const queue=[],pool={...api,TriggerActiveCount:()=>active,
     UMS_OnBeforeLoad:t=>beforeLoad=t,
     TriggerStop:t=>{assert.equal(t,1);active=0;stopped++},TriggerGetFunction:()=>"gt_Demo",
     DataTableSetString:(_,k,v)=>{if(k==="UMS.Block") blocked=v},
     TriggerExecute:()=>{active++;queue.push(pool.UMSW_Run1())},choose:true,Reward(){}};
-vm.runInNewContext(compile(source).replaceAll("yield (remaining,c_timeGame)","yield remaining"),pool);
+vm.runInNewContext(compile(stressSource).replaceAll("yield (remaining,c_timeGame)","yield remaining"),pool);
 pool.uwMap.fill(null); // Galaxy initializes unused trigger handles to null.
 pool.UMSW_Install();
 now=0;
-const original=Array.from({length:512},()=>pool.UMSW_Run1());
+const original=Array.from({length:capacity},()=>pool.UMSW_Run1());
 for(const worker of original) assert.equal(worker.next().value,30);
 now=13;
 assert(pool.UMSW_CheckActive(false,true));
 assert(pool.UMSW_Save(false,true));
-assert.equal(bank.UW18Count,512);
-assert.equal(new Set(original.map((_,i)=>bank["UW18_"+(i+1)+"_id"])).size,512);
-for(const [k,v] of Object.entries({UW18Schema:"bad",UW18Count:513,UWSeal:1,UW18_512_id:bank.UW18_511_id,UW18_1_id:0,UW18_512_left:-1})){
+assert.equal(bank.UW18Count,capacity);
+assert.equal(new Set(original.map((_,i)=>bank["UW18_"+(i+1)+"_id"])).size,capacity);
+for(const [k,v] of Object.entries({UW18Schema:"bad",UW18Count:capacity+1,UWSeal:1,["UW18_"+capacity+"_id"]:bank["UW18_"+(capacity-1)+"_id"],UW18_1_id:0,["UW18_"+capacity+"_left"]:-1})){
     const old=bank[k];bank[k]=v;
     assert.equal(pool.UMSW_Validate(false,true),false,k);
     bank[k]=old;
@@ -267,27 +276,27 @@ assert(pool[beforeLoad](false,true));
 assert.equal(active,0);
 assert(pool.UMSW_Load(false,true));
 assert(pool.UMSW_Launch(false,true));
-assert.equal(queue.length,512);
+assert.equal(queue.length,capacity);
 for(const worker of original) assert(worker.next().done);
 for(const worker of queue) assert.equal(worker.next().value,17);
-assert.equal(pool.uwStarted,512);
+assert.equal(pool.uwStarted,capacity);
 assert(pool.UMSW_CheckActive(false,true));
-for(let round=1;round<20;round++){
+for(let round=1;round<100;round++){
     const stale=queue.splice(0);
     now+=100;
-    assert.equal(active,512);
+    assert.equal(active,capacity);
     assert(pool.UMSW_CheckActive(false,true));
     assert(pool[beforeLoad](false,true));
     assert.equal(active,0);
     assert(pool.UMSW_Load(false,true));
     assert(pool.UMSW_Launch(false,true));
-    assert.equal(queue.length,512);
+    assert.equal(queue.length,capacity);
     for(const worker of stale) assert(worker.next().done);
     for(const worker of queue) assert.equal(worker.next().value,17);
-    assert.equal(pool.uwStarted,512);
+    assert.equal(pool.uwStarted,capacity);
     assert(pool.UMSW_CheckActive(false,true));
 }
-assert.equal(stopped,20);
+assert.equal(stopped,100);
 const completions=[];
 pool.Reward=(p,i)=>completions.push(i);
 for(const worker of queue){
@@ -296,17 +305,19 @@ for(const worker of queue){
     assert(worker.next().done);
     active--;
 }
-assert.equal(completions.length,3*512);
-assert.equal(completions.filter(i=>i===9).length,512);
+assert.equal(completions.length,3*capacity);
+assert.equal(completions.filter(i=>i===9).length,capacity);
 assert(pool.UMSW_CheckActive(false,true));
-console.log("PASS 512 live frames x20 rewinds, 513 blocked, corrupt frames rejected, 512 completions");
+console.log("PASS",capacity,"live frames x100 rewinds, overflow blocked, corrupt frames rejected",
+    Math.round(performance.now()-stressStart),"ms", Math.round(process.memoryUsage().rss/1048576),"MiB process RSS");
+
 
 // An older live worker in slot 512 must precede the new worker in slot 1.
-pool.uwCursor=510;
+pool.uwCursor=capacity-2;
 active=2;
-assert.equal(pool.UMSW_Park(1,1,6,1),511);
-assert.equal(pool.UMSW_Park(1,1,7,1),512);
-pool.uwOwner[511]=0;
+assert.equal(pool.UMSW_Park(1,1,6,1),capacity-1);
+assert.equal(pool.UMSW_Park(1,1,7,1),capacity);
+pool.uwOwner[capacity-1]=0;
 assert.equal(pool.UMSW_Park(1,1,8,1),1);
 assert(pool.UMSW_Save(false,true));
 assert.equal(bank.UW18Count,2);

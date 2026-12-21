@@ -1022,6 +1022,456 @@
             <Texture val="Assets/Textures/White.dds" />
             <Color val="255,255,255" />
             <LayerColor val="##StandardBorder" />
+            <Frame type="Frame" name="Light0_8">
+                <Anchor side="Left" relative="$parent" pos="Min" offset="0" />
+                <Anchor side="Right" relative="$parent" pos="Mid" offset="0" />
+                <Anchor side="Top" relative="$parent" pos="Min" offset="0" />
+                <Anchor side="Bottom" relative="$parent" pos="Max" offset="0" />
+                <AcceptsMouse val="false" />
+                <Frame type="Frame" name="Light0_4">
+                    <Anchor side="Left" relative="$parent" pos="Min" offset="0" />
+                    <Anchor side="Right" relative="$parent" pos="Mid" offset="0" />
+                    <Anchor side="Top" relative="$parent" pos="Min" offset="0" />
+                    <Anchor side="Bottom" relative="$parent" pos="Max" offset="0" />
+                    <AcceptsMouse val="false" />
+                    <Frame type="Frame" name="Light0_2">
+                        <Anchor side="Left" relative="$parent" pos="Min" offset="0" />
+                        <Anchor side="Right" relative="$parent" pos="Mid" offset="0" />
+                        <Anchor side="Top" relative="$parent" pos="Min" offset="0" />
+                        <Anchor side="Bottom" relative="$parent" pos="Max" offset="0" />
+                        <AcceptsMouse val="false" />
+                        <Frame type="Image" name="Light0_1">
+                            <Anchor side="Left" relative="$parent" pos="Min" offset="0" />
+                            <Anchor side="Right" relative="$parent" pos="Mid" offset="0" />
+                            <Anchor side="Top" relative="$parent" pos="Min" offset="0" />
+                            <Anchor side="Bottom" relative="$parent" pos="Max" offset="0" />
+                            <AcceptsMouse val="false" />
+                            <Texture val="Assets/Textures/White.dds" />
+                            <Alpha val="0" />
+                            <Animation name="Sweep">
+                                <Event event="OnShown" action="Reset" />
+                                <Event event="OnShown" action="Play" />
+                                <Controller type="Fade" end="Loop">
+                                    <Key type="Curve" time="0" value="0" />
+                                    <Key type="Curve" time="0.04" value="0" />
+                                    <Key type="Curve" time="0.18" value="22" />
+                                    <Key type="Curve" time="0.27" value="62" />
+                                    <Key type="Curve" time="0.39" value="26" />
+                                    <Key type="Curve" time="0.58" value="0" />
+                                    <Key type="Curve" time="1.95" value="0" />
+                                </Controller>
+                            </Animation>
+                        </Frame>
+                        <Frame type="Image" name="Light1_1">
+                            <Anchor side="Left" relative="$parent" pos="Mid" offset="0" />
+                            <Anchor side="Right" relative="$parent" pos="Max" offset="0" />
+                            <Anchor side="Top" relative="$parent" pos="Min" offset="0" />
+                            <Anchor side="Bottom" relative="$parent" pos="Max" offset="0" />
+                            <AcceptsMouse val="false" />
+                            <Texture val="Assets/Textures/White.dds" />
+                            <Alpha val="0" />
+                            <Animation name="Sweep">
+                                <Event event="OnShown" action="Reset" />
+                                <Event event="OnShown" action="Play" />
+                                <Controller type="Fade" end="Loop">
+                                    <Key type="Curve" time="0" value="0" />
+                                    <Key type="Curve" time="0.105" value="0" />
+                                    <Key type="Curve" time="0.245" value="22" />
+                                    <Key type="Curve" time="0.335" value="62" />
+                                    <Key type="Curve" time="0.455" value="26" />
+                                    <Key type="Curve" time="0.645" value="0" />
+                                    <Key type="Curve" time="1.95" value="0" />
+                                </Controller>
+                            </Animation>
+                        </Frame>
+                    </Frame>
+                    <Frame type="Frame" name="Light2_2">
+                        <Anchor side="Left" relative="$parent" pos="Mid" offset="0" />
+                        <Anchor side="Right" relative="$parent" pos="Max" offset="0" />
+                        <Anchor side="Top" relative="$parent" pos="Min" offset="0" />
+                        <Anchor side="Bottom" relative="$parent" pos="Max" offset="0" />
+                        <AcceptsMouse val="false" />
+                        <Frame type="Image" name="Light2_1">
+                            <Anchor side="Left" relative="$parent" pos="Min" offset="0" />
+                            <Anchor side="Right" relative="$parent" pos="Mid" offset="0" />
+                            <Anchor side="Top" relative="$parent" pos="Min" offset="0" />
+                            <Anchor side="Bottom" relative="$parent" pos="Max" offset="0" />
+                            <AcceptsMouse val="false" />
+                            <Texture val="Assets/Textures/White.dds" />
+                            <Alpha val="0" />
+                            <Animation name="Sweep">
+                                <Event event="OnShown" action="Reset" />
+                                <Event event="OnShown" action="Play" />
+                                <Controller type="Fade" end="Loop">
+                                    <Key type="Curve" time="0" value="0" />
+                                    <Key type="Curve" time="0.17" value="0" />
+                                    <Key type="Curve" time="0.31" value="22" />
+                                    <Key type="Curve" time="0.4" value="62" />
+                                    <Key type="Curve" time="0.52" value="26" />
+                                    <Key type="Curve" time="0.71" value="0" />
+                                    <Key type="Curve" time="1.95" value="0" />
+                                </Controller>
+                            </Animation>
+                        </Frame>
+                        <Frame type="Image" name="Light3_1">
+                            <Anchor side="Left" relative="$parent" pos="Mid" offset="0" />
+                            <Anchor side="Right" relative="$parent" pos="Max" offset="0" />
+                            <Anchor side="Top" relative="$parent" pos="Min" offset="0" />
+                            <Anchor side="Bottom" relative="$parent" pos="Max" offset="0" />
+                            <AcceptsMouse val="false" />
+                            <Texture val="Assets/Textures/White.dds" />
+                            <Alpha val="0" />
+                            <Animation name="Sweep">
+                                <Event event="OnShown" action="Reset" />
+                                <Event event="OnShown" action="Play" />
+                                <Controller type="Fade" end="Loop">
+                                    <Key type="Curve" time="0" value="0" />
+                                    <Key type="Curve" time="0.235" value="0" />
+                                    <Key type="Curve" time="0.375" value="22" />
+                                    <Key type="Curve" time="0.465" value="62" />
+                                    <Key type="Curve" time="0.585" value="26" />
+                                    <Key type="Curve" time="0.775" value="0" />
+                                    <Key type="Curve" time="1.95" value="0" />
+                                </Controller>
+                            </Animation>
+                        </Frame>
+                    </Frame>
+                </Frame>
+                <Frame type="Frame" name="Light4_4">
+                    <Anchor side="Left" relative="$parent" pos="Mid" offset="0" />
+                    <Anchor side="Right" relative="$parent" pos="Max" offset="0" />
+                    <Anchor side="Top" relative="$parent" pos="Min" offset="0" />
+                    <Anchor side="Bottom" relative="$parent" pos="Max" offset="0" />
+                    <AcceptsMouse val="false" />
+                    <Frame type="Frame" name="Light4_2">
+                        <Anchor side="Left" relative="$parent" pos="Min" offset="0" />
+                        <Anchor side="Right" relative="$parent" pos="Mid" offset="0" />
+                        <Anchor side="Top" relative="$parent" pos="Min" offset="0" />
+                        <Anchor side="Bottom" relative="$parent" pos="Max" offset="0" />
+                        <AcceptsMouse val="false" />
+                        <Frame type="Image" name="Light4_1">
+                            <Anchor side="Left" relative="$parent" pos="Min" offset="0" />
+                            <Anchor side="Right" relative="$parent" pos="Mid" offset="0" />
+                            <Anchor side="Top" relative="$parent" pos="Min" offset="0" />
+                            <Anchor side="Bottom" relative="$parent" pos="Max" offset="0" />
+                            <AcceptsMouse val="false" />
+                            <Texture val="Assets/Textures/White.dds" />
+                            <Alpha val="0" />
+                            <Animation name="Sweep">
+                                <Event event="OnShown" action="Reset" />
+                                <Event event="OnShown" action="Play" />
+                                <Controller type="Fade" end="Loop">
+                                    <Key type="Curve" time="0" value="0" />
+                                    <Key type="Curve" time="0.3" value="0" />
+                                    <Key type="Curve" time="0.44" value="22" />
+                                    <Key type="Curve" time="0.53" value="62" />
+                                    <Key type="Curve" time="0.65" value="26" />
+                                    <Key type="Curve" time="0.84" value="0" />
+                                    <Key type="Curve" time="1.95" value="0" />
+                                </Controller>
+                            </Animation>
+                        </Frame>
+                        <Frame type="Image" name="Light5_1">
+                            <Anchor side="Left" relative="$parent" pos="Mid" offset="0" />
+                            <Anchor side="Right" relative="$parent" pos="Max" offset="0" />
+                            <Anchor side="Top" relative="$parent" pos="Min" offset="0" />
+                            <Anchor side="Bottom" relative="$parent" pos="Max" offset="0" />
+                            <AcceptsMouse val="false" />
+                            <Texture val="Assets/Textures/White.dds" />
+                            <Alpha val="0" />
+                            <Animation name="Sweep">
+                                <Event event="OnShown" action="Reset" />
+                                <Event event="OnShown" action="Play" />
+                                <Controller type="Fade" end="Loop">
+                                    <Key type="Curve" time="0" value="0" />
+                                    <Key type="Curve" time="0.365" value="0" />
+                                    <Key type="Curve" time="0.505" value="22" />
+                                    <Key type="Curve" time="0.595" value="62" />
+                                    <Key type="Curve" time="0.715" value="26" />
+                                    <Key type="Curve" time="0.905" value="0" />
+                                    <Key type="Curve" time="1.95" value="0" />
+                                </Controller>
+                            </Animation>
+                        </Frame>
+                    </Frame>
+                    <Frame type="Frame" name="Light6_2">
+                        <Anchor side="Left" relative="$parent" pos="Mid" offset="0" />
+                        <Anchor side="Right" relative="$parent" pos="Max" offset="0" />
+                        <Anchor side="Top" relative="$parent" pos="Min" offset="0" />
+                        <Anchor side="Bottom" relative="$parent" pos="Max" offset="0" />
+                        <AcceptsMouse val="false" />
+                        <Frame type="Image" name="Light6_1">
+                            <Anchor side="Left" relative="$parent" pos="Min" offset="0" />
+                            <Anchor side="Right" relative="$parent" pos="Mid" offset="0" />
+                            <Anchor side="Top" relative="$parent" pos="Min" offset="0" />
+                            <Anchor side="Bottom" relative="$parent" pos="Max" offset="0" />
+                            <AcceptsMouse val="false" />
+                            <Texture val="Assets/Textures/White.dds" />
+                            <Alpha val="0" />
+                            <Animation name="Sweep">
+                                <Event event="OnShown" action="Reset" />
+                                <Event event="OnShown" action="Play" />
+                                <Controller type="Fade" end="Loop">
+                                    <Key type="Curve" time="0" value="0" />
+                                    <Key type="Curve" time="0.43" value="0" />
+                                    <Key type="Curve" time="0.57" value="22" />
+                                    <Key type="Curve" time="0.66" value="62" />
+                                    <Key type="Curve" time="0.78" value="26" />
+                                    <Key type="Curve" time="0.97" value="0" />
+                                    <Key type="Curve" time="1.95" value="0" />
+                                </Controller>
+                            </Animation>
+                        </Frame>
+                        <Frame type="Image" name="Light7_1">
+                            <Anchor side="Left" relative="$parent" pos="Mid" offset="0" />
+                            <Anchor side="Right" relative="$parent" pos="Max" offset="0" />
+                            <Anchor side="Top" relative="$parent" pos="Min" offset="0" />
+                            <Anchor side="Bottom" relative="$parent" pos="Max" offset="0" />
+                            <AcceptsMouse val="false" />
+                            <Texture val="Assets/Textures/White.dds" />
+                            <Alpha val="0" />
+                            <Animation name="Sweep">
+                                <Event event="OnShown" action="Reset" />
+                                <Event event="OnShown" action="Play" />
+                                <Controller type="Fade" end="Loop">
+                                    <Key type="Curve" time="0" value="0" />
+                                    <Key type="Curve" time="0.495" value="0" />
+                                    <Key type="Curve" time="0.635" value="22" />
+                                    <Key type="Curve" time="0.725" value="62" />
+                                    <Key type="Curve" time="0.845" value="26" />
+                                    <Key type="Curve" time="1.035" value="0" />
+                                    <Key type="Curve" time="1.95" value="0" />
+                                </Controller>
+                            </Animation>
+                        </Frame>
+                    </Frame>
+                </Frame>
+            </Frame>
+            <Frame type="Frame" name="Light8_8">
+                <Anchor side="Left" relative="$parent" pos="Mid" offset="0" />
+                <Anchor side="Right" relative="$parent" pos="Max" offset="0" />
+                <Anchor side="Top" relative="$parent" pos="Min" offset="0" />
+                <Anchor side="Bottom" relative="$parent" pos="Max" offset="0" />
+                <AcceptsMouse val="false" />
+                <Frame type="Frame" name="Light8_4">
+                    <Anchor side="Left" relative="$parent" pos="Min" offset="0" />
+                    <Anchor side="Right" relative="$parent" pos="Mid" offset="0" />
+                    <Anchor side="Top" relative="$parent" pos="Min" offset="0" />
+                    <Anchor side="Bottom" relative="$parent" pos="Max" offset="0" />
+                    <AcceptsMouse val="false" />
+                    <Frame type="Frame" name="Light8_2">
+                        <Anchor side="Left" relative="$parent" pos="Min" offset="0" />
+                        <Anchor side="Right" relative="$parent" pos="Mid" offset="0" />
+                        <Anchor side="Top" relative="$parent" pos="Min" offset="0" />
+                        <Anchor side="Bottom" relative="$parent" pos="Max" offset="0" />
+                        <AcceptsMouse val="false" />
+                        <Frame type="Image" name="Light8_1">
+                            <Anchor side="Left" relative="$parent" pos="Min" offset="0" />
+                            <Anchor side="Right" relative="$parent" pos="Mid" offset="0" />
+                            <Anchor side="Top" relative="$parent" pos="Min" offset="0" />
+                            <Anchor side="Bottom" relative="$parent" pos="Max" offset="0" />
+                            <AcceptsMouse val="false" />
+                            <Texture val="Assets/Textures/White.dds" />
+                            <Alpha val="0" />
+                            <Animation name="Sweep">
+                                <Event event="OnShown" action="Reset" />
+                                <Event event="OnShown" action="Play" />
+                                <Controller type="Fade" end="Loop">
+                                    <Key type="Curve" time="0" value="0" />
+                                    <Key type="Curve" time="0.56" value="0" />
+                                    <Key type="Curve" time="0.7" value="22" />
+                                    <Key type="Curve" time="0.79" value="62" />
+                                    <Key type="Curve" time="0.91" value="26" />
+                                    <Key type="Curve" time="1.1" value="0" />
+                                    <Key type="Curve" time="1.95" value="0" />
+                                </Controller>
+                            </Animation>
+                        </Frame>
+                        <Frame type="Image" name="Light9_1">
+                            <Anchor side="Left" relative="$parent" pos="Mid" offset="0" />
+                            <Anchor side="Right" relative="$parent" pos="Max" offset="0" />
+                            <Anchor side="Top" relative="$parent" pos="Min" offset="0" />
+                            <Anchor side="Bottom" relative="$parent" pos="Max" offset="0" />
+                            <AcceptsMouse val="false" />
+                            <Texture val="Assets/Textures/White.dds" />
+                            <Alpha val="0" />
+                            <Animation name="Sweep">
+                                <Event event="OnShown" action="Reset" />
+                                <Event event="OnShown" action="Play" />
+                                <Controller type="Fade" end="Loop">
+                                    <Key type="Curve" time="0" value="0" />
+                                    <Key type="Curve" time="0.625" value="0" />
+                                    <Key type="Curve" time="0.765" value="22" />
+                                    <Key type="Curve" time="0.855" value="62" />
+                                    <Key type="Curve" time="0.975" value="26" />
+                                    <Key type="Curve" time="1.165" value="0" />
+                                    <Key type="Curve" time="1.95" value="0" />
+                                </Controller>
+                            </Animation>
+                        </Frame>
+                    </Frame>
+                    <Frame type="Frame" name="Light10_2">
+                        <Anchor side="Left" relative="$parent" pos="Mid" offset="0" />
+                        <Anchor side="Right" relative="$parent" pos="Max" offset="0" />
+                        <Anchor side="Top" relative="$parent" pos="Min" offset="0" />
+                        <Anchor side="Bottom" relative="$parent" pos="Max" offset="0" />
+                        <AcceptsMouse val="false" />
+                        <Frame type="Image" name="Light10_1">
+                            <Anchor side="Left" relative="$parent" pos="Min" offset="0" />
+                            <Anchor side="Right" relative="$parent" pos="Mid" offset="0" />
+                            <Anchor side="Top" relative="$parent" pos="Min" offset="0" />
+                            <Anchor side="Bottom" relative="$parent" pos="Max" offset="0" />
+                            <AcceptsMouse val="false" />
+                            <Texture val="Assets/Textures/White.dds" />
+                            <Alpha val="0" />
+                            <Animation name="Sweep">
+                                <Event event="OnShown" action="Reset" />
+                                <Event event="OnShown" action="Play" />
+                                <Controller type="Fade" end="Loop">
+                                    <Key type="Curve" time="0" value="0" />
+                                    <Key type="Curve" time="0.69" value="0" />
+                                    <Key type="Curve" time="0.83" value="22" />
+                                    <Key type="Curve" time="0.92" value="62" />
+                                    <Key type="Curve" time="1.04" value="26" />
+                                    <Key type="Curve" time="1.23" value="0" />
+                                    <Key type="Curve" time="1.95" value="0" />
+                                </Controller>
+                            </Animation>
+                        </Frame>
+                        <Frame type="Image" name="Light11_1">
+                            <Anchor side="Left" relative="$parent" pos="Mid" offset="0" />
+                            <Anchor side="Right" relative="$parent" pos="Max" offset="0" />
+                            <Anchor side="Top" relative="$parent" pos="Min" offset="0" />
+                            <Anchor side="Bottom" relative="$parent" pos="Max" offset="0" />
+                            <AcceptsMouse val="false" />
+                            <Texture val="Assets/Textures/White.dds" />
+                            <Alpha val="0" />
+                            <Animation name="Sweep">
+                                <Event event="OnShown" action="Reset" />
+                                <Event event="OnShown" action="Play" />
+                                <Controller type="Fade" end="Loop">
+                                    <Key type="Curve" time="0" value="0" />
+                                    <Key type="Curve" time="0.755" value="0" />
+                                    <Key type="Curve" time="0.895" value="22" />
+                                    <Key type="Curve" time="0.985" value="62" />
+                                    <Key type="Curve" time="1.105" value="26" />
+                                    <Key type="Curve" time="1.295" value="0" />
+                                    <Key type="Curve" time="1.95" value="0" />
+                                </Controller>
+                            </Animation>
+                        </Frame>
+                    </Frame>
+                </Frame>
+                <Frame type="Frame" name="Light12_4">
+                    <Anchor side="Left" relative="$parent" pos="Mid" offset="0" />
+                    <Anchor side="Right" relative="$parent" pos="Max" offset="0" />
+                    <Anchor side="Top" relative="$parent" pos="Min" offset="0" />
+                    <Anchor side="Bottom" relative="$parent" pos="Max" offset="0" />
+                    <AcceptsMouse val="false" />
+                    <Frame type="Frame" name="Light12_2">
+                        <Anchor side="Left" relative="$parent" pos="Min" offset="0" />
+                        <Anchor side="Right" relative="$parent" pos="Mid" offset="0" />
+                        <Anchor side="Top" relative="$parent" pos="Min" offset="0" />
+                        <Anchor side="Bottom" relative="$parent" pos="Max" offset="0" />
+                        <AcceptsMouse val="false" />
+                        <Frame type="Image" name="Light12_1">
+                            <Anchor side="Left" relative="$parent" pos="Min" offset="0" />
+                            <Anchor side="Right" relative="$parent" pos="Mid" offset="0" />
+                            <Anchor side="Top" relative="$parent" pos="Min" offset="0" />
+                            <Anchor side="Bottom" relative="$parent" pos="Max" offset="0" />
+                            <AcceptsMouse val="false" />
+                            <Texture val="Assets/Textures/White.dds" />
+                            <Alpha val="0" />
+                            <Animation name="Sweep">
+                                <Event event="OnShown" action="Reset" />
+                                <Event event="OnShown" action="Play" />
+                                <Controller type="Fade" end="Loop">
+                                    <Key type="Curve" time="0" value="0" />
+                                    <Key type="Curve" time="0.82" value="0" />
+                                    <Key type="Curve" time="0.96" value="22" />
+                                    <Key type="Curve" time="1.05" value="62" />
+                                    <Key type="Curve" time="1.17" value="26" />
+                                    <Key type="Curve" time="1.36" value="0" />
+                                    <Key type="Curve" time="1.95" value="0" />
+                                </Controller>
+                            </Animation>
+                        </Frame>
+                        <Frame type="Image" name="Light13_1">
+                            <Anchor side="Left" relative="$parent" pos="Mid" offset="0" />
+                            <Anchor side="Right" relative="$parent" pos="Max" offset="0" />
+                            <Anchor side="Top" relative="$parent" pos="Min" offset="0" />
+                            <Anchor side="Bottom" relative="$parent" pos="Max" offset="0" />
+                            <AcceptsMouse val="false" />
+                            <Texture val="Assets/Textures/White.dds" />
+                            <Alpha val="0" />
+                            <Animation name="Sweep">
+                                <Event event="OnShown" action="Reset" />
+                                <Event event="OnShown" action="Play" />
+                                <Controller type="Fade" end="Loop">
+                                    <Key type="Curve" time="0" value="0" />
+                                    <Key type="Curve" time="0.885" value="0" />
+                                    <Key type="Curve" time="1.025" value="22" />
+                                    <Key type="Curve" time="1.115" value="62" />
+                                    <Key type="Curve" time="1.235" value="26" />
+                                    <Key type="Curve" time="1.425" value="0" />
+                                    <Key type="Curve" time="1.95" value="0" />
+                                </Controller>
+                            </Animation>
+                        </Frame>
+                    </Frame>
+                    <Frame type="Frame" name="Light14_2">
+                        <Anchor side="Left" relative="$parent" pos="Mid" offset="0" />
+                        <Anchor side="Right" relative="$parent" pos="Max" offset="0" />
+                        <Anchor side="Top" relative="$parent" pos="Min" offset="0" />
+                        <Anchor side="Bottom" relative="$parent" pos="Max" offset="0" />
+                        <AcceptsMouse val="false" />
+                        <Frame type="Image" name="Light14_1">
+                            <Anchor side="Left" relative="$parent" pos="Min" offset="0" />
+                            <Anchor side="Right" relative="$parent" pos="Mid" offset="0" />
+                            <Anchor side="Top" relative="$parent" pos="Min" offset="0" />
+                            <Anchor side="Bottom" relative="$parent" pos="Max" offset="0" />
+                            <AcceptsMouse val="false" />
+                            <Texture val="Assets/Textures/White.dds" />
+                            <Alpha val="0" />
+                            <Animation name="Sweep">
+                                <Event event="OnShown" action="Reset" />
+                                <Event event="OnShown" action="Play" />
+                                <Controller type="Fade" end="Loop">
+                                    <Key type="Curve" time="0" value="0" />
+                                    <Key type="Curve" time="0.95" value="0" />
+                                    <Key type="Curve" time="1.09" value="22" />
+                                    <Key type="Curve" time="1.18" value="62" />
+                                    <Key type="Curve" time="1.3" value="26" />
+                                    <Key type="Curve" time="1.49" value="0" />
+                                    <Key type="Curve" time="1.95" value="0" />
+                                </Controller>
+                            </Animation>
+                        </Frame>
+                        <Frame type="Image" name="Light15_1">
+                            <Anchor side="Left" relative="$parent" pos="Mid" offset="0" />
+                            <Anchor side="Right" relative="$parent" pos="Max" offset="0" />
+                            <Anchor side="Top" relative="$parent" pos="Min" offset="0" />
+                            <Anchor side="Bottom" relative="$parent" pos="Max" offset="0" />
+                            <AcceptsMouse val="false" />
+                            <Texture val="Assets/Textures/White.dds" />
+                            <Alpha val="0" />
+                            <Animation name="Sweep">
+                                <Event event="OnShown" action="Reset" />
+                                <Event event="OnShown" action="Play" />
+                                <Controller type="Fade" end="Loop">
+                                    <Key type="Curve" time="0" value="0" />
+                                    <Key type="Curve" time="1.015" value="0" />
+                                    <Key type="Curve" time="1.155" value="22" />
+                                    <Key type="Curve" time="1.245" value="62" />
+                                    <Key type="Curve" time="1.365" value="26" />
+                                    <Key type="Curve" time="1.555" value="0" />
+                                    <Key type="Curve" time="1.95" value="0" />
+                                </Controller>
+                            </Animation>
+                        </Frame>
+                    </Frame>
+                </Frame>
+            </Frame>
         </Frame>
         <Frame type="Image" name="Gleam">
             <Anchor side="Left" relative="$parent" pos="Min" offset="80" />

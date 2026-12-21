@@ -3,6 +3,7 @@
 import hashlib
 import re
 
+from .analysis.ownership import ownership
 from .analysis.globals import ScriptState
 from .analysis.ui_factory import image_builders
 from .films import CINEMA
@@ -75,6 +76,7 @@ def generate(
     pins=None,
     owners=None,
     scripts=None,
+    transformed=None,
 ):
     """Emit only bindings recognized in this map and list every skipped field."""
     code = clean(source)
@@ -133,6 +135,8 @@ def generate(
         row for row in fields(code)
         if re.match(r"\w+", row[0])[0] not in scripts.roots
     ]
+    roots = {p.split("[", 1)[0] for p, _, _ in gui_rows if "[]." in shape(p)}
+    managed_fields = ownership(transformed, roots) if transformed and roots else {}
     grids=set()
     script_paths = {name for name,_,_ in scripts.rows}
     for path, t, loops in gui_rows + scripts.rows:
@@ -146,7 +150,8 @@ def generate(
         if path in script_paths:
             report.append(f"ScriptGlobal\t{t}\t{path}\tMap-owned Galaxy declaration")
         elif path in pins:
-            report.append(f"PinnedMember\t{t}\t{path}\tGUI variable {pins[path]}")
+            identity = "PinnedTrigger" if t == "trigger" else "PinnedMember"
+            report.append(f"{identity}\t{t}\t{path}\tGUI ID {pins[path]}")
         elif (other is not None and other.get(path) != (t, loops)) or (
             other is None and anonymous
         ):
@@ -159,6 +164,10 @@ def generate(
             for name in list(manual):
                 if shape(name) == shape(path):
                     t = manual.pop(name)
+        evidence = managed_fields.get(shape(path))
+        if evidence and evidence[0] == t:
+            report.append(f"{evidence[1]}\t{t}\t{path}\t{evidence[2]}")
+            continue
         if expanded and shape(path) in owners and t in ("Ping", "actor", "revealer"):
             report.append(f"Partial\t{t}\t{path}\t{owners[shape(path)]}")
             continue

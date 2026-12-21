@@ -1,0 +1,46 @@
+
+// A local controller issues orders to existing units without spawning a second army.
+bool LabAttack(bool testConds,bool runActions) {
+    unitgroup army;
+    if (!runActions || UMS_IsLoading()) { return true; }
+    army=UnitGroup("Zergling",15,RegionEntireMap(),UnitFilter(0,0,0,0),0);
+    UnitGroupIssueOrder(army,OrderTargetingPoint(AbilityCommand("attack",0),Point(14,18)),c_orderQueueReplace);
+    return true;
+}
+// Add a requested load in small batches to avoid a single long Galaxy thread.
+bool LabSpawn(bool testConds,bool runActions) {
+    int n;
+    int i=0;
+    if (!runActions || UMS_IsLoading()) { return true; }
+    n=StringToInt(StringSub(EventChatMessage(false),2,5));
+    while (i<n) {
+        UnitCreate(10,"Zergling",0,15,Point(10+(i/10)%38,12+(i/380)*3),180.0);
+        i+=10;
+        Wait(0.0625,c_timeGame);
+    }
+    LabAttack(false,true);
+    return true;
+}
+// Create production, combat, a fractional balance and a repeating attack clock.
+void LabInit() {
+    trigger spawn=TriggerCreate("LabSpawn");
+    trigger attack=TriggerCreate("LabAttack");
+    timer pulse=TimerCreate();
+    unit barracks;
+    PlayerModifyPropertyFixed(1,c_playerPropCustom,c_playerPropOperSetTo,23.5);
+    PlayerModifyPropertyInt(1,c_playerPropTerrazine,c_playerPropOperSetTo,240);
+    PlayerModifyPropertyInt(1,c_playerPropMinerals,c_playerPropOperSetTo,5000);
+    UnitCreate(2,"SupplyDepot",0,1,Point(14,24),270.0);
+    UnitCreate(1,"Barracks",0,1,Point(21,23),270.0);
+    barracks=UnitLastCreated();
+    UnitIssueOrder(barracks,Order(AbilityCommand("BarracksTrain",0)),c_orderQueueAddToEnd);
+    UnitIssueOrder(barracks,Order(AbilityCommand("BarracksTrain",0)),c_orderQueueAddToEnd);
+    UnitCreate(8,"Zergling",0,15,Point(34,24),180.0);
+    TriggerAddEventTimer(attack,pulse);
+    TimerStart(pulse,30.0,true,c_timeGame);
+    UMS_RegisterTimerEx("Patrol",pulse,true,30.0,c_timeGame);
+    TriggerAddEventChatMessage(spawn,c_playerAny,"-500",true);
+    TriggerAddEventChatMessage(spawn,c_playerAny,"-1000",true);
+    TriggerAddEventChatMessage(spawn,c_playerAny,"-2000",true);
+    TriggerAddEventChatMessage(spawn,c_playerAny,"-4000",true);
+}

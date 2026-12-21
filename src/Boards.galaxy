@@ -37,6 +37,8 @@ int UMSX_BoardCreate(int cols,int rows,text title,color tint) {
     if (slot>uxBoards) { uxBoards=slot; }
     uxBoard[slot]=boardId;
     UMSX_BoardReset(boardId,cols,rows,title,tint);
+    DataTableSetInt(true,"UMS.board.birth",DataTableGetInt(true,"UMS.board.birth")+1);
+    DataTableSetInt(true,UMSX_BoardKey(boardId)+"birth",DataTableGetInt(true,"UMS.board.birth"));
     return boardId;
 }
 void UMSX_BoardDestroy(int boardId) {
@@ -159,6 +161,8 @@ bool UMSX_BoardMatches(string k,string b,int count) {
     int i=0;
     string cell;
     string key;
+    if (DataTableGetInt(true,k+"birth")!=UMS_LoadInt(b+"birth")) { return false; }
+    if (DataTableGetBool(true,k+"anchor")!=UMS_LoadBool(b+"anchor")) { return false; }
     if (DataTableGetInt(true,k+"count")!=count || DataTableGetInt(true,k+"cols")!=UMS_LoadInt(b+"cols") || DataTableGetInt(true,k+"rows")!=UMS_LoadInt(b+"rows")) { return false; }
     while (i<count) {
         key=b+IntToString(i)+"_";
@@ -192,6 +196,7 @@ void UMSX_BoardIO(bool save) {
         if (save && boardId>0) {
             count=DataTableGetInt(true,k+"count");
             UMS_SaveInt(b+"live",count+1);
+            UMS_SaveInt(b+"birth",DataTableGetInt(true,k+"birth"));
             UMS_SaveInt(b+"cols",DataTableGetInt(true,k+"cols"));
             UMS_SaveInt(b+"rows",DataTableGetInt(true,k+"rows"));
             UMS_SaveText(b+"name",DataTableGetText(true,k+"name"));
@@ -216,7 +221,13 @@ void UMSX_BoardIO(bool save) {
                     tint=UMS_LoadColor(b+"tint");
                     boardId=BoardCreate(cols,rows,title,tint);
                     uxBoard[slot]=boardId;
-                    if (boardId>0) { UMSX_BoardReset(boardId,cols,rows,title,tint); }
+                    if (boardId>0) {
+                        UMSX_BoardReset(boardId,cols,rows,title,tint);
+                        DataTableSetInt(true,UMSX_BoardKey(boardId)+"birth",UMS_LoadInt(b+"birth"));
+                        if (UMS_LoadInt(b+"birth")>DataTableGetInt(true,"UMS.board.birth")) {
+                            DataTableSetInt(true,"UMS.board.birth",UMS_LoadInt(b+"birth"));
+                        }
+                    }
                 }
                 if (boardId>0) {
                     if (UMS_LoadBool(b+"anchor")) { UMSX_BoardSetAnchor(boardId,UMS_LoadInt(b+"a"),UMS_LoadInt(b+"x"),UMS_LoadInt(b+"y")); }

@@ -1306,12 +1306,12 @@ void UMSX_FreeRecovery() {
 }
 // Keep key presence distinct from a saved empty string.
 bool UMSX_BankKeyExists(bank source,string section,string k) {
-    if (section=="UMS10_Recovery") { return DataTableValueExists(true,"UMS.ram."+k); }
+    if (section=="UMS11_Recovery") { return DataTableValueExists(true,"UMS.ram."+k); }
     return BankKeyExists(source,section,k);
 }
 // Validate the same record count for both storage types.
 int UMSX_BankKeyCount(bank source,string section) {
-    if (section=="UMS10_Recovery") { return uxRecoveryCount; }
+    if (section=="UMS11_Recovery") { return uxRecoveryCount; }
     return BankKeyCount(source,section);
 }
 // Preserve localized text without rendering it on a particular client.
@@ -1319,7 +1319,7 @@ void UMSX_BankValueSetFromText(bank source,string section,string k,text value) {
     // SC2 silently omits a null text. Concatenation creates a real localized
     // value, including for uninitialized map variables and rollback copies.
     value=StringToText("")+value;
-    if (section=="UMS10_Recovery") {
+    if (section=="UMS11_Recovery") {
         if (UMSX_Reserve(k)) { DataTableSetText(true,"UMS.ram."+k,value); }
         return;
     }
@@ -1327,7 +1327,7 @@ void UMSX_BankValueSetFromText(bank source,string section,string k,text value) {
 }
 // Resolve localized UI, scenario and player names during rollback.
 text UMSX_BankValueGetAsText(bank source,string section,string k) {
-    if (section=="UMS10_Recovery") { return DataTableGetText(true,"UMS.ram."+k); }
+    if (section=="UMS11_Recovery") { return DataTableGetText(true,"UMS.ram."+k); }
     return BankValueGetAsText(source,section,k);
 }
 

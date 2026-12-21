@@ -1,0 +1,19 @@
+
+// Start the compiled worker through its original trigger after a restore.
+bool LabClick(bool testConds,bool runActions) {
+    if (testConds && (labButton<=0 || EventDialogControl()!=labButton)) { return false; }
+    if (runActions) { return UMSW_Run1(); }
+    return true;
+}
+// Install once and keep the original event bound to any button.
+void LabInit() {
+    trigger builder=TriggerCreate("LabBuild");
+    gt_Lab=TriggerCreate("LabClick");
+    TriggerAddEventDialogControl(gt_Lab,c_playerAny,c_invalidDialogControlId,c_triggerControlEventTypeClick);
+    TriggerAddEventChatMessage(builder,c_playerAny,"-open",true);
+    UMS_RegisterDialogBuilder("LabWindow",builder);
+    UMSX_Bind(16,TriggerCreate("LabCapture"));
+    UMSX_Bind(19,TriggerCreate("LabRestore"));
+    UMSW_Install();
+    LabBuild(false,true);
+}

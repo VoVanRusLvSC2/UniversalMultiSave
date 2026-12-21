@@ -11,6 +11,7 @@ from ums_scenario.analysis import vision
 from ums_scenario.analysis.dependencies import dependency_scope, effect_report, library_cinema
 from ums_scenario.analysis.call_graph import describe, functions, suspending
 from ums_scenario.analysis.globals import after_scripts, scan_scripts
+from ums_scenario.analysis.ownership import trigger_ids
 from ums_scenario.analysis.records import pin_fields
 from ums_scenario.compiler.custom import gate_callbacks
 from ums_scenario.compiler.frames import CAPACITY
@@ -160,7 +161,7 @@ def bank_names(map_id):
         raise ValueError(
             "Choose a literal map ID of 1–48 letters, digits or underscores."
         )
-    base = "UMS01" + map_id.replace("0", "00").replace("_", "0X")
+    base = "UMS11" + map_id.replace("0", "00").replace("_", "0X")
     return base + "A", base + "B"
 
 
@@ -489,7 +490,7 @@ def coverage(source, dependencies=()):
     return result
 
 
-def analyze(source, destination=None, dependencies=(), verify=None):
+def analyze(source, destination=None, dependencies=(), verify=None, audit_all=False):
     """Run the actual conversion in an isolated folder and retain only JSON."""
     import json
 
@@ -500,10 +501,21 @@ def analyze(source, destination=None, dependencies=(), verify=None):
     if any(p.is_symlink() for p in source.rglob("*")):
         raise ValueError("Symbolic links are not supported.")
     result = coverage(source, dependencies)
+    if audit_all:
+        from ums_scenario.catalog.capabilities import audit
+        files,_ = local_sources(source)
+        result["audit"] = audit({p.relative_to(source).as_posix():s for p,s in files.items()})
     with tempfile.TemporaryDirectory(dir=target.parent) as temp:
         probe = Path(temp) / "Check.SC2Map"
         try:
-            expand(source, probe, keep=True, expanded=True, verify=verify,dependencies=dependencies)
+            build_input = source
+            if audit_all and "load_UMS(" not in read(source/"MapScript.galaxy"):
+                import shutil
+                from ums_scenario.installation import add_start, default_id
+                build_input = Path(temp)/"Author.SC2Map"
+                shutil.copytree(source,build_input)
+                add_start(build_input,default_id(source),"Analysis")
+            expand(build_input, probe, keep=True, expanded=True, verify=verify,dependencies=dependencies)
             result["coverage"] = [
                 line.split("\t")
                 for line in read(probe.with_suffix(".tsv")).splitlines()
@@ -707,6 +719,8 @@ def expand(
     runtime = events = ""
     if expanded:
         pins = pin_fields(root, code, reference)
+        if reference is None:
+            pins.update(trigger_ids(root, original))
         recipes = vision.regions(original)
         marker_source, markers = objective_pings(code, lifecycle)
         code, clocks, clock_report = bind_attack_clocks(root, code)
@@ -739,6 +753,7 @@ def expand(
         pins,
         owners,
         scripts,
+        transformed=transformed if expanded else None,
     )
     if films:
         adapter = adapter.replace(CINEMA, film_source(True))
@@ -1026,7 +1041,10 @@ if __name__ == "__main__":
         action="store_true",
         help="Reject unsupported Expanded state before creating an output map",
     )
+    parser.add_argument("--audit-all", action="store_true", help="Include native signature evidence and per-call source locations")
     args = parser.parse_args()
+    if args.audit_all and not args.analyze:
+        parser.error("--audit-all requires --analyze")
     if args.strict and (not args.expanded or args.analyze or args.banks_only):
         parser.error("--strict requires --expanded on a components folder")
     if args.dependency and (
@@ -1046,7 +1064,7 @@ if __name__ == "__main__":
         )
     try:
         if args.analyze:
-            analyze(args.source, args.destination, args.dependency, args.verify_export)
+            analyze(args.source, args.destination, args.dependency, args.verify_export, args.audit_all)
         elif args.source.suffix.lower() == ".galaxy":
             if args.retain_ui or args.expanded:
                 parser.error("Expanded and UI retention require components")

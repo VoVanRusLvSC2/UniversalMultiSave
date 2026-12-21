@@ -1,0 +1,46 @@
+
+trigger gt_Lab;
+int labWindow;
+int labButton;
+int[2] labCount;
+
+// Rebuild the window without registering a second click handler.
+bool LabBuild(bool testConds,bool runActions) {
+    playergroup all=PlayerGroupAll();
+    if (!runActions || labWindow>0) { return true; }
+    labWindow=DialogCreate(480,224,c_anchorCenter,0,0,true);
+    labButton=DialogControlCreateFromTemplate(labWindow,c_triggerControlTypeButton,"Lab/Choose");
+    DialogControlSetPosition(labButton,all,c_anchorCenter,0,0);
+    DialogControlSetSize(labButton,all,388,74);
+    DialogControlSetPropertyAsText(labButton,c_triggerControlPropertyText,all,StringToText("Start timed choice"));
+    DialogSetVisible(labWindow,all,true);
+    UMS_RegisterDialog("LabWindow",labWindow);
+    UMS_RegisterControl("LabButton",labButton);
+    return true;
+}
+// Save the array alongside the generated invocation frames.
+bool LabCapture(bool testConds,bool runActions) {
+    if (runActions) {
+        UMS_SaveInt("LabStarted",labCount[0]);
+        UMS_SaveInt("LabFinished",labCount[1]);
+        UMS_SaveBool("LabOpen",labWindow>0);
+    }
+    return true;
+}
+// Remove a later window when rewinding to a closed checkpoint.
+void LabDestroy() {
+    UMS_RegisterDialog("LabWindow",0);
+    UMS_RegisterControl("LabButton",0);
+    if (labWindow>0) { DialogDestroy(labWindow); }
+    labWindow=0;
+    labButton=0;
+}
+// Restore completion counts before the delayed worker continues.
+bool LabRestore(bool testConds,bool runActions) {
+    if (runActions) {
+        labCount[0]=UMS_LoadInt("LabStarted");
+        labCount[1]=UMS_LoadInt("LabFinished");
+        if (!UMS_LoadBool("LabOpen")) { LabDestroy(); }
+    }
+    return true;
+}

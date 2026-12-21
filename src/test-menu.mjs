@@ -6,7 +6,7 @@ const ui=fs.readFileSync('Interface.galaxy','utf8');
 const part=(first,last)=>ui.slice(ui.indexOf(first),ui.indexOf(last,ui.indexOf(first)));
 let code=part('void ums_seedName(','void ums_draw(')+part('int ums_row(','void ums_select(')+part('void ums_installMenu(','void ums_fadeIn(')+part('bool ums_waitForManualSave(','bool ums_onLeave(');
 code=code.replace(/^(bool|void|int) (\w+)\(([^)]*)\) \{/gm,(_,type,name,args)=>'function '+name+'('+args.replace(/\w+ (\w+)/g,'$1')+') {')
-         .replace(/^    (int|string|text|playergroup) /gm,'    let ');
+         .replace(/^    (int|string|text|playergroup|bool) /gm,'    let ');
 const occupied=new Set(['1:10',...Array.from({length:10},(_,i)=>'4:'+(i+1))]);
 let who=1,slot=9,click=0,request;
 let saved;
@@ -16,7 +16,7 @@ let voting='yes', rounds=0, messages=[];
 const api={ums_ballot:false,ums_votes:[],ums_prompt:80,ums_accept:81,ums_decline:82,ums_voteHeading:83,
  ums_question:84,ums_voteHint:85,ums_tally:86,ums_caption(){},ums_msg:s=>messages.push(s),
  PlayerGroupHasPlayer:(_,p)=>[1,4,15].includes(p), PlayerName:p=>'P'+p,c_timeReal:1,
- ums_preview:()=>1,ums_banks:{1:{}},ums_section:String,BankValueGetAsString:()=> 'Night',
+ ums_choose:()=>true,ums_snapshotId:()=>"1:2",ums_approvedSnapshot:"",ums_get:()=>"Night",ums_preview:()=>1,ums_banks:{1:{}},ums_section:String,BankValueGetAsString:()=> 'Night',
  Wait(dt,clock){
    assert.equal(dt,.25);assert.equal(clock,1);assert(!paused);rounds++;
    const owner=who, action=click;
@@ -80,7 +80,7 @@ const rows=[],idx={};
 api.ums_preview=n=>api.ums_best(n,0);
 Object.assign(api,{
  ums_pending:false,ums_mode:1,ums_exit:false,ums_map:'Mission',ums_version:1,ums_total:0,
- ums_banks:{1:{SYSTEM:{}},4:{},15:{},17:{},20:{},31:{}},BankKeyCount:(b,s)=>Object.keys(b[s]).length,ums_prefix:()=>api.ums_map+'_V9_1_S',ums_section:i=>api.ums_prefix()+i,
+ ums_banks:{1:{SYSTEM:{}},4:{},15:{},17:{},20:{},31:{}},BankKeyCount:(b,s)=>Object.keys(b[s]).length,ums_prefix:()=>api.ums_map+'_V11_1_S',ums_section:i=>api.ums_prefix()+i,
  BankSectionCount:b=>Object.keys(b).length,BankSectionName:(b,j)=>Object.keys(b)[j],BankSectionExists:(b,s)=>s in b,
  BankValueGetAsString:(b,s,k)=>b[s][k],BankKeyExists:(b,s,k)=>k in b[s],StringFind:(s,v)=>s.indexOf(v)+1,
  ums_overlayCount:0,DataTableSetBool(){},DataTableValueExists:()=>false,DataTableSetInt:(_,k,v)=>idx[k]=v,DataTableGetInt:(_,k)=>idx[k],DataTableValueRemove:(_,k)=>delete idx[k],
@@ -89,7 +89,7 @@ Object.assign(api,{
  DialogControlSetEnabled(){},DialogControlSetPropertyAsText(){},c_triggerControlPropertyTooltip:11,c_triggerControlPropertyText:1,
  UMS_SaveStageWithDescription(n,title,description){
   api.ums_clearBrowsers();
-  for(const b of Object.values(api.ums_banks)) b[api.ums_section(n)]={map:api.ums_map,format:'10',Ready:'13',version:'1',count:'32',Check:'42',stage:String(n),title,description,users:'3',time:'10',rev:'1',stamp:'2'};
+  for(const b of Object.values(api.ums_banks)) b[api.ums_section(n)]={map:api.ums_map,format:'11',Ready:'13',version:'1',count:'32',Check:'42',stage:String(n),title,description,users:'3',time:'10',rev:'1',stamp:'2'};
   api.ums_catalog(); // Mirrors the bank commit callback.
  }
 });
@@ -111,7 +111,7 @@ api.ums_clearBrowsers();api.ums_map='Mission';api.ums_catalog();api.ums_onMenu(f
 console.log('PASS F10 repeated save, descending selection, merged banks, map isolation, reopen');
 
 // An explicitly empty intro is valid. Missing and malformed counts are not.
-const intro={map:'Mission',format:'10',Ready:'13',version:'1',stage:'9',Check:'42',count:'0'};
+const intro={map:'Mission',format:'11',Ready:'13',version:'1',stage:'9',Check:'42',count:'0'};
 const source={intro};
 assert.equal(api.ums_header(source,'intro',9),false);
 intro.emptyWorld='1';intro.Ready='8';
@@ -146,8 +146,8 @@ api.ums_onMenu(false,true);click=71;api.ums_onClick(false,true);api.ums_onClick(
 assert.equal(writes.length,2);
 assert.equal(JSON.stringify(api.ums_banks[4]),others);
 for(const i of [1,17]){
- assert(!Object.keys(api.ums_banks[i]).some(k=>k.startsWith('Mission_V9_1_S')));
- assert(Object.keys(api.ums_banks[i]).some(k=>k.startsWith('Other_V9_1_S')));
+ assert(!Object.keys(api.ums_banks[i]).some(k=>k.startsWith('Mission_V11_1_S')));
+ assert(Object.keys(api.ums_banks[i]).some(k=>k.startsWith('Other_V11_1_S')));
 }
 assert('SYSTEM' in api.ums_banks[1]);
 console.log('PASS cancel and confirm personal clearing, other players and map names preserved');
@@ -159,17 +159,16 @@ Object.assign(api,{
  DataTableSetString:(_,k,v)=>reason=v,ums_msg:t=>notices.push(t),ums_fail:t=>failed=t,
  StringFind:(s,n)=>s.indexOf(n)+1,
  Wait:(dt,clock)=>{assert(!paused); assert.equal(dt,.0625);assert.equal(clock,1);ticks++;if(mode==='cancel') api.ums_requestSerial++},
- ums_fire:n=>{assert.equal(n,23);if(ticks<7 || mode==='timeout') reason='Unsafe handler custom'}
+ ums_fire:n=>{assert.equal(n,23);if(ticks<7 || (mode==='deferred' && ticks<600)) reason='Unsafe handler custom'}
 });
 paused=true;
 assert(api.ums_waitForManualSave(1));assert.equal(ticks,7);
 assert.equal(notices.length,1);
 mode='cancel';reason='Active dynamic handler custom';ticks=0;
 assert(!api.ums_waitForManualSave(1));assert.equal(ticks,1);
-mode='timeout';ticks=0;assert(!api.ums_waitForManualSave(1));assert.equal(ticks,480);
-assert.match(failed,/No safe checkpoint/);
+mode='deferred';ticks=0;assert(api.ums_waitForManualSave(1));assert.equal(ticks,600);
 reason='Missing unit';ticks=0;assert(!api.ums_waitForManualSave(1));assert.equal(ticks,0);
-console.log("PASS manual save at next safe cut, menu cancellation, timeout and missing-reference refusal");
+console.log("PASS manual save at next safe cut, menu cancellation, continued waiting beyond 30 seconds and missing-reference refusal");
 
 // A majority is insufficient even if the initiator is not the host.
 const humans=new Set([1,4,9,15]);
@@ -178,7 +177,7 @@ Object.assign(api,{
  ums_allowed:true,ums_visible:false,ums_pending:false,ums_busy:false,ums_broken:false,
  ums_users:humans,ums_human:p=>humans.has(p),PlayerGroupCount:g=>g.size,
  PlayerGroupHasPlayer:(g,p)=>g.has(p),PlayerGroupAll:()=>humans,
- ums_preview:()=>1,BankValueGetAsString:()=> 'Night',ums_msg(){},
+ ums_choose:()=>true,ums_snapshotId:()=>"1:2",ums_approvedSnapshot:"",ums_get:()=>"Night",ums_preview:()=>1,BankValueGetAsString:()=> 'Night',ums_msg(){},
  Wait(){
    teamTicks++;
    api.ums_answer(1,true);api.ums_answer(9,true);
@@ -194,6 +193,28 @@ for(const stage of [0,5]){
    assert(!api.ums_ballot);
  }
 }
+// Bind the actual request path to the exact candidate approved by the voters.
+const requestCode=part("string ums_snapshotId(","void UMS_LoadStage(")
+ .replace(/^(string|void) (\w+)\(([^)]*)\) \{/gm,(_,t,n,p)=>'function '+n+'('+p.replace(/\w+ (\w+)/g,'$1')+') {')
+ .replace(/^    (int|string|text|bool) /gm,'    let ');
+vm.runInNewContext(requestCode,api);
+let applied=0;
+const record={stage:'5',title:'Night',rev:'7',stamp:'11',Check:'42'};
+Object.assign(api,{ums_get:key=>record[key],ums_step(){},ums_endStep(){},ums_profileTimer:1,
+ TimerGetElapsed:()=>0,ums_changed:false,ums_fallbacks:0,ums_decide:()=>applied++,ums_num:String});
+lastVote=true;
+assert(api.ums_consent(4,5,""));
+record.Check='43';
+api.ums_request(5,false,0);
+assert.equal(applied,0);
+assert.match(failed,/changed/);
+assert.equal(api.ums_approvedSnapshot,"");
+assert(api.ums_consent(4,5,""));
+api.ums_request(5,false,0);
+assert.equal(applied,1);
+api.ums_choose=()=>false;
+assert(!api.ums_consent(4,5,""));
+console.log("PASS changed fallback requires another vote and verified candidate");
 humans.clear();humans.add(4);teamTicks=0;
 assert(api.ums_consent(4,0,'Solo'));assert.equal(teamTicks,0);
 assert(!bank.includes('ums_consent('));

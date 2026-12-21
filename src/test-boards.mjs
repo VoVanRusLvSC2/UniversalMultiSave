@@ -37,7 +37,7 @@ a.UMSX_BoardIO(false); // old bank
 assert.equal(a.UMSX_BoardHandle(slot),id);
 a.UMSX_BoardIO(true);
 assert.equal(bank.BD1_live,3);
-for(let i=0;i<20;i++){
+for(let i=0;i<100;i++){
  a.UMSX_BoardItemSetText(id,2,-1,'10');
  a.UMSX_BoardItemSetIcon(id,1,-1,'later.dds',false);
  if(i===1) a.UMSX_BoardDestroy(id);
@@ -50,5 +50,20 @@ for(let i=0;i<20;i++){
  assert.equal(boards.size,1);
  assert.deepEqual(visible,{1:false,2:true});
 }
+a.UMSX_BoardDestroy(id);
+// ums_write clears the section before starting another snapshot.
+for(const key of Object.keys(bank)) delete bank[key];
+const old=a.UMSX_BoardCreate(2,2,"Original","red");
+a.UMSX_BoardIO(true);
+a.UMSX_BoardDestroy(old);
+const replacement=a.UMSX_BoardCreate(2,2,"Future","blue");
+a.UMSX_BoardIO(false);
+const restored=a.UMSX_BoardHandle(slot);
+assert.notEqual(restored,replacement);
+assert.equal(boards.get(restored).title,"Original");
+assert.equal(boards.get(restored).tint,"red");
+a.UMSX_BoardSetAnchor(restored,1,1,1);
+a.UMSX_BoardIO(false);
+assert.equal(boards.get(a.UMSX_BoardHandle(slot)).anchor,undefined);
 assert.equal(a.uxSkipped,0);
-console.log('PASS wave header, icon, styling, player visibility and recreated board x20');
+console.log('PASS wave header, icon, styling, player visibility and recreated board x100');

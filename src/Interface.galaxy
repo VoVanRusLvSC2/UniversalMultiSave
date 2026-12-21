@@ -21,6 +21,7 @@ int ums_overlayCount;
 bool[c_maxPlayers][64] ums_overlayVisible;
 int ums_stageName;
 int ums_requestSerial;
+string ums_approvedSnapshot="";
 int ums_stats;
 int ums_tally;
 int ums_voteHeading;
@@ -595,7 +596,7 @@ void ums_apply() {
     UMSX_FreeRecovery();
     ums_backup=true;
     ums_saving=true;
-    ums_sec="UMS10_Recovery";
+    ums_sec="UMS11_Recovery";
     ok=ums_capture(ums_stage,"Recovery","");
     ums_backup=false;
     ums_saving=false;
@@ -622,7 +623,7 @@ void ums_apply() {
     ok=ums_rebuild();
     if (!ok) {
         ums_reverting=true;
-        ums_sec="UMS10_Recovery";
+        ums_sec="UMS11_Recovery";
         ums_step(30,"Returning to previous world");
         ums_roster();
         if (ums_match()) { ums_commitRoute(); rescued=ums_rebuild(); }
@@ -685,10 +686,15 @@ void ums_vote(int p,bool yes) {
     else if (ums_no>total-needed) { ums_decide(false); }
 }
 // Check permissions and request a load or exit.
+string ums_snapshotId() {
+    return ums_get("stage")+":"+ums_get("rev")+":"+ums_get("stamp")+":"+ums_get("Check")+":"+ums_get("title");
+}
 void ums_request(int stage,bool fromMenu,int proposer) {
+    string approved=ums_approvedSnapshot;
     int p=1;
     text question=StringToText("Exit the mission?");
     bool confirm=false;
+    ums_approvedSnapshot="";
     if (!UMS_IsOpen() || ums_busy || ums_pending) { return; }
     ums_roster();
     if (ums_lead==0 || (fromMenu && ums_mode==0 && proposer!=ums_lead)) { return; }
@@ -701,6 +707,12 @@ void ums_request(int stage,bool fromMenu,int proposer) {
         ums_checkSeconds=TimerGetElapsed(ums_profileTimer);
         ums_busy=false;
         if (!confirm) { ums_endStep(); if (!ums_visible) { ums_hold(false); } ums_fail("No valid compatible checkpoint"); return; }
+        if (approved!="" && approved!=ums_snapshotId()) {
+            ums_endStep();
+            if (!ums_visible) { ums_hold(false); }
+            ums_fail("Checkpoint changed. Select it again for a new vote.");
+            return;
+        }
         confirm=false;
         if (ums_fallbacks>0) { ums_msg(StringToText("Using a verified fallback copy. Skipped: "+ums_num(ums_fallbacks))); }
         question=StringToText("Load stage "+ums_num(stage)+" — "+ums_get("title")+"?");
@@ -750,12 +762,12 @@ bool ums_waitForManualSave(int player) {
     DialogSetVisible(ums_shade,PlayerGroupAll(),false);
     ums_hold(false);
     ticket=ums_requestSerial;
-    while (tries<480) {
+    while (reason!="") {
         if (StringFind(reason,"Unsafe active handler",true)!=1 && StringFind(reason,"Unsafe handler ",true)!=1 && StringFind(reason,"Active dynamic handler ",true)!=1 && StringFind(reason,"Child is not a unique managed invocation",true)!=1 && StringFind(reason,"Event already running or missing",true)!=1) {
             ums_fail(reason);
             return false;
         }
-        if (tries==0) { ums_msg(StringToText("UMS: mission running. Saving at next safe moment (30 s). Reopen the save menu to cancel.<n/>"+reason)); }
+        if (tries==0) { ums_msg(StringToText("UMS: mission running. Saving at the next safe moment. Reopen the save menu to cancel.<n/>"+reason)); }
         Wait(0.0625,c_timeReal);
         if (!UMS_IsOpen() || ticket!=ums_requestSerial || ums_busy || ums_pending || ums_visible || ums_broken || !ums_allowed || !ums_human(player)) {
             if (UMS_IsOpen()) { ums_msg(StringToText("UMS: queued save cancelled.")); }
@@ -765,10 +777,9 @@ bool ums_waitForManualSave(int player) {
         ums_fire(23);
         reason=DataTableGetString(true,"UMS.Block");
         if (reason=="") { return true; }
-        tries+=1;
+        tries=1;
     }
-    ums_fail("No safe checkpoint in 30 s. "+reason);
-    return false;
+    return true;
 }
 // Let scenario actions preempt a manual vote. No hold, bank write or world
 // validation occurs until every active human has consented to the same request.
@@ -784,6 +795,8 @@ bool ums_consent(int owner,int stage,string name) {
     int tick=0;
     int total;
     int ticket;
+    string snapshot="";
+    bool valid=false;
     string action="Save game";
     string hint="The mission keeps running until everyone agrees.";
     text question;
@@ -792,9 +805,12 @@ bool ums_consent(int owner,int stage,string name) {
     total=PlayerGroupCount(ums_users);
     if (total<=1) { return total==1; }
     if (stage>0) {
-        p=ums_preview(stage);
-        if (p<=0) { ums_fail("This checkpoint is no longer available."); return false; }
-        name=BankValueGetAsString(ums_banks[p],ums_section(stage),"title");
+        ums_busy=true;
+        valid=ums_choose(stage);
+        ums_busy=false;
+        if (!valid) { ums_fail("No verified checkpoint available."); return false; }
+        snapshot=ums_snapshotId();
+        name=ums_get("title");
         action="Load game";
         hint="Loading replaces current progress for everyone.";
     }
@@ -836,7 +852,9 @@ bool ums_consent(int owner,int stage,string name) {
         if (ums_human(p)!=PlayerGroupHasPlayer(ums_users,p) || (ums_human(p) && ums_votes[p]!=1)) { return false; }
         p+=1;
     }
-    return UMS_IsOpen() && !ums_busy && !ums_pending && !ums_visible && !ums_broken && (stage>0 || ums_allowed);
+    if (!UMS_IsOpen() || ums_busy || ums_pending || ums_visible || ums_broken || (stage==0 && !ums_allowed)) { return false; }
+    ums_approvedSnapshot=snapshot;
+    return true;
 }
 // Dispatch menu commands after checking the caller and current state.
 bool ums_onClick(bool testConds,bool runActions) {

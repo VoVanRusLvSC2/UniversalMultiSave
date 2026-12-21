@@ -131,7 +131,31 @@ label('Percent',(865,100,175,54),'','@@HelpMenuDialogTitle')
 frame(p,'Image','ProgressBorder',(60,147,1000,72),'StandardOuterBorderTemplate')
 prop(solid('Rail',(76,163,968,40),'255,255,255'),'LayerColor','##StandardBorder')
 solid('Track',(78,165,964,36),'8,17,26')
-prop(solid('Fill',(80,167,1,32),'255,255,255'),'LayerColor','##StandardBorder')
+fill=solid('Fill',(80,167,1,32),'255,255,255')
+prop(fill,'LayerColor','##StandardBorder')
+# Relative halves follow Fill even at 1%. A low-contrast wave runs inside
+# the filled area without changing the race palette or the measured width.
+def shimmer(parent,first,count):
+    half=count//2
+    for start,left,right in [(first,'Min','Mid'),(first+half,'Mid','Max')]:
+        leaf=half==1
+        part=E(parent,'Frame',type='Image' if leaf else 'Frame',name=f'Light{start}_{half}')
+        for side,pos in [('Left',left),('Right',right),('Top','Min'),('Bottom','Max')]:
+            E(part,'Anchor',side=side,relative='$parent',pos=pos,offset='0')
+        prop(part,'AcceptsMouse','false')
+        if not leaf:
+            shimmer(part,start,half)
+            continue
+        prop(part,'Texture','Assets/Textures/White.dds')
+        prop(part,'Alpha',0)
+        anim=E(part,'Animation',name='Sweep')
+        for action in ('Reset','Play'):
+            E(anim,'Event',event='OnShown',action=action)
+        controller=E(anim,'Controller',type='Fade',end='Loop')
+        t=.04+start*.065
+        for time,value in [(0,0),(t,0),(t+.14,22),(t+.23,62),(t+.35,26),(t+.54,0),(1.95,0)]:
+            E(controller,'Key',type='Curve',time=str(round(time,3)),value=str(value))
+shimmer(fill,0,16)
 prop(solid('Gleam',(80,167,960,5),'255,255,255'),'Alpha',48)
 prop(solid('Shadow',(80,191,960,8),'0,0,0'),'Alpha',66)
 for i in range(1,20):

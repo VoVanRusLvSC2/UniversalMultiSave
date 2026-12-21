@@ -9,7 +9,7 @@ const int c_umsUnanimous = 2;
 // Escape zero and underscore so the bank file uses only letters and digits.
 // The standalone map preparer emits these same literal names for preloading.
 string ums_bankFile(string mapId,string suffix) {
-    string name="UMS01";
+    string name="UMS11";
     string letter;
     int i=1;
     while (i<=StringLength(mapId)) {
@@ -297,13 +297,13 @@ bool ums_id(string s) {
 }
 // Include the ID length to separate similarly named maps.
 // Separate map IDs and snapshot generations.
-string ums_prefix() { return "M" + ums_num(StringLength(ums_map)) + "_" + ums_map + "_V9_"+ums_num(ums_version)+"_S"; }
+string ums_prefix() { return "M" + ums_num(StringLength(ums_map)) + "_" + ums_map + "_V11_"+ums_num(ums_version)+"_S"; }
 // Build the section name for one checkpoint.
 string ums_section(int n) { return ums_prefix() + ums_num(n); }
 // Read a field from the current bank section.
 string ums_get(string k) {
     if (ums_src==null || !UMSX_BankKeyExists(ums_src,ums_sec,k)) { return ""; }
-    if (ums_sec=="UMS10_Recovery") { return DataTableGetString(true,"UMS.ram."+k); }
+    if (ums_sec=="UMS11_Recovery") { return DataTableGetString(true,"UMS.ram."+k); }
     return BankValueGetAsString(ums_src,ums_sec,k);
 }
 // Decode an integer from the current section.

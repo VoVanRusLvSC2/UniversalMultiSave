@@ -298,7 +298,7 @@ with TemporaryDirectory() as tmp:
     assert len(t.findall("Element[@Type='FunctionDef'][@Id='AB220000']/FunctionCall"))==8
     assert t.find("Element[@Type='CustomScript'][@Id='AB170000']") is None
     assert len(ET.parse(fresh/'BankList.xml').findall('Bank'))==8
-    assert 'MapBanks\tUMS_Demo\tUMS01UMS0XDemoA UMS01UMS0XDemoB' in fresh.with_suffix('.tsv').read_text('utf-8-sig')
+    assert 'MapBanks\tUMS_Demo\tUMS11UMS0XDemoA UMS11UMS0XDemoB' in fresh.with_suffix('.tsv').read_text('utf-8-sig')
     script=src/'MapScript.galaxy'
     script.write_text(script.read_text('utf8').replace('"UMS_Demo"','"Other"'),'utf8')
     try: expand(src,Path(tmp)/'Wrong.SC2Map',banks_only=True)
@@ -923,7 +923,12 @@ timer_code="timer attack=TimerCreate();"
 body="// Actions\nif (!runActions) { return true; }\nlibNtve_gf_WaitForTimer(attack,17.0,false);\nReward();\nreturn true;"
 assert 'TimerGetRemaining(attack) > 17.0' in lower_timer_waits(body,timer_code)[0]
 assert wait_worker('gt_Library',body,1,timer_code)[1]==1
-assert lower_timer_waits(body.replace("17.0","Roll()"),timer_code)[1]==0
+dynamic=body.replace("17.0,false","Roll(),UseElapsed()")
+lowered,n=lower_timer_waits(dynamic,timer_code)
+assert n==1 and lowered.count("Roll()")==lowered.count("UseElapsed()")==1
+assert lowered.index("Roll()")<lowered.index("UseElapsed()")<lowered.index("while")
+assert wait_worker("gt_Dynamic",dynamic,1,timer_code)[1]==1
+assert lower_timer_waits("timer attack;"+body,timer_code)[1]==0
 assert lower_timer_waits(body,timer_code+"\nattack=TimerCreate();")[1]==0
 assert "libShop_gf_Outer" in helper_graph("void libShop_gf_Outer(){libNtve_gf_WaitForTimer(attack,3.0,true);}")
 print("PASS standard library effect index, timer thresholds and conditional execution")
@@ -1111,6 +1116,12 @@ for name, ident in ACTION_IDS.items():
     assert node.text == expected
     route_xml(root)
     assert root.find(".//FunctionDef").get("Id")==adapter_id(name)
+script_root=ET.fromstring('<TriggerData><Element Type="CustomScript"><ScriptCode/></Element></TriggerData>')
+early='void Early() { UIDisplayMessage(g, area, Text()); }'
+script_root.find(".//ScriptCode").text=observed_calls(early)
+foreign='void libA55E0401_Internal() { UIDisplayMessage(g, area, Text()); }'
+assert route_libraries(script_root,early+foreign)==observed_calls(early)+foreign
+print("PASS custom action before first GUI trigger, embedded runtime excluded")
 calls={"local.galaxy":'void Helper(){ BoardDestroy(GetId()); }\nvoid Caller(){ Helper(); }'}
 audit=call_audit(calls,calls)
 assert "Caller -> Helper\tMapFunction" in audit and "Helper -> GetId" in audit
@@ -1144,3 +1155,28 @@ with TemporaryDirectory() as tmp:
     else:
         raise AssertionError("Changed nested include passed verification")
 print("PASS stale report detection for nested include")
+
+from ums_scenario.analysis.ownership import ownership, trigger_ids
+from xml.etree import ElementTree as tree
+root_id = tree.fromstring('<Root><Element Type="Trigger" Id="A"><Identifier>abcdefghijklmnop</Identifier></Element></Root>')
+symbol_id = "gt_abcdefghijklmnop"
+creation = f'{symbol_id} = TriggerCreate("{symbol_id}_Func");'
+assert trigger_ids(root_id, creation) == {symbol_id: "A"}
+assert not trigger_ids(root_id, creation * 2)
+assert not trigger_ids(root_id, creation + f"TriggerDestroy({symbol_id});")
+assert not trigger_ids(root_id, creation + f"{symbol_id}=other;")
+root_id.append(root_id[0])
+assert not trigger_ids(root_id, creation)
+cache_use = "gs_R[4] gv_a; gv_a[f(i)].lv_b = BankLastCreated();"
+assert ownership(cache_use, {"gv_a"})["gv_a[].lv_b"][1] == "ExternalBank"
+for extra in ("Use(gv_a[i]);", "Use(gv_a[i].lv_b);", "Use(gv_a);", "gv_a[i].lv_b=null;"):
+    assert not ownership(cache_use + extra, {"gv_a"})
+window_uses = """
+if (gv_a[udIndex[i]].lv_w == udWindow[i]) { gv_a[udIndex[i]].lv_w = id; }
+gv_a[udIndex[x]].lv_w = udWindow[x];
+UMSD_Destroy(gv_a[f(g(i))].lv_w);
+"""
+assert ownership(window_uses, {"gv_a"})["gv_a[].lv_w"][1] == "TimerRegistry"
+assert not ownership(window_uses + "Other(gv_a[i].lv_w);", {"gv_a"})
+assert not ownership(window_uses.replace("udWindow[x]", "Other()"), {"gv_a"})
+print("PASS GUI identity, timer window ownership and write-only external bank checks")

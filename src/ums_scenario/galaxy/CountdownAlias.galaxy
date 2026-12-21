@@ -1,0 +1,1 @@
+    if (udBinding[i]==@number && (id>0 || @path==udWindow[i])) { @path=id; }
