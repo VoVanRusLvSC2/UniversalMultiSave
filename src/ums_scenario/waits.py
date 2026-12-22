@@ -19,6 +19,7 @@ from .compiler.custom import (
     sync_callbacks,
 )
 from .compiler.dynamic import instrument_dynamic
+from .compiler.entry import entry_bridge, entry_values, event_values
 from .compiler.custom import install_lazy
 from .compiler.exits import exit_scope
 from .compiler.expressions import first_result
@@ -726,37 +727,8 @@ def wait_worker(name, body, owner, code="", film=False):
     if re.fullmatch(r"\w+\s*=\s*EventPlayer\(\)\s*;", initial):
         actions = initial + "\n" + actions
         initial = ""
-    if "(" in initial:
-        # A dead initializer already ran in the GUI prologue. Never call it twice.
-        lhs = re.fullmatch(r"(lv_\w+)\s*=\s*[^;\n]+;", initial)
-        first = re.search(r"\b" + lhs[1] + r"\b", clean(actions)) if lhs else None
-        if not lhs:
-            raise ValueError("dynamic local initializer")
-        if first and not re.match(r"\s*=(?!=)", actions[first.end() :]):
-            # Copy the GUI prologue value into the worker before its first yield.
-            kind = re.search(r"\b(int|fixed|bool|string|unitgroup|playergroup)\s+" + lhs[1] + r"\s*;", declarations)
-            if not kind or not name.startswith("gt_"):
-                raise ValueError("dynamic local initializer")
-            initial = f"{lhs[1]}=uwEntry{owner};"
-        else:
-            initial = ""
-    events = []
-    for event, kind in [
-        ("EventPlayer", "int"),
-        ("EventDialogControl", "int"),
-        ("EventUnit", "unit"),
-        ("EventUnitInventoryItem", "unit"),
-        ("EventCutsceneBookmark", "string"),
-    ]:
-        if event + "()" in clean(actions):
-            var = "uw" + event
-            for match in reversed(
-                list(re.finditer(r"\b" + event + r"\(\)", clean(actions)))
-            ):
-                actions = actions[: match.start()] + var + actions[match.end() :]
-            events.append((kind, var, event + "()"))
-    if re.search(r"\bEvent\w+\(", clean(actions)):
-        raise ValueError("unsupported event context")
+    initial = entry_values(name, owner, declarations, initial, actions)
+    actions, events = event_values(actions)
     actions, declarations = pin_scroll_controls(actions, declarations)
     sleep_lines = {}
     tree, count = wait_tree(actions, sleep_lines)
@@ -1362,12 +1334,7 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None):
             if count + cinema_count > n or nested:
                 report.append(f"NativeWait\t{count + cinema_count - n}\t{name} ({exc})")
             continue
-        invoke = f"UMSW_Run{owner}();"
-        entry = re.search(rf"(lv_\w+)=uwEntry{owner};", worker)
-        if entry:
-            typ = re.search(r"\b(int|fixed|bool|string|unitgroup|playergroup)\s+" + entry[1] + r"\s*;", worker)[1]
-            worker = f"{typ} uwEntry{owner};\n" + worker
-            invoke = f"uwEntry{owner}={entry[1]}; " + invoke
+        worker, invoke = entry_bridge(worker, owner)
         uid = f"{0xAB180000 + owner:08X}"
         if uid in present:
             raise ValueError("Wait action ID collision.")

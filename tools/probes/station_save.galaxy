@@ -1,0 +1,30 @@
+    libNtve_gf_CreatePingFacingAngle(PlayerGroupAll(),"PingBoss",Point(24.0,28.0),Color(15.0,35.0,85.0),524287.0,270.0);
+    gv_bOSSPING=PingLastCreated();
+    if (UMS_Placed(129097370)!=null) {
+        TriggerExecute(uwMap[63],false,false);
+        Wait(0.25,c_timeGame);
+    }
+    qaMark("Before");
+    UMS_SaveStage(1,"Initial");
+    qaMark("Saved");
+    if (libA55E0401_gv_ums_error!="") { qaMark("Final"); return true; }
+    if (gv_bOSSPING>0) { PingDestroy(gv_bOSSPING); gv_bOSSPING=0; }
+    UMSX_TechTreeUnitAllow(1,"Marine",!TechTreeUnitIsAllowed(1,"Marine"));
+    while (i<12) { qaBuy(i); qaMark("Purchase"+IntToString(i)); i+=1; }
+    Wait(3.0,c_timeGame);
+    UMS_LoadStage(1);
+    qaMark("Restored");
+    if (libA55E0401_gv_ums_error!="") { qaMark("Final"); return true; }
+    qaBuy(0);
+    qaMark("BoughtAgain");
+    UMS_SaveStage(2,"Bio");
+    qaMark("Saved2");
+    qaBuy(1);
+    qaMark("Next");
+    Wait(2.0,c_timeGame);
+    UMS_LoadStage(2);
+    qaMark("Restored2");
+    Wait(3.0,c_timeGame);
+    qaMark("Final");
+    return true;
+}

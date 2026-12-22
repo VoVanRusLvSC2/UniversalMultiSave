@@ -1561,6 +1561,8 @@ void UMSX_DialogControlSetPropertyAsFixed(int id,int property,playergroup pg,fix
 void UMSX_DialogControlSetPropertyAsBool(int id,int property,playergroup pg,bool value) {
     int p=1;
     if (id<=0) { uxSkipped+=1; return; }
+    if (property==c_triggerControlPropertyEnabled) { UMSX_DialogControlSetEnabled(id,pg,value); return; }
+    if (property==c_triggerControlPropertyVisible) { UMSX_DialogControlSetVisible(id,pg,value); return; }
     DialogControlSetPropertyAsBool(id,property,pg,value);
     UMSX_ObserveBool(id,property,pg,value);
     if (property!=c_triggerControlPropertyDesaturated) { return; }
@@ -1703,7 +1705,7 @@ void UMSX_EndLayout() {
 // Property 4 is not readable on every image, including an empty tinted panel.
 void UMSX_RememberImage(int id,playergroup pg,string value) {
     int p=1;
-    if (id<=0 || value==null || value=="") { return; }
+    if (id<=0 || value==null) { return; }
     while (p<c_maxPlayers) {
         if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive && PlayerGroupHasPlayer(pg,p)) {
             DataTableSetString(true,"UMS.ui."+IntToString(id)+"."+IntToString(p)+"Image",value);
@@ -1918,6 +1920,146 @@ void UMSX_Properties(string key,string m,int id,playergroup pg,bool save) {
         else { UMSX_DialogControlSetPropertyAsColor(id,c_triggerControlPropertyFillColor,pg,UMS_LoadColor(k+"16777216")); }
     }
 }
+// Only standard Galaxy widgets have a known native read contract.
+// Template hooks use the observed mask, never generic property getters.
+bool UMSX_StandardControl(int id) {
+    int t=DialogControlGetType(id);
+    if (DataTableValueExists(true,"UMS.xml."+IntToString(id))) { return false; }
+    return t==c_triggerControlTypeButton || t==c_triggerControlTypeLabel || t==c_triggerControlTypeImage || t==c_triggerControlTypeListBox || t==c_triggerControlTypePulldown || t==c_triggerControlTypeEditBox || t==c_triggerControlTypeSlider || t==c_triggerControlTypeProgressBar || t==c_triggerControlTypeCheckBox;
+}
+// Two value/presence pairs. An unobserved XML flag has neither bit.
+int UMSX_UIFlags(int id,int p) {
+    string m="UMS.ui."+IntToString(id)+"."+IntToString(p);
+    int flags=0;
+    if (UMSX_StandardControl(id)) {
+        flags=10;
+        // The native getters resolve properties 12/13. On build 98745
+        // an unset property raises a script error and returns false.
+        // Ordinary controls start visible and enabled. Do not query
+        // those properties until a write has materialized them.
+        if (!DataTableValueExists(true,m+"V") || DialogControlIsVisible(id,p)) { flags+=1; }
+        if (!DataTableValueExists(true,m+"E") || DialogControlIsEnabled(id,p)) { flags+=4; }
+        return flags;
+    }
+    if (DataTableValueExists(true,m+"V")) {
+        flags+=2;
+        if (DataTableGetBool(true,m+"V")) { flags+=1; }
+    }
+    else { uxUnknown+=1; }
+    if (DataTableValueExists(true,m+"E")) {
+        flags+=8;
+        if (DataTableGetBool(true,m+"E")) { flags+=4; }
+    }
+    else { uxUnknown+=1; }
+    return flags;
+}
+void UMSX_Mismatch(string key,int p,string prop,int expected,int actual) {
+    string message;
+    if (expected==actual || DataTableGetString(true,"UMS.VerifyError")!="") { return; }
+    message=key+" P"+IntToString(p)+" "+prop+" expected "+IntToString(expected)+" got "+IntToString(actual);
+    DataTableSetString(true,"UMS.VerifyError",message);
+}
+void UMSX_ApplyFlags(string key,int id,int p,int flags) {
+    playergroup pg=PlayerGroupSingle(p);
+    int actual;
+    if ((flags&2)!=0) { UMSX_DialogControlSetVisible(id,pg,(flags&1)!=0); }
+    if ((flags&8)!=0) { UMSX_DialogControlSetEnabled(id,pg,(flags&4)!=0); }
+    if (UMSX_StandardControl(id)) {
+        actual=UMSX_UIFlags(id,p);
+        if ((flags&8)!=0) { UMSX_Mismatch(key,p,"Enabled",(flags>>2)&1,(actual>>2)&1); }
+        if ((flags&2)!=0) { UMSX_Mismatch(key,p,"Visible",flags&1,actual&1); }
+    }
+}
+// One registry entry per seat, kind, command and link. Keep the baseline
+// throughout the match, including entries first changed AFTER the target save.
+int uxTechCount;
+bool UMSX_TechRead(int kind,int p,string link,int cmd) {
+    if (kind==1) { return TechTreeAbilityIsAllowed(p,AbilityCommand(link,cmd)); }
+    if (kind==2) { return TechTreeUnitIsAllowed(p,link); }
+    return TechTreeUpgradeIsAllowed(p,link);
+}
+void UMSX_TechTrack(int kind,int p,string link,int cmd) {
+    string index="UMS.tech."+IntToString(p)+"."+IntToString(kind)+"."+IntToString(cmd)+"."+link;
+    string k;
+    if (p<0 || p>=c_maxPlayers || link==null || link=="" || DataTableValueExists(true,index)) { return; }
+    k="UMS.permit."+IntToString(uxTechCount);
+    DataTableSetInt(true,index,uxTechCount);
+    DataTableSetInt(true,k+"K",kind);
+    DataTableSetInt(true,k+"P",p);
+    DataTableSetString(true,k+"L",link);
+    DataTableSetInt(true,k+"C",cmd);
+    DataTableSetBool(true,k+"B",UMSX_TechRead(kind,p,link,cmd));
+    uxTechCount+=1;
+}
+void UMSX_TechTreeAbilityAllow(int p,abilcmd command,bool allow) {
+    UMSX_TechTrack(1,p,AbilityCommandGetAbility(command),AbilityCommandGetCommand(command));
+    TechTreeAbilityAllow(p,command,allow);
+}
+void UMSX_TechTreeUnitAllow(int p,string link,bool allow) {
+    UMSX_TechTrack(2,p,link,0);
+    TechTreeUnitAllow(p,link,allow);
+}
+void UMSX_TechTreeUpgradeAllow(int p,string link,bool allow) {
+    UMSX_TechTrack(3,p,link,0);
+    TechTreeUpgradeAllow(p,link,allow);
+}
+void UMSX_TechSet(int kind,int p,string link,int cmd,bool allow) {
+    int expected=0;
+    int actual=0;
+    if (UMSX_TechRead(kind,p,link,cmd)==allow) { return; }
+    if (kind==1) { TechTreeAbilityAllow(p,AbilityCommand(link,cmd),allow); }
+    else if (kind==2) { TechTreeUnitAllow(p,link,allow); }
+    else { TechTreeUpgradeAllow(p,link,allow); }
+    if (allow) { expected=1; }
+    if (UMSX_TechRead(kind,p,link,cmd)) { actual=1; }
+    UMSX_Mismatch(link,p,"Allowed "+IntToString(kind)+"/"+IntToString(cmd),expected,actual);
+}
+void UMSX_TechIO(bool save) {
+    int i=0;
+    int kind;
+    int p;
+    int cmd;
+    int bits;
+    string link;
+    string k;
+    string key;
+    if (save) { UMS_SaveInt("XTCount",uxTechCount); }
+    while (i<uxTechCount) {
+        k="UMS.permit."+IntToString(i);
+        kind=DataTableGetInt(true,k+"K");
+        p=DataTableGetInt(true,k+"P");
+        cmd=DataTableGetInt(true,k+"C");
+        link=DataTableGetString(true,k+"L");
+        if (save) {
+            key="XT"+IntToString(i);
+            bits=(p<<3)+kind;
+            if (UMSX_TechRead(kind,p,link,cmd)) { bits+=4; }
+            UMS_SaveInt(key,bits);
+            UMS_SaveString(key,link);
+            if (kind==1) { UMS_SaveInt(key+"C",cmd); }
+        }
+        else { UMSX_TechSet(kind,p,link,cmd,DataTableGetBool(true,k+"B")); }
+        i+=1;
+    }
+    if (save) { return; }
+    i=UMS_LoadInt("XTCount");
+    while (i>0) {
+        i-=1;
+        key="XT"+IntToString(i);
+        bits=UMS_LoadInt(key);
+        kind=bits&3;
+        p=UMS_GetMappedPlayer(bits>>3);
+        cmd=0;
+        if (kind==1) { cmd=UMS_LoadInt(key+"C"); }
+        link=UMS_LoadString(key);
+        if (kind==0 || p<0 || p>=c_maxPlayers || (p==0 && (bits>>3)!=0) || link==null || link=="") {
+            DataTableSetString(true,"UMS.VerifyError","Invalid technology record "+key);
+            return;
+        }
+        UMSX_TechTrack(kind,p,link,cmd);
+        UMSX_TechSet(kind,p,link,cmd,(bits&4)!=0);
+    }
+}
 // A missing write is distinct from false, zero or an empty tooltip.
 void UMSX_State(string k,int id,int p,playergroup pg,bool save) {
     string m="UMS.ui."+IntToString(id)+"."+IntToString(p);
@@ -1929,19 +2071,11 @@ void UMSX_State(string k,int id,int p,playergroup pg,bool save) {
             else { UMS_SaveInt(k+"Gray",1); }
         }
         if (DataTableValueExists(true,m+"Image")) {
+            UMS_SaveBool(k+"HasImage",true);
             UMS_SaveString(k+"Image",DataTableGetString(true,m+"Image"));
         }
         else if (DialogControlGetType(id)==c_triggerControlTypeImage) { uxUnknown+=1; }
-        if (DataTableValueExists(true,m+"V")) {
-            UMS_SaveBool(k+"HasV",true);
-            UMS_SaveBool(k+"V",DataTableGetBool(true,m+"V"));
-        }
-        else { uxUnknown+=1; }
-        if (DataTableValueExists(true,m+"E")) {
-            UMS_SaveBool(k+"HasE",true);
-            UMS_SaveBool(k+"E",DataTableGetBool(true,m+"E"));
-        }
-        else { uxUnknown+=1; }
+        UMS_SaveInt(k+"Flags",UMSX_UIFlags(id,p));
         if (DataTableValueExists(true,m+"W")) {
             UMS_SaveBool(k+"HasW",true);
             UMS_SaveInt(k+"W",DataTableGetInt(true,m+"W"));
@@ -1960,15 +2094,14 @@ void UMSX_State(string k,int id,int p,playergroup pg,bool save) {
         else { uxUnknown+=1; }
     }
     else {
-        if (UMS_LoadString(k+"Image")!="") {
+        if (UMS_LoadBool(k+"HasImage")) {
             UMSX_DialogControlSetPropertyAsString(id,c_triggerControlPropertyImage,pg,UMS_LoadString(k+"Image"));
         }
         UMSX_Properties(k,m,id,pg,false);
         if (UMS_LoadInt(k+"Gray")>0) {
             UMSX_libNtve_gf_SetDialogItemDesaturated(id,UMS_LoadInt(k+"Gray")==2,pg);
         }
-        if (UMS_LoadBool(k+"HasV")) { UMSX_DialogControlSetVisible(id,pg,UMS_LoadBool(k+"V")); }
-        if (UMS_LoadBool(k+"HasE")) { UMSX_DialogControlSetEnabled(id,pg,UMS_LoadBool(k+"E")); }
+        UMSX_ApplyFlags(k,id,p,UMS_LoadInt(k+"Flags"));
         if (UMS_LoadBool(k+"HasW")) { UMSX_DialogControlSetSize(id,pg,UMS_LoadInt(k+"W"),UMS_LoadInt(k+"H")); }
         if (UMS_LoadBool(k+"HasC")) { UMSX_DialogControlSetPropertyAsColor(id,c_triggerControlPropertyColor,pg,UMS_LoadColor(k+"C")); }
         if (UMS_LoadBool(k+"HasT")) { UMSX_DialogControlSetPropertyAsText(id,c_triggerControlPropertyTooltip,pg,UMS_LoadText(k+"T")); }
@@ -2003,6 +2136,7 @@ void UMSX_Control(string key,int id,bool save) {
                     n=DialogControlGetItemCount(id,p);
                     if (n==0 || (DataTableValueExists(true,list) && DataTableGetInt(true,list)==n)) {
                         UMS_SaveInt(k+"List",n+1);
+                        UMS_SaveInt(k+"Selected",DialogControlGetSelectedItem(id,p));
                         j=1;
                         while (j<=n) {
                             UMS_SaveText(k+"L"+IntToString(j),DataTableGetText(true,list+IntToString(j)));
@@ -2029,6 +2163,9 @@ void UMSX_Control(string key,int id,bool save) {
                         UMSX_AddItem(id,pg,UMS_LoadText(k+"L"+IntToString(j)));
                         j+=1;
                     }
+                    j=UMS_LoadInt(k+"Selected");
+                    if (j>0 && j<=n) { DialogControlSelectItem(id,pg,j); }
+                    else { DialogControlClearSelectedItem(id,pg); }
                 }
             }
         }
@@ -2800,12 +2937,12 @@ bank UMSX_WritePart(bank root,string section,string k,int size) {
     return b;
 }
 bool UMSX_BankKeyExists(bank source,string section,string k) {
-    if (section=="UMS11_Recovery") { return DataTableValueExists(true,"UMS.ram."+k); }
+    if (section=="UMS12_Recovery") { return DataTableValueExists(true,"UMS.ram."+k); }
     return BankKeyExists(UMSX_FindPart(source,section,k),section,k);
 }
 // Validate the same record count for both storage types.
 int UMSX_BankKeyCount(bank source,string section) {
-    if (section=="UMS11_Recovery") { return uxRecoveryCount; }
+    if (section=="UMS12_Recovery") { return uxRecoveryCount; }
     return BankKeyCount(source,section);
 }
 // A small root can spill even a small world into later files.
@@ -2813,7 +2950,7 @@ int UMSX_BankKeyCount(bank source,string section) {
 int UMSX_TotalKeyCount(bank source,string section) {
     int count=UMSX_BankKeyCount(source,section);
     int page;
-    if (section=="UMS11_Recovery") { return count; }
+    if (section=="UMS12_Recovery") { return count; }
     page=UMSX_Pages(source,section);
     if (page<0) { return -1; }
     while (page>0) {
@@ -2827,7 +2964,7 @@ void UMSX_BankValueSetFromText(bank source,string section,string k,text value) {
     // SC2 silently omits a null text. Concatenation creates a real localized
     // value, including for uninitialized map variables and rollback copies.
     value=StringToText("")+value;
-    if (section=="UMS11_Recovery") {
+    if (section=="UMS12_Recovery") {
         if (UMSX_Reserve(k)) { DataTableSetText(true,"UMS.ram."+k,value); }
         return;
     }
@@ -2835,7 +2972,7 @@ void UMSX_BankValueSetFromText(bank source,string section,string k,text value) {
 }
 // Resolve localized UI, scenario and player names during rollback.
 text UMSX_BankValueGetAsText(bank source,string section,string k) {
-    if (section=="UMS11_Recovery") { return DataTableGetText(true,"UMS.ram."+k); }
+    if (section=="UMS12_Recovery") { return DataTableGetText(true,"UMS.ram."+k); }
     return BankValueGetAsText(UMSX_FindPart(source,section,k),section,k);
 }
 // A harvest order can report the depot as its implicit target. Return cargo
@@ -7048,7 +7185,7 @@ string libA55E0401_gf_GuiBankFile (string lp_mapId, string lp_suffix) {
     // Variable Initialization
 
     // Implementation
-    lv_name = "UMS11";
+    lv_name = "UMS12";
     lv_i = 1;
     while ((lv_i <= StringLength(lp_mapId))) {
         lv_letter = StringSub(lp_mapId, lv_i, lv_i);
@@ -7300,7 +7437,7 @@ bool libA55E0401_gf_GuiId (string lp_s) {
 string libA55E0401_gf_GuiPrefix () {
     // Automatic Variable Declarations
     // Implementation
-    return (((((("M" + libA55E0401_gf_GuiNum(StringLength(libA55E0401_gv_ums_map))) + "_") + libA55E0401_gv_ums_map) + "_V11_") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_version)) + "_S");
+    return (((((("M" + libA55E0401_gf_GuiNum(StringLength(libA55E0401_gv_ums_map))) + "_") + libA55E0401_gv_ums_map) + "_V12_") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_version)) + "_S");
 }
 
 string libA55E0401_gf_GuiSection (int lp_n) {
@@ -7321,7 +7458,7 @@ string libA55E0401_gf_GuiGet (string lp_k) {
         return "";
     }
 
-    if ((libA55E0401_gv_ums_sec == "UMS11_Recovery")) {
+    if ((libA55E0401_gv_ums_sec == "UMS12_Recovery")) {
         if (((UMSX_BankKeyExists(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec, lp_k) == false) == true)) {
             return "";
         }
@@ -7359,7 +7496,7 @@ void libA55E0401_gf_GuiPut (string lp_k, string lp_v) {
         lp_v = "";
     }
 
-    if (((libA55E0401_gv_ums_backup && (libA55E0401_gv_ums_sec == "UMS11_Recovery")) == true)) {
+    if (((libA55E0401_gv_ums_backup && (libA55E0401_gv_ums_sec == "UMS12_Recovery")) == true)) {
         if (((UMSX_Reserve(lp_k) == false) == true)) {
             libA55E0401_gv_ums_writeFailed = true;
             libA55E0401_gv_ums_error = ("Recovery index overflow at " + lp_k);
@@ -10217,7 +10354,7 @@ void libA55E0401_gf_GuiControlIO (int lp_id, string lp_key, bool lp_save) {
         lv_pg = PlayerGroupSingle(lv_q);
         lv_k = ((lp_key + "_") + libA55E0401_gf_GuiNum(lv_p));
         if (((lp_save && libA55E0401_gf_GuiHuman(lv_p)) == true)) {
-            lv_s = "0 0 0";
+            lv_s = (libA55E0401_gf_GuiNum(UMSX_UIFlags(lp_id, lv_p)) + " 0 0");
             if (((((lv_t == c_triggerControlTypeButton) || (lv_t == c_triggerControlTypeLabel)) && DataTableValueExists(true, (((("UMS.ui." + libA55E0401_gf_GuiNum(lp_id)) + ".") + libA55E0401_gf_GuiNum(lv_p)) + "Prop16"))) == true)) {
                 UMSX_BankValueSetFromText(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec, ("NameUI" + lv_k), DataTableGetText(true, (((("UMS.ui." + libA55E0401_gf_GuiNum(lp_id)) + ".") + libA55E0401_gf_GuiNum(lv_p)) + "Prop16")));
             }
@@ -10243,6 +10380,7 @@ void libA55E0401_gf_GuiControlIO (int lp_id, string lp_key, bool lp_save) {
         else {
             if (((((lp_save == false) && UMSX_BankKeyExists(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec, lv_k)) && (libA55E0401_gf_GuiGet(lv_k) != "")) == true)) {
                 lv_s = libA55E0401_gf_GuiGet(lv_k);
+                UMSX_ApplyFlags(lv_k, lp_id, lv_q, libA55E0401_gf_GuiI(lv_s, 1));
                 if ((((lv_t == c_triggerControlTypeCheckBox) && (StringWord(lv_s, 4) != "")) == true)) {
                     DialogControlSetPropertyAsBool(lp_id, c_triggerControlPropertyChecked, lv_pg, (libA55E0401_gf_GuiI(lv_s, 4) == 1));
                 }
@@ -11936,6 +12074,7 @@ void libA55E0401_gf_GuiPlayers (bool lp_save) {
                         lv_level = (libA55E0401_gf_GuiInt((("up" + lv_k) + lv_id)) - lv_level);
                         if ((lv_level != 0)) {
                             TechTreeUpgradeAddLevel(libA55E0401_gv_ums_dest[lv_p], lv_id, lv_level);
+                            UMSX_Mismatch(lv_id, libA55E0401_gv_ums_dest[lv_p], "Upgrade", libA55E0401_gf_GuiInt((("up" + lv_k) + lv_id)), TechTreeUpgradeCount(libA55E0401_gv_ums_dest[lv_p], lv_id, c_techCountCompleteOnly));
                         }
 
                     }
@@ -12867,7 +13006,7 @@ int libA55E0401_gf_GuiAt (int lp_i) {
 bool libA55E0401_gf_GuiHeader (bank lp_b, string lp_sec, int lp_stage) {
     // Automatic Variable Declarations
     // Implementation
-    return ((((((((((lp_stage > 0) && BankSectionExists(lp_b, lp_sec)) && (BankValueGetAsString(lp_b, lp_sec, "map") == libA55E0401_gv_ums_map)) && (BankValueGetAsString(lp_b, lp_sec, "format") == "11")) && ((libA55E0401_gf_GuiNumber(BankValueGetAsString(lp_b, lp_sec, "count")) > 0) || ((BankValueGetAsString(lp_b, lp_sec, "count") == "0") && (BankValueGetAsString(lp_b, lp_sec, "emptyWorld") == "1")))) && (BankValueGetAsString(lp_b, lp_sec, "version") == libA55E0401_gf_GuiNum(libA55E0401_gv_ums_version))) && (BankValueGetAsString(lp_b, lp_sec, "stage") == libA55E0401_gf_GuiNum(lp_stage))) && BankKeyExists(lp_b, lp_sec, "Check")) && BankKeyExists(lp_b, lp_sec, "Ready")) && (libA55E0401_gf_GuiNumber(BankValueGetAsString(lp_b, lp_sec, "Ready")) == BankKeyCount(lp_b, lp_sec)));
+    return ((((((((((lp_stage > 0) && BankSectionExists(lp_b, lp_sec)) && (BankValueGetAsString(lp_b, lp_sec, "map") == libA55E0401_gv_ums_map)) && (BankValueGetAsString(lp_b, lp_sec, "format") == "12")) && ((libA55E0401_gf_GuiNumber(BankValueGetAsString(lp_b, lp_sec, "count")) > 0) || ((BankValueGetAsString(lp_b, lp_sec, "count") == "0") && (BankValueGetAsString(lp_b, lp_sec, "emptyWorld") == "1")))) && (BankValueGetAsString(lp_b, lp_sec, "version") == libA55E0401_gf_GuiNum(libA55E0401_gv_ums_version))) && (BankValueGetAsString(lp_b, lp_sec, "stage") == libA55E0401_gf_GuiNum(lp_stage))) && BankKeyExists(lp_b, lp_sec, "Check")) && BankKeyExists(lp_b, lp_sec, "Ready")) && (libA55E0401_gf_GuiNumber(BankValueGetAsString(lp_b, lp_sec, "Ready")) == BankKeyCount(lp_b, lp_sec)));
 }
 
 void libA55E0401_gf_GuiCatalog () {
@@ -12960,6 +13099,8 @@ bool libA55E0401_gf_GuiValid (bool lp_verifyChecksum) {
     int lv_shots;
     int lv_behaviors;
     string lv_orders;
+    int lv_permissions;
+    int lv_bits;
 
     // Automatic Variable Declarations
     // Variable Initialization
@@ -12968,7 +13109,8 @@ bool libA55E0401_gf_GuiValid (bool lp_verifyChecksum) {
     lv_i = 1;
     lv_n = libA55E0401_gf_GuiInt("count");
     lv_shots = libA55E0401_gf_GuiInt("flights");
-    if (((((((libA55E0401_gf_GuiGet("format") != "11") || (libA55E0401_gf_GuiGet("map") != libA55E0401_gv_ums_map)) || (libA55E0401_gf_GuiInt("version") != libA55E0401_gv_ums_version)) || (libA55E0401_gf_GuiInt("users") < 1)) || (libA55E0401_gf_GuiInt("users") >= c_maxPlayers)) == true)) {
+    lv_permissions = libA55E0401_gf_GuiInt("IXTCount");
+    if (((((((libA55E0401_gf_GuiGet("format") != "12") || (libA55E0401_gf_GuiGet("map") != libA55E0401_gv_ums_map)) || (libA55E0401_gf_GuiInt("version") != libA55E0401_gv_ums_version)) || (libA55E0401_gf_GuiInt("users") < 1)) || (libA55E0401_gf_GuiInt("users") >= c_maxPlayers)) == true)) {
         if ((libA55E0401_gv_ums_saving == true)) {
             libA55E0401_gv_ums_error = "Invalid metadata";
         }
@@ -13008,6 +13150,27 @@ bool libA55E0401_gf_GuiValid (bool lp_verifyChecksum) {
         return false;
     }
 
+    if (((((lv_permissions < 0) || (lv_permissions > (UMSX_TotalKeyCount(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec) / 2))) || (libA55E0401_gf_GuiGet("IXTCount") != libA55E0401_gf_GuiNum(lv_permissions))) == true)) {
+        if ((libA55E0401_gv_ums_saving == true)) {
+            libA55E0401_gv_ums_error = "Invalid technology count";
+        }
+
+        return false;
+    }
+
+    while ((lv_permissions > 0)) {
+        lv_permissions = (lv_permissions - 1);
+        lv_s = ("XT" + libA55E0401_gf_GuiNum(lv_permissions));
+        lv_bits = libA55E0401_gf_GuiInt(("I" + lv_s));
+        if ((((((((lv_bits < 0) || (lv_bits >= (8 * c_maxPlayers))) || (UMSOpRemainder(lv_bits, 4) == 0)) || (libA55E0401_gf_GuiGet(("I" + lv_s)) != libA55E0401_gf_GuiNum(lv_bits))) || (libA55E0401_gf_GuiGet(("S" + lv_s)) == "")) || ((UMSOpRemainder(lv_bits, 4) == 1) && (libA55E0401_gf_GuiGet((("I" + lv_s) + "C")) != libA55E0401_gf_GuiNum(libA55E0401_gf_GuiInt((("I" + lv_s) + "C")))))) == true)) {
+            if ((libA55E0401_gv_ums_saving == true)) {
+                libA55E0401_gv_ums_error = ("Invalid technology record " + lv_s);
+            }
+
+            return false;
+        }
+
+    }
     while ((lv_shots > 0)) {
         lv_s = libA55E0401_gf_GuiGet(("shot" + libA55E0401_gf_GuiNum(lv_shots)));
         if (((((((StringWord(lv_s, 10) == "") || (libA55E0401_gf_GuiI(lv_s, 2) < 0)) || (libA55E0401_gf_GuiI(lv_s, 2) >= c_maxPlayers)) || (libA55E0401_gf_GuiI(lv_s, 3) < 0)) || (libA55E0401_gf_GuiI(lv_s, 3) > lv_n)) == true)) {
@@ -13534,11 +13697,11 @@ bool libA55E0401_gf_GuiCapture (int lp_stage, string lp_title, string lp_descrip
     }
 
     libA55E0401_gv_ums_skippedOrders = 0;
-    if ((libA55E0401_gv_ums_sec != "UMS11_Recovery")) {
+    if ((libA55E0401_gv_ums_sec != "UMS12_Recovery")) {
         UMSX_BeginParts(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec);
     }
 
-    if ((((libA55E0401_gv_ums_sec != "UMS11_Recovery") && BankSectionExists(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec)) == true)) {
+    if ((((libA55E0401_gv_ums_sec != "UMS12_Recovery") && BankSectionExists(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec)) == true)) {
         BankSectionRemove(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec);
     }
 
@@ -13554,7 +13717,7 @@ bool libA55E0401_gf_GuiCapture (int lp_stage, string lp_title, string lp_descrip
     }
 
     libA55E0401_gv_ums_revision = (libA55E0401_gv_ums_revision + 1);
-    libA55E0401_gf_GuiPut("format", "11");
+    libA55E0401_gf_GuiPut("format", "12");
     libA55E0401_gf_GuiPut("map", libA55E0401_gv_ums_map);
     libA55E0401_gf_GuiPut("version", libA55E0401_gf_GuiNum(libA55E0401_gv_ums_version));
     libA55E0401_gf_GuiPut("stage", libA55E0401_gf_GuiNum(lp_stage));
@@ -13623,8 +13786,10 @@ bool libA55E0401_gf_GuiCapture (int lp_stage, string lp_title, string lp_descrip
     }
     libA55E0401_gv_ums_bucket = 1;
     libA55E0401_gf_GuiPlayers(true);
+    UMSX_TechIO(true);
     libA55E0401_gv_ums_bucket = 5;
     libA55E0401_gf_GuiExtra(true);
+    libA55E0401_gf_GuiMaskHud(true);
     lv_n = libA55E0401_gv_ums_size;
     if ((lv_n == 0)) {
         libA55E0401_gf_GuiPut("emptyWorld", "1");
@@ -14049,7 +14214,6 @@ void libA55E0401_gf_GuiStep (int lp_percent, string lp_phase) {
     }
     if (((libA55E0401_gv_ums_screen == false) == true)) {
         libA55E0401_gv_ums_screen = true;
-        libA55E0401_gf_GuiMaskHud(true);
         DialogSetVisible(libA55E0401_gv_ums_dialog, libA55E0401_gv_ums_users, false);
         if (((libA55E0401_gv_ums_visible == false) == true)) {
             DialogControlFadeTransparency(libA55E0401_gv_ums_bg, libA55E0401_gv_ums_users, 0.0, 100.0);
@@ -14520,7 +14684,9 @@ bool libA55E0401_gf_GuiRebuild () {
         UMSX_RegionPlayableMapSet(RegionRect(libA55E0401_gf_GuiF(libA55E0401_gf_GuiGet("bounds"), 1), libA55E0401_gf_GuiF(libA55E0401_gf_GuiGet("bounds"), 2), libA55E0401_gf_GuiF(libA55E0401_gf_GuiGet("bounds"), 3), libA55E0401_gf_GuiF(libA55E0401_gf_GuiGet("bounds"), 4)));
     }
 
+    DataTableSetString(true, "UMS.VerifyError", "");
     libA55E0401_gf_GuiPlayers(false);
+    UMSX_TechIO(false);
     libA55E0401_gf_GuiShareSeats();
     libA55E0401_gv_ums_size = 0;
     libA55E0401_gv_ums_panelsApplied = 0;
@@ -14621,6 +14787,11 @@ bool libA55E0401_gf_GuiRebuild () {
     libA55E0401_gf_GuiFogIO(false);
     DataTableSetString(true, "UMS.Block", "");
     libA55E0401_gf_GuiFire(19);
+    if ((DataTableGetString(true, "UMS.VerifyError") != "")) {
+        libA55E0401_gv_ums_error = DataTableGetString(true, "UMS.VerifyError");
+        return false;
+    }
+
     if ((DataTableGetString(true, "UMS.Block") != "")) {
         libA55E0401_gv_ums_error = DataTableGetString(true, "UMS.Block");
         return false;
@@ -14645,9 +14816,9 @@ void libA55E0401_gf_GuiReleaseScratch () {
     // Implementation
     libA55E0401_gv_ums_keysReady = false;
     UMSX_FreeRecovery();
-    if ((BankSectionExists(libA55E0401_gv_ums_src, "UMS11_Staging") == true)) {
-        UMSX_ClearParts(libA55E0401_gv_ums_src, "UMS11_Staging", false);
-        BankSectionRemove(libA55E0401_gv_ums_src, "UMS11_Staging");
+    if ((BankSectionExists(libA55E0401_gv_ums_src, "UMS12_Staging") == true)) {
+        UMSX_ClearParts(libA55E0401_gv_ums_src, "UMS12_Staging", false);
+        BankSectionRemove(libA55E0401_gv_ums_src, "UMS12_Staging");
     }
 
 }
@@ -14664,7 +14835,7 @@ void libA55E0401_gf_GuiApply () {
 
     // Implementation
     lv_selected = libA55E0401_gv_ums_sec;
-    lv_scratch = "UMS11_Recovery";
+    lv_scratch = "UMS12_Recovery";
     lv_rescued = false;
     libA55E0401_gv_ums_busy = true;
     libA55E0401_gv_ums_loading = true;
@@ -14685,7 +14856,7 @@ void libA55E0401_gf_GuiApply () {
     libA55E0401_gf_GuiStep(12, "Preparing recovery snapshot");
     libA55E0401_gf_GuiReleaseScratch();
     if ((UMSX_TotalKeyCount(libA55E0401_gv_ums_src, lv_selected) > 4096)) {
-        lv_scratch = "UMS11_Staging";
+        lv_scratch = "UMS12_Staging";
     }
 
     libA55E0401_gv_ums_backup = true;

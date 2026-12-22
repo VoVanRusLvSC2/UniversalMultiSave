@@ -1,3 +1,7 @@
+# Universal Multi Save 0.44 verification
+
+[Offline game probes and open checks](docs/verification-044.md) · [Results](docs/verification-044.json)
+
 # Universal Multi Save 0.42 verification
 
 See [offline tests and limitations](docs/verification-042.md). Earlier results below cover older builds.

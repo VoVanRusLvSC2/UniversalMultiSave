@@ -29,20 +29,35 @@ for(const [kind,property,initial] of [['Text','Text','Hero'],['String','Image','
  api['DialogControlSetPropertyAs'+kind]=(id,k,p,x)=>{assert.equal(k,kind);assert.equal(x,initial);results[id+'t'+p]=kind};
 }
 api.DialogControlGetPropertyAsString=id=>{assert.equal(id,api.c_triggerControlTypeEditBox);return 'Icon.dds'};
-api.DataTableValueExists=(_,k)=>k==='UMS.ui.1.1Prop16';
+api.DataTableValueExists=(_,k)=>k==='UMS.ui.1.1Prop16'||/^UMS\.ui\.\d+\.\d+[VE]$/.test(k);
 api.DataTableGetText=(_,k)=>{assert.equal(k,'UMS.ui.1.1Prop16');return 'Hero'};
 api.DialogControlGetPropertyAsText=()=>assert.fail('Uninitialized text must never be queried');
 api.UMSX_DialogControlSetPropertyAsText=api.DialogControlSetPropertyAsText;
 api.IntToString=String;
 api.c_triggerControlPropertyEditText='String';
-for(const name of ['IsVisible','IsEnabled','GetWidth','GetHeight','GetRelativeControl','GetRelativeAnchor','IsFullDialog']) api['DialogControl'+name]=()=>assert.fail(name);
+for(const name of ['GetWidth','GetHeight','GetRelativeControl','GetRelativeAnchor','IsFullDialog']) api['DialogControl'+name]=()=>assert.fail(name);
+api.UMSX_DialogControlSetVisible=api.DialogControlSetVisible;
+api.UMSX_DialogControlSetEnabled=api.DialogControlSetEnabled;
+api.DialogControlIsVisible=(id,p)=>results[id+'v'+p]??(p===1);
+api.DialogControlIsEnabled=(id,p)=>results[id+'e'+p]??(p===4);
+api.DataTableGetString=()=>'';
+api.DataTableSetString=(_,k,v)=>assert.fail(v);
+const source=fs.readFileSync('mod/Tracked.galaxy','utf8');
+for(const f of source.matchAll(/^(?:void|bool|int) (UMSX_(?:StandardControl|UIFlags|ApplyFlags|Mismatch))\(([^)]*)\) \{([^]*?)^}/gm)){
+ const args=f[2].replace(/\w+ (\w+)/g,'$1');
+ vm.runInNewContext('function '+f[1]+'('+args+'){'+f[3].replace(/^(\s*)(int|string|playergroup) /gm,'$1let ')+'}',api);
+}
 vm.runInNewContext(body,api);
 for(let id=1;id<=types.length;id++)api.ums_controlIO(id,'choice'+id,true);
 api.ums_dest=[0,4,2,3,1];
 for(let n=0;n<20;n++){
  for(let id=1;id<=types.length;id++){
   api.ums_controlIO(id,'choice'+id,false);
-  assert(!(id+'v4' in results || id+'s1' in results || id+'e1' in results));
+  assert.equal(results[id+'v4'],true);
+  assert.equal(results[id+'e1'],true);
+  assert.equal(results[id+'v1'],false);
+  assert.equal(results[id+'e4'],false);
+  assert(!(id+'s1' in results));
   assert(!(id+'p1' in results));
   assert(!(id+'p2' in results));
  }

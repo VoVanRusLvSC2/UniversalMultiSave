@@ -6,8 +6,8 @@ void UMSL_Grid(string key,int id,bool save) {
     string m;
     string pos;
     string row;
-    int visible;
     playergroup group;
+    if (id<=0) { return; }
     while (p<c_maxPlayers) {
         q=p;
         if (!save) { q=UMS_GetMappedPlayer(p); }
@@ -16,12 +16,7 @@ void UMSL_Grid(string key,int id,bool save) {
             if (save) {
                 m="UMS.ui."+IntToString(id)+"."+IntToString(q);
                 pos=UMSX_LayoutKey(id,q);
-                visible=0;
-                if (DataTableValueExists(true,m+"V")) {
-                    visible=1;
-                    if (DataTableGetBool(true,m+"V")) { visible=2; }
-                }
-                row=IntToString(visible);
+                row=IntToString(UMSX_UIFlags(id,q));
                 if (DataTableValueExists(true,m+"W")) {
                     row+=" 1 "+IntToString(DataTableGetInt(true,m+"W"))+" "+IntToString(DataTableGetInt(true,m+"H"));
                 }
@@ -33,8 +28,7 @@ void UMSL_Grid(string key,int id,bool save) {
                 group=PlayerGroupSingle(q);
                 row=UMS_LoadString(k);
                 if (row!="") {
-                    visible=StringToInt(StringWord(row,1));
-                    if (visible>0) { UMSX_DialogControlSetVisible(id,group,visible==2); }
+                    UMSX_ApplyFlags(k,id,q,StringToInt(StringWord(row,1)));
                     if (StringWord(row,2)=="1") { UMSX_DialogControlSetSize(id,group,StringToInt(StringWord(row,3)),StringToInt(StringWord(row,4))); }
                 }
                 UMSX_Layout(k,id,q,false);

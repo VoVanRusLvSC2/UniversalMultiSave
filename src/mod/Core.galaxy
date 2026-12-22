@@ -9,7 +9,7 @@ const int c_umsUnanimous = 2;
 // Escape zero and underscore so the bank file uses only letters and digits.
 // The standalone map preparer emits these same literal names for preloading.
 string ums_bankFile(string mapId,string suffix) {
-    string name="UMS11";
+    string name="UMS12";
     string letter;
     int i=1;
     while (i<=StringLength(mapId)) {
@@ -297,14 +297,14 @@ bool ums_id(string s) {
 }
 // Include the ID length to separate similarly named maps.
 // Separate map IDs and snapshot generations.
-string ums_prefix() { return "M" + ums_num(StringLength(ums_map)) + "_" + ums_map + "_V11_"+ums_num(ums_version)+"_S"; }
+string ums_prefix() { return "M" + ums_num(StringLength(ums_map)) + "_" + ums_map + "_V12_"+ums_num(ums_version)+"_S"; }
 // Build the section name for one checkpoint.
 string ums_section(int n) { return ums_prefix() + ums_num(n); }
 // Read a field from the current bank section.
 string ums_get(string k) {
     bank b;
     if (ums_src==null) { return ""; }
-    if (ums_sec=="UMS11_Recovery") { if (!UMSX_BankKeyExists(ums_src,ums_sec,k)) { return ""; } return DataTableGetString(true,"UMS.ram."+k); }
+    if (ums_sec=="UMS12_Recovery") { if (!UMSX_BankKeyExists(ums_src,ums_sec,k)) { return ""; } return DataTableGetString(true,"UMS.ram."+k); }
     b=UMSX_FindPart(ums_src,ums_sec,k);
     if (!BankKeyExists(b,ums_sec,k)) { return ""; }
     return BankValueGetAsString(b,ums_sec,k);
@@ -320,7 +320,7 @@ void ums_put(string k, string v) {
     bank b;
     if (ums_writeFailed) { return; }
     if (v==null) { v=""; }
-    if (ums_backup && ums_sec=="UMS11_Recovery") {
+    if (ums_backup && ums_sec=="UMS12_Recovery") {
         if (!UMSX_Reserve(k)) { ums_writeFailed=true; ums_error="Recovery index overflow at "+k; return; }
         DataTableSetString(true,"UMS.ram."+k,v);
         if (!DataTableValueExists(true,"UMS.ram."+k) || DataTableGetString(true,"UMS.ram."+k)!=v) {

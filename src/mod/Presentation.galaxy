@@ -86,8 +86,8 @@ void ums_controlIO(int id,string key,bool save) {
         pg=PlayerGroupSingle(q);
         k=key+"_"+ums_num(p);
         if (save && ums_human(p)) {
-            // Reserve the first three format-10 fields. Expanded owns the layout record.
-            s="0 0 0";
+            // Format 12 preserves the live flags even before the first script write.
+            s=ums_num(UMSX_UIFlags(id,p))+" 0 0";
             // Even a label may not have property 1 until the first text write.
             if ((t==c_triggerControlTypeButton || t==c_triggerControlTypeLabel) && DataTableValueExists(true,"UMS.ui."+ums_num(id)+"."+ums_num(p)+"Prop16")) {
                 UMSX_BankValueSetFromText(ums_src,ums_sec,"NameUI"+k,DataTableGetText(true,"UMS.ui."+ums_num(id)+"."+ums_num(p)+"Prop16"));
@@ -101,6 +101,7 @@ void ums_controlIO(int id,string key,bool save) {
         }
         else if (!save && UMSX_BankKeyExists(ums_src,ums_sec,k) && ums_get(k)!="") {
             s=ums_get(k);
+            UMSX_ApplyFlags(k,id,q,ums_i(s,1));
             if (t==c_triggerControlTypeCheckBox && StringWord(s,4)!="") { DialogControlSetPropertyAsBool(id,c_triggerControlPropertyChecked,pg,ums_i(s,4)==1); }
             // Expanded resolves observed layout anchors only after controls are rebound.
             if ((t==c_triggerControlTypeButton || t==c_triggerControlTypeLabel) && UMSX_BankKeyExists(ums_src,ums_sec,"NameUI"+k)) { UMSX_DialogControlSetPropertyAsText(id,c_triggerControlPropertyText,pg,UMSX_BankValueGetAsText(ums_src,ums_sec,"NameUI"+k)); }

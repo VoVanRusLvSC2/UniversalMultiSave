@@ -25,7 +25,7 @@ for(const name of ['ums_header','ums_best','ums_seat','ums_teamMask','ums_mutual
  vm.runInNewContext('function '+name+'('+m[1].replace(/\w+ (\w+)/g,'$1')+') '+m[2].replace(/^    (int|string|bool|bank) /gm,'    let '),api);
 }
 function copy(rev,roster,shared=0){
- const s={rev,map:'Test',format:'11',version:'1',stage:'1',stamp:1,count:'1',Check:'ok',users:Object.keys(roster).length};
+ const s={rev,map:'Test',format:'12',version:'1',stage:'1',stamp:1,count:'1',Check:'ok',users:Object.keys(roster).length};
  for(const p of Object.keys(roster).map(Number)){
   s['active'+p]='1';s['user'+p]='1';s['id'+p]=roster[p];
   // Enemy slot 3 has only a one-way alliance with slot 4.

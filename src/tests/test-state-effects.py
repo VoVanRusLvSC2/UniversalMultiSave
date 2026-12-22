@@ -1,0 +1,113 @@
+"""Recovery cross-file purchase dependencies, indirect targets and recursive closure."""
+from ums_scenario.frontend.recovery_ast import analyze_project
+from ums_scenario.catalog.capabilities import audit
+from ums_scenario.analysis.state_effects import dependency_graph
+
+project = {
+    "MapScript.galaxy": """
+include "Shop"
+trigger shop;
+void Register() {
+    shop=TriggerCreate("Purchase");
+    TriggerAddEventMapInit(shop);
+}
+void Purchase() {
+    int who=EventPlayer();
+    if (PlayerGetPropertyInt(who, 0)>0) { Buy(who); }
+}
+void Action(int p);
+funcref<Action> fn;
+void Dispatch() {
+    fn=Buy;
+    fn(1);
+}
+""",
+    "Shop.galaxy": """
+struct Entry { int level; };
+Entry[3] slots;
+void Buy(int p) {
+    slots[p].level += 1;
+    PlayerModifyPropertyInt(p,c_playerPropMinerals,c_playerPropOperSubtract,200);
+    TechTreeUpgradeAddLevel(6,"Infantry",1);
+    DialogControlSetEnabled(101,PlayerGroupSingle(p),false);
+    DialogControlSetEnabled(102,PlayerGroupSingle(p),true);
+    if (false) { Purchase(); }
+}
+void Later(int p) { Wait(1.0, c_timeGame); }
+""",
+}
+report = audit(project)
+trees = analyze_project(project)
+graph = dependency_graph(project, trees, report["catalog"])
+assert not graph["parseErrors"], graph["parseErrors"]
+rows = {r["name"]: r for r in graph["functions"].values()}
+buy = rows["Buy"]
+expected = {"Control.Enabled","Upgrade.Level","Player.c_playerPropMinerals","variable slots[p].level"}
+for name in ("Purchase","Buy","Dispatch"):
+    assert expected.issubset(rows[name]["consequences"]),rows[name]
+trigger = graph["triggers"][0]
+assert trigger["handle"] == "shop" and trigger["events"][0]["name"] == "TriggerAddEventMapInit"
+assert expected.issubset(trigger["consequences"]) and not trigger["uncertain"]
+extra = dict(project)
+extra["MapScript.galaxy"] += 'trigger dispatch; void Bind() { dispatch=TriggerCreate("Dispatch"); }'
+extra["Shop.galaxy"] += "void Late() { TriggerAddEventMapInit(dispatch); }"
+late = dependency_graph(extra, analyze_project(extra), report["catalog"])
+dispatch = next(t for t in late["triggers"] if t["handle"] == "dispatch")
+assert dispatch["uncertain"] and dispatch["events"][0]["file"] == "Shop.galaxy"
+assert rows["Dispatch"]["uncertain"] and not rows["Purchase"]["uncertain"]
+assert not rows["Purchase"]["mayWait"]
+assert rows["Dispatch"]["mayWait"]
+assert rows["Dispatch"]["actions"][0]["uncertainty"].startswith("indirect")
+controls = [a for a in buy["actions"] if a.get("property")=="Control.Enabled"]
+assert [a["arguments"][0] for a in controls]==["101","102"]
+assert controls[0]["evidence"]["readback"]=="DialogControlIsEnabled"
+assert controls[0]["evidence"]["verified"] is None
+assert len(report["signatureDifferences"])==10
+assert sum(d["reason"]=="return type" for d in report["signatureDifferences"])==8
+print("PASS AST state dependencies across libraries, fields, nested calls, cycles, function references and evidence")
+
+from types import SimpleNamespace
+from ums_scenario.rewind import objective_pings
+
+def markers(seconds):
+    code = f"""
+    libNtve_gf_CreatePingFacingAngle(PlayerGroupAll(), "Beacon", UnitGetPosition(NextUnit()), Color(0,0,0), {seconds}, 270.0);
+    gv_marker = PingLastCreated();
+    PingDestroy(gv_marker);
+    """
+    return objective_pings(code, SimpleNamespace(capture=[],restore=[]))
+
+for duration in ("0.0","524287.0"):
+    code, fields = markers(duration)
+    assert fields==["gv_marker"] and "NextUnit" not in code
+    assert "UMS_LoadPoint" in code and "UMS_PingState" in code and "PingDestroy(gv_marker)" in code
+assert markers("15.0")==("",[])
+print("PASS persistent angle markers use saved coordinates and never replay target calls")
+
+from ums_scenario.compiler.entry import entry_bridge, event_values
+from ums_scenario.waits import wait_worker
+worker,n,widths = wait_worker("gt_Spawn", """
+    unit lv_source;
+    int lv_amount;
+    // Variable Initialization
+    lv_source = UnitFromId(275);
+    lv_amount = Compute(Next(), 1);
+    // Actions
+    if (!runActions) { return true; }
+    Wait(1.0, c_timeGame);
+    Apply(lv_source,lv_amount,EventUnitDamageAmount(),EventUnitDamageSourceUnit());
+    return true;
+""", 18)
+worker, invoke = entry_bridge(worker,18)
+assert invoke == "uwEntry18=lv_source; uwEntry18_1=lv_amount; UMSW_Run18();", invoke
+assert widths["unit"] == 2 and widths["int"] == 1 and widths["fixed"] == 1
+assert "Next()" not in worker and "UnitFromId" not in worker and worker.count("EventUnitDamageAmount()")==1
+actions, events = event_values('Use(EventChatMessage(false),EventChatMessage(true),"EventUnit()");')
+assert len(events)==2 and '"EventUnit()"' in actions
+try:
+    event_values("Use(EventChatMessage(Next()));")
+except ValueError:
+    pass
+else:
+    raise AssertionError("event argument side effect would execute early")
+print("PASS multiple prologue expressions, unit and damage event frames, constant chat response arguments")

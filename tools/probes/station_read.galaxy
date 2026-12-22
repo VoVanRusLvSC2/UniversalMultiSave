@@ -1,0 +1,3 @@
+    if (DataTableValueExists(true,"UMS.ui."+IntToString(@CONTROL@)+".1E")) { BankValueSetFromFlag(qaLog,section,"b@N@",DialogControlIsEnabled(@CONTROL@,1)); }
+    else { BankValueSetFromInt(qaLog,section,"b@N@",9); }
+    BankValueSetFromInt(qaLog,section,"u@N@",TechTreeUpgradeCount(6,"@LINK@",c_techCountCompleteOnly));

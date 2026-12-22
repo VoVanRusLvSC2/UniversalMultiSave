@@ -2,6 +2,7 @@
 from pathlib import Path
 import json
 from ..analysis.actions import ACTION_IDS
+from ..analysis.state_effects import PROPERTIES, READS, EFFECTS, evidence
 from ..analysis.call_graph import functions, NATIVE_WAITS, LIBRARY_WAITS
 from ..frontend.calls import calls
 
@@ -19,17 +20,17 @@ def effect(name):
         return "MayWait"
     if name.startswith("TriggerAddEvent"):
         return "Registration"
-    if name in READ:
+    if name in READ or name in READS:
         return "Read"
     if name in CREATE:
         return "Create"
     if name in DESTROY:
         return "Destroy"
-    if name in CHANGE:
+    if name in CHANGE or (name in PROPERTIES and name!="DialogControlFadeTransparency"):
         return "Mutation"
     if name == "DialogControlFadeTransparency":
         return "VisualTransition"
-    return "Unclassified"
+    return EFFECTS.get(name,"Unclassified")
 
 
 def generate(editor, sdk, triggerlib=None):
@@ -57,6 +58,12 @@ def generate(editor, sdk, triggerlib=None):
 def audit(sources):
     catalog = json.loads(DATA.read_text("utf-8"))
     conflicts = []
+    differences = []
+    supplemental = json.loads(DATA.with_name("sdk_types.json").read_text("utf-8"))
+    for source, entries in supplemental.items():
+        for name, signature in entries.items():
+            if isinstance(signature, list) and name not in catalog:
+                catalog[name] = dict(sdk=signature, sources=[source])
     for name, item in catalog.items():
         flags = item.get("guiFlags",[])
         # Editor flags describe use in the GUI. A value-returning call can mutate state.
@@ -64,8 +71,14 @@ def audit(sources):
                          if flag in flags), "Declaration")
         item.update(category=category, effect=effect(name), adapter=name in ACTION_IDS,
                     recorded=None, verified=None)
+        item["evidence"] = evidence(name, item["effect"], False, True)
         if "sdk" in item and "editor97563" in item and item["sdk"]!=item["editor97563"]:
             conflicts.append(name)
+            editor, sdk = item["editor97563"], item["sdk"]
+            differences.append(dict(name=name, editor=editor, sdk=sdk,
+                reason="return type" if editor[1:]==sdk[1:] else
+                       "event trigger parameter" if editor[1:2]==["trigger"] and editor[2:]==sdk[1:] else "parameters",
+                confirmedInGame=False))
     bodies = [(file,f) for file,source in sources.items() for f in functions(source)]
     local = {f.name for _,f in bodies}
     waiting = {f.name for _,f in bodies if f.waits}
@@ -89,6 +102,8 @@ def audit(sources):
                        end=f.body_start+c.end, name=c.name, arity=len(c.args),
                        effect="Local" if c.name in local else entry.get("effect",effect(c.name)),
                        adapter=entry.get("adapter",False))
+            if entry:
+                entry["evidence"]["parsed"] = True
             if c.index in warnings:
                 row.update(reason=warnings[c.index],origin="Map",callChain=paths.get(f.name,[f.name]))
             if c.name in conflicts:
@@ -98,7 +113,7 @@ def audit(sources):
             if c.name not in local and c.name not in catalog and row["effect"]=="Unclassified":
                 row["reason"]="No declaration or implementation available"
             sites.append(row)
-    return dict(catalog=catalog, conflicts=conflicts, sites=sites,
+    return dict(catalog=catalog, conflicts=conflicts, signatureDifferences=differences, sites=sites,
                 functions=len(bodies), waitingFunctions=sorted(waiting))
 
 

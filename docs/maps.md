@@ -3,6 +3,10 @@
 The test maps are private. Only the names and results are published.
 A successful build means the preparation tool produced a gameplay copy, editable project and TSV report. It does not certify every mission path.
 
+## 0.44 pre-release
+
+[Build matrix and Station tests](verification-044.md). Eleven other maps still need in-game testing on 0.44.
+
 ## 0.42 offline checks
 
 [Boss and cross-session checks](verification-042.md). The default wizard now writes a packed sibling map and keeps metadata in the local application data folder. Earlier test reports refer to their respective builds.

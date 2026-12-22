@@ -1,0 +1,115 @@
+{
+  "runs": [
+    {
+      "backend": "windowed",
+      "source": "3a15f3f4863fe0433ad1dcd891ce5e21b0fd05a1fc17b0d5e98690277dff475c",
+      "status": "completed",
+      "sections": [
+        "Final",
+        "Restored2",
+        "Saved2",
+        "Purchase0",
+        "Purchase10",
+        "Purchase2",
+        "BoughtAgain",
+        "Saved",
+        "Purchase1",
+        "Purchase5",
+        "Purchase6",
+        "Purchase3",
+        "Purchase11",
+        "Purchase9",
+        "Next",
+        "Purchase8",
+        "Before",
+        "Restored",
+        "Purchase4",
+        "Purchase7"
+      ],
+      "seconds": 80.12
+    },
+    {
+      "backend": "windowed",
+      "source": "ad10ebd69df58161bb8fb1832e08c1f135799ec834dfdd77d879e283c8a8bef3",
+      "status": "completed",
+      "sections": [
+        "Final",
+        "Restored2",
+        "Boot",
+        "Next",
+        "Restored"
+      ],
+      "seconds": 67.24
+    }
+  ],
+  "shop": [
+    {
+      "session": "original",
+      "slot": 1,
+      "enabled": "100100111111",
+      "levels": "000000000000",
+      "position": [
+        24.0,
+        28.0
+      ],
+      "active": 1,
+      "finalActive": 0,
+      "finalMission": 13.25,
+      "minerals": 15000,
+      "gas": 15000,
+      "mission": 10.25,
+      "permission": "1"
+    },
+    {
+      "session": "restarted",
+      "slot": 1,
+      "enabled": "100100111111",
+      "levels": "000000000000",
+      "position": [
+        24.0,
+        28.0
+      ],
+      "active": 1,
+      "finalActive": 0,
+      "finalMission": 13.25,
+      "minerals": 15000,
+      "gas": 15000,
+      "mission": 10.25,
+      "permission": "1"
+    },
+    {
+      "session": "original",
+      "slot": 2,
+      "enabled": "010100111111",
+      "levels": "100000000000",
+      "position": [
+        24.0,
+        28.0
+      ],
+      "active": 1,
+      "finalActive": 0,
+      "finalMission": 13.25,
+      "minerals": 14800,
+      "gas": 14850,
+      "mission": 10.25,
+      "permission": "1"
+    },
+    {
+      "session": "restarted",
+      "slot": 2,
+      "enabled": "010100111111",
+      "levels": "100000000000",
+      "position": [
+        24.0,
+        28.0
+      ],
+      "active": 1,
+      "finalActive": 0,
+      "finalMission": 13.25,
+      "minerals": 14800,
+      "gas": 14850,
+      "mission": 10.25,
+      "permission": "1"
+    }
+  ]
+}

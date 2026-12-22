@@ -80,7 +80,7 @@ const rows=[],idx={};
 api.ums_preview=n=>api.ums_best(n,0);
 Object.assign(api,{
  ums_pending:false,ums_mode:1,ums_exit:false,ums_map:'Mission',ums_version:1,ums_total:0,
- ums_banks:{1:{SYSTEM:{}},4:{},15:{},17:{},20:{},31:{}},BankKeyCount:(b,s)=>Object.keys(b[s]).length,ums_prefix:()=>api.ums_map+'_V11_1_S',ums_section:i=>api.ums_prefix()+i,
+ ums_banks:{1:{SYSTEM:{}},4:{},15:{},17:{},20:{},31:{}},BankKeyCount:(b,s)=>Object.keys(b[s]).length,ums_prefix:()=>api.ums_map+'_V12_1_S',ums_section:i=>api.ums_prefix()+i,
  BankSectionCount:b=>Object.keys(b).length,BankSectionName:(b,j)=>Object.keys(b)[j],BankSectionExists:(b,s)=>s in b,
  BankValueGetAsString:(b,s,k)=>b[s][k],BankKeyExists:(b,s,k)=>k in b[s],StringFind:(s,v)=>s.indexOf(v)+1,
  ums_overlayCount:0,DataTableSetBool(){},DataTableValueExists:()=>false,DataTableSetInt:(_,k,v)=>idx[k]=v,DataTableGetInt:(_,k)=>idx[k],DataTableValueRemove:(_,k)=>delete idx[k],
@@ -89,7 +89,7 @@ Object.assign(api,{
  DialogControlSetEnabled(){},DialogControlSetPropertyAsText(){},c_triggerControlPropertyTooltip:11,c_triggerControlPropertyText:1,
  UMS_SaveStageWithDescription(n,title,description){
   api.ums_clearBrowsers();
-  for(const b of Object.values(api.ums_banks)) b[api.ums_section(n)]={map:api.ums_map,format:'11',Ready:'13',version:'1',count:'32',Check:'42',stage:String(n),title,description,users:'3',time:'10',rev:'1',stamp:'2'};
+  for(const b of Object.values(api.ums_banks)) b[api.ums_section(n)]={map:api.ums_map,format:'12',Ready:'13',version:'1',count:'32',Check:'42',stage:String(n),title,description,users:'3',time:'10',rev:'1',stamp:'2'};
   api.ums_catalog(); // Mirrors the bank commit callback.
  }
 });
@@ -111,7 +111,7 @@ api.ums_clearBrowsers();api.ums_map='Mission';api.ums_catalog();api.ums_onMenu(f
 console.log('PASS F10 repeated save, descending selection, merged banks, map isolation, reopen');
 
 // An explicitly empty intro is valid. Missing and malformed counts are not.
-const intro={map:'Mission',format:'11',Ready:'13',version:'1',stage:'9',Check:'42',count:'0'};
+const intro={map:'Mission',format:'12',Ready:'13',version:'1',stage:'9',Check:'42',count:'0'};
 const source={intro};
 assert.equal(api.ums_header(source,'intro',9),false);
 intro.emptyWorld='1';intro.Ready='8';
@@ -146,8 +146,8 @@ api.ums_onMenu(false,true);click=71;api.ums_onClick(false,true);api.ums_onClick(
 assert.equal(writes.length,2);
 assert.equal(JSON.stringify(api.ums_banks[4]),others);
 for(const i of [1,17]){
- assert(!Object.keys(api.ums_banks[i]).some(k=>k.startsWith('Mission_V11_1_S')));
- assert(Object.keys(api.ums_banks[i]).some(k=>k.startsWith('Other_V11_1_S')));
+ assert(!Object.keys(api.ums_banks[i]).some(k=>k.startsWith('Mission_V12_1_S')));
+ assert(Object.keys(api.ums_banks[i]).some(k=>k.startsWith('Other_V12_1_S')));
 }
 assert('SYSTEM' in api.ums_banks[1]);
 console.log('PASS cancel and confirm personal clearing, other players and map names preserved');

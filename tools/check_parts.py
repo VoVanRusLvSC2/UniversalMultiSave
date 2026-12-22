@@ -22,7 +22,8 @@ def inspect_parts(root: Path, stage: int) -> dict:
         names = {k.attrib["name"] for k in keys}
         if not keys or len(keys) != len(names) or seen.intersection(names):
             raise ValueError(f"Empty part or duplicate key in {path.name}")
-        if doc.find("Section[@name='UMS11_Staging']") is not None:
+        if any(s.get("name") in {"UMS11_Staging", "UMS12_Staging", "UMS12_Recovery"}
+               for s in doc.findall("Section")):
             raise ValueError("Temporary recovery section was flushed")
         seen.update(names)
         parts.append(dict(file=path.name, keys=len(keys), bytes=path.stat().st_size))

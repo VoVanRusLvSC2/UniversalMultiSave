@@ -1,0 +1,37 @@
+
+bank qaLog;
+void qaBuy(int n) {
+BUY
+}
+void qaMark(string section) {
+    int j=1;
+    int running=0;
+    while(j<=512) {
+        if (UMSW_Alive(j) && uwOwner[j]==63) { running+=1; }
+        j+=1;
+    }
+    BankValueSetFromFixed(qaLog,section,"mission",UMS_GetMissionTime());
+    BankValueSetFromString(qaLog,section,"error",libA55E0401_gv_ums_error);
+    BankValueSetFromInt(qaLog,section,"slot",libA55E0401_gv_ums_stage);
+    BankValueSetFromInt(qaLog,section,"minerals",PlayerGetPropertyInt(1,c_playerPropMinerals));
+    BankValueSetFromInt(qaLog,section,"gas",PlayerGetPropertyInt(1,c_playerPropVespene));
+    BankValueSetFromFlag(qaLog,section,"allow",TechTreeUnitIsAllowed(1,"Marine"));
+    BankValueSetFromInt(qaLog,section,"cc1",TechTreeUnitCount(1,"CommandCenter",c_techCountQueuedOrBetter));
+    BankValueSetFromInt(qaLog,section,"cc2",TechTreeUnitCount(2,"CommandCenter",c_techCountQueuedOrBetter));
+    BankValueSetFromInt(qaLog,section,"cc3",TechTreeUnitCount(3,"CommandCenter",c_techCountQueuedOrBetter));
+MARK
+    BankValueSetFromInt(qaLog,section,"active",running);
+    BankValueSetFromInt(qaLog,section,"ping",gv_bOSSPING);
+    if (gv_bOSSPING>0) {
+        BankValueSetFromFixed(qaLog,section,"x",PointGetX(PingGetPosition(gv_bOSSPING)));
+        BankValueSetFromFixed(qaLog,section,"y",PointGetY(PingGetPosition(gv_bOSSPING)));
+    }
+    BankSave(qaLog);
+}
+bool ArcRun(bool c,bool r) {
+    int i=0;
+    Wait(10.0,c_timeGame);
+    qaLog=BankLoad("ProbeTAG",1);
+    PlayerModifyPropertyInt(1,c_playerPropMinerals,c_playerPropOperSetTo,15000);
+    PlayerModifyPropertyInt(1,c_playerPropVespene,c_playerPropOperSetTo,15000);
+@SCENARIO@

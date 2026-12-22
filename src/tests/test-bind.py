@@ -239,7 +239,8 @@ flat,sites=flatten_calls(body,helper_graph(chain))
 assert len(sites)==81 and sites[-1][1]==81
 assert flat.count('NextValue()')==1 and 'gf_H' not in flat and 'lv_x = uwFrame' in flat
 assert wait_worker('gt_Deep',flat,1)[1]==1
-for kind, factory, use in [("unitgroup","UnitGroupEmpty","UnitGroupRemoveAll"),
+for kind, factory, use in [("unit","GetSource","UnitGetPosition"),
+                            ("unitgroup","UnitGroupEmpty","UnitGroupRemoveAll"),
                             ("playergroup","PlayerGroupEmpty","PlayerGroupRemoveAll")]:
     worker,n,widths=wait_worker("gt_Patrol",f"""
     {kind} lv_team;
@@ -355,7 +356,7 @@ with TemporaryDirectory() as tmp:
     assert len(t.findall("Element[@Type='FunctionDef'][@Id='AB220000']/FunctionCall"))==4*len(BANK_NAMES)
     assert t.find("Element[@Type='CustomScript'][@Id='AB170000']") is None
     assert len(ET.parse(fresh/'BankList.xml').findall('Bank'))==4*len(BANK_NAMES)
-    assert 'MapBanks\tUMS_Demo\tUMS11UMS0XDemoA UMS11UMS0XDemoB' in fresh.with_suffix('.tsv').read_text('utf-8-sig')
+    assert 'MapBanks\tUMS_Demo\tUMS12UMS0XDemoA UMS12UMS0XDemoB' in fresh.with_suffix('.tsv').read_text('utf-8-sig')
     script=src/'MapScript.galaxy'
     script.write_text(script.read_text('utf8').replace('"UMS_Demo"','"Other"'),'utf8')
     try: expand(src,Path(tmp)/'Wrong.SC2Map',banks_only=True)

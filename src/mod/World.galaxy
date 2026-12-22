@@ -128,7 +128,10 @@ void ums_players(bool save) {
                     }
                     else {
                         level=ums_int("up"+k+id)-level;
-                        if (level!=0) { TechTreeUpgradeAddLevel(ums_dest[p],id,level); }
+                        if (level!=0) {
+                            TechTreeUpgradeAddLevel(ums_dest[p],id,level);
+                            UMSX_Mismatch(id,ums_dest[p],"Upgrade",ums_int("up"+k+id),TechTreeUpgradeCount(ums_dest[p],id,c_techCountCompleteOnly));
+                        }
                     }
                 }
                 j+=1;

@@ -1,4 +1,4 @@
-#define Version "0.43"
+#define Version "0.44"
 #ifndef WizardDir
 #define WizardDir "dist"
 #endif
@@ -28,7 +28,7 @@ Compression=lzma2
 SolidCompression=yes
 SetupLogging=no
 ArchitecturesAllowed=x64compatible
-VersionInfoVersion=0.43.0.0
+VersionInfoVersion=0.44.0.0
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked

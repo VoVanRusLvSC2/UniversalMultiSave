@@ -77,12 +77,18 @@ assert.deepEqual(a.ums_bits[2],[7,0]);
 console.log("PASS whole and partial regional visibility invalidate old sampled cells only for the recipient");
 
 const placements=[];
+const flags={};
+Object.assign(a,{DialogControlGetType:()=>1,c_triggerControlTypeButton:1,
+ DialogControlIsVisible:(id,p)=>flags[id+'v'+p]??true,
+ DialogControlIsEnabled:(id,p)=>flags[id+'e'+p]??true,
+ DialogControlSetEnabled:(id,g,v)=>flags[id+'e'+g]=v});
+load('mod/Tracked.galaxy',['UMSX_StandardControl','UMSX_UIFlags','UMSX_ApplyFlags','UMSX_Mismatch','UMSX_DialogControlSetEnabled']);
 Object.assign(a,{
   c_playerTypeUser:1,c_playerStatusActive:1,PlayerType:()=>1,PlayerStatus:()=>1,
   DialogControlSetPosition:(id,g,...v)=>placements.push(['pos',id,...g,...v]),
   DialogControlSetPositionRelative:(id,g,...v)=>placements.push(['rel',id,...g,...v]),
   DialogControlSetSize:(id,g,...v)=>placements.push(['size',id,...g,...v]),
-  DialogControlSetVisible:(id,g,...v)=>placements.push(['visible',id,...g,...v]),
+  DialogControlSetVisible:(id,g,v)=>{flags[id+'v'+g]=v;placements.push(['visible',id,...g,v])},
 });
 load('mod/Tracked.galaxy',['UMSX_Key','UMSX_Position','UMSX_LayoutKey','UMSX_Layout',
   'UMSX_DialogControlSetPosition','UMSX_DialogControlSetPositionRelative',
@@ -96,8 +102,63 @@ a.UMSX_DialogControlSetPositionRelative(73,[2],4,72,5,10,20);
 a.UMSL_Grid('grid',73,true);
 a.UMSX_Key('panel',72,87);
 placements.length=0;
+flags['88e1']=false;
 a.UMSL_Grid('grid',88,false);
 assert.deepEqual(placements,[
- ['visible',88,2,false],['size',88,2,100,30],['pos',88,2,3,0,-12],['rel',88,1,4,87,5,10,20]
+ ['visible',88,2,false],['size',88,2,100,30],['pos',88,2,3,0,-12],['visible',88,1,true],['rel',88,1,4,87,5,10,20]
 ]);
+assert.equal(flags['88e1'],true);
+assert.equal(table.has('UMS.VerifyError'),false);
 console.log("PASS library layout remaps two players, parent keys and negative offsets");
+
+// Model typed bank values separately. Galaxy allows I<key> and S<key> together.
+const tech=new Map(), baseline=new Map(), slots=new Map();
+Object.assign(a,{uxTechCount:0,AbilityCommand:(link,cmd)=>link+'/'+cmd,
+ AbilityCommandGetAbility:cmd=>cmd.split('/')[0],AbilityCommandGetCommand:cmd=>+cmd.split('/')[1]});
+for(const t of ['String','Int']){
+ a['UMS_Save'+t]=(k,v)=>slots.set(t+k,v);
+ a['UMS_Load'+t]=k=>slots.get(t+k)??(t==='Int'?0:'');
+}
+for(const type of ['Ability','Unit','Upgrade']){
+ a['TechTree'+type+'Allow']=(p,link,allowed)=>tech.set([type,p,link].join(),allowed);
+ a['TechTree'+type+'IsAllowed']=(p,link)=>tech.get([type,p,link].join())??baseline.get([type,p,link].join())??true;
+}
+load('mod/Tracked.galaxy',['UMSX_TechIO','UMSX_TechTrack','UMSX_TechRead','UMSX_TechSet',
+ 'UMSX_TechTreeAbilityAllow','UMSX_TechTreeUnitAllow','UMSX_TechTreeUpgradeAllow']);
+baseline.set('Unit,2,Marine',false);
+a.UMS_GetMappedPlayer=p=>p;
+a.UMSX_TechIO(true);
+const empty=new Map(slots);
+a.UMSX_TechTreeUnitAllow(2,'Marine',true);
+a.UMSX_TechTreeAbilityAllow(1,'Train/3',false);
+a.UMSX_TechTreeAbilityAllow(1,'Train/7',false);
+a.UMSX_TechTreeAbilityAllow(1,'Train/7',true);
+a.UMSX_TechTreeUpgradeAllow(1,'Infantry',false);
+a.UMSX_TechIO(true);
+assert.equal(a.uxTechCount,4);
+const purchased=new Map(slots);
+const restore=bank=>{slots.clear();for(const [k,v] of bank)slots.set(k,v);a.UMSX_TechIO(false)};
+for(let i=0;i<100;i++){
+ restore(empty);
+ assert(!a.TechTreeUnitIsAllowed(2,'Marine'));
+ assert(a.TechTreeAbilityIsAllowed(1,'Train/3'));
+ assert(a.TechTreeUpgradeIsAllowed(1,'Infantry'));
+ restore(purchased);
+ assert(a.TechTreeUnitIsAllowed(2,'Marine'));
+ assert(!a.TechTreeAbilityIsAllowed(1,'Train/3'));
+ assert(a.TechTreeAbilityIsAllowed(1,'Train/7'));
+ assert(!a.TechTreeUpgradeIsAllowed(1,'Infantry'));
+}
+tech.clear();table.clear();a.uxTechCount=0;
+a.UMS_GetMappedPlayer=p=>3-p;
+restore(purchased);
+assert(!a.TechTreeAbilityIsAllowed(2,'Train/3'));
+assert(a.TechTreeAbilityIsAllowed(1,'Train/3'));
+assert(!a.TechTreeUpgradeIsAllowed(2,'Infantry'));
+restore(empty);
+assert(a.TechTreeUpgradeIsAllowed(2,'Infantry'));
+assert(!table.has('UMS.VerifyError'));
+a.TechTreeUpgradeAllow=()=>{};
+restore(purchased);
+assert.match(table.get('UMS.VerifyError'),/Infantry P2 Allowed/);
+console.log('PASS technology permissions, first-write baseline, command indices, 100 cycles, fresh session and failed readback');

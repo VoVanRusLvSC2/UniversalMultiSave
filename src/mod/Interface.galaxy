@@ -184,7 +184,6 @@ void ums_step(int percent,string phase) {
     else if (!ums_loading) { heading="Checking checkpoint"; }
     if (!ums_screen) {
         ums_screen=true;
-        ums_maskHud(true);
         DialogSetVisible(ums_dialog,ums_users,false);
         if (!ums_visible) { DialogControlFadeTransparency(ums_bg,ums_users,0.0,100.0); }
         DialogSetVisible(ums_shade,ums_users,true);
@@ -499,7 +498,9 @@ bool ums_rebuild() {
     if (StringWord(ums_get("bounds"),4)!="") {
         UMSX_RegionPlayableMapSet(RegionRect(ums_f(ums_get("bounds"),1),ums_f(ums_get("bounds"),2),ums_f(ums_get("bounds"),3),ums_f(ums_get("bounds"),4)));
     }
+    DataTableSetString(true,"UMS.VerifyError","");
     ums_players(false);
+    UMSX_TechIO(false);
     ums_shareSeats();
     ums_size=0;
     ums_panelsApplied=0;
@@ -568,6 +569,10 @@ bool ums_rebuild() {
     ums_fogIO(false);
     DataTableSetString(true,"UMS.Block","");
     ums_fire(19);
+    if (DataTableGetString(true,"UMS.VerifyError")!="") {
+        ums_error=DataTableGetString(true,"UMS.VerifyError");
+        return false;
+    }
     if (DataTableGetString(true,"UMS.Block")!="") {
         ums_error=DataTableGetString(true,"UMS.Block");
         return false;
@@ -586,15 +591,15 @@ bool ums_rebuild() {
 void ums_releaseScratch() {
     ums_keysReady=false;
     UMSX_FreeRecovery();
-    if (BankSectionExists(ums_src,"UMS11_Staging")) {
-        UMSX_ClearParts(ums_src,"UMS11_Staging",false);
-        BankSectionRemove(ums_src,"UMS11_Staging");
+    if (BankSectionExists(ums_src,"UMS12_Staging")) {
+        UMSX_ClearParts(ums_src,"UMS12_Staging",false);
+        BankSectionRemove(ums_src,"UMS12_Staging");
     }
 }
 // Create a recovery snapshot and attempt the selected checkpoint.
 void ums_apply() {
     string selected=ums_sec;
-    string scratch="UMS11_Recovery";
+    string scratch="UMS12_Recovery";
     bool ok;
     bool rescued=false;
     ums_busy=true;
@@ -616,7 +621,7 @@ void ums_apply() {
     ums_releaseScratch();
     // Each volatile record consumes two live table entries. Use unflushed
     // bank sections for larger worlds, sharing the per-file page budget.
-    if (UMSX_TotalKeyCount(ums_src,selected)>4096) { scratch="UMS11_Staging"; }
+    if (UMSX_TotalKeyCount(ums_src,selected)>4096) { scratch="UMS12_Staging"; }
     ums_backup=true;
     ums_saving=true;
     ums_sec=scratch;

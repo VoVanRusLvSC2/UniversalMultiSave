@@ -1,0 +1,13 @@
+    qaMark("Boot");
+    UMS_LoadStage(2);
+    qaMark("Restored2");
+    Wait(3.0,c_timeGame);
+    qaBuy(1);
+    qaMark("Next");
+    UMS_LoadStage(1);
+    qaMark("Restored");
+    Wait(3.0,c_timeGame);
+    qaBuy(0);
+    qaMark("Final");
+    return true;
+}

@@ -166,7 +166,7 @@ def bank_names(map_id):
         raise ValueError(
             "Choose a literal map ID of 1–48 letters, digits or underscores."
         )
-    base = "UMS11" + map_id.replace("0", "00").replace("_", "0X")
+    base = "UMS12" + map_id.replace("0", "00").replace("_", "0X")
     return tuple(base + side + part for part in ("", *map(str, range(1, 32))) for side in "AB")
 
 
@@ -538,8 +538,10 @@ def analyze(source, destination=None, dependencies=(), verify=None, audit_all=Fa
                         and path.resolve().is_relative_to(root.resolve())):
                     name = path.relative_to(root).as_posix()
                     project[f"@dependency/{number}/{name}"] = read(path)
+        from ums_scenario.analysis.state_effects import dependency_graph
         result["syntaxTrees"] = analyze_project(project)
         result["audit"] = audit({p.relative_to(source).as_posix():s for p,s in files.items()})
+        result["stateDependencies"] = dependency_graph(project, result["syntaxTrees"], result["audit"]["catalog"])
     with tempfile.TemporaryDirectory(dir=target.parent) as temp:
         probe = Path(temp) / "Check.SC2Map"
         try:

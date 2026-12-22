@@ -142,6 +142,27 @@ def rewrite_conditions(root, code):
     return code, changed
 
 
+def _angle_marker(line):
+    """Use saved geometry, never evaluate the original target expression on load."""
+    from .frontend.calls import calls
+
+    if not line.startswith("libNtve_gf_CreatePingFacingAngle("):
+        return None
+    try:
+        factory = next(calls(line))
+    except (ValueError, StopIteration):
+        return None
+    if len(factory.args) != 6 or line[factory.end:].strip() != ";":
+        return None
+    players, model, _, _, duration, _ = factory.args
+    # Short-lived markers can expire without PingDestroy. Only support the
+    # permanent and maximum-duration forms when the constructor is unambiguous.
+    if (players != "PlayerGroupAll()" or not re.fullmatch(r'"\w+"', model)
+            or not re.fullmatch(r"(?:0|524287)(?:\.0+)?", duration)):
+        return None
+    return model, duration
+
+
 def objective_pings(source, lifecycle):
     """Recreate only persistent markers with an unambiguous factory and a named destination."""
     lines = source.splitlines()
@@ -156,7 +177,8 @@ def objective_pings(source, lifecycle):
             r'libVCMI_gf_CreateObjectivePing\(true,\s*UnitGetPosition\(UnitFromId\((\d+)\)\),\s*StringExternal\("[\w/]+"\)\);',
             call,
         )
-        if not (fixed or campaign):
+        angle = _angle_marker(call)
+        if not (fixed or campaign or angle):
             continue
         match = re.fullmatch(
             r"\s*(gv_\w+(?:\.\w+|\[\d+\])*)\s*=\s*PingLastCreated\(\);\s*", lines[i + 1]
@@ -167,6 +189,11 @@ def objective_pings(source, lifecycle):
         if field in markers:
             markers[field] = None
             continue
+        if angle:
+            key = "Marker" + hashlib.sha256(field.encode()).hexdigest()[:16]
+            model, duration = angle
+            call = (f'PingCreate(PlayerGroupAll(),{model},UMS_LoadPoint("{key}"),'
+                    f'UMS_LoadColor("{key}"),{duration});')
         markers[field] = (
             call.replace("UnitFromId(", "UMS_Placed("),
             campaign[1] if campaign else None,

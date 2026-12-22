@@ -193,7 +193,20 @@ Object.assign(api,{
 const observedProps=[...new Set(fs.readFileSync('mod/Tracked.galaxy','utf8').match(/c_triggerControlProperty\w+/g))];
 observedProps.forEach((name,i)=>api[name]=1000+i);
 load('Tracked',...['Bool','Color','String','Text','Int','Fixed'].map(type=>'UMSX_Observe'+type));
-load('Tracked','UMSX_Properties');
+const mirror={};
+registry["UMS.VerifyError"]="";
+Object.assign(api,{
+ DialogControlGetSelectedItem:(id,p)=>p===2?1:0,
+ DialogControlSelectItem:(id,g,v)=>mirror[id+'selected'+g]=v,
+ DialogControlClearSelectedItem:(id,g)=>mirror[id+'selected'+g]=0,
+ DialogControlIsEnabled:(id,p)=>mirror[id+'enabled'+p]??true,
+ DialogControlIsVisible:(id,p)=>mirror[id+'visible'+p]??true,
+ DialogControlSetVisible:(id,pg,v)=>pg.forEach(p=>mirror[id+'visible'+p]=v),
+ DialogControlSetEnabled:(id,pg,v)=>pg.forEach(p=>mirror[id+'enabled'+p]=v),
+ DataTableSetBool:api.DataTableSetString,DataTableGetBool:api.DataTableGetString
+});
+load('Tracked','UMSX_Properties','UMSX_UIFlags','UMSX_ApplyFlags','UMSX_StandardControl','UMSX_Mismatch',
+ 'UMSX_DialogControlSetVisible','UMSX_DialogControlSetEnabled');
 load('Tracked','UMSX_ListKey' ,'UMSX_RemoveAllItems','UMSX_AddItem','UMSX_RemoveItem','UMSX_State','UMSX_Control');
 api.UMSX_AddItem(53,[1,2],'line A');api.UMSX_AddItem(53,[2],'line B');
 api.UMSX_RemoveItem(53,[2],1);api.UMSX_Fade(53,[2],0.5,35);
@@ -207,7 +220,8 @@ for(let pass=0;pass<20;pass++){
 console.log('PASS two viewers, list deletion and fade restored on a new control after seat swap x20');
 
 // Readback of 6, 11, 12, 13, 14 and 15 is forbidden even on ordinary buttons.
-const mirror={};
+assert.equal(mirror['94selected1'],1);
+assert.equal(mirror['94selected2'],0);
 Object.assign(api,{
  c_triggerControlPropertyColor:6,c_triggerControlPropertyTooltip:11,
  DialogControlGetType:()=>1,DataTableSetColor:api.DataTableSetString,DataTableGetColor:api.DataTableGetString,
@@ -255,7 +269,7 @@ api.UMSX_Control('Widget',100,true);
 api.UMSX_Control('Widget',101,false);
 assert.equal(mirror['101visible2'],false);assert.equal(mirror['101enabled2'],true);
 assert.equal(mirror['101tip2'],'');assert.equal(mirror['101color2'],'red');
-assert.deepEqual(mirror['101size2'],[0,18]);assert(!('101visible1' in mirror));
+assert.deepEqual(mirror['101size2'],[0,18]);assert.equal(mirror['101visible1'],true);
 console.log('PASS mirrored UI writes, missing values, hidden and zero bounds, empty tooltip, player swap');
 
 const catalog={1:'10',2:'35'};
@@ -472,3 +486,56 @@ api.UMSX_Control('Wave',202,false);
 assert.deepEqual(paints,[[202,4,[1],'Wave.dds']]);
 assert.equal(registry['UMS.ui.202.1Image'],'Wave.dds');
 console.log('PASS observed image remaps to new player and handle, unset texture untouched');
+
+// A first purchase made after save is the first SetEnabled on the first button.
+// Repeat on all seats, including a new round after restoring the previous purchase.
+api.c_maxPlayers=4;
+api.UMS_GetMappedPlayer=p=>p;
+api.DialogControlGetType=()=>1;
+api.DialogControlSetVisible=(id,pg,v)=>pg.forEach(p=>mirror[id+'visible'+p]=v);
+api.DialogControlIsEnabled=(id,p)=>{
+ assert('UMS.ui.'+id+'.'+p+'E' in registry,'unsafe getter on an unset enabled property');
+ return mirror[id+'enabled'+p];
+};
+api.DialogControlIsVisible=(id,p)=>{
+ assert('UMS.ui.'+id+'.'+p+'V' in registry,'unsafe getter on an unset visibility property');
+ return mirror[id+'visible'+p];
+};
+api.DialogControlSetEnabled=(id,pg,v)=>pg.forEach(p=>mirror[id+'enabled'+p]=v);
+for(const explicit of [false,true]){
+ const first=explicit?710:610, second=first+1;
+ const key=explicit?'Explicit':'Default';
+ const status=()=>[1,2,3].map(p=>[first,second].map(id=>mirror[id+'enabled'+p]??true));
+ const io=(k,save)=>[first,second].forEach((id,i)=>api.UMSX_Control(key+k+i,id,save));
+ const buy=()=>{for(const p of [1,2,3]){
+  api.UMSX_DialogControlSetEnabled(first,[p],false);
+  api.UMSX_DialogControlSetEnabled(second,[p],true);
+ }};
+ if(explicit)api.UMSX_DialogControlSetEnabled(first,[1,2,3],true);
+ api.UMSX_DialogControlSetEnabled(second,[1,2,3],false);
+ const before=status();
+ io('A',true);
+ buy();
+ const bought=status();
+ io('B',true);
+ for(let pass=0;pass<100;pass++){
+  io('A',false);
+  assert.deepEqual(status(),before);
+  buy();
+  assert.deepEqual(status(),bought);
+  api.UMSX_DialogControlSetEnabled(second,[1,2,3],false);
+  io('B',false);
+  assert.deepEqual(status(),bought);
+ }
+}
+assert.equal(registry['UMS.VerifyError'],'');
+registry['UMS.xml.721']=true;
+api.DialogControlIsVisible=api.DialogControlIsEnabled=()=>assert.fail('template getter');
+api.UMSX_DialogControlSetEnabled(721,[2],false);
+assert.equal(api.UMSX_UIFlags(721,2),8);
+assert.equal(api.UMSX_UIFlags(721,1),0);
+api.DialogControlIsEnabled=()=>false;
+api.DialogControlIsVisible=()=>true;
+api.UMSX_ApplyFlags('shop',722,2,15);
+assert.match(registry['UMS.VerifyError'],/shop P2 Enabled expected 1 got 0/);
+console.log('PASS default and explicit upgrade buttons, three seats, 100 A/B cycles, XML safety and failed readback');

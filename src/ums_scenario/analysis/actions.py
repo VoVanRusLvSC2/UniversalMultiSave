@@ -6,6 +6,9 @@ import zlib
 from ..source import clean
 
 ACTION_IDS = {
+    "TechTreeAbilityAllow": "0F7C3248",
+    "TechTreeUnitAllow": "51A273F5",
+    "TechTreeUpgradeAllow": "0B0A4FBE",
     "DialogControlSetPropertyAsFixed": "0F43A72A",
     "DialogControlSetPropertyAsInt": "5DEFD2A0",
     "libNtve_gf_SetDialogItemFillColor": "0BE35026",

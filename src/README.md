@@ -1,8 +1,20 @@
-# Universal Multi Save 0.43
+# Universal Multi Save 0.44 development build
+
+The stable release remains 0.43 until the full verification matrix passes.
+Use a fresh editable source. UMS12 banks are independent of UMS11. Keep
+the old map and its banks together for use with 0.43. A new match on the
+same compatible map can load earlier checkpoints from that map's UMS12 banks.
+
+For source analysis run
+`python scenario_bind.py MyMap.SC2Map --analyze --audit-all`.
+Inspect `stateDependencies` for direct effects, possible indirect callees,
+transitive consequences and source locations. A null evidence flag means
+there is no proof for that property. Estimated visual replay and unsupported
+external calls require in-game checking.
 
 Source builds require `python -m pip install quickjs-ng==0.18.0.2` for the bundled Recovery AST. Windows packages include this runtime.
 
-Rebuild from the editable project for 0.43. Each player preloads A and B
+Rebuild from the editable project for 0.44. Each player preloads A and B
 and 31 optional parts per side. Keep all files with the same prefix
 together. The primary file stores the manifest and commit marker.
 A large snapshot can use up to 32 files per side. Physical storage
@@ -75,7 +87,7 @@ Details in Restore Report show shared slots and skipped copies.
 При строгой проверке требуется прежний состав.
 Publisher and region boundaries still apply. Keep bank sizes small.
 Format 10 stores two generations in a separate pair of files per map ID.
-MyMap uses UMS11MyMapA and UMS11MyMapB. Zero becomes 00 and underscore becomes 0X.
+MyMap uses UMS12MyMapA and UMS12MyMapB. Zero becomes 00 and underscore becomes 0X.
 For manual setup preload both names for every human slot in the map.
 Each key holds up to four unit records with their first behavior.
 Old shared files remain untouched.
@@ -166,7 +178,7 @@ The prepared map writes its own checkpoint data. It leaves external bank files a
 
 ## 12. Test
 UMS 0.34 restores playable bounds, individual pauses and the mission clock.
-UMS 0.43 reads format 11 only. Keep the earlier files as backups.
+UMS 0.44 reads format 12 only. Keep the earlier files as backups.
 Expanded selects Extended. Use UMS_SetRestoreMode(0) after binding for Safe.
 Use Verify to compare buildings, abilities, behaviors, orders and timers.
 Details counts saved string characters, excluding XML and localized text.
@@ -175,7 +187,7 @@ Check the TSV for available window builders and observed visual calls.
 Movie time is estimated. A named bookmark can repeat part of the animation.
 
 Проверка версии 0.34.
-Банки начинаются с UMS11. В тестовых КСП 3 используется новый ID KSP3_71_W32. Сохранения 0.29 остаются отдельно.
+Банки начинаются с UMS12. В тестовых КСП 3 используется новый ID KSP3_71_W32. Сохранения 0.29 остаются отдельно.
 Expanded сохраняет до 512 одновременных ожиданий на карту.
 Если активное ожидание нельзя продолжить, сохранение блокируется.
 Завершите действие и повторите попытку. Старый снимок останется доступен.
