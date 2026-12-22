@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 const core=fs.readFileSync('Core.galaxy','utf8');
 const bank=fs.readFileSync('Bank.galaxy','utf8');
 const db={},dict={};
-const api={ums_fire(){},DataTableSetString:(_,k,v)=>api[k]=v,DataTableGetString:(_,k)=>api[k],ums_backup:false,ums_payload:Array(8).fill(0),ums_bucket:0,
+const api={ums_profile(){},ums_fire(){},DataTableSetString:(_,k,v)=>api[k]=v,DataTableGetString:(_,k)=>api[k],ums_backup:false,ums_payload:Array(8).fill(0),ums_bucket:0,
  ums_num:String,ums_size:806,ums_number:Number,ums_unitPage:"",ums_dictSize:0,ums_src:db,ums_sec:'work',ums_writeFailed:false,
  StringWord:(s,i)=>s.split(' ')[i-1]??'',StringLength:s=>s.length,
  StringFind:(s,v)=>s.indexOf(v)+1,StringSub:(s,a,b)=>s.slice(a-1,b),
@@ -20,20 +20,21 @@ const api={ums_fire(){},DataTableSetString:(_,k,v)=>api[k]=v,DataTableGetString:
 db.work={};
 const tracked=fs.readFileSync('Tracked.galaxy','utf8');
 const parts=new Map();
-Object.assign(api,{uxPage:0,uxBytes:0,uxFull:false,UMSX_Full:()=>api.uxFull,IntToString:String,StringToInt:Number,
+Object.assign(api,{uxPageLimit:10000,BankSectionCount:b=>Object.keys(b).length,BankSectionName:(b,i)=>Object.keys(b)[i],uxPage:0,uxBytes:0,uxFull:false,UMSX_Full:()=>api.uxFull,IntToString:String,StringToInt:Number,
  UMSX_Part:(root,n)=>{
     if(!n)return root;
     if(!parts.has(root))parts.set(root,[]);
     return parts.get(root)[n]??={};
  },BankKeyExists:(b,s,k)=>k in (b[s]??{})});
-for(const match of tracked.matchAll(/^(?:bool|void|bank|int) (UMSX_(?:BeginParts|ClearParts|Pages|FindPart|WritePart))\(([^)]*)\) (\{[^]*?^\})/gm)){
+for(const match of tracked.matchAll(/^(?:bool|void|bank|int) (UMSX_(?:TotalKeyCount|PageLimit|BeginParts|ClearParts|Pages|FindPart|WritePart))\(([^)]*)\) (\{[^]*?^\})/gm)){
  vm.runInNewContext('function '+match[1]+'('+match[2].replace(/\w+ (\w+)/g,'$1')+') '+match[3].replace(/^    (int|string|bank|bool) /gm,'    let '),api);
 }
 for(const [src,fn] of [[core,'ums_get'],[core,'ums_put'],[core,'ums_packUnit'],[core,'ums_unitField'],[core,'ums_record'],[bank,'ums_copyPart'],[bank,'ums_copy']]){
  const start=src.indexOf(' '+fn+'(',src.search(new RegExp('^(string|void|bool) '+fn+'\\(','m')));
  const code=src.slice(start,src.indexOf('\n}',start)+2)
     .replace(/^ (\w+)\(([^)]*)\)/,(_,n,a)=>'function '+n+'('+a.replace(/\w+ (\w+)/g,'$1') +')')
-    .replace(/^    (int|bool|string|bank) /gm,'    let ');
+    .replace('bank[16] destinations;', 'let destinations=[];')
+    .replace(/^    (int|bool|string|bank|text) /gm,'    let ');
  vm.runInNewContext(code.replaceAll('row/4','Math.trunc(row/4)'),api);
 }
 const filename=core.match(/^string ums_bankFile\([^]*?^}/m)[0]
@@ -119,7 +120,15 @@ function write(n,value){
     rev:String(++api.ums_revision),stamp:'10',Check:value,payload:value};
  return api.ums_publish(api.ums_sec);
 }
-assert(write(1,'first'));assert(write(1,'next'));assert(write(2,'other'));
+let sourceReads=0;
+const readKey=api.BankKeyName;
+api.BankKeyName=(source,section,index)=>{sourceReads++;return readKey(source,section,index)};
+assert(write(1,'first'));
+assert.equal(sourceReads,9); // Three recipients share one source pass.
+api.BankKeyName=readKey;
+for(const p of players)assert.equal(api.ums_banks[p].map_S1.payload,'first');
+console.log('PASS three recipients, nine source reads for nine keys');
+assert(write(1,'next'));assert(write(2,'other'));
 assert.equal(saves.length,12);
 const priorSection=api.ums_sec,priorBank=api.ums_src;
 const best=api.ums_best;
@@ -165,20 +174,20 @@ for(const n of ['ums_get','ums_put','UMSX_Reserve','UMSX_BankKeyExists','UMSX_Ba
  vm.runInNewContext(s.replace(/^\w+ (\w+)\(([^)]*)\)/,(_,n,a)=>'function '+n+'('+a.replace(/\w+ (\w+)/g,'$1')+')').replace(/^    (int|bool|string|bank) /gm,'    let '),scratch);
 }
 for(let turn=0;turn<20;turn++){
- for(let i=0;i<6300;i++)scratch.ums_put('item'+i,String(i));
+ for(let i=0;i<20008;i++)scratch.ums_put('item'+i,String(i));
  scratch.ums_put('item7','7');
  scratch.UMSX_BankValueSetFromText(scratch.ums_src,scratch.ums_sec,"Name","Оборона");
  scratch.ums_backup=false;
  assert.equal(scratch.ums_get('item7'),'7');
- assert.equal(scratch.ums_get('item6299'),'6299');
- assert.equal(scratch.UMSX_BankKeyCount(null,scratch.ums_sec),6301);
+ assert.equal(scratch.ums_get('item20007'),'20007');
+ assert.equal(scratch.UMSX_BankKeyCount(null,scratch.ums_sec),20009);
  assert.equal(scratch.UMSX_BankValueGetAsText(null,scratch.ums_sec,'Name'),'Оборона');
  assert(!scratch.ums_writeFailed);
  scratch.UMSX_FreeRecovery();
  assert.equal(Object.keys(ram).length,0);
  scratch.ums_backup=true;
 }
-console.log('PASS 20 volatile recoveries of 6300 keys plus localized text without bank writes');
+console.log('PASS 20 volatile recoveries of 20008 keys plus localized text without bank writes');
 
 // Cross two physical boundaries at the failed Warships record count.
 // Cache key lists for the mock engine's indexed enumeration.
@@ -195,6 +204,7 @@ Object.assign(api,{ums_src:root39,ums_sec:'bulk',ums_writeFailed:false,
 api.UMSX_BeginParts(root39,'bulk');
 for(let i=0;i<26750;i++)api.ums_put('IX'+i,'v'+i);
 assert.equal(api.UMSX_Pages(root39,'bulk'),2);
+assert.equal(api.UMSX_TotalKeyCount(root39,'bulk'),26751);
 assert.equal(api.ums_writeFailed,false);
 api.ums_put('IX14711','updated');
 assert(api.ums_copy(clone39,'bulk'));
@@ -216,3 +226,9 @@ for(const i of [0,79999,81000,90999])assert.equal(api.ums_get('row'+i),'v'+i);
 big40.large.Parts='32';
 assert.equal(api.UMSX_Pages(big40,'large'),-1);
 console.log('PASS 91000 records across ten parts and rejection of an invalid manifest');
+
+const crowded={old:{},newer:{}};
+api.BankKeyCount=(b,s)=>s==='old'?8907:s==='newer'?8901:Object.keys(b[s]??{}).length;
+assert.equal(api.UMSX_PageLimit(crowded,'next'),64);
+assert.equal(api.UMSX_PageLimit(crowded,'old'),5099);
+console.log('PASS shard budget includes other slots and excludes overwritten section');

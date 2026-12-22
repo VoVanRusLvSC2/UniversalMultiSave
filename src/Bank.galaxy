@@ -87,8 +87,8 @@ bool ums_valid(bool verifyChecksum) {
     if (ums_get("format")!="11" || ums_get("map")!=ums_map || ums_int("version")!=ums_version || ums_int("users")<1 || ums_int("users")>=c_maxPlayers) { if (ums_saving) { ums_error="Invalid metadata"; } return false; }
     if (ums_int("svN")<0 || ums_int("svN")>4096 || ums_int("sqN")<0 || ums_int("sqN")>512) { if (ums_saving) { ums_error="Invalid scenario counts"; } return false; }
     if (ums_int("logN")<0 || ums_int("logN")>24 || ums_int("trN")<0 || ums_int("trN")>1024) { if (ums_saving) { ums_error="Invalid trigger counts"; } return false; }
-    if (shots<0 || shots>8192 || shots>UMSX_BankKeyCount(ums_src,ums_sec)) { if (ums_saving) { ums_error="Invalid missile count"; } return false; }
-    if (n<0 || (n==0 && (ums_get("count")!="0" || ums_get("emptyWorld")!="1")) || n>16384 || (n+3)/4>UMSX_BankKeyCount(ums_src,ums_sec) || !UMSX_BankKeyExists(ums_src,ums_sec,"count") || (verifyChecksum && ums_int("Check")!=ums_sum())) { if (ums_saving) { ums_error="Invalid object count or checksum"; } return false; }
+    if (shots<0 || shots>8192 || shots>UMSX_TotalKeyCount(ums_src,ums_sec)) { if (ums_saving) { ums_error="Invalid missile count"; } return false; }
+    if (n<0 || (n==0 && (ums_get("count")!="0" || ums_get("emptyWorld")!="1")) || n>16384 || (n+3)/4>UMSX_TotalKeyCount(ums_src,ums_sec) || !UMSX_BankKeyExists(ums_src,ums_sec,"count") || (verifyChecksum && ums_int("Check")!=ums_sum())) { if (ums_saving) { ums_error="Invalid object count or checksum"; } return false; }
     while (shots>0) {
         s=ums_get("shot"+ums_num(shots));
         if (StringWord(s,10)=="" || ums_i(s,2)<0 || ums_i(s,2)>=c_maxPlayers || ums_i(s,3)<0 || ums_i(s,3)>n) { if (ums_saving) { ums_error="Invalid missile"; } return false; }
@@ -302,31 +302,76 @@ int UMS_GetMappedPlayer(int slot) {
     if (slot<0 || slot>=c_maxPlayers) { return 0; }
     return ums_dest[slot];
 }
-// Copy a verified section while preserving localized text.
-bool ums_copyPart(bank source,bank target,string sec) {
+// Read each source value once. A null destination selects all non-leader banks.
+// Every client visits the same destinations in slot order and yields by write count.
+bool ums_copyPart(bank source,bank target,string sec,int page) {
+    bank[16] destinations;
+    int count=0;
+    int p=1;
     int i=UMSX_BankKeyCount(source,ums_sec);
     int expected=i;
+    int writes=0;
     string k;
     string value;
-    if (BankSectionExists(target,sec)) { BankSectionRemove(target,sec); }
-    while (i>0) {
-        i-=1;
-        if (i>0 && i%256==0) { Wait(0.0625,c_timeReal); }
-        k=BankKeyName(source,ums_sec,i);
-        if (StringSub(k,1,4)=="Name") { BankValueSetFromText(target,sec,k,BankValueGetAsText(source,ums_sec,k)); }
-        else {
-            value=BankValueGetAsString(source,ums_sec,k);
-            BankValueSetFromString(target,sec,k,value);
-            if (!BankKeyExists(target,sec,k) || BankValueGetAsString(target,sec,k)!=value) { return false; }
+    text localized;
+    bool isText;
+    bank b;
+    if (target!=null) {
+        destinations[0]=target;
+        count=1;
+    }
+    else {
+        while (p<c_maxPlayers) {
+            if (ums_target[p]>0 && p!=ums_lead) {
+                destinations[count]=UMSX_Part(ums_banks[ums_target[p]],page);
+                count+=1;
+            }
+            p+=1;
         }
     }
-    return BankKeyCount(target,sec)==expected;
+    if (count==0) { return true; }
+    p=0;
+    while (p<count) {
+        b=destinations[p];
+        if (b==null || b==source) { return false; }
+        if (BankSectionExists(b,sec)) { BankSectionRemove(b,sec); }
+        p+=1;
+    }
+    while (i>0) {
+        i-=1;
+        k=BankKeyName(source,ums_sec,i);
+        isText=StringSub(k,1,4)=="Name";
+        if (isText) { localized=BankValueGetAsText(source,ums_sec,k); }
+        else { value=BankValueGetAsString(source,ums_sec,k); }
+        p=0;
+        while (p<count) {
+            b=destinations[p];
+            if (isText) { BankValueSetFromText(b,sec,k,localized); }
+            else {
+                BankValueSetFromString(b,sec,k,value);
+                if (BankValueGetAsString(b,sec,k)!=value) { return false; }
+            }
+            if (!BankKeyExists(b,sec,k)) { return false; }
+            p+=1;
+        }
+        writes+=count;
+        if (writes>=1024 && i>0) { Wait(0.0625,c_timeReal); writes=0; }
+    }
+    p=0;
+    while (p<count) {
+        if (BankKeyCount(destinations[p],sec)!=expected) { return false; }
+        p+=1;
+    }
+    return true;
 }
 bool ums_copy(bank target,string sec) {
     int n=UMSX_Pages(ums_src,ums_sec);
-    UMSX_ClearParts(target,sec,false);
+    bank part;
+    if (n<0) { return false; }
+    if (target!=null) { UMSX_ClearParts(target,sec,false); }
     while (n>=0) {
-        if (!ums_copyPart(UMSX_Part(ums_src,n),UMSX_Part(target,n),sec)) { return false; }
+        if (target!=null) { part=UMSX_Part(target,n); if (part==null) { return false; } }
+        if (!ums_copyPart(UMSX_Part(ums_src,n),part,sec,n)) { return false; }
         n-=1;
     }
     return true;
@@ -375,7 +420,9 @@ bool ums_capture(int stage,string title,string description) {
         ums_fire(1);
     }
     // The automatic adapter is safe for the volatile backup too.
+    if (!ums_backup) { ums_profile(8,"Capturing script variables"); }
     ums_fire(16);
+    if (!ums_backup) { ums_profile(8,"Capturing world state"); }
     if (ums_writeFailed) { ums_unindex(); return false; }
     ums_error=DataTableGetString(true,"UMS.Block");
     if (ums_error!="") { ums_unindex(); return false; }
@@ -415,7 +462,9 @@ bool ums_capture(int stage,string title,string description) {
     // The emergency section is never exported. Validate its records without hashing it twice.
     ums_bucket=7;
     if (!ums_backup) {
+        ums_profile(72,"Snapshot checksum");
         i=ums_sum();
+        ums_profile(73,"Validating records");
         if (i<0 || UMSX_Full()) { ums_error="Incomplete bank parts"; return false; }
         ums_put("Check",ums_num(i));
     }
@@ -455,10 +504,13 @@ bool ums_publish(string sec) {
     while (p<c_maxPlayers) {
         if (ums_target[p]>0 && p!=ums_lead) {
             target=ums_banks[ums_target[p]];
-            if (!ums_copy(target,sec)) { return false; }
+            UMSX_ClearParts(target,sec,false);
         }
         p+=1;
     }
+    ums_profile(86,"Copying team snapshot");
+    if (!ums_copy(null,sec)) { return false; }
+    ums_profile(87,"Publishing player banks");
     p=1;
     while (p<c_maxPlayers) {
         if (ums_target[p]>0) {
@@ -486,12 +538,17 @@ bool ums_publish(string sec) {
 bool ums_waitReady() {
     int tries=0;
     string reason;
-    while (tries<=8) {
+    while (tries<=80) {
         DataTableSetString(true,"UMS.Block","");
         ums_fire(23);
         reason=DataTableGetString(true,"UMS.Block");
         if (reason=="") { return true; }
-        if (StringFind(reason,"Unsafe active handler",true)!=1 || tries==8) { return false; }
+        // Unmanaged native waits can finish while the world is held.
+        // Never skip the frame check, even on the last retry.
+        if (StringFind(reason,"Active dynamic handler ",true)==1) {
+            if (tries>=80) { return false; }
+        }
+        else if (StringFind(reason,"Unsafe active handler",true)!=1 || tries>=8) { return false; }
         Wait(0.0625,c_timeReal);
         tries+=1;
     }

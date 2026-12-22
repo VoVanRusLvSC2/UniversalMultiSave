@@ -77,6 +77,7 @@ bool UMSW_Alive(int i) {
 int UMSW_Park(int owner,int step,fixed delay,trigger original) {
     int i=1;
     int searched=0;
+    @ensureClock
     i=uwCursor+1;
     if (i>@capacity) { i=1; }
     while (searched<@capacity && UMSW_Alive(i)) {

@@ -309,7 +309,44 @@ def generate(
         if expanded
         else rows
     )
-    sparse_defaults = {"text": "null", "int": "0", "bool": "false", "unit": "null"}
+    # A selected button is a reference into a control collection. Replaying
+    # properties against the later selection would modify the wrong button.
+    controls = {path.split("[")[0]: (path, dims) for path, kind, dims in rows
+                if kind == "Control" and "." not in path}
+    aliases = {}
+    if expanded and controls:
+        sources = {}
+        for dest, src in re.findall(
+            r"(?m)^\s*(\w+)(?:\[[^\n;]+\])?\s*=\s*(\w+)(?:\[[^\n;]+\])?\s*;", clean(code)
+        ):
+            if dest in controls and src not in ('c_invalidDialogControlId','0'):
+                sources.setdefault(dest,set()).add(src)
+        for dest, targets in sources.items():
+            if len(targets)!=1:
+                continue
+            src=next(iter(targets))
+            if src in controls and src!=dest and controls[src][1]:
+                path=controls[dest][0]
+                aliases[path]=controls[src]
+                report.append(f"ControlAlias\tControl\t{path}\tIndex into {src}")
+    # Event IDs can outlive a local window. A click result is a scalar
+    # comparison token, not proof that its originating button is still live.
+    click_ids = set()
+    if expanded and controls:
+        assignments = {}
+        for match in re.finditer(r"\b(\w+)\s*=(?!=)\s*([^;]+);", clean(code)):
+            if match[1] in controls:
+                assignments.setdefault(match[1],set()).add(re.sub(r"\s+","",match[2]))
+        for dest, values in assignments.items():
+            if not controls[dest][1] and values - {"0","c_invalidDialogControlId"} == {"EventDialogControl()"}:
+                click_ids.add(dest)
+                report.append(f"EventToken\tControl\t{dest}\tSame-session click ID only")
+    if click_ids:
+        signature=(signature,"event-token",sorted(click_ids))
+    if aliases:
+        signature=(signature,"control-alias",sorted(aliases.items()))
+    sparse_defaults = {"text": "null", "int": "0", "bool": "false", "unit": "null",
+                       "unitgroup": "UnitGroupEmpty()", "point": "null"}
     sparse = {path for path, kind, dims in rows if expanded and kind in sparse_defaults
               and slots(dims) >= 512 and path not in absent}
     if sparse:
@@ -369,6 +406,8 @@ def generate(
             "    string k;",
             "    int p;",
             "    int mask;",
+            *(["    int scanCost=0;"] if sparse and action in ("Save", "Restore") else []),
+            *([f"    int slot{i};" for i in range(max(len(d) for _,d in aliases.values()))] if aliases else []),
         ]
         lines += [
             f"    int i{i};"
@@ -394,6 +433,8 @@ def generate(
             if action == "Prepare"
             else rows
         )
+        if aliases:
+            ordered=sorted(ordered,key=lambda row: row[0] in aliases)
         for path, t, loops in ordered:
             if path in image_recipes and action not in ("Save","Prepare"):
                 continue
@@ -442,7 +483,33 @@ def generate(
                 + "".join('+"_"+IntToString(' + i + ")" for i, _ in loops)
                 + ";"
             )
-            if path in grids:
+            if path in click_ids:
+                if action == "Save":
+                    stmt = f"UMS_SaveInt(k,{v});"
+                elif action == "Prepare":
+                    stmt = f"if (libA55E0401_gv_ums_sameSession) {{ {v}=UMS_LoadInt(k); }} else {{ {v}=c_invalidDialogControlId; }}"
+                else:
+                    stmt = ""
+            elif path in aliases:
+                target,dims=aliases[path]
+                for j,(index,_) in enumerate(dims):
+                    target=target.replace("["+index+"]",f"[slot{j}]")
+                if action=="Save":
+                    stmt="p=0; mask=0; "
+                    for j,(_,size) in enumerate(dims):
+                        stmt+=f"slot{j}=0; while (slot{j}<{size}) {{ "
+                    stmt+=f"p+=1; if ({v}>0 && {target}=={v}) {{ mask=p; }} "
+                    for j in reversed(range(len(dims))):
+                        stmt+=f"slot{j}+=1; }} "
+                    stmt+='UMS_SaveInt(k+"Alias",mask);'
+                elif action=="Prepare":
+                    stmt=f'p=UMS_LoadInt(k+"Alias"); {v}=c_invalidDialogControlId; if (p>0 && p<={slots(dims)}) {{ p-=1; '
+                    for j,(_,size) in reversed(list(enumerate(dims))):
+                        stmt+=f"slot{j}=p%{size}; p=p/{size}; "
+                    stmt+=f"{v}={target}; }}"
+                else:
+                    stmt=""
+            elif path in grids:
                 stmt=f"if ({v}>0) {{ UMSL_Grid(k,{v},{str(save).lower()}); }}"
             elif expanded and action == "Prepare":
                 if t == "Control":
@@ -571,16 +638,23 @@ def generate(
                 key_line = lines.pop()
                 mask_key = f'"M{key}"+IntToString(p/30)'
                 default = sparse_defaults[t]
+                # Empty groups are the usual GUI array initializer. Null is
+                # distinct and must survive the round trip as an explicit bit.
+                present = (f"{v}==null || UnitGroupCount({v},c_unitCountAll)>0"
+                           if t == "unitgroup" else f"{v}!={default}")
                 bit = "(1<<(p%30))"
                 if save:
-                    lines += [pad + f"if ({v}!={default}) {{", "    " + key_line,
-                              pad + f"    mask=mask|{bit}; " + stmt, pad + "}",
-                              pad + f"if (p%30==29 || p=={slots(loops)-1}) {{ UMS_SaveInt({mask_key},mask); mask=0; }}"]
+                    lines += [pad + f"if ({present}) {{", "    " + key_line,
+                              pad + f"    scanCost+=31; mask=mask|{bit}; " + stmt, pad + "}",
+                              pad + f"if (p%30==29 || p=={slots(loops)-1}) {{ if (mask!=0) {{ UMS_SaveInt({mask_key},mask); }} mask=0; }}"]
                 else:
                     lines += [pad + f"if (p%30==0) {{ mask=UMS_LoadInt({mask_key}); }}",
                               pad + f"if ((mask&{bit})!=0) {{", "    " + key_line,
-                              pad + "    " + stmt, pad + f"}} else {{ {v}={default}; }}"]
-                lines += [pad + "p+=1;", pad + "if (p%4096==0) { Wait(0.0625,c_timeReal); }"]
+                              pad + "    scanCost+=31; " + stmt, pad + f"}} else {{ {v}={default}; }}"]
+                # Share a yield budget across arrays, including their short tails.
+                # Charge more for actual bank I/O than for an empty slot.
+                lines += [pad + "p+=1; scanCost+=1;",
+                          pad + "if (scanCost>=16384) { Wait(0.0625,c_timeReal); scanCost=0; }"]
             else:
                 lines.append(pad + stmt)
             for i, _ in reversed(loops):

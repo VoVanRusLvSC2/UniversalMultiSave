@@ -685,7 +685,7 @@ def expand(
     from ums_scenario.source import campaign_includes
     external_libs = campaign_includes(root, code) if expanded else {}
     audit_sources = {"MapScript.galaxy":code, **{p.as_posix():v for p,v in locals_.items()}} if expanded else {}
-    scripts = scan_scripts(root, code, locals_) if expanded else None
+    scripts = scan_scripts(root, code, locals_, source, dependencies) if expanded else None
     if keep:
         code = retain(root, code)
     # Only instrument native calls present in editable map-level custom code.

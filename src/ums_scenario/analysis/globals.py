@@ -123,7 +123,7 @@ class ScriptState:
             self.rows.append((path, kind, list(loops)))
 
 
-def scan_scripts(root, exported, files):
+def scan_scripts(root, exported, files, folder=None, dependencies=()):
     """Only bind reachable includes and GUI blocks present in the runnable export."""
     result = ScriptState()
     items = []
@@ -144,6 +144,11 @@ def scan_scripts(root, exported, files):
                     result.warnings.append(f"ExternalBank\tbank\t{name}\tHandle only. Never rewind external files")
                 else:
                     items.append(declaration)
+    if folder is not None:
+        from .external_state import external_state
+        local = {item[1] for item in items}
+        items.extend(d for d in external_state(folder, exported, dependencies, result.warnings)
+                     if d[1] not in local)
     nodes = root.findall("Element[@Type='CustomScript']")
     for lib in root.findall("Library"):
         if lib.get("Id")!="A55E0401":

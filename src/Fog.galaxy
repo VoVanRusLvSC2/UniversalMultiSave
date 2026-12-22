@@ -124,8 +124,10 @@ void ums_fogIO(bool save) {
     }
     while (p<c_maxPlayers) {
         k="fog"+ums_num(p)+"_";
-        if (ums_human(p) && ((save && ums_scanned[p]) || (!save && ums_int(k+"ok")==1))) {
+        if (ums_human(p) && (save || ums_int(k+"ok")==1)) {
             q=ums_dest[p];
+            // Save even an empty or partial scan. Otherwise loading an early
+            // checkpoint leaves the later exploration grid in place.
             if (save) { ums_put(k+"ok","1"); ums_put(k+"fill",ums_num(ums_fogFill[p])); }
             else {
                 ums_fogFill[q]=ums_int(k+"fill");

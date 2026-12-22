@@ -17,7 +17,7 @@ def presentation_token(fn, args):
     """Select replayable, constant visual commands. Never execute strings from the bank."""
     body = ",".join(args)
     masked = clean(body)
-    if re.search(r"\b(?:gv_|lv_|auto|gf_|Event|Random|Trigger|UMS_)\w*", masked):
+    if re.search(r"\b(?:gv_|lv_|auto|gf_|Event|Random|Trigger|UMS_|uw[A-Z])\w*", masked):
         return None
     if set(re.findall(r"\b(\w+)\s*\(", masked)) - {
         "RegionEntireMap",
@@ -157,10 +157,10 @@ def observe_actions(body, recipes, counts, actors, vision=False):
         if fn in ("PlayerSetBounds", "CameraSetBounds"):
             args = arguments(raw)
             if len(args) == (2 if fn == "PlayerSetBounds" else 3):
-                player = re.fullmatch(r"(?:PlayerGroupSingle\()?(auto\w+_var)\)?", args[0])
+                player = re.fullmatch(r"(?:PlayerGroupSingle\()?(auto\w+_var|uwEventPlayer)\)?", args[0])
                 if (
                     player
-                    and re.fullmatch(r"RegionFromId\(\d+\)", args[1])
+                    and re.fullmatch(r"(?:RegionFromId\(\d+\)|RegionEntireMap\(\))", args[1])
                     and (len(args) == 2 or args[2] in ("true", "false"))
                 ):
                     # Record the player at execution, not the loop cursor at load time.
@@ -535,8 +535,29 @@ def unit_animations(source):
     return source
 
 
+def index_table_names(source):
+    """Preserve the evaluation of the name argument, including computed names."""
+    if "DataTableSet" not in source:
+        return source
+    from .frontend.calls import calls
+
+    edits = []
+    for call in calls(source):
+        if not call.name.startswith("DataTableSet") or len(call.args) != 3 or call.args[0] != "true":
+            continue
+        name = call.args[1]
+        if name.startswith(('"UMS', 'UMSX_TableKey(')):
+            continue
+        pos = source.index(name, source.index(",", call.start, call.end)+1, call.end)
+        edits.extend(((pos, "UMSX_TableKey("), (pos+len(name), ")")))
+    for pos, token in sorted(edits, reverse=True):
+        source = source[:pos] + token + source[pos:]
+    return source
+
+
 def observed_calls(source):
     """Apply library wrappers once without re-evaluating the original arguments."""
+    source = index_table_names(source)
     if "MainActorofUnit" in source or "ActorScopeFromUnit" in source:
         source = unit_animations(source)
     # Keep unit resolution and random choices single-evaluation, even for empty groups.

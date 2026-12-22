@@ -1,6 +1,6 @@
-# Universal Multi Save 0.40
+# Universal Multi Save 0.41
 
-Rebuild gameplay copies from the editable original for multipart saves. Each A/B generation can use up to 32 files per player. Keep all files with the same bank prefix together. [Map checks](docs/maps.md) · [0.39 validation](docs/verification-039.md)
+Rebuild gameplay copies from the editable original for multipart saves. Each A/B generation can use up to 32 files per player. Keep all files with the same bank prefix together. [Map checks](docs/maps.md) · [0.41 validation](docs/verification-041.md)
 
 [Инструкция на русском](docs/ru.md) · [Public builds](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases) · [Expanded command line](src/scenario_bind.py)
 
@@ -8,11 +8,11 @@ Multiplayer checkpoints for StarCraft II custom maps. A single GUI action starts
 
 [Download the mod](./UniversalMultiSave.SC2Mod) · [Test map](./UniversalMultiSave_Test.SC2Map) · [GUI library](./UniversalMultiSave.SC2Lib) · [Author guide](./src/README.md)
 
-## Using 0.40
+## Using 0.41
 
 The compiler supports up to 1,024 registered trigger owners with 512 simultaneous wait slots. The Windows wizard builds a separate gameplay copy. [Map results and limitations](docs/maps.md).
 
-Version 0.40 uses separate format 11 banks. Keep your editable project and rebuild its game copy. Avoid mixing a 0.37 library with the 0.40 preloads.
+Version 0.41 uses separate format 11 banks. Keep your editable project and rebuild its game copy. Avoid mixing a 0.37 library with the 0.41 preloads.
 
 Drop the original map on the Windows wizard. Use **Analyze map** to review call sites and conversion warnings, then **Build map** to create a playable sibling. **Advanced settings** accepts an optional bank ID, comma-separated human slots and installed local mods. Keep the undo archive beside the game copy. **Remove UMS** creates a clean copy. **Cancel** takes effect at a stage boundary before publication.
 
@@ -20,11 +20,11 @@ For component maps run `python scenario_bind.py MyMap.SC2Map --analyze --audit-a
 
 ## Public Windows installer
 
-[Install Universal Multi Save 0.40](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/download/v0.40/UMS-Installer-0.40.exe) for the current Windows user. Launch Universal Multi Save from Start. The installer includes the wizard, mod, library and test map. It leaves the game directory unchanged. For portable use download UMS-Setup.exe instead.
+[Install Universal Multi Save 0.41](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/download/v0.41/UMS-Installer-0.41.exe) for the current Windows user. Launch Universal Multi Save from Start. The installer includes the wizard, mod, library and test map. It leaves the game directory unchanged. For portable use download UMS-Setup.exe instead.
 
 ## New in 0.37
 
-[Download the Windows setup and release files](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/tag/v0.40). Rebuild from the editable source to update an embedded copy.
+[Download the Windows setup and release files](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/tag/v0.41). Rebuild from the editable source to update an embedded copy.
 
 Expanded shares 47 action adapters between GUI triggers, map functions and embedded libraries. The TSV lists Galaxy call sites and reports potential bypasses. Setup records SHA-256 digests for the Edit and Game scripts, nested local includes, trigger XML and available map metadata. Run the [call audit](src/ums_scenario/README.md#auditing-galaxy-calls) before relying on a previously generated report. External include names are listed separately. External mod contents and map assets are outside this check.
 
@@ -82,7 +82,7 @@ For archives with missing file lists or unsupported storage, export editable com
 
 Players never run Python. Authors can enter literal bank preloads manually or use the Expanded folder. Expanded includes bank preparation.
 
-## Saving in 0.40
+## Saving in 0.41
 
 In **F10 → Custom Save Settings**, keep the suggested name or edit it and select **Save game**. Players can use Russian or English letters, digits, spaces and basic punctuation. Names can repeat. The limit is 32 characters. After a successful save, gameplay resumes. Open the menu again to load a checkpoint by name and mission time.
 

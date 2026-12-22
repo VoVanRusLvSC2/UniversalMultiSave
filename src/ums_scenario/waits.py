@@ -22,6 +22,7 @@ from .compiler.dynamic import instrument_dynamic
 from .compiler.exits import exit_scope
 from .compiler.expressions import first_result
 from .compiler.frames import MAX_OWNERS, frame_io
+from .compiler.visual_waits import lower_blocking_fades, pin_scroll_controls
 from .compiler.sound import LITERAL_LINK, sound_waits
 from .films import instrument
 from .parser.statements import canonical, parse
@@ -719,7 +720,7 @@ def wait_worker(name, body, owner, code="", film=False):
             raise ValueError("dynamic local initializer")
         if first and not re.match(r"\s*=(?!=)", actions[first.end() :]):
             # Copy the GUI prologue value into the worker before its first yield.
-            kind = re.search(r"\b(int|fixed|bool|string)\s+" + lhs[1] + r"\s*;", declarations)
+            kind = re.search(r"\b(int|fixed|bool|string|unitgroup|playergroup)\s+" + lhs[1] + r"\s*;", declarations)
             if not kind or not name.startswith("gt_"):
                 raise ValueError("dynamic local initializer")
             initial = f"{lhs[1]}=uwEntry{owner};"
@@ -742,6 +743,7 @@ def wait_worker(name, body, owner, code="", film=False):
             events.append((kind, var, event + "()"))
     if re.search(r"\bEvent\w+\(", clean(actions)):
         raise ValueError("unsupported event context")
+    actions, declarations = pin_scroll_controls(actions, declarations)
     tree, count = wait_tree(actions)
     native_points = sum(
         n
@@ -1267,7 +1269,7 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None):
             if cinema
             else 0
         )
-        if not count and not nested and not cinema_count and not any(wait_calls(body)):
+        if not count and not nested and not cinema_count and not any(wait_calls(body)) and lower_blocking_fades(body)==body:
             continue
         node = nodes[name]
         try:
@@ -1279,6 +1281,7 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None):
             ):
                 raise ValueError("suspension before trigger actions")
             expanded, chain = recursion.expand(body, helpers) if nested else (body, [])
+            expanded = lower_blocking_fades(expanded)
             if cinema:
                 cinema_count = sum(
                     n in ("UMS_FilmCampaign", "WaitForCutsceneToEnd")
@@ -1337,7 +1340,7 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None):
         invoke = f"UMSW_Run{owner}();"
         entry = re.search(rf"(lv_\w+)=uwEntry{owner};", worker)
         if entry:
-            typ = re.search(r"\b(int|fixed|bool|string)\s+" + entry[1] + r"\s*;", worker)[1]
+            typ = re.search(r"\b(int|fixed|bool|string|unitgroup|playergroup)\s+" + entry[1] + r"\s*;", worker)[1]
             worker = f"{typ} uwEntry{owner};\n" + worker
             invoke = f"uwEntry{owner}={entry[1]}; " + invoke
         uid = f"{0xAB180000 + owner:08X}"

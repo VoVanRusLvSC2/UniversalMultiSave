@@ -419,15 +419,24 @@ int ums_hash(string s) {
 int ums_partSum(bank b,int h,int part,int parts) {
     int n = BankKeyCount(b,ums_sec);
     int total = n;
+    int batch=0;
+    int chars=0;
+    string record;
     string key;
     while (n > 0) {
         n -= 1;
-        if (n>0 && n%128==0) {
+        if (batch>=1024 || chars>=32768) {
+            batch=0; chars=0;
             if (ums_saving) { Wait(0.0625,c_timeReal); }
             else { ums_step(5+(part*500+(total-n)*500/total)/(parts*100),"Checking snapshot"); }
         }
+        batch+=1;
         key = BankKeyName(b,ums_sec,n);
-        if (key != "Check" && key != "Ready" && StringSub(key,1,4) != "Name") { h = (h + ums_hash(key + ":" + BankValueGetAsString(b,ums_sec,key))) % 1000000007; }
+        if (key != "Check" && key != "Ready" && StringSub(key,1,4) != "Name") {
+            record=key + ":" + BankValueGetAsString(b,ums_sec,key);
+            chars+=StringLength(record);
+            h=(h+ums_hash(record))%1000000007;
+        }
     }
     return h;
 }

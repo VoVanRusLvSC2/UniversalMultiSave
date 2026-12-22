@@ -67,8 +67,9 @@ Object.assign(api,{VisIsEnabled:()=>true,VisEnable(){},c_visTypeMask:0,c_visType
 use('Fog','ums_fogIO');
 api.ums_fogIO(true);api.ums_fogIO(false);
 assert.deepEqual(api.ums_bits[2],[1,2,0,0]);
-assert.deepEqual(areas,[[2,null,false,false],[2,[0,0,4,4],true,false],[2,[124,0,128,4],true,false]]);
-api.ums_cell=8;api.ums_fogIO(false);assert.equal(areas.length,3);
+assert.deepEqual(areas,[[2,null,false,false],[2,[0,0,4,4],true,false],[2,[124,0,128,4],true,false],[1,null,false,false],[1,[8,0,12,4],true,false]]);
+assert.deepEqual(api.ums_bits[1],[4,0,0,0]);
+api.ums_cell=8;api.ums_fogIO(false);assert.equal(areas.length,5);
 console.log('PASS 20 cooldown and charge restores, sparse grid, remapping, incomplete and incompatible fog');
 
 

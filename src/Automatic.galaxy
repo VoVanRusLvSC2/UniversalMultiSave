@@ -3,6 +3,9 @@ int ums_reused;
 int ums_created;
 int ums_tableCount;
 int ums_tableSkipped;
+string[8192] ums_userKeys;
+int ums_userKeyCount;
+bool ums_keysReady;
 int ums_skippedOrders;
 int ums_nameBox;
 int ums_savingButton;
@@ -75,12 +78,33 @@ unit ums_existing(int i,unitgroup all,string record) {
     if (UnitGetType(u)!=StringWord(record,1) || UnitTestState(u,c_unitStateInsideTransport) || UnitTestState(u,c_unitStateUnderConstruction)) { return null; }
     if (UnitTestState(u,c_unitStateIsTransport) && UnitCargoValue(u,c_unitCargoUnitCount)>0) { return null; }
     bag=UnitInventoryGroup(u);
-    if (bag!=null && UnitGroupCount(bag,c_unitCountAll)>0) { return null; }
+    if (bag!=null && UnitGroupCount(bag,c_unitCountAll)>0 && !ums_matchBag(i,bag)) { return null; }
     return u;
 }
 // The game's global data table is enumerable. Ordinary GUI globals are not.
 // Never turn an arbitrary bank key into a new entry or overwrite a mismatched handle.
 // Transfer supported public table entries while excluding private UMS keys.
+// Enumerate once before adding two volatile entries per recovery record.
+// Snapshot names only. Recheck existence and type at every read and restore.
+void ums_indexUserKeys() {
+    int i=DataTableValueCount(true);
+    string name;
+    ums_keysReady=false;
+    ums_userKeyCount=0;
+    if (UMSX_IndexedKeys()>0) { i=UMSX_IndexedKeys(); }
+    while (i>0) {
+        if (i%1024==0) { Wait(0.0625,c_timeReal); }
+        if (UMSX_IndexedKeys()>0) { name=UMSX_IndexedKey(i-1); }
+        else { name=DataTableValueName(true,i); }
+        if (name!="" && StringSub(name,1,3)!="UMS" && StringLength(name)<=128) {
+            if (ums_userKeyCount>=8192) { return; }
+            ums_userKeys[ums_userKeyCount]=name;
+            ums_userKeyCount+=1;
+        }
+        i-=1;
+    }
+    ums_keysReady=true;
+}
 void ums_table(bool save) {
     int i=DataTableValueCount(true);
     int t;
@@ -99,9 +123,20 @@ void ums_table(bool save) {
     int objective;
     ums_tableCount=0;
     ums_tableSkipped=0;
+    if (ums_keysReady) { i=ums_userKeyCount; }
+    else if (UMSX_IndexedKeys()>0) { i=UMSX_IndexedKeys(); }
+    if (UMSX_IndexedKeys()>0) { ums_tableSkipped+=1; }
     while (i>0) {
         if (i%512==0) { Wait(0.0625,c_timeReal); }
-        name=DataTableValueName(true,i);
+        if (ums_keysReady) {
+            name=ums_userKeys[ums_userKeyCount-i];
+            if (!DataTableValueExists(true,name)) { name=""; }
+        }
+        else if (UMSX_IndexedKeys()>0) {
+            name=UMSX_IndexedKey(i-1);
+            if (!DataTableValueExists(true,name)) { name=""; }
+        }
+        else { name=DataTableValueName(true,i); }
         i-=1;
         if (name!="" && StringSub(name,1,3)!="UMS" && StringLength(name)<=128) {
             t=DataTableValueType(true,name);

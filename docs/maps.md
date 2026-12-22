@@ -3,6 +3,10 @@
 The test maps are private. Only the names and results are published.
 A successful build means the preparation tool produced a gameplay copy, editable project and TSV report. It does not certify every mission path.
 
+## 0.41 offline checks
+
+[Seven maps passed three staged rollbacks each.](verification-041.md) Boss and online co-op remain unverified.
+
 ## 0.40 preparation
 
 All eight inputs built. Counts in the first two columns are literal call sites in the original MapScript. The last column counts Blocked rows in the generated report. These paths can defer a save while active.

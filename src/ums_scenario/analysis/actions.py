@@ -6,7 +6,39 @@ import zlib
 from ..source import clean
 
 ACTION_IDS = {
+    "DialogControlSetPropertyAsFixed": "0F43A72A",
+    "DialogControlSetPropertyAsInt": "5DEFD2A0",
+    "libNtve_gf_SetDialogItemFillColor": "0BE35026",
+    "libNtve_gf_SetDialogItemAllowedMouseButtons": "DD656F90",
+    "libNtve_gf_SetDialogItemUnitLink": "D5C6C608",
+    "libNtve_gf_SetDialogItemRenderType": "B4E65256",
+    "libNtve_gf_SetDialogItemTeamColor": "5FEFE214",
+    "libNtve_gf_SetDialogItemTintColor": "53D6FB68",
+    "libNtve_gf_SetDialogItemAcceptMouse": "E48A04F2",
+    "libNtve_gf_SetDialogItemBackgroundVisible": "30122AF8",
+    "libNtve_gf_SetDialogItemCamera": "33761368",
+    "libNtve_gf_SetDialogItemModel": "C8CCD88A",
+    "libNtve_gf_SetDialogItemDesaturationColor": "66FCC01F",
+    "libNtve_gf_SetDialogItemClickOnDown": "8B9F65D1",
+    "libNtve_gf_SetDialogItemRenderPriority": "62157B3C",
+    "libNtve_gf_SetDialogItemImageType2": "C55E1E32",
+    "libNtve_gf_SetDialogItemBlendMode": "B20C9535",
+    "libNtve_gf_SetDialogItemImageType": "2B97DDF4",
+    "libNtve_gf_SetDialogItemImage2": "8BE6BD8F",
+    "libNtve_gf_SetDialogItemTooltip": "E786CA75",
+    "libNtve_gf_SetDialogItemStyle": "3C8304BE",
+    "libNtve_gf_SetDialogItemColor": "976E02E6",
+    "libNtve_gf_SetDialogItemEditorValue": "F73FDB4C",
+    "libNtve_gf_SetDialogItemChecked": "45EF1251",
+    "libNtve_gf_SetDialogItemMaximumValue": "F2E12806",
+    "libNtve_gf_SetDialogItemMinimumValue": "C5C8712D",
+    "libNtve_gf_SetDialogItemCurrentValue": "934CE3DF",
+    "libNtve_gf_SetDialogItemRotation": "F5FF70C2",
+    "libNtve_gf_SetDialogItemText": "BA583993",
     "CameraApplyInfo": "A1037B3E",
+    "UIShowTextCrawl": "CCA8EC70",
+    "UIHideTextCrawl": "2DFC944D",
+    "CameraLockInput": "00000326",
     "CameraPan": "DC635AEF",
     "CatalogFieldValueModify": "56331453",
     "CatalogFieldValueSet": "03D7A0F2",
@@ -15,6 +47,8 @@ ACTION_IDS = {
     "DialogControlCreateFromTemplate": "5C08CD1C",
     "DialogControlHookup": "397B15D6",
     "DialogControlHookupStandard": "CC29332F",
+    "DialogControlSetPropertyAsBool": "BC8EE8F6",
+    "libNtve_gf_SetDialogItemDesaturated": "E997B568",
     "DialogControlSetPropertyAsColor": "BB078836",
     "DialogControlSetPropertyAsText": "6D32EA83",
     "GamePauseAllCharges": "38D102EB",
@@ -174,6 +208,14 @@ def call_audit(sources, generated):
                 kind += " / may suspend"
             if name.startswith("DialogControlGetPropertyAs"):
                 kind += " / check property availability"
+            if name.startswith(("libNtve_gf_SetDialogItem","DialogControlSet")):
+                if name not in ACTION_IDS:
+                    status = "No dedicated property adapter"
+                elif "SetPropertyAs" in name:
+                    status = "Typed setter intercepted, coverage depends on property ID"
+                else:
+                    status = "Adapter target, requires a registered live control"
+                rows.append(f"PropertySite\t{path}:{line}\t{fn.name} -> {name}\t{status}\n")
             rows.append(f"GalaxyCall\t{path}:{line}\t{fn.name} -> {name}\t{kind}\n")
     for path, code in generated.items():
         masked = clean(code)

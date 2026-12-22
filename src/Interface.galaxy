@@ -174,6 +174,11 @@ void ums_maskHud(bool hide) {
 // Update progress and yield for rendering.
 void ums_step(int percent,string phase) {
     string heading="Restoring mission";
+    int lockPlayer=1;
+    while (lockPlayer<c_maxPlayers) {
+        if (ums_holdActive && ums_human(lockPlayer)) { CameraLockInput(lockPlayer,true); }
+        lockPlayer+=1;
+    }
     ums_profile(percent,phase);
     if (ums_saving && !ums_backup) { heading="Saving checkpoint"; }
     else if (!ums_loading) { heading="Checking checkpoint"; }
@@ -546,9 +551,12 @@ bool ums_rebuild() {
     ums_restarted=0;
     ums_step(80,"Restoring scenario data");
     ums_table(false);
+    ums_step(82,"Restoring checkpoint fields");
     ums_fieldsIO(false);
     ums_logIO(false);
+    ums_step(84,"Restoring triggers");
     ums_triggerIO(false);
+    ums_step(86,"Resuming scenario hooks");
     if (!ums_reverting) { ums_fire(9); ums_fire(10); ums_fire(11); }
     ums_step(88,"Restoring sequences");
     ums_sequenceIO(false);
@@ -575,6 +583,7 @@ bool ums_rebuild() {
 // Large rollback copies use transient sections in the already open parts.
 // No BankSave is issued while these sections exist.
 void ums_releaseScratch() {
+    ums_keysReady=false;
     UMSX_FreeRecovery();
     if (BankSectionExists(ums_src,"UMS11_Staging")) {
         UMSX_ClearParts(ums_src,"UMS11_Staging",false);
@@ -604,11 +613,16 @@ void ums_apply() {
     }
     ums_step(12,"Preparing recovery snapshot");
     ums_releaseScratch();
-    if (UMSX_Pages(ums_src,selected)>0) { scratch="UMS11_Staging"; }
+    // Each volatile record consumes two live table entries. Use unflushed
+    // bank sections for larger worlds, sharing the per-file page budget.
+    if (UMSX_TotalKeyCount(ums_src,selected)>4096) { scratch="UMS11_Staging"; }
     ums_backup=true;
     ums_saving=true;
     ums_sec=scratch;
-    ok=ums_capture(ums_stage,"Recovery","");
+    ok=ums_waitReady();
+    if (ok) { ums_indexUserKeys(); }
+    if (ok) { ok=ums_capture(ums_stage,"Recovery",""); }
+    else { ums_error=DataTableGetString(true,"UMS.Block"); }
     ums_backup=false;
     ums_saving=false;
     ums_sec=selected;

@@ -1,0 +1,481 @@
+{
+  "Boss": {
+    "DialogControlSetEnabled": {
+      "matches": 12,
+      "observer": true
+    },
+    "DialogControlSetPosition": {
+      "matches": 75,
+      "observer": true
+    },
+    "DialogControlSetPositionRelative": {
+      "matches": 47,
+      "observer": true
+    },
+    "DialogControlSetSize": {
+      "matches": 82,
+      "observer": true
+    },
+    "DialogControlSetVisible": {
+      "matches": 309,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemAcceptMouse": {
+      "matches": 9,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemAllowedMouseButtons": {
+      "matches": 1,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemCamera": {
+      "matches": 12,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemChecked": {
+      "matches": 3,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemClickOnDown": {
+      "matches": 1,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemColor": {
+      "matches": 59,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemCurrentValue": {
+      "matches": 22,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemDesaturated": {
+      "matches": 33,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemDesaturationColor": {
+      "matches": 12,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemEditorValue": {
+      "matches": 1,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemImage": {
+      "matches": 241,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemImage2": {
+      "matches": 40,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemImageType": {
+      "matches": 70,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemImageType2": {
+      "matches": 3,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemMaximumValue": {
+      "matches": 18,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemMinimumValue": {
+      "matches": 18,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemRenderPriority": {
+      "matches": 6,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemRotation": {
+      "matches": 2,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemStyle": {
+      "matches": 1,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemText": {
+      "matches": 295,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemTintColor": {
+      "matches": 1,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemTooltip": {
+      "matches": 185,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemUnitLink": {
+      "matches": 8,
+      "observer": true
+    }
+  },
+  "Fortress": {},
+  "Fallen": {
+    "DialogControlSetEnabled": {
+      "matches": 9,
+      "observer": true
+    },
+    "DialogControlSetPosition": {
+      "matches": 1,
+      "observer": true
+    },
+    "DialogControlSetPositionRelative": {
+      "matches": 45,
+      "observer": true
+    },
+    "DialogControlSetSize": {
+      "matches": 1,
+      "observer": true
+    },
+    "DialogControlSetVisible": {
+      "matches": 14,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemColor": {
+      "matches": 2,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemCurrentValue": {
+      "matches": 5,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemDesaturated": {
+      "matches": 70,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemDesaturationColor": {
+      "matches": 7,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemFillColor": {
+      "matches": 1,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemImage": {
+      "matches": 35,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemImage2": {
+      "matches": 5,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemImageType": {
+      "matches": 8,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemMaximumValue": {
+      "matches": 6,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemMinimumValue": {
+      "matches": 1,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemStyle": {
+      "matches": 26,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemText": {
+      "matches": 313,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemTooltip": {
+      "matches": 39,
+      "observer": true
+    }
+  },
+  "Unitazo": {
+    "DialogControlSetEnabled": {
+      "matches": 582,
+      "observer": true
+    },
+    "DialogControlSetFullDialog": {
+      "matches": 11,
+      "observer": true
+    },
+    "DialogControlSetPosition": {
+      "matches": 54,
+      "observer": true
+    },
+    "DialogControlSetSize": {
+      "matches": 66,
+      "observer": true
+    },
+    "DialogControlSetVisible": {
+      "matches": 311,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemChecked": {
+      "matches": 7,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemColor": {
+      "matches": 303,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemCurrentValue": {
+      "matches": 5,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemImage": {
+      "matches": 45,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemMaximumValue": {
+      "matches": 4,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemMinimumValue": {
+      "matches": 4,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemStyle": {
+      "matches": 35,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemText": {
+      "matches": 469,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemTooltip": {
+      "matches": 34,
+      "observer": true
+    }
+  },
+  "Zealot": {
+    "DialogControlSetEnabled": {
+      "matches": 196,
+      "observer": true
+    },
+    "DialogControlSetPosition": {
+      "matches": 9,
+      "observer": true
+    },
+    "DialogControlSetPositionRelative": {
+      "matches": 2,
+      "observer": true
+    },
+    "DialogControlSetSize": {
+      "matches": 7,
+      "observer": true
+    },
+    "DialogControlSetVisible": {
+      "matches": 82,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemAcceptMouse": {
+      "matches": 1,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemBackgroundVisible": {
+      "matches": 3,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemChecked": {
+      "matches": 17,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemColor": {
+      "matches": 2,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemCurrentValue": {
+      "matches": 13,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemDesaturated": {
+      "matches": 4,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemDesaturationColor": {
+      "matches": 2,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemImage": {
+      "matches": 33,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemImage2": {
+      "matches": 33,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemImageType": {
+      "matches": 66,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemMaximumValue": {
+      "matches": 7,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemMinimumValue": {
+      "matches": 7,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemRenderPriority": {
+      "matches": 1,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemStyle": {
+      "matches": 7,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemText": {
+      "matches": 78,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemTintColor": {
+      "matches": 1,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemTooltip": {
+      "matches": 19,
+      "observer": true
+    }
+  },
+  "Roleplay": {
+    "DialogControlSetEnabled": {
+      "matches": 82,
+      "observer": true
+    },
+    "DialogControlSetPosition": {
+      "matches": 83,
+      "observer": true
+    },
+    "DialogControlSetSize": {
+      "matches": 204,
+      "observer": true
+    },
+    "DialogControlSetVisible": {
+      "matches": 18,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemBlendMode": {
+      "matches": 3,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemColor": {
+      "matches": 8,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemCurrentValue": {
+      "matches": 1,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemImage": {
+      "matches": 505,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemMaximumValue": {
+      "matches": 1,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemMinimumValue": {
+      "matches": 1,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemStyle": {
+      "matches": 18,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemText": {
+      "matches": 301,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemTooltip": {
+      "matches": 1,
+      "observer": true
+    }
+  },
+  "Escape": {
+    "DialogControlSetVisible": {
+      "matches": 1,
+      "observer": true
+    }
+  },
+  "Mercs": {
+    "DialogControlSetEnabled": {
+      "matches": 29,
+      "observer": true
+    },
+    "DialogControlSetFullDialog": {
+      "matches": 1,
+      "observer": true
+    },
+    "DialogControlSetPosition": {
+      "matches": 7,
+      "observer": true
+    },
+    "DialogControlSetSize": {
+      "matches": 5,
+      "observer": true
+    },
+    "DialogControlSetVisible": {
+      "matches": 58,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemBlendMode": {
+      "matches": 2,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemCamera": {
+      "matches": 2,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemColor": {
+      "matches": 8,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemDesaturated": {
+      "matches": 12,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemFlash": {
+      "matches": 1,
+      "observer": false
+    },
+    "libNtve_gf_SetDialogItemImage": {
+      "matches": 32,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemImageType": {
+      "matches": 8,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemModel": {
+      "matches": 2,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemRenderType": {
+      "matches": 1,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemRotation": {
+      "matches": 2,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemStyle": {
+      "matches": 63,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemTeamColor": {
+      "matches": 2,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemText": {
+      "matches": 5,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemTooltip": {
+      "matches": 25,
+      "observer": true
+    },
+    "libNtve_gf_SetDialogItemUnitLink": {
+      "matches": 2,
+      "observer": true
+    }
+  }
+}

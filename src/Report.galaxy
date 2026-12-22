@@ -26,7 +26,7 @@ void ums_profile(int percent,string phase) {
     fixed elapsed;
     int i=0;
     if (ums_profileTimer==null) { ums_profileTimer=TimerCreate(); }
-    if (percent==1 || percent==10) {
+    if (percent==1 || (percent==10 && ums_loading)) {
         TimerStart(ums_profileTimer,3600.0,false,c_timeReal);
         ums_phaseLabel="";
         ums_phaseStart=0.0;

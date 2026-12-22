@@ -307,12 +307,41 @@ void ums_writeUnit(int i) {
 }
 // Match only completed buildings. Keeping the original actor preserves model, command card and selection.
 unit[16385] ums_kept;
+int[16385] ums_bagStart;
+// A pair of identical stackable items can merge during UnitInventoryCreate.
+// Retain the actual items when every type, owner, container and slot matches.
+unit ums_matchItem(int i,unitgroup bag,string record) {
+    string tag=StringWord(ums_unitField(ums_num(i),1),1);
+    unit item;
+    if (!ums_sameSession || bag==null || !DataTableValueExists(true,ums_sessionKey("live"+tag))) { return null; }
+    item=DataTableGetUnit(true,ums_sessionKey("live"+tag));
+    if (item==null || !UnitIsValid(item) || !UnitIsAlive(item) || !UnitGroupHasUnit(bag,item)) { return null; }
+    if (UnitGetType(item)!=StringWord(record,1) || UnitInventoryContainer(item)!=ums_i(record,17) || UnitInventorySlot(item)!=ums_i(record,18)) { return null; }
+    if (UnitGetOwner(item)!=ums_dest[ums_i(record,2)] || ums_bagStart[i]!=0) { return null; }
+    return item;
+}
+bool ums_matchBag(int owner,unitgroup bag) {
+    int i=ums_bagStart[owner];
+    int left=UnitGroupCount(bag,c_unitCountAll);
+    int total=ums_int("count");
+    string s;
+    if (i<=0 || !ums_sameSession) { return false; }
+    while (i<=total) {
+        s=ums_record(ums_num(i));
+        if (ums_i(s,7)!=owner) { return left==0; }
+        if (ums_matchItem(i,bag,s)==null) { return false; }
+        left-=1;
+        i+=1;
+    }
+    return left==0;
+}
 // Build the object matching key from owner type and position.
 string ums_site(string id,int owner,point pos) {
     return "UMS.site."+id+"."+ums_num(owner)+"."+ums_pos(pos);
 }
 // Preserve compatible structures before replacing units.
 void ums_keepStructures(unitgroup old,int count) {
+    int parent;
     int i=1;
     int n=UnitGroupCount(old,c_unitCountAll);
     unit u;
@@ -331,9 +360,21 @@ void ums_keepStructures(unitgroup old,int count) {
     }
     i=1;
     while (i<=count) {
+        ums_bagStart[i]=0;
+        parent=ums_i(ums_record(ums_num(i)),7);
+        if (parent>0 && parent<i && ums_bagStart[parent]==0) { ums_bagStart[parent]=i; }
+        if (i%256==0) { Wait(0.0625,c_timeReal); }
+        i+=1;
+    }
+    i=1;
+    while (i<=count) {
         s=ums_record(ums_num(i));
         if (i%128==0) { ums_step(20+10*i/count,"Matching objects"); }
-        ums_kept[i]=ums_existing(i,old,s);
+        parent=ums_i(s,7);
+        if (parent>0 && parent<i && ums_kept[parent]!=null) {
+            ums_kept[i]=ums_matchItem(i,UnitInventoryGroup(ums_kept[parent]),s);
+        }
+        else { ums_kept[i]=ums_existing(i,old,s); }
         if (ums_kept[i]!=null) { UnitGroupRemove(old,ums_kept[i]); }
         id=StringWord(s,1);
         if (ums_kept[i]==null && ums_i(s,6)==0 && ums_i(s,7)==0 && ums_f(s,16)<0.0 && UnitTypeTestAttribute(id,c_unitAttributeStructure)) {
@@ -369,6 +410,11 @@ bool ums_spawn(int i) {
     unit u=ums_kept[i];
     if (u!=null) {
         ums_reused+=1;
+        if (ums_i(s,7)>0) {
+            ums_objects[i]=u;
+            ums_size=i;
+            return true;
+        }
         if (UnitGetOwner(u)!=p) { UnitSetOwner(u,p,true); }
         if (!UnitTypeTestAttribute(id,c_unitAttributeStructure)) {
             UnitSetPosition(u,ums_pt(s,3),false);

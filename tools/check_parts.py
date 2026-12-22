@@ -26,7 +26,7 @@ def inspect_parts(root: Path, stage: int) -> dict:
             raise ValueError("Temporary recovery section was flushed")
         seen.update(names)
         parts.append(dict(file=path.name, keys=len(keys), bytes=path.stat().st_size))
-    return dict(stage=stage, mission=data.get("clock", data["time"]), objects=data["count"], total=len(seen),
+    return dict(stage=stage, revision=int(data.get("rev", "0")), title=data.get("title"), mission=data.get("clock", data["time"]), objects=data["count"], total=len(seen),
                 parts=parts, check_on_disk=data["Check"])
 
 

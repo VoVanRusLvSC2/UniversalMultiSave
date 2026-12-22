@@ -140,7 +140,8 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
             f"    uwMap[{owner}]={handle};" for owner, handle in refresh
         ),
         "report": f'DataTableSetString(true,"UMS.WaitReport","Frames "+IntToString(uwStarted)+" / "+IntToString(uwRestored)+"   Pool {CAPACITY}   Unsafe sites {skipped}   Issues "+IntToString(uwOverflow));',
-        "clockGlobals": f"timer uwClock;\nbool[{CAPACITY + 1}] uwReal;" if real else "",
+        "clockGlobals": f"timer uwClock;\nbool[{CAPACITY + 1}] uwReal;\nvoid UMSW_StartClock() {{ if (uwClock==null) {{ uwClock=TimerCreate(); TimerStart(uwClock,500000.0,false,c_timeReal); }} }}" if real else "",
+        "ensureClock": "UMSW_StartClock();" if real else "",
         "clockPause": "TimerPause(uwClock,true);" if real else "",
         "clockReset": "uwReal[i]=false;" if real else "",
         "clockSleep": "if (uwReal[i]) { Wait(remaining,c_timeReal); } else { Wait(remaining,c_timeGame); }"
@@ -162,7 +163,7 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
         "clockThaw": "bool UMSW_Thaw(bool testConds,bool runActions) { if (runActions) { TimerPause(uwClock,false); } return true; }"
         if real
         else "",
-        "clockStart": 'uwClock=TimerCreate(); TimerStart(uwClock,500000.0,false,c_timeReal); UMSX_Bind(22,TriggerCreate("UMSW_Thaw"));'
+        "clockStart": 'UMSW_StartClock(); UMSX_Bind(22,TriggerCreate("UMSW_Thaw"));'
         if real
         else "",
     }

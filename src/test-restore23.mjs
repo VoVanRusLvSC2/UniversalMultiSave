@@ -190,7 +190,11 @@ Object.assign(api,{
  DialogControlRemoveItem:(id,pg,index)=>pg.forEach(p=>list(id,p).splice(index-1,1)),
  DialogControlGetItemCount:(id,p)=>list(id,p).length
 });
-load('Tracked','UMSX_ListKey','UMSX_RemoveAllItems','UMSX_AddItem','UMSX_RemoveItem','UMSX_State','UMSX_Control');
+const observedProps=[...new Set(fs.readFileSync('Tracked.galaxy','utf8').match(/c_triggerControlProperty\w+/g))];
+observedProps.forEach((name,i)=>api[name]=1000+i);
+load('Tracked',...['Bool','Color','String','Text','Int','Fixed'].map(type=>'UMSX_Observe'+type));
+load('Tracked','UMSX_Properties');
+load('Tracked','UMSX_ListKey' ,'UMSX_RemoveAllItems','UMSX_AddItem','UMSX_RemoveItem','UMSX_State','UMSX_Control');
 api.UMSX_AddItem(53,[1,2],'line A');api.UMSX_AddItem(53,[2],'line B');
 api.UMSX_RemoveItem(53,[2],1);api.UMSX_Fade(53,[2],0.5,35);
 api.UMSX_Control('List',53,true);
@@ -221,6 +225,32 @@ api.UMSX_DialogControlSetEnabled(100,[1],true);
 api.UMSX_DialogControlSetSize(100,[1],0,18);
 api.UMSX_DialogControlSetPropertyAsColor(100,6,[1],'red');
 api.UMSX_DialogControlSetPropertyAsText(100,11,[1],'');
+load('Tracked','UMSX_DialogControlSetPropertyAsBool','UMSX_libNtve_gf_SetDialogItemDesaturated');
+Object.assign(api,{c_triggerControlPropertyDesaturated:37,
+ DialogControlSetPropertyAsBool:(id,k,pg,v)=>{for(const p of pg)mirror[id+'gray'+p]=v}});
+for(const gray of [false,true]){
+ api.UMSX_libNtve_gf_SetDialogItemDesaturated(110,gray,[1]);
+ api.UMSX_DialogControlSetPropertyAsBool(111,37,[1],!gray);
+ api.UMSX_Control('HeroA',110,true);
+ api.UMSX_Control('HeroB',111,true);
+ api.UMSX_libNtve_gf_SetDialogItemDesaturated(110,!gray,[1]);
+ api.UMSX_libNtve_gf_SetDialogItemDesaturated(111,gray,[1]);
+ api.UMSX_Control('HeroA',112,false);
+ api.UMSX_Control('HeroB',113,false);
+ assert.equal(mirror['112gray2'],gray);
+ assert.equal(mirror['113gray2'],!gray);
+ assert(!('112gray1' in mirror));
+}
+load('Tracked','UMSX_DialogControlSetPropertyAsFixed','UMSX_libNtve_gf_SetDialogItemMaximumValue','UMSX_libNtve_gf_SetDialogItemCurrentValue');
+Object.assign(api,{DataTableSetFixed:api.DataTableSetString,DataTableGetFixed:api.DataTableGetString,
+ DialogControlSetPropertyAsFixed:(id,prop,pg,value)=>mirror[id+'prop'+prop]=value});
+api.UMSX_libNtve_gf_SetDialogItemMaximumValue(120,12,[1]);
+api.UMSX_libNtve_gf_SetDialogItemCurrentValue(120,0,[1]);
+api.UMSX_Control('Slider',120,true);
+api.UMSX_Control('Slider',121,false);
+assert.equal(mirror['121prop'+api.c_triggerControlPropertyValue],0);
+assert.equal(mirror['121prop'+api.c_triggerControlPropertyMaxValue],12);
+console.log('PASS hero portrait saturation rewinds in both directions after seat and control remapping');
 api.UMSX_Control('Widget',100,true);
 api.UMSX_Control('Widget',101,false);
 assert.equal(mirror['101visible2'],false);assert.equal(mirror['101enabled2'],true);
@@ -414,6 +444,15 @@ assert.equal(waited,.5);
 api.ums_fire=()=>api.DataTableSetString(true,"UMS.Block","Missing reference");
 assert.equal(api.ums_waitReady(),false);
 assert.equal(waited,.5);
+checks=0;
+waited=0;
+api.ums_fire=()=>{if (++checks<=48) api.DataTableSetString(true,"UMS.Block","Active dynamic handler gate");};
+assert(api.ums_waitReady());
+assert.equal(waited,3);
+api.ums_fire=()=>api.DataTableSetString(true,"UMS.Block","Active dynamic handler loop");
+waited=0;
+assert.equal(api.ums_waitReady(),false);
+assert.equal(waited,5);
 console.log("PASS transient dispatch retries, persistent unsafe handler refused, unrelated refusal immediate");
 
 // Dynamic image writes are tracked per player, including after a control gets a new ID.

@@ -239,6 +239,22 @@ flat,sites=flatten_calls(body,helper_graph(chain))
 assert len(sites)==81 and sites[-1][1]==81
 assert flat.count('NextValue()')==1 and 'gf_H' not in flat and 'lv_x = uwFrame' in flat
 assert wait_worker('gt_Deep',flat,1)[1]==1
+for kind, factory, use in [("unitgroup","UnitGroupEmpty","UnitGroupRemoveAll"),
+                            ("playergroup","PlayerGroupEmpty","PlayerGroupRemoveAll")]:
+    worker,n,widths=wait_worker("gt_Patrol",f"""
+    {kind} lv_team;
+    // Variable Initialization
+    lv_team = {factory}();
+    // Actions
+    if (!runActions) {{ return true; }}
+    while (true) {{
+        Wait(RandomFixed(2.0,5.0),c_timeGame);
+        {use}(lv_team);
+    }}
+    return true;
+    """,7)
+    assert n==1 and widths[kind]==1 and factory not in worker
+    assert "lv_team=uwEntry7;" in worker and f"lv_team=uwData{kind}1[uwSlot];" in worker
 large={'gf_Large':('void','','    Wait(2.0, c_timeGame);\n' * 6000)}
 try: flatten_calls('// Actions\n    gf_Large();',large)
 except ValueError as e: assert 'exceeds' in str(e)
@@ -1086,6 +1102,15 @@ assert "UMSX_BoardIO(true)" in bound
 tracked = observed_calls(board_src)
 assert "UMSX_BoardCreate(" in tracked and "UMSX_BoardItemSetText(gv_status" in tracked
 assert observed_calls(tracked) == tracked
+# A button click can outlive its local dialog. Never read a destroyed
+# control to persist an event comparison token.
+click_source = "int gv_click;\nvoid f(){gv_click=EventDialogControl();}"
+click_code, click_report = generate(click_source, [], ["gv_click"], expanded=True)
+assert "EventToken" in click_report and "UMS_SaveInt(k,gv_click)" in click_code
+assert "UMS_RegisterControl(k,gv_click)" not in click_code
+assert "UMSX_Control(k,gv_click" not in click_code
+mixed = click_source + "\nvoid g(){gv_click=DialogControlLastCreated();}"
+assert "EventToken" not in generate(mixed, [], ["gv_click"], expanded=True)[1]
 assert "UMSX_BoardIO(" not in generate("int gv_plain;",[],[],expanded=True)[0]
 print("PASS board handles and replay order in Expanded")
 
@@ -1282,3 +1307,49 @@ assert 'SoundLengthSync(SoundLink("Title", 0))-0.25-2.0;' in worker
 assert 'SoundWait(SoundLastPlayed(),0.25,c_soundOffsetEnd);' in worker
 assert worker.count("gv_title = SoundLastPlayed();")==1
 print("PASS sound start offset, end offset and adjacent handle assignment")
+
+# A library header is a read-only source of map state, never a deployment payload.
+from ums_scenario.analysis.globals import scan_scripts
+from ums_scenario.compiler.expressions import first_result
+import tempfile
+import xml.etree.ElementTree as ET
+from pathlib import Path
+with tempfile.TemporaryDirectory() as work:
+    folder=Path(work)
+    mod=folder/"Mods/Example.SC2Mod/Base.SC2Data"
+    mod.mkdir(parents=True)
+    (folder/"DocumentInfo").write_text("<DocInfo><Dependencies><Value>file:Mods/Example.SC2Mod</Value></Dependencies></DocInfo>")
+    header=mod/"LibExt_h.galaxy"
+    text="const int libExt_gv_LIMIT = 4; unit[libExt_gv_LIMIT+1] libExt_gv_party; bank libExt_gv_records;"
+    header.write_text(text)
+    state=scan_scripts(ET.fromstring("<TriggerData/>"),'include "LibExt"\nvoid f(){UnitGetTag(libExt_gv_party[1]);}',{},folder,[folder])
+    assert ("libExt_gv_party[i0]", "unit", [("i0","5")]) in state.rows, state.rows
+    assert "libExt_gv_records" not in state.roots and header.read_text()==text
+    assert first_result("a[2]=F(x);",{"F":["int"]},"t")==("int","t = F(x);","a[2]=t;")
+    try:
+        first_result("a[i++]=F(x);",{"F":["int"]},"t")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Reordered expression with side effects")
+    print("PASS external library header, bounded arrays and ordered expression lowering")
+
+from ums_scenario.compiler.visual_waits import lower_blocking_fades, pin_scroll_controls
+fade = "CinematicFade(false, 1.5, 0, Color(0,0,0), 0.0, true);"
+assert lower_blocking_fades(fade) == fade.replace("true", "false") + "\nWait(1.5, c_timeGame);"
+for raw in (fade.replace("true","false"), fade.replace("1.5","NextDuration()"), "// "+fade):
+    assert lower_blocking_fades(raw)==raw
+scroll = "while (true) {\n DialogControlSetPosition(DialogControlLastCreated(), PlayerGroupAll(), 1, 0, i);\n Wait(0.03,c_timeReal);\n}"
+pinned, decl = pin_scroll_controls(scroll, "")
+assert "int uwScrollControl" in decl and pinned.index("DialogControlLastCreated()") < pinned.index("while")
+unsafe = scroll.replace(" Wait", " CreateNewLabel(); Wait")
+assert pin_scroll_controls(unsafe, "") == (unsafe, "")
+print("PASS blocking fade and stable scrolling label without replaying control creation")
+
+from ums_scenario.presentation import index_table_names
+table_call = 'DataTableSetUnit(true, MakeKey("a,b", Next()), EventUnit());'
+indexed = index_table_names(table_call)
+assert indexed == 'DataTableSetUnit(true, UMSX_TableKey(MakeKey("a,b", Next())), EventUnit());'
+assert index_table_names(indexed)==indexed
+assert index_table_names(table_call.replace("true","false"))==table_call.replace("true","false")
+print("PASS global data-table name is evaluated once and local names stay private")

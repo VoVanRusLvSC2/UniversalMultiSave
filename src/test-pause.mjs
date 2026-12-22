@@ -15,20 +15,21 @@ const a={
   StringSub:(s,i,j)=>s.slice(i-1,j),StringLength:s=>s.length,StringFind:(s,v)=>s.indexOf(v)+1,
   DialogControlGetPropertyAsString:(id,prop,p)=>{assert.equal(prop,21);return input},
   TimerIsPaused:t=>t.paused,TimerGetRemaining:t=>t.left,TimerPause:(t,b)=>t.paused=b,
-  UMSX_ReleaseModes(){},UMSX_HoldScene(){},uxMove:[0,0,0],uxEnd:[0,0,0],GameGetMissionTime:()=>0,DataTableValueCount:()=>0,DataTableValueExists:(_,k)=>table.has(k),
+  uxCrawlBirth:[],uxCrawlTitle:[],uxCrawlBody:[],uxCrawlEnd:[],uxCrawlType:[],CameraGetTarget:()=>null,UIHideTextCrawl(){},UIShowTextCrawl(){},
+  locks:[],uxInputLocked:[],CameraLockInput:(p,v)=>a.locks[p]=v,UMSX_ReleaseModes(){},UMSX_HoldScene(){},uxMove:[0,0,0],uxEnd:[0,0,0],GameGetMissionTime:()=>0,UMSX_IndexedKeys:()=>0,DataTableValueCount:()=>0,DataTableValueExists:(_,k)=>table.has(k),
   SoundChannelPause:([p],i,v)=>channels[p+":"+i]=v,SoundtrackPause:([p],i,v)=>music[p+":"+i]=v,
   SoundtrackPlay:([p],c,n)=>playing.push([p,c,n]),SoundtrackStopCurrent(){},
   GamePauseAllCharges(){},GamePauseAllCooldowns(v){assert(v)},UIClearMessages(){},
   IntToString:String,UMS_GetMappedPlayer:p=>p,UMS_IsLoading:()=>false
 };
-for(const [type,def] of [['String',''],['Int',0],['Bool',false]]){
+for(const [type,def] of [['Real',0],['Text',''],['SoundLink',null],['String',''],['Int',0],['Bool',false]]){
  a['UMS_Save'+type]=(k,v)=>values.set(k,v);
  a['UMS_Load'+type]=k=>values.get(k)??def;
  a['DataTableSet'+type]=(_,k,v)=>table.set(k,v);
  a['DataTableGet'+type]=(_,k)=>table.get(k)??def;
 }
 for(const name of ['Name','HoldTimer','TimerPaused','SetTimerPause','FrozenIndex','Hold','SoundChannelPause',
- 'Move','CameraApplyInfo','CameraPan','HoldCamera','CameraIO','TrackMusic','SoundtrackPlay','SoundtrackStopCurrent','SoundtrackPause','MusicIO','Command']){
+ 'Move','CameraApplyInfo','CameraPan','CameraLockInput','HoldCamera','CrawlIO','UIShowTextCrawl','UIHideTextCrawl','CameraIO','TrackMusic','SoundtrackPlay','SoundtrackStopCurrent','SoundtrackPause','MusicIO','Command']){
  const body=src.match(new RegExp('^\\w+ UMSX_'+name+'\\(([^)]*)\\) \\{[^]*?^\\}','m'));
  assert(body,name);
  const js=body[0].replace(/^\w+ (\w+)\(([^)]*)\)/,(_,n,p)=>'function '+n+'('+p.replace(/\w+ (\w+)/g,'$1')+')')
@@ -85,3 +86,39 @@ now+=200;
 a.UMSX_Hold(true);a.UMSX_CameraIO(false);a.UMSX_Hold(false);
 assert.deepEqual(destinations.at(-1),[1,'Landing',11]);
 console.log('PASS the camera target and remaining 11/17 seconds survive a later timeline');
+
+a.UMSX_CameraLockInput(1,true);
+a.UMSX_Hold(true);
+a.UMSX_CameraIO(true);
+a.UMSX_CameraLockInput(1,false);
+assert.equal(a.locks[1],true);
+a.UMSX_Hold(false);
+assert.equal(a.locks[1],false);
+a.UMSX_Hold(true);
+a.UMSX_CameraIO(false);
+a.UMSX_Hold(false);
+assert.equal(a.locks[1],true);
+console.log('PASS camera input locked throughout hold and explicit map lock restored');
+
+const crawls=[];
+Object.assign(a,{PlayerGroupHasPlayer:(pg,p)=>pg.includes(p), UIShowTextCrawl:(...args)=>crawls.push(args)});
+a.UMSX_UIShowTextCrawl([1],"Act one","Continue the story",12,"birth","typing");
+now+=5;
+a.UMSX_Hold(true);
+a.UMSX_CameraIO(true);
+const before=destinations.length;
+a.UMSX_CameraApplyInfo(1,'Unwanted',1,-1,10,true);
+assert.equal(destinations.length,before);
+a.UMSX_Hold(false);
+assert.deepEqual(crawls.at(-1).slice(1),["Act one","Continue the story",7,"birth","typing"]);
+a.UMSX_UIHideTextCrawl([1]);
+now+=20;
+a.UMSX_Hold(true);
+a.UMSX_CameraIO(false);
+a.UMSX_Hold(false);
+assert.deepEqual(crawls.at(-1).slice(1),["Act one","Continue the story",7,"birth","typing"]);
+const restoredCount=crawls.length;
+now+=8;
+a.UMSX_Hold(true);a.UMSX_Hold(false);
+assert.equal(crawls.length,restoredCount);
+console.log("PASS text crawl duration, audience, required sound links and expiry");
