@@ -1,0 +1,95 @@
+DocInfo/Name=Universal Multi Save • Test
+DocInfo/DescShort=저장 목록
+UI/UMS42/Checkpoints=저장 목록
+UI/UMS42/Sort=정렬
+UI/UMS42/SortHot=<c val="FFFFFF">정</c>렬
+UI/UMS42/Newsavename132characters=저장 이름 • 1~32자
+UI/UMS42/Clearbank=모두 삭제
+UI/UMS42/ClearbankHot=<c val="FFFFFF">모</c>두 삭제
+UI/UMS42/Savegame=저장
+UI/UMS42/SavegameHot=<c val="FFFFFF">저</c>장
+UI/UMS42/Loadgame=불러오기
+UI/UMS42/Restorereport=복원 보고서
+UI/UMS42/RestorereportHot=<c val="FFFFFF">복</c>원 보고서
+UI/UMS42/Exitmission=나가기
+UI/UMS42/ExitmissionHot=<c val="FFFFFF">나</c>가기
+UI/UMS42/Teamdecision=팀 투표
+UI/UMS42/Accept=수락
+UI/UMS42/AcceptHot=<c val="FFFFFF">수</c>락
+UI/UMS42/Decline=거절
+UI/UMS42/DeclineHot=<c val="FFFFFF">거</c>절
+UI/UMS42/Restoringmission=임무 불러오는 중
+UI/UMS42/ForbugreportsonlyNochangestothegame=오류 보고용입니다. 게임은 변경되지 않습니다.
+UI/UMS42/World=세계
+UI/UMS42/WorldHot=<c val="FFFFFF">세</c>계
+UI/UMS42/Scenario=시나리오
+UI/UMS42/ScenarioHot=<c val="FFFFFF">시</c>나리오
+UI/UMS42/Log=기록
+UI/UMS42/LogHot=<c val="FFFFFF">기</c>록
+UI/UMS42/Verify=검증
+UI/UMS42/VerifyHot=<c val="FFFFFF">검</c>증
+UI/UMS42/Details=세부 정보
+UI/UMS42/DetailsHot=<c val="FFFFFF">세</c>부 정보
+UI/UMS42/Close=닫기
+UI/UMS42/CloseHot=<c val="FFFFFF">닫</c>기
+UI/UMS42/Summary=요약
+UI/UMS42/Leaderonly=방장 전용
+UI/UMS42/LeaderonlyHot=<c val="FFFFFF">방</c>장 전용
+UI/UMS42/Disabled=비활성화
+UI/UMS42/DisabledHot=<c val="FFFFFF">비</c>활성화
+UI/UMS42/CustomSaveSettings=UMS 저장 설정
+UI/UMS42/CustomSaveSettingsHot=<c val="FFFFFF">U</c>MS 저장 설정
+UI/UMS42/Deletesaves=모두 삭제할까요?
+UI/UMS42/DeletesavesHot=<c val="FFFFFF">모</c>두 삭제할까요?
+UI/UMS42/NOSELECTION=선택 없음
+UI/UMS42/Selectacheckpoint=저장 지점 선택
+UI/UMS42/Nocheckpointssavedyet=저장된 게임 없음
+UI/UMS42/Nodescription=설명 없음
+UI/UMS42/Checkpoint=저장 지점
+UI/UMS42/Missiontime=임무 시간
+UI/UMS42/Players=플레이어
+UI/UMS42/Objects=개체
+UI/UMS42/Missilesinflight=발사체
+UI/UMS42/Savingcheckpoint=게임 저장 중
+UI/UMS42/Checkingcheckpoint=저장 확인 중
+UI/UMS42/Checkpointsaved=저장 완료
+UI/UMS42/Missionrestored=임무 복원 완료
+UI/UMS42/Preparingcheckpoint=저장 준비 중
+UI/UMS42/Preparingrecoverysnapshot=백업 생성 중
+UI/UMS42/Writingplayerbanks=플레이어 데이터 저장 중
+UI/UMS42/Savingobjects=개체 저장 중
+UI/UMS42/Capturingplayers=플레이어 정보
+UI/UMS42/Checkingteam=팀 확인 중
+UI/UMS42/Restoringplayersandobjects=플레이어 및 개체
+UI/UMS42/Restoringscenariodata=시나리오 복원 중
+UI/UMS42/Restoringvisionandcamera=시야 및 카메라
+UI/UMS42/Restoringtriggers=트리거
+UI/UMS42/Restoringprojectiles=발사체
+UI/UMS42/Timersandobjectives=타이머 및 목표
+UI/UMS42/Productionandresearch=생산 및 연구
+UI/UMS42/Verifyingrestoredobjects=개체 확인 중
+UI/UMS42/Returningtopreviousworld=이전 상태 복원 중
+UI/UMS42/Waitingforvotes=투표 대기 중
+UI/UMS42/Approved=찬성
+UI/UMS42/Allrequired=전원 동의 필요
+UI/UMS42/Themissionkeepsrunninguntileveryoneagrees=모두 동의할 때까지 임무가 계속됩니다.
+UI/UMS42/Loadingreplacescurrentprogressforeveryone=모든 플레이어의 진행 상황을 덮어씁니다.
+UI/UMS42/requestsateamcheckpoint=님이 저장을 요청했습니다.
+UI/UMS42/wantstoreturntocheckpoint=님의 불러오기 요청
+UI/UMS42/Exitthemission=임무에서 나갈까요?
+UI/UMS42/Reviewthemissionrequestbeforeaccepting=수락하기 전에 요청을 확인하세요.
+UI/UMS42/RemoveyourcheckpointsforthismapOtherplayerskeeptheircopies=이 지도의 내 저장 내용만 삭제합니다.
+UI/UMS42/ClickDeletesavestoeraseyourcopiesforthismapCanceltokeepthem=삭제를 확인하거나 취소하세요.
+UI/UMS42/Stagenumberlowtohigh=오름차순
+UI/UMS42/Stagenumberhightolow=내림차순
+UI/UMS42/NocompletedrestoreyetnnChooseacheckpointthenopenthisreportaf=저장 지점을 불러온 후 보고서를 여세요.
+UI/UMS42/Onlythelastcompletedrestoreismeasured=마지막 복원 결과만 표시됩니다.
+UI/UMS42/Restoringstatsandorders=능력치 및 명령
+UI/UMS42/Passengersandinventory=탑승자 및 소지품
+UI/UMS42/Decorationsandlighting=장식 및 조명
+UI/UMS42/Restoringsequences=시퀀스
+UI/UMS42/Aplayerdeclined=플레이어가 거절했습니다.
+UI/UMS42/Votingtimedout=투표 시간이 만료되었습니다.
+UI/UMS42/Yes=예
+UI/UMS42/No=아니요
+UI/UMS42/Required=필요

@@ -82,7 +82,7 @@ bool UMSW_Validate(bool testConds,bool runActions) {
     if (!runActions) { return true; }
 @refresh
     n=UMS_LoadInt("UW18Count");
-    if (UMS_LoadString("UW18Schema")!="@schema" || n<0 || n>@capacity || UMS_LoadInt("UWSeal")!=n+1) {
+    if ((@schemaMismatch) || n<0 || n>@capacity || UMS_LoadInt("UWSeal")!=n+1) {
         DataTableSetString(true,"UMS.Block","Incompatible or incomplete wait schema");
         return false;
     }

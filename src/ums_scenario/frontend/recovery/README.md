@@ -1,0 +1,3 @@
+The four language-core modules parser.js, types.js, scanner.js and utils.js are MIT licensed Plaxtony adaptations from SC2 Galaxy Trigger Recovery, revision d01d9c48fa7698783457da5c27d94d80ca164a88, under src/sdk/core/modules/galaxy/language-core. See the accompanying notices. No generated game API data is bundled here.
+
+tree.js is the UMS bridge. It walks semantic children in source order. The JSON syntaxTrees in --analyze --audit-all use zero-based Python character ranges [start, end), with node records [start, end, parentIndex, kind, functionIndex, line]. The root has parent -1. Source text stays in the input files. Functions use [nameStart, end, name] and calls use [calleeStart, end, functionIndex, callee, argumentCount]. Parser errors indicate partial coverage.

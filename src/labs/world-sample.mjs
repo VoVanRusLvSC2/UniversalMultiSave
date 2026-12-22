@@ -20,13 +20,23 @@ const binding={
     ums_i:(s,i)=>Number(s.split(" ")[i-1]),
     DataTableSetString:(_,key,value)=>binding[key]=value
 };
-for(const [file,fn] of [["Core","ums_hash"],["Report","ums_measure"]]){
-    const source=fs.readFileSync(file+".galaxy","utf8");
-    const code=source.match(new RegExp("^\\w+ "+fn+"\\([^]*?^}","m"))[0];
-    vm.runInNewContext(code.replace(/^\w+ (\w+)\(\w+ (\w+)\)/,"function $1($2)")
-        .replace(/^(\s*)(int|string|unit) /gm,"$1let "),binding);
+function install(binding){
+    for(const [file,fn] of [["Core","ums_hash"],["Report","ums_measure"]]){
+        const source=fs.readFileSync(file+".galaxy","utf8");
+        const code=source.match(new RegExp("^\\w+ "+fn+"\\([^]*?^}","m"))[0];
+        vm.runInNewContext(code.replace(/^\w+ (\w+)\(\w+ (\w+)\)/,"function $1($2)")
+            .replace(/^(\s*)(int|string|unit) /gm,"$1let "),binding);
+    }
 }
+install(binding);
 export function compare(){
     binding.ums_measure(1);
     return binding["UMS.Compare"].match(/^World sample (\d+) \/ (\d+) (.*)$/).slice(1);
+}
+
+export function testOwner(saved, mapped, current, allowChange=true){
+    const fixture={...binding,ums_dest:[0,mapped],ums_record:()=>"Marine "+saved+" 11 22 90 0 0 40",
+        UnitGetOwner:()=>current,UnitSetOwner:(_,slot)=>{if(allowChange) current=slot;}};
+    install(fixture);
+    return [fixture.ums_measure(1),current];
 }

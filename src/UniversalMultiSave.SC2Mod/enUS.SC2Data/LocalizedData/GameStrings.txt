@@ -1,2 +1,95 @@
 DocInfo/Name=Universal Multi Save
-DocInfo/DescShort=Cooperative mission checkpoints
+DocInfo/DescShort=Checkpoints
+UI/UMS42/Checkpoints=Checkpoints
+UI/UMS42/Sort=Sort
+UI/UMS42/SortHot=<c val="FFFFFF">S</c>ort
+UI/UMS42/Newsavename132characters=New save name    /    1–32 characters
+UI/UMS42/Clearbank=Clear bank
+UI/UMS42/ClearbankHot=<c val="FFFFFF">C</c>lear bank
+UI/UMS42/Savegame=Save game
+UI/UMS42/SavegameHot=<c val="FFFFFF">S</c>ave game
+UI/UMS42/Loadgame=Load game
+UI/UMS42/Restorereport=Restore report
+UI/UMS42/RestorereportHot=<c val="FFFFFF">R</c>estore report
+UI/UMS42/Exitmission=Exit mission
+UI/UMS42/ExitmissionHot=<c val="FFFFFF">E</c>xit mission
+UI/UMS42/Teamdecision=Team decision
+UI/UMS42/Accept=Accept
+UI/UMS42/AcceptHot=<c val="FFFFFF">A</c>ccept
+UI/UMS42/Decline=Decline
+UI/UMS42/DeclineHot=<c val="FFFFFF">D</c>ecline
+UI/UMS42/Restoringmission=Restoring mission
+UI/UMS42/ForbugreportsonlyNochangestothegame=For bug reports only. No changes to the game.
+UI/UMS42/World=World
+UI/UMS42/WorldHot=<c val="FFFFFF">W</c>orld
+UI/UMS42/Scenario=Scenario
+UI/UMS42/ScenarioHot=<c val="FFFFFF">S</c>cenario
+UI/UMS42/Log=Log
+UI/UMS42/LogHot=<c val="FFFFFF">L</c>og
+UI/UMS42/Verify=Verify
+UI/UMS42/VerifyHot=<c val="FFFFFF">V</c>erify
+UI/UMS42/Details=Details
+UI/UMS42/DetailsHot=<c val="FFFFFF">D</c>etails
+UI/UMS42/Close=Close
+UI/UMS42/CloseHot=<c val="FFFFFF">C</c>lose
+UI/UMS42/Summary=Summary
+UI/UMS42/Leaderonly=Leader only
+UI/UMS42/LeaderonlyHot=<c val="FFFFFF">L</c>eader only
+UI/UMS42/Disabled=Disabled
+UI/UMS42/DisabledHot=<c val="FFFFFF">D</c>isabled
+UI/UMS42/CustomSaveSettings=Custom Save Settings
+UI/UMS42/CustomSaveSettingsHot=<c val="FFFFFF">C</c>ustom Save Settings
+UI/UMS42/Deletesaves=Delete saves?
+UI/UMS42/DeletesavesHot=<c val="FFFFFF">D</c>elete saves?
+UI/UMS42/NOSELECTION=NO SELECTION
+UI/UMS42/Selectacheckpoint=Select a checkpoint
+UI/UMS42/Nocheckpointssavedyet=No checkpoints saved yet
+UI/UMS42/Nodescription=No description
+UI/UMS42/Checkpoint=Checkpoint
+UI/UMS42/Missiontime=Mission time
+UI/UMS42/Players=Players
+UI/UMS42/Objects=Objects
+UI/UMS42/Missilesinflight=Missiles in flight
+UI/UMS42/Savingcheckpoint=Saving checkpoint
+UI/UMS42/Checkingcheckpoint=Checking checkpoint
+UI/UMS42/Checkpointsaved=Checkpoint saved
+UI/UMS42/Missionrestored=Mission restored
+UI/UMS42/Preparingcheckpoint=Preparing checkpoint
+UI/UMS42/Preparingrecoverysnapshot=Preparing recovery snapshot
+UI/UMS42/Writingplayerbanks=Writing player banks
+UI/UMS42/Savingobjects=Saving objects
+UI/UMS42/Capturingplayers=Capturing players
+UI/UMS42/Checkingteam=Checking team
+UI/UMS42/Restoringplayersandobjects=Restoring players and objects
+UI/UMS42/Restoringscenariodata=Restoring scenario data
+UI/UMS42/Restoringvisionandcamera=Restoring vision and camera
+UI/UMS42/Restoringtriggers=Restoring triggers
+UI/UMS42/Restoringprojectiles=Restoring projectiles
+UI/UMS42/Timersandobjectives=Timers and objectives
+UI/UMS42/Productionandresearch=Production and research
+UI/UMS42/Verifyingrestoredobjects=Verifying restored objects
+UI/UMS42/Returningtopreviousworld=Returning to previous world
+UI/UMS42/Waitingforvotes=Waiting for votes
+UI/UMS42/Approved=Approved
+UI/UMS42/Allrequired=All required
+UI/UMS42/Themissionkeepsrunninguntileveryoneagrees=The mission keeps running until everyone agrees.
+UI/UMS42/Loadingreplacescurrentprogressforeveryone=Loading replaces current progress for everyone.
+UI/UMS42/requestsateamcheckpoint=requests a team checkpoint.
+UI/UMS42/wantstoreturntocheckpoint=wants to return to checkpoint
+UI/UMS42/Exitthemission=Exit the mission?
+UI/UMS42/Reviewthemissionrequestbeforeaccepting=Review the mission request before accepting.
+UI/UMS42/RemoveyourcheckpointsforthismapOtherplayerskeeptheircopies=Remove your checkpoints for this map. Other players keep their copies.
+UI/UMS42/ClickDeletesavestoeraseyourcopiesforthismapCanceltokeepthem=Click Delete saves to erase your copies for this map. Cancel to keep them.
+UI/UMS42/Stagenumberlowtohigh=Stage number: low to high
+UI/UMS42/Stagenumberhightolow=Stage number: high to low
+UI/UMS42/NocompletedrestoreyetnnChooseacheckpointthenopenthisreportaf=No completed restore yet.<n/><n/>Choose a checkpoint, then open this report after loading.
+UI/UMS42/Onlythelastcompletedrestoreismeasured=Only the last completed restore is measured.
+UI/UMS42/Restoringstatsandorders=Restoring stats and orders
+UI/UMS42/Passengersandinventory=Passengers and inventory
+UI/UMS42/Decorationsandlighting=Decorations and lighting
+UI/UMS42/Restoringsequences=Restoring sequences
+UI/UMS42/Aplayerdeclined=A player declined.
+UI/UMS42/Votingtimedout=Voting timed out.
+UI/UMS42/Yes=Yes
+UI/UMS42/No=No
+UI/UMS42/Required=Required

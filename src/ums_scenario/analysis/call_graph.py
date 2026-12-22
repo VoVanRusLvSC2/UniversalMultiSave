@@ -82,7 +82,7 @@ class Function:
     body_end: int
 
 
-def functions(source):
+def _fragment_functions(source):
     stream = list(tokens(source))
     ends = pairs(stream)
     i = 0
@@ -118,6 +118,39 @@ def functions(source):
                     stream[end].start,
                 )
         i = end + 1
+
+
+def functions(source):
+    """Use Recovery declaration and call nodes, mapping offsets back to original tokens."""
+    from ..frontend.recovery_ast import index
+    if "{" not in source:
+        return
+    tree = index(source)
+    if tree["errors"]:
+        # Some custom fragments use extended syntax (notably switch and do).
+        # Their conservative token pass is explicitly identified in the audit.
+        yield from _fragment_functions(source)
+        return
+    stream = list(tokens(source))
+    ends = pairs(stream)
+    offsets = {t.start:i for i,t in enumerate(stream)}
+    by_owner = [[] for _ in tree["functions"]]
+    for pos, _, owner, name, arity in tree["calls"]:
+        i = offsets[pos]
+        by_owner[owner].append((name, i))
+    for owner, (pos, _, name) in enumerate(tree["functions"]):
+        i = offsets[pos]
+        close = ends[i+1]
+        opening = close+1
+        end = ends[opening]
+        if stream[i].text != name or stream[opening].text != "{":
+            raise ValueError(f"Recovery declaration mismatch at {name}, line {stream[i].line}")
+        sites = by_owner[owner]
+        yield Function(name, stream[i-1].text, source[stream[i+1].end:stream[close].start],
+                       source[stream[opening].end:stream[end].start], stream[i].line,
+                       [(n, stream[j].line) for n,j in sites],
+                       [(n, stream[j].line) for n,j in sites if may_suspend(stream,ends,j)],
+                       stream[i-1].start, stream[opening].end, stream[end].start)
 
 
 def suspending(definitions):
@@ -166,6 +199,15 @@ def custom_entries(source, helpers):
             depth -= 1
         elif depth == 0 and tok.text == "trigger" and stream[i + 2].text in (";", "="):
             handles.add(stream[i + 1].text)
+    from ..frontend.recovery_ast import index
+    tree = index(source)
+    if not tree["errors"]:
+        for node in tree["triggers"]:
+            callback = node["callback"]
+            if callback and (callback in helpers or callback in LIBRARY_WAITS or callback in DEPENDENCY_WAITS.get()):
+                handle = node["handle"]
+                yield handle if handle in handles else None, callback, node["line"]
+        return
     for i, tok in enumerate(stream[:-3]):
         if tok.text != "TriggerCreate" or stream[i + 1].text != "(":
             continue

@@ -522,6 +522,9 @@ def analyze(source, destination=None, dependencies=(), verify=None, audit_all=Fa
     if audit_all:
         from ums_scenario.catalog.capabilities import audit
         files,_ = local_sources(source)
+        from ums_scenario.frontend.recovery_ast import parse_tree
+        result["syntaxTrees"] = {p.relative_to(source).as_posix():parse_tree(s, full=True)
+                                 for p,s in files.items()}
         result["audit"] = audit({p.relative_to(source).as_posix():s for p,s in files.items()})
     with tempfile.TemporaryDirectory(dir=target.parent) as temp:
         probe = Path(temp) / "Check.SC2Map"
@@ -573,6 +576,7 @@ def expand(
     players=None,
     strict=False,
     dependencies=(),
+    revision=None,
 ):
     """Install both editable GUI definitions and matching runtime code atomically."""
     source = source.resolve()
@@ -692,7 +696,14 @@ def expand(
     library_report=""
     if expanded:
         observed_source=code+"\n"+"\n".join(locals_.values())
-        library_report=effect_report(observed_source)
+        from ums_scenario.frontend.recovery_ast import index as syntax_index
+        for path, text in audit_sources.items():
+            tree = syntax_index(text)
+            if tree["errors"]:
+                library_report += f"RecoveryPartial\t{path}\t{tree['errors'][0]}\n"
+            else:
+                library_report += f"RecoveryAST\t{path}\t{len(tree['functions'])} functions, {len(tree['calls'])} calls\n"
+        library_report+=effect_report(observed_source)
         from ums_scenario.analysis.actions import action_report
         library_report+=action_report(observed_source)
     code, films = local_films(root, code)
@@ -775,6 +786,7 @@ def expand(
         scripts,
         transformed=transformed if expanded else None,
         image_recipes=image_recipes if expanded else None,
+        revision=revision,
     )
     if films:
         adapter = adapter.replace(CINEMA, film_source(True))

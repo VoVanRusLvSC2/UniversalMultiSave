@@ -188,6 +188,11 @@ label('ReportBody',(140,239,998,304),'','@@FilePanelDetailsValue')
 label('ReportTotals',(140,548,998,114),'','@@FilePanelDetailsHeading')
 button('ReportMore',34,676,'Details','Left')
 button('ReportClose',646,676,'Close','Right')
+from ui_strings import key
+for item in root.iter("Text"):
+    value=item.get("val","")
+    if value and not value.startswith("@") and not value.isdigit():
+        item.set("val","@"+key(value))
 ET.indent(root,space='    ')
 ET.ElementTree(root).write('UMS.SC2Layout',encoding='utf-8',xml_declaration=True)
 for path in ('UniversalMultiSave.SC2Mod',):

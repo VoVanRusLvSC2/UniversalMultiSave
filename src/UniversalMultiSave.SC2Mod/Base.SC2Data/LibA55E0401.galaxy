@@ -563,7 +563,7 @@ void libA55E0401_gf_GuiRebuildDialogs ();
 int libA55E0401_gf_GuiPhaseGroup (int lp_percent);
 void libA55E0401_gf_GuiProfile (int lp_percent, string lp_phase);
 string libA55E0401_gf_GuiRowText (string lp_title, int lp_ok, int lp_total);
-void libA55E0401_gf_GuiMeasure (int lp_n);
+bool libA55E0401_gf_GuiMeasure (int lp_n);
 string libA55E0401_gf_GuiComparison ();
 string libA55E0401_gf_GuiPayloadReport ();
 string libA55E0401_gf_GuiSectionName (int lp_i);
@@ -3166,9 +3166,6 @@ void UMSX_VisFillArea(int p,region area,int state,bool cliffs) {
 bool UMSX_InMovie(int p) {
     return libNtve_gf_PlayerInCinematicMode(p);
 }
-text UMSX_ButtonLabel(string caption) {
-    return TextWithColor(StringToText(StringSub(caption,1,1)),Color(100.0,100.0,100.0))+StringToText(StringSub(caption,2,StringLength(caption)));
-}
 // Only synchronized map writes are sampled. Actor pointers and render state stay local.
 // Named channels belong to the unit snapshot, even if restoration assigns a new tag.
 string UMSX_AnimSlot(unit u,string name,bool allocate) {
@@ -3667,6 +3664,116 @@ void UMSX_BoardIO(bool save) {
         else if (!save && UMS_LoadInt(b)>0 && UMS_GetMappedPlayer(p)>0) { UMSX_BoardShowAll(UMS_LoadInt(b)==2,PlayerGroupSingle(UMS_GetMappedPlayer(p))); }
         p+=1;
     }
+}
+text UMSX_UI(string caption) {
+    if (caption=="Checkpoints") { return StringExternal("UI/UMS42/Checkpoints"); }
+    if (caption=="Sort") { return StringExternal("UI/UMS42/Sort"); }
+    if (caption=="New save name    /    1–32 characters") { return StringExternal("UI/UMS42/Newsavename132characters"); }
+    if (caption=="Clear bank") { return StringExternal("UI/UMS42/Clearbank"); }
+    if (caption=="Save game") { return StringExternal("UI/UMS42/Savegame"); }
+    if (caption=="Load game") { return StringExternal("UI/UMS42/Loadgame"); }
+    if (caption=="Restore report") { return StringExternal("UI/UMS42/Restorereport"); }
+    if (caption=="Exit mission") { return StringExternal("UI/UMS42/Exitmission"); }
+    if (caption=="Team decision") { return StringExternal("UI/UMS42/Teamdecision"); }
+    if (caption=="Accept") { return StringExternal("UI/UMS42/Accept"); }
+    if (caption=="Decline") { return StringExternal("UI/UMS42/Decline"); }
+    if (caption=="Restoring mission") { return StringExternal("UI/UMS42/Restoringmission"); }
+    if (caption=="For bug reports only. No changes to the game.") { return StringExternal("UI/UMS42/ForbugreportsonlyNochangestothegame"); }
+    if (caption=="World") { return StringExternal("UI/UMS42/World"); }
+    if (caption=="Scenario") { return StringExternal("UI/UMS42/Scenario"); }
+    if (caption=="Log") { return StringExternal("UI/UMS42/Log"); }
+    if (caption=="Verify") { return StringExternal("UI/UMS42/Verify"); }
+    if (caption=="Details") { return StringExternal("UI/UMS42/Details"); }
+    if (caption=="Close") { return StringExternal("UI/UMS42/Close"); }
+    if (caption=="Summary") { return StringExternal("UI/UMS42/Summary"); }
+    if (caption=="Leader only") { return StringExternal("UI/UMS42/Leaderonly"); }
+    if (caption=="Disabled") { return StringExternal("UI/UMS42/Disabled"); }
+    if (caption=="Custom Save Settings") { return StringExternal("UI/UMS42/CustomSaveSettings"); }
+    if (caption=="Delete saves?") { return StringExternal("UI/UMS42/Deletesaves"); }
+    if (caption=="NO SELECTION") { return StringExternal("UI/UMS42/NOSELECTION"); }
+    if (caption=="Select a checkpoint") { return StringExternal("UI/UMS42/Selectacheckpoint"); }
+    if (caption=="No checkpoints saved yet") { return StringExternal("UI/UMS42/Nocheckpointssavedyet"); }
+    if (caption=="No description") { return StringExternal("UI/UMS42/Nodescription"); }
+    if (caption=="Checkpoint") { return StringExternal("UI/UMS42/Checkpoint"); }
+    if (caption=="Mission time") { return StringExternal("UI/UMS42/Missiontime"); }
+    if (caption=="Players") { return StringExternal("UI/UMS42/Players"); }
+    if (caption=="Objects") { return StringExternal("UI/UMS42/Objects"); }
+    if (caption=="Missiles in flight") { return StringExternal("UI/UMS42/Missilesinflight"); }
+    if (caption=="Saving checkpoint") { return StringExternal("UI/UMS42/Savingcheckpoint"); }
+    if (caption=="Checking checkpoint") { return StringExternal("UI/UMS42/Checkingcheckpoint"); }
+    if (caption=="Checkpoint saved") { return StringExternal("UI/UMS42/Checkpointsaved"); }
+    if (caption=="Mission restored") { return StringExternal("UI/UMS42/Missionrestored"); }
+    if (caption=="Preparing checkpoint") { return StringExternal("UI/UMS42/Preparingcheckpoint"); }
+    if (caption=="Preparing recovery snapshot") { return StringExternal("UI/UMS42/Preparingrecoverysnapshot"); }
+    if (caption=="Writing player banks") { return StringExternal("UI/UMS42/Writingplayerbanks"); }
+    if (caption=="Saving objects") { return StringExternal("UI/UMS42/Savingobjects"); }
+    if (caption=="Capturing players") { return StringExternal("UI/UMS42/Capturingplayers"); }
+    if (caption=="Checking team") { return StringExternal("UI/UMS42/Checkingteam"); }
+    if (caption=="Restoring players and objects") { return StringExternal("UI/UMS42/Restoringplayersandobjects"); }
+    if (caption=="Restoring scenario data") { return StringExternal("UI/UMS42/Restoringscenariodata"); }
+    if (caption=="Restoring vision and camera") { return StringExternal("UI/UMS42/Restoringvisionandcamera"); }
+    if (caption=="Restoring triggers") { return StringExternal("UI/UMS42/Restoringtriggers"); }
+    if (caption=="Restoring projectiles") { return StringExternal("UI/UMS42/Restoringprojectiles"); }
+    if (caption=="Timers and objectives") { return StringExternal("UI/UMS42/Timersandobjectives"); }
+    if (caption=="Production and research") { return StringExternal("UI/UMS42/Productionandresearch"); }
+    if (caption=="Verifying restored objects") { return StringExternal("UI/UMS42/Verifyingrestoredobjects"); }
+    if (caption=="Returning to previous world") { return StringExternal("UI/UMS42/Returningtopreviousworld"); }
+    if (caption=="Waiting for votes") { return StringExternal("UI/UMS42/Waitingforvotes"); }
+    if (caption=="Approved") { return StringExternal("UI/UMS42/Approved"); }
+    if (caption=="All required") { return StringExternal("UI/UMS42/Allrequired"); }
+    if (caption=="The mission keeps running until everyone agrees.") { return StringExternal("UI/UMS42/Themissionkeepsrunninguntileveryoneagrees"); }
+    if (caption=="Loading replaces current progress for everyone.") { return StringExternal("UI/UMS42/Loadingreplacescurrentprogressforeveryone"); }
+    if (caption=="requests a team checkpoint.") { return StringExternal("UI/UMS42/requestsateamcheckpoint"); }
+    if (caption=="wants to return to checkpoint") { return StringExternal("UI/UMS42/wantstoreturntocheckpoint"); }
+    if (caption=="Exit the mission?") { return StringExternal("UI/UMS42/Exitthemission"); }
+    if (caption=="Review the mission request before accepting.") { return StringExternal("UI/UMS42/Reviewthemissionrequestbeforeaccepting"); }
+    if (caption=="Remove your checkpoints for this map. Other players keep their copies.") { return StringExternal("UI/UMS42/RemoveyourcheckpointsforthismapOtherplayerskeeptheircopies"); }
+    if (caption=="Click Delete saves to erase your copies for this map. Cancel to keep them.") { return StringExternal("UI/UMS42/ClickDeletesavestoeraseyourcopiesforthismapCanceltokeepthem"); }
+    if (caption=="Stage number: low to high") { return StringExternal("UI/UMS42/Stagenumberlowtohigh"); }
+    if (caption=="Stage number: high to low") { return StringExternal("UI/UMS42/Stagenumberhightolow"); }
+    if (caption=="No completed restore yet.<n/><n/>Choose a checkpoint, then open this report after loading.") { return StringExternal("UI/UMS42/NocompletedrestoreyetnnChooseacheckpointthenopenthisreportaf"); }
+    if (caption=="Only the last completed restore is measured.") { return StringExternal("UI/UMS42/Onlythelastcompletedrestoreismeasured"); }
+    if (caption=="Restoring stats and orders") { return StringExternal("UI/UMS42/Restoringstatsandorders"); }
+    if (caption=="Passengers and inventory") { return StringExternal("UI/UMS42/Passengersandinventory"); }
+    if (caption=="Decorations and lighting") { return StringExternal("UI/UMS42/Decorationsandlighting"); }
+    if (caption=="Restoring sequences") { return StringExternal("UI/UMS42/Restoringsequences"); }
+    if (caption=="A player declined.") { return StringExternal("UI/UMS42/Aplayerdeclined"); }
+    if (caption=="Voting timed out.") { return StringExternal("UI/UMS42/Votingtimedout"); }
+    if (caption=="Yes") { return StringExternal("UI/UMS42/Yes"); }
+    if (caption=="No") { return StringExternal("UI/UMS42/No"); }
+    if (caption=="Required") { return StringExternal("UI/UMS42/Required"); }
+    if (caption=="RESTORE REPORT") { return StringExternal("UI/UMS42/Restorereport"); }
+    if (caption=="Verifying checkpoint") { return StringExternal("UI/UMS42/Checkingcheckpoint"); }
+    if (caption=="Checking snapshot") { return StringExternal("UI/UMS42/Checkingcheckpoint"); }
+    if (caption=="Restoring objects") { return StringExternal("UI/UMS42/Objects"); }
+    if (caption=="Restoring mission data") { return StringExternal("UI/UMS42/Restoringscenariodata"); }
+    if (caption=="Restoring checkpoint fields") { return StringExternal("UI/UMS42/Restoringscenariodata"); }
+    if (caption=="Resuming scenario hooks") { return StringExternal("UI/UMS42/Restoringtriggers"); }
+    if (caption=="Matching objects") { return StringExternal("UI/UMS42/Verifyingrestoredobjects"); }
+    if (caption=="Matching saved objects") { return StringExternal("UI/UMS42/Verifyingrestoredobjects"); }
+    return StringToText(caption);
+}
+text UMSX_ButtonLabel(string caption) {
+    if (caption=="Accept") { return StringExternal("UI/UMS42/AcceptHot"); }
+    if (caption=="Clear bank") { return StringExternal("UI/UMS42/ClearbankHot"); }
+    if (caption=="Close") { return StringExternal("UI/UMS42/CloseHot"); }
+    if (caption=="Custom Save Settings") { return StringExternal("UI/UMS42/CustomSaveSettingsHot"); }
+    if (caption=="Decline") { return StringExternal("UI/UMS42/DeclineHot"); }
+    if (caption=="Delete saves?") { return StringExternal("UI/UMS42/DeletesavesHot"); }
+    if (caption=="Details") { return StringExternal("UI/UMS42/DetailsHot"); }
+    if (caption=="Disabled") { return StringExternal("UI/UMS42/DisabledHot"); }
+    if (caption=="Exit mission") { return StringExternal("UI/UMS42/ExitmissionHot"); }
+    if (caption=="Leader only") { return StringExternal("UI/UMS42/LeaderonlyHot"); }
+    if (caption=="Log") { return StringExternal("UI/UMS42/LogHot"); }
+    if (caption=="Restore report") { return StringExternal("UI/UMS42/RestorereportHot"); }
+    if (caption=="Save game") { return StringExternal("UI/UMS42/SavegameHot"); }
+    if (caption=="Scenario") { return StringExternal("UI/UMS42/ScenarioHot"); }
+    if (caption=="Sort") { return StringExternal("UI/UMS42/SortHot"); }
+    if (caption=="Verify") { return StringExternal("UI/UMS42/VerifyHot"); }
+    if (caption=="World") { return StringExternal("UI/UMS42/WorldHot"); }
+    if (caption=="Sort ↑") { return StringExternal("UI/UMS42/SortHot")+StringToText(" ↑"); }
+    if (caption=="Sort ↓") { return StringExternal("UI/UMS42/SortHot")+StringToText(" ↓"); }
+    return UMSX_UI(caption);
 }
 int UMSOpRemainder(int a, int b) { return (a % b); }
 int UMSOpShiftLeft(int a, int b) { return (a << b); }
@@ -10111,8 +10218,8 @@ void libA55E0401_gf_GuiControlIO (int lp_id, string lp_key, bool lp_save) {
         lv_k = ((lp_key + "_") + libA55E0401_gf_GuiNum(lv_p));
         if (((lp_save && libA55E0401_gf_GuiHuman(lv_p)) == true)) {
             lv_s = "0 0 0";
-            if ((((lv_t == c_triggerControlTypeButton) || (lv_t == c_triggerControlTypeLabel)) == true)) {
-                UMSX_BankValueSetFromText(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec, ("NameUI" + lv_k), DialogControlGetPropertyAsText(lp_id, c_triggerControlPropertyText, lv_p));
+            if (((((lv_t == c_triggerControlTypeButton) || (lv_t == c_triggerControlTypeLabel)) && DataTableValueExists(true, (((("UMS.ui." + libA55E0401_gf_GuiNum(lp_id)) + ".") + libA55E0401_gf_GuiNum(lv_p)) + "Prop16"))) == true)) {
+                UMSX_BankValueSetFromText(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec, ("NameUI" + lv_k), DataTableGetText(true, (((("UMS.ui." + libA55E0401_gf_GuiNum(lp_id)) + ".") + libA55E0401_gf_GuiNum(lv_p)) + "Prop16")));
             }
 
             if ((lv_t == c_triggerControlTypeEditBox)) {
@@ -10140,8 +10247,8 @@ void libA55E0401_gf_GuiControlIO (int lp_id, string lp_key, bool lp_save) {
                     DialogControlSetPropertyAsBool(lp_id, c_triggerControlPropertyChecked, lv_pg, (libA55E0401_gf_GuiI(lv_s, 4) == 1));
                 }
 
-                if ((((lv_t == c_triggerControlTypeButton) || (lv_t == c_triggerControlTypeLabel)) == true)) {
-                    DialogControlSetPropertyAsText(lp_id, c_triggerControlPropertyText, lv_pg, UMSX_BankValueGetAsText(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec, ("NameUI" + lv_k)));
+                if (((((lv_t == c_triggerControlTypeButton) || (lv_t == c_triggerControlTypeLabel)) && UMSX_BankKeyExists(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec, ("NameUI" + lv_k))) == true)) {
+                    UMSX_DialogControlSetPropertyAsText(lp_id, c_triggerControlPropertyText, lv_pg, UMSX_BankValueGetAsText(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec, ("NameUI" + lv_k)));
                 }
 
                 if ((((lv_t == c_triggerControlTypeEditBox) && UMSX_BankKeyExists(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec, ("edit" + lv_k))) == true)) {
@@ -10346,8 +10453,9 @@ string libA55E0401_gf_GuiRowText (string lp_title, int lp_ok, int lp_total) {
     return (((((lp_title + "    ") + libA55E0401_gf_GuiNum(lp_ok)) + " / ") + libA55E0401_gf_GuiNum(lp_total)) + "<n/>");
 }
 
-void libA55E0401_gf_GuiMeasure (int lp_n) {
+bool libA55E0401_gf_GuiMeasure (int lp_n) {
     // Variable Declarations
+    int lv_owner;
     int lv_expectedHash;
     int lv_actualHash;
     int lv_p;
@@ -10385,6 +10493,19 @@ void libA55E0401_gf_GuiMeasure (int lp_n) {
         lv_expected = ((((((((StringWord(lv_s, 1) + " ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_dest[libA55E0401_gf_GuiI(lv_s, 2)])) + " ") + StringWord(lv_s, 3)) + " ") + StringWord(lv_s, 4)) + " ") + StringWord(lv_s, 8));
         lv_actual = "missing";
         if ((((lv_u != null) && UnitIsValid(lv_u)) == true)) {
+            lv_owner = libA55E0401_gf_GuiI(lv_s, 2);
+            if (((((lv_owner > 0) && UnitIsAlive(lv_u)) && (UnitGetType(lv_u) == StringWord(lv_s, 1))) == true)) {
+                if ((((libA55E0401_gv_ums_dest[lv_owner] > 0) && (UnitGetOwner(lv_u) == 0)) == true)) {
+                    UnitSetOwner(lv_u, libA55E0401_gv_ums_dest[lv_owner], true);
+                }
+
+                if ((((libA55E0401_gv_ums_dest[lv_owner] == 0) || (UnitGetOwner(lv_u) != libA55E0401_gv_ums_dest[lv_owner])) == true)) {
+                    libA55E0401_gv_ums_error = ((((((((("Owner mismatch on " + StringWord(lv_s, 1)) + " #") + libA55E0401_gf_GuiNum(lv_i)) + " slot ") + libA55E0401_gf_GuiNum(lv_owner)) + " mapped to ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_dest[lv_owner])) + " got ") + libA55E0401_gf_GuiNum(UnitGetOwner(lv_u)));
+                    return false;
+                }
+
+            }
+
             libA55E0401_gf_GuiCheckBuffs(lv_u, libA55E0401_gf_GuiNum(lv_i));
             lv_actual = ((((((UnitGetType(lv_u) + " ") + libA55E0401_gf_GuiNum(UnitGetOwner(lv_u))) + " ") + libA55E0401_gf_GuiPos(UnitGetPosition(lv_u))) + " ") + libA55E0401_gf_GuiFix(UnitGetPropertyFixed(lv_u, 0, true)));
         }
@@ -10495,6 +10616,7 @@ void libA55E0401_gf_GuiMeasure (int lp_n) {
     libA55E0401_gv_ums_lastTable = libA55E0401_gv_ums_tableCount;
     libA55E0401_gv_ums_lastSkipped = libA55E0401_gv_ums_tableSkipped;
     libA55E0401_gv_ums_measured = true;
+    return true;
 }
 
 string libA55E0401_gf_GuiComparison () {
@@ -10692,13 +10814,13 @@ void libA55E0401_gf_GuiShowReport (int lp_p, bool lp_details) {
         lv_t = (lv_t + (("<n/>" + libA55E0401_gv_ums_lastRecovery) + ""));
     }
 
-    libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_reportBody, lv_pg, StringToText(lv_s));
-    libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_reportTotals, lv_pg, StringToText(lv_t));
+    libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_reportBody, lv_pg, UMSX_UI(lv_s));
+    libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_reportTotals, lv_pg, UMSX_UI(lv_t));
     if ((lp_details == true)) {
-        libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_reportMore, lv_pg, StringToText("Summary"));
+        libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_reportMore, lv_pg, UMSX_UI("Summary"));
     }
     else {
-        libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_reportMore, lv_pg, StringToText("Details"));
+        libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_reportMore, lv_pg, UMSX_UI("Details"));
     }
     DialogControlSetEnabled(libA55E0401_gv_ums_reportMore, lv_pg, libA55E0401_gv_ums_measured);
     DialogSetVisible(libA55E0401_gv_ums_dialog, lv_pg, false);
@@ -13956,8 +14078,13 @@ void libA55E0401_gf_GuiStep (int lp_percent, string lp_phase) {
         lv_heading = "Mission restored";
     }
 
-    libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_heading, libA55E0401_gv_ums_users, StringToText(lv_heading));
-    libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_status, libA55E0401_gv_ums_users, StringToText(lp_phase));
+    libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_heading, libA55E0401_gv_ums_users, UMSX_UI(lv_heading));
+    if ((lp_percent == 100)) {
+        libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_status, libA55E0401_gv_ums_users, StringToText(lp_phase));
+    }
+    else {
+        libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_status, libA55E0401_gv_ums_users, UMSX_UI(lp_phase));
+    }
     libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_percent, libA55E0401_gv_ums_users, StringToText((libA55E0401_gf_GuiNum(lp_percent) + " %")));
     DialogControlSetSize(libA55E0401_gv_ums_fill, libA55E0401_gv_ums_users, ((960 * lp_percent) / 100), 32);
     if ((lp_percent == 1)) {
@@ -14046,9 +14173,9 @@ void libA55E0401_gf_GuiSelect (int lp_p, int lp_row) {
     int lv_n;
     int lv_q;
     string lv_s;
-    string lv_label;
-    string lv_title;
-    string lv_stats;
+    text lv_label;
+    text lv_title;
+    text lv_stats;
     string lv_shots;
     string lv_version;
     string lv_note;
@@ -14059,43 +14186,44 @@ void libA55E0401_gf_GuiSelect (int lp_p, int lp_row) {
 
     // Implementation
     lv_n = libA55E0401_gf_GuiRow(lp_p, lp_row);
-    lv_label = "NO SELECTION";
-    lv_title = "Select a checkpoint";
-    lv_stats = "";
+    lv_label = UMSX_UI("NO SELECTION");
+    lv_title = UMSX_UI("Select a checkpoint");
+    lv_stats = StringToText("");
     lv_version = "-";
     lv_note = "";
     lv_pg = PlayerGroupSingle(lp_p);
     libA55E0401_gv_ums_selected[lp_p] = lv_n;
     if ((libA55E0401_gv_ums_total == 0)) {
-        lv_title = "No checkpoints saved yet";
+        lv_title = UMSX_UI("No checkpoints saved yet");
     }
 
     if ((lv_n > 0)) {
         lv_q = libA55E0401_gf_GuiPreview(lv_n);
         lv_s = libA55E0401_gf_GuiSection(lv_n);
-        lv_label = ("CHECKPOINT  " + libA55E0401_gf_GuiNum(lv_n));
+        lv_label = (UMSX_UI("Checkpoint") + StringToText(("  " + libA55E0401_gf_GuiNum(lv_n))));
         lv_note = BankValueGetAsString(libA55E0401_gv_ums_banks[lv_q], lv_s, "description");
-        if ((lv_note == "")) {
-            lv_note = "No description";
-        }
-
         lv_version = BankValueGetAsString(libA55E0401_gv_ums_banks[lv_q], lv_s, "version");
-        lv_title = BankValueGetAsString(libA55E0401_gv_ums_banks[lv_q], lv_s, "title");
-        lv_stats = ("Mission time      " + libA55E0401_gf_GuiClock(libA55E0401_gf_GuiNumber(BankValueGetAsString(libA55E0401_gv_ums_banks[lv_q], lv_s, "time"))));
-        lv_stats = (lv_stats + ("<n/>Players      " + BankValueGetAsString(libA55E0401_gv_ums_banks[lv_q], lv_s, "users")));
-        lv_stats = (lv_stats + ("<n/>Objects      " + BankValueGetAsString(libA55E0401_gv_ums_banks[lv_q], lv_s, "count")));
+        lv_title = StringToText(BankValueGetAsString(libA55E0401_gv_ums_banks[lv_q], lv_s, "title"));
+        lv_stats = (UMSX_UI("Mission time") + StringToText(("    " + libA55E0401_gf_GuiClock(libA55E0401_gf_GuiNumber(BankValueGetAsString(libA55E0401_gv_ums_banks[lv_q], lv_s, "time"))))));
+        lv_stats = (lv_stats + ((StringToText("<n/>") + UMSX_UI("Players")) + StringToText(("    " + BankValueGetAsString(libA55E0401_gv_ums_banks[lv_q], lv_s, "users")))));
+        lv_stats = (lv_stats + ((StringToText("<n/>") + UMSX_UI("Objects")) + StringToText(("    " + BankValueGetAsString(libA55E0401_gv_ums_banks[lv_q], lv_s, "count")))));
         if ((BankKeyExists(libA55E0401_gv_ums_banks[lv_q], lv_s, "flights") == true)) {
             lv_shots = BankValueGetAsString(libA55E0401_gv_ums_banks[lv_q], lv_s, "flights");
-            lv_stats = (lv_stats + ("<n/>Missiles in flight      " + lv_shots));
+            lv_stats = (lv_stats + ((StringToText("<n/>") + UMSX_UI("Missiles in flight")) + StringToText(("    " + lv_shots))));
         }
 
     }
 
-    libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_note, lv_pg, StringToText(lv_note));
+    if ((((lv_n > 0) && (lv_note == "")) == true)) {
+        libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_note, lv_pg, UMSX_UI("No description"));
+    }
+    else {
+        libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_note, lv_pg, StringToText(lv_note));
+    }
     libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_versionLabel, lv_pg, StringToText(lv_version));
-    libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_stageName, lv_pg, StringToText(lv_title));
-    libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_stats, lv_pg, StringToText(lv_stats));
-    libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_detail, lv_pg, StringToText(lv_label));
+    libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_stageName, lv_pg, lv_title);
+    libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_stats, lv_pg, lv_stats);
+    libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_detail, lv_pg, lv_label);
     DialogControlSetEnabled(libA55E0401_gv_ums_load, lv_pg, ((lv_n > 0) && ((libA55E0401_gv_ums_browsing[lp_p] || (libA55E0401_gv_ums_mode != 0)) || (lp_p == libA55E0401_gv_ums_lead))));
 }
 
@@ -14133,15 +14261,15 @@ void libA55E0401_gf_GuiDraw (int lp_p) {
     libA55E0401_gv_ums_confirmClear[lp_p] = false;
     libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_clearButton, lv_pg, UMSX_ButtonLabel("Clear bank"));
     DialogControlSetVisible(libA55E0401_gv_ums_clearButton, lv_pg, (libA55E0401_gv_ums_browsing[lp_p] && (libA55E0401_gv_ums_broken == false)));
-    DialogControlSetPropertyAsText(libA55E0401_gv_ums_clearButton, c_triggerControlPropertyTooltip, lv_pg, StringToText("Remove your checkpoints for this map. Other players keep their copies."));
-    libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_label, lv_pg, StringToText(((libA55E0401_gv_ums_title + "     /     Checkpoints: ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_total))));
+    DialogControlSetPropertyAsText(libA55E0401_gv_ums_clearButton, c_triggerControlPropertyTooltip, lv_pg, UMSX_UI("Remove your checkpoints for this map. Other players keep their copies."));
+    libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_label, lv_pg, ((StringToText((libA55E0401_gv_ums_title + "     /     ")) + UMSX_UI("Checkpoints")) + StringToText(("  " + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_total)))));
     if ((libA55E0401_gv_ums_ascending[lp_p] == true)) {
         libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_sort, lv_pg, UMSX_ButtonLabel("Sort ↑"));
-        DialogControlSetPropertyAsText(libA55E0401_gv_ums_sort, c_triggerControlPropertyTooltip, lv_pg, StringToText("Stage number: low to high"));
+        DialogControlSetPropertyAsText(libA55E0401_gv_ums_sort, c_triggerControlPropertyTooltip, lv_pg, UMSX_UI("Stage number: low to high"));
     }
     else {
         libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_sort, lv_pg, UMSX_ButtonLabel("Sort ↓"));
-        DialogControlSetPropertyAsText(libA55E0401_gv_ums_sort, c_triggerControlPropertyTooltip, lv_pg, StringToText("Stage number: high to low"));
+        DialogControlSetPropertyAsText(libA55E0401_gv_ums_sort, c_triggerControlPropertyTooltip, lv_pg, UMSX_UI("Stage number: high to low"));
     }
     DialogControlRemoveAllItems(libA55E0401_gv_ums_list, lv_pg);
     while ((lv_i <= libA55E0401_gv_ums_total)) {
@@ -14504,7 +14632,10 @@ bool libA55E0401_gf_GuiRebuild () {
 
     libA55E0401_gv_ums_flightWindow = false;
     libA55E0401_gf_GuiStep(95, "Verifying restored objects");
-    libA55E0401_gf_GuiMeasure(lv_count);
+    if (((libA55E0401_gf_GuiMeasure(lv_count) == false) == true)) {
+        return false;
+    }
+
     libA55E0401_gv_ums_integrity = true;
     return true;
 }
@@ -14639,6 +14770,10 @@ void libA55E0401_gf_GuiApply () {
             libA55E0401_gv_ums_lastRecovery = "Restore and recovery failed. Select another checkpoint.";
         }
 
+        if ((libA55E0401_gv_ums_error != "")) {
+            libA55E0401_gv_ums_lastRecovery = ((libA55E0401_gv_ums_error + ". ") + libA55E0401_gv_ums_lastRecovery);
+        }
+
         libA55E0401_gf_GuiFail(libA55E0401_gv_ums_lastRecovery);
         if (((lv_rescued == false) == true)) {
             libA55E0401_gf_GuiShowLoadMenu(true, false);
@@ -14720,7 +14855,7 @@ void libA55E0401_gf_GuiVote (int lp_p, bool lp_yes) {
     }
     DialogControlSetEnabled(libA55E0401_gv_ums_accept, PlayerGroupSingle(lp_p), false);
     DialogControlSetEnabled(libA55E0401_gv_ums_decline, PlayerGroupSingle(lp_p), false);
-    libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_tally, libA55E0401_gv_ums_users, StringToText(((((("Yes   " + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_yes)) + "       No   ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_no)) + "       Required   ") + libA55E0401_gf_GuiNum(lv_needed))));
+    libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_tally, libA55E0401_gv_ums_users, (((((UMSX_UI("Yes") + StringToText(((" " + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_yes)) + "     "))) + UMSX_UI("No")) + StringToText(((" " + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_no)) + "     "))) + UMSX_UI("Required")) + StringToText((" " + libA55E0401_gf_GuiNum(lv_needed)))));
     if ((libA55E0401_gv_ums_yes >= lv_needed)) {
         libA55E0401_gf_GuiDecide(true);
     }
@@ -14751,7 +14886,7 @@ void libA55E0401_gf_GuiRequest (int lp_stage, bool lp_fromMenu, int lp_proposer)
     // Implementation
     lv_approved = libA55E0401_gv_ums_approvedSnapshot;
     lv_p = 1;
-    lv_question = StringToText("Exit the mission?");
+    lv_question = UMSX_UI("Exit the mission?");
     lv_confirm = false;
     libA55E0401_gv_ums_approvedSnapshot = "";
     if (((((libA55E0401_gf_GuiIsOpen() == false) || libA55E0401_gv_ums_busy) || libA55E0401_gv_ums_pending) == true)) {
@@ -14827,9 +14962,9 @@ void libA55E0401_gf_GuiRequest (int lp_stage, bool lp_fromMenu, int lp_proposer)
         DialogControlSetEnabled(libA55E0401_gv_ums_decline, PlayerGroupSingle(lv_p), ((libA55E0401_gv_ums_mode != 0) || (lv_p == libA55E0401_gv_ums_lead)));
         lv_p = (lv_p + 1);
     }
-    libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_voteHeading, libA55E0401_gv_ums_users, StringToText("Team decision"));
-    libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_voteHint, libA55E0401_gv_ums_users, StringToText("Review the mission request before accepting."));
-    libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_tally, libA55E0401_gv_ums_users, StringToText("Waiting for votes"));
+    libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_voteHeading, libA55E0401_gv_ums_users, UMSX_UI("Team decision"));
+    libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_voteHint, libA55E0401_gv_ums_users, UMSX_UI("Review the mission request before accepting."));
+    libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_tally, libA55E0401_gv_ums_users, UMSX_UI("Waiting for votes"));
     libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_question, libA55E0401_gv_ums_users, lv_question);
     DialogSetVisible(libA55E0401_gv_ums_dialog, libA55E0401_gv_ums_users, false);
     libA55E0401_gf_GuiFadeIn();
@@ -14964,14 +15099,14 @@ bool libA55E0401_gf_GuiConsent (int lp_owner, int lp_stage, string lp_name) {
     libA55E0401_gv_ums_ballot = true;
     libA55E0401_gv_ums_yes = 0;
     libA55E0401_gv_ums_no = 0;
-    lv_question = (PlayerName(lp_owner) + StringToText(" requests a team checkpoint."));
+    lv_question = ((PlayerName(lp_owner) + StringToText(" ")) + UMSX_UI("requests a team checkpoint."));
     if ((lp_stage > 0)) {
-        lv_question = (PlayerName(lp_owner) + StringToText(((" wants to return to checkpoint " + libA55E0401_gf_GuiNum(lp_stage)) + ".")));
+        lv_question = (((PlayerName(lp_owner) + StringToText(" ")) + UMSX_UI("wants to return to checkpoint")) + StringToText((" " + libA55E0401_gf_GuiNum(lp_stage))));
     }
 
-    libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_voteHeading, libA55E0401_gv_ums_users, StringToText(lv_action));
+    libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_voteHeading, libA55E0401_gv_ums_users, UMSX_UI(lv_action));
     libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_question, libA55E0401_gv_ums_users, (lv_question + StringToText(("<n/>" + lp_name))));
-    libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_voteHint, libA55E0401_gv_ums_users, StringToText(lv_hint));
+    libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_voteHint, libA55E0401_gv_ums_users, UMSX_UI(lv_hint));
     lv_p = 1;
     while ((lv_p < c_maxPlayers)) {
         libA55E0401_gv_ums_votes[lv_p] = 0;
@@ -14987,7 +15122,7 @@ bool libA55E0401_gf_GuiConsent (int lp_owner, int lp_stage, string lp_name) {
     DialogControlSetEnabled(libA55E0401_gv_ums_accept, PlayerGroupSingle(lp_owner), false);
     DialogControlSetEnabled(libA55E0401_gv_ums_decline, PlayerGroupSingle(lp_owner), false);
     while (((((((lv_tick < 120) && libA55E0401_gv_ums_ballot) && (lv_ticket == libA55E0401_gv_ums_requestSerial)) && (libA55E0401_gv_ums_yes < lv_total)) && (libA55E0401_gv_ums_no == 0)) == true)) {
-        libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_tally, libA55E0401_gv_ums_users, StringToText((((((("Approved  " + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_yes)) + " / ") + libA55E0401_gf_GuiNum(lv_total)) + "     •     All required     •     ") + libA55E0401_gf_GuiNum((30 - (lv_tick / 4)))) + " s")));
+        libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_tally, libA55E0401_gv_ums_users, (((UMSX_UI("Approved") + StringToText((((("  " + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_yes)) + " / ") + libA55E0401_gf_GuiNum(lv_total)) + " • "))) + UMSX_UI("All required")) + StringToText(((" • " + libA55E0401_gf_GuiNum((30 - (lv_tick / 4)))) + " s"))));
         Wait(0.25, c_timeReal);
         lv_tick = (lv_tick + 1);
     }
@@ -14998,12 +15133,12 @@ bool libA55E0401_gf_GuiConsent (int lp_owner, int lp_stage, string lp_name) {
     libA55E0401_gv_ums_ballot = false;
     DialogSetVisible(libA55E0401_gv_ums_prompt, PlayerGroupAll(), false);
     if ((libA55E0401_gv_ums_no > 0)) {
-        libA55E0401_gf_GuiMsg(StringToText((lv_action + " cancelled. A player declined.")));
+        libA55E0401_gf_GuiMsg(((UMSX_UI(lv_action) + StringToText(" — ")) + UMSX_UI("A player declined.")));
         return false;
     }
 
     if ((libA55E0401_gv_ums_yes < lv_total)) {
-        libA55E0401_gf_GuiMsg(StringToText((lv_action + " cancelled. Voting timed out.")));
+        libA55E0401_gf_GuiMsg(((UMSX_UI(lv_action) + StringToText(" — ")) + UMSX_UI("Voting timed out.")));
         return false;
     }
 
@@ -15103,7 +15238,7 @@ bool libA55E0401_gf_GuiOnClick (bool lp_testConds, bool lp_runActions) {
         if (((libA55E0401_gv_ums_confirmClear[lv_p] == false) == true)) {
             libA55E0401_gv_ums_confirmClear[lv_p] = true;
             libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_clearButton, PlayerGroupSingle(lv_p), UMSX_ButtonLabel("Delete saves?"));
-            libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_note, PlayerGroupSingle(lv_p), StringToText("Click Delete saves to erase your copies for this map. Cancel to keep them."));
+            libA55E0401_gf_GuiCaption(libA55E0401_gv_ums_note, PlayerGroupSingle(lv_p), UMSX_UI("Click Delete saves to erase your copies for this map. Cancel to keep them."));
             return true;
         }
 

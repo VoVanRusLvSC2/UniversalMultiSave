@@ -200,8 +200,9 @@ void ums_step(int percent,string phase) {
     }
     if (percent==100 && ums_saving) { heading="Checkpoint saved"; }
     if (percent==100 && ums_loading) { heading="Mission restored"; }
-    ums_caption(ums_heading,ums_users,StringToText(heading));
-    ums_caption(ums_status,ums_users,StringToText(phase));
+    ums_caption(ums_heading,ums_users,UMSX_UI(heading));
+    if (percent==100) { ums_caption(ums_status,ums_users,StringToText(phase)); }
+    else { ums_caption(ums_status,ums_users,UMSX_UI(phase)); }
     ums_caption(ums_percent,ums_users,StringToText(ums_num(percent)+" %"));
     DialogControlSetSize(ums_fill,ums_users,960*percent/100,32);
     if (percent==1) { Wait(0.20,c_timeReal); }
@@ -250,36 +251,36 @@ void ums_select(int p,int row) {
     int n=ums_row(p,row);
     int q;
     string s;
-    string label="NO SELECTION";
-    string title="Select a checkpoint";
-    string stats="";
+    text label=UMSX_UI("NO SELECTION");
+    text title=UMSX_UI("Select a checkpoint");
+    text stats=StringToText("");
     string shots;
     string version="-";
     string note="";
     playergroup pg=PlayerGroupSingle(p);
     ums_selected[p]=n;
-    if (ums_total==0) { title="No checkpoints saved yet"; }
+    if (ums_total==0) { title=UMSX_UI("No checkpoints saved yet"); }
     if (n>0) {
         q=ums_preview(n);
         s=ums_section(n);
-        label="CHECKPOINT  "+ums_num(n);
+        label=UMSX_UI("Checkpoint")+StringToText("  "+ums_num(n));
         note=BankValueGetAsString(ums_banks[q],s,"description");
-        if (note=="") { note="No description"; }
         version=BankValueGetAsString(ums_banks[q],s,"version");
-        title=BankValueGetAsString(ums_banks[q],s,"title");
-        stats="Mission time      "+ums_clock(ums_number(BankValueGetAsString(ums_banks[q],s,"time")));
-        stats+="<n/>Players      "+BankValueGetAsString(ums_banks[q],s,"users");
-        stats+="<n/>Objects      "+BankValueGetAsString(ums_banks[q],s,"count");
+        title=StringToText(BankValueGetAsString(ums_banks[q],s,"title"));
+        stats=UMSX_UI("Mission time")+StringToText("    "+ums_clock(ums_number(BankValueGetAsString(ums_banks[q],s,"time"))));
+        stats+=StringToText("<n/>")+UMSX_UI("Players")+StringToText("    "+BankValueGetAsString(ums_banks[q],s,"users"));
+        stats+=StringToText("<n/>")+UMSX_UI("Objects")+StringToText("    "+BankValueGetAsString(ums_banks[q],s,"count"));
         if (BankKeyExists(ums_banks[q],s,"flights")) {
             shots=BankValueGetAsString(ums_banks[q],s,"flights");
-            stats+="<n/>Missiles in flight      "+shots;
+            stats+=StringToText("<n/>")+UMSX_UI("Missiles in flight")+StringToText("    "+shots);
         }
     }
-    ums_caption(ums_note,pg,StringToText(note));
+    if (n>0 && note=="") { ums_caption(ums_note,pg,UMSX_UI("No description")); }
+    else { ums_caption(ums_note,pg,StringToText(note)); }
     ums_caption(ums_versionLabel,pg,StringToText(version));
-    ums_caption(ums_stageName,pg,StringToText(title));
-    ums_caption(ums_stats,pg,StringToText(stats));
-    ums_caption(ums_detail,pg,StringToText(label));
+    ums_caption(ums_stageName,pg,title);
+    ums_caption(ums_stats,pg,stats);
+    ums_caption(ums_detail,pg,label);
     DialogControlSetEnabled(ums_load,pg,n>0 && (ums_browsing[p] || ums_mode!=0 || p==ums_lead));
 }
 // Seed the native control before reading EditText. An empty, untouched box has no property 21.
@@ -299,10 +300,10 @@ void ums_draw(int p) {
     ums_confirmClear[p]=false;
     ums_caption(ums_clearButton,pg,UMSX_ButtonLabel("Clear bank"));
     DialogControlSetVisible(ums_clearButton,pg,ums_browsing[p] && !ums_broken);
-    DialogControlSetPropertyAsText(ums_clearButton,c_triggerControlPropertyTooltip,pg,StringToText("Remove your checkpoints for this map. Other players keep their copies."));
-    ums_caption(ums_label,pg,StringToText(ums_title+"     /     Checkpoints: "+ums_num(ums_total)));
-    if (ums_ascending[p]) { ums_caption(ums_sort,pg,UMSX_ButtonLabel("Sort ↑")); DialogControlSetPropertyAsText(ums_sort,c_triggerControlPropertyTooltip,pg,StringToText("Stage number: low to high")); }
-    else { ums_caption(ums_sort,pg,UMSX_ButtonLabel("Sort ↓")); DialogControlSetPropertyAsText(ums_sort,c_triggerControlPropertyTooltip,pg,StringToText("Stage number: high to low")); }
+    DialogControlSetPropertyAsText(ums_clearButton,c_triggerControlPropertyTooltip,pg,UMSX_UI("Remove your checkpoints for this map. Other players keep their copies."));
+    ums_caption(ums_label,pg,StringToText(ums_title+"     /     ")+UMSX_UI("Checkpoints")+StringToText("  "+ums_num(ums_total)));
+    if (ums_ascending[p]) { ums_caption(ums_sort,pg,UMSX_ButtonLabel("Sort ↑")); DialogControlSetPropertyAsText(ums_sort,c_triggerControlPropertyTooltip,pg,UMSX_UI("Stage number: low to high")); }
+    else { ums_caption(ums_sort,pg,UMSX_ButtonLabel("Sort ↓")); DialogControlSetPropertyAsText(ums_sort,c_triggerControlPropertyTooltip,pg,UMSX_UI("Stage number: high to low")); }
     DialogControlRemoveAllItems(ums_list,pg);
     while (i<=ums_total) {
         n=ums_row(p,i);
@@ -576,7 +577,7 @@ bool ums_rebuild() {
     }
     ums_flightWindow=false;
     ums_step(95,"Verifying restored objects");
-    ums_measure(count);
+    if (!ums_measure(count)) { return false; }
     ums_integrity=true;
     return true;
 }
@@ -669,6 +670,7 @@ void ums_apply() {
         ums_broken=!rescued;
         ums_lastRecovery="Restore failed. Previous world recovered.";
         if (!rescued) { ums_lastRecovery="Restore and recovery failed. Select another checkpoint."; }
+        if (ums_error!="") { ums_lastRecovery=ums_error+". "+ums_lastRecovery; }
         ums_fail(ums_lastRecovery);
         if (!rescued) { UMS_ShowLoadMenu(true,false); }
         return;
@@ -706,7 +708,7 @@ void ums_vote(int p,bool yes) {
     if (yes) { ums_yes+=1; } else { ums_no+=1; }
     DialogControlSetEnabled(ums_accept,PlayerGroupSingle(p),false);
     DialogControlSetEnabled(ums_decline,PlayerGroupSingle(p),false);
-    ums_caption(ums_tally,ums_users,StringToText("Yes   "+ums_num(ums_yes)+"       No   "+ums_num(ums_no)+"       Required   "+ums_num(needed)));
+    ums_caption(ums_tally,ums_users,UMSX_UI("Yes")+StringToText(" "+ums_num(ums_yes)+"     ")+UMSX_UI("No")+StringToText(" "+ums_num(ums_no)+"     ")+UMSX_UI("Required")+StringToText(" "+ums_num(needed)));
     if (ums_yes>=needed) { ums_decide(true); }
     else if (ums_no>total-needed) { ums_decide(false); }
 }
@@ -717,7 +719,7 @@ string ums_snapshotId() {
 void ums_request(int stage,bool fromMenu,int proposer) {
     string approved=ums_approvedSnapshot;
     int p=1;
-    text question=StringToText("Exit the mission?");
+    text question=UMSX_UI("Exit the mission?");
     bool confirm=false;
     ums_approvedSnapshot="";
     if (!UMS_IsOpen() || ums_busy || ums_pending) { return; }
@@ -761,9 +763,9 @@ void ums_request(int stage,bool fromMenu,int proposer) {
         DialogControlSetEnabled(ums_decline,PlayerGroupSingle(p),ums_mode!=0 || p==ums_lead);
         p+=1;
     }
-    ums_caption(ums_voteHeading,ums_users,StringToText("Team decision"));
-    ums_caption(ums_voteHint,ums_users,StringToText("Review the mission request before accepting."));
-    ums_caption(ums_tally,ums_users,StringToText("Waiting for votes"));
+    ums_caption(ums_voteHeading,ums_users,UMSX_UI("Team decision"));
+    ums_caption(ums_voteHint,ums_users,UMSX_UI("Review the mission request before accepting."));
+    ums_caption(ums_tally,ums_users,UMSX_UI("Waiting for votes"));
     ums_caption(ums_question,ums_users,question);
     DialogSetVisible(ums_dialog,ums_users,false);
     ums_fadeIn();
@@ -844,11 +846,11 @@ bool ums_consent(int owner,int stage,string name) {
     ums_ballot=true;
     ums_yes=0;
     ums_no=0;
-    question=PlayerName(owner)+StringToText(" requests a team checkpoint.");
-    if (stage>0) { question=PlayerName(owner)+StringToText(" wants to return to checkpoint "+ums_num(stage)+"."); }
-    ums_caption(ums_voteHeading,ums_users,StringToText(action));
+    question=PlayerName(owner)+StringToText(" ")+UMSX_UI("requests a team checkpoint.");
+    if (stage>0) { question=PlayerName(owner)+StringToText(" ")+UMSX_UI("wants to return to checkpoint")+StringToText(" "+ums_num(stage)); }
+    ums_caption(ums_voteHeading,ums_users,UMSX_UI(action));
     ums_caption(ums_question,ums_users,question+StringToText("<n/>"+name));
-    ums_caption(ums_voteHint,ums_users,StringToText(hint));
+    ums_caption(ums_voteHint,ums_users,UMSX_UI(hint));
     p=1;
     while (p<c_maxPlayers) {
         ums_votes[p]=0;
@@ -863,15 +865,15 @@ bool ums_consent(int owner,int stage,string name) {
     DialogControlSetEnabled(ums_accept,PlayerGroupSingle(owner),false);
     DialogControlSetEnabled(ums_decline,PlayerGroupSingle(owner),false);
     while (tick<120 && ums_ballot && ticket==ums_requestSerial && ums_yes<total && ums_no==0) {
-        ums_caption(ums_tally,ums_users,StringToText("Approved  "+ums_num(ums_yes)+" / "+ums_num(total)+"     •     All required     •     "+ums_num(30-tick/4)+" s"));
+        ums_caption(ums_tally,ums_users,UMSX_UI("Approved")+StringToText("  "+ums_num(ums_yes)+" / "+ums_num(total)+" • ")+UMSX_UI("All required")+StringToText(" • "+ums_num(30-tick/4)+" s"));
         Wait(0.25,c_timeReal);
         tick+=1;
     }
     if (!ums_ballot || ticket!=ums_requestSerial) { return false; }
     ums_ballot=false;
     DialogSetVisible(ums_prompt,PlayerGroupAll(),false);
-    if (ums_no>0) { ums_msg(StringToText(action+" cancelled. A player declined.")); return false; }
-    if (ums_yes<total) { ums_msg(StringToText(action+" cancelled. Voting timed out.")); return false; }
+    if (ums_no>0) { ums_msg(UMSX_UI(action)+StringToText(" — ")+UMSX_UI("A player declined.")); return false; }
+    if (ums_yes<total) { ums_msg(UMSX_UI(action)+StringToText(" — ")+UMSX_UI("Voting timed out.")); return false; }
     p=1;
     while (p<c_maxPlayers) {
         if (ums_human(p)!=PlayerGroupHasPlayer(ums_users,p) || (ums_human(p) && ums_votes[p]!=1)) { return false; }
@@ -911,7 +913,7 @@ bool ums_onClick(bool testConds,bool runActions) {
         if (!ums_confirmClear[p]) {
             ums_confirmClear[p]=true;
             ums_caption(ums_clearButton,PlayerGroupSingle(p),UMSX_ButtonLabel("Delete saves?"));
-            ums_caption(ums_note,PlayerGroupSingle(p),StringToText("Click Delete saves to erase your copies for this map. Cancel to keep them."));
+            ums_caption(ums_note,PlayerGroupSingle(p),UMSX_UI("Click Delete saves to erase your copies for this map. Cancel to keep them."));
             return true;
         }
         ums_confirmClear[p]=false;

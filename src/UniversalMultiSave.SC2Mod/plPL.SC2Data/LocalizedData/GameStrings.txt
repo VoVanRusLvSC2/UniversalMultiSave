@@ -1,0 +1,95 @@
+DocInfo/Name=Universal Multi Save
+DocInfo/DescShort=Zapisy
+UI/UMS42/Checkpoints=Zapisy
+UI/UMS42/Sort=Sortuj
+UI/UMS42/SortHot=<c val="FFFFFF">S</c>ortuj
+UI/UMS42/Newsavename132characters=Nazwa • 1–32 znaki
+UI/UMS42/Clearbank=Usuń wszystkie
+UI/UMS42/ClearbankHot=<c val="FFFFFF">U</c>suń wszystkie
+UI/UMS42/Savegame=Zapisz
+UI/UMS42/SavegameHot=<c val="FFFFFF">Z</c>apisz
+UI/UMS42/Loadgame=Wczytaj
+UI/UMS42/Restorereport=Raport
+UI/UMS42/RestorereportHot=<c val="FFFFFF">R</c>aport
+UI/UMS42/Exitmission=Wyjdź
+UI/UMS42/ExitmissionHot=<c val="FFFFFF">W</c>yjdź
+UI/UMS42/Teamdecision=Głosowanie
+UI/UMS42/Accept=Akceptuj
+UI/UMS42/AcceptHot=<c val="FFFFFF">A</c>kceptuj
+UI/UMS42/Decline=Odrzuć
+UI/UMS42/DeclineHot=<c val="FFFFFF">O</c>drzuć
+UI/UMS42/Restoringmission=Wczytywanie misji
+UI/UMS42/ForbugreportsonlyNochangestothegame=Tylko do zgłaszania błędów. Bez zmian w grze.
+UI/UMS42/World=Świat
+UI/UMS42/WorldHot=<c val="FFFFFF">Ś</c>wiat
+UI/UMS42/Scenario=Scenariusz
+UI/UMS42/ScenarioHot=<c val="FFFFFF">S</c>cenariusz
+UI/UMS42/Log=Dziennik
+UI/UMS42/LogHot=<c val="FFFFFF">D</c>ziennik
+UI/UMS42/Verify=Sprawdź
+UI/UMS42/VerifyHot=<c val="FFFFFF">S</c>prawdź
+UI/UMS42/Details=Szczegóły
+UI/UMS42/DetailsHot=<c val="FFFFFF">S</c>zczegóły
+UI/UMS42/Close=Zamknij
+UI/UMS42/CloseHot=<c val="FFFFFF">Z</c>amknij
+UI/UMS42/Summary=Podsumowanie
+UI/UMS42/Leaderonly=Tylko lider
+UI/UMS42/LeaderonlyHot=<c val="FFFFFF">T</c>ylko lider
+UI/UMS42/Disabled=Wyłączono
+UI/UMS42/DisabledHot=<c val="FFFFFF">W</c>yłączono
+UI/UMS42/CustomSaveSettings=Zapisy UMS
+UI/UMS42/CustomSaveSettingsHot=<c val="FFFFFF">Z</c>apisy UMS
+UI/UMS42/Deletesaves=Usunąć zapisy?
+UI/UMS42/DeletesavesHot=<c val="FFFFFF">U</c>sunąć zapisy?
+UI/UMS42/NOSELECTION=Brak wyboru
+UI/UMS42/Selectacheckpoint=Wybierz zapis
+UI/UMS42/Nocheckpointssavedyet=Brak zapisów
+UI/UMS42/Nodescription=Brak opisu
+UI/UMS42/Checkpoint=Zapis
+UI/UMS42/Missiontime=Czas misji
+UI/UMS42/Players=Gracze
+UI/UMS42/Objects=Obiekty
+UI/UMS42/Missilesinflight=Pociski
+UI/UMS42/Savingcheckpoint=Zapisywanie gry
+UI/UMS42/Checkingcheckpoint=Sprawdzanie zapisu
+UI/UMS42/Checkpointsaved=Zapisano grę
+UI/UMS42/Missionrestored=Wczytano misję
+UI/UMS42/Preparingcheckpoint=Przygotowanie zapisu
+UI/UMS42/Preparingrecoverysnapshot=Tworzenie kopii zapasowej
+UI/UMS42/Writingplayerbanks=Zapisywanie danych
+UI/UMS42/Savingobjects=Zapisywanie obiektów
+UI/UMS42/Capturingplayers=Dane graczy
+UI/UMS42/Checkingteam=Sprawdzanie drużyny
+UI/UMS42/Restoringplayersandobjects=Gracze i obiekty
+UI/UMS42/Restoringscenariodata=Wczytywanie scenariusza
+UI/UMS42/Restoringvisionandcamera=Widoczność i kamera
+UI/UMS42/Restoringtriggers=Wyzwalacze
+UI/UMS42/Restoringprojectiles=Pociski
+UI/UMS42/Timersandobjectives=Czas i cele
+UI/UMS42/Productionandresearch=Produkcja i badania
+UI/UMS42/Verifyingrestoredobjects=Sprawdzanie obiektów
+UI/UMS42/Returningtopreviousworld=Powrót do poprzedniego stanu
+UI/UMS42/Waitingforvotes=Oczekiwanie na głosy
+UI/UMS42/Approved=Za
+UI/UMS42/Allrequired=Wymagana jednomyślność
+UI/UMS42/Themissionkeepsrunninguntileveryoneagrees=Misja trwa, dopóki wszyscy się nie zgodzą.
+UI/UMS42/Loadingreplacescurrentprogressforeveryone=Wczytanie zastąpi postępy wszystkich graczy.
+UI/UMS42/requestsateamcheckpoint=chce zapisać grę.
+UI/UMS42/wantstoreturntocheckpoint=chce wczytać zapis
+UI/UMS42/Exitthemission=Opuścić misję?
+UI/UMS42/Reviewthemissionrequestbeforeaccepting=Sprawdź prośbę przed akceptacją.
+UI/UMS42/RemoveyourcheckpointsforthismapOtherplayerskeeptheircopies=Usuń tylko swoje zapisy tej mapy.
+UI/UMS42/ClickDeletesavestoeraseyourcopiesforthismapCanceltokeepthem=Potwierdź lub anuluj usunięcie.
+UI/UMS42/Stagenumberlowtohigh=Rosnąco
+UI/UMS42/Stagenumberhightolow=Malejąco
+UI/UMS42/NocompletedrestoreyetnnChooseacheckpointthenopenthisreportaf=Wczytaj zapis i otwórz raport.
+UI/UMS42/Onlythelastcompletedrestoreismeasured=Tylko ostatnie wczytanie.
+UI/UMS42/Restoringstatsandorders=Statystyki i rozkazy
+UI/UMS42/Passengersandinventory=Pasażerowie i ekwipunek
+UI/UMS42/Decorationsandlighting=Dekoracje i oświetlenie
+UI/UMS42/Restoringsequences=Sekwencje
+UI/UMS42/Aplayerdeclined=Gracz odmówił.
+UI/UMS42/Votingtimedout=Czas głosowania minął.
+UI/UMS42/Yes=Tak
+UI/UMS42/No=Nie
+UI/UMS42/Required=Wymagane

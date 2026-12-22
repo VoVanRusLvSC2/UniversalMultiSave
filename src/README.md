@@ -1,6 +1,8 @@
-# Universal Multi Save 0.41
+# Universal Multi Save 0.42
 
-Rebuild from the editable project for 0.41. Each player preloads A and B
+Source builds require `python -m pip install quickjs-ng==0.18.0.2` for the bundled Recovery AST. Windows packages include this runtime.
+
+Rebuild from the editable project for 0.42. Each player preloads A and B
 and 31 optional parts per side. Keep all files with the same prefix
 together. The primary file stores the manifest and commit marker.
 A large snapshot can use up to 32 files per side. Physical storage
@@ -164,7 +166,7 @@ The prepared map writes its own checkpoint data. It leaves external bank files a
 
 ## 12. Test
 UMS 0.34 restores playable bounds, individual pauses and the mission clock.
-UMS 0.41 reads format 11 only. Keep the earlier files as backups.
+UMS 0.42 reads format 11 only. Keep the earlier files as backups.
 Expanded selects Extended. Use UMS_SetRestoreMode(0) after binding for Safe.
 Use Verify to compare buildings, abilities, behaviors, orders and timers.
 Details counts saved string characters, excluding XML and localized text.

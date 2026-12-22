@@ -255,6 +255,34 @@ for kind, factory, use in [("unitgroup","UnitGroupEmpty","UnitGroupRemoveAll"),
     """,7)
     assert n==1 and widths[kind]==1 and factory not in worker
     assert "lv_team=uwEntry7;" in worker and f"lv_team=uwData{kind}1[uwSlot];" in worker
+from scenario_bind import wait_worker
+for tail,expected in [
+    ("lv_pod=Next(); Use(lv_pod);", "null"),
+    ("if (flag) { lv_pod=Next(); } Use(lv_pod);", "lv_pod"),
+    ("while (flag) { Use(lv_pod); Wait(1,c_timeGame); continue; }", "lv_pod"),
+]:
+    worker,n,_=wait_worker("gt_Drop", """
+    unit lv_pod;
+    // Actions
+    if (!runActions) { return true; }
+    lv_pod=Next();
+    Wait(4,c_timeGame);
+    UnitKill(lv_pod);
+    Wait(15,c_timeGame);
+    """+tail+" return true;",7)
+    values=[line.strip() for line in worker.splitlines() if "uwDataunit1[uwSlot]=" in line]
+    assert values == ["uwDataunit1[uwSlot]=lv_pod;"] + [f"uwDataunit1[uwSlot]={expected};"]*(n-1)
+    if expected=="null":
+        from ums_scenario.compiler.frames import frame_io, prior_workers, wait_schema
+        frames={7:("gt_Drop",worker,n,dict(unit=1))}
+        old_worker=worker.replace("uwDataunit1[uwSlot]=null;", "uwDataunit1[uwSlot]=lv_pod;")
+        old_frames={7:("gt_Drop",old_worker,n,dict(unit=1))}
+        assert prior_workers(frames)==old_frames
+        emitted=frame_io(frames,0)
+        assert f'UMS_SaveString("UW18Schema","{wait_schema(frames,False)}")' in emitted
+        assert f'UMS_LoadString("UW18Schema")!="{wait_schema(old_frames,False)}"' in emitted
+        unrelated={7:("gt_Drop",old_worker+"Credit();",n,dict(unit=1))}
+        assert wait_schema(unrelated,False) not in emitted
 large={'gf_Large':('void','','    Wait(2.0, c_timeGame);\n' * 6000)}
 try: flatten_calls('// Actions\n    gf_Large();',large)
 except ValueError as e: assert 'exceeds' in str(e)
@@ -463,7 +491,9 @@ print("PASS unsafe waits refuse capture without replay")
 import xml.etree.ElementTree as ET
 
 from scenario_bind import player_slots
-from setup_ums import default_id, prepare
+from setup_ums import default_id, prepare as pack_game
+from functools import partial
+prepare=partial(pack_game,packed=False)
 
 with TemporaryDirectory() as work:
     src=Path(work)/'Пробная карта.SC2Map'
@@ -496,6 +526,22 @@ with TemporaryDirectory() as work:
     import zipfile
     def map_bytes(folder):
         return {p.relative_to(folder).as_posix():p.read_bytes() for p in folder.rglob("*") if p.is_file()}
+    if __import__("sys").platform=="win32":
+        from setup_ums import stage_map
+        packed=pack_game(src)
+        assert packed.is_file() and packed.read_bytes()[:4]==b"MPQ\x1a"
+        extracted=Path(work)/"roundtrip"
+        stage_map(packed,extracted)
+        assert map_bytes(extracted)==map_bytes(first)
+        repacked=pack_game(first/"ComponentList.SC2Components")
+        assert repacked.is_file() and first.is_dir()
+        from ums_scenario.outputs import recovery
+        assert recovery(repacked).read_bytes()==undo_path(first).read_bytes()
+        assert not undo_path(repacked).exists() and not undo_path(packed).exists()
+        assert not packed.with_suffix(".tsv").exists() and not author_folder(packed).exists()
+        assert map_bytes(remove_ums(repacked))==original
+        assert map_bytes(remove_ums(packed))==original
+        assert map_bytes(src)==original
     for game in (first,second,updated):
         assert undo_path(game).is_file()
         clean=remove_ums(game/'ComponentList.SC2Components')
@@ -1353,3 +1399,36 @@ assert indexed == 'DataTableSetUnit(true, UMSX_TableKey(MakeKey("a,b", Next())),
 assert index_table_names(indexed)==indexed
 assert index_table_names(table_call.replace("true","false"))==table_call.replace("true","false")
 print("PASS global data-table name is evaluated once and local names stay private")
+
+# A fresh thread has no native IntLoop stack. Preserve the active iteration.
+from ums_scenario.compiler.frames import frame_io
+loopbody="""// Actions
+if (!runActions) { return true; }
+IntLoopBegin(1,4);
+for(;!IntLoopDone();IntLoopStep()) {
+Wait(0.3,c_timeGame);
+Use(IntLoopCurrent());
+}
+IntLoopEnd();
+return true;"""
+w,n,widths=wait_worker("gt_X",loopbody,1)
+runtime=frame_io({1:("gt_X",w,n,widths)},0)
+assert 'uwLoop[uwSlot]=IntLoopCurrent()' in runtime
+assert 'IntLoopBegin(uwLoop[uwSlot],4)' in runtime
+assert 'UMS_SaveInt(key+"loop",uwLoop[i])' in runtime
+assert 'UMS_LoadBool(k+"hasLoop")' in runtime
+from ui_strings import strings,resources
+keys=lambda lang:{line.split("=",1)[0] for line in resources(lang).splitlines()}
+assert len(strings)==12 and all(keys(lang)==keys("enUS") for lang in strings)
+from ums_scenario.installation import game_revision
+import tempfile
+with tempfile.TemporaryDirectory() as work:
+    folder=Path(work)
+    script=folder/"MapScript.galaxy"
+    script.write_text("void Test() {}")
+    rev=game_revision(folder)
+    (folder/"GameStrings.txt").write_text("new translation")
+    assert game_revision(folder)==rev
+    script.write_text("void Test() { Reward(); }")
+    assert game_revision(folder)!=rev
+print("PASS native integer cursor, localization parity and map revision")

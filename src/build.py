@@ -59,6 +59,7 @@ def label(el,role):
     ref(el,'Label','Label',labels[role],'Ntve')
 def comment(cat,key,body):
     sub(make('Comment',key,parent=cat),'Comment',body.strip())
+from ui_strings import strings, resources
 def components(d):
     ismap=d==demo
     info=E.Element('DocInfo')
@@ -71,11 +72,11 @@ def components(d):
     if ismap: sub(parts,'Optimized')
     for t,v in [('gada','GameData'),('text','GameText'),('info','DocumentInfo'),('trig','Triggers')]+([('mapi','MapInfo'),('attr','Attributes'),('terr','t3Terrain.xml')] if ismap else []):
         if t=='text':
-            for lang in ('enUS','ruRU'):
+            for lang in strings:
                 sub(parts,'DataComponent',v,Type=t,Locale=lang)
                 folder=d/(lang+'.SC2Data')/'LocalizedData'
                 write(folder/'TriggerStrings.txt',''.join(f'{k}={v}\n' for k,v in sorted(locale.items())))
-                write(folder/'GameStrings.txt','DocInfo/Name='+title+(' • Test' if ismap else '')+'\nDocInfo/DescShort=Cooperative mission checkpoints\n')
+                write(folder/'GameStrings.txt','DocInfo/Name='+title+(' • Test' if ismap else '')+'\nDocInfo/DescShort='+strings[lang]['Checkpoints']+'\n'+resources(lang))
         else: sub(parts,'DataComponent',v,Type=t)
     if not ismap:
         sub(parts,'DataComponent','UI/Layout/DescIndex.SC2Layout',Type='uiui')
@@ -415,7 +416,7 @@ for key in ('GameText','GameData','Triggers','DocumentInfo'):
     f=key+'.version'
     (mod/f).write_bytes((demo/f).read_bytes())
 for d in (mod,demo):
-    for lang in ('ruRU','enUS'):
+    for lang in strings:
         (d/(lang+'.SC2Data')/'GameText.version').write_bytes((d/'GameText.version').read_bytes())
 
 

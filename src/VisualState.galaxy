@@ -161,6 +161,3 @@ void UMSX_VisFillArea(int p,region area,int state,bool cliffs) {
 bool UMSX_InMovie(int p) {
     return libNtve_gf_PlayerInCinematicMode(p);
 }
-text UMSX_ButtonLabel(string caption) {
-    return TextWithColor(StringToText(StringSub(caption,1,1)),Color(100.0,100.0,100.0))+StringToText(StringSub(caption,2,StringLength(caption)));
-}

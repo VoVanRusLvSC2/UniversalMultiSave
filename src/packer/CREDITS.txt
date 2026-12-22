@@ -1,0 +1,3 @@
+Uses the map.export MPQ archive adapter from SC2Editor-MCP-Codex by VoVanRusLvSC2.
+https://github.com/VoVanRusLvSC2/SC2Editor-MCP-Codex
+The adapter uses StormLib by Ladislav Zezula. See the accompanying licenses.

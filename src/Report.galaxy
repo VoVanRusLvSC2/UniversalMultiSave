@@ -76,7 +76,8 @@ string ums_rowText(string title,int ok,int total) {
     return title+"    "+ums_num(ok)+" / "+ums_num(total)+"<n/>";
 }
 // Verify restored objects and record report counters.
-void ums_measure(int n) {
+bool ums_measure(int n) {
+    int owner;
     int expectedHash=17;
     int actualHash=17;
     int p=1;
@@ -99,6 +100,18 @@ void ums_measure(int n) {
         expected=StringWord(s,1)+" "+ums_num(ums_dest[ums_i(s,2)])+" "+StringWord(s,3)+" "+StringWord(s,4)+" "+StringWord(s,8);
         actual="missing";
         if (u!=null && UnitIsValid(u)) {
+            // Ownership may change again after spawn, during scenario restore.
+            // Only recover lost ownership for a live, matching non-neutral unit.
+            owner=ums_i(s,2);
+            if (owner>0 && UnitIsAlive(u) && UnitGetType(u)==StringWord(s,1)) {
+                if (ums_dest[owner]>0 && UnitGetOwner(u)==0) {
+                    UnitSetOwner(u,ums_dest[owner],true);
+                }
+                if (ums_dest[owner]==0 || UnitGetOwner(u)!=ums_dest[owner]) {
+                    ums_error="Owner mismatch on "+StringWord(s,1)+" #"+ums_num(i)+" slot "+ums_num(owner)+" mapped to "+ums_num(ums_dest[owner])+" got "+ums_num(UnitGetOwner(u));
+                    return false;
+                }
+            }
             ums_checkBuffs(u,ums_num(i));
             actual=UnitGetType(u)+" "+ums_num(UnitGetOwner(u))+" "+ums_pos(UnitGetPosition(u))+" "+ums_fix(UnitGetPropertyFixed(u,0,true));
         }
@@ -158,6 +171,7 @@ void ums_measure(int n) {
     ums_lastTable=ums_tableCount;
     ums_lastSkipped=ums_tableSkipped;
     ums_measured=true;
+    return true;
 }
 // Distinguish an accepted command from an engine value verified by readback.
 string ums_comparison() {
@@ -262,10 +276,10 @@ void ums_showReport(int p,bool details) {
     }
     if (ums_integrity) { t+="<n/>Checkpoint checksum passed"; }
     if (ums_lastRecovery!="") { t+="<n/>"+ums_lastRecovery+""; }
-    ums_caption(ums_reportBody,pg,StringToText(s));
-    ums_caption(ums_reportTotals,pg,StringToText(t));
-    if (details) { ums_caption(ums_reportMore,pg,StringToText("Summary")); }
-    else { ums_caption(ums_reportMore,pg,StringToText("Details")); }
+    ums_caption(ums_reportBody,pg,UMSX_UI(s));
+    ums_caption(ums_reportTotals,pg,UMSX_UI(t));
+    if (details) { ums_caption(ums_reportMore,pg,UMSX_UI("Summary")); }
+    else { ums_caption(ums_reportMore,pg,UMSX_UI("Details")); }
     DialogControlSetEnabled(ums_reportMore,pg,ums_measured);
     DialogSetVisible(ums_dialog,pg,false);
     DialogSetVisible(ums_report,pg,true);

@@ -1,0 +1,95 @@
+DocInfo/Name=Universal Multi Save • Test
+DocInfo/DescShort=Partidas
+UI/UMS42/Checkpoints=Partidas
+UI/UMS42/Sort=Ordem
+UI/UMS42/SortHot=<c val="FFFFFF">O</c>rdem
+UI/UMS42/Newsavename132characters=Nome • 1–32 caracteres
+UI/UMS42/Clearbank=Apagar tudo
+UI/UMS42/ClearbankHot=<c val="FFFFFF">A</c>pagar tudo
+UI/UMS42/Savegame=Salvar
+UI/UMS42/SavegameHot=<c val="FFFFFF">S</c>alvar
+UI/UMS42/Loadgame=Carregar
+UI/UMS42/Restorereport=Relatório
+UI/UMS42/RestorereportHot=<c val="FFFFFF">R</c>elatório
+UI/UMS42/Exitmission=Sair
+UI/UMS42/ExitmissionHot=<c val="FFFFFF">S</c>air
+UI/UMS42/Teamdecision=Votação
+UI/UMS42/Accept=Aceitar
+UI/UMS42/AcceptHot=<c val="FFFFFF">A</c>ceitar
+UI/UMS42/Decline=Recusar
+UI/UMS42/DeclineHot=<c val="FFFFFF">R</c>ecusar
+UI/UMS42/Restoringmission=Carregando missão
+UI/UMS42/ForbugreportsonlyNochangestothegame=Só para relatar erros. Não altera a partida.
+UI/UMS42/World=Mundo
+UI/UMS42/WorldHot=<c val="FFFFFF">M</c>undo
+UI/UMS42/Scenario=Cenário
+UI/UMS42/ScenarioHot=<c val="FFFFFF">C</c>enário
+UI/UMS42/Log=Registro
+UI/UMS42/LogHot=<c val="FFFFFF">R</c>egistro
+UI/UMS42/Verify=Verificar
+UI/UMS42/VerifyHot=<c val="FFFFFF">V</c>erificar
+UI/UMS42/Details=Detalhes
+UI/UMS42/DetailsHot=<c val="FFFFFF">D</c>etalhes
+UI/UMS42/Close=Fechar
+UI/UMS42/CloseHot=<c val="FFFFFF">F</c>echar
+UI/UMS42/Summary=Resumo
+UI/UMS42/Leaderonly=Só líder
+UI/UMS42/LeaderonlyHot=<c val="FFFFFF">S</c>ó líder
+UI/UMS42/Disabled=Desativado
+UI/UMS42/DisabledHot=<c val="FFFFFF">D</c>esativado
+UI/UMS42/CustomSaveSettings=Partidas UMS
+UI/UMS42/CustomSaveSettingsHot=<c val="FFFFFF">P</c>artidas UMS
+UI/UMS42/Deletesaves=Apagar tudo?
+UI/UMS42/DeletesavesHot=<c val="FFFFFF">A</c>pagar tudo?
+UI/UMS42/NOSELECTION=Sem seleção
+UI/UMS42/Selectacheckpoint=Selecione uma partida
+UI/UMS42/Nocheckpointssavedyet=Nenhuma partida salva
+UI/UMS42/Nodescription=Sem descrição
+UI/UMS42/Checkpoint=Partida
+UI/UMS42/Missiontime=Tempo de missão
+UI/UMS42/Players=Jogadores
+UI/UMS42/Objects=Objetos
+UI/UMS42/Missilesinflight=Projéteis
+UI/UMS42/Savingcheckpoint=Salvando partida
+UI/UMS42/Checkingcheckpoint=Verificando partida
+UI/UMS42/Checkpointsaved=Partida salva
+UI/UMS42/Missionrestored=Missão carregada
+UI/UMS42/Preparingcheckpoint=Preparando partida
+UI/UMS42/Preparingrecoverysnapshot=Criando cópia de segurança
+UI/UMS42/Writingplayerbanks=Gravando dados
+UI/UMS42/Savingobjects=Salvando objetos
+UI/UMS42/Capturingplayers=Dados dos jogadores
+UI/UMS42/Checkingteam=Verificando equipe
+UI/UMS42/Restoringplayersandobjects=Jogadores e objetos
+UI/UMS42/Restoringscenariodata=Carregando cenário
+UI/UMS42/Restoringvisionandcamera=Visão e câmera
+UI/UMS42/Restoringtriggers=Gatilhos
+UI/UMS42/Restoringprojectiles=Projéteis
+UI/UMS42/Timersandobjectives=Tempo e objetivos
+UI/UMS42/Productionandresearch=Produção e pesquisa
+UI/UMS42/Verifyingrestoredobjects=Verificando objetos
+UI/UMS42/Returningtopreviousworld=Restaurando estado anterior
+UI/UMS42/Waitingforvotes=Aguardando votos
+UI/UMS42/Approved=A favor
+UI/UMS42/Allrequired=Todos devem aceitar
+UI/UMS42/Themissionkeepsrunninguntileveryoneagrees=A missão continua até todos aceitarem.
+UI/UMS42/Loadingreplacescurrentprogressforeveryone=Carregar substitui o progresso de todos.
+UI/UMS42/requestsateamcheckpoint=quer salvar a partida.
+UI/UMS42/wantstoreturntocheckpoint=quer carregar a partida
+UI/UMS42/Exitthemission=Sair da missão?
+UI/UMS42/Reviewthemissionrequestbeforeaccepting=Confira o pedido antes de aceitar.
+UI/UMS42/RemoveyourcheckpointsforthismapOtherplayerskeeptheircopies=Apagar apenas seus jogos salvos neste mapa.
+UI/UMS42/ClickDeletesavestoeraseyourcopiesforthismapCanceltokeepthem=Confirme ou cancele a exclusão.
+UI/UMS42/Stagenumberlowtohigh=Crescente
+UI/UMS42/Stagenumberhightolow=Decrescente
+UI/UMS42/NocompletedrestoreyetnnChooseacheckpointthenopenthisreportaf=Carregue uma partida e abra o relatório.
+UI/UMS42/Onlythelastcompletedrestoreismeasured=Somente o último carregamento.
+UI/UMS42/Restoringstatsandorders=Atributos e ordens
+UI/UMS42/Passengersandinventory=Passageiros e inventário
+UI/UMS42/Decorationsandlighting=Decoração e iluminação
+UI/UMS42/Restoringsequences=Sequências
+UI/UMS42/Aplayerdeclined=Um jogador recusou.
+UI/UMS42/Votingtimedout=Tempo de votação esgotado.
+UI/UMS42/Yes=Sim
+UI/UMS42/No=Não
+UI/UMS42/Required=Necessários

@@ -1,4 +1,4 @@
-#define Version "0.41"
+#define Version "0.42"
 #ifndef WizardDir
 #define WizardDir "dist"
 #endif
@@ -26,12 +26,13 @@ Compression=lzma2
 SolidCompression=yes
 SetupLogging=no
 ArchitecturesAllowed=x64compatible
-VersionInfoVersion=0.41.0.0
+VersionInfoVersion=0.42.0.0
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
 
 [Files]
+Source: "packer\*.txt"; DestDir: "{app}\packer"; Flags: ignoreversion
 Source: "{#WizardDir}\UMS-Setup.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\docs\mpyq-license.txt"; DestDir: "{app}"
 Source: "..\README.md"; DestDir: "{app}"

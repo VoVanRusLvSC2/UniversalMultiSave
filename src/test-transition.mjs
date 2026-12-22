@@ -7,7 +7,7 @@ const core=read('Core'),ui=read('Interface'),bank=read('Bank');
 const funcs=['ums_hold','ums_step','ums_finishScreen','ums_select'];
 const code=funcs.map(n=>(n==='ums_hold'?core:ui).match(new RegExp('void '+n+'\\([^)]*\\) \\{[^]*?\\n\\}'))[0]).join('\n')
 .replace(/^void (\w+)\(([^)]*)\)/gm,(_,name,a)=>'function '+name+'('+a.replace(/\w+ (\w+)/g,'$1')+')')
-.replace(/^    (fixed|string|playergroup|int) /gm,'    let ');
+.replace(/^    (fixed|string|playergroup|int|text) /gm,'    let ');
 for(const saving of [true,false]){
  const trace=[],captions={};
  const api={ums_profile(){},ums_backup:false,ums_holdActive:false,ums_screen:false,ums_visible:false,ums_saving:saving,ums_loading:!saving,
@@ -18,7 +18,7 @@ for(const saving of [true,false]){
   GameSetMissionTimePaused:v=>trace.push(['time',v]),GameTimeOfDayPause:()=>assert.fail('pre-paused day changed'),
   AITimePause:v=>trace.push(['ai',v]),UnitPauseAll:v=>trace.push(['units',v]),ums_maskHud:v=>trace.push(['HUD',v]),
   DialogSetVisible(){},PlayerGroupAll:()=>1,DialogControlFadeTransparency:(c,p,t,a)=>trace.push(['fade',c,t,a]),
-  ums_caption:(c,p,v)=>captions[c]=v,StringToText:String,ums_num:String,DialogControlSetSize:(c,p,w,h)=>trace.push(['bar',w,h]),
+  ums_caption:(c,p,v)=>captions[c]=v,UMSX_UI:String,StringToText:String,ums_num:String,DialogControlSetSize:(c,p,w,h)=>trace.push(['bar',w,h]),
   Wait:(t,k)=>{assert.equal(k,1);assert(api.ums_holdActive);trace.push(['wait',t])},
   ums_selected:[],ums_total:2,ums_row:(p,i)=>i,ums_banks:[0,1],ums_preview:()=>1,ums_section:i=>i,PlayerGroupSingle:p=>p,
   ums_clock:String,ums_number:Number,DialogControlSetEnabled(){},

@@ -12,7 +12,38 @@ from ..source import block, clean
 from .frames import MAX_OWNERS
 
 
-def action_body(fn):
+LAZY = Path("@generated-lazy-callbacks")
+
+
+def lazy_callbacks(code, exported):
+    """Recognize private, once-created, eventless async actions from Recovery registrations."""
+    from ..frontend.recovery_ast import index
+    tree = index(code)
+    if tree["errors"]:
+        return {}
+    mask = clean(code)
+    result = {}
+    for site in tree["triggers"]:
+        callback, handle = site["callback"], site["handle"]
+        if not callback or callback not in exported or not handle or not handle.isidentifier():
+            continue
+        if site["owner"] < 0 or len(site["args"]) != 1:
+            continue
+        # The only legal uses are declaration, null test, creation and asynchronous dispatch.
+        start, end, _ = tree["functions"][site["owner"]]
+        caller = mask[start:end]
+        h = re.escape(handle)
+        if not re.search(r"\bif\s*\(\s*"+h+r"\s*==\s*null\s*\)\s*\{\s*"+h+
+                         r"\s*=\s*TriggerCreate\s*\(\s*\)\s*;\s*\}\s*TriggerExecute\s*\(\s*"+h+
+                         r"\s*,\s*false\s*,\s*false\s*\)\s*;", caller):
+            continue
+        if (len(re.findall(r"\b"+h+r"\b", mask)) == 4 and
+                re.search(r"\btrigger\s+"+h+r"\s*=\s*null\s*;", mask[:start])):
+            result[callback] = handle
+    return result
+
+
+def action_body(fn, unguarded=False):
     """Keep condition-only evaluations outside the resumable action worker."""
     signature = re.fullmatch(
         r"\s*bool\s+(\w+)\s*,\s*bool\s+(\w+)\s*", clean(fn.arguments)
@@ -57,6 +88,8 @@ def action_body(fn):
     collect_locals(statements, True)
     if not statements:
         raise ValueError("empty callback")
+    if unguarded:
+        statements[0:0] = parse(f"if (!{run}) {{ return true; }}")
     guard = statements.pop(0)
     condition = re.sub(r"\s", "", guard.header)
     if (
@@ -118,6 +151,8 @@ def bind_local_entries(
             if first + len(handles) - 1 > MAX_OWNERS:
                 raise ValueError("no worker IDs left")
             for handle in handles:
+                if path == LAZY:
+                    continue
                 if len(re.findall(r"\b" + handle + r"\s*=(?!=)", mask)) != 1:
                     raise ValueError("trigger handle can be replaced")
                 if not re.search(
@@ -131,7 +166,7 @@ def bind_local_entries(
             )
             if len(re.findall(r"\b" + name + r"\s*\(", without_prototypes)) != 1:
                 raise ValueError("callback also has direct callers")
-            run, body, checks = action_body(fn)
+            run, body, checks = action_body(fn, path == LAZY)
             if any(wait_calls(checks)) or set(re.findall(r"\b(\w+)\s*\(", clean(checks))) & helpers.keys():
                 raise ValueError("condition itself can suspend")
             if set(re.findall(r"\b(\w+)\s*\(", clean(body))) & helpers.keys():
@@ -213,6 +248,12 @@ def editable_callbacks(root, code, files, entries):
             # together so newly inserted declarations keep their first tokens.
             writable[path] = dedent(elem.text).strip("\r\n")
             mirrors[path] = (elem, {fn.name: exported[fn.name] for fn in targets})
+    unique = {n for n in exported if sum(callback == n for _,callback,_ in entries) == 1}
+    mirrored = {n for _, group in mirrors.values() for n in group}
+    targets = {n:exported[n] for n in lazy_callbacks(code,exported) if n in unique - mirrored}
+    if targets:
+        writable[LAZY] = "\n".join(code[fn.start:fn.body_end+1] for fn in targets.values())
+        mirrors[LAZY] = (None, targets)
     return writable, mirrors
 
 
@@ -226,7 +267,8 @@ def sync_callbacks(code, files, writable, mirrors, converted):
         elem, targets = mirrors[path]
         if not converted.keys() & targets.keys():
             continue
-        elem.text = block(text)
+        if elem is not None:
+            elem.text = block(text)
         for fn in functions(text):
             if fn.name not in converted or fn.name not in targets:
                 continue
@@ -326,3 +368,10 @@ def gate_callbacks(root, code, files, handles):
     for a, b, fragment in sorted(changes, reverse=True):
         code = code[:a] + fragment + code[b:]
     return code, report
+
+def install_lazy(install, mirrors, custom):
+    lines = list(install)
+    for name in mirrors.get(LAZY, (None, {}))[1]:
+        for _, handle in custom.get(name, ()):
+            lines.append(f'    if ({handle}==null) {{ {handle}=TriggerCreate("{name}"); }}')
+    return lines

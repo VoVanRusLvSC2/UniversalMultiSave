@@ -224,3 +224,17 @@ bool gt_UMSStart_Func (bool testConds, bool runActions) {
         + code[end:]
     )
     script.write_text(code, "utf-8")
+
+
+def game_revision(folder):
+    """Fingerprint original gameplay files, never the generated UMS or session ID."""
+    digest = hashlib.sha256()
+    for path in sorted(folder.rglob("*"), key=lambda p:p.as_posix().lower()):
+        if not path.is_file():
+            continue
+        name = path.relative_to(folder).as_posix().lower()
+        if name not in ("objects", "mapinfo", "regions") and not name.endswith(".galaxy"):
+            continue
+        digest.update(name.encode("utf8")+b"\0")
+        digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()[:24]

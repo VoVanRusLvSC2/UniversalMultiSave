@@ -19,6 +19,7 @@ from .compiler.custom import (
     sync_callbacks,
 )
 from .compiler.dynamic import instrument_dynamic
+from .compiler.custom import install_lazy
 from .compiler.exits import exit_scope
 from .compiler.expressions import first_result
 from .compiler.frames import MAX_OWNERS, frame_io
@@ -29,12 +30,11 @@ from .parser.statements import canonical, parse
 from .source import PATH, TYPES, arguments, block, clean, fields, gui_order, trigger_nodes
 from .templates import galaxy
 
-
-def wait_tree(body):
+def wait_tree(body, sleep_lines=None):
     """Assign continuation positions to structured statements in emission order."""
     stack = [[]]
     count = 0
-    for raw, masked in zip(body.splitlines(), clean(body).splitlines()):
+    for line_no, (raw, masked) in enumerate(zip(body.splitlines(), clean(body).splitlines()), 1):
         line = raw.strip()
         token = masked.strip()
         if not token:
@@ -96,6 +96,8 @@ def wait_tree(body):
             stack[-1].append((count, ("barrier", line, replay)))
         elif re.fullmatch(r"Wait\s*\(.*,\s*c_time(?:Game|Real|AI)\s*\);", token):
             count += 1
+            if sleep_lines is not None:
+                sleep_lines[count] = line_no
             delay = line[line.index("(") + 1 : line.rindex(",")]
             stack[-1].append(
                 (
@@ -117,7 +119,6 @@ def wait_tree(body):
         raise ValueError("incomplete trigger")
     return stack[0], count
 
-
 def rebound_movies(nodes):
     """Rebind a library-owned player variable before waiting on its new handle."""
     for node in nodes:
@@ -131,7 +132,6 @@ def rebound_movies(nodes):
             if match:
                 yield head, match[1]
 
-
 def special_sites(nodes, kinds):
     """Enumerate the assigned program counters for selected blocking operations."""
     for item in nodes:
@@ -143,7 +143,6 @@ def special_sites(nodes, kinds):
                 yield head
         else:
             yield from special_sites(child, kinds)
-
 
 def sites(nodes):
     """Collect all wait IDs inside a branch or loop."""
@@ -257,7 +256,7 @@ def wait_locals(pre, actions, reset=None):
     return constants, variables
 
 
-def render_waits(nodes, owner, trigger, fields, indent="    "):
+def render_waits(nodes, owner, trigger, fields, indent="    ", live_units=None, loop=False):
     """Skip completed statements until the saved wait, then continue normally."""
     result = []
     pending = []
@@ -315,6 +314,8 @@ def render_waits(nodes, owner, trigger, fields, indent="    "):
                 emit(f"    uwDelay={body};")
             emit(f"    uwSlot=UMSW_Park({owner},{head},uwDelay,{trigger});")
             emit("    if (uwSlot>0) {")
+            if loop:
+                emit(f"        uwLoop[uwSlot]=IntLoopCurrent(); // cursor {head}")
             if ai:
                 emit(
                     "        uwAI[uwSlot]=true; uwDeadline[uwSlot]=AIGetTime()+uwDelay;"
@@ -324,7 +325,13 @@ def render_waits(nodes, owner, trigger, fields, indent="    "):
                     "        uwReal[uwSlot]=true; uwDeadline[uwSlot]=TimerGetElapsed(uwClock)+uwDelay;"
                 )
             for name, array in fields:
-                emit(f"        {array}[uwSlot]={name};")
+                # A local can refer to a dead unit between two assignments.
+                # Explicitly clear unused slots on every park, including reuse.
+                value = name
+                if (live_units and head in live_units and re.fullmatch(r"uwDataunit\d+", array)
+                        and name.split("[")[0] not in live_units[head]):
+                    value = "null"
+                emit(f"        {array}[uwSlot]={value};")
             if film:
                 if body[1].startswith("UMSW_EndFilm("):
                     expr = body[1][len("UMSW_EndFilm(") : -2]
@@ -366,9 +373,15 @@ def render_waits(nodes, owner, trigger, fields, indent="    "):
                 i += 1
         emit("if (uwPc==0 || " + ranges(chain) + ") {")
         for label, children in chain:
+            inside = loop
+            if label.startswith("for ") and "IntLoopDone(" in label and list(sites(children)):
+                from .compiler.loop_cursor import loop_end
+                end = loop_end(nodes[i-2] if i>=2 else None, loop)
+                emit(f"    if (uwPc>0) {{ IntLoopBegin(uwLoop[uwSlot],{end}); }} // cursor resume")
+                inside = True
             emit("    " + guard_header(label, children) + " {")
             result.extend(
-                render_waits(children, owner, trigger, fields, indent + "        ")
+                render_waits(children, owner, trigger, fields, indent + "        ", live_units, inside)
             )
             emit("    }")
         emit("}")
@@ -672,7 +685,8 @@ def wait_worker(name, body, owner, code="", film=False):
 
     actions, _ = lower_timer_waits(actions[guard.end() :], code)
     inline, actions = action_locals("\n".join(canonical(parse(actions))))
-    actions = sound_waits(actions)
+    from .compiler.loop_cursor import player_loops
+    actions = sound_waits(player_loops(actions, inline, body))
     for call, line in wait_calls(actions):
         # Check synchronous children against the active worker registry at capture.
         if call in (
@@ -744,7 +758,8 @@ def wait_worker(name, body, owner, code="", film=False):
     if re.search(r"\bEvent\w+\(", clean(actions)):
         raise ValueError("unsupported event context")
     actions, declarations = pin_scroll_controls(actions, declarations)
-    tree, count = wait_tree(actions)
+    sleep_lines = {}
+    tree, count = wait_tree(actions, sleep_lines)
     native_points = sum(
         n
         in (
@@ -880,8 +895,18 @@ def wait_worker(name, body, owner, code="", film=False):
             f"        if (!UMS_FilmEvent({owner-1},EventCutsceneId(),EventCutsceneBookmark(),EventPlayer())) {{ return true; }}"
         )
     lines += [f"        {v}={expr};" for _, v, expr in events]
+    live_units = {}
+    if sleep_lines and counts.get("unit"):
+        by_line = {}
+        try:
+            live_after_wait(actions, by_line)
+        except ValueError:
+            # Unknown control flow must retain all original reference checks.
+            pass
+        else:
+            live_units = {pc: by_line[line] for pc, line in sleep_lines.items() if line in by_line}
     lines += (
-        ["    }"] + render_waits(tree, owner, name, fields) + ["    return true;", "}"]
+        ["    }"] + render_waits(tree, owner, name, fields, live_units=live_units) + ["    return true;", "}"]
     )
     return "\n".join(lines), count, counts
 
@@ -1438,7 +1463,7 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None):
     if not workers and not guarded and not unsafe and not observed:
         return code, "", "\n".join(report) + "\n"
     refresh = [pair for group in custom.values() for pair in group]
-    runtime = frame_io(workers, skipped, unsafe, install, refresh, observed)
+    runtime = frame_io(workers, skipped, unsafe, install_lazy(install,mirrors,custom), refresh, observed)
     if guarded:
         runtime += "\n" + GUARD_RUNTIME
     if callbacks:

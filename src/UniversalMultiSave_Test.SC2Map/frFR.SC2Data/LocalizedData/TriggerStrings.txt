@@ -1,0 +1,12 @@
+CustomScript/Name/D67C6314=Demo army
+Trigger/Name/07E5050D=Scenario
+Trigger/Name/24A9381C=Restore
+Trigger/Name/46A09571=Exit
+Trigger/Name/52192BEB=First
+Trigger/Name/59FBE303=More
+Trigger/Name/5F119033=Start
+Trigger/Name/7408860B=Second
+Trigger/Name/844708D4=SaveWave
+Trigger/Name/8990D045=Loaded
+Trigger/Name/AFAC2BEC=Menu
+Trigger/Name/CABDCD67=Defeat

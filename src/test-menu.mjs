@@ -43,7 +43,7 @@ const api={ums_ballot:false,ums_votes:[],ums_prompt:80,ums_accept:81,ums_decline
  UISetGameMenuItemVisible:(p,s,v)=>v?occupied.add(p+':'+s):occupied.delete(p+':'+s),
  UISetGameMenuItemText:(p,s,t)=>assert.equal(t,'Custom Save Settings'),
  EventPlayer:()=>who,EventGameMenuItemSelected:()=>slot,EventDialogControl:()=>click,
- UMSX_ButtonLabel:t=>t,StringToText:t=>t,catalogScans:0,ums_catalog(){api.catalogScans++},ums_roster(){},ums_draw(p){api.ums_selected[p]=api.ums_row(p,1)},
+ UMSX_ButtonLabel:t=>t,UMSX_UI:t=>t,StringToText:t=>t,catalogScans:0,ums_catalog(){api.catalogScans++},ums_roster(){},ums_draw(p){api.ums_selected[p]=api.ums_row(p,1)},
  ums_total:3,ums_at:i=>[0,12,8,2][i],ums_selected:[],ums_back:1,ums_sort:2,ums_quit:3,
  ums_load:4,ums_list:5,ums_dialog:6,ums_shade:7,ums_bg:8,DialogControlFadeTransparency(){},
  DialogControlSetVisible(){},DialogSetVisible(id,p,show){if(id===99)layer[p]=show},ums_request:(...args)=>request=args
@@ -94,7 +94,7 @@ Object.assign(api,{
  }
 });
 vm.runInNewContext(lib.replace(/^(bool|void|int|string) (\w+)\(([^)]*)\) \{/gm,(_,t,n,p)=>'function '+n+'('+p.replace(/\w+ (\w+)/g,'$1')+') {')
-.replace(/^    (int|playergroup|string|bank) /gm,'    let '),api);
+.replace(/^    (int|playergroup|string|bank|text) /gm,'    let '),api);
 api.ums_installMenu(true);
 who=1;slot=9;click=10;
 api.ums_onMenu(false,true);

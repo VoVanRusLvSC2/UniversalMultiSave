@@ -10,7 +10,64 @@ SUSPEND = re.compile(
 )
 
 
-def live_after_wait(source):
+def loop_overwrites(nodes):
+    """Prove that a counted loop overwrites every subsequently addressable index.
+
+    A read with an unknown index, an escaped array, or a conditional/interruptible
+    writer invalidates the proof. Only local arrays can use this result.
+    """
+    ranges = {}
+    unknown = set()
+    writers = {}
+    def scan(block, bound=None):
+        for i, stmt in enumerate(block):
+            text = re.sub(r"\s+", "", clean(stmt.header))
+            current = None
+            if (i and i+1 < len(block) and text == "for(;!IntLoopDone();IntLoopStep())"
+                    and block[i+1].header == "IntLoopEnd();"):
+                begin = re.fullmatch(r"IntLoopBegin\((\d+),(\d+)\);",
+                                     re.sub(r"\s+", "", block[i-1].header))
+                if begin and int(begin[1]) <= int(begin[2]):
+                    current = int(begin[1]), int(begin[2])
+            if stmt.children is not None:
+                scan(stmt.children, current)
+            for m in re.finditer(r"\b(\w+)\[([^\]]+)\]", text):
+                name, index = m.groups()
+                limits = (int(index), int(index)) if index.isdecimal() else (
+                    bound if index == "IntLoopCurrentDeprecated()" else None)
+                if limits is None or text[m.end():].startswith("["):
+                    unknown.add(name)
+                else:
+                    ranges.setdefault(name, []).extend(limits)
+            if current and stmt.children:
+                for step in stmt.children:
+                    if step.children is not None or re.search(
+                            r"\b(break|continue|return|IntLoopBegin|IntLoopEnd)\b", step.header):
+                        break
+                    if SUSPEND.search(clean(step.header)):
+                        break
+                    assignment = re.fullmatch(
+                        r"(\w+)\[IntLoopCurrentDeprecated\(\)\]=(?!=)(.+);",
+                        re.sub(r"\s+", "", clean(step.header)))
+                    if assignment:
+                        name = assignment[1]
+                        if (not re.search(r"\b"+re.escape(name)+r"\b", assignment[2])
+                                and not any(re.search(r"\b"+re.escape(name)+r"\b", prev.header)
+                                            for prev in stmt.children[:stmt.children.index(step)])):
+                            writers.setdefault(id(block[i-1]), {})[name] = current
+    scan(nodes)
+    # Every mention must index the array, including uses as call arguments.
+    statements = list(canonical(nodes))
+    text = clean("\n".join(statements))
+    for name in ranges:
+        if re.search(r"\b"+re.escape(name)+r"\b(?!\s*\[)", text):
+            unknown.add(name)
+    return {key:{n for n,(lo,hi) in group.items() if n not in unknown and n in ranges
+                 and lo <= min(ranges[n]) and hi >= max(ranges[n])}
+            for key, group in writers.items()}
+
+
+def live_after_wait(source, by_line=None):
     """Gather variables whose current value may be read after a suspension."""
     live = set()
 
@@ -34,6 +91,11 @@ def live_after_wait(source):
                 else:
                     if SUSPEND.search(clean(header)):
                         live.update(before)
+                        if by_line is not None:
+                            # A loop node can be visited repeatedly before the
+                            # back edge converges. Keep every possible read.
+                            by_line.setdefault(node.line, set()).update(before)
+                    before.difference_update(overwrites.get(id(node), ()))
                     write = re.fullmatch(r"(\w+)\s*=(?!=)(.*);", header)
                     if write:
                         before.discard(write[1])
@@ -65,7 +127,9 @@ def live_after_wait(source):
                 raise ValueError("unlowered liveness branch")
         return before
 
-    visit(parse(source), set(), set(), set())
+    root = parse(source)
+    overwrites = loop_overwrites(root) if "IntLoopBegin" in source else {}
+    visit(root, set(), set(), set())
     return live
 
 

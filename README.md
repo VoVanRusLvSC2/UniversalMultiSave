@@ -1,6 +1,6 @@
-# Universal Multi Save 0.41
+# Universal Multi Save 0.42
 
-Rebuild gameplay copies from the editable original for multipart saves. Each A/B generation can use up to 32 files per player. Keep all files with the same bank prefix together. [Map checks](docs/maps.md) · [0.41 validation](docs/verification-041.md)
+Rebuild gameplay copies from the editable original for multipart saves. Each A/B generation can use up to 32 files per player. Keep all files with the same bank prefix together. [Map checks](docs/maps.md) · [0.42 validation](docs/verification-042.md)
 
 [Инструкция на русском](docs/ru.md) · [Public builds](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases) · [Expanded command line](src/scenario_bind.py)
 
@@ -8,23 +8,27 @@ Multiplayer checkpoints for StarCraft II custom maps. A single GUI action starts
 
 [Download the mod](./UniversalMultiSave.SC2Mod) · [Test map](./UniversalMultiSave_Test.SC2Map) · [GUI library](./UniversalMultiSave.SC2Lib) · [Author guide](./src/README.md)
 
-## Using 0.41
+## Using 0.42
+
+Windows packages include the Galaxy Trigger Recovery language core and its QuickJS runtime. For Python source builds install `python -m pip install quickjs-ng==0.18.0.2`. The `--analyze --audit-all` report includes syntax trees, trigger registrations, source ranges and parser diagnostics. Scripts with unsupported syntax can still require conservative fragment analysis. [Tree format and attribution](src/ums_scenario/frontend/recovery/README.md).
+
+Run `python tools/view_tree.py MapScript.galaxy tree.html` from the repository root to inspect trigger registrations, function bodies and nested calls offline. Keep the report private because it embeds the input source.
 
 The compiler supports up to 1,024 registered trigger owners with 512 simultaneous wait slots. The Windows wizard builds a separate gameplay copy. [Map results and limitations](docs/maps.md).
 
-Version 0.41 uses separate format 11 banks. Keep your editable project and rebuild its game copy. Avoid mixing a 0.37 library with the 0.41 preloads.
+Format 11 banks persist across games. Start the same map with the same bank ID, version and player setup, then choose an older checkpoint before saving again. Keep the same SC2 profile and all bank parts. Expanded builds compare the stored map revision before changing the world. Older saves without a revision still need compatible field and wait layouts.
 
-Drop the original map on the Windows wizard. Use **Analyze map** to review call sites and conversion warnings, then **Build map** to create a playable sibling. **Advanced settings** accepts an optional bank ID, comma-separated human slots and installed local mods. Keep the undo archive beside the game copy. **Remove UMS** creates a clean copy. **Cancel** takes effect at a stage boundary before publication.
+Drop the original map on the Windows wizard or its EXE. The wizard builds the playable copy and selects it in Explorer. Open **Advanced settings** before choosing a map to analyze it, customize the bank ID, player slots and local mods, or remove UMS.
 
 For component maps run `python scenario_bind.py MyMap.SC2Map --analyze --audit-all` from `src`. The report lists each call with its file, owner, line and source offsets. Unclassified entries and SDK disagreements require review. An adapter entry alone does not establish that the action survives a load.
 
 ## Public Windows installer
 
-[Install Universal Multi Save 0.41](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/download/v0.41/UMS-Installer-0.41.exe) for the current Windows user. Launch Universal Multi Save from Start. The installer includes the wizard, mod, library and test map. It leaves the game directory unchanged. For portable use download UMS-Setup.exe instead.
+[Install Universal Multi Save 0.42](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/download/v0.42/UMS-Installer-0.42.exe) for the current Windows user. Launch Universal Multi Save from Start. The installer includes the wizard, mod, library and test map. It leaves the game directory unchanged. For portable use download UMS-Setup.exe instead.
 
 ## New in 0.37
 
-[Download the Windows setup and release files](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/tag/v0.41). Rebuild from the editable source to update an embedded copy.
+[Download the Windows setup and release files](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/tag/v0.42). Rebuild from the editable source to update an embedded copy.
 
 Expanded shares 47 action adapters between GUI triggers, map functions and embedded libraries. The TSV lists Galaxy call sites and reports potential bypasses. Setup records SHA-256 digests for the Edit and Game scripts, nested local includes, trigger XML and available map metadata. Run the [call audit](src/ums_scenario/README.md#auditing-galaxy-calls) before relying on a previously generated report. External include names are listed separately. External mod contents and map assets are outside this check.
 
@@ -54,20 +58,16 @@ The checkpoint restores the playable rectangle and individual unit pauses. Expan
 
 ## First map on Windows
 
-1. Run UMS-Setup.exe from the matching distribution. The wizard is in English. It includes Python, the GUI library, XML and light data.
-2. Click **Browse…** and choose your editable .SC2Map without UMS, or its ComponentList.SC2Components file.
-3. Leave **Expanded** checked. Click **Build game copy**. The wizard adds one map initialization action and prepares a new folder next to the original. Do not install the mod or add a second call when using the wizard.
-4. Click **Game folder**. Open the new ComponentList.SC2Components in the SC2 Editor, test with **Ctrl+F9** and use **F10 → Custom Save Settings**. Save As under a new name for a packed map.
+1. Drop the original map into UMS Setup 0.42.
+2. Explorer selects the new file automatically. Share only `Name_UMS.SC2Map`.
 
-**Editing with Expanded.** Open **Edit folder** to edit the separate `*_UMS_Edit.SC2Map` project. Its GUI trigger tree and local scripts remain as authored. Keep its sibling `.ums-edit.json` for the map ID and slot settings. Select the project's `ComponentList.SC2Components` in Setup after saving changes. The wizard builds a fresh playable copy. Only the playable copy runs the transformed scenario. Use that copy for Ctrl+F9. Basic mode only produces a playable copy.
-
-**Remove UMS.** Keep the matching `.ums-undo.zip` beside each playable map. Setup creates this file in both Basic and Expanded mode. It contains original versions of the components affected by the build and can contain private map scripts. Keep it with the authoring files. Players do not need it. In Setup select the playable archive or its `ComponentList.SC2Components` and click **Remove UMS…**. The wizard writes a new `*_Clean.SC2Map` components folder. It preserves unrelated asset changes and the chosen local art dependencies. It stops on conflicting changes in managed components, including triggers. Edit gameplay logic in the Edit project. For a renamed map, select its original recovery ZIP when prompted.
+Edit your original and rebuild after changes. The wizard keeps the report and recovery data under `%LOCALAPPDATA%\UniversalMultiSave\builds`. Use **Remove UMS** on the same PC. Older builds may require the matching recovery ZIP. Existing files are preserved.
 
 From source use `python setup_ums.py --remove Demo_UMS.SC2Map`. Optionally pass `--backup Demo_UMS.ums-undo.zip`. Only use a trusted recovery file for the exact build. Older maps need the original editable source or a matching recovery file.
 
 The minimap sampler skips global fog and mask overrides and players in cinematic mode. A completely explored legacy grid without a recorded fill or visibility modes can contain cinematic reveal data. When both modes are enabled, UMS clears that ambiguous history and counts it as unknown. New checkpoints distinguish a genuine full grid. Main actor animation commands preserve named channels, flags, blend, speed and time overrides. The cursor is estimated. Engine-selected locomotion and combat frames depend on restored unit state and orders. Hidden renderer state is unavailable.
 
-For archives with missing file lists or unsupported storage, export editable components in the editor first. The wizard reads human seats from MapInfo v39. Supply a comma-separated list such as **1,3,4** in **Player slots** for other versions. Use a stable, unique ID for each mission. Keep editing the original and regenerate the copy on every update. Inspect the adjacent TSV for coverage limits.
+For archives with missing file lists or unsupported storage, export editable components in the editor first. The wizard reads human seats from MapInfo v39. Supply a comma-separated list such as **1,3,4** in **Player slots** for other versions. Use a stable, unique ID for each mission. Keep editing the original and regenerate the copy on every update. Use **View report** for coverage limits.
 
 ## Manual installation options
 
@@ -82,7 +82,7 @@ For archives with missing file lists or unsupported storage, export editable com
 
 Players never run Python. Authors can enter literal bank preloads manually or use the Expanded folder. Expanded includes bank preparation.
 
-## Saving in 0.41
+## Saving in 0.42
 
 In **F10 → Custom Save Settings**, keep the suggested name or edit it and select **Save game**. Players can use Russian or English letters, digits, spaces and basic punctuation. Names can repeat. The limit is 32 characters. After a successful save, gameplay resumes. Open the menu again to load a checkpoint by name and mission time.
 
@@ -243,3 +243,11 @@ python run-tests.py
 For GUI regeneration use pycparser, set NATIVE to NativeLib.TriggerLib and NAT to natives.galaxy from your SC2 installation or development data. Run layout.py and build.py from src. Compile the resulting components in the SC2 Editor, set UMS_GENERATED to the editor-generated library script, and run build.py again to compare bodies. Save as a packed mod or use SC2EditorMCP map.export. Always regenerate and verify the Galaxy script after changing the GUI.
 
 To build the Windows wizard from this checkout, install Python 3.11 with Tk, mpyq 0.2.5 and PyInstaller 6.22.3. From src run **pwsh -File build_setup.ps1**. The output folder contains UMS-Setup.exe and the [mpyq notice](docs/mpyq-license.txt).
+
+## Archive adapter
+
+Uses the map.export MPQ archive adapter from SC2Editor-MCP-Codex by VoVanRusLvSC2.
+https://github.com/VoVanRusLvSC2/SC2Editor-MCP-Codex
+The adapter uses StormLib by Ladislav Zezula. See the accompanying licenses.
+
+The Windows build embeds the adapter and its notices from `src/packer`. For component output with the Python CLI use `setup_ums.py --prepare MyMap.SC2Map --components`.

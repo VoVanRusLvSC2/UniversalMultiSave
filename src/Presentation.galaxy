@@ -88,7 +88,10 @@ void ums_controlIO(int id,string key,bool save) {
         if (save && ums_human(p)) {
             // Reserve the first three format-10 fields. Expanded owns the layout record.
             s="0 0 0";
-            if (t==c_triggerControlTypeButton || t==c_triggerControlTypeLabel) { UMSX_BankValueSetFromText(ums_src,ums_sec,"NameUI"+k,DialogControlGetPropertyAsText(id,c_triggerControlPropertyText,p)); }
+            // Even a label may not have property 1 until the first text write.
+            if ((t==c_triggerControlTypeButton || t==c_triggerControlTypeLabel) && DataTableValueExists(true,"UMS.ui."+ums_num(id)+"."+ums_num(p)+"Prop16")) {
+                UMSX_BankValueSetFromText(ums_src,ums_sec,"NameUI"+k,DataTableGetText(true,"UMS.ui."+ums_num(id)+"."+ums_num(p)+"Prop16"));
+            }
             if (t==c_triggerControlTypeEditBox) { ums_put("edit"+k,DialogControlGetPropertyAsString(id,c_triggerControlPropertyEditText,p)); }
             // Image controls may be textureless. Expanded stores only observed writes.
             if (t==c_triggerControlTypeSlider || t==c_triggerControlTypeProgressBar) { s+=" "+ums_fix(DialogControlGetPropertyAsFixed(id,c_triggerControlPropertyValue,p)); }
@@ -100,7 +103,7 @@ void ums_controlIO(int id,string key,bool save) {
             s=ums_get(k);
             if (t==c_triggerControlTypeCheckBox && StringWord(s,4)!="") { DialogControlSetPropertyAsBool(id,c_triggerControlPropertyChecked,pg,ums_i(s,4)==1); }
             // Expanded resolves observed layout anchors only after controls are rebound.
-            if (t==c_triggerControlTypeButton || t==c_triggerControlTypeLabel) { DialogControlSetPropertyAsText(id,c_triggerControlPropertyText,pg,UMSX_BankValueGetAsText(ums_src,ums_sec,"NameUI"+k)); }
+            if ((t==c_triggerControlTypeButton || t==c_triggerControlTypeLabel) && UMSX_BankKeyExists(ums_src,ums_sec,"NameUI"+k)) { UMSX_DialogControlSetPropertyAsText(id,c_triggerControlPropertyText,pg,UMSX_BankValueGetAsText(ums_src,ums_sec,"NameUI"+k)); }
             if (t==c_triggerControlTypeEditBox && UMSX_BankKeyExists(ums_src,ums_sec,"edit"+k)) { DialogControlSetPropertyAsString(id,c_triggerControlPropertyEditText,pg,ums_get("edit"+k)); }
             if (t==c_triggerControlTypeImage && ums_get("img"+k)!="") { DialogControlSetPropertyAsString(id,c_triggerControlPropertyImage,pg,ums_get("img"+k)); }
             if (t==c_triggerControlTypeSlider || t==c_triggerControlTypeProgressBar) { DialogControlSetPropertyAsFixed(id,c_triggerControlPropertyValue,pg,ums_f(s,4)); }

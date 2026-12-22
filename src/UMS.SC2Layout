@@ -55,7 +55,7 @@
             <Height val="78" />
             <AcceptsMouse val="false" />
             <Style val="@@HelpMenuDialogTitle" />
-            <Text val="Checkpoints" />
+            <Text val="@UI/UMS42/Checkpoints" />
         </Frame>
         <Frame type="Label" name="Mission">
             <Anchor side="Left" relative="$parent" pos="Min" offset="106" />
@@ -70,7 +70,7 @@
             <Anchor side="Top" relative="$parent" pos="Min" offset="112" />
             <Width val="167" />
             <Height val="75" />
-            <Text val="Sort" />
+            <Text val="@UI/UMS42/Sort" />
             <Frame type="Image" name="BackgroundImage">
                 <Visible val="false" />
             </Frame>
@@ -114,7 +114,7 @@
             <Height val="32" />
             <AcceptsMouse val="false" />
             <Style val="@@FilePanelDetailsHeading" />
-            <Text val="New save name    /    1–32 characters" />
+            <Text val="@UI/UMS42/Newsavename132characters" />
         </Frame>
         <Frame type="Image" name="EditBorder">
             <Anchor side="Left" relative="$parent" pos="Min" offset="92" />
@@ -209,7 +209,7 @@
             <Anchor side="Top" relative="$parent" pos="Min" offset="548" />
             <Width val="328" />
             <Height val="74" />
-            <Text val="Clear bank" />
+            <Text val="@UI/UMS42/Clearbank" />
             <Frame type="Image" name="BackgroundImage">
                 <Visible val="false" />
             </Frame>
@@ -244,14 +244,14 @@
             <Width val="466" />
             <Height val="148" />
             <RenderPriority val="565" />
-            <Text val="Save game" />
+            <Text val="@UI/UMS42/Savegame" />
         </Frame>
         <Frame type="Button" name="Diagnostics" template="StandardTemplates/StandardLargePanelMiddleButtonTemplate">
             <Anchor side="Left" relative="$parent" pos="Min" offset="518" />
             <Anchor side="Top" relative="$parent" pos="Min" offset="112" />
             <Width val="300" />
             <Height val="75" />
-            <Text val="Restore report" />
+            <Text val="@UI/UMS42/Restorereport" />
             <Frame type="Image" name="BackgroundImage">
                 <Visible val="false" />
             </Frame>
@@ -293,7 +293,7 @@
             <Anchor side="Top" relative="$parent" pos="Min" offset="101" />
             <Width val="255" />
             <Height val="64" />
-            <Text val="Exit mission" />
+            <Text val="@UI/UMS42/Exitmission" />
             <Frame type="Image" name="BackgroundImage">
                 <Visible val="false" />
             </Frame>
@@ -341,7 +341,7 @@
             <Height val="55" />
             <AcceptsMouse val="false" />
             <Style val="@@HelpMenuDialogTitle" />
-            <Text val="Team decision" />
+            <Text val="@UI/UMS42/Teamdecision" />
         </Frame>
         <Frame type="Image" name="VoteRule">
             <Anchor side="Left" relative="$parent" pos="Min" offset="104" />
@@ -382,7 +382,7 @@
             <Width val="400" />
             <Height val="140" />
             <RenderPriority val="530" />
-            <Text val="Accept" />
+            <Text val="@UI/UMS42/Accept" />
         </Frame>
         <Frame type="Button" name="Reject" template="StandardTemplates/StandardLargePanelRightButtonTemplate">
             <Anchor side="Left" relative="$parent" pos="Min" offset="460" />
@@ -390,7 +390,7 @@
             <Width val="400" />
             <Height val="140" />
             <RenderPriority val="530" />
-            <Text val="Decline" />
+            <Text val="@UI/UMS42/Decline" />
         </Frame>
     </Frame>
     <Frame type="Frame" name="Loading">
@@ -969,7 +969,7 @@
             <Height val="60" />
             <AcceptsMouse val="false" />
             <Style val="@@HelpMenuDialogTitle" />
-            <Text val="Restoring mission" />
+            <Text val="@UI/UMS42/Restoringmission" />
         </Frame>
         <Frame type="Label" name="Status">
             <Anchor side="Left" relative="$parent" pos="Min" offset="80" />
@@ -1854,7 +1854,7 @@
             <Height val="60" />
             <AcceptsMouse val="false" />
             <Style val="@@HelpMenuDialogTitle" />
-            <Text val="RESTORE REPORT" />
+            <Text val="@UI/UMS42/Restorereport" />
         </Frame>
         <Frame type="Label" name="ReportHint">
             <Anchor side="Left" relative="$parent" pos="Min" offset="607" />
@@ -1863,14 +1863,14 @@
             <Height val="58" />
             <AcceptsMouse val="false" />
             <Style val="@@FilePanelDetailsHeading" />
-            <Text val="For bug reports only. No changes to the game." />
+            <Text val="@UI/UMS42/ForbugreportsonlyNochangestothegame" />
         </Frame>
         <Frame type="Button" name="TabWorld" template="StandardTemplates/StandardLargePanelMiddleButtonTemplate">
             <Anchor side="Left" relative="$parent" pos="Min" offset="112" />
             <Anchor side="Top" relative="$parent" pos="Min" offset="162" />
             <Width val="260" />
             <Height val="70" />
-            <Text val="World" />
+            <Text val="@UI/UMS42/World" />
             <Frame type="Image" name="BackgroundImage">
                 <Visible val="false" />
             </Frame>
@@ -1904,7 +1904,7 @@
             <Anchor side="Top" relative="$parent" pos="Min" offset="162" />
             <Width val="260" />
             <Height val="70" />
-            <Text val="Scenario" />
+            <Text val="@UI/UMS42/Scenario" />
             <Frame type="Image" name="BackgroundImage">
                 <Visible val="false" />
             </Frame>
@@ -1938,7 +1938,7 @@
             <Anchor side="Top" relative="$parent" pos="Min" offset="162" />
             <Width val="260" />
             <Height val="70" />
-            <Text val="Log" />
+            <Text val="@UI/UMS42/Log" />
             <Frame type="Image" name="BackgroundImage">
                 <Visible val="false" />
             </Frame>
@@ -1972,7 +1972,7 @@
             <Anchor side="Top" relative="$parent" pos="Min" offset="162" />
             <Width val="260" />
             <Height val="70" />
-            <Text val="Verify" />
+            <Text val="@UI/UMS42/Verify" />
             <Frame type="Image" name="BackgroundImage">
                 <Visible val="false" />
             </Frame>
@@ -2023,7 +2023,7 @@
             <Width val="400" />
             <Height val="140" />
             <RenderPriority val="530" />
-            <Text val="Details" />
+            <Text val="@UI/UMS42/Details" />
         </Frame>
         <Frame type="Button" name="ReportClose" template="StandardTemplates/StandardLargePanelRightButtonTemplate">
             <Anchor side="Left" relative="$parent" pos="Min" offset="646" />
@@ -2031,7 +2031,7 @@
             <Width val="400" />
             <Height val="140" />
             <RenderPriority val="530" />
-            <Text val="Close" />
+            <Text val="@UI/UMS42/Close" />
         </Frame>
     </Frame>
 </Desc>

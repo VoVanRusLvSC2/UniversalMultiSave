@@ -1,3 +1,7 @@
+# Universal Multi Save 0.42 verification
+
+See [offline tests and limitations](docs/verification-042.md). Earlier results below cover older builds.
+
 # Universal Multi Save 0.37 verification
 
 ## Editor and offline checks

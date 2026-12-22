@@ -1,2 +1,95 @@
 DocInfo/Name=Universal Multi Save • Test
-DocInfo/DescShort=Cooperative mission checkpoints
+DocInfo/DescShort=Сохранения
+UI/UMS42/Checkpoints=Сохранения
+UI/UMS42/Sort=Порядок
+UI/UMS42/SortHot=<c val="FFFFFF">П</c>орядок
+UI/UMS42/Newsavename132characters=Имя сохранения • 1–32 знака
+UI/UMS42/Clearbank=Стереть всё
+UI/UMS42/ClearbankHot=<c val="FFFFFF">С</c>тереть всё
+UI/UMS42/Savegame=Сохранить
+UI/UMS42/SavegameHot=<c val="FFFFFF">С</c>охранить
+UI/UMS42/Loadgame=Загрузить
+UI/UMS42/Restorereport=Отчёт загрузки
+UI/UMS42/RestorereportHot=<c val="FFFFFF">О</c>тчёт загрузки
+UI/UMS42/Exitmission=Выйти
+UI/UMS42/ExitmissionHot=<c val="FFFFFF">В</c>ыйти
+UI/UMS42/Teamdecision=Решение команды
+UI/UMS42/Accept=Принять
+UI/UMS42/AcceptHot=<c val="FFFFFF">П</c>ринять
+UI/UMS42/Decline=Отклонить
+UI/UMS42/DeclineHot=<c val="FFFFFF">О</c>тклонить
+UI/UMS42/Restoringmission=Загрузка миссии
+UI/UMS42/ForbugreportsonlyNochangestothegame=Для отчётов об ошибках. Игра не изменится.
+UI/UMS42/World=Мир
+UI/UMS42/WorldHot=<c val="FFFFFF">М</c>ир
+UI/UMS42/Scenario=Сценарий
+UI/UMS42/ScenarioHot=<c val="FFFFFF">С</c>ценарий
+UI/UMS42/Log=Журнал
+UI/UMS42/LogHot=<c val="FFFFFF">Ж</c>урнал
+UI/UMS42/Verify=Проверка
+UI/UMS42/VerifyHot=<c val="FFFFFF">П</c>роверка
+UI/UMS42/Details=Подробнее
+UI/UMS42/DetailsHot=<c val="FFFFFF">П</c>одробнее
+UI/UMS42/Close=Закрыть
+UI/UMS42/CloseHot=<c val="FFFFFF">З</c>акрыть
+UI/UMS42/Summary=Сводка
+UI/UMS42/Leaderonly=Только лидер
+UI/UMS42/LeaderonlyHot=<c val="FFFFFF">Т</c>олько лидер
+UI/UMS42/Disabled=Отключено
+UI/UMS42/DisabledHot=<c val="FFFFFF">О</c>тключено
+UI/UMS42/CustomSaveSettings=Сохранения UMS
+UI/UMS42/CustomSaveSettingsHot=<c val="FFFFFF">С</c>охранения UMS
+UI/UMS42/Deletesaves=Удалить всё?
+UI/UMS42/DeletesavesHot=<c val="FFFFFF">У</c>далить всё?
+UI/UMS42/NOSELECTION=Ничего не выбрано
+UI/UMS42/Selectacheckpoint=Выберите сохранение
+UI/UMS42/Nocheckpointssavedyet=Сохранений пока нет
+UI/UMS42/Nodescription=Без описания
+UI/UMS42/Checkpoint=Сохранение
+UI/UMS42/Missiontime=Время миссии
+UI/UMS42/Players=Игроки
+UI/UMS42/Objects=Объекты
+UI/UMS42/Missilesinflight=Снаряды в полёте
+UI/UMS42/Savingcheckpoint=Сохранение игры
+UI/UMS42/Checkingcheckpoint=Проверка сохранения
+UI/UMS42/Checkpointsaved=Игра сохранена
+UI/UMS42/Missionrestored=Миссия загружена
+UI/UMS42/Preparingcheckpoint=Подготовка сохранения
+UI/UMS42/Preparingrecoverysnapshot=Создание резервной копии
+UI/UMS42/Writingplayerbanks=Запись банков игроков
+UI/UMS42/Savingobjects=Сохранение объектов
+UI/UMS42/Capturingplayers=Данные игроков
+UI/UMS42/Checkingteam=Проверка состава
+UI/UMS42/Restoringplayersandobjects=Игроки и объекты
+UI/UMS42/Restoringscenariodata=Восстановление сценария
+UI/UMS42/Restoringvisionandcamera=Обзор и камера
+UI/UMS42/Restoringtriggers=Триггеры
+UI/UMS42/Restoringprojectiles=Снаряды
+UI/UMS42/Timersandobjectives=Таймеры и задачи
+UI/UMS42/Productionandresearch=Производство и исследования
+UI/UMS42/Verifyingrestoredobjects=Проверка объектов
+UI/UMS42/Returningtopreviousworld=Возврат к прежнему состоянию
+UI/UMS42/Waitingforvotes=Ожидание голосов
+UI/UMS42/Approved=Согласны
+UI/UMS42/Allrequired=Нужны все голоса
+UI/UMS42/Themissionkeepsrunninguntileveryoneagrees=До согласия всех игроков миссия продолжается.
+UI/UMS42/Loadingreplacescurrentprogressforeveryone=Загрузка заменит текущий прогресс всех игроков.
+UI/UMS42/requestsateamcheckpoint=предлагает сохранить игру.
+UI/UMS42/wantstoreturntocheckpoint=предлагает загрузить сохранение
+UI/UMS42/Exitthemission=Выйти из миссии?
+UI/UMS42/Reviewthemissionrequestbeforeaccepting=Проверьте запрос перед подтверждением.
+UI/UMS42/RemoveyourcheckpointsforthismapOtherplayerskeeptheircopies=Удалить только ваши сохранения этой карты.
+UI/UMS42/ClickDeletesavestoeraseyourcopiesforthismapCanceltokeepthem=Подтвердите удаление или нажмите «Отмена».
+UI/UMS42/Stagenumberlowtohigh=По возрастанию
+UI/UMS42/Stagenumberhightolow=По убыванию
+UI/UMS42/NocompletedrestoreyetnnChooseacheckpointthenopenthisreportaf=Загрузите сохранение и снова откройте отчёт.
+UI/UMS42/Onlythelastcompletedrestoreismeasured=Показана последняя завершённая загрузка.
+UI/UMS42/Restoringstatsandorders=Параметры и приказы
+UI/UMS42/Passengersandinventory=Пассажиры и инвентарь
+UI/UMS42/Decorationsandlighting=Декорации и освещение
+UI/UMS42/Restoringsequences=Цепочки действий
+UI/UMS42/Aplayerdeclined=Игрок отказался.
+UI/UMS42/Votingtimedout=Время голосования истекло.
+UI/UMS42/Yes=Да
+UI/UMS42/No=Нет
+UI/UMS42/Required=Нужно

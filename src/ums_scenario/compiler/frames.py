@@ -3,6 +3,7 @@
 import hashlib
 import re
 
+from .loop_cursor import cursor_fields
 from ..source import TYPES
 from ..templates import galaxy
 
@@ -10,6 +11,37 @@ CAPACITY = 512
 MAX_OWNERS = 1024
 
 CONTROL_INDEX = galaxy("ControlIndex")
+
+
+def wait_schema(workers, joins):
+    layout = "groups2:" if any(
+        set(item[3]) & {"unitgroup", "playergroup"} for item in workers.values()
+    ) else ""
+    digest = hashlib.sha256((layout + repr(workers)).encode()).hexdigest()[:16]
+    if joins:
+        digest = hashlib.sha256(("join2:" + digest).encode()).hexdigest()[:16]
+    return digest
+
+
+def prior_workers(workers):
+    """Reconstruct only the pre-0.41.3 spill instructions for schema comparison."""
+    prior = workers.copy()
+    for owner, (name, code, count, widths) in workers.items():
+        if not widths.get("unit"):
+            continue
+        # The prologue restores each typed slot to the same local at every PC.
+        slots = {slot: var for var, slot in re.findall(
+            r"(?m)^        (\w+(?:\[\d+\])*)=(uwDataunit\d+\[uwSlot\]);$", code
+        )}
+        def spill(match):
+            slot = match[2]
+            if slot not in slots:
+                return match[0]
+            return f"{match[1]}{slot}={slots[slot]};"
+        old = re.sub(r"(?m)^( +)(uwDataunit\d+\[uwSlot\])=null;$", spill, code)
+        if old != code:
+            prior[owner] = (name, old, count, widths)
+    return prior
 
 
 def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False):
@@ -20,18 +52,23 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
         for kind, n in counts.items():
             widths[kind] = max(n, widths.get(kind, 0))
             by_kind.setdefault(kind, []).append((owner, n))
-    # Group frames now include their member count and nullability.
-    layout = "groups2:" if widths.keys() & {"unitgroup", "playergroup"} else ""
-    digest = hashlib.sha256((layout + repr(workers)).encode()).hexdigest()[:16]
     lines = [
         galaxy("WaitRuntime"),
         "trigger[@ownerSlots] uwMap;",
         "int[@ownerSlots] uwLimit;",
     ]
     joins = any("UMSW_Call(uwSlot," in item[1] for item in workers.values())
+    digest = wait_schema(workers, joins)
+    compatible = {digest: None, wait_schema(prior_workers(workers), joins): None}
+    # 0.41 stored no native loop cursor. Accept its other frames, but never
+    # resume a loop that cannot provide a saved iteration.
+    if any(" // cursor " in w[1] for w in workers.values()):
+        old = {o: (name, re.sub(r"(?m)^ +(?:uwLoop\[uwSlot\]=IntLoopCurrent\(\);|if \(uwPc>0\) \{ IntLoopBegin\(uwLoop\[uwSlot\],-?\d+\); \}) // cursor (?:\d+|resume)\n", "", code), n, widths)
+               for o, (name, code, n, widths) in workers.items()}
+        compatible[wait_schema(old, joins)] = None
+        compatible[wait_schema(prior_workers(old), joins)] = None
     if joins:
         # Keep the optional join machinery out of maps with only timed waits.
-        digest = hashlib.sha256(("join2:" + digest).encode()).hexdigest()[:16]
         lines.insert(0, "trigger[@slots] uwChild;\nint[@slots] uwParentId;")
         lines.append(galaxy("WaitJoin"))
     if any("UMSW_LineTime(" in item[1] for item in workers.values()):
@@ -50,6 +87,10 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
         "    int p;",
         "    int mask;",
     ]
+    cursors = cursor_fields(workers)
+    if cursors:
+        lines.insert(0, "int[@slots] uwLoop;")
+        lines.extend(cursors)
     for kind, n in widths.items():
         for j in range(1, n + 1):
             v = f"uwData{kind}{j}[i]"
@@ -135,6 +176,9 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
         "owners": str(MAX_OWNERS),
         "ownerSlots": str(MAX_OWNERS + 1),
         "schema": digest,
+        "schemaMismatch": " && ".join(
+            f'UMS_LoadString("UW18Schema")!="{value}"' for value in compatible
+        ),
         "unsafe": "\n".join(reject),
         "refresh": "\n".join(
             f"    uwMap[{owner}]={handle};" for owner, handle in refresh
@@ -229,6 +273,11 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
         values["clockThaw"] = values["clockThaw"].replace("TimerPause(uwClock,false);", "TimerPause(uwClock,false); UMSD_Hold(false);")
         values["joinNumber"] += " UMSD_IO(true);"
         values["joinClear"] += " UMSD_IO(false);"
+    if cursors:
+        check = cursors[0].replace("uwOwner[i]", "owner").replace("uwStep[i]", "step")
+        condition = check.strip().removeprefix("if ").removesuffix(" {")
+        validation = '    if (' + condition + ' && !UMS_LoadBool(k+"hasLoop")) { DataTableSetString(true,"UMS.Block","Missing loop cursor"); return false; }'
+        template = template.replace("@joinValidate", validation+"\n@joinValidate")
     runtime = re.sub(r"@(\w+)", lambda m: values[m[1]], template)
     def entry(owner, worker):
         if not joins:

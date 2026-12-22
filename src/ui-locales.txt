@@ -1,0 +1,77 @@
+enUS|ruRU|deDE|esES|frFR|itIT|plPL|ptBR|koKR|zhCN|zhTW
+Checkpoints|Сохранения|Spielstände|Partidas|Sauvegardes|Salvataggi|Zapisy|Partidas|저장 목록|存档|存檔
+Sort|Порядок|Sortieren|Orden|Trier|Ordina|Sortuj|Ordem|정렬|排序|排序
+New save name    /    1–32 characters|Имя сохранения • 1–32 знака|Name • 1–32 Zeichen|Nombre • 1–32 caracteres|Nom • 1–32 caractères|Nome • 1–32 caratteri|Nazwa • 1–32 znaki|Nome • 1–32 caracteres|저장 이름 • 1~32자|存档名称 • 1–32 个字符|存檔名稱 • 1–32 個字元
+Clear bank|Стереть всё|Alle löschen|Borrar todo|Tout effacer|Elimina tutto|Usuń wszystkie|Apagar tudo|모두 삭제|全部删除|全部刪除
+Save game|Сохранить|Speichern|Guardar|Enregistrer|Salva|Zapisz|Salvar|저장|保存|儲存
+Load game|Загрузить|Laden|Cargar|Charger|Carica|Wczytaj|Carregar|불러오기|载入|載入
+Restore report|Отчёт загрузки|Ladebericht|Informe|Rapport|Rapporto|Raport|Relatório|복원 보고서|恢复报告|還原報告
+Exit mission|Выйти|Verlassen|Salir|Quitter|Esci|Wyjdź|Sair|나가기|退出任务|離開任務
+Team decision|Решение команды|Abstimmung|Votación|Vote de groupe|Votazione|Głosowanie|Votação|팀 투표|团队投票|團隊投票
+Accept|Принять|Annehmen|Aceptar|Accepter|Accetta|Akceptuj|Aceitar|수락|接受|接受
+Decline|Отклонить|Ablehnen|Rechazar|Refuser|Rifiuta|Odrzuć|Recusar|거절|拒绝|拒絕
+Restoring mission|Загрузка миссии|Mission laden|Cargando misión|Chargement de la mission|Caricamento missione|Wczytywanie misji|Carregando missão|임무 불러오는 중|正在载入任务|正在載入任務
+For bug reports only. No changes to the game.|Для отчётов об ошибках. Игра не изменится.|Nur zur Fehlermeldung. Spiel bleibt unverändert.|Solo para informar de errores. No altera la partida.|Diagnostic seul. Aucun effet sur la partie.|Solo diagnostica. La partita non cambia.|Tylko do zgłaszania błędów. Bez zmian w grze.|Só para relatar erros. Não altera a partida.|오류 보고용입니다. 게임은 변경되지 않습니다.|仅用于报告错误，不会更改游戏。|僅供回報錯誤，不會改變遊戲。
+World|Мир|Welt|Mundo|Monde|Mondo|Świat|Mundo|세계|世界|世界
+Scenario|Сценарий|Szenario|Escenario|Scénario|Scenario|Scenariusz|Cenário|시나리오|剧情|劇情
+Log|Журнал|Protokoll|Registro|Journal|Registro|Dziennik|Registro|기록|日志|記錄
+Verify|Проверка|Prüfen|Verificar|Vérifier|Verifica|Sprawdź|Verificar|검증|验证|驗證
+Details|Подробнее|Details|Detalles|Détails|Dettagli|Szczegóły|Detalhes|세부 정보|详情|詳細資料
+Close|Закрыть|Schließen|Cerrar|Fermer|Chiudi|Zamknij|Fechar|닫기|关闭|關閉
+Summary|Сводка|Übersicht|Resumen|Résumé|Riepilogo|Podsumowanie|Resumo|요약|摘要|摘要
+Leader only|Только лидер|Nur Leiter|Solo líder|Chef seul|Solo leader|Tylko lider|Só líder|방장 전용|仅限队长|限隊長
+Disabled|Отключено|Deaktiviert|Desactivado|Désactivé|Disattivato|Wyłączono|Desativado|비활성화|已禁用|已停用
+Custom Save Settings|Сохранения UMS|UMS-Spielstände|Partidas UMS|Sauvegardes UMS|Salvataggi UMS|Zapisy UMS|Partidas UMS|UMS 저장 설정|UMS 存档|UMS 存檔
+Delete saves?|Удалить всё?|Alle löschen?|¿Borrar todo?|Tout effacer ?|Eliminare tutto?|Usunąć zapisy?|Apagar tudo?|모두 삭제할까요?|删除全部存档？|刪除所有存檔？
+NO SELECTION|Ничего не выбрано|Keine Auswahl|Sin selección|Aucune sélection|Nessuna selezione|Brak wyboru|Sem seleção|선택 없음|未选择|尚未選取
+Select a checkpoint|Выберите сохранение|Spielstand auswählen|Elige una partida|Choisir une sauvegarde|Scegli un salvataggio|Wybierz zapis|Selecione uma partida|저장 지점 선택|选择存档|選擇存檔
+No checkpoints saved yet|Сохранений пока нет|Keine Spielstände|No hay partidas guardadas|Aucune sauvegarde|Nessun salvataggio|Brak zapisów|Nenhuma partida salva|저장된 게임 없음|暂无存档|尚無存檔
+No description|Без описания|Keine Beschreibung|Sin descripción|Sans description|Nessuna descrizione|Brak opisu|Sem descrição|설명 없음|暂无描述|無說明
+Checkpoint|Сохранение|Spielstand|Partida|Sauvegarde|Salvataggio|Zapis|Partida|저장 지점|存档|存檔
+Mission time|Время миссии|Missionszeit|Tiempo de misión|Temps de mission|Tempo missione|Czas misji|Tempo de missão|임무 시간|任务时间|任務時間
+Players|Игроки|Spieler|Jugadores|Joueurs|Giocatori|Gracze|Jogadores|플레이어|玩家|玩家
+Objects|Объекты|Objekte|Objetos|Objets|Oggetti|Obiekty|Objetos|개체|对象|物件
+Missiles in flight|Снаряды в полёте|Projektile|Proyectiles|Projectiles|Proiettili|Pociski|Projéteis|발사체|飞行中的投射物|飛行中的投射物
+Saving checkpoint|Сохранение игры|Spiel speichern|Guardando partida|Enregistrement|Salvataggio|Zapisywanie gry|Salvando partida|게임 저장 중|正在保存游戏|正在儲存遊戲
+Checking checkpoint|Проверка сохранения|Spielstand prüfen|Verificando partida|Vérification|Verifica salvataggio|Sprawdzanie zapisu|Verificando partida|저장 확인 중|正在检查存档|正在檢查存檔
+Checkpoint saved|Игра сохранена|Spiel gespeichert|Partida guardada|Partie enregistrée|Partita salvata|Zapisano grę|Partida salva|저장 완료|已保存|已儲存
+Mission restored|Миссия загружена|Mission geladen|Misión cargada|Mission chargée|Missione caricata|Wczytano misję|Missão carregada|임무 복원 완료|任务已载入|任務已載入
+Preparing checkpoint|Подготовка сохранения|Speichern vorbereiten|Preparando partida|Préparation|Preparazione|Przygotowanie zapisu|Preparando partida|저장 준비 중|正在准备存档|正在準備存檔
+Preparing recovery snapshot|Создание резервной копии|Sicherung erstellen|Creando copia de seguridad|Copie de secours|Copia di sicurezza|Tworzenie kopii zapasowej|Criando cópia de segurança|백업 생성 중|正在创建备份|正在建立備份
+Writing player banks|Запись банков игроков|Spielerdaten schreiben|Guardando datos|Écriture des données|Scrittura dati|Zapisywanie danych|Gravando dados|플레이어 데이터 저장 중|正在写入玩家数据|正在寫入玩家資料
+Saving objects|Сохранение объектов|Objekte speichern|Guardando objetos|Enregistrement des objets|Salvataggio oggetti|Zapisywanie obiektów|Salvando objetos|개체 저장 중|正在保存对象|正在儲存物件
+Capturing players|Данные игроков|Spielerdaten|Datos de jugadores|Données des joueurs|Dati giocatori|Dane graczy|Dados dos jogadores|플레이어 정보|玩家数据|玩家資料
+Checking team|Проверка состава|Team prüfen|Verificando equipo|Vérification de l’équipe|Verifica squadra|Sprawdzanie drużyny|Verificando equipe|팀 확인 중|正在检查队伍|正在檢查隊伍
+Restoring players and objects|Игроки и объекты|Spieler und Objekte|Jugadores y objetos|Joueurs et objets|Giocatori e oggetti|Gracze i obiekty|Jogadores e objetos|플레이어 및 개체|玩家与对象|玩家與物件
+Restoring scenario data|Восстановление сценария|Szenario laden|Cargando escenario|Chargement du scénario|Caricamento scenario|Wczytywanie scenariusza|Carregando cenário|시나리오 복원 중|正在恢复剧情|正在還原劇情
+Restoring vision and camera|Обзор и камера|Sicht und Kamera|Visión y cámara|Vision et caméra|Visuale e telecamera|Widoczność i kamera|Visão e câmera|시야 및 카메라|视野和镜头|視野和鏡頭
+Restoring triggers|Триггеры|Auslöser|Activadores|Déclencheurs|Attivatori|Wyzwalacze|Gatilhos|트리거|触发器|觸發器
+Restoring projectiles|Снаряды|Projektile|Proyectiles|Projectiles|Proiettili|Pociski|Projéteis|발사체|投射物|投射物
+Timers and objectives|Таймеры и задачи|Timer und Ziele|Tiempo y objetivos|Minuteurs et objectifs|Timer e obiettivi|Czas i cele|Tempo e objetivos|타이머 및 목표|计时器和目标|計時器和目標
+Production and research|Производство и исследования|Produktion und Forschung|Producción e investigación|Production et recherche|Produzione e ricerca|Produkcja i badania|Produção e pesquisa|생산 및 연구|生产与研究|生產與研究
+Verifying restored objects|Проверка объектов|Objekte prüfen|Verificando objetos|Vérification des objets|Verifica oggetti|Sprawdzanie obiektów|Verificando objetos|개체 확인 중|正在验证对象|正在驗證物件
+Returning to previous world|Возврат к прежнему состоянию|Vorherigen Stand laden|Recuperando estado anterior|Retour à l’état précédent|Ripristino stato precedente|Powrót do poprzedniego stanu|Restaurando estado anterior|이전 상태 복원 중|正在恢复先前状态|正在還原先前狀態
+Waiting for votes|Ожидание голосов|Warte auf Stimmen|Esperando votos|En attente des votes|In attesa dei voti|Oczekiwanie na głosy|Aguardando votos|투표 대기 중|正在等待投票|正在等待投票
+Approved|Согласны|Zugestimmt|A favor|Pour|Favorevoli|Za|A favor|찬성|同意|同意
+All required|Нужны все голоса|Alle müssen zustimmen|Se requiere unanimidad|Unanimité requise|Serve l’unanimità|Wymagana jednomyślność|Todos devem aceitar|전원 동의 필요|需要全员同意|需要全員同意
+The mission keeps running until everyone agrees.|До согласия всех игроков миссия продолжается.|Die Mission läuft bis zur Zustimmung aller weiter.|La misión sigue hasta que todos acepten.|La mission continue jusqu’à l’accord de tous.|La missione continua finché tutti accettano.|Misja trwa, dopóki wszyscy się nie zgodzą.|A missão continua até todos aceitarem.|모두 동의할 때까지 임무가 계속됩니다.|所有人同意前任务将继续。|所有人同意前任務將繼續。
+Loading replaces current progress for everyone.|Загрузка заменит текущий прогресс всех игроков.|Laden ersetzt den Fortschritt aller Spieler.|Se reemplazará el progreso de todos.|Le chargement remplace la progression de tous.|Il caricamento sostituisce i progressi di tutti.|Wczytanie zastąpi postępy wszystkich graczy.|Carregar substitui o progresso de todos.|모든 플레이어의 진행 상황을 덮어씁니다.|载入将替换所有人的当前进度。|載入將取代所有人的目前進度。
+requests a team checkpoint.|предлагает сохранить игру.|möchte speichern.|quiere guardar la partida.|propose de sauvegarder.|vuole salvare.|chce zapisać grę.|quer salvar a partida.|님이 저장을 요청했습니다.|请求保存游戏。|要求儲存遊戲。
+wants to return to checkpoint|предлагает загрузить сохранение|möchte Spielstand laden|quiere cargar la partida|propose de charger la sauvegarde|vuole caricare il salvataggio|chce wczytać zapis|quer carregar a partida|님의 불러오기 요청|请求载入存档|要求載入存檔
+Exit the mission?|Выйти из миссии?|Mission verlassen?|¿Salir de la misión?|Quitter la mission ?|Uscire dalla missione?|Opuścić misję?|Sair da missão?|임무에서 나갈까요?|退出任务？|離開任務？
+Review the mission request before accepting.|Проверьте запрос перед подтверждением.|Anfrage vor der Zustimmung prüfen.|Revisa la solicitud antes de aceptar.|Vérifiez la demande avant d’accepter.|Controlla la richiesta prima di accettare.|Sprawdź prośbę przed akceptacją.|Confira o pedido antes de aceitar.|수락하기 전에 요청을 확인하세요.|接受前请核对请求。|接受前請確認要求。
+Remove your checkpoints for this map. Other players keep their copies.|Удалить только ваши сохранения этой карты.|Nur eigene Spielstände dieser Karte löschen.|Borrar solo tus partidas de este mapa.|Supprimer vos sauvegardes de cette carte uniquement.|Elimina solo i tuoi salvataggi di questa mappa.|Usuń tylko swoje zapisy tej mapy.|Apagar apenas seus jogos salvos neste mapa.|이 지도의 내 저장 내용만 삭제합니다.|仅删除你在此地图上的存档。|僅刪除你在此地圖的存檔。
+Click Delete saves to erase your copies for this map. Cancel to keep them.|Подтвердите удаление или нажмите «Отмена».|Löschen bestätigen oder abbrechen.|Confirma o cancela el borrado.|Confirmez ou annulez la suppression.|Conferma o annulla l’eliminazione.|Potwierdź lub anuluj usunięcie.|Confirme ou cancele a exclusão.|삭제를 확인하거나 취소하세요.|请确认删除或取消。|請確認刪除或取消。
+Stage number: low to high|По возрастанию|Aufsteigend|Ascendente|Croissant|Crescente|Rosnąco|Crescente|오름차순|升序|遞增
+Stage number: high to low|По убыванию|Absteigend|Descendente|Décroissant|Decrescente|Malejąco|Decrescente|내림차순|降序|遞減
+No completed restore yet.<n/><n/>Choose a checkpoint, then open this report after loading.|Загрузите сохранение и снова откройте отчёт.|Erst Spielstand laden, dann Bericht öffnen.|Carga una partida y abre el informe.|Chargez une partie puis ouvrez le rapport.|Carica una partita e apri il rapporto.|Wczytaj zapis i otwórz raport.|Carregue uma partida e abra o relatório.|저장 지점을 불러온 후 보고서를 여세요.|载入存档后请打开报告。|載入存檔後請開啟報告。
+Only the last completed restore is measured.|Показана последняя завершённая загрузка.|Nur der letzte Ladevorgang wird erfasst.|Solo se mide la última carga.|Seul le dernier chargement est mesuré.|Solo l’ultimo caricamento è misurato.|Tylko ostatnie wczytanie.|Somente o último carregamento.|마지막 복원 결과만 표시됩니다.|仅显示上次载入结果。|僅顯示上次載入結果。
+Restoring stats and orders|Параметры и приказы|Werte und Befehle|Atributos y órdenes|Statistiques et ordres|Statistiche e ordini|Statystyki i rozkazy|Atributos e ordens|능력치 및 명령|属性和命令|屬性與命令
+Passengers and inventory|Пассажиры и инвентарь|Passagiere und Inventar|Pasajeros e inventario|Passagers et inventaire|Passeggeri e inventario|Pasażerowie i ekwipunek|Passageiros e inventário|탑승자 및 소지품|乘员和物品栏|乘員與物品欄
+Decorations and lighting|Декорации и освещение|Dekoration und Licht|Decoración e iluminación|Décors et éclairage|Decorazioni e luci|Dekoracje i oświetlenie|Decoração e iluminação|장식 및 조명|装饰和光照|裝飾與光照
+Restoring sequences|Цепочки действий|Abläufe|Secuencias|Séquences|Sequenze|Sekwencje|Sequências|시퀀스|动作序列|動作序列
+A player declined.|Игрок отказался.|Ein Spieler hat abgelehnt.|Un jugador rechazó la solicitud.|Un joueur a refusé.|Un giocatore ha rifiutato.|Gracz odmówił.|Um jogador recusou.|플레이어가 거절했습니다.|有玩家拒绝。|有玩家拒絕。
+Voting timed out.|Время голосования истекло.|Abstimmung abgelaufen.|Se agotó el tiempo.|Vote expiré.|Votazione scaduta.|Czas głosowania minął.|Tempo de votação esgotado.|투표 시간이 만료되었습니다.|投票超时。|投票逾時。
+Yes|Да|Ja|Sí|Oui|Sì|Tak|Sim|예|是|是
+No|Нет|Nein|No|Non|No|Nie|Não|아니요|否|否
+Required|Нужно|Benötigt|Necesarios|Requis|Necessari|Wymagane|Necessários|필요|需要|需要

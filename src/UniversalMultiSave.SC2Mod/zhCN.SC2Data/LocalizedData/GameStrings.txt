@@ -1,0 +1,95 @@
+DocInfo/Name=Universal Multi Save
+DocInfo/DescShort=存档
+UI/UMS42/Checkpoints=存档
+UI/UMS42/Sort=排序
+UI/UMS42/SortHot=<c val="FFFFFF">排</c>序
+UI/UMS42/Newsavename132characters=存档名称 • 1–32 个字符
+UI/UMS42/Clearbank=全部删除
+UI/UMS42/ClearbankHot=<c val="FFFFFF">全</c>部删除
+UI/UMS42/Savegame=保存
+UI/UMS42/SavegameHot=<c val="FFFFFF">保</c>存
+UI/UMS42/Loadgame=载入
+UI/UMS42/Restorereport=恢复报告
+UI/UMS42/RestorereportHot=<c val="FFFFFF">恢</c>复报告
+UI/UMS42/Exitmission=退出任务
+UI/UMS42/ExitmissionHot=<c val="FFFFFF">退</c>出任务
+UI/UMS42/Teamdecision=团队投票
+UI/UMS42/Accept=接受
+UI/UMS42/AcceptHot=<c val="FFFFFF">接</c>受
+UI/UMS42/Decline=拒绝
+UI/UMS42/DeclineHot=<c val="FFFFFF">拒</c>绝
+UI/UMS42/Restoringmission=正在载入任务
+UI/UMS42/ForbugreportsonlyNochangestothegame=仅用于报告错误，不会更改游戏。
+UI/UMS42/World=世界
+UI/UMS42/WorldHot=<c val="FFFFFF">世</c>界
+UI/UMS42/Scenario=剧情
+UI/UMS42/ScenarioHot=<c val="FFFFFF">剧</c>情
+UI/UMS42/Log=日志
+UI/UMS42/LogHot=<c val="FFFFFF">日</c>志
+UI/UMS42/Verify=验证
+UI/UMS42/VerifyHot=<c val="FFFFFF">验</c>证
+UI/UMS42/Details=详情
+UI/UMS42/DetailsHot=<c val="FFFFFF">详</c>情
+UI/UMS42/Close=关闭
+UI/UMS42/CloseHot=<c val="FFFFFF">关</c>闭
+UI/UMS42/Summary=摘要
+UI/UMS42/Leaderonly=仅限队长
+UI/UMS42/LeaderonlyHot=<c val="FFFFFF">仅</c>限队长
+UI/UMS42/Disabled=已禁用
+UI/UMS42/DisabledHot=<c val="FFFFFF">已</c>禁用
+UI/UMS42/CustomSaveSettings=UMS 存档
+UI/UMS42/CustomSaveSettingsHot=<c val="FFFFFF">U</c>MS 存档
+UI/UMS42/Deletesaves=删除全部存档？
+UI/UMS42/DeletesavesHot=<c val="FFFFFF">删</c>除全部存档？
+UI/UMS42/NOSELECTION=未选择
+UI/UMS42/Selectacheckpoint=选择存档
+UI/UMS42/Nocheckpointssavedyet=暂无存档
+UI/UMS42/Nodescription=暂无描述
+UI/UMS42/Checkpoint=存档
+UI/UMS42/Missiontime=任务时间
+UI/UMS42/Players=玩家
+UI/UMS42/Objects=对象
+UI/UMS42/Missilesinflight=飞行中的投射物
+UI/UMS42/Savingcheckpoint=正在保存游戏
+UI/UMS42/Checkingcheckpoint=正在检查存档
+UI/UMS42/Checkpointsaved=已保存
+UI/UMS42/Missionrestored=任务已载入
+UI/UMS42/Preparingcheckpoint=正在准备存档
+UI/UMS42/Preparingrecoverysnapshot=正在创建备份
+UI/UMS42/Writingplayerbanks=正在写入玩家数据
+UI/UMS42/Savingobjects=正在保存对象
+UI/UMS42/Capturingplayers=玩家数据
+UI/UMS42/Checkingteam=正在检查队伍
+UI/UMS42/Restoringplayersandobjects=玩家与对象
+UI/UMS42/Restoringscenariodata=正在恢复剧情
+UI/UMS42/Restoringvisionandcamera=视野和镜头
+UI/UMS42/Restoringtriggers=触发器
+UI/UMS42/Restoringprojectiles=投射物
+UI/UMS42/Timersandobjectives=计时器和目标
+UI/UMS42/Productionandresearch=生产与研究
+UI/UMS42/Verifyingrestoredobjects=正在验证对象
+UI/UMS42/Returningtopreviousworld=正在恢复先前状态
+UI/UMS42/Waitingforvotes=正在等待投票
+UI/UMS42/Approved=同意
+UI/UMS42/Allrequired=需要全员同意
+UI/UMS42/Themissionkeepsrunninguntileveryoneagrees=所有人同意前任务将继续。
+UI/UMS42/Loadingreplacescurrentprogressforeveryone=载入将替换所有人的当前进度。
+UI/UMS42/requestsateamcheckpoint=请求保存游戏。
+UI/UMS42/wantstoreturntocheckpoint=请求载入存档
+UI/UMS42/Exitthemission=退出任务？
+UI/UMS42/Reviewthemissionrequestbeforeaccepting=接受前请核对请求。
+UI/UMS42/RemoveyourcheckpointsforthismapOtherplayerskeeptheircopies=仅删除你在此地图上的存档。
+UI/UMS42/ClickDeletesavestoeraseyourcopiesforthismapCanceltokeepthem=请确认删除或取消。
+UI/UMS42/Stagenumberlowtohigh=升序
+UI/UMS42/Stagenumberhightolow=降序
+UI/UMS42/NocompletedrestoreyetnnChooseacheckpointthenopenthisreportaf=载入存档后请打开报告。
+UI/UMS42/Onlythelastcompletedrestoreismeasured=仅显示上次载入结果。
+UI/UMS42/Restoringstatsandorders=属性和命令
+UI/UMS42/Passengersandinventory=乘员和物品栏
+UI/UMS42/Decorationsandlighting=装饰和光照
+UI/UMS42/Restoringsequences=动作序列
+UI/UMS42/Aplayerdeclined=有玩家拒绝。
+UI/UMS42/Votingtimedout=投票超时。
+UI/UMS42/Yes=是
+UI/UMS42/No=否
+UI/UMS42/Required=需要

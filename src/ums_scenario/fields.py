@@ -78,6 +78,7 @@ def generate(
     scripts=None,
     transformed=None,
     image_recipes=None,
+    revision=None,
 ):
     """Emit only bindings recognized in this map and list every skipped field."""
     code = clean(source)
@@ -416,6 +417,10 @@ def generate(
         if action=="Restore" and any(t=="soundlink" for _,t,_ in rows):
             lines.append("    soundlink umsEmptySound;")
         if action == "Save":
+            if revision:
+                if not re.fullmatch(r"[a-f0-9]{24}",revision):
+                    raise ValueError("Invalid game revision")
+                lines.append(f'    UMS_SaveString("MapRevision42","{revision}");')
             lines.append(f'    UMS_SaveString("Bindings19","{schema}");')
         if action == "Restore":
             lines.append(
@@ -684,6 +689,9 @@ def generate(
             [
                 "// Reject changed fields before the world is touched or a backup is chosen.",
                 "bool UMS_AutoCheckFields(bool testConds,bool runActions) {",
+                *([f'    if (runActions && UMS_LoadString("MapRevision42")!="" && UMS_LoadString("MapRevision42")!="{revision}") {{',
+                   '        DataTableSetString(true,"UMS.Block","Different map revision"); return false;',
+                   '    }'] if revision else []),
                 f'    if (runActions && UMS_LoadString("Bindings19")!="{schema}") {{',
                 '        DataTableSetString(true,"UMS.Block","Incompatible map field layout");',
                 "        return false;",

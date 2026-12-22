@@ -29,7 +29,10 @@ for(const [kind,property,initial] of [['Text','Text','Hero'],['String','Image','
  api['DialogControlSetPropertyAs'+kind]=(id,k,p,x)=>{assert.equal(k,kind);assert.equal(x,initial);results[id+'t'+p]=kind};
 }
 api.DialogControlGetPropertyAsString=id=>{assert.equal(id,api.c_triggerControlTypeEditBox);return 'Icon.dds'};
-api.DataTableValueExists=()=>false;
+api.DataTableValueExists=(_,k)=>k==='UMS.ui.1.1Prop16';
+api.DataTableGetText=(_,k)=>{assert.equal(k,'UMS.ui.1.1Prop16');return 'Hero'};
+api.DialogControlGetPropertyAsText=()=>assert.fail('Uninitialized text must never be queried');
+api.UMSX_DialogControlSetPropertyAsText=api.DialogControlSetPropertyAsText;
 api.IntToString=String;
 api.c_triggerControlPropertyEditText='String';
 for(const name of ['IsVisible','IsEnabled','GetWidth','GetHeight','GetRelativeControl','GetRelativeAnchor','IsFullDialog']) api['DialogControl'+name]=()=>assert.fail(name);
@@ -47,6 +50,8 @@ for(let n=0;n<20;n++){
 assert.equal(results['7i1'],0);
 assert.equal(results['8i4'],1);
 assert.equal(results['1t4'],'Text');
+assert.equal(results['2t4'],undefined);
+assert.equal(results['1t1'],undefined);
 assert.equal(results['4t1'],undefined);
 assert.equal(results['6t1'],'Fixed');
 assert.equal(results['9t4'],'Bool');
