@@ -29,7 +29,7 @@ def _bundle():
         code = re.sub("^export ", "", code, flags=re.M)
         chunks.append("const sdk_" + name + "=(()=>{\n" + code + "\nreturn {" + ",".join(names) + "};})();")
     return "\n".join(chunks) + "\n".join(
-        (SDK / f"{name}.js").read_text(encoding="utf-8") for name in ("flow","binding","tree"))
+        (SDK / f"{name}.js").read_text(encoding="utf-8") for name in ("flow","binding","state","tree"))
 
 
 def _vm(full=False):
@@ -84,6 +84,9 @@ def _ranges(source, tree):
         if ord(c) > 65535:
             extra.append(i + len(extra) + 1)
     if extra:
+        if tree.get("widgets"):
+            offsets = tree["widgets"]["late"]
+            offsets[:] = [pos - bisect_left(extra, pos) for pos in offsets]
         for record in tree["preambles"]:
             for i in range(4):
                 record[i] -= bisect_left(extra, record[i])

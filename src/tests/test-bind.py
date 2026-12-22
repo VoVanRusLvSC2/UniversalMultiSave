@@ -193,6 +193,10 @@ from scenario_bind import TYPES
 fixture="struct Saved {\n"+''.join(f'    {kind} lv_{kind};\n' for kind in TYPES)+"};\nSaved[2][3] gv_matrix;\n"
 script,report=generate(fixture,[],[])
 for kind,suffix in TYPES.items():
+    if kind == "datetime":
+        assert "UMS_SaveInt(k,DateTimeToInt(gv_matrix[i0][i1].lv_datetime))" in script
+        assert "gv_matrix[i0][i1].lv_datetime=IntToDateTime(UMS_LoadInt(k))" in script
+        continue
     assert f'UMS_Save{suffix}(k,gv_matrix[i0][i1].lv_{kind})' in script,kind
     assert f'gv_matrix[i0][i1].lv_{kind}=UMS_Load{suffix}(k)' in script,kind
 assert 'Bindings19' in script

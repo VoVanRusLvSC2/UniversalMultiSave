@@ -1,0 +1,2 @@
+if (@value!=null) { UMS_SaveBool(k,true); UMS_SaveInt(k,DateTimeToInt(@value)); } else { UMS_SaveBool(k,false); }
+if (UMS_LoadBool(k)) { @value=IntToDateTime(UMS_LoadInt(k)); } else { @value=null; }

@@ -38,3 +38,9 @@ class Lifecycle:
             lambda match: values[match[1]],
             template,
         )
+
+
+def datetime_io(value):
+    """The epoch zero and an absent date have different Galaxy semantics."""
+    save, load = galaxy("DateValue").splitlines()
+    return save.replace("@value", value), load.replace("@value", value)

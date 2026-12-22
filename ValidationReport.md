@@ -1,3 +1,7 @@
+# Universal Multi Save 0.46 verification
+
+[Type inventory, bank probes and known gaps](docs/verification-046.md)
+
 # Universal Multi Save 0.45 verification
 
 [Compiler checks, offline results and limitations](docs/verification-045.md)

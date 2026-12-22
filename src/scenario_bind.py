@@ -539,6 +539,8 @@ def analyze(source, destination=None, dependencies=(), verify=None, audit_all=Fa
                     name = path.relative_to(root).as_posix()
                     project[f"@dependency/{number}/{name}"] = read(path)
         from ums_scenario.analysis.state_effects import dependency_graph
+        from ums_scenario.analysis.data_classes import gui_catalog, native_classes
+        result["dataClasses"] = {"galaxy":native_classes(), "editor":gui_catalog()}
         result["syntaxTrees"] = analyze_project(project)
         result["audit"] = audit({p.relative_to(source).as_posix():s for p,s in files.items()})
         result["stateDependencies"] = dependency_graph(project, result["syntaxTrees"], result["audit"]["catalog"])
@@ -566,6 +568,9 @@ def analyze(source, destination=None, dependencies=(), verify=None, audit_all=Fa
                         "Unsupported",
                         "Unstable",
                         "AdapterBypass",
+                        "TypeAuditIncomplete",
+                        "ExternalSkipped",
+                        "RegionFrame",
                         "GuardedWait",
                         "NativeWait",
                         "LibraryWait",
@@ -722,6 +727,8 @@ def expand(
                 library_report += f"RecoveryPartial\t{path}\t{tree['errors'][0]}\n"
             else:
                 library_report += f"RecoveryAST\t{path}\t{len(tree['functions'])} functions, {len(tree['calls'])} calls\n"
+        from ums_scenario.analysis.data_classes import data_inventory
+        library_report+=data_inventory(audit_sources)
         library_report+=effect_report(observed_source)
         from ums_scenario.analysis.actions import action_report
         library_report+=action_report(observed_source)
@@ -773,8 +780,9 @@ def expand(
         marker_source, markers = objective_pings(code, lifecycle)
         code, clocks, clock_report = bind_attack_clocks(root, code)
         code, events, event_report = bind_events(root, code)
+        from ums_scenario.compiler.regions import placed_regions
         code, runtime, wait_report = expand_waits(
-            root, code, cinema, local_files=locals_
+            root, code, cinema, local_files=locals_, regions=placed_regions(source)
         )
         code, script_guards = gate_callbacks(root, code, locals_, scripts.handles)
         wait_report += "".join(entry + "\n" for entry in script_guards)

@@ -101,10 +101,15 @@ class ScriptState:
     handles: set = field(default_factory=set)
     warnings: list = field(default_factory=list)
     scripts: set = field(default_factory=set)
+    aliases: dict = field(default_factory=dict)
+    widgets: dict = field(default_factory=dict)
+    guarded_widgets: dict = field(default_factory=dict)
 
     def visit(self, declaration, records, constants, prefix="", loops=(), stack=()):
         """Flatten nested records with the same keys and loops used for GUI values."""
+        from .data_classes import resolve_type
         kind, name, dimensions, _ = declaration
+        kind, dimensions = resolve_type(kind, dimensions, self.aliases)
         path = prefix + name
         for expr in dimensions:
             size = extent(expr, constants)
@@ -125,7 +130,11 @@ class ScriptState:
 
 def scan_scripts(root, exported, files, folder=None, dependencies=()):
     """Only bind reachable includes and GUI blocks present in the runnable export."""
-    result = ScriptState()
+    from .data_classes import aliases_for, guard_widgets, resolve_type
+    sources = [exported, *files.values()]
+    result = ScriptState(aliases=aliases_for(sources))
+    if any("DialogDestroy" in s or "DialogControlDestroy" in s for s in sources):
+        guard_widgets(exported, files, result)
     items = []
     for path, source in sorted(files.items()):
         items.extend(declarations(source))
@@ -186,7 +195,8 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
         if name in result.roots:
             raise ValueError(f"Ambiguous script global {name}")
         result.roots.add(name)
-        if kind == "trigger" and not decl[2]:
+        resolved, dimensions = resolve_type(kind, decl[2], result.aliases)
+        if resolved == "trigger" and not dimensions:
             result.handles.add(name)
         result.visit(decl, records, constants)
     if result.roots:

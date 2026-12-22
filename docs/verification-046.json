@@ -1,0 +1,911 @@
+{
+  "version": "0.46",
+  "sourceChecks": {
+    "editorSignatures": 2874,
+    "registrationMatches": {
+      "97563": 2874,
+      "98745": 2874
+    },
+    "sdkDifferences": [
+      "BehaviorAddToSharedTrackedUnitList",
+      "TriggerAddEventGameTimeEvent",
+      "TriggerAddEventUnitSpendVital",
+      "UnitAbilityAdd",
+      "UnitAbilityChangeCardId",
+      "UnitAbilityChangeLink",
+      "UnitAbilityRemove",
+      "UnitInventoryAdd",
+      "UnitLootDropPoint",
+      "UnitLootDropUnit"
+    ]
+  },
+  "nativeTypes": {
+    "abilcmd": {
+      "sources": [
+        "editor97563",
+        "library",
+        "sdk"
+      ],
+      "policy": "ValueCodec"
+    },
+    "actor": {
+      "sources": [
+        "editor97563",
+        "library",
+        "sdk"
+      ],
+      "policy": "NoGenericCodec"
+    },
+    "actorscope": {
+      "sources": [
+        "editor97563",
+        "library",
+        "sdk"
+      ],
+      "policy": "NoGenericCodec"
+    },
+    "aifilter": {
+      "sources": [
+        "editor97563",
+        "sdk"
+      ],
+      "policy": "NoGenericCodec"
+    },
+    "bank": {
+      "sources": [
+        "editor97563",
+        "sdk"
+      ],
+      "policy": "ExternalOrReference"
+    },
+    "bitmask": {
+      "sources": [
+        "editor97563",
+        "sdk"
+      ],
+      "policy": "NoGenericCodec"
+    },
+    "bool": {
+      "sources": [
+        "editor97563",
+        "library",
+        "sdk"
+      ],
+      "policy": "ValueCodec"
+    },
+    "byte": {
+      "sources": [
+        "editor97563",
+        "sdk"
+      ],
+      "policy": "ValueCodec"
+    },
+    "camerainfo": {
+      "sources": [
+        "editor97563",
+        "library",
+        "sdk"
+      ],
+      "policy": "ValueCodec"
+    },
+    "color": {
+      "sources": [
+        "editor97563",
+        "library",
+        "sdk"
+      ],
+      "policy": "ValueCodec"
+    },
+    "datetime": {
+      "sources": [
+        "editor97563",
+        "library",
+        "sdk"
+      ],
+      "policy": "ValueCodec"
+    },
+    "doodad": {
+      "sources": [
+        "editor97563",
+        "sdk"
+      ],
+      "policy": "NoGenericCodec"
+    },
+    "effecthistory": {
+      "sources": [
+        "editor97563",
+        "sdk"
+      ],
+      "policy": "NoGenericCodec"
+    },
+    "fixed": {
+      "sources": [
+        "editor97563",
+        "library",
+        "sdk"
+      ],
+      "policy": "ValueCodec"
+    },
+    "generichandle": {
+      "sources": [
+        "editor97563",
+        "sdk"
+      ],
+      "policy": "ExternalOrReference"
+    },
+    "int": {
+      "sources": [
+        "editor97563",
+        "library",
+        "sdk"
+      ],
+      "policy": "ValueCodec"
+    },
+    "marker": {
+      "sources": [
+        "editor97563",
+        "sdk"
+      ],
+      "policy": "Conditional"
+    },
+    "order": {
+      "sources": [
+        "editor97563",
+        "library",
+        "sdk"
+      ],
+      "policy": "Conditional"
+    },
+    "playergroup": {
+      "sources": [
+        "editor97563",
+        "library",
+        "sdk"
+      ],
+      "policy": "ValueCodec"
+    },
+    "point": {
+      "sources": [
+        "editor97563",
+        "library",
+        "sdk"
+      ],
+      "policy": "ValueCodec"
+    },
+    "region": {
+      "sources": [
+        "editor97563",
+        "library",
+        "sdk"
+      ],
+      "policy": "Conditional"
+    },
+    "revealer": {
+      "sources": [
+        "editor97563",
+        "sdk"
+      ],
+      "policy": "Conditional"
+    },
+    "sound": {
+      "sources": [
+        "editor97563",
+        "sdk"
+      ],
+      "policy": "NoGenericCodec"
+    },
+    "soundlink": {
+      "sources": [
+        "editor97563",
+        "library",
+        "sdk"
+      ],
+      "policy": "ValueCodec"
+    },
+    "string": {
+      "sources": [
+        "editor97563",
+        "library",
+        "sdk"
+      ],
+      "policy": "ValueCodec"
+    },
+    "text": {
+      "sources": [
+        "editor97563",
+        "library",
+        "sdk"
+      ],
+      "policy": "ValueCodec"
+    },
+    "timer": {
+      "sources": [
+        "editor97563",
+        "library",
+        "sdk"
+      ],
+      "policy": "Conditional"
+    },
+    "transmissionsource": {
+      "sources": [
+        "editor97563",
+        "library",
+        "sdk"
+      ],
+      "policy": "NoGenericCodec"
+    },
+    "trigger": {
+      "sources": [
+        "editor97563",
+        "library",
+        "sdk"
+      ],
+      "policy": "Conditional"
+    },
+    "unit": {
+      "sources": [
+        "editor97563",
+        "library",
+        "sdk"
+      ],
+      "policy": "ValueCodec"
+    },
+    "unitfilter": {
+      "sources": [
+        "editor97563",
+        "library",
+        "sdk"
+      ],
+      "policy": "ValueCodec"
+    },
+    "unitgroup": {
+      "sources": [
+        "editor97563",
+        "library",
+        "sdk"
+      ],
+      "policy": "ValueCodec"
+    },
+    "unitref": {
+      "sources": [
+        "editor97563",
+        "sdk"
+      ],
+      "policy": "Conditional"
+    },
+    "wave": {
+      "sources": [
+        "editor97563",
+        "sdk"
+      ],
+      "policy": "NoGenericCodec"
+    },
+    "waveinfo": {
+      "sources": [
+        "editor97563",
+        "sdk"
+      ],
+      "policy": "NoGenericCodec"
+    },
+    "wavetarget": {
+      "sources": [
+        "editor97563",
+        "sdk"
+      ],
+      "policy": "NoGenericCodec"
+    }
+  },
+  "editorCategories": {
+    "abilcmd": [
+      "abilcmd"
+    ],
+    "actor": [
+      "actor"
+    ],
+    "actormsg": [
+      "string"
+    ],
+    "actorscope": [
+      "actorscope"
+    ],
+    "aidef": [],
+    "aidefwave": [],
+    "aifilter": [
+      "aifilter"
+    ],
+    "animlengthquery": [
+      "generichandle"
+    ],
+    "anycompare": [],
+    "anygamelink": [
+      "string"
+    ],
+    "anynumber": [],
+    "anypreset": [],
+    "anyvariable": [],
+    "attributegame": [
+      "string"
+    ],
+    "attributeplayer": [
+      "string"
+    ],
+    "attributevalue": [
+      "string"
+    ],
+    "bank": [
+      "bank"
+    ],
+    "bitmask": [
+      "bitmask"
+    ],
+    "bool": [
+      "bool"
+    ],
+    "byte": [
+      "byte"
+    ],
+    "camerainfo": [
+      "camerainfo"
+    ],
+    "catalogentry": [
+      "string"
+    ],
+    "catalogfieldname": [
+      "string"
+    ],
+    "catalogfieldpath": [
+      "string"
+    ],
+    "catalogscope": [
+      "string"
+    ],
+    "charge": [
+      "string"
+    ],
+    "cinematic": [
+      "int"
+    ],
+    "color": [
+      "color"
+    ],
+    "control": [
+      "int"
+    ],
+    "convcharacter": [
+      "string"
+    ],
+    "conversation": [
+      "int"
+    ],
+    "conversationtag": [],
+    "convline": [
+      "string"
+    ],
+    "convstateindex": [
+      "string"
+    ],
+    "cooldown": [
+      "string"
+    ],
+    "datatable": [
+      "int"
+    ],
+    "datetime": [
+      "datetime"
+    ],
+    "dialog": [
+      "int"
+    ],
+    "difficulty": [
+      "int"
+    ],
+    "doodad": [
+      "doodad"
+    ],
+    "effecthistory": [
+      "effecthistory"
+    ],
+    "filepath": [
+      "string"
+    ],
+    "fixed": [
+      "fixed"
+    ],
+    "fontstyle": [],
+    "gamelink": [
+      "string"
+    ],
+    "gameoption": [
+      "string"
+    ],
+    "gameoptionvalue": [
+      "string"
+    ],
+    "int": [
+      "int"
+    ],
+    "layoutframe": [
+      "string"
+    ],
+    "layoutframerel": [
+      "string"
+    ],
+    "marker": [
+      "marker"
+    ],
+    "modelanim": [
+      "string"
+    ],
+    "modelcamera": [
+      "string"
+    ],
+    "objective": [
+      "int"
+    ],
+    "order": [
+      "order"
+    ],
+    "path": [
+      "int"
+    ],
+    "ping": [
+      "int"
+    ],
+    "planet": [
+      "int"
+    ],
+    "playercolor": [
+      "int"
+    ],
+    "playergroup": [
+      "playergroup"
+    ],
+    "point": [
+      "point"
+    ],
+    "portrait": [
+      "int"
+    ],
+    "preset": [
+      "bool",
+      "int",
+      "string"
+    ],
+    "reference": [
+      "string"
+    ],
+    "region": [
+      "region"
+    ],
+    "reply": [
+      "int"
+    ],
+    "return": [],
+    "revealer": [
+      "revealer"
+    ],
+    "sameas": [],
+    "sameasparent": [],
+    "sound": [
+      "sound"
+    ],
+    "soundlink": [
+      "soundlink"
+    ],
+    "string": [
+      "string"
+    ],
+    "targetfilter": [],
+    "text": [
+      "text"
+    ],
+    "timeofday": [
+      "string"
+    ],
+    "timer": [
+      "timer"
+    ],
+    "transmission": [
+      "int"
+    ],
+    "transmissionsource": [
+      "transmissionsource"
+    ],
+    "trigger": [
+      "trigger"
+    ],
+    "unit": [
+      "unit",
+      "unitref"
+    ],
+    "unitfilter": [
+      "unitfilter"
+    ],
+    "unitgroup": [
+      "unitgroup"
+    ],
+    "userfield": [
+      "string"
+    ],
+    "userinstance": [
+      "string"
+    ],
+    "water": [
+      "string"
+    ],
+    "wave": [
+      "wave"
+    ],
+    "waveinfo": [
+      "waveinfo"
+    ],
+    "wavetarget": [
+      "wavetarget"
+    ]
+  },
+  "staticTotals": {
+    "workers": 1665,
+    "GalaxyCall": 204052,
+    "ResumableWait": 1335,
+    "CustomWait": 293,
+    "PrivateCallback": 180,
+    "Blocked": 110,
+    "Unsupported": 259,
+    "Partial": 5348,
+    "RegionFrame": 15,
+    "ExternalSkipped": 25,
+    "CustomRisk": 57,
+    "GuardedWait": 32,
+    "NativeWait": 36,
+    "Unstable": 7,
+    "TypeAuditIncomplete": 0
+  },
+  "staticByMap": {
+    "Star Party": {
+      "workers": 210,
+      "GalaxyCall": 23042,
+      "ResumableWait": 0,
+      "CustomWait": 210,
+      "PrivateCallback": 97,
+      "Blocked": 51,
+      "Unsupported": 212,
+      "Partial": 555,
+      "RegionFrame": 9,
+      "ExternalSkipped": 0,
+      "CustomRisk": 51,
+      "GuardedWait": 0,
+      "NativeWait": 0,
+      "Unstable": 0,
+      "TypeAuditIncomplete": 0
+    },
+    "Спасение горнодобывающей станции": {
+      "workers": 37,
+      "GalaxyCall": 2454,
+      "ResumableWait": 37,
+      "CustomWait": 0,
+      "PrivateCallback": 0,
+      "Blocked": 0,
+      "Unsupported": 0,
+      "Partial": 129,
+      "RegionFrame": 0,
+      "ExternalSkipped": 0,
+      "CustomRisk": 0,
+      "GuardedWait": 0,
+      "NativeWait": 0,
+      "Unstable": 0,
+      "TypeAuditIncomplete": 0
+    },
+    "КСП 3": {
+      "workers": 72,
+      "GalaxyCall": 8445,
+      "ResumableWait": 66,
+      "CustomWait": 0,
+      "PrivateCallback": 0,
+      "Blocked": 0,
+      "Unsupported": 0,
+      "Partial": 212,
+      "RegionFrame": 0,
+      "ExternalSkipped": 0,
+      "CustomRisk": 0,
+      "GuardedWait": 0,
+      "NativeWait": 0,
+      "Unstable": 0,
+      "TypeAuditIncomplete": 0
+    },
+    "Zombie World": {
+      "workers": 73,
+      "GalaxyCall": 6820,
+      "ResumableWait": 73,
+      "CustomWait": 0,
+      "PrivateCallback": 0,
+      "Blocked": 0,
+      "Unsupported": 0,
+      "Partial": 219,
+      "RegionFrame": 0,
+      "ExternalSkipped": 0,
+      "CustomRisk": 0,
+      "GuardedWait": 0,
+      "NativeWait": 0,
+      "Unstable": 0,
+      "TypeAuditIncomplete": 0
+    },
+    "Zombie Fallen": {
+      "workers": 26,
+      "GalaxyCall": 9048,
+      "ResumableWait": 25,
+      "CustomWait": 0,
+      "PrivateCallback": 0,
+      "Blocked": 0,
+      "Unsupported": 1,
+      "Partial": 213,
+      "RegionFrame": 0,
+      "ExternalSkipped": 0,
+      "CustomRisk": 0,
+      "GuardedWait": 0,
+      "NativeWait": 0,
+      "Unstable": 0,
+      "TypeAuditIncomplete": 0
+    },
+    "Ultimate Boss Battles": {
+      "workers": 366,
+      "GalaxyCall": 36623,
+      "ResumableWait": 342,
+      "CustomWait": 22,
+      "PrivateCallback": 22,
+      "Blocked": 7,
+      "Unsupported": 10,
+      "Partial": 1053,
+      "RegionFrame": 0,
+      "ExternalSkipped": 0,
+      "CustomRisk": 1,
+      "GuardedWait": 6,
+      "NativeWait": 5,
+      "Unstable": 0,
+      "TypeAuditIncomplete": 0
+    },
+    "Roleplaying": {
+      "workers": 409,
+      "GalaxyCall": 24423,
+      "ResumableWait": 406,
+      "CustomWait": 0,
+      "PrivateCallback": 0,
+      "Blocked": 8,
+      "Unsupported": 5,
+      "Partial": 1073,
+      "RegionFrame": 3,
+      "ExternalSkipped": 0,
+      "CustomRisk": 0,
+      "GuardedWait": 6,
+      "NativeWait": 14,
+      "Unstable": 5,
+      "TypeAuditIncomplete": 0
+    },
+    "Unitazophobia": {
+      "workers": 72,
+      "GalaxyCall": 25020,
+      "ResumableWait": 72,
+      "CustomWait": 0,
+      "PrivateCallback": 0,
+      "Blocked": 3,
+      "Unsupported": 14,
+      "Partial": 392,
+      "RegionFrame": 1,
+      "ExternalSkipped": 2,
+      "CustomRisk": 0,
+      "GuardedWait": 3,
+      "NativeWait": 0,
+      "Unstable": 0,
+      "TypeAuditIncomplete": 0
+    },
+    "Probes vs Zealot 2": {
+      "workers": 31,
+      "GalaxyCall": 21134,
+      "ResumableWait": 23,
+      "CustomWait": 1,
+      "PrivateCallback": 1,
+      "Blocked": 5,
+      "Unsupported": 6,
+      "Partial": 586,
+      "RegionFrame": 0,
+      "ExternalSkipped": 0,
+      "CustomRisk": 0,
+      "GuardedWait": 2,
+      "NativeWait": 2,
+      "Unstable": 2,
+      "TypeAuditIncomplete": 0
+    },
+    "Mercs Episode 3": {
+      "workers": 197,
+      "GalaxyCall": 17736,
+      "ResumableWait": 147,
+      "CustomWait": 39,
+      "PrivateCallback": 39,
+      "Blocked": 22,
+      "Unsupported": 8,
+      "Partial": 418,
+      "RegionFrame": 0,
+      "ExternalSkipped": 0,
+      "CustomRisk": 4,
+      "GuardedWait": 11,
+      "NativeWait": 6,
+      "Unstable": 0,
+      "TypeAuditIncomplete": 0
+    },
+    "Ice Baneling Escape 2": {
+      "workers": 153,
+      "GalaxyCall": 19154,
+      "ResumableWait": 126,
+      "CustomWait": 21,
+      "PrivateCallback": 21,
+      "Blocked": 6,
+      "Unsupported": 2,
+      "Partial": 363,
+      "RegionFrame": 2,
+      "ExternalSkipped": 23,
+      "CustomRisk": 1,
+      "GuardedWait": 4,
+      "NativeWait": 0,
+      "Unstable": 0,
+      "TypeAuditIncomplete": 0
+    },
+    "StarCraft Fortress": {
+      "workers": 19,
+      "GalaxyCall": 10153,
+      "ResumableWait": 18,
+      "CustomWait": 0,
+      "PrivateCallback": 0,
+      "Blocked": 8,
+      "Unsupported": 1,
+      "Partial": 135,
+      "RegionFrame": 0,
+      "ExternalSkipped": 0,
+      "CustomRisk": 0,
+      "GuardedWait": 0,
+      "NativeWait": 9,
+      "Unstable": 0,
+      "TypeAuditIncomplete": 0
+    }
+  },
+  "byType": {
+    "Unsupported": {
+      "revealer": 7,
+      "trigger": 37,
+      "sound": 26,
+      "TimerWindow": 5,
+      "doodad": 1,
+      "Control": 119,
+      "Dialog": 40,
+      "actor": 14,
+      "bank": 7,
+      "Ping": 2,
+      "string": 1
+    },
+    "Partial": {
+      "trigger": 3854,
+      "region": 76,
+      "Dialog": 345,
+      "Control": 991,
+      "timer": 39,
+      "TimerWindow": 10,
+      "Ping": 5,
+      "int": 14,
+      "Objective": 1,
+      "revealer": 5,
+      "Cutscene": 7,
+      "actor": 1
+    },
+    "ExternalSkipped": {
+      "trigger": 1,
+      "revealer": 1,
+      "int": 10,
+      "region": 1,
+      "libE91F7129_gs_playerSettingEnabled": 1,
+      "timer": 2,
+      "libE91F7129_gs_teamVictoryStats": 1,
+      "bank": 2,
+      "libE91F7129_gs_playerStatsPersistent": 1,
+      "libE91F7129_gs_teamStatsPersistent": 1,
+      "text": 1,
+      "libE91F7129_gs_customUI": 1,
+      "libD69B6DCD_gs_FPUI": 1,
+      "libD69B6DCD_gs_Debug": 1
+    }
+  },
+  "dataTableWrites": {
+    "DataTableSetActor": 75,
+    "DataTableSetBool": 13,
+    "DataTableSetUnit": 30,
+    "DataTableSetRevealer": 2
+  },
+  "stationInventory": {
+    "comparedTrees": 1,
+    "incompleteSources": [],
+    "globalsWithoutDirectReportRow": []
+  },
+  "offlineProbes": {
+    "Star Party": {
+      "Before": {
+        "mission": "8"
+      },
+      "Saved": {
+        "mission": "8"
+      },
+      "Advanced": {
+        "mission": "12"
+      },
+      "Restored": {
+        "mission": "8"
+      },
+      "Final": {
+        "mission": "11"
+      }
+    },
+    "Ice Baneling Escape 2": {
+      "Before": {
+        "mission": "8"
+      },
+      "Saved": {
+        "mission": "8"
+      },
+      "Advanced": {
+        "mission": "12"
+      },
+      "Restored": {
+        "mission": "8"
+      },
+      "Final": {
+        "mission": "11"
+      }
+    },
+    "Mercs Episode 3": {
+      "Before": {
+        "mission": "8"
+      },
+      "Saved": {
+        "mission": "8"
+      },
+      "Advanced": {
+        "mission": "12"
+      },
+      "Restored": {
+        "mission": "8"
+      },
+      "Final": {
+        "mission": "11"
+      }
+    },
+    "Спасение горнодобывающей станции": {
+      "Before": {
+        "mission": "8",
+        "area": "3",
+        "date": "1740000001",
+        "empty": "1"
+      },
+      "Saved": {
+        "mission": "8",
+        "area": "3",
+        "date": "1740000001",
+        "empty": "1"
+      },
+      "Advanced": {
+        "mission": "12",
+        "area": "1",
+        "date": "1700000012",
+        "empty": "0"
+      },
+      "Restored": {
+        "mission": "8",
+        "area": "3",
+        "date": "1740000001",
+        "empty": "1"
+      },
+      "Final": {
+        "mission": "11",
+        "area": "3",
+        "date": "1740000001",
+        "empty": "1"
+      }
+    }
+  },
+  "offlineScope": "Short early-game tests during development, instrumented copies. No network test or full missions."
+}

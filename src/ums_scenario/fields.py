@@ -156,6 +156,7 @@ def generate(
     roots = {p.split("[", 1)[0] for p, _, _ in gui_rows if "[]." in shape(p)}
     managed_fields = ownership(transformed, roots) if transformed and roots else {}
     grids=set()
+    isolated={}
     script_paths = {name for name,_,_ in scripts.rows}
     for path, t, loops in gui_rows + scripts.rows:
         if path.lower().startswith("gt_ums"):
@@ -219,6 +220,18 @@ def generate(
             continue
         if path in script_paths and t=="Control" and path in image_recipes:
             report.append(f"ImageRebind\tControl\t{path}\tRecreate literal image on surviving dialog")
+            rows.append((path,t,loops))
+            continue
+        parent = scripts.guarded_widgets.get(shape(path))
+        if expanded and parent and ((t=="Dialog" and parent==path) or (t=="Control" and parent!=path)):
+            isolated[path]=parent
+            report.append(f"Partial\t{t}\t{path}\tLive UI only. Skip retired parent {parent}")
+            rows.append((path,t,loops))
+            continue
+        if (expanded and t in UI and scripts.widgets.get(shape(path)) == t
+                and path not in stock and path not in image_recipes
+                and not (t == "Control" and loops and re.match(r"lib\w+_gv_", path))):
+            report.append(f"Partial\t{t}\t{path}\tAST isolated UI lifetime, live properties only")
             rows.append((path,t,loops))
             continue
         if path in script_paths and t in UI and path not in stock and re.search(
@@ -370,8 +383,12 @@ def generate(
               and slots(dims) >= 512 and path not in absent}
     if sparse:
         signature = (signature, "occupancy30", sorted(sparse))
+    if isolated:
+        signature = (signature,"live-ui",sorted(isolated.items()))
     schema = hashlib.sha256(repr(signature).encode()).hexdigest()[:16]
     lines = [galaxy("LibraryLayout")] if grids else []
+    if isolated:
+        lines.append(galaxy("IsolatedUI"))
     ai = bool(
         re.search(
             r"\b(?:AICampaignStart|AISetDifficulty|AISetAPM|AIAttackWaveSend|AIWaveSend)\s*\(",
@@ -461,7 +478,7 @@ def generate(
         for path, t, loops in ordered:
             if path in image_recipes and action not in ("Save","Prepare"):
                 continue
-            if path in grids and action not in ("Save","Prepare"):
+            if (path in grids or path in isolated) and action not in ("Save","Prepare"):
                 continue
             if action == "Prepare" and t not in (
                 "timer",
@@ -532,6 +549,8 @@ def generate(
                     stmt+=f"{v}={target}; }}"
                 else:
                     stmt=""
+            elif path in isolated:
+                stmt=f"UMSL_Widget(k,{v},{isolated[path]},{str(t=='Control').lower()},{str(save).lower()});"
             elif path in grids:
                 stmt=f"if ({v}>0) {{ UMSL_Grid(k,{v},{str(save).lower()}); }}"
             elif expanded and action == "Prepare":
@@ -626,6 +645,9 @@ def generate(
                     if save
                     else f"if (UMS_LoadBool(k)) {{ {v}=UMS_Load{TYPES[t]}(k); }} else {{ {v}=null; }}"
                 )
+            elif t == "datetime":
+                from .templates import datetime_io
+                stmt = datetime_io(v)[0 if save else 1]
             elif t in TYPES:
                 fn = TYPES[t]
                 stmt = f"UMS_Save{fn}(k,{v});" if save else f"{v}=UMS_Load{fn}(k);"
@@ -651,9 +673,9 @@ def generate(
                 )
             elif t == "playergroup":
                 stmt = (
-                    f"mask=0; p=0; while (p<=15) {{ if ({v}!=null && PlayerGroupHasPlayer({v},p)) {{ mask=mask | (1<<p); }} p+=1; }} UMS_SaveInt(k,mask);"
+                    f"mask=0; if ({v}==null) {{ mask=-1; }} else {{ p=0; while (p<=15) {{ if (PlayerGroupHasPlayer({v},p)) {{ mask=mask | (1<<p); }} p+=1; }} }} UMS_SaveInt(k,mask);"
                     if save
-                    else f"mask=UMS_LoadInt(k); {v}=PlayerGroupEmpty(); p=0; while (p<=15) {{ if ((mask & (1<<p))!=0) {{ PlayerGroupAdd({v},UMS_GetMappedPlayer(p)); }} p+=1; }}"
+                    else f"mask=UMS_LoadInt(k); if (mask==-1) {{ {v}=null; }} else {{ {v}=PlayerGroupEmpty(); p=0; while (p<=15) {{ if ((mask & (1<<p))!=0) {{ PlayerGroupAdd({v},UMS_GetMappedPlayer(p)); }} p+=1; }} }}"
                 )
             if compact:
                 # The ordinal spans all dimensions. An unset bit must also undo

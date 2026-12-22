@@ -9,8 +9,12 @@ from ..source import clean
 
 
 def read_source(mod, filename):
+    return read_member(mod, "Base.SC2Data\\" + filename)
+
+
+def read_member(mod, filename):
     if mod.is_dir():
-        path = mod / "Base.SC2Data" / filename
+        path = mod / filename.replace("\\", "/")
         if not path.resolve().is_relative_to(mod.resolve()) or not path.is_file():
             return ""
         if path.stat().st_size > 16_777_216:
@@ -19,13 +23,50 @@ def read_source(mod, filename):
     import mpyq
     with mod.open("rb") as stream:
         archive = mpyq.MPQArchive(stream, listfile=False)
-        key = "Base.SC2Data\\" + filename
+        key = filename
         entry = archive.get_hash_table_entry(key)
         if not entry:
             return ""
         if archive.block_table[entry.block_table_index].size > 16_777_216:
             raise ValueError("Oversized library script")
         return (archive.read_file(key) or b"").decode("utf-8-sig")
+
+
+def variable_types(mod, library):
+    """Match a unique GUI variable ID, declared type and a global in the same mod."""
+    try:
+        triggers = read_member(mod, "Triggers")
+        if not triggers:
+            return {}
+        root = ET.fromstring(triggers)
+        labels = {}
+        for locale in ("enUS", "ruRU"):
+            strings = read_member(mod, locale + r".SC2Data\LocalizedData\TriggerStrings.txt")
+            if strings:
+                for uid, name in re.findall(
+                    r"(?m)^Variable/Name/lib_"+re.escape(library)+r"_(\w+)=([^\r\n]+)", strings
+                ):
+                    labels[uid] = name
+                break
+    except (ValueError, ET.ParseError, OSError):
+        return {}
+    containers = [n for n in root.findall("Library") if n.get("Id")==library]
+    if len(containers) != 1:
+        return {}
+    result = {}
+    for node in containers[0].findall("Element[@Type='Variable']"):
+        info = node.find("VariableType")
+        if info is None or info.find("Type") is None:
+            continue
+        name = (node.findtext("Identifier") or labels.get(node.get("Id"),"")).replace(" ","")
+        if not re.fullmatch(r"[a-zA-Z_]\w*",name):
+            continue
+        key = name.casefold()
+        if key in result or info.find("Constant") is not None:
+            result[key] = None
+        else:
+            result[key] = info.find("Type").get("Value")
+    return result
 
 
 def external_state(folder, code, dependencies, warnings):
@@ -58,6 +99,7 @@ def external_state(folder, code, dependencies, warnings):
                 if not body and not header:
                     continue
                 entries = list(declarations(header + "\n" + body))
+                typed = variable_types(mod, lib[3:])
             except Exception as exc:
                 warnings.append(f"ExternalSkipped\tlibrary\t{lib}\t{type(exc).__name__}")
                 continue
@@ -65,11 +107,18 @@ def external_state(folder, code, dependencies, warnings):
                 kind, name, _, _ = decl
                 if not name.startswith(prefix) or name in known:
                     continue
+                gui = typed.get(name[len(prefix):].casefold())
                 if kind == "const":
                     result.append(decl)
                 elif kind in ("unit", "unitgroup") or (name in names and kind in ("bool", "fixed", "point", "string")):
                     result.append(decl)
                     warnings.append(f"ExternalBinding\t{kind}\t{name}\t{mod.name}")
+                elif name in names and (
+                    kind in ("playergroup", "datetime") or
+                    (kind == "int" and gui == "int")
+                ):
+                    result.append(decl)
+                    warnings.append(f"ExternalBinding\t{kind}\t{name}\t{mod.name} verified value")
                 elif name in names:
                     warnings.append(f"ExternalSkipped\t{kind}\t{name}\tUnverified library state")
                 known.add(name)

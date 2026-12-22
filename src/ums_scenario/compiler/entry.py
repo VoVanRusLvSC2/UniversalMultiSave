@@ -23,7 +23,7 @@ def response_types():
     catalog = json.loads((SDK.parents[1] / "catalog/signatures.json").read_text("utf8"))
     return {name: tuple(row["sdk"]) for name, row in catalog.items()
             if name.startswith("Event") and name not in OPAQUE_IDS and row.get("sdk")
-            and row["sdk"] == row.get("editor97563") and row["sdk"][0] in TYPES}
+            and row["sdk"] == row.get("editor97563") and row["sdk"][0] in TYPES.keys() | {"region"}}
 
 
 RESPONSES = response_types()

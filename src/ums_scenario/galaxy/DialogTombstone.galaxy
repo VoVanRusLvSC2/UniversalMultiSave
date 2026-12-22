@@ -1,0 +1,1 @@
+DataTableSetBool(true,"UMS.ui.retired."+IntToString(DialogLastCreated()),true);

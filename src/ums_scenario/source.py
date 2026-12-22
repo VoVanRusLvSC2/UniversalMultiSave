@@ -8,6 +8,7 @@ PATH = r"gv_\w+(?:\.\w+|\[[^\n;\]]*\])*"
 TYPES = {
     "int": "Int",
     "fixed": "Real",
+    "datetime": "Int",
     "string": "String",
     "bool": "Bool",
     "unit": "Unit",

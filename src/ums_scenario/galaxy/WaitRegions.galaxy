@@ -1,0 +1,28 @@
+// Region identities come from this revision's Regions archive member.
+// Zero is invalid, one is a deliberately absent region.
+int UMSW_RegionKey(region area) {
+    if (area==null) { return 1; }
+@regionKeys
+    return 0;
+}
+region UMSW_RegionValue(int key) {
+@regionValues
+    return null;
+}
+bool UMSW_ValidRegion(int key) {
+    return key==1 || UMSW_RegionValue(key)!=null;
+}
+void UMSW_SaveRegion(string k,region area) {
+    int key=UMSW_RegionKey(area);
+    if (key==0) {
+        DataTableSetString(true,"UMS.Block","Unbound dynamic region "+k);
+        return;
+    }
+    UMS_SaveInt(k,key);
+    if (area!=null) { UMS_RegionState(k,area,true); }
+}
+region UMSW_LoadRegion(string k) {
+    region area=UMSW_RegionValue(UMS_LoadInt(k));
+    if (area!=null) { UMS_RegionState(k,area,false); }
+    return area;
+}

@@ -3,6 +3,10 @@
 The test maps are private. Only the names and results are published.
 A successful build means the preparation tool produced a gameplay copy, editable project and TSV report. It does not certify every mission path.
 
+## 0.46 pre-release
+
+[State coverage and offline checks](verification-046.md)
+
 ## 0.45 pre-release
 
 [Compiler audit and offline probes](verification-045.md)

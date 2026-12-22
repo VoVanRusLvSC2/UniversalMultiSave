@@ -1,0 +1,248 @@
+{
+  "abilcmd": [
+    "abilcmd"
+  ],
+  "actor": [
+    "actor"
+  ],
+  "actormsg": [
+    "string"
+  ],
+  "actorscope": [
+    "actorscope"
+  ],
+  "aidef": [],
+  "aidefwave": [],
+  "aifilter": [
+    "aifilter"
+  ],
+  "animlengthquery": [
+    "generichandle"
+  ],
+  "anycompare": [],
+  "anygamelink": [
+    "string"
+  ],
+  "anynumber": [],
+  "anypreset": [],
+  "anyvariable": [],
+  "attributegame": [
+    "string"
+  ],
+  "attributeplayer": [
+    "string"
+  ],
+  "attributevalue": [
+    "string"
+  ],
+  "bank": [
+    "bank"
+  ],
+  "bitmask": [
+    "bitmask"
+  ],
+  "bool": [
+    "bool"
+  ],
+  "byte": [
+    "byte"
+  ],
+  "camerainfo": [
+    "camerainfo"
+  ],
+  "catalogentry": [
+    "string"
+  ],
+  "catalogfieldname": [
+    "string"
+  ],
+  "catalogfieldpath": [
+    "string"
+  ],
+  "catalogscope": [
+    "string"
+  ],
+  "charge": [
+    "string"
+  ],
+  "cinematic": [
+    "int"
+  ],
+  "color": [
+    "color"
+  ],
+  "control": [
+    "int"
+  ],
+  "convcharacter": [
+    "string"
+  ],
+  "conversation": [
+    "int"
+  ],
+  "conversationtag": [],
+  "convline": [
+    "string"
+  ],
+  "convstateindex": [
+    "string"
+  ],
+  "cooldown": [
+    "string"
+  ],
+  "datatable": [
+    "int"
+  ],
+  "datetime": [
+    "datetime"
+  ],
+  "dialog": [
+    "int"
+  ],
+  "difficulty": [
+    "int"
+  ],
+  "doodad": [
+    "doodad"
+  ],
+  "effecthistory": [
+    "effecthistory"
+  ],
+  "filepath": [
+    "string"
+  ],
+  "fixed": [
+    "fixed"
+  ],
+  "fontstyle": [],
+  "gamelink": [
+    "string"
+  ],
+  "gameoption": [
+    "string"
+  ],
+  "gameoptionvalue": [
+    "string"
+  ],
+  "int": [
+    "int"
+  ],
+  "layoutframe": [
+    "string"
+  ],
+  "layoutframerel": [
+    "string"
+  ],
+  "marker": [
+    "marker"
+  ],
+  "modelanim": [
+    "string"
+  ],
+  "modelcamera": [
+    "string"
+  ],
+  "objective": [
+    "int"
+  ],
+  "order": [
+    "order"
+  ],
+  "path": [
+    "int"
+  ],
+  "ping": [
+    "int"
+  ],
+  "planet": [
+    "int"
+  ],
+  "playercolor": [
+    "int"
+  ],
+  "playergroup": [
+    "playergroup"
+  ],
+  "point": [
+    "point"
+  ],
+  "portrait": [
+    "int"
+  ],
+  "preset": [
+    "bool",
+    "int",
+    "string"
+  ],
+  "reference": [
+    "string"
+  ],
+  "region": [
+    "region"
+  ],
+  "reply": [
+    "int"
+  ],
+  "return": [],
+  "revealer": [
+    "revealer"
+  ],
+  "sameas": [],
+  "sameasparent": [],
+  "sound": [
+    "sound"
+  ],
+  "soundlink": [
+    "soundlink"
+  ],
+  "string": [
+    "string"
+  ],
+  "targetfilter": [],
+  "text": [
+    "text"
+  ],
+  "timeofday": [
+    "string"
+  ],
+  "timer": [
+    "timer"
+  ],
+  "transmission": [
+    "int"
+  ],
+  "transmissionsource": [
+    "transmissionsource"
+  ],
+  "trigger": [
+    "trigger"
+  ],
+  "unit": [
+    "unit",
+    "unitref"
+  ],
+  "unitfilter": [
+    "unitfilter"
+  ],
+  "unitgroup": [
+    "unitgroup"
+  ],
+  "userfield": [
+    "string"
+  ],
+  "userinstance": [
+    "string"
+  ],
+  "water": [
+    "string"
+  ],
+  "wave": [
+    "wave"
+  ],
+  "waveinfo": [
+    "waveinfo"
+  ],
+  "wavetarget": [
+    "wavetarget"
+  ]
+}

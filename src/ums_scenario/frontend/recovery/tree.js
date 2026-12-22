@@ -150,6 +150,10 @@ function umsIndex(file,text,full,host) {
     const lazy = candidates.filter(([cb,h]) => declarations.has(h) && uses.get(h) === 4);
     const stockHooks = [...hooked].filter(h=>!escaped.has(h));
     const result = {functions, calls, nodes, triggers, errors, includes, lazy, preambles, intConstants, stockHooks};
+    if (!errors.length) {
+        result.state = umsState(file,text);
+        if (text.includes("gv_") || text.includes("Dialog")) result.widgets = umsWidgets(file,text);
+    }
     if (full && !errors.length) {
         result.flow = umsFlow(file);
         result.semantic = umsCheck(file, host);

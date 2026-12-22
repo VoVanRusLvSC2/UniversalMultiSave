@@ -44,7 +44,7 @@ def prior_workers(workers):
     return prior
 
 
-def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False):
+def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False, regions=()):
     """Emit storage sized by the largest set of live variables, not the whole map."""
     widths = {}
     by_kind = {}
@@ -73,6 +73,10 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
         lines.append(galaxy("WaitJoin"))
     if any("UMSW_LineTime(" in item[1] for item in workers.values()):
         lines.append(galaxy("WaitTransmission"))
+    checks = []
+    if "region" in widths:
+        from .regions import region_runtime
+        lines.append(region_runtime(regions))
     if "control" in widths:
         lines.append(CONTROL_INDEX)
     for kind, n in widths.items():
@@ -117,6 +121,14 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
                 typ = TYPES[kind]
                 save = f"UMS_SaveBool(k,{v}!=null); if ({v}!=null) {{ UMS_Save{typ}(k,{v}); }}"
                 load = f"if (UMS_LoadBool(k)) {{ {v}=UMS_Load{typ}(k); }} else {{ {v}=null; }}"
+            elif kind == "datetime":
+                from ..templates import datetime_io
+                save, load = datetime_io(v)
+            elif kind == "region":
+                save = f"UMSW_SaveRegion(k,{v});"
+                load = f"{v}=UMSW_LoadRegion(k);"
+                owners = any_of(f"owner=={o}" for o, m in by_kind[kind] if m >= j)
+                checks.append(f'        if (({owners}) && !UMSW_ValidRegion(UMS_LoadInt(k+"region{j}"))) {{ DataTableSetString(true,"UMS.Block","Invalid wait region "+k); return false; }}')
             elif kind == "trigger":
                 save = f'if ({v}!=null) {{ if (TriggerFind(TriggerGetFunction({v}))!={v}) {{ DataTableSetString(true,"UMS.Block","Ambiguous trigger reference "+k); }} UMS_SaveString(k,TriggerGetFunction({v})); }}'
                 load = f'{v}=null; if (UMS_LoadString(k)!="") {{ {v}=TriggerFind(UMS_LoadString(k)); if ({v}==null) {{ uwOwner[i]=0; }} }}'
@@ -292,6 +304,8 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
         condition = check.strip().removeprefix("if ").removesuffix(" {")
         validation = '    if (' + condition + ' && !UMS_LoadBool(k+"hasLoop")) { DataTableSetString(true,"UMS.Block","Missing loop cursor"); return false; }'
         template = template.replace("@joinValidate", validation+"\n@joinValidate")
+    if checks:
+        values["joinValidate"] += "\n".join(checks) + "\n"
     runtime = re.sub(r"@(\w+)", lambda m: values[m[1]], template)
     from ..frontend.recovery_ast import verify_worker
     verify_worker(runtime)

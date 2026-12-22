@@ -248,7 +248,7 @@ def wait_locals(pre, actions, reset=None):
             if factory:
                 reset.append(f"{name}={factory};")
                 continue
-        if kind not in TYPES and kind not in {"playergroup", "trigger"}:
+        if kind not in TYPES and kind not in {"playergroup", "trigger", "region"}:
             raise ValueError("live " + kind + " local")
         if size:
             variables.extend((kind, name + index) for index in array_indices(size))
@@ -1182,7 +1182,7 @@ def extra_entries(workers, entries, report):
     return install, callbacks
 
 
-def expand_waits(root, code, cinema=False, local_code="", local_files=None):
+def expand_waits(root, code, cinema=False, local_code="", local_files=None, regions=()):
     """Replace supported trigger actions only in the generated components copy."""
     if local_files is not None:
         local_code = "\n".join(local_files.values())
@@ -1459,7 +1459,10 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None):
     if not workers and not guarded and not unsafe and not observed:
         return code, "", "\n".join(report) + "\n"
     refresh = [pair for group in custom.values() for pair in group]
-    runtime = frame_io(workers, skipped, unsafe, install_lazy(install,mirrors,custom,private), refresh, observed)
+    for owner, (name, _, _, widths) in workers.items():
+        if "region" in widths:
+            report.append(f"RegionFrame\t{owner}\t{name}\t{len(regions)} placed IDs, dynamic regions defer capture")
+    runtime = frame_io(workers, skipped, unsafe, install_lazy(install,mirrors,custom,private), refresh, observed, regions)
     if guarded:
         runtime += "\n" + GUARD_RUNTIME
     if callbacks:
