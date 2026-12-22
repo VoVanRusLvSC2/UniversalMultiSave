@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
-const read=n=>fs.readFileSync(n+'.galaxy','utf8');
+const read=n=>fs.readFileSync('mod/'+n+'.galaxy','utf8');
 const core=read('Core'),ui=read('Interface'),bank=read('Bank');
 const funcs=['ums_hold','ums_step','ums_finishScreen','ums_select'];
 const code=funcs.map(n=>(n==='ums_hold'?core:ui).match(new RegExp('void '+n+'\\([^)]*\\) \\{[^]*?\\n\\}'))[0]).join('\n')

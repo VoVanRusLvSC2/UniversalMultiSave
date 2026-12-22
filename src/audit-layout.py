@@ -5,7 +5,7 @@ ui=Path(sys.argv[1])/'mods/core.sc2mod/base.sc2data/UI'
 layout=ui/'Layout/Common'
 xml=ET.parse("UMS.SC2Layout")
 frames={f.get("name"):f for f in xml.findall("Frame")}
-code=Path("Interface.galaxy").read_text("utf8")
+code=Path("mod/Interface.galaxy").read_text("utf8")
 assert "DialogControlCreate(" not in code and "DialogControlSetPosition(" not in code
 refs=0
 for part in code.split('root=ums_panel(')[1:]:

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import fs from 'node:fs';
-const bank=fs.readFileSync('Bank.galaxy','utf8');
+const bank=fs.readFileSync('mod/Bank.galaxy','utf8');
 const start=bank.indexOf('bool ums_valid(');
 const check=bank.slice(start,bank.indexOf('\n}',start)+2)
  .replace(/^bool ums_valid\(bool verifyChecksum\)/,'function ums_valid(verifyChecksum)')

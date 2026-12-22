@@ -19,7 +19,7 @@ for(const [kind,zero] of Object.entries({Int:0,Fixed:0,Bool:false,String:''})){
 for(const verb of ['TurnAnimationPropertiesOn','TurnAnimationPropertiesOff','TurnAllAnimationPropertiesOff','TurnAnimationPropertiesOnWithBlendInOut','PlayAnimation','ClearAnimation','SetAnimationTime','SetAnimationDuration','SetAnimationTimeScale','SetAnimationCompletion']){
  api['libNtve_gf_'+verb]=(...args)=>calls.push([verb,...args]);
 }
-const program=fs.readFileSync('Animation.galaxy','utf8')
+const program=fs.readFileSync('mod/Animation.galaxy','utf8')
  .replace(/^(?:string|fixed|void) (\w+)\(([^)]*)\)/gm,(_,fn,args)=>'function '+fn+'('+args.replace(/\w+ (\w+)/g,'$1')+')')
  .replace(/^    (?:int|string|fixed|bool|actor) /gm,'    let ');
 vm.runInNewContext(program,api);

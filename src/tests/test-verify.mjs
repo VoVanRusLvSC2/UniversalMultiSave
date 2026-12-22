@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {compare, world, testOwner} from "./labs/world-sample.mjs";
+import {compare, world, testOwner} from "../labs/world-sample.mjs";
 const [expected,actual,first]=compare();
 assert.equal(actual,expected);
 assert.equal(first,"");

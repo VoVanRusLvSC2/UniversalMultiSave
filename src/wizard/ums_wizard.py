@@ -10,6 +10,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox
 import scenario_bind as bind
 
+from map_io.archive import has_runtime
 from ums_scenario.outputs import records, recovery, storage, store_file
 
 BG, PANEL, FG, DIM, GREEN, ERROR = "#111318", "#1B1E25", "#F1F3F6", "#9299A8", "#58D6B2", "#F17474"
@@ -50,7 +51,7 @@ def launch(prepare, remove, stage, manifest, author_folder, smoke, initial=None)
                          cursor="hand2",padx=px(10),pady=px(7),disabledforeground="#686F7E")
     header=row()
     label(header,"Universal Multi Save",FG,17,True).pack(side="left")
-    label(header,"0.42",GREEN).pack(side="right")
+    label(header,"0.43",GREEN).pack(side="right")
     label(panel,"Add checkpoint saving to your StarCraft II map.",DIM).pack(fill="x",pady=(0,px(16)))
     src=tk.StringVar()
     bank=tk.StringVar()
@@ -74,7 +75,7 @@ def launch(prepare, remove, stage, manifest, author_folder, smoke, initial=None)
             history.write_text(json.dumps(recent[:6]),"utf8")
         except OSError:
             pass
-    def choose(path):
+    def choose(path, remove_only=False):
         if busy or not path:
             return
         path=Path(path)
@@ -89,7 +90,13 @@ def launch(prepare, remove, stage, manifest, author_folder, smoke, initial=None)
         status.config(text="Choose an action or adjust settings before building.",fg=DIM)
         clear_links()
         refresh()
-        if not advanced.winfo_manager():
+        if remove_only:
+            start("remove")
+        elif not advanced.winfo_manager():
+            if has_runtime(path):
+                status.config(text="UMS copy selected. Remove UMS creates a separate clean map.",fg=GREEN)
+                offer_backup(path)
+                return
             expanded.set(True)
             start("build")
     def browse():
@@ -138,9 +145,9 @@ def launch(prepare, remove, stage, manifest, author_folder, smoke, initial=None)
         manual=bool(advanced.winfo_manager())
         build.config(text="Build map" if manual and src.get() else "Browse files" if manual else "Choose map and build")
         if manual:
-            bar.pack(fill="x",before=links)
+            analyze.pack(side="left")
         else:
-            bar.pack_forget()
+            analyze.pack_forget()
     def toggle():
         if busy:
             return
@@ -185,7 +192,7 @@ def launch(prepare, remove, stage, manifest, author_folder, smoke, initial=None)
             if mode=="remove":
                 publishing.set()
                 target=remove(source,backup)
-                result=("Clean copy created",target,None,None)
+                result=("Clean copy created — "+target.name,target,None,None)
             elif mode=="analyze":
                 with tempfile.TemporaryDirectory(dir=source.parent) as tmp:
                     folder=Path(tmp)/"Check.SC2Map"
@@ -196,12 +203,19 @@ def launch(prepare, remove, stage, manifest, author_folder, smoke, initial=None)
                     bind.analyze(folder,staged,audit_all=True)
                     report=json.loads(staged.read_text("utf-8-sig"))
                     info=report["audit"]
+                    from .tree_view import write_tree
+                    html = Path(tmp)/"tree.html"
+                    docs = [{"file":p.relative_to(folder).as_posix(), "text":text,
+                             "tree":report["syntaxTrees"][p.relative_to(folder).as_posix()]}
+                            for p,text in bind.local_sources(folder)[0].items()]
+                    write_tree(html,docs)
                     progress("Publishing files")
                     path=storage()/"reports"/(Path(tmp).name+".analysis.json")
                     store_file(staged,path)
+                    store_file(html,path.with_suffix(".html"))
                     unknown=len(report["risks"])
                     result=(f'{info["functions"]} functions    /    {len(info["sites"]):,} calls    /    '
-                            f'{len(info["waitingFunctions"])} may wait    /    {unknown} conversion risks',None,None,path)
+                            f'{len(info["waitingFunctions"])} may wait    /    {unknown} conversion risks',None,path.with_suffix(".html"),path)
             else:
                 players=[int(x.strip()) for x in ids.split(",")] if ids else None
                 target=prepare(source,mid,players,full,local_mods=assets,progress=progress)
@@ -224,7 +238,7 @@ def launch(prepare, remove, stage, manifest, author_folder, smoke, initial=None)
                 return
             backup=recovery(source)
             if not backup.is_file():
-                backup=filedialog.askopenfilename(filetypes=[("Recovery archive","*.ums-undo.zip")])
+                backup=filedialog.askopenfilename(title="Choose the matching recovery ZIP",filetypes=[("Recovery archive","*.zip")])
                 if not backup:
                     return
         busy=True
@@ -248,7 +262,13 @@ def launch(prepare, remove, stage, manifest, author_folder, smoke, initial=None)
     bar=row()
     analyze=button(bar,"Analyze map",lambda:start("analyze"))
     analyze.pack(side="left")
-    undo=button(bar,"Remove UMS",lambda:start("remove"))
+    def select_ums():
+        if src.get() and has_runtime(Path(src.get())):
+            start("remove")
+        else:
+            choose(filedialog.askopenfilename(title="Select your UMS copy",
+                   filetypes=[("UMS map","*.SC2Map *.SC2Components")]),remove_only=True)
+    undo=button(bar,"Remove UMS",select_ums)
     undo.pack(side="right")
     controls=[toggle_button,analyze,undo]
     links=row()
@@ -261,6 +281,24 @@ def launch(prepare, remove, stage, manifest, author_folder, smoke, initial=None)
     def clear_links():
         for widget in links.winfo_children():
             widget.destroy()
+    def offer_backup(game):
+        def export():
+            if busy:
+                return
+            try:
+                backup = recovery(game)
+                if not backup.is_file():
+                    raise ValueError("No matching backup here. Export it on the PC that built the map.")
+                path = filedialog.asksaveasfilename(title="Keep this file private", defaultextension=".zip",
+                    filetypes=[("Recovery archive","*.zip")],initialfile=game.stem+".ums-undo.zip")
+                if path:
+                    if Path(path).suffix.casefold() != ".zip":
+                        raise ValueError("Choose a .zip file for the backup.")
+                    store_file(backup,Path(path))
+                    status.config(text="Recovery ZIP exported. Keep it with your private backups.",fg=GREEN)
+            except (OSError,ValueError) as error:
+                messagebox.showerror("Export recovery ZIP",str(error))
+        button(links,"Export recovery ZIP",export).pack(side="right")
     def poll():
         nonlocal busy
         while not messages.empty():
@@ -287,7 +325,9 @@ def launch(prepare, remove, stage, manifest, author_folder, smoke, initial=None)
             remember()
             if targets[0] and targets[0].is_file() and not advanced.winfo_manager():
                 reveal(targets[0])
-            for caption,path in zip(("Show map in Explorer","Open editor project","View report"),targets):
+            if targets[0] and has_runtime(targets[0]):
+                offer_backup(targets[0])
+            for caption,path in zip(("Show map in Explorer","Explore Galaxy tree","View report"),targets):
                 if path:
                     button(links,caption,lambda p=path,game=targets[0]:reveal(p) if p==game and p.is_file() else os.startfile(p)).pack(side="left")
         if busy:

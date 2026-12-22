@@ -31,7 +31,7 @@ function load(file,names) {
   vm.runInNewContext(code,a);
  }
 }
-load('VisualState.galaxy');
+load('mod/VisualState.galaxy');
 const u={tag:31};
 a.UMSX_UnitSetScale(u,0,130,115);
 a.UMSX_UnitSetHeight(u,5,0);
@@ -67,7 +67,7 @@ Object.assign(a,{ums_track:true,ums_width:32,ums_height:1,ums_chunks:2,ums_cell:
  ums_bits:[[],[15,3],[7,0]],ums_scanned:[],ums_fogFill:[0,0,0],
  RegionEntireMap:()=>entire,RegionContainsPoint:(r,p)=>r===left&&p[0]<8,
  IntToFixed:x=>x,Point:(x,y)=>[x,y],c_fillTypeFogged:0,VisFillArea(){}});
-load('Fog.galaxy',['ums_forgetSight']);
+load('mod/Fog.galaxy',['ums_forgetSight']);
 a.libA55E0401_gf_GuiForgetSight=a.ums_forgetSight;
 a.UMSX_VisFillArea(1,left,2,false);
 assert.deepEqual(a.ums_bits[1],[12,3]);
@@ -84,7 +84,7 @@ Object.assign(a,{
   DialogControlSetSize:(id,g,...v)=>placements.push(['size',id,...g,...v]),
   DialogControlSetVisible:(id,g,...v)=>placements.push(['visible',id,...g,...v]),
 });
-load('Tracked.galaxy',['UMSX_Key','UMSX_Position','UMSX_LayoutKey','UMSX_Layout',
+load('mod/Tracked.galaxy',['UMSX_Key','UMSX_Position','UMSX_LayoutKey','UMSX_Layout',
   'UMSX_DialogControlSetPosition','UMSX_DialogControlSetPositionRelative',
   'UMSX_DialogControlSetSize','UMSX_DialogControlSetVisible']);
 load('ums_scenario/galaxy/LibraryLayout.galaxy');

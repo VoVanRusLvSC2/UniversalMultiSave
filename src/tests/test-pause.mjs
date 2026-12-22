@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
-const src=fs.readFileSync("Tracked.galaxy","utf8");
+const src=fs.readFileSync("mod/Tracked.galaxy","utf8");
 const grid=()=>Array.from({length:16},()=>Array(64).fill(false));
 let input="", playing=[],channels=[],music=[],table=new Map(),values=new Map();
 const a={

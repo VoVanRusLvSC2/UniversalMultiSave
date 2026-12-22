@@ -11,214 +11,13 @@ from ums_scenario.pack import pack_map
 from ums_scenario.outputs import publish, recovery
 from ums_scenario.undo import restore_components, undo_path, write_undo
 import xml.etree.ElementTree as ET
-from pathlib import Path, PureWindowsPath
+from pathlib import Path
 
 import scenario_bind as bind
-from ums_scenario.installation import LIB, add_start, default_id
+from ums_scenario.installation import add_start, default_id
 
-MOD = Path(__file__).resolve().with_name("UniversalMultiSave.SC2Mod")
-
-
-def read_entry(archive, raw, block):
-    """MPQs can mix compressed and full-size raw sectors in the same asset."""
-    import bz2
-    import struct
-    import zlib
-    import mpyq
-
-    error = "Cannot read this archive entry. Export SC2Components in the editor."
-    if block.flags & mpyq.MPQ_FILE_ENCRYPTED:
-        raise ValueError(error)
-    if not block.size:
-        return b""
-    if block.flags & mpyq.MPQ_FILE_SINGLE_UNIT:
-        try:
-            return archive.read_file(raw) or b""
-        except (RuntimeError, OSError, zlib.error, TypeError) as exc:
-            raise ValueError(error) from exc
-    archive.file.seek(archive.header["offset"] + block.offset)
-    data = archive.file.read(block.archived_size)
-    if len(data) != block.archived_size:
-        raise ValueError(error)
-    if not block.flags & mpyq.MPQ_FILE_COMPRESS:
-        return data
-    sector = 512 << archive.header["sector_size_shift"]
-    n = (block.size + sector - 1) // sector
-    table = 4 * (n + 1 + bool(block.flags & mpyq.MPQ_FILE_SECTOR_CRC))
-    if table > len(data):
-        raise ValueError(error)
-    offsets = struct.unpack_from(f"<{n+1}I", data)
-    if offsets[0] < table or offsets[-1] > len(data):
-        raise ValueError(error)
-    parts = []
-    for i, (start, end) in enumerate(zip(offsets, offsets[1:])):
-        expected = min(sector, block.size - i * sector)
-        if not 0 < end - start <= expected:
-            raise ValueError(error)
-        chunk = data[start:end]
-        if len(chunk) < expected:
-            try:
-                if chunk[0] == 2:
-                    chunk = zlib.decompress(chunk[1:])
-                elif chunk[0] == 16:
-                    chunk = bz2.decompress(chunk[1:])
-                else:
-                    raise ValueError(error)
-            except (OSError, EOFError, zlib.error) as exc:
-                raise ValueError(error) from exc
-        if len(chunk) != expected:
-            raise ValueError(error)
-        parts.append(chunk)
-    return b"".join(parts)
-
-
-def stage_map(source, folder):
-    """Read an editable archive or components directory into a private work folder."""
-    if source.is_dir():
-        if any(p.is_symlink() or getattr(p,"is_junction",lambda: False)() for p in source.rglob("*")):
-            raise ValueError("Choose a map without symbolic links or junctions.")
-        shutil.copytree(source, folder)
-        return
-    if source.suffix.lower() != ".sc2map":
-        raise ValueError("Choose an editable .SC2Map or ComponentList.SC2Components.")
-    try:
-        import mpyq
-    except ImportError as exc:
-        raise ValueError("Use the bundled app or export SC2Components in the editor.") from exc
-    with source.open("rb") as stream:
-        archive = mpyq.MPQArchive(stream)
-        if not archive.files or len(archive.files) > 50000:
-            raise ValueError("Export SC2Components in the editor to keep every file.")
-        known = set()
-        for raw in archive.files:
-            name = raw.decode("utf-8")
-            path = PureWindowsPath(name)
-            if (not path.parts or path.anchor or ":" in name or ".." in path.parts or
-                    any(p.endswith((" ", ".")) or PureWindowsPath(p).is_reserved() for p in path.parts)
-                    or path in known):
-                raise ValueError("Unsafe or duplicate archive path.")
-            known.add(path)
-            destination = folder.joinpath(*path.parts)
-            if not destination.resolve().is_relative_to(folder.resolve()):
-                raise ValueError("Archive entry outside the map.")
-            entry = archive.get_hash_table_entry(raw)
-            if entry is None:
-                raise ValueError("Incomplete file list. Export SC2Components first.")
-            block = archive.block_table[entry.block_table_index]
-            data = read_entry(archive, raw, block)
-            if len(data) != block.size:
-                raise ValueError("Incomplete archive entry. Export SC2Components first.")
-            destination.parent.mkdir(exist_ok=True, parents=True)
-            destination.write_bytes(data)
-        # Reject unlisted files instead of publishing a silently truncated map.
-        listed = {archive.get_hash_table_entry(f).block_table_index for f in archive.files}
-        for special in (b"(listfile)", b"(attributes)", b"(signature)"):
-            entry = archive.get_hash_table_entry(special)
-            if entry: listed.add(entry.block_table_index)
-        if any(i not in listed and b.size for i,b in enumerate(archive.block_table)):
-            raise ValueError("Some files are not listed. Export SC2Components first.")
-
-
-def embed(folder):
-    """Install the exact editor-generated library and its local art and data."""
-    xml=folder/"Triggers"
-    text=bind.read(xml)
-    library=ET.parse(MOD/"Triggers").find(f"Library[@Id='{LIB}']")
-    if library is None: raise ValueError("Incomplete UMS distribution.")
-    start=text.index(">",text.index("<TriggerData"))+1
-    text=text[:start]+"\n    "+ET.tostring(library,encoding="unicode")+text[start:]
-    xml.write_text(text,"utf-8")
-    script=folder/"MapScript.galaxy"
-    code=bind.read(script)
-    body=bind.read(MOD/"Base.SC2Data/LibA55E0401.galaxy")
-    # NativeLib declares libNtve_InitVariables, needed by the embedded mod itself.
-    code=re.sub(r'(?mi)^[ \t]*include[ \t]+"TriggerLibs/NativeLib"[ \t]*$', '', code, count=1)
-    # Map analysis has finished. The adapter must never instrument UMS itself.
-    script.write_text(body+"\n"+code,"utf-8")
-    # Supply the map's own strings as fallback when adding a client locale.
-    components=folder/"ComponentList.SC2Components"
-    tree=ET.parse(components)
-    root=tree.getroot()
-    declared={n.get("Locale") for n in root.findall("DataComponent[@Type='text']")}
-    existing={d.name for d in folder.glob("????.SC2Data") if d.name.lower()!="base.sc2data"}
-    fallback=folder/"enUS.SC2Data"/"LocalizedData"
-    if not fallback.is_dir() and existing:
-        fallback=folder/sorted(existing)[0]/"LocalizedData"
-    languages=existing | {d.name for d in MOD.glob("????.SC2Data") if d.name.lower()!="base.sc2data"}
-    # Clone before writing any UMS keys to the fallback. Preserve author strings once.
-    if fallback.is_dir():
-        for lang in languages-existing:
-            shutil.copytree(fallback,folder/lang/"LocalizedData")
-    for lang in sorted(languages):
-        dest=folder/lang/"LocalizedData"
-        src=MOD/lang/"LocalizedData"
-        if not src.is_dir():
-            src=MOD/"enUS.SC2Data/LocalizedData"
-        dest.mkdir(exist_ok=True,parents=True)
-        if lang[:4] not in declared:
-            ET.SubElement(root,"DataComponent",Type="text",Locale=lang[:4]).text="GameText"
-        version=dest.parent/"GameText.version"
-        if not version.exists() and (src.parent/version.name).is_file():
-            shutil.copyfile(src.parent/version.name,version)
-        trigger=dest/"TriggerStrings.txt"
-        before=bind.read(trigger) if trigger.exists() else ""
-        trigger.write_text(before+"\nTrigger/Name/AB260000=UMS - Start\n"+bind.read(src/trigger.name),"utf-8-sig")
-        game=dest/"GameStrings.txt"
-        before=bind.read(game) if game.exists() else ""
-        ui=[line for line in bind.read(src/game.name).splitlines() if line.startswith("UI/UMS42/")]
-        game.write_text(before+"\n"+"\n".join(ui)+"\n","utf-8-sig")
-    tree.write(components,encoding="utf-8",xml_declaration=True)
-    rel=Path("Base.SC2Data/UI/Layout")
-    (folder/rel).mkdir(parents=True,exist_ok=True)
-    if (folder/rel/"UMS.SC2Layout").exists(): raise ValueError("Existing UMS layout.")
-    shutil.copyfile(MOD/rel/"UMS.SC2Layout",folder/rel/"UMS.SC2Layout")
-    for file,tag in [(rel/"DescIndex.SC2Layout","Desc"),(Path("Base.SC2Data/GameData/LightData.xml"),"Catalog")]:
-        target=folder/file
-        target.parent.mkdir(exist_ok=True,parents=True)
-        text=bind.read(target) if target.exists() else f"<{tag}></{tag}>"
-        if tag=="Desc": extra='<Include path="UI/Layout/UMS.SC2Layout"/>'
-        else: extra=bind.read(MOD/file).split("<Catalog>",1)[1].split("</Catalog>",1)[0]
-        if f"</{tag}>" not in text:
-            if re.fullmatch(rf"\s*<{tag}\s*/>\s*",text): text=f"<{tag}></{tag}>"
-            else: raise ValueError(f"Cannot merge {file.name}")
-        target.write_text(text.replace(f"</{tag}>","\n"+extra+f"\n</{tag}>"),"utf-8")
-        ET.parse(target)
-    ET.parse(xml)
-
-
-def link_local_mods(folder, mods):
-    """Keep installed asset mods as relative dependencies, outside the UMS library."""
-    if not mods:
-        return []
-    xml = folder / "DocumentInfo"
-    tree = ET.parse(xml, parser=ET.XMLParser(target=ET.TreeBuilder(insert_comments=True)))
-    deps = tree.find("Dependencies")
-    if deps is None:
-        deps = ET.SubElement(tree.getroot(), "Dependencies")
-    known = {
-        spec.strip().replace("\\", "/").casefold()
-        for value in deps.findall("Value")
-        for spec in (value.text or "").split(",")
-    }
-    linked = []
-    for path in mods:
-        source = Path(path).resolve(strict=True)
-        root = next((p for p in source.parents if p.name.casefold() == "mods"), None)
-        if (root is None or source.suffix.casefold() != ".sc2mod"
-                or source.name.casefold() == "universalmultisave.sc2mod"
-                or any(c in source.relative_to(root).as_posix() for c in ",:\t\r\n")
-                or (source.is_dir() and not (source / "DocumentInfo").is_file())
-                or (source.is_file() and not source.stat().st_size)):
-            raise ValueError("Choose a mod inside StarCraft II/Mods. UMS is already embedded.")
-        ref = "file:Mods/" + source.relative_to(root).as_posix()
-        if ref.casefold() not in known:
-            ET.SubElement(deps, "Value").text = ref
-            known.add(ref.casefold())
-        if ref not in linked:
-            linked.append(ref)
-    ET.indent(tree, space="    ")
-    tree.write(xml, encoding="utf-8", xml_declaration=True)
-    return linked
+from map_io.archive import read_entry, stage_map
+from map_io.embed import embed, link_local_mods
 
 
 def edit_manifest(source):
@@ -260,6 +59,8 @@ def remove_ums(source, backup=None):
         while target.exists():
             i += 1
             target = source.with_name(f"{stem}_{i}.SC2Map")
+        if source.is_file():
+            result = pack_map(result, Path(work), stage_map, lambda _: None)
         result.rename(target)
     return target
 
@@ -371,7 +172,7 @@ def prepare(source, map_id="", players=None, expanded=True, dependencies=(), loc
 
 
 def window(smoke=False, initial=None):
-    from ums_wizard import launch
+    from wizard.ums_wizard import launch
     launch(prepare, remove_ums, stage_map, edit_manifest, author_folder, smoke, initial)
 
 

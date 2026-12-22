@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 const source=execFileSync('python',['-B','-c',
     'import ums_scenario.events as b; r,a,n=b.ai_workers("// test\\nAISetAPM(2,70);",b.AI_WAVES); print(b.AI_HOOKS+a)'],
     {encoding:'utf8'});
-const flags=fs.readFileSync('World.galaxy','utf8').match(/int ums_waveBits[\s\S]*?void ums_waveFlags[\s\S]*?^}/m)[0];
+const flags=fs.readFileSync('mod/World.galaxy','utf8').match(/int ums_waveBits[\s\S]*?void ums_waveFlags[\s\S]*?^}/m)[0];
 const code=(source+flags).replace(/^(int|bool)\[16\] (\w+);/gm,'var $2=Array(16).fill(0);')
     .replace(/^(int|void|bool) (\w+)\(([^)]*)\) \{/gm,(_,t,n,args)=>
       'function '+n+'('+args.replace(/\w+ (\w+)/g,'$1')+') {')
@@ -72,7 +72,7 @@ assert.equal(orders,1);
 console.log('PASS wave flags, Safe mode, startup, rate, town, rejoin and goal across 20 restores, foreign or split waves skipped');
 
 // Test the actual partial-period handoff and a map overriding the next interval.
-const registry=fs.readFileSync('Registry.galaxy','utf8');
+const registry=fs.readFileSync('mod/Registry.galaxy','utf8');
 const timerCode=['ums_expire','ums_timeIO'].map(n=>registry.match(
     new RegExp('^(?:bool|void) '+n+'\\([\\s\\S]*?^}','m'))[0]).join('\n')
     .replace(/^(?:bool|void) (\w+)\(([^)]*)\) \{/gm,(_,n,p)=>

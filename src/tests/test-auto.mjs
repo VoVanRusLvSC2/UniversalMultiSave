@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
-const src=fs.readFileSync('Automatic.galaxy','utf8');
+const src=fs.readFileSync('mod/Automatic.galaxy','utf8');
 const code=src.slice(src.indexOf('string ums_remember'),src.indexOf('void ums_view'))
 .replace(/^(string|void|unit) (\w+)\(([^)]*)\) \{/gm,(_,t,n,a)=>'function '+n+'('+a.replace(/\w+ (\w+)/g,'$1')+') {')
 .replace(/^    (int|unit|unitgroup|playergroup|timer|trigger|point|string) /gm,'    let ');
@@ -50,7 +50,7 @@ types.Wave=1;table.Wave=false;api.ums_table(false);assert.equal(table.Wave,false
 console.log('PASS handle reuse, death, mismatch, new session, ambiguous site, table rewind, reserved keys and type changes');
 
 // Reuse an inventory only if both identical items still occupy their own slots.
-const world=fs.readFileSync('World.galaxy','utf8');
+const world=fs.readFileSync('mod/World.galaxy','utf8');
 for (const name of ["ums_matchItem","ums_matchBag"]) {
  const fn=world.match(new RegExp("^(unit|bool) "+name+"\\(([^)]*)\\) (\\{[^]*?^\\})","m"));
  vm.runInNewContext("function "+name+"("+fn[2].replace(/\w+ (\w+)/g,"$1")+") "+fn[3].replace(/^    (string|unit|int) /gm,"    let "),api);

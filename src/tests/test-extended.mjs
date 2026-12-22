@@ -16,7 +16,7 @@ const api={
  ums_clockType:[0],Wait(){},c_timeReal:1,TimerIsPaused:()=>false,TimerGetRemaining:()=>0,TimerStart:(...a)=>hits.push(a)
 };
 for(const [file,names] of [['Core',['ums_packUnit','ums_unitField','ums_record']],['Advanced',['ums_retryFlights']],['Registry',['ums_expire']]]){
- const code=fs.readFileSync(file+'.galaxy','utf8');
+ const code=fs.readFileSync('mod/'+file+'.galaxy','utf8');
  for(const name of names){
   const start=code.indexOf(' '+name+'(');
   const fn=code.slice(start,code.indexOf('\n}',start)+2).replace(/^ (\w+)\(([^)]*)\)/,(_,n,a)=>'function '+n+'('+a.replace(/\w+ (\w+)/g,'$1')+')').replace(/^    (int|unit|point|bool|string|timer) /gm,'    let ');
@@ -51,7 +51,7 @@ for(const [i,[scope,field]] of [['UnitAbility','Cooldown'],['Unit','Cooldown'],[
  api[scope+'Add'+field+(i===6?'Remaining':'')]=(...args)=>costs[i]+=args.at(-1);
 }
 function use(file,name){
- const code=fs.readFileSync(file+'.galaxy','utf8');
+ const code=fs.readFileSync('mod/'+file+'.galaxy','utf8');
  const start=code.indexOf(' '+name+'(');
  const fn=code.slice(start,code.indexOf('\n}',start)+2).replace(/^ (\w+)\(([^)]*)\)/,(_,n,a)=>'function '+n+'('+a.replace(/\w+ (\w+)/g,'$1')+')').replace(/^    (int|unit|point|bool|string|timer|fixed|abilcmd|order) /gm,'    let ');
  vm.runInNewContext(fn.replaceAll('row/4','Math.trunc(row/4)').replaceAll('x/30','Math.trunc(x/30)'),api);

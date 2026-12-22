@@ -17,7 +17,7 @@ const a={c_timeReal:1,Wait(){},ums_id:Boolean,ums_num:String,ums_fix:String,ums_
  ums_saving:false,ums_clock:String,FixedToInt:Math.floor,UMS_GetMissionTime:()=>9,ums_fail:assert.fail,ums_src:bank,ums_sec:'test',UMSX_BankKeyExists:(_,s,k)=>k in bank
 };
 for(const file of ['Values','Scenario','Scheduler','Director']){
- let s=fs.readFileSync(file+'.galaxy','utf8');
+ let s=fs.readFileSync('mod/'+file+'.galaxy','utf8');
  for(const [,type,size,key] of s.matchAll(/^(\w+)(?:\[(\d+)\])? (ums_\w+);/gm)){
  const init=type==='string'?'':type==='trigger'?null:0;
  a[key]=size?Array(+size).fill(init):init;

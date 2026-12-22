@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
-const source=fs.readFileSync('Boards.galaxy','utf8');
+const source=fs.readFileSync('mod/Boards.galaxy','utf8');
 const code=source.slice(source.indexOf('int UMSX_BoardSlot'))
  .replace(/^(bool|string|void|int) (\w+)\(([^)]*)\) \{/gm,(_,t,n,p)=>'function '+n+'('+p.replace(/\w+ (\w+)/g,'$1')+') {')
  .replace(/^    (int|string|color|text|bool) /gm,'    let ');

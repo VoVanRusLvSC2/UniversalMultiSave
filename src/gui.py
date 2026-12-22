@@ -126,7 +126,7 @@ void UMS_SaveReference(string key,unitref value) { UMS_SaveUnit(key,UnitRefToUni
 unitref UMS_LoadReference(string key) { return UnitRefFromUnit(UMS_LoadUnit(key)); }
 '''
     # Low-level live handle adapters are included in both the mod and standalone SC2Lib.
-    tracked=(base/'Tracked.galaxy').read_text('utf8')+'\n'+(base/'VisualState.galaxy').read_text('utf8')+'\n'+(base/'Animation.galaxy').read_text('utf8')+'\n'+(base/'Boards.galaxy').read_text('utf8')
+    tracked=(base/'mod/Tracked.galaxy').read_text('utf8')+'\n'+(base/'mod/VisualState.galaxy').read_text('utf8')+'\n'+(base/'mod/Animation.galaxy').read_text('utf8')+'\n'+(base/'mod/Boards.galaxy').read_text('utf8')
     from ui_strings import adapter
     tracked+='\n'+adapter()
     bridge.text+='\n'+tracked+'\n'

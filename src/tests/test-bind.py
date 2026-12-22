@@ -71,7 +71,7 @@ assert 'Unstable' in generate(code,[],[],code.replace('int[4]','int[5]'))[1]
 assert instrument('// CutsceneStop(x);\nCutsceneStop(x);')=='// CutsceneStop(x);\nUMS_FilmStop(x);'
 with TemporaryDirectory() as tmp:
     src=Path(tmp)/'Input.SC2Map'
-    shutil.copytree(Path(__file__).parent/'UniversalMultiSave_Test.SC2Map',src)
+    shutil.copytree(Path(__file__).parents[1]/'UniversalMultiSave_Test.SC2Map',src)
     out=Path(tmp)/'Output.SC2Map'
     script=src/'MapScript.galaxy'
     xml=src/'Triggers'
@@ -340,7 +340,7 @@ print('PASS helper coverage distinguishes converted calls and residual native en
 # Preload syntax must survive editor regeneration without adding an adapter.
 with TemporaryDirectory() as tmp:
     src=Path(tmp)/'Input.SC2Map'
-    shutil.copytree(Path(__file__).parent/'UniversalMultiSave_Test.SC2Map',src)
+    shutil.copytree(Path(__file__).parents[1]/'UniversalMultiSave_Test.SC2Map',src)
     out=Path(tmp)/'BankOnly.SC2Map'
     expand(src,out,banks_only=True)
     assert (out/'MapScript.galaxy').read_bytes().replace(b'\r\n',b'\n')==(src/'MapScript.galaxy').read_bytes().replace(b'\r\n',b'\n')
@@ -528,7 +528,9 @@ with TemporaryDirectory() as work:
         return {p.relative_to(folder).as_posix():p.read_bytes() for p in folder.rglob("*") if p.is_file()}
     if __import__("sys").platform=="win32":
         from setup_ums import stage_map
+        from map_io.archive import has_runtime
         packed=pack_game(src)
+        assert has_runtime(packed) and not has_runtime(src)
         assert packed.is_file() and packed.read_bytes()[:4]==b"MPQ\x1a"
         extracted=Path(work)/"roundtrip"
         stage_map(packed,extracted)
@@ -539,8 +541,13 @@ with TemporaryDirectory() as work:
         assert recovery(repacked).read_bytes()==undo_path(first).read_bytes()
         assert not undo_path(repacked).exists() and not undo_path(packed).exists()
         assert not packed.with_suffix(".tsv").exists() and not author_folder(packed).exists()
-        assert map_bytes(remove_ums(repacked))==original
-        assert map_bytes(remove_ums(packed))==original
+        for i, built in enumerate((repacked, packed)):
+            clean_file = remove_ums(built)
+            assert not has_runtime(clean_file)
+            assert clean_file.is_file() and clean_file.read_bytes()[:4] == b"MPQ\x1a"
+            check = Path(work)/f"clean{i}"
+            stage_map(clean_file,check)
+            assert map_bytes(check)==original
         assert map_bytes(src)==original
     for game in (first,second,updated):
         assert undo_path(game).is_file()

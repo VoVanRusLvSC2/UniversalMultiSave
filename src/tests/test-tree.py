@@ -101,3 +101,68 @@ assert count == 1 and fields["playergroup"] == 1 and fields["int"] == 1
 assert "PlayerGroupLoopDone()" not in worker and "PlayerGroupPlayer(" in worker
 assert '"PlayerGroupLoopCurrent()"' in worker
 print("PASS suspended player loop snapshots its group and cursor")
+
+from ums_scenario.frontend.recovery_ast import analyze_project
+
+sources = {
+    "lib.galaxy": """struct Row { int score; }; Row[4] rows;
+int score(int p){return rows[p].score;}
+static int hidden;
+""",
+    "main.galaxy": """include "lib"
+const string Callback = "onBlink";
+trigger pending;
+void Init(){pending = TriggerCreate(Callback);}
+int sum(int p){
+    int i;
+    for(i=0;i<4;i+=1){
+        if(p>0 && score(i)>0){continue;}
+        if(i==2){break;}
+        Wait(1.0,1);
+    }
+    return score(p);
+}
+"""
+}
+trees=analyze_project(sources)
+assert not any(t["errors"] for t in trees.values())
+main=trees["main.galaxy"]
+assert not main["semantic"]["diagnostics"],main["semantic"]["diagnostics"]
+assert any(ty=="1.0 [fixed]" for _,ty in main["semantic"]["types"])
+assert any(r[1:]==["lib.galaxy",2,"score"] for r in main["semantic"]["references"])
+assert any(r[1:]==["lib.galaxy",1,"score"] for r in trees["lib.galaxy"]["semantic"]["references"])
+assert list(custom_entries(sources["main.galaxy"],{"onBlink"}))==[("pending","onBlink",4)]
+assert not list(custom_entries(sources["main.galaxy"].replace("const string","string"),{"onBlink"}))
+edges=main["flow"]["edges"]
+assert {"continue","step","break","init","true","false","return"} <= {k for a,b,k in edges}
+assert all(0<=a<len(main["nodes"]) and -1<=b<len(main["nodes"]) for a,b,k in edges)
+assert next(b for a,b,k in edges if k=="continue")==next(a for a,b,k in edges if k=="step")
+assert next(b for a,b,k in edges if k=="break")==next(a for a,b,k in edges if k=="return")
+for body,msg in [("Wait(1.0);","Expected 2"),("hidden = 1;","Undeclared symbol")]:
+    t=analyze_project({**sources,"bad.galaxy":"void f(){"+body+"}"})["bad.galaxy"]
+    if "hidden" in body:
+        assert "hidden" in dict(t["semantic"]["unresolved"])
+    else:
+        assert any(msg in d[2] for d in t["semantic"]["diagnostics"]), t
+print("PASS cross-file symbols, private declarations, const callbacks, SDK types and control-flow edges")
+assert parse_tree('/* include "ignored" */ include "Lib" include "Extra"')["includes"]==["Lib","Extra"]
+masked = '/* 😀 */ void f(){Log("/*");}'
+t = parse_tree(masked,True)
+assert not t['errors'] and masked[t['calls'][0][0]:].startswith('Log("/*")')
+from tempfile import TemporaryDirectory
+from pathlib import Path
+from scenario_bind import local_sources
+with TemporaryDirectory() as work:
+    root = Path(work)
+    (root/"MapScript.galaxy").write_text('/* include "ignored" */ include "A" include "B"')
+    (root/"A.galaxy").write_text('include "B"')
+    (root/"B.galaxy").write_text('include "A"')
+    scripts,missing = local_sources(root)
+    assert len(scripts)==3 and not missing
+
+sdk = parse_tree("int[8] a; void f(){a[libNtve_gf_KillingPlayer()]+=1; Wait(1.0,c_timeGame);}", True)
+assert not sdk["semantic"]["unresolved"] and not sdk["semantic"]["diagnostics"], sdk
+assert sum(r[1]=="<catalog>" for r in sdk["semantic"]["references"])==3
+liberty = "void f(){libLbty_InitLib();}"
+assert parse_tree(liberty,True)["semantic"]["unresolved"]
+assert not parse_tree('include "TriggerLibs/LibertyLib"\n'+liberty,True)["semantic"]["unresolved"]

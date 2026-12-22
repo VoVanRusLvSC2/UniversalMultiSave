@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import vm from 'node:vm';
-import {compare, world} from './labs/world-sample.mjs';
+import {compare, world} from '../labs/world-sample.mjs';
 const fixture=`
     // Variable Declarations
     int lv_i;

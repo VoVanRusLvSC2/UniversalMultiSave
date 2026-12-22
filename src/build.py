@@ -108,7 +108,7 @@ events=['Ready','BeforeSave','Saved','BeforeLoad','WorldRestored','Loaded','Erro
 notes=['Map bank opened','Capture custom values','BankSave requested','Stop mission logic before the restore','Reconnect variables and object references','Resume mission logic','Read UMS_GetLastError','Finish the game after the exit vote']
 events+=['ScenarioRestoreStarted', 'TriggerStatesRestored', 'VariablesRestored', 'MissionPhaseRestored', 'SequencesRestored', 'AIRestoreRequested', 'SceneRestoreRequested', 'ScenarioRestored']
 notes+=['Start scenario recovery', 'Registered trigger flags restored', 'Read managed values', 'Read phase and choices', 'Inspect restored sequences', 'Reconnect map AI', 'Prepare scene callbacks', 'Resume after the world is visible']
-sources={k:(base/(k+'.galaxy')).read_text(encoding='utf-8') for k in ('Core','Automatic','Combat','Advanced','Registry','Fog','Presentation','Report','Values','Scenario','Scheduler','Director','World','Bank','Interface')}
+sources={k:(base/'mod'/(k+'.galaxy')).read_text(encoding='utf-8') for k in ('Core','Automatic','Combat','Advanced','Registry','Fog','Presentation','Report','Values','Scenario','Scheduler','Director','World','Bank','Interface')}
 sources['Events']='\n'.join('void UMS_On%s(trigger t) { ums_hook(t,%d); }'%(s,i) for i,s in enumerate(events))
 code='\n'.join(sources.values())
 hints={'ShowDiagnostics':(10,'Report automatic capture and live map limitations'),'EndSession':(1,'End the mission for active human players'),'BindBatch':(4,'Register up to 64 space-separated placement IDs on Ready'),

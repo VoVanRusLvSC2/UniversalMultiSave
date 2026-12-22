@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 
-const body = fs.readFileSync('Registry.galaxy','utf8')
+const body = fs.readFileSync('mod/Registry.galaxy','utf8')
     .match(/^int ums_goalIO\([^]*?^}/m)[0]
     .replace(/^int ums_goalIO.*$/m, 'function ums_goalIO(id,k,save,owned) {')
     .replace(/^    (int|string|playergroup) /gm, '    let ');

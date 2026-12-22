@@ -2,8 +2,8 @@
 import fs from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
-const core=fs.readFileSync('Core.galaxy','utf8');
-const bank=fs.readFileSync('Bank.galaxy','utf8');
+const core=fs.readFileSync('mod/Core.galaxy','utf8');
+const bank=fs.readFileSync('mod/Bank.galaxy','utf8');
 const db={},dict={};
 const api={ums_profile(){},ums_fire(){},DataTableSetString:(_,k,v)=>api[k]=v,DataTableGetString:(_,k)=>api[k],ums_backup:false,ums_payload:Array(8).fill(0),ums_bucket:0,
  ums_num:String,ums_size:806,ums_number:Number,ums_unitPage:"",ums_dictSize:0,ums_src:db,ums_sec:'work',ums_writeFailed:false,
@@ -18,7 +18,7 @@ const api={ums_profile(){},ums_fire(){},DataTableSetString:(_,k,v)=>api[k]=v,Dat
  BankValueSetFromInt(){},Wait(){},c_timeReal:1
 };
 db.work={};
-const tracked=fs.readFileSync('Tracked.galaxy','utf8');
+const tracked=fs.readFileSync('mod/Tracked.galaxy','utf8');
 const parts=new Map();
 Object.assign(api,{uxPageLimit:10000,BankSectionCount:b=>Object.keys(b).length,BankSectionName:(b,i)=>Object.keys(b)[i],uxPage:0,uxBytes:0,uxFull:false,UMSX_Full:()=>api.uxFull,IntToString:String,StringToInt:Number,
  UMSX_Part:(root,n)=>{

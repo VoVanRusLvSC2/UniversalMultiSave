@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
-const ui=fs.readFileSync('Interface.galaxy','utf8');
+const ui=fs.readFileSync('mod/Interface.galaxy','utf8');
 const part=(first,last)=>ui.slice(ui.indexOf(first),ui.indexOf(last,ui.indexOf(first)));
 let code=part('void ums_seedName(','void ums_draw(')+part('int ums_row(','void ums_select(')+part('void ums_installMenu(','void ums_fadeIn(')+part('bool ums_waitForManualSave(','bool ums_onLeave(');
 code=code.replace(/^(bool|void|int) (\w+)\(([^)]*)\) \{/gm,(_,type,name,args)=>'function '+name+'('+args.replace(/\w+ (\w+)/g,'$1')+') {')
@@ -74,7 +74,7 @@ api.ums_installMenu(false);assert(occupied.has('1:10'));assert.equal(occupied.si
 console.log('PASS F10: occupied slots, personal sorting, proposal, cancel, busy vote and cleanup');
 
 // Use the real catalog and list rendering code with simulated player banks.
-const bank=fs.readFileSync('Bank.galaxy','utf8');
+const bank=fs.readFileSync('mod/Bank.galaxy','utf8');
 const lib=bank.slice(bank.indexOf('string ums_slot('),bank.indexOf('bool ums_valid('))+part('void ums_select(','void ums_installMenu(');
 const rows=[],idx={};
 api.ums_preview=n=>api.ums_best(n,0);
@@ -128,7 +128,7 @@ click=10;input='Сохранение';api.ums_onClick(false,true);assert.equal(i
 console.log('PASS solo F10 pause, network browsing and draft retention on write failure');
 
 // A first click only arms the command. No write can touch the teammate's copy.
-const personal=fs.readFileSync("Bank.galaxy","utf8").match(/void ums_clearPersonal\([^]*?^}/m)[0]
+const personal=fs.readFileSync("mod/Bank.galaxy","utf8").match(/void ums_clearPersonal\([^]*?^}/m)[0]
  .replace('void ums_clearPersonal(int player)','function ums_clearPersonal(player)')
  .replace(/^    (int|string|bool|bank) /gm,'    let ');
 const writes=[];

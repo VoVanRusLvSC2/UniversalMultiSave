@@ -39,7 +39,7 @@ def resources(lang):
     return "".join(f"{k}={v}\n" for k,v in lines.items())
 
 
-BUTTONS = set(re.findall(r'UMSX_ButtonLabel\("([^"]+)"\)',Path("Interface.galaxy").read_text("utf-8-sig")))
+BUTTONS = set(re.findall(r'UMSX_ButtonLabel\("([^"]+)"\)',Path(__file__).parent.joinpath("mod","Interface.galaxy").read_text("utf-8-sig")))
 BUTTONS -= {"Sort ↑","Sort ↓"}
 BUTTONS.add("Sort")
 

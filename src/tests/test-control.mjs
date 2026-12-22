@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-const body=fs.readFileSync('Presentation.galaxy','utf8').match(/^void ums_controlIO[^]*?^}/m)[0]
+const body=fs.readFileSync('mod/Presentation.galaxy','utf8').match(/^void ums_controlIO[^]*?^}/m)[0]
  .replace('void ums_controlIO(int id,string key,bool save)','function ums_controlIO(id,key,save)')
  .replace(/^    (int|string|playergroup) /gm,'    let ');
 const bank={},results={};

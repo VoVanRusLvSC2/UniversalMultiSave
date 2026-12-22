@@ -1,4 +1,10 @@
-# Universal Multi Save 0.42
+# Universal Multi Save 0.43
+
+**Drop an editable map → play Name_UMS.SC2Map.** Explorer selects the new file next to the original. No editor or Python is required. To reverse the build, click **Remove UMS**, select the gameplay map and confirm. The wizard creates a separate **Name_UMS_Clean.SC2Map**. Use **Export recovery ZIP** to keep a private backup for another PC. Without the matching archive or local cache, use your original.
+
+**Inspect Galaxy** with **Advanced settings → choose original → Analyze map → Explore Galaxy tree**. The private HTML report includes the source. It links syntax, types, declarations, event bindings and control flow. Unsupported syntax, unknown symbols and uncertain types remain visible.
+
+[Project structure](docs/architecture-043.md) · [0.43 checks](docs/verification-043.md) · [Инструкция на русском](docs/ru.md)
 
 Rebuild gameplay copies from the editable original for multipart saves. Each A/B generation can use up to 32 files per player. Keep all files with the same bank prefix together. [Map checks](docs/maps.md) · [0.42 validation](docs/verification-042.md)
 
@@ -8,7 +14,7 @@ Multiplayer checkpoints for StarCraft II custom maps. A single GUI action starts
 
 [Download the mod](./UniversalMultiSave.SC2Mod) · [Test map](./UniversalMultiSave_Test.SC2Map) · [GUI library](./UniversalMultiSave.SC2Lib) · [Author guide](./src/README.md)
 
-## Using 0.42
+## Using 0.43
 
 Windows packages include the Galaxy Trigger Recovery language core and its QuickJS runtime. For Python source builds install `python -m pip install quickjs-ng==0.18.0.2`. The `--analyze --audit-all` report includes syntax trees, trigger registrations, source ranges and parser diagnostics. Scripts with unsupported syntax can still require conservative fragment analysis. [Tree format and attribution](src/ums_scenario/frontend/recovery/README.md).
 
@@ -22,13 +28,13 @@ Drop the original map on the Windows wizard or its EXE. The wizard builds the pl
 
 For component maps run `python scenario_bind.py MyMap.SC2Map --analyze --audit-all` from `src`. The report lists each call with its file, owner, line and source offsets. Unclassified entries and SDK disagreements require review. An adapter entry alone does not establish that the action survives a load.
 
-## Public Windows installer
+## Windows installer
 
-[Install Universal Multi Save 0.42](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/download/v0.42/UMS-Installer-0.42.exe) for the current Windows user. Launch Universal Multi Save from Start. The installer includes the wizard, mod, library and test map. It leaves the game directory unchanged. For portable use download UMS-Setup.exe instead.
+Run [**UMS-Installer-0.43.exe**](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/download/v0.43/UMS-Installer-0.43.exe) or use [**UMS-Setup.exe**](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/download/v0.43/UMS-Setup.exe) directly. The installer includes the wizard, mod, library and test map. It leaves the game directory unchanged. To uninstall, use **Uninstall Universal Multi Save** in Start or remove the app in Windows Settings. Maps, banks and private recovery data stay in place.
 
 ## New in 0.37
 
-[Download the Windows setup and release files](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/tag/v0.42). Rebuild from the editable source to update an embedded copy.
+[Download the Windows setup and release files](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/tag/v0.43). Rebuild from the editable source to update an embedded copy.
 
 Expanded shares 47 action adapters between GUI triggers, map functions and embedded libraries. The TSV lists Galaxy call sites and reports potential bypasses. Setup records SHA-256 digests for the Edit and Game scripts, nested local includes, trigger XML and available map metadata. Run the [call audit](src/ums_scenario/README.md#auditing-galaxy-calls) before relying on a previously generated report. External include names are listed separately. External mod contents and map assets are outside this check.
 
@@ -36,7 +42,7 @@ Expanded shares 47 action adapters between GUI triggers, map functions and embed
 
 Rebuild from the editable map and save a new checkpoint. Expanded tracks board creation, cell text (including headers), icons, text colors, font sizes, anchoring and observed visibility. It maps supported board variables to the restored handles. Unassigned image textures are skipped. A checkpoint made before this update contains no board cell history. The limits are 128 live boards and 2048 distinct cells per board.
 
-In Setup use Ctrl+O to choose a map and Ctrl+Enter to build. Keep the Edit project for changes and the undo archive for removal.
+Keep the editable original and the private recovery ZIP.
 
 ## Changes in 0.34
 
@@ -58,7 +64,7 @@ The checkpoint restores the playable rectangle and individual unit pauses. Expan
 
 ## First map on Windows
 
-1. Drop the original map into UMS Setup 0.42.
+1. Drop the original map into UMS Setup 0.43.
 2. Explorer selects the new file automatically. Share only `Name_UMS.SC2Map`.
 
 Edit your original and rebuild after changes. The wizard keeps the report and recovery data under `%LOCALAPPDATA%\UniversalMultiSave\builds`. Use **Remove UMS** on the same PC. Older builds may require the matching recovery ZIP. Existing files are preserved.
@@ -82,7 +88,7 @@ For archives with missing file lists or unsupported storage, export editable com
 
 Players never run Python. Authors can enter literal bank preloads manually or use the Expanded folder. Expanded includes bank preparation.
 
-## Saving in 0.42
+## Saving in 0.43
 
 In **F10 → Custom Save Settings**, keep the suggested name or edit it and select **Save game**. Players can use Russian or English letters, digits, spaces and basic punctuation. Names can repeat. The limit is 32 characters. After a successful save, gameplay resumes. Open the menu again to load a checkpoint by name and mission time.
 

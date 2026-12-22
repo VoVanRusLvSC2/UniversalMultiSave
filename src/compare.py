@@ -2,7 +2,7 @@
 import sys,re,ast
 from pathlib import Path
 from pycparser import c_parser,c_ast as A
-src='\n'.join(Path(n+'.galaxy').read_text('utf8') for n in ('Core','Automatic','Combat','Advanced','Registry','Fog','Presentation','Report','Values','Scenario','Scheduler','Director','World','Bank','Interface'))
+src='\n'.join(Path('mod',n+'.galaxy').read_text('utf8') for n in ('Core','Automatic','Combat','Advanced','Registry','Fog','Presentation','Report','Values','Scenario','Scheduler','Director','World','Bank','Interface'))
 src+='\n'+'\n'.join('void UMS_On%s(trigger t) { ums_hook(t,%d); }'%(s,i) for i,s in enumerate('Ready BeforeSave Saved BeforeLoad WorldRestored Loaded Error Exit ScenarioRestoreStarted TriggerStatesRestored VariablesRestored MissionPhaseRestored SequencesRestored AIRestoreRequested SceneRestoreRequested ScenarioRestored'.split()))
 out=Path(sys.argv[1]).read_text('utf-8-sig')
 names={('libA55E0401_gf_Gui'+n[4].upper()+n[5:]):n for n in re.findall(r'^\w+ ((?:UMS|ums)_\w+)\(',src,re.M)}

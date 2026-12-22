@@ -22,7 +22,7 @@ const binding={
 };
 function install(binding){
     for(const [file,fn] of [["Core","ums_hash"],["Report","ums_measure"]]){
-        const source=fs.readFileSync(file+".galaxy","utf8");
+        const source=fs.readFileSync("mod/"+file+".galaxy","utf8");
         const code=source.match(new RegExp("^\\w+ "+fn+"\\([^]*?^}","m"))[0];
         vm.runInNewContext(code.replace(/^\w+ (\w+)\(\w+ (\w+)\)/,"function $1($2)")
             .replace(/^(\s*)(int|string|unit) /gm,"$1let "),binding);

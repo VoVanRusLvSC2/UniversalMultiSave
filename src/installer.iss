@@ -1,4 +1,4 @@
-#define Version "0.42"
+#define Version "0.43"
 #ifndef WizardDir
 #define WizardDir "dist"
 #endif
@@ -21,12 +21,14 @@ AllowNoIcons=yes
 WizardStyle=modern
 OutputDir=dist
 OutputBaseFilename=UMS-Installer-{#Version}
+Uninstallable=yes
+UninstallDisplayName=Universal Multi Save {#Version}
 UninstallDisplayIcon={app}\UMS-Setup.exe
 Compression=lzma2
 SolidCompression=yes
 SetupLogging=no
 ArchitecturesAllowed=x64compatible
-VersionInfoVersion=0.42.0.0
+VersionInfoVersion=0.43.0.0
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
@@ -43,6 +45,7 @@ Source: "{#PayloadDir}\UniversalMultiSave_Test.SC2Map"; DestDir: "{app}"
 
 [Icons]
 Name: "{group}\Universal Multi Save"; Filename: "{app}\UMS-Setup.exe"
+Name: "{group}\Uninstall Universal Multi Save"; Filename: "{uninstallexe}"
 Name: "{group}\Open installed files"; Filename: "{app}"
 Name: "{autodesktop}\Universal Multi Save"; Filename: "{app}\UMS-Setup.exe"; Tasks: desktopicon
 

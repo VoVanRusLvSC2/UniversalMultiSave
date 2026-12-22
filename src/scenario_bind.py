@@ -368,11 +368,19 @@ def local_sources(source):
             continue
         data = read(path)
         files[path] = data
-        mask = clean(data)
-        for match in re.finditer(r'(?mi)^[ \t]*include\s+"([^"\n]+)"', data):
-            if "include" not in mask[match.start() : match.end()].lower():
+        # Resolve the dependency set before building ASTs. This pass also runs
+        # on generated, deeply nested code when checking the output digest.
+        from ums_scenario.parser.lexer import TOKEN
+        previous = None
+        for match in TOKEN.finditer(data):
+            if match.lastgroup in ("space", "comment"):
                 continue
-            name = match[1].lower().replace("\\", "/")
+            include = previous == "include" and match.lastgroup == "string"
+            previous = match[0]
+            if not include:
+                continue
+            raw = match[0][1:-1]
+            name = raw.lower().replace("\\", "/")
             if not name.endswith(".galaxy"):
                 name += ".galaxy"
             if name.endswith("liba55e0401.galaxy"):
@@ -522,9 +530,15 @@ def analyze(source, destination=None, dependencies=(), verify=None, audit_all=Fa
     if audit_all:
         from ums_scenario.catalog.capabilities import audit
         files,_ = local_sources(source)
-        from ums_scenario.frontend.recovery_ast import parse_tree
-        result["syntaxTrees"] = {p.relative_to(source).as_posix():parse_tree(s, full=True)
-                                 for p,s in files.items()}
+        from ums_scenario.frontend.recovery_ast import analyze_project
+        project = {p.relative_to(source).as_posix():s for p,s in files.items()}
+        for number, root in enumerate(dependencies):
+            for path in sorted(root.rglob("*")):
+                if (path.is_file() and path.suffix.lower()==".galaxy"
+                        and path.resolve().is_relative_to(root.resolve())):
+                    name = path.relative_to(root).as_posix()
+                    project[f"@dependency/{number}/{name}"] = read(path)
+        result["syntaxTrees"] = analyze_project(project)
         result["audit"] = audit({p.relative_to(source).as_posix():s for p,s in files.items()})
     with tempfile.TemporaryDirectory(dir=target.parent) as temp:
         probe = Path(temp) / "Check.SC2Map"
@@ -699,6 +713,9 @@ def expand(
         from ums_scenario.frontend.recovery_ast import index as syntax_index
         for path, text in audit_sources.items():
             tree = syntax_index(text)
+            for site in tree["triggers"]:
+                if site["name"] == "TriggerCreate" and site["callback"] is None:
+                    library_report += f"DynamicCallback\t{path}\tline {site['line']}\tRuntime target unknown\n"
             if tree["errors"]:
                 library_report += f"RecoveryPartial\t{path}\t{tree['errors'][0]}\n"
             else:

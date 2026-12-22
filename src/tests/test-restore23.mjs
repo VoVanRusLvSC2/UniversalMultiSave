@@ -27,7 +27,7 @@ const api={GameGetMissionTime:()=>0,DataTableGetFixed:(_,k)=>registry[k]??0,uxHe
  UnitIssueOrder:(u,o,mode)=>{actions.push([o,mode]);return true},ums_unitField:()=>String(12)
 };
 function load(file,...names){
- const src=fs.readFileSync(file+'.galaxy','utf8');
+ const src=fs.readFileSync('mod/'+file+'.galaxy','utf8');
  for(const name of names){
   const raw=src.match(new RegExp('^\\w+ '+name+'\\([^]*?^}', 'm'))[0];
   const fn=raw.replace(/^\w+ (\w+)\(([^)]*)\)/,(_,n,a)=>'function '+n+'('+a.replace(/\w+ (\w+)/g,'$1')+')')
@@ -151,7 +151,7 @@ Object.assign(api,{
  UnitBehaviorSetDurationRemaining:(_,k,d)=>assert.equal(d,11),UnitBehaviorEnabled:()=>true,
  UnitBehaviorEffectUnit:()=>84,UnitTestState:()=>false,UnitSetPropertyFixed(){},UnitGetPropertyFixed:()=>0
 });
-for(const token of fs.readFileSync('World.galaxy','utf8').matchAll(/\bc_(?:unitProp|unitState|effectUnit)\w+/g))api[token[0]]=0;
+for(const token of fs.readFileSync('mod/World.galaxy','utf8').matchAll(/\bc_(?:unitProp|unitState|effectUnit)\w+/g))api[token[0]]=0;
 api.UnitBehaviorEffectPlayer=()=>1;api.UnitBehaviorDuration=()=>11;
 load('World','ums_saveStackSources','ums_stacks','ums_restoreUnit','ums_checkBuffs');
 for(let pass=0;pass<20;pass++){api.ums_restoreUnit(8);api.ums_checkBuffs(84,'8')}
@@ -190,7 +190,7 @@ Object.assign(api,{
  DialogControlRemoveItem:(id,pg,index)=>pg.forEach(p=>list(id,p).splice(index-1,1)),
  DialogControlGetItemCount:(id,p)=>list(id,p).length
 });
-const observedProps=[...new Set(fs.readFileSync('Tracked.galaxy','utf8').match(/c_triggerControlProperty\w+/g))];
+const observedProps=[...new Set(fs.readFileSync('mod/Tracked.galaxy','utf8').match(/c_triggerControlProperty\w+/g))];
 observedProps.forEach((name,i)=>api[name]=1000+i);
 load('Tracked',...['Bool','Color','String','Text','Int','Fixed'].map(type=>'UMSX_Observe'+type));
 load('Tracked','UMSX_Properties');
