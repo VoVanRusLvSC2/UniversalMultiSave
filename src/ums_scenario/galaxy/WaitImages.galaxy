@@ -1,0 +1,9 @@
+    // Discard images owned by old invocations while their handles are live.
+    while (i<=@capacity) {
+        if ((@imageOwners) && uwDataimage1[i]>0 && UMSW_Alive(i)) {
+            DialogControlDestroy(uwDataimage1[i]);
+            uwDataimage1[i]=0;
+        }
+        i+=1;
+    }
+    i=1;

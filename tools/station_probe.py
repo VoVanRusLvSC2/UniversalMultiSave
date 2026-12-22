@@ -22,19 +22,25 @@ def instrument(source, tag, fresh):
     funcs = [s for s in source.split("\n}") if "TechTreeUpgradeAddLevel(6," in s]
     if len(funcs) != 12:
         raise ValueError("Expected 12 shop actions")
-    purchases, readings = [], []
+    purchases, readings, grants = [], [], []
     for i, fn in enumerate(funcs):
         actions = ("PlayerModifyPropertyInt(EventPlayer(),", "TechTreeUpgradeAddLevel(6,",
                    "UMSX_DialogControlSetEnabled(")
         body = "\n".join(line for line in fn.splitlines() if line.strip().startswith(actions))
         control = re.search(r"UMSX_DialogControlSetEnabled\((\w+),", body)
-        link = re.search(r'TechTreeUpgradeAddLevel\(6, "([^"]+)"', body)
-        if not control or not link or actions[0] not in body:
+        links = re.findall(r'TechTreeUpgradeAddLevel\(6, "([^"]+)"', body)
+        if not control or not links or actions[0] not in body:
             raise ValueError(f"Shop action {i} has changed")
         purchases.append(template("_buy").replace("@N@", str(i)).replace(
             "@BODY@", body.replace("EventPlayer()", "1")))
+        grants.extend(links)
+        for j, link in enumerate(links[1:], 1):
+            readings.append(template("_grant").replace("@N@", str(i)).replace(
+                "@J@", str(j)).replace("@LINK@", link))
         readings.append(template("_read").replace("@N@", str(i)).replace(
-            "@CONTROL@", control[1]).replace("@LINK@", link[1]))
+            "@CONTROL@", control[1]).replace("@LINK@", links[0]))
+    if len(set(grants)) != 18 or len(grants) != 18:
+        raise ValueError("Expected 18 separate upgrade grants")
     driver = template().replace("@SCENARIO@\n", template("_fresh" if fresh else "_save"))
     driver = driver.replace("BUY", "".join(purchases)).replace("MARK", "".join(readings))
     driver = driver.replace("ProbeTAG", "Probe" + tag)

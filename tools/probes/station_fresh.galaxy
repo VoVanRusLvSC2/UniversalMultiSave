@@ -1,4 +1,7 @@
     qaMark("Boot");
+    UMS_LoadStage(3);
+    qaMark("Restored3");
+    Wait(3.0,c_timeGame);
     UMS_LoadStage(2);
     qaMark("Restored2");
     Wait(3.0,c_timeGame);

@@ -11,6 +11,9 @@
     if (gv_bOSSPING>0) { PingDestroy(gv_bOSSPING); gv_bOSSPING=0; }
     UMSX_TechTreeUnitAllow(1,"Marine",!TechTreeUnitIsAllowed(1,"Marine"));
     while (i<12) { qaBuy(i); qaMark("Purchase"+IntToString(i)); i+=1; }
+    UMS_SaveStage(3,"All");
+    qaMark("Saved3");
+    if (libA55E0401_gv_ums_error!="") { qaMark("Final"); return true; }
     Wait(3.0,c_timeGame);
     UMS_LoadStage(1);
     qaMark("Restored");

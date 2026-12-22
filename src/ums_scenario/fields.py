@@ -48,6 +48,15 @@ def layout_recipes(source):
     }
 
 
+def library_credential(path, kind):
+    """Library credentials belong to the live installation, never a portable checkpoint."""
+    if kind != "string" or not re.match(r"^lib\w+_gv_", path, re.I):
+        return False
+    name = re.sub(r"\[[^\]]*\]|_", "", path.rsplit(".", 1)[-1]).casefold()
+    return name.endswith(("password", "passphrase", "privatekey", "clientsecret",
+                          "accesstoken", "authtoken", "apikey"))
+
+
 def named_variables(source, root):
     """Distinguish a real multiword GUI label from a random 16-letter symbol."""
     ids = {node.get("Id") for node in root.findall("Element[@Type='Variable']")}
@@ -88,6 +97,12 @@ def generate(
     if re.search(r"\bUMS_(?:BindScenario|AutoBind)\s*\(", code):
         raise ValueError("Start from the clean map, without prior bindings.")
     frames = layout_recipes(source) if expanded else {}
+    stock = set()
+    if frames and "DialogControlDestroyAll" not in code:
+        from .frontend.recovery_ast import index
+        tree = index(source)
+        if not tree["errors"]:
+            stock = set(tree["stockHooks"]) & frames.keys()
     windows = window_templates(source) if expanded else {}
     builders = dialog_templates(source) if expanded else {}
     if expanded:
@@ -144,6 +159,9 @@ def generate(
     script_paths = {name for name,_,_ in scripts.rows}
     for path, t, loops in gui_rows + scripts.rows:
         if path.lower().startswith("gt_ums"):
+            continue
+        if library_credential(path, t):
+            report.append(f"Unsupported\t{t}\t{path}\tLibrary credential retained by the live library, excluded from portable banks")
             continue
         # Independent exports take precedence over a display-name match.
         anonymous = any(
@@ -203,12 +221,12 @@ def generate(
             report.append(f"ImageRebind\tControl\t{path}\tRecreate literal image on surviving dialog")
             rows.append((path,t,loops))
             continue
-        if path in script_paths and t in UI and re.search(
+        if path in script_paths and t in UI and path not in stock and re.search(
             r"\bDialog(?:Control)?Destroy(?:All)?\s*\((?!\s*(?:libA55E0401_gv_ums_\w+|uwFilmDialog)\s*\))",code
         ):
             report.append(f"Unsupported\t{t}\t{path}\tUntracked script UI lifetime")
             continue
-        if t in UI and re.search(
+        if t in UI and path not in stock and re.search(
             r"\bDialog(?:Control)?Destroy(?:All)?\s*\(\s*(?:gv_|EventDialogControl|DialogLastCreated|\))",
             code,
         ):

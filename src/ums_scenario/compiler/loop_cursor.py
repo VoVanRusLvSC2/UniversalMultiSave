@@ -2,6 +2,15 @@
 import re
 
 
+def any_of(terms):
+    """Bound AST depth for wide disjunctions without changing evaluation order."""
+    values = list(terms)
+    while len(values) > 12:
+        values = ["(" + " || ".join(values[i:i+12]) + ")"
+                  for i in range(0, len(values), 12)]
+    return " || ".join(values)
+
+
 def loop_end(previous, nested):
     match = isinstance(previous, str) and re.fullmatch(
         r"IntLoopBegin\(\s*(-?\d+)\s*,\s*(-?\d+)\s*\);", previous
@@ -16,12 +25,12 @@ def cursor_fields(workers):
     for owner, (_, code, _, _) in workers.items():
         steps = re.findall(r"uwLoop\[uwSlot\]=IntLoopCurrent\(\); // cursor (\d+)", code)
         if steps:
-            test = " || ".join(f"uwStep[i]=={step}" for step in steps)
+            test = any_of(f"uwStep[i]=={step}" for step in steps)
             conditions.append(f"(uwOwner[i]=={owner} && ({test}))")
     if not conditions:
         return []
     return [
-        "    if (" + " || ".join(conditions) + ") {",
+        "    if (" + any_of(conditions) + ") {",
         '        if (save) { UMS_SaveInt(key+"loop",uwLoop[i]); UMS_SaveBool(key+"hasLoop",true); }',
         '        else if (UMS_LoadBool(key+"hasLoop")) { uwLoop[i]=UMS_LoadInt(key+"loop"); }',
         '        else { uwOwner[i]=0; }',

@@ -1,4 +1,4 @@
-"""Generate the four editable 0.44 labs from the shipped demo components."""
+"""Generate the four editable 0.45 labs from the shipped demo components."""
 from pathlib import Path
 import argparse
 import shutil

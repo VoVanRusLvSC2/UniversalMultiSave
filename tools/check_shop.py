@@ -32,12 +32,21 @@ def verify(first, fresh):
     require(a["Saved"]["active"] == "1", "Expected one live continuation at capture")
     for run in (a, b):
         require(run["Final"]["active"] == "0", "Expected resumed action to finish")
+    paired = {f"u{i}_1" for i in range(6)}
+    for run in (a, b):
+        for phase, row in run.items():
+            for i in range(6):
+                require(row[f"u{i}_1"] == row[f"u{i}"], f"{phase} missing paired armor {i}")
+    require(paired.issubset(a["Saved3"]), "Missing armor probes")
     results = []
-    for slot, mask, levels in [(1,"100100111111","000000000000"), (2,"010100111111","100000000000")]:
-        suffix = "" if slot == 1 else "2"
+    for slot, mask, levels in [(1,"100100111111","000000000000"), (2,"010100111111","100000000000"),
+                               (3,"000000000000","111111111111")]:
+        suffix = "" if slot == 1 else str(slot)
         saved = a["Saved"+suffix]
         require(saved["slot"] == str(slot), f"Save slot {slot}")
         for name, run in (("original", a), ("restarted", b)):
+            if slot == 3 and name == "original":
+                continue
             row = run["Restored"+suffix]
             for prop in ("slot","mission","minerals","gas","allow"):
                 require(row[prop] == saved[prop], f"{name} slot {slot} {prop}")
@@ -47,10 +56,14 @@ def verify(first, fresh):
                         f"{name} slot {slot} button {i}")
                 require(row[f"u{i}"] == saved[f"u{i}"] == levels[i], f"{name} slot {slot} upgrade {i}")
             require(row["active"] == "1", f"{name} slot {slot} missing or duplicate continuation")
-            position = [float(row[axis]) for axis in ("x", "y")]
-            require(int(row["ping"]) > 0 and position == [24, 28], f"{name} slot {slot} marker")
+            if slot == 3:
+                require(saved["ping"] == row["ping"] == "0", "Deleted marker returned")
+                position = None
+            else:
+                position = [float(row[axis]) for axis in ("x", "y")]
+                require(int(row["ping"]) > 0 and position == [24, 28], f"{name} slot {slot} marker")
             results.append(dict(session=name, slot=slot, enabled=mask, levels=levels,
-                                position=position, active=int(row["active"]),
+                                position=position, active=int(row["active"]), armor=levels[:6],
                                 finalActive=int(run["Final"]["active"]),
                                 finalMission=float(run["Final"]["mission"]),
                                 minerals=int(row["minerals"]), gas=int(row["gas"]),

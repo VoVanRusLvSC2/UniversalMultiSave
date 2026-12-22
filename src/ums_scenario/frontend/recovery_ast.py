@@ -84,6 +84,9 @@ def _ranges(source, tree):
         if ord(c) > 65535:
             extra.append(i + len(extra) + 1)
     if extra:
+        for record in tree["preambles"]:
+            for i in range(4):
+                record[i] -= bisect_left(extra, record[i])
         for nodes in (tree['functions'], tree['calls'], tree['nodes']):
             for node in nodes:
                 for i in (0, 1):
@@ -94,3 +97,27 @@ def _ranges(source, tree):
 @lru_cache(maxsize=3)
 def index(source):
     return parse_tree(source)
+
+
+@lru_cache(maxsize=1)
+def _worker_parser():
+    vm = _vm()
+    return vm, vm.get("umsWorkerErrors")
+
+
+def verify_worker(source):
+    """Reject an invalid continuation before replacing the author's callback."""
+    vm, parse = _worker_parser()
+    errors = json.loads(parse(_parser_input(source)))
+    if errors:
+        raise ValueError(f"Recovery rejected generated worker: {errors[0]}")
+
+
+def image_plan(declarations, actions):
+    """Select a re-creatable image using AST identity, never a stored engine ID."""
+    if "libNtve_gf_CreateDialogItemImage" not in actions or "DialogControlDestroy(" not in actions:
+        return None
+    vm, _ = _worker_parser()
+    source = "bool Probe(){\n" + "\n".join(declarations) + "\n" + actions + "\n}"
+    result = vm.get("umsImagePlan")(_parser_input(source))
+    return json.loads(result) if result else None

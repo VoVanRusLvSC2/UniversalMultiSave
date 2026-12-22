@@ -21,29 +21,10 @@ def lazy_callbacks(code, exported):
     tree = index(code)
     if tree["errors"]:
         return {}
-    mask = clean(code)
-    result = {}
-    for site in tree["triggers"]:
-        callback, handle = site["callback"], site["handle"]
-        if not callback or callback not in exported or not handle or not handle.isidentifier():
-            continue
-        if site["owner"] < 0 or len(site["args"]) != 1:
-            continue
-        # The only legal uses are declaration, null test, creation and asynchronous dispatch.
-        start, end, _ = tree["functions"][site["owner"]]
-        caller = mask[start:end]
-        h = re.escape(handle)
-        if not re.search(r"\bif\s*\(\s*"+h+r"\s*==\s*null\s*\)\s*\{\s*"+h+
-                         r"\s*=\s*TriggerCreate\s*\(\s*\)\s*;\s*\}\s*TriggerExecute\s*\(\s*"+h+
-                         r"\s*,\s*false\s*,\s*false\s*\)\s*;", caller):
-            continue
-        if (len(re.findall(r"\b"+h+r"\b", mask)) == 4 and
-                re.search(r"\btrigger\s+"+h+r"\s*=\s*null\s*;", mask[:start])):
-            result[callback] = handle
-    return result
+    return {name:handle for name,handle in tree["lazy"] if name in exported}
 
 
-def action_body(fn, unguarded=False):
+def action_body(fn, unguarded=False, preamble=None, constants=None):
     """Keep condition-only evaluations outside the resumable action worker."""
     signature = re.fullmatch(
         r"\s*bool\s+(\w+)\s*,\s*bool\s+(\w+)\s*", clean(fn.arguments)
@@ -51,14 +32,27 @@ def action_body(fn, unguarded=False):
     if fn.kind != "bool" or not signature:
         raise ValueError("unexpected trigger signature")
     cond, run = signature.groups()
-    statements = parse(fn.body)
+    checks = []
+    if preamble:
+        initial, conditions, tail = preamble
+        statements = parse(initial)
+        checks = [conditions] if conditions else []
+    else:
+        statements = parse(fn.body)
     declarations = []
     initializers = []
 
     def collect_locals(items, before_guard):
         """Hoist declarations only, keeping each executable initializer at entry."""
         while items:
-            match = re.fullmatch(r"(\w+)\s+(\w+)\s*(?:=\s*(.+))?;", items[0].header)
+            if constants and "[" in items[0].header:
+                from ..analysis.globals import extent
+                def dimension(match):
+                    size = extent([t.text for t in tokens(match[1])], constants)
+                    return f"[{size}]" if size and size <= 512 else match[0]
+                if re.match(r"^\w+\[",items[0].header):
+                    items[0].header = re.sub(r"\[([^][]+)\]",dimension,items[0].header)
+            match = re.fullmatch(r"(\w+(?:\[\d+\])*)\s+(\w+)\s*(?:=\s*(.+))?;", items[0].header)
             if not match:
                 # A literal or bare scalar loop bound can occupy a typed frame slot. Never
                 # move an executable constant initializer across the guard.
@@ -82,10 +76,19 @@ def action_body(fn, unguarded=False):
     # Native TriggerExecute(...,false,...) skips the condition on resume.
     # Only move checks already guarded by the condition flag. No initializer
     # or suspended call may cross this boundary.
-    checks = []
-    while statements and re.sub(r"\s", "", statements[0].header) == f"if({cond})":
+    while not preamble and statements and re.sub(r"\s", "", statements[0].header) == f"if({cond})":
         checks.extend(canonical([statements.pop(0)]))
     collect_locals(statements, True)
+    if preamble:
+        local_names = {d.split()[-1].rstrip(";") for d in declarations}
+        if any(t.text in local_names for t in tokens(conditions)):
+            raise ValueError("condition reads a local initializer")
+        for stmt in statements:
+            if stmt.header.partition("=")[0].strip() not in local_names or stmt.children:
+                raise ValueError("non-local prologue")
+            initializers.append(stmt.header)
+        statements = parse(tail)
+        unguarded = True
     if not statements:
         raise ValueError("empty callback")
     if unguarded:
@@ -139,10 +142,29 @@ def bind_local_entries(
                 definitions[fn.name] = (
                     (path, fn) if fn.name not in definitions else None
                 )
+    from ..frontend.recovery_ast import index
+    preambles = {}
+    for path, text in files.items():
+        tree = index(text)
+        if tree["errors"]:
+            continue
+        for start, cond, guard, end, owner in tree["preambles"]:
+            preambles[path, tree["functions"][owner][2]] = (start, cond, guard, end)
+    project = index(source)
+    constants = {key:int(value) for key,value in project["intConstants"]
+                 if value.isdecimal() and len(value)<=9} if not project["errors"] else {}
+    lazy = lazy_callbacks(source, targets)
     patches = defaultdict(list)
     result = {}
     reports = []
     mask = clean(source)
+    # Compute once for the whole project, including local libraries.
+    from collections import Counter
+    writes = Counter(re.findall(r"\b(\w+)\s*=(?!=)", mask))
+    direct = Counter(re.findall(r"\b(\w+)\s*\(", re.sub(
+        r"\bbool\s+\w+\s*\(\s*bool\s+\w+\s*,\s*bool\s+\w+\s*\)\s*;", "", mask)))
+    declared = {path: {m[1]:m.start() for m in re.finditer(r"\btrigger\s+(\w+)\s*;", clean(text))}
+                for path, text in files.items()}
     for name, handles in targets.items():
         if not all(handles) or not definitions.get(name):
             continue
@@ -150,23 +172,29 @@ def bind_local_entries(
         try:
             if first + len(handles) - 1 > MAX_OWNERS:
                 raise ValueError("no worker IDs left")
+            private = len(handles)==1 and lazy.get(name)==handles[0]
+            if path == LAZY and not private:
+                raise ValueError("private trigger escapes into another file")
             for handle in handles:
-                if path == LAZY:
+                if private:
                     continue
-                if len(re.findall(r"\b" + handle + r"\s*=(?!=)", mask)) != 1:
+                if writes[handle] != 1:
                     raise ValueError("trigger handle can be replaced")
-                if not re.search(
-                    r"\btrigger\s+" + handle + r"\s*;", clean(files[path][: fn.start])
-                ):
+                if declared[path].get(handle,fn.start) >= fn.start:
                     raise ValueError("handle must be declared before its callback")
-            # A prototype is not a direct call. Keep rejecting actual non-event callers.
-            without_prototypes = re.sub(
-                r"\bbool\s+" + name + r"\s*\(\s*bool\s+\w+\s*,\s*bool\s+\w+\s*\)\s*;",
-                "", mask,
-            )
-            if len(re.findall(r"\b" + name + r"\s*\(", without_prototypes)) != 1:
+            if direct[name] != 1:
                 raise ValueError("callback also has direct callers")
-            run, body, checks = action_body(fn, path == LAZY)
+            try:
+                run, body, checks = action_body(fn, private, constants=constants)
+            except ValueError:
+                if private or (path, name) not in preambles:
+                    raise
+                start, cond, guard, end = preambles[path,name]
+                text = files[path]
+                if start+1 != fn.body_start or not end <= fn.body_end:
+                    raise ValueError("callback AST span mismatch")
+                run, body, checks = action_body(fn, False, (
+                    text[fn.body_start:cond], text[cond:guard], text[end:fn.body_end]), constants)
             if any(wait_calls(checks)) or set(re.findall(r"\b(\w+)\s*\(", clean(checks))) & helpers.keys():
                 raise ValueError("condition itself can suspend")
             if set(re.findall(r"\b(\w+)\s*\(", clean(body))) & helpers.keys():
@@ -180,6 +208,8 @@ def bind_local_entries(
         except (ValueError, RecursionError) as exc:
             reports.append(f"CustomRisk\t{fn.line}\t{path.as_posix()} {name} ({exc})")
             continue
+        if private:
+            reports.append(f"PrivateCallback\t{first}\t{name}")
         workers.update(pending)
         bindings = list(enumerate(handles, first))
         result[name] = bindings
@@ -369,9 +399,9 @@ def gate_callbacks(root, code, files, handles):
         code = code[:a] + fragment + code[b:]
     return code, report
 
-def install_lazy(install, mirrors, custom):
+def install_lazy(install, mirrors, custom, private=()):
     lines = list(install)
-    for name in mirrors.get(LAZY, (None, {}))[1]:
+    for name in sorted(set(mirrors.get(LAZY, (None, {}))[1]) | set(private)):
         for _, handle in custom.get(name, ()):
             lines.append(f'    if ({handle}==null) {{ {handle}=TriggerCreate("{name}"); }}')
     return lines

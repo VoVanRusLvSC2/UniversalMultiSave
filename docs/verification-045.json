@@ -1,0 +1,498 @@
+{
+  "version": "0.45",
+  "sourceChecks": {
+    "editorSignatures": 2874,
+    "registrationMatches": {
+      "97563": 2874,
+      "98745": 2874
+    },
+    "sdkDifferences": [
+      "BehaviorAddToSharedTrackedUnitList",
+      "TriggerAddEventGameTimeEvent",
+      "TriggerAddEventUnitSpendVital",
+      "UnitAbilityAdd",
+      "UnitAbilityChangeCardId",
+      "UnitAbilityChangeLink",
+      "UnitAbilityRemove",
+      "UnitInventoryAdd",
+      "UnitLootDropPoint",
+      "UnitLootDropUnit"
+    ]
+  },
+  "compiler": {
+    "Спасение горнодобывающей станции": {
+      "workers": 37,
+      "GalaxyCall": 2454,
+      "ResumableWait": 37,
+      "CustomWait": 0,
+      "PrivateCallback": 0,
+      "Blocked": 0,
+      "Unsupported": 0,
+      "Partial": 129
+    },
+    "Ice Baneling Escape 2": {
+      "workers": 151,
+      "GalaxyCall": 19154,
+      "ResumableWait": 124,
+      "CustomWait": 21,
+      "PrivateCallback": 21,
+      "Blocked": 8,
+      "Unsupported": 2,
+      "Partial": 363
+    },
+    "StarCraft Fortress": {
+      "workers": 19,
+      "GalaxyCall": 10153,
+      "ResumableWait": 18,
+      "CustomWait": 0,
+      "PrivateCallback": 0,
+      "Blocked": 8,
+      "Unsupported": 1,
+      "Partial": 135
+    },
+    "Star Party": {
+      "workers": 201,
+      "GalaxyCall": 23042,
+      "ResumableWait": 0,
+      "CustomWait": 201,
+      "PrivateCallback": 95,
+      "Blocked": 60,
+      "Unsupported": 238,
+      "Partial": 531
+    },
+    "КСП 3": {
+      "workers": 72,
+      "GalaxyCall": 8445,
+      "ResumableWait": 66,
+      "CustomWait": 0,
+      "PrivateCallback": 0,
+      "Blocked": 0,
+      "Unsupported": 0,
+      "Partial": 212
+    },
+    "Ultimate Boss Battles": {
+      "workers": 366,
+      "GalaxyCall": 36623,
+      "ResumableWait": 342,
+      "CustomWait": 22,
+      "PrivateCallback": 22,
+      "Blocked": 7,
+      "Unsupported": 10,
+      "Partial": 1053
+    },
+    "Roleplaying": {
+      "workers": 406,
+      "GalaxyCall": 24423,
+      "ResumableWait": 403,
+      "CustomWait": 0,
+      "PrivateCallback": 0,
+      "Blocked": 11,
+      "Unsupported": 5,
+      "Partial": 1073
+    },
+    "Mercs Episode 3": {
+      "workers": 197,
+      "GalaxyCall": 17736,
+      "ResumableWait": 147,
+      "CustomWait": 39,
+      "PrivateCallback": 39,
+      "Blocked": 22,
+      "Unsupported": 8,
+      "Partial": 418
+    },
+    "Zombie Fallen": {
+      "workers": 26,
+      "GalaxyCall": 9048,
+      "ResumableWait": 25,
+      "CustomWait": 0,
+      "PrivateCallback": 0,
+      "Blocked": 0,
+      "Unsupported": 1,
+      "Partial": 213
+    },
+    "Zombie World": {
+      "workers": 73,
+      "GalaxyCall": 6820,
+      "ResumableWait": 73,
+      "CustomWait": 0,
+      "PrivateCallback": 0,
+      "Blocked": 0,
+      "Unsupported": 0,
+      "Partial": 219
+    },
+    "Unitazophobia": {
+      "workers": 71,
+      "GalaxyCall": 25020,
+      "ResumableWait": 71,
+      "CustomWait": 0,
+      "PrivateCallback": 0,
+      "Blocked": 4,
+      "Unsupported": 14,
+      "Partial": 392
+    },
+    "Probes vs Zealot 2": {
+      "workers": 31,
+      "GalaxyCall": 21134,
+      "ResumableWait": 23,
+      "CustomWait": 1,
+      "PrivateCallback": 1,
+      "Blocked": 5,
+      "Unsupported": 6,
+      "Partial": 586
+    }
+  },
+  "totals": {
+    "workers": 1650,
+    "GalaxyCall": 204052,
+    "ResumableWait": 1329,
+    "CustomWait": 284,
+    "PrivateCallback": 178,
+    "Blocked": 125,
+    "Unsupported": 285,
+    "Partial": 5324
+  },
+  "offlineClockSamples": {
+    "Star Party": {
+      "mission": [
+        "8",
+        "8",
+        "12",
+        "8",
+        "11"
+      ],
+      "clockCheck": true,
+      "reportedError": false
+    },
+    "КСП 3": {
+      "mission": [
+        "8",
+        "8",
+        "12",
+        "8",
+        "11"
+      ],
+      "clockCheck": true,
+      "reportedError": false
+    },
+    "Zombie World": {
+      "mission": [
+        "8",
+        "8",
+        "12",
+        "8",
+        "11"
+      ],
+      "clockCheck": true,
+      "reportedError": false
+    },
+    "Zombie Fallen": {
+      "mission": [
+        "8",
+        "8",
+        "12",
+        "8",
+        "11"
+      ],
+      "clockCheck": true,
+      "reportedError": false
+    },
+    "Ultimate Boss Battles": {
+      "mission": [
+        "8",
+        "8",
+        "12",
+        "8",
+        "11"
+      ],
+      "clockCheck": true,
+      "reportedError": false
+    },
+    "Roleplaying": {
+      "mission": [
+        "8",
+        "8",
+        "12",
+        "8",
+        "11"
+      ],
+      "clockCheck": true,
+      "reportedError": false
+    },
+    "Unitazophobia": {
+      "mission": [
+        "0.0625",
+        "0.0625",
+        "0.0625",
+        "0.0625",
+        "0.0625"
+      ],
+      "clockCheck": false,
+      "reportedError": false,
+      "probe": [
+        17,
+        17,
+        38,
+        17,
+        18
+      ]
+    },
+    "Probes vs Zealot 2": {
+      "mission": [
+        "8",
+        "8",
+        "12",
+        "8",
+        "11"
+      ],
+      "clockCheck": true,
+      "reportedError": false
+    },
+    "Mercs Episode 3": {
+      "mission": [
+        "8",
+        "8",
+        "12",
+        "8",
+        "11"
+      ],
+      "clockCheck": true,
+      "reportedError": false
+    },
+    "Ice Baneling Escape 2": {
+      "mission": [
+        "8",
+        "8",
+        "12",
+        "8",
+        "11"
+      ],
+      "clockCheck": true,
+      "reportedError": false
+    },
+    "StarCraft Fortress": {
+      "mission": [
+        "8",
+        "8",
+        "12",
+        "8",
+        "11"
+      ],
+      "clockCheck": true,
+      "reportedError": false
+    }
+  },
+  "diskLayout": {
+    "Ultimate Boss Battles": [
+      {
+        "side": "A",
+        "clock": "8",
+        "keys": 55510,
+        "parts": 6
+      }
+    ],
+    "Ice Baneling Escape 2": [
+      {
+        "side": "A",
+        "clock": "8",
+        "keys": 2310,
+        "parts": 1
+      }
+    ],
+    "Zombie Fallen": [
+      {
+        "side": "A",
+        "clock": "8",
+        "keys": 10037,
+        "parts": 2
+      }
+    ],
+    "StarCraft Fortress": [
+      {
+        "side": "A",
+        "clock": "8",
+        "keys": 6412,
+        "parts": 1
+      }
+    ],
+    "КСП 3": [
+      {
+        "side": "A",
+        "clock": "8",
+        "keys": 5317,
+        "parts": 1
+      }
+    ],
+    "Mercs Episode 3": [
+      {
+        "side": "A",
+        "clock": "8",
+        "keys": 2317,
+        "parts": 1
+      }
+    ],
+    "Unitazophobia": [
+      {
+        "side": "A",
+        "clock": "0.06250",
+        "keys": 15325,
+        "parts": 2
+      }
+    ],
+    "Star Party": [
+      {
+        "side": "A",
+        "clock": "8",
+        "keys": 22425,
+        "parts": 3
+      },
+      {
+        "side": "B",
+        "clock": "8",
+        "keys": 22427,
+        "parts": 3
+      }
+    ],
+    "Roleplaying": [
+      {
+        "side": "A",
+        "clock": "8",
+        "keys": 15928,
+        "parts": 2
+      }
+    ],
+    "Zombie World": [
+      {
+        "side": "A",
+        "clock": "8",
+        "keys": 2456,
+        "parts": 1
+      }
+    ],
+    "Probes vs Zealot 2": [
+      {
+        "side": "A",
+        "clock": "8",
+        "keys": 6961,
+        "parts": 1
+      }
+    ]
+  },
+  "shopDisk": [
+    {
+      "slot": 1,
+      "records": 4808,
+      "buttons": 12,
+      "upgrades": 18,
+      "minerals": 15000,
+      "gas": 15000,
+      "enabled": "100100111111"
+    },
+    {
+      "slot": 2,
+      "records": 4825,
+      "buttons": 12,
+      "upgrades": 18,
+      "minerals": 14800,
+      "gas": 14850,
+      "enabled": "010100111111"
+    },
+    {
+      "slot": 3,
+      "records": 4819,
+      "buttons": 12,
+      "upgrades": 18,
+      "minerals": 9400,
+      "gas": 11850,
+      "enabled": "000000000000"
+    }
+  ],
+  "shopReadback": [
+    {
+      "session": "original",
+      "slot": 1,
+      "enabled": "100100111111",
+      "levels": "000000000000",
+      "position": [
+        24.0,
+        28.0
+      ],
+      "active": 1,
+      "armor": "000000",
+      "finalActive": 0,
+      "finalMission": 13.25,
+      "minerals": 15000,
+      "gas": 15000,
+      "mission": 10.25,
+      "permission": "1"
+    },
+    {
+      "session": "restarted",
+      "slot": 1,
+      "enabled": "100100111111",
+      "levels": "000000000000",
+      "position": [
+        24.0,
+        28.0
+      ],
+      "active": 1,
+      "armor": "000000",
+      "finalActive": 0,
+      "finalMission": 13.25,
+      "minerals": 15000,
+      "gas": 15000,
+      "mission": 10.25,
+      "permission": "1"
+    },
+    {
+      "session": "original",
+      "slot": 2,
+      "enabled": "010100111111",
+      "levels": "100000000000",
+      "position": [
+        24.0,
+        28.0
+      ],
+      "active": 1,
+      "armor": "100000",
+      "finalActive": 0,
+      "finalMission": 13.25,
+      "minerals": 14800,
+      "gas": 14850,
+      "mission": 10.25,
+      "permission": "1"
+    },
+    {
+      "session": "restarted",
+      "slot": 2,
+      "enabled": "010100111111",
+      "levels": "100000000000",
+      "position": [
+        24.0,
+        28.0
+      ],
+      "active": 1,
+      "armor": "100000",
+      "finalActive": 0,
+      "finalMission": 13.25,
+      "minerals": 14800,
+      "gas": 14850,
+      "mission": 10.25,
+      "permission": "1"
+    },
+    {
+      "session": "restarted",
+      "slot": 3,
+      "enabled": "000000000000",
+      "levels": "111111111111",
+      "position": null,
+      "active": 1,
+      "armor": "111111",
+      "finalActive": 0,
+      "finalMission": 13.25,
+      "minerals": 9400,
+      "gas": 11850,
+      "mission": 10.25,
+      "permission": "0"
+    }
+  ]
+}

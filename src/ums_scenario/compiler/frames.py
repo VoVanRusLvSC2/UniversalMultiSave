@@ -3,7 +3,7 @@
 import hashlib
 import re
 
-from .loop_cursor import cursor_fields
+from .loop_cursor import any_of, cursor_fields
 from ..source import TYPES
 from ..templates import galaxy
 
@@ -78,7 +78,7 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
     for kind, n in widths.items():
         for j in range(1, n + 1):
             lines.append(
-                f"{'int' if kind in ('player', 'control') else kind}[@slots] uwData{kind}{j};"
+                f"{'int' if kind in ('player', 'control', 'image') else kind}[@slots] uwData{kind}{j};"
             )
     lines += [
         "// Copy the live typed fields for one invocation.",
@@ -94,7 +94,7 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
     for kind, n in widths.items():
         for j in range(1, n + 1):
             v = f"uwData{kind}{j}[i]"
-            cond = " || ".join(
+            cond = any_of(
                 "uwOwner[i]==" + str(o) for o, m in by_kind[kind] if m >= j
             )
             lines += [f"    if ({cond}) {{", f'        k=key+"{kind}{j}";']
@@ -120,6 +120,10 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
             elif kind == "trigger":
                 save = f'if ({v}!=null) {{ if (TriggerFind(TriggerGetFunction({v}))!={v}) {{ DataTableSetString(true,"UMS.Block","Ambiguous trigger reference "+k); }} UMS_SaveString(k,TriggerGetFunction({v})); }}'
                 load = f'{v}=null; if (UMS_LoadString(k)!="") {{ {v}=TriggerFind(UMS_LoadString(k)); if ({v}==null) {{ uwOwner[i]=0; }} }}'
+            elif kind == "image":
+                # Never store a temporary engine id across a match boundary.
+                save = f"UMS_SaveBool(k,{v}>0);"
+                load = f"{v}=0; if (!UMS_LoadBool(k)) {{ uwOwner[i]=0; }}"
             elif kind == "control":
                 save = f'if (UMSW_Key({v})=="?") {{ DataTableSetString(true,"UMS.Block","Missing event control "+key); }} UMS_SaveString(k,UMSW_Key({v}));'
                 load = f"{v}=UMSW_Button(UMS_LoadString(k)); if ({v}<0) {{ uwOwner[i]=0; }}"
@@ -142,7 +146,12 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
                 "    }",
             ]
     lines.append("}")
-    lines.extend([galaxy("WaitSafety"), galaxy("WaitIO"), *install])
+    io = galaxy("WaitIO")
+    if "image" in widths:
+        owners = any_of(f"uwOwner[i]=={owner}" for owner,_ in by_kind["image"])
+        drop = galaxy("WaitImages").replace("@imageOwners",owners)
+        io = io.replace("    uwEpoch+=1;",drop+"\n    uwEpoch+=1;")
+    lines.extend([galaxy("WaitSafety"), io, *install])
     for owner, (name, worker, count, counts) in workers.items():
         init = "" if name == f"uwMap[{owner}]" else f"uwMap[{owner}]={name}; "
         lines.append(f"    {init}uwLimit[{owner}]={count};")
@@ -197,12 +206,6 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
             else ""
         )
         + "{ remaining=uwDeadline[i]-GameGetMissionTime(); }",
-        "clockSave": (
-            'UMS_SaveBool(k+"rt",uwReal[i]); if (!uwPending[i] && uwReal[i]) { left-=TimerGetElapsed(uwClock); } else '
-            if real
-            else ""
-        )
-        + "if (!uwPending[i]) { left-=GameGetMissionTime(); }",
         "clockLoad": 'uwReal[i]=UMS_LoadBool(k+"rt");' if real else "",
         "clockThaw": "bool UMSW_Thaw(bool testConds,bool runActions) { if (runActions) { TimerPause(uwClock,false); } return true; }"
         if real
@@ -211,7 +214,22 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
         if real
         else "",
     }
-    if any("uwAI[uwSlot]" in item[1] for item in workers.values()):
+    ai = any("uwAI[uwSlot]" in item[1] for item in workers.values())
+    # Always persist both clock flags before choosing a single time basis.
+    flags = []
+    remaining = []
+    if real:
+        flags.append('UMS_SaveBool(k+"rt",uwReal[i]);')
+        remaining.append("if (uwReal[i]) { left-=TimerGetElapsed(uwClock); } else ")
+    if ai:
+        flags.append('UMS_SaveBool(k+"ai",uwAI[i]);')
+        remaining.insert(0,"if (uwAI[i]) { left-=AIGetTime(); } else ")
+    if remaining:
+        remaining.append("{ left-=GameGetMissionTime(); }")
+    else:
+        remaining.append("left-=GameGetMissionTime();")
+    values["clockSave"] = " ".join(flags) + " if (!uwPending[i]) { " + "".join(remaining) + " }"
+    if ai:
         values["clockGlobals"] += f"\nbool[{CAPACITY + 1}] uwAI;"
         values["clockReset"] += " uwAI[i]=false;"
         values["clockSleep"] = (
@@ -222,10 +240,6 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
         values["clockRemaining"] = (
             "if (uwAI[i]) { remaining=uwDeadline[i]-AIGetTime(); } else "
             + values["clockRemaining"]
-        )
-        values["clockSave"] = (
-            'UMS_SaveBool(k+"ai",uwAI[i]); if (!uwPending[i] && uwAI[i]) { left-=AIGetTime(); } else '
-            + values["clockSave"]
         )
         values["clockLoad"] += ' uwAI[i]=UMS_LoadBool(k+"ai");'
     template = "\n".join(lines)
@@ -250,7 +264,7 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
                     step = int(line.split("UMSW_Park(")[1].split(",")[1])
                 if "UMSW_Call(uwSlot," in line:
                     tests.append(f"(owner=={owner} && step=={step})")
-        template = template.replace("@joinSteps", " || ".join(tests))
+        template = template.replace("@joinSteps", any_of(tests))
         values.update(
             joinNumber="UMSW_NumberFrames();",
             joinClear="uwCalling=0;",
@@ -279,6 +293,9 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
         validation = '    if (' + condition + ' && !UMS_LoadBool(k+"hasLoop")) { DataTableSetString(true,"UMS.Block","Missing loop cursor"); return false; }'
         template = template.replace("@joinValidate", validation+"\n@joinValidate")
     runtime = re.sub(r"@(\w+)", lambda m: values[m[1]], template)
+    from ..frontend.recovery_ast import verify_worker
+    verify_worker(runtime)
+
     def entry(owner, worker):
         if not joins:
             return worker

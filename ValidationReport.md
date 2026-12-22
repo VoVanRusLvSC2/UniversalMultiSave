@@ -1,3 +1,7 @@
+# Universal Multi Save 0.45 verification
+
+[Compiler checks, offline results and limitations](docs/verification-045.md)
+
 # Universal Multi Save 0.44 verification
 
 [Offline game probes and open checks](docs/verification-044.md) · [Results](docs/verification-044.json)

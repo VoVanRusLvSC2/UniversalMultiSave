@@ -19,7 +19,7 @@ from .compiler.custom import (
     sync_callbacks,
 )
 from .compiler.dynamic import instrument_dynamic
-from .compiler.entry import entry_bridge, entry_values, event_values
+from .compiler.entry import entry_bridge, entry_values, event_values, is_player_response
 from .compiler.custom import install_lazy
 from .compiler.exits import exit_scope
 from .compiler.expressions import first_result
@@ -110,7 +110,7 @@ def wait_tree(body, sleep_lines=None):
                     else delay,
                 )
             )
-        elif re.fullmatch(r"if .*\{ (break|continue); \}", token):
+        elif re.fullmatch(r"if .*\{ (break|continue|return (?:true|false)); \}", token) and not any(wait_calls(line)):
             stack[-1].append(line)
         elif re.search(r"\bWait\s*\(|[{}]", token) or not token.endswith(";"):
             raise ValueError("non-game wait or multiline statement " + token[:65])
@@ -748,6 +748,15 @@ def wait_worker(name, body, owner, code="", film=False):
     declarations += "\n" + "\n".join(inline)
     reset = []
     locals_, data = wait_locals(declarations, initial + "\n" + actions, reset)
+    from .frontend.recovery_ast import image_plan
+    image = image_plan(locals_, actions)
+    if image and re.search(r"\bDialogDestroy(?:All\s*\(|\s*\(\s*"+re.escape(image["parent"])+r"\b)", clean(code)):
+        raise ValueError("temporary image parent may be destroyed")
+    if image and ("int", image["id"]) in data:
+        data = [("image" if var == image["id"] else kind,var) for kind,var in data]
+        data.extend(("int",v) for v in image["inputs"] if ("int",v) not in data)
+    else:
+        image = None
     if timer_init:
         locals_.append("int uwTimerMask;")
         data.append(("int", "uwTimerMask"))
@@ -766,7 +775,7 @@ def wait_worker(name, body, owner, code="", film=False):
             r"(?<!\.)\b" + re.escape(var) + r"\s*(?:=(?!=)|[+\-*/%]=|\+\+|--)",
             masked_actions,
         )
-        if var == "uwEventPlayer" or (
+        if is_player_response(var) or (
             kind == "int"
             and len(writes) == 1
             and re.search(
@@ -817,6 +826,9 @@ def wait_worker(name, body, owner, code="", film=False):
     ]
     lines += [f"        {v}={a}[uwSlot];" for v, a in fields]
     lines += ["        " + item for item in reset]
+    if image:
+        lines += ["        " + line for line in image["recreate"]]
+        lines.append("        uwDataimage1[uwSlot]="+image["id"]+";")
     if ai_steps:
         lines.append(
             "        if (uwAI[uwSlot]) { uwDeadline[uwSlot]=AIGetTime()+uwDelay; }"
@@ -880,7 +892,10 @@ def wait_worker(name, body, owner, code="", film=False):
     lines += (
         ["    }"] + render_waits(tree, owner, name, fields, live_units=live_units) + ["    return true;", "}"]
     )
-    return "\n".join(lines), count, counts
+    from .frontend.recovery_ast import verify_worker
+    worker = "\n".join(lines)
+    verify_worker(worker)
+    return worker, count, counts
 
 
 def guard_waits(root, node, body):
@@ -1215,6 +1230,8 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None):
         recursion.expand,
         wait_worker,
     )
+    from .compiler.custom import lazy_callbacks
+    private = lazy_callbacks(source, custom) if custom else {}
     code = sync_callbacks(code, local_files, writable, mirrors, custom)
     unstable = set()
     for handle, callback, line in entries:
@@ -1251,9 +1268,21 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None):
             "Expected editor-generated trigger functions in declaration order."
         )
     patches = []
+    boundaries = {}
+    if any("// Actions" not in m[2] for m in matches):
+        from .frontend.recovery_ast import index
+        parsed = index(code)
+        if not parsed["errors"]:
+            boundaries = {parsed["functions"][owner][2]: guard
+                          for start, cond, guard, end, owner in parsed["preambles"]
+                          if not clean(code[start+1:cond]).strip()}
     present = {e.get("Id") for e in root.findall("Element")}
     for owner, m in enumerate(matches, 1):
         name, body = m.groups()
+        if "// Actions" not in body and name + "_Func" in boundaries:
+            offset = boundaries[name + "_Func"] - m.start(2)
+            if 0 <= offset < len(body):
+                body = body[:offset] + "// Actions\n" + body[offset:]
         count = len(re.findall(r"\bWait\s*\(", clean(body)))
         nested = set(re.findall(r"\b(\w+)\s*\(", clean(body))) & helpers.keys()
         cinema_count = (
@@ -1430,7 +1459,7 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None):
     if not workers and not guarded and not unsafe and not observed:
         return code, "", "\n".join(report) + "\n"
     refresh = [pair for group in custom.values() for pair in group]
-    runtime = frame_io(workers, skipped, unsafe, install_lazy(install,mirrors,custom), refresh, observed)
+    runtime = frame_io(workers, skipped, unsafe, install_lazy(install,mirrors,custom,private), refresh, observed)
     if guarded:
         runtime += "\n" + GUARD_RUNTIME
     if callbacks:
