@@ -42,3 +42,35 @@ for rhs in ["cost", "GetWidth()", "cost+100", "c_width", "gv_panel", "3 / 0",
     assert not child(source.replace("width=274","width="+rhs)),rhs
 assert not child(source.replace("width=274;","").replace("Reward();","width=274;"))
 print("PASS child constructor specializes dominating local integers without replaying rewards, mutable values or waits")
+
+import quickjs
+from ums_scenario.fields import generate
+from ums_scenario.templates import Lifecycle
+
+adapter,report=generate(derived,[],[],expanded=True,lifecycle=Lifecycle())
+create,load=[line.strip() for line in adapter.splitlines() if "UMSX_Child" in line]
+assert "ChildRebind" in report
+vm=quickjs.Context()
+vm.eval("""
+let k="test", gv_panel=13, gv_label=0, c_anchorTopLeft=2;
+let created=0, restored=0, error="", args=[], reject=false;
+function UMS_LoadInt(key){return 2;}
+function StringToText(t){return t;}
+function Color(r,g,b){return [r,g,b];}
+function libNtve_gf_CreateDialogItemLabel(...values){
+    if(reject)return 0;
+    args=values;
+    return ++created;
+}
+function DialogControlLastCreated(){if(reject)throw Error("stale handle");return created;}
+function DialogControlGetDialog(id){return args[0];}
+function DataTableSetString(_,key,message){error=message;}
+function UMSX_Control(key,id,save){if(id!==created || save)throw Error("wrong widget");restored++;}
+"""+create.replace("void ","function ")+"function replay(){"+load+"}")
+for turn in range(100):
+    vm.eval("gv_label=0; gv_panel++; replay(); replay();")
+    assert vm.eval("args[0]===gv_panel && args[1]===40 && args[4]===-25 && args[6]==='width, x'")
+    assert vm.eval("created")==turn+1 and vm.eval("restored")==2*(turn+1)
+assert vm.eval("error===''")
+assert vm.eval("gv_label=0;reject=true;replay();error!=='' && created===100 && restored===200")
+print("PASS projected label replay x100 follows recreated parents, evaluates offsets and rejects stale IDs")
