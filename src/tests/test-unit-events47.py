@@ -97,6 +97,8 @@ for broken in (
     source+code.replace("UnitRefToUnit(","Broken(",1),
     source+code.replace("EventLive","Missing",1),
     source+code+code,
+    source+source+code,
+    source.replace("TriggerAddEventUnitDied","TriggerAddEventUnitCreated")+code,
 ):
     try:
         verify(broken,report)
@@ -104,3 +106,21 @@ for broken in (
         continue
     raise AssertionError("Mismatched event accepted")
 print("PASS packed subscription checker rejects replaced registration, missing readback, wrong key and duplicate pass")
+
+from tempfile import TemporaryDirectory
+from check_unit_events import game_source
+with TemporaryDirectory() as folder:
+    root = Path(folder)
+    (root/"Base.SC2Data").mkdir()
+    (root/"Base.SC2Data/UMSMapSource.galaxy").write_text(source,encoding="utf-8")
+    main=root/"MapScript.galaxy"
+    main.write_text('include "UMSMapSource"\n'+code,encoding="utf-8")
+    assert verify(game_source(root),report)==(1,1)
+    main.write_text('// include "UMSMapSource"\n'+code,encoding="utf-8")
+    try:
+        verify(game_source(root),report)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Unreferenced source counted as active")
+print("PASS packed source wrapper checks include tokens and ignores unreferenced scripts")
