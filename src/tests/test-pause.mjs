@@ -6,7 +6,7 @@ const src=fs.readFileSync("mod/Tracked.galaxy","utf8");
 const grid=()=>Array.from({length:16},()=>Array(64).fill(false));
 let input="", playing=[],channels=[],music=[],table=new Map(),values=new Map();
 const a={
-  uxHeld:false,uxFrozen:0,uxCount:0,uxFrozenTimer:[],uxWasPaused:[],uxTimers:[],
+  uxHeld:false,uxTimerSweep:false,uxFrozen:0,uxCount:0,uxFrozenTimer:[],uxWasPaused:[],uxTimers:[],
   uxChannel:grid(),uxMusic:grid(),uxCue:grid(),uxIndex:grid(),uxDefault:grid(),uxTrackPause:grid(),
   uxCharges:false,uxCooldowns:true,uxSkipped:0,c_maxPlayers:3,c_playerTypeUser:1,c_playerStatusActive:1,
   c_soundtrackCategoryAmbience:0,c_soundtrackCategoryMusic:1,c_messageAreaSubtitle:5,
@@ -122,3 +122,34 @@ now+=8;
 a.UMSX_Hold(true);a.UMSX_Hold(false);
 assert.equal(crawls.length,restoredCount);
 console.log("PASS text crawl duration, audience, required sound links and expiry");
+
+Object.assign(a,{
+ DataTableGetTimer:(_,key)=>table.get(key),
+ DataTableSetTimer:(_,key,t)=>table.set(key,t),
+ DataTableValueRemove:(_,key)=>table.delete(key)
+});
+const clocks=Array.from({length:4128},(_,i)=>({left:10,paused:i%257===0}));
+a.uxTimers=clocks.slice(0,2048);
+a.uxCount=a.uxTimers.length;
+a.UMSX_IndexedKeys=()=>clocks.length;
+a.UMSX_IndexedKey=i=>"clock"+i;
+a.c_dataTypeTimer=8;
+a.DataTableValueType=()=>8;
+clocks.forEach((v,i)=>table.set("clock"+i,v));
+for(let turn=0;turn<2;turn++){
+ a.UMSX_Hold(true);
+ assert.equal(a.uxFrozen,clocks.length);
+ assert(clocks.every(t=>t.paused));
+ for(const i of [0,768,2048,4095,4096,4127])
+  assert.equal(a.UMSX_TimerPaused(clocks[i]),i%257===0);
+ const extra=clocks[2048];
+ extra.paused=false;
+ a.UMSX_SetTimerPause(extra,true);
+ assert.equal(a.uxFrozen,clocks.length);
+ assert(a.UMSX_TimerPaused(extra));
+ a.UMSX_Hold(false);
+ assert(clocks.every((t,i)=>t.paused===(i%257===0||i===2048)));
+ assert(![...table.keys()].some(k=>k.startsWith("UMS.freeze.")));
+ extra.paused=false;
+}
+console.log("PASS 4128 unique clocks, 2048 duplicate aliases, overflow intent change and release cleanup");

@@ -18110,8 +18110,9 @@
                 }
                 
                 int uxFrozen;
-                timer[768] uxFrozenTimer;
-                bool[768] uxWasPaused;
+                timer[4096] uxFrozenTimer;
+                bool[4096] uxWasPaused;
+                bool uxTimerSweep;
                 bool[16][64] uxChannel;
                 bool[16][2] uxTrackPause;
                 string[16][2] uxMusic;
@@ -18124,24 +18125,37 @@
                 // Live references are private to the current transaction, including recovery.
                 int UMSX_FrozenIndex(timer t) {
                     int i=0;
-                    while (i&lt;uxFrozen &amp;&amp; uxFrozenTimer[i]!=t) { i+=1; }
+                    while (i&lt;uxFrozen &amp;&amp; i&lt;4096 &amp;&amp; uxFrozenTimer[i]!=t) { i+=1; }
+                    if (i&gt;=4096) {
+                        while (i&lt;uxFrozen &amp;&amp; DataTableGetTimer(true,"UMS.freeze.t"+IntToString(i))!=t) { i+=1; }
+                    }
                     return i;
                 }
                 // Pause once even when several global variables reference the same timer.
                 void UMSX_HoldTimer(timer t) {
                     int i;
+                    bool paused;
                     if (t==null || !uxHeld) { return; }
-                    i=UMSX_FrozenIndex(t);
-                    if (i&lt;uxFrozen) { return; }
-                    if (i&gt;=768) { uxSkipped+=1; return; }
-                    uxFrozenTimer[i]=t;
-                    uxWasPaused[i]=TimerIsPaused(t) || TimerGetRemaining(t)&lt;=0.0;
+                    paused=TimerIsPaused(t) || TimerGetRemaining(t)&lt;=0.0;
+                    // During the initial synchronous sweep every running timer already
+                    // visited is now paused. A restart during restoration needs a lookup.
+                    if ((!uxTimerSweep || paused) &amp;&amp; UMSX_FrozenIndex(t)&lt;uxFrozen) { return; }
+                    i=uxFrozen;
+                    if (i&lt;4096) {
+                        uxFrozenTimer[i]=t;
+                        uxWasPaused[i]=paused;
+                    }
+                    else {
+                        DataTableSetTimer(true,"UMS.freeze.t"+IntToString(i),t);
+                        DataTableSetBool(true,"UMS.freeze.p"+IntToString(i),paused);
+                    }
                     uxFrozen+=1;
-                    if (!uxWasPaused[i]) { TimerPause(t,true); }
+                    if (!paused) { TimerPause(t,true); }
                 }
                 // The bank records mission intent, never the temporary progress-screen pause.
                 bool UMSX_TimerPaused(timer t) {
                     int i=UMSX_FrozenIndex(t);
+                    if (i&lt;uxFrozen &amp;&amp; i&gt;=4096) { return DataTableGetBool(true,"UMS.freeze.p"+IntToString(i)); }
                     if (i&lt;uxFrozen) { return uxWasPaused[i]; }
                     return TimerIsPaused(t);
                 }
@@ -18151,7 +18165,12 @@
                     if (uxHeld) {
                         UMSX_HoldTimer(t);
                         i=UMSX_FrozenIndex(t);
-                        if (i&lt;uxFrozen) { uxWasPaused[i]=pause; TimerPause(t,true); return; }
+                        if (i&lt;uxFrozen) {
+                            if (i&lt;4096) { uxWasPaused[i]=pause; }
+                            else { DataTableSetBool(true,"UMS.freeze.p"+IntToString(i),pause); }
+                            TimerPause(t,true);
+                            return;
+                        }
                     }
                     TimerPause(t,pause);
                 }
@@ -18330,6 +18349,7 @@
                     }
                     if (pause) {
                         i=0;
+                        uxTimerSweep=true;
                         while (i&lt;uxCount) { UMSX_HoldTimer(uxTimers[i]); i+=1; }
                         i=UMSX_IndexedKeys();
                         if (i==0) { i=DataTableValueCount(true); }
@@ -18339,13 +18359,22 @@
                             if (StringSub(key,1,3)!="UMS" &amp;&amp; DataTableValueExists(true,key) &amp;&amp; DataTableValueType(true,key)==c_dataTypeTimer) { UMSX_HoldTimer(DataTableGetTimer(true,key)); }
                             i-=1;
                         }
+                        uxTimerSweep=false;
                     }
                     else {
                         UMSX_HoldScene(false);
                         while (uxFrozen&gt;0) {
                             uxFrozen-=1;
-                            if (!uxWasPaused[uxFrozen]) { TimerPause(uxFrozenTimer[uxFrozen],false); }
-                            uxFrozenTimer[uxFrozen]=null;
+                            if (uxFrozen&gt;=4096) {
+                                key=IntToString(uxFrozen);
+                                if (!DataTableGetBool(true,"UMS.freeze.p"+key)) { TimerPause(DataTableGetTimer(true,"UMS.freeze.t"+key),false); }
+                                DataTableValueRemove(true,"UMS.freeze.t"+key);
+                                DataTableValueRemove(true,"UMS.freeze.p"+key);
+                            }
+                            else {
+                                if (!uxWasPaused[uxFrozen]) { TimerPause(uxFrozenTimer[uxFrozen],false); }
+                                uxFrozenTimer[uxFrozen]=null;
+                            }
                         }
                     }
                 }
