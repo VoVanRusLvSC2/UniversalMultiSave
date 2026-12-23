@@ -1,11 +1,20 @@
-if (UMS_LoadBool(k+"UILive")) {
-    if (!@live) {
+if (UMS_LoadInt(k+"Slot47")==2 && UMS_LoadBool(k+"UILive")) {
+    if (!UMSL47_Owns(k,@control,@field) || !@live) {
         @create
     }
-    if (!@verified) {
+    if (!UMSL47_Owns(k,@control,@field) || !@verified) {
         DataTableSetString(true,"UMS.VerifyError","Widget recreation failed "+k);
     }
     else {
         @restore
     }
+}
+else if (UMS_LoadInt(k+"Slot47")==1 && !UMS_LoadBool(k+"UILive")) {
+    if (UMSL47_Owns(k,@control,@field) && @verified) {
+        @release
+    }
+    @field=0;
+}
+else {
+    DataTableSetString(true,"UMS.VerifyError","Invalid widget presence "+k);
 }

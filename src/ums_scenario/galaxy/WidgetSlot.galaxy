@@ -1,0 +1,29 @@
+// These are local runtime ownership stamps, never checkpoint engine IDs.
+// Reusing a control, its dialog, or the same number in another slot must
+// not grant the old field permission to read or delete the new object.
+int UMSL47_Claim(string key,bool control,int id) {
+    string slot="UMS47.slot."+key;
+    string tag=IntToString(id);
+    int owner=id;
+    if (id<=0) { return id; }
+    if (control) {
+        owner=UMSL47_Epoch("UMS47.C."+tag);
+        DataTableSetInt(true,slot+".c",UMSL47_Epoch("UMS47.G."+tag));
+    }
+    DataTableSetInt(true,slot,id);
+    DataTableSetInt(true,slot+".p",owner);
+    DataTableSetInt(true,slot+".d",UMSL47_Epoch("UMS47.DG."+IntToString(owner)));
+    return id;
+}
+bool UMSL47_Owns(string key,bool control,int id) {
+    string slot="UMS47.slot."+key;
+    string tag=IntToString(id);
+    int owner=id;
+    if (id<=0 || UMSL47_Epoch(slot)!=id) { return false; }
+    if (control) {
+        if (!UMSL47_ImageLive(id) || UMSL47_Epoch(slot+".c")!=UMSL47_Epoch("UMS47.G."+tag)) { return false; }
+        owner=UMSL47_Epoch("UMS47.C."+tag);
+    }
+    return owner>0 && UMSL47_Epoch(slot+".p")==owner
+        && UMSL47_Epoch(slot+".d")==UMSL47_Epoch("UMS47.DG."+IntToString(owner));
+}

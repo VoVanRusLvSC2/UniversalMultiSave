@@ -1,0 +1,8 @@
+if (UMSL47_Owns(k,@control,@field) && @verified) {
+    UMS_SaveInt(k+"Slot47",2);
+    @capture
+}
+else {
+    UMS_SaveInt(k+"Slot47",1);
+    UMS_SaveBool(k+"UILive",false);
+}

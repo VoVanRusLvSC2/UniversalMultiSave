@@ -68,6 +68,29 @@ def widget_factories(rows):
     return factories
 
 
+def verify_claims(sources, factories):
+    # The original editable include and the restore pass must use the
+    # very same field, subscript and key. Ignore comments and literals.
+    expected={key[:-1]+'_"': info for key,info in factories.items()}
+    found=Counter()
+    for source in sources:
+        if "UMSL47_Claim" not in source:
+            continue
+        stream=[t.text for t in tokens(source)]
+        for i,name in enumerate(stream[:-9]):
+            if name!="UMSL47_Claim" or stream[i+2] not in expected:
+                continue
+            key,slot=stream[i+2],stream[i+6]
+            kind,path=expected[key]
+            target=[t.text for t in tokens(path.replace("[i0]",f"[{slot}]"))]
+            args=["(",key,"+","IntToString","(",slot,")",",",str(kind=="Control").lower(),",",*target,")",";"]
+            if stream[i+1:i+1+len(args)]!=args:
+                raise ValueError(f"Incorrect UI slot claim {key}")
+            found[key]+=1
+    if found!=Counter(expected.keys()):
+        raise ValueError("Missing or repeated source UI ownership claim")
+
+
 def verify_factories(stream, ends, factories):
     # Limit proof to the restore loop associated with this bank key.
     found=Counter()
@@ -86,7 +109,8 @@ def verify_factories(stream, ends, factories):
             child=kind=="Control"
             target=[t.text for t in tokens(path)]
             constructor="libNtve_gf_CreateDialogItemImage" if child else "DialogCreate"
-            required={"UMS_LoadBool","UMSL47_Widget",
+            required={"UMS_LoadBool","UMSL47_Widget","UMS_LoadInt","UMSL47_Claim","UMSL47_Owns",
+                      "UMSL47_DialogControlDestroy" if child else "UMSL47_DialogDestroy",
                       constructor,
                       "UMSL47_DialogControlLastCreated" if child else "UMSL47_DialogLastCreated",
                       "UMSL47_ChildLive" if child else "UMSL47_DialogLive"}
@@ -144,6 +168,9 @@ def inspect(archive, tsv):
     with tempfile.TemporaryDirectory() as work:
         root = Path(work) / "components"
         stage_map(archive,root)
+        if factories:
+            verify_claims((p.read_text(encoding="utf-8-sig",errors="replace") for p in root.rglob("*")
+                           if p.is_file() and p.suffix.lower()==".galaxy"),factories)
         workers = verify((root / "MapScript.galaxy").read_text(encoding="utf-8-sig"), callbacks, factories)
     if len(workers) < counts["ResumableWait"] + counts["CustomWait"]:
         raise ValueError("Missing compiled callbacks")

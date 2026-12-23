@@ -120,7 +120,7 @@ function umsWidgets(file,text) {
             spell(parent.argumentExpression)!==spell(left.argumentExpression))) return;
         const args=create.arguments.slice(child?1:0).map(argument);
         if (args.length!==(child?11:6) || args.includes(null)) return;
-        candidates.push([path(left),child?path(parent):"",args]);
+        candidates.push([path(left),child?path(parent):"",args,spell(left.argumentExpression),left.parent.parent.end]);
     }
     const factorySites=[];
     function conditionalControls(stmt,id) {

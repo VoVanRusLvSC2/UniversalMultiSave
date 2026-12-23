@@ -490,9 +490,9 @@ def generate(
         if parent and (parent not in owners or owners[parent][1]!=dims):
             continue
         rebuild[path]=(owners[parent][0] if parent else "",args)
-        report.append(f"WidgetFactory\t{t}\t{path}\tAST constructor on missing instance. Future instances retained.")
+        report.append(f"WidgetFactory\t{t}\t{path}\tAST creation and generation-checked retirement of owned slots.")
     if rebuild:
-        signature=(signature,"widget-rebuild47",sorted(rebuild.items()))
+        signature=(signature,"widget-slot47",sorted(rebuild.items()))
     if derived:
         signature=(signature,"unit-derived47",sorted(derived.items()))
     if scripts.literal_handles:
@@ -556,7 +556,7 @@ def generate(
                     and name not in image_recipes}
         controls_to_bind = {path for path, kind, loops in rows if kind=="Control" and not loops}
         children = {name: pair for name, pair in children.items() if name in controls_to_bind}
-        if children or image_recipes:
+        if children or image_recipes or rebuild:
             lines.append(galaxy("ForgetControl"))
         from .compiler.dialogs import retirement
         private = retirement(lines, report, private, children, scripts.include_names)
@@ -761,12 +761,14 @@ def generate(
                 stmt=f'UMSL47_ExternalWidget(k,{v},{str(t=="Control").lower()},{str(save).lower()});'
             elif path in observed:
                 stmt=f"UMSL47_Widget(k,{v},{str(t=='Control').lower()},{str(save).lower()});"
-                if not save and path in rebuild:
+                if path in rebuild:
+                    control=str(t=="Control").lower()
+                    release=f"UMSL47_DialogDestroy({v});"
                     parent,args = rebuild[path]
                     params = ",".join(args)
                     live = f"UMSL47_DialogLive({v})"
                     verified = live
-                    create = f"{v}=DialogCreate({params}); if ({v}>0) {{ {v}=UMSL47_DialogLastCreated(); }}"
+                    create = f"{v}=DialogCreate({params}); if ({v}>0) {{ {v}=UMSL47_Claim(k,false,UMSL47_DialogLastCreated()); }}"
                     if parent:
                         if parent.split("[")[0].split(".")[0] in conflicts:
                             parent="@global@"+parent
@@ -774,9 +776,12 @@ def generate(
                         verified=f"UMSL47_ChildLive({v},{parent})"
                         create=(f"if (UMSL47_DialogLive({parent})) {{ "
                                 f"{v}=libNtve_gf_CreateDialogItemImage({parent},{params}); "
-                                f"if ({v}>0) {{ {v}=UMSL47_DialogControlLastCreated(); }} }}")
-                    stmt=(galaxy("RebuildWidget").replace("@live",live).replace("@verified",verified)
-                          .replace("@restore",stmt).replace("@create",create))
+                                f"if ({v}>0) {{ {v}=UMSL47_Claim(k,true,UMSL47_DialogControlLastCreated()); }} }}")
+                        release=f"UMSL47_ForgetControl({v}); UMSL47_DialogControlDestroy({v});"
+                    stmt=(galaxy("CaptureWidget" if save else "RebuildWidget")
+                          .replace("@live",live).replace("@verified",verified)
+                          .replace("@field",v).replace("@control",control).replace("@release",release)
+                          .replace("@restore",stmt).replace("@capture",stmt).replace("@create",create))
             elif path in isolated:
                 stmt=f"UMSL_Widget(k,{v},{isolated[path]},{str(t=='Control').lower()},{str(save).lower()});"
             elif path in grids:

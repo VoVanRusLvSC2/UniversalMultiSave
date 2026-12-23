@@ -65,18 +65,35 @@ def observe_widgets(exported, files, state):
     if not sites and not factories:
         return
     recipes = {}
-    for key, parent, args in facts.get("recipes", ()):
+    from ..presentation import binding_key
+    slot_calls = {}
+    for key, parent, args, index_name, end in facts.get("recipes", ()):
         base = key.split("[",1)[0].split(".",1)[0]
         if (key in state.observed_widgets and base not in exported
                 and all(base not in other for f,other in files.items() if f!=path)):
             recipes[key] = (parent,args)
+            slot_calls[key] = (index_name,end)
     state.widget_recipes = {key: pair for key,pair in recipes.items()
                             if not pair[0] or recipes.get(pair[0],(None,))[0]==""}
+    # Record the observed generation in the original assignment. Only a
+    # simple array index is allowed, so this never repeats a computed call.
+    suffixes = {}
+    for field,kind,pos in facts["registrations"]:
+        if field not in state.widget_recipes:
+            continue
+        slot, end = slot_calls[field]
+        key = binding_key(field.replace("[]","[i0]"),kind)
+        target = field.replace("[]",f"[{slot}]")
+        suffixes[end] = f' UMSL47_Claim("{key}_"+IntToString({slot}),{str(kind=="Control").lower()},{target});'
     sites.update(calls)
     for pos,_,_,fn,_ in index(source)["calls"]:
         if fn in {"DialogControlCreateInPanel","DialogControlCreateInPanelFromTemplate"}:
             sites[pos]=fn
-    for i in sorted(factories | sites.keys(), reverse=True):
+    for i in sorted(factories | sites.keys() | suffixes.keys(), reverse=True):
+        if i in suffixes:
+            if source[i-1] != ";":
+                raise ValueError("Mismatched UI slot span")
+            source=source[:i]+suffixes[i]+source[i:]
         if i in factories:
             if source[i-1] != ";":
                 raise ValueError("Mismatched UI factory span")
@@ -90,4 +107,5 @@ def observe_widgets(exported, files, state):
     # Once the whole source is observed, use the same parent generation for
     # every control. A creation with no registered parent must stay unknown.
     # The script may be included before the mod. This part uses natives only.
-    files[path]=galaxy("WidgetIdentity")+"\n"+source
+    stamps = galaxy("WidgetSlot") if suffixes else ""
+    files[path]=galaxy("WidgetIdentity")+"\n"+stamps+"\n"+source
