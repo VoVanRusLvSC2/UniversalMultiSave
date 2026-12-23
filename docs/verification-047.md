@@ -508,3 +508,22 @@ Run `python stage_release.py <new-directory>` from src after regenerating the li
 All 12 builds passed paired removal with 2,047 matching original components, including Triggers. Inspection covered 1,834 workers, 279 dialog callbacks and 903 click bindings. Of 271 timer-related calls selected by the global first-argument check, none used the seven direct native names under review. This excludes indirect references and external bodies. Preparation seconds in the matrix measure local build time, not in-game load time.
 
 Remaining gaps include 1,170 control, 400 dialog and 368 trigger rows among 2,150 partial entries. Two skipped external references in Ice Baneling Escape 2 concern the difficulty dialog and countdown label. The remaining skipped record and 11 unbound fields belong to an external debug structure in Unitazophobia. The zero Blocked, Unsupported and Unstable counters do not cover these gaps. No game client or Battle.net test was run on R158.
+
+### R159–R163 · External UI lifetimes and timer rollback
+
+R159 traces a reused label to two parent dialogs through image setters. Its report points to three destroy sites in the external Galaxy body. Ice Baneling Escape 2 and Unitazophobia both passed archive inspection and removal (90 and 118 components). Destroyed external dialogs still require recreation. The two references remain excluded to avoid invoking control getters on retired IDs.
+
+[R160 twelve-map results](verification-047-r160-full.json) cover the private countdown change before the later startup event analysis. The old simulation left a non-null clock after loading a snapshot from before its creation. In the StarCraft Fortress gameplay archive, an explicit absence marker now retires the future clock, clears its reference and lets the original creation guard run again. The test checks 100 reversals. The runtime simulation also retires 4,096 clocks in sequence while checking slot reuse and preservation of another clock. It does not measure simultaneous capacity.
+
+R161 checks constructor and registration order for serialized timers. For each newly proven listener, inspection of the packed map required a matching timer subscription, both timer transfer calls, and callback checks on save and load. R163 extends the proof to helpers whose timer parameters do not escape.
+
+| Archive | Additional proven listeners | Partial trigger rows left | All partial rows | Components recovered |
+|---|---:|---:|---:|---:|
+| R161 Ultimate Boss Battles | 1 | 15 | 298 | 391 |
+| R161 Zombie Fallen | 3 | 1 | 103 | 67 |
+| R161 Probes vs Zealot 2 | 13 | 17 | 176 | 467 |
+| R163 Unitazophobia | 2 | 12 | 238 | 118 |
+
+R163 at 05876cb routes all four NativeLib timer stop sites in the Unitazophobia archive. An offline regression first returned seven seconds instead of zero. It now restores the endpoint and resaves it identically for 100 cycles. For a consumed one-shot the adapter parks the physical clock and reports the logical endpoint until an explicit restart. Native timer windows and uninstrumented readers may still observe the physical handle. The tests do not establish native UI equivalence.
+
+The editor compiled 434 bodies with zero comparison differences. All 114 GUI adapter signatures matched the SDK. The offline suite recorded 461 PASS lines. The isolated Windows installer variant installed matching files and uninstalled. The packaged wizard prepared Station and reproduced its 69 original components on removal. R163 did not repeat the entire twelve-map matrix or run in the game client. Earlier gameplay observations are separate.
