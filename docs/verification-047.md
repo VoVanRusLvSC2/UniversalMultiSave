@@ -678,3 +678,25 @@ bodies with zero differences. The resulting private Fallen archive contains
 the reset branch and all three selection bindings. A separate local test
 copy simulates event arguments and records selection, desaturation and tint.
 No gameplay result is claimed here.
+
+### R184–R186 — Initial UI geometry, checkbox input and observer routing
+
+NativeLib creates standard buttons, labels, images and checkboxes with an
+initial size and absolute anchor. The adapters record these writes without
+invoking a second setter. Simulations exercised zero dimensions, negative
+offsets, remapped players, failed constructors and the different meanings of
+transparent label and image colors. A materialized standard checkbox now
+captures its current player value even after a manual toggle. The template
+path does not call a generic getter.
+
+The editor saved and reopened both mod revisions. Native generation and the
+expression comparison each passed for 434 bodies. Packed R185 scripts routed
+3 checkbox sites in Fallen, 29 in Unitazo and 22 in Zealot. No raw checkbox
+constructor remained outside the adapter in those three scripts. The first
+R185 offline run stopped in a caption fixture missing the new layout helper.
+The corrected fixture loads the helper and checks the original width and tint.
+
+R186 routes observer names using direct Recovery call nodes. The original
+twelve map scripts contained 16,521 candidate calls with matching per-name
+counts under both scanners. This comparison does not cover external libraries
+or demonstrate the effects of any individual call at runtime.
