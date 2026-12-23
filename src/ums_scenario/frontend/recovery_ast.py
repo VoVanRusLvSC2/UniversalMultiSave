@@ -152,12 +152,17 @@ def dialog_group(declarations, actions):
     return json.loads(result) if result else None
 
 
-def parent_recipe(source, parent):
+def parent_recipe(source, parent, *, with_claim=False):
     if "UMSL47_DialogLastCreated(" not in source:
         return None
     vm, _ = _worker_parser()
-    recipe = vm.get("umsImageParent")(_parser_input(source),parent)
-    return json.loads(recipe) if recipe else None
+    from ..presentation import binding_key
+    key = binding_key(parent, "Dialog")
+    recipe = vm.get("umsImageParent")(_parser_input(source),parent,key)
+    if not recipe:
+        return None
+    body, claimed = json.loads(recipe)
+    return (body,key if claimed else None) if with_claim else body
 
 
 def _binding_chunks(source, limit=400_000):

@@ -686,7 +686,8 @@ function umsDelayedCleanup(source) {
 
 // Only a directly observed dialog with an unambiguous literal constructor
 // can own a resumed transient image. Never call an author helper on restore.
-function umsImageParent(text, id) {
+function umsImageParent(text, id, key) {
+    let claimed=false;
     const file=new sdk_parser.Parser().parseFile("parent.galaxy",text);
     if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return null;
     const tag=n=>n && sdk_utils.getKindName(n.kind);
@@ -703,7 +704,16 @@ function umsImageParent(text, id) {
             if (tag(p)==="ParameterDeclaration") safe=false;
             if (tag(p)==="BinaryExpression" && p.left===n && spell(p.operatorToken)==="=" &&
                 spell(p.right)!=="c_invalidDialogId") {
-                if (call(p.right)!=="UMSL47_DialogLastCreated") {safe=false;return;}
+                let getter=p.right;
+                if (call(getter)==="UMSL47_Claim") {
+                    const args=getter.arguments;
+                    if (args.length!==3 || spell(args[0])!==JSON.stringify(key) || spell(args[1])!=="false") {
+                        safe=false;return;
+                    }
+                    claimed=true;
+                    getter=args[2];
+                }
+                if (call(getter)!=="UMSL47_DialogLastCreated" || getter.arguments.length) {safe=false;return;}
                 const statements=p.parent.parent.statements;
                 if (!statements) {safe=false;return;}
                 const i=statements.indexOf(p.parent), ctor=statements[i-1]?.expression;
@@ -725,7 +735,7 @@ function umsImageParent(text, id) {
         sdk_utils.forEachChild(n,c=>{visit(c);});
     }
     visit(file);
-    return safe && recipe ? JSON.stringify(recipe) : null;
+    return safe && recipe ? JSON.stringify([recipe,claimed]) : null;
 }
 
 

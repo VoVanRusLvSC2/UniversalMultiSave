@@ -364,3 +364,15 @@ for(let cycle=0;cycle<100;cycle++) {
 """)
 assert vm.eval("errors.length===0 && grants===1")
 print("PASS parent and two labels recreated x100 without stale ID reads or reward duplication")
+
+from ums_scenario.frontend.recovery_ast import parent_recipe
+from ums_scenario.presentation import binding_key
+uid=binding_key("gv_d","Dialog")
+claimed=f'UMSL47_Claim("{uid}",false,UMSL47_DialogLastCreated())'
+menu=source.replace("DialogSetImageVisible(DialogLastCreated(),false);","").replace("gv_d=DialogLastCreated()","gv_d="+claimed)
+result=parent_recipe(menu,"gv_d")
+assert result and claimed in result[1]
+for bad in [claimed.replace(uid,"Other"),claimed.replace("false","true"),
+            claimed.replace("false","GrantReward()"),claimed.replace("Created()","Created(0)")]:
+    assert not parent_recipe(menu.replace(claimed,bad),"gv_d")
+print("PASS suspended image accepts only its own typed generation claim with a zero-argument getter")

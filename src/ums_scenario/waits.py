@@ -467,13 +467,15 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=()):
     if image and re.search(r"\b(?:UMSL47_)?DialogDestroy(?:All\s*\(|\s*\(\s*"+re.escape(image["parent"])+r"\b)", clean(code)):
         from .frontend.recovery_ast import parent_recipe
         parent = image["parent"]
-        build = parent_recipe(code,parent)
-        if not build:
+        proof = parent_recipe(code,parent,with_claim=True)
+        if not proof:
             raise ValueError("temporary image parent may be destroyed")
+        build, claim = proof
+        foreign = f' || !UMSL47_Owns("{claim}",false,{parent})' if claim else ""
         key = f'"UMS47.D."+IntToString({parent})'
         image["registered"] = True
         image["recreate"][:0] = [
-            f"if ({parent}<=0 || !DataTableValueExists(true,{key}) || !DataTableGetBool(true,{key})) {{",
+            f"if ({parent}<=0 || !DataTableValueExists(true,{key}) || !DataTableGetBool(true,{key}){foreign}) {{",
             *build, "}",
         ]
     if image and ("int", image["id"]) in data:
