@@ -27,7 +27,7 @@ const api={GameGetMissionTime:()=>0,DataTableGetFixed:(_,k)=>registry[k]??0,uxHe
  UnitIssueOrder:(u,o,mode)=>{actions.push([o,mode]);return true},ums_unitField:()=>String(12)
 };
 function load(file,...names){
- const src=fs.readFileSync('mod/'+file+'.galaxy','utf8');
+ const src=fs.readFileSync((file==='LibraryLayout'?'ums_scenario/galaxy/':'mod/')+file+'.galaxy','utf8');
  for(const name of names){
   const raw=src.match(new RegExp('^\\w+ '+name+'\\([^]*?^}', 'm'))[0];
   const fn=raw.replace(/^\w+ (\w+)\(([^)]*)\)/,(_,n,a)=>'function '+n+'('+a.replace(/\w+ (\w+)/g,'$1')+')')
@@ -230,6 +230,26 @@ for(let pass=0;pass<20;pass++){
  assert.equal(registry['UMS.fade.94.1'],35);
 }
 console.log('PASS two viewers, list deletion and fade restored on a new control after seat swap x20');
+
+load('LibraryLayout','UMSL_GridInput','UMSL_Grid');
+load('Tracked','UMSX_LayoutKey');
+Object.assign(api,{StringToInt:Number,c_triggerControlTypeCheckBox:6,c_triggerControlTypeEditBox:7,
+ c_triggerControlTypeSlider:8,c_triggerControlTypeProgressBar:9});
+const priorSelected=api.DialogControlGetSelectedItem;
+api.DialogControlGetSelectedItem=(id,p)=>mirror[id+'selected'+p]??priorSelected(id,p);
+api.UMSL_Grid("GridList",53,true);
+for(let pass=0;pass<100;pass++){
+ api.UMSX_AddItem(99,[1,2],"future");
+ api.UMSL_Grid("GridList",99,false);
+ assert.deepEqual(list(99,1),['line B']);
+ assert.deepEqual(list(99,2),['line A']);
+ assert.equal(mirror["99selected1"],1);
+ assert.equal(mirror["99selected2"],0);
+ assert.equal(registry["UMS.fade.99.1"],35);
+ assert.equal(registry["UMS.VerifyError"],"");
+}
+api.DialogControlGetSelectedItem=priorSelected;
+console.log("PASS library list labels, selection and fade after handle and player swap x100");
 
 const labels=Array.from({length:4097},(_,i)=>i===211?"":"line"+i);
 for(const label of labels)api.UMSX_AddItem(54,[1],label);

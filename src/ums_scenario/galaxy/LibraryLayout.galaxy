@@ -50,6 +50,7 @@ void UMSL_Grid(string key,int id,bool save) {
     int p=1;
     int q;
     int kind;
+    bool rich=false;
     string k;
     string m;
     string pos;
@@ -62,7 +63,14 @@ void UMSL_Grid(string key,int id,bool save) {
         return;
     }
     if (save) { UMS_SaveInt(key+"GridType",kind+1); }
-    UMSX_SeatFlags(key,id,save);
+    // Lists need the same label and fade history as ordinary controls.
+    // Older grid records only have a compact row, so keep its reader.
+    if ((kind==c_triggerControlTypeListBox || kind==c_triggerControlTypePulldown) && !DataTableValueExists(true,"UMS.xml."+IntToString(id))) {
+        if (save) { UMS_SaveBool(key+"RichList",true); }
+        rich=save || UMS_LoadBool(key+"RichList");
+    }
+    if (rich) { UMSX_Control(key+"Rows",id,save); }
+    else { UMSX_SeatFlags(key,id,save); }
     while (p<c_maxPlayers) {
         q=p;
         if (!save) { q=UMS_GetMappedPlayer(p); }
@@ -70,10 +78,10 @@ void UMSL_Grid(string key,int id,bool save) {
             k=key+"g"+IntToString(p);
             group=PlayerGroupSingle(q);
             if (save || UMS_LoadInt(key+"GridType")==kind+1) {
-                UMSX_Appearance(k,id,q,group,save);
+                if (!rich) { UMSX_Appearance(k,id,q,group,save); }
                 UMSL_GridInput(k,id,kind,q,group,save);
             }
-            if (save) {
+            if (!rich && save) {
                 m="UMS.ui."+IntToString(id)+"."+IntToString(q);
                 pos=UMSX_LayoutKey(id,q);
                 row=IntToString(UMSX_UIFlags(id,q));
@@ -84,7 +92,7 @@ void UMSL_Grid(string key,int id,bool save) {
                 if (row!="0 0") { UMS_SaveString(k,row); }
                 if (DataTableValueExists(true,pos) || DataTableValueExists(true,pos+"F")) { UMSX_Layout(k,id,q,true); }
             }
-            else {
+            else if (!rich) {
                 row=UMS_LoadString(k);
                 if (row!="") {
                     UMSX_ApplyFlags(k,id,q,StringToInt(StringWord(row,1)));

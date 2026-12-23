@@ -224,6 +224,7 @@ console.log('PASS technology permissions, first-write baseline, command indices,
 
 const gridKind=a.DialogControlGetType;
 const liveInputs=new Map();
+a.UMSX_Control=(k,id)=>assert([155,156].includes(id)&&k.endsWith('Rows'));
 for(const [kind,method,prop,first,next] of [[4,"String",21,"","future"],[5,"Bool",7,false,true],
  [6,"Fixed",10,0,20],[7,"Fixed",10,0.5,0.25],[8,"Selection",0,2,3],[9,"Selection",0,0,2]]){
  a.DialogControlGetType=()=>kind;

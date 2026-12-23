@@ -48,6 +48,12 @@ for expanded in (False, True):
 print("PASS scalar dialog and sparse control refresh detach stale handles once over 100 cycles")
 
 from ums_scenario.analysis.globals import ScriptState
+from ums_scenario.frontend.recovery_ast import verify_worker
+from ums_scenario.templates import galaxy
+grid_helpers = re.findall(r"^void UMSL_\w+\(.*?^}",galaxy("LibraryLayout"),re.M|re.S)
+assert len(grid_helpers)==2
+for helper in grid_helpers:
+    verify_worker(helper)
 state=ScriptState()
 state.rows=[("libUI_gv_cells[i0]","Control",[("i0","4300")])]
 for indexed in (True,False):
