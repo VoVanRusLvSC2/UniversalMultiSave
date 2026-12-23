@@ -11,7 +11,10 @@ gv_panel=DialogLastCreated();
 gv_buttons[0]=DialogControlLastCreated();
 }"""
 for expanded in (False, True):
-    code, _ = generate(source, [], [], expanded=expanded)
+    code, _ = generate(source, [], [], expanded=expanded, index_controls=expanded)
+    assert code.count("UMSW_ResetButtons();")==int(expanded)
+    assert code.count("UMSW_Track(")==int(expanded)
+    assert ("UMSW_Track(k,gv_buttons[i0]);" in code)==expanded
     body = re.search(r"^void UMS_AutoRefresh\(\) (.*?^})",code,re.M|re.S)[1]
     ctx = quickjs.Context()
     ctx.eval("""
@@ -21,6 +24,8 @@ for expanded in (False, True):
     function DataTableSetBool(_,k,v){table.set(k,v);}
     function DataTableValueRemove(_,k){table.delete(k);}
     function register(k,id){active.set(k,id);writes++;}
+    function UMSW_Track(key,id){if(id<=0||id===gv_panel)throw Error("wrong event target");}
+    function UMSW_ResetButtons(){}
     const UMS_RegisterControl=register,UMS_RegisterDialog=register;
     function refresh() """+re.sub(r"^    (string|int) ","    let ",body,flags=re.M))
     assert ctx.eval("""

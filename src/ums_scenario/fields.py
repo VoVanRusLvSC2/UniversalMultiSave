@@ -84,6 +84,7 @@ def generate(
     image_recipes=None,
     revision=None,
     clock_keys=None,
+    index_controls=False,
 ):
     """Emit only bindings recognized in this map and list every skipped field."""
     code = clean(source)
@@ -633,6 +634,8 @@ def generate(
             f"    int i{i};"
             for i in range(max((len(a) for _, _, a in rows), default=0))
         ]
+        if action=="Refresh" and index_controls:
+            lines.append("    UMSW_ResetButtons();")
         if action=="Restore" and any(t=="soundlink" for _,t,_ in rows):
             lines.append("    soundlink umsEmptySound;")
         if action == "Save":
@@ -888,7 +891,9 @@ def generate(
             elif t in UI:
                 # Detach cleared slots once. Registering every empty index would
                 # fill the runtime registry on sparse dialog/control arrays.
-                stmt = galaxy("RefreshUI").strip().replace("@kind",t).replace("@field",v).replace("\n","\n"+pad)
+                track = " UMSW_Track(k,@field);" if index_controls and t=="Control" and action=="Refresh" else ""
+                stmt = (galaxy("RefreshUI").strip().replace("@track",track)
+                        .replace("@kind",t).replace("@field",v).replace("\n","\n"+pad))
             elif path in fixed_triggers and action in ("Save","Restore"):
                 error="UMS.Block" if save else "UMS.VerifyError"
                 stmt=(galaxy("CheckPermanentTrigger").strip().replace("@error",error)

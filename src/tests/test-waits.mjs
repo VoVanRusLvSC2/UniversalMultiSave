@@ -142,13 +142,38 @@ let calls=0;
 const ctx={...api,Arg:(a,b)=>{calls++;return a+b},EventDialogControl:()=>300};
 ctx.TriggerExecute=()=>ready.push(ctx.UMSW_Run1());
 vm.runInNewContext(compile(nested).replaceAll('yield (remaining,c_timeGame)','yield remaining'),ctx);
-ctx.UMSW_Install();ctx.UMSW_Track('Hero',300);
+ctx.UMSW_Install();
+const buttonMap=new Map();
+Object.assign(ctx,{
+ DataTableValueExists:(_,k)=>buttonMap.has(k),
+ DataTableSetString:(_,k,v)=>buttonMap.set(k,v),
+ DataTableSetInt:(_,k,v)=>buttonMap.set(k,v),
+ DataTableGetString:(_,k)=>buttonMap.get(k),
+ DataTableGetInt:(_,k)=>buttonMap.get(k),
+ DataTableValueRemove:(_,k)=>buttonMap.delete(k)
+});
+for(let i=1;i<=4096;i++)ctx.UMSW_Track('Slot'+i,10000+i);
+ctx.UMSW_Track('Hero',300);
+assert.equal(ctx.UMSW_Key(300),'Hero');
+for(const i of [1,255,256,257,4096]){
+ assert.equal(ctx.UMSW_Key(10000+i),'Slot'+i);
+ assert.equal(ctx.UMSW_Button('Slot'+i),10000+i);
+}
+ctx.UMSW_Track('HeroAlias',300);
+assert.equal(ctx.UMSW_Key(300),'Hero');
+assert.equal(ctx.UMSW_Button('HeroAlias'),300);
 results.length=0;now=0;
 const old=ctx.UMSW_Run1();
 assert.equal(old.next().value,10);
 now=4;ctx.UMSW_Save(false,true);
 assert.equal(bank.UW18_1_control1,'Hero');
-ctx.uwButtonCount=0;ctx.UMSW_Track('Unrelated',300);ctx.UMSW_Track('Hero',700);
+ctx.UMSW_ResetButtons();
+assert.equal(buttonMap.size,0);
+assert.equal(ctx.UMSW_Key(300),'?');
+assert.equal(ctx.UMSW_Button('Slot257'),-1);
+ctx.UMSW_Track('Unrelated',300);
+for(let i=1;i<=512;i++)ctx.UMSW_Track('Fresh'+i,20000+i);
+ctx.UMSW_Track('Hero',700);
 ctx.UMSW_Load(false,true);ctx.UMSW_Launch(false,true);
 assert(old.next().done);
 const restored=ready.shift();
@@ -157,7 +182,7 @@ assert.equal(restored.next().value,5);
 assert(restored.next().done);
 assert.equal(calls,1);
 assert.deepEqual(results,[[0,0],[19,18],[18,9],[700,1]]);
-ctx.uwButtonCount=0;ctx.UMSW_Load(false,true);ctx.UMSW_Launch(false,true);
+ctx.UMSW_ResetButtons();ctx.UMSW_Load(false,true);ctx.UMSW_Launch(false,true);
 assert.equal(ready.length,0);assert.equal(ctx.uwOverflow,1);
 console.log('PASS nested helpers, one argument evaluation, frame isolation, control rebinding and missing-control rejection');
 

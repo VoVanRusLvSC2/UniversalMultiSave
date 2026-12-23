@@ -19,3 +19,27 @@ for broken in (stub, stub+stub+prepare, stub+prepare.replace(a,b),
         continue
     raise AssertionError(broken)
 print("PASS packed dialog callback inventory checks stable keys, definitions and prepare references")
+
+from ums_scenario.compiler.frames import CONTROL_INDEX
+refresh = """
+void UMS_AutoRefresh() {
+    UMSW_ResetButtons();
+    UMS_RegisterControl(k,buttons[i]); UMSW_Track(k,buttons[i]);
+    UMS_RegisterControl(k,0);
+}
+"""
+from ums_scenario.presentation import index_table_names
+verify(index_table_names(CONTROL_INDEX)+refresh)
+stats = {}
+verify(CONTROL_INDEX+refresh,inventory=stats)
+assert stats["clickBindings"]==1
+for bad in (refresh.replace("UMSW_ResetButtons();",""),
+            refresh.replace("UMSW_Track(k,buttons[i]);","/* UMSW_Track(k,buttons[i]); */"),
+            refresh.replace("UMSW_Track(k,buttons[i]);","UMSW_Track(k,buttons[j]);"),
+            refresh.replace("UMS_RegisterControl(k,0);","UMSW_Track(k,0);")):
+    try:
+        verify(CONTROL_INDEX+bad)
+    except ValueError:
+        continue
+    raise AssertionError("Invalid click index passed")
+print("PASS click index rejects missing reset, swapped coordinates, phantom or extra bindings")

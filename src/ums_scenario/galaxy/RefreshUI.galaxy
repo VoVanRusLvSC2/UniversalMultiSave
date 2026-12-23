@@ -1,5 +1,5 @@
 if (@field>0) {
-    UMS_Register@kind(k,@field);
+    UMS_Register@kind(k,@field);@track
     if (!DataTableValueExists(true,"UMS.bound47."+k)) { DataTableSetBool(true,"UMS.bound47."+k,true); }
 }
 else if (DataTableValueExists(true,"UMS.bound47."+k)) {

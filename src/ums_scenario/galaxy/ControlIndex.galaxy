@@ -3,9 +3,37 @@
 int uwButtonCount;
 int[256] uwButtonIds;
 string[256] uwButtonKeys;
+// Only materialize overflow rows for large menus. Clear every entry before
+// reusing engine IDs in the next refresh, including aliases for one button.
+void UMSW_ResetButtons() {
+    int pos=256;
+    string key;
+    string forward;
+    while (pos<uwButtonCount) {
+        key=DataTableGetString(true,"UMS.click.row."+IntToString(pos));
+        forward="UMS.click.key."+key;
+        DataTableValueRemove(true,"UMS.click.id."+IntToString(DataTableGetInt(true,forward)));
+        DataTableValueRemove(true,forward);
+        DataTableValueRemove(true,"UMS.click.row."+IntToString(pos));
+        pos+=1;
+    }
+    uwButtonCount=0;
+}
 // Pair a live control with its stable field name and array coordinates.
 void UMSW_Track(string key,int id) {
-    if (uwButtonCount>=256 || id<=0) { return; }
+    string reverse;
+    string forward;
+    if (id<=0) { return; }
+    if (uwButtonCount>=256) {
+        reverse="UMS.click.id."+IntToString(id);
+        forward="UMS.click.key."+key;
+        if (DataTableValueExists(true,forward)) { return; }
+        DataTableSetString(true,"UMS.click.row."+IntToString(uwButtonCount),key);
+        DataTableSetInt(true,forward,id);
+        if (!DataTableValueExists(true,reverse)) { DataTableSetString(true,reverse,key); }
+        uwButtonCount+=1;
+        return;
+    }
     uwButtonIds[uwButtonCount]=id;
     uwButtonKeys[uwButtonCount]=key;
     uwButtonCount+=1;
@@ -14,9 +42,12 @@ void UMSW_Track(string key,int id) {
 string UMSW_Key(int id) {
     int pos=0;
     if (id<=0) { return "-"; }
-    while (pos<uwButtonCount) {
+    while (pos<uwButtonCount && pos<256) {
         if (uwButtonIds[pos]==id) { return uwButtonKeys[pos]; }
         pos+=1;
+    }
+    if (uwButtonCount>256 && DataTableValueExists(true,"UMS.click.id."+IntToString(id))) {
+        return DataTableGetString(true,"UMS.click.id."+IntToString(id));
     }
     return "?";
 }
@@ -24,9 +55,12 @@ string UMSW_Key(int id) {
 int UMSW_Button(string key) {
     int pos=0;
     if (key=="-") { return 0; }
-    while (pos<uwButtonCount) {
+    while (pos<uwButtonCount && pos<256) {
         if (uwButtonKeys[pos]==key) { return uwButtonIds[pos]; }
         pos+=1;
+    }
+    if (uwButtonCount>256 && DataTableValueExists(true,"UMS.click.key."+key)) {
+        return DataTableGetInt(true,"UMS.click.key."+key);
     }
     return -1;
 }

@@ -851,6 +851,7 @@ def expand(
         transformed=transformed if expanded else None,
         image_recipes=image_recipes if expanded else None,
         clock_keys=clock_keys if expanded else None,
+        index_controls="void UMSW_Track(" in runtime,
         revision=revision,
     )
     if films:
@@ -928,17 +929,6 @@ def expand(
         position = max(position,after_scripts(root,scripts.scripts))
     tree.insert(position, ET.Element("Item", Type="CustomScript", Id="AB170000"))
     script = ET.SubElement(root, "Element", Type="CustomScript", Id="AB170000")
-    if "void UMSW_Track(" in runtime:
-        adapter = re.sub(
-            r"(void UMS_AutoRefresh\(\) \{\n(?:    (?:int|string) \w+;\n|\n)*)",
-            r"\1    uwButtonCount=0;\n",
-            adapter,
-        )
-        adapter = re.sub(
-            r"UMS_RegisterControl\((\w+),([^\n;]+)\);",
-            r"UMS_RegisterControl(\1,\2); UMSW_Track(\1,\2);",
-            adapter,
-        )
     if expanded:
         # Keep the loader's own full-screen controls outside map observation.
         if cinema:

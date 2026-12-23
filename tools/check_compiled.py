@@ -134,9 +134,55 @@ def verify_factories(stream, ends, factories):
         raise ValueError("Missing or repeated widget factory in prepare")
 
 
-def verify(script, callbacks=(), factories=None):
+def verify_click_index(stream, ends):
+    """Match the emitted lookup and every refresh registration by token identity."""
+    from ums_scenario.compiler.frames import CONTROL_INDEX
+    names = [t.text for t in stream]
+    definitions = [i for i, name in enumerate(names) if name=="UMSW_Track" and i and names[i-1]=="void"]
+    if not definitions:
+        if "UMSW_ResetButtons" in names or "UMSW_Track" in names:
+            raise ValueError("Missing click index definition")
+        return 0
+    from ums_scenario.presentation import index_table_names
+    def matches(source):
+        expected = [t.text for t in tokens(source)]
+        offset = definitions[0]-expected.index("UMSW_Track")
+        return offset>=0 and names[offset:offset+len(expected)]==expected
+    if len(definitions)!=1 or not (matches(CONTROL_INDEX) or matches(index_table_names(CONTROL_INDEX))):
+        raise ValueError("Noncanonical click index")
+    starts = [i+3 for i, name in enumerate(names) if name=="UMS_AutoRefresh"
+              and i and names[i-1]=="void" and names[i+1:i+4]==["(",")","{"]]
+    if len(starts)!=1:
+        raise ValueError("Missing or repeated refresh for click index")
+    start, = starts
+    body = range(start+1,ends[start])
+    resets = [i for i in body if names[i]=="UMSW_ResetButtons"]
+    if len(resets)!=1 or names[resets[0]+1:resets[0]+4]!=["(",")",";"]:
+        raise ValueError("Missing or repeated click index reset")
+    tracked = set()
+    for i in body:
+        if names[i]!="UMS_RegisterControl":
+            continue
+        close = ends[i+1]
+        args = names[i+1:close+2]
+        if args==["(","k",",","0",")",";"]:
+            continue
+        after = close+2
+        if (i<resets[0] or names[after]!="UMSW_Track"
+                or names[after+1:after+1+len(args)]!=args):
+            raise ValueError(f"Unpaired refresh binding at line {stream[i].line}")
+        tracked.add(after)
+    if tracked!={i for i in body if names[i]=="UMSW_Track"}:
+        raise ValueError("Unexpected click binding during refresh")
+    return len(tracked)
+
+
+def verify(script, callbacks=(), factories=None, inventory=None):
     stream = list(tokens(script))
     ends = pairs(stream)
+    click_count = verify_click_index(stream, ends)
+    if inventory is not None:
+        inventory["clickBindings"] = click_count
     if callbacks:
         verify_dialogs(stream, ends, callbacks)
     if factories:
@@ -171,10 +217,11 @@ def inspect(archive, tsv):
         if factories:
             verify_claims((p.read_text(encoding="utf-8-sig",errors="replace") for p in root.rglob("*")
                            if p.is_file() and p.suffix.lower()==".galaxy"),factories)
-        workers = verify((root / "MapScript.galaxy").read_text(encoding="utf-8-sig"), callbacks, factories)
+        inventory = {}
+        workers = verify((root / "MapScript.galaxy").read_text(encoding="utf-8-sig"), callbacks, factories, inventory)
     if len(workers) < counts["ResumableWait"] + counts["CustomWait"]:
         raise ValueError("Missing compiled callbacks")
-    return dict(workers=len(workers), dialogCallbacks=len(callbacks), widgetFactories=len(factories), **{key:counts[key] for key in
+    return dict(**inventory, workers=len(workers), dialogCallbacks=len(callbacks), widgetFactories=len(factories), **{key:counts[key] for key in
         ("GalaxyCall","ResumableWait","CustomWait","PrivateCallback","Blocked","Unsupported","Partial")})
 
 
