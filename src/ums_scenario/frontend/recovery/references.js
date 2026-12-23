@@ -101,9 +101,14 @@ function umsDispatch(file,text,globals,proof=null) {
             else if(!named.has(rhs)) {
                 const stmt=p.parent, block=stmt.parent, fn=block?.parent;
                 if(tag(stmt)!=="ExpressionStatement" || tag(fn)!=="FunctionDeclaration" ||
-                   fn.body!==block || fn.parameters.length!==1 || spell(fn.parameters[0].name)!==rhs ||
-                   spell(fn.parameters[0].type)!=="trigger") { unsafe.add(id); continue; }
-                indirect.push([id,fn,p.right]);
+                   fn.body!==block) { unsafe.add(id); continue; }
+                // Follow the declared trigger parameter at its actual position.
+                // Other metadata arguments are never evaluated by the codec.
+                const slot=fn.parameters.findIndex(v=>spell(v.name)===rhs && spell(v.type)==="trigger");
+                if(slot<0 || fn.parameters.filter(v=>spell(v.name)===rhs).length!==1) {
+                    unsafe.add(id); continue;
+                }
+                indirect.push([id,fn,p.right,slot]);
             }
             else {
                 if(!targets.has(id)) targets.set(id,new Set());
@@ -119,10 +124,10 @@ function umsDispatch(file,text,globals,proof=null) {
             unsafe.add(id);
         }
     }
-    for(const [id,fn,arg] of indirect) {
+    for(const [id,fn,arg,slot] of indirect) {
         const name=spell(fn.name), calls=inputs.get(name)||[];
         if(escapes.has(name) || !calls.length || helpers.has(name)) {unsafe.add(id);continue;}
-        helpers.set(name,id);
+        helpers.set(name,[id,slot]);
         const body=[fn.body];
         while(body.length) {
             const n=body.pop();
@@ -130,18 +135,18 @@ function umsDispatch(file,text,globals,proof=null) {
             if(n!==arg && tag(n)==="Identifier" && spell(n)===spell(arg)) unsafe.add(id);
         }
         for(const args of calls) {
-            if(args.length!==1) {unsafe.add(id);continue;}
-            if(tag(args[0])==="NullKeyword") continue;
-            const rhs=spell(args[0]);
-            if(tag(args[0])!=="Identifier" || !named.has(rhs)) {unsafe.add(id);continue;}
+            if(args.length!==fn.parameters.length) {unsafe.add(id);continue;}
+            if(tag(args[slot])==="NullKeyword") continue;
+            const rhs=spell(args[slot]);
+            if(tag(args[slot])!=="Identifier" || !named.has(rhs)) {unsafe.add(id);continue;}
             if(!targets.has(id)) targets.set(id,new Set());
             targets.get(id).add(rhs);
         }
     }
     if (proof) {
-        for (const [name,id] of helpers) {
+        for (const [name,[id,slot]] of helpers) {
             if (unsafe.has(id) || !targets.has(id) || [...targets.get(id)].some(t=>unsafe.has(t))) continue;
-            for (const args of inputs.get(name)||[]) proof.borrowed.add(args[0]);
+            for (const args of inputs.get(name)||[]) proof.borrowed.add(args[slot]);
         }
     }
     return [...targets].filter(([id,set])=>!unsafe.has(id) && ![...set].some(t=>unsafe.has(t)))

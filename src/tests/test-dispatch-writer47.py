@@ -34,3 +34,16 @@ assert a.count("Invalid trigger table gv_tasks")==3
 a,r=generate(small+"void Other(){gv_tasks[2]=TriggerCreate(\"Different\");}",[],[],expanded=True,lifecycle=Lifecycle())
 assert "DispatchArray" not in r and "Partial\ttrigger\tgv_tasks" in r
 print("PASS small trigger alias arrays preserve membership with separate owner registration")
+
+multi=small.replace("Add(trigger value)", "Add(string label,trigger value,bool enabled)") \
+    .replace("Add(gt_First); Add(gt_Second); Add(null);",
+             'Add(Name(),gt_First,true); Add("B",gt_Second,false); Add("C",null,true);')
+a,r=generate(multi,[],[],expanded=True,lifecycle=Lifecycle())
+assert "DispatchArray\ttrigger\tgv_tasks[i0]\t8 slots, 2 AST targets" in r
+assert "Name()" not in a and "gv_tasks[(uxPos/1)%8]=uxTarget" in a
+for extra in ['Add("x",Choose(),false);','Add("y",gt_First);','Pass(Add);','Add("x",gv_tasks[0],true);']:
+    tree=index(multi+"void Extra(){"+extra+"}")
+    assert "gv_tasks" not in dict(tree["state"]["dispatch"])
+for change in ["value=gt_First;", "Leak(value);"]:
+    assert not index(multi.replace("used+=1;",change+"used+=1;"))["state"]["dispatch"]
+print("PASS dispatch tables honor the typed argument position across metadata, nulls and multiple calls")
