@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 const store={}, registry={}, actions=[];
-const api={GameGetMissionTime:()=>0,DataTableGetFixed:(_,k)=>registry[k]??0,uxHeld:false,uxLayoutCount:0,uxLayoutNames:[],uxLayoutIds:[],uxLayoutPlayers:[],UMSX_Layout(){},ums_costPass:1,UMSX_Command:()=>true, UMSX_TimerPaused:t=>api.TimerIsPaused(t), UMSX_SetTimerPause:(t,b)=>api.TimerPause(t,b),
+const api={GameGetMissionTime:()=>0,DataTableGetFixed:(_,k)=>registry[k]??0,uxHeld:false,uxLayoutPending:false,uxLayoutCount:0,uxLayoutNames:[],uxLayoutIds:[],uxLayoutPlayers:[],UMSX_Layout(){},ums_costPass:1,UMSX_Command:()=>true, UMSX_TimerPaused:t=>api.TimerIsPaused(t), UMSX_SetTimerPause:(t,b)=>api.TimerPause(t,b),
  c_maxPlayers:3,UMS_IsLoading:()=>false,uxN:0,uxKey:[],uxValue:[],uxSkipped:0,uxReplayed:0,
  IntToString:String,GameGetSpeedValue:()=>2,GameGetSpeedValueMinimum:()=>0,c_gameSpeedFaster:4,
  PlayerGroupHasPlayer:(pg,p)=>pg.includes(p),DataTableSetFixed:(_,key,x)=>registry[key]=x,
@@ -217,7 +217,7 @@ Object.assign(api,{
 });
 load('Tracked','UMSX_Properties','UMSX_UIFlags','UMSX_ApplyFlags','UMSX_StandardControl','UMSX_Mismatch',
  'UMSX_DialogControlSetVisible','UMSX_DialogControlSetEnabled');
-load('Tracked','UMSX_ListKey' ,'UMSX_RemoveAllItems','UMSX_AddItem','UMSX_RemoveItem','UMSX_Appearance','UMSX_State','UMSX_SeatFlags','UMSX_Control');
+load('Tracked','UMSX_ListKey' ,'UMSX_RemoveAllItems','UMSX_AddItem','UMSX_RemoveItem','UMSX_Appearance','UMSX_State','UMSX_SeatFlags','UMSX_DeferLayout','UMSX_Control');
 api.UMSX_AddItem(53,[1,2],'line A');api.UMSX_AddItem(53,[2],'line B');
 api.UMSX_RemoveItem(53,[2],1);api.UMSX_Fade(53,[2],0.5,35);
 api.UMSX_Control('List',53,true);
@@ -282,6 +282,15 @@ assert.equal(mirror['101tip2'],'');assert.equal(mirror['101color2'],'red');
 assert.deepEqual(mirror['101size2'],[0,18]);assert.equal(mirror['101visible1'],true);
 console.log('PASS mirrored UI writes, missing values, hidden and zero bounds, empty tooltip, player swap');
 
+const beforeMismatch={...mirror};
+const originalKind=api.DialogControlGetType;
+api.DialogControlGetType=()=>777;
+api.UMSX_Control("Widget",101,false);
+assert.match(registry["UMS.VerifyError"],/Control type mismatch Widget/);
+assert.deepEqual(mirror,beforeMismatch);
+api.DialogControlGetType=originalKind;
+registry["UMS.VerifyError"]="";
+console.log("PASS reused control IDs cannot receive saved flags or properties from a different kind");
 const catalog={1:'10',2:'35'};
 Object.assign(api,{uxCatalog:[],uxOwner:[],uxEntry:[],uxPath:[],uxOriginal:[],uxFields:0,UMS_GetMappedPlayer:p=>p,
  CatalogReferenceGet:(k,p)=>catalog[p],CatalogReferenceSet:(k,p,v)=>{catalog[p]=v;return true},

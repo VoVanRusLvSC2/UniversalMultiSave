@@ -34,7 +34,7 @@ void UMSL_Grid(string key,int id,bool save) {
                 }
                 else { row+=" 0"; }
                 if (row!="0 0") { UMS_SaveString(k,row); }
-                if (DataTableValueExists(true,pos)) { UMSX_Layout(k,id,q,true); }
+                if (DataTableValueExists(true,pos) || DataTableValueExists(true,pos+"F")) { UMSX_Layout(k,id,q,true); }
             }
             else {
                 row=UMS_LoadString(k);
@@ -42,7 +42,7 @@ void UMSL_Grid(string key,int id,bool save) {
                     UMSX_ApplyFlags(k,id,q,StringToInt(StringWord(row,1)));
                     if (StringWord(row,2)=="1") { UMSX_DialogControlSetSize(id,group,StringToInt(StringWord(row,3)),StringToInt(StringWord(row,4))); }
                 }
-                UMSX_Layout(k,id,q,false);
+                UMSX_DeferLayout(k,id,q);
             }
         }
         p+=1;

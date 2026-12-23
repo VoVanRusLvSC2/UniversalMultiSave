@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 const table=new Map(), save=new Map(), skins=['','blue',''], modes=[], scales=[], heights=[];
 let now=10;
 const a={
-  uxSkipped:0,c_maxPlayers:3,c_uiModeConsole:2,uxMode30:[0,0,0],
+  uxLayoutPending:false,uxSkipped:0,c_maxPlayers:3,c_uiModeConsole:2,uxMode30:[0,0,0],
   uxModeEnd30:[0,0,0],uxModePending30:[],uxSkin30:[],
   GameGetMissionTime:()=>now,UnitGetTag:u=>u.tag,IntToString:String,
   FixedToString:(v,n)=>Number(v).toFixed(n),StringToFixed:Number,StringToInt:Number,
@@ -90,7 +90,7 @@ Object.assign(a,{
   DialogControlSetSize:(id,g,...v)=>placements.push(['size',id,...g,...v]),
   DialogControlSetVisible:(id,g,v)=>{flags[id+'v'+g]=v;placements.push(['visible',id,...g,v])},
 });
-load('mod/Tracked.galaxy',['UMSX_Key','UMSX_Position','UMSX_LayoutKey','UMSX_Layout',
+load('mod/Tracked.galaxy',['UMSX_Key','UMSX_Position','UMSX_LayoutKey','UMSX_Layout','UMSX_DeferLayout','UMSX_DialogControlSetFullDialog',
   'UMSX_DialogControlSetPosition','UMSX_DialogControlSetPositionRelative',
   'UMSX_DialogControlSetSize','UMSX_DialogControlSetVisible']);
 load('ums_scenario/galaxy/LibraryLayout.galaxy');
@@ -183,3 +183,36 @@ a.TechTreeUpgradeAllow=()=>{};
 restore(purchased);
 assert.match(table.get('UMS.VerifyError'),/Infantry P2 Allowed/);
 console.log('PASS technology permissions, first-write baseline, command indices, 100 cycles, fresh session and failed readback');
+
+const full=[];
+a.DialogControlSetFullDialog=(id,pg,v)=>full.push([id,...pg,v]);
+a.UMSX_DialogControlSetFullDialog(501,[1],true);
+a.UMSL_Grid("onlyFull",501,true);
+full.length=0;
+a.UMSL_Grid("onlyFull",502,false);
+assert.deepEqual(full,[[502,2,true]]);
+console.log("PASS full-dialog property without a position record survives grid remapping");
+
+load('mod/Tracked.galaxy',['UMSX_DrainLayout','UMSX_BeginLayout','UMSX_EndLayout']);
+const applied=[];
+Object.assign(a,{uxLayoutCount:0,uxLayoutIds:[],uxLayoutNames:[],uxLayoutPlayers:[],
+    c_timeReal:1,Wait(){},UMSX_Layout:(...args)=>applied.push(args)});
+for(const size of [4095,4096,4097,9000]){
+    a.UMSX_BeginLayout();
+    for(let i=0;i<size;i++)a.UMSX_DeferLayout("ref"+i,i+1,i%2+1);
+    assert.equal(applied.length,0);
+    a.UMSX_EndLayout();
+    assert.equal(applied.length,size);
+    for(let i=0;i<size;i++)assert.deepEqual(applied[i],["ref"+i,i+1,i%2+1,false]);
+    applied.length=0;
+    assert.equal([...table.keys()].some(k=>k.startsWith("UMS.deferUI.")),false);
+}
+a.UMSX_BeginLayout();
+for(let i=0;i<4200;i++)a.UMSX_DeferLayout("stale",99,1);
+a.UMSX_BeginLayout();
+a.UMSX_DeferLayout("replacement",100,2);
+a.UMSX_EndLayout();
+a.UMSX_DeferLayout("outside",101,1);
+assert.deepEqual(applied,[["replacement",100,2,false],["outside",101,1,false]]);
+assert.equal([...table.keys()].some(k=>k.startsWith("UMS.deferUI.")),false);
+console.log("PASS deferred layout 4095/4096/4097/9000 placements with stale batch disposal and immediate fallback");

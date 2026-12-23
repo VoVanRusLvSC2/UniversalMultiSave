@@ -830,16 +830,68 @@ int uxLayoutCount;
 string[4096] uxLayoutNames;
 int[4096] uxLayoutIds;
 int[4096] uxLayoutPlayers;
-// The binding pass may rebuild both the parent and child in either order.
-void UMSX_BeginLayout() { uxLayoutCount=0; }
-void UMSX_EndLayout() {
+// Keep the first page in memory. Additional placements live only for this
+// refresh pass, including the case where a failed restore is superseded.
+bool uxLayoutPending;
+void UMSX_DrainLayout(bool apply) {
     int i=0;
+    string row;
+    string name;
+    int id;
+    int seat;
     while (i<uxLayoutCount) {
-        UMSX_Layout(uxLayoutNames[i],uxLayoutIds[i],uxLayoutPlayers[i],false);
-        uxLayoutNames[i]="";
+        if (i<4096) {
+            name=uxLayoutNames[i];
+            id=uxLayoutIds[i];
+            seat=uxLayoutPlayers[i];
+            uxLayoutNames[i]="";
+        }
+        else {
+            row="UMS.deferUI."+IntToString(i);
+            name=DataTableGetString(true,row);
+            id=DataTableGetInt(true,row+"I");
+            seat=DataTableGetInt(true,row+"P");
+            DataTableValueRemove(true,row);
+            DataTableValueRemove(true,row+"I");
+            DataTableValueRemove(true,row+"P");
+        }
+        if (apply) {
+            if (name=="" || id<=0 || seat<=0 || seat>=c_maxPlayers) {
+                DataTableSetString(true,"UMS.VerifyError","Invalid deferred UI slot "+IntToString(i));
+            }
+            else { UMSX_Layout(name,id,seat,false); }
+        }
         i+=1;
+        if (i%512==0 && i<uxLayoutCount) { Wait(0.0625,c_timeReal); }
     }
     uxLayoutCount=0;
+    uxLayoutPending=false;
+}
+void UMSX_BeginLayout() {
+    if (uxLayoutCount>0) { UMSX_DrainLayout(false); }
+    uxLayoutPending=true;
+}
+void UMSX_EndLayout() {
+    UMSX_DrainLayout(true);
+}
+void UMSX_DeferLayout(string k,int id,int p) {
+    string row;
+    if (!uxLayoutPending) {
+        UMSX_Layout(k,id,p,false);
+        return;
+    }
+    if (uxLayoutCount<4096) {
+        uxLayoutNames[uxLayoutCount]=k;
+        uxLayoutIds[uxLayoutCount]=id;
+        uxLayoutPlayers[uxLayoutCount]=p;
+    }
+    else {
+        row="UMS.deferUI."+IntToString(uxLayoutCount);
+        DataTableSetString(true,row,k);
+        DataTableSetInt(true,row+"I",id);
+        DataTableSetInt(true,row+"P",p);
+    }
+    uxLayoutCount+=1;
 }
 // Property 4 is not readable on every image, including an empty tinted panel.
 void UMSX_RememberImage(int id,playergroup pg,string value) {
@@ -1314,6 +1366,19 @@ void UMSX_Control(string key,int id,bool save) {
     playergroup pg;
     if (id<=0) { return; }
     t=DialogControlGetType(id);
+    // Inspect the saved kind before writing even the inactive-seat masks.
+    if (!save) {
+        n=0;
+        while (p<c_maxPlayers && n==0) {
+            n=UMS_LoadInt(key+"u"+IntToString(p)+"Type");
+            if (n>0 && n!=t+1) {
+                DataTableSetString(true,"UMS.VerifyError","Control type mismatch "+key+" P"+IntToString(p)+" expected "+IntToString(n-1)+" got "+IntToString(t));
+                return;
+            }
+            p+=1;
+        }
+        p=1;
+    }
     UMSX_SeatFlags(key,id,save);
     while (p<c_maxPlayers) {
         q=p;
@@ -1343,13 +1408,7 @@ void UMSX_Control(string key,int id,bool save) {
             else if (UMS_LoadInt(k+"Type")==t+1) {
                 UMSX_FadeIO(k,fade,id,pg,false);
                 UMSX_State(k,id,q,pg,false);
-                if (uxLayoutCount<4096) {
-                    uxLayoutNames[uxLayoutCount]=k;
-                    uxLayoutIds[uxLayoutCount]=id;
-                    uxLayoutPlayers[uxLayoutCount]=q;
-                    uxLayoutCount+=1;
-                }
-                else { uxSkipped+=1; }
+                UMSX_DeferLayout(k,id,q);
                 n=UMS_LoadInt(k+"List")-1;
                 if (n>=0 && n<=4096 && (t==c_triggerControlTypeListBox || t==c_triggerControlTypePulldown)) {
                     UMSX_RemoveAllItems(id,pg);
