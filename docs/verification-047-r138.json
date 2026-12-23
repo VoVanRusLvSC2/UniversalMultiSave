@@ -1,0 +1,42 @@
+{
+  "run": "R138",
+  "revision": "62ef6e2d1e9f9e096d44da37e9d89e46c4017440",
+  "offlinePassLines": 420,
+  "gameTested": false,
+  "editorCompiled": false,
+  "map": "Star Party",
+  "buildSeconds": 219.3,
+  "packed": {
+    "workers": 304,
+    "dialogCallbacks": 0,
+    "widgetFactories": 3,
+    "GalaxyCall": 23042,
+    "ResumableWait": 0,
+    "CustomWait": 261,
+    "PrivateCallback": 128,
+    "Blocked": 0,
+    "Unsupported": 0,
+    "Partial": 503
+  },
+  "partialByKind": {
+    "Control": 130,
+    "Dialog": 51,
+    "actor": 13,
+    "region": 63,
+    "revealer": 3,
+    "sound": 4,
+    "trigger": 239
+  },
+  "matchedAfterRemoval": 132,
+  "mismatchedAfterRemoval": 0,
+  "originalTriggersMatched": true,
+  "simulatedSlotLossCycles": 100,
+  "widgetFields": [
+    "gv_g17Vars.lv_unitStatBarDialog[i0]",
+    "gv_g17Vars.lv_healthIcon[i0]",
+    "gv_g17Vars.lv_orbIcon[i0]"
+  ],
+  "ownershipClaimsChecked": true,
+  "sourceGenerationChecked": true,
+  "retirementSimulated": true
+}

@@ -406,3 +406,16 @@ Star Party built in 220.6 seconds. The packed script contains all three reported
 The offline suite emitted 417 PASS lines. The final verifier adjustment was also tested separately against synthetic mutations and the packed archive. A QuickJS simulation executed generated prepare loops for 100 loss cycles with two live and two absent slots. It repeated each restore and exercised constructor failure. The simulation mocks SC2 calls. No gameplay or native map compilation was performed in this run.
 
 Recreation is limited to direct, single-writer array assignments with stable constructor arguments and matching parent indices. The compiler does not replay game callbacks. This path does not retire widgets created after capture. Other unresolved lifetimes, aliases and unobservable properties remain partial. See verification-047-r137.json for the breakdown of 503 partial entries.
+
+### R138 — rollback of future indexed widgets
+
+The source include now records the generation of a registered slot, its owner and the owner generation. Only a matching live slot may be retired. Saved absence and contradictory or missing presence metadata take separate paths. The field schema changes for these maps. The packed verifier checks the original registration as well as recreation, validation and release. A QuickJS integration test used the rewritten include assignments, emitted save and prepare loops, and the Galaxy ownership registry. Across 100 cycles it checked the absence of duplicate rewards, recycled IDs, future controls on surviving parents and future dialogs. This test mocks the SC2 engine. Star Party retained 503 partial entries and all 132 components matched after removal. See verification-047-r138.json.
+
+### R139 to R142 — source changes and local checks
+
+* R139 added owner-side checks for passengers and inventories alongside child-side checks. During capture, stale references after a yield, recycled tags, newly acquired items and units moving to a magazine invalidate the in-progress write. This protects the previous snapshot. It does not repair previously damaged records or guarantee an immediate save during concurrent mutation.
+* R140 adds geometric reconstruction for globals and nested arrays that Recovery proves are used only as rectangles or circles. It checks bounds on load. The Star Party build contained eight such fields. Aliases, event-bound shapes and mixed geometry retain their existing handling.
+* R141 expands temporary timer storage to 4,096 slots with additional transaction-local entries in the global data table. A Node simulation of 4,128 unique timers, including 2,048 aliases, tested repeated pause, a changed pause intent and cleanup. This does not raise persistent timer registry capacity.
+* R142 resolves the typed trigger parameter of a multi-argument writer. The offline suite produced 425 PASS lines. A separate packed-codec test compares the generated codec with the exact code in the archive and simulates remapped handles in 100 cycles. This is separate from native execution.
+
+The installed editor saved and reopened the R139 and R141 test libraries. Each native XML generation passed, with 430 checked bodies and zero differences. No SC2 game or network sessions were launched for these revisions.
