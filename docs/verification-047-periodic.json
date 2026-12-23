@@ -1,0 +1,121 @@
+{
+  "Boss": {
+    "total": 161,
+    "kept": 6,
+    "moved": 155,
+    "diagnostics": 0,
+    "balanced": true,
+    "reasons": [
+      "real-time event, wall-clock phase not captured",
+      "real-time event, wall-clock phase not captured",
+      "real-time event, wall-clock phase not captured",
+      "real-time event, wall-clock phase not captured",
+      "real-time event, wall-clock phase not captured",
+      "real-time event, wall-clock phase not captured"
+    ]
+  },
+  "Escape": {
+    "total": 22,
+    "kept": 1,
+    "moved": 21,
+    "diagnostics": 0,
+    "balanced": true,
+    "reasons": [
+      "real-time event, wall-clock phase not captured"
+    ]
+  },
+  "Fallen": {
+    "total": 13,
+    "kept": 0,
+    "moved": 13,
+    "diagnostics": 0,
+    "balanced": true,
+    "reasons": []
+  },
+  "Fortress": {
+    "total": 1,
+    "kept": 0,
+    "moved": 1,
+    "diagnostics": 0,
+    "balanced": true,
+    "reasons": []
+  },
+  "KSP": {
+    "total": 35,
+    "kept": 0,
+    "moved": 35,
+    "diagnostics": 0,
+    "balanced": true,
+    "reasons": []
+  },
+  "Mercs": {
+    "total": 1,
+    "kept": 0,
+    "moved": 1,
+    "diagnostics": 0,
+    "balanced": true,
+    "reasons": []
+  },
+  "Party": {
+    "total": 10,
+    "kept": 0,
+    "moved": 10,
+    "diagnostics": 0,
+    "balanced": true,
+    "reasons": []
+  },
+  "Roleplay": {
+    "total": 12,
+    "kept": 1,
+    "moved": 11,
+    "diagnostics": 0,
+    "balanced": true,
+    "reasons": [
+      "real-time event, wall-clock phase not captured"
+    ]
+  },
+  "Station": {
+    "total": 25,
+    "kept": 0,
+    "moved": 25,
+    "diagnostics": 0,
+    "balanced": true,
+    "reasons": []
+  },
+  "Unitazo": {
+    "total": 21,
+    "computed": 6,
+    "kept": 9,
+    "moved": 12,
+    "diagnostics": 0,
+    "balanced": true,
+    "reasons": [
+      "zero period, engine tick event",
+      "real-time event, wall-clock phase not captured",
+      "zero period, engine tick event",
+      "zero period, engine tick event",
+      "zero period, engine tick event",
+      "zero period, engine tick event",
+      "zero period, engine tick event",
+      "zero period, engine tick event",
+      "zero period, engine tick event"
+    ]
+  },
+  "World": {
+    "total": 11,
+    "kept": 0,
+    "moved": 11,
+    "diagnostics": 0,
+    "balanced": true,
+    "reasons": []
+  },
+  "Zealot": {
+    "total": 9,
+    "computed": 1,
+    "kept": 0,
+    "moved": 9,
+    "diagnostics": 0,
+    "balanced": true,
+    "reasons": []
+  }
+}
