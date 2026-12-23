@@ -39,7 +39,7 @@ void ums_panelIO(int id,string key,bool save) {
             if (visible) { mask=mask | (1 << p); }
             p+=1;
         }
-        ums_put(key,ums_num(mask)+" "+ums_bit(DialogIsEnabled(id))+" "+ums_num(DialogGetWidth(id))+" "+ums_num(DialogGetHeight(id))+" "+ums_num(DialogGetAnchor(id))+" "+ums_num(DialogGetOffsetX(id))+" "+ums_num(DialogGetOffsetY(id))+" "+ums_fix(DialogGetTransparency(id))+" "+ums_bit(DialogIsImageVisible(id))+" "+ums_num(DialogGetRelativeAnchor(id)));
+        ums_put(key,ums_num(mask)+" "+ums_bit(DialogIsEnabled(id))+" "+ums_num(DialogGetWidth(id))+" "+ums_num(DialogGetHeight(id))+" "+ums_num(DialogGetAnchor(id))+" "+ums_num(DialogGetOffsetX(id))+" "+ums_num(DialogGetOffsetY(id))+" "+ums_fix(DialogGetTransparency(id))+" "+ums_bit(DialogIsImageVisible(id))+" "+ums_num(DialogGetRelativeAnchor(id))+" "+ums_num(DialogGetRenderPriority(id)));
         // Engine IDs are session-local. Store the registry key and explicitly
         // distinguish absolute anchoring from an unresolved external parent.
         fullscreen=DialogIsFullscreen(id);
@@ -75,6 +75,11 @@ void ums_panelIO(int id,string key,bool save) {
         }
         DialogSetTransparency(id,ums_f(s,8));
         if (StringWord(s,9)!="") { DialogSetImageVisible(id,ums_i(s,9)==1); }
+        // Word 11 was absent in previous checkpoints. Zero is a real priority.
+        if (StringWord(s,11)!="") {
+            if (DialogGetRenderPriority(id)!=ums_i(s,11)) { DialogSetRenderPriority(id,ums_i(s,11)); }
+            if (DialogGetRenderPriority(id)!=ums_i(s,11)) { ums_unverified+=1; }
+        }
         relation=ums_get("layout"+key);
         if (relation!="") {
             fullscreen=ums_i(relation,1)==1;

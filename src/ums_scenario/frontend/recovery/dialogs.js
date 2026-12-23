@@ -13,7 +13,7 @@ function umsDialogBuilders(source, withChildren=false) {
     const scalar=new Set(file.statements.filter(n=>tag(n)==="VariableDeclaration" &&
         ["int","text","string","bool","fixed"].includes(text(n.type))).map(n=>text(n.name)));
     const windows=new Set(["DialogSetVisible","DialogSetImageVisible","DialogSetTitle",
-        "DialogSetImage","DialogSetFullscreen","DialogSetTransparency","DialogSetSize","DialogSetPosition"]);
+        "DialogSetImage","DialogSetRenderPriority","DialogSetEnabled","DialogSetFullscreen","DialogSetTransparency","DialogSetSize","DialogSetPosition"]);
     const create=new Set(["DialogControlCreate", ...["Button","CheckBox","Image","Label","EditBox",
         "ListBox","ProgressBar","PullDown","Slider"].map(s=>"libNtve_gf_CreateDialogItem"+s)]);
     const controls=new Set(["DialogControlFadeTransparency",
@@ -115,6 +115,33 @@ function umsDialogBuilders(source, withChildren=false) {
                 return reads.has(call(n)) && available(call(n)) && n.arguments.every(pure);
             }
             return false;
+        }
+        const stable=x=>{
+            if (tag(x)==="Identifier") return !locals.has(text(x)) && !scalar.has(text(x)) && text(x).startsWith("c_");
+            if (tag(x)==="CallExpression") return reads.has(call(x)) && available(call(x)) &&
+                !["DialogGetHeight","DialogGetWidth"].includes(call(x)) && x.arguments.every(stable);
+            if (tag(x)==="BinaryExpression") return pure(x) && stable(x.left) && stable(x.right);
+            if (tag(x)==="PrefixUnaryExpression") return pure(x) && stable(x.operand);
+            if (tag(x)==="ParenthesizedExpression") return stable(x.expression);
+            return ["NumericLiteral","StringLiteral","TrueKeyword","FalseKeyword"].includes(tag(x));
+        };
+        // The editor may set a background or style before writing the new ID.
+        // Consume only direct operations on that LastCreated value. Keep the
+        // original setter order when rebuilding a child without its parent.
+        const position=new Map(original.map((stmt,i)=>[stmt,i]));
+        function bindingAfter(start,limit,child) {
+            const setter=child ? controls : windows;
+            const getter=child ? "DialogControlLastCreated" : "DialogLastCreated";
+            let j=start+1;
+            while (j<limit) {
+                const action=expr(block[j]), name=call(action);
+                if (!setter.has(name)) break;
+                if (!available(name) || name==="DialogControlFadeTransparency" ||
+                    !last(action.arguments[0],getter) || !action.arguments.slice(1).every(stable)) return -1;
+                j++;
+            }
+            if (j>=limit || (j>start+1 && position.get(block[j])-position.get(block[start])!==j-start)) return -1;
+            return j;
         }
         function assign(n) {
             const id=text(n?.left), op=binary(n);
@@ -231,13 +258,15 @@ function umsDialogBuilders(source, withChildren=false) {
                 continue;
             }
             if (!available("DialogCreate") || !ctor.arguments.every(pure)) continue;
-            const bind=direct ? e : expr(block[i+1]);
+            const boundAt=direct ? i : bindingAfter(i,block.length,false);
+            if (boundAt<0) continue;
+            const bind=expr(block[boundAt]);
             if (binary(bind)!=="=" || (!direct && !last(bind.right,"DialogLastCreated"))) continue;
             const key=path(bind.left);
             if (!key || key.includes("[") || locals.has(key.split(".")[0])) continue;
             owner=key;
             const before=new Map(values), ready=new Set(initialized);
-            let stop=i+(direct?1:2), valid=true;
+            let stop=boundAt+1, valid=true;
             while (stop<block.length) {
                 const next=block[stop], a=expr(next);
                 if (call(a)==="DialogCreate" || call(a?.right)==="DialogCreate") break;
@@ -273,14 +302,6 @@ function umsDialogBuilders(source, withChildren=false) {
                     const members=[];
                     let closed=!destructive && !aliases.size;
                     bindings.add(bind);
-                    const stable=x=>{
-                        if (tag(x)==="Identifier") return !locals.has(text(x)) && text(x).startsWith("c_");
-                        if (tag(x)==="CallExpression") return reads.has(call(x)) && available(call(x)) && x.arguments.every(stable);
-                        if (tag(x)==="BinaryExpression") return pure(x) && stable(x.left) && stable(x.right);
-                        if (tag(x)==="PrefixUnaryExpression") return pure(x) && stable(x.operand);
-                        if (tag(x)==="ParenthesizedExpression") return stable(x.expression);
-                        return ["NumericLiteral","StringLiteral","TrueKeyword","FalseKeyword"].includes(tag(x));
-                    };
                     for (let j=i+1;j<stop;j++) {
                         const x=expr(block[j]), assigned=binary(x)==="=";
                         const ctor=assigned ? x.right : x;
@@ -288,8 +309,10 @@ function umsDialogBuilders(source, withChildren=false) {
                         if (!create.has(call(ctor)) || !available(call(ctor))) continue;
                         const previouslyClosed=closed;
                         closed=false;
-                        const bind=assigned ? x : expr(block[j+1]);
-                        if (binary(bind)!=="=" || (!assigned && (j+1>=stop || !last(bind.right,"DialogControlLastCreated")))) continue;
+                        const childAt=assigned ? j : bindingAfter(j,stop,true);
+                        if (childAt<0) continue;
+                        const bind=expr(block[childAt]);
+                        if (binary(bind)!=="=" || (!assigned && !last(bind.right,"DialogControlLastCreated"))) continue;
                         const id=text(bind.left);
                         if (locals.has(id) || !scalar.has(id) || writes.get(id)!==1) continue;
                         if (text(ctor.arguments[0])!==key && !last(ctor.arguments[0],"DialogLastCreated")) continue;
@@ -308,7 +331,8 @@ function umsDialogBuilders(source, withChildren=false) {
                         }
                         const args=[key,...ctor.arguments.slice(1).map(text)].join(", ");
                         const invoke=call(ctor)+"("+args+");";
-                        children.set(id,[key,assigned ? id+"="+invoke : invoke+" "+id+"=DialogControlLastCreated();"]);
+                        const setters=block.slice(j+1,childAt).map(stmt=>text(expr(stmt))+"; ");
+                        children.set(id,[key,assigned ? id+"="+invoke : invoke+" "+setters.join("")+id+"=DialogControlLastCreated();"]);
                     }
                     if (closed && members.length) {
                         // Reject a second LastCreated binding, including one hidden

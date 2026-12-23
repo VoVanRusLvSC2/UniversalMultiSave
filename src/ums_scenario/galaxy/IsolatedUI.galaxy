@@ -3,6 +3,7 @@
 void UMSL47_DialogSurface(string key,int id,bool save) {
     bool full;
     string image;
+    string priority;
     int mode;
     if (save) {
         full=DialogIsFullscreen(id);
@@ -10,6 +11,7 @@ void UMSL47_DialogSurface(string key,int id,bool save) {
         if (full) { mode=2; }
         else if (DialogGetRelativeDialog(id)>0) { mode=3; }
         UMS_SaveInt(key+"mode",mode);
+        UMS_SaveString(key+"Order",IntToString(DialogGetRenderPriority(id)));
         UMS_SaveText(key+"title",DialogGetTitle(id));
         UMS_SaveString(key+"img",DialogGetImage(id));
         UMS_SaveReal(key+"alpha",DialogGetTransparency(id));
@@ -29,6 +31,13 @@ void UMSL47_DialogSurface(string key,int id,bool save) {
     if (mode<1 || mode>3) {
         DataTableSetString(true,"UMS.FieldReport","Invalid dialog layout "+key);
         return;
+    }
+    priority=UMS_LoadString(key+"Order");
+    if (priority!="") {
+        if (DialogGetRenderPriority(id)!=StringToInt(priority)) { DialogSetRenderPriority(id,StringToInt(priority)); }
+        if (IntToString(DialogGetRenderPriority(id))!=priority) {
+            DataTableSetString(true,"UMS.FieldReport","Dialog priority mismatch "+key);
+        }
     }
     full=mode==2;
     if (DialogIsFullscreen(id)!=full) { DialogSetFullscreen(id,full); }

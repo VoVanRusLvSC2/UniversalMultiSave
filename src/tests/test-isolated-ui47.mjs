@@ -9,6 +9,7 @@ const code=["IsolatedUI","ExternalWidget"].map(file=>
  .replace(/\b(?:string|bool|int) (?=\w+[,)]|\w+,bool)/g,"")
  .replace(/^(\s*)(?:int|bool|string) /gm,"$1let ");
 const bank=new Map(),table=new Map();
+let priority=0, denyOrder=false;
 let active=true, enabled=false, image=false, denied=false, controls=0, reads=0;
 function check(id){assert.equal(id,12);assert(active);reads++;}
 const env={
@@ -16,7 +17,10 @@ const env={
     UMS_SaveInt:(k,v)=>bank.set(k,v),UMS_LoadInt:k=>bank.get(k)??0,
     UMS_SaveBool:(k,v)=>bank.set(k,v),UMS_LoadBool:k=>bank.get(k)??false,
     DataTableSetString:(_,k,v)=>table.set(k,v),DataTableValueExists:(_,k)=>table.has(k),
-    IntToString:String,DialogIsEnabled:id=>{check(id);return enabled},
+    IntToString:String,StringToInt:Number,
+    DialogGetRenderPriority:id=>{check(id);return priority},
+    DialogSetRenderPriority:(id,v)=>{check(id);if(!denyOrder)priority=v},
+    DialogIsEnabled:id=>{check(id);return enabled},
     DialogIsImageVisible:id=>{check(id);return image},
     DialogSetEnabled:(id,value)=>{check(id);if(!denied)enabled=value},
     DialogSetImageVisible:(id,value)=>{check(id);image=value},
@@ -28,7 +32,7 @@ const env={
 let surface={full:false,w:256,h:64,a:2,x:-5,y:0,parent:0,title:"",img:"",alpha:0};
 for (const kind of ["String","Real","Text"]) {
     env["UMS_Save"+kind]=(key,v)=>bank.set(key,v);
-    env["UMS_Load"+kind]=key=>bank.get(key);
+    env["UMS_Load"+kind]=key=>bank.get(key)??(kind==="Real"?0:"");
 }
 for (const [field,prop] of Object.entries({Title:"title",Image:"img",Transparency:"alpha",Width:"w",Height:"h",Anchor:"a",OffsetX:"x",OffsetY:"y",RelativeDialog:"parent"})){
     env["DialogGet"+field]=id=>{check(id);return surface[prop]};
@@ -47,15 +51,24 @@ for (const invoke of [
         enabled=Boolean(i&1);image=Boolean(i&2);
         surface={...surface,title:i%2?"named":"",alpha:(i%4)/4,img:i%2?"A.dds":""};
         const original={...surface};
+        const initialOrder=priority=[0,550,600,100][i%4];
         invoke(true);
         Object.assign(surface,{full:true,title:"later",img:"later",alpha:1,w:999,h:200,x:34,y:9,a:5,parent:20});
         assert.equal(bank.get("AUID47"),1+2*(i&3));
-        enabled=!enabled;image=!image;
+        enabled=!enabled;image=!image;priority=33;
         invoke(false);
         assert.deepEqual([enabled,image],[Boolean(i&1),Boolean(i&2)]);
         assert.deepEqual(surface,original);
+        assert.equal(priority,initialOrder);
         assert.equal(table.size,0);
     }
+    denyOrder=true;priority=10;
+    invoke(false);
+    assert.match(table.get("UMS.FieldReport"),/priority mismatch/);
+    table.clear();denyOrder=false;
+    bank.delete("AsurfOrder");
+    invoke(false);
+    assert.equal(priority,10);
     bank.delete("AUID47");
     enabled=image=false;
     invoke(false);
@@ -110,14 +123,19 @@ for (const section of ["UMS12_Staging","UMS12_Recovery"]){
     env.ums_sec=section;
     for(const start of ["","A.dds"]){
         texture=start;
+        const initialOrder=priority=start?600:0;
         env.ums_panelIO(12,"a",true);
-        texture="B.dds";
+        texture="B.dds";priority=104;
         env.ums_panelIO(12,"a",false);
         assert.equal(texture,start);
+        assert.equal(priority,initialOrder);
+        memory.set("a",memory.get("a").split(" ").slice(0,10).join(" "));
+        priority=105;
         memory.delete("imga");
         texture="legacy.dds";
         env.ums_panelIO(12,"a",false);
         assert.equal(texture,"legacy.dds");
+        assert.equal(priority,105);
     }
 }
 assert.equal(env.ums_unverified,0);
@@ -157,3 +175,10 @@ for (const section of ["UMS12_Staging","UMS12_Recovery"]){
     assert.equal(parent,0);
 }
 console.log("PASS dialog rebinds its original parent across ID changes and clears later relative layout");
+
+priority=550;env.ums_panelIO(12,"p",true);
+priority=3;denyOrder=true;
+const errors=env.ums_unverified;
+env.ums_panelIO(12,"p",false);
+assert.equal(env.ums_unverified,errors+1);
+console.log("PASS dialog draw order with zero, legacy absence and rejected writes across both banks");
