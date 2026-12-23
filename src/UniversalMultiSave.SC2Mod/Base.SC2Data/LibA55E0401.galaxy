@@ -571,6 +571,8 @@ int libA55E0401_gf_GuiPhaseGroup (int lp_percent);
 void libA55E0401_gf_GuiProfile (int lp_percent, string lp_phase);
 string libA55E0401_gf_GuiRowText (string lp_title, int lp_ok, int lp_total);
 bool libA55E0401_gf_GuiVerifyIdentity (int lp_i, string lp_s, unit lp_u, unitgroup lp_seen);
+int libA55E0401_gf_GuiLiveContents (unitgroup lp_members);
+bool libA55E0401_gf_GuiVerifyContents (int lp_passengers, int lp_items);
 bool libA55E0401_gf_GuiMeasure (int lp_n);
 string libA55E0401_gf_GuiComparison ();
 string libA55E0401_gf_GuiPayloadReport ();
@@ -11515,9 +11517,54 @@ bool libA55E0401_gf_GuiVerifyIdentity (int lp_i, string lp_s, unit lp_u, unitgro
     return true;
 }
 
+int libA55E0401_gf_GuiLiveContents (unitgroup lp_members) {
+    // Variable Declarations
+    int lv_pos;
+    int lv_total;
+    unit lv_child;
+
+    // Automatic Variable Declarations
+    // Variable Initialization
+
+    // Implementation
+    lv_total = 0;
+    if ((lp_members == null)) {
+        return 0;
+    }
+
+    lv_pos = UnitGroupCount(lp_members, c_unitCountAll);
+    while ((lv_pos > 0)) {
+        lv_child = UnitGroupUnit(lp_members, lv_pos);
+        if (((((lv_child != null) && UnitIsValid(lv_child)) && UnitIsAlive(lv_child)) == true)) {
+            lv_total = (lv_total + 1);
+        }
+
+        lv_pos = (lv_pos - 1);
+    }
+    return lv_total;
+}
+
+bool libA55E0401_gf_GuiVerifyContents (int lp_passengers, int lp_items) {
+    // Automatic Variable Declarations
+    // Implementation
+    if ((((lp_passengers != libA55E0401_gv_ums_expected[2]) || (libA55E0401_gv_ums_actual[2] != libA55E0401_gv_ums_expected[2])) == true)) {
+        libA55E0401_gv_ums_error = ((((("Passengers expected " + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_expected[2])) + " found ") + libA55E0401_gf_GuiNum(lp_passengers)) + " matched ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_actual[2]));
+        return false;
+    }
+
+    if ((((lp_items != libA55E0401_gv_ums_expected[3]) || (libA55E0401_gv_ums_actual[3] != libA55E0401_gv_ums_expected[3])) == true)) {
+        libA55E0401_gv_ums_error = ((((("Items expected " + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_expected[3])) + " found ") + libA55E0401_gf_GuiNum(lp_items)) + " matched ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_actual[3]));
+        return false;
+    }
+
+    return true;
+}
+
 bool libA55E0401_gf_GuiMeasure (int lp_n) {
     // Variable Declarations
     unitgroup lv_seen;
+    int lv_passengers;
+    int lv_items;
     int lv_owner;
     int lv_expectedHash;
     int lv_actualHash;
@@ -11539,6 +11586,8 @@ bool libA55E0401_gf_GuiMeasure (int lp_n) {
 
     // Implementation
     lv_seen = UnitGroupEmpty();
+    lv_passengers = 0;
+    lv_items = 0;
     lv_expectedHash = 17;
     lv_actualHash = 17;
     lv_p = 1;
@@ -11558,6 +11607,11 @@ bool libA55E0401_gf_GuiMeasure (int lp_n) {
             return false;
         }
 
+        if ((UnitTestState(lv_u, c_unitStateIsTransport) == true)) {
+            lv_passengers = (lv_passengers + libA55E0401_gf_GuiLiveContents(UnitCargoGroup(lv_u)));
+        }
+
+        lv_items = (lv_items + libA55E0401_gf_GuiLiveContents(UnitInventoryGroup(lv_u)));
         lv_expected = ((((((((StringWord(lv_s, 1) + " ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_dest[libA55E0401_gf_GuiI(lv_s, 2)])) + " ") + StringWord(lv_s, 3)) + " ") + StringWord(lv_s, 4)) + " ") + StringWord(lv_s, 8));
         lv_actual = "missing";
         if ((((lv_u != null) && UnitIsValid(lv_u)) == true)) {
@@ -11639,6 +11693,10 @@ bool libA55E0401_gf_GuiMeasure (int lp_n) {
 
         lv_i = (lv_i + 1);
     }
+    if (((libA55E0401_gf_GuiVerifyContents(lv_passengers, lv_items) == false) == true)) {
+        return false;
+    }
+
     while ((lv_p < c_maxPlayers)) {
         if ((libA55E0401_gf_GuiInt(("active" + libA55E0401_gf_GuiNum(lv_p))) == 1)) {
             lv_key = (libA55E0401_gf_GuiNum(lv_p) + "_");

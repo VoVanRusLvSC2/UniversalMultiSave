@@ -34,3 +34,24 @@ assert(!ctx.verify(4,record,item,new Set()));
 for(let i=0;i<9000;i++) assert(ctx.verify(i+10,cargo,{...passenger},seen));
 assert.equal(seen.size,9001);
 console.log("PASS unit identity readback detects missing, duplicate, wrong passenger and inventory bindings");
+
+ctx.ums_expected=[0,0,1,1];
+ctx.ums_actual=[0,0,1,1];
+ctx.c_unitCountAll=0;
+ctx.UnitGroupCount=g=>g.length;
+ctx.UnitGroupUnit=(g,i)=>g[i-1];
+for(const name of ["ums_liveContents","ums_verifyContents"]){
+    const src=fs.readFileSync("mod/Report.galaxy","utf8")
+        .match(new RegExp("^(int|bool) "+name+"\\([^]*?^\\}","m"))[0]
+        .replace(/^(int|bool) /,"function ").replace(/\b(unitgroup|int) (?=\w+[,)]|\w+, )/g,"")
+        .replace(/^(\s*)(int|unit) /gm,"$1let ");
+    vm.runInNewContext(src,ctx);
+}
+assert.equal(ctx.ums_liveContents(null),0);
+assert.equal(ctx.ums_liveContents([passenger,null,{valid:false},{valid:true,alive:false}]),1);
+assert(ctx.ums_verifyContents(1,1));
+assert(!ctx.ums_verifyContents(1,2));
+assert(!ctx.ums_verifyContents(2,1));
+ctx.ums_actual[2]=0;
+assert(!ctx.ums_verifyContents(1,1));
+console.log("PASS reject extra future passengers, inventory and missing reverse cargo membership");

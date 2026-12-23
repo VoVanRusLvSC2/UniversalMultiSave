@@ -106,9 +106,39 @@ bool ums_verifyIdentity(int i,string s,unit u,unitgroup seen) {
     }
     return true;
 }
+// A successful match for every saved slot alone would still allow an
+// additional item or passenger from a later checkpoint to survive.
+int ums_liveContents(unitgroup members) {
+    int pos;
+    int total=0;
+    unit child;
+    if (members==null) { return 0; }
+    pos=UnitGroupCount(members,c_unitCountAll);
+    while (pos>0) {
+        child=UnitGroupUnit(members,pos);
+        if (child!=null && UnitIsValid(child) && UnitIsAlive(child)) { total+=1; }
+        pos-=1;
+    }
+    return total;
+}
+
+bool ums_verifyContents(int passengers,int items) {
+    if (passengers!=ums_expected[2] || ums_actual[2]!=ums_expected[2]) {
+        ums_error="Passengers expected "+ums_num(ums_expected[2])+" found "+ums_num(passengers)+" matched "+ums_num(ums_actual[2]);
+        return false;
+    }
+    if (items!=ums_expected[3] || ums_actual[3]!=ums_expected[3]) {
+        ums_error="Items expected "+ums_num(ums_expected[3])+" found "+ums_num(items)+" matched "+ums_num(ums_actual[3]);
+        return false;
+    }
+    return true;
+}
+
 // Verify restored objects and record report counters.
 bool ums_measure(int n) {
     unitgroup seen=UnitGroupEmpty();
+    int passengers=0;
+    int items=0;
     int owner;
     int expectedHash=17;
     int actualHash=17;
@@ -130,6 +160,10 @@ bool ums_measure(int n) {
         s=ums_record(ums_num(i));
         u=ums_ref(i);
         if (!ums_verifyIdentity(i,s,u,seen)) { return false; }
+        if (UnitTestState(u,c_unitStateIsTransport)) {
+            passengers+=ums_liveContents(UnitCargoGroup(u));
+        }
+        items+=ums_liveContents(UnitInventoryGroup(u));
         expected=StringWord(s,1)+" "+ums_num(ums_dest[ums_i(s,2)])+" "+StringWord(s,3)+" "+StringWord(s,4)+" "+StringWord(s,8);
         actual="missing";
         if (u!=null && UnitIsValid(u)) {
@@ -175,6 +209,7 @@ bool ums_measure(int n) {
         if (i%128==0) { ums_step(95+4*i/n,"Verifying restored objects"); }
         i+=1;
     }
+    if (!ums_verifyContents(passengers,items)) { return false; }
     while (p<c_maxPlayers) {
         if (ums_int("active"+ums_num(p))==1) {
             key=ums_num(p)+"_";
