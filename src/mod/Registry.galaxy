@@ -145,7 +145,7 @@ void ums_timeIO(int i,string k,bool save) {
         }
         if (save) { ums_put(k,ums_num(mask)); }
     }
-    if (ums_kind[i]!="timer" || t==null) { return; }
+    if (ums_kind[i]!="timer" || t==null || UMSX_Dormant(t)) { return; }
     if (save) {
         paused=UMSX_TimerPaused(t);
         // A compiler-owned one-shot has no map-visible pause command.

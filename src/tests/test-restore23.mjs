@@ -73,7 +73,7 @@ console.log('PASS 10 orders per restore, item and unit relink, missing and inval
 let creates=0, remaining=17, duration=60, paused=false;
 const t={}, starts=[];
 Object.assign(api,{
- uxCount:0,uxRestoredSlice:[],TimerGetElapsed:()=>duration-remaining,uxTimers:[],uxLoop:[],uxPeriod:[],uxClock:[],ums_reg:1,ums_epoch:2,
+ uxCount:0,uxDormantCount:0,uxDormant:[],uxIdlePaused:[],uxRestoredSlice:[],TimerGetElapsed:()=>duration-remaining,uxTimers:[],uxLoop:[],uxPeriod:[],uxClock:[],ums_reg:1,ums_epoch:2,
  ums_rearmVersion:[0],ums_expiry:[],ums_kind:['timer'],ums_timers:[],ums_privateClock:[],ums_armed:[],ums_periodic:[],ums_period:[],
  ums_timerCount:0,ums_timerOK:0,ums_clockType:[],c_timeReal:1,
  ums_register:()=>0,UMS_SaveReal:api.UMS_SaveInt,UMS_SaveBool:api.UMS_SaveInt,
@@ -84,7 +84,7 @@ Object.assign(api,{
  TriggerDestroy(){throw Error('repeated registration lost the original callback')},Wait(){}
 });
 load('Registry','UMS_RegisterTimerEx','ums_timeIO','ums_expire');
-load('Tracked','UMSX_TimerIndex','UMSX_CancelInterval','UMSX_RestoreInterval','UMSX_TimerGetElapsed','UMSX_TimerGetDuration','UMSX_Start','UMSX_Timer','UMSX_Restart');
+load('Tracked','UMSX_TimerIndex','UMSX_Dormant','UMSX_TimerGetRemaining','UMSX_TimerIsPaused','UMSX_TimerPause','UMSX_CancelInterval','UMSX_RestoreInterval','UMSX_TimerGetElapsed','UMSX_TimerGetDuration','UMSX_Start','UMSX_Timer','UMSX_Restart');
 for(const name of ["reg","kind","timers","rearmVersion","armed","expiry"]){
  Object.defineProperty(api,"libA55E0401_gv_ums_"+name,{get:()=>api["ums_"+name]});
 }
@@ -687,3 +687,50 @@ api.ums_timeIO(0,'inactive',false);
 assert.equal(api.ums_timerOK,before+101);
 assert.equal(starts.length,startsBeforeExpiry);
 console.log("PASS expired one-shot x100, no restart and no credit for a future interval or wrong duration");
+
+// No timer existed in the first interval. Restoring it after a later
+// periodic start must also forget its history on a second checkpoint.
+const idle={};
+api.ums_privateClock[0]=false;
+api.ums_expiry[0]=null;
+api.ums_timers[0]=null;
+api.ums_periodic[0]=false;
+api.ums_armed[0]=false;
+api.UMSX_TimerPaused=api.TimerIsPaused;
+duration=0;remaining=0;paused=false;
+api.UMSX_Timer("before",idle,true);
+api.UMSX_Start(idle,45,true,0);
+remaining=22;
+api.UMSX_Timer("later",idle,true);
+api.ums_timeIO(0,"later_row",true);
+for(let i=0;i<100;i++)api.UMSX_Timer("before",idle,false);
+assert.equal(api.uxDormantCount,1);
+api.ums_timeIO(0,"before_row",false);
+api.UMSX_Timer("again",idle,true);
+api.ums_timeIO(0,"again_row",true);
+assert.equal(store.againKnown,false);
+assert.equal(store.again_row,undefined);
+assert.equal(api.UMSX_TimerGetDuration(idle),0);
+assert.equal(api.UMSX_TimerGetElapsed(idle),0);
+assert.equal(api.UMSX_TimerGetRemaining(idle),0);
+assert.equal(api.UMSX_TimerIsPaused(idle),false);
+const resetStarts=starts.length;
+api.UMSX_TimerPause(idle,false);
+api.UMSX_Restart(idle);
+assert.equal(starts.length,resetStarts);
+assert.equal(paused,true);
+api.UMSX_TimerPause(idle,true);
+api.UMSX_Timer("pausedIdle",idle,true);
+api.UMSX_Timer("later",idle,false);
+api.ums_timeIO(0,"later_row",false);
+assert.equal(api.UMSX_TimerGetRemaining(idle),22);
+assert.equal(api.UMSX_TimerGetDuration(idle),45);
+assert.equal(api.watcher,true);
+api.UMSX_Timer("pausedIdle",idle,false);
+assert.equal(api.UMSX_TimerIsPaused(idle),true);
+assert.equal(api.watcher,false);
+api.UMSX_Start(idle,8,false,0);
+assert.equal(api.UMSX_TimerGetRemaining(idle),8);
+assert.equal(api.uxDormantCount,0);
+assert.equal(paused,false);
+console.log("PASS idle timer rollback discards a later period, repeated save, active reload and new start");

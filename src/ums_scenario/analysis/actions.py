@@ -6,6 +6,13 @@ import zlib
 from ..source import clean
 
 ACTION_IDS = {
+    "TimerStart": "00000042",
+    "TimerRestart": "00000043",
+    "TimerPause": "00000044",
+    "TimerGetElapsed": "00000045",
+    "TimerGetRemaining": "00000046",
+    "TimerGetDuration": "00000047",
+    "TimerIsPaused": "00000194",
     "DialogDestroyAll": "A87DDC9C",
     "DialogDestroy": "F4B5BEE7",
     "DialogSetPosition": "00E1B2D9",
@@ -115,7 +122,7 @@ ACTION_IDS = {
 }
 API = "A55E0401"
 # Some natives have no matching function definition in NativeLib.TriggerLib.
-SCRIPT_ACTIONS = tuple(ACTION_IDS) + ("SoundAttachUnit","TimerGetElapsed","TimerGetDuration")
+SCRIPT_ACTIONS = tuple(ACTION_IDS) + ("SoundAttachUnit",)
 
 
 def adapter_id(name):
