@@ -638,3 +638,25 @@ move an unrelated current region. That case stays partial and emits a field
 report. Dynamic-only maps also get identity and offset storage without a
 placed region manifest. Generated helper simulations covered missing slots,
 different revisions, sparse IDs and 100 repeated local rebinds.
+
+### R179 — Closed workers and startup timers
+
+[All twelve packed maps](verification-047-r179-full.json) passed the offline
+checks. All 2,047 extracted original components matched after removal. R177 to
+R179 changes include 128 Star Party private callback bindings and 22 startup
+timer fields. The 1,897 remaining partial rows include 1,170 controls and 400
+dialogs. Three skipped external entries and eleven unbound external members
+remain tracked separately. Zero static Blocked or Unsupported rows does not
+prove that every live save can complete.
+
+### R182 — Selection identity
+
+The Recovery tree tracks every assignment to selected controls including
+multidimensional indexing, nested statements, shadowed locals and mixed
+sources. A scalar formerly stored as a plain integer in Zombie Fallen now
+resolves through the rank image array. The packed script contains all three
+selection mappings and preflight checks. The simulated codec rebinds a
+3 by 4 array to new IDs, distinguishes absence from missing data and rejects
+invalid slots. An orphaned positive selection cannot be published as empty.
+The new selection layout changes the field schema on affected maps.
+Visual color restoration and menu behavior still require in-game checks.
