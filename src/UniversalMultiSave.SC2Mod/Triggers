@@ -18304,6 +18304,13 @@
                             DataTableValueRemove(true,m+"Gray");
                         }
                         if (UMS_LoadBool(k+"HasC")) { UMSX_DialogControlSetPropertyAsColor(id,c_triggerControlPropertyColor,pg,UMS_LoadColor(k+"C")); }
+                        else if (DataTableValueExists(true,m+"C") &amp;&amp; UMSX_StandardControl(id)
+                            &amp;&amp; (DialogControlGetType(id)==c_triggerControlTypeButton || DialogControlGetType(id)==c_triggerControlTypeImage)) {
+                            // A tint first assigned after capture must not follow the later
+                            // selection. Neutral modulation keeps the source texture intact.
+                            UMSX_DialogControlSetPropertyAsColor(id,c_triggerControlPropertyColor,pg,ColorWithAlpha(100,100,100,100));
+                            DataTableValueRemove(true,m+"C");
+                        }
                         if (UMS_LoadBool(k+"HasT")) { UMSX_DialogControlSetPropertyAsText(id,c_triggerControlPropertyTooltip,pg,UMS_LoadText(k+"T")); }
                         else if (DataTableValueExists(true,m+"T") &amp;&amp; UMSX_StandardControl(id)) {
                             UMSX_DialogControlSetPropertyAsText(id,c_triggerControlPropertyTooltip,pg,StringToText(""));
