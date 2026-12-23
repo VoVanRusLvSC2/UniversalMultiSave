@@ -745,3 +745,25 @@ Read visibility back for each applied seat. Tests exercise an absent seat,
 a deliberately duplicate destination, an empty mask, a refused setter,
 legacy values and 100 round trips for each adapter. Duplicate routing was
 injected in the test. It was not observed in game.
+
+### R185 through R189 packed comparisons
+
+Each of the five static runs prepared 12 maps and compared 2,047 source
+components after removal. R185 stopped during an offline caption fixture,
+as recorded in its matrix. R186, R187, R188 and R189 completed the offline
+suite with 496, 498, 499 and 500 PASS lines respectively.
+
+R185 and R186 matched across all 13 packed Galaxy sources after replacing
+the QA prefix. R187 to R188 changed only the isolated visibility adapter
+in Party and Escape. R189 projects image factories from Recovery statements
+and substitutes literal arguments by node. It rejects conditional creation,
+intervening waits, nested rewards, mismatched array indices and shadowing.
+An initial test run caught a missing literal validator in worker-owned image
+replay. After restoring that validator, the full run at 3b619c1 passed.
+The original maps produced the same two image recipes in KSP. All 13 packed
+sources matched R188 after normalizing the QA prefix.
+
+R189 still reports 1,898 Partial entries including 1,171 controls and
+400 dialogs. Three external skips and eleven unbound members remain.
+These checks do not establish that all maps can resume after loading.
+No SC2 game or network session was run for these revisions.
