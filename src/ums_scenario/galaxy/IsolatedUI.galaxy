@@ -102,6 +102,10 @@ void UMSL47_DialogFlags(string key,int id,bool save) {
 void UMSL_LiveWidget(string key,int id,bool live,bool control,bool save) {
     int p=1;
     int q;
+    // Bit zero is the format marker. No participant is different from a
+    // legacy snapshot, which only stored individual visibility booleans.
+    int seats=1;
+    bool visible;
     if (save) { UMS_SaveBool(key+"UILive",live); }
     else if (!UMS_LoadBool(key+"UILive")) { return; }
     if (!live) {
@@ -115,15 +119,26 @@ void UMSL_LiveWidget(string key,int id,bool live,bool control,bool save) {
     UMSL47_DialogSurface(key+"surf",id,save);
     UMSX_DialogMountIO(key,id,save);
     UMSL47_DialogFlags(key,id,save);
+    if (!save) { seats=UMS_LoadInt(key+"Seats47"); }
     while (p<c_maxPlayers) {
         q=p;
         if (!save) { q=UMS_GetMappedPlayer(p); }
-        if (q>0 && q<c_maxPlayers && PlayerType(q)==c_playerTypeUser && PlayerStatus(q)==c_playerStatusActive) {
-            if (save) { UMS_SaveBool(key+"show"+IntToString(p),DialogIsVisible(id,q)); }
-            else { DialogSetVisible(id,PlayerGroupSingle(q),UMS_LoadBool(key+"show"+IntToString(p))); }
+        if ((save || seats==0 || (seats & (1<<p))!=0) && q>0 && q<c_maxPlayers && PlayerType(q)==c_playerTypeUser && PlayerStatus(q)==c_playerStatusActive) {
+            if (save) {
+                seats=seats | (1<<p);
+                UMS_SaveBool(key+"show"+IntToString(p),DialogIsVisible(id,q));
+            }
+            else {
+                visible=UMS_LoadBool(key+"show"+IntToString(p));
+                DialogSetVisible(id,PlayerGroupSingle(q),visible);
+                if (DialogIsVisible(id,q)!=visible) {
+                    DataTableSetString(true,"UMS.FieldReport","Dialog visibility mismatch "+key+" P"+IntToString(q));
+                }
+            }
         }
         p+=1;
     }
+    if (save) { UMS_SaveInt(key+"Seats47",seats); }
 }
 
 void UMSL_Widget(string key,int id,int parent,bool control,bool save) {

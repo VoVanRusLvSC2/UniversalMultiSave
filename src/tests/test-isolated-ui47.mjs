@@ -26,9 +26,10 @@ const env={
     DialogSetImageVisible:(id,value)=>{check(id);image=value},
     UMSX_Control:()=>{controls++},c_maxPlayers:3,c_playerTypeUser:1,c_playerStatusActive:1,
     PlayerType:()=>1,PlayerStatus:()=>1,UMS_GetMappedPlayer:p=>3-p,
-    PlayerGroupSingle:p=>p,DialogIsVisible:(id,p)=>{check(id);return p===1},
-    DialogSetVisible:(id,p,v)=>{check(id);assert.equal(v,p===2)}
+    PlayerGroupSingle:p=>p,DialogIsVisible:(id,p)=>{check(id);return shown[p]},
+    DialogSetVisible:(id,p,v)=>{check(id);shown[p]=v},IntToString:String
 };
+let shown=[false,true,false];
 let surface={full:false,w:256,h:64,a:2,x:-5,y:0,parent:0,title:"",img:"",alpha:0};
 for (const kind of ["String","Real","Text"]) {
     env["UMS_Save"+kind]=(key,v)=>bank.set(key,v);
@@ -52,6 +53,7 @@ for (const invoke of [
         surface={...surface,title:i%2?"named":"",alpha:(i%4)/4,img:i%2?"A.dds":""};
         const original={...surface};
         const initialOrder=priority=[0,550,600,100][i%4];
+        shown=[false,true,false];
         invoke(true);
         Object.assign(surface,{full:true,title:"later",img:"later",alpha:1,w:999,h:200,x:34,y:9,a:5,parent:20});
         assert.equal(bank.get("AUID47"),1+2*(i&3));
@@ -59,6 +61,7 @@ for (const invoke of [
         invoke(false);
         assert.deepEqual([enabled,image],[Boolean(i&1),Boolean(i&2)]);
         assert.deepEqual(surface,original);
+        assert.deepEqual(shown,[false,false,true]);
         assert.equal(priority,initialOrder);
         assert.equal(table.size,0);
     }
@@ -91,6 +94,41 @@ for (const invoke of [
     invoke(false);
     assert.equal(reads,before);
 }
+{
+    const original={...env};
+    env.PlayerStatus=p=>p===1?1:0;
+    shown=[false,true,false];
+    env.UMSL47_ExternalWidget("Solo",12,false,true);
+    env.PlayerStatus=()=>1;
+    // A formerly absent participant now has a live dialog, preserve it.
+    shown=[false,false,true];
+    env.UMS_GetMappedPlayer=p=>p;
+    env.UMSL47_ExternalWidget("Solo",12,false,false);
+    assert.deepEqual(shown,[false,true,true]);
+    // Adversarial duplicate mapping, independently of the bank seat checks.
+    shown[2]=false;
+    env.UMS_GetMappedPlayer=()=>2;
+    env.UMSL47_ExternalWidget("Solo",12,false,false);
+    assert.equal(shown[2],true,"empty seat overwrote remapped visibility");
+    shown[2]=false;
+    env.DialogSetVisible=()=>{};
+    env.UMSL47_ExternalWidget("Solo",12,false,false);
+    assert.match(table.get("UMS.FieldReport"),/visibility mismatch Solo P2/);
+    table.clear();
+    Object.assign(env,original);
+    // Snapshots without seat masks retain their original per-player booleans.
+    bank.delete("SoloSeats47");
+    bank.set("Soloshow2",false);
+    env.UMSL47_ExternalWidget("Solo",12,false,false);
+    assert.deepEqual(shown,[false,false,true]);
+    env.PlayerStatus=()=>0;
+    env.UMSL47_ExternalWidget("None",12,false,true);
+    assert.equal(bank.get("NoneSeats47"),1);
+    Object.assign(env,original);
+    env.UMSL47_ExternalWidget("None",12,false,false);
+    assert.deepEqual(shown,[false,false,true]);
+}
+console.log("PASS dialog visibility skips absent seats, reports rejected writes and reads legacy snapshots");
 env.UMSL47_ExternalWidget("B",16,true,true);
 assert.equal(controls,1);
 assert(!bank.has("BUID47"));

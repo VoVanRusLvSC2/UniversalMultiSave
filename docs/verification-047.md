@@ -733,3 +733,15 @@ or bank contents. These are differences between observed definitions, not
 evidence of runtime support or loss.
 
 The R187 editor save, reopen and native compilation passed. The generated Galaxy comparison matched all 434 GUI function bodies.
+
+R187 offline regression run exited successfully with 498 PASS lines.
+
+### R188 isolated dialog visibility
+
+A simulated absent source seat could hide a dialog when the destination
+became active. Preserve a presence mask in addition to the prior per-player
+booleans. A marker bit distinguishes no observations from a legacy record.
+Read visibility back for each applied seat. Tests exercise an absent seat,
+a deliberately duplicate destination, an empty mask, a refused setter,
+legacy values and 100 round trips for each adapter. Duplicate routing was
+injected in the test. It was not observed in game.
