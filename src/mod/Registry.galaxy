@@ -5,6 +5,7 @@ bool[2048] ums_periodic;
 fixed[2048] ums_period;
 int[2048] ums_clockType;
 bool[2048] ums_armed;
+int[2048] ums_rearmVersion;
 bool[2048] ums_privateClock;
 int[2048] ums_windows;
 bool[2048] ums_ownedGoal;
@@ -79,15 +80,17 @@ bool ums_expire(bool testConds,bool runActions) {
     int i=0;
     timer t=EventTimer();
     int generation=ums_epoch;
+    int version;
     if (!runActions) { return true; }
     while (i<ums_reg) {
         if (ums_kind[i]=="timer" && ums_timers[i]==t && ums_armed[i]) {
+            version=ums_rearmVersion[i];
             ums_armed[i]=false;
             TriggerEnable(ums_expiry[i],false);
             // Compiler-owned clocks have no authored deadline callback that
             // can pause or restart their handle. A wait shifts every later tick.
             if (!ums_privateClock[i]) { Wait(0.0625,c_timeReal); }
-            if (generation==ums_epoch && i<ums_reg && ums_timers[i]==t && !ums_armed[i] && !TimerIsPaused(t) && TimerGetRemaining(t)<=0.0 && ums_period[i]>0.0) {
+            if (generation==ums_epoch && i<ums_reg && version==ums_rearmVersion[i] && ums_timers[i]==t && !ums_armed[i] && !TimerIsPaused(t) && TimerGetRemaining(t)<=0.0 && ums_period[i]>0.0) {
                 TimerStart(t,ums_period[i],true,ums_clockType[i]);
             }
             return true;
@@ -104,6 +107,7 @@ void UMS_RegisterTimerEx(string key,timer value,bool periodic,fixed period,int c
     if (i<0) { return; }
     // A save between a partial first interval and its expiry must keep the rearm callback.
     if (ums_timers[i]==value && ums_periodic[i]==periodic && ums_period[i]==period && ums_clockType[i]==clockType && (!periodic || ums_expiry[i]!=null)) { return; }
+    ums_rearmVersion[i]+=1;
     if (ums_expiry[i]!=null) { TriggerDestroy(ums_expiry[i]); ums_expiry[i]=null; }
     ums_privateClock[i]=false;
     ums_timers[i]=value;

@@ -127,8 +127,10 @@ unitref UMS_LoadReference(string key) { return UnitRefFromUnit(UMS_LoadUnit(key)
 '''
     # Low-level live handle adapters are included in both the mod and standalone SC2Lib.
     tracked=(base/'mod/Tracked.galaxy').read_text('utf8')+'\n'+(base/'mod/VisualState.galaxy').read_text('utf8')+'\n'+(base/'mod/Animation.galaxy').read_text('utf8')+'\n'+(base/'mod/Boards.galaxy').read_text('utf8')
+    from ums_scenario.semantics.bridge import verify_adapter_globals
     from ui_strings import adapter
     tracked+='\n'+adapter()
+    verify_adapter_globals(tracked,state)
     bridge.text+='\n'+tracked+'\n'
     # Typed internal adapters callable from the generated GUI.
     for ret,name,params in re.findall(r'^(bool|void|string|text|int|bank) (UMSX_\w+)\(([^)]*)\) \{',tracked,re.M):

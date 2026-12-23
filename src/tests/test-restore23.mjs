@@ -74,7 +74,7 @@ let creates=0, remaining=17, duration=60, paused=false;
 const t={}, starts=[];
 Object.assign(api,{
  uxCount:0,uxRestoredSlice:[],TimerGetElapsed:()=>duration-remaining,uxTimers:[],uxLoop:[],uxPeriod:[],uxClock:[],ums_reg:1,ums_epoch:2,
- ums_expiry:[],ums_kind:['timer'],ums_timers:[],ums_privateClock:[],ums_armed:[],ums_periodic:[],ums_period:[],
+ ums_rearmVersion:[0],ums_expiry:[],ums_kind:['timer'],ums_timers:[],ums_privateClock:[],ums_armed:[],ums_periodic:[],ums_period:[],
  ums_timerCount:0,ums_timerOK:0,ums_clockType:[],c_timeReal:1,
  ums_register:()=>0,UMS_SaveReal:api.UMS_SaveInt,UMS_SaveBool:api.UMS_SaveInt,
  UMS_LoadReal:api.UMS_LoadInt,UMS_LoadBool:api.UMS_LoadInt,TimerIsPaused:()=>paused,
@@ -84,7 +84,10 @@ Object.assign(api,{
  TriggerDestroy(){throw Error('repeated registration lost the original callback')},Wait(){}
 });
 load('Registry','UMS_RegisterTimerEx','ums_timeIO','ums_expire');
-load('Tracked','UMSX_TimerIndex','UMSX_RestoreInterval','UMSX_TimerGetElapsed','UMSX_TimerGetDuration','UMSX_Start','UMSX_Timer','UMSX_Restart');
+load('Tracked','UMSX_TimerIndex','UMSX_CancelInterval','UMSX_RestoreInterval','UMSX_TimerGetElapsed','UMSX_TimerGetDuration','UMSX_Start','UMSX_Timer','UMSX_Restart');
+for(const name of ["reg","kind","timers","rearmVersion","armed","expiry"]){
+ Object.defineProperty(api,"libA55E0401_gv_ums_"+name,{get:()=>api["ums_"+name]});
+}
 api.UMSX_Start(t,60,true,0);
 remaining=17;
 api.UMSX_Timer('wave',t,true); api.ums_timeIO(0,'timer_wave',true);
@@ -108,6 +111,26 @@ for(let pass=0;pass<20;pass++){
 }
 assert.equal(creates,1);assert.equal(starts.length,41);assert.equal(api.ums_timerOK,20);
 console.log('PASS timer save after restore, 17 s then 60 s without duplicate callbacks x20');
+// Replace the restored first interval before it expires or while the rearm
+// observer is yielded. A consumed replacement must not revive the old period.
+for(const duringWait of [false,true]){
+ api.UMSX_Timer("wave",t,false);
+ api.ums_timeIO(0,"timer_wave",false);
+ assert.equal(api.watcher,true);
+ const replace=()=>{api.UMSX_Start(t,2,false,0);remaining=0;};
+ const before=starts.length;
+ if(duringWait){remaining=0;api.Wait=replace;}
+ else replace();
+ api.ums_expire(false,true);
+ api.Wait=()=>{};
+ assert.deepEqual(starts.slice(before),[[2,false,0]]);
+ assert.equal(api.watcher,false);
+}
+api.UMSX_Timer("wave",t,false);
+api.ums_timeIO(0,"timer_wave",false);
+api.UMSX_Restart(t);
+assert.equal(api.watcher,false);
+console.log("PASS explicit starts and restarts cancel future and yielded periodic rearming");
 
 // The initial charge and cooldown can both be zero. Delta application must be idempotent.
 const costs=[0,0,0,0,0,0];
@@ -640,6 +663,7 @@ api.ums_period[0]=10;
 paused=true;duration=10;remaining=0;
 api.ums_timeIO(0,'expired',true);
 const before=api.ums_timerOK;
+const startsBeforeExpiry=starts.length;
 for(let i=0;i<100;i++){
  api.ums_timeIO(0,'expired',false);
  assert.equal(remaining,0);
@@ -651,7 +675,7 @@ api.ums_timeIO(0,'expired',false);
 remaining=0;duration=7;
 api.ums_timeIO(0,'expired',false);
 assert.equal(api.ums_timerOK,before+100);
-assert.equal(starts.length,41);
+assert.equal(starts.length,startsBeforeExpiry);
 paused=false;duration=10;
 api.UMSX_TimerPaused=()=>true;
 api.ums_timeIO(0,'inactive',true);
@@ -661,5 +685,5 @@ assert.equal(api.ums_timerOK,before+101);
 paused=true;
 api.ums_timeIO(0,'inactive',false);
 assert.equal(api.ums_timerOK,before+101);
-assert.equal(starts.length,41);
+assert.equal(starts.length,startsBeforeExpiry);
 console.log("PASS expired one-shot x100, no restart and no credit for a future interval or wrong duration");

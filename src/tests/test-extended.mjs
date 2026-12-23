@@ -12,7 +12,7 @@ const api={
  CatalogEntryScope:(_,id)=>id==='spawn'?'CEffectCreateUnit':id.startsWith('hit')?'CEffectDamage':'CEffectLaunchMissile',
  CatalogFieldValueGet:(_,id,k)=>k==='LaunchEffect'?'':'hit'+id,CatalogFieldValueCount:(_,id)=>id==='hitarea'?1:0,
  ums_ref:()=>null,ums_int:()=>0,UnitValidateEffectPoint:()=>0,UnitCreateEffectPoint:(_,id)=>hits.push(id),
- ums_expiry:[1],TriggerEnable(){},EventTimer:()=>1,ums_epoch:1,ums_reg:1,ums_kind:['timer'],ums_timers:[1],ums_privateClock:[],ums_armed:[true],ums_period:[60],
+ ums_rearmVersion:[0],ums_expiry:[1],TriggerEnable(){},EventTimer:()=>1,ums_epoch:1,ums_reg:1,ums_kind:['timer'],ums_timers:[1],ums_privateClock:[],ums_armed:[true],ums_period:[60],
  ums_clockType:[0],Wait(){},c_timeReal:1,TimerIsPaused:()=>false,TimerGetRemaining:()=>0,TimerStart:(...a)=>hits.push(a)
 };
 for(const [file,names] of [['Core',['ums_packUnit','ums_unitField','ums_record']],['Advanced',['ums_retryFlights']],['Registry',['ums_expire']]]){

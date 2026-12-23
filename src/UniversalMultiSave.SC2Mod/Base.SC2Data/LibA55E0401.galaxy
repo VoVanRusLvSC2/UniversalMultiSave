@@ -143,6 +143,7 @@ bool[2048] libA55E0401_gv_ums_periodic;
 fixed[2048] libA55E0401_gv_ums_period;
 int[2048] libA55E0401_gv_ums_clockType;
 bool[2048] libA55E0401_gv_ums_armed;
+int[2048] libA55E0401_gv_ums_rearmVersion;
 bool[2048] libA55E0401_gv_ums_privateClock;
 int[2048] libA55E0401_gv_ums_windows;
 bool[2048] libA55E0401_gv_ums_ownedGoal;
@@ -1350,10 +1351,28 @@ int UMSX_TimerIndex(timer t) {
     return i;
 }
 void UMSX_SetTimerPause(timer t,bool pause);
+// A script can replace a restored first interval before the observer fires
+// or during its yield. Invalidate pending callbacks for every alias of t.
+void UMSX_CancelInterval(timer t,int index) {
+    int j=0;
+    if (index>=uxCount || uxRestoredSlice[index]<=0.0) { return; }
+    uxRestoredSlice[index]=0.0;
+    while (j<libA55E0401_gv_ums_reg) {
+        if (libA55E0401_gv_ums_kind[j]=="timer" && libA55E0401_gv_ums_timers[j]==t) {
+            libA55E0401_gv_ums_rearmVersion[j]+=1;
+            if (libA55E0401_gv_ums_armed[j]) {
+                libA55E0401_gv_ums_armed[j]=false;
+                if (libA55E0401_gv_ums_expiry[j]!=null) { TriggerEnable(libA55E0401_gv_ums_expiry[j],false); }
+            }
+        }
+        j+=1;
+    }
+}
 // Learn the original period, including a start that precedes the first save.
 void UMSX_Start(timer t,fixed duration,bool periodic,int clock) {
     int i=UMSX_TimerIndex(t);
     if (t==null) { uxSkipped+=1; return; }
+    UMSX_CancelInterval(t,i);
     TimerStart(t,duration,periodic,clock);
     if (uxHeld) { UMSX_SetTimerPause(t,false); }
     if (i>=2048) { uxSkipped+=1; return; }
@@ -1368,7 +1387,7 @@ void UMSX_Start(timer t,fixed duration,bool periodic,int clock) {
 void UMSX_Restart(timer t) {
     int i=UMSX_TimerIndex(t);
     if (t==null) { return; }
-    if (i<uxCount) { uxRestoredSlice[i]=0.0; TimerStart(t,uxPeriod[i],uxLoop[i],uxClock[i]); }
+    if (i<uxCount) { UMSX_CancelInterval(t,i); TimerStart(t,uxPeriod[i],uxLoop[i],uxClock[i]); }
     else { TimerRestart(t); }
     if (uxHeld) { UMSX_SetTimerPause(t,false); }
 }
@@ -1411,7 +1430,7 @@ void UMSX_Timer(string key,timer t,bool save) {
     }
     else {
         if (!UMS_LoadBool(key+"Known")) {
-            if (i<uxCount) { uxRestoredSlice[i]=0.0; UMSX_SetTimerPause(t,true); }
+            if (i<uxCount) { UMSX_CancelInterval(t,i); UMSX_SetTimerPause(t,true); }
             return;
         }
         if (i>=2048) { uxSkipped+=1; return; }
@@ -5325,6 +5344,7 @@ void libA55E0401_gf_GuiRegisterTimerEx (string lp_key, timer lp_value, bool lp_p
         return ;
     }
 
+    libA55E0401_gv_ums_rearmVersion[lv_i] = (libA55E0401_gv_ums_rearmVersion[lv_i] + 1);
     if ((libA55E0401_gv_ums_expiry[lv_i] != null)) {
         TriggerDestroy(libA55E0401_gv_ums_expiry[lv_i]);
         libA55E0401_gv_ums_expiry[lv_i] = null;
@@ -10743,6 +10763,7 @@ bool libA55E0401_gf_GuiExpire (bool lp_testConds, bool lp_runActions) {
     int lv_i;
     timer lv_t;
     int lv_generation;
+    int lv_version;
 
     // Automatic Variable Declarations
     // Variable Initialization
@@ -10757,13 +10778,14 @@ bool libA55E0401_gf_GuiExpire (bool lp_testConds, bool lp_runActions) {
 
     while ((lv_i < libA55E0401_gv_ums_reg)) {
         if (((((libA55E0401_gv_ums_kind[lv_i] == "timer") && (libA55E0401_gv_ums_timers[lv_i] == lv_t)) && libA55E0401_gv_ums_armed[lv_i]) == true)) {
+            lv_version = libA55E0401_gv_ums_rearmVersion[lv_i];
             libA55E0401_gv_ums_armed[lv_i] = false;
             TriggerEnable(libA55E0401_gv_ums_expiry[lv_i], false);
             if (((libA55E0401_gv_ums_privateClock[lv_i] == false) == true)) {
                 Wait(0.0625, c_timeReal);
             }
 
-            if (((((((((lv_generation == libA55E0401_gv_ums_epoch) && (lv_i < libA55E0401_gv_ums_reg)) && (libA55E0401_gv_ums_timers[lv_i] == lv_t)) && (libA55E0401_gv_ums_armed[lv_i] == false)) && (TimerIsPaused(lv_t) == false)) && (TimerGetRemaining(lv_t) <= 0.0)) && (libA55E0401_gv_ums_period[lv_i] > 0.0)) == true)) {
+            if ((((((((((lv_generation == libA55E0401_gv_ums_epoch) && (lv_i < libA55E0401_gv_ums_reg)) && (lv_version == libA55E0401_gv_ums_rearmVersion[lv_i])) && (libA55E0401_gv_ums_timers[lv_i] == lv_t)) && (libA55E0401_gv_ums_armed[lv_i] == false)) && (TimerIsPaused(lv_t) == false)) && (TimerGetRemaining(lv_t) <= 0.0)) && (libA55E0401_gv_ums_period[lv_i] > 0.0)) == true)) {
                 TimerStart(lv_t, libA55E0401_gv_ums_period[lv_i], true, libA55E0401_gv_ums_clockType[lv_i]);
             }
 

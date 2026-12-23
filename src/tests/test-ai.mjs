@@ -81,7 +81,7 @@ const timerCode=['ums_expire','ums_timeIO','UMSX_RestoreInterval'].map(n=>(n.sta
     .replace(/^(\s*)(int|string|timer|bool) /gm,'$1var ');
 const t={},saved={},read=(s,n)=>Number(s.split(' ')[n-1]);
 let override;
-const clock={ums_expiry:[{}],TriggerEnable:(hook,on)=>hook.on=on,uxCount:1,uxRestoredSlice:[0],UMSX_TimerIndex:timer=>timer===t?0:1,
+const clock={ums_rearmVersion:[0],ums_expiry:[{}],TriggerEnable:(hook,on)=>hook.on=on,uxCount:1,uxRestoredSlice:[0],UMSX_TimerIndex:timer=>timer===t?0:1,
     ums_timers:[t],ums_reg:1,ums_epoch:1,ums_kind:['timer'],ums_privateClock:[],ums_armed:[false],
     ums_periodic:[true],ums_clockType:[0],ums_period:[180],ums_timerCount:0,ums_timerOK:0,
     ums_fix:String,ums_num:String,ums_bit:Number,ums_i:read,ums_f:read,
