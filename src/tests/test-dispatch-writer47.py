@@ -104,3 +104,40 @@ for bad in [
     code,report=generate(bad,[],[],expanded=True)
     assert "DispatchArray\ttrigger\tgv_active\t" not in report,report
 print("PASS direct and helper scalar trigger dispatch x100 with null, owner destruction and alias escape")
+
+from ums_scenario.fields import generate
+from ums_scenario.frontend.recovery_ast import index,permanent_triggers
+source="""trigger gt_A;
+trigger gt_B;
+struct gs_Job {
+ trigger lv_open;
+ trigger lv_close;
+ int lv_flag;
+};
+gs_Job[9] gv_jobs;
+bool ActionA(bool testConds,bool runActions){return true;}
+bool ActionB(bool testConds,bool runActions){return true;}
+void InitMap(){
+ gt_A=TriggerCreate("ActionA");
+ gt_B=TriggerCreate("ActionB");
+}
+void Switch(trigger next,int i,trigger last){if(i<9){gv_jobs[i].lv_open=next;gv_jobs[i].lv_close=last;}}
+void Start(){
+ Switch(gt_A,1,gt_B);
+ Switch(gt_B,2,gt_A);
+ Switch(null,3,null);
+ TriggerExecute(gv_jobs[1].lv_close,true,false);
+}
+"""
+a,r=generate(source,[],[],expanded=True)
+rows=[line for line in r.splitlines() if line.startswith("DispatchArray\t")]
+assert len(rows)==2,r
+for row in rows:
+    assert check(a,row)=={"slots":9,"targets":2,"cycles":100}
+for leak in [
+    "gv_jobs[1]=gv_jobs[0];", "Opaque(gv_jobs[1]);", "TriggerDestroy(gv_jobs[2].lv_open);",
+    "Opaque(gv_jobs);", "Opaque(Switch);", "TriggerDestroy(gt_A);"
+]:
+    code,report=generate(source+"void Extra(){"+leak+"}",[],[],expanded=True)
+    assert "DispatchArray" not in report,(leak,report)
+print("PASS record trigger slots from distinct parameters x100, whole-record writes and escapes rejected")

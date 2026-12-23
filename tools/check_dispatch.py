@@ -17,10 +17,13 @@ from ums_scenario.presentation import binding_key
 
 def check(script,row):
     _,kind,field,details=row.split("\t")
-    root=field.split("[")[0]
+    base, dot, member=field.partition(".")
+    root=base.split("[")[0]
+    if dot and (not re.fullmatch(r"[a-zA-Z_]\w*",member) or member=="__proto__"):
+        raise ValueError("Malformed dispatch member")
     if kind!="trigger" or not re.fullmatch(r"[a-zA-Z_]\w*",root):
         raise ValueError("Malformed dispatch declaration")
-    key=binding_key(root,"dispatch")
+    key=binding_key(root+dot+member,"dispatch")
     name="UMSD_"+key
     start=script.index("int "+name+"Encode(")
     end=script.index("\n}",script.index("bool "+name+"(",start))+2
@@ -32,10 +35,10 @@ def check(script,row):
     size=prod(dims)
     if (size<=0 or size>100000 or len(names)!=len(set(names))
             or not details.startswith(f"{size} slots, {len(names)} AST targets,")
-            or field!=root+"".join(f"[i{i}]" for i in range(len(dims)))):
+            or field!=root+"".join(f"[i{i}]" for i in range(len(dims)))+dot+member):
         raise ValueError("Table shape or target count mismatch")
     # Execute only a freshly generated canonical function after byte comparison.
-    canonical=emit((root,dims,names))
+    canonical=emit((root+dot+member,dims,names))
     if canonical[canonical.index("int "+name+"Encode("):].strip()!=fragment:
         raise ValueError("Packed codec differs from the verified emitter")
     js=re.sub(r"^(?:trigger|int|bool) ","function ",canonical,flags=re.M)
@@ -47,7 +50,7 @@ def check(script,row):
     vm.set_memory_limit(64*1024*1024)
     vm.eval(js)
     vm.eval(r"""
-    (function(root,names,dims,codec,key) {
+    (function(root,names,dims,member,codec,key) {
         const bank=new Map();
         const build=([n,...rest])=>Array.from({length:n},()=>rest.length?build(rest):null);
         const array=globalThis[root]=dims.length?build(dims):null;
@@ -61,6 +64,11 @@ def check(script,row):
             a.forEach((v,i)=>Array.isArray(v)?gather(v):cells.push([a,i]));
         }
         if(dims.length)gather(array);else cells.push([globalThis,root]);
+        if(member)for(const slot of cells){
+            const record=slot[0][slot[1]]={[member]:null};
+            slot[0]=record;
+            slot[1]=member;
+        }
         const used=new Set();
         let serial=0;
         for(let pass=0;pass<100;pass++){
@@ -85,7 +93,7 @@ def check(script,row):
         }
         if(used.size!==names.length)throw Error("incomplete target coverage");
     })
-    """+"("+json.dumps(root)+","+json.dumps(names)+","+json.dumps(dims)+","+name+","+json.dumps(key)+")")
+    """+"("+json.dumps(root)+","+json.dumps(names)+","+json.dumps(dims)+","+json.dumps(member)+","+name+","+json.dumps(key)+")")
     return dict(slots=size,targets=len(names),cycles=100)
 
 

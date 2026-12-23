@@ -63,7 +63,21 @@ function umsLiteralHandles(file,text,globals) {
 function umsDispatch(file,text,globals,proof=null) {
     const arrays=new Map(globals.filter(([,t,d])=>t==="trigger" && d.length).map(([v,,d])=>[v,d.length]));
     const named=new Set(globals.filter(([,t,d])=>t==="trigger" && !d.length).map(([v])=>v));
-    if (!arrays.size && !named.size) return [];
+    if (!named.size) return [];
+    // A record copy can overwrite every field in a single statement.
+    // Accept only direct indexing followed by a declared member selection.
+    const records=new Map(), members=new Map();
+    for(const node of file.statements) {
+        if(sdk_utils.getKindName(node.kind)!=="StructDeclaration") continue;
+        const fields=node.members.filter(m=>text.slice(m.type.pos,m.type.end).trim()==="trigger")
+            .map(m=>text.slice(m.name.pos,m.name.end).trim());
+        if(fields.length) records.set(text.slice(node.name.pos,node.name.end).trim(),fields);
+    }
+    for(const [name,type,dims] of globals) {
+        if(!dims.length || !records.has(type)) continue;
+        arrays.set(name,dims.length);
+        members.set(name,new Set(records.get(type)));
+    }
     const targets=new Map(), unsafe=new Set(), stack=[file];
     const direct=[], candidates=[file];
     // Scalar aliases have zero subscripts. Distinguish their assignments
@@ -86,7 +100,7 @@ function umsDispatch(file,text,globals,proof=null) {
         const node=stack.pop();
         sdk_utils.forEachChild(node,c=>{stack.push(c);});
         if(tag(node)!=="Identifier") continue;
-        const id=spell(node);
+        let id=spell(node);
         // An array writer may take the reference through one typed parameter.
         // Keep all direct arguments and reject function-reference escape.
         const use=node.parent;
@@ -107,6 +121,14 @@ function umsDispatch(file,text,globals,proof=null) {
             depth++; cur=p; p=p.parent;
         }
         if(depth!==arrays.get(id)) { unsafe.add(id); continue; }
+        if(members.has(id)) {
+            if(tag(p)!=="PropertyAccessExpression" || p.expression!==cur) {unsafe.add(id);continue;}
+            const member=spell(p.name);
+            if(!members.get(id).has(member)) continue;
+            id+="."+member;
+            cur=p;
+            p=p.parent;
+        }
         while(tag(p)==="ParenthesizedExpression") { cur=p; p=p.parent; }
         if(tag(p)==="BinaryExpression" && p.left===cur && spell(p.operatorToken)==="=") {
             if(tag(p.parent)!=="ExpressionStatement") {unsafe.add(id);continue;}
@@ -114,9 +136,11 @@ function umsDispatch(file,text,globals,proof=null) {
             const rhs=spell(p.right);
             if(tag(p.right)!=="Identifier") unsafe.add(id);
             else if(!named.has(rhs)) {
-                const stmt=p.parent, block=stmt.parent, fn=block?.parent;
-                if(tag(stmt)!=="ExpressionStatement" || tag(fn)!=="FunctionDeclaration" ||
-                   fn.body!==block) { unsafe.add(id); continue; }
+                // Conditions and loops can skip writes. The presence bitmap
+                // records actual membership, so only the possible RHSs matter.
+                let fn=p.parent;
+                while(fn && tag(fn)!=="FunctionDeclaration") fn=fn.parent;
+                if(!fn || !fn.body) { unsafe.add(id); continue; }
                 // Follow the declared trigger parameter at its actual position.
                 // Other metadata arguments are never evaluated by the codec.
                 const slot=fn.parameters.findIndex(v=>spell(v.name)===rhs && spell(v.type)==="trigger");
@@ -142,8 +166,9 @@ function umsDispatch(file,text,globals,proof=null) {
     }
     for(const [id,fn,arg,slot] of indirect) {
         const name=spell(fn.name), calls=inputs.get(name)||[];
-        if(escapes.has(name) || !calls.length || helpers.has(name)) {unsafe.add(id);continue;}
-        helpers.set(name,[id,slot]);
+        const signature=name+"#"+slot;
+        if(escapes.has(name) || !calls.length || helpers.has(signature)) {unsafe.add(id);continue;}
+        helpers.set(signature,[id,slot,name]);
         const body=[fn.body];
         while(body.length) {
             const n=body.pop();
@@ -161,13 +186,13 @@ function umsDispatch(file,text,globals,proof=null) {
     }
     // A chain of aliases cannot be encoded as an owner identity.
     for(const [id,set] of targets) {
-        if([...set].some(t=>arrays.has(t))) unsafe.add(id);
+        if(unsafe.has(id.split(".")[0]) || [...set].some(t=>arrays.has(t))) unsafe.add(id);
     }
     if (proof) {
         for(const [id,node] of direct) {
             if(!unsafe.has(id) && !unsafe.has(spell(node))) proof.borrowed.add(node);
         }
-        for (const [name,[id,slot]] of helpers) {
+        for (const [id,slot,name] of helpers.values()) {
             if (unsafe.has(id) || !targets.has(id) || [...targets.get(id)].some(t=>unsafe.has(t))) continue;
             for (const args of inputs.get(name)||[]) proof.borrowed.add(args[slot]);
         }
@@ -530,7 +555,7 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
             let t=v.type;
             const dims=[];
             while (tag(t)==="ArrayType") { dims.push(spell(t.size)); t=t.elementType; }
-            if (spell(t)==="trigger") declarations.push([spell(v.name),"trigger",dims]);
+            declarations.push([spell(v.name),spell(t),dims]);
         }
         const safe=new Set(allowed);
         safe.delete("TriggerDestroy");

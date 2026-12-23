@@ -15,13 +15,14 @@ def extract(rows, source, report, fixed=()):
     owners = {name for name, kind, dims in rows if kind=="trigger" and not dims}
     found = []
     for path, kind, dims in rows.copy():
-        root = path.split("[")[0]
-        if kind!="trigger" or root not in tables or "." in path:
+        base, dot, member = path.partition(".")
+        root = base.split("[")[0] + dot + member
+        if kind!="trigger" or root not in tables:
             continue
         if not dims and not any(line.startswith(f"Partial\ttrigger\t{path}\tLive registered trigger.") for line in report):
             continue
         targets = tables[root]
-        if not dims and not set(targets).issubset(fixed):
+        if (not dims or dot) and not set(targets).issubset(fixed):
             continue
         if not set(targets) <= owners:
             continue
@@ -37,7 +38,8 @@ def emit(table):
     root, sizes, targets = table
     key = binding_key(root,"dispatch")
     fn = "UMSD_" + key
-    value = root + "".join(f"[(uxPos/{prod(sizes[i+1:])})%{size}]" for i,size in enumerate(sizes))
+    base, dot, member = root.partition(".")
+    value = base + "".join(f"[(uxPos/{prod(sizes[i+1:])})%{size}]" for i,size in enumerate(sizes)) + dot + member
     prefix = "ux"
     while any(v.startswith(prefix) for v in [root, *targets]):
         prefix += "x"
