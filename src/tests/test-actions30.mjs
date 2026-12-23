@@ -111,6 +111,41 @@ assert.equal(flags['88e1'],true);
 assert.equal(table.has('UMS.VerifyError'),false);
 console.log("PASS library layout remaps two players, parent keys and negative offsets");
 
+// A fresh standard control hasn't had a FullDialog property written yet.
+// Only undo later writes on the affected mapped player, never XML defaults.
+const fills=[];
+a.DialogControlSetFullDialog=(id,pg,value)=>fills.push([id,...pg,value]);
+a.UMSX_DialogControlSetFullDialog(88,[2],true);
+a.UMSL_Grid("grid",88,false);
+assert.deepEqual(fills,[[88,2,true],[88,2,false]]);
+assert.equal(table.has("UMS.pos.88.2F"),false);
+table.set("UMS.xml.88","frame");
+a.UMSX_DialogControlSetFullDialog(88,[2],true);
+a.UMSL_Grid("grid",88,false);
+assert.equal(fills.length,3);
+table.delete("UMS.xml.88");
+a.UMSX_Layout("fullBefore",88,2,true);
+a.UMSX_DialogControlSetFullDialog(88,[2],false);
+a.UMSX_Layout("fullBefore",88,2,false);
+assert.deepEqual(fills.at(-1),[88,2,true]);
+table.delete("UMS.pos.88.2F");
+console.log("PASS full dialog rollback distinguishes default, explicit and template state");
+
+// Registering B second must not erase the new reverse mapping for A.
+a.UMSX_Key("A",0,301);
+a.UMSX_Key("B",0,302);
+for(let i=0;i<100;i++){
+ const x=301+i%2,y=603-x;
+ a.UMSX_Key("A",x,y);
+ a.UMSX_Key("B",y,x);
+ assert.equal(table.get("UMS.id."+y),"A");
+ assert.equal(table.get("UMS.id."+x),"B");
+ a.UMSX_DialogControlSetPositionRelative(303,[1],4,y,5,-12,8);
+ a.UMSX_Layout("swap"+i,303,1,true);
+ assert.equal(save.get("swap"+i+"rel"),"A");
+}
+console.log("PASS reverse control bindings survive 100 ID swaps");
+
 const grayWrites=[];
 Object.assign(a,{
   UMSX_libNtve_gf_SetDialogItemDesaturated(id,value,pg){grayWrites.push([id,value,...pg])},

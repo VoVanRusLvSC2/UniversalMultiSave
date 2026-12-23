@@ -862,9 +862,18 @@ void UMSX_DialogControlSetPositionRelative(int id,playergroup pg,int anchor,int 
 }
 // Bind live IDs only for this process. Clear stale aliases on destruction.
 void UMSX_Key(string key,int oldId,int newId) {
-    if (oldId>0 && oldId!=newId) { DataTableValueRemove(true,"UMS.id."+IntToString(oldId)); }
+    string previous="UMS.id."+IntToString(oldId);
+    // Another control may already have claimed this ID during rebinding.
+    if (oldId>0 && oldId!=newId && DataTableValueExists(true,previous) && DataTableGetString(true,previous)==key) {
+        DataTableValueRemove(true,previous);
+    }
     if (newId>0) { DataTableSetString(true,"UMS.id."+IntToString(newId),key); }
     DataTableSetInt(true,"UMS.key."+key,newId);
+}
+bool UMSX_StandardControl(int id) {
+    int t=DialogControlGetType(id);
+    if (DataTableValueExists(true,"UMS.xml."+IntToString(id))) { return false; }
+    return t==c_triggerControlTypeButton || t==c_triggerControlTypeLabel || t==c_triggerControlTypeImage || t==c_triggerControlTypeListBox || t==c_triggerControlTypePulldown || t==c_triggerControlTypeEditBox || t==c_triggerControlTypeSlider || t==c_triggerControlTypeProgressBar || t==c_triggerControlTypeCheckBox;
 }
 // Replay only explicit placement. Templates keep their own inherited anchors.
 void UMSX_Layout(string k,int id,int p,bool save) {
@@ -889,6 +898,11 @@ void UMSX_Layout(string k,int id,int p,bool save) {
         return;
     }
     if (UMS_LoadInt(k+"full")>0) { UMSX_DialogControlSetFullDialog(id,pg,UMS_LoadInt(k+"full")==2); }
+    else if (DataTableValueExists(true,m+"F") && UMSX_StandardControl(id)) {
+        // A later stretch must not override the saved size and anchors.
+        if (DataTableGetBool(true,m+"F")) { DialogControlSetFullDialog(id,pg,false); }
+        DataTableValueRemove(true,m+"F");
+    }
     if (UMS_LoadInt(k+"full")==2) { return; }
     v=UMS_LoadString(k+"pos");
     if (v=="") { return; }
@@ -1189,11 +1203,6 @@ void UMSX_Properties(string key,string m,int id,playergroup pg,bool save) {
 }
 // Only standard Galaxy widgets have a known native read contract.
 // Template hooks use the observed mask, never generic property getters.
-bool UMSX_StandardControl(int id) {
-    int t=DialogControlGetType(id);
-    if (DataTableValueExists(true,"UMS.xml."+IntToString(id))) { return false; }
-    return t==c_triggerControlTypeButton || t==c_triggerControlTypeLabel || t==c_triggerControlTypeImage || t==c_triggerControlTypeListBox || t==c_triggerControlTypePulldown || t==c_triggerControlTypeEditBox || t==c_triggerControlTypeSlider || t==c_triggerControlTypeProgressBar || t==c_triggerControlTypeCheckBox;
-}
 // Two value/presence pairs. An unobserved XML flag has neither bit.
 int UMSX_UIFlags(int id,int p) {
     string m="UMS.ui."+IntToString(id)+"."+IntToString(p);

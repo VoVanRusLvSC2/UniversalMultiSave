@@ -525,7 +525,7 @@ point UMS_LoadPoint(string key) {
     PointSetFacing(result,ums_f(data,4));
     return result;
 }
-// Resolve a world slot or an matching same-session tombstone.
+// Resolve a world slot or a matching same-session tombstone.
 unit ums_decodeUnit(string data) {
     string binding;
     int index;
