@@ -130,3 +130,27 @@ for unsafe in ["TriggerDestroy(gv_list[0]);","Escape(gv_list[0]);","gv_list[0]=O
 assert not permanent_triggers(borrow.replace("gv_list[0]=value;", "gv_list[0]=value; TriggerDestroy(value);"))
 assert not permanent_triggers(borrow+"void TriggerEnable(trigger t,bool b){TriggerDestroy(t);}")
 print("PASS startup identity across typed trigger array writers only when every read preserves lifetime")
+
+from ums_scenario.compiler.regions import placed_regions, placed_region_names
+with TemporaryDirectory() as tmp:
+    folder=Path(tmp)
+    (folder/"Regions").write_text('<Regions><region id="1"><name value="North"/></region>'
+        '<region id="2"><name value="north"/></region><region id="3"><name value="Gate 1"/></region></Regions>')
+    names=placed_region_names(folder,placed_regions(folder))
+    assert names==("Gate 1",) and not placed_region_names(folder,(1,2))
+    event=subscribe('TriggerAddEventUnitRegion(gt_Private,null,RegionFromName("Gate 1"),false);')
+    assert permanent_triggers(event,region_names=names)
+    for bad in [event.replace("Gate 1","North"),event.replace('"Gate 1"','Lookup()'),
+                'region RegionFromName(string n){return null;}'+event]:
+        assert not permanent_triggers(bad,region_names=names)
+    assert not permanent_triggers(event)
+print("PASS named region subscriptions require a unique label and a verified editor manifest")
+
+borrowed="""void Dispatch(trigger t){TriggerExecute(t,true,true);}
+void Relay(int n,trigger next){if(TriggerIsEnabled(next)){Dispatch(next);}}
+void Run(){Relay(5,gt_Private);}"""
+assert permanent_triggers(owned+borrowed)==permanent_triggers(owned)
+for use in ["TriggerDestroy(t);","Store(t);","saved=t;","Dispatch(t);","TriggerAddEventMapInit(t);"]:
+    assert not permanent_triggers(owned+borrowed.replace("TriggerExecute(t,true,true);",use))
+assert not permanent_triggers(owned+borrowed+"void TriggerExecute(trigger t,bool x,bool y){TriggerDestroy(t);}")
+print("PASS nested typed trigger borrowers require safe terminal consumers and reject escaped aliases")

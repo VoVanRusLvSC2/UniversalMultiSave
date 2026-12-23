@@ -112,6 +112,7 @@ class ScriptState:
     observed_widgets: dict = field(default_factory=dict)
     identities: dict = field(default_factory=dict)
     region_ids: tuple = ()
+    region_names: tuple = ()
     point_ids: tuple = ()
     actor_owners: set = field(default_factory=set)
     conditional_actors: set = field(default_factory=set)
@@ -153,8 +154,9 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
     from .identities import identities
     result = ScriptState(aliases=aliases_for(sources), identities=identities(sources,folder))
     if folder is not None:
-        from ..compiler.regions import placed_regions, placed_points
+        from ..compiler.regions import placed_regions, placed_points, placed_region_names
         result.region_ids=placed_regions(folder)
+        result.region_names=placed_region_names(folder,result.region_ids)
         result.point_ids=placed_points(folder)
     if any(any(t in src for t in ("transmissionsource", "wavetarget", "aifilter", "waveinfo", "ActorScopeFromUnit", "AIUnitGetWave")) for src in sources):
         from ..frontend.recovery_ast import index

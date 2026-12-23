@@ -17,6 +17,24 @@ def placed_regions(folder):
     return ids
 
 
+def placed_region_names(folder, ids):
+    """Only unambiguous editor labels from the same verified ID set."""
+    if not ids:
+        return ()
+    from collections import Counter
+    try:
+        records = ElementTree.parse(folder / "Regions").findall("region")
+        if tuple(sorted(int(r.attrib["id"]) for r in records)) != ids:
+            return ()
+    except (OSError, ElementTree.ParseError, KeyError, ValueError):
+        return ()
+    labels = [r.find("name").get("value", "")
+              for r in records if r.find("name") is not None]
+    counts = Counter(name.strip().casefold() for name in labels)
+    return tuple(sorted(name for name in labels if name and name.strip() == name
+                        and counts[name.casefold()] == 1))
+
+
 def placed_points(folder):
     """Object IDs are independent of editor display labels and coordinates."""
     path = folder / "Objects"

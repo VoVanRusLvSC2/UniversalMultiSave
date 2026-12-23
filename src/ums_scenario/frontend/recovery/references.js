@@ -411,6 +411,64 @@ function umsEscapingCallbacks(file,tag,spell,bodies) {
     return unsafe;
 }
 
+// Prove that a typed argument cannot escape or destroy its trigger. The
+// fixed point propagates an unsafe use backwards through nested helpers.
+function umsBorrowedArguments(file,tag,spell,natives,local) {
+    const defs=new Map(), slots=new Map(), duplicate=new Set();
+    for (const fn of file.statements) {
+        if (tag(fn)!=="FunctionDeclaration" || !fn.body || !fn.name) continue;
+        const name=spell(fn.name);
+        if (defs.has(name)) duplicate.add(name);
+        defs.set(name,fn);
+    }
+    const key=(name,index)=>name+"#"+index;
+    for (const [name,fn] of defs) {
+        if (duplicate.has(name) || name.startsWith("Trigger")) continue;
+        const params=new Map();
+        fn.parameters.forEach((p,i)=>{
+            if (spell(p.type)!=="trigger" || !p.name) return;
+            params.set(spell(p.name),key(name,i));
+        });
+        if (!params.size) continue;
+        for (const slot of params.values()) slots.set(slot,new Set());
+        const stack=[fn.body];
+        while (stack.length) {
+            const node=stack.pop();
+            sdk_utils.forEachChild(node,c=>{stack.push(c);});
+            if (tag(node)!=="Identifier") continue;
+            const slot=params.get(spell(node));
+            if (!slots.has(slot)) continue;
+            const p=node.parent;
+            if (tag(p)==="CallExpression" && tag(p.expression)==="Identifier") {
+                const dest=spell(p.expression), i=p.arguments.indexOf(node);
+                if (i===0 && natives.has(dest) && !local.has(dest)) continue;
+                if (i>=0 && defs.get(dest)?.parameters.length===p.arguments.length) {
+                    slots.get(slot).add(key(dest,i));
+                    continue;
+                }
+            }
+            slots.delete(slot);
+        }
+    }
+    // Accept a helper only after its consumers have been proved. A cycle
+    // remains unknown unless it has an independent lifetime proof.
+    const safe=new Set();
+    let changed=true;
+    while (changed) {
+        changed=false;
+        for (const [slot,deps] of slots) {
+            if (safe.has(slot) || [...deps].some(dep=>!safe.has(dep))) continue;
+            safe.add(slot);
+            changed=true;
+        }
+    }
+    return (call,arg)=>{
+        const name=spell(call.expression);
+        return tag(call.expression)==="Identifier" && defs.get(name)?.parameters.length===call.arguments.length
+            && safe.has(key(name,call.arguments.indexOf(arg)));
+    };
+}
+
 function umsTriggerFactories(source,clocks,fixedEvents,manifest) {
     // A reference is permanent only if every use preserves its lifetime.
     // Unknown consumers, aliases and writes through shadowed locals fail closed.
@@ -436,6 +494,7 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest) {
         "TriggerGetEvalCount","TriggerIsEnabled","TriggerActiveCount","TriggerStop","TriggerGetFunction"]);
     if (functions.has("TriggerCreate")) return "{}";
     const borrowed=new Set();
+    let borrows=null;
     if (stable) {
         const declarations=[];
         for (const v of file.statements) {
@@ -448,6 +507,7 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest) {
         const safe=new Set(allowed);
         safe.delete("TriggerDestroy");
         umsDispatch(file,source,declarations,{safe,local:functions,borrowed});
+        borrows=umsBorrowedArguments(file,tag,spell,safe,functions);
     }
     // A native wildcard never identifies an object created in a later session.
     // Reject look-alike constants declared inside the map, including parameters.
@@ -478,6 +538,11 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest) {
         if (name==="RegionEntireMap") return type==="region" && !args.length;
         const signature=constructors.get(name);
         if (!signature || signature[0]!==type || args.length+1!==signature.length) return false;
+        if (name==="RegionFromName") {
+            if (tag(args[0])!=="StringLiteral") return false;
+            const key=spell(args[0]).slice(1,-1);
+            return !key.includes("\\") && ids.get(name)?.has(key)===true;
+        }
         if (name==="AbilityCommand") {
             return tag(args[0])==="StringLiteral" && tag(args[1])==="NumericLiteral" &&
                 /^(0|[1-9][0-9]*)$/.test(spell(args[1])) && Number(spell(args[1]))<=2147483647;
@@ -492,7 +557,7 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest) {
         if (tag(node)!=="Identifier" || !names.has(spell(node))) continue;
         const key=spell(node), p=node.parent;
         if (tag(p)==="VariableDeclaration" && p.name===node && p.parent===file) continue;
-        if (borrowed.has(node)) continue;
+        if (borrowed.has(node) || (borrows && tag(p)==="CallExpression" && borrows(p,node))) continue;
         if (tag(p)==="CallExpression" && p.arguments[0]===node) {
             const fn=spell(p.expression);
             if (stable && !functions.has(fn) && (events.has(fn) ||

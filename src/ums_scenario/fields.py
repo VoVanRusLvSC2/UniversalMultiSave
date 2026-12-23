@@ -165,7 +165,7 @@ def generate(
     from .frontend.recovery_ast import permanent_triggers, trigger_factories
     clock_keys=clock_keys or {}
     factories=trigger_factories(source,clock_keys) if expanded else {}
-    persistent = permanent_triggers(source,clock_keys,scripts.region_ids,scripts.point_ids) if expanded else {}
+    persistent = permanent_triggers(source,clock_keys,scripts.region_ids,scripts.point_ids,scripts.region_names) if expanded else {}
     fixed_triggers = {}
     managed_triggers={}
     for path, t, loops in gui_rows + scripts.rows:
