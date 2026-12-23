@@ -187,11 +187,11 @@ void UMSX_Observe(string key,string token) {
 
 // Keep the first map value and last successful result, never a list of modifiers.
 int uxFields;
-int[1024] uxCatalog;
-int[1024] uxOwner;
-string[1024] uxEntry;
-string[1024] uxPath;
-string[1024] uxOriginal;
+// Keep the journal outside the map's own table snapshot. Entry length
+// distinguishes e.g. ("AB","C") from ("A","BC") and embedded punctuation.
+string UMSX_FieldKey(int cat,string entry,string path,int owner) {
+    return "UMS.XC.key."+IntToString(owner)+"."+IntToString(cat)+"."+IntToString(StringLength(entry))+"."+entry+path;
+}
 
 // Catalog references use a negative catalog as a discriminator.
 string UMSX_Field(int cat,string entry,string path,int owner) {
@@ -200,17 +200,15 @@ string UMSX_Field(int cat,string entry,string path,int owner) {
 }
 // A mutation is registered only after the native accepted it.
 void UMSX_Changed(int cat,string entry,string path,int owner,string before) {
-    int i=0;
-    while (i<uxFields) {
-        if (uxCatalog[i]==cat && uxEntry[i]==entry && uxPath[i]==path && uxOwner[i]==owner) { return; }
-        i+=1;
-    }
-    if (i>=1024) { uxSkipped+=1; return; }
-    uxCatalog[i]=cat;
-    uxEntry[i]=entry;
-    uxPath[i]=path;
-    uxOwner[i]=owner;
-    uxOriginal[i]=before;
+    string indexKey=UMSX_FieldKey(cat,entry,path,owner);
+    string slot="UMS.XC.row."+IntToString(uxFields)+".";
+    if (DataTableValueExists(true,indexKey)) { return; }
+    DataTableSetInt(true,slot+"C",cat);
+    DataTableSetInt(true,slot+"P",owner);
+    DataTableSetString(true,slot+"E",entry);
+    DataTableSetString(true,slot+"F",path);
+    DataTableSetString(true,slot+"B",before);
+    DataTableSetInt(true,indexKey,uxFields+1);
     uxFields+=1;
 }
 // Preserve the native return value, including failed writes.
@@ -242,18 +240,59 @@ bool UMSX_CatalogFieldValueModify(int cat,string entry,string path,int owner,str
     return success;
 }
 
+// Delegate conversion, precision and default-based operations to NativeLib.
+// The journal records the original value only on the first successful write.
+bool UMSX_libNtve_gf_CatalogFieldValueSetAsReal(int cat,string entry,string path,int owner,fixed value) {
+    string before=UMSX_Field(cat,entry,path,owner);
+    bool success=libNtve_gf_CatalogFieldValueSetAsReal(cat,entry,path,owner,value);
+    if (success) { UMSX_Changed(cat,entry,path,owner,before); }
+    return success;
+}
+bool UMSX_libNtve_gf_CatalogFieldValueModifyBasedOnDefaultValue(int cat,string entry,string path,int owner,fixed value,int operation) {
+    string before=UMSX_Field(cat,entry,path,owner);
+    bool success=libNtve_gf_CatalogFieldValueModifyBasedOnDefaultValue(cat,entry,path,owner,value,operation);
+    if (success) { UMSX_Changed(cat,entry,path,owner,before); }
+    return success;
+}
+bool UMSX_libNtve_gf_CatalogReferenceSetAsReal(string entry,int owner,fixed value) {
+    string before=UMSX_Field(-1,entry,"",owner);
+    bool success=libNtve_gf_CatalogReferenceSetAsReal(entry,owner,value);
+    if (success) { UMSX_Changed(-1,entry,"",owner,before); }
+    return success;
+}
+bool UMSX_libNtve_gf_CatalogReferenceModifyBasedOnDefaultValue(string entry,int owner,fixed value,int operation) {
+    string before=UMSX_Field(-1,entry,"",owner);
+    bool success=libNtve_gf_CatalogReferenceModifyBasedOnDefaultValue(entry,owner,value,operation);
+    if (success) { UMSX_Changed(-1,entry,"",owner,before); }
+    return success;
+}
+
 // Read back the live value at checkpoint time, including a return to zero.
 void UMSX_SaveFields() {
     int i=0;
     string k;
+    string slot;
+    int cat;
+    int owner;
+    string entry;
+    string path;
     UMS_SaveInt("XC",uxFields);
     while (i<uxFields) {
         k="XC"+IntToString(i);
-        UMS_SaveInt(k+"C",uxCatalog[i]);
-        UMS_SaveInt(k+"P",uxOwner[i]);
-        UMS_SaveString(k+"E",uxEntry[i]);
-        UMS_SaveString(k+"F",uxPath[i]);
-        UMS_SaveString(k+"V",UMSX_Field(uxCatalog[i],uxEntry[i],uxPath[i],uxOwner[i]));
+        slot="UMS.XC.row."+IntToString(i)+".";
+        cat=DataTableGetInt(true,slot+"C");
+        owner=DataTableGetInt(true,slot+"P");
+        entry=DataTableGetString(true,slot+"E");
+        path=DataTableGetString(true,slot+"F");
+        if (entry=="" || !DataTableValueExists(true,slot+"B") || DataTableGetInt(true,UMSX_FieldKey(cat,entry,path,owner))!=i+1) {
+            DataTableSetString(true,"UMS.Block","Missing catalog journal row "+k);
+            return;
+        }
+        UMS_SaveInt(k+"C",cat);
+        UMS_SaveInt(k+"P",owner);
+        UMS_SaveString(k+"E",entry);
+        UMS_SaveString(k+"F",path);
+        UMS_SaveString(k+"V",UMSX_Field(cat,entry,path,owner));
         i+=1;
     }
 }
@@ -268,10 +307,26 @@ void UMSX_LoadFields() {
     string entry;
     string path;
     string value;
-    if (n<0 || n>1024) { uxSkipped+=1; return; }
     while (i>=0) {
-        if (uxCatalog[i]<0) { CatalogReferenceSet(uxEntry[i],uxOwner[i],uxOriginal[i]); }
-        else { CatalogFieldValueSet(uxCatalog[i],uxEntry[i],uxPath[i],uxOwner[i],uxOriginal[i]); }
+        k="UMS.XC.row."+IntToString(i)+".";
+        cat=DataTableGetInt(true,k+"C");
+        owner=DataTableGetInt(true,k+"P");
+        entry=DataTableGetString(true,k+"E");
+        path=DataTableGetString(true,k+"F");
+        value=DataTableGetString(true,k+"B");
+        if (cat<0) { CatalogReferenceSet(entry,owner,value); }
+        else { CatalogFieldValueSet(cat,entry,path,owner,value); }
+        if (UMSX_Field(cat,entry,path,owner)!=value) {
+            DataTableSetString(true,"UMS.VerifyError","Catalog baseline mismatch P"+IntToString(owner)+" "+entry+" "+path);
+            return;
+        }
+        DataTableValueRemove(true,UMSX_FieldKey(cat,entry,path,owner));
+        DataTableValueRemove(true,k+"C");
+        DataTableValueRemove(true,k+"P");
+        DataTableValueRemove(true,k+"E");
+        DataTableValueRemove(true,k+"F");
+        DataTableValueRemove(true,k+"B");
+        uxFields=i;
         i-=1;
     }
     uxFields=0;
@@ -287,6 +342,9 @@ void UMSX_LoadFields() {
         if (cat<0) { UMSX_CatalogReferenceSet(entry,owner,value); }
         else { UMSX_CatalogFieldValueSet(cat,entry,path,owner,value); }
         if (UMSX_Field(cat,entry,path,owner)==value) { passed+=1; }
+        else {
+            DataTableSetString(true,"UMS.VerifyError","Catalog mismatch P"+IntToString(owner)+" "+entry+" "+path+" expected "+value+" got "+UMSX_Field(cat,entry,path,owner));
+        }
         i+=1;
     }
     DataTableSetString(true,"UMS.CatalogReport","Catalog verified  "+IntToString(passed)+" / "+IntToString(n)+"    Failed  "+IntToString(n-passed));
@@ -1681,7 +1739,6 @@ void UMSX_SaveCoverage() {
     UMSX_AudienceIO(true);
     UMS_SaveInt("XUnknown",uxUnknown);
     uxUnknown=0;
-    UMSX_SaveFields();
     UMSX_MusicIO(true);
     UMSX_SceneIO(true);
     UMSX_CameraIO(true);
@@ -1689,7 +1746,6 @@ void UMSX_SaveCoverage() {
 // Publish diagnostics after the bank reader has mapped the saved roster.
 void UMSX_LoadCoverage() {
     UMSX_AudienceIO(false);
-    UMSX_LoadFields();
     UMSX_MusicIO(false);
     UMSX_SceneIO(false);
     UMSX_CameraIO(false);

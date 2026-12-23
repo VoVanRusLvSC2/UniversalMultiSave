@@ -88,6 +88,7 @@ bool ums_valid(bool verifyChecksum) {
     int behaviors;
     string orders;
     int permissions=ums_int("IXTCount");
+    int fields=ums_int("IXC");
     int placed=0;
     int slot;
     int cargo;
@@ -101,6 +102,23 @@ bool ums_valid(bool verifyChecksum) {
     if (permissions<0 || permissions>UMSX_TotalKeyCount(ums_src,ums_sec)/2 || ums_get("IXTCount")!=ums_num(permissions)) {
         if (ums_saving) { ums_error="Invalid technology count"; }
         return false;
+    }
+    // Older maps without an expanded adapter have no XC section.
+    if (fields<0 || fields>UMSX_TotalKeyCount(ums_src,ums_sec)/5 ||
+        (UMSX_BankKeyExists(ums_src,ums_sec,"IXC") && ums_get("IXC")!=ums_num(fields))) {
+        if (ums_saving) { ums_error="Invalid catalog count"; }
+        return false;
+    }
+    while (fields>0) {
+        fields-=1;
+        s="XC"+ums_num(fields);
+        if (ums_get("I"+s+"C")!=ums_num(ums_int("I"+s+"C")) || ums_int("I"+s+"C")< -1 ||
+            ums_get("I"+s+"P")!=ums_num(ums_int("I"+s+"P")) || ums_int("I"+s+"P")>=c_maxPlayers ||
+            ums_get("S"+s+"E")=="" || !UMSX_BankKeyExists(ums_src,ums_sec,"S"+s+"F") ||
+            !UMSX_BankKeyExists(ums_src,ums_sec,"S"+s+"V")) {
+            if (ums_saving) { ums_error="Invalid catalog field "+s; }
+            return false;
+        }
     }
     // A deployed child is identified by its host and order, never by a
     // standalone spawn. Validate both indices before replacing the old world.
@@ -490,6 +508,7 @@ bool ums_capture(int stage,string title,string description) {
     // The automatic adapter is safe for the volatile backup too.
     if (!ums_backup) { ums_profile(8,"Capturing script variables"); }
     ums_fire(16);
+    UMSX_SaveFields();
     if (!ums_backup) { ums_profile(8,"Capturing world state"); }
     if (ums_writeFailed) { ums_unindex(); return false; }
     ums_error=DataTableGetString(true,"UMS.Block");

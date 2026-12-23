@@ -187,7 +187,7 @@ const noop=()=>{};
 const stubs=[
     "DataTableSetString","UMSX_BeginParts","ums_captureFlights","ums_step","ums_profile",
     "ums_table","ums_fieldsIO","ums_triggerIO","ums_sequenceIO","ums_directIO","ums_logIO",
-    "ums_view","ums_fogIO","ums_players","UMSX_TechIO","ums_extra","ums_maskHud"
+    "ums_view","ums_fogIO","ums_players","UMSX_SaveFields","UMSX_TechIO","ums_extra","ums_maskHud"
 ];
 for(const name of stubs)ctx[name]=noop;
 Object.assign(ctx,{

@@ -69,7 +69,10 @@ CATEGORIES = {
         UnitAbilityChangeCardId UnitAbilityChangeLink UnitLootDropPoint UnitLootDropUnit
         BehaviorAddToSharedTrackedUnitList UnitSetOwner UnitSetPosition UnitSetPropertyFixed
         UnitSetPropertyInt PlayerSetAlliance CatalogFieldValueSet CatalogFieldValueModify
-        CatalogReferenceSet CatalogReferenceModify DialogControlSetPropertyAsFixed
+        CatalogReferenceSet CatalogReferenceModify
+        libNtve_gf_CatalogFieldValueSetAsReal libNtve_gf_CatalogFieldValueModifyBasedOnDefaultValue
+        libNtve_gf_CatalogReferenceSetAsReal libNtve_gf_CatalogReferenceModifyBasedOnDefaultValue
+        DialogControlSetPropertyAsFixed
         DialogControlSetPropertyAsColor DialogControlSetPropertyAsInt""",
     "Order": """UnitGroupIssueOrder UnitIssueOrder libLbty_gf_OrderWorkerstoGatherNearbyResources""",
     "VisualTransition": """CameraApplyInfo SoundPlayAtPoint SoundPlayForPlayer UIDisplayMessage

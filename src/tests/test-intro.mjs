@@ -13,6 +13,20 @@ const env={ums_bound:0,ums_src:record,ums_sec:'work',ums_map:'Intro',ums_version
  UMSX_TotalKeyCount:()=>Object.keys(record).length,UMSX_BankKeyExists:(b,s,k)=>k in b,ums_sum:()=>42};
 vm.runInNewContext(check,env);
 assert.equal(env.ums_valid(true),true);
+Object.assign(record,{IXC:'1',IXC0C:'-1',IXC0P:'1',SXC0E:'Unit,Marine,LifeMax',SXC0F:'',SXC0V:'0'});
+assert.equal(env.ums_valid(true),true);
+for(const key of ['IXC0C','IXC0P','SXC0E','SXC0F','SXC0V']){
+ const value=record[key];
+ delete record[key];
+ assert.equal(env.ums_valid(true),false);
+ record[key]=value;
+}
+for(const bad of ['-1','1x','9999999']){
+ record.IXC=bad;
+ assert.equal(env.ums_valid(true),false);
+}
+for(const k of Object.keys(record)) if(k.startsWith('IXC')||k.startsWith('SXC'))delete record[k];
+console.log('PASS catalog records distinguish empty fields and zero from missing keys before restore');
 for (const count of ['', 'NaN', '-1', '1', '2147483647']) {
  record.IXTCount=count;
  assert.equal(env.ums_valid(true),false);

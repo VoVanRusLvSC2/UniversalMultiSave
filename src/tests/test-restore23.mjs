@@ -358,13 +358,80 @@ Object.assign(api,{uxCatalog:[],uxOwner:[],uxEntry:[],uxPath:[],uxOriginal:[],ux
  CatalogReferenceGet:(k,p)=>catalog[p],CatalogReferenceSet:(k,p,v)=>{catalog[p]=v;return true},
  CatalogReferenceModify:(k,p,v,op)=>{catalog[p]=String(+catalog[p]+Number(v));return true}
 });
-load('Tracked','UMSX_Field','UMSX_Changed','UMSX_CatalogReferenceSet','UMSX_CatalogReferenceModify','UMSX_SaveFields','UMSX_LoadFields');
+Object.assign(api,{StringLength:s=>s.length,DataTableSetInt:(_,k,v)=>registry[k]=v,
+ DataTableGetInt:(_,k)=>registry[k]??0,DataTableGetString:(_,k)=>registry[k]??'',
+ DataTableValueRemove:(_,k)=>delete registry[k]});
+load('Tracked','UMSX_FieldKey','UMSX_Field','UMSX_Changed','UMSX_CatalogReferenceSet','UMSX_CatalogReferenceModify','UMSX_SaveFields','UMSX_LoadFields');
 api.UMSX_CatalogReferenceModify('damage',1,5,0);
 api.UMSX_CatalogReferenceModify('damage',1,7,0);
 api.UMSX_SaveFields();
 api.UMSX_CatalogReferenceSet('damage',2,'0');
 for(let i=0;i<20;i++){api.UMSX_LoadFields();assert.deepEqual(catalog,{1:'22',2:'35'});assert.equal(api.uxFields,1)}
 console.log('PASS catalog baseline rewind and 20 absolute restores without stacking');
+{
+ const originals = {...api};
+ const field = ['0','4.25','5.75'];
+ const real = 'libNtve_gf_Catalog';
+ const names = ['FieldValueSetAsReal','FieldValueModifyBasedOnDefaultValue',
+                'ReferenceSetAsReal','ReferenceModifyBasedOnDefaultValue'];
+ Object.assign(api,{
+  CatalogFieldValueGet:(c,e,k,p)=>field[p],
+  CatalogFieldValueSet:(c,e,k,p,v)=>{field[p]=v;return true},
+  [real+names[0]]:(c,e,k,p,v)=>e!=='invalid' && api.CatalogFieldValueSet(c,e,k,p,String(v)),
+  [real+names[1]]:(c,e,k,p,v,op)=>op===3 && api.CatalogFieldValueSet(c,e,k,p,String(3*v)),
+  [real+names[2]]:(e,p,v)=>api.CatalogReferenceSet(e,p,String(v)),
+  [real+names[3]]:(e,p,v,op)=>op===2 && api.CatalogReferenceSet(e,p,String(5-v))
+ });
+ const adapters=names.map(n=>'UMSX_'+real+n);
+ load('Tracked','UMSX_CatalogFieldValueSet',...adapters);
+ const [set,modify,ref,adjust]=adapters.map(n=>api[n]);
+ const args=[3,'effect','ArmorReduction'];
+ assert.equal(set(3,'invalid','ArmorReduction',1,27),false);
+ assert.equal(api.uxFields,1);
+ assert.equal(set(...args,1,1.25),true);
+ assert.equal(adjust('damage',1,.75,2),true);
+ api.UMSX_SaveFields();
+ for(let i=0;i<100;i++){
+   assert.equal(modify(...args,2,2.25,3),true);
+   assert.equal(field[2],'6.75');
+   assert.equal(ref('damage',1,0),true);
+   assert.equal(set(...args,1,0),true);
+   api.UMSX_LoadFields();
+   assert.deepEqual(field,['0','1.25','5.75']);
+   assert.deepEqual(catalog,{1:'4.25',2:'35'});
+   assert.equal(api.uxFields,2);
+ }
+ const saved={...store};
+ const values=new Map();
+ api.CatalogFieldValueGet=(cat,id,path,p)=>values.get(JSON.stringify([cat,id,path,p]))??'0';
+ api.CatalogFieldValueSet=(cat,id,path,p,v)=>{values.set(JSON.stringify([cat,id,path,p]),v);return true};
+ // Existing two fields have independent baselines. Extend the journal far past 1024.
+ api.CatalogFieldValueSet(...args,1,'1.25');
+ for(let i=0;i<2048;i++) set(1,'id'+i,'Cost[0]',2,i+.25);
+ set(1,'AB','C',2,5);
+ set(1,'A','BC',2,9);
+ assert.equal(api.uxFields,2052);
+ api.UMSX_SaveFields();
+ assert.equal(store.XC,2052);
+ assert.equal(store.XC2051V,'9');
+ for(let i=0;i<2048;i++) set(1,'id'+i,'Cost[0]',2,0);
+ api.UMSX_LoadFields();
+ for(let i=0;i<2048;i++) assert.equal(api.CatalogFieldValueGet(1,'id'+i,'Cost[0]',2),String(i+.25));
+ assert.equal(api.CatalogFieldValueGet(1,'AB','C',2),'5');
+ assert.equal(api.CatalogFieldValueGet(1,'A','BC',2),'9');
+ Object.assign(store,saved);
+ api.UMSX_LoadFields();
+ assert.equal(api.uxFields,2);
+ assert.equal(api.CatalogFieldValueGet(1,'AB','C',2),'0');
+ assert.equal(Object.keys(registry).filter(k=>k.startsWith('UMS.XC.')).length,12);
+ console.log('PASS 2052 catalog fields, composite identities and rollback to a smaller journal');
+ api.CatalogFieldValueSet=()=>false;
+ api.UMSX_LoadFields();
+ assert.match(registry['UMS.VerifyError'],/baseline mismatch P1 effect ArmorReduction/);
+ registry['UMS.VerifyError']='';
+ Object.assign(api,originals);
+ console.log('PASS four NativeLib catalog writers, rejected writes, player isolation, 100 rollbacks and failed baseline');
+}
 
 const ops=[];
 const q={...api,CatalogEntryScope:(_,id)=>id.endsWith('Harvest')?'CAbilHarvest':'CAbilEffectInstant',

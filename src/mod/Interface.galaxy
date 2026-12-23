@@ -504,6 +504,8 @@ bool ums_rebuild() {
     DataTableSetString(true,"UMS.VerifyError","");
     ums_players(false);
     UMSX_TechIO(false);
+    // Constructors and orders must see the checkpoint catalog, even on recovery.
+    UMSX_LoadFields();
     ums_shareSeats();
     ums_size=0;
     ums_panelsApplied=0;

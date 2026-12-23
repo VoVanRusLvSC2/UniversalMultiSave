@@ -1,0 +1,94 @@
+"""Inventory catalog classes and upgrade field targets in SC2 dependencies and maps.
+
+Data definitions are immutable inputs to a game. Presence in a catalog does
+not prove that an in-flight effect, queue or script mutation can be restored.
+"""
+import argparse
+from collections import Counter, defaultdict
+import json
+from pathlib import Path
+import xml.etree.ElementTree as ET
+
+
+def documents(root):
+    if root.is_file():
+        import mpyq
+        archive = mpyq.MPQArchive(str(root))
+        if not archive.files:
+            raise ValueError(f"{root.name} has no readable component list")
+        for raw in archive.files:
+            name = raw.decode("utf8") if isinstance(raw, bytes) else raw
+            if name.lower().endswith(".xml"):
+                yield name, lambda raw=raw: archive.read_file(raw)
+    else:
+        for path in root.rglob("*"):
+            if path.is_file() and path.suffix.lower() == ".xml":
+                yield path.relative_to(root).as_posix(), path.read_bytes
+
+
+def inventory(root):
+    classes = defaultdict(Counter)
+    fields = defaultdict(set)
+    targets = Counter()
+    files = 0
+    errors = []
+    for name, read in documents(root):
+        path = Path(name.replace("\\", "/").lower())
+        if "gamedata" not in path.parts and not path.name.endswith("data.xml"):
+            continue
+        try:
+            doc = ET.fromstring(read())
+        except (ET.ParseError, OSError, TypeError, ValueError) as error:
+            errors.append([name, str(error)])
+            continue
+        if doc.tag != "Catalog":
+            continue
+        files += 1
+        kind = path.stem.removesuffix("data")
+        for entry in doc:
+            classes[kind][entry.tag] += 1
+            fields[entry.tag].update(field.tag for field in entry)
+            if entry.tag == "CUpgrade":
+                for change in entry.iter("EffectArray"):
+                    ref = change.get("Reference") or change.findtext("Reference")
+                    if not ref:
+                        ref = change.find("Reference")
+                        ref = ref.get("value") if ref is not None else None
+                    if ref:
+                        parts = ref.split(",", 2)
+                        if len(parts) == 3:
+                            targets[parts[0]+"."+parts[2].split("[")[0].split(".")[0]] += 1
+                        else:
+                            targets["Unresolved"] += 1
+                    elif "removed" not in change.attrib:
+                        targets["NoExplicitReference"] += 1
+    return dict(catalogFiles=files, classes=classes, errors=errors,
+                catalogTypes=sum(key.startswith("C") for key in fields),
+                structureTypes=sum(key.startswith("S") for key in fields),
+                otherTags=sorted(key for key in fields if not key.startswith(("C","S"))),
+                fields={k:sorted(v) for k,v in fields.items()}, upgradeTargets=targets)
+
+
+def compare(base, maps):
+    known = {k for k in base["fields"] if k.startswith("C")}
+    observed = {k for row in maps.values() for k in row["fields"] if k.startswith("C")}
+    return dict(installed=base, maps=maps, installedClasses=len(known),
+                mapClasses=len(observed), mapOnlyClasses=sorted(observed-known),
+                errorCount=sum(len(row["errors"]) for row in [base,*maps.values()]))
+
+
+if __name__ == "__main__":
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("installed", type=Path)
+    cli.add_argument("maps", type=Path, nargs="+")
+    cli.add_argument("--out", type=Path, required=True)
+    args = cli.parse_args()
+    if len(set(p.name.casefold() for p in args.maps)) != len(args.maps):
+        cli.error("Use unique map names")
+    report = compare(inventory(args.installed), {p.name:inventory(p) for p in args.maps})
+    args.out.write_text(json.dumps(report, indent=2, sort_keys=True), "utf8")
+    print({k:v for k,v in report.items() if k not in ("installed","maps")})
+    if not report["installedClasses"] or report["errorCount"] or any(
+        not row["catalogFiles"] for row in report["maps"].values()
+    ):
+        raise SystemExit("Incomplete catalog evidence. Check missing or invalid sources.")
