@@ -99,6 +99,9 @@ def generate(
         frames.update(scripts.stock_members)
     stock = set(frames)
     windows = window_templates(source) if expanded else {}
+    from .frontend.recovery_ast import private_countdowns
+    direct_windows = private_countdowns(source) if expanded else {}
+    private_timers = {args[0] for args in direct_windows.values()}
     builders, children = dialog_projection(source) if expanded else ({}, {})
     if expanded:
         for path, recipe in image_builders(source).items():
@@ -372,6 +375,8 @@ def generate(
             reason = (
                 "Observed start, clock and period. Unobserved timers retain pause only."
             )
+        if path in direct_windows:
+            reason = "AST guarded window, timer binding, existence and per-player visibility"
         if t == "TimerWindow" and windows.get(shape(path)):
             reason = "Generated builder and per-player visibility"
         if t == "Dialog" and path in builders:
@@ -777,6 +782,15 @@ def generate(
                         )
                 elif t == "timer":
                     stmt = f"UMSX_Timer(k,{v},false);"
+                    if path in private_timers:
+                        stmt = f"if ({v}==null && UMS_LoadInt(k)==1) {{ {v}=TimerCreate(); }} " + stmt
+                elif t == "TimerWindow" and path in direct_windows:
+                    owner = direct_windows[path][0]
+                    params = ",".join(direct_windows[path])
+                    stmt = (f'if (UMS_LoadBool(k+"Live")) {{ '
+                            f'if ({v}<=0 && {owner}!=null) {{ {v}=TimerWindowCreate({params}); }} '
+                            f'else if ({v}>0 && {owner}!=null) {{ TimerWindowSetTimer({v},{owner}); }} '
+                            f'}} else if ({v}>0) {{ TimerWindowDestroy({v}); {v}=0; }}')
                 elif t == "Dialog" and path in builders:
                     index = "i0" if "[i0]" in path else ""
                     stmt = f'if (UMS_LoadBool(k+"Live") && {v}<=0) {{ UMSX_UI{key}({index}); }}'

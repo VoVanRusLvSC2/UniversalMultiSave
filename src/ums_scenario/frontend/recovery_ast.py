@@ -292,3 +292,10 @@ def owned_objectives(source):
         return set()
     vm, _ = _worker_parser()
     return set(json.loads(vm.get("umsOwnedObjectives")(_parser_input(source))))
+
+
+def private_countdowns(source):
+    if "TimerWindowCreate" not in source:
+        return {}
+    vm, _ = _worker_parser()
+    return dict(json.loads(vm.get("umsPrivateCountdown")(_parser_input(source))))

@@ -799,3 +799,63 @@ function umsOwnedObjectives(source) {
     }
     return JSON.stringify([...created].filter(key=>!unsafe.has(key)).map(key=>key+"[]".repeat(candidates.get(key))));
 }
+
+// A privately owned timer and window can be recreated as a pair when both
+// handles are guarded, global, and have no observers outside these operations.
+function umsPrivateCountdown(source) {
+    const file=umsAnalysisFile("clock.galaxy",source);
+    if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return "[]";
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const spell=n=>n?source.slice(n.pos,n.end).trim():"";
+    const timers=new Set(), windows=new Set(), local=new Set(), unsafe=new Set();
+    const pairs=new Map(), initialized=new Set();
+    for (const n of file.statements) {
+        if (tag(n)==="FunctionDeclaration" && n.body) local.add(spell(n.name));
+        if (tag(n)!=="VariableDeclaration" || n.initializer) continue;
+        if (spell(n.type)==="timer") timers.add(spell(n.name));
+        if (spell(n.type)==="int") windows.add(spell(n.name));
+    }
+    function guard(cond,key,empty) {
+        if (tag(cond)==="ParenthesizedExpression") return guard(cond.expression,key,empty);
+        if (tag(cond)!=="BinaryExpression") return false;
+        if (spell(cond.operatorToken)==="&&") return guard(cond.right,key,empty);
+        return spell(cond.operatorToken)==="==" && spell(cond.left)===key && spell(cond.right)===empty;
+    }
+    const safe=new Set(["TimerStart","TimerGetRemaining","TimerPause","TimerGetDuration","TimerIsPaused"]);
+    const stack=[file];
+    while (stack.length) {
+        const node=stack.pop();
+        sdk_utils.forEachChild(node,c=>{stack.push(c);});
+        if (tag(node)==="CallExpression" && ["TimerWindowLastCreated","TimerWindowDestroyAll"]
+                .includes(spell(node.expression))) return "[]";
+        if (tag(node)!=="Identifier") continue;
+        const key=spell(node), p=node.parent;
+        if (!timers.has(key) && !windows.has(key)) continue;
+        if (tag(p)==="VariableDeclaration" && p.name===node && p.parent===file) continue;
+        const timer=timers.has(key), empty=timer?"null":"0";
+        if (timer && tag(p)==="CallExpression" && p.arguments[0]===node &&
+             !local.has(spell(p.expression)) && (safe.has(spell(p.expression)) ||
+             spell(p.expression)==="TimerWindowCreate")) continue;
+        if (tag(p)==="BinaryExpression" && p.left===node) {
+            if (spell(p.operatorToken)==="==" && spell(p.right)===empty) continue;
+            const rhs=p.right, stmt=p.parent, block=stmt.parent, parent=block?.parent;
+            if (spell(p.operatorToken)==="=" && tag(rhs)==="CallExpression" && !local.has(spell(rhs.expression))
+                    && tag(stmt)==="ExpressionStatement" && tag(block)==="Block" && block.statements[0]===stmt
+                    && tag(parent)==="IfStatement" && parent.thenStatement===block && guard(parent.expression,key,empty)) {
+                if (timer && spell(rhs.expression)==="TimerCreate" && !rhs.arguments.length) {
+                    initialized.add(key);
+                    continue;
+                }
+                const args=rhs.arguments.map(spell);
+                if (!timer && !pairs.has(key) && spell(rhs.expression)==="TimerWindowCreate" &&
+                    args.length===4 && timers.has(args[0]) && args[1]==="null" &&
+                    args.slice(2).every(s=>["true","false"].includes(s))) {
+                    pairs.set(key,args);
+                    continue;
+                }
+            }
+        }
+        unsafe.add(key);
+    }
+    return JSON.stringify([...pairs].filter(([key,[t]])=>!unsafe.has(key) && initialized.has(t) && !unsafe.has(t)));
+}
