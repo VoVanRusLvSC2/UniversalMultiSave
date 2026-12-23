@@ -1,9 +1,38 @@
+// A zero mask is reserved for old snapshots. The presence bit keeps
+// disabled and hidden defaults distinct from missing observations.
+void UMSL47_DialogFlags(string key,int id,bool save) {
+    int flags=1;
+    bool enabled;
+    bool background;
+    if (save) {
+        if (DialogIsEnabled(id)) { flags+=2; }
+        if (DialogIsImageVisible(id)) { flags+=4; }
+        UMS_SaveInt(key+"UID47",flags);
+        return;
+    }
+    flags=UMS_LoadInt(key+"UID47");
+    if (flags==0) { return; }
+    if (flags<1 || flags>7 || (flags & 1)==0) {
+        DataTableSetString(true,"UMS.FieldReport","Invalid dialog flags "+key);
+        return;
+    }
+    enabled=(flags & 2)!=0;
+    background=(flags & 4)!=0;
+    if (DialogIsEnabled(id)!=enabled) { DialogSetEnabled(id,enabled); }
+    if (DialogIsImageVisible(id)!=background) { DialogSetImageVisible(id,background); }
+    if (DialogIsEnabled(id)!=enabled) {
+        DataTableSetString(true,"UMS.FieldReport","Dialog enabled mismatch "+key);
+    }
+    else if (DialogIsImageVisible(id)!=background) {
+        DataTableSetString(true,"UMS.FieldReport","Dialog background mismatch "+key);
+    }
+}
+
 // Do not put these IDs in the long-lived GUI registry. A late dialog
 // destruction can invalidate a whole subtree between two checkpoints.
-void UMSL_Widget(string key,int id,int parent,bool control,bool save) {
+void UMSL_LiveWidget(string key,int id,bool live,bool control,bool save) {
     int p=1;
     int q;
-    bool live=id>0 && parent>0 && !DataTableValueExists(true,"UMS.ui.retired."+IntToString(parent));
     if (save) { UMS_SaveBool(key+"UILive",live); }
     else if (!UMS_LoadBool(key+"UILive")) { return; }
     if (!live) {
@@ -14,6 +43,7 @@ void UMSL_Widget(string key,int id,int parent,bool control,bool save) {
         UMSX_Control(key,id,save);
         return;
     }
+    UMSL47_DialogFlags(key,id,save);
     while (p<c_maxPlayers) {
         q=p;
         if (!save) { q=UMS_GetMappedPlayer(p); }
@@ -23,4 +53,9 @@ void UMSL_Widget(string key,int id,int parent,bool control,bool save) {
         }
         p+=1;
     }
+}
+
+void UMSL_Widget(string key,int id,int parent,bool control,bool save) {
+    bool live=id>0 && parent>0 && !DataTableValueExists(true,"UMS.ui.retired."+IntToString(parent));
+    UMSL_LiveWidget(key,id,live,control,save);
 }

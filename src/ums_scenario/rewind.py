@@ -1,6 +1,7 @@
 """Plan the handover between old mission threads and restored handlers."""
 
 import hashlib
+import json
 import re
 import xml.etree.ElementTree as ET
 
@@ -9,17 +10,22 @@ from .source import clean
 
 def rewind_handlers(code, adapter, lifecycle):
     """Stop only map-owned instances after backup. Reconnect placed-unit listeners on replacement."""
-    source = clean(code)
+    from .frontend.recovery_ast import _parser_input, _worker_parser, _vm
+    # Large generated scripts can exceed the shared query heap. Keep their AST
+    # isolated so neither its nodes nor its higher limit persist into another map.
+    if max(len(code),len(adapter)) >= 4 * 1024 * 1024:
+        vm = _vm(full=True)
+        vm.set_memory_limit(768 * 1024 * 1024)
+    else:
+        vm, _ = _worker_parser()
+    facts=vm.get("umsRewindFacts")
+    _, destroyed, placed, listeners=json.loads(facts(_parser_input(code)))
+    registered, _, _, _=json.loads(facts(_parser_input(adapter)))
     hooks = []
     install = []
     report = []
-    registered = set(re.findall(r"\bUMS_RegisterTrigger\(\w+,(gt_\w+)\)", adapter))
-    targets = sorted(
-        t
-        for t in registered
-        if not t.lower().startswith("gt_ums")
-        and not re.search(r"\bTriggerDestroy\(\s*" + t + r"\s*\)", source)
-    )
+    targets = sorted(t for t in set(registered).difference(destroyed)
+                     if not t.lower().startswith("gt_ums"))
     if targets:
         hooks += [
             "// Called only after approval and emergency capture. Saving never kills live work.",
@@ -32,22 +38,15 @@ def rewind_handlers(code, adapter, lifecycle):
         hooks += ["}"]
         lifecycle.before_load.append("UMSR_Stop();")
         report.append(f"StopOnLoad\t{len(targets)}\tMap-owned handlers after emergency capture")
-    ids = sorted(set(re.findall(r"\b(?:UnitFromId|UMS_Placed)\((\d+)\)", source)), key=int)
+    ids = sorted(placed, key=int)
     for i in range(0, len(ids), 40):
         install.append('    UMS_BindBatch("' + " ".join(ids[i : i + 40]) + '");')
     if ids:
         report.append(f"PlacedUnits\t{len(ids)}\tStable editor IDs")
-    events = sorted(
-        set(
-            re.findall(
-                r"(?m)^\s*TriggerAddEvent(UnitDied|UnitAttacked2)\((gt_\w+),\s*UnitRefFromUnit\(UnitFromId\((\d+)\)\)(,\s*null)?\);",
-                source,
-            )
-        )
-    )
+    events = sorted(set(map(tuple,listeners)))
     rebind = []
     for kind, target, uid, tail in events:
-        if target not in registered:
+        if target not in targets:
             continue
         name = "umsrLast" + str(len(rebind) // 5)
         hooks.append(f"unit {name};")
@@ -163,10 +162,36 @@ def _angle_marker(line):
     return model, duration
 
 
+def persistent_arrays(source, *, scalar=False):
+    if "libNtve_gf_CreatePingFacingAngle" not in source:
+        return {}
+    import json
+    from .frontend.recovery_ast import _parser_input, _worker_parser
+    vm,_=_worker_parser()
+    result=vm.get("umsPingArrays")(_parser_input(source),scalar)
+    recipes={}
+    for name,(model,duration) in json.loads(result or "[]"):
+        if scalar:
+            key="Marker"+hashlib.sha256(name.encode()).hexdigest()[:16]
+            recipes[name]=(f'PingCreate(PlayerGroupAll(),{model},UMS_LoadPoint("{key}"),'
+                           f'UMS_LoadColor("{key}"),{duration});',None)
+            continue
+        dims=re.findall(r"\bint\[(\d+)\]\s+"+name+r"\s*;",clean(source))
+        if len(dims)!=1 or not 1<=int(dims[0])<=64:
+            continue
+        for i in range(int(dims[0])):
+            field=f"{name}[{i}]"
+            key="Marker"+hashlib.sha256(field.encode()).hexdigest()[:16]
+            recipes[field]=(f'PingCreate(PlayerGroupAll(),{model},UMS_LoadPoint("{key}"),'
+                            f'UMS_LoadColor("{key}"),{duration});',None)
+    return recipes
+
+
 def objective_pings(source, lifecycle):
     """Recreate only persistent markers with an unambiguous factory and a named destination."""
     lines = source.splitlines()
-    markers = {}
+    markers = persistent_arrays(source,scalar=True)
+    declared = set(re.findall(r"\bint\s+(\w+)\b",clean(source))) if "libNtve_gf_CreatePingFacingAngle" in source else set()
     for i, line in enumerate(lines[:-1]):
         call = line.strip()
         fixed = re.fullmatch(
@@ -186,6 +211,8 @@ def objective_pings(source, lifecycle):
         if not match:
             continue
         field = match[1]
+        if angle and field in declared:
+            continue
         if field in markers:
             markers[field] = None
             continue
@@ -198,6 +225,15 @@ def objective_pings(source, lifecycle):
             call.replace("UnitFromId(", "UMS_Placed("),
             campaign[1] if campaign else None,
         )
+    if "libVCMI_gf_CreateObjectivePing" in source:
+        import json
+        from .frontend.recovery_ast import _parser_input, _worker_parser
+        vm,_=_worker_parser()
+        pairs=vm.get("umsCampaignPings")(_parser_input(source))
+        for field, mode in json.loads(pairs or "[]"):
+            key="Marker"+hashlib.sha256(field.encode()).hexdigest()[:16]
+            markers.setdefault(field,(f'libVCMI_gf_CreateObjectivePing({mode},UMS_LoadPoint("{key}"),UMS_LoadText("{key}"));',None))
+    markers.update(persistent_arrays(source))
     if "PingDestroyAll(" in clean(source):
         return "", []
     save = []
@@ -240,3 +276,34 @@ def objective_pings(source, lifecycle):
             "",
         ]
     ), keys
+
+
+def worker_ping_drops(source, markers):
+    """Retire a marker in its original array slot without evaluating its cursor twice."""
+    if not markers or "PingDestroy" not in source:
+        return source
+    from bisect import bisect_left
+    import json
+    from .frontend.recovery_ast import _parser_input, _worker_parser
+    from .templates import galaxy
+    arrays={name.split("[")[0] for name in markers if re.fullmatch(r"gv_\w+\[\d+\]",name)}
+    if not arrays:
+        return source
+    vm,_=_worker_parser()
+    drops=vm.get("umsPingDrops")(_parser_input(source))
+    if not drops:
+        return source
+    extra=[]
+    for i,c in enumerate(_parser_input(source)):
+        if ord(c)>65535:
+            extra.append(i+len(extra)+1)
+    used=set()
+    for start,end,array,left,right in sorted(json.loads(drops),reverse=True):
+        if array not in arrays:
+            continue
+        start,end,left,right=(i-bisect_left(extra,i) for i in (start,end,left,right))
+        if not source.startswith("PingDestroy",start) or source[end-1]!=")":
+            raise ValueError("Invalid marker release range")
+        source=source[:start]+f"UMSR47_Drop_{array}("+source[left:right]+")"+source[end:]
+        used.add(array)
+    return "".join(galaxy("PingDrop").replace("@array",a) for a in sorted(used))+source

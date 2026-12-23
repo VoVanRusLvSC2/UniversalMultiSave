@@ -65,6 +65,8 @@ def action_body(fn, unguarded=False, preamble=None, constants=None):
             if (
                 before_guard
                 and match[3]
+                and not (unguarded and match[1]=="actor" and
+                         re.fullmatch(r"UMSW47_CleanupOwner\(\w+\)",match[3]))
                 and not re.fullmatch(r"(?:[A-Za-z_]\w*|-?\d+(?:\.\d+)?)", match[3])
             ):
                 raise ValueError("side effects before the action guard")
@@ -122,7 +124,9 @@ def action_body(fn, unguarded=False, preamble=None, constants=None):
     return run, body, '\n    '.join(checks)
 
 
-def prototypes(bindings):
+def prototypes(bindings,dispatch=""):
+    if any(f"return UMSW_Enter{owner}(" in dispatch for owner,_ in bindings):
+        return "".join(f"bool UMSW_Enter{owner}(bool testConds,bool runActions);\n" for owner,_ in bindings)
     return "".join(f"bool UMSW_Run{owner}();\n" for owner, _ in bindings)
 
 
@@ -184,17 +188,24 @@ def bind_local_entries(
                     raise ValueError("handle must be declared before its callback")
             if direct[name] != 1:
                 raise ValueError("callback also has direct callers")
+            entry = None
             try:
                 run, body, checks = action_body(fn, private, constants=constants)
             except ValueError:
-                if private or (path, name) not in preambles:
+                if private:
                     raise
-                start, cond, guard, end = preambles[path,name]
-                text = files[path]
-                if start+1 != fn.body_start or not end <= fn.body_end:
-                    raise ValueError("callback AST span mismatch")
-                run, body, checks = action_body(fn, False, (
-                    text[fn.body_start:cond], text[cond:guard], text[end:fn.body_end]), constants)
+                if (path,name) in preambles:
+                    start, cond, guard, end = preambles[path,name]
+                    text = files[path]
+                    if start+1 != fn.body_start or not end <= fn.body_end:
+                        raise ValueError("callback AST span mismatch")
+                    run, body, checks = action_body(fn, False, (
+                        text[fn.body_start:cond], text[cond:guard], text[end:fn.body_end]), constants)
+                else:
+                    from .entry import guarded_entry, dispatch_entry
+                    body, entry = guarded_entry(fn)
+                    checks = entry[1]+"\n"+entry[2]
+                    run = entry[4]
             if any(wait_calls(checks)) or set(re.findall(r"\b(\w+)\s*\(", clean(checks))) & helpers.keys():
                 raise ValueError("condition itself can suspend")
             if set(re.findall(r"\b(\w+)\s*\(", clean(body))) & helpers.keys():
@@ -202,8 +213,12 @@ def bind_local_entries(
             pending = {}
             for owner, handle in enumerate(handles, first):
                 worker, count, fields = compile_worker(handle, body, owner, source, cinema)
+                if entry:
+                    worker = dispatch_entry(worker,owner,entry)
                 if len(worker.encode("utf8")) > 256 * 1024:
                     raise ValueError("callback worker exceeds 256 KiB")
+                if fields.get("actor"):
+                    reports.append(f"EstimatedActor\t{fields['actor']}\t{name} factory only, animation phase unavailable")
                 pending[owner] = (handle, worker, count, fields)
         except (ValueError, RecursionError) as exc:
             reports.append(f"CustomRisk\t{fn.line}\t{path.as_posix()} {name} ({exc})")
@@ -214,18 +229,20 @@ def bind_local_entries(
         bindings = list(enumerate(handles, first))
         result[name] = bindings
         dispatch = []
-        if checks:
-            dispatch.append(checks)
-        dispatch.append(f"if (!{run}) {{ return true; }}")
+        if not entry:
+            if checks:
+                dispatch.append(checks)
+            dispatch.append(f"if (!{run}) {{ return true; }}")
         for owner, handle in bindings:
-            call = f"return UMSW_Run{owner}();"
+            call = (f"return UMSW_Enter{owner}({entry[3]},{entry[4]});" if entry
+                    else f"return UMSW_Run{owner}();")
             if len(handles) > 1:
                 call = f"if (TriggerGetCurrent()=={handle}) {{ {call} }}"
             dispatch.append(call)
         if len(handles) > 1:
             dispatch.append("return false;")
         patches[path].extend([
-            (fn.start, fn.start, prototypes(bindings)),
+            (fn.start, fn.start, prototypes(bindings," ".join(dispatch))),
             (fn.body_start, fn.body_end, "\n    " + "\n    ".join(dispatch) + "\n"),
         ])
         reports.append(
@@ -303,7 +320,7 @@ def sync_callbacks(code, files, writable, mirrors, converted):
             if fn.name not in converted or fn.name not in targets:
                 continue
             original = targets[fn.name]
-            changes.append((original.start, original.start, prototypes(converted[fn.name])))
+            changes.append((original.start, original.start, prototypes(converted[fn.name],fn.body)))
             changes.append((original.body_start, original.body_end, fn.body))
     for start, end, patch in sorted(changes, reverse=True):
         code = code[:start] + patch + code[end:]

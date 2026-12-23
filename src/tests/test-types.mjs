@@ -24,9 +24,13 @@ const api={
   CameraInfoDefault:()=>({values:[]}),CameraInfoGetValue:(c,i)=>c.values[i],CameraInfoGetTarget:c=>c.target,
   CameraInfoSetValue:(c,i,x)=>c.values[i]=x,CameraInfoSetTarget:(c,p)=>c.target=p
 };
-for(const file of ['Core','Values']){
+const flags=['Alternate','Repeat','TargetSelf','Continuous','BuildOnSelf','AttackOnce','Queued','User'];
+flags.forEach((name,i)=>api['c_cmd'+name]=1<<i);
+api.OrderGetFlag=(o,mask)=>!!(o.flags & mask);
+api.OrderSetFlag=(o,mask,v)=>{o.flags=v?(o.flags|mask):(o.flags&~mask)};
+for(const file of ['Core','Values','Tracked']){
  const src=fs.readFileSync('mod/'+file+'.galaxy','utf8');
- for(const [,name,args,body] of src.matchAll(/^\w+ (UMS_(?:Save|Load)\w+)\(([^)]*)\) (\{[^\n]*\}|\{[^]*?^ ?\})/gm)){
+ for(const [,name,args,body] of src.matchAll(/^\w+ (UMS_(?:Save|Load)\w+|UMSX_OrderFlags|UMSX_OrderApply)\(([^)]*)\) (\{[^\n]*\}|\{[^]*?^ ?\})/gm)){
   vm.runInNewContext('function '+name+'('+args.replace(/\w+ (\w+)/g,'$1')+') '+body.replace(/^    (?:int|bool|string|unit|unitgroup|point|order|abilcmd|unitfilter|camerainfo) (\w+)(?=;| *=)/gm,'    let $1'),api);
  }
 }
@@ -37,7 +41,11 @@ for(const [kind,v] of Object.entries(values)){
  api['UMS_Save'+kind](kind,v);
  for(let i=0;i<20;i++)assert.deepEqual(api['UMS_Load'+kind](kind),v,kind);
 }
-api.UMS_SaveOrder('order',{type:2,cmd:values.Command,player:1,target:units[1]});
+for(let flags=0;flags<256;flags++){
+ api.UMS_SaveOrder('order',{type:2,cmd:values.Command,player:1,target:units[1],flags});
+ assert.equal(api.UMS_LoadOrder('order').flags??0,flags&63);
+}
+console.log("PASS stored orders retain semantic modifiers for all 256 masks, no synthetic user dispatch");
 units[1]={id:1,rebuilt:true};
 assert.equal(api.UMS_LoadOrder('order').target,units[1]);
 assert.equal(api.UMS_LoadOrder('order').player,2);
@@ -50,9 +58,19 @@ console.log('PASS typed values x20, RGBA, camera, filter, order remapping and un
 
 
 // Live handles keep their own identity. The checkpoint stores properties only.
+const bindings=new Map();
 const windows=[false,true,false], ping={}, region={}, marker={};
 Object.assign(api,{
+  IntToString:String,DataTableSetText:(_,k,v)=>bindings.set(k,v),DataTableGetText:(_,k)=>bindings.get(k),
+  DataTableSetInt:(_,k,v)=>bindings.set(k,v),DataTableGetInt:(_,k)=>bindings.get(k),
+  DataTableValueExists:(_,k)=>bindings.has(k),
+  TimerWindowCreate:()=>3,TimerWindowSetTitle:(_,v)=>api.title=v,TimerWindowShowBorder:(_,v)=>api.border=v,
   PlayerGroupSingle:p=>p,TimerWindowVisible:(_,p)=>windows[p],TimerWindowShow:(_,p,v)=>windows[p]=v,
+  Point:(x,y)=>[x,y,0,0],PointGetX:p=>p[0],PointGetY:p=>p[1],
+  RegionGetAttachUnit:r=>r.host??null,RegionGetCenter:r=>r.center,
+  UnitIsValid:u=>!!u,UnitIsAlive:u=>!u.dead,UnitGetPosition:u=>u.pos,
+  DataTableSetString:(_,k,v)=>bindings.set(k,v),
+  RegionAttachToUnit:(r,u,p)=>{r.host=u;if(u)r.center=[u.pos[0]+p[0],u.pos[1]+p[1]]},
   RegionGetOffset:r=>r.point,RegionSetOffset:(r,v)=>r.point=v,
   ums_mask:v=>v,ums_fromMask:v=>v,
   MarkerGetCastingPlayer:m=>m.player,MarkerGetCastingUnit:m=>m.unit,
@@ -66,9 +84,15 @@ for(const prop of ['Position','Color','Unit','PlayerGroup','Tooltip','Depth','Sc
  api[(prop==='Visible'?'PingIs':'PingGet')+prop]=()=>ping[prop];
  api['PingSet'+prop]=(_,v)=>ping[prop]=v;
 }
+const tracked=fs.readFileSync('mod/Tracked.galaxy','utf8');
+for(const [,name,args,body] of tracked.matchAll(/^\w+ (UMSX_(?:TimerWindow\w+|WindowBorder))\(([^)]*)\) (\{[^]*?^\})/gm)){
+ vm.runInNewContext('function '+name+'('+args.replace(/\w+ (\w+)/g,'$1')+') '+body.replace(/^    (?:int|string) /gm,'    let '),api);
+}
+api.UMSX_TimerWindowCreate(null,'Original',true,false);
+api.UMSX_TimerWindowShowBorder(3,false);
 const source=fs.readFileSync('mod/Values.galaxy','utf8');
 for(const [,name,args,body] of source.matchAll(/^void (UMS_\w+State)\(([^)]*)\) (\{[^]*?^\})/gm)){
- vm.runInNewContext('function '+name+'('+args.replace(/\w+ (\w+)/g,'$1')+') '+body.replace(/^    (?:int|unit) /gm,'    let '),api);
+ vm.runInNewContext('function '+name+'('+args.replace(/\w+ (\w+)/g,'$1')+') '+body.replace(/^    (?:int|string|unit|point) /gm,'    let '),api);
 }
 region.point=values.Point;
 Object.assign(ping,{Position:values.Point,Color:values.Color,Unit:units[2],PlayerGroup:2,Tooltip:'ping',Depth:1,Scale:2,Rotation:9,Visible:true});
@@ -80,10 +104,44 @@ const live=save=>{
  api.UMS_MarkerState('marker',marker,save);
 };
 live(true);
+api.UMSX_TimerWindowSetTitle(3,"Future");
+api.UMSX_TimerWindowShowBorder(3,true);
 windows[1]=false;ping.Visible=false;region.point=null;marker.Match.fill(false);marker.unit=null;
 live(false);
 assert.deepEqual(windows,[false,false,true]);
+assert.equal(api.title,'Original');
+assert.equal(api.border,false);
+api.UMSX_TimerWindowSetTitle(3,'');
+api.UMS_WindowState('empty',3,true);
+api.UMSX_TimerWindowSetTitle(3,'Changed');
+api.UMS_WindowState('empty',3,false);
+assert.equal(api.title,'');
 assert.deepEqual(region.point,values.Point);
 assert.equal(ping.Visible,true);
 assert.equal(marker.player,2);assert.equal(marker.unit,units[2]);assert.equal(marker.Match[2],true);
 console.log('PASS existing timer window, ping, region and marker');
+
+const attached={host:units[2],center:[81.5,114],point:[61.5,94,0,0]};
+units[2].pos=[80.5,112];
+api.UMS_RegionState('follow',attached,true);
+for(let i=0;i<100;i++){
+ units[2]={id:2,pos:[80.5+i,112]};
+ attached.host=null;
+ api.UMS_RegionState('follow',attached,false);
+ assert.equal(attached.host,units[2]);
+ assert.deepEqual(attached.center,[81.5+i,114]);
+ api.UMS_RegionState('region',attached,false);
+ assert.equal(attached.host,null);
+ assert.deepEqual(attached.point,values.Point);
+}
+assert.equal(bindings.has('UMS.VerifyError'),false);
+const replacement={id:99};
+attached.host=replacement;
+units[2]=null;
+api.UMS_RegionState('follow',attached,false);
+assert.equal(attached.host,replacement);
+assert.match(bindings.get('UMS.VerifyError'),/Missing restored region host/);
+attached.host={id:0};
+api.UMS_RegionState('unknown',attached,true);
+assert.match(bindings.get('UMS.Block'),/Missing region host/);
+console.log('PASS region host rebind and detach x100, local center, missing host diagnostics');

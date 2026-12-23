@@ -43,3 +43,25 @@ assert(bank.includes('ums_put("description",description)'));
 assert(bank.includes('UMS_SaveStageWithDescription(stage,title,"")'));
 console.log('PASS save/load, pre-paused daylight, full progress before fade and release, empty notes');
 
+
+// Exercise the real validation branch without writing to a bank.
+const validation=bank.split("void UMS_SaveStageWithDescription(")[1].split("    ums_busy=true;")[0]
+ .split("{").slice(1).join("{").replace(/^    (int|string) /gm,"    let ");
+const reasons=new Set();
+for (const state of [
+ {stage:0},{open:false},{ums_broken:true},{ums_allowed:false},
+ {ums_pending:true},{ums_visible:true},{ums_busy:true},
+ {ums_busy:true,ums_loading:true},{ums_busy:true,ums_saving:true},{ums_lead:0},{}
+]) {
+ let error="",ready=false;
+ const env={stage:1,ums_broken:false,ums_allowed:true,ums_pending:false,
+  ums_visible:false,ums_busy:false,ums_loading:false,ums_saving:false,ums_lead:1,
+  UMS_IsOpen:()=>state.open!==false,ums_roster(){},ums_fail:s=>{error=s},accept:()=>{ready=true},...state};
+ vm.runInNewContext("(function(){"+validation+"\naccept();})()",env);
+ if (Object.keys(state).length) {
+  assert(!ready && error && !reasons.has(error),JSON.stringify(state));
+  reasons.add(error);
+ } else assert(ready && !error);
+}
+assert.equal(reasons.size,10);
+console.log("PASS ten distinct save refusal reasons and live acceptance path");

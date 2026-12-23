@@ -179,6 +179,28 @@ void ums_pair(unit u,string id,string k,string cd,string ch,int old,bool save) {
     if (ok) { ums_verified+=1; }
 }
 // Only issue an auto-cast toggle when the command supports it and its state differs.
+// Do not guess which payload to arm on multi-command abilities. Only a
+// single command can be reconstructed from a count alone.
+void ums_magazine(unit u,string key,string id,int commands,bool save) {
+    string k="magCount"+key+"_"+id;
+    int actual=UnitMagazineCount(u,id);
+    int expected;
+    string data;
+    if (save) {
+        ums_put(k,ums_num(actual));
+        return;
+    }
+    data=ums_get(k);
+    if (data=="") { return; }
+    expected=StringToInt(data);
+    if (expected<0 || expected>16384) { ums_unverified+=1; return; }
+    if (actual>=0 && actual<expected && commands==1) {
+        UnitMagazineArm(u,AbilityCommand(id,0),expected-actual);
+        actual=UnitMagazineCount(u,id);
+    }
+    if (actual!=expected) { ums_unverified+=1; }
+}
+
 void ums_abilityState(unit u,string key,string id,bool save) {
     string k="ab"+key+"_"+id;
     int level=UnitAbilityGetLevel(u,id);
@@ -197,6 +219,7 @@ void ums_abilityState(unit u,string key,string id,bool save) {
         // Production rows can be sparse. They are never Auto Cast toggles.
         if (scope=="CAbilTrain" || scope=="CAbilResearch" || scope=="CAbilBuild" || scope=="CAbilMorph") { count=0; }
     }
+    if (scope=="CAbilArmMagazine") { ums_magazine(u,key,id,count,save); }
     if (!save) {
         data=ums_get(k);
         if (data=="") { data="0 1 1"; }

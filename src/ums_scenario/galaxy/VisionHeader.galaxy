@@ -1,0 +1,6 @@
+region UMSR47_RegionEntireMap();
+region UMSR47_RegionRect(fixed x,fixed y,fixed right,fixed top);
+region UMSR47_RegionCircle(point center,fixed radius);
+revealer UMSR47_VisRevealerCreate(int player,region area);
+void UMSR47_VisRevealerEnable(revealer h,bool enabled);
+void UMSR47_VisRevealerDestroy(revealer h);

@@ -114,8 +114,9 @@ with TemporaryDirectory() as work:
     (body/"LibTest_h.galaxy").write_text("\n".join(declarations))
     warnings=[]
     fields=external_state(folder,'include "LibTest"\n'+" ".join(uses),[folder],warnings)
-    assert [v[1] for v in fields]==["libTest_gv_Stage","libTest_gv_Members"], warnings
-    assert sum(line.startswith("ExternalSkipped") for line in warnings)==2
+    assert [v[1] for v in fields]==["libTest_gv_Stage","libTest_gv_Count","libTest_gv_Members"], warnings
+    assert [line.split("\t")[2] for line in warnings if line.startswith("ExternalSkipped")]==["libTest_gv_Window"]
+    assert any("libTest_gv_Count" in line and "AST preset" in line for line in warnings)
 adapter, _ = generate("playergroup gv_team;",[],[])
 assert "mask=-1" in adapter and "if (mask==-1) { gv_team=null;" in adapter
-print("PASS external XML value classification, dialog and preset exclusion, null group restoration")
+print("PASS external XML value classification, dialog exclusion and typed integer preset binding, null group restoration")

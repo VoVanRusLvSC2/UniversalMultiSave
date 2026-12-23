@@ -1,0 +1,4 @@
+// Arguments, including an optional computed fade, are evaluated once.
+void UMSW_StopSound(sound value,bool fade) {
+    if (value!=null) { SoundStop(value,fade); }
+}

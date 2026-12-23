@@ -1,0 +1,6 @@
+// Preflight runs before the live restore sets ums_sameSession. Match the
+// actual selected A/B record, even when a previous load was in this session.
+bool uw47SameBankSession() {
+    string binding=libA55E0401_gf_GuiSessionKey("check"+libA55E0401_gv_ums_sec+libA55E0401_gf_GuiGet("rev"));
+    return DataTableValueExists(true,binding) && DataTableGetInt(true,binding)==libA55E0401_gf_GuiInt("Check");
+}

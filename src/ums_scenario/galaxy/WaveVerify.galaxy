@@ -1,0 +1,3 @@
+else if (!UMS47_WaveMatches(@field,k)) {
+        DataTableSetString(true,"UMS.VerifyError","Changed wave membership for @field");
+    }

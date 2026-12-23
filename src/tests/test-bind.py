@@ -340,6 +340,21 @@ bool gt_One_Func (bool testConds, bool runActions) {
     return expand_waits(root,code+extra)[2]
 assert 'InlinedCall' in helper_report('') and 'NativeWait' not in helper_report('')
 assert 'NativeWait' in helper_report('void Fallback () {\n    gf_Callee();\n}\n')
+from ums_scenario.analysis.residual import helper_waits
+
+def residual(extra="", includes=()):
+    code = """void gf_B() { Wait(1, c_timeGame); }
+void gf_A() { gf_B(); }
+void Entry() { gf_A(); }"""
+    begin = code.rindex("gf_A")
+    return list(helper_waits(code+extra, [(begin, begin+6, "")], {"gf_A", "gf_B"}, includes))
+
+assert residual() == []
+for extra in ('void Other(){ gf_A(); }', 'void Bind(){ ref = gf_A; }',
+              'void Bind(){ TriggerCreate("gf_A"); }'):
+    assert residual(extra) == [("NativeWait", 1, "gf_B", "function call stack")]
+assert residual(includes=["void Local(){ gf_A(); }"])[0][0] == "NativeWait"
+assert residual('/* gf_A(); */ void Other(){ Print("ignore gf_A()"); }') == []
 print('PASS helper coverage distinguishes converted calls and residual native entry points')
 
 # Preload syntax must survive editor regeneration without adding an adapter.
@@ -716,6 +731,29 @@ hooks, _ = rewind_handlers(events, registry, plan)
 assert "TriggerStop(gt_Stage)" in hooks and "TriggerStop(gt_UMS)" not in hooks
 assert plan.before_load == ["UMSR_Stop();"] and not plan.capture
 assert plan.restore == ["UMSR_Rebind();", "UMSR_Stage();"]
+rewritten, proof=rewind_handlers("""
+void Setup() {
+    string comment="UnitFromId(200)";
+    TriggerAddEventUnitDied (
+        (gt_Stage), UnitRefFromUnit( /* target */ UnitFromId (123)));
+    TriggerAddEventUnitAttacked2(gt_Stage, UnitRefFromUnit(UMS_Placed(124)), "Hit");
+    TriggerAddEventUnitAttacked2(gt_Stage, UnitRefFromUnit(UnitFromId(125)), NextWeapon());
+    if (enabled) { TriggerAddEventUnitDied(gt_Stage,UnitRefFromUnit(UnitFromId(126))); }
+    TriggerAddEventUnitDied(gt_Retired,UnitRefFromUnit(UnitFromId(127)));
+    TriggerDestroy ( (gt_Retired) );
+}
+""", """
+void Capture() {
+    UMS_RegisterTrigger ( k, (gt_Stage) );
+    UMS_RegisterTrigger ( k, gt_Retired );
+    // UMS_RegisterTrigger(k,gt_False);
+}
+""", Lifecycle())
+assert 'PlacedEvents\t2' in proof and 'PlacedUnits\t5' in proof
+assert 'TriggerAddEventUnitAttacked2(gt_Stage,UnitRefFromUnit(u), "Hit");' in rewritten
+assert 'TriggerStop(gt_Retired)' not in rewritten and 'TriggerStop(gt_False)' not in rewritten
+assert 'NextWeapon' not in rewritten
+print("PASS AST rewind handles comments, literal attack filters and multiline events without replaying dynamic expressions")
 generated = plan.render(galaxy("Lifecycle"))
 assert generated.index("UMSR_Stop();") < generated.index("UMS_AutoRestore();") < generated.index("UMSR_Rebind();")
 try:
@@ -1200,6 +1238,12 @@ else:
 
 # Every adapter can be reached from nested Galaxy, library custom script and GUI XML.
 from ums_scenario.analysis.actions import ACTION_IDS, route_xml, route_libraries, adapter_id, call_audit
+attach='SoundAttachUnit(GetSound(),GetHost(),3.0); // SoundAttachUnit()'
+assert observed_calls(attach)=="UMSX_"+attach
+audio_lib=ET.fromstring('<TriggerData><Library Id="Mine"><Element Type="CustomScript"><ScriptCode/></Element></Library></TriggerData>')
+audio_lib.find(".//ScriptCode").text=attach
+assert route_libraries(audio_lib,"void libMine_Custom(){"+attach+"\n}")=="void libMine_Custom(){UMSX_"+attach+"\n}"
+assert audio_lib.find(".//ScriptCode").text=="UMSX_"+attach
 for name, ident in ACTION_IDS.items():
     statement = f'Outer({name} /* inline */ (Next())); // {name}()'
     expected = statement.replace(name, "UMSX_"+name, 1)
@@ -1290,7 +1334,7 @@ _, worker_body, _ = action_body(next(iter(parse_callbacks(callback))))
 assert "limit = 6;" in worker_body
 dispatch = "trigger gt_X;\ntrigger[101][41] gv_handlers;\nvoid f(){gv_handlers[1][3]=gt_X;}"
 _, audit = generate_fields(dispatch, [], [], expanded=True)
-assert "Dispatch table membership stays live" in audit
+assert "4141 slots, 1 AST targets, explicit nulls" in audit
 try:
     generate_fields(dispatch.replace("=gt_X;", "=Factory();"), [], [], expanded=True)
 except ValueError as exc:

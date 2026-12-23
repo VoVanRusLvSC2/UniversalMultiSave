@@ -1,0 +1,51 @@
+// Membership is separate from the enabled flag and counters of each owner.
+int @fnEncode(trigger uxValue) {
+@encode
+    return 0;
+}
+trigger @fnDecode(int uxId) {
+@decode
+    return null;
+}
+// Phase 0 captures, 1 validates without writing, 2 restores all slots.
+bool @fn(int uxPhase) {
+    int uxPos=0;
+    int uxBits=0;
+    int uxBit;
+    int uxIndex;
+    trigger uxTarget;
+    string uxKey;
+    while (uxPos<@count) {
+        uxBit=1<<(uxPos%30);
+        if (uxPos%30==0) {
+            uxKey="@keyM"+IntToString(uxPos/30);
+            uxBits=0;
+            if (uxPhase!=0) {
+                uxBits=UMS_LoadInt(uxKey)-1;
+                if (uxBits<0 || uxBits>=1073741824) { return false; }
+            }
+        }
+        if (uxPhase==0) {
+            uxTarget=@value;
+            if (uxTarget!=null) {
+                uxIndex=@fnEncode(uxTarget);
+                if (uxIndex==0) { return false; }
+                UMS_SaveInt("@keyT"+IntToString(uxPos),uxIndex);
+                uxBits=uxBits|uxBit;
+            }
+            if (uxPos%30==29 || uxPos==@last) { UMS_SaveInt(uxKey,uxBits+1); }
+        }
+        else {
+            uxTarget=null;
+            if ((uxBits&uxBit)!=0) {
+                uxTarget=@fnDecode(UMS_LoadInt("@keyT"+IntToString(uxPos)));
+                if (uxTarget==null) { return false; }
+            }
+            if (uxPos==@last && uxBits>=uxBit*2) { return false; }
+            if (uxPhase==2) { @value=uxTarget; }
+        }
+        uxPos+=1;
+        if (uxPos%512==0) { Wait(0.0625,c_timeReal); }
+    }
+    return true;
+}

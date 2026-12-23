@@ -1,0 +1,25 @@
+void qa47Sample(bank log,string phase) {
+    BankValueSetFromFixed(log,phase,"mission",GameGetMissionTime());
+    BankValueSetFromInt(log,phase,"minerals",PlayerGetPropertyInt(1,c_playerPropMinerals));
+    BankValueSetFromInt(log,phase,"gas",PlayerGetPropertyInt(1,c_playerPropVespene));
+    BankValueSetFromFlag(log,phase,"mask",VisIsEnabled(c_visTypeMask));
+    BankValueSetFromFlag(log,phase,"fog",VisIsEnabled(c_visTypeFog));
+    BankSave(log);
+}
+bool qa47Baseline(bool testConds,bool runActions) {
+    bank evidence;
+    if (!runActions) { return true; }
+    Wait(0.0625,c_timeGame);
+    evidence=BankLoad("Probe@TAG",1);
+    qa47Sample(evidence,"Boot");
+    Wait(29.9375,c_timeGame);
+    qa47Sample(evidence,"1Before");
+    Wait(60.0,c_timeGame);
+    qa47Sample(evidence,"2Before");
+    Wait(90.0,c_timeGame);
+    qa47Sample(evidence,"3Before");
+    Wait(5.0,c_timeGame);
+    qa47Sample(evidence,"Final");
+    return true;
+}
+

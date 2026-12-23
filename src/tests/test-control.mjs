@@ -37,6 +37,7 @@ api.IntToString=String;
 api.c_triggerControlPropertyEditText='String';
 for(const name of ['GetWidth','GetHeight','GetRelativeControl','GetRelativeAnchor','IsFullDialog']) api['DialogControl'+name]=()=>assert.fail(name);
 api.UMSX_DialogControlSetVisible=api.DialogControlSetVisible;
+api.UMSX_SeatFlags=()=>{};
 api.UMSX_DialogControlSetEnabled=api.DialogControlSetEnabled;
 api.DialogControlIsVisible=(id,p)=>results[id+'v'+p]??(p===1);
 api.DialogControlIsEnabled=(id,p)=>results[id+'e'+p]??(p===4);

@@ -1,0 +1,99 @@
+bank qa47Log;
+int qa47Marker;
+// @region-declarations
+bool qa47Write(bool c,bool r) {
+// @region-save
+    if (r) { UMS_SaveInt("QA47Marker",qa47Marker); }
+    return true;
+}
+bool qa47Read(bool c,bool r) {
+// @region-load
+    if (r) { qa47Marker=UMS_LoadInt("QA47Marker"); }
+    return true;
+}
+
+// @clock-code
+// @payload-functions
+void qa47Mark(string phase) {
+    int p=0;
+    unitgroup members;
+    int i;
+    int count;
+    unit member;
+    string key;
+    string section=phase+"Types";
+// @clock-sample
+// @region-sample
+    // @payload-start
+    BankValueSetFromInt(qa47Log,phase,"marker",qa47Marker);
+    BankValueSetFromFixed(qa47Log,phase,"mission",UMS_GetMissionTime());
+    BankValueSetFromString(qa47Log,phase,"error",libA55E0401_gv_ums_error);
+    BankValueSetFromInt(qa47Log,phase,"slot",libA55E0401_gv_ums_stage);
+    BankValueSetFromInt(qa47Log,phase,"minerals",PlayerGetPropertyInt(1,c_playerPropMinerals));
+    BankValueSetFromInt(qa47Log,phase,"gas",PlayerGetPropertyInt(1,c_playerPropVespene));
+    BankValueSetFromFlag(qa47Log,phase,"mask",VisIsEnabled(c_visTypeMask));
+    BankValueSetFromFlag(qa47Log,phase,"fog",VisIsEnabled(c_visTypeFog));
+    while (p<c_maxPlayers) {
+        members=UnitGroup(null,p,RegionEntireMap(),UnitFilter(0,0,(1 << c_targetFilterMissile),(1 << (c_targetFilterDead - 32))),0);
+        BankValueSetFromInt(qa47Log,phase,"units"+IntToString(p),UnitGroupCount(members,c_unitCountAlive));
+        i=UnitGroupCount(members,c_unitCountAll);
+        while (i>0) {
+            member=UnitGroupUnit(members,i);
+            if (member!=null && UnitIsAlive(member)) {
+                // @payload-member
+                key="P"+IntToString(p)+"_"+UnitGetType(member);
+                count=0;
+                if (BankKeyExists(qa47Log,section,key)) {
+                    count=BankValueGetAsInt(qa47Log,section,key);
+                }
+                BankValueSetFromInt(qa47Log,section,key,count+1);
+            }
+            i-=1;
+        }
+        p+=1;
+    }
+    BankSave(qa47Log);
+}
+
+bool qa47Stage(int slot,fixed delay) {
+    string prefix=IntToString(slot);
+    int baseline;
+    Wait(delay,c_timeGame);
+// @region-before
+    qa47Marker=slot*100+17;
+    qa47Mark(prefix+"Before");
+    baseline=PlayerGetPropertyInt(1,c_playerPropMinerals);
+    UMS_SaveStage(slot,"Local probe "+prefix);
+    qa47Mark(prefix+"Saved");
+    if (libA55E0401_gv_ums_error!="" || libA55E0401_gv_ums_stage!=slot) { return false; }
+    Wait(5.0,c_timeGame);
+    if (baseline>=37) { PlayerModifyPropertyInt(1,c_playerPropMinerals,c_playerPropOperSetTo,baseline-37); }
+    else { PlayerModifyPropertyInt(1,c_playerPropMinerals,c_playerPropOperSetTo,baseline+37); }
+// @region-changed
+    qa47Marker+=21;
+    qa47Mark(prefix+"Changed");
+    UMS_LoadStage(slot);
+    qa47Mark(prefix+"Restored");
+    if (libA55E0401_gv_ums_error!="") { return false; }
+    Wait(0.25,c_timeGame);
+    qa47Mark(prefix+"Settled");
+    Wait(4.75,c_timeGame);
+    qa47Marker+=1;
+    qa47Mark(prefix+"Later");
+    return true;
+}
+
+bool qa47Probe(bool testConds,bool runActions) {
+    if (!runActions) { return true; }
+    qa47Log=BankLoad("Probe@TAG",1);
+    UMSX_Bind(16,TriggerCreate("qa47Write"));
+    UMSX_Bind(19,TriggerCreate("qa47Read"));
+// @region-bind
+    qa47Mark("Boot");
+    if (qa47Stage(1,30.0) && qa47Stage(2,55.0) && qa47Stage(3,85.0)) {
+        qa47Mark("Complete");
+    }
+    qa47Mark("Final");
+    return true;
+}
+

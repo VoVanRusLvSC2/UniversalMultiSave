@@ -1,0 +1,5 @@
+// Do not query or replay a retired external control, even if its ID was reused.
+void UMSL47_ExternalWidget(string key,int id,bool control,bool save) {
+    bool live=id>0 && !DataTableValueExists(true,"UMS47.ExternalUIRetired");
+    UMSL_LiveWidget(key,id,live,control,save);
+}

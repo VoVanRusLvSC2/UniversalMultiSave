@@ -1,0 +1,9 @@
+    // Revoke only dialogs owned by this invocation before changing epochs.
+    while (i<=@capacity) {
+        if ((@owners) && uwDatapopup@index[i]>0 && UMSW_Alive(i)) {
+            DialogDestroy(uwDatapopup@index[i]);
+            uwDatapopup@index[i]=0;
+        }
+        i+=1;
+    }
+    i=1;

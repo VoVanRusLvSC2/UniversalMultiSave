@@ -1,0 +1,17 @@
+// Only private, nonperiodic c_timeGame countdowns with no external aliases.
+void UMSW_HoldTimers(bool hold) {
+    int i=uwFirst;
+    while (i>0) {
+@timerSlots
+        i=uwNextPark[i];
+    }
+}
+timer UMSW_LoadPrivateTimer(string key) {
+    timer t=TimerCreate();
+    fixed left=UMS_LoadReal(key);
+    if (left>0.0) {
+        TimerStart(t,left,false,c_timeGame);
+        TimerPause(t,true);
+    }
+    return t;
+}

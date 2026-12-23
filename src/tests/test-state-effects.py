@@ -111,3 +111,25 @@ except ValueError:
 else:
     raise AssertionError("event argument side effect would execute early")
 print("PASS multiple prologue expressions, unit and damage event frames, constant chat response arguments")
+
+scalar_marker="""int customBeacon;
+void Place() {
+    libNtve_gf_CreatePingFacingAngle(
+        PlayerGroupAll ( ), "Beacon", UnitGetPosition(NextUnit()),
+        Color(0,0,0), 0.0, 270.0);
+    // setter does not change the last-created slot
+    PingSetUnit(PingLastCreated(),EventUnit());
+    customBeacon = PingLastCreated();
+}
+"""
+def named_ping(text):
+    return objective_pings(text,SimpleNamespace(capture=[],restore=[]))[1]
+assert named_ping(scalar_marker)==["customBeacon"]
+for invalid in [scalar_marker.replace("PingSetUnit","DoWork"),
+                scalar_marker+"void Reset(){customBeacon=Unrelated();}",
+                scalar_marker+"void Shadow(int customBeacon){}",
+                scalar_marker.replace("0.0, 270.0","9.0, 270.0"),
+                scalar_marker.replace("PingSetUnit","if(true) PingSetUnit")]:
+    assert not named_ping(invalid)
+assert not named_ping(scalar_marker.replace("customBeacon","gv_beacon").replace("PlayerGroupAll ( )","PlayerGroupAll()")+"void Reset(){gv_beacon=Other();}")
+print("PASS AST multiline permanent pings, shadowing, intervening actions and conflicting writes")

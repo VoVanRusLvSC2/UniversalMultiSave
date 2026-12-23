@@ -1,0 +1,41 @@
+void UMS47_regionSave(string k,region area) {
+    int key=UMSF47_RegionKey(area);
+    if (key==0) { key=ums47Index(area); }
+    UMS_SaveInt(k,key);
+    if (area!=null) { UMS_RegionState(k,area,true); }
+}
+
+bool UMS47_regionValid(string k) {
+    int key=UMS_LoadInt(k);
+    return (key>=-4097 && key<=-1) || UMSF47_ValidRegion(key);
+}
+
+region UMS47_regionLoad(string k,region current) {
+    int key=UMS_LoadInt(k);
+    region area;
+    if (key==1) { return null; }
+    if (key>=-4097 && key<=-2 && libA55E0401_gv_ums_sameSession) {
+        if (ums47Get(key)==null) {
+            DataTableSetString(true,"UMS.VerifyError","Invalid dynamic region identity "+k);
+            return current;
+        }
+        area=ums47Get(key);
+    }
+    else if (key>=-4097 && key<=-1) {
+        if (current==null || UMSF47_RegionKey(current)!=0) {
+            DataTableSetString(true,"UMS.FieldReport","Dynamic region missing or replaced "+k);
+            return current;
+        }
+        DataTableSetString(true,"UMS.FieldReport","Dynamic region identity unverified "+k);
+        area=current;
+    }
+    else {
+        area=UMSF47_RegionValue(key);
+        if (area==null) {
+            DataTableSetString(true,"UMS.FieldReport","Invalid placed region "+k);
+            return current;
+        }
+    }
+    UMS_RegionState(k,area,false);
+    return area;
+}

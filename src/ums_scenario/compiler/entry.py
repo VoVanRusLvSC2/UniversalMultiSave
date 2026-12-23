@@ -33,39 +33,37 @@ def is_player_response(var):
     return var.startswith("uw") and var[2:].partition("_")[0] in PLAYER_EVENTS
 
 
-def entry_values(name, owner, declarations, initial, actions):
-    """Only plain assignments to declared locals can be copied this way.
+def entry_values(name, owner, declarations, initial, actions, timers=(), rectangles=None):
+    """Transfer the result of initializers once, before the first yield."""
+    from .locals import array_indices
+    from ..frontend.recovery_ast import _worker_parser, _parser_input
+    import json
 
-    GUI initializers have already executed, including calls with side effects.
-    The original declaration block stays intact in the editor and in Galaxy.
-    """
     if "(" not in initial:
         return initial
-    known = dict((var, kind) for kind, var in re.findall(
-        r"(?m)^\s*(\w+)\s+(lv_\w+)\s*;", clean(declarations)))
-    values = []
-    statement = []
-    for token in tokens(initial):
-        if token.text != ";":
-            statement.append(token.text)
-            continue
-        if len(statement) < 3 or statement[1] != "=" or statement[0] not in known:
-            raise ValueError("dynamic local initializer")
-        var = statement[0]
-        if var not in values:
-            values.append(var)
-        statement.clear()
-    if statement or not values:
+    vm, _ = _worker_parser()
+    source = "bool Entry(){\n"+declarations+"\n"+initial+"\n}"
+    parsed = vm.get("umsEntryAssignments")(_parser_input(source))
+    if not parsed or not name.startswith("gt_"):
         raise ValueError("dynamic local initializer")
+    if rectangles is not None and "RegionRect" in initial:
+        both = source + "\nbool Worker(){\n"+actions+"\n}"
+        rectangles.update(json.loads(vm.get("umsEntryRectangles")(_parser_input(both)) or "[]"))
     uses = {t.text for t in tokens(actions)}
     result = []
-    for var in values:
+    for var, (kind, dims) in json.loads(parsed):
         if var not in uses:
             continue
-        if known[var] not in TYPES.keys() | {"playergroup"} or not name.startswith("gt_"):
+        if kind=="region" and rectangles and var in rectangles and not dims:
+            pass
+        elif kind=="timer" and var in timers and not dims:
+            pass
+        elif kind not in TYPES.keys() | {"playergroup"} or any(not n.isdecimal() for n in dims):
             raise ValueError("dynamic local initializer")
-        index = "" if not result else "_" + str(len(result))
-        result.append(f"{var}=uwEntry{owner}{index};")
+        shape = "".join(f"[{n}]" for n in dims)
+        for suffix in array_indices(shape) if dims else [""]:
+            index = "" if not result else "_" + str(len(result))
+            result.append(f"{var}{suffix}=uwEntry{owner}{index};")
     return "\n".join(result)
 
 
@@ -73,21 +71,44 @@ def entry_bridge(worker, owner):
     """Copy all arguments before the worker starts. No yield until the local copy."""
     declarations = []
     assigns = []
-    for var, slot in re.findall(rf"(?m)^        (lv_\w+)=(uwEntry{owner}(?:_\d+)?);$", worker):
-        match = re.search(rf"(?m)^\s*(\w+)\s+{var}\s*;", worker)
-        if not match or match[1] not in TYPES.keys() | {"playergroup"}:
+    for var, slot in re.findall(rf"(?m)^        (\w+(?:\[\d+\])*)=(uwEntry{owner}(?:_\d+)?);$", worker):
+        base = var.partition("[")[0]
+        rank = var.count("[")
+        match = re.search(rf"(?m)^\s*(\w+)(?:\[\d+\]){{{rank}}}\s+{base}\s*;", worker)
+        if not match or match[1] not in TYPES.keys() | {"playergroup", "timer", "region"}:
             raise ValueError("invalid prologue transfer")
         declarations.append(f"{match[1]} {slot};\n")
         assigns.append(f"{slot}={var}; ")
     return "".join(declarations) + worker, "".join(assigns) + f"UMSW_Run{owner}();"
 
 
-def event_values(actions):
+def entry_only_timer(actions):
+    """A read before the first suspension and outside every loop never replays."""
+    from ..analysis.call_graph import wait_calls
+    if "EventTimer" not in actions:
+        return False
+    first = min((line for _,line in wait_calls(actions)), default=0)
+    if first == 0:
+        return False
+    found = False
+    for token in tokens(actions):
+        if token.text in ("while", "for", "do"):
+            first = min(first, token.line)
+        if token.text == "EventTimer":
+            if token.line >= first:
+                return False
+            found = True
+    return found
+
+
+def event_values(actions, direct_timer=False):
     """Capture a typed response once. Never evaluate arbitrary event arguments early."""
     fields = {}
     patches = []
     for call in calls(actions):
         if not call.name.startswith("Event"):
+            continue
+        if direct_timer and call.name == "EventTimer" and not call.args:
             continue
         signature = RESPONSES.get(call.name)
         if not signature or len(signature) != len(call.args)+1:
@@ -107,3 +128,58 @@ def event_values(actions):
     for start, end, var in reversed(patches):
         actions = actions[:start] + var + actions[end:]
     return actions, list(fields.values())
+
+
+def guarded_entry(fn):
+    """Keep author initialization and conditions together on fresh calls."""
+    from ..frontend.recovery_ast import _worker_parser, _parser_input
+    import json
+    params = [t.text for t in tokens(fn.arguments)]
+    if fn.kind!="bool" or len(params)!=5 or params[0]!="bool" or params[2:4]!=[",","bool"]:
+        raise ValueError("unexpected callback parameters")
+    check,run=params[1],params[4]
+    vm,_=_worker_parser()
+    parsed=vm.get("umsGuardedEntry")(_parser_input("bool Test(){\n"+fn.body+"\n}"),check,run)
+    if not parsed:
+        raise ValueError("unresolved callback initialization")
+    decl,init,conditions,tail=json.loads(parsed)
+    # Recovery includes trailing trivia in stmt.end. Do not treat an editor
+    # comment after the last store as a second action boundary.
+    end=max((t.end for t in tokens(init)), default=0)
+    init=init[:end]
+    if not any(t.text=="(" for t in tokens(init)):
+        raise ValueError("no dynamic initializer")
+    if not re.search(r"return\s+true\s*;\s*$",clean(tail)):
+        raise ValueError("custom return value")
+    if any(t.text in {check,run} for t in tokens(tail)):
+        raise ValueError("invocation flags inside actions")
+    body="\n".join((decl,"// Variable Initialization",init,"// Actions",
+                     "if (!runActions) {return true;}",tail))
+    return body,(decl,init,conditions,check,run)
+
+
+def dispatch_entry(worker,owner,parts):
+    """Resume via the original trigger, skipping even event-only initializers."""
+    decl,init,conditions,check,run=parts
+    worker,invoke=entry_bridge(worker,owner)
+    return worker+"\n"+f"""bool UMSW_Enter{owner}(bool {check},bool {run}) {{
+{decl}
+    if (!{check} && {run} && uwHead[{owner}]>0) {{ return UMSW_Run{owner}(); }}
+{init}
+{conditions}
+    if (!{run}) {{ return true; }}
+    {invoke}
+    return true;
+}}
+"""
+
+
+def bank_barriers(actions):
+    """Match bank joins on canonical statements after argument lowering."""
+    if "BankWait" not in actions:
+        return {}
+    import json
+    from ..frontend.recovery_ast import _worker_parser
+    vm, _ = _worker_parser()
+    pairs = vm.get("umsBankBarriers")("bool Test(){\n"+actions+"\n}")
+    return dict(json.loads(pairs)) if pairs else {}

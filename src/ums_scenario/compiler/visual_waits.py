@@ -49,3 +49,92 @@ def pin_scroll_controls(actions, declarations):
     for start, end, value in reversed(edits):
         actions = actions[:start] + value + actions[end:]
     return actions, declarations
+
+
+def pin_portrait_controls(actions, declarations):
+    """Use the same control and parent after an asynchronous portrait load."""
+    if "PortraitWaitForLoad" not in actions or "DialogControlLastCreated" not in actions:
+        return actions, declarations
+    import json
+    from ..frontend.recovery_ast import _worker_parser
+    if "uwPortrait47" in actions+declarations:
+        raise ValueError("reserved portrait frame name")
+    vm, _ = _worker_parser()
+    prefix, suffix = "bool Test(){\n", "\n}"
+    result = vm.get("umsPortraitBindings")(prefix+actions+suffix)
+    if not result:
+        return actions, declarations
+    source, names = json.loads(result)
+    if len(set(names)) != len(names):
+        raise ValueError("multiple portrait waits on one line")
+    return source[len(prefix):-len(suffix)], declarations+"".join("\nint "+name+";" for name in names)
+
+
+def transient_panel(actions,body,parked):
+    """Rebuild only a registered panel with a literal constructor and image."""
+    if ("UMSL47_DialogLastCreated()" not in actions or "DialogControlLastCreated()" not in actions
+            or "libNtve_gf_CreateDialogItemImage" not in actions or "uwPanel47" in body):
+        return actions,[]
+    import json
+    from ..frontend.recovery_ast import _worker_parser,_parser_input
+    vm,_=_worker_parser()
+    plan=vm.get("umsTransientPanel")(_parser_input("bool Test(){\n"+actions+"\n}"))
+    if not plan:
+        return actions,[]
+    key,init,images,phases=json.loads(plan)
+    lines=actions.splitlines()
+    replay=["if (uwPanel47Phase>0) {",
+            f'    if ({key}>0 && DataTableValueExists(true,"UMS47.D."+IntToString({key})) && DataTableGetBool(true,"UMS47.D."+IntToString({key}))) {{ UMSL47_DialogDestroy({key}); }}',
+            *("    "+stmt for stmt in init)]
+    for i,(line,stmt) in enumerate(images,1):
+        if lines[line-1].strip()!=stmt:
+            raise ValueError("ambiguous image variant")
+        lines[line-1]+=f"\nuwPanel47Image={i};"
+        replay.append(f"    if (uwPanel47Image=={i}) {{ {stmt} }}")
+    for i,(line,ops) in enumerate(phases,1):
+        if not lines[line-1].strip().startswith("Wait("):
+            raise ValueError("ambiguous panel suspension")
+        lines[line-1]=f"uwPanel47Phase={i};\n"+lines[line-1]+"\nuwPanel47Phase=0;"
+        if ops and i<len(phases):
+            replay.append(f"    if (uwPanel47Phase>{i}) {{ "+" ".join(ops)+" }")
+    parked.extend([("int","uwPanel47Image"),("int","uwPanel47Phase")])
+    return "\n".join(lines),replay+["}"]
+
+
+def panel_sequence(actions, fields):
+    """Project literal panel constructors and bindings from direct wait phases."""
+    if ("libNtve_gf_CreateDialogItemImage(" not in actions
+            or "UMSL47_DialogControlLastCreated()" not in actions):
+        return []
+    import json
+    from ..frontend.recovery_ast import _worker_parser, _parser_input
+    vm, _ = _worker_parser()
+    plan = vm.get("umsPanelSequence")(_parser_input("bool Test(){\n"+actions+"\n}"))
+    if not plan:
+        return []
+    info = json.loads(plan)
+    key = info["key"]
+    stamp = '"UMS47.Sequence."+IntToString('+key+')'
+    lines = []
+    if info["owns"]:
+        lines += ["// Restore literal panel owner before companion workers.",
+                  f'if ({key}>0 && DataTableValueExists(true,"UMS47.D."+IntToString({key})) && DataTableGetBool(true,"UMS47.D."+IntToString({key}))) {{ UMSL47_DialogDestroy({key}); }}']
+    else:
+        lines.append(f"if ({key}>0 && DataTableValueExists(true,{stamp}) && DataTableGetInt(true,{stamp})==uwEpoch) {{")
+    phase = 0
+    for step, stmt in info["ops"]:
+        if step != phase:
+            if phase:
+                lines.append("}")
+            lines.append(f"if (uwPc>={step}) {{")
+            phase = step
+        lines.append("    "+stmt)
+    lines.append("}")
+    for local in sorted(set(info["locals"])):
+        if local in fields:
+            lines.append(f"{fields[local]}[uwSlot]={local};")
+    if info["owns"]:
+        lines.append(f"DataTableSetInt(true,{stamp},uwEpoch);")
+    else:
+        lines.append("}")
+    return lines

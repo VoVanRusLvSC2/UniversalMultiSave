@@ -1,0 +1,57 @@
+"""Encode typed multidimensional trigger aliases without registering duplicates."""
+
+from math import prod
+
+from ..presentation import binding_key
+from ..templates import galaxy
+
+
+def extract(rows, source, report):
+    from ..frontend.recovery_ast import index
+    tree = index(source)
+    if tree["errors"]:
+        return []
+    tables = dict(tree["state"].get("dispatch", ()))
+    owners = {name for name, kind, dims in rows if kind=="trigger" and not dims}
+    found = []
+    for path, kind, dims in rows.copy():
+        root = path.split("[")[0]
+        if kind!="trigger" or not dims or root not in tables or "." in path:
+            continue
+        targets = tables[root]
+        if not set(targets) <= owners:
+            continue
+        sizes = tuple(int(size) for _, size in dims)
+        found.append((root, sizes, targets))
+        rows.remove((path,kind,dims))
+        report[:] = [row for row in report if not row.startswith(f"Partial\ttrigger\t{path}\t")]
+        report.append(f"DispatchArray\ttrigger\t{path}\t{prod(sizes)} slots, {len(targets)} AST targets, explicit nulls")
+    return found
+
+
+def emit(table):
+    root, sizes, targets = table
+    key = binding_key(root,"dispatch")
+    fn = "UMSD_" + key
+    value = root + "".join(f"[(uxPos/{prod(sizes[i+1:])})%{size}]" for i,size in enumerate(sizes))
+    prefix = "ux"
+    while any(v.startswith(prefix) for v in [root, *targets]):
+        prefix += "x"
+    code = galaxy("Dispatch").replace("ux",prefix)
+    value = value.replace("uxPos/", prefix+"Pos/")
+    parts = {
+        "fn": fn, "key": key, "count": str(prod(sizes)), "last": str(prod(sizes)-1),
+        "value": value,
+        "encode": "\n".join(f"    if (uxValue=={t}) {{ return {i}; }}" for i,t in enumerate(targets,1)),
+        "decode": "\n".join(f"    if (uxId=={i}) {{ return {t}; }}" for i,t in enumerate(targets,1)),
+    }
+    for k,v in parts.items():
+        code = code.replace("@"+k, v)
+    return code
+
+
+def call(table, phase):
+    root = table[0]
+    fn = "UMSD_" + binding_key(root,"dispatch")
+    stop = "return false;" if phase==1 else "return;"
+    return f'    if (!{fn}({phase})) {{ DataTableSetString(true,"UMS.Block","Invalid trigger table {root}"); {stop} }}'

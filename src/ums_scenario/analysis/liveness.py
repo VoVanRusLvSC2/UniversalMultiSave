@@ -6,7 +6,7 @@ from ..parser.statements import canonical, parse
 from ..source import clean
 
 SUSPEND = re.compile(
-    r"\b(?:Wait|UMS_FilmCampaign|UMSW_EndFilm|TriggerExecute|SoundLengthQueryWait|TriggerWaitForTrigger|PortraitWaitForLoad|UMSW_Audio|TransmissionSendForPlayer(?:Select)?)\s*\("
+    r"\b(?:Wait|UnitWaitUntilIdle|UnitGroupWaitUntilIdle|UMS_FilmCampaign|UMSW_EndFilm|TriggerExecute|SoundLengthQueryWait|TriggerWaitForTrigger|SoundWait|BankWait|PortraitWaitForLoad|UMSW_Audio|TransmissionSendForPlayer(?:Select)?)\s*\("
 )
 
 

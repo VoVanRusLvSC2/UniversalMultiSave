@@ -458,6 +458,7 @@ void UMS_ShowLoadMenu(bool allowExit,bool allowCancel) {
 bool ums_rebuild() {
     int i;
     unitgroup old;
+    unitgroup pending=UnitGroupEmpty();
     unit u;
     int count=ums_int("count");
     ums_measured=false;
@@ -486,7 +487,7 @@ bool ums_rebuild() {
     ums_sameSession=ums_reverting || (DataTableValueExists(true,ums_sessionKey("check"+ums_sec+ums_get("rev"))) && DataTableGetInt(true,ums_sessionKey("check"+ums_sec+ums_get("rev")))==ums_int("Check"));
     old=ums_world();
     UMSX_ResetPauses();
-    ums_keepStructures(old,count);
+    ums_keepStructures(old,count,pending);
     UnitGroupAddUnitGroup(old,ums_flights());
     i=UnitGroupCount(old,c_unitCountAll);
     while (i>0) {
@@ -513,7 +514,7 @@ bool ums_rebuild() {
             if (ums_i(ums_record(ums_num(i)),6)>0 || ums_i(ums_record(ums_num(i)),7)>0) { ums_step(30+15*i/count,"Passengers and inventory"); }
             else { ums_step(30+15*i/count,"Restoring objects"); }
         }
-        if (!ums_spawn(i)) { return false; }
+        if (!ums_spawn(i)) { ums_finishAttacks(pending,false); return false; }
         i+=1;
     }
     i=1;
@@ -524,6 +525,7 @@ bool ums_rebuild() {
         ums_restoreUnit(i);
         i+=1;
     }
+    ums_finishAttacks(pending,true);
     ums_profile(55,"Production and research");
     ums_jobsLoad(count);
     ums_step(65,"Restoring projectiles");
@@ -558,6 +560,7 @@ bool ums_rebuild() {
     ums_logIO(false);
     ums_step(84,"Restoring triggers");
     ums_triggerIO(false);
+    if (ums_triggerIssue!="") { ums_error=ums_triggerIssue; return false; }
     ums_step(86,"Resuming scenario hooks");
     if (!ums_reverting) { ums_fire(9); ums_fire(10); ums_fire(11); }
     ums_step(88,"Restoring sequences");

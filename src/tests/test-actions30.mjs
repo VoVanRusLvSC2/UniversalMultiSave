@@ -82,7 +82,7 @@ Object.assign(a,{DialogControlGetType:()=>1,c_triggerControlTypeButton:1,
  DialogControlIsVisible:(id,p)=>flags[id+'v'+p]??true,
  DialogControlIsEnabled:(id,p)=>flags[id+'e'+p]??true,
  DialogControlSetEnabled:(id,g,v)=>flags[id+'e'+g]=v});
-load('mod/Tracked.galaxy',['UMSX_StandardControl','UMSX_UIFlags','UMSX_ApplyFlags','UMSX_Mismatch','UMSX_DialogControlSetEnabled']);
+load('mod/Tracked.galaxy',['UMSX_SeatFlags','UMSX_StandardControl','UMSX_UIFlags','UMSX_ApplyFlags','UMSX_Mismatch','UMSX_DialogControlSetEnabled']);
 Object.assign(a,{
   c_playerTypeUser:1,c_playerStatusActive:1,PlayerType:()=>1,PlayerStatus:()=>1,
   DialogControlSetPosition:(id,g,...v)=>placements.push(['pos',id,...g,...v]),

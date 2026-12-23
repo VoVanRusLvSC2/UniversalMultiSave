@@ -1,0 +1,3 @@
+void UMSL47_HideDialogControl(int handleId) {
+    if (handleId>0) { DialogControlSetVisible(handleId,PlayerGroupAll(),false); }
+}

@@ -5,6 +5,7 @@ bool[2048] ums_periodic;
 fixed[2048] ums_period;
 int[2048] ums_clockType;
 bool[2048] ums_armed;
+bool[2048] ums_privateClock;
 int[2048] ums_windows;
 bool[2048] ums_ownedGoal;
 int ums_goalCount;
@@ -82,7 +83,10 @@ bool ums_expire(bool testConds,bool runActions) {
     while (i<ums_reg) {
         if (ums_kind[i]=="timer" && ums_timers[i]==t && ums_armed[i]) {
             ums_armed[i]=false;
-            Wait(0.0625,c_timeReal);
+            TriggerEnable(ums_expiry[i],false);
+            // Compiler-owned clocks have no authored deadline callback that
+            // can pause or restart their handle. A wait shifts every later tick.
+            if (!ums_privateClock[i]) { Wait(0.0625,c_timeReal); }
             if (generation==ums_epoch && i<ums_reg && ums_timers[i]==t && !ums_armed[i] && !TimerIsPaused(t) && TimerGetRemaining(t)<=0.0 && ums_period[i]>0.0) {
                 TimerStart(t,ums_period[i],true,ums_clockType[i]);
             }
@@ -101,6 +105,7 @@ void UMS_RegisterTimerEx(string key,timer value,bool periodic,fixed period,int c
     // A save between a partial first interval and its expiry must keep the rearm callback.
     if (ums_timers[i]==value && ums_periodic[i]==periodic && ums_period[i]==period && ums_clockType[i]==clockType && (!periodic || ums_expiry[i]!=null)) { return; }
     if (ums_expiry[i]!=null) { TriggerDestroy(ums_expiry[i]); ums_expiry[i]=null; }
+    ums_privateClock[i]=false;
     ums_timers[i]=value;
     ums_periodic[i]=periodic;
     ums_period[i]=period;
@@ -108,6 +113,8 @@ void UMS_RegisterTimerEx(string key,timer value,bool periodic,fixed period,int c
     ums_armed[i]=false;
     if (periodic) {
         ums_expiry[i]=TriggerCreate("ums_expire");
+        // Only the first partial interval after restore needs this observer.
+        TriggerEnable(ums_expiry[i],false);
         TriggerAddEventTimer(ums_expiry[i],value);
     }
 }
@@ -119,6 +126,7 @@ void UMS_RegisterTimerWindow(string key,int window) {
 // Transfer timer duration and remaining time.
 void ums_timeIO(int i,string k,bool save) {
     timer t=ums_timers[i];
+    bool paused;
     string v;
     int p=1;
     int mask=0;
@@ -135,7 +143,10 @@ void ums_timeIO(int i,string k,bool save) {
     }
     if (ums_kind[i]!="timer" || t==null) { return; }
     if (save) {
-        ums_put(k,ums_fix(TimerGetRemaining(t))+" "+ums_bit(UMSX_TimerPaused(t))+" "+ums_fix(TimerGetDuration(t))+" "+ums_bit(ums_periodic[i])+" "+ums_fix(ums_period[i])+" "+ums_num(ums_clockType[i]));
+        paused=UMSX_TimerPaused(t);
+        // HoldTimer skips expired handles. Read their native pause flag directly.
+        if (!ums_periodic[i] && TimerGetRemaining(t)==0.0) { paused=TimerIsPaused(t); }
+        ums_put(k,ums_fix(TimerGetRemaining(t))+" "+ums_bit(paused)+" "+ums_fix(TimerGetDuration(t))+" "+ums_bit(ums_periodic[i])+" "+ums_fix(ums_period[i])+" "+ums_num(ums_clockType[i]));
     }
     else {
         v=ums_get(k);
@@ -145,18 +156,29 @@ void ums_timeIO(int i,string k,bool save) {
         // A periodic event saved exactly at the boundary still needs a next tick.
         if (ums_periodic[i] && ums_f(v,1)<=0.0 && ums_period[i]>0.0) {
             ums_armed[i]=false;
+            TriggerEnable(ums_expiry[i],false);
             TimerStart(t,ums_period[i],true,ums_clockType[i]);
             UMSX_SetTimerPause(t,ums_i(v,2)==1);
             if (UMSX_TimerPaused(t)==(ums_i(v,2)==1) && TimerGetDuration(t)==ums_period[i]) { ums_timerOK+=1; }
             return;
         }
         ums_armed[i]=ums_periodic[i] && ums_f(v,1)>0.0;
+        if (ums_periodic[i]) { TriggerEnable(ums_expiry[i],ums_armed[i]); }
         if (ums_f(v,1)>0.0) {
             TimerStart(t,ums_f(v,1),false,ums_clockType[i]);
+            UMSX_RestoreInterval(t,ums_f(v,1));
             UMSX_SetTimerPause(t,ums_i(v,2)==1);
             if (UMSX_TimerPaused(t)==(ums_i(v,2)==1) && TimerGetRemaining(t)==ums_f(v,1)) { ums_timerOK+=1; }
         }
-        else { UMSX_SetTimerPause(t,true); }
+        else {
+            // An expired one-shot must not fire again. A future live timer
+            // merely stopped in place is not evidence of an expired deadline.
+            if (!ums_periodic[i] && ums_f(v,1)==0.0 && TimerGetRemaining(t)==0.0 && TimerGetDuration(t)==ums_f(v,3)) {
+                if (ums_i(v,2)==1 && !TimerIsPaused(t)) { UMSX_SetTimerPause(t,true); }
+                if (TimerIsPaused(t)==(ums_i(v,2)==1)) { ums_timerOK+=1; }
+            }
+            else { UMSX_SetTimerPause(t,true); }
+        }
     }
 }
 // Read the current objective ID.
@@ -234,6 +256,7 @@ void ums_stopWatch() {
     if (ums_watch!=null) { TriggerDestroy(ums_watch); ums_watch=null; }
     while (i<ums_reg) {
         if (ums_expiry[i]!=null) { TriggerDestroy(ums_expiry[i]); ums_expiry[i]=null; }
+        ums_privateClock[i]=false;
         ums_ownedGoal[i]=false;
         ums_objectives[i]=0;
         ums_windows[i]=0;

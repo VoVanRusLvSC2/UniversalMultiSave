@@ -1,0 +1,59 @@
+// Keep independent lengths while scenario variables switch to another timeline.
+int[@zones] @nameLive;
+int @nameSize(int zone,int recipe) {
+@size
+    return 0;
+}
+void @nameCreate(int recipe) {
+@create
+}
+void @namePrepare() {
+    int z=0;
+    while (z<@zones) {
+        @nameLive[z]=@count[z];
+        z+=1;
+    }
+}
+void @nameIO(bool save) {
+    int z=0;
+    int i;
+    int size;
+    int limit;
+    int recipe;
+    int cost=0;
+    string key;
+    while (z<@zones) {
+        limit=@count[z];
+        if (limit<0 || limit>@width) { DataTableSetString(true,"UMS.Block","Invalid decoration count @field"); return; }
+        if (!save) {
+            i=0;
+            while (i<@nameLive[z]) {
+                if (@field[z][i]!=null) { ActorSend(@field[z][i],"Destroy"); }
+                @field[z][i]=null;
+                i+=1;
+                cost+=1;
+                if (cost>=256) { Wait(0.0625,c_timeReal); cost=0; }
+            }
+            @count[z]=0;
+            @nameLive[z]=0;
+        }
+        i=0;
+        while (i<limit) {
+            key="@name"+IntToString(z)+"_"+IntToString(i);
+            if (save) { recipe=@nameRecipe[z][i]; }
+            else { recipe=UMS_LoadInt(key); }
+            size=@nameSize(z,recipe);
+            if (size<=0 || size>limit-i) { DataTableSetString(true,"UMS.Block","Unknown decoration batch "+key); return; }
+            if (save) { UMS_SaveInt(key,recipe); }
+            else {
+                @nameCreate(recipe);
+                @nameLive[z]=@count[z];
+                if (@count[z]!=i+size) { DataTableSetString(true,"UMS.Block","Incomplete decoration batch "+key); return; }
+                cost+=size;
+                if (cost>=64) { Wait(0.0625,c_timeReal); cost=0; }
+            }
+            i+=size;
+        }
+        z+=1;
+    }
+}

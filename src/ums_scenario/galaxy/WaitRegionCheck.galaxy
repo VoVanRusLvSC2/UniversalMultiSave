@@ -1,0 +1,4 @@
+if (key<0) {
+        if (uw47Get(key)==null) { return false; }
+        return uw47SameBankSession();
+    }

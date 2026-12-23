@@ -1,4 +1,5 @@
 """Per-build reversal of UMS component changes. No trigger parsing or in-place edits."""
+from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 import json
 from pathlib import Path, PureWindowsPath
@@ -19,6 +20,22 @@ def digest(path):
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+def component_hashes(first, second):
+    """Read both trees independently in bounded batches, preserving key order."""
+    keys = sorted(first.keys() | second.keys())
+    if len(keys) < 16:
+        for key in keys:
+            yield key, digest(first.get(key)), digest(second.get(key))
+        return
+    with ThreadPoolExecutor(max_workers=4, thread_name_prefix="ums-verify") as pool:
+        for start in range(0,len(keys),64):
+            batch = keys[start:start+64]
+            paths = (tree.get(key) for key in batch for tree in (first,second))
+            results = iter(pool.map(digest,paths))
+            for key in batch:
+                yield key, next(results), next(results)
 
 
 def checked_name(name):
@@ -50,9 +67,8 @@ def write_undo(clean, game, destination):
     before, after = index(clean), index(game)
     rows = []
     with zipfile.ZipFile(destination, "x", zipfile.ZIP_DEFLATED) as archive:
-        for key in sorted(before.keys() | after.keys()):
+        for key, src, dst in component_hashes(before, after):
             old, new = before.get(key), after.get(key)
-            src, dst = digest(old), digest(new)
             if src == dst:
                 continue
             name = (old or new).relative_to(clean if old else game).as_posix()

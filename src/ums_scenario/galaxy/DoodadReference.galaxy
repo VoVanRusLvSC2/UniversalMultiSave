@@ -1,0 +1,20 @@
+// The map manifest contains the referenced placed doodads.
+int UMS47_doodadKey(doodad value) {
+    if (value==null) { return 0; }
+@encode
+    return -1;
+}
+doodad UMS47_doodadLoad(string k,doodad current) {
+    int key=UMS_LoadInt(k)-1;
+@decode
+    return null;
+}
+bool UMS47_doodadValid(string k) {
+    int key=UMS_LoadInt(k);
+    return key==1 || (key>1 && key<=@last+1 && UMS47_doodadLoad(k,null)!=null);
+}
+void UMS47_doodadSave(string k,doodad value) {
+    int key=UMS47_doodadKey(value);
+    if (key<0) { DataTableSetString(true,"UMS.Block","Unknown placed doodad "+k); return; }
+    UMS_SaveInt(k,key+1);
+}

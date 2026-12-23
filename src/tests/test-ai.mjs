@@ -73,14 +73,16 @@ console.log('PASS wave flags, Safe mode, startup, rate, town, rejoin and goal ac
 
 // Test the actual partial-period handoff and a map overriding the next interval.
 const registry=fs.readFileSync('mod/Registry.galaxy','utf8');
-const timerCode=['ums_expire','ums_timeIO'].map(n=>registry.match(
+const tracked=fs.readFileSync('mod/Tracked.galaxy','utf8');
+const timerCode=['ums_expire','ums_timeIO','UMSX_RestoreInterval'].map(n=>(n.startsWith('UMSX_')?tracked:registry).match(
     new RegExp('^(?:bool|void) '+n+'\\([\\s\\S]*?^}','m'))[0]).join('\n')
     .replace(/^(?:bool|void) (\w+)\(([^)]*)\) \{/gm,(_,n,p)=>
         'function '+n+'('+p.replace(/\w+ (\w+)/g,'$1')+') {')
-    .replace(/^(\s*)(int|string|timer) /gm,'$1var ');
+    .replace(/^(\s*)(int|string|timer|bool) /gm,'$1var ');
 const t={},saved={},read=(s,n)=>Number(s.split(' ')[n-1]);
 let override;
-const clock={ums_timers:[t],ums_reg:1,ums_epoch:1,ums_kind:['timer'],ums_armed:[false],
+const clock={ums_expiry:[{}],TriggerEnable:(hook,on)=>hook.on=on,uxCount:1,uxRestoredSlice:[0],UMSX_TimerIndex:timer=>timer===t?0:1,
+    ums_timers:[t],ums_reg:1,ums_epoch:1,ums_kind:['timer'],ums_privateClock:[],ums_armed:[false],
     ums_periodic:[true],ums_clockType:[0],ums_period:[180],ums_timerCount:0,ums_timerOK:0,
     ums_fix:String,ums_num:String,ums_bit:Number,ums_i:read,ums_f:read,
     ums_put:(k,v)=>saved[k]=v,ums_get:k=>saved[k],EventTimer:()=>t,c_timeReal:1,
@@ -95,10 +97,13 @@ for(const remaining of [7,17,40]) for(const period of [180,300,220,180,300,180])
     clock.ums_timeIO(0,'Wave',true);
     for(let i=0;i<5;i++){
         clock.ums_timeIO(0,'Wave',false);
+        assert.equal(clock.ums_expiry[0].on,true);
         assert.equal(t.left,remaining);
+        assert.equal(clock.uxRestoredSlice[0],remaining);
         assert(!t.repeat);
         t.left=0;
         clock.ums_expire(false,true);
+        assert.equal(clock.ums_expiry[0].on,false);
         assert(t.repeat);
         assert.equal(t.left,period);
     }
@@ -108,6 +113,14 @@ for(const remaining of [7,17,40]) for(const period of [180,300,220,180,300,180])
     clock.ums_expire(false,true);
     override=null;
     assert.equal(t.left,43);
+    clock.ums_privateClock[0]=true;
+    clock.ums_timeIO(0,'Wave',false);
+    t.left=0;
+    override=()=>assert.fail("private clock rearm cannot yield");
+    clock.ums_expire(false,true);
+    assert.equal(t.left,period);
+    clock.ums_privateClock[0]=false;
+    override=null;
     t.left=0;t.paused=true;
     clock.ums_timeIO(0,'Wave',true);
     clock.ums_timeIO(0,'Wave',false);

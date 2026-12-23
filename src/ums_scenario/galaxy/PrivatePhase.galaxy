@@ -1,0 +1,35 @@
+// Values stay local to the live provider. Portable banks carry a phase only.
+string @idBase;
+string @idActive;
+bool @idKnown;
+void @idObserve() {
+    if (@var!=@idBase) {
+        if (@idKnown && @var!=@idActive) {
+            DataTableSetString(true,"UMS.Block","Unknown private library phase");
+            return;
+        }
+        @idActive=@var;
+        @idKnown=true;
+    }
+}
+bool @idCheck(bool testConds,bool runActions) {
+    int phase;
+    if (!runActions) { return true; }
+    @idObserve();
+    phase=UMS_LoadInt("@id");
+    if (phase!=1 && (phase!=2 || !@idKnown)) {
+        DataTableSetString(true,"UMS.Block","Private library initialization is incomplete");
+        return false;
+    }
+    return true;
+}
+void @idIO(bool save) {
+    if (save) {
+        @idObserve();
+        if (@var==@idBase) { UMS_SaveInt("@id",1); }
+        else { UMS_SaveInt("@id",2); }
+    }
+    else if (UMS_LoadInt("@id")==1) { @var=@idBase; }
+    else if (UMS_LoadInt("@id")==2 && @idKnown) { @var=@idActive; }
+    else { DataTableSetString(true,"UMS.Block","Invalid private library phase"); }
+}

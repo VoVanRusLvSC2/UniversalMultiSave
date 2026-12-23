@@ -28,7 +28,8 @@ function umsState(file, text) {
                 }
         }
     }
-    return {globals,aliases,records,locals};
+    const literalHandles = umsLiteralHandles(file,text,globals);
+    return {globals,aliases,records,locals,literalHandles,dispatch:umsDispatch(file,text,globals),unitHandles:umsUnitHandles(file,text,globals)};
 }
 
 // Limit this additional traversal to projects that actually destroy UI.
@@ -43,11 +44,135 @@ function umsWidgets(file,text) {
         return "?";
     };
     const late=[], made=[], escaped=new Set(), destroyed=new Set(), shadows=new Set();
+    const widgetOwners=[], registrations=[], invalidWrites=new Set(), sentinels=[], written=new Set();
+    const writers = new Map(), referenced = new Set(), strings = new Map(), otherEscapes = new Set();
+    let dynamicCallback = false;
+    function containingFunction(node) {
+        while (node && tag(node)!=="FunctionDeclaration") node=node.parent;
+        return node?.name ? spell(node.name) : "";
+    }
+    // A user helper may compute a player group between creation and binding.
+    // Prove transitively that no nested callee creates UI, yields or dispatches.
+    const defs=new Map(file.statements.filter(s=>tag(s)==="FunctionDeclaration" && s.body)
+        .map(s=>[spell(s.name),s.body]));
+    const stable=new Map();
+    function preservesLast(name) {
+        if (stable.has(name)) return stable.get(name);
+        if (!defs.has(name)) return /^(PlayerGroup(?:Copy|Add|Remove|All|Single|Empty|HasPlayer)|Dialog(Control)?LastCreated|Color|ColorWithAlpha|StringToText|StringExternal|TextWithColor|IntToText|FixedToText|PlayerName|PlayerGetColorIndex|libNtve_gf_ConvertPlayerColorToColor)$/.test(name);
+        stable.set(name,false);
+        const stack=[defs.get(name)];
+        while (stack.length) {
+            const node=stack.pop();
+            if (tag(node)==="CallExpression" && !preservesLast(call(node))) return false;
+            sdk_utils.forEachChild(node,c=>{stack.push(c);});
+        }
+        stable.set(name,true);
+        return true;
+    }
+    // Prove dominance across a slot-search loop. The entire loop (including
+    // later iterations) must preserve the last dialog, even on untaken paths.
+    function keepsDialog(root) {
+        const stack=[root];
+        while (stack.length) {
+            const a=stack.pop();
+            if (tag(a)==="CallExpression" && !preservesLast(call(a)) &&
+                !/^(?:DialogControlGetOffset[XY]|DialogControlSetPosition|DialogControlFadeTransparency|DialogSetVisible|DialogSetImageVisible|DialogSetFullscreen|DialogSetTransparency|libNtve_gf_CreateDialogItem(?:Image|Label|Button|CheckBox)|libNtve_gf_SetDialogItem(?:Color|Style))$/.test(call(a))) return false;
+            sdk_utils.forEachChild(a, child=>{stack.push(child);});
+        }
+        return true;
+    }
+    function enclosingDialog(n) {
+        let stmt=n.parent;
+        while (tag(stmt?.parent)==="Block") {
+            const list=stmt.parent.statements;
+            for (let j=list.indexOf(stmt)-1;j>=0;j--) {
+                if (call(list[j].expression)==="DialogCreate") return true;
+                if (!keepsDialog(list[j])) return false;
+            }
+            stmt=stmt.parent.parent;
+            if (!["IfStatement","WhileStatement","ForStatement"].includes(tag(stmt)) || !keepsDialog(stmt)) return false;
+        }
+        return false;
+    }
+    // With no default branch the last handle may be stale. Register only
+    // on actual creation, never by dereferencing the ambiguous final read.
+    const factorySites=[];
+    function conditionalControls(stmt,id) {
+        const sites=[];
+        while (tag(stmt)==="IfStatement") {
+            const body=stmt.thenStatement?.statements;
+            if (body?.length!==1 || !/^libNtve_gf_CreateDialogItem(?:Image|Label|Button|CheckBox)$/.test(call(body[0].expression))) return false;
+            sites.push(body[0].end);
+            stmt=stmt.elseStatement;
+            if (tag(stmt)==="Block" && stmt.statements.length===1) stmt=stmt.statements[0];
+        }
+        if (stmt || !sites.length) return false;
+        factorySites.push(...sites.map(end=>[id,end]));
+        return true;
+    }
+    // Tie a control to its actual dialog constructor. A LastCreated result
+    // must not cross a branch, a yield or another unproven call.
+    function ownerOf(list,at) {
+        for(let i=at-1;i>=0;i--) {
+            const stmt=list[i], expr=stmt.expression;
+            if(call(expr)==="DialogCreate") return "#"+expr.pos;
+            if(tag(expr)==="BinaryExpression" && call(expr.right)==="DialogLastCreated" &&
+                    tag(expr.left)==="Identifier") continue;
+            if(!keepsDialog(stmt)) break;
+        }
+        return "?";
+    }
+    function observe(n,id,c) {
+        const block=n.parent?.parent, list=block?.statements;
+        if (tag(block)!=="Block" || !list) return false;
+        if (!c && enclosingDialog(n)) {
+            widgetOwners.push([id,"Dialog",ownerOf(list,list.indexOf(n.parent))]);
+            registrations.push([id,"Dialog",n.right.expression.pos]);
+            return true;
+        }
+        if (c && conditionalControls(list[list.indexOf(n.parent)-1],id)) return true;
+        // LastCreated remains valid across setters with pure literal/field
+        // arguments. Stop at calls that might have created a different widget.
+        for (let i=list.indexOf(n.parent)-1;i>=0;i--) {
+            const expr=list[i].expression, factory=call(expr);
+            // Reading LastCreated into a second variable does not invalidate
+            // the first. A computed destination could itself create UI.
+            if (tag(expr)==="BinaryExpression" && tag(expr.operatorToken)==="EqualsToken" &&
+                tag(expr.left)==="Identifier" && call(expr.right)===(c?"DialogControlLastCreated":"DialogLastCreated") &&
+                expr.right.arguments.length===0) continue;
+            if (!factory) break;
+            if (c ? /^(DialogControlCreate(?:InPanel(?:FromTemplate)?)?|libNtve_gf_CreateDialogItem(Image|Button|Label|CheckBox))$/.test(factory)
+                  : factory==="DialogCreate") {
+                const arg=expr.arguments[0];
+                const parent=!c ? "#"+expr.pos : call(arg)==="DialogLastCreated" ? ownerOf(list,i)
+                    : arg ? path(arg) : "?";
+                widgetOwners.push([id,c?"Control":"Dialog",parent]);
+                registrations.push([id,c?"Control":"Dialog",n.right.expression.pos]);
+                return true;
+            }
+            if (!/^(Dialog(Control)?(Set|Fade)|libNtve_gf_SetDialogItem)/.test(factory)) break;
+            const stack=[...expr.arguments];
+            while (stack.length) {
+                const a=stack.pop();
+                if (tag(a)==="CallExpression" && !preservesLast(call(a))) return false;
+                sdk_utils.forEachChild(a, child=>{stack.push(child);});
+            }
+        }
+        return false;
+    }
     let all=false;
     const pending=[file];
     while (pending.length) {
         const node=pending.pop();
         sdk_utils.forEachChild(node, c=>{pending.push(c);});
+        if (tag(node)==="Identifier" && !(tag(node.parent)==="FunctionDeclaration" && node.parent.name===node))
+            referenced.add(spell(node));
+        if (tag(node)==="StringLiteral") {
+            const id=spell(node).slice(1,-1);
+            if (/^\w+$/.test(id)) strings.set(id,strings.has(id) ? null : node);
+        }
+        if (tag(node)==="CallExpression" && call(node)==="TriggerCreate" &&
+                tag(node.arguments[0])!=="StringLiteral") dynamicCallback=true;
         if (tag(node)==="CallExpression" && /^Dialog(?:Control)?Destroy(?:All)?$/.test(call(node))) {
             const arg=node.arguments[0];
             if (call(node)==="DialogDestroy" && call(arg)==="DialogLastCreated"
@@ -62,7 +187,10 @@ function umsWidgets(file,text) {
         if (tag(p)==="PropertyAccessExpression" && p.name===n) continue;
         if ((tag(p)==="VariableDeclaration" || tag(p)==="ParameterDeclaration") && p.name===n) {
             if (p.parent!==file) shadows.add(spell(n));
-            if (p.initializer && !/^(?:0|c_invalidDialog(?:Control)?Id)$/.test(spell(p.initializer))) escaped.add(spell(n));
+            if (p.initializer && !/^(?:0|c_invalidDialog(?:Control)?Id)$/.test(spell(p.initializer))) {
+                escaped.add(spell(n));
+                otherEscapes.add(spell(n));
+            }
             continue;
         }
         while (["ElementAccessExpression","PropertyAccessExpression"].includes(tag(p)) && p.expression===n) {
@@ -74,8 +202,16 @@ function umsWidgets(file,text) {
             const op=tag(p.operatorToken);
             if (["EqualsEqualsToken","ExclamationEqualsToken","GreaterThanToken","LessThanToken"].includes(op)) continue;
             if (p.left===n && op==="EqualsToken") {
-                if (/^(?:0|c_invalidDialog(?:Control)?Id)$/.test(spell(p.right))) continue;
+                if (/^c_invalidDialog(?:Control)?Id$/.test(spell(p.right))) {
+                    sentinels.push([id,spell(p.right)==="c_invalidDialogId"?"Dialog":"Control"]);
+                    continue;
+                }
+                written.add(id);
+                writers.set(id,writers.has(id) ? null : containingFunction(node));
+                if (spell(p.right)==="0") continue;
                 const origin=call(p.right);
+                if (!((origin==="DialogLastCreated" || origin==="DialogControlLastCreated")
+                      && observe(p,id,origin==="DialogControlLastCreated"))) invalidWrites.add(id);
                 const stmt=p.parent, seq=stmt.parent?.statements;
                 const at=seq?.indexOf(stmt) ?? -1;
                 const prev=at>0 ? seq[at-1].expression : null;
@@ -88,9 +224,1398 @@ function umsWidgets(file,text) {
                 }
             }
         }
+        if (tag(p)==="CallExpression" && p.arguments[0]===n && call(p)==="PortraitGetTriggerControl") continue;
         if (tag(p)==="CallExpression" && p.arguments[0]===n &&
-            /^(?:Dialog(?:Control)?(?:Is|Set|Get|Fade|Show|Hide|ControlCreate)|libNtve_gf_(?:SetDialogItem|GetDialogItem|CreateDialogItem))/.test(call(p))) continue;
+            /^(?:Dialog(?:Control)?(?:Is|Set|Get|Fade|Show|Hide|ControlCreate|Destroy$)|libNtve_gf_(?:SetDialogItem|GetDialogItem|CreateDialogItem))/.test(call(p))) continue;
+        if (!(tag(p)==="BinaryExpression" && p.left===n &&
+                tag(p.operatorToken)==="EqualsToken" && call(p.right)==="DialogLastCreated"))
+            otherEscapes.add(id);
         escaped.add(id);
     }
-    return {made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all};
+    const vacant=sentinels.filter(([key])=>!written.has(key) && !escaped.has(key) &&
+        !shadows.has(key.split(/[.\[]/)[0]) &&
+        ![...written,...escaped].some(parent=>key.startsWith(parent+".") || key.startsWith(parent+"[")));
+    // A generated asynchronous action can exist in an embedded library
+    // without any caller. Only a sole, literal registration inside a private
+    // unused wrapper qualifies. Any function value or opaque dispatch defeats it.
+    const dormant=[];
+    if (!dynamicCallback) for (const [id,type] of sentinels) {
+        const cb=writers.get(id), literal=strings.get(cb);
+        if (!literal || !/^auto_lib\w+_gf_\w+_TriggerFunc$/.test(cb)
+                || referenced.has(cb) || call(literal.parent)!=="TriggerCreate"
+                || type!=="Dialog" || !/^lib\w+_gv_\w+$/.test(id) || otherEscapes.has(id) || shadows.has(id)) continue;
+        const wrapper=containingFunction(literal);
+        if (cb==="auto_"+wrapper+"_TriggerFunc" && !referenced.has(wrapper) && !strings.has(wrapper))
+            dormant.push([id,type,wrapper,cb]);
+    }
+    return {dormant,vacant,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all};
+}
+
+// Extract complete statements only. Argument expressions can contain nested
+// calls, literals and array indexing. They are evaluated once, in source order.
+function umsIdleStatements(text) {
+    umsQueryTree=null;
+    umsQuerySource=null;
+    const file=new sdk_parser.Parser().parseFile("worker.galaxy",text);
+    if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return null;
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const spell=n=>text.slice(n.pos,n.end).trim();
+    const pending=[file], calls=[];
+    while (pending.length) {
+        const node=pending.pop();
+        sdk_utils.forEachChild(node, child=>{pending.push(child);});
+        if (tag(node)!=="CallExpression") continue;
+        const name=spell(node.expression);
+        if (!["UnitWaitUntilIdle","UnitGroupWaitUntilIdle","SoundWait"].includes(name)) continue;
+        const stmt=node.parent;
+        if (tag(stmt)!=="ExpressionStatement" || tag(stmt.parent)!=="Block") return null;
+        calls.push([node.line,name,node.arguments.map(spell)]);
+    }
+    return JSON.stringify(calls);
+}
+
+// A visual local can be rebuilt from evaluated constructor arguments only if
+// its identity cannot escape to game logic or be assigned by another producer.
+function umsModels(text) {
+    const file=umsAnalysisFile("models.galaxy",text);
+    if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return null;
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const spell=n=>text.slice(n.pos,n.end).trim();
+    const call=n=>tag(n)==="CallExpression" ? spell(n.expression) : "";
+    const pending=[file], assigned=[], unsafe=new Set(), animations=new Set(), animated=[];
+    function postMessages(stmts,start,id) {
+        const post=[];
+        for(const stmt of stmts.slice(start)) {
+            const send=stmt.expression, op=call(send);
+            if(!op || !send.arguments.length || spell(send.arguments[0])!==id) break;
+            if(op==="ActorSend" && send.arguments.length===2 &&
+                (/^"(?:Set[A-Za-z]+|AnimSetTimeScale|HostSiteOpsSet) /.test(spell(send.arguments[1])) ||
+                 /^libNtve_gf_Set/.test(call(send.arguments[1])))) {
+                post.push([send.line,spell(send.arguments[1]),op]);
+            } else if(op==="libNtve_gf_PlayAnimation" && send.arguments.length===5 &&
+                send.arguments.slice(1).every(a=>["StringLiteral","NumericLiteral"].includes(tag(a)) ||
+                    (tag(a)==="Identifier" && /^c_/.test(spell(a))))) {
+                post.push([send.line,send.arguments.slice(1).map(spell).join(","),op]);
+                animations.add(send);
+            } else break;
+        }
+        return post;
+    }
+    function conditionalFactories(stmts,end,ref) {
+        if(tag(ref)!=="ElementAccessExpression" ||
+           tag(ref.argumentExpression)!=="Identifier") return null;
+        const cursor=spell(ref.argumentExpression), variants=[];
+        const strip=n=>tag(n)==="ParenthesizedExpression"?strip(n.expression):n;
+        let ctor="";
+        while(end>0) {
+            const stmt=stmts[--end];
+            if(tag(stmt)!=="IfStatement" || stmt.elseStatement) break;
+            const cond=strip(stmt.expression);
+            if(tag(cond)!=="BinaryExpression" || spell(cond.operatorToken)!=="==" ||
+               spell(cond.left)!==cursor || !/^\d+$/.test(spell(cond.right))) break;
+            const block=stmt.thenStatement.statements;
+            if(block.length!==1) return null;
+            const act=block[0].expression;
+            if(!/^libNtve_gf_Create(Model|Actor)AtPoint$/.test(call(act)) ||
+               (ctor && ctor!==call(act)) || act.arguments.length!==2) return null;
+            ctor=call(act);
+            variants.push([act.line,act.arguments.map(spell),Number(spell(cond.right))]);
+        }
+        return variants.length>1 ? [ctor,variants] : null;
+    }
+    while (pending.length) {
+        const node=pending.pop();
+        sdk_utils.forEachChild(node, c=>{pending.push(c);});
+        if(tag(node)!=="Identifier") continue;
+        const id=spell(node);
+        let ref=node, key=id, constant=true;
+        while (tag(ref.parent)==="ElementAccessExpression" && ref.parent.expression===ref) {
+            ref=ref.parent;
+            const arg=spell(ref.argumentExpression);
+            if(!/^\d+$/.test(arg)) constant=false;
+            key+="["+arg+"]";
+        }
+        const p=ref.parent;
+        if (tag(p)==="PropertyAccessExpression" && p.name===ref) continue;
+        if(tag(p)==="BinaryExpression" && p.left===ref && tag(p.operatorToken)==="EqualsToken") {
+            if (spell(p.right)==="null") continue;
+            const prev=p.parent?.parent?.statements;
+            let i=prev?.indexOf(p.parent) ?? -1;
+            const group=call(p.right)==="libNtve_gf_ActorLastCreated" &&
+                !constant && conditionalFactories(prev,i,ref);
+            if(group) {
+                const [ctor,variants]=group;
+                assigned.push([key,variants[0][0],ctor,variants[0][1],[],id,p.line,[],variants]);
+                continue;
+            }
+            const messages=[];
+            while(i>0) {
+                const send=prev[i-1].expression;
+                const op=call(send);
+                // Audio changes a separate last-played slot. Preserve the call in
+                // place, and inspect its arguments for hidden model constructors.
+                const audio=/^(?:UMSX_)?SoundPlay(?:AtPoint|OnUnit)?(?:ForPlayer)?$/.test(op);
+                if(audio || (tag(send)==="BinaryExpression" && tag(send.left)==="Identifier" &&
+                   /^lv_/.test(spell(send.left)) && spell(send.operatorToken)==="=")) {
+                    const parts=audio?[...send.arguments]:[send.right];
+                    let stable=true;
+                    while(parts.length) {
+                        const expr=parts.pop();
+                        if(tag(expr)==="CallExpression" && !["UnitGetOwner","IntToFixed","FixedToInt",
+                            "libNtve_gf_ArithmeticRealClamp","PlayerGroupSingle","SoundLink"].includes(call(expr))) {
+                            stable=false; break;
+                        }
+                        sdk_utils.forEachChild(expr,c=>{parts.push(c);});
+                    }
+                    if(stable) { --i; continue; }
+                }
+                if(!["ActorSend","libNtve_gf_MakeModelFaceAngle"].includes(op) || send.arguments.length!==2 ||
+                    call(send.arguments[0])!=="libNtve_gf_ActorLastCreated") break;
+                const arg=send.arguments[1];
+                if (op==="ActorSend" && !/^"(?:Set[A-Za-z]+|AnimSetTimeScale|HostSiteOpsSet) /.test(spell(arg)) &&
+                    !/^libNtve_gf_Set/.test(call(arg))) break;
+                messages.unshift([send.line,spell(arg),op]);
+                --i;
+            }
+            const ctor=i>0 && prev[i-1].expression;
+            if(ref===node && call(p.right)==="libNtve_gf_ActorLastCreated" &&
+               call(ctor)==="libNtve_gf_AttachModelToActor" && ctor.arguments.length===3) {
+                const parent=ctor.arguments[0], host=parent.arguments?.[0], placed=host?.arguments?.[0];
+                if(call(parent)!=="ActorFromDoodad" || parent.arguments.length!==1 ||
+                   call(host)!=="DoodadFromId" || host.arguments.length!==1 ||
+                   tag(placed)!=="NumericLiteral" || !/^\d+$/.test(spell(placed))) { unsafe.add(id); continue; }
+                const after=prev.indexOf(p.parent)+1, branch=prev[after];
+                const post=postMessages(prev,after,id);
+                if(tag(branch)==="IfStatement") {
+                    const colors=[];
+                    for(const b of [branch.thenStatement,branch.elseStatement]) {
+                        const ops=b?.statements || [];
+                        const message=ops[0]?.expression;
+                        if(ops.length===1 && call(message)==="ActorSend" && message.arguments.length===2 &&
+                           spell(message.arguments[0])===id && /^"SetTeamColor /.test(spell(message.arguments[1])))
+                            colors.push([message.line,spell(message.arguments[1])]);
+                    }
+                    if(colors.length===2) post.push([ctor.line,colors,"team"]);
+                }
+                assigned.push([key,ctor.line,call(ctor),ctor.arguments.map(spell),messages,id,0,post]);
+                continue;
+            }
+            if (call(p.right)==="libNtve_gf_ActorLastCreated" && ctor &&
+                /^libNtve_gf_(Create(Model|Actor)AtPoint|CreateModelWithPointFacing|Attach(Model|Actor)ToUnit)$/.test(call(ctor))) {
+                const post=ref===node ? postMessages(prev,prev.indexOf(p.parent)+1,id) : [];
+                assigned.push([key,ctor.line,call(ctor),ctor.arguments.map(spell),messages,id,constant?0:p.line,post]);
+                continue;
+            }
+        }
+        if (tag(p)==="BinaryExpression" && ["==","!="].includes(spell(p.operatorToken)) &&
+            spell(p.left===ref?p.right:p.left)==="null") continue;
+        if(call(p)==="libNtve_gf_PlayAnimation" && p.arguments[0]===ref) {
+            animated.push([id,p]); continue;
+        }
+        if (tag(p)==="CallExpression" && p.arguments[0]===ref &&
+             /^(ActorSend|libNtve_gf_(KillModel|MakeModelFaceAngle))$/.test(call(p))) continue;
+        unsafe.add(id);
+    }
+    for (const [actor,anim] of animated) if (!animations.has(anim)) unsafe.add(actor);
+    return JSON.stringify(assigned.filter(a=>!unsafe.has(a[5])).reverse());
+}
+
+// Inspect the GUI prologue independently from actions. Capture the finished
+// values, including defaults in partially initialized arrays, in declaration order.
+function umsEntryAssignments(text) {
+    const file=umsAnalysisFile("entry.galaxy",text);
+    if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return null;
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const spell=n=>text.slice(n.pos,n.end).trim();
+    const block=file.statements[0]?.body?.statements;
+    if (!block || file.statements.length!==1) return null;
+    const decl=new Map(), written=new Set();
+    function visit(stmt) {
+        if (tag(stmt)==="Block") return stmt.statements.every(visit);
+        if (tag(stmt)==="ForStatement") {
+            const init=stmt.initializer, inc=stmt.incrementor;
+            if (tag(init)!=="BinaryExpression" || tag(inc)!=="BinaryExpression" ||
+                tag(init.left)!=="Identifier" || tag(inc.left)!=="Identifier" ||
+                spell(init.left)!==spell(inc.left) ||
+                decl.get(spell(init.left))?.[0]!=="int") return false;
+            written.add(spell(init.left));
+            return visit(stmt.statement);
+        }
+        const expr=stmt.expression;
+        if (tag(stmt)!=="ExpressionStatement" || tag(expr)!=="BinaryExpression" ||
+            tag(expr.operatorToken)!=="EqualsToken") return false;
+        let lhs=expr.left, depth=0;
+        while (tag(lhs)==="ElementAccessExpression") { lhs=lhs.expression; ++depth; }
+        if (tag(lhs)!=="Identifier" || decl.get(spell(lhs))?.[1].length!==depth) return false;
+        written.add(spell(lhs));
+        return true;
+    }
+    for (const stmt of block) {
+        if (tag(stmt)!=="VariableDeclaration") {
+            if (!visit(stmt)) return null;
+            continue;
+        }
+        let type=stmt.type;
+        const dims=[];
+        while (tag(type)==="ArrayType") { dims.unshift(spell(type.size)); type=type.elementType; }
+        decl.set(spell(stmt.name), [spell(type),dims]);
+    }
+    return JSON.stringify([...decl].filter(([id])=>written.has(id)));
+}
+
+// A frame can own a timer only if its handle never escapes. Periodic,
+// elapsed-time, event and timer-window uses require the shared registry.
+function umsPrivateTimers(text) {
+    const file=umsAnalysisFile("timer.galaxy",text);
+    if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return null;
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const spell=n=>text.slice(n.pos,n.end).trim();
+    const block=file.statements[0]?.body;
+    if (!block) return null;
+    const names=new Set(block.statements.filter(n=>tag(n)==="VariableDeclaration" &&
+        spell(n.type)==="timer" && !n.initializer).map(n=>spell(n.name)));
+    const pending=[block], made=new Set(), unsafe=new Set();
+    while (pending.length) {
+        const node=pending.pop();
+        sdk_utils.forEachChild(node,c=>{pending.push(c);});
+        if(tag(node)!=="Identifier") continue;
+        const id=spell(node), p=node.parent;
+        if(!names.has(id)) continue;
+        if(tag(p)==="VariableDeclaration" && p.name===node) continue;
+        if(tag(p)==="BinaryExpression" && p.left===node && tag(p.operatorToken)==="EqualsToken"
+           && tag(p.right)==="CallExpression" && spell(p.right.expression)==="TimerCreate"
+           && p.parent?.parent===block && !made.has(id)) {
+            made.add(id);
+            continue;
+        }
+        if(tag(p)==="CallExpression" && p.arguments[0]===node) {
+            const fn=spell(p.expression);
+            if(fn==="TimerGetRemaining" && p.arguments.length===1) continue;
+            if(fn==="TimerStart" && p.arguments.length===4 && spell(p.arguments[2])==="false"
+                && spell(p.arguments[3])==="c_timeGame") continue;
+        }
+        unsafe.add(id);
+    }
+    return JSON.stringify([...made].filter(id=>!unsafe.has(id)));
+}
+
+// Split a generated callback at syntax boundaries. Only accept assignments
+// to locals before the condition guard, never a free-standing side effect.
+function umsGuardedEntry(text, check, run) {
+    const file=umsAnalysisFile("callback.galaxy",text);
+    if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return null;
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const spell=n=>text.slice(n.pos,n.end).trim();
+    const block=file.statements[0]?.body;
+    if (!block || file.statements.length!==1) return null;
+    let end=block.pos+1, last=end, condition=null;
+    for(const stmt of block.statements) {
+        if(tag(stmt)==="VariableDeclaration" && condition===null) {
+            if(stmt.initializer && !(spell(stmt).startsWith("const ") &&
+                ["NumericLiteral","FalseKeyword","TrueKeyword","Identifier"].includes(tag(stmt.initializer)))) return null;
+            last=end=stmt.end;
+            continue;
+        }
+        if(tag(stmt)!=="IfStatement" || stmt.elseStatement) {
+            if(condition!==null) return null;
+            last=stmt.end;
+            continue;
+        }
+        const test=spell(stmt.expression).replace(/\s/g,"");
+        if (test===check && condition===null) {
+            condition=stmt.pos;
+            continue;
+        }
+        const body=stmt.thenStatement?.statements;
+        if(test!=="!"+run || body?.length!==1 || tag(body[0])!=="ReturnStatement" ||
+            tag(body[0].expression)!=="TrueKeyword") return null;
+        const init=text.slice(end,last);
+        const decl=text.slice(block.pos+1,end);
+        if (!umsEntryAssignments("bool Probe(){\n"+decl+"\n"+init+"\n}")) return null;
+        return JSON.stringify([decl,init,text.slice(condition??stmt.pos,stmt.pos),
+                               text.slice(stmt.end,block.end-1)]);
+    }
+    return null;
+}
+
+// A retired sound can be replaced by null only if the sole remaining
+// operation is stopping that sound. A condition reading it is observable.
+function umsSoundRefs(text) {
+    const file=umsAnalysisFile("sounds.galaxy",text);
+    if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return null;
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const spell=n=>text.slice(n.pos,n.end).trim();
+    const call=n=>tag(n)==="CallExpression" ? spell(n.expression) : "";
+    const pending=[file], producers=[], stops=[], tests=[], writes=[], unsafe=new Set();
+    while (pending.length) {
+        const node=pending.pop();
+        sdk_utils.forEachChild(node,c=>{pending.push(c);});
+        if(tag(node)!=="Identifier") continue;
+        const id=spell(node), p=node.parent;
+        if(tag(p)==="BinaryExpression" && ["==","!="].includes(spell(p.operatorToken)) &&
+           spell(p.left===node?p.right:p.left)==="null") {
+            tests.push([id,p.pos,p.end,spell(p.operatorToken)==="=="]);
+            continue;
+        }
+        if(tag(p)==="BinaryExpression" && p.left===node && tag(p.operatorToken)==="EqualsToken") {
+            if(tag(p.parent)!=="ExpressionStatement" || tag(p.parent.parent)!=="Block") {
+                unsafe.add(id); continue;
+            }
+            writes.push([id,p.parent.end]);
+            if (spell(p.right)==="null") continue;
+            const prev=p.parent?.parent?.statements;
+            const i=prev?.indexOf(p.parent) ?? -1;
+            const play=i>0 && prev[i-1].expression;
+            if (call(p.right)==="SoundLastPlayed" && play &&
+                /^(UMSX_)?SoundPlay(AtPoint|OnUnit)?(ForPlayer)?$/.test(call(play)) &&
+                play.arguments.length===4+(/AtPoint|OnUnit/.test(call(play))?2:0)+(call(play).endsWith("ForPlayer")?1:0)) {
+                producers.push([id,play.line,call(play)]);
+                continue;
+            }
+        }
+        if(call(p)==="SoundStop" && p.arguments[0]===node && p.arguments.length===2 &&
+           tag(p.parent)==="ExpressionStatement" && tag(p.parent.parent)==="Block") {
+            stops.push([id,p.line]);
+            continue;
+        }
+        unsafe.add(id);
+    }
+    return JSON.stringify([producers.filter(x=>!unsafe.has(x[0])),stops,tests,writes]);
+}
+
+// Pin anonymous UI references at a portrait barrier. Only traverse subsequent
+// sibling statements whose calls cannot change the engine's last-created UI.
+function umsPortraitBindings(text) {
+    const file=umsAnalysisFile("portrait.galaxy",text);
+    if(file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return null;
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const spell=n=>text.slice(n.pos,n.end).trim();
+    const call=n=>tag(n)==="CallExpression" ? spell(n.expression) : "";
+    const pending=[file], edits=[], declarations=[];
+    const safe=new Set(["DialogLastCreated","DialogControlLastCreated",
+        "ActorSend","ActorFromDialogControl","PortraitSetTeamColor","PortraitGetTriggerControl",
+        "libNtve_gf_ConvertPlayerColorToColor","PlayerGetColorIndex"]);
+    while(pending.length) {
+        const node=pending.pop();
+        sdk_utils.forEachChild(node,c=>{pending.push(c);});
+        if(call(node)!=="PortraitWaitForLoad" || node.arguments.length!==1) continue;
+        const target=node.arguments[0];
+        if(call(target)!=="PortraitGetTriggerControl" || target.arguments.length!==1 ||
+            call(target.arguments[0])!=="DialogControlLastCreated" || target.arguments[0].arguments.length) continue;
+        const stmt=node.parent, list=stmt.parent?.statements;
+        const i=list?.indexOf(stmt) ?? -1;
+        if(i<0 || stmt.expression!==node) continue;
+        const control="uwPortrait47C"+node.line, dialog="uwPortrait47D"+node.line;
+        const refs=[target.arguments[0]];
+        for(const next of list.slice(i+1)) {
+            const work=[next], local=[];
+            let stop=false;
+            while(work.length) {
+                const child=work.pop();
+                if(tag(child)==="CallExpression") {
+                    const op=call(child);
+                    if(!safe.has(op)) { stop=true; break; }
+                    if(op==="DialogControlLastCreated" || op==="DialogLastCreated") local.push(child);
+                }
+                sdk_utils.forEachChild(child,c=>{work.push(c);});
+            }
+            if(stop) break;
+            refs.push(...local);
+        }
+        let setup=control+"=DialogControlLastCreated();\n";
+        declarations.push(control);
+        if(refs.some(n=>call(n)==="DialogLastCreated")) {
+            declarations.push(dialog);
+            setup+=dialog+"=DialogLastCreated();\n";
+        }
+        const start=node.pos+text.slice(node.pos,node.end).indexOf("PortraitWaitForLoad");
+        edits.push([start,start,setup]);
+        for(const ref of refs) {
+            const src=spell(ref), pos=ref.pos+text.slice(ref.pos,ref.end).indexOf(src);
+            edits.push([pos,pos+src.length,call(ref)==="DialogLastCreated"?dialog:control]);
+        }
+    }
+    for(const [a,b,v] of edits.sort((x,y)=>y[0]-x[0])) text=text.slice(0,a)+v+text.slice(b);
+    return JSON.stringify([text,declarations]);
+}
+
+// Only an adjacent save of the same stable bank cell can be joined. Never
+// generate a second write or duplicate a computed subscript during recovery.
+function umsBankBarriers(text) {
+    const file=umsAnalysisFile("bank.galaxy",text);
+    if(file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return null;
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const spell=n=>text.slice(n.pos,n.end).trim();
+    const call=n=>tag(n)==="CallExpression" ? spell(n.expression) : "";
+    function stableIndex(arg) {
+        if(tag(arg)==="NumericLiteral") return /^\d+$/.test(spell(arg));
+        if(tag(arg)==="Identifier") return /^(lv_|lp_|auto|uwFrame|uwEval)\w+$/.test(spell(arg));
+        if(tag(arg)==="ParenthesizedExpression") return stableIndex(arg.expression);
+        return tag(arg)==="BinaryExpression" && ["+","-","*"].includes(spell(arg.operatorToken))
+            && stableIndex(arg.left) && stableIndex(arg.right);
+    }
+    const pending=[file], matches=[];
+    while(pending.length) {
+        const node=pending.pop();
+        sdk_utils.forEachChild(node,c=>{pending.push(c);});
+        if(call(node)!=="BankWait" || node.arguments.length!==1) continue;
+        const stmt=node.parent, list=stmt.parent?.statements;
+        const i=list?.indexOf(stmt) ?? -1;
+        if(i<1 || stmt.expression!==node) continue;
+        const save=list[i-1].expression;
+        if(!["BankSave","BankReload"].includes(call(save)) || save.arguments.length!==1 ||
+           spell(node.arguments[0])!==spell(save.arguments[0])) continue;
+        let ref=node.arguments[0];
+        while(["ElementAccessExpression","PropertyAccessExpression"].includes(tag(ref))) {
+            if(tag(ref)==="ElementAccessExpression" && !stableIndex(ref.argumentExpression)) break;
+            ref=ref.expression;
+        }
+        if(tag(ref)==="Identifier" && /^(?:lib\w+_)?gv_\w+$/.test(spell(ref)))
+            matches.push([node.line,spell(node.arguments[0])]);
+    }
+    return JSON.stringify(matches);
+}
+
+// Bind a last-started timer only inside the same basic block. Reconstruct
+// indexed fields with the registry cursor, never a new event's player.
+function umsWindowOrigins(text) {
+    const file=umsAnalysisFile("windows.galaxy",text);
+    if(file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return null;
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const spell=n=>text.slice(n.pos,n.end).trim();
+    const call=n=>tag(n)==="CallExpression" ? spell(n.expression) : "";
+    const pending=[file], matches=[];
+    while(pending.length) {
+        const node=pending.pop();
+        sdk_utils.forEachChild(node,c=>{pending.push(c);});
+        if(call(node)!=="TimerWindowCreate" || node.arguments.length!==4 ||
+           call(node.arguments[0])!=="TimerLastStarted") continue;
+        const stmt=node.parent,list=stmt.parent?.statements;
+        const i=list?.indexOf(stmt) ?? -1;
+        if(i<1 || stmt.expression!==node) continue;
+        const start=list[i-1].expression, bind=list[i+1]?.expression;
+        if(call(start)!=="TimerStart" || start.arguments.length!==4 ||
+           !bind || call(bind.right)!=="TimerWindowLastCreated" || !bind.left) continue;
+        const timer=spell(start.arguments[0]), field=spell(bind.left);
+        const fieldPath=/^gv_\w+(?:\.\w+)*$/;
+        if(fieldPath.test(timer) && fieldPath.test(field)) {
+            matches.push([node.line,timer,field]);
+            continue;
+        }
+        const ref=start.arguments[0], dest=bind.left;
+        if(tag(ref)!=="ElementAccessExpression" || tag(dest)!=="ElementAccessExpression" ||
+           !fieldPath.test(spell(ref.expression)) || !fieldPath.test(spell(dest.expression))) continue;
+        const sub=spell(ref.argumentExpression);
+        if(sub!==spell(dest.argumentExpression) ||
+           !/^(?:EventPlayer\(\)|EventPlayerEffectUsedUnitOwner\(c_effectPlayer\w+\)|(?:lp_|lv_|auto)\w+)$/.test(sub)) continue;
+        matches.push([node.line,spell(ref.expression)+"[i0]",spell(dest.expression)+"[i0]"]);
+    }
+    return JSON.stringify(matches);
+}
+
+// Only accept direct siblings in the same block. Moving the end evaluation
+// into the restore arm would repeat random calls or reads of changed globals.
+function umsLoopBounds(text) {
+    const file=umsAnalysisFile("loop.galaxy",text);
+    if(file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return null;
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const spell=n=>text.slice(n.pos,n.end).trim();
+    const pending=[file], matches=[];
+    while(pending.length) {
+        const node=pending.pop();
+        sdk_utils.forEachChild(node,c=>{pending.push(c);});
+        if(tag(node)!=="CallExpression" || spell(node.expression)!=="IntLoopBegin" || node.arguments.length!==2) continue;
+        const stmt=node.parent,list=stmt.parent?.statements;
+        const i=list?.indexOf(stmt) ?? -1;
+        if(i<0 || stmt.expression!==node || tag(list[i+1])!=="ForStatement") continue;
+        const [start,end]=node.arguments.map(spell);
+        if(/^-?\d+$/.test(start) && /^-?\d+$/.test(end)) continue;
+        matches.push([node.line,start,end]);
+    }
+    return JSON.stringify(matches);
+}
+
+// A local bank alias must remain a view of one player slot. Do not copy
+// external profile contents or re-run a BankLoad/BankSave on continuation.
+function umsBorrowedBank(text,name) {
+    const file=umsAnalysisFile("profile.galaxy",text);
+    if(file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return null;
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const spell=n=>text.slice(n.pos,n.end).trim();
+    const statements=file.statements[0]?.body?.statements;
+    if(!statements) return null;
+    const decl=statements.find(s=>tag(s.expression)==="BinaryExpression" &&
+        spell(s.expression.left)===name && spell(s.expression.operatorToken)==="=");
+    if(!decl) return null;
+    const ref=decl.expression.right;
+    if(tag(ref)!=="ElementAccessExpression" || tag(ref.expression)!=="Identifier" ||
+       tag(ref.argumentExpression)!=="Identifier") return null;
+    const base=spell(ref.expression), sub=spell(ref.argumentExpression);
+    if(!/^(?:lib\w+_)?gv_\w+$/.test(base) || !/^(?:lp_|lv_|uwEvent)\w+$/.test(sub)) return null;
+    const pending=[file], edits=[];
+    while(pending.length) {
+        const node=pending.pop();
+        sdk_utils.forEachChild(node,c=>{pending.push(c);});
+        if(tag(node)!=="Identifier") continue;
+        const id=spell(node), p=node.parent;
+        if(id===sub && node.pos>decl.end &&
+           (tag(p)==="BinaryExpression" && p.left===node && /^(?:[+\-*/%&|^]|<<|>>)?=$/.test(spell(p.operatorToken)) ||
+            /UnaryExpression$/.test(tag(p)))) return null;
+        if(id!==name || node===decl.expression.left) continue;
+        if(node.pos<decl.end || tag(p)!=="CallExpression" || p.arguments[0]!==node ||
+            !/^Bank(?:KeyExists|SectionExists|ValueGetAs\w+|Verify|Name|Player)$/.test(spell(p.expression))) return null;
+        const start=node.pos+text.slice(node.pos,node.end).indexOf(id);
+        edits.push([start,start+id.length,spell(ref)]);
+    }
+    for(const [a,b,v] of edits.sort((x,y)=>y[0]-x[0])) text=text.slice(0,a)+v+text.slice(b);
+    return JSON.stringify([base,text]);
+}
+
+function umsProfileOrigin(text,base) {
+    const file=umsAnalysisFile("profile-init.galaxy",text);
+    if(file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return false;
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const spell=n=>text.slice(n.pos,n.end).trim();
+    const call=n=>tag(n)==="CallExpression"?spell(n.expression):"";
+    const pending=[file];
+    let writes=0;
+    while(pending.length) {
+        const node=pending.pop();
+        sdk_utils.forEachChild(node,c=>{pending.push(c);});
+        if(tag(node)!=="BinaryExpression" || spell(node.operatorToken)!=="=") continue;
+        const dst=node.left;
+        if(tag(dst)!=="ElementAccessExpression" || spell(dst.expression)!==base) continue;
+        if(++writes>1 || call(node.right)!=="BankLastCreated") return false;
+        const stmt=node.parent,list=stmt.parent?.statements;
+        const i=list?.indexOf(stmt) ?? -1;
+        if(i<1 || stmt.expression!==node) return false;
+        const load=list[i-1].expression;
+        if(call(load)!=="BankLoad" || load.arguments.length!==2 ||
+           tag(load.arguments[0])!=="StringLiteral" || spell(load.arguments[1])!==spell(dst.argumentExpression) ||
+           !/^(?:PlayerGroupLoopCurrent(?:Deprecated)?\(\)|\w+)$/.test(spell(dst.argumentExpression))) return false;
+    }
+    return writes===1;
+}
+
+// A transient image can outlive the native "last created" registers on
+// resume. Capture the selected variant, never re-evaluate the condition.
+function umsTransientPanel(text) {
+    const file=umsAnalysisFile("panel.galaxy",text);
+    if(file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return null;
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const spell=n=>text.slice(n.pos,n.end).trim();
+    const call=n=>tag(n?.expression)==="CallExpression"?spell(n.expression.expression).replace(/^(?:SGB_|UMSX_)/,""):"";
+    function constant(n) {
+        if(["StringLiteral","NumericLiteral","FalseKeyword","TrueKeyword"].includes(tag(n))) return true;
+        if(tag(n)==="Identifier") return /^c_\w+$/.test(spell(n));
+        if(tag(n)!=="CallExpression") return false;
+        return ["DialogLastCreated","DialogControlLastCreated","PlayerGroupAll","Color","StringExternal","StringToText"].includes(spell(n.expression))
+            && n.arguments.every(constant);
+    }
+    const safe=n=>n.expression.arguments.every(constant);
+    const group=file.statements[0]?.body?.statements;
+    if(!group) return null;
+    let i=group.findIndex(n=>call(n)==="DialogCreate");
+    if(i<0 || !safe(group[i])) return null;
+    const init=[spell(group[i++])], bind=group[i]?.expression;
+    if(tag(bind)!=="BinaryExpression" || spell(bind.operatorToken)!=="=" ||
+       spell(bind.right)!=="UMSL47_DialogLastCreated()" || !/^gv_\w+(?:\.\w+)*$/.test(spell(bind.left))) return null;
+    const key=spell(bind.left);
+    init.push(spell(group[i++]));
+    while(["DialogSetVisible","DialogSetImageVisible"].includes(call(group[i]))) {
+        if(!safe(group[i]) || spell(group[i].expression.arguments[0])!=="DialogLastCreated()") return null;
+        init.push(spell(group[i++]));
+    }
+    const variants=[];
+    let branch=group[i++];
+    while(branch) {
+        if(tag(branch)!=="IfStatement") return null;
+        const body=branch.thenStatement?.statements;
+        if(body?.length!==1 || call(body[0])!=="libNtve_gf_CreateDialogItemImage" ||
+           !safe(body[0]) || spell(body[0].expression.arguments[0])!=="DialogLastCreated()") return null;
+        variants.push([body[0].expression.line,spell(body[0])]);
+        branch=branch.elseStatement;
+    }
+    if(!variants.length || call(group[i])!=="Wait") return null;
+    const phases=[];
+    while(call(group[i])==="Wait") {
+        const wait=group[i++], ops=[];
+        while(["DialogSetPosition","DialogControlSetSize"].includes(call(group[i]))) {
+            const stmt=group[i++], target=call(stmt)==="DialogSetPosition"?"DialogLastCreated()":"DialogControlLastCreated()";
+            if(!safe(stmt) || spell(stmt.expression.arguments[0])!==target) return null;
+            ops.push(spell(stmt));
+        }
+        phases.push([wait.expression.line,ops]);
+    }
+    return phases[0][1].length?JSON.stringify([key,init,variants,phases]):null;
+}
+
+// Require every live assignment in a family to follow the same persistent
+// ping constructor. No user calls or other ping factories may intervene.
+function umsPingArrays(text,scalar=false) {
+    const file=umsAnalysisFile("pings.galaxy",text);
+    if(file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return null;
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const spell=n=>text.slice(n.pos,n.end).trim();
+    const call=n=>tag(n)==="CallExpression"?spell(n.expression):"";
+    const pending=[file], recipes=new Map(), unsafe=new Set();
+    const names=new Set(file.statements.filter(n=>tag(n)==="VariableDeclaration" && spell(n.type)==="int").map(n=>spell(n.name)));
+    function harmless(stmt) {
+        // Pure assignments and counted loops may separate the constructor
+        // from the handle write. Check every nested callee, including loop
+        // bounds and subscripts, before accepting the last-created value.
+        if(!["ExpressionStatement","ForStatement"].includes(tag(stmt))) return false;
+        const parts=[stmt];
+        while(parts.length) {
+            const n=parts.pop();
+            if(tag(n)==="CallExpression" &&
+               !/^(?:PingSet(?:Tooltip|Unit)|PingLastCreated|UnitLastCreated|UnitGetOwner|EventUnit|EventPlayer|PlayerName|PlayerGetColorIndex|TextWithColor|StringExternal|libNtve_gf_ConvertPlayerColorToColor)$/.test(call(n))) return false;
+            sdk_utils.forEachChild(n,c=>{parts.push(c);});
+        }
+        return true;
+    }
+    function recipe(n) {
+        const stmt=n.parent, list=stmt.parent?.statements;
+        let i=list?.indexOf(stmt) ?? -1;
+        if(stmt.expression!==n || call(n.right)!=="PingLastCreated") return null;
+        while(i>0) {
+            const prev=list[--i], ctor=prev.expression;
+            if(call(ctor)==="libNtve_gf_CreatePingFacingAngle") {
+                if(ctor.arguments.length!==6) return null;
+                const [players,model,,,duration]=ctor.arguments.map(spell);
+                if(call(ctor.arguments[0])!=="PlayerGroupAll" || ctor.arguments[0].arguments.length!==0 || !/^"\w+"$/.test(model) ||
+                   !/^(?:0|524287)(?:\.0+)?$/.test(duration)) return null;
+                return [model,duration];
+            }
+            if(!harmless(prev)) return null;
+        }
+        return null;
+    }
+    while(pending.length) {
+        const node=pending.pop();
+        sdk_utils.forEachChild(node,c=>{pending.push(c);});
+        if(["VariableDeclaration","ParameterDeclaration"].includes(tag(node)) && node.name) {
+            if(node.parent!==file || (node.initializer && spell(node.initializer)!=="c_invalidPingId"))
+                unsafe.add(spell(node.name));
+        }
+        if(tag(node)!=="BinaryExpression" || tag(node.left)!==(scalar?"Identifier":"ElementAccessExpression") ||
+           spell(node.operatorToken)!=="=" || spell(node.right)==="c_invalidPingId") continue;
+        const id=spell(scalar?node.left:node.left.expression);
+        if(scalar ? !names.has(id) : !/^gv_\w+$/.test(id)) continue;
+        const choice=recipe(node);
+        if(!choice || (recipes.has(id) && String(recipes.get(id))!==String(choice))) unsafe.add(id);
+        else recipes.set(id,choice);
+    }
+    return JSON.stringify([...recipes].filter(([id])=>!unsafe.has(id)));
+}
+
+// Associate map fields with actual visual factories. A constructor in a
+// sibling branch or a call returning an opaque actor is never sufficient.
+function umsActorOwners(text) {
+    const file=umsAnalysisFile("owners.galaxy",text);
+    if(file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return null;
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const spell=n=>text.slice(n.pos,n.end).trim();
+    const call=n=>tag(n)==="CallExpression"?spell(n.expression):"";
+    const pending=[file], writes=[], hooks=[], invalid=new Set();
+    function shape(n) {
+        if(tag(n)==="Identifier") return spell(n);
+        if(tag(n)==="PropertyAccessExpression") return shape(n.expression)+"."+spell(n.name);
+        if(tag(n)==="ElementAccessExpression") return shape(n.expression)+"[]";
+        return "?";
+    }
+    function pos(node) {
+        const name=call(node);
+        return node.pos+text.slice(node.pos,node.end).indexOf(name);
+    }
+    function transparent(root) {
+        const parts=[root];
+        while(parts.length) {
+            const child=parts.pop();
+            if(tag(child)==="CallExpression" &&
+                !/^(?:ActorSend|UnitGetOwner|UnitGetPosition|FixedToString|IntToFixed|IntToString|CatalogFieldValueGet|AngleBetweenPoints|Point|libNtve_gf_(ActorLastCreated|Set\w+|MakeModelFaceAngle|ModelSwap|TextureSelectByID|PlayAnimation))$/.test(call(child))) return false;
+            sdk_utils.forEachChild(child,c=>{parts.push(c);});
+        }
+        return true;
+    }
+    // Backward reaching definitions. An uncovered arm must inherit from a
+    // preceding constructor. Unknown calls invalidate the complete family.
+    function reach(list, found) {
+        for(let i=list.length-1;i>=0;i--) {
+            const prev=list[i], act=prev.expression;
+            if(tag(prev)==="ExpressionStatement" && call(act)==="libNtve_gf_AttachModelToActor") {
+                const host=act.arguments[0], placed=host?.arguments?.[0], id=placed?.arguments?.[0];
+                if(call(host)!=="ActorFromDoodad" || host.arguments.length!==1 ||
+                   call(placed)!=="DoodadFromId" || placed.arguments.length!==1 ||
+                   tag(id)!=="NumericLiteral" || !/^\d+$/.test(spell(id))) return null;
+                found.add(act);
+                return true;
+            }
+            if(tag(prev)==="ExpressionStatement" &&
+               /^libNtve_gf_(Create(Model|Actor)AtPoint|CreateModelWithPointFacing|Attach(Model|Actor)ToUnit)$/.test(call(act))) {
+                found.add(act);
+                return true;
+            }
+            if(tag(prev)==="IfStatement") {
+                if(!transparent(prev.expression)) return null;
+                const left=reach(prev.thenStatement.statements,found);
+                const right=prev.elseStatement ? reach(prev.elseStatement.statements || [prev.elseStatement],found) : false;
+                if(left===null || right===null) return null;
+                if(left && right) return true;
+            } else if(tag(prev)!=="ExpressionStatement" || !transparent(prev)) return null;
+        }
+        return false;
+    }
+    function factory(expr) {
+        const stmt=expr.parent, list=stmt.parent?.statements;
+        const i=list?.indexOf(stmt) ?? -1;
+        if(i<1 || stmt.expression!==expr || call(expr.right)!=="libNtve_gf_ActorLastCreated") return null;
+        const found=new Set();
+        const covered=reach(list.slice(0,i),found);
+        if (covered===null || !found.size) return null;
+        return {found,covered};
+    }
+    while(pending.length) {
+        const n=pending.pop();
+        sdk_utils.forEachChild(n,c=>{pending.push(c);});
+        if(["ActorSend","libNtve_gf_KillModel"].includes(call(n))) hooks.push([pos(n),call(n)]);
+        if(tag(n)!=="BinaryExpression" || spell(n.operatorToken)!=="=" || spell(n.right)==="null") continue;
+        const id=shape(n.left);
+        if(!/^gv_\w+/.test(id)) continue;
+        if(call(n.right)==="ActorFromDoodad" && n.right.arguments.length===1) {
+            const site=n.right.arguments[0], placed=site.arguments?.[0];
+            if(call(site)==="DoodadFromId" && site.arguments.length===1 &&
+               tag(placed)==="NumericLiteral" && /^\d+$/.test(spell(placed)) &&
+               Number(spell(placed))>0 && Number(spell(placed))<=2147483647) {
+                writes.push([id,pos(n.right),call(n.right),true,[pos(site),spell(site),spell(placed)]]);
+                continue;
+            }
+        }
+        const ctor=factory(n);
+        if(!ctor) invalid.add(id);
+        else for(const origin of ctor.found) {
+            const row=[id,pos(origin),call(origin),ctor.covered];
+            if(call(origin)==="libNtve_gf_AttachModelToActor") {
+                const host=origin.arguments[0];
+                row.push([pos(host),spell(host),spell(host.arguments[0].arguments[0])]);
+            }
+            writes.push(row);
+        }
+    }
+    return JSON.stringify([writes,hooks,[...invalid]]);
+}
+
+// Collect the complete index expression, including nested calls and array reads.
+function umsPingDrops(text) {
+    const file=umsAnalysisFile("drops.galaxy",text);
+    if(file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return null;
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const spell=n=>text.slice(n.pos,n.end).trim();
+    const pending=[file], drops=[];
+    while(pending.length) {
+        const node=pending.pop();
+        sdk_utils.forEachChild(node,c=>{pending.push(c);});
+        if(tag(node)!=="CallExpression" || spell(node.expression)!=="PingDestroy" ||
+           node.arguments.length!==1) continue;
+        const field=node.arguments[0];
+        if(tag(field)!=="ElementAccessExpression" || tag(field.expression)!=="Identifier") continue;
+        drops.push([node.pos,node.end,spell(field.expression),field.argumentExpression.pos,field.argumentExpression.end]);
+    }
+    return JSON.stringify(drops);
+}
+
+// Collect persistent fields directly from top-level declarations. Fold only
+// integral expressions in the parsed syntax tree. No map code is executed.
+function umsStorage(text,sizes) {
+    const file=umsAnalysisFile("storage.galaxy",text);
+    if(file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return null;
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const spell=n=>text.slice(n.pos,n.end).trim();
+    const constants=new Map(JSON.parse(sizes || "[]")), aliases=[], records=[], globals=[];
+    function fold(n) {
+        if(!n) return null;
+        if(tag(n)==="Identifier") return constants.get(spell(n)) ?? null;
+        if(tag(n)==="NumericLiteral" && /^(?:[0-9]+|0x[0-9a-f]+)$/i.test(spell(n))) {
+            const v=Number(spell(n));
+            return v<=2147483647?v:null;
+        }
+        if(tag(n)==="ParenthesizedExpression") return fold(n.expression);
+        if(tag(n)!=="BinaryExpression") return null;
+        const l=fold(n.left), r=fold(n.right);
+        if(l===null || r===null) return null;
+        let v;
+        switch(spell(n.operatorToken)) {
+            case "+": v=l+r;break;
+            case "-": v=l-r;break;
+            case "*": v=l*r;break;
+            case "/": v=Math.trunc(l/r);break;
+            case "%": v=l%r;break;
+            case "<<": if(r<0 || r>30) return null; v=l*(2**r);break;
+            case ">>": if(r<0 || r>30) return null; v=l>>r;break;
+            default:return null;
+        }
+        return Number.isInteger(v) && v>=-2147483648 && v<=2147483647?v:null;
+    }
+    function declaration(n) {
+        let type=n.type;
+        const dims=[];
+        while(tag(type)==="ArrayType") {
+            dims.unshift(fold(type.size));
+            type=type.elementType;
+        }
+        return [spell(n.name),spell(type),dims];
+    }
+    for(const n of file.statements) {
+        if(tag(n)==="VariableDeclaration" && n.modifiers?.some(m=>tag(m)==="ConstKeyword")
+           && spell(n.type)==="int") {
+            const id=spell(n.name);
+            const value=fold(n.initializer);
+            constants.set(id,constants.has(id) && constants.get(id)!==value ? null : value);
+        }
+    }
+    for(const n of file.statements) {
+        if(tag(n)==="StructDeclaration") records.push([spell(n.name),n.members.map(declaration)]);
+        if(tag(n)==="TypedefDeclaration") aliases.push(declaration(n));
+        if(tag(n)==="VariableDeclaration" && /^(?:gv|gt)_/.test(spell(n.name)) &&
+           !n.modifiers?.some(m=>tag(m)==="ConstKeyword")) globals.push(declaration(n));
+    }
+    return JSON.stringify([globals,records,aliases]);
+}
+
+
+// Only geometric reads may use a private rectangle across a yield.
+// No alias, mutation or user callback can observe a replacement handle.
+function umsEntryRectangles(source) {
+    const file=umsAnalysisFile("entry.galaxy",source);
+    if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return null;
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const spell=n=>source.slice(n.pos,n.end).trim();
+    const [entry,body]=file.statements;
+    if (!entry?.body || !body?.body) return null;
+    const result=[];
+    for (const n of entry.body.statements) {
+        const e=n.expression;
+        if (tag(e)!=="BinaryExpression" || spell(e.operatorToken)!=="=" || tag(e.left)!=="Identifier"
+            || tag(e.right)!=="CallExpression" || spell(e.right.expression)!=="RegionRect") continue;
+        const id=spell(e.left);
+        let valid=true;
+        function visit(node) {
+            if (node===e.left || (tag(node)==="VariableDeclaration" && spell(node.name)===id)) return;
+            if (tag(node)==="Identifier" && spell(node)===id) {
+                const p=node.parent;
+                if (tag(p)!=="CallExpression" || p.arguments[0]!==node ||
+                    !["RegionRandomPoint","RegionGetCenter","RegionContainsPoint","RegionGetBoundsMin",
+                      "RegionGetBoundsMax"].includes(spell(p.expression))) valid=false;
+            }
+            sdk_utils.forEachChild(node,c=>{ visit(c); });
+        }
+        visit(entry.body);
+        visit(body.body);
+        if (valid) result.push(id);
+    }
+    return JSON.stringify(result);
+}
+
+// A transient dialog can expire while its original workers are still present
+// in the bank. Project just the literal UI operations up to each direct wait.
+// Neither Execute nor audio callbacks are part of the reconstruction.
+function umsPanelSequence(text) {
+    const file=umsAnalysisFile("sequence.galaxy",text);
+    if(file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return null;
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const spell=n=>text.slice(n.pos,n.end).trim();
+    const nodes=file.statements[0]?.body?.statements;
+    if(!nodes) return null;
+    const call=n=>tag(n?.expression)==="CallExpression"?spell(n.expression.expression).replace(/^(?:SGB_|UMSX_|UMSL47_)/,""):"";
+    const path=n=>/^([gl]v_\w+)(?:\[\d+\]|\.\w+)*$/.test(spell(n));
+    const control=n=>["UMSL47_DialogControlLastCreated()","DialogControlLastCreated()"].includes(spell(n));
+    function literal(n) {
+        if(["StringLiteral","NumericLiteral","FalseKeyword","TrueKeyword"].includes(tag(n))) return true;
+        if(tag(n)==="Identifier") return /^c_\w+$/.test(spell(n));
+        return tag(n)==="CallExpression" && ["PlayerGroupAll","Color","ColorWithAlpha","StringExternal","StringToText"].includes(spell(n.expression))
+            && n.arguments.every(literal);
+    }
+    const assign=n=>tag(n)==="BinaryExpression" && spell(n.operatorToken)==="=" && path(n.left);
+    const image="libNtve_gf_CreateDialogItemImage";
+    const owns=nodes.some(n=>call(n)==="DialogCreate");
+    let key="", created=false, ended=false, phase=1;
+    const refs=new Set(), ops=[], locals=[];
+    for(let i=0;i<nodes.length;i++) {
+        const node=nodes[i], fn=call(node), expr=node.expression;
+        if(fn==="Wait") {
+            if(!key) return null;
+            phase++;
+            continue;
+        }
+        if(!key && owns) {
+            if(fn!=="DialogCreate") {
+                if(assign(expr) && (literal(expr.right) || spell(expr.right)==="c_invalidDialogControlId")) continue;
+                return null;
+            }
+            const bind=nodes[++i]?.expression;
+            if(!expr.arguments.every(literal) || !assign(bind) || spell(bind.right)!=="UMSL47_DialogLastCreated()") return null;
+            key=spell(bind.left);
+            if(!/^gv_\w+$/.test(key)) return null;
+            ops.push([phase,spell(node)],[phase,spell(nodes[i])]);
+            continue;
+        }
+        if(fn===image || fn==="libNtve_gf_CreateDialogItemLabel") {
+            const parent=spell(expr.arguments[0]);
+            if(!key && /^gv_\w+$/.test(parent)) key=parent;
+            if(!key || !(parent===key || (owns && parent==="DialogLastCreated()")) ||
+               !expr.arguments.slice(1).every(literal)) return null;
+            created=true;
+        } else if(assign(expr) && control(expr.right) && created) {
+            const ref=spell(expr.left);
+            refs.add(ref);
+            if(ref.startsWith("lv_")) locals.push(ref);
+        } else if(["DialogSetVisible","DialogSetImageVisible"].includes(fn) && owns) {
+            if(spell(expr.arguments[0])!==key || !expr.arguments.slice(1).every(literal)) return null;
+        } else if(["DialogControlFadeTransparency","Fade","libNtve_gf_SetDialogItemDesaturated",
+            "libNtve_gf_SetDialogItemDesaturationColor","libNtve_gf_SetDialogItemStyle","libNtve_gf_SetDialogItemText"].includes(fn)) {
+            // A companion worker may own a different control. Never replay
+            // another worker's fade on the obsolete control handle.
+            if(["DialogControlFadeTransparency","Fade"].includes(fn) && path(expr.arguments[0]) &&
+               !refs.has(spell(expr.arguments[0])) && expr.arguments.slice(1).every(literal)) continue;
+            if(!created || !(control(expr.arguments[0]) || refs.has(spell(expr.arguments[0]))) ||
+               !expr.arguments.slice(1).every(literal)) return null;
+        } else if(fn==="DialogDestroy" && owns && spell(expr.arguments[0])===key) {
+            ended=true;
+            break;
+        } else if(!owns && tag(node)==="WhileStatement" && refs.size && phase>1) {
+            ended=true;
+            break;
+        } else if(fn==="SoundPlay" || (fn==="TriggerExecute" && expr.arguments.length===3 && spell(expr.arguments[2])==="false")
+                  || (assign(expr) && literal(expr.right) && !refs.has(spell(expr.left)) && spell(expr.left)!==key)) {
+            continue;
+        } else return null;
+        ops.push([phase,spell(node)]);
+    }
+    if(!ended || !created || !refs.size || phase<2) return null;
+    return JSON.stringify({key,ops,owns,locals});
+}
+
+// Only re-run deterministic batches of actor constructors. Identify the
+// append-only array from the storage operation, not a map's symbol names.
+function umsActorBatches(text) {
+    const file=umsAnalysisFile("batches.galaxy",text);
+    if(file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return null;
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const spell=n=>n?text.slice(n.pos,n.end).trim():"";
+    const call=n=>tag(n)==="CallExpression"?spell(n.expression):"";
+    const expr=n=>n?.expression;
+    const defs=file.statements.filter(n=>tag(n)==="FunctionDeclaration" && n.body);
+    const named=new Map(defs.map(n=>[spell(n.name),n]));
+    const globals=new Map(umsState(file,text).globals.map(row=>[row[0],row]));
+    const assign=n=>tag(n)==="BinaryExpression" && spell(n.operatorToken)==="=";
+    const value=n=>["NumericLiteral","StringLiteral"].includes(tag(n)) ||
+        (/^-[0-9]+(?:\.[0-9]+)?$/.test(spell(n)) && !call(n)) ||
+        (call(n)==="Color" && n.arguments.every(value));
+    function factory(fn) {
+        if(!fn || spell(fn.type)!=="actor") return false;
+        const allowed=new Set(fn.parameters.map(p=>spell(p.name)));
+        let actor="", made=false;
+        function pure(n) {
+            if(value(n)) return true;
+            if(tag(n)==="Identifier") return allowed.has(spell(n));
+            return ["Point","libNtve_gf_SetPosition","libNtve_gf_SetScale"].includes(call(n)) && n.arguments.every(pure);
+        }
+        for(const node of fn.body.statements) {
+            const x=expr(node);
+            if(tag(node)==="VariableDeclaration" && !node.initializer) allowed.add(spell(node.name));
+            else if(assign(x) && allowed.has(spell(x.left))) {
+                if(made && call(x.right)==="libNtve_gf_ActorLastCreated" && !x.right.arguments.length) actor=spell(x.left);
+                else if(!pure(x.right)) return false;
+            } else if(!made && call(x)==="libNtve_gf_CreateActorAtPoint" && x.arguments.every(pure)) made=true;
+            else if(call(x)==="ActorSend" && spell(x.arguments[0])===actor && /^libNtve_gf_Set(Position|Scale)$/.test(call(x.arguments[1])) && pure(x.arguments[1])) continue;
+            else if(tag(node)==="ReturnStatement" && actor && spell(x)===actor) return true;
+            else return false;
+        }
+        return false;
+    }
+    const factories=new Set(defs.filter(factory).map(n=>spell(n.name)));
+    if(!factories.size) return null;
+    for(const store of defs) {
+        if(store.parameters.length!==2 || store.body.statements.length!==2) continue;
+        const [zone,actor]=store.parameters.map(p=>spell(p.name));
+        const [write,bump]=store.body.statements.map(expr);
+        if(!assign(write) || tag(write.left)!=="ElementAccessExpression" || spell(write.right)!==actor ||
+           tag(bump)!=="BinaryExpression" || spell(bump.operatorToken)!=="+=" || spell(bump.right)!=="1") continue;
+        const field=spell(write.left.expression.expression), count=spell(bump.left.expression);
+        if(!field || !count || spell(bump.left)!==count+"["+zone+"]" ||
+            spell(write.left)!==field+"["+zone+"]["+spell(bump.left)+"]") continue;
+        if(globals.get(field)?.[1]!=="actor" || globals.get(count)?.[1]!=="int") continue;
+        const batches=[], storeName=spell(store.name);
+        let calls=0;
+        for(const fn of defs) {
+            if(!spell(fn.body).includes(storeName)) continue;
+            if(fn.parameters.length || spell(fn.type)!=="void") return null;
+            let local="", open=false, size=0, group=-1;
+            for(const node of fn.body.statements) {
+                const x=expr(node);
+                if(tag(node)==="VariableDeclaration" && !node.initializer && spell(node.type)==="actor" && !local) {
+                    local=spell(node.name);
+                } else if(!open && local && assign(x) && spell(x.left)===local &&
+                          factories.has(call(x.right)) && x.right.arguments.every(value)) open=true;
+                else if(open && call(x)==="ActorSend" && spell(x.arguments[0])===local &&
+                        ["libNtve_gf_SetRotation","libNtve_gf_SetTintColor"].includes(call(x.arguments[1])) &&
+                        x.arguments[1].arguments.every(value)) continue;
+                else if(open && call(x)===storeName && /^\d+$/.test(spell(x.arguments[0])) && spell(x.arguments[1])===local) {
+                    const id=Number(spell(x.arguments[0]));
+                    if(group!==-1 && group!==id) return null;
+                    group=id; size++; calls++; open=false;
+                } else return null;
+            }
+            if(open || !size) return null;
+            batches.push([spell(fn.name),group,size,fn.body.end-1]);
+        }
+        if(!calls) return null;
+        const stack=[file];
+        while(stack.length) {
+            const n=stack.pop();
+            sdk_utils.forEachChild(n,c=>{stack.push(c);});
+            if(call(n)===storeName) calls--;
+            if(tag(n)==="Identifier" && spell(n)===field && n.parent!==write.left.expression && tag(n.parent)!=="VariableDeclaration") {
+                const use=n.parent?.parent?.parent;
+                if(call(use)!=="ActorSend" || spell(use.arguments[1])!=='"Destroy"') return null;
+            }
+        }
+        if(!calls) return JSON.stringify({field,count,batches,storeName});
+    }
+    return null;
+}
+
+// Only metadata leaves this pass. Never return private values or source spans.
+function umsConfigWrites(text, key) {
+    const file=umsAnalysisFile("config.galaxy",text);
+    if(file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return null;
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const spell=n=>n?text.slice(n.pos,n.end).trim():"";
+    let init=0, append=0;
+    const pending=[file];
+    while(pending.length) {
+        const node=pending.pop();
+        sdk_utils.forEachChild(node,c=>{pending.push(c);});
+        if(tag(node)!=="Identifier" || spell(node)!==key) continue;
+        const p=node.parent;
+        if(tag(p)==="VariableDeclaration" && p.name===node) {
+            if(p.parent!==file || p.initializer) return null;
+            continue;
+        }
+        if(tag(p)==="ParameterDeclaration") return null;
+        if(tag(p)==="BinaryExpression" && p.left===node) {
+            const op=spell(p.operatorToken);
+            if(["==","!=","+"].includes(op)) continue;
+            if(tag(p.parent)!=="ExpressionStatement") return null;
+            if(op==="=") init++;
+            else if(op==="+=" && tag(p.right)==="StringLiteral") append++;
+            else return null;
+        }
+    }
+    return JSON.stringify([init,append]);
+}
+
+// Only follow direct wrappers with a guaranteed objective constructor.
+// Restore sampled position, tooltip and color without calling user code.
+function umsCampaignPings(text) {
+    const file=umsAnalysisFile("objectives.galaxy",text);
+    if(file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return null;
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const spell=n=>n?text.slice(n.pos,n.end).trim():"";
+    const call=n=>tag(n)==="CallExpression"?spell(n.expression):"";
+    const flag=new Map([["libVCMI_gf_CreateObjectivePing",0]]);
+    const defs=file.statements.filter(n=>tag(n)==="FunctionDeclaration" && n.body);
+    for(let depth=0;depth<16;depth++) {
+        const old=flag.size;
+        for(const fn of defs) {
+            const [first,...rest]=fn.body.statements;
+            const source=call(first?.expression);
+            if(!flag.has(source) || tag(first)!=="ExpressionStatement") continue;
+            const params=fn.parameters.map(p=>spell(p.name));
+            const args=first.expression.arguments;
+            if(!args.every(n=>params.includes(spell(n))) || args.length!==params.length) continue;
+            if(!rest.every(n=>tag(n)==="ExpressionStatement" && call(n.expression)==="PingSetColor" &&
+                 call(n.expression.arguments[0])==="PingLastCreated" &&
+                 ["Color","ColorWithAlpha"].includes(call(n.expression.arguments[1])) &&
+                 n.expression.arguments[1].arguments.every(v=>tag(v)==="NumericLiteral"))) continue;
+            const i=params.indexOf(spell(args[flag.get(source)]));
+            if(i>=0 && spell(fn.parameters[i].type)==="bool") flag.set(spell(fn.name),i);
+        }
+        if(flag.size===old) break;
+    }
+    const recipes=new Map(), unsafe=new Set(), pending=[file];
+    while(pending.length) {
+        const n=pending.pop();
+        sdk_utils.forEachChild(n,c=>{pending.push(c);});
+        if(tag(n)!=="BinaryExpression" || spell(n.operatorToken)!=="=" || spell(n.right)==="c_invalidPingId") continue;
+        const field=spell(n.left);
+        if(!/^gv_\w+(?:\.\w+|\[\d+\])*$/.test(field)) continue;
+        const stmts=n.parent.parent?.statements, i=stmts?.indexOf(n.parent) ?? -1;
+        const prev=stmts?.[i-1], id=flag.get(call(prev?.expression));
+        if(call(n.right)!=="PingLastCreated" || i<1 || tag(prev)!=="ExpressionStatement" ||
+           id===undefined || recipes.has(field)) { unsafe.add(field); continue; }
+        const value=spell(prev.expression.arguments[id]);
+        if(value==="true" || value==="false") recipes.set(field,value);
+    }
+    return JSON.stringify([...recipes].filter(([field])=>!unsafe.has(field)));
+}
+
+// A named attachment is looked up on the same placed actor immediately after
+// construction. A last-created handle is unrelated to that name lookup.
+function umsOffsetBindings(text) {
+    const file=umsAnalysisFile("offset.galaxy",text);
+    if(file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return "[]";
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const spell=n=>text.slice(n.pos,n.end).trim();
+    const is=(n,name,k)=>tag(n)==="CallExpression" && spell(n.expression)===name && n.arguments.length===k;
+    const plans=new Map(), unsafe=new Set(), pending=[file];
+    while(pending.length) {
+        const node=pending.pop();
+        sdk_utils.forEachChild(node,c=>{pending.push(c);});
+        if(tag(node)!=="Identifier") continue;
+        const id=spell(node), ref=node.parent;
+        if(tag(ref)!=="ElementAccessExpression" || ref.expression!==node) { unsafe.add(id); continue; }
+        const idx=ref.argumentExpression, p=ref.parent;
+        if(!plans.has(id)) plans.set(id,[]);
+        const events=plans.get(id);
+        const block=p.parent?.parent?.statements, i=block?.indexOf(p.parent)??-1;
+        if(i<0 || tag(p.parent)!=="ExpressionStatement") { unsafe.add(id); continue; }
+        if(tag(p)==="BinaryExpression" && p.left===ref && spell(p.operatorToken)==="=" &&
+           is(p.right,"ActorFromActor",2) && i>0 && /^\d+$/.test(spell(idx))) {
+            const ctor=block[i-1].expression, [host,name]=p.right.arguments;
+            const source=host.arguments?.[0];
+            if(is(ctor,"ActorSend",2) && is(host,"ActorFromDoodad",1) && is(source,"DoodadFromId",1) &&
+               /^\d+$/.test(spell(source.arguments[0])) && spell(host)===spell(ctor.arguments[0]) &&
+               tag(name)==="StringLiteral" && tag(ctor.arguments[1])==="StringLiteral" &&
+               /^"AttachModelOffset /.test(spell(ctor.arguments[1]))) {
+                events.push([p.line,spell(idx),"create",spell(ctor),spell(p.right),spell(p.parent)]);
+                continue;
+            }
+        }
+        if(is(p,"ActorSend",2) && p.arguments[0]===ref &&
+           ["Identifier","NumericLiteral"].includes(tag(idx)) && tag(p.arguments[1])==="StringLiteral") {
+            const message=spell(p.arguments[1]);
+            if(/^"SetTeamColor /.test(message) || message==='"Destroy Immediate"') {
+                events.push([p.line,spell(idx),"message",message,"",spell(p.parent)]);
+                continue;
+            }
+        }
+        unsafe.add(id);
+    }
+    return JSON.stringify([...plans].filter(([id,events])=>!unsafe.has(id) &&
+        events.some(e=>e[2]==="create")).map(([id,events])=>[id,events.reverse()]));
+}
+
+
+// Collect the complete set of simple scalar reference assignments, including
+// assignments in library initialization. An opaque expression voids the proof.
+function umsStaticReferences(text, names) {
+    const file = umsAnalysisFile("refs.galaxy",text);
+    if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return null;
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const spell=n=>text.slice(n.pos,n.end).trim();
+    const out=Object.create(null),stack=[file];
+    for (const name of JSON.parse(names)) out[name]=[];
+    while(stack.length) {
+        const node=stack.pop();
+        sdk_utils.forEachChild(node,c=>{stack.push(c);});
+        if(tag(node)!=="Identifier") continue;
+        const id=spell(node), p=node.parent;
+        if(!out[id]) continue;
+        let rhs;
+        if (tag(p)==="VariableDeclaration" && p.name===node && p.parent===file) {
+            rhs=p.initializer;
+            if (!rhs) continue;
+        } else if (tag(p)==="BinaryExpression" && p.left===node) {
+            if (tag(p.operatorToken)==="EqualsToken") rhs=p.right;
+            else if (!["EqualsEqualsToken","ExclamationEqualsToken"].includes(tag(p.operatorToken)))
+                out[id]=null;
+        } else if (p.name===node) out[id]=null;
+        if(!rhs || tag(rhs)==="NullKeyword") continue;
+        if(tag(rhs)==="Identifier" && /^gt_\w+$/.test(spell(rhs))) out[id].push(spell(rhs));
+        else if(tag(rhs)==="CallExpression" && spell(rhs.expression)==="RegionFromId" &&
+                rhs.arguments.length===1 && tag(rhs.arguments[0])==="NumericLiteral" &&
+                /^\d+$/.test(spell(rhs.arguments[0]))) out[id].push(Number(spell(rhs.arguments[0])));
+        else out[id]=null;
+    }
+    return JSON.stringify(out);
+}
+
+// A library-owned revealer can join the map registry when its array index
+// is the player and its only writer takes the immediately preceding creation.
+function umsPlayerVision(text, candidate) {
+    const file=umsAnalysisFile("vision.galaxy",text);
+    if(file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return 0;
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const spell=n=>text.slice(n.pos,n.end).trim();
+    const call=(n,name,count)=>tag(n)==="CallExpression" && spell(n.expression)===name && n.arguments.length===count;
+    let region=0;
+    const visit=[file];
+    while(visit.length) {
+        const node=visit.pop();
+        sdk_utils.forEachChild(node,c=>{visit.push(c);});
+        if(tag(node)!=="Identifier" || spell(node)!==candidate) continue;
+        const ref=node.parent;
+        if(tag(ref)==="VariableDeclaration" && ref.name===node && !ref.initializer && ref.parent===file) continue;
+        if(tag(ref)!=="ElementAccessExpression" || ref.expression!==node) return 0;
+        const use=ref.parent;
+        if(call(use,"VisRevealerEnable",2) && use.arguments[0]===ref) continue;
+        if(region || tag(use)!=="BinaryExpression" || use.left!==ref || spell(use.operatorToken)!=="=" ||
+           !call(use.right,"VisRevealerLastCreated",0) || tag(ref.argumentExpression)!=="Identifier") return 0;
+        const list=use.parent?.parent?.statements;
+        if(!list) return 0;
+        const create=list[list.indexOf(use.parent)-1]?.expression;
+        if(!call(create,"VisRevealerCreate",2) || spell(create.arguments[0])!==spell(ref.argumentExpression) ||
+           !call(create.arguments[1],"RegionFromId",1)) return 0;
+        const id=create.arguments[1].arguments[0];
+        if(tag(id)!=="NumericLiteral" || !/^[1-9][0-9]*$/.test(spell(id))) return 0;
+        region=Number(spell(id));
+    }
+    return region;
+}
+
+// A region parameter can flow only into a known geometry query, another
+// proved reader argument, or a comparison against null. Return the required
+// callees for a conservative fixed point over all supplied definitions.
+function umsShapeRead(node,spell,tag) {
+    const p=node.parent;
+    if (tag(p)==="BinaryExpression" && ["==","!="].includes(spell(p.operatorToken)) &&
+        spell(p.left===node?p.right:p.left)==="null") return "";
+    if (tag(p)!=="CallExpression" || tag(p.expression)!=="Identifier") return null;
+    const position=p.arguments.indexOf(node);
+    if (position<0) return null;
+    const name=spell(p.expression);
+    if (position===0 && ["RegionRandomPoint","RegionGetCenter","RegionContainsPoint",
+        "RegionGetBoundsMin","RegionGetBoundsMax"].includes(name)) return "";
+    return name+"/"+p.arguments.length+"/"+position;
+}
+
+function umsRegionReaders(source) {
+    const file=umsAnalysisFile("reader.galaxy",source);
+    if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return "{}";
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const spell=n=>source.slice(n.pos,n.end).trim();
+    const fn=file.statements[0], out=Object.create(null);
+    if (file.statements.length!==1 || !fn?.body || !fn.parameters) return "{}";
+    fn.parameters.forEach((arg,i)=>{
+        if (spell(arg.type)!=="region") return;
+        const id=spell(arg.name), needs=new Set();
+        let valid=true;
+        function visit(node) {
+            if (tag(node)==="Identifier" && spell(node)===id) {
+                const reader=umsShapeRead(node,spell,tag);
+                if (reader===null) valid=false;
+                else if (reader) needs.add(reader);
+            }
+            sdk_utils.forEachChild(node,c=>{ visit(c); });
+        }
+        visit(fn.body);
+        if (valid) out[spell(fn.name)+"/"+fn.parameters.length+"/"+i]=[...needs];
+    });
+    return JSON.stringify(out);
+}
+
+// Portable only if a local has no observable identity or external mutations.
+// Distinguish assignments from reads even in nested calls and short circuits.
+function umsLocalShapes(source, names, readers) {
+    const file=umsAnalysisFile("shapes.galaxy",source);
+    if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return "{}";
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const spell=n=>source.slice(n.pos,n.end).trim();
+    const allowed=new Set(JSON.parse(names));
+    const made=new Map(), unsafe=new Set(), declared=new Set();
+    const proven=new Set(JSON.parse(readers));
+    function visit(node) {
+        if (tag(node)==="Identifier" && allowed.has(spell(node))) {
+            const id=spell(node), p=node.parent;
+            if (tag(p)==="VariableDeclaration" && p.name===node && !p.initializer && !declared.has(id)) {
+                declared.add(id);
+            } else if (tag(p)==="BinaryExpression" && p.left===node && spell(p.operatorToken)==="="
+                     && tag(p.parent)==="ExpressionStatement" && tag(p.right)==="CallExpression") {
+                const f=spell(p.right.expression);
+                const kind=f==="RegionCircle" && p.right.arguments.length===2 ? "localcircle" :
+                           f==="RegionRect" && p.right.arguments.length===4 ? "localrect" : null;
+                if (!kind || (made.has(id) && made.get(id)!==kind)) unsafe.add(id);
+                else made.set(id,kind);
+            } else {
+                const reader=umsShapeRead(node,spell,tag);
+                if (reader===null || (reader && !proven.has(reader))) unsafe.add(id);
+            }
+        }
+        sdk_utils.forEachChild(node,c=>{ visit(c); });
+    }
+    visit(file);
+    const result=Object.create(null);
+    for (const [id,kind] of made) if (declared.has(id) && !unsafe.has(id)) result[id]=kind;
+    return JSON.stringify(result);
+}
+
+// A conditional or duplicate registration cannot be moved to one-time install.
+function umsPeriodicSite(source,owner) {
+    const file=umsAnalysisFile("clock.galaxy",source);
+    if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return null;
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const spell=n=>source.slice(n.pos,n.end).trim();
+    const block=file.statements[0]?.body;
+    if (!block || file.statements.length!==1) return null;
+    let call=null, valid=true;
+    function visit(n) {
+        if (tag(n)==="ReturnStatement") valid=false;
+        if (tag(n)==="CallExpression" && spell(n.expression)==="TriggerAddEventTimePeriodic") {
+            if (call || n.parent?.parent!==block || tag(n.parent)!=="ExpressionStatement") valid=false;
+            call=n;
+        }
+        sdk_utils.forEachChild(n,c=>{ visit(c); });
+    }
+    visit(block);
+    if (!valid || !call || call.arguments.length!==3) return null;
+    const [target,interval,clock]=call.arguments;
+    if (spell(target)!==owner || spell(clock)!=="c_timeGame") return null;
+    const computed=tag(interval)==="CallExpression" && tag(interval.expression)==="Identifier";
+    if (!computed && tag(interval)!=="NumericLiteral") return null;
+    return JSON.stringify([call.parent.pos,call.parent.end,spell(interval),computed]);
+}
+
+// Direct, one-time startup calls in the editor wrapper for a source-only map.
+// Any indirect reference, second call, or branch on the path is ambiguous.
+function umsStartupChain(source,entry) {
+    const file=umsAnalysisFile("source.galaxy",source);
+    if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return "[]";
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const spell=n=>source.slice(n.pos,n.end).trim();
+    const bodies=new Map(), unsafe=new Set(), calls=new Map();
+    for (const fn of file.statements) {
+        if (tag(fn)!=="FunctionDeclaration" || !fn.body || !fn.name) continue;
+        const name=spell(fn.name);
+        if (bodies.has(name) || fn.parameters.length) unsafe.add(name);
+        bodies.set(name,fn);
+    }
+    function visit(n) {
+        if (tag(n)==="Identifier") {
+            const name=spell(n), p=n.parent;
+            if (bodies.has(name) && !(tag(p)==="FunctionDeclaration" && p.name===n)) {
+                const stmt=p?.parent, block=stmt?.parent, fn=block?.parent;
+                if (tag(p)!=="CallExpression" || p.expression!==n || p.arguments.length ||
+                    tag(stmt)!=="ExpressionStatement" || fn?.body!==block ||
+                    tag(fn)!=="FunctionDeclaration" || calls.has(name)) unsafe.add(name);
+                else calls.set(name,spell(fn.name));
+            }
+        }
+        if (tag(n)==="StringLiteral") {
+            const name=spell(n).slice(1,-1);
+            if (bodies.has(name)) unsafe.add(name);
+        }
+        sdk_utils.forEachChild(n,c=>{ visit(c); });
+    }
+    visit(file);
+    const visited=new Set(), pending=[entry];
+    if (calls.has(entry)) return "[]";
+    while (pending.length) {
+        const name=pending.pop(), fn=bodies.get(name);
+        if (!fn || unsafe.has(name) || visited.has(name)) continue;
+        if (!fn.body.statements.every(stmt=>tag(stmt)==="ExpressionStatement")) continue;
+        visited.add(name);
+        for (const [callee,owner] of calls) if (owner===name) pending.push(callee);
+    }
+    return JSON.stringify([...visited]);
 }

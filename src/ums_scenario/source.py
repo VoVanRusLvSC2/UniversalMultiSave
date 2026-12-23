@@ -34,14 +34,14 @@ PARTIAL = {
     "marker": "Existing marker caster and flags",
     "timer": "Pause state only. Use RegisterTimerEx for a known period.",
     "TimerWindow": "Visibility on an existing window",
-    "region": "Existing region offset",
+    "region": "Placed region identity, offset and host. Dynamic identities are session-local. Shape edits are not rewound.",
     "Ping": "Readable properties on a live ping",
     "unitref": "Resolved target only",
     "order": "Command, player and directly readable targets",
     "Objective": "Existing objective state",
     "Dialog": "Existing window",
     "Control": "Existing control",
-    "trigger": "Enabled flag",
+    "trigger": "Live registered trigger. Enabled state and logical run/evaluation counts. No reconstruction of destroyed handlers.",
     "revealer": "Keep current handle. Galaxy has no enabled-state getter.",
 }
 UI = {"Dialog", "Control"}
@@ -64,8 +64,15 @@ def shape(path):
     return re.sub(r"\[[^\]]*\]", "[]", path)
 
 
-def fields(code):
+def fields(code, external_sizes=None):
     """Walk map declarations only. Exclude locals and imported library internals."""
+    from .frontend.storage import storage
+    rows=storage(code,tuple(sorted(external_sizes.items()))) if external_sizes else storage(code)
+    if rows is not None:
+        for path,kind,loops in rows:
+            yield path,kind,list(loops)
+        return
+    # Incomplete editor fragments do not necessarily form a compilation unit.
     decl = r"^[ \t]*(\w+)((?:\[\w+\])*)[ \t]+(%s)\s*(?:=[^;\n]*)?;"
     structs = {
         k: re.findall(decl % r"lv_\w+", body, re.MULTILINE)

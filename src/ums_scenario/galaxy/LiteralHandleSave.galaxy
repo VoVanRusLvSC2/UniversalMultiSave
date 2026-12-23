@@ -1,0 +1,1 @@
+if (@field==null) { UMS_SaveInt(k,1); } else { UMS_SaveInt(k,2); }

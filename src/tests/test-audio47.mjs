@@ -1,0 +1,119 @@
+// Exercise actual Galaxy with separate source/destination sound handles.
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import vm from "node:vm";
+
+const src=fs.readFileSync("mod/Tracked.galaxy","utf8");
+let last;
+const bank=new Map();
+const a={
+  uxHeld:true,uxSkipped:0,c_maxPlayers:3,uxSoundWatch:1,uxNewSound:-1,
+  GameGetMissionTime:()=>20,IntToString:String,UMS_GetMappedPlayer:p=>3-p,
+  PlayerGroupEmpty:()=>[],PlayerGroupCopy:p=>p.slice(),PlayerGroupHasPlayer:(pg,p)=>pg.includes(p),
+  PlayerGroupAdd:(pg,p)=>pg.push(p),SoundLastPlayed:()=>last,TriggerExecute(){},
+  SoundPlayForPlayer(link,owner,pg,volume,offset){last={link,owner,pg,volume,offset};},
+  SoundPlayAtPointForPlayer(link,owner,pg,where,height,volume,offset){last={link,owner,pg,where,height,volume,offset};},
+  UnitIsValid:h=>h.valid,UnitGetPosition:h=>h.pos,ums_uid:h=>h.id,
+  SoundPlayOnUnitForPlayer(link,owner,pg,host,height,volume,offset){last={link,owner,pg,host,height,volume,offset};},
+  c_soundOffsetEnd:1,SoundSetVolume:(s,v)=>s.volume=v,
+  SoundSetPosition:(s,p,h)=>Object.assign(s,{where:p,height:h}),
+  SoundSetOffset:(s,t,origin)=>Object.assign(s,{offset:t,origin}),
+  SoundAttachUnit:(s,h,z)=>Object.assign(s,{host:h,height:z}),
+  SoundStop:s=>{s.stopped=true;}, SoundPause:(s,v)=>{s.paused=v;}
+};
+for(const name of ["SoundFromEnd","SoundEndOffset","SoundHost","SoundPoint","SoundHeight","Sound","SoundPaused","SoundLink","SoundStart","SoundVolume","Listeners",
+                   "Speaker","ReplayedSound","CaptionPending","CaptionEnd","Transmission","Caption"])
+  a["ux"+name]=Array(32).fill(null);
+for(const [type,def] of [["Unit",null],["Point",null],["Real",0],["SoundLink",null],["Int",0],["Bool",false],["Text",""]]){
+  a["UMS_Save"+type]=(k,v)=>bank.set(k,v);
+  a["UMS_Load"+type]=k=>bank.get(k)??def;
+}
+for(const name of ["SoundPause","SoundSetVolume","SoundSetOffset","SoundSetPosition","SoundAttachUnit","HoldScene","RecordSound","SoundPlayOnUnit","SoundPlayOnUnitForPlayer","SoundPlayAtPoint","SoundPlayAtPointForPlayer","SoundSlot","ReplayedSound","SoundPlayForPlayer","SoundPlay","SceneIO"]){
+  const body=src.match(new RegExp("^\\w+ UMSX_"+name+"\\(([^)]*)\\) \\{[^]*?^\\}","m"));
+  assert(body,name);
+  const js=body[0].replace(/^\w+ (\w+)\(([^)]*)\)/,(_,n,p)=>"function "+n+"("+p.replace(/\w+ (\w+)/g,"$1")+")")
+    .replace(/^(\s*)(int|playergroup|string|bool|point|fixed|unit) /gm,"$1let ");
+  vm.runInNewContext(js,a);
+}
+bank.set("Audio25",1);
+a.UMSX_SoundPlay("ended",[1],1,0);
+a.UMSX_SoundPlay("music",[1],0.7,3);
+const active=last;
+assert.equal(active.owner,3);
+a.uxSound[0]=null;
+const slot=a.UMSX_SoundSlot(active);
+assert.equal(slot,2);
+a.UMSX_SceneIO(true);
+for(let n=0;n<100;n++){
+  a.UMSX_SceneIO(false);
+  assert.notEqual(active,last);
+  assert.equal(a.UMSX_ReplayedSound(slot),last);
+  assert.deepEqual(last.pg,[2]);
+  assert.equal(last.offset,3);
+  assert.equal(last.volume,0.7);
+  assert.equal(last.owner,3);
+  assert.equal(a.UMSX_ReplayedSound(0),null);
+}
+assert.equal(a.uxSkipped,0);
+assert.equal(a.UMSX_SoundSlot({}),-1);
+assert.equal(a.UMSX_ReplayedSound(-1),null);
+assert.equal(a.UMSX_ReplayedSound(33),null);
+bank.clear();
+a.UMSX_SceneIO(false);
+assert.equal(a.UMSX_ReplayedSound(slot),null);
+assert.equal(a.uxSkipped,4);
+bank.set("Audio25",1);
+a.UMSX_SoundPlayAtPoint("pos",[1],{x:12,y:14},2.75,0.8,1.25);
+const pos=a.UMSX_SoundSlot(last);
+a.UMSX_SceneIO(true);
+a.UMSX_SceneIO(false);
+assert.equal(a.UMSX_ReplayedSound(pos).paused,true);
+a.UMSX_HoldScene(false);
+assert.deepEqual(a.UMSX_ReplayedSound(pos),{paused:false,link:"pos",owner:3,pg:[2],where:{x:12,y:14},height:2.75,volume:0.8,offset:1.25});
+console.log("PASS sound references survive slot compaction x100, player remap, null, stale and invalid IDs");
+
+const source={valid:true,id:77,pos:{x:1,y:2}};
+a.UMSX_SoundPlayOnUnit("alarm",[1],source,2,70,0.5);
+const beacon=a.UMSX_SoundSlot(last);
+source.pos={x:3,y:4};
+bank.clear();
+bank.set("Audio25",1);
+a.UMSX_SceneIO(true);
+const restored={...source};
+a.UMS_LoadUnit=k=>bank.get(k)===source?restored:null;
+a.UMSX_SceneIO(false);
+assert.equal(a.UMSX_ReplayedSound(beacon).host,restored);
+restored.valid=false;
+a.UMSX_SceneIO(false);
+assert.deepEqual(a.UMSX_ReplayedSound(beacon).where,{x:3,y:4});
+console.log("PASS moving sound remaps host or falls back to its saved position");
+
+a.uxSound.fill(null);
+a.uxHeld=true;
+bank.clear();bank.set("Audio25",1);
+a.UMS_LoadUnit=k=>bank.get(k)??null;
+a.UMSX_SoundPlay("edited",[1],1,0);
+const edit=last;
+const mobile={id:89,valid:true,pos:{x:1,y:3}};
+a.UMSX_SoundSetVolume(edit,0.42);
+a.UMSX_SoundAttachUnit(edit,mobile,4);
+a.UMSX_SoundPause(edit,true);
+a.UMSX_SoundSetOffset(edit,3.75,0);
+a.GameGetMissionTime=()=>50;
+a.UMSX_SceneIO(true);
+a.UMSX_SceneIO(false);
+assert.equal(last.volume,0.42);
+assert.equal(last.offset,3.75);
+assert.equal(last.host,mobile);
+assert.equal(last.height,4);
+a.UMSX_SoundSetPosition(last,{x:7,y:8},1.5);
+a.UMSX_SoundSetOffset(last,1.25,1);
+bank.clear();bank.set("Audio25",1);
+a.UMSX_SceneIO(true);
+a.UMSX_SceneIO(false);
+assert.equal(last.origin,1);
+assert.equal(last.offset,1.25);
+assert.equal(last.host,undefined);
+assert.deepEqual(last.where,{x:7,y:8});
+assert.equal(last.height,1.5);
+console.log("PASS changed volume, attached speaker, position, paused seek and end-relative replay");

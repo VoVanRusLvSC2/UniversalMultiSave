@@ -94,6 +94,19 @@ void Build(){
 assert index(ui)["stockHooks"] == ["gv_a"]
 for escape in ("DialogControlDestroy(gv_a);", "Other(gv_a);", "alias=gv_a;"):
     assert not index(ui.replace("DialogDestroy(other);", escape))["stockHooks"]
+from ums_scenario.fields import layout_recipes
+
+array_ui = ui.replace("int gv_a;", "int[4] gv_a;").replace("gv_a=", "gv_a[1]=").replace(
+    "DialogControlSetVisible(gv_a,", """DialogControlHookupStandard(c_triggerControlTypePanel,"OtherPanel");
+    gv_a[3]=DialogControlLastCreated();
+    DialogControlSetVisible(gv_a[i],""")
+assert layout_recipes(array_ui) == {"gv_a[i0]": [
+    [["1"], "c_triggerControlTypePanel", '"SomePanel"'],
+    [["3"], "c_triggerControlTypePanel", '"OtherPanel"']]}
+for invalid in ("gv_a[i]", "gv_a[1]"):
+    assert not layout_recipes(array_ui.replace("gv_a[3]", invalid))
+assert not layout_recipes(array_ui.replace("DialogDestroy(other)", "DialogControlDestroy(gv_a[j])"))
+assert not layout_recipes(array_ui.replace('"OtherPanel"', 'layoutVariable'))
 print("PASS AST stock control isolation, reassignment and escape checks")
 
 from ums_scenario.frontend.recovery_ast import verify_worker

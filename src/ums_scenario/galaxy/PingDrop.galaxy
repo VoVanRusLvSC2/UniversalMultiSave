@@ -1,0 +1,6 @@
+void UMSR47_Drop_@array(int slot) {
+    if (@array[slot]>0) {
+        PingDestroy(@array[slot]);
+        @array[slot]=0;
+    }
+}

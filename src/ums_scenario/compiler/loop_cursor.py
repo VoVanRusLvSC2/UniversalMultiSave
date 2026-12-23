@@ -11,7 +11,28 @@ def any_of(terms):
     return " || ".join(values)
 
 
+def pin_bounds(actions,body,parked):
+    if "IntLoopBegin" not in actions:
+        return actions
+    import json
+    from ..frontend.recovery_ast import _parser_input, _worker_parser
+    vm,_=_worker_parser()
+    result=vm.get("umsLoopBounds")(_parser_input("bool Test(){\n"+actions+"\n}"))
+    lines=actions.splitlines()
+    for line,start,end in json.loads(result or "[]"):
+        if not lines[line-1].strip().startswith("IntLoopBegin(") or "uwBound47" in body:
+            raise ValueError("ambiguous loop bound")
+        lo,hi=f"uwBound47Start{line}",f"uwBound47End{line}"
+        lines[line-1]=f"{lo}={start};\n{hi}={end};\nIntLoopBegin({lo},{hi});"
+        parked.extend([("int",lo),("int",hi)])
+    return "\n".join(lines)
+
+
 def loop_end(previous, nested):
+    if not nested and isinstance(previous,str):
+        bound=re.fullmatch(r"IntLoopBegin\(uwBound47Start(\d+),uwBound47End\1\);",previous)
+        if bound:
+            return "uwBound47End"+bound[1]
     match = isinstance(previous, str) and re.fullmatch(
         r"IntLoopBegin\(\s*(-?\d+)\s*,\s*(-?\d+)\s*\);", previous
     )

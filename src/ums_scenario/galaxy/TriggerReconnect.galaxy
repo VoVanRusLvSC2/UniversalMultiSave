@@ -1,0 +1,12 @@
+// Reuse the restored clock only when the live callback identity changed.
+void UMSR47_ConnectTimer(trigger handler,string key) {
+    int i=0;
+    while (i<libA55E0401_gv_ums_reg) {
+        if (libA55E0401_gv_ums_privateClock[i] && libA55E0401_gv_ums_keys[i]==key && libA55E0401_gv_ums_timers[i]!=null && handler!=null) {
+            TriggerAddEventTimer(handler,libA55E0401_gv_ums_timers[i]);
+            return;
+        }
+        i+=1;
+    }
+    DataTableSetString(true,"UMS.VerifyError","Cannot rebind trigger clock "+key);
+}

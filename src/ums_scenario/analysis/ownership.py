@@ -3,12 +3,21 @@ from collections import Counter, defaultdict
 from ..parser.lexer import tokens, pairs
 
 
-def trigger_ids(root, source):
+def trigger_ids(root, source, inferred=None, revision=None):
     definitions = defaultdict(list)
     for node in root.findall("Element[@Type='Trigger']"):
-        name = node.findtext("Identifier")
+        name = node.findtext("Identifier") or (inferred or {}).get(node.get("Id"))
         if name and len(name) == 16 and name.isalpha() and name.islower() and node.get("Id") and node.find("Disabled") is None:
             definitions["gt_" + name].append(node.get("Id"))
+    if revision and "gt_" in source:
+        import re
+        if re.search(r"\bgt_[a-z]{16}\b",source):
+            from ..frontend.storage import storage
+            rows=storage(source) or ()
+            names=Counter(path for path,kind,loops in rows if not loops and kind=="trigger")
+            for path,count in names.items():
+                if count==1 and path not in definitions and re.fullmatch("gt_[a-z]{16}",path):
+                    definitions[path].append("script:"+revision+"/"+path)
     words = [t.text for t in tokens(source)]
     created = Counter()
     invalid = set()

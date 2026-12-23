@@ -6,6 +6,10 @@ import zlib
 from ..source import clean
 
 ACTION_IDS = {
+    "DialogDestroyAll": "A87DDC9C",
+    "TimerWindowShowBorder": "F8CE3E4B",
+    "TimerWindowCreate": "3FCF7471",
+    "TimerWindowSetTitle": "00000473",
     "TechTreeAbilityAllow": "0F7C3248",
     "TechTreeUnitAllow": "51A273F5",
     "TechTreeUpgradeAllow": "0B0A4FBE",
@@ -37,6 +41,8 @@ ACTION_IDS = {
     "libNtve_gf_SetDialogItemMinimumValue": "C5C8712D",
     "libNtve_gf_SetDialogItemCurrentValue": "934CE3DF",
     "libNtve_gf_SetDialogItemRotation": "F5FF70C2",
+    "libNtve_gf_CreateDialogItemLabel": "613EA67B",
+    "libNtve_gf_CreateDialogItemButton": "096ADF1D",
     "libNtve_gf_SetDialogItemText": "BA583993",
     "CameraApplyInfo": "A1037B3E",
     "UIShowTextCrawl": "CCA8EC70",
@@ -60,6 +66,14 @@ ACTION_IDS = {
     "RegionPlayableMapSet": "9AD8B4CA",
     "SoundChannelPause": "43EB1F65",
     "SoundPause": "9BA6D89A",
+    "SoundSetOffset": "5CF85ABA",
+    "SoundSetPosition": "00000185",
+    "SoundSetVolume": "00000184",
+    "SoundPlayOnUnit": "2E34DB85",
+    "SoundPlayOnUnitForPlayer": "63857CE2",
+    "SoundPlayAtPoint": "BBBDE723",
+    "SoundPlayAtPointForPlayer": "37EFFD14",
+    "SoundPlay": "8457B54F",
     "SoundPlayForPlayer": "651D9322",
     "SoundtrackPause": "5A41C578",
     "SoundtrackPlay": "9D67F076",
@@ -67,6 +81,9 @@ ACTION_IDS = {
     "SoundtrackStopCurrent": "29E51225",
     "TransmissionSendForPlayerSelect": "00B542C6",
     "TriggerStop": "698FE891",
+    "TriggerDestroy": "F97DA2B8",
+    "TriggerGetExecCount": "00000114",
+    "TriggerGetEvalCount": "00000113",
     "UIDisplayMessage": "0366EE04",
     "BoardCreate": "503B2E7F",
     "BoardDestroy": "00000448",
@@ -92,6 +109,8 @@ ACTION_IDS = {
     "VisFillArea": "9A321718",
 }
 API = "A55E0401"
+# Some natives have no matching function definition in NativeLib.TriggerLib.
+SCRIPT_ACTIONS = tuple(ACTION_IDS) + ("SoundAttachUnit","TimerGetElapsed","TimerGetDuration")
 
 
 def adapter_id(name):
@@ -126,7 +145,9 @@ def route_libraries(root, code):
         for node in root.findall("Library")
         if node.get("Id") and node.get("Id") != API
     )
-    owned = set()
+    # GUI variable initializers live before the trigger section. They can create
+    # a template handle before the first callback or even the first checkpoint.
+    owned = {"InitGlobals"}
     for node in root.findall("./Element[@Type='CustomScript']/ScriptCode"):
         if node.text:
             try:
@@ -134,12 +155,10 @@ def route_libraries(root, code):
             except ValueError:
                 # A fragment can cross GUI nodes. The residual call audit still runs.
                 continue
-    if not prefixes and not owned:
-        return code
 
     def decorate(text):
         try:
-            edits = [c.start for c in calls(text) if c.name in ACTION_IDS]
+            edits = [c.start for c in calls(text) if c.name in SCRIPT_ACTIONS]
         except ValueError:
             return text
         for start in reversed(edits):
@@ -175,7 +194,7 @@ def action_report(source):
         for fn in functions(source)
         if not fn.name.startswith(("UMS", "libA55E0401_", "ums_"))
         for name, _ in fn.calls
-        if name in ACTION_IDS
+        if name in SCRIPT_ACTIONS
     )
     return "".join(
         f"ActionSite\t{count}\t{name}\tSource sites before expansion\n"
@@ -201,7 +220,7 @@ def call_audit(sources, generated):
         for name, line in fn.calls:
             if name in local:
                 kind = "MapFunction"
-            elif name in ACTION_IDS:
+            elif name in SCRIPT_ACTIONS:
                 kind = "AdapterTarget"
             elif name in libraries:
                 kind = "Dependency"
@@ -212,7 +231,7 @@ def call_audit(sources, generated):
             if name.startswith("DialogControlGetPropertyAs"):
                 kind += " / check property availability"
             if name.startswith(("libNtve_gf_SetDialogItem","DialogControlSet")):
-                if name not in ACTION_IDS:
+                if name not in SCRIPT_ACTIONS:
                     status = "No dedicated property adapter"
                 elif "SetPropertyAs" in name:
                     status = "Typed setter intercepted, coverage depends on property ID"
@@ -223,12 +242,12 @@ def call_audit(sources, generated):
     for path, code in generated.items():
         masked = clean(code)
         # A full Galaxy parse is unnecessary for files without raw targets.
-        if not re.search(r"\b(?:" + "|".join(ACTION_IDS) + r")\s*\(", masked):
+        if not re.search(r"\b(?:" + "|".join(SCRIPT_ACTIONS) + r")\s*\(", masked):
             continue
         for fn in functions(code):
             if fn.name.startswith(("UMSX_", "libA55E0401_")):
                 continue
             for name, line in fn.calls:
-                if name in ACTION_IDS:
+                if name in SCRIPT_ACTIONS:
                     rows.append(f"AdapterBypass\t{path}:{line}\t{fn.name} -> {name}\tRaw call remains in generated Galaxy, review manually\n")
     return "".join(rows)

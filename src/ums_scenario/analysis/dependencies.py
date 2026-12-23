@@ -91,9 +91,12 @@ def dependency_scope(method):
         blocked = suspending(definitions)
         guard = DEPENDENCY_WAITS.set(frozenset(blocked) | DEPENDENCY_WAITS.get())
         bodies = SOURCES.set(helper_sources(definitions, blocked))
+        from .region_readers import DEPENDENCY_FUNCTIONS
+        definitions_token = DEPENDENCY_FUNCTIONS.set(tuple(definitions))
         try:
             return method(*args, **kwargs)
         finally:
+            DEPENDENCY_FUNCTIONS.reset(definitions_token)
             SOURCES.reset(bodies)
             DEPENDENCY_WAITS.reset(guard)
 

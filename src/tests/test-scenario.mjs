@@ -55,3 +55,23 @@ for(let pass=1;pass<=20;pass++){
 }
 a.UMS_CompleteScene('intro');io(true);io(false);a.ums_releaseDirectors();assert.equal(scene,21);
 console.log('PASS 20 restores, two instances, local values, reward claims, trigger conflict, scene, seeded stream');
+
+// Observe key comparisons on sequential capture, shuffled replay and rebind.
+const triggers=Array.from({length:1023},(_,i)=>({count:i,on:true}));
+triggers.forEach((t,i)=>a.UMS_RegisterTrigger("test"+i,t));
+assert.equal(a.ums_trackCount,1024);
+let reads=0;
+a.ums_trackKeys=new Proxy(a.ums_trackKeys,{get:(v,k)=>{reads++;return v[k];}});
+for(let round=0;round<4;round++){
+ a.UMS_RegisterTrigger("callback",step);
+ triggers.forEach((t,i)=>a.UMS_RegisterTrigger("test"+i,t));
+}
+assert.equal(reads,4096);
+for(const i of [244,0,749,3,1022]) {
+ const t={on:false,count:33};
+ a.UMS_RegisterTrigger("test"+i,t);
+ assert.equal(a.UMS_GetTrigger("test"+i),t);
+}
+assert.equal(a.ums_trackCount,1024);
+assert.equal(a.UMS_GetTrigger("callback"),step);
+console.log("PASS 1024 stable trigger registrations use 1024 comparisons per pass and shuffled rebinding preserves identities");

@@ -7,7 +7,7 @@ const source=execFileSync('python',['-B','-c',[
     'from xml.etree import ElementTree as E',
     'ev="TriggerAddEventTimer(gt_Expired, gv_wave);"',
     'ui="TriggerAddEventDialogControl(gt_Click, c_playerAny, gv_ui.lv_ok, c_triggerControlEventTypeClick);"',
-    'code="trigger gt_Expired;\\ntrigger gt_Click;\\nbool gt_Expired_Func(bool testConds,bool runActions) {}\\nbool gt_Click_Func(bool testConds,bool runActions) {}\\n"+ev+"\\n"+ui',
+    'code="trigger gt_Expired;\\ntrigger gt_Click;\\nbool gt_Expired_Func(bool testConds,bool runActions) {}\\nbool gt_Click_Func(bool testConds,bool runActions) {}\\nvoid InitEvents(){\\n"+ev+"\\n"+ui+"\\n}"',
     'tree=E.fromstring("<T><Element Type=\\"FunctionCall\\"><ScriptCode>"+ev+"\\n"+ui+"</ScriptCode></Element></T>")',
     'changed,bindings,report=b.bind_events(tree,code)',
     'assert report.count("BoundEvent")==2 and changed.count("Bind(true)")==2',

@@ -1,0 +1,102 @@
+// Instrument only proven private factories. A slot never becomes a bank ID
+// for another actor while it is live. Store the last value per visual command.
+actor[2049] umsv47Live;
+actor[2049] umsv47Replay;
+int[2049] umsv47Kind;
+string[2049] umsv47Model;
+string[2049] umsv47Attach;
+point[2049] umsv47Point;
+unit[2049] umsv47Host;
+string[2049][16] umsv47Message;
+int[2049] umsv47Doodad;
+int[2049] umsv47Length;
+bool[2049] umsv47Written;
+int umsv47Top;
+int umsv47ReplayTop;
+int umsv47Recent;
+bool umsv47Lost;
+int UMSV47_Find(actor value) {
+    int i=umsv47Top;
+    if (value==null) { return 0; }
+    if (umsv47Live[umsv47Recent]==value) { return umsv47Recent; }
+    while (i>0) {
+        if (umsv47Live[i]==value) { umsv47Recent=i; return i; }
+        i-=1;
+    }
+    return 0;
+}
+actor UMSV47_Add(actor value,int kind,string model,point where,unit host,string attach) {
+    int i=1;
+    if (value==null) { return null; }
+    while (i<=umsv47Top && umsv47Live[i]!=null) { i+=1; }
+    if (i>2048) { umsv47Lost=true; return value; }
+    if (i>umsv47Top) { umsv47Top=i; }
+    umsv47Recent=i;
+    umsv47Live[i]=value;
+    umsv47Kind[i]=kind;
+    umsv47Model[i]=model;
+    umsv47Point[i]=where;
+    umsv47Host[i]=host;
+    umsv47Attach[i]=attach;
+    umsv47Length[i]=0;
+    return value;
+}
+actor UMSV47_libNtve_gf_CreateActorAtPoint(string model,point where) {
+    return UMSV47_Add(libNtve_gf_CreateActorAtPoint(model,where),1,model,where,null,"");
+}
+actor UMSV47_libNtve_gf_CreateModelAtPoint(string model,point where) {
+    return UMSV47_Add(libNtve_gf_CreateModelAtPoint(model,where),2,model,where,null,"");
+}
+void UMSV47_libNtve_gf_CreateModelWithPointFacing(string model,point where) {
+    libNtve_gf_CreateModelWithPointFacing(model,where);
+    UMSV47_Add(libNtve_gf_ActorLastCreated(),3,model,where,null,"");
+}
+actor UMSV47_libNtve_gf_AttachActorToUnit(unit host,string model,string attach) {
+    return UMSV47_Add(libNtve_gf_AttachActorToUnit(host,model,attach),4,model,null,host,attach);
+}
+actor UMSV47_libNtve_gf_AttachModelToUnit(unit host,string model,string attach) {
+    return UMSV47_Add(libNtve_gf_AttachModelToUnit(host,model,attach),5,model,null,host,attach);
+}
+// A placed actor belongs to the map. Only its references are ours.
+actor UMSV47_ActorFromDoodad(int placed) {
+    doodad site=DoodadFromId(placed);
+    actor value;
+    if (site==null) { return null; }
+    value=ActorFromDoodad(site);
+    if (value==null || UMSV47_Find(value)>0) { return value; }
+    UMSV47_Add(value,7,"",null,null,"");
+    if (umsv47Live[umsv47Recent]==value) { umsv47Doodad[umsv47Recent]=placed; }
+    return value;
+}
+actor UMSV47_libNtve_gf_AttachModelToActor(int placed,string model,string attach) {
+    doodad site=DoodadFromId(placed);
+    actor parent;
+    actor value;
+    if (site==null) { return null; }
+    parent=ActorFromDoodad(site);
+    if (parent==null) { return null; }
+    value=UMSV47_Add(libNtve_gf_AttachModelToActor(parent,model,attach),6,model,null,null,attach);
+    if (value!=null && umsv47Live[umsv47Recent]==value) { umsv47Doodad[umsv47Recent]=placed; }
+    return value;
+}
+void UMSV47_libNtve_gf_KillModel(actor value) {
+    int i=UMSV47_Find(value);
+    libNtve_gf_KillModel(value);
+    if (i>0) { umsv47Live[i]=null; }
+}
+void UMSV47_ActorSend(actor value,string msg) {
+    int i=UMSV47_Find(value);
+    int j=0;
+    string op;
+    ActorSend(value,msg);
+    if (i==0) { return; }
+    op=StringWord(msg,1);
+    if (op=="Destroy") { umsv47Live[i]=null; return; }
+    if (op!="SetScale" && op!="SetRotation" && op!="SetHeight" && op!="SetOpacity" &&
+        op!="SetTintColor" && op!="HostSiteOpsSet" && op!="ModelSwap" && op!="AnimSetTimeScale" &&
+        op!="SetPosition" && op!="SetVisibility" && op!="TextureSelectById" &&
+        op!="TextureSelectByID" && op!="AnimPlay" && op!="AnimSetPaused" && op!="SetTeamColor" && op!="AnimSetPausedAll") { return; }
+    while (j<umsv47Length[i] && StringWord(umsv47Message[i][j],1)!=op) { j+=1; }
+    if (j==umsv47Length[i]) { umsv47Length[i]+=1; }
+    umsv47Message[i][j]=msg;
+}

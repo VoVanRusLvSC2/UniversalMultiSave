@@ -1,0 +1,36 @@
+// Bind to a known map-owned bank. Never copy or roll back external profile data.
+int UMS47_bankKey(bank value) {
+    string name;
+    if (value==null) { return 0; }
+    name=BankName(value);
+    // An unnamed handle (e.g. after BankRemove) is not a null variable.
+    // It may only be retained in its own field, never opened by name.
+    if (name=="") { return @last+1; }
+@encode
+    return -1;
+}
+bool UMS47_bankValid(string k,bank current) {
+    int key=UMS_LoadInt(k);
+    int owner=UMS_LoadInt(k+"Owner");
+    if (key==1) { return true; }
+    if (owner<0 || owner>=c_maxPlayers) { return false; }
+    if (key==@last+2) {
+        return current!=null && UMS47_bankKey(current)==@last+1 && BankPlayer(current)==UMS_GetMappedPlayer(owner);
+    }
+    return key>1 && key<=@last+1;
+}
+void UMS47_bankSave(string k,bank value) {
+    int key=UMS47_bankKey(value);
+    if (key<0) { DataTableSetString(true,"UMS.Block","Unknown external bank "+k); return; }
+    UMS_SaveInt(k,key+1);
+    if (value!=null) { UMS_SaveInt(k+"Owner",BankPlayer(value)); }
+}
+bank UMS47_bankLoad(string k,bank current) {
+    int key=UMS_LoadInt(k)-1;
+    int player;
+    if (key==0) { return null; }
+    player=UMS_GetMappedPlayer(UMS_LoadInt(k+"Owner"));
+    if (current!=null && UMS47_bankKey(current)==key && BankPlayer(current)==player) { return current; }
+@decode
+    return null;
+}

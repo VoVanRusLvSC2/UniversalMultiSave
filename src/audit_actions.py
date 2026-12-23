@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 import xml.etree.ElementTree as ET
 
-from ums_scenario.analysis.actions import ACTION_IDS, adapter_id
+from ums_scenario.analysis.actions import ACTION_IDS, SCRIPT_ACTIONS, adapter_id
 from ums_scenario.analysis.call_graph import functions
 from ums_scenario.parser.lexer import pairs, tokens
 from ums_scenario.source import clean
@@ -32,6 +32,9 @@ def audit_xml(xml, runtime, sdk, native):
         sig=runtime["UMSX_"+name]
         if len(sig)-1!=len(ref.findall("Parameter")) or (name in sdk and sig!=sdk[name]):
             raise ValueError(f"{name} has a different Galaxy signature")
+    for name in set(SCRIPT_ACTIONS)-ACTION_IDS.keys():
+        if name not in sdk or runtime.get("UMSX_"+name)!=sdk[name]:
+            raise ValueError(f"{name} has no matching Galaxy-only adapter signature")
     print("GUI adapters",len(ACTION_IDS),"with matching SDK signatures",len(ACTION_IDS.keys() & sdk.keys()))
 
 

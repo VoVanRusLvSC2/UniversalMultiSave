@@ -1,0 +1,20 @@
+// No getters on unregistered controls or children of destroyed dialogs.
+void UMSL47_Widget(string key,int id,bool control,bool save) {
+    int parent=id;
+    string ck="UMS47.C."+IntToString(id);
+    string dk;
+    if (control) {
+        parent=0;
+        if (id>0 && DataTableValueExists(true,ck) && UMSL47_PanelLive(id)) {
+            parent=DataTableGetInt(true,ck);
+            if (UMSL47_Epoch("UMS47.CG."+IntToString(id))!=UMSL47_Epoch("UMS47.DG."+IntToString(parent))) { parent=0; }
+        }
+    }
+    dk="UMS47.D."+IntToString(parent);
+    if (parent<=0 || !DataTableValueExists(true,dk) || !DataTableGetBool(true,dk)) {
+        if (save) { UMS_SaveBool(key+"UILive",false); }
+        else if (UMS_LoadBool(key+"UILive")) { DataTableSetString(true,"UMS.FieldReport","UI instance missing "+key); }
+        return;
+    }
+    UMSL_Widget(key,id,parent,control,save);
+}

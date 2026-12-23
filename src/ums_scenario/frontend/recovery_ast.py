@@ -29,7 +29,7 @@ def _bundle():
         code = re.sub("^export ", "", code, flags=re.M)
         chunks.append("const sdk_" + name + "=(()=>{\n" + code + "\nreturn {" + ",".join(names) + "};})();")
     return "\n".join(chunks) + "\n".join(
-        (SDK / f"{name}.js").read_text(encoding="utf-8") for name in ("flow","binding","state","tree"))
+        (SDK / f"{name}.js").read_text(encoding="utf-8") for name in ("flow","binding","analysis_file","references","state","tree"))
 
 
 def _vm(full=False):
@@ -79,12 +79,16 @@ def parse_tree(source, full=False):
 
 def _ranges(source, tree):
     # JS ranges count UTF-16 code units, Python slices count Unicode code points.
-    extra = []
-    for i, c in enumerate(source):
-        if ord(c) > 65535:
-            extra.append(i + len(extra) + 1)
+    # Keep the common BMP-only path in the regex engine. Python slices still
+    # require one correction per UTF-16 surrogate pair, including adjacent ones.
+    extra = [match.start()+i+1 for i,match in
+             enumerate(re.finditer(r"[\U00010000-\U0010ffff]",source))]
     if extra:
         if tree.get("widgets"):
+            for site in tree["widgets"]["registrations"]:
+                site[2] -= bisect_left(extra,site[2])
+            for site in tree["widgets"].get("factorySites", []):
+                site[1] -= bisect_left(extra,site[1])
             offsets = tree["widgets"]["late"]
             offsets[:] = [pos - bisect_left(extra, pos) for pos in offsets]
         for record in tree["preambles"]:
@@ -108,6 +112,16 @@ def _worker_parser():
     return vm, vm.get("umsWorkerErrors")
 
 
+def call_sites(source, names):
+    """Direct identifier calls only. None means syntax diagnostics."""
+    text = _parser_input(source)
+    vm, _ = _worker_parser()
+    sites = json.loads(vm.get("umsCallSites")(text, json.dumps(sorted(names))))
+    if not sites:
+        return sites
+    return _ranges(text, dict(functions=[], calls=sites, nodes=[], preambles=[]))["calls"]
+
+
 def verify_worker(source):
     """Reject an invalid continuation before replacing the author's callback."""
     vm, parse = _worker_parser()
@@ -124,3 +138,120 @@ def image_plan(declarations, actions):
     source = "bool Probe(){\n" + "\n".join(declarations) + "\n" + actions + "\n}"
     result = vm.get("umsImagePlan")(_parser_input(source))
     return json.loads(result) if result else None
+
+
+def dialog_group(declarations, actions):
+    """Prove that a private popup can be rebuilt independently of game actions."""
+    if "DialogCreate(" not in actions or "DialogSetTransparency(" not in actions:
+        return None
+    vm, _ = _worker_parser()
+    source = "bool Probe(){\n" + declarations + "\n" + actions + "\n}"
+    result = vm.get("umsDialogGroup")(_parser_input(source))
+    return json.loads(result) if result else None
+
+
+def parent_recipe(source, parent):
+    if "UMSL47_DialogLastCreated(" not in source:
+        return None
+    vm, _ = _worker_parser()
+    recipe = vm.get("umsImageParent")(_parser_input(source),parent)
+    return json.loads(recipe) if recipe else None
+
+
+def _binding_chunks(source, limit=400_000):
+    """Split at complete top-level statements. Keep struct closing semicolons."""
+    from ..parser.lexer import TOKEN
+    start = depth = line = 0
+    prev = ""
+    if len(source)>limit:
+        for m in TOKEN.finditer(source):
+            if m.lastgroup in ("comment", "space"):
+                continue
+            token = m[0]
+            if token=="{":
+                if depth==0:
+                    function = prev==")"
+                depth+=1
+            elif token=="}":
+                depth-=1
+            if depth==0 and (token==";" or (token=="}" and function)) and m.end()-start>=limit:
+                piece=source[start:m.end()]
+                yield line,piece
+                line+=piece.count("\n")
+                start=m.end()
+            prev=token
+    if start<len(source):
+        yield line,source[start:]
+
+
+def check_binding_order(files):
+    """Merge AST summaries across chunks so cross-function forward uses cannot disappear."""
+    report=[]
+    for path,source in files.items():
+        if not re.search(r"\bums\w*47",source,re.I):
+            continue
+        decl,first,calls={},{},{}
+        for part,(line,chunk) in enumerate(_binding_chunks(source)):
+            if not re.search(r"\bums\w*47",chunk,re.I):
+                continue
+            vm=_vm(full=True)
+            encoded=vm.get("umsBindingOrder")(_parser_input(chunk))
+            if not encoded:
+                report.append(f"RecoveryPartial\t{path}\tCannot validate generated binding order from line {line+1}")
+                break
+            declarations,refs,invocations=json.loads(encoded)
+            for name,pos,row,fn in declarations:
+                decl.setdefault(name,((part,pos),line+row,fn))
+            for dest,items in ((first,refs),(calls,invocations)):
+                for name,pos,row in items:
+                    dest.setdefault(name,((part,pos),line+row))
+        else:
+            report.append(f"DeclarationOrder\t{path}\tGenerated bindings checked")
+        for symbol,(where,row,fn) in decl.items():
+            use=(calls if fn else first).get(symbol)
+            if use and use[0]<where:
+                raise ValueError(f"{path}:{use[1]}: {symbol} used before declaration on line {row}")
+    return "".join(line+"\n" for line in report)
+
+@lru_cache(maxsize=3)
+def trigger_sites(source):
+    """Return Recovery callee offsets in Python code points, including GUI snippets."""
+    if "TriggerCreate" not in source and "TriggerDestroy" not in source:
+        return (), ()
+    vm, _ = _worker_parser()
+    masked = _parser_input(source)
+    raw = vm.get("umsTriggerSites")(masked)
+    if raw is None:
+        raise ValueError("Recovery could not parse trigger registrations")
+    rows, definitions = json.loads(raw)
+    extra = []
+    for i, char in enumerate(masked):
+        if ord(char) > 65535:
+            extra.append(i + len(extra) + 1)
+    result = []
+    for offset, name, literal in rows:
+        at = offset - bisect_left(extra, offset)
+        if at < 0 or not source.startswith(name, at):
+            raise ValueError(f"Recovery trigger span mismatch at {at}")
+        result.append((at, name, literal))
+    return tuple(result), tuple(definitions)
+
+def trigger_factories(source,clock_keys=()):
+    """Literal callback ownership across the map and its resolved local files."""
+    if "TriggerDestroy" not in source:
+        return {}
+    vm, _ = _worker_parser()
+    return json.loads(vm.get("umsTriggerFactories")(_parser_input(source),json.dumps(sorted(clock_keys))))
+
+@lru_cache(maxsize=1)
+def table_schema(source):
+    """Derive only literal keys and numeric families with consistent global writes."""
+    if "DataTableSet" not in source:
+        return [], []
+    vm, _ = _worker_parser()
+    fixed,families=json.loads(vm.get("umsTableDeclarations")(_parser_input(source)))
+    return sorted(fixed),sorted(families)
+
+
+def table_declarations(source):
+    return table_schema(source)[0]

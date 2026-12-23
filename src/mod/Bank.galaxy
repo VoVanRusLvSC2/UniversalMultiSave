@@ -577,9 +577,20 @@ void UMS_SaveStageWithDescription(int stage,string title,string description) {
     int i=0;
     int n;
     string final;
-    if (ums_busy || ums_visible || ums_pending || ums_broken || !ums_allowed || !UMS_IsOpen() || stage<=0) { ums_fail("Saving is unavailable"); return; }
+    if (stage<=0) { ums_fail("Checkpoint number must be positive"); return; }
+    if (!UMS_IsOpen()) { ums_fail("Checkpoint bank is not open"); return; }
+    if (ums_broken) { ums_fail("Recover a valid checkpoint before saving"); return; }
+    if (!ums_allowed) { ums_fail("Saving disabled by the mission"); return; }
+    if (ums_pending) { ums_fail("A checkpoint request is pending"); return; }
+    if (ums_visible) { ums_fail("Close the load menu before saving"); return; }
+    if (ums_busy) {
+        if (ums_loading) { ums_fail("Restore already in progress"); }
+        else if (ums_saving) { ums_fail("Save already in progress"); }
+        else { ums_fail("Checkpoint system is busy"); }
+        return;
+    }
     ums_roster();
-    if (ums_lead==0) { return; }
+    if (ums_lead==0) { ums_fail("No active players"); return; }
     ums_busy=true;
     ums_error="";
     ums_saving=true;

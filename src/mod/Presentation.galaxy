@@ -25,6 +25,7 @@ void ums_panelIO(int id,string key,bool save) {
     int j=0;
     bool visible;
     string s;
+    string texture;
     if (id<=0 || id==ums_report || id==ums_prompt || id==ums_dialog || id==ums_progress || id==ums_shade) { return; }
     while (j<ums_overlayCount && ums_overlays[j]!=id) { j+=1; }
     if (save) {
@@ -44,7 +45,13 @@ void ums_panelIO(int id,string key,bool save) {
         ums_panelsApplied+=1;
         DialogSetEnabled(id,ums_i(s,2)==1);
         DialogSetTitle(id,UMSX_BankValueGetAsText(ums_src,ums_sec,"NameUI"+key));
-        if (ums_get("img"+key)!="") { DialogSetImage(id,ums_get("img"+key)); }
+        // An explicitly empty texture clears a later override. A missing
+        // key in a legacy snapshot carries no information about the image.
+        if (UMSX_BankKeyExists(ums_src,ums_sec,"img"+key)) {
+            texture=ums_get("img"+key);
+            if (DialogGetImage(id)!=texture) { DialogSetImage(id,texture); }
+            if (DialogGetImage(id)!=texture) { ums_unverified+=1; }
+        }
         DialogSetTransparency(id,ums_f(s,8));
         if (StringWord(s,9)!="") { DialogSetImageVisible(id,ums_i(s,9)==1); }
         if (!DialogIsFullscreen(id)) {
@@ -81,6 +88,7 @@ void ums_controlIO(int id,string key,bool save) {
     if (save) { ums_put(key,ums_num(t)); }
     else if (t!=ums_int(key) || !UMSX_BankKeyExists(ums_src,ums_sec,key)) { return; }
     else { ums_controlsApplied+=1; }
+    UMSX_SeatFlags("Seat"+key,id,save);
     while (p<c_maxPlayers) {
         q=ums_dest[p];
         pg=PlayerGroupSingle(q);

@@ -1,0 +1,9 @@
+if (@field==null) { UMS_SaveInt(k,1); }
+else if (@owner==null || !UnitIsValid(@owner)) {
+    DataTableSetString(true,"UMS.Block","Owner changed for @field"); return;
+}
+else {
+    UMS_SaveInt(k,2);
+    UMS_SaveUnit(k,@owner);
+    @capture
+}

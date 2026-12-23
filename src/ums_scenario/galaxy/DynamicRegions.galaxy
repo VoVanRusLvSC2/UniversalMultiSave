@@ -1,0 +1,25 @@
+// Keep opaque dynamic shapes alive in their originating match. Index by
+// distinct identity, not snapshot count, so successive saves and recovery
+// copies do not evict each other. Never reuse a key for a different shape.
+region[4096] @stateDynamicArea;
+int @stateAreaCount;
+int @stateIndex(region area) {
+    int i=@stateAreaCount;
+    while (i>0) {
+        i-=1;
+        if (@stateDynamicArea[i]==area) { return -2-i; }
+    }
+    if (@stateAreaCount>=4096) {
+        DataTableSetString(true,"UMS.Block","Dynamic region identity capacity exhausted");
+        return 0;
+    }
+    i=@stateAreaCount;
+    @stateDynamicArea[i]=area;
+    @stateAreaCount+=1;
+    return -2-i;
+}
+
+region @stateGet(int key) {
+    if (key>-2 || key< -4097 || -2-key>=@stateAreaCount) { return null; }
+    return @stateDynamicArea[-2-key];
+}

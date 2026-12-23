@@ -1,0 +1,48 @@
+// Only non-escaping, unmodified primitive shapes reach these helpers.
+// Capture realized coordinates so constructor arguments never run twice.
+void UMSW_SaveShape(string k,region area,bool circle) {
+    point low;
+    point high;
+    if (area==null) { UMS_SaveInt(k,1); return; }
+    low=RegionGetBoundsMin(area);
+    high=RegionGetBoundsMax(area);
+    if (low==null || high==null || PointGetX(high)<PointGetX(low) || PointGetY(high)<PointGetY(low)) {
+        DataTableSetString(true,"UMS.Block","Invalid wait geometry "+k);
+        return;
+    }
+    if (circle && PointGetX(high)-PointGetX(low)!=PointGetY(high)-PointGetY(low)) {
+        DataTableSetString(true,"UMS.Block","Inconsistent circle bounds "+k);
+        return;
+    }
+    if (circle) { UMS_SaveInt(k,2); }
+    else { UMS_SaveInt(k,3); }
+    UMS_SavePoint(k+"L",low);
+    UMS_SavePoint(k+"H",high);
+}
+
+bool UMSW_ValidShape(string k,bool circle) {
+    int code=UMS_LoadInt(k);
+    point low;
+    point high;
+    if (code==1) { return true; }
+    if ((circle && code!=2) || (!circle && code!=3)) { return false; }
+    low=UMS_LoadPoint(k+"L");
+    high=UMS_LoadPoint(k+"H");
+    if (low==null || high==null || PointGetX(high)<PointGetX(low) || PointGetY(high)<PointGetY(low)) { return false; }
+    return !circle || PointGetX(high)-PointGetX(low)==PointGetY(high)-PointGetY(low);
+}
+
+region UMSW_LoadShape(string k) {
+    int code=UMS_LoadInt(k);
+    point low;
+    point high;
+    fixed radius;
+    if (code==1) { return null; }
+    low=UMS_LoadPoint(k+"L");
+    high=UMS_LoadPoint(k+"H");
+    if (code==2) {
+        radius=(PointGetX(high)-PointGetX(low))/2.0;
+        return RegionCircle(Point(PointGetX(low)+radius,PointGetY(low)+radius),radius);
+    }
+    return RegionRect(PointGetX(low),PointGetY(low),PointGetX(high),PointGetY(high));
+}

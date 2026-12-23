@@ -1,0 +1,85 @@
+"""Register UI identities in editable includes, using Recovery call spans."""
+from ..frontend.recovery_ast import index
+from ..templates import galaxy
+
+
+def observe_widgets(exported, files, state):
+    # A local script can supply every registration and deletion for its own
+    # controls. If another file can destroy those handles, decline the proof.
+    destroy = {"DialogDestroy", "DialogControlDestroy"}
+    destructive = destroy | {"DialogDestroyAll", "DialogControlDestroyAll"}
+    origins = []
+    for path, source in [(None, exported), *files.items()]:
+        if not any(fn in source for fn in destructive):
+            continue
+        tree = index(source)
+        if tree["errors"]:
+            return
+        calls = [(i,fn) for i,_,_,fn,_ in tree["calls"] if fn in destructive]
+        if calls:
+            origins.append((path,source,tree["widgets"],calls))
+    # Embedded GUI libraries share the exported file. A sentinel-only array
+    # stores plain integers, even when some cells are never initialized.
+    # No handle or getter is required, and no library source is rewritten.
+    if "c_invalidDialog" in exported:
+        tree = index(exported)
+        if not tree["errors"]:
+            if not files:
+                for key,kind,wrapper,callback in tree["widgets"].get("dormant", ()):
+                    if not key.startswith("libA55E0401_"):
+                        state.dormant_widgets[key] = (kind,wrapper)
+            for key,kind in tree["widgets"]["vacant"]:
+                base = key.split("[",1)[0].split(".",1)[0]
+                if (base.startswith("lib") and "_gv_" in base and not base.startswith("libA55E0401_")
+                        and not any(base in other for other in files.values())):
+                    state.vacant_widgets[key] = kind
+    if len(origins)!=1 or origins[0][0] is None:
+        return
+    path, source, facts, calls = origins[0]
+    if any(fn not in destroy for _,fn in calls) or "UMSL47_" in source:
+        return
+    # Sentinel-only slots carry no engine identity. Keep their verified
+    # value in the checkpoint even when the owner is a structure member.
+    for field,kind in facts["vacant"]:
+        base=field.split(".")[0]
+        if base not in exported and all(base not in other for key,other in files.items() if key!=path):
+            state.vacant_widgets[field]=kind
+    sites = {}
+    by_path = {}
+    for field,kind,pos in facts["registrations"]:
+        if (field in state.guarded_widgets and kind!="Dialog") or "?" in field or field in facts["invalidWrites"]:
+            continue
+        by_path.setdefault(field,set()).add(kind)
+    for field,kind,pos in facts["registrations"]:
+        if by_path.get(field) != {kind}:
+            continue
+        state.observed_widgets[field] = kind
+        sites[pos] = "DialogControlLastCreated" if kind=="Control" else "DialogLastCreated"
+    factories = set()
+    for field, end in facts.get("factorySites", []):
+        if (field in facts["invalidWrites"] or field in state.guarded_widgets
+                or "?" in field or by_path.get(field, {"Control"}) != {"Control"}):
+            continue
+        state.observed_widgets[field] = "Control"
+        factories.add(end)
+    if not sites and not factories:
+        return
+    sites.update(calls)
+    for pos,_,_,fn,_ in index(source)["calls"]:
+        if fn in {"DialogControlCreateInPanel","DialogControlCreateInPanelFromTemplate"}:
+            sites[pos]=fn
+    for i in sorted(factories | sites.keys(), reverse=True):
+        if i in factories:
+            if source[i-1] != ";":
+                raise ValueError("Mismatched UI factory span")
+            source=source[:i]+" UMSL47_DialogControlLastCreated();"+source[i:]
+        if i not in sites:
+            continue
+        fn=sites[i]
+        if not source.startswith(fn,i):
+            raise ValueError("Mismatched UI registration span")
+        source=source[:i]+"UMSL47_"+source[i:]
+    # Once the whole source is observed, use the same parent generation for
+    # every control. A creation with no registered parent must stay unknown.
+    # The script may be included before the mod. This part uses natives only.
+    files[path]=galaxy("WidgetIdentity")+"\n"+source

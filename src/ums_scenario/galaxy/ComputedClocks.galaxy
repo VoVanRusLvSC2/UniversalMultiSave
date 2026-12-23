@@ -1,0 +1,8 @@
+// Evaluate a computed period once, in the original event registration.
+timer[@COUNT@] uaPendingClock;
+fixed[@COUNT@] uaPendingPeriod;
+timer UMSA_PrepareClock(int slot,fixed period) {
+    uaPendingPeriod[slot]=period;
+    uaPendingClock[slot]=TimerCreate();
+    return uaPendingClock[slot];
+}

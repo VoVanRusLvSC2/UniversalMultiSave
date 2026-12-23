@@ -1,0 +1,9 @@
+// Mission display time may be frozen independently from Wait(..., c_timeGame).
+timer uwGameClock;
+fixed UMSW_GameNow() {
+    if (uwGameClock==null) {
+        uwGameClock=TimerCreate();
+        TimerStart(uwGameClock,500000.0,false,c_timeGame);
+    }
+    return TimerGetElapsed(uwGameClock);
+}

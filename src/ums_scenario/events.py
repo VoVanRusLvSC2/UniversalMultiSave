@@ -4,7 +4,7 @@ import hashlib
 import re
 
 from .fields import AI_WAVES
-from .source import arguments, clean, fields, gui_order, trigger_nodes
+from .source import block, clean, fields, gui_order, trigger_nodes
 from .templates import galaxy
 
 AI_HOOKS = galaxy("AIHooks")
@@ -37,100 +37,237 @@ def ai_workers(runtime, adapter):
     return AI_HOOKS + runtime, adapter, len(hits)
 
 
-def bind_attack_clocks(root, code):
-    """Keep the phase of single-event periodic handlers, including AI attacks."""
-    source = clean(code)
-    if "TriggerAddEventTimePeriodic(" not in source:
+def _statement_end(text, start, end):
+    """Recovery can include trailing comment trivia in a statement range."""
+    from .parser.lexer import tokens
+    return next((start+t.end for t in tokens(text[start:end]) if t.text == ";"), None)
+
+
+def _periodic_site(fragment, owner):
+    """Use statement spans in the original text, including UTF-16 offsets."""
+    import json
+    from .frontend.recovery_ast import _worker_parser
+    vm, _ = _worker_parser()
+    value = vm.get("umsPeriodicSite")(fragment, owner)
+    if not value:
+        return None
+    start, end, period, computed = json.loads(value)
+    if not computed and (not re.fullmatch(r"\d+(?:\.\d+)?", period) or float(period) <= 0):
+        return None
+    encoded = fragment.encode("utf-16-le")
+    start = len(encoded[:2*start].decode("utf-16-le"))
+    end = _statement_end(fragment, start, len(encoded[:2*end].decode("utf-16-le")))
+    return (start, end, period, computed) if end is not None else None
+
+
+def _native_clock_reason(sites):
+    """Explain a retained registration without including authored expressions."""
+    if len(sites) != 1:
+        return "multiple or unresolved periodic calls"
+    args = sites[0]["args"]
+    if len(args) != 3:
+        return "unknown periodic signature"
+    if args[2] == "c_timeReal":
+        return "real-time event, wall-clock phase not captured"
+    if args[2] != "c_timeGame":
+        return "dynamic clock type"
+    if not re.fullmatch(r"\d+(?:\.\d+)?", args[1]):
+        return "computed period, requires capture at registration"
+    if float(args[1]) <= 0:
+        return "zero period, engine tick event"
+    return "conditional or ambiguous registration"
+
+
+def _timer_event(root, event, expression, key):
+    """Clone the event parameter so unrelated XML references remain intact."""
+    import xml.etree.ElementTree as ET
+    params = event.findall("Parameter")
+    if len(params) != 2 or any(p.get("Library") for p in params):
+        return False
+    if sum(1 for ref in root.iter("Event") if ref.get("Id")==event.get("Id")) != 1:
+        return False
+    pid = key[-8:].upper()
+    if root.find(f"Element[@Type='Param'][@Id='{pid}']") is not None:
+        return False
+    # NativeLib TriggerAddEventTimer(trigger, timer).
+    event.find("FunctionDef").set("Id", "00000049")
+    event.remove(params[1])
+    params[0].set("Id", pid)
+    node = ET.SubElement(root,"Element",Type="Param",Id=pid)
+    ET.SubElement(node,"ParameterDef",Type="ParamDef",Library="Ntve",Id="00000086")
+    ET.SubElement(node,"CustomType",Type="timer")
+    ET.SubElement(node,"ScriptCode").text = block(expression)
+    return True
+
+
+def bind_attack_clocks(root, code, *, script_entry=None, clock_keys=None):
+    """Keep the phase of one periodic source without disturbing sibling events."""
+    if "TriggerAddEventTimePeriodic" not in code:
         return code, "", ""
-    helpers = {
-        m[1]: m[2]
-        for m in re.finditer(
-            r"^\w+ (gf_\w+)\s*\([^;\n]*\)\s*\{(.*?)^\}", source, re.MULTILINE | re.DOTALL
-        )
-    }
-    waves = {"AIAttackWaveSend", "AIWaveSend", "AIWaveSetType", "AIWaveSetTarget"}
-    edges = {n: set(re.findall(r"\b(\w+)\s*\(", body)) for n, body in helpers.items()}
-    while True:
-        extra = {name for name, targets in edges.items() if targets & waves} - waves
-        if not extra:
-            break
-        waves.update(extra)
+    from .frontend.recovery_ast import index
+    from collections import defaultdict
+    tree = index(code)
+    functions = tree["functions"]
+    spans = defaultdict(list)
+    callers = defaultdict(set)
+    for begin, end, name in functions:
+        spans[name].append((begin, end))
+    for _, _, owner, target, _ in tree["calls"]:
+        if 0 <= owner < len(functions):
+            callers[target].add(functions[owner][2])
+
+    def ancestors(*targets):
+        reached = set(targets)
+        queue = list(reached)
+        while queue:
+            for caller in callers.get(queue.pop(), ()):
+                if caller not in reached:
+                    reached.add(caller)
+                    queue.append(caller)
+        return reached
+
+    waves = ancestors("AIAttackWaveSend", "AIWaveSend", "AIWaveSetType", "AIWaveSetTarget")
+    event_readers = ancestors("EventTimer")
+    source = clean(code)
     calls = {e.get("Id"): e for e in root.findall("Element[@Type='FunctionCall']")}
     names = re.findall(r"^trigger\s+(gt_\w+)\s*;", source, re.MULTILINE)
     nodes = trigger_nodes(names, root)
-    pattern = r"^bool (gt_\w+)_Func\s*\(bool testConds,\s*bool runActions\)\s*\{(.*?)^\}"
+    startup = set()
+    owners = defaultdict(list)
+    periodic_owners = defaultdict(list)
+    if script_entry:
+        import json
+        from .frontend.recovery_ast import _worker_parser, _parser_input
+        vm, _ = _worker_parser()
+        startup = set(json.loads(vm.get("umsStartupChain")(_parser_input(code), script_entry)))
+    for site in tree["triggers"]:
+        if 0 <= site["owner"] < len(functions):
+            owner = functions[site["owner"]][2]
+            if site["name"] == "TriggerAddEventTimePeriodic":
+                periodic_owners[owner].append(site)
+            if script_entry and site["name"] == "TriggerCreate":
+                owners[site["handle"]].append((owner, site["callback"]))
     installs = []
+    pending = 0
     report = []
     deletes = []
-    for m in re.finditer(pattern, source, re.MULTILINE | re.DOTALL):
-        name = m[1]
-        if name not in nodes:
+    for handler in spans:
+        if not handler.startswith("gt_") or not handler.endswith("_Func"):
             continue
-        is_wave = bool(set(re.findall(r"\b(\w+)\s*\(", m[2])) & waves)
+        name = handler[:-5]
+        is_wave = handler in waves
         category = "AttackClock" if is_wave else "PeriodicClock"
-        node = nodes[name]
-        refs = node.findall("Event")
-        if len(refs) != 1 or refs[0].get("Id") not in calls:
+        if script_entry:
+            init = name + "_Init"
+            if init not in periodic_owners:
+                continue
+            if init not in startup or name not in names or owners[name] != [(init, handler)]:
+                report.append(f"Native{category}\t0\t{name} (unproven startup or trigger owner)")
+                continue
+        else:
+            if name not in nodes:
+                continue
+            node = nodes[name]
+            # A trigger may also listen to region entry, exit or another
+            # independent event. Match the unique periodic XML reference only.
+            refs = [ref for ref in node.findall("Event")
+                    if ref.get("Id") in calls and calls[ref.get("Id")].find(
+                        "FunctionDef[@Library='Ntve'][@Id='6D565EB4']") is not None]
+            if len(refs) != 1:
+                if refs:
+                    report.append(f"Native{category}\t0\t{name} (multiple periodic sources)")
+                continue
+        sites = spans.get(name + "_Init", ())
+        if len(sites) != 1 or len(spans[handler]) != 1 or handler in event_readers:
+            report.append(f"Native{category}\t0\t{name} (ambiguous initializer or timer context)")
             continue
-        event = calls[refs[0].get("Id")]
-        if event.find("FunctionDef[@Library='Ntve'][@Id='6D565EB4']") is None:
+        start, stop = sites[0]
+        # Recovery starts at the function identifier. Restore a synthetic
+        # return type only for the isolated parse, then rebase its offsets.
+        prefix = "void "
+        tick = _periodic_site(prefix + code[start:stop], name)
+        if not tick:
+            retained = periodic_owners.get(name + "_Init", ())
+            reason = _native_clock_reason(retained)
+            line = retained[0]["line"] if retained else "?"
+            report.append(f"Native{category}\t0\t{name} ({reason}, line {line})")
             continue
-        init = re.search(
-            r"^void " + name + r"_Init\s*\(\)\s*\{(.*?)^\}", source, re.MULTILINE | re.DOTALL
-        )
-        if not init:
-            continue
-        tick = re.search(
-            r"(?m)^[ \t]*TriggerAddEventTimePeriodic\("
-            + name
-            + r",\s*(\d+(?:\.\d+)?),\s*c_timeGame\);[ \t]*$",
-            init[1],
-        )
-        if not tick or float(tick[1]) <= 0 or "EventTimer(" in m[2]:
-            report.append(f"Native{category}\t0\t{name} (unsupported event)")
-            continue
-        # Leave headroom for the map's own registrations and never truncate silently.
-        if len(installs) >= 96:
+        # The runtime can freeze at most 768 timers simultaneously. Check
+        # shared registry capacity again during installation.
+        if len(installs) >= 768:
             report.append(f"Native{category}\t0\t{name} (clock budget)")
             continue
-        period = tick[1]
+        begin, end, period, computed = tick
         key = "WaveClock" + hashlib.sha256((name + "_" + period).encode()).hexdigest()[:14]
-        installs.append(f'    UMSA_Clock({name},"{key}",{period});')
-        deletes.append((init.start(1) + tick.start(), init.start(1) + tick.end()))
-        node.remove(refs[0])
-        report.append(f"{category}\t{period}\t{name}")
+        replacement = ""
+        if computed:
+            expr = f"UMSA_PrepareClock({pending}, {period})"
+            if script_entry or not _timer_event(root, calls[refs[0].get("Id")], expr, key):
+                report.append(f"Native{category}\t0\t{name} (computed period, missing unique GUI event, line {periodic_owners[name+'_Init'][0]['line']})")
+                continue
+            replacement = f"TriggerAddEventTimer({name}, {expr});"
+            installs.append(f'    UMSA_RunClock({name},"{key}",uaPendingPeriod[{pending}],uaPendingClock[{pending}]);')
+            pending += 1
+        else:
+            installs.append(f'    UMSA_Clock({name},"{key}",{period});')
+            if not script_entry:
+                node.remove(refs[0])
+        if clock_keys is not None:
+            clock_keys[name]=key
+        deletes.append((start - len(prefix) + begin, start - len(prefix) + end, replacement))
+        report.append(f"{category}\t{'computed' if computed else period}\t{name}")
     if not installs:
         return code, "", "".join(x + "\n" for x in report)
-    for start, end in sorted(deletes, reverse=True):
-        code = code[:start] + code[end:]
+    for start, end, replacement in sorted(deletes, reverse=True):
+        code = code[:start] + replacement + code[end:]
     runtime = galaxy("PeriodicEvents") + "\n".join(installs) + "\n}\n"
+    if pending:
+        runtime = galaxy("ComputedClocks").replace("@COUNT@", str(pending)) + runtime
     return code, runtime, "\n".join(report) + "\n"
+
+
+def _binding_sites(text, snippet=False):
+    """Match actual invocations across export formatting and XML trivia."""
+    if "TriggerAddEvent" not in text:
+        return []
+    import json
+    from .frontend.recovery_ast import _parser_input, _ranges, _worker_parser
+    vm, _ = _worker_parser()
+    masked = _parser_input(text)
+    sites = json.loads(vm.get("umsBindingSites")(masked, snippet))
+    _ranges(masked, dict(calls=sites, functions=[], preambles=[], nodes=[]))
+    result = []
+    for begin, end, name, args in sites:
+        stop = _statement_end(text, begin, end)
+        if stop is not None:
+            result.append((begin, stop, (name[len("TriggerAddEvent"):], args[0], tuple(args[1:]))))
+    return result
 
 
 def bind_events(root, code):
     """Own only direct map custom registrations whose target and handle are stable."""
-    pattern = (
-        r"(?m)^[ \t]*TriggerAddEvent(Timer|DialogControl)\(\s*(gt_\w+)\s*,"
-        r"\s*([^;\n]+?)\s*\);[ \t]*$"
-    )
-    source = clean(code)
-    available = {s[0] for s in fields(source) if s[1] == "trigger"}
+    from collections import Counter
     by_call = {}
     for e in root.findall("Element[@Type='FunctionCall']/ScriptCode"):
-        for m in re.finditer(pattern, clean(e.text or "")):
-            by_call.setdefault(m.groups(), []).append((e, m))
-    matches = list(re.finditer(pattern, source))
+        for begin, end, key in _binding_sites(e.text or "", True):
+            by_call.setdefault(key, []).append((e, begin, end))
+    if not by_call:
+        return code, "", ""
+    matches = _binding_sites(code)
+    counts = Counter(key for _, _, key in matches)
+    source = clean(code)
+    available = {s[0] for s in fields(source) if s[1] == "trigger"}
     helpers = []
     forwards = set()
     report = []
     io = []
     patches = []
-    for m in matches:
-        kind, target, args = m.groups()
-        nodes = by_call.get(m.groups(), [])
+    for begin, end, signature in matches:
+        kind, target, parts = signature
+        nodes = by_call.get(signature, [])
         if not nodes:
             continue
-        parts = arguments(args)
+        args = ", ".join(parts)
         timer = kind == "Timer"
         handle = parts[0] if timer else parts[1] if len(parts) == 3 else ""
         valid = bool(re.fullmatch(r"gv_\w+(?:\.lv_\w+|\[\d+\])*", handle))
@@ -142,7 +279,7 @@ def bind_events(root, code):
             )
         if (
             len(nodes) != 1
-            or sum(x.groups() == m.groups() for x in matches) != 1
+            or counts[signature] != 1
             or not valid
             or target not in available
             or (timer and len(parts) != 1)
@@ -159,7 +296,7 @@ def bind_events(root, code):
             )
             continue
         index = len(helpers) + 1
-        key = "UE20" + hashlib.sha256(repr(m.groups()).encode()).hexdigest()[:12]
+        key = "UE20" + hashlib.sha256(repr((kind, target, args)).encode()).hexdigest()[:12]
         label = f"UMSE_{index}"
         forwards.add(f"bool {target}_Func(bool testConds,bool runActions);")
         # A proxy preserves native event accessors. Disable it before replacing the binding.
@@ -186,13 +323,13 @@ void {label}Bind(bool enabled) {{
             f'    if (save) {{ UMS_SaveBool("{key}",{label}Proxy!=null); }} else {{ {label}Bind(UMS_LoadBool("{key}")); }}'
         )
         line = label + "Bind(true);"
-        e, original = nodes[0]
-        patches.append((m.start(), m.end(), "    " + line, e, original, line))
+        e, xml_start, xml_end = nodes[0]
+        patches.append((begin, end, line, e, xml_start, xml_end))
         report.append("BoundEvent\t" + kind + "\t" + target + " via " + handle)
     for start, end, line, _, _, _ in reversed(patches):
         code = code[:start] + line + code[end:]
-    for _, _, _, e, m, line in sorted(patches, key=lambda x: -x[4].start()):
-        e.text = e.text[: m.start()] + "    " + line + e.text[m.end() :]
+    for _, _, line, e, start, end in sorted(patches, key=lambda x: -x[4]):
+        e.text = e.text[:start] + line + e.text[end:]
     if not helpers:
         return code, "", "".join(x + "\n" for x in report)
     definitions = (

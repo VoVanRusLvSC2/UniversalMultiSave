@@ -73,27 +73,37 @@ console.log('PASS 10 orders per restore, item and unit relink, missing and inval
 let creates=0, remaining=17, duration=60, paused=false;
 const t={}, starts=[];
 Object.assign(api,{
- uxCount:0,uxTimers:[],uxLoop:[],uxPeriod:[],uxClock:[],ums_reg:1,ums_epoch:2,
- ums_expiry:[],ums_kind:['timer'],ums_timers:[],ums_armed:[],ums_periodic:[],ums_period:[],
+ uxCount:0,uxRestoredSlice:[],TimerGetElapsed:()=>duration-remaining,uxTimers:[],uxLoop:[],uxPeriod:[],uxClock:[],ums_reg:1,ums_epoch:2,
+ ums_expiry:[],ums_kind:['timer'],ums_timers:[],ums_privateClock:[],ums_armed:[],ums_periodic:[],ums_period:[],
  ums_timerCount:0,ums_timerOK:0,ums_clockType:[],c_timeReal:1,
  ums_register:()=>0,UMS_SaveReal:api.UMS_SaveInt,UMS_SaveBool:api.UMS_SaveInt,
  UMS_LoadReal:api.UMS_LoadInt,UMS_LoadBool:api.UMS_LoadInt,TimerIsPaused:()=>paused,
  TimerGetRemaining:()=>remaining,TimerGetDuration:()=>duration,EventTimer:()=>t,
  TimerStart:(_,d,loop,clock)=>{duration=d;remaining=d;starts.push([d,loop,clock]);},
- TimerPause:(_,value)=>paused=value,TriggerCreate:()=>++creates,TriggerAddEventTimer(){},
+ TimerPause:(_,value)=>paused=value,TriggerCreate:()=>++creates,TriggerEnable:(_,on)=>api.watcher=on,TriggerAddEventTimer(){},
  TriggerDestroy(){throw Error('repeated registration lost the original callback')},Wait(){}
 });
 load('Registry','UMS_RegisterTimerEx','ums_timeIO','ums_expire');
-load('Tracked','UMSX_TimerIndex','UMSX_Start','UMSX_Timer','UMSX_Restart');
+load('Tracked','UMSX_TimerIndex','UMSX_RestoreInterval','UMSX_TimerGetElapsed','UMSX_TimerGetDuration','UMSX_Start','UMSX_Timer','UMSX_Restart');
 api.UMSX_Start(t,60,true,0);
 remaining=17;
 api.UMSX_Timer('wave',t,true); api.ums_timeIO(0,'timer_wave',true);
+assert.equal(api.watcher,false);
 for(let pass=0;pass<20;pass++){
  api.UMSX_Timer('wave',t,false); api.ums_timeIO(0,'timer_wave',false);
  assert.equal(remaining,17);
+ assert.equal(api.watcher,true);
+ assert.equal(api.UMSX_TimerGetElapsed(t),43);
+ assert.equal(api.UMSX_TimerGetDuration(t),60);
+ remaining=12;
+ assert.equal(api.UMSX_TimerGetElapsed(t),48);
+ remaining=17;
  api.UMSX_Timer('wave',t,true);
  remaining=0;
  api.ums_expire(false,true);api.ums_expire(false,true);
+ assert.equal(api.watcher,false);
+ assert.equal(api.UMSX_TimerGetDuration(t),60);
+ assert.equal(api.UMSX_TimerGetElapsed(t),0);
  assert.deepEqual(starts.slice(-2),[[17,false,0],[60,true,0]]);
 }
 assert.equal(creates,1);assert.equal(starts.length,41);assert.equal(api.ums_timerOK,20);
@@ -207,7 +217,7 @@ Object.assign(api,{
 });
 load('Tracked','UMSX_Properties','UMSX_UIFlags','UMSX_ApplyFlags','UMSX_StandardControl','UMSX_Mismatch',
  'UMSX_DialogControlSetVisible','UMSX_DialogControlSetEnabled');
-load('Tracked','UMSX_ListKey' ,'UMSX_RemoveAllItems','UMSX_AddItem','UMSX_RemoveItem','UMSX_State','UMSX_Control');
+load('Tracked','UMSX_ListKey' ,'UMSX_RemoveAllItems','UMSX_AddItem','UMSX_RemoveItem','UMSX_State','UMSX_SeatFlags','UMSX_Control');
 api.UMSX_AddItem(53,[1,2],'line A');api.UMSX_AddItem(53,[2],'line B');
 api.UMSX_RemoveItem(53,[2],1);api.UMSX_Fade(53,[2],0.5,35);
 api.UMSX_Control('List',53,true);
@@ -233,7 +243,7 @@ Object.assign(api,{
  DialogControlSetPropertyAsColor:(id,k,pg,v)=>mirror[id+'color'+pg]=v,
  DialogControlSetPropertyAsText:(id,k,pg,v)=>mirror[id+'tip'+pg]=v
 });
-load('Tracked',...['Visible','Enabled','Size','PropertyAsText','PropertyAsColor'].map(s=>'UMSX_DialogControlSet'+s));
+load('Tracked','UMSX_RememberText',...['Visible','Enabled','Size','PropertyAsText','PropertyAsColor'].map(s=>'UMSX_DialogControlSet'+s));
 api.UMSX_DialogControlSetVisible(100,[1],false);
 api.UMSX_DialogControlSetEnabled(100,[1],true);
 api.UMSX_DialogControlSetSize(100,[1],0,18);
@@ -529,6 +539,21 @@ for(const explicit of [false,true]){
  }
 }
 assert.equal(registry['UMS.VerifyError'],'');
+api.PlayerStatus=p=>p===1 ? 1 : 0;
+api.UMSX_DialogControlSetEnabled(715,[2,3],false);
+api.UMSX_DialogControlSetVisible(715,[3],false);
+api.UMSX_SeatFlags("Vacant",715,true);
+api.UMSX_DialogControlSetEnabled(715,[1,2,3],true);
+api.UMSX_DialogControlSetVisible(715,[3],true);
+api.UMSX_SeatFlags("Vacant",715,false);
+assert.equal(mirror["715enabled1"],true);
+assert.equal(mirror["715enabled2"],false);
+assert.equal(mirror["715enabled3"],false);
+assert.equal(mirror["715visible3"],false);
+api.UMSX_SeatFlags("DefaultSeat",715,false);
+assert.equal(mirror["715enabled2"],true);
+assert.equal(mirror["715visible3"],true);
+api.PlayerStatus=()=>1;
 registry['UMS.xml.721']=true;
 api.DialogControlIsVisible=api.DialogControlIsEnabled=()=>assert.fail('template getter');
 api.UMSX_DialogControlSetEnabled(721,[2],false);
@@ -539,3 +564,54 @@ api.DialogControlIsVisible=()=>true;
 api.UMSX_ApplyFlags('shop',722,2,15);
 assert.match(registry['UMS.VerifyError'],/shop P2 Enabled expected 1 got 0/);
 console.log('PASS default and explicit upgrade buttons, three seats, 100 A/B cycles, XML safety and failed readback');
+
+load('Tracked','UMSX_libNtve_gf_CreateDialogItemLabel','UMSX_libNtve_gf_CreateDialogItemButton');
+let creations=0;
+Object.assign(api,{
+ PlayerGroupAll:()=>[1,2],c_triggerControlPropertyText:1,c_triggerControlPropertyTooltip:11,
+ libNtve_gf_CreateDialogItemLabel:()=>{creations++;return 301},
+ libNtve_gf_CreateDialogItemButton:()=>{creations++;return 302},
+ DialogControlSetPropertyAsText:(id,k,pg,v)=>{for(const p of pg)mirror[id+'caption'+k+'p'+p]=v}
+});
+assert.equal(api.UMSX_libNtve_gf_CreateDialogItemLabel(1,30,30,0,0,0,'','blue',false,2),301);
+assert.equal(api.UMSX_libNtve_gf_CreateDialogItemButton(1,30,30,0,0,0,'hint','Buy',''),302);
+assert.equal(creations,2);
+for (const id of [301,302]) {
+ const m='UMS.ui.'+id+'.1';
+ assert.equal(registry[m+'Prop16'],id===301?'':'Buy');
+ api.UMSX_Properties('caption'+id,m,id,[1],true);
+ api.UMSX_DialogControlSetPropertyAsText(id,1,[1],'changed');
+ api.UMSX_Properties('caption'+id,m,id,[1],false);
+ assert.equal(mirror[id+'caption1p1'],id===301?'':'Buy');
+}
+assert.equal(registry['UMS.ui.302.2T'],'hint');
+console.log('PASS initial empty label, button caption and tooltip survive later changes');
+
+api.ums_periodic[0]=false;
+api.ums_period[0]=10;
+paused=true;duration=10;remaining=0;
+api.ums_timeIO(0,'expired',true);
+const before=api.ums_timerOK;
+for(let i=0;i<100;i++){
+ api.ums_timeIO(0,'expired',false);
+ assert.equal(remaining,0);
+ assert.equal(paused,true);
+}
+assert.equal(api.ums_timerOK,before+100);
+remaining=4;
+api.ums_timeIO(0,'expired',false);
+remaining=0;duration=7;
+api.ums_timeIO(0,'expired',false);
+assert.equal(api.ums_timerOK,before+100);
+assert.equal(starts.length,41);
+paused=false;duration=10;
+api.UMSX_TimerPaused=()=>true;
+api.ums_timeIO(0,'inactive',true);
+api.ums_timeIO(0,'inactive',false);
+assert.equal(paused,false);
+assert.equal(api.ums_timerOK,before+101);
+paused=true;
+api.ums_timeIO(0,'inactive',false);
+assert.equal(api.ums_timerOK,before+101);
+assert.equal(starts.length,41);
+console.log("PASS expired one-shot x100, no restart and no credit for a future interval or wrong duration");

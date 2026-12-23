@@ -1,0 +1,164 @@
+"""Map-scoped revealer identities from Recovery call sites. Preserve sparse aliases."""
+import re
+
+from ..frontend.recovery_ast import call_sites
+from ..source import shape, fields
+from ..templates import galaxy
+
+HOOKS = {
+    "VisRevealerCreate", "VisRevealerEnable", "VisRevealerDestroy",
+    "RegionEntireMap", "RegionCircle", "RegionRect",
+}
+
+
+def _observe(source):
+    if not any(fn in source for fn in HOOKS):
+        return source
+    sites = call_sites(source, HOOKS)
+    if sites is None:
+        return None
+    out = []
+    end = 0
+    for start, _, fn in sorted(sites):
+        if start < end or not source.startswith(fn, start):
+            return None
+        out.extend((source[end:start], "UMSR47_"))
+        end = start
+    out.append(source[end:])
+    return "".join(out)
+
+
+def _fields(rows, save):
+    # The bank contains only nonempty bindings, even for large sparse grids.
+    lines = []
+    for ordinal, (path, _, loops) in enumerate(rows):
+        lines.append("    n=0;")
+        prefix = '"SightRef'+str(ordinal)+'_"'
+        if save:
+            for var, count in loops:
+                lines.append(f"    {var}=0; while ({var}<{count}) {{")
+            lines.append(f"    if ({path}!=null) {{")
+            lines.append(f"        slot=UMSR47_Find({path});")
+            lines.append("        if (slot>0) {")
+            lines.append(f"            key={prefix}+IntToString(n);")
+            lines.append("            UMS_SaveInt(key,slot);")
+            for var,_ in loops:
+                lines.append(f'            UMS_SaveInt(key+"{var}",{var});')
+            lines.extend(["            n+=1;", "        }", "    }"])
+            for var,_ in reversed(loops):
+                lines.append(f"    {var}+=1; }}")
+            lines.append(f"    UMS_SaveInt({prefix},n);")
+        else:
+            size=1
+            for var,count in loops:
+                size*=int(count)
+                lines.append(f"    {var}=0; while ({var}<{count}) {{")
+            lines.append(f"    {path}=null;")
+            for var,_ in reversed(loops):
+                lines.append(f"    {var}+=1; }}")
+            lines += [
+                f"    count=UMS_LoadInt({prefix});",
+                f'    if (count<0 || count>{size}) {{ DataTableSetString(true,"UMS.Block","Invalid vision references"); return; }}',
+                "    while (n<count) {",
+                f"        key={prefix}+IntToString(n);",
+                "        slot=UMS_LoadInt(key);",
+                '        if (slot<1 || slot>umsr47Top || umsr47Live[slot]==null) { DataTableSetString(true,"UMS.Block","Invalid vision slot "+key); return; }',
+            ]
+            for var,count in loops:
+                lines += [
+                    f'        {var}=UMS_LoadInt(key+"{var}");',
+                    f'        if ({var}<0 || {var}>={count}) {{ DataTableSetString(true,"UMS.Block","Invalid vision index "+key); return; }}',
+                ]
+            lines.extend([f"        {path}=umsr47Live[slot];","        n+=1;", "    }"])
+    return "\n".join(lines)
+
+
+def observe_vision(files,runtime,code,scripts,ids,lifecycle, *, declarations=None):
+    """Use one registration point for a local script and its lifted callbacks."""
+    rows=[row for row in scripts.rows if row[1]=="revealer"]
+    if declarations is not None:
+        rows=[row for row in fields(declarations) if row[1]=="revealer"]
+    external = getattr(scripts,"external_vision",{})
+    bindings = []
+    for path,kind,loops in scripts.rows:
+        root=path.split("[",1)[0]
+        if kind!="revealer" or root not in external:
+            continue
+        if len(loops)!=1 or not str(loops[0][1]).isdecimal() or int(loops[0][1])>16 or external[root] not in ids:
+            return runtime,{}
+        if not any(row[0]==path for row in rows):
+            rows.append((path,kind,loops))
+        bindings.append(f"    p=0; while (p<{loops[0][1]}) {{ UMSR47_Adopt({root}[p],p,RegionFromId({external[root]})); p+=1; }}")
+    paths=[path for path,s in files.items() if "VisRevealer" in s or declarations is not None]
+    if not rows or len(paths)!=1 or "VisRevealer" in code:
+        return runtime,{}
+    path=paths[0]
+    source=files[path]
+    include=re.search(r'(?m)^include\s+"TriggerLibs/[^"]+"[ \t]*$',source)
+    if (not include and declarations is None) or "UMSR47_" in source+runtime:
+        return runtime,{}
+    original=_observe(source)
+    workers=_observe(runtime)
+    if original is None or workers is None or "UMSR47_VisRevealerCreate" not in original+workers:
+        return runtime,{}
+    if any(not str(size).isdecimal() for _,_,loops in rows for _,size in loops):
+        return runtime,{}
+    hooks=galaxy("VisionOwners").replace("@placedKeys","\n".join(
+        f"    if (area==RegionFromId({i})) {{ return {j}; }}" for j,i in enumerate(ids,4)
+    )).replace("@placedValues","\n".join(
+        f"    if (recipe=={j}) {{ return RegionFromId({i}); }}" for j,i in enumerate(ids,4)
+    ))
+    if bindings:
+        adopt=galaxy("VisionAdopt").replace("@bindings","\n".join(bindings))
+        hooks=hooks.replace("void UMSR47_VisRevealerEnable(",adopt+"\nvoid UMSR47_VisRevealerEnable(")
+        hooks=hooks.replace("    VisRevealerEnable(h,enabled);",
+            "    if (h!=null && slot==0) { UMSR47_ExternalVision(); slot=UMSR47_Find(h); }\n    VisRevealerEnable(h,enabled);")
+    header = ""
+    if declarations is not None:
+        # GUI maps place the generated worker include directly before the
+        # first trigger. Never instrument earlier libraries or map helpers.
+        files[path]=original
+        header=hooks+"\n"
+    else:
+        offset=include.end()
+        files[path]=original[:offset]+"\n"+hooks+"\n"+original[offset:]
+    declarations="".join("    int "+v+";\n" for v in sorted(
+        {"n","slot","count"} | {v for _,_,loops in rows for v,_ in loops}
+    ))
+    state=galaxy("VisionState").replace("    string key;",declarations+"    string key;")
+    state=state.replace("@saveFields",_fields(rows,True)).replace("@loadFields",_fields(rows,False))
+    if bindings:
+        lifecycle.capture.append("UMSR47_ExternalVision();")
+        lifecycle.restore.append("UMSR47_ExternalVision();")
+    lifecycle.capture.append("UMSR47_SaveVision();")
+    lifecycle.restore.append("UMSR47_LoadVision();")
+    owners={shape(path):"Tracked revealer owner, region and enabled flag. Explored fog remains engine-owned." for path,_,_ in rows}
+    return header+state+workers,owners
+
+
+def observe_map(files,runtime,code,scripts,ids,lifecycle):
+    if any("VisRevealer" in source for source in files.values()):
+        runtime,owners=observe_vision(files,runtime,code,scripts,ids,lifecycle)
+        return code,runtime,owners
+    if "VisRevealerCreate" not in runtime+code:
+        return code,runtime,{}
+    boundary=re.search(r"(?m)^bool gt_\w+_Func\s*\([^;\n]*\)\s*\{",code)
+    if not boundary:
+        return code,runtime,{}
+    prefix=code[:boundary.start()]
+    # Functions may create vision before the first trigger. Insert native-only
+    # prototypes before those functions and leave the actual registry in the
+    # generated workers. Do not edit imported library bodies.
+    split=boundary.start()
+    if "VisRevealer" in prefix:
+        start=max(0,prefix.find("void libA55E0401_InitLib ("))
+        offsets=[prefix.find(mark,start) for mark in ("// Global Structures","// Global Variables")]
+        split=min([pos for pos in offsets if pos>=0],default=split)
+        if "VisRevealer" in prefix[:split]:
+            return code,runtime,{}
+    scripts_view={"main":code[split:]}
+    runtime,owners=observe_vision(scripts_view,runtime,"",scripts,ids,lifecycle,declarations=prefix)
+    if not owners:
+        return code,runtime,{}
+    headers=galaxy("VisionHeader") if split<boundary.start() else ""
+    return code[:split]+headers+scripts_view["main"],runtime,owners

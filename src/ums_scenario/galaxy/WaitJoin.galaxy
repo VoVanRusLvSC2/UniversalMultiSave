@@ -1,3 +1,19 @@
+// A returned boolean belongs to the parked parent, never to a global
+// function result. Zero means the child is still executing, 1 false, 2 true.
+void UMSW_ReturnBool(int parent,bool result) {
+    int i=uwFirst;
+    if (parent<=0) { uwReturnBool[0]=1; if (result) { uwReturnBool[0]=2; } return; }
+    while (i>0) {
+        if (uwInvocation[i]==parent && uwOwner[i]>0) {
+            uwReturnBool[i]=1;
+            if (result) { uwReturnBool[i]=2; }
+            return;
+        }
+        i=uwNextPark[i];
+    }
+    uwOverflow+=1;
+}
+
 // Join a synchronous child without executing its action prefix again on load.
 // A blocking call lends its invocation ID to the child only at fresh entry.
 // Subsequent waits carry it as a local, even when the ring slot changes.
@@ -72,8 +88,10 @@ bool UMSW_Rejoin(int i) {
 bool UMSW_ValidJoin(int i,int n,int owner,int step,int child) {
     int row=UMS_LoadInt("UW18_"+IntToString(i)+"_link");
     bool required=@joinSteps;
-    if (!required) { return child==0 && row==0; }
+    int result=UMS_LoadInt("UW18_"+IntToString(i)+"_ret");
+    if (!required) { return child==0 && row==0 && result==0; }
     if (child<=0 || child>@owners || uwMap[child]==null) { return false; }
+    if (result!=0) { return row==0 && (result==1 || result==2) && (@booleanChildren); }
     if (row<=i || row>n || uwJoinedBy[row]!=0) { return false; }
     if (UMS_LoadInt("UW18_"+IntToString(row)+"_owner")!=child) { return false; }
     uwJoinedBy[row]=i;

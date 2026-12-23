@@ -1,0 +1,69 @@
+// Do not redirect an alias to another wave just because one unit survived.
+bool UMS47_WaveMatches(wave value,string key) {
+    unitgroup saved=UMS_LoadGroup(key);
+    unitgroup now=AIWaveGetUnits(value);
+    int n=UMS_LoadInt(key+"N");
+    if (n<1 || now==null || saved==null || n!=UnitGroupCount(now,c_unitCountAll) || n!=UnitGroupCount(saved,c_unitCountAll)) { return false; }
+    while (n>0) {
+        if (!UnitGroupHasUnit(now,UnitGroupUnit(saved,n))) { return false; }
+        n-=1;
+    }
+    return true;
+}
+
+// Keep an opaque wave only in its original match. The serial avoids
+// confusing overwritten cache slots, including rollback backup captures.
+wave[1024] ums47WaveHandle;
+int[1024] ums47WaveToken;
+int ums47WaveSerial;
+void UMS47_RememberWave(wave value,string key) {
+    int index;
+    if (ums47WaveSerial>=2147483646) { return; }
+    ums47WaveSerial+=1;
+    index=ums47WaveSerial%1024;
+    ums47WaveHandle[index]=value;
+    ums47WaveToken[index]=ums47WaveSerial;
+    UMS_SaveInt(key+"W",ums47WaveSerial);
+}
+// A rebuilt unit can lose its AI membership even when the wave survives.
+// Check the entire group before adding detached units. Never steal a unit
+// from another wave or remove an unrelated member to make a snapshot match.
+wave UMS47_ResolveWave(unit owner,string key) {
+    wave current=AIUnitGetWave(owner);
+    wave candidate;
+    unitgroup saved;
+    unitgroup now;
+    unit member;
+    int serial;
+    int n;
+    int i;
+    if (current!=null && UMS47_WaveMatches(current,key)) { return current; }
+    if (!libA55E0401_gv_ums_sameSession) { return null; }
+    serial=UMS_LoadInt(key+"W");
+    if (serial<=0 || ums47WaveToken[serial%1024]!=serial) { return null; }
+    candidate=ums47WaveHandle[serial%1024];
+    if (candidate==null) { return null; }
+    saved=UMS_LoadGroup(key);
+    now=AIWaveGetUnits(candidate);
+    n=UMS_LoadInt(key+"N");
+    if (now==null || saved==null || n<=0 || n!=UnitGroupCount(saved,c_unitCountAll) || !UnitGroupHasUnit(saved,owner)) { return null; }
+    i=UnitGroupCount(now,c_unitCountAll);
+    while (i>0) {
+        if (!UnitGroupHasUnit(saved,UnitGroupUnit(now,i))) { return null; }
+        i-=1;
+    }
+    i=n;
+    while (i>0) {
+        member=UnitGroupUnit(saved,i);
+        if (member==null || !UnitIsValid(member) || !UnitIsAlive(member)) { return null; }
+        if (!UnitGroupHasUnit(now,member) && AIUnitGetWave(member)!=null) { return null; }
+        i-=1;
+    }
+    i=1;
+    while (i<=n) {
+        member=UnitGroupUnit(saved,i);
+        if (!UnitGroupHasUnit(now,member)) { AIWaveAddUnit(candidate,member); }
+        i+=1;
+    }
+    return AIUnitGetWave(owner);
+}

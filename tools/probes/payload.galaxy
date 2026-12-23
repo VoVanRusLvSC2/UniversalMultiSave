@@ -1,0 +1,49 @@
+void qa47Reference(unit u,string phase) {
+    int i;
+    string tag;
+    if (u==null || (StringFind(phase,"Saved",true)<=0 && StringFind(phase,"Restored",true)<=0)) { return; }
+    tag=IntToString(UnitGetTag(u));
+    if (BankKeyExists(qa47Log,phase+"Refs",tag)) { return; }
+    i=libA55E0401_gv_ums_size;
+    while (i>0) {
+        if (libA55E0401_gf_GuiRef(i)==u) {
+            BankValueSetFromString(qa47Log,phase+"Refs",tag,IntToString(i)+"_"+UnitGetType(u)+"_"+IntToString(UnitGetOwner(u)));
+            return;
+        }
+        i-=1;
+    }
+}
+
+void qa47Payload(unit child,string phase) {
+    unit host=UnitGetMagazine(child);
+    int i=0;
+    int n=UnitOrderCount(child);
+    order cmd;
+    abilcmd ability;
+    point destination;
+    string row;
+    string section=phase+"Payload";
+    if (host==null || host==child) { return; }
+    qa47Reference(host,phase);
+    row=IntToString(UnitGetTag(host))+" "+IntToString(UnitGetOwner(child))+" "+UnitGetType(child)+" "+IntToString(n);
+    while (i<n) {
+        cmd=UnitOrder(child,i);
+        if (cmd==null) { row+=" ?"; break; }
+        ability=OrderGetAbilityCommand(cmd);
+        row+=" "+AbilityCommandGetAbility(ability)+":"+IntToString(AbilityCommandGetCommand(ability))+":"+IntToString(OrderGetTargetType(cmd));
+        if (OrderGetTargetType(cmd)==c_orderTargetUnit) {
+            if (OrderGetTargetUnit(cmd)==null) { row+=" ?"; }
+            else { qa47Reference(OrderGetTargetUnit(cmd),phase); row+=" "+IntToString(UnitGetTag(OrderGetTargetUnit(cmd))); }
+        }
+        else if (OrderGetTargetType(cmd)==c_orderTargetPoint) {
+            destination=OrderGetTargetPoint(cmd);
+            if (destination==null) { row+=" ?"; }
+            else { row+=" "+FixedToString(PointGetX(destination),5)+" "+FixedToString(PointGetY(destination),5); }
+        }
+        else if (OrderGetTargetType(cmd)!=c_orderTargetNone) { row+=" ?"; }
+        i+=1;
+    }
+    BankValueSetFromString(qa47Log,section,IntToString(UnitGetTag(child)),row);
+    BankValueSetFromInt(qa47Log,section,"count",BankValueGetAsInt(qa47Log,section,"count")+1);
+}
+

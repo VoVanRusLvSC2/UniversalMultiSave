@@ -4,7 +4,7 @@ from ..parser.lexer import pairs, tokens
 from ..source import TYPES
 
 
-def first_result(line, helpers, temp):
+def first_result(line, helpers, temp, local_indices=()):
     """Split a value call before its consumer without moving it across side effects."""
     stream = list(tokens(line))
     index = next(
@@ -19,13 +19,18 @@ def first_result(line, helpers, temp):
         if len(stream) > 2 and stream[0].kind == "name" and stream[1].text == "="
         else 0
     )
-    # Constant array subscripts do not read state or call code. A value
-    # assigned through them still needs a temporary for the simple emitter.
+    # Fields and simple indices private to this frame keep their destination
+    # across a suspended RHS. Global indices and effectful subscripts do not.
     if not start and stream[0].kind == "name":
         pos = 1
-        while (pos + 2 < index and stream[pos].text == "["
-               and stream[pos + 1].text.isdecimal() and stream[pos + 2].text == "]"):
-            pos += 3
+        while pos < index:
+            if pos + 1 < index and stream[pos].text == "." and stream[pos+1].kind == "name":
+                pos += 2
+            elif (pos + 2 < index and stream[pos].text == "[" and stream[pos+2].text == "]"
+                  and (stream[pos+1].text.isdecimal() or stream[pos+1].text in local_indices)):
+                pos += 3
+            else:
+                break
         if pos > 1 and pos < index and stream[pos].text == "=":
             start = pos + 1
     # A direct assignment or standalone call goes through normal argument lowering.

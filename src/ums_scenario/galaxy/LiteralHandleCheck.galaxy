@@ -1,0 +1,1 @@
+        if (UMS_LoadInt(k)!=1 && UMS_LoadInt(k)!=2) { DataTableSetString(true,"UMS.Block","Invalid constructor phase "+k); return false; }

@@ -80,3 +80,29 @@ def film_source(campaign):
             "if (ufId[16]!=c_cutsceneNone) { DialogSetVisible(uwFilmDialog,ufAudience[16],true); TriggerExecute(uwWatch,true,false); }",
         )
     )
+
+
+def dialog_waits(actions):
+    """Lower only direct waits on a single dialog movie, preserving arguments."""
+    from .frontend.recovery_ast import index
+    if "CutsceneGetTriggerControl" not in actions or "WaitForCutsceneToEnd" not in actions:
+        return actions
+    prefix="bool Probe(){\n"
+    text=prefix+actions+"\n}"
+    tree=index(text)
+    if tree["errors"]:
+        return actions
+    ids={(start,end) for start,end,_,name,n in tree["calls"]
+         if name=="CutsceneGetTriggerControl" and n==1}
+    sites=[]
+    for start,end,_,name,n in tree["calls"]:
+        if name!="WaitForCutsceneToEnd" or n!=1:
+            continue
+        opening=text.index("(",start,end)+1
+        arg=text[opening:end-1].strip()
+        pos=text.index(arg,opening,end)
+        if (pos,pos+len(arg)) in ids:
+            sites.append(start-len(prefix))
+    for pos in sorted(sites,reverse=True):
+        actions=actions[:pos]+"UMSW_EndFilm"+actions[pos+len("WaitForCutsceneToEnd"):]
+    return actions

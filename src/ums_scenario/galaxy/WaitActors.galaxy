@@ -1,0 +1,9 @@
+    // Only ephemeral visuals proven private to the old parked invocation.
+    while (i<=@capacity) {
+        if ((@actorOwners) && uwDataactor@actorIndex[i]!=null && UMSW_Alive(i)) {
+            ActorSend(uwDataactor@actorIndex[i],"Destroy Immediate");
+            uwDataactor@actorIndex[i]=null;
+        }
+        i+=1;
+    }
+    i=1;

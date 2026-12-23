@@ -32,7 +32,7 @@ def native_classes():
 def class_policy(name):
     if name in PARTIAL or name in LIVE:
         return "Conditional"
-    if name in TYPES or name == "playergroup":
+    if name in TYPES or name in {"playergroup", "bitmask"}:
         return "ValueCodec"
     if name in ("bank", "generichandle", "funcref", "arrayref", "structref"):
         return "ExternalOrReference"
@@ -56,6 +56,8 @@ def data_inventory(sources):
             notices.append(f"TypeAuditIncomplete\t{path}\tRecovery syntax diagnostics")
             continue
         state = tree["state"]
+        for owner, factory, line, action in tree.get("conditionalLast", ()):
+            notices.append(f"ConditionalHandle\t{path}:{line}\t{owner} -> {action}\tDialogCreate on line {factory} may be skipped. DialogLastCreated can be stale or empty.")
         for name, kind, dims, line in state["globals"]:
             counts[kind]["global"] += 1
         for record, members in state["records"]:

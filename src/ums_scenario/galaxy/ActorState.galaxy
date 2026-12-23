@@ -1,0 +1,90 @@
+// Bank identities refer to visual slots in this checkpoint, never engine tags.
+void UMSV47_Begin(bool save) {
+    int i=1;
+    if (save && umsv47Lost) { DataTableSetString(true,"UMS.Block","Actor registry full"); }
+    while (i<=umsv47Top || (!save && i<=umsv47ReplayTop)) {
+        if (save) {
+            umsv47Written[i]=false;
+        } else {
+            if (umsv47Live[i]!=null && umsv47Kind[i]!=7) { ActorSend(umsv47Live[i],"Destroy Immediate"); }
+            umsv47Live[i]=null;
+            umsv47Replay[i]=null;
+        }
+        i+=1;
+    }
+    if (!save) { umsv47ReplayTop=0; umsv47Recent=0; umsv47Top=0; umsv47Lost=false; }
+}
+void UMSV47_Save(string key,actor value) {
+    int i=UMSV47_Find(value);
+    int j=0;
+    string k;
+    if (i==0) {
+        if (value!=null) { DataTableSetString(true,"UMS.FieldReport","Retired or unknown visual "+key); }
+        return;
+    }
+    UMS_SaveInt(key,i);
+    if (umsv47Written[i]) { return; }
+    umsv47Written[i]=true;
+    k="Visual47_"+IntToString(i);
+    UMS_SaveInt(k,umsv47Kind[i]);
+    UMS_SaveString(k,umsv47Model[i]);
+    if (umsv47Kind[i]<4) { UMS_SavePoint(k,umsv47Point[i]); }
+    else {
+        UMS_SaveString(k+"At",umsv47Attach[i]);
+        if (umsv47Kind[i]==6 || umsv47Kind[i]==7) { UMS_SaveInt(k+"Site",umsv47Doodad[i]); }
+        else if (umsv47Host[i]!=null && UnitIsValid(umsv47Host[i])) {
+            UMS_SaveUnit(k,umsv47Host[i]);
+        }
+    }
+    UMS_SaveInt(k+"Count",umsv47Length[i]);
+    while (j<umsv47Length[i]) {
+        UMS_SaveString(k+"Msg"+IntToString(j),umsv47Message[i][j]);
+        j+=1;
+    }
+}
+actor UMSV47_Load(string key) {
+    int i=UMS_LoadInt(key);
+    int j=0;
+    int n;
+    string k;
+    int kind;
+    string model;
+    unit host;
+    actor value=null;
+    if (i==0) { return null; }
+    if (i<0 || i>2048) { DataTableSetString(true,"UMS.Block","Invalid actor slot "+key); return null; }
+    if (umsv47Replay[i]!=null) { return umsv47Replay[i]; }
+    k="Visual47_"+IntToString(i);
+    kind=UMS_LoadInt(k);
+    n=UMS_LoadInt(k+"Count");
+    model=UMS_LoadString(k);
+    if (kind<1 || kind>7 || n<0 || n>16) {
+        DataTableSetString(true,"UMS.Block","Invalid actor recipe "+key);
+        return null;
+    }
+    if (kind==1) { value=UMSV47_libNtve_gf_CreateActorAtPoint(model,UMS_LoadPoint(k)); }
+    if (kind==2) { value=UMSV47_libNtve_gf_CreateModelAtPoint(model,UMS_LoadPoint(k)); }
+    if (kind==3) {
+        UMSV47_libNtve_gf_CreateModelWithPointFacing(model,UMS_LoadPoint(k));
+        value=libNtve_gf_ActorLastCreated();
+    }
+    if (kind==7) { value=UMSV47_ActorFromDoodad(UMS_LoadInt(k+"Site")); }
+    if (kind==6) {
+        value=UMSV47_libNtve_gf_AttachModelToActor(UMS_LoadInt(k+"Site"),model,UMS_LoadString(k+"At"));
+    }
+    if (kind==4 || kind==5) {
+        host=UMS_LoadUnit(k);
+        if (host!=null && UnitIsValid(host)) {
+            if (kind==4) { value=UMSV47_libNtve_gf_AttachActorToUnit(host,model,UMS_LoadString(k+"At")); }
+            else { value=UMSV47_libNtve_gf_AttachModelToUnit(host,model,UMS_LoadString(k+"At")); }
+        }
+    }
+    if (value==null) { DataTableSetString(true,"UMS.FieldReport","Actor unavailable "+key); return null; }
+    if (i>umsv47ReplayTop) { umsv47ReplayTop=i; }
+    umsv47Replay[i]=value;
+    while (j<n) {
+        UMSV47_ActorSend(value,UMS_LoadString(k+"Msg"+IntToString(j)));
+        j+=1;
+    }
+    return value;
+}

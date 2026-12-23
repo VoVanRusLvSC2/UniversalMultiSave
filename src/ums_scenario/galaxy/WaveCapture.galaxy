@@ -1,0 +1,5 @@
+if (AIWaveGetUnits(@field)==null || UnitGroupCount(AIWaveGetUnits(@field),c_unitCountAll)<1 || !UnitGroupHasUnit(AIWaveGetUnits(@field),@owner)) {
+        DataTableSetString(true,"UMS.Block","Missing wave membership for @field"); return;
+    }
+    UMS_SaveGroup(k,AIWaveGetUnits(@field));
+    UMS_SaveInt(k+"N",UnitGroupCount(AIWaveGetUnits(@field),c_unitCountAll));    UMS47_RememberWave(@field,k);

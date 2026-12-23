@@ -1,0 +1,36 @@
+// Region identities come from this revision's Regions archive member.
+// Zero is invalid, one is a deliberately absent region.
+region UMSW_RegionValue(int key) {
+@regionValues
+    return null;
+}
+int[16] uwRecentRegionKey;
+int uwRegionCursor;
+
+int UMSW_FindPlaced(region area) {
+@regionKeys
+    return 0;
+}
+int UMSW_RegionKey(region area) {
+    int i=0;
+    int key;
+    if (area==null) { return 1; }
+    // Store only allowlisted keys. Re-resolve the handle for every hit,
+    // including the first lookup after a restore or a fresh game.
+    while (i<16) {
+        key=uwRecentRegionKey[(uwRegionCursor+16-i)%16];
+        if (key==0) { break; }
+        if (UMSW_RegionValue(key)==area) { return key; }
+        i+=1;
+    }
+    key=UMSW_FindPlaced(area);
+    if (key>1) {
+        uwRegionCursor=(uwRegionCursor+1)%16;
+        uwRecentRegionKey[uwRegionCursor]=key;
+    }
+    return key;
+}
+bool UMSW_ValidRegion(int key) {
+    @checkDynamic
+    return key==1 || UMSW_RegionValue(key)!=null;
+}

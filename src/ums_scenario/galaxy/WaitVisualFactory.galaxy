@@ -1,0 +1,12 @@
+// Only emitted for adjacent factory -> private cleanup calls.
+string uw47LastModel;
+point uw47LastPlacement;
+actor UMSW47_ModelAtPoint(string asset,point location) {
+    actor value=libNtve_gf_CreateModelAtPoint(asset,location);
+    uw47LastModel=asset;
+    uw47LastPlacement=location;
+    return value;
+}
+actor UMSW47_CleanupOwner(actor value) {
+    return value;
+}

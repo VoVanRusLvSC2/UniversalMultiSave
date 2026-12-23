@@ -1,0 +1,75 @@
+// Observe actual creation and destruction, including releases via aliases.
+// A panel may be destroyed independently of its dialog. A reused ID must
+// not revalidate children attached to an earlier generation.
+int UMSL47_Epoch(string key) {
+    if (!DataTableValueExists(true,key)) { return 0; }
+    return DataTableGetInt(true,key);
+}
+int UMSL47_PanelChild(int panel,int id) {
+    string child=IntToString(id);
+    string owner=IntToString(panel);
+    if (id>0 && panel>0) {
+        DataTableSetInt(true,"UMS47.P."+child,panel);
+        DataTableSetInt(true,"UMS47.PG."+child,UMSL47_Epoch("UMS47.G."+owner));
+    }
+    return id;
+}
+int UMSL47_DialogControlCreateInPanel(int panel,int kind) {
+    return UMSL47_PanelChild(panel,DialogControlCreateInPanel(panel,kind));
+}
+int UMSL47_DialogControlCreateInPanelFromTemplate(int panel,int kind,string layout) {
+    return UMSL47_PanelChild(panel,DialogControlCreateInPanelFromTemplate(panel,kind,layout));
+}
+bool UMSL47_PanelLive(int id) {
+    string child;
+    int depth=0;
+    while (id>0) {
+        child=IntToString(id);
+        id=UMSL47_Epoch("UMS47.P."+child);
+        if (id==0) { return true; }
+        if (UMSL47_Epoch("UMS47.PG."+child)!=UMSL47_Epoch("UMS47.G."+IntToString(id))) { return false; }
+        depth+=1;
+        if (depth>64) { return false; }
+    }
+    return false;
+}
+int UMSL47_DialogLastCreated() {
+    int id=DialogLastCreated();
+    if (id>0) { DataTableSetBool(true,"UMS47.D."+IntToString(id),true); }
+    return id;
+}
+int UMSL47_DialogControlLastCreated() {
+    int id=DialogControlLastCreated();
+    int parent;
+    if (id>0) {
+        parent=DialogControlGetDialog(id);
+        DataTableSetInt(true,"UMS47.C."+IntToString(id),parent);
+        DataTableSetInt(true,"UMS47.CG."+IntToString(id),UMSL47_Epoch("UMS47.DG."+IntToString(parent)));
+    }
+    return id;
+}
+void UMSL47_DialogControlDestroy(int id) {
+    string epoch="UMS47.G."+IntToString(id);
+    if (id>0) {
+        DataTableSetInt(true,"UMS47.C."+IntToString(id),0);
+        DataTableSetInt(true,"UMS47.P."+IntToString(id),0);
+        DataTableSetInt(true,epoch,UMSL47_Epoch(epoch)+1);
+    }
+    DialogControlDestroy(id);
+}
+void UMSL47_DialogDestroy(int id) {
+    string epoch="UMS47.DG."+IntToString(id);
+    if (id>0) {
+        DataTableSetBool(true,"UMS47.D."+IntToString(id),false);
+        DataTableSetInt(true,epoch,UMSL47_Epoch(epoch)+1);
+    }
+    DialogDestroy(id);
+}
+bool UMSL47_ImageLive(int id) {
+    string child=IntToString(id);
+    int owner=UMSL47_Epoch("UMS47.C."+child);
+    string parent=IntToString(owner);
+    if (owner<=0 || !DataTableValueExists(true,"UMS47.D."+parent)) { return false; }
+    return DataTableGetBool(true,"UMS47.D."+parent)
+        && UMSL47_Epoch("UMS47.CG."+child)==UMSL47_Epoch("UMS47.DG."+parent);
+}

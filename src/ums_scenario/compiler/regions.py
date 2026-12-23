@@ -17,10 +17,49 @@ def placed_regions(folder):
     return ids
 
 
-def region_runtime(ids):
+def _decoder(ids, indent="    "):
+    """Bound the lookup cost without accepting holes in the placed-ID manifest."""
+    if len(ids) <= 6:
+        return "\n".join(f"{indent}if (key=={i+2}) {{ return RegionFromId({i}); }}" for i in ids)
+    mid = len(ids) // 2
+    return "\n".join((
+        f"{indent}if (key<{ids[mid]+2}) {{",
+        _decoder(ids[:mid], indent + "    "),
+        f"{indent}}} else {{",
+        _decoder(ids[mid:], indent + "    "),
+        f"{indent}}}",
+    ))
+
+
+def _region_keys(ids):
     # Never call RegionFromId with a value taken directly from a bank.
-    return (galaxy("WaitRegions")
+    ids = sorted(set(ids))
+    return (galaxy("RegionKeys")
             .replace("@regionKeys", "\n".join(
                 f"    if (area==RegionFromId({i})) {{ return {i+2}; }}" for i in ids))
-            .replace("@regionValues", "\n".join(
-                f"    if (key=={i+2}) {{ return RegionFromId({i}); }}" for i in ids)))
+            .replace("@regionValues", _decoder(ids)))
+
+
+def region_runtime(ids):
+    return (galaxy("DynamicRegions").replace("@state", "uw47")
+            + galaxy("WaitRegionSession")
+            + _region_keys(ids).replace("@checkDynamic", galaxy("WaitRegionCheck"))
+            + galaxy("WaitRegions"))
+
+
+def field_regions(ids):
+    shared = _region_keys(ids).replace("@checkDynamic", "").replace("UMSW_", "UMSF47_").replace("uwRecentRegionKey","uf47RecentRegionKey").replace("uwRegionCursor","uf47RegionCursor")
+    return galaxy("DynamicRegions").replace("@state","ums47") + shared + galaxy("FieldRegions")
+
+
+def local_shapes(declarations, initial, actions, data, readers=()):
+    """Prove geometry-only use before dropping a live region reference."""
+    import json
+    from ..frontend.recovery_ast import _parser_input, _worker_parser
+
+    names = [name for kind, name in data if kind == "region" and name.isidentifier()]
+    if not names or ("RegionCircle" not in actions and "RegionRect" not in actions):
+        return {}
+    source = "\n".join(("bool ShapeWorker(){", declarations, initial, actions, "}"))
+    vm, _ = _worker_parser()
+    return json.loads(vm.get("umsLocalShapes")(_parser_input(source), json.dumps(names), json.dumps(sorted(readers))))

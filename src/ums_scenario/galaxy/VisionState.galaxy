@@ -1,0 +1,75 @@
+// Persistent identities include anonymous emitters, not just reachable fields.
+void UMSR47_SaveVision() {
+    int i=1;
+    int recipe;
+    string key;
+    if (umsr47Lost) { DataTableSetString(true,"UMS.Block","Vision registry overflow"); return; }
+    UMS_SaveInt("Sight47",umsr47Top+1);
+    while (i<=umsr47Top) {
+        if (umsr47Live[i]!=null) {
+            key="Sight47_"+IntToString(i);
+            recipe=umsr47Recipe[i];
+            if (recipe==0) { DataTableSetString(true,"UMS.Block","Unknown region for "+key); return; }
+            UMS_SaveInt(key,recipe);
+            UMS_SaveInt(key+"P",umsr47Player[i]+1);
+            UMS_SaveBool(key,umsr47Active[i]);
+            if (recipe==2 || recipe==3) {
+                UMS_SavePoint(key+"L",RegionGetBoundsMin(umsr47Area[i]));
+                UMS_SavePoint(key+"H",RegionGetBoundsMax(umsr47Area[i]));
+            }
+        }
+        i+=1;
+    }
+@saveFields
+}
+void UMSR47_LoadVision() {
+    int i=1;
+    int total=UMS_LoadInt("Sight47")-1;
+    int recipe;
+    int owner;
+    int player;
+    string key;
+    region area;
+    revealer h;
+    point low;
+    point high;
+    bool enabled;
+    if (total<0 || total>4096) { DataTableSetString(true,"UMS.Block","Invalid vision registry"); return; }
+    while (i<=umsr47Top) {
+        if (umsr47Live[i]!=null) { VisRevealerDestroy(umsr47Live[i]); }
+        umsr47Live[i]=null;
+        umsr47Area[i]=null;
+        i+=1;
+    }
+    umsr47Top=0;
+    umsr47Lost=false;
+    i=1;
+    while (i<=total) {
+        key="Sight47_"+IntToString(i);
+        recipe=UMS_LoadInt(key);
+        if (recipe!=0) {
+            owner=UMS_LoadInt(key+"P")-1;
+            if (owner<0 || owner>15) { DataTableSetString(true,"UMS.Block","Invalid vision player "+key); return; }
+            player=UMS_GetMappedPlayer(owner);
+            if (owner>0 && player<=0) { DataTableSetString(true,"UMS.Block","Unmapped vision player "+key); return; }
+            enabled=UMS_LoadBool(key);
+            area=null;
+            if (recipe==1) { area=RegionEntireMap(); }
+            else if (recipe==2 || recipe==3) {
+                low=UMS_LoadPoint(key+"L");
+                high=UMS_LoadPoint(key+"H");
+                if (low==null || high==null) { DataTableSetString(true,"UMS.Block","Missing vision bounds "+key); return; }
+                if (recipe==2) { area=RegionRect(PointGetX(low),PointGetY(low),PointGetX(high),PointGetY(high)); }
+                else { area=RegionCircle(Point((PointGetX(low)+PointGetX(high))/2.0,(PointGetY(low)+PointGetY(high))/2.0),(PointGetX(high)-PointGetX(low))/2.0); }
+            }
+            else { area=UMSR47_Placed(recipe); }
+            if (area==null) { DataTableSetString(true,"UMS.Block","Missing vision area "+key); return; }
+            h=VisRevealerCreate(player,area);
+            if (h==null) { DataTableSetString(true,"UMS.Block","Cannot restore "+key); return; }
+            if (!enabled) { VisRevealerEnable(h,false); }
+            UMSR47_Assign(i,h,player,area,recipe,enabled);
+        }
+        i+=1;
+    }
+@loadFields
+}

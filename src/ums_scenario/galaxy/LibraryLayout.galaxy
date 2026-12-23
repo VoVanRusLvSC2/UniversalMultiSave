@@ -8,6 +8,7 @@ void UMSL_Grid(string key,int id,bool save) {
     string row;
     playergroup group;
     if (id<=0) { return; }
+    UMSX_SeatFlags(key,id,save);
     while (p<c_maxPlayers) {
         q=p;
         if (!save) { q=UMS_GetMappedPlayer(p); }

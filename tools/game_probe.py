@@ -15,6 +15,21 @@ import time
 import xml.etree.ElementTree as ET
 
 
+def script_failure(directory, prior):
+    """Report only a new script-load failure from an isolated test session."""
+    for path in directory.glob("*ScriptError*.txt"):
+        if path in prior:
+            continue
+        try:
+            with path.open(encoding="utf-8-sig", errors="replace") as stream:
+                for line in stream:
+                    if line.startswith("Script load failed:"):
+                        return line.strip()[:500]
+        except OSError:
+            continue
+    return None
+
+
 def verify_opening(tree):
     """Check the scripted slot-1 rollback protocol, independent of SC2 startup."""
     stages = {}
@@ -28,11 +43,16 @@ def verify_opening(tree):
         values = stages.get(name, {})
         if values.get("error") != "":
             raise ValueError(f"{name} error: {values.get('error', 'missing evidence')}")
-        if name != "Before" and values.get("stage") != "1":
+        ids = {values[key] for key in ("stage","slot") if key in values}
+        if name != "Before" and ids != {"1"}:
             raise ValueError(f"{name} did not reach slot 1")
     times = [float(stages[name]["mission"]) for name in ("Before", "Saved", "Restored", "Final")]
     if not 0 < times[0] == times[1] == times[2] < times[3]:
         raise ValueError(f"Mission clock did not roll back and advance: {times}")
+    if "Advanced" in stages:
+        after = stages["Advanced"]
+        if after.get("error") != "" or not float(after["mission"]) > times[1]:
+            raise ValueError("Mission did not progress between save and load")
     return times
 
 
@@ -64,6 +84,8 @@ def run(args):
     si = win32process.STARTUPINFO()
     si.dwFlags = 1
     si.wShowWindow = 0
+    logs = getattr(args, "isolated_logs", None)
+    prior = set(logs.glob("*ScriptError*.txt")) if logs else set()
     start = time.monotonic()
     report = {"backend": "windowed", "source": before.hex(), "status": "incomplete", "sections": []}
     try:
@@ -78,6 +100,11 @@ def run(args):
         win32process.ResumeThread(thread)
         previous = None
         while time.monotonic() - start < args.timeout:
+            if logs and previous is None:
+                failure = script_failure(logs, prior)
+                if failure:
+                    report.update(status="script_load_failed", error=failure)
+                    raise RuntimeError(failure)
             if bank.is_file():
                 try:
                     data = bank.read_bytes()
@@ -114,6 +141,8 @@ if __name__ == "__main__":
     cli.add_argument("bank", type=Path)
     cli.add_argument("--finish", default="Final")
     cli.add_argument("--install", type=Path, default=Path(os.environ["ProgramFiles(x86)"]) / "StarCraft II")
+    cli.add_argument("--isolated-logs", type=Path,
+                     help="Watch new ScriptError files in an exclusive SC2 GameLogs directory")
     cli.add_argument("--timeout", type=int, default=360)
     cli.add_argument("--verify-opening", action="store_true", help="Require a successful slot-1 rollback and clock advance")
     run(cli.parse_args())

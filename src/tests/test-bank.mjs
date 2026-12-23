@@ -26,7 +26,7 @@ Object.assign(api,{uxPageLimit:10000,BankSectionCount:b=>Object.keys(b).length,B
     if(!parts.has(root))parts.set(root,[]);
     return parts.get(root)[n]??={};
  },BankKeyExists:(b,s,k)=>k in (b[s]??{})});
-for(const match of tracked.matchAll(/^(?:bool|void|bank|int) (UMSX_(?:TotalKeyCount|PageLimit|BeginParts|ClearParts|Pages|FindPart|WritePart))\(([^)]*)\) (\{[^]*?^\})/gm)){
+for(const match of tracked.matchAll(/^(?:bool|void|bank|int) (UMSX_(?:TotalKeyCount|PageLimit|BeginParts|ClearParts|Pages|FindPart|WritePart|NextPart|Spill))\(([^)]*)\) (\{[^]*?^\})/gm)){
  vm.runInNewContext('function '+match[1]+'('+match[2].replace(/\w+ (\w+)/g,'$1')+') '+match[3].replace(/^    (int|string|bank|bool) /gm,'    let '),api);
 }
 for(const [src,fn] of [[core,'ums_get'],[core,'ums_put'],[core,'ums_packUnit'],[core,'ums_unitField'],[core,'ums_record'],[bank,'ums_copyPart'],[bank,'ums_copy']]){
@@ -227,6 +227,23 @@ big40.large.Parts='32';
 assert.equal(api.UMSX_Pages(big40,'large'),-1);
 console.log('PASS 91000 records across ten parts and rejection of an invalid manifest');
 
+const staging={saved:{keep:"original"}};
+api.ums_sec="UMS12_Staging";
+api.ums_src=staging;
+api.ums_writeFailed=false;
+const writePage=api.BankValueSetFromString;
+api.BankValueSetFromString=(b,s,k,v)=>{
+    if (b===staging && k==="next64") return;
+    writePage(b,s,k,v);
+};
+api.UMSX_BeginParts(staging,api.ums_sec);
+for(let i=0;i<130;i++)api.ums_put("next"+i,String(i));
+assert.equal(api.ums_writeFailed,false);
+assert.equal(api.UMSX_Pages(staging,api.ums_sec),1);
+for(let i=0;i<130;i++)assert.equal(api.ums_get("next"+i),String(i));
+assert.deepEqual(staging.saved,{keep:"original"});
+api.BankValueSetFromString=writePage;
+console.log("PASS rejected staging key spills to next part with intact original");
 const crowded={old:{},newer:{}};
 api.BankKeyCount=(b,s)=>s==='old'?8907:s==='newer'?8901:Object.keys(b[s]??{}).length;
 assert.equal(api.UMSX_PageLimit(crowded,'next'),64);

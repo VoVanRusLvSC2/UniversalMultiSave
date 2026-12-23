@@ -32,7 +32,7 @@ def read_member(mod, filename):
         return (archive.read_file(key) or b"").decode("utf-8-sig")
 
 
-def variable_types(mod, library):
+def variable_types(mod, library, structures=None):
     """Match a unique GUI variable ID, declared type and a global in the same mod."""
     try:
         triggers = read_member(mod, "Triggers")
@@ -54,11 +54,27 @@ def variable_types(mod, library):
     if len(containers) != 1:
         return {}
     result = {}
-    for node in containers[0].findall("Element[@Type='Variable']"):
+    variables = {n.get("Id"):n for n in containers[0].findall("Element[@Type='Variable']")}
+    records = {n.get("Id"):n for n in containers[0].findall("Element[@Type='Structure']")
+               if n.find("Disabled") is None}
+    def label(n):
+        return (n.findtext("Identifier") or labels.get(n.get("Id"),"")).replace(" ","")
+    # Local variables and record members share the GUI variable table with
+    # globals. Bind by declaration owner before checking global name collisions.
+    scoped = {
+        ref.get("Id")
+        for parent in containers[0].findall("Element")
+        if parent.get("Type") in {"FunctionDef", "Trigger", "Structure"}
+        for ref in parent.findall("Variable[@Type='Variable']")
+        if ref.get("Library", library) == library
+    }
+    for node in variables.values():
+        if node.get("Id") in scoped:
+            continue
         info = node.find("VariableType")
         if info is None or info.find("Type") is None:
             continue
-        name = (node.findtext("Identifier") or labels.get(node.get("Id"),"")).replace(" ","")
+        name = label(node)
         if not re.fullmatch(r"[a-zA-Z_]\w*",name):
             continue
         key = name.casefold()
@@ -66,10 +82,81 @@ def variable_types(mod, library):
             result[key] = None
         else:
             result[key] = info.find("Type").get("Value")
+            link = info.find("TypeElement[@Type='Structure']")
+            if (structures is not None and link is not None and link.get("Library",library)==library
+                    and link.get("Id") in records):
+                fields = []
+                for item in records[link.get("Id")].findall("Variable[@Type='Variable']"):
+                    member = variables.get(item.get("Id"))
+                    if (member is None or item.get("Library",library)!=library or
+                            member.find("VariableType/Type") is None):
+                        fields = []
+                        break
+                    if member.find("Disabled") is None:
+                        fields.append((label(member),member.find("VariableType/Type").get("Value")))
+                if fields:
+                    structures[key] = fields
     return result
 
 
-def external_state(folder, code, dependencies, warnings):
+def verified_record(record, gui):
+    """Match GUI members to ordered Recovery AST declarations. Integers may be UI handles."""
+    if not record or not gui or len(record)!=len(gui):
+        return False
+    labels=[label.replace("(","").replace(")","").casefold() for label,_ in gui]
+    if len(set(labels))!=len(labels):
+        return False
+    for (name,kind,dims,_),(label,semantic) in zip(record,gui):
+        if (not name.startswith("lv_") or name[3:].casefold()!=label.replace("(","").replace(")","").casefold()
+                or semantic not in {"int","preset","bool","text","string","fixed","point","playergroup"}
+                or kind != ("int" if semantic=="preset" else semantic)):
+            return False
+    return True
+
+
+def mixed_layout_members(root, record, gui, recipes):
+    """Project only GUI-confirmed, non-input hooks from an otherwise opaque record."""
+    if not record or not gui or len(record) != len(gui):
+        return {}
+    labels = [label.replace("(", "").replace(")", "").casefold() for label, _ in gui]
+    if len(set(labels)) != len(labels):
+        return {}
+    projection = {}
+    for (member, kind, dims, _), label, (_, semantic) in zip(record, labels, gui):
+        if not member.startswith("lv_") or member[3:].casefold() != label:
+            return {}
+        path = root + "." + member
+        if kind != "int" or dims or semantic != "control" or path not in recipes:
+            continue
+        hooks = recipes[path]
+        if len(hooks) != 1:
+            continue
+        indices, control, _ = hooks[0]
+        if not indices and control in {"c_triggerControlTypePanel", "c_triggerControlTypeLabel",
+                                       "c_triggerControlTypeButton", "c_triggerControlTypeImage"}:
+            projection[path] = hooks
+    return projection
+
+
+def reference_targets(code, names, folder):
+    if not names:
+        return {}
+    import json
+    from ..frontend.recovery_ast import _worker_parser, _parser_input, index
+    from ..compiler.regions import placed_regions
+    vm,_ = _worker_parser()
+    table = json.loads(vm.get("umsStaticReferences")(_parser_input(code),json.dumps(sorted(names))) or "{}")
+    regions=set(placed_regions(folder))
+    triggers={n for n,t,d,_ in index(code).get("state",{}).get("globals",()) if t=="trigger" and not d}
+    result={}
+    for name,ids in table.items():
+        valid=regions if names[name]=="region" else triggers
+        if ids and set(ids)<=valid:
+            result[name]=tuple(sorted(set(ids)))
+    return result
+
+
+def external_state(folder, code, dependencies, warnings, timed=None, private=None, refs=None, layouts=None, vision=None, widgets=None, projected=None):
     doc = folder / "DocumentInfo"
     if not doc.is_file():
         return []
@@ -86,6 +173,8 @@ def external_state(folder, code, dependencies, warnings):
                 mods.append(path)
                 break
     names = set(re.findall(r"\blib\w+_gv_\w+", clean(code)))
+    from .identities import declared_banks
+    profile_banks = declared_banks(folder)
     result = []
     known = set()
     for lib in sorted(set(re.findall(r'(?m)^\s*include\s+"(Lib\w+?)(?:_h)?(?:\.galaxy)?"', code))):
@@ -99,15 +188,65 @@ def external_state(folder, code, dependencies, warnings):
                 if not body and not header:
                     continue
                 entries = list(declarations(header + "\n" + body))
-                typed = variable_types(mod, lib[3:])
+                structures = {}
+                typed = variable_types(mod, lib[3:], structures)
+                from ..frontend.recovery_ast import index
+                ast = index(header + "\n" + body)
+                state = {} if ast["errors"] else ast.get("state",{})
+                records = dict(state.get("records",()))
+                source_types = {name:kind for name,kind,_,_ in state.get("globals",())}
+                record_decls = {decl[1]:decl for decl in entries if decl[0]=="struct"}
+                bound_records = set()
+                layout_rows={}
+                durable={}
+                if widgets is not None and ast.get("widgets") and "DialogCreate" in body:
+                    from .external_widgets import persistent_widgets
+                    durable = persistent_widgets(ast, index(code))
+                if layouts is not None and "DialogControlHookupStandard" in body and "DialogControlDestroyAll" not in header+body+code:
+                    combined=index(header+"\n"+body+"\n"+code)
+                    if not combined["errors"]:
+                        layout_rows=dict(combined["stockRecipes"])
+                candidates = {name:kind for kind,name,dims,_ in entries
+                              if name in names and not dims and kind in ("trigger","region")}
+                targets = reference_targets(header+"\n"+body+"\n"+code,candidates,folder) if refs is not None else {}
+                if timed is not None and "libNtve_gf_KillModel" in body:
+                    from ..frontend.recovery_ast import _worker_parser, _parser_input
+                    import json
+                    vm,_=_worker_parser()
+                    found=vm.get("umsLifetimeHelpers")(_parser_input(body))
+                    timed.update(n for n in json.loads(found or "[]") if n.startswith("lib"+lib[3:]+"_"))
             except Exception as exc:
                 warnings.append(f"ExternalSkipped\tlibrary\t{lib}\t{type(exc).__name__}")
                 continue
             for decl in entries:
                 kind, name, _, _ = decl
+                if kind=="const" and name.startswith("lib"+lib[3:]+"_") and name not in known:
+                    known.add(name)
+                    result.append(decl)
+                    continue
                 if not name.startswith(prefix) or name in known:
                     continue
                 gui = typed.get(name[len(prefix):].casefold())
+                if private is not None and kind=="string" and name in names and not decl[2]:
+                    from ..fields import library_credential
+                    if library_credential(name,kind):
+                        from ..frontend.recovery_ast import _worker_parser, _parser_input
+                        vm,_=_worker_parser()
+                        writes=vm.get("umsConfigWrites")
+                        if (writes(_parser_input(header+"\n"+body),name)=="[1,0]" and
+                                writes(_parser_input(code),name)=="[0,1]"):
+                            private.add(name)
+                if (vision is not None and kind=="revealer" and name in names and len(decl[2])==1
+                        and source_types.get(name)==kind and gui=="revealer"):
+                    from ..compiler.regions import placed_regions
+                    from ..frontend.recovery_ast import _worker_parser, _parser_input
+                    vm,_=_worker_parser()
+                    region=vm.get("umsPlayerVision")(_parser_input(header+"\n"+body+"\n"+code),name)
+                    if region and region in placed_regions(folder):
+                        vision[name]=region
+                        result.append(decl)
+                        warnings.append(f"ExternalBinding\t{kind}\t{name}\t{mod.name} player array and placed region")
+                        continue
                 if kind == "const":
                     result.append(decl)
                 elif kind in ("unit", "unitgroup") or (name in names and kind in ("bool", "fixed", "point", "string")):
@@ -119,7 +258,72 @@ def external_state(folder, code, dependencies, warnings):
                 ):
                     result.append(decl)
                     warnings.append(f"ExternalBinding\t{kind}\t{name}\t{mod.name} verified value")
+                elif (name in names and source_types.get(name)==kind and kind=="int"
+                      and gui in ("dialog","control") and durable.get(name+"[]"*len(decl[2]))==gui.title()):
+                    result.append(decl)
+                    widgets[name+"[]"*len(decl[2])]=gui.title()
+                    warnings.append(f"ExternalBinding\t{kind}\t{name}\tVerified external {gui} constructor")
+                elif (name in names and source_types.get(name)==kind and gui=="struct" and not decl[2]
+                      and kind in record_decls and records.get(kind)
+                      and structures.get(name[len(prefix):].casefold())
+                      and len(records[kind])==len(structures[name[len(prefix):].casefold()])
+                      and all(field_kind=="int" and not dims and member=="lv_"+label
+                              and semantic in ("dialog","control") and durable.get(name+"."+member)==semantic.title()
+                              for (member,field_kind,dims,_),(label,semantic) in zip(
+                                  records[kind], structures[name[len(prefix):].casefold()]))):
+                    if kind not in bound_records:
+                        result.append(record_decls[kind])
+                        bound_records.add(kind)
+                    result.append(decl)
+                    for member,*_ in records[kind]:
+                        path=name+"."+member
+                        widgets[path]=durable[path]
+                    warnings.append(f"ExternalBinding\t{kind}\t{name}\tVerified external UI record")
+                elif (kind=="bank" and name in names and profile_banks and gui=="bank"
+                      and source_types.get(name)==kind):
+                    result.append(decl)
+                    warnings.append(f"ExternalBank\t{kind}\t{name}\tVerified reference via BankList.xml. External profile contents remain live")
+                elif (name in names and source_types.get(name)==kind and gui=="struct" and not decl[2]
+                      and kind in record_decls and records.get(kind)
+                      and all(field_kind=="int" and not dims and name+"."+member in layout_rows
+                              for member,field_kind,dims,_ in records[kind])):
+                    if kind not in bound_records:
+                        result.append(record_decls[kind])
+                        bound_records.add(kind)
+                    result.append(decl)
+                    for member,*_ in records[kind]:
+                        path=name+"."+member
+                        layouts[path]=layout_rows[path]
+                    warnings.append(f"ExternalBinding\t{kind}\t{name}\t{mod.name} direct layout hooks")
+                elif name in targets and source_types.get(name)==kind:
+                    refs[name]=targets[name]
+                    result.append(decl)
+                    warnings.append(f"ExternalBinding\t{kind}\t{name}\t{mod.name} validated references")
+                elif (name in names and source_types.get(name)==kind and
+                      (kind in ("timer","text") or (kind=="int" and gui=="preset"))):
+                    result.append(decl)
+                    warnings.append(f"ExternalBinding\t{kind}\t{name}\t{mod.name} AST {gui or kind}")
+                elif (name in names and source_types.get(name)==kind and gui=="struct"
+                      and kind in record_decls and verified_record(records.get(kind),
+                          structures.get(name[len(prefix):].casefold()))):
+                    if kind not in bound_records:
+                        result.append(record_decls[kind])
+                        bound_records.add(kind)
+                    result.append(decl)
+                    warnings.append(f"ExternalBinding\t{kind}\t{name}\t{mod.name} verified record")
                 elif name in names:
+                    if (projected is not None and layout_rows and gui=="struct" and not decl[2]
+                            and source_types.get(name)==kind and name not in combined.get("wholeRecords", ())):
+                        members = mixed_layout_members(name, records.get(kind),
+                            structures.get(name[len(prefix):].casefold()), layout_rows)
+                        for path, hooks in members.items():
+                            layouts[path] = hooks
+                            projected.append((path, "Control", []))
+                            warnings.append(f"ExternalBinding\tcontrol\t{path}\t{mod.name} verified mixed layout member")
+                        if members:
+                            for field, field_type, *_ in records[kind]:
+                                if name+"."+field not in members:
+                                    warnings.append(f"ExternalUnboundMember\t{field_type}\t{name}.{field}\tLive library owns this field")
                     warnings.append(f"ExternalSkipped\t{kind}\t{name}\tUnverified library state")
                 known.add(name)
             break

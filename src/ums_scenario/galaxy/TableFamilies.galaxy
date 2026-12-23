@@ -1,0 +1,108 @@
+// The compiler supplies literal prefixes. Accept only the decimal suffixes
+// produced by the recorded IntToString arguments, with no arbitrary bank names.
+int ums47StaticKeys;
+bool UMST47_Matches(string name,string prefix,int count) {
+    int i=StringLength(prefix);
+    int end=StringLength(name);
+    int signs=0;
+    bool digit=false;
+    string c;
+    if (end<i+count || end>i+11*count || end>128 || StringSub(name,1,i)!=prefix) { return false; }
+    while (i<end) {
+        i+=1;
+        c=StringSub(name,i,i);
+        if (c=="-") {
+            if ((!digit && i!=StringLength(prefix)+1) || signs>=count) { return false; }
+            signs+=1;
+            digit=false;
+        }
+        else {
+            if (StringFind("0123456789",c,true)<=0) { return false; }
+            digit=true;
+        }
+    }
+    return digit;
+}
+
+int UMST47_Type(string name) {
+    if (name==null || name=="" || StringSub(name,1,3)=="UMS") { return -1; }
+@families
+    return -1;
+}
+
+void UMST47_Reset() {
+    while (uxDeclaredCount>ums47StaticKeys) {
+        uxDeclaredCount-=1;
+        DataTableValueRemove(true,"UMS.declared."+uxDeclaredTable[uxDeclaredCount]);
+    }
+}
+
+void UMST47_Save() {
+    int i=0;
+    string name;
+    int kind;
+    UMST47_Reset();
+    while (i<uxTableCount) {
+        name=UMSX_IndexedKey(i);
+        i+=1;
+        if (DataTableValueExists(true,name) && !DataTableValueExists(true,"UMS.declared."+name)) {
+            kind=UMST47_Type(name);
+            if (kind>=0 && DataTableValueType(true,name)==kind) {
+                if (uxDeclaredCount>=8192) {
+                    DataTableSetString(true,"UMS.Block","Global table declaration limit");
+                    return;
+                }
+                UMS_SaveString("TName"+IntToString(uxDeclaredCount),name);
+                UMSX_DeclareTable(name,kind);
+            }
+        }
+        if (i%512==0) { Wait(0.0625,c_timeReal); }
+    }
+    UMS_SaveInt("TNames",uxDeclaredCount+1);
+}
+
+// Rebuild the saved order before the shared table codec reads the typed values.
+// Phase 17 also runs during restoration of the emergency snapshot.
+bool UMST47_Prepare(bool testConds,bool runActions) {
+    int end;
+    int i;
+    string name;
+    int kind;
+    if (!runActions) { return true; }
+    end=UMS_LoadInt("TNames")-1;
+    if (end<ums47StaticKeys || end>8192) {
+        DataTableSetString(true,"UMS.VerifyError","Invalid global table key count");
+        return false;
+    }
+    UMST47_Reset();
+    i=ums47StaticKeys;
+    while (i<end) {
+        name=UMS_LoadString("TName"+IntToString(i));
+        kind=UMST47_Type(name);
+        if (kind<0 || DataTableValueExists(true,"UMS.declared."+name)) {
+            DataTableSetString(true,"UMS.VerifyError","Invalid or duplicate global table key");
+            return false;
+        }
+        UMSX_DeclareTable(name,kind);
+        UMSX_TableKey(name);
+        i+=1;
+        if (i%512==0) { Wait(0.0625,c_timeReal); }
+    }
+    i=0;
+    while (i<uxTableCount) {
+        name=UMSX_IndexedKey(i);
+        if (DataTableValueExists(true,name) && !DataTableValueExists(true,"UMS.declared."+name)) {
+            kind=UMST47_Type(name);
+            if (kind>=0 && DataTableValueType(true,name)==kind) {
+                DataTableValueRemove(true,name);
+                if (DataTableValueExists(true,name)) {
+                    DataTableSetString(true,"UMS.VerifyError","Could not remove future table key "+name);
+                    return false;
+                }
+            }
+        }
+        i+=1;
+        if (i%512==0) { Wait(0.0625,c_timeReal); }
+    }
+    return true;
+}

@@ -96,6 +96,9 @@ def extent(expr, constants):
 @dataclass
 class ScriptState:
     rows: list = field(default_factory=list)
+    external_sizes: dict = field(default_factory=dict)
+    unused_banks: set = field(default_factory=set)
+    timed_effects: set = field(default_factory=set)
     hints: dict = field(default_factory=dict)
     roots: set = field(default_factory=set)
     handles: set = field(default_factory=set)
@@ -104,6 +107,20 @@ class ScriptState:
     aliases: dict = field(default_factory=dict)
     widgets: dict = field(default_factory=dict)
     guarded_widgets: dict = field(default_factory=dict)
+    vacant_widgets: dict = field(default_factory=dict)
+    dormant_widgets: dict = field(default_factory=dict)
+    observed_widgets: dict = field(default_factory=dict)
+    identities: dict = field(default_factory=dict)
+    region_ids: tuple = ()
+    actor_owners: set = field(default_factory=set)
+    conditional_actors: set = field(default_factory=set)
+    private_phases: set = field(default_factory=set)
+    static_refs: dict = field(default_factory=dict)
+    literal_handles: dict = field(default_factory=dict)
+    unit_handles: dict = field(default_factory=dict)
+    stock_members: dict = field(default_factory=dict)
+    external_vision: dict = field(default_factory=dict)
+    external_widgets: dict = field(default_factory=dict)
 
     def visit(self, declaration, records, constants, prefix="", loops=(), stack=()):
         """Flatten nested records with the same keys and loops used for GUI values."""
@@ -132,12 +149,45 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
     """Only bind reachable includes and GUI blocks present in the runnable export."""
     from .data_classes import aliases_for, guard_widgets, resolve_type
     sources = [exported, *files.values()]
-    result = ScriptState(aliases=aliases_for(sources))
+    from .identities import identities
+    result = ScriptState(aliases=aliases_for(sources), identities=identities(sources,folder))
+    if folder is not None:
+        from ..compiler.regions import placed_regions
+        result.region_ids=placed_regions(folder)
+    if any(any(t in src for t in ("transmissionsource", "wavetarget", "aifilter", "waveinfo", "ActorScopeFromUnit", "AIUnitGetWave")) for src in sources):
+        from ..frontend.recovery_ast import index
+        from ..parser.lexer import tokens
+        # Never combine local proofs when another file mentions the same handle.
+        trees = [index(src) for src in sources]
+        if all(not tree["errors"] for tree in trees):
+            for i, tree in enumerate(trees):
+                recipes = dict(tree["state"].get("literalHandles", ()))
+                derived = dict(tree["state"].get("unitHandles", ()))
+                if not recipes and not derived:
+                    continue
+                other = {token.text for j, src in enumerate(sources) if i!=j
+                         for token in tokens(src) if token.kind=="name"}
+                for name, owner in derived.items():
+                    if name not in other and owner not in other:
+                        result.unit_handles[name] = owner
+                for name, recipe in recipes.items():
+                    if name not in other and recipe.partition("(")[0] not in other and not ("Point(" in recipe and "Point" in other):
+                        result.literal_handles[name] = recipe
     if any("DialogDestroy" in s or "DialogControlDestroy" in s for s in sources):
         guard_widgets(exported, files, result)
+        from .widget_lifetime import observe_widgets
+        observe_widgets(exported, files, result)
     items = []
     for path, source in sorted(files.items()):
-        items.extend(declarations(source))
+        local_declarations=list(declarations(source))
+        items.extend(local_declarations)
+        banks={name for kind,name,_,_ in local_declarations if kind=="bank"}
+        if banks:
+            from ..frontend.recovery_ast import index
+            unused=set(index(source).get("unreferenced",()))
+            for name in banks & unused:
+                if name not in exported and all(name not in other for key,other in files.items() if key!=path):
+                    result.unused_banks.add(name)
     # Local GUI libraries own their balances and progress even if they have no includes.
     prefixes=tuple("lib"+lib.get("Id")+"_" for lib in root.findall("Library")
                    if lib.get("Id") and lib.get("Id")!="A55E0401")
@@ -156,8 +206,18 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
     if folder is not None:
         from .external_state import external_state
         local = {item[1] for item in items}
-        items.extend(d for d in external_state(folder, exported, dependencies, result.warnings)
-                     if d[1] not in local)
+        projected = []
+        external = external_state(
+            folder, exported, dependencies, result.warnings, result.timed_effects,
+            result.private_phases, result.static_refs, result.stock_members, result.external_vision,
+            result.external_widgets if not files else None, projected if not files else None,
+        )
+        items.extend(d for d in external if d[1] not in local)
+        for row in projected:
+            if row[0].split(".", 1)[0] not in local:
+                result.rows.append(row)
+            else:
+                result.stock_members.pop(row[0], None)
     nodes = root.findall("Element[@Type='CustomScript']")
     for lib in root.findall("Library"):
         if lib.get("Id")!="A55E0401":
@@ -186,6 +246,8 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
     for kind, name, detail, value in items:
         if kind == "const":
             constants[name] = extent(value, constants)
+            if name.startswith("lib") and constants[name] is not None:
+                result.external_sizes[name] = constants[name]
         elif kind == "struct":
             records[name] = list(declarations(detail))
     for decl in items:
@@ -206,7 +268,7 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
         names = {n: f"gv_UMSShadow{j}" for j, n in enumerate(roots)}
         mask = clean("\n".join([exported, *files.values()]))
         marked = re.sub(r"(?<!\.)\b\w+\b", lambda m: names.get(m[0], m[0]), mask)
-        for key, hint in discover(marked).items():
+        for key, hint in discover(marked.replace('UMSL47_Dialog','Dialog')).items():
             match = re.match(r"gv_UMSShadow(\d+)\b", key)
             if match:
                 result.hints[roots[int(match[1])] + key[match.end() :]] = hint

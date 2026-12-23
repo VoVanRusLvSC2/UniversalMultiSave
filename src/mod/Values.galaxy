@@ -531,7 +531,7 @@ void UMS_SaveOrder(string key,order value) {
     if (!ums_saving) { return; }
     if (value==null) { ums_put("O"+key,"-1"); return; }
     kind=OrderGetTargetType(value);
-    ums_put("O"+key,ums_num(kind)+" "+ums_num(OrderGetPlayer(value)));
+    ums_put("O"+key,ums_num(kind)+" "+ums_num(OrderGetPlayer(value))+" "+ums_num(UMSX_OrderFlags(value)));
     UMS_SaveCommand(key,OrderGetAbilityCommand(value));
     if (kind==c_orderTargetPoint) { UMS_SavePoint(key,OrderGetTargetPoint(value)); }
     if (kind==c_orderTargetUnit) { UMS_SaveUnit(key,OrderGetTargetUnit(value)); }
@@ -557,21 +557,81 @@ order UMS_LoadOrder(string key) {
         else { result=OrderTargetingItem(cmd,target); }
     }
     player=ums_i(data,2);
-    if (result!=null && player>=0 && player<c_maxPlayers) { OrderSetPlayer(result,ums_dest[player]); }
+    if (result!=null) {
+        if (player>=0 && player<c_maxPlayers) { OrderSetPlayer(result,ums_dest[player]); }
+        // Reapply semantic modifiers without synthesizing input or a queue event.
+        UMSX_OrderApply(result,ums_i(data,3),0);
+    }
     return result;
 }
-// Retain the map-owned shape. Only the current offset is reversible.
+// The engine exposes a shape translation, but attachment takes a center
+// relative to the host. Store the two coordinate systems separately.
 void UMS_RegionState(string key,region area,bool save) {
+    string binding="regionHost"+key;
+    unit host;
+    point center;
+    point origin;
+    int index;
     if (area==null) { return; }
-    if (save) { UMS_SavePoint(key,RegionGetOffset(area)); }
-    else if (UMSX_BankKeyExists(ums_src,ums_sec,"P"+key)) { RegionSetOffset(area,UMS_LoadPoint(key)); }
+    if (save) {
+        host=RegionGetAttachUnit(area);
+        if (host==null) {
+            UMS_SavePoint(key,RegionGetOffset(area));
+            return;
+        }
+        if (!UnitIsValid(host) || !UnitIsAlive(host) || ums_uid(host)==0) {
+            DataTableSetString(true,"UMS.Block","Missing region host "+key);
+            return;
+        }
+        center=RegionGetCenter(area);
+        origin=UnitGetPosition(host);
+        ums_put(binding,ums_num(ums_uid(host)));
+        UMS_SavePoint(key,Point(PointGetX(center)-PointGetX(origin),PointGetY(center)-PointGetY(origin)));
+        return;
+    }
+    if (!UMSX_BankKeyExists(ums_src,ums_sec,"P"+key)) { return; }
+    center=UMS_LoadPoint(key);
+    if (center==null) {
+        DataTableSetString(true,"UMS.VerifyError","Invalid region coordinates "+key);
+        return;
+    }
+    if (UMSX_BankKeyExists(ums_src,ums_sec,binding)) {
+        index=ums_int(binding);
+        host=ums_ref(index);
+        if (host==null || !UnitIsValid(host) || !UnitIsAlive(host)) {
+            DataTableSetString(true,"UMS.VerifyError","Missing restored region host "+key);
+            return;
+        }
+        RegionAttachToUnit(area,host,center);
+        if (RegionGetAttachUnit(area)!=host) {
+            DataTableSetString(true,"UMS.VerifyError","Region attachment mismatch "+key);
+        }
+    }
+    else {
+        if (RegionGetAttachUnit(area)!=null) { RegionAttachToUnit(area,null,Point(0.0,0.0)); }
+        RegionSetOffset(area,center);
+        if (RegionGetAttachUnit(area)!=null) {
+            DataTableSetString(true,"UMS.VerifyError","Region detach mismatch "+key);
+        }
+    }
 }
 // Restore visibility on a live timer window without guessing its timer.
 void UMS_WindowState(string key,int window,bool save) {
+    string binding="UMS47.Window."+IntToString(window);
     int p=1;
     int mask=0;
     if (window<=0) { return; }
     if (!save && !UMSX_BankKeyExists(ums_src,ums_sec,"I"+key)) { return; }
+    if (save) { UMS_SaveInt(key+"WindowBorder",UMSX_WindowBorder(window)); }
+    else if (UMS_LoadInt(key+"WindowBorder")!=0) {
+        UMSX_TimerWindowShowBorder(window,UMS_LoadInt(key+"WindowBorder")==1);
+    }
+    if (save && DataTableValueExists(true,binding)) {
+        UMS_SaveText(key+"WindowTitle",DataTableGetText(true,binding));
+    }
+    if (!save && UMSX_BankKeyExists(ums_src,ums_sec,"NameT"+key+"WindowTitle")) {
+        UMSX_TimerWindowSetTitle(window,UMS_LoadText(key+"WindowTitle"));
+    }
     if (!save) { mask=UMS_LoadInt(key); }
     while (p<c_maxPlayers) {
         if (save) {

@@ -1,7 +1,7 @@
 """Publish an SC2 MPQ through the native map.export archive adapter."""
 from pathlib import Path
 import subprocess
-from .undo import digest, index
+from .undo import component_hashes, digest, index
 
 ADAPTER = Path(__file__).resolve().parents[1] / "packer" / "sc2-mcp-archive.exe"
 EXPECTED = "d2954c6b906551d4f8c947a55c49ebaf3e70f07b4c81fdbdaf729b59b246a576"
@@ -37,7 +37,7 @@ def pack_map(root, work, stage_map, progress):
     actual = index(check)
     if actual.keys() != files.keys():
         raise ValueError("Packed map component list changed.")
-    for key, path in files.items():
-        if digest(path) != digest(actual[key]):
+    for key, expected, unpacked in component_hashes(files, actual):
+        if expected != unpacked:
             raise ValueError(f"Packed component failed verification: {key}")
     return packed

@@ -5,9 +5,12 @@ import re
 import xml.etree.ElementTree as ET
 from itertools import product
 
+from .parser.lexer import tokens
 from .analysis.call_graph import TRANSMISSIONS, custom_entries, functions, suspending, wait_calls
 from .analysis.dependencies import library_helpers
-from .analysis.liveness import empty_handle, live_after_wait
+from .analysis.liveness import live_after_wait
+from .compiler.locals import array_indices, wait_locals, shared_slots, FrameStores
+from .compiler.parked import idle_calls, constant_extents, private_timers, IDLE
 from .analysis.records import pin_fields
 
 # The native trigger still owns its wait. Only parked invocations need a frame.
@@ -25,369 +28,15 @@ from .compiler.exits import exit_scope
 from .compiler.expressions import first_result
 from .compiler.frames import MAX_OWNERS, frame_io
 from .compiler.visual_waits import lower_blocking_fades, pin_scroll_controls
-from .compiler.sound import LITERAL_LINK, sound_waits
+from .compiler.sound import LITERAL_LINK, sound_waits, sound_references
 from .films import instrument
 from .parser.statements import canonical, parse
 from .source import PATH, TYPES, arguments, block, clean, fields, gui_order, trigger_nodes
 from .templates import galaxy
 
-def wait_tree(body, sleep_lines=None):
-    """Assign continuation positions to structured statements in emission order."""
-    stack = [[]]
-    count = 0
-    for line_no, (raw, masked) in enumerate(zip(body.splitlines(), clean(body).splitlines()), 1):
-        line = raw.strip()
-        token = masked.strip()
-        if not token:
-            continue
-        if token == "}":
-            if len(stack) == 1:
-                raise ValueError("unbalanced closing brace")
-            stack.pop()
-        elif token.endswith("{"):
-            if not re.match(r"^(?:if |else if |else |for |while )", token):
-                raise ValueError("nonstandard block")
-            children = []
-            label = line[:-1].strip()
-            if label.startswith("for "):
-                prefix = label.index("(") + 1
-                end = label.index(";")
-                init = label[prefix:end].strip()
-                if init:
-                    if not re.fullmatch(r"\w+\s*=.+", init):
-                        raise ValueError("unsupported loop initializer")
-                    stack[-1].append(init + ";")
-                    label = label[:prefix] + label[end:]
-            stack[-1].append((label, children))
-            stack.append(children)
-        elif re.fullmatch(r"(?:UMS_FilmCampaign\(.*\)|UMSW_EndFilm\(.*\));", token):
-            count += 1
-            stack[-1].append((count, ("film", line)))
-        elif re.fullmatch(r"TriggerExecute\s*\(.*\);", token) and any(wait_calls(line)):
-            count += 1
-            stack[-1].append(
-                (count, ("join", line[line.index("(") + 1 : line.rindex(")")]))
-            )
-        elif re.fullmatch(r"TransmissionSendForPlayer(?:Select)?\(.*\);", token) and any(wait_calls(line)):
-            func, args = line.split("(", 1)
-            parts = arguments(args[:-2])
-            if len(parts) != TRANSMISSIONS[func]:
-                raise ValueError("unexpected transmission signature")
-            # Keep argument evaluation order and the actual native wait. Only the
-            # restored branch sleeps for an estimate instead of resending dialogue.
-            parts[8] = "UMSW_LineTime(uwSlot," + parts[8] + ")"
-            count += 1
-            stack[-1].append((count, ("dialogue", func + "(" + ",".join(parts) + ");")))
-        elif re.fullmatch(r"UMSW_Audio\(.*\);", token):
-            count += 1
-            stack[-1].append((count, ("audio", arguments(line[11:-2]))))
-        elif re.fullmatch(
-            r"(?:SoundLengthQueryWait\(\)|PortraitWaitForLoad\((?:lib\w+_)?gv_\w+\)|TriggerWaitForTrigger\((?:lib\w+_)?(?:gt|gv)_\w+,\s*(?:true|false)\));",
-            token,
-        ):
-            count += 1
-            replay = line
-            if (
-                line == "SoundLengthQueryWait();"
-                and stack[-1]
-                and isinstance(stack[-1][-1], str)
-                and re.fullmatch(rf"SoundLengthQuery\((?:\w+(?:\[\w+\])?|{LITERAL_LINK})\);", stack[-1][-1])
-            ):
-                replay = stack[-1][-1] + " " + line
-            stack[-1].append((count, ("barrier", line, replay)))
-        elif re.fullmatch(r"Wait\s*\(.*,\s*c_time(?:Game|Real|AI)\s*\);", token):
-            count += 1
-            if sleep_lines is not None:
-                sleep_lines[count] = line_no
-            delay = line[line.index("(") + 1 : line.rindex(",")]
-            stack[-1].append(
-                (
-                    count,
-                    ("real", delay)
-                    if re.search(r",\s*c_timeReal\s*\);$", token)
-                    else ("ai", delay)
-                    if re.search(r",\s*c_timeAI\s*\);$", token)
-                    else delay,
-                )
-            )
-        elif re.fullmatch(r"if .*\{ (break|continue|return (?:true|false)); \}", token) and not any(wait_calls(line)):
-            stack[-1].append(line)
-        elif re.search(r"\bWait\s*\(|[{}]", token) or not token.endswith(";"):
-            raise ValueError("non-game wait or multiline statement " + token[:65])
-        else:
-            stack[-1].append(line)
-    if len(stack) != 1 or not count:
-        raise ValueError("incomplete trigger")
-    return stack[0], count
-
-def rebound_movies(nodes):
-    """Rebind a library-owned player variable before waiting on its new handle."""
-    for node in nodes:
-        if isinstance(node, str):
-            continue
-        head, body = node
-        if not isinstance(head, int):
-            yield from rebound_movies(body)
-        elif isinstance(body, tuple) and body[0] == "film":
-            match = re.fullmatch(r"UMSW_EndFilm\((lib\w+_gv_\w+)\);", body[1])
-            if match:
-                yield head, match[1]
-
-def special_sites(nodes, kinds):
-    """Enumerate the assigned program counters for selected blocking operations."""
-    for item in nodes:
-        if isinstance(item, str):
-            continue
-        head, child = item
-        if isinstance(head, int):
-            if isinstance(child, tuple) and child[0] in kinds:
-                yield head
-        else:
-            yield from special_sites(child, kinds)
-
-def sites(nodes):
-    """Collect all wait IDs inside a branch or loop."""
-    for node in nodes:
-        if isinstance(node, str):
-            continue
-        if isinstance(node[0], int):
-            yield node[0]
-        else:
-            yield from sites(node[1])
-
-
-def ranges(nodes):
-    """Produce a side-effect-free membership check for a contiguous subtree."""
-    numbers = list(sites(nodes))
-    return f"(uwPc>={numbers[0]} && uwPc<={numbers[-1]})" if numbers else "false"
-
-
-def guard_header(head, children):
-    """Bypass a saved branch's condition only during re-entry."""
-    if head == "else":
-        return head
-    start = head.index("(")
-    end = head.rindex(")")
-    condition = head[start + 1 : end]
-    if head.startswith("for "):
-        init, test, update = condition.split(";")
-        if init.strip():
-            raise ValueError("unlowered loop initializer")
-        test = test.strip() or "true"
-        return f"for (; {ranges(children)} || (uwPc==0 && ({test})); {update.strip()})"
-    return (
-        head[:start] + "(" + ranges(children) + " || (uwPc==0 && (" + condition + ")))"
-    )
-
-
-def array_indices(shape):
-    """Expand small fixed arrays in deterministic row-major order."""
-    dims = [int(n) for n in re.findall(r"\d+", shape)]
-    if not dims or len(dims) > 4 or min(dims) < 1 or math.prod(dims) > 64:
-        raise ValueError("unsupported local array size")
-    return [
-        "".join(f"[{i}]" for i in indices)
-        for indices in product(*(range(d) for d in dims))
-    ]
-
-
-def wait_locals(pre, actions, reset=None):
-    """Capture only values that can cross a wait, including loop indices."""
-    variables = []
-    live = None
-    constants = []
-    repeated = []
-    stack = []
-    for line in clean(actions).splitlines():
-        if line.strip().endswith("{"):
-            stack.append([line])
-        elif line.strip() == "}":
-            part = "\n".join(stack.pop())
-            if part.strip().startswith(("for ", "while ")) and re.search(
-                r"\b(?:Wait|TriggerExecute|UMS_FilmCampaign|UMSW_EndFilm|TriggerWaitForTrigger|PortraitWaitForLoad|SoundLengthQueryWait|UMSW_Audio|TransmissionSendForPlayer(?:Select)?)\s*\(",
-                part,
-            ):
-                repeated.append(part)
-        for group in stack:
-            group.append(line)
-    active = clean(actions)
-    waits = [
-        m.start()
-        for m in re.finditer(
-            r"\b(?:Wait|TriggerExecute|UMS_FilmCampaign|UMSW_EndFilm|TriggerWaitForTrigger|PortraitWaitForLoad|SoundLengthQueryWait|UMSW_Audio|TransmissionSendForPlayer(?:Select)?)\s*\(",
-            active,
-        )
-    ]
-    for line in pre.splitlines():
-        line = line.strip()
-        if not line or line.startswith("//"):
-            continue
-        if line.startswith("const "):
-            constants.append(line)
-            continue
-        match = re.fullmatch(r"(\w+)((?:\[\d+\])*)\s+(\w+);", line)
-        if not match:
-            raise ValueError("custom local declaration")
-        kind, size, name = match.groups()
-        constants.append(line)
-        test = r"\b" + name + r"\b"
-        uses = [m.start() for m in re.finditer(test, active)]
-        if not uses:
-            continue
-        if not any(uses[0] < pos < uses[-1] for pos in waits) and not any(
-            re.search(test, b) for b in repeated
-        ):
-            continue
-        if kind not in TYPES or size:
-            if live is None:
-                live = live_after_wait(actions)
-            if name not in live:
-                continue
-        if reset is not None and kind in ("actor", "transmissionsource") and waits:
-            factory = empty_handle(actions, name, kind)
-            if factory:
-                reset.append(f"{name}={factory};")
-                continue
-        if kind not in TYPES and kind not in {"playergroup", "trigger", "region"}:
-            raise ValueError("live " + kind + " local")
-        if size:
-            variables.extend((kind, name + index) for index in array_indices(size))
-        else:
-            variables.append((kind, name))
-    return constants, variables
-
-
-def render_waits(nodes, owner, trigger, fields, indent="    ", live_units=None, loop=False):
-    """Skip completed statements until the saved wait, then continue normally."""
-    result = []
-    pending = []
-
-    def emit(line):
-        result.append(indent + line)
-
-    def flush():
-        if pending:
-            emit("if (uwPc==0) {")
-            for line in pending:
-                emit("    " + line)
-            emit("}")
-            pending.clear()
-
-    i = 0
-    while i < len(nodes):
-        node = nodes[i]
-        i += 1
-        if isinstance(node, str):
-            pending.append(node)
-            if re.fullmatch(r"TriggerExecute\(.+,\s*true\);", clean(node)):
-                pending.append("if (uwEntry!=uwEpoch) { return true; }")
-            continue
-        flush()
-        head, body = node
-        if isinstance(head, int):
-            barrier = isinstance(body, tuple) and body[0] == "barrier"
-            ai = isinstance(body, tuple) and body[0] == "ai"
-            if barrier:
-                emit(f"if (uwPc=={head}) {{")
-                emit("    uwGeneration=uwEpoch;")
-                emit("    " + body[2])
-                emit("    if (!UMSW_EndBlock(uwSlot,uwGeneration)) { return true; }")
-                emit("    uwPc=0;")
-                emit("}")
-            else:
-                emit(f"if (uwPc=={head}) {{ uwPc=0; }}")
-            emit("else if (uwPc==0) {")
-            real = isinstance(body, tuple) and body[0] == "real"
-            join = isinstance(body, tuple) and body[0] == "join"
-            film = isinstance(body, tuple) and body[0] == "film"
-            if real or ai:
-                body = body[1]
-            audio = isinstance(body, tuple) and body[0] == "audio"
-            if audio:
-                start = "-" + body[1][2] if len(body[1]) == 3 else ""
-                emit(f"    uwDelay=SoundLengthSync({body[1][0]})-{body[1][1]}{start};")
-                emit("    if (uwDelay<0.0) { uwDelay=0.0; }")
-            elif isinstance(body, tuple) and body[0] == "dialogue":
-                emit("    uwDelay=0.0;")
-            elif film or join or barrier:
-                emit("    uwDelay=0.0;")
-            else:
-                emit(f"    uwDelay={body};")
-            emit(f"    uwSlot=UMSW_Park({owner},{head},uwDelay,{trigger});")
-            emit("    if (uwSlot>0) {")
-            if loop:
-                emit(f"        uwLoop[uwSlot]=IntLoopCurrent(); // cursor {head}")
-            if ai:
-                emit(
-                    "        uwAI[uwSlot]=true; uwDeadline[uwSlot]=AIGetTime()+uwDelay;"
-                )
-            if real or audio:
-                emit(
-                    "        uwReal[uwSlot]=true; uwDeadline[uwSlot]=TimerGetElapsed(uwClock)+uwDelay;"
-                )
-            for name, array in fields:
-                # A local can refer to a dead unit between two assignments.
-                # Explicitly clear unused slots on every park, including reuse.
-                value = name
-                if (live_units and head in live_units and re.fullmatch(r"uwDataunit\d+", array)
-                        and name.split("[")[0] not in live_units[head]):
-                    value = "null"
-                emit(f"        {array}[uwSlot]={value};")
-            if film:
-                if body[1].startswith("UMSW_EndFilm("):
-                    expr = body[1][len("UMSW_EndFilm(") : -2]
-                    emit(f"        uwFilm[uwSlot]=UMS_FilmSlot({expr});")
-                else:
-                    emit("        uwFilm[uwSlot]=16;")
-            emit("    }")
-            if audio:
-                emit("    uwGeneration=uwEpoch;")
-                emit(f"    SoundWait(SoundLastPlayed(),{body[1][1]},c_soundOffsetEnd);")
-                emit("    if (!UMSW_EndBlock(uwSlot,uwGeneration)) { return true; }")
-            elif barrier or (isinstance(body, tuple) and body[0] == "dialogue"):
-                emit("    uwGeneration=uwEpoch;")
-                emit("    " + body[1])
-                emit("    if (!UMSW_EndBlock(uwSlot,uwGeneration)) { return true; }")
-            elif join:
-                emit(f"    if (!UMSW_Call(uwSlot,{body[1]})) {{ return true; }}")
-            elif film:
-                emit("    uwGeneration=uwEpoch;")
-                if body[1].startswith("UMSW_EndFilm("):
-                    emit(
-                        f"    if ({expr}!=c_cutsceneNone) {{ WaitForCutsceneToEnd({expr}); }}"
-                    )
-                else:
-                    emit("    " + body[1])
-                emit("    if (!UMSW_EndBlock(uwSlot,uwGeneration)) { return true; }")
-            else:
-                emit("    if (!UMSW_Sleep(uwSlot,uwDelay)) { return true; }")
-            emit("}")
-            continue
-        chain = [node]
-        if head.startswith("if "):
-            while (
-                i < len(nodes)
-                and isinstance(nodes[i], tuple)
-                and str(nodes[i][0]).startswith("else")
-            ):
-                chain.append(nodes[i])
-                i += 1
-        emit("if (uwPc==0 || " + ranges(chain) + ") {")
-        for label, children in chain:
-            inside = loop
-            if label.startswith("for ") and "IntLoopDone(" in label and list(sites(children)):
-                from .compiler.loop_cursor import loop_end
-                end = loop_end(nodes[i-2] if i>=2 else None, loop)
-                emit(f"    if (uwPc>0) {{ IntLoopBegin(uwLoop[uwSlot],{end}); }} // cursor resume")
-                inside = True
-            emit("    " + guard_header(label, children) + " {")
-            result.extend(
-                render_waits(children, owner, trigger, fields, indent + "        ", live_units, inside)
-            )
-            emit("    }")
-        emit("}")
-    flush()
-    return result
+from .compiler.continuations import (
+    wait_tree, rebound_movies, special_sites, sites, ranges, guard_header, render_waits,
+)
 
 
 def helper_graph(code, local_code=""):
@@ -400,13 +49,18 @@ def helper_graph(code, local_code=""):
     # Local files may use the same prefixes as generated libraries or triggers.
     candidates.extend(functions(local_code))
     blocked = suspending(candidates)
-    helpers = {}
+    source = code+"\n"+local_code
+    from .compiler.recursive import HelperGraph
+    helpers = HelperGraph(candidates)
+    from .analysis.region_readers import map_readers
+    helpers.region_readers = map_readers(candidates)
     for fn in candidates:
         if fn.name not in blocked:
             continue
         if fn.name in helpers:
             raise ValueError(f"Ambiguous helper {fn.name} at line {fn.line}")
-        helpers[fn.name] = (fn.kind, fn.arguments, fn.body)
+        body = constant_extents(fn.body,source)
+        helpers[fn.name] = (fn.kind, fn.arguments, body)
     # Never choose an external definition for a map-owned function.
     own = {fn.name for fn in candidates}
     for name, value in library_helpers().items():
@@ -569,6 +223,7 @@ def flatten_calls(body, helpers, defer=None):
         raise ValueError("custom action section")
     inline, normalized = action_locals("\n".join(canonical(parse(actions))))
     declarations.extend(inline)
+    local_indices = set(re.findall(r"(?m)^\s*(?:int|byte)\s+(\w+)\s*;",clean(pre+"\n"+"\n".join(inline))))
     frames = [(None, lines("\n" + normalized))]
     while frames:
         parent, source = frames[-1]
@@ -584,7 +239,7 @@ def flatten_calls(body, helpers, defer=None):
             emit(line)
             continue
         temp = f"uwEval{temporaries + 1}"
-        split = first_result(line, helpers, temp)
+        split = first_result(line, helpers, temp, local_indices)
         if split:
             kind, assignment, rest = split
             temporaries += 1
@@ -597,15 +252,6 @@ def flatten_calls(body, helpers, defer=None):
         if not match or match[2] not in helpers:
             raise ValueError("suspending expression")
         destination, name = match[1], match[2]
-        if name in active:
-            if (
-                defer
-                and not destination
-                and not line[match.start(3) : match.end(3)].strip()
-            ):
-                emit(defer(name))
-                continue
-            raise ValueError("recursive call to " + name)
         args = arguments(line[match.start(3) : match.end(3)])
         if any(
             set(re.findall(r"\b(\w+)\s*\(", clean(arg))) & helpers.keys()
@@ -637,6 +283,13 @@ def flatten_calls(body, helpers, defer=None):
             )
             frames.append((None, lines("\n".join(setup))))
             continue
+        if name in active or (getattr(defer,"split",None) and defer.split(name)):
+            if defer and (not destination or (getattr(defer,"split",None) and helpers[name][0]=="bool")):
+                deferred = defer(name,args,destination) if destination else defer(name,args)
+                for step in deferred.splitlines():
+                    emit(step)
+                continue
+            raise ValueError("recursive call to " + name)
         # Account for each invocation, even if a caller has no local variables.
         charge(line)
         active.add(name)
@@ -656,7 +309,7 @@ def timer_context(actions, code):
     size = next(
         (
             int(d[0][1])
-            for v, t, d in fields(clean(code))
+            for v, t, d in fields(code)
             if v == path and t == "timer" and len(d) == 1
         ),
         0,
@@ -674,7 +327,7 @@ def timer_context(actions, code):
     ], init
 
 
-def wait_worker(name, body, owner, code="", film=False):
+def wait_worker(name, body, owner, code="", film=False, *, readers=()):
     """Build a trigger worker without reevaluating original GUI conditions."""
     if "// Actions" not in body:
         raise ValueError("blocking call or custom prologue")
@@ -688,10 +341,13 @@ def wait_worker(name, body, owner, code="", film=False):
     inline, actions = action_locals("\n".join(canonical(parse(actions))))
     from .compiler.loop_cursor import player_loops
     actions = sound_waits(player_loops(actions, inline, body))
+    actions, parked = idle_calls(actions, body)
+    from .compiler.loop_cursor import pin_bounds
+    actions = pin_bounds(actions,body,parked)
     for call, line in wait_calls(actions):
         # Check synchronous children against the active worker registry at capture.
         if call in (
-            "SoundLengthQueryWait",
+            *IDLE, "SoundWait", "BankWait", "SoundLengthQueryWait",
             "TriggerWaitForTrigger",
             "PortraitWaitForLoad",
         ):
@@ -701,10 +357,13 @@ def wait_worker(name, body, owner, code="", film=False):
         ):
             raise ValueError(f"untracked suspension {call} at action line {line}")
     timer_init = []
-    if "EventTimer(" in actions:
+    from .compiler.entry import entry_only_timer
+    direct_timer = entry_only_timer(actions)
+    if "EventTimer(" in actions and not direct_timer:
         actions, timer_init = timer_context(actions, code)
     if film:
-        actions = instrument(actions)
+        from .films import dialog_waits
+        actions = dialog_waits(instrument(actions))
         actions = re.sub(
             r"(?m)^([ \t]*)WaitForCutsceneToEnd\((CutsceneLastCreated\(\)|"
             + r"(?:lib\w+_)?"
@@ -717,7 +376,9 @@ def wait_worker(name, body, owner, code="", film=False):
             list(re.finditer(r"\bCutsceneLastCreated\(\)", clean(actions)))
         ):
             actions = actions[: last.start()] + "UMS_FilmLast()" + actions[last.end() :]
-    if re.search(r"\b(?:testConds|runActions|EventTimer|WaitFor\w+)\b", clean(actions)):
+    if re.search(r"\b(?:testConds|runActions|WaitFor\w+)\b", clean(actions)) or (
+        not direct_timer and re.search(r"\bEventTimer\b", clean(actions))
+    ):
         raise ValueError("unsupported event or blocking action")
     if "// Variable Initialization" in pre:
         declarations, initial = pre.split("// Variable Initialization", 1)
@@ -727,15 +388,32 @@ def wait_worker(name, body, owner, code="", film=False):
     if re.fullmatch(r"\w+\s*=\s*EventPlayer\(\)\s*;", initial):
         actions = initial + "\n" + actions
         initial = ""
-    initial = entry_values(name, owner, declarations, initial, actions)
-    actions, events = event_values(actions)
+    declarations = constant_extents(declarations, code)
+    timers = private_timers(declarations, initial, actions)
+    rectangles = set()
+    initial = entry_values(name, owner, declarations, initial, actions, timers, rectangles)
+    actions, events = event_values(actions, direct_timer)
+    from .compiler.parked import bank_aliases
+    actions = bank_aliases(actions,declarations,code)
     actions, declarations = pin_scroll_controls(actions, declarations)
+    from .compiler.visual_waits import pin_portrait_controls, transient_panel
+    actions, panel_replay = transient_panel(actions,body,parked)
+    actions, declarations = pin_portrait_controls(actions, declarations)
+    from .compiler.models import model_plans, model_locals, replay_models
+    actions, models = model_plans(actions,declarations+"\n"+"\n".join(inline))
+    from .compiler.models import borrowed_actors, cleanup_model
+    actions = cleanup_model(actions, models)
+    from .compiler.lifetimes import lifetime_models
+    actions = lifetime_models(actions,models)
+    actions, borrowed, actor_replay = borrowed_actors(actions, declarations+"\n"+"\n".join(inline))
+    sound_flags=[]
+    actions, sounds = sound_references(actions,declarations+"\n"+"\n".join(inline),sound_flags)
     sleep_lines = {}
     tree, count = wait_tree(actions, sleep_lines)
     native_points = sum(
         n
         in (
-            "SoundLengthQueryWait",
+            *IDLE, "SoundWait", "BankWait", "SoundLengthQueryWait",
             "TriggerWaitForTrigger",
             "PortraitWaitForLoad",
             "TriggerExecute",
@@ -744,14 +422,59 @@ def wait_worker(name, body, owner, code="", film=False):
         for n, _ in wait_calls(actions)
     )
     if native_points != sum(1 for _ in special_sites(tree, {"barrier", "join", "dialogue"})):
-        raise ValueError("unbound native wait or unstable portrait")
+        raise ValueError("unbound BankWait" if "BankWait(" in actions else "unbound native wait or unstable portrait")
     declarations += "\n" + "\n".join(inline)
     reset = []
-    locals_, data = wait_locals(declarations, initial + "\n" + actions, reset)
+    from .frontend.recovery_ast import dialog_group
+    group = dialog_group(declarations, actions) if count == 3 else None
+    locals_, data = wait_locals(declarations, initial + "\n" + actions, reset, models, timers, sounds,
+                                group["owner"] if group else None, {a["name"] for a in borrowed})
+    for j, var in enumerate(sorted(rectangles)):
+        if ("region",var) not in data:
+            continue
+        data.remove(("region",var))
+        low, high = f"uwRect47Min{j}",f"uwRect47Max{j}"
+        for point,fn in [(low,"RegionGetBoundsMin"),(high,"RegionGetBoundsMax")]:
+            locals_.append(f"point {point};")
+            data.append(("point",point))
+            initial += f"\n{point}={fn}({var});"
+        reset.append(f"{var}=RegionRect(PointGetX({low}),PointGetY({low}),PointGetX({high}),PointGetY({high}));")
+    for item in borrowed:
+        unit = item["unit"]
+        if item.get("synthetic"):
+            locals_.append(f"unit {unit};")
+        for field in item["values"]:
+            locals_.append(f"string {field};")
+            data.append(("string",field))
+        if ("unit",unit) not in data:
+            data.append(("unit",unit))
+        locals_.append(f'int {item["mask"]};')
+        data.append(("int",item["mask"]))
+    if group:
+        data.extend((t, v) for t, v in group["inputs"] if (t, v) not in data)
+        data.extend(("popup", path) for path in group["dialogs"])
+    model_locals(models,locals_,data)
+    for flag in sound_flags:
+        locals_.append(f"bool {flag};")
+        data.append(("bool",flag))
+    for kind, var in parked:
+        typ = "sound" if kind=="waitsound" else kind
+        locals_.append(f"{typ} {var};")
+        data.append((kind, var))
     from .frontend.recovery_ast import image_plan
     image = image_plan(locals_, actions)
-    if image and re.search(r"\bDialogDestroy(?:All\s*\(|\s*\(\s*"+re.escape(image["parent"])+r"\b)", clean(code)):
-        raise ValueError("temporary image parent may be destroyed")
+    if image and re.search(r"\b(?:UMSL47_)?DialogDestroy(?:All\s*\(|\s*\(\s*"+re.escape(image["parent"])+r"\b)", clean(code)):
+        from .frontend.recovery_ast import parent_recipe
+        parent = image["parent"]
+        build = parent_recipe(code,parent)
+        if not build:
+            raise ValueError("temporary image parent may be destroyed")
+        key = f'"UMS47.D."+IntToString({parent})'
+        image["registered"] = True
+        image["recreate"][:0] = [
+            f"if ({parent}<=0 || !DataTableValueExists(true,{key}) || !DataTableGetBool(true,{key})) {{",
+            *build, "}",
+        ]
     if image and ("int", image["id"]) in data:
         data = [("image" if var == image["id"] else kind,var) for kind,var in data]
         data.extend(("int",v) for v in image["inputs"] if ("int",v) not in data)
@@ -760,17 +483,23 @@ def wait_worker(name, body, owner, code="", film=False):
     if timer_init:
         locals_.append("int uwTimerMask;")
         data.append(("int", "uwTimerMask"))
+    if any(kind=="unit" for kind,_,_ in events):
+        live_events = live_after_wait(actions)
     for kind, var, expr in events:
         locals_.append(kind + " " + var + ";")
         # A killed event source used only before parking is not a live reference.
-        if kind != "unit" or "UMSD_Start(" not in actions or var in actions[actions.index("Wait("):] or "while" in actions.split("UMSD_Start(")[0]:
+        if kind != "unit" or var in live_events:
             data.append((kind, var))
     counts = {}
     fields = []
     # A direct copy of EventPlayer is a slot, even when declared as an integer.
     # Do not remap counters that are subsequently overwritten or incremented.
     masked_actions = clean(actions)
+    from .compiler.regions import local_shapes
+    geometry = local_shapes(declarations, initial, actions, data, readers)
     for kind, var in data:
+        if kind == "region":
+            kind = geometry.get(var, kind)
         writes = re.findall(
             r"(?<!\.)\b" + re.escape(var) + r"\s*(?:=(?!=)|[+\-*/%]=|\+\+|--)",
             masked_actions,
@@ -794,6 +523,7 @@ def wait_worker(name, body, owner, code="", film=False):
             kind = "control"
         counts[kind] = counts.get(kind, 0) + 1
         fields.append((var, "uwData" + kind + str(counts[kind])))
+    fields, counts, active_slots = shared_slots(fields, counts, actions, sleep_lines, count)
     lines = [
         f"// Resume {name} without replaying prior actions.",
         f"bool UMSW_Run{owner}() {{",
@@ -807,6 +537,8 @@ def wait_worker(name, body, owner, code="", film=False):
     barriers = list(special_sites(tree, {"barrier"}))
     ai_steps = list(special_sites(tree, {"ai"}))
     audio_steps = list(special_sites(tree, {"audio"}))
+    if movies and "UMSW_EndFilm(" in actions:
+        lines += ["    int uwMovieId;"]
     if movies or barriers or audio_steps or list(special_sites(tree, {"dialogue"})):
         lines += ["    int uwGeneration;"]
     if re.search(r"TriggerExecute\([^\n]+,\s*true\);", clean(actions)):
@@ -826,6 +558,18 @@ def wait_worker(name, body, owner, code="", film=False):
     ]
     lines += [f"        {v}={a}[uwSlot];" for v, a in fields]
     lines += ["        " + item for item in reset]
+    if group:
+        lines.extend("        " + statement for statement in group["recipe"])
+        lines.append("        if (uwPc>=2) { " + group["blend"] + " }")
+        lines.append("        if (uwPc==3) { " + " ".join(group["fade"]) + " }")
+        for path in group["dialogs"]:
+            lines.append(f"        {dict(fields)[path]}[uwSlot]={path};")
+    lines.extend("        "+line for line in actor_replay)
+    lines.extend(replay_models(models,fields))
+    if not panel_replay:
+        from .compiler.visual_waits import panel_sequence
+        panel_replay=panel_sequence(actions,dict(fields))
+    lines.extend("        "+line for line in panel_replay)
     if image:
         lines += ["        " + line for line in image["recreate"]]
         lines.append("        uwDataimage1[uwSlot]="+image["id"]+";")
@@ -880,7 +624,7 @@ def wait_worker(name, body, owner, code="", film=False):
         )
     lines += [f"        {v}={expr};" for _, v, expr in events]
     live_units = {}
-    if sleep_lines and counts.get("unit"):
+    if sleep_lines and (counts.get("unit") or models):
         by_line = {}
         try:
             live_after_wait(actions, by_line)
@@ -889,11 +633,25 @@ def wait_worker(name, body, owner, code="", film=False):
             pass
         else:
             live_units = {pc: by_line[line] for pc, line in sleep_lines.items() if line in by_line}
+    for live in live_units.values():
+        for item in borrowed:
+            if item["name"] in live:
+                live.add(item["unit"])
+    stores = FrameStores(owner,counts,count)
+    lines = stores.helpers + lines
     lines += (
-        ["    }"] + render_waits(tree, owner, name, fields, live_units=live_units) + ["    return true;", "}"]
+        ["    }"] + render_waits(tree, owner, name, active_slots or fields, live_units=live_units, stores=stores) + ["    return true;", "}"]
     )
     from .frontend.recovery_ast import verify_worker
     worker = "\n".join(lines)
+    if image and image.get("registered"):
+        from .frontend.calls import calls as image_calls
+        for c in reversed(list(image_calls(worker))):
+            if c.name=="DialogControlLastCreated":
+                worker=worker[:c.start]+"UMSL47_"+worker[c.start:]
+    if len(worker.encode("utf8"))>MAX_WORKER_BYTES:
+        # Keep declaration/restore indentation used by the entry bridge.
+        worker = "\n".join(s if len(s)-len(s.lstrip())<=8 else s.lstrip() for s in worker.split("\n"))
     verify_worker(worker)
     return worker, count, counts
 
@@ -950,7 +708,7 @@ def guard_waits(root, node, body):
 GUARD_RUNTIME = galaxy("WaitGuard")
 
 
-def delayed_library_entries(root, code, next_owner):
+def delayed_library_entries(root, code, next_owner, readers=()):
     """Move a single initial game delay to a map worker. Keep the original GUI tail."""
     mask = clean(code)
     changes = []
@@ -1022,7 +780,7 @@ def delayed_library_entries(root, code, next_owner):
                 + name
                 + ",false,true);\n    }\n    return true;"
             )
-            worker, num, counts = wait_worker(f"uwMap[{owner}]", text, owner)
+            worker, num, counts = wait_worker(f"uwMap[{owner}]", text, owner, readers=readers)
             changes.extend(
                 [
                     (start.start(), start.end()),
@@ -1124,7 +882,7 @@ def helper_entries(root, code, helpers, next_owner):
         )
         try:
             flat, _ = flatten_calls(entry, helpers)
-            worker, num, counts = wait_worker("TriggerGetCurrent()", flat, owner)
+            worker, num, counts = wait_worker("TriggerGetCurrent()", flat, owner, readers=helpers.region_readers)
         except (ValueError, RecursionError):
             continue
         if num != waits or len(worker.encode("utf8")) > MAX_WORKER_BYTES:
@@ -1165,7 +923,7 @@ def extra_entries(workers, entries, report):
     for owner, name, worker, n, counts, *args in entries:
         fn = f"UMSW_Entry{owner}"
         workers[owner] = (f"uwMap[{owner}]", worker, n, counts)
-        install.append(f'    uwMap[{owner}]=TriggerCreate("{fn}");')
+        install.append(f'    if (uwMap[{owner}]==null) {{ uwMap[{owner}]=TriggerCreate("{fn}"); }}')
         callbacks.append(
             f"// Resume {name} through its saved worker.\nbool {fn}(bool testConds,bool runActions) {{\n    if (!runActions) {{ return true; }}\n    return UMSW_Run{owner}({args[0] if args else ''});\n}}"
         )
@@ -1182,8 +940,13 @@ def extra_entries(workers, entries, report):
     return install, callbacks
 
 
-def expand_waits(root, code, cinema=False, local_code="", local_files=None, regions=()):
+def expand_waits(root, code, cinema=False, local_code="", local_files=None, regions=(), doodads=()):
     """Replace supported trigger actions only in the generated components copy."""
+    def bound_worker(*args,**kwargs):
+        result=wait_worker(*args, readers=helpers.region_readers, **kwargs)
+        if result[2].get("doodad") and not doodads:
+            raise ValueError("unresolved placed doodad")
+        return result
     if local_files is not None:
         local_code = "\n".join(local_files.values())
     pin_fields(root, code)
@@ -1197,7 +960,7 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
         raise ValueError(f"Expanded supports {MAX_OWNERS} map triggers.")
     nodes = trigger_nodes(names, root)
     helpers = helper_graph(code, local_code)
-    code, library = delayed_library_entries(root, code, len(names) + 1)
+    code, library = delayed_library_entries(root, code, len(names) + 1, helpers.region_readers)
     code, standalone = helper_entries(
         root, code, helpers, len(names) + len(library) + 1
     )
@@ -1217,7 +980,7 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
         source,
         cinema,
         flatten_calls,
-        wait_worker,
+        bound_worker,
     )
     custom, report = bind_local_entries(
         writable,
@@ -1228,7 +991,7 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
         source,
         cinema,
         recursion.expand,
-        wait_worker,
+        bound_worker,
     )
     from .compiler.custom import lazy_callbacks
     private = lazy_callbacks(source, custom) if custom else {}
@@ -1298,6 +1061,7 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
         if not count and not nested and not cinema_count and not any(wait_calls(body)) and lower_blocking_fades(body)==body:
             continue
         node = nodes[name]
+        previous_entries = recursion.entries.copy()
         try:
             if "libA55E0401_gf_LoadUMS(" in body:
                 raise ValueError("initialization trigger")
@@ -1318,19 +1082,21 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
 
             expanded, converted = lower_timer_waits(expanded, code)
             count += converted
-            worker, num, counts = wait_worker(name, expanded, owner, code, cinema)
+            worker, num, counts = bound_worker(name, expanded, owner, code, cinema)
             if converted:
                 report.append(f"TimerCondition\t{converted}\t{name}")
             joins = worker.count("UMSW_Call(uwSlot,")
             barriers = sum(
                 n
                 in (
-                    "SoundLengthQueryWait",
+                    *IDLE, "SoundWait", "BankWait", "SoundLengthQueryWait",
                     "TriggerWaitForTrigger",
                     "PortraitWaitForLoad",
                 )
                 for n, _ in wait_calls(expanded)
             )
+            if counts.get("actor"):
+                report.append(f"EstimatedActor\t{counts['actor']}\t{name} factory only, animation phase unavailable")
             audio = worker.count("uwDelay=SoundLengthSync(")
             if audio:
                 report.append(f"EstimatedAudio\t{audio}\t{name} (remaining time only)")
@@ -1340,7 +1106,9 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
             dialogue = worker.count("UMSW_LineTime(uwSlot,")
             if dialogue:
                 report.append(f"TransmissionContinuation\t{dialogue}\t{name} (estimated remaining speech)")
-            if num != count + cinema_count + joins + barriers + audio * 2 + dialogue:
+            # Each original SoundWait already contributes one barrier.
+            # Adjacent play/wait pairs add exactly one length-query step.
+            if num != count + cinema_count + joins + barriers + audio + dialogue:
                 raise ValueError("unmatched waits")
             if chain and len(worker.encode("utf8")) > MAX_WORKER_BYTES:
                 raise ValueError(f"worker exceeds {MAX_WORKER_BYTES} bytes")
@@ -1348,6 +1116,7 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
                 specialized.add(target)
                 report.append(f"InlinedCall\t{depth}\t{name} -> {target}")
         except (ValueError, RecursionError) as exc:
+            recursion.entries = previous_entries
             skipped += count + cinema_count
             unsafe.append(name)
             report.append(
@@ -1398,36 +1167,12 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
             report.append(f"ResumableWait\t{count}\t{name}")
     # Declaration order defines owners, but patches use source offsets.
     patches.sort(key=lambda patch: patch[0])
-    # A retained helper definition is not a second native wait when all callers
-    # were converted. Follow the remaining entry points through the helper graph.
-    native = set()
-    if specialized:
-        remaining = clean(code)
-        for start, end, _ in reversed(patches):
-            remaining = remaining[:start] + remaining[end:]
-        definitions = r"^\w+[ \t]+gf_\w+\s*\([^;\n]*\)\s*(?:;|\{.*?^\})"
-        remaining = re.sub(definitions, "", remaining, flags=re.MULTILINE | re.DOTALL)
-        native = set(re.findall(r"\b(\w+)\s*\(", remaining)) & helpers.keys()
-        pending = list(native)
-        while pending:
-            targets = set(re.findall(r"\b(\w+)\s*\(", clean(helpers[pending.pop()][2])))
-            extra = (targets & helpers.keys()) - native
-            pending.extend(extra)
-            native.update(extra)
-    for m in re.finditer(
-        r"^\w+ (gf_\w+)\s*\([^\n]*\)\s*\{(.*?)^\}", code, re.MULTILINE | re.DOTALL
+    from .analysis.residual import helper_waits
+    for status, n, helper, reason in helper_waits(
+        code, patches, specialized.union(recursion.entries), (local_files or {}).values()
     ):
-        n = len(re.findall(r"\bWait\s*\(", clean(m[2])))
-        if m[1] in specialized and m[1] not in native:
-            continue
-        if (
-            n
-            and len(re.findall(r"\b" + m[1] + r"\s*\(", clean(code))) <= 2
-            and re.search(r"\b" + m[1] + r"\s*\([^;{}]*\);", clean(code[: m.start()]))
-        ):
-            report.append(f"UnusedHelper\t{n}\t{m[1]} (no direct calls)")
-        elif n:
-            report.append(f"NativeWait\t{n}\t{m[1]} (function call stack)")
+        report.append(f"{status}\t{n}\t{helper} ({reason})")
+        if status == "NativeWait":
             skipped += n
     for start, end, patch in reversed(patches):
         code = code[:start] + patch + code[end:]
@@ -1460,9 +1205,16 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
         return code, "", "\n".join(report) + "\n"
     refresh = [pair for group in custom.values() for pair in group]
     for owner, (name, _, _, widths) in workers.items():
+        for shape in ("localcircle", "localrect"):
+            if shape in widths:
+                report.append(f"PortableRegion\t{owner}\t{name}\t{widths[shape]} {shape} slots by realized geometry")
         if "region" in widths:
-            report.append(f"RegionFrame\t{owner}\t{name}\t{len(regions)} placed IDs, dynamic regions defer capture")
-    runtime = frame_io(workers, skipped, unsafe, install_lazy(install,mirrors,custom,private), refresh, observed, regions)
+            report.append(f"RegionFrame\t{owner}\t{name}\t{len(regions)} placed IDs, dynamic identities require the original match (4096 distinct regions), shape edits not rewound")
+    independent_clock = any("GameSetMissionTimePaused" in src and
+                            any(t.text=="GameSetMissionTimePaused" for t in tokens(src))
+                            for src in (code,local_code) if src)
+    runtime = frame_io(workers, skipped, unsafe, install_lazy(install,mirrors,custom,private),
+                       refresh, observed, regions, independent_clock,doodads)
     if guarded:
         runtime += "\n" + GUARD_RUNTIME
     if callbacks:

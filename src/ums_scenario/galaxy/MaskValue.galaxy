@@ -1,0 +1,39 @@
+// 30-bit words avoid a signed shift into bit 31.
+void @prefixSaveMask(string key,bitmask value) {
+    int pos=0;
+    int word=0;
+    UMS_SaveBool(key,value!=null);
+    if (value==null) { return; }
+    while (pos<c_maxBitsInMax) {
+        if (BitMaskTrueIndex(value,pos)) { word=word | (1 << (pos%30)); }
+        pos+=1;
+        if (pos%30==0 || pos==c_maxBitsInMax) {
+            UMS_SaveInt(key+"Mask"+IntToString(pos),word);
+            word=0;
+        }
+    }
+    UMS_SaveInt(key,BitMaskCountOnBits(value)+1);
+}
+bitmask @prefixLoadMask(string key) {
+    int pos=0;
+    int end;
+    int word;
+    bitmask value;
+    if (!UMS_LoadBool(key)) { return null; }
+    value=BitMaskMakeDefaultMask();
+    BitMaskReset(value);
+    while (pos<c_maxBitsInMax) {
+        if (pos%30==0) {
+            end=pos+30;
+            if (end>c_maxBitsInMax) { end=c_maxBitsInMax; }
+            word=UMS_LoadInt(key+"Mask"+IntToString(end));
+        }
+        if ((word & (1 << (pos%30)))!=0) { BitMaskSetIndex(value,pos,true); }
+        pos+=1;
+    }
+    if (BitMaskCountOnBits(value)+1!=UMS_LoadInt(key)) {
+        DataTableSetString(true,"UMS.Block","Invalid bitmask "+key);
+        return null;
+    }
+    return value;
+}

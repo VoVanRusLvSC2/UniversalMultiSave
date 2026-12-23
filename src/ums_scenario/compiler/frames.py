@@ -13,10 +13,14 @@ MAX_OWNERS = 1024
 CONTROL_INDEX = galaxy("ControlIndex")
 
 
-def wait_schema(workers, joins):
+def wait_schema(workers, joins, doodads=()):
     layout = "groups2:" if any(
         set(item[3]) & {"unitgroup", "playergroup"} for item in workers.values()
     ) else ""
+    # Doodad frame values are ordinals into the generated manifest.
+    # An added or removed literal can otherwise redirect an old frame.
+    if any(item[3].get("doodad") for item in workers.values()):
+        layout += "doodad47:" + repr(tuple(doodads)) + ":"
     digest = hashlib.sha256((layout + repr(workers)).encode()).hexdigest()[:16]
     if joins:
         digest = hashlib.sha256(("join2:" + digest).encode()).hexdigest()[:16]
@@ -44,7 +48,7 @@ def prior_workers(workers):
     return prior
 
 
-def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False, regions=()):
+def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False, regions=(), independent_clock=False,doodads=()):
     """Emit storage sized by the largest set of live variables, not the whole map."""
     widths = {}
     by_kind = {}
@@ -58,32 +62,71 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
         "int[@ownerSlots] uwLimit;",
     ]
     joins = any("UMSW_Call(uwSlot," in item[1] for item in workers.values())
-    digest = wait_schema(workers, joins)
-    compatible = {digest: None, wait_schema(prior_workers(workers), joins): None}
+    if independent_clock:
+        # Only the compiler-owned deadline uses this clock. Map expressions
+        # reading the paused mission display retain their original semantics.
+        workers = {o:(name, body.replace("uwDeadline[uwSlot]=GameGetMissionTime()+uwDelay;",
+                                         "uwDeadline[uwSlot]=UMSW_GameNow()+uwDelay;",1), n, widths_)
+                   for o,(name,body,n,widths_) in workers.items()}
+        lines[0] = lines[0].replace("GameGetMissionTime()", "UMSW_GameNow()")
+    digest = wait_schema(workers, joins, doodads)
+    compatible = {digest: None, wait_schema(prior_workers(workers), joins, doodads): None}
     # 0.41 stored no native loop cursor. Accept its other frames, but never
     # resume a loop that cannot provide a saved iteration.
     if any(" // cursor " in w[1] for w in workers.values()):
         old = {o: (name, re.sub(r"(?m)^ +(?:uwLoop\[uwSlot\]=IntLoopCurrent\(\);|if \(uwPc>0\) \{ IntLoopBegin\(uwLoop\[uwSlot\],-?\d+\); \}) // cursor (?:\d+|resume)\n", "", code), n, widths)
                for o, (name, code, n, widths) in workers.items()}
-        compatible[wait_schema(old, joins)] = None
-        compatible[wait_schema(prior_workers(old), joins)] = None
+        compatible[wait_schema(old, joins, doodads)] = None
+        compatible[wait_schema(prior_workers(old), joins, doodads)] = None
+    # Recursive handoff cells must precede callers in every worker order.
+    entries = {}
+    for owner,(name,body,n,widths_) in workers.items():
+        while (match:=re.match(r"\w+ uwArg\d+_\d+;\n",body)):
+            lines.append(match[0])
+            body=body[match.end():]
+        entries[owner]=(name,body,n,widths_)
+    workers = entries
     if joins:
         # Keep the optional join machinery out of maps with only timed waits.
-        lines.insert(0, "trigger[@slots] uwChild;\nint[@slots] uwParentId;")
+        lines.insert(0, "trigger[@slots] uwChild;\nint[@slots] uwParentId;\nint[@slots] uwReturnBool;")
         lines.append(galaxy("WaitJoin"))
     if any("UMSW_LineTime(" in item[1] for item in workers.values()):
-        lines.append(galaxy("WaitTransmission"))
+        transmission = galaxy("WaitTransmission")
+        if independent_clock:
+            transmission = transmission.replace("GameGetMissionTime()", "UMSW_GameNow()")
+        lines.append(transmission)
     checks = []
+    if "bitmask" in widths:
+        lines.append(galaxy("MaskValue").replace("@prefix","UMSW47_"))
+    if "localrect" in widths or "localcircle" in widths:
+        lines.append(galaxy("WaitShapes"))
     if "region" in widths:
         from .regions import region_runtime
         lines.append(region_runtime(regions))
+    if "doodad" in widths:
+        from ..analysis.identities import definition
+        if not doodads:
+            raise ValueError("missing placed doodad manifest")
+        lines.append(definition("doodad",doodads).replace("UMS47_doodad","UMSW47_doodad"))
     if "control" in widths:
         lines.append(CONTROL_INDEX)
     for kind, n in widths.items():
         for j in range(1, n + 1):
+            if kind=="actor":
+                lines.append(f"bool[@slots] uwDataactor{j}Saved;")
             lines.append(
-                f"{'int' if kind in ('player', 'control', 'image') else kind}[@slots] uwData{kind}{j};"
+                f"{'int' if kind in ('player', 'control', 'image', 'popup') else 'fixed' if kind=='until' else 'unit' if kind=='visualunit' else 'sound' if kind=='waitsound' else 'region' if kind in ('localrect','localcircle') else kind}[@slots] uwData{kind}{j};"
             )
+    if any("UMSW_StopSound(" in item[1] for item in workers.values()):
+        lines.append(galaxy("WaitSounds"))
+    if "timer" in widths:
+        lines.insert(0,"void UMSW_HoldTimers(bool hold);")
+        holds = []
+        for j in range(1,widths["timer"]+1):
+            owners = any_of(f"uwOwner[i]=={o}" for o,n in by_kind["timer"] if n>=j)
+            v = f"uwDatatimer{j}[i]"
+            holds.append(f"        if (({owners}) && {v}!=null && TimerGetRemaining({v})>0.0) {{ TimerPause({v},hold); }}")
+        lines.append(galaxy("PrivateTimer").replace("@timerSlots","\n".join(holds)))
     lines += [
         "// Copy the live typed fields for one invocation.",
         "void UMSW_Fields(int i,string key,bool save) {",
@@ -117,6 +160,19 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
                     f"if (UnitGroupCount({v},c_unitCountAll)!=UMS_LoadInt(k)) {{ uwOwner[i]=0; }} "
                     f"}} else {{ {v}=null; }}"
                 )
+            elif kind=="waitsound":
+                save = (f"p=UMSX_SoundSlot({v}); UMS_SaveInt(k,p); "
+                        'if (p<0) { DataTableSetString(true,"UMS.Block","Missing active sound "+k); }')
+                load = (f"p=UMS_LoadInt(k); {v}=UMSX_ReplayedSound(p); "
+                        f'if (p!=0 && {v}==null) {{ DataTableSetString(true,"UMS.Block","Missing resumed sound "+k); }}')
+            elif kind == "sound":
+                save = f"UMS_SaveInt(k,UMSX_SoundSlot({v}));"
+                load = f"{v}=UMSX_ReplayedSound(UMS_LoadInt(k));"
+            elif kind == "timer":
+                save = f'if ({v}==null) {{ DataTableSetString(true,"UMS.Block","Missing local timer "+k); }} else {{ UMS_SaveBool(k,true); UMS_SaveReal(k,TimerGetRemaining({v})); }}'
+                load = f'{v}=UMSW_LoadPrivateTimer(k);'
+                owners = any_of(f"owner=={o}" for o, m in by_kind[kind] if m >= j)
+                checks.append(f'        if (({owners}) && !UMS_LoadBool(k+"timer{j}")) {{ DataTableSetString(true,"UMS.Block","Missing local timer "+k); return false; }}')
             elif kind == "point":
                 typ = TYPES[kind]
                 save = f"UMS_SaveBool(k,{v}!=null); if ({v}!=null) {{ UMS_Save{typ}(k,{v}); }}"
@@ -124,6 +180,17 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
             elif kind == "datetime":
                 from ..templates import datetime_io
                 save, load = datetime_io(v)
+            elif kind == "doodad":
+                save=f"UMSW47_doodadSave(k,{v});"
+                load=f"{v}=UMSW47_doodadLoad(k,null);"
+                owners=any_of(f"owner=={o}" for o,m in by_kind[kind] if m>=j)
+                checks.append(f'        if (({owners}) && !UMSW47_doodadValid(k+"doodad{j}")) {{ DataTableSetString(true,"UMS.Block","Invalid wait doodad "+k); return false; }}')
+            elif kind in ("localcircle", "localrect"):
+                circle = str(kind == "localcircle").lower()
+                save = f"UMSW_SaveShape(k,{v},{circle});"
+                load = f"{v}=UMSW_LoadShape(k);"
+                owners = any_of(f"owner=={o}" for o,m in by_kind[kind] if m>=j)
+                checks.append(f'        if (({owners}) && !UMSW_ValidShape(k+"{kind}{j}",{circle})) {{ DataTableSetString(true,"UMS.Block","Invalid wait shape "+k); return false; }}')
             elif kind == "region":
                 save = f"UMSW_SaveRegion(k,{v});"
                 load = f"{v}=UMSW_LoadRegion(k);"
@@ -132,7 +199,19 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
             elif kind == "trigger":
                 save = f'if ({v}!=null) {{ if (TriggerFind(TriggerGetFunction({v}))!={v}) {{ DataTableSetString(true,"UMS.Block","Ambiguous trigger reference "+k); }} UMS_SaveString(k,TriggerGetFunction({v})); }}'
                 load = f'{v}=null; if (UMS_LoadString(k)!="") {{ {v}=TriggerFind(UMS_LoadString(k)); if ({v}==null) {{ uwOwner[i]=0; }} }}'
-            elif kind == "image":
+            elif kind == "bitmask":
+                save=f"UMSW47_SaveMask(k,{v});"
+                load=f"{v}=UMSW47_LoadMask(k); if (UMS_LoadBool(k) && {v}==null) {{ uwOwner[i]=0; }}"
+            elif kind == "until":
+                save=f"UMS_SaveReal(k,{v}-GameGetMissionTime());"
+                load=f"{v}=GameGetMissionTime()+UMS_LoadReal(k);"
+            elif kind == "actor":
+                save=f"UMS_SaveBool(k,{v}!=null);"
+                load=f"{v}=null; uwDataactor{j}Saved[i]=UMS_LoadBool(k);"
+            elif kind == "visualunit":
+                save=f"if ({v}!=null && UnitIsValid({v}) && UnitIsAlive({v})) {{ UMS_SaveUnit(k,{v}); UMS_SaveBool(k,true); }} else {{ UMS_SaveBool(k,false); }}"
+                load=f"{v}=null; if (UMS_LoadBool(k)) {{ {v}=UMS_LoadUnit(k); }}"
+            elif kind in ("image", "popup"):
                 # Never store a temporary engine id across a match boundary.
                 save = f"UMS_SaveBool(k,{v}>0);"
                 load = f"{v}=0; if (!UMS_LoadBool(k)) {{ uwOwner[i]=0; }}"
@@ -159,8 +238,29 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
             ]
     lines.append("}")
     io = galaxy("WaitIO")
+    parents = [owner for owner, (_,worker,_,_) in workers.items()
+               if "// Restore literal panel owner" in worker]
+    if parents:
+        condition = any_of(f"uwOwner[i]=={owner}" for owner in parents)
+        launch = "        if (uwPending[i]) { TriggerExecute(uwTrigger[i],false,false); }"
+        first = launch.replace("uwPending[i]",f"uwPending[i] && ({condition})")
+        other = launch.replace("uwPending[i]",f"uwPending[i] && !({condition})")
+        io=io.replace(launch,first+"\n        i+=1;\n    }\n    i=1;\n    while (i<=@capacity) {\n"+other)
+    for j in range(1,widths.get("actor",0)+1):
+        actors=any_of(f"uwOwner[i]=={owner}" for owner,n in by_kind["actor"] if n>=j)
+        drop=galaxy("WaitActors").replace("@actorOwners",actors).replace("@actorIndex",str(j))
+        io=io.replace("    uwEpoch+=1;",drop+"\n    uwEpoch+=1;")
+    for j in reversed(range(1, widths.get("popup", 0) + 1)):
+        owners = any_of(f"uwOwner[i]=={owner}" for owner,n in by_kind["popup"] if n>=j)
+        drop = galaxy("WaitPopups").replace("@owners",owners).replace("@index",str(j))
+        io = io.replace("    uwEpoch+=1;",drop+"\n    uwEpoch+=1;")
     if "image" in widths:
         owners = any_of(f"uwOwner[i]=={owner}" for owner,_ in by_kind["image"])
+        registered = [owner for owner,_ in by_kind["image"]
+                      if "UMSL47_DialogControlLastCreated(" in workers[owner][1]]
+        if registered:
+            tracked=any_of(f"uwOwner[i]=={owner}" for owner in registered)
+            owners=f"({owners}) && (!({tracked}) || UMSL47_ImageLive(uwDataimage1[i]))"
         drop = galaxy("WaitImages").replace("@imageOwners",owners)
         io = io.replace("    uwEpoch+=1;",drop+"\n    uwEpoch+=1;")
     lines.extend([galaxy("WaitSafety"), io, *install])
@@ -169,7 +269,7 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
         lines.append(f"    {init}uwLimit[{owner}]={count};")
     lines.append("}")
     countdown = any("UMSD_Start(" in entry[1] for entry in workers.values())
-    real = countdown or any("uwReal[uwSlot]" in entry[1] for entry in workers.values())
+    real = countdown or "timer" in widths or any("uwReal[uwSlot]" in entry[1] for entry in workers.values())
     reject = [
         f'    if ({name}!=null && TriggerActiveCount({name})>0) {{ DataTableSetString(true,"UMS.Block","Unsafe handler {name}"); return false; }}'
         for name in sorted(set(unsafe))
@@ -254,15 +354,27 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
             + values["clockRemaining"]
         )
         values["clockLoad"] += ' uwAI[i]=UMS_LoadBool(k+"ai");'
+    if independent_clock:
+        values["clockGlobals"] += "\n" + galaxy("WaitGameClock")
+        values["clockPause"] += " if (uwGameClock!=null) { TimerPause(uwGameClock,true); }"
+        for key in ("clockRemaining", "clockSave"):
+            values[key] = values[key].replace("GameGetMissionTime()", "UMSW_GameNow()")
+        resume = "if (uwGameClock!=null) { TimerPause(uwGameClock,false); }"
+        if real:
+            values["clockThaw"] = values["clockThaw"].replace("if (runActions) {", "if (runActions) { "+resume)
+        else:
+            values["clockThaw"] = "bool UMSW_Thaw(bool t,bool runActions) { if (runActions) { "+resume+" } return true; }"
+            values["clockStart"] = 'UMSX_Bind(22,TriggerCreate("UMSW_Thaw"));'
+        values["clockStart"] = "UMSW_GameNow(); "+values["clockStart"]
     template = "\n".join(lines)
     values.update(joinNumber="", joinClear="", joinPrepare="", joinReset="", joinSave="", joinLoad="", joinCheck="", joinValidate="")
     if joins:
         values.update(
-            joinReset=" uwChild[i]=null; uwParentId[i]=0;",
-            joinSave='\n            if (uwChild[i]!=null) { UMS_SaveInt(k+"child",UMSW_ChildOwner(uwChild[i])); UMS_SaveInt(k+"link",uwPosition[UMSW_LinkedSlot(i)]); }',
-            joinLoad='\n                uwChild[i]=uwMap[UMS_LoadInt(k+"child")];\n                uwParentId[i]=0;\n                if (uwJoinedBy[i]>0) { uwParentId[i]=uwInvocation[uwJoinedBy[i]]; }',
+            joinReset=" uwReturnBool[i]=0; uwChild[i]=null; uwParentId[i]=0;",
+            joinSave='\n            if (uwChild[i]!=null) { UMS_SaveInt(k+"child",UMSW_ChildOwner(uwChild[i])); UMS_SaveInt(k+"ret",uwReturnBool[i]); UMS_SaveInt(k+"link",uwPosition[UMSW_LinkedSlot(i)]); }',
+            joinLoad='\n                uwReturnBool[i]=UMS_LoadInt(k+"ret"); uwChild[i]=uwMap[UMS_LoadInt(k+"child")];\n                uwParentId[i]=0;\n                if (uwJoinedBy[i]>0) { uwParentId[i]=uwInvocation[uwJoinedBy[i]]; }',
             joinCheck="""
-            if (uwChild[i]!=null && (UMSW_ChildOwner(uwChild[i])==0 || UMSW_LinkedSlot(i)==0 || uwTrigger[UMSW_LinkedSlot(i)]!=uwChild[i])) {
+            if (uwChild[i]!=null && uwReturnBool[i]==0 && (UMSW_ChildOwner(uwChild[i])==0 || UMSW_LinkedSlot(i)==0 || uwTrigger[UMSW_LinkedSlot(i)]!=uwChild[i])) {
                 DataTableSetString(true,"UMS.Block","Child is not a unique managed invocation #"+IntToString(owner));
                 return false;
             }""",
@@ -277,6 +389,9 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
                 if "UMSW_Call(uwSlot," in line:
                     tests.append(f"(owner=={owner} && step=={step})")
         template = template.replace("@joinSteps", any_of(tests))
+        returning = [f"child=={owner}" for owner, (_,worker,_,_) in workers.items()
+                     if "UMSW_ReturnBool(uwParent," in worker]
+        template = template.replace("@booleanChildren", any_of(returning) if returning else "false")
         values.update(
             joinNumber="UMSW_NumberFrames();",
             joinClear="uwCalling=0;",
@@ -299,6 +414,9 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
         values["clockThaw"] = values["clockThaw"].replace("TimerPause(uwClock,false);", "TimerPause(uwClock,false); UMSD_Hold(false);")
         values["joinNumber"] += " UMSD_IO(true);"
         values["joinClear"] += " UMSD_IO(false);"
+    if "timer" in widths:
+        values["clockPause"] += " UMSW_HoldTimers(true);"
+        values["clockThaw"] = values["clockThaw"].replace("TimerPause(uwClock,false);", "TimerPause(uwClock,false); UMSW_HoldTimers(false);")
     if cursors:
         check = cursors[0].replace("uwOwner[i]", "owner").replace("uwStep[i]", "step")
         condition = check.strip().removeprefix("if ").removesuffix(" {")

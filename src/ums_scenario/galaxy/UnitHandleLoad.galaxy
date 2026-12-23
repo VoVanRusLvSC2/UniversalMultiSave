@@ -1,0 +1,8 @@
+@field=null;
+if (UMS_LoadInt(k)==2) {
+    if (@owner!=null && UnitIsValid(@owner) && @owner==UMS_LoadUnit(k)) {
+        @field=@factory(@owner);
+    }
+    if (@field==null) { DataTableSetString(true,"UMS.VerifyError","Missing owner for @field"); }
+    @verify
+}

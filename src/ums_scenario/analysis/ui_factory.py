@@ -132,7 +132,7 @@ def worker_images(runtime, other):
     recipes = {}
     patches = []
     pattern = (r"(?m)^[ \t]*((?:UMSX_)?libNtve_gf_CreateDialogItemImage\(([^\n;]*)\));\s*"
-               r"(gv_\w+)\s*=\s*DialogControlLastCreated\(\);")
+               r"(gv_\w+)\s*=\s*(?:UMSL47_)?DialogControlLastCreated\(\);")
     for m in re.finditer(pattern, runtime):
         if not masked.startswith(("UMSX_", "libNtve_"), m.start(1)):
             continue
@@ -146,15 +146,15 @@ def worker_images(runtime, other):
             continue
         if not re.fullmatch(r'"[^"]+"', args[7]):
             continue
-        destroy = rf"\bDialogControlDestroy\(\s*{field}\s*\);"
+        destroy = rf"\b(?:UMSL47_)?DialogControlDestroy\(\s*{field}\s*\);"
         hits = list(re.finditer(destroy, masked))
         if not hits or len(hits) != len(re.findall(destroy, all_code)):
             continue
-        if re.search(rf"\bDialog(?:Control)?Destroy\(\s*{parent}\s*\)", all_code):
+        if re.search(rf"\b(?:UMSL47_)?Dialog(?:Control)?Destroy\(\s*{parent}\s*\)", all_code):
             continue
         def writes(name, factory_name, invalid):
             values = re.findall(rf"\b{name}\s*=(?!=)\s*([^;]+);", all_code)
-            return [v.strip() for v in values if v.strip() != invalid] == [factory_name+"()"]
+            return [v.strip().removeprefix("UMSL47_") for v in values if v.strip() != invalid] == [factory_name+"()"]
         if not writes(field,"DialogControlLastCreated","c_invalidDialogControlId"):
             continue
         if not writes(parent,"DialogLastCreated","c_invalidDialogId"):

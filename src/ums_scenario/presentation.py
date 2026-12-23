@@ -1,6 +1,8 @@
 """Track map-owned visual state and protect trigger entry points."""
 
 import hashlib
+from functools import lru_cache
+from .frontend.recovery_ast import _vm
 import re
 import xml.etree.ElementTree as ET
 
@@ -11,6 +13,16 @@ from .source import PATH, arguments, block, clean, gui_order, trigger_nodes
 def binding_key(path, kind):
     """Match the stable keys used by the typed field adapter."""
     return "A" + hashlib.sha256((path + kind).encode()).hexdigest()[:16]
+
+
+@lru_cache(maxsize=1)
+def _replay_checker():
+    return _vm().get("umsReplayOperand")
+
+
+@lru_cache(maxsize=4096)
+def _closed_operands(body):
+    return _replay_checker()(body)
 
 
 def presentation_token(fn, args):
@@ -34,6 +46,8 @@ def presentation_token(fn, args):
         "ActorScopeFromUnit",
         "UnitFromId",
     }:
+        return None
+    if not _closed_operands(body):
         return None
     if fn == "TerrainShowRegion" and len(args) == 2:
         return "terrain:" + args[0]
@@ -87,7 +101,31 @@ def placed_actions(body):
     return body
 
 
-def observe_actions(body, recipes, counts, actors, vision=False):
+def _placed_replay(fn, values, doodads, recipes, pad):
+    """Match a bare handle once at execution. Only literal placements enter the callback."""
+    if not values or not doodads:
+        return ""
+    handle = re.fullmatch(r"ActorFromDoodad\s*\(\s*([a-zA-Z_]\w*)\s*\)", values[0])
+    if not handle:
+        return ""
+    out = []
+    for identity in sorted(set(doodads)):
+        if type(identity) is not int or not 0 < identity <= 2147483647:
+            continue
+        placed = f"DoodadFromId({identity})"
+        args = [f"ActorFromDoodad({placed})", *values[1:]]
+        key = presentation_token(fn, args)
+        if key is None:
+            return ""
+        replay = fn + "(" + ", ".join(args) + ");"
+        token = hashlib.sha256(replay.encode()).hexdigest()[:16]
+        recipes[token] = replay
+        prop = hashlib.sha256(key.encode()).hexdigest()[:16]
+        out.append(f'{pad}if ({handle[1]}!=null && {handle[1]}=={placed}) {{ UMSX_Observe("{prop}","{token}"); }}\n')
+    return "".join(out)
+
+
+def observe_actions(body, recipes, counts, actors, vision=False, doodads=()):
     """Decorate only top-level statements. Keep argument expressions single-evaluation."""
     body = placed_actions(body)
     lines = body.splitlines(True)
@@ -147,9 +185,11 @@ def observe_actions(body, recipes, counts, actors, vision=False):
             lines[i] = line.replace("VisRevealerDestroy(", "UMSR_DropVision(", 1)
             counts[fn] = counts.get(fn, 0) + 1
             continue
-        if fn in ("ObjectiveDestroy", "PingDestroy") and re.fullmatch(
+        if (fn in ("ObjectiveDestroy", "PingDestroy") and re.fullmatch(
             r"gv_\w+(?:\.\w+|\[\d+\])*", raw
-        ):
+        )) or (fn=="PingDestroy" and re.fullmatch(
+            r"gv_\w+\[(?:EventPlayer\(\)|PlayerGroupLoopCurrentDeprecated\(\)|UnitGetOwner\(EventUnit(?:TargetUnit)?\(\)\))\]",raw
+        )):
             # A destroyed handle may stay positive in Galaxy. Clear it at its owner.
             lines[i] = pad + f"if ({raw}>0) {{ {fn}({raw}); {raw}=0; }}\n"
             counts[fn] = counts.get(fn, 0) + 1
@@ -198,7 +238,13 @@ def observe_actions(body, recipes, counts, actors, vision=False):
                 "PlayerSetBounds",
             )
         ):
-            key = presentation_token(fn, arguments(raw))
+            values = arguments(raw)
+            placed = _placed_replay(fn, values, doodads, recipes, pad)
+            if placed:
+                lines[i] = line.rstrip() + "\n" + placed
+                counts[fn] = counts.get(fn, 0) + 1
+                continue
+            key = presentation_token(fn, values)
             if key is not None:
                 token = hashlib.sha256(line.strip().encode()).hexdigest()[:16]
                 prop = hashlib.sha256(key.encode()).hexdigest()[:16]
@@ -270,6 +316,7 @@ def bind_caption_leaves(root, node, actions, after):
         "TransmissionSendForPlayerSelect": ("00B542C6", "UMSX_TransmissionSendForPlayerSelect"),
         "UnitGroupIssueOrder": ("00000108", "UMSX_GroupOrderAtUnit"),
         "TriggerStop": ("698FE891", "UMSX_TriggerStop"),
+        "TriggerDestroy": ("F97DA2B8", "UMSX_TriggerDestroy"),
     }
     pending = {}
     for before, changed in zip(actions.splitlines(), after.splitlines()):
@@ -312,13 +359,13 @@ def bind_caption_leaves(root, node, actions, after):
     return True
 
 
-def visual_bindings(root, code, runtime, cinema, vision=False):
+def visual_bindings(root, code, runtime, cinema, vision=False, doodads=()):
     """Preserve GUI event definitions and conditions. Touch only selected actions in the copy."""
     recipes = {}
     actors = {}
     counts = {}
     report = []
-    runtime = observe_actions(runtime, recipes, counts, actors, vision)
+    runtime = observe_actions(runtime, recipes, counts, actors, vision, doodads)
     listeners = re.findall(
         r"(?m)^\s*TriggerAddEventCutsceneBookmarkFired\(\s*(gt_\w+)\s*,", clean(code)
     )
@@ -346,7 +393,7 @@ def visual_bindings(root, code, runtime, cinema, vision=False):
         prefix = pre.split("// Conditions")[0]
         if re.search(r"=\s*\w+\s*\(", clean(prefix)) or "Wait(" in clean(actions):
             continue
-        after = observe_actions(actions, recipes, counts, actors, vision)
+        after = observe_actions(actions, recipes, counts, actors, vision, doodads)
         if name in listeners and cinema:
             after = (
                 "\n    if (!UMS_FilmEvent("
@@ -498,9 +545,9 @@ def visual_bindings(root, code, runtime, cinema, vision=False):
 
 
 # Only rename the callee token. Arguments, comments and string offsets are preserved.
-from .analysis.actions import ACTION_IDS
+from .analysis.actions import SCRIPT_ACTIONS
 
-OBSERVERS = frozenset(ACTION_IDS)
+OBSERVERS = frozenset(SCRIPT_ACTIONS)
 OBS_CALL = re.compile(r"\b(" + "|".join(sorted(OBSERVERS)) + r")(?=\s*\()")
 
 

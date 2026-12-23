@@ -1,0 +1,79 @@
+// Live vision slots are private to the map. A released slot may be reused.
+// Keep a separate recipe on the slot so temporary constructor history can expire.
+revealer[4097] umsr47Live;
+region[4097] umsr47Area;
+int[4097] umsr47Player;
+int[4097] umsr47Recipe;
+bool[4097] umsr47Active;
+int umsr47Top;
+bool umsr47Lost;
+region[256] umsr47Recent;
+int[256] umsr47Kind;
+int umsr47Cursor;
+region UMSR47_Tag(region area,int kind) {
+    umsr47Cursor=(umsr47Cursor+1)%256;
+    umsr47Recent[umsr47Cursor]=area;
+    umsr47Kind[umsr47Cursor]=kind;
+    return area;
+}
+region UMSR47_RegionEntireMap() {
+    return UMSR47_Tag(RegionEntireMap(),1);
+}
+region UMSR47_RegionRect(fixed x,fixed y,fixed right,fixed top) {
+    return UMSR47_Tag(RegionRect(x,y,right,top),2);
+}
+region UMSR47_RegionCircle(point center,fixed radius) {
+    return UMSR47_Tag(RegionCircle(center,radius),3);
+}
+int UMSR47_Recipe(region area) {
+    int i=0;
+    int j;
+    if (area==null) { return 0; }
+    while (i<256) {
+        j=(umsr47Cursor+256-i)%256;
+        if (umsr47Recent[j]==area) { return umsr47Kind[j]; }
+        i+=1;
+    }
+@placedKeys
+    return 0;
+}
+region UMSR47_Placed(int recipe) {
+@placedValues
+    return null;
+}
+int UMSR47_Find(revealer h) {
+    int i=umsr47Top;
+    if (h==null) { return 0; }
+    while (i>0) {
+        if (umsr47Live[i]==h) { return i; }
+        i-=1;
+    }
+    return 0;
+}
+void UMSR47_Assign(int slot, revealer h, int player, region area, int recipe, bool enabled) {
+    umsr47Live[slot]=h;
+    umsr47Area[slot]=area;
+    umsr47Recipe[slot]=recipe;
+    umsr47Player[slot]=player;
+    umsr47Active[slot]=enabled;
+    if (slot>umsr47Top) { umsr47Top=slot; }
+}
+revealer UMSR47_VisRevealerCreate(int player,region area) {
+    revealer h=VisRevealerCreate(player,area);
+    int slot=1;
+    if (h==null) { return null; }
+    while (slot<=umsr47Top && umsr47Live[slot]!=null) { slot+=1; }
+    if (slot>4096) { umsr47Lost=true; return h; }
+    UMSR47_Assign(slot,h,player,area,UMSR47_Recipe(area),true);
+    return h;
+}
+void UMSR47_VisRevealerEnable(revealer h,bool enabled) {
+    int slot=UMSR47_Find(h);
+    VisRevealerEnable(h,enabled);
+    if (slot!=0) { umsr47Active[slot]=enabled; }
+}
+void UMSR47_VisRevealerDestroy(revealer h) {
+    int slot=UMSR47_Find(h);
+    if (h!=null) { VisRevealerDestroy(h); }
+    if (slot!=0) { umsr47Live[slot]=null; umsr47Area[slot]=null; }
+}

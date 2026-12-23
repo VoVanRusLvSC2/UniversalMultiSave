@@ -1,5 +1,52 @@
 // Expanded adapters bind internal callbacks separately from map-authored events.
 // This lets rollback capture and restore state without firing user rewards.
+// Preserve native counters for unregistered triggers. A registered trigger may
+// already have run after the checkpoint, including in an earlier mission.
+int UMSX_TriggerGetExecCount(trigger target) {
+    int i=0;
+    int actual=TriggerGetExecCount(target);
+    while (i<libA55E0401_gv_ums_trackCount) {
+        if (libA55E0401_gv_ums_tracked[i]==target) { return actual+libA55E0401_gv_ums_baseRun[i]; }
+        i+=1;
+    }
+    return actual;
+}
+
+int UMSX_TriggerGetEvalCount(trigger target) {
+    int i=0;
+    int actual=TriggerGetEvalCount(target);
+    while (i<libA55E0401_gv_ums_trackCount) {
+        if (libA55E0401_gv_ums_tracked[i]==target) { return actual+libA55E0401_gv_ums_baseEval[i]; }
+        i+=1;
+    }
+    return actual;
+}
+
+// Pair the literal callback with the registry entry, never a bank-supplied name.
+void UMSX_OwnTrigger(string key,trigger target,string factory) {
+    int i=0;
+    while (i<libA55E0401_gv_ums_trackCount) {
+        if (libA55E0401_gv_ums_trackKeys[i]==key && libA55E0401_gv_ums_tracked[i]==target) {
+            libA55E0401_gv_ums_factory[i]=factory;
+            return;
+        }
+        i+=1;
+    }
+}
+// The native handle can still report its old callback during the destruction tick.
+void UMSX_TriggerDestroy(trigger target) {
+    int i=0;
+    while (i<libA55E0401_gv_ums_trackCount) {
+        if (libA55E0401_gv_ums_tracked[i]==target && libA55E0401_gv_ums_factory[i]!="" && libA55E0401_gv_ums_factory[i]!=null) {
+            libA55E0401_gv_ums_retired[i]=true;
+            libA55E0401_gv_ums_baseRun[i]=0;
+            libA55E0401_gv_ums_baseEval[i]=0;
+        }
+        i+=1;
+    }
+    TriggerDestroy(target);
+}
+
 trigger uxStopListener;
 trigger uxStopped;
 trigger UMSX_StoppedTrigger() { return uxStopped; }
@@ -293,6 +340,7 @@ int uxCount;
 fixed[2048] uxPeriod;
 bool[2048] uxLoop;
 int[2048] uxClock;
+fixed[2048] uxRestoredSlice;
 // Find native timer identity only inside this session. Persistent references are field keys.
 int UMSX_TimerIndex(timer t) {
     int i=0;
@@ -309,6 +357,7 @@ void UMSX_Start(timer t,fixed duration,bool periodic,int clock) {
     if (i>=2048) { uxSkipped+=1; return; }
     if (i==uxCount) { uxCount+=1; }
     uxTimers[i]=t;
+    uxRestoredSlice[i]=0.0;
     uxPeriod[i]=duration;
     uxLoop[i]=periodic;
     uxClock[i]=clock;
@@ -317,9 +366,34 @@ void UMSX_Start(timer t,fixed duration,bool periodic,int clock) {
 void UMSX_Restart(timer t) {
     int i=UMSX_TimerIndex(t);
     if (t==null) { return; }
-    if (i<uxCount) { TimerStart(t,uxPeriod[i],uxLoop[i],uxClock[i]); }
+    if (i<uxCount) { uxRestoredSlice[i]=0.0; TimerStart(t,uxPeriod[i],uxLoop[i],uxClock[i]); }
     else { TimerRestart(t); }
     if (uxHeld) { UMSX_SetTimerPause(t,false); }
+}
+// Registry restores a partial first interval with a one-shot native timer.
+// Only that interval has a logical elapsed offset. A rearmed full period,
+// explicit restart or subsequent start uses the native clock again.
+void UMSX_RestoreInterval(timer t,fixed remaining) {
+    int i=UMSX_TimerIndex(t);
+    if (i<uxCount) { uxRestoredSlice[i]=remaining; }
+}
+fixed UMSX_TimerGetDuration(timer t) {
+    int i=UMSX_TimerIndex(t);
+    fixed duration=TimerGetDuration(t);
+    if (i<uxCount && duration>0.0 && duration==uxRestoredSlice[i] && duration<uxPeriod[i]) {
+        return uxPeriod[i];
+    }
+    return duration;
+}
+fixed UMSX_TimerGetElapsed(timer t) {
+    fixed elapsed=TimerGetElapsed(t);
+    fixed duration;
+    int i=UMSX_TimerIndex(t);
+    if (i<uxCount && uxRestoredSlice[i]>0.0 && uxRestoredSlice[i]<uxPeriod[i]) {
+        duration=TimerGetDuration(t);
+        if (duration==uxRestoredSlice[i]) { return (uxPeriod[i]-duration)+elapsed; }
+    }
+    return elapsed;
 }
 // Register a known timer before the normal mod timer pass in either direction.
 void UMSX_Timer(string key,timer t,bool save) {
@@ -335,7 +409,7 @@ void UMSX_Timer(string key,timer t,bool save) {
     }
     else {
         if (!UMS_LoadBool(key+"Known")) {
-            if (i<uxCount) { UMSX_SetTimerPause(t,true); }
+            if (i<uxCount) { uxRestoredSlice[i]=0.0; UMSX_SetTimerPause(t,true); }
             return;
         }
         if (i>=2048) { uxSkipped+=1; return; }
@@ -427,13 +501,19 @@ int UMSX_DialogControlCreateFromTemplate(int panel,int kind,string path) {
     return id;
 }
 // Mirror Visible per recipient without querying an unsupported property.
+// An external library may keep stale positive IDs after the map clears the UI.
+// Retire its unobservable bindings before the engine can recycle those IDs.
+void UMSX_DialogDestroyAll() {
+    DataTableSetBool(true,"UMS47.ExternalUIRetired",true);
+    DialogDestroyAll();
+}
 void UMSX_DialogControlSetVisible(int id,playergroup pg,bool value) {
     int p=1;
     string k;
     if (id<=0) { uxSkipped+=1; return; }
     DialogControlSetVisible(id,pg,value);
     while (p<c_maxPlayers) {
-        if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive && PlayerGroupHasPlayer(pg,p)) {
+        if (PlayerGroupHasPlayer(pg,p)) {
             k="UMS.ui."+IntToString(id)+"."+IntToString(p);
             DataTableSetBool(true,k+"V",value);
         }
@@ -447,7 +527,7 @@ void UMSX_DialogControlSetEnabled(int id,playergroup pg,bool value) {
     if (id<=0) { uxSkipped+=1; return; }
     DialogControlSetEnabled(id,pg,value);
     while (p<c_maxPlayers) {
-        if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive && PlayerGroupHasPlayer(pg,p)) {
+        if (PlayerGroupHasPlayer(pg,p)) {
             k="UMS.ui."+IntToString(id)+"."+IntToString(p);
             DataTableSetBool(true,k+"E",value);
         }
@@ -632,11 +712,10 @@ void UMSX_DialogControlSetPropertyAsColor(int id,int property,playergroup pg,col
     }
 }
 // Mirror Tooltip per recipient without querying an unsupported property.
-void UMSX_DialogControlSetPropertyAsText(int id,int property,playergroup pg,text value) {
+void UMSX_RememberText(int id,int property,playergroup pg,text value) {
     int p=1;
     string k;
     if (id<=0) { uxSkipped+=1; return; }
-    DialogControlSetPropertyAsText(id,property,pg,value);
     UMSX_ObserveText(id,property,pg,value);
     if (property!=c_triggerControlPropertyTooltip) { return; }
     while (p<c_maxPlayers) {
@@ -649,6 +728,26 @@ void UMSX_DialogControlSetPropertyAsText(int id,int property,playergroup pg,text
 }
 
 int uxUnknown;
+
+void UMSX_DialogControlSetPropertyAsText(int id,int property,playergroup pg,text value) {
+    if (id<=0) { uxSkipped+=1; return; }
+    DialogControlSetPropertyAsText(id,property,pg,value);
+    UMSX_RememberText(id,property,pg,value);
+}
+// NativeLib initializes these values internally, including intentionally empty captions.
+int UMSX_libNtve_gf_CreateDialogItemLabel(int panel,int w,int h,int anchor,int dx,int dy,text caption,color tint,bool writeout,fixed duration) {
+    int id=libNtve_gf_CreateDialogItemLabel(panel,w,h,anchor,dx,dy,caption,tint,writeout,duration);
+    if (id>0) { UMSX_RememberText(id,c_triggerControlPropertyText,PlayerGroupAll(),caption); }
+    return id;
+}
+int UMSX_libNtve_gf_CreateDialogItemButton(int panel,int w,int h,int anchor,int dx,int dy,text tooltip,text caption,string hover) {
+    int id=libNtve_gf_CreateDialogItemButton(panel,w,h,anchor,dx,dy,tooltip,caption,hover);
+    if (id>0) {
+        UMSX_RememberText(id,c_triggerControlPropertyText,PlayerGroupAll(),caption);
+        UMSX_RememberText(id,c_triggerControlPropertyTooltip,PlayerGroupAll(),tooltip);
+    }
+    return id;
+}
 // Record the latest observed layout. References are converted to field keys at capture.
 string UMSX_LayoutKey(int id,int p) {
     return "UMS.pos."+IntToString(id)+"."+IntToString(p);
@@ -1010,6 +1109,43 @@ void UMSX_ApplyFlags(string key,int id,int p,int flags) {
         if ((flags&2)!=0) { UMSX_Mismatch(key,p,"Visible",flags&1,actual&1); }
     }
 }
+// A script can address an empty/computer seat explicitly. Such properties
+// stay with their seat. Active players use the regular mapped records.
+// Store only deviations from standard button defaults. Never read an unset
+// native property, including when rolling back the very first shop purchase.
+void UMSX_SeatFlags(string key,int id,bool save) {
+    int p=1;
+    int bit;
+    int disabled=0;
+    int hidden=0;
+    bool enabled;
+    bool shown;
+    string m;
+    if (DialogControlGetType(id)!=c_triggerControlTypeButton || !UMSX_StandardControl(id)) { return; }
+    if (!save) {
+        disabled=UMS_LoadInt(key+"Off");
+        hidden=UMS_LoadInt(key+"Hide");
+    }
+    while (p<c_maxPlayers) {
+        if (PlayerType(p)!=c_playerTypeUser || PlayerStatus(p)!=c_playerStatusActive) {
+            bit=1 << p;
+            m="UMS.ui."+IntToString(id)+"."+IntToString(p);
+            enabled=!DataTableValueExists(true,m+"E") || DataTableGetBool(true,m+"E");
+            shown=!DataTableValueExists(true,m+"V") || DataTableGetBool(true,m+"V");
+            if (save) {
+                if (!enabled) { disabled+=bit; }
+                if (!shown) { hidden+=bit; }
+            }
+            else {
+                if (enabled!=((disabled&bit)==0)) { UMSX_DialogControlSetEnabled(id,PlayerGroupSingle(p),(disabled&bit)==0); }
+                if (shown!=((hidden&bit)==0)) { UMSX_DialogControlSetVisible(id,PlayerGroupSingle(p),(hidden&bit)==0); }
+            }
+        }
+        p+=1;
+    }
+    if (save && disabled!=0) { UMS_SaveInt(key+"Off",disabled); }
+    if (save && hidden!=0) { UMS_SaveInt(key+"Hide",hidden); }
+}
 // One registry entry per seat, kind, command and link. Keep the baseline
 // throughout the match, including entries first changed AFTER the target save.
 int uxTechCount;
@@ -1161,6 +1297,7 @@ void UMSX_Control(string key,int id,bool save) {
     playergroup pg;
     if (id<=0) { return; }
     t=DialogControlGetType(id);
+    UMSX_SeatFlags(key,id,save);
     while (p<c_maxPlayers) {
         q=p;
         if (!save) { q=UMS_GetMappedPlayer(p); }
@@ -1512,6 +1649,21 @@ void UMSX_MusicIO(bool save) {
 void UMSX_HoldScene(bool pause);
 // Index scenario table writes at their source. A linear walk through
 // DataTableValueName at high cardinality can stall the entire simulation.
+// Only compiler-declared global names may be created from a checkpoint.
+string[8192] uxDeclaredTable;
+int[8192] uxDeclaredType;
+int uxDeclaredCount;
+void UMSX_DeclareTable(string name,int kind) {
+    if (name==null || name=="" || StringLength(name)>128 || StringSub(name,1,3)=="UMS") { return; }
+    if (uxDeclaredCount>=8192) { uxSkipped+=1; return; }
+    uxDeclaredTable[uxDeclaredCount]=name;
+    uxDeclaredType[uxDeclaredCount]=kind;
+    DataTableSetBool(true,"UMS.declared."+name,true);
+    uxDeclaredCount+=1;
+}
+int UMSX_DeclaredCount() { return uxDeclaredCount; }
+string UMSX_DeclaredName(int i) { return uxDeclaredTable[i]; }
+int UMSX_DeclaredType(int i) { return uxDeclaredType[i]; }
 string[8192] uxTableNames;
 int uxTableCount;
 bool uxTableOverflow;
@@ -1594,9 +1746,32 @@ void UMSX_Hold(bool pause) {
 
 // A waiter retires completed sounds. A replaced handle cannot retire its successor.
 sound[32] uxSound;
+// Saved slot -> new playback handle. Sparse source slots compact differently
+// when some sounds finish between two consecutive checkpoints.
+sound[32] uxReplayedSound;
+int UMSX_SoundSlot(sound value) {
+    int i=0;
+    if (value==null) { return 0; }
+    while (i<32) {
+        if (value==uxSound[i]) { return i+1; }
+        i+=1;
+    }
+    uxSkipped+=1;
+    return -1;
+}
+sound UMSX_ReplayedSound(int slot) {
+    if (slot==0) { return null; }
+    if (slot<1 || slot>32 || uxReplayedSound[slot-1]==null) {
+        uxSkipped+=1;
+        return null;
+    }
+    return uxReplayedSound[slot-1];
+}
 bool[32] uxSoundPaused;
 soundlink[32] uxSoundLink;
 fixed[32] uxSoundStart;
+bool[32] uxSoundFromEnd;
+fixed[32] uxSoundEndOffset;
 fixed[32] uxSoundVolume;
 playergroup[32] uxListeners;
 int[32] uxSpeaker;
@@ -1611,16 +1786,56 @@ bool UMSX_SoundDone(bool testConds,bool runActions) {
     }
     return true;
 }
-// Only active non-spatial sounds have enough information for an offset restart.
-void UMSX_SoundPlayForPlayer(soundlink link,int owner,playergroup pg,fixed volume,fixed offset) {
+// Store the last spatial attachment and fallback position.
+point[32] uxSoundPoint;
+fixed[32] uxSoundHeight;
+unit[32] uxSoundHost;
+
+void UMSX_SoundSetVolume(sound value,fixed volume) {
+    int i=UMSX_SoundSlot(value)-1;
+    SoundSetVolume(value,volume);
+    if (i>=0) { uxSoundVolume[i]=volume; }
+}
+void UMSX_SoundSetPosition(sound value,point where,fixed height) {
+    int i=UMSX_SoundSlot(value)-1;
+    SoundSetPosition(value,where,height);
+    if (i>=0 && where!=null) {
+        uxSoundHost[i]=null;
+        uxSoundPoint[i]=where;
+        uxSoundHeight[i]=height;
+    }
+}
+void UMSX_SoundAttachUnit(sound value,unit host,fixed height) {
+    int i=UMSX_SoundSlot(value)-1;
+    SoundAttachUnit(value,host,height);
+    if (i>=0 && host!=null && UnitIsValid(host)) {
+        uxSoundHost[i]=host;
+        uxSoundPoint[i]=UnitGetPosition(host);
+        uxSoundHeight[i]=height;
+    }
+}
+void UMSX_SoundSetOffset(sound value,fixed offset,int origin) {
+    int i=UMSX_SoundSlot(value)-1;
+    SoundSetOffset(value,offset,origin);
+    if (i<0) { return; }
+    uxSoundFromEnd[i]=origin==c_soundOffsetEnd;
+    if (uxSoundFromEnd[i]) { uxSoundEndOffset[i]=offset; }
+    else if (uxSoundPaused[i]) { uxSoundStart[i]=offset; }
+    else { uxSoundStart[i]=GameGetMissionTime()-offset; }
+}
+
+void UMSX_RecordSound(soundlink link,int owner,playergroup pg,unit host,point where,fixed height,fixed volume,fixed offset) {
     int i=0;
-    SoundPlayForPlayer(link,owner,pg,volume,offset);
     while (i<32 && uxSound[i]!=null) { i+=1; }
     if (i>=32) { uxSkipped+=1; return; }
     uxSound[i]=SoundLastPlayed();
     if (uxSound[i]==null) { return; }
     uxSoundPaused[i]=false;
+    uxSoundFromEnd[i]=false;
     uxSoundLink[i]=link;
+    uxSoundHost[i]=host;
+    uxSoundPoint[i]=where;
+    uxSoundHeight[i]=height;
     uxSpeaker[i]=owner;
     uxListeners[i]=PlayerGroupCopy(pg);
     uxSoundVolume[i]=volume;
@@ -1628,7 +1843,37 @@ void UMSX_SoundPlayForPlayer(soundlink link,int owner,playergroup pg,fixed volum
     if (uxSoundWatch==null) { uxSoundWatch=TriggerCreate("UMSX_SoundDone"); }
     uxNewSound=i;
     TriggerExecute(uxSoundWatch,true,false);
-    if (uxHeld) { SoundPause(uxSound[i],true); }
+    if (uxHeld && uxSound[i]!=null) { SoundPause(uxSound[i],true); }
+}
+
+void UMSX_SoundPlayForPlayer(soundlink link,int owner,playergroup pg,fixed volume,fixed offset) {
+    SoundPlayForPlayer(link,owner,pg,volume,offset);
+    UMSX_RecordSound(link,owner,pg,null,null,0.0,volume,offset);
+}
+
+void UMSX_SoundPlayOnUnitForPlayer(soundlink link,int owner,playergroup pg,unit host,fixed height,fixed volume,fixed offset) {
+    point where=null;
+    SoundPlayOnUnitForPlayer(link,owner,pg,host,height,volume,offset);
+    if (host!=null && UnitIsValid(host)) { where=UnitGetPosition(host); }
+    UMSX_RecordSound(link,owner,pg,host,where,height,volume,offset);
+}
+
+void UMSX_SoundPlayOnUnit(soundlink link,playergroup pg,unit host,fixed height,fixed volume,fixed offset) {
+    UMSX_SoundPlayOnUnitForPlayer(link,c_maxPlayers,pg,host,height,volume,offset);
+}
+
+void UMSX_SoundPlayAtPointForPlayer(soundlink link,int owner,playergroup pg,point where,fixed height,fixed volume,fixed offset) {
+    SoundPlayAtPointForPlayer(link,owner,pg,where,height,volume,offset);
+    UMSX_RecordSound(link,owner,pg,null,where,height,volume,offset);
+}
+
+void UMSX_SoundPlayAtPoint(soundlink link,playergroup pg,point where,fixed height,fixed volume,fixed offset) {
+    UMSX_SoundPlayAtPointForPlayer(link,c_maxPlayers,pg,where,height,volume,offset);
+}
+
+// NativeLib SoundPlay delegates to this exact player-independent form.
+void UMSX_SoundPlay(soundlink link,playergroup pg,fixed volume,fixed offset) {
+    UMSX_SoundPlayForPlayer(link,c_maxPlayers,pg,volume,offset);
 }
 
 text[16] uxCaption;
@@ -1675,6 +1920,7 @@ void UMSX_HoldScene(bool pause) {
 }
 // Store audience membership with the sound, never with a process-local handle.
 void UMSX_SceneIO(bool save) {
+    unit host;
     int i=0;
     int p;
     int q;
@@ -1682,7 +1928,11 @@ void UMSX_SceneIO(bool save) {
     string k;
     playergroup pg;
     fixed left;
-    if (!save && UMS_LoadInt("Audio25")!=1) { return; }
+    if (!save) {
+        while (i<32) { uxReplayedSound[i]=null; i+=1; }
+        i=0;
+        if (UMS_LoadInt("Audio25")!=1) { return; }
+    }
     if (!save) {
         while (i<32) {
             if (uxSound[i]!=null) { SoundStop(uxSound[i],false); uxSound[i]=null; }
@@ -1695,8 +1945,23 @@ void UMSX_SceneIO(bool save) {
         if (save && uxSound[i]!=null) {
             UMS_SaveBool(k,true);
             UMS_SaveSoundLink(k+"s",uxSoundLink[i]);
+            host=uxSoundHost[i];
+            if (host!=null && UnitIsValid(host)) {
+                uxSoundPoint[i]=UnitGetPosition(host);
+                UMS_SaveUnit(k+"host",host);
+            }
+            UMS_SaveBool(k+"at",uxSoundPoint[i]!=null);
+            if (uxSoundPoint[i]!=null) {
+                UMS_SavePoint(k+"loc",uxSoundPoint[i]);
+                UMS_SaveReal(k+"h",uxSoundHeight[i]);
+            }
             UMS_SaveReal(k+"v",uxSoundVolume[i]);
-            if (uxSoundPaused[i]) { UMS_SaveReal(k+"t",uxSoundStart[i]); }
+            if (uxSoundFromEnd[i]) {
+                UMS_SaveBool(k+"fromEnd",true);
+                UMS_SaveReal(k+"offset",uxSoundEndOffset[i]);
+                UMS_SaveReal(k+"t",0.0);
+            }
+            else if (uxSoundPaused[i]) { UMS_SaveReal(k+"t",uxSoundStart[i]); }
             else { UMS_SaveReal(k+"t",GameGetMissionTime()-uxSoundStart[i]); }
             UMS_SaveInt(k+"p",uxSpeaker[i]);
             UMS_SaveBool(k+"paused",uxSoundPaused[i]);
@@ -1716,7 +1981,21 @@ void UMSX_SceneIO(bool save) {
             owner=UMS_LoadInt(k+"p");
             if (owner>0 && owner<c_maxPlayers) { owner=UMS_GetMappedPlayer(owner); }
             uxNewSound=-1;
-            UMSX_SoundPlayForPlayer(UMS_LoadSoundLink(k+"s"),owner,pg,UMS_LoadReal(k+"v"),UMS_LoadReal(k+"t"));
+            host=UMS_LoadUnit(k+"host");
+            if (host!=null && UnitIsValid(host)) {
+                UMSX_SoundPlayOnUnitForPlayer(UMS_LoadSoundLink(k+"s"),owner,pg,host,UMS_LoadReal(k+"h"),UMS_LoadReal(k+"v"),UMS_LoadReal(k+"t"));
+            }
+            else if (UMS_LoadBool(k+"at")) {
+                UMSX_SoundPlayAtPointForPlayer(UMS_LoadSoundLink(k+"s"),owner,pg,UMS_LoadPoint(k+"loc"),UMS_LoadReal(k+"h"),UMS_LoadReal(k+"v"),UMS_LoadReal(k+"t"));
+            }
+            else { UMSX_SoundPlayForPlayer(UMS_LoadSoundLink(k+"s"),owner,pg,UMS_LoadReal(k+"v"),UMS_LoadReal(k+"t")); }
+            if (uxNewSound>=0) { uxReplayedSound[i]=uxSound[uxNewSound]; }
+            if (uxReplayedSound[i]!=null && UMS_LoadBool(k+"fromEnd")) {
+                // Localized lengths differ. Reapply the authored seek, mark
+                // subsequent elapsed playback as approximate in the report.
+                UMSX_SoundSetOffset(uxReplayedSound[i],UMS_LoadReal(k+"offset"),c_soundOffsetEnd);
+                uxSkipped+=1;
+            }
             if (uxNewSound>=0 && UMS_LoadBool(k+"paused")) {
                 uxSoundPaused[uxNewSound]=true;
                 uxSoundStart[uxNewSound]=UMS_LoadReal(k+"t");
@@ -1909,6 +2188,7 @@ int UMSX_PageLimit(bank b,string section) {
     int i=BankSectionCount(b);
     int available=14000;
     string other;
+    if (section=="UMS12_Staging") { available=12000; }
     while (i>0) {
         i-=1;
         other=BankSectionName(b,i);
@@ -1967,6 +2247,32 @@ bank UMSX_FindPart(bank root,string section,string k) {
     }
     return root;
 }
+bank UMSX_NextPart(bank root,string section) {
+    bank b;
+    if (uxPage>=31) { uxFull=true; return root; }
+    uxPage+=1;
+    b=UMSX_Part(root,uxPage);
+    if (b==null) { uxFull=true; return root; }
+    if (BankSectionExists(b,section)) { BankSectionRemove(b,section); }
+    uxPageLimit=UMSX_PageLimit(b,section);
+    BankValueSetFromString(root,section,"Parts",IntToString(uxPage));
+    if (UMSX_Pages(root,section)!=uxPage) { uxFull=true; }
+    uxBytes=0;
+    return b;
+}
+// The engine can reject a key before either estimate on a shared page.
+// Only move a new payload key. Never relocate the root manifest or an
+// existing key, and never retry a truncated or mismatched value.
+bank UMSX_Spill(bank root,string section,bank source,string k,int size) {
+    bank b;
+    if (uxFull || source==null || source!=UMSX_Part(root,uxPage)) { return null; }
+    if (k=="Check" || k=="count" || k=="emptyWorld" || k=="flights" || k=="Parts") { return null; }
+    if (BankKeyCount(source,section)<64 || BankSectionCount(source)<2) { return null; }
+    b=UMSX_NextPart(root,section);
+    if (uxFull) { return null; }
+    uxBytes=size;
+    return b;
+}
 bank UMSX_WritePart(bank root,string section,string k,int size) {
     bank b;
     // Catalog and verification fields are readable without opening the payload.
@@ -1977,14 +2283,7 @@ bank UMSX_WritePart(bank root,string section,string k,int size) {
     }
     b=UMSX_Part(root,uxPage);
     if (BankKeyCount(b,section)>=uxPageLimit || uxBytes+size>450000) {
-        if (uxPage>=31) { uxFull=true; return root; }
-        uxPage+=1;
-        b=UMSX_Part(root,uxPage);
-        if (BankSectionExists(b,section)) { BankSectionRemove(b,section); }
-        uxPageLimit=UMSX_PageLimit(b,section);
-        BankValueSetFromString(root,section,"Parts",IntToString(uxPage));
-        if (UMSX_Pages(root,section)!=uxPage) { uxFull=true; }
-        uxBytes=0;
+        b=UMSX_NextPart(root,section);
     }
     uxBytes+=size;
     return b;
@@ -2208,4 +2507,30 @@ void UMSX_OrderApply(order o,int flags,int player) {
     if ((flags & 8)!=0) { OrderSetFlag(o,c_cmdContinuous,true); }
     if ((flags & 16)!=0) { OrderSetFlag(o,c_cmdBuildOnSelf,true); }
     if ((flags & 32)!=0) { OrderSetFlag(o,c_cmdAttackOnce,true); }
+}
+
+// Titles have no native getter. Bind the actual constructor result, including
+// localized text and subsequent empty overrides, to the current window.
+int UMSX_TimerWindowCreate(timer clock,text title,bool a,bool b) {
+    int window=TimerWindowCreate(clock,title,a,b);
+    if (window>0) { DataTableSetText(true,"UMS47.Window."+IntToString(window),title); }
+    if (window>0) { DataTableSetInt(true,"UMS47.Border."+IntToString(window),0); }
+    return window;
+}
+void UMSX_TimerWindowSetTitle(int window,text title) {
+    TimerWindowSetTitle(window,title);
+    if (window>0) { DataTableSetText(true,"UMS47.Window."+IntToString(window),title); }
+}
+void UMSX_TimerWindowShowBorder(int window,bool visible) {
+    string binding="UMS47.Border."+IntToString(window);
+    TimerWindowShowBorder(window,visible);
+    if (window>0) {
+        if (visible) { DataTableSetInt(true,binding,1); }
+        else { DataTableSetInt(true,binding,2); }
+    }
+}
+int UMSX_WindowBorder(int window) {
+    string binding="UMS47.Border."+IntToString(window);
+    if (window>0 && DataTableValueExists(true,binding)) { return DataTableGetInt(true,binding); }
+    return 0;
 }

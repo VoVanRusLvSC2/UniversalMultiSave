@@ -4,19 +4,22 @@ import vm from 'node:vm';
 import assert from 'node:assert/strict';
 const src=fs.readFileSync('mod/Automatic.galaxy','utf8');
 const code=src.slice(src.indexOf('string ums_remember'),src.indexOf('void ums_view'))
-.replace(/^(string|void|unit) (\w+)\(([^)]*)\) \{/gm,(_,t,n,a)=>'function '+n+'('+a.replace(/\w+ (\w+)/g,'$1')+') {')
-.replace(/^    (int|unit|unitgroup|playergroup|timer|trigger|point|string) /gm,'    let ');
+.replace(/^(string|void|unit|bool) (\w+)\(([^)]*)\) \{/gm,(_,t,n,a)=>'function '+n+'('+a.replace(/\w+ (\w+)/g,'$1')+') {')
+.replace(/^    (int|order|unit|unitgroup|playergroup|timer|trigger|point|string) /gm,'    let ');
 const bank={},table={},types={Wave:2,Active:1,'UMS.x':2};
 const api={ums_keysReady:false,ums_userKeyCount:0,ums_userKeys:[], UMS_GetObjectId:u=>u.tag,
  ums_sessionKey:k=>'UMS.'+k, ums_unitField:(key,i)=>bank['identity'+key],ums_num:String,ums_get:k=>bank[k]??'',ums_put:(k,v)=>bank[k]=v,
  StringWord:(s,i)=>s.split(' ')[i-1],StringLength:s=>s.length,StringSub:(s,i,j)=>s.slice(i-1,j),
  ums_i:()=>0,ums_f:()=>-1,ums_sameSession:true,UnitGetTag:u=>u.tag,UnitGetType:u=>u.kind,
+ UnitOrderCount:u=>u.orders?.length??0,UnitOrder:(u,j)=>u.orders[j],
+ OrderGetAbilityCommand:o=>o,AbilityCommandGetAbility:cmd=>cmd,
+ c_gameCatalogAbil:1,CatalogEntryIsValid:()=>true,CatalogEntryScope:(_,id)=>id,
  UnitIsValid:Boolean,UnitIsAlive:u=>!u.dead, UnitGroupHasUnit:(g,u)=>g.includes(u),
  c_unitStateInsideTransport:1,c_unitStateUnderConstruction:2,c_unitStateIsTransport:3,
  UnitTestState:(u,t)=>u.state===t,UnitInventoryGroup:()=>null,
- DataTableValueExists:(_,k)=>k in table,DataTableValueType:(_,k)=>types[k],UMSX_IndexedKeys:()=>0,DataTableValueCount:()=>Object.keys(table).length,
+ DataTableValueExists:(_,k)=>k in table,DataTableValueType:(_,k)=>types[k],UMSX_DeclaredCount:()=>0,UMSX_IndexedKeys:()=>0,DataTableValueCount:()=>Object.keys(table).length,
  DataTableValueName:(_,i)=>Object.keys(table)[i-1],ums_src:1,ums_sec:1,ums_hash:k=>k,ums_int:k=>Number(bank[k]),ums_bit:v=>v?'1':'0',
- c_dataTypeInt:2,c_dataTypeBool:1,UMSX_BankKeyExists:(_,s,k)=>k in bank
+ c_dataTypeInt:2,c_dataTypeBool:1,c_dataTypeUnit:4,UMSX_BankKeyExists:(_,s,k)=>k in bank
 };
 for(const t of ['String','Unit','Bool','Int']){
  api['DataTableSet'+t]=(_,k,v)=>table[k]=v;
@@ -26,6 +29,11 @@ vm.runInNewContext(code,api);
 const hero={tag:5,kind:'Marine'};
 bank.identity1=api.ums_remember(hero);
 assert.equal(api.ums_existing(1,[hero],'Marine'),hero);
+hero.orders=['CAbilMove','CAbilMorph'];
+assert.equal(api.ums_existing(1,[hero],'Marine'),null);
+hero.orders=['CAbilMove'];
+assert.equal(api.ums_existing(1,[hero],'Marine'),hero);
+delete hero.orders;
 assert.equal(api.ums_existing(1,[],'Marine'),null);
 assert.equal(api.ums_existing(1,[hero],'Ghost'),null);
 hero.dead=true;assert.equal(api.ums_existing(1,[hero],'Marine'),null);
@@ -68,3 +76,35 @@ assert(!api.ums_matchBag(1,items.slice(1)));
 api.ums_sameSession=false;
 assert(!api.ums_matchBag(1,items));
 console.log("PASS identical inventory items distinguished by tag and slot, stale inventories rejected");
+
+// Names come from the compiler, including an entry not yet created in this party.
+const declared=['Credits','Bought','Later'];
+Object.assign(types,{Credits:2,Bought:1,Later:2});
+Object.assign(api,{
+ ums_int:k=>Number(bank[k]),UMSX_DeclaredCount:()=>declared.length,UMSX_DeclaredName:i=>declared[i],
+ UMSX_DeclaredType:i=>types[declared[i]],DataTableValueRemove:(_,k)=>delete table[k],
+ ums_fail:s=>assert.fail(s)
+});
+for(const k of declared)table['UMS.declared.'+k]=true;
+api.ums_userKeys=declared;api.ums_userKeyCount=3;
+Object.assign(table,{Credits:0,Bought:false});
+api.ums_table(true);
+assert.equal(bank.TK2,'D 2 Later');
+assert(!('DTCredits' in bank));
+for(let i=0;i<100;i++){
+ delete table.Credits;
+ table.Bought=true;
+ table.Later=19;
+ api.ums_table(false);
+ assert.equal(table.Credits,0);
+ assert.equal(table.Bought,false);
+ assert(!('Later' in table));
+ assert(!table['UMS.VerifyError']);
+}
+bank.TK0='2 AnotherName';
+table.Credits=27;
+api.ums_table(false);
+assert.equal(table.Credits,27);
+assert(!('AnotherName' in table));
+assert.match(table['UMS.VerifyError'],/Missing table entry/);
+console.log("PASS missing, late and false global table values x100, foreign keys excluded");

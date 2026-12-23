@@ -76,7 +76,7 @@ PLAYER_SLOTS = range(1, 16)
 
 
 def player_slots(source, override=None):
-    """Read the User rows from the v34 or v39 MapInfo stream, leaving the map untouched."""
+    """Read the User rows from the v32, v34 or v39 MapInfo stream, leaving the map untouched."""
     if override is not None:
         slots = tuple(sorted(set(override)))
         if not slots or any(n not in PLAYER_SLOTS for n in slots):
@@ -109,7 +109,7 @@ def player_slots(source, override=None):
 
     try:
         version = int.from_bytes(data[4:8], "little")
-        if data[:4] != b"IpaM" or version not in (34,39):
+        if data[:4] != b"IpaM" or version not in (32,34,39):
             raise ValueError("Unsupported MapInfo version.")
         for _ in range(2):
             mode = u32()
@@ -127,7 +127,7 @@ def player_slots(source, override=None):
         string()
         short()
         take(24)
-        if version==34:
+        if version in (32,34):
             take(29)
         else:
             string()
@@ -294,6 +294,7 @@ def retain(root, code):
     ]:
         count = 0
         local_count = 0
+        cutscenes = 0
         for e in elements.values():
             fn = e.find(f"FunctionDef[@Library='Ntve'][@Id='{old}']")
             if fn is None:
@@ -304,6 +305,11 @@ def retain(root, code):
                     or (ref is not None and ref.get("Id") in locals_ and not ref.get("Library"))):
                 local_count += 1
                 continue
+            child=param.find("FunctionCall")
+            if name=="DialogControl" and child is not None:
+                call=elements.get(child.get("Id"))
+                if call is not None and call.find("FunctionDef[@Library='Ntve'][@Id='E6F8D690']") is not None:
+                    cutscenes+=1
             count += 1
             fn.set("Id", new)
             elements[e.find("Parameter").get("Id")].find("ParameterDef").set(
@@ -330,23 +336,10 @@ def retain(root, code):
                 else:
                     ET.SubElement(arg, "Value").text = "false"
                     ET.SubElement(arg, "ValueType", Type="bool")
-        pat = (
-            r"^([ \t]*)"
-            + name
-            + r"Destroy\(((?:gv_|EventDialogControl|DialogControlLastCreated|DialogLastCreated)[^;\n]+)\);"
-        )
-        local_pat = rf"^[ \t]*{name}Destroy\(l[vp]_\w+(?:\.\w+|\[[^;\n]+\])*\);"
-        if (len(re.findall(pat, clean(code), re.MULTILINE)) != count
-                or len(re.findall(local_pat, clean(code), re.MULTILINE)) != local_count):
-            raise ValueError(
-                "Mixed or stale destroy calls. Review the map without --retain-ui."
-            )
-        code = re.sub(
-            pat,
-            r"\1" + name + r"SetVisible(\2, PlayerGroupAll(), false);",
-            code,
-            flags=re.MULTILINE,
-        )
+        if count or local_count or name+"Destroy" in code:
+            from ums_scenario.compiler.retain import guard_retained
+            libraries=[e.get("Id") for e in root.findall("Library") if e.get("Id")]
+            code = guard_retained(code, name, count, local_count, cutscenes, libraries)
     return code
 
 
@@ -760,7 +753,7 @@ def expand(
             expanded
             and bool(
                 re.search(
-                    r"\bWaitForCutsceneToEnd\((?:CutsceneLastCreated\(\)|gv_)",
+                    r"\bWaitForCutsceneToEnd\((?:CutsceneLastCreated\(\)|CutsceneGetTriggerControl\(|gv_)",
                     clean(code),
                 )
             )
@@ -775,26 +768,70 @@ def expand(
     if expanded:
         pins = pin_fields(root, code, reference)
         if reference is None:
-            pins.update(trigger_ids(root, original))
+            from ums_scenario.analysis.records import global_ids
+            variables, trigger_names = global_ids(source, root, code, revision)
+            pins.update(variables)
+            pins.update(trigger_ids(root, original, trigger_names, revision))
         recipes = vision.regions(original)
+        if recipes and any(kind=="revealer" and path not in recipes for path,kind,_ in fields(original)):
+            # One dynamic owner requires a shared registry across all aliases.
+            recipes = {}
         marker_source, markers = objective_pings(code, lifecycle)
-        code, clocks, clock_report = bind_attack_clocks(root, code)
+        clock_keys={}
+        code, clocks, clock_report = bind_attack_clocks(root, code, clock_keys=clock_keys)
+        if not clocks and root.find("Element[@Type='CustomScript']/InitFunc[.='umsSourceInit']") is not None:
+            for path, script in locals_.items():
+                if path.name.casefold() == "umsmapsource.galaxy":
+                    locals_[path], clocks, summary = bind_attack_clocks(root, script, script_entry="umsSourceInit",clock_keys=clock_keys)
+                    clock_report += summary
+                    break
         code, events, event_report = bind_events(root, code)
         from ums_scenario.compiler.regions import placed_regions
-        code, runtime, wait_report = expand_waits(
-            root, code, cinema, local_files=locals_, regions=placed_regions(source)
-        )
+        from ums_scenario.compiler.models import cleanup_factories
+        cleanup_factories(locals_, scripts)
+        from ums_scenario.compiler.lifetimes import timed_factories
+        with timed_factories(original, scripts.timed_effects):
+            code, runtime, wait_report = expand_waits(
+                root, code, cinema, local_files=locals_, regions=placed_regions(source),
+                doodads=scripts.identities.get("doodad",())
+            )
         code, script_guards = gate_callbacks(root, code, locals_, scripts.handles)
         wait_report += "".join(entry + "\n" for entry in script_guards)
         has_workers = bool(runtime)
         before_workers = code
+        from ums_scenario.rewind import worker_ping_drops
+        runtime = worker_ping_drops(runtime, markers)
         code, runtime, repaint, visual_report = visual_bindings(
-            root, code, runtime, cinema, bool(recipes)
+            root, code, runtime, cinema, bool(recipes), scripts.identities.get("doodad", ())
         )
         from ums_scenario.analysis.ui_factory import worker_images
         runtime, image_recipes = worker_images(runtime, "\n".join([code, *locals_.values()]))
+        from ums_scenario.analysis.actor_owners import observe_actors
+        runtime=observe_actors(locals_,runtime,scripts)
+        from ums_scenario.analysis.actor_owners import observe_map_actors
+        code,runtime=observe_map_actors(locals_,code,runtime,original,scripts)
+        from ums_scenario.analysis.vision_registry import observe_map
+        if not recipes:
+            code, runtime, owners = observe_map(
+                locals_, runtime, code, scripts, placed_regions(source), lifecycle
+            )
+        from ums_scenario.analysis.actor_batches import observe_batches
+        runtime, batch_owners = observe_batches(locals_,runtime,code,scripts,lifecycle)
+        owners.update(batch_owners)
+        from ums_scenario.templates import galaxy as galaxy_module
+        for position, field in enumerate(sorted(scripts.private_phases)):
+            if any(field in text for text in locals_.values()):
+                continue
+            phase="umsConfig47_"+str(position)
+            runtime+="\n"+galaxy_module("PrivatePhase").replace("@id",phase).replace("@var",field)
+            lifecycle.install.append(f"{phase}Base={field};")
+            lifecycle.bind(24,phase+"Check")
+            lifecycle.capture.append(phase+"IO(true);")
+            lifecycle.restore.append(phase+"IO(false);")
+            owners[field]="Provider-local initialization. Only the phase is portable."
         transformed = "\n".join([code, runtime, *locals_.values()])
-        helpers, owners = vision.emit(recipes, transformed, lifecycle)
+        helpers, legacy_owners = vision.emit(recipes, transformed, lifecycle)
+        owners.update(legacy_owners)
         runtime = helpers + runtime
         owners.update(
             vision.presentation_owners(original, transformed, repaint, markers)
@@ -813,6 +850,7 @@ def expand(
         scripts,
         transformed=transformed if expanded else None,
         image_recipes=image_recipes if expanded else None,
+        clock_keys=clock_keys if expanded else None,
         revision=revision,
     )
     if films:
@@ -829,6 +867,11 @@ def expand(
         lifecycle.bind(18, "UMSX_Prepare")
         lifecycle.capture.extend(["UMSX_SavePresentation();", "UMSX_SaveCoverage();"])
         if clocks:
+            if "timer UMSA_PrepareClock(" in clocks:
+                # The initializer consumes the factory before the late binding script.
+                cut = clocks.index("void UMSA_RunClock(")
+                runtime = clocks[:cut] + runtime
+                clocks = clocks[cut:]
             adapter = clocks + adapter
             lifecycle.install.append("UMSA_InstallClocks();")
         review += event_report
@@ -852,6 +895,8 @@ def expand(
         review += rewind_report
         # Apply the lifecycle template only to the generated portion of the adapter.
         adapter = lifecycle.render(adapter)
+        from ums_scenario.frontend.recovery_ast import verify_worker
+        verify_worker(adapter)
         # Automatic hooks also run on backup and rollback. Authored callbacks stay isolated.
         for event, idx in [("BeforeSave", 16), ("WorldRestored", 19), ("Loaded", 20)]:
             adapter = adapter.replace("UMS_On" + event + "(", f"UMSX_Bind({idx},")
@@ -975,6 +1020,8 @@ def expand(
         route_xml(root)
         from ums_scenario.analysis.actions import call_audit
         emitted = {"MapScript.galaxy":code, **{p.as_posix():observed_calls(instrument(v)) for p,v in locals_.items()}}
+        from ums_scenario.frontend.recovery_ast import check_binding_order
+        review += check_binding_order(emitted)
         review += call_audit(audit_sources, emitted)
     if strict:
         blockers = [

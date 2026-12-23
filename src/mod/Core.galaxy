@@ -333,7 +333,15 @@ void ums_put(string k, string v) {
     b=UMSX_WritePart(ums_src,ums_sec,k,StringLength(k)+StringLength(v));
     if (UMSX_Full()) { ums_writeFailed=true; ums_error="All 32 bank parts used"; return; }
     BankValueSetFromString(b,ums_sec,k,v);
-    if (!BankKeyExists(b,ums_sec,k)) {
+    if (!BankKeyExists(b,ums_sec,k) && ums_sec=="UMS12_Staging") {
+        b=UMSX_Spill(ums_src,ums_sec,b,k,StringLength(k)+StringLength(v));
+        if (b!=null) { BankValueSetFromString(b,ums_sec,k,v); }
+    }
+    if (b==null) {
+        ums_error="Staging write failed at "+k;
+        ums_writeFailed=true;
+    }
+    else if (!BankKeyExists(b,ums_sec,k)) {
         ums_error="Missing bank key "+k+" after "+ums_num(UMSX_BankKeyCount(b,ums_sec))+" records";
         ums_writeFailed=true;
     }
@@ -484,6 +492,15 @@ void UMS_SavePoint(string key, point value) {
 // Save a named Unit value in the checkpoint hook.
 void UMS_SaveUnit(string key, unit value) {
     int index=ums_uid(value);
+    string dead;
+    // A dead handle can still carry a position used by scenario code. Preserve
+    // its identity only in the creating session. Never spawn or kill a proxy.
+    if (ums_saving && index==0 && value!=null && UnitIsValid(value) && !UnitIsAlive(value)) {
+        dead=ums_num(UnitGetTag(value))+" "+ums_spawnSite(value);
+        DataTableSetUnit(true,ums_sessionKey("dead"+ums_num(UnitGetTag(value))),value);
+        ums_put("R"+key,"D "+dead);
+        return;
+    }
     if (index==0 && value!=null) { index=-1; }
     if (ums_saving) { ums_put("R"+key,ums_num(index)); }
 }
@@ -507,8 +524,22 @@ point UMS_LoadPoint(string key) {
 }
 // Load a named Unit value in the checkpoint hook.
 unit UMS_LoadUnit(string key) {
-    int index=ums_int("R"+key);
-    unit result=ums_ref(index);
+    string data=ums_get("R"+key);
+    string binding;
+    int index;
+    unit result;
+    if (StringLength(data)>2 && StringSub(data,1,2)=="D ") {
+        binding=ums_sessionKey("dead"+StringWord(data,2));
+        if (ums_sameSession && DataTableValueExists(true,binding)) {
+            result=DataTableGetUnit(true,binding);
+            if (result!=null && UnitIsValid(result) && !UnitIsAlive(result) &&
+                data=="D "+ums_num(UnitGetTag(result))+" "+ums_spawnSite(result)) { return result; }
+        }
+        ums_badReferences+=1;
+        return null;
+    }
+    index=ums_number(data);
+    result=ums_ref(index);
     if (index!=0 && result==null) { ums_badReferences+=1; }
     return result;
 }

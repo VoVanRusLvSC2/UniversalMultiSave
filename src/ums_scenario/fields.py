@@ -32,19 +32,14 @@ AI_WAVES = galaxy("AIWaves")
 
 
 def layout_recipes(source):
-    """Recognize immutable XML paths only. Never create a missing stock panel."""
-    candidates = {}
-    pattern = (
-        r"\bDialogControlHookupStandard\(\s*(c_triggerControlType\w+)\s*,\s*"
-        r'("[a-zA-Z0-9_/$.:@ -]+")\s*\);\s*(gv_\w+(?:\.\w+)*)\s*=\s*DialogControlLastCreated\(\);'
-    )
-    mask = clean(source)
-    for m in re.finditer(pattern, source):
-        if not mask.startswith("DialogControlHookupStandard", m.start()):
-            continue
-        candidates.setdefault(m[3], set()).add((m[1], m[2]))
+    """Only direct AST-proven stock bindings with immutable layout paths."""
+    from .frontend.recovery_ast import index
+    tree = index(source)
+    if tree["errors"]:
+        return {}
     return {
-        path: next(iter(keys)) for path, keys in candidates.items() if len(keys) == 1
+        name + "".join(f"[i{j}]" for j in range(len(rows[0][0]))): rows
+        for name, rows in tree["stockRecipes"]
     }
 
 
@@ -88,21 +83,21 @@ def generate(
     transformed=None,
     image_recipes=None,
     revision=None,
+    clock_keys=None,
 ):
     """Emit only bindings recognized in this map and list every skipped field."""
     code = clean(source)
     pins = pins or {}
     image_recipes = image_recipes or {}
     owners = owners or {}
+    visual_paths = scripts.actor_owners | scripts.conditional_actors if scripts else set()
     if re.search(r"\bUMS_(?:BindScenario|AutoBind)\s*\(", code):
         raise ValueError("Start from the clean map, without prior bindings.")
-    frames = layout_recipes(source) if expanded else {}
-    stock = set()
-    if frames and "DialogControlDestroyAll" not in code:
-        from .frontend.recovery_ast import index
-        tree = index(source)
-        if not tree["errors"]:
-            stock = set(tree["stockHooks"]) & frames.keys()
+    frames = (layout_recipes(source) if expanded and "DialogControlHookupStandard" in code
+              and "DialogControlDestroyAll" not in code else {})
+    if expanded and scripts and "DialogControlDestroyAll" not in code:
+        frames.update(scripts.stock_members)
+    stock = set(frames)
     windows = window_templates(source) if expanded else {}
     builders = dialog_templates(source) if expanded else {}
     if expanded:
@@ -121,6 +116,7 @@ def generate(
     } if expanded else set()
     track_boards = expanded and bool(boards or re.search(r"\bBoardCreate\s*\(", code))
     hints.update(scripts.hints)
+    hints.update(scripts.external_widgets)
     # A positive id may still name a destroyed object. Never probe such ids.
     destroyed = {
         shape(path)
@@ -140,7 +136,7 @@ def generate(
     )
     other = None
     if reference is not None:
-        other = {p: (t, a) for p, t, a in fields(clean(reference))}
+        other = {p: (t, a) for p, t, a in fields(reference, scripts.external_sizes)}
     manual = {symbol(x): "Dialog" for x in dialogs}
     manual.update({symbol(x): "Control" for x in controls})
     report = ["Mode\tType\tField\tReason"]
@@ -150,18 +146,39 @@ def generate(
     # A hand-written record may also match the GUI naming pattern. Give the
     # parsed declaration exclusive ownership and never serialize a field twice.
     gui_rows = [
-        row for row in fields(code)
+        row for row in fields(source, scripts.external_sizes)
         if re.match(r"\w+", row[0])[0] not in scripts.roots
     ]
     roots = {p.split("[", 1)[0] for p, _, _ in gui_rows if "[]." in shape(p)}
     managed_fields = ownership(transformed, roots) if transformed and roots else {}
     grids=set()
     isolated={}
+    bindings={}
+    checks=[]
+    dormant={}
+    observed=set()
+    from .analysis.records import unused_members
+    unused = unused_members(source, gui_rows) if expanded else set()
+    unit_fields = {p for p,t,d in gui_rows + scripts.rows if t=="unit" and not d}
+    derived = {}
     script_paths = {name for name,_,_ in scripts.rows}
+    from .frontend.recovery_ast import trigger_factories
+    clock_keys=clock_keys or {}
+    factories=trigger_factories(source,clock_keys) if expanded else {}
+    managed_triggers={}
     for path, t, loops in gui_rows + scripts.rows:
         if path.lower().startswith("gt_ums"):
             continue
+        if path in unused:
+            report.append(f"Unused\t{t}\t{path}\tAST declaration only, no parent copies or escapes")
+            continue
+        if t=="bank" and path.split("[",1)[0] in scripts.unused_banks:
+            report.append(f"Unused\t{t}\t{path}\tAST declaration only, no initializer, reads or writes")
+            continue
         if library_credential(path, t):
+            if path in scripts.private_phases and path in owners:
+                report.append(f"Partial\t{t}\t{path}\t{owners[path]}")
+                continue
             report.append(f"Unsupported\t{t}\t{path}\tLibrary credential retained by the live library, excluded from portable banks")
             continue
         # Independent exports take precedence over a display-name match.
@@ -173,7 +190,8 @@ def generate(
             report.append(f"ScriptGlobal\t{t}\t{path}\tMap-owned Galaxy declaration")
         elif path in pins:
             identity = "PinnedTrigger" if t == "trigger" else "PinnedMember"
-            report.append(f"{identity}\t{t}\t{path}\tGUI ID {pins[path]}")
+            binding="Map revision" if str(pins[path]).startswith("script:") else "GUI ID"
+            report.append(f"{identity}\t{t}\t{path}\t{binding} {pins[path]}")
         elif (other is not None and other.get(path) != (t, loops)) or (
             other is None and anonymous
         ):
@@ -182,7 +200,7 @@ def generate(
             )
             continue
         if t == "int":
-            t = hints.get(shape(path), t)
+            t = "Control" if path in stock else hints.get(shape(path), t)
             for name in list(manual):
                 if shape(name) == shape(path):
                     t = manual.pop(name)
@@ -213,6 +231,25 @@ def generate(
                 f"Unsupported\t{t}\t{path}\tUnsafeLifetime: the map destroys this handle"
             )
             continue
+        if expanded and not loops and t in ("actorscope","wave") and scripts.unit_handles.get(path) in unit_fields:
+            derived[path]=scripts.unit_handles[path]
+            report.append(f"Partial\t{t}\t{path}\tAST unit reference via {derived[path]}, engine internals not captured")
+            rows.append((path,t,loops))
+            continue
+        if expanded and path in scripts.literal_handles and not loops:
+            report.append(f"Partial\t{t}\t{path}\tAST literal factory, null or one immutable value. No engine internals")
+            rows.append((path,t,loops))
+            continue
+        if expanded and path in scripts.static_refs and t in ("trigger","region") and not loops:
+            report.append(f"Partial\t{t}\t{path}\tAST reference from {len(scripts.static_refs[path])} validated targets, null preserved")
+            rows.append((path,t,loops))
+            continue
+        if t=="trigger" and not loops and path in factories:
+            managed_triggers[path]=factories[path]
+            rows.append((path,t,loops))
+            event=clock_keys.get(path,"no events")
+            report.append(f"TriggerFactory\ttrigger\t{path}\tAST callback {factories[path]}, {event}, live and retired records")
+            continue
         if path in script_paths and t == "trigger" and re.search(
             r"\bTriggerDestroy\s*\(\s*" + re.escape(re.match(r"\w+",path)[0]) + r"\b",code
         ):
@@ -220,6 +257,10 @@ def generate(
             continue
         if path in script_paths and t=="Control" and path in image_recipes:
             report.append(f"ImageRebind\tControl\t{path}\tRecreate literal image on surviving dialog")
+            rows.append((path,t,loops))
+            continue
+        if expanded and scripts.external_widgets.get(shape(path)) == t:
+            report.append(f"Partial\t{t}\t{path}\tExternal UI until global reset. No recreation after lifetime ends")
             rows.append((path,t,loops))
             continue
         parent = scripts.guarded_widgets.get(shape(path))
@@ -232,6 +273,22 @@ def generate(
                 and path not in stock and path not in image_recipes
                 and not (t == "Control" and loops and re.match(r"lib\w+_gv_", path))):
             report.append(f"Partial\t{t}\t{path}\tAST isolated UI lifetime, live properties only")
+            rows.append((path,t,loops))
+            continue
+        if expanded and path in script_paths and t in UI and path in scripts.dormant_widgets:
+            kind,wrapper=scripts.dormant_widgets[path]
+            if t==kind:
+                report.append(f"DefaultOnly\t{t}\t{path}\tAST uncalled library action {wrapper}, verify sentinel")
+                dormant[path]=kind
+                rows.append((path,"int",loops))
+                continue
+        if expanded and path in script_paths and t in UI and scripts.vacant_widgets.get(shape(path))==t:
+            report.append(f"Supported\t{t}\t{path}\tAST default only. No constructor, escape or other write.")
+            rows.append((path,"int",loops))
+            continue
+        if expanded and path in script_paths and t in UI and path not in stock and scripts.observed_widgets.get(shape(path))==t:
+            observed.add(path)
+            report.append(f"Partial\t{t}\t{path}\tAST registered live instances only. No destroyed widget recreation")
             rows.append((path,t,loops))
             continue
         if path in script_paths and t in UI and path not in stock and re.search(
@@ -253,11 +310,27 @@ def generate(
             report.append(f"Partial\tControl\t{path}\tSparse placement, size and visibility on live library controls")
             rows.append((path,t,loops))
             continue
+        if expanded and t=="region" and scripts.region_ids:
+            bindings[t]=scripts.region_ids
+            report.append(f"Partial\tregion\t{path}\tPlaced ID, null and offset. Dynamic geometry requires a surviving region")
+            rows.append((path,t,loops))
+            continue
+        if expanded and t in scripts.identities:
+            bindings[t]=scripts.identities[t]
+            report.append(f"Partial\t{t}\t{path}\tVerified reference by map identity only. External state stays live.")
+            rows.append((path,t,loops))
+            continue
         if managed:
             mode, reason = (
                 "Supported",
                 "Managed objective with text, state, visibility and lifetime",
             )
+        elif expanded and t=="actor" and shape(path) in visual_paths:
+            mode,reason="Partial","AST factory and observed transform messages. Animation phase and actor lifetime estimated."
+            if shape(path) in scripts.conditional_actors:
+                reason += " Conditional factory. Unregistered last actor reported at capture."
+        elif expanded and t == "sound":
+            mode, reason = "Partial", "Tracked playback and host or position. Offset estimated. Expired and untracked handles become null."
         elif t == "revealer":
             # Never infer absence from the declaration alone. Check the live handle
             # during both capture passes and reject surprises from external code.
@@ -272,7 +345,7 @@ def generate(
                 mode, reason = "Unsupported", PARTIAL[t]
         elif t in PARTIAL:
             mode, reason = "Partial", PARTIAL[t]
-        elif t in TYPES or t == "playergroup":
+        elif t in TYPES or t in {"playergroup","bitmask"}:
             mode, reason = "Supported", "Typed checkpoint value"
         elif t == "Cutscene" and cinema:
             mode, reason = (
@@ -302,38 +375,10 @@ def generate(
             count *= int(size)
         return count
 
+    from .compiler import dispatch
+    tables = []
     if expanded and sum(slots(a) for _, t, a in rows if t == "trigger") > 1024:
-        # A dispatch table of named triggers does not own additional handlers.
-        # Keep each named registration. Reject expressions and computed targets.
-        named_handlers = {p for p,t,a in rows if t=="trigger" and not a and p.startswith("gt_")}
-        for path, kind, dims in rows.copy():
-            if kind!="trigger" or slots(dims)<=512 or "." in path:
-                continue
-            base = path.split("[")[0]
-            from .parser.lexer import tokens, pairs
-            ts = list(tokens(source))
-            links = pairs(ts)
-            words = [token.text for token in ts]
-            writes = 0
-            for i, word in enumerate(words):
-                if word != base:
-                    continue
-                j = i+1
-                while words[j] == "[":
-                    j = links[j]+1
-                if j == i+1:
-                    if words[i-1] == "]" and words[j] == ";":
-                        continue
-                    break
-                if words[j] == "=":
-                    if words[j+1] not in named_handlers or words[j+2] != ";":
-                        break
-                    writes += 1
-            else:
-                if writes:
-                    rows.remove((path,kind,dims))
-                    report[:] = [row for row in report if not row.startswith(f"Partial\ttrigger\t{path}\t")]
-                    report.append(f"Partial\ttrigger\t{path}\tNamed handlers registered independently. Dispatch table membership stays live.")
+        tables = dispatch.extract(rows, source, report)
     if sum(slots(a) for _, t, a in rows if t == "trigger") > 1024:
         raise ValueError("More than 1024 trigger registrations.")
     signature = (
@@ -373,22 +418,89 @@ def generate(
             if not controls[dest][1] and values - {"0","c_invalidDialogControlId"} == {"EventDialogControl()"}:
                 click_ids.add(dest)
                 report.append(f"EventToken\tControl\t{dest}\tSame-session click ID only")
+    families=[]
+    if expanded and lifecycle is not None:
+        from .frontend.recovery_ast import table_schema
+        declarations,families=table_schema(source)
+        if declarations:
+            signature=(signature,"table-literals47",declarations[:8192])
+            for name,kind in declarations[:8192]:
+                lifecycle.install.append(f'UMSX_DeclareTable("{name}",c_dataType{kind});')
+            report.append(f"TableDeclarations\t{min(len(declarations),8192)}\tGlobal literal keys with explicit absence")
+            if len(declarations)>8192:
+                report.append(f"Partial\tDataTable\t{len(declarations)-8192}\tDeclaration limit, live entries only")
+    if families:
+        signature=(signature,"table-families47",families)
+        lifecycle.install.append("ums47StaticKeys=UMSX_DeclaredCount();")
+        lifecycle.capture.append("UMST47_Save();")
+        lifecycle.bind(17,"UMST47_Prepare")
+        report.append(f"TableFamilies\t{len(families)}\tAST global key prefixes with decimal suffixes")
+    if managed_triggers:
+        signature=(signature,"trigger-factories47",sorted(managed_triggers.items()))
     if click_ids:
         signature=(signature,"event-token",sorted(click_ids))
     if aliases:
         signature=(signature,"control-alias",sorted(aliases.items()))
     sparse_defaults = {"text": "null", "int": "0", "bool": "false", "unit": "null",
-                       "unitgroup": "UnitGroupEmpty()", "point": "null"}
+                       "unitgroup": "UnitGroupEmpty()", "point": "null", "color": "umsPreviousColor47"}
     sparse = {path for path, kind, dims in rows if expanded and kind in sparse_defaults
               and slots(dims) >= 512 and path not in absent}
+    color_runs = any(t=="color" and path in sparse for path,t,_ in rows)
     if sparse:
         signature = (signature, "occupancy30", sorted(sparse))
+    if color_runs:
+        signature = (signature, "rgba-change-mask47")
+    if scripts.external_widgets:
+        signature=(signature,"external-ui47",sorted(scripts.external_widgets.items()))
     if isolated:
         signature = (signature,"live-ui",sorted(isolated.items()))
+    if observed:
+        signature = (signature,"registered-ui",sorted(observed))
+    if derived:
+        signature=(signature,"unit-derived47",sorted(derived.items()))
+    if scripts.literal_handles:
+        signature=(signature,"literal-handles47",sorted(scripts.literal_handles.items()))
+    if scripts.static_refs:
+        signature=(signature,"reference-targets47",sorted(scripts.static_refs.items()))
+    if bindings:
+        signature=(signature,"identity47",sorted(bindings.items()))
+    if expanded and any(t=="sound" for _,t,_ in rows):
+        signature=(signature,"sound-ref47")
+    visuals=expanded and any(t=="actor" and shape(path) in visual_paths for path,t,_ in rows)
+    if visuals:
+        signature=(signature,"visual-ref47",sorted(visual_paths))
+    if tables:
+        signature=(signature,"trigger-tables47",tables)
+    reconnect={name:key for name,key in clock_keys.items() if name in managed_triggers}
+    if reconnect:
+        signature=(signature,"trigger-clocks47",sorted(reconnect.items()))
     schema = hashlib.sha256(repr(signature).encode()).hexdigest()[:16]
     lines = [galaxy("LibraryLayout")] if grids else []
-    if isolated:
+    if families:
+        rules=[f'    if (UMST47_Matches(name,"{prefix}",{width})) {{ return c_dataType{kind}; }}'
+               for prefix,kind,width in sorted(families,key=lambda item:-len(item[0]))]
+        lines.append(galaxy("TableFamilies").replace("@families","\n".join(rules)))
+    if reconnect:
+        lines.append(galaxy("TriggerReconnect"))
+    lines.extend(dispatch.emit(table) for table in tables)
+    if any(t=="wave" and path in derived for path,t,_ in rows):
+        lines.append(galaxy("WaveMembership"))
+    checks.extend(dispatch.call(table,1) for table in tables)
+    if visuals:
+        lines.append(galaxy("ActorState"))
+    if bindings:
+        from .analysis.identities import definition
+        from .compiler.regions import field_regions
+        lines.extend(field_regions(keys) if kind=="region" else definition(kind,keys)
+                     for kind,keys in bindings.items())
+    if any(t=="bitmask" for _,t,_ in rows):
+        lines.append(galaxy("MaskValue").replace("@prefix","UMSA47_"))
+    if isolated or observed or scripts.external_widgets:
         lines.append(galaxy("IsolatedUI"))
+    if scripts.external_widgets:
+        lines.append(galaxy("ExternalWidget"))
+    if observed:
+        lines.append(galaxy("ObservedWidget"))
     ai = bool(
         re.search(
             r"\b(?:AICampaignStart|AISetDifficulty|AISetAPM|AIAttackWaveSend|AIWaveSend)\s*\(",
@@ -442,6 +554,7 @@ def generate(
             "    string k;",
             "    int p;",
             "    int mask;",
+            *(["    color umsPreviousColor47;"] if color_runs and action in ("Save", "Restore") else []),
             *(["    int scanCost=0;"] if sparse and action in ("Save", "Restore") else []),
             *([f"    int slot{i};" for i in range(max(len(d) for _,d in aliases.values()))] if aliases else []),
         ]
@@ -461,6 +574,10 @@ def generate(
             lines.append(
                 f'    if (UMS_LoadString("Bindings19")!="{schema}") {{ DataTableSetString(true,"UMS.FieldReport","Bindings missing or changed. Map variables untouched."); return; }}'
             )
+        if action in ("Save","Restore"):
+            lines.extend(dispatch.call(table,0 if save else 2) for table in tables)
+        if visuals and action in ("Save","Restore"):
+            lines.append("    UMSV47_Begin("+str(save).lower()+");")
         if track_boards and action in ("Save", "Restore"):
             lines.append("    UMSX_BoardIO(" + str(save).lower() + ");")
         if cinema and action in ("Save", "Restore"):
@@ -475,10 +592,14 @@ def generate(
         )
         if aliases:
             ordered=sorted(ordered,key=lambda row: row[0] in aliases)
+        if derived:
+            ordered=sorted(ordered,key=lambda row: row[0] in derived)
         for path, t, loops in ordered:
+            if (path in derived or path in scripts.static_refs or path in scripts.literal_handles) and action not in ("Save","Restore"):
+                continue
             if path in image_recipes and action not in ("Save","Prepare"):
                 continue
-            if (path in grids or path in isolated) and action not in ("Save","Prepare"):
+            if (path in grids or path in isolated or path in observed or shape(path) in scripts.external_widgets) and action not in ("Save","Prepare"):
                 continue
             if action == "Prepare" and t not in (
                 "timer",
@@ -498,10 +619,14 @@ def generate(
             ):
                 pass
             elif (
-                t not in TYPES
+                path not in managed_triggers and path not in derived and path not in scripts.static_refs and path not in scripts.literal_handles
+                and t not in TYPES
+                and not (expanded and t=="sound")
+                and not (visuals and t=="actor" and shape(path) in visual_paths)
+                and t not in bindings
                 and path not in absent
                 and t not in LIVE
-                and t not in {"Objective", "playergroup", "timer", "text"}
+                and t not in {"Objective", "playergroup", "timer", "text", "bitmask"}
                 and not (cinema and t == "Cutscene")
             ):
                 continue
@@ -523,7 +648,40 @@ def generate(
                 + "".join('+"_"+IntToString(' + i + ")" for i, _ in loops)
                 + ";"
             )
-            if path in click_ids:
+            if save and path in dormant:
+                sentinel = "c_invalidDialogId" if dormant[path]=="Dialog" else "c_invalidDialogControlId"
+                key_line = lines[-1]
+                lines.append(pad + f'if ({v}!={sentinel}) {{ DataTableSetString(true,"UMS.Block","Unexpected library widget {path}"); return; }}')
+                checks.extend([key_line,f'        if (UMS_LoadInt(k)!={sentinel} || {v}!={sentinel}) {{ DataTableSetString(true,"UMS.Block","Unexpected library widget {path}"); return false; }}'])
+            if save and t in bindings and path not in scripts.static_refs:
+                for i,size in loops:
+                    checks.append(f"        {i}=0; while ({i}<{size}) {{")
+                args = f"k,{v}" if t == "bank" else "k"
+                checks.extend([lines[-1],f'        if (!UMS47_{t}Valid({args})) {{ DataTableSetString(true,"UMS.Block","Invalid {t} reference "+k); return false; }}'])
+                for i,size in reversed(loops):
+                    checks.append(f"        {i}+=1; }}")
+            if path in derived:
+                if save:
+                    checks.extend([lines[-1],galaxy("LiteralHandleCheck").rstrip()])
+                owner=derived[path]
+                factory="ActorScopeFromUnit" if t=="actorscope" else "UMS47_ResolveWave"
+                stmt=galaxy("UnitHandleSave" if save else "UnitHandleLoad").strip()
+                if t=="wave" and not save:
+                    stmt=stmt.replace("@factory(@owner)", "@factory(@owner,k)")
+                stmt=stmt.replace("@capture",galaxy("WaveCapture") if t=="wave" else "")
+                stmt=stmt.replace("@verify",galaxy("WaveVerify") if t=="wave" else "")
+                stmt=stmt.replace("@field",v).replace("@factory",factory)
+                stmt=stmt.replace("@owner",("@global@" if owner in conflicts else "")+owner)
+            elif path in scripts.literal_handles:
+                if save:
+                    stmt = galaxy("LiteralHandleSave").strip().replace("@field",v)
+                    checks.extend([lines[-1],galaxy("LiteralHandleCheck").rstrip()])
+                else:
+                    stmt = galaxy("LiteralHandleLoad").strip().replace("@field",v).replace("@factory",scripts.literal_handles[path])
+            elif path in scripts.static_refs:
+                from .compiler.static_refs import checkpoint_ref
+                stmt=checkpoint_ref(t,v,scripts.static_refs[path],save,checks,lines[-1])
+            elif path in click_ids:
                 if action == "Save":
                     stmt = f"UMS_SaveInt(k,{v});"
                 elif action == "Prepare":
@@ -549,6 +707,10 @@ def generate(
                     stmt+=f"{v}={target}; }}"
                 else:
                     stmt=""
+            elif shape(path) in scripts.external_widgets:
+                stmt=f'UMSL47_ExternalWidget(k,{v},{str(t=="Control").lower()},{str(save).lower()});'
+            elif path in observed:
+                stmt=f"UMSL47_Widget(k,{v},{str(t=='Control').lower()},{str(save).lower()});"
             elif path in isolated:
                 stmt=f"UMSL_Widget(k,{v},{isolated[path]},{str(t=='Control').lower()},{str(save).lower()});"
             elif path in grids:
@@ -563,19 +725,25 @@ def generate(
                             f'else if ({v}>0) {{ DialogControlDestroy({v}); {v}=c_invalidDialogControlId; }}'
                         )
                     if path in frames:
-                        kind, layout = frames[path]
+                        choices = []
+                        for indices, kind, layout in frames[path]:
+                            condition = " && ".join(f"i{j}=={value}" for j, value in enumerate(indices) if value!="*")
+                            hookup = f"{v}=UMSX_DialogControlHookupStandard({kind},{layout});"
+                            choices.append(f"if ({condition}) {{ {hookup} }}" if condition else hookup)
+                            report.append(f"LayoutBinding\t{kind}\t{path}\t{condition} {layout}")
                         stmt = (
-                            f'if ({v}<=0 && UMS_LoadBool(k+"Live")) {{ {v}=UMSX_DialogControlHookupStandard({kind},{layout}); }} '
-                            + stmt
+                            f'if (UMS_LoadBool(k+"Live")) {{ if ({v}<=0) {{ {" ".join(choices)} }} {stmt} }} '
+                            f'else {{ {v}=c_invalidDialogControlId; }}'
                         )
-                        report.append(f"LayoutBinding\t{kind}\t{path}\t{layout}")
                 elif t == "timer":
                     stmt = f"UMSX_Timer(k,{v},false);"
                 elif t == "Dialog" and path in builders:
                     index = "i0" if "[i0]" in path else ""
                     stmt = f'if (UMS_LoadBool(k+"Live") && {v}<=0) {{ UMSX_UI{key}({index}); }}'
                 elif t == "TimerWindow" and windows.get(shape(path)):
-                    stmt = f'if (UMS_LoadBool(k+"Live") && {v}<=0) {{ {windows[shape(path)]} }}'
+                    stmt = (f'if (UMS_LoadBool(k+"Live") && {v}>0 && UMS_LoadInt(k+"WindowBorder")==0 '
+                            f'&& UMSX_WindowBorder({v})!=0) {{ TimerWindowDestroy({v}); {v}=0; }} '
+                            f'if (UMS_LoadBool(k+"Live") && {v}<=0) {{ {windows[shape(path)]} }}')
                 else:
                     stmt = ""
                 if t in ("Dialog", "TimerWindow"):
@@ -591,6 +759,13 @@ def generate(
                 stmt = f'UMS_SaveBool(k+"Live",{v}>0);'
             elif t in UI:
                 stmt = f"if ({v}>0) {{ UMS_Register{t}(k,{v}); }}"
+            elif t=="trigger" and path in managed_triggers:
+                if action=="Restore":
+                    stmt=f"{v}=UMS_GetTrigger(k);"
+                    if path in reconnect:
+                        stmt=f'if ({v}!=UMS_GetTrigger(k)) {{ {stmt} UMSR47_ConnectTimer({v},"{reconnect[path]}"); }}'
+                else:
+                    stmt=f'if ({v}!=null) {{ UMS_RegisterTrigger(k,{v}); UMSX_OwnTrigger(k,{v},"{managed_triggers[path]}"); }}'
             elif t == "trigger":
                 stmt = f"if ({v}!=null) {{ UMS_RegisterTrigger(k,{v}); }}"
             elif t == "Cutscene":
@@ -624,6 +799,14 @@ def generate(
                             if "c_timerWindowColorBackground" in style and "c_timerWindowImageBackground" not in style:
                                 layers.insert(0, f"TimerWindowSetImageType({v},c_timerWindowImageBackground,c_triggerImageTypeNineSlice);")
                     stmt = f'if ({v}>0 && UMS_LoadBool(k+"Live")) {{ {skin} UMS_WindowState(k,{v},false); {" ".join(layers)} }}'
+            elif expanded and t=="actor" and shape(path) in visual_paths:
+                stmt=f"UMSV47_Save(k,{v});" if save else f"{v}=UMSV47_Load(k);"
+            elif expanded and t=="sound":
+                stmt=f"UMS_SaveInt(k,UMSX_SoundSlot({v}));" if save else f"{v}=UMSX_ReplayedSound(UMS_LoadInt(k));"
+            elif t=="bitmask":
+                stmt=f"UMSA47_SaveMask(k,{v});" if save else f"{v}=UMSA47_LoadMask(k);"
+            elif t in bindings:
+                stmt = f"UMS47_{t}Save(k,{v});" if save else f"{v}=UMS47_{t}Load(k,{v});"
             elif path in absent:
                 stmt = f'if ({v}!=null) {{ DataTableSetString(true,"UMS.Block","Unknown vision handle {path}"); return; }}'
             elif t in LIVE:
@@ -687,6 +870,11 @@ def generate(
                 # distinct and must survive the round trip as an explicit bit.
                 present = (f"{v}==null || UnitGroupCount({v},c_unitCountAll)>0"
                            if t == "unitgroup" else f"{v}!={default}")
+                # Every run starts with an explicit RGBA sample, including
+                # all-zero/transparent colors. Never infer an engine default.
+                if t=="color":
+                    present = "p%30==0 || " + " || ".join(
+                        f"ColorGetComponent({v},{j})!=ColorGetComponent({default},{j})" for j in range(4))
                 bit = "(1<<(p%30))"
                 if save:
                     lines += [pad + f"if ({present}) {{", "    " + key_line,
@@ -696,6 +884,8 @@ def generate(
                     lines += [pad + f"if (p%30==0) {{ mask=UMS_LoadInt({mask_key}); }}",
                               pad + f"if ((mask&{bit})!=0) {{", "    " + key_line,
                               pad + "    scanCost+=31; " + stmt, pad + f"}} else {{ {v}={default}; }}"]
+                if t=="color":
+                    lines.append(pad + f"{default}={v};")
                 # Share a yield budget across arrays, including their short tails.
                 # Charge more for actual bank I/O than for an empty slot.
                 lines += [pad + "p+=1; scanCost+=1;",
@@ -729,6 +919,7 @@ def generate(
             [
                 "// Reject changed fields before the world is touched or a backup is chosen.",
                 "bool UMS_AutoCheckFields(bool testConds,bool runActions) {",
+                *(["    string k;"] + [f"    int i{i};" for i in range(max((len(a) for _,t,a in rows if t in bindings),default=0))] if checks else []),
                 *([f'    if (runActions && UMS_LoadString("MapRevision42")!="" && UMS_LoadString("MapRevision42")!="{revision}") {{',
                    '        DataTableSetString(true,"UMS.Block","Different map revision"); return false;',
                    '    }'] if revision else []),
@@ -736,6 +927,7 @@ def generate(
                 '        DataTableSetString(true,"UMS.Block","Incompatible map field layout");',
                 "        return false;",
                 "    }",
+                *(["    if (runActions) {"] + checks + ["    }"] if checks else []),
                 "    return true;",
                 "}",
             ]
@@ -757,12 +949,32 @@ def generate(
                     r"\b" + local[1] + r"\b", " ".join(lines[j + 1 : end])
                 ):
                     lines[j] = ""
-    return "\n".join(lines).replace("@FIELDS", summary), "\n".join(report) + "\n"
+    adapter="\n".join(lines).replace("@FIELDS", summary)
+    from .frontend.recovery_ast import verify_worker
+    if lifecycle is None:
+        verify_worker(adapter)
+    return adapter, "\n".join(report) + "\n"
+
+
+def _window_layout(recipe):
+    create, tail = recipe.split("); ", 1)
+    args = arguments(create[len("TimerWindowCreate("):])
+    if len(args) != 4 or not re.fullmatch(r'StringExternal\("[^"]*"\)',args[1]):
+        return recipe
+    tail=re.sub(r"\s*TimerWindowShowBorder\(TimerWindowLastCreated\(\),\s*(?:true|false)\);","",tail)
+    return args[0], args[2], args[3], tail
 
 
 def window_templates(code):
     """Extract timer-window builders whose arguments are stable across map restarts."""
     table = {}
+    origins = {}
+    if "TimerWindowCreate" in code and "TimerLastStarted" in code:
+        import json
+        from .frontend.recovery_ast import _worker_parser, _parser_input
+        vm, _ = _worker_parser()
+        pairs = vm.get("umsWindowOrigins")(_parser_input(code))
+        origins = {i:(timer,field) for i,timer,field in json.loads(pairs or "[]")}
     lines = code.splitlines()
     for i, line in enumerate(lines[:-1]):
         if not line.strip().startswith("TimerWindowCreate("):
@@ -773,10 +985,15 @@ def window_templates(code):
         if not field:
             continue
         path = field[1]
+        assignment = lines[i+1].strip()
+        if i in origins and shape(origins[i][1])==shape(path):
+            timer, path = origins[i]
+            line = line.replace("TimerLastStarted()",timer,1)
+            assignment = path+" = TimerWindowLastCreated();"
         args = arguments(line.strip()[18:-2])
         if len(args) != 4 or not re.fullmatch(PATH, args[0]):
             continue
-        body = [line.strip(), lines[i + 1].strip()]
+        body = [line.strip(), assignment]
         for x in lines[i + 2 : i + 16]:
             if x.strip() in ("}", "return true;") or "TimerWindowCreate(" in x:
                 break
@@ -795,7 +1012,15 @@ def window_templates(code):
         ):
             continue
         if shape(path) in table and table[shape(path)] != template:
-            table[shape(path)] = None
+            previous = table[shape(path)]
+            # Multiple localized titles are recoverable from the per-instance
+            # journal. The timer, flags and every style call must still agree.
+            if previous is not None:
+                if _window_layout(previous) != _window_layout(template):
+                    table[shape(path)] = None
+                else:
+                    table[shape(path)] = re.sub(
+                        r"\s*TimerWindowShowBorder\(TimerWindowLastCreated\(\),\s*(?:true|false)\);","",previous)
         else:
             table[shape(path)] = template
     return table

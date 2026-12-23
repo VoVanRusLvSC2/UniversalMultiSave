@@ -1,6 +1,10 @@
 // Scenario flags use separate namespaces. Native trigger counters are read-only.
 int ums_trackCount;
+int ums_trackCursor;
 trigger[1024] ums_tracked;
+// Only the compiler may supply a factory for a non-escaping, eventless global.
+string[1024] ums_factory;
+bool[1024] ums_retired;
 string[1024] ums_trackKeys;
 int[1024] ums_baseRun;
 int[1024] ums_baseEval;
@@ -10,6 +14,7 @@ bool[1024] ums_savedOn;
 int[1024] ums_savedActive;
 int[1024] ums_savedRun;
 int ums_triggerMatches;
+string ums_triggerIssue;
 int ums_triggerSeen;
 int ums_scanIndex;
 int ums_tickIndex;
@@ -129,15 +134,23 @@ int ums_trIndex(string key) {
 void UMS_RegisterTrigger(string key,trigger value) {
     int i;
     if (value==null || !ums_id(key)) { return; }
-    i=ums_trIndex(key);
+    // Generated field passes visit the same keys in declaration order.
+    // Always check the full key. Optional fields and late aliases can reorder it.
+    if (ums_trackCursor>=ums_trackCount) { ums_trackCursor=0; }
+    i=ums_trackCursor;
+    if (i>=ums_trackCount || ums_trackKeys[i]!=key) { i=ums_trIndex(key); }
+    ums_trackCursor=i+1;
     if (i<0) {
         if (ums_trackCount>=1024) { ums_fail("Trigger limit reached"); return; }
         i=ums_trackCount;
         ums_trackCount+=1;
+        ums_trackCursor=ums_trackCount;
     }
     else if (ums_tracked[i]==value) { return; }
     ums_trackKeys[i]=key;
     ums_tracked[i]=value;
+    ums_factory[i]="";
+    ums_retired[i]=false;
     ums_baseRun[i]=0;
     ums_baseEval[i]=0;
     ums_seenRun[i]=TriggerGetExecCount(value);
@@ -186,12 +199,53 @@ void ums_triggerIO(bool save) {
     string k;
     string s;
     int n;
+    int retiredRow;
     if (save) { ums_put("trN",ums_num(ums_trackCount)); }
-    else { ums_triggerMatches=0; ums_triggerSeen=ums_int("trN"); }
+    else { ums_triggerMatches=0; ums_triggerSeen=ums_int("trN"); ums_triggerIssue=""; }
     while (i<ums_trackCount) {
+        retiredRow=0;
         t=ums_tracked[i];
         k="tr_"+ums_trackKeys[i];
-        if (save) {
+        if (ums_factory[i]!="" && ums_factory[i]!=null) {
+            if (TriggerGetFunction(t)==null || TriggerGetFunction(t)=="") { ums_retired[i]=true; }
+            if (!ums_retired[i] && TriggerGetFunction(t)!=ums_factory[i]) {
+                ums_triggerIssue="Unexpected trigger factory "+ums_trackKeys[i];
+                if (save) { ums_fail(ums_triggerIssue); }
+                return;
+            }
+            if (save && ums_retired[i]) {
+                ums_put(k,"D "+ums_factory[i]);
+                if (!ums_backup) {
+                    ums_savedOn[i]=false;
+                    ums_savedRun[i]=0;
+                    ums_savedActive[i]=0;
+                }
+                retiredRow=1;
+            }
+            if (!save && UMSX_BankKeyExists(ums_src,ums_sec,k)) {
+                s=ums_get(k);
+                if (s=="D "+ums_factory[i]) {
+                    if (!ums_retired[i]) { TriggerDestroy(t); }
+                    ums_retired[i]=true;
+                    ums_baseRun[i]=0;
+                    ums_baseEval[i]=0;
+                    ums_seenRun[i]=0;
+                    ums_savedOn[i]=false;
+                    ums_savedRun[i]=0;
+                    ums_savedActive[i]=0;
+                    ums_lastRun[i]=0;
+                    ums_triggerMatches+=1;
+                    retiredRow=1;
+                }
+                else if (ums_retired[i] && StringWord(s,6)==ums_factory[i]) {
+                    t=TriggerCreate(ums_factory[i]);
+                    if (t==null) { ums_triggerIssue="Cannot recreate trigger "+ums_trackKeys[i]; return; }
+                    ums_tracked[i]=t;
+                    ums_retired[i]=false;
+                }
+            }
+        }
+        if (save && retiredRow==0) {
             n=TriggerGetExecCount(t)+ums_baseRun[i];
             ums_put(k,ums_bit(TriggerIsEnabled(t))+" "+ums_num(n)+" "+ums_num(TriggerGetEvalCount(t)+ums_baseEval[i])+" "+ums_num(TriggerActiveCount(t))+" "+ums_num(ums_lastRun[i])+" "+TriggerGetFunction(t));
             if (!ums_backup) {
@@ -200,10 +254,14 @@ void ums_triggerIO(bool save) {
                 ums_savedActive[i]=TriggerActiveCount(t);
             }
         }
-        else {
+        else if (retiredRow==0) {
             s="";
             if (UMSX_BankKeyExists(ums_src,ums_sec,k)) { s=ums_get(k); }
-            if (s!="" && StringWord(s,6)==TriggerGetFunction(t)) {
+            if (s!="" && StringWord(s,6)==TriggerGetFunction(t) && StringWord(s,6)!="") {
+                if (s!=ums_bit(ums_i(s,1)==1)+" "+ums_num(ums_i(s,2))+" "+ums_num(ums_i(s,3))+" "+ums_num(ums_i(s,4))+" "+ums_num(ums_i(s,5))+" "+StringWord(s,6) || ums_i(s,4)<0) {
+                    ums_triggerIssue="Invalid trigger record "+ums_trackKeys[i];
+                    return;
+                }
                 ums_savedOn[i]=ums_i(s,1)==1;
                 ums_savedRun[i]=ums_i(s,2);
                 ums_savedActive[i]=ums_i(s,4);
@@ -213,13 +271,28 @@ void ums_triggerIO(bool save) {
                 ums_baseEval[i]=ums_i(s,3)-TriggerGetEvalCount(t);
                 if (TriggerActiveCount(t)>0 || ums_savedActive[i]>0) { ums_conflicts+=1; }
                 TriggerEnable(t,ums_savedOn[i]);
-                if (TriggerIsEnabled(t)==ums_savedOn[i]) { ums_triggerMatches+=1; }
+                if (TriggerIsEnabled(t)!=ums_savedOn[i]) {
+                    ums_triggerIssue="Trigger enabled mismatch "+ums_trackKeys[i];
+                }
+                else if (TriggerGetExecCount(t)+ums_baseRun[i]!=ums_savedRun[i]) {
+                    ums_triggerIssue="Trigger execution count mismatch "+ums_trackKeys[i];
+                }
+                else if (TriggerGetEvalCount(t)+ums_baseEval[i]!=ums_i(s,3)) {
+                    ums_triggerIssue="Trigger evaluation count mismatch "+ums_trackKeys[i];
+                }
+                else { ums_triggerMatches+=1; }
+            }
+            else if (s!="") {
+                ums_triggerIssue="Trigger binding mismatch "+ums_trackKeys[i];
             }
         }
         i+=1;
         if (i%64==0) { Wait(0.0625,c_timeReal); }
     }
-    if (!save && ums_triggerSeen>ums_triggerMatches) { ums_unknown+=ums_triggerSeen-ums_triggerMatches; }
+    if (!save && ums_triggerIssue=="" && (ums_triggerMatches!=ums_triggerSeen || ums_get("trN")!=ums_num(ums_triggerSeen))) {
+        ums_triggerIssue="Trigger records found "+ums_num(ums_triggerMatches)+" / "+ums_num(ums_triggerSeen);
+        if (ums_triggerSeen>ums_triggerMatches) { ums_unknown+=ums_triggerSeen-ums_triggerMatches; }
+    }
 }
 // Sample a small rotating subset of observed changes.
 void ums_sample() {
@@ -231,7 +304,8 @@ void ums_sample() {
     while (i<8 && i<ums_trackCount) {
         j=ums_scanIndex%ums_trackCount;
         ums_scanIndex+=1;
-        n=TriggerGetExecCount(ums_tracked[j]);
+        n=ums_seenRun[j];
+        if (!ums_retired[j]) { n=TriggerGetExecCount(ums_tracked[j]); }
         if (n!=ums_seenRun[j]) {
             ums_seenRun[j]=n;
             ums_lastRun[j]=FixedToInt(UMS_GetMissionTime());

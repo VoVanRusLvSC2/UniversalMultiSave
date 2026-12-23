@@ -1,0 +1,36 @@
+trigger[2048] qa47TickObservers;
+bool qa47CountTick(bool testConds,bool runActions) {
+    return true;
+}
+void qa47Clocks(string section) {
+    int i=0;
+    int n=0;
+    timer t;
+    string key;
+    BankValueSetFromInt(qa47Log,section,"timerCount",libA55E0401_gv_ums_timerCount);
+    BankValueSetFromInt(qa47Log,section,"timerOK",libA55E0401_gv_ums_timerOK);
+    BankValueSetFromInt(qa47Log,section,"reg",libA55E0401_gv_ums_reg);
+    while(i<libA55E0401_gv_ums_reg) {
+        if (libA55E0401_gv_ums_kind[i]=="timer" && StringSub(libA55E0401_gv_ums_keys[i],1,9)=="WaveClock" && libA55E0401_gv_ums_timers[i]!=null) {
+            if (qa47TickObservers[i]==null) {
+                qa47TickObservers[i]=TriggerCreate("qa47CountTick");
+                TriggerAddEventTimer(qa47TickObservers[i],libA55E0401_gv_ums_timers[i]);
+            }
+            BankValueSetFromInt(qa47Log,section,"ticks"+libA55E0401_gv_ums_keys[i],TriggerGetExecCount(qa47TickObservers[i]));
+            BankValueSetFromFixed(qa47Log,section,"period"+libA55E0401_gv_ums_keys[i],libA55E0401_gv_ums_period[i]);
+            n+=1;
+            BankValueSetFromFixed(qa47Log,section,libA55E0401_gv_ums_keys[i],TimerGetRemaining(libA55E0401_gv_ums_timers[i]));
+        }
+        else if (libA55E0401_gv_ums_kind[i]=="timer" && libA55E0401_gv_ums_timers[i]!=null) {
+            key=libA55E0401_gv_ums_keys[i];
+            t=libA55E0401_gv_ums_timers[i];
+            BankValueSetFromFixed(qa47Log,section,"left"+key,TimerGetRemaining(t));
+            BankValueSetFromFixed(qa47Log,section,"duration"+key,UMSX_TimerGetDuration(t));
+            BankValueSetFromFixed(qa47Log,section,"elapsed"+key,UMSX_TimerGetElapsed(t));
+            BankValueSetFromFlag(qa47Log,section,"paused"+key,TimerIsPaused(t));
+        }
+        i+=1;
+    }
+    BankValueSetFromInt(qa47Log,section,"clocks",n);
+}
+

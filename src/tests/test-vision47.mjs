@@ -1,0 +1,66 @@
+// Run emitted Galaxy against engine doubles with fresh handle identities.
+import assert from "node:assert/strict";
+import {execFileSync} from "node:child_process";
+import vm from "node:vm";
+
+const src=execFileSync("python",["-c",[
+    "from ums_scenario.analysis.vision_registry import observe_map",
+    "from ums_scenario.templates import Lifecycle",
+    "from ums_scenario.analysis.globals import ScriptState",
+    "code='revealer[2][4] gv_view;\\nbool gt_Give_Func(bool testConds,bool runActions){VisRevealerCreate(1,RegionFromId(7));return true;}'",
+    "code,workers,owners=observe_map({},'',code,ScriptState(),(7,),Lifecycle())",
+    "assert 'UMSR47_VisRevealerCreate' in code and 'gv_view[][]' in owners",
+    "print(workers)"
+].join("\n")],{encoding:"utf8"}).replaceAll("\r","");
+const bag=new Map(),placed={id:7},live=new Set();
+const ctx={
+    gv_view:[Array(4).fill(null),Array(4).fill(null)],
+    IntToString:String,RegionFromId:i=>i===7?placed:null,RegionEntireMap:()=>({world:true}),
+    Point:(x,y)=>({x,y}),PointGetX:p=>p.x,PointGetY:p=>p.y,
+    RegionRect:(x,y,a,b)=>({lo:{x,y},hi:{x:a,y:b}}),
+    RegionCircle:({x,y},r)=>({lo:{x:x-r,y:y-r},hi:{x:x+r,y:y+r},r}),
+    RegionGetBoundsMin:a=>a.lo,RegionGetBoundsMax:a=>a.hi,
+    UMS_GetMappedPlayer:i=>i===1?2:i,
+    DataTableSetString(_,k,v){ctx[k]=v;},
+    VisRevealerCreate(player,area){const h={player,area,on:true};live.add(h);return h;},
+    VisRevealerEnable(h,on){assert(live.has(h));h.on=on;},
+    VisRevealerDestroy(h){assert(live.delete(h));}
+};
+for(const [type,def] of [["Int",0],["Bool",false],["Point",null]]) {
+    ctx["UMS_Save"+type]=(key,v)=>bag.set(type+key,v);
+    ctx["UMS_Load"+type]=key=>bag.get(type+key)??def;
+}
+for(const [,size,name] of src.matchAll(/^\w+\[(\d+)\] (\w+);/gm)) ctx[name]=Array(+size).fill(null);
+for(const [,name] of src.matchAll(/^(?:int|bool) (umsr47\w+);/gm)) ctx[name]=0;
+for(const [code] of src.matchAll(/^\w+ UMSR47_\w+\([^\n]*\) \{[^]*?^\}/gm)){
+    vm.runInNewContext(code.replace(/^\w+ (\w+)\(([^)]*)\)/,(_,n,p)=>"function "+n+"("+p.replace(/\w+ (\w+)/g,"$1")+")")
+        .replace(/^(\s*)(int|region|point|bool|revealer|string) (\w+)/gm,"$1let $3"),ctx);
+}
+const create=ctx.UMSR47_VisRevealerCreate;
+const a=create(1,placed);
+ctx.gv_view[0][1]=a;
+ctx.gv_view[1][3]=a;
+ctx.UMSR47_VisRevealerEnable(a,false);
+ctx.gv_view[0][2]=create(3,ctx.UMSR47_RegionCircle({x:6,y:9},4));
+create(4,ctx.UMSR47_RegionRect(1,2,7,9));
+ctx.UMSR47_SaveVision();
+assert(!ctx["UMS.Block"]);
+for(let i=0;i<100;i++){
+    ctx.UMSR47_VisRevealerDestroy(ctx.gv_view[0][1]);
+    const future=create(5,ctx.UMSR47_RegionEntireMap());
+    ctx.gv_view[1][0]=future;
+    ctx.UMSR47_LoadVision();
+    assert(!ctx["UMS.Block"]);
+    assert.equal(live.size,3);
+    assert(!live.has(future));
+    assert.equal(ctx.gv_view[1][0],null);
+    const restored=ctx.gv_view[0][1];
+    assert.equal(restored,ctx.gv_view[1][3]);
+    assert.deepEqual(restored,{player:2,area:placed,on:false});
+    assert.equal(ctx.gv_view[0][2].area.r,4);
+    assert.deepEqual([...live].find(h=>h.player===4).area,ctx.RegionRect(1,2,7,9));
+}
+bag.set("IntSightRef0_0i1",4);
+ctx.UMSR47_LoadVision();
+assert.match(ctx["UMS.Block"],/Invalid vision index/);
+console.log("PASS vision x100 with remap, future deletion, slot reuse, disabled aliases, dynamic regions and corrupt index");

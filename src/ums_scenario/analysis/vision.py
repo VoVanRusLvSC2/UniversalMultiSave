@@ -28,7 +28,7 @@ def regions(source):
         else:
             recipes[path] = (player, area)
     result = {}
-    for path, kind, loops in fields(code):
+    for path, kind, loops in fields(source):
         if kind != "revealer" or not recipes.get(path):
             continue
         player, area = recipes[path]
@@ -166,14 +166,30 @@ def presentation_owners(original, transformed, repaint, markers):
                     r"\b" + path + r"\s*=\s*c_invalidPingId\s*;", "", source
                 )
                 uses = re.findall(r"\b" + path + r"(?!\w)", source_mask)
-            if not uses or not set(uses).issubset(slots):
+            covered=set(uses).issubset(slots)
+            if not covered and kind=="Ping" and re.fullmatch(r"gv_\w+\[\]",family):
+                base=family[:-2]
+                size=re.findall(r"\bint\[(\d+)\]\s+"+base+r"\s*;",source)
+                # A dynamic read is covered only when the recipe table is
+                # exhaustive for the actual declared dimension.
+                covered=len(size)==1 and 1<=int(size[0])<=64 and all(
+                    f"{base}[{i}]" in slots for i in range(int(size[0]))
+                )
+            if not uses or not covered:
                 continue
             if kind == "Ping":
                 drops = re.findall(r"PingDestroy\(\s*(" + path + r")\s*\)", source)
-                if any(
-                    final.count(f"PingDestroy({v}); {v}=0;") < drops.count(v)
-                    for v in set(drops)
-                ):
+                # Worker event getters are lowered to captured frame variables.
+                def releases(value):
+                    n=final.count(f"PingDestroy({value}); {value}=0;")
+                    match=re.fullmatch(r"(gv_\w+)\[(.+)\]",value)
+                    if match:
+                        base,cursor=match.groups()
+                        captured=re.sub(r"\b(EventPlayer|EventUnit(?:TargetUnit)?)\(\)",r"uw\1",cursor)
+                        for expr in {cursor,captured}:
+                            n+=final.count(f"UMSR47_Drop_{base}({expr});")
+                    return n
+                if any(releases(v)<drops.count(v) for v in set(drops)):
                     continue
                 result[family] = (
                     "Persistent objective marker factories and tracked destruction"
