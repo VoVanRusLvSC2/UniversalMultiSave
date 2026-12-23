@@ -13686,6 +13686,7 @@ void libA55E0401_gf_GuiContainmentIndex (unitgroup lp_all, unitgroup lp_nested) 
 
 bool libA55E0401_gf_GuiCheckContents (unitgroup lp_nested) {
     // Variable Declarations
+    int lv_expected;
     int lv_i;
     int lv_slot;
     unit lv_u;
@@ -13695,27 +13696,35 @@ bool libA55E0401_gf_GuiCheckContents (unitgroup lp_nested) {
     // Variable Initialization
 
     // Implementation
-    lv_i = UnitGroupCount(lp_nested, c_unitCountAll);
+    lv_expected = UnitGroupCount(lp_nested, c_unitCountAll);
+    lv_i = lv_expected;
     while ((lv_i > 0)) {
         if ((UMSOpRemainder(lv_i, 256) == 0)) {
             Wait(0.0625, c_timeReal);
         }
 
+        if ((((UMSOpRemainder(lv_i, 256) == 0) && (UnitGroupCount(lp_nested, c_unitCountAll) != lv_expected)) == true)) {
+            libA55E0401_gv_ums_error = ("Nested unit changed during indexing #" + libA55E0401_gf_GuiNum(lv_i));
+            return false;
+        }
+
         lv_u = UnitGroupUnit(lp_nested, lv_i);
-        if (((((lv_u != null) && UnitIsValid(lv_u)) && UnitIsAlive(lv_u)) == true)) {
-            lv_slot = libA55E0401_gf_GuiUid(lv_u);
-            if ((((lv_slot <= 0) || ((libA55E0401_gv_ums_parent[lv_slot] <= 0) && (libA55E0401_gv_ums_bag[lv_slot] <= 0))) == true)) {
-                libA55E0401_gv_ums_error = ((("Missing container for " + UnitGetType(lv_u)) + " tag ") + libA55E0401_gf_GuiNum(UnitGetTag(lv_u)));
+        if (((((lv_u == null) || (UnitIsValid(lv_u) == false)) || (UnitIsAlive(lv_u) == false)) == true)) {
+            libA55E0401_gv_ums_error = ("Nested unit changed during indexing #" + libA55E0401_gf_GuiNum(lv_i));
+            return false;
+        }
+
+        lv_slot = libA55E0401_gf_GuiUid(lv_u);
+        if (((((lv_slot <= 0) || (libA55E0401_gf_GuiRef(lv_slot) != lv_u)) || ((libA55E0401_gv_ums_parent[lv_slot] <= 0) && (libA55E0401_gv_ums_bag[lv_slot] <= 0))) == true)) {
+            libA55E0401_gv_ums_error = ((("Missing container for " + UnitGetType(lv_u)) + " tag ") + libA55E0401_gf_GuiNum(UnitGetTag(lv_u)));
+            return false;
+        }
+
+        if ((libA55E0401_gv_ums_parent[lv_slot] > 0)) {
+            lv_carrier = UnitTransport(lv_u);
+            if ((((lv_carrier == null) || (lv_carrier != libA55E0401_gf_GuiRef(libA55E0401_gv_ums_parent[lv_slot]))) == true)) {
+                libA55E0401_gv_ums_error = ((("Changed transport for " + UnitGetType(lv_u)) + " #") + libA55E0401_gf_GuiNum(lv_slot));
                 return false;
-            }
-
-            if ((libA55E0401_gv_ums_parent[lv_slot] > 0)) {
-                lv_carrier = UnitTransport(lv_u);
-                if ((((lv_carrier == null) || (lv_carrier != libA55E0401_gf_GuiRef(libA55E0401_gv_ums_parent[lv_slot]))) == true)) {
-                    libA55E0401_gv_ums_error = ((("Changed transport for " + UnitGetType(lv_u)) + " #") + libA55E0401_gf_GuiNum(lv_slot));
-                    return false;
-                }
-
             }
 
         }
@@ -13737,6 +13746,7 @@ bool libA55E0401_gf_GuiIndex () {
     int lv_parent;
     string lv_motion;
     int lv_launched;
+    int lv_nestedCount;
     int lv_slot;
     string lv_action;
 
@@ -13754,6 +13764,7 @@ bool libA55E0401_gf_GuiIndex () {
     libA55E0401_gv_ums_overflow = false;
     libA55E0401_gv_ums_serial = (libA55E0401_gv_ums_serial + 1);
     libA55E0401_gf_GuiContainmentIndex(lv_all, lv_nested);
+    lv_nestedCount = UnitGroupCount(lv_nested, c_unitCountAll);
     lv_n = UnitGroupCount(lv_all, c_unitCountAll);
     while ((lv_i <= lv_n)) {
         if ((UMSOpRemainder(lv_i, 256) == 0)) {
@@ -13797,6 +13808,11 @@ bool libA55E0401_gf_GuiIndex () {
         libA55E0401_gf_GuiAppendGroup(UnitInventoryGroup(lv_u), 0, lv_i);
         lv_i = (lv_i + 1);
     }
+    if ((UnitGroupCount(lv_nested, c_unitCountAll) != lv_nestedCount)) {
+        libA55E0401_gv_ums_error = "Nested unit changed before membership check";
+        return false;
+    }
+
     if ((((libA55E0401_gv_ums_overflow == false) && (libA55E0401_gf_GuiCheckContents(lv_nested) == false)) == true)) {
         return false;
     }

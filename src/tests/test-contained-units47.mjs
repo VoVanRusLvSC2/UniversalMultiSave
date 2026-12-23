@@ -132,3 +132,38 @@ assert(!ctx.ums_indexMatches(3));
 ctx.ums_ref=originalRef;
 ctx.ums_unindex();
 console.log("PASS stale unit after indexing yield and equal-tag item substitution rejected");
+
+// The second container read may occur after a real-time yield. A removed
+// child can still occupy a slot in the discovery group.
+const inventory=ctx.UnitInventoryGroup;
+for(let turn=0;turn<100;turn++){
+    let reads=0;
+    ctx.UnitInventoryGroup=u=>{
+        if(u===bag && ++reads===2){
+            item.dead=true;
+            return [];
+        }
+        return inventory(u);
+    };
+    assert(!index(ship),"disappeared inventory item accepted");
+    assert.match(ctx.ums_error,/Nested unit changed/);
+    ctx.ums_unindex();
+    item.dead=false;
+    ctx.UnitInventoryGroup=inventory;
+    assert(index(ship));
+    const nested=[item];
+    assert(ctx.ums_checkContents(nested));
+    assert(!ctx.ums_checkContents([{id:item.id}]),"reused tag accepted");
+    const discover=ctx.ums_containmentIndex;
+    let discovered;
+    ctx.ums_containmentIndex=(all,g)=>{discover(all,g);discovered=g;};
+    ctx.Wait=()=>discovered?.pop();
+    assert(!index(ship,...batch.slice(0,255)));
+    assert.match(ctx.ums_error,/before membership check/);
+    ctx.ums_containmentIndex=discover;
+    const large=Array(256).fill(item);
+    ctx.Wait=()=>large.shift();
+    assert(!ctx.ums_checkContents(large),"shrinking discovery group accepted");
+    ctx.Wait=()=>{};
+}
+console.log("PASS removed, replaced and disappearing nested members across index yields x100");

@@ -311,25 +311,32 @@ void ums_containmentIndex(unitgroup all,unitgroup nested) {
 // Check every reachable member, including invisible children. An incomplete
 // record must never replace a good bank or be used as an emergency backup.
 bool ums_checkContents(unitgroup nested) {
-    int i=UnitGroupCount(nested,c_unitCountAll);
+    int expected=UnitGroupCount(nested,c_unitCountAll);
+    int i=expected;
     int slot;
     unit u;
     unit carrier;
     while (i>0) {
         if (i%256==0) { Wait(0.0625,c_timeReal); }
+        if (i%256==0 && UnitGroupCount(nested,c_unitCountAll)!=expected) {
+            ums_error="Nested unit changed during indexing #"+ums_num(i);
+            return false;
+        }
         u=UnitGroupUnit(nested,i);
-        if (u!=null && UnitIsValid(u) && UnitIsAlive(u)) {
-            slot=ums_uid(u);
-            if (slot<=0 || (ums_parent[slot]<=0 && ums_bag[slot]<=0)) {
-                ums_error="Missing container for "+UnitGetType(u)+" tag "+ums_num(UnitGetTag(u));
+        if (u==null || !UnitIsValid(u) || !UnitIsAlive(u)) {
+            ums_error="Nested unit changed during indexing #"+ums_num(i);
+            return false;
+        }
+        slot=ums_uid(u);
+        if (slot<=0 || ums_ref(slot)!=u || (ums_parent[slot]<=0 && ums_bag[slot]<=0)) {
+            ums_error="Missing container for "+UnitGetType(u)+" tag "+ums_num(UnitGetTag(u));
+            return false;
+        }
+        if (ums_parent[slot]>0) {
+            carrier=UnitTransport(u);
+            if (carrier==null || carrier!=ums_ref(ums_parent[slot])) {
+                ums_error="Changed transport for "+UnitGetType(u)+" #"+ums_num(slot);
                 return false;
-            }
-            if (ums_parent[slot]>0) {
-                carrier=UnitTransport(u);
-                if (carrier==null || carrier!=ums_ref(ums_parent[slot])) {
-                    ums_error="Changed transport for "+UnitGetType(u)+" #"+ums_num(slot);
-                    return false;
-                }
             }
         }
         i-=1;
@@ -349,12 +356,14 @@ bool ums_index() {
     int parent;
     string motion;
     int launched=0;
+    int nestedCount;
     int slot;
     string action;
     ums_size=0;
     ums_overflow=false;
     ums_serial+=1;
     ums_containmentIndex(all,nested);
+    nestedCount=UnitGroupCount(nested,c_unitCountAll);
     n=UnitGroupCount(all,c_unitCountAll);
     while (i<=n) {
         if (i%256==0) { Wait(0.0625,c_timeReal); }
@@ -381,6 +390,10 @@ bool ums_index() {
         if (UnitTestState(u,c_unitStateIsTransport)) { ums_appendGroup(UnitCargoGroup(u),i,0); }
         ums_appendGroup(UnitInventoryGroup(u),0,i);
         i+=1;
+    }
+    if (UnitGroupCount(nested,c_unitCountAll)!=nestedCount) {
+        ums_error="Nested unit changed before membership check";
+        return false;
     }
     if (!ums_overflow && !ums_checkContents(nested)) { return false; }
     // A magazine unit must never be spawned as an independent world unit.
