@@ -37,3 +37,22 @@ void InitMap(){Last(); Alpha();}
 ordered,_ = rewind_handlers(pair,"void Save(){UMS_RegisterTrigger(k,gt_A);UMS_RegisterTrigger(j,gt_Z);}",Lifecycle())
 assert ordered.index("TriggerAddEventUnitDied(gt_Z")<ordered.index("TriggerAddEventUnitDied(gt_A")
 print("PASS replacement listeners preserve startup invocation order across functions")
+
+import quickjs
+vm=quickjs.Context()
+vm.eval("""
+let gt_A=1,gt_Z=2,generation=0,events=[];
+function TriggerActiveCount(t){return 0;}
+function UMS_Placed(id){return generation ? generation+'_'+id : null;}
+function UnitRefFromUnit(u){if(!u)throw Error('Missing unit');return u;}
+function TriggerAddEventUnitDied(t,u){events.push(t);}
+"""+ordered.split('void Save()')[0].replace('void ','function ').replace('unit ','let '))
+vm.eval("""
+for(let i=1;i<=100;i++){
+    generation=i;UMSR_Rebind();UMSR_Rebind();
+    generation=0;UMSR_Rebind();
+    generation=i;UMSR_Rebind();
+}
+""")
+assert vm.eval("events.length===200 && events.every((x,i)=>x===(i%2===0?2:1))")
+print("PASS generated listener replay x100 follows replacements without duplicate registrations")

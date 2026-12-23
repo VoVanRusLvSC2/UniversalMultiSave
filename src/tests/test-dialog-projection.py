@@ -88,3 +88,11 @@ assert vm.eval("gv_item=0;save();gv_item=6;load();deleted===1 && gv_item===0")
 assert vm.eval("gv_item=7;parent=8;load();gv_item===7 && deleted===1")
 assert vm.eval("save();let prior=restored;load(); error.includes('parent mismatch') && prior===restored")
 print("PASS generated child bank roundtrip x100 with absent, recreated, foreign and legacy handles")
+
+yielding=src.replace(";\n",";\nWait(0.0,c_timeGame);\n").replace("int gv_item;\nWait(0.0,c_timeGame);","int gv_item;")
+a,b=dialog_projection(yielding)
+assert "gv_item" in b and "Wait(" not in a["gv_panel"] and "Reward" not in a["gv_panel"]
+assert not dialog_projection(yielding.replace("Wait(0.0","Wait(1.0"))[0]
+assert not dialog_projection(yielding.replace("Wait(0.0","Wait(Duration()"))[0]
+assert not dialog_projection("void Wait(fixed n,int mode){Reward();}"+yielding)[0]
+print("PASS zero-tick UI projection does not copy waits or bridge dynamic delays")

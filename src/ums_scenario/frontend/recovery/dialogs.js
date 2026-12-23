@@ -39,7 +39,17 @@ function umsDialogBuilders(source, withChildren=false) {
     if (withChildren) for (const fn of functions) if (text(fn.body).includes("TriggerAddEventDialogControl") ||
         text(fn.body).includes("=")) inspect(fn.body);
     function visit(fn) {
-        const block=fn.body.statements, locals=new Set(fn.parameters.map(p=>text(p.name)));
+        const original=fn.body.statements, locals=new Set(fn.parameters.map(p=>text(p.name)));
+        for (const n of original) if (tag(n)==="VariableDeclaration") locals.add(text(n.name));
+        // A zero tick belongs to the running handler. It must remain in the
+        // worker. A constructor for already-bound handles cannot yield during
+        // Prepare or advance the restored handler a second time.
+        const block=original.filter(n=>{
+            const e=expr(n);
+            return !(call(e)==="Wait" && !shadow.has("Wait") && !locals.has("Wait") &&
+                e.arguments.length===2 && tag(e.arguments[0])==="NumericLiteral" &&
+                Number(text(e.arguments[0]))===0 && text(e.arguments[1])==="c_timeGame");
+        });
         const declarations=new Set(), values=new Map(), initialized=new Set();
         const prefix=[], handles=new Set(), edits=[], aliases=new Set();
         let owner="", fresh=false, counter="";
@@ -162,7 +172,6 @@ function umsDialogBuilders(source, withChildren=false) {
             counter="";
             return true;
         }
-        for (const n of block) if (tag(n)==="VariableDeclaration") locals.add(text(n.name));
         // A second factory, even inside a branch, makes replay ambiguous.
         function find(n) {
             if (binary(n)==="=" && ["DialogLastCreated","DialogCreate"].includes(call(n.right))) {
@@ -226,11 +235,16 @@ function umsDialogBuilders(source, withChildren=false) {
                 stop++;
             }
             if (valid) {
-                let body=source.slice(n.pos,block[stop-1].end);
-                for (const x of [...new Set(edits)].reverse()) {
-                    if (x.pos<n.pos || x.end>block[stop-1].end) continue;
-                    body=body.slice(0,x.pos-n.pos)+(tag(x)==="ExpressionStatement" ? "" : "UMSX_Fade")+body.slice(x.end-n.pos);
-                }
+                const changes=[...new Set(edits)].sort((a,b)=>b.pos-a.pos);
+                const body=block.slice(i,stop).map(stmt=>{
+                    let value=source.slice(stmt.pos,stmt.end);
+                    for (const x of changes) {
+                        if (x.pos<stmt.pos || x.end>stmt.end) continue;
+                        const replacement=tag(x)==="ExpressionStatement" ? "" : "UMSX_Fade";
+                        value=value.slice(0,x.pos-stmt.pos)+replacement+value.slice(x.end-stmt.pos);
+                    }
+                    return value.trim();
+                }).join("\n    ");
                 // A child can disappear independently of the parent. Only
                 // clone scalar, single-writer constructors whose arguments
                 // are independent of the original handler's stack.
