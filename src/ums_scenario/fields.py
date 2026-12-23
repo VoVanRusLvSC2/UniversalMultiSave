@@ -886,7 +886,9 @@ def generate(
                 if path in private:
                     stmt += f' if ({v}<=0) {{ UMS_SaveInt(k+"Life",1); }} else {{ UMS_SaveInt(k+"Life",2); }}'
             elif t in UI:
-                stmt = f"if ({v}>0) {{ UMS_Register{t}(k,{v}); }}"
+                # Detach cleared slots once. Registering every empty index would
+                # fill the runtime registry on sparse dialog/control arrays.
+                stmt = galaxy("RefreshUI").strip().replace("@kind",t).replace("@field",v).replace("\n","\n"+pad)
             elif path in fixed_triggers and action in ("Save","Restore"):
                 error="UMS.Block" if save else "UMS.VerifyError"
                 stmt=(galaxy("CheckPermanentTrigger").strip().replace("@error",error)

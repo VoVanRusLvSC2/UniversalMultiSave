@@ -1,0 +1,8 @@
+if (@field>0) {
+    UMS_Register@kind(k,@field);
+    if (!DataTableValueExists(true,"UMS.bound47."+k)) { DataTableSetBool(true,"UMS.bound47."+k,true); }
+}
+else if (DataTableValueExists(true,"UMS.bound47."+k)) {
+    UMS_Register@kind(k,0);
+    DataTableValueRemove(true,"UMS.bound47."+k);
+}
