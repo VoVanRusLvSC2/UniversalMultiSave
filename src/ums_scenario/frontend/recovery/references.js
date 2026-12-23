@@ -731,3 +731,71 @@ function umsImportedTriggers(source,requested) {
     }
     return JSON.stringify(Object.fromEntries([...bindings].filter(([key,callback])=>declared.has(key) && !invalid.has(key) && !exposed.has(callback))));
 }
+
+// Direct objective results belong to a slot only when the handle never
+// escapes. Recreating an aliased handle would leave another slot stale.
+function umsOwnedObjectives(source) {
+    const file=umsAnalysisFile("objectives.galaxy",source);
+    if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return "[]";
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const spell=n=>source.slice(n.pos,n.end).trim();
+    const local=new Set(), candidates=new Map(), unsafe=new Set(), created=new Set();
+    for (const n of file.statements) {
+        if (tag(n)==="FunctionDeclaration" && n.body) local.add(spell(n.name));
+        if (tag(n)!=="VariableDeclaration" || n.initializer) continue;
+        let t=n.type, dims=0;
+        while (tag(t)==="ArrayType") {dims++; t=t.elementType;}
+        if (spell(t)==="int") candidates.set(spell(n.name),dims);
+    }
+    function stableIndex(slot) {
+        const work=[slot];
+        while (work.length) {
+            const n=work.pop();
+            if (tag(n)==="ElementAccessExpression") work.push(n.expression,n.argumentExpression);
+            else if (tag(n)==="BinaryExpression" && ["+","-","*"].includes(spell(n.operatorToken))) work.push(n.left,n.right);
+            else if (!["NumericLiteral","Identifier"].includes(tag(n))) return false;
+        }
+        return true;
+    }
+    const arity=new Map([["ObjectiveCreate",4],["ObjectiveCreateForPlayers",5]]);
+    const methods=new Set(["ObjectiveSetName","ObjectiveSetDescription","ObjectiveSetState",
+        "ObjectiveSetPriority","ObjectiveSetPrimary","ObjectiveSetPlayerGroup","ObjectiveShow",
+        "ObjectiveGetName","ObjectiveGetDescription","ObjectiveGetState","ObjectiveGetPriority",
+        "ObjectiveGetPrimary","ObjectiveGetPlayerGroup","ObjectiveVisible"]);
+    const stack=[file];
+    while (stack.length) {
+        const node=stack.pop();
+        sdk_utils.forEachChild(node,c=>{stack.push(c);});
+        if (tag(node)==="CallExpression" && ["ObjectiveLastCreated","ObjectiveDestroy","ObjectiveDestroyAll"]
+                .includes(spell(node.expression))) return "[]";
+        if (tag(node)!=="Identifier" || !candidates.has(spell(node))) continue;
+        const key=spell(node);
+        let cur=node, p=node.parent, depth=0;
+        if (tag(p)==="VariableDeclaration" && p.name===node && p.parent===file) continue;
+        while (tag(p)==="ElementAccessExpression" && p.expression===cur) {
+            depth++; cur=p; p=p.parent;
+        }
+        if (depth!==candidates.get(key)) {unsafe.add(key);continue;}
+        if (tag(p)==="CallExpression" && p.arguments[0]===cur && methods.has(spell(p.expression))
+                && !local.has(spell(p.expression))) continue;
+        if (tag(p)==="BinaryExpression") {
+            if (["==","!="].includes(spell(p.operatorToken)) && spell(p.left===cur?p.right:p.left)==="0") continue;
+            const rhs=p.right;
+            if (p.left===cur && spell(p.operatorToken)==="=" && tag(p.parent)==="ExpressionStatement" &&
+                tag(rhs)==="CallExpression" && arity.get(spell(rhs.expression))===rhs.arguments.length &&
+                !local.has(spell(rhs.expression))) {
+                const block=p.parent.parent, guard=block?.parent;
+                if (tag(block)==="Block" && block.statements[0]===p.parent &&
+                    tag(guard)==="IfStatement" && guard.thenStatement===block &&
+                    tag(guard.expression)==="BinaryExpression" && spell(guard.expression.operatorToken)==="==" &&
+                    spell(guard.expression.right)==="0" && spell(guard.expression.left)===spell(cur) &&
+                    stableIndex(cur)) {
+                    created.add(key);
+                    continue;
+                }
+            }
+        }
+        unsafe.add(key);
+    }
+    return JSON.stringify([...created].filter(key=>!unsafe.has(key)).map(key=>key+"[]".repeat(candidates.get(key))));
+}

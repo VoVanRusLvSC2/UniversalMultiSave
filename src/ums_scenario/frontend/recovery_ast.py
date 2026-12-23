@@ -285,3 +285,10 @@ def permanent_triggers(source, clock_keys=(), region_ids=(), point_ids=(), regio
         _parser_input(source), json.dumps(sorted(clock_keys)), _constant_events(),
         json.dumps({"RegionFromId":region_ids, "PointFromId":point_ids, "RegionFromName":region_names})
     ))
+
+
+def owned_objectives(source):
+    if "ObjectiveCreate" not in source:
+        return set()
+    vm, _ = _worker_parser()
+    return set(json.loads(vm.get("umsOwnedObjectives")(_parser_input(source))))

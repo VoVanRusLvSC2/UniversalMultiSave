@@ -131,6 +131,9 @@ def generate(
             r"(?m)^\s*(" + PATH + r")\s*=\s*ObjectiveLastCreated\(\);", code
         )
     }
+    if expanded:
+        from .frontend.recovery_ast import owned_objectives
+        goals.update(owned_objectives(source))
     destroyed_all = set(
         re.findall(r"\b(TimerWindow|Ping|Objective)DestroyAll\s*\(", code)
     )
