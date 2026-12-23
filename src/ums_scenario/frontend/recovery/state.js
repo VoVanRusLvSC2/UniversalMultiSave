@@ -841,7 +841,7 @@ function umsProfileOrigin(text,base) {
 
 // A transient image can outlive the native "last created" registers on
 // resume. Capture the selected variant, never re-evaluate the condition.
-function umsTransientPanel(text) {
+function umsTransientPanel(text, beforeInstrumentation=false) {
     const file=umsAnalysisFile("panel.galaxy",text);
     if(file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return null;
     const tag=n=>n && sdk_utils.getKindName(n.kind);
@@ -861,7 +861,7 @@ function umsTransientPanel(text) {
     if(i<0 || !safe(group[i])) return null;
     const init=[spell(group[i++])], bind=group[i]?.expression;
     if(tag(bind)!=="BinaryExpression" || spell(bind.operatorToken)!=="=" ||
-       spell(bind.right)!=="UMSL47_DialogLastCreated()" || !/^gv_\w+(?:\.\w+)*$/.test(spell(bind.left))) return null;
+       spell(bind.right)!==(beforeInstrumentation?"DialogLastCreated()":"UMSL47_DialogLastCreated()") || !/^gv_\w+(?:\.\w+)*$/.test(spell(bind.left))) return null;
     const key=spell(bind.left);
     init.push(spell(group[i++]));
     while(["DialogSetVisible","DialogSetImageVisible"].includes(call(group[i]))) {

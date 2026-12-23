@@ -72,6 +72,25 @@ function umsDialogBuilders(source, withChildren=false) {
                 Number(text(e.arguments[0]))===0 && text(e.arguments[1])==="c_timeGame");
         });
         const declarations=new Set(), values=new Map(), initialized=new Set();
+        // The wait compiler rebuilds temporary panels at the recorded
+        // phase, before it resumes companion workers. A second owner here
+        // would invalidate the local IDs and restore later visual phases.
+        const retiredHere=new Set();
+        let suspends=false;
+        if (withChildren) {
+            const pending=[fn.body];
+            while (pending.length) {
+                const node=pending.pop(), action=call(node);
+                if (action==="Wait") suspends=true;
+                if (action==="DialogDestroy" || action==="UMSL47_DialogDestroy")
+                    retiredHere.add(text(node.arguments[0]));
+                sdk_utils.forEachChild(node,child=>{pending.push(child);});
+            }
+        }
+        if (suspends && text(fn.body).includes("libNtve_gf_CreateDialogItemImage")) {
+            const panel=umsTransientPanel(text(fn),true);
+            if (panel) retiredHere.add(JSON.parse(panel)[0]);
+        }
         const prefix=[], handles=new Set(), edits=[], aliases=new Set();
         let owner="", fresh=false, counter="";
         function integer(n) {
@@ -351,6 +370,7 @@ function umsDialogBuilders(source, withChildren=false) {
                 // Includes need generation stamps on every global written by
                 // the projection. Unknown aliases must not receive a new ID.
                 if (withChildren && genericEvents && !direct && !aliases.size &&
+                    !(suspends && retiredHere.has(key)) &&
                     !block.slice(i,stop).some(s=>tag(s)==="ForStatement") &&
                     position.get(block[stop-1])-position.get(block[i])===stop-i-1) {
                     const outputs=[...handles].filter(h=>!locals.has(h));

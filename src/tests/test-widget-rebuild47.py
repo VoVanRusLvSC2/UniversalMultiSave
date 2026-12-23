@@ -376,3 +376,34 @@ for bad in [claimed.replace(uid,"Other"),claimed.replace("false","true"),
             claimed.replace("false","GrantReward()"),claimed.replace("Created()","Created(0)")]:
     assert not parent_recipe(menu.replace(claimed,bad),"gv_d")
 print("PASS suspended image accepts only its own typed generation claim with a zero-argument getter")
+
+# A panel with its own lifetime across a wait is replayed by the phase
+# worker. The generic widget pass must not create it a second time.
+transient=source.replace("GrantReward();","Wait(0.5,c_timeGame); DialogDestroy(gv_d);")
+assert not prepare(transient).scalar_widgets
+print("PASS single owner for wait-spanning panels retired by their own handler")
+
+variant="""
+int gv_panel;
+void Animation(bool show) {
+    DialogCreate(200,200,c_anchorCenter,0,0,true);
+    gv_panel=DialogLastCreated();
+    DialogSetVisible(DialogLastCreated(),PlayerGroupAll(),true);
+    if (show) {
+        libNtve_gf_CreateDialogItemImage(DialogLastCreated(),30,15,c_anchorTopLeft,0,0,StringToText(""),"a.dds",c_triggerImageTypeNormal,false,Color(100,100,100),c_triggerBlendModeNormal);
+    }
+    Wait(0.25,c_timeGame);
+    DialogSetPosition(DialogLastCreated(),c_anchorTop,4,8);
+    Wait(0.5,c_timeGame);
+}
+void Cleanup() { DialogDestroy(gv_panel); }
+"""
+files={"view":variant}
+state=scan_scripts(root,"",files)
+assert "gv_panel" in state.observed_widgets and not state.scalar_widgets
+from ums_scenario.frontend.recovery_ast import _worker_parser
+parser,_=_worker_parser()
+observed=files["view"].split("void Animation",1)[1].split("void Cleanup",1)[0]
+assert parser.get("umsTransientPanel")("void Animation"+observed)
+assert not parser.get("umsTransientPanel")(variant[variant.index("void Animation"):])
+print("PASS image variant remains with its phase worker, unstamped handlers cannot use the runtime proof")
