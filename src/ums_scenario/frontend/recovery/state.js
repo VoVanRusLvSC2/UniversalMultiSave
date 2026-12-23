@@ -148,6 +148,7 @@ function umsWidgets(file,text) {
         }
         return "?";
     }
+    const unsafeScalar=new Set();
     function observe(n,id,c) {
         const block=n.parent?.parent, list=block?.statements;
         if (tag(block)!=="Block" || !list) return false;
@@ -217,6 +218,7 @@ function umsWidgets(file,text) {
         if ((tag(p)==="VariableDeclaration" || tag(p)==="ParameterDeclaration") && p.name===n) {
             if (p.parent!==file) shadows.add(spell(n));
             if (p.initializer && !/^(?:0|c_invalidDialog(?:Control)?Id)$/.test(spell(p.initializer))) {
+                unsafeScalar.add(spell(n));
                 escaped.add(spell(n));
                 otherEscapes.add(spell(n));
             }
@@ -258,6 +260,12 @@ function umsWidgets(file,text) {
         if (tag(p)==="CallExpression" && p.arguments[0]===n && call(p)==="PortraitGetTriggerControl") continue;
         if (tag(p)==="CallExpression" && p.arguments[0]===n &&
             /^(?:Dialog(?:Control)?(?:Is|Set|Get|Fade|Show|Hide|ControlCreate|Destroy$)|libNtve_gf_(?:SetDialogItem|GetDialogItem|CreateDialogItem))/.test(call(p))) continue;
+        // Non-adjacent LastCreated writes can be valid registrations even
+        // though they are not array recipes. Track true aliases separately.
+        if (!(tag(p)==="BinaryExpression" && p.left===n &&
+                tag(p.operatorToken)==="EqualsToken" &&
+                ["DialogLastCreated","DialogControlLastCreated"].includes(call(p.right))))
+            unsafeScalar.add(id);
         if (!(tag(p)==="BinaryExpression" && p.left===n &&
                 tag(p.operatorToken)==="EqualsToken" && call(p.right)==="DialogLastCreated"))
             otherEscapes.add(id);
@@ -282,7 +290,7 @@ function umsWidgets(file,text) {
     const recipes=candidates.filter(([key,owner,args])=>!args.some(arg=>shadowedConstants.has(arg)) && writers.get(key) && !escaped.has(key)
         && !shadows.has(key.split(/[.\[]/)[0])
         && ![...written,...escaped].some(parent=>key.startsWith(parent+".") || key.startsWith(parent+"[")));
-    return {recipes,dormant,vacant,widgetRetirements,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all};
+    return {unsafeScalar:[...unsafeScalar,...shadows],recipes,dormant,vacant,widgetRetirements,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all};
 }
 
 // Extract complete statements only. Argument expressions can contain nested

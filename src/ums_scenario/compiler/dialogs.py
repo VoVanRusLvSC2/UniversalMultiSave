@@ -26,3 +26,19 @@ def retirement(lines, report, private, children, include_names):
         eligible.add(parent)
         report.append(f"DialogLifetime\tDialog\t{parent}\tPrivate constructor, {len(members)} children, explicit absence")
     return eligible
+
+
+def observed_families(recipes, observed, report):
+    """Emit the parent first, and bind children only inside this family."""
+    compiled = {}
+    for owner, (parent, body, members) in recipes.items():
+        if parent or owner not in observed or not observed.issuperset(members):
+            continue
+        compiled[owner] = ("",body)
+        for child in members:
+            if child in recipes and recipes[child][0]==owner:
+                compiled[child] = (owner,recipes[child][1])
+    for name, (parent, _) in compiled.items():
+        kind = "Control" if parent else "Dialog"
+        report.append(f"ScalarWidgetFactory\t{kind}\t{name}\tGeneration-checked UI projection from an editable include.")
+    return compiled

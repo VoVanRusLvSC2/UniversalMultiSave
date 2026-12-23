@@ -130,6 +130,7 @@ let table=new Map(),bank=new Map(),releases=0;
 const Color=()=>1,StringToText=String,IntToString=String;
 const c_anchorCenter=4,c_anchorTopLeft=0,c_triggerImageTypeNormal=1,c_triggerBlendModeNormal=0;
 function DataTableValueExists(_,k){return table.has(k)}
+function DataTableValueRemove(_,k){table.delete(k)}
 function DataTableGetInt(_,k){return table.get(k)||0}
 function DataTableGetBool(_,k){return !!table.get(k)}
 function DataTableSetInt(_,k,v){table.set(k,v)}
@@ -195,3 +196,92 @@ for broken in (hud.replace("IntToString(p)","IntToString(q)"),hud+hud,
         continue
     raise AssertionError("Unverified slot claim")
 print("PASS packed ownership requires exactly one field-matched claim with the same array index")
+
+# Repeat with delayed scalar assignments in a script-only map.
+source="""
+int gv_d;
+int gv_c;
+void F() {
+ DialogCreate(65,30,c_anchorCenter,0,0,true);
+ DialogSetImageVisible(DialogLastCreated(),false);
+ gv_d=DialogLastCreated();
+ DialogControlCreate(DialogLastCreated(),c_triggerControlTypeLabel);
+ DialogControlSetVisible(DialogControlLastCreated(),PlayerGroupAll(),true);
+ gv_c=DialogControlLastCreated();
+ GrantReward();
+}
+void Drop(){ DialogDestroy(gv_d); }
+"""
+files={"hud":source}
+state=scan_scripts(root,"",files)
+code,report=generate("",[],[],expanded=True,scripts=state)
+
+assert set(state.scalar_widgets)=={"gv_d","gv_c"}
+assert report.count("ScalarWidgetFactory\t")==2 and "GrantReward" not in code
+assert not index(code)["errors"] and not index(files["hud"])["errors"]
+for rejected in (source.replace("gv_d=","Wait(1,c_timeGame);gv_d="),
+                 source.replace("gv_d=","GrantReward();gv_d="),
+                 source.replace("gv_d=","Alias=DialogLastCreated();gv_d="),
+                 source.replace("GrantReward();","other=DialogLastCreated();"),
+                 source.replace("GrantReward();","gv_c=Other();")):
+    assert not prepare(rejected).scalar_widgets, rejected
+assert not prepare(source,"void Unsafe(){Leak(gv_d);}").scalar_widgets
+assert not prepare(source+"void Unsafe(){Leak(gv_c);}").scalar_widgets
+assert not prepare(source+"void Unsafe(){int copy; copy=gv_d;}").scalar_widgets
+vm.eval("""
+let gv_d=0,gv_c=0;
+grants=0;engine.clear();pictures.clear();table.clear();bank.clear();
+const c_triggerControlTypeLabel=4,PlayerGroupAll=()=>1;
+function DialogControlCreate(parent){return libNtve_gf_CreateDialogItemImage(parent)}
+function DialogSetImageVisible(parent){if(!engine.has(parent))throw Error("bad parent")}
+function DialogControlSetVisible(child){if(!pictures.has(child))throw Error("bad child")}
+""")
+install(files["hud"][files["hud"].index("void F()"):])
+install(code[code.index("void UMSX_Scalar"):code.index("void UMS_AutoRefresh")])
+install(code[code.index("void UMS_AutoSave"):code.index("void UMS_AutoRestore")])
+part=code[code.index("void UMS_AutoPrepareFields"):]
+ts=list(tokens(part))
+install(part[:ts[pairs(ts)[4]].end])
+for i in range(100):
+    vm.eval("""
+    UMS_AutoSave(); F(); UMS_AutoPrepareFields();
+    if(engine.size || pictures.size)throw Error("future window");
+    F(); UMS_AutoSave(); Drop();
+    seq=gv_d-1;
+    table.set("UMS.ui.retired."+(seq+3),true);
+    DialogCreate(); UMSL47_DialogLastCreated();
+    DialogControlCreate(lastBox); UMSL47_DialogControlLastCreated();
+    UMS_AutoPrepareFields(); UMS_AutoPrepareFields();
+    if(engine.size!==2||pictures.size!==2||pictures.get(gv_c)!==gv_d)throw Error("wrong generation");
+    UMSL47_DialogControlDestroy(gv_c); UMS_AutoPrepareFields();
+    if(pictures.size!==2||pictures.get(gv_c)!==gv_d)throw Error("lost child");
+    Drop(); UMSL47_DialogDestroy([...engine][0]);
+    """)
+assert vm.eval("errors.length===0 && grants===200")
+print("PASS observed scalar window and child x100 with recycled IDs and no repeated rewards")
+
+# LastCreated deliberately retains the previous successful value on failure.
+vm.eval("""
+F(); UMS_AutoSave(); Drop();
+let goodCreate=DialogCreate, goodControl=DialogControlCreate;
+let foreign=DialogCreate();
+UMSL47_DialogLastCreated();
+DialogCreate=()=>0;
+UMS_AutoPrepareFields();
+if(!errors.length || engine.size!==1 || !engine.has(foreign) || gv_d===foreign)
+    throw Error("failed creation captured stale LastCreated");
+DialogCreate=goodCreate;errors=[];
+UMS_AutoPrepareFields();
+if(errors.length || pictures.get(gv_c)!==gv_d)throw Error("retry failed");
+UMSL47_DialogControlDestroy(gv_c);
+let sibling=DialogControlCreate(foreign);UMSL47_DialogControlLastCreated();
+DialogControlCreate=()=>0;
+UMS_AutoPrepareFields();
+if(!errors.length || gv_c===sibling || pictures.get(sibling)!==foreign)
+    throw Error("stale child claimed");
+DialogControlCreate=goodControl;errors=[];
+UMS_AutoPrepareFields();
+if(errors.length || pictures.get(gv_c)!==gv_d || pictures.get(sibling)!==foreign)
+    throw Error("child retry failed");
+""")
+print("PASS refused stale LastCreated after failed window or child creation, successful retry")

@@ -47,11 +47,11 @@ def observe_widgets(exported, files, state):
     sites = {}
     by_path = {}
     for field,kind,pos in facts["registrations"]:
-        if (field in state.guarded_widgets and kind!="Dialog") or "?" in field or field in facts["invalidWrites"]:
+        if "?" in field or field in facts["invalidWrites"]:
             continue
         by_path.setdefault(field,set()).add(kind)
     for field,kind,pos in facts["registrations"]:
-        if by_path.get(field) != {kind}:
+        if by_path.get(field) != {kind} or (field in state.guarded_widgets and kind!="Dialog"):
             continue
         state.observed_widgets[field] = kind
         sites[pos] = "DialogControlLastCreated" if kind=="Control" else "DialogLastCreated"
@@ -85,8 +85,26 @@ def observe_widgets(exported, files, state):
         key = binding_key(field.replace("[]","[i0]"),kind)
         target = field.replace("[]",f"[{slot}]")
         suffixes[end] = f' UMSL47_Claim("{key}_"+IntToString({slot}),{str(kind=="Control").lower()},{target});'
+    from .scalar_widgets import scalar_families, stamp_edits
+    other_sources = [exported, *(text for key,text in files.items() if key!=path)]
+    tree = index(source)
+    if not any("TriggerAddEventDialogControl" in text for text in other_sources):
+        available = {name:next(iter(kinds)) for name,kinds in by_path.items() if len(kinds)==1}
+        families = scalar_families(source, tree, available, other_sources)
+        for owner, (parent, body, members) in families.items():
+            if parent or any(state.guarded_widgets.get(m,owner)!=owner for m in members):
+                continue
+            for name in (owner,*members):
+                state.observed_widgets[name] = available[name]
+                state.guarded_widgets.pop(name, None)
+                if name in families:
+                    state.scalar_widgets[name] = families[name]
+        for field,kind,pos in facts["registrations"]:
+            if field in state.observed_widgets and field not in state.guarded_widgets:
+                sites[pos] = "DialogControlLastCreated" if kind=="Control" else "DialogLastCreated"
+    claims = stamp_edits(tree, state.scalar_widgets)
     sites.update(calls)
-    for pos,_,_,fn,_ in index(source)["calls"]:
+    for pos,_,_,fn,_ in tree["calls"]:
         if fn in {"DialogControlCreateInPanel","DialogControlCreateInPanelFromTemplate"}:
             sites[pos]=fn
     for i in sorted(factories | sites.keys() | suffixes.keys(), reverse=True):
@@ -103,9 +121,13 @@ def observe_widgets(exported, files, state):
         fn=sites[i]
         if not source.startswith(fn,i):
             raise ValueError("Mismatched UI registration span")
-        source=source[:i]+"UMSL47_"+source[i:]
+        if i in claims:
+            end, prefix = claims[i]
+            source=source[:i]+prefix+"UMSL47_"+source[i:end]+")"+source[end:]
+        else:
+            source=source[:i]+"UMSL47_"+source[i:]
     # Once the whole source is observed, use the same parent generation for
     # every control. A creation with no registered parent must stay unknown.
     # The script may be included before the mod. This part uses natives only.
-    stamps = galaxy("WidgetSlot") if suffixes else ""
+    stamps = galaxy("WidgetSlot") if suffixes or claims else ""
     files[path]=galaxy("WidgetIdentity")+"\n"+stamps+"\n"+source

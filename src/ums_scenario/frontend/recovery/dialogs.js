@@ -24,7 +24,7 @@ function umsDialogBuilders(source, withChildren=false) {
             "BlendMode","Checked"].map(s=>"libNtve_gf_SetDialogItem"+s)]);
     const reads=new Set(["Color","ColorWithAlpha","StringExternal","StringToText","IntToText",
         "PlayerGroupAll","PlayerGroupActive","PlayerGroupSingle","PlayerGroupCount","DialogGetWidth","DialogGetHeight"]);
-    const recipes=new Map(), seen=new Set(), ambiguous=new Set();
+    const recipes=new Map(), seen=new Set(), ambiguous=new Set(), registered=new Map();
     const children=new Map(), writes=new Map(), closures=new Map(), bindings=new Set();
     const refs=new Map();
     let destructive=false;
@@ -348,6 +348,14 @@ function umsDialogBuilders(source, withChildren=false) {
                         if (closed) closures.set(key,members);
                     }
                 }
+                // Includes need generation stamps on every global written by
+                // the projection. Unknown aliases must not receive a new ID.
+                if (withChildren && genericEvents && !direct && !aliases.size &&
+                    !block.slice(i,stop).some(s=>tag(s)==="ForStatement") &&
+                    position.get(block[stop-1])-position.get(block[i])===stop-i-1) {
+                    const outputs=[...handles].filter(h=>!locals.has(h));
+                    if (outputs.every(h=>!h.includes("["))) registered.set(key,outputs);
+                }
                 recipes.set(key,"\n    "+prefix.concat(body.trim()).join("\n    "));
             }
             values.clear(); initialized.clear();
@@ -400,7 +408,7 @@ function umsDialogBuilders(source, withChildren=false) {
         if (!recipes.has(key) || !refs.get(key)?.every(n=>privateUse(n,false)) ||
             members.some(id=>children.get(id)?.[0]!==key || !refs.get(id)?.every(n=>privateUse(n,true)))) closures.delete(key);
     }
-    return JSON.stringify({dialogs,children:Object.fromEntries(children),privateDialogs:Object.fromEntries(closures)});
+    return JSON.stringify({dialogs,children:Object.fromEntries(children),privateDialogs:Object.fromEntries(closures),registered:Object.fromEntries(registered)});
 }
 
 // Only native constructors with immutable arguments may run again in the

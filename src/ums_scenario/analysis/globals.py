@@ -112,6 +112,7 @@ class ScriptState:
     dormant_widgets: dict = field(default_factory=dict)
     observed_widgets: dict = field(default_factory=dict)
     widget_recipes: dict = field(default_factory=dict)
+    scalar_widgets: dict = field(default_factory=dict)
     private_shapes: dict = field(default_factory=dict)
     identities: dict = field(default_factory=dict)
     region_ids: tuple = ()

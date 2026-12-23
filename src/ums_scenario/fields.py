@@ -122,6 +122,8 @@ def generate(
     } if expanded else set()
     track_boards = expanded and bool(boards or re.search(r"\bBoardCreate\s*\(", code))
     hints.update(scripts.hints)
+    for key in scripts.scalar_widgets:
+        hints[key] = scripts.observed_widgets[key]
     hints.update(scripts.external_widgets)
     # A positive id may still name a destroyed object. Never probe such ids.
     destroyed = {
@@ -510,6 +512,12 @@ def generate(
             continue
         rebuild[path]=(owners[parent][0] if parent else "",args)
         report.append(f"WidgetFactory\t{t}\t{path}\tAST creation and generation-checked retirement of owned slots.")
+    scalar = {}
+    if expanded and scripts.scalar_widgets:
+        from .compiler.dialogs import observed_families
+        scalar = observed_families(scripts.scalar_widgets, observed, report)
+        if scalar:
+            signature=(signature,"registered-scalar47",sorted(scalar.items()))
     if rebuild:
         signature=(signature,"widget-slot47",sorted(rebuild.items()))
     if derived:
@@ -582,7 +590,10 @@ def generate(
                     and name not in image_recipes}
         controls_to_bind = {path for path, kind, loops in rows if kind=="Control" and not loops}
         children = {name: pair for name, pair in children.items() if name in controls_to_bind}
-        if children or image_recipes or rebuild:
+        for name, (parent, body) in scalar.items():
+            ident = binding_key(name, "Control" if parent else "Dialog")
+            lines.append(f"void UMSX_Scalar{ident}() {{\n{body}\n}}")
+        if children or image_recipes or rebuild or scalar:
             lines.append(galaxy("ForgetControl"))
         from .compiler.dialogs import retirement
         private = retirement(lines, report, private, children, scripts.include_names)
@@ -793,11 +804,11 @@ def generate(
                 stmt=f'UMSL47_ExternalWidget(k,{v},{str(t=="Control").lower()},{str(save).lower()});'
             elif path in observed:
                 stmt=f"UMSL47_Widget(k,{v},{str(t=='Control').lower()},{str(save).lower()});"
-                if path in rebuild:
+                if path in rebuild or path in scalar:
                     control=str(t=="Control").lower()
                     release=f"UMSL47_DialogDestroy({v});"
-                    parent,args = rebuild[path]
-                    params = ",".join(args)
+                    parent,args = scalar[path] if path in scalar else rebuild[path]
+                    params = "" if path in scalar else ",".join(args)
                     live = f"UMSL47_DialogLive({v})"
                     verified = live
                     create = f"{v}=DialogCreate({params}); if ({v}>0) {{ {v}=UMSL47_Claim(k,false,UMSL47_DialogLastCreated()); }}"
@@ -810,6 +821,13 @@ def generate(
                                 f"{v}=libNtve_gf_CreateDialogItemImage({parent},{params}); "
                                 f"if ({v}>0) {{ {v}=UMSL47_Claim(k,true,UMSL47_DialogControlLastCreated()); }} }}")
                         release=f"UMSL47_ForgetControl({v}); UMSL47_DialogControlDestroy({v});"
+                    if path in scalar:
+                        create = f"UMSX_Scalar{key}();"
+                        if parent:
+                            owner_key = binding_key(scalar[path][0], "Dialog")
+                            guard = f'UMSL47_Owns("{owner_key}",false,{parent}) && UMSL47_DialogLive({parent})'
+                            verified = guard+" && "+verified
+                            create = f"if ({guard}) {{ {create} }}"
                     stmt=(galaxy("CaptureWidget" if save else "RebuildWidget")
                           .replace("@live",live).replace("@verified",verified)
                           .replace("@field",v).replace("@control",control).replace("@release",release)

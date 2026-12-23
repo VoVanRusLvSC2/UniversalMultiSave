@@ -6,6 +6,10 @@ int UMSL47_Claim(string key,bool control,int id) {
     string tag=IntToString(id);
     int owner=id;
     if (id<=0) { return id; }
+    // Only a freshly observed constructor may clear an earlier tombstone.
+    if (!control && DataTableValueExists(true,"UMS.ui.retired."+tag)) {
+        DataTableValueRemove(true,"UMS.ui.retired."+tag);
+    }
     if (control) {
         owner=UMSL47_Epoch("UMS47.C."+tag);
         DataTableSetInt(true,slot+".c",UMSL47_Epoch("UMS47.G."+tag));
