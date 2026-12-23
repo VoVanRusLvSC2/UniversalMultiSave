@@ -160,6 +160,7 @@ def generate(
     grids=set()
     isolated={}
     bindings={}
+    geometries={}
     checks=[]
     dormant={}
     observed=set()
@@ -329,6 +330,12 @@ def generate(
             report.append(f"Partial\tControl\t{path}\tPlacement, size, flags and recorded properties on live library controls")
             rows.append((path,t,loops))
             continue
+        if expanded and t=="region" and shape(path) in scripts.private_shapes:
+            form=scripts.private_shapes[shape(path)]
+            geometries[path]=form
+            report.append(f"Supported\tregion\t{path}\tPrivate {form} bounds, null and readback. AST geometry-only use.")
+            rows.append((path,t,loops))
+            continue
         if expanded and t=="region" and scripts.region_ids:
             bindings[t]=scripts.region_ids
             report.append(f"Partial\tregion\t{path}\tPlaced ID, null and offset. Dynamic geometry requires a surviving region")
@@ -495,6 +502,8 @@ def generate(
         signature=(signature,"widget-slot47",sorted(rebuild.items()))
     if derived:
         signature=(signature,"unit-derived47",sorted(derived.items()))
+    if geometries:
+        signature=(signature,"private-shapes47",sorted(geometries.items()))
     if scripts.literal_handles:
         signature=(signature,"literal-handles47",sorted(scripts.literal_handles.items()))
     if scripts.static_refs:
@@ -530,6 +539,9 @@ def generate(
         from .compiler.regions import field_regions
         lines.extend(field_regions(keys) if kind=="region" else definition(kind,keys)
                      for kind,keys in bindings.items())
+    if geometries:
+        lines.append(galaxy("WaitShapes").replace("UMSW_","UMSF47_").replace("wait geometry","field geometry"))
+        lines.append(galaxy("PrivateRegion"))
     if any(t=="bitmask" for _,t,_ in rows):
         lines.append(galaxy("MaskValue").replace("@prefix","UMSA47_"))
     if isolated or observed or scripts.external_widgets:
@@ -673,7 +685,7 @@ def generate(
                 and t not in TYPES
                 and not (expanded and t=="sound")
                 and not (visuals and t=="actor" and shape(path) in visual_paths)
-                and t not in bindings
+                and path not in geometries and t not in bindings
                 and path not in absent
                 and t not in LIVE
                 and t not in {"Objective", "playergroup", "timer", "text", "bitmask"}
@@ -703,11 +715,14 @@ def generate(
                 key_line = lines[-1]
                 lines.append(pad + f'if ({v}!={sentinel}) {{ DataTableSetString(true,"UMS.Block","Unexpected library widget {path}"); return; }}')
                 checks.extend([key_line,f'        if (UMS_LoadInt(k)!={sentinel} || {v}!={sentinel}) {{ DataTableSetString(true,"UMS.Block","Unexpected library widget {path}"); return false; }}'])
-            if save and t in bindings and path not in scripts.static_refs:
+            if save and (t in bindings or path in geometries) and path not in scripts.static_refs:
                 for i,size in loops:
                     checks.append(f"        {i}=0; while ({i}<{size}) {{")
                 args = f"k,{v}" if t == "bank" else "k"
-                checks.extend([lines[-1],f'        if (!UMS47_{t}Valid({args})) {{ DataTableSetString(true,"UMS.Block","Invalid {t} reference "+k); return false; }}'])
+                valid=f"UMS47_{t}Valid({args})"
+                if path in geometries:
+                    valid=f"UMSF47_ValidShape(k,{str(geometries[path]=='RegionCircle').lower()})"
+                checks.extend([lines[-1],f'        if (!{valid}) {{ DataTableSetString(true,"UMS.Block","Invalid {t} reference "+k); return false; }}'])
                 for i,size in reversed(loops):
                     checks.append(f"        {i}+=1; }}")
             if path in derived:
@@ -914,6 +929,9 @@ def generate(
                 stmt=f"UMS_SaveInt(k,UMSX_SoundSlot({v}));" if save else f"{v}=UMSX_ReplayedSound(UMS_LoadInt(k));"
             elif t=="bitmask":
                 stmt=f"UMSA47_SaveMask(k,{v});" if save else f"{v}=UMSA47_LoadMask(k);"
+            elif path in geometries:
+                circle=str(geometries[path]=="RegionCircle").lower()
+                stmt=f"UMSF47_SaveShape(k,{v},{circle});" if save else f"{v}=UMSF47_RebuildShape(k,{circle},{v});"
             elif t in bindings:
                 stmt = f"UMS47_{t}Save(k,{v});" if save else f"{v}=UMS47_{t}Load(k,{v});"
             elif path in absent:
@@ -1031,7 +1049,7 @@ def generate(
             [
                 "// Reject changed fields before the world is touched or a backup is chosen.",
                 "bool UMS_AutoCheckFields(bool testConds,bool runActions) {",
-                *(["    string k;"] + [f"    int i{i};" for i in range(max((len(a) for _,t,a in rows if t in bindings),default=0))] if checks else []),
+                *(["    string k;"] + [f"    int i{i};" for i in range(max((len(a) for path,t,a in rows if t in bindings or path in geometries),default=0))] if checks else []),
                 *([f'    if (runActions && UMS_LoadString("MapRevision42")!="" && UMS_LoadString("MapRevision42")!="{revision}") {{',
                    '        DataTableSetString(true,"UMS.Block","Different map revision"); return false;',
                    '    }'] if revision else []),

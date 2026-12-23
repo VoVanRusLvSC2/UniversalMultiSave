@@ -1656,3 +1656,51 @@ function umsStartupChain(source,entry,parsed) {
     }
     return JSON.stringify([...visited]);
 }
+
+
+// Geometry-only global slots can be reconstructed across matches. Reject
+// whole-record copies, escaping handles, event registrations, mixed shapes,
+// shadowed declarations and any mutation, including writes through aliases.
+function umsGlobalShapes(file,source) {
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const spell=n=>source.slice(n.pos,n.end).trim();
+    const roots=new Set(), unsafe=new Set(), made=new Map(), overrides=new Set();
+    for (const n of file.statements) {
+        if (tag(n)==="FunctionDeclaration") overrides.add(spell(n.name));
+        if (tag(n)==="VariableDeclaration" && !n.initializer) roots.add(spell(n.name));
+    }
+    const todo=[file];
+    while (todo.length) {
+        let n=todo.pop();
+        sdk_utils.forEachChild(n,c=>{todo.push(c);});
+        if (tag(n)!=="Identifier" || !roots.has(spell(n))) continue;
+        let key=spell(n),p=n.parent;
+        if (tag(p)==="VariableDeclaration" && p.name===n && p.parent===file) continue;
+        if (tag(p)==="PropertyAccessExpression" && p.name===n) continue;
+        while (p.expression===n && ["PropertyAccessExpression","ElementAccessExpression"].includes(tag(p))) {
+            key+=tag(p)==="ElementAccessExpression"?"[]":"."+spell(p.name);
+            n=p;
+            p=p.parent;
+        }
+        if (tag(p)==="BinaryExpression" && p.left===n && spell(p.operatorToken)==="="
+                && tag(p.parent)==="ExpressionStatement") {
+            if (spell(p.right)==="null") continue;
+            if (tag(p.right)==="CallExpression") {
+                const f=spell(p.right.expression);
+                if (!overrides.has(f) && ((f==="RegionRect" && p.right.arguments.length===4) ||
+                    (f==="RegionCircle" && p.right.arguments.length===2))) {
+                    if (made.has(key) && made.get(key)!==f) unsafe.add(key);
+                    made.set(key,f);
+                    continue;
+                }
+            }
+        }
+        if (umsShapeRead(n,spell,tag)==="" &&
+            !(tag(p)==="CallExpression" && overrides.has(spell(p.expression)))) continue;
+        unsafe.add(key);
+    }
+    return [...made].filter(([key])=>{
+        for (let i=0;i<key.length;i++) if ((key[i]==="." || key[i]==="[") && unsafe.has(key.slice(0,i))) return false;
+        return !unsafe.has(key);
+    });
+}

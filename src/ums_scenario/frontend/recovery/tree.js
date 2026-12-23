@@ -317,6 +317,8 @@ function umsIndex(file,text,full,host) {
                 .map(m=>spell(m.name)));
         result.wholeRecords = [...wholeValues].filter(id=>id.startsWith("gv_") || id.startsWith("lv_"));
         result.state = umsState(file,text);
+        if (text.includes("RegionRect") || text.includes("RegionCircle"))
+            result.privateShapes=umsGlobalShapes(file,text);
         if (text.includes("gv_") || text.includes("Dialog")) result.widgets = umsWidgets(file,text);
     }
     if (full && !errors.length) {

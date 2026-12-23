@@ -1,0 +1,18 @@
+// Region identities are unobservable for these fields. Check reconstructed
+// geometry before exposing it to the scenario, including in emergency loads.
+bool UMSF47_SameXY(point a,point b) {
+    return a!=null && b!=null && PointGetX(a)==PointGetX(b) && PointGetY(a)==PointGetY(b);
+}
+region UMSF47_RebuildShape(string k,bool circle,region current) {
+    region area;
+    if (UMSF47_ValidShape(k,circle)) {
+        if (UMS_LoadInt(k)==1) { return null; }
+        area=UMSF47_LoadShape(k);
+        if (area!=null && UMSF47_SameXY(RegionGetBoundsMin(area),UMS_LoadPoint(k+"L"))
+            && UMSF47_SameXY(RegionGetBoundsMax(area),UMS_LoadPoint(k+"H"))) {
+            return area;
+        }
+    }
+    DataTableSetString(true,"UMS.VerifyError","Region geometry mismatch "+k);
+    return current;
+}

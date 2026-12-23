@@ -112,6 +112,7 @@ class ScriptState:
     dormant_widgets: dict = field(default_factory=dict)
     observed_widgets: dict = field(default_factory=dict)
     widget_recipes: dict = field(default_factory=dict)
+    private_shapes: dict = field(default_factory=dict)
     identities: dict = field(default_factory=dict)
     region_ids: tuple = ()
     region_names: tuple = ()
@@ -181,6 +182,14 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
                 for name, recipe in recipes.items():
                     if name not in other and recipe.partition("(")[0] not in other and not ("Point(" in recipe and "Point" in other):
                         result.literal_handles[name] = recipe
+    for i,src in enumerate(sources):
+        if "RegionRect" not in src and "RegionCircle" not in src:
+            continue
+        from ..frontend.recovery_ast import index
+        for key,kind in index(src).get("privateShapes",()):
+            root_name=key.split(".",1)[0].split("[",1)[0]
+            if all(root_name not in other for j,other in enumerate(sources) if j!=i):
+                result.private_shapes[key]=kind
     if any("DialogDestroy" in s or "DialogControlDestroy" in s for s in sources):
         guard_widgets(exported, files, result)
         from .widget_lifetime import observe_widgets
