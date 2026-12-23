@@ -10,7 +10,7 @@ def _eligible(code):
     tree = index(code)
     if tree["errors"] or any(fn in {"DialogCreate", "DialogControlCreate", "DialogLastCreated",
                                     "DialogControlLastCreated", "Wait", "StringExternal", "StringToText",
-                                    "DialogControlSetPosition", "PlayerGroupAll",
+                                    "DialogControlSetPosition", "PlayerGroupAll", "IntToText",
                                     "Color", "ColorWithAlpha", "libNtve_gf_CreateDialogItemButton",
                                     "libNtve_gf_CreateDialogItemLabel"} for _, _, fn in tree["functions"]):
         return {}, set()
@@ -52,7 +52,7 @@ def pending_ui(tree, code, declarations, data):
             result = vm.get("umsPendingUI")(_parser_input("void Pending(){\n"+first+"\n"+last+"\n}"))
             if not result:
                 continue
-            child, target, refs, ctor, constants, setup = json.loads(result)
+            child, target, refs, ctor, constants, setup, caption = json.loads(result)
             if bool(setup) != (end == i+2):
                 continue
             fields, immutable = _eligible(code)
@@ -68,7 +68,11 @@ def pending_ui(tree, code, declarations, data):
                 continue
             if any(n in declarations for n in names.union(static)):
                 continue
-            nodes[i-1] = "uwHandoffNew="+ctor+";"
+            prefix = ""
+            if caption:
+                prefix = "uwHandoffText="+caption+"; "
+                captured.add("uwHandoffText")
+            nodes[i-1] = prefix+"uwHandoffNew="+ctor+";"
             # Uninterrupted execution keeps the author's original getter.
             # Resumed execution uses the native return value, never a global
             # LastCreated left by another handler or a failed constructor.

@@ -117,3 +117,31 @@ for cut in [1,2]*100:
     assert vm.eval("ui.size===2 && ui.has(gv_panel[3]) && ui.has(gv_buy[3])")
     assert vm.eval("gv_panel[0]===812 && gv_buy[0]===813")
 print("PASS restoring indexed controls on either side of the yield leaves unrelated slots intact")
+
+caption='(StringToText("Cost ") + IntToText(gv_cost[0]))'
+dynamic=source.replace('StringExternal("Name")',caption)
+worker,count,fields=wait_worker("gt_Buy",dynamic,1,code+"int[2] gv_cost;")
+assert worker.count("IntToText(gv_cost[0])")==1
+assert "uwHandoffText=uwDatatext1[uwSlot];" in worker
+assert "uwDatatext1[uwSlot]=uwHandoffText;" in worker
+runtime=frame_io({1:("gt_Buy",worker,count,fields)},[])
+assert "UMS_SaveText(k,uwDatatext1[i]);" in runtime
+assert "uwDatatext1[i]=UMS_LoadText(k);" in runtime
+assert "uwHandoffText" not in wait_worker("gt_Buy",dynamic.replace("gv_cost[0]","Award()"),1,code)[0]
+print("PASS computed label caption evaluated once and persisted as localized frame text")
+
+vm.eval("""
+let gv_cost=[17],uwDatatext1=[],captionSeen;
+function StringToText(s){return s;}
+function IntToText(n){return String(n);}
+function Color(r,g,b){return 1;}
+function libNtve_gf_CreateDialogItemLabel(panel,w,h,a,x,y,label){
+ captionSeen=label;
+ return DialogControlCreate(panel);
+}
+""")
+install(worker.replace("text uwHandoffText","let uwHandoffText"))
+vm.eval("pc=0;active=0;gv_panel=0;gv_buy=0;ui.clear();cut=2;UMSW_Run1();")
+vm.eval("UMSW_DiscardUnbound();gv_cost[0]=99;captionSeen=null;pc=2;cut=0;UMSW_Run1();")
+assert vm.eval('captionSeen==="Cost 17" && ui.has(gv_buy)')
+print("PASS resumed caption uses the price at capture even if the global later changed")

@@ -495,6 +495,9 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=()):
     from .compiler.pending_ui import pending_ui
     handoffs = pending_ui(tree, code, declarations, scalars) if "LastCreated" in actions and "Dialog" in actions else {}
     required = {pc: info[2] for pc, info in handoffs.items()}
+    if any("uwHandoffText" in names for names in required.values()):
+        locals_.append('text uwHandoffText=StringToText("");')
+        data.append(("text","uwHandoffText"))
     for field in scalars:
         if field not in data and any(field[1] in names for names in required.values()):
             data.append(field)

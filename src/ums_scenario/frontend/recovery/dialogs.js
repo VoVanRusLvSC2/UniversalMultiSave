@@ -326,6 +326,20 @@ function umsPendingUI(text) {
         return tag(n)==="CallExpression" && ["StringExternal","StringToText"].includes(spell(n.expression))
             && n.arguments.length===1 && tag(n.arguments[0])==="StringLiteral";
     }
+    // Evaluate a computed caption once on the original path. Never read a
+    // price or counter again on resume, even if its owning global changed.
+    let caption=null;
+    function captionTerm(n) {
+        if (tag(n)==="ParenthesizedExpression") return captionTerm(n.expression);
+        if (tag(n)==="BinaryExpression" && spell(n.operatorToken)==="+")
+            return captionTerm(n.left) && captionTerm(n.right);
+        if (textArgument(n)) return true;
+        if (tag(n)!=="CallExpression" || spell(n.expression)!=="IntToText" || n.arguments.length!==1)
+            return false;
+        const value=n.arguments[0];
+        return tag(value)==="Identifier" || (tag(value)==="ElementAccessExpression" &&
+            tag(value.expression)==="Identifier" && tag(value.argumentExpression)==="NumericLiteral");
+    }
     function colorArgument(n) {
         if (tag(n)!=="CallExpression") return false;
         const name=spell(n.expression);
@@ -334,7 +348,11 @@ function umsPendingUI(text) {
     }
     if (child) {
         if (button || label) {
-            if (args.length!==(button?9:10) || !args.slice(1,6).every(literal) || !textArgument(args[6])) return null;
+            if (args.length!==(button?9:10) || !args.slice(1,6).every(literal)) return null;
+            if (!textArgument(args[6])) {
+                if (!captionTerm(args[6])) return null;
+                caption=args[6];
+            }
             if (button && (!textArgument(args[7]) || tag(args[8])!=="StringLiteral")) return null;
             if (label && (!colorArgument(args[7]) || !["false","true"].includes(spell(args[8])) || !literal(args[9]))) return null;
         } else if (args.length!==2 || !literal(args[1])) return null;
@@ -350,5 +368,7 @@ function umsPendingUI(text) {
             group.arguments.length || !coords.every(literal)) return null;
         setup=text.slice(call.pos,getter.pos)+"uwHandoffNew"+text.slice(getter.end,call.end)+";";
     }
-    return JSON.stringify([child,spell(bind.left),[target,parent].filter(Boolean),spell(ctor),constants,setup]);
+    const recipe=caption ? text.slice(ctor.pos,caption.pos).trimStart()+"uwHandoffText"+
+        text.slice(caption.end,ctor.end) : spell(ctor);
+    return JSON.stringify([child,spell(bind.left),[target,parent].filter(Boolean),recipe,constants,setup,spell(caption)]);
 }
