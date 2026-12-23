@@ -261,13 +261,78 @@ void ums_resumePayloadMove(unit child,string row) {
     }
 }
 
+// Discover containment before assigning any root. A passenger may be absent
+// from the world query while its inventory item is still visible there.
+void ums_discoverContents(unitgroup scan,unitgroup nested,unitgroup members) {
+    if (members==null || UnitGroupCount(members,c_unitCountAll)==0) { return; }
+    UnitGroupAddUnitGroup(nested,members);
+    UnitGroupAddUnitGroup(scan,members);
+}
+
+void ums_containmentIndex(unitgroup all,unitgroup nested) {
+    unitgroup scan=UnitGroupEmpty();
+    int i=1;
+    unit u;
+    unit carrier;
+    UnitGroupAddUnitGroup(scan,all);
+    while (i<=UnitGroupCount(scan,c_unitCountAll)) {
+        if (i%256==0) { Wait(0.0625,c_timeReal); }
+        u=UnitGroupUnit(scan,i);
+        if (u!=null && UnitIsValid(u) && UnitIsAlive(u)) {
+            carrier=UnitGetMagazine(u);
+            if (carrier==null || carrier==u) {
+                if (UnitTestState(u,c_unitStateInsideTransport)) {
+                    carrier=UnitTransport(u);
+                    if (carrier!=null && carrier!=u && UnitIsValid(carrier) && UnitIsAlive(carrier)) {
+                        if (!UnitGroupHasUnit(scan,carrier)) { UnitGroupAdd(scan,carrier); UnitGroupAdd(all,carrier); }
+                    }
+                    UnitGroupAdd(nested,u);
+                }
+                if (UnitTestState(u,c_unitStateIsTransport)) {
+                    ums_discoverContents(scan,nested,UnitCargoGroup(u));
+                }
+                ums_discoverContents(scan,nested,UnitInventoryGroup(u));
+            }
+        }
+        i+=1;
+    }
+}
+
+// Check every reachable member, including invisible children. An incomplete
+// record must never replace a good bank or be used as an emergency backup.
+bool ums_checkContents(unitgroup nested) {
+    int i=UnitGroupCount(nested,c_unitCountAll);
+    int slot;
+    unit u;
+    unit carrier;
+    while (i>0) {
+        if (i%256==0) { Wait(0.0625,c_timeReal); }
+        u=UnitGroupUnit(nested,i);
+        if (u!=null && UnitIsValid(u) && UnitIsAlive(u)) {
+            slot=ums_uid(u);
+            if (slot<=0 || (ums_parent[slot]<=0 && ums_bag[slot]<=0)) {
+                ums_error="Missing container for "+UnitGetType(u)+" tag "+ums_num(UnitGetTag(u));
+                return false;
+            }
+            if (ums_parent[slot]>0) {
+                carrier=UnitTransport(u);
+                if (carrier==null || carrier!=ums_ref(ums_parent[slot])) {
+                    ums_error="Changed transport for "+UnitGetType(u)+" #"+ums_num(slot);
+                    return false;
+                }
+            }
+        }
+        i-=1;
+    }
+    return true;
+}
+
 // Build the reference table before serializing units.
-void ums_index() {
+bool ums_index() {
     unitgroup all=ums_world();
     int n=UnitGroupCount(all,c_unitCountAll);
     int i=1;
     unit u;
-    unitgroup items;
     unitgroup nested=UnitGroupEmpty();
     unitgroup attached=UnitGroupEmpty();
     unit carrier;
@@ -279,14 +344,8 @@ void ums_index() {
     ums_size=0;
     ums_overflow=false;
     ums_serial+=1;
-    while (i<=n) {
-        if (i%256==0) { Wait(0.0625,c_timeReal); }
-        u=UnitGroupUnit(all,i);
-        items=UnitInventoryGroup(u);
-        if (items!=null) { UnitGroupAddUnitGroup(nested,items); }
-        i+=1;
-    }
-    i=1;
+    ums_containmentIndex(all,nested);
+    n=UnitGroupCount(all,c_unitCountAll);
     while (i<=n) {
         if (i%256==0) { Wait(0.0625,c_timeReal); }
         u=UnitGroupUnit(all,i);
@@ -305,6 +364,7 @@ void ums_index() {
         ums_appendGroup(UnitInventoryGroup(u),0,i);
         i+=1;
     }
+    if (!ums_overflow && !ums_checkContents(nested)) { return false; }
     // A magazine unit must never be spawned as an independent world unit.
     // Save its live identity only for the same-session survivor pass.
     i=UnitGroupCount(attached,c_unitCountAll);
@@ -334,6 +394,7 @@ void ums_index() {
         i-=1;
     }
     if (launched>0) { ums_put("magFlights",ums_num(launched)); }
+    return true;
 }
 // Release temporary snapshot indices.
 void ums_unindex() {

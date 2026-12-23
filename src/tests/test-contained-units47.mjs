@@ -1,0 +1,41 @@
+// Exercise the real Galaxy traversal using ordered, unique engine group doubles.
+import fs from "node:fs";
+import assert from "node:assert/strict";
+import vm from "node:vm";
+
+const world=fs.readFileSync("mod/World.galaxy","utf8");
+const ctx={ums_size:0,ums_serial:0,ums_objects:[],ums_parent:[],ums_bag:[],ums_overflow:false,
+    ums_error:"",ums_num:String, c_unitStateInsideTransport:"inside",c_unitStateIsTransport:"transport",
+    c_timeReal:1,c_unitCountAll:0,Wait(){},ums_world:()=>ctx.all.slice(),
+    UnitGroupEmpty:()=>[],UnitGroupCount:g=>g.length,UnitGroupUnit:(g,i)=>g[i-1],
+    UnitGroupHasUnit:(g,u)=>g.includes(u),UnitGroupAdd(g,u){if(!g.includes(u))g.push(u);},
+    UnitGroupAddUnitGroup(g,x){for(const u of x)ctx.UnitGroupAdd(g,u);},
+    UnitIsValid:u=>!!u,UnitIsAlive:u=>!u.dead,UnitTransport:u=>u.carrier,
+    UnitGetMagazine:()=>null,UnitInventoryGroup:u=>u.items,UnitCargoGroup:u=>u.passengers,
+    UnitTestState:(u,k)=>!!u[k],UnitGetType:u=>u.id,UnitGetTag:u=>u.id,
+    DataTableSetInt:(_,k,i)=>ctx.table.set(k,i),
+    ums_uid:u=>ctx.table.get("UMS"+ctx.ums_serial+"_"+u.id)||0,ums_ref:i=>ctx.ums_objects[i]};
+for(const name of ["ums_append","ums_appendGroup","ums_discoverContents","ums_containmentIndex","ums_checkContents","ums_index"]){
+    const src=world.match(new RegExp("^(void|bool) "+name+"\\([^]*?^\\}","m"))[0]
+        .replace(/^(void|bool) /,"function ").replace(/\b(unitgroup|unit|int|string) (?=\w+[,)]|\w+, )/g,"")
+        .replace(/^(\s*)(unitgroup|unit|int|string) /gm,"$1let ");
+    vm.runInNewContext(src,ctx);
+}
+function index(...all){ctx.all=all;ctx.table=new Map();ctx.ums_error="";return ctx.ums_index();}
+const bag={id:"bag"},item={id:"item"},ship={id:"ship",transport:true};
+const passenger={id:"pilot",inside:true,carrier:ship,items:[bag]};
+ship.passengers=[passenger];bag.items=[item];
+for(let i=0;i<100;i++){
+    assert(index(...(i%2?[item,ship]:[item,bag,passenger])));
+    assert.equal(ctx.ums_size,4);
+    assert.deepEqual(ctx.ums_objects.slice(1,5),[ship,passenger,bag,item]);
+    assert.deepEqual(ctx.ums_parent.slice(1,5),[0,1,0,0]);
+    assert.deepEqual(ctx.ums_bag.slice(1,5),[0,0,2,3]);
+}
+ship.passengers=[];
+assert(!index(passenger,ship));assert.match(ctx.ums_error,/Missing container/);
+ship.passengers=[passenger];passenger.carrier=null;
+assert(!index(ship));assert.match(ctx.ums_error,/Changed transport/);
+assert(index(...Array.from({length:9000},(_,i)=>({id:i}))));
+assert.equal(ctx.ums_size,9000);
+console.log("PASS hidden passenger inventories and nested containers x100, orphan rejection, 9000 roots");

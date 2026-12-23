@@ -423,7 +423,7 @@ bool ums_capture(int stage,string title,string description) {
     ums_put("bounds",ums_pos(RegionGetBoundsMin(RegionPlayableMap()))+" "+ums_pos(RegionGetBoundsMax(RegionPlayableMap())));
     ums_put("users",ums_num(PlayerGroupCount(ums_users)));
     while (i<c_maxPlayers) { ums_dest[i]=i; i+=1; }
-    ums_index();
+    if (!ums_index()) { ums_unindex(); return false; }
     if (!ums_overflow) { ums_captureFlights(); }
     if (ums_overflow) {
         ums_error="Object or missile limit exceeded";
