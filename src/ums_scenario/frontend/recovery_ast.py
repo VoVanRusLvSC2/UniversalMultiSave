@@ -29,7 +29,7 @@ def _bundle():
         code = re.sub("^export ", "", code, flags=re.M)
         chunks.append("const sdk_" + name + "=(()=>{\n" + code + "\nreturn {" + ",".join(names) + "};})();")
     return "\n".join(chunks) + "\n".join(
-        (SDK / f"{name}.js").read_text(encoding="utf-8") for name in ("flow","binding","analysis_file","references","state","tree"))
+        (SDK / f"{name}.js").read_text(encoding="utf-8") for name in ("flow","binding","analysis_file","references","state","tree","dialogs"))
 
 
 def _vm(full=False):

@@ -1040,46 +1040,11 @@ def window_templates(code):
 
 
 def dialog_templates(code):
-    """Extract plain GUI construction blocks. Reject callbacks, waits and mission side effects."""
-    builders = {}
-    for m in re.finditer(
-        r"^bool gt_\w+_Func\s*\([^;]*?\)\s*\{(.*?)^\}", code, re.MULTILINE | re.DOTALL
-    ):
-        prefix, _, actions = m[1].partition("// Actions")
-        match = re.search(
-            r"(?m)^    DialogCreate\(.*?\);\s+("
-            + PATH
-            + r")\s*=\s*DialogLastCreated\(\);",
-            actions,
-        )
-        if not match or "[" in match[1]:
-            continue
-        prefix = prefix.split("// Conditions")[0]
-        if re.search(r"=\s*\w+\s*\(", clean(prefix)):
-            continue
-        block = []
-        for line in actions[match.start() :].splitlines():
-            text = line.strip()
-            if not text:
-                continue
-            if re.match(
-                r"(?:Dialog(?:Control)?(?:Create|Set|Fade)|libNtve_gf_(?:Create|Set)DialogItem|for\s*\(|\}|(?:lv_|auto)\w+\s*[+-]?=)",
-                text,
-            ) or re.fullmatch(
-                PATH + r"\s*=\s*Dialog(?:Control)?LastCreated\(\);", text
-            ):
-                block.append(line)
-            else:
-                break
-        recipe = "\n".join(block)
-        if recipe.count("{") != recipe.count("}") or recipe.count("DialogCreate(") != 1:
-            continue
-        if re.search(
-            r"\b(?:gf_|Event|Trigger|Random|UnitCreate|PlayerModify)\w*\(",
-            clean(recipe),
-        ):
-            continue
-        builders[match[1]] = prefix + recipe.replace(
-            "DialogControlFadeTransparency(", "UMSX_Fade("
-        )
-    return builders
+    """Project only owned UI operations from Recovery statement trees."""
+    if "DialogCreate" not in code:
+        return {}
+    import json
+    from .frontend.recovery_ast import _parser_input, _worker_parser
+
+    vm, _ = _worker_parser()
+    return json.loads(vm.get("umsDialogBuilders")(_parser_input(code)))
