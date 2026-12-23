@@ -82,7 +82,9 @@ def region_runtime(ids):
 
 def field_regions(ids):
     shared = _region_keys(ids).replace("@checkDynamic", "").replace("UMSW_", "UMSF47_").replace("uwRecentRegionKey","uf47RecentRegionKey").replace("uwRegionCursor","uf47RegionCursor")
-    return galaxy("DynamicRegions").replace("@state","ums47") + shared + galaxy("FieldRegions")
+    return (galaxy("DynamicRegions").replace("@state","ums47")
+            + galaxy("WaitRegionSession").replace("uw47SameBankSession", "ums47SameBankSession")
+            + shared + galaxy("FieldRegions"))
 
 
 def local_shapes(declarations, initial, actions, data, readers=()):

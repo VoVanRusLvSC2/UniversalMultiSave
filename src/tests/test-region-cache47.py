@@ -89,7 +89,7 @@ with TemporaryDirectory() as tmp:
     assert "RegionFromId(7)" in generated and "RegionFromId(2)" not in generated
     assert not index(generated)["errors"],index(generated)["errors"][:2]
 
-src=field_regions([1,7])
+src=field_regions([1,7]).replace("    string binding=", "    let binding=")
 src=src.replace("region[4096] ums47DynamicArea;","let ums47DynamicArea=Array(4096).fill(null);")
 src=src.replace("int ums47AreaCount;","let ums47AreaCount=0,libA55E0401_gv_ums_sameSession=true;")
 src=src.replace("int[16] uf47RecentRegionKey;","let uf47RecentRegionKey=Array(16).fill(0);")
@@ -99,6 +99,12 @@ src=re.sub(r"\b(?:int|region|string) (?=\w+[,)]|\w+,region)","",src)
 src=re.sub(r"^    (?:int|region) ","    let ",src,flags=re.M)
 vm=quickjs.Context()
 vm.eval("""
+let libA55E0401_gv_ums_sec="A", candidate=17;
+function libA55E0401_gf_GuiGet(k){return "1";}
+function libA55E0401_gf_GuiSessionKey(k){return k;}
+function DataTableValueExists(_,k){return k==="checkA1";}
+function DataTableGetInt(_,k){return 17;}
+function libA55E0401_gf_GuiInt(k){return candidate;}
 let areas={1:{x:1},7:{x:7}}, written={}, offsets={}, errors=[];
 function RegionFromId(id){if(!(id in areas))throw Error("bad id");return areas[id];}
 function UMS_SaveInt(k,id){written[k]=id;}
@@ -130,3 +136,14 @@ UMS47_regionLoad("a",areas[1])===areas[1] && errors.length===1 && areas[1].x===1
 assert vm.eval('''libA55E0401_gv_ums_sameSession=true;
 written.a=-4098;!UMS47_regionValid("a")''')
 print("PASS dynamic region identity and alias separation x100, no handle reuse across matches")
+
+assert vm.eval('''let foreign={x:390};
+libA55E0401_gv_ums_sameSession=false;
+written.a=-1;
+if(UMS47_regionValid("a")) throw Error("reserved slot");
+written.a=-4;
+if(UMS47_regionValid("a")) throw Error("missing local slot");
+candidate=18;
+if(!UMS47_regionValid("a")) throw Error("foreign record mistaken for local");
+UMS47_regionLoad("a",foreign)===foreign && foreign.x===390 && errors.length===2''')
+print("PASS selected bank session checked before world mutation, foreign dynamic region offset left untouched")
