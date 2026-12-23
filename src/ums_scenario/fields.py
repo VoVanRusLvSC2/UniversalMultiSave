@@ -544,6 +544,8 @@ def generate(
                     and name not in image_recipes}
         controls_to_bind = {path for path, kind, loops in rows if kind=="Control" and not loops}
         children = {name: pair for name, pair in children.items() if name in controls_to_bind}
+        if children or image_recipes:
+            lines.append(galaxy("ForgetControl"))
         from .compiler.dialogs import retirement
         private = retirement(lines, report, private, children, scripts.include_names)
         for child, (parent, create) in children.items():
@@ -768,14 +770,14 @@ def generate(
                             f'else {{ {stmt} }} }} '
                             f'else if (UMS_LoadInt(k+"Child")==1) {{ '
                             f'if ({v}>0 && {parent}>0 && DialogControlGetDialog({v})=={parent}) {{ '
-                            f'UMS_RegisterControl(k,0); DialogControlDestroy({v}); {v}=c_invalidDialogControlId; }} }} '
+                            f'UMS_RegisterControl(k,0); UMSL47_ForgetControl({v}); DialogControlDestroy({v}); {v}=c_invalidDialogControlId; }} }} '
                             f'else {{ {stmt} }}'
                         )
                     if path in image_recipes:
                         parent, create = image_recipes[path]
                         stmt = (
                             f'if (UMS_LoadBool(k+"Live")) {{ if ({v}<=0 && {parent}>0) {{ {v}={create}; }} {stmt} }} '
-                            f'else if ({v}>0) {{ DialogControlDestroy({v}); {v}=c_invalidDialogControlId; }}'
+                            f'else if ({v}>0) {{ UMSL47_ForgetControl({v}); DialogControlDestroy({v}); {v}=c_invalidDialogControlId; }}'
                         )
                     if path in frames:
                         choices = []

@@ -1,0 +1,52 @@
+// Forget only the retiring control. Fresh IDs must not inherit getter
+// permissions or override masks from an earlier use of the same integer.
+void UMSL47_ForgetControl(int id) {
+    int p=1;
+    string base=IntToString(id);
+    string suffix;
+    string k;
+    int mask;
+    int bit;
+    if (id<=0) { return; }
+    DataTableValueRemove(true,"UMS.xml."+base);
+    DataTableValueRemove(true,"UMS.fadeEnd."+base);
+    while (p<c_maxPlayers) {
+        if (PlayerType(p)==c_playerTypeUser) {
+            suffix=base+"."+IntToString(p);
+            k="UMS.ui."+suffix;
+            DataTableValueRemove(true,k+"V");
+            DataTableValueRemove(true,k+"E");
+            DataTableValueRemove(true,k+"W");
+            DataTableValueRemove(true,k+"H");
+            DataTableValueRemove(true,k+"Gray");
+            DataTableValueRemove(true,k+"C");
+            DataTableValueRemove(true,k+"T");
+            DataTableValueRemove(true,k+"Image");
+            k=k+"Prop";
+            if (DataTableValueExists(true,k)) {
+                mask=DataTableGetInt(true,k);
+                bit=1;
+                while (bit>0 && bit<=mask) {
+                    if ((mask & bit)!=0) { DataTableValueRemove(true,k+IntToString(bit)); }
+                    bit=bit<<1;
+                }
+                DataTableValueRemove(true,k);
+            }
+            // The ordinary serializer also reads the text slot directly.
+            DataTableValueRemove(true,k+"16");
+            k="UMS.pos."+suffix;
+            DataTableValueRemove(true,k);
+            DataTableValueRemove(true,k+"P");
+            DataTableValueRemove(true,k+"F");
+            k="UMS.fade."+suffix;
+            DataTableValueRemove(true,k);
+            DataTableValueRemove(true,k+"D");
+            DataTableValueRemove(true,k+"E");
+            DataTableValueRemove(true,k+"S");
+            // List entries are reachable only through their count. A new
+            // list overwrites each entry before advancing that count.
+            DataTableValueRemove(true,"UMS.list."+suffix+".");
+        }
+        p+=1;
+    }
+}

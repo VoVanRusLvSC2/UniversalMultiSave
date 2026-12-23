@@ -294,7 +294,13 @@ function umsDialogBuilders(source, withChildren=false) {
                         if (locals.has(id) || !scalar.has(id) || writes.get(id)!==1) continue;
                         if (text(ctor.arguments[0])!==key && !last(ctor.arguments[0],"DialogLastCreated")) continue;
                         if (!ctor.arguments.slice(1).every(stable)) continue;
-                        if (text(ctor.arguments[0])===key && !members.includes(id)) {
+                        // A direct LastCreated parent is the same dialog only
+                        // while the original constructor sequence cannot yield.
+                        const directParent=text(ctor.arguments[0])===key;
+                        const sameTurn=last(ctor.arguments[0],"DialogLastCreated") &&
+                            !original.some(stmt=>stmt.pos>=block[i].end && stmt.end<=block[j].pos &&
+                                call(expr(stmt))==="Wait");
+                        if ((directParent || sameTurn) && !members.includes(id)) {
                             bindings.add(bind);
                             bindings.add(ctor);
                             members.push(id);
@@ -361,7 +367,8 @@ function umsDialogBuilders(source, withChildren=false) {
         }
         if (["==","!="].includes(binary(p))) {
             const other=p.left===node?p.right:p.left;
-            return text(other)==="0" || (isChild && call(other)==="EventDialogControl" && !shadow.has(call(other)));
+            return text(other)==="0" || (tag(other)==="Identifier" && text(other)===text(node)) ||
+                (isChild && call(other)==="EventDialogControl" && !shadow.has(call(other)));
         }
         return false;
     }

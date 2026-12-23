@@ -76,6 +76,7 @@ function DialogControlLastCreated(){return id;}
 function libNtve_gf_CreateDialogItemButton(p){created++; parent=p; id++;}
 function DialogControlGetDialog(c){if(c<=0)throw Error('invalid id');return parent;}
 let registered=0;
+function UMSL47_ForgetControl(c){if(registered===c) throw Error("not detached");}
 function UMS_RegisterControl(key,c){if(key!=="C")throw Error("wrong key");registered=c;}
 function DialogControlDestroy(c){if(registered===c)throw Error("stale live id");deleted++;}
 function DataTableSetString(_,key,value){error=value;}

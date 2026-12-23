@@ -17,6 +17,12 @@ gv_next=DialogControlLastCreated();
 Reward();
 }"""
 assert dialog_families(source)[2] == {"gv_dialog":["gv_shop","gv_next"]}
+implicit=source.replace("DialogControlCreate(gv_dialog,", "DialogControlCreate(DialogLastCreated(),")
+assert dialog_families(implicit)[2]==dialog_families(source)[2]
+assert dialog_families(implicit+"bool Check(){return gv_shop==gv_shop;}")[2]
+assert not dialog_families(implicit+"bool Check(){return gv_shop==foreign;}")[2]
+assert not dialog_families(implicit.replace("gv_shop=DialogControlLastCreated();",
+    "gv_shop=DialogControlLastCreated(); Wait(0.0,c_timeGame);"))[2]
 init = """
 void InitGlobals(){gv_dialog=c_invalidDialogId;gv_shop=c_invalidDialogControlId;}
 void InitMap(){InitGlobals();}
@@ -67,6 +73,7 @@ function DialogControlGetDialog(id){
 }
 function UMS_RegisterControl(key,id){active.set(key,id);}
 function UMS_RegisterDialog(key,id){active.set(key,id);}
+function UMSL47_ForgetControl(id){if([...active.values()].includes(id))throw Error("not detached");}
 function DialogDestroy(id){
     if(!id || id!==dialog || [...active.values()].some(Boolean))throw Error("registry still bound");
     owners.clear();dialog=0;deleted++;
