@@ -1,0 +1,10 @@
+    if (UMS_LoadInt("@keyEventLive")==2) {
+        if (@path==null || !UnitIsValid(@path) || !UnitIsAlive(@path) || UMS_LoadUnit("@key")!=@path || UnitRefToUnit(UnitRefFromVariable("@path"))!=@path) {
+            DataTableSetString(true,"UMS.VerifyError","Restored event unit mismatch @path");
+            return;
+        }
+    }
+    else if (UMS_LoadInt("@keyEventLive")!=1 || (@path!=null && UnitIsValid(@path) && UnitIsAlive(@path))) {
+        DataTableSetString(true,"UMS.VerifyError","Missing or inconsistent event binding @path");
+        return;
+    }

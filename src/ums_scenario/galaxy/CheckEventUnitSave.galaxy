@@ -1,0 +1,10 @@
+    if (@path!=null && UnitIsValid(@path) && UnitIsAlive(@path)) {
+        if (UMS_LoadUnit("@key")!=@path || UnitRefToUnit(UnitRefFromVariable("@path"))!=@path) {
+            DataTableSetString(true,"UMS.Block","Missing live event unit @path");
+            return;
+        }
+        UMS_SaveInt("@keyEventLive",2);
+    }
+    else {
+        UMS_SaveInt("@keyEventLive",1);
+    }

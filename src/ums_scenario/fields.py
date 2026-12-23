@@ -172,8 +172,9 @@ def generate(
     from .frontend.recovery_ast import permanent_triggers, trigger_factories
     clock_keys=clock_keys or {}
     factories=trigger_factories(source,clock_keys) if expanded else {}
-    persistent = permanent_triggers(source,clock_keys,scripts.region_ids,scripts.point_ids,scripts.region_names) if expanded else {}
+    persistent = permanent_triggers(source,clock_keys,scripts.region_ids,scripts.point_ids,scripts.region_names,variable_units=True) if expanded else {}
     fixed_triggers = {}
+    pending_units = {}
     tick_triggers = set()
     managed_triggers={}
     for path, t, loops in gui_rows + scripts.rows:
@@ -255,6 +256,11 @@ def generate(
             rows.append((path,t,loops))
             continue
         if t=="trigger" and not loops and path in persistent:
+            if len(persistent[path]) == 3:
+                pending_units[path] = (len(report), *persistent[path])
+                report.append(f"Partial\ttrigger\t{path}\tLive callback and counters only")
+                rows.append((path,t,loops))
+                continue
             callback, events = persistent[path]
             fixed_triggers[path] = callback
             details = ", ".join(events) or "no subscriptions"
@@ -405,7 +411,8 @@ def generate(
             count *= int(size)
         return count
 
-    from .compiler import dispatch
+    from .compiler import dispatch, unit_events
+    event_units = unit_events.resolve(rows, pending_units, report, fixed_triggers)
     tables = []
     # An alias array can change membership even when the map fits entirely
     # inside the trigger registry. Preserve slot order and explicit nulls.
@@ -518,6 +525,8 @@ def generate(
     if tables:
         signature=(signature,"trigger-tables47",tables)
     reconnect={name:key for name,key in clock_keys.items() if name in managed_triggers}
+    if event_units:
+        signature=(signature,"event-units47",sorted(event_units.items()))
     if reconnect:
         signature=(signature,"trigger-clocks47",sorted(reconnect.items()))
     schema = hashlib.sha256(repr(signature).encode()).hexdigest()[:16]
@@ -1030,6 +1039,8 @@ def generate(
         if labels:
             for j in range(first_line,len(lines)):
                 lines[j]=re.sub(r"(?<![.@])\b\w+\b",lambda m:labels.get(m[0],m[0]),lines[j]).replace("@global@","")
+        if event_units and action in ("Save", "Restore"):
+            lines[-1:-1] = unit_events.emit(event_units, save)
     counts = [
         sum(row.startswith(mode + "\t") for row in report)
         for mode in ("Supported", "Partial", "Unsupported", "Unstable")

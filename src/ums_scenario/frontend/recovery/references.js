@@ -474,7 +474,7 @@ function umsBorrowedArguments(file,tag,spell,natives,local) {
     };
 }
 
-function umsTriggerFactories(source,clocks,fixedEvents,manifest) {
+function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=false) {
     // A reference is permanent only if every use preserves its lifetime.
     // Unknown consumers, aliases and writes through shadowed locals fail closed.
     const stable=typeof fixedEvents==="string";
@@ -530,7 +530,8 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest) {
             }
         }
     }
-    function fixedArgument(arg,type) {
+    const unitPaths=new Map();
+    function fixedArgument(arg,type,trigger) {
         const kind=tag(arg), raw=spell(arg);
         if (raw==="null") return !["int","bool","fixed"].includes(type);
         if (type==="bool" && (raw==="true" || raw==="false")) return true;
@@ -543,6 +544,18 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest) {
         if (name==="RegionEntireMap") return type==="region" && !args.length;
         const signature=constructors.get(name);
         if (!signature || signature[0]!==type || args.length+1!==signature.length) return false;
+        if (name==="UnitRefToUnit") return false;
+        if (name==="UnitRefFromVariable") {
+            if (!variableUnits || type!=="unitref" || signature[1]!=="string" ||
+                functions.has("UnitRefToUnit") || constructors.get("UnitRefToUnit")?.join(",")!=="unit,unitref" ||
+                tag(args[0])!=="StringLiteral") return false;
+            const path=spell(args[0]).slice(1,-1);
+            // The caller must also prove a serialized unit field and all index bounds.
+            if (!/^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*|\[(?:0|[1-9][0-9]*)\])*$/.test(path)) return false;
+            if (!unitPaths.has(trigger)) unitPaths.set(trigger,new Set());
+            unitPaths.get(trigger).add(path);
+            return true;
+        }
         if (name==="RegionFromName") {
             if (tag(args[0])!=="StringLiteral") return false;
             const key=spell(args[0]).slice(1,-1);
@@ -588,7 +601,7 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest) {
                 if (!clock) {
                     const types=events.get(fn);
                     if (types.length+1!==p.arguments.length ||
-                            !p.arguments.slice(1).every((arg,i)=>fixedArgument(arg,types[i]))) unsafe.add(key);
+                            !p.arguments.slice(1).every((arg,i)=>fixedArgument(arg,types[i],key))) unsafe.add(key);
                     continue;
                 }
             }
@@ -626,6 +639,7 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest) {
             if (uses.some(([,fn,pos])=>fn!==owner || pos<=start)) continue;
             if (bound.has(key) && !managed.has(key) && uses.length!==1) continue;
             result[key]=[callback,uses.map(([name])=>name)];
+            if (unitPaths.has(key)) result[key].push([...unitPaths.get(key)].sort());
         }
         return JSON.stringify(result);
     }
