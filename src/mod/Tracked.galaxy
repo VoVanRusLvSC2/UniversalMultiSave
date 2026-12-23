@@ -503,7 +503,83 @@ int UMSX_DialogControlCreateFromTemplate(int panel,int kind,string path) {
 // Mirror Visible per recipient without querying an unsupported property.
 // An external library may keep stale positive IDs after the map clears the UI.
 // Retire its unobservable bindings before the engine can recycle those IDs.
+// DialogGetRelativeDialog does not expose a unit attachment. Keep the
+// native arguments for this dialog generation and serialize the host by slot.
+int uxDialogEpoch;
+void UMSX_UnmountDialog(int id) {
+    string k="UMS.mount."+IntToString(id);
+    if (!DataTableValueExists(true,k)) { return; }
+    DataTableValueRemove(true,k);
+    DataTableValueRemove(true,k+"host");
+    DataTableValueRemove(true,k+"point");
+    DataTableValueRemove(true,k+"args");
+}
+void UMSX_DialogDestroy(int id) {
+    UMSX_UnmountDialog(id);
+    DialogDestroy(id);
+}
+void UMSX_DialogSetPosition(int id,int anchor,int x,int y) {
+    DialogSetPosition(id,anchor,x,y);
+    UMSX_UnmountDialog(id);
+}
+void UMSX_DialogSetPositionRelative(int id,int anchor,int parent,int rel,int x,int y) {
+    DialogSetPositionRelative(id,anchor,parent,rel,x,y);
+    UMSX_UnmountDialog(id);
+}
+void UMSX_MountDialog(int id,unit host,string attachment,int mode,int anchor,int x,int y) {
+    string k="UMS.mount."+IntToString(id);
+    if (id<=0 || host==null || !UnitIsValid(host)) { UMSX_UnmountDialog(id); return; }
+    DataTableSetInt(true,k,uxDialogEpoch);
+    DataTableSetUnit(true,k+"host",host);
+    DataTableSetString(true,k+"point",attachment);
+    DataTableSetString(true,k+"args",IntToString(mode)+" "+IntToString(anchor)+" "+IntToString(x)+" "+IntToString(y));
+}
+void UMSX_DialogSetPositionRelativeToUnit(int id,unit host,string attachment,int x,int y) {
+    DialogSetPositionRelativeToUnit(id,host,attachment,x,y);
+    UMSX_MountDialog(id,host,attachment,1,0,x,y);
+}
+void UMSX_DialogSetPositionRelativeToUnitWithAnchor(int id,unit host,string attachment,int anchor,int x,int y) {
+    DialogSetPositionRelativeToUnitWithAnchor(id,host,attachment,anchor,x,y);
+    UMSX_MountDialog(id,host,attachment,2,anchor,x,y);
+}
+void UMSX_DialogMountIO(string key,int id,bool save) {
+    string k="UMS.mount."+IntToString(id);
+    string prefix="Mount47"+key;
+    string args;
+    string attachment;
+    unit host;
+    int mode;
+    int x;
+    int y;
+    if (save) {
+        if (!DataTableValueExists(true,k) || DataTableGetInt(true,k)!=uxDialogEpoch || DialogIsFullscreen(id) || DialogGetRelativeDialog(id)>0) { return; }
+        host=DataTableGetUnit(true,k+"host");
+        if (host==null || !UnitIsValid(host) || !UnitIsAlive(host) || libA55E0401_gf_GuiUid(host)<=0) {
+            DataTableSetString(true,"UMS.FieldReport","Dialog host unavailable, using saved position "+key);
+            return;
+        }
+        UMS_SaveUnit(prefix,host);
+        UMS_SaveString(prefix+"point",DataTableGetString(true,k+"point"));
+        UMS_SaveString(prefix+"args",DataTableGetString(true,k+"args"));
+        return;
+    }
+    UMSX_UnmountDialog(id);
+    args=UMS_LoadString(prefix+"args");
+    if (args=="" || args==null) { return; }
+    mode=StringToInt(StringWord(args,1));
+    host=UMS_LoadUnit(prefix);
+    if ((mode!=1 && mode!=2) || StringWord(args,4)=="" || host==null || !UnitIsValid(host) || !UnitIsAlive(host)) {
+        DataTableSetString(true,"UMS.VerifyError","Invalid dialog attachment "+key);
+        return;
+    }
+    x=StringToInt(StringWord(args,3));
+    y=StringToInt(StringWord(args,4));
+    attachment=UMS_LoadString(prefix+"point");
+    if (mode==1) { UMSX_DialogSetPositionRelativeToUnit(id,host,attachment,x,y); }
+    else { UMSX_DialogSetPositionRelativeToUnitWithAnchor(id,host,attachment,StringToInt(StringWord(args,2)),x,y); }
+}
 void UMSX_DialogDestroyAll() {
+    uxDialogEpoch+=1;
     DataTableSetBool(true,"UMS47.ExternalUIRetired",true);
     DialogDestroyAll();
 }

@@ -58,6 +58,7 @@ void ums_panelIO(int id,string key,bool save) {
         ums_put("layout"+key,ums_bit(fullscreen)+" "+relation);
         ums_put("img"+key,DialogGetImage(id));
         UMSX_BankValueSetFromText(ums_src,ums_sec,"NameUI"+key,DialogGetTitle(id));
+        UMSX_DialogMountIO(key,id,true);
     }
     else {
         s=ums_get(key);
@@ -104,6 +105,7 @@ void ums_panelIO(int id,string key,bool save) {
                 if (DialogGetRelativeDialog(id)!=parent) { ums_unverified+=1; }
             }
         }
+        UMSX_DialogMountIO(key,id,false);
         while (p<c_maxPlayers) {
             visible=(ums_i(s,1) & (1 << p))!=0;
             if (ums_masked && j<ums_overlayCount) { ums_overlayVisible[ums_dest[p]][j]=visible; }

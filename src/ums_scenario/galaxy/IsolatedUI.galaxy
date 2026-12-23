@@ -104,6 +104,7 @@ void UMSL_LiveWidget(string key,int id,bool live,bool control,bool save) {
         return;
     }
     UMSL47_DialogSurface(key+"surf",id,save);
+    UMSX_DialogMountIO(key,id,save);
     UMSL47_DialogFlags(key,id,save);
     while (p<c_maxPlayers) {
         q=p;

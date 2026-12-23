@@ -12,6 +12,7 @@ const bank=new Map(),table=new Map();
 let active=true, enabled=false, image=false, denied=false, controls=0, reads=0;
 function check(id){assert.equal(id,12);assert(active);reads++;}
 const env={
+    UMSX_DialogMountIO(){},
     UMS_SaveInt:(k,v)=>bank.set(k,v),UMS_LoadInt:k=>bank.get(k)??0,
     UMS_SaveBool:(k,v)=>bank.set(k,v),UMS_LoadBool:k=>bank.get(k)??false,
     DataTableSetString:(_,k,v)=>table.set(k,v),DataTableValueExists:(_,k)=>table.has(k),

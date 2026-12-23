@@ -74,7 +74,7 @@ function DialogControlGetDialog(id){
 function UMS_RegisterControl(key,id){active.set(key,id);}
 function UMS_RegisterDialog(key,id){active.set(key,id);}
 function UMSL47_ForgetControl(id){if([...active.values()].includes(id))throw Error("not detached");}
-function DialogDestroy(id){
+function UMSX_DialogDestroy(id){
     if(!id || id!==dialog || [...active.values()].some(Boolean))throw Error("registry still bound");
     owners.clear();dialog=0;deleted++;
 }
@@ -103,3 +103,12 @@ for(let i=0;i<100;i++){
 problems===1 && deleted===100;
 """)
 print("PASS actual dialog retirement and recreation x100, unregister before destroy, legacy and foreign parent safety")
+
+from ums_scenario.catalog.capabilities import effect
+from ums_scenario.analysis.state_effects import evidence
+for suffix in ("", "WithAnchor"):
+    native="DialogSetPositionRelativeToUnit"+suffix
+    assert effect(native)=="Mutation"
+    row=evidence(native,effect(native),True,True)
+    assert row["strategy"]=="observed" and row["verified"] is None
+print("PASS attachment mutations have no unverifiable native readback claim")

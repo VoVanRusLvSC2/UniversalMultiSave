@@ -4,6 +4,10 @@ from collections import defaultdict, deque
 # Effects for which we know what the engine changes. A getter is not test evidence.
 # Property, readback after replay (where implemented), strategy.
 PROPERTIES = {
+    "DialogSetPosition": ("Dialog.Position", None, "observed"),
+    "DialogSetPositionRelative": ("Dialog.Relative", "DialogGetRelativeDialog", "observed"),
+    "DialogSetPositionRelativeToUnit": ("Dialog.UnitAttachment", None, "observed"),
+    "DialogSetPositionRelativeToUnitWithAnchor": ("Dialog.UnitAttachment", None, "observed"),
     "DialogControlSetEnabled": ("Control.Enabled", "DialogControlIsEnabled", "default-or-observed"),
     "DialogControlSetVisible": ("Control.Visible", "DialogControlIsVisible", "default-or-observed"),
     "DialogControlSetSize": ("Control.Size", None, "observed"),

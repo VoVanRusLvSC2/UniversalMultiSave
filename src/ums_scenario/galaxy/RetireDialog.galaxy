@@ -2,6 +2,6 @@ void UMSX_Retire@key() {
     @checks
     @release
     UMS_RegisterDialog("@key",0);
-    DialogDestroy(@owner);
+    UMSX_DialogDestroy(@owner);
     @owner=c_invalidDialogId;
 }

@@ -7,6 +7,11 @@ from ..source import clean
 
 ACTION_IDS = {
     "DialogDestroyAll": "A87DDC9C",
+    "DialogDestroy": "F4B5BEE7",
+    "DialogSetPosition": "00E1B2D9",
+    "DialogSetPositionRelative": "7A5DF994",
+    "DialogSetPositionRelativeToUnit": "CF27B0C8",
+    "DialogSetPositionRelativeToUnitWithAnchor": "1692203C",
     "TimerWindowShowBorder": "F8CE3E4B",
     "TimerWindowCreate": "3FCF7471",
     "TimerWindowSetTitle": "00000473",
