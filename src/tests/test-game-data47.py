@@ -61,3 +61,21 @@ with TemporaryDirectory() as work:
     (folder/"Broken.xml").write_text("<Catalog>")
     assert len(inventory(Path(work))["errors"])==1
 print("PASS custom catalog names, nested DATA paths and indexed upgrade targets")
+
+with TemporaryDirectory() as work:
+    catalog = Path(work)/"UpgradeData.xml"
+    catalog.write_text('<Catalog><CUnit><LifeMax/></CUnit><CUpgrade><EffectArray Reference="Unit,A,LifeMax"/></CUpgrade></Catalog>')
+    base = inventory(Path(work))
+    catalog.write_text('<Catalog><CUnit><LifeMax/><Speed/></CUnit><CUpgrade id="Custom" parent="P">'
+                       '<EffectArray Reference="Unit,B,LifeMax"/>'
+                       '<EffectArray index="7" Reference="Unit,B,Weapons[2].Range"/>'
+                       '<EffectArray index="9" removed="1" Reference="Unit,B,Retired"/>'
+                       '<EffectArray index="10" removed="0"/></CUpgrade></Catalog>')
+    local = inventory(Path(work))
+    delta = compare(base, {"map":local})["differences"]["map"]
+    assert delta["additionalFields"]=={"CUnit":["Speed"]}
+    assert delta["additionalUpgradeEffects"]==[dict(source="UpgradeData.xml", upgrade="Custom",
+        parent="P", index="7", ordinal=1, reference="Unit,B,Weapons[2].Range", target="Unit.Weapons")]
+    assert [row["index"] for row in delta["unresolvedUpgradeEffects"]]==["10"]
+    assert "Unit.Retired" not in local["upgradeTargets"]
+print("PASS per-map class fields, exact upgrade targets, removal and inherited indices")

@@ -425,6 +425,21 @@ console.log('PASS catalog baseline rewind and 20 absolute restores without stack
  assert.equal(api.CatalogFieldValueGet(1,'AB','C',2),'0');
  assert.equal(Object.keys(registry).filter(k=>k.startsWith('UMS.XC.')).length,12);
  console.log('PASS 2052 catalog fields, composite identities and rollback to a smaller journal');
+ // A later catalog setter may affect an already replayed field.
+ const normalSet=api.CatalogFieldValueSet;
+ api.CatalogFieldValueSet=(cat,id,path,p,v)=>{
+   if (v==='1.25') catalog[1]='999';
+   return normalSet(cat,id,path,p,v);
+ };
+ api.UMSX_LoadFields();
+ assert.match(registry['UMS.VerifyError'],/Catalog mismatch P1 damage .*expected 4.25 got 999/);
+ assert.match(registry['UMS.CatalogReport'],/Failed  1$/);
+ registry['UMS.VerifyError']='';
+ api.CatalogFieldValueSet=normalSet;
+ api.UMSX_LoadFields();
+ assert.equal(catalog[1],'4.25');
+ assert.match(registry['UMS.CatalogReport'],/Failed  0$/);
+ console.log('PASS final catalog readback detects later conflicting writes and recovers');
  api.CatalogFieldValueSet=()=>false;
  api.UMSX_LoadFields();
  assert.match(registry['UMS.VerifyError'],/baseline mismatch P1 effect ArmorReduction/);

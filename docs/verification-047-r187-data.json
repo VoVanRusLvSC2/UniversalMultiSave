@@ -1,0 +1,120 @@
+{
+  "scope": "Static comparison of original catalog definitions against the retained 98745 inventory. Differences do not imply missing runtime state.",
+  "installedClasses": 581,
+  "mapClasses": 182,
+  "errorCount": 0,
+  "distinctAdditionalFields": 200,
+  "additionalTargets": [
+    "Abil.Activity",
+    "Abil.MaxCargoSize",
+    "Abil.PrepTime",
+    "Behavior.DebugTrace",
+    "Effect.ArmorReduction",
+    "Effect.LaunchEffect",
+    "Effect.MaxCount",
+    "Effect.Minimum",
+    "Effect.ShieldFactor",
+    "Effect.VitalFractionMax",
+    "Unit.Deceleration",
+    "Unit.EffectArray",
+    "Weapon.AcquireCliffLevelRange"
+  ],
+  "maps": {
+    "Boss": {
+      "classes": 64,
+      "files": 22,
+      "additionalFields": 10,
+      "upgradeRecords": 696,
+      "additionalEffects": 0,
+      "unresolved": 0
+    },
+    "Escape": {
+      "classes": 47,
+      "files": 23,
+      "additionalFields": 15,
+      "upgradeRecords": 0,
+      "additionalEffects": 0,
+      "unresolved": 0
+    },
+    "Fallen": {
+      "classes": 76,
+      "files": 19,
+      "additionalFields": 10,
+      "upgradeRecords": 240,
+      "additionalEffects": 4,
+      "unresolved": 0
+    },
+    "Fortress": {
+      "classes": 32,
+      "files": 14,
+      "additionalFields": 11,
+      "upgradeRecords": 51,
+      "additionalEffects": 0,
+      "unresolved": 0
+    },
+    "KSP": {
+      "classes": 70,
+      "files": 23,
+      "additionalFields": 8,
+      "upgradeRecords": 1494,
+      "additionalEffects": 0,
+      "unresolved": 6
+    },
+    "Mercs": {
+      "classes": 77,
+      "files": 27,
+      "additionalFields": 14,
+      "upgradeRecords": 7,
+      "additionalEffects": 0,
+      "unresolved": 0
+    },
+    "Party": {
+      "classes": 58,
+      "files": 20,
+      "additionalFields": 6,
+      "upgradeRecords": 0,
+      "additionalEffects": 0,
+      "unresolved": 0
+    },
+    "Roleplay": {
+      "classes": 37,
+      "files": 18,
+      "additionalFields": 6,
+      "upgradeRecords": 0,
+      "additionalEffects": 0,
+      "unresolved": 0
+    },
+    "Station": {
+      "classes": 34,
+      "files": 15,
+      "additionalFields": 4,
+      "upgradeRecords": 2,
+      "additionalEffects": 0,
+      "unresolved": 0
+    },
+    "Unitazo": {
+      "classes": 103,
+      "files": 32,
+      "additionalFields": 78,
+      "upgradeRecords": 38,
+      "additionalEffects": 1,
+      "unresolved": 0
+    },
+    "World": {
+      "classes": 96,
+      "files": 26,
+      "additionalFields": 55,
+      "upgradeRecords": 929,
+      "additionalEffects": 10,
+      "unresolved": 0
+    },
+    "Zealot": {
+      "classes": 80,
+      "files": 20,
+      "additionalFields": 30,
+      "upgradeRecords": 23,
+      "additionalEffects": 1,
+      "unresolved": 0
+    }
+  }
+}

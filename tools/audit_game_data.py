@@ -69,6 +69,7 @@ def inventory(root):
     paths = defaultdict(set)
     references = Counter()
     targets = Counter()
+    effects = []
     files = 0
     errors = []
     for name, read in documents(root):
@@ -105,11 +106,16 @@ def inventory(root):
                     paths[entry.tag].add(key)
                     pending.append((child, key + "."))
             if entry.tag == "CUpgrade":
-                for change in entry.iter("EffectArray"):
+                for ordinal, change in enumerate(entry.iter("EffectArray")):
+                    if change.get("removed", "").strip().lower() in {"1", "true"}:
+                        continue
                     ref = change.get("Reference") or change.findtext("Reference")
                     if not ref:
                         ref = change.find("Reference")
                         ref = ref.get("value") if ref is not None else None
+                    ref = (ref or "").strip()
+                    effects.append(dict(source=name, upgrade=entry.get("id"), parent=entry.get("parent"),
+                                        index=change.get("index"), ordinal=ordinal, reference=ref))
                     if ref:
                         parts = ref.split(",", 2)
                         parts = [part.strip() for part in parts]
@@ -118,9 +124,9 @@ def inventory(root):
                             targets[parts[0]+"."+parts[2].split("[")[0].split(".")[0]] += 1
                         else:
                             targets["Unresolved"] += 1
-                    elif "removed" not in change.attrib:
+                    else:
                         targets["NoExplicitReference"] += 1
-    return dict(catalogFiles=files, classes=classes, errors=errors,
+    return dict(catalogFiles=files, classes=classes, errors=errors, upgradeEffects=effects,
                 catalogTypes=sum(key.startswith("C") for key in fields),
                 structureTypes=sum(key.startswith("S") for key in fields),
                 otherTags=sorted(key for key in fields if not key.startswith(("C","S"))),
@@ -128,10 +134,32 @@ def inventory(root):
                 fields={k:sorted(v) for k,v in fields.items()}, upgradeTargets=targets)
 
 
+def differences(base, row):
+    """Report differences in observed definitions, without inferring engine defaults."""
+    extra = {}
+    for cls, fields in sorted(row["fields"].items()):
+        added = sorted(set(fields) - set(base["fields"].get(cls, ())))
+        if added:
+            extra[cls] = added
+    targets = set(base["upgradeTargets"])
+    unusual, unknown = [], []
+    for effect in row["upgradeEffects"]:
+        parts = [part.strip() for part in effect["reference"].split(",", 2)]
+        if len(parts) != 3 or not all(parts):
+            unknown.append(effect)
+            continue
+        target = parts[0] + "." + parts[2].split("[")[0].split(".")[0]
+        if target not in targets:
+            unusual.append(dict(effect, target=target))
+    return dict(additionalFields=extra, additionalUpgradeEffects=unusual,
+                unresolvedUpgradeEffects=unknown)
+
+
 def compare(base, maps):
     known = {k for k in base["fields"] if k.startswith("C")}
     observed = {k for row in maps.values() for k in row["fields"] if k.startswith("C")}
     return dict(installed=base, maps=maps, installedClasses=len(known),
+                differences={name:differences(base, row) for name, row in maps.items()},
                 mapClasses=len(observed), mapOnlyClasses=sorted(observed-known),
                 errorCount=sum(len(row["errors"]) for row in [base,*maps.values()]))
 
@@ -146,7 +174,7 @@ if __name__ == "__main__":
         cli.error("Use unique map names")
     report = compare(inventory(args.installed), {p.name:inventory(p) for p in args.maps})
     args.out.write_text(json.dumps(report, indent=2, sort_keys=True), "utf8")
-    print({k:v for k,v in report.items() if k not in ("installed","maps")})
+    print({k:v for k,v in report.items() if k not in ("installed","maps","differences")})
     if not report["installedClasses"] or report["errorCount"] or any(
         not row["catalogFiles"] for row in report["maps"].values()
     ):

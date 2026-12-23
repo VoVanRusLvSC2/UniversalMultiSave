@@ -17018,6 +17018,19 @@
                         value=UMS_LoadString(k+"V");
                         if (cat&lt;0) { UMSX_CatalogReferenceSet(entry,owner,value); }
                         else { UMSX_CatalogFieldValueSet(cat,entry,path,owner,value); }
+                        i+=1;
+                    }
+                    // Read the complete result only after all setters have run. Different
+                    // references can resolve to the same field or affect another entry.
+                    i=0;
+                    while (i&lt;n) {
+                        k="XC"+IntToString(i);
+                        cat=UMS_LoadInt(k+"C");
+                        owner=UMS_LoadInt(k+"P");
+                        if (owner&gt;0 &amp;&amp; owner&lt;c_maxPlayers) { owner=UMS_GetMappedPlayer(owner); }
+                        entry=UMS_LoadString(k+"E");
+                        path=UMS_LoadString(k+"F");
+                        value=UMS_LoadString(k+"V");
                         if (UMSX_Field(cat,entry,path,owner)==value) { passed+=1; }
                         else {
                             DataTableSetString(true,"UMS.VerifyError","Catalog mismatch P"+IntToString(owner)+" "+entry+" "+path+" expected "+value+" got "+UMSX_Field(cat,entry,path,owner));

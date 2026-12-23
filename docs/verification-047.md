@@ -700,3 +700,36 @@ R186 routes observer names using direct Recovery call nodes. The original
 twelve map scripts contained 16,521 candidate calls with matching per-name
 counts under both scanners. This comparison does not cover external libraries
 or demonstrate the effects of any individual call at runtime.
+
+### R182 and R186 verification boundaries
+
+R182 rebuilt twelve copies and matched 2,047 original components after
+removal. The static matrix contains 7,298 Supported and 1,898 Partial rows.
+The three external skips and eleven unbound members remain separate. In a
+read-only dependency the same countdown label receives controls from two
+distinct dialog constructors. Both owners have destruction sites. A positive
+ID alone cannot prove that the control is still alive or belongs to the same
+dialog. The adapter does not read that ID after retirement.
+
+The corrected R186 offline suite exited successfully with 496 PASS lines.
+These figures do not represent game sessions.
+
+### R187 catalog readback and DATA comparison
+
+A regression fixture modifies a previously written catalog field through a
+later setter. The old immediate comparison accepted 999 instead of 4.25.
+The new final pass reports one mismatch. With the conflicting setter removed
+a second restore reads 4.25 and reports zero mismatches. This is a simulated
+side effect in the Galaxy harness. It does not identify a particular map bug.
+
+The DATA comparison uses the retained build 98745 inventory and twelve
+original map catalogs. Across 182 map classes it found 200 distinct additional
+class and top-level field combinations. Sixteen records in four maps target
+13 catalog and field combinations absent from the reference upgrade effects.
+The local report retains the XML source, upgrade, parent, index, ordinal and
+full reference. Six records in KSP still require inherited references.
+Removed effects are excluded. The public aggregate contains no map scripts
+or bank contents. These are differences between observed definitions, not
+evidence of runtime support or loss.
+
+The R187 editor save, reopen and native compilation passed. The generated Galaxy comparison matched all 434 GUI function bodies.
