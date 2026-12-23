@@ -107,3 +107,13 @@ assert "uwDataint1[uwSlot]=lv_i;" in worker
 assert "uwHandoffResume" not in wait_worker("gt_Buy",indexed,1,code)[0]
 assert "uwHandoffResume" not in wait_worker("gt_Buy",indexed.replace("[lv_i]","[Select()]"),1,arrays)[0]
 print("PASS indexed dialog handoffs retain a typed local index and reject dynamic subscripts")
+
+install(worker)
+vm.eval("let uwDataint1=[];")
+for cut in [1,2]*100:
+    vm.eval(f"pc=0;active=0;gv_panel=[812];gv_buy=[813];ui.clear();cut={cut};UMSW_Run1();")
+    assert vm.eval("uwDataint1[1]===3")
+    vm.eval(f"UMSW_DiscardUnbound();pc={cut};cut=0;UMSW_Run1();")
+    assert vm.eval("ui.size===2 && ui.has(gv_panel[3]) && ui.has(gv_buy[3])")
+    assert vm.eval("gv_panel[0]===812 && gv_buy[0]===813")
+print("PASS restoring indexed controls on either side of the yield leaves unrelated slots intact")
