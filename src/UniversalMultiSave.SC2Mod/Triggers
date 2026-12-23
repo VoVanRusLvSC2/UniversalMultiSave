@@ -17703,20 +17703,6 @@
                     DialogControlSetPropertyAsText(id,property,pg,value);
                     UMSX_RememberText(id,property,pg,value);
                 }
-                // NativeLib initializes these values internally, including intentionally empty captions.
-                int UMSX_libNtve_gf_CreateDialogItemLabel(int panel,int w,int h,int anchor,int dx,int dy,text caption,color tint,bool writeout,fixed duration) {
-                    int id=libNtve_gf_CreateDialogItemLabel(panel,w,h,anchor,dx,dy,caption,tint,writeout,duration);
-                    if (id&gt;0) { UMSX_RememberText(id,c_triggerControlPropertyText,PlayerGroupAll(),caption); }
-                    return id;
-                }
-                int UMSX_libNtve_gf_CreateDialogItemButton(int panel,int w,int h,int anchor,int dx,int dy,text tooltip,text caption,string hover) {
-                    int id=libNtve_gf_CreateDialogItemButton(panel,w,h,anchor,dx,dy,tooltip,caption,hover);
-                    if (id&gt;0) {
-                        UMSX_RememberText(id,c_triggerControlPropertyText,PlayerGroupAll(),caption);
-                        UMSX_RememberText(id,c_triggerControlPropertyTooltip,PlayerGroupAll(),tooltip);
-                    }
-                    return id;
-                }
                 // Record the latest observed layout. References are converted to field keys at capture.
                 string UMSX_LayoutKey(int id,int p) {
                     return "UMS.pos."+IntToString(id)+"."+IntToString(p);
@@ -17742,6 +17728,46 @@
                         }
                         p+=1;
                     }
+                }
+                // Mirror the NativeLib constructor without repeating any native write.
+                // Later explicit size, relative placement and color calls use the same keys.
+                void UMSX_InitialLayout(int id,int w,int h,int anchor,int dx,int dy,bool colored,color tint) {
+                    int p=1;
+                    string m;
+                    string pos;
+                    string value=IntToString(anchor)+" 0 "+IntToString(dx)+" "+IntToString(dy);
+                    if (id&lt;=0) { return; }
+                    while (p&lt;c_maxPlayers) {
+                        if (PlayerType(p)==c_playerTypeUser &amp;&amp; PlayerStatus(p)==c_playerStatusActive) {
+                            m="UMS.ui."+IntToString(id)+"."+IntToString(p);
+                            DataTableSetInt(true,m+"W",w);
+                            DataTableSetInt(true,m+"H",h);
+                            if (colored) { DataTableSetColor(true,m+"C",tint); }
+                            pos=UMSX_LayoutKey(id,p);
+                            DataTableSetInt(true,pos+"P",0);
+                            DataTableSetString(true,pos,value);
+                        }
+                        p+=1;
+                    }
+                }
+                // NativeLib initializes these values internally, including intentionally empty captions.
+                int UMSX_libNtve_gf_CreateDialogItemLabel(int panel,int w,int h,int anchor,int dx,int dy,text caption,color tint,bool writeout,fixed duration) {
+                    int id=libNtve_gf_CreateDialogItemLabel(panel,w,h,anchor,dx,dy,caption,tint,writeout,duration);
+                    if (id&gt;0) {
+                        UMSX_InitialLayout(id,w,h,anchor,dx,dy,tint!=ColorWithAlpha(0,0,0,0),tint);
+                        UMSX_RememberText(id,c_triggerControlPropertyText,PlayerGroupAll(),caption);
+                    }
+                    return id;
+                }
+                int UMSX_libNtve_gf_CreateDialogItemButton(int panel,int w,int h,int anchor,int dx,int dy,text tooltip,text caption,string hover) {
+                    int id=libNtve_gf_CreateDialogItemButton(panel,w,h,anchor,dx,dy,tooltip,caption,hover);
+                    if (id&gt;0) {
+                        UMSX_RememberText(id,c_triggerControlPropertyText,PlayerGroupAll(),caption);
+                        UMSX_InitialLayout(id,w,h,anchor,dx,dy,false,ColorWithAlpha(0,0,0,0));
+                        UMSX_RememberText(id,c_triggerControlPropertyTooltip,PlayerGroupAll(),tooltip);
+                        if (hover!="") { UMSX_ObserveString(id,c_triggerControlPropertyHoverImage,PlayerGroupAll(),hover); }
+                    }
+                    return id;
                 }
                 void UMSX_DialogControlSetPosition(int id,playergroup pg,int anchor,int x,int y) {
                     if (id&lt;=0) { uxSkipped+=1; return; }
@@ -17898,7 +17924,14 @@
                 }
                 int UMSX_libNtve_gf_CreateDialogItemImage(int dialogId,int width,int height,int anchor,int x,int y,text tooltip,string image,int kind,bool tiled,color tint,int blend) {
                     int id=libNtve_gf_CreateDialogItemImage(dialogId,width,height,anchor,x,y,tooltip,image,kind,tiled,tint,blend);
-                    UMSX_RememberImage(id,PlayerGroupAll(),image);
+                    if (id&gt;0) {
+                        UMSX_InitialLayout(id,width,height,anchor,x,y,true,tint);
+                        UMSX_RememberText(id,c_triggerControlPropertyTooltip,PlayerGroupAll(),tooltip);
+                        UMSX_RememberImage(id,PlayerGroupAll(),image);
+                        UMSX_ObserveInt(id,c_triggerControlPropertyImageType,PlayerGroupAll(),kind);
+                        UMSX_ObserveBool(id,c_triggerControlPropertyTiled,PlayerGroupAll(),tiled);
+                        UMSX_ObserveInt(id,c_triggerControlPropertyBlendMode,PlayerGroupAll(),blend);
+                    }
                     return id;
                 }
                 void UMSX_libNtve_gf_SetDialogItemText(int id,text value,playergroup pg) {
