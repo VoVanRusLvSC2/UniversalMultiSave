@@ -325,8 +325,8 @@ function umsBindingSites(text,snippet) {
 
 // Stable trigger handles and placed-object event recipes. Only replay direct
 // native statements with literal arguments. Never evaluate an author's getters.
-function umsRewindFacts(text, catalogJSON) {
-    const file=umsAnalysisFile("rewind.galaxy",text);
+function umsRewindFacts(text, catalogJSON, existing, qualified) {
+    const file=existing || umsAnalysisFile("rewind.galaxy",text);
     const tag=n=>n && sdk_utils.getKindName(n.kind);
     const spell=n=>text.slice(n.pos,n.end).trim();
     const local=new Set(file.statements.filter(n=>tag(n)==="FunctionDeclaration" && n.body && n.name)
@@ -426,6 +426,7 @@ function umsRewindFacts(text, catalogJSON) {
         const offset=center?3:2;
         if (!args.slice(offset).every((arg,i)=>literal(arg,types[offset+i-1]))) continue;
         const tail=args.slice(offset).map(arg=>", "+spell(unwrap(arg))).join("");
+        if (qualified) qualified.set(node,[name.slice("TriggerAddEvent".length),handle,uid,tail,center]);
         events.push([name.slice("TriggerAddEvent".length),handle,uid,tail,center,
             order.get(node.parent) ?? (order.size+node.pos)]);
 
@@ -522,7 +523,7 @@ function umsBorrowedArguments(file,tag,spell,natives,local,type="trigger") {
     };
 }
 
-function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=false) {
+function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=false,placedJSON="[]") {
     // A reference is permanent only if every use preserves its lifetime.
     // Unknown consumers, aliases and writes through shadowed locals fail closed.
     const stable=typeof fixedEvents==="string";
@@ -534,6 +535,15 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
     const creators=new Map(), listeners=new Map();
     const managed=new Set(JSON.parse(clocks)), bound=new Set();
     const file=umsAnalysisFile("source.galaxy",source);
+    const placed = new Map(), subscriptions = new Map();
+    if (stable && placedJSON!=="[]") {
+        const planned = new Set(JSON.parse(placedJSON).map(row=>JSON.stringify(row)));
+        const sites = new Map();
+        umsRewindFacts(source,fixedEvents,file,sites);
+        for (const [node,row] of sites) {
+            if (planned.has(JSON.stringify(row))) placed.set(node,row);
+        }
+    }
     const timerFields=ids.get("timerFields");
     const order=timerFields?.size && events.has("TriggerAddEventTimer") ? new Map() : null;
     const startup=new Set(JSON.parse(umsStartupChain(source,"InitMap",file,order)));
@@ -708,6 +718,14 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
                 }
                 if (!listeners.has(key)) listeners.set(key,[]);
                 listeners.get(key).push([fn,init,p.pos]);
+                if (placed.has(p)) {
+                    const row=placed.get(p);
+                    if (!subscriptions.has(key)) subscriptions.set(key,new Set());
+                    const signatures=subscriptions.get(key);
+                    if (signatures.has(JSON.stringify(row))) unsafe.add(key);
+                    signatures.add(JSON.stringify(row));
+                    continue;
+                }
                 if (tick && !bound.has(key)) {
                     bound.add(key);
                     continue;
@@ -752,7 +770,9 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
             const uses=listeners.get(key)||[];
             if (uses.some(([,fn,pos])=>fn!==owner || pos<=start)) continue;
             if (bound.has(key) && !managed.has(key) && uses.length!==1) continue;
+            if (subscriptions.has(key) && unitPaths.has(key)) continue;
             result[key]=[callback,uses.map(([name])=>name)];
+            if (subscriptions.has(key)) result[key].push([], [...subscriptions.get(key)].map(s=>JSON.parse(s)));
             if (unitPaths.has(key)) result[key].push([...unitPaths.get(key)].sort());
         }
         return JSON.stringify(result);

@@ -118,6 +118,9 @@ class ScriptState:
     region_ids: tuple = ()
     region_names: tuple = ()
     point_ids: tuple = ()
+    unit_ids: tuple = ()
+    placed_listeners: tuple = ()
+    required_listeners: list = field(default_factory=list)
     actor_owners: set = field(default_factory=set)
     conditional_actors: set = field(default_factory=set)
     private_phases: set = field(default_factory=set)
@@ -165,6 +168,7 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
         result.region_ids=placed_regions(folder)
         result.region_names=placed_region_names(folder,result.region_ids)
         result.point_ids=placed_points(folder)
+        result.unit_ids=placed_points(folder, "ObjectUnit")
     if any(any(t in src for t in ("transmissionsource", "wavetarget", "aifilter", "waveinfo", "ActorScopeFromUnit", "AIUnitGetWave")) for src in sources):
         from ..frontend.recovery_ast import index
         # Never combine local proofs when another file mentions the same handle.

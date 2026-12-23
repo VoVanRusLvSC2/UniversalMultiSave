@@ -56,3 +56,45 @@ for(let i=1;i<=100;i++){
 """)
 assert vm.eval("events.length===200 && events.every((x,i)=>x===(i%2===0?2:1))")
 print("PASS generated listener replay x100 follows replacements without duplicate registrations")
+
+from ums_scenario.frontend.recovery_ast import permanent_triggers
+from ums_scenario.rewind import rewind_facts
+from ums_scenario.compiler.regions import placed_points
+from tempfile import TemporaryDirectory
+from pathlib import Path
+
+closed = """
+trigger gt_watch;
+bool gt_watch_Func(bool testConds,bool runActions){return true;}
+void Watch(){
+    gt_watch=TriggerCreate("gt_watch_Func");
+    TriggerAddEventUnitRange(gt_watch,null,UnitFromId(55),2.5,true);
+    TriggerAddEventUnitDied(gt_watch,UnitRefFromUnit(UnitFromId(42)));
+}
+void InitMap(){Watch();}
+"""
+plan=rewind_facts(closed)
+events=plan[-1]
+assert len(events)==2
+assert not permanent_triggers(closed,placed_listeners=events[:1])
+assert not permanent_triggers(closed.replace("2.5","2.7"),placed_listeners=events)
+assert not permanent_triggers(closed.replace("2.5","Radius()"),placed_listeners=events)
+assert not permanent_triggers(closed.replace("Watch();","Watch();TriggerDestroy(gt_watch);"),placed_listeners=events)
+assert not permanent_triggers(closed.replace("Watch();","if(true){Watch();}"),placed_listeners=events)
+assert not permanent_triggers(closed.replace(
+    "2.5,true);","2.5,true);TriggerAddEventUnitRange(gt_watch,null,UnitFromId(55),2.5,true);"),placed_listeners=events)
+assert sorted(permanent_triggers(closed,placed_listeners=events)["gt_watch"][3])==sorted(events)
+with TemporaryDirectory() as work:
+    path=Path(work)/"Objects"
+    path.write_text('<Objects><ObjectUnit Id="42"/><ObjectPoint Id="55"/></Objects>')
+    assert placed_points(Path(work),"ObjectUnit")== (42,)
+    path.write_text('<Objects><ObjectUnit Id="42"/><ObjectUnit Id="42"/></Objects>')
+    assert not placed_points(Path(work),"ObjectUnit")
+required=[tuple(events[0])]
+try:
+    rewind_handlers(closed,"void Empty(){}",Lifecycle(),plan,required)
+except ValueError as exc:
+    assert "Missing generated subscription" in str(exc)
+else:
+    raise AssertionError("Missing refresh binding was accepted")
+print("PASS placed event proof needs manifest, fixed filters, unique registrations and an emitted trigger binding")

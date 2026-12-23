@@ -8,19 +8,29 @@ import xml.etree.ElementTree as ET
 from .source import clean
 
 
-def rewind_handlers(code, adapter, lifecycle):
-    """Stop only map-owned instances after backup. Reconnect placed-unit listeners on replacement."""
+def rewind_facts(code):
     from .frontend.recovery_ast import _constant_events, _parser_input, _worker_parser, _vm
     # Large generated scripts can exceed the shared query heap. Keep their AST
     # isolated so neither its nodes nor its higher limit persist into another map.
-    if max(len(code),len(adapter)) >= 4 * 1024 * 1024:
+    if len(code) >= 4 * 1024 * 1024:
         vm = _vm(full=True)
         vm.set_memory_limit(768 * 1024 * 1024)
     else:
         vm, _ = _worker_parser()
     facts=vm.get("umsRewindFacts")
-    _, destroyed, placed, listeners=json.loads(facts(_parser_input(code), _constant_events()))
-    registered, _, _, _=json.loads(facts(_parser_input(adapter)))
+    return json.loads(facts(_parser_input(code), _constant_events()))
+
+
+def rewind_handlers(code, adapter, lifecycle, plan=None, required=()):
+    """Stop only map-owned instances after backup. Reconnect placed-unit listeners on replacement."""
+    from .frontend.recovery_ast import _parser_input, _worker_parser, _vm
+    _, destroyed, placed, listeners = plan if plan is not None else rewind_facts(code)
+    if len(adapter) >= 4 * 1024 * 1024:
+        vm = _vm(full=True)
+        vm.set_memory_limit(768 * 1024 * 1024)
+    else:
+        vm, _ = _worker_parser()
+    registered, _, _, _=json.loads(vm.get("umsRewindFacts")(_parser_input(adapter)))
     hooks = []
     install = []
     report = []
@@ -44,6 +54,9 @@ def rewind_handlers(code, adapter, lifecycle):
     if ids:
         report.append(f"PlacedUnits\t{len(ids)}\tStable editor IDs")
     events = dict.fromkeys(map(tuple, listeners))
+    for kind, target, uid, tail, center in required:
+        if target not in targets or uid not in ids or (kind,target,uid,tail,center) not in events:
+            raise ValueError(f"Missing generated subscription {target} {kind} on placed unit {uid}")
     rebind = []
     for kind, target, uid, tail, center in events:
         if target not in targets:

@@ -35,14 +35,14 @@ def placed_region_names(folder, ids):
                         and counts[name.casefold()] == 1))
 
 
-def placed_points(folder):
+def placed_points(folder, tag="ObjectPoint"):
     """Object IDs are independent of editor display labels and coordinates."""
     path = folder / "Objects"
     if not path.is_file():
         return ()
     try:
         ids = tuple(int(node.attrib["Id"]) for _, node in ElementTree.iterparse(path)
-                    if node.tag == "ObjectPoint")
+                    if node.tag == tag)
     except (ElementTree.ParseError, KeyError, OSError, ValueError):
         return ()
     if len(set(ids)) != len(ids) or any(i < 0 or i > 2147483647 for i in ids):

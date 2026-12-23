@@ -295,14 +295,14 @@ def _constant_events():
 
 
 
-def permanent_triggers(source, clock_keys=(), region_ids=(), point_ids=(), region_names=(), variable_units=False, timer_fields=()):
+def permanent_triggers(source, clock_keys=(), region_ids=(), point_ids=(), region_names=(), variable_units=False, timer_fields=(), placed_listeners=()):
     if "TriggerCreate" not in source:
         return {}
     vm, _ = _worker_parser()
     return json.loads(vm.get("umsTriggerFactories")(
         _parser_input(source), json.dumps(sorted(clock_keys)), _constant_events(),
         json.dumps({"RegionFromId":region_ids, "PointFromId":point_ids, "RegionFromName":region_names,
-                    "timerFields":sorted(timer_fields)}),variable_units
+                    "timerFields":sorted(timer_fields)}),variable_units, json.dumps(placed_listeners)
     ))
 
 

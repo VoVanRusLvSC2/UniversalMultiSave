@@ -177,7 +177,7 @@ def generate(
     factories=trigger_factories(source,clock_keys) if expanded else {}
     timer_fields = {p for p,t,d in gui_rows + scripts.rows if t=="timer" and not d and p not in unused}
     persistent = permanent_triggers(source,clock_keys,scripts.region_ids,scripts.point_ids,scripts.region_names,
-                                    variable_units=True,timer_fields=timer_fields) if expanded else {}
+                                    variable_units=True,timer_fields=timer_fields,placed_listeners=scripts.placed_listeners) if expanded else {}
     fixed_triggers = {}
     pending_units = {}
     tick_triggers = set()
@@ -266,7 +266,11 @@ def generate(
                 report.append(f"Partial\ttrigger\t{path}\tLive callback and counters only")
                 rows.append((path,t,loops))
                 continue
-            callback, events = persistent[path]
+            callback, events = persistent[path][:2]
+            if len(persistent[path])==4:
+                for kind, target, uid, tail, center in persistent[path][3]:
+                    scripts.required_listeners.append((kind,target,uid,tail,center))
+                    report.append(f"PlacedSubscription\t{target}\t{uid}\t{kind}\t{int(center)}")
             fixed_triggers[path] = callback
             details = ", ".join(events) or "no subscriptions"
             if events==["TriggerAddEventTimePeriodic"] and path not in clock_keys:

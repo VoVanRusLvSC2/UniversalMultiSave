@@ -836,6 +836,13 @@ def expand(
         owners.update(
             vision.presentation_owners(original, transformed, repaint, markers)
         )
+    if expanded:
+        from ums_scenario.rewind import rewind_facts
+        event_plan = rewind_facts(before_workers + "\n" + runtime)
+        _, retired, _, listeners = event_plan
+        verified_units = set(map(str,scripts.unit_ids))
+        scripts.placed_listeners = tuple(row for row in listeners
+                                         if row[2] in verified_units and row[1] not in retired)
     adapter, review = generate(
         original,
         dialogs,
@@ -891,7 +898,8 @@ def expand(
         review += visual_report + f"PauseGuards\t{gates}\tMap event entry points\n"
         adapter = repaint + "\n" + adapter
         adapter, rewind_report = rewind_handlers(
-            before_workers + "\n" + runtime, adapter, lifecycle
+            before_workers + "\n" + runtime, adapter, lifecycle, event_plan,
+            scripts.required_listeners
         )
         review += rewind_report
         # Apply the lifecycle template only to the generated portion of the adapter.
