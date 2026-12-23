@@ -54,7 +54,9 @@ assert child["gv_item"][0]=="gv_panel"
 assert "Reward" not in child["gv_item"][1] and "DialogLastCreated()" not in child["gv_item"][1]
 assert not dialog_projection(src+"void Other(){gv_item=OtherId();}")[1]
 assert not dialog_projection(src+"void Events(){TriggerAddEventDialogControl(t,1,gv_item,1);}")[1]
-assert not dialog_projection(src.replace("100,50,c_anchorCenter,0,0,String", "x,50,c_anchorCenter,0,0,String").replace("void Open() {","void Open() { int x=100;"))[1]
+local_width = src.replace("100,50,c_anchorCenter,0,0,String", "x,50,c_anchorCenter,0,0,String").replace("void Open() {","void Open() { int x=100;")
+assert dialog_projection(local_width)[1]["gv_item"] == child["gv_item"]
+assert not dialog_projection(local_width.replace("int x=100;", "int x=100; x+=1;"))[1]
 adapter, report=generate(src,[],[],expanded=True,lifecycle=Lifecycle())
 assert "ChildRebind" in report and "Reward" not in adapter
 assert 'UMS_SaveInt(k+"Child",2)' in adapter and 'UMS_LoadInt(k+"Child")==1' in adapter

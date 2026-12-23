@@ -135,6 +135,49 @@ function umsDialogBuilders(source, withChildren=false) {
             }
             return false;
         }
+        // A replay helper has no access to the caller's stack. Specialize
+        // standalone int arguments only when one dominating literal write
+        // accounts for every assignment, including nested branches and loops.
+        let literalLocals;
+        function literalArgument(arg) {
+            if (tag(arg)!=="Identifier" || !locals.has(text(arg))) return null;
+            if (!literalLocals) {
+                literalLocals=new Map();
+                const ints=new Set(), rejected=new Set(), stack=[fn.body];
+                for (const stmt of original) {
+                    if (tag(stmt)==="VariableDeclaration" && text(stmt.type)==="int")
+                        ints.add(text(stmt.name));
+                }
+                while (stack.length) {
+                    const node=stack.pop();
+                    sdk_utils.forEachChild(node,c=>{stack.push(c);});
+                    if (tag(node)!=="Identifier" || !ints.has(text(node))) continue;
+                    const id=text(node), parent=node.parent;
+                    let rhs;
+                    if (tag(parent)==="VariableDeclaration" && parent.name===node) {
+                        if (parent.parent!==fn.body) rejected.add(id);
+                        if (!parent.initializer) continue;
+                        rhs=parent.initializer;
+                    } else if (tag(parent)==="BinaryExpression" && parent.left===node &&
+                            ["=","+=","-=","*=","/=","%=","&=","|=","^=","<<=",">>="].includes(binary(parent))) {
+                        if (binary(parent)!=="=" || parent.parent?.parent!==fn.body ||
+                                expr(parent.parent)!==parent) rejected.add(id);
+                        rhs=parent.right;
+                    } else {
+                        if (["PrefixUnaryExpression","PostfixUnaryExpression"].includes(tag(parent)) &&
+                                ["++","--"].includes(text(parent.operator))) rejected.add(id);
+                        continue;
+                    }
+                    const number=tag(rhs)==="PrefixUnaryExpression" && text(rhs.operator)==="-" ? rhs.operand : rhs;
+                    if (literalLocals.has(id) || tag(number)!=="NumericLiteral" ||
+                            !Number.isSafeInteger(Number(text(number))) || text(number).includes(".")) rejected.add(id);
+                    literalLocals.set(id,rhs);
+                }
+                for (const id of rejected) literalLocals.delete(id);
+            }
+            const value=literalLocals.get(text(arg));
+            return value && value.end<=arg.pos ? text(value) : null;
+        }
         const stable=x=>{
             if (tag(x)==="Identifier") return !locals.has(text(x)) && !scalar.has(text(x)) && text(x).startsWith("c_");
             if (tag(x)==="CallExpression") return reads.has(call(x)) && available(call(x)) &&
@@ -335,7 +378,9 @@ function umsDialogBuilders(source, withChildren=false) {
                         const id=text(bind.left);
                         if (locals.has(id) || !scalar.has(id) || writes.get(id)!==1) continue;
                         if (text(ctor.arguments[0])!==key && !last(ctor.arguments[0],"DialogLastCreated")) continue;
-                        if (!ctor.arguments.slice(1).every(stable)) continue;
+                        const argsAfterParent=ctor.arguments.slice(1).map(arg=>
+                            stable(arg) ? text(arg) : literalArgument(arg));
+                        if (argsAfterParent.some(value=>value===null)) continue;
                         // A direct LastCreated parent is the same dialog only
                         // while the original constructor sequence cannot yield.
                         const directParent=text(ctor.arguments[0])===key;
@@ -348,7 +393,7 @@ function umsDialogBuilders(source, withChildren=false) {
                             members.push(id);
                             closed=previouslyClosed;
                         }
-                        const args=[key,...ctor.arguments.slice(1).map(text)].join(", ");
+                        const args=[key,...argsAfterParent].join(", ");
                         const invoke=call(ctor)+"("+args+");";
                         const setters=block.slice(j+1,childAt).map(stmt=>text(expr(stmt))+"; ");
                         children.set(id,[key,assigned ? id+"="+invoke : invoke+" "+setters.join("")+id+"=DialogControlLastCreated();"]);
