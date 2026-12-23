@@ -452,33 +452,17 @@ def generate(
     controls = {path.split("[")[0]: (path, dims) for path, kind, dims in rows
                 if kind == "Control" and "." not in path}
     aliases = {}
-    if expanded and controls:
-        sources = {}
-        for dest, src in re.findall(
-            r"(?m)^\s*(\w+)(?:\[[^\n;]+\])?\s*=\s*(\w+)(?:\[[^\n;]+\])?\s*;", clean(code)
-        ):
-            if dest in controls and src not in ('c_invalidDialogControlId','0'):
-                sources.setdefault(dest,set()).add(src)
-        for dest, targets in sources.items():
-            if len(targets)!=1:
-                continue
-            src=next(iter(targets))
-            if src in controls and src!=dest and controls[src][1]:
-                path=controls[dest][0]
-                aliases[path]=controls[src]
-                report.append(f"ControlAlias\tControl\t{path}\tIndex into {src}")
-    # Event IDs can outlive a local window. A click result is a scalar
-    # comparison token, not proof that its originating button is still live.
     click_ids = set()
     if expanded and controls:
-        assignments = {}
-        for match in re.finditer(r"\b(\w+)\s*=(?!=)\s*([^;]+);", clean(code)):
-            if match[1] in controls:
-                assignments.setdefault(match[1],set()).add(re.sub(r"\s+","",match[2]))
-        for dest, values in assignments.items():
-            if not controls[dest][1] and values - {"0","c_invalidDialogControlId"} == {"EventDialogControl()"}:
-                click_ids.add(dest)
-                report.append(f"EventToken\tControl\t{dest}\tSame-session click ID only")
+        from .frontend.recovery_ast import control_origins
+        for dest, src in sorted(control_origins(source, controls, scripts.include_names).items()):
+            path=controls[dest][0]
+            if src=="EventDialogControl":
+                click_ids.add(path)
+                report.append(f"EventToken\tControl\t{path}\tSame-session click ID only")
+            else:
+                aliases[path]=controls[src]
+                report.append(f"ControlAlias\tControl\t{path}\tIndex into {src}")
     families=[]
     if expanded and lifecycle is not None:
         from .frontend.recovery_ast import table_schema
@@ -501,7 +485,7 @@ def generate(
     if click_ids:
         signature=(signature,"event-token",sorted(click_ids))
     if aliases:
-        signature=(signature,"control-alias",sorted(aliases.items()))
+        signature=(signature,"control-alias-presence47",sorted(aliases.items()))
     sparse_defaults = {"text": "null", "int": "0", "bool": "false", "unit": "null",
                        "unitgroup": "UnitGroupEmpty()", "point": "null", "color": "umsPreviousColor47"}
     sparse = {path for path, kind, dims in rows if expanded and kind in sparse_defaults
@@ -630,7 +614,7 @@ def generate(
     # Reserve distinct names if the map itself owns a variable called k,
     # mask, p or i0. Mark the root of each conflicting expression until the
     # local identifiers have been renamed, including array subscripts.
-    conflicts = {n for n in scripts.roots if re.fullmatch(r"k|mask|p|i\d+", n)}
+    conflicts = {n for n in scripts.roots if re.fullmatch(r"k|mask|p|i\d+|slot\d+", n)}
     labels = {}
     for name in sorted(conflicts):
         fresh = "umsLocal_" + name
@@ -798,6 +782,8 @@ def generate(
                     stmt = ""
             elif path in aliases:
                 target,dims=aliases[path]
+                if target.split("[",1)[0] in conflicts:
+                    target="@global@"+target
                 for j,(index,_) in enumerate(dims):
                     target=target.replace("["+index+"]",f"[slot{j}]")
                 if action=="Save":
@@ -807,12 +793,20 @@ def generate(
                     stmt+=f"p+=1; if ({v}>0 && {target}=={v}) {{ mask=p; }} "
                     for j in reversed(range(len(dims))):
                         stmt+=f"slot{j}+=1; }} "
-                    stmt+='UMS_SaveInt(k+"Alias",mask);'
+                    # Zero is missing, one is deliberately clear, others
+                    # name a one-based slot plus one in the restored array.
+                    stmt+=f'if ({v}>0 && mask==0) {{ DataTableSetString(true,"UMS.Block","Missing selection owner "+k); return; }} '
+                    stmt+='UMS_SaveInt(k+"Alias",mask+1);'
+                    for i,size in loops:
+                        checks.append(f"        {i}=0; while ({i}<{size}) {{")
+                    checks.extend([lines[-1],f'        if (UMS_LoadInt(k+"Alias")<1 || UMS_LoadInt(k+"Alias")>{slots(dims)+1}) {{ DataTableSetString(true,"UMS.Block","Invalid selection slot "+k); return false; }}'])
+                    for i,size in reversed(loops):
+                        checks.append(f"        {i}+=1; }}")
                 elif action=="Prepare":
-                    stmt=f'p=UMS_LoadInt(k+"Alias"); {v}=c_invalidDialogControlId; if (p>0 && p<={slots(dims)}) {{ p-=1; '
+                    stmt=f'p=UMS_LoadInt(k+"Alias")-1; {v}=c_invalidDialogControlId; if (p>0 && p<={slots(dims)}) {{ p-=1; '
                     for j,(_,size) in reversed(list(enumerate(dims))):
                         stmt+=f"slot{j}=p%{size}; p=p/{size}; "
-                    stmt+=f"{v}={target}; }}"
+                    stmt+=f'{v}={target}; if ({v}<=0) {{ DataTableSetString(true,"UMS.VerifyError","Selection control missing "+k); }} }}'
                 else:
                     stmt=""
             elif shape(path) in scripts.external_widgets:
@@ -1114,7 +1108,7 @@ def generate(
             [
                 "// Reject changed fields before the world is touched or a backup is chosen.",
                 "bool UMS_AutoCheckFields(bool testConds,bool runActions) {",
-                *(["    string k;"] + [f"    int i{i};" for i in range(max((len(a) for path,t,a in rows if t in bindings or path in geometries),default=0))] if checks else []),
+                *(["    string k;"] + [f"    int i{i};" for i in range(max((len(a) for path,t,a in rows if t in bindings or path in geometries or path in aliases),default=0))] if checks else []),
                 *([f'    if (runActions && UMS_LoadString("MapRevision42")!="" && UMS_LoadString("MapRevision42")!="{revision}") {{',
                    '        DataTableSetString(true,"UMS.Block","Different map revision"); return false;',
                    '    }'] if revision else []),

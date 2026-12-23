@@ -322,3 +322,13 @@ def private_countdowns(source, *, retire=False):
         return {}
     vm, _ = _worker_parser()
     return dict(json.loads(vm.get("umsPrivateCountdown")(_parser_input(source), retire)))
+
+
+def control_origins(source, controls, external=()):
+    if not controls:
+        return {}
+    vm, _ = _worker_parser()
+    dimensions = [(name,len(dims)) for name, (_,dims) in controls.items()]
+    return dict(json.loads(vm.get("umsControlOrigins")(
+        _parser_input(source), json.dumps(dimensions), json.dumps(sorted(external))
+    )))

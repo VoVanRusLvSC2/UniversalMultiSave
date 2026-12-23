@@ -558,3 +558,71 @@ function umsGuardDialogRecipe(body, identity, names) {
         out=out.slice(0,start)+edit+out.slice(end);
     return out.slice("void Project(){".length,-2);
 }
+
+// A saved selection references an array slot, never a later control ID.
+// Account for every writer including declaration initializers and nested
+// assignments. Unknown origins and shadowing invalidate the proof.
+function umsControlOrigins(source, dimensions, external) {
+    const file=umsAnalysisFile("MapScript.galaxy",source);
+    if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return "[]";
+    const rank=new Map(JSON.parse(dimensions)), unsafe=new Set(JSON.parse(external));
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const text=n=>source.slice(n.pos,n.end).trim();
+    const declared=new Set(), origins=new Map(), mixed=new Set();
+    function unwrap(n) {
+        while (tag(n)==="ParenthesizedExpression") n=n.expression;
+        return n;
+    }
+    function slot(n) {
+        let count=0;
+        n=unwrap(n);
+        while (tag(n)==="ElementAccessExpression") {
+            count++;
+            n=unwrap(n.expression);
+        }
+        if (tag(n)!=="Identifier" || !rank.has(text(n))) return "";
+        const name=text(n);
+        if (rank.get(name)!==count) unsafe.add(name);
+        return name;
+    }
+    function write(dest,rhs) {
+        if (!dest) return;
+        rhs=unwrap(rhs);
+        if (tag(rhs)==="NumericLiteral" && text(rhs)==="0") return;
+        if (tag(rhs)==="Identifier" && text(rhs)==="c_invalidDialogControlId") return;
+        let src=slot(rhs);
+        if (!rank.get(dest) && tag(rhs)==="CallExpression" && !rhs.arguments.length &&
+            tag(rhs.expression)==="Identifier" && text(rhs.expression)==="EventDialogControl") src="EventDialogControl";
+        if (!src || src===dest || (origins.has(dest) && origins.get(dest)!==src)) mixed.add(dest);
+        else origins.set(dest,src);
+    }
+    const todo=[file];
+    while (todo.length) {
+        const node=todo.pop(), kind=tag(node);
+        sdk_utils.forEachChild(node,c=>{todo.push(c);});
+        if (["VariableDeclaration","Parameter","ParameterDeclaration","FunctionDeclaration"].includes(kind) && node.name) {
+            const name=text(node.name);
+            if (name==="EventDialogControl" || name==="c_invalidDialogControlId") unsafe.add(name);
+            if (!rank.has(name)) continue;
+            if (kind!=="VariableDeclaration" || node.parent!==file || declared.has(name)) unsafe.add(name);
+            else {
+                declared.add(name);
+                if (node.initializer) write(name,node.initializer);
+            }
+        }
+        if (kind==="BinaryExpression") {
+            const op=text(node.operatorToken);
+            if (op==="=") write(slot(node.left),node.right);
+            else if (["+=","-=","*=","/=","%=","&=","|=","^=","<<=",">>="].includes(op)) {
+                const name=slot(node.left);
+                if (name) unsafe.add(name);
+            }
+        }
+        if (["PrefixUnaryExpression","PostfixUnaryExpression"].includes(kind) && node.operand &&
+            node.operator && ["++","--"].includes(text(node.operator))) unsafe.add(slot(node.operand));
+    }
+    if (unsafe.has("c_invalidDialogControlId")) return "[]";
+    return JSON.stringify([...origins].filter(([dest,src])=>
+        declared.has(dest) && !mixed.has(dest) && !unsafe.has(dest) && !unsafe.has(src) &&
+        (src==="EventDialogControl" || (declared.has(src) && rank.get(src)>0 && !origins.has(src)))));
+}
