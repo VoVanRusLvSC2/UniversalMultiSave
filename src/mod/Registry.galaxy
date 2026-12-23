@@ -144,6 +144,12 @@ void ums_timeIO(int i,string k,bool save) {
     if (ums_kind[i]!="timer" || t==null) { return; }
     if (save) {
         paused=UMSX_TimerPaused(t);
+        // A compiler-owned one-shot has no map-visible pause command.
+        // Paused here means it was already consumed in a previous match.
+        if (!ums_periodic[i] && ums_privateClock[i] && paused) {
+            ums_put(k,"0 1 "+ums_fix(TimerGetDuration(t))+" 0 "+ums_fix(ums_period[i])+" "+ums_num(ums_clockType[i]));
+            return;
+        }
         // HoldTimer skips expired handles. Read their native pause flag directly.
         if (!ums_periodic[i] && TimerGetRemaining(t)==0.0) { paused=TimerIsPaused(t); }
         ums_put(k,ums_fix(TimerGetRemaining(t))+" "+ums_bit(paused)+" "+ums_fix(TimerGetDuration(t))+" "+ums_bit(ums_periodic[i])+" "+ums_fix(ums_period[i])+" "+ums_num(ums_clockType[i]));
@@ -153,6 +159,13 @@ void ums_timeIO(int i,string k,bool save) {
         ums_timerCount+=1;
         if ((ums_i(v,4)==1)!=ums_periodic[i] || ums_i(v,6)!=ums_clockType[i]) { return; }
         ums_period[i]=ums_f(v,5);
+        if (!ums_periodic[i] && ums_privateClock[i] && ums_f(v,1)==0.0 && ums_period[i]>0.0) {
+            // A fresh match may still have the original deadline running.
+            // Never start a zero-second timer here, as that queues a new event.
+            UMSX_SetTimerPause(t,true);
+            if (UMSX_TimerPaused(t) || TimerGetRemaining(t)==0.0) { ums_timerOK+=1; }
+            return;
+        }
         // A periodic event saved exactly at the boundary still needs a next tick.
         if (ums_periodic[i] && ums_f(v,1)<=0.0 && ums_period[i]>0.0) {
             ums_armed[i]=false;

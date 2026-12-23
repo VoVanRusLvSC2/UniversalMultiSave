@@ -127,3 +127,27 @@ for(const remaining of [7,17,40]) for(const period of [180,300,220,180,300,180])
     assert(t.repeat && t.paused && t.left===period);
 }
 console.log('PASS 7s, 17s and 40s on six attack periods, five partial reloads each, exact expiry and map-owned timer restart');
+
+clock.ums_privateClock[0]=true;
+clock.ums_periodic[0]=false;
+clock.ums_period[0]=200;
+clock.TimerStart(t,200,false);
+t.left=7;
+clock.ums_timeIO(0,"before",true);
+t.left=0;
+clock.ums_timeIO(0,"after",true);
+for (let i=0;i<100;i++){
+    clock.TimerStart(t,200,false);
+    clock.ums_timeIO(0,"after",false);
+    assert(t.paused && t.left===200);
+    clock.ums_timeIO(0,"again",true);
+    assert.equal(read(saved.again,1),0);
+    clock.ums_timeIO(0,"again",false);
+    assert(t.paused);
+    clock.ums_timeIO(0,"before",false);
+    assert(!t.paused && !t.repeat && t.left===7);
+    t.left=0;
+    clock.ums_expire(false,true);
+    assert.equal(t.left,0);
+}
+console.log("PASS private deadline before and after firing across 100 loads and immediate resaves");

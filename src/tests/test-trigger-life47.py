@@ -154,3 +154,9 @@ for use in ["TriggerDestroy(t);","Store(t);","saved=t;","Dispatch(t);","TriggerA
     assert not permanent_triggers(owned+borrowed.replace("TriggerExecute(t,true,true);",use))
 assert not permanent_triggers(owned+borrowed+"void TriggerExecute(trigger t,bool x,bool y){TriggerDestroy(t);}")
 print("PASS nested typed trigger borrowers require safe terminal consumers and reject escaped aliases")
+
+one=subscribe("TriggerAddEventTimeElapsed(gt_Private,200.0,c_timeGame);")
+assert not permanent_triggers(one)
+assert permanent_triggers(one,{"gt_Private":"OnceClock1"})["gt_Private"][1]==["TriggerAddEventTimeElapsed"]
+assert not permanent_triggers(one.replace("200.0,c_timeGame);","200.0,c_timeGame); TriggerAddEventTimePeriodic(gt_Private,3.0,c_timeGame);"),{"gt_Private":"OnceClock1"})
+print("PASS single owned deadline requires clock proof and cannot cover an additional periodic source")

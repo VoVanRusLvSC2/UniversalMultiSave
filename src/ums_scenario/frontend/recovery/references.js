@@ -560,8 +560,8 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest) {
         if (borrowed.has(node) || (borrows && tag(p)==="CallExpression" && borrows(p,node))) continue;
         if (tag(p)==="CallExpression" && p.arguments[0]===node) {
             const fn=spell(p.expression);
-            if (stable && !functions.has(fn) && (events.has(fn) ||
-                    (fn==="TriggerAddEventTimePeriodic" && managed.has(key)))) {
+            const clock=fn==="TriggerAddEventTimePeriodic" || fn==="TriggerAddEventTimeElapsed";
+            if (stable && !functions.has(fn) && (events.has(fn) || (clock && managed.has(key)))) {
                 const stmt=p.parent, block=stmt.parent, init=block?.parent;
                 if (tag(stmt)!=="ExpressionStatement" || tag(init)!=="FunctionDeclaration" ||
                         init.body!==block || !startup.has(spell(init.name))) {
@@ -570,14 +570,14 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest) {
                 }
                 if (!listeners.has(key)) listeners.set(key,[]);
                 listeners.get(key).push([fn,init,p.pos]);
-                if (fn!=="TriggerAddEventTimePeriodic") {
+                if (!clock) {
                     const types=events.get(fn);
                     if (types.length+1!==p.arguments.length ||
                             !p.arguments.slice(1).every((arg,i)=>fixedArgument(arg,types[i]))) unsafe.add(key);
                     continue;
                 }
             }
-            if (fn==="TriggerAddEventTimePeriodic" && !functions.has(fn) && managed.has(key) && !bound.has(key)) {
+            if (clock && !functions.has(fn) && managed.has(key) && !bound.has(key)) {
                 bound.add(key);
                 continue;
             }

@@ -43,12 +43,12 @@ def _statement_end(text, start, end):
     return next((start+t.end for t in tokens(text[start:end]) if t.text == ";"), None)
 
 
-def _periodic_site(fragment, owner):
+def _periodic_site(fragment, owner, event="TriggerAddEventTimePeriodic"):
     """Use statement spans in the original text, including UTF-16 offsets."""
     import json
     from .frontend.recovery_ast import _worker_parser
     vm, _ = _worker_parser()
-    value = vm.get("umsPeriodicSite")(fragment, owner)
+    value = vm.get("umsPeriodicSite")(fragment, owner, event)
     if not value:
         return None
     start, end, period, computed = json.loads(value)
@@ -102,7 +102,7 @@ def _timer_event(root, event, expression, key):
 
 def bind_attack_clocks(root, code, *, script_entry=None, clock_keys=None):
     """Keep the phase of one periodic source without disturbing sibling events."""
-    if "TriggerAddEventTimePeriodic" not in code:
+    if "TriggerAddEventTimePeriodic" not in code and "TriggerAddEventTimeElapsed" not in code:
         return code, "", ""
     from .frontend.recovery_ast import index
     from collections import defaultdict
@@ -143,7 +143,7 @@ def bind_attack_clocks(root, code, *, script_entry=None, clock_keys=None):
     for site in tree["triggers"]:
         if 0 <= site["owner"] < len(functions):
             owner = functions[site["owner"]][2]
-            if site["name"] == "TriggerAddEventTimePeriodic":
+            if site["name"] in ("TriggerAddEventTimePeriodic","TriggerAddEventTimeElapsed"):
                 periodic_owners[owner].append(site)
             if script_entry and site["name"] == "TriggerCreate":
                 owners[site["handle"]].append((owner, site["callback"]))
@@ -156,7 +156,13 @@ def bind_attack_clocks(root, code, *, script_entry=None, clock_keys=None):
             continue
         name = handler[:-5]
         is_wave = handler in waves
-        category = "AttackClock" if is_wave else "PeriodicClock"
+        sources = periodic_owners.get(name+"_Init", ())
+        once = len(sources)==1 and sources[0]["name"]=="TriggerAddEventTimeElapsed"
+        event = "TriggerAddEventTimeElapsed" if once else "TriggerAddEventTimePeriodic"
+        category = "ElapsedClock" if once else ("AttackClock" if is_wave else "PeriodicClock")
+        if once and event in spans:
+            report.append(f"NativeElapsedClock\t0\t{name} (shadowed native)")
+            continue
         if script_entry:
             init = name + "_Init"
             if init not in periodic_owners:
@@ -170,9 +176,10 @@ def bind_attack_clocks(root, code, *, script_entry=None, clock_keys=None):
             node = nodes[name]
             # A trigger may also listen to region entry, exit or another
             # independent event. Match the unique periodic XML reference only.
+            native_id = "BF7A3439" if once else "6D565EB4"
             refs = [ref for ref in node.findall("Event")
                     if ref.get("Id") in calls and calls[ref.get("Id")].find(
-                        "FunctionDef[@Library='Ntve'][@Id='6D565EB4']") is not None]
+                        f"FunctionDef[@Library='Ntve'][@Id='{native_id}']") is not None]
             if len(refs) != 1:
                 if refs:
                     report.append(f"Native{category}\t0\t{name} (multiple periodic sources)")
@@ -185,7 +192,7 @@ def bind_attack_clocks(root, code, *, script_entry=None, clock_keys=None):
         # Recovery starts at the function identifier. Restore a synthetic
         # return type only for the isolated parse, then rebase its offsets.
         prefix = "void "
-        tick = _periodic_site(prefix + code[start:stop], name)
+        tick = _periodic_site(prefix + code[start:stop], name, event)
         if not tick:
             retained = periodic_owners.get(name + "_Init", ())
             reason = _native_clock_reason(retained)
@@ -200,6 +207,9 @@ def bind_attack_clocks(root, code, *, script_entry=None, clock_keys=None):
         begin, end, period, computed = tick
         key = "WaveClock" + hashlib.sha256((name + "_" + period).encode()).hexdigest()[:14]
         replacement = ""
+        if once and computed:
+            report.append(f"NativeElapsedClock\t0\t{name} (computed deadline)")
+            continue
         if computed:
             expr = f"UMSA_PrepareClock({pending}, {period})"
             if script_entry or not _timer_event(root, calls[refs[0].get("Id")], expr, key):
@@ -209,7 +219,10 @@ def bind_attack_clocks(root, code, *, script_entry=None, clock_keys=None):
             installs.append(f'    UMSA_RunClock({name},"{key}",uaPendingPeriod[{pending}],uaPendingClock[{pending}]);')
             pending += 1
         else:
-            installs.append(f'    UMSA_Clock({name},"{key}",{period});')
+            installer = "UMSA_Once" if once else "UMSA_Clock"
+            if once:
+                key = "OnceClock"+key[9:]
+            installs.append(f'    {installer}({name},"{key}",{period});')
             if not script_entry:
                 node.remove(refs[0])
         if clock_keys is not None:
@@ -221,6 +234,8 @@ def bind_attack_clocks(root, code, *, script_entry=None, clock_keys=None):
     for start, end, replacement in sorted(deletes, reverse=True):
         code = code[:start] + replacement + code[end:]
     runtime = galaxy("PeriodicEvents") + "\n".join(installs) + "\n}\n"
+    if any("UMSA_Once(" in line for line in installs):
+        runtime = galaxy("ElapsedEvents") + "\n" + runtime
     if pending:
         runtime = galaxy("ComputedClocks").replace("@COUNT@", str(pending)) + runtime
     return code, runtime, "\n".join(report) + "\n"

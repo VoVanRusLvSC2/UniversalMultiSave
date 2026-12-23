@@ -134,3 +134,16 @@ assert root.find("Element[@Type='Param']/ScriptCode").text.strip()==f"UMSA_Prepa
 assert "timer[1] uaPendingClock;" in clocks
 verify_worker(clocks+edited)
 print("PASS computed interval evaluated once at native registration with matching GUI timer event")
+
+elapsed=event.replace("TimePeriodic","TimeElapsed")
+root,code=fixture([elapsed])
+root.find(".//FunctionDef").set("Id","BF7A3439")
+edited,clocks,report=bind_attack_clocks(root,code)
+assert "UMSA_Once(gt_Clock0" in clocks and "ElapsedClock" in report,(clocks,report)
+assert "TriggerAddEventTimeElapsed" not in edited and not root.findall(".//Event")
+verify_worker(edited+clocks)
+for bad in [elapsed.replace("15.0","0.0"),elapsed.replace("15.0","Compute()"),elapsed.replace("c_timeGame","c_timeReal"),"if(go){"+elapsed+"}"]:
+    root,code=fixture([bad])
+    root.find(".//FunctionDef").set("Id","BF7A3439")
+    assert not bind_attack_clocks(root,code)[1] and root.findall(".//Event")
+print("PASS single game-time elapsed listeners have a private non-repeating clock, ambiguous deadlines remain native")

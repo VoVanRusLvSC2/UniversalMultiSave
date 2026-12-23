@@ -10560,6 +10560,11 @@ void libA55E0401_gf_GuiTimeIO (int lp_i, string lp_k, bool lp_save) {
 
     if ((lp_save == true)) {
         lv_paused = UMSX_TimerPaused(lv_t);
+        if (((((libA55E0401_gv_ums_periodic[lp_i] == false) && libA55E0401_gv_ums_privateClock[lp_i]) && lv_paused) == true)) {
+            libA55E0401_gf_GuiPut(lp_k, ((((("0 1 " + libA55E0401_gf_GuiFix(TimerGetDuration(lv_t))) + " 0 ") + libA55E0401_gf_GuiFix(libA55E0401_gv_ums_period[lp_i])) + " ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_clockType[lp_i])));
+            return ;
+        }
+
         if ((((libA55E0401_gv_ums_periodic[lp_i] == false) && (TimerGetRemaining(lv_t) == 0.0)) == true)) {
             lv_paused = TimerIsPaused(lv_t);
         }
@@ -10574,6 +10579,15 @@ void libA55E0401_gf_GuiTimeIO (int lp_i, string lp_k, bool lp_save) {
         }
 
         libA55E0401_gv_ums_period[lp_i] = libA55E0401_gf_GuiF(lv_v, 5);
+        if ((((((libA55E0401_gv_ums_periodic[lp_i] == false) && libA55E0401_gv_ums_privateClock[lp_i]) && (libA55E0401_gf_GuiF(lv_v, 1) == 0.0)) && (libA55E0401_gv_ums_period[lp_i] > 0.0)) == true)) {
+            UMSX_SetTimerPause(lv_t, true);
+            if (((UMSX_TimerPaused(lv_t) || (TimerGetRemaining(lv_t) == 0.0)) == true)) {
+                libA55E0401_gv_ums_timerOK = (libA55E0401_gv_ums_timerOK + 1);
+            }
+
+            return ;
+        }
+
         if ((((libA55E0401_gv_ums_periodic[lp_i] && (libA55E0401_gf_GuiF(lv_v, 1) <= 0.0)) && (libA55E0401_gv_ums_period[lp_i] > 0.0)) == true)) {
             libA55E0401_gv_ums_armed[lp_i] = false;
             TriggerEnable(libA55E0401_gv_ums_expiry[lp_i], false);

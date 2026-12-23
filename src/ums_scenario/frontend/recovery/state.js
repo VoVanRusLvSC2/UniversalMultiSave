@@ -1551,7 +1551,7 @@ function umsLocalShapes(source, names, readers) {
 }
 
 // A conditional or duplicate registration cannot be moved to one-time install.
-function umsPeriodicSite(source,owner) {
+function umsPeriodicSite(source,owner,eventName="TriggerAddEventTimePeriodic") {
     const file=umsAnalysisFile("clock.galaxy",source);
     if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return null;
     const tag=n=>n && sdk_utils.getKindName(n.kind);
@@ -1561,7 +1561,7 @@ function umsPeriodicSite(source,owner) {
     let call=null, valid=true;
     function visit(n) {
         if (tag(n)==="ReturnStatement") valid=false;
-        if (tag(n)==="CallExpression" && spell(n.expression)==="TriggerAddEventTimePeriodic") {
+        if (tag(n)==="CallExpression" && spell(n.expression)===eventName) {
             if (call || n.parent?.parent!==block || tag(n.parent)!=="ExpressionStatement") valid=false;
             call=n;
         }
