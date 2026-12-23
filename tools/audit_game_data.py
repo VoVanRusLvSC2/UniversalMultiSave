@@ -66,17 +66,24 @@ def documents(root):
 def inventory(root):
     classes = defaultdict(Counter)
     fields = defaultdict(set)
+    paths = defaultdict(set)
+    references = Counter()
     targets = Counter()
     files = 0
     errors = []
     for name, read in documents(root):
         path = Path(name.replace("\\", "/").lower())
-        if "gamedata" not in path.parts and not path.name.endswith("data.xml"):
-            continue
+        # A GameData include can use an arbitrary filename. Inspect every
+        # XML root, but keep unrelated malformed UI XML out of DATA failures.
+        expected = "gamedata" in path.parts or path.name.endswith("data.xml")
         try:
-            doc = ET.fromstring(read())
+            data = read()
+            if not expected and data:
+                expected = b"<Catalog" in data.replace(b"\0", b"")
+            doc = ET.fromstring(data)
         except (ET.ParseError, OSError, TypeError, ValueError) as error:
-            errors.append([name, str(error)])
+            if expected or not isinstance(error, ET.ParseError):
+                errors.append([name, str(error)])
             continue
         if doc.tag != "Catalog":
             continue
@@ -85,6 +92,18 @@ def inventory(root):
         for entry in doc:
             classes[kind][entry.tag] += 1
             fields[entry.tag].update(field.tag for field in entry)
+            # Keep full paths separately from top-level class discovery.
+            # Nested elements and compact attribute syntax both carry values.
+            pending = [(entry, "")]
+            while pending:
+                node, prefix = pending.pop()
+                for attr in node.attrib:
+                    if attr not in ("id", "parent", "index", "value", "removed", "default"):
+                        paths[entry.tag].add(prefix + "@" + attr)
+                for child in node:
+                    key = prefix + child.tag
+                    paths[entry.tag].add(key)
+                    pending.append((child, key + "."))
             if entry.tag == "CUpgrade":
                 for change in entry.iter("EffectArray"):
                     ref = change.get("Reference") or change.findtext("Reference")
@@ -93,7 +112,9 @@ def inventory(root):
                         ref = ref.get("value") if ref is not None else None
                     if ref:
                         parts = ref.split(",", 2)
-                        if len(parts) == 3:
+                        parts = [part.strip() for part in parts]
+                        if len(parts) == 3 and all(parts):
+                            references[parts[0]+"."+parts[2]] += 1
                             targets[parts[0]+"."+parts[2].split("[")[0].split(".")[0]] += 1
                         else:
                             targets["Unresolved"] += 1
@@ -103,6 +124,7 @@ def inventory(root):
                 catalogTypes=sum(key.startswith("C") for key in fields),
                 structureTypes=sum(key.startswith("S") for key in fields),
                 otherTags=sorted(key for key in fields if not key.startswith(("C","S"))),
+                fieldPaths={k:sorted(v) for k,v in paths.items()}, upgradePaths=references,
                 fields={k:sorted(v) for k,v in fields.items()}, upgradeTargets=targets)
 
 

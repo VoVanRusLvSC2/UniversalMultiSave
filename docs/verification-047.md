@@ -618,3 +618,23 @@ archive also contains three startup timer checks (wave, vote and kick vote).
 The timer simulation tests logical pause, restored duration and remainder,
 idle, expired and periodic boundary cases. R178 produced 484 offline PASS
 lines. These measurements do not include an SC2 game session.
+
+### R180 — Nested catalog fields and region identity
+
+The original twelve local maps contain 259 catalog files and 182 C classes.
+The audit now reads XML catalog roots outside conventionally named files and
+retains nested element paths and compact attributes. It found 2,959 distinct
+class/path pairs and 3,474 explicit upgrade effects covering 181 distinct
+catalog/field paths including indices. Six KSP effects still depend on inherited
+definitions. No malformed explicit target or catalog XML was detected.
+See [aggregate counts](verification-047-r180-data.json). This measures data
+definitions only. Live effects, external dependencies and upgrade rollback
+need separate verification.
+
+Dynamic field slots now validate the selected candidate before applying the
+world. A missing same-session slot or reserved key fails preflight so A/B
+selection can continue. Another match's unknown dynamic shape can no longer
+move an unrelated current region. That case stays partial and emits a field
+report. Dynamic-only maps also get identity and offset storage without a
+placed region manifest. Generated helper simulations covered missing slots,
+different revisions, sparse IDs and 100 repeated local rebinds.

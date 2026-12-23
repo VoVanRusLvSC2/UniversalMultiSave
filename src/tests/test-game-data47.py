@@ -42,3 +42,22 @@ assert audit["routed"]=={"CatalogFieldValueSet":1,"libNtve_gf_CatalogFieldValueS
 assert [x["call"] for x in audit["bypass"]]==["CatalogReferenceModify","CatalogLinkReplace"]
 assert all(x["owner"]=="Shop" for x in audit["bypass"])
 print("PASS emitted catalog routing excludes prototypes, comments and native delegations")
+
+with TemporaryDirectory() as work:
+    folder=Path(work)/"Base.SC2Data"
+    folder.mkdir()
+    (folder/"Extra.xml").write_text(
+        '<Catalog><CAbilTrain><InfoArray index="1"><Time value="2"/>'
+        '<Resource Minerals="50"/></InfoArray></CAbilTrain>'
+        '<CUpgrade><EffectArray Reference="Abil, Train, InfoArray[1].Time"/>'
+        '<EffectArray Reference="Abil,Train,"/></CUpgrade></Catalog>')
+    (folder/"Layout.xml").write_text("<Layout>")
+    audit=inventory(Path(work))
+    assert audit["catalogFiles"]==1 and not audit["errors"]
+    assert audit["upgradePaths"]=={"Abil.InfoArray[1].Time":1}
+    assert audit["upgradeTargets"]["Unresolved"]==1
+    assert "InfoArray.Time" in audit["fieldPaths"]["CAbilTrain"]
+    assert "InfoArray.Resource.@Minerals" in audit["fieldPaths"]["CAbilTrain"]
+    (folder/"Broken.xml").write_text("<Catalog>")
+    assert len(inventory(Path(work))["errors"])==1
+print("PASS custom catalog names, nested DATA paths and indexed upgrade targets")

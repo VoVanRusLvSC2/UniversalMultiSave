@@ -1,0 +1,135 @@
+{
+  "scope": "Original map XML definitions only. Includes unused definitions. No player state or runtime coverage inferred.",
+  "total": {
+    "catalogs": 259,
+    "classes": 182,
+    "uniqueClassPaths": 2959,
+    "explicitUpgradeEffects": 3474,
+    "uniqueUpgradePaths": 181,
+    "noExplicitReference": 6,
+    "unresolved": 0,
+    "xmlErrors": 0
+  },
+  "maps": {
+    "Boss": {
+      "catalogs": 22,
+      "classes": 64,
+      "uniqueClassPaths": 917,
+      "explicitUpgradeEffects": 696,
+      "uniqueUpgradePaths": 28,
+      "noExplicitReference": 0,
+      "unresolved": 0,
+      "xmlErrors": 0
+    },
+    "Escape": {
+      "catalogs": 23,
+      "classes": 47,
+      "uniqueClassPaths": 610,
+      "explicitUpgradeEffects": 0,
+      "uniqueUpgradePaths": 0,
+      "noExplicitReference": 0,
+      "unresolved": 0,
+      "xmlErrors": 0
+    },
+    "Fallen": {
+      "catalogs": 19,
+      "classes": 76,
+      "uniqueClassPaths": 1051,
+      "explicitUpgradeEffects": 240,
+      "uniqueUpgradePaths": 64,
+      "noExplicitReference": 0,
+      "unresolved": 0,
+      "xmlErrors": 0
+    },
+    "Fortress": {
+      "catalogs": 14,
+      "classes": 32,
+      "uniqueClassPaths": 148,
+      "explicitUpgradeEffects": 51,
+      "uniqueUpgradePaths": 10,
+      "noExplicitReference": 0,
+      "unresolved": 0,
+      "xmlErrors": 0
+    },
+    "KSP": {
+      "catalogs": 23,
+      "classes": 70,
+      "uniqueClassPaths": 916,
+      "explicitUpgradeEffects": 1488,
+      "uniqueUpgradePaths": 30,
+      "noExplicitReference": 6,
+      "unresolved": 0,
+      "xmlErrors": 0
+    },
+    "Mercs": {
+      "catalogs": 27,
+      "classes": 77,
+      "uniqueClassPaths": 1133,
+      "explicitUpgradeEffects": 7,
+      "uniqueUpgradePaths": 5,
+      "noExplicitReference": 0,
+      "unresolved": 0,
+      "xmlErrors": 0
+    },
+    "Party": {
+      "catalogs": 20,
+      "classes": 58,
+      "uniqueClassPaths": 1034,
+      "explicitUpgradeEffects": 0,
+      "uniqueUpgradePaths": 0,
+      "noExplicitReference": 0,
+      "unresolved": 0,
+      "xmlErrors": 0
+    },
+    "Roleplay": {
+      "catalogs": 18,
+      "classes": 37,
+      "uniqueClassPaths": 529,
+      "explicitUpgradeEffects": 0,
+      "uniqueUpgradePaths": 0,
+      "noExplicitReference": 0,
+      "unresolved": 0,
+      "xmlErrors": 0
+    },
+    "Station": {
+      "catalogs": 15,
+      "classes": 34,
+      "uniqueClassPaths": 310,
+      "explicitUpgradeEffects": 2,
+      "uniqueUpgradePaths": 2,
+      "noExplicitReference": 0,
+      "unresolved": 0,
+      "xmlErrors": 0
+    },
+    "Unitazo": {
+      "catalogs": 32,
+      "classes": 103,
+      "uniqueClassPaths": 1282,
+      "explicitUpgradeEffects": 38,
+      "uniqueUpgradePaths": 14,
+      "noExplicitReference": 0,
+      "unresolved": 0,
+      "xmlErrors": 0
+    },
+    "World": {
+      "catalogs": 26,
+      "classes": 96,
+      "uniqueClassPaths": 1247,
+      "explicitUpgradeEffects": 929,
+      "uniqueUpgradePaths": 116,
+      "noExplicitReference": 0,
+      "unresolved": 0,
+      "xmlErrors": 0
+    },
+    "Zealot": {
+      "catalogs": 20,
+      "classes": 80,
+      "uniqueClassPaths": 907,
+      "explicitUpgradeEffects": 23,
+      "uniqueUpgradePaths": 2,
+      "noExplicitReference": 0,
+      "unresolved": 0,
+      "xmlErrors": 0
+    }
+  }
+}
