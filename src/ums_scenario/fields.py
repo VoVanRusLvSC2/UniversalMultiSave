@@ -593,11 +593,11 @@ def generate(
             lines.append(f"void UMSX_Scalar{ident}() {{\n{body}\n}}")
         if children or image_recipes or rebuild or scalar:
             lines.append(galaxy("ForgetControl"))
-        from .compiler.dialogs import retirement
+        from .compiler.dialogs import retirement, guarded_recipe
         private = retirement(lines, report, private, children, scripts.include_names)
         for child, (parent, create) in children.items():
             ident = binding_key(child, "Control")
-            lines.append(f"void UMSX_Child{ident}() {{ {create} }}")
+            lines.append(f"void UMSX_Child{ident}() {{ {guarded_recipe(create, ident)} }}")
             report.append(f"ChildRebind\tControl\t{child}\tSingle constructor on {parent}, verify parent before restore")
         for path, body in builders.items():
             if path not in eligible:
@@ -607,7 +607,7 @@ def generate(
                 "// Rebuild the window without replaying scenario actions.\nvoid UMSX_UI"
                 + binding_key(path, "Dialog")
                 + f"({param}) {{"
-                + body
+                + guarded_recipe(body, binding_key(path, "Dialog"))
                 + "\n}"
             )
     # Reserve distinct names if the map itself owns a variable called k,

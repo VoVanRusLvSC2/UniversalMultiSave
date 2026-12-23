@@ -518,3 +518,43 @@ function umsPendingUI(text) {
         text.slice(caption.end,ctor.end) : spell(ctor);
     return JSON.stringify([child,spell(bind.left),[target,parent].filter(Boolean),recipe,constants,setup,spell(caption)]);
 }
+
+// Guard the projected creation statement itself, before any use of LastCreated.
+// Never touch an author's handler or evaluate the constructor arguments again.
+function umsGuardDialogRecipe(body, identity, names) {
+    const source="void Project(){"+body+"\n}";
+    const file=umsAnalysisFile("projection.galaxy",source);
+    if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return null;
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const text=n=>source.slice(n.pos,n.end).trim();
+    const constructors=new Set(JSON.parse(names));
+    const edits=[], nodes=[file];
+    while (nodes.length) {
+        const node=nodes.pop();
+        sdk_utils.forEachChild(node,child=>{nodes.push(child);});
+        if (tag(node)!=="ExpressionStatement") continue;
+        const expr=node.expression;
+        const assigns=tag(expr)==="BinaryExpression" && text(expr.operatorToken)==="=";
+        const invoke=assigns ? expr.right : expr;
+        if (tag(invoke)!=="CallExpression" || !constructors.has(text(invoke.expression))) continue;
+        const message='"Widget constructor failed '+identity+' '+text(invoke.expression)+'"';
+        const fail='DataTableSetString(true,"UMS.VerifyError",'+message+'); return;';
+        let value="if ("+text(invoke)+"<=0) { "+fail+" }";
+        if (assigns) {
+            // Projection allows constant array offsets and simple local cursors.
+            // Avoid re-evaluating an arbitrary lvalue even if future recipes widen.
+            const stack=[expr.left];
+            while (stack.length) {
+                const child=stack.pop();
+                if (["CallExpression","PrefixUnaryExpression","PostfixUnaryExpression"].includes(tag(child))) return null;
+                sdk_utils.forEachChild(child,x=>{stack.push(x);});
+            }
+            value="{ "+text(node)+" if ("+text(expr.left)+"<=0) { "+fail+" } }";
+        }
+        edits.push([node.pos,node.end,value]);
+    }
+    let out=source;
+    for (const [start,end,edit] of edits.sort((a,b)=>b[0]-a[0]))
+        out=out.slice(0,start)+edit+out.slice(end);
+    return out.slice("void Project(){".length,-2);
+}

@@ -44,3 +44,18 @@ def observed_families(recipes, observed, report):
         kind = "Control" if parent else "Dialog"
         report.append(f"ScalarWidgetFactory\t{kind}\t{name}\tGeneration-checked UI projection from an editable include.")
     return compiled
+
+
+def guarded_recipe(body, identity):
+    """Stop failed native constructors before replaying setters on stale handles."""
+    import json
+    from ..analysis.scalar_widgets import _CREATORS
+    from ..frontend.recovery_ast import _parser_input, _worker_parser
+
+    vm, _ = _worker_parser()
+    from ..analysis.actions import SCRIPT_ACTIONS
+    names = _CREATORS | {"UMSX_"+name for name in _CREATORS if name in SCRIPT_ACTIONS}
+    guarded = vm.get("umsGuardDialogRecipe")(_parser_input(body), identity, json.dumps(sorted(names)))
+    if guarded is None:
+        raise ValueError(f"Recovery rejected dialog projection {identity}")
+    return guarded

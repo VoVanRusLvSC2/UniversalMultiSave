@@ -63,9 +63,9 @@ function UMS_SaveInt(key,n){bank[key]=n;}
 function UMS_SaveBool(key,n){bank[key]=n;}
 function UMS_LoadInt(key){return bank[key]||0;}
 function UMS_LoadBool(key){return !!bank[key];}
-function DialogCreate(){dialog=++serial;}
+function DialogCreate(){return dialog=++serial;}
 function DialogLastCreated(){return dialog;}
-function DialogControlCreate(parent){last=++serial;owners.set(last,parent);}
+function DialogControlCreate(parent){last=++serial;owners.set(last,parent);return last;}
 function DialogControlLastCreated(){return last;}
 function DialogControlGetDialog(id){
     if(!owners.has(id))throw Error("stale control");
@@ -112,3 +112,31 @@ for suffix in ("", "WithAnchor"):
     row=evidence(native,effect(native),True,True)
     assert row["strategy"]=="observed" and row["verified"] is None
 print("PASS attachment mutations have no unverifiable native readback claim")
+
+# LastCreated remains stale if allocation fails. Do not query or mutate it.
+assert vm.eval("""
+let previousDialog=gv_dialog, previousShop=gv_shop, failures=problems, attempted=0;
+let allocate=DialogCreate;
+DialogCreate=()=>{attempted++;return 0;};
+DialogLastCreated=()=>{throw Error("stale dialog");};
+create();
+gv_dialog===previousDialog && gv_shop===previousShop && problems===failures+1 && attempted===1
+""")
+assert vm.eval("""
+DialogCreate=allocate;
+DialogLastCreated=()=>dialog;
+DialogControlCreate=()=>{attempted++;return -1;};
+DialogControlLastCreated=()=>{throw Error("stale child");};
+create();
+gv_shop===previousShop && problems===failures+2 && attempted===2
+""")
+from ums_scenario.compiler.dialogs import guarded_recipe
+direct=guarded_recipe("gv_shop=DialogControlCreate(gv_dialog,1); Next();","Shop")
+vm.eval("function Next(){throw Error('setter on invalid ID');} function direct(){"+direct+"}")
+assert vm.eval("direct(); gv_shop===-1 && attempted===3 && problems===failures+3")
+print("PASS failed panel and control constructors never read stale handles or invoke later setters")
+
+adapted=guarded_recipe("UMSX_libNtve_gf_CreateDialogItemButton(Panel()); Next();","Shop")
+vm.eval("function Panel(){attempted++;return 9;} function UMSX_libNtve_gf_CreateDialogItemButton(p){return 0;} function adapted(){"+adapted+"}")
+assert vm.eval("adapted(); attempted===4 && problems===failures+4")
+print("PASS NativeLib adapter arguments evaluated once before constructor failure")
