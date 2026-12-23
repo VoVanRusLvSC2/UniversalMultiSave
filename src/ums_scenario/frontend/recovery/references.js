@@ -566,16 +566,38 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
     // Reject look-alike constants declared inside the map, including parameters.
     const exposed=stable?umsEscapingCallbacks(file,tag,spell,functions):new Set();
     if (stable) {
+        const declared=new Set(), ambiguous=new Set();
         const scan=[file];
         while (scan.length) {
             const n=scan.pop();
             sdk_utils.forEachChild(n,c=>{scan.push(c);});
-            if (n.name && ["VariableDeclaration","Parameter","ParameterDeclaration"].includes(tag(n)))
-                immutable.delete(spell(n.name));
+            if (n.name && ["VariableDeclaration","Parameter","ParameterDeclaration"].includes(tag(n))) {
+                const name=spell(n.name);
+                if (declared.has(name) || immutable.has(name)) ambiguous.add(name);
+                declared.add(name);
+                immutable.delete(name);
+            }
             if (tag(n)==="CallExpression" && spell(n.expression)==="TriggerFind") {
                 if (tag(n.arguments[0])!=="StringLiteral") return "{}";
                 exposed.add(spell(n.arguments[0]).slice(1,-1));
             }
+        }
+        // Follow immutable aliases in declaration order. Never evaluate map
+        // code, infer a type from a name, or accept a shadowed SDK constant.
+        for (const n of file.statements) {
+            if (tag(n)!=="VariableDeclaration" || !n.initializer ||
+                !n.modifiers?.some(t=>tag(t)==="ConstKeyword")) continue;
+            const name=spell(n.name), type=spell(n.type);
+            if (ambiguous.has(name) || functions.has(name)) continue;
+            let value=n.initializer;
+            while (tag(value)==="ParenthesizedExpression") value=value.expression;
+            if (!value) continue;
+            const kind=tag(value), raw=spell(value);
+            if ((kind==="Identifier" && immutable.get(raw)===type) ||
+                (kind==="NumericLiteral" && (type==="fixed" ||
+                    (type==="int" && /^(?:0|[1-9][0-9]*)$/.test(raw) && Number(raw)<=2147483647))) ||
+                (kind==="StringLiteral" && type==="string") ||
+                (type==="bool" && (raw==="true" || raw==="false"))) immutable.set(name,type);
         }
     }
     const unitPaths=new Map();

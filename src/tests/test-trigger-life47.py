@@ -170,3 +170,20 @@ for bad in (tick_source.replace("0.0","0.1"), tick_source.replace("c_timeGame","
             subscribe(tick+"TriggerDestroy(gt_Private);"),subscribe("if(true){"+tick+"}")):
     assert not permanent_triggers(bad),bad
 print("PASS single native game tick requires a private immutable binding and an unshadowed game clock")
+
+literal_event=point.replace("2.0","distance")
+proof="const fixed baseRadius=0.02; const fixed distance=(baseRadius);"
+assert permanent_triggers(proof+literal_event,point_ids=(21,))
+for declaration in [
+    "fixed distance=0.02;",
+    "const int distance=1;",
+    "const fixed distance=Distance();",
+    "const fixed distance=mutableValue; fixed mutableValue=0.02;",
+    "const fixed distance=alias; const fixed alias=distance;",
+    proof+"void Shadow(fixed distance){}",
+    proof+"void Hidden(){fixed distance;}",
+    proof+"const fixed distance=0.1;",
+]:
+    assert not permanent_triggers(declaration+literal_event,point_ids=(21,)),declaration
+assert not permanent_triggers(proof+literal_event,point_ids=(22,))
+print("PASS startup event arguments accept only immutable typed constants, with shadow and manifest checks")
