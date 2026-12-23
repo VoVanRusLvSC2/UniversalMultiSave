@@ -446,6 +446,8 @@ bool ums_copy(bank target,string sec) {
 bool ums_capture(int stage,string title,string description) {
     int i=0;
     int n;
+    unitgroup roots=UnitGroupEmpty();
+    int rootCount;
     ums_writeFailed=false;
     // Refuse unsafe normal and emergency snapshots before touching either bank.
     DataTableSetString(true,"UMS.Block","");
@@ -473,7 +475,8 @@ bool ums_capture(int stage,string title,string description) {
     ums_put("bounds",ums_pos(RegionGetBoundsMin(RegionPlayableMap()))+" "+ums_pos(RegionGetBoundsMax(RegionPlayableMap())));
     ums_put("users",ums_num(PlayerGroupCount(ums_users)));
     while (i<c_maxPlayers) { ums_dest[i]=i; i+=1; }
-    if (!ums_index()) { ums_unindex(); return false; }
+    if (ums_writeFailed || !ums_prepareIndex(roots)) { return false; }
+    rootCount=UnitGroupCount(roots,c_unitCountAll);
     if (!ums_overflow) { ums_captureFlights(); }
     if (ums_overflow) {
         ums_error="Object or missile limit exceeded";
@@ -525,6 +528,10 @@ bool ums_capture(int stage,string title,string description) {
     }
     ums_unindex();
     if (ums_writeFailed) { return false; }
+    if (!ums_sameRoots(roots,rootCount)) {
+        ums_error="World membership changed during capture";
+        return false;
+    }
     if (!ums_backup) { ums_step(72,"Verifying checkpoint"); }
     // Check the new snapshot before overwriting an existing stage.
     // The emergency section is never exported. Validate its records without hashing it twice.

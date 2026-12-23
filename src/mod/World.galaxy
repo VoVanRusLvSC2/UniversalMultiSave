@@ -344,9 +344,18 @@ bool ums_checkContents(unitgroup nested) {
     return true;
 }
 
+// Keep the region result separate from the extended traversal, which also
+// discovers hidden launchers. Count alone misses a simultaneous replacement.
+bool ums_sameRoots(unitgroup roots,int expected) {
+    unitgroup current=ums_world();
+    if (UnitGroupCount(roots,c_unitCountAll)!=expected || UnitGroupCount(current,c_unitCountAll)!=expected) { return false; }
+    UnitGroupRemoveUnitGroup(current,roots);
+    return UnitGroupCount(current,c_unitCountAll)==0;
+}
+
 // Build the reference table before serializing units.
-bool ums_index() {
-    unitgroup all=ums_world();
+bool ums_index(unitgroup roots) {
+    unitgroup all=UnitGroupCopy(roots);
     int n=UnitGroupCount(all,c_unitCountAll);
     int i=1;
     unit u;
@@ -357,6 +366,7 @@ bool ums_index() {
     string motion;
     int launched=0;
     int nestedCount;
+    int rootCount=n;
     int slot;
     string action;
     ums_size=0;
@@ -396,6 +406,10 @@ bool ums_index() {
         return false;
     }
     if (!ums_overflow && !ums_checkContents(nested)) { return false; }
+    if (!ums_sameRoots(roots,rootCount)) {
+        ums_error="World membership changed during indexing";
+        return false;
+    }
     // A magazine unit must never be spawned as an independent world unit.
     // Save its live identity only for the same-session survivor pass.
     i=UnitGroupCount(attached,c_unitCountAll);
@@ -411,10 +425,17 @@ bool ums_index() {
             return false;
         }
         parent=ums_uid(carrier);
-        if (parent<=0) {
+        if (parent<=0 || ums_ref(parent)!=carrier) {
             ums_error="Missing launcher for "+UnitGetType(u)+" tag "+ums_num(UnitGetTag(u));
             return false;
         }
+        i-=1;
+    }
+    // No retry may occur after emitting even one child record.
+    i=UnitGroupCount(attached,c_unitCountAll);
+    while (i>0) {
+        u=UnitGroupUnit(attached,i);
+        parent=ums_uid(UnitGetMagazine(u));
         if (parent>0) {
             slot=0;
             action=ums_payloadAction(u);
@@ -446,6 +467,22 @@ void ums_unindex() {
         DataTableValueRemove(true,"UMS"+ums_num(ums_serial)+"_"+ums_num(ums_indexTag[i]));
         i-=1;
     }
+}
+// Only retry discovery. No save callbacks or child writes are replayed.
+// Both the emergency snapshot and a regular save use this path.
+bool ums_prepareIndex(unitgroup roots) {
+    int attempt=0;
+    while (attempt<3) {
+        UnitGroupClear(roots);
+        UnitGroupAddUnitGroup(roots,ums_world());
+        if (ums_index(roots)) { return true; }
+        ums_unindex();
+        attempt+=1;
+        if (ums_overflow || ums_writeFailed || attempt>=3) { return false; }
+        ums_error="";
+        Wait(0.0625,c_timeReal);
+    }
+    return false;
 }
 // Read the requested unit statistic.
 string ums_stat(unit u,int prop) { return " "+ums_fix(UnitGetPropertyFixed(u,prop,true)); }

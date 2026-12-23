@@ -626,8 +626,10 @@ void libA55E0401_gf_GuiResumePayloadMove (unit lp_child, string lp_row);
 void libA55E0401_gf_GuiDiscoverContents (unitgroup lp_scan, unitgroup lp_nested, unitgroup lp_members);
 void libA55E0401_gf_GuiContainmentIndex (unitgroup lp_all, unitgroup lp_nested);
 bool libA55E0401_gf_GuiCheckContents (unitgroup lp_nested);
-bool libA55E0401_gf_GuiIndex ();
+bool libA55E0401_gf_GuiSameRoots (unitgroup lp_roots, int lp_expected);
+bool libA55E0401_gf_GuiIndex (unitgroup lp_roots);
 void libA55E0401_gf_GuiUnindex ();
+bool libA55E0401_gf_GuiPrepareIndex (unitgroup lp_roots);
 string libA55E0401_gf_GuiStat (unit lp_u, int lp_prop);
 int libA55E0401_gf_GuiWaveBits (unit lp_u);
 void libA55E0401_gf_GuiWaveFlags (unit lp_u, string lp_row, int lp_field);
@@ -13734,7 +13736,24 @@ bool libA55E0401_gf_GuiCheckContents (unitgroup lp_nested) {
     return true;
 }
 
-bool libA55E0401_gf_GuiIndex () {
+bool libA55E0401_gf_GuiSameRoots (unitgroup lp_roots, int lp_expected) {
+    // Variable Declarations
+    unitgroup lv_current;
+
+    // Automatic Variable Declarations
+    // Variable Initialization
+
+    // Implementation
+    lv_current = libA55E0401_gf_GuiWorld();
+    if ((((UnitGroupCount(lp_roots, c_unitCountAll) != lp_expected) || (UnitGroupCount(lv_current, c_unitCountAll) != lp_expected)) == true)) {
+        return false;
+    }
+
+    UnitGroupRemoveUnitGroup(lv_current, lp_roots);
+    return (UnitGroupCount(lv_current, c_unitCountAll) == 0);
+}
+
+bool libA55E0401_gf_GuiIndex (unitgroup lp_roots) {
     // Variable Declarations
     unitgroup lv_all;
     int lv_n;
@@ -13747,6 +13766,7 @@ bool libA55E0401_gf_GuiIndex () {
     string lv_motion;
     int lv_launched;
     int lv_nestedCount;
+    int lv_rootCount;
     int lv_slot;
     string lv_action;
 
@@ -13754,12 +13774,13 @@ bool libA55E0401_gf_GuiIndex () {
     // Variable Initialization
 
     // Implementation
-    lv_all = libA55E0401_gf_GuiWorld();
+    lv_all = UnitGroupCopy(lp_roots);
     lv_n = UnitGroupCount(lv_all, c_unitCountAll);
     lv_i = 1;
     lv_nested = UnitGroupEmpty();
     lv_attached = UnitGroupEmpty();
     lv_launched = 0;
+    lv_rootCount = lv_n;
     libA55E0401_gv_ums_size = 0;
     libA55E0401_gv_ums_overflow = false;
     libA55E0401_gv_ums_serial = (libA55E0401_gv_ums_serial + 1);
@@ -13817,6 +13838,11 @@ bool libA55E0401_gf_GuiIndex () {
         return false;
     }
 
+    if (((libA55E0401_gf_GuiSameRoots(lp_roots, lv_rootCount) == false) == true)) {
+        libA55E0401_gv_ums_error = "World membership changed during indexing";
+        return false;
+    }
+
     lv_i = UnitGroupCount(lv_attached, c_unitCountAll);
     while ((lv_i > 0)) {
         lv_u = UnitGroupUnit(lv_attached, lv_i);
@@ -13832,11 +13858,17 @@ bool libA55E0401_gf_GuiIndex () {
         }
 
         lv_parent = libA55E0401_gf_GuiUid(lv_carrier);
-        if ((lv_parent <= 0)) {
+        if ((((lv_parent <= 0) || (libA55E0401_gf_GuiRef(lv_parent) != lv_carrier)) == true)) {
             libA55E0401_gv_ums_error = ((("Missing launcher for " + UnitGetType(lv_u)) + " tag ") + libA55E0401_gf_GuiNum(UnitGetTag(lv_u)));
             return false;
         }
 
+        lv_i = (lv_i - 1);
+    }
+    lv_i = UnitGroupCount(lv_attached, c_unitCountAll);
+    while ((lv_i > 0)) {
+        lv_u = UnitGroupUnit(lv_attached, lv_i);
+        lv_parent = libA55E0401_gf_GuiUid(UnitGetMagazine(lv_u));
         if ((lv_parent > 0)) {
             lv_slot = 0;
             lv_action = libA55E0401_gf_GuiPayloadAction(lv_u);
@@ -13891,6 +13923,34 @@ void libA55E0401_gf_GuiUnindex () {
         DataTableValueRemove(true, ((("UMS" + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_serial)) + "_") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_indexTag[lv_i])));
         lv_i = (lv_i - 1);
     }
+}
+
+bool libA55E0401_gf_GuiPrepareIndex (unitgroup lp_roots) {
+    // Variable Declarations
+    int lv_attempt;
+
+    // Automatic Variable Declarations
+    // Variable Initialization
+
+    // Implementation
+    lv_attempt = 0;
+    while ((lv_attempt < 3)) {
+        UnitGroupClear(lp_roots);
+        UnitGroupAddUnitGroup(lp_roots, libA55E0401_gf_GuiWorld());
+        if ((libA55E0401_gf_GuiIndex(lp_roots) == true)) {
+            return true;
+        }
+
+        libA55E0401_gf_GuiUnindex();
+        lv_attempt = (lv_attempt + 1);
+        if ((((libA55E0401_gv_ums_overflow || libA55E0401_gv_ums_writeFailed) || (lv_attempt >= 3)) == true)) {
+            return false;
+        }
+
+        libA55E0401_gv_ums_error = "";
+        Wait(0.0625, c_timeReal);
+    }
+    return false;
 }
 
 string libA55E0401_gf_GuiStat (unit lp_u, int lp_prop) {
@@ -16059,12 +16119,15 @@ bool libA55E0401_gf_GuiCapture (int lp_stage, string lp_title, string lp_descrip
     // Variable Declarations
     int lv_i;
     int lv_n;
+    unitgroup lv_roots;
+    int lv_rootCount;
 
     // Automatic Variable Declarations
     // Variable Initialization
 
     // Implementation
     lv_i = 0;
+    lv_roots = UnitGroupEmpty();
     libA55E0401_gv_ums_writeFailed = false;
     DataTableSetString(true, "UMS.Block", "");
     libA55E0401_gf_GuiFire(23);
@@ -16110,11 +16173,11 @@ bool libA55E0401_gf_GuiCapture (int lp_stage, string lp_title, string lp_descrip
         libA55E0401_gv_ums_dest[lv_i] = lv_i;
         lv_i = (lv_i + 1);
     }
-    if (((libA55E0401_gf_GuiIndex() == false) == true)) {
-        libA55E0401_gf_GuiUnindex();
+    if (((libA55E0401_gv_ums_writeFailed || (libA55E0401_gf_GuiPrepareIndex(lv_roots) == false)) == true)) {
         return false;
     }
 
+    lv_rootCount = UnitGroupCount(lv_roots, c_unitCountAll);
     if (((libA55E0401_gv_ums_overflow == false) == true)) {
         libA55E0401_gf_GuiCaptureFlights();
     }
@@ -16193,6 +16256,11 @@ bool libA55E0401_gf_GuiCapture (int lp_stage, string lp_title, string lp_descrip
     }
     libA55E0401_gf_GuiUnindex();
     if ((libA55E0401_gv_ums_writeFailed == true)) {
+        return false;
+    }
+
+    if (((libA55E0401_gf_GuiSameRoots(lv_roots, lv_rootCount) == false) == true)) {
+        libA55E0401_gv_ums_error = "World membership changed during capture";
         return false;
     }
 
