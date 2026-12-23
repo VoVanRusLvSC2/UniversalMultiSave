@@ -39,3 +39,28 @@ assert(!index(ship));assert.match(ctx.ums_error,/Changed transport/);
 assert(index(...Array.from({length:9000},(_,i)=>({id:i}))));
 assert.equal(ctx.ums_size,9000);
 console.log("PASS hidden passenger inventories and nested containers x100, orphan rejection, 9000 roots");
+
+const host={id:"launcher",items:[item]};
+const drone={id:"drone",launcher:host};
+const saved=new Map();
+Object.assign(ctx,{
+    UnitGetMagazine:u=>u.launcher??null,UnitOrderCount:()=>0,UnitGetOwner:()=>1,
+    ums_payloadAction:()=>"",ums_payloadMove:()=>"",ums_attackReference:()=>0,
+    ums_put:(k,v)=>saved.set(k,v)
+});
+for(let i=0;i<100;i++){
+    saved.clear();
+    assert(index(...(i%2?[drone,host]:[drone])));
+    assert.equal(ctx.ums_size,2);
+    assert.deepEqual(ctx.ums_objects.slice(1,3),[host,item]);
+    assert.equal(saved.get("magFlight1"),"1 drone_1_idle 0");
+    assert.equal(saved.get("magSchema"),"1");
+    assert.equal(saved.get("magFlights"),"1");
+}
+const old=[drone];
+ctx.ums_containmentIndex(old,[]);
+assert.deepEqual(old,[drone,host]);
+host.launcher=drone;
+assert(!index(drone));
+assert.match(ctx.ums_error,/Missing launcher/);
+console.log("PASS hidden launcher discovered once during capture and cleanup, cyclic launcher rejected");

@@ -280,7 +280,15 @@ void ums_containmentIndex(unitgroup all,unitgroup nested) {
         u=UnitGroupUnit(scan,i);
         if (u!=null && UnitIsValid(u) && UnitIsAlive(u)) {
             carrier=UnitGetMagazine(u);
-            if (carrier==null || carrier==u) {
+            if (carrier!=null && carrier!=u) {
+                // A deployed child can be visible while its launcher is absent
+                // from the region query. Traverse the launcher just like cargo.
+                if (UnitIsValid(carrier) && UnitIsAlive(carrier) && !UnitGroupHasUnit(scan,carrier)) {
+                    UnitGroupAdd(scan,carrier);
+                    UnitGroupAdd(all,carrier);
+                }
+            }
+            else {
                 if (UnitTestState(u,c_unitStateInsideTransport)) {
                     carrier=UnitTransport(u);
                     if (carrier!=null && carrier!=u && UnitIsValid(carrier) && UnitIsAlive(carrier)) {
@@ -372,6 +380,10 @@ bool ums_index() {
         u=UnitGroupUnit(attached,i);
         carrier=UnitGetMagazine(u);
         parent=ums_uid(carrier);
+        if (parent<=0 && UnitIsAlive(u) && carrier!=null && UnitIsValid(carrier) && UnitIsAlive(carrier)) {
+            ums_error="Missing launcher for "+UnitGetType(u)+" tag "+ums_num(UnitGetTag(u));
+            return false;
+        }
         if (parent>0) {
             slot=0;
             action=ums_payloadAction(u);

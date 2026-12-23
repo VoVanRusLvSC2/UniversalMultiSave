@@ -13443,7 +13443,14 @@ void libA55E0401_gf_GuiContainmentIndex (unitgroup lp_all, unitgroup lp_nested) 
         lv_u = UnitGroupUnit(lv_scan, lv_i);
         if (((((lv_u != null) && UnitIsValid(lv_u)) && UnitIsAlive(lv_u)) == true)) {
             lv_carrier = UnitGetMagazine(lv_u);
-            if ((((lv_carrier == null) || (lv_carrier == lv_u)) == true)) {
+            if ((((lv_carrier != null) && (lv_carrier != lv_u)) == true)) {
+                if ((((UnitIsValid(lv_carrier) && UnitIsAlive(lv_carrier)) && (UnitGroupHasUnit(lv_scan, lv_carrier) == false)) == true)) {
+                    UnitGroupAdd(lv_scan, lv_carrier);
+                    UnitGroupAdd(lp_all, lv_carrier);
+                }
+
+            }
+            else {
                 if ((UnitTestState(lv_u, c_unitStateInsideTransport) == true)) {
                     lv_carrier = UnitTransport(lv_u);
                     if ((((((lv_carrier != null) && (lv_carrier != lv_u)) && UnitIsValid(lv_carrier)) && UnitIsAlive(lv_carrier)) == true)) {
@@ -13463,7 +13470,6 @@ void libA55E0401_gf_GuiContainmentIndex (unitgroup lp_all, unitgroup lp_nested) 
 
                 libA55E0401_gf_GuiDiscoverContents(lv_scan, lp_nested, UnitInventoryGroup(lv_u));
             }
-
         }
 
         lv_i = (lv_i + 1);
@@ -13582,6 +13588,11 @@ bool libA55E0401_gf_GuiIndex () {
         lv_u = UnitGroupUnit(lv_attached, lv_i);
         lv_carrier = UnitGetMagazine(lv_u);
         lv_parent = libA55E0401_gf_GuiUid(lv_carrier);
+        if (((((((lv_parent <= 0) && UnitIsAlive(lv_u)) && (lv_carrier != null)) && UnitIsValid(lv_carrier)) && UnitIsAlive(lv_carrier)) == true)) {
+            libA55E0401_gv_ums_error = ((("Missing launcher for " + UnitGetType(lv_u)) + " tag ") + libA55E0401_gf_GuiNum(UnitGetTag(lv_u)));
+            return false;
+        }
+
         if ((lv_parent > 0)) {
             lv_slot = 0;
             lv_action = libA55E0401_gf_GuiPayloadAction(lv_u);
@@ -16680,6 +16691,7 @@ bool libA55E0401_gf_GuiRebuild () {
     libA55E0401_gv_ums_created = 0;
     libA55E0401_gv_ums_sameSession = (libA55E0401_gv_ums_reverting || (DataTableValueExists(true, libA55E0401_gf_GuiSessionKey((("check" + libA55E0401_gv_ums_sec) + libA55E0401_gf_GuiGet("rev")))) && (DataTableGetInt(true, libA55E0401_gf_GuiSessionKey((("check" + libA55E0401_gv_ums_sec) + libA55E0401_gf_GuiGet("rev")))) == libA55E0401_gf_GuiInt("Check"))));
     lv_old = libA55E0401_gf_GuiWorld();
+    libA55E0401_gf_GuiContainmentIndex(lv_old, UnitGroupEmpty());
     UMSX_ResetPauses();
     DataTableValueRemove(true, "UMS.FlightReport");
     libA55E0401_gf_GuiKeepStructures(lv_old, lv_count, lv_pending);

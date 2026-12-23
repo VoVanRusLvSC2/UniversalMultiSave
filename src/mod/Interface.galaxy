@@ -486,6 +486,7 @@ bool ums_rebuild() {
     ums_created=0;
     ums_sameSession=ums_reverting || (DataTableValueExists(true,ums_sessionKey("check"+ums_sec+ums_get("rev"))) && DataTableGetInt(true,ums_sessionKey("check"+ums_sec+ums_get("rev")))==ums_int("Check"));
     old=ums_world();
+    ums_containmentIndex(old,UnitGroupEmpty());
     UMSX_ResetPauses();
     DataTableValueRemove(true,"UMS.FlightReport");
     ums_keepStructures(old,count,pending);
