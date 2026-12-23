@@ -176,8 +176,11 @@ def generate(
     clock_keys=clock_keys or {}
     factories=trigger_factories(source,clock_keys) if expanded else {}
     timer_fields = {p for p,t,d in gui_rows + scripts.rows if t=="timer" and not d and p not in unused}
+    startup_timers = set()
     persistent = permanent_triggers(source,clock_keys,scripts.region_ids,scripts.point_ids,scripts.region_names,
-                                    variable_units=True,timer_fields=timer_fields,placed_listeners=scripts.placed_listeners) if expanded else {}
+                                    variable_units=True,timer_fields=timer_fields,placed_listeners=scripts.placed_listeners,
+                                    startup_timers=startup_timers) if expanded else {}
+    startup_timers.difference_update(scripts.include_names)
     fixed_triggers = {}
     pending_units = {}
     tick_triggers = set()
@@ -403,6 +406,8 @@ def generate(
             reason = (
                 "Observed start, clock and period. Unobserved timers retain pause only."
             )
+        if expanded and t=="timer" and not loops and path in startup_timers:
+            mode, reason = "Supported", "Single startup timer. Observed interval, clock, remaining time and logical pause checked"
         if path in direct_windows:
             reason = "AST guarded window, timer binding, existence and per-player visibility"
         if t == "TimerWindow" and windows.get(shape(path)):
@@ -997,6 +1002,8 @@ def generate(
                     stmt += " else { UMS_SaveInt(k,-1); }"
                 if expanded and not save:
                     stmt = f'if ({v}!=null && UMS_LoadInt(k)==1 && !UMS_LoadBool(k+"Known")) {{ UMSX_SetTimerPause({v},UMS_LoadBool(k)); }}'
+                if path in startup_timers and not loops and action in ("Save","Restore"):
+                    stmt += " " + galaxy("StartupTimer"+action).strip().replace("@timer",v)
             elif t in ("point", "unitgroup"):
                 stmt = (
                     f"UMS_SaveBool(k,{v}!=null); if ({v}!=null) {{ UMS_Save{TYPES[t]}(k,{v}); }}"

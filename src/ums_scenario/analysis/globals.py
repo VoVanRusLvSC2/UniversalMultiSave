@@ -160,7 +160,7 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
     sources = [exported, *files.values()]
     from .identities import identities
     result = ScriptState(aliases=aliases_for(sources), identities=identities(sources,folder))
-    if "DialogCreate" in exported:
+    if "DialogCreate" in exported or "TimerCreate" in exported:
         for other in files.values():
             result.include_names.update(t.text for t in tokens(other) if t.text.isidentifier())
     if folder is not None:

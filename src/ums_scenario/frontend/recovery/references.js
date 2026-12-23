@@ -523,7 +523,7 @@ function umsBorrowedArguments(file,tag,spell,natives,local,type="trigger") {
     };
 }
 
-function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=false,placedJSON="[]") {
+function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=false,placedJSON="[]",includeTimers=false) {
     // A reference is permanent only if every use preserves its lifetime.
     // Unknown consumers, aliases and writes through shadowed locals fail closed.
     const stable=typeof fixedEvents==="string";
@@ -775,7 +775,7 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
             if (subscriptions.has(key)) result[key].push([], [...subscriptions.get(key)].map(s=>JSON.parse(s)));
             if (unitPaths.has(key)) result[key].push([...unitPaths.get(key)].sort());
         }
-        return JSON.stringify(result);
+        return JSON.stringify(includeTimers ? [result,[...timerOrigins.keys()].sort()] : result);
     }
     return JSON.stringify(Object.fromEntries([...writes].filter(([key])=>destroyed.has(key) && !unsafe.has(key))));
 }

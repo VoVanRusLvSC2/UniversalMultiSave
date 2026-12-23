@@ -295,15 +295,19 @@ def _constant_events():
 
 
 
-def permanent_triggers(source, clock_keys=(), region_ids=(), point_ids=(), region_names=(), variable_units=False, timer_fields=(), placed_listeners=()):
+def permanent_triggers(source, clock_keys=(), region_ids=(), point_ids=(), region_names=(), variable_units=False, timer_fields=(), placed_listeners=(), startup_timers=None):
     if "TriggerCreate" not in source:
         return {}
     vm, _ = _worker_parser()
-    return json.loads(vm.get("umsTriggerFactories")(
+    result = json.loads(vm.get("umsTriggerFactories")(
         _parser_input(source), json.dumps(sorted(clock_keys)), _constant_events(),
         json.dumps({"RegionFromId":region_ids, "PointFromId":point_ids, "RegionFromName":region_names,
-                    "timerFields":sorted(timer_fields)}),variable_units, json.dumps(placed_listeners)
+                    "timerFields":sorted(timer_fields)}),variable_units, json.dumps(placed_listeners), startup_timers is not None
     ))
+    if isinstance(result, list):
+        result, keys = result
+        startup_timers.update(keys)
+    return result
 
 
 def owned_objectives(source):

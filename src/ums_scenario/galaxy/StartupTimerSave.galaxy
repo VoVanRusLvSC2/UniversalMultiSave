@@ -1,0 +1,13 @@
+if (@timer==null) {
+    DataTableSetString(true,"UMS.Block","Startup timer missing "+k);
+    return;
+}
+UMS_SaveBool(k+"Check47",true);
+UMS_SaveReal(k+"Duration47",UMSX_TimerGetDuration(@timer));
+UMS_SaveReal(k+"Left47",UMSX_TimerGetRemaining(@timer));
+if (UMSX_Expired(@timer) || UMSX_Dormant(@timer)) {
+    UMS_SaveBool(k+"Paused47",UMSX_TimerIsPaused(@timer));
+}
+else {
+    UMS_SaveBool(k+"Paused47",UMSX_TimerPaused(@timer));
+}

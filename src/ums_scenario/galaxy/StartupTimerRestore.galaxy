@@ -1,0 +1,32 @@
+if (UMS_LoadBool(k+"Check47")) {
+    if (@timer==null) {
+        DataTableSetString(true,"UMS.VerifyError","Startup timer missing "+k);
+        return;
+    }
+    if (!UMS_LoadBool(k+"Known") && !UMS_LoadBool(k+"Idle")) {
+        DataTableSetString(true,"UMS.VerifyError","Unobserved startup timer "+k);
+        return;
+    }
+    if (UMS_LoadBool(k+"Idle")) {
+        if (!UMSX_Dormant(@timer) || UMSX_TimerIsPaused(@timer)!=UMS_LoadBool(k+"Paused47")) {
+            DataTableSetString(true,"UMS.VerifyError","Idle timer mismatch "+k);
+        }
+    }
+    else {
+        if (UMSX_TimerGetDuration(@timer)!=UMS_LoadReal(k+"Duration47")) {
+            DataTableSetString(true,"UMS.VerifyError","Timer duration mismatch "+k);
+        }
+        if (UMS_LoadBool(k+"Loop") && UMS_LoadReal(k+"Left47")==0.0 && UMS_LoadReal(k+"Period")>0.0) {
+            if (UMSX_TimerGetRemaining(@timer)!=UMS_LoadReal(k+"Period")) {
+                DataTableSetString(true,"UMS.VerifyError","Timer boundary mismatch "+k);
+            }
+        }
+        else if (UMSX_TimerGetRemaining(@timer)!=UMS_LoadReal(k+"Left47")) {
+            DataTableSetString(true,"UMS.VerifyError","Timer remainder mismatch "+k);
+        }
+        if ((UMSX_Expired(@timer) && UMSX_TimerIsPaused(@timer)!=UMS_LoadBool(k+"Paused47")) ||
+            (!UMSX_Expired(@timer) && UMSX_TimerPaused(@timer)!=UMS_LoadBool(k+"Paused47"))) {
+            DataTableSetString(true,"UMS.VerifyError","Timer pause mismatch "+k);
+        }
+    }
+}
