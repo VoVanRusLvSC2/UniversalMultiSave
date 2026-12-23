@@ -76,3 +76,14 @@ save();
 if(issue!=="UMS.Block" || encoded!==2)throw Error("orphan stored as empty");
 """)
 print("PASS generated selection codec restores 12 new IDs and explicit absence, detects corrupt slots and missing controls")
+
+inferred,details=generate(source,[],["gv_buttons[0][0]"],expanded=True)
+assert "ControlAlias" in details and "gv_selected[i0]" in details,details
+assert "UMS_SaveInt(k,gv_selected[i0])" not in inferred
+assert "gv_selected[i0]=gv_buttons[slot0][slot1]" in inferred
+assert "UMS_RegisterControl(k,gv_selected" not in inferred
+unrelated=source+"\nint[4] gv_prices; int gv_cost; void Cost(){gv_cost=gv_prices[1];}"
+other,details=generate(unrelated,[],["gv_buttons[0][0]"],expanded=True)
+assert "UMS_SaveInt(k,gv_cost)" in other
+assert "gv_cost=gv_prices[slot0]" not in other
+print("PASS infer erased integer selections only from proven control arrays")

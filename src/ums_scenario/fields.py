@@ -455,14 +455,33 @@ def generate(
     click_ids = set()
     if expanded and controls:
         from .frontend.recovery_ast import control_origins
-        for dest, src in sorted(control_origins(source, controls, scripts.include_names).items()):
-            path=controls[dest][0]
+        # GUI exports erase handle types. A selected image, for example,
+        # may be declared as an ordinary int and only passed to a library.
+        # Infer the destination from a proven control array, never its name.
+        candidates = dict(controls)
+        candidates.update({path.split("[")[0]: (path, dims) for path, kind, dims in rows
+                           if kind=="int" and "." not in path and shape(path) not in boards})
+        inferred = set()
+        for dest, src in sorted(control_origins(source, candidates, scripts.include_names).items()):
+            path=candidates[dest][0]
+            if src not in controls and not (src=="EventDialogControl" and dest in controls):
+                continue
+            if dest not in controls:
+                inferred.add(path)
             if src=="EventDialogControl":
                 click_ids.add(path)
                 report.append(f"EventToken\tControl\t{path}\tSame-session click ID only")
             else:
                 aliases[path]=controls[src]
                 report.append(f"ControlAlias\tControl\t{path}\tIndex into {src}")
+        if inferred:
+            for i,(path,kind,dims) in enumerate(rows):
+                if path in inferred:
+                    rows[i]=(path,"Control",dims)
+            for i,line in enumerate(report):
+                columns=line.split("\t",3)
+                if len(columns)==4 and columns[1]=="int" and columns[2] in inferred:
+                    report[i]=f"Partial\tControl\t{columns[2]}\tAST selection reference, depends on the owning control array"
     families=[]
     if expanded and lifecycle is not None:
         from .frontend.recovery_ast import table_schema
