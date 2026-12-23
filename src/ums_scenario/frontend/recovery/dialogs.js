@@ -138,6 +138,36 @@ function umsDialogBuilders(source, withChildren=false) {
         // A replay helper has no access to the caller's stack. Specialize
         // standalone int arguments only when one dominating literal write
         // accounts for every assignment, including nested branches and loops.
+        // Preserve Galaxy evaluation and precedence. Follow only earlier,
+        // sole writes and bound expansion even in a doubling dependency DAG.
+        function constantInteger(node,budget) {
+            if (--budget.left<0) return null;
+            switch (tag(node)) {
+            case "Identifier": {
+                const rhs=literalLocals.get(text(node));
+                if (!rhs || rhs.end>node.pos) return null;
+                const replacement=constantInteger(rhs,budget);
+                return replacement===null ? null : "("+replacement+")";
+            }
+            case "NumericLiteral":
+                return !text(node).includes(".") && Number.isSafeInteger(Number(text(node))) ? text(node) : null;
+            case "ParenthesizedExpression": {
+                const inner=constantInteger(node.expression,budget);
+                return inner===null ? null : "("+inner+")";
+            }
+            case "PrefixUnaryExpression": {
+                if (text(node.operator)!=="-") return null;
+                const inner=constantInteger(node.operand,budget);
+                return inner===null ? null : "-"+inner;
+            }
+            case "BinaryExpression": {
+                if (!["+","-","*"].includes(binary(node))) return null;
+                const a=constantInteger(node.left,budget), b=constantInteger(node.right,budget);
+                return a===null || b===null ? null : a+" "+binary(node)+" "+b;
+            }
+            default:return null;
+            }
+        }
         let literalLocals;
         function literalArgument(arg) {
             if (tag(arg)!=="Identifier" || !locals.has(text(arg))) return null;
@@ -168,15 +198,13 @@ function umsDialogBuilders(source, withChildren=false) {
                                 ["++","--"].includes(text(parent.operator))) rejected.add(id);
                         continue;
                     }
-                    const number=tag(rhs)==="PrefixUnaryExpression" && text(rhs.operator)==="-" ? rhs.operand : rhs;
-                    if (literalLocals.has(id) || tag(number)!=="NumericLiteral" ||
-                            !Number.isSafeInteger(Number(text(number))) || text(number).includes(".")) rejected.add(id);
+                    if (literalLocals.has(id)) rejected.add(id);
                     literalLocals.set(id,rhs);
                 }
                 for (const id of rejected) literalLocals.delete(id);
             }
             const value=literalLocals.get(text(arg));
-            return value && value.end<=arg.pos ? text(value) : null;
+            return value && value.end<=arg.pos ? constantInteger(value,{left:128}) : null;
         }
         const stable=x=>{
             if (tag(x)==="Identifier") return !locals.has(text(x)) && !scalar.has(text(x)) && text(x).startsWith("c_");

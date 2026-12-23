@@ -28,7 +28,17 @@ assert not index("void Replay(){"+guarded_recipe(body,"Label")+"}")["errors"]
 for write in ["width+=5;", "width=200;", "if(cost>0){ width=1; }",
               "while(cost>0){width=1;break;}", "if(cost>0){x+=1;}"]:
     assert not child(source.replace("Reward();",write)),write
-for rhs in ["cost", "GetWidth()", "cost+100", "c_width", "gv_panel"]:
+for expression in ["(63 + (91 * 1))", "274 - 10", "-(100 + 50)"]:
+    projected=child(source.replace("width=274","width="+expression))[1]
+    assert expression in projected and not index("void Replay(){"+projected+"}")["errors"]
+derived=source.replace("int width;", "int offset=2 + 3; int width;").replace("width=274","width=offset * 8")
+assert "(2 + 3) * 8" in child(derived)[1]
+assert not child(derived.replace("Reward();", "offset+=5;"))
+assert not child(derived.replace("int offset=2 + 3;", "int offset;").replace("Reward();", "offset=4;"))
+chain="int a0=1; " + " ".join(f"int a{i}=a{i-1}+a{i-1};" for i in range(1,12))
+assert not child(source.replace("int width;",chain+" int width;").replace("width=274","width=a11"))
+for rhs in ["cost", "GetWidth()", "cost+100", "c_width", "gv_panel", "3 / 0",
+            "1 + GetWidth()", "2.0 * 100", "(100 - (cost * 0))"]:
     assert not child(source.replace("width=274","width="+rhs)),rhs
 assert not child(source.replace("width=274;","").replace("Reward();","width=274;"))
 print("PASS child constructor specializes dominating local integers without replaying rewards, mutable values or waits")
