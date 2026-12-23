@@ -45,3 +45,44 @@ def persistent_widgets(library, consumer):
                                for kind, parent in rows):
             result[name] = "Control"
     return result
+
+
+def retirement_reasons(tree, header, body, library):
+    """Report concrete destroy sites, including aliases of the same constructor."""
+    facts = tree.get("widgets") or {}
+    if tree.get("errors") or not facts.get("widgetRetirements"):
+        return {}
+    owners = defaultdict(set)
+    aliases = defaultdict(set)
+    for name, kind, parent in facts["widgetOwners"]:
+        if parent == "?":
+            continue
+        owners[name].add(parent)
+        if kind == "Dialog" and parent.startswith("#"):
+            aliases[parent].add(name)
+    locations = defaultdict(list)
+    for target, action, offset, function in sorted(facts["widgetRetirements"], key=lambda row: row[2]):
+        if action not in ("DialogDestroy", "DialogControlDestroy") or "?" in target:
+            continue
+        if offset < len(header):
+            source, filename = header, library + "_h.galaxy"
+        else:
+            source, filename = body, library + ".galaxy"
+            offset -= len(header) + 1
+        if offset < 0 or not source.startswith(action, offset):
+            continue
+        line = source.count("\n", 0, offset) + 1
+        locations[target].append(f"{action} in {function} ({filename}:{line})")
+    result = {}
+    for name, parents in owners.items():
+        targets = {name}
+        for parent in parents:
+            targets.add(parent)
+            targets.update(aliases.get(parent, ()))
+            for origin in owners.get(parent, ()):
+                targets.update(aliases.get(origin, ()))
+        reasons = [target + " via " + ", ".join(locations[target])
+                   for target in sorted(targets) if target in locations]
+        if reasons:
+            result[name] = "External UI lifetime can end. " + " / ".join(reasons)
+    return result

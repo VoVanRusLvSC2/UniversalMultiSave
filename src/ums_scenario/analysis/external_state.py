@@ -208,8 +208,10 @@ def external_state(folder, code, dependencies, warnings, timed=None, private=Non
                 bound_records = set()
                 layout_rows={}
                 durable={}
+                retired_ui={}
                 if widgets is not None and ast.get("widgets") and "DialogCreate" in body:
-                    from .external_widgets import persistent_widgets
+                    from .external_widgets import persistent_widgets, retirement_reasons
+                    retired_ui = retirement_reasons(ast, header, body, lib)
                     durable = persistent_widgets(ast, index(code))
                 if layouts is not None and "DialogControlHookupStandard" in body and "DialogControlDestroyAll" not in header+body+code:
                     combined=index(header+"\n"+body+"\n"+code)
@@ -341,7 +343,8 @@ def external_state(folder, code, dependencies, warnings, timed=None, private=Non
                             for field, field_type, *_ in records[kind]:
                                 if name+"."+field not in members:
                                     warnings.append(f"ExternalUnboundMember\t{field_type}\t{name}.{field}\tLive library owns this field")
-                    warnings.append(f"ExternalSkipped\t{kind}\t{name}\tUnverified library state")
+                    reason = retired_ui.get(name+"[]"*len(decl[2]), "Unverified library state")
+                    warnings.append(f"ExternalSkipped\t{kind}\t{name}\t{reason}")
                 known.add(name)
             break
         else:

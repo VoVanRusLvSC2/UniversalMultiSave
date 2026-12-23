@@ -85,6 +85,8 @@ def _ranges(source, tree):
              enumerate(re.finditer(r"[\U00010000-\U0010ffff]",source))]
     if extra:
         if tree.get("widgets"):
+            for site in tree["widgets"].get("widgetRetirements", ()):
+                site[2] -= bisect_left(extra,site[2])
             for site in tree["widgets"]["registrations"]:
                 site[2] -= bisect_left(extra,site[2])
             for site in tree["widgets"].get("factorySites", []):

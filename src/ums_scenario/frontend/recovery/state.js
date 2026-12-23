@@ -44,7 +44,7 @@ function umsWidgets(file,text) {
         return "?";
     };
     const late=[], made=[], escaped=new Set(), destroyed=new Set(), shadows=new Set();
-    const widgetOwners=[], registrations=[], invalidWrites=new Set(), sentinels=[], written=new Set();
+    const widgetRetirements=[], widgetOwners=[], registrations=[], invalidWrites=new Set(), sentinels=[], written=new Set();
     const writers = new Map(), referenced = new Set(), strings = new Map(), otherEscapes = new Set();
     let dynamicCallback = false;
     function containingFunction(node) {
@@ -76,7 +76,7 @@ function umsWidgets(file,text) {
         while (stack.length) {
             const a=stack.pop();
             if (tag(a)==="CallExpression" && !preservesLast(call(a)) &&
-                !/^(?:DialogControlGetOffset[XY]|DialogControlSetPosition|DialogControlFadeTransparency|DialogSetVisible|DialogSetImageVisible|DialogSetFullscreen|DialogSetTransparency|libNtve_gf_CreateDialogItem(?:Image|Label|Button|CheckBox)|libNtve_gf_SetDialogItem(?:Color|Style))$/.test(call(a))) return false;
+                !/^(?:DialogControlGetOffset[XY]|DialogControlSetPosition|DialogControlFadeTransparency|DialogSetVisible|DialogSetImage(?:Visible)?|DialogSetFullscreen|DialogSetTransparency|libNtve_gf_CreateDialogItem(?:Image|Label|Button|CheckBox)|libNtve_gf_SetDialogItem(?:Color|Style))$/.test(call(a))) return false;
             sdk_utils.forEachChild(a, child=>{stack.push(child);});
         }
         return true;
@@ -203,6 +203,7 @@ function umsWidgets(file,text) {
                 tag(node.arguments[0])!=="StringLiteral") dynamicCallback=true;
         if (tag(node)==="CallExpression" && /^Dialog(?:Control)?Destroy(?:All)?$/.test(call(node))) {
             const arg=node.arguments[0];
+            widgetRetirements.push([arg ? path(arg) : "*",call(node),node.expression.pos,containingFunction(node)]);
             if (call(node)==="DialogDestroy" && call(arg)==="DialogLastCreated"
                     && node.arguments.length===1 && !arg.arguments.length
                     && tag(node.parent)==="ExpressionStatement" && tag(node.parent.parent)==="Block") {
@@ -281,7 +282,7 @@ function umsWidgets(file,text) {
     const recipes=candidates.filter(([key,owner,args])=>!args.some(arg=>shadowedConstants.has(arg)) && writers.get(key) && !escaped.has(key)
         && !shadows.has(key.split(/[.\[]/)[0])
         && ![...written,...escaped].some(parent=>key.startsWith(parent+".") || key.startsWith(parent+"[")));
-    return {recipes,dormant,vacant,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all};
+    return {recipes,dormant,vacant,widgetRetirements,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all};
 }
 
 // Extract complete statements only. Argument expressions can contain nested
