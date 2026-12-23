@@ -60,7 +60,7 @@ function umsLiteralHandles(file,text,globals) {
 
 // Prove that a trigger array contains only references to named handlers.
 // A dynamic subscript is fine. A computed RHS, shadow or array escape is not.
-function umsDispatch(file,text,globals) {
+function umsDispatch(file,text,globals,proof=null) {
     const arrays=new Map(globals.filter(([,t,d])=>t==="trigger" && d.length).map(([v,,d])=>[v,d.length]));
     if (!arrays.size) return [];
     const named=new Set(globals.filter(([,t,d])=>t==="trigger" && !d.length).map(([v])=>v));
@@ -109,6 +109,14 @@ function umsDispatch(file,text,globals) {
                 if(!targets.has(id)) targets.set(id,new Set());
                 targets.get(id).add(rhs);
             }
+        } else if (proof) {
+            // Alias storage and lifetime safety are separate proofs. A table
+            // may be serializable even if a consumer can retire its entries.
+            if (tag(p)==="BinaryExpression" && ["!=","=="].includes(spell(p.operatorToken)) &&
+                tag(p.left===cur ? p.right : p.left)==="NullKeyword") continue;
+            if (tag(p)==="CallExpression" && p.arguments[0]===cur &&
+                proof.safe.has(spell(p.expression)) && !proof.local.has(spell(p.expression))) continue;
+            unsafe.add(id);
         }
     }
     for(const [id,fn,arg] of indirect) {
@@ -128,6 +136,12 @@ function umsDispatch(file,text,globals) {
             if(tag(args[0])!=="Identifier" || !named.has(rhs)) {unsafe.add(id);continue;}
             if(!targets.has(id)) targets.set(id,new Set());
             targets.get(id).add(rhs);
+        }
+    }
+    if (proof) {
+        for (const [name,id] of helpers) {
+            if (unsafe.has(id) || !targets.has(id) || [...targets.get(id)].some(t=>unsafe.has(t))) continue;
+            for (const args of inputs.get(name)||[]) proof.borrowed.add(args[0]);
         }
     }
     return [...targets].filter(([id,set])=>!unsafe.has(id) && ![...set].some(t=>unsafe.has(t)))
@@ -370,6 +384,20 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest) {
     const allowed=new Set(["TriggerDestroy","TriggerEnable","TriggerExecute","TriggerGetExecCount",
         "TriggerGetEvalCount","TriggerIsEnabled","TriggerActiveCount","TriggerStop","TriggerGetFunction"]);
     if (functions.has("TriggerCreate")) return "{}";
+    const borrowed=new Set();
+    if (stable) {
+        const declarations=[];
+        for (const v of file.statements) {
+            if (tag(v)!=="VariableDeclaration" || v.modifiers?.some(m=>tag(m)==="ConstKeyword")) continue;
+            let t=v.type;
+            const dims=[];
+            while (tag(t)==="ArrayType") { dims.push(spell(t.size)); t=t.elementType; }
+            if (spell(t)==="trigger") declarations.push([spell(v.name),"trigger",dims]);
+        }
+        const safe=new Set(allowed);
+        safe.delete("TriggerDestroy");
+        umsDispatch(file,source,declarations,{safe,local:functions,borrowed});
+    }
     // A native wildcard never identifies an object created in a later session.
     // Reject look-alike constants declared inside the map, including parameters.
     const exposed=stable?umsEscapingCallbacks(file,tag,spell,functions):new Set();
@@ -413,6 +441,7 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest) {
         if (tag(node)!=="Identifier" || !names.has(spell(node))) continue;
         const key=spell(node), p=node.parent;
         if (tag(p)==="VariableDeclaration" && p.name===node && p.parent===file) continue;
+        if (borrowed.has(node)) continue;
         if (tag(p)==="CallExpression" && p.arguments[0]===node) {
             const fn=spell(p.expression);
             if (stable && !functions.has(fn) && (events.has(fn) ||

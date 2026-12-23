@@ -115,3 +115,18 @@ assert not permanent_triggers(area.replace("11","Which()"),region_ids=(11,))
 assert not permanent_triggers(ability.replace('"Ability"','Choice()'))
 assert not permanent_triggers("point PointFromId(int i){return null;}"+point,point_ids=(21,))
 print("PASS native event arguments require matching manifest IDs, SDK type, literal values and native constructors")
+
+borrow = owned+"""
+trigger[7] gv_list;
+void Keep(trigger value) {gv_list[0]=value;}
+void Start(){ Keep(gt_Private); if(gv_list[0]!=null){TriggerEnable(gv_list[0],true);} }
+"""
+assert permanent_triggers(borrow)==permanent_triggers(owned)
+a,r=generate(borrow,(),(),expanded=True)
+assert "DispatchArray" in r and "Supported\ttrigger\tgt_Private" in r
+assert "Startup trigger changed" in a
+for unsafe in ["TriggerDestroy(gv_list[0]);","Escape(gv_list[0]);","gv_list[0]=Other();","Register(Keep);"]:
+    assert not permanent_triggers(borrow+"void Extra(){"+unsafe+"}"),unsafe
+assert not permanent_triggers(borrow.replace("gv_list[0]=value;", "gv_list[0]=value; TriggerDestroy(value);"))
+assert not permanent_triggers(borrow+"void TriggerEnable(trigger t,bool b){TriggerDestroy(t);}")
+print("PASS startup identity across typed trigger array writers only when every read preserves lifetime")
