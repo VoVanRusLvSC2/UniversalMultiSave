@@ -573,3 +573,28 @@ The compiler now identifies writers independently of generated comments.
 
 These are structural and offline checks. Actual visibility to each player,
 timing after load and uninterrupted play still need game verification.
+
+### Catalog data and rollback (R175)
+
+The installed build 98745 inventory covers 1,027 Catalog XML documents and
+581 C-prefixed types. Local input maps contain 259 catalog documents and 182
+C-prefixed types. CUnitHero appears only in the local Unitazophobia data.
+No XML parse errors occurred. The maps include 3,474 explicit upgrade effect
+references and six indexed overrides in KSP whose targets depend on inherited
+definitions. Catalog definitions remain map assets. Their presence does not
+establish restoration of active effects or mutable script state.
+
+Use `python tools/audit_game_data.py INSTALL_DATA_ROOT MAP... --out LOCAL.json`
+to regenerate the inventory. Keep private maps and raw inventories local.
+
+The packed Zombie Fallen R172 script had 98 routed writes and 29 calls outside
+the catalog journal. R175 routes all 127 direct calls. NativeLib still performs
+numeric conversions and default-based operations. Failed writes leave the
+journal unchanged. The dynamic journal replaces the 1,024-field arrays and
+feeds both normal and emergency snapshots. Catalog fields are restored before
+unit constructors. Verification errors propagate to the existing rollback
+path. Synthetic tests covered 2,052 identities, a rewind to two entries,
+failed baseline readback, missing bank keys and 100 repeated restores.
+The hidden editor compiled the library and all 434 generated bodies matched.
+Gameplay validation remains open, including inherited effects, player remaps,
+very large journals and interrupted writes.

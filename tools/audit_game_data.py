@@ -10,6 +10,43 @@ from pathlib import Path
 import xml.etree.ElementTree as ET
 
 
+WRITERS = {
+    "CatalogFieldValueSet", "CatalogReferenceSet",
+    "CatalogFieldValueModify", "CatalogReferenceModify",
+    "libNtve_gf_CatalogFieldValueSetAsReal",
+    "libNtve_gf_CatalogReferenceSetAsReal",
+    "libNtve_gf_CatalogFieldValueModifyBasedOnDefaultValue",
+    "libNtve_gf_CatalogReferenceModifyBasedOnDefaultValue",
+}
+
+
+def catalog_writes(stream, pairs):
+    """Count direct catalog calls in emitted function bodies, excluding adapter internals."""
+    routed, bypass = Counter(), []
+    owner, end = "", -1
+    for i, t in enumerate(stream[:-1]):
+        if i >= end:
+            owner = ""
+        if t.kind != "name" or stream[i+1].text != "(":
+            continue
+        after = pairs[i+1]+1
+        if after < len(stream) and stream[after].text == "{" and not owner:
+            owner, end = t.text, pairs[after]
+            continue
+        name = t.text.removeprefix("UMSX_")
+        if name not in WRITERS and name != "CatalogLinkReplace":
+            continue
+        if owner == "UMSX_LoadFields" and name in ("CatalogReferenceSet","CatalogFieldValueSet"):
+            continue
+        if owner == "UMSX_"+name and t.text == name:
+            continue
+        if name in WRITERS and t.text != name:
+            routed[name] += 1
+        elif owner or not i or stream[i-1].text not in {"bool","void"}:
+            bypass.append({"owner":owner, "line":t.line, "call":t.text})
+    return dict(routed=routed, bypass=bypass)
+
+
 def documents(root):
     if root.is_file():
         import mpyq

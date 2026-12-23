@@ -23,3 +23,22 @@ with TemporaryDirectory() as work:
     (folder/"AbilityData.xml").write_text("<Catalog>")
     assert compare(base, {"Test":inventory(Path(work))})["errorCount"]==1
 print("PASS catalog classes, map-only subclasses, upgrade targets and unreadable XML")
+
+from audit_game_data import catalog_writes
+from ums_scenario.parser.lexer import tokens, pairs
+source = """
+bool CatalogFieldValueSet(int x);
+bool UMSX_CatalogFieldValueSet(int x) { return CatalogFieldValueSet(x); }
+void Shop() {
+    // CatalogReferenceModify(0);
+    if (UMSX_CatalogFieldValueSet(1)) { CatalogReferenceModify(1); }
+    UMSX_libNtve_gf_CatalogFieldValueSetAsReal(1);
+    CatalogLinkReplace(1);
+}
+"""
+stream = list(tokens(source))
+audit = catalog_writes(stream,pairs(stream))
+assert audit["routed"]=={"CatalogFieldValueSet":1,"libNtve_gf_CatalogFieldValueSetAsReal":1}
+assert [x["call"] for x in audit["bypass"]]==["CatalogReferenceModify","CatalogLinkReplace"]
+assert all(x["owner"]=="Shop" for x in audit["bypass"])
+print("PASS emitted catalog routing excludes prototypes, comments and native delegations")
