@@ -386,7 +386,9 @@ def generate(
 
     from .compiler import dispatch
     tables = []
-    if expanded and sum(slots(a) for _, t, a in rows if t == "trigger") > 1024:
+    # An alias array can change membership even when the map fits entirely
+    # inside the trigger registry. Preserve slot order and explicit nulls.
+    if expanded and any(t == "trigger" and dims for _, t, dims in rows):
         tables = dispatch.extract(rows, source, report)
     if sum(slots(a) for _, t, a in rows if t == "trigger") > 1024:
         raise ValueError("More than 1024 trigger registrations.")
