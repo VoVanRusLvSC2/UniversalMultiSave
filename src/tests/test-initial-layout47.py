@@ -76,3 +76,74 @@ for(let i=0;i<100;i++){
 }
 """)
 print("PASS NativeLib geometry x100, remap, image properties, transparent label sentinel and failed constructor")
+
+vm=quickjs.Context()
+names=["UMSX_LayoutKey","UMSX_InitialLayout","UMSX_ObserveBool",
+       "UMSX_libNtve_gf_CreateDialogItemCheckBox","UMSX_Properties"]
+vm.eval("""
+let table=new Map(),bank=new Map(),live=new Map(),readCount=0,standard=true;
+const c_maxPlayers=4,c_playerTypeUser=1,c_playerStatusActive=1;
+const c_triggerControlPropertyChecked=1,c_triggerControlPropertyTooltip=2,
+      c_triggerControlPropertyTiled=3,c_triggerControlPropertyClickOnDown=4,
+      c_triggerControlPropertyBackgroundVisible=5,c_triggerControlPropertyAcceptMouseTarget=6,
+      c_triggerControlTypeCheckBox=7;
+const PlayerType=p=>1,PlayerStatus=p=>1,PlayerGroupAll=()=>[1,2,3],PlayerGroupHasPlayer=(g,p)=>g.includes(p);
+const IntToString=String,ColorWithAlpha=(...v)=>v.join(",");
+function DataTableValueExists(_,k){return table.has(k)}
+function store(_,k,v){table.set(k,v)}
+const DataTableSetInt=store,DataTableSetString=store,DataTableSetBool=store;
+const DataTableGetInt=(_,k)=>table.get(k),DataTableGetBool=DataTableGetInt;
+const UMS_SaveInt=(k,v)=>bank.set(k,v),UMS_SaveBool=UMS_SaveInt;
+const UMS_LoadInt=k=>bank.get(k)||0,UMS_LoadBool=k=>bank.get(k);
+function UMSX_RememberText(id,prop,g,v){table.set("tip",v)}
+function UMSX_StandardControl(id){return standard}
+function DialogControlGetType(id){return c_triggerControlTypeCheckBox}
+function libNtve_gf_CreateDialogItemCheckBox(panel,w,h,a,x,y,tip,value){
+    for(let p=1;p<4;p++)live.set(p,value);
+    return 17;
+}
+function DialogControlGetPropertyAsBool(id,prop,p){
+    if(!standard || id!==17 || prop!==1)throw Error("unavailable getter");
+    readCount++;
+    return live.get(p);
+}
+function UMSX_DialogControlSetPropertyAsBool(id,prop,g,value){
+    if(id!==18 || prop!==1)throw Error("bad target");
+    for(let p of g)live.set(p,value);
+}
+"""+"\n".join(function(n) for n in names)+"""
+for(let i=0;i<100;i++){
+    table.clear();bank.clear();standard=true;
+    const initial=i%2===0;
+    UMSX_libNtve_gf_CreateDialogItemCheckBox(10,31,42,1,-1,0,"help",initial);
+    if(table.get("tip")!=="help" || table.get("UMS.ui.17.1W")!==31)throw Error("missing constructor state");
+    live.set(1,!initial);
+    UMSX_Properties("a","UMS.ui.17.1",17,1,[1],true);
+    UMSX_Properties("b","UMS.ui.17.2",17,2,[2],true);
+    live.set(1,!initial);live.set(3,initial);
+    UMSX_Properties("a","UMS.ui.18.3",18,3,[3],false);
+    UMSX_Properties("b","UMS.ui.18.1",18,1,[1],false);
+    if(live.get(3)!==!initial || live.get(1)!==initial)throw Error("stale checkbox value");
+    standard=false;
+    UMSX_Properties("xml","UMS.ui.17.1",17,1,[1],true);
+    if(bank.get("xmlProp64")!==initial)throw Error("lost explicit template property");
+    standard=true;
+    UMSX_Properties("missing","UMS.ui.19.1",19,1,[1],true);
+}
+if(readCount!==200)throw Error("wrong native read count");
+""")
+print("PASS live checkbox overrides initial state x100, player remap, no speculative XML or unset reads")
+
+from xml.etree import ElementTree as ET
+from ums_scenario.analysis.actions import adapter_id, route_xml
+from ums_scenario.presentation import observed_calls
+
+name="libNtve_gf_CreateDialogItemCheckBox"
+call=name+'(panel,100,10,1,0,0,StringToText(""),Next());'
+routed=observed_calls(call)
+assert routed=="UMSX_"+call and observed_calls(routed)==routed
+xml=ET.fromstring('<TriggerData><Element Type="FunctionCall"><FunctionDef Library="Ntve" Id="536FF98E"/></Element></TriggerData>')
+route_xml(xml)
+ref=xml.find("Element/FunctionDef")
+assert ref.get("Library")=="A55E0401" and ref.get("Id")==adapter_id(name)
+print("PASS checkbox script and XML constructor routing with single argument evaluation")

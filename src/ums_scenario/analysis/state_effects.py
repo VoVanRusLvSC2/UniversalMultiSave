@@ -54,6 +54,7 @@ CATEGORIES = {
     "Create": """ObjectiveCreate PlayerGroupAll PlayerGroupSingle PlayerGroupAlliance
         RegionCircle UnitCargoCreate UnitGroup UnitGroupEmpty VisRevealerCreate
         libNtve_gf_CreateDialogItemButton libNtve_gf_CreateDialogItemLabel
+        libNtve_gf_CreateDialogItemCheckBox libNtve_gf_CreateDialogItemImage
         libNtve_gf_CreatePingFacingAngle libNtve_gf_CreateUnitsWithDefaultFacing
         DialogControlCreate DialogControlCreateFromTemplate PingCreate PingCreateFromData
         TriggerCreate UnitCreate UnitCreateEffectUnit CutsceneCreate""",

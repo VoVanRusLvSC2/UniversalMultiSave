@@ -7912,6 +7912,7 @@
             <Item Type="FunctionDef" Id="367EC760" Library="A55E0401" />
             <Item Type="FunctionDef" Id="E08E0B43" Library="A55E0401" />
             <Item Type="FunctionDef" Id="7BECFF06" Library="A55E0401" />
+            <Item Type="FunctionDef" Id="E8E6E091" Library="A55E0401" />
             <Item Type="FunctionDef" Id="E5A5E211" Library="A55E0401" />
             <Item Type="FunctionDef" Id="20B20B2C" Library="A55E0401" />
             <Item Type="FunctionDef" Id="97A4A29D" Library="A55E0401" />
@@ -17759,6 +17760,15 @@
                     }
                     return id;
                 }
+                int UMSX_libNtve_gf_CreateDialogItemCheckBox(int panel,int w,int h,int anchor,int dx,int dy,text tooltip,bool checked) {
+                    int id=libNtve_gf_CreateDialogItemCheckBox(panel,w,h,anchor,dx,dy,tooltip,checked);
+                    if (id&gt;0) {
+                        UMSX_InitialLayout(id,w,h,anchor,dx,dy,false,ColorWithAlpha(0,0,0,0));
+                        UMSX_RememberText(id,c_triggerControlPropertyTooltip,PlayerGroupAll(),tooltip);
+                        UMSX_ObserveBool(id,c_triggerControlPropertyChecked,PlayerGroupAll(),checked);
+                    }
+                    return id;
+                }
                 int UMSX_libNtve_gf_CreateDialogItemButton(int panel,int w,int h,int anchor,int dx,int dy,text tooltip,text caption,string hover) {
                     int id=libNtve_gf_CreateDialogItemButton(panel,w,h,anchor,dx,dy,tooltip,caption,hover);
                     if (id&gt;0) {
@@ -18015,7 +18025,7 @@
                 void UMSX_libNtve_gf_SetDialogItemFillColor(int id,color value,playergroup pg) {
                     UMSX_DialogControlSetPropertyAsColor(id,c_triggerControlPropertyFillColor,pg,value);
                 }
-                void UMSX_Properties(string key,string m,int id,playergroup pg,bool save) {
+                void UMSX_Properties(string key,string m,int id,int p,playergroup pg,bool save) {
                     int bits;
                     string k=key+"Prop";
                     m=m+"Prop";
@@ -18051,7 +18061,14 @@
                         else { UMSX_DialogControlSetPropertyAsInt(id,c_triggerControlPropertyRotation,pg,UMS_LoadInt(k+"32")); }
                     }
                     if ((bits&amp;64)!=0) {
-                        if (save) { UMS_SaveBool(k+"64",DataTableGetBool(true,m+"64")); }
+                        if (save) {
+                            // Only a materialized standard checkbox can be safely queried.
+                            // User toggles do not invoke the Galaxy setter.
+                            if (DialogControlGetType(id)==c_triggerControlTypeCheckBox &amp;&amp; UMSX_StandardControl(id)) {
+                                UMS_SaveBool(k+"64",DialogControlGetPropertyAsBool(id,c_triggerControlPropertyChecked,p));
+                            }
+                            else { UMS_SaveBool(k+"64",DataTableGetBool(true,m+"64")); }
+                        }
                         else { UMSX_DialogControlSetPropertyAsBool(id,c_triggerControlPropertyChecked,pg,UMS_LoadBool(k+"64")); }
                     }
                     if ((bits&amp;128)!=0) {
@@ -18303,7 +18320,7 @@
                 void UMSX_Appearance(string k,int id,int p,playergroup pg,bool save) {
                     string m="UMS.ui."+IntToString(id)+"."+IntToString(p);
                     if (save) {
-                        UMSX_Properties(k,m,id,pg,true);
+                        UMSX_Properties(k,m,id,p,pg,true);
                         if (DataTableValueExists(true,m+"Gray")) {
                             if (DataTableGetBool(true,m+"Gray")) { UMS_SaveInt(k+"Gray",2); }
                             else { UMS_SaveInt(k+"Gray",1); }
@@ -18328,7 +18345,7 @@
                         if (UMS_LoadBool(k+"HasImage")) {
                             UMSX_DialogControlSetPropertyAsString(id,c_triggerControlPropertyImage,pg,UMS_LoadString(k+"Image"));
                         }
-                        UMSX_Properties(k,m,id,pg,false);
+                        UMSX_Properties(k,m,id,p,pg,false);
                         if (UMS_LoadInt(k+"Gray")&gt;0) {
                             UMSX_libNtve_gf_SetDialogItemDesaturated(id,UMS_LoadInt(k+"Gray")==2,pg);
                         }
@@ -20995,6 +21012,24 @@
             <Parameter Type="ParamDef" Id="7073DF4F" Library="Ntve" />
             <Parameter Type="ParamDef" Id="6816E829" Library="Ntve" />
             <Parameter Type="ParamDef" Id="8EBDA5F3" Library="Ntve" />
+        </Element>
+        <Element Type="FunctionDef" Id="E8E6E091">
+            <Identifier>UMSX_libNtve_gf_CreateDialogItemCheckBox</Identifier>
+            <Label Type="Label" Id="00000008" Library="Ntve" />
+            <FlagAction />
+            <FlagNative />
+            <FlagHidden />
+            <ReturnType>
+                <Type Value="control" />
+            </ReturnType>
+            <Parameter Type="ParamDef" Id="FD4DACF1" Library="Ntve" />
+            <Parameter Type="ParamDef" Id="E3AF6845" Library="Ntve" />
+            <Parameter Type="ParamDef" Id="1018F37F" Library="Ntve" />
+            <Parameter Type="ParamDef" Id="A6E1C843" Library="Ntve" />
+            <Parameter Type="ParamDef" Id="65406860" Library="Ntve" />
+            <Parameter Type="ParamDef" Id="F8060A4E" Library="Ntve" />
+            <Parameter Type="ParamDef" Id="5F7519DD" Library="Ntve" />
+            <Parameter Type="ParamDef" Id="DBD64E49" Library="Ntve" />
         </Element>
         <Element Type="FunctionDef" Id="E5A5E211">
             <Identifier>UMSX_libNtve_gf_SetDialogItemText</Identifier>

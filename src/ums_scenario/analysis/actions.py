@@ -56,6 +56,7 @@ ACTION_IDS = {
     "libNtve_gf_SetDialogItemRotation": "F5FF70C2",
     "libNtve_gf_CreateDialogItemLabel": "613EA67B",
     "libNtve_gf_CreateDialogItemButton": "096ADF1D",
+    "libNtve_gf_CreateDialogItemCheckBox": "536FF98E",
     "libNtve_gf_SetDialogItemText": "BA583993",
     "CameraApplyInfo": "A1037B3E",
     "UIShowTextCrawl": "CCA8EC70",

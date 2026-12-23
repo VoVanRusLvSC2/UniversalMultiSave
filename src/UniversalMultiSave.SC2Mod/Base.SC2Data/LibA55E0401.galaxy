@@ -2080,6 +2080,15 @@ int UMSX_libNtve_gf_CreateDialogItemLabel(int panel,int w,int h,int anchor,int d
     }
     return id;
 }
+int UMSX_libNtve_gf_CreateDialogItemCheckBox(int panel,int w,int h,int anchor,int dx,int dy,text tooltip,bool checked) {
+    int id=libNtve_gf_CreateDialogItemCheckBox(panel,w,h,anchor,dx,dy,tooltip,checked);
+    if (id>0) {
+        UMSX_InitialLayout(id,w,h,anchor,dx,dy,false,ColorWithAlpha(0,0,0,0));
+        UMSX_RememberText(id,c_triggerControlPropertyTooltip,PlayerGroupAll(),tooltip);
+        UMSX_ObserveBool(id,c_triggerControlPropertyChecked,PlayerGroupAll(),checked);
+    }
+    return id;
+}
 int UMSX_libNtve_gf_CreateDialogItemButton(int panel,int w,int h,int anchor,int dx,int dy,text tooltip,text caption,string hover) {
     int id=libNtve_gf_CreateDialogItemButton(panel,w,h,anchor,dx,dy,tooltip,caption,hover);
     if (id>0) {
@@ -2336,7 +2345,7 @@ void UMSX_libNtve_gf_SetDialogItemAllowedMouseButtons(int id,int value,playergro
 void UMSX_libNtve_gf_SetDialogItemFillColor(int id,color value,playergroup pg) {
     UMSX_DialogControlSetPropertyAsColor(id,c_triggerControlPropertyFillColor,pg,value);
 }
-void UMSX_Properties(string key,string m,int id,playergroup pg,bool save) {
+void UMSX_Properties(string key,string m,int id,int p,playergroup pg,bool save) {
     int bits;
     string k=key+"Prop";
     m=m+"Prop";
@@ -2372,7 +2381,14 @@ void UMSX_Properties(string key,string m,int id,playergroup pg,bool save) {
         else { UMSX_DialogControlSetPropertyAsInt(id,c_triggerControlPropertyRotation,pg,UMS_LoadInt(k+"32")); }
     }
     if ((bits&64)!=0) {
-        if (save) { UMS_SaveBool(k+"64",DataTableGetBool(true,m+"64")); }
+        if (save) {
+            // Only a materialized standard checkbox can be safely queried.
+            // User toggles do not invoke the Galaxy setter.
+            if (DialogControlGetType(id)==c_triggerControlTypeCheckBox && UMSX_StandardControl(id)) {
+                UMS_SaveBool(k+"64",DialogControlGetPropertyAsBool(id,c_triggerControlPropertyChecked,p));
+            }
+            else { UMS_SaveBool(k+"64",DataTableGetBool(true,m+"64")); }
+        }
         else { UMSX_DialogControlSetPropertyAsBool(id,c_triggerControlPropertyChecked,pg,UMS_LoadBool(k+"64")); }
     }
     if ((bits&128)!=0) {
@@ -2624,7 +2640,7 @@ void UMSX_TechIO(bool save) {
 void UMSX_Appearance(string k,int id,int p,playergroup pg,bool save) {
     string m="UMS.ui."+IntToString(id)+"."+IntToString(p);
     if (save) {
-        UMSX_Properties(k,m,id,pg,true);
+        UMSX_Properties(k,m,id,p,pg,true);
         if (DataTableValueExists(true,m+"Gray")) {
             if (DataTableGetBool(true,m+"Gray")) { UMS_SaveInt(k+"Gray",2); }
             else { UMS_SaveInt(k+"Gray",1); }
@@ -2649,7 +2665,7 @@ void UMSX_Appearance(string k,int id,int p,playergroup pg,bool save) {
         if (UMS_LoadBool(k+"HasImage")) {
             UMSX_DialogControlSetPropertyAsString(id,c_triggerControlPropertyImage,pg,UMS_LoadString(k+"Image"));
         }
-        UMSX_Properties(k,m,id,pg,false);
+        UMSX_Properties(k,m,id,p,pg,false);
         if (UMS_LoadInt(k+"Gray")>0) {
             UMSX_libNtve_gf_SetDialogItemDesaturated(id,UMS_LoadInt(k+"Gray")==2,pg);
         }
