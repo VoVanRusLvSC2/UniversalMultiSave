@@ -244,6 +244,31 @@ for(let i=0;i<130;i++)assert.equal(api.ums_get("next"+i),String(i));
 assert.deepEqual(staging.saved,{keep:"original"});
 api.BankValueSetFromString=writePage;
 console.log("PASS rejected staging key spills to next part with intact original");
+// Exercise list validation against the actual split-bank and RAM adapters.
+const listBank={};
+for(const [ctx,root,section] of [[api,listBank,"labels"],[scratch,scratch.ums_src,"UMS12_Recovery"]]){
+ Object.assign(ctx,{
+  libA55E0401_gv_ums_src:root,libA55E0401_gv_ums_sec:section,
+  Wait(){},c_timeReal:1,StringToText:x=>x,IntToString:String,
+  BankValueSetFromText:writePage,BankValueGetAsText:(b,s,k)=>b[s][k]
+ });
+ for(const fn of ["UMSX_BankKeyExists","UMSX_BankValueSetFromText","UMSX_BankValueGetAsText","UMSX_TotalKeyCount","UMSX_ListValid"]){
+  const body=tracked.match(new RegExp("^\\w+ "+fn+"\\([^]*?^}","m"))[0];
+  vm.runInNewContext(body.replace(/^\w+ (\w+)\(([^)]*)\)/,(_,n,a)=>'function '+n+'('+a.replace(/\w+ (\w+)/g,'$1')+')').replace(/^    (int|bool|string|bank) /gm,'    let '),ctx);
+ }
+ if(ctx===api)ctx.UMSX_BeginParts(root,section);
+ for(let i=1;i<=9500;i++)ctx.UMSX_BankValueSetFromText(root,section,"NameTmenuL"+i,i===9500?"":"Этап "+i);
+ assert(ctx.UMSX_ListValid("menu",9500));
+ assert(!ctx.UMSX_ListValid("menu",2147483647));
+ assert.equal(ctx.UMSX_BankValueGetAsText(root,section,"NameTmenuL9500"),"");
+ if(ctx===api){
+    assert(ctx.UMSX_Pages(root,section)>0);
+    delete ctx.UMSX_FindPart(root,section,"NameTmenuL9500")[section].NameTmenuL9500;
+ }else delete ram["UMS.ram.NameTmenuL9500"];
+ assert(!ctx.UMSX_ListValid("menu",9500));
+ if(ctx===scratch)ctx.UMSX_FreeRecovery();
+}
+console.log("PASS 9500 localized list labels across bank parts and recovery RAM, missing empty tail rejected");
 const crowded={old:{},newer:{}};
 api.BankKeyCount=(b,s)=>s==='old'?8907:s==='newer'?8901:Object.keys(b[s]??{}).length;
 assert.equal(api.UMSX_PageLimit(crowded,'next'),64);

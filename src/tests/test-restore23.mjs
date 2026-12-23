@@ -193,6 +193,8 @@ Object.assign(api,{
  c_playerTypeUser:1,c_playerStatusActive:1,PlayerType:()=>1,PlayerStatus:()=>1,PlayerGroupSingle:q=>[q],
  UMS_GetMappedPlayer:p=>3-p,DialogControlGetType:()=>3,
  UMS_SaveText:api.UMS_SaveString,UMS_LoadText:api.UMS_LoadString,
+ libA55E0401_gv_ums_src:1,libA55E0401_gv_ums_sec:"live",
+ UMSX_TotalKeyCount:()=>Object.keys(store).length,UMSX_BankKeyExists:(_,s,k)=>k.startsWith("NameT") && Object.hasOwn(store,k.slice(5)),
  DataTableSetText:api.DataTableSetString,DataTableGetText:api.DataTableGetString,
  DataTableSetInt:api.DataTableSetString,DataTableGetInt:api.DataTableGetString,DataTableGetFixed:api.DataTableGetString,
  DialogControlRemoveAllItems:(id,pg)=>pg.forEach(p=>list(id,p).length=0),
@@ -217,7 +219,7 @@ Object.assign(api,{
 });
 load('Tracked','UMSX_Properties','UMSX_UIFlags','UMSX_ApplyFlags','UMSX_StandardControl','UMSX_Mismatch',
  'UMSX_DialogControlSetVisible','UMSX_DialogControlSetEnabled');
-load('Tracked','UMSX_ListKey' ,'UMSX_RemoveAllItems','UMSX_AddItem','UMSX_RemoveItem','UMSX_Appearance','UMSX_State','UMSX_SeatFlags','UMSX_DeferLayout','UMSX_Control');
+load('Tracked','UMSX_ListKey' ,'UMSX_RemoveAllItems','UMSX_AddItem','UMSX_RemoveItem','UMSX_Appearance','UMSX_State','UMSX_SeatFlags','UMSX_DeferLayout','UMSX_ListValid','UMSX_Control');
 api.UMSX_AddItem(53,[1,2],'line A');api.UMSX_AddItem(53,[2],'line B');
 api.UMSX_RemoveItem(53,[2],1);api.UMSX_Fade(53,[2],0.5,35);
 api.UMSX_Control('List',53,true);
@@ -229,6 +231,23 @@ for(let pass=0;pass<20;pass++){
 }
 console.log('PASS two viewers, list deletion and fade restored on a new control after seat swap x20');
 
+const labels=Array.from({length:4097},(_,i)=>i===211?"":"line"+i);
+for(const label of labels)api.UMSX_AddItem(54,[1],label);
+api.UMSX_Control("Long",54,true);
+api.UMSX_Control("Long",95,false);
+assert.deepEqual(list(95,2),labels);
+list(95,2).push("future");
+delete store.Longu1L4097;
+api.UMSX_Control("Long",95,false);
+assert.equal(list(95,2).at(-1),"future");
+assert.match(registry["UMS.VerifyError"],/Incomplete list Longu1/);
+registry["UMS.VerifyError"]="";
+delete registry["UMS.list.53.1.1"];
+api.UMSX_Control("Missing",53,true);
+assert.equal(store.Missingu1List,undefined);
+assert.equal(store.Missingu2List,2);
+assert.match(registry["UMS.FieldReport"],/List label not observed/);
+console.log("PASS 4097 list entries, empty label, missing tail, independent player capture");
 // Readback of 6, 11, 12, 13, 14 and 15 is forbidden even on ordinary buttons.
 assert.equal(mirror['94selected1'],1);
 assert.equal(mirror['94selected2'],0);
