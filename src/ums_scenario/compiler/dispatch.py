@@ -6,7 +6,7 @@ from ..presentation import binding_key
 from ..templates import galaxy
 
 
-def extract(rows, source, report):
+def extract(rows, source, report, fixed=()):
     from ..frontend.recovery_ast import index
     tree = index(source)
     if tree["errors"]:
@@ -16,9 +16,13 @@ def extract(rows, source, report):
     found = []
     for path, kind, dims in rows.copy():
         root = path.split("[")[0]
-        if kind!="trigger" or not dims or root not in tables or "." in path:
+        if kind!="trigger" or root not in tables or "." in path:
+            continue
+        if not dims and not any(line.startswith(f"Partial\ttrigger\t{path}\tLive registered trigger.") for line in report):
             continue
         targets = tables[root]
+        if not dims and not set(targets).issubset(fixed):
+            continue
         if not set(targets) <= owners:
             continue
         sizes = tuple(int(size) for _, size in dims)

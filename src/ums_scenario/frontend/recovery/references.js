@@ -62,9 +62,23 @@ function umsLiteralHandles(file,text,globals) {
 // A dynamic subscript is fine. A computed RHS, shadow or array escape is not.
 function umsDispatch(file,text,globals,proof=null) {
     const arrays=new Map(globals.filter(([,t,d])=>t==="trigger" && d.length).map(([v,,d])=>[v,d.length]));
-    if (!arrays.size) return [];
     const named=new Set(globals.filter(([,t,d])=>t==="trigger" && !d.length).map(([v])=>v));
+    if (!arrays.size && !named.size) return [];
     const targets=new Map(), unsafe=new Set(), stack=[file];
+    const direct=[], candidates=[file];
+    // Scalar aliases have zero subscripts. Distinguish their assignments
+    // from owner factories before following helper arguments or table reads.
+    while(candidates.length) {
+        const node=candidates.pop();
+        sdk_utils.forEachChild(node,c=>{candidates.push(c);});
+        if(sdk_utils.getKindName(node.kind)!=="BinaryExpression" ||
+           !node.left || !node.right || sdk_utils.getKindName(node.left.kind)!=="Identifier" ||
+           sdk_utils.getKindName(node.right.kind)!=="Identifier" ||
+           text.slice(node.operatorToken.pos,node.operatorToken.end).trim()!=="=") continue;
+        const id=text.slice(node.left.pos,node.left.end).trim();
+        if(named.has(id)) arrays.set(id,0);
+    }
+    if (!arrays.size) return [];
     const helpers=new Map(), inputs=new Map(), escapes=new Set(), indirect=[];
     const tag=n=>n && sdk_utils.getKindName(n.kind);
     const spell=n=>text.slice(n.pos,n.end).trim();
@@ -95,6 +109,7 @@ function umsDispatch(file,text,globals,proof=null) {
         if(depth!==arrays.get(id)) { unsafe.add(id); continue; }
         while(tag(p)==="ParenthesizedExpression") { cur=p; p=p.parent; }
         if(tag(p)==="BinaryExpression" && p.left===cur && spell(p.operatorToken)==="=") {
+            if(tag(p.parent)!=="ExpressionStatement") {unsafe.add(id);continue;}
             if(tag(p.right)==="NullKeyword") continue;
             const rhs=spell(p.right);
             if(tag(p.right)!=="Identifier") unsafe.add(id);
@@ -113,6 +128,7 @@ function umsDispatch(file,text,globals,proof=null) {
             else {
                 if(!targets.has(id)) targets.set(id,new Set());
                 targets.get(id).add(rhs);
+                direct.push([id,p.right]);
             }
         } else if (proof) {
             // Alias storage and lifetime safety are separate proofs. A table
@@ -143,7 +159,14 @@ function umsDispatch(file,text,globals,proof=null) {
             targets.get(id).add(rhs);
         }
     }
+    // A chain of aliases cannot be encoded as an owner identity.
+    for(const [id,set] of targets) {
+        if([...set].some(t=>arrays.has(t))) unsafe.add(id);
+    }
     if (proof) {
+        for(const [id,node] of direct) {
+            if(!unsafe.has(id) && !unsafe.has(spell(node))) proof.borrowed.add(node);
+        }
         for (const [name,[id,slot]] of helpers) {
             if (unsafe.has(id) || !targets.has(id) || [...targets.get(id)].some(t=>unsafe.has(t))) continue;
             for (const args of inputs.get(name)||[]) proof.borrowed.add(args[slot]);

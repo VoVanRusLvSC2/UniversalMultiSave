@@ -62,3 +62,45 @@ except ValueError:
 else:
     raise AssertionError("Corrupt packed codec accepted")
 print("PASS canonical packed codec round trip x100, alias remapping and missing mask rejection")
+
+from ums_scenario.fields import generate
+from ums_scenario.frontend.recovery_ast import index,permanent_triggers
+source="""trigger gt_A;
+trigger gt_B;
+trigger gv_active;
+bool ActionA(bool testConds,bool runActions){return true;}
+bool ActionB(bool testConds,bool runActions){return true;}
+void InitMap(){
+ gt_A=TriggerCreate("ActionA");
+ gt_B=TriggerCreate("ActionB");
+}
+void Switch(trigger next){gv_active=next;}
+void Start(){
+ Switch(gt_A);
+ Switch(gt_B);
+ Switch(null);
+ TriggerExecute(gv_active,true,false);
+}
+"""
+a,r=generate(source,[],[],expanded=True)
+row=next(line for line in r.splitlines() if line.startswith("DispatchArray\t"))
+assert check(a,row)=={"slots":1,"targets":2,"cycles":100}
+assert "UMS_RegisterTrigger(k,gv_active)" not in a
+assert "gv_active=uxTarget;" in a
+assert "Invalid trigger table gv_active" in a
+direct=source.replace("Switch(gt_A);","gv_active=gt_A;").replace("Switch(gt_B);","gv_active=gt_B;").replace("Switch(null);","gv_active=null;").replace("void Switch(trigger next){gv_active=next;}","")
+a,r=generate(direct,[],[],expanded=True)
+assert check(a,row)=={"slots":1,"targets":2,"cycles":100}
+for bad in [
+    source+"void Leak(){TriggerDestroy(gv_active);}",
+    source+"void Leak(){TriggerDestroy(gt_A);}",
+    source+"void Leak(){Switch(Factory());}",
+    source+"void Leak(){gv_active=TriggerCreate(\"Extra\");}",
+    source+"void Leak(){Opaque(gv_active);}",
+    source+"void Leak(trigger gv_active){gv_active=gt_A;}",
+    direct+"void Leak(){Opaque(gv_active=gt_A);}",
+    direct+"trigger gv_other;void Leak(){gv_other=gt_B;gv_active=gv_other;}",
+]:
+    code,report=generate(bad,[],[],expanded=True)
+    assert "DispatchArray\ttrigger\tgv_active\t" not in report,report
+print("PASS direct and helper scalar trigger dispatch x100 with null, owner destruction and alias escape")

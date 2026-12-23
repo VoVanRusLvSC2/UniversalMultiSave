@@ -27,10 +27,10 @@ def check(script,row):
     fragment=script[start:end]
     local=re.search(r"bool "+name+r"\(int (\w+)Phase\)",fragment)[1]
     names=re.findall(r"if \("+local+r"Value==(\w+)\)",fragment)
-    line=next(l for l in fragment.splitlines() if local+"Target="+root+"[" in l)
+    line=next(l for l in fragment.splitlines() if local+"Target="+root+"[" in l or local+"Target="+root+";" in l)
     dims=tuple(map(int,re.findall(r"%(\d+)\]",line)))
     size=prod(dims)
-    if (not dims or size<=0 or size>100000 or len(names)!=len(set(names))
+    if (size<=0 or size>100000 or len(names)!=len(set(names))
             or not details.startswith(f"{size} slots, {len(names)} AST targets,")
             or field!=root+"".join(f"[i{i}]" for i in range(len(dims)))):
         raise ValueError("Table shape or target count mismatch")
@@ -50,7 +50,7 @@ def check(script,row):
     (function(root,names,dims,codec,key) {
         const bank=new Map();
         const build=([n,...rest])=>Array.from({length:n},()=>rest.length?build(rest):null);
-        const array=globalThis[root]=build(dims);
+        const array=globalThis[root]=dims.length?build(dims):null;
         globalThis.IntToString=String;
         globalThis.Wait=()=>{};
         globalThis.c_timeReal=1;
@@ -60,7 +60,7 @@ def check(script,row):
         function gather(a){
             a.forEach((v,i)=>Array.isArray(v)?gather(v):cells.push([a,i]));
         }
-        gather(array);
+        if(dims.length)gather(array);else cells.push([globalThis,root]);
         const used=new Set();
         let serial=0;
         for(let pass=0;pass<100;pass++){
