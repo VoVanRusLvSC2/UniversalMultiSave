@@ -182,11 +182,18 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
                 for name, recipe in recipes.items():
                     if name not in other and recipe.partition("(")[0] not in other and not ("Point(" in recipe and "Point" in other):
                         result.literal_handles[name] = recipe
+    shape_readers=None
     for i,src in enumerate(sources):
         if "RegionRect" not in src and "RegionCircle" not in src:
             continue
         from ..frontend.recovery_ast import index
-        for key,kind in index(src).get("privateShapes",()):
+        for key,kind,needs in index(src).get("privateShapes",()):
+            if needs and shape_readers is None:
+                from .call_graph import functions
+                from .region_readers import map_readers
+                shape_readers=map_readers(fn for text in sources for fn in functions(text))
+            if needs and not shape_readers.issuperset(needs):
+                continue
             root_name=key.split(".",1)[0].split("[",1)[0]
             if all(root_name not in other for j,other in enumerate(sources) if j!=i):
                 result.private_shapes[key]=kind

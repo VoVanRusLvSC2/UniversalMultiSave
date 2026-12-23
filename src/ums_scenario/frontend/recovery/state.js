@@ -1664,7 +1664,7 @@ function umsStartupChain(source,entry,parsed) {
 function umsGlobalShapes(file,source) {
     const tag=n=>n && sdk_utils.getKindName(n.kind);
     const spell=n=>source.slice(n.pos,n.end).trim();
-    const roots=new Set(), unsafe=new Set(), made=new Map(), overrides=new Set();
+    const roots=new Set(), unsafe=new Set(), made=new Map(), overrides=new Set(), needs=new Map();
     for (const n of file.statements) {
         if (tag(n)==="FunctionDeclaration") overrides.add(spell(n.name));
         if (tag(n)==="VariableDeclaration" && !n.initializer) roots.add(spell(n.name));
@@ -1695,12 +1695,18 @@ function umsGlobalShapes(file,source) {
                 }
             }
         }
-        if (umsShapeRead(n,spell,tag)==="" &&
-            !(tag(p)==="CallExpression" && overrides.has(spell(p.expression)))) continue;
+        const reader=umsShapeRead(n,spell,tag);
+        if (reader==="" && !(tag(p)==="CallExpression" && overrides.has(spell(p.expression)))) continue;
+        if (reader && tag(p)==="CallExpression") {
+            if (!needs.has(key)) needs.set(key,new Set());
+            needs.get(key).add(reader);
+            continue;
+        }
         unsafe.add(key);
     }
     return [...made].filter(([key])=>{
-        for (let i=0;i<key.length;i++) if ((key[i]==="." || key[i]==="[") && unsafe.has(key.slice(0,i))) return false;
+        for (let i=0;i<key.length;i++) if ((key[i]==="." || key[i]==="[") &&
+            (unsafe.has(key.slice(0,i)) || needs.has(key.slice(0,i)))) return false;
         return !unsafe.has(key);
-    });
+    }).map(([key,form])=>[key,form,[...(needs.get(key)||[])]]);
 }

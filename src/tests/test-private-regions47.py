@@ -79,3 +79,20 @@ bank.delete("aH");
 if(UMSF47_ValidShape("a",false))throw Error("missing upper bound");
 """)
 print("PASS generated region codecs x100, fresh session, null rollback, kind, missing point and readback mismatch")
+
+helpers="""
+point Lower(region a) { return RegionGetBoundsMin(a); }
+point Propagate(int player,region a) { return Lower(a); }
+void Inspect(){
+    Propagate(1,gv_ring);
+    UnitCount(null,1,gv_ring,filter,0);
+    UnitGroup(null,2,gv_grid[1].lv_area[1],filter,0);
+    libNtve_gf_UnitInRegion(u,gv_ring);
+}
+"""
+assert state(helpers).private_shapes==facts.private_shapes
+for unsafe in ("RegionAttachToUnit(a,u,pt);", "Escape(a);", "RegionAddRegion(a,other);", "other=a;"):
+    assert "gv_ring" not in state(helpers.replace("return RegionGetBoundsMin(a);",unsafe+"return null;")).private_shapes
+assert "gv_ring" not in state(helpers.replace("null,1,gv_ring","gv_ring,1,null")).private_shapes
+assert "gv_ring" not in state(helpers, "void UnitCount(string name,int p,region a,int f,int max){Escape(a);}").private_shapes
+print("PASS private regions require a complete transitive argument proof across helper calls and native queries")

@@ -38,7 +38,10 @@ STOCK_READERS = frozenset(['libNtve_gf_HeightOfRegion/1/0', 'libNtve_gf_UnitInRe
 def map_readers(definitions):
     # Prove the combined graph. A local override can invalidate a transitive
     # dependency even if the top-level helper itself has a unique name.
-    return region_readers((*DEPENDENCY_FUNCTIONS.get(), *definitions), STOCK_READERS)
+    # Both synchronous native queries consume the region in argument 3.
+    # Their results are a count or a snapshot of units, without a region handle.
+    return region_readers((*DEPENDENCY_FUNCTIONS.get(), *definitions),
+                          STOCK_READERS | {"UnitGroup/5/2","UnitCount/5/2"})
 
 
 if __name__ == "__main__":
