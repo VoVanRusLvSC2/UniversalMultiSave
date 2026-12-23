@@ -11,6 +11,9 @@ int[1024] ums_baseEval;
 int[1024] ums_seenRun;
 int[1024] ums_lastRun;
 bool[1024] ums_savedOn;
+bool[1024] ums_tick;
+bool[1024] ums_tickHeld;
+bool[1024] ums_tickOn;
 int[1024] ums_savedActive;
 int[1024] ums_savedRun;
 int ums_triggerMatches;
@@ -147,6 +150,8 @@ void UMS_RegisterTrigger(string key,trigger value) {
         ums_trackCursor=ums_trackCount;
     }
     else if (ums_tracked[i]==value) { return; }
+    ums_tick[i]=false;
+    ums_tickHeld[i]=false;
     ums_trackKeys[i]=key;
     ums_tracked[i]=value;
     ums_factory[i]="";
@@ -158,6 +163,33 @@ void UMS_RegisterTrigger(string key,trigger value) {
     ums_savedRun[i]=0;
     ums_savedActive[i]=0;
     ums_savedOn[i]=TriggerIsEnabled(value);
+}
+// Suspend before conditions or native counters can run, including menu holds.
+void ums_tickHold(int i,bool pause) {
+    if (!ums_tick[i] || ums_tickHeld[i]==pause) { return; }
+    if (pause) {
+        ums_tickOn[i]=TriggerIsEnabled(ums_tracked[i]);
+        TriggerEnable(ums_tracked[i],false);
+    }
+    else { TriggerEnable(ums_tracked[i],ums_tickOn[i]); }
+    ums_tickHeld[i]=pause;
+}
+void ums_freezeTicks(bool pause) {
+    int i=0;
+    while (i<ums_trackCount) {
+        if (ums_tick[i]) { ums_tickHold(i,pause); }
+        i+=1;
+    }
+}
+// Register a private engine tick proven to have one startup subscription.
+void UMS_RegisterTick(string key,trigger value) {
+    int i;
+    if (value==null || !ums_id(key)) { return; }
+    UMS_RegisterTrigger(key,value);
+    i=ums_trackCursor-1;
+    if (i<0 || i>=ums_trackCount || ums_trackKeys[i]!=key || ums_tracked[i]!=value) { return; }
+    ums_tick[i]=true;
+    if (ums_holdActive) { ums_tickHold(i,true); }
 }
 // Get Trigger for the current mission checkpoint.
 trigger UMS_GetTrigger(string key) {
@@ -200,6 +232,7 @@ void ums_triggerIO(bool save) {
     string s;
     int n;
     int retiredRow;
+    bool on;
     if (save) { ums_put("trN",ums_num(ums_trackCount)); }
     else { ums_triggerMatches=0; ums_triggerSeen=ums_int("trN"); ums_triggerIssue=""; }
     while (i<ums_trackCount) {
@@ -247,9 +280,11 @@ void ums_triggerIO(bool save) {
         }
         if (save && retiredRow==0) {
             n=TriggerGetExecCount(t)+ums_baseRun[i];
-            ums_put(k,ums_bit(TriggerIsEnabled(t))+" "+ums_num(n)+" "+ums_num(TriggerGetEvalCount(t)+ums_baseEval[i])+" "+ums_num(TriggerActiveCount(t))+" "+ums_num(ums_lastRun[i])+" "+TriggerGetFunction(t));
+            if (ums_tickHeld[i]) { on=ums_tickOn[i]; }
+            else { on=TriggerIsEnabled(t); }
+            ums_put(k,ums_bit(on)+" "+ums_num(n)+" "+ums_num(TriggerGetEvalCount(t)+ums_baseEval[i])+" "+ums_num(TriggerActiveCount(t))+" "+ums_num(ums_lastRun[i])+" "+TriggerGetFunction(t));
             if (!ums_backup) {
-                ums_savedOn[i]=TriggerIsEnabled(t);
+                ums_savedOn[i]=on;
                 ums_savedRun[i]=n;
                 ums_savedActive[i]=TriggerActiveCount(t);
             }
@@ -270,8 +305,13 @@ void ums_triggerIO(bool save) {
                 ums_baseRun[i]=ums_savedRun[i]-ums_seenRun[i];
                 ums_baseEval[i]=ums_i(s,3)-TriggerGetEvalCount(t);
                 if (TriggerActiveCount(t)>0 || ums_savedActive[i]>0) { ums_conflicts+=1; }
-                TriggerEnable(t,ums_savedOn[i]);
-                if (TriggerIsEnabled(t)!=ums_savedOn[i]) {
+                on=ums_savedOn[i];
+                if (ums_tickHeld[i]) {
+                    ums_tickOn[i]=on;
+                    on=false;
+                }
+                TriggerEnable(t,on);
+                if (TriggerIsEnabled(t)!=on) {
                     ums_triggerIssue="Trigger enabled mismatch "+ums_trackKeys[i];
                 }
                 else if (TriggerGetExecCount(t)+ums_baseRun[i]!=ums_savedRun[i]) {

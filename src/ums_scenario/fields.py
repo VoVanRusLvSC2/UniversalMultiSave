@@ -173,6 +173,7 @@ def generate(
     factories=trigger_factories(source,clock_keys) if expanded else {}
     persistent = permanent_triggers(source,clock_keys,scripts.region_ids,scripts.point_ids,scripts.region_names) if expanded else {}
     fixed_triggers = {}
+    tick_triggers = set()
     managed_triggers={}
     for path, t, loops in gui_rows + scripts.rows:
         if path.lower().startswith("gt_ums"):
@@ -256,6 +257,9 @@ def generate(
             callback, events = persistent[path]
             fixed_triggers[path] = callback
             details = ", ".join(events) or "no subscriptions"
+            if events==["TriggerAddEventTimePeriodic"] and path not in clock_keys:
+                tick_triggers.add(path)
+                details += " (native game tick, suspended during checkpoint IO)"
             report.append(f"Supported\ttrigger\t{path}\tSingle startup binding {callback}, {details}. Callback, enabled and logical counters checked. Execution frames audited separately")
             rows.append((path,t,loops))
             continue
@@ -828,7 +832,8 @@ def generate(
                 else:
                     stmt=f'if ({v}!=null) {{ UMS_RegisterTrigger(k,{v}); UMSX_OwnTrigger(k,{v},"{managed_triggers[path]}"); }}'
             elif t == "trigger":
-                stmt = f"if ({v}!=null) {{ UMS_RegisterTrigger(k,{v}); }}"
+                register = "UMS_RegisterTick" if path in tick_triggers else "UMS_RegisterTrigger"
+                stmt = f"if ({v}!=null) {{ {register}(k,{v}); }}"
             elif t == "Cutscene":
                 stmt = (
                     f"UMS_SaveInt(k,UMS_FilmSlot({v}));"

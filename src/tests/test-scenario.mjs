@@ -75,3 +75,38 @@ for(const i of [244,0,749,3,1022]) {
 assert.equal(a.ums_trackCount,1024);
 assert.equal(a.UMS_GetTrigger("callback"),step);
 console.log("PASS 1024 stable trigger registrations use 1024 comparisons per pass and shuffled rebinding preserves identities");
+
+// Start a fresh registry, including registration after a menu acquired the hold.
+a.ums_trackCount=0;
+a.ums_trackCursor=0;
+a.ums_holdActive=true;
+const tick={name:"tick",count:0,on:true}, normal={name:"normal",count:0,on:true};
+a.UMS_RegisterTick("tick",tick);
+a.UMS_RegisterTrigger("normal",normal);
+assert.equal(tick.on,false);
+for(let cut=0;cut<100;cut++){
+ const expected=cut%2===0;
+ a.ums_freezeTicks(true);
+ a.UMS_RegisterTick("tick",tick);
+ a.ums_backup=false;
+ a.ums_triggerIO(true);
+ const saved={...bank};
+ a.ums_freezeTicks(false);
+ assert.equal(tick.on,expected);
+ tick.on=!expected;
+ a.ums_freezeTicks(true);
+ a.ums_backup=true;
+ a.ums_triggerIO(true);
+ const emergency={...bank};
+ assert.equal(a.ums_savedOn[0],expected);
+ for(const [snapshot,logical] of [[saved,expected],[emergency,!expected],[saved,expected]]) {
+   Object.assign(bank,snapshot);
+   a.ums_triggerIO(false);
+   assert.equal(a.ums_triggerIssue,"");
+   assert.deepEqual([tick.on,normal.on,a.ums_tickOn[0]],[false,true,logical]);
+ }
+ a.ums_freezeTicks(false);
+ assert.equal(tick.on,expected);
+ tick.on=!expected;
+}
+console.log("PASS private tick suspension, normal and emergency enablement, repeated holds x100");

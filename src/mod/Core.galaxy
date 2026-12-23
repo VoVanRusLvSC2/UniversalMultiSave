@@ -77,6 +77,7 @@ bool ums_missionHeld;
 // Keep simulation timers independent from the real-time transition and restore prior pauses.
 void ums_fire(int e);
 void ums_holdRegistered(bool pause);
+void ums_freezeTicks(bool pause);
 // Preserve pause state while capturing or replacing the world.
 void ums_hold(bool pause) {
     if (pause==ums_holdActive) { return; }
@@ -177,6 +178,7 @@ int ums_cdCount;
 // Include manual registrations even if no Expanded adapter is installed.
 void ums_holdRegistered(bool pause) {
     int i=0;
+    ums_freezeTicks(pause);
     while (i<ums_reg) {
         if (ums_kind[i]=="control") { UMSX_HoldControl(ums_widget[i],pause); }
         if (pause && ums_kind[i]=="timer") { UMSX_HoldTimer(ums_timers[i]); }

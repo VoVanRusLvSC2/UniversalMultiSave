@@ -219,6 +219,9 @@ int[1024] libA55E0401_gv_ums_baseEval;
 int[1024] libA55E0401_gv_ums_seenRun;
 int[1024] libA55E0401_gv_ums_lastRun;
 bool[1024] libA55E0401_gv_ums_savedOn;
+bool[1024] libA55E0401_gv_ums_tick;
+bool[1024] libA55E0401_gv_ums_tickHeld;
+bool[1024] libA55E0401_gv_ums_tickOn;
 int[1024] libA55E0401_gv_ums_savedActive;
 int[1024] libA55E0401_gv_ums_savedRun;
 int libA55E0401_gv_ums_triggerMatches;
@@ -371,6 +374,7 @@ void libA55E0401_gf_GuiRegisterDialogBuilder (string lp_key, trigger lp_builder)
 void libA55E0401_gf_GuiShowDiagnostics ();
 void libA55E0401_gf_GuiShowRestoreReport ();
 void libA55E0401_gf_GuiRegisterTrigger (string lp_key, trigger lp_value);
+void libA55E0401_gf_GuiRegisterTick (string lp_key, trigger lp_value);
 trigger libA55E0401_gf_GuiGetTrigger (string lp_key);
 bool libA55E0401_gf_GuiTriggerWasExecuted (string lp_key);
 bool libA55E0401_gf_GuiTriggerWasEnabled (string lp_key);
@@ -591,6 +595,8 @@ void libA55E0401_gf_GuiSetWord (string lp_key, string lp_value);
 string libA55E0401_gf_GuiReadWord (string lp_key);
 int libA55E0401_gf_GuiNext (string lp_stream);
 int libA55E0401_gf_GuiTrIndex (string lp_key);
+void libA55E0401_gf_GuiTickHold (int lp_i, bool lp_pause);
+void libA55E0401_gf_GuiFreezeTicks (bool lp_pause);
 void libA55E0401_gf_GuiTriggerIO (bool lp_save);
 void libA55E0401_gf_GuiSample ();
 int libA55E0401_gf_GuiDefinition (string lp_key);
@@ -924,6 +930,7 @@ int UMS_RandomInt(int low, int high) { return libA55E0401_gf_GuiRandomInt(low, h
 fixed UMS_RandomReal(fixed low, fixed high) { return libA55E0401_gf_GuiRandomReal(low, high); }
 bool UMS_RandomBool(int percent) { return libA55E0401_gf_GuiRandomBool(percent); }
 void UMS_RegisterTrigger(string key, trigger value) { libA55E0401_gf_GuiRegisterTrigger(key, value); }
+void UMS_RegisterTick(string key, trigger value) { libA55E0401_gf_GuiRegisterTick(key, value); }
 trigger UMS_GetTrigger(string key) { return libA55E0401_gf_GuiGetTrigger(key); }
 bool UMS_TriggerWasExecuted(string key) { return libA55E0401_gf_GuiTriggerWasExecuted(key); }
 bool UMS_TriggerWasEnabled(string key) { return libA55E0401_gf_GuiTriggerWasEnabled(key); }
@@ -5784,6 +5791,8 @@ void libA55E0401_gf_GuiRegisterTrigger (string lp_key, trigger lp_value) {
         }
 
     }
+    libA55E0401_gv_ums_tick[lv_i] = false;
+    libA55E0401_gv_ums_tickHeld[lv_i] = false;
     libA55E0401_gv_ums_trackKeys[lv_i] = lp_key;
     libA55E0401_gv_ums_tracked[lv_i] = lp_value;
     libA55E0401_gv_ums_factory[lv_i] = "";
@@ -5795,6 +5804,31 @@ void libA55E0401_gf_GuiRegisterTrigger (string lp_key, trigger lp_value) {
     libA55E0401_gv_ums_savedRun[lv_i] = 0;
     libA55E0401_gv_ums_savedActive[lv_i] = 0;
     libA55E0401_gv_ums_savedOn[lv_i] = TriggerIsEnabled(lp_value);
+}
+
+void libA55E0401_gf_GuiRegisterTick (string lp_key, trigger lp_value) {
+    // Variable Declarations
+    int lv_i;
+
+    // Automatic Variable Declarations
+    // Variable Initialization
+
+    // Implementation
+    if ((((lp_value == null) || (libA55E0401_gf_GuiId(lp_key) == false)) == true)) {
+        return ;
+    }
+
+    libA55E0401_gf_GuiRegisterTrigger(lp_key, lp_value);
+    lv_i = (libA55E0401_gv_ums_trackCursor - 1);
+    if ((((((lv_i < 0) || (lv_i >= libA55E0401_gv_ums_trackCount)) || (libA55E0401_gv_ums_trackKeys[lv_i] != lp_key)) || (libA55E0401_gv_ums_tracked[lv_i] != lp_value)) == true)) {
+        return ;
+    }
+
+    libA55E0401_gv_ums_tick[lv_i] = true;
+    if ((libA55E0401_gv_ums_holdActive == true)) {
+        libA55E0401_gf_GuiTickHold(lv_i, true);
+    }
+
 }
 
 trigger libA55E0401_gf_GuiGetTrigger (string lp_key) {
@@ -7873,6 +7907,7 @@ void libA55E0401_gf_GuiHoldRegistered (bool lp_pause) {
 
     // Implementation
     lv_i = 0;
+    libA55E0401_gf_GuiFreezeTicks(lp_pause);
     while ((lv_i < libA55E0401_gv_ums_reg)) {
         if ((libA55E0401_gv_ums_kind[lv_i] == "control")) {
             UMSX_HoldControl(libA55E0401_gv_ums_widget[lv_i], lp_pause);
@@ -12379,6 +12414,41 @@ int libA55E0401_gf_GuiTrIndex (string lp_key) {
     return (0 - 1);
 }
 
+void libA55E0401_gf_GuiTickHold (int lp_i, bool lp_pause) {
+    // Automatic Variable Declarations
+    // Implementation
+    if ((((libA55E0401_gv_ums_tick[lp_i] == false) || (libA55E0401_gv_ums_tickHeld[lp_i] == lp_pause)) == true)) {
+        return ;
+    }
+
+    if ((lp_pause == true)) {
+        libA55E0401_gv_ums_tickOn[lp_i] = TriggerIsEnabled(libA55E0401_gv_ums_tracked[lp_i]);
+        TriggerEnable(libA55E0401_gv_ums_tracked[lp_i], false);
+    }
+    else {
+        TriggerEnable(libA55E0401_gv_ums_tracked[lp_i], libA55E0401_gv_ums_tickOn[lp_i]);
+    }
+    libA55E0401_gv_ums_tickHeld[lp_i] = lp_pause;
+}
+
+void libA55E0401_gf_GuiFreezeTicks (bool lp_pause) {
+    // Variable Declarations
+    int lv_i;
+
+    // Automatic Variable Declarations
+    // Variable Initialization
+
+    // Implementation
+    lv_i = 0;
+    while ((lv_i < libA55E0401_gv_ums_trackCount)) {
+        if ((libA55E0401_gv_ums_tick[lv_i] == true)) {
+            libA55E0401_gf_GuiTickHold(lv_i, lp_pause);
+        }
+
+        lv_i = (lv_i + 1);
+    }
+}
+
 void libA55E0401_gf_GuiTriggerIO (bool lp_save) {
     // Variable Declarations
     int lv_i;
@@ -12387,6 +12457,7 @@ void libA55E0401_gf_GuiTriggerIO (bool lp_save) {
     string lv_s;
     int lv_n;
     int lv_retiredRow;
+    bool lv_on;
 
     // Automatic Variable Declarations
     // Variable Initialization
@@ -12467,9 +12538,15 @@ void libA55E0401_gf_GuiTriggerIO (bool lp_save) {
 
         if (((lp_save && (lv_retiredRow == 0)) == true)) {
             lv_n = (TriggerGetExecCount(lv_t) + libA55E0401_gv_ums_baseRun[lv_i]);
-            libA55E0401_gf_GuiPut(lv_k, ((((((((((libA55E0401_gf_GuiBit(TriggerIsEnabled(lv_t)) + " ") + libA55E0401_gf_GuiNum(lv_n)) + " ") + libA55E0401_gf_GuiNum((TriggerGetEvalCount(lv_t) + libA55E0401_gv_ums_baseEval[lv_i]))) + " ") + libA55E0401_gf_GuiNum(TriggerActiveCount(lv_t))) + " ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_lastRun[lv_i])) + " ") + TriggerGetFunction(lv_t)));
+            if ((libA55E0401_gv_ums_tickHeld[lv_i] == true)) {
+                lv_on = libA55E0401_gv_ums_tickOn[lv_i];
+            }
+            else {
+                lv_on = TriggerIsEnabled(lv_t);
+            }
+            libA55E0401_gf_GuiPut(lv_k, ((((((((((libA55E0401_gf_GuiBit(lv_on) + " ") + libA55E0401_gf_GuiNum(lv_n)) + " ") + libA55E0401_gf_GuiNum((TriggerGetEvalCount(lv_t) + libA55E0401_gv_ums_baseEval[lv_i]))) + " ") + libA55E0401_gf_GuiNum(TriggerActiveCount(lv_t))) + " ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_lastRun[lv_i])) + " ") + TriggerGetFunction(lv_t)));
             if (((libA55E0401_gv_ums_backup == false) == true)) {
-                libA55E0401_gv_ums_savedOn[lv_i] = TriggerIsEnabled(lv_t);
+                libA55E0401_gv_ums_savedOn[lv_i] = lv_on;
                 libA55E0401_gv_ums_savedRun[lv_i] = lv_n;
                 libA55E0401_gv_ums_savedActive[lv_i] = TriggerActiveCount(lv_t);
             }
@@ -12499,8 +12576,14 @@ void libA55E0401_gf_GuiTriggerIO (bool lp_save) {
                         libA55E0401_gv_ums_conflicts = (libA55E0401_gv_ums_conflicts + 1);
                     }
 
-                    TriggerEnable(lv_t, libA55E0401_gv_ums_savedOn[lv_i]);
-                    if ((TriggerIsEnabled(lv_t) != libA55E0401_gv_ums_savedOn[lv_i])) {
+                    lv_on = libA55E0401_gv_ums_savedOn[lv_i];
+                    if ((libA55E0401_gv_ums_tickHeld[lv_i] == true)) {
+                        libA55E0401_gv_ums_tickOn[lv_i] = lv_on;
+                        lv_on = false;
+                    }
+
+                    TriggerEnable(lv_t, lv_on);
+                    if ((TriggerIsEnabled(lv_t) != lv_on)) {
                         libA55E0401_gv_ums_triggerIssue = ("Trigger enabled mismatch " + libA55E0401_gv_ums_trackKeys[lv_i]);
                     }
                     else {

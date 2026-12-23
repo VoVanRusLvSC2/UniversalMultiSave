@@ -160,3 +160,13 @@ assert not permanent_triggers(one)
 assert permanent_triggers(one,{"gt_Private":"OnceClock1"})["gt_Private"][1]==["TriggerAddEventTimeElapsed"]
 assert not permanent_triggers(one.replace("200.0,c_timeGame);","200.0,c_timeGame); TriggerAddEventTimePeriodic(gt_Private,3.0,c_timeGame);"),{"gt_Private":"OnceClock1"})
 print("PASS single owned deadline requires clock proof and cannot cover an additional periodic source")
+
+tick="TriggerAddEventTimePeriodic(gt_Private,0.0,c_timeGame);"
+tick_source=subscribe(tick)
+code,report=generate(tick_source,(),(),expanded=True)
+assert "UMS_RegisterTick(k,gt_Private)" in code and "native game tick" in report
+for bad in (tick_source.replace("0.0","0.1"), tick_source.replace("c_timeGame","c_timeReal"),
+            "int c_timeGame;"+tick_source,subscribe(tick+tick),subscribe(tick+"TriggerAddEventMapInit(gt_Private);"),
+            subscribe(tick+"TriggerDestroy(gt_Private);"),subscribe("if(true){"+tick+"}")):
+    assert not permanent_triggers(bad),bad
+print("PASS single native game tick requires a private immutable binding and an unshadowed game clock")

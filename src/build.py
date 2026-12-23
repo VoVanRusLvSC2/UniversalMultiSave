@@ -174,6 +174,7 @@ for suffix in ('Byte','Text','Color','Command','Order','SoundLink','CameraInfo',
     hints['Load'+suffix]=(28,'Read '+suffix+' in WorldRestored using the same key')
 for suffix in ('Region','Window','Ping','Marker'):
     hints[suffix+'State']=(28,'Use true in BeforeSave and false in WorldRestored for a live '+suffix)
+hints['RegisterTick']=(hints['RegisterTrigger'][0],'Register a private trigger with a single native game tick event')
 info={}
 examples={'description':'The landing zone is secure.','registered':True,'seconds':90.0,'dialogId':1,'ids':'101 102','index':1,'effectId':'MyLaunchEffect','mapId':'MyMap','title':'Defense','version':1,'stage':2,'allowExit':True,'allowCancel':False,'mode':1,'flag':True,'key':'Wave','slot':1,'visible':True}
 def literal(v): return json.dumps(v,ensure_ascii=False)

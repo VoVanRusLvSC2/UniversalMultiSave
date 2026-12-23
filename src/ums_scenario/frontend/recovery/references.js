@@ -561,7 +561,13 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest) {
         if (tag(p)==="CallExpression" && p.arguments[0]===node) {
             const fn=spell(p.expression);
             const clock=fn==="TriggerAddEventTimePeriodic" || fn==="TriggerAddEventTimeElapsed";
-            if (stable && !functions.has(fn) && (events.has(fn) || (clock && managed.has(key)))) {
+            // SC2 dispatches literal zero every game tick. Keep the native
+            // subscription and suspend only its private listener during IO.
+            const tick=stable && fn==="TriggerAddEventTimePeriodic" && !managed.has(key) &&
+                p.arguments.length===3 && tag(p.arguments[1])==="NumericLiteral" &&
+                /^0(?:\.0+)?$/.test(spell(p.arguments[1])) && tag(p.arguments[2])==="Identifier" &&
+                spell(p.arguments[2])==="c_timeGame" && immutable.get("c_timeGame")==="int";
+            if (stable && !functions.has(fn) && (events.has(fn) || tick || (clock && managed.has(key)))) {
                 const stmt=p.parent, block=stmt.parent, init=block?.parent;
                 if (tag(stmt)!=="ExpressionStatement" || tag(init)!=="FunctionDeclaration" ||
                         init.body!==block || !startup.has(spell(init.name))) {
@@ -570,6 +576,10 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest) {
                 }
                 if (!listeners.has(key)) listeners.set(key,[]);
                 listeners.get(key).push([fn,init,p.pos]);
+                if (tick && !bound.has(key)) {
+                    bound.add(key);
+                    continue;
+                }
                 if (!clock) {
                     const types=events.get(fn);
                     if (types.length+1!==p.arguments.length ||
@@ -609,6 +619,7 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest) {
             const [owner,start]=creators.get(key);
             const uses=listeners.get(key)||[];
             if (uses.some(([,fn,pos])=>fn!==owner || pos<=start)) continue;
+            if (bound.has(key) && !managed.has(key) && uses.length!==1) continue;
             result[key]=[callback,uses.map(([name])=>name)];
         }
         return JSON.stringify(result);

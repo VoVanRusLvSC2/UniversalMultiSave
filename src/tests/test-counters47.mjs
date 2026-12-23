@@ -8,7 +8,7 @@ function galaxy(file, fn) {
     const body=source.match(new RegExp('^(?:void|int) '+fn+'\\([^]*?^\\}', 'm'))[0];
     return body.replace(/^(?:void|int) /,'function ')
         .replace(/\((?:bool|trigger) /,'(')
-        .replace(/^    (int|string|trigger) /gm,'    let ')
+        .replace(/^    (int|string|trigger|bool) /gm,'    let ')
         .replaceAll('libA55E0401_gv_', '');
 }
 const trigger={exec:0,eval:3,on:true};
@@ -16,7 +16,7 @@ const other={exec:7,eval:9};
 const bank=new Map();
 const word=(s,i)=>s.split(' ')[i-1];
 const api={
-    ums_factory:[],ums_retired:[],ums_unknown:0,ums_trackCount:1,ums_tracked:[trigger],ums_trackKeys:['event'],ums_lastRun:[0],
+    ums_tickHeld:[],ums_tickOn:[],ums_factory:[],ums_retired:[],ums_unknown:0,ums_trackCount:1,ums_tracked:[trigger],ums_trackKeys:['event'],ums_lastRun:[0],
     ums_savedRun:[],ums_savedOn:[],ums_savedActive:[],ums_seenRun:[],
     ums_baseRun:[0],ums_baseEval:[0],ums_src:0,ums_sec:0,ums_backup:false,
     ums_put:(k,v)=>bank.set(k,v),ums_get:k=>bank.get(k),ums_int:k=>Number(bank.get(k)),
