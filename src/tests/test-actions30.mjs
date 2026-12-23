@@ -78,11 +78,11 @@ console.log("PASS whole and partial regional visibility invalidate old sampled c
 
 const placements=[];
 const flags={};
-Object.assign(a,{DialogControlGetType:()=>1,c_triggerControlTypeButton:1,
+Object.assign(a,{DialogControlGetType:()=>1,c_triggerControlTypeButton:1,c_triggerControlTypeImage:3,uxUnknown:0,
  DialogControlIsVisible:(id,p)=>flags[id+'v'+p]??true,
  DialogControlIsEnabled:(id,p)=>flags[id+'e'+p]??true,
  DialogControlSetEnabled:(id,g,v)=>flags[id+'e'+g]=v});
-load('mod/Tracked.galaxy',['UMSX_SeatFlags','UMSX_StandardControl','UMSX_UIFlags','UMSX_ApplyFlags','UMSX_Mismatch','UMSX_DialogControlSetEnabled']);
+load('mod/Tracked.galaxy',['UMSX_Appearance','UMSX_Properties','UMSX_SeatFlags','UMSX_StandardControl','UMSX_UIFlags','UMSX_ApplyFlags','UMSX_Mismatch','UMSX_DialogControlSetEnabled']);
 Object.assign(a,{
   c_playerTypeUser:1,c_playerStatusActive:1,PlayerType:()=>1,PlayerStatus:()=>1,
   DialogControlSetPosition:(id,g,...v)=>placements.push(['pos',id,...g,...v]),
@@ -110,6 +110,27 @@ assert.deepEqual(placements,[
 assert.equal(flags['88e1'],true);
 assert.equal(table.has('UMS.VerifyError'),false);
 console.log("PASS library layout remaps two players, parent keys and negative offsets");
+
+const grayWrites=[];
+Object.assign(a,{
+  UMSX_libNtve_gf_SetDialogItemDesaturated(id,value,pg){grayWrites.push([id,value,...pg])},
+  DataTableSetString(_,k,v){table.set(k,v)}
+});
+table.set("UMS.ui.88.2Gray",true);
+a.UMSL_Grid("grid",88,false);
+assert.deepEqual(grayWrites,[[88,false,2]]);
+assert.equal(table.has("UMS.ui.88.2Gray"),false);
+table.set("UMS.ui.73.1Gray",true);
+a.UMSL_Grid("gridBought",73,true);
+a.UMSL_Grid("gridBought",88,false);
+assert.deepEqual(grayWrites.at(-1),[88,true,2]);
+a.DialogControlGetType=()=>3;
+a.UMSL_Grid("gridBought",88,false);
+assert.match(table.get("UMS.VerifyError"),/Grid control type mismatch/);
+assert.equal(grayWrites.length,2);
+a.DialogControlGetType=()=>1;
+table.delete("UMS.VerifyError");
+console.log("PASS grid restores changed desaturation, rejects different widget kinds before applying properties");
 
 // Model typed bank values separately. Galaxy allows I<key> and S<key> together.
 const tech=new Map(), baseline=new Map(), slots=new Map();

@@ -328,19 +328,17 @@ export function getSourceFileOfNode(node) {
     return node;
 }
 export function fixupParentReferences(rootNode) {
-    let parent = rootNode;
-    forEachChild(rootNode, visitNode);
-    function visitNode(n) {
-        // walk down setting parents that differ from the parent we think it should be.  This
-        // allows us to quickly bail out of setting parents for subtrees during incremental
-        // parsing
-        if (n.parent !== parent) {
-            n.parent = parent;
-            const saveParent = parent;
-            parent = n;
-            forEachChild(n, visitNode);
-            parent = saveParent;
-        }
+    // UMS: keep the original incremental subtree check without spending one
+    // JavaScript stack frame per operator in long generated expressions.
+    const pending = [rootNode];
+    while (pending.length) {
+        const parent = pending.pop();
+        forEachChild(parent, child => {
+            if (child.parent !== parent) {
+                child.parent = parent;
+                pending.push(child);
+            }
+        });
     }
 }
 function visitNode(cbNode, node) {

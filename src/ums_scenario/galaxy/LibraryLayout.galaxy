@@ -2,18 +2,29 @@
 void UMSL_Grid(string key,int id,bool save) {
     int p=1;
     int q;
+    int kind;
     string k;
     string m;
     string pos;
     string row;
     playergroup group;
     if (id<=0) { return; }
+    kind=DialogControlGetType(id);
+    if (!save && UMS_LoadInt(key+"GridType")>0 && UMS_LoadInt(key+"GridType")!=kind+1) {
+        DataTableSetString(true,"UMS.VerifyError","Grid control type mismatch "+key);
+        return;
+    }
+    if (save) { UMS_SaveInt(key+"GridType",kind+1); }
     UMSX_SeatFlags(key,id,save);
     while (p<c_maxPlayers) {
         q=p;
         if (!save) { q=UMS_GetMappedPlayer(p); }
         if (q>0 && q<c_maxPlayers && PlayerType(q)==c_playerTypeUser && PlayerStatus(q)==c_playerStatusActive) {
             k=key+"g"+IntToString(p);
+            group=PlayerGroupSingle(q);
+            if (save || UMS_LoadInt(key+"GridType")==kind+1) {
+                UMSX_Appearance(k,id,q,group,save);
+            }
             if (save) {
                 m="UMS.ui."+IntToString(id)+"."+IntToString(q);
                 pos=UMSX_LayoutKey(id,q);
@@ -26,7 +37,6 @@ void UMSL_Grid(string key,int id,bool save) {
                 if (DataTableValueExists(true,pos)) { UMSX_Layout(k,id,q,true); }
             }
             else {
-                group=PlayerGroupSingle(q);
                 row=UMS_LoadString(k);
                 if (row!="") {
                     UMSX_ApplyFlags(k,id,q,StringToInt(StringWord(row,1)));

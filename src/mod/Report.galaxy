@@ -263,6 +263,7 @@ void ums_showReport(int p,bool details) {
     }
     if (ums_tab[p]==1 && details) {
         s="Expanded / restore diagnostics<n/>";
+        if (DataTableValueExists(true,"UMS.FlightReport")) { s+="<n/>"+DataTableGetString(true,"UMS.FlightReport"); }
         if (DataTableValueExists(true,"UMS.CatalogReport")) { s+="<n/>"+DataTableGetString(true,"UMS.CatalogReport"); }
         if (DataTableValueExists(true,"UMS.UIReport")) { s+="<n/>"+DataTableGetString(true,"UMS.UIReport"); }
         s+="<n/>Estimated phases   Casts "+ums_num(ums_castEstimates)+"   Timed buffs "+ums_num(ums_timedEffects);

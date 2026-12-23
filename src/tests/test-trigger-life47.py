@@ -25,3 +25,60 @@ assert 'if (gt_Private!=UMS_GetTrigger(k))' in code
 assert 'UMSR47_ConnectTimer(gt_Private,"WaveClock1")' in code
 assert 'RandomInt(' not in code
 print("PASS trigger recreation uses only an already managed clock and never evaluates its period again")
+
+from ums_scenario.frontend.recovery_ast import permanent_triggers
+owned = source.replace("TriggerDestroy(gt_Private);","")
+assert permanent_triggers(owned)=={"gt_Private":["gt_Private_Func",[]]}
+def subscribe(statement):
+    return owned.replace('TriggerCreate("gt_Private_Func");','TriggerCreate("gt_Private_Func"); '+statement)
+literal = subscribe('TriggerAddEventMapInit(gt_Private);')
+assert permanent_triggers(literal)=={"gt_Private":["gt_Private_Func",["TriggerAddEventMapInit"]]}
+for candidate in [
+    source, subscribe("TriggerAddEventTimePeriodic(gt_Private,2.0,c_timeGame);"),
+    subscribe("TriggerAddEventUnitDied(gt_Private,UnitRefFromUnit(gv_actor));"),
+    subscribe("TriggerAddEventMadeUp(gt_Private);"),
+    subscribe("TriggerAddEventMapInit(gt_Private); gt_Private=null;"),
+    subscribe("Unknown(gt_Private);"), subscribe("gv_other=gt_Private;"),
+    owned.replace("gt_Private_Init();","gt_Private_Init(); gt_Private_Init();"),
+    owned.replace("gt_Private_Init();","if (true) { gt_Private_Init(); }"),
+    owned.replace("void Retire() {","void Retire() { TriggerAddEventMapInit(gt_Private);"),
+    "void TriggerAddEventMapInit(trigger t) {}"+literal,
+]:
+    assert not permanent_triggers(candidate),candidate
+code,report=generate(literal,(),(),expanded=True)
+assert "Single startup binding gt_Private_Func" in report
+assert code.count('TriggerGetFunction(gt_Private)!="gt_Private_Func"')==2
+assert code.count("UMS_RegisterTrigger(k,gt_Private)")==1
+print("PASS startup trigger lifecycle checks constructor, callback and static subscriptions at capture and restore")
+
+deep = "int Formula(){return "+"+".join(["1"]*1500)+";}\n"+literal
+assert permanent_triggers(deep)==permanent_triggers(literal)
+print("PASS startup analysis traverses deep Recovery expressions iteratively")
+
+for event in ["TriggerAddEventDialogControl(gt_Private,c_playerAny,c_invalidDialogControlId,c_triggerControlEventTypeClick);",
+              "TriggerAddEventUnitDied(gt_Private,null);",
+              "TriggerAddEventUnitRegion(gt_Private,null,RegionEntireMap(),true);"]:
+    assert permanent_triggers(subscribe(event)),event
+assert not permanent_triggers(subscribe("TriggerAddEventUnitRegion(gt_Private,null,RegionPlayableMap(),true);"))
+assert not permanent_triggers("int c_playerAny;"+subscribe("TriggerAddEventDialogControl(gt_Private,c_playerAny,c_invalidDialogControlId,c_triggerControlEventTypeClick);"))
+assert not permanent_triggers(subscribe('TriggerDestroy(TriggerFind("gt_Private_Func"));'))
+print("PASS immutable SDK arguments and wildcard listeners exclude dynamic bounds, local shadows and callback aliases")
+
+from tempfile import TemporaryDirectory
+from pathlib import Path
+from ums_scenario.analysis.external_state import external_state
+with TemporaryDirectory() as tmp:
+    folder=Path(tmp)
+    (folder/"DocumentInfo").write_text("<Doc><Dependencies><Value>file:Mods/M.SC2Mod</Value></Dependencies></Doc>")
+    dep=folder/"Mods"/"M.SC2Mod"/"Base.SC2Data"
+    dep.mkdir(parents=True)
+    (dep/"LibTest_h.galaxy").write_text("trigger libTest_gt_Start;")
+    script='bool cb(bool c,bool a){return true;} void Init(){libTest_gt_Start=TriggerCreate("cb");}'
+    (dep/"LibTest.galaxy").write_text(script)
+    src='include "LibTest"\nvoid Change(){TriggerEnable(libTest_gt_Start,false);}'
+    notes=[]
+    fields=external_state(folder,src,[folder],notes)
+    assert [r[1] for r in fields]==["libTest_gt_Start"],notes
+    for extra in ("Drop(libTest_gt_Start);","TriggerDestroy(libTest_gt_Start);","libTest_gt_Start=null;"):
+        assert not external_state(folder,src+"void Bad(){"+extra+"}",[folder],[])
+print("PASS external trigger-only libraries register a known handle without re-running initialization")

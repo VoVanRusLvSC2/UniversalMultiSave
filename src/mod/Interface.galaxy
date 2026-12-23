@@ -487,6 +487,7 @@ bool ums_rebuild() {
     ums_sameSession=ums_reverting || (DataTableValueExists(true,ums_sessionKey("check"+ums_sec+ums_get("rev"))) && DataTableGetInt(true,ums_sessionKey("check"+ums_sec+ums_get("rev")))==ums_int("Check"));
     old=ums_world();
     UMSX_ResetPauses();
+    DataTableValueRemove(true,"UMS.FlightReport");
     ums_keepStructures(old,count,pending);
     UnitGroupAddUnitGroup(old,ums_flights());
     i=UnitGroupCount(old,c_unitCountAll);
@@ -514,7 +515,11 @@ bool ums_rebuild() {
             if (ums_i(ums_record(ums_num(i)),6)>0 || ums_i(ums_record(ums_num(i)),7)>0) { ums_step(30+15*i/count,"Passengers and inventory"); }
             else { ums_step(30+15*i/count,"Restoring objects"); }
         }
-        if (!ums_spawn(i)) { ums_finishAttacks(pending,false); return false; }
+        if (!ums_spawn(i)) {
+            ums_closeFlightBudget(pending,count,false);
+            ums_finishAttacks(pending,false);
+            return false;
+        }
         i+=1;
     }
     i=1;
@@ -525,6 +530,7 @@ bool ums_rebuild() {
         ums_restoreUnit(i);
         i+=1;
     }
+    ums_closeFlightBudget(pending,count,true);
     ums_finishAttacks(pending,true);
     ums_profile(55,"Production and research");
     ums_jobsLoad(count);

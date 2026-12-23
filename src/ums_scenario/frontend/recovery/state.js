@@ -1578,8 +1578,8 @@ function umsPeriodicSite(source,owner) {
 
 // Direct, one-time startup calls in the editor wrapper for a source-only map.
 // Any indirect reference, second call, or branch on the path is ambiguous.
-function umsStartupChain(source,entry) {
-    const file=umsAnalysisFile("source.galaxy",source);
+function umsStartupChain(source,entry,parsed) {
+    const file=parsed || umsAnalysisFile("source.galaxy",source);
     if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return "[]";
     const tag=n=>n && sdk_utils.getKindName(n.kind);
     const spell=n=>source.slice(n.pos,n.end).trim();
@@ -1590,7 +1590,11 @@ function umsStartupChain(source,entry) {
         if (bodies.has(name) || fn.parameters.length) unsafe.add(name);
         bodies.set(name,fn);
     }
-    function visit(n) {
+    // Parser trees can be thousands of nodes deep for generated expressions.
+    // Avoid recursive descent through the host VM for startup ownership.
+    const frontier=[file];
+    while (frontier.length) {
+        const n=frontier.pop();
         if (tag(n)==="Identifier") {
             const name=spell(n), p=n.parent;
             if (bodies.has(name) && !(tag(p)==="FunctionDeclaration" && p.name===n)) {
@@ -1605,9 +1609,9 @@ function umsStartupChain(source,entry) {
             const name=spell(n).slice(1,-1);
             if (bodies.has(name)) unsafe.add(name);
         }
-        sdk_utils.forEachChild(n,c=>{ visit(c); });
+        sdk_utils.forEachChild(n,c=>{ frontier.push(c); });
     }
-    visit(file);
+
     const visited=new Set(), pending=[entry];
     if (calls.has(entry)) return "[]";
     while (pending.length) {

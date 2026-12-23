@@ -172,14 +172,15 @@ def external_state(folder, code, dependencies, warnings, timed=None, private=Non
             if path.exists() and path.resolve().is_relative_to(base.resolve()):
                 mods.append(path)
                 break
-    names = set(re.findall(r"\blib\w+_gv_\w+", clean(code)))
+    names = set(re.findall(r"\blib\w+_g[vt]_\w+", clean(code)))
     from .identities import declared_banks
     profile_banks = declared_banks(folder)
     result = []
     known = set()
     for lib in sorted(set(re.findall(r'(?m)^\s*include\s+"(Lib\w+?)(?:_h)?(?:\.galaxy)?"', code))):
         prefix = "lib" + lib[3:] + "_gv_"
-        if not any(n.startswith(prefix) for n in names):
+        handler_prefix = "lib" + lib[3:] + "_gt_"
+        if not any(n.startswith((prefix, handler_prefix)) for n in names):
             continue
         for mod in reversed(mods):
             try:
@@ -196,6 +197,14 @@ def external_state(folder, code, dependencies, warnings, timed=None, private=Non
                 records = dict(state.get("records",()))
                 source_types = {name:kind for name,kind,_,_ in state.get("globals",())}
                 record_decls = {decl[1]:decl for decl in entries if decl[0]=="struct"}
+                imported = {}
+                requested = [n for n in names if n.startswith(handler_prefix) and source_types.get(n)=="trigger"]
+                if requested:
+                    import json
+                    from ..frontend.recovery_ast import _worker_parser, _parser_input
+                    vm,_ = _worker_parser()
+                    imported = json.loads(vm.get("umsImportedTriggers")(
+                        _parser_input(header+"\n"+body+"\n"+code), json.dumps(sorted(requested))))
                 bound_records = set()
                 layout_rows={}
                 durable={}
@@ -223,6 +232,14 @@ def external_state(folder, code, dependencies, warnings, timed=None, private=Non
                 if kind=="const" and name.startswith("lib"+lib[3:]+"_") and name not in known:
                     known.add(name)
                     result.append(decl)
+                    continue
+                if name in requested and name not in known and kind=="trigger" and not decl[2]:
+                    known.add(name)
+                    if name in imported:
+                        result.append(decl)
+                        warnings.append(f"ExternalBinding\ttrigger\t{name}\tLive library callback {imported[name]}, counters and enabled state only")
+                    else:
+                        warnings.append(f"ExternalSkipped\ttrigger\t{name}\tAmbiguous callback lifetime or alias")
                     continue
                 if not name.startswith(prefix) or name in known:
                     continue

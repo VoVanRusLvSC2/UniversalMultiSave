@@ -162,9 +162,11 @@ def generate(
     unit_fields = {p for p,t,d in gui_rows + scripts.rows if t=="unit" and not d}
     derived = {}
     script_paths = {name for name,_,_ in scripts.rows}
-    from .frontend.recovery_ast import trigger_factories
+    from .frontend.recovery_ast import permanent_triggers, trigger_factories
     clock_keys=clock_keys or {}
     factories=trigger_factories(source,clock_keys) if expanded else {}
+    persistent = permanent_triggers(source,clock_keys) if expanded else {}
+    fixed_triggers = {}
     managed_triggers={}
     for path, t, loops in gui_rows + scripts.rows:
         if path.lower().startswith("gt_ums"):
@@ -244,6 +246,13 @@ def generate(
             report.append(f"Partial\t{t}\t{path}\tAST reference from {len(scripts.static_refs[path])} validated targets, null preserved")
             rows.append((path,t,loops))
             continue
+        if t=="trigger" and not loops and path in persistent:
+            callback, events = persistent[path]
+            fixed_triggers[path] = callback
+            details = ", ".join(events) or "no subscriptions"
+            report.append(f"Supported\ttrigger\t{path}\tSingle startup binding {callback}, {details}. Callback, enabled and logical counters checked. Execution frames audited separately")
+            rows.append((path,t,loops))
+            continue
         if t=="trigger" and not loops and path in factories:
             managed_triggers[path]=factories[path]
             rows.append((path,t,loops))
@@ -307,7 +316,7 @@ def generate(
         if expanded and path in script_paths and re.match(r"lib\w+_gv_",path) and t=="Control" and loops:
             # Keep large menu grids out of the mod's fixed-size widget registry.
             grids.add(path)
-            report.append(f"Partial\tControl\t{path}\tSparse placement, size and visibility on live library controls")
+            report.append(f"Partial\tControl\t{path}\tPlacement, size, flags and recorded properties on live library controls")
             rows.append((path,t,loops))
             continue
         if expanded and t=="region" and scripts.region_ids:
@@ -619,7 +628,7 @@ def generate(
             ):
                 pass
             elif (
-                path not in managed_triggers and path not in derived and path not in scripts.static_refs and path not in scripts.literal_handles
+                path not in fixed_triggers and path not in managed_triggers and path not in derived and path not in scripts.static_refs and path not in scripts.literal_handles
                 and t not in TYPES
                 and not (expanded and t=="sound")
                 and not (visuals and t=="actor" and shape(path) in visual_paths)
@@ -759,6 +768,8 @@ def generate(
                 stmt = f'UMS_SaveBool(k+"Live",{v}>0);'
             elif t in UI:
                 stmt = f"if ({v}>0) {{ UMS_Register{t}(k,{v}); }}"
+            elif path in fixed_triggers and action in ("Save","Restore"):
+                stmt=galaxy("CheckPermanentTrigger").strip().replace("@field",v).replace("@callback",fixed_triggers[path])
             elif t=="trigger" and path in managed_triggers:
                 if action=="Restore":
                     stmt=f"{v}=UMS_GetTrigger(k);"

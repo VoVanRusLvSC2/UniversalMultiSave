@@ -255,3 +255,29 @@ def table_schema(source):
 
 def table_declarations(source):
     return table_schema(source)[0]
+
+
+@lru_cache(maxsize=1)
+def _constant_events():
+    """Only direct native subscriptions with matching engine and SDK signatures."""
+    catalog = json.loads((Path(__file__).parents[1] / "catalog/signatures.json").read_text("utf-8"))
+    sdk = json.loads((SDK.parents[1] / "catalog/sdk_types.json").read_text("utf-8"))["core"]
+    events = {
+        name: row["sdk"][2:] for name, row in catalog.items()
+        if name.startswith("TriggerAddEvent") and not name.startswith("TriggerAddEventTime")
+        and row.get("sdk", [])[:2] == ["void", "trigger"] and row["sdk"] == row.get("editor97563")
+    }
+    constants = {name: kind for name, kind in sdk.items()
+                 if name.startswith("c_") and isinstance(kind, str)
+                 and kind in ("int", "fixed", "bool", "string")}
+    return json.dumps({"events": events, "constants": constants})
+
+
+
+def permanent_triggers(source, clock_keys=()):
+    if "TriggerCreate" not in source:
+        return {}
+    vm, _ = _worker_parser()
+    return json.loads(vm.get("umsTriggerFactories")(
+        _parser_input(source), json.dumps(sorted(clock_keys)), _constant_events()
+    ))

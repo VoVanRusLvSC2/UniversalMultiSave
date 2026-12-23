@@ -48,11 +48,11 @@ assert.equal(requests.length,2);
 console.log("PASS magazine restores only missing payload, handles zero, ambiguous commands and readback failure");
 
 const world=fs.readFileSync("mod/World.galaxy","utf8");
-const hooks=["ums_takeFlight","ums_exactFlight","ums_payloadMove","ums_resumePayloadMove","ums_payloadAction","ums_flightBudget","ums_claimFlight","ums_targetAttack","ums_attackReference","ums_pendingAttacks","ums_finishAttacks"].map(fn=>{
+const hooks=["ums_payloadArm","ums_rearmFlight","ums_closeFlightBudget","ums_takeFlight","ums_exactFlight","ums_payloadMove","ums_resumePayloadMove","ums_payloadAction","ums_flightBudget","ums_claimFlight","ums_targetAttack","ums_attackReference","ums_pendingAttacks","ums_finishAttacks"].map(fn=>{
     const code=world.match(new RegExp("^(?:int|string|void|bool) "+fn+"\\([^]*?^\\}","m"))[0];
     return code.replace(/^(int|string|void|bool) /,"function ")
         .replace(/\b(unitgroup|unit|bool|int|string) (?=\w+[,)]|\w+,bool)/g,"")
-        .replace(/^(\s*)(int|string|unit|order|abilcmd|point) /gm,"$1let ");
+        .replace(/^(\s*)(int|string|unitgroup|unit|order|abilcmd|point) /gm,"$1let ");
 });
 const table=new Map();
 const carrier={tag:33};
@@ -61,6 +61,7 @@ const flightEnv={
     ums_num:String,ums_fix:String,ums_int:k=>Number(bank.get(k)),
     ums_i:(s,i)=>Number(s.split(" ")[i-1]),ums_get:k=>bank.get(k),
     StringWord:(s,i)=>s.split(" ")[i-1],
+    DataTableSetString:(_,k,v)=>{flightEnv.report=v},
     DataTableValueExists:(_,k)=>table.has(k),DataTableGetInt:(_,k)=>table.get(k),
     DataTableSetInt:(_,k,v)=>table.set(k,v),DataTableValueRemove:(_,k)=>table.delete(k),
     UnitOrderCount:u=>u.busy?(u.next?2:1):0,UnitIsAlive:u=>!u.dead,UnitOrder:(u,i)=>i===1?u.next:u.action,
@@ -233,3 +234,60 @@ for(let i=0;i<100;i++) flightEnv.ums_resumePayloadMove(arrived,trip);
 assert.deepEqual(rewindPath,["position","move"]);
 assert.equal(arrived.parent,carrier);
 console.log("PASS idle returning payload regains its starting point before movement without moving other children");
+
+// No catalog or unit names are built into the runtime. Only a verified
+// launch command can supply a replacement for a spent attached child.
+let ammo=0, newChild=null, armCount=0, abilities=["ExampleLaunch"];
+carrier.owner=2;
+Object.assign(flightEnv,{
+    ums_sameSession:true, c_gameCatalogAbil:1,
+    ums_ref:i=>i===1?carrier:i===2?recreated:null,
+    UnitAbilityCount:()=>abilities.length,UnitAbilityGet:(_,i)=>abilities[i-1],
+    CatalogEntryIsValid:()=>true,CatalogEntryScope:()=>"CAbilArmMagazine",
+    CatalogFieldValueCount:()=>1,CatalogFieldValueGet:()=>"Payload",
+    UnitMagazineCount:()=>ammo,UnitMagazineLastCreated:()=>newChild,
+    UnitMagazineLastCreatedGroup:()=>[newChild],
+    UnitMagazineArm(host,cmd,n){
+        assert.equal(host,carrier);assert.equal(cmd.id,"ExampleLaunch");assert.equal(n,1);
+        armCount++;ammo++;newChild={...reserve,tag:100+armCount};
+    },
+    UnitSetPosition:(u,p)=>{u.pos=p},
+    UnitIssueOrder(u,o,mode){issued.push([u.tag,o.target.tag,mode]);},
+    UnitRemove(u){assert.equal(u,newChild);ammo--;u.dead=true;}
+});
+bank.set("magFlights","1");
+bank.set("magFlight1","1 "+flightEnv.ums_payloadAction(attack)+" 2");
+bank.set("magOrigin1","Payload 2 43 27");
+function rearm(apply=true){
+    const waiting=[];
+    flightEnv.ums_flightBudget(2,false);
+    flightEnv.ums_closeFlightBudget(waiting,2,apply);
+    flightEnv.ums_finishAttacks(waiting,apply);
+    assert.equal(table.size,0);
+}
+issued.length=0;
+rearm(false);
+abilities.push("SecondLauncher");
+rearm();
+abilities.pop();
+carrier.owner=9;
+rearm();
+carrier.owner=2;
+recreated.dead=true;
+rearm();
+recreated.dead=false;
+assert.equal(armCount,0);
+flightEnv.UnitOrderIsValid=()=>false;
+rearm();
+assert.equal(newChild.dead,true);
+assert.equal(ammo,0);
+assert.equal(issued.length,0);
+flightEnv.UnitOrderIsValid=()=>true;
+rearm();
+assert.deepEqual(newChild.pos,{x:43,y:27});
+assert.equal(newChild.parent,carrier);
+assert.deepEqual(issued,[[102,88,1]]);
+for(let i=0;i<100;i++)rearm();
+assert.equal(armCount,2);
+assert.equal(issued.length,1);
+console.log("PASS missing payload rearm requires unambiguous owner, launcher and target and cannot multiply ammunition");

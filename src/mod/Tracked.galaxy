@@ -1237,10 +1237,9 @@ void UMSX_TechIO(bool save) {
     }
 }
 // A missing write is distinct from false, zero or an empty tooltip.
-void UMSX_State(string k,int id,int p,playergroup pg,bool save) {
+void UMSX_Appearance(string k,int id,int p,playergroup pg,bool save) {
     string m="UMS.ui."+IntToString(id)+"."+IntToString(p);
     if (save) {
-        UMSX_Layout(k,id,p,true);
         UMSX_Properties(k,m,id,pg,true);
         if (DataTableValueExists(true,m+"Gray")) {
             if (DataTableGetBool(true,m+"Gray")) { UMS_SaveInt(k+"Gray",2); }
@@ -1251,13 +1250,6 @@ void UMSX_State(string k,int id,int p,playergroup pg,bool save) {
             UMS_SaveString(k+"Image",DataTableGetString(true,m+"Image"));
         }
         else if (DialogControlGetType(id)==c_triggerControlTypeImage) { uxUnknown+=1; }
-        UMS_SaveInt(k+"Flags",UMSX_UIFlags(id,p));
-        if (DataTableValueExists(true,m+"W")) {
-            UMS_SaveBool(k+"HasW",true);
-            UMS_SaveInt(k+"W",DataTableGetInt(true,m+"W"));
-            UMS_SaveInt(k+"H",DataTableGetInt(true,m+"H"));
-        }
-        else { uxUnknown+=1; }
         if (DataTableValueExists(true,m+"C")) {
             UMS_SaveBool(k+"HasC",true);
             UMS_SaveColor(k+"C",DataTableGetColor(true,m+"C"));
@@ -1277,10 +1269,35 @@ void UMSX_State(string k,int id,int p,playergroup pg,bool save) {
         if (UMS_LoadInt(k+"Gray")>0) {
             UMSX_libNtve_gf_SetDialogItemDesaturated(id,UMS_LoadInt(k+"Gray")==2,pg);
         }
-        UMSX_ApplyFlags(k,id,p,UMS_LoadInt(k+"Flags"));
-        if (UMS_LoadBool(k+"HasW")) { UMSX_DialogControlSetSize(id,pg,UMS_LoadInt(k+"W"),UMS_LoadInt(k+"H")); }
+        else if (DataTableValueExists(true,m+"Gray") && UMSX_StandardControl(id)) {
+            UMSX_libNtve_gf_SetDialogItemDesaturated(id,false,pg);
+            DataTableValueRemove(true,m+"Gray");
+        }
         if (UMS_LoadBool(k+"HasC")) { UMSX_DialogControlSetPropertyAsColor(id,c_triggerControlPropertyColor,pg,UMS_LoadColor(k+"C")); }
         if (UMS_LoadBool(k+"HasT")) { UMSX_DialogControlSetPropertyAsText(id,c_triggerControlPropertyTooltip,pg,UMS_LoadText(k+"T")); }
+        else if (DataTableValueExists(true,m+"T") && UMSX_StandardControl(id)) {
+            UMSX_DialogControlSetPropertyAsText(id,c_triggerControlPropertyTooltip,pg,StringToText(""));
+            DataTableValueRemove(true,m+"T");
+        }
+    }
+}
+
+void UMSX_State(string k,int id,int p,playergroup pg,bool save) {
+    string m="UMS.ui."+IntToString(id)+"."+IntToString(p);
+    UMSX_Appearance(k,id,p,pg,save);
+    if (save) {
+        UMSX_Layout(k,id,p,true);
+        UMS_SaveInt(k+"Flags",UMSX_UIFlags(id,p));
+        if (DataTableValueExists(true,m+"W")) {
+            UMS_SaveBool(k+"HasW",true);
+            UMS_SaveInt(k+"W",DataTableGetInt(true,m+"W"));
+            UMS_SaveInt(k+"H",DataTableGetInt(true,m+"H"));
+        }
+        else { uxUnknown+=1; }
+    }
+    else {
+        UMSX_ApplyFlags(k,id,p,UMS_LoadInt(k+"Flags"));
+        if (UMS_LoadBool(k+"HasW")) { UMSX_DialogControlSetSize(id,pg,UMS_LoadInt(k+"W"),UMS_LoadInt(k+"H")); }
     }
 }
 

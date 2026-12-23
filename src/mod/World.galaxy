@@ -322,6 +322,9 @@ void ums_index() {
                 action=ums_num(parent)+" "+action+" "+ums_num(ums_attackReference(u));
                 if (UnitOrderCount(u)==2) { action+=" move "+ums_pos(OrderGetTargetPoint(UnitOrder(u,1))); }
                 ums_put("magFlight"+ums_num(launched),action);
+                if (ums_attackReference(u)>0) {
+                    ums_put("magOrigin"+ums_num(launched),UnitGetType(u)+" "+ums_num(UnitGetOwner(u))+" "+ums_pos(UnitGetPosition(u)));
+                }
             }
             motion=ums_payloadMove(u);
             action=ums_num(parent)+" "+UnitGetType(u)+motion+" slot "+ums_num(slot)+" "+ums_num(UnitGetOwner(u));
@@ -489,7 +492,11 @@ void ums_flightBudget(int count,bool clear) {
             n=0;
             if (DataTableValueExists(true,key)) { n=DataTableGetInt(true,key); }
             if (clear) {
-                if (n>0) { ums_unverified+=n; DataTableValueRemove(true,key); }
+                if (n>0) {
+                    ums_unverified+=n;
+                    DataTableSetString(true,"UMS.FlightReport","Missing payload on host "+ums_num(parent)+" x"+ums_num(n)+" "+StringWord(row,2));
+                    DataTableValueRemove(true,key);
+                }
             }
             else { DataTableSetInt(true,key,n+1); }
         }
@@ -590,6 +597,88 @@ void ums_pendingAttacks(unitgroup candidates,unitgroup old,unitgroup pending,int
         }
         i-=1;
     }
+}
+
+// Resolve the ammunition type from the live catalog. Multiple matching
+// commands are ambiguous, even if they happen to have the same unit type.
+string ums_payloadArm(unit host,string kind) {
+    int i=UnitAbilityCount(host);
+    int seat=UnitGetOwner(host);
+    string ability;
+    string chosen="";
+    while (i>0) {
+        ability=UnitAbilityGet(host,i);
+        if (ability!="" && CatalogEntryIsValid(c_gameCatalogAbil,ability) && CatalogEntryScope(c_gameCatalogAbil,ability)=="CAbilArmMagazine") {
+            if (CatalogFieldValueCount(c_gameCatalogAbil,ability,"InfoArray",seat)==1 && CatalogFieldValueGet(c_gameCatalogAbil,ability,"InfoArray[0].Unit",seat)==kind) {
+                if (chosen!="") { return ""; }
+                chosen=ability;
+            }
+        }
+        i-=1;
+    }
+    return chosen;
+}
+
+// A saved flight is a child of a magazine, not an ordinary independent unit.
+// Require the original launch relation and a live, restored target. Never
+// create a standalone substitute or pull a different item out of a queue.
+void ums_rearmFlight(unitgroup pending,int slot,int count) {
+    string row=ums_get("magFlight"+ums_num(slot));
+    int parent=ums_i(row,1);
+    int target=ums_i(row,3);
+    string action=StringWord(row,2);
+    string origin;
+    string kind;
+    string arm;
+    string key;
+    unit host;
+    unit child;
+    unit victim;
+    unitgroup created;
+    unit previous;
+    order cmd;
+    if (parent<1 || parent>count || target<1 || target>count) { return; }
+    host=ums_kept[parent];
+    if (host==null || host!=ums_ref(parent) || !UnitIsAlive(host)) { return; }
+    key="UMS.flight."+ums_num(UnitGetTag(host))+"."+action;
+    if (!DataTableValueExists(true,key) || DataTableGetInt(true,key)!=1) { return; }
+    victim=ums_ref(target);
+    if (victim==null || !UnitIsAlive(victim)) { return; }
+    origin=ums_get("magOrigin"+ums_num(slot));
+    kind=StringWord(origin,1);
+    if (kind=="" || StringWord(origin,4)=="" || ums_i(origin,2)!=UnitGetOwner(host)) { return; }
+    if (StringFind(action,kind+"_"+ums_num(UnitGetOwner(host))+"_attack_0_"+ums_num(c_orderTargetUnit)+"_",true)!=1) { return; }
+    arm=ums_payloadArm(host,kind);
+    if (arm=="" || UnitMagazineCount(host,arm)!=0) { return; }
+    previous=UnitMagazineLastCreated();
+    UnitMagazineArm(host,AbilityCommand(arm,0),1);
+    created=UnitMagazineLastCreatedGroup();
+    if (created==null || UnitGroupCount(created,c_unitCountAll)!=1 || UnitMagazineCount(host,arm)!=1) { return; }
+    child=UnitGroupUnit(created,1);
+    if (child==null || child==previous || child==host || !UnitIsAlive(child) || UnitGetMagazine(child)!=host || UnitGetType(child)!=kind || UnitGetOwner(child)!=UnitGetOwner(host)) { return; }
+    cmd=OrderTargetingUnit(AbilityCommand("attack",0),victim);
+    if (UnitOrderCount(child)!=0 || cmd==null || !UnitOrderIsValid(child,cmd)) {
+        // Only this newly created and identity-checked child may be discarded.
+        UnitRemove(child);
+        return;
+    }
+    UnitSetPosition(child,ums_pt(origin,3),false);
+    if (!ums_takeFlight(child,action)) { return; }
+    UnitGroupAdd(pending,child);
+    DataTableSetInt(true,"UMS.redirect."+ums_num(UnitGetTag(child)),slot);
+}
+
+// Release the budget on every exit, including a failed reconstruction.
+void ums_closeFlightBudget(unitgroup pending,int count,bool apply) {
+    int i=ums_int("magFlights");
+    if (!ums_sameSession || i<=0 || i>16384) { return; }
+    if (apply) {
+        while (i>0) {
+            ums_rearmFlight(pending,i,count);
+            i-=1;
+        }
+    }
+    ums_flightBudget(count,true);
 }
 
 void ums_finishAttacks(unitgroup pending,bool apply) {
@@ -714,7 +803,7 @@ void ums_keepStructures(unitgroup old,int count,unitgroup pending) {
             i-=1;
         }
         ums_pendingAttacks(candidates,old,pending,count);
-        ums_flightBudget(count,true);
+        // Keep unresolved quotas until both the carrier and target are restored.
     }
 }
 

@@ -628,6 +628,9 @@ bool libA55E0401_gf_GuiTakeFlight (unit lp_child, string lp_action);
 bool libA55E0401_gf_GuiClaimFlight (unit lp_child);
 void libA55E0401_gf_GuiExactFlight (unit lp_child, string lp_record, unitgroup lp_pending);
 void libA55E0401_gf_GuiPendingAttacks (unitgroup lp_candidates, unitgroup lp_old, unitgroup lp_pending, int lp_count);
+string libA55E0401_gf_GuiPayloadArm (unit lp_host, string lp_kind);
+void libA55E0401_gf_GuiRearmFlight (unitgroup lp_pending, int lp_slot, int lp_count);
+void libA55E0401_gf_GuiCloseFlightBudget (unitgroup lp_pending, int lp_count, bool lp_apply);
 void libA55E0401_gf_GuiFinishAttacks (unitgroup lp_pending, bool lp_apply);
 void libA55E0401_gf_GuiKeepStructures (unitgroup lp_old, int lp_count, unitgroup lp_pending);
 bool libA55E0401_gf_GuiSpawn (int lp_i);
@@ -2211,10 +2214,9 @@ void UMSX_TechIO(bool save) {
     }
 }
 // A missing write is distinct from false, zero or an empty tooltip.
-void UMSX_State(string k,int id,int p,playergroup pg,bool save) {
+void UMSX_Appearance(string k,int id,int p,playergroup pg,bool save) {
     string m="UMS.ui."+IntToString(id)+"."+IntToString(p);
     if (save) {
-        UMSX_Layout(k,id,p,true);
         UMSX_Properties(k,m,id,pg,true);
         if (DataTableValueExists(true,m+"Gray")) {
             if (DataTableGetBool(true,m+"Gray")) { UMS_SaveInt(k+"Gray",2); }
@@ -2225,13 +2227,6 @@ void UMSX_State(string k,int id,int p,playergroup pg,bool save) {
             UMS_SaveString(k+"Image",DataTableGetString(true,m+"Image"));
         }
         else if (DialogControlGetType(id)==c_triggerControlTypeImage) { uxUnknown+=1; }
-        UMS_SaveInt(k+"Flags",UMSX_UIFlags(id,p));
-        if (DataTableValueExists(true,m+"W")) {
-            UMS_SaveBool(k+"HasW",true);
-            UMS_SaveInt(k+"W",DataTableGetInt(true,m+"W"));
-            UMS_SaveInt(k+"H",DataTableGetInt(true,m+"H"));
-        }
-        else { uxUnknown+=1; }
         if (DataTableValueExists(true,m+"C")) {
             UMS_SaveBool(k+"HasC",true);
             UMS_SaveColor(k+"C",DataTableGetColor(true,m+"C"));
@@ -2251,10 +2246,34 @@ void UMSX_State(string k,int id,int p,playergroup pg,bool save) {
         if (UMS_LoadInt(k+"Gray")>0) {
             UMSX_libNtve_gf_SetDialogItemDesaturated(id,UMS_LoadInt(k+"Gray")==2,pg);
         }
-        UMSX_ApplyFlags(k,id,p,UMS_LoadInt(k+"Flags"));
-        if (UMS_LoadBool(k+"HasW")) { UMSX_DialogControlSetSize(id,pg,UMS_LoadInt(k+"W"),UMS_LoadInt(k+"H")); }
+        else if (DataTableValueExists(true,m+"Gray") && UMSX_StandardControl(id)) {
+            UMSX_libNtve_gf_SetDialogItemDesaturated(id,false,pg);
+            DataTableValueRemove(true,m+"Gray");
+        }
         if (UMS_LoadBool(k+"HasC")) { UMSX_DialogControlSetPropertyAsColor(id,c_triggerControlPropertyColor,pg,UMS_LoadColor(k+"C")); }
         if (UMS_LoadBool(k+"HasT")) { UMSX_DialogControlSetPropertyAsText(id,c_triggerControlPropertyTooltip,pg,UMS_LoadText(k+"T")); }
+        else if (DataTableValueExists(true,m+"T") && UMSX_StandardControl(id)) {
+            UMSX_DialogControlSetPropertyAsText(id,c_triggerControlPropertyTooltip,pg,StringToText(""));
+            DataTableValueRemove(true,m+"T");
+        }
+    }
+}
+void UMSX_State(string k,int id,int p,playergroup pg,bool save) {
+    string m="UMS.ui."+IntToString(id)+"."+IntToString(p);
+    UMSX_Appearance(k,id,p,pg,save);
+    if (save) {
+        UMSX_Layout(k,id,p,true);
+        UMS_SaveInt(k+"Flags",UMSX_UIFlags(id,p));
+        if (DataTableValueExists(true,m+"W")) {
+            UMS_SaveBool(k+"HasW",true);
+            UMS_SaveInt(k+"W",DataTableGetInt(true,m+"W"));
+            UMS_SaveInt(k+"H",DataTableGetInt(true,m+"H"));
+        }
+        else { uxUnknown+=1; }
+    }
+    else {
+        UMSX_ApplyFlags(k,id,p,UMS_LoadInt(k+"Flags"));
+        if (UMS_LoadBool(k+"HasW")) { UMSX_DialogControlSetSize(id,pg,UMS_LoadInt(k+"W"),UMS_LoadInt(k+"H")); }
     }
 }
 // Replay only properties belonging to the original control kind.
@@ -11593,6 +11612,10 @@ void libA55E0401_gf_GuiShowReport (int lp_p, bool lp_details) {
 
     if ((((libA55E0401_gv_ums_tab[lp_p] == 1) && lp_details) == true)) {
         lv_s = "Expanded / restore diagnostics<n/>";
+        if ((DataTableValueExists(true, "UMS.FlightReport") == true)) {
+            lv_s = (lv_s + ("<n/>" + DataTableGetString(true, "UMS.FlightReport")));
+        }
+
         if ((DataTableValueExists(true, "UMS.CatalogReport") == true)) {
             lv_s = (lv_s + ("<n/>" + DataTableGetString(true, "UMS.CatalogReport")));
         }
@@ -13187,6 +13210,10 @@ void libA55E0401_gf_GuiIndex () {
                 }
 
                 libA55E0401_gf_GuiPut(("magFlight" + libA55E0401_gf_GuiNum(lv_launched)), lv_action);
+                if ((libA55E0401_gf_GuiAttackReference(lv_u) > 0)) {
+                    libA55E0401_gf_GuiPut(("magOrigin" + libA55E0401_gf_GuiNum(lv_launched)), ((((UnitGetType(lv_u) + " ") + libA55E0401_gf_GuiNum(UnitGetOwner(lv_u))) + " ") + libA55E0401_gf_GuiPos(UnitGetPosition(lv_u))));
+                }
+
             }
 
             lv_motion = libA55E0401_gf_GuiPayloadMove(lv_u);
@@ -13501,6 +13528,7 @@ void libA55E0401_gf_GuiFlightBudget (int lp_count, bool lp_clear) {
             if ((lp_clear == true)) {
                 if ((lv_n > 0)) {
                     libA55E0401_gv_ums_unverified = (libA55E0401_gv_ums_unverified + lv_n);
+                    DataTableSetString(true, "UMS.FlightReport", ((((("Missing payload on host " + libA55E0401_gf_GuiNum(lv_parent)) + " x") + libA55E0401_gf_GuiNum(lv_n)) + " ") + StringWord(lv_row, 2)));
                     DataTableValueRemove(true, lv_key);
                 }
 
@@ -13674,6 +13702,147 @@ void libA55E0401_gf_GuiPendingAttacks (unitgroup lp_candidates, unitgroup lp_old
 
         lv_i = (lv_i - 1);
     }
+}
+
+string libA55E0401_gf_GuiPayloadArm (unit lp_host, string lp_kind) {
+    // Variable Declarations
+    int lv_i;
+    int lv_seat;
+    string lv_ability;
+    string lv_chosen;
+
+    // Automatic Variable Declarations
+    // Variable Initialization
+
+    // Implementation
+    lv_i = UnitAbilityCount(lp_host);
+    lv_seat = UnitGetOwner(lp_host);
+    lv_chosen = "";
+    while ((lv_i > 0)) {
+        lv_ability = UnitAbilityGet(lp_host, lv_i);
+        if (((((lv_ability != "") && CatalogEntryIsValid(c_gameCatalogAbil, lv_ability)) && (CatalogEntryScope(c_gameCatalogAbil, lv_ability) == "CAbilArmMagazine")) == true)) {
+            if ((((CatalogFieldValueCount(c_gameCatalogAbil, lv_ability, "InfoArray", lv_seat) == 1) && (CatalogFieldValueGet(c_gameCatalogAbil, lv_ability, "InfoArray[0].Unit", lv_seat) == lp_kind)) == true)) {
+                if ((lv_chosen != "")) {
+                    return "";
+                }
+
+                lv_chosen = lv_ability;
+            }
+
+        }
+
+        lv_i = (lv_i - 1);
+    }
+    return lv_chosen;
+}
+
+void libA55E0401_gf_GuiRearmFlight (unitgroup lp_pending, int lp_slot, int lp_count) {
+    // Variable Declarations
+    string lv_row;
+    int lv_parent;
+    int lv_target;
+    string lv_action;
+    string lv_origin;
+    string lv_kind;
+    string lv_arm;
+    string lv_key;
+    unit lv_host;
+    unit lv_child;
+    unit lv_victim;
+    unitgroup lv_created;
+    unit lv_previous;
+    order lv_cmd;
+
+    // Automatic Variable Declarations
+    // Variable Initialization
+
+    // Implementation
+    lv_row = libA55E0401_gf_GuiGet(("magFlight" + libA55E0401_gf_GuiNum(lp_slot)));
+    lv_parent = libA55E0401_gf_GuiI(lv_row, 1);
+    lv_target = libA55E0401_gf_GuiI(lv_row, 3);
+    lv_action = StringWord(lv_row, 2);
+    if ((((((lv_parent < 1) || (lv_parent > lp_count)) || (lv_target < 1)) || (lv_target > lp_count)) == true)) {
+        return ;
+    }
+
+    lv_host = libA55E0401_gv_ums_kept[lv_parent];
+    if (((((lv_host == null) || (lv_host != libA55E0401_gf_GuiRef(lv_parent))) || (UnitIsAlive(lv_host) == false)) == true)) {
+        return ;
+    }
+
+    lv_key = ((("UMS.flight." + libA55E0401_gf_GuiNum(UnitGetTag(lv_host))) + ".") + lv_action);
+    if ((((DataTableValueExists(true, lv_key) == false) || (DataTableGetInt(true, lv_key) != 1)) == true)) {
+        return ;
+    }
+
+    lv_victim = libA55E0401_gf_GuiRef(lv_target);
+    if ((((lv_victim == null) || (UnitIsAlive(lv_victim) == false)) == true)) {
+        return ;
+    }
+
+    lv_origin = libA55E0401_gf_GuiGet(("magOrigin" + libA55E0401_gf_GuiNum(lp_slot)));
+    lv_kind = StringWord(lv_origin, 1);
+    if (((((lv_kind == "") || (StringWord(lv_origin, 4) == "")) || (libA55E0401_gf_GuiI(lv_origin, 2) != UnitGetOwner(lv_host))) == true)) {
+        return ;
+    }
+
+    if ((StringFind(lv_action, (((((lv_kind + "_") + libA55E0401_gf_GuiNum(UnitGetOwner(lv_host))) + "_attack_0_") + libA55E0401_gf_GuiNum(c_orderTargetUnit)) + "_"), true) != 1)) {
+        return ;
+    }
+
+    lv_arm = libA55E0401_gf_GuiPayloadArm(lv_host, lv_kind);
+    if ((((lv_arm == "") || (UnitMagazineCount(lv_host, lv_arm) != 0)) == true)) {
+        return ;
+    }
+
+    lv_previous = UnitMagazineLastCreated();
+    UnitMagazineArm(lv_host, AbilityCommand(lv_arm, 0), 1);
+    lv_created = UnitMagazineLastCreatedGroup();
+    if (((((lv_created == null) || (UnitGroupCount(lv_created, c_unitCountAll) != 1)) || (UnitMagazineCount(lv_host, lv_arm) != 1)) == true)) {
+        return ;
+    }
+
+    lv_child = UnitGroupUnit(lv_created, 1);
+    if (((((((((lv_child == null) || (lv_child == lv_previous)) || (lv_child == lv_host)) || (UnitIsAlive(lv_child) == false)) || (UnitGetMagazine(lv_child) != lv_host)) || (UnitGetType(lv_child) != lv_kind)) || (UnitGetOwner(lv_child) != UnitGetOwner(lv_host))) == true)) {
+        return ;
+    }
+
+    lv_cmd = OrderTargetingUnit(AbilityCommand("attack", 0), lv_victim);
+    if (((((UnitOrderCount(lv_child) != 0) || (lv_cmd == null)) || (UnitOrderIsValid(lv_child, lv_cmd) == false)) == true)) {
+        UnitRemove(lv_child);
+        return ;
+    }
+
+    UnitSetPosition(lv_child, libA55E0401_gf_GuiPt(lv_origin, 3), false);
+    if (((libA55E0401_gf_GuiTakeFlight(lv_child, lv_action) == false) == true)) {
+        return ;
+    }
+
+    UnitGroupAdd(lp_pending, lv_child);
+    DataTableSetInt(true, ("UMS.redirect." + libA55E0401_gf_GuiNum(UnitGetTag(lv_child))), lp_slot);
+}
+
+void libA55E0401_gf_GuiCloseFlightBudget (unitgroup lp_pending, int lp_count, bool lp_apply) {
+    // Variable Declarations
+    int lv_i;
+
+    // Automatic Variable Declarations
+    // Variable Initialization
+
+    // Implementation
+    lv_i = libA55E0401_gf_GuiInt("magFlights");
+    if (((((libA55E0401_gv_ums_sameSession == false) || (lv_i <= 0)) || (lv_i > 16384)) == true)) {
+        return ;
+    }
+
+    if ((lp_apply == true)) {
+        while ((lv_i > 0)) {
+            libA55E0401_gf_GuiRearmFlight(lp_pending, lv_i, lp_count);
+            lv_i = (lv_i - 1);
+        }
+    }
+
+    libA55E0401_gf_GuiFlightBudget(lp_count, true);
 }
 
 void libA55E0401_gf_GuiFinishAttacks (unitgroup lp_pending, bool lp_apply) {
@@ -13855,7 +14024,6 @@ void libA55E0401_gf_GuiKeepStructures (unitgroup lp_old, int lp_count, unitgroup
             lv_i = (lv_i - 1);
         }
         libA55E0401_gf_GuiPendingAttacks(lv_candidates, lp_old, lp_pending, lp_count);
-        libA55E0401_gf_GuiFlightBudget(lp_count, true);
     }
 
 }
@@ -15982,6 +16150,7 @@ bool libA55E0401_gf_GuiRebuild () {
     libA55E0401_gv_ums_sameSession = (libA55E0401_gv_ums_reverting || (DataTableValueExists(true, libA55E0401_gf_GuiSessionKey((("check" + libA55E0401_gv_ums_sec) + libA55E0401_gf_GuiGet("rev")))) && (DataTableGetInt(true, libA55E0401_gf_GuiSessionKey((("check" + libA55E0401_gv_ums_sec) + libA55E0401_gf_GuiGet("rev")))) == libA55E0401_gf_GuiInt("Check"))));
     lv_old = libA55E0401_gf_GuiWorld();
     UMSX_ResetPauses();
+    DataTableValueRemove(true, "UMS.FlightReport");
     libA55E0401_gf_GuiKeepStructures(lv_old, lv_count, lv_pending);
     UnitGroupAddUnitGroup(lv_old, libA55E0401_gf_GuiFlights());
     lv_i = UnitGroupCount(lv_old, c_unitCountAll);
@@ -16022,6 +16191,7 @@ bool libA55E0401_gf_GuiRebuild () {
         }
 
         if (((libA55E0401_gf_GuiSpawn(lv_i) == false) == true)) {
+            libA55E0401_gf_GuiCloseFlightBudget(lv_pending, lv_count, false);
             libA55E0401_gf_GuiFinishAttacks(lv_pending, false);
             return false;
         }
@@ -16042,6 +16212,7 @@ bool libA55E0401_gf_GuiRebuild () {
         libA55E0401_gf_GuiRestoreUnit(lv_i);
         lv_i = (lv_i + 1);
     }
+    libA55E0401_gf_GuiCloseFlightBudget(lv_pending, lv_count, true);
     libA55E0401_gf_GuiFinishAttacks(lv_pending, true);
     libA55E0401_gf_GuiProfile(55, "Production and research");
     libA55E0401_gf_GuiJobsLoad(lv_count);

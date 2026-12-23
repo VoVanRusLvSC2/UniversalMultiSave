@@ -1,0 +1,4 @@
+if (@field==null || TriggerGetFunction(@field)!="@callback") {
+    DataTableSetString(true,"UMS.Block","Startup trigger changed "+k+" (@callback)");
+    return;
+}

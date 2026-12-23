@@ -283,11 +283,18 @@ function umsRewindFacts(text) {
 
 // Prove one startup factory and a closed set of uses. A direct reference
 // passed to a helper, a second assignment or any listener invalidates it.
-function umsTriggerFactories(source,clocks) {
+function umsTriggerFactories(source,clocks,fixedEvents) {
+    // A reference is permanent only if every use preserves its lifetime.
+    // Unknown consumers, aliases and writes through shadowed locals fail closed.
+    const stable=typeof fixedEvents==="string";
+    const catalog=stable?JSON.parse(fixedEvents):{events:{},constants:{}};
+    const events=new Map(Object.entries(catalog.events));
+    const immutable=new Map(Object.entries(catalog.constants));
+    const creators=new Map(), listeners=new Map();
     const managed=new Set(JSON.parse(clocks)), bound=new Set();
-    const startup=new Set(JSON.parse(umsStartupChain(source,"InitMap")));
-    if (!startup.size) return "{}";
     const file=umsAnalysisFile("source.galaxy",source);
+    const startup=new Set(JSON.parse(umsStartupChain(source,"InitMap",file)));
+    if (!startup.size) return "{}";
     const tag=n=>n && sdk_utils.getKindName(n.kind);
     const spell=n=>source.slice(n.pos,n.end).trim();
     const names=new Set(), functions=new Set(), destroyed=new Set(), unsafe=new Set(), writes=new Map();
@@ -298,6 +305,32 @@ function umsTriggerFactories(source,clocks) {
     const allowed=new Set(["TriggerDestroy","TriggerEnable","TriggerExecute","TriggerGetExecCount",
         "TriggerGetEvalCount","TriggerIsEnabled","TriggerActiveCount","TriggerStop","TriggerGetFunction"]);
     if (functions.has("TriggerCreate")) return "{}";
+    // A native wildcard never identifies an object created in a later session.
+    // Reject look-alike constants declared inside the map, including parameters.
+    const exposed=new Set();
+    if (stable) {
+        const scan=[file];
+        while (scan.length) {
+            const n=scan.pop();
+            sdk_utils.forEachChild(n,c=>{scan.push(c);});
+            if (n.name && ["VariableDeclaration","Parameter","ParameterDeclaration"].includes(tag(n)))
+                immutable.delete(spell(n.name));
+            if (tag(n)==="CallExpression" && spell(n.expression)==="TriggerFind") {
+                if (tag(n.arguments[0])!=="StringLiteral") return "{}";
+                exposed.add(spell(n.arguments[0]).slice(1,-1));
+            }
+        }
+    }
+    function fixedArgument(arg,type) {
+        const kind=tag(arg), raw=spell(arg);
+        if (raw==="null") return !["int","bool","fixed"].includes(type);
+        if (type==="bool" && (raw==="true" || raw==="false")) return true;
+        if (kind==="NumericLiteral") return type==="int" || type==="fixed";
+        if (kind==="StringLiteral") return type==="string";
+        if (kind==="Identifier") return immutable.has(raw) && immutable.get(raw)===type;
+        return type==="region" && kind==="CallExpression" && spell(arg.expression)==="RegionEntireMap" &&
+            !functions.has("RegionEntireMap") && !arg.arguments.length;
+    }
     const stack=[file];
     while (stack.length) {
         const node=stack.pop();
@@ -307,6 +340,23 @@ function umsTriggerFactories(source,clocks) {
         if (tag(p)==="VariableDeclaration" && p.name===node && p.parent===file) continue;
         if (tag(p)==="CallExpression" && p.arguments[0]===node) {
             const fn=spell(p.expression);
+            if (stable && !functions.has(fn) && (events.has(fn) ||
+                    (fn==="TriggerAddEventTimePeriodic" && managed.has(key)))) {
+                const stmt=p.parent, block=stmt.parent, init=block?.parent;
+                if (tag(stmt)!=="ExpressionStatement" || tag(init)!=="FunctionDeclaration" ||
+                        init.body!==block || !startup.has(spell(init.name))) {
+                    unsafe.add(key);
+                    continue;
+                }
+                if (!listeners.has(key)) listeners.set(key,[]);
+                listeners.get(key).push([fn,init,p.pos]);
+                if (fn!=="TriggerAddEventTimePeriodic") {
+                    const types=events.get(fn);
+                    if (types.length+1!==p.arguments.length ||
+                            !p.arguments.slice(1).every((arg,i)=>fixedArgument(arg,types[i]))) unsafe.add(key);
+                    continue;
+                }
+            }
             if (fn==="TriggerAddEventTimePeriodic" && !functions.has(fn) && managed.has(key) && !bound.has(key)) {
                 bound.add(key);
                 continue;
@@ -323,10 +373,25 @@ function umsTriggerFactories(source,clocks) {
                 tag(stmt)==="ExpressionStatement" && tag(fn)==="FunctionDeclaration" &&
                 fn.body===block && startup.has(spell(fn.name)) && !writes.has(key)) {
                 const name=spell(expr.arguments[0]).slice(1,-1);
-                if (functions.has(name)) { writes.set(key,name); continue; }
+                if (functions.has(name)) {
+                    writes.set(key,name);
+                    creators.set(key,[fn,p.pos]);
+                    continue;
+                }
             }
         }
         unsafe.add(key);
+    }
+    if (stable) {
+        const result=Object.create(null);
+        for (const [key,callback] of writes) {
+            if (exposed.has(callback) || unsafe.has(key) || destroyed.has(key) || !/^[a-zA-Z_]\w*$/.test(callback)) continue;
+            const [owner,start]=creators.get(key);
+            const uses=listeners.get(key)||[];
+            if (uses.some(([,fn,pos])=>fn!==owner || pos<=start)) continue;
+            result[key]=[callback,uses.map(([name])=>name)];
+        }
+        return JSON.stringify(result);
     }
     return JSON.stringify(Object.fromEntries([...writes].filter(([key])=>destroyed.has(key) && !unsafe.has(key))));
 }
@@ -397,4 +462,47 @@ function umsTableDeclarations(source) {
         else families.push([key,type,width]);
     }
     return JSON.stringify([fixed,families]);
+}
+
+// Only observe imported handles. Never replay a library initializer or its events.
+// A library can have a guarded InitLib, so its availability is checked at runtime.
+function umsImportedTriggers(source,requested) {
+    const file=umsAnalysisFile("imported.galaxy",source);
+    if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return "{}";
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const spell=n=>source.slice(n.pos,n.end).trim();
+    const names=new Set(JSON.parse(requested)), invalid=new Set(), bodies=new Set(), declared=new Set();
+    const bindings=new Map(), stack=[file];
+    for (const n of file.statements) {
+        if (tag(n)==="FunctionDeclaration" && n.body) bodies.add(spell(n.name));
+        if (tag(n)==="VariableDeclaration" && spell(n.type)==="trigger" && !n.initializer) {
+            const name=spell(n.name);
+            if (declared.has(name)) invalid.add(name);
+            declared.add(name);
+        }
+    }
+    const consumers=new Set(["TriggerEnable","TriggerExecute","TriggerStop","TriggerIsEnabled",
+        "TriggerActiveCount","TriggerGetFunction","TriggerGetExecCount","TriggerGetEvalCount"]);
+    if (bodies.has("TriggerCreate")) return "{}";
+    while (stack.length) {
+        const node=stack.pop();
+        sdk_utils.forEachChild(node,c=>{stack.push(c);});
+        if (tag(node)!=="Identifier" || !names.has(spell(node))) continue;
+        const key=spell(node), p=node.parent;
+        if (tag(p)==="VariableDeclaration" && p.name===node && p.parent===file) continue;
+        if (tag(p)==="CallExpression" && p.arguments[0]===node) {
+            const fn=spell(p.expression);
+            if (!bodies.has(fn) && (consumers.has(fn) || fn.startsWith("TriggerAddEvent"))) continue;
+        }
+        if (tag(p)==="BinaryExpression" && p.left===node && spell(p.operatorToken)==="=") {
+            const expr=p.right;
+            if (tag(expr)==="CallExpression" && spell(expr.expression)==="TriggerCreate" &&
+                expr.arguments.length===1 && tag(expr.arguments[0])==="StringLiteral" && !bindings.has(key)) {
+                const callback=spell(expr.arguments[0]).slice(1,-1);
+                if (bodies.has(callback)) {bindings.set(key,callback);continue;}
+            }
+        }
+        invalid.add(key);
+    }
+    return JSON.stringify(Object.fromEntries([...bindings].filter(([key])=>declared.has(key) && !invalid.has(key))));
 }
