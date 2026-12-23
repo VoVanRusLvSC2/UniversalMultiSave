@@ -348,3 +348,9 @@ R91, контроль сборки Unitazophobia. Сопоставлены им�
 - [Станция](verification-047-station.json) прошла 243 из 243 сравнений покупки трёх уровней пехоты. Драйвер подставил события игрока 1 в тестовые копии обработчиков. Наблюдались три игровых слота. До первой записи Enabled использовано начальное значение кнопки. После записи выполнялось чтение из движка. В первом слоте при восстановлении потерян один BroodlingEscort владельца 14. Общая проверка карты не пройдена. Одно сообщение EventUnit при старте совпало с оригиналом.
 
 Локальная сборка Local047h успешно создала упакованную карту и удалила UMS. Совпали имена и содержимое всех 69 файлов исходной карты из списка MPQ.
+
+## R102–R110 · Dialog ownership, nested units and subscriptions
+
+R107 at bdcfac4 prepared 12 maps. Removal with matching recovery archives reproduced 2,047 components including Triggers. The [R107 matrix and later checks](verification-047-r107.json) separate static observations, QuickJS simulations and native editor compilation. The static result still includes 2,606 partial records and three external omissions. Of 41 standalone control recipes, 22 belong to the station. The simulation used a three-seat mask for enabled state and observed 734 deletions and 734 recreations in 100 cycles. This does not establish real client input or purchase behavior.
+
+R108 rebuilt three maps. Generated handlers observed replacement unit identities and registered listeners once per replacement during simulation. Repeated calls on the same live unit did not duplicate registration. R110 at bfd907a added numeric validation before mutation. The editor compiled the library and all 424 bodies matched. The full offline suite exited successfully with 377 PASS lines after the world simulation gained inventory and transport APIs. A syntax scan of archived test bank fields covered 94,102 object rows across 272 files. No gameplay or multiplayer claim follows from those figures.

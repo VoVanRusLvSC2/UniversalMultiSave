@@ -1,0 +1,271 @@
+{
+  "build": "R107",
+  "revision": "bdcfac4",
+  "scope": "Static preparation, component round trip using matching recovery archive. No gameplay.",
+  "totals": {
+    "GalaxyCall": 204052,
+    "ResumableWait": 1379,
+    "Blocked": 0,
+    "Unsupported": 0,
+    "Partial": 2606,
+    "Unstable": 0,
+    "ExternalSkipped": 3,
+    "TypeAuditIncomplete": 0,
+    "DispatchArray": 6,
+    "ChildRebind": 41
+  },
+  "partialByType": {
+    "Control": 1170,
+    "trigger": 796,
+    "Dialog": 400,
+    "region": 83,
+    "timer": 43,
+    "sound": 26,
+    "TimerWindow": 15,
+    "int": 14,
+    "revealer": 14,
+    "actor": 14,
+    "bank": 8,
+    "Ping": 7,
+    "Cutscene": 7,
+    "doodad": 6,
+    "Objective": 2,
+    "string": 1
+  },
+  "maps": [
+    {
+      "map": "Boss",
+      "build": "R107",
+      "reportSha256": "93d7763e13275b8ca45420c18c118664802b1a967e7e9745111fbbeea16c6f7b",
+      "GalaxyCall": 36623,
+      "ResumableWait": 348,
+      "Blocked": 0,
+      "Unsupported": 0,
+      "Partial": 306,
+      "Unstable": 0,
+      "ExternalSkipped": 0,
+      "TypeAuditIncomplete": 0,
+      "DispatchArray": 0,
+      "ChildRebind": 1,
+      "roundTripFilesCompared": 391
+    },
+    {
+      "map": "Escape",
+      "build": "R107",
+      "reportSha256": "3aa352ab446cf397b7283c466f8eb065ebd280b418534bc59084a87d71e84ffc",
+      "GalaxyCall": 19154,
+      "ResumableWait": 130,
+      "Blocked": 0,
+      "Unsupported": 0,
+      "Partial": 239,
+      "Unstable": 0,
+      "ExternalSkipped": 2,
+      "TypeAuditIncomplete": 0,
+      "DispatchArray": 1,
+      "ChildRebind": 0,
+      "roundTripFilesCompared": 90
+    },
+    {
+      "map": "Fallen",
+      "build": "R107",
+      "reportSha256": "50719271b0a5c0f4f3cc00013a5b3f99cf04728a2c1ab4b47381ed6705afaa90",
+      "GalaxyCall": 9048,
+      "ResumableWait": 25,
+      "Blocked": 0,
+      "Unsupported": 0,
+      "Partial": 121,
+      "Unstable": 0,
+      "ExternalSkipped": 0,
+      "TypeAuditIncomplete": 0,
+      "DispatchArray": 3,
+      "ChildRebind": 1,
+      "roundTripFilesCompared": 67
+    },
+    {
+      "map": "Fortress",
+      "build": "R107",
+      "reportSha256": "b583e70a89ec82409ff21f5275a0bbf2915d4525700849c006020094b5389948",
+      "GalaxyCall": 10153,
+      "ResumableWait": 26,
+      "Blocked": 0,
+      "Unsupported": 0,
+      "Partial": 91,
+      "Unstable": 0,
+      "ExternalSkipped": 0,
+      "TypeAuditIncomplete": 0,
+      "DispatchArray": 0,
+      "ChildRebind": 0,
+      "roundTripFilesCompared": 102
+    },
+    {
+      "map": "KSP",
+      "build": "R107",
+      "reportSha256": "013bf4094e3135ada7d9732daa4d1056101ea278ca5424fbf1bfabf53600d5f9",
+      "GalaxyCall": 8445,
+      "ResumableWait": 66,
+      "Blocked": 0,
+      "Unsupported": 0,
+      "Partial": 74,
+      "Unstable": 0,
+      "ExternalSkipped": 0,
+      "TypeAuditIncomplete": 0,
+      "DispatchArray": 0,
+      "ChildRebind": 0,
+      "roundTripFilesCompared": 152
+    },
+    {
+      "map": "Mercs",
+      "build": "R107",
+      "reportSha256": "e4c6f9dd869a3d299fb03752609a3e1d87e788d3127750605d6d49dd9a37304a",
+      "GalaxyCall": 17736,
+      "ResumableWait": 162,
+      "Blocked": 0,
+      "Unsupported": 0,
+      "Partial": 107,
+      "Unstable": 0,
+      "ExternalSkipped": 0,
+      "TypeAuditIncomplete": 0,
+      "DispatchArray": 0,
+      "ChildRebind": 0,
+      "roundTripFilesCompared": 161
+    },
+    {
+      "map": "Party",
+      "build": "R107",
+      "reportSha256": "4ebca4d15ce6b86709dba28d478ee1c793d562ce08d7c78599e0af4375c3e2ff",
+      "GalaxyCall": 23042,
+      "ResumableWait": 0,
+      "Blocked": 0,
+      "Unsupported": 0,
+      "Partial": 517,
+      "Unstable": 0,
+      "ExternalSkipped": 0,
+      "TypeAuditIncomplete": 0,
+      "DispatchArray": 2,
+      "ChildRebind": 0,
+      "roundTripFilesCompared": 132
+    },
+    {
+      "map": "Roleplay",
+      "build": "R107",
+      "reportSha256": "4c1653009e2785590c4adb92f9658e102693492ce647578b2035fb0499b71ef4",
+      "GalaxyCall": 24423,
+      "ResumableWait": 412,
+      "Blocked": 0,
+      "Unsupported": 0,
+      "Partial": 600,
+      "Unstable": 0,
+      "ExternalSkipped": 0,
+      "TypeAuditIncomplete": 0,
+      "DispatchArray": 0,
+      "ChildRebind": 0,
+      "roundTripFilesCompared": 224
+    },
+    {
+      "map": "Station",
+      "build": "R107",
+      "reportSha256": "7c1dd10761936805a12fa853aab8587daa8462fffcee9d61741dfcddf5d2a04f",
+      "GalaxyCall": 2454,
+      "ResumableWait": 37,
+      "Blocked": 0,
+      "Unsupported": 0,
+      "Partial": 49,
+      "Unstable": 0,
+      "ExternalSkipped": 0,
+      "TypeAuditIncomplete": 0,
+      "DispatchArray": 0,
+      "ChildRebind": 22,
+      "roundTripFilesCompared": 69
+    },
+    {
+      "map": "Unitazo",
+      "build": "R107",
+      "reportSha256": "525d9818225f103898e7308c53a517b39f3ac3861633b1e1bef791de53ca8243",
+      "GalaxyCall": 25020,
+      "ResumableWait": 75,
+      "Blocked": 0,
+      "Unsupported": 0,
+      "Partial": 250,
+      "Unstable": 0,
+      "ExternalSkipped": 1,
+      "TypeAuditIncomplete": 0,
+      "DispatchArray": 0,
+      "ChildRebind": 4,
+      "roundTripFilesCompared": 118
+    },
+    {
+      "map": "World",
+      "build": "R107",
+      "reportSha256": "e4b2f527516819351decca15a54efb7194726c74a17d1cd58e985354a0247e87",
+      "GalaxyCall": 6820,
+      "ResumableWait": 73,
+      "Blocked": 0,
+      "Unsupported": 0,
+      "Partial": 54,
+      "Unstable": 0,
+      "ExternalSkipped": 0,
+      "TypeAuditIncomplete": 0,
+      "DispatchArray": 0,
+      "ChildRebind": 0,
+      "roundTripFilesCompared": 74
+    },
+    {
+      "map": "Zealot",
+      "build": "R107",
+      "reportSha256": "1347f4998f7206fc5c474ceeb47231ae70f30fbba2ffaeffbc87d3ca271fc1cb",
+      "GalaxyCall": 21134,
+      "ResumableWait": 25,
+      "Blocked": 0,
+      "Unsupported": 0,
+      "Partial": 198,
+      "Unstable": 0,
+      "ExternalSkipped": 0,
+      "TypeAuditIncomplete": 0,
+      "DispatchArray": 0,
+      "ChildRebind": 13,
+      "roundTripFilesCompared": 467
+    }
+  ],
+  "r108": {
+    "scope": "Generated replay handlers in QuickJS using engine doubles, 100 replacements with repeated identical loads per replacement",
+    "results": {
+      "Mercs_UMS": {
+        "types": {
+          "UnitDamaged": 1,
+          "UnitRange": 10
+        },
+        "registrations": 1100,
+        "cycles": 100
+      },
+      "Station_UMS": {
+        "types": {
+          "UnitDied": 8,
+          "UnitDamaged": 1
+        },
+        "registrations": 900,
+        "cycles": 100
+      },
+      "World_UMS": {
+        "types": {
+          "UnitRange": 29,
+          "UnitDied": 2
+        },
+        "registrations": 3100,
+        "cycles": 100
+      }
+    }
+  },
+  "r110": {
+    "revision": "bfd907a",
+    "nativeFunctions": 424,
+    "nativeDifferences": 0,
+    "localPassLines": 377,
+    "fieldScan": {
+      "files": 272,
+      "unitRows": 94102,
+      "placed": 6321,
+      "passengers": 457,
+      "inventory": 251
+    }
+  }
+}
