@@ -267,5 +267,38 @@
       "passengers": 457,
       "inventory": 251
     }
+  },
+  "r111": {
+    "scope": "Roleplay packed script only. Counts of generated UMSW_Park call strings are not simultaneous slots.",
+    "comparison": {
+      "R107": {
+        "Partial": 600,
+        "Blocked": 0,
+        "Unsupported": 0,
+        "Unstable": 0,
+        "TypeAuditIncomplete": 0,
+        "ResumableWait": 412,
+        "ChildRebind": 0,
+        "builders": 0,
+        "waitsInRecipes": 0,
+        "parks": 4127,
+        "reportSha256": "4c1653009e2785590c4adb92f9658e102693492ce647578b2035fb0499b71ef4"
+      },
+      "R111": {
+        "Partial": 600,
+        "Blocked": 0,
+        "Unsupported": 0,
+        "Unstable": 0,
+        "TypeAuditIncomplete": 0,
+        "ResumableWait": 412,
+        "ChildRebind": 130,
+        "builders": 176,
+        "waitsInRecipes": 0,
+        "parks": 4127,
+        "reportSha256": "887876e7fa3becee28e2d3fa6b2d6ca7919c50e60bbf29adc2c57e46c7154159"
+      }
+    },
+    "localPassLines": 378,
+    "additionalListenerTestCycles": 100
   }
 }
