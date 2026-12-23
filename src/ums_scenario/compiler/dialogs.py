@@ -30,9 +30,11 @@ def retirement(lines, report, private, children, include_names):
 
 def observed_families(recipes, observed, report):
     """Emit the parent first, and bind children only inside this family."""
+    from ..source import shape
     compiled = {}
+    registered = {shape(name) for name in observed}
     for owner, (parent, body, members) in recipes.items():
-        if parent or owner not in observed or not observed.issuperset(members):
+        if parent or owner not in observed or not registered.issuperset(members):
             continue
         compiled[owner] = ("",body)
         for child in members:

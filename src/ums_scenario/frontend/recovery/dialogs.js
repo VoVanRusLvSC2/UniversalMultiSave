@@ -354,7 +354,9 @@ function umsDialogBuilders(source, withChildren=false) {
                     !block.slice(i,stop).some(s=>tag(s)==="ForStatement") &&
                     position.get(block[stop-1])-position.get(block[i])===stop-i-1) {
                     const outputs=[...handles].filter(h=>!locals.has(h));
-                    if (outputs.every(h=>!h.includes("["))) registered.set(key,outputs);
+                    // path() resolves an index only for a proven nonnegative
+                    // integer. Distinct slots must account for every writer.
+                    registered.set(key,outputs);
                 }
                 recipes.set(key,"\n    "+prefix.concat(body.trim()).join("\n    "));
             }

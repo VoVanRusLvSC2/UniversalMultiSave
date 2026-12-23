@@ -307,3 +307,60 @@ for broken in (code.replace("<=0)","<0)"),code.replace("UMSL47_Claim(","WrongCla
         continue
     raise AssertionError("Invalid scalar factory accepted")
 print("PASS packed scalar callback requires its own field, creation guard and prepare call")
+
+# Two stable slots under one dialog, with setters before each assignment.
+family="""
+struct Screen { int lv_dialog; int[3] lv_text; };
+Screen gv_view;
+void CreateBoard() {
+ DialogCreate(65,30,c_anchorCenter,0,0,true);
+ DialogSetImageVisible(DialogLastCreated(),false);
+ gv_view.lv_dialog=DialogLastCreated();
+ DialogControlCreate(DialogLastCreated(),c_triggerControlTypeLabel);
+ DialogControlSetVisible(DialogControlLastCreated(),PlayerGroupAll(),true);
+ gv_view.lv_text[1]=DialogControlLastCreated();
+ DialogControlCreate(DialogLastCreated(),c_triggerControlTypeLabel);
+ DialogControlSetVisible(DialogControlLastCreated(),PlayerGroupAll(),true);
+ gv_view.lv_text[2]=DialogControlLastCreated();
+ GrantReward();
+}
+void DropBoard(){ DialogDestroy(gv_view.lv_dialog); }
+"""
+files={"view":family}
+state=scan_scripts(root,"",files)
+code,report=generate("",[],[],expanded=True,scripts=state)
+assert "gv_view.lv_dialog" in state.scalar_widgets, state.scalar_widgets
+assert report.count("ScalarWidgetFactory")==1, report
+assert "GrantReward" not in code
+assert "gv_view.lv_text[1]=UMSL47_DialogControlLastCreated()" in code
+assert "gv_view.lv_text[2]=UMSL47_DialogControlLastCreated()" in code
+assert not index(code)["errors"]
+verify(code,scalars=scalar_widgets(report.splitlines()))
+assert not prepare(family.replace("lv_text[2]","lv_text[1]")).scalar_widgets
+assert not prepare(family.replace("lv_text[2]","lv_text[Next()]")).scalar_widgets
+assert not prepare(family.replace("GrantReward();","Leak(gv_view.lv_text[1]);")).scalar_widgets
+print("PASS distinct constant UI array members rebound under their observed parent, duplicate and dynamic slots rejected")
+
+vm.eval("""
+let gv_view={lv_dialog:0,lv_text:[0,0,0]};
+engine.clear();pictures.clear();table.clear();bank.clear();grants=0;errors=[];
+""")
+install(files["view"][files["view"].index("void CreateBoard()"):])
+install(code[code.index("void UMSX_Scalar"):code.index("void UMS_AutoRefresh")])
+install(code[code.index("void UMS_AutoSave"):code.index("void UMS_AutoRestore")])
+part=code[code.index("void UMS_AutoPrepareFields"):]
+ts=list(tokens(part))
+install(part[:ts[pairs(ts)[4]].end])
+vm.eval("""
+CreateBoard(); UMS_AutoSave();
+for(let cycle=0;cycle<100;cycle++) {
+    DropBoard();
+    UMS_AutoPrepareFields(); UMS_AutoPrepareFields();
+    let [unused,first,second]=gv_view.lv_text;
+    if(unused||first===second||pictures.size!==2||engine.size!==1||
+       pictures.get(first)!==gv_view.lv_dialog||pictures.get(second)!==gv_view.lv_dialog)
+       throw Error("array ownership");
+}
+""")
+assert vm.eval("errors.length===0 && grants===1")
+print("PASS parent and two labels recreated x100 without stale ID reads or reward duplication")

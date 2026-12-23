@@ -299,8 +299,9 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
                 result.hints[roots[int(match[1])] + key[match.end() :]] = hint
     # The stamped LastCreated expression now returns an int. Preserve the
     # semantic handle type proven before instrumentation for every consumer.
-    for field in result.scalar_widgets:
-        result.hints[field] = result.observed_widgets[field]
+    for field, (_, _, members) in result.scalar_widgets.items():
+        for key in (field,*members):
+            result.hints[key] = result.observed_widgets[key]
     return result
 
 

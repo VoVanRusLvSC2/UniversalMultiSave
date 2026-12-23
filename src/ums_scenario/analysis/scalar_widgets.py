@@ -5,6 +5,7 @@ import json
 from ..frontend.recovery_ast import _parser_input, _worker_parser, index
 from ..presentation import binding_key
 from ..parser.lexer import tokens
+from ..source import shape
 
 
 _CREATORS = {"DialogCreate", "DialogControlCreate"} | {
@@ -18,7 +19,7 @@ def stamp_edits(tree, fields):
             if name in ("DialogLastCreated", "DialogControlLastCreated") and not arity}
     edits = {}
     for field, kind, start in tree["widgets"]["registrations"]:
-        if field in fields:
+        if field in fields and "[" not in field:
             key = binding_key(field, kind)
             edits[start] = (ends[start], f'UMSL47_Claim("{key}",{str(kind=="Control").lower()},')
     return edits
@@ -34,6 +35,13 @@ def _project(body, required):
         return None
     edits = {start:(end, prefix+"UMSL47_"+code[start:end]+")")
              for start,(end,prefix) in stamp_edits(tree, required).items()}
+    # Array members are bound by the constructor as one family. Record their
+    # actual owner without inventing an independent slot factory.
+    for field, kind, start in sites:
+        if "[" in field:
+            if kind!="Control":
+                return None
+            edits[start] = (start,"UMSL47_")
     # A failed constructor may leave LastCreated pointing to an unrelated ID.
     # Check its result before any setter, getter or claim can touch that ID.
     stream = list(tokens(code))
@@ -58,7 +66,7 @@ def _project(body, required):
 def scalar_families(source, tree, observed, others):
     counts = Counter(name for name, _, _ in tree["widgets"]["registrations"])
     escaped = set(tree["widgets"]["unsafeScalar"])
-    candidates = {name for name in observed if "[" not in name and counts[name]==1
+    candidates = {name for name in observed if counts[name]>=1 and ("[" in name or counts[name]==1)
                   and name not in escaped and name.split(".")[0] not in escaped
                   and not any(name.split(".")[0] in text for text in others)}
     if not any(observed[name]=="Dialog" for name in candidates):
@@ -68,6 +76,9 @@ def scalar_families(source, tree, observed, others):
     result = {}
     for owner, members in plan.get("registered", {}).items():
         if owner not in candidates or owner not in plan["dialogs"] or observed[owner]!="Dialog":
+            continue
+        members = [shape(child) for child in members]
+        if any(counts[child]!=count for child,count in Counter(members).items()):
             continue
         if any(child not in candidates or observed[child]!="Control" for child in members):
             continue
