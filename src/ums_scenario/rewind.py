@@ -10,7 +10,7 @@ from .source import clean
 
 def rewind_handlers(code, adapter, lifecycle):
     """Stop only map-owned instances after backup. Reconnect placed-unit listeners on replacement."""
-    from .frontend.recovery_ast import _parser_input, _worker_parser, _vm
+    from .frontend.recovery_ast import _constant_events, _parser_input, _worker_parser, _vm
     # Large generated scripts can exceed the shared query heap. Keep their AST
     # isolated so neither its nodes nor its higher limit persist into another map.
     if max(len(code),len(adapter)) >= 4 * 1024 * 1024:
@@ -19,7 +19,7 @@ def rewind_handlers(code, adapter, lifecycle):
     else:
         vm, _ = _worker_parser()
     facts=vm.get("umsRewindFacts")
-    _, destroyed, placed, listeners=json.loads(facts(_parser_input(code)))
+    _, destroyed, placed, listeners=json.loads(facts(_parser_input(code), _constant_events()))
     registered, _, _, _=json.loads(facts(_parser_input(adapter)))
     hooks = []
     install = []
@@ -43,18 +43,19 @@ def rewind_handlers(code, adapter, lifecycle):
         install.append('    UMS_BindBatch("' + " ".join(ids[i : i + 40]) + '");')
     if ids:
         report.append(f"PlacedUnits\t{len(ids)}\tStable editor IDs")
-    events = sorted(set(map(tuple,listeners)))
+    events = dict.fromkeys(map(tuple, listeners))
     rebind = []
-    for kind, target, uid, tail in events:
+    for kind, target, uid, tail, center in events:
         if target not in targets:
             continue
+        argument = "null,u" if center else "UnitRefFromUnit(u)"
         name = "umsrLast" + str(len(rebind) // 5)
         hooks.append(f"unit {name};")
         install.append(f"    {name}=UnitFromId({uid});")
         rebind += [
             f"    u=UMS_Placed({uid});",
             f"    if (u!=null && u!={name} && {target}!=null) {{",
-            f"        TriggerAddEvent{kind}({target},UnitRefFromUnit(u){tail});",
+            f"        TriggerAddEvent{kind}({target},{argument}{tail});",
             f"        {name}=u;",
             "    }",
         ]
@@ -70,7 +71,7 @@ def rewind_handlers(code, adapter, lifecycle):
             + ["}"]
         )
         post.append("UMSR_Rebind();")
-        report.append(f"PlacedEvents\t{len(rebind) // 5}\tDeath and attack listeners")
+        report.append(f"PlacedEvents\t{len(rebind) // 5}\tPlaced unit listeners with fixed filters")
     if "void UMSR_Stage()" in adapter:
         post.append("UMSR_Stage();")
     lifecycle.restore.extend(post)

@@ -272,13 +272,50 @@ function umsBindingSites(text,snippet) {
 
 // Stable trigger handles and placed-object event recipes. Only replay direct
 // native statements with literal arguments. Never evaluate an author's getters.
-function umsRewindFacts(text) {
+function umsRewindFacts(text, catalogJSON) {
     const file=umsAnalysisFile("rewind.galaxy",text);
     const tag=n=>n && sdk_utils.getKindName(n.kind);
     const spell=n=>text.slice(n.pos,n.end).trim();
     const local=new Set(file.statements.filter(n=>tag(n)==="FunctionDeclaration" && n.body && n.name)
         .map(n=>spell(n.name)));
     const ids=new Set(), destroyed=new Set(), registered=new Set(), events=[];
+    const catalog=JSON.parse(catalogJSON || "{}");
+    const startup=catalog.events ? new Set(JSON.parse(umsStartupChain(text,"InitMap",file))) : new Set();
+    const constants=new Map(Object.entries(catalog.constants||{}));
+    const order=new Map();
+    if (startup.size) {
+        // Preserve the actual InitMap call order, not declaration order or
+        // alphabetical callback names, when two triggers watch one unit.
+        const bodies=new Map(file.statements.filter(n=>tag(n)==="FunctionDeclaration" &&
+            n.body && startup.has(spell(n.name))).map(n=>[spell(n.name),n.body.statements]));
+        const work=[...(bodies.get("InitMap")||[])].reverse();
+        while (work.length) {
+            const stmt=work.pop();
+            if (order.has(stmt)) continue;
+            order.set(stmt,order.size);
+            const child=bodies.get(call(stmt.expression));
+            if (child) for (let i=child.length-1;i>=0;i--) work.push(child[i]);
+        }
+        const scan=[file];
+        while (scan.length) {
+            const n=scan.pop();
+            sdk_utils.forEachChild(n,c=>{scan.push(c);});
+            if (n.name && ["VariableDeclaration","Parameter","ParameterDeclaration"].includes(tag(n)))
+                constants.delete(spell(n.name));
+        }
+    }
+    function literal(n,type) {
+        n=unwrap(n);
+        if (tag(n)==="Identifier") return constants.get(spell(n))===type;
+        if (type==="bool") return ["true","false"].includes(spell(n));
+        if (type==="string") return ["NullKeyword","StringLiteral"].includes(tag(n));
+        if (type==="int" || type==="fixed") return tag(n)==="NumericLiteral" &&
+            (type==="fixed" || /^[0-9]+$/.test(spell(n)));
+        if (type==="abilcmd" && call(n)==="AbilityCommand" && !local.has("AbilityCommand") &&
+                catalog.constructors?.AbilityCommand && n.arguments.length===2)
+            return tag(n.arguments[0])==="StringLiteral" && literal(n.arguments[1],"int");
+        return false;
+    }
     const shadowed=new Set();
     function unwrap(n) {
         while (tag(n)==="ParenthesizedExpression") n=n.expression;
@@ -315,18 +352,32 @@ function umsRewindFacts(text) {
             destroyed.add(target(args[0]));
         const id=placed(node);
         if (id!==null) ids.add(id);
-        const attack=name==="TriggerAddEventUnitAttacked2";
-        if ((!attack && name!=="TriggerAddEventUnitDied") || local.has(name) ||
-            tag(node.parent)!=="ExpressionStatement" || args.length!==(attack?3:2)) continue;
+        if (!name.startsWith("TriggerAddEventUnit") || local.has(name) ||
+            tag(node.parent)!=="ExpressionStatement") continue;
         const block=node.parent.parent;
         if (block!==file && (tag(block?.parent)!=="FunctionDeclaration" || block.parent.body!==block)) continue;
-        const handle=target(args[0]), ref=unwrap(args[1]), filter=unwrap(args[2]);
-        if (!handle || call(ref)!=="UnitRefFromUnit" || local.has("UnitRefFromUnit") ||
-            ref.arguments.length!==1 || (attack && !["NullKeyword","StringLiteral"].includes(tag(filter)))) continue;
-        const uid=placed(ref.arguments[0]);
-        if (uid!==null) events.push([attack?"UnitAttacked2":"UnitDied",handle,uid,attack?", "+spell(filter):""]);
+        const handle=target(args[0]), ref=unwrap(args[1]);
+        if (!handle) continue;
+        const legacy=name==="TriggerAddEventUnitAttacked2" || name==="TriggerAddEventUnitDied";
+        if (!legacy && (block===file || !startup.has(spell(block.parent.name)))) continue;
+        const types=catalog.events?.[name];
+        if (!types || types[0]!=="unitref" || types.length+1!==args.length) continue;
+        // For range triggers the watched unit may be the center, while the
+        // entering unit is a wildcard. Never replay a second dynamic handle.
+        const center=name==="TriggerAddEventUnitRange" && tag(ref)==="NullKeyword" && types[1]==="unit";
+        let uid=null;
+        if (center) uid=placed(args[2]);
+        else if (call(ref)==="UnitRefFromUnit" && !local.has("UnitRefFromUnit") && ref.arguments.length===1)
+            uid=placed(ref.arguments[0]);
+        if (uid===null) continue;
+        const offset=center?3:2;
+        if (!args.slice(offset).every((arg,i)=>literal(arg,types[offset+i-1]))) continue;
+        const tail=args.slice(offset).map(arg=>", "+spell(unwrap(arg))).join("");
+        events.push([name.slice("TriggerAddEvent".length),handle,uid,tail,center,
+            order.get(node.parent) ?? (order.size+node.pos)]);
+
     }
-    return JSON.stringify([[...registered],[...destroyed],[...ids],events.filter(row=>!shadowed.has(row[1]))]);
+    return JSON.stringify([[...registered],[...destroyed],[...ids],events.filter(row=>!shadowed.has(row[1])).sort((a,b)=>a[5]-b[5]).map(row=>row.slice(0,5))]);
 }
 
 // Prove one startup factory and a closed set of uses. A direct reference
