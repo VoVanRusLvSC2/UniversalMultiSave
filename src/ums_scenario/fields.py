@@ -99,7 +99,7 @@ def generate(
         frames.update(scripts.stock_members)
     stock = set(frames)
     windows = window_templates(source) if expanded else {}
-    builders = dialog_templates(source) if expanded else {}
+    builders, children = dialog_projection(source) if expanded else ({}, {})
     if expanded:
         for path, recipe in image_builders(source).items():
             if path in builders:
@@ -523,6 +523,15 @@ def generate(
         lines.append(CINEMA)
     if expanded:
         eligible = {path for path,kind,_ in rows if kind=="Dialog"}
+        children = {name: pair for name, pair in children.items()
+                    if pair[0] in eligible and pair[0] in builders and name not in frames
+                    and name not in image_recipes}
+        controls_to_bind = {path for path, kind, loops in rows if kind=="Control" and not loops}
+        children = {name: pair for name, pair in children.items() if name in controls_to_bind}
+        for child, (parent, create) in children.items():
+            ident = binding_key(child, "Control")
+            lines.append(f"void UMSX_Child{ident}() {{ {create} }}")
+            report.append(f"ChildRebind\tControl\t{child}\tSingle constructor on {parent}, verify parent before restore")
         for path, body in builders.items():
             if path not in eligible:
                 continue
@@ -727,6 +736,23 @@ def generate(
             elif expanded and action == "Prepare":
                 if t == "Control":
                     stmt = f"if ({v}>0) {{ UMSX_Control(k,{v},false); }}"
+                    if path in children:
+                        parent = children[path][0]
+                        if parent in conflicts:
+                            parent = "@global@" + parent
+                        child_factory = "UMSX_Child" + binding_key(path, "Control")
+                        # 0 = older snapshot without a presence record. Do not
+                        # interpret a missing field as an instruction to destroy.
+                        stmt = (
+                            f'if (UMS_LoadInt(k+"Child")==2) {{ if ({v}<=0 && {parent}>0) {{ {child_factory}(); }} '
+                            f'if ({v}<=0 || {parent}<=0 || DialogControlGetDialog({v})!={parent}) {{ '
+                            f'DataTableSetString(true,"UMS.VerifyError","Control parent mismatch "+k); }} '
+                            f'else {{ {stmt} }} }} '
+                            f'else if (UMS_LoadInt(k+"Child")==1) {{ '
+                            f'if ({v}>0 && {parent}>0 && DialogControlGetDialog({v})=={parent}) {{ '
+                            f'DialogControlDestroy({v}); {v}=c_invalidDialogControlId; }} }} '
+                            f'else {{ {stmt} }}'
+                        )
                     if path in image_recipes:
                         parent, create = image_recipes[path]
                         stmt = (
@@ -762,6 +788,9 @@ def generate(
                 # List contents must exist before the ordinary selection pass.
                 # Prepare has already replayed the writes. Do not clear the selection again.
                 stmt = f"if ({v}>0) {{ UMSX_Control(k,{v},true); }}" if save else ""
+                if save and path in children:
+                    stmt = (f'if ({v}>0) {{ UMS_SaveInt(k+"Child",2); }} '
+                            f'else {{ UMS_SaveInt(k+"Child",1); }} ') + stmt
                 if save and (path in frames or path in image_recipes):
                     stmt = f'UMS_SaveBool(k+"Live",{v}>0); ' + stmt
             elif expanded and save and t == "Dialog":
@@ -1040,11 +1069,16 @@ def window_templates(code):
 
 
 def dialog_templates(code):
+    return dialog_projection(code)[0]
+
+
+def dialog_projection(code):
     """Project only owned UI operations from Recovery statement trees."""
     if "DialogCreate" not in code:
-        return {}
+        return {}, {}
     import json
     from .frontend.recovery_ast import _parser_input, _worker_parser
 
     vm, _ = _worker_parser()
-    return json.loads(vm.get("umsDialogBuilders")(_parser_input(code)))
+    projection = json.loads(vm.get("umsDialogBuilders")(_parser_input(code), True))
+    return projection.get("dialogs", {}), projection.get("children", {})

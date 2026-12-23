@@ -37,3 +37,54 @@ assert not project(loop.replace("buy[i]","buy[Reward()]"))
 assert not project(loop.replace("buy[i]","i"))
 assert not project(loop.replace("buy[i]","Award();buy[i]"))
 print("PASS Recovery projects owned dialog factories, constant loops and explicit control bindings")
+
+from ums_scenario.fields import dialog_projection, generate
+from ums_scenario.templates import Lifecycle
+src = """int gv_panel; int gv_item;
+void Open() {
+DialogCreate(100,50,c_anchorCenter,0,0,true);
+gv_panel=DialogLastCreated();
+libNtve_gf_CreateDialogItemButton(DialogLastCreated(),100,50,c_anchorCenter,0,0,StringToText(""),StringToText("Buy"),"");
+gv_item=DialogControlLastCreated();
+Reward();
+}
+"""
+parent, child = dialog_projection(src)
+assert child["gv_item"][0]=="gv_panel"
+assert "Reward" not in child["gv_item"][1] and "DialogLastCreated()" not in child["gv_item"][1]
+assert not dialog_projection(src+"void Other(){gv_item=OtherId();}")[1]
+assert not dialog_projection(src+"void Events(){TriggerAddEventDialogControl(t,1,gv_item,1);}")[1]
+assert not dialog_projection(src.replace("100,50,c_anchorCenter,0,0,String", "x,50,c_anchorCenter,0,0,String").replace("void Open() {","void Open() { int x=100;"))[1]
+adapter, report=generate(src,[],[],expanded=True,lifecycle=Lifecycle())
+assert "ChildRebind" in report and "Reward" not in adapter
+assert 'UMS_SaveInt(k+"Child",2)' in adapter and 'UMS_LoadInt(k+"Child")==1' in adapter
+assert "DialogControlGetDialog(gv_item)!=gv_panel" in adapter
+assert "DialogControlDestroy(gv_item)" in adapter
+print("PASS single-writer child restoration, independent creation, legacy absence and event scope")
+
+import quickjs
+vm = quickjs.Context()
+lines = [line.strip() for line in adapter.splitlines() if "Child" in line]
+assert len(lines)==3
+vm.eval("""
+let gv_panel=7, gv_item=4, c_invalidDialogControlId=0, k='C', presence=0, error='', enabled=true;
+let id=4, created=0, saved=false, deleted=0, restored=0, parent=7, c_anchorCenter=0;
+function UMS_SaveInt(key,x){presence=x;}
+function UMS_LoadInt(key){return presence;}
+function StringToText(x){return x;}
+function DialogControlLastCreated(){return id;}
+function libNtve_gf_CreateDialogItemButton(p){created++; parent=p; id++;}
+function DialogControlGetDialog(c){if(c<=0)throw Error('invalid id');return parent;}
+function DialogControlDestroy(c){deleted++;}
+function DataTableSetString(_,key,value){error=value;}
+function UMSX_Control(key,c,save){if(save)saved=enabled;else {enabled=saved;restored++;}}
+""" + lines[0].replace("void ", "function ") +
+        "function save(){"+lines[1]+"} function load(){"+lines[2]+"}")
+assert vm.eval("load(); deleted===0 && created===0")
+assert vm.eval("enabled=true;save(); enabled=false;load(); enabled && created===0")
+assert vm.eval("gv_item=0;load(); gv_item===5 && created===1 && enabled")
+assert vm.eval("for(let i=0;i<100;i++){load();} created===1 && deleted===0")
+assert vm.eval("gv_item=0;save();gv_item=6;load();deleted===1 && gv_item===0")
+assert vm.eval("gv_item=7;parent=8;load();gv_item===7 && deleted===1")
+assert vm.eval("save();let prior=restored;load(); error.includes('parent mismatch') && prior===restored")
+print("PASS generated child bank roundtrip x100 with absent, recreated, foreign and legacy handles")

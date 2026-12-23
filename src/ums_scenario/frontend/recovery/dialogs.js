@@ -1,6 +1,6 @@
 // Project a straight-line window constructor. Never replay a handler prefix,
 // an arbitrary helper, or a setter on a handle from another window.
-function umsDialogBuilders(source) {
+function umsDialogBuilders(source, withChildren=false) {
     const file=umsAnalysisFile("MapScript.galaxy",source);
     if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return "{}";
     const tag=n=>n && sdk_utils.getKindName(n.kind);
@@ -25,6 +25,19 @@ function umsDialogBuilders(source) {
     const reads=new Set(["Color","ColorWithAlpha","StringExternal","StringToText","IntToText",
         "PlayerGroupAll","PlayerGroupActive","PlayerGroupSingle","PlayerGroupCount","DialogGetWidth","DialogGetHeight"]);
     const recipes=new Map(), seen=new Set(), ambiguous=new Set();
+    const children=new Map(), writes=new Map();
+    let genericEvents=true;
+    function inspect(n) {
+        if (call(n)==="TriggerAddEventDialogControl" && text(n.arguments[2])!=="c_invalidDialogControlId") genericEvents=false;
+        if (["=","-=","+=","*=","/=","%=","&=","|=","^="].includes(binary(n)) && tag(n.left)==="Identifier") {
+            const id=text(n.left);
+            if (scalar.has(id) && !["c_invalidDialogControlId","c_invalidDialogId","0"].includes(text(n.right)))
+                writes.set(id,(writes.get(id)||0)+1);
+        }
+        sdk_utils.forEachChild(n,inspect);
+    }
+    if (withChildren) for (const fn of functions) if (text(fn.body).includes("TriggerAddEventDialogControl") ||
+        text(fn.body).includes("=")) inspect(fn.body);
     function visit(fn) {
         const block=fn.body.statements, locals=new Set(fn.parameters.map(p=>text(p.name)));
         const declarations=new Set(), values=new Map(), initialized=new Set();
@@ -218,6 +231,33 @@ function umsDialogBuilders(source) {
                     if (x.pos<n.pos || x.end>block[stop-1].end) continue;
                     body=body.slice(0,x.pos-n.pos)+(tag(x)==="ExpressionStatement" ? "" : "UMSX_Fade")+body.slice(x.end-n.pos);
                 }
+                // A child can disappear independently of the parent. Only
+                // clone scalar, single-writer constructors whose arguments
+                // are independent of the original handler's stack.
+                if (withChildren && genericEvents && scalar.has(key) && writes.get(key)===1) {
+                    const stable=x=>{
+                        if (tag(x)==="Identifier") return !locals.has(text(x)) && text(x).startsWith("c_");
+                        if (tag(x)==="CallExpression") return reads.has(call(x)) && available(call(x)) && x.arguments.every(stable);
+                        if (tag(x)==="BinaryExpression") return pure(x) && stable(x.left) && stable(x.right);
+                        if (tag(x)==="PrefixUnaryExpression") return pure(x) && stable(x.operand);
+                        if (tag(x)==="ParenthesizedExpression") return stable(x.expression);
+                        return ["NumericLiteral","StringLiteral","TrueKeyword","FalseKeyword"].includes(tag(x));
+                    };
+                    for (let j=i+1;j<stop;j++) {
+                        const x=expr(block[j]), assigned=binary(x)==="=";
+                        const ctor=assigned ? x.right : x;
+                        if (!create.has(call(ctor)) || !available(call(ctor))) continue;
+                        const bind=assigned ? x : expr(block[j+1]);
+                        if (binary(bind)!=="=" || (!assigned && (j+1>=stop || !last(bind.right,"DialogControlLastCreated")))) continue;
+                        const id=text(bind.left);
+                        if (locals.has(id) || !scalar.has(id) || writes.get(id)!==1) continue;
+                        if (text(ctor.arguments[0])!==key && !last(ctor.arguments[0],"DialogLastCreated")) continue;
+                        if (!ctor.arguments.slice(1).every(stable)) continue;
+                        const args=[key,...ctor.arguments.slice(1).map(text)].join(", ");
+                        const invoke=call(ctor)+"("+args+");";
+                        children.set(id,[key,assigned ? id+"="+invoke : invoke+" "+id+"=DialogControlLastCreated();"]);
+                    }
+                }
                 recipes.set(key,"\n    "+prefix.concat(body.trim()).join("\n    "));
             }
             values.clear(); initialized.clear();
@@ -227,5 +267,8 @@ function umsDialogBuilders(source) {
     }
     for (const fn of functions) if (text(fn.body).includes("DialogCreate")) visit(fn);
     for (const key of ambiguous) recipes.delete(key);
-    return JSON.stringify(Object.fromEntries(recipes));
+    const dialogs=Object.fromEntries(recipes);
+    if (!withChildren) return JSON.stringify(dialogs);
+    for (const [id,[key]] of children) if (!recipes.has(key)) children.delete(id);
+    return JSON.stringify({dialogs,children:Object.fromEntries(children)});
 }
