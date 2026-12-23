@@ -1,0 +1,6 @@
+if (@field>0) {
+    if (UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"LiveGoal"+k)) {
+        libA55E0401_gf_GuiGoalIO(@field,"LiveGoal"+k,false,false);
+    }
+    else if (UMS_LoadInt(k)>0) { ObjectiveSetState(@field,UMS_LoadInt(k)-1); }
+}

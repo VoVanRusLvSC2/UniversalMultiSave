@@ -344,6 +344,8 @@ def generate(
                 "Supported",
                 "Managed objective with text, state, visibility and lifetime",
             )
+        elif expanded and t=="Objective":
+            mode,reason="Partial","Live objective text, state, priority, primary, audience and visibility. Lifetime not proven"
         elif expanded and t=="actor" and shape(path) in visual_paths:
             mode,reason="Partial","AST factory and observed transform messages. Animation phase and actor lifetime estimated."
             if shape(path) in scripts.conditional_actors:
@@ -914,6 +916,9 @@ def generate(
                 and t not in destroyed_all
             ):
                 stmt = f"{v}=UMSX_Objective({v},k,{str(save).lower()});"
+            elif expanded and t=="Objective":
+                stmt = (galaxy("LiveObjectiveSave" if save else "LiveObjectiveRestore")
+                        .strip().replace("@field",v))
             elif t == "Objective":
                 stmt = (
                     f"if ({v}>0) {{ UMS_SaveInt(k,ObjectiveGetState({v})+1); }}"

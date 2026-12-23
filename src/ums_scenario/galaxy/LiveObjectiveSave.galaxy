@@ -1,0 +1,3 @@
+if (@field>0) {
+    libA55E0401_gf_GuiGoalIO(@field,"LiveGoal"+k,true,false);
+}

@@ -45,3 +45,17 @@ for(let i=0;i<20;i++){
 }
 assert.equal(api.ums_goalOK,20);
 console.log('PASS 20 objective rewinds, missing or reused crystal goal, future goal removed, audience remapped');
+
+const shared=api.ObjectiveCreate("","Shared",0,false);
+api.ums_goalIO(shared,"borrowed",true,false);
+for(let cut=0;cut<100;cut++){
+    Object.assign(goals.get(shared),{Name:"Future",Description:"",State:2,Primary:true,
+        Priority:0,PlayerGroup:new Set([3]),visible:new Set([3])});
+    assert.equal(api.ums_goalIO(shared,"borrowed",false,false),shared);
+    assert.deepEqual(goals.get(shared),{Name:"",Description:"Shared",State:0,Primary:false,
+        Priority:3,PlayerGroup:new Set([2]),visible:new Set([2])});
+}
+assert.equal(api.ums_goalIO(shared,"future",false,false),shared);
+assert.equal(api.ums_goalIO(0,"borrowed",false,false),0);
+assert.equal(goals.size,2);
+console.log("PASS borrowed objective fields x100, no deletion or creation through aliases");
