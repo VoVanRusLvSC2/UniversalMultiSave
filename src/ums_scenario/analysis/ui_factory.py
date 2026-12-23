@@ -15,6 +15,9 @@ def image_builders(source):
     return json.loads(vm.get("umsImageBuilders")(_parser_input(source)))
 
 
+LITERAL = re.compile(r'(?:-?\d+(?:\.\d+)?|true|false|c_\w+|"(?:\\.|[^"\\])*")')
+
+
 def worker_images(runtime, other):
     """Match literal image creation paired with a direct worker-owned destroy."""
     masked = clean(runtime)
