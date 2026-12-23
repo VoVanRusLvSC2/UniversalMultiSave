@@ -12,7 +12,57 @@ from ums_scenario.parser.lexer import pairs, tokens
 from ums_scenario.templates import galaxy
 
 
+def verify_placed(script, report):
+    """Match original unit IDs and all filters to the exact emitted rebind body."""
+    required = Counter()
+    for row in report.splitlines():
+        if row.startswith("PlacedSubscription\t"):
+            _,target,uid,kind,center = row.split("\t")
+            required[target,uid,"TriggerAddEvent"+kind,center=="1"] += 1
+    if not required:
+        return 0
+    stream = list(tokens(script))
+    ends = pairs(stream)
+    names = [t.text for t in stream]
+    start, = [i+4 for i,name in enumerate(names) if name=="UMSR_Rebind"
+              and names[i-1:i+4]==["void","UMSR_Rebind","(",")","{"]]
+    finish = ends[start-1]
+    if sum(names[i:i+4]==["UMSR_Rebind","(",")",";"] for i in range(len(names)))!=1:
+        raise ValueError("Missing or repeated placed listener restore hook")
+    expected = Counter()
+    actual = Counter()
+    targets = {key[0] for key in required}
+    original = Counter()
+    site = None
+    for i, name in enumerate(names[:-5]):
+        if names[i:i+4]==["u","=","UMS_Placed","("] and start<=i<finish:
+            site = names[i+4]
+        if not name.startswith("TriggerAddEventUnit") or names[i+1]!="(" or names[i+2] not in targets:
+            continue
+        target=names[i+2]
+        stop=ends[i+1]
+        args=names[i+4:stop]
+        center=name=="TriggerAddEventUnitRange" and args[:2]==["null",","]
+        if start<=i<finish:
+            actual[target,site,name,center,tuple(args)]+=1
+            site=None
+            continue
+        prefix=["null",","] if center else ["UnitRefFromUnit","("]
+        if len(args)<6 or args[:2]!=prefix or args[2] not in ("UnitFromId","UMS_Placed"):
+            continue
+        uid=args[4]
+        key=target,uid,name,center
+        if key not in required:
+            continue
+        original[key]+=1
+        expected[(*key,tuple(prefix+["u"]+args[6:]))]+=1
+    if original!=required or expected!=actual:
+        raise ValueError("Placed listener source, restored ID or filters do not match")
+    return sum(actual.values())
+
+
 def verify(script, report):
+    verify_placed(script, report)
     claims = {}
     expected_events = Counter()
     marker = "Native variable lookup and live unit slot checked for "

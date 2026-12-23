@@ -598,3 +598,15 @@ failed baseline readback, missing bank keys and 100 repeated restores.
 The hidden editor compiled the library and all 434 generated bodies matched.
 Gameplay validation remains open, including inherited effects, player remaps,
 very large journals and interrupted writes.
+
+### Placed listener checks (R177)
+
+The preceding R172 baseline covers all twelve packed maps, 2,047 components
+compared after removal and 473 offline PASS lines. Its 2,131 partial bindings
+are retained in verification-047-r172-full.json. R176 passed 481 offline
+checks. R177 matched nine placed-unit listener sites in the Station archive.
+A separate checker compares source registrations against the generated
+rebind hook including center vs source, unit IDs and trailing filter tokens.
+The isolated replacement simulation runs 100 cycles including null targets.
+The remaining Station trigger uses an event-context unit in its registration
+and has no equivalent fixed-ID proof. This check does not verify game dispatch.

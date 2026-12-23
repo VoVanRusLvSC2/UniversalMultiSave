@@ -98,3 +98,20 @@ except ValueError as exc:
 else:
     raise AssertionError("Missing refresh binding was accepted")
 print("PASS placed event proof needs manifest, fixed filters, unique registrations and an emitted trigger binding")
+
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"tools"))
+from check_unit_events import verify_placed
+report="PlacedSubscription\tgt_watch\t55\tUnitRange\t1\nPlacedSubscription\tgt_watch\t42\tUnitDied\t0"
+packed=closed+replay(closed)+"void Restore(){ UMSR_Rebind(); }"
+assert verify_placed(packed,report)==2
+for edited in (packed.replace("UMS_Placed(55)", "UMS_Placed(42)"),
+               packed.replace("null,u, 2.5","null,u, 2.6"),
+               packed.replace(" UMSR_Rebind();",""),
+               packed.replace("UnitFromId(55)","UnitFromId(56)")):
+    try:
+        verify_placed(edited,report)
+    except ValueError:
+        continue
+    raise AssertionError("Corrupt placed subscription was accepted")
+print("PASS packed subscription comparison rejects target, filter, original ID and restore hook changes")
