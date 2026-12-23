@@ -490,3 +490,13 @@ The R155 Ice Baneling Escape 2 archive moved 40 trigger rows from Partial to Sup
 A failing simulation recorded a new two-second one-shot followed by an unintended 60-second periodic start. Scripted start and restart now disarm each registered alias and invalidate the expiry handler across its yield. The regression checks replacement before expiry and inside the observer yield. Existing repeated-save and normal rearm tests still pass. This does not establish support for all unobserved, unstarted or expired timer states.
 
 The first native build rejected an unqualified editor global. The corrected bridge references the library namespace and the build checks its tokens against the GUI symbol table. The corrected editor build compiled and matched 434 bodies without differences. A second generation with the namespace check produced identical Triggers, library Galaxy and SC2Lib files. The offline runner recorded 452 PASS lines. The namespace regression was also run individually. No R156 mission or multiplayer launch was performed.
+
+### R157 · Rewind before the first timer start
+
+A regression saved an unused timer, started it, loaded the earlier checkpoint and saved again. The second snapshot incorrectly recorded the future start. UMS now tracks an idle timer separately from a paused running timer. The regression covers 100 rewinds, resaving, reloading the active interval and a fresh start. Direct native timer calls in GUI actions, script and nested expressions share the tracked implementation. The editor compiled the library and all 434 bodies matched. The offline suite recorded 455 PASS lines.
+
+In the packed Zombie Fallen script all four observed global starts now use tracked calls. Probes vs Zealot 2 gained three tracked starts, eleven pause calls and two remaining-time reads. Removing UMS reproduced 67 and 467 original components respectively. The checks do not establish native timer window display for idle handles or behavior of closed libraries.
+
+### Windows packaging
+
+Run `python stage_release.py <new-directory>` from src after regenerating the library and test components. It packs the mod, the test map and five public labs, reads the archives back and checks each component. The library is included as XML. Build the wizard with build_setup.ps1 and pass the wizard and archive directories as WizardDir and PayloadDir to Inno Setup. The IsolatedSmokeTest define is for an isolated install/uninstall check only. Omit it for distribution.

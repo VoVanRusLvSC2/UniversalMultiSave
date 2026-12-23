@@ -1,4 +1,4 @@
-#define Version "0.46"
+#define Version "0.47"
 #ifndef WizardDir
 #define WizardDir "dist"
 #endif
@@ -8,7 +8,13 @@
 #endif
 
 [Setup]
+#ifdef IsolatedSmokeTest
+AppId=VoVanRusLvSC2.UniversalMultiSave.Smoke
+CreateUninstallRegKey=no
+UsePreviousAppDir=no
+#else
 AppId=VoVanRusLvSC2.UniversalMultiSave
+#endif
 AppName=Universal Multi Save
 AppVersion={#Version}
 AppPublisher=VoVanRusLvSC2
@@ -28,7 +34,7 @@ Compression=lzma2
 SolidCompression=yes
 SetupLogging=no
 ArchitecturesAllowed=x64compatible
-VersionInfoVersion=0.46.0.0
+VersionInfoVersion={#Version}.0.0
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked

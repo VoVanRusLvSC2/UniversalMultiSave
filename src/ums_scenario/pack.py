@@ -9,11 +9,17 @@ EXPECTED = "d2954c6b906551d4f8c947a55c49ebaf3e70f07b4c81fdbdaf729b59b246a576"
 
 def pack_map(root, work, stage_map, progress):
     """Keep the archive private until all component bytes round-trip."""
-    progress("Packing SC2Map")
+    return pack_components(root, work, stage_map, progress,
+                           ("mapinfo", "mapscript.galaxy", "componentlist.sc2components"))
+
+
+def pack_components(root, work, stage_map, progress, required):
+    """Use the same MPQ byte verification for release mods and maps."""
+    progress("Packing SC2Map" if "mapinfo" in required else "Packing SC2Mod")
     if not ADAPTER.is_file() or digest(ADAPTER) != EXPECTED:
         raise RuntimeError("Missing or damaged map packer. Reinstall UMS Setup.")
     files = index(root)
-    for name in ("mapinfo", "mapscript.galaxy", "componentlist.sc2components"):
+    for name in required:
         if name not in files:
             raise ValueError(f"Missing game component {name}")
     if len(files) > 50000:
