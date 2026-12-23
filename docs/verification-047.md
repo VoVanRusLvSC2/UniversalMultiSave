@@ -527,3 +527,30 @@ R161 checks constructor and registration order for serialized timers. For each n
 R163 at 05876cb routes all four NativeLib timer stop sites in the Unitazophobia archive. An offline regression first returned seven seconds instead of zero. It now restores the endpoint and resaves it identically for 100 cycles. For a consumed one-shot the adapter parks the physical clock and reports the logical endpoint until an explicit restart. Native timer windows and uninstrumented readers may still observe the physical handle. The tests do not establish native UI equivalence.
 
 The editor compiled 434 bodies with zero comparison differences. All 114 GUI adapter signatures matched the SDK. The offline suite recorded 461 PASS lines. The isolated Windows installer variant installed matching files and uninstalled. The packaged wizard prepared Station and reproduced its 69 original components on removal. R163 did not repeat the entire twelve-map matrix or run in the game client. Earlier gameplay observations are separate.
+
+## R164 and R165 — offline release checks
+
+The [R164 baseline](verification-047-r164-full.json) at 7b11f17 and the [R165 candidate](verification-047-r165-full.json) at 4753847 each built 12 maps. Removing UMS restored 2,047 source components byte for byte, including Triggers. The archive checks found 1,834 workers and 903 click bindings. Dialog callbacks increased from 279 to 296. Each additional child callback had one definition and one preparation call.
+
+Before the priority fix a saved zero restored as 33. The regression now checks normal and recovery snapshots, legacy absence and readback failure. The constructor regression runs 100 cycles with a simulated parent and child. Waits, foreign targets, nonconstant inputs and unrelated actions prevent projection across the binding.
+
+Of 15 new window and 23 child candidates, 8 window and 17 child bodies matched the packed script token sequence after accounting for UMS call wrappers. These came from Boss, Fallen, Unitazophobia and Probes vs Zealot. The remaining 7 windows and 6 children on Star Party did not emit those builders. Do not rely on recreating them after destruction.
+
+| Map | Partial rows | Restore callbacks for dialogs and children | Matched components on removal |
+|---|---:|---:|---:|
+| Boss | 298 | 2 | 391 |
+| Escape | 60 | 0 | 90 |
+| Fallen | 103 | 7 | 67 |
+| Fortress | 11 | 0 | 102 |
+| KSP | 73 | 0 | 152 |
+| Mercs | 92 | 0 | 161 |
+| Party | 415 | 0 | 132 |
+| Roleplay | 582 | 235 | 224 |
+| Station | 39 | 25 | 69 |
+| Unitazo | 238 | 8 | 118 |
+| World | 44 | 0 | 74 |
+| Zealot | 176 | 19 | 467 |
+
+The 204,052 call sites and 2,131 partial rows count different things. No Blocked, Unsupported or Unstable rows were recorded. There were 3 ExternalSkipped and 11 ExternalUnboundMember entries. The largest partial categories are controls (1,170), dialogs (400) and triggers (349). These findings cannot exclude runtime deferrals, unavailable objects or incomplete restoration.
+
+Editor generation compared 434 mod function bodies without differences. All 114 GUI adapters matched SDK signatures. The offline suite logged 463 PASS lines. The isolated Windows installer test checked four files and uninstalled. The EXE and source builds matched across Station (95 components), KSP (165) and Party (189). This candidate has no new game-client or Battle.net run. Earlier observations about Station escort units and Zombie World remain open.
