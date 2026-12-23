@@ -25,19 +25,40 @@ function umsDialogBuilders(source, withChildren=false) {
     const reads=new Set(["Color","ColorWithAlpha","StringExternal","StringToText","IntToText",
         "PlayerGroupAll","PlayerGroupActive","PlayerGroupSingle","PlayerGroupCount","DialogGetWidth","DialogGetHeight"]);
     const recipes=new Map(), seen=new Set(), ambiguous=new Set();
-    const children=new Map(), writes=new Map();
+    const children=new Map(), writes=new Map(), closures=new Map(), bindings=new Set();
+    const refs=new Map();
+    let destructive=false;
     let genericEvents=true;
+    const lastReads=new Set();
     function inspect(n) {
+        const name=call(n);
+        if (name==="EventDialogControl" && !["==","!="].includes(binary(n.parent))) destructive=true;
+        if (name==="DialogLastCreated" || name==="DialogControlLastCreated") {
+            if (!(n.parent.arguments?.[0]===n && (controls.has(call(n.parent)) || windows.has(call(n.parent))))) {
+                lastReads.add(n.parent);
+            }
+        }
+        if (tag(n)==="Identifier" && scalar.has(text(n))) {
+            const key=text(n);
+            if (!refs.has(key)) refs.set(key,[]);
+            refs.get(key).push(n);
+        }
+        if (["DialogDestroy","DialogControlDestroy","DialogDestroyAll","DialogControlDestroyAll"].includes(call(n))) destructive=true;
         if (call(n)==="TriggerAddEventDialogControl" && text(n.arguments[2])!=="c_invalidDialogControlId") genericEvents=false;
         if (["=","-=","+=","*=","/=","%=","&=","|=","^="].includes(binary(n)) && tag(n.left)==="Identifier") {
             const id=text(n.left);
             if (scalar.has(id) && !["c_invalidDialogControlId","c_invalidDialogId","0"].includes(text(n.right)))
                 writes.set(id,(writes.get(id)||0)+1);
         }
-        sdk_utils.forEachChild(n,inspect);
     }
-    if (withChildren) for (const fn of functions) if (text(fn.body).includes("TriggerAddEventDialogControl") ||
-        text(fn.body).includes("=")) inspect(fn.body);
+    if (withChildren) {
+        const nodes=[file];
+        while (nodes.length) {
+            const n=nodes.pop();
+            inspect(n);
+            sdk_utils.forEachChild(n,c=>{ nodes.push(c); });
+        }
+    }
     function visit(fn) {
         const original=fn.body.statements, locals=new Set(fn.parameters.map(p=>text(p.name)));
         for (const n of original) if (tag(n)==="VariableDeclaration") locals.add(text(n.name));
@@ -249,6 +270,9 @@ function umsDialogBuilders(source, withChildren=false) {
                 // clone scalar, single-writer constructors whose arguments
                 // are independent of the original handler's stack.
                 if (withChildren && genericEvents && scalar.has(key) && writes.get(key)===1) {
+                    const members=[];
+                    let closed=!destructive && !aliases.size;
+                    bindings.add(bind);
                     const stable=x=>{
                         if (tag(x)==="Identifier") return !locals.has(text(x)) && text(x).startsWith("c_");
                         if (tag(x)==="CallExpression") return reads.has(call(x)) && available(call(x)) && x.arguments.every(stable);
@@ -260,16 +284,38 @@ function umsDialogBuilders(source, withChildren=false) {
                     for (let j=i+1;j<stop;j++) {
                         const x=expr(block[j]), assigned=binary(x)==="=";
                         const ctor=assigned ? x.right : x;
+                        if (tag(block[j])==="ForStatement") closed=false;
                         if (!create.has(call(ctor)) || !available(call(ctor))) continue;
+                        const previouslyClosed=closed;
+                        closed=false;
                         const bind=assigned ? x : expr(block[j+1]);
                         if (binary(bind)!=="=" || (!assigned && (j+1>=stop || !last(bind.right,"DialogControlLastCreated")))) continue;
                         const id=text(bind.left);
                         if (locals.has(id) || !scalar.has(id) || writes.get(id)!==1) continue;
                         if (text(ctor.arguments[0])!==key && !last(ctor.arguments[0],"DialogLastCreated")) continue;
                         if (!ctor.arguments.slice(1).every(stable)) continue;
+                        if (text(ctor.arguments[0])===key && !members.includes(id)) {
+                            bindings.add(bind);
+                            bindings.add(ctor);
+                            members.push(id);
+                            closed=previouslyClosed;
+                        }
                         const args=[key,...ctor.arguments.slice(1).map(text)].join(", ");
                         const invoke=call(ctor)+"("+args+");";
                         children.set(id,[key,assigned ? id+"="+invoke : invoke+" "+id+"=DialogControlLastCreated();"]);
+                    }
+                    if (closed && members.length) {
+                        // Reject a second LastCreated binding, including one hidden
+                        // behind a call that ended the UI-only projection.
+                        for (const use of lastReads) {
+                            if (use.pos<block[i].pos || use.end>fn.body.end || bindings.has(use)) continue;
+                            const nextOwner=block.slice(stop).find(stmt=>{
+                                const a=expr(stmt);
+                                return call(a)==="DialogCreate" || call(a?.right)==="DialogCreate";
+                            });
+                            if (!nextOwner || use.pos<nextOwner.pos) { closed=false; break; }
+                        }
+                        if (closed) closures.set(key,members);
                     }
                 }
                 recipes.set(key,"\n    "+prefix.concat(body.trim()).join("\n    "));
@@ -284,7 +330,46 @@ function umsDialogBuilders(source, withChildren=false) {
     const dialogs=Object.fromEntries(recipes);
     if (!withChildren) return JSON.stringify(dialogs);
     for (const [id,[key]] of children) if (!recipes.has(key)) children.delete(id);
-    return JSON.stringify({dialogs,children:Object.fromEntries(children)});
+    // Only retire a whole tree when every scalar reference is accounted for.
+    // Unknown consumers, helper aliases and later resets must stay live.
+    const init=file.statements.filter(n=>tag(n)==="FunctionDeclaration" && n.body && text(n.name)==="InitGlobals");
+    const startup=file.statements.filter(n=>tag(n)==="FunctionDeclaration" && n.body && text(n.name)==="InitMap");
+    const initCalls=[];
+    if (closures.size) {
+        const scan=[file];
+        while (scan.length) {
+            const n=scan.pop();
+            if (tag(n)==="Identifier" && text(n)==="InitGlobals" && tag(n.parent)!=="FunctionDeclaration") initCalls.push(n);
+            sdk_utils.forEachChild(n,c=>{scan.push(c);});
+        }
+    }
+    const initOnce=init.length===1 && startup.length===1 && initCalls.length===1 &&
+        call(initCalls[0].parent)==="InitGlobals" && initCalls[0].parent.parent?.parent===startup[0].body;
+    function privateUse(node,isChild) {
+        const p=node.parent;
+        if (tag(p)==="VariableDeclaration") return p.parent===file && p.name===node && !p.initializer && text(p.type)==="int";
+        if (binary(p)==="=" && p.left===node) {
+            if (bindings.has(p)) return true;
+            const sentinel=isChild?"c_invalidDialogControlId":"c_invalidDialogId";
+            if (!initOnce || ![sentinel,"0"].includes(text(p.right))) return false;
+            let block=p;
+            while (block && tag(block)!=="FunctionDeclaration") block=block.parent;
+            return block===init[0];
+        }
+        if (call(p) && p.arguments[0]===node && !shadow.has(call(p))) {
+            return (isChild ? controls : windows).has(call(p)) || (!isChild && bindings.has(p));
+        }
+        if (["==","!="].includes(binary(p))) {
+            const other=p.left===node?p.right:p.left;
+            return text(other)==="0" || (isChild && call(other)==="EventDialogControl" && !shadow.has(call(other)));
+        }
+        return false;
+    }
+    for (const [key,members] of closures) {
+        if (!recipes.has(key) || !refs.get(key)?.every(n=>privateUse(n,false)) ||
+            members.some(id=>children.get(id)?.[0]!==key || !refs.get(id)?.every(n=>privateUse(n,true)))) closures.delete(key);
+    }
+    return JSON.stringify({dialogs,children:Object.fromEntries(children),privateDialogs:Object.fromEntries(closures)});
 }
 
 // Only native constructors with immutable arguments may run again in the

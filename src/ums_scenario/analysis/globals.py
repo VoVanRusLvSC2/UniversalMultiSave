@@ -101,6 +101,7 @@ class ScriptState:
     timed_effects: set = field(default_factory=set)
     hints: dict = field(default_factory=dict)
     roots: set = field(default_factory=set)
+    include_names: set = field(default_factory=set)
     handles: set = field(default_factory=set)
     warnings: list = field(default_factory=list)
     scripts: set = field(default_factory=set)
@@ -153,6 +154,9 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
     sources = [exported, *files.values()]
     from .identities import identities
     result = ScriptState(aliases=aliases_for(sources), identities=identities(sources,folder))
+    if "DialogCreate" in exported:
+        for other in files.values():
+            result.include_names.update(t.text for t in tokens(other) if t.text.isidentifier())
     if folder is not None:
         from ..compiler.regions import placed_regions, placed_points, placed_region_names
         result.region_ids=placed_regions(folder)

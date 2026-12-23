@@ -75,7 +75,9 @@ function StringToText(x){return x;}
 function DialogControlLastCreated(){return id;}
 function libNtve_gf_CreateDialogItemButton(p){created++; parent=p; id++;}
 function DialogControlGetDialog(c){if(c<=0)throw Error('invalid id');return parent;}
-function DialogControlDestroy(c){deleted++;}
+let registered=0;
+function UMS_RegisterControl(key,c){if(key!=="C")throw Error("wrong key");registered=c;}
+function DialogControlDestroy(c){if(registered===c)throw Error("stale live id");deleted++;}
 function DataTableSetString(_,key,value){error=value;}
 function UMSX_Control(key,c,save){if(save)saved=enabled;else {enabled=saved;restored++;}}
 """ + lines[0].replace("void ", "function ") +
@@ -84,8 +86,8 @@ assert vm.eval("load(); deleted===0 && created===0")
 assert vm.eval("enabled=true;save(); enabled=false;load(); enabled && created===0")
 assert vm.eval("gv_item=0;load(); gv_item===5 && created===1 && enabled")
 assert vm.eval("for(let i=0;i<100;i++){load();} created===1 && deleted===0")
-assert vm.eval("gv_item=0;save();gv_item=6;load();deleted===1 && gv_item===0")
-assert vm.eval("gv_item=7;parent=8;load();gv_item===7 && deleted===1")
+assert vm.eval("gv_item=0;save();registered=gv_item=6;load();deleted===1 && gv_item===0 && registered===0")
+assert vm.eval("registered=gv_item=7;parent=8;load();gv_item===7 && deleted===1 && registered===7")
 assert vm.eval("save();let prior=restored;load(); error.includes('parent mismatch') && prior===restored")
 print("PASS generated child bank roundtrip x100 with absent, recreated, foreign and legacy handles")
 

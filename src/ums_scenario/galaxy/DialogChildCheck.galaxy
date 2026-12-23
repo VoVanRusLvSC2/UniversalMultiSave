@@ -1,0 +1,4 @@
+if (@child>0 && DialogControlGetDialog(@child)!=@owner) {
+        DataTableSetString(true,"UMS.VerifyError","Control parent mismatch @id");
+        return;
+    }

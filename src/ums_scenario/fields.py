@@ -102,7 +102,7 @@ def generate(
     from .frontend.recovery_ast import private_countdowns
     direct_windows = private_countdowns(source) if expanded else {}
     private_timers = {args[0] for args in direct_windows.values()}
-    builders, children = dialog_projection(source) if expanded else ({}, {})
+    builders, children, private = dialog_families(source) if expanded else ({}, {}, {})
     if expanded:
         for path, recipe in image_builders(source).items():
             if path in builders:
@@ -544,6 +544,8 @@ def generate(
                     and name not in image_recipes}
         controls_to_bind = {path for path, kind, loops in rows if kind=="Control" and not loops}
         children = {name: pair for name, pair in children.items() if name in controls_to_bind}
+        from .compiler.dialogs import retirement
+        private = retirement(lines, report, private, children, scripts.include_names)
         for child, (parent, create) in children.items():
             ident = binding_key(child, "Control")
             lines.append(f"void UMSX_Child{ident}() {{ {create} }}")
@@ -766,7 +768,7 @@ def generate(
                             f'else {{ {stmt} }} }} '
                             f'else if (UMS_LoadInt(k+"Child")==1) {{ '
                             f'if ({v}>0 && {parent}>0 && DialogControlGetDialog({v})=={parent}) {{ '
-                            f'DialogControlDestroy({v}); {v}=c_invalidDialogControlId; }} }} '
+                            f'UMS_RegisterControl(k,0); DialogControlDestroy({v}); {v}=c_invalidDialogControlId; }} }} '
                             f'else {{ {stmt} }}'
                         )
                     if path in image_recipes:
@@ -800,6 +802,8 @@ def generate(
                 elif t == "Dialog" and path in builders:
                     index = "i0" if "[i0]" in path else ""
                     stmt = f'if (UMS_LoadBool(k+"Live") && {v}<=0) {{ UMSX_UI{key}({index}); }}'
+                    if path in private:
+                        stmt += f' else if (!UMS_LoadBool(k+"Live") && UMS_LoadInt(k+"Life")==1 && {v}>0) {{ UMSX_Retire{key}(); }}'
                 elif t == "TimerWindow" and windows.get(shape(path)):
                     stmt = (f'if (UMS_LoadBool(k+"Live") && {v}>0 && UMS_LoadInt(k+"WindowBorder")==0 '
                             f'&& UMSX_WindowBorder({v})!=0) {{ TimerWindowDestroy({v}); {v}=0; }} '
@@ -820,6 +824,8 @@ def generate(
                     stmt = f'UMS_SaveBool(k+"Live",{v}>0); ' + stmt
             elif expanded and save and t == "Dialog":
                 stmt = f'UMS_SaveBool(k+"Live",{v}>0);'
+                if path in private:
+                    stmt += f' if ({v}<=0) {{ UMS_SaveInt(k+"Life",1); }} else {{ UMS_SaveInt(k+"Life",2); }}'
             elif t in UI:
                 stmt = f"if ({v}>0) {{ UMS_Register{t}(k,{v}); }}"
             elif path in fixed_triggers and action in ("Save","Restore"):
@@ -1102,12 +1108,16 @@ def dialog_templates(code):
 
 
 def dialog_projection(code):
+    return dialog_families(code)[:2]
+
+
+def dialog_families(code):
     """Project only owned UI operations from Recovery statement trees."""
     if "DialogCreate" not in code:
-        return {}, {}
+        return {}, {}, {}
     import json
     from .frontend.recovery_ast import _parser_input, _worker_parser
 
     vm, _ = _worker_parser()
     projection = json.loads(vm.get("umsDialogBuilders")(_parser_input(code), True))
-    return projection.get("dialogs", {}), projection.get("children", {})
+    return projection.get("dialogs", {}), projection.get("children", {}), projection.get("privateDialogs", {})

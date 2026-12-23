@@ -1,0 +1,4 @@
+if (@child>0) {
+        UMS_RegisterControl("@id",0);
+        @child=c_invalidDialogControlId;
+    }
