@@ -18,7 +18,7 @@ def array_indices(shape):
     ]
 
 
-def wait_locals(pre, actions, reset=None, models=(), timers=(), sounds=(), private_group=None, borrowed=()):
+def wait_locals(pre, actions, reset=None, models=(), timers=(), sounds=(), private_group=None, borrowed=(), scalars=None):
     """Capture only values that can cross a wait, including loop indices."""
     variables = []
     live = None
@@ -57,6 +57,8 @@ def wait_locals(pre, actions, reset=None, models=(), timers=(), sounds=(), priva
             raise ValueError("custom local declaration")
         kind, size, name = match.groups()
         constants.append(line)
+        if scalars is not None and not size and kind in ("int", "fixed"):
+            scalars.append((kind, name))
         if (name == private_group or name in borrowed) and not size:
             continue
         test = r"\b" + name + r"\b"
@@ -92,7 +94,7 @@ def wait_locals(pre, actions, reset=None, models=(), timers=(), sounds=(), priva
     return constants, variables
 
 
-def shared_slots(fields, counts, actions, sleep_lines, count):
+def shared_slots(fields, counts, actions, sleep_lines, count, required=None):
     """Reuse frame cells only when suspension-point live ranges are disjoint.
 
     All accesses are typed. Restoring a shared slot into a dead local is safe
@@ -110,7 +112,9 @@ def shared_slots(fields, counts, actions, sleep_lines, count):
         return fields, counts, {}
     if not set(sleep_lines.values()).issubset(by_line):
         return fields, counts, {}
-    by_pc={pc:by_line[line] for pc,line in sleep_lines.items()}
+    # A constructor may read a local only on the restored side of a yield.
+    # Include that read before assigning overlapping frame storage.
+    by_pc={pc:set(by_line[line]).union((required or {}).get(pc, ())) for pc,line in sleep_lines.items()}
     active={}
     output=[]
     sizes={}

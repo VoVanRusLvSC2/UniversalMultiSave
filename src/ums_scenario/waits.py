@@ -427,8 +427,9 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=()):
     reset = []
     from .frontend.recovery_ast import dialog_group
     group = dialog_group(declarations, actions) if count == 3 else None
+    scalars = []
     locals_, data = wait_locals(declarations, initial + "\n" + actions, reset, models, timers, sounds,
-                                group["owner"] if group else None, {a["name"] for a in borrowed})
+                                group["owner"] if group else None, {a["name"] for a in borrowed}, scalars)
     for j, var in enumerate(sorted(rectangles)):
         if ("region",var) not in data:
             continue
@@ -490,6 +491,13 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=()):
         # A killed event source used only before parking is not a live reference.
         if kind != "unit" or var in live_events:
             data.append((kind, var))
+    # A constructor may be the last lexical use of a local before Wait.
+    from .compiler.pending_ui import pending_ui
+    handoffs = pending_ui(tree, code, declarations, scalars) if "LastCreated" in actions and "Dialog" in actions else {}
+    required = {pc: info[2] for pc, info in handoffs.items()}
+    for field in scalars:
+        if field not in data and any(field[1] in names for names in required.values()):
+            data.append(field)
     counts = {}
     fields = []
     # A direct copy of EventPlayer is a slot, even when declared as an integer.
@@ -523,7 +531,7 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=()):
             kind = "control"
         counts[kind] = counts.get(kind, 0) + 1
         fields.append((var, "uwData" + kind + str(counts[kind])))
-    fields, counts, active_slots = shared_slots(fields, counts, actions, sleep_lines, count)
+    fields, counts, active_slots = shared_slots(fields, counts, actions, sleep_lines, count, required)
     lines = [
         f"// Resume {name} without replaying prior actions.",
         f"bool UMSW_Run{owner}() {{",
@@ -532,6 +540,8 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=()):
         "    fixed uwDelay;",
     ]
 
+    if handoffs:
+        lines.extend(["    int uwHandoffNew;", "    bool uwHandoffResume=false;"])
     movies = list(special_sites(tree, {"film"}))
     joins = list(special_sites(tree, {"join"}))
     barriers = list(special_sites(tree, {"barrier"}))
@@ -640,7 +650,7 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=()):
     stores = FrameStores(owner,counts,count)
     lines = stores.helpers + lines
     lines += (
-        ["    }"] + render_waits(tree, owner, name, active_slots or fields, live_units=live_units, stores=stores) + ["    return true;", "}"]
+        ["    }"] + render_waits(tree, owner, name, active_slots or fields, live_units=live_units, stores=stores, handoffs=handoffs) + ["    return true;", "}"]
     )
     from .frontend.recovery_ast import verify_worker
     worker = "\n".join(lines)

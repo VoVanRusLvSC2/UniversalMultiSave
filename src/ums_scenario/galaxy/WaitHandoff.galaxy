@@ -1,0 +1,15 @@
+// Engine IDs are only valid for the interrupted world. The resumed worker
+// reconstructs the native object at its saved PC, before LastCreated is read.
+int[@slots] uwHandoff;
+bool[@slots] uwHandoffChild;
+void UMSW_DiscardUnbound() {
+    int i=1;
+    while (i<=@capacity) {
+        if (uwHandoff[i]>0) {
+            if (uwHandoffChild[i]) { DialogControlDestroy(uwHandoff[i]); }
+            else { DialogDestroy(uwHandoff[i]); }
+            uwHandoff[i]=0;
+        }
+        i+=1;
+    }
+}

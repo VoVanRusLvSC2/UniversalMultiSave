@@ -173,7 +173,7 @@ def guard_header(head, children):
     )
 
 
-def render_waits(nodes, owner, trigger, fields, indent="    ", live_units=None, loop=False, stores=None):
+def render_waits(nodes, owner, trigger, fields, indent="    ", live_units=None, loop=False, stores=None, handoffs=None):
     """Skip completed statements until the saved wait, then continue normally."""
     result = []
     pending = []
@@ -205,7 +205,10 @@ def render_waits(nodes, owner, trigger, fields, indent="    ", live_units=None, 
         if isinstance(head, int):
             barrier = isinstance(body, tuple) and body[0] == "barrier"
             ai = isinstance(body, tuple) and body[0] == "ai"
-            if barrier:
+            handoff = handoffs.get(head) if handoffs else None
+            if handoff:
+                emit(f"if (uwPc=={head}) {{ uwHandoffNew={handoff[1]}; uwHandoffResume=true; uwPc=0; }}")
+            elif barrier:
                 emit(f"if (uwPc=={head}) {{")
                 emit("    uwGeneration=uwEpoch;")
                 emit("    " + body[2])
@@ -236,6 +239,9 @@ def render_waits(nodes, owner, trigger, fields, indent="    ", live_units=None, 
                 emit(f"    uwMovieId={expr};")
             emit(f"    uwSlot=UMSW_Park({owner},{head},uwDelay,{trigger});")
             emit("    if (uwSlot>0) {")
+            if handoff:
+                emit("        uwHandoff[uwSlot]=uwHandoffNew;")
+                emit("        uwHandoffChild[uwSlot]="+str(handoff[0]).lower()+";")
             if loop:
                 emit(f"        uwLoop[uwSlot]=IntLoopCurrent(); // cursor {head}")
             if ai:
@@ -284,6 +290,8 @@ def render_waits(nodes, owner, trigger, fields, indent="    ", live_units=None, 
                 emit("    if (!UMSW_EndBlock(uwSlot,uwGeneration)) { return true; }")
             else:
                 emit("    if (!UMSW_Sleep(uwSlot,uwDelay)) { return true; }")
+                if handoff:
+                    emit("    if (uwSlot>0) { uwHandoff[uwSlot]=0; }")
             emit("}")
             continue
         chain = [node]
@@ -305,7 +313,7 @@ def render_waits(nodes, owner, trigger, fields, indent="    ", live_units=None, 
                 inside = True
             emit("    " + guard_header(label, children) + " {")
             result.extend(
-                render_waits(children, owner, trigger, fields, indent + "        ", live_units, inside, stores)
+                render_waits(children, owner, trigger, fields, indent + "        ", live_units, inside, stores, handoffs)
             )
             emit("    }")
         emit("}")

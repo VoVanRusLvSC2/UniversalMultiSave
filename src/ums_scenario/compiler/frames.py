@@ -238,6 +238,10 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
             ]
     lines.append("}")
     io = galaxy("WaitIO")
+    if any("int uwHandoffNew;" in worker for _,worker,_,_ in workers.values()):
+        lines.insert(0, galaxy("WaitHandoff"))
+        lines = [line.replace("uwSerial[i]+=1;", "uwSerial[i]+=1; uwHandoff[i]=0;") for line in lines]
+        io = io.replace("    uwEpoch+=1;", "    UMSW_DiscardUnbound();\n    uwEpoch+=1;")
     parents = [owner for owner, (_,worker,_,_) in workers.items()
                if "// Restore literal panel owner" in worker]
     if parents:

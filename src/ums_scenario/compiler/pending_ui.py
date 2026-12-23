@@ -1,0 +1,66 @@
+"""Find native creation handoffs on either side of one direct zero-tick wait."""
+import json
+from functools import lru_cache
+
+from ..frontend.recovery_ast import _constant_events, _parser_input, _worker_parser, index
+
+
+@lru_cache(maxsize=1)
+def _eligible(code):
+    tree = index(code)
+    if tree["errors"] or any(fn in {"DialogCreate", "DialogControlCreate", "DialogLastCreated",
+                                    "DialogControlLastCreated", "Wait", "StringExternal", "StringToText",
+                                    "Color", "ColorWithAlpha", "libNtve_gf_CreateDialogItemButton",
+                                    "libNtve_gf_CreateDialogItemLabel"} for _, _, fn in tree["functions"]):
+        return set(), set()
+    globals_ = {n for n, kind, dims, _ in tree["state"]["globals"] if kind == "int" and not dims}
+    if any(fn in {"DialogDestroy", "DialogControlDestroy", "DialogControlDestroyAll", "DialogDestroyAll"}
+           for _, _, _, fn, _ in tree["calls"]):
+        return set(), set()
+    constants = {n for n, kind in json.loads(_constant_events())["constants"].items() if kind == "int"}
+    constants.difference_update(n for n, *_ in tree["state"]["globals"])
+    return globals_, constants
+
+
+def pending_ui(tree, code, declarations, data):
+    """Mark only adjacent statements in the same basic block."""
+    if not code or "uwHandoff" in code:
+        return {}
+    numeric = {name for kind, name in data if kind in {"int","fixed"}}
+    found = {}
+    blocks = [tree]
+    while blocks:
+        nodes = blocks.pop()
+        for i, node in enumerate(nodes):
+            if isinstance(node, str):
+                continue
+            pc, delay = node
+            if not isinstance(pc, int):
+                blocks.append(delay)
+                continue
+            if not i or i+1 == len(nodes) or delay not in ("0", "0.0"):
+                continue
+            first, last = nodes[i-1], nodes[i+1]
+            if not isinstance(first, str) or not isinstance(last, str) or "Dialog" not in first or "LastCreated" not in last:
+                continue
+            vm, _ = _worker_parser()
+            result = vm.get("umsPendingUI")(_parser_input("void Pending(){\n"+first+"\n"+last+"\n}"))
+            if not result:
+                continue
+            child, target, parent, ctor, constants = json.loads(result)
+            fields, immutable = _eligible(code)
+            names = {target, parent} if child else {target}
+            captured = set(constants).intersection(numeric)
+            static = set(constants).difference(captured)
+            if not names.issubset(fields) or not immutable.issuperset(static):
+                continue
+            if any(n in declarations for n in names.union(static)):
+                continue
+            nodes[i-1] = "uwHandoffNew="+ctor+";"
+            # Uninterrupted execution keeps the author's original getter.
+            # Resumed execution uses the native return value, never a global
+            # LastCreated left by another handler or a failed constructor.
+            nodes[i+1] = (f"if (uwHandoffResume) {{ {target}=uwHandoffNew; uwHandoffResume=false; }} "
+                          f"else {{ {last} }}")
+            found[pc] = (child,ctor,captured)
+    return found

@@ -286,3 +286,51 @@ function umsDialogBuilders(source, withChildren=false) {
     for (const [id,[key]] of children) if (!recipes.has(key)) children.delete(id);
     return JSON.stringify({dialogs,children:Object.fromEntries(children)});
 }
+
+// Only native constructors with immutable arguments may run again in the
+// gap before LastCreated is assigned. Arbitrary helpers and expressions
+// have no such guarantee, even if they return the same Galaxy type.
+function umsPendingUI(text) {
+    const file=umsAnalysisFile("pending.galaxy",text);
+    if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return null;
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const spell=n=>n ? text.slice(n.pos,n.end).trim() : "";
+    const stmts=file.statements[0]?.body?.statements;
+    if (!stmts || stmts.length!==2 || !stmts.every(n=>tag(n)==="ExpressionStatement")) return null;
+    const ctor=stmts[0].expression, bind=stmts[1].expression;
+    if (tag(ctor)!=="CallExpression" || tag(bind)!=="BinaryExpression" ||
+        spell(bind.operatorToken)!=="=" || tag(bind.left)!=="Identifier" ||
+        tag(bind.right)!=="CallExpression" || bind.right.arguments.length) return null;
+    const fn=spell(ctor.expression);
+    const button=fn==="libNtve_gf_CreateDialogItemButton", label=fn==="libNtve_gf_CreateDialogItemLabel";
+    const child=fn==="DialogControlCreate" || button || label;
+    if (!child && fn!=="DialogCreate") return null;
+    if (spell(bind.right.expression)!==(child?"DialogControlLastCreated":"DialogLastCreated")) return null;
+    const args=ctor.arguments;
+    const constants=[];
+    function literal(n) {
+        if (tag(n)==="ParenthesizedExpression") return literal(n.expression);
+        if (tag(n)==="PrefixUnaryExpression") return spell(n.operator)==="-" && literal(n.operand);
+        if (tag(n)==="Identifier") { constants.push(spell(n)); return true; }
+        return tag(n)==="NumericLiteral";
+    }
+    function textArgument(n) {
+        return tag(n)==="CallExpression" && ["StringExternal","StringToText"].includes(spell(n.expression))
+            && n.arguments.length===1 && tag(n.arguments[0])==="StringLiteral";
+    }
+    function colorArgument(n) {
+        if (tag(n)!=="CallExpression") return false;
+        const name=spell(n.expression);
+        return (name==="Color" && n.arguments.length===3 || name==="ColorWithAlpha" && n.arguments.length===4)
+            && n.arguments.every(literal);
+    }
+    if (child) {
+        if (tag(args[0])!=="Identifier" || spell(args[0])===spell(bind.left)) return null;
+        if (button || label) {
+            if (args.length!==(button?9:10) || !args.slice(1,6).every(literal) || !textArgument(args[6])) return null;
+            if (button && (!textArgument(args[7]) || tag(args[8])!=="StringLiteral")) return null;
+            if (label && (!colorArgument(args[7]) || !["false","true"].includes(spell(args[8])) || !literal(args[9]))) return null;
+        } else if (args.length!==2 || !literal(args[1])) return null;
+    } else if (args.length!==6 || !args.slice(0,5).every(literal) || !["true","false"].includes(spell(args[5]))) return null;
+    return JSON.stringify([child,spell(bind.left),child?spell(args[0]):"",spell(ctor),constants]);
+}
