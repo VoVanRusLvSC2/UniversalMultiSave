@@ -8,7 +8,7 @@ const check=bank.slice(start,bank.indexOf('\n}',start)+2)
  .replace(/^bool ums_valid\(bool verifyChecksum\)/,'function ums_valid(verifyChecksum)')
  .replace(/^    (int|string) /gm,'    let ');
 const record={format:'12',IXTCount:'0',version:'1',users:'1',map:'Intro',count:'0',emptyWorld:'1',Check:'42'};
-const env={ums_src:record,ums_sec:'work',ums_map:'Intro',ums_version:1,c_maxPlayers:16,
+const env={ums_bound:0,ums_src:record,ums_sec:'work',ums_map:'Intro',ums_version:1,c_maxPlayers:16,
  ums_num:String,ums_saving:true,ums_error:'',ums_get:k=>record[k]??'',ums_int:k=>Number(record[k])|0,
  UMSX_TotalKeyCount:()=>Object.keys(record).length,UMSX_BankKeyExists:(b,s,k)=>k in b,ums_sum:()=>42};
 vm.runInNewContext(check,env);
@@ -42,3 +42,31 @@ record.count='0';
 record.Check='43';
 assert.equal(env.ums_valid(true),false);
 console.log('PASS cinematic-only checkpoint, malformed and absent count, checksum mismatch');
+
+record.Check="42";
+record.count="2";
+record.placed91="2";
+const base="Marine 1 32 64 0 0 0 40 0 0 0 0 0 0 0 -1 40 0 0 0 0";
+const item="Item 0 32 64 0 0 1 40 0 0 0 0 0 0 0 -1 0 3 40 0 0 0 0";
+let row=item;
+Object.assign(env,{ums_bound:1,ums_ids:[91],ums_record:k=>k==="1"?base:row,
+ StringWord:(s,i)=>s.split(" ")[i-1]??"",ums_i:(s,i)=>parseInt(s.split(" ")[i-1],10)||0,
+ c_gameCatalogUnit:1,CatalogEntryIsValid:()=>true,ums_number:Number,
+ ums_unitField:(key,i)=>i===1?"123":"0"});
+assert(env.ums_valid(true));
+for(const bad of ["junk","-1","3","2junk",""]){
+ record.placed91=bad;
+ assert(!env.ums_valid(true));
+}
+delete record.placed91;
+assert(env.ums_valid(true));
+record.placed91="0";
+assert(env.ums_valid(true));
+for(const field of [2,6,7,17,18]){
+ const parts=item.split(" ");parts[field-1]="bad";
+ row=parts.join(" ");
+ assert(!env.ums_valid(false));
+}
+row=item.split(" ").slice(0,20).join(" ");
+assert(!env.ums_valid(true));
+console.log("PASS reject invalid placed references, neutral owner coercion, malformed parents and truncated slots");

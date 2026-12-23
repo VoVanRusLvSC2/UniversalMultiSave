@@ -15018,6 +15018,10 @@ bool libA55E0401_gf_GuiValid (bool lp_verifyChecksum) {
     int lv_behaviors;
     string lv_orders;
     int lv_permissions;
+    int lv_placed;
+    int lv_slot;
+    int lv_cargo;
+    int lv_bag;
     int lv_bits;
 
     // Automatic Variable Declarations
@@ -15028,6 +15032,7 @@ bool libA55E0401_gf_GuiValid (bool lp_verifyChecksum) {
     lv_n = libA55E0401_gf_GuiInt("count");
     lv_shots = libA55E0401_gf_GuiInt("flights");
     lv_permissions = libA55E0401_gf_GuiInt("IXTCount");
+    lv_placed = 0;
     if (((((((libA55E0401_gf_GuiGet("format") != "12") || (libA55E0401_gf_GuiGet("map") != libA55E0401_gv_ums_map)) || (libA55E0401_gf_GuiInt("version") != libA55E0401_gv_ums_version)) || (libA55E0401_gf_GuiInt("users") < 1)) || (libA55E0401_gf_GuiInt("users") >= c_maxPlayers)) == true)) {
         if ((libA55E0401_gv_ums_saving == true)) {
             libA55E0401_gv_ums_error = "Invalid metadata";
@@ -15089,6 +15094,26 @@ bool libA55E0401_gf_GuiValid (bool lp_verifyChecksum) {
         }
 
     }
+    while ((lv_placed < libA55E0401_gv_ums_bound)) {
+        lv_s = ("placed" + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_ids[lv_placed]));
+        if ((UMSX_BankKeyExists(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec, lv_s) == true)) {
+            lv_slot = libA55E0401_gf_GuiInt(lv_s);
+            if (((((lv_slot < 0) || (lv_slot > lv_n)) || (libA55E0401_gf_GuiGet(lv_s) != libA55E0401_gf_GuiNum(lv_slot))) == true)) {
+                if ((libA55E0401_gv_ums_saving == true)) {
+                    libA55E0401_gv_ums_error = ("Invalid placed reference " + lv_s);
+                }
+
+                return false;
+            }
+
+        }
+
+        lv_placed = (lv_placed + 1);
+        if ((UMSOpRemainder(lv_placed, 256) == 0)) {
+            Wait(0.0625, c_timeReal);
+        }
+
+    }
     while ((lv_shots > 0)) {
         lv_s = libA55E0401_gf_GuiGet(("shot" + libA55E0401_gf_GuiNum(lv_shots)));
         if (((((((StringWord(lv_s, 10) == "") || (libA55E0401_gf_GuiI(lv_s, 2) < 0)) || (libA55E0401_gf_GuiI(lv_s, 2) >= c_maxPlayers)) || (libA55E0401_gf_GuiI(lv_s, 3) < 0)) || (libA55E0401_gf_GuiI(lv_s, 3) > lv_n)) == true)) {
@@ -15107,7 +15132,7 @@ bool libA55E0401_gf_GuiValid (bool lp_verifyChecksum) {
         }
 
         lv_s = libA55E0401_gf_GuiRecord(libA55E0401_gf_GuiNum(lv_i));
-        if ((((((StringWord(lv_s, 19) == "") || (CatalogEntryIsValid(c_gameCatalogUnit, StringWord(lv_s, 1)) == false)) || (libA55E0401_gf_GuiI(lv_s, 2) < 0)) || (libA55E0401_gf_GuiI(lv_s, 2) >= c_maxPlayers)) == true)) {
+        if (((((((StringWord(lv_s, 19) == "") || (CatalogEntryIsValid(c_gameCatalogUnit, StringWord(lv_s, 1)) == false)) || (StringWord(lv_s, 2) != libA55E0401_gf_GuiNum(libA55E0401_gf_GuiI(lv_s, 2)))) || (libA55E0401_gf_GuiI(lv_s, 2) < 0)) || (libA55E0401_gf_GuiI(lv_s, 2) >= c_maxPlayers)) == true)) {
             if ((libA55E0401_gv_ums_saving == true)) {
                 libA55E0401_gv_ums_error = (("Invalid unit type or owner" + " #") + libA55E0401_gf_GuiNum(lv_i));
             }
@@ -15133,9 +15158,19 @@ bool libA55E0401_gf_GuiValid (bool lp_verifyChecksum) {
             return false;
         }
 
-        if (((((((libA55E0401_gf_GuiI(lv_s, 6) < 0) || (libA55E0401_gf_GuiI(lv_s, 6) >= lv_i)) || (libA55E0401_gf_GuiI(lv_s, 7) < 0)) || (libA55E0401_gf_GuiI(lv_s, 7) >= lv_i)) || ((libA55E0401_gf_GuiI(lv_s, 6) > 0) && (libA55E0401_gf_GuiI(lv_s, 7) > 0))) == true)) {
+        lv_cargo = libA55E0401_gf_GuiI(lv_s, 6);
+        lv_bag = libA55E0401_gf_GuiI(lv_s, 7);
+        if (((((((((StringWord(lv_s, 6) != libA55E0401_gf_GuiNum(lv_cargo)) || (StringWord(lv_s, 7) != libA55E0401_gf_GuiNum(lv_bag))) || (lv_cargo < 0)) || (lv_cargo >= lv_i)) || (lv_bag < 0)) || (lv_bag >= lv_i)) || ((lv_cargo > 0) && (lv_bag > 0))) == true)) {
             if ((libA55E0401_gv_ums_saving == true)) {
-                libA55E0401_gv_ums_error = (("Invalid transport link" + " #") + libA55E0401_gf_GuiNum(lv_i));
+                libA55E0401_gv_ums_error = ("Invalid transport link #" + libA55E0401_gf_GuiNum(lv_i));
+            }
+
+            return false;
+        }
+
+        if ((((lv_bag > 0) && (((StringWord(lv_s, 21) == "") || (StringWord(lv_s, 17) != libA55E0401_gf_GuiNum(libA55E0401_gf_GuiI(lv_s, 17)))) || (StringWord(lv_s, 18) != libA55E0401_gf_GuiNum(libA55E0401_gf_GuiI(lv_s, 18))))) == true)) {
+            if ((libA55E0401_gv_ums_saving == true)) {
+                libA55E0401_gv_ums_error = ("Invalid inventory location #" + libA55E0401_gf_GuiNum(lv_i));
             }
 
             return false;

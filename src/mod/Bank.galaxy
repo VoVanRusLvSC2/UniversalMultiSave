@@ -85,6 +85,10 @@ bool ums_valid(bool verifyChecksum) {
     int behaviors;
     string orders;
     int permissions=ums_int("IXTCount");
+    int placed=0;
+    int slot;
+    int cargo;
+    int bag;
     int bits;
     if (ums_get("format")!="12" || ums_get("map")!=ums_map || ums_int("version")!=ums_version || ums_int("users")<1 || ums_int("users")>=c_maxPlayers) { if (ums_saving) { ums_error="Invalid metadata"; } return false; }
     if (ums_int("svN")<0 || ums_int("svN")>4096 || ums_int("sqN")<0 || ums_int("sqN")>512) { if (ums_saving) { ums_error="Invalid scenario counts"; } return false; }
@@ -104,6 +108,20 @@ bool ums_valid(bool verifyChecksum) {
             return false;
         }
     }
+    // Reject malformed references before the old world is touched. Missing
+    // legacy keys retain their original fallback, explicit zero means absent.
+    while (placed<ums_bound) {
+        s="placed"+ums_num(ums_ids[placed]);
+        if (UMSX_BankKeyExists(ums_src,ums_sec,s)) {
+            slot=ums_int(s);
+            if (slot<0 || slot>n || ums_get(s)!=ums_num(slot)) {
+                if (ums_saving) { ums_error="Invalid placed reference "+s; }
+                return false;
+            }
+        }
+        placed+=1;
+        if (placed%256==0) { Wait(0.0625,c_timeReal); }
+    }
     while (shots>0) {
         s=ums_get("shot"+ums_num(shots));
         if (StringWord(s,10)=="" || ums_i(s,2)<0 || ums_i(s,2)>=c_maxPlayers || ums_i(s,3)<0 || ums_i(s,3)>n) { if (ums_saving) { ums_error="Invalid missile"; } return false; }
@@ -112,7 +130,7 @@ bool ums_valid(bool verifyChecksum) {
     while (i<=n) {
         if (i%128==0) { Wait(0.0625,c_timeReal); }
         s=ums_record(ums_num(i));
-        if (StringWord(s,19)=="" || !CatalogEntryIsValid(c_gameCatalogUnit,StringWord(s,1)) || ums_i(s,2)<0 || ums_i(s,2)>=c_maxPlayers) { if (ums_saving) { ums_error="Invalid unit type or owner"+" #"+ums_num(i); } return false; }
+        if (StringWord(s,19)=="" || !CatalogEntryIsValid(c_gameCatalogUnit,StringWord(s,1)) || StringWord(s,2)!=ums_num(ums_i(s,2)) || ums_i(s,2)<0 || ums_i(s,2)>=c_maxPlayers) { if (ums_saving) { ums_error="Invalid unit type or owner"+" #"+ums_num(i); } return false; }
         orders=ums_unitField(ums_num(i),4);
         behaviors=ums_number(ums_unitField(ums_num(i),3));
         if (StringWord(ums_unitField(ums_num(i),1),1)=="" || behaviors<0 || behaviors>4096 || ums_number(orders)<0 || ums_number(orders)>4096) { if (ums_saving) { ums_error="Invalid unit identity"+" #"+ums_num(i); } return false; }
@@ -120,7 +138,16 @@ bool ums_valid(bool verifyChecksum) {
             if (ums_saving) { ums_error="Incomplete object record #"+ums_num(i); }
             return false;
         }
-        if (ums_i(s,6)<0 || ums_i(s,6)>=i || ums_i(s,7)<0 || ums_i(s,7)>=i || (ums_i(s,6)>0 && ums_i(s,7)>0)) { if (ums_saving) { ums_error="Invalid transport link"+" #"+ums_num(i); } return false; }
+        cargo=ums_i(s,6);
+        bag=ums_i(s,7);
+        if (StringWord(s,6)!=ums_num(cargo) || StringWord(s,7)!=ums_num(bag) || cargo<0 || cargo>=i || bag<0 || bag>=i || (cargo>0 && bag>0)) {
+            if (ums_saving) { ums_error="Invalid transport link #"+ums_num(i); }
+            return false;
+        }
+        if (bag>0 && (StringWord(s,21)=="" || StringWord(s,17)!=ums_num(ums_i(s,17)) || StringWord(s,18)!=ums_num(ums_i(s,18)))) {
+            if (ums_saving) { ums_error="Invalid inventory location #"+ums_num(i); }
+            return false;
+        }
         i+=1;
     }
     return true;
