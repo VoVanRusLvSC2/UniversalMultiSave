@@ -361,9 +361,10 @@ def generate(
             report.append(f"Supported\tregion\t{path}\tPrivate {form} bounds, null and readback. AST geometry-only use.")
             rows.append((path,t,loops))
             continue
-        if expanded and t=="region" and scripts.region_ids:
+        if expanded and t=="region":
             bindings[t]=scripts.region_ids
-            report.append(f"Partial\tregion\t{path}\tPlaced ID, null and offset. Dynamic geometry requires a surviving region")
+            placed="Placed ID, " if scripts.region_ids else ""
+            report.append(f"Partial\tregion\t{path}\t{placed}null and same-session dynamic identity with offset. Foreign dynamic regions remain unverified")
             rows.append((path,t,loops))
             continue
         if expanded and t in scripts.identities:

@@ -147,3 +147,17 @@ candidate=18;
 if(!UMS47_regionValid("a")) throw Error("foreign record mistaken for local");
 UMS47_regionLoad("a",foreign)===foreign && foreign.x===390 && errors.length===2''')
 print("PASS selected bank session checked before world mutation, foreign dynamic region offset left untouched")
+
+with TemporaryDirectory() as tmp:
+    text="region[3] gv_area; void f(){ gv_area[1]=MakeArea(); }"
+    for manifest in (None, "<Regions/>", "<Regions><region id='bad'/></Regions>"):
+        if manifest:
+            (Path(tmp)/"Regions").write_text(manifest)
+        state=scan_scripts(ET.fromstring("<TriggerData/>"),text,{},Path(tmp))
+        generated,report=generate(text,[],[],expanded=True,scripts=state)
+        assert "RegionFromId(" not in generated
+        assert "UMS47_regionSave(k,gv_area[" in generated, report
+        assert "UMS47_regionLoad(k,gv_area[" in generated
+        assert "UMS47_regionValid(k)" in generated
+        assert not index(generated)["errors"]
+print("PASS dynamic-only fields retain reference and offset codecs without a usable placed region manifest")
