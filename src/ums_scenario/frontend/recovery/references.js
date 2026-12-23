@@ -312,13 +312,15 @@ function umsEscapingCallbacks(file,tag,spell,bodies) {
     return unsafe;
 }
 
-function umsTriggerFactories(source,clocks,fixedEvents) {
+function umsTriggerFactories(source,clocks,fixedEvents,manifest) {
     // A reference is permanent only if every use preserves its lifetime.
     // Unknown consumers, aliases and writes through shadowed locals fail closed.
     const stable=typeof fixedEvents==="string";
     const catalog=stable?JSON.parse(fixedEvents):{events:{},constants:{}};
     const events=new Map(Object.entries(catalog.events));
     const immutable=new Map(Object.entries(catalog.constants));
+    const constructors=new Map(Object.entries(catalog.constructors||{}));
+    const ids=new Map(Object.entries(JSON.parse(manifest||"{}")).map(([k,v])=>[k,new Set(v)]));
     const creators=new Map(), listeners=new Map();
     const managed=new Set(JSON.parse(clocks)), bound=new Set();
     const file=umsAnalysisFile("source.galaxy",source);
@@ -357,8 +359,18 @@ function umsTriggerFactories(source,clocks,fixedEvents) {
         if (kind==="NumericLiteral") return type==="int" || type==="fixed";
         if (kind==="StringLiteral") return type==="string";
         if (kind==="Identifier") return immutable.has(raw) && immutable.get(raw)===type;
-        return type==="region" && kind==="CallExpression" && spell(arg.expression)==="RegionEntireMap" &&
-            !functions.has("RegionEntireMap") && !arg.arguments.length;
+        if (kind!=="CallExpression") return false;
+        const name=spell(arg.expression), args=arg.arguments;
+        if (functions.has(name)) return false;
+        if (name==="RegionEntireMap") return type==="region" && !args.length;
+        const signature=constructors.get(name);
+        if (!signature || signature[0]!==type || args.length+1!==signature.length) return false;
+        if (name==="AbilityCommand") {
+            return tag(args[0])==="StringLiteral" && tag(args[1])==="NumericLiteral" &&
+                /^(0|[1-9][0-9]*)$/.test(spell(args[1])) && Number(spell(args[1]))<=2147483647;
+        }
+        return tag(args[0])==="NumericLiteral" && /^(0|[1-9][0-9]*)$/.test(spell(args[0])) &&
+            ids.get(name)?.has(Number(spell(args[0])))===true;
     }
     const stack=[file];
     while (stack.length) {

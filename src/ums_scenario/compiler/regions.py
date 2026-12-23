@@ -17,6 +17,21 @@ def placed_regions(folder):
     return ids
 
 
+def placed_points(folder):
+    """Object IDs are independent of editor display labels and coordinates."""
+    path = folder / "Objects"
+    if not path.is_file():
+        return ()
+    try:
+        ids = tuple(int(node.attrib["Id"]) for _, node in ElementTree.iterparse(path)
+                    if node.tag == "ObjectPoint")
+    except (ElementTree.ParseError, KeyError, OSError, ValueError):
+        return ()
+    if len(set(ids)) != len(ids) or any(i < 0 or i > 2147483647 for i in ids):
+        return ()
+    return tuple(sorted(ids))
+
+
 def _decoder(ids, indent="    "):
     """Bound the lookup cost without accepting holes in the placed-ID manifest."""
     if len(ids) <= 6:

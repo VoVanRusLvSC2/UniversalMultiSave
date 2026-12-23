@@ -270,14 +270,18 @@ def _constant_events():
     constants = {name: kind for name, kind in sdk.items()
                  if name.startswith("c_") and isinstance(kind, str)
                  and kind in ("int", "fixed", "bool", "string")}
-    return json.dumps({"events": events, "constants": constants})
+    constructors = {name: row["sdk"] for name,row in catalog.items()
+                    if name in ("RegionFromId","PointFromId","AbilityCommand")
+                    and row.get("sdk") and row["sdk"] == row.get("editor97563")}
+    return json.dumps({"events": events, "constants": constants, "constructors": constructors})
 
 
 
-def permanent_triggers(source, clock_keys=()):
+def permanent_triggers(source, clock_keys=(), region_ids=(), point_ids=()):
     if "TriggerCreate" not in source:
         return {}
     vm, _ = _worker_parser()
     return json.loads(vm.get("umsTriggerFactories")(
-        _parser_input(source), json.dumps(sorted(clock_keys)), _constant_events()
+        _parser_input(source), json.dumps(sorted(clock_keys)), _constant_events(),
+        json.dumps({"RegionFromId":region_ids, "PointFromId":point_ids})
     ))

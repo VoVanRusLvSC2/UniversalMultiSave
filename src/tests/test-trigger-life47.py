@@ -94,3 +94,24 @@ code,_=generate(literal,(),(),expanded=True)
 for channel in ("UMS.Block","UMS.VerifyError"):
     assert code.count(f'"{channel}","Startup trigger changed ')==1
 print("PASS permanent callback mismatch survives clearing transient save blockers before verification")
+
+from ums_scenario.compiler.regions import placed_points
+with TemporaryDirectory() as tmp:
+    folder=Path(tmp)
+    objects=folder/"Objects"
+    objects.write_text('<Objects><ObjectPoint Id="21" Name="Point 11"/><ObjectUnit Id="11"/></Objects>')
+    assert placed_points(folder)==(21,)
+    objects.write_text('<Objects><ObjectPoint Id="21"/><ObjectPoint Id="21"/></Objects>')
+    assert not placed_points(folder)
+area=subscribe('TriggerAddEventUnitRegion(gt_Private,null,RegionFromId(11),true);')
+point=subscribe('TriggerAddEventUnitRangePoint(gt_Private,null,PointFromId(21),2.0,true);')
+ability=subscribe('TriggerAddEventUnitAbility(gt_Private,null,AbilityCommand("Ability",0),1,false);')
+assert permanent_triggers(area,region_ids=(11,))
+assert permanent_triggers(point,point_ids=(21,))
+assert permanent_triggers(ability)
+assert not permanent_triggers(area,point_ids=(11,))
+assert not permanent_triggers(point,region_ids=(21,))
+assert not permanent_triggers(area.replace("11","Which()"),region_ids=(11,))
+assert not permanent_triggers(ability.replace('"Ability"','Choice()'))
+assert not permanent_triggers("point PointFromId(int i){return null;}"+point,point_ids=(21,))
+print("PASS native event arguments require matching manifest IDs, SDK type, literal values and native constructors")
