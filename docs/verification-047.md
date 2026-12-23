@@ -478,3 +478,15 @@ The R152 compiler still skipped click tracking for library arrays outside the or
 The pre-fix grid retained a later edit instead of returning to the empty string. R153 samples and reads back checkbox, edit, slider, progress and selection state for standard native control types. Tests use two remapped players over 100 cycles, including zero and false, and report a missing selected row. XML controls do not grant permission to probe those properties. The selection alone did not restore the labels. R154 (7b6dc53) uses the ordinary history of observed list rows and fades for standard library lists and keeps a compact reader for older grid checkpoints. The earlier label test returned a later row instead of the saved label. It now restores the two lists, selection and fade after handle and player swaps over 100 cycles. Missing label history remains a limitation.
 
 R154 logged 450 PASS lines offline. Recovery parsed both grid functions in the packed KSP script. The checker found 35 click bindings and 72 workers. Removal matched 152 original components, including Triggers. This single-map rebuild is separate from the R152 twelve-map inventory. No gameplay, multiplayer or full mission completion is claimed.
+
+### R155 immutable arguments in event subscriptions
+
+The Recovery analysis follows top-level scalar const aliases in declaration order. It retains the existing event signature, constructor and placed-ID checks. A local or parameter shadow, mutable initializer, function call, mismatched type, cycle or multiple declaration fails the proof. The event expression remains in the map as written.
+
+The R155 Ice Baneling Escape 2 archive moved 40 trigger rows from Partial to Supported compared with R152. Each of the 40 had one registration and two callback identity checks in the packed script. Partial trigger rows fell from 74 to 34, with 60 partial rows overall on this map. The archive had 159 workers and all 90 components matched on removal. This is a startup binding proof. It does not certify the behavior of an entire match.
+
+### R156 replacing a partial periodic interval
+
+A failing simulation recorded a new two-second one-shot followed by an unintended 60-second periodic start. Scripted start and restart now disarm each registered alias and invalidate the expiry handler across its yield. The regression checks replacement before expiry and inside the observer yield. Existing repeated-save and normal rearm tests still pass. This does not establish support for all unobserved, unstarted or expired timer states.
+
+The first native build rejected an unqualified editor global. The corrected bridge references the library namespace and the build checks its tokens against the GUI symbol table. The corrected editor build compiled and matched 434 bodies without differences. A second generation with the namespace check produced identical Triggers, library Galaxy and SC2Lib files. The offline runner recorded 452 PASS lines. The namespace regression was also run individually. No R156 mission or multiplayer launch was performed.
