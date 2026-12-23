@@ -372,3 +372,13 @@ All these runs were performed without launching a game client. The private libra
 ### R126 follow-up
 
 The computed one-shot path now preserves the original argument evaluation at a unique GUI registration. R126 prepared Probes vs Zealot 2 and its removal check matched 467 components. The final offline suite exited with code zero and 400 PASS lines. See verification-047-r126.json for the combined R123, R125 and R126 matrix. The report uses the last inspected copy per map, not a simultaneous rebuild. Across these copies 2,047 components matched after removing UMS with the paired recovery archive. Twenty one-shots use private clocks. The seventeen remaining native periodic registrations comprise nine real-time events and eight zero-period engine tick events. The 2,492 partial entries, three skipped external roots and eleven unresolved external members are separate measures. No offline playthrough or network claim is made.
+
+### R127 through R130
+
+R127 retained the clock domain for nine real-time registrations across four maps. A positive source literal may round to zero in Galaxy. In that case the installer retains native dispatch and reports unavailable phase. R128 keeps eight zero-period subscriptions on the game tick. Recovery proves a private startup binding before enabling suspension. During the menu and checkpoint hold the serializer reads logical enablement, including the recovery copy. Unitazophobia's paired removal matched 118 components.
+
+R129 checked the current inventory group, passenger carrier, unit tag and liveness immediately before writing each unit. A stale record aborts the tentative write. Cleanup uses the indexed tag even after removal. This protects the last good bank. It does not establish that the engine exposes every hidden unit. The editor compiled the library and the comparison matched all 429 function bodies.
+
+R130 uses the non-owning goal serializer for shared objective handles, including text, priority, primary flag, state, audience and visibility. Missing lifetime proof remains Partial. The old state-only value is read when a live objective has no new record. The simulation tests remapped audiences and repeated changes, including empty text. The offline suite produced 407 PASS lines.
+
+See verification-047-r130.json for the per-map revisions. The combined reports contain 2475 Partial entries, three skipped external roots and eleven unresolved external members. The eight NativePeriodicClock entries overlap with eight NativeTickGuard entries. This evidence does not establish playthrough or multiplayer compatibility.
