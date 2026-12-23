@@ -147,3 +147,15 @@ for bad in [elapsed.replace("15.0","0.0"),elapsed.replace("15.0","Compute()"),el
     root.find(".//FunctionDef").set("Id","BF7A3439")
     assert not bind_attack_clocks(root,code)[1] and root.findall(".//Event")
 print("PASS single game-time elapsed listeners have a private non-repeating clock, ambiguous deadlines remain native")
+
+root,code=fixture([elapsed.replace("15.0","Scale(20.0)")])
+call=root.find("./Element[@Type='FunctionCall']")
+call.find("FunctionDef").set("Id","BF7A3439")
+for i in ("1","2"):
+    ET.SubElement(call,"Parameter",Type="Param",Id=i)
+edited,clocks,report=bind_attack_clocks(root,code)
+assert edited.count("Scale(20.0)")==1 and "Scale(" not in clocks
+assert "UMSA_RunOnce(gt_Clock0" in clocks and "UMSA_PrepareClock(0, Scale(20.0))" in edited
+assert "ElapsedClock" in report and call.find("FunctionDef").get("Id")=="00000049"
+verify_worker(clocks+edited)
+print("PASS computed game-time deadlines preserve evaluation once in the original registration")

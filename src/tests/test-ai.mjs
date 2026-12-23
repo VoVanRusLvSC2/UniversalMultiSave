@@ -151,3 +151,45 @@ for (let i=0;i<100;i++){
     assert.equal(t.left,0);
 }
 console.log("PASS private deadline before and after firing across 100 loads and immediate resaves");
+
+const oneShot=fs.readFileSync("ums_scenario/galaxy/ElapsedEvents.galaxy","utf8")
+    .replace(/^void UMSA_RunOnce.*$/m,"function UMSA_RunOnce(handler,key,deadline,clock) {")
+    .replace(/^void UMSA_Once.*$/m,"function UMSA_Once(handler,key,deadline) {")
+    .replace(/^    (timer|int) /gm,"    let ");
+const timers=[],bindings=[],legacy=[],reports=[];
+const installer={
+  libA55E0401_gv_ums_reg:0,libA55E0401_gv_ums_timers:timers,libA55E0401_gv_ums_privateClock:[],
+  c_timeGame:0,TimerCreate:()=>({}),TimerStart:clock.TimerStart,
+  TriggerAddEventTimer:(h,t)=>bindings.push([h,t]),
+  UMS_RegisterTimerEx(k,t,loop,period,kind){
+    assert.equal(loop,false);
+    assert.equal(period,t.duration);
+    assert.equal(kind,0);
+    timers.push(t);
+    installer.libA55E0401_gv_ums_reg++;
+  },
+  TriggerAddEventTimeElapsed:(h,d,c)=>legacy.push([h,d,c]),
+  DataTableSetString:(g,k,v)=>reports.push(v),
+};
+vm.runInNewContext(oneShot,installer);
+for(let i=0;i<100;i++){
+    installer.UMSA_Once(i,"deadline"+i,200+i);
+    assert.equal(bindings[i][1],timers[i]);
+    assert(!timers[i].repeat && timers[i].left===200+i);
+    assert(installer.libA55E0401_gv_ums_privateClock[i]);
+}
+installer.libA55E0401_gv_ums_reg=2048;
+installer.UMSA_Once(101,"full",1);
+assert.deepEqual(legacy,[[101,1,0]]);
+assert.equal(bindings.length,100);
+assert.equal(reports.length,1);
+console.log("PASS private deadline installs distinct timers, full registry retains original event with diagnostic");
+
+installer.libA55E0401_gv_ums_reg=100;
+const existing={};
+installer.UMSA_RunOnce(102,"computed",14.75,existing);
+assert.equal(timers[100],existing);
+assert.equal(existing.left,14.75);
+assert.equal(bindings.length,100);
+assert.equal(legacy.length,1);
+console.log("PASS computed deadline uses the existing timer without a second event binding");

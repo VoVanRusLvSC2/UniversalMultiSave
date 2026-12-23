@@ -207,21 +207,19 @@ def bind_attack_clocks(root, code, *, script_entry=None, clock_keys=None):
         begin, end, period, computed = tick
         key = "WaveClock" + hashlib.sha256((name + "_" + period).encode()).hexdigest()[:14]
         replacement = ""
-        if once and computed:
-            report.append(f"NativeElapsedClock\t0\t{name} (computed deadline)")
-            continue
+        if once:
+            key = "OnceClock"+key[9:]
         if computed:
             expr = f"UMSA_PrepareClock({pending}, {period})"
             if script_entry or not _timer_event(root, calls[refs[0].get("Id")], expr, key):
                 report.append(f"Native{category}\t0\t{name} (computed period, missing unique GUI event, line {periodic_owners[name+'_Init'][0]['line']})")
                 continue
             replacement = f"TriggerAddEventTimer({name}, {expr});"
-            installs.append(f'    UMSA_RunClock({name},"{key}",uaPendingPeriod[{pending}],uaPendingClock[{pending}]);')
+            installer = "UMSA_RunOnce" if once else "UMSA_RunClock"
+            installs.append(f'    {installer}({name},"{key}",uaPendingPeriod[{pending}],uaPendingClock[{pending}]);')
             pending += 1
         else:
             installer = "UMSA_Once" if once else "UMSA_Clock"
-            if once:
-                key = "OnceClock"+key[9:]
             installs.append(f'    {installer}({name},"{key}",{period});')
             if not script_entry:
                 node.remove(refs[0])
@@ -234,7 +232,7 @@ def bind_attack_clocks(root, code, *, script_entry=None, clock_keys=None):
     for start, end, replacement in sorted(deletes, reverse=True):
         code = code[:start] + replacement + code[end:]
     runtime = galaxy("PeriodicEvents") + "\n".join(installs) + "\n}\n"
-    if any("UMSA_Once(" in line for line in installs):
+    if any("UMSA_Once(" in line or "UMSA_RunOnce(" in line for line in installs):
         runtime = galaxy("ElapsedEvents") + "\n" + runtime
     if pending:
         runtime = galaxy("ComputedClocks").replace("@COUNT@", str(pending)) + runtime
