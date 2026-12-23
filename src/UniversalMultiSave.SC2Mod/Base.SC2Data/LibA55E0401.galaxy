@@ -260,6 +260,7 @@ int[65] libA55E0401_gv_ums_sceneMode;
 int[65] libA55E0401_gv_ums_sceneState;
 fixed[65] libA55E0401_gv_ums_sceneTime;
 bool libA55E0401_gv_ums_dispatching;
+int[16385] libA55E0401_gv_ums_indexTag;
 unit[16385] libA55E0401_gv_ums_kept;
 int[16385] libA55E0401_gv_ums_bagStart;
 int libA55E0401_gv_ums_total;
@@ -631,6 +632,7 @@ string libA55E0401_gf_GuiStat (unit lp_u, int lp_prop);
 int libA55E0401_gf_GuiWaveBits (unit lp_u);
 void libA55E0401_gf_GuiWaveFlags (unit lp_u, string lp_row, int lp_field);
 void libA55E0401_gf_GuiSaveStackSources (unit lp_u, string lp_key, string lp_id, int lp_count);
+bool libA55E0401_gf_GuiIndexMatches (int lp_i);
 void libA55E0401_gf_GuiWriteUnit (int lp_i);
 unit libA55E0401_gf_GuiMatchItem (int lp_i, unitgroup lp_bag, string lp_record);
 bool libA55E0401_gf_GuiMatchBag (int lp_owner, unitgroup lp_bag);
@@ -13301,7 +13303,8 @@ void libA55E0401_gf_GuiAppend (unit lp_u, int lp_cargo, int lp_bag) {
     libA55E0401_gv_ums_objects[libA55E0401_gv_ums_size] = lp_u;
     libA55E0401_gv_ums_parent[libA55E0401_gv_ums_size] = lp_cargo;
     libA55E0401_gv_ums_bag[libA55E0401_gv_ums_size] = lp_bag;
-    DataTableSetInt(true, ((("UMS" + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_serial)) + "_") + libA55E0401_gf_GuiNum(UnitGetTag(lp_u))), libA55E0401_gv_ums_size);
+    libA55E0401_gv_ums_indexTag[libA55E0401_gv_ums_size] = UnitGetTag(lp_u);
+    DataTableSetInt(true, ((("UMS" + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_serial)) + "_") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_indexTag[libA55E0401_gv_ums_size])), libA55E0401_gv_ums_size);
 }
 
 void libA55E0401_gf_GuiAppendGroup (unitgroup lp_g, int lp_cargo, int lp_bag) {
@@ -13741,7 +13744,7 @@ void libA55E0401_gf_GuiUnindex () {
     // Implementation
     lv_i = libA55E0401_gv_ums_size;
     while ((lv_i > 0)) {
-        DataTableValueRemove(true, ((("UMS" + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_serial)) + "_") + libA55E0401_gf_GuiNum(UnitGetTag(libA55E0401_gf_GuiRef(lv_i)))));
+        DataTableValueRemove(true, ((("UMS" + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_serial)) + "_") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_indexTag[lv_i])));
         lv_i = (lv_i - 1);
     }
 }
@@ -13827,6 +13830,54 @@ void libA55E0401_gf_GuiSaveStackSources (unit lp_u, string lp_key, string lp_id,
 
 }
 
+bool libA55E0401_gf_GuiIndexMatches (int lp_i) {
+    // Variable Declarations
+    unit lv_u;
+    unit lv_owner;
+    unitgroup lv_items;
+
+    // Automatic Variable Declarations
+    // Variable Initialization
+
+    // Implementation
+    lv_u = libA55E0401_gf_GuiRef(lp_i);
+    if ((((((lv_u == null) || (UnitIsValid(lv_u) == false)) || (UnitIsAlive(lv_u) == false)) || (UnitGetTag(lv_u) != libA55E0401_gv_ums_indexTag[lp_i])) == true)) {
+        libA55E0401_gv_ums_error = ("Unit changed during capture #" + libA55E0401_gf_GuiNum(lp_i));
+        return false;
+    }
+
+    if ((libA55E0401_gv_ums_bag[lp_i] > 0)) {
+        lv_owner = libA55E0401_gf_GuiRef(libA55E0401_gv_ums_bag[lp_i]);
+        if (((((lv_owner != null) && UnitIsValid(lv_owner)) && UnitIsAlive(lv_owner)) == true)) {
+            lv_items = UnitInventoryGroup(lv_owner);
+            if ((((lv_items != null) && UnitGroupHasUnit(lv_items, lv_u)) == true)) {
+                return true;
+            }
+
+        }
+
+        libA55E0401_gv_ums_error = ("Inventory changed during capture #" + libA55E0401_gf_GuiNum(lp_i));
+        return false;
+    }
+
+    if ((libA55E0401_gv_ums_parent[lp_i] > 0)) {
+        lv_owner = libA55E0401_gf_GuiRef(libA55E0401_gv_ums_parent[lp_i]);
+        if ((((((lv_owner != null) && UnitIsValid(lv_owner)) && UnitIsAlive(lv_owner)) && (UnitTransport(lv_u) == lv_owner)) == true)) {
+            return true;
+        }
+
+        libA55E0401_gv_ums_error = ("Transport changed during capture #" + libA55E0401_gf_GuiNum(lp_i));
+        return false;
+    }
+
+    if ((UnitTestState(lv_u, c_unitStateInsideTransport) == true)) {
+        libA55E0401_gv_ums_error = ("Unit entered transport during capture #" + libA55E0401_gf_GuiNum(lp_i));
+        return false;
+    }
+
+    return true;
+}
+
 void libA55E0401_gf_GuiWriteUnit (int lp_i) {
     // Variable Declarations
     unit lv_u;
@@ -13850,6 +13901,11 @@ void libA55E0401_gf_GuiWriteUnit (int lp_i) {
     lv_firstBuff = "";
     lv_key = libA55E0401_gf_GuiNum(lp_i);
     lv_seen = " ";
+    if (((libA55E0401_gf_GuiIndexMatches(lp_i) == false) == true)) {
+        libA55E0401_gv_ums_writeFailed = true;
+        return ;
+    }
+
     UMSX_UnitVisualIO(lv_u, lv_key, true);
     UMSX_AnimationIO(lv_u, lv_key, true);
     lv_s = ((((((UnitGetType(lv_u) + " ") + libA55E0401_gf_GuiNum(UnitGetOwner(lv_u))) + " ") + libA55E0401_gf_GuiPos(UnitGetPosition(lv_u))) + " ") + libA55E0401_gf_GuiFix(UnitGetFacing(lv_u)));

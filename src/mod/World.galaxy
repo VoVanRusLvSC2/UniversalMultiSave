@@ -148,6 +148,7 @@ unitgroup ums_world() {
 // Do not query inventory ownership for ordinary units.
 // Collect contents through their container.
 // Assign an index and track cargo or inventory membership.
+int[16385] ums_indexTag;
 void ums_append(unit u,int cargo,int bag) {
     if (u==null || !UnitIsAlive(u) || ums_uid(u)>0) { return; }
     if (ums_size>=16384) { ums_overflow=true; return; }
@@ -155,7 +156,8 @@ void ums_append(unit u,int cargo,int bag) {
     ums_objects[ums_size]=u;
     ums_parent[ums_size]=cargo;
     ums_bag[ums_size]=bag;
-    DataTableSetInt(true,"UMS"+ums_num(ums_serial)+"_"+ums_num(UnitGetTag(u)),ums_size);
+    ums_indexTag[ums_size]=UnitGetTag(u);
+    DataTableSetInt(true,"UMS"+ums_num(ums_serial)+"_"+ums_num(ums_indexTag[ums_size]),ums_size);
 }
 // Index the members of a unit group.
 void ums_appendGroup(unitgroup g,int cargo,int bag) {
@@ -412,7 +414,7 @@ bool ums_index() {
 void ums_unindex() {
     int i=ums_size;
     while (i>0) {
-        DataTableValueRemove(true,"UMS"+ums_num(ums_serial)+"_"+ums_num(UnitGetTag(ums_ref(i))));
+        DataTableValueRemove(true,"UMS"+ums_num(ums_serial)+"_"+ums_num(ums_indexTag[i]));
         i-=1;
     }
 }
@@ -450,6 +452,37 @@ void ums_saveStackSources(unit u,string key,string id,int count) {
     }
     if (refs!="") { ums_put("st"+key,refs); }
 }
+// Save callbacks and batch yields separate discovery from serialization.
+// Never inspect a removed handle or encode the slot of a different owner.
+bool ums_indexMatches(int i) {
+    unit u=ums_ref(i);
+    unit owner;
+    unitgroup items;
+    if (u==null || !UnitIsValid(u) || !UnitIsAlive(u) || UnitGetTag(u)!=ums_indexTag[i]) {
+        ums_error="Unit changed during capture #"+ums_num(i);
+        return false;
+    }
+    if (ums_bag[i]>0) {
+        owner=ums_ref(ums_bag[i]);
+        if (owner!=null && UnitIsValid(owner) && UnitIsAlive(owner)) {
+            items=UnitInventoryGroup(owner);
+            if (items!=null && UnitGroupHasUnit(items,u)) { return true; }
+        }
+        ums_error="Inventory changed during capture #"+ums_num(i);
+        return false;
+    }
+    if (ums_parent[i]>0) {
+        owner=ums_ref(ums_parent[i]);
+        if (owner!=null && UnitIsValid(owner) && UnitIsAlive(owner) && UnitTransport(u)==owner) { return true; }
+        ums_error="Transport changed during capture #"+ums_num(i);
+        return false;
+    }
+    if (UnitTestState(u,c_unitStateInsideTransport)) {
+        ums_error="Unit entered transport during capture #"+ums_num(i);
+        return false;
+    }
+    return true;
+}
 void ums_writeUnit(int i) {
     unit u=ums_ref(i);
     unit bag=ums_ref(ums_bag[i]);
@@ -462,6 +495,7 @@ void ums_writeUnit(int i) {
     int n;
     int cnt;
     string seen=" ";
+    if (!ums_indexMatches(i)) { ums_writeFailed=true; return; }
     UMSX_UnitVisualIO(u,key,true);
     UMSX_AnimationIO(u,key,true);
     // Record type, owner, position, facing, transport and inventory.

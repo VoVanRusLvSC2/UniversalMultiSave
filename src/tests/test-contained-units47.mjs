@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import vm from "node:vm";
 
 const world=fs.readFileSync("mod/World.galaxy","utf8");
-const ctx={ums_size:0,ums_serial:0,ums_objects:[],ums_parent:[],ums_bag:[],ums_overflow:false,
+const ctx={ums_indexTag:[],ums_size:0,ums_serial:0,ums_objects:[],ums_parent:[],ums_bag:[],ums_overflow:false,
     ums_error:"",ums_num:String, c_unitStateInsideTransport:"inside",c_unitStateIsTransport:"transport",
     c_timeReal:1,c_unitCountAll:0,Wait(){},ums_world:()=>ctx.all.slice(),
     UnitGroupEmpty:()=>[],UnitGroupCount:g=>g.length,UnitGroupUnit:(g,i)=>g[i-1],
@@ -13,9 +13,9 @@ const ctx={ums_size:0,ums_serial:0,ums_objects:[],ums_parent:[],ums_bag:[],ums_o
     UnitIsValid:u=>!!u,UnitIsAlive:u=>!u.dead,UnitTransport:u=>u.carrier,
     UnitGetMagazine:()=>null,UnitInventoryGroup:u=>u.items,UnitCargoGroup:u=>u.passengers,
     UnitTestState:(u,k)=>!!u[k],UnitGetType:u=>u.id,UnitGetTag:u=>u.id,
-    DataTableSetInt:(_,k,i)=>ctx.table.set(k,i),
+    DataTableValueRemove:(_,k)=>ctx.table.delete(k),DataTableSetInt:(_,k,i)=>ctx.table.set(k,i),
     ums_uid:u=>ctx.table.get("UMS"+ctx.ums_serial+"_"+u.id)||0,ums_ref:i=>ctx.ums_objects[i]};
-for(const name of ["ums_append","ums_appendGroup","ums_discoverContents","ums_containmentIndex","ums_checkContents","ums_index"]){
+for(const name of ["ums_append","ums_appendGroup","ums_discoverContents","ums_containmentIndex","ums_checkContents","ums_index","ums_indexMatches","ums_unindex"]){
     const src=world.match(new RegExp("^(void|bool) "+name+"\\([^]*?^\\}","m"))[0]
         .replace(/^(void|bool) /,"function ").replace(/\b(unitgroup|unit|int|string) (?=\w+[,)]|\w+, )/g,"")
         .replace(/^(\s*)(unitgroup|unit|int|string) /gm,"$1let ");
@@ -64,3 +64,31 @@ host.launcher=drone;
 assert(!index(drone));
 assert.match(ctx.ums_error,/Missing launcher/);
 console.log("PASS hidden launcher discovered once during capture and cleanup, cyclic launcher rejected");
+
+passenger.carrier=ship;
+for(let i=0;i<100;i++){
+    assert(index(ship));
+    for(let k=1;k<=4;k++)assert(ctx.ums_indexMatches(k));
+    bag.items=[];
+    assert(!ctx.ums_indexMatches(4));
+    assert.match(ctx.ums_error,/Inventory changed/);
+    bag.items=[item];
+    passenger.carrier=null;
+    assert(!ctx.ums_indexMatches(2));
+    passenger.carrier=ship;
+    ship.inside=true;
+    assert(!ctx.ums_indexMatches(1));
+    ship.inside=false;
+    item.id="recycled";
+    assert(!ctx.ums_indexMatches(4));
+    const readTag=ctx.UnitGetTag;
+    ctx.UnitGetTag=()=>assert.fail("queried tag after object removal");
+    item.dead=true;
+    assert(!ctx.ums_indexMatches(4));
+    ctx.ums_unindex();
+    assert.equal(ctx.table.size,0);
+    ctx.UnitGetTag=readTag;
+    item.dead=false;
+    item.id="item";
+}
+console.log("PASS stale inventories, transports and recycled tags rejected before writes, index cleanup x100");
