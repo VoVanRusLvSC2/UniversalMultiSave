@@ -626,3 +626,123 @@ function umsControlOrigins(source, dimensions, external) {
         declared.has(dest) && !mixed.has(dest) && !unsafe.has(dest) && !unsafe.has(src) &&
         (src==="EventDialogControl" || (declared.has(src) && rank.get(src)>0 && !origins.has(src)))));
 }
+
+// Specialize a UI-only helper at a literal call site. Only direct statements
+// from one block may consume the two LastCreated results.
+function umsImageBuilders(source) {
+    const file=umsAnalysisFile("MapScript.galaxy",source);
+    if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return "{}";
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const text=n=>n ? source.slice(n.pos,n.end).trim() : "";
+    const call=n=>tag(n)==="CallExpression" && tag(n.expression)==="Identifier" ? text(n.expression) : "";
+    const assignment=n=>tag(n)==="BinaryExpression" && text(n.operatorToken)==="=";
+    const expr=n=>tag(n)==="ExpressionStatement" ? n.expression : null;
+    const functions=file.statements.filter(n=>tag(n)==="FunctionDeclaration" && n.body);
+    const shadow=new Set(functions.map(f=>text(f.name)));
+    const globals=new Set(file.statements.filter(n=>tag(n)==="VariableDeclaration").map(n=>text(n.name)));
+    const image="libNtve_gf_CreateDialogItemImage";
+    const actions=new Set(["DialogCreate","DialogSetVisible","DialogSetImageVisible",image]);
+    const pure=new Set(["DialogLastCreated","PlayerGroupAll","StringToText","Color","ColorWithAlpha"]);
+    if ([...actions,...pure,"DialogControlLastCreated"].some(name=>shadow.has(name))) return "{}";
+    const recipes=new Map(), candidates=new Map(), used=new Map();
+    function literal(n) {
+        return ["NumericLiteral","StringLiteral","TrueKeyword","FalseKeyword"].includes(tag(n))
+            || (tag(n)==="PrefixUnaryExpression" && text(n.operator)==="-" && tag(n.operand)==="NumericLiteral");
+    }
+    function render(n,params,locals) {
+        if (literal(n)) return text(n);
+        if (tag(n)==="Identifier") {
+            if (params.has(text(n))) return params.get(text(n));
+            if (text(n).startsWith("c_") && !locals.has(text(n))) return text(n);
+        }
+        if (pure.has(call(n))) {
+            const args=n.arguments.map(a=>render(a,params,locals));
+            if (args.every(Boolean)) return call(n)+"("+args.join(", ")+")";
+        }
+        return null;
+    }
+    function project(fn,params) {
+        const statements=fn.body.statements, locals=new Set(), lines=[];
+        let created=false, child=false;
+        for (const stmt of statements) {
+            if (tag(stmt)==="VariableDeclaration" && text(stmt.type)==="int" && !stmt.initializer) {
+                locals.add(text(stmt.name));
+                continue;
+            }
+            if (tag(stmt)==="ReturnStatement" && stmt===statements.at(-1) &&
+                    (!stmt.expression || locals.has(text(stmt.expression)))) continue;
+            const n=expr(stmt);
+            if (assignment(n) && locals.has(text(n.left)) && tag(n.right)==="Identifier" &&
+                    text(n.right).startsWith("c_")) continue;
+            const name=call(n);
+            if (!actions.has(name)) return null;
+            if (name==="DialogCreate") {
+                if (created) return null;
+                created=true;
+            } else if (!created || call(n.arguments[0])!=="DialogLastCreated") return null;
+            if (name===image) {
+                if (child) return null;
+                child=true;
+            }
+            const args=n.arguments.map(a=>render(a,params,locals));
+            if (!args.every(Boolean)) return null;
+            lines.push(name+"("+args.join(", ")+");");
+        }
+        return child ? lines : null;
+    }
+    for (const fn of functions) {
+        if (!fn.body.statements.some(s=>call(expr(s))===image)) continue;
+        if (!fn.parameters.every(p=>["int","fixed","string","bool"].includes(text(p.type)))) continue;
+        const key=text(fn.name);
+        recipes.set(key,recipes.has(key) ? null : fn);
+    }
+    if (!recipes.size) return "{}";
+    function target(stmt,getter,locals) {
+        const n=expr(stmt);
+        if (!assignment(n) || call(n.right)!==getter || n.right.arguments.length) return null;
+        let key=n.left, suffix="", index="";
+        while (tag(key)==="PropertyAccessExpression" || tag(key)==="ElementAccessExpression") {
+            if (tag(key)==="PropertyAccessExpression") suffix="."+text(key.name)+suffix;
+            else {
+                if (index || tag(key.argumentExpression)!=="Identifier") return null;
+                index=text(key.argumentExpression);
+                if (!locals.has(index)) return null;
+                suffix="[i0]"+suffix;
+            }
+            key=key.expression;
+        }
+        if (tag(key)!=="Identifier" || !globals.has(text(key)) || locals.has(text(key))) return null;
+        return [text(key)+suffix,index];
+    }
+    for (const fn of functions) {
+        const locals=new Set(fn.parameters.map(p=>text(p.name))), blocks=[];
+        const stack=[fn.body];
+        while (stack.length) {
+            const n=stack.pop();
+            if (tag(n)==="VariableDeclaration") locals.add(text(n.name));
+            if (tag(n)==="Block") blocks.push(n);
+            sdk_utils.forEachChild(n,c=>{stack.push(c);});
+        }
+        for (const block of blocks) {
+            const list=block.statements;
+            for (let i=1;i<list.length;i++) {
+                const dialog=target(list[i],"DialogLastCreated",locals);
+                if (!dialog) continue;
+                const id=dialog[0];
+                used.set(id,(used.get(id)||0)+1);
+                const control=target(list[i+1],"DialogControlLastCreated",locals);
+                const site=expr(list[i-1]), helper=recipes.get(call(site));
+                if (!helper || !control || dialog[1]!==control[1] || id===control[0] ||
+                    helper.parameters.length!==site.arguments.length || locals.has(call(site))) continue;
+                if (!site.arguments.every(a=>literal(a) ||
+                    (tag(a)==="Identifier" && text(a).startsWith("c_") && !locals.has(text(a))))) continue;
+                const params=new Map(helper.parameters.map((p,j)=>[text(p.name),text(site.arguments[j])]));
+                const lines=project(helper,params);
+                if (!lines) continue;
+                lines.push(id+"=DialogLastCreated();",control[0]+"=DialogControlLastCreated();");
+                candidates.set(id,"\n    "+lines.join("\n    ")+"\n");
+            }
+        }
+    }
+    return JSON.stringify(Object.fromEntries([...candidates].filter(([key])=>used.get(key)===1)));
+}
