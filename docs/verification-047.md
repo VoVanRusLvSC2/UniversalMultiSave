@@ -660,3 +660,21 @@ selection mappings and preflight checks. The simulated codec rebinds a
 invalid slots. An orphaned positive selection cannot be published as empty.
 The new selection layout changes the field schema on affected maps.
 Visual color restoration and menu behavior still require in-game checks.
+
+### R183 — Color override rollback
+
+The Zombie Fallen selection handler tints the clicked button. The previous
+appearance reader reapplied explicit colors but left a later tint in place
+when no color override existed at capture. The generated Galaxy simulation
+failed with “future tint survived” before this change. It passed 100 cycles
+each for buttons and images with different control IDs and player mappings,
+including an explicitly transparent color and a template exclusion. Neutral
+white modulation is an estimate for standard button and image defaults.
+Inherited XML colors are never reset by this branch.
+
+The pinned editor toolkit 1.2.0-rc.1 passed native save/reopen and XML
+generation with no replacement emitter. The expression audit compared 434
+bodies with zero differences. The resulting private Fallen archive contains
+the reset branch and all three selection bindings. A separate local test
+copy simulates event arguments and records selection, desaturation and tint.
+No gameplay result is claimed here.
