@@ -47,3 +47,18 @@ for extra in ['Add("x",Choose(),false);','Add("y",gt_First);','Pass(Add);','Add(
 for change in ["value=gt_First;", "Leak(value);"]:
     assert not index(multi.replace("used+=1;",change+"used+=1;"))["state"]["dispatch"]
 print("PASS dispatch tables honor the typed argument position across metadata, nulls and multiple calls")
+
+
+from pathlib import Path
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"tools"))
+from check_dispatch import check
+row=next(line for line in r.splitlines() if line.startswith("DispatchArray\t"))
+assert check(a,row)=={"slots":8,"targets":2,"cycles":100}
+try:
+    check(a.replace("uxBits=uxBits|uxBit","uxBits=uxBit"),row)
+except ValueError:
+    pass
+else:
+    raise AssertionError("Corrupt packed codec accepted")
+print("PASS canonical packed codec round trip x100, alias remapping and missing mask rejection")
