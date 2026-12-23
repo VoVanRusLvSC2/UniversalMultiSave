@@ -242,11 +242,14 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
         lines.insert(0, galaxy("WaitHandoff"))
         lines = [line.replace("uwSerial[i]+=1;", "uwSerial[i]+=1; uwHandoff[i]=0;") for line in lines]
         io = io.replace("    uwEpoch+=1;", "    UMSW_DiscardUnbound();\n    uwEpoch+=1;")
+    from ..frontend.recovery_ast import panel_stamps
     parents = [owner for owner, (_,worker,_,_) in workers.items()
-               if "// Restore literal panel owner" in worker]
+               if panel_stamps(worker)[0]]
     if parents:
         condition = any_of(f"uwOwner[i]=={owner}" for owner in parents)
         launch = "        if (uwPending[i]) { TriggerExecute(uwTrigger[i],false,false); }"
+        if io.count(launch) != 1:
+            raise ValueError("Expected one pending worker launch site")
         first = launch.replace("uwPending[i]",f"uwPending[i] && ({condition})")
         other = launch.replace("uwPending[i]",f"uwPending[i] && !({condition})")
         io=io.replace(launch,first+"\n        i+=1;\n    }\n    i=1;\n    while (i<=@capacity) {\n"+other)

@@ -12,8 +12,10 @@ from ums_scenario.frontend.recovery_ast import verify_worker
 from ums_scenario.parser.lexer import tokens, pairs
 from ums_scenario.presentation import binding_key
 if __package__:
+    from .check_panel_owners import verify_panels
     from .check_scalar_widgets import scalar_widgets, verify_scalar_widgets
 else:
+    from check_panel_owners import verify_panels
     from check_scalar_widgets import scalar_widgets, verify_scalar_widgets
 
 
@@ -206,7 +208,12 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None):
     if factories:
         verify_factories(stream,ends,factories)
     workers = set()
+    panels, launches = {}, []
     for i, t in enumerate(stream[:-4]):
+        if t.text == "bool" and stream[i+1].text == "UMSW_Launch" and stream[i+2].text == "(":
+            brace = ends[i+2]+1
+            if stream[brace].text == "{":
+                launches.append(script[t.start:stream[ends[brace]].end])
         if not (t.text == "bool" and stream[i+1].text.startswith("UMSW_Run")
                 and stream[i+2].text == "("):
             continue
@@ -217,10 +224,14 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None):
         if name in workers:
             raise ValueError(f"Duplicate worker {name}")
         try:
-            verify_worker(script[t.start:stream[ends[brace]].end])
+            body = script[t.start:stream[ends[brace]].end]
+            verify_worker(body)
+            if '"UMS47.Sequence."' in body:
+                panels[name.removeprefix("UMSW_Run")] = body
         except ValueError as exc:
             raise ValueError(f"{name}, line {t.line}: {exc}") from exc
         workers.add(name)
+    verify_panels(panels, launches)
     return workers
 
 

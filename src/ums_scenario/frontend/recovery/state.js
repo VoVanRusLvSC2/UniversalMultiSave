@@ -1756,3 +1756,28 @@ function umsGlobalShapes(file,source) {
         return !unsafe.has(key);
     }).map(([key,form])=>[key,form,[...(needs.get(key)||[])]]);
 }
+
+// Identify generation stamps by their executable AST, independent of comments.
+function umsPanelStamps(text) {
+    const file = umsAnalysisFile("panel.galaxy", text);
+    if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return "null";
+    const tag = n => n && sdk_utils.getKindName(n.kind);
+    const spell = n => n && text.slice(n.pos,n.end).trim();
+    const owns = new Set(), needs = new Set(), stack = [file];
+    while (stack.length) {
+        const node = stack.pop();
+        sdk_utils.forEachChild(node, child => {stack.push(child);});
+        if (tag(node)!=="CallExpression" || tag(node.expression)!=="Identifier") continue;
+        const name = spell(node.expression), args = node.arguments;
+        if (!["DataTableSetInt","DataTableGetInt"].includes(name) || spell(args[0])!=="true") continue;
+        const key = args[1];
+        if (tag(key)!=="BinaryExpression" || spell(key.left)!=='"UMS47.Sequence."' ||
+            text.slice(key.left.end,key.right.pos).trim()!=="+" ||
+            tag(key.right)!=="CallExpression" || spell(key.right.expression)!=="IntToString" ||
+            key.right.arguments.length!==1) continue;
+        const id = spell(key.right.arguments[0]);
+        if (name==="DataTableSetInt" && args.length===3 && spell(args[2])==="uwEpoch") owns.add(id);
+        if (name==="DataTableGetInt" && args.length===2) needs.add(id);
+    }
+    return JSON.stringify([Array.from(owns), Array.from(needs)]);
+}

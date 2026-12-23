@@ -554,3 +554,22 @@ Of 15 new window and 23 child candidates, 8 window and 17 child bodies matched t
 The 204,052 call sites and 2,131 partial rows count different things. No Blocked, Unsupported or Unstable rows were recorded. There were 3 ExternalSkipped and 11 ExternalUnboundMember entries. The largest partial categories are controls (1,170), dialogs (400) and triggers (349). These findings cannot exclude runtime deferrals, unavailable objects or incomplete restoration.
 
 Editor generation compared 434 mod function bodies without differences. All 114 GUI adapters matched SDK signatures. The offline suite logged 463 PASS lines. The isolated Windows installer test checked four files and uninstalled. The EXE and source builds matched across Station (95 components), KSP (165) and Party (189). This candidate has no new game-client or Battle.net run. Earlier observations about Station escort units and Zombie World remain open.
+
+### Panel dependencies and Star Party (R170–R173)
+
+R170 reported zero blocked and unsupported records across twelve builds while
+two companion workers still lacked their panel producers. Its 2,131 partial
+records included 1,170 controls, 400 dialogs and 349 triggers. Static
+classification alone cannot establish that an interface will resume.
+
+The archive audit now matches reads of panel generation stamps to writers
+using Recovery call expressions. It checks that the scheduler dispatches the
+writers first and then scans pending slots again for the remaining workers.
+Star Party R165 and R171 lacked one producer each. R170 lacked both. The
+R172 archive has both pairs (131/132 and 136/137), 304 workers, 34 scalar
+factories and three family factories. The audience is restored before the
+turn panel is shown. Group setup and sound each occur once in the worker.
+The compiler now identifies writers independently of generated comments.
+
+These are structural and offline checks. Actual visibility to each player,
+timing after load and uninterrupted play still need game verification.

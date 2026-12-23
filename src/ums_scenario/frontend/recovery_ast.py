@@ -124,6 +124,17 @@ def call_sites(source, names):
     return _ranges(text, dict(functions=[], calls=sites, nodes=[], preambles=[]))["calls"]
 
 
+def panel_stamps(source):
+    """Return generated generation-stamp writers and readers by dialog expression."""
+    if '"UMS47.Sequence."' not in source:
+        return (), ()
+    vm, _ = _worker_parser()
+    result = json.loads(vm.get("umsPanelStamps")(_parser_input(source)))
+    if result is None:
+        raise ValueError("Invalid panel worker syntax")
+    return result
+
+
 def verify_worker(source):
     """Reject an invalid continuation before replacing the author's callback."""
     vm, parse = _worker_parser()
