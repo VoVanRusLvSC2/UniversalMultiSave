@@ -3,6 +3,14 @@
 The test maps are private. Only the names and results are published.
 A successful build means the preparation tool produced a gameplay copy, editable project and TSV report. It does not certify every mission path.
 
+## 0.47 offline candidate
+
+[Staged gameplay observations, compiler checks and limitations](verification-047.md)
+
+Gameplay observations span multiple development revisions. The final archive
+checks cover preparation, generated callbacks and removal. Multiplayer has
+not been validated for this build.
+
 ## 0.46 pre-release
 
 [State coverage and offline checks](verification-046.md)

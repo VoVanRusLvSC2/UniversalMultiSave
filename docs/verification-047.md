@@ -500,3 +500,11 @@ In the packed Zombie Fallen script all four observed global starts now use track
 ### Windows packaging
 
 Run `python stage_release.py <new-directory>` from src after regenerating the library and test components. It packs the mod, the test map and five public labs, reads the archives back and checks each component. The library is included as XML. Build the wizard with build_setup.ps1 and pass the wizard and archive directories as WizardDir and PayloadDir to Inno Setup. The IsolatedSmokeTest define is for an isolated install/uninstall check only. Omit it for distribution.
+
+### R158 · Windows and archive verification
+
+[Per-map matrix](verification-047-r158-full.json). The map builds used the frozen source at 60f5e47. The packaging commit 3560948 extracted the common archive verifier for the mod. Its Windows executable produced identical unpacked game copies with the same map IDs for Station (95 components), KSP 3 (165) and Star Party (189). The separate default-ID wizard exercise reproduced 69 original Station components after removal. The isolated installer variant matched the wizard, mod, SC2Lib and test map by SHA-256 and uninstalled successfully. The offline suite recorded 455 PASS lines.
+
+All 12 builds passed paired removal with 2,047 matching original components, including Triggers. Inspection covered 1,834 workers, 279 dialog callbacks and 903 click bindings. Of 271 timer-related calls selected by the global first-argument check, none used the seven direct native names under review. This excludes indirect references and external bodies. Preparation seconds in the matrix measure local build time, not in-game load time.
+
+Remaining gaps include 1,170 control, 400 dialog and 368 trigger rows among 2,150 partial entries. Two skipped external references in Ice Baneling Escape 2 concern the difficulty dialog and countdown label. The remaining skipped record and 11 unbound fields belong to an external debug structure in Unitazophobia. The zero Blocked, Unsupported and Unstable counters do not cover these gaps. No game client or Battle.net test was run on R158.
