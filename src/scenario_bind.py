@@ -793,7 +793,7 @@ def expand(
         with timed_factories(original, scripts.timed_effects):
             code, runtime, wait_report = expand_waits(
                 root, code, cinema, local_files=locals_, regions=placed_regions(source),
-                doodads=scripts.identities.get("doodad",())
+                doodads=scripts.identities.get("doodad",()), worker_triggers=scripts.worker_triggers
             )
         code, script_guards = gate_callbacks(root, code, locals_, scripts.handles)
         wait_report += "".join(entry + "\n" for entry in script_guards)

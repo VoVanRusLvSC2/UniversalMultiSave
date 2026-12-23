@@ -263,6 +263,13 @@ def generate(
             report.append(f"Partial\t{t}\t{path}\tAST reference from {len(scripts.static_refs[path])} validated targets, null preserved")
             rows.append((path,t,loops))
             continue
+        if expanded and t=="trigger" and not loops and path in scripts.worker_triggers:
+            callback,worker = scripts.worker_triggers[path]
+            fixed_triggers[path] = callback
+            report.append(f"Supported\ttrigger\t{path}\tPrivate eventless worker {worker}. Callback checked on save and restore, flags and counters registered")
+            report.append(f"WorkerTrigger\t{path}\t{callback}\t{worker}")
+            rows.append((path,t,loops))
+            continue
         if t=="trigger" and not loops and path in persistent:
             if len(persistent[path]) == 3:
                 pending_units[path] = (len(report), *persistent[path])

@@ -964,7 +964,7 @@ def extra_entries(workers, entries, report):
     return install, callbacks
 
 
-def expand_waits(root, code, cinema=False, local_code="", local_files=None, regions=(), doodads=()):
+def expand_waits(root, code, cinema=False, local_code="", local_files=None, regions=(), doodads=(), worker_triggers=None):
     """Replace supported trigger actions only in the generated components copy."""
     def bound_worker(*args,**kwargs):
         result=wait_worker(*args, readers=helpers.region_readers, **kwargs)
@@ -1019,6 +1019,14 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
     )
     from .compiler.custom import lazy_callbacks
     private = lazy_callbacks(source, custom) if custom else {}
+    if private and worker_triggers is not None:
+        from .frontend.recovery_ast import index as recovery_index
+        for callback, handle in recovery_index(source).get("closedLazy", ()):
+            if callback not in private or len(custom[callback])!=1:
+                continue
+            owner, bound = custom[callback][0]
+            if handle==bound and owner in workers and workers[owner][0]==handle:
+                worker_triggers[handle]=(callback,owner)
     code = sync_callbacks(code, local_files, writable, mirrors, custom)
     unstable = set()
     for handle, callback, line in entries:

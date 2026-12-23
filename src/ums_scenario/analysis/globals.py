@@ -121,6 +121,7 @@ class ScriptState:
     unit_ids: tuple = ()
     placed_listeners: tuple = ()
     required_listeners: list = field(default_factory=list)
+    worker_triggers: dict = field(default_factory=dict)
     actor_owners: set = field(default_factory=set)
     conditional_actors: set = field(default_factory=set)
     private_phases: set = field(default_factory=set)

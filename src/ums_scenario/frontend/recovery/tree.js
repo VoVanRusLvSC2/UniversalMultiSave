@@ -307,7 +307,16 @@ function umsIndex(file,text,full,host) {
         if (!shadowedKeys.has(name) && value && value[0]===fn)
             identityLiterals.push([owner,fn,value[1]]);
     }
-    const result = {functions, calls, nodes, triggers, helperRefs, errors, includes, lazy, preambles, intConstants, identityLiterals, stockHooks, conditionalLast,
+    const closedLazy = [];
+    if (lazy.length && !errors.length) {
+        const bodies=new Set(functions.map(row=>row[2]));
+        if (!bodies.has("TriggerCreate") && !bodies.has("TriggerExecute") && !bodies.has("TriggerGetCurrent")) {
+            const escaped=umsEscapingCallbacks(file,kindOf,spell,bodies);
+            for (const [cb,h] of lazy)
+                if (bodies.has(cb) && !escaped.has(cb)) closedLazy.push([cb,h]);
+        }
+    }
+    const result = {functions, calls, nodes, triggers, helperRefs, errors, includes, lazy, closedLazy, preambles, intConstants, identityLiterals, stockHooks, conditionalLast,
         stockRecipes: stockHooks.map(id=>[id,hooked.get(id)])};
     if (!errors.length) {
         result.unreferenced = file.statements.filter(n=>kindOf(n)==="VariableDeclaration"

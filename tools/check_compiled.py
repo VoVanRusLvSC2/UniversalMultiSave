@@ -195,9 +195,45 @@ def verify_click_index(stream, ends):
     return len(tracked)
 
 
-def verify(script, callbacks=(), factories=None, inventory=None, scalars=None):
+def verify_private_workers(stream, ends, claims):
+    """Require the precreated handle, exact owner slot and both callback guards."""
+    if not claims:
+        return
+    by_handle = {h:(cb,slot) for h,cb,slot in claims}
+    if len(by_handle)!=len(claims) or len({slot for _,_,slot in claims})!=len(claims):
+        raise ValueError("Duplicate worker trigger claim")
+    words = [token.text for token in stream]
+    found = Counter()
+    function = ""
+    end = -1
+    for i, word in enumerate(words):
+        if i >= end:
+            function = ""
+        if not function and words[i+1:i+2]==["("] and words[ends[i+1]+1:ends[i+1]+2]==["{"]:
+            function = word
+            end = ends[ends[i+1]+1]
+        if word not in by_handle:
+            continue
+        cb,slot = by_handle[word]
+        if function=="UMSW_Install":
+            if words[i+1:i+7]==["=","TriggerCreate","(",f'"{cb}"',")",";"]:
+                found[word,"create"]+=1
+            if words[i-5:i]==["uwMap","[",slot,"]","="] and found[word,"create"]==1:
+                found[word,"bind"]+=1
+        if words[i-2:i]==["TriggerGetFunction","("] and words[i+1:i+4]==[")","!=",f'"{cb}"']:
+            found[word,function]+=1
+        if words[i-4:i-2]==["UMS_RegisterTrigger","("] and words[i-1]==",":
+            found[word,"register"]+=1
+    for h in by_handle:
+        for phase in ("create","bind","register","UMS_AutoSave","UMS_AutoRestore"):
+            if found[h,phase]!=1:
+                raise ValueError(f"Expected one {phase} for private worker {h}")
+
+
+def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, private=()):
     stream = list(tokens(script))
     ends = pairs(stream)
+    verify_private_workers(stream, ends, private)
     if scalars:
         verify_scalar_widgets(stream, ends, scalars)
     click_count = verify_click_index(stream, ends)
@@ -247,8 +283,9 @@ def inspect(archive, tsv):
             verify_claims((p.read_text(encoding="utf-8-sig",errors="replace") for p in root.rglob("*")
                            if p.is_file() and p.suffix.lower()==".galaxy"),factories)
         scalars = scalar_widgets(rows)
+        private = [line.split("\t")[1:] for line in rows if line.startswith("WorkerTrigger\t")]
         inventory = {"scalarFactories":len(scalars)}
-        workers = verify((root / "MapScript.galaxy").read_text(encoding="utf-8-sig"), callbacks, factories, inventory, scalars)
+        workers = verify((root / "MapScript.galaxy").read_text(encoding="utf-8-sig"), callbacks, factories, inventory, scalars, private)
     if len(workers) < counts["ResumableWait"] + counts["CustomWait"]:
         raise ValueError("Missing compiled callbacks")
     return dict(**inventory, workers=len(workers), dialogCallbacks=len(callbacks), widgetFactories=len(factories), **{key:counts[key] for key in
