@@ -65,6 +65,7 @@ function umsDispatch(file,text,globals) {
     if (!arrays.size) return [];
     const named=new Set(globals.filter(([,t,d])=>t==="trigger" && !d.length).map(([v])=>v));
     const targets=new Map(), unsafe=new Set(), stack=[file];
+    const helpers=new Map(), inputs=new Map(), escapes=new Set(), indirect=[];
     const tag=n=>n && sdk_utils.getKindName(n.kind);
     const spell=n=>text.slice(n.pos,n.end).trim();
     while(stack.length) {
@@ -72,6 +73,13 @@ function umsDispatch(file,text,globals) {
         sdk_utils.forEachChild(node,c=>{stack.push(c);});
         if(tag(node)!=="Identifier") continue;
         const id=spell(node);
+        // An array writer may take the reference through one typed parameter.
+        // Keep all direct arguments and reject function-reference escape.
+        const use=node.parent;
+        if(tag(use)==="CallExpression" && use.expression===node) {
+            if(!inputs.has(id)) inputs.set(id,[]);
+            inputs.get(id).push(use.arguments);
+        } else if(tag(use)!=="FunctionDeclaration" || use.name!==node) escapes.add(id);
         if(!arrays.has(id) && !named.has(id)) continue;
         let cur=node, p=node.parent;
         if(tag(p)==="VariableDeclaration" && p.name===node && p.parent===file) {
@@ -89,11 +97,37 @@ function umsDispatch(file,text,globals) {
         if(tag(p)==="BinaryExpression" && p.left===cur && spell(p.operatorToken)==="=") {
             if(tag(p.right)==="NullKeyword") continue;
             const rhs=spell(p.right);
-            if(tag(p.right)!=="Identifier" || !named.has(rhs)) unsafe.add(id);
+            if(tag(p.right)!=="Identifier") unsafe.add(id);
+            else if(!named.has(rhs)) {
+                const stmt=p.parent, block=stmt.parent, fn=block?.parent;
+                if(tag(stmt)!=="ExpressionStatement" || tag(fn)!=="FunctionDeclaration" ||
+                   fn.body!==block || fn.parameters.length!==1 || spell(fn.parameters[0].name)!==rhs ||
+                   spell(fn.parameters[0].type)!=="trigger") { unsafe.add(id); continue; }
+                indirect.push([id,fn,p.right]);
+            }
             else {
                 if(!targets.has(id)) targets.set(id,new Set());
                 targets.get(id).add(rhs);
             }
+        }
+    }
+    for(const [id,fn,arg] of indirect) {
+        const name=spell(fn.name), calls=inputs.get(name)||[];
+        if(escapes.has(name) || !calls.length || helpers.has(name)) {unsafe.add(id);continue;}
+        helpers.set(name,id);
+        const body=[fn.body];
+        while(body.length) {
+            const n=body.pop();
+            sdk_utils.forEachChild(n,c=>{body.push(c);});
+            if(n!==arg && tag(n)==="Identifier" && spell(n)===spell(arg)) unsafe.add(id);
+        }
+        for(const args of calls) {
+            if(args.length!==1) {unsafe.add(id);continue;}
+            if(tag(args[0])==="NullKeyword") continue;
+            const rhs=spell(args[0]);
+            if(tag(args[0])!=="Identifier" || !named.has(rhs)) {unsafe.add(id);continue;}
+            if(!targets.has(id)) targets.set(id,new Set());
+            targets.get(id).add(rhs);
         }
     }
     return [...targets].filter(([id,set])=>!unsafe.has(id) && ![...set].some(t=>unsafe.has(t)))

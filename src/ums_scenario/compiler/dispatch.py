@@ -42,8 +42,8 @@ def emit(table):
     parts = {
         "fn": fn, "key": key, "count": str(prod(sizes)), "last": str(prod(sizes)-1),
         "value": value,
-        "encode": "\n".join(f"    if (uxValue=={t}) {{ return {i}; }}" for i,t in enumerate(targets,1)),
-        "decode": "\n".join(f"    if (uxId=={i}) {{ return {t}; }}" for i,t in enumerate(targets,1)),
+        "encode": "\n".join(f"    if ({prefix}Value=={t}) {{ return {i}; }}" for i,t in enumerate(targets,1)),
+        "decode": "\n".join(f"    if ({prefix}Id=={i}) {{ return {t}; }}" for i,t in enumerate(targets,1)),
     }
     for k,v in parts.items():
         code = code.replace("@"+k, v)
@@ -54,4 +54,5 @@ def call(table, phase):
     root = table[0]
     fn = "UMSD_" + binding_key(root,"dispatch")
     stop = "return false;" if phase==1 else "return;"
-    return f'    if (!{fn}({phase})) {{ DataTableSetString(true,"UMS.Block","Invalid trigger table {root}"); {stop} }}'
+    channel = "UMS.VerifyError" if phase==2 else "UMS.Block"
+    return f'    if (!{fn}({phase})) {{ DataTableSetString(true,"{channel}","Invalid trigger table {root}"); {stop} }}'
