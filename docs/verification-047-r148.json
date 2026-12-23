@@ -1,0 +1,144 @@
+{
+  "rows": [
+    {
+      "map": "Escape",
+      "build": "R148",
+      "reportSha256": "5f7e2efb75a020cd03b973247388292289fa8f092c9f268a6fd416baf459d042",
+      "preparationSeconds": 207.3,
+      "componentsMatched": 90,
+      "workers": 159,
+      "dialogCallbacks": 0,
+      "UnitVariableTriggers": 1,
+      "UnitVariableSlots": 3,
+      "GalaxyCall": 19154,
+      "ResumableWait": 130,
+      "CustomWait": 22,
+      "Blocked": 0,
+      "Unsupported": 0,
+      "Partial": 161,
+      "Unstable": 0,
+      "ExternalSkipped": 2,
+      "TypeAuditIncomplete": 0,
+      "ElapsedClock": 0,
+      "NativeElapsedClock": 0,
+      "NativePeriodicClock": 0,
+      "NativeAttackClock": 0,
+      "NativeWait": 0,
+      "GuardedWait": 0,
+      "ExternalUnboundMember": 0,
+      "ClockDomain": 1,
+      "NativeTickGuard": 0,
+      "DialogLifetime": 0,
+      "ChildRebind": 0,
+      "WidgetFactory": 0,
+      "PrivateRegion": 0,
+      "DispatchArray": 3,
+      "dispatchSimulation": [
+        {
+          "slots": 28,
+          "targets": 28,
+          "cycles": 100
+        },
+        {
+          "slots": 1,
+          "targets": 18,
+          "cycles": 100
+        },
+        {
+          "slots": 1,
+          "targets": 28,
+          "cycles": 100
+        }
+      ]
+    },
+    {
+      "map": "Party",
+      "build": "R148",
+      "reportSha256": "de7298b2de0d1e13af1c93acd56ee73aca5c09cf4c385f718b6c132f991f77c1",
+      "preparationSeconds": 339.7,
+      "componentsMatched": 132,
+      "workers": 304,
+      "dialogCallbacks": 0,
+      "UnitVariableTriggers": 1,
+      "UnitVariableSlots": 1,
+      "GalaxyCall": 23042,
+      "ResumableWait": 0,
+      "CustomWait": 261,
+      "Blocked": 0,
+      "Unsupported": 0,
+      "Partial": 415,
+      "Unstable": 0,
+      "ExternalSkipped": 0,
+      "TypeAuditIncomplete": 0,
+      "ElapsedClock": 0,
+      "NativeElapsedClock": 0,
+      "NativePeriodicClock": 0,
+      "NativeAttackClock": 0,
+      "NativeWait": 0,
+      "GuardedWait": 0,
+      "ExternalUnboundMember": 0,
+      "ClockDomain": 0,
+      "NativeTickGuard": 0,
+      "DialogLifetime": 0,
+      "ChildRebind": 0,
+      "WidgetFactory": 3,
+      "PrivateRegion": 27,
+      "DispatchArray": 4,
+      "dispatchSimulation": [
+        {
+          "slots": 37,
+          "targets": 17,
+          "cycles": 100
+        },
+        {
+          "slots": 4141,
+          "targets": 46,
+          "cycles": 100
+        },
+        {
+          "slots": 41,
+          "targets": 144,
+          "cycles": 100
+        },
+        {
+          "slots": 1,
+          "targets": 4,
+          "cycles": 100
+        }
+      ]
+    }
+  ],
+  "totals": {
+    "UnitVariableTriggers": 2,
+    "UnitVariableSlots": 4,
+    "GalaxyCall": 42196,
+    "ResumableWait": 130,
+    "CustomWait": 283,
+    "Blocked": 0,
+    "Unsupported": 0,
+    "Partial": 576,
+    "Unstable": 0,
+    "ExternalSkipped": 2,
+    "TypeAuditIncomplete": 0,
+    "ElapsedClock": 0,
+    "NativeElapsedClock": 0,
+    "NativePeriodicClock": 0,
+    "NativeAttackClock": 0,
+    "NativeWait": 0,
+    "GuardedWait": 0,
+    "ExternalUnboundMember": 0,
+    "ClockDomain": 1,
+    "NativeTickGuard": 0,
+    "DialogLifetime": 0,
+    "ChildRebind": 0,
+    "WidgetFactory": 3,
+    "PrivateRegion": 27,
+    "DispatchArray": 7,
+    "componentsMatched": 222,
+    "workers": 463,
+    "dialogCallbacks": 0
+  },
+  "offlinePassLines": 436,
+  "scope": "Static preparation, packed callback verification and paired component comparison. No game playthrough or multiplayer.",
+  "sourceCommit": "034252b"
+}

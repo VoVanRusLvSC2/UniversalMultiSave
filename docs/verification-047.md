@@ -438,3 +438,17 @@ Before R145 a removed item left in the discovery group could be ignored. Before 
 The normal and emergency capture simulations cover additions, same-count replacement, continuous replacement, reordering and replacement after the first unit was written. Transient changes before callbacks converged on attempt two. Continuous changes exhausted three attempts without running the save hooks. Late replacement failed before checksum creation. Retrying callbacks after such a change could duplicate side effects, so this path still reports failure. A separate two-launcher test checks that no rejected child record leaks into a retry.
 
 R145 and R146 passed local editor XML generation with 430 and 432 bodies respectively, zero differences. The R146 offline runner exited successfully with 432 PASS lines. The capture simulations use the source Galaxy functions with engine doubles. No new game session, map progression or multiplayer validation is claimed. Membership checks do not prove that every property of an unchanged unit is stable.
+
+### R147 — variable-backed unit events
+
+Commit 28c20ba adds typed and bounds-checked variable references to startup subscription analysis. Capture checks live references against the checkpoint slot. Restore checks expected presence, resolved unit and native variable lookup after assigning the fields. Non-live handles still use the existing unit codec and its session limits. The checker verifies the active wrapped source, registration counts and both generated checks. It cannot inspect a closed native listener or prove event delivery in game.
+
+The twelve-map packed inventory found 38 callbacks referencing 84 distinct variable paths counted per map. All 2,047 components matched after removal. Of 204,052 call sites the report inventory had zero Blocked, Unsupported or Unstable rows. It still had 2,392 Partial, three ExternalSkipped and eleven ExternalUnboundMember rows. The offline run logged 435 PASS lines. See verification-047-r147.json.
+
+### R148 and R149 — selected handlers and trigger members
+
+Commit 034252b tracks scalar trigger selections, including null, when all targets have permanent owners. Commit 9927886 also tracks distinct trigger members of indexed records written under conditions or via separate helper parameters. Whole-record escape or assignment, mutable owners and ambiguous inputs remain unproven. Selecting a handler never executes it.
+
+R148 prepared Party and Escape, recovered 222 components and checked seven dispatch codecs. R149 prepared Escape, Party and Mercs, recovered 383 components and checked 16 codecs. Each canonical codec matched its packed version before 100 simulated identity changes, including null and missing-mask tests. R147 to R149 Partial counts changed from 237 to 100 for Escape, 457 to 415 for Party and 107 to 92 for Mercs. The R148 and R149 offline runs logged 436 and 437 PASS lines. The later wrapped-include checker also passed a targeted negative fixture with an inactive include. See verification-047-r148.json and verification-047-r149.json.
+
+No new gameplay or multiplayer sessions were run. The twelve-map figures describe R147 only. R149 needs a complete repeat before a release.
