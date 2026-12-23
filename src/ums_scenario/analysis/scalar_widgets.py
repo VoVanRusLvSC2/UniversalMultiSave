@@ -63,6 +63,32 @@ def _project(body, required):
     return code.partition("{")[2][:-1]
 
 
+def _record_handles(tree, candidates):
+    """Prove non-array int leaves and reject writes or escapes of the containing record."""
+    state = tree["state"]
+    globals_ = {name: kind for name, kind, dims, _ in state["globals"] if not dims}
+    records = {name: {field: kind for field, kind, dims, _ in fields if not dims}
+               for name, fields in state["records"]}
+    unsafe = set(tree.get("wholeRecords", ())) | set(tree["widgets"]["unsafeScalar"])
+    unsafe.update(tree["widgets"]["invalidWrites"])
+    verified = []
+    for path in sorted(candidates):
+        if "." not in path or "[" in path:
+            continue
+        root, *members = path.split(".")
+        kind = globals_.get(root)
+        prefix = root
+        for member in members:
+            if prefix in unsafe or kind not in records:
+                break
+            kind = records[kind].get(member)
+            prefix += "." + member
+        else:
+            if kind == "int" and path not in unsafe:
+                verified.append(path)
+    return verified
+
+
 def scalar_families(source, tree, observed, others):
     counts = Counter(name for name, _, _ in tree["widgets"]["registrations"])
     escaped = set(tree["widgets"]["unsafeScalar"])
@@ -72,7 +98,8 @@ def scalar_families(source, tree, observed, others):
     if not any(observed[name]=="Dialog" for name in candidates):
         return {}
     vm, _ = _worker_parser()
-    plan = json.loads(vm.get("umsDialogBuilders")(_parser_input(source), True))
+    fields = _record_handles(tree, candidates)
+    plan = json.loads(vm.get("umsDialogBuilders")(_parser_input(source), True, json.dumps(fields)))
     result = {}
     for owner, members in plan.get("registered", {}).items():
         if owner not in candidates or owner not in plan["dialogs"] or observed[owner]!="Dialog":

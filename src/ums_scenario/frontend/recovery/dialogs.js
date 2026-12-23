@@ -1,6 +1,6 @@
 // Project a straight-line window constructor. Never replay a handler prefix,
 // an arbitrary helper, or a setter on a handle from another window.
-function umsDialogBuilders(source, withChildren=false) {
+function umsDialogBuilders(source, withChildren=false, recordFields="[]") {
     const file=umsAnalysisFile("MapScript.galaxy",source);
     if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return "{}";
     const tag=n=>n && sdk_utils.getKindName(n.kind);
@@ -12,6 +12,9 @@ function umsDialogBuilders(source, withChildren=false) {
     const shadow=new Set(functions.map(f=>text(f.name)));
     const scalar=new Set(file.statements.filter(n=>tag(n)==="VariableDeclaration" &&
         ["int","text","string","bool","fixed"].includes(text(n.type))).map(n=>text(n.name)));
+    // Only the stamped include path supplies type-checked, non-escaping record leaves.
+    const membersAllowed=new Set(JSON.parse(recordFields));
+    const bindable=name=>scalar.has(name) || membersAllowed.has(name);
     const windows=new Set(["DialogSetVisible","DialogSetImageVisible","DialogSetTitle",
         "DialogSetImage","DialogSetRenderPriority","DialogSetEnabled","DialogSetFullscreen","DialogSetTransparency","DialogSetSize","DialogSetPosition"]);
     const create=new Set(["DialogControlCreate", ...["Button","CheckBox","Image","Label","EditBox",
@@ -22,6 +25,11 @@ function umsDialogBuilders(source, withChildren=false) {
         ...["BackgroundVisible","Color","CurrentValue","Desaturated","DesaturationColor","FillColor",
             "Image","Image2","ImageType","MaximumValue","MinimumValue","Style","Text","Tooltip",
             "BlendMode","Checked"].map(s=>"libNtve_gf_SetDialogItem"+s)]);
+    if (membersAllowed.size) {
+        controls.add("libNtve_gf_SetDialogItemEditorValue");
+        controls.add("libNtve_gf_SetDialogItemStyle");
+        controls.add("libNtve_gf_SetDialogItemRenderPriority");
+    }
     const reads=new Set(["Color","ColorWithAlpha","StringExternal","StringToText","IntToText",
         "PlayerGroupAll","PlayerGroupActive","PlayerGroupSingle","PlayerGroupCount","DialogGetWidth","DialogGetHeight"]);
     const recipes=new Map(), seen=new Set(), ambiguous=new Set(), registered=new Map();
@@ -45,9 +53,9 @@ function umsDialogBuilders(source, withChildren=false) {
         }
         if (["DialogDestroy","DialogControlDestroy","DialogDestroyAll","DialogControlDestroyAll"].includes(call(n))) destructive=true;
         if (call(n)==="TriggerAddEventDialogControl" && text(n.arguments[2])!=="c_invalidDialogControlId") genericEvents=false;
-        if (["=","-=","+=","*=","/=","%=","&=","|=","^="].includes(binary(n)) && tag(n.left)==="Identifier") {
+        if (["=","-=","+=","*=","/=","%=","&=","|=","^="].includes(binary(n)) && ["Identifier","PropertyAccessExpression"].includes(tag(n.left))) {
             const id=text(n.left);
-            if (scalar.has(id) && !["c_invalidDialogControlId","c_invalidDialogId","0"].includes(text(n.right)))
+            if (bindable(id) && !["c_invalidDialogControlId","c_invalidDialogId","0"].includes(text(n.right)))
                 writes.set(id,(writes.get(id)||0)+1);
         }
     }
@@ -411,9 +419,9 @@ function umsDialogBuilders(source, withChildren=false) {
                 // A child can disappear independently of the parent. Only
                 // clone scalar, single-writer constructors whose arguments
                 // are independent of the original handler's stack.
-                if (withChildren && genericEvents && scalar.has(key) && writes.get(key)===1) {
+                if (withChildren && genericEvents && bindable(key) && writes.get(key)===1) {
                     const members=[];
-                    let closed=!destructive && !aliases.size;
+                    let closed=scalar.has(key) && !destructive && !aliases.size;
                     bindings.add(bind);
                     for (let j=i+1;j<stop;j++) {
                         const x=expr(block[j]), assigned=binary(x)==="=";
@@ -427,7 +435,7 @@ function umsDialogBuilders(source, withChildren=false) {
                         const bind=expr(block[childAt]);
                         if (binary(bind)!=="=" || (!assigned && !last(bind.right,"DialogControlLastCreated"))) continue;
                         const id=text(bind.left);
-                        if (locals.has(id) || !scalar.has(id) || writes.get(id)!==1) continue;
+                        if (locals.has(id.split(".")[0]) || !bindable(id) || writes.get(id)!==1) continue;
                         if (text(ctor.arguments[0])!==key && !last(ctor.arguments[0],"DialogLastCreated")) continue;
                         const argsAfterParent=ctor.arguments.slice(1).map(arg=>
                             stable(arg) ? text(arg) : literalArgument(arg));
@@ -442,7 +450,7 @@ function umsDialogBuilders(source, withChildren=false) {
                             bindings.add(bind);
                             bindings.add(ctor);
                             members.push(id);
-                            closed=previouslyClosed;
+                            closed=previouslyClosed && scalar.has(id);
                         }
                         const args=[key,...argsAfterParent].join(", ");
                         const invoke=call(ctor)+"("+args+");";

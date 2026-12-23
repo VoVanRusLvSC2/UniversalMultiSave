@@ -407,3 +407,62 @@ observed=files["view"].split("void Animation",1)[1].split("void Cleanup",1)[0]
 assert parser.get("umsTransientPanel")("void Animation"+observed)
 assert not parser.get("umsTransientPanel")(variant[variant.index("void Animation"):])
 print("PASS image variant remains with its phase worker, unstamped handlers cannot use the runtime proof")
+
+# Scalar children inside a record need ownership independent of the window.
+record_source="""
+struct Menu { int lv_window; int lv_button; };
+Menu gv_menu;
+void OpenMenu() {
+    DialogCreate(65,30,c_anchorCenter,0,0,true);
+    gv_menu.lv_window=DialogLastCreated();
+    DialogControlCreate(DialogLastCreated(),c_triggerControlTypeLabel);
+    libNtve_gf_SetDialogItemStyle(DialogControlLastCreated(),"Caption",PlayerGroupAll());
+    gv_menu.lv_button=DialogControlLastCreated();
+    GrantReward();
+}
+void DropMenu(){ DialogDestroy(gv_menu.lv_window); }
+"""
+files={"hud":record_source}
+state=scan_scripts(root,"",files)
+child_key="gv_menu.lv_button"
+assert state.scalar_widgets[child_key][0]=="gv_menu.lv_window",state.scalar_widgets
+code,report=generate("",[],[],expanded=True,scripts=state)
+assert "GrantReward" not in code and not index(code)["errors"]
+for bad in ("Leak(gv_menu);","gv_menu=OtherMenu();","gv_menu.lv_button=ReadAlias();",
+            "Leak(gv_menu.lv_button);","gv_menu.lv_button=DialogControlLastCreated();"):
+    assert child_key not in prepare(record_source.replace("GrantReward();",bad)).scalar_widgets,bad
+assert child_key not in prepare(record_source,"void Other(){Leak(gv_menu);}").scalar_widgets
+assert child_key not in prepare(record_source.replace("int lv_button","fixed lv_button")).scalar_widgets
+assert child_key not in prepare(record_source.replace('"Caption"', "ChooseStyle()")).scalar_widgets
+print("PASS record children exclude escaped parents, dynamic styles, foreign writes and non-int members")
+
+vm.eval("""
+let gv_menu={lv_window:0,lv_button:0};
+let styles=new Map();
+function libNtve_gf_SetDialogItemStyle(c,style){
+ if(!pictures.has(c))throw Error("stale style setter");
+ styles.set(c,style)
+}
+engine.clear();pictures.clear();table.clear();bank.clear();grants=0;errors=[];
+""")
+install(files["hud"][files["hud"].index("void OpenMenu()"):])
+install(code[code.index("void UMSX_Scalar"):code.index("void UMS_AutoRefresh")])
+install(code[code.index("void UMS_AutoSave"):code.index("void UMS_AutoRestore")])
+part=code[code.index("void UMS_AutoPrepareFields"):]
+ts=list(tokens(part))
+install(part[:ts[pairs(ts)[4]].end])
+vm.eval("""
+OpenMenu(); UMS_AutoSave();
+for(let i=0;i<100;i++){
+ const owner=gv_menu.lv_window;
+ UMSL47_DialogControlDestroy(gv_menu.lv_button);
+ UMS_AutoPrepareFields(); UMS_AutoPrepareFields();
+ if(owner!==gv_menu.lv_window || pictures.size!==1 || pictures.get(gv_menu.lv_button)!==owner ||
+    styles.get(gv_menu.lv_button)!=="Caption")throw Error("record control lost");
+ DropMenu(); UMS_AutoPrepareFields(); UMS_AutoPrepareFields();
+ if(engine.size!==1 || pictures.size!==1 || pictures.get(gv_menu.lv_button)!==gv_menu.lv_window)
+    throw Error("record window lost");
+}
+""")
+assert vm.eval("errors.length===0 && grants===1")
+print("PASS record control and window loss x100 with independent child creation, style and no duplicate rewards")
