@@ -767,3 +767,27 @@ R189 still reports 1,898 Partial entries including 1,171 controls and
 400 dialogs. Three external skips and eleven unbound members remain.
 These checks do not establish that all maps can resume after loading.
 No SC2 game or network session was run for these revisions.
+
+### R190 to R192 child reconstruction
+
+Recovery now specializes standalone integer arguments whose sole assignments
+precede their uses. R191 follows earlier integer assignments through addition,
+subtraction and multiplication, with bounded expansion and Galaxy precedence.
+R192 also handles immutable placement before a direct child binding, including
+the single zero-tick gap before placement. The continuation owns the pending
+phase. An already bound image can be created without replaying a wait.
+
+Each revision built twelve maps and matched all 2,047 original components
+after removal. Offline runs produced 501, 501 and 503 PASS lines. A simulation
+exercised 100 changes of parent identity, repeated loads and a failed constructor.
+
+Roleplay had 130 child callbacks in R189, then 168, 217 and 260. An independent
+local comparison matched arguments in all 130 added packed callbacks against
+the source statements and integer initializations. These cover 49 buttons,
+38 labels and 43 images. Each of the 43 images also retained a pending worker
+assignment. The other eleven packed maps matched R189 after normalizing the QA
+prefix. No game session was used to verify rendering or progression.
+
+The R192 aggregate has 318 child callbacks and 164 owned dialog families.
+Reconstruction of a handle does not prove complete property or event recovery.
+The 1,898 Partial entries remain visible.
