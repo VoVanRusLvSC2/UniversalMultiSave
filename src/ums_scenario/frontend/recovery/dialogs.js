@@ -296,10 +296,10 @@ function umsPendingUI(text) {
     const tag=n=>n && sdk_utils.getKindName(n.kind);
     const spell=n=>n ? text.slice(n.pos,n.end).trim() : "";
     const stmts=file.statements[0]?.body?.statements;
-    if (!stmts || stmts.length!==2 || !stmts.every(n=>tag(n)==="ExpressionStatement")) return null;
-    const ctor=stmts[0].expression, bind=stmts[1].expression;
+    if (!stmts || ![2,3].includes(stmts.length) || !stmts.every(n=>tag(n)==="ExpressionStatement")) return null;
+    const ctor=stmts[0].expression, bind=stmts[stmts.length-1].expression;
     if (tag(ctor)!=="CallExpression" || tag(bind)!=="BinaryExpression" ||
-        spell(bind.operatorToken)!=="=" || tag(bind.left)!=="Identifier" ||
+        spell(bind.operatorToken)!=="=" ||
         tag(bind.right)!=="CallExpression" || bind.right.arguments.length) return null;
     const fn=spell(ctor.expression);
     const button=fn==="libNtve_gf_CreateDialogItemButton", label=fn==="libNtve_gf_CreateDialogItemLabel";
@@ -308,6 +308,14 @@ function umsPendingUI(text) {
     if (spell(bind.right.expression)!==(child?"DialogControlLastCreated":"DialogLastCreated")) return null;
     const args=ctor.arguments;
     const constants=[];
+    function handle(n) {
+        if (tag(n)==="Identifier") return [spell(n),""];
+        if (tag(n)!=="ElementAccessExpression" || tag(n.expression)!=="Identifier" ||
+            tag(n.argumentExpression)!=="Identifier") return null;
+        return [spell(n.expression),spell(n.argumentExpression)];
+    }
+    const target=handle(bind.left), parent=child?handle(args[0]):null;
+    if (!target || (child && (!parent || target[0]===parent[0]))) return null;
     function literal(n) {
         if (tag(n)==="ParenthesizedExpression") return literal(n.expression);
         if (tag(n)==="PrefixUnaryExpression") return spell(n.operator)==="-" && literal(n.operand);
@@ -325,12 +333,22 @@ function umsPendingUI(text) {
             && n.arguments.every(literal);
     }
     if (child) {
-        if (tag(args[0])!=="Identifier" || spell(args[0])===spell(bind.left)) return null;
         if (button || label) {
             if (args.length!==(button?9:10) || !args.slice(1,6).every(literal) || !textArgument(args[6])) return null;
             if (button && (!textArgument(args[7]) || tag(args[8])!=="StringLiteral")) return null;
             if (label && (!colorArgument(args[7]) || !["false","true"].includes(spell(args[8])) || !literal(args[9]))) return null;
         } else if (args.length!==2 || !literal(args[1])) return null;
     } else if (args.length!==6 || !args.slice(0,5).every(literal) || !["true","false"].includes(spell(args[5]))) return null;
-    return JSON.stringify([child,spell(bind.left),child?spell(args[0]):"",spell(ctor),constants]);
+    let setup="";
+    if (stmts.length===3) {
+        const call=stmts[1].expression;
+        if (!child || tag(call)!=="CallExpression" || spell(call.expression)!=="DialogControlSetPosition" ||
+            call.arguments.length!==5) return null;
+        const [getter,group,...coords]=call.arguments;
+        if (tag(getter)!=="CallExpression" || spell(getter.expression)!=="DialogControlLastCreated" ||
+            getter.arguments.length || tag(group)!=="CallExpression" || spell(group.expression)!=="PlayerGroupAll" ||
+            group.arguments.length || !coords.every(literal)) return null;
+        setup=text.slice(call.pos,getter.pos)+"uwHandoffNew"+text.slice(getter.end,call.end)+";";
+    }
+    return JSON.stringify([child,spell(bind.left),[target,parent].filter(Boolean),spell(ctor),constants,setup]);
 }

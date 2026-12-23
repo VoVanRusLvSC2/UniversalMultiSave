@@ -10,13 +10,14 @@ def _eligible(code):
     tree = index(code)
     if tree["errors"] or any(fn in {"DialogCreate", "DialogControlCreate", "DialogLastCreated",
                                     "DialogControlLastCreated", "Wait", "StringExternal", "StringToText",
+                                    "DialogControlSetPosition", "PlayerGroupAll",
                                     "Color", "ColorWithAlpha", "libNtve_gf_CreateDialogItemButton",
                                     "libNtve_gf_CreateDialogItemLabel"} for _, _, fn in tree["functions"]):
-        return set(), set()
-    globals_ = {n for n, kind, dims, _ in tree["state"]["globals"] if kind == "int" and not dims}
+        return {}, set()
+    globals_ = {n:len(dims) for n, kind, dims, _ in tree["state"]["globals"] if kind == "int"}
     if any(fn in {"DialogDestroy", "DialogControlDestroy", "DialogControlDestroyAll", "DialogDestroyAll"}
            for _, _, _, fn, _ in tree["calls"]):
-        return set(), set()
+        return {}, set()
     constants = {n for n, kind in json.loads(_constant_events())["constants"].items() if kind == "int"}
     constants.difference_update(n for n, *_ in tree["state"]["globals"])
     return globals_, constants
@@ -44,15 +45,26 @@ def pending_ui(tree, code, declarations, data):
             if not isinstance(first, str) or not isinstance(last, str) or "Dialog" not in first or "LastCreated" not in last:
                 continue
             vm, _ = _worker_parser()
+            end = i+1
+            if "DialogControlSetPosition" in last and i+2 < len(nodes) and isinstance(nodes[i+2], str):
+                end += 1
+                last += "\n"+nodes[end]
             result = vm.get("umsPendingUI")(_parser_input("void Pending(){\n"+first+"\n"+last+"\n}"))
             if not result:
                 continue
-            child, target, parent, ctor, constants = json.loads(result)
+            child, target, refs, ctor, constants, setup = json.loads(result)
+            if bool(setup) != (end == i+2):
+                continue
             fields, immutable = _eligible(code)
-            names = {target, parent} if child else {target}
-            captured = set(constants).intersection(numeric)
+            names = {name for name, _ in refs}
+            indices = {index for _, index in refs if index}
+            if any(fields.get(name) != int(bool(idx)) for name, idx in refs):
+                continue
+            if any(("int", idx) not in data for idx in indices):
+                continue
+            captured = set(constants).intersection(numeric) | indices
             static = set(constants).difference(captured)
-            if not names.issubset(fields) or not immutable.issuperset(static):
+            if not immutable.issuperset(static):
                 continue
             if any(n in declarations for n in names.union(static)):
                 continue
@@ -60,7 +72,9 @@ def pending_ui(tree, code, declarations, data):
             # Uninterrupted execution keeps the author's original getter.
             # Resumed execution uses the native return value, never a global
             # LastCreated left by another handler or a failed constructor.
-            nodes[i+1] = (f"if (uwHandoffResume) {{ {target}=uwHandoffNew; uwHandoffResume=false; }} "
+            if setup:
+                nodes[end] = ""
+            nodes[i+1] = (f"if (uwHandoffResume) {{ {setup} {target}=uwHandoffNew; uwHandoffResume=false; }} "
                           f"else {{ {last} }}")
             found[pc] = (child,ctor,captured)
     return found

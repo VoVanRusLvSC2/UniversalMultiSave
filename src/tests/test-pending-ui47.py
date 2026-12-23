@@ -75,3 +75,35 @@ with patch("ums_scenario.compiler.locals.live_after_wait",
 assert sizes=={"int":2} and {v for v,_ in active[7]}=={"lv_x","lv_y"}
 assert all(v=="0" for pc in lines if pc!=7 for v,_ in active[pc])
 print("PASS library UI arguments survive last lexical use and shared frame allocation")
+
+position="DialogControlSetPosition(DialogControlLastCreated(), PlayerGroupAll(), c_anchorCenter, 45, 70);"
+positioned=body.replace("gv_buy =",position+"\ngv_buy =")
+worker,_,_=wait_worker("gt_Buy",positioned,1,code)
+assert "DialogControlSetPosition(uwHandoffNew," in worker
+assert worker.count("uwHandoffResume=true;")==2
+assert wait_worker("gt_Buy",positioned.replace("45,","Earn(),"),1,code)[0].count("uwHandoffResume=true;")==1
+vm.eval("""
+let positionedId;
+function PlayerGroupAll(){return 1;}
+function DialogControlSetPosition(id,players,anchor,x,y){
+  if(!ui.has(id)||x!==45||y!==70)throw Error("foreign control");
+  positionedId=id;
+}
+""")
+install(worker)
+for cut in [0,2]*100:
+    vm.eval(f"pc=0;active=0;gv_panel=0;gv_buy=0;ui.clear();cut={cut};UMSW_Run1();")
+    if cut:
+        vm.eval("UMSW_DiscardUnbound();pc=2;cut=0;UMSW_Run1();")
+    assert vm.eval("positionedId===gv_buy && ui.size===2")
+print("PASS intermediate position setter uses the actual resumed control before global assignment")
+
+arrays="int[16] gv_panel; int[16] gv_buy; trigger gt_Buy;"
+indexed="// Variable Declarations\nint lv_i;\n"+body.replace("DialogCreate(","lv_i=3;\nDialogCreate(").replace("gv_panel","gv_panel[lv_i]").replace("gv_buy","gv_buy[lv_i]")
+worker,_,_=wait_worker("gt_Buy",indexed,1,arrays)
+assert worker.count("uwHandoffResume=true;")==2
+assert "gv_buy[lv_i]=uwHandoffNew;" in worker
+assert "uwDataint1[uwSlot]=lv_i;" in worker
+assert "uwHandoffResume" not in wait_worker("gt_Buy",indexed,1,code)[0]
+assert "uwHandoffResume" not in wait_worker("gt_Buy",indexed.replace("[lv_i]","[Select()]"),1,arrays)[0]
+print("PASS indexed dialog handoffs retain a typed local index and reject dynamic subscripts")
