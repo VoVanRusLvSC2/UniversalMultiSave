@@ -13616,6 +13616,7 @@ bool libA55E0401_gf_GuiIndex () {
         lv_i = (lv_i - 1);
     }
     if ((lv_launched > 0)) {
+        libA55E0401_gf_GuiPut("magSchema", "1");
         libA55E0401_gf_GuiPut("magFlights", libA55E0401_gf_GuiNum(lv_launched));
     }
 
@@ -15044,6 +15045,9 @@ bool libA55E0401_gf_GuiValid (bool lp_verifyChecksum) {
     int lv_n;
     string lv_s;
     int lv_shots;
+    int lv_deployed;
+    int lv_layout;
+    int lv_victim;
     int lv_behaviors;
     string lv_orders;
     int lv_permissions;
@@ -15060,6 +15064,8 @@ bool libA55E0401_gf_GuiValid (bool lp_verifyChecksum) {
     lv_i = 1;
     lv_n = libA55E0401_gf_GuiInt("count");
     lv_shots = libA55E0401_gf_GuiInt("flights");
+    lv_deployed = libA55E0401_gf_GuiInt("magFlights");
+    lv_layout = libA55E0401_gf_GuiInt("magSchema");
     lv_permissions = libA55E0401_gf_GuiInt("IXTCount");
     lv_placed = 0;
     if (((((((libA55E0401_gf_GuiGet("format") != "12") || (libA55E0401_gf_GuiGet("map") != libA55E0401_gv_ums_map)) || (libA55E0401_gf_GuiInt("version") != libA55E0401_gv_ums_version)) || (libA55E0401_gf_GuiInt("users") < 1)) || (libA55E0401_gf_GuiInt("users") >= c_maxPlayers)) == true)) {
@@ -15110,6 +15116,28 @@ bool libA55E0401_gf_GuiValid (bool lp_verifyChecksum) {
         return false;
     }
 
+    if (((((((UMSX_BankKeyExists(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec, "magSchema") && ((libA55E0401_gf_GuiGet("magSchema") != "1") || (lv_deployed <= 0))) || (lv_deployed < 0)) || (lv_deployed > 16384)) || (lv_deployed > UMSX_TotalKeyCount(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec))) || (UMSX_BankKeyExists(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec, "magFlights") && (libA55E0401_gf_GuiGet("magFlights") != libA55E0401_gf_GuiNum(lv_deployed)))) == true)) {
+        if ((libA55E0401_gv_ums_saving == true)) {
+            libA55E0401_gv_ums_error = "Invalid deployed unit count";
+        }
+
+        return false;
+    }
+
+    while ((lv_deployed > 0)) {
+        lv_s = libA55E0401_gf_GuiGet(("magFlight" + libA55E0401_gf_GuiNum(lv_deployed)));
+        lv_slot = libA55E0401_gf_GuiI(lv_s, 1);
+        lv_victim = libA55E0401_gf_GuiI(lv_s, 3);
+        if ((((((((((lv_slot < 1) || (lv_slot > lv_n)) || (StringWord(lv_s, 1) != libA55E0401_gf_GuiNum(lv_slot))) || (StringWord(lv_s, 2) == "")) || (lv_victim < 0)) || (lv_victim > lv_n)) || (((lv_layout == 1) || (StringWord(lv_s, 3) != "")) && (StringWord(lv_s, 3) != libA55E0401_gf_GuiNum(lv_victim)))) || ((StringWord(lv_s, 4) != "") && (((StringWord(lv_s, 4) != "move") || (StringWord(lv_s, 6) == "")) || (StringWord(lv_s, 7) != "")))) == true)) {
+            if ((libA55E0401_gv_ums_saving == true)) {
+                libA55E0401_gv_ums_error = ("Invalid deployed unit reference " + libA55E0401_gf_GuiNum(lv_deployed));
+            }
+
+            return false;
+        }
+
+        lv_deployed = (lv_deployed - 1);
+    }
     while ((lv_permissions > 0)) {
         lv_permissions = (lv_permissions - 1);
         lv_s = ("XT" + libA55E0401_gf_GuiNum(lv_permissions));

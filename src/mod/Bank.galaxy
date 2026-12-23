@@ -82,6 +82,9 @@ bool ums_valid(bool verifyChecksum) {
     int n=ums_int("count");
     string s;
     int shots=ums_int("flights");
+    int deployed=ums_int("magFlights");
+    int layout=ums_int("magSchema");
+    int victim;
     int behaviors;
     string orders;
     int permissions=ums_int("IXTCount");
@@ -98,6 +101,26 @@ bool ums_valid(bool verifyChecksum) {
     if (permissions<0 || permissions>UMSX_TotalKeyCount(ums_src,ums_sec)/2 || ums_get("IXTCount")!=ums_num(permissions)) {
         if (ums_saving) { ums_error="Invalid technology count"; }
         return false;
+    }
+    // A deployed child is identified by its host and order, never by a
+    // standalone spawn. Validate both indices before replacing the old world.
+    if ((UMSX_BankKeyExists(ums_src,ums_sec,"magSchema") && (ums_get("magSchema")!="1" || deployed<=0))
+        || deployed<0 || deployed>16384 || deployed>UMSX_TotalKeyCount(ums_src,ums_sec)
+        || (UMSX_BankKeyExists(ums_src,ums_sec,"magFlights") && ums_get("magFlights")!=ums_num(deployed))) {
+        if (ums_saving) { ums_error="Invalid deployed unit count"; }
+        return false;
+    }
+    while (deployed>0) {
+        s=ums_get("magFlight"+ums_num(deployed));
+        slot=ums_i(s,1);
+        victim=ums_i(s,3);
+        if (slot<1 || slot>n || StringWord(s,1)!=ums_num(slot) || StringWord(s,2)==""
+            || victim<0 || victim>n || ((layout==1 || StringWord(s,3)!="") && StringWord(s,3)!=ums_num(victim))
+            || (StringWord(s,4)!="" && (StringWord(s,4)!="move" || StringWord(s,6)=="" || StringWord(s,7)!=""))) {
+            if (ums_saving) { ums_error="Invalid deployed unit reference "+ums_num(deployed); }
+            return false;
+        }
+        deployed-=1;
     }
     while (permissions>0) {
         permissions-=1;
