@@ -428,8 +428,9 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=()):
     from .frontend.recovery_ast import dialog_group
     group = dialog_group(declarations, actions) if count == 3 else None
     scalars = []
+    audiences = []
     locals_, data = wait_locals(declarations, initial + "\n" + actions, reset, models, timers, sounds,
-                                group["owner"] if group else None, {a["name"] for a in borrowed}, scalars)
+                                group["owner"] if group else None, {a["name"] for a in borrowed}, scalars, audiences)
     for j, var in enumerate(sorted(rectangles)):
         if ("region",var) not in data:
             continue
@@ -497,6 +498,14 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=()):
     from .compiler.pending_ui import pending_ui
     handoffs = pending_ui(tree, code, declarations, scalars) if "LastCreated" in actions and "Dialog" in actions else {}
     required = {pc: info[2] for pc, info in handoffs.items()}
+    from .compiler.visual_waits import panel_plan
+    panel = None if panel_replay else panel_plan(actions,audiences)
+    if panel:
+        for name in panel["audiences"]:
+            if ("playergroup",name) not in data:
+                data.append(("playergroup",name))
+            for pc in range(1,count+1):
+                required[pc] = set(required.get(pc, ())) | {name}
     if any("uwHandoffText" in names for names in required.values()):
         locals_.append('text uwHandoffText=StringToText("");')
         data.append(("text","uwHandoffText"))
@@ -583,7 +592,7 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=()):
     lines.extend(replay_models(models,fields))
     if not panel_replay:
         from .compiler.visual_waits import panel_sequence
-        panel_replay=panel_sequence(actions,dict(fields))
+        panel_replay=panel_sequence(panel,dict(fields))
     lines.extend("        "+line for line in panel_replay)
     if image:
         lines += ["        " + line for line in image["recreate"]]

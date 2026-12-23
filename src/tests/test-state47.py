@@ -1240,3 +1240,21 @@ assert scope.capture[-2:]==["UMSR47_ExternalVision();","UMSR47_SaveVision();"]
 assert "beams[i0]=umsr47Live[slot]" in helpers
 verify_worker(files["foo"]+"\n"+helpers)
 print("PASS external vision ownership requires a matching creator, player index and placed region")
+
+# A player-specific transient panel must replay for the captured audience.
+# Its setup can select a different player or grant rewards on the next turn.
+audience_panel="""lv_viewers=PlayerGroupEmpty();
+PlayerGroupAdd(lv_viewers,gv_current);
+gv_ready=true;
+"""+panel_actions.replace("DialogSetImageVisible(gv_hud,false);",
+    "DialogSetImageVisible(gv_hud,false);\nDialogSetVisible(gv_hud,lv_viewers,true);")
+personal,count,types=compile_actions(audience_panel,"int lv_glow;\nplayergroup lv_viewers;")
+assert "// Restore literal panel owner" in personal
+assert personal.count("DialogSetVisible(gv_hud,lv_viewers,true)")==2
+assert personal.count("PlayerGroupAdd(")==1 and personal.count('SoundLink("Cue"')==1
+assert personal.index("lv_viewers=uwDataplayergroup")<personal.index("DialogSetVisible(gv_hud,lv_viewers,true)")
+assert personal.count("gv_ready=true;")==1
+for bad in ("UnknownGroup()", "gv_other"):
+    altered=audience_panel.replace("gv_hud,lv_viewers,true","gv_hud,"+bad+",true")
+    assert "// Restore literal panel owner" not in compile_actions(altered,"int lv_glow;\nplayergroup lv_viewers;")[0]
+print("PASS panel reuses frame audience without repeating player selection, sounds or setup effects")

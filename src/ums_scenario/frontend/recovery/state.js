@@ -1161,7 +1161,8 @@ function umsEntryRectangles(source) {
 // A transient dialog can expire while its original workers are still present
 // in the bank. Project just the literal UI operations up to each direct wait.
 // Neither Execute nor audio callbacks are part of the reconstruction.
-function umsPanelSequence(text) {
+function umsPanelSequence(text, frameGroups="[]") {
+    const groups=new Set(JSON.parse(frameGroups)), audiences=new Set();
     const file=umsAnalysisFile("sequence.galaxy",text);
     if(file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return null;
     const tag=n=>n && sdk_utils.getKindName(n.kind);
@@ -1191,6 +1192,11 @@ function umsPanelSequence(text) {
         }
         if(!key && owns) {
             if(fn!=="DialogCreate") {
+                // Initial group construction ran once before the wait. The
+                // frame restores the audience before the first replayed setter.
+                if(assign(expr) && groups.has(spell(expr.left)) && spell(expr.right)==="PlayerGroupEmpty()") continue;
+                if(fn==="PlayerGroupAdd" && expr.arguments.length===2 &&
+                   groups.has(spell(expr.arguments[0])) && (path(expr.arguments[1]) || literal(expr.arguments[1]))) continue;
                 if(assign(expr) && (literal(expr.right) || spell(expr.right)==="c_invalidDialogControlId")) continue;
                 return null;
             }
@@ -1212,7 +1218,10 @@ function umsPanelSequence(text) {
             refs.add(ref);
             if(ref.startsWith("lv_")) locals.push(ref);
         } else if(["DialogSetVisible","DialogSetImageVisible"].includes(fn) && owns) {
-            if(spell(expr.arguments[0])!==key || !expr.arguments.slice(1).every(literal)) return null;
+            if(spell(expr.arguments[0])!==key || !expr.arguments.slice(1).every((arg,index)=>
+                literal(arg) || (fn==="DialogSetVisible" && index===0 && groups.has(spell(arg))))) return null;
+            if(fn==="DialogSetVisible" && groups.has(spell(expr.arguments[1])))
+                audiences.add(spell(expr.arguments[1]));
         } else if(["DialogControlFadeTransparency","Fade","libNtve_gf_SetDialogItemDesaturated",
             "libNtve_gf_SetDialogItemDesaturationColor","libNtve_gf_SetDialogItemStyle","libNtve_gf_SetDialogItemText"].includes(fn)) {
             // A companion worker may own a different control. Never replay
@@ -1234,7 +1243,7 @@ function umsPanelSequence(text) {
         ops.push([phase,spell(node)]);
     }
     if(!ended || !created || !refs.size || phase<2) return null;
-    return JSON.stringify({key,ops,owns,locals});
+    return JSON.stringify({key,ops,owns,locals,audiences:[...audiences]});
 }
 
 // Only re-run deterministic batches of actor constructors. Identify the

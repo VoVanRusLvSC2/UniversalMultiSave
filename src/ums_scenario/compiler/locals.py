@@ -18,7 +18,7 @@ def array_indices(shape):
     ]
 
 
-def wait_locals(pre, actions, reset=None, models=(), timers=(), sounds=(), private_group=None, borrowed=(), scalars=None):
+def wait_locals(pre, actions, reset=None, models=(), timers=(), sounds=(), private_group=None, borrowed=(), scalars=None, audiences=None):
     """Capture only values that can cross a wait, including loop indices."""
     variables = []
     live = None
@@ -61,6 +61,8 @@ def wait_locals(pre, actions, reset=None, models=(), timers=(), sounds=(), priva
             scalars.append((kind, name))
         if (name == private_group or name in borrowed) and not size:
             continue
+        if audiences is not None and kind=="playergroup" and not size:
+            audiences.append(name)
         test = r"\b" + name + r"\b"
         uses = [m.start() for m in re.finditer(test, active)]
         if not uses:

@@ -101,18 +101,22 @@ def transient_panel(actions,body,parked):
     return "\n".join(lines),replay+["}"]
 
 
-def panel_sequence(actions, fields):
-    """Project literal panel constructors and bindings from direct wait phases."""
+def panel_plan(actions, groups):
+    """Determine replay-only local reads before allocating the saved frame."""
     if ("libNtve_gf_CreateDialogItemImage(" not in actions
             or "UMSL47_DialogControlLastCreated()" not in actions):
-        return []
+        return None
     import json
     from ..frontend.recovery_ast import _worker_parser, _parser_input
     vm, _ = _worker_parser()
-    plan = vm.get("umsPanelSequence")(_parser_input("bool Test(){\n"+actions+"\n}"))
-    if not plan:
+    plan = vm.get("umsPanelSequence")(_parser_input("bool Test(){\n"+actions+"\n}"),json.dumps(groups))
+    return json.loads(plan) if plan else None
+
+
+def panel_sequence(info, fields):
+    """Project literal panel constructors and bindings from direct wait phases."""
+    if not info:
         return []
-    info = json.loads(plan)
     key = info["key"]
     stamp = '"UMS47.Sequence."+IntToString('+key+')'
     lines = []
