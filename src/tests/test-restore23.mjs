@@ -734,3 +734,33 @@ assert.equal(api.UMSX_TimerGetRemaining(idle),8);
 assert.equal(api.uxDormantCount,0);
 assert.equal(paused,false);
 console.log("PASS idle timer rollback discards a later period, repeated save, active reload and new start");
+
+// Retiring a private countdown must leave a swapped, dormant neighbour intact.
+load('Tracked','UMSX_RetirePrivateTimer');
+let destroyed=0;
+api.TriggerDestroy=()=>destroyed++;
+const other={};
+Object.assign(api,{uxCount:2,uxTimers:[idle,other],uxPeriod:[8,17],uxLoop:[false,true],
+    uxClock:[0,1],uxDormant:[false,true],uxDormantCount:1,uxIdlePaused:[false,true],
+    uxRestoredSlice:[0,4],ums_reg:1,ums_timers:[idle],ums_kind:['timer'],
+    ums_armed:[true],ums_expiry:[123],ums_rearmVersion:[10]});
+api.UMSX_RetirePrivateTimer(idle);
+assert.equal(api.uxCount,1);
+assert.equal(api.uxTimers[0],other);
+assert.deepEqual([api.uxPeriod[0],api.uxClock[0],api.uxLoop[0],api.uxRestoredSlice[0]],[17,1,true,4]);
+assert.equal(api.UMSX_TimerIsPaused(other),true);
+assert.equal(api.ums_timers[0],null);
+assert.equal(api.ums_expiry[0],null);
+assert.equal(api.ums_armed[0],false);
+assert.equal(api.ums_rearmVersion[0],11);
+assert.equal(destroyed,1);
+api.UMSX_RetirePrivateTimer(other);
+assert.equal(api.uxDormantCount,0);
+for(let n=0;n<4096;n++){
+    const next={};
+    api.UMSX_Start(next,12,false,0);
+    api.UMSX_RetirePrivateTimer(next);
+    assert.equal(api.uxCount,0);
+    assert.equal(api.uxTimers[0],null);
+}
+console.log("PASS private countdown retirement x4096 reclaims clock slots and invalidates expiry");

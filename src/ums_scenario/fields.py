@@ -103,6 +103,8 @@ def generate(
     from .frontend.recovery_ast import private_countdowns
     direct_windows = private_countdowns(source) if expanded else {}
     private_timers = {args[0] for args in direct_windows.values()}
+    retire_timers = ({args[0] for args in private_countdowns(source, retire=True).values()}
+                     if private_timers else set())
     builders, children, private = dialog_families(source) if expanded else ({}, {}, {})
     if expanded:
         for path, recipe in image_builders(source).items():
@@ -173,7 +175,9 @@ def generate(
     from .frontend.recovery_ast import permanent_triggers, trigger_factories
     clock_keys=clock_keys or {}
     factories=trigger_factories(source,clock_keys) if expanded else {}
-    persistent = permanent_triggers(source,clock_keys,scripts.region_ids,scripts.point_ids,scripts.region_names,variable_units=True) if expanded else {}
+    timer_fields = {p for p,t,d in gui_rows + scripts.rows if t=="timer" and not d and p not in unused}
+    persistent = permanent_triggers(source,clock_keys,scripts.region_ids,scripts.point_ids,scripts.region_names,
+                                    variable_units=True,timer_fields=timer_fields) if expanded else {}
     fixed_triggers = {}
     pending_units = {}
     tick_triggers = set()
@@ -857,6 +861,9 @@ def generate(
                     stmt = f"UMSX_Timer(k,{v},false);"
                     if path in private_timers:
                         stmt = f"if ({v}==null && UMS_LoadInt(k)==1) {{ {v}=TimerCreate(); }} " + stmt
+                    if path in retire_timers:
+                        stmt = (f"if (UMS_LoadInt(k)==-1 && {v}!=null) {{ UMSX_RetirePrivateTimer({v}); {v}=null; }} "
+                                "else " + stmt)
                 elif t == "TimerWindow" and path in direct_windows:
                     owner = direct_windows[path][0]
                     params = ",".join(direct_windows[path])
@@ -966,6 +973,8 @@ def generate(
                 # An idle timer can be running in the newer timeline. Never resume that interval.
                 if expanded and save:
                     stmt = f"UMSX_Timer(k,{v},true); if ({v}!=null) {{ UMS_SaveBool(k,UMSX_TimerPaused({v}) || TimerGetDuration({v})<=0.0); UMS_SaveInt(k,1); }}"
+                if expanded and save and path in retire_timers:
+                    stmt += " else { UMS_SaveInt(k,-1); }"
                 if expanded and not save:
                     stmt = f'if ({v}!=null && UMS_LoadInt(k)==1 && !UMS_LoadBool(k+"Known")) {{ UMSX_SetTimerPause({v},UMS_LoadBool(k)); }}'
             elif t in ("point", "unitgroup"):

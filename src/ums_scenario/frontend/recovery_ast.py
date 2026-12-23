@@ -266,7 +266,7 @@ def _constant_events():
     sdk = json.loads((SDK.parents[1] / "catalog/sdk_types.json").read_text("utf-8"))["core"]
     events = {
         name: row["sdk"][2:] for name, row in catalog.items()
-        if name.startswith("TriggerAddEvent") and not name.startswith("TriggerAddEventTime")
+        if name.startswith("TriggerAddEvent") and name not in ("TriggerAddEventTimeElapsed", "TriggerAddEventTimePeriodic")
         and row.get("sdk", [])[:2] == ["void", "trigger"] and row["sdk"] == row.get("editor97563")
     }
     constants = {name: kind for name, kind in sdk.items()
@@ -279,13 +279,14 @@ def _constant_events():
 
 
 
-def permanent_triggers(source, clock_keys=(), region_ids=(), point_ids=(), region_names=(), variable_units=False):
+def permanent_triggers(source, clock_keys=(), region_ids=(), point_ids=(), region_names=(), variable_units=False, timer_fields=()):
     if "TriggerCreate" not in source:
         return {}
     vm, _ = _worker_parser()
     return json.loads(vm.get("umsTriggerFactories")(
         _parser_input(source), json.dumps(sorted(clock_keys)), _constant_events(),
-        json.dumps({"RegionFromId":region_ids, "PointFromId":point_ids, "RegionFromName":region_names}),variable_units
+        json.dumps({"RegionFromId":region_ids, "PointFromId":point_ids, "RegionFromName":region_names,
+                    "timerFields":sorted(timer_fields)}),variable_units
     ))
 
 
@@ -296,8 +297,8 @@ def owned_objectives(source):
     return set(json.loads(vm.get("umsOwnedObjectives")(_parser_input(source))))
 
 
-def private_countdowns(source):
+def private_countdowns(source, *, retire=False):
     if "TimerWindowCreate" not in source:
         return {}
     vm, _ = _worker_parser()
-    return dict(json.loads(vm.get("umsPrivateCountdown")(_parser_input(source))))
+    return dict(json.loads(vm.get("umsPrivateCountdown")(_parser_input(source), retire)))

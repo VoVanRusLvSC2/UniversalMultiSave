@@ -534,7 +534,9 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
     const creators=new Map(), listeners=new Map();
     const managed=new Set(JSON.parse(clocks)), bound=new Set();
     const file=umsAnalysisFile("source.galaxy",source);
-    const startup=new Set(JSON.parse(umsStartupChain(source,"InitMap",file)));
+    const timerFields=ids.get("timerFields");
+    const order=timerFields?.size && events.has("TriggerAddEventTimer") ? new Map() : null;
+    const startup=new Set(JSON.parse(umsStartupChain(source,"InitMap",file,order)));
     if (!startup.size) return "{}";
     const tag=n=>n && sdk_utils.getKindName(n.kind);
     const spell=n=>source.slice(n.pos,n.end).trim();
@@ -600,9 +602,49 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
                 (type==="bool" && (raw==="true" || raw==="false"))) immutable.set(name,type);
         }
     }
+    const timerOrigins=new Map();
+    if (order && !functions.has("TimerCreate") && !functions.has("TriggerAddEventTimer")) {
+        const candidates=new Set(), rejected=new Set();
+        for (const n of file.statements) {
+            if (tag(n)!=="VariableDeclaration" || spell(n.type)!=="timer" || n.initializer) continue;
+            const key=spell(n.name);
+            if (candidates.has(key)) rejected.add(key);
+            if (timerFields.has(key)) candidates.add(key);
+        }
+        const scan=[file];
+        const safeTimer=new Set(["TimerStart","TimerRestart","TimerPause","TimerGetRemaining",
+            "TimerGetDuration","TimerGetElapsed","TimerIsPaused","TimerWindowCreate"]);
+        while (scan.length && candidates.size) {
+            const n=scan.pop();
+            sdk_utils.forEachChild(n,c=>{scan.push(c);});
+            if (tag(n)!=="Identifier" || !candidates.has(spell(n))) continue;
+            const key=spell(n), p=n.parent;
+            if (tag(p)==="VariableDeclaration" && p.name===n && p.parent===file &&
+                spell(p.type)==="timer" && !p.initializer) continue;
+            if (tag(p)==="CallExpression") {
+                const f=spell(p.expression);
+                if (f==="TriggerAddEventTimer" && p.arguments[1]===n) continue;
+                if (p.arguments[0]===n && safeTimer.has(f) && !functions.has(f)) continue;
+            }
+            if (tag(p)==="BinaryExpression" && p.left===n && spell(p.operatorToken)==="=" &&
+                tag(p.right)==="CallExpression" && spell(p.right.expression)==="TimerCreate" &&
+                !p.right.arguments.length && tag(p.parent)==="ExpressionStatement" &&
+                order.has(p.parent) && !timerOrigins.has(key)) {
+                timerOrigins.set(key,order.get(p.parent));
+                continue;
+            }
+            rejected.add(key);
+        }
+        for (const key of rejected) timerOrigins.delete(key);
+    }
     const unitPaths=new Map();
     function fixedArgument(arg,type,trigger) {
         const kind=tag(arg), raw=spell(arg);
+        if (type==="timer") {
+            const stmt=arg.parent?.parent;
+            return kind==="Identifier" && timerOrigins.has(raw) && order.has(stmt) &&
+                order.get(stmt)>timerOrigins.get(raw);
+        }
         if (raw==="null") return !["int","bool","fixed"].includes(type);
         if (type==="bool" && (raw==="true" || raw==="false")) return true;
         if (kind==="NumericLiteral") return type==="int" || type==="fixed";
@@ -902,13 +944,13 @@ function umsOwnedObjectives(source) {
 
 // A privately owned timer and window can be recreated as a pair when both
 // handles are guarded, global, and have no observers outside these operations.
-function umsPrivateCountdown(source) {
+function umsPrivateCountdown(source,retire) {
     const file=umsAnalysisFile("clock.galaxy",source);
     if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return "[]";
     const tag=n=>n && sdk_utils.getKindName(n.kind);
     const spell=n=>n?source.slice(n.pos,n.end).trim():"";
     const timers=new Set(), windows=new Set(), local=new Set(), unsafe=new Set();
-    const pairs=new Map(), initialized=new Set();
+    const pairs=new Map(), initialized=new Set(), links=new Map();
     for (const n of file.statements) {
         if (tag(n)==="FunctionDeclaration" && n.body) local.add(spell(n.name));
         if (tag(n)!=="VariableDeclaration" || n.initializer) continue;
@@ -926,6 +968,13 @@ function umsPrivateCountdown(source) {
     while (stack.length) {
         const node=stack.pop();
         sdk_utils.forEachChild(node,c=>{stack.push(c);});
+        if (retire && tag(node)==="CallExpression") {
+            if (spell(node.expression)==="TimerLastStarted") return "[]";
+            if (spell(node.expression)==="TimerWindowCreate") {
+                const name=spell(node.arguments[0]);
+                links.set(name,(links.get(name)||0)+1);
+            }
+        }
         if (tag(node)==="CallExpression" && ["TimerWindowLastCreated","TimerWindowDestroyAll"]
                 .includes(spell(node.expression))) return "[]";
         if (tag(node)!=="Identifier") continue;
@@ -957,5 +1006,6 @@ function umsPrivateCountdown(source) {
         }
         unsafe.add(key);
     }
-    return JSON.stringify([...pairs].filter(([key,[t]])=>!unsafe.has(key) && initialized.has(t) && !unsafe.has(t)));
+    return JSON.stringify([...pairs].filter(([key,[t]])=>!unsafe.has(key) && initialized.has(t) && !unsafe.has(t)
+        && (!retire || links.get(t)===1)));
 }

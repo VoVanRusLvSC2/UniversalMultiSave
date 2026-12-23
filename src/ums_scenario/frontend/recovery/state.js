@@ -1612,7 +1612,7 @@ function umsPeriodicSite(source,owner,eventName="TriggerAddEventTimePeriodic") {
 
 // Direct, one-time startup calls in the editor wrapper for a source-only map.
 // Any indirect reference, second call, or branch on the path is ambiguous.
-function umsStartupChain(source,entry,parsed) {
+function umsStartupChain(source,entry,parsed,order) {
     const file=parsed || umsAnalysisFile("source.galaxy",source);
     if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return "[]";
     const tag=n=>n && sdk_utils.getKindName(n.kind);
@@ -1654,6 +1654,34 @@ function umsStartupChain(source,entry,parsed) {
         if (!fn.body.statements.every(stmt=>tag(stmt)==="ExpressionStatement")) continue;
         visited.add(name);
         for (const [callee,owner] of calls) if (owner===name) pending.push(callee);
+    }
+    if (order && visited.has(entry)) {
+        // Number direct statements by execution order, independent of definition
+        // order. A leaf initializer can have array loops before a scalar write.
+        // Never step into a branch, a repeated call or a possible early return.
+        const queue=[...bodies.get(entry).body.statements].reverse();
+        const entered=new Set([entry]);
+        while (queue.length) {
+            const stmt=queue.pop();
+            order.set(stmt,order.size);
+            if (tag(stmt)!=="ExpressionStatement" || tag(stmt.expression)!=="CallExpression") continue;
+            const name=spell(stmt.expression.expression);
+            if (!calls.has(name) || unsafe.has(name) || entered.has(name)) continue;
+            const body=bodies.get(name)?.body;
+            if (!body) continue;
+            entered.add(name);
+            if (!visited.has(name)) {
+                let early=false;
+                const scan=[body];
+                while (scan.length && !early) {
+                    const node=scan.pop();
+                    if (tag(node)==="ReturnStatement") early=true;
+                    else sdk_utils.forEachChild(node,c=>{scan.push(c);});
+                }
+                if (early) continue;
+            }
+            for (let i=body.statements.length-1;i>=0;i--) queue.push(body.statements[i]);
+        }
     }
     return JSON.stringify([...visited]);
 }

@@ -450,6 +450,44 @@ fixed UMSX_TimerGetElapsed(timer t) {
     }
     return elapsed;
 }
+// Only emitted for an unaliased countdown whose snapshot explicitly held null.
+// Retire its observer and reclaim its slot before the map runs its null guard again.
+void UMSX_RetirePrivateTimer(timer t) {
+    int i;
+    int j=0;
+    if (t==null) { return; }
+    UMSX_SetTimerPause(t,true);
+    while (j<libA55E0401_gv_ums_reg) {
+        if (libA55E0401_gv_ums_kind[j]=="timer" && libA55E0401_gv_ums_timers[j]==t) {
+            libA55E0401_gv_ums_rearmVersion[j]+=1;
+            libA55E0401_gv_ums_armed[j]=false;
+            if (libA55E0401_gv_ums_expiry[j]!=null) {
+                TriggerDestroy(libA55E0401_gv_ums_expiry[j]);
+                libA55E0401_gv_ums_expiry[j]=null;
+            }
+            libA55E0401_gv_ums_timers[j]=null;
+        }
+        j+=1;
+    }
+    i=UMSX_TimerIndex(t);
+    if (i>=uxCount) { return; }
+    if (uxDormant[i]) { uxDormantCount-=1; }
+    uxCount-=1;
+    if (i!=uxCount) {
+        uxTimers[i]=uxTimers[uxCount];
+        uxClock[i]=uxClock[uxCount];
+        uxPeriod[i]=uxPeriod[uxCount];
+        uxLoop[i]=uxLoop[uxCount];
+        uxRestoredSlice[i]=uxRestoredSlice[uxCount];
+        uxDormant[i]=uxDormant[uxCount];
+        uxIdlePaused[i]=uxIdlePaused[uxCount];
+    }
+    uxTimers[uxCount]=null;
+    uxRestoredSlice[uxCount]=0.0;
+    uxDormant[uxCount]=false;
+    uxIdlePaused[uxCount]=false;
+}
+
 // Register a known timer before the normal mod timer pass in either direction.
 void UMSX_Timer(string key,timer t,bool save) {
     int i;
