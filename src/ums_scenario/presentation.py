@@ -548,7 +548,6 @@ def visual_bindings(root, code, runtime, cinema, vision=False, doodads=()):
 from .analysis.actions import SCRIPT_ACTIONS
 
 OBSERVERS = frozenset(SCRIPT_ACTIONS)
-OBS_CALL = re.compile(r"\b(" + "|".join(sorted(OBSERVERS)) + r")(?=\s*\()")
 
 
 def unit_animations(source):
@@ -644,10 +643,5 @@ def observed_calls(source):
         ),
         source,
     )
-    spans = [m.span() for m in OBS_CALL.finditer(clean(source))]
-    parts = []
-    last = 0
-    for start, end in spans:
-        parts.extend((source[last:start], "UMSX_" + source[start:end]))
-        last = end
-    return "".join(parts) + source[last:]
+    from .analysis.actions import route_observers
+    return route_observers(source)

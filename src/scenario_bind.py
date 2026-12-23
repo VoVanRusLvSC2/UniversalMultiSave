@@ -8,6 +8,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from ums_scenario.analysis import vision
+from ums_scenario.analysis.actions import observer_sites
 from ums_scenario.analysis.dependencies import dependency_scope, effect_report, library_cinema
 from ums_scenario.analysis.call_graph import describe, functions, suspending
 from ums_scenario.analysis.globals import after_scripts, scan_scripts
@@ -19,7 +20,6 @@ from ums_scenario.events import ai_workers, bind_attack_clocks, bind_events
 from ums_scenario.fields import generate, named_variables, window_templates
 from ums_scenario.films import CINEMA, film_source, instrument, local_films
 from ums_scenario.presentation import (
-    OBS_CALL,
     gate_events,
     observe_actions,
     observed_calls,
@@ -457,7 +457,7 @@ def coverage(source, dependencies=()):
             "functions": funcs,
             "globals": sorted(set(re.findall(r"\bgv_\w+", code))),
             "observedCalls": dict(
-                collections.Counter(m[1] for m in OBS_CALL.finditer(code))
+                collections.Counter(name for _,_,name in observer_sites(raw))
             ),
             "aiCalls": sorted(
                 set(re.findall(r"\b(?:AI|lib\w+_gf_AI)\w+(?=\s*\()", code))
@@ -959,7 +959,7 @@ def expand(
         import collections
 
         for fn, n in sorted(
-            collections.Counter(m[1] for m in OBS_CALL.finditer(clean(tail))).items()
+            collections.Counter(name for _,_,name in observer_sites(tail)).items()
         ):
             review += f"ObservedCall\t{n}\t{fn}\n"
         code = code[:start] + observed_calls(tail)

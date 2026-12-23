@@ -114,11 +114,15 @@ def _worker_parser():
     return vm, vm.get("umsWorkerErrors")
 
 
-def call_sites(source, names):
+def call_sites(source, names, *, exclude_local=False):
     """Direct identifier calls only. None means syntax diagnostics."""
     text = _parser_input(source)
-    vm, _ = _worker_parser()
-    sites = json.loads(vm.get("umsCallSites")(text, json.dumps(sorted(names))))
+    if len(text)>=4*1024*1024:
+        vm = _vm()
+        vm.set_memory_limit(768*1024*1024)
+    else:
+        vm, _ = _worker_parser()
+    sites = json.loads(vm.get("umsCallSites")(text, json.dumps(sorted(names)), exclude_local))
     if not sites:
         return sites
     return _ranges(text, dict(functions=[], calls=sites, nodes=[], preambles=[]))["calls"]

@@ -131,6 +131,56 @@ API = "A55E0401"
 SCRIPT_ACTIONS = tuple(ACTION_IDS) + ("SoundAttachUnit",)
 
 
+def observer_sites(source, blocked=()):
+    """Direct Recovery calls in a file, GUI statement list or expression."""
+    from ..frontend.recovery_ast import call_sites
+    wanted = set(SCRIPT_ACTIONS).difference(blocked)
+    if not any(name in source for name in wanted):
+        return []
+    def contexts():
+        yield "", ""
+        yield "void UMSFragment(){\n","\n}"
+        yield "void UMSFragment(){\n",";\n}"
+        # GUI can put the opening and closing braces in separate script
+        # nodes. Complete only block delimiters, never a partial function call.
+        from ..parser.lexer import tokens
+        depth=missing=0
+        for token in tokens(source):
+            if token.text=="{":
+                depth+=1
+            elif token.text=="}":
+                if depth:
+                    depth-=1
+                else:
+                    missing+=1
+        if missing or depth:
+            yield "void UMSFragment(){\n"+"{"*missing+"\n","\n"+"}"*(depth+1)
+    for prefix,suffix in contexts():
+        sites=call_sites(prefix+source+suffix,wanted,exclude_local=True)
+        if sites is None:
+            continue
+        result=[]
+        for start,end,name in sorted(sites):
+            start-=len(prefix)
+            end-=len(prefix)
+            if start<0 or source[start:end]!=name:
+                raise ValueError(f"Recovery observer range mismatch for {name}")
+            result.append((start,end,name))
+        return result
+    # Incomplete snippets spanning GUI nodes cannot prove a call in isolation.
+    # The complete emitted script is audited separately for residual calls.
+    return []
+
+
+def route_observers(source, blocked=()):
+    parts=[]
+    last=0
+    for start,end,name in observer_sites(source,blocked):
+        parts.extend((source[last:start],"UMSX_"+name))
+        last=end
+    return "".join(parts)+source[last:]
+
+
 def adapter_id(name):
     """Match the stable IDs in the mod's hidden native function declarations."""
     return "%08X" % (
@@ -156,7 +206,6 @@ def route_xml(root):
 def route_libraries(root, code):
     """Route bodies by author ownership even when they precede the GUI trigger section."""
     from .call_graph import functions
-    from ..frontend.calls import calls
 
     prefixes = tuple(
         "lib" + node.get("Id") + "_"
@@ -174,14 +223,11 @@ def route_libraries(root, code):
                 # A fragment can cross GUI nodes. The residual call audit still runs.
                 continue
 
+    bodies=list(functions(code))
+    local={fn.name for fn in bodies if fn.name in SCRIPT_ACTIONS}
+
     def decorate(text):
-        try:
-            edits = [c.start for c in calls(text) if c.name in SCRIPT_ACTIONS]
-        except ValueError:
-            return text
-        for start in reversed(edits):
-            text = text[:start] + "UMSX_" + text[start:]
-        return text
+        return route_observers(text,local)
 
     for lib in root.findall("Library"):
         if lib.get("Id") != API:
@@ -189,7 +235,7 @@ def route_libraries(root, code):
                 if node.text:
                     node.text = decorate(node.text)
     patches = []
-    for fn in functions(code):
+    for fn in bodies:
         if fn.name.startswith(("UMSX_", "lib"+API+"_")):
             continue
         if fn.name in owned or fn.name.startswith(prefixes):
