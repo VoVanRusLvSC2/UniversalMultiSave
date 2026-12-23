@@ -1,0 +1,137 @@
+{
+  "run": "QA47CXKSP",
+  "evidenceSha256": "10743fb90805d2d8ac998b18116b1f59bb3f14d4ecdfeaed83168fbe55f80e27",
+  "samples": {
+    "3Before": {
+      "mission": "186",
+      "crystals": "1",
+      "leftAlive": "0",
+      "rightAlive": "1",
+      "gate": "1",
+      "taskState": "1",
+      "orders": "0",
+      "fog": "1",
+      "mask": "1"
+    },
+    "3Changed": {
+      "mission": "191",
+      "crystals": "2",
+      "leftAlive": "0",
+      "rightAlive": "0",
+      "gate": "0",
+      "taskState": null,
+      "orders": "1",
+      "fog": "1",
+      "mask": "1"
+    },
+    "3Later": {
+      "mission": "193",
+      "crystals": "2",
+      "leftAlive": "0",
+      "rightAlive": "0",
+      "gate": "0",
+      "taskState": null,
+      "orders": "1",
+      "fog": "1",
+      "mask": "1"
+    },
+    "3Restored": {
+      "mission": "186",
+      "crystals": "1",
+      "leftAlive": "0",
+      "rightAlive": "1",
+      "gate": "1",
+      "taskState": "1",
+      "orders": "0",
+      "fog": "1",
+      "mask": "1"
+    },
+    "3Saved": {
+      "mission": "186",
+      "crystals": "1",
+      "leftAlive": "0",
+      "rightAlive": "1",
+      "gate": "1",
+      "taskState": "1",
+      "orders": "0",
+      "fog": "1",
+      "mask": "1"
+    },
+    "3Settled": {
+      "mission": "186.25",
+      "crystals": "1",
+      "leftAlive": "0",
+      "rightAlive": "1",
+      "gate": "1",
+      "taskState": "1",
+      "orders": "0",
+      "fog": "1",
+      "mask": "1"
+    }
+  },
+  "comparison": {
+    "times": [
+      [
+        30.0,
+        30.0,
+        35.0,
+        30.0,
+        35.0
+      ],
+      [
+        90.0,
+        90.0,
+        95.0,
+        90.0,
+        95.0
+      ],
+      [
+        186.0,
+        186.0,
+        191.0,
+        186.0,
+        193.0
+      ]
+    ],
+    "markers": [
+      [
+        "117",
+        "117",
+        "138",
+        "117",
+        "118"
+      ],
+      [
+        "217",
+        "217",
+        "238",
+        "217",
+        "218"
+      ],
+      [
+        "317",
+        "317",
+        "338",
+        "317",
+        "318"
+      ]
+    ],
+    "clocks": {},
+    "discrepancies": [],
+    "unitTypeDifferences": {
+      "3Changed": {
+        "P10_Pylon2": [
+          1,
+          0
+        ]
+      },
+      "3Later": {
+        "P10_Pylon2": [
+          1,
+          0
+        ]
+      }
+    },
+    "payloadDifferences": {}
+  }
+}

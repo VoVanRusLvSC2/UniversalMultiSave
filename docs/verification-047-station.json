@@ -1,0 +1,393 @@
+{
+  "run": "QA47DBStation",
+  "evidenceSha256": "fe70767a589fee7b839766d15d8ff07fb1745548847a018244715077f455f7d1",
+  "diagnostics": {
+    "baselineCount": 1,
+    "candidateCount": 1,
+    "additionalOccurrences": 0
+  },
+  "discrepancies": [
+    "1 unit types changed at Restored",
+    "1 units14 before / saved / restored ['18', '18', '17']"
+  ],
+  "unitCountsAtRestore": {
+    "1Restored": {
+      "P14_BroodlingEscort": [
+        1,
+        0
+      ]
+    }
+  },
+  "test": "one offline buyer, three slots, synthetic event arguments and constructor default until first write",
+  "matched": 243,
+  "expected": {
+    "1Before": {
+      "p1button1": "1",
+      "p1button2": "0",
+      "p1button3": "0",
+      "p2button1": "1",
+      "p2button2": "0",
+      "p2button3": "0",
+      "p3button1": "1",
+      "p3button2": "0",
+      "p3button3": "0",
+      "Weapons1": "0",
+      "Weapons2": "0",
+      "Weapons3": "0",
+      "Armors1": "0",
+      "Armors2": "0",
+      "Armors3": "0",
+      "gas": "5000"
+    },
+    "1Saved": {
+      "p1button1": "1",
+      "p1button2": "0",
+      "p1button3": "0",
+      "p2button1": "1",
+      "p2button2": "0",
+      "p2button3": "0",
+      "p3button1": "1",
+      "p3button2": "0",
+      "p3button3": "0",
+      "Weapons1": "0",
+      "Weapons2": "0",
+      "Weapons3": "0",
+      "Armors1": "0",
+      "Armors2": "0",
+      "Armors3": "0",
+      "gas": "5000"
+    },
+    "1Changed": {
+      "p1button1": "0",
+      "p1button2": "1",
+      "p1button3": "0",
+      "p2button1": "0",
+      "p2button2": "1",
+      "p2button3": "0",
+      "p3button1": "0",
+      "p3button2": "1",
+      "p3button3": "0",
+      "Weapons1": "1",
+      "Weapons2": "0",
+      "Weapons3": "0",
+      "Armors1": "1",
+      "Armors2": "0",
+      "Armors3": "0",
+      "gas": "4850",
+      "spent": "200"
+    },
+    "1Restored": {
+      "p1button1": "1",
+      "p1button2": "0",
+      "p1button3": "0",
+      "p2button1": "1",
+      "p2button2": "0",
+      "p2button3": "0",
+      "p3button1": "1",
+      "p3button2": "0",
+      "p3button3": "0",
+      "Weapons1": "0",
+      "Weapons2": "0",
+      "Weapons3": "0",
+      "Armors1": "0",
+      "Armors2": "0",
+      "Armors3": "0",
+      "gas": "5000"
+    },
+    "1Later": {
+      "p1button1": "0",
+      "p1button2": "1",
+      "p1button3": "0",
+      "p2button1": "0",
+      "p2button2": "1",
+      "p2button3": "0",
+      "p3button1": "0",
+      "p3button2": "1",
+      "p3button3": "0",
+      "Weapons1": "1",
+      "Weapons2": "0",
+      "Weapons3": "0",
+      "Armors1": "1",
+      "Armors2": "0",
+      "Armors3": "0",
+      "gas": "4850"
+    },
+    "2Before": {
+      "p1button1": "0",
+      "p1button2": "1",
+      "p1button3": "0",
+      "p2button1": "0",
+      "p2button2": "1",
+      "p2button3": "0",
+      "p3button1": "0",
+      "p3button2": "1",
+      "p3button3": "0",
+      "Weapons1": "1",
+      "Weapons2": "0",
+      "Weapons3": "0",
+      "Armors1": "1",
+      "Armors2": "0",
+      "Armors3": "0",
+      "gas": "4850"
+    },
+    "2Saved": {
+      "p1button1": "0",
+      "p1button2": "1",
+      "p1button3": "0",
+      "p2button1": "0",
+      "p2button2": "1",
+      "p2button3": "0",
+      "p3button1": "0",
+      "p3button2": "1",
+      "p3button3": "0",
+      "Weapons1": "1",
+      "Weapons2": "0",
+      "Weapons3": "0",
+      "Armors1": "1",
+      "Armors2": "0",
+      "Armors3": "0",
+      "gas": "4850"
+    },
+    "2Changed": {
+      "p1button1": "0",
+      "p1button2": "0",
+      "p1button3": "1",
+      "p2button1": "0",
+      "p2button2": "0",
+      "p2button3": "1",
+      "p3button1": "0",
+      "p3button2": "0",
+      "p3button3": "1",
+      "Weapons1": "1",
+      "Weapons2": "1",
+      "Weapons3": "0",
+      "Armors1": "1",
+      "Armors2": "1",
+      "Armors3": "0",
+      "gas": "4550",
+      "spent": "500"
+    },
+    "2Restored": {
+      "p1button1": "0",
+      "p1button2": "1",
+      "p1button3": "0",
+      "p2button1": "0",
+      "p2button2": "1",
+      "p2button3": "0",
+      "p3button1": "0",
+      "p3button2": "1",
+      "p3button3": "0",
+      "Weapons1": "1",
+      "Weapons2": "0",
+      "Weapons3": "0",
+      "Armors1": "1",
+      "Armors2": "0",
+      "Armors3": "0",
+      "gas": "4850"
+    },
+    "2Later": {
+      "p1button1": "0",
+      "p1button2": "0",
+      "p1button3": "1",
+      "p2button1": "0",
+      "p2button2": "0",
+      "p2button3": "1",
+      "p3button1": "0",
+      "p3button2": "0",
+      "p3button3": "1",
+      "Weapons1": "1",
+      "Weapons2": "1",
+      "Weapons3": "0",
+      "Armors1": "1",
+      "Armors2": "1",
+      "Armors3": "0",
+      "gas": "4550"
+    },
+    "3Before": {
+      "p1button1": "0",
+      "p1button2": "0",
+      "p1button3": "1",
+      "p2button1": "0",
+      "p2button2": "0",
+      "p2button3": "1",
+      "p3button1": "0",
+      "p3button2": "0",
+      "p3button3": "1",
+      "Weapons1": "1",
+      "Weapons2": "1",
+      "Weapons3": "0",
+      "Armors1": "1",
+      "Armors2": "1",
+      "Armors3": "0",
+      "gas": "4550"
+    },
+    "3Saved": {
+      "p1button1": "0",
+      "p1button2": "0",
+      "p1button3": "1",
+      "p2button1": "0",
+      "p2button2": "0",
+      "p2button3": "1",
+      "p3button1": "0",
+      "p3button2": "0",
+      "p3button3": "1",
+      "Weapons1": "1",
+      "Weapons2": "1",
+      "Weapons3": "0",
+      "Armors1": "1",
+      "Armors2": "1",
+      "Armors3": "0",
+      "gas": "4550"
+    },
+    "3Changed": {
+      "p1button1": "0",
+      "p1button2": "0",
+      "p1button3": "0",
+      "p2button1": "0",
+      "p2button2": "0",
+      "p2button3": "0",
+      "p3button1": "0",
+      "p3button2": "0",
+      "p3button3": "0",
+      "Weapons1": "1",
+      "Weapons2": "1",
+      "Weapons3": "1",
+      "Armors1": "1",
+      "Armors2": "1",
+      "Armors3": "1",
+      "gas": "3750",
+      "spent": "1200"
+    },
+    "3Restored": {
+      "p1button1": "0",
+      "p1button2": "0",
+      "p1button3": "1",
+      "p2button1": "0",
+      "p2button2": "0",
+      "p2button3": "1",
+      "p3button1": "0",
+      "p3button2": "0",
+      "p3button3": "1",
+      "Weapons1": "1",
+      "Weapons2": "1",
+      "Weapons3": "0",
+      "Armors1": "1",
+      "Armors2": "1",
+      "Armors3": "0",
+      "gas": "4550"
+    },
+    "3Later": {
+      "p1button1": "0",
+      "p1button2": "0",
+      "p1button3": "0",
+      "p2button1": "0",
+      "p2button2": "0",
+      "p2button3": "0",
+      "p3button1": "0",
+      "p3button2": "0",
+      "p3button3": "0",
+      "Weapons1": "1",
+      "Weapons2": "1",
+      "Weapons3": "1",
+      "Armors1": "1",
+      "Armors2": "1",
+      "Armors3": "1",
+      "gas": "3750"
+    }
+  },
+  "samples": {
+    "1Before": {
+      "mission": "30.5",
+      "minerals": "5000",
+      "gas": "5000"
+    },
+    "1Changed": {
+      "mission": "30.75",
+      "minerals": "4805",
+      "gas": "4850",
+      "spent": "200"
+    },
+    "1Later": {
+      "mission": "35.5",
+      "minerals": "4850",
+      "gas": "4850"
+    },
+    "1Restored": {
+      "mission": "30.5",
+      "minerals": "5000",
+      "gas": "5000"
+    },
+    "1Saved": {
+      "mission": "30.5",
+      "minerals": "5000",
+      "gas": "5000"
+    },
+    "1Settled": {
+      "mission": "30.75",
+      "minerals": "5005",
+      "gas": "5000"
+    },
+    "2Before": {
+      "mission": "37.5",
+      "minerals": "4885",
+      "gas": "4850"
+    },
+    "2Changed": {
+      "mission": "37.75",
+      "minerals": "4385",
+      "gas": "4550",
+      "spent": "500"
+    },
+    "2Later": {
+      "mission": "42.5",
+      "minerals": "4430",
+      "gas": "4550"
+    },
+    "2Restored": {
+      "mission": "37.5",
+      "minerals": "4885",
+      "gas": "4850"
+    },
+    "2Saved": {
+      "mission": "37.5",
+      "minerals": "4885",
+      "gas": "4850"
+    },
+    "2Settled": {
+      "mission": "37.75",
+      "minerals": "4885",
+      "gas": "4850"
+    },
+    "3Before": {
+      "mission": "44.5",
+      "minerals": "4475",
+      "gas": "4550"
+    },
+    "3Changed": {
+      "mission": "44.75",
+      "minerals": "3275",
+      "gas": "3750",
+      "spent": "1200"
+    },
+    "3Later": {
+      "mission": "49.5",
+      "minerals": "3320",
+      "gas": "3750"
+    },
+    "3Restored": {
+      "mission": "44.5",
+      "minerals": "4475",
+      "gas": "4550"
+    },
+    "3Saved": {
+      "mission": "44.5",
+      "minerals": "4475",
+      "gas": "4550"
+    },
+    "3Settled": {
+      "mission": "44.75",
+      "minerals": "4475",
+      "gas": "4550"
+    }
+  }
+}

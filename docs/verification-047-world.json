@@ -1,0 +1,126 @@
+{
+  "run": "QA47DAWorld",
+  "evidenceSha256": "74f96034eaf87524b4723cfb97ae24829c7a8540b2652e2c98dcc07dbefc2c27",
+  "diagnostics": {
+    "baselineCount": 86,
+    "candidateCount": 119,
+    "additionalOccurrences": 33
+  },
+  "discrepancies": [],
+  "unitCountsAtRestore": {},
+  "test": "offline wave clearing with scripted kills",
+  "headerMatch": [
+    true,
+    true
+  ],
+  "samples": {
+    "1Before": {
+      "mission": "30",
+      "minerals": "51",
+      "gas": "0",
+      "wave": "0"
+    },
+    "1Changed": {
+      "mission": "35",
+      "minerals": "14",
+      "gas": "0",
+      "wave": "0"
+    },
+    "1Later": {
+      "mission": "35",
+      "minerals": "51",
+      "gas": "0",
+      "wave": "0"
+    },
+    "1Restored": {
+      "mission": "30",
+      "minerals": "51",
+      "gas": "0",
+      "wave": "0"
+    },
+    "1Saved": {
+      "mission": "30",
+      "minerals": "51",
+      "gas": "0",
+      "wave": "0"
+    },
+    "1Settled": {
+      "mission": "30.25",
+      "minerals": "51",
+      "gas": "0",
+      "wave": "0"
+    },
+    "2Before": {
+      "mission": "90",
+      "minerals": "51",
+      "gas": "0",
+      "wave": "1"
+    },
+    "2Changed": {
+      "mission": "90.25",
+      "minerals": "14",
+      "gas": "0",
+      "wave": "2"
+    },
+    "2Later": {
+      "mission": "95.25",
+      "minerals": "56",
+      "gas": "0",
+      "wave": "2"
+    },
+    "2Restored": {
+      "mission": "90",
+      "minerals": "51",
+      "gas": "0",
+      "wave": "1"
+    },
+    "2Saved": {
+      "mission": "90",
+      "minerals": "51",
+      "gas": "0",
+      "wave": "1"
+    },
+    "2Settled": {
+      "mission": "90.25",
+      "minerals": "51",
+      "gas": "0",
+      "wave": "1"
+    },
+    "3Before": {
+      "mission": "113.25",
+      "minerals": "56",
+      "gas": "0",
+      "wave": "2"
+    },
+    "3Changed": {
+      "mission": "115.25",
+      "minerals": "19",
+      "gas": "0",
+      "wave": "3"
+    },
+    "3Later": {
+      "mission": "115.25",
+      "minerals": "66",
+      "gas": "0",
+      "wave": "3"
+    },
+    "3Restored": {
+      "mission": "113.25",
+      "minerals": "56",
+      "gas": "0",
+      "wave": "2"
+    },
+    "3Saved": {
+      "mission": "113.25",
+      "minerals": "56",
+      "gas": "0",
+      "wave": "2"
+    },
+    "3Settled": {
+      "mission": "113.5",
+      "minerals": "56",
+      "gas": "0",
+      "wave": "2"
+    }
+  }
+}
