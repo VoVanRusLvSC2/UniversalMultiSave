@@ -219,7 +219,30 @@ function umsDialogBuilders(source, withChildren=false) {
         // Consume only direct operations on that LastCreated value. Keep the
         // original setter order when rebuilding a child without its parent.
         const position=new Map(original.map((stmt,i)=>[stmt,i]));
+        // A pending worker may own the gap between creation and placement.
+        // For an already bound child replay only placement with immutable
+        // arguments. Keep the original wait entirely in the worker.
+        const placements=new Map();
+        function placementAfter(start,limit) {
+            if (start+2>=limit) return false;
+            const binding=expr(block[start+2]);
+            if (binary(binding)!=="=" || !last(binding.right,"DialogControlLastCreated")) return false;
+            const ctor=expr(block[start]), setter=expr(block[start+1]);
+            if (call(ctor)!=="DialogControlCreate" || text(ctor.arguments[0])!==owner ||
+                    call(setter)!=="DialogControlSetPosition" || !available(call(setter)) ||
+                    setter.arguments.length!==5 || !last(setter.arguments[0],"DialogControlLastCreated") ||
+                    !last(setter.arguments[1],"PlayerGroupAll")) return false;
+            const gap=position.get(block[start+1])-position.get(block[start]);
+            if ((gap!==1 && gap!==2) || position.get(block[start+2])-position.get(block[start+1])!==1)
+                return false;
+            const args=setter.arguments.slice(2).map(x=>stable(x) ? text(x) : literalArgument(x));
+            if (args.some(value=>value===null)) return false;
+            placements.set(block[start+1],"DialogControlSetPosition(DialogControlLastCreated(), PlayerGroupAll(), "+
+                args.join(", ")+")");
+            return true;
+        }
         function bindingAfter(start,limit,child) {
+            if (child && placementAfter(start,limit)) return start+2;
             const setter=child ? controls : windows;
             const getter=child ? "DialogControlLastCreated" : "DialogLastCreated";
             let j=start+1;
@@ -423,7 +446,7 @@ function umsDialogBuilders(source, withChildren=false) {
                         }
                         const args=[key,...argsAfterParent].join(", ");
                         const invoke=call(ctor)+"("+args+");";
-                        const setters=block.slice(j+1,childAt).map(stmt=>text(expr(stmt))+"; ");
+                        const setters=block.slice(j+1,childAt).map(stmt=>(placements.get(stmt) || text(expr(stmt)))+"; ");
                         children.set(id,[key,assigned ? id+"="+invoke : invoke+" "+setters.join("")+id+"=DialogControlLastCreated();"]);
                     }
                     if (closed && members.length) {

@@ -74,3 +74,26 @@ for turn in range(100):
 assert vm.eval("error===''")
 assert vm.eval("gv_label=0;reject=true;replay();error!=='' && created===100 && restored===200")
 print("PASS projected label replay x100 follows recreated parents, evaluates offsets and rejects stale IDs")
+
+positioned = derived[:derived.index("    libNtve")] + """
+    DialogControlCreate(gv_panel,c_triggerControlTypeImage);
+    Wait(0.0,c_timeGame);
+    DialogControlSetPosition(DialogControlLastCreated(),PlayerGroupAll(),c_anchorTopLeft,x,width);
+    gv_label=DialogControlLastCreated();
+    Reward();
+}
+"""
+rebuild=child(positioned)[1]
+assert "Wait" not in rebuild and "Reward" not in rebuild and "width" not in rebuild
+assert "DialogControlSetPosition(DialogControlLastCreated(), PlayerGroupAll(), c_anchorTopLeft, -25, (2 + 3) * 8)" in rebuild
+assert not child(positioned.replace("0.0,c_timeGame", "2.0,c_timeGame"))
+assert not child(positioned.replace("gv_label=DialogControl", "Wait(0.0,c_timeGame);gv_label=DialogControl"))
+assert not child(positioned.replace("x,width", "x,cost"))
+assert not child(positioned.replace("x,width", "x,Reward()"))
+assert not child(positioned.replace("PlayerGroupAll()", "PlayerGroupSingle(cost)"))
+assert not child(positioned+"void PlayerGroupAll(){Reward();}")
+print("PASS immutable placement replay across pending UI gap with no duplicated wait or handler")
+
+multiple=positioned.replace("Wait(0.0,c_timeGame);","").replace("x,width","1,2").replace(
+    "gv_label=DialogControl", "DialogControlSetVisible(DialogControlLastCreated(),PlayerGroupAll(),true); gv_label=DialogControl")
+assert "DialogControlSetVisible" in child(multiple)[1]
