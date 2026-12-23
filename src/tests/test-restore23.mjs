@@ -703,7 +703,8 @@ api.UMSX_ApplyFlags('shop',722,2,15);
 assert.match(registry['UMS.VerifyError'],/shop P2 Enabled expected 1 got 0/);
 console.log('PASS default and explicit upgrade buttons, three seats, 100 A/B cycles, XML safety and failed readback');
 
-load('Tracked','UMSX_libNtve_gf_CreateDialogItemLabel','UMSX_libNtve_gf_CreateDialogItemButton');
+load('Tracked','UMSX_InitialLayout','UMSX_libNtve_gf_CreateDialogItemLabel','UMSX_libNtve_gf_CreateDialogItemButton');
+api.ColorWithAlpha=(...v)=>v.join(',');
 let creations=0;
 Object.assign(api,{
  PlayerGroupAll:()=>[1,2],c_triggerControlPropertyText:1,c_triggerControlPropertyTooltip:11,
@@ -714,12 +715,14 @@ Object.assign(api,{
 assert.equal(api.UMSX_libNtve_gf_CreateDialogItemLabel(1,30,30,0,0,0,'','blue',false,2),301);
 assert.equal(api.UMSX_libNtve_gf_CreateDialogItemButton(1,30,30,0,0,0,'hint','Buy',''),302);
 assert.equal(creations,2);
+assert.equal(registry['UMS.ui.301.1C'],'blue');
+assert.equal(registry['UMS.ui.302.2W'],30);
 for (const id of [301,302]) {
  const m='UMS.ui.'+id+'.1';
  assert.equal(registry[m+'Prop16'],id===301?'':'Buy');
- api.UMSX_Properties('caption'+id,m,id,[1],true);
+ api.UMSX_Properties('caption'+id,m,id,1,[1],true);
  api.UMSX_DialogControlSetPropertyAsText(id,1,[1],'changed');
- api.UMSX_Properties('caption'+id,m,id,[1],false);
+ api.UMSX_Properties('caption'+id,m,id,1,[1],false);
  assert.equal(mirror[id+'caption1p1'],id===301?'':'Buy');
 }
 assert.equal(registry['UMS.ui.302.2T'],'hint');
