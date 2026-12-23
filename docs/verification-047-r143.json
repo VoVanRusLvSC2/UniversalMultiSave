@@ -1,0 +1,60 @@
+{
+  "run": "R143",
+  "revision": "d571050",
+  "offlinePassLines": 428,
+  "gameTested": false,
+  "editorCompiled": false,
+  "map": "Star Party",
+  "buildSeconds": 318.7,
+  "packed": {
+    "workers": 304,
+    "dialogCallbacks": 0,
+    "widgetFactories": 3,
+    "GalaxyCall": 23042,
+    "ResumableWait": 0,
+    "CustomWait": 261,
+    "PrivateCallback": 128,
+    "Blocked": 0,
+    "Unsupported": 0,
+    "Partial": 458
+  },
+  "partialByKind": {
+    "Control": 130,
+    "Dialog": 51,
+    "actor": 13,
+    "region": 36,
+    "revealer": 3,
+    "sound": 4,
+    "trigger": 221
+  },
+  "matchedAfterRemoval": 132,
+  "mismatchedAfterRemoval": 0,
+  "originalTriggersMatched": true,
+  "simulatedSlotLossCycles": 100,
+  "widgetFields": [
+    "gv_g17Vars.lv_unitStatBarDialog[i0]",
+    "gv_g17Vars.lv_healthIcon[i0]",
+    "gv_g17Vars.lv_orbIcon[i0]"
+  ],
+  "ownershipClaimsChecked": true,
+  "sourceGenerationChecked": true,
+  "retirementSimulated": true,
+  "privateGeometry": 27,
+  "dispatchSimulation": [
+    {
+      "slots": 37,
+      "targets": 17,
+      "cycles": 100
+    },
+    {
+      "slots": 4141,
+      "targets": 46,
+      "cycles": 100
+    },
+    {
+      "slots": 41,
+      "targets": 144,
+      "cycles": 100
+    }
+  ]
+}

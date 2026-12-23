@@ -419,3 +419,14 @@ The source include now records the generation of a registered slot, its owner an
 * R142 resolves the typed trigger parameter of a multi-argument writer. The offline suite produced 425 PASS lines. A separate packed-codec test compares the generated codec with the exact code in the archive and simulates remapped handles in 100 cycles. This is separate from native execution.
 
 The installed editor saved and reopened the R139 and R141 test libraries. Each native XML generation passed, with 430 checked bodies and zero differences. No SC2 game or network sessions were launched for these revisions.
+
+
+### R139, R140 and R142 — twelve-map regression matrices
+
+The three matrices each cover 12 local preparations, packed worker inventories and component comparisons after removal. Each recovered all 2,047 source components. R142 inspected 204,052 call sites, 1,834 workers and 279 private dialog callbacks. All seven dispatch tables matched their generated codecs and passed 100 simulated cycles each. The reports contain zero Blocked, Unsupported and Unstable rows, 2,449 Partial rows, three ExternalSkipped and eleven ExternalUnboundMember entries. The last three categories are unresolved. See verification-047-r139.json, verification-047-r140.json and verification-047-r142.json for individual map results.
+
+### R143 and R144 — targeted follow-ups
+
+R143 extends private geometry to calls through proven readers. The Star Party archive has 27 private geometry fields and 458 partial entries. All 132 components matched on removal. R144 preserves a newly armed child whose native attack and queued movement already match the restored target. The pre-fix simulation discarded the child. Post-fix it survived 100 repetitions. A different victim or queued destination still fails the match. The cause of the earlier missing escort on Station remains unconfirmed in game.
+
+R144 passed local native library generation with 430 checked bodies and no differences. The offline suite produced 429 PASS lines. A local one-file Windows EXE prepared a packed copy of Station and removed UMS from that copy. The original and all 69 recovered components matched. These are targeted checks, with no new playthrough, multiplayer or public release. See verification-047-r143.json and verification-047-r144.json.

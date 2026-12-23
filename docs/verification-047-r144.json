@@ -1,0 +1,20 @@
+{
+  "sourceCommit": "2a8068a",
+  "offlinePassLines": 429,
+  "nativeLibraryBodies": 430,
+  "nativeLibraryDifferences": 0,
+  "exeSha256": "5a2e37d90cda9b5cbd86726b419e5c606d0d32ae2dff9a24edac13808da0b195",
+  "localQaOnly": true,
+  "gameTested": false,
+  "editorCompiledMap": false,
+  "cliTest": {
+    "map": "Station",
+    "prepare": 0,
+    "remove": 0,
+    "sourceUnchanged": true,
+    "componentsMatched": 69,
+    "packedWorkers": 37,
+    "dialogCallbacks": 25,
+    "partial": 42
+  }
+}
