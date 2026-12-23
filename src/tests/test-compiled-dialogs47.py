@@ -43,3 +43,22 @@ for bad in (refresh.replace("UMSW_ResetButtons();",""),
         continue
     raise AssertionError("Invalid click index passed")
 print("PASS click index rejects missing reset, swapped coordinates, phantom or extra bindings")
+
+grid = "if (cells[i]>0) { UMSW_Track(k,cells[i]); }"
+grid_code = CONTROL_INDEX+refresh.replace("UMS_RegisterControl(k,0);",grid)
+grid_code += "void Save(){UMSL_Grid(k,cells[i],true);}"
+verify(grid_code,inventory=stats)
+assert stats["clickBindings"]==2
+try:
+    verify(grid_code.replace("UMSL_Grid(k,cells[i]", "UMSL_Grid(k,cells[j]"))
+except ValueError:
+    pass
+else:
+    raise AssertionError("Mismatched grid coordinates passed")
+
+try:
+    verify(grid_code.replace(grid,"")+"void UMSL_GridInput(){}")
+except ValueError:
+    pass
+else:
+    raise AssertionError("Missing grid binding passed")

@@ -334,7 +334,7 @@ def generate(
         if expanded and path in script_paths and re.match(r"lib\w+_gv_",path) and t=="Control" and loops:
             # Keep large menu grids out of the mod's fixed-size widget registry.
             grids.add(path)
-            report.append(f"Partial\tControl\t{path}\tPlacement, size, flags and recorded properties on live library controls")
+            report.append(f"Partial\tControl\t{path}\tPlacement, size, flags, live inputs and recorded properties on live library controls")
             rows.append((path,t,loops))
             continue
         if expanded and t=="region" and shape(path) in scripts.private_shapes:
@@ -673,7 +673,8 @@ def generate(
                 continue
             if path in image_recipes and action not in ("Save","Prepare"):
                 continue
-            if (path in grids or path in isolated or path in observed or shape(path) in scripts.external_widgets) and action not in ("Save","Prepare"):
+            grid_index = path in grids and index_controls and action == "Refresh"
+            if not grid_index and (path in grids or path in isolated or path in observed or shape(path) in scripts.external_widgets) and action not in ("Save","Prepare"):
                 continue
             if action == "Prepare" and t not in (
                 "timer",
@@ -811,6 +812,8 @@ def generate(
                           .replace("@restore",stmt).replace("@capture",stmt).replace("@create",create))
             elif path in isolated:
                 stmt=f"UMSL_Widget(k,{v},{isolated[path]},{str(t=='Control').lower()},{str(save).lower()});"
+            elif grid_index:
+                stmt = f"if ({v}>0) {{ UMSW_Track(k,{v}); }}"
             elif path in grids:
                 stmt=f"if ({v}>0) {{ UMSL_Grid(k,{v},{str(save).lower()}); }}"
             elif expanded and action == "Prepare":

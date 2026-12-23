@@ -46,3 +46,28 @@ for expanded in (False, True):
     table.size===0
     """)
 print("PASS scalar dialog and sparse control refresh detach stale handles once over 100 cycles")
+
+from ums_scenario.analysis.globals import ScriptState
+state=ScriptState()
+state.rows=[("libUI_gv_cells[i0]","Control",[("i0","4300")])]
+for indexed in (True,False):
+    code, _ = generate("",[],[],scripts=state,expanded=True,index_controls=indexed)
+    body = re.search(r"^void UMS_AutoRefresh\(\) (.*?^})",code,re.M|re.S)[1]
+    assert "UMS_RegisterControl" not in body
+    if not indexed:
+        assert "libUI_gv_cells" not in body
+        continue
+    ctx=quickjs.Context()
+    ctx.eval("""
+    let libUI_gv_cells=Array(4300).fill(0), seen=new Map();
+    function IntToString(n){return String(n);}
+    function UMSW_ResetButtons(){seen.clear();}
+    function UMSW_Track(k,id){if(id<=0)throw Error("empty cell");seen.set(k,id);}
+    function refresh() """+re.sub(r"^    (string|int) ","    let ",body,flags=re.M))
+    assert ctx.eval("""
+    libUI_gv_cells[4299]=44; refresh();
+    let key=Array.from(seen.keys())[0];
+    libUI_gv_cells[4299]=88; refresh();
+    seen.size===1 && seen.get(key)===88 && key.endsWith("_4299")
+    """)
+print("PASS late click in library grid keeps field coordinates without using ordinary registry")

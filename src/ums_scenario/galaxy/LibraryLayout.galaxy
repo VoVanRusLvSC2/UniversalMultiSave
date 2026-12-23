@@ -1,3 +1,50 @@
+// Library arrays bypass ordinary widget IO. Sample the live player input
+// after any script writes, and restore it after the mirrored properties.
+void UMSL_GridInput(string k,int id,int kind,int p,playergroup pg,bool save) {
+    int selection;
+    bool mismatch=false;
+    string value=k+"Input";
+    if (kind!=c_triggerControlTypeCheckBox && kind!=c_triggerControlTypeEditBox && kind!=c_triggerControlTypeSlider && kind!=c_triggerControlTypeProgressBar && kind!=c_triggerControlTypeListBox && kind!=c_triggerControlTypePulldown) { return; }
+    if (DataTableValueExists(true,"UMS.xml."+IntToString(id))) { return; }
+    if (save) { UMS_SaveBool(k+"LiveInput",true); }
+    else if (!UMS_LoadBool(k+"LiveInput")) { return; }
+    if (kind==c_triggerControlTypeCheckBox) {
+        if (save) { UMS_SaveBool(value,DialogControlGetPropertyAsBool(id,c_triggerControlPropertyChecked,p)); }
+        else {
+            UMSX_DialogControlSetPropertyAsBool(id,c_triggerControlPropertyChecked,pg,UMS_LoadBool(value));
+            mismatch=DialogControlGetPropertyAsBool(id,c_triggerControlPropertyChecked,p)!=UMS_LoadBool(value);
+        }
+    }
+    else if (kind==c_triggerControlTypeEditBox) {
+        if (save) { UMS_SaveString(value,DialogControlGetPropertyAsString(id,c_triggerControlPropertyEditText,p)); }
+        else {
+            UMSX_DialogControlSetPropertyAsString(id,c_triggerControlPropertyEditText,pg,UMS_LoadString(value));
+            mismatch=DialogControlGetPropertyAsString(id,c_triggerControlPropertyEditText,p)!=UMS_LoadString(value);
+        }
+    }
+    else if (kind==c_triggerControlTypeSlider || kind==c_triggerControlTypeProgressBar) {
+        if (save) { UMS_SaveReal(value,DialogControlGetPropertyAsFixed(id,c_triggerControlPropertyValue,p)); }
+        else {
+            UMSX_DialogControlSetPropertyAsFixed(id,c_triggerControlPropertyValue,pg,UMS_LoadReal(value));
+            mismatch=DialogControlGetPropertyAsFixed(id,c_triggerControlPropertyValue,p)!=UMS_LoadReal(value);
+        }
+    }
+    else if (save) { UMS_SaveInt(value,DialogControlGetSelectedItem(id,p)); }
+    else {
+        selection=UMS_LoadInt(value);
+        if (selection<=0) {
+            DialogControlClearSelectedItem(id,pg);
+            mismatch=DialogControlGetSelectedItem(id,p)>0;
+        }
+        else if (selection<=DialogControlGetItemCount(id,p)) {
+            DialogControlSelectItem(id,pg,selection);
+            mismatch=DialogControlGetSelectedItem(id,p)!=selection;
+        }
+        else { mismatch=true; }
+    }
+    if (mismatch) { DataTableSetString(true,"UMS.VerifyError","Grid input mismatch "+k+" P"+IntToString(p)+" type "+IntToString(kind)); }
+}
+
 // Large local libraries can keep hundreds of live grid cells. Store only observed values.
 void UMSL_Grid(string key,int id,bool save) {
     int p=1;
@@ -24,6 +71,7 @@ void UMSL_Grid(string key,int id,bool save) {
             group=PlayerGroupSingle(q);
             if (save || UMS_LoadInt(key+"GridType")==kind+1) {
                 UMSX_Appearance(k,id,q,group,save);
+                UMSL_GridInput(k,id,kind,q,group,save);
             }
             if (save) {
                 m="UMS.ui."+IntToString(id)+"."+IntToString(q);

@@ -93,6 +93,9 @@ Object.assign(a,{
 load('mod/Tracked.galaxy',['UMSX_Key','UMSX_Position','UMSX_LayoutKey','UMSX_Layout','UMSX_DeferLayout','UMSX_DialogControlSetFullDialog',
   'UMSX_DialogControlSetPosition','UMSX_DialogControlSetPositionRelative',
   'UMSX_DialogControlSetSize','UMSX_DialogControlSetVisible']);
+Object.assign(a,{c_triggerControlTypeLabel:2,c_triggerControlTypeEditBox:4,c_triggerControlTypeCheckBox:5,c_triggerControlTypeProgressBar:6,
+ c_triggerControlTypeSlider:7,c_triggerControlTypeListBox:8,c_triggerControlTypePulldown:9,
+ c_triggerControlPropertyEditText:21,c_triggerControlPropertyValue:10,c_triggerControlPropertyChecked:7});
 load('ums_scenario/galaxy/LibraryLayout.galaxy');
 a.UMSX_Key('panel',0,72);
 a.UMSX_DialogControlSetPosition(73,[1],3,0,-12);
@@ -218,6 +221,43 @@ a.TechTreeUpgradeAllow=()=>{};
 restore(purchased);
 assert.match(table.get('UMS.VerifyError'),/Infantry P2 Allowed/);
 console.log('PASS technology permissions, first-write baseline, command indices, 100 cycles, fresh session and failed readback');
+
+const gridKind=a.DialogControlGetType;
+const liveInputs=new Map();
+for(const [kind,method,prop,first,next] of [[4,"String",21,"","future"],[5,"Bool",7,false,true],
+ [6,"Fixed",10,0,20],[7,"Fixed",10,0.5,0.25],[8,"Selection",0,2,3],[9,"Selection",0,0,2]]){
+ a.DialogControlGetType=()=>kind;
+ const check=(id,k,p)=>{assert.equal(k,prop);assert(!table.has('UMS.xml.'+id));return id+':'+p};
+ const read=(id,k,p)=>liveInputs.get(check(id,k,p));
+ const write=(id,k,[p],value)=>liveInputs.set(check(id,k,p),value);
+ if(prop){
+  a['DialogControlGetPropertyAs'+method]=read;
+  a['UMSX_DialogControlSetPropertyAs'+method]=write;
+ }else{
+  a.DialogControlGetSelectedItem=(id,p)=>read(id,0,p);
+  a.DialogControlGetItemCount=()=>4;
+  a.DialogControlSelectItem=(id,g,v)=>write(id,0,g,v);
+  a.DialogControlClearSelectedItem=(id,g)=>write(id,0,g,0);
+ }
+ liveInputs.set('155:1',first);liveInputs.set('155:2',next);
+ a.UMSL_Grid('input'+kind,155,true);
+ for(let i=0;i<100;i++){
+  liveInputs.set('156:2',next);liveInputs.set('156:1',first);
+  a.UMSL_Grid('input'+kind,156,false);
+  assert.equal(liveInputs.get('156:2'),first);
+  assert.equal(liveInputs.get('156:1'),next);
+ }
+ table.set('UMS.xml.157','template');
+ a.UMSL_Grid('xml'+kind,157,true);
+ a.UMSL_Grid('xml'+kind,157,false);
+}
+a.DialogControlGetItemCount=(id,p)=>p===2?1:4;
+a.DialogControlGetType=()=>8;
+a.UMSL_Grid("input8",156,false);
+assert.match(table.get("UMS.VerifyError"),/Grid input mismatch input8g1 P2 type 8/);
+table.delete("UMS.VerifyError");
+a.DialogControlGetType=gridKind;
+console.log("PASS library grid live edits, unchecked, zero progress, slider and selections x100 with XML excluded");
 
 const full=[];
 a.DialogControlSetFullDialog=(id,pg,v)=>full.push([id,...pg,v]);

@@ -172,8 +172,20 @@ def verify_click_index(stream, ends):
                 or names[after+1:after+1+len(args)]!=args):
             raise ValueError(f"Unpaired refresh binding at line {stream[i].line}")
         tracked.add(after)
-    if tracked!={i for i in body if names[i]=="UMSW_Track"}:
-        raise ValueError("Unexpected click binding during refresh")
+    extras = {i for i in body if names[i]=="UMSW_Track"} - tracked
+    if extras or "UMSL_GridInput" in names:
+        grid_fields = {tuple(names[i+4:ends[i+1]-2]) for i, name in enumerate(names)
+                       if name=="UMSL_Grid" and names[i+1:i+4]==["(","k",","]
+                       and names[ends[i+1]-2:ends[i+1]]==[",","true"]}
+        for i in extras:
+            field = names[i+4:ends[i+1]]
+            guard = ["if","("]+field+[">","0",")","{"]
+            if (i<resets[0] or names[i+1:i+4]!=["(","k",","] or tuple(field) not in grid_fields
+                    or names[i-len(guard):i]!=guard):
+                raise ValueError("Unexpected click binding during refresh")
+            tracked.add(i)
+        if Counter(tuple(names[i+4:ends[i+1]]) for i in extras)!=Counter(grid_fields):
+            raise ValueError("Missing or repeated grid click binding")
     return len(tracked)
 
 
