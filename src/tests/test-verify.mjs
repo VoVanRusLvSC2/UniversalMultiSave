@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {compare, world, testOwner} from "../labs/world-sample.mjs";
+import {compare, world, testOwner, testUnexpectedChild} from "../labs/world-sample.mjs";
 const [expected,actual,first]=compare();
 assert.equal(actual,expected);
 assert.equal(first,"");
@@ -21,3 +21,7 @@ assert.deepEqual(testOwner(1,3,0,false),[false,0]);
 assert.deepEqual(testOwner(1,0,0),[false,0]);
 assert.deepEqual(testOwner(1,3,2),[false,2]);
 console.log("PASS neutral recovery, original neutral, rejected ownership change and invalid routing");
+
+assert.match(testUnexpectedChild(true),/Passengers expected 0 found 1/);
+assert.match(testUnexpectedChild(false),/Items expected 0 found 1/);
+console.log("PASS world readback fails on extra live inventory or cargo before a success report");

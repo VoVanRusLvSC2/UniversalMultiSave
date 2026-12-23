@@ -4,6 +4,8 @@ import vm from "node:vm";
 
 export const world={life:40,minerals:50,upgrade:1};
 const binding={
+    UnitTestState:()=>false,c_unitStateIsTransport:1,UnitInventoryGroup:()=>[],
+    UnitGroupCount:g=>g.length,c_unitCountAll:0,UnitGroupUnit:(g,i)=>g[i-1],
     UnitGroupEmpty:()=>new Set(),UnitGroupAdd:(g,u)=>g.add(u),UnitGroupHasUnit:(g,u)=>g.has(u),
     ums_dest:[0,3], ums_actual:[], ums_expected:[], c_maxPlayers:4,
     ums_tableCount:0,ums_tableSkipped:0,c_gameCatalogUpgrade:1,c_techCountCompleteOnly:0,
@@ -22,7 +24,7 @@ const binding={
     DataTableSetString:(_,key,value)=>binding[key]=value
 };
 function install(binding){
-    for(const [file,fn] of [["Core","ums_hash"],["Report","ums_verifyIdentity"],["Report","ums_measure"]]){
+    for(const [file,fn] of [["Core","ums_hash"],["Report","ums_verifyIdentity"],["Report","ums_liveContents"],["Report","ums_verifyContents"],["Report","ums_measure"]]){
         const source=fs.readFileSync("mod/"+file+".galaxy","utf8");
         const code=source.match(new RegExp("^\\w+ "+fn+"\\([^]*?^}","m"))[0];
         vm.runInNewContext(code.replace(/^\w+ (\w+)\(([^)]*)\)/,(_,name,args)=>"function "+name+"("+args.replace(/\w+ /g,"")+")")
@@ -31,7 +33,7 @@ function install(binding){
 }
 install(binding);
 export function compare(){
-    binding.ums_measure(1);
+    if (!binding.ums_measure(1)) throw new Error(binding.ums_error);
     return binding["UMS.Compare"].match(/^World sample (\d+) \/ (\d+) (.*)$/).slice(1);
 }
 
@@ -40,4 +42,11 @@ export function testOwner(saved, mapped, current, allowChange=true){
         UnitGetOwner:()=>current,UnitSetOwner:(_,slot)=>{if(allowChange) current=slot;}};
     install(fixture);
     return [fixture.ums_measure(1),current];
+}
+
+export function testUnexpectedChild(cargo) {
+    const fixture={...binding, UnitTestState:()=>cargo, UnitCargoGroup:()=>[world],
+        UnitInventoryGroup:()=>cargo ? [] : [world]};
+    install(fixture);
+    return fixture.ums_measure(1) ? "" : fixture.ums_error;
 }
