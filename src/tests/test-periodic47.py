@@ -34,7 +34,7 @@ assert "TriggerAddEventTimePeriodic" not in new and "clock budget" not in report
 assert clocks.count("UMSA_Clock(gt_Clock")==160
 verify_worker(new+clocks)
 for stmt in ["if (go) { "+event+" }",event+event,"if (stop) { return; } "+event,
-             event.replace("15.0","RandomFixed(1.0,2.0)"),event.replace("c_timeGame","c_timeReal")]:
+             event.replace("15.0","RandomFixed(1.0,2.0)"),event.replace("c_timeGame","ClockType()")]:
     root,code=fixture([stmt])
     new,clocks,report=bind_attack_clocks(root,code)
     assert new==code and root.findall(".//Event") and not clocks and "NativePeriodicClock" in report
@@ -78,7 +78,7 @@ print("PASS source-only startup, trigger ownership, duplicate and conditional ca
 
 for period,clock,reason in (("0.0","c_timeGame","zero period"),
                             ("NextPeriod()","c_timeGame","computed period"),
-                            ("1.0","c_timeReal","real-time event")):
+                            ("1.0","ClockType()","dynamic clock type")):
     root,code=fixture([event.replace("15.0",period).replace("c_timeGame",clock)])
     new,clocks,report=bind_attack_clocks(root,code)
     assert new==code and not clocks and reason in report and ", line " in report,report
@@ -142,7 +142,7 @@ edited,clocks,report=bind_attack_clocks(root,code)
 assert "UMSA_Once(gt_Clock0" in clocks and "ElapsedClock" in report,(clocks,report)
 assert "TriggerAddEventTimeElapsed" not in edited and not root.findall(".//Event")
 verify_worker(edited+clocks)
-for bad in [elapsed.replace("15.0","0.0"),elapsed.replace("15.0","Compute()"),elapsed.replace("c_timeGame","c_timeReal"),"if(go){"+elapsed+"}"]:
+for bad in [elapsed.replace("15.0","0.0"),elapsed.replace("15.0","Compute()"),elapsed.replace("c_timeGame","ClockType()"),"if(go){"+elapsed+"}"]:
     root,code=fixture([bad])
     root.find(".//FunctionDef").set("Id","BF7A3439")
     assert not bind_attack_clocks(root,code)[1] and root.findall(".//Event")
@@ -159,3 +159,18 @@ assert "UMSA_RunOnce(gt_Clock0" in clocks and "UMSA_PrepareClock(0, Scale(20.0))
 assert "ElapsedClock" in report and call.find("FunctionDef").get("Id")=="00000049"
 verify_worker(clocks+edited)
 print("PASS computed game-time deadlines preserve evaluation once in the original registration")
+
+for stmt, uid in [(event,"6D565EB4"),(elapsed,"BF7A3439")]:
+    for value in ["15.0","Period()"]:
+        root,code=fixture([stmt.replace("15.0",value).replace("c_timeGame","c_timeReal")])
+        fn=root.find("./Element[@Type='FunctionCall']")
+        fn.find("FunctionDef").set("Id",uid)
+        for i in ("1","2"):
+            ET.SubElement(fn,"Parameter",Type="Param",Id=i)
+        edited,clocks,report=bind_attack_clocks(root,code)
+        assert "ClockDomain" in report and ",c_timeReal);" in clocks
+        assert "TriggerAddEventTimePeriodic" not in edited and "TriggerAddEventTimeElapsed" not in edited
+        if value=="Period()":
+            assert edited.count(value)==1 and value not in clocks
+        verify_worker(edited+clocks)
+print("PASS periodic and one-shot timers retain real time for literal and computed intervals")

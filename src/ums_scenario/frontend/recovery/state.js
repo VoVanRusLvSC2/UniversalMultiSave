@@ -1570,10 +1570,10 @@ function umsPeriodicSite(source,owner,eventName="TriggerAddEventTimePeriodic") {
     visit(block);
     if (!valid || !call || call.arguments.length!==3) return null;
     const [target,interval,clock]=call.arguments;
-    if (spell(target)!==owner || spell(clock)!=="c_timeGame") return null;
+    if (spell(target)!==owner || tag(clock)!=="Identifier" || !["c_timeGame","c_timeReal"].includes(spell(clock))) return null;
     const computed=tag(interval)==="CallExpression" && tag(interval.expression)==="Identifier";
     if (!computed && tag(interval)!=="NumericLiteral") return null;
-    return JSON.stringify([call.parent.pos,call.parent.end,spell(interval),computed]);
+    return JSON.stringify([call.parent.pos,call.parent.end,spell(interval),computed,spell(clock)]);
 }
 
 // Direct, one-time startup calls in the editor wrapper for a source-only map.

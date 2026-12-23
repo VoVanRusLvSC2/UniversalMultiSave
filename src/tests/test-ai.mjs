@@ -153,8 +153,8 @@ for (let i=0;i<100;i++){
 console.log("PASS private deadline before and after firing across 100 loads and immediate resaves");
 
 const oneShot=fs.readFileSync("ums_scenario/galaxy/ElapsedEvents.galaxy","utf8")
-    .replace(/^void UMSA_RunOnce.*$/m,"function UMSA_RunOnce(handler,key,deadline,clock) {")
-    .replace(/^void UMSA_Once.*$/m,"function UMSA_Once(handler,key,deadline) {")
+    .replace(/^void UMSA_RunOnce.*$/m,"function UMSA_RunOnce(handler,key,deadline,clock,domain) {")
+    .replace(/^void UMSA_Once.*$/m,"function UMSA_Once(handler,key,deadline,domain) {")
     .replace(/^    (timer|int) /gm,"    let ");
 const timers=[],bindings=[],legacy=[],reports=[];
 const installer={
@@ -173,13 +173,13 @@ const installer={
 };
 vm.runInNewContext(oneShot,installer);
 for(let i=0;i<100;i++){
-    installer.UMSA_Once(i,"deadline"+i,200+i);
+    installer.UMSA_Once(i,"deadline"+i,200+i,0);
     assert.equal(bindings[i][1],timers[i]);
     assert(!timers[i].repeat && timers[i].left===200+i);
     assert(installer.libA55E0401_gv_ums_privateClock[i]);
 }
 installer.libA55E0401_gv_ums_reg=2048;
-installer.UMSA_Once(101,"full",1);
+installer.UMSA_Once(101,"full",1,0);
 assert.deepEqual(legacy,[[101,1,0]]);
 assert.equal(bindings.length,100);
 assert.equal(reports.length,1);
@@ -187,9 +187,56 @@ console.log("PASS private deadline installs distinct timers, full registry retai
 
 installer.libA55E0401_gv_ums_reg=100;
 const existing={};
-installer.UMSA_RunOnce(102,"computed",14.75,existing);
+installer.UMSA_RunOnce(102,"computed",14.75,existing,0);
 assert.equal(timers[100],existing);
 assert.equal(existing.left,14.75);
 assert.equal(bindings.length,100);
 assert.equal(legacy.length,1);
 console.log("PASS computed deadline uses the existing timer without a second event binding");
+
+// Execute both the emitted installation and the registry paths. The original
+// clock type must survive the shortened first interval and every rearm.
+const periodic=fs.readFileSync("ums_scenario/galaxy/PeriodicEvents.galaxy","utf8")
+    .split("void UMSA_InstallClocks")[0]
+    .replace(/^void UMSA_RunClock.*$/m,"function UMSA_RunClock(handler,key,period,clock,domain) {")
+    .replace(/^void UMSA_Clock.*$/m,"function UMSA_Clock(handler,key,period,domain) {")
+    .replace(/^    int /gm,"    let ");
+const clockStarts=[];
+clock.TimerStart=(timer,d,loop,kind)=>{
+    clockStarts.push([d,loop,kind]);
+    Object.assign(timer,{duration:d,left:d,repeat:loop,paused:false});
+};
+Object.assign(installer,{
+    TimerStart:clock.TimerStart,TimerCreate:()=>t,
+    libA55E0401_gv_ums_reg:0,
+    libA55E0401_gv_ums_timers:clock.ums_timers,
+    libA55E0401_gv_ums_privateClock:clock.ums_privateClock,
+    UMS_RegisterTimerEx(key,timer,loop,period,kind){
+        assert.equal(timer,t);
+        installer.libA55E0401_gv_ums_reg=1;
+        clock.ums_clockType[0]=kind;
+        clock.ums_periodic[0]=loop;
+        clock.ums_period[0]=period;
+    },
+    TriggerAddEventTimePeriodic:(h,d,c)=>legacy.push([h,d,c]),
+});
+vm.runInNewContext(periodic,installer);
+for(const loop of [true,false]){
+    installer.libA55E0401_gv_ums_reg=0;
+    installer[loop?"UMSA_Clock":"UMSA_Once"](4,"real",10,1);
+    assert.deepEqual(clockStarts.at(-1),[10,loop,1]);
+    assert.equal(clock.ums_clockType[0],1);
+    t.left=2.5;
+    clock.ums_timeIO(0,"real",true);
+    for(let i=0;i<100;i++){
+        clock.ums_timeIO(0,"real",false);
+        assert.deepEqual(clockStarts.at(-1),[2.5,false,1]);
+        t.left=0;
+        clock.ums_expire(false,true);
+        assert.deepEqual(clockStarts.at(-1),loop?[10,true,1]:[2.5,false,1]);
+    }
+}
+installer.libA55E0401_gv_ums_reg=2048;
+installer.UMSA_Clock(3,"real",7,1);
+assert.deepEqual(legacy.at(-1),[3,7,1]);
+console.log("PASS real-time deadlines and periodic clocks retain the original domain through x100 reloads and fallback");

@@ -1,8 +1,8 @@
 // An expired private one-shot stays disarmed across subsequent snapshots.
-void UMSA_RunOnce(trigger handler,string key,fixed deadline,timer clock) {
+void UMSA_RunOnce(trigger handler,string key,fixed deadline,timer clock,int domain) {
     int i;
     if (deadline<=0.0 || libA55E0401_gv_ums_reg>=2048) {
-        TriggerAddEventTimeElapsed(handler,deadline,c_timeGame);
+        TriggerAddEventTimeElapsed(handler,deadline,domain);
         DataTableSetString(true,"UMS.FieldReport","Elapsed event phase unavailable at "+key);
         return;
     }
@@ -10,13 +10,13 @@ void UMSA_RunOnce(trigger handler,string key,fixed deadline,timer clock) {
         clock=TimerCreate();
         TriggerAddEventTimer(handler,clock);
     }
-    TimerStart(clock,deadline,false,c_timeGame);
-    UMS_RegisterTimerEx(key,clock,false,deadline,c_timeGame);
+    TimerStart(clock,deadline,false,domain);
+    UMS_RegisterTimerEx(key,clock,false,deadline,domain);
     i=libA55E0401_gv_ums_reg-1;
     if (i>=0 && libA55E0401_gv_ums_timers[i]==clock) {
         libA55E0401_gv_ums_privateClock[i]=true;
     }
 }
-void UMSA_Once(trigger handler,string key,fixed deadline) {
-    UMSA_RunOnce(handler,key,deadline,null);
+void UMSA_Once(trigger handler,string key,fixed deadline,int domain) {
+    UMSA_RunOnce(handler,key,deadline,null,domain);
 }

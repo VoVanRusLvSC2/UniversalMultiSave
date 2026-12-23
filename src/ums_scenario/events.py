@@ -51,13 +51,13 @@ def _periodic_site(fragment, owner, event="TriggerAddEventTimePeriodic"):
     value = vm.get("umsPeriodicSite")(fragment, owner, event)
     if not value:
         return None
-    start, end, period, computed = json.loads(value)
+    start, end, period, computed, domain = json.loads(value)
     if not computed and (not re.fullmatch(r"\d+(?:\.\d+)?", period) or float(period) <= 0):
         return None
     encoded = fragment.encode("utf-16-le")
     start = len(encoded[:2*start].decode("utf-16-le"))
     end = _statement_end(fragment, start, len(encoded[:2*end].decode("utf-16-le")))
-    return (start, end, period, computed) if end is not None else None
+    return (start, end, period, computed, domain) if end is not None else None
 
 
 def _native_clock_reason(sites):
@@ -67,9 +67,7 @@ def _native_clock_reason(sites):
     args = sites[0]["args"]
     if len(args) != 3:
         return "unknown periodic signature"
-    if args[2] == "c_timeReal":
-        return "real-time event, wall-clock phase not captured"
-    if args[2] != "c_timeGame":
+    if args[2] not in ("c_timeGame","c_timeReal"):
         return "dynamic clock type"
     if not re.fullmatch(r"\d+(?:\.\d+)?", args[1]):
         return "computed period, requires capture at registration"
@@ -160,8 +158,8 @@ def bind_attack_clocks(root, code, *, script_entry=None, clock_keys=None):
         once = len(sources)==1 and sources[0]["name"]=="TriggerAddEventTimeElapsed"
         event = "TriggerAddEventTimeElapsed" if once else "TriggerAddEventTimePeriodic"
         category = "ElapsedClock" if once else ("AttackClock" if is_wave else "PeriodicClock")
-        if once and event in spans:
-            report.append(f"NativeElapsedClock\t0\t{name} (shadowed native)")
+        if sources and event in spans:
+            report.append(f"Native{category}\t0\t{name} (shadowed native)")
             continue
         if script_entry:
             init = name + "_Init"
@@ -204,7 +202,7 @@ def bind_attack_clocks(root, code, *, script_entry=None, clock_keys=None):
         if len(installs) >= 768:
             report.append(f"Native{category}\t0\t{name} (clock budget)")
             continue
-        begin, end, period, computed = tick
+        begin, end, period, computed, domain = tick
         key = "WaveClock" + hashlib.sha256((name + "_" + period).encode()).hexdigest()[:14]
         replacement = ""
         if once:
@@ -216,13 +214,15 @@ def bind_attack_clocks(root, code, *, script_entry=None, clock_keys=None):
                 continue
             replacement = f"TriggerAddEventTimer({name}, {expr});"
             installer = "UMSA_RunOnce" if once else "UMSA_RunClock"
-            installs.append(f'    {installer}({name},"{key}",uaPendingPeriod[{pending}],uaPendingClock[{pending}]);')
+            installs.append(f'    {installer}({name},"{key}",uaPendingPeriod[{pending}],uaPendingClock[{pending}],{domain});')
             pending += 1
         else:
             installer = "UMSA_Once" if once else "UMSA_Clock"
-            installs.append(f'    {installer}({name},"{key}",{period});')
+            installs.append(f'    {installer}({name},"{key}",{period},{domain});')
             if not script_entry:
                 node.remove(refs[0])
+        if domain == "c_timeReal":
+            report.append(f"ClockDomain\t{domain}\t{name}")
         if clock_keys is not None:
             clock_keys[name]=key
         deletes.append((start - len(prefix) + begin, start - len(prefix) + end, replacement))

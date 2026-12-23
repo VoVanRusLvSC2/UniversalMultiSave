@@ -294,7 +294,7 @@ except ValueError as e: assert 'exceeds' in str(e)
 else: raise AssertionError('unsafe expansion accepted')
 print('PASS 81 nested value-returning helpers, one evaluation and a bounded expansion')
 
-# A clock must replace exactly one periodic event. Keep real-time events native.
+# A clock must replace exactly one periodic event. Keep the original time domain.
 sample="""trigger gt_Wave;
 void gf_Send () {
     AIAttackWaveSend(2, null);
@@ -310,7 +310,9 @@ void gt_Wave_Init () {
 xml=ET.fromstring("""<T><Root><Item Type="Trigger" Id="T"/></Root>
 <Element Type="Trigger" Id="T"><Event Type="FunctionCall" Id="A"/></Element>
 <Element Type="FunctionCall" Id="A"><FunctionDef Library="Ntve" Id="6D565EB4"/></Element></T>""")
-assert not bind_attack_clocks(xml,sample.replace('c_timeGame','c_timeReal'))[1]
+real_xml=ET.fromstring(ET.tostring(xml))
+real_clocks=bind_attack_clocks(real_xml,sample.replace('c_timeGame','c_timeReal'))[1]
+assert '180.0,c_timeReal);' in real_clocks and real_xml.find('.//Event') is None
 assert xml.find('.//Event') is not None
 script,clocks,report=bind_attack_clocks(xml,sample)
 assert xml.find('.//Event') is None and 'TriggerAddEventTimePeriodic' not in script

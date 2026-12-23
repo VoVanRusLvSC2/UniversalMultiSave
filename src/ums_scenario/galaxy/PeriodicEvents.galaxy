@@ -1,9 +1,9 @@
 
 // A real timer owns the phase. The original handler keeps its conditions and enabled state.
-void UMSA_RunClock(trigger handler,string key,fixed period,timer clock) {
+void UMSA_RunClock(trigger handler,string key,fixed period,timer clock,int domain) {
     int i;
     if (period<=0.0 || libA55E0401_gv_ums_reg>=2048) {
-        TriggerAddEventTimePeriodic(handler,period,c_timeGame);
+        TriggerAddEventTimePeriodic(handler,period,domain);
         DataTableSetString(true,"UMS.FieldReport","Periodic event phase unavailable at "+key);
         return;
     }
@@ -11,15 +11,15 @@ void UMSA_RunClock(trigger handler,string key,fixed period,timer clock) {
         clock=TimerCreate();
         TriggerAddEventTimer(handler,clock);
     }
-    TimerStart(clock,period,true,c_timeGame);
-    UMS_RegisterTimerEx(key,clock,true,period,c_timeGame);
+    TimerStart(clock,period,true,domain);
+    UMS_RegisterTimerEx(key,clock,true,period,domain);
     i=libA55E0401_gv_ums_reg-1;
     if (i>=0 && libA55E0401_gv_ums_timers[i]==clock) {
         libA55E0401_gv_ums_privateClock[i]=true;
     }
 }
-void UMSA_Clock(trigger handler,string key,fixed period) {
-    UMSA_RunClock(handler,key,period,null);
+void UMSA_Clock(trigger handler,string key,fixed period,int domain) {
+    UMSA_RunClock(handler,key,period,null,domain);
 }
 // Called by the one-time binding guard after load_UMS.
 void UMSA_InstallClocks() {
