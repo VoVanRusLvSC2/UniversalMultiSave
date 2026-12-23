@@ -56,3 +56,19 @@ void ConflictingKeys() {
 """
 assert table_schema(conflicts)==([],[["SlotByPlayer","Unit",1]])
 print("PASS Ambiguous numeric families and overlapping literal codecs stay unowned")
+
+groups="""
+void InitGroups() {
+    DataTableSetUnitGroup(true,"Army",UnitGroupEmpty());
+    DataTableSetPlayerGroup(true,"Owners"+IntToString(p),PlayerGroupEmpty());
+    DataTableSetUnitGroup(false,"Private",UnitGroupEmpty());
+    DataTableSetUnitGroup(true,"Mixed",UnitGroupEmpty());
+    DataTableSetPlayerGroup(true,"Mixed",PlayerGroupEmpty());
+}
+"""
+assert table_schema(groups)==([["Army","UnitGroup"]],[["Owners","PlayerGroup",1]])
+plan=Lifecycle()
+adapter,report=generate(groups,(),(),expanded=True,lifecycle=plan)
+assert 'UMSX_DeclareTable("Army",c_dataTypeUnitGroup);' in plan.install
+assert 'UMST47_Matches(name,"Owners",1)' in adapter and 'return c_dataTypePlayerGroup;' in adapter
+print("PASS AST registers group keys and numeric families, excluding private and mixed group types")

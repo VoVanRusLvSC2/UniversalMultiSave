@@ -524,6 +524,8 @@ int libA55E0401_gf_GuiPartSum (bank lp_b, int lp_h, int lp_part, int lp_parts);
 int libA55E0401_gf_GuiSum ();
 int libA55E0401_gf_GuiUid (unit lp_u);
 unit libA55E0401_gf_GuiRef (int lp_i);
+string libA55E0401_gf_GuiUnitToken (unit lp_value);
+unit libA55E0401_gf_GuiDecodeUnit (string lp_data);
 string libA55E0401_gf_GuiSessionKey (string lp_key);
 string libA55E0401_gf_GuiSpawnSite (unit lp_u);
 void libA55E0401_gf_GuiOrigins ();
@@ -5111,28 +5113,10 @@ void libA55E0401_gf_GuiSavePoint (string lp_key, point lp_value) {
 }
 
 void libA55E0401_gf_GuiSaveUnit (string lp_key, unit lp_value) {
-    // Variable Declarations
-    int lv_index;
-    string lv_dead;
-
     // Automatic Variable Declarations
-    // Variable Initialization
-
     // Implementation
-    lv_index = libA55E0401_gf_GuiUid(lp_value);
-    if ((((((libA55E0401_gv_ums_saving && (lv_index == 0)) && (lp_value != null)) && UnitIsValid(lp_value)) && (UnitIsAlive(lp_value) == false)) == true)) {
-        lv_dead = ((libA55E0401_gf_GuiNum(UnitGetTag(lp_value)) + " ") + libA55E0401_gf_GuiSpawnSite(lp_value));
-        DataTableSetUnit(true, libA55E0401_gf_GuiSessionKey(("dead" + libA55E0401_gf_GuiNum(UnitGetTag(lp_value)))), lp_value);
-        libA55E0401_gf_GuiPut(("R" + lp_key), ("D " + lv_dead));
-        return ;
-    }
-
-    if ((((lv_index == 0) && (lp_value != null)) == true)) {
-        lv_index = (0 - 1);
-    }
-
     if ((libA55E0401_gv_ums_saving == true)) {
-        libA55E0401_gf_GuiPut(("R" + lp_key), libA55E0401_gf_GuiNum(lv_index));
+        libA55E0401_gf_GuiPut(("R" + lp_key), libA55E0401_gf_GuiUnitToken(lp_value));
     }
 
 }
@@ -5182,60 +5166,45 @@ point libA55E0401_gf_GuiLoadPoint (string lp_key) {
 }
 
 unit libA55E0401_gf_GuiLoadUnit (string lp_key) {
-    // Variable Declarations
-    string lv_data;
-    string lv_binding;
-    int lv_index;
-    unit lv_result;
-
     // Automatic Variable Declarations
-    // Variable Initialization
-
     // Implementation
-    lv_data = libA55E0401_gf_GuiGet(("R" + lp_key));
-    if ((((StringLength(lv_data) > 2) && (StringSub(lv_data, 1, 2) == "D ")) == true)) {
-        lv_binding = libA55E0401_gf_GuiSessionKey(("dead" + StringWord(lv_data, 2)));
-        if (((libA55E0401_gv_ums_sameSession && DataTableValueExists(true, lv_binding)) == true)) {
-            lv_result = DataTableGetUnit(true, lv_binding);
-            if ((((((lv_result != null) && UnitIsValid(lv_result)) && (UnitIsAlive(lv_result) == false)) && (lv_data == ((("D " + libA55E0401_gf_GuiNum(UnitGetTag(lv_result))) + " ") + libA55E0401_gf_GuiSpawnSite(lv_result)))) == true)) {
-                return lv_result;
-            }
-
-        }
-
-        libA55E0401_gv_ums_badReferences = (libA55E0401_gv_ums_badReferences + 1);
-        return null;
-    }
-
-    lv_index = libA55E0401_gf_GuiNumber(lv_data);
-    lv_result = libA55E0401_gf_GuiRef(lv_index);
-    if ((((lv_index != 0) && (lv_result == null)) == true)) {
-        libA55E0401_gv_ums_badReferences = (libA55E0401_gv_ums_badReferences + 1);
-    }
-
-    return lv_result;
+    return libA55E0401_gf_GuiDecodeUnit(libA55E0401_gf_GuiGet(("R" + lp_key)));
 }
 
 void libA55E0401_gf_GuiSaveGroup (string lp_key, unitgroup lp_value) {
     // Variable Declarations
     int lv_i;
+    string lv_token;
 
     // Automatic Variable Declarations
     // Variable Initialization
 
     // Implementation
     lv_i = 0;
+    if ((((libA55E0401_gv_ums_saving == false) || libA55E0401_gv_ums_writeFailed) == true)) {
+        return ;
+    }
+
     if ((lp_value != null)) {
         lv_i = UnitGroupCount(lp_value, c_unitCountAll);
     }
 
-    if (((libA55E0401_gv_ums_saving == false) == true)) {
+    if ((lv_i > 16384)) {
+        libA55E0401_gv_ums_writeFailed = true;
+        libA55E0401_gv_ums_error = ("Group too large " + lp_key);
         return ;
     }
 
     libA55E0401_gf_GuiPut(("G" + lp_key), libA55E0401_gf_GuiNum(lv_i));
-    while ((lv_i > 0)) {
-        libA55E0401_gf_GuiPut(((("g" + libA55E0401_gf_GuiNum(lv_i)) + "_") + lp_key), libA55E0401_gf_GuiNum(libA55E0401_gf_GuiUid(UnitGroupUnit(lp_value, lv_i))));
+    while ((((lv_i > 0) && (libA55E0401_gv_ums_writeFailed == false)) == true)) {
+        lv_token = libA55E0401_gf_GuiUnitToken(UnitGroupUnit(lp_value, lv_i));
+        if ((((lv_token == "0") || (lv_token == "-1")) == true)) {
+            libA55E0401_gv_ums_writeFailed = true;
+            libA55E0401_gv_ums_error = ((("Unresolved group member " + lp_key) + " #") + libA55E0401_gf_GuiNum(lv_i));
+            return ;
+        }
+
+        libA55E0401_gf_GuiPut(((("g" + libA55E0401_gf_GuiNum(lv_i)) + "_") + lp_key), lv_token);
         lv_i = (lv_i - 1);
     }
 }
@@ -5243,24 +5212,55 @@ void libA55E0401_gf_GuiSaveGroup (string lp_key, unitgroup lp_value) {
 unitgroup libA55E0401_gf_GuiLoadGroup (string lp_key) {
     // Variable Declarations
     unitgroup lv_g;
+    string lv_raw;
+    int lv_count;
     int lv_i;
+    string lv_token;
     unit lv_u;
+    bool lv_valid;
 
     // Automatic Variable Declarations
     // Variable Initialization
 
     // Implementation
     lv_g = UnitGroupEmpty();
+    lv_raw = libA55E0401_gf_GuiGet(("G" + lp_key));
+    lv_count = libA55E0401_gf_GuiNumber(lv_raw);
     lv_i = 1;
-    while ((((lv_i <= 16384) && (lv_i <= libA55E0401_gf_GuiInt(("G" + lp_key)))) == true)) {
-        lv_u = libA55E0401_gf_GuiRef(libA55E0401_gf_GuiInt(((("g" + libA55E0401_gf_GuiNum(lv_i)) + "_") + lp_key)));
-        if ((lv_u != null)) {
-            UnitGroupAdd(lv_g, lv_u);
+    lv_valid = (((lv_count >= 0) && (lv_count <= 16384)) && (lv_raw == libA55E0401_gf_GuiNum(lv_count)));
+    while (((lv_valid && (lv_i <= lv_count)) == true)) {
+        lv_token = libA55E0401_gf_GuiGet(((("g" + libA55E0401_gf_GuiNum(lv_i)) + "_") + lp_key));
+        lv_valid = (((lv_token != "") && (lv_token != "0")) && ((StringSub(lv_token, 1, 1) == "D") || (lv_token == libA55E0401_gf_GuiNum(libA55E0401_gf_GuiNumber(lv_token)))));
+        if ((lv_valid == true)) {
+            lv_u = libA55E0401_gf_GuiDecodeUnit(lv_token);
+            lv_valid = ((lv_u != null) && UnitIsValid(lv_u));
+            if ((lv_valid == true)) {
+                UnitGroupAdd(lv_g, lv_u);
+                lv_valid = ((UnitGroupCount(lv_g, c_unitCountAll) == lv_i) && (UnitGroupUnit(lv_g, lv_i) == lv_u));
+                if ((lv_valid == true)) {
+                    lv_i = (lv_i + 1);
+                }
+
+            }
+
         }
 
-        lv_i = (lv_i + 1);
     }
-    return lv_g;
+    if ((lv_valid == true)) {
+        return lv_g;
+    }
+
+    if ((libA55E0401_gv_ums_saving == true)) {
+        libA55E0401_gv_ums_writeFailed = true;
+        libA55E0401_gv_ums_error = ((("Invalid group " + lp_key) + " #") + libA55E0401_gf_GuiNum(lv_i));
+    }
+    else {
+        if ((libA55E0401_gv_ums_loading == true)) {
+            DataTableSetString(true, "UMS.VerifyError", ((("Invalid group " + lp_key) + " #") + libA55E0401_gf_GuiNum(lv_i)));
+        }
+
+    }
+    return UnitGroupEmpty();
 }
 
 fixed libA55E0401_gf_GuiGetMissionTime () {
@@ -8528,7 +8528,7 @@ int libA55E0401_gf_GuiSum () {
 int libA55E0401_gf_GuiUid (unit lp_u) {
     // Automatic Variable Declarations
     // Implementation
-    if ((((lp_u == null) || (UnitIsAlive(lp_u) == false)) == true)) {
+    if (((((lp_u == null) || (UnitIsValid(lp_u) == false)) || (UnitIsAlive(lp_u) == false)) == true)) {
         return 0;
     }
 
@@ -8547,6 +8547,64 @@ unit libA55E0401_gf_GuiRef (int lp_i) {
     }
 
     return libA55E0401_gv_ums_objects[lp_i];
+}
+
+string libA55E0401_gf_GuiUnitToken (unit lp_value) {
+    // Variable Declarations
+    int lv_index;
+
+    // Automatic Variable Declarations
+    // Variable Initialization
+
+    // Implementation
+    lv_index = libA55E0401_gf_GuiUid(lp_value);
+    if ((lp_value == null)) {
+        return "0";
+    }
+
+    if ((((lv_index > 0) && (libA55E0401_gf_GuiRef(lv_index) == lp_value)) == true)) {
+        return libA55E0401_gf_GuiNum(lv_index);
+    }
+
+    if (((UnitIsValid(lp_value) && (UnitIsAlive(lp_value) == false)) == true)) {
+        DataTableSetUnit(true, libA55E0401_gf_GuiSessionKey(("dead" + libA55E0401_gf_GuiNum(UnitGetTag(lp_value)))), lp_value);
+        return ((("D " + libA55E0401_gf_GuiNum(UnitGetTag(lp_value))) + " ") + libA55E0401_gf_GuiSpawnSite(lp_value));
+    }
+
+    return "-1";
+}
+
+unit libA55E0401_gf_GuiDecodeUnit (string lp_data) {
+    // Variable Declarations
+    string lv_binding;
+    int lv_index;
+    unit lv_result;
+
+    // Automatic Variable Declarations
+    // Variable Initialization
+
+    // Implementation
+    if ((((StringLength(lp_data) > 2) && (StringSub(lp_data, 1, 2) == "D ")) == true)) {
+        lv_binding = libA55E0401_gf_GuiSessionKey(("dead" + StringWord(lp_data, 2)));
+        if ((((libA55E0401_gv_ums_sameSession || libA55E0401_gv_ums_saving) && DataTableValueExists(true, lv_binding)) == true)) {
+            lv_result = DataTableGetUnit(true, lv_binding);
+            if ((((((lv_result != null) && UnitIsValid(lv_result)) && (UnitIsAlive(lv_result) == false)) && (lp_data == ((("D " + libA55E0401_gf_GuiNum(UnitGetTag(lv_result))) + " ") + libA55E0401_gf_GuiSpawnSite(lv_result)))) == true)) {
+                return lv_result;
+            }
+
+        }
+
+        libA55E0401_gv_ums_badReferences = (libA55E0401_gv_ums_badReferences + 1);
+        return null;
+    }
+
+    lv_index = libA55E0401_gf_GuiNumber(lp_data);
+    lv_result = libA55E0401_gf_GuiRef(lv_index);
+    if ((((lv_index != 0) && (lv_result == null)) == true)) {
+        libA55E0401_gv_ums_badReferences = (libA55E0401_gv_ums_badReferences + 1);
+    }
+
+    return lv_result;
 }
 
 string libA55E0401_gf_GuiSessionKey (string lp_key) {
@@ -8831,6 +8889,10 @@ void libA55E0401_gf_GuiTable (bool lp_save) {
                 lv_payloadKey = ("R" + lv_payloadKey);
             }
 
+            if ((lv_t == c_dataTypeUnitGroup)) {
+                lv_payloadKey = ("G" + lv_payloadKey);
+            }
+
             lv_token = ((libA55E0401_gf_GuiNum(lv_t) + " ") + lv_name);
             if (((lp_save && (DataTableValueExists(true, lv_name) == false)) == true)) {
                 libA55E0401_gf_GuiPut(lv_k, ("D " + lv_token));
@@ -9048,22 +9110,48 @@ void libA55E0401_gf_GuiTable (bool lp_save) {
                                                                                                     }
                                                                                                     else {
                                                                                                         if ((lv_t == c_dataTypeUnitGroup)) {
-                                                                                                            lv_g = DataTableGetUnitGroup(true, lv_name);
+                                                                                                            lv_g = null;
+                                                                                                            if ((DataTableValueExists(true, lv_name) == true)) {
+                                                                                                                lv_g = DataTableGetUnitGroup(true, lv_name);
+                                                                                                            }
+
                                                                                                             if ((lp_save == true)) {
                                                                                                                 libA55E0401_gf_GuiSaveGroup(lv_v, lv_g);
                                                                                                             }
                                                                                                             else {
-                                                                                                                if ((lv_g != null)) {
-                                                                                                                    lv_loaded = libA55E0401_gf_GuiLoadGroup(lv_v);
+                                                                                                                lv_loaded = libA55E0401_gf_GuiLoadGroup(lv_v);
+                                                                                                                if ((lv_g == null)) {
+                                                                                                                    DataTableSetUnitGroup(true, lv_name, lv_loaded);
+                                                                                                                }
+                                                                                                                else {
                                                                                                                     UnitGroupClear(lv_g);
                                                                                                                     UnitGroupAddUnitGroup(lv_g, lv_loaded);
                                                                                                                 }
-
+                                                                                                                lv_g = DataTableGetUnitGroup(true, lv_name);
+                                                                                                                lv_j = UnitGroupCount(lv_loaded, c_unitCountAll);
+                                                                                                                if ((((lv_g == null) || (UnitGroupCount(lv_g, c_unitCountAll) != lv_j)) == true)) {
+                                                                                                                    DataTableSetString(true, "UMS.VerifyError", ("Table group count mismatch " + lv_name));
+                                                                                                                }
+                                                                                                                else {
+                                                                                                                    while ((lv_j > 0)) {
+                                                                                                                        if ((UnitGroupUnit(lv_g, lv_j) != UnitGroupUnit(lv_loaded, lv_j))) {
+                                                                                                                            DataTableSetString(true, "UMS.VerifyError", ("Table group member mismatch " + lv_name));
+                                                                                                                            lv_j = 0;
+                                                                                                                        }
+                                                                                                                        else {
+                                                                                                                            lv_j = (lv_j - 1);
+                                                                                                                        }
+                                                                                                                    }
+                                                                                                                }
                                                                                                             }
                                                                                                         }
                                                                                                         else {
                                                                                                             if ((lv_t == c_dataTypePlayerGroup)) {
-                                                                                                                lv_team = DataTableGetPlayerGroup(true, lv_name);
+                                                                                                                lv_team = null;
+                                                                                                                if ((DataTableValueExists(true, lv_name) == true)) {
+                                                                                                                    lv_team = DataTableGetPlayerGroup(true, lv_name);
+                                                                                                                }
+
                                                                                                                 lv_p = 0;
                                                                                                                 lv_mask = 0;
                                                                                                                 if ((lp_save == true)) {
@@ -9078,15 +9166,33 @@ void libA55E0401_gf_GuiTable (bool lp_save) {
                                                                                                                 }
                                                                                                                 else {
                                                                                                                     lv_mask = libA55E0401_gf_GuiInt(lv_v);
-                                                                                                                    lv_team = PlayerGroupEmpty();
+                                                                                                                    if ((lv_team == null)) {
+                                                                                                                        lv_team = PlayerGroupEmpty();
+                                                                                                                    }
+                                                                                                                    else {
+                                                                                                                        PlayerGroupClear(lv_team);
+                                                                                                                    }
+                                                                                                                    lv_j = 0;
                                                                                                                     while ((lv_p < c_maxPlayers)) {
                                                                                                                         if ((UMSOpBitAnd(lv_mask, UMSOpShiftLeft(1, lv_p)) != 0)) {
                                                                                                                             PlayerGroupAdd(lv_team, libA55E0401_gv_ums_dest[lv_p]);
+                                                                                                                            lv_j = UMSOpBitOr(lv_j, UMSOpShiftLeft(1, libA55E0401_gv_ums_dest[lv_p]));
                                                                                                                         }
 
                                                                                                                         lv_p = (lv_p + 1);
                                                                                                                     }
                                                                                                                     DataTableSetPlayerGroup(true, lv_name, lv_team);
+                                                                                                                    lv_team = DataTableGetPlayerGroup(true, lv_name);
+                                                                                                                    lv_p = 0;
+                                                                                                                    while ((lv_p < c_maxPlayers)) {
+                                                                                                                        if ((((lv_team == null) || (PlayerGroupHasPlayer(lv_team, lv_p) != (UMSOpBitAnd(lv_j, UMSOpShiftLeft(1, lv_p)) != 0))) == true)) {
+                                                                                                                            DataTableSetString(true, "UMS.VerifyError", ("Table player group mismatch " + lv_name));
+                                                                                                                            lv_p = c_maxPlayers;
+                                                                                                                        }
+                                                                                                                        else {
+                                                                                                                            lv_p = (lv_p + 1);
+                                                                                                                        }
+                                                                                                                    }
                                                                                                                 }
                                                                                                             }
                                                                                                             else {

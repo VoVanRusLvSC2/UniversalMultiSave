@@ -468,7 +468,7 @@ int ums_sum() {
 // Unit tags can change. Serialize snapshot indices instead.
 // Convert a unit handle to its snapshot index.
 int ums_uid(unit u) {
-    if (u == null || !UnitIsAlive(u)) { return 0; }
+    if (u == null || !UnitIsValid(u) || !UnitIsAlive(u)) { return 0; }
     if (!DataTableValueExists(true,"UMS" + ums_num(ums_serial) + "_" + ums_num(UnitGetTag(u)))) { return 0; }
     return DataTableGetInt(true,"UMS" + ums_num(ums_serial) + "_" + ums_num(UnitGetTag(u)));
 }
@@ -491,20 +491,21 @@ void UMS_SavePoint(string key, point value) {
     if (value==null) { ums_put("P"+key,""); }
     else { ums_put("P"+key,ums_pos(value)+" "+ums_fix(PointGetHeight(value))+" "+ums_fix(PointGetFacing(value))); }
 }
+// Encode both scalar and group handles using the current snapshot index.
+string ums_unitToken(unit value) {
+    int index=ums_uid(value);
+    if (value==null) { return "0"; }
+    if (index>0 && ums_ref(index)==value) { return ums_num(index); }
+    // Never manufacture a replacement unit for a dead reference.
+    if (UnitIsValid(value) && !UnitIsAlive(value)) {
+        DataTableSetUnit(true,ums_sessionKey("dead"+ums_num(UnitGetTag(value))),value);
+        return "D "+ums_num(UnitGetTag(value))+" "+ums_spawnSite(value);
+    }
+    return "-1";
+}
 // Save a named Unit value in the checkpoint hook.
 void UMS_SaveUnit(string key, unit value) {
-    int index=ums_uid(value);
-    string dead;
-    // A dead handle can still carry a position used by scenario code. Preserve
-    // its identity only in the creating session. Never spawn or kill a proxy.
-    if (ums_saving && index==0 && value!=null && UnitIsValid(value) && !UnitIsAlive(value)) {
-        dead=ums_num(UnitGetTag(value))+" "+ums_spawnSite(value);
-        DataTableSetUnit(true,ums_sessionKey("dead"+ums_num(UnitGetTag(value))),value);
-        ums_put("R"+key,"D "+dead);
-        return;
-    }
-    if (index==0 && value!=null) { index=-1; }
-    if (ums_saving) { ums_put("R"+key,ums_num(index)); }
+    if (ums_saving) { ums_put("R"+key,ums_unitToken(value)); }
 }
 // Load a named Int value in the checkpoint hook.
 int UMS_LoadInt(string key) { return ums_int("I"+key); }
@@ -524,15 +525,14 @@ point UMS_LoadPoint(string key) {
     PointSetFacing(result,ums_f(data,4));
     return result;
 }
-// Load a named Unit value in the checkpoint hook.
-unit UMS_LoadUnit(string key) {
-    string data=ums_get("R"+key);
+// Resolve a world slot or an matching same-session tombstone.
+unit ums_decodeUnit(string data) {
     string binding;
     int index;
     unit result;
     if (StringLength(data)>2 && StringSub(data,1,2)=="D ") {
         binding=ums_sessionKey("dead"+StringWord(data,2));
-        if (ums_sameSession && DataTableValueExists(true,binding)) {
+        if ((ums_sameSession || ums_saving) && DataTableValueExists(true,binding)) {
             result=DataTableGetUnit(true,binding);
             if (result!=null && UnitIsValid(result) && !UnitIsAlive(result) &&
                 data=="D "+ums_num(UnitGetTag(result))+" "+ums_spawnSite(result)) { return result; }
@@ -545,27 +545,64 @@ unit UMS_LoadUnit(string key) {
     if (index!=0 && result==null) { ums_badReferences+=1; }
     return result;
 }
-// Save a named Group value in the checkpoint hook.
+// Load a named Unit value in the checkpoint hook.
+unit UMS_LoadUnit(string key) {
+    return ums_decodeUnit(ums_get("R"+key));
+}
+// Keep the Bank 12 numeric representation for live members. Dead members
+// use the same validated session token as scalar variables.
 void UMS_SaveGroup(string key, unitgroup value) {
-    int i = 0;
+    int i=0;
+    string token;
+    if (!ums_saving || ums_writeFailed) { return; }
     if (value!=null) { i=UnitGroupCount(value,c_unitCountAll); }
-    if (!ums_saving) { return; }
+    if (i>16384) {
+        ums_writeFailed=true;
+        ums_error="Group too large "+key;
+        return;
+    }
     ums_put("G"+key,ums_num(i));
-    while (i>0) {
-        ums_put("g"+ums_num(i)+"_"+key,ums_num(ums_uid(UnitGroupUnit(value,i))));
-        i -= 1;
+    while (i>0 && !ums_writeFailed) {
+        token=ums_unitToken(UnitGroupUnit(value,i));
+        if (token=="0" || token=="-1") {
+            ums_writeFailed=true;
+            ums_error="Unresolved group member "+key+" #"+ums_num(i);
+            return;
+        }
+        ums_put("g"+ums_num(i)+"_"+key,token);
+        i-=1;
     }
 }
-// Load a named Group value in the checkpoint hook.
+// Never return a partial group as if every member had been recovered.
 unitgroup UMS_LoadGroup(string key) {
-    unitgroup g = UnitGroupEmpty();
-    int i = 1;
+    unitgroup g=UnitGroupEmpty();
+    string raw=ums_get("G"+key);
+    int count=ums_number(raw);
+    int i=1;
+    string token;
     unit u;
-    while (i<=16384 && i<=ums_int("G"+key)) {
-        u = ums_ref(ums_int("g"+ums_num(i)+"_"+key));
-        if (u!=null) { UnitGroupAdd(g,u); }
-        i += 1;
+    bool valid=count>=0 && count<=16384 && raw==ums_num(count);
+    while (valid && i<=count) {
+        token=ums_get("g"+ums_num(i)+"_"+key);
+        valid=token!="" && token!="0" && (StringSub(token,1,1)=="D" || token==ums_num(ums_number(token)));
+        if (valid) {
+            u=ums_decodeUnit(token);
+            valid=u!=null && UnitIsValid(u);
+            if (valid) {
+                UnitGroupAdd(g,u);
+                valid=UnitGroupCount(g,c_unitCountAll)==i && UnitGroupUnit(g,i)==u;
+                if (valid) { i+=1; }
+            }
+        }
     }
-    return g;
+    if (valid) { return g; }
+    if (ums_saving) {
+        ums_writeFailed=true;
+        ums_error="Invalid group "+key+" #"+ums_num(i);
+    }
+    else if (ums_loading) {
+        DataTableSetString(true,"UMS.VerifyError","Invalid group "+key+" #"+ums_num(i));
+    }
+    return UnitGroupEmpty();
 }
 

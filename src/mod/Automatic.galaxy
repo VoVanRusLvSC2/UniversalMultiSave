@@ -173,6 +173,7 @@ void ums_table(bool save) {
             t=UMSX_DeclaredType(slot);
             payloadKey="V"+k;
             if (t==c_dataTypeUnit) { payloadKey="R"+payloadKey; }
+            if (t==c_dataTypeUnitGroup) { payloadKey="G"+payloadKey; }
             token=ums_num(t)+" "+name;
             if (save && !DataTableValueExists(true,name)) {
                 ums_put(k,"D "+token);
@@ -275,16 +276,35 @@ void ums_table(bool save) {
                     else { DataTableSetUnit(true,name,UMS_LoadUnit(v)); }
                 }
                 else if (t==c_dataTypeUnitGroup) {
-                    g=DataTableGetUnitGroup(true,name);
+                    g=null;
+                    if (DataTableValueExists(true,name)) { g=DataTableGetUnitGroup(true,name); }
                     if (save) { UMS_SaveGroup(v,g); }
-                    else if (g!=null) {
+                    else {
                         loaded=UMS_LoadGroup(v);
-                        UnitGroupClear(g);
-                        UnitGroupAddUnitGroup(g,loaded);
+                        if (g==null) { DataTableSetUnitGroup(true,name,loaded); }
+                        else {
+                            UnitGroupClear(g);
+                            UnitGroupAddUnitGroup(g,loaded);
+                        }
+                        g=DataTableGetUnitGroup(true,name);
+                        j=UnitGroupCount(loaded,c_unitCountAll);
+                        if (g==null || UnitGroupCount(g,c_unitCountAll)!=j) {
+                            DataTableSetString(true,"UMS.VerifyError","Table group count mismatch "+name);
+                        }
+                        else {
+                            while (j>0) {
+                                if (UnitGroupUnit(g,j)!=UnitGroupUnit(loaded,j)) {
+                                    DataTableSetString(true,"UMS.VerifyError","Table group member mismatch "+name);
+                                    j=0;
+                                }
+                                else { j-=1; }
+                            }
+                        }
                     }
                 }
                 else if (t==c_dataTypePlayerGroup) {
-                    team=DataTableGetPlayerGroup(true,name);
+                    team=null;
+                    if (DataTableValueExists(true,name)) { team=DataTableGetPlayerGroup(true,name); }
                     p=0;
                     mask=0;
                     if (save) {
@@ -296,12 +316,26 @@ void ums_table(bool save) {
                     }
                     else {
                         mask=ums_int(v);
-                        team=PlayerGroupEmpty();
+                        if (team==null) { team=PlayerGroupEmpty(); }
+                        else { PlayerGroupClear(team); }
+                        j=0;
                         while (p<c_maxPlayers) {
-                            if ((mask & (1 << p))!=0) { PlayerGroupAdd(team,ums_dest[p]); }
+                            if ((mask & (1 << p))!=0) {
+                                PlayerGroupAdd(team,ums_dest[p]);
+                                j=j | (1 << ums_dest[p]);
+                            }
                             p+=1;
                         }
                         DataTableSetPlayerGroup(true,name,team);
+                        team=DataTableGetPlayerGroup(true,name);
+                        p=0;
+                        while (p<c_maxPlayers) {
+                            if (team==null || PlayerGroupHasPlayer(team,p)!=((j & (1 << p))!=0)) {
+                                DataTableSetString(true,"UMS.VerifyError","Table player group mismatch "+name);
+                                p=c_maxPlayers;
+                            }
+                            else { p+=1; }
+                        }
                     }
                 }
                 else if (t==c_dataTypeTrigger) {

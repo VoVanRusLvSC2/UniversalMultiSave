@@ -19,7 +19,7 @@ const api={ums_keysReady:false,ums_userKeyCount:0,ums_userKeys:[], UMS_GetObject
  UnitTestState:(u,t)=>u.state===t,UnitInventoryGroup:()=>null,
  DataTableValueExists:(_,k)=>k in table,DataTableValueType:(_,k)=>types[k],UMSX_DeclaredCount:()=>0,UMSX_IndexedKeys:()=>0,DataTableValueCount:()=>Object.keys(table).length,
  DataTableValueName:(_,i)=>Object.keys(table)[i-1],ums_src:1,ums_sec:1,ums_hash:k=>k,ums_int:k=>Number(bank[k]),ums_bit:v=>v?'1':'0',
- c_dataTypeInt:2,c_dataTypeBool:1,c_dataTypeUnit:4,UMSX_BankKeyExists:(_,s,k)=>k in bank
+ c_dataTypeUnitGroup:39,c_dataTypeInt:2,c_dataTypeBool:1,c_dataTypeUnit:4,UMSX_BankKeyExists:(_,s,k)=>k in bank
 };
 for(const t of ['String','Unit','Bool','Int']){
  api['DataTableSet'+t]=(_,k,v)=>table[k]=v;
@@ -108,3 +108,66 @@ assert.equal(table.Credits,27);
 assert(!('AnotherName' in table));
 assert.match(table['UMS.VerifyError'],/Missing table entry/);
 console.log("PASS missing, late and false global table values x100, foreign keys excluded");
+
+// Removing a declared table group must not lose the saved membership.
+for(const [name] of src.matchAll(/c_dataType\w+/g))api[name]??=-1;
+declared.splice(0,declared.length,"Squad");
+types.Squad=39;
+table["UMS.declared.Squad"]=true;
+api.ums_userKeys=declared;api.ums_userKeyCount=1;
+Object.assign(api,{
+ c_dataTypeUnitGroup:39,c_unitCountAll:0,
+ DataTableGetUnitGroup:(_,k)=>table[k]??null,
+ DataTableSetUnitGroup:(_,k,g)=>{table[k]=g;},
+ UnitGroupClear:g=>g.length=0,UnitGroupAddUnitGroup:(g,items)=>g.push(...items),
+ UnitGroupCount:g=>g.length,UnitGroupUnit:(g,i)=>g[i-1],
+ UMS_SaveGroup:(key,g)=>{bank["G"+key]=String(g.length);bank["members"+key]=g.slice();},
+ UMS_LoadGroup:key=>bank["members"+key].slice(),
+});
+delete table["UMS.VerifyError"];
+delete bank.TK0;
+delete bank.VTK0;
+table.Squad=[hero,fresh];
+api.ums_table(true);
+delete table.Squad;
+api.ums_table(false);
+assert.deepEqual(table.Squad,[hero,fresh]);
+const alias=table.Squad;
+for(let i=0;i<100;i++){
+ alias.splice(0,alias.length,fresh);
+ api.ums_table(false);
+ assert.equal(table.Squad,alias);
+ assert.deepEqual(alias,[hero,fresh]);
+ assert(!table["UMS.VerifyError"]);
+}
+delete bank.GVTK0;
+api.ums_table(false);
+assert.match(table["UMS.VerifyError"],/Missing table entry/);
+console.log("PASS deleted table unit group, live alias and order x100, missing group payload rejected");
+
+delete table["UMS.VerifyError"];
+delete bank.TK0;
+declared[0]="Team";
+types.Team=40;
+table["UMS.declared.Team"]=true;
+table.Team=new Set([1,3]);
+Object.assign(api,{
+ c_dataTypePlayerGroup:40,c_maxPlayers:4,ums_dest:[0,2,1,3],
+ DataTableGetPlayerGroup:(_,k)=>{assert(k in table);return table[k];},
+ DataTableSetPlayerGroup:(_,k,v)=>table[k]=v,
+ PlayerGroupAdd:(g,p)=>g.add(p),PlayerGroupHasPlayer:(g,p)=>g.has(p),
+ PlayerGroupClear:g=>g.clear(),PlayerGroupEmpty:()=>new Set()
+});
+api.ums_table(true);
+delete table.Team;
+api.ums_table(false);
+const team=table.Team;
+assert.deepEqual([...team],[2,3]);
+for(let i=0;i<100;i++){
+ team.clear();team.add(1);
+ api.ums_table(false);
+ assert.equal(table.Team,team);
+ assert.deepEqual([...team],[2,3]);
+ assert(!table["UMS.VerifyError"]);
+}
+console.log("PASS deleted table player group, remapped aliases and repeat loads x100");

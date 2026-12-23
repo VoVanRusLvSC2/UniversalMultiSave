@@ -735,7 +735,7 @@ function umsTableDeclarations(source) {
         const type=name.slice("DataTableSet".length);
         const old=writes.get(id);
         if (tag(global)!=="TrueKeyword" || local.has(name) ||
-            !["Int","Fixed","String","Bool","Unit"].includes(type) ||
+            !["Int","Fixed","String","Bool","Unit","UnitGroup","PlayerGroup"].includes(type) ||
             (old && (old[1]!==type || old[2]!==width))) unsafe.add(id);
         writes.set(id,[raw,type,Math.max(old?.[2]||0,width)]);
     }

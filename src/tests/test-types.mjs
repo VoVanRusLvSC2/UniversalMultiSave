@@ -11,7 +11,8 @@ const api={
   ums_pos:p=>p.slice(0,2).join(' '),ums_pt:s=>s.split(' ').slice(0,2).map(Number),
   PointGetHeight:p=>p[2],PointGetFacing:p=>p[3],PointSetHeight:(p,h)=>p[2]=h,PointSetFacing:(p,a)=>p[3]=a,
   ums_uid:u=>u?.id??0,ums_ref:i=>units[i]??null,ums_dest:[0,2,1],c_maxPlayers:3,
-  c_unitCountAll:0,UnitGroupCount:g=>g.length,UnitGroupUnit:(g,i)=>g[i-1],UnitGroupEmpty:()=>[],UnitGroupAdd:(g,u)=>g.push(u),
+  UnitIsValid:u=>!!u&&!u.removed,UnitIsAlive:u=>!u.dead,ums_loading:true,DataTableSetString:(_,k,v)=>api[k]=v,
+  c_unitCountAll:0,UnitGroupCount:g=>g.length,UnitGroupUnit:(g,i)=>g[i-1],UnitGroupEmpty:()=>[],UnitGroupAdd:(g,u)=>{if(!g.includes(u))g.push(u);},
   UMSX_BankKeyExists:(b,s,k)=>b.has(k),UMSX_BankValueSetFromText:(b,s,k,v)=>b.set(k,v),UMSX_BankValueGetAsText:(b,s,k)=>b.get(k),
   StringToText:String,StringLength:s=>s.length,StringSub:(s,i,j)=>s.slice(i-1,j),
   ColorGetComponent:(c,i)=>c[i],ColorWithAlpha:(...v)=>v,
@@ -30,7 +31,7 @@ api.OrderGetFlag=(o,mask)=>!!(o.flags & mask);
 api.OrderSetFlag=(o,mask,v)=>{o.flags=v?(o.flags|mask):(o.flags&~mask)};
 for(const file of ['Core','Values','Tracked']){
  const src=fs.readFileSync('mod/'+file+'.galaxy','utf8');
- for(const [,name,args,body] of src.matchAll(/^\w+ (UMS_(?:Save|Load)\w+|UMSX_OrderFlags|UMSX_OrderApply)\(([^)]*)\) (\{[^\n]*\}|\{[^]*?^ ?\})/gm)){
+ for(const [,name,args,body] of src.matchAll(/^\w+ (UMS_(?:Save|Load)\w+|ums_unitToken|ums_decodeUnit|UMSX_OrderFlags|UMSX_OrderApply)\(([^)]*)\) (\{[^\n]*\}|\{[^]*?^ ?\})/gm)){
   vm.runInNewContext('function '+name+'('+args.replace(/\w+ (\w+)/g,'$1')+') '+body.replace(/^    (?:int|bool|string|unit|unitgroup|point|order|abilcmd|unitfilter|camerainfo) (\w+)(?=;| *=)/gm,'    let $1'),api);
  }
 }
@@ -41,6 +42,9 @@ for(const [kind,v] of Object.entries(values)){
  api['UMS_Save'+kind](kind,v);
  for(let i=0;i<20;i++)assert.deepEqual(api['UMS_Load'+kind](kind),v,kind);
 }
+api.UMS_SaveGroup("untracked",[units[1],{id:0}]);
+assert.equal(api.ums_writeFailed,true,"untracked member encoded as a valid empty slot");
+api.ums_writeFailed=false;
 for(let flags=0;flags<256;flags++){
  api.UMS_SaveOrder('order',{type:2,cmd:values.Command,player:1,target:units[1],flags});
  assert.equal(api.UMS_LoadOrder('order').flags??0,flags&63);
