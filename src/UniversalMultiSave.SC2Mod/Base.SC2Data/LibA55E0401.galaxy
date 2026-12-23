@@ -570,6 +570,7 @@ void libA55E0401_gf_GuiRebuildDialogs ();
 int libA55E0401_gf_GuiPhaseGroup (int lp_percent);
 void libA55E0401_gf_GuiProfile (int lp_percent, string lp_phase);
 string libA55E0401_gf_GuiRowText (string lp_title, int lp_ok, int lp_total);
+bool libA55E0401_gf_GuiVerifyIdentity (int lp_i, string lp_s, unit lp_u, unitgroup lp_seen);
 bool libA55E0401_gf_GuiMeasure (int lp_n);
 string libA55E0401_gf_GuiComparison ();
 string libA55E0401_gf_GuiPayloadReport ();
@@ -10923,6 +10924,10 @@ void libA55E0401_gf_GuiPanelIO (int lp_id, string lp_key, bool lp_save) {
     bool lv_visible;
     string lv_s;
     string lv_texture;
+    string lv_relation;
+    int lv_parent;
+    int lv_slot;
+    bool lv_fullscreen;
 
     // Automatic Variable Declarations
     // Variable Initialization
@@ -10931,6 +10936,8 @@ void libA55E0401_gf_GuiPanelIO (int lp_id, string lp_key, bool lp_save) {
     lv_p = 1;
     lv_mask = 0;
     lv_j = 0;
+    lv_parent = 0;
+    lv_slot = 0;
     if ((((((((lp_id <= 0) || (lp_id == libA55E0401_gv_ums_report)) || (lp_id == libA55E0401_gv_ums_prompt)) || (lp_id == libA55E0401_gv_ums_dialog)) || (lp_id == libA55E0401_gv_ums_progress)) || (lp_id == libA55E0401_gv_ums_shade)) == true)) {
         return ;
     }
@@ -10952,6 +10959,25 @@ void libA55E0401_gf_GuiPanelIO (int lp_id, string lp_key, bool lp_save) {
             lv_p = (lv_p + 1);
         }
         libA55E0401_gf_GuiPut(lp_key, ((((((((((((((((((libA55E0401_gf_GuiNum(lv_mask) + " ") + libA55E0401_gf_GuiBit(DialogIsEnabled(lp_id))) + " ") + libA55E0401_gf_GuiNum(DialogGetWidth(lp_id))) + " ") + libA55E0401_gf_GuiNum(DialogGetHeight(lp_id))) + " ") + libA55E0401_gf_GuiNum(DialogGetAnchor(lp_id))) + " ") + libA55E0401_gf_GuiNum(DialogGetOffsetX(lp_id))) + " ") + libA55E0401_gf_GuiNum(DialogGetOffsetY(lp_id))) + " ") + libA55E0401_gf_GuiFix(DialogGetTransparency(lp_id))) + " ") + libA55E0401_gf_GuiBit(DialogIsImageVisible(lp_id))) + " ") + libA55E0401_gf_GuiNum(DialogGetRelativeAnchor(lp_id))));
+        lv_fullscreen = DialogIsFullscreen(lp_id);
+        if (((lv_fullscreen == false) == true)) {
+            lv_parent = DialogGetRelativeDialog(lp_id);
+        }
+
+        lv_relation = "absolute";
+        if ((lv_parent > 0)) {
+            lv_relation = "unknown";
+            while ((lv_slot < libA55E0401_gv_ums_reg)) {
+                if ((((libA55E0401_gv_ums_kind[lv_slot] == "dialog") && (libA55E0401_gv_ums_widget[lv_slot] == lv_parent)) == true)) {
+                    lv_relation = ("relative " + libA55E0401_gv_ums_keys[lv_slot]);
+                    lv_slot = libA55E0401_gv_ums_reg;
+                }
+
+                lv_slot = (lv_slot + 1);
+            }
+        }
+
+        libA55E0401_gf_GuiPut(("layout" + lp_key), ((libA55E0401_gf_GuiBit(lv_fullscreen) + " ") + lv_relation));
         libA55E0401_gf_GuiPut(("img" + lp_key), DialogGetImage(lp_id));
         UMSX_BankValueSetFromText(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec, ("NameUI" + lp_key), DialogGetTitle(lp_id));
     }
@@ -10981,16 +11007,64 @@ void libA55E0401_gf_GuiPanelIO (int lp_id, string lp_key, bool lp_save) {
             DialogSetImageVisible(lp_id, (libA55E0401_gf_GuiI(lv_s, 9) == 1));
         }
 
+        lv_relation = libA55E0401_gf_GuiGet(("layout" + lp_key));
+        if ((lv_relation != "")) {
+            lv_fullscreen = (libA55E0401_gf_GuiI(lv_relation, 1) == 1);
+            if ((DialogIsFullscreen(lp_id) != lv_fullscreen)) {
+                DialogSetFullscreen(lp_id, lv_fullscreen);
+            }
+
+            if ((DialogIsFullscreen(lp_id) != lv_fullscreen)) {
+                libA55E0401_gv_ums_unverified = (libA55E0401_gv_ums_unverified + 1);
+            }
+
+        }
+
         if (((DialogIsFullscreen(lp_id) == false) == true)) {
             DialogSetSize(lp_id, libA55E0401_gf_GuiI(lv_s, 3), libA55E0401_gf_GuiI(lv_s, 4));
-            if ((DialogGetRelativeDialog(lp_id) <= 0)) {
-                DialogSetPosition(lp_id, libA55E0401_gf_GuiI(lv_s, 5), libA55E0401_gf_GuiI(lv_s, 6), libA55E0401_gf_GuiI(lv_s, 7));
+            if ((lv_relation == "")) {
+                lv_parent = DialogGetRelativeDialog(lp_id);
             }
             else {
-                if ((StringWord(lv_s, 10) != "")) {
-                    DialogSetPositionRelative(lp_id, libA55E0401_gf_GuiI(lv_s, 5), DialogGetRelativeDialog(lp_id), libA55E0401_gf_GuiI(lv_s, 10), libA55E0401_gf_GuiI(lv_s, 6), libA55E0401_gf_GuiI(lv_s, 7));
-                }
+                if ((StringWord(lv_relation, 2) == "relative")) {
+                    lv_parent = (0 - 1);
+                    while ((lv_slot < libA55E0401_gv_ums_reg)) {
+                        if ((((((libA55E0401_gv_ums_kind[lv_slot] == "dialog") && (libA55E0401_gv_ums_keys[lv_slot] == StringWord(lv_relation, 3))) && (libA55E0401_gv_ums_widget[lv_slot] > 0)) && (libA55E0401_gv_ums_widget[lv_slot] != lp_id)) == true)) {
+                            lv_parent = libA55E0401_gv_ums_widget[lv_slot];
+                            lv_slot = libA55E0401_gv_ums_reg;
+                        }
 
+                        lv_slot = (lv_slot + 1);
+                    }
+                }
+                else {
+                    if ((StringWord(lv_relation, 2) != "absolute")) {
+                        lv_parent = (0 - 1);
+                    }
+
+                }
+            }
+            if ((((lv_parent < 0) && (lv_relation != "")) == true)) {
+                libA55E0401_gv_ums_unverified = (libA55E0401_gv_ums_unverified + 1);
+            }
+            else {
+                if ((lv_parent <= 0)) {
+                    DialogSetPosition(lp_id, libA55E0401_gf_GuiI(lv_s, 5), libA55E0401_gf_GuiI(lv_s, 6), libA55E0401_gf_GuiI(lv_s, 7));
+                    if ((DialogGetRelativeDialog(lp_id) > 0)) {
+                        libA55E0401_gv_ums_unverified = (libA55E0401_gv_ums_unverified + 1);
+                    }
+
+                }
+                else {
+                    if ((StringWord(lv_s, 10) != "")) {
+                        DialogSetPositionRelative(lp_id, libA55E0401_gf_GuiI(lv_s, 5), lv_parent, libA55E0401_gf_GuiI(lv_s, 10), libA55E0401_gf_GuiI(lv_s, 6), libA55E0401_gf_GuiI(lv_s, 7));
+                        if ((DialogGetRelativeDialog(lp_id) != lv_parent)) {
+                            libA55E0401_gv_ums_unverified = (libA55E0401_gv_ums_unverified + 1);
+                        }
+
+                    }
+
+                }
             }
         }
 
@@ -11289,8 +11363,55 @@ string libA55E0401_gf_GuiRowText (string lp_title, int lp_ok, int lp_total) {
     return (((((lp_title + "    ") + libA55E0401_gf_GuiNum(lp_ok)) + " / ") + libA55E0401_gf_GuiNum(lp_total)) + "<n/>");
 }
 
+bool libA55E0401_gf_GuiVerifyIdentity (int lp_i, string lp_s, unit lp_u, unitgroup lp_seen) {
+    // Variable Declarations
+    int lv_cargo;
+    int lv_bag;
+    unit lv_parent;
+    string lv_name;
+
+    // Automatic Variable Declarations
+    // Variable Initialization
+
+    // Implementation
+    lv_cargo = libA55E0401_gf_GuiI(lp_s, 6);
+    lv_bag = libA55E0401_gf_GuiI(lp_s, 7);
+    lv_name = ((StringWord(lp_s, 1) + " #") + libA55E0401_gf_GuiNum(lp_i));
+    if (((((lp_u == null) || (UnitIsValid(lp_u) == false)) || (UnitIsAlive(lp_u) == false)) == true)) {
+        libA55E0401_gv_ums_error = ("Missing restored unit " + lv_name);
+        return false;
+    }
+
+    if ((((UnitGetType(lp_u) != StringWord(lp_s, 1)) || UnitGroupHasUnit(lp_seen, lp_u)) == true)) {
+        libA55E0401_gv_ums_error = ((("Wrong or duplicate unit " + lv_name) + " got ") + UnitGetType(lp_u));
+        return false;
+    }
+
+    UnitGroupAdd(lp_seen, lp_u);
+    if ((lv_cargo > 0)) {
+        lv_parent = libA55E0401_gf_GuiRef(lv_cargo);
+        if (((((lv_parent == null) || (UnitIsValid(lv_parent) == false)) || (UnitTransport(lp_u) != lv_parent)) == true)) {
+            libA55E0401_gv_ums_error = ((("Transport mismatch " + lv_name) + " expected #") + libA55E0401_gf_GuiNum(lv_cargo));
+            return false;
+        }
+
+    }
+
+    if ((lv_bag > 0)) {
+        lv_parent = libA55E0401_gf_GuiRef(lv_bag);
+        if (((((((lv_parent == null) || (UnitIsValid(lv_parent) == false)) || (UnitGroupHasUnit(UnitInventoryGroup(lv_parent), lp_u) == false)) || (UnitInventoryContainer(lp_u) != libA55E0401_gf_GuiI(lp_s, 17))) || (UnitInventorySlot(lp_u) != libA55E0401_gf_GuiI(lp_s, 18))) == true)) {
+            libA55E0401_gv_ums_error = ((((("Inventory mismatch " + lv_name) + " expected #") + libA55E0401_gf_GuiNum(lv_bag)) + " slot ") + StringWord(lp_s, 18));
+            return false;
+        }
+
+    }
+
+    return true;
+}
+
 bool libA55E0401_gf_GuiMeasure (int lp_n) {
     // Variable Declarations
+    unitgroup lv_seen;
     int lv_owner;
     int lv_expectedHash;
     int lv_actualHash;
@@ -11311,6 +11432,7 @@ bool libA55E0401_gf_GuiMeasure (int lp_n) {
     // Variable Initialization
 
     // Implementation
+    lv_seen = UnitGroupEmpty();
     lv_expectedHash = 17;
     lv_actualHash = 17;
     lv_p = 1;
@@ -11326,11 +11448,20 @@ bool libA55E0401_gf_GuiMeasure (int lp_n) {
     while ((lv_i <= lp_n)) {
         lv_s = libA55E0401_gf_GuiRecord(libA55E0401_gf_GuiNum(lv_i));
         lv_u = libA55E0401_gf_GuiRef(lv_i);
+        if (((libA55E0401_gf_GuiVerifyIdentity(lv_i, lv_s, lv_u, lv_seen) == false) == true)) {
+            return false;
+        }
+
         lv_expected = ((((((((StringWord(lv_s, 1) + " ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_dest[libA55E0401_gf_GuiI(lv_s, 2)])) + " ") + StringWord(lv_s, 3)) + " ") + StringWord(lv_s, 4)) + " ") + StringWord(lv_s, 8));
         lv_actual = "missing";
         if ((((lv_u != null) && UnitIsValid(lv_u)) == true)) {
             lv_owner = libA55E0401_gf_GuiI(lv_s, 2);
-            if (((((lv_owner > 0) && UnitIsAlive(lv_u)) && (UnitGetType(lv_u) == StringWord(lv_s, 1))) == true)) {
+            if ((((lv_owner == 0) && (UnitGetOwner(lv_u) != 0)) == true)) {
+                libA55E0401_gv_ums_error = ((("Neutral owner mismatch #" + libA55E0401_gf_GuiNum(lv_i)) + " got ") + libA55E0401_gf_GuiNum(UnitGetOwner(lv_u)));
+                return false;
+            }
+
+            if ((lv_owner > 0)) {
                 if ((((libA55E0401_gv_ums_dest[lv_owner] > 0) && (UnitGetOwner(lv_u) == 0)) == true)) {
                     UnitSetOwner(lv_u, libA55E0401_gv_ums_dest[lv_owner], true);
                 }
@@ -14035,6 +14166,8 @@ bool libA55E0401_gf_GuiSpawn (int lp_i) {
     int lv_p;
     int lv_flags;
     unit lv_u;
+    unit lv_container;
+    unit lv_previous;
 
     // Automatic Variable Declarations
     // Variable Initialization
@@ -14045,6 +14178,10 @@ bool libA55E0401_gf_GuiSpawn (int lp_i) {
     lv_p = libA55E0401_gv_ums_dest[libA55E0401_gf_GuiI(lv_s, 2)];
     lv_flags = c_unitCreateIgnorePlacement;
     lv_u = libA55E0401_gv_ums_kept[lp_i];
+    if ((((lv_u != null) && (((UnitIsValid(lv_u) == false) || (UnitIsAlive(lv_u) == false)) || (UnitGetType(lv_u) != lv_id))) == true)) {
+        lv_u = null;
+    }
+
     if ((lv_u != null)) {
         libA55E0401_gv_ums_reused = (libA55E0401_gv_ums_reused + 1);
         if ((libA55E0401_gf_GuiI(lv_s, 7) > 0)) {
@@ -14072,16 +14209,28 @@ bool libA55E0401_gf_GuiSpawn (int lp_i) {
     }
 
     if ((libA55E0401_gf_GuiI(lv_s, 6) > 0)) {
-        UnitCargoCreate(libA55E0401_gf_GuiRef(libA55E0401_gf_GuiI(lv_s, 6)), lv_id, 1);
+        lv_container = libA55E0401_gf_GuiRef(libA55E0401_gf_GuiI(lv_s, 6));
+        if (((((lv_container == null) || (UnitIsValid(lv_container) == false)) || (UnitIsAlive(lv_container) == false)) == true)) {
+            return false;
+        }
+
+        lv_previous = UnitCargoLastCreated();
+        UnitCargoCreate(lv_container, lv_id, 1);
         lv_u = UnitCargoLastCreated();
-        if ((((lv_u == null) || (UnitTransport(lv_u) != libA55E0401_gf_GuiRef(libA55E0401_gf_GuiI(lv_s, 6)))) == true)) {
+        if ((((((lv_u == null) || (lv_u == lv_previous)) || (UnitIsValid(lv_u) == false)) || (UnitTransport(lv_u) != lv_container)) == true)) {
+            libA55E0401_gv_ums_error = ((("Cargo creation failed #" + libA55E0401_gf_GuiNum(lp_i)) + " ") + lv_id);
             return false;
         }
 
     }
     else {
         if ((libA55E0401_gf_GuiI(lv_s, 7) > 0)) {
-            lv_u = UnitInventoryCreate(libA55E0401_gf_GuiRef(libA55E0401_gf_GuiI(lv_s, 7)), lv_id);
+            lv_container = libA55E0401_gf_GuiRef(libA55E0401_gf_GuiI(lv_s, 7));
+            if (((((lv_container == null) || (UnitIsValid(lv_container) == false)) || (UnitIsAlive(lv_container) == false)) == true)) {
+                return false;
+            }
+
+            lv_u = UnitInventoryCreate(lv_container, lv_id);
             if ((lv_u != null)) {
                 UnitInventoryMove(lv_u, libA55E0401_gf_GuiI(lv_s, 17), libA55E0401_gf_GuiI(lv_s, 18));
             }

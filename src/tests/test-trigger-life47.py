@@ -82,3 +82,14 @@ with TemporaryDirectory() as tmp:
     for extra in ("Drop(libTest_gt_Start);","TriggerDestroy(libTest_gt_Start);","libTest_gt_Start=null;"):
         assert not external_state(folder,src+"void Bad(){"+extra+"}",[folder],[])
 print("PASS external trigger-only libraries register a known handle without re-running initialization")
+
+via_helper = "void Drop(){TriggerDestroy(TriggerGetCurrent());} void Nested(){Drop();}" + owned.replace("return true;", "Nested();return true;")
+assert not permanent_triggers(via_helper)
+assert permanent_triggers(via_helper.replace("TriggerDestroy(TriggerGetCurrent())","TriggerEnable(TriggerGetCurrent(),false)"))
+assert permanent_triggers(via_helper.replace("Nested();return true;", "return true;"))
+print("PASS self-destruction through nested helpers invalidates only reachable callbacks")
+
+code,_=generate(literal,(),(),expanded=True)
+for channel in ("UMS.Block","UMS.VerifyError"):
+    assert code.count(f'"{channel}","Startup trigger changed ')==1
+print("PASS permanent callback mismatch survives clearing transient save blockers before verification")

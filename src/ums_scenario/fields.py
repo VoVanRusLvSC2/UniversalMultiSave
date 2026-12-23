@@ -769,7 +769,9 @@ def generate(
             elif t in UI:
                 stmt = f"if ({v}>0) {{ UMS_Register{t}(k,{v}); }}"
             elif path in fixed_triggers and action in ("Save","Restore"):
-                stmt=galaxy("CheckPermanentTrigger").strip().replace("@field",v).replace("@callback",fixed_triggers[path])
+                error="UMS.Block" if save else "UMS.VerifyError"
+                stmt=(galaxy("CheckPermanentTrigger").strip().replace("@error",error)
+                      .replace("@field",v).replace("@callback",fixed_triggers[path]))
             elif t=="trigger" and path in managed_triggers:
                 if action=="Restore":
                     stmt=f"{v}=UMS_GetTrigger(k);"

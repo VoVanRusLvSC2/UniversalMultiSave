@@ -1,3 +1,63 @@
+// Only live, lifetime-checked dialogs reach this adapter. Never persist a
+// session-local parent ID. Relative links require a registered parent.
+void UMSL47_DialogSurface(string key,int id,bool save) {
+    bool full;
+    string image;
+    int mode;
+    if (save) {
+        full=DialogIsFullscreen(id);
+        mode=1;
+        if (full) { mode=2; }
+        else if (DialogGetRelativeDialog(id)>0) { mode=3; }
+        UMS_SaveInt(key+"mode",mode);
+        UMS_SaveText(key+"title",DialogGetTitle(id));
+        UMS_SaveString(key+"img",DialogGetImage(id));
+        UMS_SaveReal(key+"alpha",DialogGetTransparency(id));
+        if (!full) {
+            UMS_SaveInt(key+"w",DialogGetWidth(id));
+            UMS_SaveInt(key+"h",DialogGetHeight(id));
+            if (mode==1) {
+                UMS_SaveInt(key+"a",DialogGetAnchor(id));
+                UMS_SaveInt(key+"x",DialogGetOffsetX(id));
+                UMS_SaveInt(key+"y",DialogGetOffsetY(id));
+            }
+        }
+        return;
+    }
+    mode=UMS_LoadInt(key+"mode");
+    if (mode==0) { return; }
+    if (mode<1 || mode>3) {
+        DataTableSetString(true,"UMS.FieldReport","Invalid dialog layout "+key);
+        return;
+    }
+    full=mode==2;
+    if (DialogIsFullscreen(id)!=full) { DialogSetFullscreen(id,full); }
+    if (DialogIsFullscreen(id)!=full) {
+        DataTableSetString(true,"UMS.FieldReport","Dialog fullscreen mismatch "+key);
+        return;
+    }
+    if (!full) {
+        DialogSetSize(id,UMS_LoadInt(key+"w"),UMS_LoadInt(key+"h"));
+        if (mode==1) {
+            DialogSetPosition(id,UMS_LoadInt(key+"a"),UMS_LoadInt(key+"x"),UMS_LoadInt(key+"y"));
+            if (DialogGetRelativeDialog(id)>0 || DialogGetAnchor(id)!=UMS_LoadInt(key+"a") || DialogGetOffsetX(id)!=UMS_LoadInt(key+"x") || DialogGetOffsetY(id)!=UMS_LoadInt(key+"y")) {
+                DataTableSetString(true,"UMS.FieldReport","Dialog position mismatch "+key);
+            }
+        }
+        else { DataTableSetString(true,"UMS.FieldReport","Unregistered relative dialog parent "+key); }
+        if (DialogGetWidth(id)!=UMS_LoadInt(key+"w") || DialogGetHeight(id)!=UMS_LoadInt(key+"h")) {
+            DataTableSetString(true,"UMS.FieldReport","Dialog size mismatch "+key);
+        }
+    }
+    DialogSetTitle(id,UMS_LoadText(key+"title"));
+    image=UMS_LoadString(key+"img");
+    if (DialogGetImage(id)!=image) { DialogSetImage(id,image); }
+    DialogSetTransparency(id,UMS_LoadReal(key+"alpha"));
+    if (DialogGetImage(id)!=image || DialogGetTransparency(id)!=UMS_LoadReal(key+"alpha")) {
+        DataTableSetString(true,"UMS.FieldReport","Dialog appearance mismatch "+key);
+    }
+}
+
 // A zero mask is reserved for old snapshots. The presence bit keeps
 // disabled and hidden defaults distinct from missing observations.
 void UMSL47_DialogFlags(string key,int id,bool save) {
@@ -43,6 +103,7 @@ void UMSL_LiveWidget(string key,int id,bool live,bool control,bool save) {
         UMSX_Control(key,id,save);
         return;
     }
+    UMSL47_DialogSurface(key+"surf",id,save);
     UMSL47_DialogFlags(key,id,save);
     while (p<c_maxPlayers) {
         q=p;

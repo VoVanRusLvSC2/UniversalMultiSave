@@ -75,8 +75,40 @@ string ums_rowText(string title,int ok,int total) {
     if (total==0) { return title+"    —<n/>"; }
     return title+"    "+ums_num(ok)+" / "+ums_num(total)+"<n/>";
 }
+// A successful count alone cannot detect two saved IDs bound to the same unit.
+bool ums_verifyIdentity(int i,string s,unit u,unitgroup seen) {
+    int cargo=ums_i(s,6);
+    int bag=ums_i(s,7);
+    unit parent;
+    string name=StringWord(s,1)+" #"+ums_num(i);
+    if (u==null || !UnitIsValid(u) || !UnitIsAlive(u)) {
+        ums_error="Missing restored unit "+name;
+        return false;
+    }
+    if (UnitGetType(u)!=StringWord(s,1) || UnitGroupHasUnit(seen,u)) {
+        ums_error="Wrong or duplicate unit "+name+" got "+UnitGetType(u);
+        return false;
+    }
+    UnitGroupAdd(seen,u);
+    if (cargo>0) {
+        parent=ums_ref(cargo);
+        if (parent==null || !UnitIsValid(parent) || UnitTransport(u)!=parent) {
+            ums_error="Transport mismatch "+name+" expected #"+ums_num(cargo);
+            return false;
+        }
+    }
+    if (bag>0) {
+        parent=ums_ref(bag);
+        if (parent==null || !UnitIsValid(parent) || !UnitGroupHasUnit(UnitInventoryGroup(parent),u) || UnitInventoryContainer(u)!=ums_i(s,17) || UnitInventorySlot(u)!=ums_i(s,18)) {
+            ums_error="Inventory mismatch "+name+" expected #"+ums_num(bag)+" slot "+StringWord(s,18);
+            return false;
+        }
+    }
+    return true;
+}
 // Verify restored objects and record report counters.
 bool ums_measure(int n) {
+    unitgroup seen=UnitGroupEmpty();
     int owner;
     int expectedHash=17;
     int actualHash=17;
@@ -97,13 +129,18 @@ bool ums_measure(int n) {
     while (i<=n) {
         s=ums_record(ums_num(i));
         u=ums_ref(i);
+        if (!ums_verifyIdentity(i,s,u,seen)) { return false; }
         expected=StringWord(s,1)+" "+ums_num(ums_dest[ums_i(s,2)])+" "+StringWord(s,3)+" "+StringWord(s,4)+" "+StringWord(s,8);
         actual="missing";
         if (u!=null && UnitIsValid(u)) {
             // Ownership may change again after spawn, during scenario restore.
             // Only recover lost ownership for a live, matching non-neutral unit.
             owner=ums_i(s,2);
-            if (owner>0 && UnitIsAlive(u) && UnitGetType(u)==StringWord(s,1)) {
+            if (owner==0 && UnitGetOwner(u)!=0) {
+                ums_error="Neutral owner mismatch #"+ums_num(i)+" got "+ums_num(UnitGetOwner(u));
+                return false;
+            }
+            if (owner>0) {
                 if (ums_dest[owner]>0 && UnitGetOwner(u)==0) {
                     UnitSetOwner(u,ums_dest[owner],true);
                 }

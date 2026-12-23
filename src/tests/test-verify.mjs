@@ -16,6 +16,7 @@ console.log("PASS world sample, mapped owner and first mismatch for unit, curren
 
 assert.deepEqual(testOwner(1,3,0),[true,3]);
 assert.deepEqual(testOwner(0,0,0),[true,0]);
+assert.deepEqual(testOwner(0,0,2),[false,2]);
 assert.deepEqual(testOwner(1,3,0,false),[false,0]);
 assert.deepEqual(testOwner(1,0,0),[false,0]);
 assert.deepEqual(testOwner(1,3,2),[false,2]);

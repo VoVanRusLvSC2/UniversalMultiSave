@@ -283,6 +283,35 @@ function umsRewindFacts(text) {
 
 // Prove one startup factory and a closed set of uses. A direct reference
 // passed to a helper, a second assignment or any listener invalidates it.
+// TriggerGetCurrent refers to the invoking callback even inside a helper.
+// Follow reverse call edges to reject every callback whose handle escapes.
+function umsEscapingCallbacks(file,tag,spell,bodies) {
+    const callers=new Map(), unsafe=new Set();
+    const safe=new Set(["TriggerEnable","TriggerIsEnabled","TriggerActiveCount",
+        "TriggerGetExecCount","TriggerGetEvalCount","TriggerGetFunction","TriggerStop"]);
+    for (const fn of file.statements) {
+        if (tag(fn)!=="FunctionDeclaration" || !fn.body) continue;
+        const owner=spell(fn.name), stack=[fn.body];
+        while (stack.length) {
+            const node=stack.pop();
+            sdk_utils.forEachChild(node,c=>{stack.push(c);});
+            if (tag(node)!=="CallExpression") continue;
+            const name=spell(node.expression);
+            if (bodies.has(name)) {
+                if (!callers.has(name)) callers.set(name,new Set());
+                callers.get(name).add(owner);
+            }
+            if (name!=="TriggerGetCurrent") continue;
+            const parent=node.parent;
+            if (tag(parent)==="CallExpression" && parent.arguments[0]===node &&
+                safe.has(spell(parent.expression)) && !bodies.has(spell(parent.expression))) continue;
+            unsafe.add(owner);
+        }
+    }
+    for (const name of unsafe) for (const owner of callers.get(name)||[]) unsafe.add(owner);
+    return unsafe;
+}
+
 function umsTriggerFactories(source,clocks,fixedEvents) {
     // A reference is permanent only if every use preserves its lifetime.
     // Unknown consumers, aliases and writes through shadowed locals fail closed.
@@ -307,7 +336,7 @@ function umsTriggerFactories(source,clocks,fixedEvents) {
     if (functions.has("TriggerCreate")) return "{}";
     // A native wildcard never identifies an object created in a later session.
     // Reject look-alike constants declared inside the map, including parameters.
-    const exposed=new Set();
+    const exposed=stable?umsEscapingCallbacks(file,tag,spell,functions):new Set();
     if (stable) {
         const scan=[file];
         while (scan.length) {
@@ -484,6 +513,7 @@ function umsImportedTriggers(source,requested) {
     const consumers=new Set(["TriggerEnable","TriggerExecute","TriggerStop","TriggerIsEnabled",
         "TriggerActiveCount","TriggerGetFunction","TriggerGetExecCount","TriggerGetEvalCount"]);
     if (bodies.has("TriggerCreate")) return "{}";
+    const exposed=umsEscapingCallbacks(file,tag,spell,bodies);
     while (stack.length) {
         const node=stack.pop();
         sdk_utils.forEachChild(node,c=>{stack.push(c);});
@@ -499,7 +529,7 @@ function umsImportedTriggers(source,requested) {
             if (tag(expr)==="CallExpression" && spell(expr.expression)==="TriggerCreate" &&
                 expr.arguments.length===1 && tag(expr.arguments[0])==="StringLiteral" && !bindings.has(key)) {
                 const callback=spell(expr.arguments[0]).slice(1,-1);
-                if (bodies.has(callback)) {bindings.set(key,callback);continue;}
+                if (bodies.has(callback) && !exposed.has(callback)) {bindings.set(key,callback);continue;}
             }
         }
         invalid.add(key);

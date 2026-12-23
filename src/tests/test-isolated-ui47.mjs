@@ -7,7 +7,7 @@ const code=["IsolatedUI","ExternalWidget"].map(file=>
     fs.readFileSync("ums_scenario/galaxy/"+file+".galaxy","utf8")
 ).join("\n").replace(/^void /gm,"function ")
  .replace(/\b(?:string|bool|int) (?=\w+[,)]|\w+,bool)/g,"")
- .replace(/^(\s*)(?:int|bool) /gm,"$1let ");
+ .replace(/^(\s*)(?:int|bool|string) /gm,"$1let ");
 const bank=new Map(),table=new Map();
 let active=true, enabled=false, image=false, denied=false, controls=0, reads=0;
 function check(id){assert.equal(id,12);assert(active);reads++;}
@@ -24,6 +24,19 @@ const env={
     PlayerGroupSingle:p=>p,DialogIsVisible:(id,p)=>{check(id);return p===1},
     DialogSetVisible:(id,p,v)=>{check(id);assert.equal(v,p===2)}
 };
+let surface={full:false,w:256,h:64,a:2,x:-5,y:0,parent:0,title:"",img:"",alpha:0};
+for (const kind of ["String","Real","Text"]) {
+    env["UMS_Save"+kind]=(key,v)=>bank.set(key,v);
+    env["UMS_Load"+kind]=key=>bank.get(key);
+}
+for (const [field,prop] of Object.entries({Title:"title",Image:"img",Transparency:"alpha",Width:"w",Height:"h",Anchor:"a",OffsetX:"x",OffsetY:"y",RelativeDialog:"parent"})){
+    env["DialogGet"+field]=id=>{check(id);return surface[prop]};
+    env["DialogSet"+field]=(id,v)=>{check(id);surface[prop]=v};
+}
+env.DialogIsFullscreen=id=>{check(id);return surface.full};
+env.DialogSetFullscreen=(id,v)=>{check(id);surface.full=v};
+env.DialogSetSize=(id,w,h)=>Object.assign(surface,{w,h});
+env.DialogSetPosition=(id,a,x,y)=>Object.assign(surface,{a,x,y,parent:0});
 vm.runInNewContext(code,env);
 for (const invoke of [
     save=>env.UMSL_Widget("A",12,4,false,save),
@@ -31,11 +44,15 @@ for (const invoke of [
 ]){
     for(let i=0;i<100;i++){
         enabled=Boolean(i&1);image=Boolean(i&2);
+        surface={...surface,title:i%2?"named":"",alpha:(i%4)/4,img:i%2?"A.dds":""};
+        const original={...surface};
         invoke(true);
+        Object.assign(surface,{full:true,title:"later",img:"later",alpha:1,w:999,h:200,x:34,y:9,a:5,parent:20});
         assert.equal(bank.get("AUID47"),1+2*(i&3));
         enabled=!enabled;image=!image;
         invoke(false);
         assert.deepEqual([enabled,image],[Boolean(i&1),Boolean(i&2)]);
+        assert.deepEqual(surface,original);
         assert.equal(table.size,0);
     }
     bank.delete("AUID47");
@@ -108,3 +125,34 @@ reject=true;
 env.ums_panelIO(12,"a",false);
 assert.equal(env.ums_unverified,1);
 console.log("PASS dialog texture clears a future override, preserves missing keys and detects rejected writes");
+
+let parent=17, full=false, calls=0;
+Object.assign(env,{
+    ums_reg:2,ums_keys:["A","B"],ums_widget:[17,19],ums_kind:["dialog","dialog"],
+    DialogGetRelativeDialog:()=>parent,DialogIsFullscreen:()=>full,
+    DialogSetFullscreen:(_,v)=>{full=v},DialogSetSize(){},
+    DialogSetPositionRelative:(_,anchor,p)=>{parent=p;calls++},
+    DialogSetPosition:()=>{parent=0;calls++}
+});
+reject=false;
+for (const section of ["UMS12_Staging","UMS12_Recovery"]){
+    env.ums_sec=section;
+    env.ums_widget[0]=17;
+    parent=17;
+    env.ums_panelIO(12,"a",true);
+    env.ums_widget[0]=43;
+    parent=19; full=true;
+    env.ums_panelIO(12,"a",false);
+    assert.equal(parent,43);assert.equal(full,false);
+    env.ums_widget[0]=0;
+    parent=19;
+    const before=calls;
+    env.ums_panelIO(12,"a",false);
+    assert.equal(calls,before);
+    parent=0;
+    env.ums_panelIO(12,"a",true);
+    parent=19;
+    env.ums_panelIO(12,"a",false);
+    assert.equal(parent,0);
+}
+console.log("PASS dialog rebinds its original parent across ID changes and clears later relative layout");

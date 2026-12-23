@@ -4,6 +4,7 @@ import vm from "node:vm";
 
 export const world={life:40,minerals:50,upgrade:1};
 const binding={
+    UnitGroupEmpty:()=>new Set(),UnitGroupAdd:(g,u)=>g.add(u),UnitGroupHasUnit:(g,u)=>g.has(u),
     ums_dest:[0,3], ums_actual:[], ums_expected:[], c_maxPlayers:4,
     ums_tableCount:0,ums_tableSkipped:0,c_gameCatalogUpgrade:1,c_techCountCompleteOnly:0,
     c_unitAttributeStructure:0, CatalogEntryCount:()=>1,CatalogEntryGet:()=>"Weapons",
@@ -21,11 +22,11 @@ const binding={
     DataTableSetString:(_,key,value)=>binding[key]=value
 };
 function install(binding){
-    for(const [file,fn] of [["Core","ums_hash"],["Report","ums_measure"]]){
+    for(const [file,fn] of [["Core","ums_hash"],["Report","ums_verifyIdentity"],["Report","ums_measure"]]){
         const source=fs.readFileSync("mod/"+file+".galaxy","utf8");
         const code=source.match(new RegExp("^\\w+ "+fn+"\\([^]*?^}","m"))[0];
-        vm.runInNewContext(code.replace(/^\w+ (\w+)\(\w+ (\w+)\)/,"function $1($2)")
-            .replace(/^(\s*)(int|string|unit) /gm,"$1let "),binding);
+        vm.runInNewContext(code.replace(/^\w+ (\w+)\(([^)]*)\)/,(_,name,args)=>"function "+name+"("+args.replace(/\w+ /g,"")+")")
+            .replace(/^(\s*)(int|string|unit|unitgroup) /gm,"$1let "),binding);
     }
 }
 install(binding);

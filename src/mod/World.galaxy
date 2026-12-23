@@ -814,6 +814,9 @@ bool ums_spawn(int i) {
     int p=ums_dest[ums_i(s,2)];
     int flags=c_unitCreateIgnorePlacement;
     unit u=ums_kept[i];
+    unit container;
+    unit previous;
+    if (u!=null && (!UnitIsValid(u) || !UnitIsAlive(u) || UnitGetType(u)!=id)) { u=null; }
     if (u!=null) {
         ums_reused+=1;
         if (ums_i(s,7)>0) {
@@ -834,12 +837,20 @@ bool ums_spawn(int i) {
         return true;
     }
     if (ums_i(s,6)>0) {
-        UnitCargoCreate(ums_ref(ums_i(s,6)),id,1);
+        container=ums_ref(ums_i(s,6));
+        if (container==null || !UnitIsValid(container) || !UnitIsAlive(container)) { return false; }
+        previous=UnitCargoLastCreated();
+        UnitCargoCreate(container,id,1);
         u=UnitCargoLastCreated();
-        if (u==null || UnitTransport(u)!=ums_ref(ums_i(s,6))) { return false; }
+        if (u==null || u==previous || !UnitIsValid(u) || UnitTransport(u)!=container) {
+            ums_error="Cargo creation failed #"+ums_num(i)+" "+id;
+            return false;
+        }
     }
     else if (ums_i(s,7)>0) {
-        u=UnitInventoryCreate(ums_ref(ums_i(s,7)),id);
+        container=ums_ref(ums_i(s,7));
+        if (container==null || !UnitIsValid(container) || !UnitIsAlive(container)) { return false; }
+        u=UnitInventoryCreate(container,id);
         if (u!=null) { UnitInventoryMove(u,ums_i(s,17),ums_i(s,18)); }
     }
     else {
