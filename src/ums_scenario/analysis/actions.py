@@ -8,6 +8,7 @@ from ..source import clean
 ACTION_IDS = {
     "TimerStart": "00000042",
     "TimerRestart": "00000043",
+    "libNtve_gf_StopTimer": "5C9399D4",
     "TimerPause": "00000044",
     "TimerGetElapsed": "00000045",
     "TimerGetRemaining": "00000046",

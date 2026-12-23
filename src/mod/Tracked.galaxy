@@ -344,6 +344,8 @@ fixed[2048] uxRestoredSlice;
 // An unstarted timer can have a live native interval from a later branch.
 // Keep its original handle for event subscriptions and suppress that interval.
 int uxDormantCount;
+int uxExpiredCount;
+bool[2048] uxExpired;
 bool[2048] uxDormant;
 bool[2048] uxIdlePaused;
 // Find native timer identity only inside this session. Persistent references are field keys.
@@ -376,18 +378,39 @@ bool UMSX_Dormant(timer t) {
     i=UMSX_TimerIndex(t);
     return i<uxCount && uxDormant[i];
 }
+// Do not start a zero-second interval during load. It would queue a new
+// expiry event. Keep the physical handle paused and expose the saved endpoint.
+bool UMSX_Expired(timer t) {
+    int i;
+    if (uxExpiredCount==0) { return false; }
+    i=UMSX_TimerIndex(t);
+    return i<uxCount && uxExpired[i];
+}
+void UMSX_ClearExpired(int i) {
+    if (i<uxCount && uxExpired[i]) { uxExpiredCount-=1; uxExpired[i]=false; }
+}
+bool UMSX_ParkExpired(timer t,fixed period,int clock,bool paused) {
+    int i=UMSX_TimerIndex(t);
+    if (i>=uxCount || uxDormant[i] || uxLoop[i] || uxPeriod[i]!=period || uxClock[i]!=clock || period<0.0) { return false; }
+    UMSX_SetTimerPause(t,true);
+    if (TimerGetRemaining(t)>0.0 && !TimerIsPaused(t)) { return false; }
+    if (!uxExpired[i]) { uxExpiredCount+=1; uxExpired[i]=true; }
+    uxIdlePaused[i]=paused;
+    uxRestoredSlice[i]=0.0;
+    return true;
+}
 fixed UMSX_TimerGetRemaining(timer t) {
-    if (UMSX_Dormant(t)) { return 0.0; }
+    if (UMSX_Dormant(t) || UMSX_Expired(t)) { return 0.0; }
     return TimerGetRemaining(t);
 }
 bool UMSX_TimerIsPaused(timer t) {
     int i=UMSX_TimerIndex(t);
-    if (i<uxCount && uxDormant[i]) { return uxIdlePaused[i]; }
+    if (i<uxCount && (uxDormant[i] || uxExpired[i])) { return uxIdlePaused[i]; }
     return TimerIsPaused(t);
 }
 void UMSX_TimerPause(timer t,bool pause) {
     int i=UMSX_TimerIndex(t);
-    if (i<uxCount && uxDormant[i]) { uxIdlePaused[i]=pause; return; }
+    if (i<uxCount && (uxDormant[i] || uxExpired[i])) { uxIdlePaused[i]=pause; return; }
     TimerPause(t,pause);
 }
 // Learn the original period, including a start that precedes the first save.
@@ -396,7 +419,8 @@ void UMSX_Start(timer t,fixed duration,bool periodic,int clock) {
     if (t==null) { uxSkipped+=1; return; }
     UMSX_CancelInterval(t,i);
     TimerStart(t,duration,periodic,clock);
-    if (uxHeld || (i<uxCount && uxDormant[i])) { UMSX_SetTimerPause(t,false); }
+    if (uxHeld || (i<uxCount && (uxDormant[i] || uxExpired[i]))) { UMSX_SetTimerPause(t,false); }
+    UMSX_ClearExpired(i);
     if (i>=2048) { uxSkipped+=1; return; }
     if (i==uxCount) { uxCount+=1; }
     uxTimers[i]=t;
@@ -411,7 +435,7 @@ void UMSX_Restart(timer t) {
     int i=UMSX_TimerIndex(t);
     if (t==null) { return; }
     if (i<uxCount && uxDormant[i]) { return; }
-    if (i<uxCount) { UMSX_CancelInterval(t,i); TimerStart(t,uxPeriod[i],uxLoop[i],uxClock[i]); }
+    if (i<uxCount) { UMSX_Start(t,uxPeriod[i],uxLoop[i],uxClock[i]); return; }
     else { TimerRestart(t); }
     if (uxHeld) { UMSX_SetTimerPause(t,false); }
 }
@@ -419,6 +443,12 @@ void UMSX_Restart(timer t) {
 // share the same identity and interval state.
 void UMSX_TimerStart(timer t,fixed duration,bool periodic,int clock) {
     UMSX_Start(t,duration,periodic,clock);
+}
+// NativeLib StopTimer starts a paused zero-length game clock. Observe
+// both operations so an earlier periodic start cannot survive in the bank.
+void UMSX_libNtve_gf_StopTimer(timer t) {
+    UMSX_Start(t,0.0,false,c_timeGame);
+    if (t!=null) { UMSX_SetTimerPause(t,true); }
 }
 void UMSX_TimerRestart(timer t) {
     UMSX_Restart(t);
@@ -434,6 +464,7 @@ fixed UMSX_TimerGetDuration(timer t) {
     int i=UMSX_TimerIndex(t);
     fixed duration=TimerGetDuration(t);
     if (i<uxCount && uxDormant[i]) { return 0.0; }
+    if (i<uxCount && uxExpired[i]) { return uxPeriod[i]; }
     if (i<uxCount && duration>0.0 && duration==uxRestoredSlice[i] && duration<uxPeriod[i]) {
         return uxPeriod[i];
     }
@@ -444,12 +475,22 @@ fixed UMSX_TimerGetElapsed(timer t) {
     fixed duration;
     int i=UMSX_TimerIndex(t);
     if (i<uxCount && uxDormant[i]) { return 0.0; }
+    if (i<uxCount && uxExpired[i]) { return uxPeriod[i]; }
     if (i<uxCount && uxRestoredSlice[i]>0.0 && uxRestoredSlice[i]<uxPeriod[i]) {
         duration=TimerGetDuration(t);
         if (duration==uxRestoredSlice[i]) { return (uxPeriod[i]-duration)+elapsed; }
     }
     return elapsed;
 }
+// Typed internal GUI bindings keep the public native adapter IDs unique.
+bool UMSX_EndpointPaused(timer t) {
+    return UMSX_TimerIsPaused(t);
+}
+bool UMSX_MatchesEndpoint(timer t,fixed period,bool paused) {
+    return UMSX_Expired(t) && UMSX_TimerGetRemaining(t)==0.0 && UMSX_TimerGetElapsed(t)==period
+        && UMSX_TimerGetDuration(t)==period && UMSX_TimerIsPaused(t)==paused;
+}
+
 // Only emitted for an unaliased countdown whose snapshot explicitly held null.
 // Retire its observer and reclaim its slot before the map runs its null guard again.
 void UMSX_RetirePrivateTimer(timer t) {
@@ -472,8 +513,10 @@ void UMSX_RetirePrivateTimer(timer t) {
     i=UMSX_TimerIndex(t);
     if (i>=uxCount) { return; }
     if (uxDormant[i]) { uxDormantCount-=1; }
+    UMSX_ClearExpired(i);
     uxCount-=1;
     if (i!=uxCount) {
+        uxExpired[i]=uxExpired[uxCount];
         uxTimers[i]=uxTimers[uxCount];
         uxClock[i]=uxClock[uxCount];
         uxPeriod[i]=uxPeriod[uxCount];
@@ -482,6 +525,7 @@ void UMSX_RetirePrivateTimer(timer t) {
         uxDormant[i]=uxDormant[uxCount];
         uxIdlePaused[i]=uxIdlePaused[uxCount];
     }
+    uxExpired[uxCount]=false;
     uxTimers[uxCount]=null;
     uxRestoredSlice[uxCount]=0.0;
     uxDormant[uxCount]=false;
@@ -507,6 +551,7 @@ void UMSX_Timer(string key,timer t,bool save) {
         UMS_SaveInt(key+"Clock",uxClock[i]);
     }
     else {
+        UMSX_ClearExpired(i);
         if (!UMS_LoadBool(key+"Known")) {
             if (UMS_LoadBool(key+"Idle")) {
                 if (i>=2048) {

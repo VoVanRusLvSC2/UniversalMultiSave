@@ -73,7 +73,7 @@ console.log('PASS 10 orders per restore, item and unit relink, missing and inval
 let creates=0, remaining=17, duration=60, paused=false;
 const t={}, starts=[];
 Object.assign(api,{
- uxCount:0,uxDormantCount:0,uxDormant:[],uxIdlePaused:[],uxRestoredSlice:[],TimerGetElapsed:()=>duration-remaining,uxTimers:[],uxLoop:[],uxPeriod:[],uxClock:[],ums_reg:1,ums_epoch:2,
+ uxCount:0,uxExpiredCount:0,uxExpired:[],uxDormantCount:0,uxDormant:[],uxIdlePaused:[],uxRestoredSlice:[],TimerGetElapsed:()=>duration-remaining,uxTimers:[],uxLoop:[],uxPeriod:[],uxClock:[],ums_reg:1,ums_epoch:2,
  ums_rearmVersion:[0],ums_expiry:[],ums_kind:['timer'],ums_timers:[],ums_privateClock:[],ums_armed:[],ums_periodic:[],ums_period:[],
  ums_timerCount:0,ums_timerOK:0,ums_clockType:[],c_timeReal:1,
  ums_register:()=>0,UMS_SaveReal:api.UMS_SaveInt,UMS_SaveBool:api.UMS_SaveInt,
@@ -84,7 +84,7 @@ Object.assign(api,{
  TriggerDestroy(){throw Error('repeated registration lost the original callback')},Wait(){}
 });
 load('Registry','UMS_RegisterTimerEx','ums_timeIO','ums_expire');
-load('Tracked','UMSX_TimerIndex','UMSX_Dormant','UMSX_TimerGetRemaining','UMSX_TimerIsPaused','UMSX_TimerPause','UMSX_CancelInterval','UMSX_RestoreInterval','UMSX_TimerGetElapsed','UMSX_TimerGetDuration','UMSX_Start','UMSX_Timer','UMSX_Restart');
+load('Tracked','UMSX_TimerIndex','UMSX_Dormant','UMSX_ClearExpired','UMSX_Expired','UMSX_ParkExpired','UMSX_MatchesEndpoint','UMSX_EndpointPaused','UMSX_TimerGetRemaining','UMSX_TimerIsPaused','UMSX_TimerPause','UMSX_CancelInterval','UMSX_RestoreInterval','UMSX_TimerGetElapsed','UMSX_TimerGetDuration','UMSX_Start','UMSX_Timer','UMSX_Restart');
 for(const name of ["reg","kind","timers","rearmVersion","armed","expiry"]){
  Object.defineProperty(api,"libA55E0401_gv_ums_"+name,{get:()=>api["ums_"+name]});
 }
@@ -764,3 +764,57 @@ for(let n=0;n<4096;n++){
     assert.equal(api.uxTimers[0],null);
 }
 console.log("PASS private countdown retirement x4096 reclaims clock slots and invalidates expiry");
+
+// A stopped timer is different from an unused timer. Its prior period must
+// not rearm on a new branch or on the second load.
+const stopped={};
+api.c_timeGame=0;
+api.ums_timers[0]=null;
+api.ums_periodic[0]=false;
+api.ums_expiry[0]=null;
+api.UMSX_Start(stopped,25,true,1);
+load('Tracked','UMSX_libNtve_gf_StopTimer');
+api.UMSX_libNtve_gf_StopTimer(stopped);
+api.UMSX_Timer('stop',stopped,true);
+api.ums_timeIO(0,'stopRow',true);
+assert.equal(store.stopKnown,true);
+assert.equal(store.stopLoop,false);
+assert.equal(store.stopPeriod,0);
+for(let n=0;n<100;n++){
+    api.UMSX_Start(stopped,15,true,1);
+    remaining=7;
+    const count=starts.length;
+    const ok=api.ums_timerOK;
+    api.UMSX_Timer('stop',stopped,false);
+    api.ums_timeIO(0,'stopRow',false);
+    assert.equal(api.UMSX_TimerGetRemaining(stopped),0);
+    assert.equal(api.UMSX_TimerGetElapsed(stopped),0);
+    assert.equal(api.UMSX_TimerGetDuration(stopped),0);
+    assert.equal(api.UMSX_TimerIsPaused(stopped),true);
+    assert.equal(paused,true);
+    assert.equal(starts.length,count);
+    assert.equal(api.ums_timerOK,ok+1);
+    api.ums_timeIO(0,'stopRow2',true);
+    assert.equal(store.stopRow2,store.stopRow);
+}
+console.log("PASS stopped periodic clock restores x100 with zero remaining, no duplicate expiry and identical resave");
+
+api.UMSX_Start(stopped,27,false,0);
+remaining=0;paused=false;
+api.UMSX_Timer('end',stopped,true);
+api.ums_timeIO(0,'endRow',true);
+api.UMSX_Start(stopped,43,false,0);
+remaining=20;
+api.UMSX_Timer('end',stopped,false);
+api.ums_timeIO(0,'endRow',false);
+assert.equal(api.UMSX_TimerGetDuration(stopped),27);
+assert.equal(api.UMSX_TimerGetElapsed(stopped),27);
+assert.equal(api.UMSX_TimerIsPaused(stopped),false);
+assert.equal(api.UMSX_TimerGetRemaining(stopped),0);
+api.UMSX_TimerPause(stopped,false);
+assert.equal(paused,true);
+api.UMSX_Restart(stopped);
+assert.equal(api.UMSX_TimerGetRemaining(stopped),27);
+assert.equal(paused,false);
+assert.equal(api.uxExpiredCount,0);
+console.log("PASS a consumed one-shot keeps its original duration, stays physically held and restarts explicitly");

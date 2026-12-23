@@ -466,7 +466,7 @@ function umsEscapingCallbacks(file,tag,spell,bodies) {
 
 // Prove that a typed argument cannot escape or destroy its trigger. The
 // fixed point propagates an unsafe use backwards through nested helpers.
-function umsBorrowedArguments(file,tag,spell,natives,local) {
+function umsBorrowedArguments(file,tag,spell,natives,local,type="trigger") {
     const defs=new Map(), slots=new Map(), duplicate=new Set();
     for (const fn of file.statements) {
         if (tag(fn)!=="FunctionDeclaration" || !fn.body || !fn.name) continue;
@@ -479,7 +479,7 @@ function umsBorrowedArguments(file,tag,spell,natives,local) {
         if (duplicate.has(name) || name.startsWith("Trigger")) continue;
         const params=new Map();
         fn.parameters.forEach((p,i)=>{
-            if (spell(p.type)!=="trigger" || !p.name) return;
+            if (spell(p.type)!==type || !p.name) return;
             params.set(spell(p.name),key(name,i));
         });
         if (!params.size) continue;
@@ -613,7 +613,8 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
         }
         const scan=[file];
         const safeTimer=new Set(["TimerStart","TimerRestart","TimerPause","TimerGetRemaining",
-            "TimerGetDuration","TimerGetElapsed","TimerIsPaused","TimerWindowCreate"]);
+            "TimerGetDuration","TimerGetElapsed","TimerIsPaused","TimerWindowCreate","libNtve_gf_StopTimer"]);
+        const borrowsTimer=umsBorrowedArguments(file,tag,spell,safeTimer,functions,"timer");
         while (scan.length && candidates.size) {
             const n=scan.pop();
             sdk_utils.forEachChild(n,c=>{scan.push(c);});
@@ -625,6 +626,7 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
                 const f=spell(p.expression);
                 if (f==="TriggerAddEventTimer" && p.arguments[1]===n) continue;
                 if (p.arguments[0]===n && safeTimer.has(f) && !functions.has(f)) continue;
+                if (borrowsTimer(p,n)) continue;
             }
             if (tag(p)==="BinaryExpression" && p.left===n && spell(p.operatorToken)==="=" &&
                 tag(p.right)==="CallExpression" && spell(p.right.expression)==="TimerCreate" &&

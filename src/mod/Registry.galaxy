@@ -147,6 +147,10 @@ void ums_timeIO(int i,string k,bool save) {
     }
     if (ums_kind[i]!="timer" || t==null || UMSX_Dormant(t)) { return; }
     if (save) {
+        if (!ums_periodic[i] && !ums_privateClock[i] && UMSX_Expired(t)) {
+            ums_put(k,"0 "+ums_bit(UMSX_EndpointPaused(t))+" "+ums_fix(ums_period[i])+" 0 "+ums_fix(ums_period[i])+" "+ums_num(ums_clockType[i]));
+            return;
+        }
         paused=UMSX_TimerPaused(t);
         // A compiler-owned one-shot has no map-visible pause command.
         // Paused here means it was already consumed in a previous match.
@@ -193,6 +197,11 @@ void ums_timeIO(int i,string k,bool save) {
             if (!ums_periodic[i] && ums_f(v,1)==0.0 && TimerGetRemaining(t)==0.0 && TimerGetDuration(t)==ums_f(v,3)) {
                 if (ums_i(v,2)==1 && !TimerIsPaused(t)) { UMSX_SetTimerPause(t,true); }
                 if (TimerIsPaused(t)==(ums_i(v,2)==1)) { ums_timerOK+=1; }
+            }
+            else if (!ums_periodic[i] && !ums_privateClock[i] && ums_f(v,1)==0.0
+                    && ums_f(v,3)>=0.0 && ums_f(v,3)<=ums_period[i]
+                    && UMSX_ParkExpired(t,ums_period[i],ums_clockType[i],ums_i(v,2)==1)) {
+                if (UMSX_MatchesEndpoint(t,ums_period[i],ums_i(v,2)==1)) { ums_timerOK+=1; }
             }
             else { UMSX_SetTimerPause(t,true); }
         }

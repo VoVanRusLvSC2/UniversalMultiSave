@@ -47,3 +47,14 @@ for changed in [
 ]:
     assert not bound(changed),changed
 print("PASS timer events require one serialized startup clock, ordered before binding, with no escapes")
+
+helpers=source+'''
+void Adjust(timer value){ TimerStart(value,TimerGetRemaining(value)+2.0,false,c_timeGame); }
+void Nested(timer ref){ Adjust(ref); }
+void More(){ Nested(gv_timer); libNtve_gf_StopTimer(gv_timer); }
+'''
+assert bound(helpers)
+for mutation in ["Cache(value);","Nested(value);","alias=value;","TriggerAddEventTimer(other,value);"]:
+    assert not bound(helpers.replace("TimerStart(value,",mutation+" TimerStart(value,")), mutation
+assert not bound(helpers+"void libNtve_gf_StopTimer(timer t){ Cache(t); }")
+print("PASS transitive timer helpers retain subscriptions only with nonescaping arguments")

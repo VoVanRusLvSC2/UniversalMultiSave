@@ -8,11 +8,12 @@ source = """void libDemo_Configure() {
     TimerStart(Next(),TimerGetRemaining(Read()),false,c_timeReal);
     TimerPause(Next(),TimerIsPaused(Read()));
     TimerRestart(Next());
+    libNtve_gf_StopTimer(Next());
     Use(TimerGetDuration(Read())-TimerGetElapsed(Read()));
     Hint("TimerStart(Next())"); // TimerRestart(Next());
 }"""
 members = ["TimerStart","TimerGetRemaining","TimerPause","TimerIsPaused",
-           "TimerRestart","TimerGetDuration","TimerGetElapsed"]
+           "libNtve_gf_StopTimer","TimerRestart","TimerGetDuration","TimerGetElapsed"]
 expected = source
 for member in members:
     expected = expected.replace(member+"(", "UMSX_"+member+"(",1)
