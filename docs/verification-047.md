@@ -610,3 +610,11 @@ rebind hook including center vs source, unit IDs and trailing filter tokens.
 The isolated replacement simulation runs 100 cycles including null targets.
 The remaining Station trigger uses an event-context unit in its registration
 and has no equivalent fixed-ID proof. This check does not verify game dispatch.
+
+The R175 archive matrix includes per-map counts for 789 direct catalog writes
+and zero bypasses among the inspected writers. Reverse conversion matched
+2,047 original components across the twelve maps. The R178 Zombie Fallen
+archive also contains three startup timer checks (wave, vote and kick vote).
+The timer simulation tests logical pause, restored duration and remainder,
+idle, expired and periodic boundary cases. R178 produced 484 offline PASS
+lines. These measurements do not include an SC2 game session.
