@@ -759,6 +759,16 @@ void ums_closeFlightBudget(unitgroup pending,int count,bool apply) {
     if (ums_sameSession) { ums_flightBudget(count,true); }
 }
 
+// Compare against the restored target object. Engine tags can differ across matches.
+bool ums_flightMatches(unit child,unit target,string row) {
+    point destination;
+    if (!ums_targetAttack(child) || OrderGetTargetUnit(UnitOrder(child,0))!=target) { return false; }
+    if (StringWord(row,4)!="move") { return UnitOrderCount(child)==1; }
+    if (UnitOrderCount(child)!=2) { return false; }
+    destination=OrderGetTargetPoint(UnitOrder(child,1));
+    return destination!=null && ums_pos(destination)==StringWord(row,5)+" "+StringWord(row,6);
+}
+
 void ums_finishAttacks(unitgroup pending,bool apply) {
     int i=UnitGroupCount(pending,c_unitCountAll);
     unit child;
@@ -770,11 +780,13 @@ void ums_finishAttacks(unitgroup pending,bool apply) {
         child=UnitGroupUnit(pending,i);
         key="UMS.redirect."+ums_num(UnitGetTag(child));
         if (DataTableValueExists(true,key)) {
+            target=null;
             if (apply && UnitIsAlive(child) && (UnitOrderCount(child)==0 || ums_targetAttack(child))) {
                 row=ums_get("magFlight"+ums_num(DataTableGetInt(true,key)));
                 target=ums_ref(ums_i(row,3));
                 if (target!=null && UnitIsAlive(target)) {
-                    if (UnitOrderCount(child)==0 || OrderGetTargetUnit(UnitOrder(child,0))!=target) {
+                    if (UnitOrderCount(child)==0 || OrderGetTargetUnit(UnitOrder(child,0))!=target
+                        || (UnitOrderCount(child)==2 && !ums_flightMatches(child,target,row))) {
                         cmd=OrderTargetingUnit(AbilityCommand("attack",0),target);
                         if (cmd!=null && UnitOrderIsValid(child,cmd)) { UnitIssueOrder(child,cmd,c_orderQueueReplace); }
                     }
@@ -785,6 +797,8 @@ void ums_finishAttacks(unitgroup pending,bool apply) {
                         if (cmd!=null && UnitOrderIsValid(child,cmd)) { UnitIssueOrder(child,cmd,c_orderQueueAddToEnd); }
                     }
                 }
+            }
+            if (apply && (target==null || !UnitIsAlive(target) || !UnitIsAlive(child) || !ums_flightMatches(child,target,row))) {
                 ums_unverified+=1;
             }
             DataTableValueRemove(true,key);

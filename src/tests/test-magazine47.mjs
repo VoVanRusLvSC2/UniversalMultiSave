@@ -48,7 +48,7 @@ assert.equal(requests.length,2);
 console.log("PASS magazine restores only missing payload, handles zero, ambiguous commands and readback failure");
 
 const world=fs.readFileSync("mod/World.galaxy","utf8");
-const hooks=["ums_carrierBudget","ums_payloadArm","ums_rearmFlight","ums_closeFlightBudget","ums_takeFlight","ums_exactFlight","ums_payloadMove","ums_resumePayloadMove","ums_payloadAction","ums_flightBudget","ums_claimFlight","ums_targetAttack","ums_attackReference","ums_pendingAttacks","ums_finishAttacks"].map(fn=>{
+const hooks=["ums_carrierBudget","ums_payloadArm","ums_rearmFlight","ums_closeFlightBudget","ums_takeFlight","ums_exactFlight","ums_payloadMove","ums_resumePayloadMove","ums_payloadAction","ums_flightBudget","ums_claimFlight","ums_targetAttack","ums_attackReference","ums_pendingAttacks","ums_flightMatches","ums_finishAttacks"].map(fn=>{
     const code=world.match(new RegExp("^(?:int|string|void|bool) "+fn+"\\([^]*?^\\}","m"))[0];
     return code.replace(/^(int|string|void|bool) /,"function ")
         .replace(/\b(unitgroup|unit|bool|int|string) (?=\w+[,)]|\w+,bool)/g,"")
@@ -310,3 +310,36 @@ for (const same of [true,false]){
     assert.equal(table.size,0);
 }
 console.log("PASS newly spawned carriers use restored indices across matches, never a previous session tag");
+
+const rewindChild={...alreadyAttacking,tag:201};
+const redirect="UMS.redirect.201";
+const savedOrder="1 "+signature+" 2";
+const orders=[];
+flightEnv.UnitIssueOrder=(u,cmd,mode)=>{
+    orders.push(cmd.id);
+    if(mode===1){u.action={...cmd,kind:2};u.next=null;}
+    else u.next={...cmd,kind:1};
+};
+function redirectOnce(row) {
+    table.set(redirect,1);
+    bank.set("magFlight1",row);
+    flightEnv.ums_finishAttacks([rewindChild],true);
+    assert.ok(!table.has(redirect));
+}
+const priorFailures=flightEnv.ums_unverified;
+for(let i=0;i<100;i++) {
+    rewindChild.next={...move,point:{x:999,y:7}};
+    orders.length=0;
+    redirectOnce(savedOrder+" move 5 7");
+    redirectOnce(savedOrder+" move 5 7");
+    assert.deepEqual(orders,["attack","move"]);
+    assert.deepEqual(rewindChild.next.point,{x:5,y:7});
+    redirectOnce(savedOrder);
+    assert.equal(rewindChild.next,null);
+    assert.deepEqual(orders,["attack","move","attack"]);
+}
+assert.equal(flightEnv.ums_unverified,priorFailures);
+flightEnv.UnitIssueOrder=()=>{};
+redirectOnce(savedOrder+" move 5 7");
+assert.equal(flightEnv.ums_unverified,priorFailures+1);
+console.log("PASS stale queued moves replaced, cleared and read back for 100 rewinds, ignored orders reported");
