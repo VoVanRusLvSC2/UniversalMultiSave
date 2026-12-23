@@ -1,0 +1,11 @@
+if (UMS_LoadBool(k+"UILive")) {
+    if (!@live) {
+        @create
+    }
+    if (!@verified) {
+        DataTableSetString(true,"UMS.VerifyError","Widget recreation failed "+k);
+    }
+    else {
+        @restore
+    }
+}

@@ -96,6 +96,32 @@ function umsWidgets(file,text) {
     }
     // With no default branch the last handle may be stale. Register only
     // on actual creation, never by dereferencing the ambiguous final read.
+    // A replay recipe may construct UI only. Never copy a callback body,
+    // a computed argument, a variable index permutation or a shared alias.
+    const candidates=[];
+    const shadowedConstants=new Set();
+    function argument(a) {
+        const k=tag(a);
+        if (["StringLiteral","NumericLiteral","TrueKeyword","FalseKeyword"].includes(k)) return spell(a);
+        if (k==="Identifier" && /^c_(?:anchor(?:TopLeft|Top|TopRight|Left|Center|Right|BottomLeft|Bottom|BottomRight)|triggerImageType(?:None|Normal|Border|HorizontalBorder|EndCap|NineSlice|Circular)|triggerBlendMode(?:Normal|Multiply|Lighten|Darken|Add|Subtract|Alpha))$/.test(spell(a))) return spell(a);
+        if (["Color","ColorWithAlpha","StringToText"].includes(call(a)) && !defs.has(call(a))) {
+            const args=a.arguments.map(argument);
+            if (!args.includes(null)) return call(a)+"("+args.join(",")+")";
+        }
+        return null;
+    }
+    function recipe(left,create,child) {
+        const fn=call(create);
+        if (fn!==(child?"libNtve_gf_CreateDialogItemImage":"DialogCreate") || defs.has(fn)) return;
+        if (tag(left)!=="ElementAccessExpression" || tag(left.argumentExpression)!=="Identifier"
+            || path(left.expression).includes("[")) return;
+        const parent=child ? create.arguments[0] : null;
+        if (child && (tag(parent)!=="ElementAccessExpression" ||
+            spell(parent.argumentExpression)!==spell(left.argumentExpression))) return;
+        const args=create.arguments.slice(child?1:0).map(argument);
+        if (args.length!==(child?11:6) || args.includes(null)) return;
+        candidates.push([path(left),child?path(parent):"",args]);
+    }
     const factorySites=[];
     function conditionalControls(stmt,id) {
         const sites=[];
@@ -165,6 +191,8 @@ function umsWidgets(file,text) {
     while (pending.length) {
         const node=pending.pop();
         sdk_utils.forEachChild(node, c=>{pending.push(c);});
+        if (["VariableDeclaration","ParameterDeclaration"].includes(tag(node)) && spell(node.name).startsWith("c_"))
+            shadowedConstants.add(spell(node.name));
         if (tag(node)==="Identifier" && !(tag(node.parent)==="FunctionDeclaration" && node.parent.name===node))
             referenced.add(spell(node));
         if (tag(node)==="StringLiteral") {
@@ -216,10 +244,12 @@ function umsWidgets(file,text) {
                 const at=seq?.indexOf(stmt) ?? -1;
                 const prev=at>0 ? seq[at-1].expression : null;
                 if (origin==="DialogLastCreated" && call(prev)==="DialogCreate") {
+                    recipe(p.left,prev,false);
                     made.push([id,"Dialog",""]);continue;
                 }
                 if (origin==="DialogControlLastCreated" && prev?.arguments?.length &&
                         /^(?:DialogControlCreate|libNtve_gf_CreateDialogItem(?:Image|Label|Button|CheckBox))$/.test(call(prev))) {
+                    recipe(p.left,prev,true);
                     made.push([id,"Control",path(prev.arguments[0])]);continue;
                 }
             }
@@ -248,7 +278,10 @@ function umsWidgets(file,text) {
         if (cb==="auto_"+wrapper+"_TriggerFunc" && !referenced.has(wrapper) && !strings.has(wrapper))
             dormant.push([id,type,wrapper,cb]);
     }
-    return {dormant,vacant,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all};
+    const recipes=candidates.filter(([key,owner,args])=>!args.some(arg=>shadowedConstants.has(arg)) && writers.get(key) && !escaped.has(key)
+        && !shadows.has(key.split(/[.\[]/)[0])
+        && ![...written,...escaped].some(parent=>key.startsWith(parent+".") || key.startsWith(parent+"[")));
+    return {recipes,dormant,vacant,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all};
 }
 
 // Extract complete statements only. Argument expressions can contain nested

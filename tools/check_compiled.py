@@ -53,11 +53,70 @@ def verify_dialogs(stream, ends, callbacks):
             raise ValueError(f"Dialog binding {name} has {bodies[name]} definitions and {calls[name]} prepare calls")
 
 
-def verify(script, callbacks=()):
+def widget_factories(rows):
+    factories={}
+    for line in rows:
+        kind,*fields=line.split("\t")
+        if kind!="WidgetFactory":
+            continue
+        if len(fields)<2 or fields[0] not in ("Dialog","Control"):
+            raise ValueError("Malformed WidgetFactory report")
+        key='"'+binding_key(fields[1],fields[0])+'"'
+        if key in factories:
+            raise ValueError("Duplicate WidgetFactory "+key)
+        factories[key]=(fields[0],fields[1])
+    return factories
+
+
+def verify_factories(stream, ends, factories):
+    # Limit proof to the restore loop associated with this bank key.
+    found=Counter()
+    for i, token in enumerate(stream[:-2]):
+        if token.text!="UMS_AutoPrepareFields" or stream[i+1].text!="(":
+            continue
+        start=ends[i+1]+1
+        if stream[start].text!="{":
+            continue
+        stop=ends[start]
+        for j in range(start+2,stop):
+            key=stream[j].text
+            if key not in factories or stream[j-1].text!="=":
+                continue
+            kind,path=factories[key]
+            child=kind=="Control"
+            target=[t.text for t in tokens(path)]
+            constructor="libNtve_gf_CreateDialogItemImage" if child else "DialogCreate"
+            required={"UMS_LoadBool","UMSL47_Widget",
+                      constructor,
+                      "UMSL47_DialogControlLastCreated" if child else "UMSL47_DialogLastCreated",
+                      "UMSL47_ChildLive" if child else "UMSL47_DialogLive"}
+            calls=Counter()
+            for n in range(j+1,stop-1):
+                if stream[n].text==stream[j-2].text and stream[n+1].text=="=":
+                    break
+                if stream[n+1].text=="(":
+                    name=stream[n].text
+                    if name=="UMSX_libNtve_gf_CreateDialogItemImage":
+                        name="libNtve_gf_CreateDialogItemImage"
+                    if name==constructor:
+                        lhs=[t.text for t in stream[n-len(target)-1:n]]
+                        if lhs!=target+["="]:
+                            raise ValueError(f"Wrong widget creation target for {key}")
+                    calls[name]+=1
+            if not required.issubset(calls) or calls[constructor]!=1:
+                raise ValueError(f"Incomplete widget factory {key}: {sorted(required-set(calls))}")
+            found[key]+=1
+    if found!=Counter(factories.keys()):
+        raise ValueError("Missing or repeated widget factory in prepare")
+
+
+def verify(script, callbacks=(), factories=None):
     stream = list(tokens(script))
     ends = pairs(stream)
     if callbacks:
         verify_dialogs(stream, ends, callbacks)
+    if factories:
+        verify_factories(stream,ends,factories)
     workers = set()
     for i, t in enumerate(stream[:-4]):
         if not (t.text == "bool" and stream[i+1].text.startswith("UMSW_Run")
@@ -80,14 +139,15 @@ def verify(script, callbacks=()):
 def inspect(archive, tsv):
     rows=tsv.read_text(encoding="utf-8-sig").splitlines()
     callbacks=dialog_callbacks(rows)
+    factories=widget_factories(rows)
     counts = Counter(line.partition("\t")[0] for line in rows)
     with tempfile.TemporaryDirectory() as work:
         root = Path(work) / "components"
         stage_map(archive,root)
-        workers = verify((root / "MapScript.galaxy").read_text(encoding="utf-8-sig"), callbacks)
+        workers = verify((root / "MapScript.galaxy").read_text(encoding="utf-8-sig"), callbacks, factories)
     if len(workers) < counts["ResumableWait"] + counts["CustomWait"]:
         raise ValueError("Missing compiled callbacks")
-    return dict(workers=len(workers), dialogCallbacks=len(callbacks), **{key:counts[key] for key in
+    return dict(workers=len(workers), dialogCallbacks=len(callbacks), widgetFactories=len(factories), **{key:counts[key] for key in
         ("GalaxyCall","ResumableWait","CustomWait","PrivateCallback","Blocked","Unsupported","Partial")})
 
 

@@ -64,6 +64,14 @@ def observe_widgets(exported, files, state):
         factories.add(end)
     if not sites and not factories:
         return
+    recipes = {}
+    for key, parent, args in facts.get("recipes", ()):
+        base = key.split("[",1)[0].split(".",1)[0]
+        if (key in state.observed_widgets and base not in exported
+                and all(base not in other for f,other in files.items() if f!=path)):
+            recipes[key] = (parent,args)
+    state.widget_recipes = {key: pair for key,pair in recipes.items()
+                            if not pair[0] or recipes.get(pair[0],(None,))[0]==""}
     sites.update(calls)
     for pos,_,_,fn,_ in index(source)["calls"]:
         if fn in {"DialogControlCreateInPanel","DialogControlCreateInPanelFromTemplate"}:

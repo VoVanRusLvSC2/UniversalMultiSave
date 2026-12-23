@@ -111,6 +111,7 @@ class ScriptState:
     vacant_widgets: dict = field(default_factory=dict)
     dormant_widgets: dict = field(default_factory=dict)
     observed_widgets: dict = field(default_factory=dict)
+    widget_recipes: dict = field(default_factory=dict)
     identities: dict = field(default_factory=dict)
     region_ids: tuple = ()
     region_names: tuple = ()
@@ -164,7 +165,6 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
         result.point_ids=placed_points(folder)
     if any(any(t in src for t in ("transmissionsource", "wavetarget", "aifilter", "waveinfo", "ActorScopeFromUnit", "AIUnitGetWave")) for src in sources):
         from ..frontend.recovery_ast import index
-        from ..parser.lexer import tokens
         # Never combine local proofs when another file mentions the same handle.
         trees = [index(src) for src in sources]
         if all(not tree["errors"] for tree in trees):

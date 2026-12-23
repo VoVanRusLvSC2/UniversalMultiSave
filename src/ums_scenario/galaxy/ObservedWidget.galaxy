@@ -1,3 +1,11 @@
+bool UMSL47_DialogLive(int id) {
+    string key="UMS47.D."+IntToString(id);
+    return id>0 && DataTableValueExists(true,key) && DataTableGetBool(true,key)
+        && !DataTableValueExists(true,"UMS.ui.retired."+IntToString(id));
+}
+bool UMSL47_ChildLive(int id,int owner) {
+    return UMSL47_DialogLive(owner) && UMSL47_ImageLive(id) && DialogControlGetDialog(id)==owner;
+}
 // No getters on unregistered controls or children of destroyed dialogs.
 void UMSL47_Widget(string key,int id,bool control,bool save) {
     int parent=id;
