@@ -343,3 +343,48 @@ flightEnv.UnitIssueOrder=()=>{};
 redirectOnce(savedOrder+" move 5 7");
 assert.equal(flightEnv.ums_unverified,priorFailures+1);
 console.log("PASS stale queued moves replaced, cleared and read back for 100 rewinds, ignored orders reported");
+
+// A rearmed child may already have acquired the restored target. The native
+// can reject a second attack command even though the current one is correct.
+flightEnv.ums_sameSession=true;
+flightEnv.ums_kept[1]=carrier;
+const originalArm=flightEnv.UnitMagazineArm;
+let acquired=alreadyAttacking;
+flightEnv.UnitMagazineArm=(...args)=>{
+    originalArm(...args);
+    Object.assign(newChild,acquired,{tag:armCount+300});
+};
+flightEnv.UnitOrderIsValid=()=>false;
+flightEnv.UnitIssueOrder=()=>assert.fail("duplicated an already active attack");
+const beforeAuto=flightEnv.ums_unverified;
+for(let i=0;i<100;i++){
+    ammo=0;
+    bank.set("magFlight1",savedOrder);
+    rearm();
+    assert.equal(ammo,1);
+    assert(!newChild.dead);
+    assert.deepEqual(newChild.pos,{x:43,y:27});
+    assert.equal(newChild.action.target,recreated);
+    assert.equal(flightEnv.ums_unverified,beforeAuto);
+}
+ammo=0;
+acquired=attack;
+rearm();
+assert.equal(ammo,0);
+assert(newChild.dead);
+assert.equal(flightEnv.ums_unverified,beforeAuto+1);
+console.log("PASS rearmed payload keeps the exact acquired attack x100, foreign victim still rejected");
+
+ammo=0;
+bank.set("magFlight1",savedOrder+" move 5 7");
+acquired={...alreadyAttacking,next:{...move,point:{x:5,y:7}}};
+rearm();
+assert.equal(ammo,1);
+assert.deepEqual(newChild.next.point,{x:5,y:7});
+ammo=0;
+acquired={...alreadyAttacking,next:{...move,point:{x:9,y:7}}};
+rearm();
+assert.equal(ammo,0);
+assert(newChild.dead);
+assert.equal(flightEnv.ums_unverified,beforeAuto+2);
+console.log("PASS rearmed queued movement must agree with the captured destination");

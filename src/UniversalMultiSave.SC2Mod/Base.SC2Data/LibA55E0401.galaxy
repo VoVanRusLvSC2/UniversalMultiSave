@@ -645,9 +645,9 @@ bool libA55E0401_gf_GuiClaimFlight (unit lp_child);
 void libA55E0401_gf_GuiExactFlight (unit lp_child, string lp_record, unitgroup lp_pending);
 void libA55E0401_gf_GuiPendingAttacks (unitgroup lp_candidates, unitgroup lp_old, unitgroup lp_pending, int lp_count);
 string libA55E0401_gf_GuiPayloadArm (unit lp_host, string lp_kind);
+bool libA55E0401_gf_GuiFlightMatches (unit lp_child, unit lp_target, string lp_row);
 void libA55E0401_gf_GuiRearmFlight (unitgroup lp_pending, int lp_slot, int lp_count);
 void libA55E0401_gf_GuiCloseFlightBudget (unitgroup lp_pending, int lp_count, bool lp_apply);
-bool libA55E0401_gf_GuiFlightMatches (unit lp_child, unit lp_target, string lp_row);
 void libA55E0401_gf_GuiFinishAttacks (unitgroup lp_pending, bool lp_apply);
 void libA55E0401_gf_GuiKeepStructures (unitgroup lp_old, int lp_count, unitgroup lp_pending);
 bool libA55E0401_gf_GuiSpawn (int lp_i);
@@ -14493,6 +14493,30 @@ string libA55E0401_gf_GuiPayloadArm (unit lp_host, string lp_kind) {
     return lv_chosen;
 }
 
+bool libA55E0401_gf_GuiFlightMatches (unit lp_child, unit lp_target, string lp_row) {
+    // Variable Declarations
+    point lv_destination;
+
+    // Automatic Variable Declarations
+    // Variable Initialization
+
+    // Implementation
+    if ((((libA55E0401_gf_GuiTargetAttack(lp_child) == false) || (OrderGetTargetUnit(UnitOrder(lp_child, 0)) != lp_target)) == true)) {
+        return false;
+    }
+
+    if ((StringWord(lp_row, 4) != "move")) {
+        return (UnitOrderCount(lp_child) == 1);
+    }
+
+    if ((UnitOrderCount(lp_child) != 2)) {
+        return false;
+    }
+
+    lv_destination = OrderGetTargetPoint(UnitOrder(lp_child, 1));
+    return ((lv_destination != null) && (libA55E0401_gf_GuiPos(lv_destination) == ((StringWord(lp_row, 5) + " ") + StringWord(lp_row, 6))));
+}
+
 void libA55E0401_gf_GuiRearmFlight (unitgroup lp_pending, int lp_slot, int lp_count) {
     // Variable Declarations
     string lv_row;
@@ -14568,17 +14592,21 @@ void libA55E0401_gf_GuiRearmFlight (unitgroup lp_pending, int lp_slot, int lp_co
         return ;
     }
 
-    lv_cmd = OrderTargetingUnit(AbilityCommand("attack", 0), lv_victim);
-    if (((((UnitOrderCount(lv_child) != 0) || (lv_cmd == null)) || (UnitOrderIsValid(lv_child, lv_cmd) == false)) == true)) {
+    if (((libA55E0401_gf_GuiFlightMatches(lv_child, lv_victim, lv_row) == false) == true)) {
+        lv_cmd = OrderTargetingUnit(AbilityCommand("attack", 0), lv_victim);
+        if (((((UnitOrderCount(lv_child) != 0) || (lv_cmd == null)) || (UnitOrderIsValid(lv_child, lv_cmd) == false)) == true)) {
+            UnitRemove(lv_child);
+            return ;
+        }
+
+    }
+
+    if (((libA55E0401_gf_GuiTakeFlight(lv_child, lv_action) == false) == true)) {
         UnitRemove(lv_child);
         return ;
     }
 
     UnitSetPosition(lv_child, libA55E0401_gf_GuiPt(lv_origin, 3), false);
-    if (((libA55E0401_gf_GuiTakeFlight(lv_child, lv_action) == false) == true)) {
-        return ;
-    }
-
     UnitGroupAdd(lp_pending, lv_child);
     DataTableSetInt(true, ("UMS.redirect." + libA55E0401_gf_GuiNum(UnitGetTag(lv_child))), lp_slot);
 }
@@ -14609,30 +14637,6 @@ void libA55E0401_gf_GuiCloseFlightBudget (unitgroup lp_pending, int lp_count, bo
         libA55E0401_gf_GuiFlightBudget(lp_count, true);
     }
 
-}
-
-bool libA55E0401_gf_GuiFlightMatches (unit lp_child, unit lp_target, string lp_row) {
-    // Variable Declarations
-    point lv_destination;
-
-    // Automatic Variable Declarations
-    // Variable Initialization
-
-    // Implementation
-    if ((((libA55E0401_gf_GuiTargetAttack(lp_child) == false) || (OrderGetTargetUnit(UnitOrder(lp_child, 0)) != lp_target)) == true)) {
-        return false;
-    }
-
-    if ((StringWord(lp_row, 4) != "move")) {
-        return (UnitOrderCount(lp_child) == 1);
-    }
-
-    if ((UnitOrderCount(lp_child) != 2)) {
-        return false;
-    }
-
-    lv_destination = OrderGetTargetPoint(UnitOrder(lp_child, 1));
-    return ((lv_destination != null) && (libA55E0401_gf_GuiPos(lv_destination) == ((StringWord(lp_row, 5) + " ") + StringWord(lp_row, 6))));
 }
 
 void libA55E0401_gf_GuiFinishAttacks (unitgroup lp_pending, bool lp_apply) {

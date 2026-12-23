@@ -786,6 +786,16 @@ string ums_payloadArm(unit host,string kind) {
     return chosen;
 }
 
+// Compare against the restored target object. Engine tags can differ across matches.
+bool ums_flightMatches(unit child,unit target,string row) {
+    point destination;
+    if (!ums_targetAttack(child) || OrderGetTargetUnit(UnitOrder(child,0))!=target) { return false; }
+    if (StringWord(row,4)!="move") { return UnitOrderCount(child)==1; }
+    if (UnitOrderCount(child)!=2) { return false; }
+    destination=OrderGetTargetPoint(UnitOrder(child,1));
+    return destination!=null && ums_pos(destination)==StringWord(row,5)+" "+StringWord(row,6);
+}
+
 // A saved flight is a child of a magazine, not an ordinary independent unit.
 // Require the original launch relation and a live, restored target. Never
 // create a standalone substitute or pull a different item out of a queue.
@@ -824,14 +834,18 @@ void ums_rearmFlight(unitgroup pending,int slot,int count) {
     if (created==null || UnitGroupCount(created,c_unitCountAll)!=1 || UnitMagazineCount(host,arm)!=1) { return; }
     child=UnitGroupUnit(created,1);
     if (child==null || child==previous || child==host || !UnitIsAlive(child) || UnitGetMagazine(child)!=host || UnitGetType(child)!=kind || UnitGetOwner(child)!=UnitGetOwner(host)) { return; }
-    cmd=OrderTargetingUnit(AbilityCommand("attack",0),victim);
-    if (UnitOrderCount(child)!=0 || cmd==null || !UnitOrderIsValid(child,cmd)) {
-        // Only this newly created and identity-checked child may be discarded.
-        UnitRemove(child);
-        return;
+    // The magazine can launch straight into an acquired attack. Issuing
+    // the same command again is unnecessary and may even be disallowed.
+    if (!ums_flightMatches(child,victim,row)) {
+        cmd=OrderTargetingUnit(AbilityCommand("attack",0),victim);
+        if (UnitOrderCount(child)!=0 || cmd==null || !UnitOrderIsValid(child,cmd)) {
+            // Only this newly created and identity-checked child may be discarded.
+            UnitRemove(child);
+            return;
+        }
     }
+    if (!ums_takeFlight(child,action)) { UnitRemove(child); return; }
     UnitSetPosition(child,ums_pt(origin,3),false);
-    if (!ums_takeFlight(child,action)) { return; }
     UnitGroupAdd(pending,child);
     DataTableSetInt(true,"UMS.redirect."+ums_num(UnitGetTag(child)),slot);
 }
@@ -851,16 +865,6 @@ void ums_closeFlightBudget(unitgroup pending,int count,bool apply) {
         ums_carrierBudget(count,true,true);
     }
     if (ums_sameSession) { ums_flightBudget(count,true); }
-}
-
-// Compare against the restored target object. Engine tags can differ across matches.
-bool ums_flightMatches(unit child,unit target,string row) {
-    point destination;
-    if (!ums_targetAttack(child) || OrderGetTargetUnit(UnitOrder(child,0))!=target) { return false; }
-    if (StringWord(row,4)!="move") { return UnitOrderCount(child)==1; }
-    if (UnitOrderCount(child)!=2) { return false; }
-    destination=OrderGetTargetPoint(UnitOrder(child,1));
-    return destination!=null && ums_pos(destination)==StringWord(row,5)+" "+StringWord(row,6);
 }
 
 void ums_finishAttacks(unitgroup pending,bool apply) {
