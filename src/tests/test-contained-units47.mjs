@@ -15,9 +15,9 @@ const ctx={ums_indexTag:[],ums_size:0,ums_serial:0,ums_objects:[],ums_parent:[],
     UnitTestState:(u,k)=>!!u[k],UnitGetType:u=>u.id,UnitGetTag:u=>u.id,
     DataTableValueRemove:(_,k)=>ctx.table.delete(k),DataTableSetInt:(_,k,i)=>ctx.table.set(k,i),
     ums_uid:u=>ctx.table.get("UMS"+ctx.ums_serial+"_"+u.id)||0,ums_ref:i=>ctx.ums_objects[i]};
-for(const name of ["ums_append","ums_appendGroup","ums_discoverContents","ums_containmentIndex","ums_checkContents","ums_index","ums_indexMatches","ums_unindex"]){
+for(const name of ["ums_append","ums_appendGroup","ums_discoverContents","ums_containmentIndex","ums_checkContents","ums_index","ums_membersMatch","ums_indexMatches","ums_unindex"]){
     const src=world.match(new RegExp("^(void|bool) "+name+"\\([^]*?^\\}","m"))[0]
-        .replace(/^(void|bool) /,"function ").replace(/\b(unitgroup|unit|int|string) (?=\w+[,)]|\w+, )/g,"")
+        .replace(/^(void|bool) /,"function ").replace(/\b(unitgroup|unit|int|string|bool) (?=\w+[,)]|\w+, )/g,"")
         .replace(/^(\s*)(unitgroup|unit|int|string) /gm,"$1let ");
     vm.runInNewContext(src,ctx);
 }
@@ -92,3 +92,43 @@ for(let i=0;i<100;i++){
     item.id="item";
 }
 console.log("PASS stale inventories, transports and recycled tags rejected before writes, index cleanup x100");
+
+const loose={id:"loose"};
+for(let i=0;i<100;i++){
+    assert(index(ship,loose));
+    bag.items.push(loose);
+    assert(!ctx.ums_indexMatches(4)); // formerly a root
+    bag.items.pop();
+    ship.passengers.push({id:"unindexed"});
+    assert(!ctx.ums_indexMatches(1));
+    ship.passengers.pop();
+    loose.launcher=ship;
+    assert(!ctx.ums_indexMatches(2));
+    loose.launcher=null;
+    ship.items=[{id:item.id}];
+    assert(!ctx.ums_indexMatches(1)); // same tag, different instance
+    ship.items=[];
+    for(let k=1;k<=5;k++)assert(ctx.ums_indexMatches(k));
+    ctx.ums_unindex();
+}
+console.log("PASS owner-side inventory, cargo and magazine drift including previously separate world roots x100");
+
+// A removed unit must not reach engine-only getters after a scheduling break.
+const originalMagazine=ctx.UnitGetMagazine;
+const batch=Array.from({length:256},(_,i)=>({id:"root"+i}));
+let ticks=0;
+ctx.Wait=()=>{if(++ticks===2)batch[255].dead=true;};
+ctx.UnitGetMagazine=u=>{assert(!u.dead);return originalMagazine(u)};
+assert(!index(...batch));
+assert.match(ctx.ums_error,/World unit changed/);
+ctx.ums_unindex();
+assert.equal(ctx.table.size,0);
+ctx.Wait=()=>{};
+ctx.UnitGetMagazine=originalMagazine;
+assert(index(ship));
+const originalRef=ctx.ums_ref;
+ctx.ums_ref=i=>i===4?{id:item.id}:originalRef(i);
+assert(!ctx.ums_indexMatches(3));
+ctx.ums_ref=originalRef;
+ctx.ums_unindex();
+console.log("PASS stale unit after indexing yield and equal-tag item substitution rejected");

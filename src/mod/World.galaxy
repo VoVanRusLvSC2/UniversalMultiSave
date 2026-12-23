@@ -150,7 +150,7 @@ unitgroup ums_world() {
 // Assign an index and track cargo or inventory membership.
 int[16385] ums_indexTag;
 void ums_append(unit u,int cargo,int bag) {
-    if (u==null || !UnitIsAlive(u) || ums_uid(u)>0) { return; }
+    if (u==null || !UnitIsValid(u) || !UnitIsAlive(u) || ums_uid(u)>0) { return; }
     if (ums_size>=16384) { ums_overflow=true; return; }
     ums_size+=1;
     ums_objects[ums_size]=u;
@@ -359,6 +359,10 @@ bool ums_index() {
     while (i<=n) {
         if (i%256==0) { Wait(0.0625,c_timeReal); }
         u=UnitGroupUnit(all,i);
+        if (u==null || !UnitIsValid(u) || !UnitIsAlive(u)) {
+            ums_error="World unit changed during indexing #"+ums_num(i);
+            return false;
+        }
         carrier=UnitGetMagazine(u);
         if (carrier!=null && carrier!=u) { UnitGroupAdd(attached,u); }
         else if (!UnitTestState(u,c_unitStateInsideTransport) && !UnitGroupHasUnit(nested,u)) {
@@ -370,6 +374,10 @@ bool ums_index() {
     while (i<=ums_size) {
         if (i%256==0) { Wait(0.0625,c_timeReal); }
         u=ums_objects[i];
+        if (u==null || !UnitIsValid(u) || !UnitIsAlive(u) || UnitGetTag(u)!=ums_indexTag[i]) {
+            ums_error="Container changed during indexing #"+ums_num(i);
+            return false;
+        }
         if (UnitTestState(u,c_unitStateIsTransport)) { ums_appendGroup(UnitCargoGroup(u),i,0); }
         ums_appendGroup(UnitInventoryGroup(u),0,i);
         i+=1;
@@ -380,9 +388,17 @@ bool ums_index() {
     i=UnitGroupCount(attached,c_unitCountAll);
     while (i>0) {
         u=UnitGroupUnit(attached,i);
+        if (u==null || !UnitIsValid(u) || !UnitIsAlive(u)) {
+            ums_error="Deployed unit changed during indexing #"+ums_num(i);
+            return false;
+        }
         carrier=UnitGetMagazine(u);
+        if (carrier==null || carrier==u || !UnitIsValid(carrier) || !UnitIsAlive(carrier)) {
+            ums_error="Launcher changed during indexing #"+ums_num(i);
+            return false;
+        }
         parent=ums_uid(carrier);
-        if (parent<=0 && UnitIsAlive(u) && carrier!=null && UnitIsValid(carrier) && UnitIsAlive(carrier)) {
+        if (parent<=0) {
             ums_error="Missing launcher for "+UnitGetType(u)+" tag "+ums_num(UnitGetTag(u));
             return false;
         }
@@ -454,12 +470,44 @@ void ums_saveStackSources(unit u,string key,string id,int count) {
 }
 // Save callbacks and batch yields separate discovery from serialization.
 // Never inspect a removed handle or encode the slot of a different owner.
+// Child-to-container checks alone miss newly acquired items and passengers
+// that were separate world roots or did not exist when IDs were allocated.
+bool ums_membersMatch(int owner,unitgroup members,bool inventory) {
+    int j;
+    int slot;
+    unit child;
+    if (members==null) { return true; }
+    j=UnitGroupCount(members,c_unitCountAll);
+    while (j>0) {
+        child=UnitGroupUnit(members,j);
+        if (child==null || !UnitIsValid(child) || !UnitIsAlive(child)) { return false; }
+        slot=ums_uid(child);
+        if (slot<=0 || slot>ums_size || ums_ref(slot)!=child || ums_indexTag[slot]!=UnitGetTag(child)) { return false; }
+        if (inventory && ums_bag[slot]!=owner) { return false; }
+        if (!inventory && ums_parent[slot]!=owner) { return false; }
+        j-=1;
+    }
+    return true;
+}
 bool ums_indexMatches(int i) {
     unit u=ums_ref(i);
     unit owner;
     unitgroup items;
     if (u==null || !UnitIsValid(u) || !UnitIsAlive(u) || UnitGetTag(u)!=ums_indexTag[i]) {
         ums_error="Unit changed during capture #"+ums_num(i);
+        return false;
+    }
+    owner=UnitGetMagazine(u);
+    if (owner!=null && owner!=u) {
+        ums_error="Unit entered magazine during capture #"+ums_num(i);
+        return false;
+    }
+    if (!ums_membersMatch(i,UnitInventoryGroup(u),true)) {
+        ums_error="Inventory contents changed during capture #"+ums_num(i);
+        return false;
+    }
+    if (UnitTestState(u,c_unitStateIsTransport) && !ums_membersMatch(i,UnitCargoGroup(u),false)) {
+        ums_error="Passenger list changed during capture #"+ums_num(i);
         return false;
     }
     if (ums_bag[i]>0) {

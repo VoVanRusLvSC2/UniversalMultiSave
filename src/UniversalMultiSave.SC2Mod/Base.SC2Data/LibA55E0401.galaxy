@@ -632,6 +632,7 @@ string libA55E0401_gf_GuiStat (unit lp_u, int lp_prop);
 int libA55E0401_gf_GuiWaveBits (unit lp_u);
 void libA55E0401_gf_GuiWaveFlags (unit lp_u, string lp_row, int lp_field);
 void libA55E0401_gf_GuiSaveStackSources (unit lp_u, string lp_key, string lp_id, int lp_count);
+bool libA55E0401_gf_GuiMembersMatch (int lp_owner, unitgroup lp_members, bool lp_inventory);
 bool libA55E0401_gf_GuiIndexMatches (int lp_i);
 void libA55E0401_gf_GuiWriteUnit (int lp_i);
 unit libA55E0401_gf_GuiMatchItem (int lp_i, unitgroup lp_bag, string lp_record);
@@ -13368,7 +13369,7 @@ unitgroup libA55E0401_gf_GuiWorld () {
 void libA55E0401_gf_GuiAppend (unit lp_u, int lp_cargo, int lp_bag) {
     // Automatic Variable Declarations
     // Implementation
-    if (((((lp_u == null) || (UnitIsAlive(lp_u) == false)) || (libA55E0401_gf_GuiUid(lp_u) > 0)) == true)) {
+    if ((((((lp_u == null) || (UnitIsValid(lp_u) == false)) || (UnitIsAlive(lp_u) == false)) || (libA55E0401_gf_GuiUid(lp_u) > 0)) == true)) {
         return ;
     }
 
@@ -13731,6 +13732,11 @@ bool libA55E0401_gf_GuiIndex () {
         }
 
         lv_u = UnitGroupUnit(lv_all, lv_i);
+        if (((((lv_u == null) || (UnitIsValid(lv_u) == false)) || (UnitIsAlive(lv_u) == false)) == true)) {
+            libA55E0401_gv_ums_error = ("World unit changed during indexing #" + libA55E0401_gf_GuiNum(lv_i));
+            return false;
+        }
+
         lv_carrier = UnitGetMagazine(lv_u);
         if ((((lv_carrier != null) && (lv_carrier != lv_u)) == true)) {
             UnitGroupAdd(lv_attached, lv_u);
@@ -13750,6 +13756,11 @@ bool libA55E0401_gf_GuiIndex () {
         }
 
         lv_u = libA55E0401_gv_ums_objects[lv_i];
+        if ((((((lv_u == null) || (UnitIsValid(lv_u) == false)) || (UnitIsAlive(lv_u) == false)) || (UnitGetTag(lv_u) != libA55E0401_gv_ums_indexTag[lv_i])) == true)) {
+            libA55E0401_gv_ums_error = ("Container changed during indexing #" + libA55E0401_gf_GuiNum(lv_i));
+            return false;
+        }
+
         if ((UnitTestState(lv_u, c_unitStateIsTransport) == true)) {
             libA55E0401_gf_GuiAppendGroup(UnitCargoGroup(lv_u), lv_i, 0);
         }
@@ -13764,9 +13775,19 @@ bool libA55E0401_gf_GuiIndex () {
     lv_i = UnitGroupCount(lv_attached, c_unitCountAll);
     while ((lv_i > 0)) {
         lv_u = UnitGroupUnit(lv_attached, lv_i);
+        if (((((lv_u == null) || (UnitIsValid(lv_u) == false)) || (UnitIsAlive(lv_u) == false)) == true)) {
+            libA55E0401_gv_ums_error = ("Deployed unit changed during indexing #" + libA55E0401_gf_GuiNum(lv_i));
+            return false;
+        }
+
         lv_carrier = UnitGetMagazine(lv_u);
+        if ((((((lv_carrier == null) || (lv_carrier == lv_u)) || (UnitIsValid(lv_carrier) == false)) || (UnitIsAlive(lv_carrier) == false)) == true)) {
+            libA55E0401_gv_ums_error = ("Launcher changed during indexing #" + libA55E0401_gf_GuiNum(lv_i));
+            return false;
+        }
+
         lv_parent = libA55E0401_gf_GuiUid(lv_carrier);
-        if (((((((lv_parent <= 0) && UnitIsAlive(lv_u)) && (lv_carrier != null)) && UnitIsValid(lv_carrier)) && UnitIsAlive(lv_carrier)) == true)) {
+        if ((lv_parent <= 0)) {
             libA55E0401_gv_ums_error = ((("Missing launcher for " + UnitGetType(lv_u)) + " tag ") + libA55E0401_gf_GuiNum(UnitGetTag(lv_u)));
             return false;
         }
@@ -13908,6 +13929,45 @@ void libA55E0401_gf_GuiSaveStackSources (unit lp_u, string lp_key, string lp_id,
 
 }
 
+bool libA55E0401_gf_GuiMembersMatch (int lp_owner, unitgroup lp_members, bool lp_inventory) {
+    // Variable Declarations
+    int lv_j;
+    int lv_slot;
+    unit lv_child;
+
+    // Automatic Variable Declarations
+    // Variable Initialization
+
+    // Implementation
+    if ((lp_members == null)) {
+        return true;
+    }
+
+    lv_j = UnitGroupCount(lp_members, c_unitCountAll);
+    while ((lv_j > 0)) {
+        lv_child = UnitGroupUnit(lp_members, lv_j);
+        if (((((lv_child == null) || (UnitIsValid(lv_child) == false)) || (UnitIsAlive(lv_child) == false)) == true)) {
+            return false;
+        }
+
+        lv_slot = libA55E0401_gf_GuiUid(lv_child);
+        if ((((((lv_slot <= 0) || (lv_slot > libA55E0401_gv_ums_size)) || (libA55E0401_gf_GuiRef(lv_slot) != lv_child)) || (libA55E0401_gv_ums_indexTag[lv_slot] != UnitGetTag(lv_child))) == true)) {
+            return false;
+        }
+
+        if (((lp_inventory && (libA55E0401_gv_ums_bag[lv_slot] != lp_owner)) == true)) {
+            return false;
+        }
+
+        if ((((lp_inventory == false) && (libA55E0401_gv_ums_parent[lv_slot] != lp_owner)) == true)) {
+            return false;
+        }
+
+        lv_j = (lv_j - 1);
+    }
+    return true;
+}
+
 bool libA55E0401_gf_GuiIndexMatches (int lp_i) {
     // Variable Declarations
     unit lv_u;
@@ -13921,6 +13981,22 @@ bool libA55E0401_gf_GuiIndexMatches (int lp_i) {
     lv_u = libA55E0401_gf_GuiRef(lp_i);
     if ((((((lv_u == null) || (UnitIsValid(lv_u) == false)) || (UnitIsAlive(lv_u) == false)) || (UnitGetTag(lv_u) != libA55E0401_gv_ums_indexTag[lp_i])) == true)) {
         libA55E0401_gv_ums_error = ("Unit changed during capture #" + libA55E0401_gf_GuiNum(lp_i));
+        return false;
+    }
+
+    lv_owner = UnitGetMagazine(lv_u);
+    if ((((lv_owner != null) && (lv_owner != lv_u)) == true)) {
+        libA55E0401_gv_ums_error = ("Unit entered magazine during capture #" + libA55E0401_gf_GuiNum(lp_i));
+        return false;
+    }
+
+    if (((libA55E0401_gf_GuiMembersMatch(lp_i, UnitInventoryGroup(lv_u), true) == false) == true)) {
+        libA55E0401_gv_ums_error = ("Inventory contents changed during capture #" + libA55E0401_gf_GuiNum(lp_i));
+        return false;
+    }
+
+    if (((UnitTestState(lv_u, c_unitStateIsTransport) && (libA55E0401_gf_GuiMembersMatch(lp_i, UnitCargoGroup(lv_u), false) == false)) == true)) {
+        libA55E0401_gv_ums_error = ("Passenger list changed during capture #" + libA55E0401_gf_GuiNum(lp_i));
         return false;
     }
 
