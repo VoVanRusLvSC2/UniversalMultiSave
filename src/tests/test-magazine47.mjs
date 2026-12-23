@@ -48,7 +48,7 @@ assert.equal(requests.length,2);
 console.log("PASS magazine restores only missing payload, handles zero, ambiguous commands and readback failure");
 
 const world=fs.readFileSync("mod/World.galaxy","utf8");
-const hooks=["ums_payloadArm","ums_rearmFlight","ums_closeFlightBudget","ums_takeFlight","ums_exactFlight","ums_payloadMove","ums_resumePayloadMove","ums_payloadAction","ums_flightBudget","ums_claimFlight","ums_targetAttack","ums_attackReference","ums_pendingAttacks","ums_finishAttacks"].map(fn=>{
+const hooks=["ums_carrierBudget","ums_payloadArm","ums_rearmFlight","ums_closeFlightBudget","ums_takeFlight","ums_exactFlight","ums_payloadMove","ums_resumePayloadMove","ums_payloadAction","ums_flightBudget","ums_claimFlight","ums_targetAttack","ums_attackReference","ums_pendingAttacks","ums_finishAttacks"].map(fn=>{
     const code=world.match(new RegExp("^(?:int|string|void|bool) "+fn+"\\([^]*?^\\}","m"))[0];
     return code.replace(/^(int|string|void|bool) /,"function ")
         .replace(/\b(unitgroup|unit|bool|int|string) (?=\w+[,)]|\w+,bool)/g,"")
@@ -291,3 +291,22 @@ for(let i=0;i<100;i++)rearm();
 assert.equal(armCount,2);
 assert.equal(issued.length,1);
 console.log("PASS missing payload rearm requires unambiguous owner, launcher and target and cannot multiply ammunition");
+
+for (const same of [true,false]){
+    flightEnv.ums_sameSession=same;
+    flightEnv.ums_kept[1]=same?null:{tag:777};
+    ammo=0;
+    const before=armCount;
+    if(same) flightEnv.ums_flightBudget(2,false);
+    const queue=[];
+    flightEnv.ums_closeFlightBudget(queue,2,true);
+    assert.deepEqual(queue,[newChild]);
+    flightEnv.ums_finishAttacks(queue,true);
+    assert.equal(armCount,before+1);
+    assert.equal(issued.at(-1)[1],88);
+    assert.equal(table.size,0);
+    flightEnv.ums_closeFlightBudget([],2,true);
+    assert.equal(armCount,before+1);
+    assert.equal(table.size,0);
+}
+console.log("PASS newly spawned carriers use restored indices across matches, never a previous session tag");

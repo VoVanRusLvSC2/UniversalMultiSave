@@ -79,8 +79,9 @@ with TemporaryDirectory() as tmp:
     notes=[]
     fields=external_state(folder,src,[folder],notes)
     assert [r[1] for r in fields]==["libTest_gt_Start"],notes
-    for extra in ("Drop(libTest_gt_Start);","TriggerDestroy(libTest_gt_Start);","libTest_gt_Start=null;"):
+    for extra in ('TriggerDestroy(TriggerFind("cb"));','TriggerDestroy(TriggerFind(Which()));',"Drop(libTest_gt_Start);","TriggerDestroy(libTest_gt_Start);","libTest_gt_Start=null;"):
         assert not external_state(folder,src+"void Bad(){"+extra+"}",[folder],[])
+    assert external_state(folder,src+'void Other(){TriggerDestroy(TriggerFind("unrelated"));}',[folder],[])
 print("PASS external trigger-only libraries register a known handle without re-running initialization")
 
 via_helper = "void Drop(){TriggerDestroy(TriggerGetCurrent());} void Nested(){Drop();}" + owned.replace("return true;", "Nested();return true;")

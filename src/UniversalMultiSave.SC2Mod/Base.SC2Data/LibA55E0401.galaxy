@@ -624,6 +624,7 @@ void libA55E0401_gf_GuiWriteUnit (int lp_i);
 unit libA55E0401_gf_GuiMatchItem (int lp_i, unitgroup lp_bag, string lp_record);
 bool libA55E0401_gf_GuiMatchBag (int lp_owner, unitgroup lp_bag);
 string libA55E0401_gf_GuiSite (string lp_id, int lp_owner, point lp_pos);
+void libA55E0401_gf_GuiCarrierBudget (int lp_count, bool lp_clear, bool lp_rebuilt);
 void libA55E0401_gf_GuiFlightBudget (int lp_count, bool lp_clear);
 bool libA55E0401_gf_GuiTakeFlight (unit lp_child, string lp_action);
 bool libA55E0401_gf_GuiClaimFlight (unit lp_child);
@@ -6621,6 +6622,12 @@ void libA55E0401_gf_GuiRegionState (string lp_key, region lp_area, bool lp_save)
         RegionAttachToUnit(lp_area, lv_host, lv_center);
         if ((RegionGetAttachUnit(lp_area) != lv_host)) {
             DataTableSetString(true, "UMS.VerifyError", ("Region attachment mismatch " + lp_key));
+            return ;
+        }
+
+        lv_origin = RegionGetCenter(lp_area);
+        if (((((lv_origin == null) || (PointGetX(lv_origin) != (PointGetX(UnitGetPosition(lv_host)) + PointGetX(lv_center)))) || (PointGetY(lv_origin) != (PointGetY(UnitGetPosition(lv_host)) + PointGetY(lv_center)))) == true)) {
+            DataTableSetString(true, "UMS.VerifyError", ("Region attachment offset mismatch " + lp_key));
         }
 
     }
@@ -6632,6 +6639,12 @@ void libA55E0401_gf_GuiRegionState (string lp_key, region lp_area, bool lp_save)
         RegionSetOffset(lp_area, lv_center);
         if ((RegionGetAttachUnit(lp_area) != null)) {
             DataTableSetString(true, "UMS.VerifyError", ("Region detach mismatch " + lp_key));
+            return ;
+        }
+
+        lv_origin = RegionGetOffset(lp_area);
+        if (((((lv_origin == null) || (PointGetX(lv_origin) != PointGetX(lv_center))) || (PointGetY(lv_origin) != PointGetY(lv_center))) == true)) {
+            DataTableSetString(true, "UMS.VerifyError", ("Region offset mismatch " + lp_key));
         }
 
     }
@@ -13628,8 +13641,9 @@ string libA55E0401_gf_GuiSite (string lp_id, int lp_owner, point lp_pos) {
     return ((((("UMS.site." + lp_id) + ".") + libA55E0401_gf_GuiNum(lp_owner)) + ".") + libA55E0401_gf_GuiPos(lp_pos));
 }
 
-void libA55E0401_gf_GuiFlightBudget (int lp_count, bool lp_clear) {
+void libA55E0401_gf_GuiCarrierBudget (int lp_count, bool lp_clear, bool lp_rebuilt) {
     // Variable Declarations
+    unit lv_carrier;
     int lv_i;
     int lv_parent;
     string lv_row;
@@ -13649,8 +13663,21 @@ void libA55E0401_gf_GuiFlightBudget (int lp_count, bool lp_clear) {
     while ((lv_i > 0)) {
         lv_row = libA55E0401_gf_GuiGet(("magFlight" + libA55E0401_gf_GuiNum(lv_i)));
         lv_parent = libA55E0401_gf_GuiI(lv_row, 1);
-        if (((((lv_parent > 0) && (lv_parent <= lp_count)) && (libA55E0401_gv_ums_kept[lv_parent] != null)) == true)) {
-            lv_key = ((("UMS.flight." + libA55E0401_gf_GuiNum(UnitGetTag(libA55E0401_gv_ums_kept[lv_parent]))) + ".") + StringWord(lv_row, 2));
+        lv_carrier = null;
+        if ((((lv_parent > 0) && (lv_parent <= lp_count)) == true)) {
+            if ((lp_rebuilt == true)) {
+                if ((((libA55E0401_gv_ums_sameSession == false) || (libA55E0401_gv_ums_kept[lv_parent] == null)) == true)) {
+                    lv_carrier = libA55E0401_gf_GuiRef(lv_parent);
+                }
+
+            }
+            else {
+                lv_carrier = libA55E0401_gv_ums_kept[lv_parent];
+            }
+        }
+
+        if ((lv_carrier != null)) {
+            lv_key = ((("UMS.flight." + libA55E0401_gf_GuiNum(UnitGetTag(lv_carrier))) + ".") + StringWord(lv_row, 2));
             lv_n = 0;
             if ((DataTableValueExists(true, lv_key) == true)) {
                 lv_n = DataTableGetInt(true, lv_key);
@@ -13669,13 +13696,19 @@ void libA55E0401_gf_GuiFlightBudget (int lp_count, bool lp_clear) {
             }
         }
         else {
-            if (((lp_clear == false) == true)) {
+            if (((((lp_clear == false) && lp_rebuilt) && ((((lv_parent < 1) || (lv_parent > lp_count)) || (libA55E0401_gv_ums_sameSession == false)) || (libA55E0401_gv_ums_kept[lv_parent] == null))) == true)) {
                 libA55E0401_gv_ums_unverified = (libA55E0401_gv_ums_unverified + 1);
             }
 
         }
         lv_i = (lv_i - 1);
     }
+}
+
+void libA55E0401_gf_GuiFlightBudget (int lp_count, bool lp_clear) {
+    // Automatic Variable Declarations
+    // Implementation
+    libA55E0401_gf_GuiCarrierBudget(lp_count, lp_clear, false);
 }
 
 bool libA55E0401_gf_GuiTakeFlight (unit lp_child, string lp_action) {
@@ -13896,8 +13929,12 @@ void libA55E0401_gf_GuiRearmFlight (unitgroup lp_pending, int lp_slot, int lp_co
         return ;
     }
 
-    lv_host = libA55E0401_gv_ums_kept[lv_parent];
-    if (((((lv_host == null) || (lv_host != libA55E0401_gf_GuiRef(lv_parent))) || (UnitIsAlive(lv_host) == false)) == true)) {
+    lv_host = libA55E0401_gf_GuiRef(lv_parent);
+    if ((((lv_host == null) || (UnitIsAlive(lv_host) == false)) == true)) {
+        return ;
+    }
+
+    if ((((libA55E0401_gv_ums_sameSession && (libA55E0401_gv_ums_kept[lv_parent] != null)) && (lv_host != libA55E0401_gv_ums_kept[lv_parent])) == true)) {
         return ;
     }
 
@@ -13962,18 +13999,23 @@ void libA55E0401_gf_GuiCloseFlightBudget (unitgroup lp_pending, int lp_count, bo
 
     // Implementation
     lv_i = libA55E0401_gf_GuiInt("magFlights");
-    if (((((libA55E0401_gv_ums_sameSession == false) || (lv_i <= 0)) || (lv_i > 16384)) == true)) {
+    if ((((lv_i <= 0) || (lv_i > 16384)) == true)) {
         return ;
     }
 
     if ((lp_apply == true)) {
+        libA55E0401_gf_GuiCarrierBudget(lp_count, false, true);
         while ((lv_i > 0)) {
             libA55E0401_gf_GuiRearmFlight(lp_pending, lv_i, lp_count);
             lv_i = (lv_i - 1);
         }
+        libA55E0401_gf_GuiCarrierBudget(lp_count, true, true);
     }
 
-    libA55E0401_gf_GuiFlightBudget(lp_count, true);
+    if ((libA55E0401_gv_ums_sameSession == true)) {
+        libA55E0401_gf_GuiFlightBudget(lp_count, true);
+    }
+
 }
 
 void libA55E0401_gf_GuiFinishAttacks (unitgroup lp_pending, bool lp_apply) {

@@ -477,7 +477,8 @@ string ums_site(string id,int owner,point pos) {
     return "UMS.site."+id+"."+ums_num(owner)+"."+ums_pos(pos);
 }
 // Build a temporary multiset. The exact-tag pass consumes its quota first.
-void ums_flightBudget(int count,bool clear) {
+void ums_carrierBudget(int count,bool clear,bool rebuilt) {
+    unit carrier;
     int i=ums_int("magFlights");
     int parent;
     string row;
@@ -487,8 +488,15 @@ void ums_flightBudget(int count,bool clear) {
     while (i>0) {
         row=ums_get("magFlight"+ums_num(i));
         parent=ums_i(row,1);
-        if (parent>0 && parent<=count && ums_kept[parent]!=null) {
-            key="UMS.flight."+ums_num(UnitGetTag(ums_kept[parent]))+"."+StringWord(row,2);
+        carrier=null;
+        if (parent>0 && parent<=count) {
+            if (rebuilt) {
+                if (!ums_sameSession || ums_kept[parent]==null) { carrier=ums_ref(parent); }
+            }
+            else { carrier=ums_kept[parent]; }
+        }
+        if (carrier!=null) {
+            key="UMS.flight."+ums_num(UnitGetTag(carrier))+"."+StringWord(row,2);
             n=0;
             if (DataTableValueExists(true,key)) { n=DataTableGetInt(true,key); }
             if (clear) {
@@ -500,9 +508,13 @@ void ums_flightBudget(int count,bool clear) {
             }
             else { DataTableSetInt(true,key,n+1); }
         }
-        else if (!clear) { ums_unverified+=1; }
+        else if (!clear && rebuilt && (parent<1 || parent>count || !ums_sameSession || ums_kept[parent]==null)) { ums_unverified+=1; }
         i-=1;
     }
+}
+
+void ums_flightBudget(int count,bool clear) {
+    ums_carrierBudget(count,clear,false);
 }
 
 bool ums_takeFlight(unit child,string action) {
@@ -638,8 +650,9 @@ void ums_rearmFlight(unitgroup pending,int slot,int count) {
     unit previous;
     order cmd;
     if (parent<1 || parent>count || target<1 || target>count) { return; }
-    host=ums_kept[parent];
-    if (host==null || host!=ums_ref(parent) || !UnitIsAlive(host)) { return; }
+    host=ums_ref(parent);
+    if (host==null || !UnitIsAlive(host)) { return; }
+    if (ums_sameSession && ums_kept[parent]!=null && host!=ums_kept[parent]) { return; }
     key="UMS.flight."+ums_num(UnitGetTag(host))+"."+action;
     if (!DataTableValueExists(true,key) || DataTableGetInt(true,key)!=1) { return; }
     victim=ums_ref(target);
@@ -671,14 +684,18 @@ void ums_rearmFlight(unitgroup pending,int slot,int count) {
 // Release the budget on every exit, including a failed reconstruction.
 void ums_closeFlightBudget(unitgroup pending,int count,bool apply) {
     int i=ums_int("magFlights");
-    if (!ums_sameSession || i<=0 || i>16384) { return; }
+    if (i<=0 || i>16384) { return; }
     if (apply) {
+        // Old engine tags are never authoritative in another match. For new
+        // hosts allocate only after both host and victim indices are bound.
+        ums_carrierBudget(count,false,true);
         while (i>0) {
             ums_rearmFlight(pending,i,count);
             i-=1;
         }
+        ums_carrierBudget(count,true,true);
     }
-    ums_flightBudget(count,true);
+    if (ums_sameSession) { ums_flightBudget(count,true); }
 }
 
 void ums_finishAttacks(unitgroup pending,bool apply) {

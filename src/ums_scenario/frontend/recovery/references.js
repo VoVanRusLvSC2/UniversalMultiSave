@@ -517,6 +517,10 @@ function umsImportedTriggers(source,requested) {
     while (stack.length) {
         const node=stack.pop();
         sdk_utils.forEachChild(node,c=>{stack.push(c);});
+        if (tag(node)==="CallExpression" && spell(node.expression)==="TriggerFind") {
+            if (tag(node.arguments[0])!=="StringLiteral") return "{}";
+            exposed.add(spell(node.arguments[0]).slice(1,-1));
+        }
         if (tag(node)!=="Identifier" || !names.has(spell(node))) continue;
         const key=spell(node), p=node.parent;
         if (tag(p)==="VariableDeclaration" && p.name===node && p.parent===file) continue;
@@ -534,5 +538,5 @@ function umsImportedTriggers(source,requested) {
         }
         invalid.add(key);
     }
-    return JSON.stringify(Object.fromEntries([...bindings].filter(([key])=>declared.has(key) && !invalid.has(key))));
+    return JSON.stringify(Object.fromEntries([...bindings].filter(([key,callback])=>declared.has(key) && !invalid.has(key) && !exposed.has(callback))));
 }

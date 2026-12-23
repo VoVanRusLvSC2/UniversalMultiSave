@@ -135,6 +135,17 @@ for(let i=0;i<100;i++){
  assert.deepEqual(attached.point,values.Point);
 }
 assert.equal(bindings.has('UMS.VerifyError'),false);
+const move=api.RegionSetOffset;
+api.RegionSetOffset=()=>{};
+api.UMS_RegionState('region',{point:[500,500]},false);
+assert.match(bindings.get('UMS.VerifyError'),/Region offset mismatch/);
+api.RegionSetOffset=move;
+const attach=api.RegionAttachToUnit;
+api.RegionAttachToUnit=(r,u)=>{r.host=u;r.center=[0,0]};
+api.UMS_RegionState('follow',attached,false);
+assert.match(bindings.get('UMS.VerifyError'),/attachment offset mismatch/);
+api.RegionAttachToUnit=attach;
+bindings.delete('UMS.VerifyError');
 const replacement={id:99};
 attached.host=replacement;
 units[2]=null;

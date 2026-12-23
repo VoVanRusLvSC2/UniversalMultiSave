@@ -605,6 +605,11 @@ void UMS_RegionState(string key,region area,bool save) {
         RegionAttachToUnit(area,host,center);
         if (RegionGetAttachUnit(area)!=host) {
             DataTableSetString(true,"UMS.VerifyError","Region attachment mismatch "+key);
+            return;
+        }
+        origin=RegionGetCenter(area);
+        if (origin==null || PointGetX(origin)!=PointGetX(UnitGetPosition(host))+PointGetX(center) || PointGetY(origin)!=PointGetY(UnitGetPosition(host))+PointGetY(center)) {
+            DataTableSetString(true,"UMS.VerifyError","Region attachment offset mismatch "+key);
         }
     }
     else {
@@ -612,6 +617,11 @@ void UMS_RegionState(string key,region area,bool save) {
         RegionSetOffset(area,center);
         if (RegionGetAttachUnit(area)!=null) {
             DataTableSetString(true,"UMS.VerifyError","Region detach mismatch "+key);
+            return;
+        }
+        origin=RegionGetOffset(area);
+        if (origin==null || PointGetX(origin)!=PointGetX(center) || PointGetY(origin)!=PointGetY(center)) {
+            DataTableSetString(true,"UMS.VerifyError","Region offset mismatch "+key);
         }
     }
 }
