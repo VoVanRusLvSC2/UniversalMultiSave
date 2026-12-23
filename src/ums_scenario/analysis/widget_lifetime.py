@@ -88,6 +88,7 @@ def observe_widgets(exported, files, state):
     from .scalar_widgets import scalar_families, stamp_edits
     other_sources = [exported, *(text for key,text in files.items() if key!=path)]
     tree = index(source)
+    state.scalar_widgets = {}
     if not any("TriggerAddEventDialogControl" in text for text in other_sources):
         available = {name:next(iter(kinds)) for name,kinds in by_path.items() if len(kinds)==1}
         families = scalar_families(source, tree, available, other_sources)

@@ -11,6 +11,10 @@ from map_io.archive import stage_map
 from ums_scenario.frontend.recovery_ast import verify_worker
 from ums_scenario.parser.lexer import tokens, pairs
 from ums_scenario.presentation import binding_key
+if __package__:
+    from .check_scalar_widgets import scalar_widgets, verify_scalar_widgets
+else:
+    from check_scalar_widgets import scalar_widgets, verify_scalar_widgets
 
 
 def dialog_callbacks(rows):
@@ -189,9 +193,11 @@ def verify_click_index(stream, ends):
     return len(tracked)
 
 
-def verify(script, callbacks=(), factories=None, inventory=None):
+def verify(script, callbacks=(), factories=None, inventory=None, scalars=None):
     stream = list(tokens(script))
     ends = pairs(stream)
+    if scalars:
+        verify_scalar_widgets(stream, ends, scalars)
     click_count = verify_click_index(stream, ends)
     if inventory is not None:
         inventory["clickBindings"] = click_count
@@ -229,8 +235,9 @@ def inspect(archive, tsv):
         if factories:
             verify_claims((p.read_text(encoding="utf-8-sig",errors="replace") for p in root.rglob("*")
                            if p.is_file() and p.suffix.lower()==".galaxy"),factories)
-        inventory = {}
-        workers = verify((root / "MapScript.galaxy").read_text(encoding="utf-8-sig"), callbacks, factories, inventory)
+        scalars = scalar_widgets(rows)
+        inventory = {"scalarFactories":len(scalars)}
+        workers = verify((root / "MapScript.galaxy").read_text(encoding="utf-8-sig"), callbacks, factories, inventory, scalars)
     if len(workers) < counts["ResumableWait"] + counts["CustomWait"]:
         raise ValueError("Missing compiled callbacks")
     return dict(**inventory, workers=len(workers), dialogCallbacks=len(callbacks), widgetFactories=len(factories), **{key:counts[key] for key in

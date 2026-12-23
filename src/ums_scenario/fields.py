@@ -122,8 +122,6 @@ def generate(
     } if expanded else set()
     track_boards = expanded and bool(boards or re.search(r"\bBoardCreate\s*\(", code))
     hints.update(scripts.hints)
-    for key in scripts.scalar_widgets:
-        hints[key] = scripts.observed_widgets[key]
     hints.update(scripts.external_widgets)
     # A positive id may still name a destroyed object. Never probe such ids.
     destroyed = {
@@ -826,7 +824,7 @@ def generate(
                         if parent:
                             owner_key = binding_key(scalar[path][0], "Dialog")
                             guard = f'UMSL47_Owns("{owner_key}",false,{parent}) && UMSL47_DialogLive({parent})'
-                            verified = guard+" && "+verified
+                            verified = f"({guard} && {verified})"
                             create = f"if ({guard}) {{ {create} }}"
                     stmt=(galaxy("CaptureWidget" if save else "RebuildWidget")
                           .replace("@live",live).replace("@verified",verified)

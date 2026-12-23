@@ -285,3 +285,25 @@ if(errors.length || pictures.get(gv_c)!==gv_d || pictures.get(sibling)!==foreign
     throw Error("child retry failed");
 """)
 print("PASS refused stale LastCreated after failed window or child creation, successful retry")
+
+# A live control can have a valid ID and a different parent. Test the
+# negation of the whole owner-and-child predicate in the restore pass.
+vm.eval("""
+pictures.set(gv_c,foreign);
+UMS_AutoPrepareFields();
+""")
+assert vm.eval('errors.some(([k,v])=>k==="UMS.VerifyError" && v.startsWith("Widget recreation failed"))')
+print("PASS mismatched owner rejected on readback even when window and child IDs are live")
+
+from check_scalar_widgets import scalar_widgets
+scalars=scalar_widgets(report.splitlines())
+assert len(scalars)==2
+verify(code,scalars=scalars)
+for broken in (code.replace("<=0)","<0)"),code.replace("UMSL47_Claim(","WrongClaim("),
+               code.replace("UMSX_Scalar","Gone")):
+    try:
+        verify(broken,scalars=scalars)
+    except ValueError:
+        continue
+    raise AssertionError("Invalid scalar factory accepted")
+print("PASS packed scalar callback requires its own field, creation guard and prepare call")
