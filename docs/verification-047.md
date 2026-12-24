@@ -845,3 +845,20 @@ A stale positive handle in the simulation gets rebound once across 100 loads.
 A missing hookup reports a verification error before the property setters.
 The full offline suite exited successfully with 511 PASS lines. The R196
 matrix predates both subsequent changes. No gameplay or release claim.
+
+The [R198 packed matrix](verification-047-r198-full.json) includes the timer
+caption and layout checks. 35 generated binding checks span four maps.
+After removing the test prefix, the other eight packed scripts match R196.
+All 2,047 components matched after removing UMS. Partial stayed at 1,898.
+
+## R199–R201 — timer subscriptions and trigger identity
+
+R199 proved three more permanent bindings in the two focused builds. Each
+has one constructor, one managed periodic clock and two callback checks in
+the packed script. The proof rejects shadowed functions and destructive
+borrowers. The separate wait worker still owns execution state.
+R200 reports unresolved literal region lookups at their original call sites.
+R201 verifies complete timer-array startup loops and rejects later assignments,
+missing slots, dynamic subscriptions and out-of-range listeners as proof of
+stable subscription identity. A simulated 100-rewind test detects the wrong
+remaining time in a single slot. The frozen suite exited with 515 PASS lines.
