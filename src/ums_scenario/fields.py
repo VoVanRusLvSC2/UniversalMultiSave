@@ -590,7 +590,11 @@ def generate(
         signature=(signature,"identity47",sorted(bindings.items()))
     if expanded and any(t=="sound" for _,t,_ in rows):
         signature=(signature,"sound-ref47")
-    visuals=expanded and any(t=="actor" and shape(path) in visual_paths for path,t,_ in rows)
+    table_visuals=bool(expanded and transformed and "void UMSV47_DataTableSetActor(" in transformed)
+    visuals=expanded and (table_visuals or any(t=="actor" and shape(path) in visual_paths for path,t,_ in rows))
+    if table_visuals:
+        signature=(signature,"actor-table47")
+        report.append("ActorTable\tactor\tProven shared factories only. Playback offsets estimated.")
     if visuals:
         signature=(signature,"visual-ref47",sorted(visual_paths))
     if tables:
@@ -646,6 +650,8 @@ def generate(
     checks.extend(dispatch.call(table,1) for table in tables)
     if visuals:
         lines.append(galaxy("ActorState"))
+        if table_visuals:
+            lines.append(galaxy("ActorTableState"))
     if bindings:
         from .analysis.identities import definition
         from .compiler.regions import field_regions
@@ -793,6 +799,8 @@ def generate(
             lines.append(f'    if (!UMSF47_RegionMotion({phase})) {{ DataTableSetString(true,"{reason}","Invalid placed region state"); return; }}')
         if visuals and action in ("Save","Restore"):
             lines.append("    UMSV47_Begin("+str(save).lower()+");")
+            if table_visuals:
+                lines.append("    UMSV47_TableIO("+str(save).lower()+");")
         if track_boards and action in ("Save", "Restore"):
             lines.append("    UMSX_BoardIO(" + str(save).lower() + ");")
         if cinema and action in ("Save", "Restore"):

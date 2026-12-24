@@ -18,7 +18,16 @@ for(const [t,d] of [["Int",0],["String",""],["Unit",null],["Point",null]]) {
     ctx["UMS_Save"+t]=(k,v)=>bag.set(t+k,v);
     ctx["UMS_Load"+t]=k=>bag.get(t+k)??d;
 }
-for(const name of ["ActorOwners","ActorState"]) {
+const aliases=new Map();
+Object.assign(ctx,{
+    umsv47Keys:[],umsv47KeyValues:[],umsv47KeysUsed:0,c_dataTypeActor:1,
+    DataTableSetActor:(shared,k,v)=>{if(shared)aliases.set(k,v);},
+    DataTableGetActor:(_,k)=>aliases.get(k),
+    DataTableValueExists:(_,k)=>aliases.has(k),
+    DataTableValueType:(_,k)=>typeof aliases.get(k)==="number"?2:1,
+    DataTableValueRemove:(_,k)=>aliases.delete(k)
+});
+for(const name of ["ActorOwners","ActorState","ActorTable","ActorTableState"]) {
     const src=fs.readFileSync("ums_scenario/galaxy/"+name+".galaxy","utf8");
     for(const [,cols,id] of src.matchAll(/^\w+\[2049\](\[16\])? (\w+);/gm)) {
         ctx[id]=Array.from({length:2049},()=>cols?[]:null);
@@ -47,7 +56,11 @@ const placed={id:887,messages:[]};
 ctx.DoodadFromId=id=>id===887?placed:{id};
 assert.equal(ctx.UMSV47_ActorFromDoodad(887),placed);
 assert.equal(ctx.UMSV47_ActorFromDoodad(887),placed);
+ctx.UMSV47_DataTableSetActor(true,"first",a);
+ctx.UMSV47_DataTableSetActor(true,"second",a);
+ctx.UMSV47_DataTableSetActor(false,"local",b);
 ctx.UMSV47_Begin(true);
+ctx.UMSV47_TableIO(true);
 ctx.UMSV47_Save("placed",placed);
 ctx.UMSV47_Save("reference",placed);
 ctx.UMSV47_Save("mount",mount);
@@ -57,11 +70,25 @@ ctx.UMSV47_Save("b",b);
 ctx.UMSV47_ActorSend(a,"Destroy Immediate");
 for(let n=0;n<100;n++){
     const extra=ctx.UMSV47_libNtve_gf_CreateModelAtPoint("future",{x:0,y:0});
+    ctx.UMSV47_DataTableSetActor(true,"future",extra);
+    ctx.UMSV47_DataTableSetActor(true,"reused",extra);
+    aliases.set("reused",7);
+    ctx.UMSV47_DataTableSetActor(true,"reassigned",extra);
+    aliases.set("reassigned",placed);
     ctx.UMSV47_Begin(false);
+    ctx.UMSV47_TableIO(false);
+    assert.equal(aliases.has("future"),false);
+    assert.equal(aliases.has("local"),false);
+    assert.equal(aliases.get("reused"),7);
+    assert.equal(aliases.get("reassigned"),placed);
+    assert.equal(aliases.get("first"),aliases.get("second"));
     assert(extra.dead);
     const child=ctx.UMSV47_Load("b");
     const parent=ctx.UMSV47_Load("alias");
     assert.equal(parent,ctx.UMSV47_Load("a"));
+    assert.equal(aliases.get("first"),parent);
+    assert.notEqual(parent,a);
+    assert.equal(ctx["UMS.VerifyError"],undefined);
     assert.deepEqual(parent.messages,["SetScale 2","TextureSelectById green","AnimPlay Stand Death","AnimSetPaused Stand"]);
     assert.deepEqual(child.messages,["SetHeight 3"]);
     assert.equal(child.host.valid,true);
@@ -75,6 +102,14 @@ for(let n=0;n<100;n++){
     assert.equal(ctx.UMSV47_Load("empty"),null);
 }
 assert.equal(ctx["UMS.Block"],undefined);
+for(let i=0;i<2200;i++){
+    const name="replace"+i;
+    ctx.UMSV47_DataTableSetActor(true,name,placed);
+    aliases.delete(name);
+}
+assert.equal(ctx.umsv47Lost,false);
+assert.equal(aliases.get("first"),aliases.get("second"));
+console.log("PASS actor table x100, typed aliases, reassignment, 2200 transient keys without overflow");
 bag.set("Intbroken",2049);
 assert.equal(ctx.UMSV47_Load("broken"),null);
 assert.match(ctx["UMS.Block"],/Invalid actor slot/);

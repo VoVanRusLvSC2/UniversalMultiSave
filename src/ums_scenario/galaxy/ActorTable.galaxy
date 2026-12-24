@@ -1,0 +1,29 @@
+// Shared table keys can be reassigned to another type or another actor.
+string[2048] umsv47Keys;
+int umsv47KeysUsed;
+actor[2048] umsv47KeyValues;
+bool UMSV47_TableActor(string name) {
+    return DataTableValueExists(true,name) && DataTableValueType(true,name)==c_dataTypeActor;
+}
+bool UMSV47_OwnedKey(int i) {
+    string name=umsv47Keys[i];
+    return UMSV47_TableActor(name) && DataTableGetActor(true,name)==umsv47KeyValues[i];
+}
+void UMSV47_DataTableSetActor(bool shared,string name,actor value) {
+    int i=0;
+    int slot=-1;
+    DataTableSetActor(shared,name,value);
+    if (!shared) { return; }
+    while (i<umsv47KeysUsed) {
+        if (umsv47Keys[i]==name) { umsv47KeyValues[i]=value; return; }
+        i+=1;
+    }
+    if (i>=2048) {
+        slot=0;
+        while (slot<i && UMSV47_OwnedKey(slot)) { slot+=1; }
+        if (slot>=i) { umsv47Lost=true; return; }
+        i=slot;
+    } else { umsv47KeysUsed+=1; }
+    umsv47Keys[i]=name;
+    umsv47KeyValues[i]=value;
+}

@@ -1,0 +1,44 @@
+void UMSV47_TableIO(bool save) {
+    int i=0;
+    int count=0;
+    actor value;
+    string name;
+    string key;
+    while (i<umsv47KeysUsed) {
+        name=umsv47Keys[i];
+        if (UMSV47_OwnedKey(i)) {
+            if (save) {
+                value=DataTableGetActor(true,name);
+                key="TableActor47_"+IntToString(count);
+                UMS_SaveString(key,name);
+                UMSV47_Save(key,value);
+                count+=1;
+            } else {
+                DataTableValueRemove(true,name);
+            }
+        }
+        if (!save) { umsv47KeyValues[i]=null; umsv47Keys[i]=""; }
+        i+=1;
+    }
+    if (save) { UMS_SaveInt("TableActor47",count+1); return; }
+    umsv47KeysUsed=0;
+    count=UMS_LoadInt("TableActor47")-1;
+    if (count<0 || count>2048) {
+        DataTableSetString(true,"UMS.VerifyError","Invalid actor table");
+        return;
+    }
+    i=0;
+    while (i<count) {
+        key="TableActor47_"+IntToString(i);
+        name=UMS_LoadString(key);
+        value=UMSV47_Load(key);
+        if (value!=null) {
+            UMSV47_DataTableSetActor(true,name,value);
+            if (!UMSV47_TableActor(name) || DataTableGetActor(true,name)!=value) {
+                DataTableSetString(true,"UMS.VerifyError","Actor table mismatch "+key);
+                return;
+            }
+        }
+        i+=1;
+    }
+}

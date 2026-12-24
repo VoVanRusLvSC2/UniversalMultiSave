@@ -10,6 +10,8 @@ from ..source import shape
 
 def observe_actors(files,runtime,state):
     candidates={shape(name) for name,kind,_ in state.rows if kind=="actor"}
+    if any("DataTableSetActor" in s for s in [runtime,*files.values()]):
+        candidates.add("@table")
     if not candidates:
         return runtime
     # Keep hooks inside the owning include and its lifted workers. A second
@@ -63,22 +65,28 @@ def observe_actors(files,runtime,state):
         patches.append(script)
     if not targets:
         return runtime
+    shared="@table" in targets
+    targets.discard("@table")
     state.actor_owners.update(targets - conditional)
     state.conditional_actors.update(conditional)
-    files[path]=patches[0][:start]+"\n"+galaxy("ActorOwners")+"\n"+patches[0][start:]
+    hooks=galaxy("ActorOwners")
+    if shared:
+        hooks+="\n"+galaxy("ActorTable")
+    files[path]=patches[0][:start]+"\n"+hooks+"\n"+patches[0][start:]
     return patches[1]
 
 
 def observe_map_actors(files, code, runtime, original, state):
     """Cover GUI variables in generated map workers with proven constructor sites."""
     if (("libNtve_gf_ActorLastCreated" not in original and "ActorFromDoodad" not in original) or "UMSV47_" in runtime+code
-            or state.actor_owners or state.conditional_actors):
+            or state.actor_owners or state.conditional_actors
+            or any("void UMSV47_DataTableSetActor(" in text for text in files.values())):
         return code, runtime
     from ..source import fields
     from .globals import ScriptState
     rows=[row for row in fields(original,state.external_sizes) if row[1]=="actor" and
           all(row[0].split("[")[0].split(".")[0] not in src for src in files.values())]
-    if not rows:
+    if not rows and "DataTableSetActor" not in code+runtime:
         return code, runtime
     start=max(0,code.find("void libA55E0401_InitLib ("))
     marks=[code.find(mark,start) for mark in ("// Global Structures","// Global Variables")]
@@ -89,7 +97,7 @@ def observe_map_actors(files, code, runtime, original, state):
     tail={"map":prefix+"\n"+code[split:]}
     view=ScriptState(rows=rows)
     updated=observe_actors(tail,runtime,view)
-    if not (view.actor_owners or view.conditional_actors):
+    if not (view.actor_owners or view.conditional_actors or "void UMSV47_DataTableSetActor(" in tail["map"]):
         return code,runtime
     state.actor_owners.update(view.actor_owners)
     state.conditional_actors.update(view.conditional_actors)

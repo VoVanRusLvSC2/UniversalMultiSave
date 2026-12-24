@@ -1061,12 +1061,16 @@ function umsActorOwners(text) {
         const name=call(node);
         return node.pos+text.slice(node.pos,node.end).indexOf(name);
     }
+    const overridden=new Set(file.statements.filter(n=>tag(n)==="FunctionDeclaration" && n.body && n.name)
+        .map(n=>spell(n.name)));
+    if(["ActorSend","DataTableSetActor","libNtve_gf_ActorLastCreated"].some(name=>overridden.has(name))) return null;
     function transparent(root) {
         const parts=[root];
         while(parts.length) {
             const child=parts.pop();
+            if(overridden.has(call(child))) return false;
             if(tag(child)==="CallExpression" &&
-                !/^(?:ActorSend|UnitGetOwner|UnitGetPosition|FixedToString|IntToFixed|IntToString|CatalogFieldValueGet|AngleBetweenPoints|Point|libNtve_gf_(ActorLastCreated|Set\w+|MakeModelFaceAngle|ModelSwap|TextureSelectByID|PlayAnimation))$/.test(call(child))) return false;
+                !/^(?:ActorSend|UnitGetOwner|UnitGetPosition|FixedToString|IntToFixed|IntToString|CatalogFieldValueGet|AngleBetweenPoints|Point|Color|ColorWithAlpha|libNtve_gf_(ActorLastCreated|Set\w+|MakeModelFaceAngle|ModelSwap|TextureSelectByID|PlayAnimation))$/.test(call(child))) return false;
             sdk_utils.forEachChild(child,c=>{parts.push(c);});
         }
         return true;
@@ -1112,6 +1116,16 @@ function umsActorOwners(text) {
         const n=pending.pop();
         sdk_utils.forEachChild(n,c=>{pending.push(c);});
         if(["ActorSend","libNtve_gf_KillModel"].includes(call(n))) hooks.push([pos(n),call(n)]);
+        if(call(n)==="DataTableSetActor" && n.arguments.length===3 &&
+           spell(n.arguments[0])==="true" && call(n.arguments[2])==="libNtve_gf_ActorLastCreated") {
+            const stmt=n.parent, list=stmt.parent?.statements;
+            const i=list?.indexOf(stmt) ?? -1, found=new Set();
+            if(i>0 && stmt.expression===n && reach(list.slice(0,i),found)===true && found.size &&
+               [...found].every(x=>call(x)!=="libNtve_gf_AttachModelToActor")) {
+                for(const origin of found) writes.push(["@table",pos(origin),call(origin),true]);
+                writes.push(["@table",pos(n),call(n),true]);
+            }
+        }
         if(tag(n)!=="BinaryExpression" || spell(n.operatorToken)!=="=" || spell(n.right)==="null") continue;
         const id=shape(n.left);
         if(!/^gv_\w+/.test(id)) continue;
