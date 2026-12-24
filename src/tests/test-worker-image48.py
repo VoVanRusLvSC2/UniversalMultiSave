@@ -93,3 +93,24 @@ for bad in [
 ]:
     assert worker_images(bad,"")== (bad,{})
 print("PASS AST binds multiline worker images only within one straight-line creation and assignment")
+
+formatted=worker.replace("DialogControlDestroy(gv_icon);",
+    "if (active) { DialogControlDestroy /* comment */ ( (gv_icon) ); }")
+patched,recipes=worker_images(formatted,"int gv_icon=c_invalidDialogControlId; int gv_root;")
+assert "gv_icon" in recipes and "/* comment */" in patched
+verify_worker(patched)
+for line in [
+    "gv_icon+=1;", "gv_root-=2;", "gv_icon=Other();", "DialogDestroy((gv_root));",
+    "UMSX_DialogDestroy(gv_root);", "DialogControlDestroy((gv_icon));",
+    "DialogControlDestroyAll(gv_root);", "int gv_icon;",
+]:
+    extra="void OtherWorker() { "+line+" }"
+    assert worker_images(worker,extra)==(worker,{}),line
+for line in ["gv_icon+=1;", "gv_root=Other();", "int gv_root;"]:
+    bad=worker.replace("gv_root=",line+" gv_root=")
+    assert worker_images(bad,"")== (bad,{}),line
+for literal in ["Color(1,2)", "Color(1,2,3,4)", "Color(1,2,Other())"]:
+    bad=worker.replace("Color(100,100,100)",literal)
+    assert worker_images(bad,"")== (bad,{}),literal
+assert worker_images(worker,'void F(){ string s="gv_icon+=1;"; }')[1]
+print("PASS AST rejects compound writes, shadowing, external retirement and invalid constructor operands")

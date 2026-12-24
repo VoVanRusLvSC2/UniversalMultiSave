@@ -21,16 +21,9 @@ def image_builders(source, pairs=None):
     return result["builders"]
 
 
-LITERAL = re.compile(r'(?:-?\d+(?:\.\d+)?|true|false|c_\w+|"(?:\\.|[^"\\])*")')
-
-
 def worker_images(runtime, other):
     """Match literal image creation paired with a direct worker-owned destroy."""
     from ..presentation import binding_key
-    masked = clean(runtime)
-    all_code = masked + "\n" + clean(other)
-    if re.search(r"\bDialog(?:Control)?DestroyAll\s*\(", all_code):
-        return runtime, {}
     recipes = {}
     patches = []
     if "libNtve_gf_CreateDialogItemImage" not in runtime or "DialogControlDestroy" not in runtime:
@@ -40,42 +33,48 @@ def worker_images(runtime, other):
     vm = _vm() if len(runtime)>=4194304 else _worker_parser()[0]
     if len(runtime)>=4194304:
         vm.set_memory_limit(768*1024*1024)
-    text = _parser_input(runtime)
     parse = vm.get("umsWorkerImages")
-    sites = json.loads(parse(text))
+    text = _parser_input(runtime)
     prefix = ""
-    if not sites and "{" not in masked:
+    if "{" not in clean(runtime):
         prefix = "void Worker(){\n"
-        sites = json.loads(parse(prefix+text+"\n}"))
-    if not sites:
+    facts = json.loads(parse(prefix+text+("\n}" if prefix else "")))
+    if not facts or not facts["sites"]:
         return runtime, {}
+    outside = json.loads(parse(_parser_input(other)))
+    if not outside:
+        return runtime, {}
+    hidden = set(facts["hidden"]) | set(outside["hidden"])
+    if hidden.intersection({"Color", "StringToText", "DialogControlLastCreated",
+                            "DialogLastCreated", "DialogControlDestroy",
+                            "libNtve_gf_CreateDialogItemImage"}):
+        return runtime, {}
+    from collections import defaultdict
+    writes = defaultdict(list)
+    drops = defaultdict(list)
+    for name,value in facts["writes"]+outside["writes"]:
+        writes[name].append(value.removeprefix("UMSL47_"))
+    for name,start,end in facts["drops"]:
+        drops[name].append((start,end))
+    for name,_,_ in outside["drops"]:
+        drops[name].append((-1,-1))
+    def unique(name, getter, invalid):
+        return name not in hidden and [v for v in writes[name] if v!=invalid]==[getter+"()"]
     extra = [m.start()+i+1 for i,m in enumerate(re.finditer(r"[\U00010000-\U0010ffff]",text))]
     def offset(pos):
         pos -= len(prefix)
         return pos-bisect_left(extra,pos)
-    for start,end,bound,field,args in sites:
-        if not re.fullmatch(r"gv_\w+",field) or not re.fullmatch(r"gv_\w+",args[0]):
+    for start,end,bound,field,parent in facts["sites"]:
+        if not field.startswith("gv_") or not parent.startswith("gv_"):
+            continue
+        if not unique(field,"DialogControlLastCreated","c_invalidDialogControlId"):
+            continue
+        if not unique(parent,"DialogLastCreated","c_invalidDialogId") or drops[parent]:
+            continue
+        hits = drops[field]
+        if not hits or any(left<0 for left,_ in hits):
             continue
         start,end,bound = map(offset,(start,end,bound))
-        parent = args[0]
-        if not all(LITERAL.fullmatch(a) or re.fullmatch(
-                r'StringToText\(""\)|Color\([\d., ]+\)', a) for a in args[1:]):
-            continue
-        if not re.fullmatch(r'"[^"]+"', args[7]):
-            continue
-        destroy = rf"\b(?:UMSL47_)?DialogControlDestroy\(\s*{field}\s*\);"
-        hits = list(re.finditer(destroy, masked))
-        if not hits or len(hits) != len(re.findall(destroy, all_code)):
-            continue
-        if re.search(rf"\b(?:UMSL47_)?Dialog(?:Control)?Destroy\(\s*{parent}\s*\)", all_code):
-            continue
-        def writes(name, factory_name, invalid):
-            values = re.findall(rf"\b{name}\s*=(?!=)\s*([^;]+);", all_code)
-            return [re.sub(r"\s+", "", v).removeprefix("UMSL47_") for v in values if v.strip() != invalid] == [factory_name+"()"]
-        if not writes(field,"DialogControlLastCreated","c_invalidDialogControlId"):
-            continue
-        if not writes(parent,"DialogLastCreated","c_invalidDialogId"):
-            continue
         # The tracked constructor retires every old alias before returning
         # a recycled ID. Bind only here and after successful recreation.
         key = binding_key(field, "Control")
@@ -83,9 +82,10 @@ def worker_images(runtime, other):
         recipes[field] = (parent, create)
         patches.append((start, end, create))
         patches.append((bound, bound, f' UMSX_Key("{key}",0,{field});'))
-        for hit in hits:
+        for left,right in hits:
+            left,right = offset(left),offset(right)
             release = f'UMSX_Key("{key}",0,0); {field}=c_invalidDialogControlId;'
-            patches.append((hit.start(), hit.end(), "{ " + runtime[hit.start():hit.end()] + " " + release + " }"))
+            patches.append((left, right, "{ " + runtime[left:right] + " " + release + " }"))
     for a,b,replacement in sorted(patches, reverse=True):
         runtime = runtime[:a] + replacement + runtime[b:]
     return runtime, recipes

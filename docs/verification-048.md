@@ -145,3 +145,7 @@ QuickJS executed the emitted Galaxy snippets against mock getters, including a d
 Worker constructor and assignment pairs now come from adjacent statements in a Recovery block. The emitter binds the typed field key on creation, detaches it on worker retirement and rebinds after successful reconstruction. Tracked constructors already invalidate all previous aliases before returning a recycled number. Capture and preparation check the forward binding before any control getter. No engine IDs are added to the bank.
 
 QuickJS executed the production UMSX_Key and ForgetControl routines with mock data tables. Two aliases were retired before another image took the same ID under the same dialog. The old field could neither save, overwrite nor destroy it. Multiline creation with an astral comment, a conditional call, an intervening wait and dynamic arguments were checked. Existing literal image binding and initial layout regressions passed. The identity guarantee depends on constructor interception. Uninstrumented engine allocation remains outside this proof.
+
+## R390 — worker image writes and retirement
+
+Recovery now collects direct retirement statement ranges, assignment and declaration writes, shadowing and constructor operands. Compound writes and externally retired slots cannot enter the direct reconstruction path. The focused worker tests exercised comments, parenthesized arguments, local shadowing, compound changes and malformed Color calls. This is a source analysis and simulation check only.

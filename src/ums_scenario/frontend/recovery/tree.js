@@ -1203,10 +1203,54 @@ function umsWorkerImages(text) {
     const tag=n=>n && sdk_utils.getKindName(n.kind);
     const spell=n=>text.slice(n.pos,n.end).trim();
     const call=n=>tag(n)==="CallExpression" && tag(n.expression)==="Identifier" ? spell(n.expression) : "";
-    const sites=[], stack=[file];
+    const sites=[], writes=[], drops=[], hidden=[], stack=[file];
+    const unwrap=n=>{
+        while (tag(n)==="ParenthesizedExpression") n=n.expression;
+        return n;
+    };
+    const number=n=>tag(n)==="NumericLiteral" ||
+        (tag(n)==="PrefixUnaryExpression" && spell(n.operator)==="-" && tag(n.operand)==="NumericLiteral");
+    function literal(n) {
+        if (number(n) || ["TrueKeyword","FalseKeyword","StringLiteral"].includes(tag(n))) return true;
+        if (tag(n)==="Identifier") return spell(n).startsWith("c_");
+        if (call(n)==="Color") return n.arguments.length===3 && n.arguments.every(number);
+        return call(n)==="StringToText" && n.arguments.length===1 && spell(n.arguments[0])==='""';
+    }
+    function write(lhs,value) {
+        lhs=unwrap(lhs);
+        if (tag(lhs)!=="Identifier" || !spell(lhs).startsWith("gv_")) return;
+        value=unwrap(value);
+        let source="?";
+        if (tag(value)==="Identifier") source=spell(value);
+        if (call(value) && !value.arguments.length) source=call(value)+"()";
+        writes.push([spell(lhs),source]);
+    }
     while (stack.length) {
         const node=stack.pop();
         sdk_utils.forEachChild(node,c=>{stack.push(c);});
+        const kind=tag(node);
+        if (kind==="BinaryExpression" && node.operatorToken.kind>=sdk_types.SyntaxKind.EqualsToken &&
+                node.operatorToken.kind<=sdk_types.SyntaxKind.CaretEqualsToken)
+            write(node.left,tag(node.operatorToken)==="EqualsToken" ? node.right : null);
+        if ((kind==="PrefixUnaryExpression" || kind==="PostfixUnaryExpression") &&
+                ["++","--"].includes(spell(node.operator))) write(node.operand,null);
+        if (kind==="VariableDeclaration" || kind==="ParameterDeclaration") {
+            if (node.parent!==file || !spell(node.name).startsWith("gv_")) hidden.push(spell(node.name));
+            if (node.initializer) write(node.name,node.initializer);
+        }
+        if (kind==="FunctionDeclaration" && node.body) hidden.push(spell(node.name));
+        const fn=call(node);
+        if (["DialogDestroyAll","DialogControlDestroyAll","UMSX_DialogDestroyAll",
+             "UMSL47_DialogDestroyAll","UMSL47_DialogControlDestroyAll"].includes(fn)) return "null";
+        if (["DialogDestroy","DialogControlDestroy","UMSL47_DialogDestroy",
+             "UMSL47_DialogControlDestroy","UMSX_DialogDestroy","UMSX_DialogControlDestroy"].includes(fn)) {
+            const arg=unwrap(node.arguments[0]), stmt=node.parent;
+            if (tag(arg)==="Identifier") {
+                const direct=node.arguments.length===1 && tag(stmt)==="ExpressionStatement" &&
+                    stmt.expression===node && fn.endsWith("ControlDestroy");
+                drops.push([spell(arg),direct ? node.expression.pos : -1,stmt.end]);
+            }
+        }
         if (tag(node)!=="Block") continue;
         const list=node.statements;
         for (let i=1;i<list.length;i++) {
@@ -1218,8 +1262,11 @@ function umsWorkerImages(text) {
                 || tag(assign.operatorToken)!=="EqualsToken" || tag(assign.left)!=="Identifier"
                 || !["DialogControlLastCreated","UMSL47_DialogControlLastCreated"].includes(call(assign.right))
                 || assign.right.arguments.length!==0) continue;
-            sites.push([ctor.expression.pos,ctor.end,stmt.end,spell(assign.left),ctor.arguments.map(spell)]);
+            const [parent,...args]=ctor.arguments;
+            if (tag(parent)!=="Identifier" || !args.every(literal) ||
+                    tag(args[6])!=="StringLiteral" || spell(args[6]).length<=2) continue;
+            sites.push([ctor.expression.pos,ctor.end,stmt.end,spell(assign.left),spell(parent)]);
         }
     }
-    return JSON.stringify(sites);
+    return JSON.stringify({sites,writes,drops,hidden});
 }
