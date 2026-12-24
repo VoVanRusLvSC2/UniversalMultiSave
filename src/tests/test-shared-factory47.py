@@ -228,3 +228,51 @@ assert not vm.eval("UMS_AutoCheckFields(false,true)") and vm.eval("!creates.leng
 assert not index(anon.replace("gv_side=DialogControlLastCreated();", "gv_side=Dynamic();"))["sharedFactories"]
 assert not index(anon.replace("gv_side=DialogControlLastCreated();", ""))["sharedFactories"]
 print("PASS anonymous window absent, later created, mixed child ownership and one reconstruction x100")
+
+named = "int gv_window;\ntext gv_message;\n"+anon.replace(
+    "DialogSetFullscreen(", "gv_window=DialogLastCreated(); DialogSetFullscreen(")
+named = named.replace("DialogControlCreate(DialogLastCreated(),c_triggerControlTypeButton);\n    gv_side",
+                      decor.replace('StringExternal("Static")','gv_message')+"\n    gv_side")
+code,report=generate(named,(),(),expanded=True)
+assert "SharedCaption" in report and "gv_message" not in code.split("bool UMSF47_Caption")[0].split("int UMSF47_Shared")[-1], report
+assert packed(code)==3
+
+for change in ("Prop16", "UMSX_BankKeyExists", "return found;", "StringToText(\"\")"):
+    try:
+        packed(code.replace(change,"Bad"))
+    except ValueError:
+        continue
+    raise AssertionError(change)
+caption_key=binding_key("gv_side","Control")
+vm=execute(code,extra+"""
+    let gv_message="future",gv_window=11,libA55E0401_gv_ums_src=0,libA55E0401_gv_ums_sec=0;
+    const c_maxPlayers=5,IntToString=String;
+    function UMS_SaveText(key,value){bank["NameT"+key]=value;}
+    function UMSX_BankKeyExists(b,s,key){return key in bank;}
+    function StringToText(value){return value;}
+    function ColorWithAlpha(){return 0;}
+    function UMSX_libNtve_gf_CreateDialogItemLabel(owner,w,h,a,x,y,text){
+        if(text!=="")throw Error("re-evaluated label");
+        return UMSX_DialogControlCreate(owner,0);
+    }
+    let labels={};
+    function UMSX_Control(key,id,save){
+        if(key!=='"""+caption_key+"""')return;
+        for(let i=1;i<=2;i++){
+            let r=key+'u'+i;
+            if(save){
+                bank[r+'Type']=3;bank[r+'Prop']=16;
+                UMS_SaveText(r+'Prop16',i===1?'':'before');
+            }else labels[i]=bank['NameT'+r+'Prop16'];
+        }
+    }
+""","gv_side=13;parents[12]=parents[13]=11;","gv_side=gv_window=-1;")
+vm.eval("for(let i=0;i<100;i++)UMS_AutoPrepareFields();")
+assert vm.eval("gv_window===30 && gv_side===32 && creates.length===3 && !errors.length")
+assert vm.eval("labels[1]==='' && labels[2]==='before'")
+vm.eval(f"delete bank['NameT{caption_key}u1Prop16'];")
+assert not vm.eval("UMS_AutoCheckFields(false,true)")
+vm.eval(f"bank['NameT{caption_key}u1Prop16']='';bank['{caption_key}u2Prop']=0;")
+assert not vm.eval("UMS_AutoCheckFields(false,true)")
+assert not index(named.replace(",gv_message,",",ReadMessage(),"))["sharedFactories"]
+print("PASS named window with shared and scalar controls, journal captions by seat, missing text and missing bit")

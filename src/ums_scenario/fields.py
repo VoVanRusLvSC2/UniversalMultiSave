@@ -659,7 +659,7 @@ def generate(
                                 | set(aliases) | set(frames) | set(rebuild), report) if expanded else {}
     shared_recipes = shared_ui.factories(source, shared, rows, report,
                        set(scripts.include_names) | set(scalar) | set(isolated) | set(aliases) | set(rebuild)
-                       | set(grids) | set(observed) | set(frames))
+                       | set(grids) | set(observed) | set(frames) | set(private) | set(staged_images) | set(image_recipes))
     if shared:
         signature = (signature, "shared-ui47", sorted(shared.items()), list(shared_recipes.items()))
         checks.extend(shared_ui.transfer(path, t, loops, "Check", False, shared_recipes)
@@ -747,7 +747,7 @@ def generate(
                     if pair[0] in eligible and pair[0] in builders and name not in frames
                     and name not in image_recipes}
         controls_to_bind = {path for path, kind, loops in rows if kind=="Control" and not loops}
-        children = {name: pair for name, pair in children.items() if name in controls_to_bind}
+        children = {name: pair for name, pair in children.items() if name in controls_to_bind and name not in shared}
         for name, (parent, body) in scalar.items():
             ident = binding_key(name, "Control" if parent else "Dialog")
             lines.append(f"void UMSX_Scalar{ident}() {{\n{body}\n}}")
@@ -776,6 +776,9 @@ def generate(
             if len(parts) != 4 or parts[0] != "Partial":
                 continue
             _, kind, path, reason = parts
+            if path in shared_recipes:
+                report[i] = f"Partial\t{kind}\t{path}\tShared constructor and seat state. Unobserved template properties excluded."
+                continue
             if kind == "Control" and path in children and reason == "Existing control":
                 if path in staged:
                     kind_name=staged[path][0].removeprefix("staged_")

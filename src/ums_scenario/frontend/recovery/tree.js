@@ -194,7 +194,7 @@ function umsIndex(file,text,full,host) {
            /^(Dialog(Control)?(Set|Is|Get)|DialogControlSelectItem$|libNtve_gf_(Set|Get|Show|Enable)DialogItem)/.test(spell(use.expression))) return;
         unsafeUI.add(id);
     }
-    const singleUI=new Map(), unsafeSingle=new Set(), globalInts=new Set();
+    const singleUI=new Map(), unsafeSingle=new Set(), globalInts=new Set(), captionGlobals=new Set();
     function singleAssignment(n,id) {
         const use=n.parent, kind=kindOf(use);
         if(kind==="VariableDeclaration" && use.parent===file && use.name===n && !use.initializer && spell(use.type)==="int") {
@@ -229,6 +229,8 @@ function umsIndex(file,text,full,host) {
         if (groupLoops && n.name && kindOf(n.name)==="Identifier" &&
             ["VariableDeclaration","ParameterDeclaration","FunctionDeclaration"].includes(kind) &&
             (kind!=="FunctionDeclaration" || n.body)) shadowedUI.add(spell(n.name));
+        if (groupLoops && kind==="VariableDeclaration" && n.parent===file &&
+            spell(n.type)==="text") captionGlobals.add(spell(n.name));
         if (hasIdentities && n.name && kindOf(n.name)==="Identifier") {
             const key=spell(n.name);
             if (kind==="VariableDeclaration" && n.parent===file &&
@@ -507,7 +509,7 @@ function umsIndex(file,text,full,host) {
         sharedFactories:["PlayerGroupAll","PlayerGroupNextPlayer","DialogLastCreated","DialogControlLastCreated"]
             .some(name=>shadowedUI.has(name)) ? [] : umsSharedFactories(sharedLoops,unsafeUI,shadowedUI,kindOf,spell,
                 new Map([...singleUI].filter(([id])=>globalInts.has(id) && !unsafeSingle.has(id))
-                    .map(([id,node])=>[node,id]))),
+                    .map(([id,node])=>[node,id])),captionGlobals),
         sharedUI:[...sharedUI].filter(([id])=>!unsafeUI.has(id)),
         stockRecipes: stockHooks.map(id=>[id,hooked.get(id)])};
     if (!errors.length) {

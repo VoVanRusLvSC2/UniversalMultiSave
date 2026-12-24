@@ -200,9 +200,15 @@ def verify_shared_ui(stream, ends, rows):
     """Check each shared handle against all four emitted functions in the packed script."""
     claims = {}
     special = {}
+    captions = set()
     factories = {}
     labels = {}
     for line in rows:
+        if line.startswith("SharedCaption\t"):
+            _, _, field, _ = line.split("\t")
+            if field in captions:
+                raise ValueError(f"Duplicate shared caption {field}")
+            captions.add(field)
         if line.startswith("SharedLabels\t"):
             _, _, field, count = line.split("\t")
             if field in labels or int(count)<1:
@@ -221,11 +227,16 @@ def verify_shared_ui(stream, ends, rows):
         if field in factories:
             if kind=="Dialog" and field.startswith("umsHost47") and line.endswith("\tDerived parent"):
                 special[field] = "host"
-            if kind=="Control" and line.endswith("\tSingle sibling") and factories[field][1].startswith("umsHost47"):
+            if kind=="Dialog" and line.endswith("\tNamed parent") and field.startswith("gv_"):
+                special[field] = "named"
+            if kind=="Control" and line.endswith("\tSingle sibling") and (factories[field][1].startswith("umsHost47")
+                    or special.get(factories[field][1])=="named"):
                 special[field] = "child"
-        if key in claims or kind not in ("Dialog", "Control") or (not field.endswith("[i0]") and special.get(field)!="child"):
+        if key in claims or kind not in ("Dialog", "Control") or (not field.endswith("[i0]") and special.get(field) not in ("child","named")):
             raise ValueError(f"Bad shared UI claim {field}")
         claims[key] = (kind, field)
+    if any(field not in factories or special.get(field)!="child" for field in captions):
+        raise ValueError("Shared caption without scalar factory")
     if labels.keys() - factories.keys():
         raise ValueError("Shared label without factory")
     if any((kind, field) not in claims.values() for field, (kind, _, _) in factories.items()):
@@ -236,7 +247,7 @@ def verify_shared_ui(stream, ends, rows):
     definitions = {}
     prepared = set()
     for i, word in enumerate(words):
-        if (word.startswith(("UMSF47_Shared","UMSF47_Labels","UMSF47_Probe")) and words[i+1:i+2]==["("]
+        if (word.startswith(("UMSF47_Shared","UMSF47_Labels","UMSF47_Probe","UMSF47_Caption")) and words[i+1:i+2]==["("]
                 and words[i-1] in ("int","bool")):
             brace = ends[i+1]+1
             if word in definitions or words[brace]!="{":
@@ -296,9 +307,18 @@ def verify_shared_ui(stream, ends, rows):
                     source = definitions.get(factory, "")
                     if "id="+creator+"(" not in source or "if(id<=0){return0;}" not in source:
                         raise ValueError(f"Missing guarded shared constructor {field}")
+                    if field in captions and fn=="UMS_AutoCheckFields":
+                        helper = "UMSF47_Caption"+key.strip('"')
+                        proof = definitions.get(helper, "")
+                        expected.append("mask>0&&!"+helper+"()")
+                        if ('StringToText("")' not in source or 'UMSX_BankKeyExists(' not in proof
+                                or '"NameT"+record+"Prop16"' not in proof or 'UMS_LoadInt(record+"Prop")&16' not in proof
+                                or key[:-1]+'u"+IntToString(seat)' not in proof or "returnfound;" not in proof):
+                            raise ValueError(f"Missing shared caption journal proof {field}")
                     if kind=="Control":
-                        parent_field = parent+"[i0]"
-                        if (parent_field not in factories or "owner="+parent+"[slot]" not in source
+                        named = special.get(parent)=="named"
+                        parent_field = parent if named else parent+"[i0]"
+                        if (parent_field not in factories or "owner="+parent+(";" if named else "[slot]") not in source
                                 or source.count("DialogControlGetDialog(id)!=owner")!=2):
                             raise ValueError(f"Missing shared parent proof {field}")
                         if fn=="UMS_AutoCheckFields":

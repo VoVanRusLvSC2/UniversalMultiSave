@@ -1,0 +1,15 @@
+bool UMSF47_Caption@key() {
+    int seat=1;
+    bool found=false;
+    string record;
+    while (seat<c_maxPlayers) {
+        record="@keyu"+IntToString(seat);
+        if (UMS_LoadInt(record+"Type")>0) {
+            if ((UMS_LoadInt(record+"Prop")&16)==0) { return false; }
+            if (!UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"NameT"+record+"Prop16")) { return false; }
+            found=true;
+        }
+        seat+=1;
+    }
+    return found;
+}

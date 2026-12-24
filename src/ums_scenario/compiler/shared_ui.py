@@ -42,9 +42,12 @@ def project(source, shared, rows, report, recipes, excluded):
             yield name, info
             continue
         members = [(n, v) for n, v in entries if v["parent"] == name]
-        host = "umsHost47" + binding_key(name[1:]+"[i0]", "Control")
-        path = host+"[i0]"
-        if host in source or host in excluded or not members:
+        named = info.get("field")
+        host = named or "umsHost47" + binding_key(name[1:]+"[i0]", "Control")
+        path = host if named else host+"[i0]"
+        if host in excluded or not members or (not named and host in source):
+            continue
+        if named and (host not in fields or fields[host][0] != "Dialog" or fields[host][1]):
             continue
         probes, flags, children = [], [], []
         for n, v in members:
@@ -61,12 +64,15 @@ def project(source, shared, rows, report, recipes, excluded):
             children.append((n, dict(v, parent=host)))
         else:
             shared[path] = "Dialog"
-            rows.append((path, "Dialog", [("i0", 1)]))
-            report.append(f"SharedUI\tDialog\t{path}\tDerived parent")
-            recipes.hosts[path] = (galaxy("SharedUIProbe").replace("@host", host)
-                                    .replace("@children", "".join(probes).rstrip())
-                                    .replace("@key", binding_key(path, "Dialog")),
-                                    " || ((mask>0)!=(" + " || ".join(flags) + "))")
+            if named:
+                report.append(f"SharedUI\tDialog\t{path}\tNamed parent")
+            else:
+                rows.append((path, "Dialog", [("i0", 1)]))
+                report.append(f"SharedUI\tDialog\t{path}\tDerived parent")
+                recipes.hosts[path] = (galaxy("SharedUIProbe").replace("@host", host)
+                                        .replace("@children", "".join(probes).rstrip())
+                                        .replace("@key", binding_key(path, "Dialog")),
+                                        " || ((mask>0)!=(" + " || ".join(flags) + "))")
             yield host, info
             for n, v in children:
                 if v.get("single"):
@@ -82,19 +88,21 @@ def factories(source, shared, rows, report, excluded=()):
     recipes = Families()
     for name, info in project(source, shared, rows, report, recipes, excluded):
         path = name if info.get("single") else name + "[i0]"
-        if path in recipes.hosts:
+        if path in recipes.hosts or info.get("single"):
             dimensions[path] = 1
         parent = info["parent"]
-        if path not in shared or (parent and parent + "[i0]" not in recipes):
+        parent_path = parent if parent in recipes else parent+"[i0]"
+        if path not in shared or (parent and parent_path not in recipes):
             continue
         key = binding_key(path, shared[path])
         ctor = info["create"]
         args = list(info["arguments"])
         scan = verify = dependency = ""
         if parent:
-            parent_path = parent + "[i0]"
             parent_key = binding_key(parent_path, "Dialog")
             scan = galaxy("SharedUIParent").replace("@count", str(dimensions[parent_path])).replace("@handle", parent)
+            if parent_path == parent:
+                scan = scan.replace(parent+"[slot]", parent)
             verify = galaxy("SharedUIVerify")
             dependency = f' || (mask>0 && UMS_LoadInt("{parent_key}Slots47")<=1)'
             ctor = "UMSX_" + ctor
@@ -106,6 +114,10 @@ def factories(source, shared, rows, report, excluded=()):
         body = (galaxy("SharedUIFactory").replace("@key", key).replace("@parent", scan.rstrip())
                 .replace("@verify", verify.rstrip()).replace("@setters", "\n".join(setters))
                 .replace("@create", f"{ctor}({','.join(args)})"))
+        if info.get("caption"):
+            body += galaxy("SharedUICaption").replace("@key", key)
+            dependency += f" || (mask>0 && !UMSF47_Caption{key}())"
+            report.append(f"SharedCaption\tControl\t{path}\tPer-seat journal")
         before = info.get("before", [])
         if before:
             labels = "".join(galaxy("SharedUILabel").replace("@args", ",".join(args)) for args in before)
