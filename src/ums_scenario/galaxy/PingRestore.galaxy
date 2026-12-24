@@ -1,0 +1,24 @@
+    if (UMS_LoadBool("@keyLive")) {
+        umsrTarget=UMS_LoadUnit("@key");
+        if (umsrTarget==null && UMS_LoadBool("@keyAttached")) {
+            DataTableSetString(true,"UMS.VerifyError","Marker target missing @key");
+            return;
+        }
+        // A position write alone does not establish that a previous unit
+        // binding was cleared. Replace the attached marker with a free one.
+        umsrPrevious=@field;
+        if (@field<=0 || (umsrTarget==null && PingGetUnit(@field)!=null)) {
+            @field=@create
+            if (@field<=0) {
+                @field=umsrPrevious;
+                DataTableSetString(true,"UMS.VerifyError","Marker creation failed @key");
+                return;
+            }
+            if (umsrPrevious>0 && umsrPrevious!=@field) { PingDestroy(umsrPrevious); }
+        }
+        UMS_PingState("@key",@field,false);
+        if (PingGetUnit(@field)!=umsrTarget || PingIsVisible(@field)!=UMS_LoadBool("@key")) {
+            DataTableSetString(true,"UMS.VerifyError","Marker attachment or visibility mismatch @key");
+            return;
+        }
+    } else if (@field>0) { PingDestroy(@field); @field=0; }

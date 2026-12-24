@@ -131,3 +131,38 @@ def region_diagnostics(path, source, tree, ids, names):
         call = (name+"("+literal+")").replace("\t"," ").replace("\n"," ").replace("\r"," ")
         rows.append(f"RegionLookupUnproven\t{path}:{line}\t{function}\t{call} has {detail} in Regions. Original call retained.\n")
     return "".join(rows)
+
+
+def startup_event_diagnostics(path, source, tree):
+    """Report event arguments captured before an event context is proven."""
+    import json
+    from ..frontend.recovery_ast import _parser_input, _worker_parser
+
+    if tree["errors"] or "InitMap" not in source:
+        return ""
+    local = {fn[2] for fn in tree["functions"]}
+    listeners = {}
+    getters = []
+    for start, end, owner, name, arity in tree["calls"]:
+        if name in local or not isinstance(owner, int) or not 0 <= owner < len(tree["functions"]):
+            continue
+        if name.startswith("TriggerAddEvent"):
+            listeners.setdefault(owner, []).append((start, end, name))
+        elif arity == 0 and name in {"EventUnit", "EventPlayer", "EventDialogControl", "EventTimer"}:
+            getters.append((start, end, owner, name))
+    candidates = [(start, owner, registration, name)
+                  for start, end, owner, name in getters
+                  for left, right, registration in listeners.get(owner, ())
+                  if left < start and end < right]
+    if not candidates:
+        return ""
+    vm, _ = _worker_parser()
+    startup = set(json.loads(vm.get("umsStartupChain")(_parser_input(source), "InitMap")))
+    rows = []
+    for start, owner, registration, name in sorted(candidates):
+        function = tree["functions"][owner][2]
+        if function in startup:
+            line = source.count("\n", 0, start) + 1
+            rows.append(f"StartupEventContext\t{path}\tline {line}\t{function} calls {registration} "
+                        f"with {name}() during InitMap. Event context unproven. Original registration preserved.\n")
+    return "".join(rows)

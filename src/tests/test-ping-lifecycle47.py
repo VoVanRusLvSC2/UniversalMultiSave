@@ -17,13 +17,19 @@ ctx=quickjs.Context()
 ctx.eval("""
 let gv_marker=0,live=true,serial=100,fail=false,updates=[],removed=[],reason="";
 function PingLastCreated(){return 99;}
-function UMS_LoadBool(){return live;}
+let attached=false,target=null,current=null,visible=true,ignore=false;
+function UMS_LoadBool(k){return k.endsWith("Attached")?attached:k.endsWith("Live")?live:true;}
+function UMS_LoadUnit(){return target;}
+function PingGetUnit(id){if(id<=0)throw Error("invalid ping");return current;}
+function PingIsVisible(){return visible;}
 function UMS_LoadPoint(){return 11;}
 function UMS_LoadColor(){return 22;}
 function PlayerGroupAll(){return 33;}
 function PingCreate(group,model,point,color,time){
     if(group!==33 || model!=="Beacon" || point!==11 || color!==22 || time!==524287)throw Error("bad arguments");
-    return fail ? 0 : ++serial;
+    if(fail)return 0;
+    current=null;
+    return ++serial;
 }
 function DataTableSetString(global,key,value){
     if(!global || key!=="UMS.VerifyError")throw Error("wrong channel");
@@ -31,10 +37,11 @@ function DataTableSetString(global,key,value){
 }
 function UMS_PingState(key,id,save){
     if(id!==serial || save)throw Error("foreign marker");
+    if(!ignore){current=target;visible=true;}
     updates.push(id);
 }
 function PingDestroy(id){removed.push(id);}
-"""+code.replace("void ","function "))
+"""+code.replace("void ","function ").replace("    int umsrPrevious;", "    let umsrPrevious;").replace("    unit umsrTarget;", "    let umsrTarget;"))
 ctx.eval("""
 for(let i=0;i<100;i++){
     live=true;
@@ -55,6 +62,32 @@ for(let i=0;i<100;i++){
 }
 """)
 print("PASS direct marker handle x100, failed creation never adopts a previous marker, repeated restore and removal")
+
+
+ctx.eval("""
+live=true;
+UMSR_LoadPings();
+const old=gv_marker;
+current=42; target=null; fail=true;
+UMSR_LoadPings();
+if(gv_marker!==old || removed.includes(old) || !reason.includes("creation failed"))throw Error("lost previous");
+fail=false; reason="";
+UMSR_LoadPings();
+if(gv_marker===old || !removed.includes(old) || current!==null || reason)throw Error("future attachment");
+attached=true;
+UMSR_LoadPings();
+if(!reason.includes("target missing"))throw Error("silent missing target");
+reason="";target=31;
+UMSR_LoadPings();
+if(current!==31 || reason)throw Error("target remap");
+ignore=true;visible=false;
+UMSR_LoadPings();
+if(!reason.includes("mismatch"))throw Error("rejected visibility");
+visible=true;current=12;reason="";
+UMSR_LoadPings();
+if(!reason.includes("mismatch"))throw Error("rejected attachment");
+""")
+print("PASS marker rebind, future attachment reset, missing target and failed readback")
 
 
 for mode,model in [("true","PingObjective"),("false","PingBonus")]:
@@ -99,3 +132,29 @@ for bad in [mixed.replace('Tint(),0.0','Tint(),2.0'),mixed.replace('"Beacon"','D
             mixed.replace('gv_middle=','Yield();gv_middle='),mixed+"void Alias(){gv_middle=Other();}"]:
     assert "gv_middle" not in build(bad)[1]
 print("PASS AST preserves mixed objective order without rerunning original expressions")
+
+
+from pathlib import Path
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"tools"))
+from check_compiled import verify_marker_state
+from ums_scenario.parser.lexer import tokens,pairs
+
+
+def verify_marker(script):
+    stream=list(tokens(script))
+    verify_marker_state(stream,pairs(stream),["PersistentMarker\tPing\t"+slot for slot in slots])
+
+
+verify_marker(snippet)
+for broken in [snippet.replace("gv_first=PingCreate(","gv_first=PingLastCreated();PingCreate("),
+               snippet.replace("PingIsVisible(gv_middle)","PingIsVisible(gv_last)"),
+               snippet.replace("gv_last=umsrPrevious;","/* gv_last=umsrPrevious; */"),
+               snippet.replace("PingGetUnit(gv_first)!=null","false"),
+               snippet.replace("UMSR_SavePings","Other")]:
+    try:
+        verify_marker(broken)
+    except ValueError:
+        continue
+    raise AssertionError("packed marker corruption missed")
+print("PASS packed marker verification catches stale ID, missing capture, wrong readback and absent rollback")

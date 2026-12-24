@@ -275,6 +275,53 @@ def verify_startup_bindings(stream, ends, rows):
         raise ValueError(f"Missing startup binding verification {next(iter(missing))}")
 
 
+def verify_marker_state(stream, ends, rows):
+    """Match both generated lifecycle functions to the same stable marker IDs."""
+    import hashlib
+    fields=[r.split("\t")[2] for r in rows if r.startswith("PersistentMarker\tPing\t")]
+    if not fields:
+        return
+    if len(set(fields))!=len(fields):
+        raise ValueError("Duplicate persistent marker")
+    phases={"UMSR_SavePings":"true","UMSR_LoadPings":"false"}
+    seen=Counter()
+    for i,t in enumerate(stream[:-4]):
+        if t.text not in phases or not i or stream[i-1].text!="void" or stream[i+3].text!="{":
+            continue
+        mode=phases[t.text]
+        seen[mode]+=1
+        body=stream[i+4:ends[i+3]]
+        if any(tok.text=="PingLastCreated" for tok in body):
+            raise ValueError("Unverified last-created marker in "+t.text)
+        # Compare lexical tokens to avoid matching comments or quoted code.
+        actual=tuple(tok.text for tok in body)
+        pos=0
+        for field in fields:
+            key="Marker"+hashlib.sha256(field.encode()).hexdigest()[:16]
+            if mode=="true":
+                steps=[f'UMS_SaveBool("{key}Live",{field}>0)',
+                       f'UMS_SaveBool("{key}Attached",PingGetUnit({field})!=null)']
+            else:
+                steps=[f'UMS_LoadBool("{key}Live")',f'UMS_LoadUnit("{key}")',
+                       f'UMS_LoadBool("{key}Attached")',f'umsrPrevious={field};',
+                       f'{field}=PingCreate(',f'{field}=umsrPrevious;']
+            steps.append(f'UMS_PingState("{key}",{field},{mode})')
+            if mode=="false":
+                steps.extend([f'PingGetUnit({field})!=umsrTarget',f'PingIsVisible({field})!=UMS_LoadBool("{key}")',
+                              f'PingDestroy({field});{field}=0;'])
+            for step in steps:
+                prefix=tuple(tok.text for tok in tokens(step))
+                while pos<len(actual) and actual[pos:pos+len(prefix)]!=prefix:
+                    pos+=1
+                if pos==len(actual):
+                    raise ValueError(f"Incomplete {t.text} for {field} at {step}")
+                pos+=len(prefix)
+        if actual.count("UMS_PingState")!=len(fields):
+            raise ValueError("Unexpected marker state count in "+t.text)
+    if seen!=Counter({"true":1,"false":1}):
+        raise ValueError("Incomplete persistent marker functions")
+
+
 def verify_startup_ui(stream, ends, rows):
     """Match the actual registered IDs and restore factories to the claimed fields."""
     claims = {}
@@ -393,6 +440,7 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
     verify_doodad_actions(stream,ends,startup)
     verify_child_state(stream,ends,startup)
     verify_startup_ui(stream,ends,startup)
+    verify_marker_state(stream,ends,startup)
     if scalars:
         verify_scalar_widgets(stream, ends, scalars)
     click_count = verify_click_index(stream, ends)

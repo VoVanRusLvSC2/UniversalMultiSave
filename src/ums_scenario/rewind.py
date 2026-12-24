@@ -243,24 +243,16 @@ def objective_pings(source, lifecycle):
     save = []
     load = []
     keys = []
+    from .templates import galaxy
+    template = galaxy("PingRestore")
     for field, call in markers.items():
         if not call:
             continue
         key = "Marker" + hashlib.sha256(field.encode()).hexdigest()[:16]
         # Never borrow LastCreated when native creation fails.
         save.append(f'    UMS_SaveBool("{key}Live",{field}>0);')
-        save.append(f'    if ({field}>0) {{ UMS_PingState("{key}",{field},true); }}')
-        load.extend(
-            [
-                f'    if (UMS_LoadBool("{key}Live")) {{',
-                f"        if ({field}<=0) {{",
-                f"            {field}={call}",
-                "        }",
-                f'        if ({field}>0) {{ UMS_PingState("{key}",{field},false); }}',
-                f'        else {{ DataTableSetString(true,"UMS.VerifyError","Marker creation failed {key}"); }}',
-                f"    }} else if ({field}>0) {{ PingDestroy({field}); {field}=0; }}",
-            ]
-        )
+        save.append(f'    if ({field}>0) {{ UMS_SaveBool("{key}Attached",PingGetUnit({field})!=null); UMS_PingState("{key}",{field},true); }}')
+        load.append(template.replace("@field", field).replace("@key", key).replace("@create", call).rstrip())
         keys.append(field)
     if not keys:
         return "", []
@@ -274,6 +266,8 @@ def objective_pings(source, lifecycle):
             "}",
             "// Remove future markers and restore missing objective pointers.",
             "void UMSR_LoadPings() {",
+            "    int umsrPrevious;",
+            "    unit umsrTarget;",
             *load,
             "}",
             "",

@@ -1072,3 +1072,25 @@ LastCreated, a placed-unit position, or a campaign callback. Simulated
 100 failure and retry cycles. R226 produced 536 offline PASS lines.
 No new gameplay evidence. Marker families remain Partial pending checks
 of attachment changes, model mutations and engine behavior.
+
+### R227–228 marker links and startup event diagnostics
+
+Marker capture now records whether a target existed. During restore, a
+future unit attachment on a saved free marker requires a new marker. A
+failed allocation keeps the previous ID and raises a verification error.
+Read back target and visibility. Missing targets with the presence flag
+also fail verification. Earlier banks lacking the flag cannot distinguish
+a missing target from an originally free marker.
+
+The R227 suite produced 538 PASS lines. The packed checker verified the
+capture, replacement, state, readback and removal branches for Station,
+KSP and Boss. Mutations to the saved owner, registration, rollback and
+readback were exercised offline. No new in-game result.
+
+The R228 Recovery diagnostic checks native event getters nested in
+registration calls in a proven single-entry InitMap chain. All 12 original
+map scripts parsed. Only Station matched, at MapScript.galaxy line 3787.
+EventUnit() supplies the unit for TriggerAddEventUnitRegion before a
+unit event context is proven. Preserve the author's registration and
+flag its origin, leaving the trigger Partial. Station rebuilt with
+the diagnostic and passed the packed checks.

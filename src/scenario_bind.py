@@ -711,10 +711,11 @@ def expand(
     if expanded:
         observed_source=code+"\n"+"\n".join(locals_.values())
         from ums_scenario.frontend.recovery_ast import index as syntax_index
-        from ums_scenario.compiler.regions import region_diagnostics
+        from ums_scenario.compiler.regions import region_diagnostics, startup_event_diagnostics
         for path, text in audit_sources.items():
             tree = syntax_index(text)
             library_report += region_diagnostics(path,text,tree,scripts.region_ids,scripts.region_names)
+            library_report += startup_event_diagnostics(path,text,tree)
             for site in tree["triggers"]:
                 if site["name"] == "TriggerCreate" and site["callback"] is None:
                     library_report += f"DynamicCallback\t{path}\tline {site['line']}\tRuntime target unknown\n"
