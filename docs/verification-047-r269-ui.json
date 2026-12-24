@@ -1,0 +1,136 @@
+{
+  "maps": {
+    "Boss_UMS": {
+      "observed": {
+        "DialogControlAddItem": 13,
+        "DialogControlCreate": 7,
+        "DialogControlFadeTransparency": 43,
+        "DialogControlSetEnabled": 7,
+        "DialogControlSetVisible": 153,
+        "libNtve_gf_CreateDialogItemImage": 30,
+        "libNtve_gf_SetDialogItemImage": 113
+      },
+      "raw": {}
+    },
+    "Escape_UMS": {
+      "observed": {
+        "DialogControlSetVisible": 1
+      },
+      "raw": {}
+    },
+    "Fallen_UMS": {
+      "observed": {
+        "DialogControlCreate": 1,
+        "DialogControlFadeTransparency": 6,
+        "DialogControlSetVisible": 7,
+        "libNtve_gf_CreateDialogItemImage": 17,
+        "libNtve_gf_SetDialogItemImage": 10
+      },
+      "raw": {}
+    },
+    "Fortress_UMS": {
+      "observed": {},
+      "raw": {}
+    },
+    "KSP_UMS": {
+      "filmOverlay": {
+        "DialogControlCreate": 1
+      },
+      "observed": {
+        "DialogControlCreate": 3,
+        "DialogControlCreateInPanel": 3,
+        "DialogControlFadeTransparency": 84,
+        "DialogControlSetPropertyAsString": 1,
+        "DialogControlSetVisible": 14,
+        "libNtve_gf_CreateDialogItemImage": 5,
+        "libNtve_gf_SetDialogItemImage": 31
+      },
+      "raw": {}
+    },
+    "Mercs_UMS": {
+      "observed": {
+        "DialogControlAddItem": 1,
+        "DialogControlCreate": 10,
+        "DialogControlFadeTransparency": 7,
+        "DialogControlSetEnabled": 20,
+        "DialogControlSetVisible": 59,
+        "libNtve_gf_CreateDialogItemImage": 85,
+        "libNtve_gf_SetDialogItemImage": 23
+      },
+      "raw": {}
+    },
+    "Party_UMS": {
+      "observed": {
+        "DialogControlAddItem": 6,
+        "DialogControlCreate": 5,
+        "DialogControlFadeTransparency": 387,
+        "DialogControlSetEnabled": 25,
+        "DialogControlSetVisible": 14,
+        "libNtve_gf_CreateDialogItemImage": 211,
+        "libNtve_gf_SetDialogItemImage": 8
+      },
+      "raw": {}
+    },
+    "Roleplay_UMS": {
+      "observed": {
+        "DialogControlAddItem": 10,
+        "DialogControlCreate": 380,
+        "DialogControlFadeTransparency": 663,
+        "DialogControlRemoveItem": 5,
+        "DialogControlSetEnabled": 82,
+        "DialogControlSetVisible": 18,
+        "libNtve_gf_SetDialogItemImage": 529
+      },
+      "raw": {}
+    },
+    "Station_UMS": {
+      "observed": {
+        "DialogControlSetEnabled": 14
+      },
+      "raw": {}
+    },
+    "Unitazo_UMS": {
+      "observed": {
+        "DialogControlAddItem": 31,
+        "DialogControlCreate": 54,
+        "DialogControlFadeTransparency": 89,
+        "DialogControlSetEnabled": 449,
+        "DialogControlSetVisible": 233,
+        "libNtve_gf_CreateDialogItemImage": 90,
+        "libNtve_gf_SetDialogItemImage": 45
+      },
+      "raw": {}
+    },
+    "World_UMS": {
+      "observed": {
+        "DialogControlAddItem": 2,
+        "DialogControlCreate": 4
+      },
+      "raw": {}
+    },
+    "Zealot_UMS": {
+      "observed": {
+        "DialogControlCreate": 3,
+        "DialogControlFadeTransparency": 18,
+        "DialogControlSetEnabled": 48,
+        "DialogControlSetVisible": 31,
+        "libNtve_gf_CreateDialogItemImage": 7,
+        "libNtve_gf_SetDialogItemImage": 21
+      },
+      "raw": {}
+    }
+  },
+  "scope": "R266 packed MapScript call sites inspected with R269 checker. Excludes UMS adapters and the engine library. No game execution.",
+  "totals": {
+    "DialogControlAddItem": 63,
+    "DialogControlCreate": 467,
+    "DialogControlCreateInPanel": 3,
+    "DialogControlFadeTransparency": 1297,
+    "DialogControlRemoveItem": 5,
+    "DialogControlSetEnabled": 645,
+    "DialogControlSetPropertyAsString": 1,
+    "DialogControlSetVisible": 530,
+    "libNtve_gf_CreateDialogItemImage": 445,
+    "libNtve_gf_SetDialogItemImage": 780
+  }
+}

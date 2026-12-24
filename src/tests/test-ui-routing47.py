@@ -53,3 +53,20 @@ assert sites(code+body)["raw"]=={fn:2}
 assert sites(code+target)=={"observed":{fn:2},"raw":{}}
 assert sites("void Helper(){"+result+"}")["observed"]=={"DialogControlAddItem":1,"DialogControlFadeTransparency":1}
 print("PASS packed journal inspection separates map actions from internal native calls")
+
+image_calls="""void Create(){
+    UMSX_DialogControlCreate(panel,c_triggerControlTypeImage);
+    UMSX_DialogControlCreateInPanel(parent,c_triggerControlTypeImage);
+    UMSX_libNtve_gf_SetDialogItemImage(item,value,group);
+    DialogControlSetPropertyAsString(item,4,group,value);
+}"""
+assert sites(image_calls)=={"observed":{"DialogControlCreate":1,"DialogControlCreateInPanel":1,
+    "libNtve_gf_SetDialogItemImage":1},"raw":{"DialogControlSetPropertyAsString":1}}
+print("PASS packed image creation, nested image and texture write routing")
+
+film="""int UMS_FilmOverlay(string path,playergroup viewers){
+    control=DialogControlCreate(uwFilmDialog,c_triggerControlTypeCutscene);
+    control=DialogControlCreate(uwFilmDialog,c_triggerControlTypeImage);
+}"""
+assert sites(film)=={"raw":{"DialogControlCreate":1},"observed":{},"filmOverlay":{"DialogControlCreate":1}}
+print("PASS film overlay is counted separately without hiding an ordinary image constructor")

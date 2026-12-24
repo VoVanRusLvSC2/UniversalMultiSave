@@ -513,12 +513,18 @@ def verify_range_bindings(stream, ends, rows):
 
 def journal_sites(stream, ends):
     """Report unobserved map actions independently of calls in UMS internals."""
-    names={"DialogControlFadeTransparency":"UMSX_Fade",
+    names={name:"UMSX_"+name for name in (
+        "DialogControlCreate", "DialogControlCreateInPanel",
+        "DialogControlCreateFromTemplate", "DialogControlCreateInPanelFromTemplate",
+        "DialogControlSetPropertyAsString", "libNtve_gf_CreateDialogItemImage",
+        "libNtve_gf_SetDialogItemImage", "DialogControlSetEnabled", "DialogControlSetVisible",
+    )}
+    names.update({"DialogControlFadeTransparency":"UMSX_Fade",
            "DialogControlAddItem":"UMSX_AddItem",
            "DialogControlRemoveItem":"UMSX_RemoveItem",
-           "DialogControlRemoveAllItems":"UMSX_RemoveAllItems"}
+           "DialogControlRemoveAllItems":"UMSX_RemoveAllItems"})
     adapters={**{"UMSX_"+k:k for k in names}, **{v:k for k,v in names.items()}}
-    captured, raw=Counter(),Counter()
+    captured, raw, overlay=Counter(),Counter(),Counter()
     end=-1
     owner=""
     for i,t in enumerate(stream[:-2]):
@@ -532,11 +538,17 @@ def journal_sites(stream, ends):
             continue
         if owner.startswith(("UMSX_","libA55E0401_")):
             continue
-        if t.text in names:
+        if (owner=="UMS_FilmOverlay" and t.text=="DialogControlCreate" and
+                [token.text for token in stream[i+2:ends[i+1]]]==["uwFilmDialog",",","c_triggerControlTypeCutscene"]):
+            overlay[t.text]+=1
+        elif t.text in names:
             raw[t.text]+=1
         elif t.text in adapters:
             captured[adapters[t.text]]+=1
-    return dict(observed=dict(captured),raw=dict(raw))
+    result=dict(observed=dict(captured),raw=dict(raw))
+    if overlay:
+        result["filmOverlay"]=dict(overlay)
+    return result
 
 
 def verify_region_motion(stream, ends, rows, manifest=None):

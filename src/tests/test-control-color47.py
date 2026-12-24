@@ -7,7 +7,7 @@ from ums_scenario.frontend.recovery_ast import verify_worker
 tracked = Path("mod/Tracked.galaxy").read_text("utf-8-sig")
 code = re.search(r"^void UMSX_Appearance\(.*?^}",tracked,re.M|re.S)[0]
 verify_worker(code)
-body = code[code.index("{"):].replace("string m=", "let m=")
+body = code[code.index("{"):].replace("string ", "let ")
 vm = quickjs.Context()
 vm.eval("""
 let table=new Map(),bank=new Map(),live=new Map(),standard=true,kind=1,uxUnknown=0;

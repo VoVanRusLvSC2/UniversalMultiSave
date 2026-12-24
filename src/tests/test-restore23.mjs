@@ -1043,3 +1043,37 @@ assert.equal(api.UMSX_TimerGetRemaining(stopped),27);
 assert.equal(paused,false);
 assert.equal(api.uxExpiredCount,0);
 console.log("PASS a consumed one-shot keeps its original duration, stays physically held and restarts explicitly");
+
+// A raw image has no texture argument. The first later write must be reversible.
+const prevType=api.DialogControlGetType;
+api.DialogControlGetType=()=>api.c_triggerControlTypeImage;
+for(const ctor of [api.UMSX_DialogControlCreate,api.UMSX_DialogControlCreateInPanel]){
+ const id=ctor(1,api.c_triggerControlTypeImage);
+ for(const p of [1,2]){
+  const key='rawImage'+id+'p'+p;
+  api.UMSX_Appearance(key,id,p,[p],true);
+  paints.length=0;
+  api.UMSX_Appearance(key,id,p,[p],false);
+  assert.equal(paints.length,0,'avoid touching unmaterialized texture');
+  for(let i=0;i<100;i++){
+   api.UMSX_DialogControlSetPropertyAsString(id,4,[p],'future.dds');
+   paints.length=0;
+   api.UMSX_Appearance(key,id,p,[p],false);
+   assert.deepEqual(paints,[[id,4,[p],'']],'future image survived rollback');
+   assert.equal(registry['UMS.ui.'+id+'.'+p+'Image'],'');
+  }
+ }
+}
+// A recreated destination can have a different player number and ID.
+api.UMSX_DialogControlSetPropertyAsString(304,4,[2],'other.dds');
+paints.length=0;
+api.UMSX_Appearance('rawImage303p1',304,2,[2],false);
+assert.deepEqual(paints,[[304,4,[2],'']]);
+assert.equal(registry['UMS.ui.304.2Image'],'');
+// A template can have inherited art. Never assume that slot is empty.
+assert.equal(api.UMSX_DialogControlCreateInPanelFromTemplate(2,api.c_triggerControlTypeImage,'UI/Art'),305);
+assert(!('UMS.ui.305.1Image' in registry));
+api.UMSX_Appearance('xmlImage',305,1,[1],true);
+assert(!store.xmlImageHasImage);
+api.DialogControlGetType=prevType;
+console.log('PASS raw and nested blank image rollback x100 per seat without probing property 4');

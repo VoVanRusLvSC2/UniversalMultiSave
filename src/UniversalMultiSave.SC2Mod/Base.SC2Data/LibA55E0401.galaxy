@@ -2173,10 +2173,14 @@ void UMSX_RawGeometry(int id) {
     int relative;
     string m;
     string pos;
+    bool blank=DialogControlGetType(id)==c_triggerControlTypeImage;
     if (!UMSX_StandardControl(id)) { return; }
     while (p<c_maxPlayers) {
         if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive) {
             m="UMS.ui."+IntToString(id)+"."+IntToString(p);
+            // Only raw image constructors have a known empty texture.
+            // XML controls inherit art and never enter this path.
+            if (blank) { DataTableSetString(true,m+"Image",""); }
             DataTableSetInt(true,m+"W",DialogControlGetWidth(id,p));
             DataTableSetInt(true,m+"H",DialogControlGetHeight(id,p));
             pos=UMSX_LayoutKey(id,p);
@@ -2945,6 +2949,7 @@ void UMSX_TechIO(bool save) {
 }
 // A missing write is distinct from false, zero or an empty tooltip.
 void UMSX_Appearance(string k,int id,int p,playergroup pg,bool save) {
+    string texture;
     string m="UMS.ui."+IntToString(id)+"."+IntToString(p);
     if (save) {
         UMSX_Properties(k,m,id,p,pg,true);
@@ -2970,7 +2975,11 @@ void UMSX_Appearance(string k,int id,int p,playergroup pg,bool save) {
     }
     else {
         if (UMS_LoadBool(k+"HasImage")) {
-            UMSX_DialogControlSetPropertyAsString(id,c_triggerControlPropertyImage,pg,UMS_LoadString(k+"Image"));
+            texture=UMS_LoadString(k+"Image");
+            // Avoid materializing property 4 on untouched, empty image panels.
+            if (texture!="" || !DataTableValueExists(true,m+"Image") || DataTableGetString(true,m+"Image")!="") {
+                UMSX_DialogControlSetPropertyAsString(id,c_triggerControlPropertyImage,pg,texture);
+            }
         }
         UMSX_Properties(k,m,id,p,pg,false);
         if (UMS_LoadInt(k+"Gray")>0) {
