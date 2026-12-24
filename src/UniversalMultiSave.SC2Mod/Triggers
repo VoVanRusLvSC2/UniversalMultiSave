@@ -7870,6 +7870,10 @@
             <Item Type="FunctionDef" Id="F3DF6C32" Library="A55E0401" />
             <Item Type="FunctionDef" Id="B79B203E" Library="A55E0401" />
             <Item Type="FunctionDef" Id="9F590EF5" Library="A55E0401" />
+            <Item Type="FunctionDef" Id="035CED2C" Library="A55E0401" />
+            <Item Type="FunctionDef" Id="44588ADC" Library="A55E0401" />
+            <Item Type="FunctionDef" Id="AD275EC9" Library="A55E0401" />
+            <Item Type="FunctionDef" Id="19050A66" Library="A55E0401" />
             <Item Type="FunctionDef" Id="648BCAA7" Library="A55E0401" />
             <Item Type="FunctionDef" Id="6FE68441" Library="A55E0401" />
             <Item Type="FunctionDef" Id="56A0FFA9" Library="A55E0401" />
@@ -20009,6 +20013,21 @@
                     }
                 }
                 
+                // Native-signature entry points for editable GUI actions and AST-routed
+                // custom functions. Generated continuation recipes use the same journal.
+                void UMSX_DialogControlFadeTransparency(int id,playergroup audience,fixed duration,fixed value) {
+                    UMSX_Fade(id,audience,duration,value);
+                }
+                void UMSX_DialogControlAddItem(int id,playergroup audience,text value) {
+                    UMSX_AddItem(id,audience,value);
+                }
+                void UMSX_DialogControlRemoveItem(int id,playergroup audience,int index) {
+                    UMSX_RemoveItem(id,audience,index);
+                }
+                void UMSX_DialogControlRemoveAllItems(int id,playergroup audience) {
+                    UMSX_RemoveAllItems(id,audience);
+                }
+                
                 // Expanded captures only map writes. Live tags never become checkpoint identities.
                 string UMSX_VisualKey(unit u) {
                     return "UMS.visual."+IntToString(UnitGetTag(u))+".";
@@ -20869,6 +20888,46 @@
                 <Type Value="bool" />
             </ReturnType>
             <Parameter Type="ParamDef" Id="00000422" Library="Ntve" />
+        </Element>
+        <Element Type="FunctionDef" Id="035CED2C">
+            <Identifier>UMSX_DialogControlFadeTransparency</Identifier>
+            <Label Type="Label" Id="00000008" Library="Ntve" />
+            <FlagAction />
+            <FlagNative />
+            <FlagHidden />
+            <Parameter Type="ParamDef" Id="FF308E41" Library="Ntve" />
+            <Parameter Type="ParamDef" Id="B6DEBC8D" Library="Ntve" />
+            <Parameter Type="ParamDef" Id="1212BC53" Library="Ntve" />
+            <Parameter Type="ParamDef" Id="9C5709DF" Library="Ntve" />
+        </Element>
+        <Element Type="FunctionDef" Id="44588ADC">
+            <Identifier>UMSX_DialogControlAddItem</Identifier>
+            <Label Type="Label" Id="00000008" Library="Ntve" />
+            <FlagAction />
+            <FlagNative />
+            <FlagHidden />
+            <Parameter Type="ParamDef" Id="673A904A" Library="Ntve" />
+            <Parameter Type="ParamDef" Id="7E6BE5BD" Library="Ntve" />
+            <Parameter Type="ParamDef" Id="2285AF60" Library="Ntve" />
+        </Element>
+        <Element Type="FunctionDef" Id="AD275EC9">
+            <Identifier>UMSX_DialogControlRemoveItem</Identifier>
+            <Label Type="Label" Id="00000008" Library="Ntve" />
+            <FlagAction />
+            <FlagNative />
+            <FlagHidden />
+            <Parameter Type="ParamDef" Id="77FE74EB" Library="Ntve" />
+            <Parameter Type="ParamDef" Id="EF68B456" Library="Ntve" />
+            <Parameter Type="ParamDef" Id="016ED67B" Library="Ntve" />
+        </Element>
+        <Element Type="FunctionDef" Id="19050A66">
+            <Identifier>UMSX_DialogControlRemoveAllItems</Identifier>
+            <Label Type="Label" Id="00000008" Library="Ntve" />
+            <FlagAction />
+            <FlagNative />
+            <FlagHidden />
+            <Parameter Type="ParamDef" Id="A2F636B4" Library="Ntve" />
+            <Parameter Type="ParamDef" Id="AFC84C9D" Library="Ntve" />
         </Element>
         <Element Type="FunctionDef" Id="648BCAA7">
             <Identifier>UMSX_DialogDestroyAll</Identifier>

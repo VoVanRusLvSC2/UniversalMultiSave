@@ -14,6 +14,10 @@ ACTION_IDS = {
     "TimerGetRemaining": "00000046",
     "TimerGetDuration": "00000047",
     "TimerIsPaused": "00000194",
+    "DialogControlFadeTransparency": "C609209E",
+    "DialogControlAddItem": "35C389F3",
+    "DialogControlRemoveItem": "4555558B",
+    "DialogControlRemoveAllItems": "E4F31187",
     "DialogDestroyAll": "A87DDC9C",
     "DialogDestroy": "F4B5BEE7",
     "DialogSetPosition": "00E1B2D9",
@@ -141,10 +145,10 @@ API = "A55E0401"
 SCRIPT_ACTIONS = tuple(ACTION_IDS) + ("SoundAttachUnit",)
 
 
-def observer_sites(source, blocked=()):
+def observer_sites(source, blocked=(), *, targets=SCRIPT_ACTIONS):
     """Direct Recovery calls in a file, GUI statement list or expression."""
     from ..frontend.recovery_ast import call_sites
-    wanted = set(SCRIPT_ACTIONS).difference(blocked)
+    wanted = set(targets).difference(blocked)
     if not any(name in source for name in wanted):
         return []
     def contexts():

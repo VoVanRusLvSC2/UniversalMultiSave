@@ -128,6 +128,25 @@ def _placed_replay(fn, values, doodads, recipes, pad):
 def observe_actions(body, recipes, counts, actors, vision=False, doodads=()):
     """Decorate only top-level statements. Keep argument expressions single-evaluation."""
     body = placed_actions(body)
+    # Keep continuation recipes on the original journal functions. Replace
+    # only Recovery callee tokens, including in multiline GUI fragments.
+    from .analysis.actions import observer_sites
+    journal = {
+        "DialogControlAddItem":"UMSX_AddItem",
+        "DialogControlRemoveItem":"UMSX_RemoveItem",
+        "DialogControlRemoveAllItems":"UMSX_RemoveAllItems",
+        "DialogControlFadeTransparency":"UMSX_Fade",
+        "TimerStart":"UMSX_Start",
+        "TimerRestart":"UMSX_Restart",
+    }
+    parts=[]
+    last=0
+    for start,end,name in observer_sites(body,targets=journal):
+        parts.extend((body[last:start],journal[name]))
+        counts[name]=counts.get(name,0)+1
+        last=end
+    if parts:
+        body="".join(parts)+body[last:]
     lines = body.splitlines(True)
     for i, line in enumerate(lines):
         match = re.fullmatch(r"([ \t]*)(\w+)\((.*)\);[ \t]*\n?", line)
@@ -168,19 +187,6 @@ def observe_actions(body, recipes, counts, actors, vision=False, doodads=()):
                 )
                 counts["ActorRetire"] = counts.get("ActorRetire", 0) + 1
                 continue
-        if fn in ("DialogControlAddItem", "DialogControlRemoveItem", "DialogControlRemoveAllItems"):
-            lines[i] = line.replace(fn + "(", "UMSX_" + fn[13:] + "(", 1)
-            counts[fn] = counts.get(fn, 0) + 1
-            continue
-        if fn in ("DialogControlFadeTransparency", "TimerStart", "TimerRestart"):
-            alias = {
-                "DialogControlFadeTransparency": "UMSX_Fade",
-                "TimerStart": "UMSX_Start",
-                "TimerRestart": "UMSX_Restart",
-            }[fn]
-            lines[i] = line.replace(fn + "(", alias + "(", 1)
-            counts[fn] = counts.get(fn, 0) + 1
-            continue
         if vision and fn=="VisRevealerDestroy":
             lines[i] = line.replace("VisRevealerDestroy(", "UMSR_DropVision(", 1)
             counts[fn] = counts.get(fn, 0) + 1

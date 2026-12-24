@@ -4282,6 +4282,20 @@ void UMSX_Control(string key,int id,bool save) {
         p+=1;
     }
 }
+// Native-signature entry points for editable GUI actions and AST-routed
+// custom functions. Generated continuation recipes use the same journal.
+void UMSX_DialogControlFadeTransparency(int id,playergroup audience,fixed duration,fixed value) {
+    UMSX_Fade(id,audience,duration,value);
+}
+void UMSX_DialogControlAddItem(int id,playergroup audience,text value) {
+    UMSX_AddItem(id,audience,value);
+}
+void UMSX_DialogControlRemoveItem(int id,playergroup audience,int index) {
+    UMSX_RemoveItem(id,audience,index);
+}
+void UMSX_DialogControlRemoveAllItems(int id,playergroup audience) {
+    UMSX_RemoveAllItems(id,audience);
+}
 // Expanded captures only map writes. Live tags never become checkpoint identities.
 string UMSX_VisualKey(unit u) {
     return "UMS.visual."+IntToString(UnitGetTag(u))+".";

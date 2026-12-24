@@ -1,0 +1,55 @@
+"""List and fade observations must also reach local helpers and libraries."""
+from ums_scenario.presentation import observed_calls
+from ums_scenario.analysis.actions import route_libraries,route_xml,adapter_id,call_audit
+import xml.etree.ElementTree as ET
+
+for fn,uid,tail in (
+    ("DialogControlFadeTransparency","C609209E",",Duration(),Percent()"),
+    ("DialogControlAddItem","35C389F3",",Caption()"),
+    ("DialogControlRemoveItem","4555558B",",Current()"),
+    ("DialogControlRemoveAllItems","E4F31187",""),
+):
+    call=fn+" /* preserve */ (\nGetId(), Players()"+tail+");"
+    body='void libMine_Animate(){string s="'+fn+'()"; if (ok) { '+call+' '+call+' } // '+fn+'()\n}'
+    target=body.replace(call,"UMSX_"+call)
+    assert observed_calls(body)==target,fn
+    assert observed_calls(target)==target
+    xml=ET.fromstring(f'<TriggerData><Library Id="Mine"><Element Type="FunctionCall"><FunctionDef Library="Ntve" Id="{uid}"/><ScriptCode/></Element></Library></TriggerData>')
+    xml.find(".//ScriptCode").text=call
+    assert route_libraries(xml,body)==target
+    assert xml.find(".//ScriptCode").text=="UMSX_"+call
+    route_xml(xml)
+    assert xml.find(".//FunctionDef").get("Id")==adapter_id(fn)
+    assert "AdapterBypass" not in call_audit({"a":body},{"a":target})
+    shadow="void "+fn+"(){} void Caller(){"+fn+"();}"
+    assert observed_calls(shadow)==shadow
+print("PASS AST routes list and fade calls in custom libraries, conditions and multiline GUI fragments exactly once")
+
+from ums_scenario.presentation import observe_actions
+fragment="""
+if (enabled) { DialogControlAddItem(Next(), Players(), Caption()); TimerRestart(Get()); }
+// TimerStart(Get(),1,false,0);
+DialogControlFadeTransparency /* keep me */ (
+  GetId(), Players(), Delay(), EndValue());
+"""
+counts={}
+result=observe_actions(fragment,{},counts,{})
+assert result==fragment.replace("DialogControlAddItem","UMSX_AddItem").replace("TimerRestart","UMSX_Restart").replace("DialogControlFadeTransparency","UMSX_Fade")
+assert counts=={"DialogControlAddItem":1,"TimerRestart":1,"DialogControlFadeTransparency":1}
+assert observe_actions(result,{},counts,{})==result
+print("PASS generated recipes preserve comments and nested argument evaluation for multiple actions per line")
+
+from pathlib import Path
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"tools"))
+from check_compiled import journal_sites
+from ums_scenario.parser.lexer import tokens,pairs
+def sites(script):
+    stream=list(tokens(script))
+    return journal_sites(stream,pairs(stream))
+
+code="void libA55E0401_gf_GuiFadeIn(){DialogControlFadeTransparency(id,pg,0,0);} void UMSX_Fade(){DialogControlFadeTransparency(id,pg,0,0);}"
+assert sites(code+body)["raw"]=={fn:2}
+assert sites(code+target)=={"observed":{fn:2},"raw":{}}
+assert sites("void Helper(){"+result+"}")["observed"]=={"DialogControlAddItem":1,"DialogControlFadeTransparency":1}
+print("PASS packed journal inspection separates map actions from internal native calls")

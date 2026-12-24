@@ -511,6 +511,34 @@ def verify_range_bindings(stream, ends, rows):
                 raise ValueError("Missing or repeated range "+phase+" "+field)
 
 
+def journal_sites(stream, ends):
+    """Report unobserved map actions independently of calls in UMS internals."""
+    names={"DialogControlFadeTransparency":"UMSX_Fade",
+           "DialogControlAddItem":"UMSX_AddItem",
+           "DialogControlRemoveItem":"UMSX_RemoveItem",
+           "DialogControlRemoveAllItems":"UMSX_RemoveAllItems"}
+    adapters={**{"UMSX_"+k:k for k in names}, **{v:k for k,v in names.items()}}
+    captured, raw=Counter(),Counter()
+    end=-1
+    owner=""
+    for i,t in enumerate(stream[:-2]):
+        if t.kind!="name" or stream[i+1].text!="(":
+            continue
+        if i>end:
+            after=ends[i+1]+1
+            if after<len(stream) and stream[after].text=="{":
+                end=ends[after]
+                owner=t.text
+            continue
+        if owner.startswith(("UMSX_","libA55E0401_")):
+            continue
+        if t.text in names:
+            raw[t.text]+=1
+        elif t.text in adapters:
+            captured[adapters[t.text]]+=1
+    return dict(observed=dict(captured),raw=dict(raw))
+
+
 def verify_region_motion(stream, ends, rows, manifest=None):
     """Match encoded slots to actual editor IDs and all three lifecycle hooks."""
     claims = [line.split("\t") for line in rows if line.startswith("PlacedMotion\t")]
@@ -575,6 +603,7 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
     click_count = verify_click_index(stream, ends)
     if inventory is not None:
         inventory["clickBindings"] = click_count
+        inventory["uiJournal"] = journal_sites(stream,ends)
     if callbacks:
         verify_dialogs(stream, ends, callbacks)
     if factories:
