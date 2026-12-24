@@ -311,7 +311,7 @@ def _constant_events():
                  if name.startswith("c_") and isinstance(kind, str)
                  and kind in ("int", "fixed", "bool", "string")}
     constructors = {name: row["sdk"] for name,row in catalog.items()
-                    if name in ("UnitFromId","UnitGetPosition","PointWithOffset","RegionFromId","RegionFromName","PointFromId","AbilityCommand","UnitRefFromVariable","UnitRefToUnit")
+                    if name in ("UnitFromId","UnitGetPosition","PointWithOffset","RegionRect","RegionCircle","Point","EventUnitRegion","RegionGetCenter","RegionFromId","RegionFromName","PointFromId","AbilityCommand","UnitRefFromVariable","UnitRefToUnit")
                     and row.get("sdk") and row["sdk"] == row.get("editor97563")}
     return json.dumps({"events": events, "constants": constants, "constructors": constructors})
 

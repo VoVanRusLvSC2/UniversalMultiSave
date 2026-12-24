@@ -926,6 +926,45 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
         rangePoints.get(trigger).push([arg.pos,id]);
         return true;
     }
+    // Anonymous regions are owned by the subscription. Reject even an indirect
+    // escape through the event context before proving a persistent listener.
+    let isolatedRegions;
+    function regionsStayPrivate() {
+        if (isolatedRegions!==undefined) return isolatedRegions;
+        isolatedRegions=false;
+        if (constructors.get("EventUnitRegion")?.join()!=="region" ||
+            constructors.get("RegionGetCenter")?.join()!=="point,region" ||
+            functions.has("RegionGetCenter") || functions.has("EventUnitRegion")) return false;
+        const pending=[file];
+        while (pending.length) {
+            const n=pending.pop();
+            sdk_utils.forEachChild(n,c=>{pending.push(c);});
+            if (tag(n)!=="Identifier") continue;
+            const key=spell(n);
+            if (key==="RegionLastCreated") return false;
+            if (key!=="EventUnitRegion") continue;
+            const call=n.parent, use=call.parent;
+            if (tag(call)!=="CallExpression" || call.expression!==n || call.arguments.length) return false;
+            if (tag(use)==="CallExpression" && spell(use.expression)==="RegionGetCenter" &&
+                use.arguments.length===1 && use.arguments[0]===call) continue;
+            if (tag(use)==="BinaryExpression" && ["==","!="].includes(spell(use.operatorToken))) continue;
+            return false;
+        }
+        return isolatedRegions=true;
+    }
+    function literalRegion(node,name,args) {
+        const owner=node.parent;
+        if (tag(owner)!=="CallExpression" || spell(owner.expression)!=="TriggerAddEventUnitRegion" ||
+            owner.arguments[2]!==node || !regionsStayPrivate()) return false;
+        const fixed=n=>tag(n)==="NumericLiteral" && /^(0|[1-9][0-9]*)(\.[0-9]+)?$/.test(spell(n)) &&
+            Number(spell(n))<524288;
+        if (name==="RegionRect") return args.length===4 && args.every(fixed);
+        const [center,radius]=args;
+        return args.length===2 && fixed(radius) && Number(spell(radius))>0 &&
+            tag(center)==="CallExpression" && spell(center.expression)==="Point" &&
+            !functions.has("Point") && constructors.get("Point")?.join()==="point,fixed,fixed" &&
+            center.arguments.length===2 && center.arguments.every(fixed);
+    }
     function fixedArgument(arg,type,trigger) {
         const kind=tag(arg), raw=spell(arg);
         if (type==="timer") {
@@ -989,6 +1028,7 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
             unitPaths.get(trigger).add(path);
             return true;
         }
+        if (name==="RegionRect" || name==="RegionCircle") return literalRegion(arg,name,args);
         if (name==="RegionFromName") {
             if (tag(args[0])!=="StringLiteral") return false;
             const key=spell(args[0]).slice(1,-1);

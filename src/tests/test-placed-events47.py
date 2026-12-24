@@ -199,3 +199,23 @@ for bad in (joined.replace("PointFromId(93)","PointFromId(94)",1),
     else:
         raise AssertionError("different rebind filters accepted")
 print("PASS filtered unit range rebind requires the original point manifest and preserved unit filter")
+
+def region_event(shape, body=""):
+    event="TriggerAddEventUnitRegion(gt_gate,null,"+shape+",true);"
+    return portal.split("TriggerAddEventUnitRangePoint(")[0]+event+"}"+body
+
+for shape in ("RegionRect(1,2.0,3,4)", "RegionCircle(Point(2,3),0.5)"):
+    sample=region_event(shape, "void Use(){RegionGetCenter(EventUnitRegion());}")
+    assert "gt_gate" in permanent_triggers(sample)
+    assert permanent_triggers(sample+"bool Same(region r){return EventUnitRegion()==r;}")
+    for escape in ("Remember(EventUnitRegion());", "region r=EventUnitRegion();",
+                   "RegionSetCenter(EventUnitRegion(),Point(0,0));","RegionLastCreated();"):
+        assert not permanent_triggers(sample+"void Leak(){"+escape+"}"),escape
+    assert not permanent_triggers(sample+"point RegionGetCenter(region r){return null;}")
+for shape in ("RegionRect(1,2,Next(),4)", "RegionRect(1,2,3,524288)",
+              "RegionCircle(Point(x,3),1)", "RegionCircle(Point(2,3),0)",
+              "RegionCircle(UnitGetPosition(UnitFromId(23)),1)"):
+    assert not permanent_triggers(region_event(shape)),shape
+assert not permanent_triggers(region_event("RegionCircle(Point(2,3),1)",
+           "point Point(fixed x,fixed y){return null;}"))
+print("PASS literal region listeners require private geometry and read-only event use")
