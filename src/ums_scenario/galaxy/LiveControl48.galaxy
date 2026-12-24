@@ -1,0 +1,46 @@
+// Zero means the bank record is missing. One means the slot was vacant.
+// A positive control ID belongs to this session only.
+bool UMSF48_SaveRaw(string key,int id,int parent,int kind) {
+    if (id<=0) { UMS_SaveInt(key+"Raw48",1); return true; }
+    if (DialogControlGetType(id)!=kind) {
+        DataTableSetString(true,"UMS.Block","Unexpected control type "+key);
+        return false;
+    }
+    UMS_SaveInt(key+"Raw48",kind+2);
+    return true;
+}
+
+bool UMSF48_CheckRaw(string key,int id,int parent,int kind,bool beforeMutation) {
+    int record=UMS_LoadInt(key+"Raw48");
+    string error;
+    if (record!=1 && record!=kind+2) { error="Invalid control record "; }
+    else if (record!=1 && parent<=0) { error="Missing control owner "; }
+    else if (id>0 && DialogControlGetType(id)!=kind) { error="Unexpected control type "; }
+    else { return true; }
+    if (beforeMutation) { DataTableSetString(true,"UMS.Block",error+key); }
+    else { DataTableSetString(true,"UMS.VerifyError",error+key); }
+    return false;
+}
+
+// Caller validated the current owner and type immediately before this call.
+// Never call the map's helper during rollback.
+int UMSF48_PrepareRaw(string key,int id,int parent,int kind) {
+    if (UMS_LoadInt(key+"Raw48")==1) {
+        if (id>0) {
+            UMS_RegisterControl(key,0);
+            UMSL47_ForgetControl(id);
+            DialogControlDestroy(id);
+            return c_invalidDialogControlId;
+        }
+        return id;
+    }
+    if (id<=0) {
+        id=UMSX_DialogControlCreate(parent,kind);
+        if (id<=0 || DialogControlGetDialog(id)!=parent || DialogControlGetType(id)!=kind) {
+            DataTableSetString(true,"UMS.VerifyError","Control creation failed "+key);
+            return c_invalidDialogControlId;
+        }
+        UMS_RegisterControl(key,id);
+    }
+    return id;
+}

@@ -804,7 +804,13 @@ def generate(
             if not (children or image_recipes or rebuild or scalar or paired): lines.append(galaxy("ForgetControl"))
     specialized = set().union(shared, frames, children, builders, private, paired, seat_pairs,
                               copies, aliases, observed, isolated, grids, rebuild, scalar, image_recipes)
-    live_links = live_owners.emit(source, live_fields, specialized, report, lines, rows) if expanded else {}
+    raw = {}
+    live_links = live_owners.emit(source, live_fields, specialized, report, lines, rows, raw) if expanded else {}
+    if raw:
+        if not (children or image_recipes or rebuild or scalar or paired or seat_pairs):
+            lines.append(galaxy("ForgetControl"))
+        lines.append(galaxy("LiveControl48"))
+        signature = (signature, "live-children48", sorted(raw.items()))
     # Identical declarations can route a button to different windows.
     # Fingerprint resolved globals and axes, never scratch names or offsets.
     if live_links:
@@ -837,7 +843,7 @@ def generate(
             staged=(staged if expanded else {}), frames=frames, seat_pairs=seat_pairs,
             paired=paired, builders=builders, private=private,
             reset_parents=(reset_parents if expanded else {}), positioned=positioned,
-            live_links=live_links,
+            live_links=live_links, raw_controls=raw,
         ),
         emit.WorldBindings(
             motion=motion, visuals=visuals, visual_paths=visual_paths,

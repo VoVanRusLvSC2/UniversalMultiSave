@@ -129,25 +129,50 @@ def resolve(tree, fields, dimensions=None):
     return result
 
 
-def emit(source, fields, exclude, report, lines, rows):
+def raw_kinds(tree, owners):
+    """Only native children with one constructor and no observed handle escape."""
+    facts = tree.get("widgets") or {}
+    sites = facts.get("widgetOwners", ())
+    writers = Counter(name for name, _, _ in sites)
+    blocked = set(facts.get("unsafeScalar", ())) | set(facts.get("destroyed", ()))
+    paths = {shape(path): path for path in owners}
+    for index, kind in facts.get("rawControls", ()):
+        name, role, _ = sites[index]
+        if role == "Control" and name in paths and writers[name] == 1 and name not in blocked:
+            yield paths[name], kind
+
+
+def emit(source, fields, exclude, report, lines, rows, raw):
     """Never claim a field already handled by a specialized restore route."""
     if not fields or "DialogControl" not in source:
         return {}
     dimensions = {p: loops for p, _, loops in rows}
-    owners = resolve(index(source), {p:t for p,t in fields.items() if p not in exclude}, dimensions)
+    tree = index(source)
+    owners = resolve(tree, {p:t for p,t in fields.items() if p not in exclude}, dimensions)
     if owners:
         lines.append(galaxy("LiveOwner"))
         for path, parent in sorted(owners.items()):
             report.append(f"LiveOwnerCheck\tControl\t{path}\t{parent}")
+        raw.update(raw_kinds(tree, owners))
+        for path, kind in sorted(raw.items()):
+            report.append(f"LiveControl48\tControl\t{path}\t{owners[path]}\t{kind}")
     return owners
 
 
-def guard(stmt, field, parent, save):
+def guard(stmt, field, parent, save, kind):
     flag = "true" if save else "false"
-    return f"if (!UMSF48_LiveOwner(k,{field},{parent},{flag})) {{ return; }} " + stmt
+    prefix = f"if (!UMSF48_LiveOwner(k,{field},{parent},{flag})) {{ return; }} "
+    if kind:
+        args = f"k,{field},{parent},{kind}"
+        if save:
+            prefix += f"if (!UMSF48_SaveRaw({args})) {{ return; }} "
+        else:
+            prefix += f"if (!UMSF48_CheckRaw({args},false)) {{ return; }} "
+            prefix += f"{field}=UMSF48_PrepareRaw({args}); "
+    return prefix + stmt
 
 
-def preflight(checks, key_line, path, parent, loops):
+def preflight(checks, key_line, path, parent, loops, kind):
     """Check current indexed slots before rollback, then recheck on use.
 
     Global symbols here start with gv_ or a library prefix, so the generated
@@ -157,8 +182,12 @@ def preflight(checks, key_line, path, parent, loops):
         checks.append(f"        {index}=0; while ({index}<{size}) {{")
     # Large grids often have many vacant cells. Keep even the diagnostic
     # key construction off the empty path, as well as native owner reads.
-    checks.extend((f"        if ({path}>0) {{", key_line,
-                   f"            if (!UMSF48_LiveOwner(k,{path},{parent},true)) {{ return false; }}",
-                   "        }"))
+    if not kind:
+        checks.append(f"        if ({path}>0) {{")
+    checks.extend((key_line, f"            if (!UMSF48_LiveOwner(k,{path},{parent},true)) {{ return false; }}"))
+    if kind:
+        checks.append(f"            if (!UMSF48_CheckRaw(k,{path},{parent},{kind},true)) {{ return false; }}")
+    else:
+        checks.append("        }")
     for index, _ in reversed(loops):
         checks.append(f"        {index}+=1; }}")

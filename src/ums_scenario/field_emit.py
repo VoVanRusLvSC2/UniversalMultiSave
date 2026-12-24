@@ -76,6 +76,7 @@ class UiBindings:
     private: Collection
     reset_parents: Collection
     positioned: Collection
+    raw_controls: Mapping
     live_links: Mapping
 
 
@@ -662,9 +663,10 @@ def transfer(lines: list[str], plan: FieldLayout,
                 )
             if path in ui.live_links and action in ("Save","Prepare"):
                 parent = ui.live_links[path]
+                native_kind = ui.raw_controls.get(path)
                 if save:
-                    live_owners.preflight(output.checks, lines[-1], path, parent, loops)
-                stmt = live_owners.guard(stmt, v, parent, save)
+                    live_owners.preflight(output.checks, lines[-1], path, parent, loops, native_kind)
+                stmt = live_owners.guard(stmt, v, parent, save, native_kind)
             if path in plan.scripts.session_modes and path in events.fixed_triggers:
                 from .compiler.static_refs import mode_guard
                 stmt=mode_guard(stmt,plan.scripts.session_modes[path],action,output.checks,lines[-1])

@@ -92,7 +92,7 @@ print("PASS scoped dialog aliases, literal window cells, Unicode, dominance and 
 # have fresh IDs, so the guard must compare current slots, not old handles.
 def passes(program):
     code, _ = generate(program, [], [], expanded=True)
-    for symbol in ("UMSF48_LiveOwner", "UMS_AutoSave", "UMS_AutoPrepareFields", "UMS_AutoCheckFields"):
+    for symbol in ("UMSF48_SaveRaw", "UMSF48_CheckRaw", "UMSF48_PrepareRaw", "UMSF48_LiveOwner", "UMS_AutoSave", "UMS_AutoPrepareFields", "UMS_AutoCheckFields"):
         start = code.index(" "+symbol+"(")
         start = code.rfind("\n", 0, start)+1
         yield code[start:code.index("\n}",start)+2]
@@ -101,7 +101,14 @@ def passes(program):
 vm = widget_vm("int umsl47DialogEpoch;\nbool UMSL47_DialogSurface")
 vm.eval("""
 let gv_win=[0,12,0,0,0,23],gv_item=[0,42,0,0,0,0,0,0,0];
-let clicks=0, applied=0;
+let clicks=0, applied=0, kind=2;
+const c_invalidDialogControlId=0,c_triggerControlTypeButton=2;
+function DialogControlGetType(id){if(!pictures.has(id))throw Error("dead handle");return kind}
+function UMS_RegisterControl(key,id){UMSX_Key(key,0,id)}
+function UMSX_DialogControlCreate(panel,type){
+ if(panel!==77 || type!==2)throw Error("wrong factory");
+ pictures.set(++seq,panel);return seq
+}
 pictures.set(42,23);
 function UMS_LoadString(k){return bank.get(k)}
 function UMSX_Control(key,id,save){
@@ -132,3 +139,49 @@ UMS_AutoPrepareFields();
 check(errors.pop()[0]==="UMS.VerifyError" && applied===1 && clicks===10);
 """)
 print("PASS changed owner invalidates the schema, renamed locals and fresh handles remain compatible")
+
+# Roll back a future creation, then restore a missing saved child on a
+# surviving window. A bad marker or a different type must stop preflight.
+vm.eval("""
+pictures.set(99,77);gv_item[1]=0;bank.clear();UMS_AutoSave();
+gv_item[1]=99;kind=3;check(!UMS_AutoCheckFields(false,true));
+check(errors.pop()[0]==="UMS.Block" && pictures.has(99));
+kind=2;check(UMS_AutoCheckFields(false,true));
+UMS_AutoPrepareFields();UMS_AutoPrepareFields();
+check(!pictures.has(99) && releases===1 && gv_item[1]===0);
+pictures.set(101,77);gv_item[1]=101;clicks=23;UMS_AutoSave();
+pictures.delete(101);gv_item[1]=0;clicks=0;
+gv_win[5]=0;check(!UMS_AutoCheckFields(false,true));gv_win[5]=77;
+check(errors.pop()[0]==="UMS.Block" && UMS_AutoCheckFields(false,true));
+UMS_AutoPrepareFields();UMS_AutoPrepareFields();
+check(seq===1 && gv_item[1]===1 && pictures.get(1)===77 && clicks===23);
+check([...reverse.values()].includes(1));
+let marker=[...bank.keys()].find(k=>k.endsWith("Raw48") && bank.get(k)>1);
+check(bank.delete(marker));check(!UMS_AutoCheckFields(false,true));
+check(errors.pop()[0]==="UMS.Block" && !errors.length && pictures.has(1));
+""")
+
+
+def native(program):
+    code, report = generate(program, [], [], expanded=True)
+    return "LiveControl48"+chr(9) in report
+
+
+assert native(source)
+wrapper = source.replace("void Setup", "void Wrap(int p,int t){Item(t,p);} void Setup").replace(
+    "Item(c_triggerControlTypeButton,local)", "Wrap(local,c_triggerControlTypeButton)")
+assert native(wrapper)
+assert not native(source.replace("c_triggerControlTypeButton", "i"))
+assert not native(source.replace("gv_item[i]=", "local=DialogControlLastCreated();gv_item[i]="))
+assert not native(source+"void Capture(){TriggerAddEventDialogControl(t,1,gv_item[2],0);}")
+assert not native(source+"int gv_copy;void Copy(){gv_copy=gv_item[2];}")
+code, report = generate(source, [], [], expanded=True)
+broken = code.replace("UMSF48_PrepareRaw(k,gv_item[i0]", "UMSF48_PrepareRaw(k,gv_item[0]")
+stream = list(tokens(broken))
+try:
+    verify_live_owners(stream, pairs(stream), report.splitlines())
+except ValueError as exc:
+    assert "Wrong native control" in str(exc)
+else:
+    raise AssertionError("incorrect restore slot accepted")
+print("PASS native control lifecycle, missing records, aliases and packed slot validation")

@@ -4,7 +4,15 @@
 // helper. Every path executes the same first constructor. The remaining
 // operations must preserve its result, including both arms of conditionals.
 function umsControlConstructors(declarations, tag, spell, call, sdkUI, hidden, placements) {
-    const ready=new Map();
+    const ready=new Map(), types=new Map();
+    // Carry a type argument independently from the owner through wrappers.
+    function kindOf(node, origins) {
+        const expr=unwrap(node);
+        if (tag(expr)!=="Identifier") return;
+        const id=spell(expr);
+        if (origins.has(id)) return origins.get(id)>=0 ? origins.get(id) : undefined;
+        if (/^c_triggerControlType(Button|Label|CheckBox|Image)$/.test(id)) return id;
+    }
     const pure=new Map([["PlayerGroupAll",0],["FixedToInt",1],["IntToFixed",1],
         ["DialogControlLastCreated",0],["DialogLastCreated",0]]);
     function safe(node) {
@@ -114,6 +122,9 @@ function umsControlConstructors(declarations, tag, spell, call, sdkUI, hidden, p
             const index=step.origins.get(spell(arg));
             if (!(index>=0)) return -1;
             if (direct) inspectPlacement(declarations.get(step.name),step.rest,step.name);
+            const kind=direct ? 1 : types.get(step.target);
+            types.set(step.name,typeof kind==="number" ?
+                kindOf(step.expr.arguments[kind],step.origins) : kind);
             ready.set(step.name,index);
         }
         return ready.get(name);
@@ -121,7 +132,9 @@ function umsControlConstructors(declarations, tag, spell, call, sdkUI, hidden, p
     return expr=>{
         const name=call(expr), id=slot(name);
         if (id<0 || expr.arguments.length!==declarations.get(name).parameters.length) return null;
-        return {arg:unwrap(expr.arguments[id]),slot:id+1};
+        const kind=types.get(name);
+        return {arg:unwrap(expr.arguments[id]),slot:id+1,
+            kind:typeof kind==="number" ? kindOf(expr.arguments[kind],new Map()) : kind};
     };
 }
 
@@ -379,7 +392,7 @@ function umsWidgets(file,text,lazy=[]) {
     // Keep an explicit index projection, not just the erased path. Only an
     // adjacent handoff can use the constructor's local index without having
     // to prove that intervening statements preserved its value.
-    const dialogAliases=[], dialogSlots=[], aliasOf=umsDialogAliases(tag,spell,call,sdkUI,ownerOf);
+    const rawKinds=[], dialogAliases=[], dialogSlots=[], aliasOf=umsDialogAliases(tag,spell,call,sdkUI,ownerOf);
     const ownerIndices=[], liveWindows=[], badLiveWindows=new Set();
     function localIndices(node) {
         const indices=[];
@@ -488,6 +501,11 @@ function umsWidgets(file,text,lazy=[]) {
                     ownerIndices.push([id,parent,projection(n.left,arg,!parentArg && list[i+1]===n.parent)]);
                 const alias=c && !factory.startsWith("DialogControlCreateInPanel") && aliasOf(arg);
                 if (alias) dialogAliases.push([widgetOwners.length,alias]);
+                // A second LastCreated handoff would also need rebinding.
+                const end=list.indexOf(n.parent)+1, next=list[end]?.expression;
+                if (origin?.kind && list.slice(i+1,end-1).every(s=>call(s.expression)) &&
+                    (end===list.length || (call(next) && controlParent(next))))
+                    rawKinds.push([widgetOwners.length,origin.kind]);
                 widgetOwners.push([id,c?"Control":"Dialog",parent]);
                 literalSlot();
                 if (c) claimSlots.push([id,claimIndices(n.left),n.right.expression.pos]);
@@ -536,11 +554,14 @@ function umsWidgets(file,text,lazy=[]) {
         }
         return false;
     }
-    let all=false, unknownRetirement=false;
+    let all=false, unknownRetirement=false, genericEvents=true;
     const pending=[file];
     while (pending.length) {
         const node=pending.pop();
         sdk_utils.forEachChild(node, c=>{pending.push(c);});
+        if (call(node)==="TriggerAddEventDialogControl" &&
+            (node.arguments.length<3 || spell(node.arguments[2])!=="c_invalidDialogControlId"))
+            genericEvents=false;
         if (["VariableDeclaration","ParameterDeclaration"].includes(tag(node)) && spell(node.name).startsWith("c_"))
             shadowedConstants.add(spell(node.name));
         if (tag(node)==="Identifier" && !(tag(node.parent)==="FunctionDeclaration" && node.parent.name===node))
@@ -687,6 +708,8 @@ function umsWidgets(file,text,lazy=[]) {
     const borrowedControls=umsBorrowedControls(file,claimSlots,{tag,spell,call,sdkUI,defs,privateCallbacks,transferIndex},path);
     const delayedChildren=[];
     const delayedParents=umsDelayedParents(file,{children:delayedChildren,tag,spell,call,sdkUI,keepsDialog,hiddenCalls,defs});
-    return {dialogSlots,dialogAliases,delayedChildren,delayedParents,borrowedControls,claimSlots,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
+    const rawControls=genericEvents && !shadowedConstants.has("c_invalidDialogControlId")
+        ? rawKinds.filter(([,kind])=>!shadowedConstants.has(kind)) : [];
+    return {rawControls,dialogSlots,dialogAliases,delayedChildren,delayedParents,borrowedControls,claimSlots,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
         constructors,directWidgets,placements,helperControls,unprovenGetters,unsafeScalar:[...unsafeScalar,...shadows],recipes,dormant,vacant,literalSlots,widgetRetirements,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all,unknownRetirement};
 }

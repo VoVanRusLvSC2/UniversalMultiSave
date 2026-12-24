@@ -465,3 +465,36 @@ a child moved to another parent. The fixture uses mocked engine and
 bank operations. The two packed builds predate this signature change.
 Earlier development snapshots with live-owner routes may require new
 checkpoints. Public release artifacts have not changed.
+
+### Native helper children (R471–R476)
+
+R471 reproduced a future-only control surviving rollback in the generated
+passes. Recovery now follows the native type parameter independently from
+the dialog parameter in straight-line wrapper chains. The new route uses
+a per-slot bank marker for absence or expected type. It only acts on a
+resolved owner, skips specialized routes and excludes observed alias
+escapes, ambiguous writers and control-specific listener registrations.
+It does not replay the author's procedure. Restoring a missing child
+requires a surviving named dialog. Other property and ordering gaps remain
+Partial. A build that emits this route changes its field layout signature.
+
+R473 completed with 789 PASS lines. Mocked generated passes now retire the
+future control once, reconstruct a saved control under a fresh handle,
+apply the saved payload and reject owner, type and record corruption.
+A modified restore index fails the compiled-code audit. R474 reopened a
+temporary mod containing the new runtime helpers in the editor and passed
+native library generation. All 434 GUI bodies matched. This checks the
+library fixture independently of the packed map.
+
+R476 parsed all twelve original R90 main scripts with zero AST errors.
+Only Boss used this specific constructor-helper pattern. Of 101 helper
+handoffs, 72 had eligible type and handoff evidence before filtering
+writers, aliases, parent routes and competing storage strategies. This
+scan excludes external files and does not establish gameplay coverage.
+
+R472 rebuilt Boss and passed packed Galaxy inspection. Of 119 owner
+checks, 62 fields gained native lifecycle handling (18 buttons, 31 images
+and 13 labels). The 1,408 field classifications remain unchanged at 1,171
+Supported and 237 Partial with no Blocked or Unsupported entries. The
+384 workers and 14 dialog callbacks passed static inspection. Clicks,
+visual stacking and subsequent game logic still require engine tests.
