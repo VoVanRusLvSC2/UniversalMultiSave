@@ -1856,3 +1856,104 @@ function umsDoodadActions(source) {
         kind==="T" ? !declared.has("libNtve_gf_SetTintColor") : kind!=="A" || values.every((arg,i)=>i===1 ||
             !(arg.match(/\b(?:libNtve_)?c_\w+/g)||[]).some(name=>declared.has(name)))));
 }
+
+
+// Prove the origin of a region field independently of its runtime handle.
+// Whole-record operations, indirect writes and unresolved callers invalidate
+// the proof. A numeric index is always checked against the archive manifest.
+function umsPlacedRegionOrigins(file,text) {
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const spell=n=>text.slice(n.pos,n.end).trim();
+    const roots=new Set(), local=new Map(), calls=new Map(), escapes=new Set();
+    for (const n of file.statements) {
+        if (tag(n)==="VariableDeclaration" && !n.initializer) roots.add(spell(n.name));
+        if (tag(n)==="FunctionDeclaration" && n.body) local.set(spell(n.name),n);
+    }
+    const writes=new Map(), uses=new Set(), invalid=new Set(), stack=[file];
+    while (stack.length) {
+        let n=stack.pop();
+        sdk_utils.forEachChild(n,c=>{stack.push(c);});
+        if (tag(n)==="StringLiteral") {
+            escapes.add(spell(n).slice(1,-1));
+            continue;
+        }
+        if (tag(n)!=="Identifier") continue;
+        let key=spell(n), p=n.parent;
+        if (local.has(key)) {
+            if (tag(p)==="CallExpression" && p.expression===n) {
+                if (!calls.has(key)) calls.set(key,[]);
+                calls.get(key).push(p);
+            } else if (tag(p)!=="FunctionDeclaration" || p.name!==n) escapes.add(key);
+        }
+        if (!roots.has(key)) continue;
+        if (tag(p)==="VariableDeclaration" && p.name===n && p.parent===file) continue;
+        if (tag(p)==="PropertyAccessExpression" && p.name===n) continue;
+        while (p.expression===n && ["PropertyAccessExpression","ElementAccessExpression"].includes(tag(p))) {
+            key+=tag(p)==="ElementAccessExpression"?"[]":"."+spell(p.name);
+            n=p;
+            p=p.parent;
+        }
+        uses.add(key);
+        if (tag(p)==="BinaryExpression") {
+            const op=spell(p.operatorToken);
+            if (["==","!="].includes(op)) continue;
+            if (op==="=" && p.left===n && tag(p.parent)==="ExpressionStatement") {
+                if (!writes.has(key)) writes.set(key,[]);
+                writes.get(key).push(p.right);
+                continue;
+            }
+        }
+        if (tag(p)==="CallExpression" && p.arguments.includes(n)) {
+            const name=spell(p.expression);
+            if (!local.has(name) && !["RegionAddRegion","RegionAddRect","RegionAddCircle"].includes(name)) continue;
+        }
+        invalid.add(key);
+    }
+    function prove(n,facts,seen) {
+        while (tag(n)==="ParenthesizedExpression") n=n.expression;
+        if (tag(n)==="NullKeyword") return true;
+        if (tag(n)==="Identifier") {
+            let fn=n.parent;
+            while (fn && tag(fn)!=="FunctionDeclaration") fn=fn.parent;
+            if (!fn || seen.has(fn) || seen.size>=64) return false;
+            const name=spell(fn.name), sites=calls.get(name);
+            if (!sites?.length || escapes.has(name)) return false;
+            const slot=fn.parameters.findIndex(v=>spell(v.type)==="region" && spell(v.name)===spell(n));
+            if (slot<0) return false;
+            // Accept an unmodified parameter, never a local with the same spelling.
+            const pending=[fn.body];
+            while (pending.length) {
+                const item=pending.pop();
+                sdk_utils.forEachChild(item,c=>{pending.push(c);});
+                if (tag(item)!=="Identifier" || spell(item)!==spell(n)) continue;
+                let dest=item;
+                while (tag(dest.parent)==="ParenthesizedExpression") dest=dest.parent;
+                const p=dest.parent;
+                if (tag(p)==="VariableDeclaration" || (tag(p)==="BinaryExpression" &&
+                    p.left===dest && spell(p.operatorToken)==="=")) return false;
+            }
+            const next=new Set(seen).add(fn);
+            facts.helpers.add(name);
+            return sites.every(site=>site.arguments.length===fn.parameters.length &&
+                prove(site.arguments[slot],facts,next));
+        }
+        if (tag(n)!=="CallExpression" || n.arguments.length!==1) return false;
+        const name=spell(n.expression), arg=n.arguments[0];
+        if (local.has(name)) return false;
+        if (name==="RegionFromName") { facts.named=true; return true; }
+        if (name!=="RegionFromId" || tag(arg)!=="NumericLiteral" || !/^(0|[1-9][0-9]*)$/.test(spell(arg))) return false;
+        facts.ids.add(Number(spell(arg)));
+        return true;
+    }
+    const result=[];
+    for (const [key,values] of writes) {
+        if (invalid.has(key) || !values.some(n=>["CallExpression","Identifier"].includes(tag(n)))) continue;
+        let whole=false;
+        for (let i=0;i<key.length;i++) if ((key[i]==="." || key[i]==="[") && uses.has(key.slice(0,i))) whole=true;
+        if (whole) continue;
+        const facts={ids:new Set(),named:false,helpers:new Set()};
+        if (values.every(n=>prove(n,facts,new Set())) && (facts.ids.size || facts.named))
+            result.push([key,[...facts.ids],facts.named,[...facts.helpers]]);
+    }
+    return result;
+}

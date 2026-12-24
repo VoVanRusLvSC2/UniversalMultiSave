@@ -1,0 +1,51 @@
+"""Origin proofs must include every writer, including addressable parent records."""
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import xml.etree.ElementTree as ET
+from ums_scenario.analysis.globals import scan_scripts
+from ums_scenario.fields import generate
+
+code="""
+struct Slot { region area; };
+Slot[2] gv_slots;
+void Apply(region r){ gv_slots[0].area=r; }
+void Pass(region r){Apply(r);}
+void InitMap(){
+ Pass(RegionFromId(7));
+ Apply(null);
+ gv_slots[1].area=RegionFromName("A");
+ RegionSetCenter(gv_slots[1].area,Point(1.0,2.0));
+}
+"""
+
+with TemporaryDirectory() as tmp:
+    path=Path(tmp)
+    (path/"Regions").write_text('<Regions><region id="1"><name value="A"/></region><region id="7"/></Regions>')
+    def discover(text,extra=None):
+        return scan_scripts(ET.fromstring("<TriggerData/>"),text,extra or {},path)
+    state=discover(code)
+    key="gv_slots[].area"
+    assert key in state.placed_origins,state.placed_origins
+    output,report=generate(code,[],[],expanded=True,scripts=state)
+    assert "Supported\tregion\tgv_slots[i0].area" in report,report
+    for token in ["UMS_LoadInt(k)>0 && UMS47_regionValid(k)",
+                  "UMSF47_RegionKey(gv_slots[i0].area)==0",
+                  "UMSF47_RegionKey(gv_slots[i0].area)!=UMS_LoadInt(k)"]:
+        assert token in output,token
+    for bad in [
+        code.replace("(7)", "(9)"),
+        code.replace("(7)", "(GetId())"),
+        code.replace("Apply(r);","r=MakeArea();Apply(r);"),
+        code.replace("Apply(r);","(r)=MakeArea();Apply(r);"),
+        code+"void F(){Pass(RegionCircle(Point(0,0),1));}",
+        code+"void F(){gv_slots[0]=Other();}",
+        code+"void F(){Swap(gv_slots);}",
+        code+"void F(){gv_slots[0].area=Other();}",
+        code+'void F(){Register("Apply");}',
+        code+"region RegionFromId(int i){return null;}",
+        code+"void F(){Pass(Other());}",
+    ]:
+        assert key not in discover(bad).placed_origins,bad
+    assert key not in discover(code,{"Side.galaxy":"void F(){Apply(Make());}"}).placed_origins
+    assert key not in discover(code,{"Side.galaxy":"void F(){gv_slots[0].area=Make();}"}).placed_origins
+print("PASS placed region paths through helpers, explicit null, aliases, parent replacement and include boundaries")

@@ -1,0 +1,5 @@
+if (UMSF47_RegionKey(@field)==0) {
+    DataTableSetString(true,"UMS.Block","Unresolved placed region "+k);
+    return;
+}
+UMS47_regionSave(k,@field);

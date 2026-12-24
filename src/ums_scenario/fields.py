@@ -169,6 +169,7 @@ def generate(
     isolated={}
     bindings={}
     geometries={}
+    placed_fields=set()
     checks=[]
     dormant={}
     observed=set()
@@ -380,6 +381,11 @@ def generate(
             continue
         if expanded and t=="region":
             bindings[t]=scripts.region_ids
+            if shape(path) in scripts.placed_origins:
+                placed_fields.add(path)
+                report.append(f"Supported\tregion\t{path}\tManifest-only reference, null, host and offset. Subscription lifetime checked separately.")
+                rows.append((path,t,loops))
+                continue
             placed="Placed ID, " if scripts.region_ids else ""
             report.append(f"Partial\tregion\t{path}\t{placed}null and same-session dynamic identity with offset. Foreign dynamic regions remain unverified")
             rows.append((path,t,loops))
@@ -581,6 +587,8 @@ def generate(
         signature=(signature,"event-units47",sorted(event_units.items()))
     if reconnect:
         signature=(signature,"trigger-clocks47",sorted(reconnect.items()))
+    if placed_fields:
+        signature=(signature,"placed-fields47",sorted(placed_fields))
     motion = scripts.motion_ids if expanded else ()
     if motion:
         signature=(signature,"placed-motion47",motion)
@@ -829,6 +837,8 @@ def generate(
                     checks.append(f"        {i}=0; while ({i}<{size}) {{")
                 args = f"k,{v}" if t == "bank" else "k"
                 valid=f"UMS47_{t}Valid({args})"
+                if path in placed_fields:
+                    valid="(UMS_LoadInt(k)>0 && UMS47_regionValid(k))"
                 if path in geometries:
                     valid=f"UMSF47_ValidShape(k,{str(geometries[path]=='RegionCircle').lower()})"
                 checks.extend([lines[-1],f'        if (!{valid}) {{ DataTableSetString(true,"UMS.Block","Invalid {t} reference "+k); return false; }}'])
@@ -1084,6 +1094,8 @@ def generate(
             elif path in geometries:
                 circle=str(geometries[path]=="RegionCircle").lower()
                 stmt=f"UMSF47_SaveShape(k,{v},{circle});" if save else f"{v}=UMSF47_RebuildShape(k,{circle},{v});"
+            elif path in placed_fields:
+                stmt=galaxy("PlacedFieldSave" if save else "PlacedFieldRestore").strip().replace("@field",v)
             elif t in bindings:
                 stmt = f"UMS47_{t}Save(k,{v});" if save else f"{v}=UMS47_{t}Load(k,{v});"
             elif path in absent:

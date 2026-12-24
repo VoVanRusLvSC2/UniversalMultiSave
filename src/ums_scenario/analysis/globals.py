@@ -117,6 +117,7 @@ class ScriptState:
     identities: dict = field(default_factory=dict)
     region_ids: tuple = ()
     motion_ids: tuple = ()
+    placed_origins: set = field(default_factory=set)
     region_names: tuple = ()
     point_ids: tuple = ()
     unit_ids: tuple = ()
@@ -192,6 +193,21 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
                 for name, recipe in recipes.items():
                     if name not in other and recipe.partition("(")[0] not in other and not ("Point(" in recipe and "Point" in other):
                         result.literal_handles[name] = recipe
+    if result.region_ids:
+        from ..frontend.recovery_ast import index
+        ids=set(result.region_ids)
+        for i,src in enumerate(sources):
+            if "RegionFromId" not in src and "RegionFromName" not in src:
+                continue
+            tree=index(src)
+            if tree["errors"]:
+                continue
+            for key,used,named,helpers in tree.get("placedOrigins",()):
+                if not ids.issuperset(used) or named and not result.region_names:
+                    continue
+                names={key.split(".",1)[0].split("[",1)[0],*helpers}
+                if not any(n in other for j,other in enumerate(sources) if i!=j for n in names):
+                    result.placed_origins.add(key)
     shape_readers=None
     for i,src in enumerate(sources):
         if "RegionRect" not in src and "RegionCircle" not in src:

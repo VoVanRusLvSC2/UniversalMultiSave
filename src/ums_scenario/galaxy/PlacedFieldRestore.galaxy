@@ -1,0 +1,5 @@
+@field=UMS47_regionLoad(k,@field);
+if (UMSF47_RegionKey(@field)!=UMS_LoadInt(k)) {
+    DataTableSetString(true,"UMS.VerifyError","Region identity mismatch "+k);
+    return;
+}
