@@ -51,8 +51,10 @@ def ui_evidence(sources, rows):
             fn=functions[idx][2] if idx>=0 and functions[idx][1]>pos else ""
             return dict(file=name,line=bisect_right(lines,pos)+1,function=fn)
 
+        helpers={pos:dict(helper=helper,dialogArgument=slot,callLine=site(start)["line"])
+                 for _,helper,slot,_,start,pos,_ in widgets.get("helperControls",())}
         for path,kind,pos in widgets["registrations"]:
-            created[kind,path].append(site(pos))
+            created[kind,path].append(dict(**site(pos),**helpers.get(pos,{})))
         for path,kind,pos,prev,before in widgets["unprovenGetters"]:
             unproven[kind,path].append(dict(**site(pos),precedingCall=prev,beforeWait=before))
         for path,fn,pos,_ in widgets["widgetRetirements"]:

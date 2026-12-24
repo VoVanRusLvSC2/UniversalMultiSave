@@ -3,6 +3,25 @@ from ..frontend.recovery_ast import index
 from ..templates import galaxy
 
 
+def helper_diagnostics(path, source, tree):
+    """Report source evidence independently of runtime ownership and replay."""
+    if tree["errors"] or not tree.get("widgets"):
+        return ""
+    records=tree["widgets"].get("helperControls", ())
+    if not records:
+        return ""
+    from bisect import bisect_left
+    lines=[i for i,c in enumerate(source) if c=="\n"]
+    result=[]
+    for field, helper, slot, parent, created, assigned, owner in sorted(records,key=lambda r:r[5]):
+        if not source.startswith(helper,created) or not source.startswith("DialogControlLastCreated",assigned):
+            raise ValueError(f"Mismatched helper assignment span in {path}")
+        tag="ControlHelperBinding" if parent and "?" not in parent else "ControlHelperOrigin"
+        result.append(f"{tag}\t{path}\t{owner}\t{field}\t{helper}\targ {slot}\t{parent}"
+                      f"\tcall line {bisect_left(lines,created)+1}\tbinding line {bisect_left(lines,assigned)+1}\n")
+    return "".join(result)
+
+
 def observe_widgets(exported, files, state):
     # A local script can supply every registration and deletion for its own
     # controls. If another file can destroy those handles, decline the proof.

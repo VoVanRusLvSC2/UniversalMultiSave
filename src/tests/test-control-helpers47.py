@@ -1,0 +1,95 @@
+"""Follow the dialog parameter through author wrappers without replaying them."""
+from ums_scenario.frontend.recovery_ast import index
+
+source="""
+int gv_parent;
+int gv_tool;
+void First(int style, int panel, fixed w) {
+    DialogControlCreate(panel, style);
+    if ((style>0) && (panel!=DialogControlLastCreated())) {
+        DialogControlSetSize(DialogControlLastCreated(),PlayerGroupAll(),FixedToInt(w),24);
+    } else {
+        DialogControlSetPosition(DialogControlLastCreated(),PlayerGroupAll(),c_anchorTop,0,10);
+    }
+    libNtve_gf_SetDialogItemImageType2(DialogControlLastCreated(),false,PlayerGroupAll());
+}
+void Second(int owner,int style) { First(style,owner,42.0); }
+void Make() {
+    Second(gv_parent,c_triggerControlTypeImage);
+    libNtve_gf_SetDialogItemImage(DialogControlLastCreated(),"test.dds",PlayerGroupAll());
+    gv_tool=DialogControlLastCreated();
+}
+"""
+
+
+def evidence(text):
+    tree=index(text)
+    assert not tree["errors"]
+    return tree["widgets"]
+
+
+facts=evidence(source)
+assert ["gv_tool","Control","gv_parent"] in facts["widgetOwners"],facts["widgetOwners"]
+assert any(s[0]=="gv_tool" for s in facts["registrations"])
+assert not any(s[0]=="gv_tool" for s in facts["recipes"])
+for change in [
+    "Wait(0.5,c_timeGame);",
+    "DialogControlCreate(panel,style);",
+    "DialogControlDestroy(DialogControlLastCreated());",
+    "if (style>0) { TriggerExecute(Get(),true,true); }",
+    "if (style>0) { return; }",
+    "Second(panel,style);",
+    "CheckUserScript();",
+]:
+    changed=source.replace("    libNtve_gf_SetDialogItemImageType2","    "+change+"\n    libNtve_gf_SetDialogItemImageType2")
+    assert not evidence(changed)["registrations"],change
+for changed in [
+    source.replace("First(style,owner,42.0)","First(style,Other(),42.0)"),
+    source.replace("First(style,owner,42.0)","Second(owner,style)"),
+    source.replace("panel, style);","panel, style); Wait(0.1,c_timeReal);"),
+    source.replace("int style, int panel","int style, int panel, int Wait"),
+    source.replace("    gv_tool=","    Wait(0.1,c_timeReal); gv_tool="),
+    source+"void F(int Second) {}",
+    source+"int FixedToInt(fixed x) { return Other(); }",
+    source+"void DialogControlCreate(int x,int y) { Other(); }"
+]:
+    assert not evidence(changed)["registrations"],changed
+print("PASS AST control ownership follows reordered helper parameters, excludes yielding setters, recursion, shadowing and extra creation")
+
+from pathlib import Path
+from ums_scenario.analysis.globals import ScriptState
+from ums_scenario.analysis.widget_lifetime import helper_diagnostics, observe_widgets
+
+path=Path("Extra.galaxy")
+program="// \U0001f7e2\U0001f7e2\n"+source+"void Remove(){DialogControlDestroy(gv_tool);}"
+tree=index(program)
+line=lambda token: program.count("\n",0,program.index(token))+1
+report=helper_diagnostics(path,program,tree)
+assert report.splitlines()==[f"ControlHelperBinding\t{path}\tMake\tgv_tool\tSecond\targ 1\tgv_parent"
+                            f"\tcall line {line('Second(gv_parent')}\tbinding line {line('gv_tool=')}"],report
+files={path:program}
+state=ScriptState()
+observe_widgets("",files,state)
+assert state.observed_widgets["gv_tool"]=="Control"
+assert files[path].count("gv_tool=UMSL47_DialogControlLastCreated();")==1
+for bad in [
+    program+"void Other(int DialogControlLastCreated) {}",
+    program+"void Other(int DialogControlSetPosition) {}",
+    program.replace("Second(gv_parent,", "Second("),
+    program.replace("Second(gv_parent,", "Second(1,"),
+    program.replace("Second(gv_parent,", "Second(GetPanel(),"),
+    program.replace("Second(", "DialogControlSetVisible("),
+    program.replace("    gv_tool=", "    Wait(0.1,c_timeReal); gv_tool="),
+    program.replace("int panel","fixed panel"),
+]:
+    assert not evidence(bad)["helperControls"]
+    files={path:bad}
+    state=ScriptState()
+    observe_widgets("",files,state)
+    assert "gv_tool" not in state.observed_widgets
+    assert "gv_tool=UMSL47_" not in files[path]
+print("PASS author helper report and observed include use the same Unicode spans, unsafe getter calls stay unchanged")
+
+opaque=program.replace("Second(gv_parent,", "Second(DialogLastCreated(),")
+assert helper_diagnostics(path,opaque,index(opaque)).startswith("ControlHelperOrigin\t")
+assert not evidence(opaque)["registrations"]

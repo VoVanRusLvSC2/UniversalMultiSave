@@ -33,6 +33,77 @@ function umsState(file, text) {
 }
 
 // Limit this additional traversal to projects that actually destroy UI.
+// Resolve the dialog parameter of a control created by an author helper.
+// This is an ownership proof for LastCreated, never permission to replay the
+// helper. Every path executes the same first constructor. The remaining
+// operations must preserve its result, including both arms of conditionals.
+function umsControlConstructors(file, tag, spell, call, sdkUI, hidden) {
+    const declarations=new Map(), ready=new Map();
+    const scan=[file];
+    while (scan.length) {
+        const node=scan.pop();
+        sdk_utils.forEachChild(node,c=>{scan.push(c);});
+        if (["VariableDeclaration","Parameter","ParameterDeclaration"].includes(tag(node)) && node.name)
+            hidden.add(spell(node.name));
+        if (tag(node)!=="FunctionDeclaration" || !node.body) continue;
+        const name=spell(node.name);
+        declarations.set(name,declarations.has(name)?null:node);
+    }
+    const pure=new Map([["PlayerGroupAll",0],["FixedToInt",1],["IntToFixed",1],
+        ["DialogControlLastCreated",0],["DialogLastCreated",0]]);
+    function safe(node) {
+        if (!node) return true;
+        switch (tag(node)) {
+            case "Block": return node.statements.every(safe);
+            case "IfStatement": return safe(node.expression) && safe(node.thenStatement) && safe(node.elseStatement);
+            case "ExpressionStatement": return tag(node.expression)==="CallExpression" && safe(node.expression);
+            case "ParenthesizedExpression": return safe(node.expression);
+            case "BinaryExpression":
+                return ["==","!=",">","<",">=","<=","&&","||","+","-","*"].includes(spell(node.operatorToken))
+                    && safe(node.left) && safe(node.right);
+            case "CallExpression": {
+                const name=call(node);
+                if (hidden.has(name) || declarations.has(name)) return false;
+                if (pure.get(name)===node.arguments.length) return node.arguments.every(safe);
+                if (!sdkUI(node) || !/^(?:DialogControlSet|libNtve_gf_SetDialogItem)/.test(name) ||
+                    call(node.arguments[0])!=="DialogControlLastCreated") return false;
+                return node.arguments.every(safe);
+            }
+            case "Identifier": case "TrueKeyword": case "FalseKeyword":
+            case "NumericLiteral": case "StringLiteral": return true;
+            default: return false;
+        }
+    }
+    function slot(name,depth=0) {
+        if (ready.has(name)) return ready.get(name);
+        const fn=declarations.get(name);
+        if (!fn || hidden.has(name) || umsUIArities.has(name) || depth>=16 || spell(fn.type)!=="void") return -1;
+        ready.set(name,-1);
+        const [first,...rest]=fn.body.statements;
+        if (tag(first)!=="ExpressionStatement" || tag(first.expression)!=="CallExpression") return -1;
+        const expr=first.expression, target=call(expr);
+        let id;
+        if (target==="DialogControlCreate") {
+            if (!sdkUI(expr)) return -1;
+            id=0;
+        }
+        else {
+            id=slot(target,depth+1);
+            if (id<0 || declarations.get(target).parameters.length!==expr.arguments.length) return -1;
+        }
+        const arg=expr.arguments[id];
+        if (tag(arg)!=="Identifier" || !expr.arguments.every(safe) || !rest.every(safe)) return -1;
+        const index=fn.parameters.findIndex(p=>spell(p.name)===spell(arg) && spell(p.type)==="int");
+        ready.set(name,index);
+        return index;
+    }
+    return expr=>{
+        const name=call(expr), id=slot(name);
+        if (id<0 || expr.arguments.length!==declarations.get(name).parameters.length) return null;
+        return expr.arguments[id];
+    };
+}
+
 function umsWidgets(file,text) {
     const tag=n=>n && sdk_utils.getKindName(n.kind);
     const spell=n=>text.slice(n.pos,n.end).trim();
@@ -44,7 +115,7 @@ function umsWidgets(file,text) {
         return "?";
     };
     const late=[], made=[], escaped=new Set(), destroyed=new Set(), shadows=new Set();
-    const unprovenGetters=[], literalSlots=[], widgetRetirements=[], widgetOwners=[], registrations=[], invalidWrites=new Set(), sentinels=[], written=new Set();
+    const helperControls=[], unprovenGetters=[], literalSlots=[], widgetRetirements=[], widgetOwners=[], registrations=[], invalidWrites=new Set(), sentinels=[], written=new Set();
     const writers = new Map(), referenced = new Set(), strings = new Map(), otherEscapes = new Set();
     let dynamicCallback = false;
     function containingFunction(node) {
@@ -101,12 +172,14 @@ function umsWidgets(file,text) {
             sdk_utils.forEachChild(node, c=>{scan.push(c);});
         }
     }
+    const hiddenCalls=new Set();
     function sdkUI(node) {
         const name=call(node);
-        return !!name && !defs.has(name) && umsUIArities.get(name)===node.arguments.length;
+        return !!name && !hiddenCalls.has(name) && !defs.has(name) && umsUIArities.get(name)===node.arguments.length;
     }
     const stable=new Map();
     function preservesLast(name) {
+        if (hiddenCalls.has(name)) return false;
         if (stable.has(name)) return stable.get(name);
         if (!defs.has(name)) return /^(PlayerGroup(?:Copy|Add|Remove|All|Single|Empty|HasPlayer)|Dialog(Control)?LastCreated|Color|ColorWithAlpha|StringToText|StringExternal|TextWithColor|IntToText|FixedToText|PlayerName|PlayerGetColorIndex|libNtve_gf_ConvertPlayerColorToColor)$/.test(name);
         stable.set(name,false);
@@ -132,6 +205,7 @@ function umsWidgets(file,text) {
         return true;
     }
     const preset=umsWindowConstructors(file,spell,tag,call);
+    const controlParent=umsControlConstructors(file,tag,spell,call,sdkUI,hiddenCalls);
     function enclosingDialog(n) {
         let stmt=n.parent;
         while (tag(stmt?.parent)==="Block") {
@@ -219,12 +293,21 @@ function umsWidgets(file,text) {
             if (tag(expr)==="BinaryExpression" && tag(expr.operatorToken)==="EqualsToken" &&
                 tag(expr.left)==="Identifier" && call(expr.right)===(c?"DialogControlLastCreated":"DialogLastCreated") &&
                 expr.right.arguments.length===0) continue;
-            if (!factory || !sdkUI(expr)) break;
-            if (c ? /^(DialogControlCreate(?:InPanel(?:FromTemplate)?)?|libNtve_gf_CreateDialogItem(Image|Button|Label|CheckBox))$/.test(factory)
+            const parentArg=c && factory ? controlParent(expr) : null;
+            if (!factory || (!parentArg && !sdkUI(expr))) break;
+            if (c ? parentArg || /^(DialogControlCreate(?:InPanel(?:FromTemplate)?)?|libNtve_gf_CreateDialogItem(Image|Button|Label|CheckBox))$/.test(factory)
                   : factory==="DialogCreate") {
-                const arg=expr.arguments[0];
+                const arg=parentArg || expr.arguments[0];
                 const parent=!c ? "#"+expr.pos : call(arg)==="DialogLastCreated" ? ownerOf(list,i)
                     : arg ? path(arg) : "?";
+                // A literal runtime ID or opaque computation is not a traceable owner.
+                if (parentArg) {
+                    const inherited=call(parentArg)==="DialogLastCreated" && sdkUI(parentArg);
+                    if (!inherited && (!parent || parent.includes("?"))) return false;
+                    helperControls.push([id,factory,expr.arguments.indexOf(parentArg)+1,parent,
+                        expr.expression.pos,n.right.expression.pos,containingFunction(n)]);
+                    if (!parent || parent.includes("?")) return false;
+                }
                 widgetOwners.push([id,c?"Control":"Dialog",parent]);
                 if (c && tag(n.left)==="ElementAccessExpression" && tag(n.left.argumentExpression)==="NumericLiteral" &&
                         /^(0|[1-9][0-9]*)$/.test(spell(n.left.argumentExpression))) {
@@ -359,7 +442,7 @@ function umsWidgets(file,text) {
     const recipes=candidates.filter(([key,owner,args])=>!args.some(arg=>shadowedConstants.has(arg)) && writers.get(key) && !escaped.has(key)
         && !shadows.has(key.split(/[.\[]/)[0])
         && ![...written,...escaped].some(parent=>key.startsWith(parent+".") || key.startsWith(parent+"[")));
-    return {unprovenGetters,unsafeScalar:[...unsafeScalar,...shadows],recipes,dormant,vacant,literalSlots,widgetRetirements,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all};
+    return {helperControls,unprovenGetters,unsafeScalar:[...unsafeScalar,...shadows],recipes,dormant,vacant,literalSlots,widgetRetirements,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all};
 }
 
 // Extract complete statements only. Argument expressions can contain nested
