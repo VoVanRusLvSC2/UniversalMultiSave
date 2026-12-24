@@ -180,3 +180,27 @@ for bad in (nested_marker.replace("[1]", "[2]"),nested_marker.replace("[1]", "[P
             nested_marker+"void Shadow(int gv_objective){}"):
     assert not named_ping(bad),bad
 print("PASS AST nested marker cells require typed dimensions, unique writers and unshadowed creators")
+
+dispatch_project={"init":"""
+trigger worker;
+void Register(){worker=TriggerCreate("Worker");}
+void Launch(){TriggerExecute(worker,false,false);}
+void Join(){TriggerExecute(worker,false,true);}
+void Both(){TriggerExecute(worker,false,false);TriggerExecute(worker,false,true);}
+void Dynamic(trigger t){TriggerExecute(t,false,true);}
+""","lib":"""
+bool Worker(bool test,bool run){
+    Wait(1.0,c_timeGame);
+    TechTreeUpgradeAddLevel(1,"U",1);
+    return true;
+}
+"""}
+dispatch_graph=dependency_graph(dispatch_project,analyze_project(dispatch_project),report["catalog"])
+actions={row["name"]:row for row in dispatch_graph["functions"].values()}
+for fn in ("Launch","Join","Both"):
+    assert "Upgrade.Level" in actions[fn]["consequences"],actions[fn]
+    assert actions[fn]["uncertain"]
+    assert actions[fn]["mayWait"]==(fn!="Launch"),actions[fn]
+assert not actions["Dynamic"]["actions"][0]["dispatch"]["candidates"]
+assert actions["Dynamic"]["uncertain"]
+print("PASS cross-file trigger dispatch propagates upgrade effects and distinguishes a background wait from a join")

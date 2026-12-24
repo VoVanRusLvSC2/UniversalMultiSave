@@ -133,6 +133,20 @@ def dependency_graph(project, trees, catalog):
         for i, (start, _, _) in enumerate(tree["functions"]):
             by_arity[arities[i]].add(f"{path}#{start}")
 
+    # TriggerExecute dispatches through a handle. Keep asynchronous effects
+    # separate from blocking calls so a child's Wait cannot suspend its parent.
+    callbacks = defaultdict(set)
+    creation_counts = defaultdict(int)
+    deferred = defaultdict(set)
+    synchronous = defaultdict(set)
+    if "TriggerCreate" not in names:
+        for tree in trees.values():
+            for binding in tree["triggers"]:
+                if binding["name"] == "TriggerCreate" and binding["handle"]:
+                    handle = binding["handle"]
+                    creation_counts[handle] += 1
+                    callbacks[handle].update(names.get(binding["callback"], ()))
+
     for path, tree in trees.items():
         nodes = tree["nodes"]
         source = project[path]
@@ -192,6 +206,7 @@ def dependency_graph(project, trees, catalog):
                 effects[key].add(effect + " " + name)
             if targets:
                 edges[key].update(targets)
+                synchronous[key].update(targets)
                 for target in targets:
                     reverse[target].add(key)
             if indirect or len(targets)>1 or not (entry or targets):
@@ -200,9 +215,28 @@ def dependency_graph(project, trees, catalog):
                 if indirect:
                     action["evidence"]["unsupported"] = None
                 unresolved.append(dict(owner=key, line=line, name=name, reason=reason))
+            if name in {"TriggerExecute", "TriggerEvaluate"} and args and not targets and not indirect:
+                handle = args[0]
+                candidates = callbacks.get(handle, set())
+                wait = name == "TriggerEvaluate" or len(args) < 3 or args[2] != "false"
+                action["dispatch"] = dict(handle=handle, candidates=sorted(candidates),
+                                          canBlock=wait, binding="candidate")
+                # A handle can be reassigned or shadowed. Never infer that a
+                # literal creation site proves a unique runtime target.
+                action["dispatch"]["creationSites"] = creation_counts.get(handle, 0)
+                unresolved.append(dict(owner=key, line=line, name=name,
+                                       reason="trigger handle candidates" if candidates else "dynamic trigger handle"))
+                for target in candidates:
+                    edges[key].add(target)
+                    reverse[target].add(key)
+                    (synchronous if wait else deferred)[key].add(target)
             row["actions"].append(action)
 
     # An indirect call inside a helper affects its trigger too, including cycles.
+    # A synchronous edge takes precedence when the same callback is
+    # also launched in the background. Include ordinary function calls.
+    for owner, background in deferred.items():
+        background.difference_update(synchronous[owner])
     ambiguous = {item["owner"] for item in unresolved}
     pending = deque(records)
     scheduled = set(records)
@@ -211,7 +245,11 @@ def dependency_graph(project, trees, catalog):
         scheduled.remove(callee)
         for caller in reverse[callee]:
             old_size = len(effects[caller])
-            effects[caller].update(effects[callee])
+            if callee in deferred.get(caller, ()):
+                effects[caller].update("Async " + effect if effect.startswith("MayWait ") else effect
+                                       for effect in tuple(effects[callee]))
+            else:
+                effects[caller].update(effects[callee])
             changed = len(effects[caller]) > old_size
             if callee in ambiguous and caller not in ambiguous:
                 ambiguous.add(caller)
