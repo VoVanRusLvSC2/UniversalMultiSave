@@ -422,6 +422,32 @@ assert.equal(mirror['101tip2'],'');assert.equal(mirror['101color2'],'red');
 assert.deepEqual(mirror['101size2'],[0,18]);assert.equal(mirror['101visible1'],true);
 console.log('PASS mirrored UI writes, missing values, hidden and zero bounds, empty tooltip, player swap');
 
+// A matching first seat must not mask corrupt data in another seat.
+// Put a future value in the UI to detect even a partial write on rejection.
+assert(store.Widgetu1Type>0 && store.Widgetu2Type===store.Widgetu1Type);
+const savedType=store.Widgetu2Type;
+for (const corruptType of [savedType+1,-1]) {
+    store.Widgetu2Type=corruptType;
+    mirror["101enabled2"]=false;
+    registry["UMS.VerifyError"]="";
+    const queued=api.uxLayoutCount;
+    api.UMSX_Control("Widget",101,false);
+    assert.match(registry["UMS.VerifyError"],/Control type mismatch Widget P2/);
+    assert.equal(mirror["101enabled2"],false);
+    assert.equal(api.uxLayoutCount,queued);
+}
+store.Widgetu2Type=savedType;
+registry["UMS.VerifyError"]="";
+const readSeatInt=api.UMS_LoadInt, typeReads=[];
+api.UMS_LoadInt=k=>{
+ if(/^Widgetu[0-9]+Type$/.test(k))typeReads.push(k);
+ return readSeatInt(k);
+};
+api.UMSX_Control("Widget",101,false);
+api.UMS_LoadInt=readSeatInt;
+assert.deepEqual(typeReads,["Widgetu1Type","Widgetu2Type"]);
+assert.equal(mirror["101enabled2"],true);
+console.log("PASS mixed control kinds rejected before writing any seat or queuing layout");
 const beforeMismatch={...mirror};
 const originalKind=api.DialogControlGetType;
 api.DialogControlGetType=()=>777;

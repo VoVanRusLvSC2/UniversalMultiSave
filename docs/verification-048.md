@@ -369,3 +369,26 @@ parent after parallel dispatch. No gameplay or cross-map result is implied.
 R450 and R452 exited zero with 784 PASS lines each. R452 overlapped
 verifier changes. R453 reran the scalar rebuild, indexed window and delayed
 parent tests, including the final packed alignment checks on fixtures.
+
+## R456–R461 · Validate every saved control type before writes
+
+The R456 regression fixture saved a control for two seats, left the first
+record valid and changed the second type. The original implementation
+stopped checking after the first nonzero type and wrote the first seat.
+The fixture failed because the second-seat mismatch went unreported.
+
+R457 checks every saved seat, including an invalid negative type. Zero
+continues to mean an absent seat. R458 accumulates a presence mask in
+that pass so application does not reload the same type keys. R460
+verified one read per seat, no changed control or queued layout on either
+invalid record, and successful application after repairing the record.
+This check precedes writes to that control. It does not by itself establish
+whole-world atomicity.
+
+R459 rebuilt the editable trigger components in isolation. Editor save,
+reopen and native XML-to-Galaxy generation passed. The expression audit
+matched 434 bodies with zero differences, with 230 visible UMS entries
+in each tree. The generated library and Triggers were synchronized.
+R461 exited zero with 786 PASS lines including the seat test, delayed
+control reconstruction and the UI evidence comparison. This suite is
+automated simulation and static verification. It did not launch a mission.
