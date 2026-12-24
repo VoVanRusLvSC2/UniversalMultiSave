@@ -1795,6 +1795,7 @@ function umsStartupChain(source,entry,parsed,order) {
 // whole-record copies, escaping handles, event registrations, mixed shapes,
 // shadowed declarations and any mutation, including writes through aliases.
 function umsGlobalShapes(file,source) {
+    const follows=new Set();
     const tag=n=>n && sdk_utils.getKindName(n.kind);
     const spell=n=>source.slice(n.pos,n.end).trim();
     const roots=new Set(), unsafe=new Set(), made=new Map(), overrides=new Set(), needs=new Map();
@@ -1828,6 +1829,12 @@ function umsGlobalShapes(file,source) {
                 }
             }
         }
+        if (tag(p)==="CallExpression" && spell(p.expression)==="RegionAttachToUnit" &&
+            p.arguments[0]===n) {
+            if (p.arguments.length===3 && !overrides.has("RegionAttachToUnit")) follows.add(key);
+            else unsafe.add(key);
+            continue;
+        }
         const reader=umsShapeRead(n,spell,tag);
         if (reader==="" && !(tag(p)==="CallExpression" && overrides.has(spell(p.expression)))) continue;
         if (reader && tag(p)==="CallExpression") {
@@ -1841,7 +1848,7 @@ function umsGlobalShapes(file,source) {
         for (let i=0;i<key.length;i++) if ((key[i]==="." || key[i]==="[") &&
             (unsafe.has(key.slice(0,i)) || needs.has(key.slice(0,i)))) return false;
         return !unsafe.has(key);
-    }).map(([key,form])=>[key,form,[...(needs.get(key)||[])]]);
+    }).map(([key,form])=>[key,form+(follows.has(key)?"Attached":""),[...(needs.get(key)||[])]]);
 }
 
 // Identify generation stamps by their executable AST, independent of comments.

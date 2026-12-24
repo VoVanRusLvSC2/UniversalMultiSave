@@ -1,0 +1,41 @@
+// Bounds already include world translation. Only attached regions need a
+// second transform, relative to the restored host instead of the old handle.
+void UMSF47_SaveAttachedShape(string k,region area,bool circle) {
+    UMSF47_SaveShape(k,area,circle);
+    if (area!=null && RegionGetAttachUnit(area)!=null) {
+        UMS_SaveInt(k+"A",2);
+        UMS_RegionState(k+"A",area,true);
+    }
+    else { UMS_SaveInt(k+"A",1); }
+}
+
+bool UMSF47_ValidAttachedShape(string k,bool circle) {
+    string mode=libA55E0401_gf_GuiGet("I"+k+"A");
+    string ref;
+    int index;
+    if (!UMSF47_ValidShape(k,circle)) { return false; }
+    if (mode=="1") { return true; }
+    if (mode!="2" || UMS_LoadInt(k)==1) { return false; }
+    ref=libA55E0401_gf_GuiGet("regionHost"+k+"A");
+    index=StringToInt(ref);
+    return index>0 && index<=libA55E0401_gf_GuiInt("count") && IntToString(index)==ref
+        && UMS_LoadPoint(k+"A")!=null;
+}
+
+region UMSF47_RebuildAttachedShape(string k,bool circle,region current) {
+    region area;
+    if (!UMSF47_ValidAttachedShape(k,circle)) {
+        DataTableSetString(true,"UMS.VerifyError","Invalid region binding "+k);
+        return current;
+    }
+    area=UMSF47_RebuildShape(k,circle,null);
+    if (area==null && UMS_LoadInt(k)!=1) { return current; }
+    if (UMS_LoadInt(k+"A")==2) {
+        UMS_RegionState(k+"A",area,false);
+        if (RegionGetAttachUnit(area)==null) {
+            DataTableSetString(true,"UMS.VerifyError","Missing region binding "+k);
+            return current;
+        }
+    }
+    return area;
+}

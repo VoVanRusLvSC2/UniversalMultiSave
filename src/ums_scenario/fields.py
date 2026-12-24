@@ -373,7 +373,7 @@ def generate(
         if expanded and t=="region" and shape(path) in scripts.private_shapes:
             form=scripts.private_shapes[shape(path)]
             geometries[path]=form
-            report.append(f"Supported\tregion\t{path}\tPrivate {form} bounds, null and readback. AST geometry-only use.")
+            report.append(f"Supported\tregion\t{path}\tPrivate {form} bounds, null and readback. AST excludes escaping handles.")
             rows.append((path,t,loops))
             continue
         if expanded and t=="region":
@@ -616,6 +616,8 @@ def generate(
     if geometries:
         lines.append(galaxy("WaitShapes").replace("UMSW_","UMSF47_").replace("wait geometry","field geometry"))
         lines.append(galaxy("PrivateRegion"))
+        if any(form.endswith("Attached") for form in geometries.values()):
+            lines.append(galaxy("AttachedRegion"))
     if any(t=="bitmask" for _,t,_ in rows):
         lines.append(galaxy("MaskValue").replace("@prefix","UMSA47_"))
     isolated_io = bool(isolated or observed or scripts.external_widgets)
@@ -837,7 +839,8 @@ def generate(
                 if path in placed_fields:
                     valid="(UMS_LoadInt(k)>0 && UMS47_regionValid(k))"
                 if path in geometries:
-                    valid=f"UMSF47_ValidShape(k,{str(geometries[path]=='RegionCircle').lower()})"
+                    suffix="AttachedShape" if geometries[path].endswith("Attached") else "Shape"
+                    valid=f"UMSF47_Valid{suffix}(k,{str(geometries[path].startswith('RegionCircle')).lower()})"
                 checks.extend([lines[-1],f'        if (!{valid}) {{ DataTableSetString(true,"UMS.Block","Invalid {t} reference "+k); return false; }}'])
                 for i,size in reversed(loops):
                     checks.append(f"        {i}+=1; }}")
@@ -1089,8 +1092,9 @@ def generate(
             elif t=="bitmask":
                 stmt=f"UMSA47_SaveMask(k,{v});" if save else f"{v}=UMSA47_LoadMask(k);"
             elif path in geometries:
-                circle=str(geometries[path]=="RegionCircle").lower()
-                stmt=f"UMSF47_SaveShape(k,{v},{circle});" if save else f"{v}=UMSF47_RebuildShape(k,{circle},{v});"
+                circle=str(geometries[path].startswith("RegionCircle")).lower()
+                suffix="AttachedShape" if geometries[path].endswith("Attached") else "Shape"
+                stmt=f"UMSF47_Save{suffix}(k,{v},{circle});" if save else f"{v}=UMSF47_Rebuild{suffix}(k,{circle},{v});"
             elif path in placed_fields:
                 stmt=galaxy("PlacedFieldSave" if save else "PlacedFieldRestore").strip().replace("@field",v)
             elif t in bindings:

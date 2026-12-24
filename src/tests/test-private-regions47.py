@@ -96,3 +96,62 @@ for unsafe in ("RegionAttachToUnit(a,u,pt);", "Escape(a);", "RegionAddRegion(a,o
 assert "gv_ring" not in state(helpers.replace("null,1,gv_ring","gv_ring,1,null")).private_shapes
 assert "gv_ring" not in state(helpers, "void UnitCount(string name,int p,region a,int f,int max){Escape(a);}").private_shapes
 print("PASS private regions require a complete transitive argument proof across helper calls and native queries")
+
+attach="void Attach(){RegionAttachToUnit(gv_ring,UnitLastCreated(),Point(0.0,1.0));}"
+moving=state(attach)
+assert moving.private_shapes["gv_ring"]=="RegionCircleAttached"
+for danger in ("RegionGetOffset(gv_ring);","RegionSetOffset(gv_ring,null);","Leak(gv_ring);",
+               "TriggerAddEventUnitRegion(t,null,gv_ring,true);"):
+    assert "gv_ring" not in state(attach+"void Other(){"+danger+"}").private_shapes,danger
+assert "gv_ring" not in state(attach+"void RegionAttachToUnit(region r,unit u,point p){}").private_shapes
+generated,_=generate("",[],[],expanded=True,scripts=moving)
+assert not index(generated)["errors"],index(generated)["errors"][:3]
+assert "UMSF47_SaveAttachedShape(k,gv_ring,true)" in generated
+assert "gv_ring=UMSF47_RebuildAttachedShape(k,true,gv_ring)" in generated
+assert "UMSF47_ValidAttachedShape(k,true)" in generated
+body=generated[generated.index("void UMSF47_SaveAttachedShape"):generated.index("\n}",generated.index("region UMSF47_RebuildAttachedShape"))+2]
+values=Path("mod/Values.galaxy").read_text("utf-8-sig")
+start=values.index("void UMS_RegionState")
+body+="\n"+values[start:values.index("\n}",start)+2]
+body=re.sub(r"^(?:bool|void|region) (\w+)\(([^)]*)\)",lambda m:
+            "function "+m[1]+"("+re.sub(r"\b(?:point|string|region|bool) ","",m[2])+")",body,flags=re.M)
+vm.eval(re.sub(r"^(\s+)(?:region|point|fixed|int|unit|string) ",r"\1let ",body,flags=re.M))
+vm.eval("""
+shift=0; errors=[]; bank.clear();
+UMS_SaveInt=(k,v)=>bank.set("I"+k,v);
+UMS_LoadInt=k=>bank.get("I"+k)||0;
+let host,ums_src,ums_sec;
+function RegionGetAttachUnit(r){return r.unit||null}
+function RegionGetCenter(r){return r.center||[(r[0][0]+r[1][0])/2,(r[0][1]+r[1][1])/2]}
+function RegionAttachToUnit(r,u,p){r.unit=u;r.center=[u.x+p[0],u.y+p[1]]}
+function UnitGetPosition(u){return [u.x,u.y]}
+function UnitIsValid(u){return !!u}
+function UnitIsAlive(u){return u.live}
+function ums_uid(u){return u.id}
+function ums_ref(i){return host.id===i?host:null}
+function ums_put(k,v){bank.set(k,v)}
+function ums_int(k){return Number(bank.get(k))}
+function ums_num(i){return String(i)}
+function UMSX_BankKeyExists(s,t,k){return bank.has(k[0]==="P"?k.slice(1):k)}
+function libA55E0401_gf_GuiGet(k){return String(bank.get(k)??"")}
+function libA55E0401_gf_GuiInt(k){return 3}
+const StringToInt=Number,IntToString=String;
+for(let i=1;i<=100;i++){
+ let a=RegionCircle([2,5],1);
+ a.unit={id:3,x:1,y:2,live:true};
+ UMSF47_SaveAttachedShape("m",a,true);
+ host={id:3,x:i,y:6,live:true};
+ let b=UMSF47_RebuildAttachedShape("m",true,a);
+ if(b===a||b.unit!==host||b.center[0]!==i+1||b.center[1]!==9)throw Error("host remap");
+ for(let bad of ["0","4","03",""]){
+   bank.set("regionHostmA",bad);
+   if(UMSF47_ValidAttachedShape("m",true))throw Error("bad host");
+ }
+ UMSF47_SaveAttachedShape("m",RegionCircle([2,5],1),true);
+ if(UMSF47_RebuildAttachedShape("m",true,b).unit)throw Error("stale host");
+ UMSF47_SaveAttachedShape("m",null,true);
+ if(UMSF47_RebuildAttachedShape("m",true,b)!==null)throw Error("stale area");
+}
+if(errors.length)throw Error(JSON.stringify(errors[0]));
+""")
+print("PASS attached private regions x100 use remapped hosts and local offsets, reject corrupt IDs and clear future bindings")
