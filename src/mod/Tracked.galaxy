@@ -1101,12 +1101,42 @@ void UMSX_InitialLayout(int id,int w,int h,int anchor,int dx,int dy,bool colored
         p+=1;
     }
 }
+bool UMSX_StandardControl(int id) {
+    int t=DialogControlGetType(id);
+    if (DataTableValueExists(true,"UMS.xml."+IntToString(id))) { return false; }
+    return t==c_triggerControlTypeButton || t==c_triggerControlTypeLabel || t==c_triggerControlTypeImage || t==c_triggerControlTypeListBox || t==c_triggerControlTypePulldown || t==c_triggerControlTypeEditBox || t==c_triggerControlTypeSlider || t==c_triggerControlTypeProgressBar || t==c_triggerControlTypeCheckBox;
+}
+// Native controls can be saved before the first explicit placement.
+void UMSX_RawGeometry(int id) {
+    int p=1;
+    int parent;
+    int relative;
+    string m;
+    string pos;
+    if (!UMSX_StandardControl(id)) { return; }
+    while (p<c_maxPlayers) {
+        if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive) {
+            m="UMS.ui."+IntToString(id)+"."+IntToString(p);
+            DataTableSetInt(true,m+"W",DialogControlGetWidth(id,p));
+            DataTableSetInt(true,m+"H",DialogControlGetHeight(id,p));
+            pos=UMSX_LayoutKey(id,p);
+            parent=DialogControlGetRelativeControl(id,p);
+            relative=0;
+            if (parent>0) { relative=DialogControlGetRelativeAnchor(id,p); }
+            DataTableSetInt(true,pos+"P",parent);
+            DataTableSetString(true,pos,IntToString(DialogControlGetAnchor(id,p))+" "+IntToString(relative)+" "+IntToString(DialogControlGetOffsetX(id,p))+" "+IntToString(DialogControlGetOffsetY(id,p)));
+            DataTableSetBool(true,pos+"F",DialogControlIsFullDialog(id,p));
+        }
+        p+=1;
+    }
+}
 // Raw caption controls have no NativeLib caption argument. Remember their
 // initial blank text without reading an uninitialized text property.
 int UMSX_DialogControlCreate(int panel,int kind) {
     int id=DialogControlCreate(panel,kind);
     if (id>0) {
         ums_resetControl(id);
+        UMSX_RawGeometry(id);
         if (kind==c_triggerControlTypeButton || kind==c_triggerControlTypeLabel) {
             UMSX_RememberText(id,c_triggerControlPropertyText,PlayerGroupAll(),StringToText(""));
         }
@@ -1117,6 +1147,7 @@ int UMSX_DialogControlCreateInPanel(int panel,int kind) {
     int id=DialogControlCreateInPanel(panel,kind);
     if (id>0) {
         ums_resetControl(id);
+        UMSX_RawGeometry(id);
         if (kind==c_triggerControlTypeButton || kind==c_triggerControlTypeLabel) {
             UMSX_RememberText(id,c_triggerControlPropertyText,PlayerGroupAll(),StringToText(""));
         }
@@ -1245,11 +1276,6 @@ void UMSX_Key(string key,int oldId,int newId) {
         DataTableSetInt(true,forward,newId);
     }
     else { DataTableValueRemove(true,forward); }
-}
-bool UMSX_StandardControl(int id) {
-    int t=DialogControlGetType(id);
-    if (DataTableValueExists(true,"UMS.xml."+IntToString(id))) { return false; }
-    return t==c_triggerControlTypeButton || t==c_triggerControlTypeLabel || t==c_triggerControlTypeImage || t==c_triggerControlTypeListBox || t==c_triggerControlTypePulldown || t==c_triggerControlTypeEditBox || t==c_triggerControlTypeSlider || t==c_triggerControlTypeProgressBar || t==c_triggerControlTypeCheckBox;
 }
 // Replay only explicit placement. Templates keep their own inherited anchors.
 void UMSX_Layout(string k,int id,int p,bool save) {

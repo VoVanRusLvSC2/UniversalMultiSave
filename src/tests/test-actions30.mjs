@@ -150,6 +150,32 @@ for(let i=0;i<100;i++){
 }
 console.log("PASS reverse control bindings survive 100 ID swaps");
 
+load('mod/Tracked.galaxy',['UMSX_RawGeometry']);
+Object.assign(a,{
+ DialogControlGetWidth:(_,p)=>p*30,DialogControlGetHeight:()=>0,
+ DialogControlGetAnchor:()=>4,DialogControlGetRelativeControl:(_,p)=>p===2?87:0,
+ DialogControlGetRelativeAnchor:(_,p)=>{assert.equal(p,2);return 5},
+ DialogControlGetOffsetX:(_,p)=>-20*p,DialogControlGetOffsetY:()=>0,
+ DialogControlIsFullDialog:()=>false
+});
+a.UMSX_RawGeometry(402);
+a.UMSL_Grid("raw",402,true);
+a.UMSX_Key("panel",87,89);
+for(let i=0;i<100;i++){
+ a.UMSX_DialogControlSetSize(402,[1,2],500,500);
+ a.UMSX_DialogControlSetPosition(402,[1,2],7,1,1);
+ a.UMSX_DialogControlSetFullDialog(402,[1,2],true);
+ placements.length=0;
+ a.UMSL_Grid("raw",402,false);
+ assert.deepEqual(placements.filter(v=>v[0]!=="visible"),[
+  ["size",402,2,30,0],["pos",402,2,4,-20,0],
+  ["size",402,1,60,0],["rel",402,1,4,89,5,-40,0]
+ ]);
+ assert.deepEqual(fills.slice(-2),[[402,2,false],[402,1,false]]);
+}
+placements.length=0;
+console.log("PASS raw geometry to library grid x100, mapped seats, parent replacement and zero height");
+
 load('ums_scenario/galaxy/ForgetControl.galaxy');
 Object.assign(a,{PlayerType:()=>1,c_playerTypeUser:1});
 for(let i=0;i<100;i++){

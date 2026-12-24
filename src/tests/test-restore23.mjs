@@ -807,8 +807,16 @@ for (const id of [301,302]) {
 assert.equal(registry['UMS.ui.302.2T'],'hint');
 console.log('PASS initial empty label, button caption and tooltip survive later changes');
 
-load('Tracked','UMSX_DialogControlCreate','UMSX_DialogControlCreateInPanel','UMSX_DialogControlCreateInPanelFromTemplate');
+load('Tracked','UMSX_RawGeometry','UMSX_DialogControlCreate','UMSX_DialogControlCreateInPanel','UMSX_DialogControlCreateInPanelFromTemplate');
 let rawCalls=0;
+Object.assign(api,{
+ DialogControlGetWidth:(id,p)=>{assert([303,304].includes(id));return 100*p},
+ DialogControlGetHeight:(id,p)=>p===1?0:15,
+ DialogControlGetAnchor:()=>4, DialogControlGetOffsetX:(id,p)=>-10*p,DialogControlGetOffsetY:()=>0,
+ DialogControlGetRelativeControl:(id,p)=>p===2?90:0,
+ DialogControlGetRelativeAnchor:(id,p)=>{assert.equal(p,2);return 7},
+ DialogControlIsFullDialog:(id,p)=>p===2
+});
 Object.assign(api,{
  DialogControlCreate:(panel,kind)=>{rawCalls++;return panel===0?-1:303},
  DialogControlCreateInPanel:(panel,kind)=>{rawCalls++;return panel===0?0:304},
@@ -825,11 +833,17 @@ for (const [ctor,id,kind] of [
  registry[stale+'Prop64']=true;
  registry['UMS.pos.'+id+'.1']='old';
  assert.equal(ctor(1,kind),id);
- for(const key of [stale+'Gray',stale+'Prop64','UMS.pos.'+id+'.1']) assert(!(key in registry),key);
+ for(const key of [stale+'Gray',stale+'Prop64']) assert(!(key in registry),key);
  assert(!('UMS.xml.'+id in registry));
  for(const p of [1,2]){
   const m='UMS.ui.'+id+'.'+p;
   const slot='blank'+id+'p'+p;
+  const pos='UMS.pos.'+id+'.'+p;
+  assert.equal(registry[m+'W'],100*p);
+  assert.equal(registry[m+'H'],p===1?0:15);
+  assert.equal(registry[pos],p===1?'4 0 -10 0':'4 7 -20 0');
+  assert.equal(registry[pos+'P'],p===1?0:90);
+  assert.equal(registry[pos+'F'],p===2);
   assert.equal(registry[m+'Prop16'],'');
   api.UMSX_Properties(slot,m,id,p,[p],true);
   for(let i=0;i<100;i++){
