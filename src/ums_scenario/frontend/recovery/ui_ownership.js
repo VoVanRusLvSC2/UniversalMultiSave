@@ -255,12 +255,13 @@ function umsWidgets(file,text,lazy=[]) {
     }
     // Prove dominance across a slot-search loop. The entire loop (including
     // later iterations) must preserve the last dialog, even on untaken paths.
-    function keepsDialog(root) {
+    function keepsDialog(root,ownerTrace=false) {
         const stack=[root];
         while (stack.length) {
             const a=stack.pop();
             const name=call(a);
-            const neutral=name && umsDialogNeutral.get(name)===a.arguments.length &&
+            const neutral=name && (umsDialogNeutral.get(name)===a.arguments.length ||
+                (ownerTrace && umsOwnerNeutral.get(name)===a.arguments.length)) &&
                 !defs.has(name) && !hiddenCalls.has(name);
             if (tag(a)==="CallExpression" && !neutral && !preservesLast(name) && !controlParent(a) && !privateDispatch(name) && (!sdkUI(a) ||
                 !/^(?:DialogControlGetOffset[XY]|DialogControlCreate|DialogControlSet[A-Za-z0-9_]+|libNtve_gf_SetDialogItem[A-Za-z0-9_]+|DialogControlFadeTransparency|DialogSetSize|DialogSetVisible|DialogSetImage(?:Visible)?|DialogSetFullscreen|DialogSetTransparency|libNtve_gf_CreateDialogItem(?:Image|Label|Button|CheckBox)|libNtve_gf_SetDialogItem(?:Color|Style))$/.test(call(a)))) return false;
@@ -382,11 +383,11 @@ function umsWidgets(file,text,lazy=[]) {
                 const stmt=list[i], expr=stmt.expression;
                 if ((call(expr)==="DialogCreate" && sdkUI(expr)) ||
                     (expr && !hiddenCalls.has(call(expr)) && preset.get(expr))) return "#"+expr.pos;
-                if (!keepsDialog(stmt)) return "?";
+                if (!keepsDialog(stmt,true)) return "?";
             }
             const outer=list[at]?.parent?.parent;
             if (!["IfStatement","WhileStatement","ForStatement"].includes(tag(outer)) ||
-                tag(outer.parent)!=="Block" || !keepsDialog(outer)) return "?";
+                tag(outer.parent)!=="Block" || !keepsDialog(outer,true)) return "?";
             list=outer.parent.statements;
             at=list.indexOf(outer);
         }

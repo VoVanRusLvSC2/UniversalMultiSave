@@ -230,3 +230,39 @@ assert not native(direct.replace("Button);", "Button);local=DialogControlLastCre
 assert not native(source.replace("gv_item[i]=DialogControlLastCreated();",
                                  "gv_item[i]=DialogControlLastCreated();Item(DialogControlLastCreated(),local);"))
 print("PASS direct constructor returns, LastCreated handoff and alias rejection")
+
+for old in ("gv_item[i0]=UMSF48_PrepareRaw", "UMSX_Control(k,gv_item[i0],false)",
+            "gv_item[i0]>0) { UMSX_Control(k,gv_item[i0],false)"):
+    damaged = code.replace(old, old.replace("i0", "0", 1))
+    assert damaged != code
+    stream = list(tokens(damaged))
+    try:
+        verify_live_owners(stream, pairs(stream), report.splitlines())
+    except ValueError as exc:
+        assert "Wrong native" in str(exc)
+    else:
+        raise AssertionError("incorrect native destination accepted")
+print("PASS native restore assignment, condition and property target must match")
+
+# Queries in player-loop bounds preserve the outer window. Calls nested
+# in their arguments and repeated on the back edge must be checked too.
+from ums_scenario.catalog.dialog_effects import owner_arities
+assert owner_arities({"PlayerGroupCount":["int","int"]}) == []
+assert owner_arities({"PlayerGroupCount":["int","playergroup"]}) == [["PlayerGroupCount",1]]
+anchor = "Item(c_triggerControlTypeButton,DialogLastCreated());"
+loop = fixed.replace(anchor, """DialogSetTitle(DialogLastCreated(),StringToText("Shop"));
+    while(i<PlayerGroupCount(PlayerGroupActive())){
+        i=PlayerGroupNextPlayer(PlayerGroupActive(),i);
+        """ + anchor).replace("gv_item[i]=DialogControlLastCreated();",
+                              "gv_item[i]=DialogControlLastCreated();}")
+check(loop, expected)
+for bad in (
+    loop.replace("PlayerGroupActive()", "UnknownGroup()"),
+    loop.replace("PlayerGroupActive()", "PlayerGroupActive(i)"),
+    loop.replace("PlayerGroupActive(),i", "PlayerGroupActive(),Next()"),
+    loop.replace("Created();}", "Created();Wait(1,c_timeGame);}"),
+    loop.replace("Created();}", "Created();DialogCreate(1,1,c_anchorTop,0,0,false);}"),
+    loop + "int PlayerGroupCount(playergroup g){DialogCreate(1,1,c_anchorTop,0,0,false);return 1;}",
+):
+    check(bad, {})
+print("PASS SDK owner effects preserve player loops, reject shadowing, nested effects and back-edge writes")

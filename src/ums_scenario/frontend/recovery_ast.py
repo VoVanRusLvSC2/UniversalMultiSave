@@ -50,6 +50,8 @@ def _bundle():
     chunks.append("const umsUIConstants = new Set(" + json.dumps(constants) + ");")
     # Native calls whose own execution preserves the current dialog.
     # Argument effects and user declarations are checked separately.
+    from ..catalog.dialog_effects import owner_arities
+    chunks.append("const umsOwnerNeutral = new Map(" + json.dumps(owner_arities(core)) + ");")
     neutral = ("CatalogFieldValueGet", "IntLoopBegin", "IntLoopCurrent",
                "IntLoopCurrentDeprecated", "IntLoopDone", "IntLoopEnd", "IntLoopStep")
     arities = [[name, len(core[name])-1] for name in neutral if name in core]

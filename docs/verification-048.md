@@ -498,3 +498,37 @@ and 13 labels). The 1,408 field classifications remain unchanged at 1,171
 Supported and 237 Partial with no Blocked or Unsupported entries. The
 384 workers and 14 dialog callbacks passed static inspection. Clicks,
 visual stacking and subsequent game logic still require engine tests.
+
+### Live placement, direct results and distinct array cells (R477–R490)
+
+R479 built all 12 offline copies from a frozen 21c1717 snapshot. R480
+verified the packed Galaxy for all 12 archives and compared each report
+with the R454 manifest. No missing or reclassified field was found.
+There are 8,034 Supported and 1,180 Partial entries, including 806 controls
+and 216 dialogs. No Blocked or Unsupported entries were reported. These
+are classifications, not evidence that a session resumed successfully.
+
+The snapshot sampled and checked geometry for 65 native fields across
+Boss (64) and Unitazophobia (1), including 19 buttons, 33 images and
+13 labels. Disjoint constant cells may now share a constructor signature.
+A copied handle, conflicting kind, uncertain index or second writer at
+the same coordinate prevents that promotion. Sampling runs before the
+payload write. Readback follows registry refresh and deferred placement.
+R481 logged 793 PASS lines on the snapshot. R483 reopened and generated
+the temporary editor library with the layout and native helpers injected.
+The 434 GUI bodies matched. R482 rejected the older R472 Boss build for
+missing geometry. R484 accepted the intermediate R477 build with 62
+native placements. Rebuilding maps changes the development layout ID.
+
+Subsequent checks require the returned control, property gate and property
+target to use the same array slot. R486 traced lost window origins in
+the original main scripts. SDK-checked player iteration, conversions and
+window setters can preserve an owner across a loop without authorizing
+replay. R488 rebuilt and inspected Unitazophobia, Probes vs Zealot 2 and
+Zombie Fallen after this change. R489 logged 795 PASS lines. R490 found
+nine additional named window links in the Unitazophobia main script.
+The windows still require coordination with specialized builders or
+a proven array projection. No new complete fields were claimed for them.
+The other nine maps have not been rebuilt with the subsequent analysis.
+These runs do not test physical clicks, stacking order, arbitrary saves
+during missions or multiplayer.
