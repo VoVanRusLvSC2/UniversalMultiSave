@@ -155,27 +155,6 @@ def rewrite_conditions(root, code):
     return code, changed
 
 
-def _angle_marker(line):
-    """Use saved geometry, never evaluate the original target expression on load."""
-    from .frontend.calls import calls
-
-    if not line.startswith("libNtve_gf_CreatePingFacingAngle("):
-        return None
-    try:
-        factory = next(calls(line))
-    except (ValueError, StopIteration):
-        return None
-    if len(factory.args) != 6 or line[factory.end:].strip() != ";":
-        return None
-    players, model, _, _, duration, _ = factory.args
-    # Short-lived markers can expire without PingDestroy. Only support the
-    # permanent and maximum-duration forms when the constructor is unambiguous.
-    if (players != "PlayerGroupAll()" or not re.fullmatch(r'"\w+"', model)
-            or not re.fullmatch(r"(?:0|524287)(?:\.0+)?", duration)):
-        return None
-    return model, duration
-
-
 def persistent_arrays(source, *, scalar=False):
     if "libNtve_gf_CreatePingFacingAngle" not in source:
         return {}
@@ -184,16 +163,15 @@ def persistent_arrays(source, *, scalar=False):
     vm,_=_worker_parser()
     result=vm.get("umsPingArrays")(_parser_input(source),scalar)
     recipes={}
-    for name,(model,duration) in json.loads(result or "[]"):
+    for name,(model,duration),width in json.loads(result or "[]"):
         if scalar:
             key="Marker"+hashlib.sha256(name.encode()).hexdigest()[:16]
             recipes[name]=(f'PingCreate(PlayerGroupAll(),{model},UMS_LoadPoint("{key}"),'
                            f'UMS_LoadColor("{key}"),{duration});')
             continue
-        dims=re.findall(r"\bint\[(\d+)\]\s+"+name+r"\s*;",clean(source))
-        if len(dims)!=1 or not 1<=int(dims[0])<=64:
+        if not 1<=width<=64:
             continue
-        for i in range(int(dims[0])):
+        for i in range(width):
             field=f"{name}[{i}]"
             key="Marker"+hashlib.sha256(field.encode()).hexdigest()[:16]
             recipes[field]=(f'PingCreate(PlayerGroupAll(),{model},UMS_LoadPoint("{key}"),'
@@ -216,29 +194,7 @@ def marker_preflight(markers, lifecycle):
 
 def objective_pings(source, lifecycle):
     """Recreate only persistent markers with an unambiguous factory and a named destination."""
-    lines = source.splitlines()
     markers = persistent_arrays(source,scalar=True)
-    declared = set(re.findall(r"\bint\s+(\w+)\b",clean(source))) if "libNtve_gf_CreatePingFacingAngle" in source else set()
-    for i, line in enumerate(lines[:-1]):
-        call = line.strip()
-        angle = _angle_marker(call)
-        if not angle:
-            continue
-        match = re.fullmatch(
-            r"\s*(gv_\w+(?:\.\w+|\[\d+\])*)\s*=\s*PingLastCreated\(\);\s*", lines[i + 1]
-        )
-        if not match:
-            continue
-        field = match[1]
-        if field in declared:
-            continue
-        if field in markers:
-            markers[field] = None
-            continue
-        key = "Marker" + hashlib.sha256(field.encode()).hexdigest()[:16]
-        model, duration = angle
-        markers[field] = (f'PingCreate(PlayerGroupAll(),{model},UMS_LoadPoint("{key}"),'
-                          f'UMS_LoadColor("{key}"),{duration});')
     if "libVCMI_gf_CreateObjectivePing" in source or "PingCreate" in source:
         import json
         from .frontend.recovery_ast import _parser_input, _worker_parser
@@ -251,8 +207,10 @@ def objective_pings(source, lifecycle):
             markers.setdefault(field,(f'PingCreate(PlayerGroupAll(),{model},UMS_LoadPoint("{key}"),'
                                       f'UMS_LoadColor("{key}"),0.0);'))
     markers.update(persistent_arrays(source))
-    if "PingDestroyAll(" in clean(source):
-        return "", []
+    if markers and "PingDestroyAll" in source:
+        from .frontend.recovery_ast import call_sites
+        if call_sites(source, {"PingDestroyAll"}, exclude_local=True) != []:
+            return "", []
     save = []
     load = []
     keys = []

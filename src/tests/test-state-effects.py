@@ -161,3 +161,22 @@ local = next(r for r in graph["functions"].values() if r["name"]=="Buy")["action
 assert local["effect"]=="Local" and "property" not in local
 assert local["evidence"]["readback"] is None and local["evidence"]["strategy"] is None
 print("PASS catalog properties identify native readbacks and exclude shadowed SDK names")
+
+nested_marker="""struct Mission { int[3] indicators; };
+Mission[2] gv_objective;
+void Begin(){
+    libNtve_gf_CreatePingFacingAngle(
+        PlayerGroupAll(),"Beacon",Where(),Tint(),0.0,90.0);
+    gv_objective[1].indicators[2]=PingLastCreated();
+}
+"""
+assert named_ping(nested_marker)==["gv_objective[1].indicators[2]"]
+for bad in (nested_marker.replace("[1]", "[2]"),nested_marker.replace("[1]", "[Pick()]"),
+            nested_marker.replace("indicators[2]", "indicators[3]"),
+            nested_marker+"void Alias(){gv_objective[1].indicators[2]=Other();}",
+            nested_marker+"void Alias(int i){gv_objective[i].indicators[2]=Other();}",
+            nested_marker+"void Reset(Mission m){gv_objective[1]=m;}",
+            nested_marker+"int PingLastCreated(){return 1;}",
+            nested_marker+"void Shadow(int gv_objective){}"):
+    assert not named_ping(bad),bad
+print("PASS AST nested marker cells require typed dimensions, unique writers and unshadowed creators")

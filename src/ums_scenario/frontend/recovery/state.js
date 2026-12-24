@@ -906,10 +906,65 @@ function umsPingArrays(text,scalar=false) {
     const file=umsAnalysisFile("pings.galaxy",text);
     if(file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return null;
     const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const snippet=file.statements.every(n=>tag(n)==="ExpressionStatement");
     const spell=n=>text.slice(n.pos,n.end).trim();
     const call=n=>tag(n)==="CallExpression"?spell(n.expression):"";
     const pending=[file], recipes=new Map(), unsafe=new Set();
-    const names=new Set(file.statements.filter(n=>tag(n)==="VariableDeclaration" && spell(n.type)==="int").map(n=>spell(n.name)));
+    const locals=new Set(), globals=new Map(), records=new Map(), shadow=new Set();
+    function declared(n) {
+        const dims=[];
+        let t=n.type;
+        while (tag(t)==="ArrayType") { dims.push(spell(t.size)); t=t.elementType; }
+        return [spell(n.name),{type:spell(t),dims}];
+    }
+    for (const n of file.statements) {
+        if (tag(n)==="FunctionDeclaration" && n.body) shadow.add(spell(n.name));
+        if (tag(n)==="StructDeclaration") records.set(spell(n.name),new Map(n.members.map(declared)));
+        if (tag(n)==="VariableDeclaration" && !n.modifiers?.some(m=>tag(m)==="ConstKeyword"))
+            globals.set(...declared(n));
+    }
+    if (["PingLastCreated","libNtve_gf_CreatePingFacingAngle","PlayerGroupAll"].some(name=>shadow.has(name))) return null;
+    const roots=new Map(), widths=new Map();
+    function destination(node) {
+        let n=node;
+        const steps=[];
+        while (tag(n)==="ElementAccessExpression" || tag(n)==="PropertyAccessExpression") {
+            steps.push(n);
+            n=n.expression;
+        }
+        if (tag(n)!=="Identifier") return null;
+        const root=spell(n);
+        let id=root, decl=globals.get(root);
+        if (!decl && snippet && /^gv_\w+$/.test(root) && !steps.length) decl={type:"int",dims:[]};
+        if (!decl) return null;
+        if (!scalar) {
+            if (!root.startsWith("gv_") || decl.type!=="int" || decl.dims.length!==1 || steps.length!==1 ||
+                tag(steps[0])!=="ElementAccessExpression" || !/^[1-9]\d?$/.test(decl.dims[0])) return null;
+            widths.set(id,Number(decl.dims[0]));
+        } else {
+            if (decl.dims.length===1 && decl.type==="int") return null;
+            let dims=decl.dims.slice();
+            while (steps.length) {
+                const step=steps.pop();
+                if (tag(step)==="PropertyAccessExpression") {
+                    if (dims.length) return null;
+                    const member=spell(step.name);
+                    decl=records.get(decl.type)?.get(member);
+                    if (!decl) return null;
+                    id+="."+member;
+                    dims=decl.dims.slice();
+                } else {
+                    const value=spell(step.argumentExpression), size=dims.pop();
+                    if (!size || !/^\d+$/.test(size) || tag(step.argumentExpression)!=="NumericLiteral" ||
+                        !/^(?:0|[1-9]\d*)$/.test(value) || Number(value)>=Number(size)) return null;
+                    id+="["+value+"]";
+                }
+            }
+            if (decl.type!=="int" || dims.length) return null;
+        }
+        roots.set(id,root);
+        return id;
+    }
     function harmless(stmt) {
         // Pure assignments and counted loops may separate the constructor
         // from the handle write. Check every nested callee, including loop
@@ -918,6 +973,7 @@ function umsPingArrays(text,scalar=false) {
         const parts=[stmt];
         while(parts.length) {
             const n=parts.pop();
+            if(tag(n)==="CallExpression" && shadow.has(call(n))) return false;
             if(tag(n)==="CallExpression" &&
                !/^(?:PingSet(?:Tooltip|Unit)|PingLastCreated|UnitLastCreated|UnitGetOwner|EventUnit|EventPlayer|PlayerName|PlayerGetColorIndex|TextWithColor|StringExternal|libNtve_gf_ConvertPlayerColorToColor)$/.test(call(n))) return false;
             sdk_utils.forEachChild(n,c=>{parts.push(c);});
@@ -927,7 +983,7 @@ function umsPingArrays(text,scalar=false) {
     function recipe(n) {
         const stmt=n.parent, list=stmt.parent?.statements;
         let i=list?.indexOf(stmt) ?? -1;
-        if(stmt.expression!==n || call(n.right)!=="PingLastCreated") return null;
+        if(stmt.expression!==n || call(n.right)!=="PingLastCreated" || n.right.arguments.length) return null;
         while(i>0) {
             const prev=list[--i], ctor=prev.expression;
             if(call(ctor)==="libNtve_gf_CreatePingFacingAngle") {
@@ -946,17 +1002,26 @@ function umsPingArrays(text,scalar=false) {
         sdk_utils.forEachChild(node,c=>{pending.push(c);});
         if(["VariableDeclaration","ParameterDeclaration"].includes(tag(node)) && node.name) {
             if(node.parent!==file || (node.initializer && spell(node.initializer)!=="c_invalidPingId"))
-                unsafe.add(spell(node.name));
+                locals.add(spell(node.name));
         }
-        if(tag(node)!=="BinaryExpression" || tag(node.left)!==(scalar?"Identifier":"ElementAccessExpression") ||
-           spell(node.operatorToken)!=="=" || spell(node.right)==="c_invalidPingId") continue;
-        const id=spell(scalar?node.left:node.left.expression);
-        if(scalar ? !names.has(id) : !/^gv_\w+$/.test(id)) continue;
-        const choice=recipe(node);
+        if(tag(node)!=="BinaryExpression" || !spell(node.operatorToken).endsWith("=") ||
+           ["==","!=","<=",">="].includes(spell(node.operatorToken)) || spell(node.right)==="c_invalidPingId") continue;
+        const id=destination(node.left);
+        if(!id) {
+            // An unresolved array write or whole-record replacement can
+            // overwrite a previously recognized marker cell.
+            let root=node.left;
+            while (tag(root)==="ElementAccessExpression" || tag(root)==="PropertyAccessExpression")
+                root=root.expression;
+            if (tag(root)==="Identifier" && globals.has(spell(root))) locals.add(spell(root));
+            continue;
+        }
+        const choice=spell(node.operatorToken)==="="?recipe(node):null;
         if(!choice || (recipes.has(id) && String(recipes.get(id))!==String(choice))) unsafe.add(id);
         else recipes.set(id,choice);
     }
-    return JSON.stringify([...recipes].filter(([id])=>!unsafe.has(id)));
+    return JSON.stringify([...recipes].filter(([id])=>!unsafe.has(id) && !locals.has(roots.get(id)))
+        .map(([id,choice])=>[id,choice,widths.get(id)||0]));
 }
 
 // Associate map fields with actual visual factories. A constructor in a
