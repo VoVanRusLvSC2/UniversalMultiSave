@@ -67,3 +67,39 @@ a.UMSX_BoardIO(false);
 assert.equal(boards.get(a.UMSX_BoardHandle(slot)).anchor,undefined);
 assert.equal(a.uxSkipped,0);
 console.log('PASS wave header, icon, styling, player visibility and recreated board x100');
+
+a.BoardItemSetSortValue=(id,c,r,v)=>boards.get(id)['score'+c+','+r]=v;
+a.BoardSort=(id,c,asc,priority)=>boards.get(id)['sort'+priority]=[c,asc];
+a.BoardSetState=(id,pg,state,value)=>pg.forEach(p=>boards.get(id)['flag'+p+','+state]=value);
+a.BoardMinimizeSetState=(id,pg,value)=>pg.forEach(p=>boards.get(id)['min'+p]=value);
+const originalBank={...bank};
+id=a.UMSX_BoardHandle(slot);
+a.UMSX_BoardItemSetSortValue(id,2,1,0);
+a.UMSX_BoardItemSetSortValue(id,2,2,-45);
+a.UMSX_BoardSort(id,1,true,1);
+a.UMSX_BoardSort(id,1,true,0);
+a.UMSX_BoardSort(id,2,false,0);
+a.UMSX_BoardSetState(id,[1,2],0,true);
+a.UMSX_BoardSetState(id,[2],0,false);
+a.UMSX_BoardSetState(id,[1],3,false);
+a.UMSX_BoardMinimizeSetState(id,[1],true);
+a.UMSX_BoardIO(true);
+assert.equal(bank.BD1_sorts,2);
+for(let cycle=0;cycle<100;cycle++){
+ a.UMSX_BoardSetState(id,[2],4,true);
+ a.UMSX_BoardItemSetSortValue(id,2,1,555);
+ a.UMSX_BoardSort(id,2,false,9);
+ if(cycle%2===0)a.UMSX_BoardDestroy(id);
+ a.UMSX_BoardIO(false);
+ id=a.UMSX_BoardHandle(slot);
+ assert.deepEqual(boards.get(id),{cols:2,rows:2,title:'Original',tint:'red',
+  'score2,1':0,'score2,2':-45,sort0:[2,false],sort1:[1,true],
+  'flag2,0':true,'flag1,0':false,'flag2,3':false,min2:true});
+ assert.equal(boards.size,1);
+}
+for(const key of Object.keys(bank)) delete bank[key];
+Object.assign(bank,originalBank);
+a.UMSX_BoardIO(false);
+assert.deepEqual(boards.get(a.UMSX_BoardHandle(slot)),{cols:2,rows:2,title:'Original',tint:'red'});
+assert.equal(a.uxSkipped,0);
+console.log('PASS board state x100 with remapped seats, zero and negative scores, sort priorities and inherited defaults');

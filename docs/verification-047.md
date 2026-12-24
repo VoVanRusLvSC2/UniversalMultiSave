@@ -1299,3 +1299,11 @@ Focused offline tests cover single evaluation, player remapping, zero offsets, m
 ## R317 — private countdown windows
 
 R316 frozen suite at dc08ae6 completed with exit 0 and 644 PASS lines. R317 adds presence and visibility checks for isolated guarded windows whose private timer can also be retired. A separate mask distinguishes missing data, absence and an all-hidden window. The packed audit checks both transfer and verification calls with matching operands. The focused Fortress build moved one window to Supported, leaving 9 Partial. Generated code ran in a mock VM for 100 cycles, including swapped players and absent seats. Scratch native compilation matched 434 GUI bodies. No gameplay claim.
+
+## R318–319 — board state and private slot ownership
+
+The mod records BoardSetState, BoardMinimizeSetState, BoardItemSetSortValue and BoardSort through typed adapters. The per-player mask distinguishes inherited, false and true. Numeric scores use an independent cell flag, including zero and negative values. Sort priority keys persist separately from displayed text. A changed set of keys or overrides forces recreation when no reset exists. This models the last sort specification at each priority. Native tie order and the visual effect of sorting are not established by offline tests.
+
+Recovery proves private scalar ownership only under a single direct constructor with fixed title and color, known calls, no yield during setup, no external references and no escaped IDs. Restore checks the slot, birth, cell count and sort count. These checks cover recorded state, not a native readback of write-only cells. R319 Fortress reduced Partial from 9 to 1 with 182 total fields. The remaining field tracks vision emitters. Editor XML and Galaxy agree for all 434 GUI bodies in the mod and the separate validation harness. The SDK audit matched all 137 GUI adapters among 3,354 declarations, accounting for the implicit event trigger and reviewing bounded standard slider and progress reads.
+
+Offline tests include 100 board restores with remapped players, removed future options, creation after destruction and return to defaults, plus rejection of stale references and unknown assignments. No gameplay or Battle.net run is implied.

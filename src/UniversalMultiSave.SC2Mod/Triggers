@@ -7989,6 +7989,10 @@
             <Item Type="FunctionDef" Id="AC9C395B" Library="A55E0401" />
             <Item Type="FunctionDef" Id="93CC9C6D" Library="A55E0401" />
             <Item Type="FunctionDef" Id="F283B747" Library="A55E0401" />
+            <Item Type="FunctionDef" Id="595DCA93" Library="A55E0401" />
+            <Item Type="FunctionDef" Id="20FFC2CB" Library="A55E0401" />
+            <Item Type="FunctionDef" Id="B93CA2FF" Library="A55E0401" />
+            <Item Type="FunctionDef" Id="CA6D6469" Library="A55E0401" />
             <Item Type="FunctionDef" Id="2DB17FA3" Library="A55E0401" />
             <Item Type="FunctionDef" Id="9CA513FB" Library="A55E0401" />
             <Item Type="FunctionDef" Id="AA535DFB" Library="A55E0401" />
@@ -20580,6 +20584,12 @@
                 }
                 void UMSX_BoardReset(int boardId,int cols,int rows,text title,color tint) {
                     string k=UMSX_BoardKey(boardId);
+                    int p=1;
+                    while (p&lt;c_maxPlayers) {
+                        DataTableSetInt(true,k+"state"+IntToString(p),0);
+                        p+=1;
+                    }
+                    DataTableSetInt(true,k+"sorts",0);
                     DataTableSetInt(true,k+"cols",cols);
                     DataTableSetInt(true,k+"rows",rows);
                     DataTableSetText(true,k+"name",title);
@@ -20678,6 +20688,106 @@
                     DataTableSetColor(true,k+"v",tint);
                     DataTableSetInt(true,k+"flags",DataTableGetInt(true,k+"flags") | 8);
                 }
+                // Two bits per property distinguish inherited, explicitly off and explicitly on.
+                // The separate minimize action is not the minimized flag on the board itself.
+                void UMSX_BoardFlags(int boardId,playergroup pg,int state,bool value) {
+                    int p=1;
+                    int shift=state*2;
+                    int bits;
+                    string key;
+                    if (state&lt;0 || state&gt;6) { uxSkipped+=1; return; }
+                    while (p&lt;c_maxPlayers) {
+                        if (PlayerGroupHasPlayer(pg,p)) {
+                            key=UMSX_BoardKey(boardId)+"state"+IntToString(p);
+                            bits=DataTableGetInt(true,key) &amp; (~(3&lt;&lt;shift));
+                            if (value) { bits=bits | (2&lt;&lt;shift); }
+                            else { bits=bits | (1&lt;&lt;shift); }
+                            DataTableSetInt(true,key,bits);
+                        }
+                        p+=1;
+                    }
+                }
+                void UMSX_BoardSetState(int boardId,playergroup pg,int state,bool value) {
+                    BoardSetState(boardId,pg,state,value);
+                    UMSX_BoardFlags(boardId,pg,state,value);
+                }
+                void UMSX_BoardMinimizeSetState(int boardId,playergroup pg,bool value) {
+                    BoardMinimizeSetState(boardId,pg,value);
+                    UMSX_BoardFlags(boardId,pg,6,value);
+                }
+                void UMSX_BoardItemSetSortValue(int boardId,int col,int row,int value) {
+                    string k;
+                    BoardItemSetSortValue(boardId,col,row,value);
+                    k=UMSX_BoardCell(boardId,col,row);
+                    if (k=="") { return; }
+                    DataTableSetInt(true,k+"sort",value);
+                    DataTableSetInt(true,k+"flags",DataTableGetInt(true,k+"flags") | 16);
+                }
+                void UMSX_BoardSort(int boardId,int col,bool ascending,int priority) {
+                    string k=UMSX_BoardKey(boardId);
+                    int n=DataTableGetInt(true,k+"sorts");
+                    int i=0;
+                    string item;
+                    BoardSort(boardId,col,ascending,priority);
+                    while (i&lt;n &amp;&amp; DataTableGetInt(true,k+"sort"+IntToString(i)+"p")!=priority) { i+=1; }
+                    item=k+"sort"+IntToString(i);
+                    if (i&gt;=2048) { DataTableSetString(true,"UMS.Block","Too many board sort priorities"); return; }
+                    if (i==n) { DataTableSetInt(true,k+"sorts",n+1); }
+                    DataTableSetInt(true,item+"p",priority);
+                    DataTableSetInt(true,item+"c",col);
+                    DataTableSetBool(true,item+"a",ascending);
+                }
+                void UMSX_BoardOptions(int boardId,string prefix,bool save) {
+                    string k=UMSX_BoardKey(boardId);
+                    string item;
+                    string b;
+                    int n;
+                    int i=0;
+                    int p=1;
+                    int q;
+                    int bits;
+                    int state;
+                    int value;
+                    if (save) {
+                        n=DataTableGetInt(true,k+"sorts");
+                        if (n&gt;0) { UMS_SaveInt(prefix+"sorts",n); }
+                    }
+                    else { n=UMS_LoadInt(prefix+"sorts"); }
+                    if (n&lt;0 || n&gt;2048) { DataTableSetString(true,"UMS.VerifyError","Invalid board sort count"); return; }
+                    while (i&lt;n) {
+                        b=prefix+"sort"+IntToString(i);
+                        if (save) {
+                            item=k+"sort"+IntToString(i);
+                            UMS_SaveInt(b+"p",DataTableGetInt(true,item+"p"));
+                            UMS_SaveInt(b+"c",DataTableGetInt(true,item+"c"));
+                            UMS_SaveBool(b+"a",DataTableGetBool(true,item+"a"));
+                        }
+                        else { UMSX_BoardSort(boardId,UMS_LoadInt(b+"c"),UMS_LoadBool(b+"a"),UMS_LoadInt(b+"p")); }
+                        i+=1;
+                    }
+                    while (p&lt;c_maxPlayers) {
+                        b=prefix+"state"+IntToString(p);
+                        if (save) {
+                            bits=DataTableGetInt(true,k+"state"+IntToString(p));
+                            if (bits!=0) { UMS_SaveInt(b,bits); }
+                        }
+                        else {
+                            bits=UMS_LoadInt(b);
+                            q=UMS_GetMappedPlayer(p);
+                            state=0;
+                            while (q&gt;0 &amp;&amp; q&lt;c_maxPlayers &amp;&amp; bits!=0 &amp;&amp; state&lt;=6) {
+                                value=bits &amp; 3;
+                                if (value!=0) {
+                                    if (state==6) { UMSX_BoardMinimizeSetState(boardId,PlayerGroupSingle(q),value==2); }
+                                    else { UMSX_BoardSetState(boardId,PlayerGroupSingle(q),state,value==2); }
+                                }
+                                bits=bits&gt;&gt;2;
+                                state+=1;
+                            }
+                        }
+                        p+=1;
+                    }
+                }
                 void UMSX_BoardCells(int boardId,string prefix,bool save,int count) {
                     int i=0;
                     int row;
@@ -20702,6 +20812,7 @@
                                 UMS_SaveBool(b+"l",DataTableGetBool(true,cell+"l"));
                             }
                             if ((flags &amp; 4)!=0) { UMS_SaveInt(b+"s",DataTableGetInt(true,cell+"s")); }
+                            if ((flags &amp; 16)!=0) { UMS_SaveInt(b+"sort",DataTableGetInt(true,cell+"sort")); }
                             if ((flags &amp; 8)!=0) { UMS_SaveColor(b+"v",DataTableGetColor(true,cell+"v")); }
                         }
                         else {
@@ -20711,6 +20822,7 @@
                             if ((flags &amp; 1)!=0) { UMSX_BoardItemSetText(boardId,col,row,UMS_LoadText(b+"t")); }
                             if ((flags &amp; 2)!=0) { UMSX_BoardItemSetIcon(boardId,col,row,UMS_LoadString(b+"i"),UMS_LoadBool(b+"l")); }
                             if ((flags &amp; 4)!=0) { UMSX_BoardItemSetFontSize(boardId,col,row,UMS_LoadInt(b+"s")); }
+                            if ((flags &amp; 16)!=0) { UMSX_BoardItemSetSortValue(boardId,col,row,UMS_LoadInt(b+"sort")); }
                             if ((flags &amp; 8)!=0) { UMSX_BoardItemSetTextColor(boardId,col,row,UMS_LoadColor(b+"v")); }
                         }
                         i+=1;
@@ -20721,6 +20833,20 @@
                     int i=0;
                     string cell;
                     string key;
+                    int p=1;
+                    // No native "inherit" setter. Drop any overrides that are absent at the checkpoint.
+                    if (DataTableGetInt(true,k+"sorts")!=UMS_LoadInt(b+"sorts")) { return false; }
+                    while (p&lt;c_maxPlayers) {
+                        if (DataTableGetInt(true,k+"state"+IntToString(p))!=UMS_LoadInt(b+"state"+IntToString(p))) { return false; }
+                        if (UMS_GetMappedPlayer(p)!=p &amp;&amp; UMS_LoadInt(b+"state"+IntToString(p))!=0) { return false; }
+                        p+=1;
+                    }
+                    while (i&lt;DataTableGetInt(true,k+"sorts")) {
+                        key="sort"+IntToString(i)+"p";
+                        if (DataTableGetInt(true,k+key)!=UMS_LoadInt(b+key)) { return false; }
+                        i+=1;
+                    }
+                    i=0;
                     if (DataTableGetInt(true,k+"birth")!=UMS_LoadInt(b+"birth")) { return false; }
                     if (DataTableGetBool(true,k+"anchor")!=UMS_LoadBool(b+"anchor")) { return false; }
                     if (DataTableGetInt(true,k+"count")!=count || DataTableGetInt(true,k+"cols")!=UMS_LoadInt(b+"cols") || DataTableGetInt(true,k+"rows")!=UMS_LoadInt(b+"rows")) { return false; }
@@ -20768,6 +20894,7 @@
                                 UMS_SaveInt(b+"y",DataTableGetInt(true,k+"y"));
                             }
                             UMSX_BoardCells(boardId,b,true,count);
+                            UMSX_BoardOptions(boardId,b,true);
                         }
                         else if (!save) {
                             count=UMS_LoadInt(b+"live")-1;
@@ -20792,6 +20919,7 @@
                                 if (boardId&gt;0) {
                                     if (UMS_LoadBool(b+"anchor")) { UMSX_BoardSetAnchor(boardId,UMS_LoadInt(b+"a"),UMS_LoadInt(b+"x"),UMS_LoadInt(b+"y")); }
                                     UMSX_BoardCells(boardId,b,false,count);
+                                    UMSX_BoardOptions(boardId,b,false);
                                 }
                                 else { uxSkipped+=1; }
                             }
@@ -22230,6 +22358,49 @@
             <Parameter Type="ParamDef" Id="00000905" Library="Ntve" />
             <Parameter Type="ParamDef" Id="00000906" Library="Ntve" />
             <Parameter Type="ParamDef" Id="00000907" Library="Ntve" />
+        </Element>
+        <Element Type="FunctionDef" Id="595DCA93">
+            <Identifier>UMSX_BoardSetState</Identifier>
+            <Label Type="Label" Id="00000008" Library="Ntve" />
+            <FlagAction />
+            <FlagNative />
+            <FlagHidden />
+            <Parameter Type="ParamDef" Id="00000875" Library="Ntve" />
+            <Parameter Type="ParamDef" Id="00000876" Library="Ntve" />
+            <Parameter Type="ParamDef" Id="00000877" Library="Ntve" />
+            <Parameter Type="ParamDef" Id="00000878" Library="Ntve" />
+        </Element>
+        <Element Type="FunctionDef" Id="20FFC2CB">
+            <Identifier>UMSX_BoardMinimizeSetState</Identifier>
+            <Label Type="Label" Id="00000008" Library="Ntve" />
+            <FlagAction />
+            <FlagNative />
+            <FlagHidden />
+            <Parameter Type="ParamDef" Id="966BB36D" Library="Ntve" />
+            <Parameter Type="ParamDef" Id="7D676B27" Library="Ntve" />
+            <Parameter Type="ParamDef" Id="44FDFDAE" Library="Ntve" />
+        </Element>
+        <Element Type="FunctionDef" Id="B93CA2FF">
+            <Identifier>UMSX_BoardItemSetSortValue</Identifier>
+            <Label Type="Label" Id="00000008" Library="Ntve" />
+            <FlagAction />
+            <FlagNative />
+            <FlagHidden />
+            <Parameter Type="ParamDef" Id="00000912" Library="Ntve" />
+            <Parameter Type="ParamDef" Id="00000913" Library="Ntve" />
+            <Parameter Type="ParamDef" Id="00000914" Library="Ntve" />
+            <Parameter Type="ParamDef" Id="00000915" Library="Ntve" />
+        </Element>
+        <Element Type="FunctionDef" Id="CA6D6469">
+            <Identifier>UMSX_BoardSort</Identifier>
+            <Label Type="Label" Id="00000008" Library="Ntve" />
+            <FlagAction />
+            <FlagNative />
+            <FlagHidden />
+            <Parameter Type="ParamDef" Id="00000916" Library="Ntve" />
+            <Parameter Type="ParamDef" Id="00000917" Library="Ntve" />
+            <Parameter Type="ParamDef" Id="00000918" Library="Ntve" />
+            <Parameter Type="ParamDef" Id="00000919" Library="Ntve" />
         </Element>
         <Element Type="FunctionDef" Id="2DB17FA3">
             <Identifier>UMSX_BoardItemSetFontSize</Identifier>

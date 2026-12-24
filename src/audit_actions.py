@@ -30,7 +30,11 @@ def audit_xml(xml, runtime, sdk, native):
         if shape(ref)!=shape(wrapper):
             raise ValueError(f"{name} has a different GUI signature")
         sig=runtime["UMSX_"+name]
-        if len(sig)-1!=len(ref.findall("Parameter")) or (name in sdk and sig!=sdk[name]):
+        # GUI events supply the owning trigger implicitly. Galaxy declares it.
+        event=ref.find("FlagEvent") is not None
+        if event != (wrapper.find("FlagEvent") is not None) or (event and sig[1:2]!=("trigger",)):
+            raise ValueError(f"{name} has a different event binding")
+        if len(sig)-1!=len(ref.findall("Parameter"))+int(event) or (name in sdk and sig!=sdk[name]):
             raise ValueError(f"{name} has a different Galaxy signature")
     for name in set(SCRIPT_ACTIONS)-ACTION_IDS.keys():
         if name not in sdk or runtime.get("UMSX_"+name)!=sdk[name]:
@@ -43,13 +47,25 @@ def audit_getters(source):
     allowed={("Text","Text"),("String","EditText"),("Fixed","Value"),("Bool","Checked")}
     stream=list(tokens(source))
     ends=pairs(stream)
+    guard=tuple(t.text for t in tokens(
+        "kind=DialogControlGetType(id); if ((kind==c_triggerControlTypeSlider || "
+        "kind==c_triggerControlTypeProgressBar) && UMSX_StandardControl(id)) {"))
+    reviewed=[]
     for i,token in enumerate(stream[:-1]):
+        if token.text=="{" and i+1>=len(guard) and stream[i-1].text==")":
+            if tuple(t.text for t in stream[i+1-len(guard):i+1])==guard:
+                reviewed.append((i,ends[i]))
         if not token.text.startswith("DialogControlGetPropertyAs") or stream[i+1].text!="(":
             continue
         j=i+2
         stop=ends[i+1]
         while j<stop and stream[j].text!=",":
             j=ends.get(j,j)+1
+        if (token.text=="DialogControlGetPropertyAsFixed" and j==i+3 and stream[i+2].text=="id"
+                and j+2<stop and stream[j+2].text=="," and stream[j+1].text in
+                ("c_triggerControlPropertyMinValue","c_triggerControlPropertyMaxValue")
+                and any(start<i<end for start,end in reviewed)):
+            continue
         if (j+2>=stop or stream[j+2].text!="," or
                 (token.text.removeprefix("DialogControlGetPropertyAs"),
                  stream[j+1].text.removeprefix("c_triggerControlProperty")) not in allowed):

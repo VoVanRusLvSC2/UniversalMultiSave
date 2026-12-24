@@ -370,6 +370,13 @@ def owned_objectives(source):
     return set(json.loads(vm.get("umsOwnedObjectives")(_parser_input(source))))
 
 
+def private_boards(source):
+    if "BoardCreate" not in source:
+        return set()
+    vm, _ = _worker_parser()
+    return set(json.loads(vm.get("umsPrivateBoards")(_parser_input(source))))
+
+
 def private_countdowns(source, *, retire=False):
     if "TimerWindowCreate" not in source:
         return {}

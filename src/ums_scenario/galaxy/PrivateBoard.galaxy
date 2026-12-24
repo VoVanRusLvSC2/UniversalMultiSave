@@ -1,0 +1,23 @@
+void UMSX_PrivateBoard47(string key,int id,bool save) {
+    int slot=UMSX_BoardSlot(id);
+    string b;
+    string k;
+    int count;
+    if (save) {
+        if (id!=0 && slot==0) { DataTableSetString(true,"UMS.Block","Unknown scoreboard "+key); }
+        return;
+    }
+    if (UMS_LoadInt("BoardSlots")<=0 || slot!=UMS_LoadInt(key+"Board") || (id==0)!=(UMS_LoadInt(key)==0)) {
+        DataTableSetString(true,"UMS.VerifyError","Scoreboard reference "+key);
+        return;
+    }
+    if (id==0) { return; }
+    b="BD"+IntToString(slot)+"_";
+    k=UMSX_BoardKey(id);
+    count=UMS_LoadInt(b+"live")-1;
+    if (slot<=0 || slot>=UMS_LoadInt("BoardSlots") || count<0 || count>2048 ||
+        DataTableGetInt(true,k+"birth")!=UMS_LoadInt(b+"birth") ||
+        DataTableGetInt(true,k+"count")!=count || DataTableGetInt(true,k+"sorts")!=UMS_LoadInt(b+"sorts")) {
+        DataTableSetString(true,"UMS.VerifyError","Scoreboard identity "+key);
+    }
+}

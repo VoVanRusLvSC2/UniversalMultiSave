@@ -135,6 +135,8 @@ def generate(
         )
     } if expanded else set()
     track_boards = expanded and bool(boards or re.search(r"\bBoardCreate\s*\(", code))
+    from .frontend.recovery_ast import private_boards
+    checked_boards = (private_boards(source) & boards) - scripts.include_names if track_boards else set()
     hints.update(scripts.hints)
     hints.update(scripts.external_widgets)
     # A positive id may still name a destroyed object. Never probe such ids.
@@ -454,6 +456,8 @@ def generate(
             mode, reason = "Unsupported", "No safe value decoder or live handle binding"
         if t == "int" and shape(path) in boards:
             mode, reason = "Partial", "Board slots and observed text, header, icon, font, color, anchor and visibility"
+        if t=="int" and path in checked_boards:
+            mode, reason = "Supported", "Private board slot. Checked identity, observed cells, sort and per-player flags"
         if expanded and t == "timer":
             reason = (
                 "Observed start, clock and period. Unobserved timers retain pause only."
@@ -632,6 +636,8 @@ def generate(
     if user_rows:
         signature=(signature,"user-data47",user_rows)
         checks.extend(user_fields.calls(user_rows,1))
+    if checked_boards:
+        signature=(signature,"private-board47",tuple(sorted(checked_boards)))
     if checked_windows:
         signature=(signature,"private-window47",tuple(sorted(checked_windows.items())))
     stock_checks=[]
@@ -644,6 +650,8 @@ def generate(
         signature=(signature,"staged-placement47",tuple(sorted(moving_children)))
     schema = hashlib.sha256(repr(signature).encode()).hexdigest()[:16]
     lines = [galaxy("LibraryLayout")] if grids else []
+    if checked_boards:
+        lines.append(galaxy("PrivateBoard"))
     if checked_windows:
         lines.append(galaxy("PrivateWindow"))
     if positioned:
@@ -1254,6 +1262,8 @@ def generate(
                         stmt += f' UMS_SaveInt(k+"Board",UMSX_BoardSlot({v}));'
                     else:
                         stmt = f'if (UMS_LoadInt("BoardSlots")>0) {{ {v}=UMSX_BoardHandle(UMS_LoadInt(k+"Board")); }}'
+                    if path in checked_boards:
+                        stmt+=f' UMSX_PrivateBoard47(k,{v},{str(save).lower()});'
             elif (
                 expanded
                 and t == "Objective"

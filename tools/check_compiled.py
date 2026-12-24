@@ -295,6 +295,10 @@ def verify_startup_bindings(stream, ends, rows):
             cb=reason.split("binding ",1)[1].split(",",1)[0]
             for phase in ("Save","Restore"):
                 required[phase,"TriggerGetFunction",(path,),('"'+cb+'"',)]+=1
+        if kind=="int" and reason.startswith("Private board slot."):
+            for phase,flag in (("Save","true"),("Restore","false")):
+                required[phase,"UMSX_PrivateBoard47",("k",",",path,",",flag),()]+=1
+                required[phase,"UMSX_BoardIO",(flag,),()]=1
         if kind=="TimerWindow" and reason.startswith("Private countdown window."):
             owner=reason.split()[-1]
             for phase,flag in (("Save","true"),("Restore","false")):
@@ -321,7 +325,7 @@ def verify_startup_bindings(stream, ends, rows):
         phase=token.text.removeprefix("UMS_Auto")
         for j in range(body+1,ends[body]):
             fn=stream[j].text
-            if fn not in ("UMSX_PrivateWindow47","UMS_WindowState","TriggerGetFunction","UMSX_Timer","UMSX_TimerGetDuration","UMSX_RetirePrivateTimer") or stream[j+1].text!="(":
+            if fn not in ("UMSX_PrivateBoard47","UMSX_BoardIO","UMSX_PrivateWindow47","UMS_WindowState","TriggerGetFunction","UMSX_Timer","UMSX_TimerGetDuration","UMSX_RetirePrivateTimer") or stream[j+1].text!="(":
                 continue
             end=ends[j+1]
             args=tuple(t.text for t in stream[j+2:end])

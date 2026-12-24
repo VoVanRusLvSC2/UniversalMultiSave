@@ -1487,3 +1487,70 @@ function umsImportedClocks(library,map,requested) {
     return JSON.stringify(Object.fromEntries([...declared].filter(k=>!reject.has(k) && startup(created.get(k)))
         .map(k=>[k,(external.get(k)||[]).reverse()])));
 }
+
+// A single non-yielding builder can assign the new board to one of several
+// private global slots. No other consumer may depend on the session ID.
+function umsPrivateBoards(source) {
+    const file=umsAnalysisFile("boards.galaxy",source);
+    if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return "[]";
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const spell=n=>n?source.slice(n.pos,n.end).trim():"";
+    const call=n=>tag(n)==="CallExpression"?spell(n.expression):"";
+    const allowed=new Set(["BoardDestroy","BoardItemSetSortValue","BoardItemSetText",
+        "BoardItemSetIcon","BoardItemSetFontSize","BoardItemSetTextColor","BoardSetState",
+        "BoardMinimizeSetState","BoardSort","BoardSetAnchor"]);
+    const slots=new Set(), rejected=new Set(), assigned=new Set(), calls=[], bindings=[];
+    const pure=new Set(["Color","StringToText","StringExternal","IntToText","PlayerGroupSingle","PlayerGroupAll"]);
+    let creator,fn;
+    for(const n of file.statements) {
+        const name=spell(n.name);
+        if(tag(n)==="FunctionDeclaration" && n.body && (pure.has(name)||name.startsWith("Board"))) return "[]";
+        if(tag(n)==="VariableDeclaration" && spell(n.type)==="int" &&
+            ["","0","c_boardNone"].includes(spell(n.initializer))) slots.add(name);
+    }
+    const queue=[file];
+    while(queue.length) {
+        const n=queue.pop(),p=n.parent;
+        sdk_utils.forEachChild(n,c=>{queue.push(c);});
+        if(call(n)) {
+            const name=call(n);
+            if(name==="BoardCreate") {
+                if(creator || tag(p)!=="ExpressionStatement" || tag(p.parent?.parent)!=="FunctionDeclaration") return "[]";
+                // Birth numbers can coincide in a new game. Only a fixed title and
+                // color are safe to reuse without reading write-only properties.
+                const [cols,rows,title,tint]=n.arguments;
+                if(n.arguments.length!==4 || tag(cols)!=="NumericLiteral" || tag(rows)!=="NumericLiteral" ||
+                    !["StringToText","StringExternal"].includes(call(title)) || title.arguments.length!==1 ||
+                    tag(title.arguments[0])!=="StringLiteral" || call(tint)!=="Color" ||
+                    tint.arguments.length!==3 || tint.arguments.some(x=>tag(x)!=="NumericLiteral")) return "[]";
+                creator=n; fn=p.parent.parent;
+            }
+            if(name.startsWith("Board") && name!=="BoardCreate" && name!=="BoardLastCreated" && !allowed.has(name)) return "[]";
+            if(name==="BoardLastCreated" && !(allowed.has(call(p)) && p.arguments[0]===n) &&
+                !(tag(p)==="BinaryExpression" && p.right===n && slots.has(spell(p.left)) && spell(p.operatorToken)==="=")) return "[]";
+            calls.push(n);
+        }
+        if(tag(n)!=="Identifier" || !slots.has(spell(n))) continue;
+        const key=spell(n);
+        if(tag(p)==="VariableDeclaration" && p.name===n && p.parent===file) continue;
+        if(allowed.has(call(p)) && p.arguments[0]===n) continue;
+        if(tag(p)==="BinaryExpression" && p.left===n) {
+            if(["==","!="].includes(spell(p.operatorToken)) && ["0","c_boardNone"].includes(spell(p.right))) continue;
+            if(spell(p.operatorToken)==="=" && call(p.right)==="BoardLastCreated" &&
+                tag(p.parent)==="ExpressionStatement") {assigned.add(key);bindings.push(p);continue;}
+        }
+        rejected.add(key);
+    }
+    if(!creator || bindings.some(n=>n.pos<creator.end || n.end>fn.end)) return "[]";
+    const start=Math.min(creator.pos,...calls.filter(c=>call(c)==="BoardDestroy").map(c=>c.pos));
+    if(start<fn.pos) return "[]";
+    for(const c of calls) {
+        const name=call(c);
+        if(name==="BoardLastCreated" && (c.pos<creator.end || c.end>fn.end)) return "[]";
+        if(name==="BoardDestroy" && (c.end>creator.pos || c.pos<fn.pos)) return "[]";
+        if(name==="BoardSort" && (c.arguments.length!==4 || tag(c.arguments[3])!=="NumericLiteral")) return "[]";
+        if(c.pos>=start && c.end<=fn.end && !pure.has(name) && !allowed.has(name) &&
+            name!=="BoardCreate" && name!=="BoardLastCreated") return "[]";
+    }
+    return JSON.stringify([...assigned].filter(k=>!rejected.has(k)));
+}
