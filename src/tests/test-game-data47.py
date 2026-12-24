@@ -28,6 +28,11 @@ from audit_game_data import catalog_writes
 from ums_scenario.parser.lexer import tokens, pairs
 source = """
 bool CatalogFieldValueSet(int x);
+void UMSX_CatalogLinkReplace(int a,int b,string c,string d);
+void UMSX_LoadFields() {
+    CatalogLinkReplace(1,2,"A","B");
+    UMSX_CatalogLinkReplace(1,2,"A","B");
+}
 bool UMSX_CatalogFieldValueSet(int x) { return CatalogFieldValueSet(x); }
 void Shop() {
     // CatalogReferenceModify(0);

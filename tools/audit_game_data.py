@@ -36,13 +36,15 @@ def catalog_writes(stream, pairs):
         name = t.text.removeprefix("UMSX_")
         if name not in WRITERS:
             continue
-        if owner == "UMSX_LoadFields" and t.text in ("CatalogLinkReplace","CatalogReferenceSet","CatalogFieldValueSet"):
+        if owner == "UMSX_LoadFields" and name in ("CatalogLinkReplace","CatalogReferenceSet","CatalogFieldValueSet"):
             continue
         if owner == "UMSX_"+name and t.text == name:
             continue
-        if name in WRITERS and t.text != name:
+        if not owner and i and stream[i-1].text in {"bool","void"}:
+            continue
+        if t.text != name:
             routed[name] += 1
-        elif owner or not i or stream[i-1].text not in {"bool","void"}:
+        else:
             bypass.append({"owner":owner, "line":t.line, "call":t.text})
     return dict(routed=routed, bypass=bypass)
 
