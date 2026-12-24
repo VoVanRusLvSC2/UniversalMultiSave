@@ -425,7 +425,8 @@ function umsPanelSequence(text, frameGroups="[]") {
     const image="libNtve_gf_CreateDialogItemImage";
     const owns=nodes.some(n=>call(n)==="DialogCreate");
     let key="", created=false, ended=false, phase=1;
-    const refs=new Set(), ops=[], locals=[];
+    const refs=new Set(), ops=[], locals=[], pins=[];
+    let binding=null;
     for(let i=0;i<nodes.length;i++) {
         const node=nodes[i], fn=call(node), expr=node.expression;
         if(fn==="Wait") {
@@ -447,6 +448,7 @@ function umsPanelSequence(text, frameGroups="[]") {
             if(!expr.arguments.every(literal) || !assign(bind) || spell(bind.right)!=="UMSL47_DialogLastCreated()") return null;
             key=spell(bind.left);
             if(!/^gv_\w+$/.test(key)) return null;
+            binding=[i,spell(nodes[i])];
             ops.push([phase,spell(node)],[phase,spell(nodes[i])]);
             continue;
         }
@@ -455,6 +457,16 @@ function umsPanelSequence(text, frameGroups="[]") {
             if(!key && /^gv_\w+$/.test(parent)) key=parent;
             if(!key || !(parent===key || (owns && parent==="DialogLastCreated()")) ||
                !expr.arguments.slice(1).every(literal)) return null;
+            // Keep the invocation's own panel through asynchronous companion
+            // triggers. Only rewrite the parent expression of this constructor.
+            if (owns && phase>1 && parent==="DialogLastCreated()") {
+                const target=expr.arguments[0];
+                const rewrite=id=>(text.slice(node.pos,target.pos)+id+text.slice(target.end,node.end)).trim();
+                pins.push([i,spell(node),rewrite("uwSequenceOwner48")]);
+                ops.push([phase,rewrite(key)]);
+                created=true;
+                continue;
+            }
             created=true;
         } else if(assign(expr) && control(expr.right) && created) {
             const ref=spell(expr.left);
@@ -486,7 +498,7 @@ function umsPanelSequence(text, frameGroups="[]") {
         ops.push([phase,spell(node)]);
     }
     if(!ended || !created || !refs.size || phase<2) return null;
-    return JSON.stringify({key,ops,owns,locals,audiences:[...audiences]});
+    return JSON.stringify({key,ops,owns,locals,audiences:[...audiences],binding,pins});
 }
 
 // Only re-run deterministic batches of actor constructors. Identify the

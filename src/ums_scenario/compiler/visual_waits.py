@@ -113,6 +113,27 @@ def panel_plan(actions, groups):
     return json.loads(plan) if plan else None
 
 
+def bind_sequence_parent(info, tree, locals_, source):
+    """Pin only the top-level constructors proven by the Recovery sequence.
+
+    This local lives on the running stack. A loaded worker gets a fresh value
+    from the reconstructed panel, never the old engine handle from the bank.
+    """
+    if not info.get("pins"):
+        return
+    if "uwSequenceOwner48" in source:
+        raise ValueError("reserved panel local already in use")
+    at, assignment = info["binding"]
+    edits = info["pins"]
+    if any(i >= len(tree) or tree[i] != original
+           for i, original in [(at, assignment), *((i, old) for i, old, _ in edits)]):
+        raise ValueError("panel statements changed after ownership analysis")
+    locals_.append("int uwSequenceOwner48;")
+    for i, _, replacement in edits:
+        tree[i] = replacement
+    tree.insert(at+1, "uwSequenceOwner48="+info["key"]+";")
+
+
 def panel_sequence(info, fields):
     """Project literal panel constructors and bindings from direct wait phases."""
     if not info:
@@ -138,6 +159,8 @@ def panel_sequence(info, fields):
         if local in fields:
             lines.append(f"{fields[local]}[uwSlot]={local};")
     if info["owns"]:
+        if info.get("pins"):
+            lines.append(f"uwSequenceOwner48={key};")
         lines.append(f"DataTableSetInt(true,{stamp},uwEpoch);")
     else:
         lines.append("}")

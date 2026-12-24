@@ -901,6 +901,10 @@ Wait(0.5,c_timeGame);
 DialogControlFadeTransparency(lv_glow,PlayerGroupAll(),0.5,100.0);
 UMSL47_DialogDestroy(gv_hud);"""
 worker,count,types=compile_actions(panel_actions,"int lv_glow;")
+assert worker.count("uwSequenceOwner48=gv_hud;")==2
+assert worker.count("CreateDialogItemImage(uwSequenceOwner48,24,24")==1
+assert worker.count("CreateDialogItemImage(gv_hud,24,24")==1
+assert "uwSequenceOwner48=uwData" not in worker
 assert worker.count("TriggerExecute(gt_Animate")==1 and worker.count('SoundLink("Cue"')==1
 assert worker.count("gv_hud=UMSL47_DialogLastCreated()")==2 and 'if (uwPc>=2)' in worker
 assert worker.index("uwDataint1[uwSlot]=lv_glow")<worker.index("UMSW_Sleep(")

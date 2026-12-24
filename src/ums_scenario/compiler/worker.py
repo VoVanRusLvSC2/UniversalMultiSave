@@ -237,9 +237,10 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), markers=(
         data.append((kind, var))
         for pc in range(1, count+1):
             required[pc] = set(required.get(pc, ())) | {var}
-    from .visual_waits import panel_plan
+    from .visual_waits import bind_sequence_parent, panel_plan
     panel = None if panel_replay else panel_plan(actions,audiences)
     if panel:
+        bind_sequence_parent(panel, tree, locals_, body)
         for name in panel["audiences"]:
             if ("playergroup",name) not in data:
                 data.append(("playergroup",name))
