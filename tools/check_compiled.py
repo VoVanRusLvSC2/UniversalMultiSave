@@ -275,6 +275,51 @@ def verify_startup_bindings(stream, ends, rows):
         raise ValueError(f"Missing startup binding verification {next(iter(missing))}")
 
 
+def verify_startup_ui(stream, ends, rows):
+    """Match the actual registered IDs and restore factories to the claimed fields."""
+    claims = {}
+    for row in rows:
+        parts = row.split("\t",3)
+        if len(parts)!=4 or parts[0]!="Supported":
+            continue
+        _,kind,field,reason=parts
+        if (kind=="Control" and reason.startswith("Private startup button under ")) or (
+                kind=="Dialog" and reason.startswith("Private startup window with ")):
+            claims[field]=(kind,binding_key(field,kind))
+    if not claims:
+        return
+    need=set(dialog_callbacks(rows))
+    factories=set()
+    for field,(kind,key) in claims.items():
+        if ("UMSX_Child" if kind=="Control" else "UMSX_Retire")+key not in need:
+            raise ValueError("Missing ownership proof for "+field)
+        if kind=="Dialog":
+            factories.add("UMSX_UI"+key)
+    verify_dialogs(stream,ends,factories)
+    seen=Counter()
+    for i,t in enumerate(stream[:-6]):
+        if t.text!="UMS_AutoRefresh" or not i or stream[i-1].text!="void" or stream[i+3].text!="{":
+            continue
+        variable=stream[i+5].text
+        key=None
+        for j in range(i+4,ends[i+3]):
+            if stream[j].text==variable and stream[j+1].text=="=":
+                key=stream[j+2].text
+            if stream[j].text not in {"UMS_RegisterControl","UMS_RegisterDialog"} or stream[j+1].text!="(":
+                continue
+            args=tuple(x.text for x in stream[j+2:ends[j+1]])
+            if len(args)!=3 or args[2] not in claims:
+                continue
+            field=args[2]
+            kind,identity=claims[field]
+            if key!='"'+identity+'"' or args[:2]!=(variable,",") or stream[j].text!="UMS_Register"+kind:
+                raise ValueError("Incorrect startup UI registration "+field)
+            seen[field]+=1
+    for field in claims:
+        if seen[field]!=1:
+            raise ValueError("Missing or repeated startup UI registration "+field)
+
+
 def verify_child_state(stream, ends, rows):
     """Match scalar control capture and both prepare paths to the same bank key."""
     expected = {line.split("\t")[2] for line in rows if line.startswith("ChildRebind\tControl\t")}
@@ -347,6 +392,7 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
     verify_startup_bindings(stream,ends,startup)
     verify_doodad_actions(stream,ends,startup)
     verify_child_state(stream,ends,startup)
+    verify_startup_ui(stream,ends,startup)
     if scalars:
         verify_scalar_widgets(stream, ends, scalars)
     click_count = verify_click_index(stream, ends)

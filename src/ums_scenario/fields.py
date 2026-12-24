@@ -105,7 +105,8 @@ def generate(
     private_timers = {args[0] for args in direct_windows.values()}
     retire_timers = ({args[0] for args in private_countdowns(source, retire=True).values()}
                      if private_timers else set())
-    builders, children, private = dialog_families(source) if expanded else ({}, {}, {})
+    flag_buttons, flag_panels = {}, {}
+    builders, children, private = dialog_families(source, flag_buttons, flag_panels) if expanded else ({}, {}, {})
     if expanded:
         for path, recipe in image_builders(source).items():
             if path in builders:
@@ -625,6 +626,8 @@ def generate(
             lines.append(galaxy("ForgetControl"))
         from .compiler.dialogs import retirement, guarded_recipe
         private = retirement(lines, report, private, children, scripts.include_names)
+        from .compiler.dialogs import startup_buttons
+        verified_buttons = startup_buttons(flag_buttons, persistent, fixed_triggers, children, private, scripts.include_names)
         # A proven constructor says nothing about private template state.
         # Keep the partial rating, but describe the actual recovery contract.
         for i, entry in enumerate(report):
@@ -633,8 +636,15 @@ def generate(
                 continue
             _, kind, path, reason = parts
             if kind == "Control" and path in children and reason == "Existing control":
+                if path in verified_buttons:
+                    report[i] = (f"Supported\tControl\t{path}\tPrivate startup button under {children[path][0]}. "
+                                 "Immutable constructor, parent and per-player enabled and visible flags checked.")
+                    continue
                 report[i] = (f"Partial\tControl\t{path}\tRecreate under {children[path][0]}, verify parent. "
                              "Standard enabled and visible flags checked per player. Unobserved template properties excluded.")
+            elif kind == "Dialog" and path in private and flag_panels.get(path) and verified_buttons.issuperset(flag_panels[path]):
+                report[i] = (f"Supported\tDialog\t{path}\tPrivate startup window with {len(flag_panels[path])} buttons. "
+                             "Stable constructor, visibility, background and complete child ownership.")
             elif kind == "Dialog" and path in eligible and path in builders and reason == "Existing window":
                 report[i] = (f"Partial\tDialog\t{path}\tWindow constructor available. "
                              "Only observed properties and tracked children can be replayed.")
@@ -1280,7 +1290,7 @@ def dialog_projection(code):
     return dialog_families(code)[:2]
 
 
-def dialog_families(code):
+def dialog_families(code, flag_buttons=None, flag_panels=None):
     """Project only owned UI operations from Recovery statement trees."""
     if "DialogCreate" not in code:
         return {}, {}, {}
@@ -1289,4 +1299,8 @@ def dialog_families(code):
 
     vm, _ = _worker_parser()
     projection = json.loads(vm.get("umsDialogBuilders")(_parser_input(code), True))
+    if flag_panels is not None:
+        flag_panels.update(projection.get("flagPanels", {}))
+    if flag_buttons is not None:
+        flag_buttons.update(projection.get("flagButtons", {}))
     return projection.get("dialogs", {}), projection.get("children", {}), projection.get("privateDialogs", {})

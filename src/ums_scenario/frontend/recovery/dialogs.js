@@ -35,12 +35,27 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null) {
         "PlayerGroupAll","PlayerGroupActive","PlayerGroupSingle","PlayerGroupCount","DialogGetWidth","DialogGetHeight"]);
     const recipes=new Map(), seen=new Set(), ambiguous=new Set(), registered=new Map();
     const children=new Map(), writes=new Map(), closures=new Map(), bindings=new Set();
-    const refs=new Map();
+    const refs=new Map(), buttons=new Map(), implicit=new Set(), references=new Map();
+    const ownerNames=new Set(file.statements.filter(n=>tag(n)==="VariableDeclaration" &&
+        text(n.type)==="trigger").map(n=>text(n.name)));
+    const relevant=new Set([...ownerNames,...shadow]);
+    const activations=new Map(), panels=new Map();
+    const panelFlags=new Set(["DialogSetVisible","DialogSetImageVisible"]);
+    const flags=new Set(["DialogControlSetVisible","DialogControlSetEnabled"]);
     let destructive=false;
     let genericEvents=true;
     const lastReads=new Set();
     function inspect(n) {
         const name=call(n);
+        if (name==="TriggerCreate" && tag(n.arguments[0])==="StringLiteral") {
+            const cb=text(n.arguments[0]).slice(1,-1);
+            activations.set(cb,(activations.get(cb)||0)+1);
+        }
+        if (tag(n)==="Identifier" && relevant.has(text(n))) {
+            if (!references.has(text(n))) references.set(text(n),[]);
+            references.get(text(n)).push(n);
+        }
+        if (name==="DialogControlLastCreated" || name==="DialogLastCreated") implicit.add(n);
         if (name==="EventDialogControl" && !["==","!="].includes(binary(n.parent))) destructive=true;
         if (name==="DialogLastCreated" || name==="DialogControlLastCreated") {
             if (!(n.parent.arguments?.[0]===n && (controls.has(call(n.parent)) || windows.has(call(n.parent))))) {
@@ -85,12 +100,16 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null) {
         // phase, before it resumes companion workers. A second owner here
         // would invalidate the local IDs and restore later visual phases.
         const retiredHere=new Set();
-        let suspends=false;
+        let suspends=false, directSetup=true;
         if (withChildren) {
             const pending=[fn.body];
             while (pending.length) {
                 const node=pending.pop(), action=call(node);
                 if (action==="Wait") suspends=true;
+                if (tag(node)==="CallExpression" && (shadow.has(action) ||
+                    (!reads.has(action) && !windows.has(action) && !controls.has(action) && !create.has(action) &&
+                     !["DialogCreate","DialogLastCreated","DialogControlLastCreated","UISetCursorVisible"].includes(action))))
+                    directSetup=false;
                 if (action==="DialogDestroy" || action==="UMSL47_DialogDestroy")
                     retiredHere.add(text(node.arguments[0]));
                 sdk_utils.forEachChild(node,child=>{pending.push(child);});
@@ -482,6 +501,10 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null) {
                             bindings.add(bind);
                             bindings.add(ctor);
                             members.push(id);
+                            if (call(ctor)==="libNtve_gf_CreateDialogItemButton" &&
+                                ctor.arguments.length===9 && ctor.arguments.slice(1).every(stable) &&
+                                directSetup && !suspends && position.get(block[childAt])-position.get(block[i])===childAt-i)
+                                buttons.set(id,[text(fn.name),key]);
                             closed=previouslyClosed && scalar.has(id);
                         }
                         const args=[key,...argsAfterParent].join(", ");
@@ -500,7 +523,11 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null) {
                             });
                             if (!nextOwner || use.pos<nextOwner.pos) { closed=false; break; }
                         }
-                        if (closed) closures.set(key,members);
+                        if (closed) {
+                            closures.set(key,members);
+                            if (ctor.arguments.length===6 && ctor.arguments.every(stable) && !suspends)
+                                panels.set(key,text(fn.name));
+                        }
                     }
                 }
                 // Includes need generation stamps on every global written by
@@ -566,7 +593,42 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null) {
         if (!recipes.has(key) || !refs.get(key)?.every(n=>privateUse(n,false)) ||
             members.some(id=>children.get(id)?.[0]!==key || !refs.get(id)?.every(n=>privateUse(n,true)))) closures.delete(key);
     }
-    return JSON.stringify({dialogs,children:Object.fromEntries(children),privateDialogs:Object.fromEntries(closures),registered:Object.fromEntries(registered)});
+    // A LastCreated read can alias any live button after another function
+    // returns. Only allow proven constructor bindings or plain flag writes.
+    const owners=new Map();
+    for (const [name,nodes] of references) {
+        if (!ownerNames.has(name)) continue;
+        const creates=nodes.filter(n=>binary(n.parent)==="=" && n.parent.left===n &&
+            call(n.parent.right)==="TriggerCreate" && tag(n.parent.right.arguments[0])==="StringLiteral");
+        if (creates.length!==1) continue;
+        const callback=text(creates[0].parent.right.arguments[0]).slice(1,-1);
+        // Any second registration, indirect escape or explicit activation
+        // invalidates the once-only ownership proof.
+        if (owners.has(callback) || !nodes.every(n=>n===creates[0] ||
+            (tag(n.parent)==="VariableDeclaration" && n.parent.parent===file && n.parent.name===n) ||
+            (call(n.parent)==="TriggerAddEventMapInit" && n.parent.arguments[0]===n)))
+            owners.set(callback,null);
+        else owners.set(callback,name);
+    }
+    const safeImplicit=[...implicit].every(n=>bindings.has(n.parent) ||
+        (n.parent.arguments?.[0]===n && !shadow.has(call(n.parent)) &&
+         (call(n)==="DialogControlLastCreated" ? flags.has(call(n.parent)) : windows.has(call(n.parent)))));
+    const flagButtons={};
+    if (safeImplicit) for (const [id,[callback,key]] of buttons) {
+        if (!closures.get(key)?.includes(id)) continue;
+        if (!refs.get(id).every(n=>!call(n.parent) || flags.has(call(n.parent)))) continue;
+        if (!references.get(callback)?.every(n=>tag(n.parent)==="FunctionDeclaration")) continue;
+        if (activations.get(callback)===1 && owners.get(callback)) flagButtons[id]=[callback,owners.get(callback)];
+    }
+    const flagPanels={};
+    const safePanel=[...implicit].every(n=>call(n)!=="DialogLastCreated" ||
+        bindings.has(n.parent) || panelFlags.has(call(n.parent)));
+    if (safePanel) for (const [key,callback] of panels) {
+        if (!closures.get(key)?.every(id=>flagButtons[id]?.[0]===callback)) continue;
+        if (!refs.get(key).every(n=>!call(n.parent) || bindings.has(n.parent) || panelFlags.has(call(n.parent)))) continue;
+        flagPanels[key]=closures.get(key);
+    }
+    return JSON.stringify({flagPanels,flagButtons,dialogs,children:Object.fromEntries(children),privateDialogs:Object.fromEntries(closures),registered:Object.fromEntries(registered)});
 }
 
 // Only native constructors with immutable arguments may run again in the

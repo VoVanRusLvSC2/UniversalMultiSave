@@ -1038,3 +1038,19 @@ matched all 2,047 source components. The frozen suite yielded 531 PASS
 lines. Static report counts remain 7,344 Supported, 1,852 Partial,
 3 ExternalSkipped, 11 ExternalUnboundMember and no Blocked, Unsupported
 or Unstable entries. This is not a playthrough or a release candidate.
+
+### R221–223 private startup UI
+
+Recovery now intersects unaliased control construction, a single permanent
+map-init subscription and a restricted write set. The certificate covers
+standard buttons with immutable constructor parameters and mutable enabled
+and visible flags. A parent needs complete child coverage. Extra setters,
+unknown helpers, duplicate dispatch, waits and aliases invalidate the proof.
+Packed validation checks registration keys and both lifecycle callbacks.
+A mutated archive fixture with missing or swapped registration fails.
+
+Station R223 retains all 145 classified fields, with 21 buttons and two
+dialogs now statically covered. Seven Partial remain (four pings, a trigger,
+a label and its parent). 25 callbacks and 37 workers checked. R221 Roleplay
+retained 562 Partial. The R223 suite produced 533 PASS lines. This proof
+does not measure native UI behavior or add a new gameplay result.
