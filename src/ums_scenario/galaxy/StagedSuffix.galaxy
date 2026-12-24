@@ -1,0 +1,6 @@
+void UMSX_ResetSuffix@id() {
+    if (!(@needed)) { return; }
+    @guards
+    @release
+    @make
+}

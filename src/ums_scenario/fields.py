@@ -725,8 +725,10 @@ def generate(
             if kind == "Control" and path in children and reason == "Existing control":
                 if path in staged:
                     kind_name=staged[path][0].removeprefix("staged_")
+                    detail = ("Caption presence and style checked against the journal." if kind_name=="label"
+                              else "Artwork uses the setter journal." if kind_name=="image" else "Static constructor arguments.")
                     report[i]=(f"Supported\tControl\t{path}\tStaged private startup {kind_name} under {children[path][0]}. "
-                               "Parent, dimensions and fade checked. Artwork uses the setter journal.")
+                               f"Parent, dimensions and fade checked. {detail}")
                     continue
                 if path in verified_controls and verified_controls[path][0]=="label":
                     writes = verified_controls[path][1]
@@ -760,6 +762,8 @@ def generate(
                 + guarded_recipe(body, binding_key(path, "Dialog"))
                 + "\n}"
             )
+        from .compiler.dialogs import label_resets
+        reset_parents = label_resets(lines, staged, flag_panels)
     # Reserve distinct names if the map itself owns a variable called k,
     # mask, p or i0. Mark the root of each conflicting expression until the
     # local identifiers have been renamed, including array subscripts.
@@ -1080,6 +1084,8 @@ def generate(
                     stmt = f'if (UMS_LoadBool(k+"Live") && {v}<=0) {{ UMSX_UI{key}({index}); }}'
                     if path in private:
                         stmt += f' else if (!UMS_LoadBool(k+"Live") && UMS_LoadInt(k+"Life")==1 && {v}>0) {{ UMSX_Retire{key}(); }}'
+                    if path in reset_parents:
+                        stmt += f' if (UMS_LoadBool(k+"Live") && {v}>0) {{ UMSX_ResetSuffix{key}(); }}'
                 elif t == "TimerWindow" and windows.get(shape(path)):
                     stmt = (f'if (UMS_LoadBool(k+"Live") && {v}>0 && UMS_LoadInt(k+"WindowBorder")==0 '
                             f'&& UMSX_WindowBorder({v})!=0) {{ TimerWindowDestroy({v}); {v}=0; }} '

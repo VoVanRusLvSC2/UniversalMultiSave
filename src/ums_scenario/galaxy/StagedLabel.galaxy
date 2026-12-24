@@ -1,0 +1,46 @@
+// Unset and explicitly empty styles differ. Galaxy has no portable
+// reset-to-inherited operation for a label. Rebuild only a proven private
+// suffix when a later override would otherwise survive this snapshot.
+bool UMSX_ResetLabel47(string key,int id) {
+    int p=1;
+    int q;
+    string m;
+    if (id<=0 || UMS_LoadInt(key+"Child")!=2) { return false; }
+    while (p<c_maxPlayers) {
+        q=UMS_GetMappedPlayer(p);
+        if (q>0 && q<c_maxPlayers && PlayerType(q)==c_playerTypeUser && PlayerStatus(q)==c_playerStatusActive) {
+            m="UMS.ui."+IntToString(id)+"."+IntToString(q)+"Prop";
+            if (DataTableValueExists(true,m) && (DataTableGetInt(true,m)&256)!=0 &&
+                (UMS_LoadInt(key+"u"+IntToString(p)+"Prop")&256)==0) { return true; }
+        }
+        p+=1;
+    }
+    return false;
+}
+
+void UMSX_CheckStartupLabel47(string key,int id) {
+    int p=1;
+    int q;
+    int bits;
+    string k;
+    string m;
+    UMSX_CheckStartupChild47(key,id,c_triggerControlTypeLabel);
+    while (p<c_maxPlayers) {
+        q=UMS_GetMappedPlayer(p);
+        k=key+"u"+IntToString(p);
+        if (q>0 && q<c_maxPlayers && PlayerType(q)==c_playerTypeUser && PlayerStatus(q)==c_playerStatusActive && UMS_LoadInt(k+"Type")>0) {
+            m="UMS.ui."+IntToString(id)+"."+IntToString(q)+"Prop";
+            bits=UMS_LoadInt(k+"Prop");
+            if ((bits&16)==0 || !DataTableValueExists(true,m) || !DataTableValueExists(true,m+"16") ||
+                (bits&272)!=(DataTableGetInt(true,m)&272)) {
+                DataTableSetString(true,"UMS.VerifyError","Label caption or style presence mismatch "+key+" P"+IntToString(q));
+                return;
+            }
+            if ((bits&256)!=0 && (!DataTableValueExists(true,m+"256") || DataTableGetString(true,m+"256")!=UMS_LoadString(k+"Prop256"))) {
+                DataTableSetString(true,"UMS.VerifyError","Label style mismatch "+key+" P"+IntToString(q));
+                return;
+            }
+        }
+        p+=1;
+    }
+}

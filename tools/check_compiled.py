@@ -391,7 +391,7 @@ def verify_startup_ui(stream, ends, rows):
         _,kind,field,reason=parts
         if kind=="Control" and reason.startswith("Private startup label under "):
             labels[field]=int(reason.split("active seats, ")[1].split()[0])
-        if kind=="Control" and reason.startswith(("Staged private startup image under ","Staged private startup button under ")):
+        if kind=="Control" and reason.startswith(("Staged private startup image under ","Staged private startup button under ","Staged private startup label under ")):
             observers[field]="UMSX_CheckStartup"+reason.split()[3].capitalize()+"47"
             images[field]=reason.split(" under ",1)[1].split(".",1)[0]
         if field in images or field in labels or (kind=="Control" and reason.startswith("Private startup button under ")) or (
@@ -412,6 +412,7 @@ def verify_startup_ui(stream, ends, rows):
         holders={}
         raw={"DialogControlSetSize","libNtve_gf_SetDialogItemImage","DialogControlFadeTransparency",
              "DialogControlSetEnabled","DialogControlSetVisible"}
+        raw.update({"libNtve_gf_SetDialogItemStyle","libNtve_gf_SetDialogItemText"})
         for i,t in enumerate(stream[:-6]):
             if t.text in raw and stream[i+1].text=="(" and stream[i+2].text in images and stream[i+3].text==",":
                 raise ValueError(f"Untracked startup image write {t.text} for {stream[i+2].text}")
@@ -427,6 +428,32 @@ def verify_startup_ui(stream, ends, rows):
         for field,parent in images.items():
             if checks[field]!=1 or len(holders.get(field,()))!=1 or holders.get(parent)!=holders[field]:
                 raise ValueError("Missing or split startup image handoff "+field)
+    staged_labels={key:images[key] for key,fn in observers.items() if fn=="UMSX_CheckStartupLabel47"}
+    if staged_labels:
+        resets={parent:"UMSX_ResetSuffix"+binding_key(parent,"Dialog") for parent in set(staged_labels.values())}
+        calls=Counter()
+        guards=Counter()
+        words=[t.text for t in stream]
+        names={"UMS_AutoPrepareFields", *resets.values()}
+        for i,word in enumerate(words):
+            if word not in names or words[i-1]!="void":
+                continue
+            start=ends[i+1]+1
+            if words[start]!="{":
+                continue
+            for j in range(start+1,ends[start]):
+                if word=="UMS_AutoPrepareFields":
+                    if words[j] in resets.values():
+                        calls[words[j]]+=1
+                elif words[j]=="UMSX_ResetLabel47":
+                    field=words[j+4]
+                    if (field not in staged_labels or word!=resets[staged_labels[field]] or
+                            words[j+2]!=f'"{claims[field][1]}"'):
+                        raise ValueError("Invalid label style reset binding")
+                    guards[field]+=1
+        for field,parent in staged_labels.items():
+            if calls[resets[parent]]!=1 or guards[field]!=1:
+                raise ValueError("Missing or repeated label style reset "+field)
     if labels:
         writes=Counter()
         constructors={"UMSX_Child"+claims[field][1]:field for field in labels}

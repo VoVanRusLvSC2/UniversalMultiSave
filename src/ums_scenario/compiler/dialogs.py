@@ -141,3 +141,32 @@ def staged_controls(candidates, scripts, persistent, fixed, children, private, p
             if candidates[key][4]:
                 report.append(f"Estimated\tControl.Fade\t{key}\tInterpolated transparency. Saved target and remaining time checked.")
     return result
+
+
+def label_resets(lines, staged, panels):
+    """Emit after child constructors and before the ordinary per-seat pass."""
+    labels = {key for key, (kind, _) in staged.items() if kind == "staged_label"}
+    if not labels:
+        return set()
+    lines.append(galaxy("StagedLabel"))
+    owners = set()
+    for parent, members in panels.items():
+        targets = [name for name in members if name in labels]
+        if not targets:
+            continue
+        owners.add(parent)
+        # Recreate in original z order even if declarations are shuffled.
+        suffix = members[members.index(targets[0]):]
+        def emit(template, child):
+            return (galaxy(template).strip().replace("@owner", parent).replace("@child", child)
+                    .replace("@key", binding_key(child,"Control")))
+        def needs(child):
+            return f'UMSX_ResetLabel47("{binding_key(child,"Control")}",{child})'
+        lines.append(galaxy("StagedSuffix")
+                     .replace("@id", binding_key(parent,"Dialog"))
+                     .replace("@needed", " || ".join(map(needs,targets)))
+                     .replace("@guards", "\n    ".join(emit("DialogChildCheck", c)
+                         .replace("@id",binding_key(c,"Control")) for c in suffix))
+                     .replace("@release", "\n    ".join(emit("StagedRelease", c) for c in reversed(suffix)))
+                     .replace("@make", "\n    ".join(emit("StagedMake", c) for c in suffix)))
+    return owners

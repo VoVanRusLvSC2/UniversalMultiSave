@@ -692,6 +692,12 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null) {
         function setter(x,id,kind) {
             const name=call(x), args=x.arguments;
             if(!name || shadow.has(name) || text(args[0])!==id) return false;
+            if(kind==="label" && name==="libNtve_gf_SetDialogItemStyle")
+                return args.length===3 && tag(args[1])==="StringLiteral";
+            // The typed observer captures the evaluated text per recipient.
+            // Inside the builder only a side-effect-free literal may be replayed.
+            if(kind==="label" && name==="libNtve_gf_SetDialogItemText")
+                return args.length===3 && (x.pos<fn.pos || x.end>fn.end || caption(args[1]));
             if(name==="DialogControlSetSize" && kind==="image")
                 return args.length===4 && args.slice(2).every(v=>tag(v)==="NumericLiteral" ||
                     (v.pos>=fn.pos && v.end<=fn.end && number(v)));
@@ -724,6 +730,12 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null) {
             } else if(name==="libNtve_gf_CreateDialogItemButton" && args.length===9 &&
                 number(args[1]) && number(args[2]) && anchor(args[3]) && number(args[4]) && number(args[5]) &&
                 caption(args[6]) && caption(args[7]) && tag(args[8])==="StringLiteral") kind="button";
+            else if(name==="libNtve_gf_CreateDialogItemLabel" && args.length===10 &&
+                number(args[1]) && number(args[2]) && anchor(args[3]) && number(args[4]) && number(args[5]) &&
+                caption(args[6]) && call(args[7])==="Color" && !shadow.has("Color") &&
+                args[7].arguments.length===3 && args[7].arguments.every(v=>tag(v)==="NumericLiteral") &&
+                tag(args[8])==="FalseKeyword" && tag(args[9])==="NumericLiteral" &&
+                Number(text(args[9]))===0) kind="label";
             else {ok=false;break;}
             const bind=steps[++i], id=text(bind?.left);
             if(!bindings.has(bind) || call(bind.right)!=="DialogControlLastCreated" ||

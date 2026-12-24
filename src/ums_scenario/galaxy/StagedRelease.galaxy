@@ -1,0 +1,6 @@
+if (@child>0) {
+        UMS_RegisterControl("@key",0);
+        UMSL47_ForgetControl(@child);
+        DialogControlDestroy(@child);
+        @child=c_invalidDialogControlId;
+    }
