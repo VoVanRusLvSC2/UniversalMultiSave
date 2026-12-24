@@ -675,6 +675,10 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), markers=(
             pass
         else:
             live_units = {pc: by_line[line] for pc, line in sleep_lines.items() if line in by_line}
+    from .analysis.liveness import refine_unit_cells
+    for pc, live in live_units.items():
+        live.update(required.get(pc, ()))
+    refine_unit_cells(actions, fields, sleep_lines, live_units, required)
     for live in live_units.values():
         for item in borrowed:
             if item["name"] in live:

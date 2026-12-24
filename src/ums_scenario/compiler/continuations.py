@@ -265,7 +265,7 @@ def render_waits(nodes, owner, trigger, fields, indent="    ", live_units=None, 
                 # Explicitly clear unused slots on every park, including reuse.
                 value = name
                 if (live_units and head in live_units and re.fullmatch(r"uwData(?:unit|actor)\d+", array)
-                        and name.split("[")[0] not in live_units[head]):
+                        and name.split("[")[0] not in live_units[head] and name not in live_units[head]):
                     value = "null"
                 values[array] = value
             for write in stores.writes(values):

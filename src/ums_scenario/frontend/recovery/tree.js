@@ -1117,3 +1117,48 @@ function umsMovedRegions(text) {
     }
     return JSON.stringify([...moved]);
 }
+
+// Give fixed local array cells separate names in a private liveness copy.
+// A dynamic subscript or array escape disables splitting for the whole root.
+function umsUnitCells(actions, fields) {
+    const prefix="bool UMSCellProbe(){", text=prefix+actions+"\n}";
+    const file=umsAnalysisFile("cells.galaxy",text);
+    if(file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length ||
+       file.statements.length!==1 || !file.statements[0].body) return "null";
+    const tag=x=>x && sdk_utils.getKindName(x.kind);
+    const spell=x=>text.slice(x.pos,x.end).trim();
+    const cells=new Map(JSON.parse(fields)), roots=new Set(), unsafe=new Set(), edits=[];
+    for(const key of cells.keys()) roots.add(key.split("[")[0]);
+    const stack=[file.statements[0].body];
+    while(stack.length) {
+        const node=stack.pop();
+        sdk_utils.forEachChild(node,x=>{ stack.push(x); });
+        if(tag(node)!=="Identifier") continue;
+        const root=spell(node);
+        if(!roots.has(root)) continue;
+        let ref=node, key=root;
+        while(tag(ref.parent)==="ElementAccessExpression" && ref.parent.expression===ref) {
+            ref=ref.parent;
+            let index=ref.argumentExpression;
+            while(tag(index)==="ParenthesizedExpression") index=index.expression;
+            if(tag(index)!=="NumericLiteral" || !/^(0|[1-9][0-9]*)$/.test(spell(index))) {
+                unsafe.add(root); break;
+            }
+            key+="["+spell(index)+"]";
+        }
+        if(!cells.has(key) || /[\r\n]/.test(text.slice(node.pos,ref.end))) unsafe.add(root);
+        else edits.push([node.pos,ref.end,root,cells.get(key)]);
+    }
+    const parts=[], used=new Set();
+    let offset=prefix.length;
+    for(const [start,end,root,name] of edits.sort((a,b)=>a[0]-b[0])) {
+        if(unsafe.has(root)) continue;
+        if(start<offset) return "null";
+        parts.push(text.slice(offset,start),name);
+        used.add(root);
+        offset=end;
+    }
+    if(!used.size) return "null";
+    parts.push(text.slice(offset,prefix.length+actions.length));
+    return JSON.stringify([parts.join(""),[...used]]);
+}
