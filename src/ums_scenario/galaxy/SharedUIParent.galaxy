@@ -1,0 +1,6 @@
+    while (slot<@count && owner<=0) {
+        owner=@handle[slot];
+        slot+=1;
+    }
+    if (owner<=0) { return 0; }
+    if (id>0 && DialogControlGetDialog(id)!=owner) { return 0; }

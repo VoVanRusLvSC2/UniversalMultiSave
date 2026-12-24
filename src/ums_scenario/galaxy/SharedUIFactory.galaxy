@@ -1,0 +1,13 @@
+int UMSF47_Shared@key(int current) {
+    int id=current;
+    int owner=0;
+    int slot=0;
+@parent
+    if (id<=0) {
+        id=@create;
+        if (id<=0) { return 0; }
+@verify
+@setters
+    }
+    return id;
+}

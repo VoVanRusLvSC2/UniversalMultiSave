@@ -1,0 +1,140 @@
+"""Recreate group-wide UI references in constructor order across sessions."""
+import re
+import sys
+from pathlib import Path
+import quickjs
+
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"tools"))
+from check_compiled import verify_shared_ui, tokens, pairs
+from ums_scenario.frontend.recovery_ast import index
+from ums_scenario.fields import generate
+def group(root,kind):
+    return """
+    group=PlayerGroupAll();
+    seat=-1;
+    while(true) {
+        seat=PlayerGroupNextPlayer(group,seat);
+        if(seat<0) { break; }
+        %s[seat]=Dialog%sLastCreated();
+    }
+""" % (root,kind)
+
+
+source = """int[17] gv_button;
+int[17] gv_panel;
+void Setup() {
+    playergroup group;
+    int seat;
+    DialogCreate(500,400,c_anchorCenter,-10,0,true);
+    DialogSetFullscreen(DialogLastCreated(),true);
+    DialogSetVisible(DialogLastCreated(),PlayerGroupAll(),false);
+""" + group("gv_panel","") + """
+    DialogControlCreate(DialogLastCreated(),c_triggerControlTypeButton);
+    DialogControlSetPosition(DialogControlLastCreated(),PlayerGroupAll(),c_anchorTop,5,0);
+    DialogControlSetSize(DialogControlLastCreated(),PlayerGroupAll(),100,20);
+    libNtve_gf_SetDialogItemText(DialogControlLastCreated(),StringExternal("Button/Text"),PlayerGroupAll());
+""" + group("gv_button","Control") + """}
+void Click() {
+    DialogControlSetEnabled(gv_button[EventPlayer()],PlayerGroupSingle(EventPlayer()),false);
+    DialogSetVisible(gv_panel[EventPlayer()],PlayerGroupAll(),false);
+}"""
+
+
+code, report = generate(source, (), (), expanded=True)
+assert "Requires live handle." not in report and report.count("SharedFactory") == 2
+assert "DialogLastCreated" not in code and "DialogControlLastCreated" not in code
+for old, new in [
+    ("-10,0,true", "GetX(),0,true"),
+    ("DialogSetFullscreen", "Other"),
+    ("DialogLastCreated(),true", "GetHandle(),true"),
+    ("DialogCreate(", "Make("),
+    ("group=PlayerGroupAll();", "Wait(0,0);group=PlayerGroupAll();"),
+]:
+    assert not index(source.replace(old, new))["sharedFactories"], old
+for old,new in [
+    ("DialogControlCreate(", "Wait(0,0);DialogControlCreate("),
+    ("DialogControlCreate(DialogLastCreated()", "DialogControlCreate(1"),
+    ("StringExternal(", "CustomText("),
+    ("100,20", "gv_width,20"),
+    ("DialogControlLastCreated();", "DialogLastCreated();")
+]:
+    assert len(index(source.replace(old,new))["sharedFactories"]) == 1, old
+for name in ("c_anchorCenter", "PlayerGroupAll", "DialogCreate"):
+    assert not index(source.replace("void Setup()",f"void Setup(int {name})"))["sharedFactories"]
+assert not index(source+"void DialogCreate(){}")["sharedFactories"]
+assert len(index(source+"void StringExternal(){}")["sharedFactories"]) == 1
+print("PASS shared factory projection rejects dynamic arguments, wrong parents, waits and shadowing")
+
+
+def packed(text):
+    stream = list(tokens(text))
+    return verify_shared_ui(stream, pairs(stream), report.splitlines())
+
+
+assert packed(code) == 2
+for old in ("DialogControlGetDialog(id)!=owner", "UMSX_DialogControlCreate(", "id=DialogCreate(",
+            "owner=gv_panel[slot]", "p=UMSF47_Shared"):
+    try:
+        packed(code.replace(old, "Bad"))
+    except ValueError:
+        continue
+    raise AssertionError(old)
+print("PASS packed shared family rejects missing constructors, parent scans, identity checks and binding")
+
+
+def execute(text):
+    vm=quickjs.Context()
+    block=text[:text.index("// Save map state after the unit index")]
+    block=re.sub(r"(?m)^(void|int|bool) (UMS\w+)\(",r"function \2(",block)
+    block=re.sub(r"\b(int|bool|string) (?=\w+[,)]|\w+, )","",block)
+    block=re.sub(r"\b(int|bool|string) ","let ",block)
+    vm.eval("""
+        let gv_panel=Array(17).fill(-1),gv_button=Array(17).fill(-1);
+        let bank={},errors=[],creates=[],effects=[],parents={},next=30,fail='';
+        const c_invalidDialogId=-1,c_invalidDialogControlId=-1,c_anchorCenter=1,c_anchorTop=2,c_triggerControlTypeButton=3;
+        function DialogCreate(){creates.push('panel');return fail==='panel'?0:next++;}
+        function UMSX_DialogControlCreate(owner,kind){
+            creates.push('button');if(fail==='button')return 0;
+            parents[next]=fail==='parent'?owner+10:owner;return next++;
+        }
+        function DialogControlGetDialog(id){return parents[id];}
+        function DialogSetFullscreen(id){effects.push(id);}
+        function DialogSetVisible(id){effects.push(id);}
+        function UMSX_DialogControlSetPosition(id){effects.push(id);}
+        function UMSX_DialogControlSetSize(id){effects.push(id);}
+        function UMSX_libNtve_gf_SetDialogItemText(id){effects.push(id);}
+        function PlayerGroupAll(){return 1;}
+        function StringExternal(x){return x;}
+        function UMS_SaveInt(k,v){bank[k]=v;}
+        function UMS_SaveString(k,v){bank[k]=v;}
+        function UMS_LoadInt(k){return bank[k]||0;}
+        function UMS_LoadString(k){return bank[k]||"";}
+        function DataTableSetString(_,k,msg){errors.push([k,msg]);}
+        function UMSX_Control(k,p,save){if(!save)effects.push(p);}
+    """+block)
+    vm.eval("""
+        gv_panel[2]=gv_panel[4]=11;gv_button[1]=gv_button[6]=12;
+        UMS_AutoSave();gv_panel.fill(-1);gv_button.fill(-1);
+        if(!UMS_AutoCheckFields(false,true))throw Error("preflight failed");
+    """)
+    return vm
+
+
+vm=execute(code)
+vm.eval("for(let i=0;i<100;i++){UMS_AutoPrepareFields();}")
+assert vm.eval("creates.join()==='panel,button' && !errors.length && effects.length===105")
+assert vm.eval("gv_panel[2]===30 && gv_panel[4]===30 && gv_button[1]===31 && gv_button[6]===31")
+vm.eval("gv_button.fill(-1);UMS_AutoPrepareFields()")
+assert vm.eval("gv_button[1]===32 && parents[32]===30 && creates.length===3")
+vm.eval("parents[32]=11;effects=[];UMS_AutoPrepareFields()")
+assert vm.eval("errors.length===1 && effects.length===0")
+for fail in ("panel","button","parent"):
+    vm=execute(code)
+    vm.eval(f"fail='{fail}';UMS_AutoPrepareFields()")
+    assert vm.eval("errors.length===1 && effects.every(x=>x===30) && gv_button[1]===-1")
+    if fail=="panel":
+        assert vm.eval("creates.length===1 && effects.length===0")
+vm=execute(code)
+vm.eval("bank[Object.keys(bank).find(k=>bank[k]===21)]=1")
+assert not vm.eval("UMS_AutoCheckFields(false,true)")
+print("PASS fresh shared family x100, child replacement, orphan preflight and failed or wrong-parent construction")

@@ -129,7 +129,7 @@ function umsIndex(file,text,full,host) {
     }
     const hooked = new Map(), escaped = new Set(), positioned = new Set();
     const wholeValues = new Set();
-    const sharedUI=new Map(), unsafeUI=new Set();
+    const sharedUI=new Map(), unsafeUI=new Set(), sharedLoops=new Map(), shadowedUI=new Set();
     // Require one group enumeration with exactly one assignment in the
     // body. A Create, Wait or even another setter invalidates this proof.
     function sharedWriter(ref,assign) {
@@ -160,6 +160,7 @@ function umsIndex(file,text,full,host) {
            kindOf(stop.thenStatement.statements[0])!=="BreakStatement" ||
            kindOf(test)!=="BinaryExpression" || spell(test.left)!==cursor ||
            spell(test.operatorToken)!=="<" || spell(test.right)!=="0") return null;
+        sharedLoops.set(loop,[spell(ref.expression),kind]);
         return [kind,assign.line+1];
     }
     function inspectShared(n,id) {
@@ -190,6 +191,9 @@ function umsIndex(file,text,full,host) {
         const kind = sdk_utils.getKindName(n.kind);
         // Resolve only direct file constants. A local or parameter with the
         // same name makes this conservative proof inapplicable.
+        if (groupLoops && n.name && kindOf(n.name)==="Identifier" &&
+            ["VariableDeclaration","ParameterDeclaration","FunctionDeclaration"].includes(kind) &&
+            (kind!=="FunctionDeclaration" || n.body)) shadowedUI.add(spell(n.name));
         if (hasIdentities && n.name && kindOf(n.name)==="Identifier") {
             const key=spell(n.name);
             if (kind==="VariableDeclaration" && n.parent===file &&
@@ -462,6 +466,8 @@ function umsIndex(file,text,full,host) {
     }
     const result = {functions, calls, nodes, triggers, helperRefs, errors, includes, lazy, closedLazy, preambles, intConstants, identityLiterals, stockHooks, conditionalLast, regionLookups,
         positionedLayouts: stockHooks.filter(id=>positioned.has(id)),
+        sharedFactories:["PlayerGroupAll","PlayerGroupNextPlayer","DialogLastCreated","DialogControlLastCreated"]
+            .some(name=>shadowedUI.has(name)) ? [] : umsSharedFactories(sharedLoops,unsafeUI,shadowedUI,kindOf,spell),
         sharedUI:[...sharedUI].filter(([id])=>!unsafeUI.has(id)),
         stockRecipes: stockHooks.map(id=>[id,hooked.get(id)])};
     if (!errors.length) {

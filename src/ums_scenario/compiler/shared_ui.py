@@ -26,12 +26,55 @@ def bindings(source, rows, scripts, excluded, report):
     return shared
 
 
-def transfer(path, kind, loops, action, track):
+def factories(source, shared, rows, report):
+    if not shared:
+        return {}
+    dimensions = {path: int(loops[0][1]) for path, _, loops in rows if path in shared}
+    recipes = {}
+    for name, info in index(source)["sharedFactories"]:
+        path = name + "[i0]"
+        parent = info["parent"]
+        if path not in shared or (parent and parent + "[i0]" not in recipes):
+            continue
+        key = binding_key(path, shared[path])
+        ctor = info["create"]
+        args = list(info["arguments"])
+        scan = verify = dependency = ""
+        if parent:
+            parent_path = parent + "[i0]"
+            parent_key = binding_key(parent_path, "Dialog")
+            scan = galaxy("SharedUIParent").replace("@count", str(dimensions[parent_path])).replace("@handle", parent)
+            verify = galaxy("SharedUIVerify")
+            dependency = f' || (mask>0 && UMS_LoadInt("{parent_key}Slots47")<=1)'
+            ctor = "UMSX_" + ctor
+            args.insert(0, "owner")
+        setters = []
+        for method, params in info["setters"]:
+            method = ("UMSX_" if parent else "") + method
+            setters.append(f"        {method}(id,{','.join(params)});")
+        body = (galaxy("SharedUIFactory").replace("@key", key).replace("@parent", scan.rstrip())
+                .replace("@verify", verify.rstrip()).replace("@setters", "\n".join(setters))
+                .replace("@create", f"{ctor}({','.join(args)})"))
+        recipes[path] = (body, dependency)
+        for i, line in enumerate(report):
+            if line.startswith(f"SharedUI\t{shared[path]}\t{path}\t"):
+                report[i] = line.replace("Requires live handle.", "Static constructor available.")
+        report.append(f"SharedFactory\t{shared[path]}\t{path}\t{parent or '-'}\t{ctor}")
+    return recipes
+
+
+def transfer(path, kind, loops, action, track, factories=None):
     if action == "Restore":
         return ""
     size = int(loops[0][1])
     handle = path.removesuffix("[i0]")
     template = "" if action == "Refresh" else galaxy("SharedUI" + action)
+    if factories and path in factories:
+        if action == "Check":
+            template = galaxy("SharedUIFactoryCheck").replace("@dependency", factories[path][1])
+        if action == "Prepare":
+            head, tail = template.split("\n", 1)
+            template = head + "\n" + galaxy("SharedUIBind") + tail
     if action == "Refresh":
         template = galaxy("RefreshUI").replace("@field", "p").replace(
             "@track", " UMSW_Track(k,p);" if track and kind == "Control" else "")

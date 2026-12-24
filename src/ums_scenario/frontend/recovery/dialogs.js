@@ -1152,3 +1152,71 @@ function umsDialogRetirements(source) {
     }
     return JSON.stringify(result);
 }
+
+// A shared family is a contiguous sequence of literal constructors, setup
+// calls and certified PlayerGroupAll loops. Stop at any other operation.
+// Pass explicit result IDs to every setter, including the child's parent.
+function umsSharedFactories(loops,unsafe,shadowed,tag,spell) {
+    const groups=new Set(), result=[];
+    for(const loop of loops.keys()) groups.add(loop.parent);
+    const op=x=>tag(x)==="CallExpression" && tag(x.expression)==="Identifier" &&
+        !shadowed.has(spell(x.expression)) ? spell(x.expression) : "";
+    const is=(x,name,count)=>op(x)===name && x.arguments.length===count;
+    const number=x=>tag(x)==="NumericLiteral" ||
+        (tag(x)==="PrefixUnaryExpression" && spell(x).startsWith("-") && tag(x.operand)==="NumericLiteral");
+    const flag=x=>["TrueKeyword","FalseKeyword"].includes(tag(x));
+    const defined=(x,pat)=>tag(x)==="Identifier" && !shadowed.has(spell(x)) && pat.test(spell(x));
+    const anchor=x=>defined(x,/^c_anchor(Top|Bottom|Left|Right|Center|TopLeft|TopRight|BottomLeft|BottomRight)$/);
+    const text=x=>(is(x,"StringExternal",1)||is(x,"StringToText",1)) &&
+        tag(x.arguments[0])==="StringLiteral";
+    const tint=x=>(is(x,"ColorWithAlpha",4)||is(x,"Color",3)) && x.arguments.every(number);
+    const all=x=>is(x,"PlayerGroupAll",0);
+    const raw={
+        DialogCreate:[number,number,anchor,number,number,flag],
+        DialogControlCreate:[x=>defined(x,/^c_triggerControlType(Button|Label|CheckBox|EditBox|Image|Panel)$/)],
+        libNtve_gf_CreateDialogItemLabel:[number,number,anchor,number,number,text,tint,x=>tag(x)==="FalseKeyword",number],
+        libNtve_gf_CreateDialogItemButton:[number,number,anchor,number,number,text,text,x=>tag(x)==="StringLiteral"]
+    };
+    const setup={
+        DialogSetFullscreen:[flag],DialogSetImageVisible:[flag],DialogSetVisible:[all,flag],
+        DialogControlSetPosition:[all,anchor,number,number],
+        DialogControlSetSize:[all,number,number],libNtve_gf_SetDialogItemText:[text,all]
+    };
+    function args(x,rule,skip) {
+        const a=x.arguments.slice(skip);
+        return a.length===rule.length && a.every((v,i)=>rule[i](v));
+    }
+    for(const block of groups) {
+        let parent="", pending=null;
+        const list=block.statements;
+        for(let i=0;i<list.length;i++) {
+            const [id,kind]=loops.get(list[i+2]) || [];
+            if(id && pending && !unsafe.has(id) && kind===(pending.parent?"Control":"Dialog")) {
+                if(!pending.parent) parent=id;
+                result.push([id,pending]);
+                pending=null;
+                i+=2;
+                continue;
+            }
+            const x=tag(list[i])==="ExpressionStatement" && list[i].expression;
+            const name=op(x);
+            const child=name!=="DialogCreate";
+            if(Object.hasOwn(raw,name) && umsUIArities.get(name)===x.arguments.length && (!child || (parent && is(x.arguments[0],"DialogLastCreated",0))) &&
+               args(x,raw[name],child?1:0)) {
+                if(!child) parent="";
+                pending={parent:parent,create:name,arguments:x.arguments.slice(child?1:0).map(spell),setters:[]};
+                continue;
+            }
+            if(pending && Object.hasOwn(setup,name) && umsUIArities.get(name)===x.arguments.length &&
+               Boolean(pending.parent)===(name.startsWith("DialogControl") || name.startsWith("libNtve_")) &&
+               is(x.arguments[0],pending.parent?"DialogControlLastCreated":"DialogLastCreated",0) &&
+               args(x,setup[name],1)) {
+                pending.setters.push([name,x.arguments.slice(1).map(spell)]);
+                continue;
+            }
+            parent="";
+            pending=null;
+        }
+    }
+    return result;
+}

@@ -1,0 +1,1 @@
+        if (DialogControlGetDialog(id)!=owner) { return 0; }

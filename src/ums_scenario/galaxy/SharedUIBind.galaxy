@@ -1,0 +1,1 @@
+    if (mask>0 && mask<@limit) { p=UMSF47_Shared@key(p); }

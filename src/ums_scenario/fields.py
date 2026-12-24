@@ -657,9 +657,10 @@ def generate(
     from .compiler import shared_ui
     shared = shared_ui.bindings(source, rows, scripts, set(grids) | set(observed) | set(isolated)
                                 | set(aliases) | set(frames) | set(rebuild), report) if expanded else {}
+    shared_recipes = shared_ui.factories(source, shared, rows, report)
     if shared:
-        signature = (signature, "shared-ui47", sorted(shared.items()))
-        checks.extend(shared_ui.transfer(path, t, loops, "Check", False)
+        signature = (signature, "shared-ui47", sorted(shared.items()), list(shared_recipes.items()))
+        checks.extend(shared_ui.transfer(path, t, loops, "Check", False, shared_recipes)
                       for path, t, loops in rows if path in shared)
     stock_checks=[]
     position_links=[]
@@ -677,6 +678,7 @@ def generate(
         signature=(signature,"staged-placement47",tuple(sorted(moving_children)))
     schema = hashlib.sha256(repr(signature).encode()).hexdigest()[:16]
     lines = [galaxy("LibraryLayout")] if grids else []
+    lines.extend(body for body, _ in shared_recipes.values())
     if checked_boards:
         lines.append(galaxy("PrivateBoard"))
     if checked_windows:
@@ -894,9 +896,12 @@ def generate(
             ordered=sorted(ordered,key=lambda row: row[0] in aliases)
         if derived:
             ordered=sorted(ordered,key=lambda row: row[0] in derived)
+        if shared_recipes and action == "Prepare":
+            order = {path:i for i,path in enumerate(shared_recipes)}
+            ordered = sorted(ordered, key=lambda row: order.get(row[0],len(order)))
         for path, t, loops in ordered:
             if path in shared:
-                lines.append(shared_ui.transfer(path, t, loops, action, index_controls))
+                lines.append(shared_ui.transfer(path, t, loops, action, index_controls, shared_recipes))
                 continue
             if (path in derived or path in scripts.static_refs or path in scripts.literal_handles) and action not in ("Save","Restore"):
                 continue

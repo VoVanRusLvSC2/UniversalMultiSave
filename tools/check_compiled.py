@@ -199,6 +199,13 @@ def verify_click_index(stream, ends):
 def verify_shared_ui(stream, ends, rows):
     """Check each shared handle against all four emitted functions in the packed script."""
     claims = {}
+    factories = {}
+    for line in rows:
+        if line.startswith("SharedFactory\t"):
+            _, kind, field, parent, creator = line.split("\t")
+            if field in factories:
+                raise ValueError(f"Duplicate shared constructor {field}")
+            factories[field] = (kind, parent, creator)
     for line in rows:
         if not line.startswith("SharedUI\t"):
             continue
@@ -207,9 +214,19 @@ def verify_shared_ui(stream, ends, rows):
         if key in claims or kind not in ("Dialog", "Control") or not field.endswith("[i0]"):
             raise ValueError(f"Bad shared UI claim {field}")
         claims[key] = (kind, field)
+    if any((kind, field) not in claims.values() for field, (kind, _, _) in factories.items()):
+        raise ValueError("Shared factory without checkpoint routing")
     if not claims:
         return 0
     words = [token.text for token in stream]
+    definitions = {}
+    prepared = set()
+    for i, word in enumerate(words):
+        if word.startswith("UMSF47_Shared") and words[i+1:i+2]==["("] and words[i-1]=="int":
+            brace = ends[i+1]+1
+            if word in definitions or words[brace]!="{":
+                raise ValueError(f"Invalid shared factory {word}")
+            definitions[word] = "".join(words[brace:ends[brace]])
     phases = {"UMS_AutoRefresh", "UMS_AutoCheckFields", "UMS_AutoSave", "UMS_AutoPrepareFields"}
     seen = Counter()
     dimensions = {}
@@ -241,8 +258,27 @@ def verify_shared_ui(stream, ends, rows):
                 if kind == "Control":
                     expected.append("UMSX_Control(k,p,true);")
             else:
-                expected.extend(['mask=UMS_LoadInt(k+"Slots47")-1;', "mask>="+str(1<<dimensions[key]),
-                                 "mask!=0&&p<=0"])
+                expected.extend(['mask=UMS_LoadInt(k+"Slots47")-1;', "mask>="+str(1<<dimensions[key])])
+                if field in factories:
+                    _, parent, creator = factories[field]
+                    factory = "UMSF47_Shared" + key.strip('"')
+                    source = definitions.get(factory, "")
+                    if "id="+creator+"(" not in source or "if(id<=0){return0;}" not in source:
+                        raise ValueError(f"Missing guarded shared constructor {field}")
+                    if kind=="Control":
+                        parent_field = parent+"[i0]"
+                        if (parent_field not in factories or "owner="+parent+"[slot]" not in source
+                                or source.count("DialogControlGetDialog(id)!=owner")!=2):
+                            raise ValueError(f"Missing shared parent proof {field}")
+                        if fn=="UMS_AutoCheckFields":
+                            expected.append('UMS_LoadInt("'+binding_key(parent_field,"Dialog")+'Slots47")<=1')
+                        elif parent_field not in prepared:
+                            raise ValueError(f"Shared control before parent {field}")
+                    if fn=="UMS_AutoPrepareFields":
+                        expected.append("p="+factory+"(p);")
+                        prepared.add(field)
+                if fn=="UMS_AutoPrepareFields" or field not in factories:
+                    expected.append("mask!=0&&p<=0")
                 if fn == "UMS_AutoPrepareFields":
                     expected.extend(["(mask&(1<<i0))!=0", field+"=p;", field+"=c_invalidDialog"])
                     if kind == "Control":
