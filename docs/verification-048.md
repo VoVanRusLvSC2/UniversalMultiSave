@@ -69,3 +69,9 @@ The regression generated and parsed four factories for two nonconsecutive window
 ## R375 — parent integrity and lifetime simulation
 
 The packed verifier compares child claims in the window factory against the independent constructor argument, generation guard and prepare order. It rejected both a redirected constructor and a redirected guard and accepted the 53 factories in the R372 archive. The shared QuickJS fixture executed the actual emitted save and prepare code for 100 cycles, including a future UI, a missing window, an independently missing child, repeated preparation and recycled IDs. The engine and property payload are mocked. Both affected Python suites passed. The earlier full run R373 exited successfully with 741 PASS lines and predates these additional checks.
+
+## R376 — typed owners and nonparallel arrays
+
+R374 completed the full Star Party pack in 384.8 seconds and passed packed verification. Its archive contains 59 independent scalar projections, including three notification windows and three labels. The R375 owner check passed on those definitions.
+
+Literal array ownership now comes from the actual constructor path for every child. This supersedes the R374 same-index restriction. A consistently assigned different index is valid. A different parent in the independent replay path is still rejected. The type walk accepts terminal int arrays in nested records and plain globals, with escaped containers excluded. Tests cover unequal groups, duplicate writes, sparse indices and redirects. Two isolated original constructor blocks from Star Party yielded 28 factories for two windows and 26 images. They exclude the surrounding waits and animation logic, so this is not full map or gameplay evidence.

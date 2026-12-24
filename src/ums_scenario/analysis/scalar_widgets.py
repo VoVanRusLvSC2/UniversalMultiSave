@@ -69,81 +69,86 @@ def _project(body, required, indexed=()):
     return code.partition("{")[2][:-1]
 
 
-def _record_handles(tree, candidates):
-    """Prove non-array int leaves and reject writes or escapes of the containing record."""
+def _integer_leaves(tree, candidates):
+    """Resolve a typed scalar or terminal array without crossing an escaped record."""
     state = tree["state"]
-    globals_ = {name: kind for name, kind, dims, _ in state["globals"] if not dims}
-    records = {name: {field: kind for field, kind, dims, _ in fields if not dims}
-               for name, fields in state["records"]}
-    unsafe = set(tree.get("wholeRecords", ())) | set(tree["widgets"]["unsafeScalar"])
-    unsafe.update(tree["widgets"]["invalidWrites"])
-    verified = []
+    globals_ = {name:(kind,dims) for name,kind,dims,_ in state["globals"]}
+    members = {(kind,field):(t,dims) for kind,fields in state["records"]
+               for field,t,dims,_ in fields}
+    unsafe = set(tree["widgets"]["unsafeScalar"]) | set(tree["widgets"]["invalidWrites"])
+    whole = set(tree.get("wholeRecords", ()))
     for path in sorted(candidates):
-        if "." not in path or "[" in path:
+        leaf = path.removesuffix("[]")
+        if "[" in leaf or path in unsafe or leaf in unsafe:
             continue
-        root, *members = path.split(".")
-        kind = globals_.get(root)
+        root, *parts = leaf.split(".")
+        # wholeRecords includes indexed global reads. It signals escape
+        # only when walking through a record, never for a plain int array.
+        if root in unsafe or (parts and root in whole):
+            continue
+        kind,dims = globals_.get(root,(None,()))
         prefix = root
-        for member in members:
-            if prefix in unsafe or kind not in records:
+        for member in parts:
+            if dims or prefix in unsafe or kind is None:
                 break
-            kind = records[kind].get(member)
+            kind,dims = members.get((kind,member),(None,()))
             prefix += "." + member
         else:
-            if kind == "int" and path not in unsafe:
-                verified.append(path)
-    return verified
+            if kind == "int":
+                yield path,dims
+
+
+def _record_handles(tree, candidates):
+    return [path for path,dims in _integer_leaves(tree,candidates)
+            if "." in path and not dims and "[" not in path]
 
 
 def _fixed_slots(tree, candidates, counts):
-    """Select complete one-dimensional sets of unique literal record slots."""
-    state = tree["state"]
-    globals_ = {name:kind for name,kind,dims,_ in state["globals"] if not dims}
-    sizes = {(kind,field):int(dims[0]) for kind, members in state["records"]
-             for field,t,dims,_ in members if t=="int" and len(dims)==1 and
-             dims[0].isascii() and dims[0].isdigit() and len(dims[0])<=10}
+    """Only specialize unique, in-bounds writes covering every registered site."""
+    sizes = {name:int(dims[0]) for name,dims in _integer_leaves(tree,candidates)
+             if name.endswith("[]") and len(dims)==1 and dims[0].isascii()
+             and dims[0].isdigit() and len(dims[0])<=10}
     sites = {}
-    unsafe = set(tree.get("wholeRecords", ())) | set(tree["widgets"]["invalidWrites"])
     for name,slot,_ in tree["widgets"].get("literalSlots", ()):
-        if name not in candidates or name.count(".")!=1 or name.count("[")!=1 or not name.endswith("[]"):
-            continue
-        root,field = name[:-2].split(".")
-        size = sizes.get((globals_.get(root),field),0)
-        if root in unsafe or name in unsafe or len(slot)>10 or not 0<=int(slot)<size:
+        if len(slot)>10 or not 0<=int(slot)<sizes.get(name,0):
             continue
         sites.setdefault(name,set()).add(name[:-2]+"["+slot+"]")
     return {name:slots for name,slots in sites.items() if len(slots)==counts[name]}
 
 
 def _indexed_families(plan, slots, observed):
-    """Require a bijection of literal window and child slots across all writers."""
+    """Bind each literal child to its proven owner, including uneven groups."""
     result = {}
     for owner, windows in slots.items():
         if observed[owner] != "Dialog":
             continue
         parents, children = {}, {}
+        claimed = set()
         for window in sorted(windows):
             members = plan.get("registered", {}).get(window)
             if not members or window not in plan["dialogs"]:
                 break
-            suffix = window[window.rindex("["):]
             names = [shape(m) for m in members]
-            if len(set(names)) != len(names) or (children and set(names) != set(children)):
+            if len(set(members)) != len(members) or claimed.intersection(members):
                 break
-            if any(observed.get(n) != "Control" or m not in slots.get(n, ()) or not m.endswith(suffix)
-                   or plan["children"].get(m, ("",))[0] != window for m,n in zip(members,names)):
+            if any(observed.get(n) != "Control" or m not in slots.get(n, ()) or
+                   plan["children"].get(m, ("",))[0] != window for m,n in zip(members,names)):
                 break
             body = _project(plan["dialogs"][window], [owner,*names], {owner,*names})
             if not body:
                 break
             parents[window] = body
+            claimed.update(members)
             for m,n in zip(members,names):
-                children.setdefault(n,{})[m] = _project(plan["children"][m][1], [n], {n})
+                child = _project(plan["children"][m][1], [n], {n})
+                children.setdefault(n,{})[m] = (window, child)
         else:
-            if all(slots[n] == set(bodies) and all(bodies.values()) for n,bodies in children.items()):
-                result[owner] = ("", parents, tuple(children))
-                for n,bodies in children.items():
-                    result[n] = (owner, bodies, ())
+            if any(slots[n] != set(bodies) or not all(code for _,code in bodies.values())
+                   for n,bodies in children.items()):
+                continue
+            result[owner] = ("", parents, tuple(children))
+            for n,bodies in children.items():
+                result[n] = (owner, bodies, ())
     return result
 
 
@@ -151,8 +156,8 @@ def scalar_families(source, tree, observed, others, labels=None):
     counts = Counter(name for name, _, _ in tree["widgets"]["registrations"])
     escaped = set(tree["widgets"]["unsafeScalar"])
     candidates = {name for name in observed if counts[name]>=1 and ("[" in name or counts[name]==1)
-                  and name not in escaped and name.split(".")[0] not in escaped
-                  and not any(name.split(".")[0] in text for text in others)}
+                  and name not in escaped and name.split(".")[0].split("[")[0] not in escaped
+                  and not any(name.split(".")[0].split("[")[0] in text for text in others)}
     if not any(observed[name]=="Dialog" for name in candidates):
         return {}
     vm, _ = _worker_parser()

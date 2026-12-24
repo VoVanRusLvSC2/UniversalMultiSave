@@ -39,10 +39,11 @@ def observed_families(recipes, observed, report):
         if isinstance(body, dict):
             for window, code in body.items():
                 compiled[window] = ("",code)
-                suffix = window[window.rindex("["):]
-                for child in members:
-                    target = child[:-2] + suffix
-                    compiled[target] = (window, recipes[child][1][target])
+            for child in members:
+                for target, (window, code) in recipes[child][1].items():
+                    if window not in body:
+                        raise ValueError(f"Unknown indexed owner {window} for {target}")
+                    compiled[target] = (window,code)
             continue
         compiled[owner] = ("",body)
         for child in members:

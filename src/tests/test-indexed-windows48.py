@@ -35,7 +35,7 @@ for i in (1,3):
     assert f'UMSL47_Claim("{key}",true,UMSL47_DialogControlLastCreated())' in code
     assert f'UMSL47_ChildLive({child},{window})' in code
     assert f'UMSL47_ChildLive({child},gv_ui.lv_win[{4-i}])' not in code
-for bad in (src.replace("lv_text[3]","lv_text[2]"),src.replace("lv_win[3]","lv_win[1]"),
+for bad in (src.replace("lv_text[3]","lv_text[1]"),src.replace("lv_win[3]","lv_win[1]"),
             src.replace("[3]","[4]"),src.replace("lv_win[3]","lv_win[GetSlot()]"),
             src.replace("void Drop","void Replace(){gv_ui.lv_text[1]=Other();} void Drop")):
     assert not prepare(bad).scalar_widgets
@@ -97,3 +97,23 @@ for cycle in range(100):
     seq=0;
     """)
 print("PASS sparse windows x100, future retirement, parent and child loss, reused IDs")
+
+flat=src.replace("struct Menu { int[4] lv_win; int[4] lv_text; };\nMenu gv_ui;", "int[4] gv_win; int[4] gv_text;").replace("gv_ui.lv_","gv_")
+nested=src.replace("Menu gv_ui;", "struct Screen { Menu lv_menu; }; Screen gv_ui;").replace("gv_ui.lv_", "gv_ui.lv_menu.lv_")
+
+extra=row(2)[row(2).index("    libNtve"):].replace("gv_ui.lv_","gv_")
+uneven=flat.replace(row(1).replace("gv_ui.lv_","gv_"),row(1).replace("gv_ui.lv_","gv_")+extra)
+for variant,count in ((flat,4),(nested,4),(uneven,5),(src.replace("lv_text[3]","lv_text[2]"),4)):
+    state=prepare(variant)
+    code,report=generate("",[],[],expanded=True,scripts=state)
+    verify_worker(code)
+    assert report.count("ScalarWidgetFactory")==count
+    check(code)
+    if variant==uneven:
+        assert "UMSL47_ChildLive(gv_text[2],gv_win[1])" in code
+        assert "UMSL47_ChildLive(gv_text[2],gv_win[2])" not in code
+    elif variant not in (flat,nested):
+        assert "UMSL47_ChildLive(gv_ui.lv_text[2],gv_ui.lv_win[3])" in code
+for variant in (flat+"void Use(){Escape(gv_win);}",nested+"void Use(){Escape(gv_ui.lv_menu);}"):
+    assert not prepare(variant).scalar_widgets
+print("PASS global arrays, nested records, unequal child counts, distinct indices and escaped owners")
