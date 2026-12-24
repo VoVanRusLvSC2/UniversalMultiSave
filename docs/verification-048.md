@@ -392,3 +392,39 @@ in each tree. The generated library and Triggers were synchronized.
 R461 exited zero with 786 PASS lines including the seat test, delayed
 control reconstruction and the UI evidence comparison. This suite is
 automated simulation and static verification. It did not launch a mission.
+
+## R454–R455 and R462 · Twelve-map compiler regression
+
+R454 copied the compiler at `5eafe92` before the seat validation patch.
+R455 verified the packed Galaxy for each output. R462 compared the two
+sets of hashed reports against `624817b`, including UI mechanisms by
+target and explicit parent. This run covers the compiler changes through
+delayed creation. The later runtime change at `ea86843` was tested in
+R459–R461 and is not included in these twelve archives.
+
+| Offline fixture | Supported fields | Partial fields | Packed verification |
+|---|---:|---:|---|
+| Boss | 1171 | 237 | Pass |
+| Escape | 547 | 26 | Pass |
+| Fallen | 647 | 90 | Pass |
+| Fortress | 181 | 1 | Pass |
+| KSP | 256 | 55 | Pass |
+| Mercs | 829 | 58 | Pass |
+| Party | 1118 | 264 | Pass |
+| Roleplay | 1512 | 132 | Pass |
+| Station | 143 | 2 | Pass |
+| Unitazo | 496 | 181 | Pass |
+| World | 300 | 3 | Pass |
+| Zealot | 834 | 131 | Pass |
+
+All 12 builds and all 12 packed checks exited zero. Across 9,214 fields,
+8,034 were Supported and 1,180 Partial. No fields disappeared, changed
+status or changed explanation. No Blocked, Unsupported or Unstable rows
+appeared. Of the partial fields, 806 are controls and 216 are dialogs.
+
+The comparison found no removed UI mechanism. Star Party added 18 late
+control factories. Each gained a scalar factory, a delay annotation, an
+owned position and a preflight link. These 72 rows describe 18 targets.
+A test swaps slot indices and parents at constant counts and confirms
+that both losses remain detectable. This is static coverage evidence.
+There were zero gameplay runs in this batch.

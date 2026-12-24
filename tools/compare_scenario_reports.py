@@ -10,9 +10,23 @@ from pathlib import Path
 STATES = {"Supported", "Partial", "Blocked", "Unsupported", "Unstable"}
 
 
+# Mechanics are independent of a field's coverage verdict. In particular,
+# a factory may appear or disappear while coverage stays Partial.
+UI_MECHANISMS = frozenset({
+    "ScalarWidgetFactory", "WidgetFactory", "DelayedFactory48", "WidgetPreflight",
+    "OwnedPosition", "StagedPosition", "StockPosition", "WidgetFadeHold",
+    "SharedFactory", "ChildRebind", "LiveOwnerCheck", "SharedOwnerCheck",
+    "DialogLifetime", "ControlAlias", "ImageRebind",
+})
+
+
 def read_manifest(path):
+    return read_evidence(path)[0]
+
+
+def read_evidence(path):
     """Use a stable map key, independent of the output filename and build."""
-    result = {}
+    result, mechanisms = {}, {}
     with path.open(encoding="utf-8-sig", newline="") as stream:
         for record in csv.DictReader(stream):
             name = record["map"].strip()
@@ -24,8 +38,19 @@ def read_manifest(path):
             if digest != record["sha256"].lower():
                 raise ValueError(f"{name}: report digest mismatch")
             fields = {}
+            mechanisms[name] = Counter()
             for line, text in enumerate(contents.decode("utf-8-sig").splitlines(), 1):
                 state, *values = text.split("\t", 3)
+                if state in UI_MECHANISMS and values and values[0] in ("Dialog", "Control"):
+                    if len(values) < 2 or not values[1]:
+                        raise ValueError(f"{name}:{line}: incomplete {state} target")
+                    owner = ""
+                    if state in ("WidgetPreflight", "DelayedFactory48", "LiveOwnerCheck",
+                                 "SharedOwnerCheck", "SharedFactory"):
+                        if len(values) < 3 or not values[2].split("\t", 1)[0]:
+                            raise ValueError(f"{name}:{line}: missing {state} parent")
+                        owner = values[2].split("\t", 1)[0]
+                    mechanisms[name][state, values[0], values[1], owner] += 1
                 if state not in STATES:
                     continue
                 if len(values) < 2 or not all(values[:2]):
@@ -39,7 +64,7 @@ def read_manifest(path):
             result[name] = (record["revision"], digest, fields)
     if not result:
         raise ValueError(f"{path}: empty map set")
-    return result
+    return result, mechanisms
 
 
 def compare(before, after):
@@ -67,19 +92,47 @@ def compare(before, after):
     return dict(evidence="static compiler reports", maps=maps, changes=changes)
 
 
+def compare_files(baseline, current):
+    """Compare exact paths, preserving both concrete slots and array projections."""
+    before, previous = read_evidence(baseline)
+    after, latest = read_evidence(current)
+    result = compare(before, after)
+    result["ui_changes"] = []
+    for name, summary in result["maps"].items():
+        old, new = previous[name], latest[name]
+        summary["ui_lost"] = sum((old-new).values())
+        summary["ui_added"] = sum((new-old).values())
+        for key in sorted(old.keys() | new.keys()):
+            if old[key] == new[key]:
+                continue
+            mechanism, kind, path, owner = key
+            result["ui_changes"].append(dict(map=name, mechanism=mechanism, kind=kind,
+                                             path=path, owner=owner, before=old[key], after=new[key]))
+    return result
+
+
+def needs_review(result):
+    unsafe = ("Blocked", "Unsupported", "Unstable")
+    for row in result["maps"].values():
+        if row["missing"] or row["ui_lost"] or any(row["states"].get(s) for s in unsafe):
+            return True
+    return any(item["before"] == "Supported" and item["after"] == "Partial"
+               for item in result["changes"])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("baseline", type=Path)
     parser.add_argument("current", type=Path)
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
-    result = compare(read_manifest(args.baseline), read_manifest(args.current))
+    result = compare_files(args.baseline, args.current)
     args.output.write_text(json.dumps(result, indent=2, ensure_ascii=False)+"\n", encoding="utf8")
     for name, row in result["maps"].items():
-        print(name, row["states"], "missing", row["missing"], "added", row["added"])
-    if any(row["missing"] or any(row["states"].get(s) for s in ("Blocked","Unsupported","Unstable"))
-           for row in result["maps"].values()):
-        raise SystemExit("Review missing or unsafe fields in the comparison")
+        print(name, row["states"], "missing", row["missing"], "added", row["added"],
+              "UI lost", row["ui_lost"], "UI added", row["ui_added"])
+    if needs_review(result):
+        raise SystemExit("Review lost UI bindings, missing fields and coverage regressions")
 
 
 if __name__ == "__main__":

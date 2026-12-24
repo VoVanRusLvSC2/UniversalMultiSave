@@ -44,12 +44,13 @@ stand in for an unknown gameplay effect.
 
 ## Backlog by observable failure
 
-The mixed-revision inventory is a starting point only. Recalculate it after each
-compiler change. These counts describe fields, not independent engine defects.
+The pinned twelve-map inventory at `5eafe92` (compared with `624817b`) supersedes the mixed-revision
+baseline. It includes 25 additional Star Party controls detected by the
+compiler. Counts describe fields. Several fields can share one defect.
 
 | Existing partial fields | Work and acceptance test |
 |---|---|
-| Controls 781, dialogs 216 | Check generation, parent, seat, template defaults, journal, position, fade and event binding after recreation. Repeat a purchase or selection and count deliveries. |
+| Controls 806, dialogs 216 | Check generation, parent, seat, template defaults, journal, position, fade and event binding after recreation. Repeat a purchase or selection and count deliveries. |
 | Regions 34, revealers 11 | Restore shape operations, placement, host, per-seat visibility and exploration separately. Test a host changing owner and a future-only reveal. |
 | Triggers 25, timer windows 14, timer 1 | Verify registration lifetime, event payloads, active frames, timers, remaining duration and one subsequent firing. Include both real time and mission time. |
 | Sounds 26, actors 14, cutscenes 7 | Separate story dependencies from rendering. Check skip, completion, timing, actor host and transition state. Report unobservable playback phase separately. |
@@ -89,9 +90,13 @@ The current manifest must identify one revision.
 python tools/compare_scenario_reports.py previous.csv current.csv changes.json
 ```
 
-The command retains old and new explanations, additions and missing fields. A zero
-exit status only checks inventory consistency and the absence of reported unsafe
-statuses. Store compilation, simulation, editor and offline game results separately.
+The command retains old and new explanations, additions and missing fields.
+It tracks UI mechanisms separately by kind and exact field path. Concrete
+slots and loop expressions remain distinct. Preflight, delayed creation,
+live ownership and shared factory rows also identify the parent. Losing a
+mechanism, changing the parent or demoting a supported field to partial
+requires review even if the total number of partial fields stays constant.
+A zero exit status only covers the compared static evidence. Store compilation, simulation, editor and offline game results separately.
 For gameplay evidence record map and dependency hashes, compiler revision, checkpoint,
 player, expected and actual states, event count, duration, log and screenshots.
 No multiplayer result is implied.

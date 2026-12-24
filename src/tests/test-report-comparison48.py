@@ -5,7 +5,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]/"tools"))
-from compare_scenario_reports import compare, read_manifest
+from compare_scenario_reports import compare, compare_files, needs_review, read_manifest
 
 
 def reject(fn):
@@ -33,6 +33,31 @@ with tempfile.TemporaryDirectory() as tmp:
     result = compare(old, new)
     assert result["maps"]["HUD"]["missing"] == result["maps"]["HUD"]["added"] == 1
     assert {item["after"] for item in result["changes"]} == {"Supported", "Partial", "Absent"}
+    unchanged = "Partial\tControl\tmenu[i0]\tobserved\n"
+    factory = "ScalarWidgetFactory\tControl\tmenu[2]\tcreated\n"
+    link = "WidgetPreflight\tControl\tmenu[2]\tparentA\n"
+    link += "LiveOwnerCheck\tControl\tmenu[2]\tparentA\n"
+    snapshot(unchanged+factory+link)
+    previous = root/"old.csv"
+    previous.write_text(manifest.read_text().replace("report.tsv", "old.tsv"))
+    report.rename(root/"old.tsv")
+    snapshot(unchanged+factory.replace("[2]", "[3]")+link.replace("parentA","parentB"))
+    data = compare_files(previous, manifest)
+    assert needs_review(data)
+    assert not data["changes"] and len(data["ui_changes"]) == 6
+    assert data["maps"]["HUD"]["ui_lost"] == data["maps"]["HUD"]["ui_added"] == 3
+    assert {row["owner"] for row in data["ui_changes"]} == {"", "parentA", "parentB"}
+    snapshot(unchanged+link+factory.replace("created","different explanation"))
+    assert not needs_review(compare_files(previous, manifest))
+    before = previous.with_name("old.tsv")
+    old_bytes = before.read_bytes()
+    before.write_bytes(old_bytes.replace(b"Partial", b"Supported"))
+    previous.write_text(previous.read_text().replace(hashlib.sha256(old_bytes).hexdigest(),
+                                                     hashlib.sha256(before.read_bytes()).hexdigest()))
+    regression = compare_files(previous, manifest)
+    assert not regression["ui_changes"] and needs_review(regression)
+    reject(lambda: snapshot(unchanged+"DelayedFactory48\tControl\tmenu[2]"))
+    print("PASS UI regressions remain visible across unchanged Partial verdicts and equal totals")
     report.write_bytes(b"changed")
     reject(lambda: read_manifest(manifest))
     reject(lambda: snapshot("Partial\tDialog\tx\nSupported\tDialog\tx"))
