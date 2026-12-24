@@ -1,0 +1,10 @@
+uwSkip47Group=@0;
+uwSkip47Count=@1;
+uwSkip47Callback=@2;
+uwSkip47Test=@3;
+uwSkip47Wait=@4;
+TriggerSkippableBegin(uwSkip47Group,uwSkip47Count,uwSkip47Callback,uwSkip47Test,uwSkip47Wait);
+if (uwSkip47Group!=null) {
+    uwSkip47Group=PlayerGroupCopy(uwSkip47Group);
+}
+uwSkip47Active=true;

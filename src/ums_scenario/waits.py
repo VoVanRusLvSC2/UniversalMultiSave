@@ -410,6 +410,8 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), markers=(
     actions, borrowed, actor_replay = borrowed_actors(actions, declarations+"\n"+"\n".join(inline))
     sound_flags=[]
     actions, sounds = sound_references(actions,declarations+"\n"+"\n".join(inline),sound_flags)
+    from .compiler.skip_scope import skip_scope
+    actions, skip_fields = skip_scope(actions, declarations + initial + code)
     sleep_lines = {}
     tree, count = wait_tree(actions, sleep_lines)
     native_points = sum(
@@ -500,6 +502,11 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), markers=(
     from .compiler.pending_ui import pending_ui
     handoffs = pending_ui(tree, code, declarations, scalars) if "LastCreated" in actions and "Dialog" in actions else {}
     required = {pc: info[2] for pc, info in handoffs.items()}
+    for kind, var, default in skip_fields:
+        locals_.append(f"{kind} {var}={default};")
+        data.append((kind, var))
+        for pc in range(1, count+1):
+            required[pc] = set(required.get(pc, ())) | {var}
     from .compiler.visual_waits import panel_plan
     panel = None if panel_replay else panel_plan(actions,audiences)
     if panel:
@@ -586,6 +593,9 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), markers=(
         ),
     ]
     lines += [f"        {v}={a}[uwSlot];" for v, a in fields]
+    if skip_fields:
+        from .templates import galaxy as skip_template
+        lines.append("        " + skip_template("SkipResume").strip())
     lines += ["        " + item for item in reset]
     if group:
         lines.extend("        " + statement for statement in group["recipe"])
@@ -1161,6 +1171,8 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
                 raise ValueError("unmatched waits")
             if chain and len(worker.encode("utf8")) > MAX_WORKER_BYTES:
                 raise ValueError(f"worker exceeds {MAX_WORKER_BYTES} bytes")
+            if "bool uwSkip47Active=false;" in worker:
+                report.append(f"SkipContinuation\t{owner}\t{name}\tRestore active skip scope and audience. Prior skip votes unavailable.")
             if "bool uwMarkerResume=false;" in worker:
                 report.append(f"MarkerContinuation\t{owner}\t{name}\tResume with stored marker instead of the native last-created ID")
             for target, depth in chain:

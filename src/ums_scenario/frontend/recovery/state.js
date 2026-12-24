@@ -2179,3 +2179,41 @@ function umsCatalogSelector(expression) {
     const parts=project(body[0].expression,0);
     return parts ? JSON.stringify(parts) : null;
 }
+
+// Record the arguments once in the owning continuation. Do not lift calls
+// from expressions or unbraced branches into the enclosing block.
+function umsSkipScope(text,begin,end) {
+    const file=umsAnalysisFile("skip.galaxy",text);
+    if(file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return null;
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const spell=n=>text.slice(n.pos,n.end).trim();
+    const stack=[[file,null,null]], edits=[];
+    let opened=false;
+    while(stack.length) {
+        const [node,parent,block]=stack.pop();
+        if(tag(node)==="CallExpression" && tag(node.expression)==="Identifier") {
+            const name=spell(node.expression);
+            if(name==="TriggerSkippableBegin" || name==="TriggerSkippableEnd") {
+                const start=name==="TriggerSkippableBegin";
+                if(tag(parent)!=="ExpressionStatement" || !block?.statements?.includes(parent) ||
+                   node.arguments.length!==(start?5:0) || text[parent.end-1]!==";") return null;
+                const left=node.expression.pos+text.slice(node.expression.pos,node.expression.end).search(/\S/);
+                let body=start?begin:end;
+                if(start) {
+                    opened=true;
+                    body=body.replace(/@([0-4])/g,(_,i)=>spell(node.arguments[i]));
+                }
+                edits.push([left,parent.end,body]);
+            }
+        }
+        sdk_utils.forEachChild(node,c=>{stack.push([c,node,parent]);});
+    }
+    if(!opened) return null;
+    let limit=text.length;
+    for(const [a,b,replacement] of edits.sort((x,y)=>y[0]-x[0])) {
+        if(b>limit) return null;
+        text=text.slice(0,a)+replacement+text.slice(b);
+        limit=a;
+    }
+    return text;
+}
