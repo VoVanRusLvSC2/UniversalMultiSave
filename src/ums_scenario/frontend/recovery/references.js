@@ -897,7 +897,26 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
         }
         for (const key of rejected) timerOrigins.delete(key);
     }
-    const unitPaths=new Map();
+    const unitPaths=new Map(), rangePoints=new Map();
+    function placedCenter(arg,trigger) {
+        const name=spell(arg.expression), args=arg.arguments;
+        if (name==="PointWithOffset") {
+            if (constructors.get(name)?.join(",")!=="point,point,fixed,fixed" || args.length!==3 ||
+                !fixedArgument(args[1],"fixed",trigger) || !fixedArgument(args[2],"fixed",trigger)) return false;
+            arg=args[0];
+        }
+        if (!ids.get("rangeUnits")?.size || tag(arg)!=="CallExpression" ||
+            spell(arg.expression)!=="UnitGetPosition" || functions.has("UnitGetPosition") ||
+            constructors.get("UnitGetPosition")?.join(",")!=="point,unit" || arg.arguments.length!==1) return false;
+        const unit=arg.arguments[0];
+        if (tag(unit)!=="CallExpression" || spell(unit.expression)!=="UnitFromId" || functions.has("UnitFromId") ||
+            constructors.get("UnitFromId")?.join(",")!=="unit,int" || unit.arguments.length!==1 ||
+            tag(unit.arguments[0])!=="NumericLiteral") return false;
+        const id=spell(unit.arguments[0]);
+        if (!/^[1-9][0-9]*$/.test(id) || !ids.get("rangeUnits").has(Number(id))) return false;
+        rangePoints.set(trigger,id);
+        return true;
+    }
     function fixedArgument(arg,type,trigger) {
         const kind=tag(arg), raw=spell(arg);
         if (type==="timer") {
@@ -942,6 +961,13 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
         if (name==="RegionEntireMap") return type==="region" && !args.length;
         const signature=constructors.get(name);
         if (!signature || signature[0]!==type || args.length+1!==signature.length) return false;
+        if (name==="UnitFromId") return false;
+        if (name==="UnitGetPosition" || name==="PointWithOffset") {
+            const event=arg.parent;
+            return type==="point" && tag(event)==="CallExpression" &&
+                spell(event.expression)==="TriggerAddEventUnitRangePoint" && event.arguments[2]===arg &&
+                tag(event.arguments[1])==="NullKeyword" && placedCenter(arg,trigger);
+        }
         if (name==="UnitRefToUnit") return false;
         if (name==="UnitRefFromVariable") {
             if (!variableUnits || type!=="unitref" || signature[1]!=="string" ||
@@ -1048,12 +1074,14 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
             const uses=listeners.get(key)||[];
             if (uses.some(([,fn,pos])=>fn!==owner || pos<=start)) continue;
             if (bound.has(key) && !managed.has(key) && uses.length!==1) continue;
+            if (rangePoints.has(key) && (uses.length!==1 ||
+                [...writes.values()].filter(x=>x===callback).length!==1)) continue;
             if (subscriptions.has(key) && unitPaths.has(key)) continue;
             result[key]=[callback,uses.map(([name])=>name)];
             if (subscriptions.has(key)) result[key].push([], [...subscriptions.get(key)].map(s=>JSON.parse(s)));
             if (unitPaths.has(key)) result[key].push([...unitPaths.get(key)].sort());
         }
-        return JSON.stringify(includeTimers ? [result,[...timerOrigins.keys()].sort()] : result);
+        return JSON.stringify(includeTimers ? [result,[...timerOrigins.keys()].sort(),Object.fromEntries(rangePoints)] : result);
     }
     return JSON.stringify(Object.fromEntries([...writes].filter(([key])=>destroyed.has(key) && !unsafe.has(key))));
 }

@@ -1,0 +1,5 @@
+if (!DataTableValueExists(true,"UMS.range.@callback")) {
+    DataTableSetString(true,"UMS.Block","Missing range registration @callback");
+    return;
+}
+UMS_SaveString(k+"Range",DataTableGetString(true,"UMS.range.@callback"));

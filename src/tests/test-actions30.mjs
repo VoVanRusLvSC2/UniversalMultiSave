@@ -417,3 +417,37 @@ a.UMSX_DeferLayout("outside",101,1);
 assert.deepEqual(applied,[["replacement",100,2,false],["outside",101,1,false]]);
 assert.equal([...table.keys()].some(k=>k.startsWith("UMS.deferUI.")),false);
 console.log("PASS deferred layout 4095/4096/4097/9000 placements with stale batch disposal and immediate fallback");
+
+// Keep the coordinates and the original native invocation independent of future moves.
+const subscriptions=[];
+Object.assign(a,{
+ TriggerGetFunction:t=>t.name,
+ TriggerAddEventUnitRangePoint:(...args)=>subscriptions.push(args),
+ PointGetX:q=>q.x,PointGetY:q=>q.y
+});
+load("mod/Tracked.galaxy",["UMSX_TriggerAddEventUnitRangePoint"]);
+const rangeSource=file=>fs.readFileSync("ums_scenario/galaxy/RangePoint"+file+".galaxy","utf8")
+ .replaceAll("@callback","Gate");
+vm.runInNewContext("function saveGate(k){"+rangeSource("Save")+"}function sameGate(k){"+
+ rangeSource("Check")+"return true;}",a);
+const gate={name:"Gate"};
+for(let i=0;i<100;i++){
+ const center={x:-0.25,y:i+0.125};
+ const k="range"+i;
+ a.UMSX_TriggerAddEventUnitRangePoint(gate,null,center,1.25,true);
+ assert.deepEqual(subscriptions.at(-1),[gate,null,center,1.25,true]);
+ center.y=0;
+ a.saveGate(k);
+ assert(a.sameGate(k));
+ const original={x:-0.25,y:i+0.125};
+ for(const [q,r,b] of [[center,1.25,true],[original,0.5,true],[original,1.25,false]]){
+  a.UMSX_TriggerAddEventUnitRangePoint(gate,null,q,r,b);
+  assert(!a.sameGate(k));
+ }
+ table.delete("UMS.range.Gate");
+ assert(!a.sameGate(k));
+ a.UMSX_TriggerAddEventUnitRangePoint(gate,null,original,1.25,true);
+ assert(a.sameGate(k));
+}
+assert.equal(subscriptions.length,500);
+console.log("PASS range center captured once, missing registration, changed radius, direction and fresh sessions x100");

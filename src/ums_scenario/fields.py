@@ -189,9 +189,10 @@ def generate(
             timer_fields.add(path.replace("[i0]", "["+str(dims[0][1])+"]"))
     timer_fields = {path for path in timer_fields if path.split(".",1)[0].split("[",1)[0] not in scripts.include_names}
     startup_timers = set()
+    range_points = {}
     persistent = permanent_triggers(source,clock_keys,scripts.region_ids,scripts.point_ids,scripts.region_names,
                                     variable_units=True,timer_fields=timer_fields,placed_listeners=scripts.placed_listeners,
-                                    startup_timers=startup_timers) if expanded else {}
+                                    startup_timers=startup_timers, unit_ids=scripts.unit_ids, range_points=range_points) if expanded else {}
     if expanded:
         startup_timers.update(scripts.external_clocks & timer_fields)
     startup_timers.difference_update(scripts.include_names)
@@ -296,6 +297,8 @@ def generate(
                     scripts.required_listeners.append((kind,target,uid,tail,center))
                     report.append(f"PlacedSubscription\t{target}\t{uid}\t{kind}\t{int(center)}")
             fixed_triggers[path] = callback
+            if path in range_points:
+                report.append(f"RangePointBinding\t{path}\t{callback}\t{range_points[path]}")
             details = ", ".join(events) or "no subscriptions"
             if events==["TriggerAddEventTimePeriodic"] and path not in clock_keys:
                 tick_triggers.add(path)
@@ -1013,6 +1016,11 @@ def generate(
                 error="UMS.Block" if save else "UMS.VerifyError"
                 stmt=(galaxy("CheckPermanentTrigger").strip().replace("@error",error)
                       .replace("@field",v).replace("@callback",fixed_triggers[path]))
+                if path in range_points:
+                    callback = fixed_triggers[path]
+                    if save:
+                        stmt += "\n" + galaxy("RangePointSave").replace("@callback",callback)
+                        checks.extend([lines[-1],galaxy("RangePointCheck").replace("@callback",callback)])
             elif t=="trigger" and path in managed_triggers:
                 if action=="Restore":
                     stmt=f"{v}=UMS_GetTrigger(k);"

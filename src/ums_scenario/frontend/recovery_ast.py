@@ -311,24 +311,28 @@ def _constant_events():
                  if name.startswith("c_") and isinstance(kind, str)
                  and kind in ("int", "fixed", "bool", "string")}
     constructors = {name: row["sdk"] for name,row in catalog.items()
-                    if name in ("RegionFromId","RegionFromName","PointFromId","AbilityCommand","UnitRefFromVariable","UnitRefToUnit")
+                    if name in ("UnitFromId","UnitGetPosition","PointWithOffset","RegionFromId","RegionFromName","PointFromId","AbilityCommand","UnitRefFromVariable","UnitRefToUnit")
                     and row.get("sdk") and row["sdk"] == row.get("editor97563")}
     return json.dumps({"events": events, "constants": constants, "constructors": constructors})
 
 
 
-def permanent_triggers(source, clock_keys=(), region_ids=(), point_ids=(), region_names=(), variable_units=False, timer_fields=(), placed_listeners=(), startup_timers=None):
+def permanent_triggers(source, clock_keys=(), region_ids=(), point_ids=(), region_names=(), variable_units=False, timer_fields=(), placed_listeners=(), startup_timers=None, unit_ids=(), range_points=None):
     if "TriggerCreate" not in source and not (startup_timers is not None and timer_fields and "TimerCreate" in source):
         return {}
     vm, _ = _worker_parser()
     result = json.loads(vm.get("umsTriggerFactories")(
         _parser_input(source), json.dumps(sorted(clock_keys)), _constant_events(),
         json.dumps({"RegionFromId":region_ids, "PointFromId":point_ids, "RegionFromName":region_names,
-                    "timerFields":sorted(timer_fields)}),variable_units, json.dumps(placed_listeners), startup_timers is not None
+                    "timerFields":sorted(timer_fields), "rangeUnits": sorted(unit_ids) if range_points is not None else []}),
+        variable_units, json.dumps(placed_listeners), startup_timers is not None or range_points is not None
     ))
     if isinstance(result, list):
-        result, keys = result
-        startup_timers.update(keys)
+        result, keys, ranges = result
+        if startup_timers is not None:
+            startup_timers.update(keys)
+        if range_points is not None:
+            range_points.update({k:v for k,v in ranges.items() if k in result})
     return result
 
 

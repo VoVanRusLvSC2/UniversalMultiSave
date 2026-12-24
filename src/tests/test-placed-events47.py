@@ -115,3 +115,54 @@ for edited in (packed.replace("UMS_Placed(55)", "UMS_Placed(42)"),
         continue
     raise AssertionError("Corrupt placed subscription was accepted")
 print("PASS packed subscription comparison rejects target, filter, original ID and restore hook changes")
+
+# A range center is sampled when the listener is installed, not on reload.
+from ums_scenario.frontend.recovery_ast import permanent_triggers, verify_worker
+from ums_scenario.analysis.globals import ScriptState
+from ums_scenario.fields import generate
+from ums_scenario.presentation import observed_calls
+import sys
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"tools"))
+from check_compiled import verify_range_bindings,tokens,pairs
+portal="""
+const fixed dy=0.25;
+trigger gt_gate;
+bool Activate(bool testConds,bool runActions){return true;}
+void InitMap(){
+    gt_gate=TriggerCreate("Activate");
+    TriggerAddEventUnitRangePoint(gt_gate,null,PointWithOffset(UnitGetPosition(UnitFromId(23)),0.0,dy),1.25,true);
+}
+"""
+def anchored(src):
+    facts={}
+    permanent_triggers(src,unit_ids=(23,),range_points=facts)
+    return facts
+assert anchored(portal)=={"gt_gate":"23"}
+for invalid in [portal.replace("(23)", "(24)"),portal.replace("(23)", "(Next())"),
+                portal.replace("const fixed", "fixed"),portal.replace("0.0,dy","0.0,GetOffset()"),
+                portal+"point UnitGetPosition(unit u){return null;}",
+                portal.replace("gt_gate,null","gt_gate,Other()"),
+                portal.replace("true);","true);TriggerAddEventMapInit(gt_gate);")]:
+    assert not anchored(invalid),invalid
+script=ScriptState()
+script.unit_ids=(23,)
+code,report=generate(portal,(),(),expanded=True,scripts=script)
+verify_worker(code)
+assert "RangePointBinding\tgt_gate\tActivate\t23" in report,report
+compiled=observed_calls(portal)+code
+def validate_range(src):
+    stream=list(tokens(src))
+    verify_range_bindings(stream,pairs(stream),report.splitlines())
+validate_range(compiled)
+for invalid in [compiled.replace("UnitFromId(23)","UnitFromId(24)"),
+                compiled.replace("UMSX_TriggerAddEventUnitRangePoint","TriggerAddEventUnitRangePoint"),
+                compiled.replace('UMS_LoadString(k+"Range")','"old"'),
+                compiled.replace('UMS_SaveString(k+"Range"','UMS_SaveString(k+"other"')]:
+    try:
+        validate_range(invalid)
+    except ValueError as err:
+        assert "range" in str(err)
+    else:
+        raise AssertionError("incorrect range accepted")
+print("PASS immutable range point, manifest, observer, stable key, preflight and callback lifetime")

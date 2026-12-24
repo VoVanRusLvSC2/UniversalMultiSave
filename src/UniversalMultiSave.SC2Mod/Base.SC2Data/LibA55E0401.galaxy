@@ -2233,6 +2233,19 @@ void UMSX_DialogControlSetPositionRelative(int id,playergroup pg,int anchor,int 
     DialogControlSetPositionRelative(id,pg,anchor,parent,rel,x,y);
     UMSX_Position(id,pg,anchor,parent,rel,x,y);
 }
+// Range subscriptions retain coordinates sampled at registration. Never
+// reconstruct them from a unit that may have moved or died since then.
+void UMSX_TriggerAddEventUnitRangePoint(trigger handler,unitref filterUnit,point center,fixed radius,bool entering) {
+    string name;
+    string value;
+    TriggerAddEventUnitRangePoint(handler,filterUnit,center,radius,entering);
+    if (handler==null || center==null || filterUnit!=null) { return; }
+    name="UMS.range."+TriggerGetFunction(handler);
+    value=FixedToString(PointGetX(center),6)+" "+FixedToString(PointGetY(center),6)+" "+FixedToString(radius,6);
+    if (entering) { value=value+" in"; }
+    else { value=value+" out"; }
+    DataTableSetString(true,name,value);
+}
 // Bind live IDs only for this process. Clear stale aliases on destruction.
 void UMSX_Key(string key,int oldId,int newId) {
     string previous;

@@ -456,11 +456,65 @@ def verify_doodad_actions(stream, ends, rows):
         raise ValueError("Missing doodad action, placement or lifecycle callback")
 
 
+def verify_range_bindings(stream, ends, rows):
+    """Match each observed startup center to the actual packed call and checkpoint keys."""
+    import hashlib
+    claimed = {}
+    for row in rows:
+        if row.startswith("RangePointBinding\t"):
+            _,field,callback,uid=row.split("\t")
+            if field in claimed:
+                raise ValueError("Duplicate range owner "+field)
+            claimed[field]=(callback,uid)
+    if not claimed:
+        return
+    seen=Counter()
+    keys={}
+    for field,(callback,uid) in claimed.items():
+        key='"A'+hashlib.sha256((field+"trigger").encode()).hexdigest()[:16]+'"'
+        keys[key]=(field,'"UMS.range.'+callback+'"')
+    for i,t in enumerate(stream[:-4]):
+        if t.text in ("TriggerAddEventUnitRangePoint","UMSX_TriggerAddEventUnitRangePoint") and stream[i+1].text=="(":
+            field=stream[i+2].text
+            if field not in claimed:
+                continue
+            args=[v.text for v in stream[i+2:ends[i+1]]]
+            uid=claimed[field][1]
+            if (t.text!="UMSX_TriggerAddEventUnitRangePoint" or args[:4]!=[field,",","null",","] or
+                not any(args[j:j+6]==["UnitGetPosition","(",f,"(",uid,")"]
+                        for f in ("UMS_Placed","UnitFromId") for j in range(len(args)))):
+                raise ValueError("Wrong range subscription "+field)
+            seen[field,"event"]+=1
+        if t.text not in ("UMS_AutoSave","UMS_AutoCheckFields") or stream[i+1].text!="(":
+            continue
+        body=ends[i+1]+1
+        if stream[body].text!="{":
+            continue
+        key=None
+        for j in range(body+1,ends[body]):
+            if stream[j].text=="k" and stream[j+1].text=="=":
+                key=stream[j+2].text
+            if key not in keys:
+                continue
+            field,token=keys[key]
+            if t.text=="UMS_AutoSave" and stream[j].text=="UMS_SaveString":
+                if [v.text for v in stream[j+2:ends[j+1]]]==["k","+","\"Range\"",",","DataTableGetString","(","true",",",token,")"]:
+                    seen[field,"save"]+=1
+            if t.text=="UMS_AutoCheckFields" and stream[j].text=="UMS_LoadString":
+                if [v.text for v in stream[j+2:j+13]]==["k","+","\"Range\"",")","!=","DataTableGetString","(","true",",",token,")"]:
+                    seen[field,"check"]+=1
+    for field in claimed:
+        for phase in ("event","save","check"):
+            if seen[field,phase]!=1:
+                raise ValueError("Missing or repeated range "+phase+" "+field)
+
+
 def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, private=(), startup=()):
     stream = list(tokens(script))
     ends = pairs(stream)
     verify_private_workers(stream, ends, private)
     verify_startup_bindings(stream,ends,startup)
+    verify_range_bindings(stream,ends,startup)
     verify_doodad_actions(stream,ends,startup)
     verify_child_state(stream,ends,startup)
     verify_startup_ui(stream,ends,startup)

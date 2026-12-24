@@ -7962,6 +7962,7 @@
             <Item Type="FunctionDef" Id="5818E77F" Library="A55E0401" />
             <Item Type="FunctionDef" Id="5C067D61" Library="A55E0401" />
             <Item Type="FunctionDef" Id="220AEE9A" Library="A55E0401" />
+            <Item Type="FunctionDef" Id="0B8CA45D" Library="A55E0401" />
             <Item Type="FunctionDef" Id="75FC57AB" Library="A55E0401" />
             <Item Type="FunctionDef" Id="B7D58226" Library="A55E0401" />
             <Item Type="FunctionDef" Id="56FA7FB5" Library="A55E0401" />
@@ -17929,6 +17930,19 @@
                     DialogControlSetPositionRelative(id,pg,anchor,parent,rel,x,y);
                     UMSX_Position(id,pg,anchor,parent,rel,x,y);
                 }
+                // Range subscriptions retain coordinates sampled at registration. Never
+                // reconstruct them from a unit that may have moved or died since then.
+                void UMSX_TriggerAddEventUnitRangePoint(trigger handler,unitref filterUnit,point center,fixed radius,bool entering) {
+                    string name;
+                    string value;
+                    TriggerAddEventUnitRangePoint(handler,filterUnit,center,radius,entering);
+                    if (handler==null || center==null || filterUnit!=null) { return; }
+                    name="UMS.range."+TriggerGetFunction(handler);
+                    value=FixedToString(PointGetX(center),6)+" "+FixedToString(PointGetY(center),6)+" "+FixedToString(radius,6);
+                    if (entering) { value=value+" in"; }
+                    else { value=value+" out"; }
+                    DataTableSetString(true,name,value);
+                }
                 // Bind live IDs only for this process. Clear stale aliases on destruction.
                 void UMSX_Key(string key,int oldId,int newId) {
                     string previous;
@@ -21836,6 +21850,17 @@
             <Parameter Type="ParamDef" Id="2D972B37" Library="Ntve" />
             <Parameter Type="ParamDef" Id="2499246E" Library="Ntve" />
             <Parameter Type="ParamDef" Id="00D8693F" Library="Ntve" />
+        </Element>
+        <Element Type="FunctionDef" Id="0B8CA45D">
+            <Identifier>UMSX_TriggerAddEventUnitRangePoint</Identifier>
+            <Label Type="Label" Id="00000008" Library="Ntve" />
+            <FlagEvent />
+            <FlagNative />
+            <FlagHidden />
+            <Parameter Type="ParamDef" Id="C4A782E5" Library="Ntve" />
+            <Parameter Type="ParamDef" Id="540DD7E3" Library="Ntve" />
+            <Parameter Type="ParamDef" Id="A468FD92" Library="Ntve" />
+            <Parameter Type="ParamDef" Id="A4C004B2" Library="Ntve" />
         </Element>
         <Element Type="FunctionDef" Id="75FC57AB">
             <Identifier>UMSX_TriggerStop</Identifier>
