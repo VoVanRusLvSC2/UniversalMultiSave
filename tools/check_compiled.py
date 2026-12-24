@@ -711,10 +711,15 @@ def verify_child_state(stream, ends, rows):
             if name != "UMSX_Control" or stream[j+1].text != "(":
                 continue
             args = tuple(v.text for v in stream[j+2:ends[j+1]])
-            if len(args)!=5 or args[2] not in expected:
+            # A record leaf occupies multiple tokens. Require the exact
+            # field chain, including dots, and both argument delimiters.
+            if len(args)<5:
                 continue
-            field = args[2]
-            if key != '"'+binding_key(field, "Control")+'"' or args != (key_name,",",field,",",mode):
+            field = "".join(args[2:-2])
+            if field not in expected:
+                continue
+            path = tuple(item.text for item in tokens(field))
+            if key != '"'+binding_key(field, "Control")+'"' or args != (key_name,",",*path,",",mode):
                 raise ValueError(f"Incorrect control state binding for {field} in {t.text}")
             seen[field,mode] += 1
     for field in sorted(expected):

@@ -1,6 +1,6 @@
 // Project a straight-line window constructor. Never replay a handler prefix,
 // an arbitrary helper, or a setter on a handle from another window.
-function umsDialogBuilders(source, withChildren=false, recordFields=null) {
+function umsDialogBuilders(source, withChildren=false, recordFields=null, stamped=recordFields!==null) {
     const file=umsAnalysisFile("MapScript.galaxy",source);
     if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return "{}";
     const tag=n=>n && sdk_utils.getKindName(n.kind);
@@ -12,9 +12,9 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null) {
     const shadow=new Set(functions.map(f=>text(f.name)));
     const scalar=new Set(file.statements.filter(n=>tag(n)==="VariableDeclaration" &&
         ["int","text","string","bool","fixed"].includes(text(n.type))).map(n=>text(n.name)));
-    // Only the stamped include path supplies type-checked, non-escaping record leaves.
-    const stamped=recordFields!==null;
-    const membersAllowed=new Set(stamped ? JSON.parse(recordFields) : []);
+    // Map and include proofs both supply typed, non-escaping leaves. Only
+    // stamped includes may defer constructor arguments to their journal.
+    const membersAllowed=new Set(recordFields!==null ? JSON.parse(recordFields) : []);
     const bindable=name=>scalar.has(name) || membersAllowed.has(name);
     const windows=new Set(["DialogSetVisible","DialogSetImageVisible","DialogSetTitle",
         "DialogSetImage","DialogSetRenderPriority","DialogSetChannel","DialogSetOffscreen","DialogSetEnabled","DialogSetFullscreen","DialogSetTransparency","DialogSetSize","DialogSetPosition"]);
@@ -285,7 +285,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null) {
                 const action=expr(block[j]), name=call(action);
                 if (!setter.has(name)) break;
                 if (name==="DialogControlFadeTransparency" &&
-                        (!stamped || action.arguments.length!==4 || tag(action.arguments[2])!=="NumericLiteral" ||
+                        (action.arguments.length!==4 || tag(action.arguments[2])!=="NumericLiteral" ||
                          Number(text(action.arguments[2]))!==0)) return -1;
                 if (!available(name) ||
                     !last(action.arguments[0],getter) || !action.arguments.slice(1).every(stable)) return -1;
@@ -508,6 +508,8 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null) {
                         const sameTurn=last(ctor.arguments[0],"DialogLastCreated") &&
                             !original.some(stmt=>stmt.pos>=block[i].end && stmt.end<=block[j].pos &&
                                 call(expr(stmt))==="Wait");
+                        if (!stamped && (membersAllowed.has(key) || membersAllowed.has(id)) &&
+                            (!directParent && !sameTurn || aliases.size || !membersAllowed.has(id))) continue;
                         if ((directParent || sameTurn) && !members.includes(id)) {
                             bindings.add(bind);
                             bindings.add(ctor);
@@ -533,7 +535,12 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null) {
                         }
                         const args=[key,...argsAfterParent].join(", ");
                         const invoke=call(ctor)+"("+args+");";
-                        const setters=block.slice(j+1,childAt).map(stmt=>(placements.get(stmt) || text(expr(stmt)))+"; ");
+                        const setters=block.slice(j+1,childAt).map(stmt=>{
+                            const action=expr(stmt);
+                            if (!stamped && call(action)==="DialogControlFadeTransparency")
+                                return "UMSX_Fade("+action.arguments.map(text).join(", ")+"); ";
+                            return (placements.get(stmt) || text(action))+"; ";
+                        });
                         children.set(id,[key,assigned ? id+"="+invoke : invoke+" "+setters.join("")+id+"=DialogControlLastCreated();"]);
                     }
                     if (closed && members.length) {

@@ -165,3 +165,17 @@ def scalar_families(source, tree, observed, others):
                 if body:
                     result[child] = (owner,body,())
     return result
+
+
+def map_record_handles(source, include_names=()):
+    """Limit map-side recipes to typed, uniquely assigned record leaves."""
+    if "struct" not in source or "DialogControlLastCreated" not in source:
+        return []
+    tree = index(source)
+    if tree["errors"]:
+        return []
+    facts = tree["widgets"]
+    counts = Counter(field for field, _, _ in facts["registrations"])
+    candidates = {field for field, count in counts.items()
+                  if count == 1 and field.split(".", 1)[0] not in include_names}
+    return _record_handles(tree, candidates)

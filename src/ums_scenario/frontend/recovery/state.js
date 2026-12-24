@@ -51,10 +51,52 @@ function umsWidgets(file,text) {
         while (node && tag(node)!=="FunctionDeclaration") node=node.parent;
         return node?.name ? spell(node.name) : "";
     }
+    // Visibility-only helpers borrow an ID. Check the actual body, so a
+    // similarly named function that stores an alias cannot evade the proof.
+    const visibilityOnly=new Set();
+    function borrowedVisibility(fn) {
+        if(spell(fn.type)!=="void" || fn.parameters.length!==1 ||
+                spell(fn.parameters[0].type)!=="int" || fn.body.statements.length!==1)
+            return false;
+        const id=spell(fn.parameters[0].name), guard=fn.body.statements[0];
+        if(tag(guard)!=="IfStatement" || guard.elseStatement || guard.thenStatement.statements?.length!==1)
+            return false;
+        const cond=guard.expression, stmt=guard.thenStatement.statements[0];
+        if(tag(cond)!=="BinaryExpression" || spell(cond.left)!==id || spell(cond.operatorToken)!==">" ||
+            spell(cond.right)!=="0" || tag(stmt)!=="ExpressionStatement") return false;
+        const setter=stmt.expression;
+        if(!["DialogControlSetVisible","DialogSetVisible"].includes(call(setter)) ||
+            defs.has(call(setter)) || setter.arguments.length!==3) return false;
+        const [target,group,value]=setter.arguments;
+        return spell(target)===id && call(group)==="PlayerGroupAll" && group.arguments.length===0 &&
+            !defs.has("PlayerGroupAll") && ["TrueKeyword","FalseKeyword"].includes(tag(value));
+    }
     // A user helper may compute a player group between creation and binding.
     // Prove transitively that no nested callee creates UI, yields or dispatches.
     const defs=new Map(file.statements.filter(s=>tag(s)==="FunctionDeclaration" && s.body)
         .map(s=>[spell(s.name),s.body]));
+    const seenBodies=new Set();
+    for(const stmt of file.statements) {
+        if(tag(stmt)!=="FunctionDeclaration" || !stmt.body) continue;
+        const name=spell(stmt.name);
+        if(!seenBodies.has(name) && borrowedVisibility(stmt)) visibilityOnly.add(name);
+        else visibilityOnly.delete(name);
+        seenBodies.add(name);
+    }
+    // A local function reference with the same spelling can capture the ID.
+    if(visibilityOnly.size) {
+        const scan=[file];
+        while(scan.length && visibilityOnly.size) {
+            const node=scan.pop();
+            if(["VariableDeclaration","ParameterDeclaration"].includes(tag(node))) {
+                const name=spell(node.name);
+                if(["DialogSetVisible","DialogControlSetVisible","PlayerGroupAll"].includes(name))
+                    visibilityOnly.clear();
+                else visibilityOnly.delete(name);
+            }
+            sdk_utils.forEachChild(node, c=>{scan.push(c);});
+        }
+    }
     function sdkUI(node) {
         const name=call(node);
         return !!name && !defs.has(name) && umsUIArities.get(name)===node.arguments.length;
@@ -266,6 +308,7 @@ function umsWidgets(file,text) {
             }
         }
         if (tag(p)==="CallExpression" && p.arguments[0]===n && call(p)==="PortraitGetTriggerControl") continue;
+        if (visibilityOnly.has(call(p)) && p.arguments.length===1 && p.arguments[0]===n) continue;
         if (sdkUI(p) && p.arguments[0]===n &&
             /^(?:Dialog(?:Control)?(?:Is|Set|Get|Fade|Show|Hide|ControlCreate|Destroy$)|libNtve_gf_(?:SetDialogItem|GetDialogItem|CreateDialogItem))/.test(call(p))) continue;
         // Non-adjacent LastCreated writes can be valid registrations even

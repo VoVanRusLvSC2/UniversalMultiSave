@@ -120,7 +120,7 @@ def generate(
     retire_timers.intersection_update(private_timers)
     checked_windows = {w:a[0] for w,a in direct_windows.items() if a[0] in retire_timers}
     flag_controls, flag_panels, staged_images = {}, {}, {}
-    builders, children, private = dialog_families(source, flag_controls, flag_panels, staged_images) if expanded else ({}, {}, {})
+    builders, children, private = dialog_families(source, flag_controls, flag_panels, staged_images, scripts.include_names if scripts else ()) if expanded else ({}, {}, {})
     if expanded:
         for path, recipe in image_builders(source).items():
             if path in builders:
@@ -1105,16 +1105,9 @@ def generate(
                             verify_image=f" UMSX_CheckStartup{suffix}47(k,{v});"
                         # 0 = older snapshot without a presence record. Do not
                         # interpret a missing field as an instruction to destroy.
-                        stmt = (
-                            f'if (UMS_LoadInt(k+"Child")==2) {{ if ({v}<=0 && {parent}>0) {{ {child_factory}(); }} '
-                            f'if ({v}<=0 || {parent}<=0 || DialogControlGetDialog({v})!={parent}) {{ '
-                            f'DataTableSetString(true,"UMS.VerifyError","Control parent mismatch "+k); }} '
-                            f'else {{ {stmt}{verify_image} }} }} '
-                            f'else if (UMS_LoadInt(k+"Child")==1) {{ '
-                            f'if ({v}>0 && {parent}>0 && DialogControlGetDialog({v})=={parent}) {{ '
-                            f'UMS_RegisterControl(k,0); UMSL47_ForgetControl({v}); DialogControlDestroy({v}); {v}=c_invalidDialogControlId; }} }} '
-                            f'else {{ {stmt} }}'
-                        )
+                        stmt = (" ".join(line.strip() for line in galaxy("ChildPrepare").splitlines())
+                                .replace("@child",v).replace("@parent",parent).replace("@factory",child_factory)
+                                .replace("@restore",stmt).replace("@verify",verify_image))
                     if path in image_recipes:
                         parent, create = image_recipes[path]
                         stmt = (
@@ -1471,7 +1464,7 @@ def dialog_projection(code):
     return dialog_families(code)[:2]
 
 
-def dialog_families(code, flag_controls=None, flag_panels=None, staged_images=None):
+def dialog_families(code, flag_controls=None, flag_panels=None, staged_images=None, include_names=()):
     """Project only owned UI operations from Recovery statement trees."""
     if "DialogCreate" not in code:
         return {}, {}, {}
@@ -1479,7 +1472,9 @@ def dialog_families(code, flag_controls=None, flag_panels=None, staged_images=No
     from .frontend.recovery_ast import _parser_input, _worker_parser
 
     vm, _ = _worker_parser()
-    projection = json.loads(vm.get("umsDialogBuilders")(_parser_input(code), True))
+    from .analysis.scalar_widgets import map_record_handles
+    fields = map_record_handles(code, include_names)
+    projection = json.loads(vm.get("umsDialogBuilders")(_parser_input(code), True, json.dumps(fields), False))
     if staged_images is not None:
         staged_images.update(projection.get("stagedImages", {}))
     if flag_panels is not None:

@@ -1,0 +1,23 @@
+if (UMS_LoadInt(k+"Child")==2) {
+    if (@child<=0 && @parent>0) { @factory(); }
+    if (@child<=0 || @parent<=0 || DialogControlGetDialog(@child)!=@parent) {
+        DataTableSetString(true,"UMS.VerifyError","Control parent mismatch "+k);
+    } else { @restore@verify }
+} else if (UMS_LoadInt(k+"Child")==1) {
+    if (@child>0) {
+        if (@parent<=0 || DialogControlGetDialog(@child)!=@parent) {
+            DataTableSetString(true,"UMS.VerifyError","Cannot retire foreign control "+k);
+        } else {
+            UMS_RegisterControl(k,0);
+            UMSL47_ForgetControl(@child);
+            DialogControlDestroy(@child);
+            @child=c_invalidDialogControlId;
+        }
+    }
+} else if (UMS_LoadInt(k+"Child")==0) {
+    if (@child>0 && (@parent<=0 || DialogControlGetDialog(@child)!=@parent)) {
+        DataTableSetString(true,"UMS.VerifyError","Legacy control parent mismatch "+k);
+    } else { @restore }
+} else {
+    DataTableSetString(true,"UMS.VerifyError","Invalid control presence "+k);
+}
