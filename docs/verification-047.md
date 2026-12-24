@@ -1100,3 +1100,9 @@ the diagnostic and passed the packed checks.
 The native editor verified the generated module after the forward declaration fix in R231. Plain button and label creation now records the initial empty caption. Nested template controls keep their XML identity. Missing tracked caption payloads fail validation. Simulations exercised per-seat restoration and template exclusions over 100 cycles.
 
 The [12-map packed audit](verification-047-r232-full.json) counted 827 routed control creation sites and one internal film overlay. Startup lifetime and caption checks moved 25 fields into Supported. Station has five remaining Partial records. Across all maps 7,369 fields are Supported and 1,827 Partial. The frozen suite printed 542 PASS lines. These are build and simulation results. Gameplay remains unverified for this revision.
+
+### R233-234 Recycled handles and nested upgrade paths
+
+A simulated raw constructor reused ID 303 and inherited an obsolete Gray flag. The regression failed before the fix. All eight native, panel, template and NativeLib creation adapters now retire stale observer state before recording initial values. Hooking an existing XML control preserves its state. R233 printed 542 PASS lines. R234 removed a generated blank line and passed native editor save, reopen and compilation with 434 matching bodies.
+
+The [DATA leaf comparison](verification-047-r234-data.json) reuses the R208 inventory. Across 12 maps, 411 references have a path shape absent in SDK upgrade examples and 24 differ only by index. These are inspection targets. No runtime failure can be inferred from this difference. Six inherited KSP effects on vehicle and ship weapons levels 1 to 3 have no explicit reference at indices 29 and 47. Do not equate these with ordinal positions without an ordered dependency merge.

@@ -125,3 +125,16 @@ assert [r['scope'] for r in audit['upgrades']]==['neutral','slot','expression']
 assert audit['upgrades'][-1]['arguments']==['Choose(i,j)','table[Index(i,j)].name','Delta(a,b)']
 assert not audit['bypass'] and not audit['routed']
 print('PASS upgrade level audit distinguishes recipients and retains nested argument boundaries')
+
+from audit_game_data import upgrade_path_delta
+base_paths = {"upgradePaths": {"Behavior.Modification.WeaponArray[0].Link": 2,
+                              "Unit.LifeMax": 3}}
+map_paths = {"upgradePaths": {"Behavior.Modification.WeaponArray[0].Link": 1,
+                             "Behavior.Modification.WeaponArray[Turret].Link": 4,
+                             "Behavior.Modification.WeaponArray[1].Count": 2,
+                             "Unit.LifeMax[0]": 1}}
+assert upgrade_path_delta(base_paths, map_paths) == {
+    "newPaths": {"Behavior.Modification.WeaponArray[1].Count": 2, "Unit.LifeMax[0]": 1},
+    "indexVariants": {"Behavior.Modification.WeaponArray[Turret].Link": 4}}
+assert upgrade_path_delta({}, map_paths) is None
+print("PASS DATA nested upgrade leaves, array shape changes and index variants")

@@ -1,0 +1,131 @@
+{
+  "installedClasses": 593,
+  "mapClasses": 182,
+  "mapOnlyClasses": [],
+  "errorCount": 0,
+  "source": "R208 SDK and map XML inventory reanalyzed by upgrade_path_delta. Static catalog differences only.",
+  "maps": {
+    "Boss.SC2Map": {
+      "newPathShapes": [
+        "Actor.LifeArmorIcon[]",
+        "Effect.Amount[]",
+        "Effect.Chance[]",
+        "Effect.Count[]",
+        "Unit.LifeArmorLevel[]",
+        "Unit.LifeArmor[]",
+        "Unit.LifeMax[]",
+        "Unit.LifeRegenRate[]",
+        "Unit.LifeStart[]",
+        "Unit.Speed[]",
+        "Weapon.Icon[]",
+        "Weapon.Level[]",
+        "Weapon.Period[]"
+      ],
+      "affectedReferences": 357,
+      "indexVariantReferences": 0,
+      "unresolved": 0
+    },
+    "Escape.SC2Map": {
+      "newPathShapes": [],
+      "affectedReferences": 0,
+      "indexVariantReferences": 0,
+      "unresolved": 0
+    },
+    "Fallen.SC2Map": {
+      "newPathShapes": [
+        "Behavior.Modification.DamageDealtUnscaled[]",
+        "Behavior.Modification.DamageTotalMultiplier[]",
+        "Behavior.Modification.HealTakenMultiplier",
+        "Behavior.Modification.WeaponArray[].Link",
+        "Effect.MaxCount",
+        "Effect.VitalFractionMax[]",
+        "Weapon.Cost.Vital[]"
+      ],
+      "affectedReferences": 14,
+      "indexVariantReferences": 6,
+      "unresolved": 0
+    },
+    "Fortress.SC2Map": {
+      "newPathShapes": [],
+      "affectedReferences": 0,
+      "indexVariantReferences": 0,
+      "unresolved": 0
+    },
+    "KSP.SC2Map": {
+      "newPathShapes": [],
+      "affectedReferences": 0,
+      "indexVariantReferences": 0,
+      "unresolved": 6
+    },
+    "Mercs.SC2Map": {
+      "newPathShapes": [
+        "Effect.Amount[]",
+        "Unit.LifeArmor[]"
+      ],
+      "affectedReferences": 4,
+      "indexVariantReferences": 0,
+      "unresolved": 0
+    },
+    "Party.SC2Map": {
+      "newPathShapes": [],
+      "affectedReferences": 0,
+      "indexVariantReferences": 0,
+      "unresolved": 0
+    },
+    "Roleplay.SC2Map": {
+      "newPathShapes": [],
+      "affectedReferences": 0,
+      "indexVariantReferences": 0,
+      "unresolved": 0
+    },
+    "Station.SC2Map": {
+      "newPathShapes": [],
+      "affectedReferences": 0,
+      "indexVariantReferences": 0,
+      "unresolved": 0
+    },
+    "Unitazo.SC2Map": {
+      "newPathShapes": [
+        "Abil.PrepTime[]",
+        "Behavior.Modification.AdditiveMoveSpeedFactor",
+        "Behavior.Modification.AttributeChangeArray[].Points",
+        "Behavior.Modification.ShieldArmorBonus",
+        "Behavior.Modification.VitalMaxFractionArray[]"
+      ],
+      "affectedReferences": 6,
+      "indexVariantReferences": 1,
+      "unresolved": 0
+    },
+    "World.SC2Map": {
+      "newPathShapes": [
+        "Abil.Activity",
+        "Abil.MaxCargoSize",
+        "Behavior.DamageResponse.ModifyAmount",
+        "Behavior.DebugTrace",
+        "Behavior.Modification.DamageDealtUnscaled[]",
+        "Behavior.Modification.DamageTotalMultiplier[]",
+        "Behavior.Modification.RangedWeaponRange",
+        "Behavior.Modification.ShieldArmorBonus",
+        "Behavior.Modification.XPMultiplier",
+        "Effect.ArmorReduction",
+        "Effect.LaunchEffect",
+        "Effect.Minimum",
+        "Effect.ShieldFactor",
+        "Effect.VitalFractionMax[]",
+        "Unit.Deceleration",
+        "Weapon.AcquireCliffLevelRange"
+      ],
+      "affectedReferences": 29,
+      "indexVariantReferences": 17,
+      "unresolved": 0
+    },
+    "Zealot.SC2Map": {
+      "newPathShapes": [
+        "Unit.EffectArray[]"
+      ],
+      "affectedReferences": 1,
+      "indexVariantReferences": 0,
+      "unresolved": 0
+    }
+  }
+}

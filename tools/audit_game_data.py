@@ -6,6 +6,7 @@ not prove that an in-flight effect, queue or script mutation can be restored.
 import argparse
 from collections import Counter, defaultdict
 import json
+import re
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
@@ -172,6 +173,24 @@ def inventory(root):
                 fields={k:sorted(v) for k,v in fields.items()}, upgradeTargets=targets)
 
 
+def upgrade_path_delta(base, row):
+    """Compare leaf paths independently of object ID and preserve index variants."""
+    if "upgradePaths" not in base or "upgradePaths" not in row:
+        return None
+
+    def shape(path):
+        return re.sub(r"\[[^\[\]]*\]", "[]", path)
+
+    known = {shape(path) for path in base["upgradePaths"]}
+    new, variants = {}, {}
+    for path, count in sorted(row["upgradePaths"].items()):
+        if path in base["upgradePaths"]:
+            continue
+        target = variants if shape(path) in known else new
+        target[path] = count
+    return dict(newPaths=new, indexVariants=variants)
+
+
 def differences(base, row):
     """Report differences in observed definitions, without inferring engine defaults."""
     extra = {}
@@ -201,6 +220,7 @@ def differences(base, row):
     # index is never an ordinal in an arbitrarily selected SDK file.
     inherited = [e for e in unknown if not e["reference"] and e.get("index") not in (None, "")]
     return dict(additionalFields=extra, additionalFieldPaths=nested,
+                upgradePathDelta=upgrade_path_delta(base, row),
                 indexedWithoutReference=inherited, additionalUpgradeEffects=unusual,
                 unresolvedUpgradeEffects=unknown)
 
