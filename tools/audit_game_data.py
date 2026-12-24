@@ -48,6 +48,16 @@ def unreviewed_actions(signatures):
 def catalog_writes(stream, pairs):
     """Count direct catalog and technology permission calls in emitted function bodies, excluding adapter internals."""
     routed, bypass, upgrades, untracked = Counter(), [], [], []
+    shadowed = []
+    watched = WRITERS | TECH_WRITERS | set(UNTRACKED_TECH) | {"TechTreeUpgradeAddLevel"}
+    # A same-name body (even below a call site) owns its own effects. Keep
+    # prototypes eligible for the native adapter.
+    local = set()
+    for i, t in enumerate(stream[:-1]):
+        if t.text in watched and stream[i+1].text == "(":
+            after = pairs[i+1]+1
+            if after < len(stream) and stream[after].text == "{":
+                local.add(t.text)
     owner, end = "", -1
     for i, t in enumerate(stream[:-1]):
         if i >= end:
@@ -57,6 +67,9 @@ def catalog_writes(stream, pairs):
         after = pairs[i+1]+1
         if after < len(stream) and stream[after].text == "{" and not owner:
             owner, end = t.text, pairs[after]
+            continue
+        if owner and t.text in local:
+            shadowed.append(dict(owner=owner, line=t.line, call=t.text))
             continue
         name = t.text.removeprefix("UMSX_")
         # Completed upgrade levels are sampled by ums_players, not via a
@@ -96,7 +109,7 @@ def catalog_writes(stream, pairs):
             routed[name] += 1
         else:
             bypass.append({"owner":owner, "line":t.line, "call":t.text})
-    return dict(routed=routed, bypass=bypass, upgrades=upgrades, untracked=untracked)
+    return dict(routed=routed, bypass=bypass, upgrades=upgrades, untracked=untracked, shadowed=shadowed)
 
 
 def selector_candidates(expression, ids):

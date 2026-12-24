@@ -139,3 +139,25 @@ for invalid in [scalar_marker.replace("PingSetUnit","DoWork"),
     assert not named_ping(invalid)
 assert not named_ping(scalar_marker.replace("customBeacon","gv_beacon").replace("PlayerGroupAll ( )","PlayerGroupAll()")+"void Reset(){gv_beacon=Other();}")
 print("PASS AST multiline permanent pings, shadowing, intervening actions and conflicting writes")
+
+catalog_project = {"Shop.galaxy": """
+void Purchase() {
+    CatalogLinkReplace(2, 3, "A", "B");
+    CatalogFieldValueSet(3, "A", "Speed", 2, "0");
+    CatalogReferenceSet("Unit,A,LifeMax", 2, "90");
+}
+"""}
+catalog_graph = dependency_graph(catalog_project, analyze_project(catalog_project), report["catalog"])
+actions = next(iter(catalog_graph["functions"].values()))["actions"]
+assert [a["property"] for a in actions]==["Catalog.Link","Catalog.Field","Catalog.Reference"]
+assert [a["evidence"]["readback"] for a in actions]==["CatalogLinkReplacement","CatalogFieldValueGet","CatalogReferenceGet"]
+shadow = {"MapScript.galaxy": """
+int counter;
+void CatalogLinkReplace(int a,int b,string c,string d) {counter+=1;}
+void Buy(){CatalogLinkReplace(2,3,"A","B");}
+"""}
+graph = dependency_graph(shadow, analyze_project(shadow), report["catalog"])
+local = next(r for r in graph["functions"].values() if r["name"]=="Buy")["actions"][0]
+assert local["effect"]=="Local" and "property" not in local
+assert local["evidence"]["readback"] is None and local["evidence"]["strategy"] is None
+print("PASS catalog properties identify native readbacks and exclude shadowed SDK names")

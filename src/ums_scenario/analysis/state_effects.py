@@ -32,6 +32,15 @@ PROPERTIES = {
     "PlayerModifyPropertyInt": ("Player.Property", None, "player"),
     "PlayerModifyPropertyFixed": ("Player.Property", None, "player"),
     "TriggerEnable": ("Trigger.Enabled", "TriggerIsEnabled", "registered"),
+    "CatalogLinkReplace": ("Catalog.Link", "CatalogLinkReplacement", "baseline"),
+    "CatalogFieldValueSet": ("Catalog.Field", "CatalogFieldValueGet", "baseline"),
+    "CatalogFieldValueModify": ("Catalog.Field", "CatalogFieldValueGet", "baseline"),
+    "CatalogReferenceSet": ("Catalog.Reference", "CatalogReferenceGet", "baseline"),
+    "CatalogReferenceModify": ("Catalog.Reference", "CatalogReferenceGet", "baseline"),
+    "libNtve_gf_CatalogFieldValueSetAsReal": ("Catalog.Field", "CatalogFieldValueGet", "baseline"),
+    "libNtve_gf_CatalogFieldValueModifyBasedOnDefaultValue": ("Catalog.Field", "CatalogFieldValueGet", "baseline"),
+    "libNtve_gf_CatalogReferenceSetAsReal": ("Catalog.Reference", "CatalogReferenceGet", "baseline"),
+    "libNtve_gf_CatalogReferenceModifyBasedOnDefaultValue": ("Catalog.Reference", "CatalogReferenceGet", "baseline"),
     "TimerStart": ("Timer.Duration", None, "registered"),
     "TimerPause": ("Timer.Paused", None, "registered"),
     "UnitSetScale": ("Unit.Scale", None, "observed"),
@@ -97,7 +106,7 @@ ASSIGN = {"EqualsToken", "PlusEqualsToken", "MinusEqualsToken", "AsteriskEqualsT
 
 def evidence(name, effect, parsed, resolved):
     """None means unproven, never infer a verified round trip from a wrapper."""
-    spec = PROPERTIES.get(name)
+    spec = PROPERTIES.get(name) if effect != "Local" and resolved else None
     return dict(parsed=parsed, resolved=resolved, classified=effect not in ("Unclassified", "Local"),
                 captured=None, restored=None, verified=None, tested=None,
                 estimated=bool(spec and spec[2] == "estimated"),
@@ -168,7 +177,9 @@ def dependency_graph(project, trees, catalog):
             targets = set(by_arity[len(args)] if indirect else names.get(name, ()))
             entry = catalog.get(name, {})
             effect = "Local" if targets else entry.get("effect", "Unclassified")
-            spec = PROPERTIES.get(name)
+            # A local declaration shadows the SDK name. Its body supplies
+            # effects through the call graph, never through a native recipe.
+            spec = PROPERTIES.get(name) if entry and not targets and not indirect else None
             action = dict(start=a, end=b, line=line, name=name, arguments=args, effect=effect)
             action["evidence"] = evidence(name, effect, True, bool(entry or targets) and not indirect)
             if spec:

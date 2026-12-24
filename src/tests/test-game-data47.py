@@ -92,9 +92,10 @@ with TemporaryDirectory() as work:
     assert compare(base, {"m":local})["differences"]["m"]["additionalFieldPaths"] is None
 print("PASS per-map class fields, exact upgrade targets, removal and inherited indices")
 
-from audit_game_data import TECH_WRITERS
+from audit_game_data import TECH_WRITERS, WRITERS
 from ums_scenario.analysis.actions import ACTION_IDS
 from ums_scenario.analysis.state_effects import PROPERTIES
+assert WRITERS <= PROPERTIES.keys() and all(PROPERTIES[name][1] for name in WRITERS)
 assert TECH_WRITERS <= ACTION_IDS.keys() and TECH_WRITERS <= PROPERTIES.keys()
 for name in TECH_WRITERS:
     sample=f"""
@@ -194,3 +195,12 @@ with TemporaryDirectory() as temp:
     assert data["computedCandidates"]=={'"Level"+IntToString(rank)':["Level1","Level2"]}
     assert data["counts"]=={"computed":1} and data["sites"][0]["owner"]=="Buy"
 print("PASS map script and DATA integration keeps computed selectors distinct from resolved literals")
+
+stream=list(tokens("""
+void Purchase(){TechTreeUpgradeAddLevel(1,"A",1);}
+void TechTreeUpgradeAddLevel(int p,string id,int level){CatalogLinkReplace(p,3,"A","B");}
+"""))
+journal=catalog_writes(stream,pairs(stream))
+assert not journal["upgrades"] and journal["shadowed"]==[dict(owner="Purchase",line=2,call="TechTreeUpgradeAddLevel")]
+assert journal["bypass"]==[dict(owner="TechTreeUpgradeAddLevel",line=3,call="CatalogLinkReplace")]
+print("PASS emitted script audit distinguishes a local same-name body and its actual nested native action")
