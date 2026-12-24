@@ -8,6 +8,10 @@ void UMSW_SaveRegion(string k,region area) {
     UMS_SaveInt(k,key);
     if (area!=null) { UMS_RegionState(k,area,true); }
 }
+bool UMSW_ValidRegionRecord(string k) {
+    int key=UMS_LoadInt(k);
+    return UMSW_ValidRegion(key) && (key==1 || libA55E0401_gf_GuiGet("P"+k)!="");
+}
 region UMSW_LoadRegion(string k) {
     int key=UMS_LoadInt(k);
     region area;

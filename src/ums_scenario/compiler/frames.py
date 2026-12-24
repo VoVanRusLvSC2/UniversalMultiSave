@@ -195,7 +195,7 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
                 save = f"UMSW_SaveRegion(k,{v});"
                 load = f"{v}=UMSW_LoadRegion(k);"
                 owners = any_of(f"owner=={o}" for o, m in by_kind[kind] if m >= j)
-                checks.append(f'        if (({owners}) && !UMSW_ValidRegion(UMS_LoadInt(k+"region{j}"))) {{ DataTableSetString(true,"UMS.Block","Invalid wait region "+k); return false; }}')
+                checks.append(f'        if (({owners}) && !UMSW_ValidRegionRecord(k+"region{j}")) {{ DataTableSetString(true,"UMS.Block","Invalid wait region "+k); return false; }}')
             elif kind == "trigger":
                 save = f'if ({v}!=null) {{ if (TriggerFind(TriggerGetFunction({v}))!={v}) {{ DataTableSetString(true,"UMS.Block","Ambiguous trigger reference "+k); }} UMS_SaveString(k,TriggerGetFunction({v})); }}'
                 load = f'{v}=null; if (UMS_LoadString(k)!="") {{ {v}=TriggerFind(UMS_LoadString(k)); if ({v}==null) {{ uwOwner[i]=0; }} }}'

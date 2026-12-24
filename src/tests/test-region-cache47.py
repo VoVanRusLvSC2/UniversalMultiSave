@@ -27,7 +27,10 @@ function RegionFromId(i) {
 """ + src)
 vm.eval("""
 let libA55E0401_gv_ums_sec="A", currentCheck=42;
-function libA55E0401_gf_GuiGet(k){return "7";}
+function libA55E0401_gf_GuiGet(k){
+ if(k.startsWith("P")) return offsets[k.slice(1)]===undefined?"":String(offsets[k.slice(1)])+" 0 0 0";
+ return "7";
+}
 function libA55E0401_gf_GuiSessionKey(k){return k;}
 function libA55E0401_gf_GuiInt(k){return currentCheck;}
 function DataTableValueExists(_,k){return k==="checkA7";}
@@ -52,7 +55,7 @@ print("PASS 512 aliases of a dynamic wait region, different bank and changed rev
 # Exercise actual wait serialization, including the distinction between an
 # absent handle, another shape in the same slot and a fresh game.
 wait_src = "void UMSW_SaveRegion"+runtime.split("void UMSW_SaveRegion",1)[1]
-wait_src = re.sub(r"^(?:void|region) (UMSW_\w+)\(",r"function \1(",wait_src,flags=re.M)
+wait_src = re.sub(r"^(?:void|bool|region) (UMSW_\w+)\(",r"function \1(",wait_src,flags=re.M)
 wait_src = re.sub(r"(?<=[(,])(?:string|region) (?=\w+[,)])","",wait_src)
 wait_src = re.sub(r"^    (?:int|region) ","    let ",wait_src,flags=re.M)
 vm.eval("""
@@ -66,6 +69,9 @@ assert vm.eval("""dynamic.pos=8;
 UMSW_SaveRegion("r",dynamic);dynamic.pos=40;
 UMSW_SaveRegion("absent",null);
 UMSW_LoadRegion("r")===dynamic && dynamic.pos===8 && UMSW_LoadRegion("absent")===null && !failure""")
+assert vm.eval("""delete offsets.r;
+if(UMSW_ValidRegionRecord("r") || !UMSW_ValidRegionRecord("absent")) throw Error("missing wait position");
+offsets.r=0; UMSW_ValidRegionRecord("r")""")
 assert vm.eval("""libA55E0401_gv_ums_sameSession=false;
 UMSW_LoadRegion("r")===null && failure.includes("Missing dynamic wait region")""")
 print("PASS suspended region restores original handle and offset, explicit null and foreign-session checks")
@@ -100,7 +106,10 @@ src=re.sub(r"^    (?:int|region) ","    let ",src,flags=re.M)
 vm=quickjs.Context()
 vm.eval("""
 let libA55E0401_gv_ums_sec="A", candidate=17;
-function libA55E0401_gf_GuiGet(k){return "1";}
+function libA55E0401_gf_GuiGet(k){
+ if(k.startsWith("P")) return offsets[k.slice(1)]===undefined?"":String(offsets[k.slice(1)])+" 0 0 0";
+ return "1";
+}
 function libA55E0401_gf_GuiSessionKey(k){return k;}
 function DataTableValueExists(_,k){return k==="checkA1";}
 function DataTableGetInt(_,k){return 17;}
@@ -117,6 +126,12 @@ assert vm.eval("""for(let i=0;i<100;i++){
  if(!UMS47_regionValid("k")||UMS47_regionLoad("k",areas[1])!==areas[7]||areas[7].x!==7||areas[1].x!==1)throw Error("rebind");
  UMS47_regionSave("k",null);if(UMS47_regionLoad("k",areas[7])!==null)throw Error("null");
 }
+delete offsets.k;
+if(!UMS47_regionValid("k")) throw Error("null region needs no position");
+written.k=9;
+if(UMS47_regionValid("k")) throw Error("lost placed coordinates");
+offsets.k=0;
+if(!UMS47_regionValid("k")) throw Error("zero offset rejected");
 written.k=4;!UMS47_regionValid("k")""")
 assert vm.eval("""let custom={x:22};UMS47_regionSave("k",custom);custom.x=9;
 UMS47_regionLoad("k",custom)===custom && custom.x===22 &&
@@ -139,6 +154,9 @@ print("PASS dynamic region identity and alias separation x100, no handle reuse a
 
 assert vm.eval('''let foreign={x:390};
 libA55E0401_gv_ums_sameSession=false;
+delete offsets.a;
+if(UMS47_regionValid("a")) throw Error("lost dynamic coordinates");
+offsets.a=22;
 written.a=-1;
 if(UMS47_regionValid("a")) throw Error("reserved slot");
 written.a=-4;

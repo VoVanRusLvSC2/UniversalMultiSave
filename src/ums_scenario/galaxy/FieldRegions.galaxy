@@ -7,6 +7,7 @@ void UMS47_regionSave(string k,region area) {
 
 bool UMS47_regionValid(string k) {
     int key=UMS_LoadInt(k);
+    if (key!=1 && libA55E0401_gf_GuiGet("P"+k)=="") { return false; }
     // -1 has no originating slot. Reject a missing local identity while
     // the bank selector can still try a different revision.
     if (key<0) {

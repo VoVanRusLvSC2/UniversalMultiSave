@@ -76,7 +76,7 @@ with TemporaryDirectory() as work:
 runtime = frame_io({1:("gt_Test",*worker)},0,regions=ids)
 verify_worker(runtime)
 assert "area==RegionFromId(7)" in runtime and "key==37" in runtime
-assert "UMSW_ValidRegion(UMS_LoadInt(k+" in runtime
+assert "UMSW_ValidRegionRecord(k+" in runtime
 assert "Unbound dynamic region" in runtime
 assert "DateTimeToInt(uwDatadatetime1[i])" in runtime
 assert "UMSW_LoadRegion(k)" in runtime
