@@ -62,3 +62,27 @@ def verify_indexed_families(stream, ends, rows):
     if actual != siblings or len(seen) != 2 * len(plans):
         raise ValueError("Missing or reordered indexed UI factory")
     return len(plans)
+
+
+def verify_anonymous_call(words, claim, target, creator):
+    """The source must claim the actual constructor result in the same slot."""
+    # The array target and registration wrapper are outside the constructor.
+    # Walk back to the preceding statement boundary, ignoring literal contents.
+    start = claim - 2
+    while start >= 0 and words[start] not in (";", "{", "}"):
+        start -= 1
+    statement = words[start+1:claim]
+    prefix = [*target, "=", "UMSL47_RegisterControl", "("]
+    rest = statement[len(prefix):]
+    if (statement[:len(prefix)] != prefix or len(rest) < 9
+            or rest[0] not in (creator, "UMSX_"+creator)
+            or rest[1:6] != ["(", "DialogLastCreated", "(", ")", ","]
+            or rest[-3:] != [")", ")", ";"]):
+        raise ValueError(f"Incorrect anonymous control capture for {target[0]}")
+    depth = 0
+    for word in rest[1:-3]:
+        depth += (word == "(") - (word == ")")
+        if depth <= 0:
+            raise ValueError(f"Detached anonymous control result for {target[0]}")
+    if depth != 1:
+        raise ValueError(f"Unbalanced anonymous control capture for {target[0]}")

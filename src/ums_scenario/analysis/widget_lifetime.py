@@ -3,7 +3,7 @@ from ..frontend.recovery_ast import index
 from ..templates import galaxy
 
 
-def helper_diagnostics(path, source, tree):
+def helper_diagnostics(path, source, tree, captured=()):
     """Report source evidence independently of runtime ownership and replay."""
     if tree["errors"] or not tree.get("widgets"):
         return ""
@@ -16,6 +16,8 @@ def helper_diagnostics(path, source, tree):
     result=[]
     affected={}
     for parent, creator, pos, owner in sorted(anonymous, key=lambda row: row[2]):
+        if (parent, creator, bisect_left(lines,pos)+1) in captured:
+            continue
         result.append(f"UnboundDialogChild\t{path}\t{owner}\t{parent}\t{creator}\tline {bisect_left(lines,pos)+1}\n")
     placements={name:(pos,x,y) for name,pos,x,y in tree["widgets"].get("placements", ())}
     for field, helper, slot, parent, created, assigned, owner in sorted(records,key=lambda r:r[5]):
@@ -109,10 +111,12 @@ def observe_widgets(exported, files, state):
                 and all(base not in other for f,other in files.items() if f!=path)):
             recipes[key] = (parent,(factory,tuple(args),end))
             slot_calls[key] = (index_name,end)
-    # Never introduce an empty dynamic window in place of anonymous artwork.
+    from .anonymous_slots import plan_anonymous
+    edits, covered = plan_anonymous(facts, recipes, state, source, [exported, *files.values()])
+    # Never introduce an empty window in place of anonymous artwork.
     # Preserve the old observation route until its children are captured.
     for key, *_ in facts.get("unboundChildren", ()):
-        if key in recipes and {"@offsetX","@offsetY"}.intersection(recipes[key][1][1]):
+        if key not in covered and key in recipes:
             del recipes[key]
     state.widget_recipes = {key: pair for key,pair in recipes.items()
                             if not pair[0] or recipes.get(pair[0],(None,))[0]==""}
@@ -151,7 +155,6 @@ def observe_widgets(exported, files, state):
     sites.update(constructors)
     # Keep every position in the original coordinate space. Even nested
     # constructors only require insertions, so copy the include once.
-    edits = {}
     for i, fn in sites.items():
         if not source.startswith(fn, i):
             raise ValueError("Mismatched UI registration span")

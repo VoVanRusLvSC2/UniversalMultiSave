@@ -388,6 +388,8 @@ def transfer(lines: list[str], plan: FieldLayout,
                         output.stock_checks.extend([lines[-1], f'    if (UMS_LoadInt(k+"Slot47")==2 && UMSL47_Owns(k,true,{v}) && {verified}) {{ UMSX_CheckStock47(k,{v}); }}'])
                         output.stock_checks.extend(f"    {i}+=1; }}" for i,_ in reversed(loops))
                         stmt=f"UMSX_StockPosition47({v}); " + stmt
+                    if save and path in ui.rebuild and "@artwork" in args[1]:
+                        stmt = f"UMSL48_CheckArtwork(k,{v}); " + stmt
                     recipe = galaxy("CaptureWidget" if save else "RebuildWidget")
                     if not save and path in ui.reset_labels:
                         recipe = galaxy("LabelReset") + recipe

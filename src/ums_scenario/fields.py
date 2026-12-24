@@ -555,16 +555,8 @@ def generate(
         signature = (signature,"live-ui",sorted(isolated.items()))
     if observed:
         signature = (signature,"registered-ui",sorted(observed))
-    rebuild = {}
-    owners = {shape(path): (path,dims) for path,t,dims in rows if path in observed and t=="Dialog"}
-    for path,t,dims in rows:
-        if path not in observed or shape(path) not in scripts.widget_recipes:
-            continue
-        parent,args = scripts.widget_recipes[shape(path)]
-        if parent and (parent not in owners or owners[parent][1]!=dims):
-            continue
-        rebuild[path]=(owners[parent][0] if parent else "",args)
-        report.append(f"WidgetFactory\t{t}\t{path}\tAST creation and generation-checked retirement of owned slots.\t{args[0]}")
+    from .compiler.widget_factory import indexed_families
+    rebuild = indexed_families(rows, observed, scripts, report)
     scalar = {}
     unbound_cells = {}
     fade_rows = list(rows)

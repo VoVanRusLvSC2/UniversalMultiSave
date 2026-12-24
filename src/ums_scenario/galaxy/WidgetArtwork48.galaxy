@@ -1,3 +1,23 @@
+// Only owned image controls enter this check. Use the same set of seats
+// as UMSX_Control. An empty texture is valid, an absent journal key is not.
+void UMSL48_CheckArtwork(string key,int id) {
+    int seat=1;
+    bool seen=false;
+    string prefix="UMS.ui."+IntToString(id)+".";
+    while (seat<c_maxPlayers) {
+        if (PlayerType(seat)==c_playerTypeUser && PlayerStatus(seat)==c_playerStatusActive) {
+            if (DialogControlGetType(id)!=c_triggerControlTypeImage ||
+                !DataTableValueExists(true,prefix+IntToString(seat)+"Image")) {
+                DataTableSetString(true,"UMS.Block","Missing UI artwork "+key+" P"+IntToString(seat));
+                return;
+            }
+            seen=true;
+        }
+        seat+=1;
+    }
+    if (!seen) { DataTableSetString(true,"UMS.Block","No active UI seat "+key); }
+}
+
 // The initial texture is a seed. UMSX_Control reapplies the saved texture
 // independently to each mapped seat once the new handle exists.
 bool UMSL48_HasArtwork(string key) {

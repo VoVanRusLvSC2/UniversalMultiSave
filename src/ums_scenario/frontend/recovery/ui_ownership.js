@@ -272,26 +272,39 @@ function umsWidgets(file,text,lazy=[]) {
     // on actual creation, never by dereferencing the ambiguous final read.
     // A replay recipe may construct UI only. Never copy a callback body,
     // a computed argument, a variable index permutation or a shared alias.
-    const candidates=[], unboundChildren=[];
+    const candidates=[], unboundChildren=[], anonymousPlans=[];
     function anonymousChildren(left) {
         const statement=left.parent.parent, list=statement.parent?.statements;
         if (!list) return;
-        // Limit this diagnostic to the straight-line lifetime of LastCreated.
-        // A named slot, when present, is analyzed separately by observe().
-        for (let i=list.indexOf(statement)+1;i<list.length;i++) {
-            const node=list[i].expression, name=call(node);
-            if (!node || !keepsDialog(list[i])) break;
-            if (!(name==="DialogControlCreate" || /^libNtve_gf_CreateDialogItem/.test(name)) ||
-                !sdkUI(node) || call(node.arguments[0])!=="DialogLastCreated") continue;
-            const next=list[i+1]?.expression;
-            if (tag(next)==="BinaryExpression" && call(next.right)==="DialogControlLastCreated") continue;
-            unboundChildren.push([path(left),name,node.expression.pos,containingFunction(node)]);
+        // A branch can leave an unnamed child even if it is not taken
+        // in this execution. Check both arms before approving the family.
+        function inspect(items) {
+            for (const [i,stmt] of items.entries()) {
+                if (tag(stmt)==="IfStatement") {
+                    if (!keepsDialog(stmt.expression)) return false;
+                    const arms=[stmt.thenStatement,stmt.elseStatement].filter(Boolean);
+                    const safe=arms.map(arm=>inspect(tag(arm)==="Block" ? arm.statements : [arm]));
+                    if (safe.includes(false)) return false;
+                    continue;
+                }
+                const node=stmt.expression, name=call(node);
+                if (!node || !keepsDialog(stmt)) return false;
+                if (!(name==="DialogControlCreate" || /^libNtve_gf_CreateDialogItem/.test(name)) ||
+                    !sdkUI(node) || call(node.arguments[0])!=="DialogLastCreated") continue;
+                const next=items[i+1]?.expression;
+                if (tag(next)==="BinaryExpression" && call(next.right)==="DialogControlLastCreated") continue;
+                unboundChildren.push([path(left),name,node.expression.pos,containingFunction(node)]);
+            }
+            return true;
         }
+        inspect(list.slice(list.indexOf(statement)+1));
     }
     const shadowedConstants=new Set();
     function argument(a) {
         const k=tag(a);
         if (["StringLiteral","NumericLiteral","TrueKeyword","FalseKeyword"].includes(k)) return spell(a);
+        if (k==="PrefixUnaryExpression" && spell(a.operator)==="-" && tag(a.operand)==="NumericLiteral")
+            return "-"+spell(a.operand);
         if (k==="Identifier" && /^c_(?:anchor(?:TopLeft|Top|TopRight|Left|Center|Right|BottomLeft|Bottom|BottomRight)|triggerImageType(?:None|Normal|Border|HorizontalBorder|EndCap|NineSlice|Circular)|triggerBlendMode(?:Normal|Multiply|Lighten|Darken|Add|Subtract|Alpha))$/.test(spell(a))) return spell(a);
         if (["Color","ColorWithAlpha","StringToText"].includes(call(a)) && !defs.has(call(a)) &&
             !hiddenCalls.has(call(a)) && a.arguments.length===({Color:3,ColorWithAlpha:4,StringToText:1})[call(a)]) {
@@ -321,7 +334,11 @@ function umsWidgets(file,text,lazy=[]) {
         if (fn==="libNtve_gf_CreateDialogItemImage" && args[6]===null &&
             localIndices(create.arguments[7]) && !path(create.arguments[7]).includes("?")) args[6]="@artwork";
         if (args.includes(null)) return;
-        if (!child) anonymousChildren(left);
+        if (!child) {
+            anonymousChildren(left);
+            const anonymous=umsAnonymousSlots(left,file,{tag,spell,call,path,argument,sdkUI,keepsDialog});
+            if (anonymous) anonymousPlans.push(anonymous);
+        }
         candidates.push([path(left),child?path(parent):"",args,spell(left.argumentExpression),left.parent.parent.end,fn]);
     }
     const factorySites=[];
@@ -640,6 +657,7 @@ function umsWidgets(file,text,lazy=[]) {
     const recipes=candidates.filter(([key,owner,args])=>!args.some(arg=>shadowedConstants.has(arg)) && writers.get(key) && !escaped.has(key)
         && !shadows.has(key.split(/[.\[]/)[0])
         && ![...written,...escaped].some(parent=>key.startsWith(parent+".") || key.startsWith(parent+"[")));
-    return {unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
+    const safePlans=anonymousPlans.filter(plan=>plan[4].every(([,args])=>!args.some(arg=>shadowedConstants.has(arg))));
+    return {anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
         constructors,directWidgets,placements,helperControls,unprovenGetters,unsafeScalar:[...unsafeScalar,...shadows],recipes,dormant,vacant,literalSlots,widgetRetirements,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all,unknownRetirement};
 }

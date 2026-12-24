@@ -715,7 +715,7 @@ def expand(
         from ums_scenario.analysis.widget_lifetime import helper_diagnostics
         for path, text in audit_sources.items():
             tree = syntax_index(text)
-            library_report += helper_diagnostics(path,text,tree)
+            library_report += helper_diagnostics(path,text,tree,scripts.anonymous_widgets.values())
             library_report += region_diagnostics(path,text,tree,scripts.region_ids,scripts.region_names)
             library_report += startup_event_diagnostics(path,text,tree)
             for site in tree["triggers"]:

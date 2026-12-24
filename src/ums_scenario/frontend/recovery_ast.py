@@ -65,7 +65,7 @@ def _bundle():
     queries = (
         "flow", "binding", "analysis_file",
         "references", "trigger_factories", "object_references",
-        "state", "ui_ownership", "scenario_effects", "presentation_effects", "world_effects",
+        "state", "anonymous_slots", "ui_ownership", "scenario_effects", "presentation_effects", "world_effects",
         "tree", "worker_analysis", "worker_sites",
         "presets", "dialogs", "ui_factories", "ui_startup",
     )
@@ -127,6 +127,13 @@ def _ranges(source, tree):
              enumerate(re.finditer(r"[\U00010000-\U0010ffff]",source))]
     if extra:
         if tree.get("widgets"):
+            for group, column in (("recipes", 4), ("unboundChildren", 2), ("anonymousPlans", 2)):
+                for site in tree["widgets"].get(group, ()):
+                    site[column] -= bisect_left(extra, site[column])
+            for plan in tree["widgets"].get("anonymousPlans", ()):
+                for site in plan[4]:
+                    for column in (2, 3, 4):
+                        site[column] -= bisect_left(extra, site[column])
             for group,column in (("widgetOwners",2),("helperControls",3)):
                 for site in tree["widgets"].get(group, ()):
                     owner=site[column]

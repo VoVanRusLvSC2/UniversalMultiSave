@@ -71,13 +71,17 @@ let c_maxPlayers=4, c_triggerControlTypeImage=7,libA55E0401_gv_ums_src=0,libA55E
 function UMSX_BankKeyExists(a,b,key){return bank.has(key.slice(1))}
 function UMS_LoadString(k){return bank.get(k)}
 for(let key of ["lv_title","lv_flag","lv_buy"])gv_hud[key]=[0,0,0,0];
+let c_playerTypeUser=1,c_playerStatusActive=1;
+function PlayerType(p){return p===2?1:0}
+function PlayerStatus(p){return 1}
+function DialogControlGetType(id){if(!pictures.has(id))throw Error("stale image");return c_triggerControlTypeImage}
 let actual=[],geo=new Map(),assets=new Map(),saveDialog=DialogCreate,saveImage=libNtve_gf_CreateDialogItemImage;
 DialogCreate=(w,h,a,x,y)=>{let id=saveDialog();geo.set(id,[x,y]);return id};
 function libNtve_gf_CreateDialogItemButton(id){actual.push("button");return saveImage(id)}
 function libNtve_gf_CreateDialogItemCheckBox(id){actual.push("checkbox");return saveImage(id)}
 function libNtve_gf_CreateDialogItemLabel(id){actual.push("label");return saveImage(id)}
 libNtve_gf_CreateDialogItemImage=(id,w,h,a,x,y,t,art)=>{
-    actual.push("image");let handle=saveImage(id); assets.set(handle,art);return handle;
+    actual.push("image");let handle=saveImage(id); assets.set(handle,art);table.set("UMS.ui."+handle+".2Image",art);return handle;
 };
 let previous=UMSL_Widget;
 UMSL_Widget=(k,id,parent,control,writing)=>{
@@ -94,6 +98,13 @@ for(let i=0;i<100;i++){
     bank.clear();
     Attach(2,-i,140,i%2?"icon.dds":"");
     save();
+    if(i===0){
+        let key="UMS.ui."+gv_hud.lv_picture[2]+".2Image";
+        table.delete(key); save();
+        let problem=errors.pop();
+        if(!problem || problem[0]!=="UMS.Block" || !problem[1].endsWith(" P2"))throw Error("lost seat");
+        table.set(key,"");bank.clear();save();
+    }
     const artKey=[...bank.keys()].find(k=>k.endsWith("u2Image")).slice(0,-7);
     const geoKey=[...bank.keys()].find(k=>k.endsWith("surfx")).slice(0,-5);
     if(!UMSL48_HasOffsets(geoKey) || !UMSL48_HasArtwork(artKey))throw Error("missing capture");
