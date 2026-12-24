@@ -91,3 +91,20 @@ with TemporaryDirectory() as work:
     del base["fieldPaths"]
     assert compare(base, {"m":local})["differences"]["m"]["additionalFieldPaths"] is None
 print("PASS per-map class fields, exact upgrade targets, removal and inherited indices")
+
+from audit_game_data import TECH_WRITERS
+from ums_scenario.analysis.actions import ACTION_IDS
+from ums_scenario.analysis.state_effects import PROPERTIES
+assert TECH_WRITERS <= ACTION_IDS.keys() and TECH_WRITERS <= PROPERTIES.keys()
+for name in TECH_WRITERS:
+    sample=f"""
+    void {name}(int p);
+    void UMSX_{name}(int p) {{ {name}(p); }}
+    void UMSX_TechSet() {{ {name}(1); }}
+    void Change() {{ UMSX_{name}(1); {name}(2); }}
+    """
+    stream=list(tokens(sample))
+    row=catalog_writes(stream,pairs(stream))
+    assert row["routed"]=={name:1}
+    assert [x["owner"] for x in row["bypass"]]==["Change"]
+print("PASS technology permission audit distinguishes map writes, native wrappers and rollback")

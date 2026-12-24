@@ -20,8 +20,15 @@ WRITERS = {
 }
 
 
+TECH_WRITERS = {
+    "TechTreeAbilityAllow", "TechTreeUnitAllow", "TechTreeUpgradeAllow",
+    "TechTreeBehaviorAllow", "TechTreeSpecificRequirementEnable",
+    "TechTreeRequirementsEnable", "TechTreeRestrictionsEnable",
+}
+
+
 def catalog_writes(stream, pairs):
-    """Count direct catalog calls in emitted function bodies, excluding adapter internals."""
+    """Count direct catalog and technology permission calls in emitted function bodies, excluding adapter internals."""
     routed, bypass = Counter(), []
     owner, end = "", -1
     for i, t in enumerate(stream[:-1]):
@@ -34,7 +41,9 @@ def catalog_writes(stream, pairs):
             owner, end = t.text, pairs[after]
             continue
         name = t.text.removeprefix("UMSX_")
-        if name not in WRITERS:
+        if name not in WRITERS and name not in TECH_WRITERS:
+            continue
+        if owner == "UMSX_TechSet" and name in TECH_WRITERS and t.text == name:
             continue
         if owner == "UMSX_LoadFields" and name in ("CatalogLinkReplace","CatalogReferenceSet","CatalogFieldValueSet"):
             continue
