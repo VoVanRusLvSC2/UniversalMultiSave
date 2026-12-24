@@ -914,7 +914,9 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
         umsStartupSlots(file,functions,tag,text,call,binary,expr,owners,activations,references,shadow,collisions);
     const localPanels=destructive || stamped ? [] :
         umsLocalPanels(file,functions,tag,text,call,binary,expr,owners,activations,references,shadow,collisions);
-    return JSON.stringify({copiedControls,localPanels,startupSlots,inheritedLabels,presets,stagedImages,flagPanels,flagControls,dialogs,children:Object.fromEntries(children),privateDialogs:Object.fromEntries(closures),registered:Object.fromEntries(registered)});
+    const playerImages=destructive || stamped || !source.includes("PlayerGroupNextPlayer") ? [] :
+        umsPlayerImages(file,functions,tag,text,call,binary,expr,owners,activations,references,shadow,collisions);
+    return JSON.stringify({playerImages,copiedControls,localPanels,startupSlots,inheritedLabels,presets,stagedImages,flagPanels,flagControls,dialogs,children:Object.fromEntries(children),privateDialogs:Object.fromEntries(closures),registered:Object.fromEntries(registered)});
 }
 
 // Only native constructors with immutable arguments may run again in the
@@ -1815,4 +1817,124 @@ function umsProfileSetter(source, id) {
        name(call.arguments[0])!=="DialogControlLastCreated" || call.arguments[0].arguments.length) return null;
     return "libNtve_gf_SetDialogItemText("+id+","+call.arguments.slice(1).map(
         n=>source.slice(n.pos,n.end).trim()).join(",")+");";
+}
+
+// Prove one private dialog and one raw image per iteration. The saved frame,
+// never a constructor replay, owns the group cursor and all later setters.
+function umsPlayerImages(file,functions,tag,text,call,binary,expr,owners,activations,references,shadow,collisions) {
+    const arrays=new Map(), unsafe=new Set([...shadow,...collisions]);
+    for(const n of file.statements) if(tag(n)==="VariableDeclaration") {
+        unsafe.add(text(n.name));
+        if(!n.initializer && tag(n.type)==="ArrayType" && /^int\s*\[\s*\d+\s*\]$/.test(text(n.type)))
+            arrays.set(text(n.name),[]);
+    }
+    const names=["PlayerGroupActive","PlayerGroupNextPlayer","Wait","DialogCreate","DialogLastCreated",
+        "DialogControlCreate","DialogControlLastCreated","c_triggerControlTypeImage","c_timeGame",
+        "c_invalidDialogId","c_invalidDialogControlId","TriggerAddEventMapInit"];
+    if(!arrays.size || names.some(n=>unsafe.has(n))) return [];
+    const scan=[file],initCalls=[];
+    while(scan.length) {
+        const n=scan.pop();
+        if(tag(n)==="Identifier") {
+            if(arrays.has(text(n))) arrays.get(text(n)).push(n);
+            if(text(n)==="InitGlobals" && tag(n.parent)!=="FunctionDeclaration") initCalls.push(n);
+        }
+        sdk_utils.forEachChild(n,c=>{scan.push(c);});
+    }
+    const init=functions.filter(n=>text(n.name)==="InitGlobals");
+    const start=functions.filter(n=>text(n.name)==="InitMap");
+    const once=init.length===1 && start.length===1 && initCalls.length===1 &&
+        call(initCalls[0].parent)==="InitGlobals" && initCalls[0].parent.parent?.parent===start[0].body;
+    const windows=new Set(["DialogSetVisible","DialogSetImageVisible"]);
+    const controls=new Set(["DialogControlSetVisible","DialogControlSetEnabled","DialogControlSetSize",
+        "DialogControlFadeTransparency","libNtve_gf_SetDialogItemImage"]);
+    function exclusive(key,binding,child,create) {
+        return arrays.get(key)?.every(n=>{
+            const ref=n.parent;
+            if(tag(ref)==="VariableDeclaration") return ref.parent===file && ref.name===n;
+            if(tag(ref)!=="ElementAccessExpression" || ref.expression!==n) return false;
+            const p=ref.parent;
+            if(p===binding && ref===binding.left) return true;
+            if(binary(p)==="=" && ref===p.left && once &&
+               text(p.right)===(child?"c_invalidDialogControlId":"c_invalidDialogId")) {
+                let owner=p;
+                while(owner && tag(owner)!=="FunctionDeclaration") owner=owner.parent;
+                return owner===init[0];
+            }
+            return p.arguments?.[0]===ref && (p===create ||
+                ((child?controls:windows).has(call(p)) && !unsafe.has(call(p))));
+        });
+    }
+    const out=[];
+    const literal=n=>tag(n)==="NumericLiteral" && /^\d+$/.test(text(n));
+    const offset=n=>literal(n) || (tag(n)==="PrefixUnaryExpression" && text(n.operator)==="-" && literal(n.operand));
+    for(const fn of functions) {
+        const callback=text(fn.name), trigger=owners.get(callback);
+        if(!trigger || activations.get(callback)!==1 ||
+           !references.get(callback)?.every(n=>tag(n.parent)==="FunctionDeclaration") ||
+           references.get(trigger).filter(n=>call(n.parent)==="TriggerAddEventMapInit").length!==1) continue;
+        const body=fn.body.statements;
+        const loop=body[body.length-2];
+        if(body.length<7 || tag(loop)!=="WhileStatement" || text(loop.expression)!=="true" ||
+           tag(body.at(-1))!=="ReturnStatement" || text(body.at(-1).expression)!=="true") continue;
+        const guard=body[body.length-5];
+        if(tag(guard)!=="IfStatement" || text(guard.expression)!=="!runActions" || guard.elseStatement ||
+           guard.thenStatement.statements.length!==1 || tag(guard.thenStatement.statements[0])!=="ReturnStatement" ||
+           text(guard.thenStatement.statements[0].expression)!=="true" ||
+           !body.slice(0,-5).every(s=>tag(s)==="VariableDeclaration" && !s.initializer)) continue;
+        const group=expr(body[body.length-4]), index=expr(body[body.length-3]);
+        if(binary(group)!=="=" || binary(index)!=="=" || call(group.right)!=="PlayerGroupActive" ||
+           group.right.arguments.length || text(index.right)!=="-1") continue;
+        const g=text(group.left), seat=text(index.left);
+        const locals=body.filter(s=>tag(s)==="VariableDeclaration" && !s.initializer);
+        if(!locals.some(s=>text(s.name)===g && text(s.type)==="playergroup") ||
+           !locals.some(s=>text(s.name)===seat && text(s.type)==="int")) continue;
+        const stmts=loop.statement.statements;
+        if(stmts.length<8 || g===seat || locals.length!==2) continue;
+        const next=expr(stmts[0]), stop=stmts[1];
+        if(binary(next)!=="=" || text(next.left)!==seat || call(next.right)!=="PlayerGroupNextPlayer" ||
+           next.right.arguments.map(text).join(",")!==g+","+seat || tag(stop)!=="IfStatement" ||
+           binary(stop.expression)!=="<" || text(stop.expression.left)!==seat || text(stop.expression.right)!=="0" ||
+           stop.elseStatement || stop.thenStatement.statements.length!==1 ||
+           tag(stop.thenStatement.statements[0])!=="BreakStatement") continue;
+        const steps=[];
+        let valid=true;
+        for(const stmt of stmts.slice(2)) {
+            const x=expr(stmt);
+            if(call(x)==="Wait" && x.arguments.length===2 && tag(x.arguments[0])==="NumericLiteral" &&
+               text(x.arguments[1])==="c_timeGame") continue;
+            if(!x) {valid=false;break;}
+            steps.push(x);
+        }
+        if(!valid || steps.length<4) continue;
+        const [make,bind,create,link]=steps;
+        if(call(make)!=="DialogCreate" || make.arguments.length!==6 ||
+           call(create)!=="DialogControlCreate" || create.arguments.length!==2 ||
+           text(create.arguments[1])!=="c_triggerControlTypeImage") continue;
+        const [w,h,a,x,y,modal]=make.arguments;
+        if(!literal(w) || !literal(h) || tag(a)!=="Identifier" || !/^c_anchor\w+$/.test(text(a)) ||
+           unsafe.has(text(a)) || !offset(x) || !offset(y) || !["false","true"].includes(text(modal))) continue;
+        const binding=(n,getter)=>binary(n)==="=" && call(n.right)===getter && !n.right.arguments.length &&
+            tag(n.left)==="ElementAccessExpression" && text(n.left.argumentExpression)===seat;
+        if(!binding(bind,"DialogLastCreated") || !binding(link,"DialogControlLastCreated") ||
+           text(create.arguments[0])!==text(bind.left)) continue;
+        const parent=text(bind.left.expression),child=text(link.left.expression);
+        if(parent===child || collisions.has(parent) || collisions.has(child) ||
+           !exclusive(parent,bind,false,create) || !exclusive(child,link,true,null)) continue;
+        if(!steps.slice(4).every(n=>(controls.has(call(n)) || windows.has(call(n))) &&
+            !unsafe.has(call(n)) && text(n.arguments[0])===text(controls.has(call(n))?link.left:bind.left))) continue;
+        // Setters may read a player array but must not run a nested constructor,
+        // mutate the cursor or invoke an opaque helper during evaluation.
+        const params=steps.slice(4).flatMap(n=>n.arguments.slice(1));
+        while(params.length && valid) {
+            const n=params.pop();
+            if(tag(n)==="ElementAccessExpression" && tag(n.expression)==="Identifier" &&
+               text(n.argumentExpression)===seat) continue;
+            if(["StringLiteral","NumericLiteral","TrueKeyword","FalseKeyword"].includes(tag(n))) continue;
+            if(call(n)==="PlayerGroupAll" && !unsafe.has(call(n)) && !n.arguments.length) continue;
+            valid=false;
+        }
+        if(valid) out.push([trigger,callback,seat,parent,child,make.arguments.map(text)]);
+    }
+    return out;
 }

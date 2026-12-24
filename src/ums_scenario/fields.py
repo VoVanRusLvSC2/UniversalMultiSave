@@ -5,7 +5,8 @@ import re
 
 from .analysis.ownership import ownership
 from .analysis.globals import ScriptState
-from .compiler import image_pairs, startup_slots, local_panels
+from .analysis.field_names import library_credential, named_variables
+from .compiler import image_pairs, startup_slots, local_panels, player_images
 from .compiler.dialogs import project_families as dialog_families, dialog_templates, dialog_projection
 from .compiler.window_templates import guarded_constructor, window_templates
 from .films import CINEMA
@@ -47,31 +48,6 @@ def layout_recipes(source, positioned=None):
         name + "".join(f"[i{j}]" for j in range(len(rows[0][0]))): rows
         for name, rows in tree["stockRecipes"]
     }
-
-
-def library_credential(path, kind):
-    """Library credentials belong to the live installation, never a portable checkpoint."""
-    if kind != "string" or not re.match(r"^lib\w+_gv_", path, re.I):
-        return False
-    name = re.sub(r"\[[^\]]*\]|_", "", path.rsplit(".", 1)[-1]).casefold()
-    return name.endswith(("password", "passphrase", "privatekey", "clientsecret",
-                          "accesstoken", "authtoken", "apikey"))
-
-
-def named_variables(source, root):
-    """Distinguish a real multiword GUI label from a random 16-letter symbol."""
-    ids = {node.get("Id") for node in root.findall("Element[@Type='Variable']")}
-    labels = {}
-    for path in source.glob("*.SC2Data/LocalizedData/TriggerStrings.txt"):
-        for line in read(path).splitlines():
-            match = re.fullmatch(
-                r"Variable/Name/([0-9A-Fa-f]{8})=([A-Za-z]+(?: +[A-Za-z]+)+)", line
-            )
-            if match and match[1] in ids:
-                key = match[2].replace(" ", "").lower()
-                if len(key) == 16:
-                    labels.setdefault(key, set()).add(match[1])
-    return {name for name, ids in labels.items() if len(ids) == 1}
 
 
 def generate(
@@ -124,7 +100,8 @@ def generate(
     scripts.local_panels.clear()
     from .compiler import control_copies
     flag_controls, flag_panels, staged_images, presets, slot_arrays, copies = {}, {}, {}, {}, {}, {}
-    builders, children, private = dialog_families(source, flag_controls, flag_panels, staged_images, scripts.include_names, presets, slot_arrays, scripts.local_panels, copies) if expanded else ({}, {}, {})
+    seat_candidates=[]
+    builders, children, private = dialog_families(source, flag_controls, flag_panels, staged_images, scripts.include_names, presets, slot_arrays, scripts.local_panels, copies, seat_candidates) if expanded else ({}, {}, {})
     paired = image_pairs.extend_builders(source, builders) if expanded else {}
     hints = discover(code)
     boards = {
@@ -847,6 +824,15 @@ def generate(
         emit_constructors(lines,report,children,builders,eligible,paired)
         from .compiler.dialogs import label_resets
         reset_parents = label_resets(lines, staged, flag_panels)
+    seat_pairs={}
+    if seat_candidates and transformed:
+        blocked=set(observed)|set(shared)|set(isolated)|set(frames)|set(grids)|set(aliases)|set(paired)|set(builders)|set(image_recipes)
+        seat_pairs=player_images.certify(seat_candidates,scripts,rows,persistent,fixed_triggers,blocked,checks,report)
+        if seat_pairs:
+            signature=(signature,"player-images48",sorted(seat_pairs.items()))
+            if not staged: lines.append(galaxy("CheckStartupImage"))
+            if not (children or image_recipes or rebuild or scalar or paired): lines.append(galaxy("ForgetControl"))
+    seat_children={value[0] for value in seat_pairs.values()}
     if copies:
         signature=control_copies.certify(copies,staged,signature,report,checks)
     schema = hashlib.sha256(repr(signature).encode()).hexdigest()[:16]
@@ -932,7 +918,7 @@ def generate(
         if sites and action == "Prepare":
             ordered = order_presets(ordered, sites)
         for path, t, loops in ordered:
-            if path in copies: continue
+            if path in copies or (action=="Prepare" and path in seat_children): continue
             if path in shared:
                 lines.append(shared_ui.transfer(path, t, loops, action, index_controls, shared_recipes))
                 continue
@@ -1179,6 +1165,8 @@ def generate(
                             f'if ({v}<=0 && {owner}!=null) {{ {v}=TimerWindowCreate({params}); }} '
                             f'else if ({v}>0 && {owner}!=null) {{ TimerWindowSetTimer({v},{owner}); }} '
                             f'}} else if ({v}>0) {{ TimerWindowDestroy({v}); {v}=0; }}')
+                elif t=="Dialog" and path in seat_pairs:
+                    stmt = player_images.emit(seat_pairs,path,False)
                 elif t == "Dialog" and path in paired:
                     stmt = image_pairs.emit(path,paired[path],v,conflicts,False)
                 elif t == "Dialog" and path in builders:
@@ -1194,7 +1182,7 @@ def generate(
                             f'if (UMS_LoadBool(k+"Live") && {v}<=0) {{ {guarded_constructor(windows[shape(path)],v)} }}')
                 else:
                     stmt = ""
-                if t in ("Dialog", "TimerWindow") and path not in paired:
+                if t in ("Dialog", "TimerWindow") and path not in paired and path not in seat_pairs:
                     hide = "DialogSetVisible" if t == "Dialog" else "TimerWindowShow"
                     stmt += f' if (!UMS_LoadBool(k+"Live") && {v}>0) {{ {hide}({v},PlayerGroupAll(),false); }}'
             elif expanded and t == "Control" and action in ("Save", "Restore"):
@@ -1213,6 +1201,8 @@ def generate(
                     stmt = f'UMS_SaveBool(k+"Live",{v}>0); ' + stmt
             elif expanded and save and t == "Dialog":
                 stmt = f'UMS_SaveBool(k+"Live",{v}>0);'
+                if path in seat_pairs:
+                    stmt += player_images.emit(seat_pairs,path,True)
                 if path in paired:
                     stmt += image_pairs.emit(path,paired[path],v,conflicts,True)
                 if path in private:

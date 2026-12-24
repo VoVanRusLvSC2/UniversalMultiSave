@@ -1,0 +1,9 @@
+if (@image>0) {
+    if (@panel<=0 || DialogControlGetDialog(@image)!=@panel || DialogControlGetType(@image)!=c_triggerControlTypeImage) {
+        DataTableSetString(true,"UMS.Block","Wrong player image owner "+k);
+        return;
+    }
+    UMS_SaveInt(k+"Stage48",3);
+}
+else if (@panel>0) { UMS_SaveInt(k+"Stage48",2); }
+else { UMS_SaveInt(k+"Stage48",1); }

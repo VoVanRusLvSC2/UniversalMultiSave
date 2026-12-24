@@ -13,6 +13,7 @@ from ums_scenario.frontend.recovery_ast import verify_worker
 from ums_scenario.parser.lexer import tokens, pairs
 from ums_scenario.presentation import binding_key
 if __package__:
+    from .check_player_images import verify_player_images
     from .check_choices import verify_choices
     from .check_circle_events import verify_circles
     from .check_window_presets import verify_presets
@@ -20,6 +21,7 @@ if __package__:
     from .check_panel_owners import verify_panels
     from .check_scalar_widgets import scalar_widgets, verify_scalar_widgets, verify_source_claims, verify_inherited_labels, verify_image_pairs
 else:
+    from check_player_images import verify_player_images
     from check_choices import verify_choices
     from check_circle_events import verify_circles
     from check_window_presets import verify_presets
@@ -1364,6 +1366,9 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
     if inventory is not None and menus:
         inventory["choiceArrays"]=menus
     verify_startup_ui(stream,ends,startup)
+    player_images=verify_player_images(stream,ends,startup)
+    if inventory is not None and player_images:
+        inventory["playerImages"]=player_images
     copies=verify_control_copies(stream,ends,startup)
     if inventory is not None and copies:
         inventory["controlCopies"]=copies

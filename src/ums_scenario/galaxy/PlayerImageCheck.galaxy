@@ -1,0 +1,10 @@
+    i0=0;
+    while (i0<@width) {
+        k="@window_"+IntToString(i0);
+        if (UMS_LoadInt(k+"Stage48")<1 || UMS_LoadInt(k+"Stage48")>3 ||
+            UMS_LoadBool(k+"Live")!=(UMS_LoadInt(k+"Stage48")>1)) {
+            DataTableSetString(true,"UMS.Block","Invalid player image stage "+k);
+            return false;
+        }
+        i0+=1;
+    }

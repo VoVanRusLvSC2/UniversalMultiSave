@@ -1,0 +1,31 @@
+if (@image>0 && (@panel<=0 || DialogControlGetDialog(@image)!=@panel || DialogControlGetType(@image)!=c_triggerControlTypeImage)) {
+    DataTableSetString(true,"UMS.VerifyError","Foreign player image "+k);
+    return;
+}
+if (UMS_LoadInt(k+"Stage48")<3 && @image>0) {
+    UMS_RegisterControl("@childKey_"+IntToString(i0),0);
+    UMSL47_ForgetControl(@image);
+    DialogControlDestroy(@image);
+    @image=c_invalidDialogControlId;
+}
+if (UMS_LoadInt(k+"Stage48")==1 && @panel>0) {
+    UMS_RegisterDialog(k,0);
+    UMSX_DialogDestroy(@panel);
+    @panel=c_invalidDialogId;
+}
+if (UMS_LoadInt(k+"Stage48")>1 && @panel<=0) {
+    @panel=DialogCreate(@args);
+    if (@panel<=0) {
+        DataTableSetString(true,"UMS.VerifyError","Cannot create player window "+k);
+        return;
+    }
+}
+if (UMS_LoadInt(k+"Stage48")==3) {
+    if (@image<=0) { @image=UMSX_DialogControlCreate(@panel,c_triggerControlTypeImage); }
+    if (@image<=0 || DialogControlGetDialog(@image)!=@panel || DialogControlGetType(@image)!=c_triggerControlTypeImage) {
+        DataTableSetString(true,"UMS.VerifyError","Cannot create player image "+k);
+        return;
+    }
+    UMSX_Control("@childKey_"+IntToString(i0),@image,false);
+    UMSX_CheckStartupImage47("@childKey_"+IntToString(i0),@image);
+}

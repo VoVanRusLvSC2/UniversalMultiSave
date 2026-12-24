@@ -1,0 +1,153 @@
+from ums_scenario.fields import generate
+from ums_scenario.waits import wait_worker
+from ums_scenario.analysis.globals import ScriptState
+from ums_scenario.compiler.player_images import emit
+from ums_scenario.presentation import binding_key
+import quickjs
+
+source="""int[13] gv_windows;
+int[13] gv_badges;
+trigger gt_open;
+bool gt_open_Func(bool testConds,bool runActions){
+    // Automatic Variable Declarations
+    playergroup group;
+    int seat;
+    // Actions
+    if (!runActions) {return true;}
+    group = PlayerGroupActive();
+    seat = -1;
+    while (true) {
+        seat = PlayerGroupNextPlayer(group, seat);
+        if (seat < 0) { break; }
+        Wait(1.0, c_timeGame);
+        DialogCreate(300,100,c_anchorCenter,0,-12,true);
+        Wait(0.0, c_timeGame);
+        gv_windows[seat] = DialogLastCreated();
+        DialogControlCreate(gv_windows[seat], c_triggerControlTypeImage);
+        Wait(0.0, c_timeGame);
+        gv_badges[seat] = DialogControlLastCreated();
+        Wait(0.0, c_timeGame);
+        DialogControlSetSize(gv_badges[seat], PlayerGroupAll(), 300, 100);
+        DialogSetImageVisible(gv_windows[seat], false);
+    }
+    return true;
+}
+void gt_open_Init(){
+    gt_open=TriggerCreate("gt_open_Func");
+    TriggerAddEventMapInit(gt_open);
+}
+void InitTriggers(){gt_open_Init();}
+void InitMap(){InitTriggers();}
+"""
+
+def build(text, drop=False):
+    state=ScriptState()
+    worker=wait_worker("gt_open",text.split("runActions){")[1].split("\n}")[0],1,text,
+                       staging={},staged_bindings=state.staged_bindings)[0]
+    if drop:
+        state.staged_bindings.clear()
+    return generate(text,(),(),expanded=True,transformed=worker,scripts=state)
+code,report=build(source)
+assert "PlayerImage\tgv_windows[i0]\tgv_badges[i0]" in report
+assert "PlayerImage\t" not in build(source,True)[1]
+for bad in [
+    source+"void Use(){Pass(gv_badges[3]);}",
+    source+"void Use(){gv_windows[2]=0;}",
+    source+"void Use(){DialogDestroyAll();}",
+    source.replace("gv_badges[seat] =", "gv_badges[1] ="),
+    source.replace("PlayerGroupAll(), 300", "PlayerGroupAll(), Compute()"),
+    source.replace("int[13] gv_badges;", "int[10] gv_badges;"),
+    source.replace("c_triggerControlTypeImage","c_triggerControlTypeButton"),
+]:
+    assert "PlayerImage\t" not in build(bad)[1]
+print("PASS player image ownership requires exact dimensions, typed handoffs, isolated writes and literal arguments")
+
+pairs={"gv_windows[i0]":("gv_badges[i0]",("300","100","c_anchorCenter","0","-12","true"))}
+save,prepare=[emit(pairs,"gv_windows[i0]",flag) for flag in (True,False)]
+assert code.count(save)==1 and code.count(prepare)==1
+control=binding_key("gv_badges[i0]","Control")
+panel=binding_key("gv_windows[i0]","Dialog")
+assert "UMS_LoadInt(k+\"Stage48\")>3" in code
+assert "UMSX_Control(k,gv_badges[i0],false)" not in code
+vm=quickjs.Context()
+vm.set("child",control)
+vm.set("parent",panel)
+vm.eval("""
+const IntToString=String;
+let i0=0,k,seq=20,issue,bank={},parents={},objects={},calls=0;
+let gv_badges=Array(13).fill(-1),gv_windows=Array(13).fill(-1);
+let c_anchorCenter=5,c_triggerControlTypeImage=2,c_invalidDialogControlId=-1,c_invalidDialogId=-1;
+function UMS_SaveInt(key,v){bank[key]=v;}
+function UMS_LoadInt(key){return bank[key]||0;}
+function DialogCreate(w,h,a,x,y,b){if(w!==300||h!==100||y!==-12)throw Error('geometry');objects[++seq]=true;return seq;}
+function UMSX_DialogControlCreate(panel,type){if(!objects[panel]||type!==2)throw Error('owner');parents[++seq]=panel;return seq;}
+function DialogControlGetDialog(id){return parents[id];}
+function DialogControlGetType(id){if(!parents[id])throw Error('dead id');return 2;}
+function UMS_RegisterControl(key,id){if(key!==child+'_'+i0||id!==0)throw Error('child register');}
+function UMS_RegisterDialog(key,id){if(key!==k||id!==0)throw Error('window register');}
+function UMSL47_ForgetControl(id){if(!parents[id])throw Error('unknown child');}
+function DialogControlDestroy(id){delete parents[id];}
+function UMSX_DialogDestroy(id){if(Object.values(parents).includes(id))throw Error('destroy order');delete objects[id];}
+function UMSX_Control(key,id,writing){if(key!==child+'_'+i0||id!==gv_badges[i0]||writing)throw Error('restore');calls++;}
+function UMSX_CheckStartupImage47(key,id){if(parents[id]!==gv_windows[i0])throw Error('wrong parent');}
+function DataTableSetString(_,key,v){issue=key;}
+function save(){"""+save+"""}
+function prepare(){"""+prepare+"""}
+for(let n=0;n<100;n++){
+    let stages=[];
+    for(i0=0;i0<13;i0++){
+        k=parent+'_'+i0;
+        stages[i0]=1+(n+i0)%3;
+        bank[k+'Stage48']=stages[i0];
+        prepare();
+        save();
+        if(issue||bank[k+'Stage48']!==stages[i0])throw Error('capture');
+    }
+    if(n%2===0){objects={};parents={};gv_windows.fill(-1);gv_badges.fill(-1);}
+    for(i0=12;i0>=0;i0--){
+        k=parent+'_'+i0;
+        if(n%2){bank[k+'Stage48']=1+stages[i0]%3;prepare();}
+        bank[k+'Stage48']=stages[i0];
+        prepare();
+        let checkpoint=seq;
+        prepare();
+        if(seq!==checkpoint||issue||(gv_windows[i0]>0)!==(stages[i0]>1)||
+           (gv_badges[i0]>0)!==(stages[i0]===3))throw Error('stage');
+    }
+}
+i0=2;k=parent+'_2';bank[k+'Stage48']=3;prepare();
+let old=gv_badges[i0];parents[old]=99999;bank[k+'Stage48']=1;prepare();
+if(issue!=='UMS.VerifyError'||parents[old]!==99999||gv_badges[i0]!==old)throw Error('foreign');
+issue='';save();if(issue!=='UMS.Block')throw Error('foreign save');
+""")
+print("PASS 100 player-image cycles across 13 slots, mid-construction, new sessions, repeated restore and foreign child")
+
+import sys
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"tools"))
+from check_player_images import verify_player_images
+from ums_scenario.parser.lexer import tokens,pairs as token_pairs
+from ums_scenario.analysis.actions import route_observers
+
+worker=wait_worker("gt_open",source.split("runActions){")[1].split("\n}")[0],1,source,
+                   staging={},staged_bindings={})[0]
+packed=route_observers(worker)+"\n"+route_observers(code)
+
+def audit(script):
+    stream=list(tokens(script))
+    return verify_player_images(stream,token_pairs(stream),report.splitlines())
+
+assert audit(packed)==1
+for before,after in [("gv_badges[seat]=uwHandoffNew","gv_badges[2]=uwHandoffNew"),
+                     ("gv_windows[i0]=DialogCreate(300","gv_windows[i0]=DialogCreate(301"),
+                     ('UMS_LoadInt(k+"Stage48")>3','UMS_LoadInt(k+"Stage48")>4'),
+                     ('UMSX_Control(k,gv_badges[i0],true);',''),
+                     ('UMS_SaveInt(k+"Stage48",2);','')]:
+    assert before in packed
+    try:
+        audit(packed.replace(before,after))
+    except ValueError as exc:
+        assert "player image" in str(exc), exc
+    else:
+        raise AssertionError(before)
+print("PASS packed player worker, geometry, presence, preflight and properties")
