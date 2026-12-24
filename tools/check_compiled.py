@@ -428,6 +428,70 @@ def verify_stock_panels(stream, ends, rows):
     return len(keys)
 
 
+def verify_library_dispatches(stream, ends, rows):
+    """Match map start/stop sites and the resume host of each adopted callback."""
+    requested = {}
+    for row in rows:
+        if not row.startswith("LibraryDispatch\t"):
+            continue
+        _, steps, handle, detail = row.split("\t", 3)
+        info = re.fullmatch(r"owner (\d+), (\d+) starts, (\d+) stops, .*", detail)
+        if not info or handle in requested or not int(steps):
+            raise ValueError(f"Bad library dispatch claim {handle}")
+        owner, starts, stops = info.groups()
+        requested[handle] = (owner, int(steps), int(starts), int(stops))
+    if not requested:
+        return 0
+    hosts = {"UMSW_Library"+v[0]: k for k,v in requested.items()}
+    if len(hosts) != len(requested):
+        raise ValueError("Shared library dispatch slot")
+    words = [token.text for token in stream]
+    bodies = {}
+    actual = Counter()
+    for i, name in enumerate(words):
+        if name in requested and words[i-2:i] in (["TriggerExecute","("],["TriggerStop","("],
+                                                 ["UMSX_TriggerStop","("]):
+            raise ValueError(f"Unconverted library call {name}")
+        if name in hosts:
+            if words[i-2:i] == ["TriggerExecute","("]:
+                actual[hosts[name],"start"] += 1
+            if words[i-2:i] in (["TriggerStop","("],["UMSX_TriggerStop","("]):
+                actual[hosts[name],"stop"] += 1
+        if not name.startswith("UMSW_") or words[i+1:i+2]!=["("]:
+            continue
+        head = ends[i+1]+1
+        if words[head:head+1]==["{"]:
+            if name in bodies:
+                raise ValueError(f"Duplicate library runtime function {name}")
+            bodies[name] = "".join(words[head+1:ends[head]])
+    for handle, (owner, steps, starts, stops) in requested.items():
+        host = "UMSW_Library"+owner
+        entry = "UMSW_LibraryEntry"+owner
+        slot = f"uwMap[{owner}]"
+        install = bodies.get("UMSW_Install","")
+        factory = bodies.get(host,"")
+        worker = bodies.get("UMSW_Run"+owner,"")
+        if (actual[handle,"start"]!=starts or actual[handle,"stop"]!=stops or not starts
+                or install.count(host+"();")!=1 or f"uwLimit[{owner}]={steps};" not in install
+                or factory.count(f'if({slot}==null){{{slot}=TriggerCreate("{entry}");')!=1
+                or f"TriggerEnable({slot},TriggerIsEnabled({handle}))" not in factory
+                or f"return{slot};" not in factory
+                or f"returnUMSW_Run{owner}();" not in bodies.get(entry,"")
+                or f"UMSW_Claim({owner})" not in worker
+                or any(f"UMSW_Park({owner},{pc},uwDelay,{slot})" not in worker
+                       for pc in range(1,steps+1))):
+            raise ValueError(f"Incomplete library dispatch {handle}")
+    for row in rows:
+        if row.startswith("LibraryClockRead\t"):
+            _, _, field, owner = row.split("\t")
+            if (owner not in {"UMSW_Run"+v[0] for v in requested.values()}
+                    or f"UMSX_TimerGetElapsed({field})" not in bodies.get(owner, "")
+                    or any(words[j:j+4] == ["TimerGetElapsed", "(", field, ")"]
+                           for j,word in enumerate(words) if word=="TimerGetElapsed")):
+                raise ValueError(f"Incomplete clock handover {field}")
+    return len(requested)
+
+
 def verify_private_workers(stream, ends, claims):
     """Require the precreated handle, exact owner slot and both callback guards."""
     if not claims:
@@ -1195,6 +1259,9 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
         inventory["stockPanels"]=stock-moved-owned
         inventory["stagedPlacements"]=moved
     verify_private_workers(stream, ends, private)
+    adopted = verify_library_dispatches(stream, ends, startup)
+    if inventory is not None and adopted:
+        inventory["libraryDispatches"] = adopted
     verify_startup_bindings(stream,ends,startup)
     verify_range_bindings(stream,ends,startup)
     area_sites=verify_region_bindings(stream,ends,startup)

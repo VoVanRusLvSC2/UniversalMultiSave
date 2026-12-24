@@ -156,7 +156,7 @@ def reference_targets(code, names, folder):
     return result
 
 
-def external_state(folder, code, dependencies, warnings, timed=None, private=None, refs=None, layouts=None, vision=None, widgets=None, projected=None, clocks=None, startup=None, session_modes=None, waits=None):
+def external_state(folder, code, dependencies, warnings, timed=None, private=None, refs=None, layouts=None, vision=None, widgets=None, projected=None, clocks=None, startup=None, session_modes=None, waits=None, loops=None):
     doc = folder / "DocumentInfo"
     if not doc.is_file():
         return []
@@ -366,7 +366,7 @@ def external_state(folder, code, dependencies, warnings, timed=None, private=Non
     if startup is not None and callbacks:
         from .library_triggers import prove_bindings
         try:
-            startup.update(prove_bindings(code, roots, mods, callbacks, refs or {}, warnings, session_modes, waits))
+            startup.update(prove_bindings(code, roots, mods, callbacks, refs or {}, warnings, session_modes, waits, loops))
         except (OSError, ValueError, ET.ParseError) as exc:
             warnings.append(f"LibraryStartupDeferred\ttrigger\tclosure\t{exc}")
     return result

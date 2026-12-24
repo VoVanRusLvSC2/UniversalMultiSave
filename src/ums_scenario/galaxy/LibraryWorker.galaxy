@@ -1,0 +1,15 @@
+// The first map action can run before the save adapter's MapInit listener.
+// The original library still owns its eventless handle. All dispatches from
+// compiled map workers share one separate execution host.
+trigger UMSW_Library@owner() {
+    if (uwMap[@owner]==null) {
+        uwMap[@owner]=TriggerCreate("UMSW_LibraryEntry@owner");
+        TriggerEnable(uwMap[@owner],TriggerIsEnabled(@source));
+    }
+    return uwMap[@owner];
+}
+
+bool UMSW_LibraryEntry@owner(bool testConds,bool runActions) {
+    if (!runActions) { return true; }
+    return UMSW_Run@owner();
+}

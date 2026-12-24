@@ -15,6 +15,10 @@ def checkpoint(path, field, callback, key_line, checks, ranges, players, areas):
 
 
 def describe_binding(path, callback, events, scripts, clock_keys, tick_triggers):
+    plan = scripts.library_loops.get(path)
+    if plan and plan.owner:
+        return (f"Partial\ttrigger\t{path}\tPrivate frame {plan.owner} captures the wait and locals. "
+                "External UI and actions dispatched to other callbacks require independent checks")
     reason = scripts.library_waits.get(path)
     if reason:
         return (f"Partial\ttrigger\t{path}\tStartup callback and counters checked. "

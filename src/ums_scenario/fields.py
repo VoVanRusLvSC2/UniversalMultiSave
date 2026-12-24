@@ -205,6 +205,11 @@ def generate(
     if expanded:
         startup_timers.update(scripts.external_clocks & timer_fields)
         persistent.update(scripts.external_triggers)
+        for plan in scripts.library_loops.values():
+            if plan.owner:
+                for name in set(plan.clocks) & timer_fields:
+                    startup_timers.add(name)
+                    report.append(f"LibraryClockRead\ttimer\t{name}\tUMSW_Run{plan.owner}")
     startup_timers.difference_update(scripts.include_names)
     fixed_triggers = {}
     immediate = {}

@@ -994,7 +994,7 @@ def extra_entries(workers, entries, report):
     return install, callbacks
 
 
-def expand_waits(root, code, cinema=False, local_code="", local_files=None, regions=(), doodads=(), worker_triggers=None, startup_regions=(), markers=(), staged_bindings=None):
+def expand_waits(root, code, cinema=False, local_code="", local_files=None, regions=(), doodads=(), worker_triggers=None, startup_regions=(), markers=(), staged_bindings=None, library_loops=None):
     """Replace supported trigger actions only in the generated components copy."""
     staging={}
     def bound_worker(*args,**kwargs):
@@ -1281,6 +1281,13 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
     install, callbacks = extra_entries(
         workers, library + standalone + list(recursion.entries.values()), report
     )
+    declarations = []
+    if library_loops:
+        from .compiler.library_loops import lower
+        declarations, startups, library_callbacks = lower(
+            workers, code, source, len(names)+1, library_loops, wait_worker, report)
+        install.extend(startups)
+        callbacks.extend(library_callbacks)
     if not workers and not guarded and not unsafe and not observed:
         return code, "", "\n".join(report) + "\n"
     refresh = [pair for group in custom.values() for pair in group]
@@ -1295,6 +1302,8 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
                             for src in (code,local_code) if src)
     runtime = frame_io(workers, skipped, unsafe, install_lazy(install,mirrors,custom,private),
                        refresh, observed, regions, independent_clock,doodads,startup_regions,staging)
+    if declarations:
+        runtime = "\n".join(declarations) + "\n" + runtime
     if guarded:
         runtime += "\n" + GUARD_RUNTIME
     if callbacks:

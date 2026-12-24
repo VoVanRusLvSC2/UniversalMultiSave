@@ -111,7 +111,7 @@ def suspension_paths(files, callbacks):
     return {key: paths[callback] for key, callback in callbacks.items() if callback in paths}
 
 
-def prove_bindings(code, roots, mods, imported, aliases, warnings, session_modes=None, waits=None):
+def prove_bindings(code, roots, mods, imported, aliases, warnings, session_modes=None, waits=None, loops=None):
     """Only extend the permanent registry for already bound library fields."""
     if not imported:
         return {}
@@ -150,4 +150,7 @@ def prove_bindings(code, roots, mods, imported, aliases, warnings, session_modes
             continue
         result[key] = [callback, events]
         warnings.append(f"LibraryStartup\ttrigger\t{key}\t{callback} through {len(files)} scripts")
+    if loops is not None and risks:
+        from .library_loops import candidates
+        loops.update(candidates(files, code, result, imported, risks))
     return result

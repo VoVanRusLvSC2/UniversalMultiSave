@@ -141,6 +141,7 @@ class ScriptState:
     external_triggers: dict = field(default_factory=dict)
     session_modes: dict = field(default_factory=dict)
     library_waits: dict = field(default_factory=dict)
+    library_loops: dict = field(default_factory=dict)
 
     def visit(self, declaration, records, constants, prefix="", loops=(), stack=()):
         """Flatten nested records with the same keys and loops used for GUI values."""
@@ -290,6 +291,7 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
             result.external_triggers if not files else None,
             result.session_modes if not files else None,
             result.library_waits if not files else None,
+            result.library_loops if not files else None,
         )
         items.extend(d for d in external if d[1] not in local)
         for row in projected:
