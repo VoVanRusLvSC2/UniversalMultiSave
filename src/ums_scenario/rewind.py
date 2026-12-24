@@ -201,6 +201,19 @@ def persistent_arrays(source, *, scalar=False):
     return recipes
 
 
+def marker_preflight(markers, lifecycle):
+    """Check the selected A/B record before either world or live handles are touched."""
+    if not markers:
+        return ""
+    from .templates import galaxy
+    checks=[]
+    for field in markers:
+        key="Marker"+hashlib.sha256(field.encode()).hexdigest()[:16]
+        checks.append(f'    if (!UMSR_MarkerRecord("{key}")) {{ DataTableSetString(true,"UMS.Block","Invalid marker {key}"); return false; }}')
+    lifecycle.bind(24,"UMSR_CheckMarkers")
+    return galaxy("PingPreflight").replace("@checks","\n".join(checks))
+
+
 def objective_pings(source, lifecycle):
     """Recreate only persistent markers with an unambiguous factory and a named destination."""
     lines = source.splitlines()

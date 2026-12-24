@@ -158,3 +158,52 @@ for broken in [snippet.replace("gv_first=PingCreate(","gv_first=PingLastCreated(
         continue
     raise AssertionError("packed marker corruption missed")
 print("PASS packed marker verification catches stale ID, missing capture, wrong readback and absent rollback")
+
+
+from ums_scenario.rewind import marker_preflight
+from ums_scenario.templates import Lifecycle
+from ums_scenario.frontend.recovery_ast import verify_worker
+import re
+import hashlib
+
+events=Lifecycle()
+assert marker_preflight([],events)=="" and not events.install
+projection=marker_preflight(["gv_marker","gv_ping[1]"],events)
+assert events.install==['UMSX_Bind(24,TriggerCreate("UMSR_CheckMarkers"));']
+verify_worker(projection)
+test=quickjs.Context()
+test.eval("""
+let rows=new Map(),reason="",libA55E0401_gv_ums_src=1,libA55E0401_gv_ums_sec="selected";
+function libA55E0401_gf_GuiGet(k){return rows.get(k)??"";}
+function UMSX_BankKeyExists(b,section,k){return b===1 && section==="selected" && rows.has(k);}
+function DataTableSetString(_,k,msg){if(k!=="UMS.Block")throw Error("wrong channel");reason=msg;}
+"""+projection.replace("bool UMSR_", "function UMSR_").replace("string k)", "k)").replace(
+    "bool testConds,bool runActions", "testConds,runActions").replace("    string ","    let "))
+key="Marker"+hashlib.sha256(b"gv_marker").hexdigest()[:16]
+other="Marker"+hashlib.sha256(b"gv_ping[1]").hexdigest()[:16]
+test.set("key",key)
+test.set("other",other)
+assert test.eval("""
+function valid(){reason="";return UMSR_CheckMarkers(false,true);}
+if(!UMSR_CheckMarkers(true,false)||valid())throw Error("phase or empty record");
+rows.set("B"+key+"Live","0");
+rows.set("B"+other+"Live","0");
+if(!valid())throw Error("absent markers");
+rows.set("B"+key+"Live","1");
+for(const p of ["B","I","P","C","R"]) rows.set(p+key,"0");
+for(const suffix of ["D","S","R"])rows.set("F"+key+suffix,"0");
+rows.set("NameT"+key,"");rows.set("B"+key+"Attached","0");
+if(!valid())throw Error("valid zero values");
+for(const [k,v] of [...rows]){
+ rows.delete(k);
+ if(valid()||!reason.includes(k.includes(other)?other:key))throw Error("missing "+k);
+ rows.set(k,v);
+}
+rows.set("R"+key,"4");
+if(valid())throw Error("detached but has unit");
+rows.set("B"+key+"Attached","1");
+if(!valid())throw Error("valid target");
+rows.set("R"+key,"-1");
+!valid()
+""")
+print("PASS marker preflight rejects each missing key, invalid host, preserves empty tooltip and explicit absence")

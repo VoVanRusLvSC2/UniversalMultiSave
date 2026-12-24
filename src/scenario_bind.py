@@ -780,6 +780,8 @@ def expand(
             # One dynamic owner requires a shared registry across all aliases.
             recipes = {}
         marker_source, markers = objective_pings(code, lifecycle)
+        from ums_scenario.rewind import marker_preflight
+        marker_source += marker_preflight(markers, lifecycle)
         clock_keys={}
         code, clocks, clock_report = bind_attack_clocks(root, code, clock_keys=clock_keys)
         if not clocks and root.find("Element[@Type='CustomScript']/InitFunc[.='umsSourceInit']") is not None:

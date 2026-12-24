@@ -1,0 +1,24 @@
+// Do not construct a marker before all required payloads are available.
+bool UMSR_MarkerRecord(string k) {
+    string live=libA55E0401_gf_GuiGet("B"+k+"Live");
+    string target;
+    string attached;
+    string visible;
+    if (live=="0") { return true; }
+    if (live!="1") { return false; }
+    attached=libA55E0401_gf_GuiGet("B"+k+"Attached");
+    target=libA55E0401_gf_GuiGet("R"+k);
+    visible=libA55E0401_gf_GuiGet("B"+k);
+    if ((attached!="0" && attached!="1") || (visible!="0" && visible!="1")) { return false; }
+    if (target=="" || target=="-1" || (attached=="1")!=(target!="0")) { return false; }
+    if (libA55E0401_gf_GuiGet("P"+k)=="" || libA55E0401_gf_GuiGet("I"+k)=="" ||
+        libA55E0401_gf_GuiGet("C"+k)=="" || libA55E0401_gf_GuiGet("F"+k+"D")=="" ||
+        libA55E0401_gf_GuiGet("F"+k+"S")=="" || libA55E0401_gf_GuiGet("F"+k+"R")=="") { return false; }
+    return UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"NameT"+k);
+}
+
+bool UMSR_CheckMarkers(bool testConds,bool runActions) {
+    if (!runActions) { return true; }
+@checks
+    return true;
+}
