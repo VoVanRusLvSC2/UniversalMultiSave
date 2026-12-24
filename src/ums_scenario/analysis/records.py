@@ -177,7 +177,10 @@ def global_ids(source, root, code, revision=None):
 def unused_members(source, rows):
     """Prove that a handle has neither a direct use nor a parent value escape."""
     from ..frontend.recovery_ast import index
-    candidates = [path for path, kind, _ in rows if kind == "actor" and "." in path]
+    # GUI and script-only maps can both declare unused record members.
+    # A missing read alone is insufficient. Neither the member nor any
+    # parent record may have a write, initializer, copy or opaque use.
+    candidates = [path for path, kind, _ in rows if kind in {"actor","region","revealer"} and "." in path]
     if not candidates:
         return set()
     tree = index(source)

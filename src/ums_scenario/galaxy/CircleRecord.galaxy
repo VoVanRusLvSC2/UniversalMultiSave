@@ -1,0 +1,14 @@
+// The generated worker evaluates each point once. The owning subscription
+// has a fixed radius and direction and cannot expose its region handle.
+int umsc47Count@id;
+bool umsc47Lost@id;
+region UMSC47_Circle@id(point center,fixed radius) {
+    region shape=@constructor(center,radius);
+    if (center==null || shape==null || radius!=@radius || umsc47Count@id>=65535) {
+        umsc47Lost@id=true;
+        return shape;
+    }
+    DataTableSetString(true,"UMS.Circles.@id."+IntToString(umsc47Count@id),UMSC47_Pack(center));
+    umsc47Count@id+=1;
+    return shape;
+}

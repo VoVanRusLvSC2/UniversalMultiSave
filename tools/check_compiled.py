@@ -13,11 +13,13 @@ from ums_scenario.frontend.recovery_ast import verify_worker
 from ums_scenario.parser.lexer import tokens, pairs
 from ums_scenario.presentation import binding_key
 if __package__:
+    from .check_circle_events import verify_circles
     from .check_window_presets import verify_presets
     from .check_unit_events import game_source
     from .check_panel_owners import verify_panels
     from .check_scalar_widgets import scalar_widgets, verify_scalar_widgets, verify_source_claims, verify_inherited_labels, verify_image_pairs
 else:
+    from check_circle_events import verify_circles
     from check_window_presets import verify_presets
     from check_unit_events import game_source
     from check_panel_owners import verify_panels
@@ -1264,6 +1266,10 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
         inventory["libraryDispatches"] = adopted
     verify_startup_bindings(stream,ends,startup)
     verify_range_bindings(stream,ends,startup)
+    wrappers = _verified_shape_wrappers(stream,ends) if any(s.startswith("CircleEvents\t") for s in startup) else ()
+    replayed=verify_circles(stream,ends,startup,wrappers)
+    if inventory is not None and replayed:
+        inventory["dynamicCircleEvents"]=replayed
     area_sites=verify_region_bindings(stream,ends,startup)
     if inventory is not None and area_sites:
         inventory["anonymousRegionEvents"]=area_sites
@@ -1383,7 +1389,7 @@ def inspect(archive, tsv):
         from ums_scenario.compiler.regions import placed_regions
         # On script-only maps the creator and event calls live in a real
         # include, while the bank bindings remain in the main script.
-        source = (game_source(root) if counts["WindowPreset"] or counts["PlayerBinding"] or counts["RangePointBinding"] or counts["EventRegionBinding"]
+        source = (game_source(root) if counts["WindowPreset"] or counts["PlayerBinding"] or counts["RangePointBinding"] or counts["EventRegionBinding"] or counts["CircleEvents"]
                   else (root / "MapScript.galaxy").read_text(encoding="utf-8-sig"))
         workers = verify(source, callbacks, factories, inventory, scalars, private, rows, placed_regions(root))
     if len(workers) < counts["ResumableWait"] + counts["CustomWait"]:

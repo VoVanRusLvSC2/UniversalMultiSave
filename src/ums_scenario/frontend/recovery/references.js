@@ -1179,6 +1179,29 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
         return tag(args[0])==="NumericLiteral" && /^(0|[1-9][0-9]*)$/.test(spell(args[0])) &&
             ids.get(name)?.has(Number(spell(args[0])))===true;
     }
+    // A runtime event owns its circle. Capture the point when the event is
+    // registered. The point expression can depend on live map variables.
+    const replay=ids.has("dynamicCircles"), circles=new Map(), retains=new Set();
+    function dynamicCircle(event,key) {
+        if (!replay || tag(event.parent)!=="ExpressionStatement" ||
+            events.get("TriggerAddEventUnitRegion")?.join()!=="unitref,region,bool" ||
+            event.arguments.length!==4 || tag(event.arguments[1])!=="NullKeyword" ||
+            !["TrueKeyword","FalseKeyword"].includes(tag(event.arguments[3])) ||
+            !regionsStayPrivate()) return false;
+        const area=event.arguments[2];
+        if (tag(area)!=="CallExpression" || spell(area.expression)!=="RegionCircle" ||
+            constructors.get("RegionCircle")?.join()!=="region,point,fixed" || area.arguments.length!==2 ||
+            ["TriggerAddEventUnitRegion","RegionCircle","TriggerCreate","TriggerDestroy","Point","PointGetX","PointGetY"]
+                .some(name=>functions.has(name) || shadowedSelectors.has(name))) return false;
+        const [point,radius]=area.arguments;
+        if (!["Identifier","ElementAccessExpression","PropertyAccessExpression"].includes(tag(point)) ||
+            tag(radius)!=="NumericLiteral" || !/^[0-9]+(?:\.[0-9]+)?$/.test(spell(radius)) ||
+            !(Number(spell(radius))>0 && Number(spell(radius))<524288)) return false;
+        const site=[event.pos,spell(point),spell(radius),spell(event.arguments[3])];
+        if (!circles.has(key)) circles.set(key,[]);
+        circles.get(key).push(site);
+        return true;
+    }
     const stack=[file];
     while (stack.length) {
         const node=stack.pop();
@@ -1187,6 +1210,8 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
         const key=spell(node), p=node.parent;
         if (tag(p)==="VariableDeclaration" && p.name===node && p.parent===file) continue;
         if (modes.get(key)?.expr===p) continue;
+        if (replay && tag(p)==="CallExpression" && (borrowedSlots.has(spell(p.expression)) ||
+            spell(p.expression)==="TriggerWaitForTrigger")) retains.add(key);
         if (borrowed.has(node) || (borrows && tag(p)==="CallExpression" && borrows(p,node))) continue;
         // The skip scope is serialized in the caller frame. Its callback is
         // a borrowed global, never an event binding on the target trigger.
@@ -1205,6 +1230,7 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
                 /^0(?:\.0+)?$/.test(spell(p.arguments[1])) && tag(p.arguments[2])==="Identifier" &&
                 spell(p.arguments[2])==="c_timeGame" && immutable.get("c_timeGame")==="int";
             if (stable && !functions.has(fn) && (events.has(fn) || tick || (clock && managed.has(key)))) {
+                if (fn==="TriggerAddEventUnitRegion" && dynamicCircle(p,key)) continue;
                 const stmt=p.parent, block=stmt.parent, init=block?.parent;
                 if (tag(stmt)!=="ExpressionStatement" || tag(init)!=="FunctionDeclaration" ||
                         init.body!==block || !startup.has(spell(init.name))) {
@@ -1268,6 +1294,14 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
             if (exposed.has(callback) || unsafe.has(key) || destroyed.has(key) || !/^[a-zA-Z_]\w*$/.test(callback)) continue;
             const [owner,start]=creators.get(key);
             const uses=listeners.get(key)||[];
+            if (replay) {
+                if (!circles.has(key) || uses.length || retains.has(key) || managed.has(key) ||
+                    [...writes.values()].filter(x=>x===callback).length!==1) continue;
+                const rows=circles.get(key).sort((a,b)=>a[0]-b[0]).map(r=>r.slice(1));
+                if (rows.some(r=>r[1]!==rows[0][1] || r[2]!==rows[0][2])) continue;
+                result[key]=[callback,rows];
+                continue;
+            }
             if (modes.has(key) && modes.get(key).fn!==owner) continue;
             if (uses.some(([,fn,pos])=>fn!==owner || pos<=start)) continue;
             if (bound.has(key) && !managed.has(key) && uses.length!==1) continue;

@@ -843,6 +843,8 @@ def expand(
         helpers, legacy_owners = vision.emit(recipes, transformed, lifecycle)
         owners.update(legacy_owners)
         runtime = helpers + runtime
+        from ums_scenario.compiler.circles import instrument as instrument_circles
+        runtime = instrument_circles(original, runtime, scripts, clock_keys, locals_.values())
         owners.update(
             vision.presentation_owners(original, transformed, repaint, markers, marker_source)
         )

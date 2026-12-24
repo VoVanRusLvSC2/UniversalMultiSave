@@ -181,7 +181,7 @@ def generate(
     dormant={}
     observed=set()
     from .analysis.records import unused_members
-    unused = unused_members(source, gui_rows) if expanded else set()
+    unused = unused_members(source, gui_rows + scripts.rows) if expanded else set()
     unit_fields = {p for p,t,d in gui_rows + scripts.rows if t=="unit" and not d}
     derived = {}
     script_paths = {name for name,_,_ in scripts.rows}
@@ -205,6 +205,7 @@ def generate(
     if expanded:
         startup_timers.update(scripts.external_clocks & timer_fields)
         persistent.update(scripts.external_triggers)
+        persistent.update({k:(v[1],[]) for k,v in scripts.circle_events.items()})
         for plan in scripts.library_loops.values():
             if plan.owner:
                 for name in set(plan.clocks) & timer_fields:
@@ -321,15 +322,8 @@ def generate(
                     scripts.required_listeners.append((kind,target,uid,tail,center))
                     report.append(f"PlacedSubscription\t{target}\t{uid}\t{kind}\t{int(center)}")
             fixed_triggers[path] = callback
-            if path in range_points:
-                report.append(f"RangePointBinding\t{path}\t{callback}\t{','.join(range_points[path])}")
-            if path in region_events:
-                shape_call, entering = region_events[path]
-                report.append(f"EventRegionBinding\t{path}\t{callback}\t{shape_call}\t{entering}")
-            if path in player_events:
-                selectors = ";".join(",".join(row) for row in player_events[path])
-                report.append(f"PlayerBinding\t{path}\t{callback}\t{selectors}")
-            from .compiler.subscriptions import describe_binding
+            from .compiler.subscriptions import describe_binding, binding_report
+            binding_report(path, callback, range_points, region_events, player_events, report)
             report.append(describe_binding(path, callback, events, scripts, clock_keys, tick_triggers))
             rows.append((path,t,loops))
             continue
@@ -703,6 +697,8 @@ def generate(
     moving_children = {key for key, row in staged_images.items() if row[6]}
     if moving_children:
         signature=(signature,"staged-placement47",tuple(sorted(moving_children)))
+    if scripts.circle_events:
+        signature=(signature,"event-circles47",sorted(scripts.circle_events.items()))
     if region_events:
         signature=(signature,"registered-regions47",sorted(region_events.items()))
     if player_events:
@@ -732,6 +728,8 @@ def generate(
         lines.append(galaxy("TableFamilies").replace("@families","\n".join(rules)))
     if reconnect:
         lines.append(galaxy("TriggerReconnect"))
+    from .compiler import circles
+    circles.register(scripts.circle_events, rows, report, checks, lines)
     lines.extend(dispatch.emit(table) for table in tables)
     if any(t=="wave" and path in derived for path,t,_ in rows):
         lines.append(galaxy("WaveMembership"))
@@ -1415,6 +1413,7 @@ def generate(
             prime, diagnostics = prime_plan(source)
             lines[-1:-1] = prime
             report.extend(diagnostics)
+        lines[-1:-1] = circles.emit(scripts.circle_events,action)
         if event_units and action in ("Save", "Restore"):
             lines[-1:-1] = unit_events.emit(event_units, save)
     counts = [

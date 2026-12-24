@@ -1,0 +1,65 @@
+// Capture, preflight, prepare and readback use the same schema for the
+// selected checkpoint and the emergency snapshot. Zero is a real state.
+bool UMSC47_IO@id(int phase) {
+    string total;
+    string row;
+    string slot;
+    int i=0;
+    int n=umsc47Count@id;
+    bool same;
+    trigger fresh;
+    region shape;
+    if (@target==null || TriggerGetFunction(@target)!="@callback" || umsc47Lost@id) { return false; }
+    if (phase==0) { UMS_SaveString("Circles@id",IntToString(n)); }
+    else {
+        total=UMS_LoadString("Circles@id");
+        if (total==null || total=="") { return false; }
+        n=StringToInt(total);
+        if (n<0 || n>65535 || IntToString(n)!=total) { return false; }
+    }
+    same=n==umsc47Count@id;
+    while (i<n) {
+        slot=IntToString(i);
+        if (phase==0) {
+            row=DataTableGetString(true,"UMS.Circles.@id."+slot);
+            if (UMSC47_Point(row)==null) { return false; }
+            UMS_SaveString("Circles@id."+slot,row);
+        }
+        else {
+            row=UMS_LoadString("Circles@id."+slot);
+            if (UMSC47_Point(row)==null) { return false; }
+            if (same && row!=DataTableGetString(true,"UMS.Circles.@id."+slot)) { same=false; }
+        }
+        i+=1;
+    }
+    if (phase==3) { return same; }
+    if (phase!=2 || same) { return true; }
+    if (TriggerActiveCount(@target)!=0) { return false; }
+    fresh=TriggerCreate("@callback");
+    if (fresh==null) { return false; }
+    TriggerEnable(fresh,false);
+    i=0;
+    while (i<n) {
+        row=UMS_LoadString("Circles@id."+IntToString(i));
+        shape=RegionCircle(UMSC47_Point(row),@radius);
+        if (shape==null) { TriggerDestroy(fresh); return false; }
+        TriggerAddEventUnitRegion(fresh,null,shape,@enter);
+        i+=1;
+    }
+    // Phase 18 refreshes ownership before the logical counters are restored.
+    // Dispatch tables rebind their slots to this new handle in phase 19.
+    TriggerDestroy(@target);
+    @target=fresh;
+    i=0;
+    while (i<n) {
+        slot=IntToString(i);
+        DataTableSetString(true,"UMS.Circles.@id."+slot,UMS_LoadString("Circles@id."+slot));
+        i+=1;
+    }
+    while (i<umsc47Count@id) {
+        DataTableValueRemove(true,"UMS.Circles.@id."+IntToString(i));
+        i+=1;
+    }
+    umsc47Count@id=n;
+    return true;
+}

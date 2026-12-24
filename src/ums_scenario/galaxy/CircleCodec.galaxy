@@ -1,0 +1,22 @@
+// Coordinates are packed as whole and fractional fixed units. No decimal
+// conversion, mutable point handle or script expression is replayed.
+string UMSC47_Number(fixed x) {
+    int w=FixedToInt(x);
+    return IntToString(w)+" "+IntToString(FixedToInt((x-IntToFixed(w))*4096.0));
+}
+string UMSC47_Pack(point center) {
+    return UMSC47_Number(PointGetX(center))+" "+UMSC47_Number(PointGetY(center));
+}
+fixed UMSC47_Read(string row,int pos) {
+    int w=StringToInt(StringWord(row,pos));
+    int f=StringToInt(StringWord(row,pos+1));
+    if (w< -524288 || w>524287 || f< -4095 || f>4095 || (w== -524288 && f<0)) { return 0.0; }
+    return IntToFixed(w)+IntToFixed(f)/4096.0;
+}
+point UMSC47_Point(string row) {
+    point center;
+    if (row==null || row=="" || StringLength(row)>40) { return null; }
+    center=Point(UMSC47_Read(row,1),UMSC47_Read(row,3));
+    if (center==null || UMSC47_Pack(center)!=row) { return null; }
+    return center;
+}
