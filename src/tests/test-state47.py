@@ -956,7 +956,9 @@ void Make() {
 }
 """
 snippet,markers=objective_pings(campaign_marker,Lifecycle())
-assert markers==["gv_info.goal[1]"] and 'UMS_LoadText(' in snippet and 'GetCaption' not in snippet
+assert markers==["gv_info.goal[1]"] and '"PingObjective"' in snippet and 'GetCaption' not in snippet
+assert 'UMS_PingState(' in snippet and 'libVCMI_gf_CreateObjectivePing' not in snippet
+assert 'PingLastCreated' not in snippet and 'UMS_LoadPoint(' in snippet
 assert not objective_pings(campaign_marker.replace("PingSetColor","Reward(); PingSetColor"),Lifecycle())[1]
 assert not objective_pings(campaign_marker.replace(",true,",",Select(),"),Lifecycle())[1]
 print("PASS campaign objective through an argument-reordering helper, no reward or text getter replay")

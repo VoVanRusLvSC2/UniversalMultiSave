@@ -1054,3 +1054,21 @@ dialogs now statically covered. Seven Partial remain (four pings, a trigger,
 a label and its parent). 25 callbacks and 37 workers checked. R221 Roleplay
 retained 562 Partial. The R223 suite produced 533 PASS lines. This proof
 does not measure native UI behavior or add a new gameplay result.
+
+### R224–226 marker recreation
+
+Use the return value of PingCreate. A rejected creation now records the
+stable marker key in UMS.VerifyError instead of using another marker's
+last-created ID. The campaign helper in the local VoidCampaignMissionLib
+also launches a sound trigger. Rebuild its objective or bonus model from
+the saved point and color and restore the tooltip and scale in UMS_PingState.
+The unified AST projection retains source order for interleaved direct
+and campaign constructors. An intermediate KSP build changed ordering,
+which the R220 comparison caught and R226 corrected.
+
+Checked 4 Station and 12 Boss slots in R224 and 6 KSP slots in R226.
+All 22 keys match R220 in order. The restore bodies no longer reference
+LastCreated, a placed-unit position, or a campaign callback. Simulated
+100 failure and retry cycles. R226 produced 536 offline PASS lines.
+No new gameplay evidence. Marker families remain Partial pending checks
+of attachment changes, model mutations and engine behavior.

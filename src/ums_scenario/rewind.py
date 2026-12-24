@@ -188,7 +188,7 @@ def persistent_arrays(source, *, scalar=False):
         if scalar:
             key="Marker"+hashlib.sha256(name.encode()).hexdigest()[:16]
             recipes[name]=(f'PingCreate(PlayerGroupAll(),{model},UMS_LoadPoint("{key}"),'
-                           f'UMS_LoadColor("{key}"),{duration});',None)
+                           f'UMS_LoadColor("{key}"),{duration});')
             continue
         dims=re.findall(r"\bint\[(\d+)\]\s+"+name+r"\s*;",clean(source))
         if len(dims)!=1 or not 1<=int(dims[0])<=64:
@@ -197,7 +197,7 @@ def persistent_arrays(source, *, scalar=False):
             field=f"{name}[{i}]"
             key="Marker"+hashlib.sha256(field.encode()).hexdigest()[:16]
             recipes[field]=(f'PingCreate(PlayerGroupAll(),{model},UMS_LoadPoint("{key}"),'
-                            f'UMS_LoadColor("{key}"),{duration});',None)
+                            f'UMS_LoadColor("{key}"),{duration});')
     return recipes
 
 
@@ -208,16 +208,8 @@ def objective_pings(source, lifecycle):
     declared = set(re.findall(r"\bint\s+(\w+)\b",clean(source))) if "libNtve_gf_CreatePingFacingAngle" in source else set()
     for i, line in enumerate(lines[:-1]):
         call = line.strip()
-        fixed = re.fullmatch(
-            r'PingCreate\(PlayerGroupAll\(\),\s*"\w+",\s*PointFromId\(\d+\),\s*Color(?:WithAlpha)?\([\d., ]+\),\s*0(?:\.0+)?\);',
-            call,
-        )
-        campaign = re.fullmatch(
-            r'libVCMI_gf_CreateObjectivePing\(true,\s*UnitGetPosition\(UnitFromId\((\d+)\)\),\s*StringExternal\("[\w/]+"\)\);',
-            call,
-        )
         angle = _angle_marker(call)
-        if not (fixed or campaign or angle):
+        if not angle:
             continue
         match = re.fullmatch(
             r"\s*(gv_\w+(?:\.\w+|\[\d+\])*)\s*=\s*PingLastCreated\(\);\s*", lines[i + 1]
@@ -225,50 +217,47 @@ def objective_pings(source, lifecycle):
         if not match:
             continue
         field = match[1]
-        if angle and field in declared:
+        if field in declared:
             continue
         if field in markers:
             markers[field] = None
             continue
-        if angle:
-            key = "Marker" + hashlib.sha256(field.encode()).hexdigest()[:16]
-            model, duration = angle
-            call = (f'PingCreate(PlayerGroupAll(),{model},UMS_LoadPoint("{key}"),'
-                    f'UMS_LoadColor("{key}"),{duration});')
-        markers[field] = (
-            call.replace("UnitFromId(", "UMS_Placed("),
-            campaign[1] if campaign else None,
-        )
-    if "libVCMI_gf_CreateObjectivePing" in source:
+        key = "Marker" + hashlib.sha256(field.encode()).hexdigest()[:16]
+        model, duration = angle
+        markers[field] = (f'PingCreate(PlayerGroupAll(),{model},UMS_LoadPoint("{key}"),'
+                          f'UMS_LoadColor("{key}"),{duration});')
+    if "libVCMI_gf_CreateObjectivePing" in source or "PingCreate" in source:
         import json
         from .frontend.recovery_ast import _parser_input, _worker_parser
         vm,_=_worker_parser()
         pairs=vm.get("umsCampaignPings")(_parser_input(source))
-        for field, mode in json.loads(pairs or "[]"):
+        for field, model in json.loads(pairs or "[]"):
             key="Marker"+hashlib.sha256(field.encode()).hexdigest()[:16]
-            markers.setdefault(field,(f'libVCMI_gf_CreateObjectivePing({mode},UMS_LoadPoint("{key}"),UMS_LoadText("{key}"));',None))
+            # VoidCampaignMissionLib also activates a sound trigger. Recreate
+            # just the persistent shell. UMS_PingState replays scale and tooltip.
+            markers.setdefault(field,(f'PingCreate(PlayerGroupAll(),{model},UMS_LoadPoint("{key}"),'
+                                      f'UMS_LoadColor("{key}"),0.0);'))
     markers.update(persistent_arrays(source))
     if "PingDestroyAll(" in clean(source):
         return "", []
     save = []
     load = []
     keys = []
-    for field, recipe in markers.items():
-        if not recipe:
+    for field, call in markers.items():
+        if not call:
             continue
-        call, uid = recipe
         key = "Marker" + hashlib.sha256(field.encode()).hexdigest()[:16]
-        allowed = f" && UMS_Placed({uid})!=null" if uid else ""
+        # Never borrow LastCreated when native creation fails.
         save.append(f'    UMS_SaveBool("{key}Live",{field}>0);')
         save.append(f'    if ({field}>0) {{ UMS_PingState("{key}",{field},true); }}')
         load.extend(
             [
                 f'    if (UMS_LoadBool("{key}Live")) {{',
-                f"        if ({field}<=0{allowed}) {{",
-                "            " + call,
-                f"            {field}=PingLastCreated();",
+                f"        if ({field}<=0) {{",
+                f"            {field}={call}",
                 "        }",
                 f'        if ({field}>0) {{ UMS_PingState("{key}",{field},false); }}',
+                f'        else {{ DataTableSetString(true,"UMS.VerifyError","Marker creation failed {key}"); }}',
                 f"    }} else if ({field}>0) {{ PingDestroy({field}); {field}=0; }}",
             ]
         )

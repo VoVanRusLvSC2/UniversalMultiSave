@@ -1380,6 +1380,7 @@ function umsCampaignPings(text) {
     const call=n=>tag(n)==="CallExpression"?spell(n.expression):"";
     const flag=new Map([["libVCMI_gf_CreateObjectivePing",0]]);
     const defs=file.statements.filter(n=>tag(n)==="FunctionDeclaration" && n.body);
+    if (defs.some(fn=>["libVCMI_gf_CreateObjectivePing","PingCreate","PingLastCreated"].includes(spell(fn.name)))) return "[]";
     for(let depth=0;depth<16;depth++) {
         const old=flag.size;
         for(const fn of defs) {
@@ -1406,13 +1407,26 @@ function umsCampaignPings(text) {
         const field=spell(n.left);
         if(!/^gv_\w+(?:\.\w+|\[\d+\])*$/.test(field)) continue;
         const stmts=n.parent.parent?.statements, i=stmts?.indexOf(n.parent) ?? -1;
-        const prev=stmts?.[i-1], id=flag.get(call(prev?.expression));
+        const prev=stmts?.[i-1], ctor=prev?.expression, fn=call(ctor);
         if(call(n.right)!=="PingLastCreated" || i<1 || tag(prev)!=="ExpressionStatement" ||
-           id===undefined || recipes.has(field)) { unsafe.add(field); continue; }
-        const value=spell(prev.expression.arguments[id]);
-        if(value==="true" || value==="false") recipes.set(field,value);
+           recipes.has(field)) { unsafe.add(field); continue; }
+        let model=null;
+        if(fn==="PingCreate" && ctor.arguments.length===5) {
+            const [group,link,,,duration]=ctor.arguments;
+            if(call(group)==="PlayerGroupAll" && group.arguments.length===0 &&
+               tag(link)==="StringLiteral" && /^"\w+"$/.test(spell(link)) &&
+               tag(duration)==="NumericLiteral" && Number(spell(duration))===0)
+                model=spell(link);
+        } else if(flag.has(fn)) {
+            const value=spell(ctor.arguments[flag.get(fn)]);
+            if(value==="true") model='"PingObjective"';
+            if(value==="false") model='"PingBonus"';
+        }
+        if(model===null) unsafe.add(field);
+        else recipes.set(field,[model,n.pos]);
     }
-    return JSON.stringify([...recipes].filter(([field])=>!unsafe.has(field)));
+    return JSON.stringify([...recipes].filter(([field])=>!unsafe.has(field))
+        .sort((a,b)=>a[1][1]-b[1][1]).map(([field,[model]])=>[field,model]));
 }
 
 // A named attachment is looked up on the same placed actor immediately after
