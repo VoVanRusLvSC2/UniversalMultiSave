@@ -5,14 +5,19 @@ import vm from "node:vm";
 
 const code=["IsolatedUI","ExternalWidget"].map(file=>
     fs.readFileSync("ums_scenario/galaxy/"+file+".galaxy","utf8")
-).join("\n").replace(/^void /gm,"function ")
+).join("\n").replace(/^(?:void |bool (?=UMSL47_DialogSurface))/gm,"function ")
  .replace(/\b(?:string|bool|int) (?=\w+[,)]|\w+,bool)/g,"")
  .replace(/^(\s*)(?:int|bool|string) /gm,"$1let ");
 const bank=new Map(),table=new Map();
 let priority=0, denyOrder=false;
 let active=true, enabled=false, image=false, denied=false, controls=0, reads=0;
 function check(id){assert.equal(id,12);assert(active);reads++;}
+let channel=0,offscreen=false,modal=false,rejectSurface=false;
 const env={
+    DialogGetChannel:()=>channel,DialogSetChannel:(_,v)=>{if(!rejectSurface)channel=v},
+    DialogIsOffscreen:()=>offscreen,DialogSetOffscreen:(_,v)=>{if(!rejectSurface)offscreen=v},
+    DialogIsModal:()=>modal,
+    StringWord:(s,n)=>s.split(" ")[n-1]??"",
     UMSX_DialogMountIO(){},
     UMS_SaveInt:(k,v)=>bank.set(k,v),UMS_LoadInt:k=>bank.get(k)??0,
     UMS_SaveBool:(k,v)=>bank.set(k,v),UMS_LoadBool:k=>bank.get(k)??false,
@@ -157,6 +162,48 @@ Object.assign(env,{
     DialogGetOffsetX:()=>0,DialogGetOffsetY:()=>0,DialogGetRelativeAnchor:()=>0,
 });
 vm.runInNewContext(panel,env);
+for (const invoke of [
+    save=>env.ums_panelIO(12,"routing",save),
+    save=>env.UMSL47_DialogSurface("routing",12,save)
+]){
+    for (let i=0;i<100;i++){
+        const expected=[i%4,!!(i&1)];
+        [channel,offscreen]=expected;
+        modal=!!(i&2);
+        invoke(true);
+        channel=9;offscreen=!offscreen;
+        invoke(false);
+        assert.deepEqual([channel,offscreen],expected);
+    }
+    table.clear();modal=!modal;channel=8;
+    invoke(false);
+    assert.match(table.get("UMS.VerifyError"),/modal/i);
+    assert.equal(channel,8);
+    table.clear();modal=!modal;rejectSurface=true;
+    invoke(false);
+    assert.match(table.get("UMS.VerifyError"),/channel/i);
+    rejectSurface=false;table.clear();invoke(false);
+    assert.equal(channel,3);
+}
+bank.set("routingChannel","3");
+env.UMSL47_DialogSurface("routing",12,false);
+assert.match(table.get("UMS.VerifyError"),/Invalid dialog routing/);
+table.clear();bank.delete("routingChannel");
+memory.set("routing",memory.get("routing").split(" ").slice(0,11).join(" "));
+modal=false;channel=9;offscreen=true;
+env.UMSL47_DialogSurface("routing",12,false);
+env.ums_panelIO(12,"routing",false);
+assert.deepEqual([channel,offscreen],[9,true]);
+assert(!table.has("UMS.VerifyError"));
+channel=0;offscreen=false;env.ums_unverified=0;
+env.UMSL_Widget("guard",12,4,false,true);
+modal=true;enabled=!enabled;image=!image;shown=[false,true,false];
+const beforeRouting=[enabled,image,...shown];
+env.UMSL_Widget("guard",12,4,false,false);
+assert.match(table.get("UMS.VerifyError"),/modal/i);
+assert.deepEqual([enabled,image,...shown],beforeRouting);
+modal=false;table.clear();
+console.log("PASS dialog channel and offscreen x100, modal mismatch, rejected writes and retry");
 for (const section of ["UMS12_Staging","UMS12_Recovery"]){
     env.ums_sec=section;
     for(const start of ["","A.dds"]){

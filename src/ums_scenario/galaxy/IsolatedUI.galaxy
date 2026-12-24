@@ -85,10 +85,12 @@ void UMSL47_LinkEnd(bool save) {
 
 // Only live, lifetime-checked dialogs reach this adapter. Never persist a
 // session-local parent ID. Relative links require a registered parent.
-void UMSL47_DialogSurface(string key,int id,bool save) {
+bool UMSL47_DialogSurface(string key,int id,bool save) {
     bool full;
     string image;
     string priority;
+    string routing;
+    int flags;
     int mode;
     if (save) {
         full=DialogIsFullscreen(id);
@@ -98,6 +100,10 @@ void UMSL47_DialogSurface(string key,int id,bool save) {
         UMSL47_LinkWindow(key,id,mode,true);
         UMS_SaveInt(key+"mode",mode);
         UMS_SaveString(key+"Order",IntToString(DialogGetRenderPriority(id)));
+        flags=0;
+        if (DialogIsOffscreen(id)) { flags+=1; }
+        if (DialogIsModal(id)) { flags+=2; }
+        UMS_SaveString(key+"Channel",IntToString(DialogGetChannel(id))+" "+IntToString(flags));
         UMS_SaveText(key+"title",DialogGetTitle(id));
         UMS_SaveString(key+"img",DialogGetImage(id));
         UMS_SaveReal(key+"alpha",DialogGetTransparency(id));
@@ -110,13 +116,32 @@ void UMSL47_DialogSurface(string key,int id,bool save) {
                 UMS_SaveInt(key+"y",DialogGetOffsetY(id));
             }
         }
-        return;
+        return true;
     }
     mode=UMS_LoadInt(key+"mode");
-    if (mode==0) { return; }
+    if (mode==0) { return true; }
     if (mode<1 || mode>3) {
         DataTableSetString(true,"UMS.FieldReport","Invalid dialog layout "+key);
-        return;
+        return false;
+    }
+    routing=UMS_LoadString(key+"Channel");
+    if (routing!="") {
+        flags=StringToInt(StringWord(routing,2));
+        if (flags<0 || flags>3 || routing!=IntToString(StringToInt(StringWord(routing,1)))+" "+IntToString(flags)) {
+            DataTableSetString(true,"UMS.VerifyError","Invalid dialog routing "+key);
+            return false;
+        }
+        routing=StringWord(routing,1);
+        if (DialogIsModal(id)!=((flags & 2)!=0)) {
+            DataTableSetString(true,"UMS.VerifyError","Dialog modal mismatch "+key);
+            return false;
+        }
+        if (DialogGetChannel(id)!=StringToInt(routing)) { DialogSetChannel(id,StringToInt(routing)); }
+        if (DialogIsOffscreen(id)!=((flags & 1)!=0)) { DialogSetOffscreen(id,((flags & 1)!=0)); }
+        if (IntToString(DialogGetChannel(id))!=routing || DialogIsOffscreen(id)!=((flags & 1)!=0)) {
+            DataTableSetString(true,"UMS.VerifyError","Dialog channel or offscreen mismatch "+key);
+            return false;
+        }
     }
     priority=UMS_LoadString(key+"Order");
     if (priority!="") {
@@ -129,7 +154,7 @@ void UMSL47_DialogSurface(string key,int id,bool save) {
     if (DialogIsFullscreen(id)!=full) { DialogSetFullscreen(id,full); }
     if (DialogIsFullscreen(id)!=full) {
         DataTableSetString(true,"UMS.FieldReport","Dialog fullscreen mismatch "+key);
-        return;
+        return false;
     }
     if (!full) {
         DialogSetSize(id,UMS_LoadInt(key+"w"),UMS_LoadInt(key+"h"));
@@ -152,6 +177,7 @@ void UMSL47_DialogSurface(string key,int id,bool save) {
     if (DialogGetImage(id)!=image || DialogGetTransparency(id)!=UMS_LoadReal(key+"alpha")) {
         DataTableSetString(true,"UMS.FieldReport","Dialog appearance mismatch "+key);
     }
+    return true;
 }
 
 // A zero mask is reserved for old snapshots. The presence bit keeps
@@ -203,7 +229,7 @@ void UMSL_LiveWidget(string key,int id,bool live,bool control,bool save) {
         UMSX_Control(key,id,save);
         return;
     }
-    UMSL47_DialogSurface(key+"surf",id,save);
+    if (!UMSL47_DialogSurface(key+"surf",id,save)) { return; }
     UMSX_DialogMountIO(key,id,save);
     UMSL47_DialogFlags(key,id,save);
     if (!save) { seats=UMS_LoadInt(key+"Seats47"); }

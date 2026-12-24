@@ -38,6 +38,16 @@ assert claim in report,report[:1500]
 panel="Supported\tDialog\tgv_panel\tPrivate startup window"
 assert panel in report
 for target in ["gv_panel","DialogLastCreated()"]:
+    for setter,arg in [("DialogSetEnabled","false"),("DialogSetOffscreen","true"),
+                       ("DialogSetRenderPriority","0"),("DialogSetChannel","2"),
+                       ("DialogSetTransparency","0.25")]:
+        extra=f"void Later(){{{setter}({target},{arg});}}"
+        assert panel in compile_shop(source+extra)[1],extra
+        assert panel not in compile_shop(source+extra+f"void {setter}(int x,int y){{}}")[1]
+    assert panel not in compile_shop(source+f"void Later(){{DialogSetObservedType({target},1);}}")[1]
+    assert panel not in compile_shop(source+f"void Later(){{DialogSetChannel({target});}}")[1]
+print("PASS startup dialog proof accepts verified surface setters and rejects ambiguous bindings")
+for target in ["gv_panel","DialogLastCreated()"]:
     extra="void Later(){DialogSetTitle("+target+',StringToText("New"));}'
     assert panel not in compile_shop(source+extra)[1]
 

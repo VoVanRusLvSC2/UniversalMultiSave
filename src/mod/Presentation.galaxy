@@ -41,7 +41,7 @@ void ums_panelIO(int id,string key,bool save) {
             if (visible) { mask=mask | (1 << p); }
             p+=1;
         }
-        ums_put(key,ums_num(mask)+" "+ums_bit(DialogIsEnabled(id))+" "+ums_num(DialogGetWidth(id))+" "+ums_num(DialogGetHeight(id))+" "+ums_num(DialogGetAnchor(id))+" "+ums_num(DialogGetOffsetX(id))+" "+ums_num(DialogGetOffsetY(id))+" "+ums_fix(DialogGetTransparency(id))+" "+ums_bit(DialogIsImageVisible(id))+" "+ums_num(DialogGetRelativeAnchor(id))+" "+ums_num(DialogGetRenderPriority(id)));
+        ums_put(key,ums_num(mask)+" "+ums_bit(DialogIsEnabled(id))+" "+ums_num(DialogGetWidth(id))+" "+ums_num(DialogGetHeight(id))+" "+ums_num(DialogGetAnchor(id))+" "+ums_num(DialogGetOffsetX(id))+" "+ums_num(DialogGetOffsetY(id))+" "+ums_fix(DialogGetTransparency(id))+" "+ums_bit(DialogIsImageVisible(id))+" "+ums_num(DialogGetRelativeAnchor(id))+" "+ums_num(DialogGetRenderPriority(id))+" "+ums_num(DialogGetChannel(id))+" "+ums_bit(DialogIsOffscreen(id))+" "+ums_bit(DialogIsModal(id)));
         // Engine IDs are session-local. Store the registry key and explicitly
         // distinguish absolute anchoring from an unresolved external parent.
         fullscreen=DialogIsFullscreen(id);
@@ -65,6 +65,19 @@ void ums_panelIO(int id,string key,bool save) {
     else {
         s=ums_get(key);
         if (s=="") { return; }
+        // Channel zero and onscreen are real values. Older records stop at priority.
+        if (StringWord(s,12)!="") {
+            if (StringWord(s,14)=="" || DialogIsModal(id)!=(ums_i(s,14)==1)) {
+                DataTableSetString(true,"UMS.VerifyError","Dialog modal or incomplete routing mismatch "+key);
+                return;
+            }
+            if (DialogGetChannel(id)!=ums_i(s,12)) { DialogSetChannel(id,ums_i(s,12)); }
+            if (DialogIsOffscreen(id)!=(ums_i(s,13)==1)) { DialogSetOffscreen(id,ums_i(s,13)==1); }
+            if (DialogGetChannel(id)!=ums_i(s,12) || DialogIsOffscreen(id)!=(ums_i(s,13)==1)) {
+                DataTableSetString(true,"UMS.VerifyError","Dialog channel or offscreen mismatch "+key);
+                return;
+            }
+        }
         ums_panelsApplied+=1;
         DialogSetEnabled(id,ums_i(s,2)==1);
         DialogSetTitle(id,UMSX_BankValueGetAsText(ums_src,ums_sec,"NameUI"+key));

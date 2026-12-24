@@ -17,7 +17,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null) {
     const membersAllowed=new Set(stamped ? JSON.parse(recordFields) : []);
     const bindable=name=>scalar.has(name) || membersAllowed.has(name);
     const windows=new Set(["DialogSetVisible","DialogSetImageVisible","DialogSetTitle",
-        "DialogSetImage","DialogSetRenderPriority","DialogSetEnabled","DialogSetFullscreen","DialogSetTransparency","DialogSetSize","DialogSetPosition"]);
+        "DialogSetImage","DialogSetRenderPriority","DialogSetChannel","DialogSetOffscreen","DialogSetEnabled","DialogSetFullscreen","DialogSetTransparency","DialogSetSize","DialogSetPosition"]);
     const create=new Set(["DialogControlCreate", ...["Button","CheckBox","Image","Label","EditBox",
         "ListBox","ProgressBar","PullDown","Slider"].map(s=>"libNtve_gf_CreateDialogItem"+s)]);
     const controls=new Set(["DialogControlFadeTransparency",
@@ -40,7 +40,11 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null) {
         text(n.type)==="trigger").map(n=>text(n.name)));
     const relevant=new Set([...ownerNames,...shadow]);
     const activations=new Map(), panels=new Map();
-    const panelFlags=new Set(["DialogSetVisible","DialogSetImageVisible"]);
+    // Only properties with explicit, independent readback on registered panels.
+    const panelFlags=new Set(["DialogSetVisible","DialogSetImageVisible","DialogSetEnabled",
+        "DialogSetRenderPriority","DialogSetChannel","DialogSetOffscreen","DialogSetTransparency"]);
+    const panelWrite=n=>panelFlags.has(call(n)) && !shadow.has(call(n)) &&
+        n.arguments.length===(call(n)==="DialogSetVisible"?3:2);
     const flags=new Set(["DialogControlSetVisible","DialogControlSetEnabled"]);
     const initialArt=new Set();
     const artSetters=new Set(["libNtve_gf_SetDialogItemImage","libNtve_gf_SetDialogItemImageType"]);
@@ -640,10 +644,10 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null) {
     }
     const flagPanels={};
     const safePanel=[...implicit].every(n=>call(n)!=="DialogLastCreated" ||
-        bindings.has(n.parent) || panelFlags.has(call(n.parent)));
+        bindings.has(n.parent) || panelWrite(n.parent));
     if (safePanel) for (const [key,callback] of panels) {
         if (!closures.get(key)?.every(id=>flagControls[id]?.[0]===callback)) continue;
-        if (!refs.get(key).every(n=>!call(n.parent) || bindings.has(n.parent) || panelFlags.has(call(n.parent)))) continue;
+        if (!refs.get(key).every(n=>!call(n.parent) || bindings.has(n.parent) || panelWrite(n.parent))) continue;
         flagPanels[key]=closures.get(key);
     }
     return JSON.stringify({flagPanels,flagControls,dialogs,children:Object.fromEntries(children),privateDialogs:Object.fromEntries(closures),registered:Object.fromEntries(registered)});

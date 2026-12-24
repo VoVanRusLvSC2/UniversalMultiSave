@@ -12023,7 +12023,7 @@ void libA55E0401_gf_GuiPanelIO (int lp_id, string lp_key, bool lp_save) {
 
             lv_p = (lv_p + 1);
         }
-        libA55E0401_gf_GuiPut(lp_key, ((((((((((((((((((((libA55E0401_gf_GuiNum(lv_mask) + " ") + libA55E0401_gf_GuiBit(DialogIsEnabled(lp_id))) + " ") + libA55E0401_gf_GuiNum(DialogGetWidth(lp_id))) + " ") + libA55E0401_gf_GuiNum(DialogGetHeight(lp_id))) + " ") + libA55E0401_gf_GuiNum(DialogGetAnchor(lp_id))) + " ") + libA55E0401_gf_GuiNum(DialogGetOffsetX(lp_id))) + " ") + libA55E0401_gf_GuiNum(DialogGetOffsetY(lp_id))) + " ") + libA55E0401_gf_GuiFix(DialogGetTransparency(lp_id))) + " ") + libA55E0401_gf_GuiBit(DialogIsImageVisible(lp_id))) + " ") + libA55E0401_gf_GuiNum(DialogGetRelativeAnchor(lp_id))) + " ") + libA55E0401_gf_GuiNum(DialogGetRenderPriority(lp_id))));
+        libA55E0401_gf_GuiPut(lp_key, ((((((((((((((((((((((((((libA55E0401_gf_GuiNum(lv_mask) + " ") + libA55E0401_gf_GuiBit(DialogIsEnabled(lp_id))) + " ") + libA55E0401_gf_GuiNum(DialogGetWidth(lp_id))) + " ") + libA55E0401_gf_GuiNum(DialogGetHeight(lp_id))) + " ") + libA55E0401_gf_GuiNum(DialogGetAnchor(lp_id))) + " ") + libA55E0401_gf_GuiNum(DialogGetOffsetX(lp_id))) + " ") + libA55E0401_gf_GuiNum(DialogGetOffsetY(lp_id))) + " ") + libA55E0401_gf_GuiFix(DialogGetTransparency(lp_id))) + " ") + libA55E0401_gf_GuiBit(DialogIsImageVisible(lp_id))) + " ") + libA55E0401_gf_GuiNum(DialogGetRelativeAnchor(lp_id))) + " ") + libA55E0401_gf_GuiNum(DialogGetRenderPriority(lp_id))) + " ") + libA55E0401_gf_GuiNum(DialogGetChannel(lp_id))) + " ") + libA55E0401_gf_GuiBit(DialogIsOffscreen(lp_id))) + " ") + libA55E0401_gf_GuiBit(DialogIsModal(lp_id))));
         lv_fullscreen = DialogIsFullscreen(lp_id);
         if (((lv_fullscreen == false) == true)) {
             lv_parent = DialogGetRelativeDialog(lp_id);
@@ -12051,6 +12051,27 @@ void libA55E0401_gf_GuiPanelIO (int lp_id, string lp_key, bool lp_save) {
         lv_s = libA55E0401_gf_GuiGet(lp_key);
         if ((lv_s == "")) {
             return ;
+        }
+
+        if ((StringWord(lv_s, 12) != "")) {
+            if ((((StringWord(lv_s, 14) == "") || (DialogIsModal(lp_id) != (libA55E0401_gf_GuiI(lv_s, 14) == 1))) == true)) {
+                DataTableSetString(true, "UMS.VerifyError", ("Dialog modal or incomplete routing mismatch " + lp_key));
+                return ;
+            }
+
+            if ((DialogGetChannel(lp_id) != libA55E0401_gf_GuiI(lv_s, 12))) {
+                DialogSetChannel(lp_id, libA55E0401_gf_GuiI(lv_s, 12));
+            }
+
+            if ((DialogIsOffscreen(lp_id) != (libA55E0401_gf_GuiI(lv_s, 13) == 1))) {
+                DialogSetOffscreen(lp_id, (libA55E0401_gf_GuiI(lv_s, 13) == 1));
+            }
+
+            if ((((DialogGetChannel(lp_id) != libA55E0401_gf_GuiI(lv_s, 12)) || (DialogIsOffscreen(lp_id) != (libA55E0401_gf_GuiI(lv_s, 13) == 1))) == true)) {
+                DataTableSetString(true, "UMS.VerifyError", ("Dialog channel or offscreen mismatch " + lp_key));
+                return ;
+            }
+
         }
 
         libA55E0401_gv_ums_panelsApplied = (libA55E0401_gv_ums_panelsApplied + 1);

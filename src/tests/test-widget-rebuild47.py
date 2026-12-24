@@ -48,7 +48,7 @@ import re
 def install_links(vm):
     # This fixture extracts the generated save / prepare bodies in isolation.
     # Include their actual link-pass dependencies too.
-    src=code[code.index("int umsl47DialogEpoch;"):code.index("void UMSL47_DialogSurface")]
+    src=code[code.index("int umsl47DialogEpoch;"):code.index("bool UMSL47_DialogSurface")]
     src=re.sub(r"^void (\w+)\(([^)]*)\)",lambda m:
                "function "+m[1]+"("+re.sub(r"\b(?:int|bool|string) ","",m[2])+")",src,flags=re.M)
     vm.eval(re.sub(r"^(\s*)(?:string|int|bool) ",r"\1let ",src,flags=re.M)+"\numsl47DialogEpoch=0;")
