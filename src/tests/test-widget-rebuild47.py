@@ -340,6 +340,17 @@ for slot in (1,2):
     assert code.count(stamp)==2 and files["view"].count(stamp)==1
 assert "gv_view.lv_text[0]=UMSL47_Claim" not in code
 assert code.count("if (i0!=1 && i0!=2)")==2
+from check_scalar_widgets import verify_source_claims
+records=scalar_widgets(report.splitlines())
+verify_source_claims([files["view"],code],records)
+for invalid in ("", files["view"].replace("lv_text[1]","lv_text[2]"),
+                files["view"].replace("UMSL47_DialogControlLastCreated()", "UMSL47_DialogLastCreated()")):
+    try:
+        verify_source_claims([invalid,code],records)
+    except ValueError:
+        continue
+    raise AssertionError("restore claim masked missing or incorrect source identity")
+print("PASS source registration verified separately from parent and child replay")
 sparse=prepare("// 🧭"+chr(10)+family.replace("int[3]", "int[4096]").replace("lv_text[2]","lv_text[4095]"))
 sparse_code,_=generate("",[],[],expanded=True,scripts=sparse)
 assert sparse_code.count("if (i0!=1 && i0!=4095)")==2

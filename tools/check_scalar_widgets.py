@@ -74,3 +74,42 @@ def verify_scalar_widgets(stream, ends, fields):
                 checked+=1
         if bound!=1 or checked!=1:
             raise ValueError(f"Incomplete creation and binding {path}")
+
+
+def verify_source_claims(sources, fields):
+    """Check original registrations, including handlers moved into wait workers."""
+    expected={}
+    for key,(kind,path) in fields.items():
+        child=kind=="Control"
+        getter="UMSL47_DialogControlLastCreated" if child else "UMSL47_DialogLastCreated"
+        expected[f'"{key}"']=([t.text for t in tokens(path)]+["="],
+                             ["UMSL47_Claim","(",f'"{key}"',",",str(child).lower(),",",getter,"(",")",")",";"])
+    found=set()
+    for source in sources:
+        if "UMSL47_Claim" not in source:
+            continue
+        names=[token.text for token in tokens(source)]
+        depth=0
+        replay=False
+        for i,name in enumerate(names):
+            if name=="{":
+                if depth==0:
+                    replay=(i>=4 and names[i-4]=="void" and names[i-3].startswith("UMSX_Scalar")
+                            and names[i-2:i]==["(",")"])
+                depth+=1
+            elif name=="}":
+                depth-=1
+            if replay or not depth or name!="UMSL47_Claim" or i+2>=len(names):
+                continue
+            key=names[i+2]
+            if key not in expected:
+                continue
+            lhs,rhs=expected[key]
+            start=i-len(lhs)
+            if (start<1 or names[start-1] not in ("{",";","}") or names[start:i]!=lhs or
+                    names[i:i+len(rhs)]!=rhs):
+                raise ValueError(f"Incorrect source widget claim for {key}")
+            found.add(key)
+    missing=set(expected)-found
+    if missing:
+        raise ValueError("Missing source widget claims "+", ".join(sorted(missing)))

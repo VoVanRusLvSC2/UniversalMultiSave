@@ -13,10 +13,10 @@ from ums_scenario.parser.lexer import tokens, pairs
 from ums_scenario.presentation import binding_key
 if __package__:
     from .check_panel_owners import verify_panels
-    from .check_scalar_widgets import scalar_widgets, verify_scalar_widgets
+    from .check_scalar_widgets import scalar_widgets, verify_scalar_widgets, verify_source_claims
 else:
     from check_panel_owners import verify_panels
-    from check_scalar_widgets import scalar_widgets, verify_scalar_widgets
+    from check_scalar_widgets import scalar_widgets, verify_scalar_widgets, verify_source_claims
 
 
 def dialog_callbacks(rows):
@@ -283,6 +283,9 @@ def inspect(archive, tsv):
             verify_claims((p.read_text(encoding="utf-8-sig",errors="replace") for p in root.rglob("*")
                            if p.is_file() and p.suffix.lower()==".galaxy"),factories)
         scalars = scalar_widgets(rows)
+        if scalars:
+            verify_source_claims((p.read_text(encoding="utf-8-sig",errors="replace") for p in root.rglob("*")
+                                  if p.is_file() and p.suffix.lower()==".galaxy"), scalars)
         private = [line.split("\t")[1:] for line in rows if line.startswith("WorkerTrigger\t")]
         inventory = {"scalarFactories":len(scalars)}
         workers = verify((root / "MapScript.galaxy").read_text(encoding="utf-8-sig"), callbacks, factories, inventory, scalars, private)
