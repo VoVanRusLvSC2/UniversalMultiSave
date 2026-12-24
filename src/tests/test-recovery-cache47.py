@@ -28,7 +28,7 @@ for expected in ("Ping1","Ping2","Ping1"):
     before=ping(text,True)
     owners(text)
     assert ping(text,True)==before
-    assert json.loads(before)==[["gv_flag",['"'+expected+'"',"0.0"]]]
+    assert json.loads(before)==[["gv_flag",['"'+expected+'"',"0.0"],0]]
 print("PASS shared AST reads, source edit, short and broken source eviction")
 
 from ums_scenario.analysis.data_classes import data_inventory
