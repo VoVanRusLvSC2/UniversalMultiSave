@@ -1,14 +1,14 @@
 // Template property 4 is not generally readable. Verify the journal for
 // these raw image controls and read dimensions through dedicated getters.
-void UMSX_CheckStartupImage47(string key,int id) {
+void UMSX_CheckStartupChild47(string key,int id,int expected) {
     int p=1;
     int q;
     string k;
     string image;
     string fade;
     fixed left;
-    if (DialogControlGetType(id)!=c_triggerControlTypeImage) {
-        DataTableSetString(true,"UMS.VerifyError","Startup image type mismatch "+key);
+    if (DialogControlGetType(id)!=expected) {
+        DataTableSetString(true,"UMS.VerifyError","Startup control type mismatch "+key);
         return;
     }
     while (p<c_maxPlayers) {
@@ -17,27 +17,34 @@ void UMSX_CheckStartupImage47(string key,int id) {
         if (q>0 && q<c_maxPlayers && PlayerType(q)==c_playerTypeUser && PlayerStatus(q)==c_playerStatusActive && UMS_LoadInt(k+"Type")>0) {
             fade="UMS.fade."+IntToString(id)+"."+IntToString(q);
             if (DataTableValueExists(true,fade)!=UMS_LoadBool(k+"F")) {
-                DataTableSetString(true,"UMS.VerifyError","Startup image fade presence mismatch "+key+" P"+IntToString(q));
+                DataTableSetString(true,"UMS.VerifyError","Startup control fade presence mismatch "+key+" P"+IntToString(q));
                 return;
             }
             if (UMS_LoadBool(k+"F")) {
                 left=UMS_LoadReal(k+"left");
                 if (DataTableGetFixed(true,fade)!=UMS_LoadReal(k+"F") || DataTableGetFixed(true,fade+"D")!=left ||
                     (left>0.0 && DataTableGetFixed(true,fade+"S")!=UMS_LoadReal(k+"now"))) {
-                    DataTableSetString(true,"UMS.VerifyError","Startup image transition mismatch "+key+" P"+IntToString(q));
+                    DataTableSetString(true,"UMS.VerifyError","Startup control transition mismatch "+key+" P"+IntToString(q));
                     return;
                 }
             }
             image="UMS.ui."+IntToString(id)+"."+IntToString(q)+"Image";
             if (!UMS_LoadBool(k+"HasW") || DialogControlGetWidth(id,q)!=UMS_LoadInt(k+"W") || DialogControlGetHeight(id,q)!=UMS_LoadInt(k+"H")) {
-                DataTableSetString(true,"UMS.VerifyError","Startup image size mismatch "+key+" P"+IntToString(q));
+                DataTableSetString(true,"UMS.VerifyError","Startup control size mismatch "+key+" P"+IntToString(q));
                 return;
             }
-            if (!UMS_LoadBool(k+"HasImage") || !DataTableValueExists(true,image) || DataTableGetString(true,image)!=UMS_LoadString(k+"Image")) {
-                DataTableSetString(true,"UMS.VerifyError","Startup image journal mismatch "+key+" P"+IntToString(q));
+            if (expected==c_triggerControlTypeImage && (!UMS_LoadBool(k+"HasImage") || !DataTableValueExists(true,image) || DataTableGetString(true,image)!=UMS_LoadString(k+"Image"))) {
+                DataTableSetString(true,"UMS.VerifyError","Startup control journal mismatch "+key+" P"+IntToString(q));
                 return;
             }
         }
         p+=1;
     }
+}
+
+void UMSX_CheckStartupImage47(string key,int id) {
+    UMSX_CheckStartupChild47(key,id,c_triggerControlTypeImage);
+}
+void UMSX_CheckStartupButton47(string key,int id) {
+    UMSX_CheckStartupChild47(key,id,c_triggerControlTypeButton);
 }

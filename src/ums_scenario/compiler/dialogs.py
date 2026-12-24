@@ -99,8 +99,45 @@ def startup_controls(candidates, persistent, fixed, children, private, includes)
     from collections import Counter
     counts = Counter(record[0] for record in persistent.values())
     startup = {callback for trigger, callback in fixed.items()
-               if counts[callback] == 1 and persistent[trigger][1] == ["TriggerAddEventMapInit"]
+               if trigger in persistent and counts[callback] == 1 and persistent[trigger][1] == ["TriggerAddEventMapInit"]
                and trigger not in includes and callback not in includes}
     return {key:(kind,writes) for key, (callback, trigger, kind, writes) in candidates.items()
             if callback in startup and fixed.get(trigger)==callback
             and key in children and children[key][0] in private}
+
+
+def staged_controls(candidates, scripts, persistent, fixed, children, private, panels, report):
+    """Require one worker owning every child and the parent, including pending IDs."""
+    from collections import defaultdict
+    workers = defaultdict(list)
+    for trigger, edges in scripts.staged_bindings.values():
+        if edges:
+            workers[trigger].append(tuple(edges))
+    result = {}
+    for child, (callback, trigger, _, _, _, members) in candidates.items():
+        if members[0] != child or child not in children:
+            continue
+        parent = children[child][0]
+        if parent in scripts.include_names or parent not in private:
+            continue
+        expected = ((parent,False), *((key,True) for key in members))
+        if workers[trigger] != [expected]:
+            continue
+        family = {}
+        for key in members:
+            row = candidates.get(key)
+            if (not row or row[:2] != [callback,trigger] or row[5] != members or
+                    key in scripts.include_names or key not in children or children[key][0] != parent):
+                break
+            family[key] = row[:4]
+        if len(family) != len(members):
+            continue
+        certified = startup_controls(family,persistent,fixed,children,private,scripts.include_names)
+        if len(certified) != len(members):
+            continue
+        panels[parent] = members
+        for key, (kind, count) in certified.items():
+            result[key] = ("staged_"+kind, count)
+            if candidates[key][4]:
+                report.append(f"Estimated\tControl.Fade\t{key}\tInterpolated transparency. Saved target and remaining time checked.")
+    return result

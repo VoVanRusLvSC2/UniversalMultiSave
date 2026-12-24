@@ -76,7 +76,9 @@ const DataTableValueExists=(_,k)=>k.startsWith("UMS.fade.")?hasFade:seen,DataTab
 function DataTableSetString(_,k,msg){if(k!=="UMS.VerifyError")throw Error();fail=msg;}
 """)
 vm.eval(re.sub(r"(?m)^    (int|string|fixed) ","    let ",galaxy("CheckStartupImage").replace(
-    "void UMSX_CheckStartupImage47(string key,int id)","function UMSX_CheckStartupImage47(key,id)")))
+    "void UMSX_CheckStartupImage47(string key,int id)","function UMSX_CheckStartupImage47(key,id)").replace(
+    "void UMSX_CheckStartupButton47(string key,int id)","function UMSX_CheckStartupButton47(key,id)").replace(
+    "void UMSX_CheckStartupChild47(string key,int id,int expected)","function UMSX_CheckStartupChild47(key,id,expected)")))
 vm.eval("""
 for(let i=0;i<100;i++){
     expected=texture=i%2?"red":"";
@@ -152,7 +154,7 @@ const DialogControlGetType=id=>3,DialogControlGetWidth=()=>100,DialogControlGetH
 const DialogControlFadeTransparency=(id,pg,time,target)=>transitions.push([id,pg[0],time,target]);
 const PlayerGroupSingle=p=>[p],PlayerGroupHasPlayer=(group,p)=>group.includes(p);
 """)
-for name in ("UMSX_FadeValue","UMSX_MarkFade","UMSX_Fade","UMSX_HoldControl","UMSX_FadeIO","UMSX_CheckStartupImage47"):
+for name in ("UMSX_FadeValue","UMSX_MarkFade","UMSX_Fade","UMSX_HoldControl","UMSX_FadeIO","UMSX_CheckStartupChild47","UMSX_CheckStartupImage47"):
     part=galaxy("CheckStartupImage") if name.endswith("47") else src
     body=re.search(r"(?ms)^\w+ "+name+r"\(([^)]*)\) (\{.*?^\})",part)
     args=",".join(arg.split()[-1] for arg in body[1].split(","))

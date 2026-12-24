@@ -708,23 +708,12 @@ def generate(
         private = retirement(lines, report, private, children, scripts.include_names)
         from .compiler.dialogs import startup_controls
         verified_controls = startup_controls(flag_controls, persistent, fixed_triggers, children, private, scripts.include_names)
+        staged = {}
         if staged_images and transformed:
-            handoffs={name:set(destinations) for name,destinations in scripts.staged_bindings.values() if destinations}
-            for child,candidate in staged_images.items():
-                if child not in children:
-                    continue
-                parent=children[child][0]
-                if handoffs.get(candidate[1])!={(child,True),(parent,False)}:
-                    continue
-                if parent in scripts.include_names or child in scripts.include_names:
-                    continue
-                certified=startup_controls({child:candidate[:4]},persistent,fixed_triggers,children,private,scripts.include_names)
-                if child in certified:
-                    verified_controls.update(certified)
-                    flag_panels[parent]=[child]
-                    if candidate[4]:
-                        report.append(f"Estimated\tControl.Fade\t{child}\tInterpolated transparency. Saved target and remaining time checked.")
-        if any(row[0]=="image" for row in verified_controls.values()):
+            from .compiler.dialogs import staged_controls
+            staged = staged_controls(staged_images,scripts,persistent,fixed_triggers,children,private,flag_panels,report)
+        if staged:
+            verified_controls.update(staged)
             lines.append(galaxy("CheckStartupImage"))
         # A proven constructor says nothing about private template state.
         # Keep the partial rating, but describe the actual recovery contract.
@@ -734,9 +723,10 @@ def generate(
                 continue
             _, kind, path, reason = parts
             if kind == "Control" and path in children and reason == "Existing control":
-                if path in verified_controls and verified_controls[path][0]=="image":
-                    report[i]=(f"Supported\tControl\t{path}\tStaged private startup image under {children[path][0]}. "
-                               "Parent and dimensions read back, texture checked against the setter journal.")
+                if path in staged:
+                    kind_name=staged[path][0].removeprefix("staged_")
+                    report[i]=(f"Supported\tControl\t{path}\tStaged private startup {kind_name} under {children[path][0]}. "
+                               "Parent, dimensions and fade checked. Artwork uses the setter journal.")
                     continue
                 if path in verified_controls and verified_controls[path][0]=="label":
                     writes = verified_controls[path][1]
@@ -1030,8 +1020,9 @@ def generate(
                             parent = "@global@" + parent
                         child_factory = "UMSX_Child" + binding_key(path, "Control")
                         verify_image=""
-                        if path in verified_controls and verified_controls[path][0]=="image":
-                            verify_image=f" UMSX_CheckStartupImage47(k,{v});"
+                        if path in staged:
+                            suffix=staged[path][0].removeprefix("staged_").capitalize()
+                            verify_image=f" UMSX_CheckStartup{suffix}47(k,{v});"
                         # 0 = older snapshot without a presence record. Do not
                         # interpret a missing field as an instruction to destroy.
                         stmt = (

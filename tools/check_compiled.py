@@ -383,6 +383,7 @@ def verify_startup_ui(stream, ends, rows):
     claims = {}
     labels = {}
     images = {}
+    observers = {}
     for row in rows:
         parts = row.split("\t",3)
         if len(parts)!=4 or parts[0]!="Supported":
@@ -390,7 +391,8 @@ def verify_startup_ui(stream, ends, rows):
         _,kind,field,reason=parts
         if kind=="Control" and reason.startswith("Private startup label under "):
             labels[field]=int(reason.split("active seats, ")[1].split()[0])
-        if kind=="Control" and reason.startswith("Staged private startup image under "):
+        if kind=="Control" and reason.startswith(("Staged private startup image under ","Staged private startup button under ")):
+            observers[field]="UMSX_CheckStartup"+reason.split()[3].capitalize()+"47"
             images[field]=reason.split(" under ",1)[1].split(".",1)[0]
         if field in images or field in labels or (kind=="Control" and reason.startswith("Private startup button under ")) or (
                 kind=="Dialog" and reason.startswith("Private startup window with ")):
@@ -413,7 +415,7 @@ def verify_startup_ui(stream, ends, rows):
         for i,t in enumerate(stream[:-6]):
             if t.text in raw and stream[i+1].text=="(" and stream[i+2].text in images and stream[i+3].text==",":
                 raise ValueError(f"Untracked startup image write {t.text} for {stream[i+2].text}")
-            if t.text=="UMSX_CheckStartupImage47" and stream[i+4].text in images and stream[i+5].text==")":
+            if t.text==observers.get(stream[i+4].text) and stream[i+5].text==")":
                 checks[stream[i+4].text]+=1
             if t.text=="bool" and stream[i+1].text.startswith("UMSW_Run") and stream[i+2].text=="(":
                 brace=ends[i+2]+1
