@@ -6,7 +6,7 @@ src='\n'.join(Path('mod',n+'.galaxy').read_text('utf8') for n in ('Core','Automa
 src+='\n'+'\n'.join('void UMS_On%s(trigger t) { ums_hook(t,%d); }'%(s,i) for i,s in enumerate('Ready BeforeSave Saved BeforeLoad WorldRestored Loaded Error Exit ScenarioRestoreStarted TriggerStatesRestored VariablesRestored MissionPhaseRestored SequencesRestored AIRestoreRequested SceneRestoreRequested ScenarioRestored'.split()))
 out=Path(sys.argv[1]).read_text('utf-8-sig')
 names={('libA55E0401_gf_Gui'+n[4].upper()+n[5:]):n for n in re.findall(r'^\w+ ((?:UMS|ums)_\w+)\(',src,re.M)}
-types='actor sound transmissionsource marker soundlink unitfilter camerainfo region byte unitref abilcmd bank bool color doodad fixed order playergroup point string text timer trigger unit unitgroup'
+types='actor revealer sound transmissionsource marker soundlink unitfilter camerainfo region byte unitref abilcmd bank bool color doodad fixed order playergroup point string text timer trigger unit unitgroup'
 header=''.join('typedef int '+t+'; ' for t in types.split())
 def functions(s):
     s=re.sub(r'//[^\n]*','',s)

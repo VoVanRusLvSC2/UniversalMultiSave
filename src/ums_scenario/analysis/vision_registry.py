@@ -73,6 +73,40 @@ def _fields(rows, save):
     return "\n".join(lines)
 
 
+def _preflight(rows):
+    """The writer traverses each grid in strict lexicographic order."""
+    lines=[]
+    for ordinal, (_, _, loops) in enumerate(rows):
+        size=1
+        for _, extent in loops:
+            size*=int(extent)
+        prefix=f'"SightRef{ordinal}_"'
+        lines.extend([
+            f"    count=UMS_LoadInt({prefix});",
+            f'    if (count<0 || count>{size}) {{ DataTableSetString(true,"UMS.Block","Invalid vision references"); return; }}',
+            "    n=0;",
+            "    previous=-1;",
+            "    while (n<count) {",
+            f"        key={prefix}+IntToString(n);",
+            "        slot=UMS_LoadInt(key);",
+            '        if (slot<1 || slot>total || UMS_LoadInt("Sight47_"+IntToString(slot))<=0) { DataTableSetString(true,"UMS.Block","Invalid vision slot "+key); return; }',
+            "        position=0;",
+        ])
+        for var, extent in loops:
+            lines.extend([
+                f'        {var}=UMS_LoadInt(key+"{var}");',
+                f'        if ({var}<0 || {var}>={extent}) {{ DataTableSetString(true,"UMS.Block","Invalid vision index "+key); return; }}',
+                f"        position=position*{extent}+{var};",
+            ])
+        lines.extend([
+            '        if (position<=previous) { DataTableSetString(true,"UMS.Block","Repeated or unordered vision index "+key); return; }',
+            "        previous=position;",
+            "        n+=1;",
+            "    }",
+        ])
+    return "\n".join(lines)
+
+
 def observe_vision(files,runtime,code,scripts,ids,lifecycle, *, declarations=None):
     """Use one registration point for a local script and its lifted callbacks."""
     rows=[row for row in scripts.rows if row[1]=="revealer"]
@@ -143,7 +177,10 @@ def observe_vision(files,runtime,code,scripts,ids,lifecycle, *, declarations=Non
     ))
     state=galaxy("VisionState").replace("    string key;",declarations+"    string key;")
     state=state.replace("@saveFields",_fields(rows,True)).replace("@loadFields",_fields(rows,False))
-    state=state.replace("@clearTable","    UMSR47_ClearTableSight();" if table else "")
+    state=state.replace("@preflight",_preflight(rows))
+    state=state.replace("@tableStart","    umsr47SightReady=false;" if table else "")
+    state=state.replace("@tableReady","    umsr47SightReady=true;" if table else "")
+    state=state.replace("@clearTable","    if (!UMSR47_CheckSightTable(total)) { return; }\n    UMSR47_ClearTableSight();" if table else "")
     if bindings:
         lifecycle.capture.append("UMSR47_ExternalVision();")
         lifecycle.restore.append("UMSR47_ExternalVision();")

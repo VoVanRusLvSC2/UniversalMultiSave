@@ -35,6 +35,24 @@ void UMSR47_SaveTableSight() {
     }
     UMS_SaveInt("SightTable",n+1);
 }
+bool umsr47SightReady;
+bool UMSR47_CheckSightTable(int total) {
+    int i=0;
+    int n=UMS_LoadInt("SightTable")-1;
+    int slot;
+    string key;
+    if (n<0 || n>4096) { DataTableSetString(true,"UMS.VerifyError","Invalid vision table"); return false; }
+    while (i<n) {
+        key="SightTable"+IntToString(i);
+        slot=UMS_LoadInt(key)-1;
+        if (slot<0 || slot>total || (slot>0 && UMS_LoadInt("Sight47_"+IntToString(slot))<=0)) {
+            DataTableSetString(true,"UMS.VerifyError","Missing vision table slot "+key);
+            return false;
+        }
+        i+=1;
+    }
+    return true;
+}
 void UMSR47_ClearTableSight() {
     int i=0;
     string name;
@@ -52,6 +70,7 @@ void UMSR47_LoadTableSight() {
     int slot;
     string key;
     string name;
+    if (!umsr47SightReady) { return; }
     if (n<0 || n>4096) { DataTableSetString(true,"UMS.VerifyError","Invalid vision table"); return; }
     while (i<n) {
         key="SightTable"+IntToString(i);
