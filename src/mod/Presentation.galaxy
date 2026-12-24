@@ -151,6 +151,8 @@ void ums_panelIO(int id,string key,bool save) {
 }
 // Transfer supported control state by player.
 void ums_controlIO(int id,string key,bool save) {
+    string field="";
+    bool owned;
     int p=1;
     int q;
     int t;
@@ -166,6 +168,11 @@ void ums_controlIO(int id,string key,bool save) {
     if (save) { ums_put(key,ums_num(t)); }
     else if (t!=ums_int(key) || !UMSX_BankKeyExists(ums_src,ums_sec,key)) { return; }
     else { ums_controlsApplied+=1; }
+    // ums_extra prefixes registered field names with control_. Data Table
+    // controls use the separate V namespace and have no Expanded field.
+    if ((t==c_triggerControlTypeListBox || t==c_triggerControlTypePulldown) && StringLength(key)>8 && StringSub(key,1,8)=="control_") {
+        field=StringSub(key,9,StringLength(key));
+    }
     UMSX_SeatFlags("Seat"+key,id,save);
     while (p<c_maxPlayers) {
         q=ums_dest[p];
@@ -181,7 +188,11 @@ void ums_controlIO(int id,string key,bool save) {
             if (t==c_triggerControlTypeEditBox) { ums_put("edit"+k,DialogControlGetPropertyAsString(id,c_triggerControlPropertyEditText,p)); }
             // Image controls may be textureless. Expanded stores only observed writes.
             if (t==c_triggerControlTypeSlider || t==c_triggerControlTypeProgressBar) { s+=" "+ums_fix(DialogControlGetPropertyAsFixed(id,c_triggerControlPropertyValue,p)); }
-            if (t==c_triggerControlTypeListBox || t==c_triggerControlTypePulldown) { s+=" "+ums_num(DialogControlGetSelectedItem(id,p)); }
+            if (t==c_triggerControlTypeListBox || t==c_triggerControlTypePulldown) {
+                s+=" "+ums_num(DialogControlGetSelectedItem(id,p));
+                owned=field!="" && UMS_LoadInt(field+"u"+ums_num(p)+"List")>0;
+                if (!owned) { UMSX_ListRows(k+"Rows",id,p,PlayerGroupSingle(p),true); }
+            }
             if (t==c_triggerControlTypeCheckBox) { s+=" "+ums_bit(DialogControlGetPropertyAsBool(id,c_triggerControlPropertyChecked,p)); }
             ums_put(k,s);
         }
@@ -195,12 +206,16 @@ void ums_controlIO(int id,string key,bool save) {
             if (t==c_triggerControlTypeImage && ums_get("img"+k)!="") { DialogControlSetPropertyAsString(id,c_triggerControlPropertyImage,pg,ums_get("img"+k)); }
             if (t==c_triggerControlTypeSlider || t==c_triggerControlTypeProgressBar) { DialogControlSetPropertyAsFixed(id,c_triggerControlPropertyValue,pg,ums_f(s,4)); }
             if (t==c_triggerControlTypeListBox || t==c_triggerControlTypePulldown) {
+                // Expanded owns the complete record when present. Its restore
+                // phase binds the recreated widget and then selects its row.
+                owned=field!="" && UMS_LoadInt(field+"u"+ums_num(p)+"List")>0;
                 n=ums_i(s,4);
-                if (n>0 && n<=DialogControlGetItemCount(id,q)) {
+                if (UMS_LoadInt(k+"RowsList")>0) { UMSX_ListRows(k+"Rows",id,q,pg,false); }
+                else if (!owned && n>0 && n<=DialogControlGetItemCount(id,q)) {
                     DialogControlSelectItem(id,pg,n);
                     UMSX_Mismatch(k,q,"Selected item",n,DialogControlGetSelectedItem(id,q));
                 }
-                else {
+                else if (!owned) {
                     DialogControlClearSelectedItem(id,pg);
                     if (n>0 || DialogControlGetSelectedItem(id,q)>0) {
                         UMSX_Mismatch(k,q,"Selected item",n,DialogControlGetSelectedItem(id,q));

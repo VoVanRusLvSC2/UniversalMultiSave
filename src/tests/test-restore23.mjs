@@ -243,7 +243,7 @@ Object.assign(api,{
 });
 load('Tracked','UMSX_Properties','UMSX_UIFlags','UMSX_ApplyFlags','UMSX_StandardControl','UMSX_Mismatch',
  'UMSX_DialogControlSetVisible','UMSX_DialogControlSetEnabled');
-load('Tracked','UMSX_ListKey' ,'UMSX_RemoveAllItems','UMSX_AddItem','UMSX_RemoveItem','UMSX_Appearance','UMSX_State','UMSX_SeatFlags','UMSX_DeferLayout','UMSX_ListValid','UMSX_Control');
+load('Tracked','UMSX_ListKey' ,'UMSX_RemoveAllItems','UMSX_AddItem','UMSX_RemoveItem','UMSX_Appearance','UMSX_State','UMSX_SeatFlags','UMSX_DeferLayout','UMSX_ListValid','UMSX_ListRows','UMSX_Control');
 api.UMSX_AddItem(53,[1,2],'line A');api.UMSX_AddItem(53,[2],'line B');
 api.UMSX_RemoveItem(53,[2],1);api.UMSX_Fade(53,[2],0.5,35);
 api.UMSX_Control('List',53,true);
@@ -305,6 +305,51 @@ assert.equal(store.Missingu1List,undefined);
 assert.equal(store.Missingu2List,2);
 assert.match(registry["UMS.FieldReport"],/List label not observed/);
 console.log("PASS 4097 list entries, empty label, missing tail, independent player capture");
+// The registry runs before expanded controls. Never validate the selection
+// against the shorter future list or fill a second copy of the label bank.
+load('Presentation','ums_controlIO');
+const previousExists=api.UMSX_BankKeyExists;
+Object.assign(api,{StringLength:s=>s.length,StringSub:(s,a,b)=>s.slice(a-1,b),ums_dest:[0,2,1],ums_src:store,ums_sec:'live',ums_controlsApplied:0,ums_human:()=>true,
+ UMSX_BankKeyExists:(b,s,k)=>previousExists(b,s,k)||Object.hasOwn(store,k)});
+for(const expanded of [true,false]){
+ const key=expanded?'control_fieldA':'VlistRegistry';
+ const field=expanded?'fieldA':'';
+ const id=expanded?162:163;
+ api.UMSX_AddItem(id,[1,2],'row A');
+ api.UMSX_AddItem(id,[1],'row B');
+ api.DialogControlSelectItem(id,[1],2);
+ if(expanded)api.UMSX_Control(field,id,true);
+ api.ums_controlIO(id,key,true);
+ assert.equal(store[key+'_1RowsList'],expanded?undefined:3,'duplicate or missing label record');
+ assert.equal(store[key+'_2RowsList'],expanded?undefined:2,'missing second seat');
+ for(let pass=0;pass<100;pass++){
+  api.UMSX_RemoveAllItems(id,[1,2]);
+  api.UMSX_AddItem(id,[1,2],'future');
+  api.ums_controlIO(id,key,false);
+  assert.equal(registry['UMS.VerifyError'],'','early selection against future list');
+  if(expanded)api.UMSX_Control(field,id,false);
+  assert.deepEqual(list(id,2),['row A','row B']);
+  assert.deepEqual(list(id,1),['row A']);
+  assert.equal(mirror[id+'selected2'],2);
+  assert.equal(registry['UMS.VerifyError'],'');
+ }
+}
+// A zero-row snapshot is different from a legacy selection-only record.
+api.ums_controlIO(164,"emptyList",true);
+assert.equal(store.emptyList_1RowsList,1);
+api.UMSX_AddItem(164,[1,2],"future");
+api.ums_controlIO(164,"emptyList",false);
+assert.deepEqual(list(164,1),[]);
+assert.deepEqual(list(164,2),[]);
+assert.equal(registry["UMS.VerifyError"],"");
+delete store.VlistRegistry_1RowsList;
+delete store.VlistRegistry_2RowsList;
+api.DialogControlClearSelectedItem(163,[2]);
+api.ums_controlIO(163,"VlistRegistry",false);
+assert.equal(mirror["163selected2"],2);
+assert.equal(registry["UMS.VerifyError"],"");
+api.UMSX_BankKeyExists=previousExists;
+console.log('PASS selected last row after deletion x100 for registry and expanded lists with seat remap');
 // Readback of 6, 11, 12, 13, 14 and 15 is forbidden even on ordinary buttons.
 assert.equal(mirror['94selected1'],1);
 assert.equal(mirror['94selected2'],0);

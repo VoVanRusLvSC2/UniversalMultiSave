@@ -68,7 +68,13 @@ def convert(ns):
                     "UMSOpShiftLeft":"Shift the first operand left by the requested bit count",
                     "UMSOpBitOr":"Merge two bit masks",
                     "UMSOpBitAnd":"Keep only flags present in both bit masks"}
-            loc(f,"Hint",engine.get(ident,"Listen for the "+re.sub(r"([a-z])([A-Z])",r"\1 \2",ident[15:]).lower()+" event on the specified trigger")+".")
+            if ident.startswith("TriggerAddEvent"):
+                event=re.sub(r"([a-z])([A-Z])",r"\1 \2",ident.removeprefix("TriggerAddEvent")).lower()
+                engine[ident]="Listen for the "+event+" event on the specified trigger"
+            if ident=="UMSX_ListRows":
+                engine[ident]="Save list labels or restore them in order before selecting the saved row"
+            if ident in engine:
+                loc(f,"Hint",engine[ident]+".")
         sub(f,'FlagAction' if ret=='void' else 'FlagCondition' if ret=='bool' else 'FlagCall')
         if ret!='void':sub(sub(f,'ReturnType'),'Type',Value=ret)
         ps=[]

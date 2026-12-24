@@ -5,10 +5,10 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 const body=fs.readFileSync('mod/Presentation.galaxy','utf8').match(/^void ums_controlIO[^]*?^}/m)[0]
  .replace('void ums_controlIO(int id,string key,bool save)','function ums_controlIO(id,key,save)')
- .replace(/^    (int|string|playergroup) /gm,'    let ');
+ .replace(/^    (int|string|playergroup|bool) /gm,'    let ');
 const bank={},results={};
 const word=(s,i)=>s.split(' ')[i-1]??'';
-const api={c_maxPlayers:5,ums_dest:[0,1,2,3,4],ums_controlsApplied:0,ums_src:bank,ums_sec:'here',
+const api={StringLength:s=>s.length,StringSub:(s,a,b)=>s.slice(a-1,b),UMS_LoadInt:()=>0,UMSX_ListRows:()=>{},c_maxPlayers:5,ums_dest:[0,1,2,3,4],ums_controlsApplied:0,ums_src:bank,ums_sec:'here',
  ums_human:p=>p===1||p===4,ums_num:String,ums_bit:Number,ums_fix:String,ums_put:(k,v)=>bank[k]=v,
  ums_get:k=>bank[k]??'',ums_int:k=>Number(bank[k]),ums_i:(s,i)=>Number(word(s,i)),ums_f:(s,i)=>Number(word(s,i)),
  StringWord:word,PlayerGroupSingle:p=>p,UMSX_BankKeyExists:(_,s,k)=>k in bank,
@@ -46,7 +46,7 @@ api.DataTableSetString=(_,k,v)=>assert.fail(v);
 const source=fs.readFileSync('mod/Tracked.galaxy','utf8');
 for(const f of source.matchAll(/^(?:void|bool|int) (UMSX_(?:StandardControl|UIFlags|ApplyFlags|Mismatch))\(([^)]*)\) \{([^]*?)^}/gm)){
  const args=f[2].replace(/\w+ (\w+)/g,'$1');
- vm.runInNewContext('function '+f[1]+'('+args+'){'+f[3].replace(/^(\s*)(int|string|playergroup) /gm,'$1let ')+'}',api);
+ vm.runInNewContext('function '+f[1]+'('+args+'){'+f[3].replace(/^(\s*)(int|string|playergroup|bool) /gm,'$1let ')+'}',api);
 }
 vm.runInNewContext(body,api);
 for(let id=1;id<=types.length;id++)api.ums_controlIO(id,'choice'+id,true);

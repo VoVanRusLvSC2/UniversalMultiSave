@@ -3189,16 +3189,68 @@ bool UMSX_ListValid(string k,int count) {
     }
     return true;
 }
+// Preserve label order and select only after rebuilding the destination list.
+// Registry-only widgets and Expanded use the same label codec.
+void UMSX_ListRows(string k,int id,int p,playergroup pg,bool save) {
+    int j;
+    int n;
+    string list=UMSX_ListKey(id,p);
+    if (save) {
+        n=DialogControlGetItemCount(id,p);
+        if (n==0 || (DataTableValueExists(true,list) && DataTableGetInt(true,list)==n)) {
+            j=1;
+            while (j<=n && DataTableValueExists(true,list+IntToString(j))) {
+                UMS_SaveText(k+"L"+IntToString(j),DataTableGetText(true,list+IntToString(j)));
+                if (j%256==0) { Wait(0.0625,c_timeReal); }
+                j+=1;
+            }
+            if (j>n) {
+                UMS_SaveInt(k+"Selected",DialogControlGetSelectedItem(id,p));
+                UMS_SaveInt(k+"List",n+1);
+            }
+            else {
+                DataTableSetString(true,"UMS.FieldReport","List label not observed "+k+" #"+IntToString(j));
+                uxUnknown+=1;
+            }
+        }
+        else {
+            uxUnknown+=1;
+            DataTableSetString(true,"UMS.FieldReport","Unobserved list contents "+k);
+        }
+        return;
+    }
+    n=UMS_LoadInt(k+"List")-1;
+    if (n<0) { return; }
+    if (UMS_LoadInt(k+"Selected")>n) {
+        DataTableSetString(true,"UMS.VerifyError","Invalid selection "+k);
+        return;
+    }
+    if (!UMSX_ListValid(k,n)) {
+        DataTableSetString(true,"UMS.VerifyError","Incomplete list "+k);
+        return;
+    }
+    UMSX_RemoveAllItems(id,pg);
+    j=1;
+    while (j<=n) {
+        UMSX_AddItem(id,pg,UMS_LoadText(k+"L"+IntToString(j)));
+        if (j%256==0) { Wait(0.0625,c_timeReal); }
+        j+=1;
+    }
+    UMSX_Mismatch(k,p,"Item count",n,DialogControlGetItemCount(id,p));
+    j=UMS_LoadInt(k+"Selected");
+    if (j>0 && j<=n) { DialogControlSelectItem(id,pg,j); }
+    else { DialogControlClearSelectedItem(id,pg); }
+    n=DialogControlGetSelectedItem(id,p);
+    if (j>0 || n>0) { UMSX_Mismatch(k,p,"Selected item",j,n); }
+}
 // Replay only properties belonging to the original control kind.
 void UMSX_Control(string key,int id,bool save) {
     int p=1;
     int q;
-    int j;
     int n;
     int t;
     string k;
     string fade;
-    string list;
     playergroup pg;
     if (id<=0) { return; }
     t=DialogControlGetType(id);
@@ -3223,62 +3275,20 @@ void UMSX_Control(string key,int id,bool save) {
         if (q>0 && q<c_maxPlayers && PlayerType(q)==c_playerTypeUser && PlayerStatus(q)==c_playerStatusActive) {
             pg=PlayerGroupSingle(q);
             fade="UMS.fade."+IntToString(id)+"."+IntToString(q);
-            list=UMSX_ListKey(id,q);
             if (save) {
                 UMS_SaveInt(k+"Type",t+1);
                 UMSX_FadeIO(k,fade,id,pg,true);
                 UMSX_State(k,id,q,pg,true);
                 if (t==c_triggerControlTypeListBox || t==c_triggerControlTypePulldown) {
-                    n=DialogControlGetItemCount(id,p);
-                    if (n==0 || (DataTableValueExists(true,list) && DataTableGetInt(true,list)==n)) {
-                        j=1;
-                        while (j<=n && DataTableValueExists(true,list+IntToString(j))) {
-                            UMS_SaveText(k+"L"+IntToString(j),DataTableGetText(true,list+IntToString(j)));
-                            if (j%256==0) { Wait(0.0625,c_timeReal); }
-                            j+=1;
-                        }
-                        if (j>n) {
-                            UMS_SaveInt(k+"Selected",DialogControlGetSelectedItem(id,p));
-                            UMS_SaveInt(k+"List",n+1);
-                        }
-                        else {
-                            DataTableSetString(true,"UMS.FieldReport","List label not observed "+k+" #"+IntToString(j));
-                            uxUnknown+=1;
-                        }
-                    }
-                    else {
-                        uxUnknown+=1;
-                        DataTableSetString(true,"UMS.FieldReport","Unobserved list contents "+k);
-                    }
+                    UMSX_ListRows(k,id,q,pg,true);
                 }
             }
             else if (UMS_LoadInt(k+"Type")==t+1) {
                 UMSX_FadeIO(k,fade,id,pg,false);
                 UMSX_State(k,id,q,pg,false);
                 UMSX_DeferLayout(k,id,q);
-                n=UMS_LoadInt(k+"List")-1;
-                if (n>=0 && (t==c_triggerControlTypeListBox || t==c_triggerControlTypePulldown)) {
-                    if (UMS_LoadInt(k+"Selected")>n) {
-                        DataTableSetString(true,"UMS.VerifyError","Invalid selection "+k);
-                        return;
-                    }
-                    if (!UMSX_ListValid(k,n)) {
-                        DataTableSetString(true,"UMS.VerifyError","Incomplete list "+k);
-                        return;
-                    }
-                    UMSX_RemoveAllItems(id,pg);
-                    j=1;
-                    while (j<=n) {
-                        UMSX_AddItem(id,pg,UMS_LoadText(k+"L"+IntToString(j)));
-                        if (j%256==0) { Wait(0.0625,c_timeReal); }
-                        j+=1;
-                    }
-                    UMSX_Mismatch(k,q,"Item count",n,DialogControlGetItemCount(id,q));
-                    j=UMS_LoadInt(k+"Selected");
-                    if (j>0 && j<=n) { DialogControlSelectItem(id,pg,j); }
-                    else { DialogControlClearSelectedItem(id,pg); }
-                    n=DialogControlGetSelectedItem(id,q);
-                    if (j>0 || n>0) { UMSX_Mismatch(k,q,"Selected item",j,n); }
+                if (t==c_triggerControlTypeListBox || t==c_triggerControlTypePulldown) {
+                    UMSX_ListRows(k,id,q,pg,false);
                 }
             }
         }
