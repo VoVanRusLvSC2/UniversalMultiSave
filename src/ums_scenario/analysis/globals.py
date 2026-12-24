@@ -225,6 +225,7 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
                 result.private_shapes[key]=kind
     if any("DialogDestroy" in s or "DialogControlDestroy" in s for s in sources):
         guard_widgets(exported, files, result)
+    if "c_invalidDialog" in exported or any("DialogDestroy" in s or "DialogControlDestroy" in s for s in sources):
         from .widget_lifetime import observe_widgets
         observe_widgets(exported, files, result)
     items = []

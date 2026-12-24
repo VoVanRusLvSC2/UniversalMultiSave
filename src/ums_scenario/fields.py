@@ -347,7 +347,7 @@ def generate(
                 dormant[path]=kind
                 rows.append((path,"int",loops))
                 continue
-        if expanded and path in script_paths and t in UI and scripts.vacant_widgets.get(shape(path))==t:
+        if expanded and t in UI and path not in stock and scripts.vacant_widgets.get(shape(path))==t:
             report.append(f"Supported\t{t}\t{path}\tAST default only. No constructor, escape or other write.")
             rows.append((path,"int",loops))
             continue

@@ -30,7 +30,8 @@ def observe_widgets(exported, files, state):
                         state.dormant_widgets[key] = (kind,wrapper)
             for key,kind in tree["widgets"]["vacant"]:
                 base = key.split("[",1)[0].split(".",1)[0]
-                if (base.startswith("lib") and "_gv_" in base and not base.startswith("libA55E0401_")
+                if ((base.startswith("gv_") or (base.startswith("lib") and "_gv_" in base))
+                        and not base.startswith("libA55E0401_")
                         and not any(base in other for other in files.values())):
                     state.vacant_widgets[key] = kind
     if len(origins)!=1 or origins[0][0] is None:
