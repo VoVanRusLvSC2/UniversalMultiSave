@@ -696,6 +696,52 @@ def verify_region_motion(stream, ends, rows, manifest=None):
     return count
 
 
+def verify_capture_routes(stream, ends, rows):
+    """Match published wait and capture claims to the final packed functions."""
+    expected = {"LastUnitContinuation":set(), "SkipContinuation":set()}
+    probes = []
+    for line in rows:
+        kind, _, rest = line.partition("\t")
+        if kind in expected:
+            expected[kind].add("UMSW_Run"+rest.partition("\t")[0])
+        if kind == "CatalogProbe":
+            probes.append(int(rest.partition("\t")[0]))
+    if not any(expected.values()) and not probes:
+        return {}
+    prime = set()
+    seen = {key:set() for key in expected}
+    for i, t in enumerate(stream[:-4]):
+        if t.text not in ("void","bool") or stream[i+2].text!="(":
+            continue
+        name=stream[i+1].text
+        brace=ends[i+2]+1
+        if stream[brace].text!="{":
+            continue
+        if name=="UMS_AutoSave" and probes:
+            for j in range(brace+1,ends[brace]):
+                if stream[j].text=="UMSX_PrimeCatalog" and stream[j+1].text=="(":
+                    prime.add(tuple(v.text for v in stream[j+2:ends[j+1]]))
+        if not any(name in names for names in expected.values()):
+            continue
+        body="".join(v.text for v in stream[brace:ends[brace]])
+        if name in expected["LastUnitContinuation"]:
+            if ("uwLastUnit47=UnitLastCreated();" not in body or "uwLastUnit47=uwDataunit" not in body
+                    or "[uwSlot]=uwLastUnit47;" not in body):
+                raise ValueError(f"{name} missing live unit register capture or reload")
+            seen["LastUnitContinuation"].add(name)
+        if name in expected["SkipContinuation"]:
+            if "if(uwSkip47Active){TriggerSkippableBegin(" not in body:
+                raise ValueError(f"{name} missing skip continuation")
+            for suffix in ("Active","Group","Count","Callback","Test","Wait"):
+                field="uwSkip47"+suffix
+                if field+"=uwData" not in body or "[uwSlot]="+field+";" not in body:
+                    raise ValueError(f"{name} missing skip frame {field}")
+            seen["SkipContinuation"].add(name)
+    if seen!=expected or (probes and probes!=[len(prime)]):
+        raise ValueError("Missing or duplicate checkpoint capture route")
+    return dict(catalogProbes=len(prime), **{k:len(v) for k,v in seen.items()})
+
+
 def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, private=(), startup=(), region_manifest=None):
     stream = list(tokens(script))
     ends = pairs(stream)
@@ -705,6 +751,9 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
     bindings=verify_startup_regions(stream,ends,startup,region_manifest)
     if inventory is not None and bindings:
         inventory["startupRegions"]=bindings
+    routes=verify_capture_routes(stream,ends,startup)
+    if inventory is not None and routes:
+        inventory["captureRoutes"]=routes
     staged=verify_staged_ui(stream,ends)
     if inventory is not None and staged:
         inventory["stagedUI"]=staged

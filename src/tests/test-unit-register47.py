@@ -45,3 +45,21 @@ for barrier in ["CreateOther();", "UnitCreate(1,\"Other\",0,1,null,0);","if (a) 
     assert pin_unit(w+barrier+"\n"+read,"","")[1]==""
 assert pin_unit(w+read,"","unit UnitLastCreated(){return null;}")[1]==""
 print("PASS unit register excludes indirect effects, intervening constructors, branches and shadows")
+
+from pathlib import Path
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"tools"))
+from check_compiled import verify_capture_routes
+from ums_scenario.parser.lexer import tokens, pairs
+def check(src):
+    stream=list(tokens(src))
+    return verify_capture_routes(stream,pairs(stream),["LastUnitContinuation\t1","CatalogProbe\t1"])
+probe='void UMS_AutoSave(){UMSX_PrimeCatalog(c_gameCatalogUnit,"Test","Speed",1,1);}'
+assert check(worker+probe)["LastUnitContinuation"]==1
+for broken in [worker,worker.replace("[uwSlot]=uwLastUnit47;","[uwSlot]=null;")+probe]:
+    try:
+        check(broken)
+    except ValueError:
+        continue
+    raise AssertionError("accepted missing capture")
+print("PASS packed worker storage and catalog capture routes required for published claims")
