@@ -116,6 +116,7 @@ class ScriptState:
     private_shapes: dict = field(default_factory=dict)
     identities: dict = field(default_factory=dict)
     region_ids: tuple = ()
+    motion_ids: tuple = ()
     region_names: tuple = ()
     point_ids: tuple = ()
     unit_ids: tuple = ()
@@ -168,6 +169,8 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
     if folder is not None:
         from ..compiler.regions import placed_regions, placed_points, placed_region_names
         result.region_ids=placed_regions(folder)
+        from ..compiler.regions import region_motion_ids
+        result.motion_ids=region_motion_ids(sources,result.region_ids)
         result.region_names=placed_region_names(folder,result.region_ids)
         result.point_ids=placed_points(folder)
         result.unit_ids=placed_points(folder, "ObjectUnit")

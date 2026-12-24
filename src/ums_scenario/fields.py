@@ -581,8 +581,16 @@ def generate(
         signature=(signature,"event-units47",sorted(event_units.items()))
     if reconnect:
         signature=(signature,"trigger-clocks47",sorted(reconnect.items()))
+    motion = scripts.motion_ids if expanded else ()
+    if motion:
+        signature=(signature,"placed-motion47",motion)
     schema = hashlib.sha256(repr(signature).encode()).hexdigest()[:16]
     lines = [galaxy("LibraryLayout")] if grids else []
+    if motion:
+        from .compiler.regions import motion_runtime
+        lines.append(motion_runtime(motion))
+        report.append(f"PlacedMotion\tregion\t{len(motion)}\tOffsets and unit attachments, including direct native targets")
+
     if families:
         rules=[f'    if (UMST47_Matches(name,"{prefix}",{width})) {{ return c_dataType{kind}; }}'
                for prefix,kind,width in sorted(families,key=lambda item:-len(item[0]))]
@@ -734,6 +742,10 @@ def generate(
             )
         if action in ("Save","Restore"):
             lines.extend(dispatch.call(table,0 if save else 2) for table in tables)
+        if motion and action in ("Save","Restore"):
+            phase=0 if save else 2
+            reason="UMS.Block" if save else "UMS.VerifyError"
+            lines.append(f'    if (!UMSF47_RegionMotion({phase})) {{ DataTableSetString(true,"{reason}","Invalid placed region state"); return; }}')
         if visuals and action in ("Save","Restore"):
             lines.append("    UMSV47_Begin("+str(save).lower()+");")
         if track_boards and action in ("Save", "Restore"):
@@ -1215,6 +1227,7 @@ def generate(
                 '        DataTableSetString(true,"UMS.Block","Incompatible map field layout");',
                 "        return false;",
                 "    }",
+                *(['    if (runActions && !UMSF47_RegionMotion(1)) { DataTableSetString(true,"UMS.Block","Invalid placed region snapshot"); return false; }'] if motion else []),
                 *(["    if (runActions) {"] + checks + ["    }"] if checks else []),
                 "    return true;",
                 "}",

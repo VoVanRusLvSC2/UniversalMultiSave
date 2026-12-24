@@ -146,6 +146,16 @@ def call_sites(source, names, *, exclude_local=False):
     return _ranges(text, dict(functions=[], calls=sites, nodes=[], preambles=[]))["calls"]
 
 
+def moved_regions(source):
+    text = _parser_input(source)
+    if len(text)>=4*1024*1024:
+        vm = _vm()
+        vm.set_memory_limit(768*1024*1024)
+    else:
+        vm, _ = _worker_parser()
+    return json.loads(vm.get("umsMovedRegions")(text))
+
+
 def panel_stamps(source):
     """Return generated generation-stamp writers and readers by dialog expression."""
     if '"UMS47.Sequence."' not in source:

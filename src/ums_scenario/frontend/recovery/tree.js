@@ -932,3 +932,31 @@ function umsCallSites(text, names, excludeLocal=false) {
     }
     return JSON.stringify(sites);
 }
+
+
+// Directly moved editor regions have no field to discover via declarations.
+// One dynamic target widens the snapshot to every valid ID in this map.
+function umsMovedRegions(text) {
+    const file=umsAnalysisFile("regions.galaxy",text);
+    if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return "null";
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const spell=n=>text.slice(n.pos,n.end).trim();
+    const local=new Set(file.statements.filter(n=>tag(n)==="FunctionDeclaration" && n.body)
+        .map(n=>spell(n.name)));
+    const moved=new Set(), stack=[file];
+    while (stack.length) {
+        const node=stack.pop();
+        sdk_utils.forEachChild(node,c=>{stack.push(c);});
+        if (tag(node)!=="CallExpression") continue;
+        const name=spell(node.expression);
+        if (!["RegionSetCenter","RegionSetOffset","RegionAttachToUnit"].includes(name) || local.has(name)) continue;
+        const target=node.arguments[0];
+        if (tag(target)!=="CallExpression" || spell(target.expression)!=="RegionFromId" ||
+            local.has("RegionFromId") || target.arguments.length!==1 ||
+            tag(target.arguments[0])!=="NumericLiteral") return "null";
+        const id=spell(target.arguments[0]);
+        if (!/^(0|[1-9][0-9]*)$/.test(id)) return "null";
+        moved.add(Number(id));
+    }
+    return JSON.stringify([...moved]);
+}

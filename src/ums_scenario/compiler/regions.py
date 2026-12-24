@@ -166,3 +166,30 @@ def startup_event_diagnostics(path, source, tree):
             rows.append(f"StartupEventContext\t{path}\tline {line}\t{function} calls {registration} "
                         f"with {name}() during InitMap. Event context unproven. Original registration preserved.\n")
     return "".join(rows)
+
+
+def region_motion_ids(sources, ids):
+    """Unknown target aliases require all placed identities, including dormant ones."""
+    if not ids:
+        return ()
+    from ..frontend.recovery_ast import moved_regions
+    targets=set()
+    names = {"RegionAttachToUnit", "RegionSetCenter", "RegionSetOffset"}
+    for src in sources:
+        if not any(name in src for name in names):
+            continue
+        direct=moved_regions(src)
+        if direct is None:
+            return tuple(sorted(set(ids)))
+        targets.update(direct)
+    return tuple(sorted(targets.intersection(ids)))
+
+
+def motion_runtime(ids):
+    """Compress contiguous manifest ranges without resolving absent region IDs."""
+    from itertools import groupby
+    rules = []
+    for delta, entries in groupby(enumerate(ids), lambda pair: pair[1]-pair[0]):
+        last = list(entries)[-1][0]
+        rules.append(f"    if (slot<={last}) {{ return slot+{delta}; }}")
+    return galaxy("PlacedMotion").replace("@ids", "\n".join(rules)).replace("@count", str(len(ids)))

@@ -1,0 +1,65 @@
+// Include map regions reached only by native expressions (no global handle).
+int UMSF47_MotionId(int slot) {
+@ids
+    return -1;
+}
+
+bool UMSF47_RegionMotion(int mode) {
+    int i=0;
+    int bit=1;
+    int mask=0;
+    int id;
+    region area;
+    point offset;
+    string group;
+    string k;
+    bool attached;
+    while (i<@count) {
+        if (bit==1) {
+            group="rm47g"+IntToString(i);
+            mask=0;
+            if (mode!=0) {
+                mask=UMS_LoadInt(group)-1;
+                if (mask<0 || mask>=1073741824) { return false; }
+            }
+        }
+        id=UMSF47_MotionId(i);
+        if (id<0) { return false; }
+        k="rm47p"+IntToString(id);
+        area=RegionFromId(id);
+        if (area==null) { return false; }
+        if (mode==0) {
+            attached=RegionGetAttachUnit(area)!=null;
+            if (!attached) {
+                offset=RegionGetOffset(area);
+                if (offset==null) { return false; }
+            }
+            if (attached || PointGetX(offset)!=0.0 || PointGetY(offset)!=0.0) {
+                mask+=bit;
+                UMS_RegionState(k,area,true);
+            }
+        }
+        else if ((mask&bit)!=0) {
+            if (libA55E0401_gf_GuiGet("P"+k)=="") { return false; }
+            if (mode==2) { UMS_RegionState(k,area,false); }
+        }
+        else if (mode==2) {
+            if (RegionGetAttachUnit(area)!=null) { RegionAttachToUnit(area,null,Point(0.0,0.0)); }
+            offset=RegionGetOffset(area);
+            if (offset==null) { return false; }
+            if (PointGetX(offset)!=0.0 || PointGetY(offset)!=0.0) {
+                RegionSetOffset(area,Point(0.0,0.0));
+                offset=RegionGetOffset(area);
+            }
+            if (RegionGetAttachUnit(area)!=null || offset==null || PointGetX(offset)!=0.0 || PointGetY(offset)!=0.0) { return false; }
+        }
+        bit*=2;
+        i+=1;
+        if (bit==1073741824 || i==@count) {
+            if (mode==0) { UMS_SaveInt(group,mask+1); }
+            else if (mask>=bit) { return false; }
+            bit=1;
+        }
+    }
+    return true;
+}
