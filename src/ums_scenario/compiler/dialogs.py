@@ -172,7 +172,7 @@ def label_resets(lines, staged, panels):
     return owners
 
 
-def project_families(code, flag_controls=None, flag_panels=None, staged_images=None, include_names=(), presets=None, slots=None):
+def project_families(code, flag_controls=None, flag_panels=None, staged_images=None, include_names=(), presets=None, slots=None, local_panels=None):
     """Project only owned UI operations from Recovery statement trees."""
     if "DialogCreate" not in code:
         return {}, {}, {}
@@ -193,6 +193,8 @@ def project_families(code, flag_controls=None, flag_panels=None, staged_images=N
                 projection["children"].pop(child, None)
         elif presets is not None:
             presets[key] = spec
+    if local_panels is not None:
+        local_panels.extend(projection.get("localPanels", ()))
     if slots is not None:
         slots.update(projection.get("startupSlots", {}))
     if staged_images is not None:
@@ -262,3 +264,11 @@ def emit_constructors(lines, report, children, builders, eligible, paired):
             + guarded_recipe(body, binding_key(path, "Dialog"), path in paired)
             + "\n}"
         )
+
+
+def dialog_templates(code):
+    return dialog_projection(code)[0]
+
+
+def dialog_projection(code):
+    return project_families(code)[:2]

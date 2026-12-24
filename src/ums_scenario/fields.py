@@ -5,8 +5,8 @@ import re
 
 from .analysis.ownership import ownership
 from .analysis.globals import ScriptState
-from .compiler import image_pairs, startup_slots
-from .compiler.dialogs import project_families as dialog_families
+from .compiler import image_pairs, startup_slots, local_panels
+from .compiler.dialogs import project_families as dialog_families, dialog_templates, dialog_projection
 from .compiler.window_templates import guarded_constructor, window_templates
 from .films import CINEMA
 from .presentation import binding_key
@@ -120,10 +120,11 @@ def generate(
                      if private_timers else set())
     retire_timers.intersection_update(private_timers)
     checked_windows = {w:a[0] for w,a in direct_windows.items() if a[0] in retire_timers}
-    flag_controls, flag_panels, staged_images, presets, slot_arrays = {}, {}, {}, {}, {}
-    builders, children, private = dialog_families(source, flag_controls, flag_panels, staged_images, scripts.include_names if scripts else (), presets, slot_arrays) if expanded else ({}, {}, {})
-    paired = image_pairs.extend_builders(source, builders) if expanded else {}
     scripts = scripts or ScriptState()
+    scripts.local_panels.clear()
+    flag_controls, flag_panels, staged_images, presets, slot_arrays = {}, {}, {}, {}, {}
+    builders, children, private = dialog_families(source, flag_controls, flag_panels, staged_images, scripts.include_names, presets, slot_arrays, scripts.local_panels) if expanded else ({}, {}, {})
+    paired = image_pairs.extend_builders(source, builders) if expanded else {}
     hints = discover(code)
     boards = {
         shape(field) for field in re.findall(
@@ -707,6 +708,9 @@ def generate(
         signature=(signature,"registered-players47",sorted(player_events.items()))
     lines = [galaxy("LibraryLayout")] if grids else []
     startup_arrays = startup_slots.certify(slot_arrays,rows,persistent,fixed_triggers,scripts.include_names,report,checks,lines)
+    hosts=local_panels.certify(scripts,rows,persistent,fixed_triggers,report,checks,lines)
+    if hosts:
+        signature=(signature,"local-panels47",hosts)
     if startup_arrays:
         signature=(signature,"startup-arrays47",startup_arrays)
     schema = hashlib.sha256(repr(signature).encode()).hexdigest()[:16]
@@ -882,6 +886,7 @@ def generate(
         ]
         if isolated_io and action in ("Save","Prepare"):
             lines.append("    UMSL47_LinkBegin();")
+        lines.extend(local_panels.bind(action,hosts))
         link_start=len(lines)
         if action=="Refresh" and index_controls:
             lines.append("    UMSW_ResetButtons();")
@@ -1488,11 +1493,3 @@ def generate(
     if lifecycle is None:
         verify_worker(adapter)
     return adapter, "\n".join(report) + "\n"
-
-
-def dialog_templates(code):
-    return dialog_projection(code)[0]
-
-
-def dialog_projection(code):
-    return dialog_families(code)[:2]

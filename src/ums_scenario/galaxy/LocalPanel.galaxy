@@ -1,0 +1,12 @@
+bool UMSF47_Panel@key(bool refresh) {
+    int host=0;
+    if (@child>0 && DialogControlGetType(@child)==@kind) {
+        host=DialogControlGetDialog(@child);
+    }
+    if (refresh) { UMS_RegisterDialog("@key",host); }
+    else if (host<=0) {
+        DataTableSetString(true,"UMS.Block","Missing dialog parent @child");
+        return false;
+    }
+    return true;
+}

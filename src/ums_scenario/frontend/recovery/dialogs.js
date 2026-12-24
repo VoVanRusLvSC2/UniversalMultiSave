@@ -824,7 +824,9 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
     const inheritedLabels=umsSingleLabels(file,source,singleLabels,shadow,collisions);
     const startupSlots=destructive || stamped ? {} :
         umsStartupSlots(file,functions,tag,text,call,binary,expr,owners,activations,references,shadow,collisions);
-    return JSON.stringify({startupSlots,inheritedLabels,presets,stagedImages,flagPanels,flagControls,dialogs,children:Object.fromEntries(children),privateDialogs:Object.fromEntries(closures),registered:Object.fromEntries(registered)});
+    const localPanels=destructive || stamped ? [] :
+        umsLocalPanels(file,functions,tag,text,call,binary,expr,owners,activations,references,shadow,collisions);
+    return JSON.stringify({localPanels,startupSlots,inheritedLabels,presets,stagedImages,flagPanels,flagControls,dialogs,children:Object.fromEntries(children),privateDialogs:Object.fromEntries(closures),registered:Object.fromEntries(registered)});
 }
 
 // Only native constructors with immutable arguments may run again in the
@@ -1479,6 +1481,92 @@ function umsStartupSlots(file,functions,tag,text,call,binary,expr,owners,activat
                 p.arguments.length===3 && p.arguments[0]===access;
         })) continue;
         result[key]=[cb,trigger,Object.fromEntries(slots)];
+    }
+    return result;
+}
+
+// Resolve a local window after a yield using a child created on the same
+// unconditional startup path. The child's stable slot, never a banked native
+// integer, identifies the current session's parent.
+function umsLocalPanels(file,functions,tag,text,call,binary,expr,owners,activations,references,shadow,collisions) {
+    const arrays=new Map(), unsafe=new Set([...shadow,...collisions]);
+    for(const n of file.statements) if(tag(n)==="VariableDeclaration") {
+        unsafe.add(text(n.name));
+        if(!n.initializer && tag(n.type)==="ArrayType" && /^int\s*\[/.test(text(n.type))) arrays.set(text(n.name),[]);
+    }
+    const last=(x,name)=>call(x)===name && !x.arguments.length;
+    const windows=new Set(["DialogSetVisible","DialogSetImageVisible","DialogSetFullscreen"]);
+    if(!arrays.size || [...windows,"DialogCreate","DialogLastCreated","DialogControlCreate",
+        "DialogControlLastCreated","PlayerGroupAll","c_invalidDialogControlId","c_invalidDialogId"]
+        .some(n=>unsafe.has(n)) || [...unsafe].some(n=>n.startsWith("c_triggerControlType"))) return [];
+    const result=[], scan=[file], initCalls=[];
+    while(scan.length) {
+        const node=scan.pop();
+        if(tag(node)==="Identifier") {
+            if(arrays.has(text(node))) arrays.get(text(node)).push(node);
+            if(text(node)==="InitGlobals" && tag(node.parent)!=="FunctionDeclaration") initCalls.push(node);
+        }
+        sdk_utils.forEachChild(node,c=>{scan.push(c);});
+    }
+    const init=functions.filter(n=>text(n.name)==="InitGlobals");
+    const start=functions.filter(n=>text(n.name)==="InitMap");
+    if(init.length!==1 || start.length!==1 || initCalls.length!==1 ||
+       call(initCalls[0].parent)!=="InitGlobals" || initCalls[0].parent.parent?.parent!==start[0].body) return [];
+    for(const fn of functions) {
+        const cb=text(fn.name), trigger=owners.get(cb);
+        if(!trigger || activations.get(cb)!==1 ||
+           !references.get(cb)?.every(n=>tag(n.parent)==="FunctionDeclaration")) continue;
+        const body=fn.body.statements, idx=body.findIndex(s=>call(expr(s))==="DialogCreate");
+        if(idx<1) continue;
+        const guard=body[idx-1], capture=expr(body[idx+1]);
+        if(tag(guard)!=="IfStatement" || guard.elseStatement || text(guard.expression)!=="!runActions" ||
+            guard.thenStatement.statements?.length!==1 || tag(guard.thenStatement.statements[0])!=="ReturnStatement" ||
+            binary(capture)!=="=" || tag(capture.left)!=="Identifier" || !last(capture.right,"DialogLastCreated")) continue;
+        const local=text(capture.left);
+        if(body.filter(s=>tag(s)==="VariableDeclaration" && text(s.name)===local &&
+            text(s.type)==="int" && !s.initializer).length!==1) continue;
+        let j=idx+2;
+        while(windows.has(call(expr(body[j])))) {
+            const a=expr(body[j]).arguments;
+            if(!last(a[0],"DialogLastCreated") || !["TrueKeyword","FalseKeyword"].includes(tag(a[a.length-1])) ||
+               !(a.length===2 || (a.length===3 && last(a[1],"PlayerGroupAll")))) break;
+            j++;
+        }
+        const create=expr(body[j]), assign=expr(body[j+1]);
+        if(call(create)!=="DialogControlCreate" || create.arguments.length!==2 ||
+           !(last(create.arguments[0],"DialogLastCreated") || text(create.arguments[0])===local) ||
+           !/^c_triggerControlType(Button|Label|Image|Pulldown|ListBox|CheckBox)$/.test(text(create.arguments[1])) ||
+           binary(assign)!=="=" || !last(assign.right,"DialogControlLastCreated") ||
+           tag(assign.left)!=="ElementAccessExpression" || tag(assign.left.expression)!=="Identifier" ||
+           tag(assign.left.argumentExpression)!=="NumericLiteral") continue;
+        const base=text(assign.left.expression), slot=text(assign.left.argumentExpression);
+        if(!arrays.has(base) || collisions.has(base) || !/^(0|[1-9]\d*)$/.test(slot)) continue;
+        if(!arrays.get(base).every(n=>{
+            const access=n.parent, p=access.parent;
+            if(tag(access)==="VariableDeclaration") return access.parent===file && access.name===n;
+            if(tag(access)!=="ElementAccessExpression" || access.expression!==n) return false;
+            if(binary(p) && p.left===access && !["==","!=","<",">","<=",">="].includes(binary(p))) {
+                if(binary(p)!=="=") return false;
+                if(p===assign || (text(p.right)==="c_invalidDialogControlId" &&
+                     p.pos>=init[0].body.pos && p.end<=init[0].body.end)) return true;
+                return tag(access.argumentExpression)==="NumericLiteral" &&
+                    Number(text(access.argumentExpression))!==Number(slot);
+            }
+            return tag(p)!=="PrefixUnaryExpression" && tag(p)!=="PostfixUnaryExpression";
+        })) continue;
+        let valid=true, used=false;
+        const nodes=[fn.body];
+        while(nodes.length && valid) {
+            const n=nodes.pop(),p=n.parent;
+            if(tag(n)==="Identifier" && text(n)===local) {
+                if(p===capture || p===create || (tag(p)==="VariableDeclaration" && p.name===n && p.parent===fn.body)) {}
+                else if(binary(p)==="=" && p.left===n && text(p.right)==="c_invalidDialogId" && p.end<capture.pos) {}
+                else if(call(p)==="DialogSetVisible" && p.arguments[0]===n && n.pos>assign.end) used=true;
+                else valid=false;
+            }
+            sdk_utils.forEachChild(n,c=>{nodes.push(c);});
+        }
+        if(valid && used) result.push([trigger,cb,local,base,slot,text(create.arguments[1])]);
     }
     return result;
 }

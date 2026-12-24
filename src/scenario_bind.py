@@ -902,6 +902,8 @@ def expand(
             lifecycle.capture.append("UMSE_IO(true);")
             lifecycle.restore.append("UMSE_IO(false);")
         review += wait_report
+        from ums_scenario.compiler.local_panels import rebind
+        runtime = rebind(runtime,scripts.local_panels)
         runtime, adapter, ai_calls = ai_workers(runtime, adapter)
         if ai_calls:
             review += f"AIWorkerCalls\t{ai_calls}\tObserved startup and rate settings\n"

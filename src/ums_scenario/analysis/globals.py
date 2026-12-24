@@ -97,6 +97,7 @@ def extent(expr, constants):
 class ScriptState:
     rows: list = field(default_factory=list)
     circle_events: dict = field(default_factory=dict, init=False)
+    local_panels: list = field(default_factory=list, init=False)
     staged_bindings: dict = field(default_factory=dict, init=False)
     external_sizes: dict = field(default_factory=dict)
     unused_banks: set = field(default_factory=set)
