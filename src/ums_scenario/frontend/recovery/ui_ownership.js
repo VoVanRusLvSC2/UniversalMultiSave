@@ -231,7 +231,7 @@ function umsWidgets(file,text,lazy=[]) {
         while (stack.length) {
             const node=stack.pop();
             if (tag(node)==="CallExpression" && !preservesLast(call(node)) &&
-                !(sdkUI(node) && /^(DialogControlSet|libNtve_gf_SetDialogItem)/.test(call(node)))) return false;
+                !(sdkUI(node) && /^(DialogControlSet|libNtve_gf_SetDialogItem|DialogControlFadeTransparency$)/.test(call(node)))) return false;
             sdk_utils.forEachChild(node,c=>{stack.push(c);});
         }
         dispatches.set(name,true);
@@ -674,6 +674,7 @@ function umsWidgets(file,text,lazy=[]) {
         && ![...written,...escaped].some(parent=>key.startsWith(parent+".") || key.startsWith(parent+"[")));
     const safePlans=anonymousPlans.filter(plan=>plan[4].every(([,args])=>!args.some(arg=>shadowedConstants.has(arg))));
     const borrowedControls=umsBorrowedControls(file,claimSlots,{tag,spell,call,sdkUI,defs,privateCallbacks,transferIndex},path);
-    return {borrowedControls,claimSlots,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
+    const delayedParents=umsDelayedParents(file,{tag,spell,call,sdkUI,keepsDialog,hiddenCalls,defs});
+    return {delayedParents,borrowedControls,claimSlots,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
         constructors,directWidgets,placements,helperControls,unprovenGetters,unsafeScalar:[...unsafeScalar,...shadows],recipes,dormant,vacant,literalSlots,widgetRetirements,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all,unknownRetirement};
 }

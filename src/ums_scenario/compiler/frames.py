@@ -117,8 +117,10 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
             if kind=="actor":
                 lines.append(f"bool[@slots] uwDataactor{j}Saved;")
             lines.append(
-                f"{'int' if kind in ('player', 'control', 'image', 'popup') else 'fixed' if kind=='until' else 'unit' if kind=='visualunit' else 'sound' if kind=='waitsound' else 'region' if kind in ('localrect','localcircle') else kind}[@slots] uwData{kind}{j};"
+                f"{'int' if kind in ('player', 'control', 'image', 'popup', 'motion', 'motionepoch') else 'fixed' if kind=='until' else 'unit' if kind=='visualunit' else 'sound' if kind=='waitsound' else 'region' if kind in ('localrect','localcircle') else kind}[@slots] uwData{kind}{j};"
             )
+    if "motion" in widths:
+        lines.append(galaxy("WaitMotion48"))
     if any("UMSW_StopSound(" in item[1] for item in workers.values()):
         lines.append(galaxy("WaitSounds"))
     if "timer" in widths:
@@ -141,6 +143,9 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
         lines.insert(0, "int[@slots] uwLoop;")
         lines.extend(cursors)
     for kind, n in widths.items():
+        # Process-local identity is recreated with the panel on resume.
+        if kind == "motionepoch":
+            continue
         for j in range(1, n + 1):
             v = f"uwData{kind}{j}[i]"
             cond = any_of(
@@ -213,6 +218,11 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
             elif kind == "visualunit":
                 save=f"if ({v}!=null && UnitIsValid({v}) && UnitIsAlive({v})) {{ UMS_SaveUnit(k,{v}); UMS_SaveBool(k,true); }} else {{ UMS_SaveBool(k,false); }}"
                 load=f"{v}=null; if (UMS_LoadBool(k)) {{ {v}=UMS_LoadUnit(k); }}"
+            elif kind == "motion":
+                save = f'if (!UMSW48_MotionLive({v},uwDatamotionepoch1[i])) {{ DataTableSetString(true,"UMS.Block","Missing moving panel "+k); }} else {{ UMS_SaveBool(k,true); }}'
+                load = f"{v}=0; if (!UMS_LoadBool(k)) {{ uwOwner[i]=0; }}"
+                group = any_of(f"owner=={o}" for o,_ in by_kind["motion"])
+                checks.append(f'        if (({group}) && !UMS_LoadBool(k+"motion1")) {{ DataTableSetString(true,"UMS.Block","Missing moving panel "+k); return false; }}')
             elif kind in ("image", "popup"):
                 # Never store a temporary engine id across a match boundary.
                 save = f"UMS_SaveBool(k,{v}>0);"
@@ -280,6 +290,10 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
         owners = any_of(f"uwOwner[i]=={owner}" for owner,n in by_kind["popup"] if n>=j)
         drop = galaxy("WaitPopups").replace("@owners",owners).replace("@index",str(j))
         io = io.replace("    uwEpoch+=1;",drop+"\n    uwEpoch+=1;")
+    if "motion" in widths:
+        owners = any_of(f"uwOwner[i]=={owner}" for owner,_ in by_kind["motion"])
+        drop = galaxy("WaitMotionDrop48").replace("@owners", owners)
+        io = io.replace("    uwEpoch+=1;", drop+"\n    uwEpoch+=1;")
     if "image" in widths:
         owners = any_of(f"uwOwner[i]=={owner}" for owner,_ in by_kind["image"])
         registered = [owner for owner,_ in by_kind["image"]

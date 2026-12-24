@@ -37,6 +37,29 @@ def helper_diagnostics(path, source, tree, captured=()):
     return "".join(result)
 
 
+def _delayed_parents(source, facts, claims, state, path):
+    """Only reconnect constructors dominated by a proven scalar registration.
+
+    The wait may have changed the engine's last dialog. A sibling using the
+    named panel after the yield is required in addition to the creation site.
+    """
+    from collections import Counter
+    from ..presentation import binding_key
+
+    counts = Counter(name for name, kind, _ in facts["registrations"] if kind == "Dialog")
+    for owner, binding, start, end, handler in facts.get("delayedParents", ()):
+        if counts[owner] != 1 or owner not in state.scalar_widgets or binding not in claims:
+            continue
+        key = binding_key(owner, "Dialog")
+        if claims[binding][1] != f'UMSL47_Claim("{key}",false,':
+            continue
+        if source[start:end] != "DialogLastCreated()":
+            continue
+        line = source.count("\n", 0, start) + 1
+        state.warnings.append(f"DelayedParent48\t{owner}\t{handler}\t{path}:{line}")
+        yield start, (end, owner)
+
+
 def observe_widgets(exported, files, state):
     # A local script can supply every registration and deletion for its own
     # controls. If another file can destroy those handles, decline the proof.
@@ -155,8 +178,9 @@ def observe_widgets(exported, files, state):
     borrowed_claims(tree, state, other_sources, claims)
     sites.update(calls)
     sites.update(constructors)
-    # Keep every position in the original coordinate space. Even nested
-    # constructors only require insertions, so copy the include once.
+    # All insertions and substitutions refer to original source offsets.
+    # Do not let a parent replacement swallow a registration or claim.
+    replacements = dict(_delayed_parents(source, facts, claims, state, path))
     for i, fn in sites.items():
         if not source.startswith(fn, i):
             raise ValueError("Mismatched UI registration span")
@@ -174,9 +198,12 @@ def observe_widgets(exported, files, state):
         edits[i] = register + suffixes.get(i, "") + edits.get(i, "")
     parts = []
     cursor = 0
-    for pos, insertion in sorted(edits.items()):
+    for pos in sorted(edits.keys() | replacements.keys()):
+        if pos < cursor or (pos in edits and pos in replacements):
+            raise ValueError("Overlapping UI registration and parent binding")
+        end, insertion = replacements.get(pos, (pos, edits.get(pos)))
         parts.extend((source[cursor:pos], insertion))
-        cursor = pos
+        cursor = end
     parts.append(source[cursor:])
     source = "".join(parts)
     # Once the whole source is observed, use the same parent generation for

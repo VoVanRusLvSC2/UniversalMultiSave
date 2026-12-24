@@ -275,3 +275,51 @@ tests also passed separately. The inventory, the simulations and the packed
 checks do not establish that a mission can be completed after a rollback.
 This batch contains zero gameplay runs. The next acceptance tests are listed
 in the [cross-system roadmap](scenario-restoration-roadmap.md).
+
+## R435–R448 · Dialog parents across waits and private timed panels
+
+R435–R437 cover child creation after a suspension. Recovery follows a named
+owner and an explicit sibling, then checks the unique scalar registration
+before replacing a later implicit parent. Unknown calls, another parent,
+branches and writes stop propagation. A private dispatch can preserve a
+parent only when the callback has proven presentation-only effects.
+The generated report records the owner, function and original line in
+`DelayedParent48`. The focused tests include a library owner, a shadowed
+owner, an intervening creation and a non-BMP character before the edit.
+
+R438 and R442 extracted two real callback bodies for isolated compilation.
+R446 and R447 repeated this with generation checks. A temporary message
+uses the original caption and remaining scheduler delay. An animation
+stores the rendered pose separately from the next iteration's counters.
+On resume, the worker constructs its own panel using saved values. Only
+the live frame holds a native ID and generation. A superseded worker
+cannot close a new panel that reused the same ID.
+
+The QuickJS fixtures exercise emitted workers and field codecs with a
+simulated engine. They restore two animations in reverse order 100 times,
+replace a caption and timeout before loading, and reuse a dialog ID.
+Negative tests corrupt the generation transfer, validation and teardown.
+The tests deliberately exclude arbitrary helper side effects and nonzero
+fade durations from this constructor recipe.
+
+R439 packaged an earlier worker with a single-argument lifetime check.
+The updated verifier rejected it as an incomplete frame. R440 reported
+782 PASS lines during development. R441 and R445 each saved and reopened
+an editor fixture and ran native XML-to-Galaxy generation. Each compared
+434 GUI bodies with zero differences and 230 visible UMS entries in both
+trees. The fixtures include the identity and motion helpers. They do
+not validate the whole packed map or the in-game render result.
+
+R443 built Star Party in 355.1 seconds and passed the packed-script check.
+It found two timed panel workers (5 and 28), 18 delayed parents (3 in the
+vote and 15 in the score view), 19 wait controls and 40 click bindings.
+One implicit-parent review remains in worker 160 after concurrent dispatches.
+The field inventory stayed at 1,118 Supported and 264 Partial, including
+155 controls and 51 dialogs. No Blocked or Unsupported rows were emitted.
+
+R444 exited successfully with 782 PASS lines. During that run we tightened
+the packed generation checks, excluded uncertain declarations and allowed
+registered library parents. Both focused tests passed again. R448 repeated
+the source scan with the final rules. The emitted Star Party source matched
+R436, and both extracted workers matched R446 and R447 on recompilation.
+These are offline checks. No gameplay or new twelve-map run is included.

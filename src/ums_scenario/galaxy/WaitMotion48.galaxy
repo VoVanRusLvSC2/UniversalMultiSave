@@ -1,0 +1,22 @@
+// The ordinal belongs to the scheduler. Only live native handles are kept here.
+int UMSW48_BeginMotion(int panel) {
+    string tag=IntToString(panel);
+    if (panel>0) {
+        DataTableSetInt(true,"UMS48.Motion."+tag,UMSL47_Epoch("UMS47.DG."+tag));
+    }
+    return panel;
+}
+bool UMSW48_MotionLive(int panel, int birth) {
+    string tag=IntToString(panel);
+    string key="UMS48.Motion."+tag;
+    return panel>0 && DataTableValueExists(true,key)
+        && UMSL47_Epoch(key)==birth && birth==UMSL47_Epoch("UMS47.DG."+tag)
+        && DataTableValueExists(true,"UMS47.D."+tag) && DataTableGetBool(true,"UMS47.D."+tag);
+}
+void UMSW48_ReleaseMotion(int panel, int birth) {
+    if (UMSW48_MotionLive(panel,birth)) {
+        DataTableValueRemove(true,"UMS48.Motion."+IntToString(panel));
+        DataTableSetBool(true,"UMS.ui.retired."+IntToString(panel),true);
+        UMSL47_DialogDestroy(panel);
+    }
+}

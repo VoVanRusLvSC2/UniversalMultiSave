@@ -874,6 +874,8 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
         return code, "", "\n".join(report) + "\n"
     refresh = [pair for group in custom.values() for pair in group]
     for owner, (name, _, _, widths) in workers.items():
+        if widths.get("motion"):
+            report.append(f"MotionPanel48\t{owner}\t{name}\tInvocation-local timed panel and constructor inputs")
         for shape in ("localcircle", "localrect"):
             if shape in widths:
                 report.append(f"PortableRegion\t{owner}\t{name}\t{widths[shape]} {shape} slots by realized geometry")

@@ -137,6 +137,10 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), markers=(
     actions, declarations = pin_unit(actions, declarations, code)
     from .skip_scope import skip_scope
     actions, skip_fields = skip_scope(actions, declarations + initial + code)
+    from .motion import motion_plan, motion_locals
+    motion = motion_plan(actions, declarations, code)
+    if motion:
+        actions = "\n".join(motion["code"])
     sleep_lines = {}
     tree, count = wait_tree(actions, sleep_lines)
     native_points = sum(
@@ -160,6 +164,8 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), markers=(
     audiences = []
     locals_, data = wait_locals(declarations, initial + "\n" + actions, reset, models, timers, sounds,
                                 group["owner"] if group else None, {a["name"] for a in borrowed}, scalars, audiences)
+    if motion:
+        motion_locals(motion, locals_, data)
     for j, var in enumerate(sorted(rectangles)):
         if ("region",var) not in data:
             continue
@@ -343,6 +349,10 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), markers=(
             lines.append(f"        {dict(fields)[path]}[uwSlot]={path};")
     lines.extend("        "+line for line in actor_replay)
     lines.extend(replay_models(models,fields))
+    if motion:
+        lines.extend("        "+stmt for stmt in motion["replay"])
+        lines.append("        uwDatamotion1[uwSlot]=uwMotion48Panel;")
+        lines.append("        uwDatamotionepoch1[uwSlot]=uwMotion48Generation;")
     if not panel_replay:
         from .visual_waits import panel_sequence
         panel_replay=panel_sequence(panel,dict(fields))

@@ -1,0 +1,9 @@
+    while (i<=@capacity) {
+        if ((@owners) && UMSW_Alive(i)) {
+            UMSW48_ReleaseMotion(uwDatamotion1[i],uwDatamotionepoch1[i]);
+            uwDatamotion1[i]=0;
+            uwDatamotionepoch1[i]=0;
+        }
+        i+=1;
+    }
+    i=1;

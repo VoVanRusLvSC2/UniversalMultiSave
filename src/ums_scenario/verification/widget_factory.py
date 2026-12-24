@@ -101,6 +101,33 @@ def _wait_bodies(stream, ends, expected):
     return bodies
 
 
+def verify_motion_panels(stream, ends, rows):
+    """Match the frame, creation, and teardown of private image animations."""
+    owners = ["UMSW_Run"+row.split("\t")[1] for row in rows if row.startswith("MotionPanel48\t")]
+    if not owners:
+        return 0
+    expected = set(owners) | {"UMSW_Load", "UMSW_Fields", "UMSW_Validate"}
+    bodies = _wait_bodies(stream, ends, expected)
+    if (len(owners) != len(set(owners))
+            or "UMSW48_ReleaseMotion(uwDatamotion1[i],uwDatamotionepoch1[i])" not in bodies.get("UMSW_Load","")
+            or "UMSW48_MotionLive(uwDatamotion1[i],uwDatamotionepoch1[i])" not in bodies.get("UMSW_Fields","")
+            or 'UMS_LoadBool(k+"motion1")' not in bodies.get("UMSW_Validate","")):
+        raise ValueError("Incomplete moving panel frame")
+    for owner in owners:
+        body = bodies.get(owner, "")
+        if (body.count("uwMotion48Panel=UMSW48_BeginMotion(UMSL47_DialogCreate(")!=2
+                or body.count("uwMotion48Image=UMSL47_DialogControlLastCreated();")<2
+                or body.count("uwMotion48Image=UMSL47_DialogControlLastCreated();")!=body.count("CreateDialogItemImage(uwMotion48Panel,")+body.count("CreateDialogItemLabel(uwMotion48Panel,")
+                or body.count("uwDatamotion1[uwSlot]=uwMotion48Panel;")!=2
+                or body.count('uwMotion48Generation=UMSL47_Epoch("UMS47.DG."+IntToString(uwMotion48Panel));')!=2
+                or body.count("uwDatamotionepoch1[uwSlot]=uwMotion48Generation;")!=2
+                or "uwMotion48Generation=uwDatamotionepoch1[uwSlot];" not in body
+                or body.count("UMSW48_ReleaseMotion(uwMotion48Panel,uwMotion48Generation);")!=1
+                or "DialogLastCreated()" in body):
+            raise ValueError("Moving panel escaped its invocation "+owner)
+    return len(owners)
+
+
 def verify_overlays(stream, ends, rows):
     """Check both the worker and the bank path after final script packaging."""
     entries = [row.split("\t")[1:] for row in rows if row.startswith("Overlay48\t")]
