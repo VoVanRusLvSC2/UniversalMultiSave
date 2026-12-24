@@ -159,7 +159,7 @@ function umsControlConstructors(declarations, tag, spell, call, sdkUI, hidden, p
     };
 }
 
-function umsWidgets(file,text) {
+function umsWidgets(file,text,lazy=[]) {
     const tag=n=>n && sdk_utils.getKindName(n.kind);
     const spell=n=>text.slice(n.pos,n.end).trim();
     const call=n=>tag(n)==="CallExpression" ? spell(n.expression) : "";
@@ -204,6 +204,7 @@ function umsWidgets(file,text) {
     // Prove transitively that no nested callee creates UI, yields or dispatches.
     // One symbol index for all widget proofs. Ambiguous bodies keep their
     // names reserved but cannot serve as evidence for a safe call.
+    const privateCallbacks=new Map(lazy.map(([callback,handle])=>[handle,callback]));
     const defs=new Map(), hiddenCalls=new Set();
     const scan=[file];
     while (scan.length) {
@@ -243,13 +244,43 @@ function umsWidgets(file,text) {
         stable.set(name,true);
         return true;
     }
+    // Recognize a private, lazily initialized trigger. No other reader
+    // may replace, destroy, subscribe or dispatch the handle. This proof
+    // applies only to dialog identity, never to replaying the callback.
+    const dispatches=new Map();
+    function privateDispatch(name) {
+        if (dispatches.has(name)) return dispatches.get(name);
+        dispatches.set(name,false);
+        const fn=defs.get(name);
+        if (!fn || hiddenCalls.has(name) || spell(fn.type)!=="void" ||
+            ["TriggerCreate","TriggerExecute"].some(x=>defs.has(x) || hiddenCalls.has(x))) return false;
+        // Recovery already verified the adjacent null guard, literal
+        // TriggerCreate, dispatch flags and exactly four handle uses.
+        const body=fn.body.statements, run=body.at(-1)?.expression;
+        if (call(run)!=="TriggerExecute" || tag(run.arguments[0])!=="Identifier") return false;
+        const callback=defs.get(privateCallbacks.get(spell(run.arguments[0])));
+        if (!callback || spell(callback.type)!=="bool" || callback.parameters.length!==2 ||
+            !callback.parameters.every(p=>spell(p.type)==="bool")) return false;
+        const stack=[...body.slice(0,-2),callback.body];
+        while (stack.length) {
+            const node=stack.pop();
+            if (tag(node)==="CallExpression" && !preservesLast(call(node)) &&
+                !(sdkUI(node) && /^(DialogControlSet|libNtve_gf_SetDialogItem)/.test(call(node)))) return false;
+            sdk_utils.forEachChild(node,c=>{stack.push(c);});
+        }
+        dispatches.set(name,true);
+        return true;
+    }
     // Prove dominance across a slot-search loop. The entire loop (including
     // later iterations) must preserve the last dialog, even on untaken paths.
     function keepsDialog(root) {
         const stack=[root];
         while (stack.length) {
             const a=stack.pop();
-            if (tag(a)==="CallExpression" && !preservesLast(call(a)) && !controlParent(a) && (!sdkUI(a) ||
+            const name=call(a);
+            const neutral=name && umsDialogNeutral.get(name)===a.arguments.length &&
+                !defs.has(name) && !hiddenCalls.has(name);
+            if (tag(a)==="CallExpression" && !neutral && !preservesLast(name) && !controlParent(a) && !privateDispatch(name) && (!sdkUI(a) ||
                 !/^(?:DialogControlGetOffset[XY]|DialogControlCreate|DialogControlSet[A-Za-z0-9_]+|libNtve_gf_SetDialogItem[A-Za-z0-9_]+|DialogControlFadeTransparency|DialogSetSize|DialogSetVisible|DialogSetImage(?:Visible)?|DialogSetFullscreen|DialogSetTransparency|libNtve_gf_CreateDialogItem(?:Image|Label|Button|CheckBox)|libNtve_gf_SetDialogItem(?:Color|Style))$/.test(call(a)))) return false;
             sdk_utils.forEachChild(a, child=>{stack.push(child);});
         }

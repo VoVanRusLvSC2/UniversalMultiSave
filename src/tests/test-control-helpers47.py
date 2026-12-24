@@ -160,3 +160,45 @@ preset="void Window() { DialogCreate(200,100,c_anchorTop,0,0,false); }\n"+loop.r
     "DialogCreate(200,100,c_anchorTop,0,0,false);","Window(); DialogSetSize(DialogLastCreated(),250,100);")
 assert evidence(preset)["helperControls"][0][3]=="#"+str(preset.index("Window();"))
 assert evidence(preset+"void Shadow(int Window) {}")["helperControls"][0][3]=="?"
+
+dispatch="""
+trigger privateHandle=null;
+void Paint(int child) {
+    savedChild=child;
+    if (privateHandle==null) {
+        privateHandle=TriggerCreate("PaintRun");
+    }
+    TriggerExecute(privateHandle,false,false);
+}
+bool PaintRun(bool test,bool run) {
+    int selected=savedChild;
+    DialogControlSetVisible(selected,PlayerGroupAll(),false);
+    return true;
+}
+"""
+via=dispatch+loop.replace("while (i<8)", "Paint(i); while (i<8)")
+def resolved(src):
+    return evidence(src)["helperControls"][0][3]!="?"
+assert resolved(via)
+for bad in [
+    via+"void Extra() { TriggerDestroy(privateHandle); }",
+    via.replace("return true;", "Wait(1.0,c_timeGame); return true;"),
+    via.replace("return true;", "DialogCreate(1,1,c_anchorTop,0,0,false); return true;"),
+    via.replace("PaintRun\"", "Unbound\""),
+    via.replace("privateHandle,false,false","privateHandle,false,true"),
+    via.replace("selected,PlayerGroupAll()", "Unknown(selected),PlayerGroupAll()"),
+]:
+    assert bad!=via and not resolved(bad)
+print("PASS private dispatch only propagates owner with an exclusive handle and non-yielding setter callback")
+
+legacy=loop.replace("while (i<8)", "IntLoopBegin(1,4); for (; !IntLoopDone(); IntLoopStep())").replace(
+    "i+=1;", "i=IntLoopCurrentDeprecated();")
+assert resolved(legacy)
+for bad in [
+    legacy.replace("IntLoopBegin(1,4)", "IntLoopBegin(1)"),
+    legacy.replace("IntLoopBegin(1,4)", "IntLoopBegin(Other(),4)"),
+    legacy+"int IntLoopCurrentDeprecated() { return Unknown(); }",
+    legacy+"void Shadow(int IntLoopStep) {}",
+]:
+    assert not resolved(bad)
+print("PASS SDK loop operations preserve the outer dialog only with matching signatures and safe arguments")

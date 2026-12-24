@@ -526,7 +526,7 @@ function umsIndex(file,text,full,host) {
             result.privateShapes=umsGlobalShapes(file,text);
             result.startupRegions=umsStartupRegions(file,text);
         }
-        if (text.includes("gv_") || text.includes("Dialog")) result.widgets = umsWidgets(file,text);
+        if (text.includes("gv_") || text.includes("Dialog")) result.widgets = umsWidgets(file,text,lazy);
     }
     if (full && !errors.length) {
         result.flow = umsFlow(file);

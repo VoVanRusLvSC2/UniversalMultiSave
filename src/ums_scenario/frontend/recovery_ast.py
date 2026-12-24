@@ -48,6 +48,12 @@ def _bundle():
     chunks.append("const umsUIReads = new Set(" + json.dumps(borrowed) + ");")
     constants = [k for k in core if k.startswith("c_") and core[k]=="int"]
     chunks.append("const umsUIConstants = new Set(" + json.dumps(constants) + ");")
+    # Native calls whose own execution preserves the current dialog.
+    # Argument effects and user declarations are checked separately.
+    neutral = ("CatalogFieldValueGet", "IntLoopBegin", "IntLoopCurrent",
+               "IntLoopCurrentDeprecated", "IntLoopDone", "IntLoopEnd", "IntLoopStep")
+    arities = [[name, len(core[name])-1] for name in neutral if name in core]
+    chunks.append("const umsDialogNeutral = new Map(" + json.dumps(arities) + ");")
     ui_calls = {
         name: len(signature) - 1 for name, signature in core.items()
         if name.startswith(("Dialog", "libNtve_gf_CreateDialogItem", "libNtve_gf_SetDialogItem",
