@@ -833,9 +833,13 @@ def generate(
             signature=(signature,"player-images48",sorted(seat_pairs.items()))
             if not staged: lines.append(galaxy("CheckStartupImage"))
             if not (children or image_recipes or rebuild or scalar or paired): lines.append(galaxy("ForgetControl"))
-    live_links = live_owners.emit(source, live_fields, set(shared) | set(frames) | set(children) |
-        set(builders) | set(private) | set(paired) | set(seat_pairs) | set(copies) | set(aliases),
-        report, lines) if expanded else {}
+    specialized = set().union(shared, frames, children, builders, private, paired, seat_pairs,
+                              copies, aliases, observed, isolated, grids, rebuild, scalar, image_recipes)
+    live_links = live_owners.emit(source, live_fields, specialized, report, lines) if expanded else {}
+    from .compiler.selections import compile_selections
+    selections = compile_selections(aliases, live_links, lines, report)
+    if selections:
+        signature = (signature, "selection-peers48", sorted(selections.items()))
     seat_children={value[0] for value in seat_pairs.values()}
     if copies:
         signature=control_copies.certify(copies,staged,signature,report,checks)
@@ -851,7 +855,7 @@ def generate(
             labels=labels, user_rows=user_rows, scripts=scripts, source=source,
         ),
         emit.UiBindings(
-            shared_recipes=shared_recipes, aliases=aliases, isolated_io=isolated_io, hosts=hosts,
+            shared_recipes=shared_recipes, aliases=selections, isolated_io=isolated_io, hosts=hosts,
             startup_arrays=startup_arrays, sites=sites, copies=copies,
             seat_children=seat_children, shared=shared, image_recipes=image_recipes, grids=grids,
             isolated=isolated, observed=observed, dormant=dormant, click_ids=click_ids,

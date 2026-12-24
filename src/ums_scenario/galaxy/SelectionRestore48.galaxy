@@ -1,0 +1,15 @@
+p=UMS_LoadInt(k+"Alias")-1;
+@field=c_invalidDialogControlId;
+while (p>0 && p<=@size) {
+    mask=p; p-=1;
+    @decode
+    if (@cell<=0 || (@field>0 && @field!=@cell)@owner) {
+        DataTableSetString(true,"UMS.VerifyError","Selection control mismatch "+k); return;
+    }
+    @field=@cell;
+    p=UMS_LoadInt(k+"Peer"+IntToString(mask));
+    if (p==-1) { break; }
+    if (p<=mask || p>@size) {
+        DataTableSetString(true,"UMS.VerifyError","Selection chain mismatch "+k); return;
+    }
+}

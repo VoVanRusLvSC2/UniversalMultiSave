@@ -1,0 +1,15 @@
+// Slots are one-based. A stored head of one means explicitly cleared.
+// Duplicate references form a strictly increasing chain, never native IDs.
+bool UMSF48_CheckSelection(string key,int head,int size) {
+    int pos=head-1;
+    int next;
+    if (pos<0 || pos>size) { return false; }
+    while (pos>0) {
+        next=UMS_LoadInt(key+"Peer"+IntToString(pos));
+        // End markers make a truncated chain distinguishable from its final slot.
+        if (next==-1) { return true; }
+        if (next<=pos || next>size) { return false; }
+        pos=next;
+    }
+    return true;
+}

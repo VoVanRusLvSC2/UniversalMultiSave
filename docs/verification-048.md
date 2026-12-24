@@ -175,3 +175,11 @@ The Custom Interface test found nonempty category, name and grammar entries in a
 | Unitazo | 6 | 181 | 0 | 0 |
 
 All 61 owner checks passed packed verification. Boss includes the indexed category button linked to the selection dialog. Counts are field paths, not individual buttons or verified player actions. The R394 comparison used R289 as its historical reference. Zero static blockers does not rule out runtime failures.
+
+## R397–400 — selection references in the UI plan
+
+The former codec kept only the last slot when multiple array cells referred to the same button. A Selection now identifies its owner array, dimensions and known dialog. Save records ordered slots with an explicit end marker. Preflight rejects out-of-range, cyclic and truncated references. Prepare checks agreement among all restored aliases. For live owners it compares the actual dialog and kind against the type keys saved for human seats. The selection schema changes for maps with aliases. Other map schemas stay unchanged.
+
+* R397 Fallen built and passed packed verification with three selection bindings and 27 live owner guards. Still 90 Partial fields. Actual packed capture and replay fragments for the 9 by 7 hero grid and both 8-slot rank arrays ran 100 times each with simulated native calls, replaced IDs and explicit clearing. The post-extraction templates matched those fragments token for token.
+* R398 compiled a temporary mod containing the generated selection fixture and helpers through the hidden SC2 editor. Save/reopen and native XML-to-Galaxy generation passed. The expression audit compared 434 GUI bodies with zero differences.
+* R399–400 focused tests exercised conflicting per-seat types, split aliases, missing links and edits to packed code. No interactive mission was played. A live owner check still cannot reconstruct a missing owner or establish generation identity by itself.

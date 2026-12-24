@@ -160,7 +160,7 @@ def transfer(lines: list[str], plan: FieldLayout,
             *(["    int umsSharedNew47=0;"] if ui.shared_recipes and action=="Prepare" else []),
             *(["    color umsPreviousColor47;"] if plan.color_runs and action in ("Save", "Restore") else []),
             *(["    int scanCost=0;"] if plan.sparse and action in ("Save", "Restore") else []),
-            *([f"    int slot{i};" for i in range(max(len(d) for _,d in ui.aliases.values()))] if ui.aliases else []),
+            *([f"    int slot{i};" for i in range(max(len(item.dimensions) for item in ui.aliases.values()))] if ui.aliases else []),
         ]
         lines += [
             f"    int i{i};"
@@ -325,34 +325,7 @@ def transfer(lines: list[str], plan: FieldLayout,
                 else:
                     stmt = ""
             elif path in ui.aliases:
-                target,dims=ui.aliases[path]
-                if target.split("[",1)[0] in plan.conflicts:
-                    target="@global@"+target
-                for j,(index,_) in enumerate(dims):
-                    target=target.replace("["+index+"]",f"[slot{j}]")
-                if action=="Save":
-                    stmt="p=0; mask=0; "
-                    for j,(_,size) in enumerate(dims):
-                        stmt+=f"slot{j}=0; while (slot{j}<{size}) {{ "
-                    stmt+=f"p+=1; if ({v}>0 && {target}=={v}) {{ mask=p; }} "
-                    for j in reversed(range(len(dims))):
-                        stmt+=f"slot{j}+=1; }} "
-                    # Zero is missing, one is deliberately clear, others
-                    # name a one-based slot plus one in the restored array.
-                    stmt+=f'if ({v}>0 && mask==0) {{ DataTableSetString(true,"UMS.Block","Missing selection owner "+k); return; }} '
-                    stmt+='UMS_SaveInt(k+"Alias",mask+1);'
-                    for i,size in loops:
-                        output.checks.append(f"        {i}=0; while ({i}<{size}) {{")
-                    output.checks.extend([lines[-1],f'        if (UMS_LoadInt(k+"Alias")<1 || UMS_LoadInt(k+"Alias")>{slots(dims)+1}) {{ DataTableSetString(true,"UMS.Block","Invalid selection slot "+k); return false; }}'])
-                    for i,size in reversed(loops):
-                        output.checks.append(f"        {i}+=1; }}")
-                elif action=="Prepare":
-                    stmt=f'p=UMS_LoadInt(k+"Alias")-1; {v}=c_invalidDialogControlId; if (p>0 && p<={slots(dims)}) {{ p-=1; '
-                    for j,(_,size) in reversed(list(enumerate(dims))):
-                        stmt+=f"slot{j}=p%{size}; p=p/{size}; "
-                    stmt+=f'{v}={target}; if ({v}<=0) {{ DataTableSetString(true,"UMS.VerifyError","Selection control missing "+k); }} }}'
-                else:
-                    stmt=""
+                stmt = ui.aliases[path].transfer(action, v, loops, lines[-1], output.checks, plan.conflicts)
             elif shape(path) in plan.scripts.external_widgets:
                 stmt=f'UMSL47_ExternalWidget(k,{v},{str(t=="Control").lower()},{str(save).lower()});'
             elif path in ui.observed:

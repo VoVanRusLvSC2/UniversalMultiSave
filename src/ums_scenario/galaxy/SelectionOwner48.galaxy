@@ -1,0 +1,17 @@
+// An ordinary control records its kind for each saved human seat.
+// Never use the current seat mapping to look up original checkpoint keys.
+bool UMSF48_SelectionOwner(string key,int child,int parent) {
+    int seat=1;
+    int expected=0;
+    int saved;
+    if (child<=0 || parent<=0 || DialogControlGetDialog(child)!=parent) { return false; }
+    while (seat<c_maxPlayers) {
+        saved=UMS_LoadInt(key+"u"+IntToString(seat)+"Type");
+        if (saved!=0) {
+            if (expected!=0 && saved!=expected) { return false; }
+            expected=saved;
+        }
+        seat+=1;
+    }
+    return expected>0 && DialogControlGetType(child)==expected-1;
+}

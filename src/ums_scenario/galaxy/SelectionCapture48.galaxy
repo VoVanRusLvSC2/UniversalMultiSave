@@ -1,0 +1,13 @@
+if (@field<=0) { UMS_SaveInt(k+"Alias",1); }
+else {
+    p=0; mask=0; @begin
+    p+=1;
+    if (@cell==@field) {
+        if (mask==0) { UMS_SaveInt(k+"Alias",p+1); }
+        else { UMS_SaveInt(k+"Peer"+IntToString(mask),p); }
+        mask=p;
+    }
+    @end
+    if (mask==0) { DataTableSetString(true,"UMS.Block","Missing selection owner "+k); return; }
+    UMS_SaveInt(k+"Peer"+IntToString(mask),-1);
+}

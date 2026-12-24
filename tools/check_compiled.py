@@ -1331,6 +1331,10 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
     stream = list(tokens(script))
     ends = pairs(stream)
     from ums_scenario.verification.live_owners import verify_live_owners
+    from ums_scenario.verification.selections import verify_selections
+    selections = verify_selections(stream, ends, startup)
+    if inventory is not None and selections:
+        inventory["selectionBindings"] = selections
     live = verify_live_owners(stream, ends, startup)
     if inventory is not None and live:
         inventory["liveOwners"] = live
