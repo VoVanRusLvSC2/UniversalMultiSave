@@ -428,3 +428,40 @@ owned position and a preflight link. These 72 rows describe 18 targets.
 A test swaps slot indices and parents at constant counts and confirms
 that both losses remain detectable. This is static coverage evidence.
 There were zero gameplay runs in this batch.
+
+## R463–R470 · Scoped dialog aliases and concrete owner slots
+
+Boss R454 contained 101 control-helper call sites. In 59 sites the
+window argument was spelled the same way across multiple functions, but
+those locals referred to different windows. R463 was an unsuccessful
+inspection script. R464 and R465 indexed the real source and traced the
+different targets. No map identifier participates in resolution.
+
+The Recovery pass indexes assignments per function. It accepts a dominating
+local integer binding to a named window, an explicit array cell or an
+uninterrupted last-created handoff. A conditional assignment, mutation or
+ambiguous declaration invalidates that proof. The compiler joins literal
+registrations to constructor sites, checks dimensions, excludes multiply
+written cells and rejects computed writers that might replace any cell.
+These relations authorize live parent checks only. They do not authorize
+replaying the author's helper.
+
+| Boss build | Live owner checks | Added | Existing links lost or changed | Packed check |
+|---|---:|---:|---:|---|
+| R454 | 28 | — | — | Pass |
+| R466 | 85 | 57 | 0 | Pass |
+| R468 | 119 | 34 | 0 | Pass |
+
+R470 compared the exact child and parent paths in these reports. R468
+still has 237 Partial fields, no Blocked or Unsupported rows, and 384
+workers. Counts describe static evidence, not successful gameplay.
+
+R467 and R469 completed with 787 and 788 PASS lines respectively. R469
+includes the subsequent layout signature change. Two otherwise identical
+fixtures previously produced the same Bindings19 value for distinct
+literal parents. The generated passes now reject that mismatch before
+application, accept renamed locals and fresh engine IDs, and reject
+a child moved to another parent. The fixture uses mocked engine and
+bank operations. The two packed builds predate this signature change.
+Earlier development snapshots with live-owner routes may require new
+checkpoints. Public release artifacts have not changed.

@@ -379,6 +379,7 @@ function umsWidgets(file,text,lazy=[]) {
     // Keep an explicit index projection, not just the erased path. Only an
     // adjacent handoff can use the constructor's local index without having
     // to prove that intervening statements preserved its value.
+    const dialogAliases=[], dialogSlots=[], aliasOf=umsDialogAliases(tag,spell,call,sdkUI,ownerOf);
     const ownerIndices=[], liveWindows=[], badLiveWindows=new Set();
     function localIndices(node) {
         const indices=[];
@@ -445,7 +446,11 @@ function umsWidgets(file,text,lazy=[]) {
         function literalSlot() {
             if (tag(n.left)==="ElementAccessExpression" && tag(n.left.argumentExpression)==="NumericLiteral" &&
                 /^(0|[1-9][0-9]*)$/.test(spell(n.left.argumentExpression)))
-                literalSlots.push([id,spell(n.left.argumentExpression),n.right.expression.pos]);
+            {
+                const slot=spell(n.left.argumentExpression);
+                literalSlots.push([id,slot,n.right.expression.pos]);
+                if (!c) dialogSlots.push([widgetOwners.length,slot]);
+            }
         }
         if (!c && enclosingDialog(n)) {
             literalSlot();
@@ -481,6 +486,8 @@ function umsWidgets(file,text,lazy=[]) {
                 }
                 if (c && parent.includes("[]"))
                     ownerIndices.push([id,parent,projection(n.left,arg,!parentArg && list[i+1]===n.parent)]);
+                const alias=c && !factory.startsWith("DialogControlCreateInPanel") && aliasOf(arg);
+                if (alias) dialogAliases.push([widgetOwners.length,alias]);
                 widgetOwners.push([id,c?"Control":"Dialog",parent]);
                 literalSlot();
                 if (c) claimSlots.push([id,claimIndices(n.left),n.right.expression.pos]);
@@ -603,6 +610,10 @@ function umsWidgets(file,text,lazy=[]) {
                     if (!dialog && path(p.right.arguments[0]).includes("[]"))
                         ownerIndices.push([id,path(p.right.arguments[0]),projection(p.left,p.right.arguments[0],sdkUI(p.right))]);
                     directWidgets.push([id,kind,p.right.expression.pos]);
+                    if (!dialog && !origin.startsWith("DialogControlCreateInPanel")) {
+                        const alias=aliasOf(p.right.arguments[0]);
+                        if (alias) dialogAliases.push([widgetOwners.length,alias]);
+                    }
                     widgetOwners.push([id,kind,dialog?"#"+p.right.pos:path(p.right.arguments[0])]);
                     unsafeScalar.add(id);
                     continue;
@@ -676,6 +687,6 @@ function umsWidgets(file,text,lazy=[]) {
     const borrowedControls=umsBorrowedControls(file,claimSlots,{tag,spell,call,sdkUI,defs,privateCallbacks,transferIndex},path);
     const delayedChildren=[];
     const delayedParents=umsDelayedParents(file,{children:delayedChildren,tag,spell,call,sdkUI,keepsDialog,hiddenCalls,defs});
-    return {delayedChildren,delayedParents,borrowedControls,claimSlots,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
+    return {dialogSlots,dialogAliases,delayedChildren,delayedParents,borrowedControls,claimSlots,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
         constructors,directWidgets,placements,helperControls,unprovenGetters,unsafeScalar:[...unsafeScalar,...shadows],recipes,dormant,vacant,literalSlots,widgetRetirements,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all,unknownRetirement};
 }

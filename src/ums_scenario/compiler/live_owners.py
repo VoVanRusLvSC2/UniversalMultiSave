@@ -1,5 +1,5 @@
 """Connect surviving controls to their named dialog across Recovery bindings."""
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 from ..frontend.recovery_ast import index
 from ..source import shape
@@ -23,6 +23,40 @@ def project_parent(parent, child, projections, dimensions):
     parts = parent.split("[")
     return parts[0] + "".join("[" + inner[axis][0] + "]" + part.split("]", 1)[1]
                               for axis, part in zip(axes, parts[1:]))
+
+
+def _literal_windows(facts, candidates, dimensions):
+    """Match only uniquely registered, in-bounds dialog cells.
+
+    A single computed writer can replace any literal slot. In that case
+    decline the entire array, even if the other writers all use constants.
+    """
+    registered = defaultdict(list)
+    for name, kind, pos in facts["registrations"]:
+        if kind == "Dialog":
+            registered[name].append(pos)
+    slots = {(name, pos): slot for name, slot, pos in facts.get("literalSlots", ())}
+    sites = defaultdict(list)
+    literal_sites = dict(facts.get("dialogSlots", ()))
+    for i, (name, kind, origin) in enumerate(facts["widgetOwners"]):
+        if kind == "Dialog":
+            sites[name].append((origin, literal_sites.get(i)))
+    for name, positions in registered.items():
+        if name not in candidates or not name.endswith("[]"):
+            continue
+        kind, path = candidates[name]
+        axes = dimensions.get(path, ())
+        if kind != "Dialog" or len(axes) != 1 or len(sites[name]) != len(positions):
+            continue
+        if not all(origin.startswith("#") for origin, _ in sites[name]):
+            continue
+        indices = [slots.get((name, pos)) for pos in positions]
+        if None in indices or sorted(indices) != sorted(slot or "" for _, slot in sites[name]):
+            continue
+        counts = Counter(indices)
+        for origin, slot in sites[name]:
+            if counts[slot] == 1 and len(slot) <= 9 and slot.isdecimal() and int(slot) < int(axes[0][1]):
+                yield origin, name[:-2] + "[" + slot + "]"
 
 
 def resolve(tree, fields, dimensions=None):
@@ -58,15 +92,25 @@ def resolve(tree, fields, dimensions=None):
 
     origins = defaultdict(set)
     windows = defaultdict(set)
-    for name, kind, owner in [*facts["widgetOwners"], *windows_only]:
+    aliases = dict(facts.get("dialogAliases", ()))
+    for i, (name, kind, owner) in enumerate([*facts["widgetOwners"], *windows_only]):
+        if kind == "Control":
+            owner = aliases.get(i, owner)
         if name in candidates and candidates[name][0] == kind:
             origins[name].add(owner)
     for name, owners in origins.items():
         if candidates[name][0] == "Dialog" and len(owners) == 1:
             site = next(iter(owners))
             if site.startswith("#"):
-                windows[site].add(name)
+                if "[]" not in name:
+                    windows[site].add(name)
                 windows[name].add(name)
+    # A LastCreated handoff at a fixed array cell can identify a parent
+    # without projecting a child loop index. Keep collisions ambiguous.
+    if facts.get("dialogSlots"):
+        for site, path in _literal_windows(facts, candidates, dimensions or {}):
+            windows[site].add(path)
+            windows[path].add(path)
     result = {}
     for name, owners in origins.items():
         kind, path = candidates[name]

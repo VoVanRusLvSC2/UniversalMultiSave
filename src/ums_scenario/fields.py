@@ -805,6 +805,10 @@ def generate(
     specialized = set().union(shared, frames, children, builders, private, paired, seat_pairs,
                               copies, aliases, observed, isolated, grids, rebuild, scalar, image_recipes)
     live_links = live_owners.emit(source, live_fields, specialized, report, lines, rows) if expanded else {}
+    # Identical declarations can route a button to different windows.
+    # Fingerprint resolved globals and axes, never scratch names or offsets.
+    if live_links:
+        signature = (signature, "live-owners48", sorted(live_links.items()))
     from .compiler.selections import compile_selections
     selections = compile_selections(aliases, live_links, lines, report)
     if selections:

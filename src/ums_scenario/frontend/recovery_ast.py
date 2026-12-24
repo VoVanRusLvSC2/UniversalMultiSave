@@ -65,7 +65,7 @@ def _bundle():
     queries = (
         "flow", "binding", "analysis_file",
         "references", "trigger_factories", "object_references",
-        "state", "alias_transfers", "overlay", "motion", "anonymous_slots", "delayed_parents", "ui_ownership", "scenario_effects", "presentation_effects", "world_effects",
+        "state", "alias_transfers", "overlay", "motion", "anonymous_slots", "delayed_parents", "dialog_aliases", "ui_ownership", "scenario_effects", "presentation_effects", "world_effects",
         "tree", "worker_analysis", "worker_sites",
         "presets", "dialogs", "ui_factories", "ui_startup",
     )
@@ -137,7 +137,7 @@ def _ranges(source, tree):
                 for site in plan[4]:
                     for column in (2, 3, 4):
                         site[column] -= bisect_left(extra, site[column])
-            for group,column in (("widgetOwners",2),("helperControls",3)):
+            for group,column in (("widgetOwners",2),("helperControls",3),("dialogAliases",1)):
                 for site in tree["widgets"].get(group, ()):
                     owner=site[column]
                     if owner and owner.startswith("#") and owner[1:].isdigit():
