@@ -330,6 +330,55 @@ function umsWidgets(file,text,lazy=[]) {
         }
         return "?";
     }
+    // Keep an explicit index projection, not just the erased path. Only an
+    // adjacent handoff can use the constructor's local index without having
+    // to prove that intervening statements preserved its value.
+    const ownerIndices=[], liveWindows=[], badLiveWindows=new Set();
+    function localIndices(node) {
+        const indices=[];
+        while (tag(node)==="ElementAccessExpression" || tag(node)==="PropertyAccessExpression") {
+            if (tag(node)==="ElementAccessExpression") {
+                if (tag(node.argumentExpression)!=="Identifier") return null;
+                indices.unshift(spell(node.argumentExpression));
+            }
+            node=node.expression;
+        }
+        return tag(node)==="Identifier" ? indices : null;
+    }
+    function projection(lhs, parent, adjacent) {
+        const child=localIndices(lhs), host=localIndices(parent);
+        if (!adjacent || !child || !host || !host.length || new Set(child).size!==child.length)
+            return null;
+        // Locals cannot be changed by a nested author call in a later
+        // constructor argument. A global loop cursor does not have that guarantee.
+        let fn=lhs;
+        while (fn && tag(fn)!=="FunctionDeclaration") fn=fn.parent;
+        if (!fn?.body) return null;
+        const locals=[...fn.parameters,...fn.body.statements.filter(s=>tag(s)==="VariableDeclaration")];
+        if (!host.every(name=>locals.some(v=>spell(v.type)==="int" && spell(v.name)===name))) return null;
+        const axes=host.map(name=>child.indexOf(name));
+        return axes.includes(-1) ? null : axes;
+    }
+    // A window builder may decorate its dialog before the caller stores it.
+    // This only establishes the origin for owner checks. Never replay the helper.
+    function windowHandoff(n) {
+        const list=n.parent?.parent?.statements;
+        if (!list || !sdkUI(n.right)) return null;
+        let j=list.indexOf(n.parent)-1;
+        const prior=list[j]?.expression;
+        if (tag(prior)==="BinaryExpression" && tag(prior.operatorToken)==="EqualsToken" &&
+            call(prior.right)==="DialogControlLastCreated" && sdkUI(prior.right) &&
+            localIndices(prior.left)) j--;
+        const expr=list[j]?.expression, name=call(expr), fn=defs.get(name);
+        if (!fn || spell(fn.type)!=="void" || hiddenCalls.has(name) || fn.parameters.length!==expr.arguments.length ||
+            tag(list[j])!=="ExpressionStatement") return null;
+        const body=fn.body.statements, first=body[0]?.expression;
+        if (call(first)!=="DialogCreate" || !sdkUI(first)) return null;
+        for (const stmt of body.slice(1)) {
+            if (tag(stmt)!=="ExpressionStatement" || !keepsDialog(stmt)) return null;
+        }
+        return "#"+expr.pos;
+    }
     const unsafeScalar=new Set();
     function observe(n,id,c) {
         const block=n.parent?.parent, list=block?.statements;
@@ -371,6 +420,8 @@ function umsWidgets(file,text,lazy=[]) {
                         expr.expression.pos,n.right.expression.pos,containingFunction(n)]);
                     if (!parent || parent.includes("?")) return false;
                 }
+                if (c && parent.includes("[]"))
+                    ownerIndices.push([id,parent,projection(n.left,arg,!parentArg && list[i+1]===n.parent)]);
                 widgetOwners.push([id,c?"Control":"Dialog",parent]);
                 literalSlot();
                 registrations.push([id,c?"Control":"Dialog",n.right.expression.pos]);
@@ -489,12 +540,19 @@ function umsWidgets(file,text,lazy=[]) {
                 if (uiCreators.has(origin)) {
                     const dialog=origin==="DialogCreate";
                     const kind=dialog?"Dialog":"Control";
+                    if (!dialog && path(p.right.arguments[0]).includes("[]"))
+                        ownerIndices.push([id,path(p.right.arguments[0]),projection(p.left,p.right.arguments[0],sdkUI(p.right))]);
                     directWidgets.push([id,kind,p.right.expression.pos]);
                     widgetOwners.push([id,kind,dialog?"#"+p.right.pos:path(p.right.arguments[0])]);
                     unsafeScalar.add(id);
                     continue;
                 }
-                if (!registered) invalidWrites.add(id);
+                if (!registered) {
+                    invalidWrites.add(id);
+                    const site=origin==="DialogLastCreated" && windowHandoff(p);
+                    if (site) liveWindows.push([id,"Dialog",site]);
+                    else badLiveWindows.add(id);
+                }
                 const stmt=p.parent, seq=stmt.parent?.statements;
                 const at=seq?.indexOf(stmt) ?? -1;
                 const prev=at>0 ? seq[at-1].expression : null;
@@ -554,5 +612,6 @@ function umsWidgets(file,text,lazy=[]) {
     const recipes=candidates.filter(([key,owner,args])=>!args.some(arg=>shadowedConstants.has(arg)) && writers.get(key) && !escaped.has(key)
         && !shadows.has(key.split(/[.\[]/)[0])
         && ![...written,...escaped].some(parent=>key.startsWith(parent+".") || key.startsWith(parent+"[")));
-    return {constructors,directWidgets,placements,helperControls,unprovenGetters,unsafeScalar:[...unsafeScalar,...shadows],recipes,dormant,vacant,literalSlots,widgetRetirements,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all,unknownRetirement};
+    return {ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
+        constructors,directWidgets,placements,helperControls,unprovenGetters,unsafeScalar:[...unsafeScalar,...shadows],recipes,dormant,vacant,literalSlots,widgetRetirements,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all,unknownRetirement};
 }

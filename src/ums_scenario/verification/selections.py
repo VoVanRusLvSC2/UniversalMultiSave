@@ -48,6 +48,7 @@ def verify_selections(stream, ends, rows):
         if dialog != "-":
             prefix = binding_key(owner, "Control")
             indices = "".join('+"_"+IntToString(' + slot + ')' for slot in re.findall(r"\[(slot\d+)\]", target))
+            dialog = dialog.replace("[i", "[slot")
             guard = f'UMSF48_SelectionOwner("{prefix}"{indices},{target},{dialog})'
             if replay.count(guard) != 1 or replay.index(guard) > replay.index(f"{field}={target};"):
                 raise ValueError(f"Missing selection owner guard for {field}")

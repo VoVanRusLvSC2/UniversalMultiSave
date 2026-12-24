@@ -835,7 +835,7 @@ def generate(
             if not (children or image_recipes or rebuild or scalar or paired): lines.append(galaxy("ForgetControl"))
     specialized = set().union(shared, frames, children, builders, private, paired, seat_pairs,
                               copies, aliases, observed, isolated, grids, rebuild, scalar, image_recipes)
-    live_links = live_owners.emit(source, live_fields, specialized, report, lines) if expanded else {}
+    live_links = live_owners.emit(source, live_fields, specialized, report, lines, rows) if expanded else {}
     from .compiler.selections import compile_selections
     selections = compile_selections(aliases, live_links, lines, report)
     if selections:

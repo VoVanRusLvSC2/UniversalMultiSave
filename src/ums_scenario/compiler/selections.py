@@ -46,7 +46,10 @@ class Selection:
         if self.parent:
             key = '"' + binding_key(self.target, "Control") + '"'
             key += "".join(f'+"_"+IntToString(slot{j})' for j in range(len(self.dimensions)))
-            owner = f" || !UMSF48_SelectionOwner({key},{cell},{self.parent})"
+            # A selection has its own indices. Only decoded owner slots belong
+            # in the dialog projection, including swapped dimensions.
+            parent = self.parent.replace("[i", "[slot")
+            owner = f" || !UMSF48_SelectionOwner({key},{cell},{parent})"
         decode = " ".join(f"slot{j}=p%{size}; p=p/{size};"
                           for j, (_, size) in reversed(list(enumerate(self.dimensions))))
         return render("SelectionRestore48", field=field, cell=cell, owner=owner,
