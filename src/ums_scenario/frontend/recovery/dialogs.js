@@ -1,6 +1,6 @@
 // Project a straight-line window constructor. Never replay a handler prefix,
 // an arbitrary helper, or a setter on a handle from another window.
-function umsDialogBuilders(source, withChildren=false, recordFields="[]") {
+function umsDialogBuilders(source, withChildren=false, recordFields=null) {
     const file=umsAnalysisFile("MapScript.galaxy",source);
     if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return "{}";
     const tag=n=>n && sdk_utils.getKindName(n.kind);
@@ -13,7 +13,8 @@ function umsDialogBuilders(source, withChildren=false, recordFields="[]") {
     const scalar=new Set(file.statements.filter(n=>tag(n)==="VariableDeclaration" &&
         ["int","text","string","bool","fixed"].includes(text(n.type))).map(n=>text(n.name)));
     // Only the stamped include path supplies type-checked, non-escaping record leaves.
-    const membersAllowed=new Set(JSON.parse(recordFields));
+    const stamped=recordFields!==null;
+    const membersAllowed=new Set(stamped ? JSON.parse(recordFields) : []);
     const bindable=name=>scalar.has(name) || membersAllowed.has(name);
     const windows=new Set(["DialogSetVisible","DialogSetImageVisible","DialogSetTitle",
         "DialogSetImage","DialogSetRenderPriority","DialogSetEnabled","DialogSetFullscreen","DialogSetTransparency","DialogSetSize","DialogSetPosition"]);
@@ -25,7 +26,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields="[]") {
         ...["BackgroundVisible","Color","CurrentValue","Desaturated","DesaturationColor","FillColor",
             "Image","Image2","ImageType","MaximumValue","MinimumValue","Style","Text","Tooltip",
             "BlendMode","Checked"].map(s=>"libNtve_gf_SetDialogItem"+s)]);
-    if (membersAllowed.size) {
+    if (stamped) {
         controls.add("libNtve_gf_SetDialogItemEditorValue");
         controls.add("libNtve_gf_SetDialogItemStyle");
         controls.add("libNtve_gf_SetDialogItemRenderPriority");
@@ -257,7 +258,10 @@ function umsDialogBuilders(source, withChildren=false, recordFields="[]") {
             while (j<limit) {
                 const action=expr(block[j]), name=call(action);
                 if (!setter.has(name)) break;
-                if (!available(name) || name==="DialogControlFadeTransparency" ||
+                if (name==="DialogControlFadeTransparency" &&
+                        (!stamped || action.arguments.length!==4 || tag(action.arguments[2])!=="NumericLiteral" ||
+                         Number(text(action.arguments[2]))!==0)) return -1;
+                if (!available(name) ||
                     !last(action.arguments[0],getter) || !action.arguments.slice(1).every(stable)) return -1;
                 j++;
             }
@@ -307,7 +311,9 @@ function umsDialogBuilders(source, withChildren=false, recordFields="[]") {
             }
             if (!controls.has(name) || !args.slice(1).every(pure)) return false;
             if (!handles.has(path(args[0])) && !(fresh && last(args[0],"DialogControlLastCreated"))) return false;
-            if (name==="DialogControlFadeTransparency") edits.push(action.expression);
+            // The include projection needs the original call until LastCreated
+            // dominance is checked. Its emitter then installs the fade adapter.
+            if (!stamped && name==="DialogControlFadeTransparency") edits.push(action.expression);
             return true;
         }
         function loop(n) {

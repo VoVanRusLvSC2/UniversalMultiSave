@@ -51,6 +51,9 @@ def _project(body, required, indexed=()):
     before = {b.start:a.text for a,b in zip(stream, stream[1:])}
     after = {a.end:b for a,b in zip(stream, stream[1:])}
     for start,end,_,name,_ in tree["calls"]:
+        if name=="DialogControlFadeTransparency":
+            edits[start]=(start+len(name),"UMSX_Fade")
+            continue
         if name not in _CREATORS:
             if name.startswith("libNtve_gf_CreateDialogItem"):
                 return None

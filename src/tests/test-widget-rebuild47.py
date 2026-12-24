@@ -482,3 +482,22 @@ for(let i=0;i<100;i++){
 """)
 assert vm.eval("errors.length===0 && grants===1")
 print("PASS record control and window loss x100 with independent child creation, style and no duplicate rewards")
+
+# Extending a projection through the priority setter must not lose the
+# already bound controls when the next child is faded before registration.
+fading=record_source.replace("int lv_window;", "int lv_window; int lv_hit;").replace("GrantReward();", """
+    libNtve_gf_SetDialogItemRenderPriority(DialogControlLastCreated(),550,PlayerGroupAll());
+    DialogControlCreate(gv_menu.lv_window,c_triggerControlTypeButton);
+    DialogControlFadeTransparency(DialogControlLastCreated(),PlayerGroupAll(),0.0,100.0);
+    gv_menu.lv_hit=DialogControlLastCreated();
+    GrantReward();
+""")
+projected=prepare(fading).scalar_widgets
+assert set(projected)=={"gv_menu.lv_window","gv_menu.lv_button","gv_menu.lv_hit"},projected
+for field in ("gv_menu.lv_window","gv_menu.lv_hit"):
+    body=projected[field][1]
+    assert body.count("UMSX_Fade(")==1 and "DialogControlFadeTransparency(" not in body
+    assert "GrantReward" not in body and body.index("UMSX_Fade(")<body.index("gv_menu.lv_hit=")
+timed=prepare(fading.replace("0.0,100.0", "2.0,100.0")).scalar_widgets
+assert set(timed)=={"gv_menu.lv_window","gv_menu.lv_button"}
+print("PASS priority and instant fade preserve stamped siblings, timed fades stay with the owner")
