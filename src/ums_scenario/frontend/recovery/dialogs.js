@@ -280,6 +280,32 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null) {
             handles.delete(id);
             return true;
         }
+        // NativeLib label captions are recorded per seat at creation and
+        // restored by UMSX_Appearance. Rebuild only the shell when formatting
+        // depends on a dead stack frame. Never apply this to anonymous labels.
+        const captions=new Set();
+        function capturedCaption(n, action) {
+            const args=action.arguments;
+            if (!stamped || !withChildren || !genericEvents || counter ||
+                call(action)!=="libNtve_gf_CreateDialogItemLabel" || args.length!==10 ||
+                tag(args[8])!=="FalseKeyword" || !available("StringToText") ||
+                call(args[6])!=="TextTimeFormat" || !available("TextTimeFormat") ||
+                args[6].arguments.length!==2 || !stable(args[6].arguments[0]) ||
+                !fn.parameters.some(p=>text(p.name)===text(args[6].arguments[1])) ||
+                !args.every((a,k)=>k===0 || k===6 || pure(a))) return false;
+            const start=block.indexOf(n);
+            if (start<0 || expr(n)!==action) return false;
+            const end=bindingAfter(start,block.length,true);
+            if (end<0 || position.get(block[end])-position.get(n)!==end-start) return false;
+            const bind=expr(block[end]);
+            if (binary(bind)!=="=" || !last(bind.right,"DialogControlLastCreated")) return false;
+            const id=text(bind.left);
+            if (!bindable(id) || id.includes("[") || locals.has(id.split(".")[0]) || writes.get(id)!==1)
+                return false;
+            captions.add(args[6]);
+            edits.push(args[6]);
+            return true;
+        }
         function operation(n) {
             if (tag(n)==="ForStatement") return loop(n);
             const e=expr(n), target=binary(e)==="=" ? path(e.left) : "";
@@ -301,7 +327,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null) {
             if (target && !create.has(name)) return assign(e);
             if (create.has(name) || windows.has(name)) {
                 if (path(args[0])!==owner && !aliases.has(path(args[0])) && !last(args[0],"DialogLastCreated")) return false;
-                if (!args.slice(1).every(pure)) return false;
+                if (!args.slice(1).every(pure) && !capturedCaption(n,action)) return false;
                 if (create.has(name)) {
                     if (target && declarations.has(target)) values.delete(target);
                     fresh=true;
@@ -417,7 +443,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null) {
                     let value=source.slice(stmt.pos,stmt.end);
                     for (const x of changes) {
                         if (x.pos<stmt.pos || x.end>stmt.end) continue;
-                        const replacement=tag(x)==="ExpressionStatement" ? "" : "UMSX_Fade";
+                        const replacement=captions.has(x) ? 'StringToText("")' : tag(x)==="ExpressionStatement" ? "" : "UMSX_Fade";
                         value=value.slice(0,x.pos-stmt.pos)+replacement+value.slice(x.end-stmt.pos);
                     }
                     return value.trim();
@@ -444,7 +470,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null) {
                         if (locals.has(id.split(".")[0]) || !bindable(id) || writes.get(id)!==1) continue;
                         if (text(ctor.arguments[0])!==key && !last(ctor.arguments[0],"DialogLastCreated")) continue;
                         const argsAfterParent=ctor.arguments.slice(1).map(arg=>
-                            stable(arg) ? text(arg) : literalArgument(arg));
+                            captions.has(arg) ? 'StringToText("")' : stable(arg) ? text(arg) : literalArgument(arg));
                         if (argsAfterParent.some(value=>value===null)) continue;
                         // A direct LastCreated parent is the same dialog only
                         // while the original constructor sequence cannot yield.

@@ -512,3 +512,31 @@ for field in ("gv_menu.lv_window","gv_menu.lv_hit"):
 timed=prepare(fading.replace("0.0,100.0", "2.0,100.0")).scalar_widgets
 assert set(timed)=={"gv_menu.lv_window","gv_menu.lv_button"}
 print("PASS priority and instant fade preserve stamped siblings, timed fades stay with the owner")
+
+clock_label="""
+struct Clock { int panel; int label; };
+Clock gv_clock;
+void Show(int secs) {
+    DialogCreate(70,50,c_anchorTop,0,0,true);
+    gv_clock.panel=DialogLastCreated();
+    libNtve_gf_CreateDialogItemLabel(DialogLastCreated(),60,40,c_anchorTop,0,0,TextTimeFormat(StringToText("<sec2/>"),secs),ColorWithAlpha(0,0,0,0),false,2.0);
+    libNtve_gf_SetDialogItemStyle(DialogControlLastCreated(),"Bold",PlayerGroupAll());
+    gv_clock.label=DialogControlLastCreated();
+    GrantReward();
+}
+void Close(){ DialogDestroy(gv_clock.panel); }
+"""
+clock=prepare(clock_label)
+clock_code,_=generate("",[],[],expanded=True,scripts=clock)
+assert not index(clock_code)["errors"]
+for save in ("true","false"):
+    assert f"UMSL47_Widget(k,gv_clock.label,true,{save});" in clock_code
+assert set(clock.scalar_widgets)=={"gv_clock.panel","gv_clock.label"},clock.scalar_widgets
+for _,body,_ in clock.scalar_widgets.values():
+    assert 'StringToText("")' in body and 'TextTimeFormat' not in body and 'secs' not in body
+    assert "GrantReward" not in body and '"Bold"' in body
+for bad in (clock_label.replace("secs),","Reward()),"), clock_label.replace("false,2.0","true,2.0"),
+            clock_label.replace("gv_clock.label=DialogControlLastCreated();",""),
+            clock_label.replace("gv_clock.label=","Wait(0,c_timeGame);gv_clock.label=")):
+    assert not prepare(bad).scalar_widgets
+print("PASS stamped timer caption uses captured text without original stack, anonymous labels and writeouts excluded")
