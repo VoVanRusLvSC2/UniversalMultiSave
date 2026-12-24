@@ -1957,3 +1957,31 @@ function umsPlacedRegionOrigins(file,text) {
     }
     return result;
 }
+
+// Project string literals and decimal substitutions without executing map code.
+// Unknown branches and ambiguous numeric addition retain the computed status.
+function umsCatalogSelector(expression) {
+    const source="string selector(){return "+expression+";}";
+    const file=umsAnalysisFile("Selector.galaxy",source);
+    if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length ||
+        file.statements.length!==1) return null;
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const text=n=>source.slice(n.pos,n.end).trim();
+    const body=file.statements[0].body?.statements;
+    if (!body || body.length!==1 || tag(body[0])!=="ReturnStatement") return null;
+    function project(n,depth) {
+        if (!n || depth>32) return null;
+        if (tag(n)==="ParenthesizedExpression") return project(n.expression,depth+1);
+        if (tag(n)==="StringLiteral") {
+            const literal=text(n);
+            return literal.includes("\\") ? null : [literal.slice(1,-1)];
+        }
+        if (tag(n)==="CallExpression" && tag(n.expression)==="Identifier" &&
+            text(n.expression)==="IntToString" && n.arguments.length===1) return [null];
+        if (tag(n)!=="BinaryExpression" || text(n.operatorToken)!=="+") return null;
+        const left=project(n.left,depth+1), right=project(n.right,depth+1);
+        return left && right && left.length+right.length<=16 ? left.concat(right) : null;
+    }
+    const parts=project(body[0].expression,0);
+    return parts ? JSON.stringify(parts) : null;
+}

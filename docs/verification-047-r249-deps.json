@@ -1,0 +1,103 @@
+{
+  "Boss": {
+    "candidateCounts": [],
+    "candidateTargets": 5,
+    "incomplete": 0,
+    "literalLinks": 1,
+    "sites": {
+      "installed_candidate": 2
+    }
+  },
+  "Escape": {
+    "candidateCounts": [],
+    "candidateTargets": 0,
+    "incomplete": 0,
+    "literalLinks": 0,
+    "sites": {}
+  },
+  "Fallen": {
+    "candidateCounts": [],
+    "candidateTargets": 0,
+    "incomplete": 0,
+    "literalLinks": 0,
+    "sites": {}
+  },
+  "Fortress": {
+    "candidateCounts": [],
+    "candidateTargets": 350,
+    "incomplete": 4,
+    "literalLinks": 46,
+    "sites": {
+      "installed_candidate": 372,
+      "local": 180
+    }
+  },
+  "KSP": {
+    "candidateCounts": [],
+    "candidateTargets": 0,
+    "incomplete": 0,
+    "literalLinks": 0,
+    "sites": {}
+  },
+  "Mercs": {
+    "candidateCounts": [],
+    "candidateTargets": 0,
+    "incomplete": 0,
+    "literalLinks": 0,
+    "sites": {}
+  },
+  "Party": {
+    "candidateCounts": [],
+    "candidateTargets": 0,
+    "incomplete": 0,
+    "literalLinks": 0,
+    "sites": {}
+  },
+  "Roleplay": {
+    "candidateCounts": [],
+    "candidateTargets": 0,
+    "incomplete": 0,
+    "literalLinks": 0,
+    "sites": {}
+  },
+  "Station": {
+    "candidateCounts": [],
+    "candidateTargets": 3570,
+    "incomplete": 51,
+    "literalLinks": 41,
+    "sites": {
+      "installed_candidate": 101
+    }
+  },
+  "Unitazo": {
+    "candidateCounts": [],
+    "candidateTargets": 12,
+    "incomplete": 0,
+    "literalLinks": 2,
+    "sites": {
+      "local": 2
+    }
+  },
+  "World": {
+    "candidateCounts": [],
+    "candidateTargets": 2,
+    "incomplete": 0,
+    "literalLinks": 1,
+    "sites": {
+      "local": 1
+    }
+  },
+  "Zealot": {
+    "candidateCounts": [
+      17,
+      15
+    ],
+    "candidateTargets": 0,
+    "incomplete": 0,
+    "literalLinks": 34,
+    "sites": {
+      "computed": 2,
+      "local": 35
+    }
+  }
+}

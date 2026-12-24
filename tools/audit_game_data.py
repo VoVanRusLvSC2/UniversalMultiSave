@@ -99,6 +99,100 @@ def catalog_writes(stream, pairs):
     return dict(routed=routed, bypass=bypass, upgrades=upgrades, untracked=untracked)
 
 
+def selector_candidates(expression, ids):
+    """Filter known IDs only. The runtime can select unknown IDs from other mods."""
+    from ums_scenario.frontend.recovery_ast import _worker_parser, _parser_input
+    if len(expression)>4096:
+        return None
+    vm, _ = _worker_parser()
+    projection = vm.get("umsCatalogSelector")(_parser_input(expression))
+    if not projection:
+        return None
+    parts = json.loads(projection)
+    if not any(parts):
+        return None
+    # Match each decimal segment with a bounded scan, avoiding backtracking
+    # through adjacent substitutions and ambiguous digit-only separators.
+    def accepts(link):
+        offsets = {0}
+        for part in parts:
+            if part is not None:
+                offsets = {i+len(part) for i in offsets if link.startswith(part, i)}
+            else:
+                offsets = {j for i in offsets for j in range(i+1, min(i+11,len(link))+1)
+                           if re.fullmatch(r"0|-?[1-9][0-9]*", link[i:j]) and -2147483648 <= int(link[i:j]) <= 2147483647}
+            if not offsets:
+                return False
+        return len(link) in offsets
+    return sorted(link for link in ids if accepts(link))
+
+
+def upgrade_dependencies(writes, installed, local):
+    """Relate emitted level writes to possible DATA effects without guessing mod order."""
+    ids = {scope: set(row["upgradeIds"]) for scope, row in (("local", local), ("installed", installed))}
+    effects = defaultdict(list)
+    for scope, source in (("local", local), ("installed", installed)):
+        for row in source["upgradeEffects"]:
+            link = row.get("upgrade")
+            if link in ids[scope]:
+                effects[link].append((scope, row))
+    calls = Counter()
+    computed = {}
+    sites = []
+    links = {}
+    for write in writes:
+        args = write["arguments"]
+        expr = args[1] if len(args) == 3 else ""
+        link = None
+        if re.fullmatch(r'"[^"\\]*"', expr):
+            link = expr[1:-1]
+        if len(args) != 3:
+            status = "invalid_arity"
+        elif link is None:
+            status = "computed"
+            if expr not in computed:
+                computed[expr] = selector_candidates(expr, ids["local"] | ids["installed"])
+        elif link in ids["local"]:
+            status = "local"
+        elif link in ids["installed"]:
+            status = "installed_candidate"
+        else:
+            status = "missing_literal"
+        calls[status] += 1
+        sites.append(dict(write, resolution=status, link=link))
+        if link is None or link in links:
+            continue
+        targets = set()
+        sources = set()
+        incomplete = 0
+        for scope, row in effects.get(link, ()):
+            sources.add((scope, row["source"]))
+            parts = [s.strip() for s in row["reference"].split(",", 2)]
+            if len(parts) != 3 or not all(parts):
+                incomplete += 1
+            else:
+                targets.add(tuple(parts))
+        links[link] = dict(candidates=sorted(sources), targets=sorted(targets),
+                           incompleteReferences=incomplete)
+    return dict(counts=calls, sites=sites, links=links, computedCandidates=computed)
+
+
+def script_dependencies(root, installed, local):
+    """Inspect the actual MapScript without modifying map components."""
+    from ums_scenario.parser.lexer import tokens, pairs
+    if root.is_dir():
+        raw = (root / "MapScript.galaxy").read_bytes()
+    else:
+        import mpyq
+        raw = mpyq.MPQArchive(str(root)).read_file("MapScript.galaxy")
+    if not raw:
+        raise ValueError(f"{root.name} has no readable MapScript.galaxy")
+    stream = list(tokens(raw.decode("utf-8-sig")))
+    journal = catalog_writes(stream, pairs(stream))
+    journal["dependencies"] = upgrade_dependencies(journal.pop("upgrades"), installed, local)
+    return journal
+
+
 def documents(root):
     if root.is_file():
         import mpyq
@@ -261,12 +355,18 @@ if __name__ == "__main__":
     cli.add_argument("installed", type=Path)
     cli.add_argument("maps", type=Path, nargs="+")
     cli.add_argument("--out", type=Path, required=True)
+    cli.add_argument("--scripts", action="store_true", help="Link MapScript upgrade calls to DATA candidates")
     args = cli.parse_args()
     if len(set(p.name.casefold() for p in args.maps)) != len(args.maps):
         cli.error("Use unique map names")
     report = compare(inventory(args.installed), {p.name:inventory(p) for p in args.maps})
+    if args.scripts:
+        import sys
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+        report["scripts"] = {p.name: script_dependencies(p, report["installed"], report["maps"][p.name])
+                             for p in args.maps}
     args.out.write_text(json.dumps(report, indent=2, sort_keys=True), "utf8")
-    print({k:v for k,v in report.items() if k not in ("installed","maps","differences")})
+    print({k:v for k,v in report.items() if k not in ("installed","maps","differences","scripts")})
     if not report["installedClasses"] or report["errorCount"] or any(
         not row["catalogFiles"] for row in report["maps"].values()
     ):

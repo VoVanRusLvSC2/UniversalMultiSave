@@ -158,4 +158,39 @@ unknown=catalog_writes(stream,pairs(stream))["untracked"]
 assert [x["call"] for x in catalog_writes(stream,pairs(stream))["bypass"]]==["TechTreeSetProduceCap"]
 assert len(unknown)==2 and {r["call"] for r in unknown}==set(UNTRACKED_TECH)
 assert all(r["owner"]=="Settings" and r["reason"] for r in unknown)
-print("PASS catalog and tech action inventory flags untracked writes including help and production limits")
+print("PASS catalog and tech action inventory flags untracked writes and checks production limit routing")
+
+from audit_game_data import upgrade_dependencies
+def effect(source,ref):
+    return dict(source=source,upgrade="A",reference=ref)
+
+dep=upgrade_dependencies([dict(arguments=["p",arg,"1"]) for arg in
+    ['"A"','"B"','"Missing"','"A"+"B"', 'Lookup(p)', '"A"']]+[dict(arguments=["p"])],
+    dict(upgradeIds=["A","B"],upgradeEffects=[effect("base","Unit,Hero,LifeMax")]),
+    dict(upgradeIds=["A"],upgradeEffects=[effect("map","Abil,Train,InfoArray[0].Time"),effect("map","")]))
+assert dep["counts"]==dict(local=2,installed_candidate=1,missing_literal=1,computed=2,invalid_arity=1)
+assert dep["links"]["A"]["targets"]==[("Abil","Train","InfoArray[0].Time"),("Unit","Hero","LifeMax")]
+assert dep["links"]["A"]["incompleteReferences"]==1
+assert len(dep["sites"])==7 and not dep["links"]["B"]["targets"]
+print("PASS emitted upgrade dependencies distinguish local, installed, missing and computed links without assuming overlay order")
+
+from audit_game_data import selector_candidates
+ids={"Hero1","Hero01","Hero-3","HeroTwo","Hero2X","Hero-1X"}
+assert selector_candidates('(("Hero"+IntToString((reward-17))))',ids)==["Hero-3","Hero1"]
+assert selector_candidates('("Hero"+IntToString(n))+"X"',ids)==["Hero-1X","Hero2X"]
+assert selector_candidates('"Hero"+Unknown(id)',ids) is None
+assert selector_candidates('"Hero"; Dangerous(); return "Hero"',ids) is None
+assert selector_candidates('IntToString(n)',ids) is None
+assert dep["computedCandidates"]=={'"A"+"B"':[], "Lookup(p)":None}
+print("PASS Recovery AST enumerates catalog selector candidates without evaluating arguments or assuming closed dependencies")
+
+from audit_game_data import script_dependencies
+with TemporaryDirectory() as temp:
+    root=Path(temp)
+    (root/"MapScript.galaxy").write_text('void Buy(){TechTreeUpgradeAddLevel(p,"Level"+IntToString(rank),1);}')
+    installed=dict(upgradeIds=["Level1","Level-0","Level2147483648"],upgradeEffects=[])
+    local=dict(upgradeIds=["Level2"],upgradeEffects=[])
+    data=script_dependencies(root,installed,local)["dependencies"]
+    assert data["computedCandidates"]=={'"Level"+IntToString(rank)':["Level1","Level2"]}
+    assert data["counts"]=={"computed":1} and data["sites"][0]["owner"]=="Buy"
+print("PASS map script and DATA integration keeps computed selectors distinct from resolved literals")
