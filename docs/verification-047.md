@@ -1191,3 +1191,9 @@ The simulation ran 100 restores per path with swapped seats, deletion of the sel
 [R271](verification-047-r271-full.json) built twelve copies with 204,052 call sites and 681 routed timer operations. Removal matched 2,047 components. Of 1,657 partial entries, 1,051 concerned controls and 376 concerned dialogs. Three skipped external entries and eleven unbound members remain separate. These checks do not measure gameplay.
 
 R273 derives keys for scalar regions created once during startup with literal geometry. Fields and suspended calls resolve the same keys against the current match. Reassignment, parent copies and conflicting include references exclude a field. The suite produced 593 PASS lines, including a 100-handle replacement test and a collision with the highest placed ID.
+
+### R274–R275 region ownership and control reuse
+
+R273 originally missed the script-only wrapper. R275 follows the startup call across the wrapper and its reachable sources. It rejects competing writers and uses the AST to distinguish additive edits on disjoint, independently constructed regions. Packed Star Party inspection matched both key directions in fields and waits for nine startup areas. Four moved to Supported, five retain Partial for additive geometry. All 1,360 classified entries remained present, with 265 Partial, zero Blocked and zero Unsupported. This is a package inspection, not a cold-start game replay.
+
+A regression reproduced a positive stock control ID with cleared layout metadata receiving a setter intended for the previous binding. The compiler now resolves the standard path again when the record is missing. The R271 reports list 35 stock layout fields across four maps, without establishing how often reuse occurs. The R275 suite logged 595 PASS lines. A subsequent focused validator test rejected four altered dispatch variants and passed on the actual packed Star Party file.

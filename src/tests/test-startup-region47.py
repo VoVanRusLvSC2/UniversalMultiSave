@@ -74,3 +74,24 @@ assert scan(wrapper,{"Library":library}).startup_regions==anchors
 assert not scan(wrapper,{"Library":library,"Other":"void Again(){Boot();}"}).startup_regions
 assert not scan(wrapper,{"Library":library,"Other":"void Clear(){gv_slot.area=null;}"}).startup_regions
 print("PASS startup ownership spans the editor wrapper and reachable libraries")
+
+import sys
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"tools"))
+from check_compiled import verify_startup_regions, tokens, pairs
+
+def check_tables(text,manifest=ids):
+    stream=list(tokens(text))
+    return verify_startup_regions(stream,pairs(stream),report.splitlines(),manifest)
+packed=field_regions(ids,anchors)+region_runtime(ids,anchors)
+assert check_tables(packed)==1
+for bad in (packed.replace("key==2147483646","key==7",1),
+            packed.replace("return 2147483646;", "return 1;",1),
+            packed.replace("return gv_slot.area;", "return gv_alias;",1),
+            packed.replace("UMSW_FindPlaced","Other")):
+    try:
+        check_tables(bad)
+    except ValueError:
+        continue
+    raise AssertionError("accepted inconsistent startup region table")
+print("PASS packed startup identity tables reject altered field and wait routes")

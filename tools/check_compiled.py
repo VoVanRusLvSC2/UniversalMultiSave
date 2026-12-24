@@ -551,6 +551,53 @@ def journal_sites(stream, ends):
     return result
 
 
+def verify_startup_regions(stream, ends, rows, manifest=None):
+    """Check both directions of the generated dispatch against the packed map."""
+    claims=[line.split("\t")[2] for line in rows if line.startswith(("Supported\tregion\t","Partial\tregion\t"))
+            and "\tStartup identity," in line]
+    if not claims:
+        return 0
+    tables={}
+    for i,t in enumerate(stream[:-2]):
+        if t.text not in {"UMSF47_RegionValue","UMSW_RegionValue","UMSF47_FindPlaced","UMSW_FindPlaced"}:
+            continue
+        if stream[i+1].text!="(":
+            continue
+        start=ends[i+1]+1
+        if start>=len(stream) or stream[start].text!="{":
+            continue
+        if t.text in tables:
+            raise ValueError(f"Duplicate startup region dispatcher {t.text}")
+        table=tables[t.text]={}
+        for j in range(start+1,ends[start]):
+            if stream[j].text!="if" or stream[j+1].text!="(":
+                continue
+            close=ends[j+1]
+            if [x.text for x in stream[close+1:close+3]]!=["{","return"]:
+                continue
+            finish=ends[close+1]
+            if stream[j+3].text!="==" or stream[finish-1].text!=";":
+                continue
+            left="".join(x.text for x in stream[j+4:close])
+            right="".join(x.text for x in stream[close+3:finish-1])
+            if left in table:
+                raise ValueError(f"Duplicate region case {left}")
+            table[left]=right
+    used={str(i+2) for i in manifest or ()}
+    for path in claims:
+        key=tables.get("UMSF47_FindPlaced",{}).get(path,"")
+        if not key.isdecimal() or not 1<int(key)<=2147483647 or key in used:
+            raise ValueError(f"Invalid startup region key for {path}")
+        used.add(key)
+        for prefix in ("UMSF47_", "UMSW_"):
+            if prefix=="UMSW_" and not any(k.startswith(prefix) for k in tables):
+                continue
+            if (tables.get(prefix+"RegionValue",{}).get(key)!=path or
+                    tables.get(prefix+"FindPlaced",{}).get(path)!=key):
+                raise ValueError(f"Inconsistent startup region key for {path} in {prefix}")
+    return len(claims)
+
+
 def verify_region_motion(stream, ends, rows, manifest=None):
     """Match encoded slots to actual editor IDs and all three lifecycle hooks."""
     claims = [line.split("\t") for line in rows if line.startswith("PlacedMotion\t")]
@@ -603,6 +650,9 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
     verify_private_workers(stream, ends, private)
     verify_startup_bindings(stream,ends,startup)
     verify_range_bindings(stream,ends,startup)
+    bindings=verify_startup_regions(stream,ends,startup,region_manifest)
+    if inventory is not None and bindings:
+        inventory["startupRegions"]=bindings
     motion=verify_region_motion(stream,ends,startup,region_manifest)
     if inventory is not None and motion:
         inventory["placedMotion"]=motion
