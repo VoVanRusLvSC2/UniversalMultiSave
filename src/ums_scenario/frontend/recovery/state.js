@@ -1794,6 +1794,57 @@ function umsStartupChain(source,entry,parsed,order) {
 // Geometry-only global slots can be reconstructed across matches. Reject
 // whole-record copies, escaping handles, event registrations, mixed shapes,
 // shadowed declarations and any mutation, including writes through aliases.
+// A startup handle can escape into a waiting callback. Rebind it to the
+// existing object in the new match, preserving identity across all aliases.
+function umsStartupRegions(file,source) {
+    const order=new Map();
+    umsStartupChain(source,"InitMap",file,order);
+    if (!order.size) return [];
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const spell=n=>source.slice(n.pos,n.end).trim();
+    const records=new Map(), roots=new Map(), invalid=new Set(), made=new Map();
+    for (const n of file.statements) {
+        if (tag(n)==="FunctionDeclaration" && ["RegionRect","RegionCircle","Point"].includes(spell(n.name))) return [];
+        if (tag(n)==="StructDeclaration")
+            records.set(spell(n.name),new Map(n.members.map(m=>[spell(m.name),spell(m.type)])));
+        if (tag(n)==="VariableDeclaration" && !n.initializer) roots.set(spell(n.name),spell(n.type));
+    }
+    const num=a=>tag(a)==="NumericLiteral" ||
+        (tag(a)==="PrefixUnaryExpression" && spell(a).startsWith("-") && tag(a.operand)==="NumericLiteral");
+    function literal(a) {
+        if (tag(a)!=="CallExpression") return false;
+        const args=a.arguments, name=spell(a.expression);
+        if (name==="RegionRect") return args.length===4 && args.every(num);
+        const point=args[0];
+        return name==="RegionCircle" && args.length===2 && num(args[1]) &&
+            tag(point)==="CallExpression" && spell(point.expression)==="Point" &&
+            point.arguments.length===2 && point.arguments.every(num);
+    }
+    const todo=[file];
+    while (todo.length) {
+        let n=todo.pop();
+        sdk_utils.forEachChild(n,c=>{todo.push(c);});
+        if (tag(n)!=="Identifier" || !roots.has(spell(n))) continue;
+        let key=spell(n), type=roots.get(key), p=n.parent;
+        if (tag(p)==="VariableDeclaration" && p.name===n && p.parent===file) continue;
+        if (tag(p)==="PropertyAccessExpression" && p.name===n) continue;
+        while (tag(p)==="PropertyAccessExpression" && p.expression===n) {
+            type=records.get(type)?.get(spell(p.name));
+            key+="."+spell(p.name);
+            n=p; p=p.parent;
+        }
+        // Whole-record copies and structref escapes invalidate every child.
+        if (type!=="region") { invalid.add(key); continue; }
+        if (tag(p)==="BinaryExpression" && p.left===n && spell(p.operatorToken)==="=") {
+            if (made.has(key) || !order.has(p.parent) || p.parent.expression!==p || !literal(p.right))
+                invalid.add(key);
+            else made.set(key,spell(p.right));
+        } else if (p.name===n || tag(p)==="ParenthesizedExpression") invalid.add(key);
+    }
+    return [...made].filter(([key])=>!key.split(".").some((_,i,arr)=>
+        invalid.has(arr.slice(0,i+1).join("."))));
+}
+
 function umsGlobalShapes(file,source) {
     const follows=new Set();
     const tag=n=>n && sdk_utils.getKindName(n.kind);

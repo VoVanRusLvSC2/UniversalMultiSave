@@ -48,7 +48,7 @@ def prior_workers(workers):
     return prior
 
 
-def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False, regions=(), independent_clock=False,doodads=()):
+def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False, regions=(), independent_clock=False,doodads=(),startup_regions=()):
     """Emit storage sized by the largest set of live variables, not the whole map."""
     widths = {}
     by_kind = {}
@@ -102,7 +102,7 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
         lines.append(galaxy("WaitShapes"))
     if "region" in widths:
         from .regions import region_runtime
-        lines.append(region_runtime(regions))
+        lines.append(region_runtime(regions,startup_regions))
     if "doodad" in widths:
         from ..analysis.identities import definition
         if not doodads:

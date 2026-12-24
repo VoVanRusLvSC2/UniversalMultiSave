@@ -1,4 +1,4 @@
-"""Only editor-placed regions with persistent positive IDs are addressable."""
+"""Persistent keys for placed regions and immutable startup bindings."""
 from xml.etree import ElementTree
 from ..templates import galaxy
 
@@ -64,24 +64,34 @@ def _decoder(ids, indent="    "):
     ))
 
 
-def _region_keys(ids):
-    # Never call RegionFromId with a value taken directly from a bank.
+def _region_keys(ids, startup=()):
     ids = sorted(set(ids))
-    return (galaxy("RegionKeys")
-            .replace("@regionKeys", "\n".join(
-                f"    if (area==RegionFromId({i})) {{ return {i+2}; }}" for i in ids))
-            .replace("@regionValues", _decoder(ids)))
+    used = {i+2 for i in ids}
+    candidate = 2147483647
+    enc, dec = [], []
+    for path, _ in startup:
+        while candidate in used:
+            candidate -= 1
+        if candidate < 2:
+            raise ValueError("No free startup region key")
+        enc.append(f"    if (area=={path}) {{ return {candidate}; }}")
+        dec.append(f"    if (key=={candidate}) {{ return {path}; }}")
+        candidate -= 1
+    enc.extend(f"    if (area==RegionFromId({i})) {{ return {i+2}; }}" for i in ids)
+    dec.append(_decoder(ids))
+    return (galaxy("RegionKeys").replace("@regionKeys", "\n".join(enc))
+            .replace("@regionValues", "\n".join(dec)))
 
 
-def region_runtime(ids):
+def region_runtime(ids, startup=()):
     return (galaxy("DynamicRegions").replace("@state", "uw47")
             + galaxy("WaitRegionSession")
-            + _region_keys(ids).replace("@checkDynamic", galaxy("WaitRegionCheck"))
+            + _region_keys(ids, startup).replace("@checkDynamic", galaxy("WaitRegionCheck"))
             + galaxy("WaitRegions"))
 
 
-def field_regions(ids):
-    shared = _region_keys(ids).replace("@checkDynamic", "").replace("UMSW_", "UMSF47_").replace("uwRecentRegionKey","uf47RecentRegionKey").replace("uwRegionCursor","uf47RegionCursor")
+def field_regions(ids, startup=()):
+    shared = _region_keys(ids, startup).replace("@checkDynamic", "").replace("UMSW_", "UMSF47_").replace("uwRecentRegionKey","uf47RecentRegionKey").replace("uwRegionCursor","uf47RegionCursor")
     return (galaxy("DynamicRegions").replace("@state","ums47")
             + galaxy("WaitRegionSession").replace("uw47SameBankSession", "ums47SameBankSession")
             + shared + galaxy("FieldRegions"))

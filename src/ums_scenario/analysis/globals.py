@@ -113,6 +113,8 @@ class ScriptState:
     observed_widgets: dict = field(default_factory=dict)
     widget_recipes: dict = field(default_factory=dict)
     scalar_widgets: dict = field(default_factory=dict)
+    startup_regions: tuple = ()
+    mutable_geometry: bool = False
     private_shapes: dict = field(default_factory=dict)
     identities: dict = field(default_factory=dict)
     region_ids: tuple = ()
@@ -229,6 +231,16 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
             root_name=key.split(".",1)[0].split("[",1)[0]
             if all(root_name not in other for j,other in enumerate(sources) if j!=i):
                 result.private_shapes[key]=kind
+    if "RegionRect" in exported or "RegionCircle" in exported:
+        from ..frontend.recovery_ast import index
+        anchors=index(exported).get("startupRegions",())
+        if anchors:
+            outside={token.text for text in files.values() for token in tokens(text) if token.kind=="name"}
+            if not outside.intersection(("RegionRect","RegionCircle","Point","InitMap")):
+                result.startup_regions=tuple(sorted((key,recipe) for key,recipe in anchors
+                    if key not in result.private_shapes and key.split(".")[0] not in outside
+                    and not any(s in key for s in ("UMSW_","uwRegionCursor","uwRecentRegionKey"))))
+            result.mutable_geometry=any("RegionAdd" in src for src in sources)
     if any("DialogDestroy" in s or "DialogControlDestroy" in s for s in sources):
         guard_widgets(exported, files, result)
     if "c_invalidDialog" in exported or any("DialogDestroy" in s or "DialogControlDestroy" in s for s in sources):

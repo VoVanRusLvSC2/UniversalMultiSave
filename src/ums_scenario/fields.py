@@ -172,6 +172,7 @@ def generate(
     bindings={}
     geometries={}
     placed_fields=set()
+    startup_fields=dict(scripts.startup_regions)
     checks=[]
     dormant={}
     observed=set()
@@ -378,6 +379,13 @@ def generate(
             continue
         if expanded and t=="region":
             bindings[t]=scripts.region_ids
+            if not loops and path in startup_fields:
+                placed_fields.add(path)
+                status="Partial" if scripts.mutable_geometry else "Supported"
+                note=" Additive geometry may change." if scripts.mutable_geometry else ""
+                report.append(f"{status}\tregion\t{path}\tStartup identity, host and offset.{note}")
+                rows.append((path,t,loops))
+                continue
             if shape(path) in scripts.placed_origins:
                 placed_fields.add(path)
                 report.append(f"Supported\tregion\t{path}\tManifest-only reference, null, host and offset. Subscription lifetime checked separately.")
@@ -584,6 +592,8 @@ def generate(
         signature=(signature,"event-units47",sorted(event_units.items()))
     if reconnect:
         signature=(signature,"trigger-clocks47",sorted(reconnect.items()))
+    if expanded and scripts.startup_regions:
+        signature=(signature,"startup-regions47",scripts.startup_regions)
     if placed_fields:
         signature=(signature,"placed-fields47",sorted(placed_fields))
     motion = scripts.motion_ids if expanded else ()
@@ -611,7 +621,7 @@ def generate(
     if bindings:
         from .analysis.identities import definition
         from .compiler.regions import field_regions
-        lines.extend(field_regions(keys) if kind=="region" else definition(kind,keys)
+        lines.extend(field_regions(keys,scripts.startup_regions) if kind=="region" else definition(kind,keys)
                      for kind,keys in bindings.items())
     if geometries:
         lines.append(galaxy("WaitShapes").replace("UMSW_","UMSF47_").replace("wait geometry","field geometry"))
@@ -838,6 +848,8 @@ def generate(
                 valid=f"UMS47_{t}Valid({args})"
                 if path in placed_fields:
                     valid="(UMS_LoadInt(k)>0 && UMS47_regionValid(k))"
+                    if path in startup_fields:
+                        valid=f"({v}!=null && UMS_LoadInt(k)==UMSF47_RegionKey({v}) && UMS47_regionValid(k))"
                 if path in geometries:
                     suffix="AttachedShape" if geometries[path].endswith("Attached") else "Shape"
                     valid=f"UMSF47_Valid{suffix}(k,{str(geometries[path].startswith('RegionCircle')).lower()})"
@@ -1096,7 +1108,10 @@ def generate(
                 suffix="AttachedShape" if geometries[path].endswith("Attached") else "Shape"
                 stmt=f"UMSF47_Save{suffix}(k,{v},{circle});" if save else f"{v}=UMSF47_Rebuild{suffix}(k,{circle},{v});"
             elif path in placed_fields:
-                stmt=galaxy("PlacedFieldSave" if save else "PlacedFieldRestore").strip().replace("@field",v)
+                template=galaxy("PlacedFieldSave" if save else "PlacedFieldRestore")
+                if save and path in startup_fields:
+                    template=template.replace("==0)", "<=1)")
+                stmt=template.strip().replace("@field",v)
             elif t in bindings:
                 stmt = f"UMS47_{t}Save(k,{v});" if save else f"{v}=UMS47_{t}Load(k,{v});"
             elif path in absent:

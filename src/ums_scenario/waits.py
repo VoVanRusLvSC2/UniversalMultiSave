@@ -964,7 +964,7 @@ def extra_entries(workers, entries, report):
     return install, callbacks
 
 
-def expand_waits(root, code, cinema=False, local_code="", local_files=None, regions=(), doodads=(), worker_triggers=None):
+def expand_waits(root, code, cinema=False, local_code="", local_files=None, regions=(), doodads=(), worker_triggers=None, startup_regions=()):
     """Replace supported trigger actions only in the generated components copy."""
     def bound_worker(*args,**kwargs):
         result=wait_worker(*args, readers=helpers.region_readers, **kwargs)
@@ -1246,7 +1246,7 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
                             any(t.text=="GameSetMissionTimePaused" for t in tokens(src))
                             for src in (code,local_code) if src)
     runtime = frame_io(workers, skipped, unsafe, install_lazy(install,mirrors,custom,private),
-                       refresh, observed, regions, independent_clock,doodads)
+                       refresh, observed, regions, independent_clock,doodads,startup_regions)
     if guarded:
         runtime += "\n" + GUARD_RUNTIME
     if callbacks:

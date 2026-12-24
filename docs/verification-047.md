@@ -1185,3 +1185,9 @@ The simulation ran 100 restores per path with swapped seats, deletion of the sel
 ### R269 package regression and R272 region evidence
 
 [R269](verification-047-r269-full.json) preserved all 2,047 original components after removal. R272 validates literal RegionFromName writers against the exact unique manifest labels. The existing lookup report now consumes Recovery nodes directly, including parenthesized arguments. Computed selectors remain subject to the live ID and null check. In twelve original main scripts, 487 of 489 literal name lookups matched. Both unmatched sites reference "24" in Zealot at lines 12776 and 12875. The compiler does not substitute an ID for a name.
+
+### R271 package regression and R273 startup regions
+
+[R271](verification-047-r271-full.json) built twelve copies with 204,052 call sites and 681 routed timer operations. Removal matched 2,047 components. Of 1,657 partial entries, 1,051 concerned controls and 376 concerned dialogs. Three skipped external entries and eleven unbound members remain separate. These checks do not measure gameplay.
+
+R273 derives keys for scalar regions created once during startup with literal geometry. Fields and suspended calls resolve the same keys against the current match. Reassignment, parent copies and conflicting include references exclude a field. The suite produced 593 PASS lines, including a 100-handle replacement test and a collision with the highest placed ID.
