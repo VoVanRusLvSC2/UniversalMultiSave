@@ -253,6 +253,38 @@ restore(purchased);
 assert.match(table.get('UMS.VerifyError'),/Infantry P2 Allowed/);
 console.log('PASS technology permissions, first-write baseline, command indices, 100 cycles, fresh session and failed readback');
 
+// Exercise a larger permission registry than the observed map call inventories.
+// Include repeated writes, a smaller earlier snapshot, and a fresh session.
+a.TechTreeUpgradeAllow=(p,link,v)=>tech.set(['Upgrade',p,link].join(),v);
+const clearPermissions=()=>{
+ tech.clear();table.clear();a.uxTechCount=0;slots.clear();
+};
+clearPermissions();
+a.UMS_GetMappedPlayer=p=>p;
+const many=4096;
+for(let i=0;i<many;i++){
+ const p=1+(i%2), link='Large'+i;
+ a.UMSX_TechTreeUnitAllow(p,link,true);
+ a.UMSX_TechTreeUnitAllow(p,link,false);
+ if(i===2)a.UMSX_TechIO(true);
+}
+assert.equal(a.uxTechCount,many);
+const small=new Map(slots);
+a.UMSX_TechIO(true);
+const large=new Map(slots);
+clearPermissions();
+a.UMS_GetMappedPlayer=p=>3-p;
+for(let i=0;i<3;i++){
+ restore(large);
+ assert.equal(a.uxTechCount,many);
+ for(let j=0;j<many;j++)assert(!a.TechTreeUnitIsAllowed(2-j%2,'Large'+j));
+ restore(small);
+ for(let j=0;j<many;j++)assert.equal(a.TechTreeUnitIsAllowed(2-j%2,'Large'+j),j>=3);
+ assert(!table.has('UMS.VerifyError'));
+}
+clearPermissions();
+console.log('PASS 4096 unique technology permissions, duplicate writes, fresh handles and rewind to three entries');
+
 const gridKind=a.DialogControlGetType;
 const liveInputs=new Map();
 a.UMSX_Control=(k,id)=>assert([155,156].includes(id)&&k.endsWith('Rows'));

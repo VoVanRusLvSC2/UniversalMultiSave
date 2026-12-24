@@ -936,3 +936,31 @@ the two packed builds gained five verified timer fields and three permanent
 callback bindings (four field changes each on KSP and Mercs). Across those
 two reports all other field classifications were unchanged. The offline
 suite printed 521 PASS lines. No live game result is implied.
+
+## R211–215 — timer arrays, technology routing and hidden seats
+
+R212 (afaccd5) completed all 12 offline builds. Matching report fields by
+type and path against R207, eight timers and four callbacks moved from
+Partial to Supported across KSP and Mercs. No other field classification
+changed. The compiler checks the array extent, startup loop, aliases and
+initialization order before accepting constant event slots. The packed
+inventory found 7,344 supported and 1,852 partial records (1,171 controls,
+400 dialogs), 3 external skips and 11 unbound external members. All 2,047
+original components matched after removal. See verification-047-r212-full.json.
+
+The separate direct-call audit on these archives counted 789 catalog
+writes and 2,329 technology permission writes with no observed bypass.
+See verification-047-r212-writes.json. A synthetic stress test exercised
+4,096 distinct recorded permissions with repeated writes, slot remapping
+and rollback to three entries. This is not a measurement of SC2 bank
+capacity or Galaxy instruction limits.
+
+R213 (cf8af90) added the immediate tint and HDR operation inside the
+Escape helper. Its packed output contains three observed placement sites
+for 90 candidate placements. Colors without a preceding observed value
+and transition playback remain unverified. R214 (3f85e22) separates
+active HUD mask visibility from live unmasked seats. A test ran 100
+cycles with stale overlay values, swapped seats and a missing target.
+The native editor matched all 434 GUI bodies. The R214 suite reported
+525 PASS lines before the extra R215 permission stress test. These two
+changes postdate the R212 matrix. No new in-game or Battle.net run.

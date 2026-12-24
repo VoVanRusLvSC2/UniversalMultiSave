@@ -1,0 +1,102 @@
+{
+  "checker": "9ce0d9d",
+  "maps": {
+    "Boss": {
+      "bypass": [],
+      "routed": {
+        "CatalogFieldValueSet": 9,
+        "TechTreeAbilityAllow": 4
+      }
+    },
+    "Escape": {
+      "bypass": [],
+      "routed": {
+        "CatalogFieldValueModify": 8,
+        "CatalogFieldValueSet": 8
+      }
+    },
+    "Fallen": {
+      "bypass": [],
+      "routed": {
+        "CatalogFieldValueModify": 71,
+        "CatalogReferenceModify": 18,
+        "CatalogReferenceSet": 9,
+        "libNtve_gf_CatalogFieldValueSetAsReal": 18,
+        "libNtve_gf_CatalogReferenceSetAsReal": 11
+      }
+    },
+    "Fortress": {
+      "bypass": [],
+      "routed": {
+        "TechTreeAbilityAllow": 48,
+        "TechTreeUnitAllow": 1116,
+        "TechTreeUpgradeAllow": 1104
+      }
+    },
+    "KSP": {
+      "bypass": [],
+      "routed": {
+        "CatalogFieldValueModify": 8,
+        "CatalogReferenceModify": 10,
+        "CatalogReferenceSet": 148
+      }
+    },
+    "Mercs": {
+      "bypass": [],
+      "routed": {
+        "CatalogFieldValueSet": 82
+      }
+    },
+    "Party": {
+      "bypass": [],
+      "routed": {
+        "CatalogFieldValueSet": 23
+      }
+    },
+    "Roleplay": {
+      "bypass": [],
+      "routed": {}
+    },
+    "Station": {
+      "bypass": [],
+      "routed": {
+        "TechTreeAbilityAllow": 8
+      }
+    },
+    "Unitazo": {
+      "bypass": [],
+      "routed": {
+        "CatalogReferenceSet": 208
+      }
+    },
+    "World": {
+      "bypass": [],
+      "routed": {
+        "TechTreeAbilityAllow": 2,
+        "TechTreeUpgradeAllow": 2
+      }
+    },
+    "Zealot": {
+      "bypass": [],
+      "routed": {
+        "CatalogFieldValueSet": 158,
+        "TechTreeAbilityAllow": 41,
+        "TechTreeSpecificRequirementEnable": 4
+      }
+    }
+  },
+  "scope": "Packed Galaxy components containing Catalog or TechTree. Counts direct calls from compiled bodies, excluding UMS setter delegation and internal restoration. Dynamic targets and closed dependencies excluded.",
+  "source": "afaccd5",
+  "totals": {
+    "CatalogFieldValueModify": 87,
+    "CatalogFieldValueSet": 280,
+    "CatalogReferenceModify": 28,
+    "CatalogReferenceSet": 365,
+    "TechTreeAbilityAllow": 103,
+    "TechTreeSpecificRequirementEnable": 4,
+    "TechTreeUnitAllow": 1116,
+    "TechTreeUpgradeAllow": 1106,
+    "libNtve_gf_CatalogFieldValueSetAsReal": 18,
+    "libNtve_gf_CatalogReferenceSetAsReal": 11
+  }
+}
