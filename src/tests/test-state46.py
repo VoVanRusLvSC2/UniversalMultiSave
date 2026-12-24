@@ -37,7 +37,7 @@ print("PASS AST alias chain, nested array and datetime storage across includes")
 ui = """
 int gv_panel; int[3] gv_tab;
 void Open() {
-    DialogCreate(1);
+    DialogCreate(1,2,3,4,5,false);
     gv_panel = DialogLastCreated();
     DialogControlCreate(gv_panel, c_triggerControlTypeButton);
     gv_tab[1] = DialogControlLastCreated();
