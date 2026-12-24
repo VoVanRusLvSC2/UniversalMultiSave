@@ -354,3 +354,11 @@ def control_origins(source, controls, external=()):
     return dict(json.loads(vm.get("umsControlOrigins")(
         _parser_input(source), json.dumps(dimensions), json.dumps(sorted(external))
     )))
+
+def imported_clocks(library, source, requested):
+    """Return library clocks and native call sites outside map instrumentation."""
+    if not requested:
+        return {}
+    vm, _ = _worker_parser()
+    return json.loads(vm.get("umsImportedClocks")(
+        _parser_input(library), _parser_input(source), json.dumps(sorted(requested))))

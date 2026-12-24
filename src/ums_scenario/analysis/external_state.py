@@ -156,7 +156,7 @@ def reference_targets(code, names, folder):
     return result
 
 
-def external_state(folder, code, dependencies, warnings, timed=None, private=None, refs=None, layouts=None, vision=None, widgets=None, projected=None):
+def external_state(folder, code, dependencies, warnings, timed=None, private=None, refs=None, layouts=None, vision=None, widgets=None, projected=None, clocks=None):
     doc = folder / "DocumentInfo"
     if not doc.is_file():
         return []
@@ -197,6 +197,10 @@ def external_state(folder, code, dependencies, warnings, timed=None, private=Non
                 records = dict(state.get("records",()))
                 source_types = {name:kind for name,kind,_,_ in state.get("globals",())}
                 record_decls = {decl[1]:decl for decl in entries if decl[0]=="struct"}
+                from ..frontend.recovery_ast import imported_clocks
+                clock_sites = imported_clocks(header+"\n"+body, code, {
+                    n for n in names if n.startswith(prefix) and source_types.get(n)=="timer"
+                })
                 imported = {}
                 requested = [n for n in names if n.startswith(handler_prefix) and source_types.get(n)=="trigger"]
                 if requested:
@@ -322,6 +326,14 @@ def external_state(folder, code, dependencies, warnings, timed=None, private=Non
                       (kind in ("timer","text") or (kind=="int" and gui=="preset"))):
                     result.append(decl)
                     warnings.append(f"ExternalBinding\t{kind}\t{name}\t{mod.name} AST {gui or kind}")
+                    if kind=="timer" and name in clock_sites:
+                        if clocks is not None and not clock_sites[name]:
+                            clocks.add(name)
+                        offset=header.count("\n")+1
+                        for fn,line in clock_sites[name]:
+                            location = (f"{lib}_h.galaxy:{line}" if line<=offset
+                                        else f"{lib}.galaxy:{line-offset}")
+                            warnings.append(f"ExternalClockAccess\t{fn}\t{name}\t{location} native access outside UMS")
                 elif (name in names and source_types.get(name)==kind and gui=="struct"
                       and kind in record_decls and verified_record(records.get(kind),
                           structures.get(name[len(prefix):].casefold()))):

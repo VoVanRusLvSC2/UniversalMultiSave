@@ -235,3 +235,28 @@ assert not bound_index(script.replace("[2].clock","[last].clock"))
 assert not bound_index(script.replace("InitGlobals();"+listen,listen+"InitGlobals();"))
 assert not bound_index(script.replace("gv_array[2].clock","another[2].clock"))
 print("PASS record timer event binding requires a literal live slot installed after initialization")
+
+from ums_scenario.frontend.recovery_ast import imported_clocks
+lib_clock="""timer lib1_gv_t;
+bool Assign_completed=false;
+void Assign(){
+    if (Assign_completed) {return;}
+    Assign_completed=true;
+    lib1_gv_t=TimerCreate();
+}
+void LoadLib(){Assign();}
+"""
+consumer="""void InitMap(){LoadLib();}
+void Start(){TimerStart(lib1_gv_t,4.0,false,c_timeGame);}
+"""
+def imported(lib=lib_clock,script=consumer):
+    return imported_clocks(lib,script,{"lib1_gv_t"})
+assert imported()=={"lib1_gv_t":[]}
+assert imported(lib_clock+"void Show(){TimerGetElapsed(lib1_gv_t);}")=={"lib1_gv_t":[["TimerGetElapsed",9]]}
+for changed in ("if(true){LoadLib();}", "LoadLib();LoadLib();", "LoadLib();Unknown(lib1_gv_t);",
+                "LoadLib();lib1_gv_t=TimerCreate();", "LoadLib();Assign_completed=true;"):
+    assert not imported(script=consumer.replace("LoadLib();",changed))
+assert not imported(lib_clock.replace("completed=false","completed=true"))
+assert not imported(lib_clock.replace("lib1_gv_t=TimerCreate();","if(true){lib1_gv_t=TimerCreate();}"))
+assert not imported(lib_clock+"void TimerStart(){}")
+print("PASS imported clock constructor chain, init guard ownership and external native access lines")

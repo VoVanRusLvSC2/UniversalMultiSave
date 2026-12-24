@@ -192,6 +192,8 @@ def generate(
     persistent = permanent_triggers(source,clock_keys,scripts.region_ids,scripts.point_ids,scripts.region_names,
                                     variable_units=True,timer_fields=timer_fields,placed_listeners=scripts.placed_listeners,
                                     startup_timers=startup_timers) if expanded else {}
+    if expanded:
+        startup_timers.update(scripts.external_clocks & timer_fields)
     startup_timers.difference_update(scripts.include_names)
     fixed_triggers = {}
     pending_units = {}

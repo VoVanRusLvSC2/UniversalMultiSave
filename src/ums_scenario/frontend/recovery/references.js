@@ -1309,3 +1309,104 @@ function umsPrivateCountdown(source,retire) {
     return JSON.stringify([...pairs].filter(([key,[t]])=>!unsafe.has(key) && initialized.has(t) && !unsafe.has(t)
         && (!retire || links.get(t)===1)));
 }
+
+// A library may own the allocation while only the instrumented map uses
+// the clock. Never infer that raw elapsed reads in a dependency are routed.
+function umsImportedClocks(library,map,requested) {
+    const source=library+"\n"+map;
+    const file=umsAnalysisFile("imported-clocks.galaxy",source);
+    if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return "{}";
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const spell=n=>n ? source.slice(n.pos,n.end).trim() : "";
+    const names=new Set(JSON.parse(requested)), created=new Map(), declared=new Set();
+    const bodies=new Map(), callers=new Map(), reject=new Set();
+    const operations=new Map([["TimerStart",4],["TimerPause",2],["TimerGetElapsed",1],
+        ["TimerGetRemaining",1],["TimerGetDuration",1],["TimerIsPaused",1],["TimerRestart",1]]);
+    for (const n of file.statements) {
+        const name=spell(n.name);
+        if (tag(n)==="FunctionDeclaration" && n.body) {
+            if (operations.has(name) || name==="TimerCreate") return "{}";
+            bodies.set(name,bodies.has(name) ? null : n);
+        }
+        if (tag(n)==="VariableDeclaration" && names.has(name)) {
+            if (declared.has(name) || n.initializer || spell(n.type)!=="timer" || n.pos>=library.length) reject.add(name);
+            declared.add(name);
+        }
+    }
+    const external=new Map(), guardInitializers=new Map(), guardUses=new Map();
+    const stack=[file];
+    while (stack.length) {
+        const n=stack.pop(), p=n.parent;
+        sdk_utils.forEachChild(n,c=>{stack.push(c);});
+        if (tag(n)==="CallExpression" && spell(n.expression)==="TimerLastStarted") return "{}";
+        if (tag(n)==="StringLiteral") {
+            const name=spell(n).slice(1,-1);
+            if (bodies.has(name)) callers.set(name,null);
+        }
+        if (tag(n)!=="Identifier") continue;
+        const key=spell(n);
+        if (bodies.has(key) && !(tag(p)==="FunctionDeclaration" && p.name===n)) {
+            const stmt=p.parent, fn=stmt?.parent?.parent;
+            if (callers.has(key) || tag(p)!=="CallExpression" || p.expression!==n || p.arguments.length ||
+                tag(stmt)!=="ExpressionStatement" || tag(fn)!=="FunctionDeclaration" || fn.body!==stmt.parent)
+                callers.set(key,null);
+            else callers.set(key,stmt);
+        }
+        if (key.endsWith("_completed")) {
+            if (tag(p)==="VariableDeclaration" && p.name===n && p.parent===file &&
+                spell(p.type)==="bool" && spell(p.initializer)==="false") guardInitializers.set(key,n);
+            if (!guardUses.has(key)) guardUses.set(key,[]);
+            guardUses.get(key).push(n);
+        }
+        if (!names.has(key)) continue;
+        if (tag(p)==="VariableDeclaration" && p.name===n && p.parent===file) continue;
+        if (tag(p)==="CallExpression" && p.arguments[0]===n &&
+            operations.get(spell(p.expression))===p.arguments.length) {
+            if (n.pos<library.length) {
+                if (!external.has(key)) external.set(key,[]);
+                external.get(key).push([spell(p.expression),p.line+1]);
+            }
+            continue;
+        }
+        if (n.pos<library.length && tag(p)==="BinaryExpression" && p.left===n &&
+            spell(p.operatorToken)==="=" && tag(p.right)==="CallExpression" &&
+            spell(p.right.expression)==="TimerCreate" && !p.right.arguments.length &&
+            tag(p.parent)==="ExpressionStatement" && !created.has(key)) created.set(key,p.parent);
+        else reject.add(key);
+    }
+    function startup(stmt) {
+        const seen=new Set();
+        while (stmt) {
+            const fn=stmt.parent?.parent;
+            if (tag(fn)!=="FunctionDeclaration" || fn.body!==stmt.parent || fn.parameters.length) return false;
+            const key=spell(fn.name);
+            if (seen.has(key) || bodies.get(key)!==fn) return false;
+            seen.add(key);
+            // Accept the editor's one-time initializer guard. Any other
+            // early return or wait before the required statement is unsafe.
+            const before=fn.body.statements.slice(0,fn.body.statements.indexOf(stmt));
+            for (const prior of before) {
+
+                if (tag(prior)==="IfStatement" && !prior.elseStatement &&
+                    spell(prior.expression)===key+"_completed" &&
+                    guardInitializers.has(key+"_completed") && guardUses.get(key+"_completed")?.length===3 &&
+                    prior.thenStatement?.statements?.length===1 &&
+                    tag(prior.thenStatement.statements[0])==="ReturnStatement" &&
+                    before.some(s=>tag(s.expression)==="BinaryExpression" && s.pos>prior.pos &&
+                        spell(s.expression.left)===key+"_completed" && spell(s.expression.operatorToken)==="=" &&
+                        spell(s.expression.right)==="true")) continue;
+                const todo=[prior];
+                while (todo.length) {
+                    const x=todo.pop();
+                    if (tag(x)==="ReturnStatement" || (tag(x)==="CallExpression" && spell(x.expression)==="Wait")) return false;
+                    sdk_utils.forEachChild(x,c=>{todo.push(c);});
+                }
+            }
+            if (key==="InitMap") return !callers.has(key);
+            stmt=callers.get(key);
+        }
+        return false;
+    }
+    return JSON.stringify(Object.fromEntries([...declared].filter(k=>!reject.has(k) && startup(created.get(k)))
+        .map(k=>[k,(external.get(k)||[]).reverse()])));
+}
