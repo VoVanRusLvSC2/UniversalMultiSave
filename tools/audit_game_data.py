@@ -222,10 +222,50 @@ def documents(root):
                 yield path.relative_to(root).as_posix(), path.read_bytes
 
 
+def catalog_entries(root):
+    """Compare actual ordered definitions, including parents and indexed overrides."""
+    if not root.exists():
+        raise FileNotFoundError(root)
+    result = {}
+    for name, read in documents(root):
+        key = name.replace(chr(92), "/").casefold()
+        try:
+            xml = ET.fromstring(read())
+        except ET.ParseError:
+            if "gamedata" in key.split("/") or key.endswith("data.xml"):
+                raise
+            continue
+        if xml.tag != "Catalog":
+            continue
+        if key in result:
+            raise ValueError(f"Duplicate DATA path {name}")
+        result[key] = []
+        for child in xml:
+            child.tail = None
+            result[key].append(ET.canonicalize(ET.tostring(child, encoding="unicode")))
+    return result
+
+
+def compare_game_copy(original, game, mod):
+    """Permit only the exact additional UMS light definitions in the game copy."""
+    expected = catalog_entries(original)
+    actual = catalog_entries(game)
+    light = "base.sc2data/gamedata/lightdata.xml"
+    additions = catalog_entries(mod)[light]
+    if not additions:
+        raise ValueError("Missing UMS light definitions")
+    expected.setdefault(light, []).extend(additions)
+    return sorted(k for k in expected.keys() | actual.keys() if expected.get(k) != actual.get(k))
+
+
 def inventory(root):
     classes = defaultdict(Counter)
     fields = defaultdict(set)
     paths = defaultdict(set)
+    # Removal directives can change the meaning of an inherited slot even if
+    # every class and field name was already present in the base catalog.
+    removals_by_path = defaultdict(Counter)
+    unindexed = defaultdict(Counter)
     references = Counter()
     targets = Counter()
     upgrade_ids = set()
@@ -259,6 +299,11 @@ def inventory(root):
             pending = [(entry, "")]
             while pending:
                 node, prefix = pending.pop()
+                if node.get("removed", "").strip().casefold() in {"1", "true"}:
+                    field = prefix.rstrip(".") or "<entry>"
+                    removals_by_path[entry.tag][field] += 1
+                    if node is not entry and not node.get("index", "").strip():
+                        unindexed[entry.tag][field] += 1
                 for attr in node.attrib:
                     if attr not in ("id", "parent", "index", "value", "removed", "default"):
                         paths[entry.tag].add(prefix + "@" + attr)
@@ -269,6 +314,8 @@ def inventory(root):
             if entry.tag == "CUpgrade":
                 # Local price, icon or requirement overrides may have no EffectArray.
                 identifier = entry.get("id", "").strip()
+                if entry.get("removed", "").strip().casefold() in {"1", "true"}:
+                    continue
                 if identifier and entry.get("default", "").strip().lower() not in ("1", "true"):
                     upgrade_ids.add(identifier)
                 for ordinal, change in enumerate(entry.iter("EffectArray")):
@@ -294,6 +341,7 @@ def inventory(root):
                     else:
                         targets["NoExplicitReference"] += 1
     return dict(catalogFiles=files, classes=classes, errors=errors,
+                removalPaths=dict(removals_by_path), unindexedRemovals=dict(unindexed),
                 upgradeIds=sorted(upgrade_ids), upgradeEffects=effects, removedEffects=removals,
                 catalogTypes=sum(key.startswith("C") for key in fields),
                 structureTypes=sum(key.startswith("S") for key in fields),
@@ -357,7 +405,11 @@ def differences(base, row):
 def compare(base, maps):
     known = {k for k in base["fields"] if k.startswith("C")}
     observed = {k for row in maps.values() for k in row["fields"] if k.startswith("C")}
+    structures = {k for k in base["fields"] if k.startswith("S")}
+    used = {k for row in maps.values() for k in row["fields"] if k.startswith("S")}
     return dict(installed=base, maps=maps, installedClasses=len(known),
+                installedStructures=len(structures), mapStructures=len(used),
+                mapOnlyStructures=sorted(used-structures),
                 differences={name:differences(base, row) for name, row in maps.items()},
                 mapClasses=len(observed), mapOnlyClasses=sorted(observed-known),
                 errorCount=sum(len(row["errors"]) for row in [base,*maps.values()]))
@@ -369,10 +421,17 @@ if __name__ == "__main__":
     cli.add_argument("maps", type=Path, nargs="+")
     cli.add_argument("--out", type=Path, required=True)
     cli.add_argument("--scripts", action="store_true", help="Link MapScript upgrade calls to DATA candidates")
+    cli.add_argument("--copies", type=Path, help="Compare ordered catalog entries with packed *_UMS.SC2Map copies")
+    cli.add_argument("--mod", type=Path, default=Path(__file__).resolve().parents[1]/"src"/"UniversalMultiSave.SC2Mod")
     args = cli.parse_args()
     if len(set(p.name.casefold() for p in args.maps)) != len(args.maps):
         cli.error("Use unique map names")
     report = compare(inventory(args.installed), {p.name:inventory(p) for p in args.maps})
+    if args.copies:
+        report["changedCatalogs"] = {
+            p.name: compare_game_copy(p, args.copies/(p.stem+"_UMS.SC2Map"), args.mod)
+            for p in args.maps
+        }
     if args.scripts:
         import sys
         sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
@@ -380,6 +439,8 @@ if __name__ == "__main__":
                              for p in args.maps}
     args.out.write_text(json.dumps(report, indent=2, sort_keys=True), "utf8")
     print({k:v for k,v in report.items() if k not in ("installed","maps","differences","scripts")})
+    if any(report.get("changedCatalogs", {}).values()):
+        raise SystemExit("Game copy changed original catalog definitions.")
     if not report["installedClasses"] or report["errorCount"] or any(
         not row["catalogFiles"] for row in report["maps"].values()
     ):

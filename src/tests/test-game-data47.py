@@ -204,3 +204,37 @@ journal=catalog_writes(stream,pairs(stream))
 assert not journal["upgrades"] and journal["shadowed"]==[dict(owner="Purchase",line=2,call="TechTreeUpgradeAddLevel")]
 assert journal["bypass"]==[dict(owner="TechTreeUpgradeAddLevel",line=3,call="CatalogLinkReplace")]
 print("PASS emitted script audit distinguishes a local same-name body and its actual nested native action")
+
+with TemporaryDirectory() as work:
+    catalog=Path(work)/"GameData.xml"
+    catalog.write_text('<Catalog><CUnit/><SExisting/></Catalog>')
+    base=inventory(Path(work))
+    catalog.write_text('<Catalog><CUnit><CardLayouts index="0">'
+                       '<LayoutButtons removed="1" index="0"/><LayoutButtons removed="true"/>'
+                       '<LayoutButtons removed="0"/></CardLayouts></CUnit>'
+                       '<CUpgrade id="Deleted" removed="1"/><SExtra/></Catalog>')
+    row=inventory(Path(work))
+    result=compare(base, {"custom":row})
+    assert result["mapOnlyStructures"]==["SExtra"]
+    assert row["removalPaths"]=={"CUnit":{"CardLayouts.LayoutButtons":2},"CUpgrade":{"<entry>":1}}
+    assert row["unindexedRemovals"]=={"CUnit":{"CardLayouts.LayoutButtons":1}}
+    assert row["upgradeIds"]==[]
+print("PASS DATA nested removal directives, entry tombstones and map-only structures")
+
+from audit_game_data import compare_game_copy
+with TemporaryDirectory() as work:
+    src,game,mod=[Path(work)/name for name in ("source","game","mod")]
+    lamp=Path("Base.SC2Data/GameData/LightData.xml")
+    for d in (src,game,mod):
+        (d/lamp).parent.mkdir(parents=True)
+    (mod/lamp).write_text('<Catalog><CLight id="Extra"/></Catalog>')
+    (game/lamp).write_text('<Catalog><CLight id="Extra"/></Catalog>')
+    a='<CUnit id="A" parent="Base"><AbilArray index="1" removed="1"/></CUnit>'
+    b='<CUnit id="B"/>'
+    (src/"UnitData.xml").write_text("<Catalog>"+a+b+"</Catalog>")
+    for text,expected in [(a+b,[]),(b+a,["unitdata.xml"]),(a.replace("Base","Other")+b,["unitdata.xml"])]:
+        (game/"UnitData.xml").write_text("<Catalog>"+text+"</Catalog>")
+        assert compare_game_copy(src,game,mod)==expected
+    (game/lamp).write_text('<Catalog><CLight id="Fake"/></Catalog>')
+    assert lamp.as_posix().lower() in compare_game_copy(src,game,mod)
+print("PASS game copy rejects changed DATA parents, ordering and substitute light definitions")
