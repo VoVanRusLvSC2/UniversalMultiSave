@@ -1,0 +1,18 @@
+// A private clock may not have been constructed at the checkpoint.
+if (UMS_LoadInt(k)==-1) {
+    if (@timer!=null) {
+        DataTableSetString(true,"UMS.VerifyError","Future countdown retained "+k);
+        return;
+    }
+}
+else if (UMS_LoadInt(k)==1) {
+    if (@timer==null) {
+        DataTableSetString(true,"UMS.VerifyError","Countdown creation failed "+k);
+        return;
+    }
+    @proof
+}
+else {
+    DataTableSetString(true,"UMS.VerifyError","Invalid countdown presence "+k);
+    return;
+}

@@ -48,7 +48,7 @@ function UMSX_TimerIsPaused(){return logical;}
 function UMSX_Expired(){return expired;}
 function UMSX_Dormant(){return dormant;}
 function DataTableSetString(g,id,v){error=v;}
-"""+"function save(){"+galaxy("StartupTimerSave").replace("@timer","t")+"}"+
+"""+"function save(){"+galaxy("StartupTimerSave").replace("@snapshot",galaxy("TimerSnapshot")).replace("@timer","t")+"}"+
 "function load(){error='';"+galaxy("StartupTimerRestore").replace("@timer","t")+"}")
 assert vm.eval("db.TKnown=true;db.TPeriod=10;save();load();!error")
 assert vm.eval("duration=7;load();duration=10;error.includes('duration')")

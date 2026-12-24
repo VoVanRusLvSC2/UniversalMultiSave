@@ -14,7 +14,7 @@ void Start(){
 assert private_countdowns(source)=={"gv_window":["gv_timer","null","true","false"]}
 for bad in ["Other(gv_timer);","foo=gv_window;","TimerWindowDestroyAll();","other=TimerWindowLastCreated();"]:
     assert not private_countdowns(source+"void Alter(){"+bad+"}")
-code,_=generate(source,(),(),expanded=True)
+code,report=generate(source,(),(),expanded=True)
 assert "UMS_SaveInt(k,-1);" in code
 for escape in ["x=TimerLastStarted();","x=TimerWindowCreate(gv_timer,null,false,false);"]:
     other,_=generate(source+"void Alias(){"+escape+"}",(),(),expanded=True)
@@ -53,3 +53,45 @@ for _ in range(100):
     assert vm.eval("opened.size===0 && gv_window===0 && gv_timer===null")
 assert vm.eval("retired") == 100
 print("PASS generated countdown restore x100 with new clocks and no future windows")
+
+from pathlib import Path
+import sys
+from ums_scenario.frontend.recovery_ast import verify_worker
+from ums_scenario.analysis.globals import ScriptState
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"tools"))
+from check_compiled import verify_startup_bindings,tokens,pairs
+verify_worker(code)
+assert "Supported\ttimer\tgv_timer\tPrivate countdown timer." in report
+external=ScriptState()
+external.include_names.add("gv_window")
+assert "UMSX_RetirePrivateTimer" not in generate(source,(),(),expanded=True,scripts=external)[0]
+for invalid in [None,"UMSX_RetirePrivateTimer","UMSX_TimerGetDuration"]:
+    stream=list(tokens(code if invalid is None else code.replace(invalid+"(", "Other(",1)))
+    try:
+        verify_startup_bindings(stream,pairs(stream),report.splitlines())
+    except ValueError as err:
+        assert invalid and "Missing startup" in str(err)
+    else:
+        assert invalid is None
+restore=code.split("void UMS_AutoRestore() {")[1]
+proof=restore[restore.index("if (UMS_LoadInt(k)==-1)"):].split('    k="')[0]
+vm.eval("""
+let error="",known=true,remaining=6,paused=false,mode=1;
+function DataTableSetString(_,key,value){error=value}
+function UMS_LoadInt(){return mode}
+function UMS_LoadBool(key){return key.endsWith("Known")?known:key.endsWith("Check47")}
+function UMS_LoadReal(key){return key.endsWith("Left47")?6:20}
+function UMSX_TimerGetDuration(){return 20}
+function UMSX_TimerGetRemaining(){return remaining}
+function UMSX_TimerPaused(){return paused}
+function UMSX_Expired(){return false}
+function check(){error="";"""+proof+"}")
+assert vm.eval("gv_timer=null;mode=-1;check();!error")
+assert vm.eval("mode=1;check();error.includes('creation failed')")
+assert vm.eval("gv_timer=TimerCreate();check();!error")
+assert vm.eval("remaining=7;check();error.includes('remainder')")
+assert vm.eval("remaining=6;paused=true;check();error.includes('pause')")
+assert vm.eval("paused=false;known=false;check();error.includes('Unobserved')")
+assert vm.eval("mode=-1;check();error.includes('retained')")
+assert vm.eval("mode=0;check();error.includes('presence')")
+print("PASS private countdown existence, remainder, pause and corrupt state, external escape and packed verification")

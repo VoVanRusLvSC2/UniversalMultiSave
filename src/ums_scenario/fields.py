@@ -102,9 +102,13 @@ def generate(
     windows = window_templates(source) if expanded else {}
     from .frontend.recovery_ast import private_countdowns
     direct_windows = private_countdowns(source) if expanded else {}
+    if scripts:
+        direct_windows = {w:args for w,args in direct_windows.items()
+                          if w not in scripts.include_names and args[0] not in scripts.include_names}
     private_timers = {args[0] for args in direct_windows.values()}
     retire_timers = ({args[0] for args in private_countdowns(source, retire=True).values()}
                      if private_timers else set())
+    retire_timers.intersection_update(private_timers)
     flag_controls, flag_panels = {}, {}
     builders, children, private = dialog_families(source, flag_controls, flag_panels) if expanded else ({}, {}, {})
     if expanded:
@@ -424,6 +428,8 @@ def generate(
             )
         if expanded and t=="timer" and path in startup_timers:
             mode, reason = "Supported", ("Startup timer array" if loops else "Single startup timer") + ". Observed interval, clock, remaining time and logical pause checked"
+        if expanded and t=="timer" and path in retire_timers:
+            mode, reason = "Supported", "Private countdown timer. Recreate or retire, verify presence, duration, remaining time and logical pause"
         if path in direct_windows:
             reason = "AST guarded window, timer binding, existence and per-player visibility"
         if t == "TimerWindow" and windows.get(shape(path)):
@@ -1074,8 +1080,18 @@ def generate(
                     stmt += " else { UMS_SaveInt(k,-1); }"
                 if expanded and not save:
                     stmt = f'if ({v}!=null && UMS_LoadInt(k)==1 && !UMS_LoadBool(k+"Known")) {{ UMSX_SetTimerPause({v},UMS_LoadBool(k)); }}'
-                if path in startup_timers and action in ("Save","Restore"):
-                    stmt += " " + galaxy("StartupTimer"+action).strip().replace("@timer",v)
+                if path in retire_timers and action in ("Save","Restore"):
+                    if save:
+                        proof = galaxy("TimerSnapshot").strip().replace("@timer",v)
+                        stmt += f' if ({v}!=null) {{ {proof} }}'
+                    else:
+                        proof = galaxy("StartupTimerRestore").strip().replace("@timer",v)
+                        stmt += " " + galaxy("PrivateTimerRestore").replace("@timer",v).replace("@proof",proof)
+                elif path in startup_timers and action in ("Save","Restore"):
+                    proof = galaxy("StartupTimer"+action).strip()
+                    if save:
+                        proof = proof.replace("@snapshot",galaxy("TimerSnapshot").strip())
+                    stmt += " " + proof.replace("@timer",v)
             elif t in ("point", "unitgroup"):
                 stmt = (
                     f"UMS_SaveBool(k,{v}!=null); if ({v}!=null) {{ UMS_Save{TYPES[t]}(k,{v}); }}"
