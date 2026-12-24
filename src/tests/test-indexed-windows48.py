@@ -40,3 +40,60 @@ for bad in (src.replace("lv_text[3]","lv_text[2]"),src.replace("lv_win[3]","lv_w
             src.replace("void Drop","void Replace(){gv_ui.lv_text[1]=Other();} void Drop")):
     assert not prepare(bad).scalar_widgets
 print("PASS sparse indexed windows, child identity, dynamic and conflicting writers")
+
+# Validate the independent recovery path against the complete window factory.
+import sys
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"tools"))
+from check_scalar_widgets import scalar_widgets, verify_scalar_widgets
+from ums_scenario.parser.lexer import tokens, pairs
+
+def check(source):
+    stream=list(tokens(source))
+    verify_scalar_widgets(stream,pairs(stream),scalar_widgets(report.splitlines()))
+
+check(code)
+for old,new in (("CreateDialogItemLabel(gv_ui.lv_win[1]", "CreateDialogItemLabel(gv_ui.lv_win[3]"),
+                (f"UMSL47_DialogLive(gv_ui.lv_win[3])) {{ UMSX_Scalar{key}",
+                 f"UMSL47_DialogLive(gv_ui.lv_win[1])) {{ UMSX_Scalar{key}")):
+    assert old in code
+    try:
+        check(code.replace(old,new))
+    except ValueError as exc:
+        assert "parent" in str(exc)
+    else:
+        raise AssertionError("incorrect owner accepted")
+print("PASS mismatched child constructors and generation guards rejected")
+
+from widget_vm48 import widget_vm,install
+
+files={"menu":src}
+scan_scripts(root,"",files)
+hud=files["menu"]
+vm=widget_vm(code)
+vm.eval("""
+let gv_ui={lv_win:[0,0,0,0],lv_text:[0,0,0,0]};
+const c_anchorLeft=1, ColorWithAlpha=Color, StringExternal=String;
+const libNtve_gf_CreateDialogItemLabel=libNtve_gf_CreateDialogItemImage;
+""")
+install(vm,hud[:hud.index("struct Menu")]+hud[hud.index("void Build"):])
+install(vm,Path("ums_scenario/galaxy/ObservedWidget.galaxy").read_text(encoding="utf-8-sig"))
+install(vm,code[code.index("void UMSX_Scalar"):code.index("void UMSL47_ForgetControl")])
+install(vm,code[code.index("void UMS_AutoSave"):code.index("void UMS_AutoRestore")])
+install(vm,code[code.index("void UMS_AutoPrepareFields"):code.index("void UMS_BindScenario")])
+for cycle in range(100):
+    vm.eval("""
+    UMS_AutoSave(); Build(); UMS_AutoPrepareFields(); UMS_AutoPrepareFields();
+    if(engine.size || pictures.size)throw Error("future UI leaked");
+    Build(); UMS_AutoSave();
+    Drop(1); UMSL47_DialogControlDestroy(gv_ui.lv_text[3]);
+    UMS_AutoPrepareFields(); UMS_AutoPrepareFields();
+    if(engine.size!==2 || pictures.size!==2)throw Error("duplicate or lost UI");
+    for(let i of [1,3]){
+        if(pictures.get(gv_ui.lv_text[i])!==gv_ui.lv_win[i])throw Error("wrong parent");
+        Drop(i);
+    }
+    if(errors.length)throw Error(JSON.stringify(errors));
+    seq=0;
+    """)
+print("PASS sparse windows x100, future retirement, parent and child loss, reused IDs")

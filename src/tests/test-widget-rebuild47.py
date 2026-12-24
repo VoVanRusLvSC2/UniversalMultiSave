@@ -45,15 +45,9 @@ assert not prepare(source.replace("c_anchorCenter","c_anchorUnknown")).widget_re
 # Exercise emitted loops with two independent visible slots and two absent ones.
 import quickjs
 import re
-def install_links(vm):
-    # This fixture extracts the generated save / prepare bodies in isolation.
-    # Include their actual link-pass dependencies too.
-    src=code[code.index("int umsl47DialogEpoch;"):code.index("bool UMSL47_DialogSurface")]
-    src=re.sub(r"^void (\w+)\(([^)]*)\)",lambda m:
-               "function "+m[1]+"("+re.sub(r"\b(?:int|bool|string) ","",m[2])+")",src,flags=re.M)
-    vm.eval(re.sub(r"^(\s*)(?:string|int|bool) ",r"\1let ",src,flags=re.M)+"\numsl47DialogEpoch=0;")
+from widget_vm48 import widget_vm, install_links, install as install_script
 vm=quickjs.Context()
-install_links(vm)
+install_links(vm,code)
 start=code.rindex("void ",0,code.index("DialogCreate(65"))
 from ums_scenario.parser.lexer import pairs, tokens
 tail=code[code.index("{",start):]
@@ -126,59 +120,9 @@ files={"hud":source}
 scan_scripts(root,"",files)
 hud=files["hud"]
 assert not index(hud)["errors"]
+vm=widget_vm(code)
 def install(text):
-    text=re.sub(r"^(?:bool|void|int) (\w+)\(([^)]*)\)",lambda m:
-                "function "+m[1]+"("+re.sub(r"\b(?:int|bool|string) ","",m[2])+")",text,flags=re.M)
-    vm.eval(re.sub(r"^(\s+)(?:string|int|bool) ",r"\1let ",text,flags=re.M))
-
-vm=quickjs.Context()
-install_links(vm)
-vm.eval("""
-let gv_hud={lv_box:[0,0,0,0],lv_picture:[0,0,0,0]}, errors=[],grants=0;
-let engine=new Set(),pictures=new Map(),seq=0,lastBox,lastPicture;
-let table=new Map(),bank=new Map(),releases=0;
-const Color=()=>1,StringToText=String,IntToString=String;
-const c_anchorCenter=4,c_anchorTopLeft=0,c_triggerImageTypeNormal=1,c_triggerBlendModeNormal=0;
-function DataTableValueExists(_,k){return table.has(k)}
-function DataTableValueRemove(_,k){table.delete(k)}
-function DataTableGetInt(_,k){return table.get(k)||0}
-function DataTableGetBool(_,k){return !!table.get(k)}
-function DataTableSetInt(_,k,v){table.set(k,v)}
-function DataTableSetBool(_,k,v){table.set(k,v)}
-function DataTableSetString(_,k,v){errors.push([k,v])}
-function DialogCreate(){lastBox=++seq;engine.add(lastBox);return lastBox}
-function DialogLastCreated(){return lastBox}
-function DialogControlLastCreated(){return lastPicture}
-function DialogControlGetDialog(id){if(!pictures.has(id))throw Error("stale getter");return pictures.get(id)}
-function libNtve_gf_CreateDialogItemImage(parent){
- if(!engine.has(parent))throw Error("missing parent");
- lastPicture=++seq;pictures.set(lastPicture,parent);return lastPicture
-}
-function DialogDestroy(id){
- if(!engine.delete(id))throw Error("double dialog release");
- for(let [c,d] of pictures)if(d===id)pictures.delete(c)
-}
-function DialogControlDestroy(id){if(!pictures.delete(id))throw Error("double control release");releases++}
-const reverse=new Map();
-function UMSX_Key(k,old,id){if(id)reverse.set(k,id);else reverse.delete(k)}
-let samples=0;
-function UMSX_StockPosition47(id){
- if(!pictures.has(id)||!engine.has(pictures.get(id)))throw Error("stale placement");
- if(![...reverse.values()].includes(id))throw Error("unbound placement");
- samples++;
-}
-function GrantReward(){grants++}
-function UMSL47_ForgetControl(){}
-function UMS_SaveInt(k,v){bank.set(k,v)}
-function UMS_SaveBool(k,v){bank.set(k,v)}
-function UMS_SaveString(k,v){bank.set(k,v)}
-function UMS_LoadInt(k){return bank.get(k)||0}
-function UMS_LoadBool(k){return !!bank.get(k)}
-function UMSL_Widget(k,id,parent,control,save){
- if(!engine.has(parent)||(control&&pictures.get(id)!==parent))throw Error("stale payload");
- if(save)UMS_SaveBool(k+"UILive",true)
-}
-""")
+    install_script(vm,text)
 install(hud[:hud.index("struct Hud")]+hud[hud.index("void Attach"):])
 install(Path("ums_scenario/galaxy/ObservedWidget.galaxy").read_text(encoding="utf-8-sig"))
 install(code[code.index("void UMS_AutoSave"):code.index("void UMS_AutoRestore")])

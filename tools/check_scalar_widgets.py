@@ -36,6 +36,7 @@ def verify_scalar_widgets(stream, ends, fields):
     if not prepare:
         raise ValueError("Missing prepare pass")
     calls = Counter()
+    sites = {}
     active = None
     for i in range(*prepare):
         name = names[i]
@@ -45,6 +46,9 @@ def verify_scalar_widgets(stream, ends, fields):
             if active!=factories[name] or names[i+1:i+4]!=["(",")",";"]:
                 raise ValueError(f"Scalar invocation under wrong bank key {name}")
             calls[name]+=1
+            sites[factories[name]] = i
+    owners = {}
+    origins = {}
     for name,key in factories.items():
         if calls[name]!=1 or name not in definitions:
             raise ValueError(f"Missing scalar callback {name}")
@@ -59,6 +63,12 @@ def verify_scalar_widgets(stream, ends, fields):
                 bound+=1
                 if not checked:
                     raise ValueError(f"Claim before creation {path}")
+            if not child and names[i]=="UMSL47_Claim" and names[i+4]=="true":
+                ref=names[i+2].strip('"')
+                if ref in fields:
+                    if ref in owners:
+                        raise ValueError(f"Duplicate parent claim for {ref}")
+                    owners[ref]=key
             if names[i+1]!="(":
                 continue
             fn = names[i].removeprefix("UMSX_")
@@ -72,8 +82,27 @@ def verify_scalar_widgets(stream, ends, fields):
                 raise ValueError(f"Missing constructor failure path {path}")
             if child == (fn!="DialogCreate"):
                 checked+=1
+                if child:
+                    origins[key] = i+2
         if bound!=1 or checked!=1:
             raise ValueError(f"Incomplete creation and binding {path}")
+
+
+    # Compare independently emitted paths. A valid key alone cannot tell
+    # whether the constructor uses the window that originally claimed it.
+    for key, start in origins.items():
+        parent = owners.get(key)
+        path = fields[key][1]
+        if parent is None or sites[parent] >= sites[key]:
+            raise ValueError(f"Missing or late parent for {path}")
+        target = [x.text for x in tokens(fields[parent][1])]
+        if names[start:start+len(target)+1] != target+[","]:
+            raise ValueError(f"Wrong constructor parent for {path}")
+        guard = ["if","(","UMSL47_Owns","(",f'"{parent}"',",","false",",",*target,")",
+                 "&&","UMSL47_DialogLive","(",*target,")",")","{"]
+        pos=sites[key]
+        if names[pos-len(guard):pos] != guard:
+            raise ValueError(f"Wrong parent generation guard for {path}")
 
 
 def verify_source_claims(sources, fields):
