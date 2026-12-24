@@ -4,6 +4,7 @@ if (UMS_LoadBool(k+"Live")) {
         DataTableSetString(true,"UMS.VerifyError","Worker image recreation failed "+k);
         return;
     }
+    UMSX_Key(k,0,@child);
     UMSX_Control(k,@child,false);
 } else if (@child>0) {
     UMSL47_ForgetControl(@child);

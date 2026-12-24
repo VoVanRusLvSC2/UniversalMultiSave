@@ -139,3 +139,9 @@ The initial pass compared registration sites on all 12 original scripts against 
 The literal image worker used to accept any positive control ID on its surviving dialog route. Both capture and prepare now check the parent and image type before touching properties or destroying the object. Prepare verifies the factory result before replay. A missing parent, failed creation or mismatched owner produces an explicit error. The route retains its original direct property transfer without enrolling a transient image in the global widget registry.
 
 QuickJS executed the emitted Galaxy snippets against mock getters, including a different parent, a different type, absent parent, failed factory, wrong factory owner, repeated retirement and repeated preparation. The Recovery image constructor tests passed. This check cannot distinguish two images on the same dialog with an identical recycled handle.
+
+## R389 — worker image identity on same-dialog reuse
+
+Worker constructor and assignment pairs now come from adjacent statements in a Recovery block. The emitter binds the typed field key on creation, detaches it on worker retirement and rebinds after successful reconstruction. Tracked constructors already invalidate all previous aliases before returning a recycled number. Capture and preparation check the forward binding before any control getter. No engine IDs are added to the bank.
+
+QuickJS executed the production UMSX_Key and ForgetControl routines with mock data tables. Two aliases were retired before another image took the same ID under the same dialog. The old field could neither save, overwrite nor destroy it. Multiline creation with an astral comment, a conditional call, an intervening wait and dynamic arguments were checked. Existing literal image binding and initial layout regressions passed. The identity guarantee depends on constructor interception. Uninstrumented engine allocation remains outside this proof.

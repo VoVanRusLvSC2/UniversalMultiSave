@@ -1194,3 +1194,32 @@ function umsUnitCells(actions, fields) {
     parts.push(text.slice(offset,prefix.length+actions.length));
     return JSON.stringify([parts.join(""),[...used]]);
 }
+
+// Worker images must bind the immediately preceding creation in the same
+// statement list. Never insert an ownership stamp across a conditional arm.
+function umsWorkerImages(text) {
+    const file=umsAnalysisFile("worker-images.galaxy",text);
+    if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return "null";
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const spell=n=>text.slice(n.pos,n.end).trim();
+    const call=n=>tag(n)==="CallExpression" && tag(n.expression)==="Identifier" ? spell(n.expression) : "";
+    const sites=[], stack=[file];
+    while (stack.length) {
+        const node=stack.pop();
+        sdk_utils.forEachChild(node,c=>{stack.push(c);});
+        if (tag(node)!=="Block") continue;
+        const list=node.statements;
+        for (let i=1;i<list.length;i++) {
+            const prev=list[i-1], stmt=list[i];
+            if (tag(prev)!=="ExpressionStatement" || tag(stmt)!=="ExpressionStatement") continue;
+            const ctor=prev.expression, assign=stmt.expression;
+            if (!["UMSX_libNtve_gf_CreateDialogItemImage","libNtve_gf_CreateDialogItemImage"].includes(call(ctor))
+                || ctor.arguments.length!==12 || tag(assign)!=="BinaryExpression"
+                || tag(assign.operatorToken)!=="EqualsToken" || tag(assign.left)!=="Identifier"
+                || !["DialogControlLastCreated","UMSL47_DialogControlLastCreated"].includes(call(assign.right))
+                || assign.right.arguments.length!==0) continue;
+            sites.push([ctor.expression.pos,ctor.end,stmt.end,spell(assign.left),ctor.arguments.map(spell)]);
+        }
+    }
+    return JSON.stringify(sites);
+}
