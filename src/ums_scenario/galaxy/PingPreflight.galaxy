@@ -4,13 +4,29 @@ bool UMSR_MarkerRecord(string k) {
     string target;
     string attached;
     string visible;
+    string session;
+    string dead;
+    unit host;
+    int index;
     if (live=="0") { return true; }
     if (live!="1") { return false; }
     attached=libA55E0401_gf_GuiGet("B"+k+"Attached");
     target=libA55E0401_gf_GuiGet("R"+k);
     visible=libA55E0401_gf_GuiGet("B"+k);
     if ((attached!="0" && attached!="1") || (visible!="0" && visible!="1")) { return false; }
-    if (target=="" || target=="-1" || (attached=="1")!=(target!="0")) { return false; }
+    if (target=="" || (attached=="1")!=(target!="0")) { return false; }
+    if (StringLength(target)>2 && StringSub(target,1,2)=="D ") {
+        session=libA55E0401_gf_GuiSessionKey("check"+libA55E0401_gv_ums_sec+libA55E0401_gf_GuiGet("rev"));
+        if (!DataTableValueExists(true,session) || DataTableGetInt(true,session)!=libA55E0401_gf_GuiInt("Check")) { return false; }
+        dead=libA55E0401_gf_GuiSessionKey("dead"+StringWord(target,2));
+        if (!DataTableValueExists(true,dead)) { return false; }
+        host=DataTableGetUnit(true,dead);
+        if (host==null || !UnitIsValid(host) || UnitIsAlive(host) ||
+            target!="D "+IntToString(UnitGetTag(host))+" "+libA55E0401_gf_GuiSpawnSite(host)) { return false; }
+    } else {
+        index=StringToInt(target);
+        if (index<0 || index>libA55E0401_gf_GuiInt("count") || IntToString(index)!=target) { return false; }
+    }
     if (libA55E0401_gf_GuiGet("P"+k)=="" || libA55E0401_gf_GuiGet("I"+k)=="" ||
         libA55E0401_gf_GuiGet("C"+k)=="" || libA55E0401_gf_GuiGet("F"+k+"D")=="" ||
         libA55E0401_gf_GuiGet("F"+k+"S")=="" || libA55E0401_gf_GuiGet("F"+k+"R")=="") { return false; }

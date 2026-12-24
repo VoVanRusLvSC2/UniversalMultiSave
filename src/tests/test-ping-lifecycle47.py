@@ -175,10 +175,16 @@ test=quickjs.Context()
 test.eval("""
 let rows=new Map(),reason="",libA55E0401_gv_ums_src=1,libA55E0401_gv_ums_sec="selected";
 function libA55E0401_gf_GuiGet(k){return rows.get(k)??"";}
+const libA55E0401_gf_GuiInt=k=>Number(rows.get(k))|0;
+const StringLength=s=>s.length,StringSub=(s,a,b)=>s.slice(a-1,b),StringWord=(s,i)=>s.split(" ")[i-1];
+const StringToInt=s=>Number(s)|0,IntToString=String;
+const libA55E0401_gf_GuiSessionKey=k=>k,libA55E0401_gf_GuiSpawnSite=u=>u.site;
+const DataTableValueExists=(_,k)=>rows.has(k),DataTableGetUnit=(_,k)=>rows.get(k),DataTableGetInt=DataTableGetUnit;
+const UnitIsValid=u=>u.valid,UnitIsAlive=u=>u.live,UnitGetTag=u=>u.tag;
 function UMSX_BankKeyExists(b,section,k){return b===1 && section==="selected" && rows.has(k);}
 function DataTableSetString(_,k,msg){if(k!=="UMS.Block")throw Error("wrong channel");reason=msg;}
 """+projection.replace("bool UMSR_", "function UMSR_").replace("string k)", "k)").replace(
-    "bool testConds,bool runActions", "testConds,runActions").replace("    string ","    let "))
+    "bool testConds,bool runActions", "testConds,runActions").replace("    string ","    let ").replace("    unit ","    let ").replace("    int ","    let "))
 key="Marker"+hashlib.sha256(b"gv_marker").hexdigest()[:16]
 other="Marker"+hashlib.sha256(b"gv_ping[1]").hexdigest()[:16]
 test.set("key",key)
@@ -199,11 +205,21 @@ for(const [k,v] of [...rows]){
  if(valid()||!reason.includes(k.includes(other)?other:key))throw Error("missing "+k);
  rows.set(k,v);
 }
-rows.set("R"+key,"4");
+rows.set("count","4");rows.set("R"+key,"4");
 if(valid())throw Error("detached but has unit");
 rows.set("B"+key+"Attached","1");
 if(!valid())throw Error("valid target");
-rows.set("R"+key,"-1");
+for(const bad of ["-1","5","01","abc","4x","D 23 home"]){
+ rows.set("R"+key,bad);
+ if(valid())throw Error("bad target "+bad);
+}
+rows.set("rev","3");rows.set("Check",42);rows.set("checkselected3",42);
+rows.set("dead23",{valid:true,live:false,site:"home",tag:23});
+if(!valid())throw Error("same-session dead target");
+rows.set("checkselected3",43);
+if(valid())throw Error("old session");
+rows.set("checkselected3",42);
+rows.get("dead23").live=true;
 !valid()
 """)
 print("PASS marker preflight rejects each missing key, invalid host, preserves empty tooltip and explicit absence")
