@@ -1396,7 +1396,18 @@ void UMSX_Properties(string key,string m,int id,int p,playergroup pg,bool save) 
         else { UMSX_DialogControlSetPropertyAsFixed(id,c_triggerControlPropertyMaxValue,pg,UMS_LoadReal(k+"4")); }
     }
     if ((bits&8)!=0) {
-        if (save) { UMS_SaveReal(k+"8",DataTableGetFixed(true,m+"8")); }
+        // A user dragging a slider bypasses the setter. Read only a standard
+        // slider whose value property has already been materialized.
+        if (DialogControlGetType(id)==c_triggerControlTypeSlider && UMSX_StandardControl(id)) {
+            if (save) { UMS_SaveReal(k+"8",DialogControlGetPropertyAsFixed(id,c_triggerControlPropertyValue,p)); }
+            else {
+                UMSX_DialogControlSetPropertyAsFixed(id,c_triggerControlPropertyValue,pg,UMS_LoadReal(k+"8"));
+                if (DialogControlGetPropertyAsFixed(id,c_triggerControlPropertyValue,p)!=UMS_LoadReal(k+"8")) {
+                    DataTableSetString(true,"UMS.VerifyError","Slider mismatch "+key+" P"+IntToString(p));
+                }
+            }
+        }
+        else if (save) { UMS_SaveReal(k+"8",DataTableGetFixed(true,m+"8")); }
         else { UMSX_DialogControlSetPropertyAsFixed(id,c_triggerControlPropertyValue,pg,UMS_LoadReal(k+"8")); }
     }
     if ((bits&16)!=0) {

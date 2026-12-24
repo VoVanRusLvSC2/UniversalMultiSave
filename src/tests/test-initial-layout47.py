@@ -147,3 +147,46 @@ route_xml(xml)
 ref=xml.find("Element/FunctionDef")
 assert ref.get("Library")=="A55E0401" and ref.get("Id")==adapter_id(name)
 print("PASS checkbox script and XML constructor routing with single argument evaluation")
+
+vm=quickjs.Context()
+vm.eval("""
+let table={},bank={},live={},reads=0,standard=true,kind=1,failed=false,error="";
+const c_triggerControlTypeSlider=1,c_triggerControlPropertyValue=8;
+const IntToString=String;
+function DialogControlGetType(id){return kind}
+function UMSX_StandardControl(id){return standard}
+function DataTableValueExists(_,k){return k in table}
+function DataTableGetInt(_,k){return table[k]}
+function DataTableGetFixed(_,k){return table[k]}
+function DataTableSetString(_,k,v){error=v}
+function UMS_SaveReal(k,v){bank[k]=v}
+function UMS_SaveInt(k,v){bank[k]=v}
+function UMS_LoadInt(k){return bank[k]||0}
+function UMS_LoadReal(k){return bank[k]}
+function DialogControlGetPropertyAsFixed(id,prop,p){
+    if (!standard || prop!==8 || kind!==1) throw Error("unsafe getter");
+    reads++;
+    return live[id+"."+p];
+}
+function UMSX_DialogControlSetPropertyAsFixed(id,prop,pg,value){
+    if(!failed) live[id+"."+pg[0]]=value;
+}
+"""+function("UMSX_Properties"))
+assert vm.eval("""
+table.aProp=8;table.aProp8=42;live["1.1"]=0;
+table.bProp=8;table.bProp8=9;live["1.2"]=2.25;
+UMSX_Properties("left","a",1,1,[1],true);
+UMSX_Properties("right","b",1,2,[2],true);
+for(let i=0;i<100;i++){
+ live["5.2"]=99;live["5.1"]=99;
+ UMSX_Properties("left","c",5,2,[2],false);
+ UMSX_Properties("right","d",5,1,[1],false);
+ if(error || live["5.2"]!==0 || live["5.1"]!==2.25) throw Error("incorrect slider");
+}
+failed=true;live["5.1"]=7;UMSX_Properties("right","d",5,1,[1],false);
+UMSX_Properties("absent","empty",1,1,[1],true);
+standard=false;UMSX_Properties("xml","a",1,1,[1],true);
+standard=true;kind=2;UMSX_Properties("other","b",1,2,[2],true);
+reads===203 && error==="Slider mismatch right P1" && bank.xmlProp8===42 && bank.otherProp8===9
+""")
+print("PASS slider live value, zero, seat remap and readback x100, XML and missing properties excluded")
