@@ -94,12 +94,13 @@ def expand_fixed_controls(rows, observed, compiled):
     return result,fallback
 
 
-def startup_buttons(candidates, persistent, fixed, children, private, includes):
+def startup_controls(candidates, persistent, fixed, children, private, includes):
     """Intersect the private control proof with the final startup binding inventory."""
     from collections import Counter
     counts = Counter(record[0] for record in persistent.values())
     startup = {callback for trigger, callback in fixed.items()
                if counts[callback] == 1 and persistent[trigger][1] == ["TriggerAddEventMapInit"]
                and trigger not in includes and callback not in includes}
-    return {key for key, (callback, trigger) in candidates.items() if callback in startup and fixed.get(trigger)==callback
+    return {key:(kind,writes) for key, (callback, trigger, kind, writes) in candidates.items()
+            if callback in startup and fixed.get(trigger)==callback
             and key in children and children[key][0] in private}

@@ -2095,6 +2095,34 @@ void UMSX_InitialLayout(int id,int w,int h,int anchor,int dx,int dy,bool colored
         p+=1;
     }
 }
+// Raw caption controls have no NativeLib caption argument. Remember their
+// initial blank text without reading an uninitialized text property.
+int UMSX_DialogControlCreate(int panel,int kind) {
+    int id=DialogControlCreate(panel,kind);
+    if (id>0) {
+        DataTableValueRemove(true,"UMS.xml."+IntToString(id));
+        if (kind==c_triggerControlTypeButton || kind==c_triggerControlTypeLabel) {
+            UMSX_RememberText(id,c_triggerControlPropertyText,PlayerGroupAll(),StringToText(""));
+        }
+    }
+    return id;
+}
+int UMSX_DialogControlCreateInPanel(int panel,int kind) {
+    int id=DialogControlCreateInPanel(panel,kind);
+    if (id>0) {
+        DataTableValueRemove(true,"UMS.xml."+IntToString(id));
+        if (kind==c_triggerControlTypeButton || kind==c_triggerControlTypeLabel) {
+            UMSX_RememberText(id,c_triggerControlPropertyText,PlayerGroupAll(),StringToText(""));
+        }
+    }
+    return id;
+}
+// Nested template children inherit their XML properties just like top-level hooks.
+int UMSX_DialogControlCreateInPanelFromTemplate(int panel,int kind,string path) {
+    int id=DialogControlCreateInPanelFromTemplate(panel,kind,path);
+    if (id>0) { DataTableSetString(true,"UMS.xml."+IntToString(id),path); }
+    return id;
+}
 // NativeLib initializes these values internally, including intentionally empty captions.
 int UMSX_libNtve_gf_CreateDialogItemLabel(int panel,int w,int h,int anchor,int dx,int dy,text caption,color tint,bool writeout,fixed duration) {
     int id=libNtve_gf_CreateDialogItemLabel(panel,w,h,anchor,dx,dy,caption,tint,writeout,duration);
@@ -2369,6 +2397,7 @@ void UMSX_libNtve_gf_SetDialogItemAllowedMouseButtons(int id,int value,playergro
 void UMSX_libNtve_gf_SetDialogItemFillColor(int id,color value,playergroup pg) {
     UMSX_DialogControlSetPropertyAsColor(id,c_triggerControlPropertyFillColor,pg,value);
 }
+bool UMSX_BankKeyExists(bank source,string section,string k);
 void UMSX_Properties(string key,string m,int id,int p,playergroup pg,bool save) {
     int bits;
     string k=key+"Prop";
@@ -2378,7 +2407,15 @@ void UMSX_Properties(string key,string m,int id,int p,playergroup pg,bool save) 
         bits=DataTableGetInt(true,m);
         UMS_SaveInt(k,bits);
     }
-    else { bits=UMS_LoadInt(k); }
+    else {
+        bits=UMS_LoadInt(k);
+        // A saved caption can intentionally be empty. A declared property
+        // without its text payload is a damaged snapshot.
+        if ((bits&16)!=0 && !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"NameT"+k+"16")) {
+            DataTableSetString(true,"UMS.VerifyError","Missing caption "+key+" P"+IntToString(p));
+            return;
+        }
+    }
     if (bits==0) { return; }
     if ((bits&1)!=0) {
         if (save) { UMS_SaveString(k+"1",DataTableGetString(true,m+"1")); }

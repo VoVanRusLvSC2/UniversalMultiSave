@@ -35,7 +35,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null) {
         "PlayerGroupAll","PlayerGroupActive","PlayerGroupSingle","PlayerGroupCount","DialogGetWidth","DialogGetHeight"]);
     const recipes=new Map(), seen=new Set(), ambiguous=new Set(), registered=new Map();
     const children=new Map(), writes=new Map(), closures=new Map(), bindings=new Set();
-    const refs=new Map(), buttons=new Map(), implicit=new Set(), references=new Map();
+    const refs=new Map(), standardChildren=new Map(), implicit=new Set(), references=new Map();
     const ownerNames=new Set(file.statements.filter(n=>tag(n)==="VariableDeclaration" &&
         text(n.type)==="trigger").map(n=>text(n.name)));
     const relevant=new Set([...ownerNames,...shadow]);
@@ -501,10 +501,12 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null) {
                             bindings.add(bind);
                             bindings.add(ctor);
                             members.push(id);
-                            if (call(ctor)==="libNtve_gf_CreateDialogItemButton" &&
-                                ctor.arguments.length===9 && ctor.arguments.slice(1).every(stable) &&
+                            const button=call(ctor)==="libNtve_gf_CreateDialogItemButton" && ctor.arguments.length===9;
+                            const label=call(ctor)==="libNtve_gf_CreateDialogItemLabel" &&
+                                ctor.arguments.length===10 && text(ctor.arguments[8])==="false";
+                            if ((button || label) && ctor.arguments.slice(1).every(stable) &&
                                 directSetup && !suspends && position.get(block[childAt])-position.get(block[i])===childAt-i)
-                                buttons.set(id,[text(fn.name),key]);
+                                standardChildren.set(id,[text(fn.name),key,label ? "label" : "button"]);
                             closed=previouslyClosed && scalar.has(id);
                         }
                         const args=[key,...argsAfterParent].join(", ");
@@ -613,22 +615,25 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null) {
     const safeImplicit=[...implicit].every(n=>bindings.has(n.parent) ||
         (n.parent.arguments?.[0]===n && !shadow.has(call(n.parent)) &&
          (call(n)==="DialogControlLastCreated" ? flags.has(call(n.parent)) : windows.has(call(n.parent)))));
-    const flagButtons={};
-    if (safeImplicit) for (const [id,[callback,key]] of buttons) {
+    const flagControls={};
+    if (safeImplicit) for (const [id,[callback,key,kind]] of standardChildren) {
         if (!closures.get(key)?.includes(id)) continue;
-        if (!refs.get(id).every(n=>!call(n.parent) || flags.has(call(n.parent)))) continue;
+        const setters=refs.get(id).map(n=>n.parent).filter(p=>call(p) && !flags.has(call(p)));
+        if (setters.some(p=>kind!=="label" || call(p)!=="libNtve_gf_SetDialogItemText" ||
+            p.arguments.length!==3 || call(p.arguments[2])!=="PlayerGroupAll" ||
+            p.arguments[2].arguments.length!==0 || shadow.has("PlayerGroupAll"))) continue;
         if (!references.get(callback)?.every(n=>tag(n.parent)==="FunctionDeclaration")) continue;
-        if (activations.get(callback)===1 && owners.get(callback)) flagButtons[id]=[callback,owners.get(callback)];
+        if (activations.get(callback)===1 && owners.get(callback)) flagControls[id]=[callback,owners.get(callback),kind,setters.length];
     }
     const flagPanels={};
     const safePanel=[...implicit].every(n=>call(n)!=="DialogLastCreated" ||
         bindings.has(n.parent) || panelFlags.has(call(n.parent)));
     if (safePanel) for (const [key,callback] of panels) {
-        if (!closures.get(key)?.every(id=>flagButtons[id]?.[0]===callback)) continue;
+        if (!closures.get(key)?.every(id=>flagControls[id]?.[0]===callback)) continue;
         if (!refs.get(key).every(n=>!call(n.parent) || bindings.has(n.parent) || panelFlags.has(call(n.parent)))) continue;
         flagPanels[key]=closures.get(key);
     }
-    return JSON.stringify({flagPanels,flagButtons,dialogs,children:Object.fromEntries(children),privateDialogs:Object.fromEntries(closures),registered:Object.fromEntries(registered)});
+    return JSON.stringify({flagPanels,flagControls,dialogs,children:Object.fromEntries(children),privateDialogs:Object.fromEntries(closures),registered:Object.fromEntries(registered)});
 }
 
 // Only native constructors with immutable arguments may run again in the

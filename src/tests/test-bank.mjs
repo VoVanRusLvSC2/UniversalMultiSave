@@ -170,7 +170,7 @@ const scratch={...api,StringToText:x=>x,uxRecoveryCount:0,ums_src:Object.freeze(
  DataTableValueRemove:(_,k)=>delete ram[k], IntToString:String};
 
 for(const n of ['ums_get','ums_put','UMSX_Reserve','UMSX_BankKeyExists','UMSX_BankKeyCount','UMSX_BankValueSetFromText','UMSX_BankValueGetAsText','UMSX_FreeRecovery']){
- const s=(n.startsWith('ums_')?core:tracked).match(new RegExp('^\\w+ '+n+'\\([^]*?^}', 'm'))[0];
+ const s=(n.startsWith('ums_')?core:tracked).match(new RegExp('^\\w+ '+n+'\\([^)]*\\)\\s*\\{[^]*?^}', 'm'))[0];
  vm.runInNewContext(s.replace(/^\w+ (\w+)\(([^)]*)\)/,(_,n,a)=>'function '+n+'('+a.replace(/\w+ (\w+)/g,'$1')+')').replace(/^    (int|bool|string|bank) /gm,'    let '),scratch);
 }
 for(let turn=0;turn<20;turn++){
@@ -253,7 +253,7 @@ for(const [ctx,root,section] of [[api,listBank,"labels"],[scratch,scratch.ums_sr
   BankValueSetFromText:writePage,BankValueGetAsText:(b,s,k)=>b[s][k]
  });
  for(const fn of ["UMSX_BankKeyExists","UMSX_BankValueSetFromText","UMSX_BankValueGetAsText","UMSX_TotalKeyCount","UMSX_ListValid"]){
-  const body=tracked.match(new RegExp("^\\w+ "+fn+"\\([^]*?^}","m"))[0];
+  const body=tracked.match(new RegExp("^\\w+ "+fn+"\\([^)]*\\)\\s*\\{[^]*?^}","m"))[0];
   vm.runInNewContext(body.replace(/^\w+ (\w+)\(([^)]*)\)/,(_,n,a)=>'function '+n+'('+a.replace(/\w+ (\w+)/g,'$1')+')').replace(/^    (int|bool|string|bank) /gm,'    let '),ctx);
  }
  if(ctx===api)ctx.UMSX_BeginParts(root,section);

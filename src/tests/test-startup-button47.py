@@ -84,3 +84,37 @@ for field,kind in [("gv_shop","Control"),("gv_panel","Dialog")]:
             continue
         raise AssertionError(field)
 print("PASS packed startup UI rejects missing registration, swapped keys and skipped parent recreation")
+
+
+label_source = source.replace("libNtve_gf_CreateDialogItemButton","libNtve_gf_CreateDialogItemLabel").replace(
+    'StringToText(""),StringExternal("Buy"),"Buy.dds"', 'StringExternal("Buy"),Color(100,50,0),false,0.0')
+label_source += 'void Price(){libNtve_gf_SetDialogItemText(gv_shop,PriceText(),PlayerGroupAll());}'
+label_claim = "Private startup label under gv_panel"
+label_code, label_report=compile_shop(label_source)
+assert label_claim in label_report and panel in label_report and "1 text writes" in label_report,label_report
+assert "PriceText" not in label_code
+for bad in [
+    label_source.replace("false,0.0","true,1.0"),
+    label_source.replace("PriceText(),PlayerGroupAll()", "PriceText(),PlayerGroupSingle(2)"),
+    label_source.replace('StringExternal("Buy")',"Dynamic()"),
+    label_source+"void Edit(){libNtve_gf_SetDialogItemStyle(gv_shop,Style(),PlayerGroupAll());}"
+]:
+    assert label_claim not in compile_shop(bad)[1]
+
+
+def verify_label(script):
+    stream=list(tokens(script))
+    verify_startup_ui(stream,pairs(stream),label_report.splitlines())
+
+
+packed=label_code.replace("libNtve_gf_CreateDialogItemLabel(", "UMSX_libNtve_gf_CreateDialogItemLabel(")
+packed+='void Price(){UMSX_libNtve_gf_SetDialogItemText(gv_shop,PriceText(),PlayerGroupAll());}'
+verify_label(packed)
+for bad in [packed.replace("UMSX_libNtve","libNtve"),packed.replace("UMSX_libNtve_gf_SetDialogItemText","Skip"),
+            packed.replace("UMSX_libNtve_gf_CreateDialogItemLabel","Skip")]:
+    try:
+        verify_label(bad)
+    except ValueError:
+        continue
+    raise AssertionError("unobserved caption")
+print("PASS startup label keeps changing localized captions, excludes timed text and requires packed observers")

@@ -325,12 +325,15 @@ def verify_marker_state(stream, ends, rows):
 def verify_startup_ui(stream, ends, rows):
     """Match the actual registered IDs and restore factories to the claimed fields."""
     claims = {}
+    labels = {}
     for row in rows:
         parts = row.split("\t",3)
         if len(parts)!=4 or parts[0]!="Supported":
             continue
         _,kind,field,reason=parts
-        if (kind=="Control" and reason.startswith("Private startup button under ")) or (
+        if kind=="Control" and reason.startswith("Private startup label under "):
+            labels[field]=int(reason.split("active seats, ")[1].split()[0])
+        if field in labels or (kind=="Control" and reason.startswith("Private startup button under ")) or (
                 kind=="Dialog" and reason.startswith("Private startup window with ")):
             claims[field]=(kind,binding_key(field,kind))
     if not claims:
@@ -343,6 +346,25 @@ def verify_startup_ui(stream, ends, rows):
         if kind=="Dialog":
             factories.add("UMSX_UI"+key)
     verify_dialogs(stream,ends,factories)
+    if labels:
+        writes=Counter()
+        constructors={"UMSX_Child"+claims[field][1]:field for field in labels}
+        for j,t in enumerate(stream[:-4]):
+            if t.text in constructors and j and stream[j-1].text=="void" and stream[j+3].text=="{":
+                body=stream[j+4:ends[j+3]]
+                if sum(x.text=="UMSX_libNtve_gf_CreateDialogItemLabel" for x in body)!=1:
+                    raise ValueError("Missing wrapped label constructor "+constructors[t.text])
+            if t.text not in ("libNtve_gf_SetDialogItemText","UMSX_libNtve_gf_SetDialogItemText") or stream[j+1].text!="(":
+                continue
+            field=stream[j+2].text
+            if field not in labels or stream[j+3].text!=",":
+                continue
+            if not t.text.startswith("UMSX_"):
+                raise ValueError("Untracked startup caption "+field)
+            writes[field]+=1
+        for field,count in labels.items():
+            if writes[field]<count:
+                raise ValueError("Incomplete caption writes "+field)
     seen=Counter()
     for i,t in enumerate(stream[:-6]):
         if t.text!="UMS_AutoRefresh" or not i or stream[i-1].text!="void" or stream[i+3].text!="{":

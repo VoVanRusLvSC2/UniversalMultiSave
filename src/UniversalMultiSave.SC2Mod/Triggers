@@ -7932,6 +7932,9 @@
             <Item Type="FunctionDef" Id="38DBB70C" Library="A55E0401" />
             <Item Type="FunctionDef" Id="8040F331" Library="A55E0401" />
             <Item Type="FunctionDef" Id="51311EDC" Library="A55E0401" />
+            <Item Type="FunctionDef" Id="7F476C33" Library="A55E0401" />
+            <Item Type="FunctionDef" Id="E47DCE95" Library="A55E0401" />
+            <Item Type="FunctionDef" Id="E7FF884A" Library="A55E0401" />
             <Item Type="FunctionDef" Id="EE345429" Library="A55E0401" />
             <Item Type="FunctionDef" Id="9B1C7FDB" Library="A55E0401" />
             <Item Type="FunctionDef" Id="7A14ABB8" Library="A55E0401" />
@@ -17788,6 +17791,34 @@
                         p+=1;
                     }
                 }
+                // Raw caption controls have no NativeLib caption argument. Remember their
+                // initial blank text without reading an uninitialized text property.
+                int UMSX_DialogControlCreate(int panel,int kind) {
+                    int id=DialogControlCreate(panel,kind);
+                    if (id&gt;0) {
+                        DataTableValueRemove(true,"UMS.xml."+IntToString(id));
+                        if (kind==c_triggerControlTypeButton || kind==c_triggerControlTypeLabel) {
+                            UMSX_RememberText(id,c_triggerControlPropertyText,PlayerGroupAll(),StringToText(""));
+                        }
+                    }
+                    return id;
+                }
+                int UMSX_DialogControlCreateInPanel(int panel,int kind) {
+                    int id=DialogControlCreateInPanel(panel,kind);
+                    if (id&gt;0) {
+                        DataTableValueRemove(true,"UMS.xml."+IntToString(id));
+                        if (kind==c_triggerControlTypeButton || kind==c_triggerControlTypeLabel) {
+                            UMSX_RememberText(id,c_triggerControlPropertyText,PlayerGroupAll(),StringToText(""));
+                        }
+                    }
+                    return id;
+                }
+                // Nested template children inherit their XML properties just like top-level hooks.
+                int UMSX_DialogControlCreateInPanelFromTemplate(int panel,int kind,string path) {
+                    int id=DialogControlCreateInPanelFromTemplate(panel,kind,path);
+                    if (id&gt;0) { DataTableSetString(true,"UMS.xml."+IntToString(id),path); }
+                    return id;
+                }
                 // NativeLib initializes these values internally, including intentionally empty captions.
                 int UMSX_libNtve_gf_CreateDialogItemLabel(int panel,int w,int h,int anchor,int dx,int dy,text caption,color tint,bool writeout,fixed duration) {
                     int id=libNtve_gf_CreateDialogItemLabel(panel,w,h,anchor,dx,dy,caption,tint,writeout,duration);
@@ -18062,6 +18093,7 @@
                 void UMSX_libNtve_gf_SetDialogItemFillColor(int id,color value,playergroup pg) {
                     UMSX_DialogControlSetPropertyAsColor(id,c_triggerControlPropertyFillColor,pg,value);
                 }
+                bool UMSX_BankKeyExists(bank source,string section,string k);
                 void UMSX_Properties(string key,string m,int id,int p,playergroup pg,bool save) {
                     int bits;
                     string k=key+"Prop";
@@ -18071,7 +18103,15 @@
                         bits=DataTableGetInt(true,m);
                         UMS_SaveInt(k,bits);
                     }
-                    else { bits=UMS_LoadInt(k); }
+                    else {
+                        bits=UMS_LoadInt(k);
+                        // A saved caption can intentionally be empty. A declared property
+                        // without its text payload is a damaged snapshot.
+                        if ((bits&amp;16)!=0 &amp;&amp; !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"NameT"+k+"16")) {
+                            DataTableSetString(true,"UMS.VerifyError","Missing caption "+key+" P"+IntToString(p));
+                            return;
+                        }
+                    }
                     if (bits==0) { return; }
                     if ((bits&amp;1)!=0) {
                         if (save) { UMS_SaveString(k+"1",DataTableGetString(true,m+"1")); }
@@ -21354,6 +21394,43 @@
             <Parameter Type="ParamDef" Id="5D003184" Library="Ntve" />
             <Parameter Type="ParamDef" Id="DED4B0A6" Library="Ntve" />
             <Parameter Type="ParamDef" Id="4EAAEC3C" Library="Ntve" />
+        </Element>
+        <Element Type="FunctionDef" Id="7F476C33">
+            <Identifier>UMSX_DialogControlCreate</Identifier>
+            <Label Type="Label" Id="00000008" Library="Ntve" />
+            <FlagAction />
+            <FlagNative />
+            <FlagHidden />
+            <ReturnType>
+                <Type Value="control" />
+            </ReturnType>
+            <Parameter Type="ParamDef" Id="018A24CC" Library="Ntve" />
+            <Parameter Type="ParamDef" Id="84675940" Library="Ntve" />
+        </Element>
+        <Element Type="FunctionDef" Id="E47DCE95">
+            <Identifier>UMSX_DialogControlCreateInPanel</Identifier>
+            <Label Type="Label" Id="00000008" Library="Ntve" />
+            <FlagAction />
+            <FlagNative />
+            <FlagHidden />
+            <ReturnType>
+                <Type Value="control" />
+            </ReturnType>
+            <Parameter Type="ParamDef" Id="88BB5B3E" Library="Ntve" />
+            <Parameter Type="ParamDef" Id="C4A29CA8" Library="Ntve" />
+        </Element>
+        <Element Type="FunctionDef" Id="E7FF884A">
+            <Identifier>UMSX_DialogControlCreateInPanelFromTemplate</Identifier>
+            <Label Type="Label" Id="00000008" Library="Ntve" />
+            <FlagAction />
+            <FlagNative />
+            <FlagHidden />
+            <ReturnType>
+                <Type Value="control" />
+            </ReturnType>
+            <Parameter Type="ParamDef" Id="4E0FFAAF" Library="Ntve" />
+            <Parameter Type="ParamDef" Id="CB1229F2" Library="Ntve" />
+            <Parameter Type="ParamDef" Id="3CC77352" Library="Ntve" />
         </Element>
         <Element Type="FunctionDef" Id="EE345429">
             <Identifier>UMSX_DialogControlCreateFromTemplate</Identifier>

@@ -802,6 +802,50 @@ for (const id of [301,302]) {
 assert.equal(registry['UMS.ui.302.2T'],'hint');
 console.log('PASS initial empty label, button caption and tooltip survive later changes');
 
+load('Tracked','UMSX_DialogControlCreate','UMSX_DialogControlCreateInPanel','UMSX_DialogControlCreateInPanelFromTemplate');
+let rawCalls=0;
+Object.assign(api,{
+ DialogControlCreate:(panel,kind)=>{rawCalls++;return panel===0?-1:303},
+ DialogControlCreateInPanel:(panel,kind)=>{rawCalls++;return panel===0?0:304},
+ DialogControlCreateInPanelFromTemplate:(panel,kind,path)=>{rawCalls++;return panel===0?0:305}
+});
+for (const [ctor,id,kind] of [
+ [api.UMSX_DialogControlCreate,303,api.c_triggerControlTypeButton],
+ [api.UMSX_DialogControlCreateInPanel,304,api.c_triggerControlTypeLabel]
+]){
+ registry['UMS.xml.'+id]='OldTemplate';
+ assert.equal(ctor(1,kind),id);
+ assert(!('UMS.xml.'+id in registry));
+ for(const p of [1,2]){
+  const m='UMS.ui.'+id+'.'+p;
+  const slot='blank'+id+'p'+p;
+  assert.equal(registry[m+'Prop16'],'');
+  api.UMSX_Properties(slot,m,id,p,[p],true);
+  for(let i=0;i<100;i++){
+   api.UMSX_DialogControlSetPropertyAsText(id,1,[p],'Purchased '+i);
+   api.UMSX_Properties(slot,m,id,p,[p],false);
+   assert.equal(mirror[id+'caption1p'+p],'');
+  }
+ }
+ assert(ctor(0,kind)<=0);
+}
+assert.equal(api.UMSX_DialogControlCreateInPanelFromTemplate(2,api.c_triggerControlTypeLabel,'UI/Label'),305);
+assert.equal(registry['UMS.xml.305'],'UI/Label');
+assert(!api.UMSX_StandardControl(305));
+assert(!('UMS.ui.305.1Prop16' in registry));
+assert.equal(api.UMSX_DialogControlCreateInPanelFromTemplate(0,1,'bad'),0);
+assert(!('UMS.xml.0' in registry));
+assert.equal(rawCalls,6);
+console.log('PASS raw button and panel label empty caption x100 per seat, XML child exclusion, failed IDs and handle reuse');
+delete store.blank303p1Prop16;
+api.UMSX_DialogControlSetPropertyAsText(303,1,[1],'untouched');
+api.UMSX_Properties('blank303p1','UMS.ui.303.1',303,1,[1],false);
+assert.equal(registry['UMS.VerifyError'],'Missing caption blank303p1 P1');
+assert.equal(mirror['303caption1p1'],'untouched');
+delete registry['UMS.VerifyError'];
+console.log('PASS declared missing caption fails before replacement, distinct from a saved blank');
+
+
 api.ums_periodic[0]=false;
 api.ums_period[0]=10;
 paused=true;duration=10;remaining=0;
