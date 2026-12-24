@@ -17,7 +17,8 @@ def certify(producers, rows, persistent, fixed, includes, report, checks, lines)
             if kind=="Control" and len(dims)==1 and str(dims[0][1]).isdigit()}
     certified = []
     calls = []
-    for field, (callback, trigger, slots) in sorted(producers.items()):
+    menus = False
+    for field, (callback, trigger, slots, *parents) in sorted(producers.items()):
         path = field + "[i0]"
         if (not slots or len(slots)>32 or path not in size or size[path]>64
                 or set(includes).intersection((field, callback, trigger))
@@ -29,7 +30,7 @@ def certify(producers, rows, persistent, fixed, includes, report, checks, lines)
         if report.count(label)!=1 or any(int(i)>=size[path] for i in slots):
             continue
         key = binding_key(path, "Control")
-        first = next(iter(slots))
+        sibling=parents[0] if parents else f"{field}[{next(iter(slots))}]"
         # Bind every populated slot and reject stale IDs in unused cells.
         # All slots in the same family must be distinct, even for equal kinds.
         known=[]
@@ -41,13 +42,20 @@ def certify(producers, rows, persistent, fixed, includes, report, checks, lines)
             if seen:
                 calls.append(f'    if ({seen}) {{ DataTableSetString(true,"UMS.Block","Invalid startup slot {var}"); return false; }}')
             if str(i) in slots:
-                calls.append(f'    if (!UMSF47_StartupSlot("{key}_{i}",{var},{field}[{first}],{slots[str(i)]},save)) {{ return false; }}')
+                calls.append(f'    if (!UMSF47_StartupSlot("{key}_{i}",{var},{sibling},{slots[str(i)]},save)) {{ return false; }}')
+                if parents and slots[str(i)] in ("c_triggerControlTypePulldown","c_triggerControlTypeListBox"):
+                    menus=True
+                    calls.append(f'    if (!UMSF48_Choice("{key}_{i}",{var},save)) {{ return false; }}')
+                    report.append(f"ChoiceRows\t{path}\t{i}\t{key}_{i}\t{sibling}")
                 known.append(var)
         report[report.index(label)]=(f"Supported\tControl\t{path}\tSingle startup dialog, {len(slots)} immutable slots. "
                                      "Type, common parent and seat flags checked.")
         report.append(f"StartupSlots\t{path}\t{callback}\t{len(slots)}")
-        certified.append((path, callback, tuple(slots.items())))
+        shape=(path, callback, tuple(slots.items()))
+        certified.append((*shape, sibling) if parents else shape)
     if certified:
+        if menus:
+            lines.append(galaxy("StartupChoice"))
         lines.append(galaxy("StartupSlots").replace("@checks", "\n".join(calls)))
         checks.append("        if (!UMSF47_StartupSlots(false)) { return false; }")
     return tuple(certified)

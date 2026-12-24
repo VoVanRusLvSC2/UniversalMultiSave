@@ -1566,7 +1566,121 @@ function umsLocalPanels(file,functions,tag,text,call,binary,expr,owners,activati
             }
             sdk_utils.forEachChild(n,c=>{nodes.push(c);});
         }
-        if(valid && used) result.push([trigger,cb,local,base,slot,text(create.arguments[1])]);
+        if(valid && used) result.push([trigger,cb,local,base,slot,text(create.arguments[1]),
+            umsChoiceArrays(file,fn,j,arrays,unsafe,tag,text,call,binary,expr)]);
     }
     return result;
+}
+
+// A menu created before the first wait may have several global arrays.
+// Keep explicit proofs for the row producer, label and selection reader.
+// Never call the map's constructors, tally functions or event listeners here.
+function umsChoiceArrays(file,fn,open,arrays,unsafe,tag,text,call,binary,expr) {
+    const body=fn.body.statements, groups={}, bindings=new Set(), links=new Set();
+    const last=n=>call(n)==="DialogControlLastCreated" && n.arguments.length===0;
+    const all=n=>call(n)==="PlayerGroupAll" && n.arguments.length===0;
+    const literal=n=>tag(n)==="NumericLiteral" || (tag(n)==="PrefixUnaryExpression" &&
+        text(n.operator)==="-" && tag(n.operand)==="NumericLiteral");
+    const anchor=n=>tag(n)==="Identifier" && /^c_anchor\w+$/.test(text(n));
+    const safeOps=new Set(["UserDataInstanceCount","UserDataInstance","UserDataGetString","StringExternal","StringToText",
+        "DialogControlSetSize","DialogControlSetPosition","DialogControlSetPositionRelative",
+        "DialogControlAddItem","DialogControlSelectItem","DialogControlGetSelectedItem","libNtve_gf_SetDialogItemStyle",
+        "libNtve_gf_SetDialogItemText","libNtve_gf_SetDialogItemTooltip"]);
+    if([...safeOps].some(name=>unsafe.has(name))) return {};
+    function pure(root) {
+        const scan=[root];
+        while(scan.length) {
+            const n=scan.pop();
+            if(tag(n)==="CallExpression" && !["UserDataInstanceCount","UserDataInstance","UserDataGetString",
+                "StringExternal","StringToText"].includes(call(n))) return false;
+            if(tag(n)==="BinaryExpression" && !["==","!=",">=","<=",">","<","||","&&","+","-","*"].includes(binary(n))) return false;
+            if(["PostfixUnaryExpression","PrefixUnaryExpression"].includes(tag(n)) && !literal(n)) return false;
+            sdk_utils.forEachChild(n,c=>{scan.push(c);});
+        }
+        return true;
+    }
+    const locals=new Set(body.filter(s=>tag(s)==="VariableDeclaration" && text(s.type)==="int").map(s=>text(s.name)));
+    const writeLocal=n=>["=","+="].includes(binary(n)) && locals.has(text(n.left)) && pure(n.right);
+    const add=n=>call(n)==="DialogControlAddItem" && n.arguments.length===3 &&
+        last(n.arguments[0]) && all(n.arguments[1]) && pure(n.arguments[2]);
+    const id=n=>tag(n)==="ElementAccessExpression" && tag(n.expression)==="Identifier" &&
+        tag(n.argumentExpression)==="NumericLiteral" && /^(0|[1-9]\d*)$/.test(text(n.argumentExpression));
+    let current="",kind="",rows=0;
+    for(let i=open;i<body.length;i++) {
+        const stmt=body[i], x=expr(stmt), op=call(x), a=x?.arguments;
+        if(op==="DialogControlCreate") {
+            if(kind && kind!=="c_triggerControlTypeLabel" && !rows) return {};
+            if(a.length!==2 || call(a[0])!=="DialogLastCreated" || a[0].arguments.length) return {};
+            kind=text(a[1]); rows=0;
+            if(!["c_triggerControlTypePulldown","c_triggerControlTypeListBox","c_triggerControlTypeLabel"].includes(kind)) return {};
+            const put=expr(body[++i]);
+            if(binary(put)!=="=" || !id(put.left) || !last(put.right)) return {};
+            current=text(put.left.expression);
+            if(!arrays.has(current) || Object.prototype.hasOwnProperty.call(Object.prototype,current)) return {};
+            const index=text(put.left.argumentExpression);
+            const slots=groups[current] || (groups[current]={});
+            if(slots[index]) return {};
+            slots[index]=kind;
+            bindings.add(put);
+            continue;
+        }
+        if(!current) return {};
+        if(writeLocal(x)) continue;
+        if(kind!=="c_triggerControlTypeLabel") {
+            if(add(x)) { rows++; continue; }
+            if(tag(stmt)==="ForStatement" && (!stmt.initializer || writeLocal(stmt.initializer)) &&
+               stmt.condition && pure(stmt.condition) && writeLocal(stmt.incrementor) &&
+               stmt.statement?.statements?.length===1 && add(expr(stmt.statement.statements[0]))) { rows++; continue; }
+            if(op==="DialogControlSelectItem" && a.length===3 && last(a[0]) && all(a[1]) && literal(a[2])) continue;
+        }
+        if(op==="DialogControlSetSize" && a.length===4 && last(a[0]) && all(a[1]) && a.slice(2).every(literal)) continue;
+        if(op==="DialogControlSetPosition" && a.length===5 && last(a[0]) && all(a[1]) && anchor(a[2]) && a.slice(3).every(literal)) continue;
+        if(op==="DialogControlSetPositionRelative" && a.length===7 && last(a[0]) && all(a[1]) && anchor(a[2]) &&
+           id(a[3]) && text(a[3].expression)===current && groups[current][text(a[3].argumentExpression)] &&
+           anchor(a[4]) && a.slice(5).every(literal)) { links.add(a[3]); continue; }
+        if(["libNtve_gf_SetDialogItemStyle","libNtve_gf_SetDialogItemText"].includes(op) &&
+           a.length===3 && last(a[0]) && all(a[2]) && pure(a[1])) continue;
+        // Only accept the completed, unconditional prefix. An implicit handle
+        // in the tail could still mutate a member without naming its field.
+        if(body.slice(i).some(s=>text(s).includes("DialogControlLastCreated"))) return {};
+        break;
+    }
+    if(kind!=="c_triggerControlTypeLabel" && !rows) return {};
+    function reader(p,access) {
+        if(call(p)==="DialogControlGetSelectedItem") return p.arguments.length===2 && p.arguments[0]===access;
+        const target=file.statements.filter(s=>tag(s)==="FunctionDeclaration" && s.body && text(s.name)===call(p));
+        if(target.length!==1 || target[0].parameters.length!==p.arguments.length) return false;
+        const param=target[0].parameters[p.arguments.indexOf(access)];
+        if(!param || text(param.type)!=="int") return false;
+        const scan=[target[0].body];
+        let count=0;
+        while(scan.length) {
+            const n=scan.pop();
+            if(tag(n)==="Identifier" && text(n)===text(param.name)) {
+                if(call(n.parent)!=="DialogControlGetSelectedItem" || n.parent.arguments[0]!==n ||
+                    n.parent.arguments.length!==2) return false;
+                count++;
+            }
+            sdk_utils.forEachChild(n,c=>{scan.push(c);});
+        }
+        return count>0;
+    }
+    for(const [name,slots] of Object.entries(groups)) {
+        if(!Object.values(slots).some(k=>k!=="c_triggerControlTypeLabel")) return {};
+        if(!arrays.get(name).every(n=>{
+            const access=n.parent, p=access.parent;
+            if(tag(access)==="VariableDeclaration") return access.parent===file && access.name===n;
+            if(tag(access)!=="ElementAccessExpression" || access.expression!==n) return false;
+            if(bindings.has(p) || links.has(access)) return true;
+            if(binary(p)==="=" && p.left===access && text(p.right)==="c_invalidDialogControlId") {
+                let owner=p;
+                while(owner && tag(owner)!=="FunctionDeclaration") owner=owner.parent;
+                return !!owner && text(owner.name)==="InitGlobals";
+            }
+            if(!id(access) || !slots[text(access.argumentExpression)]) return false;
+            if(call(p)==="libNtve_gf_SetDialogItemTooltip") return p.arguments.length===3 && p.arguments[0]===access;
+            return reader(p,access);
+        })) return {};
+    }
+    return groups;
 }

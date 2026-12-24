@@ -1,0 +1,46 @@
+// A zero selection is valid. Missing bank entries are not selections.
+// Check each seat before applying any rows to the current session.
+bool UMSF48_Choice(string key,int id,bool save) {
+    int p=1;
+    int mask;
+    int count;
+    int selected;
+    int row;
+    string seat;
+    string journal;
+    if (!save) { mask=UMS_LoadInt(key+"Seats47"); }
+    while (p<c_maxPlayers) {
+        seat=key+"u"+IntToString(p);
+        if (save && PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive) {
+            count=DialogControlGetItemCount(id,p);
+            journal=UMSX_ListKey(id,p);
+            if (count>0 && (!DataTableValueExists(true,journal) || DataTableGetInt(true,journal)!=count)) {
+                DataTableSetString(true,"UMS.Block","Missing list journal "+seat);
+                return false;
+            }
+            row=1;
+            while (row<=count) {
+                if (!DataTableValueExists(true,journal+IntToString(row))) {
+                    DataTableSetString(true,"UMS.Block","Missing list row "+seat+" #"+IntToString(row));
+                    return false;
+                }
+                row+=1;
+            }
+        }
+        else if (!save && (mask&(1<<p))!=0) {
+            count=UMS_LoadInt(seat+"List")-1;
+            selected=UMS_LoadInt(seat+"Selected");
+            if (count<0 || selected>count || !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+seat+"Selected")
+                || !UMSX_ListValid(seat,count)) {
+                DataTableSetString(true,"UMS.Block","Incomplete list or selection "+seat);
+                return false;
+            }
+            if (UMS_LoadBool(seat+"HasT") && !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"NameT"+seat+"T")) {
+                DataTableSetString(true,"UMS.Block","Missing list tooltip "+seat);
+                return false;
+            }
+        }
+        p+=1;
+    }
+    return true;
+}

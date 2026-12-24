@@ -707,8 +707,8 @@ def generate(
     if player_events:
         signature=(signature,"registered-players47",sorted(player_events.items()))
     lines = [galaxy("LibraryLayout")] if grids else []
+    hosts=local_panels.certify(scripts,rows,persistent,fixed_triggers,report,checks,lines,slot_arrays)
     startup_arrays = startup_slots.certify(slot_arrays,rows,persistent,fixed_triggers,scripts.include_names,report,checks,lines)
-    hosts=local_panels.certify(scripts,rows,persistent,fixed_triggers,report,checks,lines)
     if hosts:
         signature=(signature,"local-panels47",hosts)
     if startup_arrays:
