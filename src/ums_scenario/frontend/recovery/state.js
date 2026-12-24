@@ -2217,3 +2217,27 @@ function umsSkipScope(text,begin,end) {
     }
     return text;
 }
+
+// Return the exact arguments of catalog mutations, excluding user-defined
+// overloads, declarations, comments and lookalike names.
+function umsCatalogTargets(text, names) {
+    const file=umsAnalysisFile("catalog.galaxy",text);
+    if(file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return null;
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const spell=n=>text.slice(n.pos,n.end).trim();
+    const wanted=new Set(JSON.parse(names)), out=[];
+    for(const n of file.statements) {
+        if(tag(n)==="FunctionDeclaration" && n.name && n.body) wanted.delete(spell(n.name));
+    }
+    const stack=[[file,""]];
+    while(stack.length) {
+        let [node,owner]=stack.pop();
+        if(tag(node)==="FunctionDeclaration" && node.name) owner=spell(node.name);
+        if(tag(node)==="CallExpression" && tag(node.expression)==="Identifier") {
+            const name=spell(node.expression);
+            if(wanted.has(name)) out.push([owner,name,node.arguments.map(spell)]);
+        }
+        sdk_utils.forEachChild(node,c=>{stack.push([c,owner]);});
+    }
+    return JSON.stringify(out.reverse());
+}

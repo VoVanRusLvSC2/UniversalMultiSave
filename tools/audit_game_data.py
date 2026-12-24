@@ -202,6 +202,8 @@ def script_dependencies(root, installed, local):
         raise ValueError(f"{root.name} has no readable MapScript.galaxy")
     stream = list(tokens(raw.decode("utf-8-sig")))
     journal = catalog_writes(stream, pairs(stream))
+    from ums_scenario.analysis.catalog_targets import overlaps
+    journal["catalogOverlap"] = overlaps(raw.decode("utf-8-sig"), installed, local)
     journal["dependencies"] = upgrade_dependencies(journal.pop("upgrades"), installed, local)
     return journal
 

@@ -420,7 +420,7 @@ Object.assign(api,{uxCatalog:[],uxOwner:[],uxEntry:[],uxPath:[],uxOriginal:[],ux
 Object.assign(api,{StringLength:s=>s.length,DataTableSetInt:(_,k,v)=>registry[k]=v,
  DataTableGetInt:(_,k)=>registry[k]??0,DataTableGetString:(_,k)=>registry[k]??'',
  DataTableValueRemove:(_,k)=>delete registry[k]});
-load('Tracked','UMSX_FieldKey','UMSX_Field','UMSX_Changed','UMSX_CatalogReferenceSet','UMSX_CatalogReferenceModify','UMSX_SaveFields','UMSX_RewindFields','UMSX_LoadFields');
+load('Tracked','UMSX_FieldKey','UMSX_Field','UMSX_Changed','UMSX_PrimeCatalog','UMSX_CatalogReferenceSet','UMSX_CatalogReferenceModify','UMSX_SaveFields','UMSX_RewindFields','UMSX_LoadFields');
 {
  const links=new Map();
  let fail=false;
@@ -493,6 +493,43 @@ load('Tracked','UMSX_FieldKey','UMSX_Field','UMSX_Changed','UMSX_CatalogReferenc
  assert.equal(api.UMSX_RewindFields(),true);
  Object.assign(store,original);
  console.log('PASS future catalog overrides rewound before tech changes and saved overrides applied last');
+}
+{
+ const originals={...api}, saved={...store};
+ let fields=[10,20,30],writes=0,reads=0;
+ Object.assign(api,{
+   c_maxPlayers:3,c_catalogFieldTypeFixed:3,c_catalogFieldTypeFloat:5,
+   c_catalogFieldTypeIntSigned:7,c_catalogFieldTypeIntUnsigned:8,
+   CatalogEntryIsValid:(c,e)=>e==='Test',CatalogEntryScope:()=> 'CUnit',
+   CatalogFieldExists:(s,p)=>p!=='Invalid',CatalogFieldIsArray:(s,p)=>p==='Array',
+   CatalogFieldTypeCategory:(s,p)=>p==='Name'?1:3,
+   CatalogFieldValueGet:(c,e,k,p)=>{reads++;return String(fields[p]);},
+   CatalogFieldValueSet:(c,e,k,p,v)=>{writes++;fields[p]=Number(v);return true;}
+ });
+ load('Tracked','UMSX_CatalogFieldValueSet');
+ for(const k of ['Invalid','Name','Array']) api.UMSX_PrimeCatalog(2,'Test',k,0,2);
+ api.UMSX_PrimeCatalog(2,'Absent','Speed',0,2);
+ assert.equal(reads,0);
+ api.UMSX_PrimeCatalog(2,'Test','Speed',0,2);
+ api.UMSX_PrimeCatalog(2,'Test','Speed',1,1);
+ assert.equal(reads,3);
+ api.UMSX_SaveFields();
+ api.UMSX_LoadFields();
+ assert.equal(writes,0);
+ for(let i=0;i<100;i++){
+   if(i%2) fields[1]+=5;
+   api.UMSX_CatalogFieldValueSet(2,'Test','Speed',1,'99');
+   if(!(i%2)) fields[1]+=5;
+   assert.equal(api.UMSX_RewindFields(),true);
+   fields[1]-=5;
+   api.UMSX_LoadFields();
+   assert.deepEqual(fields,[10,20,30]);
+   assert.equal(api.uxFields,3);
+ }
+ assert.equal(api.UMSX_RewindFields(),true);
+ Object.assign(api,originals);
+ Object.assign(store,saved);
+ console.log('PASS numeric catalog probe x100 before and after purchase, no redundant writes or invalid reads');
 }
 api.UMSX_CatalogReferenceModify('damage',1,5,0);
 api.UMSX_CatalogReferenceModify('damage',1,7,0);

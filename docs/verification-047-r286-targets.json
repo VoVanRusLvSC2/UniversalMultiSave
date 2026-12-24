@@ -1,0 +1,79 @@
+{
+  "Boss": {
+    "counts": {
+      "computed": 3,
+      "computedEntrySameField": 5,
+      "noExplicitMatch": 1
+    },
+    "parsed": true
+  },
+  "Escape": {
+    "counts": {
+      "computed": 8,
+      "computedEntrySameField": 8
+    },
+    "parsed": true
+  },
+  "Fallen": {
+    "counts": {
+      "computed": 2,
+      "computedEntrySameField": 10,
+      "literalOverlap": 22,
+      "noExplicitMatch": 93
+    },
+    "parsed": true
+  },
+  "Fortress": {
+    "counts": {},
+    "parsed": true
+  },
+  "KSP": {
+    "counts": {
+      "literalOverlap": 49,
+      "noExplicitMatch": 117
+    },
+    "parsed": true
+  },
+  "Mercs": {
+    "counts": {
+      "computed": 5,
+      "noExplicitMatch": 77
+    },
+    "parsed": true
+  },
+  "Party": {
+    "counts": {
+      "computed": 12,
+      "computedEntrySameField": 1,
+      "noExplicitMatch": 10
+    },
+    "parsed": true
+  },
+  "Roleplay": {
+    "counts": {},
+    "parsed": true
+  },
+  "Station": {
+    "counts": {},
+    "parsed": true
+  },
+  "Unitazo": {
+    "counts": {
+      "noExplicitMatch": 208
+    },
+    "parsed": true
+  },
+  "World": {
+    "counts": {},
+    "parsed": true
+  },
+  "Zealot": {
+    "counts": {
+      "computed": 70,
+      "computedEntrySameField": 1,
+      "literalOverlap": 24,
+      "noExplicitMatch": 63
+    },
+    "parsed": true
+  }
+}

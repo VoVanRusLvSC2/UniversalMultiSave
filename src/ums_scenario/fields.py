@@ -1226,6 +1226,11 @@ def generate(
         if labels:
             for j in range(first_line,len(lines)):
                 lines[j]=re.sub(r"(?<![.@])\b\w+\b",lambda m:labels.get(m[0],m[0]),lines[j]).replace("@global@","")
+        if expanded and action=="Save":
+            from .analysis.catalog_targets import prime_plan
+            prime, diagnostics = prime_plan(source)
+            lines[-1:-1] = prime
+            report.extend(diagnostics)
         if event_units and action in ("Save", "Restore"):
             lines[-1:-1] = unit_events.emit(event_units, save)
     counts = [

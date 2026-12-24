@@ -1268,7 +1268,7 @@ string UMSX_Field(int cat,string entry,string path,int owner) {
     if (cat<0) { return CatalogReferenceGet(entry,owner); }
     return CatalogFieldValueGet(cat,entry,path,owner);
 }
-// A mutation is registered only after the native accepted it.
+// A row is enrolled by a successful mutation or a validated checkpoint probe.
 void UMSX_Changed(int cat,string entry,string path,int owner,string before) {
     string indexKey=UMSX_FieldKey(cat,entry,path,owner);
     string slot="UMS.XC.row."+IntToString(uxFields)+".";
@@ -1343,6 +1343,27 @@ bool UMSX_libNtve_gf_CatalogReferenceModifyBasedOnDefaultValue(string entry,int 
     if (success) { UMSX_Changed(-1,entry,"",owner,before); }
     return success;
 }
+// A script may first write an upgrade target after the checkpoint.
+// Capture simple numeric properties before their first mutation. No evaluation
+// of event expressions, dynamic selectors, or missing/structured field paths.
+void UMSX_PrimeCatalog(int cat,string entry,string path,int first,int last) {
+    string scope;
+    int kind;
+    int p=first;
+    string value;
+    if (!CatalogEntryIsValid(cat,entry)) { return; }
+    scope=CatalogEntryScope(cat,entry);
+    if (scope=="" || !CatalogFieldExists(scope,path) || CatalogFieldIsArray(scope,path)) { return; }
+    kind=CatalogFieldTypeCategory(scope,path);
+    if (kind!=c_catalogFieldTypeFixed && kind!=c_catalogFieldTypeFloat && kind!=c_catalogFieldTypeIntSigned && kind!=c_catalogFieldTypeIntUnsigned) { return; }
+    while (p<=last && p<c_maxPlayers) {
+        if (!DataTableValueExists(true,UMSX_FieldKey(cat,entry,path,p))) {
+            value=CatalogFieldValueGet(cat,entry,path,p);
+            if (value!="") { UMSX_Changed(cat,entry,path,p,value); }
+        }
+        p+=1;
+    }
+}
 // Read back the live value at checkpoint time, including a return to zero.
 void UMSX_SaveFields() {
     int i=0;
@@ -1390,7 +1411,7 @@ bool UMSX_RewindFields() {
         value=DataTableGetString(true,k+"B");
         if (cat==-2) { CatalogLinkReplace(owner,StringToInt(path),entry,value); }
         else if (cat<0) { CatalogReferenceSet(entry,owner,value); }
-        else { CatalogFieldValueSet(cat,entry,path,owner,value); }
+        else if (UMSX_Field(cat,entry,path,owner)!=value) { CatalogFieldValueSet(cat,entry,path,owner,value); }
         if (UMSX_Field(cat,entry,path,owner)!=value) {
             DataTableSetString(true,"UMS.VerifyError","Catalog baseline mismatch P"+IntToString(owner)+" "+entry+" "+path);
             return false;
@@ -1426,7 +1447,8 @@ void UMSX_LoadFields() {
         entry=UMS_LoadString(k+"E");
         path=UMS_LoadString(k+"F");
         value=UMS_LoadString(k+"V");
-        if (cat==-2) { UMSX_CatalogLinkReplace(owner,StringToInt(path),entry,value); }
+        if (cat>=0 && UMSX_Field(cat,entry,path,owner)==value) { UMSX_Changed(cat,entry,path,owner,value); }
+        else if (cat==-2) { UMSX_CatalogLinkReplace(owner,StringToInt(path),entry,value); }
         else if (cat<0) { UMSX_CatalogReferenceSet(entry,owner,value); }
         else { UMSX_CatalogFieldValueSet(cat,entry,path,owner,value); }
         i+=1;
