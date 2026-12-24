@@ -371,6 +371,16 @@ void Setup() {
 known={field for field,_,_ in identity["registrations"]}
 assert {"gv_panels[]","gv_button"}<=known and "gv_unsafe" not in known,identity
 print("PASS AST follows UI aliases and localization, stops on computed destinations")
+def observes_button(between, declarations=""):
+    text=declarations+"void Setup(){DialogControlCreate(2,1);"+between+"gv_button=DialogControlLastCreated();}"
+    return any(key=="gv_button" for key,_,_ in widget_index(text)["widgets"]["registrations"])
+assert observes_button("DialogControlSetVisible(DialogControlLastCreated(),PlayerGroupAll(),true);")
+assert not observes_button("DialogControlSetFake();")
+assert not observes_button("DialogControlSetVisible(1);")
+assert not observes_button("DialogSetEffect(1);","void DialogSetEffect(int n){DialogControlCreate(n,1);}")
+assert not observes_button("DialogControlSetVisible(1,PlayerGroupAll(),true);",
+    "void DialogControlSetVisible(int id,playergroup g,bool b){DialogControlCreate(id,1);}")
+print("PASS LastCreated cannot cross opaque setters, arity mismatches or custom allocations")
 
 bank_actions="""
 lv_seat=1;
@@ -791,8 +801,8 @@ void Make(int i) {
         i+=1;
     }
     // 🛰
-    if(i==1) { libNtve_gf_CreateDialogItemLabel(1); }
-    else { if(i==2) { libNtve_gf_CreateDialogItemButton(2); } }
+    if(i==1) { libNtve_gf_CreateDialogItemLabel(1,10,20,1,0,0,StringToText("L"),Color(1,2,3),false,0.0); }
+    else { if(i==2) { libNtve_gf_CreateDialogItemButton(2,10,20,1,0,0,StringToText(""),StringToText("B"),""); } }
     gv_message=DialogControlLastCreated();
     DialogDestroy(gv_slots[0]);
 }
@@ -810,6 +820,7 @@ assert "gv_message=DialogControlLastCreated();" in emitted_ui
 for opaque in ("Wait(1.0,0);","Other();","DialogDestroy(1);","DialogCreate(1,2,3,4,5,false);"):
     assert "gv_slots[]" not in watch_ui_flow(ui_flow.replace("i+=1;",opaque+"i+=1;"))[0]
 assert "gv_message" not in watch_ui_flow(ui_flow.replace("libNtve_gf_CreateDialogItemButton", "Other"))[0]
+assert "gv_message" not in watch_ui_flow(ui_flow.replace('2,10,20,1,0,0,StringToText(""),StringToText("B"),""', "2"))[0]
 print("PASS AST slot search, conditional registration, stale handle and opaque call rejection")
 
 voice_worker,_,_=compile_actions(charge,"sound lv_voice;")
@@ -1052,6 +1063,16 @@ assert layout_recipes(stock_source)=={"lib2_gv_panel[i0]":[[["*"],"c_triggerCont
 for bad in ["Other()","lp_m","lp_n+1"]:
     assert not layout_recipes(stock_source.replace("IntToString(lp_n)",f"IntToString({bad})"))
 assert not layout_recipes(stock_source+"void Drop(){DialogControlDestroy(lib2_gv_panel[0]);}")
+for invalid in [
+    "void Drop(){DialogControlSetCustom(lib2_gv_panel[0]);}",
+    "void Drop(){libNtve_gf_SetDialogItemCustom(lib2_gv_panel[0]);}",
+    "void Drop(){DialogControlSetVisible(lib2_gv_panel[0]);}",
+    "void DialogControlSetPositionRelative(int a,playergroup g,int b,int c,int d,int x,int y){DialogControlDestroy(c);}",
+    "string IntToString(int x){return Other();}",
+    "int DialogControlLastCreated(){return 42;}",
+]:
+    assert not layout_recipes(stock_source+invalid), invalid
+print("PASS stock bindings require exact SDK calls and exclude user-defined lookalikes")
 print("PASS indexed stock layout replay uses only its own subscript, accepts relative anchors and rejects getters")
 
 movie_wait="""    // Actions

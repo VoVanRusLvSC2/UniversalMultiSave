@@ -28,6 +28,22 @@ def _bundle():
                       lambda m: "const " + m[1].removeprefix("* as ") + " = sdk_" + m[2] + ";", code, flags=re.M)
         code = re.sub("^export ", "", code, flags=re.M)
         chunks.append("const sdk_" + name + "=(()=>{\n" + code + "\nreturn {" + ",".join(names) + "};})();")
+    # Simple and full Recovery projects share the same SDK identities.
+    # A prefix alone cannot establish that a user call preserves a handle.
+    core = json.loads(_signatures())["core"]
+    control_calls = {
+        name: len(signature) - 1 for name, signature in core.items()
+        if signature[1:2] == ["int"] and name.startswith((
+            "DialogControlSet", "DialogControlIs", "DialogControlGet",
+            "DialogControlFade", "DialogControlCreateInPanel", "libNtve_gf_SetDialogItem"))
+    }
+    chunks.append("const umsControlArities = new Map(" + json.dumps(list(control_calls.items())) + ");")
+    ui_calls = {
+        name: len(signature) - 1 for name, signature in core.items()
+        if name.startswith(("Dialog", "libNtve_gf_CreateDialogItem", "libNtve_gf_SetDialogItem",
+                            "libNtve_gf_GetDialogItem"))
+    }
+    chunks.append("const umsUIArities = new Map(" + json.dumps(list(ui_calls.items())) + ");")
     return "\n".join(chunks) + "\n".join(
         (SDK / f"{name}.js").read_text(encoding="utf-8") for name in ("flow","binding","analysis_file","references","state","tree","dialogs"))
 

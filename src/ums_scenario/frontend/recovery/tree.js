@@ -21,7 +21,15 @@ function umsIndex(file,text,full,host) {
     }
     // An indexed layout is replayable only when its sole variable is the
     // destination index. Never call a map getter during a restore.
+    const localFunctions=new Set(file.statements.filter(s=>kindOf(s)==="FunctionDeclaration" &&
+        s.name && s.body).map(s=>spell(s.name)));
+    function stockUse(call,ref) {
+        const name=spell(call.expression);
+        if (localFunctions.has(name) || umsControlArities.get(name)!==call.arguments.length) return false;
+        return call.arguments[0]===ref || (name==="DialogControlSetPositionRelative" && call.arguments[3]===ref);
+    }
     function indexedLayout(node,cursor) {
+        if (localFunctions.has("IntToString")) return null;
         const parts=[node], result=[];
         let found=false;
         while(parts.length) {
@@ -45,12 +53,14 @@ function umsIndex(file,text,full,host) {
                /^(\w+)(\[\w+\])?$/.test(spell(x.left)) &&
                spell(x.right)==="DialogControlLastCreated()") continue;
             if(kindOf(x)==="CallExpression" && spell(x.expression)==="libNtve_gf_SetDialogItemHotkey" &&
-               x.arguments.length===3 && spell(x.arguments[0])==="DialogControlLastCreated()") {
+               x.arguments.length===3 && spell(x.arguments[0])==="DialogControlLastCreated()" &&
+               !localFunctions.has(spell(x.expression))) {
                 const terms=[...x.arguments];
                 while(terms.length) {
                     const arg=terms.pop();
                     if(kindOf(arg)==="CallExpression" &&
-                       !["DialogControlLastCreated","UnitGetOwner","PlayerGroupSingle"].includes(spell(arg.expression))) return null;
+                       (localFunctions.has(spell(arg.expression)) ||
+                        !["DialogControlLastCreated","UnitGetOwner","PlayerGroupSingle"].includes(spell(arg.expression)))) return null;
                     sdk_utils.forEachChild(arg,c=>{terms.push(c);});
                 }
                 continue;
@@ -126,7 +136,9 @@ function umsIndex(file,text,full,host) {
                     const at = siblings ? siblings.indexOf(p.parent) : -1;
                     const direct=kindOf(p.right)==="CallExpression" && spell(p.right.expression)==="DialogControlHookupStandard";
                     const prev = direct ? p.right : (at > 0 ? stockOrigin(siblings,at) : null);
-                    if ((direct || (kindOf(p.right)==="CallExpression" && spell(p.right.expression)==="DialogControlLastCreated"))
+                    if (!localFunctions.has("DialogControlHookupStandard") &&
+                            (direct || (kindOf(p.right)==="CallExpression" && spell(p.right.expression)==="DialogControlLastCreated" &&
+                            p.right.arguments.length===0 && !localFunctions.has("DialogControlLastCreated")))
                             && kindOf(prev)==="CallExpression" && spell(prev.expression)==="DialogControlHookupStandard"
                             && prev.arguments.length===2) {
                         let [type,layout]=prev.arguments.map(spell);
@@ -148,10 +160,7 @@ function umsIndex(file,text,full,host) {
                     } else escaped.add(id);
                 } else if (!(tag==="VariableDeclaration" && p.name === n && !p.initializer)
                         && !(tag==="BinaryExpression" && ["==","!="].includes(spell(p.operatorToken)))
-                        && !(tag==="CallExpression" && p.arguments[0]===ref
-                             && /^(DialogControl(Set|Is|Get|Fade|CreateInPanel)|libNtve_gf_SetDialogItem)/.test(spell(p.expression)))
-                        && !(tag==="CallExpression" && p.arguments[3]===ref &&
-                             spell(p.expression)==="DialogControlSetPositionRelative")) escaped.add(id);
+                        && !(tag==="CallExpression" && stockUse(p,ref))) escaped.add(id);
             }
         }
         if (kind === "VariableDeclaration" && owner === -1 && kindOf(n.type)==="IntKeyword"

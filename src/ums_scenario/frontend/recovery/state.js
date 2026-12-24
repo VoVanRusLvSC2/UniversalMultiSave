@@ -55,6 +55,10 @@ function umsWidgets(file,text) {
     // Prove transitively that no nested callee creates UI, yields or dispatches.
     const defs=new Map(file.statements.filter(s=>tag(s)==="FunctionDeclaration" && s.body)
         .map(s=>[spell(s.name),s.body]));
+    function sdkUI(node) {
+        const name=call(node);
+        return !!name && !defs.has(name) && umsUIArities.get(name)===node.arguments.length;
+    }
     const stable=new Map();
     function preservesLast(name) {
         if (stable.has(name)) return stable.get(name);
@@ -75,8 +79,8 @@ function umsWidgets(file,text) {
         const stack=[root];
         while (stack.length) {
             const a=stack.pop();
-            if (tag(a)==="CallExpression" && !preservesLast(call(a)) &&
-                !/^(?:DialogControlGetOffset[XY]|DialogControlSetPosition|DialogControlFadeTransparency|DialogSetVisible|DialogSetImage(?:Visible)?|DialogSetFullscreen|DialogSetTransparency|libNtve_gf_CreateDialogItem(?:Image|Label|Button|CheckBox)|libNtve_gf_SetDialogItem(?:Color|Style))$/.test(call(a))) return false;
+            if (tag(a)==="CallExpression" && !preservesLast(call(a)) && (!sdkUI(a) ||
+                !/^(?:DialogControlGetOffset[XY]|DialogControlSetPosition|DialogControlFadeTransparency|DialogSetVisible|DialogSetImage(?:Visible)?|DialogSetFullscreen|DialogSetTransparency|libNtve_gf_CreateDialogItem(?:Image|Label|Button|CheckBox)|libNtve_gf_SetDialogItem(?:Color|Style))$/.test(call(a)))) return false;
             sdk_utils.forEachChild(a, child=>{stack.push(child);});
         }
         return true;
@@ -86,7 +90,7 @@ function umsWidgets(file,text) {
         while (tag(stmt?.parent)==="Block") {
             const list=stmt.parent.statements;
             for (let j=list.indexOf(stmt)-1;j>=0;j--) {
-                if (call(list[j].expression)==="DialogCreate") return true;
+                if (call(list[j].expression)==="DialogCreate") return sdkUI(list[j].expression);
                 if (!keepsDialog(list[j])) return false;
             }
             stmt=stmt.parent.parent;
@@ -127,7 +131,7 @@ function umsWidgets(file,text) {
         const sites=[];
         while (tag(stmt)==="IfStatement") {
             const body=stmt.thenStatement?.statements;
-            if (body?.length!==1 || !/^libNtve_gf_CreateDialogItem(?:Image|Label|Button|CheckBox)$/.test(call(body[0].expression))) return false;
+            if (body?.length!==1 || !sdkUI(body[0].expression) || !/^libNtve_gf_CreateDialogItem(?:Image|Label|Button|CheckBox)$/.test(call(body[0].expression))) return false;
             sites.push(body[0].end);
             stmt=stmt.elseStatement;
             if (tag(stmt)==="Block" && stmt.statements.length===1) stmt=stmt.statements[0];
@@ -141,7 +145,7 @@ function umsWidgets(file,text) {
     function ownerOf(list,at) {
         for(let i=at-1;i>=0;i--) {
             const stmt=list[i], expr=stmt.expression;
-            if(call(expr)==="DialogCreate") return "#"+expr.pos;
+            if(call(expr)==="DialogCreate" && sdkUI(expr)) return "#"+expr.pos;
             if(tag(expr)==="BinaryExpression" && call(expr.right)==="DialogLastCreated" &&
                     tag(expr.left)==="Identifier") continue;
             if(!keepsDialog(stmt)) break;
@@ -167,7 +171,7 @@ function umsWidgets(file,text) {
             if (tag(expr)==="BinaryExpression" && tag(expr.operatorToken)==="EqualsToken" &&
                 tag(expr.left)==="Identifier" && call(expr.right)===(c?"DialogControlLastCreated":"DialogLastCreated") &&
                 expr.right.arguments.length===0) continue;
-            if (!factory) break;
+            if (!factory || !sdkUI(expr)) break;
             if (c ? /^(DialogControlCreate(?:InPanel(?:FromTemplate)?)?|libNtve_gf_CreateDialogItem(Image|Button|Label|CheckBox))$/.test(factory)
                   : factory==="DialogCreate") {
                 const arg=expr.arguments[0];
@@ -244,17 +248,17 @@ function umsWidgets(file,text) {
                 written.add(id);
                 writers.set(id,writers.has(id) ? null : containingFunction(node));
                 if (spell(p.right)==="0") continue;
-                const origin=call(p.right);
+                const origin=sdkUI(p.right) ? call(p.right) : "";
                 if (!((origin==="DialogLastCreated" || origin==="DialogControlLastCreated")
                       && observe(p,id,origin==="DialogControlLastCreated"))) invalidWrites.add(id);
                 const stmt=p.parent, seq=stmt.parent?.statements;
                 const at=seq?.indexOf(stmt) ?? -1;
                 const prev=at>0 ? seq[at-1].expression : null;
-                if (origin==="DialogLastCreated" && call(prev)==="DialogCreate") {
+                if (origin==="DialogLastCreated" && call(prev)==="DialogCreate" && sdkUI(prev)) {
                     recipe(p.left,prev,false);
                     made.push([id,"Dialog",""]);continue;
                 }
-                if (origin==="DialogControlLastCreated" && prev?.arguments?.length &&
+                if (origin==="DialogControlLastCreated" && sdkUI(prev) && prev.arguments.length &&
                         /^(?:DialogControlCreate|libNtve_gf_CreateDialogItem(?:Image|Label|Button|CheckBox))$/.test(call(prev))) {
                     recipe(p.left,prev,true);
                     made.push([id,"Control",path(prev.arguments[0])]);continue;
@@ -262,7 +266,7 @@ function umsWidgets(file,text) {
             }
         }
         if (tag(p)==="CallExpression" && p.arguments[0]===n && call(p)==="PortraitGetTriggerControl") continue;
-        if (tag(p)==="CallExpression" && p.arguments[0]===n &&
+        if (sdkUI(p) && p.arguments[0]===n &&
             /^(?:Dialog(?:Control)?(?:Is|Set|Get|Fade|Show|Hide|ControlCreate|Destroy$)|libNtve_gf_(?:SetDialogItem|GetDialogItem|CreateDialogItem))/.test(call(p))) continue;
         // Non-adjacent LastCreated writes can be valid registrations even
         // though they are not array recipes. Track true aliases separately.
