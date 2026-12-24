@@ -99,7 +99,7 @@ def catalog_writes(stream, pairs):
             continue
         if owner == "UMSX_TechSet" and name in TECH_WRITERS and t.text == name:
             continue
-        if owner == "UMSX_LoadFields" and name in ("CatalogLinkReplace","CatalogReferenceSet","CatalogFieldValueSet"):
+        if owner in ("UMSX_LoadFields", "UMSX_RewindFields") and name in ("CatalogLinkReplace","CatalogReferenceSet","CatalogFieldValueSet"):
             continue
         if owner == "UMSX_"+name and t.text == name:
             continue

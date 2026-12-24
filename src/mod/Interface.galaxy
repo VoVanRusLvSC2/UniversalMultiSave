@@ -502,6 +502,11 @@ bool ums_rebuild() {
         UMSX_RegionPlayableMapSet(RegionRect(ums_f(ums_get("bounds"),1),ums_f(ums_get("bounds"),2),ums_f(ums_get("bounds"),3),ums_f(ums_get("bounds"),4)));
     }
     DataTableSetString(true,"UMS.VerifyError","");
+    if (!UMSX_RewindFields()) {
+        ums_closeFlightBudget(pending,count,false);
+        ums_finishAttacks(pending,false);
+        return false;
+    }
     ums_players(false);
     UMSX_TechIO(false);
     // Constructors and orders must see the checkpoint catalog, even on recovery.

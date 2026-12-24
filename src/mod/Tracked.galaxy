@@ -305,13 +305,11 @@ void UMSX_SaveFields() {
         i+=1;
     }
 }
-// Revert changes made after the checkpoint, then install absolute values.
-void UMSX_LoadFields() {
+// Remove live script overrides while their technology levels are still active.
+bool UMSX_RewindFields() {
     int i=uxFields-1;
-    int n=UMS_LoadInt("XC");
     int owner;
     int cat;
-    int passed=0;
     string k;
     string entry;
     string path;
@@ -328,7 +326,7 @@ void UMSX_LoadFields() {
         else { CatalogFieldValueSet(cat,entry,path,owner,value); }
         if (UMSX_Field(cat,entry,path,owner)!=value) {
             DataTableSetString(true,"UMS.VerifyError","Catalog baseline mismatch P"+IntToString(owner)+" "+entry+" "+path);
-            return;
+            return false;
         }
         DataTableValueRemove(true,UMSX_FieldKey(cat,entry,path,owner));
         DataTableValueRemove(true,k+"C");
@@ -339,8 +337,20 @@ void UMSX_LoadFields() {
         uxFields=i;
         i-=1;
     }
-    uxFields=0;
-    i=0;
+    return true;
+}
+// Install absolute checkpoint values after technology and before constructors.
+void UMSX_LoadFields() {
+    int i=0;
+    int n=UMS_LoadInt("XC");
+    int owner;
+    int cat;
+    int passed=0;
+    string k;
+    string entry;
+    string path;
+    string value;
+    if (uxFields>0 && !UMSX_RewindFields()) { return; }
     while (i<n) {
         k="XC"+IntToString(i);
         cat=UMS_LoadInt(k+"C");

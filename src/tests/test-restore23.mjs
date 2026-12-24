@@ -420,7 +420,7 @@ Object.assign(api,{uxCatalog:[],uxOwner:[],uxEntry:[],uxPath:[],uxOriginal:[],ux
 Object.assign(api,{StringLength:s=>s.length,DataTableSetInt:(_,k,v)=>registry[k]=v,
  DataTableGetInt:(_,k)=>registry[k]??0,DataTableGetString:(_,k)=>registry[k]??'',
  DataTableValueRemove:(_,k)=>delete registry[k]});
-load('Tracked','UMSX_FieldKey','UMSX_Field','UMSX_Changed','UMSX_CatalogReferenceSet','UMSX_CatalogReferenceModify','UMSX_SaveFields','UMSX_LoadFields');
+load('Tracked','UMSX_FieldKey','UMSX_Field','UMSX_Changed','UMSX_CatalogReferenceSet','UMSX_CatalogReferenceModify','UMSX_SaveFields','UMSX_RewindFields','UMSX_LoadFields');
 {
  const links=new Map();
  let fail=false;
@@ -468,6 +468,31 @@ load('Tracked','UMSX_FieldKey','UMSX_Field','UMSX_Changed','UMSX_CatalogReferenc
  assert.equal(get(2,3,'A'),'');
  assert.equal(api.uxFields,0);
  console.log('PASS link replacements across catalogs, 100 restores, seat remap and failed reset retry');
+}
+{
+ const original={...store};
+ api.UMSX_SaveFields();
+ for(let i=0;i<100;i++){
+   // Purchase (+5), then override. The journal baseline already includes +5.
+   catalog[1]='15';
+   api.UMSX_CatalogReferenceSet('damage',1,'90');
+   assert.equal(api.UMSX_RewindFields(),true);
+   catalog[1]=String(Number(catalog[1])-5);
+   api.UMSX_LoadFields();
+   assert.equal(catalog[1],'10');
+   assert.equal(api.uxFields,0);
+ }
+ // An earlier override in the checkpoint wins after technology restoration.
+ api.UMSX_CatalogReferenceSet('damage',1,'31');
+ api.UMSX_SaveFields();
+ catalog[1]='36';
+ assert.equal(api.UMSX_RewindFields(),true);
+ catalog[1]='10';
+ api.UMSX_LoadFields();
+ assert.equal(catalog[1],'31');
+ assert.equal(api.UMSX_RewindFields(),true);
+ Object.assign(store,original);
+ console.log('PASS future catalog overrides rewound before tech changes and saved overrides applied last');
 }
 api.UMSX_CatalogReferenceModify('damage',1,5,0);
 api.UMSX_CatalogReferenceModify('damage',1,7,0);
