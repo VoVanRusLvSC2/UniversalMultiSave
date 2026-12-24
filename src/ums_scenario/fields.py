@@ -122,8 +122,9 @@ def generate(
     checked_windows = {w:a[0] for w,a in direct_windows.items() if a[0] in retire_timers}
     scripts = scripts or ScriptState()
     scripts.local_panels.clear()
-    flag_controls, flag_panels, staged_images, presets, slot_arrays = {}, {}, {}, {}, {}
-    builders, children, private = dialog_families(source, flag_controls, flag_panels, staged_images, scripts.include_names, presets, slot_arrays, scripts.local_panels) if expanded else ({}, {}, {})
+    from .compiler import control_copies
+    flag_controls, flag_panels, staged_images, presets, slot_arrays, copies = {}, {}, {}, {}, {}, {}
+    builders, children, private = dialog_families(source, flag_controls, flag_panels, staged_images, scripts.include_names, presets, slot_arrays, scripts.local_panels, copies) if expanded else ({}, {}, {})
     paired = image_pairs.extend_builders(source, builders) if expanded else {}
     hints = discover(code)
     boards = {
@@ -713,7 +714,6 @@ def generate(
         signature=(signature,"local-panels47",hosts)
     if startup_arrays:
         signature=(signature,"startup-arrays47",startup_arrays)
-    schema = hashlib.sha256(repr(signature).encode()).hexdigest()[:16]
     lines.extend(body for body, _, _ in shared_recipes.values())
     if checked_boards:
         lines.append(galaxy("PrivateBoard"))
@@ -791,6 +791,7 @@ def generate(
             lines.append(f"void UMSX_Scalar{ident}() {{\n{body}\n}}")
         if children or image_recipes or rebuild or scalar or paired:
             lines.append(galaxy("ForgetControl"))
+        control_copies.filter_families(copies,rows,private,children,scripts.include_names,shared,staged_images)
         from .compiler.dialogs import retirement
         private = retirement(lines, report, private, children, scripts.include_names)
         from .compiler.dialogs import startup_controls
@@ -846,16 +847,11 @@ def generate(
         emit_constructors(lines,report,children,builders,eligible,paired)
         from .compiler.dialogs import label_resets
         reset_parents = label_resets(lines, staged, flag_panels)
-    # Reserve distinct names if the map itself owns a variable called k,
-    # mask, p or i0. Mark the root of each conflicting expression until the
-    # local identifiers have been renamed, including array subscripts.
-    conflicts = {n for n in scripts.roots if re.fullmatch(r"k|mask|p|i\d+|slot\d+", n)}
-    labels = {}
-    for name in sorted(conflicts):
-        fresh = "umsLocal_" + name
-        while re.search(r"\b"+fresh+r"\b",code):
-            fresh += "_"
-        labels[name]=fresh
+    if copies:
+        signature=control_copies.certify(copies,staged,signature,report,checks)
+    schema = hashlib.sha256(repr(signature).encode()).hexdigest()[:16]
+    from .compiler.dialogs import field_names
+    conflicts, labels = field_names(scripts, code)
     for action in (
         ["Refresh", "Save", "Restore", "Prepare"]
         if expanded
@@ -936,6 +932,7 @@ def generate(
         if sites and action == "Prepare":
             ordered = order_presets(ordered, sites)
         for path, t, loops in ordered:
+            if path in copies: continue
             if path in shared:
                 lines.append(shared_ui.transfer(path, t, loops, action, index_controls, shared_recipes))
                 continue
@@ -1414,6 +1411,7 @@ def generate(
             else:
                 lines.extend(position_links)
             lines.append("    UMSL47_LinkEnd("+str(save).lower()+");")
+        if copies: lines.extend(control_copies.emit(copies,action))
         lines.append("}")
         if labels:
             for j in range(first_line,len(lines)):

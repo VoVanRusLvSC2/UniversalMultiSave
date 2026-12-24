@@ -1,0 +1,4 @@
+    if (@dest==c_invalidDialogControlId) { UMS_SaveInt("@keyCopy",1); }
+    else if (@dest==0) { UMS_SaveInt("@keyCopy",2); }
+    else if (@src>0 && @dest==@src) { UMS_SaveInt("@keyCopy",3); }
+    else { DataTableSetString(true,"UMS.Block","Unknown control copy @dest"); return; }

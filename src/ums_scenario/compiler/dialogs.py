@@ -176,7 +176,7 @@ def label_resets(lines, staged, panels):
     return owners
 
 
-def project_families(code, flag_controls=None, flag_panels=None, staged_images=None, include_names=(), presets=None, slots=None, local_panels=None):
+def project_families(code, flag_controls=None, flag_panels=None, staged_images=None, include_names=(), presets=None, slots=None, local_panels=None, copies=None):
     """Project only owned UI operations from Recovery statement trees."""
     if "DialogCreate" not in code:
         return {}, {}, {}
@@ -188,7 +188,9 @@ def project_families(code, flag_controls=None, flag_panels=None, staged_images=N
     scalars = []
     fields = map_record_handles(code, include_names, scalars)
     projection = json.loads(vm.get("umsDialogBuilders")(_parser_input(code), True, json.dumps(fields),
-                                                       False, json.dumps(scalars)))
+                                                       False, json.dumps(scalars), False, copies is not None))
+    if copies is not None:
+        copies.update(projection.get("copiedControls", {}))
     for key, spec in projection.get("presets", {}).items():
         helper, members, links = spec
         if helper in include_names or any(path.split(".")[0] in include_names for path in [key, *members]):
@@ -276,3 +278,18 @@ def dialog_templates(code):
 
 def dialog_projection(code):
     return project_families(code)[:2]
+
+
+def field_names(scripts, code):
+    import re
+    # Reserve distinct names if the map itself owns a variable called k,
+    # mask, p or i0. Mark the root of each conflicting expression until the
+    # local identifiers have been renamed, including array subscripts.
+    conflicts = {n for n in scripts.roots if re.fullmatch(r"k|mask|p|i\d+|slot\d+", n)}
+    labels = {}
+    for name in sorted(conflicts):
+        fresh = "umsLocal_" + name
+        while re.search(r"\b"+fresh+r"\b",code):
+            fresh += "_"
+        labels[name]=fresh
+    return conflicts, labels

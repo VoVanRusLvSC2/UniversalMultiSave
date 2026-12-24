@@ -640,6 +640,49 @@ def verify_marker_state(stream, ends, rows):
         raise ValueError("Incomplete persistent marker functions")
 
 
+def verify_control_copies(stream, ends, rows):
+    """Check all three phases and require the source to exist before rebinding."""
+    from ums_scenario.compiler.control_copies import render
+    prefix="Private control copy of "
+    copies={}
+    sources=set()
+    for row in rows:
+        if not row.startswith("Supported\tControl\t"):
+            continue
+        _,_,field,reason=row.split("\t",3)
+        if reason.startswith(prefix):
+            copies[field]=reason[len(prefix):].split(".",1)[0]
+        if reason.startswith("Staged private startup "):
+            sources.add(field)
+    if not copies:
+        return 0
+    routines={"UMS_AutoSave":"Save","UMS_AutoPrepareFields":"Prepare","UMS_AutoCheckFields":"Check"}
+    found={}
+    for i,token in enumerate(stream[:-2]):
+        if token.text not in routines or stream[i+1].text!="(":
+            continue
+        brace=ends[i+1]+1
+        if stream[brace].text!="{":
+            continue
+        phase=routines[token.text]
+        if phase in found:
+            raise ValueError("Repeated control copy phase "+phase)
+        found[phase]="".join(t.text for t in stream[brace+1:ends[brace]])
+    for target,source in copies.items():
+        if source not in sources:
+            raise ValueError("Unknown control copy source "+source)
+        for phase in routines.values():
+            part="".join(t.text for t in tokens(render(phase,target,source)))
+            body=found.get(phase,"")
+            if body.count(part)!=1:
+                raise ValueError("Broken control copy "+phase+" "+target)
+            if phase=="Prepare":
+                create="UMSX_Child"+binding_key(source,"Control")+"();"
+                if create not in body[:body.index(part)]:
+                    raise ValueError("Premature control copy "+target)
+    return len(copies)
+
+
 def verify_startup_ui(stream, ends, rows):
     """Match the actual registered IDs and restore factories to the claimed fields."""
     claims = {}
@@ -1321,6 +1364,9 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
     if inventory is not None and menus:
         inventory["choiceArrays"]=menus
     verify_startup_ui(stream,ends,startup)
+    copies=verify_control_copies(stream,ends,startup)
+    if inventory is not None and copies:
+        inventory["controlCopies"]=copies
     verify_marker_state(stream,ends,startup)
     if scalars:
         verify_scalar_widgets(stream, ends, scalars)

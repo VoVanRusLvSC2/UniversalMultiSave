@@ -1,0 +1,4 @@
+    if (UMS_LoadInt("@keyCopy")==1) { @dest=c_invalidDialogControlId; }
+    else if (UMS_LoadInt("@keyCopy")==2) { @dest=0; }
+    else if (UMS_LoadInt("@keyCopy")==3 && @src>0) { @dest=@src; }
+    else { DataTableSetString(true,"UMS.VerifyError","Missing control copy @dest"); return; }

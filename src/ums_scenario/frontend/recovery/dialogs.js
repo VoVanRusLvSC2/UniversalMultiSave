@@ -1,6 +1,6 @@
 // Project a straight-line window constructor. Never replay a handler prefix,
 // an arbitrary helper, or a setter on a handle from another window.
-function umsDialogBuilders(source, withChildren=false, recordFields=null, stamped=recordFields!==null, presetScalars="[]", profileOnly=false) {
+function umsDialogBuilders(source, withChildren=false, recordFields=null, stamped=recordFields!==null, presetScalars="[]", profileOnly=false, allowCopies=false) {
     const file=umsAnalysisFile("MapScript.galaxy",source);
     if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return "{}";
     const tag=n=>n && sdk_utils.getKindName(n.kind);
@@ -641,9 +641,31 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
     }
     const initOnce=init.length===1 && startup.length===1 && initCalls.length===1 &&
         call(initCalls[0].parent)==="InitGlobals" && initCalls[0].parent.parent?.parent===startup[0].body;
+    // A write-only copy can be rebound without registering the same widget twice.
+    // Require one scalar assignment and account for every reference in the map.
+    const copiedControls={};
+    function controlCopy(node) {
+        const assign=node.parent, dest=text(assign.left);
+        if(!allowCopies || stamped || profileOnly || binary(assign)!=="=" || assign.right!==node ||
+           tag(assign.left)!=="Identifier" || tag(assign.parent)!=="ExpressionStatement" ||
+           !scalar.has(dest) || collisions.has(dest) || collisions.has(text(node)) ||
+           writes.get(dest)!==1 || dest===text(node)) return false;
+        for(const ref of refs.get(dest)||[]) {
+            const p=ref.parent;
+            if(ref===assign.left) continue;
+            if(tag(p)==="VariableDeclaration" && p.name===ref && p.parent===file &&
+               text(p.type)==="int" && !p.initializer) continue;
+            if(initOnce && binary(p)==="=" && p.left===ref && text(p.right)==="c_invalidDialogControlId" &&
+               p.parent?.parent===init[0].body) continue;
+            return false;
+        }
+        copiedControls[dest]=text(node);
+        return true;
+    }
     function privateUse(node,isChild) {
         const p=node.parent;
         if (tag(p)==="VariableDeclaration") return p.parent===file && p.name===node && !p.initializer && text(p.type)==="int";
+        if (isChild && binary(p)==="=" && p.right===node && controlCopy(node)) return true;
         if (binary(p)==="=" && p.left===node) {
             if (bindings.has(p)) return true;
             const sentinel=isChild?"c_invalidDialogControlId":"c_invalidDialogId";
@@ -892,7 +914,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
         umsStartupSlots(file,functions,tag,text,call,binary,expr,owners,activations,references,shadow,collisions);
     const localPanels=destructive || stamped ? [] :
         umsLocalPanels(file,functions,tag,text,call,binary,expr,owners,activations,references,shadow,collisions);
-    return JSON.stringify({localPanels,startupSlots,inheritedLabels,presets,stagedImages,flagPanels,flagControls,dialogs,children:Object.fromEntries(children),privateDialogs:Object.fromEntries(closures),registered:Object.fromEntries(registered)});
+    return JSON.stringify({copiedControls,localPanels,startupSlots,inheritedLabels,presets,stagedImages,flagPanels,flagControls,dialogs,children:Object.fromEntries(children),privateDialogs:Object.fromEntries(closures),registered:Object.fromEntries(registered)});
 }
 
 // Only native constructors with immutable arguments may run again in the

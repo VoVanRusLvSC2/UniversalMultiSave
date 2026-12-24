@@ -1,0 +1,5 @@
+        if (UMS_LoadInt("@keyCopy")<1 || UMS_LoadInt("@keyCopy")>3 ||
+            (UMS_LoadInt("@keyCopy")==3 && UMS_LoadInt("@canonicalChild")!=2)) {
+            DataTableSetString(true,"UMS.Block","Invalid control copy @dest");
+            return false;
+        }

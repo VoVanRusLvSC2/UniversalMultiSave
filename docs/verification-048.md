@@ -29,3 +29,11 @@ R365 passed 729 offline checks. The archived Roleplaying script contains six bou
 The staged constructor proof now stops at the last private label when Recovery confirms a separate profile loop and the worker records its matching resume edge. The window recipe never runs the bank loop. Packed validation checks the resumed target, original fallback, profile load and resume flag. Negative tests deliberately damaged each of these independently.
 
 The offline suite reported 731 PASS lines. R366 packed Roleplaying passed the audit with 1,644 matched components. Against R365 only six windows and their twelve controls changed classification. Supported increased from 1,433 to 1,451 and Partial dropped from 211 to 193. All six packed routes and 100 mocked resumptions of the second handler passed. The combined estimate with R363 World and the prior ten maps is 7,973 Supported and 1,216 Partial. This is static coverage plus offline simulation, pending gameplay.
+
+## R367 and R368 — signed offsets and copied widget references
+
+R367 admits unary minus on literal integer dialog offsets. Dynamic expressions and fractions remain excluded. Both the ordinary constructor and resume worker retain the signed coordinates. Against R366 the packed Roleplaying audit added 14 windows and 15 controls.
+
+R368 tracks private scalar copies assigned once from a staged control, with no reads, library uses or other assignments except sentinel initialization. It distinguishes an invalid handle, zero and a bound source. The layout signature includes these relations. Preflight requires a saved live source for each bound copy. Preparation runs after the original child is recreated. The packed audit independently matched save, preflight and ordered rebind for 12 copies. The offline suite produced 735 PASS lines, including 100 simulated cycles with new handles and negative tests for missing phases. The temporary editor fixture with the three generated Galaxy fragments passed native compilation and 434 GUI bodies matched. The test fixture is not shipped.
+
+R368 changed 4 windows and 28 control fields relative to R367, including those 12 copies. Roleplaying now has 1,512 Supported and 132 Partial out of 1,644 classified fields. Using R363 World and previous results for the other ten maps gives 8,034 Supported and 1,155 Partial. No live mission test is implied.
