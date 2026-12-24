@@ -715,7 +715,10 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), markers=(
         worker = "\n".join(s if len(s)-len(s.lstrip())<=8 else s.lstrip() for s in worker.split("\n"))
     verify_worker(worker)
     if staged_bindings is not None and staging is not None:
-        staged_bindings[owner]=(name,tuple(destinations.values()))
+        edges = tuple(destinations.values())
+        if profile_label:
+            edges += ((profile_label, "profile"),)
+        staged_bindings[owner]=(name,edges)
     return worker, count, counts
 
 

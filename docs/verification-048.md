@@ -21,3 +21,11 @@ R364 finished with 728 automated PASS lines. Roleplaying round-tripped 1,644 com
 Recovery found six startup handlers whose private control is the last control created before a profile loop. The compiler requires a unique startup registration, confirmed constructor handoff and a single implicit text target with no intervening unknown calls. On a claimed worker it uses the bound field. Uninterrupted execution retains the original getter. A separate seventh profile loop has no label.
 
 The focused suite rejected additional registrations, resets, trigger escapes and intervening constructors. A generated Roleplaying worker passed 100 mock resumptions with unrelated implicit bank and control handles. This tests target selection, not the complete window lifetime. No Partial status changed.
+
+R365 passed 729 offline checks. The archived Roleplaying script contains six bound setters and the original fallback in all six workers. The second packed worker passed 100 mock resumptions.
+
+## R366 — profile windows
+
+The staged constructor proof now stops at the last private label when Recovery confirms a separate profile loop and the worker records its matching resume edge. The window recipe never runs the bank loop. Packed validation checks the resumed target, original fallback, profile load and resume flag. Negative tests deliberately damaged each of these independently.
+
+The offline suite reported 731 PASS lines. R366 packed Roleplaying passed the audit with 1,644 matched components. Against R365 only six windows and their twelve controls changed classification. Supported increased from 1,433 to 1,451 and Partial dropped from 211 to 193. All six packed routes and 100 mocked resumptions of the second handler passed. The combined estimate with R363 World and the prior ten maps is 7,973 Supported and 1,216 Partial. This is static coverage plus offline simulation, pending gameplay.

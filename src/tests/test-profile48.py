@@ -111,3 +111,55 @@ for mutation in ("TriggerAddEventMapInit(gt_shop);", "gv_label=0;", "TriggerExec
 for extra in ("NewControl();", "DialogControlCreate(gv_panel,c_triggerControlTypeButton);"):
     assert "uwProfileResume" not in label_worker(panel, actions.replace("BankLoad(", extra+"\n    BankLoad("))
 print("PASS restored profile label requires a private target, single registration and no intervening constructor")
+
+from ums_scenario.analysis.globals import ScriptState
+from ums_scenario.fields import generate
+
+def build_profile(extra="", drop_edge=False):
+    prefix = panel.replace("void InitMap(){InitGlobals();}",
+        "void InitTriggers(){gt_shop_Init();}\nvoid InitMap(){InitGlobals(); InitTriggers();}")
+    body = actions.replace('BankLoad(',extra+'BankLoad(')
+    source = prefix+"bool gt_shop_Func(bool testConds,bool runActions) {"+body+"}"
+    state = ScriptState()
+    worker = wait_worker("gt_shop",body,7,source,staging={},staged_bindings=state.staged_bindings)[0]
+    if drop_edge:
+        trigger, edges = state.staged_bindings[7]
+        assert edges[-1] == ("gv_label", "profile")
+        state.staged_bindings[7] = trigger,edges[:-1]
+    generated, rows = generate(source,(),(),expanded=True,transformed=worker,scripts=state)
+    return generated, rows, worker
+
+code, report, emitted = build_profile()
+assert "Staged private startup label" in report and "Private startup window" in report
+assert "BankLoad(" not in code and "BankValueGetAsInt(" not in code
+assert "Staged private startup" not in build_profile(drop_edge=True)[1]
+for unsafe in ("gv_label=0;\n    ", "CustomAction();\n    ", 'BankLoad("another",seat);\n    '):
+    assert "Staged private startup" not in build_profile(unsafe)[1]
+print("PASS profile labels require the resume edge, no external resets, no replay of the profile loop")
+
+from pathlib import Path
+import sys
+from ums_scenario.analysis.actions import route_observers
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"tools"))
+from check_compiled import verify_startup_ui, tokens, pairs
+
+def check_worker(script):
+    stream=list(tokens(script))
+    verify_startup_ui(stream,pairs(stream),report.splitlines())
+
+packed = route_observers(emitted)+"\n"+route_observers(code)
+check_worker(packed)
+for original, change in (
+    ("uwProfileResume=true;", "uwProfileResume=false;"),
+    ("SetDialogItemText(gv_label,", "SetDialogItemText(gv_panel,"),
+    ("if (uwProfileResume)", "if (false)"),
+    ('BankLoad("player",seat)', 'Other("player",seat)'),
+):
+    assert original in packed
+    try:
+        check_worker(packed.replace(original, change))
+    except ValueError as exc:
+        assert "profile label" in str(exc), exc
+    else:
+        raise AssertionError(change)
+print("PASS packed profile branch, target, bank and resume flag checked independently")

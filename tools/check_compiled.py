@@ -688,9 +688,25 @@ def verify_startup_ui(stream, ends, rows):
                 brace=ends[i+2]+1
                 if stream[brace].text!="{":
                     continue
+                labels_in_worker=[]
                 for j in range(brace+1,ends[brace]-2):
                     if stream[j+1].text=="=" and stream[j+2].text=="uwHandoffNew":
                         holders.setdefault(stream[j].text,[]).append(stream[i+1].text)
+                        if observers.get(stream[j].text)=="UMSX_CheckStartupLabel47":
+                            labels_in_worker.append(stream[j].text)
+                if labels_in_worker:
+                    body="".join(tok.text for tok in stream[brace+1:ends[brace]])
+                    setter="UMSX_libNtve_gf_SetDialogItemText("
+                    if "uwProfileResume" in body or ("BankLastCreated()" in body and
+                            "SetDialogItemText(DialogControlLastCreated()" in body):
+                        targets=[key for key in labels_in_worker if
+                                 "if(uwProfileResume){"+setter+key+"," in body]
+                        if (len(targets)!=1 or body.count("uwProfileResume")!=3 or
+                                "booluwProfileResume=false;" not in body or
+                                "if(uwSlot>0){uwProfileResume=true;" not in body or
+                                "else{"+setter+"DialogControlLastCreated()," not in body or
+                                "){BankLoad(" not in body):
+                            raise ValueError("Invalid profile label handoff "+stream[i+1].text)
         for field,parent in images.items():
             if checks[field]!=1 or len(holders.get(field,()))!=1 or holders.get(parent)!=holders[field]:
                 raise ValueError("Missing or split startup image handoff "+field)

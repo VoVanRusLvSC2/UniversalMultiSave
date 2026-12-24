@@ -683,12 +683,13 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
             owners.set(callback,null);
         else owners.set(callback,name);
     }
-    if (profileOnly) {
+    const profileTails=new Map();
+    if (profileOnly || (!stamped && source.includes("BankLastCreated"))) {
         const labels=[];
         const setter="libNtve_gf_SetDialogItemText";
         const allowed=new Set(["PlayerGroupActive","PlayerGroupNextPlayer","BankLoad","Wait",
             "BankLastCreated","BankValueGetAsInt",setter,"DialogControlLastCreated","StringExternal","StringToText"]);
-        if([...allowed].some(name=>shadow.has(name) || collisions.has(name))) return "[]";
+        if(![...allowed].some(name=>shadow.has(name) || collisions.has(name)))
         for(const fn of functions) {
             const callback=text(fn.name), trigger=owners.get(callback);
             if(!trigger || activations.get(callback)!==1 ||
@@ -712,10 +713,31 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
                     }
                     sdk_utils.forEachChild(node,c=>{todo.push(c);});
                 }
-                if(valid && use) labels.push([trigger,id]);
+                if(valid && use) {
+                    labels.push([trigger,id]);
+                    // Keep the worker in charge of the loop. The UI recipe ends
+                    // at the label binding and must never replay profile reads.
+                    const locals=new Set(body.filter(s=>tag(s)==="VariableDeclaration" &&
+                        ["int","playergroup"].includes(text(s.type)) && !s.initializer).map(s=>text(s.name)));
+                    let loads=0, reads=0, setters=0;
+                    const tail=body.slice(i+1);
+                    while(tail.length && valid) {
+                        const n=tail.pop(), op=binary(n);
+                        if(op && !["==","!=","<",">","<=",">="].includes(op) &&
+                           !(op==="=" && tag(n.left)==="Identifier" && locals.has(text(n.left)))) valid=false;
+                        if(["VariableDeclaration","PostfixUnaryExpression"].includes(tag(n)) ||
+                           (tag(n)==="PrefixUnaryExpression" && !["-1","- 1"].includes(text(n)))) valid=false;
+                        if(call(n)==="BankLoad") loads++;
+                        if(call(n)==="BankValueGetAsInt") reads++;
+                        if(call(n)===setter) setters++;
+                        sdk_utils.forEachChild(n,c=>{tail.push(c);});
+                    }
+                    if(valid && loads===1 && reads===1 && setters===1)
+                        profileTails.set(fn,{id,end:i+1});
+                }
             }
         }
-        return JSON.stringify(labels);
+        if(profileOnly) return JSON.stringify(labels);
     }
     const safeImplicit=[...implicit].every(n=>initialArt.has(n) || bindings.has(n.parent) ||
         (n.parent.arguments?.[0]===n && !shadow.has(call(n.parent)) &&
@@ -746,9 +768,12 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
         const all=n=>call(n)==="PlayerGroupAll" && !n.arguments.length && !shadow.has("PlayerGroupAll");
         const caption=n=>["StringToText","StringExternal"].includes(call(n)) &&
             !shadow.has(call(n)) && n.arguments.length===1 && tag(n.arguments[0])==="StringLiteral";
-        const stmts=fn.body.statements;
+        const profile=profileTails.get(fn);
+        const stmts=fn.body.statements.slice(0,profile?.end);
         let guarded=false, started=false;
         if(!stmts.every((stmt,i)=>{
+            if(profile && !guarded && !started && tag(stmt)==="VariableDeclaration" &&
+                text(stmt.type)==="playergroup" && !stmt.initializer && !scalar.has(text(stmt.name))) return true;
             if(!guarded && !started && tag(stmt)==="VariableDeclaration" && text(stmt.type)==="int" &&
                 !stmt.initializer && !scalar.has(text(stmt.name))) {
                 dims.add(text(stmt.name)); return true;
@@ -845,7 +870,11 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
             const placed=sites.some(n=>call(n)==="DialogControlSetPosition");
             results.push([id,[callback,trigger,kind,sites.length,moving,members,placed]]);
         }
-        if(results.length===members.length) for(const [id,row] of results) stagedImages[id]=row;
+        if(profile && (members[members.length-1]!==profile.id || made.get(profile.id)!=="label")) continue;
+        if(results.length===members.length) for(const [id,row] of results) {
+            if(profile) row.push(profile.id);
+            stagedImages[id]=row;
+        }
     }
     const flagPanels={};
     const safePanel=[...implicit].every(n=>call(n)!=="DialogLastCreated" ||

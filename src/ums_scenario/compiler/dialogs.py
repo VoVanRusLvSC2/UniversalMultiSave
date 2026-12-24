@@ -114,19 +114,23 @@ def staged_controls(candidates, scripts, persistent, fixed, children, private, p
         if edges:
             workers[trigger].append(tuple(edges))
     result = {}
-    for child, (callback, trigger, _, _, _, members, _) in candidates.items():
+    for child, (callback, trigger, _, _, _, members, _, *profile) in candidates.items():
         if members[0] != child or child not in children:
             continue
         parent = children[child][0]
         if parent in scripts.include_names or parent not in private:
             continue
         expected = ((parent,False), *((key,True) for key in members))
+        if profile:
+            if profile != [members[-1]]:
+                continue
+            expected += ((profile[0], "profile"),)
         if workers[trigger] != [expected]:
             continue
         family = {}
         for key in members:
             row = candidates.get(key)
-            if (not row or row[:2] != [callback,trigger] or row[5] != members or
+            if (not row or row[:2] != [callback,trigger] or row[5] != members or row[7:] != profile or
                     key in scripts.include_names or key not in children or children[key][0] != parent):
                 break
             family[key] = row[:4]

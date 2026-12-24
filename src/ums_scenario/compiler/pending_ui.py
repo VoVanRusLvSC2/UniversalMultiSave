@@ -213,5 +213,5 @@ def bind_profile_label(tree, code, name, profiles, destinations):
             bound = vm.get("umsProfileSetter")(_parser_input(src), labels[0])
             if bound:
                 branch[0] = f"if (uwProfileResume) {{ {bound} }} else {{ {branch[0]} }}"
-                return True
+                return labels[0]
     return False
