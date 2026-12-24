@@ -1,12 +1,25 @@
 // A named sibling after a suspension identifies the intended panel. A yield
 // alone is never evidence. Stop at branches, unknown effects and owner writes.
-function umsDelayedParents(file,{tag,spell,call,sdkUI,keepsDialog,hiddenCalls,defs}) {
+function umsDelayedParents(file,{tag,spell,call,sdkUI,keepsDialog,hiddenCalls,defs,children}) {
     const result=[];
     if (hiddenCalls.has("Wait") || defs.has("Wait")) return result;
     const direct=n=>tag(n)==="ExpressionStatement" ? n.expression : null;
     const assigns=n=>tag(n)==="BinaryExpression" && spell(n.operatorToken)==="=";
     const creates=new Set(["libNtve_gf_CreateDialogItemImage","libNtve_gf_CreateDialogItemLabel",
                            "libNtve_gf_CreateDialogItemButton","libNtve_gf_CreateDialogItemCheckBox"]);
+    // A resumed child must be independently constructible. Do not copy
+    // mutable arguments, calls to author code or earlier setup actions.
+    const pure=new Map([["StringToText",1],["StringExternal",1],["Color",3],["ColorWithAlpha",4]]);
+    function constant(n) {
+        if (["StringLiteral","NumericLiteral","TrueKeyword","FalseKeyword"].includes(tag(n))) return true;
+        if (tag(n)==="Identifier") return /^c_(anchor|triggerImageType|triggerBlendMode)[A-Za-z]+$/.test(spell(n))
+            && !hiddenCalls.has(spell(n)) && !defs.has(spell(n));
+        if (tag(n)==="PrefixUnaryExpression") return /^-\d+(?:\.\d+)?$/.test(spell(n));
+        if (tag(n)==="ParenthesizedExpression") return constant(n.expression);
+        const name=call(n);
+        return pure.has(name) && !hiddenCalls.has(name) && !defs.has(name) &&
+            n.arguments.length===pure.get(name) && n.arguments.every(constant);
+    }
     for (const fn of file.statements) {
         if (tag(fn)!=="FunctionDeclaration" || !fn.body) continue;
         const list=fn.body.statements;
@@ -39,6 +52,17 @@ function umsDelayedParents(file,{tag,spell,call,sdkUI,keepsDialog,hiddenCalls,de
             }
             if (!waited || !creates.has(name) || !sdkUI(expr)) continue;
             const target=expr.arguments[0];
+            const implicit=call(target)==="DialogLastCreated" && sdkUI(target);
+            if (spell(target)===key || (implicit && sibling)) {
+                const bindChild=direct(list[i+1]);
+                if (assigns(bindChild) && call(bindChild.right)==="DialogControlLastCreated" &&
+                    sdkUI(bindChild.right) && expr.arguments.slice(1).every(constant)) {
+                    const id=spell(bindChild.left);
+                    const args=[key,...expr.arguments.slice(1).map(spell)];
+                    children.push([key,id,bindChild.right.pos,name+"("+args.join(", ")+"); "+
+                        id+"=DialogControlLastCreated();"]);
+                }
+            }
             if (spell(target)===key) {
                 sibling=true;
             } else if (call(target)==="DialogLastCreated" && sdkUI(target)) {

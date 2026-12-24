@@ -18,7 +18,25 @@ def scalar_widgets(rows):
     return result
 
 
-def verify_scalar_widgets(stream, ends, fields):
+def _delayed_owners(rows, fields):
+    """Late children must be absent from their owner's initial construction."""
+    links = {row for row in rows if row.startswith("WidgetPreflight\t")}
+    delayed = {}
+    for row in rows:
+        if not row.startswith("DelayedFactory48\t"):
+            continue
+        _, kind, path, owner = row.split("\t")
+        key = binding_key(path, kind)
+        parent = binding_key(owner, "Dialog")
+        if (kind != "Control" or fields.get(key) != (kind, path)
+                or fields.get(parent) != ("Dialog", owner) or key in delayed
+                or f"WidgetPreflight\tControl\t{path}\t{owner}" not in links):
+            raise ValueError(f"Invalid delayed control binding {path}")
+        delayed[key] = parent
+    return delayed
+
+
+def verify_scalar_widgets(stream, ends, fields, rows=()):
     names = [t.text for t in stream]
     factories = {"UMSX_Scalar"+key:key for key in fields}
     definitions = {}
@@ -47,7 +65,9 @@ def verify_scalar_widgets(stream, ends, fields):
                 raise ValueError(f"Scalar invocation under wrong bank key {name}")
             calls[name]+=1
             sites[factories[name]] = i
-    owners = {}
+    # Eager children are claimed by the parent. A delayed child instead
+    # requires a matching preflight link and must never be claimed there.
+    owners = _delayed_owners(rows, fields)
     origins = {}
     for name,key in factories.items():
         if calls[name]!=1 or name not in definitions:
@@ -105,7 +125,33 @@ def verify_scalar_widgets(stream, ends, fields):
             raise ValueError(f"Wrong parent generation guard for {path}")
 
 
-def verify_source_claims(sources, fields):
+def _late_constructor(names, start, replay):
+    """Read the entire constructor, including nested arguments, before a claim."""
+    if replay:
+        # A factory wraps the call in if (creator(...)<=0) { ... return; }.
+        if start < 1 or names[start-1] != "}":
+            return ()
+        guard = start - 1
+        while guard > 0 and names[guard] != "{":
+            guard -= 1
+        if names[guard-3:guard] != ["<=", "0", ")"]:
+            return ()
+        end = guard - 3
+    else:
+        end = start - 1
+    if end <= 1 or names[end-1] != ")":
+        return ()
+    depth = 1
+    pos = end - 1
+    while pos > 0 and depth:
+        pos -= 1
+        depth += (names[pos] == ")") - (names[pos] == "(")
+    if depth or not pos or not names[pos-1].removeprefix("UMSX_").startswith("libNtve_gf_CreateDialogItem"):
+        return ()
+    return tuple(names[pos-1:end])
+
+
+def verify_source_claims(sources, fields, rows=()):
     """Check original registrations, including handlers moved into wait workers."""
     expected={}
     for key,(kind,path) in fields.items():
@@ -114,6 +160,9 @@ def verify_source_claims(sources, fields):
         expected[f'"{key}"']=([t.text for t in tokens(path)]+["="],
                              ["UMSL47_Claim","(",f'"{key}"',",",str(child).lower(),",",getter,"(",")",")",";"])
     found=set()
+    delayed = {f'"{key}"' for key in _delayed_owners(rows, fields)}
+    constructors = {}
+    replayed = set()
     for source in sources:
         if "UMSL47_Claim" not in source:
             continue
@@ -128,17 +177,26 @@ def verify_source_claims(sources, fields):
                 depth+=1
             elif name=="}":
                 depth-=1
-            if replay or not depth or name!="UMSL47_Claim" or i+2>=len(names):
+            if not depth or name!="UMSL47_Claim" or i+2>=len(names):
                 continue
             key=names[i+2]
-            if key not in expected:
+            if key not in expected or (replay and key not in delayed):
                 continue
             lhs,rhs=expected[key]
             start=i-len(lhs)
             if (start<1 or names[start-1] not in ("{",";","}") or names[start:i]!=lhs or
                     names[i:i+len(rhs)]!=rhs):
                 raise ValueError(f"Incorrect source widget claim for {key}")
+            if key in delayed:
+                ctor = _late_constructor(names, start, replay)
+                if not ctor or constructors.setdefault(key, ctor) != ctor:
+                    raise ValueError(f"Delayed constructor differs from source for {key}")
+                if replay:
+                    replayed.add(key)
+                    continue
             found.add(key)
+    if delayed != replayed:
+        raise ValueError("Missing delayed replay claims "+", ".join(sorted(delayed-replayed)))
     missing=set(expected)-found
     if missing:
         raise ValueError("Missing source widget claims "+", ".join(sorted(missing)))

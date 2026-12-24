@@ -160,7 +160,8 @@ def observe_widgets(exported, files, state):
     state.inherited_labels = {}
     if not any("TriggerAddEventDialogControl" in text for text in other_sources):
         available = {name:next(iter(kinds)) for name,kinds in by_path.items() if name not in direct and len(kinds)==1}
-        families = scalar_families(source, tree, available, other_sources, state.inherited_labels)
+        delayed = {}
+        families = scalar_families(source, tree, available, other_sources, state.inherited_labels, delayed)
         for owner, (parent, body, members) in families.items():
             if parent or any(state.guarded_widgets.get(m,owner)!=owner for m in members):
                 continue
@@ -169,6 +170,10 @@ def observe_widgets(exported, files, state):
                 state.guarded_widgets.pop(name, None)
                 if name in families:
                     state.scalar_widgets[name] = families[name]
+                    if name in delayed:
+                        parent, targets = delayed[name]
+                        for target in targets:
+                            state.warnings.append(f"DelayedFactory48\tControl\t{target}\t{parent}")
         for field,kind,pos in facts["registrations"]:
             if field in state.observed_widgets and field not in state.guarded_widgets:
                 sites[pos] = "DialogControlLastCreated" if kind=="Control" else "DialogLastCreated"

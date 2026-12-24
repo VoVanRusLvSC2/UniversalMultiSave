@@ -1460,7 +1460,7 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
         inventory["controlCopies"]=copies
     verify_marker_state(stream,ends,startup)
     if scalars:
-        verify_scalar_widgets(stream, ends, scalars)
+        verify_scalar_widgets(stream, ends, scalars, startup)
     if scalars or factories:
         keys=set(scalars or {}) | {k.strip('"') for k in (factories or {})}
         checked=verify_widget_preflight(stream, ends, startup, keys)
@@ -1541,7 +1541,7 @@ def inspect(archive, tsv):
         scalars = scalar_widgets(rows)
         if scalars:
             verify_source_claims((p.read_text(encoding="utf-8-sig",errors="replace") for p in root.rglob("*")
-                                  if p.is_file() and p.suffix.lower()==".galaxy"), scalars)
+                                  if p.is_file() and p.suffix.lower()==".galaxy"), scalars, rows)
         private = [line.split("\t")[1:] for line in rows if line.startswith("WorkerTrigger\t")]
         private.extend([*line.split("\t")[1:],None] for line in rows if line.startswith("ImmediateTrigger\t"))
         inventory = {"scalarFactories":len(scalars)}

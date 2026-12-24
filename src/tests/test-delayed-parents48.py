@@ -1,9 +1,14 @@
 """Only named, generation-checked parents can bridge a wait in editable scripts."""
+import sys
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
 from ums_scenario.analysis.globals import scan_scripts
 from ums_scenario.frontend.recovery_ast import index
+from ums_scenario.fields import generate
+from ums_scenario.templates import galaxy
+from ums_scenario.parser.lexer import tokens, pairs
+from widget_vm48 import widget_vm, install
 
 
 def bind(source):
@@ -40,6 +45,90 @@ assert "CreateDialogItemImage(gv_dialog,20," in generated
 assert "CreateDialogItemImage(DialogLastCreated(),10," in generated
 assert "UMSL47_Claim(" in generated
 assert not index(generated)["errors"]
+
+# Simulate checkpoints before either child, between them and after both.
+# Rebuilding the parent must not advance the handler across a later wait.
+code, report = generate("", [], [], expanded=True, scripts=state)
+assert report.count("ScalarWidgetFactory") == 4
+assert "Wait(" not in state.scalar_widgets["gv_dialog"][1]
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"tools"))
+from check_scalar_widgets import scalar_widgets, verify_scalar_widgets, verify_widget_preflight, verify_source_claims
+
+def verify_recipes(program, inventory, original=generated):
+    stream = list(tokens(program))
+    ends = pairs(stream)
+    rows = inventory.splitlines()
+    fields = scalar_widgets(rows)
+    verify_source_claims([original, program], fields, rows)
+    verify_scalar_widgets(stream, ends, fields, rows)
+    verify_widget_preflight(stream, ends, rows, set(fields))
+
+verify_recipes(code, report)
+try:
+    verify_recipes(code.replace('"button.dds"', '"future.dds"'), report)
+except ValueError as exc:
+    assert "differs from source" in str(exc)
+else:
+    raise AssertionError("altered delayed artwork accepted")
+late = "DelayedFactory48\tControl\tgv_back\tgv_dialog"
+assert late in report
+for changed in (report.replace(late, ""),
+                report.replace(late, late.replace("gv_dialog","gv_unknown")),
+                report.replace(late, late+"\n"+late),
+                report+"\n"+late.replace("gv_back","gv_front"),
+                report.replace("WidgetPreflight\tControl\tgv_back", "Removed")):
+    try:
+        verify_recipes(code, changed)
+    except ValueError:
+        continue
+    raise AssertionError("invalid delayed factory metadata accepted")
+
+vm = widget_vm(code)
+install(vm,galaxy("WidgetIdentity"))
+install(vm,galaxy("WidgetSlot"))
+install(vm,galaxy("ObservedWidget"))
+vm.eval("""
+let gv_dialog=0,gv_front=0,gv_back=0,gv_icon=0,phase=0,saveAt=0;
+const c_playerTypeUser=1, PlayerType=p=>Number(p<=3), c_maxPlayers=16, PlayerGroupAll=()=>1, DialogSetImageVisible=()=>{}, DialogSetVisible=()=>{}, c_timeGame=1;
+function Wait(){if(++phase===saveAt)UMS_AutoSave()}
+""")
+install(vm,generated[generated.index("void Show()"):])
+install(vm,code[code.index("void UMSX_Scalar"):code.index("void UMS_AutoRefresh")])
+install(vm,code[code.index("void UMS_AutoSave"):code.index("void UMS_AutoRestore")])
+prepare = code[code.index("void UMS_AutoPrepareFields"):]
+stream = list(tokens(prepare))
+install(vm,prepare[:stream[pairs(stream)[4]].end])
+vm.eval("""
+for (let cycle=0;cycle<100;cycle++) {
+    saveAt=cycle%3+1;
+    bank.clear();phase=0;Show();
+    if(saveAt===3)UMS_AutoSave();
+    if(cycle%2===0)Drop();
+    UMS_AutoPrepareFields();UMS_AutoPrepareFields();
+    if(engine.size!==1 || pictures.size!==saveAt || errors.length)throw Error("phase "+saveAt+" "+pictures.size+" "+JSON.stringify(errors));
+    for (const id of [gv_front,gv_back,gv_icon].slice(0,saveAt))
+        if(pictures.get(id)!==gv_dialog)throw Error("wrong owner");
+    Drop();
+}
+""")
+print("PASS delayed controls x100 before, between and after waits, with live and destroyed parents")
+
+array = source.replace("int gv_icon;", "").replace("int gv_back;", "int[3] gv_options;")
+array = array.replace("gv_back", "gv_options[1]").replace("gv_icon", "gv_options[2]")
+indexed, edited = bind(array)
+assert set(indexed.scalar_widgets["gv_options[]"][1]) == {"gv_options[1]", "gv_options[2]"}
+indexed_code, indexed_report = generate("", [], [], expanded=True, scripts=indexed)
+assert indexed_report.count("ScalarWidgetFactory") == 4
+verify_recipes(indexed_code, indexed_report, edited)
+for broken in (
+    array.replace("gv_options[2]", "gv_options[1]"),
+    array.replace("gv_options[2]", "gv_options[3]"),
+    array.replace("gv_options[2]", "gv_options[i]"),
+    array.replace("20,10", "RandomInt(1,2),10"),
+    array + "void Reg(){ TriggerAddEventDialogControl(t,0,gv_options[1],1); }",
+):
+    assert "gv_options[]" not in bind(broken)[0].scalar_widgets
+print("PASS delayed array requires independent recipes for every registered slot")
 
 # A library can own the dialog too. Only a recognized registered global
 # qualifies, regardless of how the syntax pass spells the identifier.

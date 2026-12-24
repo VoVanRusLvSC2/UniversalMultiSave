@@ -152,7 +152,7 @@ def _indexed_families(plan, slots, observed):
     return result
 
 
-def scalar_families(source, tree, observed, others, labels=None):
+def scalar_families(source, tree, observed, others, labels=None, delayed=None):
     counts = Counter(name for name, _, _ in tree["widgets"]["registrations"])
     escaped = set(tree["widgets"]["unsafeScalar"])
     candidates = {name for name in observed if counts[name]>=1 and ("[" in name or counts[name]==1)
@@ -201,12 +201,52 @@ def scalar_families(source, tree, observed, others, labels=None):
                 body = _project(recipe, [child])
                 if body:
                     result[child] = (owner,body,())
+    if plan.get("genericEvents"):
+        _delayed_children(tree, result, candidates, observed, slots, counts, delayed)
     if labels is not None:
         for field, owner in plan.get("inheritedLabels", {}).items():
             if (owner in result and field in result and result[field][0]==owner
                     and result[owner][2]==(field,)):
                 labels[field]=owner
     return result
+
+
+def _delayed_children(tree, result, candidates, observed, slots, counts, delayed):
+    """Attach independent child factories without extending the parent's initial body.
+
+    A load before the wait must leave these controls absent. Match the exact
+    registered writer and require all cells of an array to share one owner.
+    """
+    facts = tree["widgets"]
+    registrations = {(name, pos) for name, kind, pos in facts["registrations"] if kind == "Control"}
+    available = dict(_integer_leaves(tree, candidates))
+    grouped = {}
+    for owner, target, pos, recipe in facts.get("delayedChildren", ()):
+        name = shape(target)
+        if (owner not in result or result[owner][0] or isinstance(result[owner][1], dict)
+                or name in result or name not in available or observed.get(name) != "Control"
+                or (name, pos) not in registrations):
+            continue
+        if target != name and target not in slots.get(name, ()):
+            continue
+        if target == name and available[name]:
+            continue
+        grouped.setdefault((owner, name), {})[target] = recipe
+
+    for (owner, name), recipes in grouped.items():
+        if len(recipes) != counts[name] or set(recipes) != slots.get(name, {name}):
+            continue
+        bodies = {key: _project(recipe, [name], {name} if name in slots else ())
+                  for key, recipe in recipes.items()}
+        if not all(bodies.values()):
+            continue
+        parent, initial, members = result[owner]
+        if name in members:
+            continue
+        result[owner] = (parent, initial, (*members, name))
+        result[name] = (owner, bodies if name in slots else bodies[name], ())
+        if delayed is not None:
+            delayed[name] = (owner, tuple(bodies))
 
 
 def map_record_handles(source, include_names=(), preset_scalars=None):

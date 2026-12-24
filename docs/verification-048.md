@@ -323,3 +323,49 @@ registered library parents. Both focused tests passed again. R448 repeated
 the source scan with the final rules. The emitted Star Party source matched
 R436, and both extracted workers matched R446 and R447 on recompilation.
 These are offline checks. No gameplay or new twelve-map run is included.
+
+## R449–R450 · Rebuilding named controls created after waits
+
+Resolving the target of an implicit constructor did not give its result a
+factory. In a reduced editable include with one panel and three images,
+only the panel and first image had recipes before this change. The two
+later images had observable IDs but could not be rebuilt after destruction.
+
+Recovery now records a delayed constructor and its adjacent assignment
+separately. The analysis joins the assignment to its typed registration
+by source position, checks every written array slot and projects each
+constructor through the existing guarded emitter. Only the original setup
+belongs to the parent body. A later control is created independently when
+the saved live flag requires it. This path excludes mutable arguments,
+unknown calls, ambiguous owners and specific event bindings. The four
+supported NativeLib creators (image, label, button and checkbox) each
+declare a control result in the local NativeLib.TriggerLib.
+
+The focused test executes generated save and prepare code in QuickJS with
+mock game objects, a mock bank and the runtime ownership helpers. Over 100
+iterations it varies the checkpoint across three phases, alternates between
+keeping and destroying the panel and runs preparation twice. It checks the
+live control count and the parent of each expected handle. A separate
+fixture verifies two literal array slots and rejects duplicate, dynamic,
+out-of-bounds, effectful and specifically subscribed variants. This does
+not measure click delivery or in-game appearance.
+
+R449 built the map, then the packed verifier rejected a vote button.
+The old check required every child to be claimed inside the initial parent
+factory. R451 separates late claims using `DelayedFactory48`. Each must
+match its preflight parent, guarded creation order and live registration.
+The packed verifier compares constructor tokens across original assignment
+and replay, including nested arguments. Mutations of artwork, parent,
+timing metadata and preflight evidence fail the focused test.
+
+R451 rebuilt Star Party in 333.9 seconds and passed packed verification.
+All 96 R443 scalar factories remain. The 18 additional independent
+factories cover 16 voting controls and two score backgrounds. These differ
+from the 18 parent substitutions (3 vote and 15 score). Owned placements
+increased from 98 to 116 and preflight entries from 129 to 147. The same
+264 fields remain Partial. Worker 160 still has an unresolved implicit
+parent after parallel dispatch. No gameplay or cross-map result is implied.
+
+R450 and R452 exited zero with 784 PASS lines each. R452 overlapped
+verifier changes. R453 reran the scalar rebuild, indexed window and delayed
+parent tests, including the final packed alignment checks on fixtures.

@@ -127,7 +127,7 @@ def _ranges(source, tree):
              enumerate(re.finditer(r"[\U00010000-\U0010ffff]",source))]
     if extra:
         if tree.get("widgets"):
-            for group, column in (("claimSlots", 2), ("recipes", 4), ("unboundChildren", 2), ("anonymousPlans", 2)):
+            for group, column in (("delayedChildren", 2), ("claimSlots", 2), ("recipes", 4), ("unboundChildren", 2), ("anonymousPlans", 2)):
                 for site in tree["widgets"].get(group, ()):
                     site[column] -= bisect_left(extra, site[column])
             for site in tree["widgets"].get("delayedParents", ()):
