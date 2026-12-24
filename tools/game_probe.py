@@ -1,6 +1,6 @@
 """Run a trusted probe map via Game Toolkit's Galaxy bridge and stock SC2Switcher.
 
-Windows only. Requires pywin32 and SC2_GAME_TOOLKIT_HOME. This is a windowed
+Windows only. Requires pywin32 and either a pre-instrumented map or SC2_GAME_TOOLKIT_HOME. This is a windowed
 test, separate from game.attach. A map-authored bank is the completion signal.
 """
 import argparse
@@ -56,12 +56,43 @@ def verify_opening(tree):
     return times
 
 
+def stage_probe(source, output, bank, instrumented=False):
+    """Use only a dedicated, literal bank in an already instrumented QA copy."""
+    if not instrumented:
+        home = Path(os.environ["SC2_GAME_TOOLKIT_HOME"]).resolve(strict=True)
+        sys.path.insert(0, str(home / "app"))
+        from prepare import prepare_map
+        info = prepare_map(source, output, secrets.token_hex(16), home / "tools/mpqcli/mpqcli.exe")
+        return info["sourceUnchanged"]
+
+    import io
+    import mpyq
+    from ums_scenario.parser.lexer import tokens
+    if not bank.stem.startswith("Probe") or not bank.stem.isascii() or not bank.stem.isalnum():
+        raise ValueError("Instrumented QA needs a dedicated Probe bank")
+    data = source.read_bytes()
+    archive = mpyq.MPQArchive(io.BytesIO(data), listfile=False)
+    script = archive.read_file("MapScript.galaxy")
+    if not script:
+        raise ValueError("Missing probe script")
+    window = []
+    for token in tokens(script.decode("utf-8-sig")):
+        window.append(token.text)
+        if len(window) > 6:
+            window.pop(0)
+        if window == ["BankLoad", "(", json.dumps(bank.stem), ",", "1", ")"]:
+            break
+    else:
+        raise ValueError("Probe slot 1 bank does not match the requested evidence file")
+    target = output / "GameTest.SC2Map"
+    with target.open("xb") as file:
+        file.write(data)
+    return target.read_bytes() == data
+
+
 def run(args):
     import win32job
     import win32process
-    home = Path(os.environ["SC2_GAME_TOOLKIT_HOME"]).resolve(strict=True)
-    sys.path.insert(0, str(home / "app"))
-    from prepare import prepare_map
 
     output = args.output.resolve()
     bank = args.bank.resolve()
@@ -71,8 +102,8 @@ def run(args):
     source = args.map.resolve(strict=True)
     before = hashlib.sha256(source.read_bytes()).digest()
     output.mkdir(parents=True, exist_ok=False)
-    info = prepare_map(source, output, secrets.token_hex(16), home / "tools/mpqcli/mpqcli.exe")
-    if not info["sourceUnchanged"] or before != hashlib.sha256(source.read_bytes()).digest():
+    unchanged = stage_probe(source, output, bank, args.instrumented)
+    if not unchanged or before != hashlib.sha256(source.read_bytes()).digest():
         raise RuntimeError("Source changed during preparation")
     command = [str(switcher), "-run", str(output / "GameTest.SC2Map"),
                "-displaymode", "0", "-windowwidth", "1280", "-windowheight", "720", "-preload", "1"]
@@ -87,7 +118,7 @@ def run(args):
     logs = getattr(args, "isolated_logs", None)
     prior = set(logs.glob("*ScriptError*.txt")) if logs else set()
     start = time.monotonic()
-    report = {"backend": "windowed", "source": before.hex(), "status": "incomplete", "sections": []}
+    report = {"backend": "windowed", "instrumented": args.instrumented, "source": before.hex(), "status": "incomplete", "sections": []}
     try:
         process, thread, _, _ = win32process.CreateProcess(
             str(switcher), subprocess.list2cmdline(command), None, None, False,
@@ -139,6 +170,8 @@ if __name__ == "__main__":
     cli.add_argument("map", type=Path)
     cli.add_argument("output", type=Path)
     cli.add_argument("bank", type=Path)
+    cli.add_argument("--instrumented", action="store_true",
+                     help="Stage a trusted, already instrumented QA map without the toolkit bridge (requires src on PYTHONPATH)")
     cli.add_argument("--finish", default="Final")
     cli.add_argument("--install", type=Path, default=Path(os.environ["ProgramFiles(x86)"]) / "StarCraft II")
     cli.add_argument("--isolated-logs", type=Path,

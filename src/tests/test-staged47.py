@@ -284,3 +284,30 @@ except ValueError:
 else:
     raise AssertionError("no mutation accepted")
 print("PASS custom action requires exact change, rollback and identical replay in all slots")
+
+from game_probe import stage_probe
+from unittest.mock import patch, Mock
+from tempfile import TemporaryDirectory
+
+with TemporaryDirectory() as work:
+    folder=Path(work)
+    src=folder/"Original.SC2Map"
+    src.write_bytes(b"original")
+    bank=folder/"ProbeExample.SC2Bank"
+    archive=Mock()
+    with patch.dict(sys.modules, {"mpyq":archive}):
+        read_script=archive.MPQArchive.return_value.read_file
+        for bad in (b'// BankLoad("ProbeExample",1)', b'BankLoad("ProbeExample",2)',
+                    b'BankLoad("ProbeOther",1)', b'BankLoad(name,1)', b''):
+            read_script.return_value=bad
+            try:
+                stage_probe(src,folder,bank,True)
+            except ValueError:
+                pass
+            else:
+                raise AssertionError("incorrect probe accepted")
+            assert not (folder/"GameTest.SC2Map").exists()
+        read_script.return_value=b'BankLoad("ProbeExample", 1);'
+        assert stage_probe(src,folder,bank,True)
+        assert src.read_bytes()==(folder/"GameTest.SC2Map").read_bytes()==b"original"
+print("PASS dedicated instrumented probe bank, unchanged source and rejected mismatches")
