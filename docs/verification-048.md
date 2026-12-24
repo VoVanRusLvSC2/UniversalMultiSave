@@ -95,3 +95,7 @@ The separate R378 editor fixture contained WidgetIdentity, WidgetSlot, WidgetPre
 ## R379 — presentation loops following constructors
 
 The two complete Star Party animation handlers previously yielded no registered window family when analyzed together. The bounded-loop interpreter now checks every target against the constructed children and verifies the argument expressions. The stamped projection stops before the animation loop, leaving the original animation and wait sequence with its worker. The two handlers now yield 28 factories in isolation. Tests exclude foreign or unwritten targets, side-effecting arguments and non-unit increments. This result is independent of whole-map checks.
+
+## R380 — clear future image rotation
+
+A standard image with a rotation written only after capture now returns to zero rotation. The journal removes that override without clearing other property bits. Explicit angles, including zero, use the stored value. Non-images and XML templates remain outside the implicit reset. The actual property routine ran 100 simulated cycles with a remapped recipient. Native editor save/reopen and compilation passed, 434 bodies matched and the generated library was synchronized.

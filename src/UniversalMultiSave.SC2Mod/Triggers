@@ -18435,6 +18435,14 @@
                     }
                     else {
                         bits=UMS_LoadInt(k);
+                        // A rotation first applied after the checkpoint belongs to the
+                        // discarded timeline. Only ordinary images have a neutral baseline.
+                        if ((bits&amp;32)==0 &amp;&amp; DataTableValueExists(true,m) &amp;&amp; (DataTableGetInt(true,m)&amp;32)!=0
+                            &amp;&amp; DialogControlGetType(id)==c_triggerControlTypeImage &amp;&amp; UMSX_StandardControl(id)) {
+                            UMSX_DialogControlSetPropertyAsInt(id,c_triggerControlPropertyRotation,pg,0);
+                            DataTableSetInt(true,m,DataTableGetInt(true,m)-32);
+                            DataTableValueRemove(true,m+"32");
+                        }
                         // A saved caption can intentionally be empty. A declared property
                         // without its text payload is a damaged snapshot.
                         if ((bits&amp;16)!=0 &amp;&amp; !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"NameT"+k+"16")) {

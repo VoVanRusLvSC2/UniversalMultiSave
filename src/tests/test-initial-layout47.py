@@ -227,3 +227,44 @@ for(kind of [1,3]){
 true
 """)
 print("PASS slider and progress ranges x200 across disjoint intervals and mapped seats")
+
+vm=quickjs.Context()
+vm.eval("""
+let table=new Map(),bank=new Map(),writes=[],standard=true,kind=1;
+const c_triggerControlTypeImage=1,c_triggerControlTypeEditBox=2,c_triggerControlPropertyRotation=3;
+function DialogControlGetType(){return kind}
+function UMSX_StandardControl(){return standard}
+function DataTableValueExists(_,k){return table.has(k)}
+function DataTableGetInt(_,k){return table.get(k)}
+function DataTableSetInt(_,k,v){table.set(k,v)}
+function DataTableValueRemove(_,k){table.delete(k)}
+function UMS_LoadInt(k){return bank.get(k)||0}
+function UMS_SaveInt(k,v){bank.set(k,v)}
+function UMSX_DialogControlSetPropertyAsInt(id,prop,pg,value){
+    if(prop!==3 || pg!==2)throw Error("wrong property or seat");
+    writes.push(value);
+    table.set("bProp",(table.get("bProp")||0)|32);
+    table.set("bProp32",value);
+}
+"""+function("UMSX_Properties"))
+vm.eval("""
+for(let i=0;i<100;i++){
+    bank.clear();table.clear();writes=[];
+    UMSX_Properties("window","a",7,1,1,true);
+    table.set("bProp",32|2048);table.set("bProp32",180);
+    UMSX_Properties("window","b",9,2,2,false);
+    UMSX_Properties("window","b",9,2,2,false);
+    if(writes.join()!=="0"||table.get("bProp")!==2048||table.has("bProp32"))throw Error("future rotation");
+    table.set("aProp",32);table.set("aProp32",i);
+    UMSX_Properties("window","a",7,1,1,true);
+    UMSX_Properties("window","b",9,2,2,false);
+    if(writes[1]!==i)throw Error("lost explicit rotation");
+    standard=false;bank.clear();
+    UMSX_Properties("window","b",9,2,2,false);
+    standard=true;kind=4;
+    UMSX_Properties("window","b",9,2,2,false);
+    kind=1;
+    if(writes.length!==2)throw Error("template or non-image was reset");
+}
+""")
+print("PASS temporal image rotation x100, remapped seat, explicit zero, untouched template and sibling bits")
