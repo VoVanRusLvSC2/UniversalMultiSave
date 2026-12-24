@@ -828,6 +828,31 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
     return workers
 
 
+def verify_vision_table(sources, declared):
+    """Check packed calls, including adapters hosted in local includes."""
+    names={"DataTableSetRevealer","UMSR47_DataTableSetRevealer","UMSR47_SaveVision",
+           "UMSR47_SaveTableSight","UMSR47_ClearTableSight","UMSR47_LoadVision","UMSR47_LoadTableSight"}
+    count=Counter()
+    for source in sources:
+        if "DataTableSetRevealer" not in source and "UMSR47_" not in source:
+            continue
+        stream=list(tokens(source))
+        for i in range(1,len(stream)-1):
+            fn=stream[i].text
+            if fn in names and stream[i+1].text=="(" and stream[i-1].text!="void":
+                count[fn]+=1
+    if not declared:
+        if count["DataTableSetRevealer"]:
+            raise ValueError("Revealer table writes without a declared checkpoint route")
+        return 0
+    if count["DataTableSetRevealer"]!=1 or count["UMSR47_DataTableSetRevealer"]<2:
+        raise ValueError("Missing wrapped revealer table writes or raw aliases")
+    for fn in names-{"DataTableSetRevealer","UMSR47_DataTableSetRevealer"}:
+        if count[fn]!=1:
+            raise ValueError(f"{fn} expected once, got {count[fn]}")
+    return count["UMSR47_DataTableSetRevealer"]-1
+
+
 def inspect(archive, tsv):
     rows=tsv.read_text(encoding="utf-8-sig").splitlines()
     callbacks=dialog_callbacks(rows)
@@ -845,6 +870,10 @@ def inspect(archive, tsv):
                                   if p.is_file() and p.suffix.lower()==".galaxy"), scalars)
         private = [line.split("\t")[1:] for line in rows if line.startswith("WorkerTrigger\t")]
         inventory = {"scalarFactories":len(scalars)}
+        if counts["VisionTable"] or any("DataTableSetRevealer" in r for r in rows):
+            inventory["visionTableWrites"]=verify_vision_table(
+                (p.read_text("utf-8-sig",errors="replace") for p in root.rglob("*")
+                 if p.is_file() and p.suffix.lower()==".galaxy"),counts["VisionTable"])
         from ums_scenario.compiler.regions import placed_regions
         workers = verify((root / "MapScript.galaxy").read_text(encoding="utf-8-sig"), callbacks, factories, inventory, scalars, private, rows, placed_regions(root))
     if len(workers) < counts["ResumableWait"] + counts["CustomWait"]:

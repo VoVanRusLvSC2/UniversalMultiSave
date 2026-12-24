@@ -145,7 +145,7 @@ def emit(recipes, transformed, lifecycle):
     return "\n".join([*drop, *save, "}", *load, "}", ""]), managed
 
 
-def presentation_owners(original, transformed, repaint, markers):
+def presentation_owners(original, transformed, repaint, markers, marker_source=""):
     """Credit a handle family only if all actual slots have matching lifetime hooks."""
     source = clean(original)
     final = clean(transformed)
@@ -191,9 +191,13 @@ def presentation_owners(original, transformed, repaint, markers):
                     return n
                 if any(releases(v)<drops.count(v) for v in set(drops)):
                     continue
-                result[family] = (
-                    "Persistent objective marker factories and tracked destruction"
-                )
+                import hashlib
+                key="Marker"+hashlib.sha256(family.encode()).hexdigest()[:16]
+                strict=(family in slots and f'"Persistent marker mismatch {key}"' in marker_source
+                        and f'UMS_PingState("{key}",{family},false);' in marker_source
+                        and f'UMS_PingState("{key}",{family},true);' in marker_source)
+                result[family] = ("Checked permanent marker with static model and scoped destruction"
+                                  if strict else "Persistent objective marker factories and tracked destruction")
             elif all(f"{v}=null;" in final for v in uses):
                 result[family] = (
                     "Observed actor templates and destruction. Animation phase is estimated."

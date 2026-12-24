@@ -223,3 +223,38 @@ rows.get("dead23").live=true;
 !valid()
 """)
 print("PASS marker preflight rejects each missing key, invalid host, preserves empty tooltip and explicit absence")
+
+from ums_scenario.rewind import persistent_arrays
+from ums_scenario.analysis.vision import presentation_owners
+free=source.replace("524287.0","0.0")+"\nvoid End(){PingDestroy(gv_marker);}"
+def proof(text):
+    return persistent_arrays(text,scalar=True,strict=True)
+assert proof(free)
+for altered in [free.replace("0.0, 270","524287.0, 270"), free+"void Leak(){Other(gv_marker);}",
+                free+"void All(){PingDestroyAll();}",free.replace("PingDestroy(gv_marker);","")]:
+    assert not proof(altered)
+output,ids=objective_pings(free,SimpleNamespace(capture=[],restore=[]))
+assert "Persistent marker mismatch" in output
+bound=output+"PingDestroy(gv_marker); gv_marker=0;"
+assert presentation_owners(free,bound,"",ids,output)["gv_marker"].startswith("Checked permanent")
+assert not presentation_owners(free,bound.replace("Persistent marker mismatch",""),"",ids)["gv_marker"].startswith("Checked permanent")
+ctx.eval("""
+function PingGetPosition(){return 11;}
+function PointGetX(p){return p;}
+function PointGetY(p){return p;}
+function PingGetColor(){return 22;}
+function ColorGetComponent(c,i){return c+i;}
+function PingGetDepth(){return 3;}
+function PingGetScale(){return 3;}
+let rotation=3;
+function PingGetRotation(){return rotation;}
+function UMS_LoadReal(){return 3;}
+"""+output.replace("void ","function ").replace("    int umsrPrevious;", "    let umsrPrevious;").replace("    unit umsrTarget;", "    let umsrTarget;"))
+ctx.eval("""
+live=true;fail=false;attached=false;target=null;current=null;visible=true;ignore=false;gv_marker=serial;
+for(let i=0;i<100;i++){
+    rotation=3;reason="";UMSR_LoadPings();if(reason)throw Error(reason);
+    rotation=2;UMSR_LoadPings();if(!reason.startsWith("Persistent marker mismatch"))throw Error("rotation");
+}
+""")
+print("PASS permanent marker readback and rejected rotation loss x100, escapes and finite lifetime excluded")

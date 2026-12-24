@@ -82,3 +82,20 @@ for unsafe in ("Call(Other(),UnitLastCreated());", "Call(UnitLastCreated(),Other
     assert pin_unit(w+unsafe,"","")[1]==""
 assert pin_unit("Wait(UserDelay(),c_timeGame);\n"+read,"","")[1]==""
 print("PASS enclosing user calls, opaque siblings and effectful wait delays")
+
+from check_compiled import verify_vision_table
+lifecycle = """void UMSR47_DataTableSetRevealer(){ DataTableSetRevealer(true,key,h); }
+void UMSR47_LoadTableSight(){ UMSR47_DataTableSetRevealer(true,name,h); }
+void Capture(){ UMSR47_SaveVision(); UMSR47_SaveTableSight(); }
+void Apply(){ UMSR47_ClearTableSight(); UMSR47_LoadVision(); UMSR47_LoadTableSight(); }"""
+use="void Set(){ UMSR47_DataTableSetRevealer(true,name,h); }"
+raw=use.replace("UMSR47_","")
+assert verify_vision_table([lifecycle,use],True)==1
+for sources,declared in [([raw],False),([lifecycle,raw],True),
+                          ([lifecycle.replace("UMSR47_ClearTableSight();",""),use],True)]:
+    try:
+        verify_vision_table(sources,declared)
+    except ValueError:
+        continue
+    raise AssertionError("accepted incomplete vision table")
+print("PASS packed table aliases require capture, cleanup and restore across includes")

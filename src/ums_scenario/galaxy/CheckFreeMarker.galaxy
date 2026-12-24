@@ -1,0 +1,13 @@
+        if (umsrTarget!=null || PingGetPosition(@field)==null || UMS_LoadPoint("@key")==null ||
+            PointGetX(PingGetPosition(@field))!=PointGetX(UMS_LoadPoint("@key")) ||
+            PointGetY(PingGetPosition(@field))!=PointGetY(UMS_LoadPoint("@key")) ||
+            PingGetDepth(@field)!=UMS_LoadReal("@keyD") ||
+            PingGetScale(@field)!=UMS_LoadReal("@keyS") ||
+            PingGetRotation(@field)!=UMS_LoadReal("@keyR") ||
+            ColorGetComponent(PingGetColor(@field),0)!=ColorGetComponent(UMS_LoadColor("@key"),0) ||
+            ColorGetComponent(PingGetColor(@field),1)!=ColorGetComponent(UMS_LoadColor("@key"),1) ||
+            ColorGetComponent(PingGetColor(@field),2)!=ColorGetComponent(UMS_LoadColor("@key"),2) ||
+            ColorGetComponent(PingGetColor(@field),3)!=ColorGetComponent(UMS_LoadColor("@key"),3)) {
+            DataTableSetString(true,"UMS.VerifyError","Persistent marker mismatch @key");
+            return;
+        }

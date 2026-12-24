@@ -843,7 +843,7 @@ def expand(
         owners.update(legacy_owners)
         runtime = helpers + runtime
         owners.update(
-            vision.presentation_owners(original, transformed, repaint, markers)
+            vision.presentation_owners(original, transformed, repaint, markers, marker_source)
         )
     if expanded:
         from ums_scenario.rewind import rewind_facts

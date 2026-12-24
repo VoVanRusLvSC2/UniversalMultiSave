@@ -35,6 +35,7 @@ void UMSR47_LoadVision() {
     point high;
     bool enabled;
     if (total<0 || total>4096) { DataTableSetString(true,"UMS.Block","Invalid vision registry"); return; }
+@clearTable
     while (i<=umsr47Top) {
         if (umsr47Live[i]!=null) { VisRevealerDestroy(umsr47Live[i]); }
         umsr47Live[i]=null;

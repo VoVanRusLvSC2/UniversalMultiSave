@@ -1,0 +1,71 @@
+// Shared table entries are aliases, not separate sources of visibility.
+string[4096] umsr47SightKeys;
+int umsr47SightCount;
+void UMSR47_DataTableSetRevealer(bool shared,string name,revealer h) {
+    int i=0;
+    DataTableSetRevealer(shared,name,h);
+    if (!shared) { return; }
+    while (i<umsr47SightCount) {
+        if (umsr47SightKeys[i]==name) { return; }
+        i+=1;
+    }
+    if (i>=4096) { umsr47Lost=true; return; }
+    umsr47SightKeys[i]=name;
+    umsr47SightCount+=1;
+}
+bool UMSR47_TableSight(string name) {
+    return DataTableValueExists(true,name) && DataTableValueType(true,name)==c_dataTypeRevealer;
+}
+void UMSR47_SaveTableSight() {
+    int i=0;
+    int n=0;
+    int slot;
+    string name;
+    string key;
+    while (i<umsr47SightCount) {
+        name=umsr47SightKeys[i];
+        if (UMSR47_TableSight(name)) {
+            slot=UMSR47_Find(DataTableGetRevealer(true,name));
+            key="SightTable"+IntToString(n);
+            UMS_SaveString(key,name);
+            UMS_SaveInt(key,slot+1);
+            n+=1;
+        }
+        i+=1;
+    }
+    UMS_SaveInt("SightTable",n+1);
+}
+void UMSR47_ClearTableSight() {
+    int i=0;
+    string name;
+    while (i<umsr47SightCount) {
+        name=umsr47SightKeys[i];
+        if (UMSR47_TableSight(name)) { DataTableValueRemove(true,name); }
+        umsr47SightKeys[i]="";
+        i+=1;
+    }
+    umsr47SightCount=0;
+}
+void UMSR47_LoadTableSight() {
+    int i=0;
+    int n=UMS_LoadInt("SightTable")-1;
+    int slot;
+    string key;
+    string name;
+    if (n<0 || n>4096) { DataTableSetString(true,"UMS.VerifyError","Invalid vision table"); return; }
+    while (i<n) {
+        key="SightTable"+IntToString(i);
+        slot=UMS_LoadInt(key)-1;
+        name=UMS_LoadString(key);
+        if (slot<0 || slot>umsr47Top || (slot>0 && umsr47Live[slot]==null)) {
+            DataTableSetString(true,"UMS.VerifyError","Missing vision table slot "+key);
+            return;
+        }
+        UMSR47_DataTableSetRevealer(true,name,umsr47Live[slot]);
+        if (slot>0 && (!UMSR47_TableSight(name) || DataTableGetRevealer(true,name)!=umsr47Live[slot])) {
+            DataTableSetString(true,"UMS.VerifyError","Vision table mismatch "+key);
+            return;
+        }
+        i+=1;
+    }
+}

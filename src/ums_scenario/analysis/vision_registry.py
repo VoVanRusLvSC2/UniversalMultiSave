@@ -6,7 +6,7 @@ from ..source import shape, fields
 from ..templates import galaxy
 
 HOOKS = {
-    "VisRevealerCreate", "VisRevealerEnable", "VisRevealerDestroy",
+    "VisRevealerCreate", "VisRevealerEnable", "VisRevealerDestroy", "DataTableSetRevealer",
     "RegionEntireMap", "RegionCircle", "RegionRect",
 }
 
@@ -90,12 +90,26 @@ def observe_vision(files,runtime,code,scripts,ids,lifecycle, *, declarations=Non
             rows.append((path,kind,loops))
         bindings.append(f"    p=0; while (p<{loops[0][1]}) {{ UMSR47_Adopt({root}[p],p,RegionFromId({external[root]})); p+=1; }}")
     paths=[path for path,s in files.items() if "VisRevealer" in s or declarations is not None]
-    if not rows or len(paths)!=1 or "VisRevealer" in code:
+    if len(paths)!=1 or "VisRevealer" in code:
         return runtime,{}
     path=paths[0]
     source=files[path]
+    table=bool(call_sites(source+"\n"+runtime,{"DataTableSetRevealer"},exclude_local=True)) if "DataTableSetRevealer" in source+runtime else False
+    if not rows and not table:
+        return runtime,{}
+    if not table and "DataTableSetRevealer" in source+runtime:
+        return runtime,{}
     include=re.search(r'(?m)^include\s+"TriggerLibs/[^"]+"[ \t]*$',source)
-    if (not include and declarations is None) or "UMSR47_" in source+runtime:
+    # Other adapters share the prefix (e.g. generated marker teardown).
+    # Reserve only identifiers actually declared by this adapter.
+    modules=["VisionOwners","VisionState"]
+    if table:
+        modules.append("VisionTable")
+    if bindings:
+        modules.append("VisionAdopt")
+    reserved=set(re.findall(r"\b(?:UMSR47_|umsr47)\w+", "\n".join(map(galaxy,modules))))
+    used=set(re.findall(r"\b(?:UMSR47_|umsr47)\w+", (declarations or "")+source+"\n"+runtime))
+    if (not include and declarations is None) or reserved.intersection(used):
         return runtime,{}
     original=_observe(source)
     workers=_observe(runtime)
@@ -113,6 +127,8 @@ def observe_vision(files,runtime,code,scripts,ids,lifecycle, *, declarations=Non
         hooks=hooks.replace("void UMSR47_VisRevealerEnable(",adopt+"\nvoid UMSR47_VisRevealerEnable(")
         hooks=hooks.replace("    VisRevealerEnable(h,enabled);",
             "    if (h!=null && slot==0) { UMSR47_ExternalVision(); slot=UMSR47_Find(h); }\n    VisRevealerEnable(h,enabled);")
+    if table:
+        hooks+="\n"+galaxy("VisionTable")
     header = ""
     if declarations is not None:
         # GUI maps place the generated worker include directly before the
@@ -127,11 +143,16 @@ def observe_vision(files,runtime,code,scripts,ids,lifecycle, *, declarations=Non
     ))
     state=galaxy("VisionState").replace("    string key;",declarations+"    string key;")
     state=state.replace("@saveFields",_fields(rows,True)).replace("@loadFields",_fields(rows,False))
+    state=state.replace("@clearTable","    UMSR47_ClearTableSight();" if table else "")
     if bindings:
         lifecycle.capture.append("UMSR47_ExternalVision();")
         lifecycle.restore.append("UMSR47_ExternalVision();")
     lifecycle.capture.append("UMSR47_SaveVision();")
+    if table:
+        lifecycle.capture.append("UMSR47_SaveTableSight();")
     lifecycle.restore.append("UMSR47_LoadVision();")
+    if table:
+        lifecycle.restore.append("UMSR47_LoadTableSight();")
     owners={shape(path):"Tracked revealer owner, region and enabled flag. Explored fog remains engine-owned." for path,_,_ in rows}
     return header+state+workers,owners
 
@@ -158,7 +179,9 @@ def observe_map(files,runtime,code,scripts,ids,lifecycle):
             return code,runtime,{}
     scripts_view={"main":code[split:]}
     runtime,owners=observe_vision(scripts_view,runtime,"",scripts,ids,lifecycle,declarations=prefix)
-    if not owners:
+    if not owners and "void UMSR47_SaveTableSight()" not in runtime:
         return code,runtime,{}
     headers=galaxy("VisionHeader") if split<boundary.start() else ""
+    if headers and "void UMSR47_SaveTableSight()" in runtime:
+        headers+="\nvoid UMSR47_DataTableSetRevealer(bool shared,string name,revealer h);\n"
     return code[:split]+headers+scripts_view["main"],runtime,owners

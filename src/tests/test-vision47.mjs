@@ -7,13 +7,26 @@ const src=execFileSync("python",["-c",[
     "from ums_scenario.analysis.vision_registry import observe_map",
     "from ums_scenario.templates import Lifecycle",
     "from ums_scenario.analysis.globals import ScriptState",
-    "code='revealer[2][4] gv_view;\\nbool gt_Give_Func(bool testConds,bool runActions){VisRevealerCreate(1,RegionFromId(7));return true;}'",
+    "code='revealer[2][4] gv_view;\\nbool gt_Give_Func(bool testConds,bool runActions){VisRevealerCreate(1,RegionFromId(7));DataTableSetRevealer(true,key,VisRevealerLastCreated());return true;}'",
+    "plain=code[code.index('bool gt_'):]",
+    "for helper,ok in [('UMSR47_Drop_items',True),('UMSR47_Find',False)]:",
+    "    worker='void '+helper+'(int i){}'",
+    "    mapped,support,_=observe_map({},worker,plain,ScriptState(),(),Lifecycle())",
+    "    assert ('UMSR47_DataTableSetRevealer' in mapped)==ok",
+    "    assert ('UMSR47_SaveTableSight' in support)==ok",
     "code,workers,owners=observe_map({},'',code,ScriptState(),(7,),Lifecycle())",
     "assert 'UMSR47_VisRevealerCreate' in code and 'gv_view[][]' in owners",
+    "assert 'UMSR47_DataTableSetRevealer' in code and 'UMSR47_LoadTableSight' in workers",
     "print(workers)"
 ].join("\n")],{encoding:"utf8"}).replaceAll("\r","");
-const bag=new Map(),placed={id:7},live=new Set();
+const table=new Map(),bag=new Map(),placed={id:7},live=new Set();
 const ctx={
+    c_dataTypeRevealer:28,
+    DataTableSetRevealer:(shared,k,h)=>{if(shared)table.set(k,h)},
+    DataTableGetRevealer:(_,k)=>table.get(k),
+    DataTableValueExists:(_,k)=>table.has(k),
+    DataTableValueType:(_,k)=>typeof table.get(k)==="number"?1:28,
+    DataTableValueRemove:(_,k)=>table.delete(k),
     gv_view:[Array(4).fill(null),Array(4).fill(null)],
     IntToString:String,RegionFromId:i=>i===7?placed:null,RegionEntireMap:()=>({world:true}),
     Point:(x,y)=>({x,y}),PointGetX:p=>p.x,PointGetY:p=>p.y,
@@ -26,7 +39,7 @@ const ctx={
     VisRevealerEnable(h,on){assert(live.has(h));h.on=on;},
     VisRevealerDestroy(h){assert(live.delete(h));}
 };
-for(const [type,def] of [["Int",0],["Bool",false],["Point",null]]) {
+for(const [type,def] of [["Int",0],["Bool",false],["Point",null],["String",""]]) {
     ctx["UMS_Save"+type]=(key,v)=>bag.set(type+key,v);
     ctx["UMS_Load"+type]=key=>bag.get(type+key)??def;
 }
@@ -43,18 +56,33 @@ ctx.gv_view[1][3]=a;
 ctx.UMSR47_VisRevealerEnable(a,false);
 ctx.gv_view[0][2]=create(3,ctx.UMSR47_RegionCircle({x:6,y:9},4));
 create(4,ctx.UMSR47_RegionRect(1,2,7,9));
+ctx.UMSR47_DataTableSetRevealer(true,"Alias",a);
+ctx.UMSR47_DataTableSetRevealer(true,"Alias",a);
+ctx.UMSR47_DataTableSetRevealer(true,"Other",a);
+ctx.UMSR47_DataTableSetRevealer(false,"Local",a);
 ctx.UMSR47_SaveVision();
+ctx.UMSR47_SaveTableSight();
+assert.equal(bag.get("IntSightTable"),3);
 assert(!ctx["UMS.Block"]);
 for(let i=0;i<100;i++){
     ctx.UMSR47_VisRevealerDestroy(ctx.gv_view[0][1]);
     const future=create(5,ctx.UMSR47_RegionEntireMap());
     ctx.gv_view[1][0]=future;
+    ctx.UMSR47_DataTableSetRevealer(true,"Future",future);
+    ctx.UMSR47_DataTableSetRevealer(true,"Reused",future);
+    table.set("Reused",5);
     ctx.UMSR47_LoadVision();
     assert(!ctx["UMS.Block"]);
     assert.equal(live.size,3);
     assert(!live.has(future));
     assert.equal(ctx.gv_view[1][0],null);
     const restored=ctx.gv_view[0][1];
+    ctx.UMSR47_LoadTableSight();
+    assert.equal(table.get("Alias"),restored);
+    assert.equal(table.get("Other"),restored);
+    assert(!table.has("Future"));
+    assert.equal(table.get("Reused"),5);
+    assert(!ctx["UMS.VerifyError"]);
     assert.equal(restored,ctx.gv_view[1][3]);
     assert.deepEqual(restored,{player:2,area:placed,on:false});
     assert.equal(ctx.gv_view[0][2].area.r,4);
@@ -64,3 +92,8 @@ bag.set("IntSightRef0_0i1",4);
 ctx.UMSR47_LoadVision();
 assert.match(ctx["UMS.Block"],/Invalid vision index/);
 console.log("PASS vision x100 with remap, future deletion, slot reuse, disabled aliases, dynamic regions and corrupt index");
+
+bag.set("IntSightTable0",5000);
+ctx.UMSR47_LoadTableSight();
+assert.match(ctx["UMS.VerifyError"],/Missing vision table slot/);
+console.log("PASS vision aliases x100, shared key removal, type reuse and invalid slot rejection");

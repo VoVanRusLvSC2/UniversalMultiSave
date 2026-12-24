@@ -155,13 +155,13 @@ def rewrite_conditions(root, code):
     return code, changed
 
 
-def persistent_arrays(source, *, scalar=False):
+def persistent_arrays(source, *, scalar=False, strict=False):
     if "libNtve_gf_CreatePingFacingAngle" not in source:
         return {}
     import json
     from .frontend.recovery_ast import _parser_input, _worker_parser
     vm,_=_worker_parser()
-    result=vm.get("umsPingArrays")(_parser_input(source),scalar)
+    result=vm.get("umsPingArrays")(_parser_input(source),scalar,strict)
     recipes={}
     for name,(model,duration),width in json.loads(result or "[]"):
         if scalar:
@@ -216,6 +216,7 @@ def objective_pings(source, lifecycle):
     keys = []
     from .templates import galaxy
     template = galaxy("PingRestore")
+    checked = persistent_arrays(source,scalar=True,strict=True) if markers else {}
     for field, call in markers.items():
         if not call:
             continue
@@ -223,7 +224,11 @@ def objective_pings(source, lifecycle):
         # Never borrow LastCreated when native creation fails.
         save.append(f'    UMS_SaveBool("{key}Live",{field}>0);')
         save.append(f'    if ({field}>0) {{ UMS_SaveBool("{key}Attached",PingGetUnit({field})!=null); UMS_PingState("{key}",{field},true); }}')
-        load.append(template.replace("@field", field).replace("@key", key).replace("@create", call).rstrip())
+        restore = template
+        if field in checked:
+            restore = restore.replace(
+                "        if (PingGetUnit(@field)!=",galaxy("CheckFreeMarker")+"\n        if (PingGetUnit(@field)!=")
+        load.append(restore.replace("@field", field).replace("@key", key).replace("@create", call).rstrip())
         keys.append(field)
     if not keys:
         return "", []

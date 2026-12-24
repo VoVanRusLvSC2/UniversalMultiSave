@@ -902,7 +902,7 @@ function umsTransientPanel(text, beforeInstrumentation=false) {
 
 // Require every live assignment in a family to follow the same persistent
 // ping constructor. No user calls or other ping factories may intervene.
-function umsPingArrays(text,scalar=false) {
+function umsPingArrays(text,scalar=false,strict=false) {
     const file=umsAnalysisFile("pings.galaxy",text);
     if(file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return null;
     const tag=n=>n && sdk_utils.getKindName(n.kind);
@@ -910,6 +910,7 @@ function umsPingArrays(text,scalar=false) {
     const spell=n=>text.slice(n.pos,n.end).trim();
     const call=n=>tag(n)==="CallExpression"?spell(n.expression):"";
     const pending=[file], recipes=new Map(), unsafe=new Set();
+    const releases=new Set();
     const locals=new Set(), globals=new Map(), records=new Map(), shadow=new Set();
     function declared(n) {
         const dims=[];
@@ -924,6 +925,7 @@ function umsPingArrays(text,scalar=false) {
             globals.set(...declared(n));
     }
     if (["PingLastCreated","libNtve_gf_CreatePingFacingAngle","PlayerGroupAll"].some(name=>shadow.has(name))) return null;
+    if(strict && (snippet || shadow.has("PingDestroy"))) return null;
     const roots=new Map(), widths=new Map();
     function destination(node) {
         let n=node;
@@ -1000,6 +1002,21 @@ function umsPingArrays(text,scalar=false) {
     while(pending.length) {
         const node=pending.pop();
         sdk_utils.forEachChild(node,c=>{pending.push(c);});
+        if(strict && tag(node)==="Identifier" && globals.has(spell(node))) {
+            const id=spell(node), p=node.parent;
+            if(call(p)==="PingDestroy" && p.arguments.length===1 && p.arguments[0]===node)
+                releases.add(id);
+            else if(!(tag(p)==="VariableDeclaration" && p.name===node) &&
+                    !(tag(p)==="BinaryExpression" && p.left===node && spell(p.operatorToken)==="=" &&
+                      (call(p.right)==="PingLastCreated" || spell(p.right)==="c_invalidPingId")))
+                unsafe.add(id);
+        }
+        if(strict && call(node)==="PingDestroyAll") return null;
+        if(strict && call(node)==="PingLastCreated") {
+            const p=node.parent;
+            if(!(tag(p)==="BinaryExpression" && p.right===node && tag(p.left)==="Identifier") &&
+               !(call(p)==="PingSetPosition" && p.arguments[0]===node)) return null;
+        }
         if(["VariableDeclaration","ParameterDeclaration"].includes(tag(node)) && node.name) {
             if(node.parent!==file || (node.initializer && spell(node.initializer)!=="c_invalidPingId"))
                 locals.add(spell(node.name));
@@ -1017,10 +1034,11 @@ function umsPingArrays(text,scalar=false) {
             continue;
         }
         const choice=spell(node.operatorToken)==="="?recipe(node):null;
+        if(strict && (recipes.has(id) || !choice || Number(choice[1])!==0)) unsafe.add(id);
         if(!choice || (recipes.has(id) && String(recipes.get(id))!==String(choice))) unsafe.add(id);
         else recipes.set(id,choice);
     }
-    return JSON.stringify([...recipes].filter(([id])=>!unsafe.has(id) && !locals.has(roots.get(id)))
+    return JSON.stringify([...recipes].filter(([id])=>(!strict || releases.has(id)) && !unsafe.has(id) && !locals.has(roots.get(id)))
         .map(([id,choice])=>[id,choice,widths.get(id)||0]));
 }
 

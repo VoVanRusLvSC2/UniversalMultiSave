@@ -69,7 +69,7 @@ function umsIndex(file,text,full,host) {
         }
         return null;
     }
-    const hooked = new Map(), escaped = new Set();
+    const hooked = new Map(), escaped = new Set(), positioned = new Set();
     const wholeValues = new Set();
     const pending = [[file,-1,-1]];
     while (pending.length) {
@@ -161,6 +161,8 @@ function umsIndex(file,text,full,host) {
                 } else if (!(tag==="VariableDeclaration" && p.name === n && !p.initializer)
                         && !(tag==="BinaryExpression" && ["==","!="].includes(spell(p.operatorToken)))
                         && !(tag==="CallExpression" && stockUse(p,ref))) escaped.add(id);
+                else if (tag==="CallExpression" && p.arguments[0]===ref &&
+                         spell(p.expression)==="DialogControlSetPosition") positioned.add(id);
             }
         }
         if (kind === "VariableDeclaration" && owner === -1 && kindOf(n.type)==="IntKeyword"
@@ -335,6 +337,7 @@ function umsIndex(file,text,full,host) {
         }
     }
     const result = {functions, calls, nodes, triggers, helperRefs, errors, includes, lazy, closedLazy, preambles, intConstants, identityLiterals, stockHooks, conditionalLast, regionLookups,
+        positionedLayouts: stockHooks.filter(id=>positioned.has(id)),
         stockRecipes: stockHooks.map(id=>[id,hooked.get(id)])};
     if (!errors.length) {
         result.unreferenced = file.statements.filter(n=>kindOf(n)==="VariableDeclaration"

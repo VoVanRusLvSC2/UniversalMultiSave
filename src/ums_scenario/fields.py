@@ -31,12 +31,16 @@ AI_STATE = galaxy("AIOptions")
 AI_WAVES = galaxy("AIWaves")
 
 
-def layout_recipes(source):
+def layout_recipes(source, positioned=None):
     """Only direct AST-proven stock bindings with immutable layout paths."""
     from .frontend.recovery_ast import index
     tree = index(source)
     if tree["errors"]:
         return {}
+    if positioned is not None:
+        for name,rows in tree["stockRecipes"]:
+            if name in tree["positionedLayouts"] and all(r[1]=="c_triggerControlTypePanel" for r in rows):
+                positioned.add(name + "".join(f"[i{j}]" for j in range(len(rows[0][0]))))
     return {
         name + "".join(f"[i{j}]" for j in range(len(rows[0][0]))): rows
         for name, rows in tree["stockRecipes"]
@@ -97,7 +101,8 @@ def generate(
         raise ValueError("Start from the clean map, without prior bindings.")
     from .frontend.recovery_ast import dialog_retirements
     ui_retirement = dialog_retirements(source)
-    frames = (layout_recipes(source) if expanded and "DialogControlHookupStandard" in code
+    positioned=set()
+    frames = (layout_recipes(source, positioned) if expanded and "DialogControlHookupStandard" in code
               and not ui_retirement["all_controls"] else {})
     if expanded and scripts and not ui_retirement["all_controls"]:
         frames.update(scripts.stock_members)
@@ -248,7 +253,9 @@ def generate(
             report.append(f"{evidence[1]}\t{t}\t{path}\t{evidence[2]}")
             continue
         if expanded and shape(path) in owners and t in ("Ping", "actor", "revealer"):
-            report.append(f"Partial\t{t}\t{path}\t{owners[shape(path)]}")
+            reason=owners[shape(path)]
+            status="Supported" if t=="Ping" and reason.startswith("Checked permanent marker ") else "Partial"
+            report.append(f"{status}\t{t}\t{path}\t{reason}")
             continue
         managed = (
             expanded
@@ -600,14 +607,23 @@ def generate(
     motion = scripts.motion_ids if expanded else ()
     if motion:
         signature=(signature,"placed-motion47",motion)
+    if expanded and transformed and "void UMSR47_SaveTableSight()" in transformed:
+        signature=(signature,"vision-table47")
+        report.append("VisionTable\trevealer\tDataTableSetRevealer")
     from .compiler import user_fields
     user_rows, notices = user_fields.selectors(source,data_folder) if expanded else ([], [])
     report.extend(notices)
     if user_rows:
         signature=(signature,"user-data47",user_rows)
         checks.extend(user_fields.calls(user_rows,1))
+    positioned.intersection_update(path for path,kind,_ in rows if kind=="Control")
+    if positioned:
+        signature=(signature,"stock-position47",tuple(sorted(positioned)))
+        report.extend("StockPosition\tControl\t"+path for path in sorted(positioned))
     schema = hashlib.sha256(repr(signature).encode()).hexdigest()[:16]
     lines = [galaxy("LibraryLayout")] if grids else []
+    if positioned:
+        lines.append(galaxy("StockPosition"))
     for kind,codec in sorted({(k,c) for _,_,k,c in user_rows}):
         lines.append(user_fields.routine(kind,codec))
     for category,field,kind,codec in user_rows:
@@ -1043,6 +1059,8 @@ def generate(
                 # List contents must exist before the ordinary selection pass.
                 # Prepare has already replayed the writes. Do not clear the selection again.
                 stmt = f"if ({v}>0) {{ UMSX_Control(k,{v},true); }}" if save else ""
+                if save and path in positioned:
+                    stmt = f'if ({v}>0) {{ UMSX_StockPosition47({v}); }} ' + stmt
                 if save and path in children:
                     stmt = (f'if ({v}>0) {{ UMS_SaveInt(k+"Child",2); }} '
                             f'else {{ UMS_SaveInt(k+"Child",1); }} ') + stmt
