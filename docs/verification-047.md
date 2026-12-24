@@ -964,3 +964,18 @@ cycles with stale overlay values, swapped seats and a missing target.
 The native editor matched all 434 GUI bodies. The R214 suite reported
 525 PASS lines before the extra R215 permission stress test. These two
 changes postdate the R212 matrix. No new in-game or Battle.net run.
+
+## R215 — combined verification at a9a1ef6
+
+All twelve archives were built again with the same frozen source,
+including the latest tint and seat visibility changes. The suite exited
+successfully with 526 PASS lines. All 2,047 source components matched on
+removal. All field keys and classifications matched R212. The direct
+catalog and technology call inventory also matched R212 for each map
+and action. There were no new bypasses. See verification-047-r215-full.json.
+
+Each of the twelve separate local instrumented test copies passed
+staging with the correct probe bank and a byte-for-byte file comparison.
+Staging does not start SC2. This revision has no new gameplay results.
+The remaining 1,852 partial records and external binding exclusions
+prevent a universal support claim. No installer or public release.
