@@ -625,7 +625,7 @@ function umsRecordLoop(statement,index,size,root,order,tag,spell,number) {
 
 // Only record leaves whose full prefix chain never escapes. Reading
 // another sibling is fine, copying the containing record is not.
-function umsRecordTimers(file,tag,spell,fields,order,functions,safe,borrow,origins) {
+function umsRecordTimers(file,tag,spell,fields,order,functions,safe,borrow,origins,slots) {
     const wanted=[...fields].filter(k=>k.includes("."));
     if (!wanted.length) return;
     const types=new Map(), globals=new Map();
@@ -730,7 +730,9 @@ function umsRecordTimers(file,tag,spell,fields,order,functions,safe,borrow,origi
         }
     }
     for (const list of byRoot.values()) for (const item of list) {
-        if (!item.invalid && item.created!==null) origins.set(item.key,item.created);
+        if (item.invalid || item.created===null) continue;
+        origins.set(item.key,item.created);
+        if (item.at>=0) slots.set(item.key,item.size);
     }
 }
 
@@ -823,7 +825,7 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
                 (type==="bool" && (raw==="true" || raw==="false"))) immutable.set(name,type);
         }
     }
-    const timerOrigins=new Map();
+    const timerOrigins=new Map(), recordSlots=new Map();
     let timerArrays=new Map();
     if (order && !functions.has("TimerCreate") && !functions.has("TriggerAddEventTimer")) {
         const candidates=new Set(), rejected=new Set();
@@ -839,7 +841,7 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
         timerArrays=umsStartupTimerArrays(file,tag,spell,timerFields,order,functions,safeTimer);
         for (const [key,item] of timerArrays) timerOrigins.set(key+"[i0]",item.created);
         const borrowsTimer=umsBorrowedArguments(file,tag,spell,safeTimer,functions,"timer");
-        umsRecordTimers(file,tag,spell,timerFields,order,functions,safeTimer,borrowsTimer,timerOrigins);
+        umsRecordTimers(file,tag,spell,timerFields,order,functions,safeTimer,borrowsTimer,timerOrigins,recordSlots);
         while (scan.length && candidates.size) {
             const n=scan.pop();
             sdk_utils.forEachChild(n,c=>{scan.push(c);});
@@ -875,6 +877,25 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
                 return !!item && order.has(stmt) && order.get(stmt)>item.created &&
                     tag(arg.argumentExpression)==="NumericLiteral" && /^(0|[1-9][0-9]*)$/.test(slot) &&
                     Number(slot)<item.size;
+            }
+            if (recordSlots.size && order.has(stmt)) {
+                let current=arg, path="", index=null;
+                while (tag(current)==="PropertyAccessExpression" || tag(current)==="ElementAccessExpression") {
+                    if (tag(current)==="PropertyAccessExpression") path="."+spell(current.name)+path;
+                    else {
+                        const slot=current.argumentExpression;
+                        if (index!==null || tag(slot)!=="NumericLiteral" || !/^(0|[1-9][0-9]*)$/.test(spell(slot)))
+                            return false;
+                        index=Number(spell(slot));
+                        path="[i0]"+path;
+                    }
+                    current=current.expression;
+                }
+                if (index!==null && tag(current)==="Identifier") {
+                    path=spell(current)+path;
+                    return recordSlots.has(path) && index<recordSlots.get(path) &&
+                        order.get(stmt)>timerOrigins.get(path);
+                }
             }
             return (kind==="Identifier" || kind==="PropertyAccessExpression") && timerOrigins.has(raw) && order.has(stmt) &&
                 order.get(stmt)>timerOrigins.get(raw);

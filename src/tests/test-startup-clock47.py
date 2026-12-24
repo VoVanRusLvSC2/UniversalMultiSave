@@ -208,3 +208,14 @@ assert not indexed_timers(indexed,"gv_array[4].clock")
 leaf="struct S { timer[3] clocks; }; S gv_data; void InitGlobals(){int i;for(i=0;i<3;i+=1){gv_data.clocks[i]=TimerCreate();}} void InitMap(){InitGlobals();}"
 assert indexed_timers(leaf,"gv_data.clocks[3]")=={"gv_data.clocks[i0]"}
 print("PASS record arrays and timer members require exact dimensions, complete initialization and safe sibling loops")
+
+def bound_index(script):
+    return permanent_triggers(script,timer_fields=["gv_array[3].clock"])
+listen="gt=TriggerCreate(\"Run\");TriggerAddEventTimer(gt,gv_array[2].clock);"
+script="trigger gt; bool Run(bool a,bool b){return true;}"+indexed.replace("InitGlobals();","InitGlobals();"+listen)
+assert "gt" in bound_index(script)
+assert not bound_index(script.replace("[2].clock","[3].clock"))
+assert not bound_index(script.replace("[2].clock","[last].clock"))
+assert not bound_index(script.replace("InitGlobals();"+listen,listen+"InitGlobals();"))
+assert not bound_index(script.replace("gv_array[2].clock","another[2].clock"))
+print("PASS record timer event binding requires a literal live slot installed after initialization")
