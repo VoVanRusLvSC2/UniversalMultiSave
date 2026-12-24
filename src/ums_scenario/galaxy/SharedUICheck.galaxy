@@ -1,0 +1,5 @@
+    mask=UMS_LoadInt(k+"Slots47")-1;
+    if (mask<0 || mask>=@limit || (mask!=0 && p<=0)) {
+        DataTableSetString(true,"UMS.Block","Invalid shared @kind binding "+k);
+        return;
+    }

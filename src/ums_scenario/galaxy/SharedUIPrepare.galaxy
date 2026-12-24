@@ -1,0 +1,15 @@
+    mask=UMS_LoadInt(k+"Slots47")-1;
+    if (mask<0 || mask>=@limit || (mask!=0 && p<=0)) {
+        DataTableSetString(true,"UMS.VerifyError","Invalid shared @kind binding "+k);
+        return;
+    }
+    if (mask==0 && p>0) {
+        Dialog@prefixSetVisible(p,PlayerGroupAll(),false);
+    }
+    i0=0;
+    while (i0<@size) {
+        if ((mask&(1<<i0))!=0) { @root[i0]=p; }
+        else { @root[i0]=c_invalidDialog@prefixId; }
+        i0+=1;
+    }
+    if (mask!=0) { @apply }

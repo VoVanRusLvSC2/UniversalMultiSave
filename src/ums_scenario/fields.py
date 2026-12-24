@@ -654,6 +654,13 @@ def generate(
                     and parts[2] in sizes and parts[3] == "Existing control"):
                 report[i] = ("\t".join(parts[:3]) + f"\tStock layout with {sizes[parts[2]]} binding rules. "
                              "Internal template properties are not verified.")
+    from .compiler import shared_ui
+    shared = shared_ui.bindings(source, rows, scripts, set(grids) | set(observed) | set(isolated)
+                                | set(aliases) | set(frames) | set(rebuild), report) if expanded else {}
+    if shared:
+        signature = (signature, "shared-ui47", sorted(shared.items()))
+        checks.extend(shared_ui.transfer(path, t, loops, "Check", False)
+                      for path, t, loops in rows if path in shared)
     stock_checks=[]
     position_links=[]
     positioned.intersection_update(path for path,kind,_ in rows if kind=="Control")
@@ -888,6 +895,9 @@ def generate(
         if derived:
             ordered=sorted(ordered,key=lambda row: row[0] in derived)
         for path, t, loops in ordered:
+            if path in shared:
+                lines.append(shared_ui.transfer(path, t, loops, action, index_controls))
+                continue
             if (path in derived or path in scripts.static_refs or path in scripts.literal_handles) and action not in ("Save","Restore"):
                 continue
             if path in image_recipes and action not in ("Save","Prepare"):
@@ -1403,7 +1413,8 @@ def generate(
             [
                 "// Reject changed fields before the world is touched or a backup is chosen.",
                 "bool UMS_AutoCheckFields(bool testConds,bool runActions) {",
-                *(["    string k;"] + [f"    int i{i};" for i in range(max((len(a) for path,t,a in rows if t in bindings or path in geometries or path in aliases),default=0))] if checks else []),
+                *(["    int p;", "    int mask;"] if shared else []),
+                *(["    string k;"] + [f"    int i{i};" for i in range(max((len(a) for path,t,a in rows if t in bindings or path in geometries or path in aliases or path in shared),default=0))] if checks else []),
                 *([f'    if (runActions && UMS_LoadString("MapRevision42")!="" && UMS_LoadString("MapRevision42")!="{revision}") {{',
                    '        DataTableSetString(true,"UMS.Block","Different map revision"); return false;',
                    '    }'] if revision else []),

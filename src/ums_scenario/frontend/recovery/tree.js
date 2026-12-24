@@ -129,6 +129,61 @@ function umsIndex(file,text,full,host) {
     }
     const hooked = new Map(), escaped = new Set(), positioned = new Set();
     const wholeValues = new Set();
+    const sharedUI=new Map(), unsafeUI=new Set();
+    // Require one group enumeration with exactly one assignment in the
+    // body. A Create, Wait or even another setter invalidates this proof.
+    function sharedWriter(ref,assign) {
+        const last=assign.right;
+        const native=(node,name,count)=>kindOf(node)==="CallExpression" &&
+            spell(node.expression)===name && !localFunctions.has(name) && node.arguments.length===count;
+        const kind=native(last,"DialogControlLastCreated",0)?"Control":
+                   native(last,"DialogLastCreated",0)?"Dialog":null;
+        if(!kind || kindOf(ref.argumentExpression)!=="Identifier") return null;
+        const body=assign.parent?.parent, loop=body?.parent;
+        if(kindOf(loop)!=="WhileStatement" || kindOf(loop.expression)!=="TrueKeyword" ||
+           body.statements?.length!==3 || body.statements[2]!==assign.parent ||
+           kindOf(assign.parent)!=="ExpressionStatement") return null;
+        const list=loop.parent?.statements, at=list?.indexOf(loop);
+        if(!(at>=2)) return null;
+        const cursor=spell(ref.argumentExpression);
+        const lhs=(s)=>kindOf(s)==="ExpressionStatement" && kindOf(s.expression)==="BinaryExpression" &&
+            spell(s.expression.operatorToken)==="=" && kindOf(s.expression.left)==="Identifier" && spell(s.expression.left);
+        const group=lhs(list[at-2]);
+        if(!group || group===cursor || !native(list[at-2].expression.right,"PlayerGroupAll",0) ||
+           lhs(list[at-1])!==cursor || spell(list[at-1].expression.right)!=="-1" ||
+           lhs(body.statements[0])!==cursor) return null;
+        const next=body.statements[0].expression.right;
+        if(!native(next,"PlayerGroupNextPlayer",2) || spell(next.arguments[0])!==group ||
+           spell(next.arguments[1])!==cursor) return null;
+        const stop=body.statements[1], test=stop.expression;
+        if(kindOf(stop)!=="IfStatement" || stop.elseStatement || stop.thenStatement?.statements?.length!==1 ||
+           kindOf(stop.thenStatement.statements[0])!=="BreakStatement" ||
+           kindOf(test)!=="BinaryExpression" || spell(test.left)!==cursor ||
+           spell(test.operatorToken)!=="<" || spell(test.right)!=="0") return null;
+        return [kind,assign.line+1];
+    }
+    function inspectShared(n,id) {
+        const ref=n.parent;
+        if(kindOf(ref)==="VariableDeclaration" && ref.parent===file && ref.name===n && !ref.initializer) return;
+        if(kindOf(ref)!=="ElementAccessExpression" || ref.expression!==n) {
+            unsafeUI.add(id); return;
+        }
+        const use=ref.parent, tag=kindOf(use);
+        if(tag==="BinaryExpression") {
+            const op=spell(use.operatorToken);
+            if(op==="==" || op==="!=") return;
+            if(op==="=" && use.left===ref) {
+                if(["c_invalidDialogControlId","c_invalidDialogId"].includes(spell(use.right))) return;
+                const origin=sharedWriter(ref,use);
+                if(origin && !sharedUI.has(id)) { sharedUI.set(id,origin); return; }
+            }
+        }
+        if(tag==="CallExpression" && !localFunctions.has(spell(use.expression)) && use.arguments[0]===ref &&
+           umsUIArities.get(spell(use.expression))===use.arguments.length &&
+           /^(Dialog(Control)?(Set|Is|Get)|libNtve_gf_(Set|Get|Show|Enable)DialogItem)/.test(spell(use.expression))) return;
+        unsafeUI.add(id);
+    }
+    const groupLoops=text.includes("PlayerGroupNextPlayer") && text.includes("LastCreated");
     const pending = [[file,-1,-1]];
     while (pending.length) {
         let [n,parent,owner] = pending.pop();
@@ -152,6 +207,7 @@ function umsIndex(file,text,full,host) {
             helperRefs.push(spell(n).slice(1,-1));
         if (kind === 'Identifier') {
             let id = spell(n);
+            if(groupLoops && id.startsWith("gv_")) inspectShared(n,id);
             if (id.startsWith("gf_") &&
                     !(kindOf(n.parent)==="FunctionDeclaration" && n.parent.name===n) &&
                     !(kindOf(n.parent)==="CallExpression" && n.parent.expression===n))
@@ -406,6 +462,7 @@ function umsIndex(file,text,full,host) {
     }
     const result = {functions, calls, nodes, triggers, helperRefs, errors, includes, lazy, closedLazy, preambles, intConstants, identityLiterals, stockHooks, conditionalLast, regionLookups,
         positionedLayouts: stockHooks.filter(id=>positioned.has(id)),
+        sharedUI:[...sharedUI].filter(([id])=>!unsafeUI.has(id)),
         stockRecipes: stockHooks.map(id=>[id,hooked.get(id)])};
     if (!errors.length) {
         result.unreferenced = file.statements.filter(n=>kindOf(n)==="VariableDeclaration"

@@ -1,0 +1,15 @@
+    k="@key";
+    mask=0;
+    p=0;
+    i0=0;
+    while (i0<@size) {
+        if (@root[i0]>0) {
+            if (p>0 && p!=@root[i0]) {
+                DataTableSetString(true,"@error","Shared @kind has distinct handles "+k);
+                return;
+            }
+            p=@root[i0];
+            mask=mask|(1<<i0);
+        }
+        i0+=1;
+    }

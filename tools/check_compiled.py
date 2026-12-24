@@ -196,6 +196,68 @@ def verify_click_index(stream, ends):
     return len(tracked)
 
 
+def verify_shared_ui(stream, ends, rows):
+    """Check each shared handle against all four emitted functions in the packed script."""
+    claims = {}
+    for line in rows:
+        if not line.startswith("SharedUI\t"):
+            continue
+        _, kind, field, _ = line.split("\t", 3)
+        key = '"' + binding_key(field, kind) + '"'
+        if key in claims or kind not in ("Dialog", "Control") or not field.endswith("[i0]"):
+            raise ValueError(f"Bad shared UI claim {field}")
+        claims[key] = (kind, field)
+    if not claims:
+        return 0
+    words = [token.text for token in stream]
+    phases = {"UMS_AutoRefresh", "UMS_AutoCheckFields", "UMS_AutoSave", "UMS_AutoPrepareFields"}
+    seen = Counter()
+    dimensions = {}
+    for i, fn in enumerate(words):
+        if fn not in phases or words[i+1:i+2] != ["("]:
+            continue
+        brace = ends[i+1]+1
+        if words[brace] != "{":
+            continue
+        stop = ends[brace]
+        keys = [j for j in range(brace+3, stop) if words[j-2]=="=" and words[j-1].startswith('"A')]
+        for pos, j in enumerate(keys):
+            key = words[j-1]
+            if key not in claims:
+                continue
+            kind, field = claims[key]
+            section = words[j+1:keys[pos+1]-3 if pos+1<len(keys) else stop]
+            block = "".join(word.removeprefix("umsLocal_").rstrip("_")
+                            if re.fullmatch(r"umsLocal_(k|p|mask|i0)_*", word) else word
+                            for word in section)
+            scan = re.match(r"mask=0;p=0;i0=0;while\(i0<(\d+)\)", block)
+            if not scan or not 2 <= int(scan[1]) <= 30 or dimensions.setdefault(key, int(scan[1])) != int(scan[1]):
+                raise ValueError(f"Inconsistent shared UI dimensions {field} in {fn}")
+            expected = ["p="+field+";", "mask=mask|(1<<i0);", "p!="+field]
+            if fn == "UMS_AutoRefresh":
+                expected.append("UMS_Register"+kind+"(k,p);")
+            elif fn == "UMS_AutoSave":
+                expected.append('UMS_SaveInt(k+"Slots47",mask+1);')
+                if kind == "Control":
+                    expected.append("UMSX_Control(k,p,true);")
+            else:
+                expected.extend(['mask=UMS_LoadInt(k+"Slots47")-1;', "mask>="+str(1<<dimensions[key]),
+                                 "mask!=0&&p<=0"])
+                if fn == "UMS_AutoPrepareFields":
+                    expected.extend(["(mask&(1<<i0))!=0", field+"=p;", field+"=c_invalidDialog"])
+                    if kind == "Control":
+                        expected.append("UMSX_Control(k,p,false);")
+            for pattern in expected:
+                if pattern not in block:
+                    raise ValueError(f"Missing shared UI operation {field} in {fn}: {pattern}")
+            seen[key,fn] += 1
+    for key, (_, field) in claims.items():
+        for fn in phases:
+            if seen[key,fn] != 1:
+                raise ValueError(f"Expected one shared UI route {field} in {fn}")
+    return len(claims)
+
+
 def verify_stock_panels(stream, ends, rows):
     """Match live sampling and deferred readback to the same checkpoint key."""
     owned={line.split("\t")[2] for line in rows if line.startswith("OwnedPosition\tControl\t")}
@@ -912,6 +974,9 @@ def verify_capture_routes(stream, ends, rows):
 def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, private=(), startup=(), region_manifest=None):
     stream = list(tokens(script))
     ends = pairs(stream)
+    shared = verify_shared_ui(stream, ends, startup)
+    if inventory is not None and shared:
+        inventory["sharedUI"] = shared
     stock=verify_stock_panels(stream,ends,startup)
     if inventory is not None and stock:
         moved=sum(row.startswith("StagedPosition\tControl\t") for row in startup)
