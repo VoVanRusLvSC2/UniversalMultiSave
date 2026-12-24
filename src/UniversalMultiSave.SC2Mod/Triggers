@@ -7976,6 +7976,7 @@
             <Item Type="FunctionDef" Id="5818E77F" Library="A55E0401" />
             <Item Type="FunctionDef" Id="5C067D61" Library="A55E0401" />
             <Item Type="FunctionDef" Id="220AEE9A" Library="A55E0401" />
+            <Item Type="FunctionDef" Id="D8B821B4" Library="A55E0401" />
             <Item Type="FunctionDef" Id="0B8CA45D" Library="A55E0401" />
             <Item Type="FunctionDef" Id="B3D0104E" Library="A55E0401" />
             <Item Type="FunctionDef" Id="64A0B1D6" Library="A55E0401" />
@@ -18082,6 +18083,44 @@
                     }
                     return true;
                 }
+                // A private anonymous shape is sampled only for a proven single listener.
+                // Retain at most one handle per callback. Never query geometry of arbitrary
+                // author regions while routing unclassified subscriptions.
+                void UMSX_TriggerAddEventUnitRegion(trigger handler,unitref filterUnit,region area,bool entering) {
+                    string name;
+                    TriggerAddEventUnitRegion(handler,filterUnit,area,entering);
+                    if (handler==null || filterUnit!=null || area==null) { return; }
+                    name="UMS.eventRegion."+TriggerGetFunction(handler);
+                    if (DataTableValueExists(true,name+"Owner") &amp;&amp; DataTableGetTrigger(true,name+"Owner")==handler) {
+                        DataTableSetBool(true,name+"Many",true);
+                        return;
+                    }
+                    DataTableSetTrigger(true,name+"Owner",handler);
+                    DataTableSetBool(true,name+"Many",false);
+                    DataTableSetRegion(true,name+"Shape",area);
+                    DataTableSetBool(true,name+"Enter",entering);
+                }
+                bool UMSX_EventRegionSnapshot(string key,trigger handler,string callback,bool save) {
+                    string name="UMS.eventRegion."+callback;
+                    string value;
+                    region area;
+                    point low;
+                    point high;
+                    if (handler==null || TriggerGetFunction(handler)!=callback) { return false; }
+                    if (!DataTableValueExists(true,name+"Owner") || DataTableGetTrigger(true,name+"Owner")!=handler) { return false; }
+                    if (!DataTableValueExists(true,name+"Many") || DataTableGetBool(true,name+"Many")) { return false; }
+                    if (!DataTableValueExists(true,name+"Shape") || !DataTableValueExists(true,name+"Enter")) { return false; }
+                    area=DataTableGetRegion(true,name+"Shape");
+                    if (area==null) { return false; }
+                    low=RegionGetBoundsMin(area);
+                    high=RegionGetBoundsMax(area);
+                    if (low==null || high==null) { return false; }
+                    value=FixedToString(PointGetX(low),6)+" "+FixedToString(PointGetY(low),6)+" "+FixedToString(PointGetX(high),6)+" "+FixedToString(PointGetY(high),6);
+                    if (DataTableGetBool(true,name+"Enter")) { value=value+" in"; }
+                    else { value=value+" out"; }
+                    if (save) { UMS_SaveString(key+"EventArea",value); return true; }
+                    return UMS_LoadString(key+"EventArea")==value;
+                }
                 // Range subscriptions retain coordinates sampled at registration. Never
                 // reconstruct them from a unit that may have moved or died since then.
                 void UMSX_TriggerAddEventUnitRangePoint(trigger handler,unitref filterUnit,point center,fixed radius,bool entering) {
@@ -22278,6 +22317,16 @@
             <Parameter Type="ParamDef" Id="2D972B37" Library="Ntve" />
             <Parameter Type="ParamDef" Id="2499246E" Library="Ntve" />
             <Parameter Type="ParamDef" Id="00D8693F" Library="Ntve" />
+        </Element>
+        <Element Type="FunctionDef" Id="D8B821B4">
+            <Identifier>UMSX_TriggerAddEventUnitRegion</Identifier>
+            <Label Type="Label" Id="00000008" Library="Ntve" />
+            <FlagEvent />
+            <FlagNative />
+            <FlagHidden />
+            <Parameter Type="ParamDef" Id="00000325" Library="Ntve" />
+            <Parameter Type="ParamDef" Id="00000326" Library="Ntve" />
+            <Parameter Type="ParamDef" Id="00000327" Library="Ntve" />
         </Element>
         <Element Type="FunctionDef" Id="0B8CA45D">
             <Identifier>UMSX_TriggerAddEventUnitRangePoint</Identifier>

@@ -1,0 +1,4 @@
+if (!UMSX_EventRegionSnapshot(k,@field,"@callback",true)) {
+    DataTableSetString(true,"UMS.Block","Missing region event @callback");
+    return;
+}

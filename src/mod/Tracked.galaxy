@@ -1294,6 +1294,44 @@ bool UMSX_PlayerEventSnapshot(string key,trigger handler,string callback,int cou
     }
     return true;
 }
+// A private anonymous shape is sampled only for a proven single listener.
+// Retain at most one handle per callback. Never query geometry of arbitrary
+// author regions while routing unclassified subscriptions.
+void UMSX_TriggerAddEventUnitRegion(trigger handler,unitref filterUnit,region area,bool entering) {
+    string name;
+    TriggerAddEventUnitRegion(handler,filterUnit,area,entering);
+    if (handler==null || filterUnit!=null || area==null) { return; }
+    name="UMS.eventRegion."+TriggerGetFunction(handler);
+    if (DataTableValueExists(true,name+"Owner") && DataTableGetTrigger(true,name+"Owner")==handler) {
+        DataTableSetBool(true,name+"Many",true);
+        return;
+    }
+    DataTableSetTrigger(true,name+"Owner",handler);
+    DataTableSetBool(true,name+"Many",false);
+    DataTableSetRegion(true,name+"Shape",area);
+    DataTableSetBool(true,name+"Enter",entering);
+}
+bool UMSX_EventRegionSnapshot(string key,trigger handler,string callback,bool save) {
+    string name="UMS.eventRegion."+callback;
+    string value;
+    region area;
+    point low;
+    point high;
+    if (handler==null || TriggerGetFunction(handler)!=callback) { return false; }
+    if (!DataTableValueExists(true,name+"Owner") || DataTableGetTrigger(true,name+"Owner")!=handler) { return false; }
+    if (!DataTableValueExists(true,name+"Many") || DataTableGetBool(true,name+"Many")) { return false; }
+    if (!DataTableValueExists(true,name+"Shape") || !DataTableValueExists(true,name+"Enter")) { return false; }
+    area=DataTableGetRegion(true,name+"Shape");
+    if (area==null) { return false; }
+    low=RegionGetBoundsMin(area);
+    high=RegionGetBoundsMax(area);
+    if (low==null || high==null) { return false; }
+    value=FixedToString(PointGetX(low),6)+" "+FixedToString(PointGetY(low),6)+" "+FixedToString(PointGetX(high),6)+" "+FixedToString(PointGetY(high),6);
+    if (DataTableGetBool(true,name+"Enter")) { value=value+" in"; }
+    else { value=value+" out"; }
+    if (save) { UMS_SaveString(key+"EventArea",value); return true; }
+    return UMS_LoadString(key+"EventArea")==value;
+}
 // Range subscriptions retain coordinates sampled at registration. Never
 // reconstruct them from a unit that may have moved or died since then.
 void UMSX_TriggerAddEventUnitRangePoint(trigger handler,unitref filterUnit,point center,fixed radius,bool entering) {

@@ -96,7 +96,7 @@ with TemporaryDirectory() as work:
 print("PASS player event inspection resolves the emitted map include and rejects native calls left inside it")
 
 tracked=(Path(__file__).resolve().parents[1]/"mod/Tracked.galaxy").read_text("utf8")
-body=tracked[tracked.index("void UMSX_RecordPlayerEvent"):tracked.index("// Range subscriptions retain")]
+body=tracked[tracked.index("void UMSX_RecordPlayerEvent"):tracked.index("// A private anonymous shape")]
 body=re.sub(r"(?m)^(?:void|bool) (UMSX_\w+)\(([^)]*)\)",lambda m:
     "function "+m[1]+"("+",".join(p.split()[-1] for p in m[2].split(","))+")",body)
 body=re.sub(r"(?m)^    (?:int|string) ","    let ",body)

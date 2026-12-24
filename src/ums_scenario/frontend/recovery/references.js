@@ -963,6 +963,47 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
         }
         return isolatedRegions=true;
     }
+    // Only the registration owns this new shape. A bound can move later.
+    // Compare the actual registered geometry, never rerun the source getter.
+    const sampledAreas=new Map();
+    function boundsSite(node,name,args,trigger) {
+        if(!ids.get("observeBounds")?.size || sampledAreas.has(trigger) ||
+            !ids.get("RegionFromId")?.size || !regionsStayPrivate()) return false;
+        const event=node.parent, native="TriggerAddEventUnitRegion";
+        if(tag(event)!=="CallExpression" || spell(event.expression)!==native ||
+            shadowedSelectors.has(native) || events.get(native)?.join()!=="unitref,region,bool" ||
+            event.arguments[2]!==node || tag(event.arguments[1])!=="NullKeyword" ||
+            !["TrueKeyword","FalseKeyword"].includes(tag(event.arguments[3]))) return false;
+        const matches=(a,names,signature)=>tag(a)==="CallExpression" &&
+            names.includes(spell(a.expression)) && a.arguments.length===signature.length-1 &&
+            constructors.get(spell(a.expression))?.join()===signature.join() &&
+            !functions.has(spell(a.expression)) && !shadowedSelectors.has(spell(a.expression));
+        function anchor(a) {
+            if(!matches(a,["RegionGetBoundsMin","RegionGetBoundsMax"],["point","region"])) return null;
+            const r=a.arguments[0];
+            if(!matches(r,["RegionFromId"],["region","int"]) ||
+                !fixedArgument(r,"region",trigger)) return null;
+            return spell(a.expression)+"(RegionFromId("+spell(r.arguments[0])+"))";
+        }
+        let shape;
+        if(name==="RegionCircle" && matches(node,[name],["region","point","fixed"])) {
+            const center=anchor(args[0]);
+            if(!center || tag(args[1])!=="NumericLiteral" || !/^[0-9]+(?:\.[0-9]+)?$/.test(spell(args[1])) ||
+                !(Number(spell(args[1]))>0 && Number(spell(args[1]))<524288)) return false;
+            shape=name+"("+center+","+spell(args[1])+")";
+        } else if(name==="RegionRect" && matches(node,[name],["region","fixed","fixed","fixed","fixed"])) {
+            const coords=[];
+            for(const a of args) {
+                if(!matches(a,["PointGetX","PointGetY"],["fixed","point"])) return false;
+                const point=anchor(a.arguments[0]);
+                if(!point) return false;
+                coords.push(spell(a.expression)+"("+point+")");
+            }
+            shape=name+"("+coords.join(",")+")";
+        } else return false;
+        sampledAreas.set(trigger,[shape,spell(event.arguments[3])]);
+        return true;
+    }
     function literalRegion(node,name,args) {
         const owner=node.parent;
         if (tag(owner)!=="CallExpression" || spell(owner.expression)!=="TriggerAddEventUnitRegion" ||
@@ -1064,7 +1105,7 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
             unitPaths.get(trigger).add(path);
             return true;
         }
-        if (name==="RegionRect" || name==="RegionCircle") return literalRegion(arg,name,args);
+        if (name==="RegionRect" || name==="RegionCircle") return literalRegion(arg,name,args) || boundsSite(arg,name,args,trigger);
         if (name==="RegionFromName") {
             if (tag(args[0])!=="StringLiteral") return false;
             const key=spell(args[0]).slice(1,-1);
@@ -1169,6 +1210,8 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
             if (bound.has(key) && !managed.has(key) && uses.length!==1) continue;
             if (rangePoints.has(key) && (uses.length!==rangePoints.get(key).length ||
                 [...writes.values()].filter(x=>x===callback).length!==1)) continue;
+            if (sampledAreas.has(key) && (uses.length!==1 ||
+                [...writes.values()].filter(x=>x===callback).length!==1)) continue;
             if (playerSelectors.has(key) && (uses.length!==playerSelectors.get(key).length ||
                 [...writes.values()].filter(x=>x===callback).length!==1)) continue;
             if (subscriptions.has(key) && unitPaths.has(key)) continue;
@@ -1177,7 +1220,7 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
             if (unitPaths.has(key)) result[key].push([...unitPaths.get(key)].sort());
         }
         return JSON.stringify(includeTimers ? [result,[...timerOrigins.keys()].sort(),Object.fromEntries([...rangePoints].map(([key,rows])=>[key,rows.sort((a,b)=>a[0]-b[0]).map(r=>r[1])])),
-            Object.fromEntries([...playerSelectors].map(([key,rows])=>[key,rows.sort((a,b)=>a[0]-b[0]).map(r=>r.slice(1))]))] : result);
+            Object.fromEntries([...playerSelectors].map(([key,rows])=>[key,rows.sort((a,b)=>a[0]-b[0]).map(r=>r.slice(1))])),Object.fromEntries(sampledAreas)] : result);
     }
     return JSON.stringify(Object.fromEntries([...writes].filter(([key])=>destroyed.has(key) && !unsafe.has(key))));
 }

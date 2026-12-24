@@ -1,0 +1,4 @@
+if (!UMSX_EventRegionSnapshot(k,@field,"@callback",false)) {
+    DataTableSetString(true,"UMS.Block","Registered region changed @callback");
+    return false;
+}

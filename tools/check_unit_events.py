@@ -37,7 +37,7 @@ def verify_placed(script, report):
     for i, name in enumerate(names[:-5]):
         if names[i:i+4]==["u","=","UMS_Placed","("] and start<=i<finish:
             site = names[i+4]
-        if name in ("UMSX_TriggerAddEventUnitRangePoint", "UMSX_TriggerAddEventPlayerPropChange", "UMSX_TriggerAddEventDialogControl"): name=name.removeprefix("UMSX_")
+        if name in ("UMSX_TriggerAddEventUnitRangePoint", "UMSX_TriggerAddEventUnitRegion", "UMSX_TriggerAddEventPlayerPropChange", "UMSX_TriggerAddEventDialogControl"): name=name.removeprefix("UMSX_")
         if not name.startswith("TriggerAddEventUnit") or names[i+1]!="(" or names[i+2] not in targets:
             continue
         target=names[i+2]
@@ -88,7 +88,7 @@ def verify(script, report):
             if name in sections:
                 raise ValueError(f"Duplicate {name}")
             sections[name] = "\n".join(names[i+4:ends[i+3]])
-        if name in ("UMSX_TriggerAddEventUnitRangePoint", "UMSX_TriggerAddEventPlayerPropChange", "UMSX_TriggerAddEventDialogControl"): name=name.removeprefix("UMSX_")
+        if name in ("UMSX_TriggerAddEventUnitRangePoint", "UMSX_TriggerAddEventUnitRegion", "UMSX_TriggerAddEventPlayerPropChange", "UMSX_TriggerAddEventDialogControl"): name=name.removeprefix("UMSX_")
         if name.startswith("TriggerAddEvent") and names[i+1]=="(" and names[i+2] in claims:
             actual_events[names[i+2],name] += 1
             for j in range(i+3, ends[i+1]-3):
