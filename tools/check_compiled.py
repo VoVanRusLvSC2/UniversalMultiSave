@@ -81,7 +81,12 @@ def widget_factories(rows):
         key='"'+binding_key(fields[1],fields[0])+'"'
         if key in factories:
             raise ValueError("Duplicate WidgetFactory "+key)
-        factories[key]=(fields[0],fields[1])
+        default = "DialogCreate" if fields[0]=="Dialog" else "libNtve_gf_CreateDialogItemImage"
+        constructor = fields[3] if len(fields)>3 else default
+        if fields[0]=="Dialog" and constructor!="DialogCreate" or fields[0]=="Control" and constructor not in {
+                "libNtve_gf_CreateDialogItem" + kind for kind in ("Button","CheckBox","Image","Label")}:
+            raise ValueError(f"Unknown UI constructor {constructor}")
+        factories[key]=(fields[0],fields[1],constructor)
     return factories
 
 
@@ -98,7 +103,7 @@ def verify_claims(sources, factories):
             if name!="UMSL47_Claim" or stream[i+2] not in expected:
                 continue
             key,slot=stream[i+2],stream[i+6]
-            kind,path=expected[key]
+            kind,path,_=expected[key]
             target=[t.text for t in tokens(path.replace("[i0]",f"[{slot}]"))]
             args=["(",key,"+","IntToString","(",slot,")",",",str(kind=="Control").lower(),",",*target,")",";"]
             if stream[i+1:i+1+len(args)]!=args:
@@ -122,10 +127,9 @@ def verify_factories(stream, ends, factories):
             key=stream[j].text
             if key not in factories or stream[j-1].text!="=":
                 continue
-            kind,path=factories[key]
+            kind,path,constructor=factories[key]
             child=kind=="Control"
             target=[t.text for t in tokens(path)]
-            constructor="libNtve_gf_CreateDialogItemImage" if child else "DialogCreate"
             required={"UMS_LoadBool","UMSL47_Widget","UMS_LoadInt","UMSL47_Claim","UMSL47_Owns",
                       "UMSL47_DialogControlDestroy" if child else "UMSL47_DialogDestroy",
                       constructor,
@@ -137,8 +141,8 @@ def verify_factories(stream, ends, factories):
                     break
                 if stream[n+1].text=="(":
                     name=stream[n].text
-                    if name=="UMSX_libNtve_gf_CreateDialogItemImage":
-                        name="libNtve_gf_CreateDialogItemImage"
+                    if name=="UMSX_"+constructor:
+                        name=constructor
                     if name==constructor:
                         lhs=[t.text for t in stream[n-len(target)-1:n]]
                         if lhs!=target+["="]:
@@ -1331,6 +1335,10 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
     stream = list(tokens(script))
     ends = pairs(stream)
     from ums_scenario.verification.live_owners import verify_live_owners
+    from ums_scenario.verification.widget_factory import verify_indexed_families
+    indexed = verify_indexed_families(stream, ends, startup)
+    if inventory is not None and indexed:
+        inventory["indexedFamilies"] = indexed
     from ums_scenario.verification.selections import verify_selections
     selections = verify_selections(stream, ends, startup)
     if inventory is not None and selections:

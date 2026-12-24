@@ -1,0 +1,27 @@
+// The initial texture is a seed. UMSX_Control reapplies the saved texture
+// independently to each mapped seat once the new handle exists.
+bool UMSL48_HasArtwork(string key) {
+    int seat=1;
+    bool seen=false;
+    string prefix;
+    while (seat<c_maxPlayers) {
+        prefix=key+"u"+IntToString(seat);
+        if (UMS_LoadInt(prefix+"Type")!=0) {
+            if (UMS_LoadInt(prefix+"Type")!=c_triggerControlTypeImage+1 || !UMS_LoadBool(prefix+"HasImage")) { return false; }
+            if (!UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"S"+prefix+"Image")) { return false; }
+            seen=true;
+        }
+        seat+=1;
+    }
+    return seen;
+}
+string UMSL48_Artwork(string key) {
+    int seat=1;
+    string prefix;
+    while (seat<c_maxPlayers) {
+        prefix=key+"u"+IntToString(seat);
+        if (UMS_LoadInt(prefix+"Type")!=0) { return UMS_LoadString(prefix+"Image"); }
+        seat+=1;
+    }
+    return "";
+}

@@ -564,7 +564,7 @@ def generate(
         if parent and (parent not in owners or owners[parent][1]!=dims):
             continue
         rebuild[path]=(owners[parent][0] if parent else "",args)
-        report.append(f"WidgetFactory\t{t}\t{path}\tAST creation and generation-checked retirement of owned slots.")
+        report.append(f"WidgetFactory\t{t}\t{path}\tAST creation and generation-checked retirement of owned slots.\t{args[0]}")
     scalar = {}
     unbound_cells = {}
     fade_rows = list(rows)
@@ -579,7 +579,14 @@ def generate(
     if reset_labels:
         signature=(signature, "inherited-label47", sorted(reset_labels.items()))
     if rebuild:
-        signature=(signature,"widget-slot47",sorted(rebuild.items()))
+        # Absolute source offsets are diagnostics, not bank identifiers.
+        from .compiler.widget_factory import manifest, needs_artwork
+        family_plan = manifest(rebuild)
+        signature=(signature,"widget-slot48",family_plan)
+        for field, parent, creator, args in family_plan:
+            inputs = ",".join(a for a in args if a.startswith("@")) or "-"
+            report.append(f"IndexedWidget48\t{field}\t{parent or '-'}\t{creator}\t{inputs}")
+
     if derived:
         signature=(signature,"unit-derived47",sorted(derived.items()))
     if geometries:
@@ -684,6 +691,10 @@ def generate(
     if player_events:
         signature=(signature,"registered-players47",sorted(player_events.items()))
     lines = [galaxy("LibraryLayout")] if grids else []
+    if any({"@offsetX", "@offsetY"}.intersection(args) for _, (_, args, _) in rebuild.values()):
+        lines.append(galaxy("WidgetOffsets48"))
+    if rebuild and needs_artwork(rebuild):
+        lines.append(galaxy("WidgetArtwork48"))
     hosts=local_panels.certify(scripts,rows,persistent,fixed_triggers,report,checks,lines,slot_arrays)
     startup_arrays = startup_slots.certify(slot_arrays,rows,persistent,fixed_triggers,scripts.include_names,report,checks,lines)
     if hosts:

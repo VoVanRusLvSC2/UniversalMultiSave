@@ -8,12 +8,15 @@ def helper_diagnostics(path, source, tree):
     if tree["errors"] or not tree.get("widgets"):
         return ""
     records=tree["widgets"].get("helperControls", ())
-    if not records:
+    anonymous = tree["widgets"].get("unboundChildren", ())
+    if not records and not anonymous:
         return ""
     from bisect import bisect_left
     lines=[i for i,c in enumerate(source) if c=="\n"]
     result=[]
     affected={}
+    for parent, creator, pos, owner in sorted(anonymous, key=lambda row: row[2]):
+        result.append(f"UnboundDialogChild\t{path}\t{owner}\t{parent}\t{creator}\tline {bisect_left(lines,pos)+1}\n")
     placements={name:(pos,x,y) for name,pos,x,y in tree["widgets"].get("placements", ())}
     for field, helper, slot, parent, created, assigned, owner in sorted(records,key=lambda r:r[5]):
         if not source.startswith(helper,created) or not source.startswith("DialogControlLastCreated",assigned):
@@ -100,12 +103,17 @@ def observe_widgets(exported, files, state):
     recipes = {}
     from ..presentation import binding_key
     slot_calls = {}
-    for key, parent, args, index_name, end in facts.get("recipes", ()):
+    for key, parent, args, index_name, end, factory in facts.get("recipes", ()):
         base = key.split("[",1)[0].split(".",1)[0]
         if (key not in direct and key in state.observed_widgets and base not in exported
                 and all(base not in other for f,other in files.items() if f!=path)):
-            recipes[key] = (parent,args)
+            recipes[key] = (parent,(factory,tuple(args),end))
             slot_calls[key] = (index_name,end)
+    # Never introduce an empty dynamic window in place of anonymous artwork.
+    # Preserve the old observation route until its children are captured.
+    for key, *_ in facts.get("unboundChildren", ()):
+        if key in recipes and {"@offsetX","@offsetY"}.intersection(recipes[key][1][1]):
+            del recipes[key]
     state.widget_recipes = {key: pair for key,pair in recipes.items()
                             if not pair[0] or recipes.get(pair[0],(None,))[0]==""}
     # Record the observed generation in the original assignment. Only a

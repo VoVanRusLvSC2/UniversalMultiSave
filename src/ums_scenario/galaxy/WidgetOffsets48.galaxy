@@ -1,0 +1,9 @@
+// Fullscreen dialogs have no meaningful offsets. Surface replay restores
+// their fullscreen state before visibility is released.
+bool UMSL48_HasOffsets(string key) {
+    int mode=UMS_LoadInt(key+"surfmode");
+    if (mode==2) { return true; }
+    if (mode!=1 && mode!=3) { return false; }
+    return UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+key+"surfx")
+        && UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+key+"surfy");
+}

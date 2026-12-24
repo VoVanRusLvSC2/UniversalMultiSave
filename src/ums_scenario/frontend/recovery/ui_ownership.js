@@ -272,13 +272,29 @@ function umsWidgets(file,text,lazy=[]) {
     // on actual creation, never by dereferencing the ambiguous final read.
     // A replay recipe may construct UI only. Never copy a callback body,
     // a computed argument, a variable index permutation or a shared alias.
-    const candidates=[];
+    const candidates=[], unboundChildren=[];
+    function anonymousChildren(left) {
+        const statement=left.parent.parent, list=statement.parent?.statements;
+        if (!list) return;
+        // Limit this diagnostic to the straight-line lifetime of LastCreated.
+        // A named slot, when present, is analyzed separately by observe().
+        for (let i=list.indexOf(statement)+1;i<list.length;i++) {
+            const node=list[i].expression, name=call(node);
+            if (!node || !keepsDialog(list[i])) break;
+            if (!(name==="DialogControlCreate" || /^libNtve_gf_CreateDialogItem/.test(name)) ||
+                !sdkUI(node) || call(node.arguments[0])!=="DialogLastCreated") continue;
+            const next=list[i+1]?.expression;
+            if (tag(next)==="BinaryExpression" && call(next.right)==="DialogControlLastCreated") continue;
+            unboundChildren.push([path(left),name,node.expression.pos,containingFunction(node)]);
+        }
+    }
     const shadowedConstants=new Set();
     function argument(a) {
         const k=tag(a);
         if (["StringLiteral","NumericLiteral","TrueKeyword","FalseKeyword"].includes(k)) return spell(a);
         if (k==="Identifier" && /^c_(?:anchor(?:TopLeft|Top|TopRight|Left|Center|Right|BottomLeft|Bottom|BottomRight)|triggerImageType(?:None|Normal|Border|HorizontalBorder|EndCap|NineSlice|Circular)|triggerBlendMode(?:Normal|Multiply|Lighten|Darken|Add|Subtract|Alpha))$/.test(spell(a))) return spell(a);
-        if (["Color","ColorWithAlpha","StringToText"].includes(call(a)) && !defs.has(call(a))) {
+        if (["Color","ColorWithAlpha","StringToText"].includes(call(a)) && !defs.has(call(a)) &&
+            !hiddenCalls.has(call(a)) && a.arguments.length===({Color:3,ColorWithAlpha:4,StringToText:1})[call(a)]) {
             const args=a.arguments.map(argument);
             if (!args.includes(null)) return call(a)+"("+args.join(",")+")";
         }
@@ -286,15 +302,27 @@ function umsWidgets(file,text,lazy=[]) {
     }
     function recipe(left,create,child) {
         const fn=call(create);
-        if (fn!==(child?"libNtve_gf_CreateDialogItemImage":"DialogCreate") || defs.has(fn)) return;
+        if (!sdkUI(create) || (child ? !/^libNtve_gf_CreateDialogItem(Image|Button|Label|CheckBox)$/.test(fn)
+                                      : fn!=="DialogCreate")) return;
         if (tag(left)!=="ElementAccessExpression" || tag(left.argumentExpression)!=="Identifier"
             || path(left.expression).includes("[")) return;
         const parent=child ? create.arguments[0] : null;
         if (child && (tag(parent)!=="ElementAccessExpression" ||
             spell(parent.argumentExpression)!==spell(left.argumentExpression))) return;
         const args=create.arguments.slice(child?1:0).map(argument);
-        if (args.length!==(child?11:6) || args.includes(null)) return;
-        candidates.push([path(left),child?path(parent):"",args,spell(left.argumentExpression),left.parent.parent.end]);
+        // Mutable offsets and artwork have independent capture channels. Never
+        // re-evaluate a caller's locals or array expression during reconstruction.
+        if (!child) {
+            for (const i of [3,4]) {
+                if (args[i]===null && tag(create.arguments[i])==="Identifier")
+                    args[i]=i===3 ? "@offsetX" : "@offsetY";
+            }
+        }
+        if (fn==="libNtve_gf_CreateDialogItemImage" && args[6]===null &&
+            localIndices(create.arguments[7]) && !path(create.arguments[7]).includes("?")) args[6]="@artwork";
+        if (args.includes(null)) return;
+        if (!child) anonymousChildren(left);
+        candidates.push([path(left),child?path(parent):"",args,spell(left.argumentExpression),left.parent.parent.end,fn]);
     }
     const factorySites=[];
     function conditionalControls(stmt,id) {
@@ -612,6 +640,6 @@ function umsWidgets(file,text,lazy=[]) {
     const recipes=candidates.filter(([key,owner,args])=>!args.some(arg=>shadowedConstants.has(arg)) && writers.get(key) && !escaped.has(key)
         && !shadows.has(key.split(/[.\[]/)[0])
         && ![...written,...escaped].some(parent=>key.startsWith(parent+".") || key.startsWith(parent+"[")));
-    return {ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
+    return {unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
         constructors,directWidgets,placements,helperControls,unprovenGetters,unsafeScalar:[...unsafeScalar,...shadows],recipes,dormant,vacant,literalSlots,widgetRetirements,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all,unknownRetirement};
 }

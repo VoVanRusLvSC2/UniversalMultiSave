@@ -217,6 +217,9 @@ def transfer(lines: list[str], plan: FieldLayout,
             ordered = sorted(ordered, key=lambda row: order.get(row[0],len(order)))
         if ui.sites and action == "Prepare":
             ordered = order_presets(ordered, ui.sites)
+        if ui.rebuild and action == "Prepare":
+            from .compiler.widget_factory import order_families
+            ordered = order_families(ordered, ui.rebuild)
         for path, t, loops in ordered:
             if path in ui.copies or (action=="Prepare" and path in ui.seat_children): continue
             if path in ui.shared:
@@ -338,9 +341,15 @@ def transfer(lines: list[str], plan: FieldLayout,
                     parent,args = ui.scalar[path] if path in ui.scalar else ui.rebuild[path]
                     if save:
                         from .compiler.dialogs import widget_check
-                        widget_check(output.checks, path, parent, loops, lines[-1])
+                        from .compiler.widget_factory import validate_snapshot
+                        extra = validate_snapshot(args) if path in ui.rebuild else ""
+                        widget_check(output.checks, path, parent, loops, lines[-1], extra)
                         output.report.append(f"WidgetPreflight\t{t}\t{path}\t{parent or '-'}")
-                    params = "" if path in ui.scalar else ",".join(args)
+                    factory = "DialogCreate"
+                    params = ""
+                    if path in ui.rebuild:
+                        from .compiler.widget_factory import parameters
+                        factory, params = parameters(args)
                     live = f"UMSL47_DialogLive({v})"
                     verified = live
                     create = f"{v}=DialogCreate({params}); if ({v}>0) {{ {v}=UMSL47_Claim(k,false,UMSL47_DialogLastCreated()); }}"
@@ -349,8 +358,16 @@ def transfer(lines: list[str], plan: FieldLayout,
                             parent="@global@"+parent
                         live=f"UMSL47_ImageLive({v})"
                         verified=f"UMSL47_ChildLive({v},{parent})"
-                        create=(f"if (UMSL47_DialogLive({parent})) {{ "
-                                f"{v}=libNtve_gf_CreateDialogItemImage({parent},{params}); "
+                        owner_live = f"UMSL47_DialogLive({parent})"
+                        if path in ui.rebuild:
+                            # A different slot can reuse the same positive dialog ID.
+                            # Only its current stamped owner may create or retire children.
+                            owner_key = binding_key(ui.rebuild[path][0], "Dialog")
+                            owner_slot = f'"{owner_key}"' + "".join('+"_"+IntToString(' + i + ")" for i, _ in loops)
+                            owner_live = f"UMSL47_Owns({owner_slot},false,{parent}) && {owner_live}"
+                            verified = f"({owner_live} && {verified})"
+                        create=(f"if ({owner_live}) {{ "
+                                f"{v}={factory}({parent},{params}); "
                                 f"if ({v}>0) {{ {v}=UMSL47_Claim(k,true,UMSL47_DialogControlLastCreated()); }} }}")
                         release=f"UMSL47_ForgetControl({v}); UMSL47_DialogControlDestroy({v});"
                     if path in ui.scalar:

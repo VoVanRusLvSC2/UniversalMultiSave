@@ -60,7 +60,7 @@ def observed_families(recipes, observed, report):
     return compiled
 
 
-def widget_check(checks, path, parent, loops, key_line):
+def widget_check(checks, path, parent, loops, key_line, extra=""):
     """Use the save loop's indices for the matching parent slot."""
     owner = '""'
     if parent:
@@ -69,6 +69,8 @@ def widget_check(checks, path, parent, loops, key_line):
     checks.extend(f"        {i}=0; while ({i}<{size}) {{" for i,size in loops)
     checks.extend([key_line, f'        if (!UMSL48_WidgetRecord(k,{owner})) {{ '
                    f'DataTableSetString(true,"UMS.Block","Invalid UI binding {path} "+k); return false; }}'])
+    if extra:
+        checks.append("        " + extra)
     checks.extend(f"        {i}+=1; }}" for i,_ in reversed(loops))
 
 
