@@ -88,6 +88,8 @@ bool ums_valid(bool verifyChecksum) {
     int behaviors;
     string orders;
     int permissions=ums_int("IXTCount");
+    int techKind;
+    string capRecord;
     int fields=ums_int("IXC");
     int placed=0;
     int slot;
@@ -112,7 +114,8 @@ bool ums_valid(bool verifyChecksum) {
     while (fields>0) {
         fields-=1;
         s="XC"+ums_num(fields);
-        if (ums_get("I"+s+"C")!=ums_num(ums_int("I"+s+"C")) || ums_int("I"+s+"C")< -1 ||
+        if (ums_get("I"+s+"C")!=ums_num(ums_int("I"+s+"C")) || ums_int("I"+s+"C")< -2 ||
+            (ums_int("I"+s+"C")== -2 && (ums_int("S"+s+"F")<0 || ums_get("S"+s+"F")!=ums_num(ums_int("S"+s+"F")))) ||
             ums_get("I"+s+"P")!=ums_num(ums_int("I"+s+"P")) || ums_int("I"+s+"P")>=c_maxPlayers ||
             ums_get("S"+s+"E")=="" || !UMSX_BankKeyExists(ums_src,ums_sec,"S"+s+"F") ||
             !UMSX_BankKeyExists(ums_src,ums_sec,"S"+s+"V")) {
@@ -144,9 +147,26 @@ bool ums_valid(bool verifyChecksum) {
         permissions-=1;
         s="XT"+ums_num(permissions);
         bits=ums_int("I"+s);
-        if (bits<0 || bits>=8*c_maxPlayers || (bits%4)==0 || ums_get("I"+s)!=ums_num(bits) || ums_get("S"+s)=="" || ((bits%4)==1 && ums_get("I"+s+"C")!=ums_num(ums_int("I"+s+"C")))) {
+        if (bits<0 || bits>=8*c_maxPlayers || ums_get("I"+s)!=ums_num(bits) || ums_get("S"+s)=="" || ((bits%4)==1 && ums_get("I"+s+"C")!=ums_num(ums_int("I"+s+"C")))) {
             if (ums_saving) { ums_error="Invalid technology record "+s; }
             return false;
+        }
+        // Zero in the low two bits selects an extended permission or cap.
+        if ((bits%4)==0) {
+            techKind=ums_int("I"+s+"K");
+            if (techKind<4 || techKind>8 || ums_get("I"+s+"K")!=ums_num(techKind) ||
+                (techKind==6 && ums_get("S"+s)!="Requirements") ||
+                (techKind==7 && ums_get("S"+s)!="Restrictions")) {
+                if (ums_saving) { ums_error="Invalid technology kind "+s; }
+                return false;
+            }
+            if (techKind==8) {
+                capRecord=ums_get("S"+s+"Cap");
+                if ((bits%8)!=0 || capRecord!=ums_num(ums_i(capRecord,1))+" "+ums_num(ums_i(capRecord,2))) {
+                    if (ums_saving) { ums_error="Invalid production limit "+s; }
+                    return false;
+                }
+            }
         }
     }
     // Reject malformed references before the old world is touched. Missing

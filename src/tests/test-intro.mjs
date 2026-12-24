@@ -1,17 +1,7 @@
 // Run the real validator with a minimal cinematic-only checkpoint.
 import assert from 'node:assert/strict';
-import vm from 'node:vm';
-import fs from 'node:fs';
-const bank=fs.readFileSync('mod/Bank.galaxy','utf8');
-const start=bank.indexOf('bool ums_valid(');
-const check=bank.slice(start,bank.indexOf('\n}',start)+2)
- .replace(/^bool ums_valid\(bool verifyChecksum\)/,'function ums_valid(verifyChecksum)')
- .replace(/^    (int|string) /gm,'    let ');
-const record={format:'12',IXTCount:'0',version:'1',users:'1',map:'Intro',count:'0',emptyWorld:'1',Check:'42'};
-const env={ums_bound:0,ums_src:record,ums_sec:'work',ums_map:'Intro',ums_version:1,c_maxPlayers:16,
- ums_num:String,ums_saving:true,ums_error:'',ums_get:k=>record[k]??'',ums_int:k=>Number(record[k])|0,
- UMSX_TotalKeyCount:()=>Object.keys(record).length,UMSX_BankKeyExists:(b,s,k)=>k in b,ums_sum:()=>42};
-vm.runInNewContext(check,env);
+import {bankFixture} from './bank-fixture.mjs';
+const {record,env}=bankFixture();
 assert.equal(env.ums_valid(true),true);
 Object.assign(record,{IXC:'1',IXC0C:'-1',IXC0P:'1',SXC0E:'Unit,Marine,LifeMax',SXC0F:'',SXC0V:'0'});
 assert.equal(env.ums_valid(true),true);
@@ -21,6 +11,26 @@ for(const key of ['IXC0C','IXC0P','SXC0E','SXC0F','SXC0V']){
  assert.equal(env.ums_valid(true),false);
  record[key]=value;
 }
+// UMSX_CatalogLinkReplace uses kind -2, a numeric catalog path and
+// an optional empty replacement. Both capture and restore validate this row.
+Object.assign(record,{IXC0C:'-2',IXC0P:'0',SXC0E:'A',SXC0F:'3',SXC0V:''});
+for(const saving of [true,false]){
+ env.ums_saving=saving;
+ for(const path of ['3','0','127']){
+  record.SXC0F=path;
+  assert.equal(env.ums_valid(true),true,'CatalogLinkReplace '+path+' saving='+saving);
+ }
+ for(const path of ['','-1','3x','03','99999999999']){
+  record.SXC0F=path;
+  assert.equal(env.ums_valid(true),false,path);
+ }
+ record.SXC0F='3';
+ record.IXC0C='-3';
+ assert.equal(env.ums_valid(true),false);
+ record.IXC0C='-2';
+}
+env.ums_saving=true;
+console.log('PASS catalog link replacement rows validate on capture and load, including an empty replacement');
 for(const bad of ['-1','1x','9999999']){
  record.IXC=bad;
  assert.equal(env.ums_valid(true),false);
@@ -39,6 +49,39 @@ for (const invalid of ['0','128','-1','9foo']) {
  record.IXT0=invalid;
  assert.equal(env.ums_valid(true),false);
 }
+for(const saving of [true,false]){
+ env.ums_saving=saving;
+ for(const p of [0,1,15]){
+  for(const [kind,link] of [[4,"Buff"],[5,"Req"],[6,"Requirements"],[7,"Restrictions"],[8,"Marine"]]){
+   record.IXT0K=String(kind);
+   record.SXT0=link;
+   for(const flag of [0,4]){
+    record.IXT0=String(p*8+flag);
+    record.SXT0Cap="0 -1";
+    assert.equal(env.ums_valid(true),kind!==8||flag===0,"technology "+kind+" player "+p+" flag "+flag);
+   }
+   record.IXT0=String(p*8);
+   if(kind===8){
+    for(const bad of ["","0","0 foo","0 1 2","0 01"]){
+     record.SXT0Cap=bad;
+     assert.equal(env.ums_valid(true),false);
+    }
+   }
+   if(kind===6||kind===7){
+    record.SXT0="Wrong";
+    assert.equal(env.ums_valid(true),false);
+   }
+  }
+ }
+ for(const bad of ["","3","9","05","5x"]){
+  record.IXT0K=bad;
+  assert.equal(env.ums_valid(true),false);
+ }
+}
+delete record.IXT0K;
+delete record.SXT0Cap;
+env.ums_saving=true;
+console.log("PASS extended technology bank records, flags, player bounds and production limits");
 record.IXT0='14';
 record.SXT0='';
 assert.equal(env.ums_valid(true),false);

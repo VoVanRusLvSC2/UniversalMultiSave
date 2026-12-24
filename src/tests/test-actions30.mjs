@@ -1,3 +1,4 @@
+import {validateRows} from './bank-fixture.mjs';
 // Execute the actual Galaxy helpers with deterministic native boundaries.
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -482,6 +483,10 @@ a.UMSX_TechTreeSetProduceCap(2,'Marine',0,3);
 a.UMSX_TechIO(true);
 assert.equal(a.uxTechCount,3);
 const afterCaps=new Map(slots);
+for(const snapshot of [empty,purchased,beforeCaps,afterCaps]){
+ validateRows([...snapshot].map(([key,value])=>[key.replace(/^Int/,'I').replace(/^String/,'S'),value]));
+}
+console.log("PASS actual technology and cap writer output accepted by both bank validation paths");
 for(let n=0;n<100;n++){
  restore(beforeCaps);
  assert.equal(a.TechTreeGetProduceCap(1,'Marine',0),-1);

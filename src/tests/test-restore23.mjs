@@ -1,3 +1,4 @@
+import {validateRows} from './bank-fixture.mjs';
 // Execute the library functions with deterministic stand-ins for SC2 natives.
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -396,6 +397,8 @@ load('Tracked','UMSX_FieldKey','UMSX_Field','UMSX_Changed','UMSX_CatalogReferenc
  put(1,4,'A','D');
  api.UMSX_SaveFields();
  assert.equal(store.XC,2);
+ validateRows(Object.entries(store).filter(([k])=>k.startsWith('XC')).map(([k,v])=>[(typeof v==='number'?'I':'S')+k,v]));
+ console.log("PASS actual catalog replacement writer output accepted by both bank validation paths");
  for(let i=0;i<100;i++){
   put(1,3,'A','');
   put(2,3,'A','Z');

@@ -16311,6 +16311,8 @@ bool libA55E0401_gf_GuiValid (bool lp_verifyChecksum) {
     int lv_behaviors;
     string lv_orders;
     int lv_permissions;
+    int lv_techKind;
+    string lv_capRecord;
     int lv_fields;
     int lv_placed;
     int lv_slot;
@@ -16389,7 +16391,7 @@ bool libA55E0401_gf_GuiValid (bool lp_verifyChecksum) {
     while ((lv_fields > 0)) {
         lv_fields = (lv_fields - 1);
         lv_s = ("XC" + libA55E0401_gf_GuiNum(lv_fields));
-        if (((((((((libA55E0401_gf_GuiGet((("I" + lv_s) + "C")) != libA55E0401_gf_GuiNum(libA55E0401_gf_GuiInt((("I" + lv_s) + "C")))) || (libA55E0401_gf_GuiInt((("I" + lv_s) + "C")) < (0 - 1))) || (libA55E0401_gf_GuiGet((("I" + lv_s) + "P")) != libA55E0401_gf_GuiNum(libA55E0401_gf_GuiInt((("I" + lv_s) + "P"))))) || (libA55E0401_gf_GuiInt((("I" + lv_s) + "P")) >= c_maxPlayers)) || (libA55E0401_gf_GuiGet((("S" + lv_s) + "E")) == "")) || (UMSX_BankKeyExists(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec, (("S" + lv_s) + "F")) == false)) || (UMSX_BankKeyExists(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec, (("S" + lv_s) + "V")) == false)) == true)) {
+        if ((((((((((libA55E0401_gf_GuiGet((("I" + lv_s) + "C")) != libA55E0401_gf_GuiNum(libA55E0401_gf_GuiInt((("I" + lv_s) + "C")))) || (libA55E0401_gf_GuiInt((("I" + lv_s) + "C")) < (0 - 2))) || ((libA55E0401_gf_GuiInt((("I" + lv_s) + "C")) == (0 - 2)) && ((libA55E0401_gf_GuiInt((("S" + lv_s) + "F")) < 0) || (libA55E0401_gf_GuiGet((("S" + lv_s) + "F")) != libA55E0401_gf_GuiNum(libA55E0401_gf_GuiInt((("S" + lv_s) + "F"))))))) || (libA55E0401_gf_GuiGet((("I" + lv_s) + "P")) != libA55E0401_gf_GuiNum(libA55E0401_gf_GuiInt((("I" + lv_s) + "P"))))) || (libA55E0401_gf_GuiInt((("I" + lv_s) + "P")) >= c_maxPlayers)) || (libA55E0401_gf_GuiGet((("S" + lv_s) + "E")) == "")) || (UMSX_BankKeyExists(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec, (("S" + lv_s) + "F")) == false)) || (UMSX_BankKeyExists(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec, (("S" + lv_s) + "V")) == false)) == true)) {
             if ((libA55E0401_gv_ums_saving == true)) {
                 libA55E0401_gv_ums_error = ("Invalid catalog field " + lv_s);
             }
@@ -16424,12 +16426,36 @@ bool libA55E0401_gf_GuiValid (bool lp_verifyChecksum) {
         lv_permissions = (lv_permissions - 1);
         lv_s = ("XT" + libA55E0401_gf_GuiNum(lv_permissions));
         lv_bits = libA55E0401_gf_GuiInt(("I" + lv_s));
-        if ((((((((lv_bits < 0) || (lv_bits >= (8 * c_maxPlayers))) || (UMSOpRemainder(lv_bits, 4) == 0)) || (libA55E0401_gf_GuiGet(("I" + lv_s)) != libA55E0401_gf_GuiNum(lv_bits))) || (libA55E0401_gf_GuiGet(("S" + lv_s)) == "")) || ((UMSOpRemainder(lv_bits, 4) == 1) && (libA55E0401_gf_GuiGet((("I" + lv_s) + "C")) != libA55E0401_gf_GuiNum(libA55E0401_gf_GuiInt((("I" + lv_s) + "C")))))) == true)) {
+        if (((((((lv_bits < 0) || (lv_bits >= (8 * c_maxPlayers))) || (libA55E0401_gf_GuiGet(("I" + lv_s)) != libA55E0401_gf_GuiNum(lv_bits))) || (libA55E0401_gf_GuiGet(("S" + lv_s)) == "")) || ((UMSOpRemainder(lv_bits, 4) == 1) && (libA55E0401_gf_GuiGet((("I" + lv_s) + "C")) != libA55E0401_gf_GuiNum(libA55E0401_gf_GuiInt((("I" + lv_s) + "C")))))) == true)) {
             if ((libA55E0401_gv_ums_saving == true)) {
                 libA55E0401_gv_ums_error = ("Invalid technology record " + lv_s);
             }
 
             return false;
+        }
+
+        if ((UMSOpRemainder(lv_bits, 4) == 0)) {
+            lv_techKind = libA55E0401_gf_GuiInt((("I" + lv_s) + "K"));
+            if (((((((lv_techKind < 4) || (lv_techKind > 8)) || (libA55E0401_gf_GuiGet((("I" + lv_s) + "K")) != libA55E0401_gf_GuiNum(lv_techKind))) || ((lv_techKind == 6) && (libA55E0401_gf_GuiGet(("S" + lv_s)) != "Requirements"))) || ((lv_techKind == 7) && (libA55E0401_gf_GuiGet(("S" + lv_s)) != "Restrictions"))) == true)) {
+                if ((libA55E0401_gv_ums_saving == true)) {
+                    libA55E0401_gv_ums_error = ("Invalid technology kind " + lv_s);
+                }
+
+                return false;
+            }
+
+            if ((lv_techKind == 8)) {
+                lv_capRecord = libA55E0401_gf_GuiGet((("S" + lv_s) + "Cap"));
+                if ((((UMSOpRemainder(lv_bits, 8) != 0) || (lv_capRecord != ((libA55E0401_gf_GuiNum(libA55E0401_gf_GuiI(lv_capRecord, 1)) + " ") + libA55E0401_gf_GuiNum(libA55E0401_gf_GuiI(lv_capRecord, 2))))) == true)) {
+                    if ((libA55E0401_gv_ums_saving == true)) {
+                        libA55E0401_gv_ums_error = ("Invalid production limit " + lv_s);
+                    }
+
+                    return false;
+                }
+
+            }
+
         }
 
     }
