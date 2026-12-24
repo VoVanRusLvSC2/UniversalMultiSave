@@ -501,11 +501,12 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), markers=(
         if kind != "unit" or var in live_events:
             data.append((kind, var))
     # A constructor may be the last lexical use of a local before Wait.
-    from .compiler.pending_ui import pending_ui, profile_reads
+    from .compiler.pending_ui import bind_profile_label, pending_ui, profile_reads
     destinations={}
     handoffs = pending_ui(tree, code, declarations, scalars, destinations) if "LastCreated" in actions and "Dialog" in actions else {}
     required = {pc: info[2] for pc, info in handoffs.items()}
     profiles = profile_reads(tree, code, scalars) if "BankLastCreated" in actions else {}
+    profile_label = bind_profile_label(tree, code, name, profiles, destinations)
     for pc, (_, player) in profiles.items():
         required[pc] = set(required.get(pc, ())) | {player}
     for kind, var, default in skip_fields:
@@ -573,6 +574,8 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), markers=(
         lines.append("    bool uwMarkerResume=false;")
     if handoffs:
         lines.extend(["    int uwHandoffNew;", "    bool uwHandoffResume=false;"])
+    if profile_label:
+        lines.append("    bool uwProfileResume=false;")
     movies = list(special_sites(tree, {"film"}))
     joins = list(special_sites(tree, {"join"}))
     barriers = list(special_sites(tree, {"barrier"}))
@@ -590,6 +593,7 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), markers=(
         f"    uwSlot=UMSW_Claim({owner});",
         "    if (uwSlot>0) {",
         *(["        uwMarkerResume=true;"] if marker_bound else []),
+        *(["        uwProfileResume=true;"] if profile_label else []),
         "        uwPc=uwStep[uwSlot];",
         "        uwDelay=uwDeadline[uwSlot];",
         (

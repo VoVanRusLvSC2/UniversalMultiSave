@@ -178,3 +178,40 @@ def profile_reads(tree, code, scalars):
                 continue
             result[pc] = (key, player)
     return result
+
+
+@lru_cache(maxsize=1)
+def _profile_labels(code):
+    vm, _ = _worker_parser()
+    return json.loads(vm.get("umsDialogBuilders")(_parser_input(code), True, "[]", False, "[]", True))
+
+
+def bind_profile_label(tree, code, name, profiles, destinations):
+    """Use a private once-bound label only in a new worker's implicit register."""
+    if not profiles or not destinations or "uwProfileResume" in code:
+        return False
+    labels = [label for owner, label in _profile_labels(code) if owner == name]
+    if len(labels) != 1 or (labels[0], True) not in destinations.values():
+        return False
+    blocks = [tree]
+    while blocks:
+        nodes = blocks.pop()
+        for i, node in enumerate(nodes):
+            if isinstance(node, str):
+                continue
+            pc, child = node
+            if not isinstance(pc, int):
+                blocks.append(child)
+                continue
+            if pc not in profiles:
+                continue
+            branch = nodes[i+1][1]
+            if len(branch) != 1 or not isinstance(branch[0], str):
+                continue
+            vm, _ = _worker_parser()
+            src = "void Setter(){\n"+branch[0]+"\n}"
+            bound = vm.get("umsProfileSetter")(_parser_input(src), labels[0])
+            if bound:
+                branch[0] = f"if (uwProfileResume) {{ {bound} }} else {{ {branch[0]} }}"
+                return True
+    return False

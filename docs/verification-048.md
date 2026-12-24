@@ -13,3 +13,11 @@ The automated suite reported 726 PASS lines. A focused simulation exercised 100 
 The AST identifies adjacent literal BankLoad, zero delay and an integer read through BankLastCreated. The saved frame retains the local seat even if the load was its last lexical use. On resume the worker opens the profile only after the generation check. It uses current external profile contents. It does not roll back profile writes.
 
 The focused test ran 100 emitted worker resumptions with mock natives, covering a foreign open bank, three player slots, both comparison outcomes and expired generations. Eight ambiguous inputs were excluded. The Roleplaying worker at step 9 now reopens the saved player's profile. The subsequent implicit dialog label still requires independent lifetime proof. No field was promoted by this change.
+
+R364 finished with 728 automated PASS lines. Roleplaying round-tripped 1,644 components and its packed workers contain seven profile reopen sites.
+
+## R365 — label identity after resumption
+
+Recovery found six startup handlers whose private control is the last control created before a profile loop. The compiler requires a unique startup registration, confirmed constructor handoff and a single implicit text target with no intervening unknown calls. On a claimed worker it uses the bound field. Uninterrupted execution retains the original getter. A separate seventh profile loop has no label.
+
+The focused suite rejected additional registrations, resets, trigger escapes and intervening constructors. A generated Roleplaying worker passed 100 mock resumptions with unrelated implicit bank and control handles. This tests target selection, not the complete window lifetime. No Partial status changed.

@@ -1,6 +1,6 @@
 // Project a straight-line window constructor. Never replay a handler prefix,
 // an arbitrary helper, or a setter on a handle from another window.
-function umsDialogBuilders(source, withChildren=false, recordFields=null, stamped=recordFields!==null, presetScalars="[]") {
+function umsDialogBuilders(source, withChildren=false, recordFields=null, stamped=recordFields!==null, presetScalars="[]", profileOnly=false) {
     const file=umsAnalysisFile("MapScript.galaxy",source);
     if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return "{}";
     const tag=n=>n && sdk_utils.getKindName(n.kind);
@@ -682,6 +682,40 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
             (call(n.parent)==="TriggerAddEventMapInit" && n.parent.arguments[0]===n)))
             owners.set(callback,null);
         else owners.set(callback,name);
+    }
+    if (profileOnly) {
+        const labels=[];
+        const setter="libNtve_gf_SetDialogItemText";
+        const allowed=new Set(["PlayerGroupActive","PlayerGroupNextPlayer","BankLoad","Wait",
+            "BankLastCreated","BankValueGetAsInt",setter,"DialogControlLastCreated","StringExternal","StringToText"]);
+        if([...allowed].some(name=>shadow.has(name) || collisions.has(name))) return "[]";
+        for(const fn of functions) {
+            const callback=text(fn.name), trigger=owners.get(callback);
+            if(!trigger || activations.get(callback)!==1 ||
+               !references.get(callback)?.every(n=>tag(n.parent)==="FunctionDeclaration") ||
+               references.get(trigger).filter(n=>call(n.parent)==="TriggerAddEventMapInit").length!==1) continue;
+            const body=fn.body.statements;
+            for(let i=0;i<body.length;i++) {
+                const bind=expr(body[i]);
+                if(!bindings.has(bind) || call(bind.right)!=="DialogControlLastCreated") continue;
+                const id=text(bind.left), parent=children.get(id)?.[0];
+                if(!closures.get(parent)?.includes(id) || collisions.has(id) || writes.get(id)!==1) continue;
+                const todo=body.slice(i+1);
+                let use=null, valid=true;
+                while(todo.length && valid) {
+                    const node=todo.pop(), name=call(node);
+                    if(name && !allowed.has(name)) valid=false;
+                    if(name==="DialogControlLastCreated") {
+                        if(use || call(node.parent)!==setter || node.parent.arguments[0]!==node ||
+                           node.arguments.length || tag(node.parent.parent)!=="ExpressionStatement") valid=false;
+                        use=node;
+                    }
+                    sdk_utils.forEachChild(node,c=>{todo.push(c);});
+                }
+                if(valid && use) labels.push([trigger,id]);
+            }
+        }
+        return JSON.stringify(labels);
     }
     const safeImplicit=[...implicit].every(n=>initialArt.has(n) || bindings.has(n.parent) ||
         (n.parent.arguments?.[0]===n && !shadow.has(call(n.parent)) &&
@@ -1712,4 +1746,19 @@ function umsProfileRead(source) {
     if(!call(read,"BankValueGetAsInt",3) || !call(read.arguments[0],"BankLastCreated",0) ||
        !read.arguments.slice(1).every(n=>["StringLiteral","Identifier"].includes(tag(n)))) return null;
     return JSON.stringify([text(key),text(player)]);
+}
+
+function umsProfileSetter(source, id) {
+    const file=umsAnalysisFile("setter.galaxy",source);
+    if(file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length ||
+       file.statements.length!==1) return null;
+    const body=file.statements[0].body?.statements;
+    if(body?.length!==1) return null;
+    const call=body[0].expression;
+    const name=n=>n?.expression && sdk_utils.getKindName(n.kind)==="CallExpression" &&
+        source.slice(n.expression.pos,n.expression.end).trim();
+    if(name(call)!=="libNtve_gf_SetDialogItemText" || call.arguments.length!==3 ||
+       name(call.arguments[0])!=="DialogControlLastCreated" || call.arguments[0].arguments.length) return null;
+    return "libNtve_gf_SetDialogItemText("+id+","+call.arguments.slice(1).map(
+        n=>source.slice(n.pos,n.end).trim()).join(",")+");";
 }

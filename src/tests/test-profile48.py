@@ -72,3 +72,42 @@ for(let i=0;i<100;i++){
 }
 """)
 print("PASS 100 profile resumptions including a foreign bank and expired generations")
+
+panel = """
+int gv_panel;
+int gv_label;
+trigger gt_shop;
+void InitGlobals(){
+    gv_panel=c_invalidDialogId;
+    gv_label=c_invalidDialogControlId;
+}
+void InitMap(){InitGlobals();}
+void gt_shop_Init(){
+    gt_shop=TriggerCreate("gt_shop_Func");
+    TriggerAddEventMapInit(gt_shop);
+}
+"""
+actions = body.replace('BankLoad(', """
+    DialogCreate(320,210,c_anchorCenter,0,0,true);
+    Wait(0.0, c_timeGame);
+    gv_panel = DialogLastCreated();
+    libNtve_gf_CreateDialogItemLabel(gv_panel,100,50,c_anchorTopLeft,10,10,StringExternal("caption"),Color(100,100,100),false,0.0);
+    Wait(0.0, c_timeGame);
+    gv_label = DialogControlLastCreated();
+    BankLoad(""").replace('Award();',
+    'libNtve_gf_SetDialogItemText(DialogControlLastCreated(),StringExternal("taken"),gv_players[seat]);')
+
+
+def label_worker(prefix, text):
+    source = prefix + "bool gt_shop_Func(bool testConds,bool runActions) {" + text + "}"
+    return wait_worker("gt_shop", text, 7, source)[0]
+
+
+bound = label_worker(panel, actions)
+assert "if (uwProfileResume) { libNtve_gf_SetDialogItemText(gv_label," in bound
+assert "else { libNtve_gf_SetDialogItemText(DialogControlLastCreated()" in bound
+for mutation in ("TriggerAddEventMapInit(gt_shop);", "gv_label=0;", "TriggerExecute(gt_shop,true,false);"):
+    assert "uwProfileResume" not in label_worker(panel+"void Change(){"+mutation+"}", actions)
+for extra in ("NewControl();", "DialogControlCreate(gv_panel,c_triggerControlTypeButton);"):
+    assert "uwProfileResume" not in label_worker(panel, actions.replace("BankLoad(", extra+"\n    BankLoad("))
+print("PASS restored profile label requires a private target, single registration and no intervening constructor")
