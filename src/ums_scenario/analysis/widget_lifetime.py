@@ -151,6 +151,8 @@ def observe_widgets(exported, files, state):
                 sites[pos] = "DialogControlLastCreated" if kind=="Control" else "DialogLastCreated"
     indexed = {name for name,(_,body,_) in state.scalar_widgets.items() if isinstance(body,dict)}
     claims = stamp_edits(tree, state.scalar_widgets, indexed)
+    from .anonymous_slots import borrowed_claims
+    borrowed_claims(tree, state, other_sources, claims)
     sites.update(calls)
     sites.update(constructors)
     # Keep every position in the original coordinate space. Even nested

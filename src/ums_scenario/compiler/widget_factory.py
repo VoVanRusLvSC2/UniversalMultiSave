@@ -65,7 +65,9 @@ def parameters(recipe):
     fn, args, _ = recipe
     bindings = {"@offsetX": 'UMS_LoadInt(k+"surfx")',
                 "@offsetY": 'UMS_LoadInt(k+"surfy")',
-                "@artwork": "UMSL48_Artwork(k)"}
+                "@artwork": "UMSL48_Artwork(k)",
+                "@caption": "UMSL48_Caption(k)",
+                "@tint": "UMSL48_Tint(k)"}
     return fn, ",".join(bindings.get(arg, arg) for arg in args)
 
 
@@ -74,6 +76,10 @@ def validate_snapshot(recipe):
     tests = []
     if "@artwork" in args:
         tests.append("!UMSL48_HasArtwork(k)")
+    if "@caption" in args:
+        tests.append("!UMSL48_HasCaption(k)")
+    if "@tint" in args:
+        tests.append("!UMSL48_HasTint(k)")
     if "@offsetX" in args or "@offsetY" in args:
         tests.append("!UMSL48_HasOffsets(k)")
     if not tests:

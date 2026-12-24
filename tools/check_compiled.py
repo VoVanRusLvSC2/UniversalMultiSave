@@ -93,6 +93,10 @@ def widget_factories(rows):
 def verify_claims(sources, factories, rows=()):
     # The original editable include and the restore pass must use the
     # very same field, subscript and key. Ignore comments and literals.
+    from ums_scenario.verification.widget_factory import check_borrowed_sources
+    borrowed = {'"'+key+'"': [t.text for t in tokens(path)] for row in rows
+                if row.startswith("BorrowedControl48\t") for _,path,key in [row.split("\t")]}
+    seen_borrowed = set()
     anonymous = {line.split("\t")[1] for line in rows if line.startswith("AnonymousWidget48\t")}
     if not anonymous.issubset({path for _,path,_ in factories.values()}):
         raise ValueError("Anonymous control missing from UI factory manifest")
@@ -102,6 +106,8 @@ def verify_claims(sources, factories, rows=()):
         if "UMSL47_Claim" not in source:
             continue
         stream=[t.text for t in tokens(source)]
+        if borrowed:
+            check_borrowed_sources(stream, borrowed, seen_borrowed)
         for i,name in enumerate(stream[:-9]):
             if name!="UMSL47_Claim" or stream[i+2] not in expected:
                 continue
@@ -115,6 +121,8 @@ def verify_claims(sources, factories, rows=()):
                 from ums_scenario.verification.widget_factory import verify_anonymous_call
                 verify_anonymous_call(stream, i, target, expected[key][2])
             found[key]+=1
+    if seen_borrowed != set(borrowed):
+        raise ValueError("Missing borrowed UI ownership claim")
     if found!=Counter(expected.keys()):
         raise ValueError("Missing or repeated source UI ownership claim")
 
@@ -161,7 +169,7 @@ def verify_factories(stream, ends, factories):
         raise ValueError("Missing or repeated widget factory in prepare")
 
 
-def verify_click_index(stream, ends):
+def verify_click_index(stream, ends, rows=()):
     """Match the emitted lookup and every refresh registration by token identity."""
     from ums_scenario.compiler.frames import CONTROL_INDEX
     names = [t.text for t in stream]
@@ -200,6 +208,33 @@ def verify_click_index(stream, ends):
             raise ValueError(f"Unpaired refresh binding at line {stream[i].line}")
         tracked.add(after)
     extras = {i for i in body if names[i]=="UMSW_Track"} - tracked
+    indexed = {tuple(t.text for t in tokens(path)): binding_key(path, "Control")
+               for row in rows if row.startswith("IndexedWidget48\t")
+               for _, path, parent, *_ in [row.split("\t")] if parent != "-"}
+    for row in rows:
+        if row.startswith("BorrowedControl48\t"):
+            _, path, key = row.split("\t")
+            if key != binding_key(path, "Control"):
+                raise ValueError(f"Incorrect worker control key {path}")
+            indexed[tuple(t.text for t in tokens(path))] = key
+    pending = set(indexed)
+    for i in sorted(extras):
+        field = tuple(names[i+4:ends[i+1]])
+        if field not in indexed:
+            continue
+        key = indexed[field]
+        guard = ["k","=",f'"{key}"']
+        for axis in range(field.count("[")):
+            guard.extend(["+",'"_"',"+","IntToString","(",f"i{axis}",")"])
+        guard.extend([";","if","(","UMSL47_Owns","(","k",",","true",",",*field,")",")","{"])
+        if (field not in pending or i < resets[0] or names[i-len(guard):i] != guard
+                or names[i+1:i+4] != ["(","k",","] or names[ends[i+1]+1:ends[i+1]+3] != [";","}"]):
+            raise ValueError(f"Unverified indexed control binding {key}")
+        pending.remove(field)
+        tracked.add(i)
+    if pending:
+        raise ValueError("Missing indexed control binding")
+    extras -= tracked
     if extras or "UMSL_GridInput" in names:
         grid_fields = {tuple(names[i+4:ends[i+1]-2]) for i, name in enumerate(names)
                        if name=="UMSL_Grid" and names[i+1:i+4]==["(","k",","]
@@ -1342,6 +1377,10 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
     ends = pairs(stream)
     from ums_scenario.verification.live_owners import verify_live_owners
     from ums_scenario.verification.widget_factory import verify_indexed_families
+    from ums_scenario.verification.widget_factory import verify_frame_controls
+    transfers = verify_frame_controls(stream, ends, startup)
+    if inventory is not None and transfers:
+        inventory["waitControls"] = transfers
     indexed = verify_indexed_families(stream, ends, startup)
     if inventory is not None and indexed:
         inventory["indexedFamilies"] = indexed
@@ -1419,7 +1458,7 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
         checked=verify_widget_preflight(stream, ends, startup, keys)
         if inventory is not None and checked:
             inventory["widgetPreflight"]=checked
-    click_count = verify_click_index(stream, ends)
+    click_count = verify_click_index(stream, ends, startup)
     if inventory is not None:
         inventory["clickBindings"] = click_count
         inventory["uiJournal"] = journal_sites(stream,ends)
@@ -1488,7 +1527,7 @@ def inspect(archive, tsv):
     with tempfile.TemporaryDirectory() as work:
         root = Path(work) / "components"
         stage_map(archive,root)
-        if factories:
+        if factories or counts["BorrowedControl48"]:
             verify_claims((p.read_text(encoding="utf-8-sig",errors="replace") for p in root.rglob("*")
                            if p.is_file() and p.suffix.lower()==".galaxy"),factories,rows)
         scalars = scalar_widgets(rows)

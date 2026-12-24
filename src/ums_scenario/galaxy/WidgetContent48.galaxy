@@ -1,0 +1,79 @@
+// Runtime expressions are evaluated once in the map. Read the resulting
+// journal values for construction and let UMSX_Control apply each seat.
+void UMSL48_CheckContent(string key,int id,bool caption) {
+    int seat=1;
+    string prefix="UMS.ui."+IntToString(id)+".";
+    string k;
+    bool seen=false;
+    while (seat<c_maxPlayers) {
+        if (PlayerType(seat)==c_playerTypeUser && PlayerStatus(seat)==c_playerStatusActive) {
+            k=prefix+IntToString(seat);
+            if (caption) {
+                if (DialogControlGetType(id)!=c_triggerControlTypeLabel || !DataTableValueExists(true,k+"Prop")
+                    || (DataTableGetInt(true,k+"Prop")&16)==0 || !DataTableValueExists(true,k+"Prop16")) {
+                    DataTableSetString(true,"UMS.Block","Missing UI caption "+key+" P"+IntToString(seat));
+                    return;
+                }
+            }
+            else if (DialogControlGetType(id)!=c_triggerControlTypeImage || !DataTableValueExists(true,k+"C")) {
+                DataTableSetString(true,"UMS.Block","Missing UI tint "+key+" P"+IntToString(seat));
+                return;
+            }
+            seen=true;
+        }
+        seat+=1;
+    }
+    if (!seen) { DataTableSetString(true,"UMS.Block","No active UI seat "+key); }
+}
+
+// Preflight checks all saved seats, including an intentionally empty label.
+bool UMSL48_HasCaption(string key) {
+    int seat=1;
+    string k;
+    bool seen=false;
+    while (seat<c_maxPlayers) {
+        k=key+"u"+IntToString(seat);
+        if (UMS_LoadInt(k+"Type")!=0) {
+            if (UMS_LoadInt(k+"Type")!=c_triggerControlTypeLabel+1 || (UMS_LoadInt(k+"Prop")&16)==0
+                || !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"NameT"+k+"Prop16")) { return false; }
+            seen=true;
+        }
+        seat+=1;
+    }
+    return seen;
+}
+bool UMSL48_HasTint(string key) {
+    int seat=1;
+    string k;
+    bool seen=false;
+    while (seat<c_maxPlayers) {
+        k=key+"u"+IntToString(seat);
+        if (UMS_LoadInt(k+"Type")!=0) {
+            if (UMS_LoadInt(k+"Type")!=c_triggerControlTypeImage+1 || !UMS_LoadBool(k+"HasC")
+                || !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"C"+k+"C")) { return false; }
+            seen=true;
+        }
+        seat+=1;
+    }
+    return seen;
+}
+text UMSL48_Caption(string key) {
+    int seat=1;
+    string k;
+    while (seat<c_maxPlayers) {
+        k=key+"u"+IntToString(seat);
+        if (UMS_LoadInt(k+"Type")!=0) { return UMS_LoadText(k+"Prop16"); }
+        seat+=1;
+    }
+    return StringToText("");
+}
+color UMSL48_Tint(string key) {
+    int seat=1;
+    string k;
+    while (seat<c_maxPlayers) {
+        k=key+"u"+IntToString(seat);
+        if (UMS_LoadInt(k+"Type")!=0) { return UMS_LoadColor(k+"C"); }
+        seat+=1;
+    }
+    return ColorWithAlpha(0,0,0,0);
+}

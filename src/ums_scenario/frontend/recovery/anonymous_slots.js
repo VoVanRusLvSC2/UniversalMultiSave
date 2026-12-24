@@ -1,6 +1,6 @@
 // Own the return value of each anonymous constructor. The original expression
 // still executes exactly once and LastCreated remains available to setters.
-function umsAnonymousSlots(left,file,{tag,spell,call,path,argument,sdkUI,keepsDialog}) {
+function umsAnonymousSlots(left,file,{tag,spell,call,path,argument,sdkUI,keepsDialog,defs,hiddenCalls,privateCallbacks,transferIndex}) {
     if (tag(left.expression)!=="Identifier" || tag(left.argumentExpression)!=="Identifier") return null;
     const owner=path(left), index=spell(left.argumentExpression);
     const decl=file.statements.find(v=>tag(v)==="VariableDeclaration" && spell(v.name)===spell(left.expression));
@@ -11,13 +11,25 @@ function umsAnonymousSlots(left,file,{tag,spell,call,path,argument,sdkUI,keepsDi
     if (!fn || ![...fn.parameters,...fn.body.statements.filter(s=>tag(s)==="VariableDeclaration")]
             .some(v=>spell(v.type)==="int" && spell(v.name)===index)) return null;
     if (!list || !list.includes(statement)) return null;
-    const sites=[];
+    const sites=[], aliases=new Map();
+    const local=name=>fn.body.statements.find(v=>tag(v)==="VariableDeclaration" && spell(v.name)===name);
+    const safeCall=name=>!defs.has(name) && !hiddenCalls.has(name);
+    function alias(stmt,expr) {
+        const lhs=expr.left;
+        if (tag(lhs)!=="ElementAccessExpression" || tag(lhs.expression)!=="Identifier" ||
+            spell(lhs.argumentExpression)!==index || call(expr.right)!=="DialogControlLastCreated" || !sdkUI(expr.right)) return false;
+        const id=spell(lhs.expression), v=local(id), statements=stmt.parent.statements;
+        if (!v || tag(v.type)!=="ArrayType" || spell(v.type)!==spell(decl.type) || aliases.has(id) ||
+            !sites.length || statements[statements.indexOf(stmt)-1]?.end!==sites.at(-1)[4]) return false;
+        aliases.set(id,expr);
+        return true;
+    }
     // A branch or setter may use the index, but never mutate it between
     // registering the dialog and assigning the control to the same slot.
     function stable(node) {
         const kind=tag(node);
         if (kind==="CallExpression" && tag(node.parent)!=="ExpressionStatement" &&
-            (!/^(?:DialogLastCreated|DialogControlLastCreated|Color|ColorWithAlpha|StringToText|PlayerGroupAll|PlayerGroupSingle)$/.test(call(node)))) return false;
+            (!safeCall(call(node)) || !/^(?:DialogLastCreated|DialogControlLastCreated|Color|ColorWithAlpha|StringToText|PlayerGroupAll|PlayerGroupSingle|IntToText|StringExternal|PlayerName|PlayerGetColorIndex|libNtve_gf_ConvertPlayerColorToColor)$/.test(call(node)))) return false;
         if (kind==="BinaryExpression" && !["==","!=","<",">","<=",">=","&&","||","+","-","*","/","%"].includes(spell(node.operatorToken))) return false;
         if (kind==="PostfixUnaryExpression" || (kind==="PrefixUnaryExpression" && /^[+-]{2}/.test(spell(node)))) return false;
         let ok=true;
@@ -25,20 +37,33 @@ function umsAnonymousSlots(left,file,{tag,spell,call,path,argument,sdkUI,keepsDi
         return ok;
     }
     function visit(stmt) {
-        if (!stable(stmt)) return false;
         if (tag(stmt)==="Block") return stmt.statements.every(visit);
         if (tag(stmt)==="IfStatement") {
-            if (!keepsDialog(stmt.expression) || tag(stmt.thenStatement)!=="Block" ||
+            if (!stable(stmt.expression) || !keepsDialog(stmt.expression) || tag(stmt.thenStatement)!=="Block" ||
                 (stmt.elseStatement && !["Block","IfStatement"].includes(tag(stmt.elseStatement)))) return false;
             return visit(stmt.thenStatement) && (!stmt.elseStatement || visit(stmt.elseStatement));
         }
         if (tag(stmt)!=="ExpressionStatement") return false;
         const expr=stmt.expression, name=call(expr);
-        if (!sdkUI(expr)) return false;
+        if (tag(expr)==="BinaryExpression") {
+            if (spell(expr.operatorToken)==="=") return alias(stmt,expr);
+            // Harmless layout cursor arithmetic. Never duplicate it on load.
+            if (tag(expr.left)!=="Identifier" || !["+=","-="].includes(spell(expr.operatorToken))) return false;
+            const id=spell(expr.left), v=local(id);
+            return id!==index && v && spell(v.type)==="int" && tag(expr.right)==="NumericLiteral";
+        }
+        if (!stable(expr) || !sdkUI(expr)) return false;
         if (/^libNtve_gf_CreateDialogItem(Image|Button|CheckBox|Label)$/.test(name)) {
             const parent=expr.arguments[0];
             if (call(parent)!=="DialogLastCreated" || !sdkUI(parent)) return false;
             const args=expr.arguments.slice(1).map(argument);
+            // Per-seat journals provide the mutable operands. The initial
+            // expressions run only during normal gameplay.
+            if (name.endsWith("Label") && args[5]===null) args[5]="@caption";
+            if (name.endsWith("Image")) {
+                if (args[6]===null) args[6]="@artwork";
+                if (args[9]===null) args[9]="@tint";
+            }
             if (args.includes(null)) return false;
             if (name.endsWith("Label") && args[7]!=="false") return false;
             sites.push([name,args,expr.expression.pos,expr.end,stmt.end]);
@@ -53,5 +78,7 @@ function umsAnonymousSlots(left,file,{tag,spell,call,path,argument,sdkUI,keepsDi
         if (call(stmt.expression)==="DialogCreate" && sdkUI(stmt.expression)) break;
         if (!visit(stmt)) return null;
     }
-    return sites.length ? [owner,index,decl.end,spell(decl.type.size),sites] : null;
+    if (!sites.length) return null;
+    const transfers=umsAliasTransfers(file,fn,aliases,{tag,spell,call,sdkUI,defs,privateCallbacks,transferIndex});
+    return transfers ? [owner,index,decl.end,spell(decl.type.size),sites,...transfers] : null;
 }

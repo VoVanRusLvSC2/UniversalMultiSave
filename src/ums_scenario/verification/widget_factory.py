@@ -42,7 +42,7 @@ def verify_indexed_families(stream, ends, rows):
             seen.add((fn, key))
             section = "".join(words[pos+1:stop])
             if fn == phases[1]:
-                for item, test in (("@offsetX","HasOffsets"), ("@offsetY","HasOffsets"), ("@artwork","HasArtwork")):
+                for item, test in (("@offsetX","HasOffsets"), ("@offsetY","HasOffsets"), ("@artwork","HasArtwork"), ("@caption","HasCaption"), ("@tint","HasTint")):
                     if item in dynamic and f"!UMSL48_{test}(k)" not in section:
                         raise ValueError(f"Unchecked {item} for {path}")
                 continue
@@ -56,7 +56,7 @@ def verify_indexed_families(stream, ends, rows):
                 if f"UMSL47_ChildLive({path},{parent})" not in section.partition(call)[2]:
                     raise ValueError(f"Missing child check for {path}")
             for item, value in (("@offsetX",'UMS_LoadInt(k+"surfx")'), ("@offsetY",'UMS_LoadInt(k+"surfy")'),
-                                ("@artwork","UMSL48_Artwork(k)")):
+                                ("@artwork","UMSL48_Artwork(k)"), ("@caption","UMSL48_Caption(k)"), ("@tint","UMSL48_Tint(k)")):
                 if item in dynamic and value not in section:
                     raise ValueError(f"Missing {item} for {path}")
     if actual != siblings or len(seen) != 2 * len(plans):
@@ -86,3 +86,60 @@ def verify_anonymous_call(words, claim, target, creator):
             raise ValueError(f"Detached anonymous control result for {target[0]}")
     if depth != 1:
         raise ValueError(f"Unbalanced anonymous control capture for {target[0]}")
+
+
+def verify_frame_controls(stream, ends, rows):
+    """Match restored locals to their typed cells and stable key codec."""
+    entries = [row.split("\t")[1:] for row in rows if row.startswith("WaitControl48\t")]
+    if not entries:
+        return 0
+    expected = {"UMSW_Run"+row[0] for row in entries} | {"UMSW_Fields"}
+    bodies = {}
+    for i, token in enumerate(stream[:-2]):
+        if token.text not in expected or stream[i+1].text != "(":
+            continue
+        brace = ends[i+1]+1
+        if stream[brace].text == "{":
+            if token.text in bodies:
+                raise ValueError("Repeated wait function "+token.text)
+            bodies[token.text] = "".join(t.text for t in stream[brace:ends[brace]])
+    codec = bodies.get("UMSW_Fields", "")
+    seen = set()
+    for owner, name, local, cell in entries:
+        body = bodies.get("UMSW_Run"+owner, "")
+        if not cell.startswith("uwDatacontrol") or (owner,cell) in seen:
+            raise ValueError("Invalid control frame layout "+name)
+        seen.add((owner,cell))
+        if f"{local}={cell}[uwSlot];" not in body:
+            raise ValueError("Missing wait control restoration "+name+"."+local)
+        if (f"UMS_SaveString(k,UMSW_Key({cell}[i]));" not in codec
+                or f"{cell}[i]=UMSW_Button(UMS_LoadString(k));" not in codec):
+            raise ValueError("Missing wait control binding "+cell)
+    return len(entries)
+
+
+def check_borrowed_sources(words, expected, seen):
+    """Match the stamped subscript vector to the target in the packed script."""
+    for i, word in enumerate(words):
+        if word != "UMSL47_Claim" or i < 2 or i+2 >= len(words):
+            continue
+        key = words[i+2]
+        if key not in expected:
+            continue
+        target = expected[key]
+        start = i - len(target) - 1
+        args = ["(", key]
+        if start < 0 or words[i-1] != "=":
+            raise ValueError(f"Unassigned worker claim {key}")
+        for offset, token in enumerate(target):
+            actual = words[start+offset]
+            if offset and target[offset-1] == "[":
+                if not actual.isidentifier() and not actual.isdecimal():
+                    raise ValueError(f"Computed worker slot {key}")
+                args.extend(["+", '"_"', "+", "IntToString", "(", actual, ")"])
+            elif token != actual:
+                raise ValueError(f"Incorrect worker claim target {key}")
+        args.extend([",", "true", ",", "UMSL47_DialogControlLastCreated", "(", ")", ")", ";"])
+        if words[i+1:i+1+len(args)] != args:
+            raise ValueError(f"Incorrect worker claim coordinates {key}")
+        seen.add(key)

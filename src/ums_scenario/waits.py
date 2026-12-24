@@ -327,7 +327,7 @@ def timer_context(actions, code):
     ], init
 
 
-def wait_worker(name, body, owner, code="", film=False, *, readers=(), markers=(), staging=None, staged_bindings=None):
+def wait_worker(name, body, owner, code="", film=False, *, readers=(), markers=(), staging=None, staged_bindings=None, control_locals=(), control_slots=None):
     """Build a trigger worker without reevaluating original GUI conditions."""
     if "// Actions" not in body:
         raise ValueError("blocking call or custom prologue")
@@ -551,6 +551,10 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), markers=(
             )
         ):
             kind = "player"
+        # A local array element and the parameter of its delayed updater
+        # both refer to the current control instance, never its raw handle.
+        if kind == "int" and var.partition("[")[0] in control_locals:
+            kind = "control"
         if var == "uwEventDialogControl" or (
             kind == "int"
             and re.search(
@@ -721,6 +725,12 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), markers=(
         staged_bindings[owner]=(name,edges)
         if destinations and hasattr(staged_bindings, "record"):
             staged_bindings.record(owner, destinations, fields)
+    if control_slots is not None:
+        for variable, cell in fields:
+            if variable.partition("[")[0] in control_locals:
+                if not cell.startswith("uwDatacontrol"):
+                    raise ValueError(f"Unresolved frame control {variable}")
+                control_slots.append((owner, variable, cell))
     return worker, count, counts
 
 
@@ -1008,7 +1018,7 @@ def extra_entries(workers, entries, report):
     return install, callbacks
 
 
-def expand_waits(root, code, cinema=False, local_code="", local_files=None, regions=(), doodads=(), worker_triggers=None, startup_regions=(), markers=(), staged_bindings=None, library_loops=None):
+def expand_waits(root, code, cinema=False, local_code="", local_files=None, regions=(), doodads=(), worker_triggers=None, startup_regions=(), markers=(), staged_bindings=None, library_loops=None, control_locals=None):
     """Replace supported trigger actions only in the generated components copy."""
     staging={}
     def bound_worker(*args,**kwargs):
@@ -1056,6 +1066,7 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
         flatten_calls,
         bound_worker,
     )
+    live_controls = {}
     custom, report = bind_local_entries(
         writable,
         entries,
@@ -1066,6 +1077,7 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
         cinema,
         recursion.expand,
         bound_worker,
+        control_locals=control_locals, live_controls=live_controls,
     )
     from .compiler.custom import lazy_callbacks
     private = lazy_callbacks(source, custom) if custom else {}
@@ -1315,7 +1327,7 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
                             any(t.text=="GameSetMissionTimePaused" for t in tokens(src))
                             for src in (code,local_code) if src)
     runtime = frame_io(workers, skipped, unsafe, install_lazy(install,mirrors,custom,private),
-                       refresh, observed, regions, independent_clock,doodads,startup_regions,staging)
+                       refresh, observed, regions, independent_clock,doodads,startup_regions,staging,live_controls)
     if declarations:
         runtime = "\n".join(declarations) + "\n" + runtime
     if guarded:

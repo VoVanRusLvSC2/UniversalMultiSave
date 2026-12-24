@@ -131,7 +131,7 @@ def prototypes(bindings,dispatch=""):
 
 
 def bind_local_entries(
-    files, entries, helpers, workers, first, source, cinema, flatten, compile_worker
+    files, entries, helpers, workers, first, source, cinema, flatten, compile_worker, control_locals=None, live_controls=None
 ):
     """Assign a separate resumable worker to each stable registration of a callback."""
     if not files or not entries:
@@ -211,8 +211,11 @@ def bind_local_entries(
             if set(re.findall(r"\b(\w+)\s*\(", clean(body))) & helpers.keys():
                 body, _ = flatten(body, helpers)
             pending = {}
+            control_slots = []
             for owner, handle in enumerate(handles, first):
-                worker, count, fields = compile_worker(handle, body, owner, source, cinema)
+                typed = (control_locals or {}).get(name)
+                opts = {"control_locals": typed, "control_slots": control_slots} if typed else {}
+                worker, count, fields = compile_worker(handle, body, owner, source, cinema, **opts)
                 if entry:
                     worker = dispatch_entry(worker,owner,entry)
                 if len(worker.encode("utf8")) > 256 * 1024:
@@ -225,6 +228,10 @@ def bind_local_entries(
             continue
         if private:
             reports.append(f"PrivateCallback\t{first}\t{name}")
+        for owner, variable, cell in control_slots:
+            if live_controls is not None:
+                live_controls.setdefault(cell, set()).add(owner)
+            reports.append(f"WaitControl48\t{owner}\t{name}\t{variable}\t{cell}")
         workers.update(pending)
         bindings = list(enumerate(handles, first))
         result[name] = bindings

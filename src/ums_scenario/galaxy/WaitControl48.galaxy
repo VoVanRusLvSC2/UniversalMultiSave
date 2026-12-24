@@ -1,0 +1,11 @@
+// Inspect saved presence before the live world is touched. A vacant
+// local array cell is valid. An absent frame key is a different state.
+bool UMSW48_ValidControl(string cell) {
+    string binding=UMS_LoadString(cell);
+    if (binding=="-") { return true; }
+    if (binding=="" || binding=="?" || !UMS_LoadBool(binding+"UILive")) {
+        DataTableSetString(true,"UMS.Block","Missing UI reference "+cell+" / "+binding);
+        return false;
+    }
+    return true;
+}

@@ -802,7 +802,7 @@ def expand(
                 root, code, cinema, local_files=locals_, regions=placed_regions(source),
                 doodads=scripts.identities.get("doodad",()), worker_triggers=scripts.worker_triggers,
                 startup_regions=scripts.startup_regions, markers=markers, staged_bindings=scripts.staged_bindings,
-                library_loops=scripts.library_loops
+                library_loops=scripts.library_loops, control_locals=scripts.control_locals
             )
         code, script_guards = gate_callbacks(root, code, locals_, scripts.handles)
         wait_report += "".join(entry + "\n" for entry in script_guards)

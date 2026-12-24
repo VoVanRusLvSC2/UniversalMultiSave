@@ -272,6 +272,7 @@ function umsWidgets(file,text,lazy=[]) {
     // on actual creation, never by dereferencing the ambiguous final read.
     // A replay recipe may construct UI only. Never copy a callback body,
     // a computed argument, a variable index permutation or a shared alias.
+    const transferIndex=umsTransferIndex(file,tag,spell,call,defs,privateCallbacks);
     const candidates=[], unboundChildren=[], anonymousPlans=[];
     function anonymousChildren(left) {
         const statement=left.parent.parent, list=statement.parent?.statements;
@@ -336,7 +337,7 @@ function umsWidgets(file,text,lazy=[]) {
         if (args.includes(null)) return;
         if (!child) {
             anonymousChildren(left);
-            const anonymous=umsAnonymousSlots(left,file,{tag,spell,call,path,argument,sdkUI,keepsDialog});
+            const anonymous=umsAnonymousSlots(left,file,{tag,spell,call,path,argument,sdkUI,keepsDialog,defs,hiddenCalls,privateCallbacks,transferIndex});
             if (anonymous) anonymousPlans.push(anonymous);
         }
         candidates.push([path(left),child?path(parent):"",args,spell(left.argumentExpression),left.parent.parent.end,fn]);
@@ -425,6 +426,19 @@ function umsWidgets(file,text,lazy=[]) {
         return "#"+expr.pos;
     }
     const unsafeScalar=new Set();
+    const claimSlots=[];
+    function claimIndices(lhs) {
+        const names=[];
+        while (["ElementAccessExpression","PropertyAccessExpression"].includes(tag(lhs))) {
+            if (tag(lhs)==="ElementAccessExpression") {
+                const a=lhs.argumentExpression;
+                if (tag(a)!=="Identifier" && !(tag(a)==="NumericLiteral" && /^\d+$/.test(spell(a)))) return null;
+                names.unshift(spell(a));
+            }
+            lhs=lhs.expression;
+        }
+        return names.length && tag(lhs)==="Identifier" ? names : null;
+    }
     function observe(n,id,c) {
         const block=n.parent?.parent, list=block?.statements;
         if (tag(block)!=="Block" || !list) return false;
@@ -469,6 +483,7 @@ function umsWidgets(file,text,lazy=[]) {
                     ownerIndices.push([id,parent,projection(n.left,arg,!parentArg && list[i+1]===n.parent)]);
                 widgetOwners.push([id,c?"Control":"Dialog",parent]);
                 literalSlot();
+                if (c) claimSlots.push([id,claimIndices(n.left),n.right.expression.pos]);
                 registrations.push([id,c?"Control":"Dialog",n.right.expression.pos]);
                 return true;
             }
@@ -658,6 +673,7 @@ function umsWidgets(file,text,lazy=[]) {
         && !shadows.has(key.split(/[.\[]/)[0])
         && ![...written,...escaped].some(parent=>key.startsWith(parent+".") || key.startsWith(parent+"[")));
     const safePlans=anonymousPlans.filter(plan=>plan[4].every(([,args])=>!args.some(arg=>shadowedConstants.has(arg))));
-    return {anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
+    const borrowedControls=umsBorrowedControls(file,claimSlots,{tag,spell,call,sdkUI,defs,privateCallbacks,transferIndex},path);
+    return {borrowedControls,claimSlots,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
         constructors,directWidgets,placements,helperControls,unprovenGetters,unsafeScalar:[...unsafeScalar,...shadows],recipes,dormant,vacant,literalSlots,widgetRetirements,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all,unknownRetirement};
 }

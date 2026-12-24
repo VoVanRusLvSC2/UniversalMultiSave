@@ -230,7 +230,9 @@ def transfer(lines: list[str], plan: FieldLayout,
             if path in ui.image_recipes and action not in ("Save","Prepare"):
                 continue
             grid_index = path in ui.grids and plan.index_controls and action == "Refresh"
-            if not grid_index and (path in ui.grids or path in ui.isolated or path in ui.observed or shape(path) in plan.scripts.external_widgets) and action not in ("Save","Prepare"):
+            slot_index = (action=="Refresh" and plan.index_controls and t=="Control"
+                          and (path in ui.rebuild or (path in ui.observed and shape(path) in plan.scripts.borrowed_controls)))
+            if not grid_index and not slot_index and (path in ui.grids or path in ui.isolated or path in ui.observed or shape(path) in plan.scripts.external_widgets) and action not in ("Save","Prepare"):
                 continue
             if action == "Prepare" and t not in (
                 "timer",
@@ -331,6 +333,10 @@ def transfer(lines: list[str], plan: FieldLayout,
                 stmt = ui.aliases[path].transfer(action, v, loops, lines[-1], output.checks, plan.conflicts)
             elif shape(path) in plan.scripts.external_widgets:
                 stmt=f'UMSL47_ExternalWidget(k,{v},{str(t=="Control").lower()},{str(save).lower()});'
+            elif slot_index:
+                if path not in ui.rebuild:
+                    output.report.append(f"BorrowedControl48\t{path}\t{key}")
+                stmt=f"if (UMSL47_Owns(k,true,{v})) {{ UMSW_Track(k,{v}); }}"
             elif path in ui.observed:
                 stmt=f"UMSL47_Widget(k,{v},{str(t=='Control').lower()},{str(save).lower()});"
                 if path in ui.unbound_cells:
@@ -390,6 +396,10 @@ def transfer(lines: list[str], plan: FieldLayout,
                         stmt=f"UMSX_StockPosition47({v}); " + stmt
                     if save and path in ui.rebuild and "@artwork" in args[1]:
                         stmt = f"UMSL48_CheckArtwork(k,{v}); " + stmt
+                    if save and path in ui.rebuild:
+                        for marker, flag in (("@caption","true"),("@tint","false")):
+                            if marker in args[1]:
+                                stmt = f"UMSL48_CheckContent(k,{v},{flag}); " + stmt
                     recipe = galaxy("CaptureWidget" if save else "RebuildWidget")
                     if not save and path in ui.reset_labels:
                         recipe = galaxy("LabelReset") + recipe

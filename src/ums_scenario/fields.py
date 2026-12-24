@@ -687,6 +687,8 @@ def generate(
         lines.append(galaxy("WidgetOffsets48"))
     if rebuild and needs_artwork(rebuild):
         lines.append(galaxy("WidgetArtwork48"))
+    if any({"@caption","@tint"}.intersection(args) for _, (_, args, _) in rebuild.values()):
+        lines.append(galaxy("WidgetContent48"))
     hosts=local_panels.certify(scripts,rows,persistent,fixed_triggers,report,checks,lines,slot_arrays)
     startup_arrays = startup_slots.certify(slot_arrays,rows,persistent,fixed_triggers,scripts.include_names,report,checks,lines)
     if hosts:

@@ -48,7 +48,7 @@ def prior_workers(workers):
     return prior
 
 
-def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False, regions=(), independent_clock=False,doodads=(),startup_regions=(),staging=None):
+def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False, regions=(), independent_clock=False,doodads=(),startup_regions=(),staging=None,live_controls=None):
     """Emit storage sized by the largest set of live variables, not the whole map."""
     widths = {}
     by_kind = {}
@@ -110,6 +110,8 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
         lines.append(definition("doodad",doodads).replace("UMS47_doodad","UMSW47_doodad"))
     if "control" in widths:
         lines.append(CONTROL_INDEX)
+        if live_controls:
+            lines.append(galaxy("WaitControl48"))
     for kind, n in widths.items():
         for j in range(1, n + 1):
             if kind=="actor":
@@ -216,6 +218,12 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
                 save = f"UMS_SaveBool(k,{v}>0);"
                 load = f"{v}=0; if (!UMS_LoadBool(k)) {{ uwOwner[i]=0; }}"
             elif kind == "control":
+                # Ordinary event controls may use other registries. Only
+                # checked observed-widget transfers require a live UI record.
+                owners = (live_controls or {}).get(f"uwDatacontrol{j}")
+                if owners:
+                    required = any_of(f"owner=={o}" for o in sorted(owners))
+                    checks.append(f'        if (({required}) && !UMSW48_ValidControl(k+"control{j}")) {{ return false; }}')
                 save = f'if (UMSW_Key({v})=="?") {{ DataTableSetString(true,"UMS.Block","Missing event control "+key); }} UMS_SaveString(k,UMSW_Key({v}));'
                 load = f"{v}=UMSW_Button(UMS_LoadString(k)); if ({v}<0) {{ uwOwner[i]=0; }}"
             elif kind == "unit":
