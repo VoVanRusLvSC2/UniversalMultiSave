@@ -72,7 +72,7 @@ def packed(text):
 
 
 assert packed(code) == 2
-for old in ("DialogControlGetDialog(id)!=owner", "UMSX_DialogControlCreate(", "id=DialogCreate(",
+for old in ("DialogControlGetDialog(id)==owner","UMSF48_Owner","DialogControlGetDialog(id)!=owner", "UMSX_DialogControlCreate(", "id=DialogCreate(",
             "owner=gv_panel[slot]", "p=UMSF47_Shared"):
     try:
         packed(code.replace(old, "Bad"))
@@ -114,7 +114,7 @@ def execute(text,extra="",setup="",clear=""):
         function UMSX_Control(k,p,save){if(!save)effects.push(p);}
     """+extra+block)
     vm.eval("""
-        gv_panel[2]=gv_panel[4]=11;gv_button[1]=gv_button[6]=12;
+        gv_panel[2]=gv_panel[4]=11;gv_button[1]=gv_button[6]=12;parents[12]=11;
         """+setup+"""
         UMS_AutoSave();gv_panel.fill(-1);gv_button.fill(-1);
         """+clear+"""
@@ -129,7 +129,12 @@ assert vm.eval("creates.join()==='panel,button' && !errors.length && effects.len
 assert vm.eval("gv_panel[2]===30 && gv_panel[4]===30 && gv_button[1]===31 && gv_button[6]===31")
 vm.eval("gv_button.fill(-1);UMS_AutoPrepareFields()")
 assert vm.eval("gv_button[1]===32 && parents[32]===30 && creates.length===3")
-vm.eval("parents[32]=11;effects=[];UMS_AutoPrepareFields()")
+vm.eval("parents[32]=11;effects=[];")
+assert not vm.eval("UMS_AutoCheckFields(false,true)")
+assert vm.eval("effects.length===0 && creates.length===3 && errors.pop()[0]==='UMS.Block'")
+vm.eval("UMS_AutoSave()")
+assert vm.eval("errors.pop()[1].includes('owner mismatch')")
+vm.eval("UMS_AutoPrepareFields()")
 assert vm.eval("errors.length===1 && effects.length===0")
 for fail in ("panel","button","parent"):
     vm=execute(code)

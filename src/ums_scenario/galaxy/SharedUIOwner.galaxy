@@ -1,0 +1,11 @@
+// A named window is independently addressable before preparation.
+// Check it without running the constructor or changing any binding.
+bool UMSF48_Owner@key(int id) {
+    int slot=0;
+    int owner=0;
+    while (slot<@count && owner<=0) {
+        owner=@handle;
+        slot+=1;
+    }
+    return owner>0 && DialogControlGetDialog(id)==owner;
+}

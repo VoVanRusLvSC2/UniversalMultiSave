@@ -81,3 +81,7 @@ Literal array ownership now comes from the actual constructor path for every chi
 Generated field validation now checks explicit presence records, boolean key existence, slot and visibility-of-instance agreement, and live parent records before UI reconstruction. It uses the same part-aware bank API for recovery and persisted data. An absent child under a live window remains valid. The packed audit matches each reported link and loop suffix to its validation call.
 
 The emitted QuickJS check accepted healthy and explicitly absent states, rejected an orphan, missing flag, contradictory flag and invalid slot, and did not allocate a new object during validation. Removing the owner key from the generated guard failed the packed audit. No live engine or bank I/O was exercised by this fixture.
+
+## R378 — shared control ownership
+
+For named shared dialogs, the compiler now checks the actual parent of each live shared child at capture and during load validation. Missing current controls remain eligible for reconstruction. Anonymous hosts retain their existing cross-child probe. A mismatched live control no longer reaches its setters before the discrepancy is reported. The packed audit checks the named owner read and both calls. Simulations rejected a redirected child without constructor or setter calls during validation and still recreated absent windows and children. Both shared UI test suites passed.

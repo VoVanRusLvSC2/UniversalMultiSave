@@ -30,6 +30,7 @@ class Families(dict):
     def __init__(self):
         super().__init__()
         self.hosts = {}
+        self.owner_checks = set()
 
 
 def project(source, shared, rows, report, recipes, excluded):
@@ -114,6 +115,12 @@ def factories(source, shared, rows, report, excluded=()):
         body = (galaxy("SharedUIFactory").replace("@key", key).replace("@parent", scan.rstrip())
                 .replace("@verify", verify.rstrip()).replace("@setters", "\n".join(setters))
                 .replace("@create", f"{ctor}({','.join(args)})"))
+        if parent and parent_path not in recipes.hosts:
+            handle = parent if parent_path == parent else parent+"[slot]"
+            body += (galaxy("SharedUIOwner").replace("@key",key).replace("@handle",handle)
+                     .replace("@count",str(dimensions[parent_path])))
+            recipes.owner_checks.add(path)
+            report.append(f"SharedOwnerCheck\tControl\t{path}\t{parent_path}")
         if info.get("caption"):
             body += galaxy("SharedUICaption").replace("@key", key)
             dependency += f" || (mask>0 && !UMSF47_Caption{key}())"
@@ -158,6 +165,8 @@ def transfer(path, kind, loops, action, track, factories=None):
         scan = galaxy("SharedUIBindHost").replace("@assign", assign) + scan
         if action == "Check":
             scan = galaxy("SharedUIBindHost").replace("@assign", "") + '    k="@key";'
+    if factories and path in factories.owner_checks and action in ("Save", "Check"):
+        scan += "\n" + galaxy("SharedUIOwnerCheck")
     if not loops:
         scan = scan.replace("@root[i0]", handle)
         template = template.replace("@root[i0]", handle)

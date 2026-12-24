@@ -211,9 +211,15 @@ def verify_shared_ui(stream, ends, rows):
     claims = {}
     special = {}
     captions = set()
+    owner_checks = {}
     factories = {}
     labels = {}
     for line in rows:
+        if line.startswith("SharedOwnerCheck\t"):
+            _, _, field, owner = line.split("\t")
+            if field in owner_checks:
+                raise ValueError(f"Duplicate shared owner check {field}")
+            owner_checks[field] = owner
         if line.startswith("SharedCaption\t"):
             _, _, field, _ = line.split("\t")
             if field in captions:
@@ -247,6 +253,10 @@ def verify_shared_ui(stream, ends, rows):
         claims[key] = (kind, field)
     if any(field not in factories or special.get(field)!="child" for field in captions):
         raise ValueError("Shared caption without scalar factory")
+    for field, owner in owner_checks.items():
+        if (field not in factories or factories[field][:2]!=("Control",owner.removesuffix("[i0]"))
+                or owner not in factories or factories[owner][0]!="Dialog"):
+            raise ValueError(f"Bad shared control owner {field}")
     if labels.keys() - factories.keys():
         raise ValueError("Shared label without factory")
     if any((kind, field) not in claims.values() for field, (kind, _, _) in factories.items()):
@@ -257,7 +267,7 @@ def verify_shared_ui(stream, ends, rows):
     definitions = {}
     prepared = set()
     for i, word in enumerate(words):
-        if (word.startswith(("UMSF47_Shared","UMSF47_Labels","UMSF47_Probe","UMSF47_Caption")) and words[i+1:i+2]==["("]
+        if (word.startswith(("UMSF47_Shared","UMSF47_Labels","UMSF47_Probe","UMSF47_Caption","UMSF48_Owner")) and words[i+1:i+2]==["("]
                 and words[i-1] in ("int","bool")):
             brace = ends[i+1]+1
             if word in definitions or words[brace]!="{":
@@ -303,6 +313,13 @@ def verify_shared_ui(stream, ends, rows):
                         or dimensions.setdefault(key, int(scan[1])) != int(scan[1])):
                     raise ValueError(f"Inconsistent shared UI dimensions {field} in {fn}")
                 expected = ["p="+field+";", "mask=mask|(1<<i0);", "p!="+field]
+            if field in owner_checks and fn in ("UMS_AutoSave","UMS_AutoCheckFields"):
+                helper = "UMSF48_Owner"+key.strip('"')
+                proof = definitions.get(helper,"")
+                target = owner_checks[field].replace("[i0]","[slot]")
+                if ("owner="+target+";" not in proof or "returnowner>0&&DialogControlGetDialog(id)==owner;" not in proof):
+                    raise ValueError(f"Missing shared owner read {field}")
+                expected.append("if(p>0&&!"+helper+"(p))")
             if fn == "UMS_AutoRefresh":
                 expected.append("UMS_Register"+kind+"(k,p);")
             elif fn == "UMS_AutoSave":

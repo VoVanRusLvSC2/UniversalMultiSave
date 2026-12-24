@@ -1,0 +1,4 @@
+    if (p>0 && !UMSF48_Owner@key(p)) {
+        DataTableSetString(true,"@error","Shared control owner mismatch "+k);
+        return;
+    }
