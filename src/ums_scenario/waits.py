@@ -410,6 +410,8 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), markers=(
     actions, borrowed, actor_replay = borrowed_actors(actions, declarations+"\n"+"\n".join(inline))
     sound_flags=[]
     actions, sounds = sound_references(actions,declarations+"\n"+"\n".join(inline),sound_flags)
+    from .compiler.unit_register import pin_unit
+    actions, declarations = pin_unit(actions, declarations, code)
     from .compiler.skip_scope import skip_scope
     actions, skip_fields = skip_scope(actions, declarations + initial + code)
     sleep_lines = {}
@@ -1171,6 +1173,8 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
                 raise ValueError("unmatched waits")
             if chain and len(worker.encode("utf8")) > MAX_WORKER_BYTES:
                 raise ValueError(f"worker exceeds {MAX_WORKER_BYTES} bytes")
+            if "unit uwLastUnit47;" in worker:
+                report.append(f"LastUnitContinuation\t{owner}\t{name}\tSaved live unit register in straight-line wait runs")
             if "bool uwSkip47Active=false;" in worker:
                 report.append(f"SkipContinuation\t{owner}\t{name}\tRestore active skip scope and audience. Prior skip votes unavailable.")
             if "bool uwMarkerResume=false;" in worker:

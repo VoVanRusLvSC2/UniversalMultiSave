@@ -2241,3 +2241,56 @@ function umsCatalogTargets(text, names) {
     }
     return JSON.stringify(out.reverse());
 }
+
+// A fresh native thread has no useful UnitLastCreated register. Carry a
+// register over a straight-line run only to the first possible new producer.
+function umsLastUnit(text,known) {
+    const file=umsAnalysisFile("register.galaxy",text);
+    if(file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return null;
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const spell=n=>text.slice(n.pos,n.end).trim();
+    const name=n=>tag(n)==="CallExpression" && tag(n.expression)==="Identifier"?spell(n.expression):"";
+    const native=new Set(JSON.parse(known));
+    const edits=[], nodes=[file];
+    while(nodes.length) {
+        const node=nodes.pop();
+        sdk_utils.forEachChild(node,c=>{nodes.push(c);});
+        if(!node.statements || node===file) continue;
+        let parked=null, used=false;
+        for(const stmt of node.statements) {
+            if(tag(stmt)!=="ExpressionStatement") { parked=null; continue; }
+            const expr=stmt.expression;
+            if(name(expr)==="Wait" && expr.arguments.length===2) {
+                if(!parked) { parked=expr; used=false; }
+                continue;
+            }
+            if(!parked) continue;
+            const walk=[expr], reads=[];
+            let barrier=false, uncertain=false;
+            while(walk.length) {
+                const child=walk.pop();
+                sdk_utils.forEachChild(child,c=>{walk.push(c);});
+                if(tag(child)!=="CallExpression") continue;
+                const target=name(child);
+                if(target==="UnitLastCreated" && !child.arguments.length) reads.push(child);
+                else if(target==="UnitCreate" || target==="TriggerExecute" || !native.has(target)) {
+                    barrier=true;
+                    if(child!==expr) uncertain=true;
+                }
+            }
+            if(reads.length && !uncertain) {
+                if(!used) {
+                    const pos=parked.expression.pos+text.slice(parked.expression.pos,parked.expression.end).search(/\S/);
+                    edits.push([pos,pos,"uwLastUnit47=UnitLastCreated();\n"]);
+                    used=true;
+                }
+                for(const read of reads) edits.push([read.pos,read.end," uwLastUnit47"]);
+            }
+            if(barrier) parked=null;
+        }
+    }
+    for(const [a,b,replacement] of edits.sort((x,y)=>y[0]-x[0])) {
+        text=text.slice(0,a)+replacement+text.slice(b);
+    }
+    return edits.length ? text : null;
+}
