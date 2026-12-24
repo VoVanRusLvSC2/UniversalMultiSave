@@ -127,6 +127,10 @@ unitref UMS_LoadReference(string key) { return UnitRefFromUnit(UMS_LoadUnit(key)
 '''
     # Low-level live handle adapters are included in both the mod and standalone SC2Lib.
     tracked=(base/'mod/Tracked.galaxy').read_text('utf8')+'\n'+(base/'mod/VisualState.galaxy').read_text('utf8')+'\n'+(base/'mod/Animation.galaxy').read_text('utf8')+'\n'+(base/'mod/Boards.galaxy').read_text('utf8')
+    # Share retirement rules with the map script. The mod also sees controls
+    # recreated by the map itself, outside the rewind path.
+    reset=(base/'ums_scenario/galaxy/ForgetControl.galaxy').read_text('utf8')
+    tracked=reset.rstrip().replace('UMSL47_ForgetControl','ums_resetControl')+'\n'+tracked
     from ums_scenario.semantics.bridge import verify_adapter_globals
     from ui_strings import adapter
     tracked+='\n'+adapter()

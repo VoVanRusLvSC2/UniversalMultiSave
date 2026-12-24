@@ -738,7 +738,10 @@ int UMSX_DialogControlCreateFromTemplate(int panel,int kind,string path) {
     int id;
     if (panel<=0 || path=="") { uxSkipped+=1; return 0; }
     id=DialogControlCreateFromTemplate(panel,kind,path);
-    if (id>0) { DataTableSetString(true,"UMS.xml."+IntToString(id),path); }
+    if (id>0) {
+        ums_resetControl(id);
+        DataTableSetString(true,"UMS.xml."+IntToString(id),path);
+    }
     return id;
 }
 // Mirror Visible per recipient without querying an unsupported property.
@@ -1103,7 +1106,7 @@ void UMSX_InitialLayout(int id,int w,int h,int anchor,int dx,int dy,bool colored
 int UMSX_DialogControlCreate(int panel,int kind) {
     int id=DialogControlCreate(panel,kind);
     if (id>0) {
-        DataTableValueRemove(true,"UMS.xml."+IntToString(id));
+        ums_resetControl(id);
         if (kind==c_triggerControlTypeButton || kind==c_triggerControlTypeLabel) {
             UMSX_RememberText(id,c_triggerControlPropertyText,PlayerGroupAll(),StringToText(""));
         }
@@ -1113,7 +1116,7 @@ int UMSX_DialogControlCreate(int panel,int kind) {
 int UMSX_DialogControlCreateInPanel(int panel,int kind) {
     int id=DialogControlCreateInPanel(panel,kind);
     if (id>0) {
-        DataTableValueRemove(true,"UMS.xml."+IntToString(id));
+        ums_resetControl(id);
         if (kind==c_triggerControlTypeButton || kind==c_triggerControlTypeLabel) {
             UMSX_RememberText(id,c_triggerControlPropertyText,PlayerGroupAll(),StringToText(""));
         }
@@ -1123,13 +1126,17 @@ int UMSX_DialogControlCreateInPanel(int panel,int kind) {
 // Nested template children inherit their XML properties just like top-level hooks.
 int UMSX_DialogControlCreateInPanelFromTemplate(int panel,int kind,string path) {
     int id=DialogControlCreateInPanelFromTemplate(panel,kind,path);
-    if (id>0) { DataTableSetString(true,"UMS.xml."+IntToString(id),path); }
+    if (id>0) {
+        ums_resetControl(id);
+        DataTableSetString(true,"UMS.xml."+IntToString(id),path);
+    }
     return id;
 }
 // NativeLib initializes these values internally, including intentionally empty captions.
 int UMSX_libNtve_gf_CreateDialogItemLabel(int panel,int w,int h,int anchor,int dx,int dy,text caption,color tint,bool writeout,fixed duration) {
     int id=libNtve_gf_CreateDialogItemLabel(panel,w,h,anchor,dx,dy,caption,tint,writeout,duration);
     if (id>0) {
+        ums_resetControl(id);
         UMSX_InitialLayout(id,w,h,anchor,dx,dy,tint!=ColorWithAlpha(0,0,0,0),tint);
         UMSX_RememberText(id,c_triggerControlPropertyText,PlayerGroupAll(),caption);
     }
@@ -1138,6 +1145,7 @@ int UMSX_libNtve_gf_CreateDialogItemLabel(int panel,int w,int h,int anchor,int d
 int UMSX_libNtve_gf_CreateDialogItemCheckBox(int panel,int w,int h,int anchor,int dx,int dy,text tooltip,bool checked) {
     int id=libNtve_gf_CreateDialogItemCheckBox(panel,w,h,anchor,dx,dy,tooltip,checked);
     if (id>0) {
+        ums_resetControl(id);
         UMSX_InitialLayout(id,w,h,anchor,dx,dy,false,ColorWithAlpha(0,0,0,0));
         UMSX_RememberText(id,c_triggerControlPropertyTooltip,PlayerGroupAll(),tooltip);
         UMSX_ObserveBool(id,c_triggerControlPropertyChecked,PlayerGroupAll(),checked);
@@ -1147,6 +1155,7 @@ int UMSX_libNtve_gf_CreateDialogItemCheckBox(int panel,int w,int h,int anchor,in
 int UMSX_libNtve_gf_CreateDialogItemButton(int panel,int w,int h,int anchor,int dx,int dy,text tooltip,text caption,string hover) {
     int id=libNtve_gf_CreateDialogItemButton(panel,w,h,anchor,dx,dy,tooltip,caption,hover);
     if (id>0) {
+        ums_resetControl(id);
         UMSX_RememberText(id,c_triggerControlPropertyText,PlayerGroupAll(),caption);
         UMSX_InitialLayout(id,w,h,anchor,dx,dy,false,ColorWithAlpha(0,0,0,0));
         UMSX_RememberText(id,c_triggerControlPropertyTooltip,PlayerGroupAll(),tooltip);
@@ -1310,6 +1319,7 @@ void UMSX_libNtve_gf_SetDialogItemImage(int id,string value,playergroup pg) {
 int UMSX_libNtve_gf_CreateDialogItemImage(int dialogId,int width,int height,int anchor,int x,int y,text tooltip,string image,int kind,bool tiled,color tint,int blend) {
     int id=libNtve_gf_CreateDialogItemImage(dialogId,width,height,anchor,x,y,tooltip,image,kind,tiled,tint,blend);
     if (id>0) {
+        ums_resetControl(id);
         UMSX_InitialLayout(id,width,height,anchor,x,y,true,tint);
         UMSX_RememberText(id,c_triggerControlPropertyTooltip,PlayerGroupAll(),tooltip);
         UMSX_RememberImage(id,PlayerGroupAll(),image);

@@ -27,7 +27,7 @@ const api={GameGetMissionTime:()=>0,DataTableGetFixed:(_,k)=>registry[k]??0,uxHe
  UnitIssueOrder:(u,o,mode)=>{actions.push([o,mode]);return true},ums_unitField:()=>String(12)
 };
 function load(file,...names){
- const src=fs.readFileSync((file==='LibraryLayout'?'ums_scenario/galaxy/':'mod/')+file+'.galaxy','utf8');
+ const src=fs.readFileSync((['LibraryLayout','ForgetControl'].includes(file)?'ums_scenario/galaxy/':'mod/')+file+'.galaxy','utf8');
  for(const name of names){
   const raw=src.match(new RegExp('^\\w+ '+name+'\\([^]*?^}', 'm'))[0];
   const fn=raw.replace(/^\w+ (\w+)\(([^)]*)\)/,(_,n,a)=>'function '+n+'('+a.replace(/\w+ (\w+)/g,'$1')+')')
@@ -777,6 +777,8 @@ api.UMSX_ApplyFlags('shop',722,2,15);
 assert.match(registry['UMS.VerifyError'],/shop P2 Enabled expected 1 got 0/);
 console.log('PASS default and explicit upgrade buttons, three seats, 100 A/B cycles, XML safety and failed readback');
 
+load('ForgetControl','UMSL47_ForgetControl');
+api.ums_resetControl=api.UMSL47_ForgetControl;
 load('Tracked','UMSX_InitialLayout','UMSX_libNtve_gf_CreateDialogItemLabel','UMSX_libNtve_gf_CreateDialogItemButton');
 api.ColorWithAlpha=(...v)=>v.join(',');
 let creations=0;
@@ -814,7 +816,13 @@ for (const [ctor,id,kind] of [
  [api.UMSX_DialogControlCreateInPanel,304,api.c_triggerControlTypeLabel]
 ]){
  registry['UMS.xml.'+id]='OldTemplate';
+ const stale='UMS.ui.'+id+'.1';
+ registry[stale+'Gray']=true;
+ registry[stale+'Prop']=64;
+ registry[stale+'Prop64']=true;
+ registry['UMS.pos.'+id+'.1']='old';
  assert.equal(ctor(1,kind),id);
+ for(const key of [stale+'Gray',stale+'Prop64','UMS.pos.'+id+'.1']) assert(!(key in registry),key);
  assert(!('UMS.xml.'+id in registry));
  for(const p of [1,2]){
   const m='UMS.ui.'+id+'.'+p;
@@ -829,10 +837,22 @@ for (const [ctor,id,kind] of [
  }
  assert(ctor(0,kind)<=0);
 }
+registry['UMS.ui.305.1Prop']=16;
+registry['UMS.ui.305.1Prop16']='obsolete';
+registry['UMS.ui.305.2Gray']=true;
 assert.equal(api.UMSX_DialogControlCreateInPanelFromTemplate(2,api.c_triggerControlTypeLabel,'UI/Label'),305);
 assert.equal(registry['UMS.xml.305'],'UI/Label');
 assert(!api.UMSX_StandardControl(305));
 assert(!('UMS.ui.305.1Prop16' in registry));
+assert(!('UMS.ui.305.2Gray' in registry));
+load('Tracked','UMSX_DialogControlHookup','UMSX_DialogControlCreateFromTemplate');
+api.DialogControlHookup=api.DialogControlCreateFromTemplate=()=>305;
+registry['UMS.ui.305.1Gray']=true;
+assert.equal(api.UMSX_DialogControlHookup(2,1,'UI/Label'),305);
+assert.equal(registry['UMS.ui.305.1Gray'],true);
+assert.equal(api.UMSX_DialogControlCreateFromTemplate(2,1,'UI/Button'),305);
+assert(!('UMS.ui.305.1Gray' in registry));
+assert.equal(registry['UMS.xml.305'],'UI/Button');
 assert.equal(api.UMSX_DialogControlCreateInPanelFromTemplate(0,1,'bad'),0);
 assert(!('UMS.xml.0' in registry));
 assert.equal(rawCalls,6);

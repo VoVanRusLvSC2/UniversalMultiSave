@@ -4,7 +4,8 @@ import re
 import quickjs
 from ums_scenario.frontend.recovery_ast import verify_worker
 
-source = Path("mod/Tracked.galaxy").read_text("utf-8-sig")
+from ums_scenario.templates import galaxy
+source = galaxy('ForgetControl').replace('UMSL47_ForgetControl','ums_resetControl')+'\n'+Path("mod/Tracked.galaxy").read_text("utf-8-sig")
 def function(name):
     body = re.search(r"^\w+ "+name+r"\(.*?^}",source,re.S|re.M)[0]
     verify_worker(body)
@@ -12,7 +13,7 @@ def function(name):
     body = re.sub(r"^    (?:int|string|playergroup) ","    let ",body,flags=re.M)
     return re.sub(r"\b(?:int|bool|text|color|fixed|string|playergroup) (?=\w+[,)])","",body)
 
-names=["UMSX_LayoutKey","UMSX_InitialLayout","UMSX_Layout","UMSX_State"]
+names=["ums_resetControl","UMSX_LayoutKey","UMSX_InitialLayout","UMSX_Layout","UMSX_State"]
 names += ["UMSX_libNtve_gf_CreateDialogItem"+kind for kind in ("Button","Label","Image")]
 vm=quickjs.Context()
 vm.eval("""
@@ -29,6 +30,7 @@ function PlayerGroupSingle(p){return p}
 function create(){made++;return next}
 const libNtve_gf_CreateDialogItemButton=create,libNtve_gf_CreateDialogItemLabel=create,
       libNtve_gf_CreateDialogItemImage=create;
+function DataTableValueRemove(_,k){table.delete(k)}
 function store(_,k,v){table.set(k,v)}
 const DataTableSetInt=store,DataTableSetColor=store,DataTableSetString=store;
 const DataTableValueExists=(_,k)=>table.has(k),DataTableGetInt=(_,k)=>table.get(k),
@@ -46,12 +48,19 @@ const UMSX_DialogControlSetPosition=remember,UMSX_DialogControlSetSize=remember;
 for(let i=0;i<100;i++){
     bank.clear();table.clear();writes=[];made=0;
     next=7;
+    for(const id of [7,8,9]){
+        table.set('UMS.xml.'+id,'obsolete');
+        table.set('UMS.ui.'+id+'.1Gray',true);
+    }
     const transparent=ColorWithAlpha(0,0,0,0);
     UMSX_libNtve_gf_CreateDialogItemButton(10,0,41,2,-3,14,"","buy","hover");
     next=8;
     UMSX_libNtve_gf_CreateDialogItemImage(10,32,0,5,0,-8,"help","image",7,false,transparent,4);
     next=9;
     UMSX_libNtve_gf_CreateDialogItemLabel(10,16,11,3,7,-4,"label",transparent,false,0);
+    for(const id of [7,8,9]){
+        if(table.has('UMS.xml.'+id)||table.has('UMS.ui.'+id+'.1Gray'))throw Error("stale "+id);
+    }
     if(made!==3 || table.has("UMS.ui.9.1C") || table.get("UMS.ui.8.3C")!==transparent)
         throw Error("wrong initial color");
     if(table.has("UMS.ui.7.2W") || table.has("UMS.ui.7.4W"))throw Error("wrong audience");
@@ -78,7 +87,7 @@ for(let i=0;i<100;i++){
 print("PASS NativeLib geometry x100, remap, image properties, transparent label sentinel and failed constructor")
 
 vm=quickjs.Context()
-names=["UMSX_LayoutKey","UMSX_InitialLayout","UMSX_ObserveBool",
+names=["ums_resetControl","UMSX_LayoutKey","UMSX_InitialLayout","UMSX_ObserveBool",
        "UMSX_libNtve_gf_CreateDialogItemCheckBox","UMSX_Properties"]
 vm.eval("""
 let table=new Map(),bank=new Map(),live=new Map(),readCount=0,standard=true;
@@ -90,6 +99,7 @@ const c_triggerControlPropertyChecked=1,c_triggerControlPropertyTooltip=2,
 const PlayerType=p=>1,PlayerStatus=p=>1,PlayerGroupAll=()=>[1,2,3],PlayerGroupHasPlayer=(g,p)=>g.includes(p);
 const IntToString=String,ColorWithAlpha=(...v)=>v.join(",");
 function DataTableValueExists(_,k){return table.has(k)}
+function DataTableValueRemove(_,k){table.delete(k)}
 function store(_,k,v){table.set(k,v)}
 const DataTableSetInt=store,DataTableSetString=store,DataTableSetBool=store;
 const DataTableGetInt=(_,k)=>table.get(k),DataTableGetBool=DataTableGetInt;
@@ -115,7 +125,9 @@ function UMSX_DialogControlSetPropertyAsBool(id,prop,g,value){
 for(let i=0;i<100;i++){
     table.clear();bank.clear();standard=true;
     const initial=i%2===0;
+    table.set('UMS.ui.17.1Gray',true);
     UMSX_libNtve_gf_CreateDialogItemCheckBox(10,31,42,1,-1,0,"help",initial);
+    if(table.has('UMS.ui.17.1Gray'))throw Error("stale checkbox");
     if(table.get("tip")!=="help" || table.get("UMS.ui.17.1W")!==31)throw Error("missing constructor state");
     live.set(1,!initial);
     UMSX_Properties("a","UMS.ui.17.1",17,1,[1],true);
