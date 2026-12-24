@@ -2261,12 +2261,23 @@ function umsLastUnit(text,known) {
             if(tag(stmt)!=="ExpressionStatement") { parked=null; continue; }
             const expr=stmt.expression;
             if(name(expr)==="Wait" && expr.arguments.length===2) {
+                // Evaluate the register before Wait only if its arguments cannot replace it.
+                const args=[...expr.arguments];
+                let safe=true;
+                while(args.length) {
+                    const arg=args.pop();
+                    sdk_utils.forEachChild(arg,c=>{args.push(c);});
+                    if(tag(arg)==="CallExpression" && (!native.has(name(arg)) ||
+                        name(arg)==="UnitCreate" || name(arg)==="TriggerExecute")) safe=false;
+                }
+                if(!safe) { parked=null; continue; }
                 if(!parked) { parked=expr; used=false; }
                 continue;
             }
             if(!parked) continue;
             const walk=[expr], reads=[];
-            let barrier=false, uncertain=false;
+            let barrier=false;
+            const opaque=[];
             while(walk.length) {
                 const child=walk.pop();
                 sdk_utils.forEachChild(child,c=>{walk.push(c);});
@@ -2275,16 +2286,19 @@ function umsLastUnit(text,known) {
                 if(target==="UnitLastCreated" && !child.arguments.length) reads.push(child);
                 else if(target==="UnitCreate" || target==="TriggerExecute" || !native.has(target)) {
                     barrier=true;
-                    if(child!==expr) uncertain=true;
+                    if(child!==expr) opaque.push(child);
                 }
             }
-            if(reads.length && !uncertain) {
+            // Enclosing calls cannot run before their own arguments. Keep
+            // siblings conservative regardless of VM argument evaluation order.
+            const stable=reads.filter(r=>opaque.every(c=>c.pos<=r.pos && r.end<=c.end));
+            if(stable.length) {
                 if(!used) {
                     const pos=parked.expression.pos+text.slice(parked.expression.pos,parked.expression.end).search(/\S/);
                     edits.push([pos,pos,"uwLastUnit47=UnitLastCreated();\n"]);
                     used=true;
                 }
-                for(const read of reads) edits.push([read.pos,read.end," uwLastUnit47"]);
+                for(const read of stable) edits.push([read.pos,read.end," uwLastUnit47"]);
             }
             if(barrier) parked=null;
         }

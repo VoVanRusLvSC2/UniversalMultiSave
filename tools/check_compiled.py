@@ -1,5 +1,6 @@
 """Inventory generated continuation functions in a packed, local test revision."""
 import argparse
+import re
 from collections import Counter
 import json
 from pathlib import Path
@@ -715,6 +716,7 @@ def verify_capture_routes(stream, ends, rows):
     if not any(expected.values()) and not probes and not user_fields:
         return {}
     prime = set()
+    stores = {}
     seen = {key:set() for key in expected}
     for i, t in enumerate(stream[:-4]):
         if t.text not in ("void","bool") or stream[i+2].text!="(":
@@ -723,6 +725,8 @@ def verify_capture_routes(stream, ends, rows):
         brace=ends[i+2]+1
         if stream[brace].text!="{":
             continue
+        if name.startswith("UMSW_Store"):
+            stores[name]="".join(v.text for v in stream[brace:ends[brace]])
         if name in phases and user_fields:
             for j in range(brace+1,ends[brace]):
                 if not stream[j].text.startswith("UMSD47_") or stream[j+1].text!="(":
@@ -739,8 +743,13 @@ def verify_capture_routes(stream, ends, rows):
             continue
         body="".join(v.text for v in stream[brace:ends[brace]])
         if name in expected["LastUnitContinuation"]:
-            if ("uwLastUnit47=UnitLastCreated();" not in body or "uwLastUnit47=uwDataunit" not in body
-                    or "[uwSlot]=uwLastUnit47;" not in body):
+            reloads=set(re.findall(r"uwLastUnit47=(uwDataunit\d+)\[uwSlot\];",body))
+            saved=set(re.findall(r"(uwDataunit\d+)\[uwSlot\]=uwLastUnit47;",body))
+            for helper,args in re.findall(r"(UMSW_Store\d+_\d+)\(uwSlot,([\w,.-]+)\);",body):
+                for index,arg in enumerate(args.split(",")):
+                    if arg=="uwLastUnit47":
+                        saved.update(re.findall(r"(uwDataunit\d+)\[i\]=a"+str(index)+";",stores.get(helper,"")))
+            if "uwLastUnit47=UnitLastCreated();" not in body or not reloads or saved!=reloads:
                 raise ValueError(f"{name} missing live unit register capture or reload")
             seen["LastUnitContinuation"].add(name)
         if name in expected["SkipContinuation"]:

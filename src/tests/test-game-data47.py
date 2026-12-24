@@ -238,3 +238,8 @@ with TemporaryDirectory() as work:
     (game/lamp).write_text('<Catalog><CLight id="Fake"/></Catalog>')
     assert lamp.as_posix().lower() in compare_game_copy(src,game,mod)
 print("PASS game copy rejects changed DATA parents, ordering and substitute light definitions")
+
+from audit_game_data import USER_ACTIONS
+assert len(USER_ACTIONS)==26 and USER_ACTIONS.issubset(signatures)
+assert unreviewed_actions({"UserDataNew":{"sdk":["void"]}})==["UserDataNew"]
+print("PASS editor CUser mutation inventory includes typed writes, load, reset and external bank saves")

@@ -36,11 +36,18 @@ UNTRACKED_TECH = {
 }
 
 
+USER_ACTIONS = {"UserDataSet"+kind for kind in (
+    "AbilCmd", "Actor", "Color", "Compare", "Fixed", "GameLink", "ImageAttachPoint", "ImageEdge",
+    "ImagePath", "Int", "Model", "Movie", "Sound", "String", "Text", "Unit", "Upgrade", "User"
+)} | {"UserDataResetAll","UserDataResetValue","UserDataResetType","UserDataResetInstance",
+     "UserDataLoadType","UserDataLoadInstance","UserDataSaveType","UserDataSaveInstance"}
+
+
 def unreviewed_actions(signatures):
     """Fail the inventory test when a new native action lacks a review decision."""
-    reviewed = WRITERS | TECH_WRITERS | set(UNTRACKED_TECH) | {"TechTreeUpgradeAddLevel"}
+    reviewed = USER_ACTIONS | WRITERS | TECH_WRITERS | set(UNTRACKED_TECH) | {"TechTreeUpgradeAddLevel"}
     return sorted(name for name, info in signatures.items()
-                  if name.startswith(("TechTree", "Catalog")) and name not in reviewed
+                  if name.startswith(("TechTree", "Catalog", "UserData")) and name not in reviewed
                   and ("Action" in info.get("guiFlags", ())
                        or any(info.get(k, [])[:1] == ["void"] for k in ("sdk", "editor97563"))))
 
@@ -202,6 +209,9 @@ def script_dependencies(root, installed, local):
         raise ValueError(f"{root.name} has no readable MapScript.galaxy")
     stream = list(tokens(raw.decode("utf-8-sig")))
     journal = catalog_writes(stream, pairs(stream))
+    from ums_scenario.compiler.user_fields import selectors
+    cells, notices = selectors(raw.decode("utf-8-sig"),root if root.is_dir() else None)
+    journal["userData"] = dict(fields=cells, review=notices)
     from ums_scenario.analysis.catalog_targets import overlaps
     journal["catalogOverlap"] = overlaps(raw.decode("utf-8-sig"), installed, local)
     journal["dependencies"] = upgrade_dependencies(journal.pop("upgrades"), installed, local)

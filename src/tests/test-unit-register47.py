@@ -63,3 +63,22 @@ for broken in [worker,worker.replace("[uwSlot]=uwLastUnit47;","[uwSlot]=null;")+
         continue
     raise AssertionError("accepted missing capture")
 print("PASS packed worker storage and catalog capture routes required for published claims")
+
+delegated = worker.replace("uwDataunit1[uwSlot]=uwLastUnit47;", "UMSW_Store1_2(uwSlot,uwPc,uwLastUnit47);")
+helper = "void UMSW_Store1_2(int i,int a0,unit a1){uwDataunit1[i]=a1;}"
+assert check(helper+delegated+probe)["LastUnitContinuation"]==1
+for bad in ("",helper.replace("a1;","a0;"),helper.replace("unit1[","unit2[")):
+    try:
+        check(bad+delegated+probe)
+    except ValueError:
+        continue
+    raise AssertionError("accepted broken delegated frame")
+
+nested=w+"SendMessage(MyActor(UnitLastCreated()));\n"+read
+planned,decl=pin_unit(nested,"","")
+assert "unit uwLastUnit47;" in decl and "MyActor( uwLastUnit47)" in planned
+assert planned.endswith(read)
+for unsafe in ("Call(Other(),UnitLastCreated());", "Call(UnitLastCreated(),Other());"):
+    assert pin_unit(w+unsafe,"","")[1]==""
+assert pin_unit("Wait(UserDelay(),c_timeGame);\n"+read,"","")[1]==""
+print("PASS enclosing user calls, opaque siblings and effectful wait delays")
