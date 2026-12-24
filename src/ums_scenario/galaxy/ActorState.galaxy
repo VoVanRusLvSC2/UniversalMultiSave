@@ -58,7 +58,7 @@ actor UMSV47_Load(string key) {
     kind=UMS_LoadInt(k);
     n=UMS_LoadInt(k+"Count");
     model=UMS_LoadString(k);
-    if (kind<1 || kind>7 || n<0 || n>16) {
+    if (kind<1 || kind>7 || n<0 || n>17) {
         DataTableSetString(true,"UMS.Block","Invalid actor recipe "+key);
         return null;
     }

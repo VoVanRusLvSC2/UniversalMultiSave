@@ -1263,3 +1263,9 @@ The offline suite emitted 631 PASS lines. All 2,047 components matched after rem
 The Recovery tree proves a single guarded creation, a single non-waiting dispatch and no escaping handle. Callbacks outside the suspension graph now materialize on refresh before trigger registration. This leaves the original dispatch untouched and gives the counter registry a stable key even before the first invocation in a new game. Suspending workers still require their own owner slot. The packed audit checks creation order, registration and both callback guards.
 
 Star Party kept all 1,360 field rows. Twenty private handles moved from Partial to Supported, leaving 13 partial triggers and 245 partial fields overall. The packed audit found 304 workers and 261 custom waits. The offline suite produced 633 PASS lines. A simulation of the generated refresh, save and restore code used a fresh registry and 100 reloads, with exactly one invocation per subsequent explicit dispatch. Dynamic area subscriptions remain open. No gameplay result is inferred from this check.
+
+## R311 — global actor animation speed
+
+The SDK NativeLib implementation constructs an AnimSetTimeScaleGlobal message without creating another actor. Recovery can now follow the last actor across this call when the helper is unshadowed and arguments are transparent. The runtime journal stores the global speed separately from clip speed. Its row width and restore bound now cover all 17 recognized spellings. The visual schema stamp changed.
+
+In the packed Boss script 72 of 75 original global actor table writes now route through the adapter, up from 70 in R309. Three unresolved writes retain the native path. All 1,408 field classifications stayed unchanged. The suite emitted 635 PASS lines, including shadowed and opaque arguments, replacement of every journal entry and replay of global speed through 100 simulated restores. Actual animation phase remains approximate. These are offline checks.

@@ -27,3 +27,10 @@ assert "UMSV47_DataTableSetActor(true,key" in instrument(color)
 
 shadow=color+"\ncolor Color(int a,int b,int c){return null;}"
 assert instrument(shadow)==shadow
+
+speed=source.replace('"SetScale 2"','libNtve_gf_AnimSetTimeScaleGlobal(1.0)')
+assert "UMSV47_DataTableSetActor(true,key" in instrument(speed)
+for bad in (speed+"\nstring libNtve_gf_AnimSetTimeScaleGlobal(fixed f){return null;}",
+            speed.replace("(1.0)","(ChangeLastActor())")):
+    assert instrument(bad)==bad
+print("PASS global animation speed preserves actor provenance unless overridden or opaque")

@@ -605,7 +605,7 @@ def generate(
         signature=(signature,"actor-table47")
         report.append("ActorTable\tactor\tProven shared factories only. Playback offsets estimated.")
     if visuals:
-        signature=(signature,"visual-ref47",sorted(visual_paths))
+        signature=(signature,"visual-ref47-speed",sorted(visual_paths))
     if tables:
         signature=(signature,"trigger-tables47",tables)
     reconnect={name:key for name,key in clock_keys.items() if name in managed_triggers}

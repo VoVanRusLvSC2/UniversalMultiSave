@@ -29,7 +29,7 @@ Object.assign(ctx,{
 });
 for(const name of ["ActorOwners","ActorState","ActorTable","ActorTableState"]) {
     const src=fs.readFileSync("ums_scenario/galaxy/"+name+".galaxy","utf8");
-    for(const [,cols,id] of src.matchAll(/^\w+\[2049\](\[16\])? (\w+);/gm)) {
+    for(const [,cols,id] of src.matchAll(/^\w+\[2049\](\[17\])? (\w+);/gm)) {
         ctx[id]=Array.from({length:2049},()=>cols?[]:null);
     }
     for(const [code] of src.matchAll(/^\w+ UMSV47_\w+\([^\n]*\) \{[^]*?^\}/gm)){
@@ -46,6 +46,8 @@ ctx.UMSV47_ActorSend(a,"TextureSelectById green");
 ctx.UMSV47_ActorSend(a,"AnimPlay Stand Death");
 ctx.UMSV47_ActorSend(a,"AnimSetPaused Stand");
 ctx.UMSV47_ActorSend(b,"SetHeight 3");
+ctx.UMSV47_ActorSend(b,"AnimSetTimeScaleGlobal 1");
+ctx.UMSV47_ActorSend(b,"AnimSetTimeScaleGlobal 0.75");
 Object.assign(ctx,{
     DoodadFromId:id=>({id}),ActorFromDoodad:site=>site,
     libNtve_gf_AttachModelToActor:(host,model,attach)=>({host,model,attach,messages:[]})
@@ -90,7 +92,7 @@ for(let n=0;n<100;n++){
     assert.notEqual(parent,a);
     assert.equal(ctx["UMS.VerifyError"],undefined);
     assert.deepEqual(parent.messages,["SetScale 2","TextureSelectById green","AnimPlay Stand Death","AnimSetPaused Stand"]);
-    assert.deepEqual(child.messages,["SetHeight 3"]);
+    assert.deepEqual(child.messages,["SetHeight 3","AnimSetTimeScaleGlobal 0.75"]);
     assert.equal(child.host.valid,true);
     const mounted=ctx.UMSV47_Load("mount");
     assert.equal(mounted.host.id,123);
@@ -184,3 +186,16 @@ phase2.provider="third state";
 phase2.cfgIO(true);
 assert.match(phase2["UMS.Block"],/Unknown private/);
 console.log("PASS local provider phase only, fresh session, incomplete setup and unexpected values");
+
+// Exhaust the complete opcode set including both SDK spellings.
+const ownerSource=fs.readFileSync("ums_scenario/galaxy/ActorOwners.galaxy","utf8");
+const supported=[...ownerSource.matchAll(/op!="(\w+)"/g)].map(m=>m[1]);
+const width=Number(ownerSource.match(/\[2049\]\[(\d+)\] umsv47Message/)[1]);
+assert.equal(new Set(supported).size,width);
+const saturated=ctx.UMSV47_libNtve_gf_CreateModelAtPoint("m",{x:1,y:2});
+for(const value of [1,2]) for(const op of supported) ctx.UMSV47_ActorSend(saturated,op+" "+value);
+const row=ctx.umsv47Live.indexOf(saturated);
+assert.ok(row>0);
+assert.equal(ctx.umsv47Length[row],width);
+assert.deepEqual(ctx.umsv47Message[row],supported.map(op=>op+" 2"));
+console.log("PASS full actor message inventory fits allocated row and updates in place");

@@ -7,7 +7,7 @@ string[2049] umsv47Model;
 string[2049] umsv47Attach;
 point[2049] umsv47Point;
 unit[2049] umsv47Host;
-string[2049][16] umsv47Message;
+string[2049][17] umsv47Message;
 int[2049] umsv47Doodad;
 int[2049] umsv47Length;
 bool[2049] umsv47Written;
@@ -93,7 +93,7 @@ void UMSV47_ActorSend(actor value,string msg) {
     op=StringWord(msg,1);
     if (op=="Destroy") { umsv47Live[i]=null; return; }
     if (op!="SetScale" && op!="SetRotation" && op!="SetHeight" && op!="SetOpacity" &&
-        op!="SetTintColor" && op!="HostSiteOpsSet" && op!="ModelSwap" && op!="AnimSetTimeScale" &&
+        op!="SetTintColor" && op!="HostSiteOpsSet" && op!="ModelSwap" && op!="AnimSetTimeScale" && op!="AnimSetTimeScaleGlobal" &&
         op!="SetPosition" && op!="SetVisibility" && op!="TextureSelectById" &&
         op!="TextureSelectByID" && op!="AnimPlay" && op!="AnimSetPaused" && op!="SetTeamColor" && op!="AnimSetPausedAll") { return; }
     while (j<umsv47Length[i] && StringWord(umsv47Message[i][j],1)!=op) { j+=1; }

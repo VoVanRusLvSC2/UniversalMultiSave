@@ -1070,7 +1070,7 @@ function umsActorOwners(text) {
             const child=parts.pop();
             if(overridden.has(call(child))) return false;
             if(tag(child)==="CallExpression" &&
-                !/^(?:ActorSend|UnitGetOwner|UnitGetPosition|FixedToString|IntToFixed|IntToString|CatalogFieldValueGet|AngleBetweenPoints|Point|Color|ColorWithAlpha|libNtve_gf_(ActorLastCreated|Set\w+|MakeModelFaceAngle|ModelSwap|TextureSelectByID|PlayAnimation))$/.test(call(child))) return false;
+                !/^(?:ActorSend|UnitGetOwner|UnitGetPosition|FixedToString|IntToFixed|IntToString|CatalogFieldValueGet|AngleBetweenPoints|Point|Color|ColorWithAlpha|libNtve_gf_(ActorLastCreated|AnimSetTimeScaleGlobal|Set\w+|MakeModelFaceAngle|ModelSwap|TextureSelectByID|PlayAnimation))$/.test(call(child))) return false;
             sdk_utils.forEachChild(child,c=>{parts.push(c);});
         }
         return true;
