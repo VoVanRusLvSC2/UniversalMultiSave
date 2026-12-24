@@ -50,12 +50,17 @@ def factories(source, shared, rows, report):
             args.insert(0, "owner")
         setters = []
         for method, params in info["setters"]:
-            method = ("UMSX_" if parent else "") + method
+            method = ("UMSX_" if parent and method != "DialogControlSelectItem" else "") + method
             setters.append(f"        {method}(id,{','.join(params)});")
         body = (galaxy("SharedUIFactory").replace("@key", key).replace("@parent", scan.rstrip())
                 .replace("@verify", verify.rstrip()).replace("@setters", "\n".join(setters))
                 .replace("@create", f"{ctor}({','.join(args)})"))
-        recipes[path] = (body, dependency)
+        before = info.get("before", [])
+        if before:
+            labels = "".join(galaxy("SharedUILabel").replace("@args", ",".join(args)) for args in before)
+            body += galaxy("SharedUILabels").replace("@key", key).replace("@labels", labels.rstrip())
+            report.append(f"SharedLabels\tControl\t{path}\t{len(before)}")
+        recipes[path] = (body, dependency, len(before))
         for i, line in enumerate(report):
             if line.startswith(f"SharedUI\t{shared[path]}\t{path}\t"):
                 report[i] = line.replace("Requires live handle.", "Static constructor available.")
@@ -74,7 +79,9 @@ def transfer(path, kind, loops, action, track, factories=None):
             template = galaxy("SharedUIFactoryCheck").replace("@dependency", factories[path][1])
         if action == "Prepare":
             head, tail = template.split("\n", 1)
-            template = head + "\n" + galaxy("SharedUIBind") + tail
+            before = galaxy("SharedUIDecorate") if factories[path][2] else ""
+            bind = galaxy("SharedUIWindow" if kind == "Dialog" else "SharedUIBind")
+            template = head + "\n" + before + bind + tail
     if action == "Refresh":
         template = galaxy("RefreshUI").replace("@field", "p").replace(
             "@track", " UMSW_Track(k,p);" if track and kind == "Control" else "")

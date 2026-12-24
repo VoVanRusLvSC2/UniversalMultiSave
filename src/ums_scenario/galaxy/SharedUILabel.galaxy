@@ -1,0 +1,2 @@
+    id=UMSX_libNtve_gf_CreateDialogItemLabel(owner,@args);
+    if (id<=0 || DialogControlGetDialog(id)!=owner) { return false; }

@@ -1,0 +1,7 @@
+    umsSharedNew47=0;
+    if (mask>0 && mask<@limit) {
+        if (p<=0) {
+            p=UMSF47_Shared@key(p);
+            umsSharedNew47=p;
+        }
+    }

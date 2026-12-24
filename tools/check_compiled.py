@@ -200,7 +200,13 @@ def verify_shared_ui(stream, ends, rows):
     """Check each shared handle against all four emitted functions in the packed script."""
     claims = {}
     factories = {}
+    labels = {}
     for line in rows:
+        if line.startswith("SharedLabels\t"):
+            _, _, field, count = line.split("\t")
+            if field in labels or int(count)<1:
+                raise ValueError(f"Bad shared label count {field}")
+            labels[field] = int(count)
         if line.startswith("SharedFactory\t"):
             _, kind, field, parent, creator = line.split("\t")
             if field in factories:
@@ -214,6 +220,8 @@ def verify_shared_ui(stream, ends, rows):
         if key in claims or kind not in ("Dialog", "Control") or not field.endswith("[i0]"):
             raise ValueError(f"Bad shared UI claim {field}")
         claims[key] = (kind, field)
+    if labels.keys() - factories.keys():
+        raise ValueError("Shared label without factory")
     if any((kind, field) not in claims.values() for field, (kind, _, _) in factories.items()):
         raise ValueError("Shared factory without checkpoint routing")
     if not claims:
@@ -222,7 +230,8 @@ def verify_shared_ui(stream, ends, rows):
     definitions = {}
     prepared = set()
     for i, word in enumerate(words):
-        if word.startswith("UMSF47_Shared") and words[i+1:i+2]==["("] and words[i-1]=="int":
+        if (word.startswith(("UMSF47_Shared","UMSF47_Labels")) and words[i+1:i+2]==["("]
+                and words[i-1] in ("int","bool")):
             brace = ends[i+1]+1
             if word in definitions or words[brace]!="{":
                 raise ValueError(f"Invalid shared factory {word}")
@@ -276,6 +285,15 @@ def verify_shared_ui(stream, ends, rows):
                             raise ValueError(f"Shared control before parent {field}")
                     if fn=="UMS_AutoPrepareFields":
                         expected.append("p="+factory+"(p);")
+                        if kind=="Dialog":
+                            expected.extend(["umsSharedNew47=0;", "umsSharedNew47=p;"])
+                        if field in labels:
+                            helper = "UMSF47_Labels" + key.strip('"')
+                            body = definitions.get(helper, "")
+                            if (body.count("UMSX_libNtve_gf_CreateDialogItemLabel(owner,") != labels[field]
+                                    or body.count("DialogControlGetDialog(id)!=owner") != labels[field]):
+                                raise ValueError(f"Missing guarded shared labels {field}")
+                            expected.append("umsSharedNew47>0&&!"+helper+"(umsSharedNew47)")
                         prepared.add(field)
                 if fn=="UMS_AutoPrepareFields" or field not in factories:
                     expected.append("mask!=0&&p<=0")

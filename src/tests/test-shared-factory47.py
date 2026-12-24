@@ -82,7 +82,7 @@ for old in ("DialogControlGetDialog(id)!=owner", "UMSX_DialogControlCreate(", "i
 print("PASS packed shared family rejects missing constructors, parent scans, identity checks and binding")
 
 
-def execute(text):
+def execute(text,extra=""):
     vm=quickjs.Context()
     block=text[:text.index("// Save map state after the unit index")]
     block=re.sub(r"(?m)^(void|int|bool) (UMS\w+)\(",r"function \2(",block)
@@ -111,7 +111,7 @@ def execute(text):
         function UMS_LoadString(k){return bank[k]||"";}
         function DataTableSetString(_,k,msg){errors.push([k,msg]);}
         function UMSX_Control(k,p,save){if(!save)effects.push(p);}
-    """+block)
+    """+extra+block)
     vm.eval("""
         gv_panel[2]=gv_panel[4]=11;gv_button[1]=gv_button[6]=12;
         UMS_AutoSave();gv_panel.fill(-1);gv_button.fill(-1);
@@ -138,3 +138,55 @@ vm=execute(code)
 vm.eval("bank[Object.keys(bank).find(k=>bank[k]===21)]=1")
 assert not vm.eval("UMS_AutoCheckFields(false,true)")
 print("PASS fresh shared family x100, child replacement, orphan preflight and failed or wrong-parent construction")
+
+tail = "DialogSetVisible(DialogLastCreated(),PlayerGroupSingle(seat),false);"
+decor = 'libNtve_gf_CreateDialogItemLabel(DialogLastCreated(),90,50,c_anchorTop,0,0,StringExternal("Static"),ColorWithAlpha(0,0,0,0),false,2.0);'
+layout = source.replace("gv_panel[seat]=DialogLastCreated();", "gv_panel[seat]=DialogLastCreated();"+tail)
+layout = layout.replace("DialogControlCreate(",decor+"\n"+decor+"\nDialogControlCreate(")
+layout = layout.replace("c_triggerControlTypeButton","c_triggerControlTypePulldown")
+layout = layout.replace("gv_button[seat]=DialogControlLastCreated();\n    }", """gv_button[seat]=DialogControlLastCreated();
+    }
+    DialogControlAddItem(DialogControlLastCreated(),PlayerGroupAll(),StringExternal("First"));
+    DialogControlSelectItem(DialogControlLastCreated(),PlayerGroupAll(),1);
+    DialogControlAddItem(DialogControlLastCreated(),PlayerGroupAll(),StringExternal("Second"));
+    libNtve_gf_SetDialogItemStyle(DialogControlLastCreated(),"Style",PlayerGroupAll());
+    libNtve_gf_SetDialogItemColor(DialogControlLastCreated(),Color(0,20,30),PlayerGroupAll());
+    libNtve_gf_SetDialogItemTooltip(DialogControlLastCreated(),StringExternal("Tip"),PlayerGroupAll());
+""")
+
+code, report = generate(layout, (), (), expanded=True)
+assert "SharedLabels\tControl\tgv_button[i0]\t2" in report
+assert packed(code) == 2
+for old in ("UMSF47_Labels", "umsSharedNew47=p;", "UMSX_libNtve_gf_CreateDialogItemLabel"):
+    try:
+        packed(code.replace(old, "Bad"))
+    except ValueError:
+        continue
+    raise AssertionError(old)
+for bad in (tail.replace("seat","2"),tail.replace("false","GetVisible()"),tail+"Wait(0,0);",tail.replace("DialogLastCreated()","1")):
+    assert "gv_panel" not in dict(index(layout.replace(tail,bad))["sharedUI"])
+assert "gv_button" not in dict(index(layout.replace('StringExternal("Static")','Caption()'))["sharedFactories"])
+extra="""
+    const c_triggerControlTypePulldown=8;
+    let items=[],labels=[],selected=[],style=[];
+    function ColorWithAlpha(){return 0;}
+    function Color(){return 0;}
+    function UMSX_libNtve_gf_CreateDialogItemLabel(parent){
+        labels.push(parent);parents[next]=parent;return next++;
+    }
+    function UMSX_DialogControlAddItem(id,pg,v){items.push(v);}
+    function DialogControlSelectItem(id,pg,i){selected.push([items.length,i]);}
+    function UMSX_libNtve_gf_SetDialogItemStyle(id,v){style.push(v);}
+    function UMSX_libNtve_gf_SetDialogItemColor(id,v){style.push(v);}
+    function UMSX_libNtve_gf_SetDialogItemTooltip(id,v){style.push(v);}
+"""
+vm=execute(code,extra)
+vm.eval("for(let i=0;i<100;i++){UMS_AutoPrepareFields();}")
+assert vm.eval("!errors.length && labels.join()==='30,30' && gv_button[1]===33")
+assert vm.eval("items.join()==='First,Second' && selected.join()==='1,1' && style.join()==='Style,0,Tip'")
+vm.eval("gv_button.fill(-1);UMS_AutoPrepareFields();")
+assert vm.eval("labels.length===2 && items.length===4 && gv_button[1]===34")
+vm=execute(code,extra)
+vm.eval("UMSX_libNtve_gf_CreateDialogItemLabel=()=>0;UMS_AutoPrepareFields();")
+assert vm.eval("errors.length===1 && creates.join()==='panel' && !items.length")
+print("PASS shared visibility, static labels in draw order, list population, styles and fresh-child retry x100")

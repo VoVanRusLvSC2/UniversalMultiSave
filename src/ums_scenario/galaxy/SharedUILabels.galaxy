@@ -1,0 +1,5 @@
+bool UMSF47_Labels@key(int owner) {
+    int id;
+@labels
+    return true;
+}

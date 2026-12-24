@@ -1,0 +1,4 @@
+    if (umsSharedNew47>0 && !UMSF47_Labels@key(umsSharedNew47)) {
+        DataTableSetString(true,"UMS.VerifyError","Missing shared label "+k);
+        return;
+    }

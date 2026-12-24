@@ -1173,28 +1173,37 @@ function umsSharedFactories(loops,unsafe,shadowed,tag,spell) {
     const all=x=>is(x,"PlayerGroupAll",0);
     const raw={
         DialogCreate:[number,number,anchor,number,number,flag],
-        DialogControlCreate:[x=>defined(x,/^c_triggerControlType(Button|Label|CheckBox|EditBox|Image|Panel)$/)],
+        DialogControlCreate:[x=>defined(x,/^c_triggerControlType(Button|Label|CheckBox|EditBox|Image|Panel|Pulldown|ListBox)$/)],
         libNtve_gf_CreateDialogItemLabel:[number,number,anchor,number,number,text,tint,x=>tag(x)==="FalseKeyword",number],
         libNtve_gf_CreateDialogItemButton:[number,number,anchor,number,number,text,text,x=>tag(x)==="StringLiteral"]
     };
     const setup={
         DialogSetFullscreen:[flag],DialogSetImageVisible:[flag],DialogSetVisible:[all,flag],
         DialogControlSetPosition:[all,anchor,number,number],
-        DialogControlSetSize:[all,number,number],libNtve_gf_SetDialogItemText:[text,all]
+        DialogControlSetSize:[all,number,number],libNtve_gf_SetDialogItemText:[text,all],
+        libNtve_gf_SetDialogItemColor:[tint,all],libNtve_gf_SetDialogItemTooltip:[text,all],
+        libNtve_gf_SetDialogItemStyle:[x=>tag(x)==="StringLiteral",all],
+        DialogControlAddItem:[all,text],DialogControlSelectItem:[all,number]
     };
     function args(x,rule,skip) {
         const a=x.arguments.slice(skip);
         return a.length===rule.length && a.every((v,i)=>rule[i](v));
     }
     for(const block of groups) {
-        let parent="", pending=null;
+        let parent="", pending=null, bound=false, labels=[];
         const list=block.statements;
         for(let i=0;i<list.length;i++) {
-            const [id,kind]=loops.get(list[i+2]) || [];
-            if(id && pending && !unsafe.has(id) && kind===(pending.parent?"Control":"Dialog")) {
-                if(!pending.parent) parent=id;
+            const [id,kind,visible]=loops.get(list[i+2]) || [];
+            if(id && pending && !bound && !unsafe.has(id) && kind===(pending.parent?"Control":"Dialog")) {
+                if(!pending.parent) {
+                    parent=id;
+                    // Every seat is visited once with a constant final value.
+                    if(visible!==null) pending.setters.push(["DialogSetVisible",["PlayerGroupAll()",visible]]);
+                }
+                if(labels.length) pending.before=labels;
+                labels=[];
                 result.push([id,pending]);
-                pending=null;
+                bound=true;
                 i+=2;
                 continue;
             }
@@ -1203,18 +1212,29 @@ function umsSharedFactories(loops,unsafe,shadowed,tag,spell) {
             const child=name!=="DialogCreate";
             if(Object.hasOwn(raw,name) && umsUIArities.get(name)===x.arguments.length && (!child || (parent && is(x.arguments[0],"DialogLastCreated",0))) &&
                args(x,raw[name],child?1:0)) {
-                if(!child) parent="";
+                if(!child) { parent=""; labels=[]; }
+                else if(pending && !bound) {
+                    // A standalone label belongs to the new window. It has no
+                    // slot in the bank. Emit it once, before the next sibling.
+                    if(pending.create!=="libNtve_gf_CreateDialogItemLabel" || pending.setters.length) {
+                        pending=null; parent=""; labels=[]; continue;
+                    }
+                    labels.push(pending.arguments);
+                }
+                bound=false;
                 pending={parent:parent,create:name,arguments:x.arguments.slice(child?1:0).map(spell),setters:[]};
                 continue;
             }
             if(pending && Object.hasOwn(setup,name) && umsUIArities.get(name)===x.arguments.length &&
                Boolean(pending.parent)===(name.startsWith("DialogControl") || name.startsWith("libNtve_")) &&
                is(x.arguments[0],pending.parent?"DialogControlLastCreated":"DialogLastCreated",0) &&
+               (!["DialogControlAddItem","DialogControlSelectItem"].includes(name) ||
+                    ["c_triggerControlTypePulldown","c_triggerControlTypeListBox"].includes(pending.arguments[0])) &&
                args(x,setup[name],1)) {
                 pending.setters.push([name,x.arguments.slice(1).map(spell)]);
                 continue;
             }
-            parent="";
+            parent=""; labels=[]; bound=false;
             pending=null;
         }
     }

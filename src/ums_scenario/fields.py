@@ -678,7 +678,7 @@ def generate(
         signature=(signature,"staged-placement47",tuple(sorted(moving_children)))
     schema = hashlib.sha256(repr(signature).encode()).hexdigest()[:16]
     lines = [galaxy("LibraryLayout")] if grids else []
-    lines.extend(body for body, _ in shared_recipes.values())
+    lines.extend(body for body, _, _ in shared_recipes.values())
     if checked_boards:
         lines.append(galaxy("PrivateBoard"))
     if checked_windows:
@@ -845,6 +845,7 @@ def generate(
             "    string k;",
             "    int p;",
             "    int mask;",
+            *(["    int umsSharedNew47=0;"] if shared_recipes and action=="Prepare" else []),
             *(["    color umsPreviousColor47;"] if color_runs and action in ("Save", "Restore") else []),
             *(["    int scanCost=0;"] if sparse and action in ("Save", "Restore") else []),
             *([f"    int slot{i};" for i in range(max(len(d) for _,d in aliases.values()))] if aliases else []),
