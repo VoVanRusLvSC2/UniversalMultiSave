@@ -824,3 +824,24 @@ nested paths, counts removed effects separately and isolates six indexed
 changes without explicit references. Index lookup requires the map's effective
 dependency order. A match on class name alone says nothing about saving live
 instances or restoring a running effect.
+
+The [R196 packed matrix](verification-047-r196-full.json) covers all twelve
+maps, with 2,047 original components matched after removal. Counting map code
+separately from UMS restore calls and adapter declarations leaves 789 direct
+catalog writes in six APIs. All 789 were routed. No real link replacement call
+was found in this corpus. The new link adapter has simulation coverage only.
+
+## R197–R198 — HUD identity and offline probe staging
+
+The R197 Star Party build kept the previous 50 projections and added the
+timer dialog and its label. The original handler still evaluates the formatted
+time. Rebuilding the bound, non-writeout label uses its per-player snapshot.
+The packaged script and source-claim checks passed. Staging verified the
+dedicated Evidence bank name and exact copied bytes for twelve private QA
+maps (R197 Party, R196 others). Staging does not start the game.
+
+R198 checks recorded stock layout paths before applying control properties.
+A stale positive handle in the simulation gets rebound once across 100 loads.
+A missing hookup reports a verification error before the property setters.
+The full offline suite exited successfully with 511 PASS lines. The R196
+matrix predates both subsequent changes. No gameplay or release claim.

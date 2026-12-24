@@ -900,11 +900,20 @@ def generate(
                         choices = []
                         for indices, kind, layout in frames[path]:
                             condition = " && ".join(f"i{j}=={value}" for j, value in enumerate(indices) if value!="*")
-                            hookup = f"{v}=UMSX_DialogControlHookupStandard({kind},{layout});"
+                            # An ID may be positive again but now identify a different
+                            # stock frame. Only trust path metadata when recorded.
+                            recorded = f'"UMS.xml."+IntToString({v})'
+                            hookup = (
+                                f'if ({v}<=0 || (DataTableValueExists(true,{recorded}) && '
+                                f'DataTableGetString(true,{recorded})!={layout})) {{ '
+                                f'{v}=UMSX_DialogControlHookupStandard({kind},{layout}); }}'
+                            )
                             choices.append(f"if ({condition}) {{ {hookup} }}" if condition else hookup)
                             report.append(f"LayoutBinding\t{kind}\t{path}\t{condition} {layout}")
                         stmt = (
-                            f'if (UMS_LoadBool(k+"Live")) {{ if ({v}<=0) {{ {" ".join(choices)} }} {stmt} }} '
+                            f'if (UMS_LoadBool(k+"Live")) {{ {" ".join(choices)} '
+                            f'if ({v}<=0) {{ DataTableSetString(true,"UMS.VerifyError","Layout binding missing "+k); }} '
+                            f'else {{ {stmt} }} }} '
                             f'else {{ {v}=c_invalidDialogControlId; }}'
                         )
                 elif t == "timer":

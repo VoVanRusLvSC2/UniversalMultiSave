@@ -21,6 +21,34 @@ assert "UMSX_Control" in code and "LayoutBinding" in report
 assert all(x not in code for x in ("lv_passwords", "lv_permissions", "lv_input"))
 print("PASS mixed library panel binding stays separate from input, permission and password fields")
 
+# Exercise the exact statement emitted for the proven panel. A stale
+# handle must never receive the checkpoint's control setters.
+import quickjs
+statement, = (line for line in code.splitlines() if "Layout binding missing" in line)
+vm = quickjs.Context()
+vm.eval("""
+let k="K", live=true, libTest_gv_Mixed={lv_panel:12}, calls=[], applied=[], errors=[];
+let paths={"UMS.xml.12":"UIContainer/Other"}, next=21;
+let c_invalidDialogControlId=0, c_triggerControlTypePanel=5, IntToString=String;
+function UMS_LoadBool(key){ return live; }
+function DataTableValueExists(_,key){ return key in paths; }
+function DataTableGetString(_,key){ return paths[key]; }
+function DataTableSetString(_,key,msg){ errors.push(msg); }
+function UMSX_DialogControlHookupStandard(kind,path){
+    calls.push(path);
+    if(next>0) paths["UMS.xml."+next]=path;
+    return next;
+}
+function UMSX_Control(key,id,save){ applied.push(id); }
+function restore(){""" + statement + "}")
+vm.eval("for(let i=0;i<100;i++)restore()")
+assert vm.eval("calls.length===1 && calls[0]==='UIContainer/Panel' && applied.length===100 && applied.every(id=>id===21)")
+vm.eval("live=false;restore();live=true;next=0;restore()")
+assert vm.eval("errors.length===1 && applied.length===100 && libTest_gv_Mixed.lv_panel===0")
+vm.eval("next=22;restore()")
+assert vm.eval("applied[100]===22")
+print("PASS stale stock layout handle rebound x100, failed hookup reported before setters and retry succeeds")
+
 from tempfile import TemporaryDirectory
 from pathlib import Path
 import xml.etree.ElementTree as ET
