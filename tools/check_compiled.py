@@ -201,7 +201,8 @@ def verify_private_workers(stream, ends, claims):
     if not claims:
         return
     by_handle = {h:(cb,slot) for h,cb,slot in claims}
-    if len(by_handle)!=len(claims) or len({slot for _,_,slot in claims})!=len(claims):
+    slots = [slot for _,_,slot in claims if slot is not None]
+    if len(by_handle)!=len(claims) or len(set(slots))!=len(slots):
         raise ValueError("Duplicate worker trigger claim")
     words = [token.text for token in stream]
     found = Counter()
@@ -216,7 +217,11 @@ def verify_private_workers(stream, ends, claims):
         if word not in by_handle:
             continue
         cb,slot = by_handle[word]
-        if function=="UMSW_Install":
+        if slot is None and function=="UMS_AutoRefresh":
+            if words[i-7:i]==["if","(",word,"==","null",")","{"] and words[i+1:i+7]==["=","TriggerCreate","(",f'"{cb}"',")",";"]:
+                found[word,"create"]+=1
+                found[word,"bind"]+=1
+        elif slot is not None and function=="UMSW_Install":
             if words[i+1:i+7]==["=","TriggerCreate","(",f'"{cb}"',")",";"]:
                 found[word,"create"]+=1
             if words[i-5:i]==["uwMap","[",slot,"]","="] and found[word,"create"]==1:
@@ -224,7 +229,8 @@ def verify_private_workers(stream, ends, claims):
         if words[i-2:i]==["TriggerGetFunction","("] and words[i+1:i+4]==[")","!=",f'"{cb}"']:
             found[word,function]+=1
         if words[i-4:i-2]==["UMS_RegisterTrigger","("] and words[i-1]==",":
-            found[word,"register"]+=1
+            if slot is not None or (function=="UMS_AutoRefresh" and found[word,"create"]==1):
+                found[word,"register"]+=1
     for h in by_handle:
         for phase in ("create","bind","register","UMS_AutoSave","UMS_AutoRestore"):
             if found[h,phase]!=1:
@@ -892,6 +898,7 @@ def inspect(archive, tsv):
             verify_source_claims((p.read_text(encoding="utf-8-sig",errors="replace") for p in root.rglob("*")
                                   if p.is_file() and p.suffix.lower()==".galaxy"), scalars)
         private = [line.split("\t")[1:] for line in rows if line.startswith("WorkerTrigger\t")]
+        private.extend([*line.split("\t")[1:],None] for line in rows if line.startswith("ImmediateTrigger\t"))
         inventory = {"scalarFactories":len(scalars)}
         if counts["VisionTable"] or any("DataTableSetRevealer" in r for r in rows):
             inventory["visionTableWrites"]=verify_vision_table(

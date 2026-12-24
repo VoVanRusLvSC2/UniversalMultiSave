@@ -207,6 +207,7 @@ def generate(
         startup_timers.update(scripts.external_clocks & timer_fields)
     startup_timers.difference_update(scripts.include_names)
     fixed_triggers = {}
+    immediate = {}
     pending_units = {}
     tick_triggers = set()
     managed_triggers={}
@@ -293,6 +294,12 @@ def generate(
         if expanded and t=="trigger" and not loops and path in scripts.worker_triggers:
             callback,worker = scripts.worker_triggers[path]
             fixed_triggers[path] = callback
+            if worker is None:
+                immediate[path] = callback
+                report.append(f"Supported\ttrigger\t{path}\tPrivate eventless callback {callback}. Materialized before registration, logical counters tracked")
+                report.append(f"ImmediateTrigger\t{path}\t{callback}")
+                rows.append((path,t,loops))
+                continue
             report.append(f"Supported\ttrigger\t{path}\tPrivate eventless worker {worker}. Callback checked on save and restore, flags and counters registered")
             report.append(f"WorkerTrigger\t{path}\t{callback}\t{worker}")
             rows.append((path,t,loops))
@@ -537,6 +544,8 @@ def generate(
         lifecycle.capture.append("UMST47_Save();")
         lifecycle.bind(17,"UMST47_Prepare")
         report.append(f"TableFamilies\t{len(families)}\tAST global key prefixes with decimal suffixes")
+    if immediate:
+        signature=(signature,"eventless47",sorted(immediate.items()))
     if managed_triggers:
         signature=(signature,"trigger-factories47",sorted(managed_triggers.items()))
     if click_ids:
@@ -1119,6 +1128,8 @@ def generate(
                         count = str(len(range_points[path]))
                         stmt += "\n" + galaxy("RangePointSave").replace("@callback",callback).replace("@count",count)
                         checks.extend([lines[-1],galaxy("RangePointCheck").replace("@callback",callback).replace("@count",count)])
+            elif path in immediate and action=="Refresh":
+                stmt=galaxy("ImmediateTrigger").strip().replace("@field",v).replace("@callback",immediate[path])
             elif t=="trigger" and path in managed_triggers:
                 if action=="Restore":
                     stmt=f"{v}=UMS_GetTrigger(k);"

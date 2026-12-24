@@ -1,0 +1,2 @@
+if (@field==null) { @field=TriggerCreate("@callback"); }
+if (@field!=null) { UMS_RegisterTrigger(k,@field); }

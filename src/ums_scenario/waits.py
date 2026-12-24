@@ -1051,9 +1051,15 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
     )
     from .compiler.custom import lazy_callbacks
     private = lazy_callbacks(source, custom) if custom else {}
-    if private and worker_triggers is not None:
+    if worker_triggers is not None and "TriggerCreate" in source:
+        # A closed, eventless callback with no suspension has no worker
+        # slot. Its handle still owns logical execution/evaluation counts.
+        suspending = {callback for _, callback, _ in entries}
         from .frontend.recovery_ast import index as recovery_index
         for callback, handle in recovery_index(source).get("closedLazy", ()):
+            if callback not in suspending:
+                worker_triggers[handle]=(callback,None)
+                continue
             if callback not in private or len(custom[callback])!=1:
                 continue
             owner, bound = custom[callback][0]
