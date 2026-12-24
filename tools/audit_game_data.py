@@ -22,6 +22,7 @@ WRITERS = {
 
 
 TECH_WRITERS = {
+    "TechTreeSetProduceCap",
     "TechTreeAbilityAllow", "TechTreeUnitAllow", "TechTreeUpgradeAllow",
     "TechTreeBehaviorAllow", "TechTreeSpecificRequirementEnable",
     "TechTreeRequirementsEnable", "TechTreeRestrictionsEnable",
@@ -30,7 +31,6 @@ TECH_WRITERS = {
 
 # Keep unsampled engine state visible even when the map writes it only once.
 UNTRACKED_TECH = {
-    "TechTreeSetProduceCap": "Production cap has no snapshot adapter",
     "TechTreeUnitHelp": "No native readback for per-unit help overrides",
     "TechTreeUnitHelpDefault": "No native readback for default unit help visibility",
 }
@@ -81,6 +81,8 @@ def catalog_writes(stream, pairs):
             untracked.append(dict(owner=owner, line=t.line, call=t.text, reason=UNTRACKED_TECH[name]))
             continue
         if name not in WRITERS and name not in TECH_WRITERS:
+            continue
+        if owner == "UMSX_RestoreProduceCap" and t.text=="TechTreeSetProduceCap":
             continue
         if owner == "UMSX_TechSet" and name in TECH_WRITERS and t.text == name:
             continue

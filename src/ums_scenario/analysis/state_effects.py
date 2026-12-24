@@ -22,6 +22,7 @@ PROPERTIES = {
     "TechTreeUpgradeAllow": ("Upgrade.Allowed", "TechTreeUpgradeIsAllowed", "baseline"),
     "TechTreeBehaviorAllow": ("Behavior.Allowed", "TechTreeBehaviorIsAllowed", "baseline"),
     "TechTreeSpecificRequirementEnable": ("Requirement.Enabled", "TechTreeSpecificRequirementEnabled", "baseline"),
+    "TechTreeSetProduceCap": ("Production.Cap", "TechTreeGetProduceCap", "baseline"),
     "TechTreeRequirementsEnable": ("Player.Requirements", "TechTreeRequirementsEnabled", "baseline"),
     "TechTreeRestrictionsEnable": ("Player.Restrictions", "TechTreeRestrictionsEnabled", "baseline"),
     "TechTreeUpgradeAddLevel": ("Upgrade.Level", "TechTreeUpgradeCount", "player"),

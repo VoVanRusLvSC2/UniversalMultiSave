@@ -244,7 +244,7 @@ for(const type of ['Ability','Unit','Upgrade','Behavior']){
  a['TechTree'+type+'Allow']=(p,link,allowed)=>tech.set([type,p,link].join(),allowed);
  a['TechTree'+type+'IsAllowed']=(p,link)=>tech.get([type,p,link].join())??baseline.get([type,p,link].join())??true;
 }
-load('mod/Tracked.galaxy',['UMSX_TechIO','UMSX_TechTrack','UMSX_TechRead','UMSX_TechSet',
+load('mod/Tracked.galaxy',['UMSX_TechTreeSetProduceCap','UMSX_RestoreProduceCap','UMSX_TechIO','UMSX_TechTrack','UMSX_TechRead','UMSX_TechSet',
  'UMSX_TechTreeAbilityAllow','UMSX_TechTreeUnitAllow','UMSX_TechTreeUpgradeAllow',
  'UMSX_TechTreeBehaviorAllow','UMSX_TechTreeSpecificRequirementEnable',
  'UMSX_TechTreeRequirementsEnable','UMSX_TechTreeRestrictionsEnable']);
@@ -467,3 +467,44 @@ pair(false);
 assert(a.UMSX_RangeSnapshot("pair","Two",2,false));
 assert(!a.UMSX_RangeSnapshot("pair","Two",1,false));
 console.log("PASS multi-point registration preserves order and rejects missing and exchanged subscriptions");
+
+const caps=new Map();
+table.clear();tech.clear();slots.clear();a.uxTechCount=0;
+a.UMS_GetMappedPlayer=p=>p;
+a.TechTreeSetProduceCap=(p,link,cat,cap)=>caps.set([p,link,cat].join(),cap);
+a.TechTreeGetProduceCap=(p,link,cat)=>caps.get([p,link,cat].join())??-1;
+a.UMSX_TechIO(true);
+const beforeCaps=new Map(slots);
+a.UMSX_TechTreeSetProduceCap(1,'Marine',0,7);
+a.UMSX_TechTreeSetProduceCap(1,'Marine',0,0);
+a.UMSX_TechTreeSetProduceCap(1,'Marine',1,21);
+a.UMSX_TechTreeSetProduceCap(2,'Marine',0,3);
+a.UMSX_TechIO(true);
+assert.equal(a.uxTechCount,3);
+const afterCaps=new Map(slots);
+for(let n=0;n<100;n++){
+ restore(beforeCaps);
+ assert.equal(a.TechTreeGetProduceCap(1,'Marine',0),-1);
+ assert.equal(a.TechTreeGetProduceCap(1,'Marine',1),-1);
+ restore(afterCaps);
+ assert.equal(a.TechTreeGetProduceCap(1,'Marine',0),0);
+ assert.equal(a.TechTreeGetProduceCap(1,'Marine',1),21);
+ assert.equal(a.TechTreeGetProduceCap(2,'Marine',0),3);
+}
+table.clear();caps.clear();a.uxTechCount=0;a.UMS_GetMappedPlayer=p=>3-p;
+restore(afterCaps);
+assert.equal(a.TechTreeGetProduceCap(2,'Marine',0),0);
+assert.equal(a.TechTreeGetProduceCap(2,'Marine',1),21);
+assert.equal(a.TechTreeGetProduceCap(1,'Marine',0),3);
+assert(!table.has('UMS.VerifyError'));
+for(const value of ['', '1', '0 1 extra','abc 0']){
+ const bad=new Map(afterCaps);
+ bad.set('StringXT2Cap',value);
+ restore(bad);
+ assert.match(table.get('UMS.VerifyError'),/production limit/);
+ table.delete('UMS.VerifyError');
+}
+a.TechTreeSetProduceCap=()=>{};
+restore(afterCaps);
+assert.match(table.get('UMS.VerifyError'),/Production cap/);
+console.log('PASS production caps retain zero, category, initial value, remapping x100 and reject malformed rows or failed writes');

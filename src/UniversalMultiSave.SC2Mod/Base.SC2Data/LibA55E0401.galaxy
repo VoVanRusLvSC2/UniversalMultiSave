@@ -2776,8 +2776,18 @@ void UMSX_TechTrack(int kind,int p,string link,int cmd) {
     DataTableSetInt(true,k+"P",p);
     DataTableSetString(true,k+"L",link);
     DataTableSetInt(true,k+"C",cmd);
-    DataTableSetBool(true,k+"B",UMSX_TechRead(kind,p,link,cmd));
+    if (kind==8) { DataTableSetInt(true,k+"B",TechTreeGetProduceCap(p,link,cmd)); }
+    else { DataTableSetBool(true,k+"B",UMSX_TechRead(kind,p,link,cmd)); }
     uxTechCount+=1;
+}
+void UMSX_TechTreeSetProduceCap(int p,string production,int cat,int cap) {
+    UMSX_TechTrack(8,p,production,cat);
+    TechTreeSetProduceCap(p,production,cat,cap);
+}
+void UMSX_RestoreProduceCap(int p,string link,int cat,int cap) {
+    if (TechTreeGetProduceCap(p,link,cat)==cap) { return; }
+    TechTreeSetProduceCap(p,link,cat,cap);
+    UMSX_Mismatch(link,p,"Production cap "+IntToString(cat),cap,TechTreeGetProduceCap(p,link,cat));
 }
 void UMSX_TechTreeAbilityAllow(int p,abilcmd command,bool allow) {
     UMSX_TechTrack(1,p,AbilityCommandGetAbility(command),AbilityCommandGetCommand(command));
@@ -2831,6 +2841,8 @@ void UMSX_TechIO(bool save) {
     string link;
     string k;
     string key;
+    int cap;
+    string record;
     if (save) { UMS_SaveInt("XTCount",uxTechCount); }
     while (i<uxTechCount) {
         k="UMS.permit."+IntToString(i);
@@ -2844,11 +2856,16 @@ void UMSX_TechIO(bool save) {
             bits=p<<3;
             if (kind<=3) { bits+=kind; }
             else { UMS_SaveInt(key+"K",kind); }
-            if (UMSX_TechRead(kind,p,link,cmd)) { bits+=4; }
+            if (kind==8) {
+                cap=TechTreeGetProduceCap(p,link,cmd);
+                UMS_SaveString(key+"Cap",IntToString(cmd)+" "+IntToString(cap));
+            }
+            else if (UMSX_TechRead(kind,p,link,cmd)) { bits+=4; }
             UMS_SaveInt(key,bits);
             UMS_SaveString(key,link);
             if (kind==1) { UMS_SaveInt(key+"C",cmd); }
         }
+        else if (kind==8) { UMSX_RestoreProduceCap(p,link,cmd,DataTableGetInt(true,k+"B")); }
         else { UMSX_TechSet(kind,p,link,cmd,DataTableGetBool(true,k+"B")); }
         i+=1;
     }
@@ -2861,7 +2878,7 @@ void UMSX_TechIO(bool save) {
         kind=bits&3;
         if (kind==0) {
             kind=UMS_LoadInt(key+"K");
-            if (kind<4 || kind>7) {
+            if (kind<4 || kind>8) {
                 DataTableSetString(true,"UMS.VerifyError","Invalid technology kind "+key);
                 return;
             }
@@ -2879,8 +2896,25 @@ void UMSX_TechIO(bool save) {
             DataTableSetString(true,"UMS.VerifyError","Invalid technology record "+key);
             return;
         }
-        UMSX_TechTrack(kind,p,link,cmd);
-        UMSX_TechSet(kind,p,link,cmd,(bits&4)!=0);
+        if (kind==8) {
+            record=UMS_LoadString(key+"Cap");
+            if (record==null || record=="") {
+                DataTableSetString(true,"UMS.VerifyError","Missing production limit "+key);
+                return;
+            }
+            cmd=StringToInt(StringWord(record,1));
+            cap=StringToInt(StringWord(record,2));
+            if ((bits&4)!=0 || record!=IntToString(cmd)+" "+IntToString(cap)) {
+                DataTableSetString(true,"UMS.VerifyError","Invalid production limit "+key);
+                return;
+            }
+            UMSX_TechTrack(kind,p,link,cmd);
+            UMSX_RestoreProduceCap(p,link,cmd,cap);
+        }
+        else {
+            UMSX_TechTrack(kind,p,link,cmd);
+            UMSX_TechSet(kind,p,link,cmd,(bits&4)!=0);
+        }
     }
 }
 // A missing write is distinct from false, zero or an empty tooltip.

@@ -23,6 +23,7 @@ ACTION_IDS = {
     "TimerWindowShowBorder": "F8CE3E4B",
     "TimerWindowCreate": "3FCF7471",
     "TimerWindowSetTitle": "00000473",
+    "TechTreeSetProduceCap": "5FA21D64",
     "TechTreeAbilityAllow": "0F7C3248",
     "TechTreeUnitAllow": "51A273F5",
     "TechTreeUpgradeAllow": "0B0A4FBE",

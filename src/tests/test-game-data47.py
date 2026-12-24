@@ -155,6 +155,7 @@ void Settings(){
 """
 stream=list(tokens(sample))
 unknown=catalog_writes(stream,pairs(stream))["untracked"]
-assert len(unknown)==3 and {r["call"] for r in unknown}==set(UNTRACKED_TECH)
+assert [x["call"] for x in catalog_writes(stream,pairs(stream))["bypass"]]==["TechTreeSetProduceCap"]
+assert len(unknown)==2 and {r["call"] for r in unknown}==set(UNTRACKED_TECH)
 assert all(r["owner"]=="Settings" and r["reason"] for r in unknown)
 print("PASS catalog and tech action inventory flags untracked writes including help and production limits")
