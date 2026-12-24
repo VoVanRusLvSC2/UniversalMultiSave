@@ -593,7 +593,8 @@ def generate(
         lines.append(galaxy("PrivateRegion"))
     if any(t=="bitmask" for _,t,_ in rows):
         lines.append(galaxy("MaskValue").replace("@prefix","UMSA47_"))
-    if isolated or observed or scripts.external_widgets:
+    isolated_io = bool(isolated or observed or scripts.external_widgets)
+    if isolated_io:
         lines.append(galaxy("IsolatedUI"))
     if scripts.external_widgets:
         lines.append(galaxy("ExternalWidget"))
@@ -689,6 +690,8 @@ def generate(
             f"    int i{i};"
             for i in range(max((len(a) for _, _, a in rows), default=0))
         ]
+        if isolated_io and action in ("Save","Prepare"):
+            lines.append("    UMSL47_LinkBegin();")
         if action=="Refresh" and index_controls:
             lines.append("    UMSW_ResetButtons();")
         if action=="Restore" and any(t=="soundlink" for _,t,_ in rows):
@@ -1135,6 +1138,8 @@ def generate(
                 lines.append(pad + i + "+=1;")
                 pad = pad[:-4]
                 lines.append(pad + "}")
+        if isolated_io and action in ("Save","Prepare"):
+            lines.append("    UMSL47_LinkEnd("+str(save).lower()+");")
         lines.append("}")
         if labels:
             for j in range(first_line,len(lines)):

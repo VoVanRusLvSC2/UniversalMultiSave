@@ -979,3 +979,18 @@ staging with the correct probe bank and a byte-for-byte file comparison.
 Staging does not start SC2. This revision has no new gameplay results.
 The remaining 1,852 partial records and external binding exclusions
 prevent a universal support claim. No installer or public release.
+
+## R216 — relative placement in the isolated dialog path
+
+The isolated dialog adapter now collects the live parent keys and resolves
+links after all windows have been visited. A checkpoint stores the logical
+parent key and both anchors and offsets. Temporary engine IDs stay local
+to a single pass. If a parent is missing the adapter reports the problem
+instead of attaching to an earlier ID.
+
+The simulation ran 100 child-first rebindings with changing handles, then
+rejected a stale parent and a self-link and detected a refused layout.
+The offline suite produced 527 PASS lines. The packed Party script sends
+the cooldown parent and both child dialogs through the new save and
+prepare passes. Zealot keeps its existing registered-dialog path.
+The packed callback checks passed on both. No new gameplay result.

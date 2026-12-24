@@ -45,7 +45,15 @@ assert not prepare(source.replace("c_anchorCenter","c_anchorUnknown")).widget_re
 # Exercise emitted loops with two independent visible slots and two absent ones.
 import quickjs
 import re
+def install_links(vm):
+    # This fixture extracts the generated save / prepare bodies in isolation.
+    # Include their actual link-pass dependencies too.
+    src=code[code.index("int umsl47DialogEpoch;"):code.index("void UMSL47_DialogSurface")]
+    src=re.sub(r"^void (\w+)\(([^)]*)\)",lambda m:
+               "function "+m[1]+"("+re.sub(r"\b(?:int|bool|string) ","",m[2])+")",src,flags=re.M)
+    vm.eval(re.sub(r"^(\s*)(?:string|int|bool) ",r"\1let ",src,flags=re.M)+"\numsl47DialogEpoch=0;")
 vm=quickjs.Context()
+install_links(vm)
 start=code.rindex("void ",0,code.index("DialogCreate(65"))
 from ums_scenario.parser.lexer import pairs, tokens
 tail=code[code.index("{",start):]
@@ -123,6 +131,7 @@ def install(text):
     vm.eval(re.sub(r"^(\s+)(?:string|int|bool) ",r"\1let ",text,flags=re.M))
 
 vm=quickjs.Context()
+install_links(vm)
 vm.eval("""
 let gv_hud={lv_box:[0,0,0,0],lv_picture:[0,0,0,0]}, errors=[],grants=0;
 let engine=new Set(),pictures=new Map(),seq=0,lastBox,lastPicture;

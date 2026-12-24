@@ -1,3 +1,88 @@
+// Resolve parent links only after every live window has supplied its current
+// handle. No engine IDs are persisted, including for a child seen first.
+int umsl47DialogEpoch;
+int umsl47DialogPending;
+bool umsl47DialogCollect;
+void UMSL47_LinkBegin() {
+    umsl47DialogEpoch+=1;
+    umsl47DialogPending=0;
+    umsl47DialogCollect=true;
+}
+void UMSL47_LinkWindow(string key,int id,int mode,bool save) {
+    string item;
+    string stamp;
+    if (!umsl47DialogCollect) { return; }
+    if (save) {
+        stamp="UMS47.ParentID."+IntToString(id);
+        DataTableSetString(true,stamp+"K",key);
+    }
+    else {
+        stamp="UMS47.ParentKey."+key;
+        DataTableSetInt(true,stamp+"I",id);
+    }
+    DataTableSetInt(true,stamp,umsl47DialogEpoch);
+    if (mode!=3) { return; }
+    item="UMS47.PendingParent."+IntToString(umsl47DialogPending);
+    umsl47DialogPending+=1;
+    DataTableSetString(true,item+"K",key);
+    DataTableSetInt(true,item+"I",id);
+    if (save) {
+        DataTableSetInt(true,item+"P",DialogGetRelativeDialog(id));
+        UMS_SaveInt(key+"ra",DialogGetRelativeAnchor(id));
+    }
+}
+void UMSL47_LinkEnd(bool save) {
+    int i=0;
+    string item;
+    string key;
+    string stamp;
+    string owner;
+    int id;
+    int parent;
+    int a;
+    int ra;
+    int x;
+    int y;
+    umsl47DialogCollect=false;
+    while (i<umsl47DialogPending) {
+        item="UMS47.PendingParent."+IntToString(i);
+        i+=1;
+        key=DataTableGetString(true,item+"K");
+        id=DataTableGetInt(true,item+"I");
+        if (save) {
+            parent=DataTableGetInt(true,item+"P");
+            stamp="UMS47.ParentID."+IntToString(parent);
+        }
+        else {
+            owner=UMS_LoadString(key+"parent");
+            stamp="UMS47.ParentKey."+owner;
+        }
+        if (!DataTableValueExists(true,stamp) || DataTableGetInt(true,stamp)!=umsl47DialogEpoch) {
+            DataTableSetString(true,"UMS.FieldReport","Unregistered relative dialog parent "+key);
+        }
+        else if (save) {
+            UMS_SaveString(key+"parent",DataTableGetString(true,stamp+"K"));
+        }
+        else {
+            parent=DataTableGetInt(true,stamp+"I");
+            if (parent<=0 || parent==id) {
+                DataTableSetString(true,"UMS.FieldReport","Invalid relative dialog parent "+key);
+            }
+            else {
+                a=UMS_LoadInt(key+"a");
+                ra=UMS_LoadInt(key+"ra");
+                x=UMS_LoadInt(key+"x");
+                y=UMS_LoadInt(key+"y");
+                DialogSetPositionRelative(id,a,parent,ra,x,y);
+                if (DialogGetRelativeDialog(id)!=parent || DialogGetRelativeAnchor(id)!=ra || DialogGetAnchor(id)!=a || DialogGetOffsetX(id)!=x || DialogGetOffsetY(id)!=y) {
+                    DataTableSetString(true,"UMS.FieldReport","Relative dialog layout mismatch "+key);
+                }
+            }
+        }
+    }
+    umsl47DialogPending=0;
+}
+
 // Only live, lifetime-checked dialogs reach this adapter. Never persist a
 // session-local parent ID. Relative links require a registered parent.
 void UMSL47_DialogSurface(string key,int id,bool save) {
@@ -10,6 +95,7 @@ void UMSL47_DialogSurface(string key,int id,bool save) {
         mode=1;
         if (full) { mode=2; }
         else if (DialogGetRelativeDialog(id)>0) { mode=3; }
+        UMSL47_LinkWindow(key,id,mode,true);
         UMS_SaveInt(key+"mode",mode);
         UMS_SaveString(key+"Order",IntToString(DialogGetRenderPriority(id)));
         UMS_SaveText(key+"title",DialogGetTitle(id));
@@ -18,7 +104,7 @@ void UMSL47_DialogSurface(string key,int id,bool save) {
         if (!full) {
             UMS_SaveInt(key+"w",DialogGetWidth(id));
             UMS_SaveInt(key+"h",DialogGetHeight(id));
-            if (mode==1) {
+            if (mode==1 || mode==3) {
                 UMS_SaveInt(key+"a",DialogGetAnchor(id));
                 UMS_SaveInt(key+"x",DialogGetOffsetX(id));
                 UMS_SaveInt(key+"y",DialogGetOffsetY(id));
@@ -53,11 +139,12 @@ void UMSL47_DialogSurface(string key,int id,bool save) {
                 DataTableSetString(true,"UMS.FieldReport","Dialog position mismatch "+key);
             }
         }
-        else { DataTableSetString(true,"UMS.FieldReport","Unregistered relative dialog parent "+key); }
+        else if (!umsl47DialogCollect) { DataTableSetString(true,"UMS.FieldReport","Unregistered relative dialog parent "+key); }
         if (DialogGetWidth(id)!=UMS_LoadInt(key+"w") || DialogGetHeight(id)!=UMS_LoadInt(key+"h")) {
             DataTableSetString(true,"UMS.FieldReport","Dialog size mismatch "+key);
         }
     }
+    UMSL47_LinkWindow(key,id,mode,false);
     DialogSetTitle(id,UMS_LoadText(key+"title"));
     image=UMS_LoadString(key+"img");
     if (DialogGetImage(id)!=image) { DialogSetImage(id,image); }

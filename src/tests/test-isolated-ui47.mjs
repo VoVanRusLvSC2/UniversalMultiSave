@@ -43,7 +43,7 @@ env.DialogIsFullscreen=id=>{check(id);return surface.full};
 env.DialogSetFullscreen=(id,v)=>{check(id);surface.full=v};
 env.DialogSetSize=(id,w,h)=>Object.assign(surface,{w,h});
 env.DialogSetPosition=(id,a,x,y)=>Object.assign(surface,{a,x,y,parent:0});
-vm.runInNewContext(code,env);
+vm.runInNewContext(code+"\numsl47DialogEpoch=0; umsl47DialogCollect=false;",env);
 for (const invoke of [
     save=>env.UMSL_Widget("A",12,4,false,save),
     save=>env.UMSL47_ExternalWidget("A",12,false,save)
@@ -250,3 +250,53 @@ assert.equal(env.ums_overlayVisible[1][0],false);
 env.ums_dest=[0,1,0];
 env.ums_panelIO(12,"masked",false);
 console.log("PASS masked dialog x100 keeps inactive seats live, follows seat remap and skips an absent target");
+
+// Use the full surface path with a child encountered before its parent.
+// IDs change on each load and the previous pass must never resolve a stale ID.
+{
+    const ui=new Map();
+    const item=id=>{assert(ui.has(id));return ui.get(id)};
+    Object.assign(env,{
+        DataTableSetInt:(_,k,v)=>table.set(k,v),DataTableGetInt:(_,k)=>table.get(k)??0,
+        DataTableGetString:(_,k)=>table.get(k)??"",
+        DialogIsFullscreen:()=>false,DialogGetRenderPriority:()=>0,
+        DialogGetWidth:()=>64,DialogGetHeight:()=>96,DialogSetSize(){},
+        DialogGetImage:()=>"",DialogGetTitle:()=>"",DialogSetTitle(){},
+        DialogGetTransparency:()=>0,DialogSetTransparency(){},
+        DialogGetRelativeDialog:id=>item(id).parent,DialogGetRelativeAnchor:id=>item(id).rel,
+        DialogGetAnchor:id=>item(id).anchor,DialogGetOffsetX:id=>item(id).x,DialogGetOffsetY:id=>item(id).y,
+        DialogSetPosition:(id,a,x,y)=>ui.set(id,{parent:0,anchor:a,x,y,rel:0}),
+        DialogSetPositionRelative:(id,anchor,parent,rel,x,y)=>ui.set(id,{parent,anchor,rel,x,y})
+    });
+    table.clear();bank.clear();
+    const initial={parent:23,anchor:2,rel:8,x:-5,y:0};
+    const base={parent:0,anchor:0,rel:0,x:0,y:0};
+    ui.set(12,initial);ui.set(23,base);
+    const transfer=(save,child,parent)=>{
+        env.UMSL47_LinkBegin();
+        env.UMSL47_DialogSurface("child",child,save);
+        if(parent)env.UMSL47_DialogSurface("parent",parent,save);
+        env.UMSL47_LinkEnd(save);
+    };
+    transfer(true,12,23);
+    assert.equal(bank.get("childparent"),"parent");
+    for(let i=1;i<=100;i++){
+        const child=100+i,parent=300+i;
+        ui.clear();ui.set(child,base);ui.set(parent,base);
+        transfer(false,child,parent);
+        assert.deepEqual(item(child),{...initial,parent});
+        assert(!table.has("UMS.FieldReport"));
+    }
+    ui.clear();ui.set(12,base);
+    transfer(false,12,0);
+    assert.match(table.get("UMS.FieldReport"),/Unregistered relative dialog parent/);
+    assert.deepEqual(item(12),base);
+    ui.set(23,base);
+    env.DialogSetPositionRelative=()=>{};
+    transfer(false,12,23);
+    assert.match(table.get("UMS.FieldReport"),/layout mismatch/);
+    bank.set("childparent","child");
+    transfer(false,12,23);
+    assert.match(table.get("UMS.FieldReport"),/Invalid relative dialog parent/);
+}
+console.log("PASS isolated relative dialog x100, child-first, fresh IDs, stale parent, rejected placement and self-link");
