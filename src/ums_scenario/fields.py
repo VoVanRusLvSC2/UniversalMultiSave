@@ -531,9 +531,11 @@ def generate(
         rebuild[path]=(owners[parent][0] if parent else "",args)
         report.append(f"WidgetFactory\t{t}\t{path}\tAST creation and generation-checked retirement of owned slots.")
     scalar = {}
+    unbound_cells = {}
     if expanded and scripts.scalar_widgets:
-        from .compiler.dialogs import observed_families
+        from .compiler.dialogs import observed_families, expand_fixed_controls
         scalar = observed_families(scripts.scalar_widgets, observed, report)
+        rows,unbound_cells = expand_fixed_controls(rows, observed, scalar)
         if scalar:
             signature=(signature,"registered-scalar47",sorted(scalar.items()))
     if rebuild:
@@ -832,6 +834,8 @@ def generate(
                 stmt=f'UMSL47_ExternalWidget(k,{v},{str(t=="Control").lower()},{str(save).lower()});'
             elif path in observed:
                 stmt=f"UMSL47_Widget(k,{v},{str(t=='Control').lower()},{str(save).lower()});"
+                if path in unbound_cells:
+                    stmt=f"if ({unbound_cells[path]}) {{ {stmt} }}"
                 if path in rebuild or path in scalar:
                     control=str(t=="Control").lower()
                     release=f"UMSL47_DialogDestroy({v});"

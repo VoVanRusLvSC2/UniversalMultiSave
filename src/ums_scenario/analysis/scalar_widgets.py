@@ -14,18 +14,21 @@ _CREATORS = {"DialogCreate", "DialogControlCreate"} | {
 }
 
 
-def stamp_edits(tree, fields):
+def stamp_edits(tree, fields, indexed=()):
     ends = {start:end for start,end,_,name,arity in tree["calls"]
             if name in ("DialogLastCreated", "DialogControlLastCreated") and not arity}
     edits = {}
+    slots = {start:field[:-2]+"["+slot+"]" for field,slot,start in tree["widgets"].get("literalSlots", ())
+             if field in indexed}
     for field, kind, start in tree["widgets"]["registrations"]:
-        if field in fields and "[" not in field:
+        if start in slots or (field in fields and "[" not in field):
+            field = slots.get(start, field)
             key = binding_key(field, kind)
             edits[start] = (ends[start], f'UMSL47_Claim("{key}",{str(kind=="Control").lower()},')
     return edits
 
 
-def _project(body, required):
+def _project(body, required, indexed=()):
     # Parse the emitted fragment afresh. Offsets in the original file need
     # not agree after dropping comments, rewriting fades or moving prefixes.
     code = "void UMSL47_Project() {" + body + "\n}"
@@ -34,11 +37,11 @@ def _project(body, required):
     if tree["errors"] or Counter(x[0] for x in sites) != Counter(required):
         return None
     edits = {start:(end, prefix+"UMSL47_"+code[start:end]+")")
-             for start,(end,prefix) in stamp_edits(tree, required).items()}
+             for start,(end,prefix) in stamp_edits(tree, required, indexed).items()}
     # Array members are bound by the constructor as one family. Record their
     # actual owner without inventing an independent slot factory.
     for field, kind, start in sites:
-        if "[" in field:
+        if "[" in field and field not in indexed:
             if kind!="Control":
                 return None
             edits[start] = (start,"UMSL47_")
@@ -89,6 +92,26 @@ def _record_handles(tree, candidates):
     return verified
 
 
+def _fixed_slots(tree, candidates, counts):
+    """Select complete one-dimensional sets of unique literal record slots."""
+    state = tree["state"]
+    globals_ = {name:kind for name,kind,dims,_ in state["globals"] if not dims}
+    sizes = {(kind,field):int(dims[0]) for kind, members in state["records"]
+             for field,t,dims,_ in members if t=="int" and len(dims)==1 and
+             dims[0].isascii() and dims[0].isdigit() and len(dims[0])<=10}
+    sites = {}
+    unsafe = set(tree.get("wholeRecords", ())) | set(tree["widgets"]["invalidWrites"])
+    for name,slot,_ in tree["widgets"].get("literalSlots", ()):
+        if name not in candidates or name.count(".")!=1 or name.count("[")!=1 or not name.endswith("[]"):
+            continue
+        root,field = name[:-2].split(".")
+        size = sizes.get((globals_.get(root),field),0)
+        if root in unsafe or name in unsafe or len(slot)>10 or not 0<=int(slot)<size:
+            continue
+        sites.setdefault(name,set()).add(name[:-2]+"["+slot+"]")
+    return {name:slots for name,slots in sites.items() if len(slots)==counts[name]}
+
+
 def scalar_families(source, tree, observed, others):
     counts = Counter(name for name, _, _ in tree["widgets"]["registrations"])
     escaped = set(tree["widgets"]["unsafeScalar"])
@@ -99,20 +122,39 @@ def scalar_families(source, tree, observed, others):
         return {}
     vm, _ = _worker_parser()
     fields = _record_handles(tree, candidates)
+    slots = _fixed_slots(tree,candidates,counts)
+    for targets in slots.values():
+        fields.extend(sorted(targets))
     plan = json.loads(vm.get("umsDialogBuilders")(_parser_input(source), True, json.dumps(fields)))
     result = {}
     for owner, members in plan.get("registered", {}).items():
         if owner not in candidates or owner not in plan["dialogs"] or observed[owner]!="Dialog":
             continue
+        exact = set(members)
         members = [shape(child) for child in members]
         if any(counts[child]!=count for child,count in Counter(members).items()):
             continue
         if any(child not in candidates or observed[child]!="Control" for child in members):
             continue
-        family = _project(plan["dialogs"][owner], [owner, *members])
+        indexed = {}
+        for name in sorted(set(members).intersection(slots)):
+            if not slots[name].issubset(exact):
+                continue
+            bodies = {}
+            for target in sorted(slots[name]):
+                parent,recipe = plan["children"].get(target,("",""))
+                if parent==owner:
+                    child = _project(recipe,[name],{name})
+                    if child:
+                        bodies[target]=child
+            if len(bodies)==len(slots[name]):
+                indexed[name]=bodies
+        family = _project(plan["dialogs"][owner], [owner, *members],indexed)
         if not family:
             continue
         result[owner] = ("",family,tuple(members))
+        for name,bodies in indexed.items():
+            result[name]=(owner,bodies,())
         for child in members:
             parent, recipe = plan["children"].get(child, ("",""))
             if parent == owner:

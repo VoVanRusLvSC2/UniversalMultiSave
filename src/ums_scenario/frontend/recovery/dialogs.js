@@ -53,7 +53,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields="[]") {
         }
         if (["DialogDestroy","DialogControlDestroy","DialogDestroyAll","DialogControlDestroyAll"].includes(call(n))) destructive=true;
         if (call(n)==="TriggerAddEventDialogControl" && text(n.arguments[2])!=="c_invalidDialogControlId") genericEvents=false;
-        if (["=","-=","+=","*=","/=","%=","&=","|=","^="].includes(binary(n)) && ["Identifier","PropertyAccessExpression"].includes(tag(n.left))) {
+        if (["=","-=","+=","*=","/=","%=","&=","|=","^="].includes(binary(n)) && ["Identifier","PropertyAccessExpression","ElementAccessExpression"].includes(tag(n.left))) {
             const id=text(n.left);
             if (bindable(id) && !["c_invalidDialogControlId","c_invalidDialogId","0"].includes(text(n.right)))
                 writes.set(id,(writes.get(id)||0)+1);

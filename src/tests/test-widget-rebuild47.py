@@ -330,10 +330,21 @@ files={"view":family}
 state=scan_scripts(root,"",files)
 code,report=generate("",[],[],expanded=True,scripts=state)
 assert "gv_view.lv_dialog" in state.scalar_widgets, state.scalar_widgets
-assert report.count("ScalarWidgetFactory")==1, report
+assert report.count("ScalarWidgetFactory")==3, report
 assert "GrantReward" not in code
-assert "gv_view.lv_text[1]=UMSL47_DialogControlLastCreated()" in code
-assert "gv_view.lv_text[2]=UMSL47_DialogControlLastCreated()" in code
+from ums_scenario.presentation import binding_key
+for slot in (1,2):
+    target=f"gv_view.lv_text[{slot}]"
+    key=binding_key(target,"Control")
+    stamp=f'{target}=UMSL47_Claim("{key}",true,UMSL47_DialogControlLastCreated())'
+    assert code.count(stamp)==2 and files["view"].count(stamp)==1
+assert "gv_view.lv_text[0]=UMSL47_Claim" not in code
+assert code.count("if (i0!=1 && i0!=2)")==2
+sparse=prepare("// 🧭"+chr(10)+family.replace("int[3]", "int[4096]").replace("lv_text[2]","lv_text[4095]"))
+sparse_code,_=generate("",[],[],expanded=True,scripts=sparse)
+assert sparse_code.count("if (i0!=1 && i0!=4095)")==2
+assert len(sparse_code)<len(code)+256
+assert not index(sparse_code)["errors"]
 assert not index(code)["errors"]
 verify(code,scalars=scalar_widgets(report.splitlines()))
 assert not prepare(family.replace("lv_text[2]","lv_text[1]")).scalar_widgets
@@ -354,6 +365,11 @@ install(part[:ts[pairs(ts)[4]].end])
 vm.eval("""
 CreateBoard(); UMS_AutoSave();
 for(let cycle=0;cycle<100;cycle++) {
+    const slot=1+cycle%2, sibling=gv_view.lv_text[3-slot], owner=gv_view.lv_dialog;
+    UMSL47_DialogControlDestroy(gv_view.lv_text[slot]);
+    UMS_AutoPrepareFields(); UMS_AutoPrepareFields();
+    if(gv_view.lv_dialog!==owner || gv_view.lv_text[3-slot]!==sibling ||
+        pictures.get(gv_view.lv_text[slot])!==owner || pictures.size!==2)throw Error("slot not restored");
     DropBoard();
     UMS_AutoPrepareFields(); UMS_AutoPrepareFields();
     let [unused,first,second]=gv_view.lv_text;

@@ -103,7 +103,8 @@ def observe_widgets(exported, files, state):
         for field,kind,pos in facts["registrations"]:
             if field in state.observed_widgets and field not in state.guarded_widgets:
                 sites[pos] = "DialogControlLastCreated" if kind=="Control" else "DialogLastCreated"
-    claims = stamp_edits(tree, state.scalar_widgets)
+    indexed = {name for name,(_,body,_) in state.scalar_widgets.items() if isinstance(body,dict)}
+    claims = stamp_edits(tree, state.scalar_widgets, indexed)
     sites.update(calls)
     for pos,_,_,fn,_ in tree["calls"]:
         if fn in {"DialogControlCreateInPanel","DialogControlCreateInPanelFromTemplate"}:
