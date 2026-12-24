@@ -1,0 +1,43 @@
+// The anonymous dialog was built once at startup. Native IDs may change
+// between sessions. Only stable array indices and saved seats cross sessions.
+bool UMSF47_StartupSlot(string key,int id,int sibling,int kind,bool save) {
+    int p=1;
+    int mask=1;
+    int flags;
+    string seat;
+    if (id<=0 || sibling<=0 || DialogControlGetType(id)!=kind || !UMSX_StandardControl(id)
+        || DialogControlGetDialog(id)<=0 || DialogControlGetDialog(id)!=DialogControlGetDialog(sibling)) {
+        DataTableSetString(true,"UMS.Block","Startup control or parent mismatch "+key);
+        return false;
+    }
+    if (!save) {
+        mask=UMS_LoadInt(key+"Seats47");
+        if ((mask&1)==0 || mask<0 || (mask>>c_maxPlayers)!=0) {
+            DataTableSetString(true,"UMS.Block","Missing startup seats "+key);
+            return false;
+        }
+    }
+    while (p<c_maxPlayers) {
+        if (save) {
+            if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive) {
+                mask=mask | (1<<p);
+            }
+        }
+        else if ((mask&(1<<p))!=0) {
+            seat=key+"u"+IntToString(p);
+            flags=UMS_LoadInt(seat+"Flags");
+            if (UMS_LoadInt(seat+"Type")!=kind+1 || flags<0 || flags>15 || (flags&10)!=10) {
+                DataTableSetString(true,"UMS.Block","Invalid startup type or flags "+seat);
+                return false;
+            }
+        }
+        p+=1;
+    }
+    if (save) { UMS_SaveInt(key+"Seats47",mask); }
+    return true;
+}
+
+bool UMSF47_StartupSlots(bool save) {
+@checks
+    return true;
+}

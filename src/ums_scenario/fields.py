@@ -5,7 +5,8 @@ import re
 
 from .analysis.ownership import ownership
 from .analysis.globals import ScriptState
-from .compiler import image_pairs
+from .compiler import image_pairs, startup_slots
+from .compiler.dialogs import project_families as dialog_families
 from .compiler.window_templates import guarded_constructor, window_templates
 from .films import CINEMA
 from .presentation import binding_key
@@ -119,8 +120,8 @@ def generate(
                      if private_timers else set())
     retire_timers.intersection_update(private_timers)
     checked_windows = {w:a[0] for w,a in direct_windows.items() if a[0] in retire_timers}
-    flag_controls, flag_panels, staged_images, presets = {}, {}, {}, {}
-    builders, children, private = dialog_families(source, flag_controls, flag_panels, staged_images, scripts.include_names if scripts else (), presets) if expanded else ({}, {}, {})
+    flag_controls, flag_panels, staged_images, presets, slot_arrays = {}, {}, {}, {}, {}
+    builders, children, private = dialog_families(source, flag_controls, flag_panels, staged_images, scripts.include_names if scripts else (), presets, slot_arrays) if expanded else ({}, {}, {})
     paired = image_pairs.extend_builders(source, builders) if expanded else {}
     scripts = scripts or ScriptState()
     hints = discover(code)
@@ -704,8 +705,11 @@ def generate(
         signature=(signature,"registered-regions47",sorted(region_events.items()))
     if player_events:
         signature=(signature,"registered-players47",sorted(player_events.items()))
-    schema = hashlib.sha256(repr(signature).encode()).hexdigest()[:16]
     lines = [galaxy("LibraryLayout")] if grids else []
+    startup_arrays = startup_slots.certify(slot_arrays,rows,persistent,fixed_triggers,scripts.include_names,report,checks,lines)
+    if startup_arrays:
+        signature=(signature,"startup-arrays47",startup_arrays)
+    schema = hashlib.sha256(repr(signature).encode()).hexdigest()[:16]
     lines.extend(body for body, _, _ in shared_recipes.values())
     if checked_boards:
         lines.append(galaxy("PrivateBoard"))
@@ -884,6 +888,8 @@ def generate(
         if action=="Restore" and any(t=="soundlink" for _,t,_ in rows):
             lines.append("    soundlink umsEmptySound;")
         if action == "Save":
+            if startup_arrays:
+                lines.append('    if (!UMSF47_StartupSlots(true)) { return; }')
             if revision:
                 if not re.fullmatch(r"[a-f0-9]{24}",revision):
                     raise ValueError("Invalid game revision")
@@ -1490,8 +1496,3 @@ def dialog_templates(code):
 
 def dialog_projection(code):
     return dialog_families(code)[:2]
-
-
-def dialog_families(code, flag_controls=None, flag_panels=None, staged_images=None, include_names=(), presets=None):
-    from .compiler.dialogs import project_families
-    return project_families(code, flag_controls, flag_panels, staged_images, include_names, presets)

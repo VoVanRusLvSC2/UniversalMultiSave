@@ -172,7 +172,7 @@ def label_resets(lines, staged, panels):
     return owners
 
 
-def project_families(code, flag_controls, flag_panels, staged_images, include_names, presets):
+def project_families(code, flag_controls=None, flag_panels=None, staged_images=None, include_names=(), presets=None, slots=None):
     """Project only owned UI operations from Recovery statement trees."""
     if "DialogCreate" not in code:
         return {}, {}, {}
@@ -193,6 +193,8 @@ def project_families(code, flag_controls, flag_panels, staged_images, include_na
                 projection["children"].pop(child, None)
         elif presets is not None:
             presets[key] = spec
+    if slots is not None:
+        slots.update(projection.get("startupSlots", {}))
     if staged_images is not None:
         staged_images.update(projection.get("stagedImages", {}))
     if flag_panels is not None:

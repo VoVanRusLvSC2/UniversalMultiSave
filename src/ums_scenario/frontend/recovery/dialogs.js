@@ -822,7 +822,9 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
         flagPanels[key]=closures.get(key);
     }
     const inheritedLabels=umsSingleLabels(file,source,singleLabels,shadow,collisions);
-    return JSON.stringify({inheritedLabels,presets,stagedImages,flagPanels,flagControls,dialogs,children:Object.fromEntries(children),privateDialogs:Object.fromEntries(closures),registered:Object.fromEntries(registered)});
+    const startupSlots=destructive || stamped ? {} :
+        umsStartupSlots(file,functions,tag,text,call,binary,expr,owners,activations,references,shadow,collisions);
+    return JSON.stringify({startupSlots,inheritedLabels,presets,stagedImages,flagPanels,flagControls,dialogs,children:Object.fromEntries(children),privateDialogs:Object.fromEntries(closures),registered:Object.fromEntries(registered)});
 }
 
 // Only native constructors with immutable arguments may run again in the
@@ -1370,6 +1372,113 @@ function umsSharedFactories(loops,unsafe,shadowed,tag,spell,singles,captionGloba
             pending=null;
         }
         commitAnonymous();
+    }
+    return result;
+}
+
+// Prove a fixed family of standard controls on an anonymous startup dialog.
+// A stable native ID is NOT assumed across games. Rebind by the original array
+// slots, checking their types and common owner before the first write.
+function umsStartupSlots(file,functions,tag,text,call,binary,expr,owners,activations,references,shadow,collisions) {
+    const arrays=new Map(), unsafe=new Set([...shadow,...collisions]);
+    for(const n of file.statements) if(tag(n)==="VariableDeclaration") {
+        const name=text(n.name);
+        unsafe.add(name);
+        if(!n.initializer && tag(n.type)==="ArrayType" && /^int\s*\[/.test(text(n.type))) arrays.set(name,[]);
+    }
+    if(!arrays.size) return {};
+    const symbols=["DialogCreate","DialogLastCreated","DialogControlCreate","DialogControlLastCreated",
+        "DialogControlSetVisible","DialogControlSetEnabled","DialogControlSetPositionRelative",
+        "DialogControlSetPosition","DialogControlSetSize","libNtve_gf_SetDialogItemText",
+        "libNtve_gf_SetDialogItemTooltip","DialogSetVisible","DialogSetImageVisible","DialogSetFullscreen",
+        "c_invalidDialogControlId","c_triggerControlTypeButton","c_triggerControlTypeImage",
+        "PlayerGroupAll","PlayerGroupSingle","EventDialogControl","StringExternal","StringToText"];
+    if(symbols.some(n=>unsafe.has(n)) || [...unsafe].some(n=>n.startsWith("c_anchor"))) return {};
+    const scan=[file],initCalls=[];
+    while(scan.length) {
+        const n=scan.pop();
+        if(tag(n)==="Identifier") {
+            if(arrays.has(text(n))) arrays.get(text(n)).push(n);
+            if(text(n)==="InitGlobals" && tag(n.parent)!=="FunctionDeclaration") initCalls.push(n);
+        }
+        if(["DialogControlGetDialog","DialogDestroy","DialogControlDestroy","DialogDestroyAll","DialogControlDestroyAll"].includes(call(n))) return {};
+        if(call(n)==="EventDialogControl" && !["==","!="].includes(binary(n.parent))) return {};
+        sdk_utils.forEachChild(n,c=>{scan.push(c);});
+    }
+    const init=functions.filter(n=>text(n.name)==="InitGlobals");
+    const start=functions.filter(n=>text(n.name)==="InitMap");
+    if(init.length!==1 || start.length!==1 || initCalls.length!==1 ||
+       call(initCalls[0].parent)!=="InitGlobals" || initCalls[0].parent.parent?.parent!==start[0].body) return {};
+    const num=x=>tag(x)==="NumericLiteral" && /^(0|[1-9][0-9]*)$/.test(text(x));
+    const bool=x=>["TrueKeyword","FalseKeyword"].includes(tag(x));
+    const anchor=x=>tag(x)==="Identifier" && /^c_anchor\w+$/.test(text(x));
+    const last=(x,name)=>call(x)===name && !x.arguments.length;
+    const all=x=>last(x,"PlayerGroupAll");
+    const fixedText=x=>["StringExternal","StringToText"].includes(call(x)) &&
+        x.arguments.length===1 && tag(x.arguments[0])==="StringLiteral";
+    const result={};
+    for(const fn of functions) {
+        const cb=text(fn.name), trigger=owners.get(cb);
+        if(!trigger || activations.get(cb)!==1 ||
+           !references.get(cb)?.every(n=>tag(n.parent)==="FunctionDeclaration")) continue;
+        const stmts=fn.body.statements, guard=stmts[0];
+        if(stmts.length<5 || tag(guard)!=="IfStatement" || guard.elseStatement ||
+            text(guard.expression)!=="!runActions" || guard.thenStatement.statements?.length!==1 ||
+            tag(guard.thenStatement.statements[0])!=="ReturnStatement" ||
+            tag(guard.thenStatement.statements[0].expression)!=="TrueKeyword" ||
+            tag(stmts[stmts.length-1])!=="ReturnStatement" ||
+            tag(stmts[stmts.length-1].expression)!=="TrueKeyword") continue;
+        let key="", pending="", active=false;
+        const slots=new Map(), bound=new Set();
+        const slot=x=>tag(x)==="ElementAccessExpression" && tag(x.expression)==="Identifier" &&
+            text(x.expression)===key && num(x.argumentExpression) && slots.has(text(x.argumentExpression));
+        if(!stmts.slice(1,-1).every((stmt,i)=>{
+            const x=expr(stmt), op=call(x), a=x?.arguments;
+            if(!i) return op==="DialogCreate" && a.length===6 && num(a[0]) && num(a[1]) &&
+                anchor(a[2]) && num(a[3]) && num(a[4]) && bool(a[5]);
+            if(pending) {
+                if(binary(x)!=="=" || !last(x.right,"DialogControlLastCreated") ||
+                   tag(x.left)!=="ElementAccessExpression" || tag(x.left.expression)!=="Identifier" ||
+                   !num(x.left.argumentExpression)) return false;
+                const name=text(x.left.expression), index=text(x.left.argumentExpression);
+                if((key && key!==name) || !arrays.has(name) || collisions.has(name) || slots.has(index)) return false;
+                key=name; bound.add(x); slots.set(index,pending); pending=""; active=true;
+                return true;
+            }
+            if(!op) return false;
+            if(op==="DialogControlCreate" && a.length===2 && last(a[0],"DialogLastCreated") &&
+                ["c_triggerControlTypeButton","c_triggerControlTypeImage"].includes(text(a[1]))) {
+                pending=text(a[1]); return true;
+            }
+            if(!active) return last(a[0],"DialogLastCreated") && (
+                (["DialogSetImageVisible","DialogSetFullscreen"].includes(op) && a.length===2 && bool(a[1])) ||
+                (op==="DialogSetVisible" && a.length===3 && all(a[1]) && bool(a[2])));
+            if(["DialogControlSetVisible","DialogControlSetEnabled"].includes(op))
+                return a.length===3 && (slot(a[0]) || last(a[0],"DialogControlLastCreated")) && all(a[1]) && bool(a[2]);
+            if(!last(a[0],"DialogControlLastCreated")) return false;
+            if(["libNtve_gf_SetDialogItemText","libNtve_gf_SetDialogItemTooltip"].includes(op))
+                return a.length===3 && fixedText(a[1]) && all(a[2]);
+            if(!all(a[1])) return false;
+            if(op==="DialogControlSetSize") return a.length===4 && num(a[2]) && num(a[3]);
+            if(op==="DialogControlSetPosition") return a.length===5 && anchor(a[2]) && num(a[3]) && num(a[4]);
+            return op==="DialogControlSetPositionRelative" && a.length===7 && anchor(a[2]) && slot(a[3]) &&
+                   anchor(a[4]) && num(a[5]) && num(a[6]);
+        }) || pending || !key) continue;
+        const refs=arrays.get(key);
+        if(!refs.every(n=>{
+            const access=n.parent, p=access.parent;
+            if(tag(access)==="VariableDeclaration") return p===file && access.name===n;
+            if(tag(access)!=="ElementAccessExpression" || access.expression!==n) return false;
+            if(binary(p)==="=" && p.left===access) return bound.has(p) ||
+                (text(p.right)==="c_invalidDialogControlId" && p.pos>=init[0].body.pos && p.end<=init[0].body.end);
+            if(!slot(access)) return false;
+            if(["==","!="].includes(binary(p))) return true;
+            if(call(p)==="DialogControlSetPositionRelative" && p.arguments[3]===access &&
+               p.pos>=fn.body.pos && p.end<=fn.body.end) return true;
+            return ["DialogControlSetVisible","DialogControlSetEnabled"].includes(call(p)) &&
+                p.arguments.length===3 && p.arguments[0]===access;
+        })) continue;
+        result[key]=[cb,trigger,Object.fromEntries(slots)];
     }
     return result;
 }
