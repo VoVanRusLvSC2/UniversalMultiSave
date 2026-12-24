@@ -112,6 +112,8 @@ ACTION_IDS = {
     "SoundtrackStopCurrent": "29E51225",
     "TransmissionSendForPlayerSelect": "00B542C6",
     "TriggerAddEventUnitRangePoint": "E267A52A",
+    "TriggerAddEventPlayerPropChange": "B83E0A67",
+    "TriggerAddEventDialogControl": "B5222B7D",
     "TriggerStop": "698FE891",
     "TriggerDestroy": "F97DA2B8",
     "TriggerGetExecCount": "00000114",

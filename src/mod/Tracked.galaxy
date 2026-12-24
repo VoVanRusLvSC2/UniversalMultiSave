@@ -1240,6 +1240,60 @@ void UMSX_DialogControlSetPositionRelative(int id,playergroup pg,int anchor,int 
     DialogControlSetPositionRelative(id,pg,anchor,parent,rel,x,y);
     UMSX_Position(id,pg,anchor,parent,rel,x,y);
 }
+// A group selector is evaluated by the author exactly once, at registration.
+// Preserve that value even if the group later changes membership.
+void UMSX_RecordPlayerEvent(trigger handler,int seat) {
+    string name;
+    int index=0;
+    if (handler==null) { return; }
+    name="UMS.playerEvent."+TriggerGetFunction(handler);
+    if (DataTableValueExists(true,name+"Owner") && DataTableGetTrigger(true,name+"Owner")==handler) {
+        index=DataTableGetInt(true,name+"Count");
+    }
+    else { DataTableSetTrigger(true,name+"Owner",handler); }
+    DataTableSetInt(true,name+"."+IntToString(index),seat);
+    DataTableSetInt(true,name+"Count",index+1);
+}
+void UMSX_TriggerAddEventPlayerPropChange(trigger handler,int seat,int prop) {
+    TriggerAddEventPlayerPropChange(handler,seat,prop);
+    UMSX_RecordPlayerEvent(handler,seat);
+}
+void UMSX_TriggerAddEventDialogControl(trigger handler,int seat,int control,int eventType) {
+    TriggerAddEventDialogControl(handler,seat,control,eventType);
+    if (control==c_invalidDialogControlId) { UMSX_RecordPlayerEvent(handler,seat); }
+}
+// The startup proof excludes reassignment, additional subscriptions and
+// duplicate callback owners. Check the real owner again before touching the world.
+bool UMSX_PlayerEventSnapshot(string key,trigger handler,string callback,int count,bool save) {
+    int i=0;
+    int seat;
+    int saved;
+    string name="UMS.playerEvent."+callback;
+    string field;
+    string value;
+    if (handler==null || TriggerGetFunction(handler)!=callback || count<=0) { return false; }
+    if (!DataTableValueExists(true,name+"Owner") || DataTableGetTrigger(true,name+"Owner")!=handler) { return false; }
+    if (!DataTableValueExists(true,name+"Count") || DataTableGetInt(true,name+"Count")!=count) { return false; }
+    while (i<count) {
+        field=name+"."+IntToString(i);
+        if (!DataTableValueExists(true,field)) { return false; }
+        seat=DataTableGetInt(true,field);
+        field=key+"Listen"+IntToString(i);
+        if (save) { UMS_SaveString(field,IntToString(seat)); }
+        else {
+            value=UMS_LoadString(field);
+            if (value=="") { return false; }
+            saved=StringToInt(value);
+            if (IntToString(saved)!=value) { return false; }
+            if (saved>0 && saved<c_maxPlayers) {
+                if (libA55E0401_gv_ums_route[saved]<=0 || libA55E0401_gv_ums_route[saved]!=seat) { return false; }
+            }
+            else if (saved!=seat) { return false; }
+        }
+        i+=1;
+    }
+    return true;
+}
 // Range subscriptions retain coordinates sampled at registration. Never
 // reconstruct them from a unit that may have moved or died since then.
 void UMSX_TriggerAddEventUnitRangePoint(trigger handler,unitref filterUnit,point center,fixed radius,bool entering) {

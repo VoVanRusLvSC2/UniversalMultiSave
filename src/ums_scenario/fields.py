@@ -203,10 +203,10 @@ def generate(
             timer_fields.add(path.replace("[i0]", "["+str(dims[0][1])+"]"))
     timer_fields = {path for path in timer_fields if path.split(".",1)[0].split("[",1)[0] not in scripts.include_names}
     startup_timers = set()
-    range_points = {}
+    range_points, player_events = {}, {}
     persistent = permanent_triggers(source,clock_keys,scripts.region_ids,scripts.point_ids,scripts.region_names,
                                     variable_units=True,timer_fields=timer_fields,placed_listeners=scripts.placed_listeners,
-                                    startup_timers=startup_timers, unit_ids=scripts.unit_ids, range_points=range_points) if expanded else {}
+                                    startup_timers=startup_timers, unit_ids=scripts.unit_ids, range_points=range_points, player_events=player_events) if expanded else {}
     if expanded:
         startup_timers.update(scripts.external_clocks & timer_fields)
     startup_timers.difference_update(scripts.include_names)
@@ -322,6 +322,9 @@ def generate(
             fixed_triggers[path] = callback
             if path in range_points:
                 report.append(f"RangePointBinding\t{path}\t{callback}\t{','.join(range_points[path])}")
+            if path in player_events:
+                selectors = ";".join(",".join(row) for row in player_events[path])
+                report.append(f"PlayerBinding\t{path}\t{callback}\t{selectors}")
             details = ", ".join(events) or "no subscriptions"
             if events==["TriggerAddEventTimePeriodic"] and path not in clock_keys:
                 tick_triggers.add(path)
@@ -678,6 +681,8 @@ def generate(
     moving_children = {key for key, row in staged_images.items() if row[6]}
     if moving_children:
         signature=(signature,"staged-placement47",tuple(sorted(moving_children)))
+    if player_events:
+        signature=(signature,"registered-players47",sorted(player_events.items()))
     schema = hashlib.sha256(repr(signature).encode()).hexdigest()[:16]
     lines = [galaxy("LibraryLayout")] if grids else []
     lines.extend(body for body, _, _ in shared_recipes.values())
@@ -1198,6 +1203,13 @@ def generate(
                         count = str(len(range_points[path]))
                         stmt += "\n" + galaxy("RangePointSave").replace("@callback",callback).replace("@count",count)
                         checks.extend([lines[-1],galaxy("RangePointCheck").replace("@callback",callback).replace("@count",count)])
+                if save and path in player_events:
+                    count = str(len(player_events[path]))
+                    def player_io(phase):
+                        return (galaxy("PlayerEvent"+phase).replace("@field",v)
+                                .replace("@callback",fixed_triggers[path]).replace("@count",count))
+                    stmt += "\n" + player_io("Save")
+                    checks.extend([lines[-1],player_io("Check")])
             elif path in immediate and action=="Refresh":
                 stmt=galaxy("ImmediateTrigger").strip().replace("@field",v).replace("@callback",immediate[path])
             elif t=="trigger" and path in managed_triggers:

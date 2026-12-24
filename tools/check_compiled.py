@@ -13,9 +13,11 @@ from ums_scenario.frontend.recovery_ast import verify_worker
 from ums_scenario.parser.lexer import tokens, pairs
 from ums_scenario.presentation import binding_key
 if __package__:
+    from .check_unit_events import game_source
     from .check_panel_owners import verify_panels
     from .check_scalar_widgets import scalar_widgets, verify_scalar_widgets, verify_source_claims
 else:
+    from check_unit_events import game_source
     from check_panel_owners import verify_panels
     from check_scalar_widgets import scalar_widgets, verify_scalar_widgets, verify_source_claims
 
@@ -761,6 +763,65 @@ def verify_doodad_actions(stream, ends, rows):
         raise ValueError("Missing doodad action, placement or lifecycle callback")
 
 
+def verify_player_bindings(stream, ends, rows):
+    """Match registration order, selectors, bank keys and preflight to the same trigger."""
+    claims = {}
+    seen = Counter()
+    for line in rows:
+        if not line.startswith("PlayerBinding\t"):
+            continue
+        _, field, callback, sites = line.split("\t")
+        if field in claims:
+            raise ValueError("Duplicate player binding "+field)
+        claims[field] = (callback, [entry.split(",") for entry in sites.split(";")])
+    if not claims:
+        return 0
+    for i, t in enumerate(stream[:-4]):
+        if stream[i+1].text!="(":
+            continue
+        if t.text.removeprefix("UMSX_").startswith("TriggerAddEvent"):
+            field = stream[i+2].text
+            if field not in claims:
+                continue
+            order = seen[field, "event"]
+            if order>=len(claims[field][1]):
+                raise ValueError("Unexpected player event "+field)
+            kind, group, slot = claims[field][1][order]
+            expected = [v.text for v in tokens(field+",PlayerGroupPlayer("+group+","+slot+"),")]
+            if kind=="TriggerAddEventDialogControl":
+                expected.extend(["c_invalidDialogControlId",","])
+            actual = [v.text for v in stream[i+2:ends[i+1]]]
+            if t.text!="UMSX_"+kind or actual[:len(expected)]!=expected:
+                raise ValueError("Wrong player event selector "+field)
+            seen[field, "event"]+=1
+        if t.text not in ("UMS_AutoSave","UMS_AutoCheckFields"):
+            continue
+        body = ends[i+1]+1
+        if stream[body].text!="{":
+            continue
+        local = stream[body+2].text if stream[body+1].text=="string" else "k"
+        key = None
+        mode = "true" if t.text=="UMS_AutoSave" else "false"
+        for j in range(body+1,ends[body]):
+            if stream[j].text==local and stream[j+1].text=="=":
+                key = stream[j+2].text if stream[j+3].text==";" else None
+            if stream[j].text!="UMSX_PlayerEventSnapshot" or stream[j+1].text!="(":
+                continue
+            args = [v.text for v in stream[j+2:ends[j+1]]]
+            field = args[2] if len(args)>2 else ""
+            if field not in claims:
+                raise ValueError("Unknown player event snapshot "+field)
+            callback, sites = claims[field]
+            if (key!='"'+binding_key(field,"trigger")+'"' or
+                args!=[local,",",field,",",'"'+callback+'"',",",str(len(sites)),",",mode]):
+                raise ValueError("Incorrect player event binding "+field)
+            seen[field,mode]+=1
+    for field, (_, sites) in claims.items():
+        if seen[field,"event"]!=len(sites) or seen[field,"true"]!=1 or seen[field,"false"]!=1:
+            raise ValueError("Missing or repeated player event capture or verification "+field)
+    return sum(len(sites) for _,sites in claims.values())
+
+
 def verify_range_bindings(stream, ends, rows):
     """Match each observed startup center to the actual packed call and checkpoint keys."""
     import hashlib
@@ -1088,6 +1149,9 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
     verify_private_workers(stream, ends, private)
     verify_startup_bindings(stream,ends,startup)
     verify_range_bindings(stream,ends,startup)
+    player_sites=verify_player_bindings(stream,ends,startup)
+    if inventory is not None and player_sites:
+        inventory["playerEventSelectors"]=player_sites
     bindings=verify_startup_regions(stream,ends,startup,region_manifest)
     if inventory is not None and bindings:
         inventory["startupRegions"]=bindings
@@ -1190,7 +1254,11 @@ def inspect(archive, tsv):
                 (p.read_text("utf-8-sig",errors="replace") for p in root.rglob("*")
                  if p.is_file() and p.suffix.lower()==".galaxy"),counts["VisionTable"])
         from ums_scenario.compiler.regions import placed_regions
-        workers = verify((root / "MapScript.galaxy").read_text(encoding="utf-8-sig"), callbacks, factories, inventory, scalars, private, rows, placed_regions(root))
+        # On script-only maps the creator and event calls live in a real
+        # include, while the bank bindings remain in the main script.
+        source = (game_source(root) if counts["PlayerBinding"] or counts["RangePointBinding"]
+                  else (root / "MapScript.galaxy").read_text(encoding="utf-8-sig"))
+        workers = verify(source, callbacks, factories, inventory, scalars, private, rows, placed_regions(root))
     if len(workers) < counts["ResumableWait"] + counts["CustomWait"]:
         raise ValueError("Missing compiled callbacks")
     return dict(**inventory, workers=len(workers), dialogCallbacks=len(callbacks), widgetFactories=len(factories), **{key:counts[key] for key in

@@ -1,0 +1,4 @@
+if (!UMSX_PlayerEventSnapshot(k,@field,"@callback",@count,false)) {
+    DataTableSetString(true,"UMS.Block","Registered player changed @callback");
+    return false;
+}

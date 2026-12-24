@@ -827,6 +827,12 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
     }
     // A native wildcard never identifies an object created in a later session.
     // Reject look-alike constants declared inside the map, including parameters.
+    const playerSelectors=new Map(), playerGroups=new Set(), shadowedSelectors=new Set();
+    if(ids.get("observePlayers")?.size) {
+        for(const n of file.statements) {
+            if(tag(n)==="VariableDeclaration" && spell(n.type)==="playergroup") playerGroups.add(spell(n.name));
+        }
+    }
     const exposed=stable?umsEscapingCallbacks(file,tag,spell,functions,true):new Set();
     if (stable) {
         const declared=new Set(), ambiguous=new Set();
@@ -839,6 +845,7 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
                 if (declared.has(name) || immutable.has(name)) ambiguous.add(name);
                 declared.add(name);
                 borrowedSlots.delete(name);
+                shadowedSelectors.add(name);
                 immutable.delete(name);
             }
             if (tag(n)==="FunctionDeclaration" && n.name) borrowedSlots.delete(spell(n.name));
@@ -847,6 +854,7 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
                 exposed.add(spell(n.arguments[0]).slice(1,-1));
             }
         }
+        for(const name of ambiguous) playerGroups.delete(name);
         // Follow immutable aliases in declaration order. Never evaluate map
         // code, infer a type from a name, or accept a shadowed SDK constant.
         for (const n of file.statements) {
@@ -967,6 +975,31 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
             tag(center)==="CallExpression" && spell(center.expression)==="Point" &&
             !functions.has("Point") && constructors.get("Point")?.join()==="point,fixed,fixed" &&
             center.arguments.length===2 && center.arguments.every(fixed);
+    }
+    // Only the player parameter is dynamic. Store the integer returned at
+    // registration, never re-evaluate a mutable player group at checkpoint time.
+    function samplePlayer(event,node,key) {
+        if(!ids.get("observePlayers")?.size || tag(node)!=="CallExpression" ||
+           spell(node.expression)!=="PlayerGroupPlayer" || node.arguments.length!==2 ||
+           functions.has("PlayerGroupPlayer") || shadowedSelectors.has("PlayerGroupPlayer") ||
+           constructors.get("PlayerGroupPlayer")?.join()!=="int,playergroup,int") return false;
+        const name=spell(event.expression);
+        if(shadowedSelectors.has(name)) return false;
+        if(name==="TriggerAddEventDialogControl") {
+            if(events.get(name)?.join()!=="int,int,int" || spell(event.arguments[2])!=="c_invalidDialogControlId" ||
+               immutable.get("c_invalidDialogControlId")!=="int") return false;
+        } else if(name!=="TriggerAddEventPlayerPropChange" || events.get(name)?.join()!=="int,int") return false;
+        const [group,index]=node.arguments;
+        if(tag(index)!=="NumericLiteral" || !/^[1-9][0-9]*$/.test(spell(index)) ||
+           Number(spell(index))>2147483647) return false;
+        if(tag(group)==="Identifier") {
+            if(!playerGroups.has(spell(group))) return false;
+        } else if(tag(group)!=="CallExpression" || spell(group.expression)!=="PlayerGroupActive" ||
+                  group.arguments.length || functions.has("PlayerGroupActive") || shadowedSelectors.has("PlayerGroupActive") ||
+                  constructors.get("PlayerGroupActive")?.join()!=="playergroup") return false;
+        if(!playerSelectors.has(key)) playerSelectors.set(key,[]);
+        playerSelectors.get(key).push([event.pos,name,tag(group)==="Identifier" ? spell(group) : "PlayerGroupActive()",spell(index)]);
+        return true;
     }
     function fixedArgument(arg,type,trigger) {
         const kind=tag(arg), raw=spell(arg);
@@ -1092,7 +1125,8 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
                 if (!clock) {
                     const types=events.get(fn);
                     if (types.length+1!==p.arguments.length ||
-                            !p.arguments.slice(1).every((arg,i)=>fixedArgument(arg,types[i],key))) unsafe.add(key);
+                            !p.arguments.slice(1).every((arg,i)=>fixedArgument(arg,types[i],key) ||
+                                (i===0 && samplePlayer(p,arg,key)))) unsafe.add(key);
                     continue;
                 }
             }
@@ -1135,12 +1169,15 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
             if (bound.has(key) && !managed.has(key) && uses.length!==1) continue;
             if (rangePoints.has(key) && (uses.length!==rangePoints.get(key).length ||
                 [...writes.values()].filter(x=>x===callback).length!==1)) continue;
+            if (playerSelectors.has(key) && (uses.length!==playerSelectors.get(key).length ||
+                [...writes.values()].filter(x=>x===callback).length!==1)) continue;
             if (subscriptions.has(key) && unitPaths.has(key)) continue;
             result[key]=[callback,uses.map(([name])=>name)];
             if (subscriptions.has(key)) result[key].push([], [...subscriptions.get(key)].map(s=>JSON.parse(s)));
             if (unitPaths.has(key)) result[key].push([...unitPaths.get(key)].sort());
         }
-        return JSON.stringify(includeTimers ? [result,[...timerOrigins.keys()].sort(),Object.fromEntries([...rangePoints].map(([key,rows])=>[key,rows.sort((a,b)=>a[0]-b[0]).map(r=>r[1])]))] : result);
+        return JSON.stringify(includeTimers ? [result,[...timerOrigins.keys()].sort(),Object.fromEntries([...rangePoints].map(([key,rows])=>[key,rows.sort((a,b)=>a[0]-b[0]).map(r=>r[1])])),
+            Object.fromEntries([...playerSelectors].map(([key,rows])=>[key,rows.sort((a,b)=>a[0]-b[0]).map(r=>r.slice(1))]))] : result);
     }
     return JSON.stringify(Object.fromEntries([...writes].filter(([key])=>destroyed.has(key) && !unsafe.has(key))));
 }

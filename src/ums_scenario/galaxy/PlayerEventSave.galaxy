@@ -1,0 +1,4 @@
+if (!UMSX_PlayerEventSnapshot(k,@field,"@callback",@count,true)) {
+    DataTableSetString(true,"UMS.Block","Missing player event @callback");
+    return;
+}
