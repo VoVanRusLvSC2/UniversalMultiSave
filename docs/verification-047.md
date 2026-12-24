@@ -879,3 +879,29 @@ including zero on a new control ID for 100 cycles, checks a rejected write,
 and excludes XML, unobserved values and unrelated controls from the getter.
 The editor rebuilt the mod and all 434 GUI bodies matched. The R201 matrix
 predates this mod update.
+
+## R203–207 — packed checks and worker-owned actor commands
+
+R203 (221184b) rebuilt all 12 offline inputs. The packed audit checked
+startup timer and permanent trigger bindings. All 2,047 source components
+matched on removal. See verification-047-r203-full.json for counts including
+1,864 partial fields, 3 external skips and 11 unbound external members.
+These are static results, not gameplay results.
+
+R204–205 found two false negatives on each of Escape and Mercs. The
+instrumentation only saw the map after commands had moved into wait
+workers. R206 (59bb041) visits the combined AST. In the two rebuilt
+archives, Escape has two animation sites and 90 eligible placement IDs,
+Mercs two absolute height sites and 38 IDs. Each has one capture and one
+restore call. A simulation restored observed animation choices and a zero
+height on fresh handles through 100 cycles. Animation phase and values
+before the first observed write are unknown. The simulation does not
+establish engine playback.
+
+R207 (f6944e3) checks the bank key, field and direction on the save call
+and both prepare paths of each scalar ChildRebind. On the R203 archives,
+318 passed (Zealot 19, Unitazo 8, Station 22, Roleplay 260, Fallen 7,
+Boss 2). The build report now explains which controls have constructors
+and which properties may still be missing. These checks do not prove
+that a particular template renders as intended or that all properties
+are exposed by the engine.
