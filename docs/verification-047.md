@@ -1252,6 +1252,12 @@ The staged image proof now covers player-specific artwork, explicit visibility a
 
 Roleplay kept all 1,644 field rows. Compared to R307 it gained six more supported dialog and image pairs, leaving 476 partial fields and four estimated transition rows. The packed audit counted 422 workers and 412 resumable waits. The helper compiled in the editor with 434 matching bodies. The automated suite emitted 631 PASS lines. A 100-cycle simulation used the emitted fade and verification functions with swapped seats, a zero endpoint, an absent second curve, held loading and resumed progress. These checks do not confirm rendered frames in SC2.
 
+## R309 — full static matrix
+
+[Per-map evidence](verification-047-r309-full.json) covers all twelve packed builds from ea5231e. Across 204,052 Galaxy calls the field inventory stayed at 9,196, with 7,614 Supported and 1,582 Partial. This is 71 fewer partial fields than R290. Controls (1,017) and dialogs (342) dominate the remainder. Three skipped external entries and eleven unbound members remain separate from the zero Blocked, Unsupported and Unstable counts.
+
+The offline suite emitted 631 PASS lines. All 2,047 components matched after removing UMS. The packed audit covered 1,834 workers, 1,379 resumable waits and 350 custom waits. All 681 timer operations within the stated audit scope used helpers. This matrix predates the focused R310 and R311 changes.
+
 ## R310 — immediate private callbacks
 
 The Recovery tree proves a single guarded creation, a single non-waiting dispatch and no escaping handle. Callbacks outside the suspension graph now materialize on refresh before trigger registration. This leaves the original dispatch untouched and gives the counter registry a stable key even before the first invocation in a new game. Suspending workers still require their own owner slot. The packed audit checks creation order, registration and both callback guards.
