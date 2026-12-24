@@ -85,3 +85,9 @@ The emitted QuickJS check accepted healthy and explicitly absent states, rejecte
 ## R378 — shared control ownership
 
 For named shared dialogs, the compiler now checks the actual parent of each live shared child at capture and during load validation. Missing current controls remain eligible for reconstruction. Anonymous hosts retain their existing cross-child probe. A mismatched live control no longer reaches its setters before the discrepancy is reported. The packed audit checks the named owner read and both calls. Simulations rejected a redirected child without constructor or setter calls during validation and still recreated absent windows and children. Both shared UI test suites passed.
+
+### R376 packed results and R378 native fixture
+
+All three R376 archives passed inspection. Star Party had 23,042 call sites, 304 workers and 239 Partial. Probes vs Zealot had 21,134 call sites, 36 workers and 131 Partial. Unitazophobia had 25,020 call sites, 75 workers and 181 Partial. All three reported zero Blocked and Unsupported. Star Party had 68 scalar factories (59 at R374). The intro light sequence from the fragment was not claimed in the full map. Unitazophobia had 63 shared bindings. R376 predates the new preflight and owner checks.
+
+The separate R378 editor fixture contained WidgetIdentity, WidgetSlot, WidgetPreflight and the shared named-parent guard. Native save/reopen and XML-to-Galaxy compilation passed, with 434 GUI bodies compared and zero differences. No fixture was copied into the shipped mod. These checks do not establish gameplay success.
