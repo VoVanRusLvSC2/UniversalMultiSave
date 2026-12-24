@@ -984,11 +984,11 @@ def generate(
                         for indices, kind, layout in frames[path]:
                             condition = " && ".join(f"i{j}=={value}" for j, value in enumerate(indices) if value!="*")
                             # An ID may be positive again but now identify a different
-                            # stock frame. Only trust path metadata when recorded.
+                            # stock frame. A missing path is also an unverified handle.
                             recorded = f'"UMS.xml."+IntToString({v})'
                             hookup = (
-                                f'if ({v}<=0 || (DataTableValueExists(true,{recorded}) && '
-                                f'DataTableGetString(true,{recorded})!={layout})) {{ '
+                                f'if ({v}<=0 || !DataTableValueExists(true,{recorded}) || '
+                                f'DataTableGetString(true,{recorded})!={layout}) {{ '
                                 f'{v}=UMSX_DialogControlHookupStandard({kind},{layout}); }}'
                             )
                             choices.append(f"if ({condition}) {{ {hookup} }}" if condition else hookup)

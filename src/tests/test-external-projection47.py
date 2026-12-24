@@ -47,6 +47,9 @@ vm.eval("live=false;restore();live=true;next=0;restore()")
 assert vm.eval("errors.length===1 && applied.length===100 && libTest_gv_Mixed.lv_panel===0")
 vm.eval("next=22;restore()")
 assert vm.eval("applied[100]===22")
+# A raw control reused this id and cleared the old XML path metadata.
+vm.eval("delete paths['UMS.xml.22'];next=23;restore();restore()")
+assert vm.eval("applied[101]===23 && applied[102]===23 && calls.length===4")
 print("PASS stale stock layout handle rebound x100, failed hookup reported before setters and retry succeeds")
 
 from tempfile import TemporaryDirectory
