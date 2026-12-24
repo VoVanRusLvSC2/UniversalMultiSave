@@ -7882,6 +7882,10 @@
             <Item Type="FunctionDef" Id="ADF7E24F" Library="A55E0401" />
             <Item Type="FunctionDef" Id="9E89611A" Library="A55E0401" />
             <Item Type="FunctionDef" Id="EE97A50D" Library="A55E0401" />
+            <Item Type="FunctionDef" Id="ACA4C9D8" Library="A55E0401" />
+            <Item Type="FunctionDef" Id="39DC9BC3" Library="A55E0401" />
+            <Item Type="FunctionDef" Id="F398BD7D" Library="A55E0401" />
+            <Item Type="FunctionDef" Id="6D3DDB8E" Library="A55E0401" />
             <Item Type="FunctionDef" Id="E8FB96F1" Library="A55E0401" />
             <Item Type="FunctionDef" Id="0363B6B3" Library="A55E0401" />
             <Item Type="FunctionDef" Id="D3568FDD" Library="A55E0401" />
@@ -18268,7 +18272,11 @@
                 bool UMSX_TechRead(int kind,int p,string link,int cmd) {
                     if (kind==1) { return TechTreeAbilityIsAllowed(p,AbilityCommand(link,cmd)); }
                     if (kind==2) { return TechTreeUnitIsAllowed(p,link); }
-                    return TechTreeUpgradeIsAllowed(p,link);
+                    if (kind==3) { return TechTreeUpgradeIsAllowed(p,link); }
+                    if (kind==4) { return TechTreeBehaviorIsAllowed(p,link); }
+                    if (kind==5) { return TechTreeSpecificRequirementEnabled(p,link); }
+                    if (kind==6) { return TechTreeRequirementsEnabled(p); }
+                    return TechTreeRestrictionsEnabled(p);
                 }
                 void UMSX_TechTrack(int kind,int p,string link,int cmd) {
                     string index="UMS.tech."+IntToString(p)+"."+IntToString(kind)+"."+IntToString(cmd)+"."+link;
@@ -18295,13 +18303,33 @@
                     UMSX_TechTrack(3,p,link,0);
                     TechTreeUpgradeAllow(p,link,allow);
                 }
+                void UMSX_TechTreeBehaviorAllow(int p,string link,bool allow) {
+                    UMSX_TechTrack(4,p,link,0);
+                    TechTreeBehaviorAllow(p,link,allow);
+                }
+                void UMSX_TechTreeSpecificRequirementEnable(int p,string link,bool enable) {
+                    UMSX_TechTrack(5,p,link,0);
+                    TechTreeSpecificRequirementEnable(p,link,enable);
+                }
+                void UMSX_TechTreeRequirementsEnable(int p,bool enable) {
+                    UMSX_TechTrack(6,p,"Requirements",0);
+                    TechTreeRequirementsEnable(p,enable);
+                }
+                void UMSX_TechTreeRestrictionsEnable(int p,bool enable) {
+                    UMSX_TechTrack(7,p,"Restrictions",0);
+                    TechTreeRestrictionsEnable(p,enable);
+                }
                 void UMSX_TechSet(int kind,int p,string link,int cmd,bool allow) {
                     int expected=0;
                     int actual=0;
                     if (UMSX_TechRead(kind,p,link,cmd)==allow) { return; }
                     if (kind==1) { TechTreeAbilityAllow(p,AbilityCommand(link,cmd),allow); }
                     else if (kind==2) { TechTreeUnitAllow(p,link,allow); }
-                    else { TechTreeUpgradeAllow(p,link,allow); }
+                    else if (kind==3) { TechTreeUpgradeAllow(p,link,allow); }
+                    else if (kind==4) { TechTreeBehaviorAllow(p,link,allow); }
+                    else if (kind==5) { TechTreeSpecificRequirementEnable(p,link,allow); }
+                    else if (kind==6) { TechTreeRequirementsEnable(p,allow); }
+                    else { TechTreeRestrictionsEnable(p,allow); }
                     if (allow) { expected=1; }
                     if (UMSX_TechRead(kind,p,link,cmd)) { actual=1; }
                     UMSX_Mismatch(link,p,"Allowed "+IntToString(kind)+"/"+IntToString(cmd),expected,actual);
@@ -18324,7 +18352,10 @@
                         link=DataTableGetString(true,k+"L");
                         if (save) {
                             key="XT"+IntToString(i);
-                            bits=(p&lt;&lt;3)+kind;
+                            // Preserve the original seat and flag bits. Zero is the extended kind marker.
+                            bits=p&lt;&lt;3;
+                            if (kind&lt;=3) { bits+=kind; }
+                            else { UMS_SaveInt(key+"K",kind); }
                             if (UMSX_TechRead(kind,p,link,cmd)) { bits+=4; }
                             UMS_SaveInt(key,bits);
                             UMS_SaveString(key,link);
@@ -18340,11 +18371,23 @@
                         key="XT"+IntToString(i);
                         bits=UMS_LoadInt(key);
                         kind=bits&amp;3;
+                        if (kind==0) {
+                            kind=UMS_LoadInt(key+"K");
+                            if (kind&lt;4 || kind&gt;7) {
+                                DataTableSetString(true,"UMS.VerifyError","Invalid technology kind "+key);
+                                return;
+                            }
+                        }
+                        if (bits&lt;0 || (bits&gt;&gt;3)&gt;=c_maxPlayers) {
+                            DataTableSetString(true,"UMS.VerifyError","Invalid technology player "+key);
+                            return;
+                        }
                         p=UMS_GetMappedPlayer(bits&gt;&gt;3);
                         cmd=0;
                         if (kind==1) { cmd=UMS_LoadInt(key+"C"); }
                         link=UMS_LoadString(key);
-                        if (kind==0 || p&lt;0 || p&gt;=c_maxPlayers || (p==0 &amp;&amp; (bits&gt;&gt;3)!=0) || link==null || link=="") {
+                        if (p&lt;0 || p&gt;=c_maxPlayers || (p==0 &amp;&amp; (bits&gt;&gt;3)!=0) || link==null || link==""
+                            || (kind==6 &amp;&amp; link!="Requirements") || (kind==7 &amp;&amp; link!="Restrictions")) {
                             DataTableSetString(true,"UMS.VerifyError","Invalid technology record "+key);
                             return;
                         }
@@ -20733,6 +20776,44 @@
             <Parameter Type="ParamDef" Id="082DE673" Library="Ntve" />
             <Parameter Type="ParamDef" Id="44F827BC" Library="Ntve" />
             <Parameter Type="ParamDef" Id="87723663" Library="Ntve" />
+        </Element>
+        <Element Type="FunctionDef" Id="ACA4C9D8">
+            <Identifier>UMSX_TechTreeBehaviorAllow</Identifier>
+            <Label Type="Label" Id="00000008" Library="Ntve" />
+            <FlagAction />
+            <FlagNative />
+            <FlagHidden />
+            <Parameter Type="ParamDef" Id="00000279" Library="Ntve" />
+            <Parameter Type="ParamDef" Id="00000280" Library="Ntve" />
+            <Parameter Type="ParamDef" Id="00000281" Library="Ntve" />
+        </Element>
+        <Element Type="FunctionDef" Id="39DC9BC3">
+            <Identifier>UMSX_TechTreeSpecificRequirementEnable</Identifier>
+            <Label Type="Label" Id="00000008" Library="Ntve" />
+            <FlagAction />
+            <FlagNative />
+            <FlagHidden />
+            <Parameter Type="ParamDef" Id="7CFC2E9D" Library="Ntve" />
+            <Parameter Type="ParamDef" Id="797AA61B" Library="Ntve" />
+            <Parameter Type="ParamDef" Id="9AAF8A34" Library="Ntve" />
+        </Element>
+        <Element Type="FunctionDef" Id="F398BD7D">
+            <Identifier>UMSX_TechTreeRequirementsEnable</Identifier>
+            <Label Type="Label" Id="00000008" Library="Ntve" />
+            <FlagAction />
+            <FlagNative />
+            <FlagHidden />
+            <Parameter Type="ParamDef" Id="00000389" Library="Ntve" />
+            <Parameter Type="ParamDef" Id="00000390" Library="Ntve" />
+        </Element>
+        <Element Type="FunctionDef" Id="6D3DDB8E">
+            <Identifier>UMSX_TechTreeRestrictionsEnable</Identifier>
+            <Label Type="Label" Id="00000008" Library="Ntve" />
+            <FlagAction />
+            <FlagNative />
+            <FlagHidden />
+            <Parameter Type="ParamDef" Id="A52841FC" Library="Ntve" />
+            <Parameter Type="ParamDef" Id="3ED9959A" Library="Ntve" />
         </Element>
         <Element Type="FunctionDef" Id="E8FB96F1">
             <Identifier>UMSX_DialogControlSetPropertyAsFixed</Identifier>

@@ -2587,7 +2587,11 @@ int uxTechCount;
 bool UMSX_TechRead(int kind,int p,string link,int cmd) {
     if (kind==1) { return TechTreeAbilityIsAllowed(p,AbilityCommand(link,cmd)); }
     if (kind==2) { return TechTreeUnitIsAllowed(p,link); }
-    return TechTreeUpgradeIsAllowed(p,link);
+    if (kind==3) { return TechTreeUpgradeIsAllowed(p,link); }
+    if (kind==4) { return TechTreeBehaviorIsAllowed(p,link); }
+    if (kind==5) { return TechTreeSpecificRequirementEnabled(p,link); }
+    if (kind==6) { return TechTreeRequirementsEnabled(p); }
+    return TechTreeRestrictionsEnabled(p);
 }
 void UMSX_TechTrack(int kind,int p,string link,int cmd) {
     string index="UMS.tech."+IntToString(p)+"."+IntToString(kind)+"."+IntToString(cmd)+"."+link;
@@ -2614,13 +2618,33 @@ void UMSX_TechTreeUpgradeAllow(int p,string link,bool allow) {
     UMSX_TechTrack(3,p,link,0);
     TechTreeUpgradeAllow(p,link,allow);
 }
+void UMSX_TechTreeBehaviorAllow(int p,string link,bool allow) {
+    UMSX_TechTrack(4,p,link,0);
+    TechTreeBehaviorAllow(p,link,allow);
+}
+void UMSX_TechTreeSpecificRequirementEnable(int p,string link,bool enable) {
+    UMSX_TechTrack(5,p,link,0);
+    TechTreeSpecificRequirementEnable(p,link,enable);
+}
+void UMSX_TechTreeRequirementsEnable(int p,bool enable) {
+    UMSX_TechTrack(6,p,"Requirements",0);
+    TechTreeRequirementsEnable(p,enable);
+}
+void UMSX_TechTreeRestrictionsEnable(int p,bool enable) {
+    UMSX_TechTrack(7,p,"Restrictions",0);
+    TechTreeRestrictionsEnable(p,enable);
+}
 void UMSX_TechSet(int kind,int p,string link,int cmd,bool allow) {
     int expected=0;
     int actual=0;
     if (UMSX_TechRead(kind,p,link,cmd)==allow) { return; }
     if (kind==1) { TechTreeAbilityAllow(p,AbilityCommand(link,cmd),allow); }
     else if (kind==2) { TechTreeUnitAllow(p,link,allow); }
-    else { TechTreeUpgradeAllow(p,link,allow); }
+    else if (kind==3) { TechTreeUpgradeAllow(p,link,allow); }
+    else if (kind==4) { TechTreeBehaviorAllow(p,link,allow); }
+    else if (kind==5) { TechTreeSpecificRequirementEnable(p,link,allow); }
+    else if (kind==6) { TechTreeRequirementsEnable(p,allow); }
+    else { TechTreeRestrictionsEnable(p,allow); }
     if (allow) { expected=1; }
     if (UMSX_TechRead(kind,p,link,cmd)) { actual=1; }
     UMSX_Mismatch(link,p,"Allowed "+IntToString(kind)+"/"+IntToString(cmd),expected,actual);
@@ -2643,7 +2667,10 @@ void UMSX_TechIO(bool save) {
         link=DataTableGetString(true,k+"L");
         if (save) {
             key="XT"+IntToString(i);
-            bits=(p<<3)+kind;
+            // Preserve the original seat and flag bits. Zero is the extended kind marker.
+            bits=p<<3;
+            if (kind<=3) { bits+=kind; }
+            else { UMS_SaveInt(key+"K",kind); }
             if (UMSX_TechRead(kind,p,link,cmd)) { bits+=4; }
             UMS_SaveInt(key,bits);
             UMS_SaveString(key,link);
@@ -2659,11 +2686,23 @@ void UMSX_TechIO(bool save) {
         key="XT"+IntToString(i);
         bits=UMS_LoadInt(key);
         kind=bits&3;
+        if (kind==0) {
+            kind=UMS_LoadInt(key+"K");
+            if (kind<4 || kind>7) {
+                DataTableSetString(true,"UMS.VerifyError","Invalid technology kind "+key);
+                return;
+            }
+        }
+        if (bits<0 || (bits>>3)>=c_maxPlayers) {
+            DataTableSetString(true,"UMS.VerifyError","Invalid technology player "+key);
+            return;
+        }
         p=UMS_GetMappedPlayer(bits>>3);
         cmd=0;
         if (kind==1) { cmd=UMS_LoadInt(key+"C"); }
         link=UMS_LoadString(key);
-        if (kind==0 || p<0 || p>=c_maxPlayers || (p==0 && (bits>>3)!=0) || link==null || link=="") {
+        if (p<0 || p>=c_maxPlayers || (p==0 && (bits>>3)!=0) || link==null || link==""
+            || (kind==6 && link!="Requirements") || (kind==7 && link!="Restrictions")) {
             DataTableSetString(true,"UMS.VerifyError","Invalid technology record "+key);
             return;
         }

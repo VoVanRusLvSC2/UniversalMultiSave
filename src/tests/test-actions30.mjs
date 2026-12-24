@@ -178,12 +178,20 @@ for(const t of ['String','Int']){
  a['UMS_Save'+t]=(k,v)=>slots.set(t+k,v);
  a['UMS_Load'+t]=k=>slots.get(t+k)??(t==='Int'?0:'');
 }
-for(const type of ['Ability','Unit','Upgrade']){
+for(const type of ['Ability','Unit','Upgrade','Behavior']){
  a['TechTree'+type+'Allow']=(p,link,allowed)=>tech.set([type,p,link].join(),allowed);
  a['TechTree'+type+'IsAllowed']=(p,link)=>tech.get([type,p,link].join())??baseline.get([type,p,link].join())??true;
 }
 load('mod/Tracked.galaxy',['UMSX_TechIO','UMSX_TechTrack','UMSX_TechRead','UMSX_TechSet',
- 'UMSX_TechTreeAbilityAllow','UMSX_TechTreeUnitAllow','UMSX_TechTreeUpgradeAllow']);
+ 'UMSX_TechTreeAbilityAllow','UMSX_TechTreeUnitAllow','UMSX_TechTreeUpgradeAllow',
+ 'UMSX_TechTreeBehaviorAllow','UMSX_TechTreeSpecificRequirementEnable',
+ 'UMSX_TechTreeRequirementsEnable','UMSX_TechTreeRestrictionsEnable']);
+for(const type of ['Requirements','Restrictions']){
+ a['TechTree'+type+'Enable']=(p,v)=>tech.set([type,p].join(),v);
+ a['TechTree'+type+'Enabled']=p=>tech.get([type,p].join())??true;
+}
+a.TechTreeSpecificRequirementEnable=(p,link,v)=>tech.set(['Requirement',p,link].join(),v);
+a.TechTreeSpecificRequirementEnabled=(p,link)=>tech.get(['Requirement',p,link].join())??true;
 baseline.set('Unit,2,Marine',false);
 a.UMS_GetMappedPlayer=p=>p;
 a.UMSX_TechIO(true);
@@ -193,16 +201,28 @@ a.UMSX_TechTreeAbilityAllow(1,'Train/3',false);
 a.UMSX_TechTreeAbilityAllow(1,'Train/7',false);
 a.UMSX_TechTreeAbilityAllow(1,'Train/7',true);
 a.UMSX_TechTreeUpgradeAllow(1,'Infantry',false);
+a.UMSX_TechTreeBehaviorAllow(1,'Infantry',false);
+a.UMSX_TechTreeSpecificRequirementEnable(2,'Infantry',false);
+a.UMSX_TechTreeRequirementsEnable(1,false);
+a.UMSX_TechTreeRestrictionsEnable(2,false);
 a.UMSX_TechIO(true);
-assert.equal(a.uxTechCount,4);
+assert.equal(a.uxTechCount,8);
 const purchased=new Map(slots);
 const restore=bank=>{slots.clear();for(const [k,v] of bank)slots.set(k,v);a.UMSX_TechIO(false)};
 for(let i=0;i<100;i++){
  restore(empty);
+ assert(a.TechTreeBehaviorIsAllowed(1,'Infantry'));
+ assert(a.TechTreeSpecificRequirementEnabled(2,'Infantry'));
+ assert(a.TechTreeRequirementsEnabled(1));
+ assert(a.TechTreeRestrictionsEnabled(2));
  assert(!a.TechTreeUnitIsAllowed(2,'Marine'));
  assert(a.TechTreeAbilityIsAllowed(1,'Train/3'));
  assert(a.TechTreeUpgradeIsAllowed(1,'Infantry'));
  restore(purchased);
+ assert(!a.TechTreeBehaviorIsAllowed(1,'Infantry'));
+ assert(!a.TechTreeSpecificRequirementEnabled(2,'Infantry'));
+ assert(!a.TechTreeRequirementsEnabled(1));
+ assert(!a.TechTreeRestrictionsEnabled(2));
  assert(a.TechTreeUnitIsAllowed(2,'Marine'));
  assert(!a.TechTreeAbilityIsAllowed(1,'Train/3'));
  assert(a.TechTreeAbilityIsAllowed(1,'Train/7'));
@@ -212,11 +232,22 @@ tech.clear();table.clear();a.uxTechCount=0;
 a.UMS_GetMappedPlayer=p=>3-p;
 restore(purchased);
 assert(!a.TechTreeAbilityIsAllowed(2,'Train/3'));
+assert(!a.TechTreeBehaviorIsAllowed(2,'Infantry'));
+assert(!a.TechTreeSpecificRequirementEnabled(1,'Infantry'));
+assert(!a.TechTreeRequirementsEnabled(2));
+assert(!a.TechTreeRestrictionsEnabled(1));
+assert(a.TechTreeRequirementsEnabled(1));
+assert(a.TechTreeRestrictionsEnabled(2));
 assert(a.TechTreeAbilityIsAllowed(1,'Train/3'));
 assert(!a.TechTreeUpgradeIsAllowed(2,'Infantry'));
 restore(empty);
 assert(a.TechTreeUpgradeIsAllowed(2,'Infantry'));
 assert(!table.has('UMS.VerifyError'));
+const invalidKind=new Map(purchased);
+invalidKind.delete('IntXT7K');
+restore(invalidKind);
+assert.match(table.get('UMS.VerifyError'),/Invalid technology kind XT7/);
+table.delete('UMS.VerifyError');
 a.TechTreeUpgradeAllow=()=>{};
 restore(purchased);
 assert.match(table.get('UMS.VerifyError'),/Infantry P2 Allowed/);

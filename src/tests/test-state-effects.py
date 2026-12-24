@@ -29,6 +29,10 @@ void Buy(int p) {
     slots[p].level += 1;
     PlayerModifyPropertyInt(p,c_playerPropMinerals,c_playerPropOperSubtract,200);
     TechTreeUpgradeAddLevel(6,"Infantry",1);
+    TechTreeBehaviorAllow(p,"Shield",false);
+    TechTreeSpecificRequirementEnable(p,"Power",true);
+    TechTreeRequirementsEnable(p,true);
+    TechTreeRestrictionsEnable(p,false);
     DialogControlSetEnabled(101,PlayerGroupSingle(p),false);
     DialogControlSetEnabled(102,PlayerGroupSingle(p),true);
     if (false) { Purchase(); }
@@ -43,6 +47,7 @@ assert not graph["parseErrors"], graph["parseErrors"]
 rows = {r["name"]: r for r in graph["functions"].values()}
 buy = rows["Buy"]
 expected = {"Control.Enabled","Upgrade.Level","Player.c_playerPropMinerals","variable slots[p].level"}
+expected.update({"Behavior.Allowed","Requirement.Enabled","Player.Requirements","Player.Restrictions"})
 for name in ("Purchase","Buy","Dispatch"):
     assert expected.issubset(rows[name]["consequences"]),rows[name]
 trigger = graph["triggers"][0]
