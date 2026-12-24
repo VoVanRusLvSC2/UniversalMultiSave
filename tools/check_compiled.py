@@ -465,21 +465,24 @@ def verify_range_bindings(stream, ends, rows):
             _,field,callback,uid=row.split("\t")
             if field in claimed:
                 raise ValueError("Duplicate range owner "+field)
-            claimed[field]=(callback,uid)
+            claimed[field]=(callback,uid.split(","))
     if not claimed:
         return
     seen=Counter()
     keys={}
     for field,(callback,uid) in claimed.items():
         key='"A'+hashlib.sha256((field+"trigger").encode()).hexdigest()[:16]+'"'
-        keys[key]=(field,'"UMS.range.'+callback+'"')
+        keys[key]=(field,'"'+callback+'"')
     for i,t in enumerate(stream[:-4]):
         if t.text in ("TriggerAddEventUnitRangePoint","UMSX_TriggerAddEventUnitRangePoint") and stream[i+1].text=="(":
             field=stream[i+2].text
             if field not in claimed:
                 continue
             args=[v.text for v in stream[i+2:ends[i+1]]]
-            uid=claimed[field][1]
+            slot=seen[field,"event"]
+            if slot>=len(claimed[field][1]):
+                raise ValueError("Repeated range subscription "+field)
+            uid=claimed[field][1][slot]
             if (t.text!="UMSX_TriggerAddEventUnitRangePoint" or args[:4]!=[field,",","null",","] or
                 not any(args[j:j+6]==["UnitGetPosition","(",f,"(",uid,")"]
                         for f in ("UMS_Placed","UnitFromId") for j in range(len(args)))):
@@ -497,15 +500,14 @@ def verify_range_bindings(stream, ends, rows):
             if key not in keys:
                 continue
             field,token=keys[key]
-            if t.text=="UMS_AutoSave" and stream[j].text=="UMS_SaveString":
-                if [v.text for v in stream[j+2:ends[j+1]]]==["k","+","\"Range\"",",","DataTableGetString","(","true",",",token,")"]:
-                    seen[field,"save"]+=1
-            if t.text=="UMS_AutoCheckFields" and stream[j].text=="UMS_LoadString":
-                if [v.text for v in stream[j+2:j+13]]==["k","+","\"Range\"",")","!=","DataTableGetString","(","true",",",token,")"]:
-                    seen[field,"check"]+=1
+            if stream[j].text=="UMSX_RangeSnapshot" and stream[j+1].text=="(":
+                save=t.text=="UMS_AutoSave"
+                expected=["k",",",token,",",str(len(claimed[field][1])),",","true" if save else "false"]
+                if [v.text for v in stream[j+2:ends[j+1]]]==expected:
+                    seen[field,"save" if save else "check"]+=1
     for field in claimed:
         for phase in ("event","save","check"):
-            if seen[field,phase]!=1:
+            if seen[field,phase]!=(len(claimed[field][1]) if phase=="event" else 1):
                 raise ValueError("Missing or repeated range "+phase+" "+field)
 
 

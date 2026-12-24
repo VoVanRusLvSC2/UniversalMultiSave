@@ -844,7 +844,7 @@ def expand(
         )
     if expanded:
         from ums_scenario.rewind import rewind_facts
-        event_plan = rewind_facts(before_workers + "\n" + runtime)
+        event_plan = rewind_facts(before_workers + "\n" + runtime, scripts.point_ids)
         _, retired, _, listeners = event_plan
         verified_units = set(map(str,scripts.unit_ids))
         scripts.placed_listeners = tuple(row for row in listeners

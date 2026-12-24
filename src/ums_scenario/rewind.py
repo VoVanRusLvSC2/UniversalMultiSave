@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 from .source import clean
 
 
-def rewind_facts(code):
+def rewind_facts(code, point_ids=()):
     from .frontend.recovery_ast import _constant_events, _parser_input, _worker_parser, _vm
     # Large generated scripts can exceed the shared query heap. Keep their AST
     # isolated so neither its nodes nor its higher limit persist into another map.
@@ -18,7 +18,7 @@ def rewind_facts(code):
     else:
         vm, _ = _worker_parser()
     facts=vm.get("umsRewindFacts")
-    return json.loads(facts(_parser_input(code), _constant_events()))
+    return json.loads(facts(_parser_input(code), _constant_events(), None, None, json.dumps(sorted(point_ids))))
 
 
 def rewind_handlers(code, adapter, lifecycle, plan=None, required=()):

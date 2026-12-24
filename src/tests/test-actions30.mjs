@@ -425,13 +425,16 @@ Object.assign(a,{
  TriggerAddEventUnitRangePoint:(...args)=>subscriptions.push(args),
  PointGetX:q=>q.x,PointGetY:q=>q.y
 });
-load("mod/Tracked.galaxy",["UMSX_TriggerAddEventUnitRangePoint"]);
+a.DataTableSetTrigger=a.DataTableSetString;
+a.DataTableGetTrigger=a.DataTableGetString;
+load("mod/Tracked.galaxy",["UMSX_TriggerAddEventUnitRangePoint","UMSX_RangeSnapshot"]);
 const rangeSource=file=>fs.readFileSync("ums_scenario/galaxy/RangePoint"+file+".galaxy","utf8")
- .replaceAll("@callback","Gate");
+ .replaceAll("@callback","Gate").replaceAll("@count","1");
 vm.runInNewContext("function saveGate(k){"+rangeSource("Save")+"}function sameGate(k){"+
  rangeSource("Check")+"return true;}",a);
-const gate={name:"Gate"};
+let gate;
 for(let i=0;i<100;i++){
+ gate={name:"Gate"};
  const center={x:-0.25,y:i+0.125};
  const k="range"+i;
  a.UMSX_TriggerAddEventUnitRangePoint(gate,null,center,1.25,true);
@@ -441,13 +444,26 @@ for(let i=0;i<100;i++){
  assert(a.sameGate(k));
  const original={x:-0.25,y:i+0.125};
  for(const [q,r,b] of [[center,1.25,true],[original,0.5,true],[original,1.25,false]]){
-  a.UMSX_TriggerAddEventUnitRangePoint(gate,null,q,r,b);
+  a.UMSX_TriggerAddEventUnitRangePoint({name:"Gate"},null,q,r,b);
   assert(!a.sameGate(k));
  }
- table.delete("UMS.range.Gate");
+ table.delete("UMS.range.Gate.0");
  assert(!a.sameGate(k));
  a.UMSX_TriggerAddEventUnitRangePoint(gate,null,original,1.25,true);
  assert(a.sameGate(k));
 }
 assert.equal(subscriptions.length,500);
 console.log("PASS range center captured once, missing registration, changed radius, direction and fresh sessions x100");
+
+function pair(reverse){
+ const owner={name:"Two"};
+ for (const x of (reverse?[2,1]:[1,2])) a.UMSX_TriggerAddEventUnitRangePoint(owner,null,{x,y:1},0.5,true);
+}
+pair(false);
+assert(a.UMSX_RangeSnapshot("pair","Two",2,true));
+pair(true);
+assert(!a.UMSX_RangeSnapshot("pair","Two",2,false));
+pair(false);
+assert(a.UMSX_RangeSnapshot("pair","Two",2,false));
+assert(!a.UMSX_RangeSnapshot("pair","Two",1,false));
+console.log("PASS multi-point registration preserves order and rejects missing and exchanged subscriptions");

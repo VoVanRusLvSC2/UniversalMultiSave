@@ -138,7 +138,14 @@ def anchored(src):
     facts={}
     permanent_triggers(src,unit_ids=(23,),range_points=facts)
     return facts
-assert anchored(portal)=={"gt_gate":"23"}
+assert anchored(portal)=={"gt_gate":["23"]}
+multiple=portal.replace('1.25,true);','1.25,true);TriggerAddEventUnitRangePoint(gt_gate,null,UnitGetPosition(UnitFromId(17)),2.0,false);')
+locations={}
+permanent_triggers(multiple,unit_ids=(17,23),range_points=locations)
+assert locations=={"gt_gate":["23","17"]}
+fixed=portal.replace("UnitGetPosition(UnitFromId(23))","PointFromId(93)")
+assert "gt_gate" in permanent_triggers(fixed,point_ids=(93,))
+assert not permanent_triggers(fixed,point_ids=(94,))
 for invalid in [portal.replace("(23)", "(24)"),portal.replace("(23)", "(Next())"),
                 portal.replace("const fixed", "fixed"),portal.replace("0.0,dy","0.0,GetOffset()"),
                 portal+"point UnitGetPosition(unit u){return null;}",
@@ -157,8 +164,8 @@ def validate_range(src):
 validate_range(compiled)
 for invalid in [compiled.replace("UnitFromId(23)","UnitFromId(24)"),
                 compiled.replace("UMSX_TriggerAddEventUnitRangePoint","TriggerAddEventUnitRangePoint"),
-                compiled.replace('UMS_LoadString(k+"Range")','"old"'),
-                compiled.replace('UMS_SaveString(k+"Range"','UMS_SaveString(k+"other"')]:
+                compiled.replace('UMSX_RangeSnapshot(k,"Activate",1,false)','true'),
+                compiled.replace('UMSX_RangeSnapshot(k,"Activate",1,true)','UMSX_RangeSnapshot(k,"Activate",2,true)')]:
     try:
         validate_range(invalid)
     except ValueError as err:
@@ -166,3 +173,29 @@ for invalid in [compiled.replace("UnitFromId(23)","UnitFromId(24)"),
     else:
         raise AssertionError("incorrect range accepted")
 print("PASS immutable range point, manifest, observer, stable key, preflight and callback lifetime")
+
+from ums_scenario.rewind import rewind_facts
+from check_unit_events import verify_placed
+filtered=portal.replace("null,PointWithOffset(UnitGetPosition(UnitFromId(23)),0.0,dy)",
+                        "UnitRefFromUnit(UnitFromId(55)),PointFromId(93)")
+plan=rewind_facts(filtered,(93,))
+assert len(plan[3])==1,plan
+assert not rewind_facts(filtered,(94,))[3]
+assert not rewind_facts(filtered+"point PointFromId(int i){return null;}",(93,))[3]
+assert not rewind_facts(filtered.replace("(93)","(Next())"),(93,))[3]
+script.point_ids=(93,)
+script.placed_listeners=tuple(plan[3])
+code,report=generate(filtered,(),(),expanded=True,scripts=script)
+assert "PlacedSubscription\tgt_gate\t55\tUnitRangePoint" in report,report
+rebound,_=rewind_handlers(filtered,code,Lifecycle(),plan,plan[3])
+joined=observed_calls(filtered+rebound)+"\nvoid Post(){UMSR_Rebind();}"
+assert verify_placed(joined,report)==1
+for bad in (joined.replace("PointFromId(93)","PointFromId(94)",1),
+            joined.replace("UnitRefFromUnit(u)","null")):
+    try:
+        verify_placed(bad,report)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("different rebind filters accepted")
+print("PASS filtered unit range rebind requires the original point manifest and preserved unit filter")

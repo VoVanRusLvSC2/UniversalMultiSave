@@ -298,7 +298,7 @@ def generate(
                     report.append(f"PlacedSubscription\t{target}\t{uid}\t{kind}\t{int(center)}")
             fixed_triggers[path] = callback
             if path in range_points:
-                report.append(f"RangePointBinding\t{path}\t{callback}\t{range_points[path]}")
+                report.append(f"RangePointBinding\t{path}\t{callback}\t{','.join(range_points[path])}")
             details = ", ".join(events) or "no subscriptions"
             if events==["TriggerAddEventTimePeriodic"] and path not in clock_keys:
                 tick_triggers.add(path)
@@ -1019,8 +1019,9 @@ def generate(
                 if path in range_points:
                     callback = fixed_triggers[path]
                     if save:
-                        stmt += "\n" + galaxy("RangePointSave").replace("@callback",callback)
-                        checks.extend([lines[-1],galaxy("RangePointCheck").replace("@callback",callback)])
+                        count = str(len(range_points[path]))
+                        stmt += "\n" + galaxy("RangePointSave").replace("@callback",callback).replace("@count",count)
+                        checks.extend([lines[-1],galaxy("RangePointCheck").replace("@callback",callback).replace("@count",count)])
             elif t=="trigger" and path in managed_triggers:
                 if action=="Restore":
                     stmt=f"{v}=UMS_GetTrigger(k);"

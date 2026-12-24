@@ -2238,13 +2238,37 @@ void UMSX_DialogControlSetPositionRelative(int id,playergroup pg,int anchor,int 
 void UMSX_TriggerAddEventUnitRangePoint(trigger handler,unitref filterUnit,point center,fixed radius,bool entering) {
     string name;
     string value;
+    int index=0;
     TriggerAddEventUnitRangePoint(handler,filterUnit,center,radius,entering);
     if (handler==null || center==null || filterUnit!=null) { return; }
     name="UMS.range."+TriggerGetFunction(handler);
     value=FixedToString(PointGetX(center),6)+" "+FixedToString(PointGetY(center),6)+" "+FixedToString(radius,6);
     if (entering) { value=value+" in"; }
     else { value=value+" out"; }
-    DataTableSetString(true,name,value);
+    if (DataTableValueExists(true,name+"Owner") && DataTableGetTrigger(true,name+"Owner")==handler) {
+        index=DataTableGetInt(true,name+"Count");
+    }
+    else { DataTableSetTrigger(true,name+"Owner",handler); }
+    DataTableSetString(true,name+"."+IntToString(index),value);
+    DataTableSetInt(true,name+"Count",index+1);
+}
+// The caller has already established that this callback has a single owner.
+bool UMSX_RangeSnapshot(string key,string callback,int count,bool save) {
+    int i=0;
+    string name="UMS.range."+callback;
+    string value;
+    string field;
+    if (!DataTableValueExists(true,name+"Count") || DataTableGetInt(true,name+"Count")!=count) { return false; }
+    while (i<count) {
+        field=name+"."+IntToString(i);
+        if (!DataTableValueExists(true,field)) { return false; }
+        value=DataTableGetString(true,field);
+        field=key+"Range"+IntToString(i);
+        if (save) { UMS_SaveString(field,value); }
+        else if (UMS_LoadString(field)!=value) { return false; }
+        i+=1;
+    }
+    return true;
 }
 // Bind live IDs only for this process. Clear stale aliases on destruction.
 void UMSX_Key(string key,int oldId,int newId) {

@@ -325,7 +325,8 @@ function umsBindingSites(text,snippet) {
 
 // Stable trigger handles and placed-object event recipes. Only replay direct
 // native statements with literal arguments. Never evaluate an author's getters.
-function umsRewindFacts(text, catalogJSON, existing, qualified) {
+function umsRewindFacts(text, catalogJSON, existing, qualified, pointJSON="[]") {
+    const pointIds=new Set(JSON.parse(pointJSON));
     const file=existing || umsAnalysisFile("rewind.galaxy",text);
     const tag=n=>n && sdk_utils.getKindName(n.kind);
     const spell=n=>text.slice(n.pos,n.end).trim();
@@ -364,6 +365,11 @@ function umsRewindFacts(text, catalogJSON, existing, qualified) {
         if (type==="string") return ["NullKeyword","StringLiteral"].includes(tag(n));
         if (type==="int" || type==="fixed") return tag(n)==="NumericLiteral" &&
             (type==="fixed" || /^[0-9]+$/.test(spell(n)));
+        if (type==="point" && call(n)==="PointFromId" && !local.has("PointFromId") &&
+            catalog.constructors?.PointFromId?.join(",")==="point,int" && n.arguments.length===1) {
+            const id=spell(n.arguments[0]);
+            return tag(n.arguments[0])==="NumericLiteral" && /^[1-9][0-9]*$/.test(id) && pointIds.has(Number(id));
+        }
         if (type==="abilcmd" && call(n)==="AbilityCommand" && !local.has("AbilityCommand") &&
                 catalog.constructors?.AbilityCommand && n.arguments.length===2)
             return tag(n.arguments[0])==="StringLiteral" && literal(n.arguments[1],"int");
@@ -783,7 +789,7 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
     if (stable && placedJSON!=="[]") {
         const planned = new Set(JSON.parse(placedJSON).map(row=>JSON.stringify(row)));
         const sites = new Map();
-        umsRewindFacts(source,fixedEvents,file,sites);
+        umsRewindFacts(source,fixedEvents,file,sites,JSON.stringify([...(ids.get("PointFromId") || [])]));
         for (const [node,row] of sites) {
             if (planned.has(JSON.stringify(row))) placed.set(node,row);
         }
@@ -905,6 +911,8 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
                 !fixedArgument(args[1],"fixed",trigger) || !fixedArgument(args[2],"fixed",trigger)) return false;
             arg=args[0];
         }
+        if (tag(arg)==="CallExpression" && spell(arg.expression)==="PointFromId")
+            return fixedArgument(arg,"point",trigger);
         if (!ids.get("rangeUnits")?.size || tag(arg)!=="CallExpression" ||
             spell(arg.expression)!=="UnitGetPosition" || functions.has("UnitGetPosition") ||
             constructors.get("UnitGetPosition")?.join(",")!=="point,unit" || arg.arguments.length!==1) return false;
@@ -914,7 +922,8 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
             tag(unit.arguments[0])!=="NumericLiteral") return false;
         const id=spell(unit.arguments[0]);
         if (!/^[1-9][0-9]*$/.test(id) || !ids.get("rangeUnits").has(Number(id))) return false;
-        rangePoints.set(trigger,id);
+        if (!rangePoints.has(trigger)) rangePoints.set(trigger,[]);
+        rangePoints.get(trigger).push([arg.pos,id]);
         return true;
     }
     function fixedArgument(arg,type,trigger) {
@@ -1074,14 +1083,14 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
             const uses=listeners.get(key)||[];
             if (uses.some(([,fn,pos])=>fn!==owner || pos<=start)) continue;
             if (bound.has(key) && !managed.has(key) && uses.length!==1) continue;
-            if (rangePoints.has(key) && (uses.length!==1 ||
+            if (rangePoints.has(key) && (uses.length!==rangePoints.get(key).length ||
                 [...writes.values()].filter(x=>x===callback).length!==1)) continue;
             if (subscriptions.has(key) && unitPaths.has(key)) continue;
             result[key]=[callback,uses.map(([name])=>name)];
             if (subscriptions.has(key)) result[key].push([], [...subscriptions.get(key)].map(s=>JSON.parse(s)));
             if (unitPaths.has(key)) result[key].push([...unitPaths.get(key)].sort());
         }
-        return JSON.stringify(includeTimers ? [result,[...timerOrigins.keys()].sort(),Object.fromEntries(rangePoints)] : result);
+        return JSON.stringify(includeTimers ? [result,[...timerOrigins.keys()].sort(),Object.fromEntries([...rangePoints].map(([key,rows])=>[key,rows.sort((a,b)=>a[0]-b[0]).map(r=>r[1])]))] : result);
     }
     return JSON.stringify(Object.fromEntries([...writes].filter(([key])=>destroyed.has(key) && !unsafe.has(key))));
 }

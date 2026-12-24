@@ -1,5 +1,4 @@
-if (!DataTableValueExists(true,"UMS.range.@callback") ||
-        UMS_LoadString(k+"Range")!=DataTableGetString(true,"UMS.range.@callback")) {
+if (!UMSX_RangeSnapshot(k,"@callback",@count,false)) {
     DataTableSetString(true,"UMS.Block","Range registration changed @callback");
     return false;
 }
