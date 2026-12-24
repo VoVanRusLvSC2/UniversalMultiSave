@@ -145,3 +145,26 @@ vm.eval("pc=0;active=0;gv_panel=0;gv_buy=0;ui.clear();cut=2;UMSW_Run1();")
 vm.eval("UMSW_DiscardUnbound();gv_cost[0]=99;captionSeen=null;pc=2;cut=0;UMSW_Run1();")
 assert vm.eval('captionSeen==="Cost 17" && ui.has(gv_buy)')
 print("PASS resumed caption uses the price at capture even if the global later changed")
+
+# Project nested cells independently, retaining the local index in the frame.
+matrix=arrays.replace("[16]","[3][16]")
+nested=indexed.replace("[lv_i]","[2][lv_i]")
+worker,_,_=wait_worker("gt_Buy",nested,1,matrix)
+assert worker.count("uwHandoffResume=true;")==2
+assert "gv_buy[2][lv_i]=uwHandoffNew;" in worker
+install(worker)
+for cut in [1,2]*100:
+    vm.eval(f"pc=0;active=0;gv_panel=[[812],[],[]];gv_buy=[[813],[],[]];ui.clear();cut={cut};UMSW_Run1();")
+    vm.eval(f"UMSW_DiscardUnbound();pc={cut};cut=0;UMSW_Run1();")
+    assert vm.eval("ui.size===2 && ui.has(gv_panel[2][3]) && ui.has(gv_buy[2][3]) && gv_panel[0][0]===812 && gv_buy[0][0]===813")
+for bad in ["[3][lv_i]","[lv_i]","[2][16]","[-1][lv_i]","[2][Select()]","[2][lv_i+1]"]:
+    assert "uwHandoffResume" not in wait_worker("gt_Buy",nested.replace("[2][lv_i]",bad),1,matrix)[0],bad
+fixed=body.replace("gv_panel","gv_panel[0]").replace("gv_buy","gv_buy[15]")
+assert wait_worker("gt_Buy",fixed,1,arrays)[0].count("uwHandoffResume=true;")==2
+print("PASS nested UI handoff x100 for both waits, bounded literal cells, local indices and untouched siblings")
+
+for zero in ["0.000", "(0.0)", "((0))"]:
+    assert wait_worker("gt_Buy",body.replace("Wait(0.0","Wait("+zero),1,code)[0].count("uwHandoffResume=true;")==2
+for unknown in ["0.01", "NextTick()", "0.0+time"]:
+    assert "uwHandoffResume" not in wait_worker("gt_Buy",body.replace("Wait(0.0","Wait("+unknown),1,code)[0]
+print("PASS AST zero-delay handoff accepts parenthesized literal zero and rejects computed delays")

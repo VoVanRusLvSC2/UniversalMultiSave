@@ -652,7 +652,17 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null) {
 // Only native constructors with immutable arguments may run again in the
 // gap before LastCreated is assigned. Arbitrary helpers and expressions
 // have no such guarantee, even if they return the same Galaxy type.
-function umsPendingUI(text) {
+function umsPendingUI(text, delay="0") {
+    const clock="void Tick(){Wait("+delay+",c_timeGame);}";
+    const tick=umsAnalysisFile("tick.galaxy",clock);
+    if (tick.parseDiagnostics.length || tick.additionalSyntacticDiagnostics.length ||
+        tick.statements.length!==1 || tick.statements[0].body?.statements.length!==1) return null;
+    const wait=tick.statements[0].body.statements[0].expression;
+    if (wait?.arguments?.length!==2) return null;
+    let duration=wait.arguments[0];
+    while (sdk_utils.getKindName(duration.kind)==="ParenthesizedExpression") duration=duration.expression;
+    if (sdk_utils.getKindName(duration.kind)!=="NumericLiteral" ||
+        !/^0(?:[.]0+)?$/.test(clock.slice(duration.pos,duration.end).trim())) return null;
     const file=umsAnalysisFile("pending.galaxy",text);
     if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return null;
     const tag=n=>n && sdk_utils.getKindName(n.kind);
@@ -671,10 +681,18 @@ function umsPendingUI(text) {
     const args=ctor.arguments;
     const constants=[];
     function handle(n) {
-        if (tag(n)==="Identifier") return [spell(n),""];
-        if (tag(n)!=="ElementAccessExpression" || tag(n.expression)!=="Identifier" ||
-            tag(n.argumentExpression)!=="Identifier") return null;
-        return [spell(n.expression),spell(n.argumentExpression)];
+        const indices=[];
+        while (tag(n)==="ElementAccessExpression") {
+            let idx=n.argumentExpression;
+            while (tag(idx)==="ParenthesizedExpression") idx=idx.expression;
+            if (tag(idx)==="NumericLiteral" && /^(0|[1-9][0-9]*)$/.test(spell(idx))) {
+                indices.unshift([true,spell(idx)]);
+            } else if (tag(idx)==="Identifier") {
+                indices.unshift([false,spell(idx)]);
+            } else return null;
+            n=n.expression;
+        }
+        return tag(n)==="Identifier" ? [spell(n),indices] : null;
     }
     const target=handle(bind.left), parent=child?handle(args[0]):null;
     if (!target || (child && (!parent || target[0]===parent[0]))) return null;

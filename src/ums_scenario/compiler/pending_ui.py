@@ -14,7 +14,7 @@ def _eligible(code):
                                     "Color", "ColorWithAlpha", "libNtve_gf_CreateDialogItemButton",
                                     "libNtve_gf_CreateDialogItemLabel"} for _, _, fn in tree["functions"]):
         return {}, set()
-    globals_ = {n:len(dims) for n, kind, dims, _ in tree["state"]["globals"] if kind == "int"}
+    globals_ = {n:tuple(dims) for n, kind, dims, _ in tree["state"]["globals"] if kind == "int"}
     if any(fn in {"DialogDestroy", "DialogControlDestroy", "DialogControlDestroyAll", "DialogDestroyAll"}
            for _, _, _, fn, _ in tree["calls"]):
         return {}, set()
@@ -39,7 +39,7 @@ def pending_ui(tree, code, declarations, data):
             if not isinstance(pc, int):
                 blocks.append(delay)
                 continue
-            if not i or i+1 == len(nodes) or delay not in ("0", "0.0"):
+            if not i or i+1 == len(nodes) or not isinstance(delay, str):
                 continue
             first, last = nodes[i-1], nodes[i+1]
             if not isinstance(first, str) or not isinstance(last, str) or "Dialog" not in first or "LastCreated" not in last:
@@ -49,7 +49,7 @@ def pending_ui(tree, code, declarations, data):
             if "DialogControlSetPosition" in last and i+2 < len(nodes) and isinstance(nodes[i+2], str):
                 end += 1
                 last += "\n"+nodes[end]
-            result = vm.get("umsPendingUI")(_parser_input("void Pending(){\n"+first+"\n"+last+"\n}"))
+            result = vm.get("umsPendingUI")(_parser_input("void Pending(){\n"+first+"\n"+last+"\n}"), _parser_input(delay))
             if not result:
                 continue
             child, target, refs, ctor, constants, setup, caption = json.loads(result)
@@ -57,10 +57,15 @@ def pending_ui(tree, code, declarations, data):
                 continue
             fields, immutable = _eligible(code)
             names = {name for name, _ in refs}
-            indices = {index for _, index in refs if index}
-            if any(fields.get(name) != int(bool(idx)) for name, idx in refs):
+            if any(name not in fields or len(fields[name]) != len(path) for name, path in refs):
                 continue
+            indices = {value for _, path in refs for literal,value in path if not literal}
             if any(("int", idx) not in data for idx in indices):
+                continue
+            # A resumed constructor must never address a different cell.
+            # Only prove literal bounds against a known decimal dimension.
+            if any(not size.isdecimal() or len(size)>10 or len(value)>10 or int(value)>=int(size)
+                   for name,path in refs for size,(literal,value) in zip(fields[name],path) if literal):
                 continue
             captured = set(constants).intersection(numeric) | indices
             static = set(constants).difference(captured)
