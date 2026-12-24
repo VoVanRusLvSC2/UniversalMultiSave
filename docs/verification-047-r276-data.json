@@ -1,0 +1,206 @@
+{
+  "baseline": "R208 installed inventory",
+  "comparison": "Original and R276 game copy, ordered XML entries with exact UMS light additions. Removal directives count definitions, not lost runtime values.",
+  "errorCount": 0,
+  "installedClasses": 593,
+  "installedStructures": 23,
+  "mapClasses": 182,
+  "mapOnlyClasses": [],
+  "mapOnlyStructures": [],
+  "mapStructures": 0,
+  "maps": {
+    "Boss": {
+      "matched": true,
+      "removed": {
+        "CAbilEffectInstant": 1,
+        "CAbilEffectTarget": 10,
+        "CAbilTransport": 1,
+        "CActorUnit": 2,
+        "CBehaviorBuff": 2,
+        "CEffectApplyBehavior": 10,
+        "CEffectCreatePersistent": 3,
+        "CEffectDamage": 1,
+        "CEffectLaunchMissile": 8,
+        "CEffectSet": 4,
+        "CFootprint": 2,
+        "CSound": 653,
+        "CTerrain": 4,
+        "CUnit": 90,
+        "CUpgrade": 408
+      },
+      "unindexed": 0
+    },
+    "Escape": {
+      "matched": true,
+      "removed": {
+        "CAbilEffectInstant": 6,
+        "CActorDoodad": 14,
+        "CActorModel": 1,
+        "CActorUnit": 405,
+        "CEffectEnumArea": 1,
+        "CGameUI": 63,
+        "CModel": 4,
+        "CSound": 21,
+        "CUnit": 44
+      },
+      "unindexed": 0
+    },
+    "Fallen": {
+      "matched": true,
+      "removed": {
+        "CActorUnit": 138,
+        "CEffectApplyBehavior": 3,
+        "CEffectLaunchMissile": 1,
+        "CEffectRemoveBehavior": 1,
+        "CFootprint": 1,
+        "CSound": 22,
+        "CUnit": 37
+      },
+      "unindexed": 0
+    },
+    "Fortress": {
+      "matched": true,
+      "removed": {
+        "CEffectDamage": 1,
+        "CUnit": 4
+      },
+      "unindexed": 0
+    },
+    "KSP": {
+      "matched": true,
+      "removed": {
+        "CAbilTrain": 2,
+        "CActorDoodad": 1,
+        "CActorUnit": 16,
+        "CEffectCreateUnit": 2,
+        "CFootprint": 14,
+        "CUnit": 51,
+        "CUpgrade": 368
+      },
+      "unindexed": 0
+    },
+    "Mercs": {
+      "matched": true,
+      "removed": {
+        "CAbilEffectTarget": 1,
+        "CActorAction": 9,
+        "CActorBeamSimple": 19,
+        "CActorDoodad": 3,
+        "CActorModel": 2,
+        "CActorText": 2,
+        "CActorUnit": 152,
+        "CBehaviorBuff": 7,
+        "CEffectApplyBehavior": 8,
+        "CEffectLaunchMissile": 31,
+        "CEffectRemoveBehavior": 5,
+        "CEffectSet": 2,
+        "CGameUI": 51,
+        "CMoverMissile": 2,
+        "CSound": 6,
+        "CUnit": 130,
+        "CUpgrade": 22
+      },
+      "unindexed": 0
+    },
+    "Party": {
+      "matched": true,
+      "removed": {
+        "CActorDoodad": 2,
+        "CActorUnit": 388,
+        "CEffectApplyBehavior": 2,
+        "CEffectLaunchMissile": 1,
+        "CFootprint": 6,
+        "CUnit": 208
+      },
+      "unindexed": 0
+    },
+    "Roleplay": {
+      "matched": true,
+      "removed": {
+        "CAbilEffectTarget": 1,
+        "CActorDoodad": 17,
+        "CCamera": 15,
+        "CEffectCreatePersistent": 11,
+        "CEffectLaunchMissile": 16,
+        "CFootprint": 16,
+        "CModel": 10,
+        "CSound": 33,
+        "CUnit": 199
+      },
+      "unindexed": 0
+    },
+    "Station": {
+      "matched": true,
+      "removed": {
+        "CEffectApplyBehavior": 1,
+        "CModel": 1,
+        "CUnit": 22
+      },
+      "unindexed": 0
+    },
+    "Unitazo": {
+      "matched": true,
+      "removed": {
+        "CActorDoodad": 1,
+        "CActorModel": 3,
+        "CActorSound": 4,
+        "CActorUnit": 22,
+        "CBehaviorBuff": 1,
+        "CCamera": 5,
+        "CEffectApplyBehavior": 48,
+        "CEffectDamage": 2,
+        "CEffectLaunchMissile": 3,
+        "CEffectRemoveBehavior": 2,
+        "CGameUI": 43,
+        "CModel": 1,
+        "CSound": 38,
+        "CUnit": 11,
+        "CValidatorCombine": 1
+      },
+      "unindexed": 0
+    },
+    "World": {
+      "matched": true,
+      "removed": {
+        "CAbilBehavior": 1,
+        "CAbilBuild": 1,
+        "CAbilTrain": 2,
+        "CActorMissile": 20,
+        "CActorUnit": 430,
+        "CEffectDamage": 24,
+        "CEffectEnumArea": 1,
+        "CEffectSet": 3,
+        "CEffectTeleport": 2,
+        "CSound": 3,
+        "CUnit": 159,
+        "CUpgrade": 3859
+      },
+      "unindexed": 0
+    },
+    "Zealot": {
+      "matched": true,
+      "removed": {
+        "CAbilEffectInstant": 30,
+        "CAbilInventory": 1,
+        "CAbilTrain": 17,
+        "CAbilTransport": 1,
+        "CActorAction": 2,
+        "CActorBeamSimple": 1,
+        "CActorModel": 2,
+        "CActorRange": 2,
+        "CActorUnit": 101,
+        "CBehaviorBuff": 6,
+        "CEffectApplyBehavior": 4,
+        "CEffectDamage": 3,
+        "CEffectEnumArea": 1,
+        "CEffectSet": 4,
+        "CFootprint": 1,
+        "CGameUI": 49,
+        "CModel": 3,
+        "CUnit": 461
+      },
+      "unindexed": 0
+    }
+  },
+  "total": 9200
+}
