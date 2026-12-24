@@ -1,4 +1,4 @@
-"""Only journal inherited absolute positions of proven movable stock panels."""
+"""Restore current panel placement across seat and handle changes."""
 import quickjs
 from ums_scenario.fields import generate, layout_recipes
 from ums_scenario.templates import galaxy
@@ -18,18 +18,86 @@ for bad in (source.replace("Panel","Image"),source+"void X(){Other(gv_ui);}"):
 code,report=generate(source,(),(),expanded=True)
 assert "StockPosition\tControl\tgv_ui" in report
 assert code.index("UMSX_StockPosition47(gv_ui)") < code.index("UMSX_Control(k,gv_ui,true)")
+
+import re
+from pathlib import Path
+assert code.index("UMSX_EndLayout();") < code.index("UMSX_CheckStock47(k,gv_ui)")
+for args in ["DialogControlSetFullDialog(gv_ui,PlayerGroupAll(),true)",
+             "DialogControlSetPositionRelative(gv_ui,PlayerGroupAll(),1,gv_other,2,3,4)"]:
+    seen=set()
+    assert layout_recipes(re.sub(r"DialogControlSetPosition\(.*\);",args+";",source),seen)
+    assert seen=={"gv_ui"}
+
 vm=quickjs.Context()
 vm.eval("""
-let c_maxPlayers=6,c_playerTypeUser=1,c_playerStatusActive=1,bag={};
+let c_maxPlayers=6,c_playerTypeUser=1,c_playerStatusActive=1,bag={},bank={},layout={};
+const c_triggerControlTypePanel=6, DialogControlGetType=()=>6;
 const PlayerType=p=>1,PlayerStatus=p=>p==5?0:1,UMSX_LayoutKey=(id,p)=>id+"."+p;
 const DataTableValueExists=(_,k)=>k in bag,DataTableSetString=(_,k,v)=>bag[k]=v;
-const DataTableSetInt=DataTableSetString,IntToString=String;
-const DialogControlGetRelativeControl=(id,p)=>p==3?89:0,DialogControlIsFullDialog=(id,p)=>p==4;
-const DialogControlGetAnchor=(id,p)=>p,DialogControlGetOffsetX=(id,p)=>-p,DialogControlGetOffsetY=(id,p)=>0;
+const DataTableSetInt=DataTableSetString,DataTableSetBool=DataTableSetString,IntToString=String;
+const DataTableGetString=(_,k)=>bag[k],DataTableGetInt=DataTableGetString,DataTableGetBool=DataTableGetString;
+const UMS_LoadString=k=>bank[k]??"",UMS_LoadInt=k=>bank[k]??0,UMS_LoadBool=k=>bank[k];
+const UMS_SaveInt=(k,v)=>bank[k]=v,UMS_SaveString=UMS_SaveInt;
+const PlayerGroupSingle=p=>p,UMS_GetMappedPlayer=p=>5-p;
+const StringWord=(s,n)=>s.split(" ")[n-1],StringToInt=Number;
+const DialogControlGetRelativeControl=(id,p)=>layout[p].parent,DialogControlIsFullDialog=(id,p)=>layout[p].full;
+const DialogControlGetRelativeAnchor=(id,p)=>layout[p].rel;
+const DialogControlGetAnchor=(id,p)=>layout[p].a,DialogControlGetOffsetX=(id,p)=>layout[p].x,DialogControlGetOffsetY=(id,p)=>layout[p].y;
+const UMSX_DialogControlSetFullDialog=(id,p,v)=>layout[p].full=v;
+const UMSX_DialogControlSetPositionRelative=(id,p,a,parent,rel,x,y)=>Object.assign(layout[p],{a,parent,rel,x,y});
+const UMSX_DialogControlSetPosition=(id,p,a,x,y)=>UMSX_DialogControlSetPositionRelative(id,p,a,0,0,x,y);
+let uxUnknown=0,uxSkipped=0;
 """)
-vm.eval(galaxy("StockPosition").replace("void ","function ").replace("int id","id").replace("int p","let p").replace("string key","let key"))
-assert vm.eval("""for(let i=0;i<100;i++){
-    bag={"9.1":"original"};UMSX_StockPosition47(9);
-    if(bag["9.1"]!="original"||bag["9.2"]!="2 0 -2 0"||bag["9.2P"]!==0||Object.keys(bag).length!=3)throw Error();
-} true""")
-print("PASS stock panel first placement x100, player separation, relative and full-dialog exclusion")
+runtime=Path("mod/Tracked.galaxy").read_text(encoding="utf-8-sig")
+layout=runtime[runtime.index("void UMSX_Layout("):runtime.index("int uxLayoutCount;")]
+for body in (galaxy("StockPosition"),layout):
+    body=re.sub(r"void (\w+)\(([^)]*)\)",lambda m:"function "+m[1]+"("+re.sub(r"\b(?:int|bool|string) ","",m[2])+")",body)
+    vm.eval(re.sub(r"(?m)^    (?:int|bool|string|playergroup) ","    let ",body))
+vm.eval("""
+for(let i=0;i<100;i++){
+    bag={"9.1":"stale","9.1P":101,"UMS.id.89":"panel"};bank={ALive:true};
+    for(let p=1;p<5;p++) layout[p]={full:p==4,parent:p==3?89:0,rel:7,a:p,x:-i,y:0};
+    UMSX_StockPosition47(9);
+    if("9.5" in bag) throw Error("inactive seat");
+    for(let p=1;p<5;p++){
+        bank["Au"+p+"Type"]=7;
+        UMSX_Layout("Au"+p,9,p,true);
+        layout[p]={full:p!=1,parent:777,x:1000};
+    }
+    bag={"UMS.key.panel":117};
+    for(let p=1;p<5;p++) UMSX_Layout("Au"+p,77,5-p,false);
+    UMSX_CheckStock47("A",77);
+    if(bag["UMS.VerifyError"] || layout[2].parent!==117 || layout[4].parent!==0 ||
+       layout[4].x!==-i || layout[4].y!==0 || !layout[1].full || layout[2].rel!==7)
+        throw Error(bag["UMS.VerifyError"]||"wrong placement");
+    for(let [p,field,expected] of [[4,"x","offset X"],[2,"parent","parent"],[2,"rel","relative anchor"],[1,"full","stretch"]]){
+        const original=layout[p][field];
+        layout[p][field]=field=="full"?false:555;
+        UMSX_CheckStock47("A",77);
+        if(!bag["UMS.VerifyError"]?.endsWith(expected)) throw Error("missed "+expected);
+        delete bag["UMS.VerifyError"];layout[p][field]=original;
+    }
+}
+""")
+print("PASS stock panel x100, stale journal, zero offsets, swapped players, stable parents, stretch and mismatch checks")
+
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"tools"))
+from check_compiled import verify_stock_panels,tokens,pairs
+def audit(script):
+    stream=list(tokens(script))
+    assert verify_stock_panels(stream,pairs(stream),report.splitlines())==1
+audit(code)
+for edit in ("UMSX_EndLayout();","UMSX_CheckStock47(k,gv_ui);","UMSX_Control(k,gv_ui,true);",
+             "UMSX_StockPosition47(gv_ui);"):
+    try: audit(code.replace(edit,""))
+    except ValueError: continue
+    raise AssertionError(edit)
+print("PASS packed panel placement rejects missing sampling, write, drain and readback")
+
+array=source.replace("int gv_ui;", "int[2] gv_ui;").replace("gv_ui=", "gv_ui[1]=").replace("(gv_ui,","(gv_ui[1],")
+code,report=generate(array,(),(),expanded=True)
+audit(code)
+try: audit(code.replace('IntToString(i0);','IntToString(0);'))
+except ValueError: pass
+else: raise AssertionError("packed panel key used a constant index")

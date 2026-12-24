@@ -629,9 +629,10 @@ def generate(
     if user_rows:
         signature=(signature,"user-data47",user_rows)
         checks.extend(user_fields.calls(user_rows,1))
+    stock_checks=[]
     positioned.intersection_update(path for path,kind,_ in rows if kind=="Control")
     if positioned:
-        signature=(signature,"stock-position47",tuple(sorted(positioned)))
+        signature=(signature,"stock-live-layout47",tuple(sorted(positioned)))
         report.extend("StockPosition\tControl\t"+path for path in sorted(positioned))
     schema = hashlib.sha256(repr(signature).encode()).hexdigest()[:16]
     lines = [galaxy("LibraryLayout")] if grids else []
@@ -1102,6 +1103,9 @@ def generate(
                 # Prepare has already replayed the writes. Do not clear the selection again.
                 stmt = f"if ({v}>0) {{ UMSX_Control(k,{v},true); }}" if save else ""
                 if save and path in positioned:
+                    stock_checks.extend(f"    {i}=0; while ({i}<{size}) {{" for i,size in loops)
+                    stock_checks.extend([lines[-1],f"    UMSX_CheckStock47(k,{v});"])
+                    stock_checks.extend(f"    {i}+=1; }}" for i,_ in reversed(loops))
                     stmt = f'if ({v}>0) {{ UMSX_StockPosition47({v}); }} ' + stmt
                 if save and path in children:
                     stmt = (f'if ({v}>0) {{ UMS_SaveInt(k+"Child",2); }} '
@@ -1317,7 +1321,13 @@ def generate(
         *counts
     )
     if expanded:
-        lines.append(galaxy("PrepareUI"))
+        prepare=galaxy("PrepareUI")
+        if stock_checks:
+            dims=max(len(d) for path,_,d in rows if path in positioned)
+            declarations=["    string k;"] + [f"    int i{i};" for i in range(dims)]
+            prepare=prepare.replace("    if (!runActions)", "\n".join(declarations)+"\n    if (!runActions)")
+            prepare=prepare.replace("    UMSX_EndLayout();","    UMSX_EndLayout();\n"+"\n".join(stock_checks))
+        lines.append(prepare)
         lines = [
             x.replace("void UMS_AutoPrepare()", "void UMS_AutoPrepareFields()")
             for x in lines

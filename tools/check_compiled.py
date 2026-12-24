@@ -196,6 +196,53 @@ def verify_click_index(stream, ends):
     return len(tracked)
 
 
+def verify_stock_panels(stream, ends, rows):
+    """Match live sampling and deferred readback to the same checkpoint key."""
+    claimed=[line.split("\t")[2] for line in rows if line.startswith("StockPosition\tControl\t")]
+    if not claimed:
+        return 0
+    keys={f'"{binding_key(field,"Control")}"':field for field in claimed}
+    if len(keys)!=len(claimed):
+        raise ValueError("Duplicate stock panel claim")
+    words=[t.text for t in stream]
+    seen=Counter()
+    for i,fn in enumerate(words):
+        if fn not in ("UMS_AutoSave","UMSX_Prepare") or words[i+1:i+2]!=["("]:
+            continue
+        brace=ends[i+1]+1
+        if words[brace]!="{":
+            continue
+        drained=False
+        field=None
+        for j in range(brace+1,ends[brace]):
+            if words[j]=="UMSX_EndLayout":
+                drained=True
+            if words[j]=="k" and words[j+1]=="=":
+                field=keys.get(words[j+2])
+                if field:
+                    indices=re.findall(r"\[(i\d+)\]",field)
+                    suffix=[]
+                    for idx in indices:
+                        suffix.extend(["+",'"_"',"+","IntToString","(",idx,")"])
+                    suffix.append(";")
+                    if words[j+3:j+3+len(suffix)]!=suffix:
+                        raise ValueError(f"Incorrect stock panel index for {field}")
+            if not field or words[j] not in ("UMSX_StockPosition47","UMSX_Control","UMSX_CheckStock47"):
+                continue
+            args="".join(words[j+2:ends[j+1]])
+            if words[j]=="UMSX_StockPosition47" and fn=="UMS_AutoSave" and args==field:
+                seen[field,"sample"]+=1
+            if words[j]=="UMSX_Control" and args==f"k,{field},true" and seen[field,"sample"]==1:
+                seen[field,"write"]+=1
+            if words[j]=="UMSX_CheckStock47" and fn=="UMSX_Prepare" and drained and args==f"k,{field}":
+                seen[field,"check"]+=1
+    for field in claimed:
+        for phase in ("sample","write","check"):
+            if seen[field,phase]!=1:
+                raise ValueError(f"Expected one stock panel {phase} for {field}")
+    return len(keys)
+
+
 def verify_private_workers(stream, ends, claims):
     """Require the precreated handle, exact owner slot and both callback guards."""
     if not claims:
@@ -800,6 +847,9 @@ def verify_capture_routes(stream, ends, rows):
 def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, private=(), startup=(), region_manifest=None):
     stream = list(tokens(script))
     ends = pairs(stream)
+    stock=verify_stock_panels(stream,ends,startup)
+    if inventory is not None and stock:
+        inventory["stockPanels"]=stock
     verify_private_workers(stream, ends, private)
     verify_startup_bindings(stream,ends,startup)
     verify_range_bindings(stream,ends,startup)

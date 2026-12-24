@@ -1,15 +1,66 @@
-// A hooked panel may be moved for the first time after the checkpoint.
-// Sample absolute placement only. Preserve tracked relative bindings and
-// leave inherited stretch rules alone when there is no portable parent.
+// Only called for live panel handles with an AST-proven stock layout.
+// A setter journal can be older than the current layout. Sample all seats
+// before capture. UMSX_Layout translates parent IDs into stable keys.
 void UMSX_StockPosition47(int id) {
     int p=1;
+    int parent;
+    int relative;
     string key;
+    if (DialogControlGetType(id)!=c_triggerControlTypePanel) { return; }
     while (p<c_maxPlayers) {
         if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive) {
             key=UMSX_LayoutKey(id,p);
-            if (!DataTableValueExists(true,key) && DialogControlGetRelativeControl(id,p)<=0 && !DialogControlIsFullDialog(id,p)) {
-                DataTableSetInt(true,key+"P",0);
-                DataTableSetString(true,key,IntToString(DialogControlGetAnchor(id,p))+" 0 "+IntToString(DialogControlGetOffsetX(id,p))+" "+IntToString(DialogControlGetOffsetY(id,p)));
+            DataTableSetBool(true,key+"F",DialogControlIsFullDialog(id,p));
+            parent=DialogControlGetRelativeControl(id,p);
+            relative=0;
+            if (parent>0) { relative=DialogControlGetRelativeAnchor(id,p); }
+            DataTableSetInt(true,key+"P",parent);
+            DataTableSetString(true,key,IntToString(DialogControlGetAnchor(id,p))+" "+IntToString(relative)+" "+IntToString(DialogControlGetOffsetX(id,p))+" "+IntToString(DialogControlGetOffsetY(id,p)));
+        }
+        p+=1;
+    }
+}
+
+// Read back only after all parent keys have been rebound and deferred
+// placement has drained. A full-dialog control inherits its geometry.
+void UMSX_CheckStock47(string key,int id) {
+    int p=1;
+    int q;
+    int full;
+    int parent;
+    string k;
+    string refKey;
+    string pos;
+    string issue;
+    if (id<=0 || !UMS_LoadBool(key+"Live")) { return; }
+    while (p<c_maxPlayers) {
+        q=UMS_GetMappedPlayer(p);
+        k=key+"u"+IntToString(p);
+        if (q>0 && q<c_maxPlayers && PlayerType(q)==c_playerTypeUser && PlayerStatus(q)==c_playerStatusActive && UMS_LoadInt(k+"Type")==c_triggerControlTypePanel+1) {
+            full=UMS_LoadInt(k+"full");
+            issue="";
+            if (DialogControlGetType(id)!=c_triggerControlTypePanel) { issue="type"; }
+            else if (full>0 && DialogControlIsFullDialog(id,q)!=(full==2)) { issue="stretch"; }
+            else if (full==1) {
+                pos=UMS_LoadString(k+"pos");
+                if (pos!="") {
+                    parent=DialogControlGetRelativeControl(id,q);
+                    refKey=UMS_LoadString(k+"rel");
+                    if (refKey!="") {
+                        if (parent<=0 || !DataTableValueExists(true,"UMS.key."+refKey) || parent!=DataTableGetInt(true,"UMS.key."+refKey)) { issue="parent"; }
+                        else if (DialogControlGetRelativeAnchor(id,q)!=StringToInt(StringWord(pos,2))) { issue="relative anchor"; }
+                    }
+                    else if (parent>0) { issue="unexpected parent"; }
+                    if (issue=="") {
+                        if (DialogControlGetAnchor(id,q)!=StringToInt(StringWord(pos,1))) { issue="anchor"; }
+                        else if (DialogControlGetOffsetX(id,q)!=StringToInt(StringWord(pos,3))) { issue="offset X"; }
+                        else if (DialogControlGetOffsetY(id,q)!=StringToInt(StringWord(pos,4))) { issue="offset Y"; }
+                    }
+                }
+            }
+            if (issue!="") {
+                DataTableSetString(true,"UMS.VerifyError","Stock panel "+key+" P"+IntToString(q)+" mismatch: "+issue);
+                return;
             }
         }
         p+=1;

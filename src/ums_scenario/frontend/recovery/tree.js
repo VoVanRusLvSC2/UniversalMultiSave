@@ -162,7 +162,7 @@ function umsIndex(file,text,full,host) {
                         && !(tag==="BinaryExpression" && ["==","!="].includes(spell(p.operatorToken)))
                         && !(tag==="CallExpression" && stockUse(p,ref))) escaped.add(id);
                 else if (tag==="CallExpression" && p.arguments[0]===ref &&
-                         spell(p.expression)==="DialogControlSetPosition") positioned.add(id);
+                         ["DialogControlSetPosition","DialogControlSetPositionRelative","DialogControlSetFullDialog"].includes(spell(p.expression))) positioned.add(id);
             }
         }
         if (kind === "VariableDeclaration" && owner === -1 && kindOf(n.type)==="IntKeyword"
