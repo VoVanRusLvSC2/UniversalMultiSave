@@ -181,7 +181,8 @@ for wrong in [
 print("PASS packaged presets reject missing links, wrong parents, rebound controls and changed creation order")
 
 from check_preset_layout import exercise
-runtime=(Path(__file__).resolve().parents[1]/"mod/Tracked.galaxy").read_text("utf-8")
+from tracked_source import tracked_source
+runtime=tracked_source()
 preset,=[r for r in report.splitlines() if r.startswith("WindowPreset")]
 assert exercise(packed,preset,runtime)==(2,300)
 print("PASS relative anchor journal x100 across three seats after fresh IDs and retained sessions")

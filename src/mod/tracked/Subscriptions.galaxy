@@ -1,0 +1,206 @@
+// A group selector is evaluated by the author exactly once, at registration.
+// Preserve that value even if the group later changes membership.
+void UMSX_RecordPlayerEvent(trigger handler,int seat) {
+    string name;
+    int index=0;
+    if (handler==null) { return; }
+    name="UMS.playerEvent."+TriggerGetFunction(handler);
+    if (DataTableValueExists(true,name+"Owner") && DataTableGetTrigger(true,name+"Owner")==handler) {
+        index=DataTableGetInt(true,name+"Count");
+    }
+    else { DataTableSetTrigger(true,name+"Owner",handler); }
+    DataTableSetInt(true,name+"."+IntToString(index),seat);
+    DataTableSetInt(true,name+"Count",index+1);
+}
+void UMSX_TriggerAddEventPlayerPropChange(trigger handler,int seat,int prop) {
+    TriggerAddEventPlayerPropChange(handler,seat,prop);
+    UMSX_RecordPlayerEvent(handler,seat);
+}
+void UMSX_TriggerAddEventDialogControl(trigger handler,int seat,int control,int eventType) {
+    TriggerAddEventDialogControl(handler,seat,control,eventType);
+    if (control==c_invalidDialogControlId) { UMSX_RecordPlayerEvent(handler,seat); }
+}
+// The startup proof excludes reassignment, additional subscriptions and
+// duplicate callback owners. Check the real owner again before touching the world.
+bool UMSX_PlayerEventSnapshot(string key,trigger handler,string callback,int count,bool save) {
+    int i=0;
+    int seat;
+    int saved;
+    string name="UMS.playerEvent."+callback;
+    string field;
+    string value;
+    if (handler==null || TriggerGetFunction(handler)!=callback || count<=0) { return false; }
+    if (!DataTableValueExists(true,name+"Owner") || DataTableGetTrigger(true,name+"Owner")!=handler) { return false; }
+    if (!DataTableValueExists(true,name+"Count") || DataTableGetInt(true,name+"Count")!=count) { return false; }
+    while (i<count) {
+        field=name+"."+IntToString(i);
+        if (!DataTableValueExists(true,field)) { return false; }
+        seat=DataTableGetInt(true,field);
+        field=key+"Listen"+IntToString(i);
+        if (save) { UMS_SaveString(field,IntToString(seat)); }
+        else {
+            value=UMS_LoadString(field);
+            if (value=="") { return false; }
+            saved=StringToInt(value);
+            if (IntToString(saved)!=value) { return false; }
+            if (saved>0 && saved<c_maxPlayers) {
+                if (libA55E0401_gv_ums_route[saved]<=0 || libA55E0401_gv_ums_route[saved]!=seat) { return false; }
+            }
+            else if (saved!=seat) { return false; }
+        }
+        i+=1;
+    }
+    return true;
+}
+// A private anonymous shape is sampled only for a proven single listener.
+// Retain at most one handle per callback. Never query geometry of arbitrary
+// author regions while routing unclassified subscriptions.
+void UMSX_TriggerAddEventUnitRegion(trigger handler,unitref filterUnit,region area,bool entering) {
+    string name;
+    TriggerAddEventUnitRegion(handler,filterUnit,area,entering);
+    if (handler==null || filterUnit!=null || area==null) { return; }
+    name="UMS.eventRegion."+TriggerGetFunction(handler);
+    if (DataTableValueExists(true,name+"Owner") && DataTableGetTrigger(true,name+"Owner")==handler) {
+        DataTableSetBool(true,name+"Many",true);
+        return;
+    }
+    DataTableSetTrigger(true,name+"Owner",handler);
+    DataTableSetBool(true,name+"Many",false);
+    DataTableSetRegion(true,name+"Shape",area);
+    DataTableSetBool(true,name+"Enter",entering);
+}
+bool UMSX_EventRegionSnapshot(string key,trigger handler,string callback,bool save) {
+    string name="UMS.eventRegion."+callback;
+    string value;
+    region area;
+    point low;
+    point high;
+    if (handler==null || TriggerGetFunction(handler)!=callback) { return false; }
+    if (!DataTableValueExists(true,name+"Owner") || DataTableGetTrigger(true,name+"Owner")!=handler) { return false; }
+    if (!DataTableValueExists(true,name+"Many") || DataTableGetBool(true,name+"Many")) { return false; }
+    if (!DataTableValueExists(true,name+"Shape") || !DataTableValueExists(true,name+"Enter")) { return false; }
+    area=DataTableGetRegion(true,name+"Shape");
+    if (area==null) { return false; }
+    low=RegionGetBoundsMin(area);
+    high=RegionGetBoundsMax(area);
+    if (low==null || high==null) { return false; }
+    value=FixedToString(PointGetX(low),6)+" "+FixedToString(PointGetY(low),6)+" "+FixedToString(PointGetX(high),6)+" "+FixedToString(PointGetY(high),6);
+    if (DataTableGetBool(true,name+"Enter")) { value=value+" in"; }
+    else { value=value+" out"; }
+    if (save) { UMS_SaveString(key+"EventArea",value); return true; }
+    return UMS_LoadString(key+"EventArea")==value;
+}
+// Range subscriptions retain coordinates sampled at registration. Never
+// reconstruct them from a unit that may have moved or died since then.
+void UMSX_TriggerAddEventUnitRangePoint(trigger handler,unitref filterUnit,point center,fixed radius,bool entering) {
+    string name;
+    string value;
+    int index=0;
+    TriggerAddEventUnitRangePoint(handler,filterUnit,center,radius,entering);
+    if (handler==null || center==null || filterUnit!=null) { return; }
+    name="UMS.range."+TriggerGetFunction(handler);
+    value=FixedToString(PointGetX(center),6)+" "+FixedToString(PointGetY(center),6)+" "+FixedToString(radius,6);
+    if (entering) { value=value+" in"; }
+    else { value=value+" out"; }
+    if (DataTableValueExists(true,name+"Owner") && DataTableGetTrigger(true,name+"Owner")==handler) {
+        index=DataTableGetInt(true,name+"Count");
+    }
+    else { DataTableSetTrigger(true,name+"Owner",handler); }
+    DataTableSetString(true,name+"."+IntToString(index),value);
+    DataTableSetInt(true,name+"Count",index+1);
+}
+// The caller has already established that this callback has a single owner.
+bool UMSX_RangeSnapshot(string key,string callback,int count,bool save) {
+    int i=0;
+    string name="UMS.range."+callback;
+    string value;
+    string field;
+    if (!DataTableValueExists(true,name+"Count") || DataTableGetInt(true,name+"Count")!=count) { return false; }
+    while (i<count) {
+        field=name+"."+IntToString(i);
+        if (!DataTableValueExists(true,field)) { return false; }
+        value=DataTableGetString(true,field);
+        field=key+"Range"+IntToString(i);
+        if (save) { UMS_SaveString(field,value); }
+        else if (UMS_LoadString(field)!=value) { return false; }
+        i+=1;
+    }
+    return true;
+}
+// Bind live IDs only for this process. Clear stale aliases on destruction.
+void UMSX_Key(string key,int oldId,int newId) {
+    string previous;
+    string head="UMS.id."+IntToString(newId);
+    string forward="UMS.key."+key;
+    string link="UMS.alias."+key;
+    string cursor;
+    // The reverse entry is the head of all live aliases for this handle.
+    // The registry can still contain an old integer after a constructor
+    // retired its entire generation. Use the actual forward entry.
+    if (DataTableValueExists(true,forward)) {
+        oldId=DataTableGetInt(true,forward);
+        previous="UMS.id."+IntToString(oldId);
+        if (oldId==newId) { return; }
+        while (DataTableValueExists(true,previous)) {
+            cursor=DataTableGetString(true,previous);
+            if (cursor==key) {
+                if (DataTableValueExists(true,link)) {
+                    DataTableSetString(true,previous,DataTableGetString(true,link));
+                }
+                else { DataTableValueRemove(true,previous); }
+                break;
+            }
+            previous="UMS.alias."+cursor;
+        }
+    }
+    DataTableValueRemove(true,link);
+    if (newId>0) {
+        if (DataTableValueExists(true,head)) {
+            DataTableSetString(true,link,DataTableGetString(true,head));
+        }
+        DataTableSetString(true,head,key);
+        DataTableSetInt(true,forward,newId);
+    }
+    else { DataTableValueRemove(true,forward); }
+}
+// Replay only explicit placement. Templates keep their own inherited anchors.
+void UMSX_Layout(string k,int id,int p,bool save) {
+    string m=UMSX_LayoutKey(id,p);
+    string v;
+    string reference;
+    int parent;
+    playergroup pg=PlayerGroupSingle(p);
+    if (save) {
+        if (DataTableValueExists(true,m+"F")) {
+            if (DataTableGetBool(true,m+"F")) { UMS_SaveInt(k+"full",2); }
+            else { UMS_SaveInt(k+"full",1); }
+        }
+        if (!DataTableValueExists(true,m)) { uxUnknown+=1; return; }
+        parent=DataTableGetInt(true,m+"P");
+        if (parent>0) {
+            reference="UMS.id."+IntToString(parent);
+            if (!DataTableValueExists(true,reference)) { uxUnknown+=1; return; }
+            UMS_SaveString(k+"rel",DataTableGetString(true,reference));
+        }
+        UMS_SaveString(k+"pos",DataTableGetString(true,m));
+        return;
+    }
+    if (UMS_LoadInt(k+"full")>0) { UMSX_DialogControlSetFullDialog(id,pg,UMS_LoadInt(k+"full")==2); }
+    else if (DataTableValueExists(true,m+"F") && UMSX_StandardControl(id)) {
+        // A later stretch must not override the saved size and anchors.
+        if (DataTableGetBool(true,m+"F")) { DialogControlSetFullDialog(id,pg,false); }
+        DataTableValueRemove(true,m+"F");
+    }
+    if (UMS_LoadInt(k+"full")==2) { return; }
+    v=UMS_LoadString(k+"pos");
+    if (v=="") { return; }
+    reference=UMS_LoadString(k+"rel");
+    if (reference=="") {
+        UMSX_DialogControlSetPosition(id,pg,StringToInt(StringWord(v,1)),StringToInt(StringWord(v,3)),StringToInt(StringWord(v,4)));
+        return;
+    }
+    if (!DataTableValueExists(true,"UMS.key."+reference)) { uxSkipped+=1; return; }
+    parent=DataTableGetInt(true,"UMS.key."+reference);
+    if (parent<=0 || parent==id) { uxSkipped+=1; return; }
+    UMSX_DialogControlSetPositionRelative(id,pg,StringToInt(StringWord(v,1)),parent,StringToInt(StringWord(v,2)),StringToInt(StringWord(v,3)),StringToInt(StringWord(v,4)));
+}

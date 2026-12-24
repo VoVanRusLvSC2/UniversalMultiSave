@@ -95,7 +95,8 @@ with TemporaryDirectory() as work:
         raise AssertionError("unobserved registration in include")
 print("PASS player event inspection resolves the emitted map include and rejects native calls left inside it")
 
-tracked=(Path(__file__).resolve().parents[1]/"mod/Tracked.galaxy").read_text("utf8")
+from tracked_source import tracked_source
+tracked=tracked_source()
 body=tracked[tracked.index("void UMSX_RecordPlayerEvent"):tracked.index("// A private anonymous shape")]
 body=re.sub(r"(?m)^(?:void|bool) (UMSX_\w+)\(([^)]*)\)",lambda m:
     "function "+m[1]+"("+",".join(p.split()[-1] for p in m[2].split(","))+")",body)

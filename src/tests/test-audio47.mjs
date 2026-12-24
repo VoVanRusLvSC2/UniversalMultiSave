@@ -1,9 +1,10 @@
+import {trackedSource} from "./tracked-source.mjs";
 // Exercise actual Galaxy with separate source/destination sound handles.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
 
-const src=fs.readFileSync("mod/Tracked.galaxy","utf8");
+const src=trackedSource;
 let last;
 const bank=new Map();
 const a={

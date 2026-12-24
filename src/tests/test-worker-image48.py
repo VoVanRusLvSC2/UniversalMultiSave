@@ -7,7 +7,8 @@ from ums_scenario.frontend.recovery_ast import verify_worker
 from ums_scenario.analysis.ui_factory import worker_transfer
 
 vm=quickjs.Context()
-source=Path("mod/Tracked.galaxy").read_text("utf-8-sig")
+from tracked_source import tracked_source
+source=tracked_source()
 key_body=re.search(r"^void UMSX_Key\(.*?^}",source,re.S|re.M)[0]
 for code in (key_body,galaxy("ForgetControl")):
     verify_worker(code)

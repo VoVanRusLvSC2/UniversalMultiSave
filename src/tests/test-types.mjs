@@ -1,3 +1,4 @@
+import {trackedSource} from "./tracked-source.mjs";
 // Exercise the Galaxy codecs with deterministic substitutes for native SC2 objects.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -88,7 +89,7 @@ for(const prop of ['Position','Color','Unit','PlayerGroup','Tooltip','Depth','Sc
  api[(prop==='Visible'?'PingIs':'PingGet')+prop]=()=>ping[prop];
  api['PingSet'+prop]=(_,v)=>ping[prop]=v;
 }
-const tracked=fs.readFileSync('mod/Tracked.galaxy','utf8');
+const tracked=trackedSource;
 for(const [,name,args,body] of tracked.matchAll(/^\w+ (UMSX_(?:TimerWindow\w+|WindowBorder))\(([^)]*)\) (\{[^]*?^\})/gm)){
  vm.runInNewContext('function '+name+'('+args.replace(/\w+ (\w+)/g,'$1')+') '+body.replace(/^    (?:int|string) /gm,'    let '),api);
 }

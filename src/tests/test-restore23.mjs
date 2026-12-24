@@ -1,3 +1,4 @@
+import {trackedSource} from "./tracked-source.mjs";
 import {validateRows} from './bank-fixture.mjs';
 // Execute the library functions with deterministic stand-ins for SC2 natives.
 import fs from 'node:fs';
@@ -226,7 +227,7 @@ Object.assign(api,{
  DialogControlRemoveItem:(id,pg,index)=>pg.forEach(p=>list(id,p).splice(index-1,1)),
  DialogControlGetItemCount:(id,p)=>list(id,p).length
 });
-const observedProps=[...new Set(fs.readFileSync('mod/Tracked.galaxy','utf8').match(/c_triggerControlProperty\w+/g))];
+const observedProps=[...new Set(trackedSource.match(/c_triggerControlProperty\w+/g))];
 observedProps.forEach((name,i)=>api[name]=1000+i);
 load('Tracked',...['Bool','Color','String','Text','Int','Fixed'].map(type=>'UMSX_Observe'+type));
 const mirror={};

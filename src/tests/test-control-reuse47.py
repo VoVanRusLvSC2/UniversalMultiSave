@@ -7,7 +7,8 @@ from ums_scenario.templates import galaxy
 
 forget=galaxy("ForgetControl")
 verify_worker(forget)
-tracked=Path("mod/Tracked.galaxy").read_text("utf-8-sig")
+from tracked_source import tracked_source
+tracked=tracked_source()
 flags=re.search(r"^int UMSX_UIFlags\([^}]+.*?^}",tracked,re.M|re.S)[0]
 vm=quickjs.Context()
 vm.eval("""

@@ -1,0 +1,450 @@
+// Expanded adapters bind internal callbacks separately from map-authored events.
+// This lets rollback capture and restore state without firing user rewards.
+// Preserve native counters for unregistered triggers. A registered trigger may
+// already have run after the checkpoint, including in an earlier mission.
+int UMSX_TriggerGetExecCount(trigger target) {
+    int i=0;
+    int actual=TriggerGetExecCount(target);
+    while (i<libA55E0401_gv_ums_trackCount) {
+        if (libA55E0401_gv_ums_tracked[i]==target) { return actual+libA55E0401_gv_ums_baseRun[i]; }
+        i+=1;
+    }
+    return actual;
+}
+
+int UMSX_TriggerGetEvalCount(trigger target) {
+    int i=0;
+    int actual=TriggerGetEvalCount(target);
+    while (i<libA55E0401_gv_ums_trackCount) {
+        if (libA55E0401_gv_ums_tracked[i]==target) { return actual+libA55E0401_gv_ums_baseEval[i]; }
+        i+=1;
+    }
+    return actual;
+}
+
+// Pair the literal callback with the registry entry, never a bank-supplied name.
+void UMSX_OwnTrigger(string key,trigger target,string factory) {
+    int i=0;
+    while (i<libA55E0401_gv_ums_trackCount) {
+        if (libA55E0401_gv_ums_trackKeys[i]==key && libA55E0401_gv_ums_tracked[i]==target) {
+            libA55E0401_gv_ums_factory[i]=factory;
+            return;
+        }
+        i+=1;
+    }
+}
+// The native handle can still report its old callback during the destruction tick.
+void UMSX_TriggerDestroy(trigger target) {
+    int i=0;
+    while (i<libA55E0401_gv_ums_trackCount) {
+        if (libA55E0401_gv_ums_tracked[i]==target && libA55E0401_gv_ums_factory[i]!="" && libA55E0401_gv_ums_factory[i]!=null) {
+            libA55E0401_gv_ums_retired[i]=true;
+            libA55E0401_gv_ums_baseRun[i]=0;
+            libA55E0401_gv_ums_baseEval[i]=0;
+        }
+        i+=1;
+    }
+    TriggerDestroy(target);
+}
+
+trigger uxStopListener;
+trigger uxStopped;
+trigger UMSX_StoppedTrigger() { return uxStopped; }
+// This notification runs synchronously, including when a trigger stops itself.
+void UMSX_TriggerStop(trigger target) {
+    if (target==null) { return; }
+    if (uxStopListener!=null && TriggerActiveCount(target)>0) {
+        uxStopped=target;
+        TriggerExecute(uxStopListener,false,true);
+        uxStopped=null;
+    }
+    TriggerStop(target);
+}
+void UMSX_Bind(int phase, trigger callback) {
+    if (phase==25) { uxStopListener=callback; return; }
+    if (phase>=16 && phase<=24) { libA55E0401_gf_GuiHook(callback,phase); }
+}
+
+// Managed map fields share the registry's text-safe objective and emergency storage.
+int UMSX_Objective(int id,string key,bool save) {
+    return libA55E0401_gf_GuiGoalIO(id,"AutoGoal"+key,save,true);
+}
+
+bool uxHeld;
+int uxSkipped;
+int uxReplayed;
+int uxN;
+string[1024] uxKey;
+string[1024] uxValue;
+
+// Interpolate only a tracked linear fade. The first unobserved starting value is estimated.
+fixed UMSX_FadeValue(string k) {
+    fixed duration=DataTableGetFixed(true,k+"D");
+    fixed left=DataTableGetFixed(true,k+"E")-GameGetMissionTime();
+    fixed target=DataTableGetFixed(true,k);
+    if (duration<=0.0 || left<=0.0) { return target; }
+    return target+(DataTableGetFixed(true,k+"S")-target)*(left/duration);
+}
+// Skip per-player lookups on controls that have no active fade.
+void UMSX_MarkFade(int control,fixed left) {
+    string k="UMS.fadeEnd."+IntToString(control);
+    fixed untilTime=GameGetMissionTime()+left;
+    if (left>0.0 && (!DataTableValueExists(true,k) || untilTime>DataTableGetFixed(true,k))) {
+        DataTableSetFixed(true,k,untilTime);
+    }
+}
+// A new fade replaces the previous curve at its current position.
+void UMSX_Fade(int control,playergroup audience,fixed delay,fixed value) {
+    int p=1;
+    string k;
+    fixed start;
+    if (control<=0) { uxSkipped+=1; return; }
+    UMSX_MarkFade(control,delay);
+    while (p<c_maxPlayers) {
+        if (PlayerGroupHasPlayer(audience,p)) {
+            k="UMS.fade."+IntToString(control)+"."+IntToString(p);
+            start=0.0;
+            if (DataTableValueExists(true,k)) { start=UMSX_FadeValue(k); }
+            DataTableSetFixed(true,k+"S",start);
+            DataTableSetFixed(true,k+"D",delay);
+            DataTableSetFixed(true,k+"E",GameGetMissionTime()+delay);
+            DataTableSetFixed(true,k,value);
+        }
+        p+=1;
+    }
+    DialogControlFadeTransparency(control,audience,delay,value);
+}
+// Keep the cursor fixed while the mod owns the mission clock.
+void UMSX_HoldControl(int control,bool pause) {
+    int p=1;
+    string k;
+    fixed left;
+    if (control<=0) { return; }
+    k="UMS.fadeEnd."+IntToString(control);
+    if (!DataTableValueExists(true,k) || DataTableGetFixed(true,k)<=GameGetMissionTime()) { return; }
+    while (p<c_maxPlayers) {
+        k="UMS.fade."+IntToString(control)+"."+IntToString(p);
+        if (DataTableValueExists(true,k)) {
+            left=DataTableGetFixed(true,k+"E")-GameGetMissionTime();
+            if (left>0.0) {
+                if (pause) { DialogControlFadeTransparency(control,PlayerGroupSingle(p),0.0,UMSX_FadeValue(k)); }
+                else { DialogControlFadeTransparency(control,PlayerGroupSingle(p),left,DataTableGetFixed(true,k)); }
+            }
+        }
+        p+=1;
+    }
+}
+// Save the current value separately so a reused control cannot inherit a future curve.
+void UMSX_FadeIO(string key,string k,int control,playergroup pg,bool save) {
+    fixed left;
+    fixed current;
+    if (save) {
+        if (!DataTableValueExists(true,k)) { return; }
+        UMS_SaveBool(key+"F",true);
+        UMS_SaveReal(key+"F",DataTableGetFixed(true,k));
+        left=DataTableGetFixed(true,k+"E")-GameGetMissionTime();
+        if (left>0.0) {
+            UMS_SaveReal(key+"left",left);
+            UMS_SaveReal(key+"now",UMSX_FadeValue(k));
+        }
+    }
+    else if (UMS_LoadBool(key+"F")) {
+        left=UMS_LoadReal(key+"left");
+        current=UMS_LoadReal(key+"F");
+        if (left>0.0) { current=UMS_LoadReal(key+"now"); uxReplayed+=1; }
+        DataTableSetFixed(true,k+"S",current);
+        DataTableSetFixed(true,k+"D",left);
+        DataTableSetFixed(true,k+"E",GameGetMissionTime()+left);
+        DataTableSetFixed(true,k,UMS_LoadReal(key+"F"));
+        DialogControlFadeTransparency(control,pg,0.0,current);
+        UMSX_MarkFade(control,left);
+        if (left>0.0 && !uxHeld) { DialogControlFadeTransparency(control,pg,left,UMS_LoadReal(key+"F")); }
+    }
+    else if (DataTableValueExists(true,k)) {
+        DialogControlFadeTransparency(control,pg,0.0,0.0);
+        DataTableValueRemove(true,k);
+        uxSkipped+=1;
+    }
+}
+// Keep only the latest operation per object and property. Moving the entry
+// to the end preserves precedence for overlapping map and region operations.
+void UMSX_Observe(string key,string token) {
+    int i=0;
+    if (UMS_IsLoading()) { return; }
+    while (i<uxN && uxKey[i]!=key) { i+=1; }
+    if (i==uxN) {
+        if (uxN>=1024) { uxSkipped+=1; return; }
+        uxN+=1;
+    }
+    while (i+1<uxN) {
+        uxKey[i]=uxKey[i+1];
+        uxValue[i]=uxValue[i+1];
+        i+=1;
+    }
+    uxKey[i]=key;
+    uxValue[i]=token;
+}
+
+// Keep the first map value and last successful result, never a list of modifiers.
+int uxFields;
+// Keep the journal outside the map's own table snapshot. Entry length
+// distinguishes e.g. ("AB","C") from ("A","BC") and embedded punctuation.
+string UMSX_FieldKey(int cat,string entry,string path,int owner) {
+    return "UMS.XC.key."+IntToString(owner)+"."+IntToString(cat)+"."+IntToString(StringLength(entry))+"."+entry+path;
+}
+
+// -1 denotes a field reference, -2 a link with its catalog stored in path.
+string UMSX_Field(int cat,string entry,string path,int owner) {
+    if (cat==-2) { return CatalogLinkReplacement(owner,StringToInt(path),entry); }
+    if (cat<0) { return CatalogReferenceGet(entry,owner); }
+    return CatalogFieldValueGet(cat,entry,path,owner);
+}
+// A row is enrolled by a successful mutation or a validated checkpoint probe.
+void UMSX_Changed(int cat,string entry,string path,int owner,string before) {
+    string indexKey=UMSX_FieldKey(cat,entry,path,owner);
+    string slot="UMS.XC.row."+IntToString(uxFields)+".";
+    if (DataTableValueExists(true,indexKey)) { return; }
+    DataTableSetInt(true,slot+"C",cat);
+    DataTableSetInt(true,slot+"P",owner);
+    DataTableSetString(true,slot+"E",entry);
+    DataTableSetString(true,slot+"F",path);
+    DataTableSetString(true,slot+"B",before);
+    DataTableSetInt(true,indexKey,uxFields+1);
+    uxFields+=1;
+}
+// A void native supplies no success flag. Record only observable changes.
+void UMSX_CatalogLinkReplace(int owner,int cat,string entry,string replacement) {
+    string before=CatalogLinkReplacement(owner,cat,entry);
+    CatalogLinkReplace(owner,cat,entry,replacement);
+    if (CatalogLinkReplacement(owner,cat,entry)!=before) {
+        UMSX_Changed(-2,entry,IntToString(cat),owner,before);
+    }
+}
+// Preserve the native return value, including failed writes.
+bool UMSX_CatalogReferenceSet(string entry,int owner,string value) {
+    string before=UMSX_Field(-1,entry,"",owner);
+    bool success=CatalogReferenceSet(entry,owner,value);
+    if (success) { UMSX_Changed(-1,entry,"",owner,before); }
+    return success;
+}
+// Preserve the native return value, including failed writes.
+bool UMSX_CatalogReferenceModify(string entry,int owner,string value,int operation) {
+    string before=UMSX_Field(-1,entry,"",owner);
+    bool success=CatalogReferenceModify(entry,owner,value,operation);
+    if (success) { UMSX_Changed(-1,entry,"",owner,before); }
+    return success;
+}
+// Preserve the native return value, including failed writes.
+bool UMSX_CatalogFieldValueSet(int cat,string entry,string path,int owner,string value) {
+    string before=UMSX_Field(cat,entry,path,owner);
+    bool success=CatalogFieldValueSet(cat,entry,path,owner,value);
+    if (success) { UMSX_Changed(cat,entry,path,owner,before); }
+    return success;
+}
+// Preserve the native return value, including failed writes.
+bool UMSX_CatalogFieldValueModify(int cat,string entry,string path,int owner,string value,int operation) {
+    string before=UMSX_Field(cat,entry,path,owner);
+    bool success=CatalogFieldValueModify(cat,entry,path,owner,value,operation);
+    if (success) { UMSX_Changed(cat,entry,path,owner,before); }
+    return success;
+}
+
+// Delegate conversion, precision and default-based operations to NativeLib.
+// The journal records the original value only on the first successful write.
+bool UMSX_libNtve_gf_CatalogFieldValueSetAsReal(int cat,string entry,string path,int owner,fixed value) {
+    string before=UMSX_Field(cat,entry,path,owner);
+    bool success=libNtve_gf_CatalogFieldValueSetAsReal(cat,entry,path,owner,value);
+    if (success) { UMSX_Changed(cat,entry,path,owner,before); }
+    return success;
+}
+bool UMSX_libNtve_gf_CatalogFieldValueModifyBasedOnDefaultValue(int cat,string entry,string path,int owner,fixed value,int operation) {
+    string before=UMSX_Field(cat,entry,path,owner);
+    bool success=libNtve_gf_CatalogFieldValueModifyBasedOnDefaultValue(cat,entry,path,owner,value,operation);
+    if (success) { UMSX_Changed(cat,entry,path,owner,before); }
+    return success;
+}
+bool UMSX_libNtve_gf_CatalogReferenceSetAsReal(string entry,int owner,fixed value) {
+    string before=UMSX_Field(-1,entry,"",owner);
+    bool success=libNtve_gf_CatalogReferenceSetAsReal(entry,owner,value);
+    if (success) { UMSX_Changed(-1,entry,"",owner,before); }
+    return success;
+}
+bool UMSX_libNtve_gf_CatalogReferenceModifyBasedOnDefaultValue(string entry,int owner,fixed value,int operation) {
+    string before=UMSX_Field(-1,entry,"",owner);
+    bool success=libNtve_gf_CatalogReferenceModifyBasedOnDefaultValue(entry,owner,value,operation);
+    if (success) { UMSX_Changed(-1,entry,"",owner,before); }
+    return success;
+}
+
+// A script may first write an upgrade target after the checkpoint.
+// Capture simple numeric properties before their first mutation. No evaluation
+// of event expressions, dynamic selectors, or missing/structured field paths.
+void UMSX_PrimeCatalog(int cat,string entry,string path,int first,int last) {
+    string scope;
+    int kind;
+    int p=first;
+    string value;
+    if (!CatalogEntryIsValid(cat,entry)) { return; }
+    scope=CatalogEntryScope(cat,entry);
+    if (scope=="" || !CatalogFieldExists(scope,path) || CatalogFieldIsArray(scope,path)) { return; }
+    kind=CatalogFieldTypeCategory(scope,path);
+    if (kind!=c_catalogFieldTypeFixed && kind!=c_catalogFieldTypeFloat && kind!=c_catalogFieldTypeIntSigned && kind!=c_catalogFieldTypeIntUnsigned) { return; }
+    while (p<=last && p<c_maxPlayers) {
+        if (!DataTableValueExists(true,UMSX_FieldKey(cat,entry,path,p))) {
+            value=CatalogFieldValueGet(cat,entry,path,p);
+            if (value!="") { UMSX_Changed(cat,entry,path,p,value); }
+        }
+        p+=1;
+    }
+}
+// Read back the live value at checkpoint time, including a return to zero.
+void UMSX_SaveFields() {
+    int i=0;
+    string k;
+    string slot;
+    int cat;
+    int owner;
+    string entry;
+    string path;
+    UMS_SaveInt("XC",uxFields);
+    while (i<uxFields) {
+        k="XC"+IntToString(i);
+        slot="UMS.XC.row."+IntToString(i)+".";
+        cat=DataTableGetInt(true,slot+"C");
+        owner=DataTableGetInt(true,slot+"P");
+        entry=DataTableGetString(true,slot+"E");
+        path=DataTableGetString(true,slot+"F");
+        if (entry=="" || !DataTableValueExists(true,slot+"B") || DataTableGetInt(true,UMSX_FieldKey(cat,entry,path,owner))!=i+1) {
+            DataTableSetString(true,"UMS.Block","Missing catalog journal row "+k);
+            return;
+        }
+        UMS_SaveInt(k+"C",cat);
+        UMS_SaveInt(k+"P",owner);
+        UMS_SaveString(k+"E",entry);
+        UMS_SaveString(k+"F",path);
+        UMS_SaveString(k+"V",UMSX_Field(cat,entry,path,owner));
+        i+=1;
+    }
+}
+// Remove live script overrides while their technology levels are still active.
+bool UMSX_RewindFields() {
+    int i=uxFields-1;
+    int owner;
+    int cat;
+    string k;
+    string entry;
+    string path;
+    string value;
+    while (i>=0) {
+        k="UMS.XC.row."+IntToString(i)+".";
+        cat=DataTableGetInt(true,k+"C");
+        owner=DataTableGetInt(true,k+"P");
+        entry=DataTableGetString(true,k+"E");
+        path=DataTableGetString(true,k+"F");
+        value=DataTableGetString(true,k+"B");
+        if (cat==-2) { CatalogLinkReplace(owner,StringToInt(path),entry,value); }
+        else if (cat<0) { CatalogReferenceSet(entry,owner,value); }
+        else if (UMSX_Field(cat,entry,path,owner)!=value) { CatalogFieldValueSet(cat,entry,path,owner,value); }
+        if (UMSX_Field(cat,entry,path,owner)!=value) {
+            DataTableSetString(true,"UMS.VerifyError","Catalog baseline mismatch P"+IntToString(owner)+" "+entry+" "+path);
+            return false;
+        }
+        DataTableValueRemove(true,UMSX_FieldKey(cat,entry,path,owner));
+        DataTableValueRemove(true,k+"C");
+        DataTableValueRemove(true,k+"P");
+        DataTableValueRemove(true,k+"E");
+        DataTableValueRemove(true,k+"F");
+        DataTableValueRemove(true,k+"B");
+        uxFields=i;
+        i-=1;
+    }
+    return true;
+}
+// Install absolute checkpoint values after technology and before constructors.
+void UMSX_LoadFields() {
+    int i=0;
+    int n=UMS_LoadInt("XC");
+    int owner;
+    int cat;
+    int passed=0;
+    string k;
+    string entry;
+    string path;
+    string value;
+    if (uxFields>0 && !UMSX_RewindFields()) { return; }
+    while (i<n) {
+        k="XC"+IntToString(i);
+        cat=UMS_LoadInt(k+"C");
+        owner=UMS_LoadInt(k+"P");
+        if (owner>0 && owner<c_maxPlayers) { owner=UMS_GetMappedPlayer(owner); }
+        entry=UMS_LoadString(k+"E");
+        path=UMS_LoadString(k+"F");
+        value=UMS_LoadString(k+"V");
+        if (cat>=0 && UMSX_Field(cat,entry,path,owner)==value) { UMSX_Changed(cat,entry,path,owner,value); }
+        else if (cat==-2) { UMSX_CatalogLinkReplace(owner,StringToInt(path),entry,value); }
+        else if (cat<0) { UMSX_CatalogReferenceSet(entry,owner,value); }
+        else { UMSX_CatalogFieldValueSet(cat,entry,path,owner,value); }
+        i+=1;
+    }
+    // Read the complete result only after all setters have run. Different
+    // references can resolve to the same field or affect another entry.
+    i=0;
+    while (i<n) {
+        k="XC"+IntToString(i);
+        cat=UMS_LoadInt(k+"C");
+        owner=UMS_LoadInt(k+"P");
+        if (owner>0 && owner<c_maxPlayers) { owner=UMS_GetMappedPlayer(owner); }
+        entry=UMS_LoadString(k+"E");
+        path=UMS_LoadString(k+"F");
+        value=UMS_LoadString(k+"V");
+        if (UMSX_Field(cat,entry,path,owner)==value) { passed+=1; }
+        else {
+            DataTableSetString(true,"UMS.VerifyError","Catalog mismatch P"+IntToString(owner)+" "+entry+" "+path+" expected "+value+" got "+UMSX_Field(cat,entry,path,owner));
+        }
+        i+=1;
+    }
+    DataTableSetString(true,"UMS.CatalogReport","Catalog verified  "+IntToString(passed)+" / "+IntToString(n)+"    Failed  "+IntToString(n-passed));
+}
+
+// Only the generated map knows which constant call corresponds to a token.
+// The bank cannot inject Galaxy source or an arbitrary actor message.
+void UMSX_SavePresentation() {
+    int i=0;
+    string key;
+    UMS_SaveInt("XCount",uxN);
+    UMS_SaveInt("XSpeed",GameGetSpeedValue());
+    while (i<uxN) {
+        key="X"+IntToString(i);
+        UMS_SaveString(key+"K",uxKey[i]);
+        UMS_SaveString(key+"V",uxValue[i]);
+        i+=1;
+    }
+}
+// Rehydrate the registry for the next checkpoint, including a rewind to an empty scene.
+int UMSX_LoadPresentation() {
+    int i=0;
+    string key;
+    int speed=UMS_LoadInt("XSpeed");
+    uxReplayed=0;
+    uxN=UMS_LoadInt("XCount");
+    if (uxN<0 || uxN>1024) { uxN=0; uxSkipped+=1; }
+    while (i<uxN) {
+        key="X"+IntToString(i);
+        uxKey[i]=UMS_LoadString(key+"K");
+        uxValue[i]=UMS_LoadString(key+"V");
+        i+=1;
+    }
+    if (speed>=GameGetSpeedValueMinimum() && speed<=c_gameSpeedFaster && speed!=GameGetSpeedValue()) { GameSetSpeedValue(speed); }
+    return uxN;
+}
+// Resolve a token only in the validated range.
+string UMSX_Read(int index) {
+    if (index<0 || index>=uxN) { return ""; }
+    return uxValue[index];
+}
+// Report actor commands as applied. They have no general readback.
+void UMSX_Result(bool matched) {
+    if (matched) { uxReplayed+=1; }
+    else { uxSkipped+=1; }
+    DataTableSetString(true,"UMS.VisualReport","Visual actions applied  "+IntToString(uxReplayed)+" / "+IntToString(uxN)+"    Skipped  "+IntToString(uxSkipped)+"    Estimated animations  "+IntToString(DataTableGetInt(true,"UMS.AnimEstimated")));
+}

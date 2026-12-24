@@ -90,7 +90,8 @@ assert not proof(sample(circle.replace("3.5","0.0")))
 assert not proof(sample(rect.replace("PointGetX(","Unknown(")))
 print("PASS region registration requires a private immutable shape, verified manifest, observer and matching preflight")
 
-tracked=(Path(__file__).resolve().parents[1]/"mod/Tracked.galaxy").read_text("utf8")
+from tracked_source import tracked_source
+tracked=tracked_source()
 body=tracked[tracked.index("void UMSX_TriggerAddEventUnitRegion"):tracked.index("// Range subscriptions retain")]
 body=re.sub(r"(?m)^(?:void|bool) (UMSX_\w+)\(([^)]*)\)",lambda m:
     "function "+m[1]+"("+",".join(p.split()[-1] for p in m[2].split(","))+")",body)

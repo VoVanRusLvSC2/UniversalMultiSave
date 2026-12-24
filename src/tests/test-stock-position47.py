@@ -50,7 +50,8 @@ const UMSX_DialogControlSetPositionRelative=(id,p,a,parent,rel,x,y)=>Object.assi
 const UMSX_DialogControlSetPosition=(id,p,a,x,y)=>UMSX_DialogControlSetPositionRelative(id,p,a,0,0,x,y);
 let uxUnknown=0,uxSkipped=0;
 """)
-runtime=Path("mod/Tracked.galaxy").read_text(encoding="utf-8-sig")
+from tracked_source import tracked_source
+runtime=tracked_source()
 layout=runtime[runtime.index("void UMSX_Layout("):runtime.index("int uxLayoutCount;")]
 for body in (galaxy("StockPosition"),layout):
     body=re.sub(r"void (\w+)\(([^)]*)\)",lambda m:"function "+m[1]+"("+re.sub(r"\b(?:int|bool|string) ","",m[2])+")",body)

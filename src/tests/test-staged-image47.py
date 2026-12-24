@@ -149,7 +149,8 @@ print("PASS startup image x100, player-specific fade duration, current value and
 # Use the actual Galaxy fade functions with distinct Bool/Real bank channels.
 # A target of zero must not erase the Bool marking an existing transition.
 from pathlib import Path
-src=Path("mod/Tracked.galaxy").read_text(encoding="utf-8-sig")
+from tracked_source import tracked_source
+src=tracked_source()
 runtime=quickjs.Context()
 runtime.eval("""
 let stamp=0, uxReplayed=0, uxSkipped=0, uxHeld=false, c_maxPlayers=3, c_playerTypeUser=1,c_playerStatusActive=1;

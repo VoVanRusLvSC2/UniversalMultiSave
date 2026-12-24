@@ -1,3 +1,4 @@
+import {trackedSource} from "./tracked-source.mjs";
 // Run the actual map control serializer. Swapping the players changes the destination
 // of their controls. No geometry read may use the unsupported integer property API.
 import assert from 'node:assert/strict';
@@ -43,7 +44,7 @@ api.DialogControlIsVisible=(id,p)=>results[id+'v'+p]??(p===1);
 api.DialogControlIsEnabled=(id,p)=>results[id+'e'+p]??(p===4);
 api.DataTableGetString=()=>'';
 api.DataTableSetString=(_,k,v)=>assert.fail(v);
-const source=fs.readFileSync('mod/Tracked.galaxy','utf8');
+const source=trackedSource;
 for(const f of source.matchAll(/^(?:void|bool|int) (UMSX_(?:StandardControl|UIFlags|ApplyFlags|Mismatch))\(([^)]*)\) \{([^]*?)^}/gm)){
  const args=f[2].replace(/\w+ (\w+)/g,'$1');
  vm.runInNewContext('function '+f[1]+'('+args+'){'+f[3].replace(/^(\s*)(int|string|playergroup|bool) /gm,'$1let ')+'}',api);

@@ -1,0 +1,517 @@
+// Internal clocks and UMS events stay live. Release only state owned by this transaction.
+void UMSX_HoldScene(bool pause);
+// Index scenario table writes at their source. A linear walk through
+// DataTableValueName at high cardinality can stall the entire simulation.
+// Only compiler-declared global names may be created from a checkpoint.
+string[8192] uxDeclaredTable;
+int[8192] uxDeclaredType;
+int uxDeclaredCount;
+void UMSX_DeclareTable(string name,int kind) {
+    if (name==null || name=="" || StringLength(name)>128 || StringSub(name,1,3)=="UMS") { return; }
+    if (uxDeclaredCount>=8192) { uxSkipped+=1; return; }
+    uxDeclaredTable[uxDeclaredCount]=name;
+    uxDeclaredType[uxDeclaredCount]=kind;
+    DataTableSetBool(true,"UMS.declared."+name,true);
+    uxDeclaredCount+=1;
+}
+int UMSX_DeclaredCount() { return uxDeclaredCount; }
+string UMSX_DeclaredName(int i) { return uxDeclaredTable[i]; }
+int UMSX_DeclaredType(int i) { return uxDeclaredType[i]; }
+string[8192] uxTableNames;
+int uxTableCount;
+bool uxTableOverflow;
+string UMSX_TableKey(string name) {
+    string indexKey;
+    if (name==null || name=="" || StringSub(name,1,3)=="UMS" || StringLength(name)>128) { return name; }
+    indexKey="UMS.table."+name;
+    if (!DataTableValueExists(true,indexKey)) {
+        if (uxTableCount>=8192) { uxTableOverflow=true; return name; }
+        DataTableSetBool(true,indexKey,true);
+        uxTableNames[uxTableCount]=name;
+        uxTableCount+=1;
+    }
+    return name;
+}
+int UMSX_IndexedKeys() {
+    if (uxTableOverflow || DataTableValueCount(true)<=8192) { return 0; }
+    return uxTableCount;
+}
+string UMSX_IndexedKey(int i) {
+    return uxTableNames[i];
+}
+void UMSX_Hold(bool pause) {
+    int i;
+    int p=1;
+    string key;
+    playergroup pg;
+    if (uxHeld==pause) { return; }
+    uxHeld=pause;
+    if (!pause) { UMSX_ReleaseModes(); }
+    UMSX_HoldCamera(pause);
+    if (pause) { UMSX_HoldScene(true); }
+    GamePauseAllCharges(pause || uxCharges);
+    GamePauseAllCooldowns(pause || uxCooldowns);
+    while (p<c_maxPlayers) {
+        if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive) {
+            pg=PlayerGroupSingle(p);
+            i=0;
+            while (i<64) {
+                SoundChannelPause(pg,i,pause || uxChannel[p][i]);
+                i+=1;
+            }
+            SoundtrackPause(pg,c_soundtrackCategoryMusic,pause || uxTrackPause[p][1],!pause);
+            SoundtrackPause(pg,c_soundtrackCategoryAmbience,pause || uxTrackPause[p][0],!pause);
+            key="UMS.browser."+IntToString(p)+"Text";
+            if (pause) {
+                UIClearMessages(pg,c_messageAreaSubtitle);
+                UIClearMessages(pg,c_messageAreaCinematic);
+                UIClearMessages(pg,c_messageAreaDirective);
+            }
+            else if (DataTableValueExists(true,key)) {
+                if (!UMS_IsLoading()) { UIDisplayMessage(pg,c_messageAreaSubtitle,DataTableGetText(true,key)); }
+                DataTableValueRemove(true,key);
+            }
+        }
+        p+=1;
+    }
+    if (pause) {
+        i=0;
+        uxTimerSweep=true;
+        while (i<uxCount) { UMSX_HoldTimer(uxTimers[i]); i+=1; }
+        i=UMSX_IndexedKeys();
+        if (i==0) { i=DataTableValueCount(true); }
+        while (i>0) {
+            if (UMSX_IndexedKeys()>0) { key=UMSX_IndexedKey(i-1); }
+            else { key=DataTableValueName(true,i); }
+            if (StringSub(key,1,3)!="UMS" && DataTableValueExists(true,key) && DataTableValueType(true,key)==c_dataTypeTimer) { UMSX_HoldTimer(DataTableGetTimer(true,key)); }
+            i-=1;
+        }
+        uxTimerSweep=false;
+    }
+    else {
+        UMSX_HoldScene(false);
+        while (uxFrozen>0) {
+            uxFrozen-=1;
+            if (uxFrozen>=4096) {
+                key=IntToString(uxFrozen);
+                if (!DataTableGetBool(true,"UMS.freeze.p"+key)) { TimerPause(DataTableGetTimer(true,"UMS.freeze.t"+key),false); }
+                DataTableValueRemove(true,"UMS.freeze.t"+key);
+                DataTableValueRemove(true,"UMS.freeze.p"+key);
+            }
+            else {
+                if (!uxWasPaused[uxFrozen]) { TimerPause(uxFrozenTimer[uxFrozen],false); }
+                uxFrozenTimer[uxFrozen]=null;
+            }
+        }
+    }
+}
+
+
+// A waiter retires completed sounds. A replaced handle cannot retire its successor.
+sound[32] uxSound;
+// Saved slot -> new playback handle. Sparse source slots compact differently
+// when some sounds finish between two consecutive checkpoints.
+sound[32] uxReplayedSound;
+int UMSX_SoundSlot(sound value) {
+    int i=0;
+    if (value==null) { return 0; }
+    while (i<32) {
+        if (value==uxSound[i]) { return i+1; }
+        i+=1;
+    }
+    uxSkipped+=1;
+    return -1;
+}
+sound UMSX_ReplayedSound(int slot) {
+    if (slot==0) { return null; }
+    if (slot<1 || slot>32 || uxReplayedSound[slot-1]==null) {
+        uxSkipped+=1;
+        return null;
+    }
+    return uxReplayedSound[slot-1];
+}
+bool[32] uxSoundPaused;
+soundlink[32] uxSoundLink;
+fixed[32] uxSoundStart;
+bool[32] uxSoundFromEnd;
+fixed[32] uxSoundEndOffset;
+fixed[32] uxSoundVolume;
+playergroup[32] uxListeners;
+int[32] uxSpeaker;
+trigger uxSoundWatch;
+int uxNewSound;
+bool UMSX_SoundDone(bool testConds,bool runActions) {
+    int i=uxNewSound;
+    sound playingSound=uxSound[i];
+    if (runActions && playingSound!=null) {
+        SoundWait(playingSound,0.0,c_soundOffsetEnd);
+        if (playingSound==uxSound[i]) { uxSound[i]=null; }
+    }
+    return true;
+}
+// Store the last spatial attachment and fallback position.
+point[32] uxSoundPoint;
+fixed[32] uxSoundHeight;
+unit[32] uxSoundHost;
+
+void UMSX_SoundSetVolume(sound value,fixed volume) {
+    int i=UMSX_SoundSlot(value)-1;
+    SoundSetVolume(value,volume);
+    if (i>=0) { uxSoundVolume[i]=volume; }
+}
+void UMSX_SoundSetPosition(sound value,point where,fixed height) {
+    int i=UMSX_SoundSlot(value)-1;
+    SoundSetPosition(value,where,height);
+    if (i>=0 && where!=null) {
+        uxSoundHost[i]=null;
+        uxSoundPoint[i]=where;
+        uxSoundHeight[i]=height;
+    }
+}
+void UMSX_SoundAttachUnit(sound value,unit host,fixed height) {
+    int i=UMSX_SoundSlot(value)-1;
+    SoundAttachUnit(value,host,height);
+    if (i>=0 && host!=null && UnitIsValid(host)) {
+        uxSoundHost[i]=host;
+        uxSoundPoint[i]=UnitGetPosition(host);
+        uxSoundHeight[i]=height;
+    }
+}
+void UMSX_SoundSetOffset(sound value,fixed offset,int origin) {
+    int i=UMSX_SoundSlot(value)-1;
+    SoundSetOffset(value,offset,origin);
+    if (i<0) { return; }
+    uxSoundFromEnd[i]=origin==c_soundOffsetEnd;
+    if (uxSoundFromEnd[i]) { uxSoundEndOffset[i]=offset; }
+    else if (uxSoundPaused[i]) { uxSoundStart[i]=offset; }
+    else { uxSoundStart[i]=GameGetMissionTime()-offset; }
+}
+
+void UMSX_RecordSound(soundlink link,int owner,playergroup pg,unit host,point where,fixed height,fixed volume,fixed offset) {
+    int i=0;
+    while (i<32 && uxSound[i]!=null) { i+=1; }
+    if (i>=32) { uxSkipped+=1; return; }
+    uxSound[i]=SoundLastPlayed();
+    if (uxSound[i]==null) { return; }
+    uxSoundPaused[i]=false;
+    uxSoundFromEnd[i]=false;
+    uxSoundLink[i]=link;
+    uxSoundHost[i]=host;
+    uxSoundPoint[i]=where;
+    uxSoundHeight[i]=height;
+    uxSpeaker[i]=owner;
+    uxListeners[i]=PlayerGroupCopy(pg);
+    uxSoundVolume[i]=volume;
+    uxSoundStart[i]=GameGetMissionTime()-offset;
+    if (uxSoundWatch==null) { uxSoundWatch=TriggerCreate("UMSX_SoundDone"); }
+    uxNewSound=i;
+    TriggerExecute(uxSoundWatch,true,false);
+    if (uxHeld && uxSound[i]!=null) { SoundPause(uxSound[i],true); }
+}
+
+void UMSX_SoundPlayForPlayer(soundlink link,int owner,playergroup pg,fixed volume,fixed offset) {
+    SoundPlayForPlayer(link,owner,pg,volume,offset);
+    UMSX_RecordSound(link,owner,pg,null,null,0.0,volume,offset);
+}
+
+void UMSX_SoundPlayOnUnitForPlayer(soundlink link,int owner,playergroup pg,unit host,fixed height,fixed volume,fixed offset) {
+    point where=null;
+    SoundPlayOnUnitForPlayer(link,owner,pg,host,height,volume,offset);
+    if (host!=null && UnitIsValid(host)) { where=UnitGetPosition(host); }
+    UMSX_RecordSound(link,owner,pg,host,where,height,volume,offset);
+}
+
+void UMSX_SoundPlayOnUnit(soundlink link,playergroup pg,unit host,fixed height,fixed volume,fixed offset) {
+    UMSX_SoundPlayOnUnitForPlayer(link,c_maxPlayers,pg,host,height,volume,offset);
+}
+
+void UMSX_SoundPlayAtPointForPlayer(soundlink link,int owner,playergroup pg,point where,fixed height,fixed volume,fixed offset) {
+    SoundPlayAtPointForPlayer(link,owner,pg,where,height,volume,offset);
+    UMSX_RecordSound(link,owner,pg,null,where,height,volume,offset);
+}
+
+void UMSX_SoundPlayAtPoint(soundlink link,playergroup pg,point where,fixed height,fixed volume,fixed offset) {
+    UMSX_SoundPlayAtPointForPlayer(link,c_maxPlayers,pg,where,height,volume,offset);
+}
+
+// NativeLib SoundPlay delegates to this exact player-independent form.
+void UMSX_SoundPlay(soundlink link,playergroup pg,fixed volume,fixed offset) {
+    UMSX_SoundPlayForPlayer(link,c_maxPlayers,pg,volume,offset);
+}
+
+text[16] uxCaption;
+fixed[16] uxCaptionEnd;
+int[16] uxTransmission;
+bool[16] uxCaptionPending;
+// Keep only the active subtitle. Never send the original scripted transmission twice.
+int UMSX_TransmissionSendForPlayerSelect(playergroup pg,transmissionsource src,int target,string portrait,string anim,soundlink link,text speaker,text caption,fixed duration,int mode,bool waitDone,int player,bool selectMode) {
+    int p=1;
+    int id=TransmissionSendForPlayerSelect(pg,src,target,portrait,anim,link,speaker,caption,duration,mode,waitDone,player,selectMode);
+    if (!waitDone && duration>0.0) {
+        while (p<c_maxPlayers) {
+            if (PlayerGroupHasPlayer(pg,p)) {
+                uxTransmission[p]=id;
+                uxCaption[p]=caption;
+                uxCaptionEnd[p]=GameGetMissionTime()+duration;
+            }
+            p+=1;
+        }
+    }
+    return id;
+}
+// Fade-time display is deferred. Original world captions are discarded on replacement.
+void UMSX_HoldScene(bool pause) {
+    int i=0;
+    while (i<32) {
+        if (uxSound[i]!=null) { SoundPause(uxSound[i],pause || uxSoundPaused[i]); }
+        i+=1;
+    }
+    i=1;
+    while (i<c_maxPlayers) {
+        if (pause) {
+            uxCaptionPending[i]=uxCaptionEnd[i]>GameGetMissionTime();
+            if (uxCaptionPending[i] && uxTransmission[i]>0 && TransmissionIsComplete(uxTransmission[i])) { uxCaptionPending[i]=false; }
+        }
+        else if (uxCaptionPending[i]) {
+            // Only bank-restored captions lack a live transmission. The client
+            // already displays its own caption after a menu pause or a save.
+            if (uxTransmission[i]==0) { UIDisplayMessage(PlayerGroupSingle(i),c_messageAreaSubtitle,uxCaption[i]); }
+            uxCaptionPending[i]=false;
+        }
+        i+=1;
+    }
+}
+// Store audience membership with the sound, never with a process-local handle.
+void UMSX_SceneIO(bool save) {
+    unit host;
+    int i=0;
+    int p;
+    int q;
+    int owner;
+    string k;
+    playergroup pg;
+    fixed left;
+    if (!save) {
+        while (i<32) { uxReplayedSound[i]=null; i+=1; }
+        i=0;
+        if (UMS_LoadInt("Audio25")!=1) { return; }
+    }
+    if (!save) {
+        while (i<32) {
+            if (uxSound[i]!=null) { SoundStop(uxSound[i],false); uxSound[i]=null; }
+            i+=1;
+        }
+    }
+    i=0;
+    while (i<32) {
+        k="Fx25_"+IntToString(i);
+        if (save && uxSound[i]!=null) {
+            UMS_SaveBool(k,true);
+            UMS_SaveSoundLink(k+"s",uxSoundLink[i]);
+            host=uxSoundHost[i];
+            if (host!=null && UnitIsValid(host)) {
+                uxSoundPoint[i]=UnitGetPosition(host);
+                UMS_SaveUnit(k+"host",host);
+            }
+            UMS_SaveBool(k+"at",uxSoundPoint[i]!=null);
+            if (uxSoundPoint[i]!=null) {
+                UMS_SavePoint(k+"loc",uxSoundPoint[i]);
+                UMS_SaveReal(k+"h",uxSoundHeight[i]);
+            }
+            UMS_SaveReal(k+"v",uxSoundVolume[i]);
+            if (uxSoundFromEnd[i]) {
+                UMS_SaveBool(k+"fromEnd",true);
+                UMS_SaveReal(k+"offset",uxSoundEndOffset[i]);
+                UMS_SaveReal(k+"t",0.0);
+            }
+            else if (uxSoundPaused[i]) { UMS_SaveReal(k+"t",uxSoundStart[i]); }
+            else { UMS_SaveReal(k+"t",GameGetMissionTime()-uxSoundStart[i]); }
+            UMS_SaveInt(k+"p",uxSpeaker[i]);
+            UMS_SaveBool(k+"paused",uxSoundPaused[i]);
+            p=1;
+            while (p<c_maxPlayers) {
+                if (PlayerGroupHasPlayer(uxListeners[i],p)) { UMS_SaveBool(k+"a"+IntToString(p),true); }
+                p+=1;
+            }
+        }
+        else if (!save && UMS_LoadBool(k)) {
+            pg=PlayerGroupEmpty();
+            p=1;
+            while (p<c_maxPlayers) {
+                if (UMS_LoadBool(k+"a"+IntToString(p))) { PlayerGroupAdd(pg,UMS_GetMappedPlayer(p)); }
+                p+=1;
+            }
+            owner=UMS_LoadInt(k+"p");
+            if (owner>0 && owner<c_maxPlayers) { owner=UMS_GetMappedPlayer(owner); }
+            uxNewSound=-1;
+            host=UMS_LoadUnit(k+"host");
+            if (host!=null && UnitIsValid(host)) {
+                UMSX_SoundPlayOnUnitForPlayer(UMS_LoadSoundLink(k+"s"),owner,pg,host,UMS_LoadReal(k+"h"),UMS_LoadReal(k+"v"),UMS_LoadReal(k+"t"));
+            }
+            else if (UMS_LoadBool(k+"at")) {
+                UMSX_SoundPlayAtPointForPlayer(UMS_LoadSoundLink(k+"s"),owner,pg,UMS_LoadPoint(k+"loc"),UMS_LoadReal(k+"h"),UMS_LoadReal(k+"v"),UMS_LoadReal(k+"t"));
+            }
+            else { UMSX_SoundPlayForPlayer(UMS_LoadSoundLink(k+"s"),owner,pg,UMS_LoadReal(k+"v"),UMS_LoadReal(k+"t")); }
+            if (uxNewSound>=0) { uxReplayedSound[i]=uxSound[uxNewSound]; }
+            if (uxReplayedSound[i]!=null && UMS_LoadBool(k+"fromEnd")) {
+                // Localized lengths differ. Reapply the authored seek, mark
+                // subsequent elapsed playback as approximate in the report.
+                UMSX_SoundSetOffset(uxReplayedSound[i],UMS_LoadReal(k+"offset"),c_soundOffsetEnd);
+                uxSkipped+=1;
+            }
+            if (uxNewSound>=0 && UMS_LoadBool(k+"paused")) {
+                uxSoundPaused[uxNewSound]=true;
+                uxSoundStart[uxNewSound]=UMS_LoadReal(k+"t");
+            }
+        }
+        i+=1;
+    }
+    p=1;
+    while (p<c_maxPlayers) {
+        k="Caption25_"+IntToString(p);
+        if (save && uxCaptionPending[p]) {
+            UMS_SaveText(k,uxCaption[p]);
+            UMS_SaveReal(k+"t",uxCaptionEnd[p]-GameGetMissionTime());
+        }
+        else if (!save) {
+            q=UMS_GetMappedPlayer(p);
+            if (q>0 && q<c_maxPlayers) {
+                left=UMS_LoadReal(k+"t");
+                uxCaptionPending[q]=left>0.0;
+                uxCaptionEnd[q]=GameGetMissionTime()+left;
+                uxTransmission[q]=0;
+                if (left>0.0) { uxCaption[q]=UMS_LoadText(k); }
+            }
+        }
+        p+=1;
+    }
+}
+// Expanded workers gate their next action without blocking the UMS callbacks.
+bool UMSX_Held() { return uxHeld; }
+
+// Check literal training calls from AI scripts before constructing a native order.
+bool UMSX_IssueSimple(unit u,string id,int index,int mode) {
+    if (u==null || id=="") { return false; }
+    if (CatalogEntryScope(c_gameCatalogAbil,id)=="CAbilTrain" && !UMSX_Command(u,id,index,-1)) { uxSkipped+=1; return false; }
+    return UnitIssueOrder(u,Order(AbilityCommand(id,index)),mode);
+}
+
+// An authored pause outlives the menu. Preserve the sound offset while paused.
+void UMSX_SoundPause(sound value,bool pause) {
+    int i=0;
+    while (i<32 && uxSound[i]!=value) { i+=1; }
+    if (i<32 && value!=null && pause!=uxSoundPaused[i]) {
+        uxSoundStart[i]=GameGetMissionTime()-uxSoundStart[i];
+        uxSoundPaused[i]=pause;
+    }
+    SoundPause(value,pause || uxHeld);
+}
+
+// Save the target of an unfinished camera move in addition to the current view.
+int[16] uxMove;
+fixed[16] uxEnd;
+fixed[16] uxVelocity;
+fixed[16] uxDecel;
+bool[16] uxUseTarget;
+camerainfo[16] uxDestination;
+point[16] uxPan;
+void UMSX_Move(int p,int kind,fixed duration,fixed speed,fixed decel,bool flag) {
+    uxMove[p]=kind;
+    if (duration<=0.0) { uxMove[p]=0; }
+    uxEnd[p]=GameGetMissionTime()+duration;
+    uxVelocity[p]=speed;
+    uxDecel[p]=decel;
+    uxUseTarget[p]=flag;
+}
+// Normal gameplay always receives the original native camera command.
+void UMSX_CameraApplyInfo(int p,camerainfo info,fixed duration,fixed speed,fixed decel,bool target) {
+    if (uxHeld) { return; }
+    CameraApplyInfo(p,info,duration,speed,decel,target);
+    if (!uxHeld && p>0 && p<c_maxPlayers) {
+        uxDestination[p]=info;
+        UMSX_Move(p,1,duration,speed,decel,target);
+    }
+}
+void UMSX_CameraPan(int p,point goal,fixed duration,fixed speed,fixed decel,bool smart) {
+    if (uxHeld || goal==null) { return; }
+    CameraPan(p,goal,duration,speed,decel,smart);
+    if (!uxHeld && p>0 && p<c_maxPlayers) {
+        uxPan[p]=goal;
+        UMSX_Move(p,2,duration,speed,decel,smart);
+    }
+}
+// Keep a map's explicit input preference separate from the temporary UMS hold.
+bool[17] uxInputLocked;
+void UMSX_CameraLockInput(int p,bool locked) {
+    if (p>0 && p<c_maxPlayers) {
+        uxInputLocked[p]=locked;
+        CameraLockInput(p,locked || uxHeld);
+    }
+    else { CameraLockInput(p,locked); }
+}
+// The restored view is installed by ums_view before the remaining interpolation.
+void UMSX_HoldCamera(bool pause) {
+    int p=1;
+    fixed left;
+    point here;
+    while (p<c_maxPlayers) {
+        if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive) {
+            CameraLockInput(p,pause || uxInputLocked[p]);
+            if (uxCrawlEnd[p]>GameGetMissionTime()) {
+                if (pause) { UIHideTextCrawl(PlayerGroupSingle(p)); }
+                else { UIShowTextCrawl(PlayerGroupSingle(p),uxCrawlTitle[p],uxCrawlBody[p],uxCrawlEnd[p]-GameGetMissionTime(),uxCrawlBirth[p],uxCrawlType[p]); }
+            }
+            if (pause) {
+                here=CameraGetTarget(p);
+                if (here!=null) { CameraPan(p,here,0.0,0.0,0.0,false); }
+            }
+        }
+        left=uxEnd[p]-GameGetMissionTime();
+        if (left<=0.0) { uxMove[p]=0; }
+        if (uxMove[p]!=0 && PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive) {
+            if (pause) {
+                if (uxMove[p]==1) {
+                    CameraSetValue(p,c_cameraValuePitch,CameraGetPitch(p),0.0,0.0,0.0);
+                    CameraSetValue(p,c_cameraValueYaw,CameraGetYaw(p),0.0,0.0,0.0);
+                    CameraSetValue(p,c_cameraValueDistance,CameraGetDistance(p),0.0,0.0,0.0);
+                }
+            }
+            else if (uxMove[p]==1 && uxDestination[p]!=null) { CameraApplyInfo(p,uxDestination[p],left,uxVelocity[p],uxDecel[p],uxUseTarget[p]); }
+            else if (uxMove[p]==2 && uxPan[p]!=null) { CameraPan(p,uxPan[p],left,uxVelocity[p],uxDecel[p],uxUseTarget[p]); }
+        }
+        p+=1;
+    }
+}
+// Optional format-10 extension. An absent transition cancels the later timeline.
+void UMSX_CameraIO(bool save) {
+    int p=1;
+    int q;
+    string k;
+    while (p<c_maxPlayers) {
+        UMSX_CrawlIO(p,save);
+        k="Move25_"+IntToString(p);
+        if (save && uxInputLocked[p]) { UMS_SaveBool(k+"Lock",true); }
+        if (save && uxMove[p]>0 && uxEnd[p]>GameGetMissionTime()) {
+            UMS_SaveInt(k,uxMove[p]);
+            UMS_SaveReal(k+"t",uxEnd[p]-GameGetMissionTime());
+            UMS_SaveReal(k+"v",uxVelocity[p]);
+            UMS_SaveReal(k+"d",uxDecel[p]);
+            UMS_SaveBool(k+"b",uxUseTarget[p]);
+            if (uxMove[p]==1) { UMS_SaveCameraInfo(k+"c",uxDestination[p]); }
+            else { UMS_SavePoint(k+"g",uxPan[p]); }
+        }
+        else if (!save) {
+            q=UMS_GetMappedPlayer(p);
+            if (q>0 && q<c_maxPlayers) {
+                uxInputLocked[q]=UMS_LoadBool(k+"Lock");
+                uxMove[q]=UMS_LoadInt(k);
+                if (uxMove[q]>0) {
+                    UMSX_Move(q,uxMove[q],UMS_LoadReal(k+"t"),UMS_LoadReal(k+"v"),UMS_LoadReal(k+"d"),UMS_LoadBool(k+"b"));
+                    if (uxMove[q]==1) { uxDestination[q]=UMS_LoadCameraInfo(k+"c"); }
+                    else { uxPan[q]=UMS_LoadPoint(k+"g"); }
+                }
+            }
+        }
+        p+=1;
+    }
+}

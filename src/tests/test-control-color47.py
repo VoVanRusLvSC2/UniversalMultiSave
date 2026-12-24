@@ -4,7 +4,8 @@ import re
 import quickjs
 from ums_scenario.frontend.recovery_ast import verify_worker
 
-tracked = Path("mod/Tracked.galaxy").read_text("utf-8-sig")
+from tracked_source import tracked_source
+tracked = tracked_source()
 code = re.search(r"^void UMSX_Appearance\(.*?^}",tracked,re.M|re.S)[0]
 verify_worker(code)
 body = code[code.index("{"):].replace("string ", "let ")

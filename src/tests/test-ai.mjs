@@ -1,3 +1,4 @@
+import {trackedSource} from "./tracked-source.mjs";
 // Exercise the generated campaign adapter with actual wave membership changes.
 import {execFileSync} from 'node:child_process';
 import fs from 'node:fs';
@@ -73,7 +74,7 @@ console.log('PASS wave flags, Safe mode, startup, rate, town, rejoin and goal ac
 
 // Test the actual partial-period handoff and a map overriding the next interval.
 const registry=fs.readFileSync('mod/Registry.galaxy','utf8');
-const tracked=fs.readFileSync('mod/Tracked.galaxy','utf8');
+const tracked=trackedSource;
 const timerCode=['ums_expire','ums_timeIO','UMSX_RestoreInterval'].map(n=>(n.startsWith('UMSX_')?tracked:registry).match(
     new RegExp('^(?:bool|void) '+n+'\\([\\s\\S]*?^}','m'))[0]).join('\n')
     .replace(/^(?:bool|void) (\w+)\(([^)]*)\) \{/gm,(_,n,p)=>

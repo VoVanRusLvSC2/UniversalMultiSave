@@ -155,3 +155,7 @@ Recovery now collects direct retirement statement ranges, assignment and declara
 The initial JS split preserved all 462,256 characters of the normalized bundle. Field planning and field emission now use separate modules and explicit transfer contexts. Recovery distinguishes integer handle usage from whole-record writes. It recognizes the short NativeLib scratch-image sequence for owner analysis only. Other retirement analyses retain their conservative flag.
 
 The seven-script probe using prior field reports yielded 56 candidate parent links, previously 13. These are potential checks, not promotions to full reconstruction. Generated code checks indexed controls during preflight, save and preparation. QuickJS rejected a live control in the wrong dialog and skipped the getter for an absent control. A matching dialog alone cannot establish identity after handle reuse or recreate a missing button.
+
+## R394 — tracked runtime modules
+
+Split the 3,497-line adapter into eight ordered modules. Editor assembly and offline tests use mod/tracked/order.txt. The build rejects missing, duplicate or unlisted modules. The rejoined string matched all 148,607 characters in the previous source after normalizing line endings. Node action regressions passed, including repeated event and technology restores.

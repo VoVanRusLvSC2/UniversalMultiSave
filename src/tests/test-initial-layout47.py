@@ -5,7 +5,8 @@ import quickjs
 from ums_scenario.frontend.recovery_ast import verify_worker
 
 from ums_scenario.templates import galaxy
-source = galaxy('ForgetControl').replace('UMSL47_ForgetControl','ums_resetControl')+'\n'+Path("mod/Tracked.galaxy").read_text("utf-8-sig")
+from tracked_source import tracked_source
+source = galaxy('ForgetControl').replace('UMSL47_ForgetControl','ums_resetControl')+'\n'+tracked_source()
 def function(name):
     body = re.search(r"^\w+ "+name+r"\(.*?^}",source,re.S|re.M)[0]
     verify_worker(body)

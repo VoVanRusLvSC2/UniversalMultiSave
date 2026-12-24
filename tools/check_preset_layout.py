@@ -122,7 +122,8 @@ if __name__=="__main__":
     import mpyq
     archive=mpyq.MPQArchive(sys.argv[1])
     script=archive.read_file("MapScript.galaxy").decode("utf-8-sig")
-    runtime=(Path(__file__).resolve().parents[1]/"src/mod/Tracked.galaxy").read_text("utf-8")
+    from tracked_source import tracked_source
+    runtime=tracked_source()
     presets=[row for row in Path(sys.argv[2]).read_text("utf-8-sig").splitlines() if row.startswith("WindowPreset\t")]
     if not presets:
         raise ValueError("No window presets in report")

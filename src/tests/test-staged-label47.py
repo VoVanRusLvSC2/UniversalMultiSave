@@ -141,7 +141,8 @@ print("PASS emitted style rollback x100, remapped seats, empty and inherited sty
 
 # Run the production property codec and both per-seat mutation observers
 # with the engine and bank primitives replaced by deterministic test doubles.
-tracked=Path("mod/Tracked.galaxy").read_text(encoding="utf-8-sig")
+from tracked_source import tracked_source
+tracked=tracked_source()
 vm.eval("""
 let rendered={},libA55E0401_gv_ums_src=0,libA55E0401_gv_ums_sec=0;
 const PlayerGroupHasPlayer=(group,p)=>group===p;

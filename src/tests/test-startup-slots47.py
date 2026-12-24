@@ -73,7 +73,8 @@ for foreign in ("DialogDestroy","gt_open","gv_tools","EventDialogControl"):
     assert "StartupSlots\t" not in build(source,{foreign})[1]
 print("PASS fixed control arrays require one non-yielding startup, isolated ownership and immutable slots")
 
-tracked=(Path(__file__).resolve().parents[1]/"mod/Tracked.galaxy").read_text("utf-8-sig")
+from tracked_source import tracked_source
+tracked=tracked_source()
 
 
 def as_js(src, name):

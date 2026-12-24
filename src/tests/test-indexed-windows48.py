@@ -111,7 +111,8 @@ print("PASS sparse windows x100, future retirement, parent and child loss, reuse
 
 # Exercise the mod clock together with the emitted hold/release callbacks.
 import re
-runtime=Path("mod/Tracked.galaxy").read_text("utf-8-sig")
+from tracked_source import tracked_source
+runtime=tracked_source()
 for fn in ("UMSX_FadeValue","UMSX_MarkFade","UMSX_HoldControl","UMSX_FadeIO"):
     body=re.search(r"^\w+ "+fn+r"\(.*?^}",runtime,re.S|re.M)[0]
     install(vm,body.replace("fixed ","int ").replace("playergroup ","int "))

@@ -1,0 +1,527 @@
+
+// A recovery snapshot must fit even when the selected A/B file is full.
+// Keep typed values and an exact list of temporary keys in the reserved namespace.
+int uxRecoveryCount;
+bool UMSX_Reserve(string k) {
+    string item;
+    if (DataTableValueExists(true,"UMS.ram."+k)) { return true; }
+    item="UMS.ridx."+IntToString(uxRecoveryCount);
+    DataTableSetString(true,item,k);
+    if (!DataTableValueExists(true,item)) { return false; }
+    uxRecoveryCount+=1;
+    return true;
+}
+// Release only keys allocated by this transaction.
+void UMSX_FreeRecovery() {
+    string item;
+    while (uxRecoveryCount>0) {
+        uxRecoveryCount-=1;
+        item="UMS.ridx."+IntToString(uxRecoveryCount);
+        DataTableValueRemove(true,"UMS.ram."+DataTableGetString(true,item));
+        DataTableValueRemove(true,item);
+        if (uxRecoveryCount>0 && uxRecoveryCount%512==0) { Wait(0.0625,c_timeReal); }
+    }
+}
+// Keep key presence distinct from a saved empty string.
+// Physical files are predeclared for multiplayer, opened on demand.
+// Part zero owns the commit record. Unlisted tail files are never read.
+bank[1025] uxParts;
+int uxPage;
+int uxPageLimit;
+// Count other snapshots once per physical part. Reserve space for the
+// manifest and keep every part nonempty for the integrity check.
+int UMSX_PageLimit(bank b,string section) {
+    int i=BankSectionCount(b);
+    int available=14000;
+    string other;
+    if (section=="UMS12_Staging") { available=12000; }
+    while (i>0) {
+        i-=1;
+        other=BankSectionName(b,i);
+        if (other!=section) { available-=BankKeyCount(b,other); }
+    }
+    if (available>10000) { return 10000; }
+    if (available<64) { return 64; }
+    return available;
+}
+int uxBytes;
+bool uxFull;
+bool UMSX_Full() { return uxFull; }
+bank UMSX_Part(bank root,int page) {
+    int index;
+    if (page==0) { return root; }
+    index=BankPlayer(root)+32*page;
+    if (StringSub(BankName(root),StringLength(BankName(root)),StringLength(BankName(root)))=="B") { index+=16; }
+    if (uxParts[index]==null || BankName(uxParts[index])!=BankName(root)+IntToString(page)) {
+        uxParts[index]=BankLoad(BankName(root)+IntToString(page),BankPlayer(root));
+    }
+    return uxParts[index];
+}
+int UMSX_Pages(bank root,string section) {
+    int n;
+    if (!BankKeyExists(root,section,"Parts")) { return 0; }
+    n=StringToInt(BankValueGetAsString(root,section,"Parts"));
+    if (n<1 || n>31) { return -1; }
+    return n;
+}
+void UMSX_ClearParts(bank root,string section,bool flush) {
+    int n=UMSX_Pages(root,section);
+    bank b;
+    while (n>0) {
+        b=UMSX_Part(root,n);
+        if (BankSectionExists(b,section)) { BankSectionRemove(b,section); }
+        if (flush) { BankSave(b); }
+        n-=1;
+    }
+}
+void UMSX_BeginParts(bank root,string section) {
+    uxPage=0;
+    uxPageLimit=UMSX_PageLimit(root,section);
+    uxBytes=0;
+    uxFull=false;
+    UMSX_ClearParts(root,section,false);
+}
+bank UMSX_FindPart(bank root,string section,string k) {
+    int n;
+    bank b;
+    if (BankKeyExists(root,section,k)) { return root; }
+    n=UMSX_Pages(root,section);
+    while (n>0) {
+        b=UMSX_Part(root,n);
+        if (BankKeyExists(b,section,k)) { return b; }
+        n-=1;
+    }
+    return root;
+}
+bank UMSX_NextPart(bank root,string section) {
+    bank b;
+    if (uxPage>=31) { uxFull=true; return root; }
+    uxPage+=1;
+    b=UMSX_Part(root,uxPage);
+    if (b==null) { uxFull=true; return root; }
+    if (BankSectionExists(b,section)) { BankSectionRemove(b,section); }
+    uxPageLimit=UMSX_PageLimit(b,section);
+    BankValueSetFromString(root,section,"Parts",IntToString(uxPage));
+    if (UMSX_Pages(root,section)!=uxPage) { uxFull=true; }
+    uxBytes=0;
+    return b;
+}
+// The engine can reject a key before either estimate on a shared page.
+// Only move a new payload key. Never relocate the root manifest or an
+// existing key, and never retry a truncated or mismatched value.
+bank UMSX_Spill(bank root,string section,bank source,string k,int size) {
+    bank b;
+    if (uxFull || source==null || source!=UMSX_Part(root,uxPage)) { return null; }
+    if (k=="Check" || k=="count" || k=="emptyWorld" || k=="flights" || k=="Parts") { return null; }
+    if (BankKeyCount(source,section)<64 || BankSectionCount(source)<2) { return null; }
+    b=UMSX_NextPart(root,section);
+    if (uxFull) { return null; }
+    uxBytes=size;
+    return b;
+}
+bank UMSX_WritePart(bank root,string section,string k,int size) {
+    bank b;
+    // Catalog and verification fields are readable without opening the payload.
+    if (k=="Check" || k=="count" || k=="emptyWorld" || k=="flights" || k=="Parts") { return root; }
+    if (uxPage>0) {
+        b=UMSX_FindPart(root,section,k);
+        if (BankKeyExists(b,section,k)) { return b; }
+    }
+    b=UMSX_Part(root,uxPage);
+    if (BankKeyCount(b,section)>=uxPageLimit || uxBytes+size>450000) {
+        b=UMSX_NextPart(root,section);
+    }
+    uxBytes+=size;
+    return b;
+}
+bool UMSX_BankKeyExists(bank source,string section,string k) {
+    if (section=="UMS12_Recovery") { return DataTableValueExists(true,"UMS.ram."+k); }
+    return BankKeyExists(UMSX_FindPart(source,section,k),section,k);
+}
+// Validate the same record count for both storage types.
+int UMSX_BankKeyCount(bank source,string section) {
+    if (section=="UMS12_Recovery") { return uxRecoveryCount; }
+    return BankKeyCount(source,section);
+}
+// A small root can spill even a small world into later files.
+// Copy still enumerates each physical section separately.
+int UMSX_TotalKeyCount(bank source,string section) {
+    int count=UMSX_BankKeyCount(source,section);
+    int page;
+    if (section=="UMS12_Recovery") { return count; }
+    page=UMSX_Pages(source,section);
+    if (page<0) { return -1; }
+    while (page>0) {
+        count+=BankKeyCount(UMSX_Part(source,page),section);
+        page-=1;
+    }
+    return count;
+}
+// Preserve localized text without rendering it on a particular client.
+void UMSX_BankValueSetFromText(bank source,string section,string k,text value) {
+    // SC2 silently omits a null text. Concatenation creates a real localized
+    // value, including for uninitialized map variables and rollback copies.
+    value=StringToText("")+value;
+    if (section=="UMS12_Recovery") {
+        if (UMSX_Reserve(k)) { DataTableSetText(true,"UMS.ram."+k,value); }
+        return;
+    }
+    BankValueSetFromText(UMSX_WritePart(source,section,k,64),section,k,value);
+}
+// Resolve localized UI, scenario and player names during rollback.
+text UMSX_BankValueGetAsText(bank source,string section,string k) {
+    if (section=="UMS12_Recovery") { return DataTableGetText(true,"UMS.ram."+k); }
+    return BankValueGetAsText(UMSX_FindPart(source,section,k),section,k);
+}
+
+// A harvest order can report the depot as its implicit target. Return cargo
+// and instant commands must be reconstructed without passing that engine target.
+int UMSX_TargetKind(string ability,int command,int kind) {
+    string scope;
+    if (kind==c_orderTargetNone || ability=="") { return kind; }
+    scope=CatalogEntryScope(c_gameCatalogAbil,ability);
+    if ((scope=="CAbilHarvest" && command==1) || scope=="CAbilEffectInstant" || scope=="CAbilStop" || scope=="CAbilHoldPosition") {
+        return c_orderTargetNone;
+    }
+    return kind;
+}
+// Resolve a random target only once. An empty group is a skipped order.
+bool UMSX_GroupOrderAtUnit(unitgroup who,abilcmd cmd,unit destination,int queue) {
+    if (who==null || destination==null || !UnitIsAlive(destination)) { uxSkipped+=1; return false; }
+    return UnitGroupIssueOrder(who,OrderTargetingPoint(cmd,UnitGetPosition(destination)),queue);
+}
+bool UMSX_OrderAtUnit(unit who,abilcmd cmd,unit destination,int queue) {
+    if (who==null || destination==null) { return false; }
+    return UnitIssueOrder(who,OrderTargetingPoint(cmd,UnitGetPosition(destination)),queue);
+}
+// Some seats have no hero during the transition from a cinematic.
+void UMSX_PanToUnit(int p,unit subject,fixed duration,fixed speed,fixed decel,bool smart) {
+    if (subject!=null) { UMSX_CameraPan(p,UnitGetPosition(subject),duration,speed,decel,smart); }
+}
+// SC2 validates the absolute coordinates as well as the rectangle size.
+// Preserve valid non-rectangular regions. Clip only an out-of-range boundary.
+void UMSX_RegionPlayableMapSet(region area) {
+    point lo;
+    point hi;
+    fixed x;
+    fixed y;
+    fixed right;
+    fixed top;
+    if (area==null) { return; }
+    lo=RegionGetBoundsMin(area);
+    hi=RegionGetBoundsMax(area);
+    if (lo==null || hi==null) { return; }
+    x=PointGetX(lo);
+    y=PointGetY(lo);
+    right=PointGetX(hi);
+    top=PointGetY(hi);
+    if (right-x<1.0 || top-y<1.0) { return; }
+    if (x<1.0 || y<1.0 || right>255.0 || top>255.0) {
+        if (x<1.0) { x=1.0; }
+        if (y<1.0) { y=1.0; }
+        if (right>255.0) { right=255.0; }
+        if (top>255.0) { top=255.0; }
+        if (right-x<1.0 || top-y<1.0) { return; }
+        area=RegionRect(x,y,right,top);
+    }
+    RegionPlayableMapSet(area);
+}
+
+// Keep only individual pauses owned by the map. The temporary blanket pause
+// must never become part of the checkpoint.
+unitgroup uxPaused;
+unitgroup uxRunning;
+void UMSX_SnapshotPauses() {
+    unitgroup all=UnitGroup(null,c_playerAny,RegionEntireMap(),UnitFilter(0,0,(1 << c_targetFilterMissile),(1 << (c_targetFilterDead-32))),0);
+    int i=UnitGroupCount(all,c_unitCountAll);
+    unit u;
+    uxPaused=UnitGroupEmpty();
+    uxRunning=UnitGroupEmpty();
+    while (i>0) {
+        u=UnitGroupUnit(all,i);
+        if (u!=null && UnitTestState(u,c_unitStatePaused)) { UnitGroupAdd(uxPaused,u); }
+        i-=1;
+    }
+}
+// Rebuilding and emergency rollback each supply their own complete pause set.
+void UMSX_ResetPauses() {
+    uxPaused=UnitGroupEmpty();
+    uxRunning=UnitGroupEmpty();
+}
+bool UMSX_WasPaused(unit u) {
+    return uxPaused!=null && UnitGroupHasUnit(uxPaused,u);
+}
+void UMSX_RestorePause(unit u,bool paused) {
+    if (u==null) { return; }
+    if (paused) { UnitGroupAdd(uxPaused,u); }
+    else { UnitGroupAdd(uxRunning,u); }
+}
+// Release a paused survivor even if the later scenario had frozen it.
+void UMSX_ApplyPauses(unitgroup members,bool paused) {
+    int i;
+    unit u;
+    if (members==null) { return; }
+    i=UnitGroupCount(members,c_unitCountAll);
+    while (i>0) {
+        u=UnitGroupUnit(members,i);
+        if (u!=null && UnitIsAlive(u) && UnitTestState(u,c_unitStatePaused)!=paused) {
+            UnitSetState(u,c_unitStatePaused,paused);
+        }
+        i-=1;
+    }
+}
+void UMSX_ReleasePauses() {
+    UMSX_ApplyPauses(uxRunning,false);
+    UMSX_ApplyPauses(uxPaused,true);
+    uxPaused=null;
+    uxRunning=null;
+}
+
+// The native mission counter has no setter. Replace just its label after a
+// rewind and leave visibility, positioning and skin to MissionTimePanel.
+int uxClockLabel;
+int uxEngineLabel;
+int uxLastSecond=-1;
+void UMSX_ShowClock(int seconds) {
+    string path="UIContainer/ConsoleUIContainer/MissionTimePanel/";
+    string minutes;
+    string rest;
+    if (seconds<0) {
+        if (uxClockLabel>0) { DialogControlSetVisible(uxClockLabel,PlayerGroupAll(),false); }
+        if (uxEngineLabel>0) { DialogControlSetVisible(uxEngineLabel,PlayerGroupAll(),true); }
+        uxLastSecond=-1;
+        return;
+    }
+    if (uxLastSecond==seconds) { return; }
+    if (uxLastSecond<0) {
+        uxClockLabel=DialogControlHookupStandard(c_triggerControlTypeLabel,path+"UMSTime");
+        uxEngineLabel=DialogControlHookupStandard(c_triggerControlTypeLabel,path+"TimeLabel");
+        if (uxClockLabel>0 && uxEngineLabel>0) {
+            DialogControlSetVisible(uxEngineLabel,PlayerGroupAll(),false);
+            DialogControlSetVisible(uxClockLabel,PlayerGroupAll(),true);
+        }
+    }
+    uxLastSecond=seconds;
+    if (uxClockLabel<=0 || uxEngineLabel<=0) { return; }
+    minutes=IntToString(seconds/60);
+    rest=IntToString(seconds%60);
+    if (seconds%60<10) { rest="0"+rest; }
+    DialogControlSetPropertyAsText(uxClockLabel,c_triggerControlPropertyText,PlayerGroupAll(),StringToText(minutes+":"+rest));
+}
+
+// Record real map changes only. UMS never records its own temporary grade.
+string uxAuthoredLight;
+string uxRestoreLight;
+void UMSX_GameSetLighting(string name,fixed blend) {
+    uxAuthoredLight=name;
+    GameSetLighting(name,blend);
+}
+// Do not guess a map's original light. Unknown profiles keep their original fade.
+void UMSX_Gray(bool start) {
+    if (start) {
+        uxRestoreLight="";
+        if (uxAuthoredLight==null || uxAuthoredLight=="" || !CatalogEntryIsValid(c_gameCatalogLight,uxAuthoredLight)) { return; }
+        if (!CatalogEntryIsValid(c_gameCatalogLight,"UMSResumeGray")) { return; }
+        uxRestoreLight=uxAuthoredLight;
+        GameSetLighting("UMSResumeGray",0.0);
+    }
+    else if (uxRestoreLight!=null && uxRestoreLight!="") {
+        if (uxAuthoredLight==uxRestoreLight) { GameSetLighting(uxRestoreLight,0.80); }
+        uxRestoreLight="";
+    }
+}
+
+// Preserve command modifiers. Queue insertion is controlled separately.
+// Never forge a user-input event or a system dispatch on replay.
+int UMSX_OrderFlags(order o) {
+    int flags=0;
+    if (OrderGetFlag(o,c_cmdAlternate)) { flags+=1; }
+    if (OrderGetFlag(o,c_cmdRepeat)) { flags+=2; }
+    if (OrderGetFlag(o,c_cmdTargetSelf)) { flags+=4; }
+    if (OrderGetFlag(o,c_cmdContinuous)) { flags+=8; }
+    if (OrderGetFlag(o,c_cmdBuildOnSelf)) { flags+=16; }
+    if (OrderGetFlag(o,c_cmdAttackOnce)) { flags+=32; }
+    if (OrderGetFlag(o,c_cmdQueued)) { flags+=64; }
+    if (OrderGetFlag(o,c_cmdUser)) { flags+=128; }
+    return flags;
+}
+void UMSX_OrderApply(order o,int flags,int player) {
+    if (player>0 && player<c_maxPlayers) { OrderSetPlayer(o,player); }
+    if ((flags & 1)!=0) { OrderSetFlag(o,c_cmdAlternate,true); }
+    if ((flags & 2)!=0) { OrderSetFlag(o,c_cmdRepeat,true); }
+    if ((flags & 4)!=0) { OrderSetFlag(o,c_cmdTargetSelf,true); }
+    if ((flags & 8)!=0) { OrderSetFlag(o,c_cmdContinuous,true); }
+    if ((flags & 16)!=0) { OrderSetFlag(o,c_cmdBuildOnSelf,true); }
+    if ((flags & 32)!=0) { OrderSetFlag(o,c_cmdAttackOnce,true); }
+}
+
+// Titles have no native getter. Bind the actual constructor result, including
+// localized text and subsequent empty overrides, to the current window.
+int UMSX_TimerWindowCreate(timer clock,text title,bool a,bool b) {
+    int window=TimerWindowCreate(clock,title,a,b);
+    if (window>0) { DataTableSetText(true,"UMS47.Window."+IntToString(window),title); }
+    if (window>0) { DataTableSetInt(true,"UMS47.Border."+IntToString(window),0); }
+    return window;
+}
+void UMSX_TimerWindowSetTitle(int window,text title) {
+    TimerWindowSetTitle(window,title);
+    if (window>0) { DataTableSetText(true,"UMS47.Window."+IntToString(window),title); }
+}
+void UMSX_TimerWindowShowBorder(int window,bool visible) {
+    string binding="UMS47.Border."+IntToString(window);
+    TimerWindowShowBorder(window,visible);
+    if (window>0) {
+        if (visible) { DataTableSetInt(true,binding,1); }
+        else { DataTableSetInt(true,binding,2); }
+    }
+}
+int UMSX_WindowBorder(int window) {
+    string binding="UMS47.Border."+IntToString(window);
+    if (window>0 && DataTableValueExists(true,binding)) { return DataTableGetInt(true,binding); }
+    return 0;
+}
+
+// A saved label can be empty, but a missing label cannot be reconstructed.
+// Check every key before clearing the live list. Bound the work by the
+// validated snapshot, including split banks and the volatile recovery copy.
+bool UMSX_ListValid(string k,int count) {
+    int j=1;
+    if (count<0) { return false; }
+    if (count>4096 && count>UMSX_TotalKeyCount(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec)) { return false; }
+    while (j<=count) {
+        if (!UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"NameT"+k+"L"+IntToString(j))) { return false; }
+        if (j%256==0) { Wait(0.0625,c_timeReal); }
+        j+=1;
+    }
+    return true;
+}
+// Preserve label order and select only after rebuilding the destination list.
+// Registry-only widgets and Expanded use the same label codec.
+void UMSX_ListRows(string k,int id,int p,playergroup pg,bool save) {
+    int j;
+    int n;
+    string list=UMSX_ListKey(id,p);
+    if (save) {
+        n=DialogControlGetItemCount(id,p);
+        if (n==0 || (DataTableValueExists(true,list) && DataTableGetInt(true,list)==n)) {
+            j=1;
+            while (j<=n && DataTableValueExists(true,list+IntToString(j))) {
+                UMS_SaveText(k+"L"+IntToString(j),DataTableGetText(true,list+IntToString(j)));
+                if (j%256==0) { Wait(0.0625,c_timeReal); }
+                j+=1;
+            }
+            if (j>n) {
+                UMS_SaveInt(k+"Selected",DialogControlGetSelectedItem(id,p));
+                UMS_SaveInt(k+"List",n+1);
+            }
+            else {
+                DataTableSetString(true,"UMS.FieldReport","List label not observed "+k+" #"+IntToString(j));
+                uxUnknown+=1;
+            }
+        }
+        else {
+            uxUnknown+=1;
+            DataTableSetString(true,"UMS.FieldReport","Unobserved list contents "+k);
+        }
+        return;
+    }
+    n=UMS_LoadInt(k+"List")-1;
+    // Unobserved templates have neither key. A selection of zero is a
+    // recorded value, so losing just one key must not clear a live vote.
+    if (!UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+k+"Selected")) {
+        if (n>=0) { DataTableSetString(true,"UMS.VerifyError","Incomplete list "+k+" selection"); }
+        return;
+    }
+    if (n<0) {
+        DataTableSetString(true,"UMS.VerifyError","Incomplete list "+k+" count");
+        return;
+    }
+    if (UMS_LoadInt(k+"Selected")>n) {
+        DataTableSetString(true,"UMS.VerifyError","Invalid selection "+k);
+        return;
+    }
+    if (!UMSX_ListValid(k,n)) {
+        DataTableSetString(true,"UMS.VerifyError","Incomplete list "+k);
+        return;
+    }
+    UMSX_RemoveAllItems(id,pg);
+    j=1;
+    while (j<=n) {
+        UMSX_AddItem(id,pg,UMS_LoadText(k+"L"+IntToString(j)));
+        if (j%256==0) { Wait(0.0625,c_timeReal); }
+        j+=1;
+    }
+    UMSX_Mismatch(k,p,"Item count",n,DialogControlGetItemCount(id,p));
+    j=UMS_LoadInt(k+"Selected");
+    if (j>0 && j<=n) { DialogControlSelectItem(id,pg,j); }
+    else { DialogControlClearSelectedItem(id,pg); }
+    n=DialogControlGetSelectedItem(id,p);
+    if (j>0 || n>0) { UMSX_Mismatch(k,p,"Selected item",j,n); }
+}
+// Replay only properties belonging to the original control kind.
+void UMSX_Control(string key,int id,bool save) {
+    int p=1;
+    int q;
+    int n;
+    int t;
+    string k;
+    string fade;
+    playergroup pg;
+    if (id<=0) { return; }
+    t=DialogControlGetType(id);
+    // Inspect the saved kind before writing even the inactive-seat masks.
+    if (!save) {
+        n=0;
+        while (p<c_maxPlayers && n==0) {
+            n=UMS_LoadInt(key+"u"+IntToString(p)+"Type");
+            if (n>0 && n!=t+1) {
+                DataTableSetString(true,"UMS.VerifyError","Control type mismatch "+key+" P"+IntToString(p)+" expected "+IntToString(n-1)+" got "+IntToString(t));
+                return;
+            }
+            p+=1;
+        }
+        p=1;
+    }
+    UMSX_SeatFlags(key,id,save);
+    while (p<c_maxPlayers) {
+        q=p;
+        if (!save) { q=UMS_GetMappedPlayer(p); }
+        k=key+"u"+IntToString(p);
+        if (q>0 && q<c_maxPlayers && PlayerType(q)==c_playerTypeUser && PlayerStatus(q)==c_playerStatusActive) {
+            pg=PlayerGroupSingle(q);
+            fade="UMS.fade."+IntToString(id)+"."+IntToString(q);
+            if (save) {
+                UMS_SaveInt(k+"Type",t+1);
+                UMSX_FadeIO(k,fade,id,pg,true);
+                UMSX_State(k,id,q,pg,true);
+                if (t==c_triggerControlTypeListBox || t==c_triggerControlTypePulldown) {
+                    UMSX_ListRows(k,id,q,pg,true);
+                }
+            }
+            else if (UMS_LoadInt(k+"Type")==t+1) {
+                UMSX_FadeIO(k,fade,id,pg,false);
+                UMSX_State(k,id,q,pg,false);
+                UMSX_DeferLayout(k,id,q);
+                if (t==c_triggerControlTypeListBox || t==c_triggerControlTypePulldown) {
+                    UMSX_ListRows(k,id,q,pg,false);
+                }
+            }
+        }
+        p+=1;
+    }
+}
+
+// Native-signature entry points for editable GUI actions and AST-routed
+// custom functions. Generated continuation recipes use the same journal.
+void UMSX_DialogControlFadeTransparency(int id,playergroup audience,fixed duration,fixed value) {
+    UMSX_Fade(id,audience,duration,value);
+}
+void UMSX_DialogControlAddItem(int id,playergroup audience,text value) {
+    UMSX_AddItem(id,audience,value);
+}
+void UMSX_DialogControlRemoveItem(int id,playergroup audience,int index) {
+    UMSX_RemoveItem(id,audience,index);
+}
+void UMSX_DialogControlRemoveAllItems(int id,playergroup audience) {
+    UMSX_RemoveAllItems(id,audience);
+}

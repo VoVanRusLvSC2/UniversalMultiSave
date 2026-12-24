@@ -1,0 +1,546 @@
+
+// The list API exposes count and selection but no item text. Mirror only complete lists.
+string UMSX_ListKey(int id,int p) {
+    return "UMS.list."+IntToString(id)+"."+IntToString(p)+".";
+}
+// Clear both the native list and its session-only mirror.
+void UMSX_RemoveAllItems(int id,playergroup audience) {
+    int p=1;
+    if (id<=0) { return; }
+    DialogControlRemoveAllItems(id,audience);
+    while (p<c_maxPlayers) {
+        if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive && PlayerGroupHasPlayer(audience,p)) { DataTableSetInt(true,UMSX_ListKey(id,p),0); }
+        p+=1;
+    }
+}
+// Record an inserted label only if no earlier label is unknown.
+void UMSX_AddItem(int id,playergroup audience,text value) {
+    int p=1;
+    int count;
+    string k;
+    if (id<=0) { return; }
+    DialogControlAddItem(id,audience,value);
+    while (p<c_maxPlayers) {
+        if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive && PlayerGroupHasPlayer(audience,p)) {
+            k=UMSX_ListKey(id,p);
+            count=DialogControlGetItemCount(id,p);
+            if (count==1 || (DataTableValueExists(true,k) && DataTableGetInt(true,k)==count-1)) {
+                DataTableSetText(true,k+IntToString(count),value);
+                DataTableSetInt(true,k,count);
+            }
+        }
+        p+=1;
+    }
+}
+// Maintain list item indices for every viewer independently.
+void UMSX_RemoveItem(int id,playergroup audience,int index) {
+    int p=1;
+    int count;
+    int j;
+    string k;
+    if (id<=0) { return; }
+    DialogControlRemoveItem(id,audience,index);
+    while (p<c_maxPlayers) {
+        if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive && PlayerGroupHasPlayer(audience,p)) {
+            k=UMSX_ListKey(id,p);
+            count=DialogControlGetItemCount(id,p);
+            if (DataTableValueExists(true,k) && DataTableGetInt(true,k)==count+1 && index>0 && index<=count+1) {
+                j=index;
+                while (j<=count) {
+                    DataTableSetText(true,k+IntToString(j),DataTableGetText(true,k+IntToString(j+1)));
+                    j+=1;
+                }
+                DataTableSetInt(true,k,count);
+            }
+        }
+        p+=1;
+    }
+}
+// Restore the list before selection. Only use type-specific property getters.
+// Keep template bindings out of the ordinary property reader.
+int UMSX_DialogControlHookupStandard(int kind,string path) {
+    int id=DialogControlHookupStandard(kind,path);
+    if (id>0) { DataTableSetString(true,"UMS.xml."+IntToString(id),path); }
+    return id;
+}
+// Keep template bindings out of the ordinary property reader.
+int UMSX_DialogControlHookup(int panel,int kind,string path) {
+    int id=DialogControlHookup(panel,kind,path);
+    if (id>0) { DataTableSetString(true,"UMS.xml."+IntToString(id),path); }
+    return id;
+}
+// Keep template bindings out of the ordinary property reader.
+int UMSX_DialogControlCreateFromTemplate(int panel,int kind,string path) {
+    int id;
+    if (panel<=0 || path=="") { uxSkipped+=1; return 0; }
+    id=DialogControlCreateFromTemplate(panel,kind,path);
+    if (id>0) {
+        ums_resetControl(id);
+        DataTableSetString(true,"UMS.xml."+IntToString(id),path);
+    }
+    return id;
+}
+// Mirror Visible per recipient without querying an unsupported property.
+// An external library may keep stale positive IDs after the map clears the UI.
+// Retire its unobservable bindings before the engine can recycle those IDs.
+// DialogGetRelativeDialog does not expose a unit attachment. Keep the
+// native arguments for this dialog generation and serialize the host by slot.
+int uxDialogEpoch;
+void UMSX_UnmountDialog(int id) {
+    string k="UMS.mount."+IntToString(id);
+    if (!DataTableValueExists(true,k)) { return; }
+    DataTableValueRemove(true,k);
+    DataTableValueRemove(true,k+"host");
+    DataTableValueRemove(true,k+"point");
+    DataTableValueRemove(true,k+"args");
+}
+void UMSX_DialogDestroy(int id) {
+    UMSX_UnmountDialog(id);
+    DialogDestroy(id);
+}
+void UMSX_DialogSetPosition(int id,int anchor,int x,int y) {
+    DialogSetPosition(id,anchor,x,y);
+    UMSX_UnmountDialog(id);
+}
+void UMSX_DialogSetPositionRelative(int id,int anchor,int parent,int rel,int x,int y) {
+    DialogSetPositionRelative(id,anchor,parent,rel,x,y);
+    UMSX_UnmountDialog(id);
+}
+void UMSX_MountDialog(int id,unit host,string attachment,int mode,int anchor,int x,int y) {
+    string k="UMS.mount."+IntToString(id);
+    if (id<=0 || host==null || !UnitIsValid(host)) { UMSX_UnmountDialog(id); return; }
+    DataTableSetInt(true,k,uxDialogEpoch);
+    DataTableSetUnit(true,k+"host",host);
+    DataTableSetString(true,k+"point",attachment);
+    DataTableSetString(true,k+"args",IntToString(mode)+" "+IntToString(anchor)+" "+IntToString(x)+" "+IntToString(y));
+}
+void UMSX_DialogSetPositionRelativeToUnit(int id,unit host,string attachment,int x,int y) {
+    DialogSetPositionRelativeToUnit(id,host,attachment,x,y);
+    UMSX_MountDialog(id,host,attachment,1,0,x,y);
+}
+void UMSX_DialogSetPositionRelativeToUnitWithAnchor(int id,unit host,string attachment,int anchor,int x,int y) {
+    DialogSetPositionRelativeToUnitWithAnchor(id,host,attachment,anchor,x,y);
+    UMSX_MountDialog(id,host,attachment,2,anchor,x,y);
+}
+void UMSX_DialogMountIO(string key,int id,bool save) {
+    string k="UMS.mount."+IntToString(id);
+    string prefix="Mount47"+key;
+    string args;
+    string attachment;
+    unit host;
+    int mode;
+    int x;
+    int y;
+    if (save) {
+        if (!DataTableValueExists(true,k) || DataTableGetInt(true,k)!=uxDialogEpoch || DialogIsFullscreen(id) || DialogGetRelativeDialog(id)>0) { return; }
+        host=DataTableGetUnit(true,k+"host");
+        if (host==null || !UnitIsValid(host) || !UnitIsAlive(host) || libA55E0401_gf_GuiUid(host)<=0) {
+            DataTableSetString(true,"UMS.FieldReport","Dialog host unavailable, using saved position "+key);
+            return;
+        }
+        UMS_SaveUnit(prefix,host);
+        UMS_SaveString(prefix+"point",DataTableGetString(true,k+"point"));
+        UMS_SaveString(prefix+"args",DataTableGetString(true,k+"args"));
+        return;
+    }
+    UMSX_UnmountDialog(id);
+    args=UMS_LoadString(prefix+"args");
+    if (args=="" || args==null) { return; }
+    mode=StringToInt(StringWord(args,1));
+    host=UMS_LoadUnit(prefix);
+    if ((mode!=1 && mode!=2) || StringWord(args,4)=="" || host==null || !UnitIsValid(host) || !UnitIsAlive(host)) {
+        DataTableSetString(true,"UMS.VerifyError","Invalid dialog attachment "+key);
+        return;
+    }
+    x=StringToInt(StringWord(args,3));
+    y=StringToInt(StringWord(args,4));
+    attachment=UMS_LoadString(prefix+"point");
+    if (mode==1) { UMSX_DialogSetPositionRelativeToUnit(id,host,attachment,x,y); }
+    else { UMSX_DialogSetPositionRelativeToUnitWithAnchor(id,host,attachment,StringToInt(StringWord(args,2)),x,y); }
+}
+void UMSX_DialogDestroyAll() {
+    uxDialogEpoch+=1;
+    DataTableSetBool(true,"UMS47.ExternalUIRetired",true);
+    DialogDestroyAll();
+}
+void UMSX_DialogControlSetVisible(int id,playergroup pg,bool value) {
+    int p=1;
+    string k;
+    if (id<=0) { uxSkipped+=1; return; }
+    DialogControlSetVisible(id,pg,value);
+    while (p<c_maxPlayers) {
+        if (PlayerGroupHasPlayer(pg,p)) {
+            k="UMS.ui."+IntToString(id)+"."+IntToString(p);
+            DataTableSetBool(true,k+"V",value);
+        }
+        p+=1;
+    }
+}
+// Mirror Enabled per recipient without querying an unsupported property.
+void UMSX_DialogControlSetEnabled(int id,playergroup pg,bool value) {
+    int p=1;
+    string k;
+    if (id<=0) { uxSkipped+=1; return; }
+    DialogControlSetEnabled(id,pg,value);
+    while (p<c_maxPlayers) {
+        if (PlayerGroupHasPlayer(pg,p)) {
+            k="UMS.ui."+IntToString(id)+"."+IntToString(p);
+            DataTableSetBool(true,k+"E",value);
+        }
+        p+=1;
+    }
+}
+// Mirror Size per recipient without querying an unsupported property.
+void UMSX_DialogControlSetSize(int id,playergroup pg,int w,int h) {
+    int p=1;
+    string k;
+    if (id<=0) { uxSkipped+=1; return; }
+    DialogControlSetSize(id,pg,w,h);
+    while (p<c_maxPlayers) {
+        if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive && PlayerGroupHasPlayer(pg,p)) {
+            k="UMS.ui."+IntToString(id)+"."+IntToString(p);
+            DataTableSetInt(true,k+"W",w);
+            DataTableSetInt(true,k+"H",h);
+        }
+        p+=1;
+    }
+}
+// Typed writes from the SDK. No speculative getters on arbitrary control kinds.
+// Mirror only participants whose per-player properties are actually saved.
+void UMSX_ObserveBool(int id,int property,playergroup pg,bool value) {
+    int p=1;
+    int bit=0;
+    string k;
+    if (property==c_triggerControlPropertyChecked) { bit=64; }
+    if (property==c_triggerControlPropertyTiled) { bit=4096; }
+    if (property==c_triggerControlPropertyClickOnDown) { bit=16384; }
+    if (property==c_triggerControlPropertyBackgroundVisible) { bit=131072; }
+    if (property==c_triggerControlPropertyAcceptMouseTarget) { bit=262144; }
+    if (bit==0) { return; }
+    while (p<c_maxPlayers) {
+        if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive && PlayerGroupHasPlayer(pg,p)) {
+            k="UMS.ui."+IntToString(id)+"."+IntToString(p)+"Prop";
+            if (DataTableValueExists(true,k)) { DataTableSetInt(true,k,DataTableGetInt(true,k)|bit); }
+            else { DataTableSetInt(true,k,bit); }
+            DataTableSetBool(true,k+IntToString(bit),value);
+        }
+        p+=1;
+    }
+}
+void UMSX_ObserveColor(int id,int property,playergroup pg,color value) {
+    int p=1;
+    int bit=0;
+    string k;
+    if (property==c_triggerControlPropertyDesaturationColor) { bit=32768; }
+    if (property==c_triggerControlPropertyTintColor) { bit=524288; }
+    if (property==c_triggerControlPropertyTeamColor) { bit=1048576; }
+    if (property==c_triggerControlPropertyFillColor) { bit=16777216; }
+    if (bit==0) { return; }
+    while (p<c_maxPlayers) {
+        if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive && PlayerGroupHasPlayer(pg,p)) {
+            k="UMS.ui."+IntToString(id)+"."+IntToString(p)+"Prop";
+            if (DataTableValueExists(true,k)) { DataTableSetInt(true,k,DataTableGetInt(true,k)|bit); }
+            else { DataTableSetInt(true,k,bit); }
+            DataTableSetColor(true,k+IntToString(bit),value);
+        }
+        p+=1;
+    }
+}
+void UMSX_ObserveFixed(int id,int property,playergroup pg,fixed value) {
+    int p=1;
+    int bit=0;
+    string k;
+    if (property==c_triggerControlPropertyMinValue) { bit=2; }
+    if (property==c_triggerControlPropertyMaxValue) { bit=4; }
+    if (property==c_triggerControlPropertyValue) { bit=8; }
+    if (bit==0) { return; }
+    while (p<c_maxPlayers) {
+        if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive && PlayerGroupHasPlayer(pg,p)) {
+            k="UMS.ui."+IntToString(id)+"."+IntToString(p)+"Prop";
+            if (DataTableValueExists(true,k)) { DataTableSetInt(true,k,DataTableGetInt(true,k)|bit); }
+            else { DataTableSetInt(true,k,bit); }
+            DataTableSetFixed(true,k+IntToString(bit),value);
+        }
+        p+=1;
+    }
+}
+void UMSX_ObserveInt(int id,int property,playergroup pg,int value) {
+    int p=1;
+    int bit=0;
+    string k;
+    if (property==c_triggerControlPropertyRotation) { bit=32; }
+    if (property==c_triggerControlPropertyImageType) { bit=1024; }
+    if (property==c_triggerControlPropertyBlendMode) { bit=2048; }
+    if (property==c_triggerControlPropertyRenderPriority) { bit=8192; }
+    if (property==c_triggerControlPropertyRenderType) { bit=2097152; }
+    if (property==c_triggerControlPropertyAllowedButtons) { bit=8388608; }
+    if (bit==0) { return; }
+    while (p<c_maxPlayers) {
+        if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive && PlayerGroupHasPlayer(pg,p)) {
+            k="UMS.ui."+IntToString(id)+"."+IntToString(p)+"Prop";
+            if (DataTableValueExists(true,k)) { DataTableSetInt(true,k,DataTableGetInt(true,k)|bit); }
+            else { DataTableSetInt(true,k,bit); }
+            DataTableSetInt(true,k+IntToString(bit),value);
+        }
+        p+=1;
+    }
+}
+void UMSX_ObserveString(int id,int property,playergroup pg,string value) {
+    int p=1;
+    int bit=0;
+    string k;
+    if (property==c_triggerControlPropertyModel) { bit=1; }
+    if (property==c_triggerControlPropertyEditText) { bit=128; }
+    if (property==c_triggerControlPropertyStyle) { bit=256; }
+    if (property==c_triggerControlPropertyHoverImage) { bit=512; }
+    if (property==c_triggerControlPropertyCamera) { bit=65536; }
+    if (property==c_triggerControlPropertyUnitLink) { bit=4194304; }
+    if (bit==0) { return; }
+    while (p<c_maxPlayers) {
+        if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive && PlayerGroupHasPlayer(pg,p)) {
+            k="UMS.ui."+IntToString(id)+"."+IntToString(p)+"Prop";
+            if (DataTableValueExists(true,k)) { DataTableSetInt(true,k,DataTableGetInt(true,k)|bit); }
+            else { DataTableSetInt(true,k,bit); }
+            DataTableSetString(true,k+IntToString(bit),value);
+        }
+        p+=1;
+    }
+}
+void UMSX_ObserveText(int id,int property,playergroup pg,text value) {
+    int p=1;
+    int bit=0;
+    string k;
+    if (property==c_triggerControlPropertyText) { bit=16; }
+    if (bit==0) { return; }
+    while (p<c_maxPlayers) {
+        if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive && PlayerGroupHasPlayer(pg,p)) {
+            k="UMS.ui."+IntToString(id)+"."+IntToString(p)+"Prop";
+            if (DataTableValueExists(true,k)) { DataTableSetInt(true,k,DataTableGetInt(true,k)|bit); }
+            else { DataTableSetInt(true,k,bit); }
+            DataTableSetText(true,k+IntToString(bit),value);
+        }
+        p+=1;
+    }
+}
+void UMSX_DialogControlSetPropertyAsInt(int id,int property,playergroup pg,int value) {
+    if (id<=0) { uxSkipped+=1; return; }
+    DialogControlSetPropertyAsInt(id,property,pg,value);
+    UMSX_ObserveInt(id,property,pg,value);
+}
+void UMSX_DialogControlSetPropertyAsFixed(int id,int property,playergroup pg,fixed value) {
+    if (id<=0) { uxSkipped+=1; return; }
+    DialogControlSetPropertyAsFixed(id,property,pg,value);
+    UMSX_ObserveFixed(id,property,pg,value);
+}
+// Desaturation is independent of the selected frame and tint.
+void UMSX_DialogControlSetPropertyAsBool(int id,int property,playergroup pg,bool value) {
+    int p=1;
+    if (id<=0) { uxSkipped+=1; return; }
+    if (property==c_triggerControlPropertyEnabled) { UMSX_DialogControlSetEnabled(id,pg,value); return; }
+    if (property==c_triggerControlPropertyVisible) { UMSX_DialogControlSetVisible(id,pg,value); return; }
+    DialogControlSetPropertyAsBool(id,property,pg,value);
+    UMSX_ObserveBool(id,property,pg,value);
+    if (property!=c_triggerControlPropertyDesaturated) { return; }
+    while (p<c_maxPlayers) {
+        if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive && PlayerGroupHasPlayer(pg,p)) {
+            DataTableSetBool(true,"UMS.ui."+IntToString(id)+"."+IntToString(p)+"Gray",value);
+        }
+        p+=1;
+    }
+}
+void UMSX_libNtve_gf_SetDialogItemDesaturated(int id,bool value,playergroup pg) {
+    UMSX_DialogControlSetPropertyAsBool(id,c_triggerControlPropertyDesaturated,pg,value);
+}
+// Mirror Color per recipient without querying an unsupported property.
+void UMSX_DialogControlSetPropertyAsColor(int id,int property,playergroup pg,color value) {
+    int p=1;
+    string k;
+    if (id<=0) { uxSkipped+=1; return; }
+    DialogControlSetPropertyAsColor(id,property,pg,value);
+    UMSX_ObserveColor(id,property,pg,value);
+    if (property!=c_triggerControlPropertyColor) { return; }
+    while (p<c_maxPlayers) {
+        if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive && PlayerGroupHasPlayer(pg,p)) {
+            k="UMS.ui."+IntToString(id)+"."+IntToString(p);
+            DataTableSetColor(true,k+"C",value);
+        }
+        p+=1;
+    }
+}
+// Mirror Tooltip per recipient without querying an unsupported property.
+void UMSX_RememberText(int id,int property,playergroup pg,text value) {
+    int p=1;
+    string k;
+    if (id<=0) { uxSkipped+=1; return; }
+    UMSX_ObserveText(id,property,pg,value);
+    if (property!=c_triggerControlPropertyTooltip) { return; }
+    while (p<c_maxPlayers) {
+        if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive && PlayerGroupHasPlayer(pg,p)) {
+            k="UMS.ui."+IntToString(id)+"."+IntToString(p);
+            DataTableSetText(true,k+"T",value);
+        }
+        p+=1;
+    }
+}
+
+int uxUnknown;
+
+void UMSX_DialogControlSetPropertyAsText(int id,int property,playergroup pg,text value) {
+    if (id<=0) { uxSkipped+=1; return; }
+    DialogControlSetPropertyAsText(id,property,pg,value);
+    UMSX_RememberText(id,property,pg,value);
+}
+// Record the latest observed layout. References are converted to field keys at capture.
+string UMSX_LayoutKey(int id,int p) {
+    return "UMS.pos."+IntToString(id)+"."+IntToString(p);
+}
+void UMSX_DialogControlSetFullDialog(int id,playergroup pg,bool value) {
+    int p=1;
+    if (id<=0) { uxSkipped+=1; return; }
+    DialogControlSetFullDialog(id,pg,value);
+    while (p<c_maxPlayers) {
+        if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive && PlayerGroupHasPlayer(pg,p)) { DataTableSetBool(true,UMSX_LayoutKey(id,p)+"F",value); }
+        p+=1;
+    }
+}
+// In-memory parent IDs must never be written to a checkpoint.
+void UMSX_Position(int id,playergroup pg,int anchor,int parent,int rel,int x,int y) {
+    int p=1;
+    string m;
+    while (p<c_maxPlayers) {
+        if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive && PlayerGroupHasPlayer(pg,p)) {
+            m=UMSX_LayoutKey(id,p);
+            DataTableSetInt(true,m+"P",parent);
+            DataTableSetString(true,m,IntToString(anchor)+" "+IntToString(rel)+" "+IntToString(x)+" "+IntToString(y));
+        }
+        p+=1;
+    }
+}
+// Mirror the NativeLib constructor without repeating any native write.
+// Later explicit size, relative placement and color calls use the same keys.
+void UMSX_InitialLayout(int id,int w,int h,int anchor,int dx,int dy,bool colored,color tint) {
+    int p=1;
+    string m;
+    string pos;
+    string value=IntToString(anchor)+" 0 "+IntToString(dx)+" "+IntToString(dy);
+    if (id<=0) { return; }
+    while (p<c_maxPlayers) {
+        if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive) {
+            m="UMS.ui."+IntToString(id)+"."+IntToString(p);
+            DataTableSetInt(true,m+"W",w);
+            DataTableSetInt(true,m+"H",h);
+            if (colored) { DataTableSetColor(true,m+"C",tint); }
+            pos=UMSX_LayoutKey(id,p);
+            DataTableSetInt(true,pos+"P",0);
+            DataTableSetString(true,pos,value);
+        }
+        p+=1;
+    }
+}
+bool UMSX_StandardControl(int id) {
+    int t=DialogControlGetType(id);
+    if (DataTableValueExists(true,"UMS.xml."+IntToString(id))) { return false; }
+    return t==c_triggerControlTypeButton || t==c_triggerControlTypeLabel || t==c_triggerControlTypeImage || t==c_triggerControlTypeListBox || t==c_triggerControlTypePulldown || t==c_triggerControlTypeEditBox || t==c_triggerControlTypeSlider || t==c_triggerControlTypeProgressBar || t==c_triggerControlTypeCheckBox;
+}
+// Native controls can be saved before the first explicit placement.
+void UMSX_RawGeometry(int id) {
+    int p=1;
+    int parent;
+    int relative;
+    string m;
+    string pos;
+    bool blank=DialogControlGetType(id)==c_triggerControlTypeImage;
+    if (!UMSX_StandardControl(id)) { return; }
+    while (p<c_maxPlayers) {
+        if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive) {
+            m="UMS.ui."+IntToString(id)+"."+IntToString(p);
+            // Only raw image constructors have a known empty texture.
+            // XML controls inherit art and never enter this path.
+            if (blank) { DataTableSetString(true,m+"Image",""); }
+            DataTableSetInt(true,m+"W",DialogControlGetWidth(id,p));
+            DataTableSetInt(true,m+"H",DialogControlGetHeight(id,p));
+            pos=UMSX_LayoutKey(id,p);
+            parent=DialogControlGetRelativeControl(id,p);
+            relative=0;
+            if (parent>0) { relative=DialogControlGetRelativeAnchor(id,p); }
+            DataTableSetInt(true,pos+"P",parent);
+            DataTableSetString(true,pos,IntToString(DialogControlGetAnchor(id,p))+" "+IntToString(relative)+" "+IntToString(DialogControlGetOffsetX(id,p))+" "+IntToString(DialogControlGetOffsetY(id,p)));
+            DataTableSetBool(true,pos+"F",DialogControlIsFullDialog(id,p));
+        }
+        p+=1;
+    }
+}
+// Raw caption controls have no NativeLib caption argument. Remember their
+// initial blank text without reading an uninitialized text property.
+int UMSX_DialogControlCreate(int panel,int kind) {
+    int id=DialogControlCreate(panel,kind);
+    if (id>0) {
+        ums_resetControl(id);
+        UMSX_RawGeometry(id);
+        if (kind==c_triggerControlTypeButton || kind==c_triggerControlTypeLabel) {
+            UMSX_RememberText(id,c_triggerControlPropertyText,PlayerGroupAll(),StringToText(""));
+        }
+    }
+    return id;
+}
+int UMSX_DialogControlCreateInPanel(int panel,int kind) {
+    int id=DialogControlCreateInPanel(panel,kind);
+    if (id>0) {
+        ums_resetControl(id);
+        UMSX_RawGeometry(id);
+        if (kind==c_triggerControlTypeButton || kind==c_triggerControlTypeLabel) {
+            UMSX_RememberText(id,c_triggerControlPropertyText,PlayerGroupAll(),StringToText(""));
+        }
+    }
+    return id;
+}
+// Nested template children inherit their XML properties just like top-level hooks.
+int UMSX_DialogControlCreateInPanelFromTemplate(int panel,int kind,string path) {
+    int id=DialogControlCreateInPanelFromTemplate(panel,kind,path);
+    if (id>0) {
+        ums_resetControl(id);
+        DataTableSetString(true,"UMS.xml."+IntToString(id),path);
+    }
+    return id;
+}
+// NativeLib initializes these values internally, including intentionally empty captions.
+int UMSX_libNtve_gf_CreateDialogItemLabel(int panel,int w,int h,int anchor,int dx,int dy,text caption,color tint,bool writeout,fixed duration) {
+    int id=libNtve_gf_CreateDialogItemLabel(panel,w,h,anchor,dx,dy,caption,tint,writeout,duration);
+    if (id>0) {
+        ums_resetControl(id);
+        UMSX_InitialLayout(id,w,h,anchor,dx,dy,tint!=ColorWithAlpha(0,0,0,0),tint);
+        UMSX_RememberText(id,c_triggerControlPropertyText,PlayerGroupAll(),caption);
+    }
+    return id;
+}
+int UMSX_libNtve_gf_CreateDialogItemCheckBox(int panel,int w,int h,int anchor,int dx,int dy,text tooltip,bool checked) {
+    int id=libNtve_gf_CreateDialogItemCheckBox(panel,w,h,anchor,dx,dy,tooltip,checked);
+    if (id>0) {
+        ums_resetControl(id);
+        UMSX_InitialLayout(id,w,h,anchor,dx,dy,false,ColorWithAlpha(0,0,0,0));
+        UMSX_RememberText(id,c_triggerControlPropertyTooltip,PlayerGroupAll(),tooltip);
+        UMSX_ObserveBool(id,c_triggerControlPropertyChecked,PlayerGroupAll(),checked);
+    }
+    return id;
+}
+int UMSX_libNtve_gf_CreateDialogItemButton(int panel,int w,int h,int anchor,int dx,int dy,text tooltip,text caption,string hover) {
+    int id=libNtve_gf_CreateDialogItemButton(panel,w,h,anchor,dx,dy,tooltip,caption,hover);
+    if (id>0) {
+        ums_resetControl(id);
+        UMSX_RememberText(id,c_triggerControlPropertyText,PlayerGroupAll(),caption);
+        UMSX_InitialLayout(id,w,h,anchor,dx,dy,false,ColorWithAlpha(0,0,0,0));
+        UMSX_RememberText(id,c_triggerControlPropertyTooltip,PlayerGroupAll(),tooltip);
+        if (hover!="") { UMSX_ObserveString(id,c_triggerControlPropertyHoverImage,PlayerGroupAll(),hover); }
+    }
+    return id;
+}
+void UMSX_DialogControlSetPosition(int id,playergroup pg,int anchor,int x,int y) {
+    if (id<=0) { uxSkipped+=1; return; }
+    DialogControlSetPosition(id,pg,anchor,x,y);
+    UMSX_Position(id,pg,anchor,0,0,x,y);
+}
+void UMSX_DialogControlSetPositionRelative(int id,playergroup pg,int anchor,int parent,int rel,int x,int y) {
+    if (id<=0 || parent<=0) { uxSkipped+=1; return; }
+    DialogControlSetPositionRelative(id,pg,anchor,parent,rel,x,y);
+    UMSX_Position(id,pg,anchor,parent,rel,x,y);
+}

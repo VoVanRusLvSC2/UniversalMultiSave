@@ -1,9 +1,10 @@
+import {trackedSource} from "./tracked-source.mjs";
 // Exercise tracked unit attachments across host replacement and ID reuse.
 import fs from "node:fs";
 import assert from "node:assert/strict";
 import vm from "node:vm";
 
-const src=fs.readFileSync("mod/Tracked.galaxy","utf8");
+const src=trackedSource;
 const body=src.slice(src.indexOf("int uxDialogEpoch;"),src.indexOf("void UMSX_DialogControlSetVisible("))
     .replace("int uxDialogEpoch;","var uxDialogEpoch=0;")
     .replace(/^void (\w+)\(([^)]*)\)/gm,(_,name,args)=>"function "+name+"("+args.replace(/\b(?:int|unit|string|bool) /g,"")+")")

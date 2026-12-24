@@ -1,3 +1,4 @@
+import {trackedSource} from "./tracked-source.mjs";
 import {validateRows} from './bank-fixture.mjs';
 // Execute the actual Galaxy helpers with deterministic native boundaries.
 import fs from 'node:fs';
@@ -27,7 +28,7 @@ for (const [t,fallback] of Object.entries({Int:0,Bool:false,Real:0,String:'',Fix
  a['DataTableGet'+t]=(_,k)=>table.get(k)??fallback;
 }
 function load(file,names) {
- const text=fs.readFileSync(file,'utf8');
+ const text=file===null ? trackedSource : fs.readFileSync(file,'utf8');
  for (const f of text.matchAll(/^(?:void|bool|string|fixed|int) (\w+)\(([^)]*)\) \{([\s\S]*?)^\}/gm)){
   if (names&&!names.includes(f[1]))continue;
   const code='function '+f[1]+'('+f[2].replace(/\w+ (\w+)/g,'$1')+'){'+f[3].replace(/^(\s*)(int|fixed|string|bool|playergroup) /gm,'$1let ').replaceAll('x/30','Math.trunc(x/30)')+'}';
@@ -85,7 +86,7 @@ Object.assign(a,{DialogControlGetType:()=>1,c_triggerControlTypeButton:1,c_trigg
  DialogControlIsVisible:(id,p)=>flags[id+'v'+p]??true,
  DialogControlIsEnabled:(id,p)=>flags[id+'e'+p]??true,
  DialogControlSetEnabled:(id,g,v)=>flags[id+'e'+g]=v});
-load('mod/Tracked.galaxy',['UMSX_Appearance','UMSX_Properties','UMSX_SeatFlags','UMSX_StandardControl','UMSX_UIFlags','UMSX_ApplyFlags','UMSX_Mismatch','UMSX_DialogControlSetEnabled']);
+load(null,['UMSX_Appearance','UMSX_Properties','UMSX_SeatFlags','UMSX_StandardControl','UMSX_UIFlags','UMSX_ApplyFlags','UMSX_Mismatch','UMSX_DialogControlSetEnabled']);
 Object.assign(a,{
   c_playerTypeUser:1,c_playerStatusActive:1,PlayerType:()=>1,PlayerStatus:()=>1,
   DialogControlSetPosition:(id,g,...v)=>placements.push(['pos',id,...g,...v]),
@@ -93,7 +94,7 @@ Object.assign(a,{
   DialogControlSetSize:(id,g,...v)=>placements.push(['size',id,...g,...v]),
   DialogControlSetVisible:(id,g,v)=>{flags[id+'v'+g]=v;placements.push(['visible',id,...g,v])},
 });
-load('mod/Tracked.galaxy',['UMSX_Key','UMSX_Position','UMSX_LayoutKey','UMSX_Layout','UMSX_DeferLayout','UMSX_DialogControlSetFullDialog',
+load(null,['UMSX_Key','UMSX_Position','UMSX_LayoutKey','UMSX_Layout','UMSX_DeferLayout','UMSX_DialogControlSetFullDialog',
   'UMSX_DialogControlSetPosition','UMSX_DialogControlSetPositionRelative',
   'UMSX_DialogControlSetSize','UMSX_DialogControlSetVisible']);
 Object.assign(a,{c_triggerControlTypeLabel:2,c_triggerControlTypeEditBox:4,c_triggerControlTypeCheckBox:5,c_triggerControlTypeProgressBar:6,
@@ -152,7 +153,7 @@ for(let i=0;i<100;i++){
 }
 console.log("PASS reverse control bindings survive 100 ID swaps");
 
-load('mod/Tracked.galaxy',['UMSX_RawGeometry']);
+load(null,['UMSX_RawGeometry']);
 Object.assign(a,{
  DialogControlGetWidth:(_,p)=>p*30,DialogControlGetHeight:()=>0,
  DialogControlGetAnchor:()=>4,DialogControlGetRelativeControl:(_,p)=>p===2?87:0,
@@ -273,7 +274,7 @@ for(const type of ['Ability','Unit','Upgrade','Behavior']){
  a['TechTree'+type+'Allow']=(p,link,allowed)=>tech.set([type,p,link].join(),allowed);
  a['TechTree'+type+'IsAllowed']=(p,link)=>tech.get([type,p,link].join())??baseline.get([type,p,link].join())??true;
 }
-load('mod/Tracked.galaxy',['UMSX_TechTreeSetProduceCap','UMSX_RestoreProduceCap','UMSX_TechIO','UMSX_TechTrack','UMSX_TechRead','UMSX_TechSet',
+load(null,['UMSX_TechTreeSetProduceCap','UMSX_RestoreProduceCap','UMSX_TechIO','UMSX_TechTrack','UMSX_TechRead','UMSX_TechSet',
  'UMSX_TechTreeAbilityAllow','UMSX_TechTreeUnitAllow','UMSX_TechTreeUpgradeAllow',
  'UMSX_TechTreeBehaviorAllow','UMSX_TechTreeSpecificRequirementEnable',
  'UMSX_TechTreeRequirementsEnable','UMSX_TechTreeRestrictionsEnable']);
@@ -423,7 +424,7 @@ a.UMSL_Grid("onlyFull",502,false);
 assert.deepEqual(full,[[502,2,true]]);
 console.log("PASS full-dialog property without a position record survives grid remapping");
 
-load('mod/Tracked.galaxy',['UMSX_DrainLayout','UMSX_BeginLayout','UMSX_EndLayout']);
+load(null,['UMSX_DrainLayout','UMSX_BeginLayout','UMSX_EndLayout']);
 const applied=[];
 Object.assign(a,{uxLayoutCount:0,uxLayoutIds:[],uxLayoutNames:[],uxLayoutPlayers:[],
     c_timeReal:1,Wait(){},UMSX_Layout:(...args)=>applied.push(args)});
@@ -456,7 +457,7 @@ Object.assign(a,{
 });
 a.DataTableSetTrigger=a.DataTableSetString;
 a.DataTableGetTrigger=a.DataTableGetString;
-load("mod/Tracked.galaxy",["UMSX_TriggerAddEventUnitRangePoint","UMSX_RangeSnapshot"]);
+load(null,["UMSX_TriggerAddEventUnitRangePoint","UMSX_RangeSnapshot"]);
 const rangeSource=file=>fs.readFileSync("ums_scenario/galaxy/RangePoint"+file+".galaxy","utf8")
  .replaceAll("@callback","Gate").replaceAll("@count","1");
 vm.runInNewContext("function saveGate(k){"+rangeSource("Save")+"}function sameGate(k){"+

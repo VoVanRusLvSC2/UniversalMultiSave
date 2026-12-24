@@ -1,3 +1,4 @@
+import {trackedSource} from "./tracked-source.mjs";
 // Exercise format 12 unit records using the actual Galaxy readers.
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -18,7 +19,7 @@ const api={ums_profile(){},ums_fire(){},DataTableSetString:(_,k,v)=>api[k]=v,Dat
  BankValueSetFromInt(){},Wait(){},c_timeReal:1
 };
 db.work={};
-const tracked=fs.readFileSync('mod/Tracked.galaxy','utf8');
+const tracked=trackedSource;
 const parts=new Map();
 Object.assign(api,{uxPageLimit:10000,BankSectionCount:b=>Object.keys(b).length,BankSectionName:(b,i)=>Object.keys(b)[i],uxPage:0,uxBytes:0,uxFull:false,UMSX_Full:()=>api.uxFull,IntToString:String,StringToInt:Number,
  UMSX_Part:(root,n)=>{

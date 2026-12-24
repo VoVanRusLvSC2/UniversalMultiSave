@@ -1,9 +1,10 @@
+import {trackedSource} from "./tracked-source.mjs";
 // Execute the actual Expanded property pass with per-seat edits between script writes.
 import fs from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 
-const src=fs.readFileSync('mod/Tracked.galaxy','utf8');
+const src=trackedSource;
 const bank=new Map(),table=new Map(),live=new Map();
 let denied=false;
 const context={

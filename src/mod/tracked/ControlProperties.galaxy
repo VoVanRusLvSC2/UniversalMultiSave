@@ -1,0 +1,448 @@
+int uxLayoutCount;
+string[4096] uxLayoutNames;
+int[4096] uxLayoutIds;
+int[4096] uxLayoutPlayers;
+// Keep the first page in memory. Additional placements live only for this
+// refresh pass, including the case where a failed restore is superseded.
+bool uxLayoutPending;
+void UMSX_DrainLayout(bool apply) {
+    int i=0;
+    string row;
+    string name;
+    int id;
+    int seat;
+    while (i<uxLayoutCount) {
+        if (i<4096) {
+            name=uxLayoutNames[i];
+            id=uxLayoutIds[i];
+            seat=uxLayoutPlayers[i];
+            uxLayoutNames[i]="";
+        }
+        else {
+            row="UMS.deferUI."+IntToString(i);
+            name=DataTableGetString(true,row);
+            id=DataTableGetInt(true,row+"I");
+            seat=DataTableGetInt(true,row+"P");
+            DataTableValueRemove(true,row);
+            DataTableValueRemove(true,row+"I");
+            DataTableValueRemove(true,row+"P");
+        }
+        if (apply) {
+            if (name=="" || id<=0 || seat<=0 || seat>=c_maxPlayers) {
+                DataTableSetString(true,"UMS.VerifyError","Invalid deferred UI slot "+IntToString(i));
+            }
+            else { UMSX_Layout(name,id,seat,false); }
+        }
+        i+=1;
+        if (i%512==0 && i<uxLayoutCount) { Wait(0.0625,c_timeReal); }
+    }
+    uxLayoutCount=0;
+    uxLayoutPending=false;
+}
+void UMSX_BeginLayout() {
+    if (uxLayoutCount>0) { UMSX_DrainLayout(false); }
+    uxLayoutPending=true;
+}
+void UMSX_EndLayout() {
+    UMSX_DrainLayout(true);
+}
+void UMSX_DeferLayout(string k,int id,int p) {
+    string row;
+    if (!uxLayoutPending) {
+        UMSX_Layout(k,id,p,false);
+        return;
+    }
+    if (uxLayoutCount<4096) {
+        uxLayoutNames[uxLayoutCount]=k;
+        uxLayoutIds[uxLayoutCount]=id;
+        uxLayoutPlayers[uxLayoutCount]=p;
+    }
+    else {
+        row="UMS.deferUI."+IntToString(uxLayoutCount);
+        DataTableSetString(true,row,k);
+        DataTableSetInt(true,row+"I",id);
+        DataTableSetInt(true,row+"P",p);
+    }
+    uxLayoutCount+=1;
+}
+// Property 4 is not readable on every image, including an empty tinted panel.
+void UMSX_RememberImage(int id,playergroup pg,string value) {
+    int p=1;
+    if (id<=0 || value==null) { return; }
+    while (p<c_maxPlayers) {
+        if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive && PlayerGroupHasPlayer(pg,p)) {
+            DataTableSetString(true,"UMS.ui."+IntToString(id)+"."+IntToString(p)+"Image",value);
+        }
+        p+=1;
+    }
+}
+void UMSX_DialogControlSetPropertyAsString(int id,int property,playergroup pg,string value) {
+    if (id<=0) { uxSkipped+=1; return; }
+    DialogControlSetPropertyAsString(id,property,pg,value);
+    UMSX_ObserveString(id,property,pg,value);
+    if (property==c_triggerControlPropertyImage) { UMSX_RememberImage(id,pg,value); }
+}
+void UMSX_libNtve_gf_SetDialogItemImage(int id,string value,playergroup pg) {
+    UMSX_DialogControlSetPropertyAsString(id,c_triggerControlPropertyImage,pg,value);
+}
+int UMSX_libNtve_gf_CreateDialogItemImage(int dialogId,int width,int height,int anchor,int x,int y,text tooltip,string image,int kind,bool tiled,color tint,int blend) {
+    int id=libNtve_gf_CreateDialogItemImage(dialogId,width,height,anchor,x,y,tooltip,image,kind,tiled,tint,blend);
+    if (id>0) {
+        ums_resetControl(id);
+        UMSX_InitialLayout(id,width,height,anchor,x,y,true,tint);
+        UMSX_RememberText(id,c_triggerControlPropertyTooltip,PlayerGroupAll(),tooltip);
+        UMSX_RememberImage(id,PlayerGroupAll(),image);
+        UMSX_ObserveInt(id,c_triggerControlPropertyImageType,PlayerGroupAll(),kind);
+        UMSX_ObserveBool(id,c_triggerControlPropertyTiled,PlayerGroupAll(),tiled);
+        UMSX_ObserveInt(id,c_triggerControlPropertyBlendMode,PlayerGroupAll(),blend);
+    }
+    return id;
+}
+void UMSX_libNtve_gf_SetDialogItemText(int id,text value,playergroup pg) {
+    UMSX_DialogControlSetPropertyAsText(id,c_triggerControlPropertyText,pg,value);
+}
+void UMSX_libNtve_gf_SetDialogItemRotation(int id,int value,playergroup pg) {
+    UMSX_DialogControlSetPropertyAsInt(id,c_triggerControlPropertyRotation,pg,value);
+}
+void UMSX_libNtve_gf_SetDialogItemCurrentValue(int id,fixed value,playergroup pg) {
+    UMSX_DialogControlSetPropertyAsFixed(id,c_triggerControlPropertyValue,pg,value);
+}
+void UMSX_libNtve_gf_SetDialogItemMinimumValue(int id,fixed value,playergroup pg) {
+    UMSX_DialogControlSetPropertyAsFixed(id,c_triggerControlPropertyMinValue,pg,value);
+}
+void UMSX_libNtve_gf_SetDialogItemMaximumValue(int id,fixed value,playergroup pg) {
+    UMSX_DialogControlSetPropertyAsFixed(id,c_triggerControlPropertyMaxValue,pg,value);
+}
+void UMSX_libNtve_gf_SetDialogItemChecked(int id,bool value,playergroup pg) {
+    UMSX_DialogControlSetPropertyAsBool(id,c_triggerControlPropertyChecked,pg,value);
+}
+void UMSX_libNtve_gf_SetDialogItemEditorValue(int id,string value,playergroup pg) {
+    UMSX_DialogControlSetPropertyAsString(id,c_triggerControlPropertyEditText,pg,value);
+}
+void UMSX_libNtve_gf_SetDialogItemColor(int id,color value,playergroup pg) {
+    UMSX_DialogControlSetPropertyAsColor(id,c_triggerControlPropertyColor,pg,value);
+}
+void UMSX_libNtve_gf_SetDialogItemStyle(int id,string value,playergroup pg) {
+    UMSX_DialogControlSetPropertyAsString(id,c_triggerControlPropertyStyle,pg,value);
+}
+void UMSX_libNtve_gf_SetDialogItemTooltip(int id,text value,playergroup pg) {
+    UMSX_DialogControlSetPropertyAsText(id,c_triggerControlPropertyTooltip,pg,value);
+}
+void UMSX_libNtve_gf_SetDialogItemImage2(int id,string value,playergroup pg) {
+    UMSX_DialogControlSetPropertyAsString(id,c_triggerControlPropertyHoverImage,pg,value);
+}
+void UMSX_libNtve_gf_SetDialogItemImageType(int id,int value,playergroup pg) {
+    UMSX_DialogControlSetPropertyAsInt(id,c_triggerControlPropertyImageType,pg,value);
+}
+void UMSX_libNtve_gf_SetDialogItemBlendMode(int id,int value,playergroup pg) {
+    UMSX_DialogControlSetPropertyAsInt(id,c_triggerControlPropertyBlendMode,pg,value);
+}
+void UMSX_libNtve_gf_SetDialogItemImageType2(int id,bool value,playergroup pg) {
+    UMSX_DialogControlSetPropertyAsBool(id,c_triggerControlPropertyTiled,pg,value);
+}
+void UMSX_libNtve_gf_SetDialogItemRenderPriority(int id,int value,playergroup pg) {
+    UMSX_DialogControlSetPropertyAsInt(id,c_triggerControlPropertyRenderPriority,pg,value);
+}
+void UMSX_libNtve_gf_SetDialogItemClickOnDown(int id,bool value,playergroup pg) {
+    UMSX_DialogControlSetPropertyAsBool(id,c_triggerControlPropertyClickOnDown,pg,value);
+}
+void UMSX_libNtve_gf_SetDialogItemDesaturationColor(int id,color value,playergroup pg) {
+    UMSX_DialogControlSetPropertyAsColor(id,c_triggerControlPropertyDesaturationColor,pg,value);
+}
+void UMSX_libNtve_gf_SetDialogItemModel(int id,string value,playergroup pg) {
+    UMSX_DialogControlSetPropertyAsString(id,c_triggerControlPropertyModel,pg,value);
+}
+void UMSX_libNtve_gf_SetDialogItemCamera(int id,string value,playergroup pg) {
+    UMSX_DialogControlSetPropertyAsString(id,c_triggerControlPropertyCamera,pg,value);
+}
+void UMSX_libNtve_gf_SetDialogItemBackgroundVisible(int id,bool value,playergroup pg) {
+    UMSX_DialogControlSetPropertyAsBool(id,c_triggerControlPropertyBackgroundVisible,pg,value);
+}
+void UMSX_libNtve_gf_SetDialogItemAcceptMouse(int id,bool value,playergroup pg) {
+    UMSX_DialogControlSetPropertyAsBool(id,c_triggerControlPropertyAcceptMouseTarget,pg,value);
+}
+void UMSX_libNtve_gf_SetDialogItemTintColor(int id,color value,playergroup pg) {
+    UMSX_DialogControlSetPropertyAsColor(id,c_triggerControlPropertyTintColor,pg,value);
+}
+void UMSX_libNtve_gf_SetDialogItemTeamColor(int id,color value,playergroup pg) {
+    UMSX_DialogControlSetPropertyAsColor(id,c_triggerControlPropertyTeamColor,pg,value);
+}
+void UMSX_libNtve_gf_SetDialogItemRenderType(int id,int value,playergroup pg) {
+    UMSX_DialogControlSetPropertyAsInt(id,c_triggerControlPropertyRenderType,pg,value);
+}
+void UMSX_libNtve_gf_SetDialogItemUnitLink(int id,string value,playergroup pg) {
+    UMSX_DialogControlSetPropertyAsString(id,c_triggerControlPropertyUnitLink,pg,value);
+}
+void UMSX_libNtve_gf_SetDialogItemAllowedMouseButtons(int id,int value,playergroup pg) {
+    UMSX_DialogControlSetPropertyAsInt(id,c_triggerControlPropertyAllowedButtons,pg,value);
+}
+void UMSX_libNtve_gf_SetDialogItemFillColor(int id,color value,playergroup pg) {
+    UMSX_DialogControlSetPropertyAsColor(id,c_triggerControlPropertyFillColor,pg,value);
+}
+bool UMSX_BankKeyExists(bank source,string section,string k);
+void UMSX_Properties(string key,string m,int id,int p,playergroup pg,bool save) {
+    int bits;
+    int kind;
+    string k=key+"Prop";
+    string edit;
+    bool liveEdit=DialogControlGetType(id)==c_triggerControlTypeEditBox && UMSX_StandardControl(id);
+    m=m+"Prop";
+    if (save) {
+        bits=0;
+        if (DataTableValueExists(true,m)) { bits=DataTableGetInt(true,m); }
+        // Typing and clearing an edit box do not call the map's setter.
+        // Never let an earlier script default overwrite live input on load.
+        if (liveEdit) { bits=bits|128; }
+        if (bits==0) { return; }
+        UMS_SaveInt(k,bits);
+    }
+    else {
+        bits=UMS_LoadInt(k);
+        // A rotation first applied after the checkpoint belongs to the
+        // discarded timeline. Only ordinary images have a neutral baseline.
+        if ((bits&32)==0 && DataTableValueExists(true,m) && (DataTableGetInt(true,m)&32)!=0
+            && DialogControlGetType(id)==c_triggerControlTypeImage && UMSX_StandardControl(id)) {
+            UMSX_DialogControlSetPropertyAsInt(id,c_triggerControlPropertyRotation,pg,0);
+            DataTableSetInt(true,m,DataTableGetInt(true,m)-32);
+            DataTableValueRemove(true,m+"32");
+        }
+        // A saved caption can intentionally be empty. A declared property
+        // without its text payload is a damaged snapshot.
+        if ((bits&16)!=0 && !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"NameT"+k+"16")) {
+            DataTableSetString(true,"UMS.VerifyError","Missing caption "+key+" P"+IntToString(p));
+            return;
+        }
+    }
+    if (bits==0) { return; }
+    if ((bits&1)!=0) {
+        if (save) { UMS_SaveString(k+"1",DataTableGetString(true,m+"1")); }
+        else { UMSX_DialogControlSetPropertyAsString(id,c_triggerControlPropertyModel,pg,UMS_LoadString(k+"1")); }
+    }
+    if ((bits&14)!=0) {
+        kind=DialogControlGetType(id);
+        if ((kind==c_triggerControlTypeSlider || kind==c_triggerControlTypeProgressBar) && UMSX_StandardControl(id)) {
+            if (save) {
+                if ((bits&2)!=0) { UMS_SaveReal(k+"2",DialogControlGetPropertyAsFixed(id,c_triggerControlPropertyMinValue,p)); }
+                if ((bits&4)!=0) { UMS_SaveReal(k+"4",DialogControlGetPropertyAsFixed(id,c_triggerControlPropertyMaxValue,p)); }
+                if ((bits&8)!=0) { UMS_SaveReal(k+"8",DialogControlGetPropertyAsFixed(id,c_triggerControlPropertyValue,p)); }
+            }
+            else {
+                if ((bits&2)!=0) { UMSX_DialogControlSetPropertyAsFixed(id,c_triggerControlPropertyMinValue,pg,UMS_LoadReal(k+"2")); }
+                if ((bits&4)!=0) { UMSX_DialogControlSetPropertyAsFixed(id,c_triggerControlPropertyMaxValue,pg,UMS_LoadReal(k+"4")); }
+                // A disjoint range can clamp the minimum to the old maximum.
+                // Retry only after both properties exist on the new widget.
+                if ((bits&6)==6 && DialogControlGetPropertyAsFixed(id,c_triggerControlPropertyMinValue,p)!=UMS_LoadReal(k+"2")) {
+                    UMSX_DialogControlSetPropertyAsFixed(id,c_triggerControlPropertyMinValue,pg,UMS_LoadReal(k+"2"));
+                }
+                if ((bits&8)!=0) { UMSX_DialogControlSetPropertyAsFixed(id,c_triggerControlPropertyValue,pg,UMS_LoadReal(k+"8")); }
+                if ((bits&2)!=0 && DialogControlGetPropertyAsFixed(id,c_triggerControlPropertyMinValue,p)!=UMS_LoadReal(k+"2")) {
+                    DataTableSetString(true,"UMS.VerifyError","Minimum mismatch "+key+" P"+IntToString(p));
+                }
+                if ((bits&4)!=0 && DialogControlGetPropertyAsFixed(id,c_triggerControlPropertyMaxValue,p)!=UMS_LoadReal(k+"4")) {
+                    DataTableSetString(true,"UMS.VerifyError","Maximum mismatch "+key+" P"+IntToString(p));
+                }
+                if ((bits&8)!=0 && DialogControlGetPropertyAsFixed(id,c_triggerControlPropertyValue,p)!=UMS_LoadReal(k+"8")) {
+                    if (kind==c_triggerControlTypeSlider) { DataTableSetString(true,"UMS.VerifyError","Slider mismatch "+key+" P"+IntToString(p)); }
+                    else { DataTableSetString(true,"UMS.VerifyError","Progress mismatch "+key+" P"+IntToString(p)); }
+                }
+            }
+        }
+        else if (save) {
+            if ((bits&2)!=0) { UMS_SaveReal(k+"2",DataTableGetFixed(true,m+"2")); }
+            if ((bits&4)!=0) { UMS_SaveReal(k+"4",DataTableGetFixed(true,m+"4")); }
+            if ((bits&8)!=0) { UMS_SaveReal(k+"8",DataTableGetFixed(true,m+"8")); }
+        }
+        else {
+            if ((bits&2)!=0) { UMSX_DialogControlSetPropertyAsFixed(id,c_triggerControlPropertyMinValue,pg,UMS_LoadReal(k+"2")); }
+            if ((bits&4)!=0) { UMSX_DialogControlSetPropertyAsFixed(id,c_triggerControlPropertyMaxValue,pg,UMS_LoadReal(k+"4")); }
+            if ((bits&8)!=0) { UMSX_DialogControlSetPropertyAsFixed(id,c_triggerControlPropertyValue,pg,UMS_LoadReal(k+"8")); }
+        }
+    }
+    if ((bits&16)!=0) {
+        if (save) { UMS_SaveText(k+"16",DataTableGetText(true,m+"16")); }
+        else { UMSX_DialogControlSetPropertyAsText(id,c_triggerControlPropertyText,pg,UMS_LoadText(k+"16")); }
+    }
+    if ((bits&32)!=0) {
+        if (save) { UMS_SaveInt(k+"32",DataTableGetInt(true,m+"32")); }
+        else { UMSX_DialogControlSetPropertyAsInt(id,c_triggerControlPropertyRotation,pg,UMS_LoadInt(k+"32")); }
+    }
+    if ((bits&64)!=0) {
+        if (save) {
+            // Only a materialized standard checkbox can be safely queried.
+            // User toggles do not invoke the Galaxy setter.
+            if (DialogControlGetType(id)==c_triggerControlTypeCheckBox && UMSX_StandardControl(id)) {
+                UMS_SaveBool(k+"64",DialogControlGetPropertyAsBool(id,c_triggerControlPropertyChecked,p));
+            }
+            else { UMS_SaveBool(k+"64",DataTableGetBool(true,m+"64")); }
+        }
+        else { UMSX_DialogControlSetPropertyAsBool(id,c_triggerControlPropertyChecked,pg,UMS_LoadBool(k+"64")); }
+    }
+    if ((bits&128)!=0) {
+        if (save) {
+            if (liveEdit) { edit=DialogControlGetPropertyAsString(id,c_triggerControlPropertyEditText,p); }
+            else { edit=DataTableGetString(true,m+"128"); }
+            UMS_SaveString(k+"128",edit);
+        }
+        else {
+            if (!UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"S"+k+"128")) {
+                DataTableSetString(true,"UMS.VerifyError","Missing edit text "+key+" P"+IntToString(p));
+                return;
+            }
+            edit=UMS_LoadString(k+"128");
+            UMSX_DialogControlSetPropertyAsString(id,c_triggerControlPropertyEditText,pg,edit);
+            if (liveEdit && DialogControlGetPropertyAsString(id,c_triggerControlPropertyEditText,p)!=edit) {
+                DataTableSetString(true,"UMS.VerifyError","Edit text mismatch "+key+" P"+IntToString(p));
+            }
+        }
+    }
+    if ((bits&256)!=0) {
+        if (save) { UMS_SaveString(k+"256",DataTableGetString(true,m+"256")); }
+        else { UMSX_DialogControlSetPropertyAsString(id,c_triggerControlPropertyStyle,pg,UMS_LoadString(k+"256")); }
+    }
+    if ((bits&512)!=0) {
+        if (save) { UMS_SaveString(k+"512",DataTableGetString(true,m+"512")); }
+        else { UMSX_DialogControlSetPropertyAsString(id,c_triggerControlPropertyHoverImage,pg,UMS_LoadString(k+"512")); }
+    }
+    if ((bits&1024)!=0) {
+        if (save) { UMS_SaveInt(k+"1024",DataTableGetInt(true,m+"1024")); }
+        else { UMSX_DialogControlSetPropertyAsInt(id,c_triggerControlPropertyImageType,pg,UMS_LoadInt(k+"1024")); }
+    }
+    if ((bits&2048)!=0) {
+        if (save) { UMS_SaveInt(k+"2048",DataTableGetInt(true,m+"2048")); }
+        else { UMSX_DialogControlSetPropertyAsInt(id,c_triggerControlPropertyBlendMode,pg,UMS_LoadInt(k+"2048")); }
+    }
+    if ((bits&4096)!=0) {
+        if (save) { UMS_SaveBool(k+"4096",DataTableGetBool(true,m+"4096")); }
+        else { UMSX_DialogControlSetPropertyAsBool(id,c_triggerControlPropertyTiled,pg,UMS_LoadBool(k+"4096")); }
+    }
+    if ((bits&8192)!=0) {
+        if (save) { UMS_SaveInt(k+"8192",DataTableGetInt(true,m+"8192")); }
+        else { UMSX_DialogControlSetPropertyAsInt(id,c_triggerControlPropertyRenderPriority,pg,UMS_LoadInt(k+"8192")); }
+    }
+    if ((bits&16384)!=0) {
+        if (save) { UMS_SaveBool(k+"16384",DataTableGetBool(true,m+"16384")); }
+        else { UMSX_DialogControlSetPropertyAsBool(id,c_triggerControlPropertyClickOnDown,pg,UMS_LoadBool(k+"16384")); }
+    }
+    if ((bits&32768)!=0) {
+        if (save) { UMS_SaveColor(k+"32768",DataTableGetColor(true,m+"32768")); }
+        else { UMSX_DialogControlSetPropertyAsColor(id,c_triggerControlPropertyDesaturationColor,pg,UMS_LoadColor(k+"32768")); }
+    }
+    if ((bits&65536)!=0) {
+        if (save) { UMS_SaveString(k+"65536",DataTableGetString(true,m+"65536")); }
+        else { UMSX_DialogControlSetPropertyAsString(id,c_triggerControlPropertyCamera,pg,UMS_LoadString(k+"65536")); }
+    }
+    if ((bits&131072)!=0) {
+        if (save) { UMS_SaveBool(k+"131072",DataTableGetBool(true,m+"131072")); }
+        else { UMSX_DialogControlSetPropertyAsBool(id,c_triggerControlPropertyBackgroundVisible,pg,UMS_LoadBool(k+"131072")); }
+    }
+    if ((bits&262144)!=0) {
+        if (save) { UMS_SaveBool(k+"262144",DataTableGetBool(true,m+"262144")); }
+        else { UMSX_DialogControlSetPropertyAsBool(id,c_triggerControlPropertyAcceptMouseTarget,pg,UMS_LoadBool(k+"262144")); }
+    }
+    if ((bits&524288)!=0) {
+        if (save) { UMS_SaveColor(k+"524288",DataTableGetColor(true,m+"524288")); }
+        else { UMSX_DialogControlSetPropertyAsColor(id,c_triggerControlPropertyTintColor,pg,UMS_LoadColor(k+"524288")); }
+    }
+    if ((bits&1048576)!=0) {
+        if (save) { UMS_SaveColor(k+"1048576",DataTableGetColor(true,m+"1048576")); }
+        else { UMSX_DialogControlSetPropertyAsColor(id,c_triggerControlPropertyTeamColor,pg,UMS_LoadColor(k+"1048576")); }
+    }
+    if ((bits&2097152)!=0) {
+        if (save) { UMS_SaveInt(k+"2097152",DataTableGetInt(true,m+"2097152")); }
+        else { UMSX_DialogControlSetPropertyAsInt(id,c_triggerControlPropertyRenderType,pg,UMS_LoadInt(k+"2097152")); }
+    }
+    if ((bits&4194304)!=0) {
+        if (save) { UMS_SaveString(k+"4194304",DataTableGetString(true,m+"4194304")); }
+        else { UMSX_DialogControlSetPropertyAsString(id,c_triggerControlPropertyUnitLink,pg,UMS_LoadString(k+"4194304")); }
+    }
+    if ((bits&8388608)!=0) {
+        if (save) { UMS_SaveInt(k+"8388608",DataTableGetInt(true,m+"8388608")); }
+        else { UMSX_DialogControlSetPropertyAsInt(id,c_triggerControlPropertyAllowedButtons,pg,UMS_LoadInt(k+"8388608")); }
+    }
+    if ((bits&16777216)!=0) {
+        if (save) { UMS_SaveColor(k+"16777216",DataTableGetColor(true,m+"16777216")); }
+        else { UMSX_DialogControlSetPropertyAsColor(id,c_triggerControlPropertyFillColor,pg,UMS_LoadColor(k+"16777216")); }
+    }
+}
+// Only standard Galaxy widgets have a known native read contract.
+// Template hooks use the observed mask, never generic property getters.
+// Two value/presence pairs. An unobserved XML flag has neither bit.
+int UMSX_UIFlags(int id,int p) {
+    string m="UMS.ui."+IntToString(id)+"."+IntToString(p);
+    int flags=0;
+    if (UMSX_StandardControl(id)) {
+        flags=10;
+        // The native getters resolve properties 12/13. On build 98745
+        // an unset property raises a script error and returns false.
+        // Ordinary controls start visible and enabled. Do not query
+        // those properties until a write has materialized them.
+        if (!DataTableValueExists(true,m+"V") || DialogControlIsVisible(id,p)) { flags+=1; }
+        if (!DataTableValueExists(true,m+"E") || DialogControlIsEnabled(id,p)) { flags+=4; }
+        return flags;
+    }
+    if (DataTableValueExists(true,m+"V")) {
+        flags+=2;
+        if (DataTableGetBool(true,m+"V")) { flags+=1; }
+    }
+    else { uxUnknown+=1; }
+    if (DataTableValueExists(true,m+"E")) {
+        flags+=8;
+        if (DataTableGetBool(true,m+"E")) { flags+=4; }
+    }
+    else { uxUnknown+=1; }
+    return flags;
+}
+void UMSX_Mismatch(string key,int p,string prop,int expected,int actual) {
+    string message;
+    if (expected==actual || DataTableGetString(true,"UMS.VerifyError")!="") { return; }
+    message=key+" P"+IntToString(p)+" "+prop+" expected "+IntToString(expected)+" got "+IntToString(actual);
+    DataTableSetString(true,"UMS.VerifyError",message);
+}
+void UMSX_ApplyFlags(string key,int id,int p,int flags) {
+    playergroup pg=PlayerGroupSingle(p);
+    int actual;
+    if ((flags&2)!=0) { UMSX_DialogControlSetVisible(id,pg,(flags&1)!=0); }
+    if ((flags&8)!=0) { UMSX_DialogControlSetEnabled(id,pg,(flags&4)!=0); }
+    if (UMSX_StandardControl(id)) {
+        actual=UMSX_UIFlags(id,p);
+        if ((flags&8)!=0) { UMSX_Mismatch(key,p,"Enabled",(flags>>2)&1,(actual>>2)&1); }
+        if ((flags&2)!=0) { UMSX_Mismatch(key,p,"Visible",flags&1,actual&1); }
+    }
+}
+// A script can address an empty/computer seat explicitly. Such properties
+// stay with their seat. Active players use the regular mapped records.
+// Store only deviations from standard button defaults. Never read an unset
+// native property, including when rolling back the very first shop purchase.
+void UMSX_SeatFlags(string key,int id,bool save) {
+    int p=1;
+    int bit;
+    int disabled=0;
+    int hidden=0;
+    bool enabled;
+    bool shown;
+    string m;
+    if (DialogControlGetType(id)!=c_triggerControlTypeButton || !UMSX_StandardControl(id)) { return; }
+    if (!save) {
+        disabled=UMS_LoadInt(key+"Off");
+        hidden=UMS_LoadInt(key+"Hide");
+    }
+    while (p<c_maxPlayers) {
+        if (PlayerType(p)!=c_playerTypeUser || PlayerStatus(p)!=c_playerStatusActive) {
+            bit=1 << p;
+            m="UMS.ui."+IntToString(id)+"."+IntToString(p);
+            enabled=!DataTableValueExists(true,m+"E") || DataTableGetBool(true,m+"E");
+            shown=!DataTableValueExists(true,m+"V") || DataTableGetBool(true,m+"V");
+            if (save) {
+                if (!enabled) { disabled+=bit; }
+                if (!shown) { hidden+=bit; }
+            }
+            else {
+                if (enabled!=((disabled&bit)==0)) { UMSX_DialogControlSetEnabled(id,PlayerGroupSingle(p),(disabled&bit)==0); }
+                if (shown!=((hidden&bit)==0)) { UMSX_DialogControlSetVisible(id,PlayerGroupSingle(p),(hidden&bit)==0); }
+            }
+        }
+        p+=1;
+    }
+    if (save && disabled!=0) { UMS_SaveInt(key+"Off",disabled); }
+    if (save && hidden!=0) { UMS_SaveInt(key+"Hide",hidden); }
+}
