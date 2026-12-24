@@ -1027,3 +1027,14 @@ and neutral slots, all 16 owner bits, and legacy absence. Native XML
 save, reopen and compilation matched 434 functions. Offline suite had
 531 PASS lines. Engine cost and behavior on dormant slots still need
 an in-game measurement.
+
+### R220 packed regression at 4b39efa
+
+[Per-map matrix](verification-047-r220-full.json). All 12 archives include
+the new owner mask read/write and the five groups of dialog mismatch
+diagnostics. 3,118 catalog and permission calls routed, zero direct
+bypasses in that set, 697 additional direct upgrade writes. Removal
+matched all 2,047 source components. The frozen suite yielded 531 PASS
+lines. Static report counts remain 7,344 Supported, 1,852 Partial,
+3 ExternalSkipped, 11 ExternalUnboundMember and no Blocked, Unsupported
+or Unstable entries. This is not a playthrough or a release candidate.
