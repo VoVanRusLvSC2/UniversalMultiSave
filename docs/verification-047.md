@@ -791,3 +791,19 @@ prefix. No game session was used to verify rendering or progression.
 The R192 aggregate has 318 child callbacks and 164 owned dialog families.
 Reconstruction of a handle does not prove complete property or event recovery.
 The 1,898 Partial entries remain visible.
+
+## R193–R195 — record fields and fixed widget slots
+
+R193 and R194 failed the packed Star Party check. Three existing factories
+disappeared when a fade wrapper hid the original constructor from registration
+analysis. R195 indexes the original calls first. The packed result retains all
+34 previous factories and adds 16, including a transparent button and two score
+labels. The checker requires the original creation claim independently of the
+rebuild callbacks. Regression tests cover sparse arrays, ambiguous aliases,
+repeated rollback and removal of the source claim.
+
+All twelve R195 packages passed static checks and round-trip removal (2,047
+components). The other eleven scripts matched R192 after QA prefix normalization.
+The [aggregate](verification-047-r195-full.json) counts 7,298 Supported and
+1,898 Partial entries, plus 3 ExternalSkipped and 11 ExternalUnboundMember.
+No in-game run was performed for this revision.
