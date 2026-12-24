@@ -74,3 +74,24 @@ bank.rm47g720=saved;delete bank.Prm47p88;
 !UMSF47_RegionMotion(1)
 """)
 print("PASS direct region motion x100 across 736 sparse IDs, zero offsets, detach and failed writes")
+
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"tools"))
+from check_compiled import verify_region_motion
+from ums_scenario.parser.lexer import tokens,pairs
+
+def verify(src):
+    stream=list(tokens(src))
+    return verify_region_motion(stream,pairs(stream),report.splitlines(),(1,7))
+
+assert verify(generated)==1
+for bad in (generated.replace("slot+7","slot+8"),
+            generated.replace("UMSF47_RegionMotion(2)", "UMSF47_RegionMotion(0)"),
+            generated.replace("UMSF47_RegionMotion(1)", "true")):
+    try:
+        verify(bad)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("altered projection accepted")
+print("PASS packaged region manifest, preflight, save and restore phases")

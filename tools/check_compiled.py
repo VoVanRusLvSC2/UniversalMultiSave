@@ -511,12 +511,61 @@ def verify_range_bindings(stream, ends, rows):
                 raise ValueError("Missing or repeated range "+phase+" "+field)
 
 
-def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, private=(), startup=()):
+def verify_region_motion(stream, ends, rows, manifest=None):
+    """Match encoded slots to actual editor IDs and all three lifecycle hooks."""
+    claims = [line.split("\t") for line in rows if line.startswith("PlacedMotion\t")]
+    if not claims:
+        return 0
+    if len(claims)!=1 or len(claims[0])<3 or claims[0][1]!="region":
+        raise ValueError("Malformed placed region inventory")
+    count=int(claims[0][2])
+    if count<=0 or (manifest is not None and count>len(manifest)):
+        raise ValueError("Invalid placed region count")
+    ids=[]
+    calls=[]
+    owner=""
+    end=-1
+    definitions=0
+    for i, t in enumerate(stream[:-2]):
+        if t.kind!="name" or stream[i+1].text!="(":
+            continue
+        after=ends[i+1]+1
+        if after>=len(stream):
+            continue
+        if i>end and stream[after].text=="{":
+            owner=t.text
+            end=ends[after]
+            if owner=="UMSF47_MotionId":
+                definitions+=1
+                cursor=after+1
+                while cursor<end and stream[cursor].text=="if":
+                    block=[x.text for x in stream[cursor:cursor+13]]
+                    if len(block)!=13 or block[:4]!=["if","(","slot","<="] or block[5:10]!=[")","{","return","slot","+"] or block[11:]!=[";","}"]:
+                        raise ValueError("Malformed placed region ID range")
+                    last,delta=int(block[4]),int(block[10])
+                    if not len(ids)<=last<count:
+                        raise ValueError("Invalid placed region interval")
+                    ids.extend(slot+delta for slot in range(len(ids),last+1))
+                    cursor+=13
+        elif i<end and t.text=="UMSF47_RegionMotion":
+            calls.append((owner,"".join(x.text for x in stream[i+2:after-1])))
+    required=[("UMS_AutoSave","0"),("UMS_AutoCheckFields","1"),("UMS_AutoRestore","2")]
+    if definitions!=1 or len(ids)!=count or ids!=sorted(set(ids)) or sorted(calls)!=sorted(required):
+        raise ValueError("Placed region projection or lifecycle mismatch")
+    if manifest is not None and not set(ids).issubset(manifest):
+        raise ValueError("Placed region missing from packaged Regions")
+    return count
+
+
+def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, private=(), startup=(), region_manifest=None):
     stream = list(tokens(script))
     ends = pairs(stream)
     verify_private_workers(stream, ends, private)
     verify_startup_bindings(stream,ends,startup)
     verify_range_bindings(stream,ends,startup)
+    motion=verify_region_motion(stream,ends,startup,region_manifest)
+    if inventory is not None and motion:
+        inventory["placedMotion"]=motion
     verify_doodad_actions(stream,ends,startup)
     verify_child_state(stream,ends,startup)
     verify_startup_ui(stream,ends,startup)
@@ -575,7 +624,8 @@ def inspect(archive, tsv):
                                   if p.is_file() and p.suffix.lower()==".galaxy"), scalars)
         private = [line.split("\t")[1:] for line in rows if line.startswith("WorkerTrigger\t")]
         inventory = {"scalarFactories":len(scalars)}
-        workers = verify((root / "MapScript.galaxy").read_text(encoding="utf-8-sig"), callbacks, factories, inventory, scalars, private, rows)
+        from ums_scenario.compiler.regions import placed_regions
+        workers = verify((root / "MapScript.galaxy").read_text(encoding="utf-8-sig"), callbacks, factories, inventory, scalars, private, rows, placed_regions(root))
     if len(workers) < counts["ResumableWait"] + counts["CustomWait"]:
         raise ValueError("Missing compiled callbacks")
     return dict(**inventory, workers=len(workers), dialogCallbacks=len(callbacks), widgetFactories=len(factories), **{key:counts[key] for key in
