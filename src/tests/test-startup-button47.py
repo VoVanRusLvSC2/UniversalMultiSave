@@ -118,3 +118,20 @@ for bad in [packed.replace("UMSX_libNtve","libNtve"),packed.replace("UMSX_libNtv
         continue
     raise AssertionError("unobserved caption")
 print("PASS startup label keeps changing localized captions, excludes timed text and requires packed observers")
+
+def with_art(chain):
+    return source.replace("gv_shop=DialogControlLastCreated();",chain+" gv_shop=DialogControlLastCreated();")
+
+
+image='libNtve_gf_SetDialogItemImage(DialogControlLastCreated(),"Buy2.dds",PlayerGroupAll());'
+style='libNtve_gf_SetDialogItemImageType(DialogControlLastCreated(),c_triggerImageTypeNormal,PlayerGroupAll());'
+art, art_report=compile_shop(with_art(image+style))
+assert claim in art_report,art_report[:400]
+child=next(line for line in art.splitlines() if line.startswith("void UMSX_Child") and '"Buy2.dds"' in line)
+assert child.index('return;') < child.index(image) < child.index(style) < child.index('gv_shop=DialogControlLastCreated()')
+for bad in (image.replace('PlayerGroupAll()', 'PlayerGroupSingle(1)'),
+            image.replace('"Buy2.dds"', 'NextTexture()'), 'Wait(0,c_timeGame);'+image,
+            'if(testConds){'+image+'}', image.replace('DialogControlLastCreated()', 'gv_shop')):
+    assert claim not in compile_shop(with_art(bad))[1],bad
+assert claim not in compile_shop(source+'void Later(){'+image+'}')[1]
+print("PASS immutable startup button art belongs to the constructor only inside its uninterrupted binding sequence")

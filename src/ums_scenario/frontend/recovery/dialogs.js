@@ -42,6 +42,8 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null) {
     const activations=new Map(), panels=new Map();
     const panelFlags=new Set(["DialogSetVisible","DialogSetImageVisible"]);
     const flags=new Set(["DialogControlSetVisible","DialogControlSetEnabled"]);
+    const initialArt=new Set();
+    const artSetters=new Set(["libNtve_gf_SetDialogItemImage","libNtve_gf_SetDialogItemImageType"]);
     let destructive=false;
     let genericEvents=true;
     const lastReads=new Set();
@@ -505,8 +507,19 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null) {
                             const label=call(ctor)==="libNtve_gf_CreateDialogItemLabel" &&
                                 ctor.arguments.length===10 && text(ctor.arguments[8])==="false";
                             if ((button || label) && ctor.arguments.slice(1).every(stable) &&
-                                directSetup && !suspends && position.get(block[childAt])-position.get(block[i])===childAt-i)
+                                directSetup && !suspends && position.get(block[childAt])-position.get(block[i])===childAt-i) {
                                 standardChildren.set(id,[text(fn.name),key,label ? "label" : "button"]);
+                                // bindingAfter proved consecutive, stable setters targeting
+                                // this creator. Only static all-seat art is reproducible.
+                                if (button) for (const stmt of block.slice(j+1,childAt)) {
+                                    const setter=expr(stmt);
+                                    if (!artSetters.has(call(setter)) || setter.arguments.length!==3) continue;
+                                    const [handle,value,group]=setter.arguments;
+                                    if (last(handle,"DialogControlLastCreated") &&
+                                        call(group)==="PlayerGroupAll" && !group.arguments.length &&
+                                        available("PlayerGroupAll") && stable(value)) initialArt.add(handle);
+                                }
+                            }
                             closed=previouslyClosed && scalar.has(id);
                         }
                         const args=[key,...argsAfterParent].join(", ");
@@ -612,7 +625,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null) {
             owners.set(callback,null);
         else owners.set(callback,name);
     }
-    const safeImplicit=[...implicit].every(n=>bindings.has(n.parent) ||
+    const safeImplicit=[...implicit].every(n=>initialArt.has(n) || bindings.has(n.parent) ||
         (n.parent.arguments?.[0]===n && !shadow.has(call(n.parent)) &&
          (call(n)==="DialogControlLastCreated" ? flags.has(call(n.parent)) : windows.has(call(n.parent)))));
     const flagControls={};
