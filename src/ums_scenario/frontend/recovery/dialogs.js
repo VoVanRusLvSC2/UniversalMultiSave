@@ -377,7 +377,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
             if (!stamped && name==="DialogControlFadeTransparency") edits.push(action.expression);
             return true;
         }
-        function loop(n) {
+        function loop(n, visit=operation) {
             if (counter || tag(n.statement)!=="Block") return false;
             const unwrap=x=>tag(x)==="ParenthesizedExpression" ? unwrap(x.expression) : x;
             const step=n.incrementor;
@@ -402,7 +402,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
             counter=key;
             for (let i=begin;i<end;i++) {
                 values.set(key,i);
-                if (!n.statement.statements.every(operation) || values.get(key)!==i || integer(step.right)!==1 || integer(test.right)+(binary(test)==="<="?1:0)!==end) return false;
+                if (!n.statement.statements.every(visit) || values.get(key)!==i || integer(step.right)!==1 || integer(test.right)+(binary(test)==="<="?1:0)!==end) return false;
             }
             values.set(key,end);
             counter="";
@@ -475,6 +475,20 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
                     edits.push(next);
                     stop++;
                     continue;
+                }
+                // Journaled presentation loops are not constructors. Verify
+                // every touched slot, then leave the loop to the original
+                // worker. Replaying a timed fade would restart its clock.
+                if (stamped && fresh && tag(next)==="ForStatement" &&
+                    tag(next.statement)==="Block" && next.statement.statements.length &&
+                    next.statement.statements.every(stmt=>["DialogControlFadeTransparency",
+                        "libNtve_gf_SetDialogItemRotation"].includes(call(expr(stmt))))) {
+                    valid=loop(next,stmt=>{
+                        const op=expr(stmt), method=call(op), args=op.arguments;
+                        return available(method) && args.length===umsUIArities.get(method) &&
+                            handles.has(path(args[0])) && args.slice(1).every(pure);
+                    });
+                    break;
                 }
                 if (!operation(next)) {
                     const op=call(a)||call(a?.right);

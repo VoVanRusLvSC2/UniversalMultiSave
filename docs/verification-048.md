@@ -91,3 +91,7 @@ For named shared dialogs, the compiler now checks the actual parent of each live
 All three R376 archives passed inspection. Star Party had 23,042 call sites, 304 workers and 239 Partial. Probes vs Zealot had 21,134 call sites, 36 workers and 131 Partial. Unitazophobia had 25,020 call sites, 75 workers and 181 Partial. All three reported zero Blocked and Unsupported. Star Party had 68 scalar factories (59 at R374). The intro light sequence from the fragment was not claimed in the full map. Unitazophobia had 63 shared bindings. R376 predates the new preflight and owner checks.
 
 The separate R378 editor fixture contained WidgetIdentity, WidgetSlot, WidgetPreflight and the shared named-parent guard. Native save/reopen and XML-to-Galaxy compilation passed, with 434 GUI bodies compared and zero differences. No fixture was copied into the shipped mod. These checks do not establish gameplay success.
+
+## R379 — presentation loops following constructors
+
+The two complete Star Party animation handlers previously yielded no registered window family when analyzed together. The bounded-loop interpreter now checks every target against the constructed children and verifies the argument expressions. The stamped projection stops before the animation loop, leaving the original animation and wait sequence with its worker. The two handlers now yield 28 factories in isolation. Tests exclude foreign or unwritten targets, side-effecting arguments and non-unit increments. This result is independent of whole-map checks.

@@ -155,3 +155,21 @@ for variant,count in ((flat,4),(nested,4),(uneven,5),(src.replace("lv_text[3]","
 for variant in (flat+"void Use(){Escape(gv_win);}",nested+"void Use(){Escape(gv_ui.lv_menu);}"):
     assert not prepare(variant).scalar_widgets
 print("PASS global arrays, nested records, unequal child counts, distinct indices and escaped owners")
+
+animated=flat.replace("void Build() {","void Build() { int i; Wait(0.5,c_timeGame);")
+animated=animated.replace("}\nvoid Drop", """
+    i=3;
+    for (;i<4;i+=1) {
+        DialogControlFadeTransparency(gv_text[i],PlayerGroupAll(),0.3,100.0);
+        libNtve_gf_SetDialogItemRotation(gv_text[i],180,PlayerGroupAll());
+    }
+    Wait(0.3,c_timeGame);
+}
+void Drop""")
+family=prepare(animated).scalar_widgets
+assert family and all("FadeTransparency" not in body and "Rotation" not in body
+                      for body in family["gv_win[]"][1].values())
+for wrong in (animated.replace("i<4","i<5"),animated.replace("i+=1","i+=2"),
+              animated.replace("gv_text[i]","other[i]"),animated.replace("180,","Reward(),")):
+    assert not prepare(wrong).scalar_widgets
+print("PASS bounded animation loops remain outside widget reconstruction and cannot escape family slots")
