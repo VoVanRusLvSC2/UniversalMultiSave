@@ -275,6 +275,37 @@ def verify_startup_bindings(stream, ends, rows):
         raise ValueError(f"Missing startup binding verification {next(iter(missing))}")
 
 
+def verify_child_state(stream, ends, rows):
+    """Match scalar control capture and both prepare paths to the same bank key."""
+    expected = {line.split("\t")[2] for line in rows if line.startswith("ChildRebind\tControl\t")}
+    if not expected:
+        return
+    phases = {"UMS_AutoSave":"true", "UMS_AutoPrepareFields":"false"}
+    seen = Counter()
+    for i, t in enumerate(stream[:-4]):
+        if t.text not in phases or not i or stream[i-1].text != "void" or stream[i+3].text != "{":
+            continue
+        key = None
+        key_name = stream[i+5].text if stream[i+4].text == "string" else "k"
+        mode = phases[t.text]
+        for j in range(i+4, ends[i+3]):
+            name = stream[j].text
+            if name == key_name and stream[j+1].text == "=":
+                key = stream[j+2].text if stream[j+3].text == ";" else None
+            if name != "UMSX_Control" or stream[j+1].text != "(":
+                continue
+            args = tuple(v.text for v in stream[j+2:ends[j+1]])
+            if len(args)!=5 or args[2] not in expected:
+                continue
+            field = args[2]
+            if key != '"'+binding_key(field, "Control")+'"' or args != (key_name,",",field,",",mode):
+                raise ValueError(f"Incorrect control state binding for {field} in {t.text}")
+            seen[field,mode] += 1
+    for field in sorted(expected):
+        if seen[field,"true"] != 1 or seen[field,"false"] != 2:
+            raise ValueError(f"Incomplete control state capture or prepare for {field}")
+
+
 def verify_doodad_actions(stream, ends, rows):
     claims = [line.split("\t") for line in rows if line.startswith("EstimatedDoodad\t")]
     if not claims:
@@ -312,6 +343,7 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
     verify_private_workers(stream, ends, private)
     verify_startup_bindings(stream,ends,startup)
     verify_doodad_actions(stream,ends,startup)
+    verify_child_state(stream,ends,startup)
     if scalars:
         verify_scalar_widgets(stream, ends, scalars)
     click_count = verify_click_index(stream, ends)

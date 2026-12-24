@@ -62,3 +62,35 @@ except ValueError:
     pass
 else:
     raise AssertionError("Missing grid binding passed")
+
+from check_compiled import binding_key, verify_child_state, tokens, pairs
+
+rows=["ChildRebind\tControl\tgv_button"]
+key=binding_key("gv_button","Control")
+program="""
+void UMS_AutoSave() {
+    k="@key";
+    UMSX_Control(k,gv_button,true);
+}
+void UMS_AutoPrepareFields() {
+    k="@key";
+    if (active) { UMSX_Control(k,gv_button,false); }
+    else { UMSX_Control(k,gv_button,false); }
+}
+""".replace("@key",key)
+
+def validate(source):
+    stream=list(tokens(source))
+    verify_child_state(stream,pairs(stream),rows)
+
+validate(program)
+validate(program.replace("    k=", "    string umsLocal_k_; umsLocal_k_=").replace("(k,", "(umsLocal_k_,"))
+for source in (program.replace(key,"wrong"),program.replace("true","false"),
+               program.replace("gv_button","gv_other",1),
+               program.replace("UMSX_Control(k,gv_button,false);","/* UMSX_Control(k,gv_button,false); */",1)):
+    try:
+        validate(source)
+    except ValueError:
+        continue
+    raise AssertionError(source)
+print("PASS child control save and both prepare branches require the correct field, key and direction")

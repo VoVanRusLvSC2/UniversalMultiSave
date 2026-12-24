@@ -49,6 +49,7 @@ from ums_scenario.templates import Lifecycle
 
 adapter,report=generate(derived,[],[],expanded=True,lifecycle=Lifecycle())
 create,load=[line.strip() for line in adapter.splitlines() if "UMSX_Child" in line]
+assert "Standard enabled and visible flags checked per player" in report
 assert "ChildRebind" in report
 vm=quickjs.Context()
 vm.eval("""

@@ -621,6 +621,19 @@ def generate(
             lines.append(galaxy("ForgetControl"))
         from .compiler.dialogs import retirement, guarded_recipe
         private = retirement(lines, report, private, children, scripts.include_names)
+        # A proven constructor says nothing about private template state.
+        # Keep the partial rating, but describe the actual recovery contract.
+        for i, entry in enumerate(report):
+            parts = entry.split("\t", 3)
+            if len(parts) != 4 or parts[0] != "Partial":
+                continue
+            _, kind, path, reason = parts
+            if kind == "Control" and path in children and reason == "Existing control":
+                report[i] = (f"Partial\tControl\t{path}\tRecreate under {children[path][0]}, verify parent. "
+                             "Standard enabled and visible flags checked per player. Unobserved template properties excluded.")
+            elif kind == "Dialog" and path in eligible and path in builders and reason == "Existing window":
+                report[i] = (f"Partial\tDialog\t{path}\tWindow constructor available. "
+                             "Only observed properties and tracked children can be replayed.")
         for child, (parent, create) in children.items():
             ident = binding_key(child, "Control")
             lines.append(f"void UMSX_Child{ident}() {{ {guarded_recipe(create, ident)} }}")
