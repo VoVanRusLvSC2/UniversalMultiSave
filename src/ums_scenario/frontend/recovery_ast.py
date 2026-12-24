@@ -38,6 +38,16 @@ def _bundle():
             "DialogControlFade", "DialogControlCreateInPanel", "libNtve_gf_SetDialogItem"))
     }
     chunks.append("const umsControlArities = new Map(" + json.dumps(list(control_calls.items())) + ");")
+    from ..catalog.control_reads import CONTROL_READS
+    borrowed = []
+    for helper, (native, prop) in CONTROL_READS.items():
+        sig = core.get(helper)
+        if (sig and sig[1:]==["int","int"] and core.get(native)==[*sig, "int"]
+                and core.get(prop)=="int"):
+            borrowed.append(helper)
+    chunks.append("const umsUIReads = new Set(" + json.dumps(borrowed) + ");")
+    constants = [k for k in core if k.startswith("c_") and core[k]=="int"]
+    chunks.append("const umsUIConstants = new Set(" + json.dumps(constants) + ");")
     ui_calls = {
         name: len(signature) - 1 for name, signature in core.items()
         if name.startswith(("Dialog", "libNtve_gf_CreateDialogItem", "libNtve_gf_SetDialogItem",
@@ -45,7 +55,7 @@ def _bundle():
     }
     chunks.append("const umsUIArities = new Map(" + json.dumps(list(ui_calls.items())) + ");")
     return "\n".join(chunks) + "\n".join(
-        (SDK / f"{name}.js").read_text(encoding="utf-8") for name in ("flow","binding","analysis_file","references","state","tree","dialogs"))
+        (SDK / f"{name}.js").read_text(encoding="utf-8") for name in ("flow","binding","analysis_file","references","state","tree","presets","dialogs"))
 
 
 def _vm(full=False):

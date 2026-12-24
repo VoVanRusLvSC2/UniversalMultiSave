@@ -13,10 +13,12 @@ from ums_scenario.frontend.recovery_ast import verify_worker
 from ums_scenario.parser.lexer import tokens, pairs
 from ums_scenario.presentation import binding_key
 if __package__:
+    from .check_window_presets import verify_presets
     from .check_unit_events import game_source
     from .check_panel_owners import verify_panels
     from .check_scalar_widgets import scalar_widgets, verify_scalar_widgets, verify_source_claims
 else:
+    from check_window_presets import verify_presets
     from check_unit_events import game_source
     from check_panel_owners import verify_panels
     from check_scalar_widgets import scalar_widgets, verify_scalar_widgets, verify_source_claims
@@ -1215,6 +1217,9 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
         inventory["placedMotion"]=motion
     verify_doodad_actions(stream,ends,startup)
     verify_child_state(stream,ends,startup)
+    presets=verify_presets(stream,ends,startup)
+    if inventory is not None and presets:
+        inventory["windowPresets"]=presets
     verify_startup_ui(stream,ends,startup)
     verify_marker_state(stream,ends,startup)
     if scalars:
@@ -1305,7 +1310,7 @@ def inspect(archive, tsv):
         from ums_scenario.compiler.regions import placed_regions
         # On script-only maps the creator and event calls live in a real
         # include, while the bank bindings remain in the main script.
-        source = (game_source(root) if counts["PlayerBinding"] or counts["RangePointBinding"] or counts["EventRegionBinding"]
+        source = (game_source(root) if counts["WindowPreset"] or counts["PlayerBinding"] or counts["RangePointBinding"] or counts["EventRegionBinding"]
                   else (root / "MapScript.galaxy").read_text(encoding="utf-8-sig"))
         workers = verify(source, callbacks, factories, inventory, scalars, private, rows, placed_regions(root))
     if len(workers) < counts["ResumableWait"] + counts["CustomWait"]:

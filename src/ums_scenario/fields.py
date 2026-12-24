@@ -119,8 +119,8 @@ def generate(
                      if private_timers else set())
     retire_timers.intersection_update(private_timers)
     checked_windows = {w:a[0] for w,a in direct_windows.items() if a[0] in retire_timers}
-    flag_controls, flag_panels, staged_images = {}, {}, {}
-    builders, children, private = dialog_families(source, flag_controls, flag_panels, staged_images, scripts.include_names if scripts else ()) if expanded else ({}, {}, {})
+    flag_controls, flag_panels, staged_images, presets = {}, {}, {}, {}
+    builders, children, private = dialog_families(source, flag_controls, flag_panels, staged_images, scripts.include_names if scripts else (), presets) if expanded else ({}, {}, {})
     if expanded:
         for path, recipe in image_builders(source).items():
             if path in builders:
@@ -671,6 +671,13 @@ def generate(
         signature = (signature, "shared-ui47", sorted(shared.items()), list(shared_recipes.items()))
         checks.extend(shared_ui.transfer(path, t, loops, "Check", False, shared_recipes)
                       for path, t, loops in rows if path in shared)
+    sites = []
+    if presets:
+        from .compiler.dialogs import bind_presets, order_presets
+        blocked = set(grids) | set(observed) | set(isolated) | set(aliases) | set(frames) | set(rebuild)
+        sites = bind_presets(rows, presets, builders, children, blocked | set(shared) | set(image_recipes), report)
+        if sites:
+            signature = (signature, "window-presets47", sites)
     stock_checks=[]
     position_links=[]
     positioned.intersection_update(path for path,kind,_ in rows if kind=="Control")
@@ -916,6 +923,8 @@ def generate(
         if shared_recipes and action == "Prepare":
             order = {path:i for i,path in enumerate(shared_recipes)}
             ordered = sorted(ordered, key=lambda row: order.get(row[0],len(order)))
+        if sites and action == "Prepare":
+            ordered = order_presets(ordered, sites)
         for path, t, loops in ordered:
             if path in shared:
                 lines.append(shared_ui.transfer(path, t, loops, action, index_controls, shared_recipes))
@@ -1472,21 +1481,6 @@ def dialog_projection(code):
     return dialog_families(code)[:2]
 
 
-def dialog_families(code, flag_controls=None, flag_panels=None, staged_images=None, include_names=()):
-    """Project only owned UI operations from Recovery statement trees."""
-    if "DialogCreate" not in code:
-        return {}, {}, {}
-    import json
-    from .frontend.recovery_ast import _parser_input, _worker_parser
-
-    vm, _ = _worker_parser()
-    from .analysis.scalar_widgets import map_record_handles
-    fields = map_record_handles(code, include_names)
-    projection = json.loads(vm.get("umsDialogBuilders")(_parser_input(code), True, json.dumps(fields), False))
-    if staged_images is not None:
-        staged_images.update(projection.get("stagedImages", {}))
-    if flag_panels is not None:
-        flag_panels.update(projection.get("flagPanels", {}))
-    if flag_controls is not None:
-        flag_controls.update(projection.get("flagControls", {}))
-    return projection.get("dialogs", {}), projection.get("children", {}), projection.get("privateDialogs", {})
+def dialog_families(code, flag_controls=None, flag_panels=None, staged_images=None, include_names=(), presets=None):
+    from .compiler.dialogs import project_families
+    return project_families(code, flag_controls, flag_panels, staged_images, include_names, presets)

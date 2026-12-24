@@ -170,3 +170,62 @@ def label_resets(lines, staged, panels):
                      .replace("@release", "\n    ".join(emit("StagedRelease", c) for c in reversed(suffix)))
                      .replace("@make", "\n    ".join(emit("StagedMake", c) for c in suffix)))
     return owners
+
+
+def project_families(code, flag_controls, flag_panels, staged_images, include_names, presets):
+    """Project only owned UI operations from Recovery statement trees."""
+    if "DialogCreate" not in code:
+        return {}, {}, {}
+    import json
+    from ..frontend.recovery_ast import _parser_input, _worker_parser
+
+    vm, _ = _worker_parser()
+    from ..analysis.scalar_widgets import map_record_handles
+    scalars = []
+    fields = map_record_handles(code, include_names, scalars)
+    projection = json.loads(vm.get("umsDialogBuilders")(_parser_input(code), True, json.dumps(fields),
+                                                       False, json.dumps(scalars)))
+    for key, spec in projection.get("presets", {}).items():
+        helper, members, links = spec
+        if helper in include_names or any(path.split(".")[0] in include_names for path in [key, *members]):
+            projection["dialogs"].pop(key, None)
+            for child in members:
+                projection["children"].pop(child, None)
+        elif presets is not None:
+            presets[key] = spec
+    if staged_images is not None:
+        staged_images.update(projection.get("stagedImages", {}))
+    if flag_panels is not None:
+        flag_panels.update(projection.get("flagPanels", {}))
+    if flag_controls is not None:
+        flag_controls.update(projection.get("flagControls", {}))
+    return projection.get("dialogs", {}), projection.get("children", {}), projection.get("privateDialogs", {})
+
+
+def bind_presets(rows, presets, builders, children, blocked, report):
+    """Keep the original constructor order and reject incomplete families as a unit."""
+    types = {path: kind for path, kind, dims in rows if not dims}
+    sites = []
+    for owner, (helper, members, links) in sorted(presets.items()):
+        if (owner not in builders or types.get(owner) != "Dialog" or owner in blocked
+                or any(types.get(c) != "Control" or c in blocked or c not in children
+                       or children[c][0] != owner for c in members)):
+            builders.pop(owner, None)
+            for c in members:
+                children.pop(c, None)
+            continue
+        sites.append((owner, helper, builders[owner], [(c, children[c][1]) for c in members], links))
+        report.append("\t".join(("WindowPreset", owner, helper, ",".join(members),
+                                  ",".join(a+">"+b for a,b in links) or "-")))
+    return sites
+
+
+def order_presets(rows, sites):
+    """Replace only the slots of related siblings, keeping unrelated phases in place."""
+    result = list(rows)
+    indices = {field[0]: i for i, field in enumerate(rows)}
+    for _, _, _, members, _ in sites:
+        slots = [indices[name] for name, _ in members]
+        for dst, src in zip(sorted(slots), slots):
+            result[dst] = rows[src]
+    return result

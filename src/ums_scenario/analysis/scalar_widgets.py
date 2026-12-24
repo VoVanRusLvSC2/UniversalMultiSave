@@ -167,9 +167,9 @@ def scalar_families(source, tree, observed, others):
     return result
 
 
-def map_record_handles(source, include_names=()):
+def map_record_handles(source, include_names=(), preset_scalars=None):
     """Limit map-side recipes to typed, uniquely assigned record leaves."""
-    if "struct" not in source or "DialogControlLastCreated" not in source:
+    if "DialogControlLastCreated" not in source or ("struct" not in source and preset_scalars is None):
         return []
     tree = index(source)
     if tree["errors"]:
@@ -178,4 +178,8 @@ def map_record_handles(source, include_names=()):
     counts = Counter(field for field, _, _ in facts["registrations"])
     candidates = {field for field, count in counts.items()
                   if count == 1 and field.split(".", 1)[0] not in include_names}
+    if preset_scalars is not None:
+        unsafe = set(facts["unsafeScalar"]) | set(facts["invalidWrites"])
+        preset_scalars.extend(name for name, kind, dims, _ in tree["state"]["globals"]
+                              if not dims and kind=="int" and name in candidates and name not in unsafe)
     return _record_handles(tree, candidates)

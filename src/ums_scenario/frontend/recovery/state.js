@@ -84,15 +84,19 @@ function umsWidgets(file,text) {
         seenBodies.add(name);
     }
     // A local function reference with the same spelling can capture the ID.
-    if(visibilityOnly.size) {
+    // Only SDK-confirmed single-return getters borrow without retaining a
+    // reference. Reject a local function pointer even if it has the same arity.
+    const borrowedReads=new Set([...umsUIReads].filter(name=>!defs.has(name) && text.includes(name)));
+    if(visibilityOnly.size || borrowedReads.size) {
         const scan=[file];
-        while(scan.length && visibilityOnly.size) {
+        while(scan.length && (visibilityOnly.size || borrowedReads.size)) {
             const node=scan.pop();
             if(["VariableDeclaration","ParameterDeclaration"].includes(tag(node))) {
                 const name=spell(node.name);
                 if(["DialogSetVisible","DialogControlSetVisible","PlayerGroupAll"].includes(name))
                     visibilityOnly.clear();
                 else visibilityOnly.delete(name);
+                borrowedReads.delete(name);
             }
             sdk_utils.forEachChild(node, c=>{scan.push(c);});
         }
@@ -127,12 +131,14 @@ function umsWidgets(file,text) {
         }
         return true;
     }
+    const preset=umsWindowConstructors(file,spell,tag,call);
     function enclosingDialog(n) {
         let stmt=n.parent;
         while (tag(stmt?.parent)==="Block") {
             const list=stmt.parent.statements;
             for (let j=list.indexOf(stmt)-1;j>=0;j--) {
                 if (call(list[j].expression)==="DialogCreate") return sdkUI(list[j].expression);
+                if (preset.get(list[j].expression)) return true;
                 if (!keepsDialog(list[j])) return false;
             }
             stmt=stmt.parent.parent;
@@ -308,6 +314,7 @@ function umsWidgets(file,text) {
             }
         }
         if (tag(p)==="CallExpression" && p.arguments[0]===n && call(p)==="PortraitGetTriggerControl") continue;
+        if (borrowedReads.has(call(p)) && p.arguments.length===2 && p.arguments[0]===n) continue;
         if (visibilityOnly.has(call(p)) && p.arguments.length===1 && p.arguments[0]===n) continue;
         if (sdkUI(p) && p.arguments[0]===n &&
             /^(?:Dialog(?:Control)?(?:Is|Set|Get|Fade|Show|Hide|ControlCreate|Destroy$)|libNtve_gf_(?:SetDialogItem|GetDialogItem|CreateDialogItem))/.test(call(p))) continue;

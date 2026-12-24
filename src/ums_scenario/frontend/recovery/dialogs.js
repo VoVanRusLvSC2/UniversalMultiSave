@@ -1,6 +1,6 @@
 // Project a straight-line window constructor. Never replay a handler prefix,
 // an arbitrary helper, or a setter on a handle from another window.
-function umsDialogBuilders(source, withChildren=false, recordFields=null, stamped=recordFields!==null) {
+function umsDialogBuilders(source, withChildren=false, recordFields=null, stamped=recordFields!==null, presetScalars="[]") {
     const file=umsAnalysisFile("MapScript.galaxy",source);
     if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return "{}";
     const tag=n=>n && sdk_utils.getKindName(n.kind);
@@ -10,11 +10,14 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
     const expr=n=>tag(n)==="ExpressionStatement" ? n.expression : null;
     const functions=file.statements.filter(n=>tag(n)==="FunctionDeclaration" && n.body);
     const shadow=new Set(functions.map(f=>text(f.name)));
+    const preset=withChildren && !stamped ? umsWindowConstructors(file,text,tag,call) : null;
+    const presetFamilies=new Map(), collisions=new Set();
     const scalar=new Set(file.statements.filter(n=>tag(n)==="VariableDeclaration" &&
         ["int","text","string","bool","fixed"].includes(text(n.type))).map(n=>text(n.name)));
     // Map and include proofs both supply typed, non-escaping leaves. Only
     // stamped includes may defer constructor arguments to their journal.
     const membersAllowed=new Set(recordFields!==null ? JSON.parse(recordFields) : []);
+    const presetSlots=new Set([...membersAllowed,...JSON.parse(presetScalars)]);
     const bindable=name=>scalar.has(name) || membersAllowed.has(name);
     const windows=new Set(["DialogSetVisible","DialogSetImageVisible","DialogSetTitle",
         "DialogSetImage","DialogSetRenderPriority","DialogSetChannel","DialogSetOffscreen","DialogSetEnabled","DialogSetFullscreen","DialogSetTransparency","DialogSetSize","DialogSetPosition"]);
@@ -54,6 +57,8 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
     const lastReads=new Set();
     function inspect(n) {
         const name=call(n);
+        if (["VariableDeclaration","ParameterDeclaration"].includes(tag(n)) && n.parent!==file)
+            collisions.add(text(n.name));
         if (name==="TriggerCreate" && tag(n.arguments[0])==="StringLiteral") {
             const cb=text(n.arguments[0]).slice(1,-1);
             activations.set(cb,(activations.get(cb)||0)+1);
@@ -403,6 +408,17 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
             counter="";
             return true;
         }
+        if (preset && genericEvents) {
+            for(let i=0;i<original.length;i++) {
+                const x=expr(original[i]);
+                if(!preset.get(x) || collisions.has(call(x)) || [...collisions].some(name=>
+                    name.startsWith("c_") || umsUIArities.has(name) || shadow.has(name) ||
+                    ["PlayerGroupAll","Color","ColorWithAlpha","StringExternal","StringToText"].includes(name))) continue;
+                const unique=id=>presetSlots.has(id) && writes.get(id)===1 && !collisions.has(id.split(".")[0]);
+                const family=umsPresetFamily(original,i,preset,text,tag,call,literalArgument,unique);
+                if(family) presetFamilies.set(family.owner,family);
+            }
+        }
         // A second factory, even inside a branch, makes replay ambiguous.
         function find(n) {
             if (binary(n)==="=" && ["DialogLastCreated","DialogCreate"].includes(call(n.right))) {
@@ -579,7 +595,17 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
             handles.clear(); aliases.clear(); edits.length=0; owner=""; fresh=false; counter="";
         }
     }
-    for (const fn of functions) if (text(fn.body).includes("DialogCreate")) visit(fn);
+    for (const fn of functions) {
+        if(text(fn.body).includes("DialogCreate") ||
+           (preset && fn.body.statements.some(s=>preset.get(expr(s))))) visit(fn);
+    }
+    const presets={};
+    for (const [id,family] of presetFamilies) {
+        if (ambiguous.has(id) || recipes.has(id) || [...family.members.keys()].some(k=>children.has(k))) continue;
+        recipes.set(id,family.recipe);
+        for(const [key,value] of family.members) children.set(key,value);
+        presets[id]=[family.helper,[...family.members.keys()],family.links];
+    }
     for (const key of ambiguous) recipes.delete(key);
     const dialogs=Object.fromEntries(recipes);
     if (!withChildren) return JSON.stringify(dialogs);
@@ -779,7 +805,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
         if (!refs.get(key).every(n=>!call(n.parent) || bindings.has(n.parent) || panelWrite(n.parent))) continue;
         flagPanels[key]=closures.get(key);
     }
-    return JSON.stringify({stagedImages,flagPanels,flagControls,dialogs,children:Object.fromEntries(children),privateDialogs:Object.fromEntries(closures),registered:Object.fromEntries(registered)});
+    return JSON.stringify({presets,stagedImages,flagPanels,flagControls,dialogs,children:Object.fromEntries(children),privateDialogs:Object.fromEntries(closures),registered:Object.fromEntries(registered)});
 }
 
 // Only native constructors with immutable arguments may run again in the
