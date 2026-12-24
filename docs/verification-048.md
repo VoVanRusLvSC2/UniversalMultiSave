@@ -232,3 +232,46 @@ The limitation at the end of R424 now has an implementation for an anonymous dia
 * The original review heuristic listed 12 workers. The source-order AST check applied to these worker bodies identified four candidates (131, 136, 148 and 160). They assign a named dialog but also invoke triggers or helpers before subsequent image construction. Replacing the implicit parent with a global without proving the intervening effects would be unsafe. These are review candidates, not four confirmed gameplay failures.
 * R428 exited successfully with 774 PASS lines. The run overlapped the module split. The separate final overlay test covers 100 repeated restores with two concurrent invocations, reversed image creation, stale IDs, a later panel, missing bank data, damaged emitted routes and actual fade journal functions against a simulated game clock. The journal resumed at 20 with three seconds remaining toward 80. The engine and control transport are mocked.
 * R427 and R430 used temporary mods with the generated overlay helpers. Both passed editor save/reopen and native XML-to-Galaxy generation, with 434 GUI bodies, zero expression differences and 230 visible entries in both trees. R430 included pause and resume. No actual gameplay, screen rendering or multiplayer was tested.
+
+## R431–R434 — named countdown panels and twelve-map inventory
+
+R431 exercised two extracted countdown handlers. Their original workers capture
+the named parent at creation. After a load each worker uses the newly created
+parent. The packed Party script contains four image and two label constructors
+using this local, the anonymous overlay pause and resume hooks, and two routed
+fade calls. Two additional workers (148 and 160) still require analysis. A
+callback in the latter sequence creates another dialog. Treating every implicit
+parent as the first window would change behavior.
+
+R432 built twelve private offline maps with the same compiler snapshot
+(624817b). R433 checked the packed scripts and compared the reports against the
+previous mixed-revision inventory by map, type and field path. The current
+snapshot predates the subsequent reporting extraction and shared-child rule.
+All twelve packed audits succeeded. No field was missing, blocked, unstable
+or reported unsupported. All 8,034 previously supported and 1,155 previously
+partial rows kept their classifications. The 25 newly listed anonymous Party
+controls bring the partial count to 1,180 (806 controls, 216 dialogs and 158
+other fields). The new rows describe newly tracked slots. No previous partial
+row was promoted by this change.
+
+| Fixture | Supported | Partial controls | Partial dialogs | All partial | Added | Missing | Workers |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Boss | 1171 | 198 | 30 | 237 | 0 | 0 | 384 |
+| Escape | 547 | 3 | 2 | 26 | 0 | 0 | 161 |
+| Fallen | 647 | 69 | 15 | 90 | 0 | 0 | 26 |
+| Fortress | 181 | 0 | 0 | 1 | 0 | 0 | 27 |
+| KSP | 256 | 32 | 7 | 55 | 0 | 0 | 72 |
+| Mercs | 829 | 31 | 18 | 58 | 0 | 0 | 219 |
+| Party | 1118 | 155 | 51 | 264 | 25 | 0 | 304 |
+| Roleplay | 1512 | 69 | 56 | 132 | 0 | 0 | 422 |
+| Station | 143 | 0 | 0 | 2 | 0 | 0 | 37 |
+| Unitazo | 496 | 152 | 14 | 181 | 0 | 0 | 75 |
+| World | 300 | 0 | 0 | 3 | 0 | 0 | 73 |
+| Zealot | 834 | 97 | 23 | 131 | 0 | 0 | 36 |
+
+R434 completed the offline regression runner with exit code zero and 777 PASS
+lines. It overlapped the reporting refactor. The focused panel and UI contract
+tests also passed separately. The inventory, the simulations and the packed
+checks do not establish that a mission can be completed after a rollback.
+This batch contains zero gameplay runs. The next acceptance tests are listed
+in the [cross-system roadmap](scenario-restoration-roadmap.md).
