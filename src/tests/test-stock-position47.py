@@ -108,7 +108,7 @@ else: raise AssertionError("packed panel key used a constant index")
 vm.eval("""
 kind=3;
 for(let i=0;i<100;i++){
-    bank=i%2?{AChild:2}:{ASlot47:2,AUILive:true};bag={"9.1":"old","9.1P":777,"UMS.ui.9.1W":991};
+    bank=i%3===0?{ARaw48:5}:i%3===1?{AChild:2}:{ASlot47:2,AUILive:true};bag={"9.1":"old","9.1P":777,"UMS.ui.9.1W":991};
     for(let p=1;p<5;p++) layout[p]={full:false,parent:0,a:p,x:p==1?100000:i-50,y:0,w:i+p,h:0};
     UMSX_StockPosition47(9);
     for(let p=1;p<5;p++){
@@ -137,7 +137,7 @@ for(let i=0;i<100;i++){
     if(!bag["UMS.VerifyError"]?.endsWith("offset Y"))throw Error("missed offset");
 }
 """)
-print("PASS staged and owned control placement x100, player-specific offscreen and zero offsets, fresh IDs and drift")
+print("PASS native, staged and owned control placement x100, player-specific offscreen and zero offsets, fresh IDs and drift")
 
 register=runtime[runtime.index("void UMSX_Key("):runtime.index("void UMSX_Layout(")]
 register=register.replace("void UMSX_Key(string key,int oldId,int newId)","function UMSX_Key(key,oldId,newId)")
@@ -146,7 +146,7 @@ vm.eval("""
 function DataTableValueRemove(_,k){delete bag[k]}
 for(let i=0;i<100;i++){
     const order=i%2?["A","B"]:["B","A"];
-    bag={};bank={ASlot47:2,AUILive:true};
+    bag={};bank=i%2?{ARaw48:5}:{ASlot47:2,AUILive:true};
     for(let k of order)UMSX_Key(k,0,k==="A"?9:89);
     for(let p=1;p<5;p++)layout[p]={full:false,parent:89,rel:7,a:2,x:i,y:-2};
     UMSX_StockPosition47(9);
@@ -168,3 +168,12 @@ for(let i=0;i<100;i++){
 }
 """)
 print("PASS relative anchor with both registration orders and reused child ID x100")
+
+vm.eval("""
+for (const [marker,id,issue] of [[5,0,"presence"],[1,89,"presence"],[6,89,"type"]]){
+    bank={ARaw48:marker};bag={};
+    UMSX_CheckStock47("A",id);
+    if(!bag["UMS.VerifyError"]?.includes(issue)) throw Error("ignored raw "+issue);
+}
+""")
+print("PASS native control verification catches missing, future and changed type after refresh")

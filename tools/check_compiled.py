@@ -430,6 +430,10 @@ def verify_stock_panels(stream, ends, rows):
     """Match live sampling and deferred readback to the same checkpoint key."""
     owned={line.split("\t")[2] for line in rows if line.startswith("OwnedPosition\tControl\t")}
     claimed=[line.split("\t")[2] for line in rows if line.startswith(("StockPosition\tControl\t","StagedPosition\tControl\t","OwnedPosition\tControl\t"))]
+    native={line.split("\t")[2] for line in rows if line.startswith("LiveControl48\tControl\t")}
+    missing=native.difference(claimed)
+    if missing:
+        raise ValueError(f"Native controls without placement checks: {sorted(missing)}")
     if not claimed:
         return 0
     keys={f'"{binding_key(field,"Control")}"':field for field in claimed}
@@ -1407,7 +1411,10 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
         moved=sum(row.startswith("StagedPosition\tControl\t") for row in startup)
         owned=sum(row.startswith("OwnedPosition\tControl\t") for row in startup)
         inventory["ownedPlacements"]=owned
-        inventory["stockPanels"]=stock-moved-owned
+        native=sum(row.startswith("LiveControl48\tControl\t") for row in startup)
+        if native:
+            inventory["nativePlacements"]=native
+        inventory["stockPanels"]=stock-moved-owned-native
         inventory["stagedPlacements"]=moved
     verify_private_workers(stream, ends, private)
     adopted = verify_library_dispatches(stream, ends, startup)

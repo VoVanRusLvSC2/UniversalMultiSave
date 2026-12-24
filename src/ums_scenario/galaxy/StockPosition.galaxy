@@ -40,9 +40,20 @@ void UMSX_CheckStock47(string key,int id) {
     string pos;
     string issue;
     int kind;
+    int raw=UMS_LoadInt(key+"Raw48");
+    if (raw>0 && ((raw==1 && id>0) || (raw>1 && id<=0))) {
+        DataTableSetString(true,"UMS.VerifyError","Control presence mismatch "+key);
+        return;
+    }
     if (id<=0) { return; }
     kind=DialogControlGetType(id);
-    if (UMS_LoadInt(key+"Slot47")==2) {
+    if (raw>1) {
+        if (raw!=kind+2 || !UMSX_StandardControl(id)) {
+            DataTableSetString(true,"UMS.VerifyError","Native control type mismatch "+key);
+            return;
+        }
+    }
+    else if (UMS_LoadInt(key+"Slot47")==2) {
         if (!UMS_LoadBool(key+"UILive")) { return; }
     }
     else if (kind==c_triggerControlTypePanel) {

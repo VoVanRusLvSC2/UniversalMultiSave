@@ -810,7 +810,13 @@ def generate(
         if not (children or image_recipes or rebuild or scalar or paired or seat_pairs):
             lines.append(galaxy("ForgetControl"))
         lines.append(galaxy("LiveControl48"))
-        signature = (signature, "live-children48", sorted(raw.items()))
+        # Sample actual per-player geometry, then check it only after
+        # refresh has rebound every relative control in the new session.
+        if not positioned:
+            lines.append(galaxy("StockPosition"))
+        positioned.update(raw)
+        report.extend("StockPosition\tControl\t"+path for path in sorted(raw))
+        signature = (signature, "live-children-layout48", sorted(raw.items()))
     # Identical declarations can route a button to different windows.
     # Fingerprint resolved globals and axes, never scratch names or offsets.
     if live_links:

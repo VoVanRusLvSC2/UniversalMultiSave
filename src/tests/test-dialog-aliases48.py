@@ -109,7 +109,8 @@ function UMSX_DialogControlCreate(panel,type){
  if(panel!==77 || type!==2)throw Error("wrong factory");
  pictures.set(++seq,panel);return seq
 }
-pictures.set(42,23);
+pictures.set(42,23);engine.add(23);engine.add(77);
+reverse.set("existing",42);
 function UMS_LoadString(k){return bank.get(k)}
 function UMSX_Control(key,id,save){
  if(save)bank.set(key,clicks);else {applied++;clicks=bank.get(key)}
@@ -119,7 +120,7 @@ function check(v){if(!v)throw Error("alias restoration")}
 for body in passes(source):
     install(vm, body)
 vm.eval("""
-clicks=7;UMS_AutoSave();clicks=10;
+clicks=7;UMS_AutoSave();check(samples===1);clicks=10;
 gv_win[5]=77;gv_item[1]=99;pictures.clear();pictures.set(99,77);
 """)
 for body in passes(source.replace("local=gv_win[5]", "local=gv_win[1]")):
@@ -149,7 +150,7 @@ check(errors.pop()[0]==="UMS.Block" && pictures.has(99));
 kind=2;check(UMS_AutoCheckFields(false,true));
 UMS_AutoPrepareFields();UMS_AutoPrepareFields();
 check(!pictures.has(99) && releases===1 && gv_item[1]===0);
-pictures.set(101,77);gv_item[1]=101;clicks=23;UMS_AutoSave();
+pictures.set(101,77);reverse.set("existing",101);gv_item[1]=101;clicks=23;UMS_AutoSave();
 pictures.delete(101);gv_item[1]=0;clicks=0;
 gv_win[5]=0;check(!UMS_AutoCheckFields(false,true));gv_win[5]=77;
 check(errors.pop()[0]==="UMS.Block" && UMS_AutoCheckFields(false,true));
@@ -185,3 +186,47 @@ except ValueError as exc:
 else:
     raise AssertionError("incorrect restore slot accepted")
 print("PASS native control lifecycle, missing records, aliases and packed slot validation")
+
+# The position pass runs after both the refresh of all parent keys and
+# the queued placement replay. Check the packed contract independently.
+import sys
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"tools"))
+from check_compiled import verify_stock_panels
+stream = list(tokens(code))
+assert verify_stock_panels(stream, pairs(stream), report.splitlines()) == 1
+for fragment in ("UMSX_StockPosition47(gv_item[i0]);", "UMSX_EndLayout();",
+                 "UMSX_CheckStock47(k,gv_item[i0]);", "StockPosition"):
+    altered = list(tokens(code.replace(fragment, ""))) if fragment != "StockPosition" else stream
+    rows = report.replace(fragment, "").splitlines() if fragment == "StockPosition" else report.splitlines()
+    try:
+        verify_stock_panels(altered, pairs(altered), rows)
+    except ValueError:
+        continue
+    raise AssertionError(fragment)
+print("PASS native placement requires sampling, deferred drain, readback and matching manifest")
+
+# Disjoint literal writers may share a single indexed binding. Do not
+# silently pick one writer when types, bounds, or coordinates disagree.
+second_item = "Item(c_triggerControlTypeButton,local);gv_item[3]=DialogControlLastCreated();"
+family = source.replace("gv_item[i]=DialogControlLastCreated();",
+                        "gv_item[2]=DialogControlLastCreated();" + second_item)
+assert native(family)
+for cell in ("2", "i", "9", "i+1"):
+    assert not native(family.replace("gv_item[3]", f"gv_item[{cell}]"))
+assert not native(family.replace(second_item, second_item.replace("Button","Image")))
+matrix = family.replace("int[9] gv_item", "int[2][9] gv_item").replace("gv_item[", "gv_item[0][")
+assert native(matrix)
+assert native(matrix.replace("[0][3]", "[1][2]"))
+assert not native(matrix.replace("[0][3]", "[2][3]"))
+assert not native(matrix.replace("[0][3]", "[0][2]"))
+print("PASS native control families require distinct in-bounds indices and uniform types")
+
+assert native(direct)
+assert native(source.replace("Item(c_triggerControlTypeButton,local);",
+                             "DialogControlCreate(local,c_triggerControlTypeButton);"))
+assert not native(direct+"int gv_shared;void Pass(){gv_shared=gv_item[2];}")
+assert not native(direct.replace("Button);", "Button);local=DialogControlLastCreated();"))
+assert not native(source.replace("gv_item[i]=DialogControlLastCreated();",
+                                 "gv_item[i]=DialogControlLastCreated();Item(DialogControlLastCreated(),local);"))
+print("PASS direct constructor returns, LastCreated handoff and alias rejection")

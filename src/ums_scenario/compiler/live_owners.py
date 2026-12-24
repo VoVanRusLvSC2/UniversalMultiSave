@@ -129,17 +129,47 @@ def resolve(tree, fields, dimensions=None):
     return result
 
 
-def raw_kinds(tree, owners):
-    """Only native children with one constructor and no observed handle escape."""
+def _distinct_slots(slots, dimensions):
+    """Prove disjoint literal tuples against each physical array dimension."""
+    if not dimensions:
+        return False
+    seen = set()
+    for slot in slots:
+        if not slot or len(slot) != len(dimensions):
+            return False
+        for literal, (_, bound) in zip(slot, dimensions):
+            if (not literal.isdecimal() or len(literal) > 9 or
+                    str(int(literal)) != literal or int(literal) >= int(bound)):
+                return False
+        seen.add(tuple(slot))
+    return len(slots) == len(seen)
+
+
+def raw_kinds(tree, owners, dimensions):
+    """All writers must prove the same native type and resolved owner.
+
+    A single loop writer can cover an entire family. For separate writer
+    sites require disjoint constant indices, never assume that two dynamic
+    expressions select different controls.
+    """
     facts = tree.get("widgets") or {}
     sites = facts.get("widgetOwners", ())
     writers = Counter(name for name, _, _ in sites)
-    blocked = set(facts.get("unsafeScalar", ())) | set(facts.get("destroyed", ()))
     paths = {shape(path): path for path in owners}
-    for index, kind in facts.get("rawControls", ()):
+    slots = defaultdict(list)
+    kinds = defaultdict(list)
+    for index, kind, indices in facts.get("rawControls", ()):
         name, role, _ = sites[index]
-        if role == "Control" and name in paths and writers[name] == 1 and name not in blocked:
-            yield paths[name], kind
+        if role == "Control" and name in paths:
+            kinds[name].append(kind)
+            slots[name].append(indices)
+    for name, family in kinds.items():
+        path = paths[name]
+        if writers[name] != len(family) or len(set(family)) != 1:
+            continue
+        if len(family) > 1 and not _distinct_slots(slots[name], dimensions.get(path)):
+            continue
+        yield path, family[0]
 
 
 def emit(source, fields, exclude, report, lines, rows, raw):
@@ -153,7 +183,7 @@ def emit(source, fields, exclude, report, lines, rows, raw):
         lines.append(galaxy("LiveOwner"))
         for path, parent in sorted(owners.items()):
             report.append(f"LiveOwnerCheck\tControl\t{path}\t{parent}")
-        raw.update(raw_kinds(tree, owners))
+        raw.update(raw_kinds(tree, owners, dimensions))
         for path, kind in sorted(raw.items()):
             report.append(f"LiveControl48\tControl\t{path}\t{owners[path]}\t{kind}")
     return owners

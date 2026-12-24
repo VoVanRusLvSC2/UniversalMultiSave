@@ -1,4 +1,7 @@
-// Limit this additional traversal to projects that actually destroy UI.
+function umsRawControlType(name) {
+    return /^c_triggerControlType(Button|Label|CheckBox|Image)$/.test(name) ? name : undefined;
+}
+
 // Resolve the dialog parameter of a control created by an author helper.
 // This is an ownership proof for LastCreated, never permission to replay the
 // helper. Every path executes the same first constructor. The remaining
@@ -11,7 +14,7 @@ function umsControlConstructors(declarations, tag, spell, call, sdkUI, hidden, p
         if (tag(expr)!=="Identifier") return;
         const id=spell(expr);
         if (origins.has(id)) return origins.get(id)>=0 ? origins.get(id) : undefined;
-        if (/^c_triggerControlType(Button|Label|CheckBox|Image)$/.test(id)) return id;
+        return umsRawControlType(id);
     }
     const pure=new Map([["PlayerGroupAll",0],["FixedToInt",1],["IntToFixed",1],
         ["DialogControlLastCreated",0],["DialogLastCreated",0]]);
@@ -439,7 +442,7 @@ function umsWidgets(file,text,lazy=[]) {
         }
         return "#"+expr.pos;
     }
-    const unsafeScalar=new Set();
+    const unsafeScalar=new Set(), unsafeNative=new Set();
     const claimSlots=[];
     function claimIndices(lhs) {
         const names=[];
@@ -452,6 +455,26 @@ function umsWidgets(file,text,lazy=[]) {
             lhs=lhs.expression;
         }
         return names.length && tag(lhs)==="Identifier" ? names : null;
+    }
+    // A native return and a LastCreated assignment have different syntax
+    // but the same lifecycle once the handle has a single named destination.
+    function recordNative(n,kind) {
+        const stmt=n.parent, list=stmt.parent?.statements;
+        if (!kind || !list || stmt.expression!==n) return;
+        const at=list.indexOf(stmt);
+        if (at<0) return;
+        if (at+1<list.length) {
+            const next=list[at+1].expression;
+            if (!call(next) || !(controlParent(next) || (call(next)==="DialogControlCreate" && sdkUI(next)))) return;
+            // Another constructor can still take the previous handle as an argument.
+            const stack=[...next.arguments];
+            while (stack.length) {
+                const child=stack.pop();
+                if (call(child)==="DialogControlLastCreated") return;
+                sdk_utils.forEachChild(child,c=>{stack.push(c);});
+            }
+        }
+        rawKinds.push([widgetOwners.length,kind,claimIndices(n.left)]);
     }
     function observe(n,id,c) {
         const block=n.parent?.parent, list=block?.statements;
@@ -502,10 +525,10 @@ function umsWidgets(file,text,lazy=[]) {
                 const alias=c && !factory.startsWith("DialogControlCreateInPanel") && aliasOf(arg);
                 if (alias) dialogAliases.push([widgetOwners.length,alias]);
                 // A second LastCreated handoff would also need rebinding.
-                const end=list.indexOf(n.parent)+1, next=list[end]?.expression;
-                if (origin?.kind && list.slice(i+1,end-1).every(s=>call(s.expression)) &&
-                    (end===list.length || (call(next) && controlParent(next))))
-                    rawKinds.push([widgetOwners.length,origin.kind]);
+                const nativeType=factory==="DialogControlCreate" ?
+                    umsRawControlType(spell(expr.arguments[1])) : origin?.kind;
+                if (nativeType && list.slice(i+1,list.indexOf(n.parent)).every(s=>call(s.expression)))
+                    recordNative(n,nativeType);
                 widgetOwners.push([id,c?"Control":"Dialog",parent]);
                 literalSlot();
                 if (c) claimSlots.push([id,claimIndices(n.left),n.right.expression.pos]);
@@ -599,6 +622,7 @@ function umsWidgets(file,text,lazy=[]) {
             if (p.parent!==file) shadows.add(spell(n));
             if (p.initializer && !/^(?:0|c_invalidDialog(?:Control)?Id)$/.test(spell(p.initializer))) {
                 unsafeScalar.add(spell(n));
+                unsafeNative.add(spell(n));
                 escaped.add(spell(n));
                 otherEscapes.add(spell(n));
             }
@@ -634,6 +658,9 @@ function umsWidgets(file,text,lazy=[]) {
                     if (!dialog && !origin.startsWith("DialogControlCreateInPanel")) {
                         const alias=aliasOf(p.right.arguments[0]);
                         if (alias) dialogAliases.push([widgetOwners.length,alias]);
+                    }
+                    if (origin==="DialogControlCreate") {
+                        recordNative(p,umsRawControlType(spell(p.right.arguments[1])));
                     }
                     widgetOwners.push([id,kind,dialog?"#"+p.right.pos:path(p.right.arguments[0])]);
                     unsafeScalar.add(id);
@@ -678,8 +705,10 @@ function umsWidgets(file,text,lazy=[]) {
         // though they are not array recipes. Track true aliases separately.
         if (!(tag(p)==="BinaryExpression" && p.left===n &&
                 tag(p.operatorToken)==="EqualsToken" &&
-                ["DialogLastCreated","DialogControlLastCreated"].includes(call(p.right))))
+                ["DialogLastCreated","DialogControlLastCreated"].includes(call(p.right)))) {
             unsafeScalar.add(id);
+            unsafeNative.add(id);
+        }
         if (!(tag(p)==="BinaryExpression" && p.left===n &&
                 tag(p.operatorToken)==="EqualsToken" && call(p.right)==="DialogLastCreated"))
             otherEscapes.add(id);
@@ -709,7 +738,7 @@ function umsWidgets(file,text,lazy=[]) {
     const delayedChildren=[];
     const delayedParents=umsDelayedParents(file,{children:delayedChildren,tag,spell,call,sdkUI,keepsDialog,hiddenCalls,defs});
     const rawControls=genericEvents && !shadowedConstants.has("c_invalidDialogControlId")
-        ? rawKinds.filter(([,kind])=>!shadowedConstants.has(kind)) : [];
+        ? rawKinds.filter(([i,kind])=>!shadowedConstants.has(kind) && !unsafeNative.has(widgetOwners[i][0])) : [];
     return {rawControls,dialogSlots,dialogAliases,delayedChildren,delayedParents,borrowedControls,claimSlots,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
         constructors,directWidgets,placements,helperControls,unprovenGetters,unsafeScalar:[...unsafeScalar,...shadows],recipes,dormant,vacant,literalSlots,widgetRetirements,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all,unknownRetirement};
 }
