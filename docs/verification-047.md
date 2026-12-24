@@ -905,3 +905,34 @@ Boss 2). The build report now explains which controls have constructors
 and which properties may still be missing. These checks do not prove
 that a particular template renders as intended or that all properties
 are exposed by the engine.
+
+## R207–210 — list selection, technology permissions and record clocks
+
+The full R207 static matrix (f6944e3) includes the changes for worker-owned
+actor commands and control key checks. It is the last full matrix before
+the following focused builds. All 12 archives passed and 2,047 components
+matched on removal. See verification-047-r207-full.json.
+
+R208 (143255f) checks restored list selection for ordinary and expanded
+controls, including refused selections. The XML audit now retains local
+upgrade IDs with no local effect array. Of 567 distinct non-default map
+IDs, 94 were absent from the previous effect-only set. The test exercised
+2,636 distinct SDK and map IDs in a simulated player loop, using synthetic
+levels, three remapped seats, repeated purchases, rejected writes and
+100 rewinds. It does not apply the real DATA effects or model dependency
+precedence. Six indexed overrides still lack explicit references.
+Run node tests/test-upgrade-rollback47.mjs with the audit JSON path to
+repeat the inventory test. The default fixture is smaller.
+
+R209 (e2d9a2e) routes behavior permissions, specific requirements and
+player-wide requirements and restrictions through the permission journal.
+The new kinds use an extended marker. The previous three kinds keep
+their existing representation. Four specific requirement changes in the
+packed Zealot script now use the adapter. Both R208 and R209 passed
+native XML compilation, 434 bodies matching each time.
+
+R210 (84faea2) proves startup timers in nested records. Relative to R207
+the two packed builds gained five verified timer fields and three permanent
+callback bindings (four field changes each on KSP and Mercs). Across those
+two reports all other field classifications were unchanged. The offline
+suite printed 521 PASS lines. No live game result is implied.
