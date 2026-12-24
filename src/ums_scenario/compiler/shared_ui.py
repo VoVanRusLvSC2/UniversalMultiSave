@@ -26,13 +26,64 @@ def bindings(source, rows, scripts, excluded, report):
     return shared
 
 
-def factories(source, shared, rows, report):
+class Families(dict):
+    def __init__(self):
+        super().__init__()
+        self.hosts = {}
+
+
+def project(source, shared, rows, report, recipes, excluded):
+    entries = index(source)["sharedFactories"]
+    fields = {path: (kind, loops) for path, kind, loops in rows}
+    for name, info in entries:
+        if info["parent"].startswith("#"):
+            continue
+        if not name.startswith("#"):
+            yield name, info
+            continue
+        members = [(n, v) for n, v in entries if v["parent"] == name]
+        host = "umsHost47" + binding_key(name[1:]+"[i0]", "Control")
+        path = host+"[i0]"
+        if host in source or host in excluded or not members:
+            continue
+        probes, flags, children = [], [], []
+        for n, v in members:
+            field = n if v.get("single") else n+"[i0]"
+            if v.get("single"):
+                if n in excluded or n not in fields or fields[n][0] != "Control" or fields[n][1]:
+                    break
+            elif shared.get(field) != "Control":
+                break
+            count = fields[field][1][0][1] if fields[field][1] else 1
+            probes.append(galaxy("SharedUIProbeChild").replace("@count", str(count))
+                          .replace("@child", field.replace("[i0]", "[slot]")))
+            flags.append(f'UMS_LoadInt("{binding_key(field, "Control")}Slots47")>1')
+            children.append((n, dict(v, parent=host)))
+        else:
+            shared[path] = "Dialog"
+            rows.append((path, "Dialog", [("i0", 1)]))
+            report.append(f"SharedUI\tDialog\t{path}\tDerived parent")
+            recipes.hosts[path] = (galaxy("SharedUIProbe").replace("@host", host)
+                                    .replace("@children", "".join(probes).rstrip())
+                                    .replace("@key", binding_key(path, "Dialog")),
+                                    " || ((mask>0)!=(" + " || ".join(flags) + "))")
+            yield host, info
+            for n, v in children:
+                if v.get("single"):
+                    shared[n] = "Control"
+                    report.append(f"SharedUI\tControl\t{n}\tSingle sibling")
+                yield n, v
+
+
+def factories(source, shared, rows, report, excluded=()):
     if not shared:
         return {}
     dimensions = {path: int(loops[0][1]) for path, _, loops in rows if path in shared}
-    recipes = {}
-    for name, info in index(source)["sharedFactories"]:
-        path = name + "[i0]"
+    recipes = Families()
+    for name, info in project(source, shared, rows, report, recipes, excluded):
+        path = name if info.get("single") else name + "[i0]"
+        if path in recipes.hosts:
+            dimensions[path] = 1
         parent = info["parent"]
         if path not in shared or (parent and parent + "[i0]" not in recipes):
             continue
@@ -60,6 +111,9 @@ def factories(source, shared, rows, report):
             labels = "".join(galaxy("SharedUILabel").replace("@args", ",".join(args)) for args in before)
             body += galaxy("SharedUILabels").replace("@key", key).replace("@labels", labels.rstrip())
             report.append(f"SharedLabels\tControl\t{path}\t{len(before)}")
+        if path in recipes.hosts:
+            probe, dependency = recipes.hosts[path]
+            body = probe + body
         recipes[path] = (body, dependency, len(before))
         for i, line in enumerate(report):
             if line.startswith(f"SharedUI\t{shared[path]}\t{path}\t"):
@@ -71,7 +125,7 @@ def factories(source, shared, rows, report):
 def transfer(path, kind, loops, action, track, factories=None):
     if action == "Restore":
         return ""
-    size = int(loops[0][1])
+    size = int(loops[0][1]) if loops else 1
     handle = path.removesuffix("[i0]")
     template = "" if action == "Refresh" else galaxy("SharedUI" + action)
     if factories and path in factories:
@@ -86,7 +140,16 @@ def transfer(path, kind, loops, action, track, factories=None):
         template = galaxy("RefreshUI").replace("@field", "p").replace(
             "@track", " UMSW_Track(k,p);" if track and kind == "Control" else "")
         template = indent(template, "    ")
-    body = (galaxy("SharedUIScan") + "\n" + template).replace(
+    scan = galaxy("SharedUIScan")
+    if factories and path in factories.hosts:
+        assign = "" if action == "Check" else f"    {handle}[0]=p;"
+        scan = galaxy("SharedUIBindHost").replace("@assign", assign) + scan
+        if action == "Check":
+            scan = galaxy("SharedUIBindHost").replace("@assign", "") + '    k="@key";'
+    if not loops:
+        scan = scan.replace("@root[i0]", handle)
+        template = template.replace("@root[i0]", handle)
+    body = (scan + "\n" + template).replace(
         "@key", binding_key(path, kind)).replace("@root", handle).replace(
         "@size", str(size)).replace("@limit", str(1 << size)).replace(
         "@kind", kind).replace("@prefix", "Control" if kind == "Control" else "").replace(

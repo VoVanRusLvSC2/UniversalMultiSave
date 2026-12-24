@@ -199,6 +199,7 @@ def verify_click_index(stream, ends):
 def verify_shared_ui(stream, ends, rows):
     """Check each shared handle against all four emitted functions in the packed script."""
     claims = {}
+    special = {}
     factories = {}
     labels = {}
     for line in rows:
@@ -217,7 +218,12 @@ def verify_shared_ui(stream, ends, rows):
             continue
         _, kind, field, _ = line.split("\t", 3)
         key = '"' + binding_key(field, kind) + '"'
-        if key in claims or kind not in ("Dialog", "Control") or not field.endswith("[i0]"):
+        if field in factories:
+            if kind=="Dialog" and field.startswith("umsHost47") and line.endswith("\tDerived parent"):
+                special[field] = "host"
+            if kind=="Control" and line.endswith("\tSingle sibling") and factories[field][1].startswith("umsHost47"):
+                special[field] = "child"
+        if key in claims or kind not in ("Dialog", "Control") or (not field.endswith("[i0]") and special.get(field)!="child"):
             raise ValueError(f"Bad shared UI claim {field}")
         claims[key] = (kind, field)
     if labels.keys() - factories.keys():
@@ -230,7 +236,7 @@ def verify_shared_ui(stream, ends, rows):
     definitions = {}
     prepared = set()
     for i, word in enumerate(words):
-        if (word.startswith(("UMSF47_Shared","UMSF47_Labels")) and words[i+1:i+2]==["("]
+        if (word.startswith(("UMSF47_Shared","UMSF47_Labels","UMSF47_Probe")) and words[i+1:i+2]==["("]
                 and words[i-1] in ("int","bool")):
             brace = ends[i+1]+1
             if word in definitions or words[brace]!="{":
@@ -257,9 +263,25 @@ def verify_shared_ui(stream, ends, rows):
                             if re.fullmatch(r"umsLocal_(k|p|mask|i0)_*", word) else word
                             for word in section)
             scan = re.match(r"mask=0;p=0;i0=0;while\(i0<(\d+)\)", block)
-            if not scan or not 2 <= int(scan[1]) <= 30 or dimensions.setdefault(key, int(scan[1])) != int(scan[1]):
-                raise ValueError(f"Inconsistent shared UI dimensions {field} in {fn}")
-            expected = ["p="+field+";", "mask=mask|(1<<i0);", "p!="+field]
+            host = special.get(field)=="host"
+            if host:
+                probe = "UMSF47_Probe"+key.strip('"')
+                proof = definitions.get(probe, "")
+                if (probe not in words[max(brace,j-60):j] or "candidate!=owner" not in proof
+                        or "DialogControlGetDialog(" not in proof):
+                    raise ValueError(f"Missing shared parent probe {field}")
+            if host and fn=="UMS_AutoCheckFields":
+                for child, (_, owner, _) in factories.items():
+                    if owner+"[i0]"==field and "DialogControlGetDialog("+child.replace("[i0]","[slot]")+")" not in proof:
+                        raise ValueError(f"Missing child owner read {child}")
+                dimensions[key] = 1
+                expected = ['UMS_LoadInt("'+binding_key(child,"Control")+'Slots47")>1'
+                            for child, (_, owner, _) in factories.items() if owner+"[i0]"==field]
+            else:
+                if (not scan or not (int(scan[1])==1 if field in special else 2 <= int(scan[1]) <= 30)
+                        or dimensions.setdefault(key, int(scan[1])) != int(scan[1])):
+                    raise ValueError(f"Inconsistent shared UI dimensions {field} in {fn}")
+                expected = ["p="+field+";", "mask=mask|(1<<i0);", "p!="+field]
             if fn == "UMS_AutoRefresh":
                 expected.append("UMS_Register"+kind+"(k,p);")
             elif fn == "UMS_AutoSave":

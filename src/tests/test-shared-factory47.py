@@ -82,9 +82,10 @@ for old in ("DialogControlGetDialog(id)!=owner", "UMSX_DialogControlCreate(", "i
 print("PASS packed shared family rejects missing constructors, parent scans, identity checks and binding")
 
 
-def execute(text,extra=""):
+def execute(text,extra="",setup="",clear=""):
     vm=quickjs.Context()
     block=text[:text.index("// Save map state after the unit index")]
+    block=re.sub(r"int\[1\] (umsHost47\w+);",r"let \1=[0];",block)
     block=re.sub(r"(?m)^(void|int|bool) (UMS\w+)\(",r"function \2(",block)
     block=re.sub(r"\b(int|bool|string) (?=\w+[,)]|\w+, )","",block)
     block=re.sub(r"\b(int|bool|string) ","let ",block)
@@ -114,7 +115,9 @@ def execute(text,extra=""):
     """+extra+block)
     vm.eval("""
         gv_panel[2]=gv_panel[4]=11;gv_button[1]=gv_button[6]=12;
+        """+setup+"""
         UMS_AutoSave();gv_panel.fill(-1);gv_button.fill(-1);
+        """+clear+"""
         if(!UMS_AutoCheckFields(false,true))throw Error("preflight failed");
     """)
     return vm
@@ -190,3 +193,38 @@ vm=execute(code,extra)
 vm.eval("UMSX_libNtve_gf_CreateDialogItemLabel=()=>0;UMS_AutoPrepareFields();")
 assert vm.eval("errors.length===1 && creates.join()==='panel' && !items.length")
 print("PASS shared visibility, static labels in draw order, list population, styles and fresh-child retry x100")
+
+anon = source.replace(group("gv_panel",""),"").replace("int[17] gv_panel;", "int gv_side;")
+anon = anon.split("void Click")[0].rstrip()[:-1]+"""
+    DialogControlCreate(DialogLastCreated(),c_triggerControlTypeButton);
+    gv_side=DialogControlLastCreated();
+}
+void Use() { DialogControlSetVisible(gv_side,PlayerGroupAll(),true); }
+"""
+code,report=generate(anon,(),(),expanded=True)
+assert report.count("SharedFactory")==3,report
+assert packed(code)==3
+for change in ("candidate!=owner", "UMSF47_Probe", "DialogControlGetDialog(gv_side)"):
+    try:
+        packed(code.replace(change,"Bad"))
+    except ValueError:
+        continue
+    raise AssertionError(change)
+extra="let gv_side=-1; function DialogControlSetVisible(id){effects.push(id);}"
+vm=execute(code,extra,"parents[12]=parents[13]=11;gv_side=13;","gv_side=-1;")
+vm.eval("for(let i=0;i<100;i++)UMS_AutoPrepareFields();")
+assert vm.eval("creates.join()==='panel,button,button' && gv_side===32 && !errors.length")
+vm.eval("parents[32]=55;")
+assert not vm.eval("UMS_AutoCheckFields(false,true)")
+vm=execute(code,extra,"gv_button.fill(-1);")
+vm.eval("UMS_AutoPrepareFields();")
+assert vm.eval("!creates.length && !errors.length")
+vm.eval("gv_side=15;parents[15]=11;UMS_AutoPrepareFields();")
+assert vm.eval("gv_side===-1 && !creates.length && !errors.length")
+from ums_scenario.presentation import binding_key
+host=next(line.split("\t")[2] for line in report.splitlines() if line.endswith("\tDerived parent"))
+vm.eval(f'bank["{binding_key(host,"Dialog")}Slots47"]=2;')
+assert not vm.eval("UMS_AutoCheckFields(false,true)") and vm.eval("!creates.length")
+assert not index(anon.replace("gv_side=DialogControlLastCreated();", "gv_side=Dynamic();"))["sharedFactories"]
+assert not index(anon.replace("gv_side=DialogControlLastCreated();", ""))["sharedFactories"]
+print("PASS anonymous window absent, later created, mixed child ownership and one reconstruction x100")

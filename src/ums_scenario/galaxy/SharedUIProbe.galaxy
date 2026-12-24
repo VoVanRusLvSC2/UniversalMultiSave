@@ -1,0 +1,8 @@
+int[1] @host;
+int UMSF47_Probe@key() {
+    int owner=0;
+    int candidate;
+    int slot;
+@children
+    return owner;
+}

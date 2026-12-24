@@ -1351,3 +1351,17 @@ The AST projection now accepts a final constant visibility call for exactly the 
 Unitazophobia now has 54 shared arrays with 50 factory routes (4 dialogs and 46 controls), up from 8 routes for 51 arrays in R328. Four shared controls still require an existing handle. The packed audit covered 677 fields with 189 Partial, 0 Blocked and 0 Unsupported. Two separate QuickJS runs executed the packed setup fragments 100 times each with simulated native calls. One retained existing handles, the other cleared arrays each time. Both preserved the sparse references and parent connections. Each fresh construction emitted 10 standalone labels, 31 list entries and 30 style writes. Repeated restores with live controls created no duplicates. These checks cover initialization and routing, not rendered state or gameplay.
 
 The full offline suite exited successfully with 665 PASS lines. Native SC2 Editor compilation of a scratch library with the new setup fixture passed. The generated Galaxy contained the label helper and call, and 434 GUI bodies compared with zero differences. No new full matrix or game run is claimed.
+
+### R330 — lifetime of suspended unit arrays
+
+A dead unit at checkpoint time does not need a replacement in the world. A script may still observe its identity. The runtime can validate such a reference against the same session, tag and spawn site. This does not make an observable dead handle portable across sessions.
+
+For a suspended local array the Recovery tree now separates literal cells before backward liveness analysis. An unread cell or a cell overwritten on every path before its next read is cleared in the frame. Dynamic subscripts, escaped arrays, loop-carried reads and continuation-only references keep their dependencies. This optimization does not apply to a unit that was alive in the checkpoint and killed afterwards. That unit still has to be restored from the world snapshot.
+
+The frozen R330 offline suite emitted 668 PASS lines and exited successfully. The new fixtures cover two waits, multidimensional arrays, unconditional and conditional recreation, escaped references, variable indices and continuation dependencies.
+
+### R331 — anonymous shared dialog lifetime
+
+Recovery accepts a contiguous, literal constructor family with at least one group-wide binding. It validates scalar siblings and rejects an unbound trailing child. A derived dialog binding probes all live children for a common positive parent. Checkpoint preflight requires the saved parent presence flag to agree with the union of child flags. With no saved references the constructor is skipped. Future bindings are hidden and cleared. This does not claim that the engine has destroyed the underlying hidden handles.
+
+Unitazophobia packed inspection found 56 routes (54 shared arrays, one scalar sibling and one derived dialog), 55 constructors, and 677 original fields. The packed preparation fragments ran 100 mock loads with 5,000 control applications, 10 standalone labels, 31 list entries and 30 style writes. The fixture also tests an absent window, a later creation, mixed owners, inconsistent saved presence and rejection of dynamic assignments. The hidden editor initially failed to start (legacy graphics unavailable, then Vulkan exit). A subsequent legacy run verified native save/reopen and XML to Galaxy compilation of a scratch fixture, 434 bodies with zero differences. No live gameplay claim.

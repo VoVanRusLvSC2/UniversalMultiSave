@@ -194,6 +194,31 @@ function umsIndex(file,text,full,host) {
            /^(Dialog(Control)?(Set|Is|Get)|DialogControlSelectItem$|libNtve_gf_(Set|Get|Show|Enable)DialogItem)/.test(spell(use.expression))) return;
         unsafeUI.add(id);
     }
+    const singleUI=new Map(), unsafeSingle=new Set(), globalInts=new Set();
+    function singleAssignment(n,id) {
+        const use=n.parent, kind=kindOf(use);
+        if(kind==="VariableDeclaration" && use.parent===file && use.name===n && !use.initializer && spell(use.type)==="int") {
+            globalInts.add(id);
+            return;
+        }
+        if(kind==="BinaryExpression") {
+            const op=spell(use.operatorToken);
+            if(["==","!="].includes(op)) return;
+            if(op==="=" && use.left===n && kindOf(use.parent)==="ExpressionStatement") {
+                if(["c_invalidDialogId","c_invalidDialogControlId"].includes(spell(use.right))) return;
+                if(kindOf(use.right)==="CallExpression" && !use.right.arguments.length &&
+                    ["DialogLastCreated","DialogControlLastCreated"].includes(spell(use.right.expression)) &&
+                    !singleUI.has(id)) {
+                    singleUI.set(id,use.parent);
+                    return;
+                }
+            }
+        }
+        if(kind==="CallExpression" && !localFunctions.has(spell(use.expression)) && use.arguments[0]===n &&
+           umsUIArities.get(spell(use.expression))===use.arguments.length &&
+           /^(Dialog(Control)?(Set|Is|Get)|libNtve_gf_(Set|Get)DialogItem)/.test(spell(use.expression))) return;
+        unsafeSingle.add(id);
+    }
     const groupLoops=text.includes("PlayerGroupNextPlayer") && text.includes("LastCreated");
     const pending = [[file,-1,-1]];
     while (pending.length) {
@@ -221,7 +246,10 @@ function umsIndex(file,text,full,host) {
             helperRefs.push(spell(n).slice(1,-1));
         if (kind === 'Identifier') {
             let id = spell(n);
-            if(groupLoops && id.startsWith("gv_")) inspectShared(n,id);
+            if(groupLoops && id.startsWith("gv_")) {
+                inspectShared(n,id);
+                singleAssignment(n,id);
+            }
             if (id.startsWith("gf_") &&
                     !(kindOf(n.parent)==="FunctionDeclaration" && n.parent.name===n) &&
                     !(kindOf(n.parent)==="CallExpression" && n.parent.expression===n))
@@ -477,7 +505,9 @@ function umsIndex(file,text,full,host) {
     const result = {functions, calls, nodes, triggers, helperRefs, errors, includes, lazy, closedLazy, preambles, intConstants, identityLiterals, stockHooks, conditionalLast, regionLookups,
         positionedLayouts: stockHooks.filter(id=>positioned.has(id)),
         sharedFactories:["PlayerGroupAll","PlayerGroupNextPlayer","DialogLastCreated","DialogControlLastCreated"]
-            .some(name=>shadowedUI.has(name)) ? [] : umsSharedFactories(sharedLoops,unsafeUI,shadowedUI,kindOf,spell),
+            .some(name=>shadowedUI.has(name)) ? [] : umsSharedFactories(sharedLoops,unsafeUI,shadowedUI,kindOf,spell,
+                new Map([...singleUI].filter(([id])=>globalInts.has(id) && !unsafeSingle.has(id))
+                    .map(([id,node])=>[node,id]))),
         sharedUI:[...sharedUI].filter(([id])=>!unsafeUI.has(id)),
         stockRecipes: stockHooks.map(id=>[id,hooked.get(id)])};
     if (!errors.length) {

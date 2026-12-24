@@ -1156,7 +1156,7 @@ function umsDialogRetirements(source) {
 // A shared family is a contiguous sequence of literal constructors, setup
 // calls and certified PlayerGroupAll loops. Stop at any other operation.
 // Pass explicit result IDs to every setter, including the child's parent.
-function umsSharedFactories(loops,unsafe,shadowed,tag,spell) {
+function umsSharedFactories(loops,unsafe,shadowed,tag,spell,singles) {
     const groups=new Set(), result=[];
     for(const loop of loops.keys()) groups.add(loop.parent);
     const op=x=>tag(x)==="CallExpression" && tag(x.expression)==="Identifier" &&
@@ -1172,6 +1172,8 @@ function umsSharedFactories(loops,unsafe,shadowed,tag,spell) {
     const tint=x=>(is(x,"ColorWithAlpha",4)||is(x,"Color",3)) && x.arguments.every(number);
     const all=x=>is(x,"PlayerGroupAll",0);
     const raw={
+        libNtve_gf_CreateDialogItemImage:[number,number,anchor,number,number,text,x=>tag(x)==="StringLiteral",
+            x=>defined(x,/^c_triggerImageTypeNormal$/),flag,tint,x=>defined(x,/^c_triggerBlendModeNormal$/)],
         DialogCreate:[number,number,anchor,number,number,flag],
         DialogControlCreate:[x=>defined(x,/^c_triggerControlType(Button|Label|CheckBox|EditBox|Image|Panel|Pulldown|ListBox)$/)],
         libNtve_gf_CreateDialogItemLabel:[number,number,anchor,number,number,text,tint,x=>tag(x)==="FalseKeyword",number],
@@ -1183,6 +1185,8 @@ function umsSharedFactories(loops,unsafe,shadowed,tag,spell) {
         DialogControlSetSize:[all,number,number],libNtve_gf_SetDialogItemText:[text,all],
         libNtve_gf_SetDialogItemColor:[tint,all],libNtve_gf_SetDialogItemTooltip:[text,all],
         libNtve_gf_SetDialogItemStyle:[x=>tag(x)==="StringLiteral",all],
+        DialogControlSetVisible:[all,flag],DialogControlSetEnabled:[all,flag],DialogControlSetFullDialog:[all,flag],
+        DialogControlFadeTransparency:[all,x=>number(x) && Number(spell(x))===0,number],
         DialogControlAddItem:[all,text],DialogControlSelectItem:[all,number]
     };
     function args(x,rule,skip) {
@@ -1191,6 +1195,18 @@ function umsSharedFactories(loops,unsafe,shadowed,tag,spell) {
     }
     for(const block of groups) {
         let parent="", pending=null, bound=false, labels=[];
+        let anonymous=null;
+        function commitAnonymous() {
+            if(anonymous && bound && anonymous.members.some(([id,info])=>!info.single)) {
+                const key="#"+anonymous.members.find(([id,info])=>!info.single)[0];
+                result.push([key,anonymous.window]);
+                for(const [id,info] of anonymous.members) {
+                    info.parent=key;
+                    result.push([id,info]);
+                }
+            }
+            anonymous=null;
+        }
         const list=block.statements;
         for(let i=0;i<list.length;i++) {
             const [id,kind,visible]=loops.get(list[i+2]) || [];
@@ -1202,7 +1218,8 @@ function umsSharedFactories(loops,unsafe,shadowed,tag,spell) {
                 }
                 if(labels.length) pending.before=labels;
                 labels=[];
-                result.push([id,pending]);
+                if(anonymous) anonymous.members.push([id,pending]);
+                else result.push([id,pending]);
                 bound=true;
                 i+=2;
                 continue;
@@ -1210,14 +1227,29 @@ function umsSharedFactories(loops,unsafe,shadowed,tag,spell) {
             const x=tag(list[i])==="ExpressionStatement" && list[i].expression;
             const name=op(x);
             const child=name!=="DialogCreate";
+            if(anonymous && pending && !bound && pending.parent && singles.has(list[i]) &&
+               is(x.right,"DialogControlLastCreated",0)) {
+                if(labels.length) pending.before=labels;
+                labels=[];
+                pending.single=true;
+                anonymous.members.push([singles.get(list[i]),pending]);
+                bound=true;
+                continue;
+            }
+            if(pending && !bound && !pending.parent && child && Object.hasOwn(raw,name) &&
+               is(x.arguments[0],"DialogLastCreated",0)) {
+                anonymous={window:pending,members:[]};
+                parent="#";
+                bound=true;
+            }
             if(Object.hasOwn(raw,name) && umsUIArities.get(name)===x.arguments.length && (!child || (parent && is(x.arguments[0],"DialogLastCreated",0))) &&
                args(x,raw[name],child?1:0)) {
-                if(!child) { parent=""; labels=[]; }
+                if(!child) { commitAnonymous(); parent=""; labels=[]; }
                 else if(pending && !bound) {
                     // A standalone label belongs to the new window. It has no
                     // slot in the bank. Emit it once, before the next sibling.
                     if(pending.create!=="libNtve_gf_CreateDialogItemLabel" || pending.setters.length) {
-                        pending=null; parent=""; labels=[]; continue;
+                        anonymous=null; pending=null; parent=""; labels=[]; continue;
                     }
                     labels.push(pending.arguments);
                 }
@@ -1234,9 +1266,11 @@ function umsSharedFactories(loops,unsafe,shadowed,tag,spell) {
                 pending.setters.push([name,x.arguments.slice(1).map(spell)]);
                 continue;
             }
+            anonymous=null;
             parent=""; labels=[]; bound=false;
             pending=null;
         }
+        commitAnonymous();
     }
     return result;
 }

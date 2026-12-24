@@ -657,7 +657,9 @@ def generate(
     from .compiler import shared_ui
     shared = shared_ui.bindings(source, rows, scripts, set(grids) | set(observed) | set(isolated)
                                 | set(aliases) | set(frames) | set(rebuild), report) if expanded else {}
-    shared_recipes = shared_ui.factories(source, shared, rows, report)
+    shared_recipes = shared_ui.factories(source, shared, rows, report,
+                       set(scripts.include_names) | set(scalar) | set(isolated) | set(aliases) | set(rebuild)
+                       | set(grids) | set(observed) | set(frames))
     if shared:
         signature = (signature, "shared-ui47", sorted(shared.items()), list(shared_recipes.items()))
         checks.extend(shared_ui.transfer(path, t, loops, "Check", False, shared_recipes)

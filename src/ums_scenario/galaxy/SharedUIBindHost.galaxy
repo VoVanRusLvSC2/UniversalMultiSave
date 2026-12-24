@@ -1,0 +1,6 @@
+    p=UMSF47_Probe@key();
+    if (p<0) {
+        DataTableSetString(true,"@error","Conflicting shared parents @key");
+        return;
+    }
+@assign
