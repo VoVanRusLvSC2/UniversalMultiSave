@@ -237,3 +237,41 @@ def verify_image_pairs(stream,ends,rows):
                 f'if(UMS_LoadInt(k+"Pair47")==2&&{panel}<=0)',f'UMSX_UI{key}({slot});',check,
                 '"UMS.VerifyError","Image pair recreation failed "+k);return;')
     return len(pairs)
+
+
+def verify_widget_preflight(stream, ends, rows, expected):
+    """Check parent keys and array suffixes in the packed pre-mutation pass."""
+    links = {}
+    for row in rows:
+        if not row.startswith("WidgetPreflight\t"):
+            continue
+        _,kind,path,parent = row.split("\t")
+        key = binding_key(path,kind)
+        if key in links or (kind=="Dialog") != (parent=="-"):
+            raise ValueError(f"Invalid UI preflight link {path}")
+        links[key] = (path,parent)
+    if not links:
+        return 0  # older archives
+    if set(links)!=set(expected):
+        raise ValueError("Incomplete UI preflight inventory")
+    for pos,t in enumerate(stream[:-1]):
+        if t.text!="UMS_AutoCheckFields" or stream[pos+1].text!="(":
+            continue
+        start=ends[pos+1]+1
+        if stream[start].text!="{":
+            continue
+        body="".join(t.text for t in stream[start+1:ends[start]])
+        for key,(path,parent) in links.items():
+            suffix='+"_"+IntToString(i0)' if "[i0]" in path else ""
+            owner='""'
+            if parent!="-":
+                target=binding_key(parent,"Dialog")
+                if target not in links or links[target]!=(parent,"-"):
+                    raise ValueError(f"Unknown parent for {path}")
+                owner=f'"{target}"'+suffix
+            prefix=f'k="{key}"{suffix};if(!UMSL48_WidgetRecord(k,{owner})){{'
+            check=prefix+f'DataTableSetString(true,"UMS.Block","Invalid UI binding {path} "+k);returnfalse;}}'
+            if body.count(check)!=1:
+                raise ValueError(f"Missing UI preflight for {path}")
+        return len(links)
+    raise ValueError("Missing UI preflight pass")

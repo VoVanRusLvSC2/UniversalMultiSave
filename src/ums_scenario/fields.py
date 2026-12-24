@@ -763,6 +763,8 @@ def generate(
                     and name not in image_recipes}
         controls_to_bind = {path for path, kind, loops in rows if kind=="Control" and not loops}
         children = {name: pair for name, pair in children.items() if name in controls_to_bind and name not in shared}
+        if scalar or rebuild:
+            lines.append(galaxy("WidgetPreflight"))
         for name, (parent, body) in scalar.items():
             ident = binding_key(name, "Control" if parent else "Dialog")
             lines.append(f"void UMSX_Scalar{ident}() {{\n{body}\n}}")
@@ -1063,6 +1065,10 @@ def generate(
                     control=str(t=="Control").lower()
                     release=f"UMSL47_DialogDestroy({v});"
                     parent,args = scalar[path] if path in scalar else rebuild[path]
+                    if save:
+                        from .compiler.dialogs import widget_check
+                        widget_check(checks, path, parent, loops, lines[-1])
+                        report.append(f"WidgetPreflight\t{t}\t{path}\t{parent or '-'}")
                     params = "" if path in scalar else ",".join(args)
                     live = f"UMSL47_DialogLive({v})"
                     verified = live
@@ -1445,7 +1451,7 @@ def generate(
                 "// Reject changed fields before the world is touched or a backup is chosen.",
                 "bool UMS_AutoCheckFields(bool testConds,bool runActions) {",
                 *(["    int p;", "    int mask;"] if shared else []),
-                *(["    string k;"] + [f"    int i{i};" for i in range(max((len(a) for path,t,a in rows if t in bindings or path in geometries or path in aliases or path in shared or path in paired),default=0))] if checks else []),
+                *(["    string k;"] + [f"    int i{i};" for i in range(max((len(a) for path,t,a in rows if t in bindings or path in geometries or path in aliases or path in shared or path in paired or path in rebuild),default=0))] if checks else []),
                 *([f'    if (runActions && UMS_LoadString("MapRevision42")!="" && UMS_LoadString("MapRevision42")!="{revision}") {{',
                    '        DataTableSetString(true,"UMS.Block","Different map revision"); return false;',
                    '    }'] if revision else []),

@@ -19,7 +19,7 @@ if __package__:
     from .check_window_presets import verify_presets
     from .check_unit_events import game_source
     from .check_panel_owners import verify_panels
-    from .check_scalar_widgets import scalar_widgets, verify_scalar_widgets, verify_source_claims, verify_inherited_labels, verify_image_pairs
+    from .check_scalar_widgets import scalar_widgets, verify_widget_preflight, verify_scalar_widgets, verify_source_claims, verify_inherited_labels, verify_image_pairs
 else:
     from check_player_images import verify_player_images
     from check_choices import verify_choices
@@ -27,7 +27,7 @@ else:
     from check_window_presets import verify_presets
     from check_unit_events import game_source
     from check_panel_owners import verify_panels
-    from check_scalar_widgets import scalar_widgets, verify_scalar_widgets, verify_source_claims, verify_inherited_labels, verify_image_pairs
+    from check_scalar_widgets import scalar_widgets, verify_widget_preflight, verify_scalar_widgets, verify_source_claims, verify_inherited_labels, verify_image_pairs
 
 
 def dialog_callbacks(rows):
@@ -1375,6 +1375,11 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
     verify_marker_state(stream,ends,startup)
     if scalars:
         verify_scalar_widgets(stream, ends, scalars)
+    if scalars or factories:
+        keys=set(scalars or {}) | {k.strip('"') for k in (factories or {})}
+        checked=verify_widget_preflight(stream, ends, startup, keys)
+        if inventory is not None and checked:
+            inventory["widgetPreflight"]=checked
     click_count = verify_click_index(stream, ends)
     if inventory is not None:
         inventory["clickBindings"] = click_count

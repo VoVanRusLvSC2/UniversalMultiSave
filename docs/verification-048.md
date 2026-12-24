@@ -75,3 +75,9 @@ The packed verifier compares child claims in the window factory against the inde
 R374 completed the full Star Party pack in 384.8 seconds and passed packed verification. Its archive contains 59 independent scalar projections, including three notification windows and three labels. The R375 owner check passed on those definitions.
 
 Literal array ownership now comes from the actual constructor path for every child. This supersedes the R374 same-index restriction. A consistently assigned different index is valid. A different parent in the independent replay path is still rejected. The type walk accepts terminal int arrays in nested records and plain globals, with escaped containers excluded. Tests cover unequal groups, duplicate writes, sparse indices and redirects. Two isolated original constructor blocks from Star Party yielded 28 factories for two windows and 26 images. They exclude the surrounding waits and animation logic, so this is not full map or gameplay evidence.
+
+## R377 — widget preflight
+
+Generated field validation now checks explicit presence records, boolean key existence, slot and visibility-of-instance agreement, and live parent records before UI reconstruction. It uses the same part-aware bank API for recovery and persisted data. An absent child under a live window remains valid. The packed audit matches each reported link and loop suffix to its validation call.
+
+The emitted QuickJS check accepted healthy and explicitly absent states, rejected an orphan, missing flag, contradictory flag and invalid slot, and did not allocate a new object during validation. Removing the owner key from the generated guard failed the packed audit. No live engine or bank I/O was exercised by this fixture.

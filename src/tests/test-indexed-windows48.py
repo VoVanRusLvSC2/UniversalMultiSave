@@ -45,14 +45,22 @@ print("PASS sparse indexed windows, child identity, dynamic and conflicting writ
 import sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"tools"))
-from check_scalar_widgets import scalar_widgets, verify_scalar_widgets
+from check_scalar_widgets import scalar_widgets, verify_scalar_widgets, verify_widget_preflight
 from ums_scenario.parser.lexer import tokens, pairs
 
 def check(source):
     stream=list(tokens(source))
-    verify_scalar_widgets(stream,pairs(stream),scalar_widgets(report.splitlines()))
+    fields=scalar_widgets(report.splitlines())
+    verify_scalar_widgets(stream,pairs(stream),fields)
+    assert verify_widget_preflight(stream,pairs(stream),report.splitlines(),fields)==len(fields)
 
 check(code)
+try:
+    check(code.replace(f'UMSL48_WidgetRecord(k,"{owner}")','UMSL48_WidgetRecord(k,"")'))
+except ValueError as exc:
+    assert "preflight" in str(exc)
+else:
+    raise AssertionError("detached child preflight accepted")
 for old,new in (("CreateDialogItemLabel(gv_ui.lv_win[1]", "CreateDialogItemLabel(gv_ui.lv_win[3]"),
                 (f"UMSL47_DialogLive(gv_ui.lv_win[3])) {{ UMSX_Scalar{key}",
                  f"UMSL47_DialogLive(gv_ui.lv_win[1])) {{ UMSX_Scalar{key}")):
@@ -97,6 +105,36 @@ for cycle in range(100):
     seq=0;
     """)
 print("PASS sparse windows x100, future retirement, parent and child loss, reused IDs")
+
+# Run the emitted preflight against the same captured bank. A missing
+# boolean must be distinguishable from an explicitly absent widget.
+install(vm,Path("ums_scenario/galaxy/WidgetPreflight.galaxy").read_text(encoding="utf-8-sig"))
+tail=code[code.index("bool UMS_AutoCheckFields"):]
+body=list(tokens(tail))
+install(vm,tail[:body[pairs(body)[next(i for i,t in enumerate(body) if t.text=="{")]].end])
+vm.eval("""
+const libA55E0401_gv_ums_src=1,libA55E0401_gv_ums_sec="test";
+const UMSX_BankKeyExists=(b,s,k)=>k.startsWith("B")&&bank.has(k.slice(1));
+const UMS_LoadString=k=>bank.get(k);
+function verifyExpected(ok) {
+    let count=seq;
+    if(UMS_AutoCheckFields(false,true)!==ok || seq!==count)throw Error(JSON.stringify(errors));
+    errors.length=0;
+}
+Build(); UMS_AutoSave(); verifyExpected(true);
+""")
+vm.set("parentKey",binding_key("gv_ui.lv_win[1]","Dialog"))
+vm.set("childKey",binding_key("gv_ui.lv_text[1]","Control"))
+vm.eval("""
+bank.set(parentKey+"Slot47",1); bank.set(parentKey+"UILive",false);
+verifyExpected(false);
+bank.set(childKey+"Slot47",1);bank.set(childKey+"UILive",false);
+verifyExpected(true);
+bank.delete(childKey+"UILive");verifyExpected(false);
+bank.set(childKey+"UILive",true);verifyExpected(false);
+bank.set(childKey+"Slot47",3);verifyExpected(false);
+""")
+print("PASS emitted UI preflight rejects orphaned children and missing or contradictory flags")
 
 flat=src.replace("struct Menu { int[4] lv_win; int[4] lv_text; };\nMenu gv_ui;", "int[4] gv_win; int[4] gv_text;").replace("gv_ui.lv_","gv_")
 nested=src.replace("Menu gv_ui;", "struct Screen { Menu lv_menu; }; Screen gv_ui;").replace("gv_ui.lv_", "gv_ui.lv_menu.lv_")
