@@ -187,3 +187,32 @@ for declaration in [
     assert not permanent_triggers(declaration+literal_event,point_ids=(21,)),declaration
 assert not permanent_triggers(proof+literal_event,point_ids=(22,))
 print("PASS startup event arguments accept only immutable typed constants, with shadow and manifest checks")
+
+periodic=subscribe("TriggerAddEventTimePeriodic(gt_Private,1.0,c_timeGame);")
+def permanent_clock(script):
+    return permanent_triggers(script, ["gt_Private"])
+dispatch=periodic.replace("return true;", "TriggerExecute(TriggerGetCurrent(),true,false);return true;")
+waiter=periodic+"void Await(){ TriggerWaitForTrigger(gt_Private,false); }"
+for script in (dispatch,waiter):
+    assert permanent_clock(script)=={"gt_Private":["gt_Private_Func",["TriggerAddEventTimePeriodic"]]}
+    assert not permanent_triggers(script)
+    assert not permanent_clock(script+"void Drop(){TriggerDestroy(gt_Private);}")
+assert not permanent_clock(dispatch.replace(",true,false",",true,true"))
+assert not permanent_clock(dispatch.replace("return true;", "TriggerDestroy(TriggerGetCurrent());return true;"))
+assert not permanent_clock(dispatch+"void TriggerExecute(trigger t,bool x,bool y){TriggerDestroy(t);}")
+assert not permanent_clock(waiter+"void TriggerWaitForTrigger(trigger t,bool b){TriggerDestroy(t);}")
+assert not permanent_clock(waiter.replace("gt_Private,false","gt_Private,Compute()"))
+print("PASS managed clock ownership across native asynchronous self-dispatch and waiting borrowers, rejecting mutations and shadows")
+
+from ums_scenario.compiler.regions import region_diagnostics
+from ums_scenario.frontend.recovery_ast import index
+example = """void Good(){RegionFromId(1);RegionFromName("ok");}
+// RegionFromName("ghost")
+void Bad(){TriggerAddEventUnitRegion(gt_X,null,RegionFromName("unknown"),true);
+RegionFromId(25);RegionFromName(Resolve());}"""
+def audit(src):
+    return region_diagnostics("test.galaxy",src,index(src),(1,),("ok",))
+notes=audit(example)
+assert notes.count("RegionLookupUnproven")==2 and 'test.galaxy:3\tBad' in notes and 'test.galaxy:4\tBad' in notes,notes
+assert audit(example+'region RegionFromName(string key){return null;}').count("RegionLookupUnproven")==1
+print("PASS AST region diagnostics retain owner and line, exclude comments, dynamic calls and shadow functions")

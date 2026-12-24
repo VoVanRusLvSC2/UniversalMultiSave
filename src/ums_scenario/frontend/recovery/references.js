@@ -438,7 +438,7 @@ function umsRewindFacts(text, catalogJSON, existing, qualified) {
 // passed to a helper, a second assignment or any listener invalidates it.
 // TriggerGetCurrent refers to the invoking callback even inside a helper.
 // Follow reverse call edges to reject every callback whose handle escapes.
-function umsEscapingCallbacks(file,tag,spell,bodies) {
+function umsEscapingCallbacks(file,tag,spell,bodies,permanent=false) {
     const callers=new Map(), unsafe=new Set();
     const safe=new Set(["TriggerEnable","TriggerIsEnabled","TriggerActiveCount",
         "TriggerGetExecCount","TriggerGetEvalCount","TriggerGetFunction","TriggerStop"]);
@@ -456,6 +456,13 @@ function umsEscapingCallbacks(file,tag,spell,bodies) {
             }
             if (name!=="TriggerGetCurrent") continue;
             const parent=node.parent;
+            // Direct non-waiting dispatch borrows the current permanent
+            // trigger. It cannot transfer ownership. Execution frames and
+            // any destructive uses in the callback are checked independently.
+            if (permanent && node.arguments.length===0 && !bodies.has(name) &&
+                tag(parent)==="CallExpression" && parent.arguments[0]===node &&
+                spell(parent.expression)==="TriggerExecute" && !bodies.has("TriggerExecute") &&
+                parent.arguments.length===3 && tag(parent.arguments[2])==="FalseKeyword") continue;
             if (tag(parent)==="CallExpression" && parent.arguments[0]===node &&
                 safe.has(spell(parent.expression)) && !bodies.has(spell(parent.expression))) continue;
             unsafe.add(owner);
@@ -576,7 +583,7 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
     }
     // A native wildcard never identifies an object created in a later session.
     // Reject look-alike constants declared inside the map, including parameters.
-    const exposed=stable?umsEscapingCallbacks(file,tag,spell,functions):new Set();
+    const exposed=stable?umsEscapingCallbacks(file,tag,spell,functions,true):new Set();
     if (stable) {
         const declared=new Set(), ambiguous=new Set();
         const scan=[file];
@@ -741,6 +748,10 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
                 bound.add(key);
                 continue;
             }
+            // The waiting caller retains its own continuation. The target
+            // trigger itself is only borrowed for the native subscription.
+            if (stable && fn==="TriggerWaitForTrigger" && !functions.has(fn) &&
+                    p.arguments.length===2 && ["TrueKeyword","FalseKeyword"].includes(tag(p.arguments[1]))) continue;
             if (allowed.has(fn) && !functions.has(fn)) {
                 if (fn==="TriggerDestroy") destroyed.add(key);
                 continue;
