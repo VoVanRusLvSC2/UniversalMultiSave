@@ -93,3 +93,34 @@ print("PASS author helper report and observed include use the same Unicode spans
 opaque=program.replace("Second(gv_parent,", "Second(DialogLastCreated(),")
 assert helper_diagnostics(path,opaque,index(opaque)).startswith("ControlHelperOrigin\t")
 assert not evidence(opaque)["registrations"]
+
+layout="""// \U0001f331
+int[8] gv_buttons;
+void MakeButton(int parent,int y) {
+    DialogControlCreate(parent,c_triggerControlTypeButton);
+    DialogControlSetPosition(DialogControlLastCreated(),PlayerGroupAll(),c_anchorTop,4,9);
+    if (parent>0) { /* default */ } else {
+        DialogControlSetPosition(DialogControlLastCreated(),PlayerGroupAll(),c_anchorTop,0,y);
+    }
+}
+void Build(int i) {
+    MakeButton(gv_parent,i);
+    gv_buttons[i]=DialogControlLastCreated();
+    MakeButton(gv_parent,2);
+    gv_buttons[2]=DialogControlLastCreated();
+}
+"""
+def report_layout(src):
+    return helper_diagnostics(path,src,index(src))
+
+report=report_layout(layout)
+assert report.count("ControlPositionBranch")==1 and "if line 6" in report,report
+assert "2 indexed assignments" in report and "(line 11)" in report and "(line 13)" in report,report
+for changed in [
+    layout.replace("/* default */","DialogControlSetSize(DialogControlLastCreated(),PlayerGroupAll(),1,2);"),
+    layout.replace(",4,9);",",4,y);"),
+    layout.replace(",0,y);",",0,8);"),
+    layout.replace("    }\n}", "    }\n    DialogControlSetPosition(DialogControlLastCreated(),PlayerGroupAll(),c_anchorTop,0,y);\n}"),
+]:
+    assert changed!=layout and "ControlPositionBranch" not in report_layout(changed)
+print("PASS conditional placement reports one source branch across indexed bindings")

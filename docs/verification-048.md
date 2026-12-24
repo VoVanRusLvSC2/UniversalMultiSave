@@ -111,3 +111,11 @@ Include-owned controls bypass the ordinary registry. Generated callbacks for pha
 Recovery tracks the last dialog and last control separately across unconditional constructor statements in the same outer block. A new dialog does not supersede the last control until a new control is created. A label may directly reference its own named window. Other uses of the same handle still undergo escape checks. A complete stamped recipe takes precedence over the existing-handle path during field selection.
 
 The regression previously found two constructors but emitted only one inherited-label reset. Both named and implicit owner cases now emit two verified reset paths. Reads before the second control exists, conditional creators and a new sibling under the old window reject the first reset. Existing inherited-label simulations passed.
+
+## R383 — shared UI symbol index and placement evidence
+
+One Recovery pass now collects function declarations and shadowed names for constructor ownership, last-created preservation and borrowed UI reads. Duplicate bodies reserve the name and cannot prove a safe helper. The source report groups indexed helper assignments by placement branch and lists caller, field and line. It only flags a constant initial position and an empty true arm with argument-dependent positioning in the other arm. No author code or restore classification is changed by this warning.
+
+Ultimate Boss Battles retained 101 helper assignments. One warning groups 63 sites including category creation at line 42147. The original branch at line 6224 leaves the initial (50, 50) when the panel condition holds. The R358 packed helper matches the original after stripping the UMSX_ wrapper prefix. This does not establish the panel value or final screen position during play.
+
+The preceding full suite reported 749 PASS lines. After the symbol change all 11 focused UI test scripts passed, including Unicode source lines, repeated sites, and suppression for later positioning.

@@ -13,12 +13,22 @@ def helper_diagnostics(path, source, tree):
     from bisect import bisect_left
     lines=[i for i,c in enumerate(source) if c=="\n"]
     result=[]
+    affected={}
+    placements={name:(pos,x,y) for name,pos,x,y in tree["widgets"].get("placements", ())}
     for field, helper, slot, parent, created, assigned, owner in sorted(records,key=lambda r:r[5]):
         if not source.startswith(helper,created) or not source.startswith("DialogControlLastCreated",assigned):
             raise ValueError(f"Mismatched helper assignment span in {path}")
         tag="ControlHelperBinding" if parent and "?" not in parent else "ControlHelperOrigin"
         result.append(f"{tag}\t{path}\t{owner}\t{field}\t{helper}\targ {slot}\t{parent}"
                       f"\tcall line {bisect_left(lines,created)+1}\tbinding line {bisect_left(lines,assigned)+1}\n")
+        if helper in placements and "[]" in field:
+            affected.setdefault(helper,[]).append((owner,field,bisect_left(lines,created)+1))
+    for helper,sites in affected.items():
+        pos,x,y=placements[helper]
+        locations=", ".join(f"{owner}.{field} (line {line})" for owner,field,line in sites)
+        result.append(f"ControlPositionBranch\t{path}\t{helper}\tif line {bisect_left(lines,pos)+1}"
+                      f"\tEmpty true branch keeps ({x}, {y}). Repeated controls may overlap."
+                      f"\t{len(sites)} indexed assignments\t{locations}\n")
     return "".join(result)
 
 

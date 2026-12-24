@@ -37,18 +37,8 @@ function umsState(file, text) {
 // This is an ownership proof for LastCreated, never permission to replay the
 // helper. Every path executes the same first constructor. The remaining
 // operations must preserve its result, including both arms of conditionals.
-function umsControlConstructors(file, tag, spell, call, sdkUI, hidden) {
-    const declarations=new Map(), ready=new Map();
-    const scan=[file];
-    while (scan.length) {
-        const node=scan.pop();
-        sdk_utils.forEachChild(node,c=>{scan.push(c);});
-        if (["VariableDeclaration","Parameter","ParameterDeclaration"].includes(tag(node)) && node.name)
-            hidden.add(spell(node.name));
-        if (tag(node)!=="FunctionDeclaration" || !node.body) continue;
-        const name=spell(node.name);
-        declarations.set(name,declarations.has(name)?null:node);
-    }
+function umsControlConstructors(declarations, tag, spell, call, sdkUI, hidden, placements) {
+    const ready=new Map();
     const pure=new Map([["PlayerGroupAll",0],["FixedToInt",1],["IntToFixed",1],
         ["DialogControlLastCreated",0],["DialogLastCreated",0]]);
     function safe(node) {
@@ -74,6 +64,25 @@ function umsControlConstructors(file, tag, spell, call, sdkUI, hidden) {
             default: return false;
         }
     }
+    // Only inspect validated, single-creation helpers. A later placement
+    // invalidates this diagnostic, including relative positioning.
+    function inspectPlacement(fn,rest,name) {
+        const [base,branch,...tail]=rest;
+        const position=s=>tag(s)==="ExpressionStatement" && call(s.expression)==="DialogControlSetPosition"
+            && call(s.expression.arguments[1])==="PlayerGroupAll" ? s.expression.arguments : null;
+        const initial=position(base);
+        if (!initial || !initial.slice(3).every(n=>tag(n)==="NumericLiteral") ||
+            tag(branch)!=="IfStatement" || tag(branch.thenStatement)!=="Block" ||
+            branch.thenStatement.statements.length || tag(branch.elseStatement)!=="Block" ||
+            branch.elseStatement.statements.length!==1 ||
+            tail.some(s=>!["DialogControlSetSize","libNtve_gf_SetDialogItemImageType2"].includes(call(s.expression)))) return;
+        const alternate=position(branch.elseStatement.statements[0]);
+        if (!alternate) return;
+        const params=new Set(fn.parameters.map(p=>spell(p.name)));
+        const offset=n=>call(n)==="FixedToInt" ? n.arguments[0] : n;
+        if (!alternate.slice(3).some(n=>params.has(spell(offset(n))))) return;
+        placements.push([name,branch.pos,spell(initial[3]),spell(initial[4])]);
+    }
     function slot(name,depth=0) {
         if (ready.has(name)) return ready.get(name);
         const fn=declarations.get(name);
@@ -94,6 +103,7 @@ function umsControlConstructors(file, tag, spell, call, sdkUI, hidden) {
         const arg=expr.arguments[id];
         if (tag(arg)!=="Identifier" || !expr.arguments.every(safe) || !rest.every(safe)) return -1;
         const index=fn.parameters.findIndex(p=>spell(p.name)===spell(arg) && spell(p.type)==="int");
+        if (index>=0 && target==="DialogControlCreate") inspectPlacement(fn,rest,name);
         ready.set(name,index);
         return index;
     }
@@ -118,7 +128,7 @@ function umsWidgets(file,text) {
     const constructors=[], directWidgets=[];
     const uiCreators=new Set(["DialogCreate","DialogControlCreate","DialogControlCreateFromTemplate",
         "DialogControlCreateInPanel","DialogControlCreateInPanelFromTemplate"]);
-    const helperControls=[], unprovenGetters=[], literalSlots=[], widgetRetirements=[], widgetOwners=[], registrations=[], invalidWrites=new Set(), sentinels=[], written=new Set();
+    const placements=[], helperControls=[], unprovenGetters=[], literalSlots=[], widgetRetirements=[], widgetOwners=[], registrations=[], invalidWrites=new Set(), sentinels=[], written=new Set();
     const writers = new Map(), referenced = new Set(), strings = new Map(), otherEscapes = new Set();
     let dynamicCallback = false;
     function containingFunction(node) {
@@ -147,35 +157,26 @@ function umsWidgets(file,text) {
     }
     // A user helper may compute a player group between creation and binding.
     // Prove transitively that no nested callee creates UI, yields or dispatches.
-    const defs=new Map(file.statements.filter(s=>tag(s)==="FunctionDeclaration" && s.body)
-        .map(s=>[spell(s.name),s.body]));
-    const seenBodies=new Set();
-    for(const stmt of file.statements) {
-        if(tag(stmt)!=="FunctionDeclaration" || !stmt.body) continue;
-        const name=spell(stmt.name);
-        if(!seenBodies.has(name) && borrowedVisibility(stmt)) visibilityOnly.add(name);
-        else visibilityOnly.delete(name);
-        seenBodies.add(name);
+    // One symbol index for all widget proofs. Ambiguous bodies keep their
+    // names reserved but cannot serve as evidence for a safe call.
+    const defs=new Map(), hiddenCalls=new Set();
+    const scan=[file];
+    while (scan.length) {
+        const node=scan.pop();
+        sdk_utils.forEachChild(node,c=>{scan.push(c);});
+        if (["VariableDeclaration","Parameter","ParameterDeclaration"].includes(tag(node)) && node.name)
+            hiddenCalls.add(spell(node.name));
+        if (tag(node)!=="FunctionDeclaration" || !node.body) continue;
+        const name=spell(node.name);
+        defs.set(name,defs.has(name)?null:node);
     }
-    // A local function reference with the same spelling can capture the ID.
-    // Only SDK-confirmed single-return getters borrow without retaining a
-    // reference. Reject a local function pointer even if it has the same arity.
-    const borrowedReads=new Set([...umsUIReads].filter(name=>!defs.has(name) && text.includes(name)));
-    if(visibilityOnly.size || borrowedReads.size) {
-        const scan=[file];
-        while(scan.length && (visibilityOnly.size || borrowedReads.size)) {
-            const node=scan.pop();
-            if(["VariableDeclaration","ParameterDeclaration"].includes(tag(node))) {
-                const name=spell(node.name);
-                if(["DialogSetVisible","DialogControlSetVisible","PlayerGroupAll"].includes(name))
-                    visibilityOnly.clear();
-                else visibilityOnly.delete(name);
-                borrowedReads.delete(name);
-            }
-            sdk_utils.forEachChild(node, c=>{scan.push(c);});
-        }
+    const visibilityShadow=["DialogSetVisible","DialogControlSetVisible","PlayerGroupAll"]
+        .some(name=>hiddenCalls.has(name));
+    if (!visibilityShadow) {
+        for (const [name,fn] of defs)
+            if (fn && !hiddenCalls.has(name) && borrowedVisibility(fn)) visibilityOnly.add(name);
     }
-    const hiddenCalls=new Set();
+    const borrowedReads=new Set([...umsUIReads].filter(name=>!defs.has(name) && !hiddenCalls.has(name)));
     function sdkUI(node) {
         const name=call(node);
         return !!name && !hiddenCalls.has(name) && !defs.has(name) && umsUIArities.get(name)===node.arguments.length;
@@ -186,7 +187,9 @@ function umsWidgets(file,text) {
         if (stable.has(name)) return stable.get(name);
         if (!defs.has(name)) return /^(PlayerGroup(?:Copy|Add|Remove|All|Single|Empty|HasPlayer)|Dialog(Control)?LastCreated|Color|ColorWithAlpha|StringToText|StringExternal|TextWithColor|IntToText|FixedToText|PlayerName|PlayerGetColorIndex|libNtve_gf_ConvertPlayerColorToColor)$/.test(name);
         stable.set(name,false);
-        const stack=[defs.get(name)];
+        const fn=defs.get(name);
+        if (!fn) return false;
+        const stack=[fn.body];
         while (stack.length) {
             const node=stack.pop();
             if (tag(node)==="CallExpression" && !preservesLast(call(node))) return false;
@@ -208,7 +211,7 @@ function umsWidgets(file,text) {
         return true;
     }
     const preset=umsWindowConstructors(file,spell,tag,call);
-    const controlParent=umsControlConstructors(file,tag,spell,call,sdkUI,hiddenCalls);
+    const controlParent=umsControlConstructors(defs,tag,spell,call,sdkUI,hiddenCalls,placements);
     function enclosingDialog(n) {
         let stmt=n.parent;
         while (tag(stmt?.parent)==="Block") {
@@ -465,7 +468,7 @@ function umsWidgets(file,text) {
     const recipes=candidates.filter(([key,owner,args])=>!args.some(arg=>shadowedConstants.has(arg)) && writers.get(key) && !escaped.has(key)
         && !shadows.has(key.split(/[.\[]/)[0])
         && ![...written,...escaped].some(parent=>key.startsWith(parent+".") || key.startsWith(parent+"[")));
-    return {constructors,directWidgets,helperControls,unprovenGetters,unsafeScalar:[...unsafeScalar,...shadows],recipes,dormant,vacant,literalSlots,widgetRetirements,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all};
+    return {constructors,directWidgets,placements,helperControls,unprovenGetters,unsafeScalar:[...unsafeScalar,...shadows],recipes,dormant,vacant,literalSlots,widgetRetirements,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all};
 }
 
 // Extract complete statements only. Argument expressions can contain nested
