@@ -501,10 +501,13 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), markers=(
         if kind != "unit" or var in live_events:
             data.append((kind, var))
     # A constructor may be the last lexical use of a local before Wait.
-    from .compiler.pending_ui import pending_ui
+    from .compiler.pending_ui import pending_ui, profile_reads
     destinations={}
     handoffs = pending_ui(tree, code, declarations, scalars, destinations) if "LastCreated" in actions and "Dialog" in actions else {}
     required = {pc: info[2] for pc, info in handoffs.items()}
+    profiles = profile_reads(tree, code, scalars) if "BankLastCreated" in actions else {}
+    for pc, (_, player) in profiles.items():
+        required[pc] = set(required.get(pc, ())) | {player}
     for kind, var, default in skip_fields:
         locals_.append(f"{kind} {var}={default};")
         data.append((kind, var))
@@ -654,6 +657,8 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), markers=(
             ("        else " if joins or barriers else "        ")
             + "if (!UMSW_Sleep(uwSlot,uwDelay)) { return true; }"
         ]
+    for pc, (key, player) in profiles.items():
+        lines.append(f"        if (uwPc=={pc}) {{ BankLoad({key},{player}); }}")
     lines += ["    }", "    else {", "        uwPc=0;"]
     lines += ["        " + line for line in initial.splitlines() + timer_init]
     # Do this only on initial entry. A resumed worker has neither a live

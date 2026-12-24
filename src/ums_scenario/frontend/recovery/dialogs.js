@@ -1684,3 +1684,32 @@ function umsChoiceArrays(file,fn,open,arrays,unsafe,tag,text,call,binary,expr) {
     }
     return groups;
 }
+
+// Only a direct load followed by a pure scalar read can be rebound on resume.
+function umsProfileRead(source) {
+    const file=umsAnalysisFile("profile.galaxy",source);
+    if(file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length ||
+       file.statements.length!==1) return null;
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const text=n=>source.slice(n.pos,n.end).trim();
+    const unwrap=n=>{
+        while(tag(n)==="ParenthesizedExpression") n=n.expression;
+        return n;
+    };
+    const call=(n,name,size)=>tag(n)==="CallExpression" && tag(n.expression)==="Identifier" &&
+        text(n.expression)===name && n.arguments.length===size;
+    const stmts=file.statements[0].body?.statements;
+    if(stmts?.length!==2 || tag(stmts[0])!=="ExpressionStatement" ||
+       tag(stmts[1])!=="IfStatement") return null;
+    const load=stmts[0].expression;
+    if(!call(load,"BankLoad",2)) return null;
+    const [key,player]=load.arguments;
+    if(tag(key)!=="StringLiteral" || tag(player)!=="Identifier") return null;
+    const test=unwrap(stmts[1].expression);
+    if(tag(test)!=="BinaryExpression" || !["==","!="].includes(text(test.operatorToken)) ||
+       tag(unwrap(test.right))!=="NumericLiteral") return null;
+    const read=unwrap(test.left);
+    if(!call(read,"BankValueGetAsInt",3) || !call(read.arguments[0],"BankLastCreated",0) ||
+       !read.arguments.slice(1).every(n=>["StringLiteral","Identifier"].includes(tag(n)))) return null;
+    return JSON.stringify([text(key),text(player)]);
+}

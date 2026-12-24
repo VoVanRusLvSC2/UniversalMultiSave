@@ -7,3 +7,9 @@ The Recovery AST links local startup dialogs to stable list and label arrays. Th
 Zombie World packed audit confirmed both new routes and 303 matching components after reversal. Two additional control arrays moved from Partial to Supported compared with R361. Three Partial fields remain on this map. The combined estimate using older results for the other eleven maps is 1,234 Partial.
 
 The automated suite reported 726 PASS lines. A focused simulation exercised 100 cycles of packed voting code with mocked engine calls, varying player seats, tooltips and polling delays. General property restoration was stubbed in that probe. The editor compiled a fixture containing the generated helpers with 434 matching GUI bodies. These checks do not establish live gameplay or multiplayer behavior.
+
+## R364 — implicit profile reads
+
+The AST identifies adjacent literal BankLoad, zero delay and an integer read through BankLastCreated. The saved frame retains the local seat even if the load was its last lexical use. On resume the worker opens the profile only after the generation check. It uses current external profile contents. It does not roll back profile writes.
+
+The focused test ran 100 emitted worker resumptions with mock natives, covering a foreign open bank, three player slots, both comparison outcomes and expired generations. Eight ambiguous inputs were excluded. The Roleplaying worker at step 9 now reopens the saved player's profile. The subsequent implicit dialog label still requires independent lifetime proof. No field was promoted by this change.

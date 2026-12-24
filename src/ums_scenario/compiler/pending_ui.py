@@ -140,3 +140,41 @@ def emit_staging(plans,workers):
     if not routes:
         return ""
     return "\n".join(functions)+"\n"+galaxy("StageHandoff").replace("@routes","\n".join(routes))
+
+
+def profile_reads(tree, code, scalars):
+    """Recover the implicit bank for an adjacent read in a fresh worker."""
+    if not code:
+        return {}
+    result = {}
+    blocks = [tree]
+    while blocks:
+        nodes = blocks.pop()
+        for i, node in enumerate(nodes):
+            if isinstance(node, str):
+                continue
+            pc, delay = node
+            if not isinstance(pc, int):
+                blocks.append(delay)
+                continue
+            if not i or i+1 >= len(nodes) or delay not in ("0", "0.0"):
+                continue
+            first, last = nodes[i-1], nodes[i+1]
+            if not isinstance(first, str) or not isinstance(last, tuple):
+                continue
+            if "BankLoad" not in first or not str(last[0]).startswith("if"):
+                continue
+            vm, _ = _worker_parser()
+            src = "void Check(){\n"+first+"\n"+last[0]+"{}\n}"
+            raw = vm.get("umsProfileRead")(_parser_input(src))
+            if not raw:
+                continue
+            key, player = json.loads(raw)
+            if ("int", player) not in scalars:
+                continue
+            ast = index(code)
+            if ast["errors"] or any(fn in {"BankLoad","BankLastCreated","BankValueGetAsInt"}
+                                    for _, _, fn in ast["functions"]):
+                continue
+            result[pc] = (key, player)
+    return result
