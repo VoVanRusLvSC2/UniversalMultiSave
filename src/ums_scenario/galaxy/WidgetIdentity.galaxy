@@ -32,11 +32,21 @@ void UMSL47_ForgetStalePanel(int id) {
         DataTableSetInt(true,"UMS47.P."+child,0);
     }
 }
+int UMSL47_RegisterControl(int id) {
+    int parent;
+    if (id>0) {
+        UMSL47_ForgetStalePanel(id);
+        parent=DialogControlGetDialog(id);
+        DataTableSetInt(true,"UMS47.C."+IntToString(id),parent);
+        DataTableSetInt(true,"UMS47.CG."+IntToString(id),UMSL47_Epoch("UMS47.DG."+IntToString(parent)));
+    }
+    return id;
+}
 int UMSL47_PanelChild(int panel,int id) {
     string child=IntToString(id);
     string owner=IntToString(panel);
     if (id>0 && panel>0) {
-        UMSL47_ForgetStalePanel(id);
+        UMSL47_RegisterControl(id);
         DataTableSetInt(true,"UMS47.P."+child,panel);
         DataTableSetInt(true,"UMS47.PG."+child,UMSL47_Epoch("UMS47.G."+owner));
     }
@@ -48,21 +58,24 @@ int UMSL47_DialogControlCreateInPanel(int panel,int kind) {
 int UMSL47_DialogControlCreateInPanelFromTemplate(int panel,int kind,string layout) {
     return UMSL47_PanelChild(panel,DialogControlCreateInPanelFromTemplate(panel,kind,layout));
 }
-int UMSL47_DialogLastCreated() {
-    int id=DialogLastCreated();
+int UMSL47_RegisterDialog(int id) {
     if (id>0) { DataTableSetBool(true,"UMS47.D."+IntToString(id),true); }
     return id;
 }
+int UMSL47_DialogLastCreated() {
+    return UMSL47_RegisterDialog(DialogLastCreated());
+}
+int UMSL47_DialogCreate(int w,int h,int anchor,int x,int y,bool modal) {
+    return UMSL47_RegisterDialog(DialogCreate(w,h,anchor,x,y,modal));
+}
+int UMSL47_DialogControlCreate(int owner,int kind) {
+    return UMSL47_RegisterControl(DialogControlCreate(owner,kind));
+}
+int UMSL47_DialogControlCreateFromTemplate(int owner,int kind,string layout) {
+    return UMSL47_RegisterControl(DialogControlCreateFromTemplate(owner,kind,layout));
+}
 int UMSL47_DialogControlLastCreated() {
-    int id=DialogControlLastCreated();
-    int parent;
-    if (id>0) {
-        UMSL47_ForgetStalePanel(id);
-        parent=DialogControlGetDialog(id);
-        DataTableSetInt(true,"UMS47.C."+IntToString(id),parent);
-        DataTableSetInt(true,"UMS47.CG."+IntToString(id),UMSL47_Epoch("UMS47.DG."+IntToString(parent)));
-    }
-    return id;
+    return UMSL47_RegisterControl(DialogControlLastCreated());
 }
 void UMSL47_DialogControlDestroy(int id) {
     string epoch="UMS47.G."+IntToString(id);

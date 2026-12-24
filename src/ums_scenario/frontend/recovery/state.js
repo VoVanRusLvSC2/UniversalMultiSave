@@ -115,6 +115,9 @@ function umsWidgets(file,text) {
         return "?";
     };
     const late=[], made=[], escaped=new Set(), destroyed=new Set(), shadows=new Set();
+    const constructors=[], directWidgets=[];
+    const uiCreators=new Set(["DialogCreate","DialogControlCreate","DialogControlCreateFromTemplate",
+        "DialogControlCreateInPanel","DialogControlCreateInPanelFromTemplate"]);
     const helperControls=[], unprovenGetters=[], literalSlots=[], widgetRetirements=[], widgetOwners=[], registrations=[], invalidWrites=new Set(), sentinels=[], written=new Set();
     const writers = new Map(), referenced = new Set(), strings = new Map(), otherEscapes = new Set();
     let dynamicCallback = false;
@@ -295,7 +298,7 @@ function umsWidgets(file,text) {
                 expr.right.arguments.length===0) continue;
             const parentArg=c && factory ? controlParent(expr) : null;
             if (!factory || (!parentArg && !sdkUI(expr))) break;
-            if (c ? parentArg || /^(DialogControlCreate(?:InPanel(?:FromTemplate)?)?|libNtve_gf_CreateDialogItem(Image|Button|Label|CheckBox))$/.test(factory)
+            if (c ? parentArg || /^(DialogControlCreate(?:InPanel)?(?:FromTemplate)?|libNtve_gf_CreateDialogItem(Image|Button|Label|CheckBox))$/.test(factory)
                   : factory==="DialogCreate") {
                 const arg=parentArg || expr.arguments[0];
                 const parent=!c ? "#"+expr.pos : call(arg)==="DialogLastCreated" ? ownerOf(list,i)
@@ -341,6 +344,13 @@ function umsWidgets(file,text) {
         }
         if (tag(node)==="CallExpression" && call(node)==="TriggerCreate" &&
                 tag(node.arguments[0])!=="StringLiteral") dynamicCallback=true;
+        if (tag(node)==="CallExpression" && uiCreators.has(call(node)) && sdkUI(node)) {
+            // Standalone factories already have a LastCreated handoff. Keep
+            // their native spelling for the continuation builder. Nested
+            // panels still need their ancestor stamp at construction time.
+            if (tag(node.parent)!=="ExpressionStatement" || call(node).startsWith("DialogControlCreateInPanel"))
+                constructors.push([node.expression.pos,call(node)]);
+        }
         if (tag(node)==="CallExpression" && /^Dialog(?:Control)?Destroy(?:All)?$/.test(call(node))) {
             const arg=node.arguments[0];
             widgetRetirements.push([arg ? path(arg) : "*",call(node),node.expression.pos,containingFunction(node)]);
@@ -382,6 +392,16 @@ function umsWidgets(file,text) {
                 const origin=sdkUI(p.right) ? call(p.right) : "";
                 const getter=origin==="DialogLastCreated" || origin==="DialogControlLastCreated";
                 const registered=getter && observe(p,id,origin==="DialogControlLastCreated");
+                // Direct results are already unique. Never consult LastCreated again
+                // or evaluate a dynamic parent expression twice.
+                if (uiCreators.has(origin)) {
+                    const dialog=origin==="DialogCreate";
+                    const kind=dialog?"Dialog":"Control";
+                    directWidgets.push([id,kind,p.right.expression.pos]);
+                    widgetOwners.push([id,kind,dialog?"#"+p.right.pos:path(p.right.arguments[0])]);
+                    unsafeScalar.add(id);
+                    continue;
+                }
                 if (!registered) invalidWrites.add(id);
                 const stmt=p.parent, seq=stmt.parent?.statements;
                 const at=seq?.indexOf(stmt) ?? -1;
@@ -442,7 +462,7 @@ function umsWidgets(file,text) {
     const recipes=candidates.filter(([key,owner,args])=>!args.some(arg=>shadowedConstants.has(arg)) && writers.get(key) && !escaped.has(key)
         && !shadows.has(key.split(/[.\[]/)[0])
         && ![...written,...escaped].some(parent=>key.startsWith(parent+".") || key.startsWith(parent+"[")));
-    return {helperControls,unprovenGetters,unsafeScalar:[...unsafeScalar,...shadows],recipes,dormant,vacant,literalSlots,widgetRetirements,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all};
+    return {constructors,directWidgets,helperControls,unprovenGetters,unsafeScalar:[...unsafeScalar,...shadows],recipes,dormant,vacant,literalSlots,widgetRetirements,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all};
 }
 
 // Extract complete statements only. Argument expressions can contain nested

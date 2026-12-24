@@ -53,3 +53,9 @@ The offline probe runs the packed worker, its pending constructors, UMSW_Fields,
 The compiler now checks the actual cursor and player group slot names, both handoff PCs and saved presence of earlier and later windows before restoration. Mutation tests detected a missing cursor, incorrect audience and redirected pending child. The packed audit also rejects wrong branch PCs, foreign slots and removed preflight.
 
 The R371 Roleplaying build took 364 seconds and passed packed verification. Running tools/check_player_loops.py with the archive and report produced 19 families, 354 checkpoints and 1,416 successful resumptions. The offline suite produced 740 PASS lines. A temporary editor fixture with generated validation compiled and 434 GUI bodies matched. Classification remains unchanged pending real game checks.
+
+## R372–373 — UI identity and source edits
+
+A simulated panel created without a LastCreated read retained a stale parent link after dialog destruction and ID reuse. The new regression failed before the change. Registering owner and generation at panel creation fixes this case. Recovery now identifies direct SDK results for dialogs, controls and their panel/template variants. An unknown writer prevents field ownership. Direct results do not authorize replay. Standalone constructors retain their original spelling for animated continuation recognition.
+
+The emitter collects insertions against original offsets and joins slices once. Constructor spans use the same UTF-16 conversion as getter spans. Focused checks passed for direct creation, shadowed names, non-BMP input, panel reuse, widget rebuilding, retirement and state analysis. This does not establish in-game rendering or click delivery. No manual coverage promotion.

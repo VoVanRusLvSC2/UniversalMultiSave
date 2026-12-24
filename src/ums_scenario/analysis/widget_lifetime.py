@@ -64,13 +64,15 @@ def observe_widgets(exported, files, state):
         base=field.split(".")[0]
         if base not in exported and all(base not in other for key,other in files.items() if key!=path):
             state.vacant_widgets[field]=kind
+    constructors = dict(facts["constructors"])
     sites = {}
     by_path = {}
-    for field,kind,pos in facts["registrations"]:
+    observed_sites = facts["registrations"] + facts["directWidgets"]
+    for field,kind,pos in observed_sites:
         if "?" in field or field in facts["invalidWrites"]:
             continue
         by_path.setdefault(field,set()).add(kind)
-    for field,kind,pos in facts["registrations"]:
+    for field,kind,pos in observed_sites:
         if by_path.get(field) != {kind} or (field in state.guarded_widgets and kind!="Dialog"):
             continue
         state.observed_widgets[field] = kind
@@ -82,6 +84,7 @@ def observe_widgets(exported, files, state):
             continue
         state.observed_widgets[field] = "Control"
         factories.add(end)
+    direct = {field for field, _, _ in facts["directWidgets"]}
     if not sites and not factories:
         return
     recipes = {}
@@ -89,7 +92,7 @@ def observe_widgets(exported, files, state):
     slot_calls = {}
     for key, parent, args, index_name, end in facts.get("recipes", ()):
         base = key.split("[",1)[0].split(".",1)[0]
-        if (key in state.observed_widgets and base not in exported
+        if (key not in direct and key in state.observed_widgets and base not in exported
                 and all(base not in other for f,other in files.items() if f!=path)):
             recipes[key] = (parent,args)
             slot_calls[key] = (index_name,end)
@@ -111,7 +114,7 @@ def observe_widgets(exported, files, state):
     state.scalar_widgets = {}
     state.inherited_labels = {}
     if not any("TriggerAddEventDialogControl" in text for text in other_sources):
-        available = {name:next(iter(kinds)) for name,kinds in by_path.items() if len(kinds)==1}
+        available = {name:next(iter(kinds)) for name,kinds in by_path.items() if name not in direct and len(kinds)==1}
         families = scalar_families(source, tree, available, other_sources, state.inherited_labels)
         for owner, (parent, body, members) in families.items():
             if parent or any(state.guarded_widgets.get(m,owner)!=owner for m in members):
@@ -127,28 +130,32 @@ def observe_widgets(exported, files, state):
     indexed = {name for name,(_,body,_) in state.scalar_widgets.items() if isinstance(body,dict)}
     claims = stamp_edits(tree, state.scalar_widgets, indexed)
     sites.update(calls)
-    for pos,_,_,fn,_ in tree["calls"]:
-        if fn in {"DialogControlCreateInPanel","DialogControlCreateInPanelFromTemplate"}:
-            sites[pos]=fn
-    for i in sorted(factories | sites.keys() | suffixes.keys(), reverse=True):
-        if i in suffixes:
-            if source[i-1] != ";":
-                raise ValueError("Mismatched UI slot span")
-            source=source[:i]+suffixes[i]+source[i:]
-        if i in factories:
-            if source[i-1] != ";":
-                raise ValueError("Mismatched UI factory span")
-            source=source[:i]+" UMSL47_DialogControlLastCreated();"+source[i:]
-        if i not in sites:
-            continue
-        fn=sites[i]
-        if not source.startswith(fn,i):
+    sites.update(constructors)
+    # Keep every position in the original coordinate space. Even nested
+    # constructors only require insertions, so copy the include once.
+    edits = {}
+    for i, fn in sites.items():
+        if not source.startswith(fn, i):
             raise ValueError("Mismatched UI registration span")
+        prefix = ""
         if i in claims:
             end, prefix = claims[i]
-            source=source[:i]+prefix+"UMSL47_"+source[i:end]+")"+source[end:]
-        else:
-            source=source[:i]+"UMSL47_"+source[i:]
+            if not i < end <= len(source) or source[end - 1] != ")":
+                raise ValueError("Mismatched UI claim span")
+            edits[end] = ")" + edits.get(end, "")
+        edits[i] = edits.get(i, "") + prefix + "UMSL47_"
+    for i in factories | suffixes.keys():
+        if i <= 0 or source[i - 1] != ";":
+            raise ValueError("Mismatched UI factory or slot span")
+        register = " UMSL47_DialogControlLastCreated();" if i in factories else ""
+        edits[i] = register + suffixes.get(i, "") + edits.get(i, "")
+    parts = []
+    cursor = 0
+    for pos, insertion in sorted(edits.items()):
+        parts.extend((source[cursor:pos], insertion))
+        cursor = pos
+    parts.append(source[cursor:])
+    source = "".join(parts)
     # Once the whole source is observed, use the same parent generation for
     # every control. A creation with no registered parent must stay unknown.
     # The script may be included before the mod. This part uses natives only.
