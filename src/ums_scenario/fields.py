@@ -1134,11 +1134,8 @@ def generate(
                                 .replace("@child",v).replace("@parent",parent).replace("@factory",child_factory)
                                 .replace("@restore",stmt).replace("@verify",verify_image))
                     if path in image_recipes:
-                        parent, create = image_recipes[path]
-                        stmt = (
-                            f'if (UMS_LoadBool(k+"Live")) {{ if ({v}<=0 && {parent}>0) {{ {v}={create}; }} {stmt} }} '
-                            f'else if ({v}>0) {{ UMSL47_ForgetControl({v}); DialogControlDestroy({v}); {v}=c_invalidDialogControlId; }}'
-                        )
+                        from .analysis.ui_factory import worker_transfer
+                        stmt = worker_transfer(v, image_recipes[path])
                     if path in frames:
                         choices = []
                         for indices, kind, layout in frames[path]:
@@ -1207,6 +1204,9 @@ def generate(
                             f'else {{ UMS_SaveInt(k+"Child",1); }} ') + stmt
                 if save and (path in frames or path in image_recipes):
                     stmt = f'UMS_SaveBool(k+"Live",{v}>0); ' + stmt
+                if save and path in image_recipes:
+                    from .analysis.ui_factory import worker_transfer
+                    stmt = worker_transfer(v, image_recipes[path], stmt)
             elif expanded and save and t == "Dialog":
                 stmt = f'UMS_SaveBool(k+"Live",{v}>0);'
                 if path in seat_pairs:

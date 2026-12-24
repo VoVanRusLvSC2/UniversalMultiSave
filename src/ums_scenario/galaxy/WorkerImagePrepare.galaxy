@@ -1,0 +1,12 @@
+if (UMS_LoadBool(k+"Live")) {
+    if (@child<=0 && @parent>0) { @child=@create; }
+    if (@child<=0 || @parent<=0 || DialogControlGetDialog(@child)!=@parent || DialogControlGetType(@child)!=c_triggerControlTypeImage) {
+        DataTableSetString(true,"UMS.VerifyError","Worker image recreation failed "+k);
+        return;
+    }
+    UMSX_Control(k,@child,false);
+} else if (@child>0) {
+    UMSL47_ForgetControl(@child);
+    DialogControlDestroy(@child);
+    @child=c_invalidDialogControlId;
+}

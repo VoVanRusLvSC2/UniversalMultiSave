@@ -66,3 +66,13 @@ def worker_images(runtime, other):
     for a,b,field in sorted(patches, reverse=True):
         runtime = runtime[:a] + "{ " + runtime[a:b] + f" {field}=c_invalidDialogControlId; }}" + runtime[b:]
     return runtime, recipes
+
+
+def worker_transfer(child, recipe, capture=None):
+    """Validate the live owner before getters, replay or destruction."""
+    from ..templates import galaxy
+    parent, create = recipe
+    save = capture is not None
+    guard = galaxy("WorkerImageGuard").replace("@error", "UMS.Block" if save else "UMS.VerifyError")
+    body = capture if save else galaxy("WorkerImagePrepare")
+    return (guard + body).replace("@child", child).replace("@parent", parent).replace("@create", create)

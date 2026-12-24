@@ -1,0 +1,4 @@
+if (@child>0 && (@parent<=0 || DialogControlGetDialog(@child)!=@parent || DialogControlGetType(@child)!=c_triggerControlTypeImage)) {
+    DataTableSetString(true,"@error","Foreign worker image "+k);
+    return;
+}
