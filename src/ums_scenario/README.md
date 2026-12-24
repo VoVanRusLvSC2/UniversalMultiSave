@@ -9,6 +9,55 @@ python scenario_bind.py MyMap.SC2Map --expanded --retain-ui
 
 The CLI handles inputs, validation and output. Use the generated TSV to inspect coverage. Players run the compiled map and mod.
 
+## How one dialog survives a wait
+
+A trigger creates a countdown panel, launches an animation and waits. An unrelated
+handler opens a different window. The engine's last-created dialog now points at
+that second window. Restoring an integer handle from the checkpoint could also
+point at an unrelated panel after a new session.
+
+```mermaid
+flowchart TD
+    A[GUI triggers and Galaxy includes] --> B[Recovery AST and symbol analysis]
+    B --> C{Can we prove the parent and constructor?}
+    C -->|Named sequence| D[Capture the invocation's own panel]
+    C -->|Anonymous image sequence| E[Allocate an ordinal and record its generation]
+    C -->|Uncertain| F[Keep the original action and report uncertainty]
+    D --> G[Generate worker and replay code]
+    E --> G
+    G --> H[Verify packed Galaxy and frame bindings]
+    H --> I[Checkpoint and validate references]
+    I --> J[Rebuild parent and children]
+    J --> K[Resume the original instruction]
+```
+
+1. **Find the source of the handle.** The Recovery query in
+   [presentation_effects.js](frontend/recovery/presentation_effects.js) recognizes
+   constrained sequences of panel operations. [overlay.js](frontend/recovery/overlay.js)
+   handles a separate pattern with a local image array. A helper that can create a
+   different dialog requires further analysis.
+2. **Generate a continuation.** [worker.py](compiler/worker.py) compiles one handler.
+   [visual_waits.py](compiler/visual_waits.py) pins the named panel on the running
+   stack. Its resume path binds the recreated panel. It does not rerun the original
+   trigger, sound or reward to find a new handle.
+3. **Restore anonymous images.** [WaitOverlay48.galaxy](galaxy/WaitOverlay48.galaxy)
+   stores positions and delegates property capture to the mod. On rollback it
+   checks generations before deleting old panels, rebuilds in creation order and
+   resumes fades on the new controls. [frames.py](compiler/frames.py) supplies the
+   bank callbacks and schema fingerprint.
+4. **Check the output.** [check_panel_owners.py](../../tools/check_panel_owners.py)
+   checks parent assignment and scheduler order. The
+   [overlay regression](../tests/test-wait-overlay48.py) uses a deterministic clock,
+   two simultaneous invocations and recycled handles. Engine rendering requires a
+   separate game test.
+
+The compiler mixes Recovery queries with existing statement and token passes.
+Coverage is scoped to the proven construction patterns. See the
+[acceptance criteria](../../docs/scenario-restoration-roadmap.md) before changing
+an inventory status.
+
+## Module map
+
 | Module | Responsibility |
 |---|---|
 | source.py | Read declarations, fields and argument lists while protecting strings and comments. |

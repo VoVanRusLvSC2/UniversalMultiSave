@@ -16,6 +16,13 @@ Multiplayer checkpoints for StarCraft II custom maps. A single GUI action starts
 
 [Download the mod](./UniversalMultiSave.SC2Mod) · [Test map](./UniversalMultiSave_Test.SC2Map) · [GUI library](./UniversalMultiSave.SC2Lib) · [Author guide](./src/README.md)
 
+## Engineering guide
+
+The [compiler walkthrough](src/ums_scenario/README.md) follows a dialog across a
+suspended handler. See the [restoration roadmap](docs/scenario-restoration-roadmap.md)
+for the twelve offline scenarios and the
+[development evidence](docs/verification-048.md) for what has actually been checked.
+
 ## Using 0.47
 
 This build analyzes private asynchronous callbacks across local files,

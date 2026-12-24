@@ -1,0 +1,57 @@
+"""Describe evidence from UI reconstruction without changing runtime bindings.
+
+Only a complete private ownership proof can promote a window. An observed
+constructor alone says nothing about unobserved properties in its template.
+"""
+
+
+def describe_layouts(report, routes):
+    """Distinguish template routes from ordinary control handles."""
+    sizes = {path: len(bindings) for path, bindings in routes}
+    for i, entry in enumerate(report):
+        parts = entry.split("\t", 3)
+        if (len(parts) == 4 and parts[:2] == ["Partial", "Control"]
+                and parts[2] in sizes and parts[3] == "Existing control"):
+            report[i] = ("\t".join(parts[:3]) + f"\tStock layout with {sizes[parts[2]]} binding rules. "
+                         "Internal template properties are not verified.")
+
+
+def describe_widgets(report, *, children, builders, eligible, shared_recipes,
+                     private, flag_panels, staged, verified_controls):
+    """Record the strongest established contract for each existing report row."""
+    # A shared child may have a constructor and still carry opaque template
+    # state. Do not promote its parent based on a competing private proof.
+    proven_children = verified_controls.keys() - set(shared_recipes)
+    for i, entry in enumerate(report):
+        parts = entry.split("\t", 3)
+        if len(parts) != 4 or parts[0] != "Partial":
+            continue
+        _, kind, path, reason = parts
+        if path in shared_recipes:
+            report[i] = f"Partial\t{kind}\t{path}\tShared constructor and seat state. Unobserved template properties excluded."
+            continue
+        if kind == "Control" and path in children and reason == "Existing control":
+            if path in staged:
+                kind_name=staged[path][0].removeprefix("staged_")
+                detail = ("Caption presence and style checked against the journal." if kind_name=="label"
+                          else "Artwork uses the setter journal." if kind_name=="image" else "Static constructor arguments.")
+                report[i]=(f"Supported\tControl\t{path}\tStaged private startup {kind_name} under {children[path][0]}. "
+                           f"Parent, dimensions and fade checked. {detail}")
+                continue
+            if path in verified_controls and verified_controls[path][0]=="label":
+                writes = verified_controls[path][1]
+                report[i] = (f"Supported\tControl\t{path}\tPrivate startup label under {children[path][0]}. "
+                             f"Localized caption captured for active seats, {writes} text writes. No writeout.")
+                continue
+            if path in verified_controls:
+                report[i] = (f"Supported\tControl\t{path}\tPrivate startup button under {children[path][0]}. "
+                             "Immutable constructor, parent and per-player enabled and visible flags checked.")
+                continue
+            report[i] = (f"Partial\tControl\t{path}\tRecreate under {children[path][0]}, verify parent. "
+                         "Standard enabled and visible flags checked per player. Unobserved template properties excluded.")
+        elif kind == "Dialog" and path in private and flag_panels.get(path) and proven_children.issuperset(flag_panels[path]):
+            report[i] = (f"Supported\tDialog\t{path}\tPrivate startup window with {len(flag_panels[path])} controls. "
+                         "Stable constructor, visibility, background and complete child ownership.")
+        elif kind == "Dialog" and path in eligible and path in builders and reason == "Existing window":
+            report[i] = (f"Partial\tDialog\t{path}\tWindow constructor available. "
+                         "Only observed properties and tracked children can be replayed.")

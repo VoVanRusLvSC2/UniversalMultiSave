@@ -4,11 +4,35 @@ from ums_scenario.frontend.recovery_ast import panel_stamps
 from ums_scenario.parser.lexer import tokens
 
 
+def verify_parent_bindings(body, owns):
+    """Check that the fresh and resumed branches agree on the dialog identity."""
+    local = "uwSequenceOwner48"
+    if local not in body:
+        return
+    words = [token.text for token in tokens(body)]
+    sites = [i for i, word in enumerate(words) if word == local]
+    if not sites:
+        return
+    if len(owns)!=1 or len(sites)<4 or words[sites[0]-1]!="int":
+        raise ValueError("Missing or ambiguous panel owner")
+    owner = owns[0]
+    for i in sites[1:3]:
+        if words[i+1:i+4] != ["=",owner,";"]:
+            raise ValueError("Panel initialization and replay disagree")
+    for i in sites[3:]:
+        if (words[i-1]!="(" or words[i+1]!="," or not words[i-2].endswith(
+                ("libNtve_gf_CreateDialogItemImage","libNtve_gf_CreateDialogItemLabel"))):
+            raise ValueError("Panel local escaped the proven constructors")
+    if words[sites[2]-6:sites[2]] != [owner,"=","UMSL47_DialogLastCreated","(",")",";"]:
+        raise ValueError("Panel local not captured at creation")
+
+
 def verify_panels(workers, launches):
     producers = {}
     consumers = {}
     for number, body in workers.items():
         owns, needs = panel_stamps(body)
+        verify_parent_bindings(body, owns)
         if owns:
             producers[number] = owns
         for key in needs:

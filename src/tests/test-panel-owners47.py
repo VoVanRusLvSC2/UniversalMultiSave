@@ -29,3 +29,29 @@ for group, runs in [
         continue
     raise AssertionError("Invalid panel schedule accepted")
 print("PASS panel ownership from AST, missing producer and wrong launch order rejected")
+
+from check_panel_owners import verify_parent_bindings
+
+panel = """bool UMSW_Run2(){
+    int uwSequenceOwner48;
+    if (uwSlot>0) {
+        uwSequenceOwner48=gv_panel;
+        DataTableSetInt(true,"UMS47.Sequence."+IntToString(gv_panel),uwEpoch);
+    }
+    else {
+        gv_panel=UMSL47_DialogLastCreated();
+        uwSequenceOwner48=gv_panel;
+    }
+    UMSX_libNtve_gf_CreateDialogItemImage(uwSequenceOwner48, 1);
+    return true;
+}"""
+verify_parent_bindings(panel, ["gv_panel"])
+for bad in (panel.replace("=gv_panel;", "=gv_other;", 1),
+            panel.replace("UMSL47_DialogLastCreated();", "UMSL47_DialogLastCreated(); F();"),
+            panel.replace("UMSX_libNtve_gf_CreateDialogItemImage", "Publish")):
+    try:
+        verify_parent_bindings(bad, ["gv_panel"])
+    except ValueError:
+        continue
+    raise AssertionError("invalid pinned parent accepted")
+print("PASS original and replayed parent agree, capture is adjacent and cannot escape")

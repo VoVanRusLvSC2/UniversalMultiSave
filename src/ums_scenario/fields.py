@@ -633,13 +633,8 @@ def generate(
                     if kind == "Control" and path in frames)
     if routes:
         signature = (signature, "stock-routes47", routes)
-        sizes = {path: len(bindings) for path, bindings in routes}
-        for i, entry in enumerate(report):
-            parts = entry.split("\t", 3)
-            if (len(parts) == 4 and parts[:2] == ["Partial", "Control"]
-                    and parts[2] in sizes and parts[3] == "Existing control"):
-                report[i] = ("\t".join(parts[:3]) + f"\tStock layout with {sizes[parts[2]]} binding rules. "
-                             "Internal template properties are not verified.")
+        from .verification.ui_contracts import describe_layouts
+        describe_layouts(report, routes)
     from .compiler import shared_ui
     shared = shared_ui.bindings(source, rows, scripts, set(grids) | set(observed) | set(isolated)
                                 | set(aliases) | set(frames) | set(rebuild), report) if expanded else {}
@@ -791,41 +786,10 @@ def generate(
             report.extend("StagedPosition\tControl\t"+key for key in sorted(moving_children))
             verified_controls.update(staged)
             lines.append(galaxy("CheckStartupImage"))
-        # A proven constructor says nothing about private template state.
-        # Keep the partial rating, but describe the actual recovery contract.
-        for i, entry in enumerate(report):
-            parts = entry.split("\t", 3)
-            if len(parts) != 4 or parts[0] != "Partial":
-                continue
-            _, kind, path, reason = parts
-            if path in shared_recipes:
-                report[i] = f"Partial\t{kind}\t{path}\tShared constructor and seat state. Unobserved template properties excluded."
-                continue
-            if kind == "Control" and path in children and reason == "Existing control":
-                if path in staged:
-                    kind_name=staged[path][0].removeprefix("staged_")
-                    detail = ("Caption presence and style checked against the journal." if kind_name=="label"
-                              else "Artwork uses the setter journal." if kind_name=="image" else "Static constructor arguments.")
-                    report[i]=(f"Supported\tControl\t{path}\tStaged private startup {kind_name} under {children[path][0]}. "
-                               f"Parent, dimensions and fade checked. {detail}")
-                    continue
-                if path in verified_controls and verified_controls[path][0]=="label":
-                    writes = verified_controls[path][1]
-                    report[i] = (f"Supported\tControl\t{path}\tPrivate startup label under {children[path][0]}. "
-                                 f"Localized caption captured for active seats, {writes} text writes. No writeout.")
-                    continue
-                if path in verified_controls:
-                    report[i] = (f"Supported\tControl\t{path}\tPrivate startup button under {children[path][0]}. "
-                                 "Immutable constructor, parent and per-player enabled and visible flags checked.")
-                    continue
-                report[i] = (f"Partial\tControl\t{path}\tRecreate under {children[path][0]}, verify parent. "
-                             "Standard enabled and visible flags checked per player. Unobserved template properties excluded.")
-            elif kind == "Dialog" and path in private and flag_panels.get(path) and verified_controls.keys() >= set(flag_panels[path]):
-                report[i] = (f"Supported\tDialog\t{path}\tPrivate startup window with {len(flag_panels[path])} controls. "
-                             "Stable constructor, visibility, background and complete child ownership.")
-            elif kind == "Dialog" and path in eligible and path in builders and reason == "Existing window":
-                report[i] = (f"Partial\tDialog\t{path}\tWindow constructor available. "
-                             "Only observed properties and tracked children can be replayed.")
+        from .verification.ui_contracts import describe_widgets
+        describe_widgets(report, children=children, builders=builders, eligible=eligible,
+                         shared_recipes=shared_recipes, private=private, flag_panels=flag_panels,
+                         staged=staged, verified_controls=verified_controls)
         from .compiler.dialogs import emit_constructors
         emit_constructors(lines,report,children,builders,eligible,paired)
         from .compiler.dialogs import label_resets
