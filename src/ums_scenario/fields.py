@@ -641,6 +641,19 @@ def generate(
         signature=(signature,"private-board47",tuple(sorted(checked_boards)))
     if checked_windows:
         signature=(signature,"private-window47",tuple(sorted(checked_windows.items())))
+    # Two layouts can have identical field types and dimensions but route
+    # a saved slot to different controls. Validate the paths before replay.
+    routes = sorted((path, sorted(frames[path])) for path, kind, _ in rows
+                    if kind == "Control" and path in frames)
+    if routes:
+        signature = (signature, "stock-routes47", routes)
+        sizes = {path: len(bindings) for path, bindings in routes}
+        for i, entry in enumerate(report):
+            parts = entry.split("\t", 3)
+            if (len(parts) == 4 and parts[:2] == ["Partial", "Control"]
+                    and parts[2] in sizes and parts[3] == "Existing control"):
+                report[i] = ("\t".join(parts[:3]) + f"\tStock layout with {sizes[parts[2]]} binding rules. "
+                             "Internal template properties are not verified.")
     stock_checks=[]
     position_links=[]
     positioned.intersection_update(path for path,kind,_ in rows if kind=="Control")

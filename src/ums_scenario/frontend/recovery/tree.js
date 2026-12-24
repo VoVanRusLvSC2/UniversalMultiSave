@@ -46,6 +46,64 @@ function umsIndex(file,text,full,host) {
         }
         return found && result.length>1 ? "("+result.join("+")+")" : null;
     }
+    // Evaluate a bounded GUI integer loop only when the two branches
+    // consist entirely of a hookup and its matching handle assignment.
+    function loopStock(assignment) {
+        const branch=assignment.parent?.parent, test=branch?.parent;
+        const body=test?.parent, loop=body?.parent;
+        if(kindOf(test)!=="IfStatement" || kindOf(loop)!=="ForStatement" ||
+           loop.statement!==body || body.statements?.length!==1 || loop.initializer) return null;
+        const list=loop.parent?.statements, at=list?.indexOf(loop);
+        if(!(at>0)) return null;
+        const call=(x,name,count=0)=>kindOf(x)==="CallExpression" &&
+            spell(x.expression)===name && x.arguments.length===count && !localFunctions.has(name);
+        const first=list[at-1].expression;
+        if(!call(first,"IntLoopBegin",2) || !call(list[at+1]?.expression,"IntLoopEnd") ||
+           !call(loop.incrementor,"IntLoopStep") ||
+           kindOf(loop.condition)!=="PrefixUnaryExpression" ||
+           !spell(loop.condition).startsWith("!") || !call(loop.condition.operand,"IntLoopDone")) return null;
+        const number=x=>x && /^(0|[1-9][0-9]{0,5})$/.test(spell(x)) ? Number(spell(x)) : -1;
+        const [start,end]=first.arguments.map(number);
+        if(start<0 || end<start || end-start>=256) return null;
+        let cond=test.expression;
+        while(kindOf(cond)==="ParenthesizedExpression") cond=cond.expression;
+        const cursor=x=>call(x,"IntLoopCurrent") || call(x,"IntLoopCurrentDeprecated");
+        if(kindOf(cond)!=="BinaryExpression" || spell(cond.operatorToken)!=="==" ||
+           !cursor(cond.left) || number(cond.right)<start || number(cond.right)>end) return null;
+        const base=assignment.left.expression;
+        if(kindOf(assignment.left)!=="ElementAccessExpression") return null;
+        for(const arm of [test.thenStatement,test.elseStatement]) {
+            const pair=arm?.statements;
+            if(pair?.length!==2 || pair.some(s=>kindOf(s)!=="ExpressionStatement")) return null;
+            const hook=pair[0].expression, bind=pair[1].expression;
+            if(!call(hook,"DialogControlHookupStandard",2) ||
+               !/^c_triggerControlType\w+$/.test(spell(hook.arguments[0])) ||
+               kindOf(bind)!=="BinaryExpression" || spell(bind.operatorToken)!=="=" ||
+               kindOf(bind.left)!=="ElementAccessExpression" || spell(bind.left.expression)!==spell(base) ||
+               !(cursor(bind.left.argumentExpression) || number(bind.left.argumentExpression)>=0) ||
+               !call(bind.right,"DialogControlLastCreated")) return null;
+        }
+        const rows=[];
+        for(let i=start;i<=end;i++) {
+            if((i===number(cond.right))!==(branch===test.thenStatement)) continue;
+            const parts=[branch.statements[0].expression.arguments[1]];
+            let path="";
+            while(parts.length) {
+                const x=parts.pop();
+                if(kindOf(x)==="ParenthesizedExpression") parts.push(x.expression);
+                else if(kindOf(x)==="BinaryExpression" && spell(x.operatorToken)==="+")
+                    parts.push(x.right,x.left);
+                else if(kindOf(x)==="StringLiteral" && /^"[a-zA-Z0-9_/$.:@ -]*"$/.test(spell(x)))
+                    path+=spell(x).slice(1,-1);
+                else if(call(x,"IntToString",1) && cursor(x.arguments[0])) path+=String(i);
+                else return null;
+            }
+            if(!path) return null;
+            const index=assignment.left.argumentExpression;
+            rows.push([[cursor(index)?String(i):spell(index)],'"'+path+'"']);
+        }
+        return rows.length ? rows : null;
+    }
     function stockOrigin(list,at) {
         for(let i=at-1;i>=0;i--) {
             const x=list[i]?.expression;
@@ -144,18 +202,28 @@ function umsIndex(file,text,full,host) {
                         let [type,layout]=prev.arguments.map(spell);
                         const recipes=hooked.get(id) || [];
                         const dynamic=indices.length===1 && /^[a-zA-Z_]\w*$/.test(indices[0]);
-                        if(dynamic) {
-                            layout=indexedLayout(prev.arguments[1],indices[0]);
-                            indices[0]="*";
-                        }
-                        if (!/^c_triggerControlType\w+$/.test(type) || !layout ||
-                                (!dynamic && (!/^"[a-zA-Z0-9_/$.:@ -]+"$/.test(layout) ||
-                                              !indices.every(x=>/^(0|[1-9][0-9]*)$/.test(x)))) ||
-                                recipes.some(([keys])=>dynamic || keys.includes("*") || keys.length!==indices.length || keys.join()===indices.join())) {
-                            escaped.add(id);
-                        } else {
-                            recipes.push([indices,type,layout]);
+                        const expanded=indices.length===1 && !direct ? loopStock(p) : null;
+                        if(expanded) {
+                            for(const [keys,path] of expanded) {
+                                if(recipes.some(([old])=>old.length!==1 || old[0]==="*" || old[0]===keys[0]))
+                                    escaped.add(id);
+                                recipes.push([keys,type,path]);
+                            }
                             hooked.set(id,recipes);
+                        } else {
+                            if(dynamic) {
+                                layout=indexedLayout(prev.arguments[1],indices[0]);
+                                indices[0]="*";
+                            }
+                            if (!/^c_triggerControlType\w+$/.test(type) || !layout ||
+                                    (!dynamic && (!/^"[a-zA-Z0-9_/$.:@ -]+"$/.test(layout) ||
+                                                  !indices.every(x=>/^(0|[1-9][0-9]*)$/.test(x)))) ||
+                                    recipes.some(([keys])=>dynamic || keys.includes("*") || keys.length!==indices.length || keys.join()===indices.join())) {
+                                escaped.add(id);
+                            } else {
+                                recipes.push([indices,type,layout]);
+                                hooked.set(id,recipes);
+                            }
                         }
                     } else escaped.add(id);
                 } else if (!(tag==="VariableDeclaration" && p.name === n && !p.initializer)
