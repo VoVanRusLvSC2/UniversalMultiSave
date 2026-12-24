@@ -1,0 +1,113 @@
+{
+  "Boss": {
+    "routed": {
+      "CatalogFieldValueSet": 9,
+      "TechTreeAbilityAllow": 4
+    },
+    "bypass": 0,
+    "upgrades": 2,
+    "untracked": {}
+  },
+  "Escape": {
+    "routed": {
+      "CatalogFieldValueSet": 8,
+      "CatalogFieldValueModify": 8
+    },
+    "bypass": 0,
+    "upgrades": 0,
+    "untracked": {}
+  },
+  "Fallen": {
+    "routed": {
+      "libNtve_gf_CatalogReferenceSetAsReal": 11,
+      "libNtve_gf_CatalogFieldValueSetAsReal": 18,
+      "CatalogReferenceSet": 9,
+      "CatalogReferenceModify": 18,
+      "CatalogFieldValueModify": 71
+    },
+    "bypass": 0,
+    "upgrades": 0,
+    "untracked": {}
+  },
+  "Fortress": {
+    "routed": {
+      "TechTreeUnitAllow": 1116,
+      "TechTreeUpgradeAllow": 1104,
+      "TechTreeAbilityAllow": 48
+    },
+    "bypass": 0,
+    "upgrades": 552,
+    "untracked": {}
+  },
+  "KSP": {
+    "routed": {
+      "CatalogReferenceSet": 148,
+      "CatalogFieldValueModify": 8,
+      "CatalogReferenceModify": 10
+    },
+    "bypass": 0,
+    "upgrades": 0,
+    "untracked": {}
+  },
+  "Mercs": {
+    "routed": {
+      "CatalogFieldValueSet": 82
+    },
+    "bypass": 0,
+    "upgrades": 0,
+    "untracked": {
+      "TechTreeUnitHelpDefault": 2
+    }
+  },
+  "Party": {
+    "routed": {
+      "CatalogFieldValueSet": 22
+    },
+    "bypass": 0,
+    "upgrades": 0,
+    "untracked": {}
+  },
+  "Roleplay": {
+    "routed": {},
+    "bypass": 0,
+    "upgrades": 0,
+    "untracked": {}
+  },
+  "Station": {
+    "routed": {
+      "TechTreeAbilityAllow": 8
+    },
+    "bypass": 0,
+    "upgrades": 101,
+    "untracked": {}
+  },
+  "Unitazo": {
+    "routed": {
+      "CatalogReferenceSet": 208
+    },
+    "bypass": 0,
+    "upgrades": 2,
+    "untracked": {}
+  },
+  "World": {
+    "routed": {
+      "TechTreeUpgradeAllow": 2,
+      "TechTreeAbilityAllow": 2
+    },
+    "bypass": 0,
+    "upgrades": 1,
+    "untracked": {}
+  },
+  "Zealot": {
+    "routed": {
+      "CatalogFieldValueSet": 158,
+      "TechTreeAbilityAllow": 41,
+      "TechTreeSpecificRequirementEnable": 4
+    },
+    "bypass": 0,
+    "upgrades": 37,
+    "untracked": {
+      "TechTreeUnitHelp": 103
+    }
+  }
+}

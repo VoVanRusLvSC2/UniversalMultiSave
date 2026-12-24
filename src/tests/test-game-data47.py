@@ -138,3 +138,23 @@ assert upgrade_path_delta(base_paths, map_paths) == {
     "indexVariants": {"Behavior.Modification.WeaponArray[Turret].Link": 4}}
 assert upgrade_path_delta({}, map_paths) is None
 print("PASS DATA nested upgrade leaves, array shape changes and index variants")
+
+import json
+from audit_game_data import unreviewed_actions, UNTRACKED_TECH
+signatures=json.loads((Path(__file__).resolve().parents[1]/"ums_scenario/catalog/signatures.json").read_text("utf8"))
+assert not unreviewed_actions(signatures)
+assert unreviewed_actions({"CatalogNew":{"editor97563":["void"]}})==["CatalogNew"]
+assert unreviewed_actions({"TechTreeNew":{"guiFlags":["Action"]}})==["TechTreeNew"]
+sample="""
+native void TechTreeUnitHelpDefault(int player, bool flag);
+void Settings(){
+    TechTreeUnitHelpDefault(1,false);
+    TechTreeUnitHelp(1,"A",true);
+    if (TechTreeGetProduceCap(1,"A",0)>0) { TechTreeSetProduceCap(1,"A",0,2); }
+}
+"""
+stream=list(tokens(sample))
+unknown=catalog_writes(stream,pairs(stream))["untracked"]
+assert len(unknown)==3 and {r["call"] for r in unknown}==set(UNTRACKED_TECH)
+assert all(r["owner"]=="Settings" and r["reason"] for r in unknown)
+print("PASS catalog and tech action inventory flags untracked writes including help and production limits")

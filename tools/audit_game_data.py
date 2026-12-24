@@ -28,9 +28,26 @@ TECH_WRITERS = {
 }
 
 
+# Keep unsampled engine state visible even when the map writes it only once.
+UNTRACKED_TECH = {
+    "TechTreeSetProduceCap": "Production cap has no snapshot adapter",
+    "TechTreeUnitHelp": "No native readback for per-unit help overrides",
+    "TechTreeUnitHelpDefault": "No native readback for default unit help visibility",
+}
+
+
+def unreviewed_actions(signatures):
+    """Fail the inventory test when a new native action lacks a review decision."""
+    reviewed = WRITERS | TECH_WRITERS | set(UNTRACKED_TECH) | {"TechTreeUpgradeAddLevel"}
+    return sorted(name for name, info in signatures.items()
+                  if name.startswith(("TechTree", "Catalog")) and name not in reviewed
+                  and ("Action" in info.get("guiFlags", ())
+                       or any(info.get(k, [])[:1] == ["void"] for k in ("sdk", "editor97563"))))
+
+
 def catalog_writes(stream, pairs):
     """Count direct catalog and technology permission calls in emitted function bodies, excluding adapter internals."""
-    routed, bypass, upgrades = Counter(), [], []
+    routed, bypass, upgrades, untracked = Counter(), [], [], []
     owner, end = "", -1
     for i, t in enumerate(stream[:-1]):
         if i >= end:
@@ -60,6 +77,9 @@ def catalog_writes(stream, pairs):
                                  scope="neutral" if values[0]=="0" else
                                        "slot" if values[0].isdecimal() else "expression"))
             continue
+        if owner and name in UNTRACKED_TECH:
+            untracked.append(dict(owner=owner, line=t.line, call=t.text, reason=UNTRACKED_TECH[name]))
+            continue
         if name not in WRITERS and name not in TECH_WRITERS:
             continue
         if owner == "UMSX_TechSet" and name in TECH_WRITERS and t.text == name:
@@ -74,7 +94,7 @@ def catalog_writes(stream, pairs):
             routed[name] += 1
         else:
             bypass.append({"owner":owner, "line":t.line, "call":t.text})
-    return dict(routed=routed, bypass=bypass, upgrades=upgrades)
+    return dict(routed=routed, bypass=bypass, upgrades=upgrades, untracked=untracked)
 
 
 def documents(root):
