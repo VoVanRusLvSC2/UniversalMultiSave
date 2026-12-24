@@ -1289,3 +1289,9 @@ Recovery now recognizes private, non-writeout labels alongside buttons and image
 Roleplay retained all 1,644 fields. Compared with R313, 25 dialogs and 46 controls gained support. The packed audit reports 1,341 Supported, 303 Partial and 14 Estimated fades. Inspection across the packed Galaxy files found 179 routed label text writes and 16 routed style writes on the 25 labels, including generated builder copies. These are source occurrences, not execution counts.
 
 The offline suite produced 641 PASS lines. Tests executed generated reset and verification code and the production property codec with mocked bank and UI natives. Over 100 cycles they checked seat remapping, inherited versus empty styles, sibling order, future controls, stale parents, missing caption payloads and empty captions. Scratch editor compilation with the label helper matched 434 GUI bodies. Gameplay remains unverified.
+
+## R315 — staged artwork and placement
+
+Recovery accepts player-selected artwork updates after construction and proves bounded integer expressions for constructor dimensions. The generated snapshot samples live positions for staged controls and checks them after layout. Packed validation rejects bypassed observers and missing placement checks. Roleplay has 211 Partial fields (303 in R314), 17 staged placements and no raw calls in the UI journal audit.
+
+Focused offline tests cover single evaluation, player remapping, zero offsets, mismatches and invalid dimensions. Scratch editor compilation with the placement helper matched all 434 GUI bodies. This does not establish gameplay equivalence.

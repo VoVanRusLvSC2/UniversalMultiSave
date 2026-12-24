@@ -634,6 +634,9 @@ def generate(
     if positioned:
         signature=(signature,"stock-live-layout47",tuple(sorted(positioned)))
         report.extend("StockPosition\tControl\t"+path for path in sorted(positioned))
+    moving_children = {key for key, row in staged_images.items() if row[6]}
+    if moving_children:
+        signature=(signature,"staged-placement47",tuple(sorted(moving_children)))
     schema = hashlib.sha256(repr(signature).encode()).hexdigest()[:16]
     lines = [galaxy("LibraryLayout")] if grids else []
     if positioned:
@@ -713,6 +716,11 @@ def generate(
             from .compiler.dialogs import staged_controls
             staged = staged_controls(staged_images,scripts,persistent,fixed_triggers,children,private,flag_panels,report)
         if staged:
+            moving_children.intersection_update(staged)
+            if moving_children and not positioned:
+                lines.append(galaxy("StockPosition"))
+            positioned.update(moving_children)
+            report.extend("StagedPosition\tControl\t"+key for key in sorted(moving_children))
             verified_controls.update(staged)
             lines.append(galaxy("CheckStartupImage"))
         # A proven constructor says nothing about private template state.

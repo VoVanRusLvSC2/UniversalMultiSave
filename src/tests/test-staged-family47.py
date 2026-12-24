@@ -116,3 +116,12 @@ live=true;wrong=true;UMS_AutoPrepareFields();
 if(!issue.includes("type mismatch"))throw Error("missed substitution");
 """)
 print("PASS generated sibling restore x100, retire future button and recreate once, reject type drift")
+
+for value in ["(20+(70*4))","(380-80)"]:
+    calculated=source.replace("lv_width=300","lv_width="+value)
+    built,claims=build(calculated)
+    assert claims.count(claim)==2
+    assert value in built.replace(" ","")
+for value in ["ReadSize()","(20+Call())","lv_width+1","(300/0)"]:
+    assert claim not in build(source.replace("lv_width=300","lv_width="+value))[1]
+print("PASS staged family uses bounded immutable dimension expressions and rejects unknown reads")

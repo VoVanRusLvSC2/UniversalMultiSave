@@ -89,6 +89,36 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null) {
             sdk_utils.forEachChild(n,c=>{ nodes.push(c); });
         }
     }
+    // Preserve Galaxy evaluation and precedence. Follow only earlier,
+    // sole writes and bound expansion even in a doubling dependency DAG.
+    function constantInteger(node,budget,literalLocals) {
+        if (--budget.left<0) return null;
+        switch (tag(node)) {
+        case "Identifier": {
+            const rhs=literalLocals.get(text(node));
+            if (!rhs || rhs.end>node.pos) return null;
+            const replacement=constantInteger(rhs,budget,literalLocals);
+            return replacement===null ? null : "("+replacement+")";
+        }
+        case "NumericLiteral":
+            return !text(node).includes(".") && Number.isSafeInteger(Number(text(node))) ? text(node) : null;
+        case "ParenthesizedExpression": {
+            const inner=constantInteger(node.expression,budget,literalLocals);
+            return inner===null ? null : "("+inner+")";
+        }
+        case "PrefixUnaryExpression": {
+            if (text(node.operator)!=="-") return null;
+            const inner=constantInteger(node.operand,budget,literalLocals);
+            return inner===null ? null : "-"+inner;
+        }
+        case "BinaryExpression": {
+            if (!["+","-","*"].includes(binary(node))) return null;
+            const a=constantInteger(node.left,budget,literalLocals), b=constantInteger(node.right,budget,literalLocals);
+            return a===null || b===null ? null : a+" "+binary(node)+" "+b;
+        }
+        default:return null;
+        }
+    }
     function visit(fn) {
         const original=fn.body.statements, locals=new Set(fn.parameters.map(p=>text(p.name)));
         for (const n of original) if (tag(n)==="VariableDeclaration") locals.add(text(n.name));
@@ -172,36 +202,6 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null) {
         // A replay helper has no access to the caller's stack. Specialize
         // standalone int arguments only when one dominating literal write
         // accounts for every assignment, including nested branches and loops.
-        // Preserve Galaxy evaluation and precedence. Follow only earlier,
-        // sole writes and bound expansion even in a doubling dependency DAG.
-        function constantInteger(node,budget) {
-            if (--budget.left<0) return null;
-            switch (tag(node)) {
-            case "Identifier": {
-                const rhs=literalLocals.get(text(node));
-                if (!rhs || rhs.end>node.pos) return null;
-                const replacement=constantInteger(rhs,budget);
-                return replacement===null ? null : "("+replacement+")";
-            }
-            case "NumericLiteral":
-                return !text(node).includes(".") && Number.isSafeInteger(Number(text(node))) ? text(node) : null;
-            case "ParenthesizedExpression": {
-                const inner=constantInteger(node.expression,budget);
-                return inner===null ? null : "("+inner+")";
-            }
-            case "PrefixUnaryExpression": {
-                if (text(node.operator)!=="-") return null;
-                const inner=constantInteger(node.operand,budget);
-                return inner===null ? null : "-"+inner;
-            }
-            case "BinaryExpression": {
-                if (!["+","-","*"].includes(binary(node))) return null;
-                const a=constantInteger(node.left,budget), b=constantInteger(node.right,budget);
-                return a===null || b===null ? null : a+" "+binary(node)+" "+b;
-            }
-            default:return null;
-            }
-        }
         let literalLocals;
         function literalArgument(arg) {
             if (tag(arg)!=="Identifier" || !locals.has(text(arg))) return null;
@@ -238,7 +238,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null) {
                 for (const id of rejected) literalLocals.delete(id);
             }
             const value=literalLocals.get(text(arg));
-            return value && value.end<=arg.pos ? constantInteger(value,{left:128}) : null;
+            return value && value.end<=arg.pos ? constantInteger(value,{left:128},literalLocals) : null;
         }
         const stable=x=>{
             if (tag(x)==="Identifier") return !locals.has(text(x)) && !scalar.has(text(x)) && text(x).startsWith("c_");
@@ -652,7 +652,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null) {
            !references.get(callback)?.every(n=>tag(n.parent)==="FunctionDeclaration")) continue;
         // A staged family is indivisible. Reject branchy construction, mutable
         // dimensions, helpers with effects and unknown reads of LastCreated.
-        const dims=new Set(), ready=new Set(), steps=[];
+        const dims=new Set(), ready=new Map(), steps=[];
         const number=n=>tag(n)==="NumericLiteral" || (tag(n)==="Identifier" && ready.has(text(n)));
         const anchor=n=>tag(n)==="Identifier" && /^c_anchor\w+$/.test(text(n));
         const all=n=>call(n)==="PlayerGroupAll" && !n.arguments.length && !shadow.has("PlayerGroupAll");
@@ -676,8 +676,8 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null) {
                 guarded=true; return true;
             }
             if(!started && !guarded && binary(x)==="=" && dims.has(text(x.left)) &&
-                !ready.has(text(x.left)) && number(x.right)) {
-                ready.add(text(x.left)); return true;
+                !ready.has(text(x.left)) && constantInteger(x.right,{left:128},ready)!==null) {
+                ready.set(text(x.left),x.right); return true;
             }
             started=true;
             if(call(x)==="Wait") return !shadow.has("Wait") && x.arguments.length===2 &&
@@ -701,8 +701,14 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null) {
             if(name==="DialogControlSetSize" && kind==="image")
                 return args.length===4 && args.slice(2).every(v=>tag(v)==="NumericLiteral" ||
                     (v.pos>=fn.pos && v.end<=fn.end && number(v)));
+            // Later mutations are journaled after argument evaluation. Never
+            // replay a dynamic lookup or player expression in the constructor.
+            const later=x.pos<fn.pos || x.end>fn.end;
             if(name==="libNtve_gf_SetDialogItemImage" && kind==="image")
-                return args.length===3 && tag(args[1])==="StringLiteral";
+                return args.length===3 && (later || tag(args[1])==="StringLiteral");
+            if(name==="DialogControlSetPosition")
+                return args.length===5 && (later || (all(args[1]) && anchor(args[2]) &&
+                    number(args[3]) && number(args[4])));
             if(name==="DialogControlFadeTransparency")
                 return args.length===4 && args.slice(2).every(v=>tag(v)==="NumericLiteral");
             return flags.has(name) && args.length===3;
@@ -748,7 +754,8 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null) {
             const sites=refs.get(id).map(n=>n.parent).filter(n=>call(n));
             if(!sites.every(x=>setter(x,id,kind)) || (kind==="image" && !sites.length)) break;
             const moving=sites.some(n=>call(n)==="DialogControlFadeTransparency" && Number(text(n.arguments[2]))>0);
-            results.push([id,[callback,trigger,kind,sites.length,moving,members]]);
+            const placed=sites.some(n=>call(n)==="DialogControlSetPosition");
+            results.push([id,[callback,trigger,kind,sites.length,moving,members,placed]]);
         }
         if(results.length===members.length) for(const [id,row] of results) stagedImages[id]=row;
     }

@@ -31,7 +31,8 @@ for args in ["DialogControlSetFullDialog(gv_ui,PlayerGroupAll(),true)",
 vm=quickjs.Context()
 vm.eval("""
 let c_maxPlayers=6,c_playerTypeUser=1,c_playerStatusActive=1,bag={},bank={},layout={};
-const c_triggerControlTypePanel=6, DialogControlGetType=()=>6;
+let kind=6;
+const c_triggerControlTypePanel=6, DialogControlGetType=()=>kind,UMSX_StandardControl=()=>kind===3;
 const PlayerType=p=>1,PlayerStatus=p=>p==5?0:1,UMSX_LayoutKey=(id,p)=>id+"."+p;
 const DataTableValueExists=(_,k)=>k in bag,DataTableSetString=(_,k,v)=>bag[k]=v;
 const DataTableSetInt=DataTableSetString,DataTableSetBool=DataTableSetString,IntToString=String;
@@ -101,3 +102,26 @@ audit(code)
 try: audit(code.replace('IntToString(i0);','IntToString(0);'))
 except ValueError: pass
 else: raise AssertionError("packed panel key used a constant index")
+
+vm.eval("""
+kind=3;
+for(let i=0;i<100;i++){
+    bank={AChild:2};bag={"9.1":"old","9.1P":777};
+    for(let p=1;p<5;p++) layout[p]={full:false,parent:0,a:p,x:p==1?100000:i-50,y:0};
+    UMSX_StockPosition47(9);
+    for(let p=1;p<5;p++){
+        bank["Au"+p+"Type"]=4;
+        UMSX_Layout("Au"+p,9,p,true);
+        layout[p]={full:false,parent:0,a:7,x:99,y:88};
+    }
+    bag={};
+    for(let p=1;p<5;p++) UMSX_Layout("Au"+p,88,5-p,false);
+    UMSX_CheckStock47("A",88);
+    if(bag["UMS.VerifyError"] || layout[4].x!==100000 || layout[1].x!==i-50 || layout[4].y!==0)
+        throw Error("wrong staged placement");
+    layout[4].y=1;
+    UMSX_CheckStock47("A",88);
+    if(!bag["UMS.VerifyError"]?.endsWith("offset Y"))throw Error("missed offset");
+}
+""")
+print("PASS staged control placement x100, player-specific offscreen and zero offsets, fresh IDs and drift")

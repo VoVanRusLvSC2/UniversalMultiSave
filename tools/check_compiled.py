@@ -198,7 +198,7 @@ def verify_click_index(stream, ends):
 
 def verify_stock_panels(stream, ends, rows):
     """Match live sampling and deferred readback to the same checkpoint key."""
-    claimed=[line.split("\t")[2] for line in rows if line.startswith("StockPosition\tControl\t")]
+    claimed=[line.split("\t")[2] for line in rows if line.startswith(("StockPosition\tControl\t","StagedPosition\tControl\t"))]
     if not claimed:
         return 0
     keys={f'"{binding_key(field,"Control")}"':field for field in claimed}
@@ -408,12 +408,16 @@ def verify_startup_ui(stream, ends, rows):
             factories.add("UMSX_UI"+key)
     verify_dialogs(stream,ends,factories)
     if images:
+        placed={row.split("\t")[2] for row in rows if row.startswith("StagedPosition\tControl\t")}
         checks=Counter()
         holders={}
         raw={"DialogControlSetSize","libNtve_gf_SetDialogItemImage","DialogControlFadeTransparency",
              "DialogControlSetEnabled","DialogControlSetVisible"}
         raw.update({"libNtve_gf_SetDialogItemStyle","libNtve_gf_SetDialogItemText"})
         for i,t in enumerate(stream[:-6]):
+            if t.text in {"DialogControlSetPosition","UMSX_DialogControlSetPosition"} and stream[i+1].text=="(" and stream[i+2].text in images and stream[i+3].text==",":
+                if t.text=="DialogControlSetPosition" or stream[i+2].text not in placed:
+                    raise ValueError("Untracked staged placement "+stream[i+2].text)
             if t.text in raw and stream[i+1].text=="(" and stream[i+2].text in images and stream[i+3].text==",":
                 raise ValueError(f"Untracked startup image write {t.text} for {stream[i+2].text}")
             if t.text==observers.get(stream[i+4].text) and stream[i+5].text==")":
@@ -878,7 +882,9 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
     ends = pairs(stream)
     stock=verify_stock_panels(stream,ends,startup)
     if inventory is not None and stock:
-        inventory["stockPanels"]=stock
+        moved=sum(row.startswith("StagedPosition\tControl\t") for row in startup)
+        inventory["stockPanels"]=stock-moved
+        inventory["stagedPlacements"]=moved
     verify_private_workers(stream, ends, private)
     verify_startup_bindings(stream,ends,startup)
     verify_range_bindings(stream,ends,startup)

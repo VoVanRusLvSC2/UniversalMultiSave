@@ -48,7 +48,7 @@ for trace in [{},{1:("gt_open",(("gv_page",False),))},{1:("gt_open",(("gv_pic",T
               {1:("gt_other",bindings[1][1])}]:
     assert claim not in build(source,trace)[1]
 for extra in ["void Use(){Pass(gv_pic);}","void Use(){DialogControlDestroy(gv_pic);}",
-              "void Use(){DialogControlSetPosition(gv_pic,PlayerGroupAll(),c_anchorTop,0,0);}",
+              "void Use(){DialogControlSetPositionRelative(gv_pic,PlayerGroupAll(),c_anchorTop,other,c_anchorTop,0,0);}",
               "void Use(){DialogSetTitle(gv_page,StringToText(\"A\"));}",
               "void Use(){TriggerExecute(gt_open,true,false);}"]:
     assert claim not in build(source+extra)[1]
@@ -184,3 +184,29 @@ for(let i=0;i<100;i++){
 }
 """)
 print("PASS emitted fade and verification x100, zero target, absent seat, held restore and continued curve")
+
+from check_compiled import verify_stock_panels
+later="""
+string[16] gv_choice;
+void Move(int p){
+    DialogControlSetPosition(gv_pic,PlayerGroupSingle(p),c_anchorCenter,100000,0);
+    libNtve_gf_SetDialogItemImage(gv_pic,gv_choice[p],PlayerGroupSingle(p));
+}
+"""
+code,report=build(source+later)
+assert claim in report and "StagedPosition\tControl\tgv_pic" in report
+packed=route_observers(handoff+"\n"+code+"\n"+later)
+assert packed.count("gv_choice[p]")==1 and "gv_choice[p]" not in code
+assert "gv_choice[i0]=UMS_LoadString(k);" in code
+def check_position(script):
+    audit(script)
+    stream=list(tokens(script))
+    assert verify_stock_panels(stream,pairs(stream),report.splitlines())==1
+check_position(packed)
+for a,b in (("UMSX_CheckStock47(k,gv_pic);",""),("UMSX_StockPosition47(gv_pic);",""),
+            ("UMSX_DialogControlSetPosition(gv_pic","DialogControlSetPosition(gv_pic"),
+            ("UMSX_libNtve_gf_SetDialogItemImage(gv_pic","libNtve_gf_SetDialogItemImage(gv_pic")):
+    try: check_position(packed.replace(a,b))
+    except ValueError: continue
+    raise AssertionError(a)
+print("PASS staged player artwork expression evaluated once, missing capture, layout readback and raw setters rejected")

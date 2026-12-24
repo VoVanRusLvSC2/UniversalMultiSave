@@ -114,7 +114,7 @@ def staged_controls(candidates, scripts, persistent, fixed, children, private, p
         if edges:
             workers[trigger].append(tuple(edges))
     result = {}
-    for child, (callback, trigger, _, _, _, members) in candidates.items():
+    for child, (callback, trigger, _, _, _, members, _) in candidates.items():
         if members[0] != child or child not in children:
             continue
         parent = children[child][0]
