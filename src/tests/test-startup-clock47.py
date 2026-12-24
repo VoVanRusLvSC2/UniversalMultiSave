@@ -128,3 +128,22 @@ for(let i=0;i<100;i++){
 gv_clock[1].left=99;Restore();error.includes("remainder") && error.endsWith("_1")
 """)
 print("PASS emitted timer slot keys x100, independent remainders and wrong-slot readback")
+
+import sys
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"tools"))
+from check_compiled import verify_startup_bindings,tokens,pairs
+def audit(text):
+    stream=list(tokens(text))
+    verify_startup_bindings(stream,pairs(stream),report.splitlines())
+audit(code)
+for invalid in (code.replace("UMSX_Timer(k,gv_clock[i0],false)","UMSX_Timer(k,gv_clock[0],false)"),
+                code.replace("UMSX_TimerGetDuration(gv_clock[i0])","0.0",1),
+                code.replace('TriggerGetFunction(gt_run)!="gt_run_Func"','TriggerGetFunction(gt_run)!="other"',1)):
+    try:
+        audit(invalid+"// original checks in a comment cannot substitute for a call")
+    except ValueError as err:
+        assert "Missing startup" in str(err)
+    else:
+        raise AssertionError("incorrect timer or callback operand passed")
+print("PASS packed startup inventory rejects a changed subscript, missing readback and wrong callback")

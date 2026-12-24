@@ -230,10 +230,56 @@ def verify_private_workers(stream, ends, claims):
                 raise ValueError(f"Expected one {phase} for private worker {h}")
 
 
-def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, private=()):
+def verify_startup_bindings(stream, ends, rows):
+    """Match the callback and indexed timer operands in each generated phase."""
+    required = Counter()
+    for row in rows:
+        if not row.startswith("Supported\t"):
+            continue
+        _,kind,path,reason = row.split("\t",3)
+        if kind=="trigger" and reason.startswith("Single startup binding "):
+            cb=reason.split("binding ",1)[1].split(",",1)[0]
+            for phase in ("Save","Restore"):
+                required[phase,"TriggerGetFunction",(path,),('"'+cb+'"',)]+=1
+        if kind=="timer" and reason.startswith(("Startup timer array.", "Single startup timer.")):
+            operand=tuple(t.text for t in tokens(path))
+            for phase,flag in (("Save","true"),("PrepareFields","false")):
+                required[phase,"UMSX_Timer",("k",",",*operand,",",flag),()]+=1
+            for phase in ("Save","Restore"):
+                required[phase,"UMSX_TimerGetDuration",operand,()]+=1
+    if not required:
+        return
+    for i,token in enumerate(stream[:-3]):
+        if token.text not in ("UMS_AutoSave","UMS_AutoRestore","UMS_AutoPrepareFields"):
+            continue
+        if stream[i+1].text!="(":
+            continue
+        body=ends[i+1]+1
+        if body>=len(stream) or stream[body].text!="{":
+            continue
+        phase=token.text.removeprefix("UMS_Auto")
+        for j in range(body+1,ends[body]):
+            fn=stream[j].text
+            if fn not in ("TriggerGetFunction","UMSX_Timer","UMSX_TimerGetDuration") or stream[j+1].text!="(":
+                continue
+            end=ends[j+1]
+            args=tuple(t.text for t in stream[j+2:end])
+            result=()
+            if fn=="TriggerGetFunction":
+                if stream[end+1].text!="!=":
+                    continue
+                result=(stream[end+2].text,)
+            required[phase,fn,args,result]-=1
+    missing=+required
+    if missing:
+        raise ValueError(f"Missing startup binding verification {next(iter(missing))}")
+
+
+def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, private=(), startup=()):
     stream = list(tokens(script))
     ends = pairs(stream)
     verify_private_workers(stream, ends, private)
+    verify_startup_bindings(stream,ends,startup)
     if scalars:
         verify_scalar_widgets(stream, ends, scalars)
     click_count = verify_click_index(stream, ends)
@@ -288,7 +334,7 @@ def inspect(archive, tsv):
                                   if p.is_file() and p.suffix.lower()==".galaxy"), scalars)
         private = [line.split("\t")[1:] for line in rows if line.startswith("WorkerTrigger\t")]
         inventory = {"scalarFactories":len(scalars)}
-        workers = verify((root / "MapScript.galaxy").read_text(encoding="utf-8-sig"), callbacks, factories, inventory, scalars, private)
+        workers = verify((root / "MapScript.galaxy").read_text(encoding="utf-8-sig"), callbacks, factories, inventory, scalars, private, rows)
     if len(workers) < counts["ResumableWait"] + counts["CustomWait"]:
         raise ValueError("Missing compiled callbacks")
     return dict(**inventory, workers=len(workers), dialogCallbacks=len(callbacks), widgetFactories=len(factories), **{key:counts[key] for key in

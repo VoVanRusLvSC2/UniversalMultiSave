@@ -862,3 +862,20 @@ R201 verifies complete timer-array startup loops and rejects later assignments,
 missing slots, dynamic subscriptions and out-of-range listeners as proof of
 stable subscription identity. A simulated 100-rewind test detects the wrong
 remaining time in a single slot. The frozen suite exited with 515 PASS lines.
+
+The [R201 packed matrix](verification-047-r201-full.json) has 7,332 Supported
+and 1,864 Partial records. Relative to R198 the field sets are equal. The only
+status changes are 25 permanent triggers and nine timer arrays. The additional
+packed-code checker passed across the 12 R201 outputs, inspecting the save and
+restore callbacks of 3,577 permanent bindings, plus 22 scalar timers and nine
+timer arrays. A changed array subscript, missing duration read or mismatched
+callback each fail a negative test. These are checks on emitted operands.
+
+## R202 — live standard slider value
+
+The standard controls path reads an already materialized slider value
+including changes from a drag after the last scripted setter. The test restores two player values
+including zero on a new control ID for 100 cycles, checks a rejected write,
+and excludes XML, unobserved values and unrelated controls from the getter.
+The editor rebuilt the mod and all 434 GUI bodies matched. The R201 matrix
+predates this mod update.
