@@ -99,6 +99,22 @@ assert not any(array_origins(array_source.replace("slot+=1","slot+=2")))
 assert not any(array_origins(array_source.replace("slot=0","slot=1")))
 assert not any(array_origins(array_source.replace("gv_clock[slot]","gv_clock[0]")))
 print("PASS complete startup timer arrays, fixed subscriptions, coverage, ownership, order and bounds")
+echo=array_source.replace("false,c_timeGame);", "false,c_timeGame);gv_clock[i]=TimerLastStarted();")
+assert array_origins(echo)==(known,callbacks)
+literal=echo.replace("gv_clock[i]", "gv_clock[1]")
+assert array_origins(literal)==(known,callbacks)
+for bad in [
+    echo.replace("gv_clock[i]=TimerLastStarted()", "gv_clock[0]=TimerLastStarted()"),
+    echo.replace("gv_clock[i]=TimerLastStarted()", "Wait(1.0,0);gv_clock[i]=TimerLastStarted()"),
+    echo.replace("gv_clock[i]", "gv_clock[Pick()]"),
+    echo.replace("4.0", "Next(i)"),
+    echo.replace("void Start(int i)", "int i;void Start()"),
+    echo+"timer TimerLastStarted(){return TimerCreate();}",
+    echo.replace("TimerLastStarted()", "TimerLastStarted(0)"),
+    literal.replace("gv_clock[1]", "gv_clock[3]"),
+]:
+    assert not any(array_origins(bad)),bad
+print("PASS immediate TimerLastStarted self-assignment preserves timer identity only for proven identical slots")
 
 # Execute the generated index/key loops, including the readback pass.
 def clock_loop(name):

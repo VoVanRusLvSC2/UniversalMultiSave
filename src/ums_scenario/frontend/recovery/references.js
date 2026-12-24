@@ -546,6 +546,36 @@ function umsStartupTimerArrays(file,tag,spell,fields,order,functions,safe) {
     }
     const operator=n=>tag(n)==="BinaryExpression" ? spell(n.operatorToken) : "";
     const ident=(n,key)=>tag(n)==="Identifier" && spell(n)===key;
+    // The editor can store TimerLastStarted immediately back into the slot
+    // passed to TimerStart. Prove identity without removing either operation.
+    function sameStartedSlot(slot,assign,item) {
+        if (operator(assign)!=="=" || assign.left!==slot || tag(assign.right)!=="CallExpression" ||
+            !ident(assign.right.expression,"TimerLastStarted") || assign.right.arguments.length ||
+            functions.has("TimerLastStarted") || functions.has("TimerStart")) return false;
+        const stmt=assign.parent, block=stmt?.parent;
+        if (tag(stmt)!=="ExpressionStatement" || tag(block)!=="Block") return false;
+        const previous=block.statements[block.statements.indexOf(stmt)-1];
+        if (tag(previous)!=="ExpressionStatement") return false;
+        const start=previous.expression;
+        if (tag(start)!=="CallExpression" || !ident(start.expression,"TimerStart") || start.arguments.length!==4) return false;
+        const source=start.arguments[0], index=slot.argumentExpression;
+        if (tag(source)!=="ElementAccessExpression" || !ident(source.expression,spell(slot.expression)) ||
+            tag(source.argumentExpression)!==tag(index) || spell(source.argumentExpression)!==spell(index)) return false;
+        if (decimal(index)<item.size) return true;
+        if (tag(index)!=="Identifier") return false;
+        let fn=block;
+        while (fn && tag(fn)!=="FunctionDeclaration") fn=fn.parent;
+        if (!fn || !fn.parameters.some(p=>ident(p.name,spell(index)) && spell(p.type)==="int")) return false;
+        // A value parameter cannot be changed by callees if it is never
+        // referenced in the duration, repeat or clock expressions.
+        const pending=start.arguments.slice(1);
+        while (pending.length) {
+            const n=pending.pop();
+            if (ident(n,spell(index))) return false;
+            sdk_utils.forEachChild(n,c=>{pending.push(c);});
+        }
+        return true;
+    }
     const scan=[file];
     while (scan.length && arrays.size) {
         const node=scan.pop();
@@ -564,6 +594,7 @@ function umsStartupTimerArrays(file,tag,spell,fields,order,functions,safe) {
         }
         if (["==","!="].includes(operator(p))) continue;
         const stmt=p.parent, body=stmt?.parent, loop=body?.parent;
+        if (sameStartedSlot(slot,p,item)) continue;
         if (item.created!==null || operator(p)!=="=" || p.left!==slot ||
             tag(p.right)!=="CallExpression" || !ident(p.right.expression,"TimerCreate") || p.right.arguments.length ||
             tag(stmt)!=="ExpressionStatement" || tag(body)!=="Block" || body.statements.length!==1 ||
