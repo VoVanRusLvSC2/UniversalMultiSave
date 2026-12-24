@@ -108,3 +108,20 @@ for name in TECH_WRITERS:
     assert row["routed"]=={name:1}
     assert [x["owner"] for x in row["bypass"]]==["Change"]
 print("PASS technology permission audit distinguishes map writes, native wrappers and rollback")
+
+source = '''
+native void TechTreeUpgradeAddLevel(int p, string name, int delta);
+void libA55E0401_gf_GuiPlayers(bool lp_save){ TechTreeUpgradeAddLevel(libA55E0401_gv_ums_dest[lv_p],lv_id,lv_level); }
+void ums_players(bool save){ TechTreeUpgradeAddLevel(ums_dest[p],id,level); }
+void Shop(){
+    TechTreeUpgradeAddLevel(0,"A",1);
+    TechTreeUpgradeAddLevel(2,"B",-1);
+    TechTreeUpgradeAddLevel(Choose(i,j),table[Index(i,j)].name,Delta(a,b));
+}
+'''
+stream=list(tokens(source))
+audit=catalog_writes(stream,pairs(stream))
+assert [r['scope'] for r in audit['upgrades']]==['neutral','slot','expression']
+assert audit['upgrades'][-1]['arguments']==['Choose(i,j)','table[Index(i,j)].name','Delta(a,b)']
+assert not audit['bypass'] and not audit['routed']
+print('PASS upgrade level audit distinguishes recipients and retains nested argument boundaries')

@@ -1003,3 +1003,12 @@ before unit attachments. Skip geometry managed by fullscreen mode.
 Each simulated mismatch is detected independently in staging and recovery.
 The native editor saved, reopened and compiled the XML with 434 matching
 bodies. The offline suite produced 528 PASS lines. No gameplay claim.
+
+### R218 completed upgrade audit
+
+On the twelve R215 packed maps, 697 direct TechTreeUpgradeAddLevel sites
+remain after excluding the mod's own restore function. 656 address literal
+slots and 41 compute a player at runtime. Station uses eight literal slots
+including 15. These calls use the player snapshot, separately from the
+3,118 routed catalog and technology-permission writes. This inventory does
+not establish recipient status at runtime or prove in-game restoration.

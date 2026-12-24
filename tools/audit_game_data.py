@@ -29,7 +29,7 @@ TECH_WRITERS = {
 
 def catalog_writes(stream, pairs):
     """Count direct catalog and technology permission calls in emitted function bodies, excluding adapter internals."""
-    routed, bypass = Counter(), []
+    routed, bypass, upgrades = Counter(), [], []
     owner, end = "", -1
     for i, t in enumerate(stream[:-1]):
         if i >= end:
@@ -41,6 +41,24 @@ def catalog_writes(stream, pairs):
             owner, end = t.text, pairs[after]
             continue
         name = t.text.removeprefix("UMSX_")
+        # Completed upgrade levels are sampled by ums_players, not via a
+        # wrapper. Preserve all argument expressions for ownership review.
+        if t.text == "TechTreeUpgradeAddLevel" and owner and owner not in {"ums_players","libA55E0401_gf_GuiPlayers"}:
+            args = [[]]
+            j = i+2
+            while j < after-1:
+                if stream[j].text == ",":
+                    args.append([])
+                    j += 1
+                else:
+                    stop = pairs[j]+1 if stream[j].text in ("(", "[") else j+1
+                    args[-1].extend(x.text for x in stream[j:stop])
+                    j = stop
+            values = ["".join(a) for a in args]
+            upgrades.append(dict(owner=owner,line=t.line,arguments=values,
+                                 scope="neutral" if values[0]=="0" else
+                                       "slot" if values[0].isdecimal() else "expression"))
+            continue
         if name not in WRITERS and name not in TECH_WRITERS:
             continue
         if owner == "UMSX_TechSet" and name in TECH_WRITERS and t.text == name:
@@ -55,7 +73,7 @@ def catalog_writes(stream, pairs):
             routed[name] += 1
         else:
             bypass.append({"owner":owner, "line":t.line, "call":t.text})
-    return dict(routed=routed, bypass=bypass)
+    return dict(routed=routed, bypass=bypass, upgrades=upgrades)
 
 
 def documents(root):
