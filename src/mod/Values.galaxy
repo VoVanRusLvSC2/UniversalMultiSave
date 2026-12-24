@@ -655,11 +655,27 @@ void UMS_WindowState(string key,int window,bool save) {
 // Restore only properties of a ping that the map still owns.
 void UMS_PingState(string key,int ping,bool save) {
     unit target;
+    string token;
+    point pos;
+    point actual;
+    color tint;
+    color observed;
+    playergroup group;
+    int recipients;
+    int channel=0;
     if (ping<=0) { return; }
     if (save) {
-        UMS_SavePoint(key,PingGetPosition(ping));
+        if (!ums_saving) { return; }
+        token=ums_unitToken(PingGetUnit(ping));
+        pos=PingGetPosition(ping);
+        if (token=="-1" || pos==null) {
+            ums_writeFailed=true;
+            DataTableSetString(true,"UMS.Block","Missing marker target or position "+key);
+            return;
+        }
+        UMS_SavePoint(key,pos);
         UMS_SaveColor(key,PingGetColor(ping));
-        UMS_SaveUnit(key,PingGetUnit(ping));
+        ums_put("R"+key,token);
         UMS_SaveBool(key,PingIsVisible(ping));
         UMS_SaveInt(key,ums_mask(PingGetPlayerGroup(ping)));
         UMS_SaveText(key,PingGetTooltip(ping));
@@ -669,15 +685,40 @@ void UMS_PingState(string key,int ping,bool save) {
     }
     else if (UMSX_BankKeyExists(ums_src,ums_sec,"I"+key)) {
         target=UMS_LoadUnit(key);
-        PingSetPosition(ping,UMS_LoadPoint(key));
+        pos=UMS_LoadPoint(key);
+        tint=UMS_LoadColor(key);
+        PingSetPosition(ping,pos);
         if (target!=null) { PingSetUnit(ping,target); }
-        PingSetColor(ping,UMS_LoadColor(key));
-        PingSetPlayerGroup(ping,ums_fromMask(UMS_LoadInt(key)));
+        PingSetColor(ping,tint);
+        group=ums_fromMask(UMS_LoadInt(key));
+        recipients=ums_mask(group);
+        PingSetPlayerGroup(ping,group);
         PingSetTooltip(ping,UMS_LoadText(key));
         PingSetDepth(ping,UMS_LoadReal(key+"D"));
         PingSetScale(ping,UMS_LoadReal(key+"S"));
         PingSetRotation(ping,UMS_LoadReal(key+"R"));
         PingSetVisible(ping,UMS_LoadBool(key));
+        if (ums_mask(PingGetPlayerGroup(ping))!=recipients) {
+            DataTableSetString(true,"UMS.VerifyError","Marker recipients mismatch "+key);
+            return;
+        }
+        if (target==null) {
+            actual=PingGetPosition(ping);
+            if (actual==null || pos==null || ums_pos(actual)!=ums_pos(pos)) {
+                DataTableSetString(true,"UMS.FieldReport","Marker position mismatch "+key);
+            }
+        }
+        observed=PingGetColor(ping);
+        while (channel<4) {
+            if (ColorGetComponent(observed,channel)!=ColorGetComponent(tint,channel)) {
+                DataTableSetString(true,"UMS.FieldReport","Marker color mismatch "+key);
+                channel=4;
+            }
+            channel+=1;
+        }
+        if (PingGetDepth(ping)!=UMS_LoadReal(key+"D") || PingGetScale(ping)!=UMS_LoadReal(key+"S") || PingGetRotation(ping)!=UMS_LoadReal(key+"R")) {
+            DataTableSetString(true,"UMS.FieldReport","Marker depth, scale or rotation mismatch "+key);
+        }
     }
 }
 

@@ -7533,19 +7533,40 @@ void libA55E0401_gf_GuiWindowState (string lp_key, int lp_window, bool lp_save) 
 void libA55E0401_gf_GuiPingState (string lp_key, int lp_ping, bool lp_save) {
     // Variable Declarations
     unit lv_target;
+    string lv_token;
+    point lv_pos;
+    point lv_actual;
+    color lv_tint;
+    color lv_observed;
+    playergroup lv_group;
+    int lv_recipients;
+    int lv_channel;
 
     // Automatic Variable Declarations
     // Variable Initialization
 
     // Implementation
+    lv_channel = 0;
     if ((lp_ping <= 0)) {
         return ;
     }
 
     if ((lp_save == true)) {
-        libA55E0401_gf_GuiSavePoint(lp_key, PingGetPosition(lp_ping));
+        if (((libA55E0401_gv_ums_saving == false) == true)) {
+            return ;
+        }
+
+        lv_token = libA55E0401_gf_GuiUnitToken(PingGetUnit(lp_ping));
+        lv_pos = PingGetPosition(lp_ping);
+        if ((((lv_token == "-1") || (lv_pos == null)) == true)) {
+            libA55E0401_gv_ums_writeFailed = true;
+            DataTableSetString(true, "UMS.Block", ("Missing marker target or position " + lp_key));
+            return ;
+        }
+
+        libA55E0401_gf_GuiSavePoint(lp_key, lv_pos);
         libA55E0401_gf_GuiSaveColor(lp_key, PingGetColor(lp_ping));
-        libA55E0401_gf_GuiSaveUnit(lp_key, PingGetUnit(lp_ping));
+        libA55E0401_gf_GuiPut(("R" + lp_key), lv_token);
         libA55E0401_gf_GuiSaveBool(lp_key, PingIsVisible(lp_ping));
         libA55E0401_gf_GuiSaveInt(lp_key, libA55E0401_gf_GuiMask(PingGetPlayerGroup(lp_ping)));
         libA55E0401_gf_GuiSaveText(lp_key, PingGetTooltip(lp_ping));
@@ -7556,18 +7577,48 @@ void libA55E0401_gf_GuiPingState (string lp_key, int lp_ping, bool lp_save) {
     else {
         if ((UMSX_BankKeyExists(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec, ("I" + lp_key)) == true)) {
             lv_target = libA55E0401_gf_GuiLoadUnit(lp_key);
-            PingSetPosition(lp_ping, libA55E0401_gf_GuiLoadPoint(lp_key));
+            lv_pos = libA55E0401_gf_GuiLoadPoint(lp_key);
+            lv_tint = libA55E0401_gf_GuiLoadColor(lp_key);
+            PingSetPosition(lp_ping, lv_pos);
             if ((lv_target != null)) {
                 PingSetUnit(lp_ping, lv_target);
             }
 
-            PingSetColor(lp_ping, libA55E0401_gf_GuiLoadColor(lp_key));
-            PingSetPlayerGroup(lp_ping, libA55E0401_gf_GuiFromMask(libA55E0401_gf_GuiLoadInt(lp_key)));
+            PingSetColor(lp_ping, lv_tint);
+            lv_group = libA55E0401_gf_GuiFromMask(libA55E0401_gf_GuiLoadInt(lp_key));
+            lv_recipients = libA55E0401_gf_GuiMask(lv_group);
+            PingSetPlayerGroup(lp_ping, lv_group);
             PingSetTooltip(lp_ping, libA55E0401_gf_GuiLoadText(lp_key));
             PingSetDepth(lp_ping, libA55E0401_gf_GuiLoadReal((lp_key + "D")));
             PingSetScale(lp_ping, libA55E0401_gf_GuiLoadReal((lp_key + "S")));
             PingSetRotation(lp_ping, libA55E0401_gf_GuiLoadReal((lp_key + "R")));
             PingSetVisible(lp_ping, libA55E0401_gf_GuiLoadBool(lp_key));
+            if ((libA55E0401_gf_GuiMask(PingGetPlayerGroup(lp_ping)) != lv_recipients)) {
+                DataTableSetString(true, "UMS.VerifyError", ("Marker recipients mismatch " + lp_key));
+                return ;
+            }
+
+            if ((lv_target == null)) {
+                lv_actual = PingGetPosition(lp_ping);
+                if (((((lv_actual == null) || (lv_pos == null)) || (libA55E0401_gf_GuiPos(lv_actual) != libA55E0401_gf_GuiPos(lv_pos))) == true)) {
+                    DataTableSetString(true, "UMS.FieldReport", ("Marker position mismatch " + lp_key));
+                }
+
+            }
+
+            lv_observed = PingGetColor(lp_ping);
+            while ((lv_channel < 4)) {
+                if ((ColorGetComponent(lv_observed, lv_channel) != ColorGetComponent(lv_tint, lv_channel))) {
+                    DataTableSetString(true, "UMS.FieldReport", ("Marker color mismatch " + lp_key));
+                    lv_channel = 4;
+                }
+
+                lv_channel = (lv_channel + 1);
+            }
+            if (((((PingGetDepth(lp_ping) != libA55E0401_gf_GuiLoadReal((lp_key + "D"))) || (PingGetScale(lp_ping) != libA55E0401_gf_GuiLoadReal((lp_key + "S")))) || (PingGetRotation(lp_ping) != libA55E0401_gf_GuiLoadReal((lp_key + "R")))) == true)) {
+                DataTableSetString(true, "UMS.FieldReport", ("Marker depth, scale or rotation mismatch " + lp_key));
+            }
+
         }
 
     }

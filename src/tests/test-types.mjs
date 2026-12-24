@@ -96,7 +96,7 @@ api.UMSX_TimerWindowCreate(null,'Original',true,false);
 api.UMSX_TimerWindowShowBorder(3,false);
 const source=fs.readFileSync('mod/Values.galaxy','utf8');
 for(const [,name,args,body] of source.matchAll(/^void (UMS_\w+State)\(([^)]*)\) (\{[^]*?^\})/gm)){
- vm.runInNewContext('function '+name+'('+args.replace(/\w+ (\w+)/g,'$1')+') '+body.replace(/^    (?:int|string|unit|point) /gm,'    let '),api);
+ vm.runInNewContext('function '+name+'('+args.replace(/\w+ (\w+)/g,'$1')+') '+body.replace(/^    (?:int|string|unit|point|color|playergroup) /gm,'    let '),api);
 }
 region.point=values.Point;
 Object.assign(ping,{Position:values.Point,Color:values.Color,Unit:units[2],PlayerGroup:2,Tooltip:'ping',Depth:1,Scale:2,Rotation:9,Visible:true});
@@ -125,6 +125,37 @@ assert.equal(ping.Visible,true);
 assert.equal(marker.player,2);assert.equal(marker.unit,units[2]);assert.equal(marker.Match[2],true);
 console.log('PASS existing timer window, ping, region and marker');
 
+// A remapped group is compared with the destination mask, including zero.
+const savedPing={...ping,Unit:null,Tooltip:""};
+api.ums_fromMask=m=>m===2?4:m;
+Object.assign(ping,savedPing);
+api.UMS_PingState('free',4,true);
+for(let i=0;i<100;i++){
+ Object.assign(ping,{Position:[90,80],Color:[1,0,0,0],PlayerGroup:0,Tooltip:'future',Depth:0,Scale:0,Rotation:0,Visible:false});
+ api.UMS_PingState('free',4,false);
+ assert.deepEqual(ping,{...savedPing,PlayerGroup:4});
+ assert(!bindings.has('UMS.VerifyError')&&!bindings.has('UMS.FieldReport'));
+}
+for(const [prop,bad] of Object.entries({PlayerGroup:2,Position:[2,4],Color:[0,1,.5,0],Depth:0,Scale:0,Rotation:0})){
+ const fn='PingSet'+prop,original=api[fn];
+ api[fn]=()=>{ping[prop]=bad};
+ api.UMS_PingState('free',4,false);
+ const report=prop==='PlayerGroup'?'UMS.VerifyError':'UMS.FieldReport';
+ assert.match(bindings.get(report),/mismatch free/);
+ bindings.delete(report);
+ api[fn]=original;
+}
+for(const invalid of [{Unit:{id:99}},{Position:null}]){
+ Object.assign(ping,savedPing,invalid);
+ api.ums_writeFailed=false;
+ api.UMS_PingState('invalid',4,true);
+ assert(api.ums_writeFailed&&!store.has('Rinvalid'));
+ assert.match(bindings.get('UMS.Block'),/invalid/);
+ bindings.delete('UMS.Block');
+}
+api.ums_writeFailed=false;
+api.ums_fromMask=v=>v;
+console.log('PASS marker rollback x100, remapped recipients, ignored writes and invalid captures');
 const attached={host:units[2],center:[81.5,114],point:[61.5,94,0,0]};
 units[2].pos=[80.5,112];
 api.UMS_RegionState('follow',attached,true);
