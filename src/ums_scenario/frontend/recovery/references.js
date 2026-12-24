@@ -585,6 +585,75 @@ function umsStartupTimerArrays(file,tag,spell,fields,order,functions,safe) {
     return arrays;
 }
 
+// Only scalar record leaves whose full prefix chain never escapes. Reading
+// another sibling is fine, copying the containing record is not.
+function umsRecordTimers(file,tag,spell,fields,order,functions,safe,borrow,origins) {
+    const wanted=[...fields].filter(k=>k.includes(".") && !k.includes("["));
+    if (!wanted.length) return;
+    const types=new Map(), globals=new Map();
+    for (const n of file.statements) {
+        const table=tag(n)==="StructDeclaration" ? types : tag(n)==="VariableDeclaration" ? globals : null;
+        if (!table) continue;
+        const id=spell(n.name);
+        table.set(id,table.has(id)?null:n);
+    }
+    const byRoot=new Map();
+    for (const key of wanted) {
+        const [root,...names]=key.split(".");
+        const decl=globals.get(root);
+        if (!decl || decl.initializer) continue;
+        let type=spell(decl.type);
+        for (const name of names) {
+            const members=types.get(type)?.members.filter(m=>spell(m.name)===name);
+            if (members?.length!==1 || members[0].initializer) { type=null; break; }
+            type=spell(members[0].type);
+        }
+        if (type!=="timer") continue;
+        if (!byRoot.has(root)) byRoot.set(root,[]);
+        byRoot.get(root).push({key,names,decl,created:null,invalid:false});
+    }
+    const scan=[file];
+    while (scan.length && byRoot.size) {
+        const node=scan.pop();
+        sdk_utils.forEachChild(node,c=>{scan.push(c);});
+        if (tag(node)!=="Identifier") continue;
+        next: for (const item of byRoot.get(spell(node))||[]) {
+            if (node===item.decl.name || item.invalid) continue;
+            let leaf=node;
+            for (const name of item.names) {
+                const access=leaf.parent;
+                if (tag(access)!=="PropertyAccessExpression" || access.expression!==leaf) {
+                    item.invalid=true; continue next;
+                }
+                if (spell(access.name)!==name) continue next;
+                leaf=access;
+            }
+            const p=leaf.parent;
+            if (tag(p)==="CallExpression" && tag(p.expression)==="Identifier") {
+                const f=spell(p.expression);
+                if (f==="TriggerAddEventTimer" && p.arguments[1]===leaf) continue;
+                if (safe.has(f) && !functions.has(f) && p.arguments[0]===leaf) continue;
+                if (borrow(p,leaf)) continue;
+            }
+            if (tag(p)==="BinaryExpression") {
+                const op=spell(p.operatorToken);
+                if (op==="==" || op==="!=") continue;
+                if (op==="=" && p.left===leaf && tag(p.right)==="CallExpression" &&
+                    tag(p.right.expression)==="Identifier" && spell(p.right.expression)==="TimerCreate" &&
+                    !p.right.arguments.length && tag(p.parent)==="ExpressionStatement" &&
+                    order.has(p.parent) && item.created===null) {
+                    item.created=order.get(p.parent);
+                    continue;
+                }
+            }
+            item.invalid=true;
+        }
+    }
+    for (const list of byRoot.values()) for (const item of list) {
+        if (!item.invalid && item.created!==null) origins.set(item.key,item.created);
+    }
+}
+
 function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=false,placedJSON="[]",includeTimers=false) {
     // A reference is permanent only if every use preserves its lifetime.
     // Unknown consumers, aliases and writes through shadowed locals fail closed.
@@ -690,6 +759,7 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
         timerArrays=umsStartupTimerArrays(file,tag,spell,timerFields,order,functions,safeTimer);
         for (const [key,item] of timerArrays) timerOrigins.set(key+"[i0]",item.created);
         const borrowsTimer=umsBorrowedArguments(file,tag,spell,safeTimer,functions,"timer");
+        umsRecordTimers(file,tag,spell,timerFields,order,functions,safeTimer,borrowsTimer,timerOrigins);
         while (scan.length && candidates.size) {
             const n=scan.pop();
             sdk_utils.forEachChild(n,c=>{scan.push(c);});
@@ -726,7 +796,7 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
                     tag(arg.argumentExpression)==="NumericLiteral" && /^(0|[1-9][0-9]*)$/.test(slot) &&
                     Number(slot)<item.size;
             }
-            return kind==="Identifier" && timerOrigins.has(raw) && order.has(stmt) &&
+            return (kind==="Identifier" || kind==="PropertyAccessExpression") && timerOrigins.has(raw) && order.has(stmt) &&
                 order.get(stmt)>timerOrigins.get(raw);
         }
         if (raw==="null") return !["int","bool","fixed"].includes(type);

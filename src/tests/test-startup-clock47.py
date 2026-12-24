@@ -147,3 +147,29 @@ for invalid in (code.replace("UMSX_Timer(k,gv_clock[i0],false)","UMSX_Timer(k,gv
     else:
         raise AssertionError("incorrect timer or callback operand passed")
 print("PASS packed startup inventory rejects a changed subscript, missing readback and wrong callback")
+
+record=source.replace("timer gv_clock;","struct Inner { timer time; }; struct Outer { Inner step; int score; }; Outer state;").replace("gv_clock","state.step.time")
+def record_timers(text):
+    result=set()
+    permanent_triggers(text,timer_fields=["state.step.time"],startup_timers=result)
+    return result
+assert record_timers(record+"void Score(){state.score=7;}")=={"state.step.time"}
+for extra in ("Unknown(state);","Unknown(state.step);","Unknown(state.step.time);",
+              "state.step.time=TimerCreate();","state=other;","state.step=other;"):
+    assert not record_timers(record+"void Reset(){"+extra+"}"),extra
+assert not record_timers(record+"void Reset(Outer state){}")
+assert not record_timers(record.replace("timer time","int time"))
+assert not record_timers(record.replace("state.step.time=TimerCreate();","if (x) { state.step.time=TimerCreate(); }"))
+print("PASS nested startup timer lifetime, sibling write, prefix aliases, shadowing and conditional creation")
+
+nested=record.replace("state","gv_state")
+compiled,summary=generate(nested,[],[],expanded=True)
+assert "Supported\ttimer\tgv_state.step.time" in summary
+assert "Supported\ttrigger\tgt_run" in summary
+assert compiled.count("UMSX_TimerGetDuration(gv_state.step.time)")>=2
+verify_worker(compiled)
+other=ScriptState()
+other.include_names.add("gv_state")
+blocked=generate(nested,[],[],expanded=True,scripts=other)[1]
+assert "Partial\ttimer\tgv_state.step.time" in blocked
+assert "Partial\ttrigger\tgt_run" in blocked
