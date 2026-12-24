@@ -1,0 +1,13 @@
+        if (owner==@owner) {
+            cursor=UMS_LoadInt(key+"@cursor");
+            mask=UMS_LoadInt(key+"@group");
+            width=@width;
+            panel="@panelKey_";
+            if (!UMS_LoadBool(key+"@group")) {
+                DataTableSetString(true,"UMS.Block","Missing player group "+key);
+                return false;
+            }
+            stage=3;
+            if (step<=@panelStep) { stage=1; }
+            else if (step<=@imageStep) { stage=2; }
+        }

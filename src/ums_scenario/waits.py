@@ -719,6 +719,8 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), markers=(
         if profile_label:
             edges += ((profile_label, "profile"),)
         staged_bindings[owner]=(name,edges)
+        if destinations and hasattr(staged_bindings, "record"):
+            staged_bindings.record(owner, destinations, fields)
     return worker, count, counts
 
 

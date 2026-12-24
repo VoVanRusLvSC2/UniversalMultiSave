@@ -13,7 +13,7 @@ def verify_player_images(stream, ends, rows):
     entries=[row.split("\t")[1:] for row in rows if row.startswith("PlayerImage\t")]
     if not entries:
         return 0
-    wanted={"UMS_AutoSave","UMS_AutoPrepareFields","UMS_AutoCheckFields"}
+    wanted={"UMSF48_PlayerFrames","UMS_AutoSave","UMS_AutoPrepareFields","UMS_AutoCheckFields"}
     wanted.update(entry[2] for entry in entries)
     definitions={}
     for i,word in enumerate(stream[:-2]):
@@ -35,6 +35,9 @@ def verify_player_images(stream, ends, rows):
     save=routine("UMS_AutoSave")
     prepare=routine("UMS_AutoPrepareFields")
     check=routine("UMS_AutoCheckFields")
+    frames=routine("UMSF48_PlayerFrames")
+    if check.count("if(!UMSF48_PlayerFrames()){returnfalse;}")!=1:
+        raise ValueError("Missing player image frame check")
     seen=set()
     for panel,image,worker,index,width in entries:
         if panel in seen or image in seen or panel==image:
@@ -53,6 +56,25 @@ def verify_player_images(stream, ends, rows):
         args=body.split(constructor,1)[1].split(");",1)[0].split(",")
         pairs={panel:(image,args)}
         key=binding_key(panel,"Dialog")
+        # Cross-check actual load slots and handoff PCs, independent of the AST report.
+        first=definitions[worker]
+        words=[t.text for t in stream[first+1:ends[first]]]
+        slots=[words[i] for i in range(2,len(words)-3) if words[i-1]=="=" and
+               words[i+1:i+4]==["[","uwSlot","]"] and
+               (words[i-2]==index or words[i].startswith("uwDataplayergroup"))]
+        steps=[words[i] for i in range(2,len(words)-4) if words[i-2:i]==["uwPc","=="] and
+               words[i+1:i+6]==[")","{","uwHandoffNew","=","uwHandoff"]]
+        if len(steps)!=2 or len(slots)!=2:
+            raise ValueError("Ambiguous player image frame "+worker)
+        group=next((x for x in slots if x.startswith("uwDataplayergroup")),None)
+        cursor=next((x for x in slots if x.startswith("uwDataint")),None)
+        if not group or not cursor:
+            raise ValueError("Untyped player image frame "+worker)
+        case=(galaxy("PlayerFrameCase").replace("@owner",worker.removeprefix("UMSW_Run"))
+              .replace("@panelStep",steps[0]).replace("@imageStep",steps[1]).replace("@panelKey",key)
+              .replace("@width",width).replace("@cursor",cursor[6:]).replace("@group",group[6:]))
+        if frames.count(compact(case))!=1:
+            raise ValueError("Wrong player image cursor validation "+worker)
         verify=galaxy("PlayerImageCheck").replace("@width",width).replace("@window",key)
         if check.count(compact(verify))!=1:
             raise ValueError("Missing player image preflight "+panel)

@@ -1934,7 +1934,7 @@ function umsPlayerImages(file,functions,tag,text,call,binary,expr,owners,activat
             if(call(n)==="PlayerGroupAll" && !unsafe.has(call(n)) && !n.arguments.length) continue;
             valid=false;
         }
-        if(valid) out.push([trigger,callback,seat,parent,child,make.arguments.map(text)]);
+        if(valid) out.push([trigger,callback,seat,parent,child,make.arguments.map(text),g]);
     }
     return out;
 }

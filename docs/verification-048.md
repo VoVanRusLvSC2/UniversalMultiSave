@@ -45,3 +45,11 @@ Recovery and the worker inventory now identify 19 single-owner player loops in R
 The packed audit found all 19 routes in the newly built map, checking both worker destinations, window arguments, property writes, stage validation and restoration. The offline suite produced 738 PASS lines, including 100 simulated cycles across 13 cells with fresh sessions, partial construction, repeated loads and a foreign owner. Five negative changes to a generated fixture were rejected. The editor compiled the generated Galaxy fragments in a temporary mod and 434 GUI bodies matched.
 
 All 38 fields stay Partial. The current path retains original array indices. Cross-seat remapping of the loop cursor and group, real event delivery and rendered artwork still need verification. Roleplaying remains at 132 Partial, 0 Blocked and 0 Unsupported.
+
+## R370–371 — player loop checkpoints
+
+The offline probe runs the packed worker, its pending constructors, UMSW_Fields, audience arrays and window transfer code under QuickJS with simulated engine and bank access. The uninterrupted run supplies the expected result. The probe resumes each yield using existing and fresh handles under identity and rotated three-seat recipient mappings. It assumes the same active seat set. It does not test input delivery, disconnected users, rendering or network synchronization.
+
+The compiler now checks the actual cursor and player group slot names, both handoff PCs and saved presence of earlier and later windows before restoration. Mutation tests detected a missing cursor, incorrect audience and redirected pending child. The packed audit also rejects wrong branch PCs, foreign slots and removed preflight.
+
+The R371 Roleplaying build took 364 seconds and passed packed verification. Running tools/check_player_loops.py with the archive and report produced 19 families, 354 checkpoints and 1,416 successful resumptions. The offline suite produced 740 PASS lines. A temporary editor fixture with generated validation compiled and 434 GUI bodies matched. Classification remains unchanged pending real game checks.

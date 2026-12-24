@@ -6,14 +6,15 @@ from ..presentation import binding_key
 from ..templates import galaxy
 
 
-def certify(plans, scripts, rows, persistent, callbacks, blocked, checks, report):
+def certify(plans, scripts, rows, persistent, callbacks, blocked, checks, report, lines):
     fields = {name:(kind,dims) for name,kind,dims in rows}
     counts = Counter(item[0] for item in persistent.values())
     result = {}
     if scripts.include_names.intersection({"DialogDestroy","DialogDestroyAll","DialogControlDestroy",
                                            "DialogControlDestroyAll","DialogLastCreated","DialogControlLastCreated"}):
         return result
-    for trigger,callback,seat,parent,child,args in plans:
+    cases=[]
+    for trigger,callback,seat,parent,child,args,group in plans:
         if (callbacks.get(trigger)!=callback or counts[callback]!=1 or trigger not in persistent or
                 persistent[trigger][1]!=["TriggerAddEventMapInit"] or
                 scripts.include_names.intersection({trigger,callback,parent,child})):
@@ -34,10 +35,25 @@ def certify(plans, scripts, rows, persistent, callbacks, blocked, checks, report
         workers=[(n,edges) for n,(name,edges) in scripts.staged_bindings.items() if name==trigger]
         if len(workers)!=1 or workers[0][1]!=expected:
             continue
+        owner=workers[0][0]
+        steps,slots=getattr(scripts.staged_bindings,"frames",{}).get(owner,((),{}))
+        cursor=slots.get(seat,"").removeprefix("uwData")
+        audience=slots.get(group,"").removeprefix("uwData")
+        if (len(steps)!=2 or not 0<steps[0]<steps[1] or
+                not re.fullmatch(r"int[1-9][0-9]*",cursor) or
+                not re.fullmatch(r"playergroup[1-9][0-9]*",audience)):
+            continue
         window_key=binding_key(panel,"Dialog")
+        cases.append(galaxy("PlayerFrameCase").replace("@owner",str(owner)).replace("@width",size)
+                     .replace("@panelStep",str(steps[0])).replace("@imageStep",str(steps[1]))
+                     .replace("@cursor",cursor).replace("@group",audience).replace("@panelKey",window_key))
         result[panel]=(image,tuple(args))
         checks.append(galaxy("PlayerImageCheck").replace("@width",size).replace("@window",window_key))
         report.append(f"PlayerImage\t{panel}\t{image}\tUMSW_Run{workers[0][0]}\t{seat}\t{size}")
+    if cases:
+        from .frames import CAPACITY
+        lines.append(galaxy("PlayerFrameCheck").replace("@capacity",str(CAPACITY)).replace("@cases","\n".join(cases)))
+        checks.append("        if (!UMSF48_PlayerFrames()) { return false; }")
     return result
 
 

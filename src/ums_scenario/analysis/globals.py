@@ -93,12 +93,27 @@ def extent(expr, constants):
     return size if 0 < size <= 2147483647 else None
 
 
+class StagedBindings(dict):
+    """Keep the original destination list and the compiler's slot layout together."""
+
+    def __init__(self):
+        super().__init__()
+        self.frames = {}
+
+    def record(self, owner, destinations, fields):
+        self.frames[owner] = (tuple(destinations), dict(fields))
+
+    def clear(self):
+        super().clear()
+        self.frames.clear()
+
+
 @dataclass
 class ScriptState:
     rows: list = field(default_factory=list)
     circle_events: dict = field(default_factory=dict, init=False)
     local_panels: list = field(default_factory=list, init=False)
-    staged_bindings: dict = field(default_factory=dict, init=False)
+    staged_bindings: StagedBindings = field(default_factory=StagedBindings, init=False)
     external_sizes: dict = field(default_factory=dict)
     unused_banks: set = field(default_factory=set)
     timed_effects: set = field(default_factory=set)

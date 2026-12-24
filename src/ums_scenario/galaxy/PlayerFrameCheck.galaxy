@@ -1,0 +1,44 @@
+bool UMSF48_PlayerFrames() {
+    int count=UMS_LoadInt("UW18Count");
+    int i=1;
+    int owner;
+    int step;
+    int cursor;
+    int mask;
+    int width;
+    int stage;
+    int p;
+    int expected;
+    string panel;
+    string key;
+    if (count<0 || count>@capacity) {
+        DataTableSetString(true,"UMS.Block","Invalid player frame count");
+        return false;
+    }
+    while (i<=count) {
+        key="UW18_"+IntToString(i)+"_";
+        owner=UMS_LoadInt(key+"owner");
+        step=UMS_LoadInt(key+"step");
+        width=0;
+@cases
+        if (width>0) {
+            if (cursor<0 || cursor>=width || (mask & (1<<cursor))==0) {
+                DataTableSetString(true,"UMS.Block","Invalid player cursor "+key);
+                return false;
+            }
+            p=0;
+            while (p<width) {
+                expected=1;
+                if (p==cursor) { expected=stage; }
+                else if (p<cursor && (mask & (1<<p))!=0) { expected=3; }
+                if (UMS_LoadInt(panel+IntToString(p)+"Stage48")!=expected) {
+                    DataTableSetString(true,"UMS.Block","Player panel mismatch "+key+" slot "+IntToString(p));
+                    return false;
+                }
+                p+=1;
+            }
+        }
+        i+=1;
+    }
+    return true;
+}

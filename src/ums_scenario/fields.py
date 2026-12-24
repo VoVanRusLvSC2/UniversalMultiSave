@@ -827,7 +827,7 @@ def generate(
     seat_pairs={}
     if seat_candidates and transformed:
         blocked=set(observed)|set(shared)|set(isolated)|set(frames)|set(grids)|set(aliases)|set(paired)|set(builders)|set(image_recipes)
-        seat_pairs=player_images.certify(seat_candidates,scripts,rows,persistent,fixed_triggers,blocked,checks,report)
+        seat_pairs=player_images.certify(seat_candidates,scripts,rows,persistent,fixed_triggers,blocked,checks,report,lines)
         if seat_pairs:
             signature=(signature,"player-images48",sorted(seat_pairs.items()))
             if not staged: lines.append(galaxy("CheckStartupImage"))

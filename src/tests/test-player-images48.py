@@ -4,6 +4,7 @@ from ums_scenario.analysis.globals import ScriptState
 from ums_scenario.compiler.player_images import emit
 from ums_scenario.presentation import binding_key
 import quickjs
+import re
 
 source="""int[13] gv_windows;
 int[13] gv_badges;
@@ -138,7 +139,10 @@ def audit(script):
     return verify_player_images(stream,token_pairs(stream),report.splitlines())
 
 assert audit(packed)==1
-for before,after in [("gv_badges[seat]=uwHandoffNew","gv_badges[2]=uwHandoffNew"),
+for before,after in [('cursor=UMS_LoadInt(key+"int1")','cursor=UMS_LoadInt(key+"int2")'),
+                     ('if (step<=2)', 'if (step<=1)'),
+                     ('if (!UMSF48_PlayerFrames())','if (false)'),
+                     ("gv_badges[seat]=uwHandoffNew","gv_badges[2]=uwHandoffNew"),
                      ("gv_windows[i0]=DialogCreate(300","gv_windows[i0]=DialogCreate(301"),
                      ('UMS_LoadInt(k+"Stage48")>3','UMS_LoadInt(k+"Stage48")>4'),
                      ('UMSX_Control(k,gv_badges[i0],true);',''),
@@ -151,3 +155,61 @@ for before,after in [("gv_badges[seat]=uwHandoffNew","gv_badges[2]=uwHandoffNew"
     else:
         raise AssertionError(before)
 print("PASS packed player worker, geometry, presence, preflight and properties")
+
+from ums_scenario.compiler.frames import frame_io
+from check_player_loops import exercise
+
+plans={}
+handler=wait_worker("gt_open",source.split("runActions){")[1].split("\n}")[0],1,source,staging=plans)
+runtime=frame_io({1:("gt_open",*handler)},0,staging=plans)
+script=route_observers(runtime)+"\n"+route_observers(code)
+counts=exercise(script,report.splitlines())
+assert counts=={"families":1,"checkpoints":12,"resumes":48},counts
+for before,after in [("uwDataint1[i]=UMS_LoadInt(k);","uwDataint1[i]=0;"),
+                     ("gv_windows[uwDataint1[i]],","gv_windows[0],")]:
+    assert before in script
+    try:
+        exercise(script.replace(before,after),report.splitlines())
+    except ValueError as exc:
+        assert "failed" in str(exc),exc
+    else:
+        raise AssertionError(before)
+print("PASS all generated wait frames through the field codec, stale cursor and pending child detected")
+
+frame=code.split("bool UMSF48_PlayerFrames() {")[1].split("\n}")[0]
+vm=quickjs.Context()
+vm.set("panel",panel)
+vm.eval("""
+let bank={},error="";
+const IntToString=String;
+function UMS_LoadInt(key){return bank[key]||0;}
+function UMS_LoadBool(key){return bank['B'+key]||false;}
+function DataTableSetString(_,k,msg){error=msg;}
+function validate(){"""+re.sub(r"\b(?:int|string) ","let ",frame)+"""}
+function check(expected){
+    error="";
+    if(validate()!==expected || !!error===expected)throw Error('wrong validation '+error);
+}
+const key='UW18_1_';
+bank.UW18Count=1;
+bank[key+'owner']=1;
+bank[key+'playergroup1']=10;
+bank['B'+key+'playergroup1']=true;
+for(let p=0;p<13;p++)bank[panel+'_'+p+'Stage48']=1;
+for(let seat of [1,3]){
+    bank[key+'int1']=seat;
+    for(let pc=1;pc<=4;pc++){
+        bank[key+'step']=pc;
+        let slot=panel+'_'+seat+'Stage48';
+        bank[slot]=pc<=2?1:pc===3?2:3;
+        check(true);
+        for(let [k,v] of [[key+'int1',0],[key+'int1',2],[key+'int1',13],
+            [key+'playergroup1',0],['B'+key+'playergroup1',false],[slot,0],
+            [panel+'_2Stage48',3],['UW18Count',999999]]){
+            let saved=bank[k];bank[k]=v;check(false);bank[k]=saved;
+        }
+    }
+}
+bank[key+'owner']=2;bank[key+'int1']=0;check(true);
+""")
+print("PASS player frame preflight checks sparse groups, cursor, every phase, foreign fields and count bounds")
