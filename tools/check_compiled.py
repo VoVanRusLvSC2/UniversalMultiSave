@@ -700,13 +700,19 @@ def verify_capture_routes(stream, ends, rows):
     """Match published wait and capture claims to the final packed functions."""
     expected = {"LastUnitContinuation":set(), "SkipContinuation":set()}
     probes = []
+    user_fields = []
+    phases = {"UMS_AutoSave":"0","UMS_AutoCheckFields":"1","UMS_AutoRestore":"2"}
+    routes = {name:Counter() for name in phases}
     for line in rows:
         kind, _, rest = line.partition("\t")
         if kind in expected:
             expected[kind].add("UMSW_Run"+rest.partition("\t")[0])
         if kind == "CatalogProbe":
             probes.append(int(rest.partition("\t")[0]))
-    if not any(expected.values()) and not probes:
+        if kind == "UserDataField":
+            codec, target, _ = rest.split("\t",2)
+            user_fields.append(("UMSD47_"+codec, f'"UD47.{len(user_fields)}."', target))
+    if not any(expected.values()) and not probes and not user_fields:
         return {}
     prime = set()
     seen = {key:set() for key in expected}
@@ -717,6 +723,14 @@ def verify_capture_routes(stream, ends, rows):
         brace=ends[i+2]+1
         if stream[brace].text!="{":
             continue
+        if name in phases and user_fields:
+            for j in range(brace+1,ends[brace]):
+                if not stream[j].text.startswith("UMSD47_") or stream[j+1].text!="(":
+                    continue
+                args=[v.text for v in stream[j+2:ends[j+1]]]
+                if len(args)!=7 or args[1::2]!=[","]*3 or args[-1]!=phases[name]:
+                    raise ValueError(f"Invalid UserData phase in {name}")
+                routes[name][(stream[j].text,args[0],args[2]+"."+args[4])]+=1
         if name=="UMS_AutoSave" and probes:
             for j in range(brace+1,ends[brace]):
                 if stream[j].text=="UMSX_PrimeCatalog" and stream[j+1].text=="(":
@@ -739,7 +753,10 @@ def verify_capture_routes(stream, ends, rows):
             seen["SkipContinuation"].add(name)
     if seen!=expected or (probes and probes!=[len(prime)]):
         raise ValueError("Missing or duplicate checkpoint capture route")
-    return dict(catalogProbes=len(prime), **{k:len(v) for k,v in seen.items()})
+    for phase, entries in routes.items():
+        if entries!=Counter(user_fields):
+            raise ValueError(f"Missing, mismatched or duplicate UserData capture in {phase}")
+    return dict(catalogProbes=len(prime),userDataFields=len(user_fields), **{k:len(v) for k,v in seen.items()})
 
 
 def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, private=(), startup=(), region_manifest=None):

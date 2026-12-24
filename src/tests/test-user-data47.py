@@ -89,3 +89,20 @@ with TemporaryDirectory() as work:
     bad, notices=selectors('void Apply(){UserDataSetInt("Rules",i,"Delay",1,7);}',Path(work))
     assert not bad and notices
 print("PASS local CUser XML types, dynamic selectors, immutable exclusions, resets and type conflict")
+
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"tools"))
+from check_compiled import verify_capture_routes
+from ums_scenario.parser.lexer import tokens, pairs
+def check(src):
+    stream=list(tokens(src))
+    return verify_capture_routes(stream,pairs(stream),report.splitlines())
+assert check(code)["userDataFields"]==2
+for dirty in [code.replace('"UD47.0."', '"UD47.1."',1),code.replace('"Count",2)', '"Count",0)'),
+              code.replace('UMSD47_Int("UD47.', 'Other("UD47.',1)]:
+    try:
+        check(dirty)
+    except ValueError:
+        continue
+    raise AssertionError("accepted corrupt UserData binding")
+print("PASS every reported UserData cell family has the same typed key in three packed phases")
