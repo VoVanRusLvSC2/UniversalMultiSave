@@ -381,8 +381,8 @@ def generate(
             bindings[t]=scripts.region_ids
             if not loops and path in startup_fields:
                 placed_fields.add(path)
-                status="Partial" if scripts.mutable_geometry else "Supported"
-                note=" Additive geometry may change." if scripts.mutable_geometry else ""
+                status="Partial" if path in scripts.mutable_geometry else "Supported"
+                note=" Additive geometry may change." if path in scripts.mutable_geometry else ""
                 report.append(f"{status}\tregion\t{path}\tStartup identity, host and offset.{note}")
                 rows.append((path,t,loops))
                 continue

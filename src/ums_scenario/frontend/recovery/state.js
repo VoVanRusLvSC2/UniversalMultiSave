@@ -1820,10 +1820,15 @@ function umsStartupRegions(file,source) {
             tag(point)==="CallExpression" && spell(point.expression)==="Point" &&
             point.arguments.length===2 && point.arguments.every(num);
     }
+    const owned=new Set(), targets=new Set(), calls=new Set();
+    const writers=new Set(["RegionAddRect","RegionAddCircle","RegionAddRegion"]);
     const todo=[file];
     while (todo.length) {
         let n=todo.pop();
         sdk_utils.forEachChild(n,c=>{todo.push(c);});
+        if (tag(n)==="CallExpression" && writers.has(spell(n.expression))) calls.add(n);
+        if (tag(n)==="Identifier" && writers.has(spell(n)) &&
+            !(tag(n.parent)==="CallExpression" && n.parent.expression===n)) calls.add(n);
         if (tag(n)!=="Identifier" || !roots.has(spell(n))) continue;
         let key=spell(n), type=roots.get(key), p=n.parent;
         if (tag(p)==="VariableDeclaration" && p.name===n && p.parent===file) continue;
@@ -1833,16 +1838,34 @@ function umsStartupRegions(file,source) {
             key+="."+spell(p.name);
             n=p; p=p.parent;
         }
+        // Collapse every index of an array into a single may-alias set.
+        // Every assignment to that set must construct a fresh shape.
+        while (tag(p)==="ElementAccessExpression" && p.expression===n && type?.endsWith("]")) {
+            type=type.slice(0,type.indexOf("["));
+            key+="[]"; n=p; p=p.parent;
+        }
         // Whole-record copies and structref escapes invalidate every child.
         if (type!=="region") { invalid.add(key); continue; }
         if (tag(p)==="BinaryExpression" && p.left===n && spell(p.operatorToken)==="=") {
+            if (literal(p.right)) owned.add(key);
+            else invalid.add(key);
+            if (key.includes("[]")) continue;
             if (made.has(key) || !order.has(p.parent) || p.parent.expression!==p || !literal(p.right))
-                invalid.add(key);
+                made.set(key,null);
             else made.set(key,spell(p.right));
+        } else if (tag(p)==="CallExpression" && writers.has(spell(p.expression)) && p.arguments[0]===n) {
+            targets.add(key);
+            calls.delete(p);
         } else if (p.name===n || tag(p)==="ParenthesizedExpression") invalid.add(key);
     }
-    return [...made].filter(([key])=>!key.split(".").some((_,i,arr)=>
-        invalid.has(arr.slice(0,i+1).join("."))));
+    const safe=key=>!key.split(".").some((_,i,arr)=>{
+        const prefix=arr.slice(0,i+1).join(".");
+        return invalid.has(prefix) || invalid.has(prefix.split("[")[0]);
+    });
+    const isolated=!calls.size && [...targets].every(key=>owned.has(key) && safe(key));
+    const owners=[...targets].map(key=>key.split(".")[0].split("[")[0]);
+    return [...made].filter(([key,recipe])=>recipe && safe(key)).map(([key,recipe])=>
+        [key,recipe,isolated && !targets.has(key),owners]);
 }
 
 function umsGlobalShapes(file,source) {

@@ -114,7 +114,7 @@ class ScriptState:
     widget_recipes: dict = field(default_factory=dict)
     scalar_widgets: dict = field(default_factory=dict)
     startup_regions: tuple = ()
-    mutable_geometry: bool = False
+    mutable_geometry: set = field(default_factory=set)
     private_shapes: dict = field(default_factory=dict)
     identities: dict = field(default_factory=dict)
     region_ids: tuple = ()
@@ -237,10 +237,12 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
         if anchors:
             outside={token.text for text in files.values() for token in tokens(text) if token.kind=="name"}
             if not outside.intersection(("RegionRect","RegionCircle","Point","InitMap")):
-                result.startup_regions=tuple(sorted((key,recipe) for key,recipe in anchors
+                result.startup_regions=tuple(sorted((key,recipe) for key,recipe,_,_ in anchors
                     if key not in result.private_shapes and key.split(".")[0] not in outside
                     and not any(s in key for s in ("UMSW_","uwRegionCursor","uwRecentRegionKey"))))
-            result.mutable_geometry=any("RegionAdd" in src for src in sources)
+            external_edits=outside.intersection(("RegionAddRegion","RegionAddRect","RegionAddCircle"))
+            result.mutable_geometry={key for key,_,isolated,owners in anchors
+                                     if not isolated or external_edits or outside.intersection(owners)}
     if any("DialogDestroy" in s or "DialogControlDestroy" in s for s in sources):
         guard_widgets(exported, files, result)
     if "c_invalidDialog" in exported or any("DialogDestroy" in s or "DialogControlDestroy" in s for s in sources):

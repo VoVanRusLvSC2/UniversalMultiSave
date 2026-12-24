@@ -50,3 +50,20 @@ for _ in range(100):
     assert vm.eval("gv_slot.area={}; UMSW_RegionValue(saved)===gv_slot.area && UMSW_RegionKey(gv_slot.area)===saved")
 assert vm.eval("gv_slot.area=null; !UMSW_ValidRegion(saved)")
 print("PASS startup region alias x100, collisions, invalid bindings and AST exclusions")
+
+other="""
+struct Others { region[4] corners; };
+Others gv_others;
+void Modify(){
+    gv_others.corners[0]=RegionRect(1,2,3,4);
+    RegionAddRegion(gv_others.corners[0],gv_slot.area);
+}
+"""
+assert not scan(sample+other).mutable_geometry
+for change in ("void Copy(){gv_others.corners[1]=gv_alias;}",
+               "void Replace(Others o){gv_others=o;}",
+               "void Add(region r){RegionAddRegion(r,gv_slot.area);}"):
+    assert scan(sample+other+change).mutable_geometry,change
+assert scan(sample+other,{"extra":"void Change(){gv_others.corners[2]=gv_alias;}"}).mutable_geometry
+assert scan(sample,{"extra":"void Change(region a){RegionAddRegion(a,a);}"}).mutable_geometry
+print("PASS disjoint additive geometry and conservative aliases through arrays and includes")
