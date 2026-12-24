@@ -708,10 +708,12 @@ def generate(
                     continue
                 if parent in scripts.include_names or child in scripts.include_names:
                     continue
-                certified=startup_controls({child:candidate},persistent,fixed_triggers,children,private,scripts.include_names)
+                certified=startup_controls({child:candidate[:4]},persistent,fixed_triggers,children,private,scripts.include_names)
                 if child in certified:
                     verified_controls.update(certified)
                     flag_panels[parent]=[child]
+                    if candidate[4]:
+                        report.append(f"Estimated\tControl.Fade\t{child}\tInterpolated transparency. Saved target and remaining time checked.")
         if any(row[0]=="image" for row in verified_controls.values()):
             lines.append(galaxy("CheckStartupImage"))
         # A proven constructor says nothing about private template state.

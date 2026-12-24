@@ -672,22 +672,29 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null) {
             }
             if(call(x)==="Wait") return !shadow.has("Wait") && x.arguments.length===2 &&
                 tag(x.arguments[0])==="NumericLiteral" && text(x.arguments[1])==="c_timeGame";
-            return steps.indexOf(x)<4 || panelWrite(x) || call(x)==="DialogControlSetSize" ||
-                call(x)==="libNtve_gf_SetDialogItemImage";
+            return steps.indexOf(x)<4 || panelWrite(x) || imageWrite(x);
         })) continue;
         if(!refs.get(parent).every(n=>!call(n.parent) || n.parent===steps[2] || panelWrite(n.parent))) continue;
+        // The adapter evaluates the original audience and journals each
+        // actual player separately. Do not replay audience expressions.
+        function imageWrite(n) {
+            const name=call(n), args=n.arguments;
+            if(!name || shadow.has(name) || text(args[0])!==child) return false;
+            if(name==="DialogControlSetSize")
+                return args.length===4 && args.slice(2).every(v=>tag(v)==="NumericLiteral");
+            if(name==="libNtve_gf_SetDialogItemImage")
+                return args.length===3 && tag(args[1])==="StringLiteral";
+            if(name==="DialogControlFadeTransparency")
+                return args.length===4 && args.slice(2).every(v=>tag(v)==="NumericLiteral");
+            return flags.has(name) && args.length===3;
+        }
         const writes=refs.get(child).map(n=>n.parent).filter(n=>call(n));
-        if(!writes.length || !writes.every(n=>!shadow.has(call(n)) &&
-            call(n.arguments[1])==="PlayerGroupAll" && n.arguments[1].arguments.length===0 &&
-            call(n)==="DialogControlSetSize" && n.arguments.length===4 &&
-            n.arguments.slice(2).every(v=>tag(v)==="NumericLiteral") ||
-            !shadow.has(call(n)) && call(n)==="libNtve_gf_SetDialogItemImage" && n.arguments.length===3 &&
-            tag(n.arguments[1])==="StringLiteral" && call(n.arguments[2])==="PlayerGroupAll" &&
-            n.arguments[2].arguments.length===0)) continue;
+        if(!writes.length || !writes.every(imageWrite)) continue;
         if(shadow.has("PlayerGroupAll") || !steps.slice(4).every(n=>writes.includes(n) ||
             (panelWrite(n) && text(n.arguments[0])===parent && n.arguments.slice(1).every(v=>
                 ["TrueKeyword","FalseKeyword","NumericLiteral"].includes(tag(v)))))) continue;
-        stagedImages[child]=[callback,trigger,"image",writes.length];
+        const moving=writes.some(n=>call(n)==="DialogControlFadeTransparency" && Number(text(n.arguments[2]))>0);
+        stagedImages[child]=[callback,trigger,"image",writes.length,moving];
     }
     const flagPanels={};
     const safePanel=[...implicit].every(n=>call(n)!=="DialogLastCreated" ||

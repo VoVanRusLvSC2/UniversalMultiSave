@@ -57,7 +57,7 @@ for bad in [
     source.replace("DialogSetImageVisible", "Other(); DialogSetImageVisible"),
     source.replace("c_triggerControlTypeImage","c_triggerControlTypePanel"),
     source.replace("Wait(0.1,c_timeGame);","Wait(Calculate(),c_timeGame);"),
-    source.replace("PlayerGroupAll()", "PlayerGroupSingle(2)"),
+    source.replace("DialogSetImageVisible", "DialogControlFadeTransparency(gv_pic,PlayerGroupAll(),Compute(),0.0);DialogSetImageVisible"),
     source.replace('"Image.dds"', "ReadTexture()"),
     source.replace("TriggerAddEventMapInit","TriggerAddEventMapInitOther")]:
     assert claim not in build(bad)[1]
@@ -68,11 +68,14 @@ let id=41,fail="",width=300,texture="",expected="",seen=true;
 const UMS_GetMappedPlayer=p=>3-p,PlayerType=q=>1,PlayerStatus=q=>1,IntToString=String;
 const DialogControlGetType=i=>3,DialogControlGetWidth=(i,q)=>q===2?width:50,DialogControlGetHeight=()=>0;
 const UMS_LoadInt=k=>k.endsWith("Type")?4:k.endsWith("H")?0:k==="au1W"?300:50;
-const UMS_LoadBool=k=>true,UMS_LoadString=k=>k==="au1Image"?expected:"blue";
-const DataTableValueExists=()=>seen,DataTableGetString=(_,k)=>k==="UMS.ui.41.2Image"?texture:"blue";
+let hasFade=false, target=80, left=2, now=37;
+const UMS_LoadBool=k=>k.endsWith("F")?hasFade:true,UMS_LoadString=k=>k==="au1Image"?expected:"blue";
+const UMS_LoadReal=k=>k.endsWith("F")?80:k.endsWith("left")?2:37;
+const DataTableGetFixed=(_,k)=>k.endsWith("D")?left:k.endsWith("S")?now:target;
+const DataTableValueExists=(_,k)=>k.startsWith("UMS.fade.")?hasFade:seen,DataTableGetString=(_,k)=>k==="UMS.ui.41.2Image"?texture:"blue";
 function DataTableSetString(_,k,msg){if(k!=="UMS.VerifyError")throw Error();fail=msg;}
 """)
-vm.eval(re.sub(r"(?m)^    (int|string) ","    let ",galaxy("CheckStartupImage").replace(
+vm.eval(re.sub(r"(?m)^    (int|string|fixed) ","    let ",galaxy("CheckStartupImage").replace(
     "void UMSX_CheckStartupImage47(string key,int id)","function UMSX_CheckStartupImage47(key,id)")))
 vm.eval("""
 for(let i=0;i<100;i++){
@@ -93,7 +96,17 @@ from ums_scenario.parser.lexer import tokens,pairs
 def audit(script):
     stream=list(tokens(script))
     verify_startup_ui(stream,pairs(stream),report.splitlines())
-audit(handoff+"\n"+code)
+from ums_scenario.analysis.actions import route_observers
+packed=route_observers(handoff)
+code=route_observers(code)
+audit(packed+"\n"+code)
+handoff=packed
+try:
+    audit(packed+"\n"+code+"\nvoid Later(){DialogControlFadeTransparency(gv_pic,PlayerGroupAll(),3.0,100.0);}")
+except ValueError as exc:
+    assert "Untracked startup image write" in str(exc)
+else:
+    raise AssertionError("unobserved fade accepted")
 for broken in (handoff.replace("gv_page=uwHandoffNew","gv_page=0")+"\n"+code,
                handoff+"\n"+code.replace("UMSX_CheckStartupImage47(k,gv_pic);",""),
                handoff+"\n"+code.replace("UMSX_CheckStartupImage47(k,gv_pic);","UMSX_CheckStartupImage47(k,gv_pic);"*2)):
@@ -104,3 +117,68 @@ for broken in (handoff.replace("gv_page=uwHandoffNew","gv_page=0")+"\n"+code,
     else:
         raise AssertionError("incomplete staged image accepted")
 print("PASS packed startup image rejects missing parent handoff, missing and duplicate checks")
+
+for seconds in [0,2]:
+    suffix=f"void Later(){{DialogControlFadeTransparency(gv_pic,PlayerGroupSingle(2),{seconds}.0,80.0);}}"
+    _,result=build(source+suffix)
+    assert claim in result and ("Estimated\tControl.Fade\tgv_pic" in result)==bool(seconds)
+vm.eval("""
+seen=true;width=300;hasFade=true;
+for (let i=0;i<100;i++) {
+    fail="";target=80;left=2;now=37;UMSX_CheckStartupImage47("a",id);if(fail)throw Error(fail);
+    if(i%3===0)target++;else if(i%3===1)left++;else now++;
+    UMSX_CheckStartupImage47("a",id);if(!fail.includes("transition"))throw Error("missed drift");
+}
+""")
+print("PASS startup image x100, player-specific fade duration, current value and endpoint")
+
+# Use the actual Galaxy fade functions with distinct Bool/Real bank channels.
+# A target of zero must not erase the Bool marking an existing transition.
+from pathlib import Path
+src=Path("mod/Tracked.galaxy").read_text(encoding="utf-8-sig")
+runtime=quickjs.Context()
+runtime.eval("""
+let stamp=0, uxReplayed=0, uxSkipped=0, uxHeld=false, c_maxPlayers=3, c_playerTypeUser=1,c_playerStatusActive=1;
+let c_triggerControlTypeImage=3, journal={}, bank={}, problem="", transitions=[];
+const GameGetMissionTime=()=>stamp, IntToString=String;
+const UMS_GetMappedPlayer=p=>3-p,PlayerType=q=>1,PlayerStatus=q=>1;
+const DataTableGetFixed=(_,k)=>journal[k]??0,DataTableSetFixed=(_,k,v)=>journal[k]=v;
+const DataTableValueExists=(_,k)=>k in journal,DataTableValueRemove=(_,k)=>delete journal[k];
+const DataTableGetString=(_,k)=>journal[k],DataTableSetString=(_,k,v)=>problem=v;
+const UMS_SaveReal=(k,v)=>bank["R"+k]=v,UMS_SaveBool=(k,v)=>bank["B"+k]=v;
+const UMS_LoadReal=k=>bank["R"+k]??0, UMS_LoadBool=k=>k.endsWith("F")?bank["B"+k]??false:true;
+const UMS_LoadInt=k=>k.endsWith("Type")?4:100,UMS_LoadString=k=>"";
+const DialogControlGetType=id=>3,DialogControlGetWidth=()=>100,DialogControlGetHeight=()=>100;
+const DialogControlFadeTransparency=(id,pg,time,target)=>transitions.push([id,pg[0],time,target]);
+const PlayerGroupSingle=p=>[p],PlayerGroupHasPlayer=(group,p)=>group.includes(p);
+""")
+for name in ("UMSX_FadeValue","UMSX_MarkFade","UMSX_Fade","UMSX_HoldControl","UMSX_FadeIO","UMSX_CheckStartupImage47"):
+    part=galaxy("CheckStartupImage") if name.endswith("47") else src
+    body=re.search(r"(?ms)^\w+ "+name+r"\(([^)]*)\) (\{.*?^\})",part)
+    args=",".join(arg.split()[-1] for arg in body[1].split(","))
+    runtime.eval("function "+name+"("+args+")"+re.sub(r"(?m)^( +)(int|fixed|string|bool) ",r"\1let ",body[2]))
+runtime.eval("""
+for(let i=0;i<100;i++){
+    bank={};journal={};transitions=[];stamp=10;uxHeld=false;problem="";
+    UMSX_Fade(11,[1],0,100);
+    UMSX_Fade(11,[1],8,0);
+    stamp=13;
+    UMSX_FadeIO("au1","UMS.fade.11.1",11,[1],true);
+    UMSX_FadeIO("au2","UMS.fade.11.2",11,[2],true);
+    stamp=25;UMSX_Fade(50,[1,2],20,93);
+    uxHeld=true;stamp=47;
+    for(let p=1;p<=2;p++){
+        const q=3-p;
+        journal["UMS.ui.50."+q+"Image"]="";
+        UMSX_FadeIO("au"+p,"UMS.fade.50."+q,50,[q],false);
+    }
+    UMSX_CheckStartupImage47("a",50);
+    if(problem || journal["UMS.fade.50.2S"]!==62.5 || "UMS.fade.50.1" in journal)
+        throw Error(problem||"seat rollback");
+    uxHeld=false;UMSX_HoldControl(50,false);
+    if(transitions.at(-1).join()!=="50,2,5,0")throw Error("resume");
+    stamp=49;
+    if(UMSX_FadeValue("UMS.fade.50.2")!==37.5)throw Error("elapsed time");
+}
+""")
+print("PASS emitted fade and verification x100, zero target, absent seat, held restore and continued curve")

@@ -355,7 +355,11 @@ def verify_startup_ui(stream, ends, rows):
     if images:
         checks=Counter()
         holders={}
+        raw={"DialogControlSetSize","libNtve_gf_SetDialogItemImage","DialogControlFadeTransparency",
+             "DialogControlSetEnabled","DialogControlSetVisible"}
         for i,t in enumerate(stream[:-6]):
+            if t.text in raw and stream[i+1].text=="(" and stream[i+2].text in images and stream[i+3].text==",":
+                raise ValueError(f"Untracked startup image write {t.text} for {stream[i+2].text}")
             if t.text=="UMSX_CheckStartupImage47" and stream[i+4].text in images and stream[i+5].text==")":
                 checks[stream[i+4].text]+=1
             if t.text=="bool" and stream[i+1].text.startswith("UMSW_Run") and stream[i+2].text=="(":

@@ -5,6 +5,8 @@ void UMSX_CheckStartupImage47(string key,int id) {
     int q;
     string k;
     string image;
+    string fade;
+    fixed left;
     if (DialogControlGetType(id)!=c_triggerControlTypeImage) {
         DataTableSetString(true,"UMS.VerifyError","Startup image type mismatch "+key);
         return;
@@ -13,6 +15,19 @@ void UMSX_CheckStartupImage47(string key,int id) {
         q=UMS_GetMappedPlayer(p);
         k=key+"u"+IntToString(p);
         if (q>0 && q<c_maxPlayers && PlayerType(q)==c_playerTypeUser && PlayerStatus(q)==c_playerStatusActive && UMS_LoadInt(k+"Type")>0) {
+            fade="UMS.fade."+IntToString(id)+"."+IntToString(q);
+            if (DataTableValueExists(true,fade)!=UMS_LoadBool(k+"F")) {
+                DataTableSetString(true,"UMS.VerifyError","Startup image fade presence mismatch "+key+" P"+IntToString(q));
+                return;
+            }
+            if (UMS_LoadBool(k+"F")) {
+                left=UMS_LoadReal(k+"left");
+                if (DataTableGetFixed(true,fade)!=UMS_LoadReal(k+"F") || DataTableGetFixed(true,fade+"D")!=left ||
+                    (left>0.0 && DataTableGetFixed(true,fade+"S")!=UMS_LoadReal(k+"now"))) {
+                    DataTableSetString(true,"UMS.VerifyError","Startup image transition mismatch "+key+" P"+IntToString(q));
+                    return;
+                }
+            }
             image="UMS.ui."+IntToString(id)+"."+IntToString(q)+"Image";
             if (!UMS_LoadBool(k+"HasW") || DialogControlGetWidth(id,q)!=UMS_LoadInt(k+"W") || DialogControlGetHeight(id,q)!=UMS_LoadInt(k+"H")) {
                 DataTableSetString(true,"UMS.VerifyError","Startup image size mismatch "+key+" P"+IntToString(q));
