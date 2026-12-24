@@ -1295,3 +1295,7 @@ The offline suite produced 641 PASS lines. Tests executed generated reset and ve
 Recovery accepts player-selected artwork updates after construction and proves bounded integer expressions for constructor dimensions. The generated snapshot samples live positions for staged controls and checks them after layout. Packed validation rejects bypassed observers and missing placement checks. Roleplay has 211 Partial fields (303 in R314), 17 staged placements and no raw calls in the UI journal audit.
 
 Focused offline tests cover single evaluation, player remapping, zero offsets, mismatches and invalid dimensions. Scratch editor compilation with the placement helper matched all 434 GUI bodies. This does not establish gameplay equivalence.
+
+## R317 — private countdown windows
+
+R316 frozen suite at dc08ae6 completed with exit 0 and 644 PASS lines. R317 adds presence and visibility checks for isolated guarded windows whose private timer can also be retired. A separate mask distinguishes missing data, absence and an all-hidden window. The packed audit checks both transfer and verification calls with matching operands. The focused Fortress build moved one window to Supported, leaving 9 Partial. Generated code ran in a mock VM for 100 cycles, including swapped players and absent seats. Scratch native compilation matched 434 GUI bodies. No gameplay claim.

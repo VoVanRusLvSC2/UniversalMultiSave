@@ -95,3 +95,38 @@ assert vm.eval("paused=false;known=false;check();error.includes('Unobserved')")
 assert vm.eval("mode=-1;check();error.includes('retained')")
 assert vm.eval("mode=0;check();error.includes('presence')")
 print("PASS private countdown existence, remainder, pause and corrupt state, external escape and packed verification")
+
+from ums_scenario.templates import galaxy
+import re
+assert "Supported\tTimerWindow\tgv_window\tPrivate countdown window." in report
+for fn in ("UMSX_PrivateWindow47","UMS_WindowState"):
+    for flag in ("true","false"):
+        call=fn+"(k,gv_window,"+("gv_timer," if fn=="UMSX_PrivateWindow47" else "")+flag+")"
+        assert code.count(call)==1
+        stream=list(tokens(code.replace(call,"Removed()")))
+        try: verify_startup_bindings(stream,pairs(stream),report.splitlines())
+        except ValueError as err: assert fn in str(err)
+        else: raise AssertionError(call)
+js=galaxy("PrivateWindow").replace("void UMSX_PrivateWindow47(string key,int id,timer owner,bool save)",
+                                  "function inspectWindow(key,id,owner,save)")
+vm.eval("""
+let bits=0,visible=0,swap=false;
+const c_maxPlayers=4,c_playerTypeUser=1,c_playerStatusActive=1,IntToString=String;
+function UMS_SaveInt(k,v){bits=v}
+function UMS_LoadInt(){return bits}
+function UMS_LoadBool(){return live}
+function TimerWindowVisible(i,p){if(i<=0) throw Error();return (visible&(1<<p))!==0}
+function UMS_GetMappedPlayer(p){return p===3?0:swap?3-p:p}
+function PlayerStatus(){return 1}
+function PlayerType(){return 1}
+function verifyWindow(id=2){error="";inspectWindow("w",id,gv_timer,false);return error}
+"""+re.sub(r"(?m)^    int ","    let ",js))
+for cycle in range(100):
+    vm.eval(f"visible={2*(cycle%8)};live=true;swap=false;inspectWindow('w',1,gv_timer,true);")
+    assert vm.eval("!verifyWindow()")
+    assert vm.eval("swap=true;visible=((visible&2)<<1)|((visible&4)>>1);!verifyWindow(101)")
+    assert vm.eval("visible^=4;verifyWindow().includes('player 2')")
+    assert vm.eval("bits=0;verifyWindow().includes('presence')")
+    assert vm.eval("live=false;inspectWindow('w',0,null,true);!verifyWindow(0)&&!!verifyWindow(2)")
+assert vm.eval("error='';inspectWindow('w',2,null,true);error.includes('without timer')")
+print("PASS private countdown window x100, player swap, hidden, dropped seat, corruption and missing routes")

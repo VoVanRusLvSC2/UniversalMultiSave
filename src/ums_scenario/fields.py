@@ -117,6 +117,7 @@ def generate(
     retire_timers = ({args[0] for args in private_countdowns(source, retire=True).values()}
                      if private_timers else set())
     retire_timers.intersection_update(private_timers)
+    checked_windows = {w:a[0] for w,a in direct_windows.items() if a[0] in retire_timers}
     flag_controls, flag_panels, staged_images = {}, {}, {}
     builders, children, private = dialog_families(source, flag_controls, flag_panels, staged_images) if expanded else ({}, {}, {})
     if expanded:
@@ -463,6 +464,8 @@ def generate(
             mode, reason = "Supported", "Private countdown timer. Recreate or retire, verify presence, duration, remaining time and logical pause"
         if path in direct_windows:
             reason = "AST guarded window, timer binding, existence and per-player visibility"
+        if t=="TimerWindow" and path in checked_windows:
+            mode, reason = "Supported", "Private countdown window. Presence and per-player visibility checked against "+checked_windows[path]
         if t == "TimerWindow" and windows.get(shape(path)):
             reason = "Generated builder and per-player visibility"
         if t == "Dialog" and path in builders:
@@ -629,6 +632,8 @@ def generate(
     if user_rows:
         signature=(signature,"user-data47",user_rows)
         checks.extend(user_fields.calls(user_rows,1))
+    if checked_windows:
+        signature=(signature,"private-window47",tuple(sorted(checked_windows.items())))
     stock_checks=[]
     positioned.intersection_update(path for path,kind,_ in rows if kind=="Control")
     if positioned:
@@ -639,6 +644,8 @@ def generate(
         signature=(signature,"staged-placement47",tuple(sorted(moving_children)))
     schema = hashlib.sha256(repr(signature).encode()).hexdigest()[:16]
     lines = [galaxy("LibraryLayout")] if grids else []
+    if checked_windows:
+        lines.append(galaxy("PrivateWindow"))
     if positioned:
         lines.append(galaxy("StockPosition"))
     for kind,codec in sorted({(k,c) for _,_,k,c in user_rows}):
@@ -1180,6 +1187,8 @@ def generate(
                             if "c_timerWindowColorBackground" in style and "c_timerWindowImageBackground" not in style:
                                 layers.insert(0, f"TimerWindowSetImageType({v},c_timerWindowImageBackground,c_triggerImageTypeNineSlice);")
                     stmt = f'if ({v}>0 && UMS_LoadBool(k+"Live")) {{ {skin} UMS_WindowState(k,{v},false); {" ".join(layers)} }}'
+                if path in checked_windows and action in ("Save","Restore"):
+                    stmt+=f' UMSX_PrivateWindow47(k,{v},{checked_windows[path]},{str(save).lower()});'
             elif expanded and t=="actor" and shape(path) in visual_paths:
                 stmt=f"UMSV47_Save(k,{v});" if save else f"{v}=UMSV47_Load(k);"
             elif expanded and t=="sound":

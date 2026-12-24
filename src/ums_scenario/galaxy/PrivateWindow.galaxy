@@ -1,0 +1,38 @@
+// A private window has exactly one guarded creator and no escaping handle.
+// Reserve bit zero so an all-hidden snapshot cannot look like a missing key.
+void UMSX_PrivateWindow47(string key,int id,timer owner,bool save) {
+    int p=1;
+    int q;
+    int mask=1;
+    if (save) {
+        if (id>0 && owner==null) {
+            DataTableSetString(true,"UMS.Block","Countdown without timer "+key);
+            return;
+        }
+        if (id>0) {
+            while (p<c_maxPlayers) {
+                if (TimerWindowVisible(id,p)) { mask=mask | (1<<p); }
+                p+=1;
+            }
+        }
+        else { mask=-1; }
+        UMS_SaveInt(key+"Window47",mask);
+        return;
+    }
+    mask=UMS_LoadInt(key+"Window47");
+    if (mask==-1 && id==0 && !UMS_LoadBool(key+"Live")) { return; }
+    if (mask==-1 || (mask & 1)==0 || id<=0 || owner==null || !UMS_LoadBool(key+"Live")) {
+        DataTableSetString(true,"UMS.VerifyError","Countdown window presence "+key);
+        return;
+    }
+    while (p<c_maxPlayers) {
+        q=UMS_GetMappedPlayer(p);
+        if (q>0 && q<c_maxPlayers && PlayerType(q)==c_playerTypeUser && PlayerStatus(q)==c_playerStatusActive) {
+            if (TimerWindowVisible(id,q)!=((mask & (1<<p))!=0)) {
+                DataTableSetString(true,"UMS.VerifyError","Countdown visibility "+key+" player "+IntToString(q));
+                return;
+            }
+        }
+        p+=1;
+    }
+}
