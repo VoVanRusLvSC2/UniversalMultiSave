@@ -7925,6 +7925,7 @@
             <Item Type="FunctionDef" Id="C1E36951" Library="A55E0401" />
             <Item Type="FunctionDef" Id="D3BC21CD" Library="A55E0401" />
             <Item Type="FunctionDef" Id="0B041EDB" Library="A55E0401" />
+            <Item Type="FunctionDef" Id="38DBB70C" Library="A55E0401" />
             <Item Type="FunctionDef" Id="8040F331" Library="A55E0401" />
             <Item Type="FunctionDef" Id="51311EDC" Library="A55E0401" />
             <Item Type="FunctionDef" Id="EE345429" Library="A55E0401" />
@@ -16870,8 +16871,9 @@
                     return "UMS.XC.key."+IntToString(owner)+"."+IntToString(cat)+"."+IntToString(StringLength(entry))+"."+entry+path;
                 }
                 
-                // Catalog references use a negative catalog as a discriminator.
+                // -1 denotes a field reference, -2 a link with its catalog stored in path.
                 string UMSX_Field(int cat,string entry,string path,int owner) {
+                    if (cat==-2) { return CatalogLinkReplacement(owner,StringToInt(path),entry); }
                     if (cat&lt;0) { return CatalogReferenceGet(entry,owner); }
                     return CatalogFieldValueGet(cat,entry,path,owner);
                 }
@@ -16887,6 +16889,14 @@
                     DataTableSetString(true,slot+"B",before);
                     DataTableSetInt(true,indexKey,uxFields+1);
                     uxFields+=1;
+                }
+                // A void native supplies no success flag. Record only observable changes.
+                void UMSX_CatalogLinkReplace(int owner,int cat,string entry,string replacement) {
+                    string before=CatalogLinkReplacement(owner,cat,entry);
+                    CatalogLinkReplace(owner,cat,entry,replacement);
+                    if (CatalogLinkReplacement(owner,cat,entry)!=before) {
+                        UMSX_Changed(-2,entry,IntToString(cat),owner,before);
+                    }
                 }
                 // Preserve the native return value, including failed writes.
                 bool UMSX_CatalogReferenceSet(string entry,int owner,string value) {
@@ -16991,7 +17001,8 @@
                         entry=DataTableGetString(true,k+"E");
                         path=DataTableGetString(true,k+"F");
                         value=DataTableGetString(true,k+"B");
-                        if (cat&lt;0) { CatalogReferenceSet(entry,owner,value); }
+                        if (cat==-2) { CatalogLinkReplace(owner,StringToInt(path),entry,value); }
+                        else if (cat&lt;0) { CatalogReferenceSet(entry,owner,value); }
                         else { CatalogFieldValueSet(cat,entry,path,owner,value); }
                         if (UMSX_Field(cat,entry,path,owner)!=value) {
                             DataTableSetString(true,"UMS.VerifyError","Catalog baseline mismatch P"+IntToString(owner)+" "+entry+" "+path);
@@ -17016,7 +17027,8 @@
                         entry=UMS_LoadString(k+"E");
                         path=UMS_LoadString(k+"F");
                         value=UMS_LoadString(k+"V");
-                        if (cat&lt;0) { UMSX_CatalogReferenceSet(entry,owner,value); }
+                        if (cat==-2) { UMSX_CatalogLinkReplace(owner,StringToInt(path),entry,value); }
+                        else if (cat&lt;0) { UMSX_CatalogReferenceSet(entry,owner,value); }
                         else { UMSX_CatalogFieldValueSet(cat,entry,path,owner,value); }
                         i+=1;
                     }
@@ -21198,6 +21210,17 @@
             <Parameter Type="ParamDef" Id="479AF09B" Library="Ntve" />
             <Parameter Type="ParamDef" Id="8C112760" Library="Ntve" />
             <Parameter Type="ParamDef" Id="B3F30050" Library="Ntve" />
+        </Element>
+        <Element Type="FunctionDef" Id="38DBB70C">
+            <Identifier>UMSX_CatalogLinkReplace</Identifier>
+            <Label Type="Label" Id="00000008" Library="Ntve" />
+            <FlagAction />
+            <FlagNative />
+            <FlagHidden />
+            <Parameter Type="ParamDef" Id="369D992C" Library="Ntve" />
+            <Parameter Type="ParamDef" Id="410AD82B" Library="Ntve" />
+            <Parameter Type="ParamDef" Id="2D3BD2E2" Library="Ntve" />
+            <Parameter Type="ParamDef" Id="1EFCE6A2" Library="Ntve" />
         </Element>
         <Element Type="FunctionDef" Id="8040F331">
             <Identifier>UMSX_CatalogReferenceModify</Identifier>

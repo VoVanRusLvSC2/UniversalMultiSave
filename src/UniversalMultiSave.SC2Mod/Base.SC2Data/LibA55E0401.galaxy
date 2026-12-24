@@ -1199,8 +1199,9 @@ int uxFields;
 string UMSX_FieldKey(int cat,string entry,string path,int owner) {
     return "UMS.XC.key."+IntToString(owner)+"."+IntToString(cat)+"."+IntToString(StringLength(entry))+"."+entry+path;
 }
-// Catalog references use a negative catalog as a discriminator.
+// -1 denotes a field reference, -2 a link with its catalog stored in path.
 string UMSX_Field(int cat,string entry,string path,int owner) {
+    if (cat==-2) { return CatalogLinkReplacement(owner,StringToInt(path),entry); }
     if (cat<0) { return CatalogReferenceGet(entry,owner); }
     return CatalogFieldValueGet(cat,entry,path,owner);
 }
@@ -1216,6 +1217,14 @@ void UMSX_Changed(int cat,string entry,string path,int owner,string before) {
     DataTableSetString(true,slot+"B",before);
     DataTableSetInt(true,indexKey,uxFields+1);
     uxFields+=1;
+}
+// A void native supplies no success flag. Record only observable changes.
+void UMSX_CatalogLinkReplace(int owner,int cat,string entry,string replacement) {
+    string before=CatalogLinkReplacement(owner,cat,entry);
+    CatalogLinkReplace(owner,cat,entry,replacement);
+    if (CatalogLinkReplacement(owner,cat,entry)!=before) {
+        UMSX_Changed(-2,entry,IntToString(cat),owner,before);
+    }
 }
 // Preserve the native return value, including failed writes.
 bool UMSX_CatalogReferenceSet(string entry,int owner,string value) {
@@ -1318,7 +1327,8 @@ void UMSX_LoadFields() {
         entry=DataTableGetString(true,k+"E");
         path=DataTableGetString(true,k+"F");
         value=DataTableGetString(true,k+"B");
-        if (cat<0) { CatalogReferenceSet(entry,owner,value); }
+        if (cat==-2) { CatalogLinkReplace(owner,StringToInt(path),entry,value); }
+        else if (cat<0) { CatalogReferenceSet(entry,owner,value); }
         else { CatalogFieldValueSet(cat,entry,path,owner,value); }
         if (UMSX_Field(cat,entry,path,owner)!=value) {
             DataTableSetString(true,"UMS.VerifyError","Catalog baseline mismatch P"+IntToString(owner)+" "+entry+" "+path);
@@ -1343,7 +1353,8 @@ void UMSX_LoadFields() {
         entry=UMS_LoadString(k+"E");
         path=UMS_LoadString(k+"F");
         value=UMS_LoadString(k+"V");
-        if (cat<0) { UMSX_CatalogReferenceSet(entry,owner,value); }
+        if (cat==-2) { UMSX_CatalogLinkReplace(owner,StringToInt(path),entry,value); }
+        else if (cat<0) { UMSX_CatalogReferenceSet(entry,owner,value); }
         else { UMSX_CatalogFieldValueSet(cat,entry,path,owner,value); }
         i+=1;
     }

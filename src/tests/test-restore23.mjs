@@ -362,6 +362,52 @@ Object.assign(api,{StringLength:s=>s.length,DataTableSetInt:(_,k,v)=>registry[k]
  DataTableGetInt:(_,k)=>registry[k]??0,DataTableGetString:(_,k)=>registry[k]??'',
  DataTableValueRemove:(_,k)=>delete registry[k]});
 load('Tracked','UMSX_FieldKey','UMSX_Field','UMSX_Changed','UMSX_CatalogReferenceSet','UMSX_CatalogReferenceModify','UMSX_SaveFields','UMSX_LoadFields');
+{
+ const links=new Map();
+ let fail=false;
+ Object.assign(api,{
+  StringToInt:Number,
+  CatalogLinkReplacement:(p,c,id)=>links.get([p,c,id].join('/'))??'',
+  CatalogLinkReplace:(p,c,id,v)=>{if(!fail)links.set([p,c,id].join('/'),v)}
+ });
+ load('Tracked','UMSX_CatalogLinkReplace');
+ const put=api.UMSX_CatalogLinkReplace, get=api.CatalogLinkReplacement;
+ api.UMSX_SaveFields();
+ const empty={...store};
+ fail=true;
+ put(1,3,'A','B');
+ assert.equal(api.uxFields,0);
+ fail=false;
+ put(1,3,'A','B');
+ put(1,3,'A','C');
+ put(1,4,'A','D');
+ api.UMSX_SaveFields();
+ assert.equal(store.XC,2);
+ for(let i=0;i<100;i++){
+  put(1,3,'A','');
+  put(2,3,'A','Z');
+  api.UMSX_LoadFields();
+  assert.equal(get(1,3,'A'),'C');
+  assert.equal(get(1,4,'A'),'D');
+  assert.equal(get(2,3,'A'),'');
+  assert.equal(api.uxFields,2);
+ }
+ api.UMS_GetMappedPlayer=p=>3-p;
+ api.UMSX_LoadFields();
+ assert.equal(get(1,3,'A'),'');
+ assert.equal(get(2,3,'A'),'C');
+ api.UMS_GetMappedPlayer=p=>p;
+ Object.assign(store,empty);
+ fail=true;
+ api.UMSX_LoadFields();
+ assert.match(registry['UMS.VerifyError'],/baseline mismatch P2 A 4/);
+ registry['UMS.VerifyError']='';
+ fail=false;
+ api.UMSX_LoadFields();
+ assert.equal(get(2,3,'A'),'');
+ assert.equal(api.uxFields,0);
+ console.log('PASS link replacements across catalogs, 100 restores, seat remap and failed reset retry');
+}
 api.UMSX_CatalogReferenceModify('damage',1,5,0);
 api.UMSX_CatalogReferenceModify('damage',1,7,0);
 api.UMSX_SaveFields();

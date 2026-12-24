@@ -807,3 +807,20 @@ components). The other eleven scripts matched R192 after QA prefix normalization
 The [aggregate](verification-047-r195-full.json) counts 7,298 Supported and
 1,898 Partial entries, plus 3 ExternalSkipped and 11 ExternalUnboundMember.
 No in-game run was performed for this revision.
+
+## R196 — catalog link rollback and nested DATA coverage
+
+The script and editor adapters now observe CatalogLinkReplace. The journal
+keys the original and observed replacement by player, catalog and source ID.
+A no-op creates no row. Reset and final readback use CatalogLinkReplacement.
+Simulation covers 100 rewinds, two catalogs, remapped seats, a refused reset
+and retry. The native editor compiled the library and matched 434 GUI bodies.
+Engine behavior for clearing a replacement and chained links still needs play
+testing.
+
+The [SDK comparison](verification-047-r196-data.json) uses the Talv extension
+definitions separately from the retained installed inventory. It compares
+nested paths, counts removed effects separately and isolates six indexed
+changes without explicit references. Index lookup requires the map's effective
+dependency order. A match on class name alone says nothing about saving live
+instances or restoring a running effect.

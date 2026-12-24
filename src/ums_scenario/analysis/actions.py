@@ -69,6 +69,7 @@ ACTION_IDS = {
     "libNtve_gf_CatalogReferenceModifyBasedOnDefaultValue": "7261B967",
     "CatalogFieldValueModify": "56331453",
     "CatalogFieldValueSet": "03D7A0F2",
+    "CatalogLinkReplace": "D0BCDC98",
     "CatalogReferenceModify": "CC1B23D8",
     "CatalogReferenceSet": "02E83924",
     "DialogControlCreateFromTemplate": "5C08CD1C",

@@ -1,0 +1,106 @@
+{
+  "baseline": "Talv SC2 Galaxy SDK 1.10.5, static definitions only",
+  "catalogs": 3155,
+  "cTypes": 593,
+  "sTypes": 23,
+  "errors": 0,
+  "mapOnlyClasses": [],
+  "maps": {
+    "Boss": {
+      "catalogFiles": 22,
+      "cTypes": 64,
+      "extraClassPaths": 26,
+      "removedEffects": 408,
+      "indexedWithoutReference": 0,
+      "unresolved": 0
+    },
+    "Escape": {
+      "catalogFiles": 23,
+      "cTypes": 47,
+      "extraClassPaths": 32,
+      "removedEffects": 0,
+      "indexedWithoutReference": 0,
+      "unresolved": 0
+    },
+    "Fallen": {
+      "catalogFiles": 19,
+      "cTypes": 76,
+      "extraClassPaths": 26,
+      "removedEffects": 0,
+      "indexedWithoutReference": 0,
+      "unresolved": 0
+    },
+    "Fortress": {
+      "catalogFiles": 14,
+      "cTypes": 32,
+      "extraClassPaths": 6,
+      "removedEffects": 0,
+      "indexedWithoutReference": 0,
+      "unresolved": 0
+    },
+    "KSP": {
+      "catalogFiles": 23,
+      "cTypes": 70,
+      "extraClassPaths": 15,
+      "removedEffects": 368,
+      "indexedWithoutReference": 6,
+      "unresolved": 6
+    },
+    "Mercs": {
+      "catalogFiles": 27,
+      "cTypes": 77,
+      "extraClassPaths": 24,
+      "removedEffects": 17,
+      "indexedWithoutReference": 0,
+      "unresolved": 0
+    },
+    "Party": {
+      "catalogFiles": 20,
+      "cTypes": 58,
+      "extraClassPaths": 7,
+      "removedEffects": 0,
+      "indexedWithoutReference": 0,
+      "unresolved": 0
+    },
+    "Roleplay": {
+      "catalogFiles": 18,
+      "cTypes": 37,
+      "extraClassPaths": 3,
+      "removedEffects": 0,
+      "indexedWithoutReference": 0,
+      "unresolved": 0
+    },
+    "Station": {
+      "catalogFiles": 15,
+      "cTypes": 34,
+      "extraClassPaths": 7,
+      "removedEffects": 0,
+      "indexedWithoutReference": 0,
+      "unresolved": 0
+    },
+    "Unitazo": {
+      "catalogFiles": 32,
+      "cTypes": 103,
+      "extraClassPaths": 95,
+      "removedEffects": 0,
+      "indexedWithoutReference": 0,
+      "unresolved": 0
+    },
+    "World": {
+      "catalogFiles": 26,
+      "cTypes": 96,
+      "extraClassPaths": 113,
+      "removedEffects": 3859,
+      "indexedWithoutReference": 0,
+      "unresolved": 0
+    },
+    "Zealot": {
+      "catalogFiles": 20,
+      "cTypes": 80,
+      "extraClassPaths": 32,
+      "removedEffects": 0,
+      "indexedWithoutReference": 0,
+      "unresolved": 0
+    }
+  }
+}

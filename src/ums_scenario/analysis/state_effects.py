@@ -70,7 +70,7 @@ CATEGORIES = {
         UnitAbilityChangeCardId UnitAbilityChangeLink UnitLootDropPoint UnitLootDropUnit
         BehaviorAddToSharedTrackedUnitList UnitSetOwner UnitSetPosition UnitSetPropertyFixed
         UnitSetPropertyInt PlayerSetAlliance CatalogFieldValueSet CatalogFieldValueModify
-        CatalogReferenceSet CatalogReferenceModify
+        CatalogReferenceSet CatalogReferenceModify CatalogLinkReplace
         libNtve_gf_CatalogFieldValueSetAsReal libNtve_gf_CatalogFieldValueModifyBasedOnDefaultValue
         libNtve_gf_CatalogReferenceSetAsReal libNtve_gf_CatalogReferenceModifyBasedOnDefaultValue
         DialogControlSetPropertyAsFixed

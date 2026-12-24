@@ -11,7 +11,7 @@ import xml.etree.ElementTree as ET
 
 
 WRITERS = {
-    "CatalogFieldValueSet", "CatalogReferenceSet",
+    "CatalogLinkReplace", "CatalogFieldValueSet", "CatalogReferenceSet",
     "CatalogFieldValueModify", "CatalogReferenceModify",
     "libNtve_gf_CatalogFieldValueSetAsReal",
     "libNtve_gf_CatalogReferenceSetAsReal",
@@ -34,9 +34,9 @@ def catalog_writes(stream, pairs):
             owner, end = t.text, pairs[after]
             continue
         name = t.text.removeprefix("UMSX_")
-        if name not in WRITERS and name != "CatalogLinkReplace":
+        if name not in WRITERS:
             continue
-        if owner == "UMSX_LoadFields" and name in ("CatalogReferenceSet","CatalogFieldValueSet"):
+        if owner == "UMSX_LoadFields" and t.text in ("CatalogLinkReplace","CatalogReferenceSet","CatalogFieldValueSet"):
             continue
         if owner == "UMSX_"+name and t.text == name:
             continue
@@ -70,6 +70,7 @@ def inventory(root):
     references = Counter()
     targets = Counter()
     effects = []
+    removals = []
     files = 0
     errors = []
     for name, read in documents(root):
@@ -108,6 +109,8 @@ def inventory(root):
             if entry.tag == "CUpgrade":
                 for ordinal, change in enumerate(entry.iter("EffectArray")):
                     if change.get("removed", "").strip().lower() in {"1", "true"}:
+                        removals.append(dict(source=name, upgrade=entry.get("id"), parent=entry.get("parent"),
+                                             index=change.get("index"), ordinal=ordinal))
                         continue
                     ref = change.get("Reference") or change.findtext("Reference")
                     if not ref:
@@ -126,7 +129,7 @@ def inventory(root):
                             targets["Unresolved"] += 1
                     else:
                         targets["NoExplicitReference"] += 1
-    return dict(catalogFiles=files, classes=classes, errors=errors, upgradeEffects=effects,
+    return dict(catalogFiles=files, classes=classes, errors=errors, upgradeEffects=effects, removedEffects=removals,
                 catalogTypes=sum(key.startswith("C") for key in fields),
                 structureTypes=sum(key.startswith("S") for key in fields),
                 otherTags=sorted(key for key in fields if not key.startswith(("C","S"))),
@@ -141,6 +144,14 @@ def differences(base, row):
         added = sorted(set(fields) - set(base["fields"].get(cls, ())))
         if added:
             extra[cls] = added
+    # Absence of a baseline inventory is different from an empty inventory.
+    nested = None
+    if "fieldPaths" in base and "fieldPaths" in row:
+        nested = {}
+        for cls, paths in sorted(row["fieldPaths"].items()):
+            new_paths = sorted(set(paths) - set(base["fieldPaths"].get(cls, ())))
+            if new_paths:
+                nested[cls] = new_paths
     targets = set(base["upgradeTargets"])
     unusual, unknown = [], []
     for effect in row["upgradeEffects"]:
@@ -151,7 +162,11 @@ def differences(base, row):
         target = parts[0] + "." + parts[2].split("[")[0].split(".")[0]
         if target not in targets:
             unusual.append(dict(effect, target=target))
-    return dict(additionalFields=extra, additionalUpgradeEffects=unusual,
+    # The effective sequence may span several dependency overlays. A bare
+    # index is never an ordinal in an arbitrarily selected SDK file.
+    inherited = [e for e in unknown if not e["reference"] and e.get("index") not in (None, "")]
+    return dict(additionalFields=extra, additionalFieldPaths=nested,
+                indexedWithoutReference=inherited, additionalUpgradeEffects=unusual,
                 unresolvedUpgradeEffects=unknown)
 
 

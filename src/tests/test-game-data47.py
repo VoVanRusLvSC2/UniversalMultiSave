@@ -34,11 +34,12 @@ void Shop() {
     if (UMSX_CatalogFieldValueSet(1)) { CatalogReferenceModify(1); }
     UMSX_libNtve_gf_CatalogFieldValueSetAsReal(1);
     CatalogLinkReplace(1);
+    UMSX_CatalogLinkReplace(1,2,"A","B");
 }
 """
 stream = list(tokens(source))
 audit = catalog_writes(stream,pairs(stream))
-assert audit["routed"]=={"CatalogFieldValueSet":1,"libNtve_gf_CatalogFieldValueSetAsReal":1}
+assert audit["routed"]=={"CatalogLinkReplace":1,"CatalogFieldValueSet":1,"libNtve_gf_CatalogFieldValueSetAsReal":1}
 assert [x["call"] for x in audit["bypass"]]==["CatalogReferenceModify","CatalogLinkReplace"]
 assert all(x["owner"]=="Shop" for x in audit["bypass"])
 print("PASS emitted catalog routing excludes prototypes, comments and native delegations")
@@ -78,4 +79,9 @@ with TemporaryDirectory() as work:
         parent="P", index="7", ordinal=1, reference="Unit,B,Weapons[2].Range", target="Unit.Weapons")]
     assert [row["index"] for row in delta["unresolvedUpgradeEffects"]]==["10"]
     assert "Unit.Retired" not in local["upgradeTargets"]
+    assert [r["index"] for r in local["removedEffects"]]==["9"]
+    assert [r["index"] for r in delta["indexedWithoutReference"]]==["10"]
+    assert delta["additionalFieldPaths"]["CUnit"]==["Speed"]
+    del base["fieldPaths"]
+    assert compare(base, {"m":local})["differences"]["m"]["additionalFieldPaths"] is None
 print("PASS per-map class fields, exact upgrade targets, removal and inherited indices")
