@@ -1094,3 +1094,9 @@ EventUnit() supplies the unit for TriggerAddEventUnitRegion before a
 unit event context is proven. Preserve the author's registration and
 flag its origin, leaving the trigger Partial. Station rebuilt with
 the diagnostic and passed the packed checks.
+
+### R229-232 Native captions and startup UI
+
+The native editor verified the generated module after the forward declaration fix in R231. Plain button and label creation now records the initial empty caption. Nested template controls keep their XML identity. Missing tracked caption payloads fail validation. Simulations exercised per-seat restoration and template exclusions over 100 cycles.
+
+The [12-map packed audit](verification-047-r232-full.json) counted 827 routed control creation sites and one internal film overlay. Startup lifetime and caption checks moved 25 fields into Supported. Station has five remaining Partial records. Across all maps 7,369 fields are Supported and 1,827 Partial. The frozen suite printed 542 PASS lines. These are build and simulation results. Gameplay remains unverified for this revision.
