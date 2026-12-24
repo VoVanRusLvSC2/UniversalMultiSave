@@ -735,6 +735,13 @@ function umsWindowOrigins(text) {
     const spell=n=>text.slice(n.pos,n.end).trim();
     const call=n=>tag(n)==="CallExpression" ? spell(n.expression) : "";
     const pending=[file], matches=[];
+    const shadow=new Set(file.statements.filter(n=>tag(n)==="FunctionDeclaration" && n.body).map(n=>spell(n.name)));
+    const constant=n=>["NumericLiteral","TrueKeyword","FalseKeyword"].includes(tag(n)) ||
+        (tag(n)==="Identifier" && /^c_(?:timerWindowStyle|anchor)\w+$/.test(spell(n))) ||
+        (tag(n)==="PrefixUnaryExpression" && /^-\d+$/.test(spell(n)));
+    const style=n=>["TimerWindowSetStyle","TimerWindowSetAnchor","TimerWindowShowBorder"].includes(call(n)) &&
+        !shadow.has(call(n)) && call(n.arguments[0])==="TimerWindowLastCreated" &&
+        n.arguments[0].arguments.length===0 && n.arguments.slice(1).every(constant);
     while(pending.length) {
         const node=pending.pop();
         sdk_utils.forEachChild(node,c=>{pending.push(c);});
@@ -743,13 +750,33 @@ function umsWindowOrigins(text) {
         const stmt=node.parent,list=stmt.parent?.statements;
         const i=list?.indexOf(stmt) ?? -1;
         if(i<1 || stmt.expression!==node) continue;
-        const start=list[i-1].expression, bind=list[i+1]?.expression;
+        let j=i+1;
+        const setup=[];
+        while(style(list[j]?.expression)) { setup.push(spell(list[j++].expression)+";"); }
+        const start=list[i-1].expression, bind=list[j]?.expression;
+        if(setup.length && (["TimerStart","TimerWindowCreate","TimerLastStarted","TimerWindowLastCreated",
+            "StringExternal","EventPlayer"].some(name=>shadow.has(name)) ||
+            tag(bind)!=="BinaryExpression" || spell(bind.operatorToken)!=="=" ||
+            node.arguments[0].arguments.length || call(node.arguments[1])!=="StringExternal" ||
+            node.arguments[1].arguments.length!==1 || tag(node.arguments[1].arguments[0])!=="StringLiteral" ||
+            !node.arguments.slice(2).every(arg=>["TrueKeyword","FalseKeyword"].includes(tag(arg))))) continue;
         if(call(start)!=="TimerStart" || start.arguments.length!==4 ||
            !bind || call(bind.right)!=="TimerWindowLastCreated" || !bind.left) continue;
         const timer=spell(start.arguments[0]), field=spell(bind.left);
+        function origin(owner,target) {
+            if(!setup.length) { matches.push([node.line,owner,target,null]); return; }
+            const tail=setup.slice();
+            let k=j+1;
+            while(style(list[k]?.expression)) { tail.push(spell(list[k++].expression)+";"); }
+            // Only literal presentation commands may run again. Never copy a
+            // callback, event lookup or expression used to compute a delay.
+            const args=[owner,...node.arguments.slice(1).map(spell)];
+            matches.push([node.line,owner,target,"TimerWindowCreate("+args.join(", ")+"); "+
+                target+" = TimerWindowLastCreated(); "+tail.join(" ")]);
+        }
         const fieldPath=/^gv_\w+(?:\.\w+)*$/;
         if(fieldPath.test(timer) && fieldPath.test(field)) {
-            matches.push([node.line,timer,field]);
+            origin(timer,field);
             continue;
         }
         const ref=start.arguments[0], dest=bind.left;
@@ -758,7 +785,7 @@ function umsWindowOrigins(text) {
         const sub=spell(ref.argumentExpression);
         if(sub!==spell(dest.argumentExpression) ||
            !/^(?:EventPlayer\(\)|EventPlayerEffectUsedUnitOwner\(c_effectPlayer\w+\)|(?:lp_|lv_|auto)\w+)$/.test(sub)) continue;
-        matches.push([node.line,spell(ref.expression)+"[i0]",spell(dest.expression)+"[i0]"]);
+        origin(spell(ref.expression)+"[i0]",spell(dest.expression)+"[i0]");
     }
     return JSON.stringify(matches);
 }

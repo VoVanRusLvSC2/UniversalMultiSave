@@ -198,7 +198,8 @@ def verify_click_index(stream, ends):
 
 def verify_stock_panels(stream, ends, rows):
     """Match live sampling and deferred readback to the same checkpoint key."""
-    claimed=[line.split("\t")[2] for line in rows if line.startswith(("StockPosition\tControl\t","StagedPosition\tControl\t"))]
+    owned={line.split("\t")[2] for line in rows if line.startswith("OwnedPosition\tControl\t")}
+    claimed=[line.split("\t")[2] for line in rows if line.startswith(("StockPosition\tControl\t","StagedPosition\tControl\t","OwnedPosition\tControl\t"))]
     if not claimed:
         return 0
     keys={f'"{binding_key(field,"Control")}"':field for field in claimed}
@@ -206,15 +207,32 @@ def verify_stock_panels(stream, ends, rows):
         raise ValueError("Duplicate stock panel claim")
     words=[t.text for t in stream]
     seen=Counter()
+    links={}
+    for key,field in keys.items():
+        if field in owned:
+            suffix="".join(f'+"_"+IntToString({idx})' for idx in re.findall(r"\[(i\d+)\]",field))
+            links[key+suffix+",0,"+field]=(field,"link")
+            links[key+suffix+",0,0"]=(field,"clear")
     for i,fn in enumerate(words):
-        if fn not in ("UMS_AutoSave","UMSX_Prepare") or words[i+1:i+2]!=["("]:
+        if fn not in ("UMS_AutoSave","UMSX_Prepare","UMS_AutoPrepareFields") or words[i+1:i+2]!=["("]:
             continue
         brace=ends[i+1]+1
         if words[brace]!="{":
             continue
         drained=False
         field=None
+        started=False
         for j in range(brace+1,ends[brace]):
+            if words[j]=="UMSX_StockPosition47":
+                started=True
+            if words[j]=="UMSX_Key" and fn!="UMSX_Prepare" and words[j+1]=="(":
+                binding=links.get("".join(words[j+2:ends[j+1]]))
+                if binding:
+                    if fn=="UMS_AutoSave" and started:
+                        raise ValueError(f"Late placement binding for {binding[0]}")
+                    seen[binding,fn]+=1
+            if fn=="UMS_AutoPrepareFields":
+                continue
             if words[j]=="UMSX_EndLayout":
                 drained=True
             if words[j]=="k" and words[j+1]=="=":
@@ -227,15 +245,20 @@ def verify_stock_panels(stream, ends, rows):
                     suffix.append(";")
                     if words[j+3:j+3+len(suffix)]!=suffix:
                         raise ValueError(f"Incorrect stock panel index for {field}")
-            if not field or words[j] not in ("UMSX_StockPosition47","UMSX_Control","UMSX_CheckStock47"):
+            if not field or words[j] not in ("UMSX_StockPosition47","UMSX_Control","UMSL47_Widget","UMSX_CheckStock47"):
                 continue
             args="".join(words[j+2:ends[j+1]])
             if words[j]=="UMSX_StockPosition47" and fn=="UMS_AutoSave" and args==field:
                 seen[field,"sample"]+=1
-            if words[j]=="UMSX_Control" and args==f"k,{field},true" and seen[field,"sample"]==1:
+            writer=("UMSL47_Widget",f"k,{field},true,true") if field in owned else ("UMSX_Control",f"k,{field},true")
+            if fn=="UMS_AutoSave" and (words[j],args)==writer and seen[field,"sample"]==1:
                 seen[field,"write"]+=1
             if words[j]=="UMSX_CheckStock47" and fn=="UMSX_Prepare" and drained and args==f"k,{field}":
                 seen[field,"check"]+=1
+    for binding in links.values():
+        for phase in ("UMS_AutoSave","UMS_AutoPrepareFields"):
+            if seen[binding,phase]!=1:
+                raise ValueError(f"Invalid placement {binding} in {phase}")
     for field in claimed:
         for phase in ("sample","write","check"):
             if seen[field,phase]!=1:
@@ -892,7 +915,9 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
     stock=verify_stock_panels(stream,ends,startup)
     if inventory is not None and stock:
         moved=sum(row.startswith("StagedPosition\tControl\t") for row in startup)
-        inventory["stockPanels"]=stock-moved
+        owned=sum(row.startswith("OwnedPosition\tControl\t") for row in startup)
+        inventory["ownedPlacements"]=owned
+        inventory["stockPanels"]=stock-moved-owned
         inventory["stagedPlacements"]=moved
     verify_private_workers(stream, ends, private)
     verify_startup_bindings(stream,ends,startup)

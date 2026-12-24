@@ -6,6 +6,7 @@ import re
 from .analysis.ownership import ownership
 from .analysis.globals import ScriptState
 from .analysis.ui_factory import image_builders
+from .compiler.window_templates import guarded_constructor, window_templates
 from .films import CINEMA
 from .presentation import binding_key
 from .source import (
@@ -641,10 +642,16 @@ def generate(
     if checked_windows:
         signature=(signature,"private-window47",tuple(sorted(checked_windows.items())))
     stock_checks=[]
+    position_links=[]
     positioned.intersection_update(path for path,kind,_ in rows if kind=="Control")
     if positioned:
         signature=(signature,"stock-live-layout47",tuple(sorted(positioned)))
         report.extend("StockPosition\tControl\t"+path for path in sorted(positioned))
+    factory_positions = {key for registry in (rebuild, scalar) for key,(parent,_) in registry.items() if parent}
+    if factory_positions:
+        signature=(signature,"owned-layout47",tuple(sorted(factory_positions)))
+        report.extend("OwnedPosition\tControl\t"+key for key in sorted(factory_positions))
+        positioned.update(factory_positions)
     moving_children = {key for key, row in staged_images.items() if row[6]}
     if moving_children:
         signature=(signature,"staged-placement47",tuple(sorted(moving_children)))
@@ -826,6 +833,7 @@ def generate(
         ]
         if isolated_io and action in ("Save","Prepare"):
             lines.append("    UMSL47_LinkBegin();")
+        link_start=len(lines)
         if action=="Refresh" and index_controls:
             lines.append("    UMSW_ResetButtons();")
         if action=="Restore" and any(t=="soundlink" for _,t,_ in rows):
@@ -1028,6 +1036,17 @@ def generate(
                             guard = f'UMSL47_Owns("{owner_key}",false,{parent}) && UMSL47_DialogLive({parent})'
                             verified = f"({guard} && {verified})"
                             create = f"if ({guard}) {{ {create} }}"
+                    if save and path in factory_positions:
+                        # Both accesses need current ownership. A parent can be retired
+                        # during another family’s restore before the layout pass drains.
+                        position_links.extend(f"    {i}=0; while ({i}<{size}) {{" for i,size in loops)
+                        ref_key=lines[-1].strip().removeprefix("k=").removesuffix(";")
+                        position_links.append(f"    if (UMSL47_Owns({ref_key},true,{v}) && {verified}) {{ UMSX_Key({ref_key},0,{v}); }} else {{ UMSX_Key({ref_key},0,0); }}")
+                        position_links.extend(f"    {i}+=1; }}" for i,_ in reversed(loops))
+                        stock_checks.extend(f"    {i}=0; while ({i}<{size}) {{" for i,size in loops)
+                        stock_checks.extend([lines[-1], f'    if (UMS_LoadInt(k+"Slot47")==2 && UMSL47_Owns(k,true,{v}) && {verified}) {{ UMSX_CheckStock47(k,{v}); }}'])
+                        stock_checks.extend(f"    {i}+=1; }}" for i,_ in reversed(loops))
+                        stmt=f"UMSX_StockPosition47({v}); " + stmt
                     stmt=(galaxy("CaptureWidget" if save else "RebuildWidget")
                           .replace("@live",live).replace("@verified",verified)
                           .replace("@field",v).replace("@control",control).replace("@release",release)
@@ -1112,7 +1131,7 @@ def generate(
                 elif t == "TimerWindow" and windows.get(shape(path)):
                     stmt = (f'if (UMS_LoadBool(k+"Live") && {v}>0 && UMS_LoadInt(k+"WindowBorder")==0 '
                             f'&& UMSX_WindowBorder({v})!=0) {{ TimerWindowDestroy({v}); {v}=0; }} '
-                            f'if (UMS_LoadBool(k+"Live") && {v}<=0) {{ {windows[shape(path)]} }}')
+                            f'if (UMS_LoadBool(k+"Live") && {v}<=0) {{ {guarded_constructor(windows[shape(path)],v)} }}')
                 else:
                     stmt = ""
                 if t in ("Dialog", "TimerWindow"):
@@ -1323,6 +1342,12 @@ def generate(
                 pad = pad[:-4]
                 lines.append(pad + "}")
         if isolated_io and action in ("Save","Prepare"):
+            # Register every relative target before sampling any child. Rebuild the
+            # same lookup after all constructors and before deferred layout.
+            if save:
+                lines[link_start:link_start]=position_links
+            else:
+                lines.extend(position_links)
             lines.append("    UMSL47_LinkEnd("+str(save).lower()+");")
         lines.append("}")
         if labels:
@@ -1350,6 +1375,9 @@ def generate(
             dims=max(len(d) for path,_,d in rows if path in positioned)
             declarations=["    string k;"] + [f"    int i{i};" for i in range(dims)]
             prepare=prepare.replace("    if (!runActions)", "\n".join(declarations)+"\n    if (!runActions)")
+            if labels:
+                stock_checks=[re.sub(r"(?<![.@])\b\w+\b",lambda m:labels.get(m[0],m[0]),x).replace("@global@","") for x in stock_checks]
+                prepare=re.sub(r"(?<![.@])\b\w+\b",lambda m:labels.get(m[0],m[0]),prepare)
             prepare=prepare.replace("    UMSX_EndLayout();","    UMSX_EndLayout();\n"+"\n".join(stock_checks))
         lines.append(prepare)
         lines = [
@@ -1398,76 +1426,6 @@ def generate(
     if lifecycle is None:
         verify_worker(adapter)
     return adapter, "\n".join(report) + "\n"
-
-
-def _window_layout(recipe):
-    create, tail = recipe.split("); ", 1)
-    args = arguments(create[len("TimerWindowCreate("):])
-    if len(args) != 4 or not re.fullmatch(r'StringExternal\("[^"]*"\)',args[1]):
-        return recipe
-    tail=re.sub(r"\s*TimerWindowShowBorder\(TimerWindowLastCreated\(\),\s*(?:true|false)\);","",tail)
-    return args[0], args[2], args[3], tail
-
-
-def window_templates(code):
-    """Extract timer-window builders whose arguments are stable across map restarts."""
-    table = {}
-    origins = {}
-    if "TimerWindowCreate" in code and "TimerLastStarted" in code:
-        import json
-        from .frontend.recovery_ast import _worker_parser, _parser_input
-        vm, _ = _worker_parser()
-        pairs = vm.get("umsWindowOrigins")(_parser_input(code))
-        origins = {i:(timer,field) for i,timer,field in json.loads(pairs or "[]")}
-    lines = code.splitlines()
-    for i, line in enumerate(lines[:-1]):
-        if not line.strip().startswith("TimerWindowCreate("):
-            continue
-        field = re.fullmatch(
-            r"\s*(" + PATH + r")\s*=\s*TimerWindowLastCreated\(\);", lines[i + 1]
-        )
-        if not field:
-            continue
-        path = field[1]
-        assignment = lines[i+1].strip()
-        if i in origins and shape(origins[i][1])==shape(path):
-            timer, path = origins[i]
-            line = line.replace("TimerLastStarted()",timer,1)
-            assignment = path+" = TimerWindowLastCreated();"
-        args = arguments(line.strip()[18:-2])
-        if len(args) != 4 or not re.fullmatch(PATH, args[0]):
-            continue
-        body = [line.strip(), assignment]
-        for x in lines[i + 2 : i + 16]:
-            if x.strip() in ("}", "return true;") or "TimerWindowCreate(" in x:
-                break
-            if re.match(
-                r"\s*TimerWindow(?:Set\w+|ShowBorder|ShowProgressBar)\(", x
-            ) and (path in x or "TimerWindowLastCreated()" in x):
-                body.append(x.strip())
-        template = " ".join(body).replace(
-            path + "=TimerWindowLastCreated()", path + " = TimerWindowLastCreated()"
-        )
-        for j, index in enumerate(re.findall(r"\[(\w+)\]", path)):
-            template = re.sub(r"\b" + index + r"\b", "i" + str(j), template)
-        if re.search(
-            r"\b(?:lv_|auto|Event|Trigger|Random|gf_)\w+",
-            re.sub(r"gv_\w+(?:\.\w+|\[\w+\])*", "", clean(template)),
-        ):
-            continue
-        if shape(path) in table and table[shape(path)] != template:
-            previous = table[shape(path)]
-            # Multiple localized titles are recoverable from the per-instance
-            # journal. The timer, flags and every style call must still agree.
-            if previous is not None:
-                if _window_layout(previous) != _window_layout(template):
-                    table[shape(path)] = None
-                else:
-                    table[shape(path)] = re.sub(
-                        r"\s*TimerWindowShowBorder\(TimerWindowLastCreated\(\),\s*(?:true|false)\);","",previous)
-        else:
-            table[shape(path)] = template
-    return table
 
 
 def dialog_templates(code):

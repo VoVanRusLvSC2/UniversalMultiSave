@@ -30,6 +30,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null) {
         controls.add("libNtve_gf_SetDialogItemEditorValue");
         controls.add("libNtve_gf_SetDialogItemStyle");
         controls.add("libNtve_gf_SetDialogItemRenderPriority");
+        controls.add("libNtve_gf_SetDialogItemAcceptMouse");
     }
     const reads=new Set(["Color","ColorWithAlpha","StringExternal","StringToText","IntToText",
         "PlayerGroupAll","PlayerGroupActive","PlayerGroupSingle","PlayerGroupCount","DialogGetWidth","DialogGetHeight"]);
@@ -360,6 +361,10 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null) {
                 }
                 return true;
             }
+            if (name==="libNtve_gf_SetDialogItemAcceptMouse" && (args.length!==3 ||
+                !["TrueKeyword","FalseKeyword"].includes(tag(args[1])) ||
+                call(args[2])!=="PlayerGroupAll" || args[2].arguments.length || !available("PlayerGroupAll") ||
+                !fresh || !last(args[0],"DialogControlLastCreated"))) return false;
             if (!controls.has(name) || !args.slice(1).every(pure)) return false;
             if (!handles.has(path(args[0])) && !(fresh && last(args[0],"DialogControlLastCreated"))) return false;
             // The include projection needs the original call until LastCreated

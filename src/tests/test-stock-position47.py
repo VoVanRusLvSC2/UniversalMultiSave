@@ -41,6 +41,7 @@ const UMS_LoadString=k=>bank[k]??"",UMS_LoadInt=k=>bank[k]??0,UMS_LoadBool=k=>ba
 const UMS_SaveInt=(k,v)=>bank[k]=v,UMS_SaveString=UMS_SaveInt;
 const PlayerGroupSingle=p=>p,UMS_GetMappedPlayer=p=>5-p;
 const StringWord=(s,n)=>s.split(" ")[n-1],StringToInt=Number;
+const DialogControlGetWidth=(id,p)=>layout[p].w??0,DialogControlGetHeight=(id,p)=>layout[p].h??0;
 const DialogControlGetRelativeControl=(id,p)=>layout[p].parent,DialogControlIsFullDialog=(id,p)=>layout[p].full;
 const DialogControlGetRelativeAnchor=(id,p)=>layout[p].rel;
 const DialogControlGetAnchor=(id,p)=>layout[p].a,DialogControlGetOffsetX=(id,p)=>layout[p].x,DialogControlGetOffsetY=(id,p)=>layout[p].y;
@@ -106,22 +107,63 @@ else: raise AssertionError("packed panel key used a constant index")
 vm.eval("""
 kind=3;
 for(let i=0;i<100;i++){
-    bank={AChild:2};bag={"9.1":"old","9.1P":777};
-    for(let p=1;p<5;p++) layout[p]={full:false,parent:0,a:p,x:p==1?100000:i-50,y:0};
+    bank=i%2?{AChild:2}:{ASlot47:2,AUILive:true};bag={"9.1":"old","9.1P":777,"UMS.ui.9.1W":991};
+    for(let p=1;p<5;p++) layout[p]={full:false,parent:0,a:p,x:p==1?100000:i-50,y:0,w:i+p,h:0};
     UMSX_StockPosition47(9);
     for(let p=1;p<5;p++){
         bank["Au"+p+"Type"]=4;
+        bank["Au"+p+"HasW"]=true;
+        bank["Au"+p+"W"]=bag["UMS.ui.9."+p+"W"];
+        bank["Au"+p+"H"]=bag["UMS.ui.9."+p+"H"];
         UMSX_Layout("Au"+p,9,p,true);
         layout[p]={full:false,parent:0,a:7,x:99,y:88};
     }
     bag={};
-    for(let p=1;p<5;p++) UMSX_Layout("Au"+p,88,5-p,false);
+    for(let p=1;p<5;p++){
+        UMSX_Layout("Au"+p,88,5-p,false);
+        layout[5-p].w=bank["Au"+p+"W"];
+    }
+    if(layout[4].w!==i+1) throw Error("stale size");
     UMSX_CheckStock47("A",88);
     if(bag["UMS.VerifyError"] || layout[4].x!==100000 || layout[1].x!==i-50 || layout[4].y!==0)
         throw Error("wrong staged placement");
+    layout[4].h=1;
+    UMSX_CheckStock47("A",88);
+    if(!bag["UMS.VerifyError"]?.endsWith("size"))throw Error("missed size drift");
+    delete bag["UMS.VerifyError"];layout[4].h=0;
     layout[4].y=1;
     UMSX_CheckStock47("A",88);
     if(!bag["UMS.VerifyError"]?.endsWith("offset Y"))throw Error("missed offset");
 }
 """)
-print("PASS staged control placement x100, player-specific offscreen and zero offsets, fresh IDs and drift")
+print("PASS staged and owned control placement x100, player-specific offscreen and zero offsets, fresh IDs and drift")
+
+register=runtime[runtime.index("void UMSX_Key("):runtime.index("void UMSX_Layout(")]
+register=register.replace("void UMSX_Key(string key,int oldId,int newId)","function UMSX_Key(key,oldId,newId)")
+vm.eval(re.sub(r"(?m)^    (?:int|string) ","    let ",register))
+vm.eval("""
+function DataTableValueRemove(_,k){delete bag[k]}
+for(let i=0;i<100;i++){
+    const order=i%2?["A","B"]:["B","A"];
+    bag={};bank={ASlot47:2,AUILive:true};
+    for(let k of order)UMSX_Key(k,0,k==="A"?9:89);
+    for(let p=1;p<5;p++)layout[p]={full:false,parent:89,rel:7,a:2,x:i,y:-2};
+    UMSX_StockPosition47(9);
+    for(let p=1;p<5;p++){
+        bank["Au"+p+"Type"]=4;
+        bank["Au"+p+"HasW"]=true;
+        bank["Au"+p+"W"]=bag["UMS.ui.9."+p+"W"];
+        bank["Au"+p+"H"]=bag["UMS.ui.9."+p+"H"];
+        UMSX_Layout("Au"+p,9,p,true);
+        layout[p]={full:false,parent:13,rel:0,a:5,x:-2,y:7};
+    }
+    for(let k of order.slice().reverse())UMSX_Key(k,0,k==="A"?89:209);
+    if("UMS.id.9" in bag||bag["UMS.id.89"]!=="A")throw Error("stale alias");
+    for(let p=1;p<5;p++)UMSX_Layout("Au"+p,89,5-p,false);
+    UMSX_CheckStock47("A",89);
+    if(bag["UMS.VerifyError"]||layout[2].parent!==209||layout[2].x!==i)throw Error("anchor drift");
+    UMSX_Key("B",0,0);
+    if("UMS.id.209" in bag||"UMS.key.B" in bag)throw Error("retired anchor");
+}
+""")
+print("PASS relative anchor with both registration orders and reused child ID x100")

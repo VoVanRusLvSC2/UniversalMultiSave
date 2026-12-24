@@ -72,6 +72,7 @@ function UMSL47_Owns(key,child,id){return claims.get(key)===id}
 function UMSL47_DialogDestroy(id){dialogs.delete(id);dead.push(id)}
 function UMSL47_DialogControlDestroy(id){controls.delete(id);dead.push(id)}
 function UMSL47_ForgetControl(){}
+function UMSX_Key(){}
 function UMSL47_DialogLive(id){return dialogs.has(id)}
 function UMSL47_ImageLive(id){return dialogs.has(controls.get(id))}
 function UMSL47_ChildLive(id,d){return UMSL47_ImageLive(id)&&controls.get(id)===d}
@@ -158,6 +159,14 @@ function DialogDestroy(id){
  for(let [c,d] of pictures)if(d===id)pictures.delete(c)
 }
 function DialogControlDestroy(id){if(!pictures.delete(id))throw Error("double control release");releases++}
+const reverse=new Map();
+function UMSX_Key(k,old,id){if(id)reverse.set(k,id);else reverse.delete(k)}
+let samples=0;
+function UMSX_StockPosition47(id){
+ if(!pictures.has(id)||!engine.has(pictures.get(id)))throw Error("stale placement");
+ if(![...reverse.values()].includes(id))throw Error("unbound placement");
+ samples++;
+}
 function GrantReward(){grants++}
 function UMSL47_ForgetControl(){}
 function UMS_SaveInt(k,v){bank.set(k,v)}
@@ -181,6 +190,7 @@ for i in range(100):
     Attach(1); UMS_AutoSave();
     seq=gv_hud.lv_box[1]-1; Drop(1); Attach(3);
     restore();restore();
+    if(reverse.size!==1 || ![...reverse.values()].includes(gv_hud.lv_picture[1]))throw Error("missing restored binding");
     if(engine.size!==1 || pictures.size!==1 || !engine.has(gv_hud.lv_box[1]) || gv_hud.lv_box[3])
         throw Error("recycled generation collided");
     UMSL47_DialogControlDestroy(gv_hud.lv_picture[1]);
@@ -188,11 +198,27 @@ for i in range(100):
     lastPicture=libNtve_gf_CreateDialogItemImage(gv_hud.lv_box[1]);
     gv_hud.lv_picture[1]=UMSL47_Claim(childKey,true,UMSL47_DialogControlLastCreated());
     restore();restore();
-    if(pictures.size||!engine.has(gv_hud.lv_box[1]))throw Error("future child survived");
+    if(pictures.size||reverse.size||!engine.has(gv_hud.lv_box[1]))throw Error("future child survived");
     Drop(1);
     """.replace("childKey",next(key[:-1]+'_1"' for key,value in factories.items() if value[0]=="Control")))
 # One explicit and one rollback-induced control release per cycle.
-assert vm.eval("errors.length===0 && grants===400 && releases===200")
+assert vm.eval("errors.length===0 && grants===400 && releases===200 && samples===100")
+from check_compiled import verify_stock_panels
+def audit_owned(text):
+    stream=list(tokens(text))
+    assert verify_stock_panels(stream,pairs(stream),report.splitlines())==1
+audit_owned(code)
+for invalid in [code.replace("UMSX_Key(","Lost(",1),code.replace(",0,gv_hud.lv_picture[i0]);",",0,gv_hud.lv_picture[1]);"),
+                code.replace(",0,0); }",",0,1); }")]:
+    try: audit_owned(invalid)
+    except ValueError: continue
+    raise AssertionError("missing placement binding")
+for edit in ("UMSX_StockPosition47(gv_hud.lv_picture[i0]);","UMSX_EndLayout();",
+             "UMSX_CheckStock47(k,gv_hud.lv_picture[i0]);","UMSL47_Widget(k,gv_hud.lv_picture[i0],true,true);"):
+    try: audit_owned(code.replace(edit,""))
+    except ValueError: continue
+    raise AssertionError(edit)
+print("PASS owned placement requires live child, current generation, matching sample and deferred readback")
 print("PASS 100 generated capture/rebuild/retire cycles with recycled dialog and child IDs and no extra reward")
 
 from check_compiled import verify_claims
@@ -549,3 +575,32 @@ for bad in (clock_label.replace("secs),","Reward()),"), clock_label.replace("fal
             clock_label.replace("gv_clock.label=","Wait(0,c_timeGame);gv_clock.label=")):
     assert not prepare(bad).scalar_widgets
 print("PASS stamped timer caption uses captured text without original stack, anonymous labels and writeouts excluded")
+
+from ums_scenario.analysis.actions import route_observers
+overlay="""int gv_screen;
+int gv_image;
+void InitOverlay(){
+    DialogCreate(500,250,c_anchorCenter,0,0,true);
+    gv_screen=DialogLastCreated();
+    DialogSetImageVisible(DialogLastCreated(),false);
+    libNtve_gf_CreateDialogItemImage(DialogLastCreated(),500,250,c_anchorCenter,0,0,StringToText(""),"blank.dds",c_triggerImageTypeNormal,false,Color(100,100,100),c_triggerBlendModeNormal);
+    libNtve_gf_SetDialogItemAcceptMouse(DialogControlLastCreated(),false,PlayerGroupAll());
+    gv_image=DialogControlLastCreated();
+    GrantReward();
+}
+void DestroyOverlay(){DialogDestroy(gv_screen);}
+"""
+for flag in ("true","false"):
+    state=prepare(overlay.replace("(),false,PlayerGroupAll()", "(),"+flag+",PlayerGroupAll()"))
+    assert set(state.scalar_widgets)=={"gv_screen","gv_image"}
+    for _,body,_ in state.scalar_widgets.values():
+        routed=route_observers(body)
+        setter="UMSX_libNtve_gf_SetDialogItemAcceptMouse(DialogControlLastCreated(),"+flag+",PlayerGroupAll())"
+        assert routed.count(setter)==1 and "GrantReward" not in routed
+        assert routed.index("CreateDialogItemImage(")<routed.index(setter)<routed.index("gv_image=")
+for bad in (overlay.replace("false,PlayerGroupAll()", "ReadMouse(),PlayerGroupAll()"),
+            overlay.replace("PlayerGroupAll()", "PlayerGroupSingle(2)"),
+            overlay.replace("DialogControlLastCreated(),false", "gv_other,false"),
+            "void libNtve_gf_SetDialogItemAcceptMouse(int i,bool b,playergroup g){}"+overlay):
+    assert "gv_image" not in prepare(bad).scalar_widgets
+print("PASS overlay mouse hit testing is replayed once on a freshly created child, opaque arguments rejected")
