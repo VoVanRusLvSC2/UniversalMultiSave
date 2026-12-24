@@ -152,3 +152,75 @@ function umsSingleLabels(file, source, plans, shadow, collisions) {
     }
     return result;
 }
+
+// A projected image factory can return two implicit handles. Only an
+// exclusive pair may be retired when rewinding past the constructor.
+function umsOwnedImages(file, candidates, sites, text, tag, call, shadow, hideControl) {
+    if(!sites.size) return {};
+    const names=new Set([...sites.keys(),...[...sites.values()].map(s=>s.child)]);
+    const roots=new Set([...names].map(s=>s.split(/[.\[]/)[0]));
+    const owners=new Set(sites.keys()), writes=new Set(), unsafe=new Set(), collisions=new Set();
+    const pending=[file], uses=[];
+    const assignments=new Map();
+    const counts=new Map();
+    const consumers=new Set(["DialogControlSetVisible","DialogControlFadeTransparency"]);
+    for(const [id,site] of sites) {
+        writes.add(site.panelWrite); writes.add(site.childWrite);
+        counts.set(site.child,(counts.get(site.child)||0)+1);
+        if(!candidates[id] || site.incomplete) unsafe.add(id);
+    }
+    while(pending.length) {
+        const node=pending.pop();
+        sdk_utils.forEachChild(node,c=>{pending.push(c);});
+        if(tag(node)==="CallExpression" && ["DialogDestroyAll","DialogControlDestroyAll",
+            "DialogDestroy","DialogControlDestroy"].includes(call(node))) return {};
+        if(tag(node)!=="Identifier") continue;
+        const root=text(node);
+        let x=node, p=node.parent;
+        if(tag(p)==="PropertyAccessExpression" && p.name===node) continue;
+        if(["ParameterDeclaration","VariableDeclaration"].includes(tag(p)) && p.name===node) {
+            if(p.parent!==file || p.initializer) collisions.add(root);
+            continue;
+        }
+        if(!roots.has(root)) continue;
+        let key=root;
+        while(["PropertyAccessExpression","ElementAccessExpression"].includes(tag(p)) && p.expression===x) {
+            key+=tag(p)==="PropertyAccessExpression" ? "."+text(p.name) : "[i0]";
+            x=p;p=x.parent;
+        }
+        if(!names.has(key)) {
+            for(const name of names) if(name.startsWith(key+".") || name.startsWith(key+"[")) unsafe.add(name);
+            continue;
+        }
+        if(writes.has(x)) continue;
+        if(tag(p)==="BinaryExpression" && text(p.operatorToken)==="=" && p.left===x &&
+           text(p.right)===(owners.has(key)?"c_invalidDialogId":"c_invalidDialogControlId") &&
+           tag(p.parent)==="ExpressionStatement") {
+            let outer=p.parent;
+            while(outer && tag(outer)!=="FunctionDeclaration") outer=outer.parent;
+            if(outer && text(outer.name)==="InitGlobals" && !assignments.has(key)) {
+                assignments.set(key,p);
+                continue;
+            }
+        }
+        uses.push([key,p,x]);
+    }
+    for(const [key,p,x] of uses) {
+        const fn=call(p);
+        if(fn && p.arguments[0]===x && !collisions.has(fn)) {
+            if(!owners.has(key) && hideControl && fn==="UMSL47_HideDialogControl" && p.arguments.length===1) continue;
+            if((owners.has(key)?fn==="DialogSetVisible":consumers.has(fn)) &&
+                !shadow.has(fn) && umsUIArities.get(fn)===p.arguments.length) continue;
+        }
+        unsafe.add(key);
+    }
+    const result={};
+    for(const [id,site] of sites) {
+        if(counts.get(site.child)!==1) continue;
+        if([id,site.child].some(n=>unsafe.has(n)||collisions.has(n.split(/[.\[]/)[0]))) continue;
+        if(["DialogLastCreated","DialogControlLastCreated","DialogCreate","libNtve_gf_CreateDialogItemImage",
+            "c_invalidDialogId","c_invalidDialogControlId"].some(n=>collisions.has(n))) continue;
+        result[id]=site.child;
+    }
+    return result;
+}

@@ -16,12 +16,12 @@ if __package__:
     from .check_window_presets import verify_presets
     from .check_unit_events import game_source
     from .check_panel_owners import verify_panels
-    from .check_scalar_widgets import scalar_widgets, verify_scalar_widgets, verify_source_claims, verify_inherited_labels
+    from .check_scalar_widgets import scalar_widgets, verify_scalar_widgets, verify_source_claims, verify_inherited_labels, verify_image_pairs
 else:
     from check_window_presets import verify_presets
     from check_unit_events import game_source
     from check_panel_owners import verify_panels
-    from check_scalar_widgets import scalar_widgets, verify_scalar_widgets, verify_source_claims, verify_inherited_labels
+    from check_scalar_widgets import scalar_widgets, verify_scalar_widgets, verify_source_claims, verify_inherited_labels, verify_image_pairs
 
 
 def dialog_callbacks(rows):
@@ -1217,6 +1217,9 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
         inventory["placedMotion"]=motion
     verify_doodad_actions(stream,ends,startup)
     verify_child_state(stream,ends,startup)
+    paired=verify_image_pairs(stream,ends,startup)
+    if inventory is not None and paired:
+        inventory["imagePairs"]=paired
     labels=verify_inherited_labels(stream,ends,startup)
     if inventory is not None and labels:
         inventory['inheritedLabels']=labels

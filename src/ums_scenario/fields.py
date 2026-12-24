@@ -5,7 +5,7 @@ import re
 
 from .analysis.ownership import ownership
 from .analysis.globals import ScriptState
-from .analysis.ui_factory import image_builders
+from .compiler import image_pairs
 from .compiler.window_templates import guarded_constructor, window_templates
 from .films import CINEMA
 from .presentation import binding_key
@@ -121,13 +121,7 @@ def generate(
     checked_windows = {w:a[0] for w,a in direct_windows.items() if a[0] in retire_timers}
     flag_controls, flag_panels, staged_images, presets = {}, {}, {}, {}
     builders, children, private = dialog_families(source, flag_controls, flag_panels, staged_images, scripts.include_names if scripts else (), presets) if expanded else ({}, {}, {})
-    if expanded:
-        for path, recipe in image_builders(source).items():
-            if path in builders:
-                # The last creator cannot be inferred from two unrelated factories.
-                del builders[path]
-            else:
-                builders[path] = recipe
+    paired = image_pairs.extend_builders(source, builders) if expanded else {}
     scripts = scripts or ScriptState()
     hints = discover(code)
     boards = {
@@ -675,6 +669,11 @@ def generate(
         signature = (signature, "shared-ui47", sorted(shared.items()), list(shared_recipes.items()))
         checks.extend(shared_ui.transfer(path, t, loops, "Check", False, shared_recipes)
                       for path, t, loops in rows if path in shared)
+    paired = image_pairs.bind(paired, rows, set(observed) | set(shared) | set(private) | set(children) |
+                              set(image_recipes) | set(frames) | set(isolated) | set(grids) | set(aliases),
+                              scripts.include_names, report, checks)
+    if paired:
+        signature=(signature,"exclusive-image47",sorted(paired.items()))
     sites = []
     if presets:
         from .compiler.dialogs import bind_presets, order_presets
@@ -775,9 +774,9 @@ def generate(
         for name, (parent, body) in scalar.items():
             ident = binding_key(name, "Control" if parent else "Dialog")
             lines.append(f"void UMSX_Scalar{ident}() {{\n{body}\n}}")
-        if children or image_recipes or rebuild or scalar:
+        if children or image_recipes or rebuild or scalar or paired:
             lines.append(galaxy("ForgetControl"))
-        from .compiler.dialogs import retirement, guarded_recipe
+        from .compiler.dialogs import retirement
         private = retirement(lines, report, private, children, scripts.include_names)
         from .compiler.dialogs import startup_controls
         verified_controls = startup_controls(flag_controls, persistent, fixed_triggers, children, private, scripts.include_names)
@@ -828,21 +827,8 @@ def generate(
             elif kind == "Dialog" and path in eligible and path in builders and reason == "Existing window":
                 report[i] = (f"Partial\tDialog\t{path}\tWindow constructor available. "
                              "Only observed properties and tracked children can be replayed.")
-        for child, (parent, create) in children.items():
-            ident = binding_key(child, "Control")
-            lines.append(f"void UMSX_Child{ident}() {{ {guarded_recipe(create, ident)} }}")
-            report.append(f"ChildRebind\tControl\t{child}\tSingle constructor on {parent}, verify parent before restore")
-        for path, body in builders.items():
-            if path not in eligible:
-                continue
-            param = "int i0" if "[i0]" in path else ""
-            lines.append(
-                "// Rebuild the window without replaying scenario actions.\nvoid UMSX_UI"
-                + binding_key(path, "Dialog")
-                + f"({param}) {{"
-                + guarded_recipe(body, binding_key(path, "Dialog"))
-                + "\n}"
-            )
+        from .compiler.dialogs import emit_constructors
+        emit_constructors(lines,report,children,builders,eligible,paired)
         from .compiler.dialogs import label_resets
         reset_parents = label_resets(lines, staged, flag_panels)
     # Reserve distinct names if the map itself owns a variable called k,
@@ -1178,6 +1164,8 @@ def generate(
                             f'if ({v}<=0 && {owner}!=null) {{ {v}=TimerWindowCreate({params}); }} '
                             f'else if ({v}>0 && {owner}!=null) {{ TimerWindowSetTimer({v},{owner}); }} '
                             f'}} else if ({v}>0) {{ TimerWindowDestroy({v}); {v}=0; }}')
+                elif t == "Dialog" and path in paired:
+                    stmt = image_pairs.emit(path,paired[path],v,conflicts,False)
                 elif t == "Dialog" and path in builders:
                     index = "i0" if "[i0]" in path else ""
                     stmt = f'if (UMS_LoadBool(k+"Live") && {v}<=0) {{ UMSX_UI{key}({index}); }}'
@@ -1191,7 +1179,7 @@ def generate(
                             f'if (UMS_LoadBool(k+"Live") && {v}<=0) {{ {guarded_constructor(windows[shape(path)],v)} }}')
                 else:
                     stmt = ""
-                if t in ("Dialog", "TimerWindow"):
+                if t in ("Dialog", "TimerWindow") and path not in paired:
                     hide = "DialogSetVisible" if t == "Dialog" else "TimerWindowShow"
                     stmt += f' if (!UMS_LoadBool(k+"Live") && {v}>0) {{ {hide}({v},PlayerGroupAll(),false); }}'
             elif expanded and t == "Control" and action in ("Save", "Restore"):
@@ -1210,6 +1198,8 @@ def generate(
                     stmt = f'UMS_SaveBool(k+"Live",{v}>0); ' + stmt
             elif expanded and save and t == "Dialog":
                 stmt = f'UMS_SaveBool(k+"Live",{v}>0);'
+                if path in paired:
+                    stmt += image_pairs.emit(path,paired[path],v,conflicts,True)
                 if path in private:
                     stmt += f' if ({v}<=0) {{ UMS_SaveInt(k+"Life",1); }} else {{ UMS_SaveInt(k+"Life",2); }}'
             elif t in UI:
@@ -1445,7 +1435,7 @@ def generate(
                 "// Reject changed fields before the world is touched or a backup is chosen.",
                 "bool UMS_AutoCheckFields(bool testConds,bool runActions) {",
                 *(["    int p;", "    int mask;"] if shared else []),
-                *(["    string k;"] + [f"    int i{i};" for i in range(max((len(a) for path,t,a in rows if t in bindings or path in geometries or path in aliases or path in shared),default=0))] if checks else []),
+                *(["    string k;"] + [f"    int i{i};" for i in range(max((len(a) for path,t,a in rows if t in bindings or path in geometries or path in aliases or path in shared or path in paired),default=0))] if checks else []),
                 *([f'    if (runActions && UMS_LoadString("MapRevision42")!="" && UMS_LoadString("MapRevision42")!="{revision}") {{',
                    '        DataTableSetString(true,"UMS.Block","Different map revision"); return false;',
                    '    }'] if revision else []),

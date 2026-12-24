@@ -7,12 +7,18 @@ from ..source import arguments, clean
 from ..frontend.recovery_ast import _parser_input, _worker_parser
 
 
-def image_builders(source):
+def image_builders(source, pairs=None):
     """Project pure image factories and adjacent handle bindings from Recovery."""
     if "libNtve_gf_CreateDialogItemImage" not in source:
         return {}
     vm, _ = _worker_parser()
-    return json.loads(vm.get("umsImageBuilders")(_parser_input(source)))
+    from ..templates import galaxy
+    hidden=galaxy("RetainDialogControl").strip() if pairs is not None else ""
+    result=json.loads(vm.get("umsImageBuilders")(_parser_input(source), pairs is not None, hidden))
+    if pairs is None or not result:
+        return result
+    pairs.update(result["owned"])
+    return result["builders"]
 
 
 LITERAL = re.compile(r'(?:-?\d+(?:\.\d+)?|true|false|c_\w+|"(?:\\.|[^"\\])*")')

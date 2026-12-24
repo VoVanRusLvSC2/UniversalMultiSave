@@ -51,7 +51,7 @@ def observed_families(recipes, observed, report):
     return compiled
 
 
-def guarded_recipe(body, identity):
+def guarded_recipe(body, identity, release_pair=False):
     """Stop failed native constructors before replaying setters on stale handles."""
     import json
     from ..analysis.scalar_widgets import _CREATORS
@@ -60,7 +60,7 @@ def guarded_recipe(body, identity):
     vm, _ = _worker_parser()
     from ..analysis.actions import SCRIPT_ACTIONS
     names = _CREATORS | {"UMSX_"+name for name in _CREATORS if name in SCRIPT_ACTIONS}
-    guarded = vm.get("umsGuardDialogRecipe")(_parser_input(body), identity, json.dumps(sorted(names)))
+    guarded = vm.get("umsGuardDialogRecipe")(_parser_input(body), identity, json.dumps(sorted(names)), release_pair)
     if guarded is None:
         raise ValueError(f"Recovery rejected dialog projection {identity}")
     return guarded
@@ -242,3 +242,21 @@ def inherited_labels(scripts, scalar, checks, report):
         report.append(f"InheritedLabel\t{field}\t{owner}\tSingle owned label, automatic tint, guarded template reset")
         labels[field]=owner
     return labels
+
+
+def emit_constructors(lines, report, children, builders, eligible, paired):
+    for child, (parent, create) in children.items():
+        ident = binding_key(child, "Control")
+        lines.append(f"void UMSX_Child{ident}() {{ {guarded_recipe(create, ident)} }}")
+        report.append(f"ChildRebind\tControl\t{child}\tSingle constructor on {parent}, verify parent before restore")
+    for path, body in builders.items():
+        if path not in eligible:
+            continue
+        param = "int i0" if "[i0]" in path else ""
+        lines.append(
+            "// Rebuild the window without replaying scenario actions.\nvoid UMSX_UI"
+            + binding_key(path, "Dialog")
+            + f"({param}) {{"
+            + guarded_recipe(body, binding_key(path, "Dialog"), path in paired)
+            + "\n}"
+        )

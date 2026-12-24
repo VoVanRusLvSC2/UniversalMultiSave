@@ -148,3 +148,63 @@ def verify_inherited_labels(stream, ends, rows):
         if replay not in section or f'UMSX_Scalar{key}();' not in section.partition(replay)[0]:
             raise ValueError("Wrong restore order for label "+child)
     return len(labels)
+
+
+def verify_image_pairs(stream,ends,rows):
+    """Match both members and the slot suffix in each phase of the packed map."""
+    pairs=[line.split("\t")[1:3] for line in rows if line.startswith("ImagePair\t")]
+    if not pairs:
+        return 0
+    code={}
+    targets={"UMS_AutoCheckFields","UMS_AutoSave","UMS_AutoPrepareFields"}
+    targets.update("UMSX_UI"+binding_key(panel,"Dialog") for panel,_ in pairs)
+    for i,tok in enumerate(stream[:-2]):
+        if tok.text not in targets or stream[i+1].text!="(":
+            continue
+        brace=ends[i+1]+1
+        if stream[brace].text=="{":
+            code[tok.text]="".join(a.text for a in stream[brace+1:ends[brace]])
+    if len(code)!=3+len(pairs) or len({child for parent,child in pairs})!=len(pairs):
+        raise ValueError("Incomplete image pair phases or duplicate control")
+    for panel,child in pairs:
+        key=binding_key(panel,"Dialog")
+        image=binding_key(child,"Control")
+        slot="i0" if "[i0]" in panel else ""
+        if bool(slot)!=("[i0]" in child):
+            raise ValueError("Inconsistent image index "+panel)
+        suffix='+"_"+IntToString(i0)' if slot else ''
+        start=f'k="{key}"{suffix};'
+
+        def ordered(fn,*parts):
+            _,sep,rest=code[fn].partition(start)
+            rest=rest.partition('k="A')[0]
+            if not sep:
+                raise ValueError("Missing image pair "+panel+" in "+fn)
+            for part in parts:
+                _,sep,rest=rest.partition(part)
+                if not sep:
+                    raise ValueError("Incorrect image pair "+panel+" in "+fn+" at "+part)
+
+        ordered("UMS_AutoSave",f'UMS_SaveBool(k+"Live",{panel}>0);',f'if({panel}<=0&&{child}<=0)',
+                'UMS_SaveInt(k+"Pair47",1);',f'DialogControlGetDialog({child})=={panel}',
+                f'DialogControlGetType({child})==c_triggerControlTypeImage','UMS_SaveInt(k+"Pair47",2);',
+                '"UMS.Block","Inconsistent image pair "+k);return;')
+        ordered("UMS_AutoCheckFields",'UMS_LoadInt(k+"Pair47")!=1&&UMS_LoadInt(k+"Pair47")!=2',
+                'UMS_LoadBool(k+"Live")!=(UMS_LoadInt(k+"Pair47")==2)',
+                '"UMS.Block","Invalid image pair "+k);returnfalse;')
+        factory=code["UMSX_UI"+key]
+        mark=f'umsPair{key}=DialogLastCreated();'
+        before,sep,after=factory.partition(mark)
+        failure=f'<=0){{UMSX_DialogDestroy(umsPair{key});DataTableSetString(true,"UMS.VerifyError"'
+        if (not sep or 'if(DialogCreate(' not in before or failure not in after
+                or not after.startswith(("if(libNtve_gf_CreateDialogItemImage(","if(UMSX_libNtve_gf_CreateDialogItemImage("))
+                or f'{panel}=DialogLastCreated();{child}=DialogControlLastCreated();' not in after.partition(failure)[2]):
+            raise ValueError("Missing constructor cleanup or handle publication "+panel)
+        check=f'DialogControlGetDialog({child})!={panel}||DialogControlGetType({child})!=c_triggerControlTypeImage'
+        ordered("UMS_AutoPrepareFields",check,'"UMS.VerifyError","Cannot replace foreign image "+k);return;',
+                'if(UMS_LoadInt(k+"Pair47")==1){',f'UMS_RegisterControl("{image}"{suffix},0);',
+                f'UMSL47_ForgetControl({child});','UMS_RegisterDialog(k,0);',f'UMSX_DialogDestroy({panel});',
+                f'{child}=c_invalidDialogControlId;',f'{panel}=c_invalidDialogId;',
+                f'if(UMS_LoadInt(k+"Pair47")==2&&{panel}<=0)',f'UMSX_UI{key}({slot});',check,
+                '"UMS.VerifyError","Image pair recreation failed "+k);return;')
+    return len(pairs)

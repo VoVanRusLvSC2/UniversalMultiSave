@@ -1,0 +1,21 @@
+if (@panel>0 || @child>0) {
+    if (@panel<=0 || @child<=0 || DialogControlGetDialog(@child)!=@panel || DialogControlGetType(@child)!=c_triggerControlTypeImage) {
+        DataTableSetString(true,"UMS.VerifyError","Cannot replace foreign image "+k);
+        return;
+    }
+    if (UMS_LoadInt(k+"Pair47")==1) {
+        UMS_RegisterControl(@childKey,0);
+        UMSL47_ForgetControl(@child);
+        UMS_RegisterDialog(k,0);
+        UMSX_DialogDestroy(@panel);
+        @child=c_invalidDialogControlId;
+        @panel=c_invalidDialogId;
+    }
+}
+if (UMS_LoadInt(k+"Pair47")==2 && @panel<=0) {
+    @factory;
+    if (@panel<=0 || @child<=0 || DialogControlGetDialog(@child)!=@panel || DialogControlGetType(@child)!=c_triggerControlTypeImage) {
+        DataTableSetString(true,"UMS.VerifyError","Image pair recreation failed "+k);
+        return;
+    }
+}

@@ -1,0 +1,5 @@
+if ((UMS_LoadInt(k+"Pair47")!=1 && UMS_LoadInt(k+"Pair47")!=2) ||
+    UMS_LoadBool(k+"Live")!=(UMS_LoadInt(k+"Pair47")==2)) {
+    DataTableSetString(true,"UMS.Block","Invalid image pair "+k);
+    return false;
+}

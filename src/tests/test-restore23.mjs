@@ -876,6 +876,40 @@ api.UMSX_SeatFlags("DefaultSeat",715,false);
 assert.equal(mirror["715enabled2"],true);
 assert.equal(mirror["715visible3"],true);
 api.PlayerStatus=()=>1;
+// A retained image is faded out and hidden by the author after capture.
+// Roll back the active fade and the no-override baseline independently.
+{
+ const oldType=api.DialogControlGetType,oldFade=api.DialogControlFadeTransparency;
+ const shown=new Map(), id=735;
+ api.DialogControlGetType=()=>api.c_triggerControlTypeImage;
+ api.DialogControlFadeTransparency=(handle,pg,delay,value)=>{
+  assert.equal(handle,id);
+  for(const p of pg)shown.set(p,[delay,value]);
+ };
+ api.UMSX_DialogControlSetVisible(id,[1,2,3],false);
+ api.UMSX_DialogControlSetVisible(id,[2],true);
+ api.UMSX_Control("pairStart",id,true);
+ stamp=100;
+ api.UMSX_Fade(id,[2],4,100);
+ stamp=101;
+ api.UMSX_Control("pairDuring",id,true);
+ for(let cycle=0;cycle<100;cycle++){
+  stamp+=10;
+  api.UMSX_DialogControlSetVisible(id,[1,2,3],false);
+  api.UMSX_Control("pairDuring",id,false);
+  assert.deepEqual(shown.get(2),[3,100]);
+  assert.equal(api.UMSX_FadeValue("UMS.fade."+id+".2"),25);
+  assert.deepEqual([1,2,3].map(p=>mirror[id+"visible"+p]),[false,true,false]);
+  api.UMSX_Control("pairStart",id,false);
+  assert.deepEqual(shown.get(2),[0,0]);
+  assert(!("UMS.fade."+id+".2" in registry));
+  assert.deepEqual([1,2,3].map(p=>mirror[id+"visible"+p]),[false,true,false]);
+  assert.equal(registry["UMS.VerifyError"],"");
+ }
+ api.DialogControlGetType=oldType;
+ api.DialogControlFadeTransparency=oldFade;
+ console.log("PASS retained image visibility, partial fade and full-opacity rollback x100 on three seats");
+}
 registry['UMS.xml.721']=true;
 api.DialogControlIsVisible=api.DialogControlIsEnabled=()=>assert.fail('template getter');
 api.UMSX_DialogControlSetEnabled(721,[2],false);

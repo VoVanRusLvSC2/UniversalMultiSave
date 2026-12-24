@@ -937,13 +937,15 @@ function umsPendingUI(text, delay="0") {
 
 // Guard the projected creation statement itself, before any use of LastCreated.
 // Never touch an author's handler or evaluate the constructor arguments again.
-function umsGuardDialogRecipe(body, identity, names) {
+function umsGuardDialogRecipe(body, identity, names, releasePair=false) {
     const source="void Project(){"+body+"\n}";
     const file=umsAnalysisFile("projection.galaxy",source);
     if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return null;
     const tag=n=>n && sdk_utils.getKindName(n.kind);
     const text=n=>source.slice(n.pos,n.end).trim();
     const constructors=new Set(JSON.parse(names));
+    const owner="umsPair"+identity;
+    let cleanup=0;
     const edits=[], nodes=[file];
     while (nodes.length) {
         const node=nodes.pop();
@@ -956,6 +958,12 @@ function umsGuardDialogRecipe(body, identity, names) {
         const message='"Widget constructor failed '+identity+' '+text(invoke.expression)+'"';
         const fail='DataTableSetString(true,"UMS.VerifyError",'+message+'); return;';
         let value="if ("+text(invoke)+"<=0) { "+fail+" }";
+        if (releasePair && !assigns && ["libNtve_gf_CreateDialogItemImage","UMSX_libNtve_gf_CreateDialogItemImage"].includes(text(invoke.expression))) {
+            // The projected pair has not been published yet. Never leave a
+            // newly created, visible window behind on child allocation failure.
+            value=owner+"=DialogLastCreated();\n    if ("+text(invoke)+"<=0) { UMSX_DialogDestroy("+owner+"); "+fail+" }";
+            cleanup++;
+        }
         if (assigns) {
             // Projection allows constant array offsets and simple local cursors.
             // Avoid re-evaluating an arbitrary lvalue even if future recipes widen.
@@ -972,7 +980,8 @@ function umsGuardDialogRecipe(body, identity, names) {
     let out=source;
     for (const [start,end,edit] of edits.sort((a,b)=>b[0]-a[0]))
         out=out.slice(0,start)+edit+out.slice(end);
-    return out.slice("void Project(){".length,-2);
+    if (releasePair && (cleanup!==1 || body.includes(owner))) return null;
+    return (releasePair ? "\n    int "+owner+";" : "")+out.slice("void Project(){".length,-2);
 }
 
 // A saved selection references an array slot, never a later control ID.
@@ -1045,7 +1054,8 @@ function umsControlOrigins(source, dimensions, external) {
 
 // Specialize a UI-only helper at a literal call site. Only direct statements
 // from one block may consume the two LastCreated results.
-function umsImageBuilders(source) {
+function umsImageBuilders(source, withOwnership=false, hideControl=false) {
+    const pairSites=new Map();
     const file=umsAnalysisFile("MapScript.galaxy",source);
     if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return "{}";
     const tag=n=>n && sdk_utils.getKindName(n.kind);
@@ -1157,10 +1167,31 @@ function umsImageBuilders(source) {
                 if (!lines) continue;
                 lines.push(id+"=DialogLastCreated();",control[0]+"=DialogControlLastCreated();");
                 candidates.set(id,"\n    "+lines.join("\n    ")+"\n");
+                if(withOwnership) {
+                    const panelWrite=expr(list[i]).left, childWrite=expr(list[i+1]).left;
+                    const imageCall=helper.body.statements.map(expr).find(x=>call(x)===image);
+                    const incomplete=imageCall.arguments.length!==umsUIArities.get(image) ||
+                        treeUsesImplicitAfter(fn, list[i+1].end);
+                    pairSites.set(id,{child:control[0],panelWrite,childWrite,incomplete});
+                }
             }
         }
     }
-    return JSON.stringify(Object.fromEntries([...candidates].filter(([key])=>used.get(key)===1)));
+    function treeUsesImplicitAfter(fn, end) {
+        const stack=[fn.body];
+        while(stack.length) {
+            const node=stack.pop();
+            if(node.end<=end) continue;
+            if(["DialogLastCreated","DialogControlLastCreated"].includes(call(node))) return true;
+            sdk_utils.forEachChild(node,c=>{stack.push(c);});
+        }
+        return false;
+    }
+    const builders=Object.fromEntries([...candidates].filter(([key])=>used.get(key)===1));
+    if(!withOwnership) return JSON.stringify(builders);
+    const guards=functions.filter(fn=>text(fn.name)==="UMSL47_HideDialogControl");
+    const hidden=guards.length===1 && text(guards[0])===hideControl;
+    return JSON.stringify({builders,owned:umsOwnedImages(file,builders,pairSites,text,tag,call,shadow,hidden)});
 }
 
 // Retirements affect the handle inventory, not string literals or prototypes.
