@@ -1785,3 +1785,49 @@ function umsPanelStamps(text) {
     }
     return JSON.stringify([Array.from(owns), Array.from(needs)]);
 }
+
+
+// Observe only complete actions on a record's placed doodad. Expressions
+// in the subscript or formatting operand must never be executed twice.
+function umsDoodadActions(source) {
+    const file=umsAnalysisFile("doodads.galaxy",source);
+    if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return "[]";
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const text=n=>source.slice(n.pos,n.end).trim();
+    const is=(n,name,k)=>tag(n)==="CallExpression" && tag(n.expression)==="Identifier" &&
+        text(n.expression)===name && n.arguments.length===k;
+    const atom=n=>["Identifier","NumericLiteral"].includes(tag(n));
+    const unwrap=n=>tag(n)==="ParenthesizedExpression" ? n.expression : n;
+    const simple=n=>tag(n)==="Identifier" ||
+        (tag(n)==="PropertyAccessExpression" && simple(n.expression)) ||
+        (tag(n)==="ElementAccessExpression" && atom(n.argumentExpression) && simple(n.expression));
+    const sites=[], stack=[file], declared=new Set();
+    while (stack.length) {
+        const node=stack.pop();
+        sdk_utils.forEachChild(node,c=>{stack.push(c);});
+        if (node.name && ["VariableDeclaration","Parameter","ParameterDeclaration","FunctionDeclaration"].includes(tag(node)))
+            declared.add(text(node.name));
+        if (tag(node)!=="ExpressionStatement") continue;
+        const e=node.expression;
+        if (!is(e,"ActorSend",2) && !is(e,"libNtve_gf_PlayAnimation",5)) continue;
+        const host=e.arguments[0];
+        if (!is(host,"ActorFromDoodad",1)) continue;
+        const site=host.arguments[0];
+        if (!simple(site) || tag(site)==="Identifier") continue;
+        if (is(e,"ActorSend",2)) {
+            const msg=unwrap(e.arguments[1]);
+            if (tag(msg)!=="BinaryExpression" || text(msg.operatorToken)!=="+" || text(msg.left)!=='"SetZ "' ||
+                !is(msg.right,"FixedToString",2) || !atom(msg.right.arguments[0]) ||
+                text(msg.right.arguments[1])!=="6") continue;
+            sites.push([e.pos,e.end,text(site),"Z",[text(msg.right.arguments[0])]]);
+        } else if (text(e.arguments[1])==="c_animNameDefault" && tag(e.arguments[2])==="StringLiteral") {
+            sites.push([e.pos,e.end,text(site),"A",e.arguments.slice(1).map(text)]);
+        }
+    }
+    for (const fn of ["ActorFromDoodad","DoodadFromId","libNtve_gf_PlayAnimation","FixedToString","ActorSend"]) {
+        if (declared.has(fn)) return "[]";
+    }
+    return JSON.stringify(sites.reverse().filter(([, , , kind, values])=>
+        kind!=="A" || values.every((arg,i)=>i===1 ||
+            !(arg.match(/\b(?:libNtve_)?c_\w+/g)||[]).some(name=>declared.has(name)))));
+}

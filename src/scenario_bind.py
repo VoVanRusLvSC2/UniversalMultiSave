@@ -817,6 +817,9 @@ def expand(
             code, runtime, owners = observe_map(
                 locals_, runtime, code, scripts, placed_regions(source), lifecycle
             )
+        from ums_scenario.analysis.doodad_actions import project as project_doodads
+        code,runtime,doodad_report=project_doodads(code,runtime,scripts.identities.get("doodad",()),lifecycle)
+        visual_report+=doodad_report
         from ums_scenario.analysis.actor_batches import observe_batches
         runtime, batch_owners = observe_batches(locals_,runtime,code,scripts,lifecycle)
         owners.update(batch_owners)

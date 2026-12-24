@@ -1,0 +1,16 @@
+// These helpers are called by the instrumented game script only.
+string UMSD47_Key(doodad site) {
+    if (site==null) { return ""; }
+@lookup
+    return "";
+}
+void UMSD47_Animation(doodad site,int action) {
+    string k=UMSD47_Key(site);
+@play
+    if (k!="") { DataTableSetInt(true,k+"A",action); }
+}
+void UMSD47_Height(doodad site,fixed amount) {
+    string k=UMSD47_Key(site);
+    ActorSend(ActorFromDoodad(site),"SetZ "+FixedToString(amount,6));
+    if (k!="") { DataTableSetFixed(true,k+"Z",amount); }
+}

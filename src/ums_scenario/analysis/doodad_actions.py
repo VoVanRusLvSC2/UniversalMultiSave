@@ -1,0 +1,68 @@
+"""Capture absolute height and closed animation commands for placed map records."""
+from bisect import bisect_left
+import hashlib
+import json
+
+from ..frontend.recovery_ast import _parser_input, _worker_parser
+from ..presentation import presentation_token
+from ..templates import galaxy
+
+
+def project(code, runtime, identities, lifecycle):
+    ids=sorted({n for n in identities if type(n) is int and 0<n<=2147483647})
+    if not ids or "UMSD47_" in code+runtime or "ActorFromDoodad" not in code+runtime:
+        return code,runtime,""
+    start=code.find("// Global Structures",max(0,code.find("void libA55E0401_InitLib (")))
+    if start<0:
+        return code,runtime,""
+    tail=code[start:]
+    # Managed waits move the original body into a worker before this pass.
+    # Parse the complete namespace once, retaining both source boundaries.
+    boundary=len(tail)+1
+    source=_parser_input(tail+"\n"+runtime)
+    vm,_=_worker_parser()
+    sites=json.loads(vm.get("umsDoodadActions")(source))
+    if not sites:
+        return code,runtime,""
+    # The parser reports UTF-16 code-unit offsets, including astral characters.
+    extra=[]
+    for i,c in enumerate(source):
+        if ord(c)>65535:
+            extra.append(i+len(extra))
+    offset=lambda pos:pos-bisect_left(extra,pos)
+    changes=[]
+    actions={}
+    for begin,end,site,kind,values in sites:
+        if kind=="A":
+            sample=["ActorFromDoodad(DoodadFromId(1))",*values]
+            if not presentation_token("libNtve_gf_PlayAnimation",sample):
+                continue
+            command=", ".join(values)
+            number=actions.setdefault(command,len(actions)+1)
+            call=f"UMSD47_Animation({site},{number})"
+        else:
+            call=f"UMSD47_Height({site},{values[0]})"
+        changes.append((offset(begin),offset(end),call))
+    if not changes:
+        return code,runtime,""
+    for begin,end,call in sorted(changes,reverse=True):
+        if begin>=boundary:
+            runtime=runtime[:begin-boundary]+call+runtime[end-boundary:]
+        elif end<=len(tail):
+            tail=tail[:begin]+call+tail[end:]
+        else:
+            raise ValueError("Doodad action crosses generated source boundary")
+    # Compile a closed dispatch table. Never execute an actor command from a bank.
+    play="\n".join(f"    if (action=={i}) {{ libNtve_gf_PlayAnimation(ActorFromDoodad(site),{cmd}); }}"
+                   for cmd,i in actions.items())
+    lookup="\n".join(f'    if (site==DoodadFromId({i})) {{ return "UMS.DD47.{i}"; }}' for i in ids)
+    calls="\n".join(f"    UMSD47_One({i},save);" for i in ids)
+    hooks=galaxy("DoodadActions").replace("@lookup",lookup)
+    io=galaxy("DoodadReplay").replace("@actions",str(len(actions))).replace("@ids",calls)
+    prefix="UMS.DD47."+hashlib.sha256(play.encode()).hexdigest()[:12]+"."
+    hooks=hooks.replace("UMS.DD47.",prefix).replace("@play",play)
+    io=io.replace("UMS.DD47.",prefix).replace("@play",play)
+    lifecycle.capture.append("UMSD47_IO(true);")
+    lifecycle.restore.append("UMSD47_IO(false);")
+    note=f"EstimatedDoodad\t{len(changes)}\t{len(ids)} verified placement IDs\tObserved animation and height only. Phase and prior unobserved values unavailable.\n"
+    return code[:start]+hooks+"\n"+tail, runtime+"\n"+io, note

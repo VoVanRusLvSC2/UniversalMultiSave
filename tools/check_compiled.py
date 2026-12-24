@@ -275,11 +275,43 @@ def verify_startup_bindings(stream, ends, rows):
         raise ValueError(f"Missing startup binding verification {next(iter(missing))}")
 
 
+def verify_doodad_actions(stream, ends, rows):
+    claims = [line.split("\t") for line in rows if line.startswith("EstimatedDoodad\t")]
+    if not claims:
+        return
+    if len(claims) != 1 or len(claims[0]) < 3:
+        raise ValueError("Malformed doodad projection report")
+    actions = int(claims[0][1])
+    placements = int(claims[0][2].split()[0])
+    sites = 0
+    visited = set()
+    callbacks = Counter()
+    for i, t in enumerate(stream[:-2]):
+        if not t.text.startswith("UMSD47_") or stream[i+1].text != "(":
+            continue
+        end = ends[i+1]
+        if stream[end+1].text != ";":
+            continue
+        if t.text in ("UMSD47_Animation", "UMSD47_Height"):
+            sites += 1
+        elif t.text == "UMSD47_IO":
+            callbacks[tuple(v.text for v in stream[i+2:end])] += 1
+        elif t.text == "UMSD47_One":
+            args = tuple(v.text for v in stream[i+2:end])
+            if len(args) != 3 or args[1:] != (",","save") or args[0] in visited:
+                raise ValueError("Invalid or duplicate doodad placement")
+            visited.add(args[0])
+    if (sites != actions or len(visited) != placements or
+            callbacks != Counter({("true",):1, ("false",):1})):
+        raise ValueError("Missing doodad action, placement or lifecycle callback")
+
+
 def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, private=(), startup=()):
     stream = list(tokens(script))
     ends = pairs(stream)
     verify_private_workers(stream, ends, private)
     verify_startup_bindings(stream,ends,startup)
+    verify_doodad_actions(stream,ends,startup)
     if scalars:
         verify_scalar_widgets(stream, ends, scalars)
     click_count = verify_click_index(stream, ends)

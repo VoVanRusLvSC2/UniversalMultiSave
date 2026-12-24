@@ -1,0 +1,49 @@
+// The bank stores only a numeric height and an index into compiled actions.
+void UMSD47_One(int placed,bool save) {
+    int action;
+    doodad site;
+    string k;
+    fixed amount;
+    k="UMS.DD47."+IntToString(placed);
+    if (save) {
+        if (DataTableValueExists(true,k+"A")) { UMS_SaveInt(k+"A",DataTableGetInt(true,k+"A")); }
+        if (DataTableValueExists(true,k+"Z")) {
+            UMS_SaveBool(k+"V",true);
+            UMS_SaveReal(k+"Z",DataTableGetFixed(true,k+"Z"));
+        }
+    }
+    else {
+        action=UMS_LoadInt(k+"A");
+        if (action<0 || action>@actions) {
+            DataTableSetString(true,"UMS.VerifyError","Invalid doodad animation "+k);
+            return;
+        }
+        if (action>0 || UMS_LoadBool(k+"V")) {
+            site=DoodadFromId(placed);
+            if (site==null) {
+                DataTableSetString(true,"UMS.FieldReport","Missing placed doodad "+k);
+                return;
+            }
+        }
+        if (action>0) {
+@play
+            DataTableSetInt(true,k+"A",action);
+        }
+        else if (DataTableValueExists(true,k+"A")) {
+            DataTableValueRemove(true,k+"A");
+            DataTableSetString(true,"UMS.FieldReport","Unknown earlier animation "+k);
+        }
+        if (UMS_LoadBool(k+"V")) {
+            amount=UMS_LoadReal(k+"Z");
+            ActorSend(ActorFromDoodad(site),"SetZ "+FixedToString(amount,6));
+            DataTableSetFixed(true,k+"Z",amount);
+        }
+        else if (DataTableValueExists(true,k+"Z")) {
+            DataTableValueRemove(true,k+"Z");
+            DataTableSetString(true,"UMS.FieldReport","Unknown earlier height "+k);
+        }
+    }
+}
+void UMSD47_IO(bool save) {
+@ids
+}
