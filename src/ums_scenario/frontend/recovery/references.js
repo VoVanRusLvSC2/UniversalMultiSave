@@ -585,10 +585,48 @@ function umsStartupTimerArrays(file,tag,spell,fields,order,functions,safe) {
     return arrays;
 }
 
-// Only scalar record leaves whose full prefix chain never escapes. Reading
+// Prove full initialization even when the editor emits assignments to sibling
+// fields in the same for loop. Unknown calls, exits and index mutations fail.
+function umsRecordLoop(statement,index,size,root,order,tag,spell,number) {
+    const loop=statement.parent?.parent;
+    if (tag(loop)!=="ForStatement" || !order.has(loop) || tag(index)!=="Identifier") return null;
+    const op=n=>tag(n)==="BinaryExpression" ? spell(n.operatorToken) : "";
+    const id=(n,key)=>tag(n)==="Identifier" && spell(n)===key;
+    function valid(n,idx,outer) {
+        const a=n.initializer,b=n.condition,c=n.incrementor;
+        if (tag(n.statement)!=="Block" || op(a)!=="=" || !id(a.left,idx) || number(a.right)!==0 ||
+            op(c)!=="+=" || !id(c.left,idx) || number(c.right)!==1 ||
+            !["<","<="].includes(op(b)) || !id(b.left,idx)) return false;
+        const limit=number(b.right)+(op(b)==="<="?1:0);
+        if (!Number.isInteger(limit) || limit<=0 || limit>2147483647 || (outer && limit!==size)) return false;
+        if (!loop.parent.statements.some(d=>tag(d)==="VariableDeclaration" && d.pos<loop.pos &&
+                spell(d.type)==="int" && spell(d.name)===idx)) return false;
+        for (const stmt of n.statement.statements) {
+            if (stmt===statement) continue;
+            if (outer && tag(stmt)==="ForStatement" && op(stmt.initializer)==="=") {
+                const child=spell(stmt.initializer.left);
+                if (child===idx || !valid(stmt,child,false)) return false;
+                continue;
+            }
+            const assign=stmt.expression;
+            if (tag(stmt)!=="ExpressionStatement" || op(assign)!=="=") return false;
+            let target=assign.left;
+            while (tag(target)==="ElementAccessExpression" || tag(target)==="PropertyAccessExpression") {
+                if (tag(target)==="ElementAccessExpression" && !["Identifier","NumericLiteral"].includes(tag(target.argumentExpression))) return false;
+                target=target.expression;
+            }
+            if (!id(target,root) || target===assign.left ||
+                !["Identifier","NumericLiteral","TrueKeyword","FalseKeyword","NullKeyword"].includes(tag(assign.right))) return false;
+        }
+        return true;
+    }
+    return valid(loop,spell(index),true) ? order.get(loop) : null;
+}
+
+// Only record leaves whose full prefix chain never escapes. Reading
 // another sibling is fine, copying the containing record is not.
 function umsRecordTimers(file,tag,spell,fields,order,functions,safe,borrow,origins) {
-    const wanted=[...fields].filter(k=>k.includes(".") && !k.includes("["));
+    const wanted=[...fields].filter(k=>k.includes("."));
     if (!wanted.length) return;
     const types=new Map(), globals=new Map();
     for (const n of file.statements) {
@@ -598,19 +636,49 @@ function umsRecordTimers(file,tag,spell,fields,order,functions,safe,borrow,origi
         table.set(id,table.has(id)?null:n);
     }
     const byRoot=new Map();
-    for (const key of wanted) {
-        const [root,...names]=key.split(".");
+    const literal=n=>tag(n)==="NumericLiteral" && /^(0|[1-9][0-9]*)$/.test(spell(n)) ? Number(spell(n)) : NaN;
+    const constants=new Map();
+    for (const [name,n] of globals) {
+        if (n && spell(n.type)==="int" && n.modifiers?.some(t=>tag(t)==="ConstKeyword") && n.initializer)
+            constants.set(name,literal(n.initializer));
+    }
+    if (constants.size) {
+        const work=[file];
+        while (work.length) {
+            const n=work.pop();
+            sdk_utils.forEachChild(n,c=>{work.push(c);});
+            if (n.name && ["VariableDeclaration","Parameter","ParameterDeclaration"].includes(tag(n)) &&
+                globals.get(spell(n.name))!==n) constants.delete(spell(n.name));
+        }
+    }
+    function number(n) {
+        if (tag(n)==="Identifier") return constants.get(spell(n));
+        if (tag(n)==="BinaryExpression" && spell(n.operatorToken)==="+")
+            return number(n.left)+number(n.right);
+        return literal(n);
+    }
+    for (const raw of wanted) {
+        const key=raw.replace(/\[\d+\]/,"[i0]");
+        const parts=raw.split(".");
+        const at=parts.findIndex(p=>p.includes("["));
+        const size=at<0 ? 0 : Number(parts[at].split("[")[1].slice(0,-1));
+        if (at>=0 && (!Number.isInteger(size) || size<=0 || size>2147483647)) continue;
+        const [root,...names]=parts.map(p=>p.split("[")[0]);
         const decl=globals.get(root);
         if (!decl || decl.initializer) continue;
-        let type=spell(decl.type);
+        function readType(type,pos) {
+            if (pos!==at) return spell(type);
+            return tag(type)==="ArrayType" && number(type.size)===size ? spell(type.elementType) : null;
+        }
+        let type=readType(decl.type,0),pos=0;
         for (const name of names) {
             const members=types.get(type)?.members.filter(m=>spell(m.name)===name);
             if (members?.length!==1 || members[0].initializer) { type=null; break; }
-            type=spell(members[0].type);
+            type=readType(members[0].type,++pos);
         }
         if (type!=="timer") continue;
         if (!byRoot.has(root)) byRoot.set(root,[]);
-        byRoot.get(root).push({key,names,decl,created:null,invalid:false});
+        byRoot.get(root).push({key,names,decl,at,size,created:null,invalid:false});
     }
     const scan=[file];
     while (scan.length && byRoot.size) {
@@ -619,8 +687,18 @@ function umsRecordTimers(file,tag,spell,fields,order,functions,safe,borrow,origi
         if (tag(node)!=="Identifier") continue;
         next: for (const item of byRoot.get(spell(node))||[]) {
             if (node===item.decl.name || item.invalid) continue;
-            let leaf=node;
-            for (const name of item.names) {
+            let leaf=node,index=null;
+            for (let depth=0;depth<=item.names.length;depth++) {
+                if (depth===item.at) {
+                    const slot=leaf.parent;
+                    if (tag(slot)!=="ElementAccessExpression" || slot.expression!==leaf) {
+                        item.invalid=true; continue next;
+                    }
+                    index=slot.argumentExpression;
+                    leaf=slot;
+                }
+                if (depth===item.names.length) break;
+                const name=item.names[depth];
                 const access=leaf.parent;
                 if (tag(access)!=="PropertyAccessExpression" || access.expression!==leaf) {
                     item.invalid=true; continue next;
@@ -641,8 +719,10 @@ function umsRecordTimers(file,tag,spell,fields,order,functions,safe,borrow,origi
                 if (op==="=" && p.left===leaf && tag(p.right)==="CallExpression" &&
                     tag(p.right.expression)==="Identifier" && spell(p.right.expression)==="TimerCreate" &&
                     !p.right.arguments.length && tag(p.parent)==="ExpressionStatement" &&
-                    order.has(p.parent) && item.created===null) {
-                    item.created=order.get(p.parent);
+                    item.created===null) {
+                    if (index) item.created=umsRecordLoop(p.parent,index,item.size,spell(node),order,tag,spell,number);
+                    else if (order.has(p.parent)) item.created=order.get(p.parent);
+                    if (item.created===null) item.invalid=true;
                     continue;
                 }
             }

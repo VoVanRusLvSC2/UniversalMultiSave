@@ -180,7 +180,9 @@ def generate(
         if kind=="timer" and len(dims)==1 and path.endswith("[i0]") and path[:-4].isidentifier() and path not in unused:
             if path[:-4] not in scripts.include_names:
                 timer_fields.add(path[:-4]+"["+str(dims[0][1])+"]")
-    timer_fields = {path for path in timer_fields if path.split(".",1)[0] not in scripts.include_names}
+        if kind=="timer" and len(dims)==1 and "." in path and path.count("[i0]")==1 and path not in unused:
+            timer_fields.add(path.replace("[i0]", "["+str(dims[0][1])+"]"))
+    timer_fields = {path for path in timer_fields if path.split(".",1)[0].split("[",1)[0] not in scripts.include_names}
     startup_timers = set()
     persistent = permanent_triggers(source,clock_keys,scripts.region_ids,scripts.point_ids,scripts.region_names,
                                     variable_units=True,timer_fields=timer_fields,placed_listeners=scripts.placed_listeners,

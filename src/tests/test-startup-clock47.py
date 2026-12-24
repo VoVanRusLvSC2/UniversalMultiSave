@@ -173,3 +173,38 @@ other.include_names.add("gv_state")
 blocked=generate(nested,[],[],expanded=True,scripts=other)[1]
 assert "Partial\ttimer\tgv_state.step.time" in blocked
 assert "Partial\ttrigger\tgt_run" in blocked
+
+indexed="""
+const int last=2;
+struct Entry { timer clock; int other; int[2] numbers; };
+Entry[last + 1] gv_array;
+void InitGlobals(){
+    int i;
+    int j;
+    for(i=0;i<=last;i+=1){
+        gv_array[i].other=0;
+        gv_array[i].clock=TimerCreate();
+        for(j=0;j<2;j+=1){gv_array[i].numbers[j]=0;}
+    }
+}
+void InitMap(){ InitGlobals(); }
+void Start(int i){ TimerStart(gv_array[i].clock, 9.0, false, c_timeGame); }
+"""
+def indexed_timers(text,path="gv_array[3].clock"):
+    result=set()
+    permanent_triggers(text,timer_fields=[path],startup_timers=result)
+    return result
+assert indexed_timers(indexed)=={"gv_array[i0].clock"}
+for old,new in (("i<=last","i<last"),("i=0","i=1"),("i+=1","i+=2"),
+                ("j+=1","i+=1"),("j=0","i=0"),("other=0","other=Other()"),
+                ("gv_array[i].other=0;","break;"),("gv_array[i].other=0;","i+=1;"),
+                ("gv_array[i].clock=TimerCreate()","gv_array[0].clock=TimerCreate()"),
+                ("last + 1","last + 2"),("const int","int")):
+    assert not indexed_timers(indexed.replace(old,new)),new
+assert not indexed_timers(indexed+"void Reset(){ Pass(gv_array[1]); }")
+assert not indexed_timers(indexed+"void Reset(){ gv_array[2].clock=TimerCreate(); }")
+assert not indexed_timers(indexed+"void Reset(int last){}")
+assert not indexed_timers(indexed,"gv_array[4].clock")
+leaf="struct S { timer[3] clocks; }; S gv_data; void InitGlobals(){int i;for(i=0;i<3;i+=1){gv_data.clocks[i]=TimerCreate();}} void InitMap(){InitGlobals();}"
+assert indexed_timers(leaf,"gv_data.clocks[3]")=={"gv_data.clocks[i0]"}
+print("PASS record arrays and timer members require exact dimensions, complete initialization and safe sibling loops")

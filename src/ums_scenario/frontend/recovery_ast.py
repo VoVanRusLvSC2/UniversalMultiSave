@@ -302,7 +302,7 @@ def _constant_events():
 
 
 def permanent_triggers(source, clock_keys=(), region_ids=(), point_ids=(), region_names=(), variable_units=False, timer_fields=(), placed_listeners=(), startup_timers=None):
-    if "TriggerCreate" not in source:
+    if "TriggerCreate" not in source and not (startup_timers is not None and timer_fields and "TimerCreate" in source):
         return {}
     vm, _ = _worker_parser()
     result = json.loads(vm.get("umsTriggerFactories")(
