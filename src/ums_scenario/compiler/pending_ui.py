@@ -23,7 +23,7 @@ def _eligible(code):
     return globals_, constants
 
 
-def pending_ui(tree, code, declarations, data):
+def pending_ui(tree, code, declarations, data, destinations=None):
     """Mark only adjacent statements in the same basic block."""
     if not code or "uwHandoff" in code:
         return {}
@@ -90,6 +90,8 @@ def pending_ui(tree, code, declarations, data):
             bounds = {(value,size) for name,path in refs for size,(literal,value)
                       in zip(fields[name],path) if not literal}
             found[pc] = (child,ctor,captured,sorted(bounds))
+            if destinations is not None:
+                destinations[pc]=(target,child)
     return found
 
 

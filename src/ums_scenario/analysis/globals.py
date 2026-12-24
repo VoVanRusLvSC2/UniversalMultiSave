@@ -96,6 +96,7 @@ def extent(expr, constants):
 @dataclass
 class ScriptState:
     rows: list = field(default_factory=list)
+    staged_bindings: dict = field(default_factory=dict, init=False)
     external_sizes: dict = field(default_factory=dict)
     unused_banks: set = field(default_factory=set)
     timed_effects: set = field(default_factory=set)

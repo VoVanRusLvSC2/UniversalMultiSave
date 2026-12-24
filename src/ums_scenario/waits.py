@@ -327,7 +327,7 @@ def timer_context(actions, code):
     ], init
 
 
-def wait_worker(name, body, owner, code="", film=False, *, readers=(), markers=(), staging=None):
+def wait_worker(name, body, owner, code="", film=False, *, readers=(), markers=(), staging=None, staged_bindings=None):
     """Build a trigger worker without reevaluating original GUI conditions."""
     if "// Actions" not in body:
         raise ValueError("blocking call or custom prologue")
@@ -502,7 +502,8 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), markers=(
             data.append((kind, var))
     # A constructor may be the last lexical use of a local before Wait.
     from .compiler.pending_ui import pending_ui
-    handoffs = pending_ui(tree, code, declarations, scalars) if "LastCreated" in actions and "Dialog" in actions else {}
+    destinations={}
+    handoffs = pending_ui(tree, code, declarations, scalars, destinations) if "LastCreated" in actions and "Dialog" in actions else {}
     required = {pc: info[2] for pc, info in handoffs.items()}
     for kind, var, default in skip_fields:
         locals_.append(f"{kind} {var}={default};")
@@ -700,6 +701,8 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), markers=(
         # Keep declaration/restore indentation used by the entry bridge.
         worker = "\n".join(s if len(s)-len(s.lstrip())<=8 else s.lstrip() for s in worker.split("\n"))
     verify_worker(worker)
+    if staged_bindings is not None and staging is not None:
+        staged_bindings[owner]=(name,tuple(destinations.values()))
     return worker, count, counts
 
 
@@ -987,11 +990,11 @@ def extra_entries(workers, entries, report):
     return install, callbacks
 
 
-def expand_waits(root, code, cinema=False, local_code="", local_files=None, regions=(), doodads=(), worker_triggers=None, startup_regions=(), markers=()):
+def expand_waits(root, code, cinema=False, local_code="", local_files=None, regions=(), doodads=(), worker_triggers=None, startup_regions=(), markers=(), staged_bindings=None):
     """Replace supported trigger actions only in the generated components copy."""
     staging={}
     def bound_worker(*args,**kwargs):
-        result=wait_worker(*args, readers=helpers.region_readers, markers=markers, staging=staging, **kwargs)
+        result=wait_worker(*args, readers=helpers.region_readers, markers=markers, staging=staging, staged_bindings=staged_bindings, **kwargs)
         if result[2].get("doodad") and not doodads:
             raise ValueError("unresolved placed doodad")
         return result

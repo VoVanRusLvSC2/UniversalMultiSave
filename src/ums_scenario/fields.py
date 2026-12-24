@@ -117,8 +117,8 @@ def generate(
     retire_timers = ({args[0] for args in private_countdowns(source, retire=True).values()}
                      if private_timers else set())
     retire_timers.intersection_update(private_timers)
-    flag_controls, flag_panels = {}, {}
-    builders, children, private = dialog_families(source, flag_controls, flag_panels) if expanded else ({}, {}, {})
+    flag_controls, flag_panels, staged_images = {}, {}, {}
+    builders, children, private = dialog_families(source, flag_controls, flag_panels, staged_images) if expanded else ({}, {}, {})
     if expanded:
         for path, recipe in image_builders(source).items():
             if path in builders:
@@ -698,6 +698,22 @@ def generate(
         private = retirement(lines, report, private, children, scripts.include_names)
         from .compiler.dialogs import startup_controls
         verified_controls = startup_controls(flag_controls, persistent, fixed_triggers, children, private, scripts.include_names)
+        if staged_images and transformed:
+            handoffs={name:set(destinations) for name,destinations in scripts.staged_bindings.values() if destinations}
+            for child,candidate in staged_images.items():
+                if child not in children:
+                    continue
+                parent=children[child][0]
+                if handoffs.get(candidate[1])!={(child,True),(parent,False)}:
+                    continue
+                if parent in scripts.include_names or child in scripts.include_names:
+                    continue
+                certified=startup_controls({child:candidate},persistent,fixed_triggers,children,private,scripts.include_names)
+                if child in certified:
+                    verified_controls.update(certified)
+                    flag_panels[parent]=[child]
+        if any(row[0]=="image" for row in verified_controls.values()):
+            lines.append(galaxy("CheckStartupImage"))
         # A proven constructor says nothing about private template state.
         # Keep the partial rating, but describe the actual recovery contract.
         for i, entry in enumerate(report):
@@ -706,6 +722,10 @@ def generate(
                 continue
             _, kind, path, reason = parts
             if kind == "Control" and path in children and reason == "Existing control":
+                if path in verified_controls and verified_controls[path][0]=="image":
+                    report[i]=(f"Supported\tControl\t{path}\tStaged private startup image under {children[path][0]}. "
+                               "Parent and dimensions read back, texture checked against the setter journal.")
+                    continue
                 if path in verified_controls and verified_controls[path][0]=="label":
                     writes = verified_controls[path][1]
                     report[i] = (f"Supported\tControl\t{path}\tPrivate startup label under {children[path][0]}. "
@@ -997,13 +1017,16 @@ def generate(
                         if parent in conflicts:
                             parent = "@global@" + parent
                         child_factory = "UMSX_Child" + binding_key(path, "Control")
+                        verify_image=""
+                        if path in verified_controls and verified_controls[path][0]=="image":
+                            verify_image=f" UMSX_CheckStartupImage47(k,{v});"
                         # 0 = older snapshot without a presence record. Do not
                         # interpret a missing field as an instruction to destroy.
                         stmt = (
                             f'if (UMS_LoadInt(k+"Child")==2) {{ if ({v}<=0 && {parent}>0) {{ {child_factory}(); }} '
                             f'if ({v}<=0 || {parent}<=0 || DialogControlGetDialog({v})!={parent}) {{ '
                             f'DataTableSetString(true,"UMS.VerifyError","Control parent mismatch "+k); }} '
-                            f'else {{ {stmt} }} }} '
+                            f'else {{ {stmt}{verify_image} }} }} '
                             f'else if (UMS_LoadInt(k+"Child")==1) {{ '
                             f'if ({v}>0 && {parent}>0 && DialogControlGetDialog({v})=={parent}) {{ '
                             f'UMS_RegisterControl(k,0); UMSL47_ForgetControl({v}); DialogControlDestroy({v}); {v}=c_invalidDialogControlId; }} }} '
@@ -1408,7 +1431,7 @@ def dialog_projection(code):
     return dialog_families(code)[:2]
 
 
-def dialog_families(code, flag_controls=None, flag_panels=None):
+def dialog_families(code, flag_controls=None, flag_panels=None, staged_images=None):
     """Project only owned UI operations from Recovery statement trees."""
     if "DialogCreate" not in code:
         return {}, {}, {}
@@ -1417,6 +1440,8 @@ def dialog_families(code, flag_controls=None, flag_panels=None):
 
     vm, _ = _worker_parser()
     projection = json.loads(vm.get("umsDialogBuilders")(_parser_input(code), True))
+    if staged_images is not None:
+        staged_images.update(projection.get("stagedImages", {}))
     if flag_panels is not None:
         flag_panels.update(projection.get("flagPanels", {}))
     if flag_controls is not None:

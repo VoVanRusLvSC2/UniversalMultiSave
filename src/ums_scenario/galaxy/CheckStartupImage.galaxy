@@ -1,0 +1,28 @@
+// Template property 4 is not generally readable. Verify the journal for
+// these raw image controls and read dimensions through dedicated getters.
+void UMSX_CheckStartupImage47(string key,int id) {
+    int p=1;
+    int q;
+    string k;
+    string image;
+    if (DialogControlGetType(id)!=c_triggerControlTypeImage) {
+        DataTableSetString(true,"UMS.VerifyError","Startup image type mismatch "+key);
+        return;
+    }
+    while (p<c_maxPlayers) {
+        q=UMS_GetMappedPlayer(p);
+        k=key+"u"+IntToString(p);
+        if (q>0 && q<c_maxPlayers && PlayerType(q)==c_playerTypeUser && PlayerStatus(q)==c_playerStatusActive && UMS_LoadInt(k+"Type")>0) {
+            image="UMS.ui."+IntToString(id)+"."+IntToString(q)+"Image";
+            if (!UMS_LoadBool(k+"HasW") || DialogControlGetWidth(id,q)!=UMS_LoadInt(k+"W") || DialogControlGetHeight(id,q)!=UMS_LoadInt(k+"H")) {
+                DataTableSetString(true,"UMS.VerifyError","Startup image size mismatch "+key+" P"+IntToString(q));
+                return;
+            }
+            if (!UMS_LoadBool(k+"HasImage") || !DataTableValueExists(true,image) || DataTableGetString(true,image)!=UMS_LoadString(k+"Image")) {
+                DataTableSetString(true,"UMS.VerifyError","Startup image journal mismatch "+key+" P"+IntToString(q));
+                return;
+            }
+        }
+        p+=1;
+    }
+}

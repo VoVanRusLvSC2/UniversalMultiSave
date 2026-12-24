@@ -642,6 +642,53 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null) {
         if (!references.get(callback)?.every(n=>tag(n.parent)==="FunctionDeclaration")) continue;
         if (activations.get(callback)===1 && owners.get(callback)) flagControls[id]=[callback,owners.get(callback),kind,setters.length];
     }
+    // A standalone startup callback may yield between creation and binding.
+    // Prove the whole body, including every implicit register use. Reads in
+    // unrelated threads cannot observe this callback's LastCreated register.
+    const stagedImages={};
+    for(const fn of functions) {
+        const callback=text(fn.name), trigger=owners.get(callback);
+        if(!trigger || activations.get(callback)!==1 ||
+           !references.get(callback)?.every(n=>tag(n.parent)==="FunctionDeclaration")) continue;
+        const steps=fn.body.statements.map(expr).filter(n=>n && call(n)!=="Wait");
+        if(steps.length<4 || call(steps[0])!=="DialogCreate" || steps[0].arguments.length!==6 ||
+            !steps[0].arguments.every(n=>["NumericLiteral","TrueKeyword","FalseKeyword"].includes(tag(n)) ||
+                (tag(n)==="Identifier" && /^c_anchor\w+$/.test(text(n))))) continue;
+        const parent=text(steps[1].left), child=text(steps[3].left);
+        if(!closures.has(parent) || closures.get(parent).length!==1 || closures.get(parent)[0]!==child ||
+           !bindings.has(steps[1]) || !bindings.has(steps[3]) ||
+           call(steps[1].right)!=="DialogLastCreated" || call(steps[3].right)!=="DialogControlLastCreated" ||
+           call(steps[2])!=="DialogControlCreate" || steps[2].arguments.length!==2 ||
+           text(steps[2].arguments[0])!==parent || text(steps[2].arguments[1])!=="c_triggerControlTypeImage") continue;
+        if(!fn.body.statements.every((stmt,i)=>{
+            const x=expr(stmt);
+            if(!x) {
+                if(i===fn.body.statements.length-1 && tag(stmt)==="ReturnStatement")
+                    return tag(stmt.expression)==="TrueKeyword";
+                const body=stmt.thenStatement?.statements;
+                return i===0 && tag(stmt)==="IfStatement" && !stmt.elseStatement &&
+                    text(stmt.expression)==="!runActions" && body?.length===1 &&
+                    tag(body[0])==="ReturnStatement" && tag(body[0].expression)==="TrueKeyword";
+            }
+            if(call(x)==="Wait") return !shadow.has("Wait") && x.arguments.length===2 &&
+                tag(x.arguments[0])==="NumericLiteral" && text(x.arguments[1])==="c_timeGame";
+            return steps.indexOf(x)<4 || panelWrite(x) || call(x)==="DialogControlSetSize" ||
+                call(x)==="libNtve_gf_SetDialogItemImage";
+        })) continue;
+        if(!refs.get(parent).every(n=>!call(n.parent) || n.parent===steps[2] || panelWrite(n.parent))) continue;
+        const writes=refs.get(child).map(n=>n.parent).filter(n=>call(n));
+        if(!writes.length || !writes.every(n=>!shadow.has(call(n)) &&
+            call(n.arguments[1])==="PlayerGroupAll" && n.arguments[1].arguments.length===0 &&
+            call(n)==="DialogControlSetSize" && n.arguments.length===4 &&
+            n.arguments.slice(2).every(v=>tag(v)==="NumericLiteral") ||
+            !shadow.has(call(n)) && call(n)==="libNtve_gf_SetDialogItemImage" && n.arguments.length===3 &&
+            tag(n.arguments[1])==="StringLiteral" && call(n.arguments[2])==="PlayerGroupAll" &&
+            n.arguments[2].arguments.length===0)) continue;
+        if(shadow.has("PlayerGroupAll") || !steps.slice(4).every(n=>writes.includes(n) ||
+            (panelWrite(n) && text(n.arguments[0])===parent && n.arguments.slice(1).every(v=>
+                ["TrueKeyword","FalseKeyword","NumericLiteral"].includes(tag(v)))))) continue;
+        stagedImages[child]=[callback,trigger,"image",writes.length];
+    }
     const flagPanels={};
     const safePanel=[...implicit].every(n=>call(n)!=="DialogLastCreated" ||
         bindings.has(n.parent) || panelWrite(n.parent));
@@ -650,7 +697,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null) {
         if (!refs.get(key).every(n=>!call(n.parent) || bindings.has(n.parent) || panelWrite(n.parent))) continue;
         flagPanels[key]=closures.get(key);
     }
-    return JSON.stringify({flagPanels,flagControls,dialogs,children:Object.fromEntries(children),privateDialogs:Object.fromEntries(closures),registered:Object.fromEntries(registered)});
+    return JSON.stringify({stagedImages,flagPanels,flagControls,dialogs,children:Object.fromEntries(children),privateDialogs:Object.fromEntries(closures),registered:Object.fromEntries(registered)});
 }
 
 // Only native constructors with immutable arguments may run again in the
