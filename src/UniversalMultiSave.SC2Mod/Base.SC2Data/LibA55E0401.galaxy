@@ -2598,6 +2598,7 @@ void UMSX_libNtve_gf_SetDialogItemFillColor(int id,color value,playergroup pg) {
 bool UMSX_BankKeyExists(bank source,string section,string k);
 void UMSX_Properties(string key,string m,int id,int p,playergroup pg,bool save) {
     int bits;
+    int kind;
     string k=key+"Prop";
     m=m+"Prop";
     if (save) {
@@ -2619,28 +2620,45 @@ void UMSX_Properties(string key,string m,int id,int p,playergroup pg,bool save) 
         if (save) { UMS_SaveString(k+"1",DataTableGetString(true,m+"1")); }
         else { UMSX_DialogControlSetPropertyAsString(id,c_triggerControlPropertyModel,pg,UMS_LoadString(k+"1")); }
     }
-    if ((bits&2)!=0) {
-        if (save) { UMS_SaveReal(k+"2",DataTableGetFixed(true,m+"2")); }
-        else { UMSX_DialogControlSetPropertyAsFixed(id,c_triggerControlPropertyMinValue,pg,UMS_LoadReal(k+"2")); }
-    }
-    if ((bits&4)!=0) {
-        if (save) { UMS_SaveReal(k+"4",DataTableGetFixed(true,m+"4")); }
-        else { UMSX_DialogControlSetPropertyAsFixed(id,c_triggerControlPropertyMaxValue,pg,UMS_LoadReal(k+"4")); }
-    }
-    if ((bits&8)!=0) {
-        // A user dragging a slider bypasses the setter. Read only a standard
-        // slider whose value property has already been materialized.
-        if (DialogControlGetType(id)==c_triggerControlTypeSlider && UMSX_StandardControl(id)) {
-            if (save) { UMS_SaveReal(k+"8",DialogControlGetPropertyAsFixed(id,c_triggerControlPropertyValue,p)); }
+    if ((bits&14)!=0) {
+        kind=DialogControlGetType(id);
+        if ((kind==c_triggerControlTypeSlider || kind==c_triggerControlTypeProgressBar) && UMSX_StandardControl(id)) {
+            if (save) {
+                if ((bits&2)!=0) { UMS_SaveReal(k+"2",DialogControlGetPropertyAsFixed(id,c_triggerControlPropertyMinValue,p)); }
+                if ((bits&4)!=0) { UMS_SaveReal(k+"4",DialogControlGetPropertyAsFixed(id,c_triggerControlPropertyMaxValue,p)); }
+                if ((bits&8)!=0) { UMS_SaveReal(k+"8",DialogControlGetPropertyAsFixed(id,c_triggerControlPropertyValue,p)); }
+            }
             else {
-                UMSX_DialogControlSetPropertyAsFixed(id,c_triggerControlPropertyValue,pg,UMS_LoadReal(k+"8"));
-                if (DialogControlGetPropertyAsFixed(id,c_triggerControlPropertyValue,p)!=UMS_LoadReal(k+"8")) {
-                    DataTableSetString(true,"UMS.VerifyError","Slider mismatch "+key+" P"+IntToString(p));
+                if ((bits&2)!=0) { UMSX_DialogControlSetPropertyAsFixed(id,c_triggerControlPropertyMinValue,pg,UMS_LoadReal(k+"2")); }
+                if ((bits&4)!=0) { UMSX_DialogControlSetPropertyAsFixed(id,c_triggerControlPropertyMaxValue,pg,UMS_LoadReal(k+"4")); }
+                // A disjoint range can clamp the minimum to the old maximum.
+                // Retry only after both properties exist on the new widget.
+                if ((bits&6)==6 && DialogControlGetPropertyAsFixed(id,c_triggerControlPropertyMinValue,p)!=UMS_LoadReal(k+"2")) {
+                    UMSX_DialogControlSetPropertyAsFixed(id,c_triggerControlPropertyMinValue,pg,UMS_LoadReal(k+"2"));
+                }
+                if ((bits&8)!=0) { UMSX_DialogControlSetPropertyAsFixed(id,c_triggerControlPropertyValue,pg,UMS_LoadReal(k+"8")); }
+                if ((bits&2)!=0 && DialogControlGetPropertyAsFixed(id,c_triggerControlPropertyMinValue,p)!=UMS_LoadReal(k+"2")) {
+                    DataTableSetString(true,"UMS.VerifyError","Minimum mismatch "+key+" P"+IntToString(p));
+                }
+                if ((bits&4)!=0 && DialogControlGetPropertyAsFixed(id,c_triggerControlPropertyMaxValue,p)!=UMS_LoadReal(k+"4")) {
+                    DataTableSetString(true,"UMS.VerifyError","Maximum mismatch "+key+" P"+IntToString(p));
+                }
+                if ((bits&8)!=0 && DialogControlGetPropertyAsFixed(id,c_triggerControlPropertyValue,p)!=UMS_LoadReal(k+"8")) {
+                    if (kind==c_triggerControlTypeSlider) { DataTableSetString(true,"UMS.VerifyError","Slider mismatch "+key+" P"+IntToString(p)); }
+                    else { DataTableSetString(true,"UMS.VerifyError","Progress mismatch "+key+" P"+IntToString(p)); }
                 }
             }
         }
-        else if (save) { UMS_SaveReal(k+"8",DataTableGetFixed(true,m+"8")); }
-        else { UMSX_DialogControlSetPropertyAsFixed(id,c_triggerControlPropertyValue,pg,UMS_LoadReal(k+"8")); }
+        else if (save) {
+            if ((bits&2)!=0) { UMS_SaveReal(k+"2",DataTableGetFixed(true,m+"2")); }
+            if ((bits&4)!=0) { UMS_SaveReal(k+"4",DataTableGetFixed(true,m+"4")); }
+            if ((bits&8)!=0) { UMS_SaveReal(k+"8",DataTableGetFixed(true,m+"8")); }
+        }
+        else {
+            if ((bits&2)!=0) { UMSX_DialogControlSetPropertyAsFixed(id,c_triggerControlPropertyMinValue,pg,UMS_LoadReal(k+"2")); }
+            if ((bits&4)!=0) { UMSX_DialogControlSetPropertyAsFixed(id,c_triggerControlPropertyMaxValue,pg,UMS_LoadReal(k+"4")); }
+            if ((bits&8)!=0) { UMSX_DialogControlSetPropertyAsFixed(id,c_triggerControlPropertyValue,pg,UMS_LoadReal(k+"8")); }
+        }
     }
     if ((bits&16)!=0) {
         if (save) { UMS_SaveText(k+"16",DataTableGetText(true,m+"16")); }

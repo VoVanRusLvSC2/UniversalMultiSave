@@ -163,7 +163,8 @@ print("PASS checkbox script and XML constructor routing with single argument eva
 vm=quickjs.Context()
 vm.eval("""
 let table={},bank={},live={},reads=0,standard=true,kind=1,failed=false,error="";
-const c_triggerControlTypeSlider=1,c_triggerControlPropertyValue=8;
+const c_triggerControlTypeSlider=1,c_triggerControlPropertyValue=8,c_triggerControlTypeProgressBar=3,
+      c_triggerControlPropertyMinValue=2,c_triggerControlPropertyMaxValue=4;
 const IntToString=String;
 function DialogControlGetType(id){return kind}
 function UMSX_StandardControl(id){return standard}
@@ -202,3 +203,27 @@ standard=true;kind=2;UMSX_Properties("other","b",1,2,[2],true);
 reads===203 && error==="Slider mismatch right P1" && bank.xmlProp8===42 && bank.otherProp8===9
 """)
 print("PASS slider live value, zero, seat remap and readback x100, XML and missing properties excluded")
+
+assert vm.eval("""
+let range;
+DialogControlGetPropertyAsFixed=(id,prop,p)=>range[prop];
+UMSX_DialogControlSetPropertyAsFixed=(id,prop,pg,v)=>{
+ if(prop===2)range[2]=Math.min(v,range[4]);
+ if(prop===4)range[4]=Math.max(v,range[2]);
+ range[8]=Math.min(range[4],Math.max(range[2],prop===8?v:range[8]));
+};
+error="";
+table.progressProp=14;
+for(kind of [1,3]){
+ for(let i=0;i<100;i++){
+   let lo=i%2?100:-100;
+   range={2:lo,4:lo+20,8:lo+9};
+   UMSX_Properties("bar","progress",1,1,[1],true);
+   range={2:-lo,4:-lo+20,8:-lo};
+   UMSX_Properties("bar","progress",2,2,[2],false);
+   if(error || range[2]!==lo || range[4]!==lo+20 || range[8]!==lo+9)throw Error(error||"range");
+ }
+}
+true
+""")
+print("PASS slider and progress ranges x200 across disjoint intervals and mapped seats")
