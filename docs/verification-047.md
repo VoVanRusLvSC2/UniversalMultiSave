@@ -1115,3 +1115,9 @@ The [DATA leaf comparison](verification-047-r234-data.json) reuses the R208 inve
 * R239 traces library clock allocation through guarded initializers and identifies native readers outside the map rewrite. The dependency used by Escape directly reads the elapsed time of two clocks and starts one. A restarted native interval can expose different elapsed time to those readers. Both remain Partial.
 
 These checks do not establish offline gameplay or multiplayer equivalence.
+
+### R239–242 — event registration and point observers
+
+[Full R239 matrix](verification-047-r239-full.json) covers 12 offline package builds, 204,052 call sites and 2,047 matching original components after removal. 7,372 supported and 1,824 partial records. No blocked, unstable or unsupported rows in this run. External state includes 3 skipped records and 11 unbound members. These are compiler results only.
+
+R242 focused Ice Baneling Escape build moved 17 trigger records to supported and left 39 partial records. Packed event checks passed including six placed bindings. Ordered registration snapshots retain the original point and filter across a unit replacement. Editor generation matched 434 functions and the automated suite printed 554 PASS lines. Live rollback remains unverified for this build.
