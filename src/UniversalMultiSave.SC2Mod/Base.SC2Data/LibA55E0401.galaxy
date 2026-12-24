@@ -3159,7 +3159,13 @@ void UMSX_Appearance(string k,int id,int p,playergroup pg,bool save) {
             UMSX_DialogControlSetPropertyAsColor(id,c_triggerControlPropertyColor,pg,ColorWithAlpha(100,100,100,100));
             DataTableValueRemove(true,m+"C");
         }
-        if (UMS_LoadBool(k+"HasT")) { UMSX_DialogControlSetPropertyAsText(id,c_triggerControlPropertyTooltip,pg,UMS_LoadText(k+"T")); }
+        if (UMS_LoadBool(k+"HasT")) {
+            if (!UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"NameT"+k+"T")) {
+                DataTableSetString(true,"UMS.VerifyError","Missing tooltip "+k);
+                return;
+            }
+            UMSX_DialogControlSetPropertyAsText(id,c_triggerControlPropertyTooltip,pg,UMS_LoadText(k+"T"));
+        }
         else if (DataTableValueExists(true,m+"T") && UMSX_StandardControl(id)) {
             UMSX_DialogControlSetPropertyAsText(id,c_triggerControlPropertyTooltip,pg,StringToText(""));
             DataTableValueRemove(true,m+"T");
@@ -4414,7 +4420,16 @@ void UMSX_ListRows(string k,int id,int p,playergroup pg,bool save) {
         return;
     }
     n=UMS_LoadInt(k+"List")-1;
-    if (n<0) { return; }
+    // Unobserved templates have neither key. A selection of zero is a
+    // recorded value, so losing just one key must not clear a live vote.
+    if (!UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+k+"Selected")) {
+        if (n>=0) { DataTableSetString(true,"UMS.VerifyError","Incomplete list "+k+" selection"); }
+        return;
+    }
+    if (n<0) {
+        DataTableSetString(true,"UMS.VerifyError","Incomplete list "+k+" count");
+        return;
+    }
     if (UMS_LoadInt(k+"Selected")>n) {
         DataTableSetString(true,"UMS.VerifyError","Invalid selection "+k);
         return;

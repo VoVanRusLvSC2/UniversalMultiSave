@@ -218,7 +218,7 @@ Object.assign(api,{
  UMS_GetMappedPlayer:p=>3-p,DialogControlGetType:()=>3,
  UMS_SaveText:api.UMS_SaveString,UMS_LoadText:api.UMS_LoadString,
  libA55E0401_gv_ums_src:1,libA55E0401_gv_ums_sec:"live",
- UMSX_TotalKeyCount:()=>Object.keys(store).length,UMSX_BankKeyExists:(_,s,k)=>k.startsWith("NameT") && Object.hasOwn(store,k.slice(5)),
+ UMSX_TotalKeyCount:()=>Object.keys(store).length,UMSX_BankKeyExists:(_,s,k)=>k.startsWith("NameT") ? Object.hasOwn(store,k.slice(5)) : k.startsWith("I") && Object.hasOwn(store,k.slice(1)),
  DataTableSetText:api.DataTableSetString,DataTableGetText:api.DataTableGetString,
  DataTableSetInt:api.DataTableSetString,DataTableGetInt:api.DataTableGetString,DataTableGetFixed:api.DataTableGetString,
  DialogControlRemoveAllItems:(id,pg)=>pg.forEach(p=>list(id,p).length=0),
@@ -255,6 +255,24 @@ for(let pass=0;pass<20;pass++){
 }
 console.log('PASS two viewers, list deletion and fade restored on a new control after seat swap x20');
 
+// An explicit zero selection differs from a missing bank key.
+for(const section of ['live','UMS12_Recovery']){
+ api.libA55E0401_gv_ums_sec=section;
+ for(const missing of ['Selected','List','L1']){
+  api.UMSX_ListRows('Vote',53,1,[1],true);
+  const old=store['Vote'+missing];
+  delete store['Vote'+missing];
+  registry['UMS.VerifyError']='';
+  const before=[...list(94,2)];
+  api.UMSX_ListRows('Vote',94,2,[2],false);
+  assert.match(registry['UMS.VerifyError'],/Incomplete list Vote/);
+  assert.deepEqual(list(94,2),before);
+  store['Vote'+missing]=old;
+ }
+}
+registry['UMS.VerifyError']='';
+api.libA55E0401_gv_ums_sec='live';
+console.log('PASS missing row, selection and count detected before replacing a live vote list');
 const normalSelect=api.DialogControlSelectItem;
 api.DialogControlSelectItem=()=>{};
 mirror["94selected1"]=0;
@@ -947,6 +965,19 @@ for (const id of [301,302]) {
 }
 assert.equal(registry['UMS.ui.302.2T'],'hint');
 console.log('PASS initial empty label, button caption and tooltip survive later changes');
+registry["UMS.VerifyError"]="";
+api.UMSX_Appearance("VoteHint",302,2,[2],true);
+api.UMSX_DialogControlSetPropertyAsText(302,11,[2],"later");
+delete store.VoteHintT;
+api.UMSX_Appearance("VoteHint",302,2,[2],false);
+assert.match(registry["UMS.VerifyError"],/Missing tooltip VoteHint/);
+assert.equal(mirror["302caption11p2"],"later");
+registry["UMS.VerifyError"]="";
+store.VoteHintT="";
+api.UMSX_Appearance("VoteHint",302,2,[2],false);
+assert.equal(mirror["302caption11p2"],"");
+assert.equal(registry["UMS.VerifyError"],"");
+console.log('PASS missing tooltip is rejected and an explicitly empty tooltip is applied');
 
 load('Tracked','UMSX_RawGeometry','UMSX_DialogControlCreate','UMSX_DialogControlCreateInPanel','UMSX_DialogControlCreateInPanelFromTemplate');
 let rawCalls=0;

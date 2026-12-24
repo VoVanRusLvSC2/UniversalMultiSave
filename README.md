@@ -6,7 +6,7 @@
 
 **Inspect Galaxy** with **Advanced settings → choose original → Analyze map → Explore Galaxy tree**. The private HTML report includes the source. It links syntax, types, declarations, event bindings and control flow. Unsupported syntax, unknown symbols and uncertain types remain visible.
 
-[Project structure](docs/architecture-043.md) · [0.47 checks](docs/verification-047.md) · [Инструкция на русском](docs/ru.md)
+[Отчёт по 12 картам](docs/status-047-ru.md) · [Project structure](docs/architecture-043.md) · [0.47 checks](docs/verification-047.md) · [Инструкция на русском](docs/ru.md)
 
 Rebuild gameplay copies from the editable original for multipart saves. Each A/B generation can use up to 32 files per player. Keep all files with the same bank prefix together. [Map checks](docs/maps.md) · [0.42 validation](docs/verification-042.md)
 
