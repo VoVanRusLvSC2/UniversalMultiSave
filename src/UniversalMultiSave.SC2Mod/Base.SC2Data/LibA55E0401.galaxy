@@ -11828,6 +11828,31 @@ void libA55E0401_gf_GuiPanelIO (int lp_id, string lp_key, bool lp_save) {
             }
         }
 
+        if ((DialogIsEnabled(lp_id) != (libA55E0401_gf_GuiI(lv_s, 2) == 1))) {
+            libA55E0401_gv_ums_unverified = (libA55E0401_gv_ums_unverified + 1);
+            DataTableSetString(true, "UMS.FieldReport", ("Dialog enabled mismatch " + lp_key));
+        }
+
+        if ((((StringWord(lv_s, 9) != "") && (DialogIsImageVisible(lp_id) != (libA55E0401_gf_GuiI(lv_s, 9) == 1))) == true)) {
+            libA55E0401_gv_ums_unverified = (libA55E0401_gv_ums_unverified + 1);
+            DataTableSetString(true, "UMS.FieldReport", ("Dialog image visible mismatch " + lp_key));
+        }
+
+        if (((((DialogGetTransparency(lp_id) - libA55E0401_gf_GuiF(lv_s, 8)) > 0.0003) || ((libA55E0401_gf_GuiF(lv_s, 8) - DialogGetTransparency(lp_id)) > 0.0003)) == true)) {
+            libA55E0401_gv_ums_unverified = (libA55E0401_gv_ums_unverified + 1);
+            DataTableSetString(true, "UMS.FieldReport", ("Dialog transparency mismatch " + lp_key));
+        }
+
+        if ((((DialogIsFullscreen(lp_id) == false) && ((DialogGetWidth(lp_id) != libA55E0401_gf_GuiI(lv_s, 3)) || (DialogGetHeight(lp_id) != libA55E0401_gf_GuiI(lv_s, 4)))) == true)) {
+            libA55E0401_gv_ums_unverified = (libA55E0401_gv_ums_unverified + 1);
+            DataTableSetString(true, "UMS.FieldReport", ("Dialog size mismatch " + lp_key));
+        }
+
+        if ((((((DialogIsFullscreen(lp_id) == false) && (lv_parent >= 0)) && ((lv_parent == 0) || (StringWord(lv_s, 10) != ""))) && ((((DialogGetAnchor(lp_id) != libA55E0401_gf_GuiI(lv_s, 5)) || (DialogGetOffsetX(lp_id) != libA55E0401_gf_GuiI(lv_s, 6))) || (DialogGetOffsetY(lp_id) != libA55E0401_gf_GuiI(lv_s, 7))) || ((lv_parent > 0) && (DialogGetRelativeAnchor(lp_id) != libA55E0401_gf_GuiI(lv_s, 10))))) == true)) {
+            libA55E0401_gv_ums_unverified = (libA55E0401_gv_ums_unverified + 1);
+            DataTableSetString(true, "UMS.FieldReport", ("Dialog position mismatch " + lp_key));
+        }
+
         UMSX_DialogMountIO(lp_key, lp_id, false);
         while ((lv_p < c_maxPlayers)) {
             lv_visible = (UMSOpBitAnd(libA55E0401_gf_GuiI(lv_s, 1), UMSOpShiftLeft(1, lv_p)) != 0);

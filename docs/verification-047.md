@@ -994,3 +994,12 @@ The offline suite produced 527 PASS lines. The packed Party script sends
 the cooldown parent and both child dialogs through the new save and
 prepare passes. Zealot keeps its existing registered-dialog path.
 The packed callback checks passed on both. No new gameplay result.
+
+### R217 registered dialog verification
+
+Read back enabled, background visibility, transparency, width, height,
+anchor, relative anchor and both offsets after native layout writes and
+before unit attachments. Skip geometry managed by fullscreen mode.
+Each simulated mismatch is detected independently in staging and recovery.
+The native editor saved, reopened and compiled the XML with 434 matching
+bodies. The offline suite produced 528 PASS lines. No gameplay claim.

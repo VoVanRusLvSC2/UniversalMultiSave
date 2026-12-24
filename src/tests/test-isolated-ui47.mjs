@@ -251,6 +251,34 @@ env.ums_dest=[0,1,0];
 env.ums_panelIO(12,"masked",false);
 console.log("PASS masked dialog x100 keeps inactive seats live, follows seat remap and skips an absent target");
 
+// Simulate one ignored native setter at a time, including default zero offsets.
+for (const section of ["UMS12_Staging","UMS12_Recovery"]) {
+    env.ums_sec=section;
+    env.ums_masked=false;
+    env.ums_overlayCount=0;
+    env.ums_widget=[17,19];
+    env.DialogSetVisible=(_,p,v)=>{shown[p]=v};
+    full=false;parent=17;
+    for (const [getter,reason] of [
+        ["IsEnabled","enabled"],["IsImageVisible","image visible"],
+        ["GetTransparency","transparency"],["GetWidth","size"],["GetHeight","size"],
+        ["GetAnchor","position"],["GetRelativeAnchor","position"],
+        ["GetOffsetX","position"],["GetOffsetY","position"]
+    ]) {
+        const name="Dialog"+getter, original=env[name];
+        env.ums_panelIO(12,"panel",true);
+        const before=env.ums_unverified;
+        env[name]=id=>getter.startsWith("Is")?!original(id):original(id)+1;
+        env.ums_panelIO(12,"panel",false);
+        assert.equal(env.ums_unverified,before+1,name);
+        assert.equal(table.get("UMS.FieldReport"),"Dialog "+reason+" mismatch panel");
+        env[name]=original;
+        env.ums_panelIO(12,"panel",false);
+        assert.equal(env.ums_unverified,before+1,name);
+    }
+}
+console.log("PASS dialog property mismatches are reported individually on both bank paths");
+
 // Use the full surface path with a child encountered before its parent.
 // IDs change on each load and the previous pass must never resolve a stale ID.
 {

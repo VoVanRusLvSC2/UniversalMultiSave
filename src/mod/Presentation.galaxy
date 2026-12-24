@@ -112,6 +112,27 @@ void ums_panelIO(int id,string key,bool save) {
                 if (DialogGetRelativeDialog(id)!=parent) { ums_unverified+=1; }
             }
         }
+        // Read back the final layout before a unit mount takes over the offsets.
+        if (DialogIsEnabled(id)!=(ums_i(s,2)==1)) {
+            ums_unverified+=1;
+            DataTableSetString(true,"UMS.FieldReport","Dialog enabled mismatch "+key);
+        }
+        if (StringWord(s,9)!="" && DialogIsImageVisible(id)!=(ums_i(s,9)==1)) {
+            ums_unverified+=1;
+            DataTableSetString(true,"UMS.FieldReport","Dialog image visible mismatch "+key);
+        }
+        if (DialogGetTransparency(id)-ums_f(s,8)>0.0003 || ums_f(s,8)-DialogGetTransparency(id)>0.0003) {
+            ums_unverified+=1;
+            DataTableSetString(true,"UMS.FieldReport","Dialog transparency mismatch "+key);
+        }
+        if (!DialogIsFullscreen(id) && (DialogGetWidth(id)!=ums_i(s,3) || DialogGetHeight(id)!=ums_i(s,4))) {
+            ums_unverified+=1;
+            DataTableSetString(true,"UMS.FieldReport","Dialog size mismatch "+key);
+        }
+        if (!DialogIsFullscreen(id) && parent>=0 && (parent==0 || StringWord(s,10)!="") && (DialogGetAnchor(id)!=ums_i(s,5) || DialogGetOffsetX(id)!=ums_i(s,6) || DialogGetOffsetY(id)!=ums_i(s,7) || (parent>0 && DialogGetRelativeAnchor(id)!=ums_i(s,10)))) {
+            ums_unverified+=1;
+            DataTableSetString(true,"UMS.FieldReport","Dialog position mismatch "+key);
+        }
         UMSX_DialogMountIO(key,id,false);
         while (p<c_maxPlayers) {
             visible=(ums_i(s,1) & (1 << p))!=0;
