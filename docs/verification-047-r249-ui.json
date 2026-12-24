@@ -1,0 +1,197 @@
+{
+  "scope": "Packed direct calls in MapScript.galaxy, excluding the UMSX and libA55E0401 runtimes. Generated workers included. Not an engine replay.",
+  "baseline": "4e436c5",
+  "current": "d5acbd2",
+  "rows": [
+    {
+      "map": "Boss",
+      "before": {
+        "observed": {
+          "DialogControlFadeTransparency": 33,
+          "DialogControlAddItem": 13
+        },
+        "raw": {
+          "DialogControlFadeTransparency": 10
+        }
+      },
+      "after": {
+        "observed": {
+          "DialogControlFadeTransparency": 43,
+          "DialogControlAddItem": 13
+        },
+        "raw": {}
+      }
+    },
+    {
+      "map": "Escape",
+      "before": {
+        "observed": {},
+        "raw": {}
+      },
+      "after": {
+        "observed": {},
+        "raw": {}
+      }
+    },
+    {
+      "map": "Fallen",
+      "before": {
+        "observed": {},
+        "raw": {
+          "DialogControlFadeTransparency": 6
+        }
+      },
+      "after": {
+        "observed": {
+          "DialogControlFadeTransparency": 6
+        },
+        "raw": {}
+      }
+    },
+    {
+      "map": "Fortress",
+      "before": {
+        "observed": {},
+        "raw": {}
+      },
+      "after": {
+        "observed": {},
+        "raw": {}
+      }
+    },
+    {
+      "map": "KSP",
+      "before": {
+        "observed": {
+          "DialogControlFadeTransparency": 84
+        },
+        "raw": {}
+      },
+      "after": {
+        "observed": {
+          "DialogControlFadeTransparency": 84
+        },
+        "raw": {}
+      }
+    },
+    {
+      "map": "Mercs",
+      "before": {
+        "observed": {
+          "DialogControlFadeTransparency": 4,
+          "DialogControlAddItem": 1
+        },
+        "raw": {
+          "DialogControlFadeTransparency": 3
+        }
+      },
+      "after": {
+        "observed": {
+          "DialogControlFadeTransparency": 7,
+          "DialogControlAddItem": 1
+        },
+        "raw": {}
+      }
+    },
+    {
+      "map": "Party",
+      "before": {
+        "observed": {
+          "DialogControlFadeTransparency": 387,
+          "DialogControlAddItem": 6
+        },
+        "raw": {}
+      },
+      "after": {
+        "observed": {
+          "DialogControlFadeTransparency": 387,
+          "DialogControlAddItem": 6
+        },
+        "raw": {}
+      }
+    },
+    {
+      "map": "Roleplay",
+      "before": {
+        "observed": {
+          "DialogControlFadeTransparency": 628,
+          "DialogControlAddItem": 8,
+          "DialogControlRemoveItem": 4
+        },
+        "raw": {
+          "DialogControlFadeTransparency": 35,
+          "DialogControlAddItem": 2,
+          "DialogControlRemoveItem": 1
+        }
+      },
+      "after": {
+        "observed": {
+          "DialogControlFadeTransparency": 663,
+          "DialogControlAddItem": 10,
+          "DialogControlRemoveItem": 5
+        },
+        "raw": {}
+      }
+    },
+    {
+      "map": "Station",
+      "before": {
+        "observed": {},
+        "raw": {}
+      },
+      "after": {
+        "observed": {},
+        "raw": {}
+      }
+    },
+    {
+      "map": "Unitazo",
+      "before": {
+        "observed": {
+          "DialogControlFadeTransparency": 69,
+          "DialogControlAddItem": 31
+        },
+        "raw": {
+          "DialogControlFadeTransparency": 20
+        }
+      },
+      "after": {
+        "observed": {
+          "DialogControlFadeTransparency": 89,
+          "DialogControlAddItem": 31
+        },
+        "raw": {}
+      }
+    },
+    {
+      "map": "World",
+      "before": {
+        "observed": {
+          "DialogControlAddItem": 2
+        },
+        "raw": {}
+      },
+      "after": {
+        "observed": {
+          "DialogControlAddItem": 2
+        },
+        "raw": {}
+      }
+    },
+    {
+      "map": "Zealot",
+      "before": {
+        "observed": {
+          "DialogControlFadeTransparency": 18
+        },
+        "raw": {}
+      },
+      "after": {
+        "observed": {
+          "DialogControlFadeTransparency": 18
+        },
+        "raw": {}
+      }
+    }
+  ]
+}
