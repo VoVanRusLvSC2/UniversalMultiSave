@@ -1,0 +1,4 @@
+bool UMSW_StageUI(int i,int owner,int step) {
+@routes
+    return true;
+}

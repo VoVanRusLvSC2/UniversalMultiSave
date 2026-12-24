@@ -1,0 +1,5 @@
+                if (uwOwner[i]>0 && !UMSW_StageUI(i,owner,step)) {
+                    UMSW_DiscardUnbound();
+                    DataTableSetString(true,"UMS.VerifyError","UI creation failed in worker "+IntToString(owner)+" at wait "+IntToString(step));
+                    return false;
+                }

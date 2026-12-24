@@ -48,7 +48,7 @@ def prior_workers(workers):
     return prior
 
 
-def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False, regions=(), independent_clock=False,doodads=(),startup_regions=()):
+def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False, regions=(), independent_clock=False,doodads=(),startup_regions=(),staging=None):
     """Emit storage sized by the largest set of live variables, not the whole map."""
     widths = {}
     by_kind = {}
@@ -238,8 +238,19 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
             ]
     lines.append("}")
     io = galaxy("WaitIO")
+    stage=""
     if any("int uwHandoffNew;" in worker for _,worker,_,_ in workers.values()):
+        from .pending_ui import emit_staging
         lines.insert(0, galaxy("WaitHandoff"))
+        stage=emit_staging(staging or {},workers)
+        if stage:
+            # Inject the projected constructors only in the final expansion.
+            # Localized captions and texture paths can contain @template names.
+            lines.append("@handoffFactories")
+            load="                UMSW_Fields(i,k,false);"
+            if io.count(load)!=1:
+                raise ValueError("Missing or repeated frame restoration site for staged UI")
+            io=io.replace(load,load+"\n"+galaxy("StageHandoffLoad"))
         lines = [line.replace("uwSerial[i]+=1;", "uwSerial[i]+=1; uwHandoff[i]=0;") for line in lines]
         io = io.replace("    uwEpoch+=1;", "    UMSW_DiscardUnbound();\n    uwEpoch+=1;")
     from ..frontend.recovery_ast import panel_stamps
@@ -431,6 +442,7 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
         template = template.replace("@joinValidate", validation+"\n@joinValidate")
     if checks:
         values["joinValidate"] += "\n".join(checks) + "\n"
+    values["handoffFactories"]=stage
     runtime = re.sub(r"@(\w+)", lambda m: values[m[1]], template)
     from ..frontend.recovery_ast import verify_worker
     verify_worker(runtime)

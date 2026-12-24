@@ -1,0 +1,9 @@
+if (uwPc==@pc) {
+    uwHandoffNew=@create;
+    if (uwHandoffNew<=0) {
+        DataTableSetString(true,"UMS.VerifyError","UI creation failed in worker @owner at wait @pc");
+        return true;
+    }
+    uwHandoffResume=true;
+    uwPc=0;
+}

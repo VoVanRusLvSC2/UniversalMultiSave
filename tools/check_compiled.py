@@ -598,6 +598,58 @@ def verify_startup_regions(stream, ends, rows, manifest=None):
     return len(claims)
 
 
+def verify_staged_ui(stream,ends):
+    """Match the actual resume PCs to their constructors and pre-commit route."""
+    take="uwHandoffNew=uwHandoff[uwSlot];"
+    if not any(t.text=="UMSW_StageUI" or t.text=="uwHandoffNew" for t in stream):
+        return 0
+    import re
+    bodies={}
+    for i,t in enumerate(stream[:-4]):
+        if t.text!="bool" or stream[i+2].text!="(":
+            continue
+        name=stream[i+1].text
+        if not (name.startswith(("UMSW_Run","UMSW_StageUI")) or name=="UMSW_Load"):
+            continue
+        start=ends[i+2]+1
+        if stream[start].text!="{":
+            continue
+        if name in bodies:
+            raise ValueError(f"Duplicate UI dispatch function {name}")
+        # Ignore literal contents, including UI captions that resemble code.
+        bodies[name]="".join(x.text if x.kind!="string" else '""' for x in stream[start+1:ends[start]])
+    expected=Counter()
+    for name,body in bodies.items():
+        if not name.startswith("UMSW_Run") or take not in body:
+            continue
+        owner=name[len("UMSW_Run"):]
+        steps=re.findall(r"if\(uwPc==(\d+)\)\{uwHandoffNew=uwHandoff\[uwSlot\];uwHandoff\[uwSlot\]=0;",body)
+        if len(steps)!=body.count(take):
+            raise ValueError(f"Invalid staged UI consumption in {name}")
+        expected.update((owner,step) for step in steps)
+    if not expected and "UMSW_StageUI" not in bodies:
+        return 0
+    load=bodies.get("UMSW_Load","")
+    if "UMSW_Fields(i,k,false);if(uwOwner[i]>0&&!UMSW_StageUI(i,owner,step)){UMSW_DiscardUnbound();" not in load:
+        raise ValueError("Missing pre-commit UI reconstruction or cleanup")
+    actual=Counter()
+    for name,body in bodies.items():
+        owner=name.removeprefix("UMSW_StageUI")
+        if not owner.isdecimal():
+            continue
+        route=f"if(owner=={owner}){{return{name}(i,step);}}"
+        if bodies.get("UMSW_StageUI","").count(route)!=1:
+            raise ValueError(f"Missing UI factory route for {name}")
+        steps=re.findall(r"if\(step==(\d+)\)\{",body)
+        if (len(steps)!=body.count("uwHandoff[i]=") or
+                len(steps)!=body.count("returnuwHandoff[i]>0;")):
+            raise ValueError(f"Missing UI creation check in {name}")
+        actual.update((owner,step) for step in steps)
+    if not expected or actual!=expected or any(v!=1 for v in expected.values()):
+        raise ValueError("Mismatch between staged UI and worker resume sites")
+    return len(actual)
+
+
 def verify_region_motion(stream, ends, rows, manifest=None):
     """Match encoded slots to actual editor IDs and all three lifecycle hooks."""
     claims = [line.split("\t") for line in rows if line.startswith("PlacedMotion\t")]
@@ -653,6 +705,9 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
     bindings=verify_startup_regions(stream,ends,startup,region_manifest)
     if inventory is not None and bindings:
         inventory["startupRegions"]=bindings
+    staged=verify_staged_ui(stream,ends)
+    if inventory is not None and staged:
+        inventory["stagedUI"]=staged
     motion=verify_region_motion(stream,ends,startup,region_manifest)
     if inventory is not None and motion:
         inventory["placedMotion"]=motion

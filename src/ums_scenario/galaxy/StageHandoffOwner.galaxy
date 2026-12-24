@@ -1,0 +1,4 @@
+bool UMSW_StageUI@owner(int i,int step) {
+@cases
+    return true;
+}

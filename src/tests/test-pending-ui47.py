@@ -98,6 +98,31 @@ for cut in [0,2]*100:
     assert vm.eval("positionedId===gv_buy && ui.size===2")
 print("PASS intermediate position setter uses the actual resumed control before global assignment")
 
+prior=positioned.replace("SetPosition(DialogControlLastCreated()", "SetPosition(gv_buy")
+worker,_,_=wait_worker("gt_Buy",prior,1,code)
+assert worker.count("uwHandoffResume=true;")==2
+assert "DialogControlSetPosition(uwHandoffNew," not in worker
+assert worker.count("DialogControlSetPosition(gv_buy,")==2
+install(worker)
+vm.eval("let previous;")
+for cut in [0,2]*100:
+    vm.eval(f"pc=0;active=0;gv_panel=0;ui.clear();gv_buy=DialogCreate();cut={cut};previous=gv_buy;UMSW_Run1();")
+    if cut:
+        vm.eval("UMSW_DiscardUnbound();pc=2;cut=0;UMSW_Run1();")
+    assert vm.eval("positionedId===previous && gv_buy!==previous && ui.has(gv_buy) && ui.size===3")
+for bad in ["Other()","gv_panel","gv_buy[Select()]"]:
+    assert wait_worker("gt_Buy",prior.replace("SetPosition(gv_buy","SetPosition("+bad),1,code)[0].count("uwHandoffResume=true;")==1
+vm.eval("""
+let oldCtor=DialogControlCreate, issue="";
+function DataTableSetString(_,key,message){if(key==="UMS.VerifyError")issue=message;}
+DialogControlCreate=()=>0;
+pc=2;gv_buy=44;positionedId=0;UMSW_Run1();
+""")
+assert vm.eval("gv_buy===44 && positionedId===0 && issue.includes('worker 1 at wait 2')")
+vm.eval("DialogControlCreate=oldCtor;")
+print("PASS failed UI constructor preserves old binding, reports owner and skips invalid setters")
+print("PASS pre-assignment setter keeps the previous handle across zero-tick resume x100")
+
 arrays="int[16] gv_panel; int[16] gv_buy; trigger gt_Buy;"
 indexed="// Variable Declarations\nint lv_i;\n"+body.replace("DialogCreate(","lv_i=3;\nDialogCreate(").replace("gv_panel","gv_panel[lv_i]").replace("gv_buy","gv_buy[lv_i]")
 worker,_,_=wait_worker("gt_Buy",indexed,1,arrays)
@@ -168,3 +193,88 @@ for zero in ["0.000", "(0.0)", "((0))"]:
 for unknown in ["0.01", "NextTick()", "0.0+time"]:
     assert "uwHandoffResume" not in wait_worker("gt_Buy",body.replace("Wait(0.0","Wait("+unknown),1,code)[0]
 print("PASS AST zero-delay handoff accepts parenthesized literal zero and rejects computed delays")
+
+
+# Exercise phase 19 itself. A rejected second creation must remove the first
+# object before returning to the recovery path. No new object at launch.
+plans={}
+prepared,n,widths=wait_worker("gt_Buy",body,1,code,staging=plans)
+runtime=frame_io({1:("gt_Buy",prepared,n,widths)},[],staging=plans)
+assert runtime.index("UMSW_Fields(i,k,false);")<runtime.index("!UMSW_StageUI(i,owner,step)")
+assert prepared.count("uwHandoffNew=uwHandoff[uwSlot]")==2
+assert prepared.count("DialogControlCreate(")==1
+for fn in ("UMSW_StageUI1","UMSW_StageUI","UMSW_Load"):
+    src=re.search(r"(?ms)^bool "+fn+r"\(([^)]*)\) \{.*?^}",runtime)[0]
+    src=re.sub(r"\b(?:int|bool) (?=\w+[,)]|\w+,)","",src)
+    src=re.sub(r"(?m)^( +)(?:int|string) ",r"\1let ",src)
+    vm.eval(src.replace("bool "+fn,"function "+fn))
+install(prepared)
+vm.eval("""
+let uwEpoch=0,uwHead=[],uwNextPark=[],uwPrevPark=[],uwPending=[],uwOwner=[],uwLimit=[0,2],
+uwMap=[0,gt_Buy],uwTrigger=[],uwInvocation=[],uwFilm=[],entries=[],IntToString=String;
+function UMSW_Validate(){return true;}
+function UMS_LoadInt(key){
+ if(key==="UW18Count")return entries.length;
+ if(key.endsWith("owner"))return 1;
+ if(key.endsWith("step"))return entries[Number(key.split("_")[1])-1];
+ return 0;
+}
+function UMS_LoadReal(){return 0;}
+function UMSW_Append(){}
+function UMSW_Fields(){}
+function UMSW_Enqueue(){uwRestored++;}
+ui.clear();gv_panel=0;gv_buy=0;cut=0;entries=[1,2];issue="";
+""")
+assert vm.eval("!UMSW_Load(false,true) && ui.size===0 && issue.includes('at wait 2')")
+vm.eval("entries=[2];gv_panel=DialogCreate();DialogControlCreate=()=>0;issue='';")
+assert vm.eval("!UMSW_Load(false,true) && ui.size===1 && issue.includes('at wait 2')")
+vm.eval("DialogControlCreate=oldCtor;pc=2;")
+for _ in range(100):
+    assert vm.eval("UMSW_Load(false,true) && ui.size===2 && uwHandoff[1]===seq")
+    assert vm.eval("UMSW_Run1() && ui.size===2 && gv_buy===seq && !uwHandoff[1]")
+    vm.eval("DialogControlDestroy(gv_buy);gv_buy=0;")
+print("PASS phase 19 pre-creation, missing parent, failed second creation, cleanup and exactly one UI instance x100")
+
+for script,variables in [(indexed,arrays),(dynamic,code+"int[2] gv_cost;")]:
+    plans={}
+    w,n,c=wait_worker("gt_Buy",script,1,variables,staging=plans)
+    packed=frame_io({1:("gt_Buy",w,n,c)},[],staging=plans)
+    helper=packed.split("bool UMSW_StageUI1(",1)[1].split("bool UMSW_StageUI(",1)[0]
+    if script==indexed:
+        assert "uwDataint1[i]>=16" in helper and "gv_panel[uwDataint1[i]]<=0" in helper
+        assert "lv_i" not in helper
+    else:
+        assert "uwDatatext1[i]" in helper and "gv_cost" not in helper
+plans={}
+caption=dynamic.replace(caption,'StringToText("@capacity @user")')
+w,n,c=wait_worker("gt_Buy",caption,1,code,staging=plans)
+packed=frame_io({1:("gt_Buy",w,n,c)},[],staging=plans)
+assert packed.count('StringToText("@capacity @user")')==2
+print("PASS projected UI validates bounds, uses saved captions and preserves literal template names")
+
+from pathlib import Path
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"tools"))
+from check_compiled import verify_staged_ui,tokens,pairs
+def audit(src):
+    stream=list(tokens(src))
+    return verify_staged_ui(stream,pairs(stream))
+assert audit(packed)==2
+for damaged in [packed.replace("step==2) {","step==8) {"),
+                packed.replace("return UMSW_StageUI1(i,step);","return true;"),
+                packed.replace("!UMSW_StageUI(i,owner,step)","false"),
+                packed.replace("uwHandoff[uwSlot]=0;","")]:
+    try:
+        audit(damaged)
+    except ValueError:
+        continue
+    raise AssertionError("Corrupt staging accepted")
+print("PASS packed UI staging rejects missing routes, changed PCs, skipped reconstruction and double consumption")
+
+try:
+    frame_io({1:("gt_Buy",w,n,c)},[],staging={})
+except ValueError as exc:
+    assert "UI replay plan" in str(exc)
+else:
+    raise AssertionError("Missing staging plan accepted")
+print("PASS missing staging recipe rejected before map generation")

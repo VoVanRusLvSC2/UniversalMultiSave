@@ -6,6 +6,7 @@ from ..source import clean, arguments
 from .locals import FrameStores
 from .parked import IDLE
 from .sound import LITERAL_LINK
+from ..templates import galaxy
 
 
 def wait_tree(body, sleep_lines=None):
@@ -207,7 +208,13 @@ def render_waits(nodes, owner, trigger, fields, indent="    ", live_units=None, 
             ai = isinstance(body, tuple) and body[0] == "ai"
             handoff = handoffs.get(head) if handoffs else None
             if handoff:
-                emit(f"if (uwPc=={head}) {{ uwHandoffNew={handoff[1]}; uwHandoffResume=true; uwPc=0; }}")
+                resume=galaxy("ResumeHandoff").replace("@pc",str(head)).replace("@owner",str(owner))
+                if handoff[1] is None:
+                    resume=resume.replace("@create;","uwHandoff[uwSlot]; uwHandoff[uwSlot]=0;")
+                else:
+                    resume=resume.replace("@create",handoff[1])
+                for line in resume.splitlines():
+                    emit(line)
             elif barrier:
                 emit(f"if (uwPc=={head}) {{")
                 emit("    uwGeneration=uwEpoch;")

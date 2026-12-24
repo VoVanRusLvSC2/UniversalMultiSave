@@ -327,7 +327,7 @@ def timer_context(actions, code):
     ], init
 
 
-def wait_worker(name, body, owner, code="", film=False, *, readers=(), markers=()):
+def wait_worker(name, body, owner, code="", film=False, *, readers=(), markers=(), staging=None):
     """Build a trigger worker without reevaluating original GUI conditions."""
     if "// Actions" not in body:
         raise ValueError("blocking call or custom prologue")
@@ -666,6 +666,12 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), markers=(
         for item in borrowed:
             if item["name"] in live:
                 live.add(item["unit"])
+    if staging is not None:
+        staging.pop(owner,None)
+        if handoffs:
+            from .compiler.pending_ui import stage_handoffs
+            staging[owner]=stage_handoffs(handoffs,fields)
+            handoffs={pc:(data[0],None) for pc,data in handoffs.items()}
     stores = FrameStores(owner,counts,count)
     lines = stores.helpers + lines
     lines += (
@@ -971,8 +977,9 @@ def extra_entries(workers, entries, report):
 
 def expand_waits(root, code, cinema=False, local_code="", local_files=None, regions=(), doodads=(), worker_triggers=None, startup_regions=(), markers=()):
     """Replace supported trigger actions only in the generated components copy."""
+    staging={}
     def bound_worker(*args,**kwargs):
-        result=wait_worker(*args, readers=helpers.region_readers, markers=markers, **kwargs)
+        result=wait_worker(*args, readers=helpers.region_readers, markers=markers, staging=staging, **kwargs)
         if result[2].get("doodad") and not doodads:
             raise ValueError("unresolved placed doodad")
         return result
@@ -1258,7 +1265,7 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
                             any(t.text=="GameSetMissionTimePaused" for t in tokens(src))
                             for src in (code,local_code) if src)
     runtime = frame_io(workers, skipped, unsafe, install_lazy(install,mirrors,custom,private),
-                       refresh, observed, regions, independent_clock,doodads,startup_regions)
+                       refresh, observed, regions, independent_clock,doodads,startup_regions,staging)
     if guarded:
         runtime += "\n" + GUARD_RUNTIME
     if callbacks:

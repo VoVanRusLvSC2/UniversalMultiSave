@@ -42,7 +42,9 @@ def pending_ui(tree, code, declarations, data):
             if not i or i+1 == len(nodes) or not isinstance(delay, str):
                 continue
             first, last = nodes[i-1], nodes[i+1]
-            if not isinstance(first, str) or not isinstance(last, str) or "Dialog" not in first or "LastCreated" not in last:
+            if not isinstance(first, str) or not isinstance(last, str) or "Dialog" not in first:
+                continue
+            if "LastCreated" not in last and "DialogControlSetPosition" not in last:
                 continue
             vm, _ = _worker_parser()
             end = i+1
@@ -85,5 +87,54 @@ def pending_ui(tree, code, declarations, data):
                 nodes[end] = ""
             nodes[i+1] = (f"if (uwHandoffResume) {{ {setup} {target}=uwHandoffNew; uwHandoffResume=false; }} "
                           f"else {{ {last} }}")
-            found[pc] = (child,ctor,captured)
+            bounds = {(value,size) for name,path in refs for size,(literal,value)
+                      in zip(fields[name],path) if not literal}
+            found[pc] = (child,ctor,captured,sorted(bounds))
     return found
+
+
+def stage_handoffs(handoffs, fields):
+    """Project only constructor operands proven by umsPendingUI into saved slots."""
+    from ..parser.lexer import tokens
+    from ..frontend.calls import calls
+    slots=dict(fields)
+    result=[]
+    for pc,(child,ctor,captured,bounds) in sorted(handoffs.items()):
+        if not captured.issubset(slots):
+            raise ValueError("Missing constructor operand in wait frame")
+        refs={var:slots[var]+"[i]" for var in captured}
+        # Preserve text, quoted names and library symbols.
+        for t in reversed(list(tokens(ctor))):
+            if t.kind=="name" and t.text in refs:
+                ctor=ctor[:t.start]+refs[t.text]+ctor[t.end:]
+        guards=[f"{refs[var]}<0 || {refs[var]}>={size}" for var,size in bounds]
+        if child:
+            guards.append(next(calls(ctor)).args[0]+"<=0")
+        result.append((pc,child,ctor,guards))
+    return result
+
+
+def emit_staging(plans,workers):
+    """The bank still owns the emergency snapshot during phase 19."""
+    from ..templates import galaxy
+    functions=[]
+    routes=[]
+    for owner,(_,worker,_,_) in sorted(workers.items()):
+        sites=worker.count("uwHandoffNew=uwHandoff[uwSlot]")
+        if not sites:
+            continue
+        entries=plans.get(owner,())
+        if sites!=len(entries) or len({entry[0] for entry in entries})!=sites:
+            raise ValueError(f"Missing or ambiguous UI replay plan for worker {owner}")
+        cases=[]
+        for pc,child,ctor,guards in entries:
+            check=" || ".join(guards) or "false"
+            cases.append(galaxy("StageHandoffCase").replace("@pc",str(pc))
+                .replace("@child",str(child).lower()).replace("@invalid",check)
+                .replace("@create",ctor))
+        functions.append(galaxy("StageHandoffOwner").replace("@owner",str(owner))
+                         .replace("@cases","\n".join(cases)))
+        routes.append(f"    if (owner=={owner}) {{ return UMSW_StageUI{owner}(i,step); }}")
+    if not routes:
+        return ""
+    return "\n".join(functions)+"\n"+galaxy("StageHandoff").replace("@routes","\n".join(routes))

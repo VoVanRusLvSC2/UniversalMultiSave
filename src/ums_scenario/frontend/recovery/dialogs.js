@@ -747,10 +747,16 @@ function umsPendingUI(text, delay="0") {
         if (!child || tag(call)!=="CallExpression" || spell(call.expression)!=="DialogControlSetPosition" ||
             call.arguments.length!==5) return null;
         const [getter,group,...coords]=call.arguments;
-        if (tag(getter)!=="CallExpression" || spell(getter.expression)!=="DialogControlLastCreated" ||
-            getter.arguments.length || tag(group)!=="CallExpression" || spell(group.expression)!=="PlayerGroupAll" ||
+        if (tag(group)!=="CallExpression" || spell(group.expression)!=="PlayerGroupAll" ||
             group.arguments.length || !coords.every(literal)) return null;
-        setup=text.slice(call.pos,getter.pos)+"uwHandoffNew"+text.slice(getter.end,call.end)+";";
+        if (tag(getter)==="CallExpression" && spell(getter.expression)==="DialogControlLastCreated" &&
+            !getter.arguments.length) {
+            setup=text.slice(call.pos,getter.pos)+"uwHandoffNew"+text.slice(getter.end,call.end)+";";
+        } else if (tag(getter)==="Identifier" && spell(getter)===spell(bind.left)) {
+            // The assignment follows the setter. The author is targeting
+            // the old slot, even if it is still empty on the first run.
+            setup=spell(call)+";";
+        } else return null;
     }
     const recipe=caption ? text.slice(ctor.pos,caption.pos).trimStart()+"uwHandoffText"+
         text.slice(caption.end,ctor.end) : spell(ctor);
