@@ -5,6 +5,8 @@ from ums_scenario.compiler.live_owners import resolve
 from ums_scenario.fields import generate
 from ums_scenario.frontend.recovery_ast import index
 from ums_scenario.templates import galaxy
+from ums_scenario.verification.live_owners import verify_live_owners
+from ums_scenario.parser.lexer import tokens, pairs
 
 source = """
 int gv_host;
@@ -24,6 +26,22 @@ code,report = generate(source,[],[],expanded=True)
 assert "LiveOwnerCheck\tControl\tgv_click[i0]\tgv_host" in report
 assert code.count("UMSF48_LiveOwner(k,gv_click[i0],gv_host,")==3
 assert "int i0;" in code.split("bool UMS_AutoCheckFields(")[1].split("return false;")[0]
+
+
+def audit(script):
+    stream = list(tokens(script))
+    return verify_live_owners(stream, pairs(stream), report.splitlines())
+
+
+assert audit(code) == 1
+for change in ["Other", "UMSF48_LiveOwner(k,gv_click[i0],wrong,true); UMSF48_LiveOwner"]:
+    try:
+        audit(code.replace("UMSF48_LiveOwner(k,", change + "(k,", 1))
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Accepted a damaged owner check")
+
 scratch = """
 void Scratch() {
     text caption;

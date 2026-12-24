@@ -294,6 +294,8 @@ for el in doc:
     for item in clone.iter():
         if item.get('Library')==L: del item.attrib['Library']
     export.append(clone)
+from ums_scenario.verification.editor_tree import verify_exports
+print(verify_exports(doc, export, names), 'visible UMS entries in both trigger trees')
 xml(base/'UniversalMultiSave.SC2Lib',export)
 prefix='lib'+L
 code+='\nvoid libA55E0401_gf_LoadUMS(string mapId,string title,int version) { UMS_OPEN(mapId,title,version); }\n'

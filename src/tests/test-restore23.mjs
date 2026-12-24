@@ -29,7 +29,7 @@ const api={c_triggerControlTypeEditBox:7,GameGetMissionTime:()=>0,DataTableGetFi
  UnitIssueOrder:(u,o,mode)=>{actions.push([o,mode]);return true},ums_unitField:()=>String(12)
 };
 function load(file,...names){
- const src=fs.readFileSync((['LibraryLayout','ForgetControl'].includes(file)?'ums_scenario/galaxy/':'mod/')+file+'.galaxy','utf8');
+ const src=file==='Tracked' ? trackedSource : fs.readFileSync((['LibraryLayout','ForgetControl'].includes(file)?'ums_scenario/galaxy/':'mod/')+file+'.galaxy','utf8');
  for(const name of names){
   const raw=src.match(new RegExp('^\\w+ '+name+'\\([^]*?^}', 'm'))[0];
   const fn=raw.replace(/^\w+ (\w+)\(([^)]*)\)/,(_,n,a)=>'function '+n+'('+a.replace(/\w+ (\w+)/g,'$1')+')')

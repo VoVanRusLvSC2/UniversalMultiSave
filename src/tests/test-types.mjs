@@ -31,7 +31,7 @@ flags.forEach((name,i)=>api['c_cmd'+name]=1<<i);
 api.OrderGetFlag=(o,mask)=>!!(o.flags & mask);
 api.OrderSetFlag=(o,mask,v)=>{o.flags=v?(o.flags|mask):(o.flags&~mask)};
 for(const file of ['Core','Values','Tracked']){
- const src=fs.readFileSync('mod/'+file+'.galaxy','utf8');
+ const src=file==='Tracked' ? trackedSource : fs.readFileSync('mod/'+file+'.galaxy','utf8');
  for(const [,name,args,body] of src.matchAll(/^\w+ (UMS_(?:Save|Load)\w+|ums_unitToken|ums_decodeUnit|UMSX_OrderFlags|UMSX_OrderApply)\(([^)]*)\) (\{[^\n]*\}|\{[^]*?^ ?\})/gm)){
   vm.runInNewContext('function '+name+'('+args.replace(/\w+ (\w+)/g,'$1')+') '+body.replace(/^    (?:int|bool|string|unit|unitgroup|point|order|abilcmd|unitfilter|camerainfo) (\w+)(?=;| *=)/gm,'    let $1'),api);
  }

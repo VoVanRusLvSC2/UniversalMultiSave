@@ -1,10 +1,11 @@
+import {trackedSource} from "./tracked-source.mjs";
 // Exercise the real Galaxy serializer and both logical counters as one unit.
 import fs from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 
 function galaxy(file, fn) {
-    const source=fs.readFileSync('mod/'+file+'.galaxy','utf8');
+    const source=file==='Tracked' ? trackedSource : fs.readFileSync('mod/'+file+'.galaxy','utf8');
     const body=source.match(new RegExp('^(?:void|int) '+fn+'\\([^]*?^\\}', 'm'))[0];
     return body.replace(/^(?:void|int) /,'function ')
         .replace(/\((?:bool|trigger) /,'(')

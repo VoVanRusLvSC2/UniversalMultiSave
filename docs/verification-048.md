@@ -159,3 +159,9 @@ The seven-script probe using prior field reports yielded 56 candidate parent lin
 ## R394 — tracked runtime modules
 
 Split the 3,497-line adapter into eight ordered modules. Editor assembly and offline tests use mod/tracked/order.txt. The build rejects missing, duplicate or unlisted modules. The rejoined string matched all 148,607 characters in the previous source after normalizing line endings. Node action regressions passed, including repeated event and technology restores.
+
+## R395–396 — editor and packed tree checks
+
+The editor build produced the same SHA-256 values for the mod Triggers and standalone SC2Lib as before the split. Both trees have 230 reachable entries named UMS_* or load_UMS. This count includes values and wrappers and differs from the public API count in build.py. The build compares function IDs, category paths, parameter order and hidden flags. A separate regression checks the English Custom Interface category, action names, parameter names and types, and simulates a hidden action.
+
+The offline suite exited 0 with 760 PASS lines. The new editor-tree test and the additional packed owner assertions ran separately. The packed audit checks key, child, parent and phase across preflight, save and preparation. Wrong and omitted guards are rejected. No client, graphical editor or multiplayer session was run.
