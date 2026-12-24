@@ -1813,14 +1813,21 @@ function umsDoodadActions(source) {
         const host=e.arguments[0];
         if (!is(host,"ActorFromDoodad",1)) continue;
         const site=host.arguments[0];
-        if (!simple(site) || tag(site)==="Identifier") continue;
+        if (!simple(site)) continue;
         if (is(e,"ActorSend",2)) {
             const msg=unwrap(e.arguments[1]);
+            if (is(msg,"libNtve_gf_SetTintColor",3) && simple(msg.arguments[0]) &&
+                (simple(msg.arguments[1]) || tag(msg.arguments[1])==="NumericLiteral") &&
+                tag(msg.arguments[2])==="NumericLiteral" && Number(text(msg.arguments[2]))===0) {
+                sites.push([e.pos,e.end,text(site),"T",msg.arguments.slice(0,2).map(text)]);
+                continue;
+            }
+            if (tag(site)==="Identifier") continue;
             if (tag(msg)!=="BinaryExpression" || text(msg.operatorToken)!=="+" || text(msg.left)!=='"SetZ "' ||
                 !is(msg.right,"FixedToString",2) || !atom(msg.right.arguments[0]) ||
                 text(msg.right.arguments[1])!=="6") continue;
             sites.push([e.pos,e.end,text(site),"Z",[text(msg.right.arguments[0])]]);
-        } else if (text(e.arguments[1])==="c_animNameDefault" && tag(e.arguments[2])==="StringLiteral") {
+        } else if (tag(site)!=="Identifier" && text(e.arguments[1])==="c_animNameDefault" && tag(e.arguments[2])==="StringLiteral") {
             sites.push([e.pos,e.end,text(site),"A",e.arguments.slice(1).map(text)]);
         }
     }
@@ -1828,6 +1835,6 @@ function umsDoodadActions(source) {
         if (declared.has(fn)) return "[]";
     }
     return JSON.stringify(sites.reverse().filter(([, , , kind, values])=>
-        kind!=="A" || values.every((arg,i)=>i===1 ||
+        kind==="T" ? !declared.has("libNtve_gf_SetTintColor") : kind!=="A" || values.every((arg,i)=>i===1 ||
             !(arg.match(/\b(?:libNtve_)?c_\w+/g)||[]).some(name=>declared.has(name)))));
 }

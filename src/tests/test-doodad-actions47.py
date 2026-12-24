@@ -50,12 +50,24 @@ for corrupt in ("UMSD47_IO(true);","UMSD47_IO(false);","UMSD47_One(8,save);","UM
     except ValueError:
         continue
     raise AssertionError(corrupt)
+tinted=source+"""
+void Paint(doodad site,color shade,fixed hdr) {
+    if(site!=null){ActorSend(ActorFromDoodad(site),libNtve_gf_SetTintColor(shade,hdr,0.0));}
+}
+"""
+out,run,note=project(tinted,"",[5,8],Lifecycle())
+assert "UMSD47_Tint(site,shade,hdr);" in out and "UMS_SaveColor" in run
+assert not index(out+run)["errors"]
+check(out+run+"void IO(){UMSD47_IO(true);UMSD47_IO(false);}")
+for bad in (tinted.replace("hdr,0.0","hdr,1.0"),tinted.replace("shade,hdr","Pick(),hdr"),
+            tinted+"string libNtve_gf_SetTintColor(color a,fixed b,fixed c){return \"\";}"):
+    assert "UMSD47_Tint" not in project(bad,"",[5,8],Lifecycle())[0]
 # Evaluate emitted helpers with distinct persistent placements and fresh handles.
 vm=quickjs.Context()
-body=code.split("// Global Structures")[0]+runtime
+body=out.split("// Global Structures")[0]+run
 body=re.sub(r"(?m)^(void|string) (\w+)\(",r"function \2(",body)
 body=re.sub(r"(?m)^    (int|string|doodad|fixed) ","    let ",body)
-body=re.sub(r"\b(int|fixed|bool|doodad) (?=\w+[,\)])","",body)
+body=re.sub(r"\b(int|fixed|bool|doodad|color) (?=\w+[,\)])","",body)
 vm.eval("""
 let journal={},bank={},a={},h={},sites={5:20,8:30},error="";
 const DoodadFromId=id=>sites[id], ActorFromDoodad=x=>x;
@@ -69,6 +81,9 @@ const DataTableValueExists=(_,k)=>k in journal, DataTableValueRemove=(_,k)=>dele
 const DataTableSetString=(_,k,v)=>error=v;
 const UMS_SaveInt=(k,v)=>bank[k]=v,UMS_SaveBool=UMS_SaveInt,UMS_SaveReal=UMS_SaveInt;
 const UMS_LoadInt=k=>bank[k]||0,UMS_LoadReal=UMS_LoadInt,UMS_LoadBool=UMS_LoadInt;
+const DataTableSetColor=DataTableSetInt,DataTableGetColor=DataTableGetInt;
+const UMS_LoadColor=UMS_LoadInt,UMS_SaveColor=UMS_SaveInt;
+const libNtve_gf_SetTintColor=(color,hdr,duration)=>[color,hdr,duration].join("/");
 """+body)
 assert vm.eval("""
 UMSD47_Animation(20,1);UMSD47_Height(30,0);UMSD47_IO(true);
@@ -81,6 +96,11 @@ journal={};a={};h={};UMSD47_IO(false);
 a[101]==="A" && h[102]==="SetZ 0.000000" && !h[101] && !a[102]
 """)
 assert vm.eval("""
+UMSD47_Tint(101,"blue",0);UMSD47_IO(true);
+for(let i=0;i<100;i++){
+ UMSD47_Tint(101,"red",5);UMSD47_IO(false);
+ if(h[101]!=="blue/0/0" || error)throw Error(error || "bad tint");
+}
 bank[Object.keys(bank).find(k=>k.endsWith("A"))]=99;
 UMSD47_IO(false);error.includes("Invalid doodad")
 """)

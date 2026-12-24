@@ -40,6 +40,8 @@ def project(code, runtime, identities, lifecycle):
             command=", ".join(values)
             number=actions.setdefault(command,len(actions)+1)
             call=f"UMSD47_Animation({site},{number})"
+        elif kind=="T":
+            call=f"UMSD47_Tint({site},{values[0]},{values[1]})"
         else:
             call=f"UMSD47_Height({site},{values[0]})"
         changes.append((offset(begin),offset(end),call))
@@ -59,10 +61,16 @@ def project(code, runtime, identities, lifecycle):
     calls="\n".join(f"    UMSD47_One({i},save);" for i in ids)
     hooks=galaxy("DoodadActions").replace("@lookup",lookup)
     io=galaxy("DoodadReplay").replace("@actions",str(len(actions))).replace("@ids",calls)
+    tint=any(kind=="T" for _,_,_,kind,_ in sites)
+    if tint:
+        hooks+="\n"+galaxy("DoodadTint")
+    io=io.replace("@saveTint",galaxy("DoodadTintSave") if tint else "")
+    io=io.replace("@loadTint",galaxy("DoodadTintLoad") if tint else "")
+    io=io.replace("@hasTint",' || UMS_LoadBool(k+"T")' if tint else "")
     prefix="UMS.DD47."+hashlib.sha256(play.encode()).hexdigest()[:12]+"."
     hooks=hooks.replace("UMS.DD47.",prefix).replace("@play",play)
     io=io.replace("UMS.DD47.",prefix).replace("@play",play)
     lifecycle.capture.append("UMSD47_IO(true);")
     lifecycle.restore.append("UMSD47_IO(false);")
-    note=f"EstimatedDoodad\t{len(changes)}\t{len(ids)} verified placement IDs\tObserved animation and height only. Phase and prior unobserved values unavailable.\n"
+    note=f"EstimatedDoodad\t{len(changes)}\t{len(ids)} verified placement IDs\tObserved placement actions only. Phase and prior unobserved values unavailable.\n"
     return code[:start]+hooks+"\n"+tail, runtime+"\n"+io, note

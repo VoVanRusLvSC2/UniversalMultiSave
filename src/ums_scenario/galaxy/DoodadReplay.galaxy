@@ -6,6 +6,7 @@ void UMSD47_One(int placed,bool save) {
     fixed amount;
     k="UMS.DD47."+IntToString(placed);
     if (save) {
+@saveTint
         if (DataTableValueExists(true,k+"A")) { UMS_SaveInt(k+"A",DataTableGetInt(true,k+"A")); }
         if (DataTableValueExists(true,k+"Z")) {
             UMS_SaveBool(k+"V",true);
@@ -18,13 +19,14 @@ void UMSD47_One(int placed,bool save) {
             DataTableSetString(true,"UMS.VerifyError","Invalid doodad animation "+k);
             return;
         }
-        if (action>0 || UMS_LoadBool(k+"V")) {
+        if (action>0 || UMS_LoadBool(k+"V")@hasTint) {
             site=DoodadFromId(placed);
             if (site==null) {
                 DataTableSetString(true,"UMS.FieldReport","Missing placed doodad "+k);
                 return;
             }
         }
+@loadTint
         if (action>0) {
 @play
             DataTableSetInt(true,k+"A",action);

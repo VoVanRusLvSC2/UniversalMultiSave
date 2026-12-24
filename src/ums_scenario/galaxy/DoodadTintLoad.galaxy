@@ -1,0 +1,8 @@
+        if (UMS_LoadBool(k+"T")) {
+            UMSD47_Tint(site,UMS_LoadColor(k+"C"),UMS_LoadReal(k+"H"));
+        }
+        else if (DataTableValueExists(true,k+"C")) {
+            DataTableValueRemove(true,k+"C");
+            DataTableValueRemove(true,k+"H");
+            DataTableSetString(true,"UMS.FieldReport","Unknown earlier tint "+k);
+        }

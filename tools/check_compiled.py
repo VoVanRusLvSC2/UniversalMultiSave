@@ -315,15 +315,18 @@ def verify_doodad_actions(stream, ends, rows):
     actions = int(claims[0][1])
     placements = int(claims[0][2].split()[0])
     sites = 0
+    replay_end = -1
     visited = set()
     callbacks = Counter()
     for i, t in enumerate(stream[:-2]):
         if not t.text.startswith("UMSD47_") or stream[i+1].text != "(":
             continue
         end = ends[i+1]
-        if stream[end+1].text != ";":
+        if t.text=="UMSD47_One" and stream[end+1].text=="{":
+            replay_end=ends[end+1]
+        if stream[end+1].text != ";" or i<replay_end:
             continue
-        if t.text in ("UMSD47_Animation", "UMSD47_Height"):
+        if t.text in ("UMSD47_Animation", "UMSD47_Height", "UMSD47_Tint"):
             sites += 1
         elif t.text == "UMSD47_IO":
             callbacks[tuple(v.text for v in stream[i+2:end])] += 1

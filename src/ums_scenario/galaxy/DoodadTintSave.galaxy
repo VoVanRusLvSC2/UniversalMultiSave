@@ -1,0 +1,5 @@
+        if (DataTableValueExists(true,k+"C")) {
+            UMS_SaveBool(k+"T",true);
+            UMS_SaveColor(k+"C",DataTableGetColor(true,k+"C"));
+            UMS_SaveReal(k+"H",DataTableGetFixed(true,k+"H"));
+        }

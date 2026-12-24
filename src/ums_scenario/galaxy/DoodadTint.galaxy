@@ -1,0 +1,9 @@
+void UMSD47_Tint(doodad site,color tint,fixed hdr) {
+    string k=UMSD47_Key(site);
+    ActorSend(ActorFromDoodad(site),libNtve_gf_SetTintColor(tint,hdr,0.0));
+    if (k!="") {
+        DataTableSetColor(true,k+"C",tint);
+        DataTableSetFixed(true,k+"H",hdr);
+    }
+    else { DataTableSetString(true,"UMS.FieldReport","Untracked tint placement"); }
+}
