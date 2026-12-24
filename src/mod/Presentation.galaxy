@@ -166,8 +166,16 @@ void ums_controlIO(int id,string key,bool save) {
             if (t==c_triggerControlTypeSlider || t==c_triggerControlTypeProgressBar) { DialogControlSetPropertyAsFixed(id,c_triggerControlPropertyValue,pg,ums_f(s,4)); }
             if (t==c_triggerControlTypeListBox || t==c_triggerControlTypePulldown) {
                 n=ums_i(s,4);
-                if (n>0 && n<=DialogControlGetItemCount(id,q)) { DialogControlSelectItem(id,pg,n); }
-                else { DialogControlClearSelectedItem(id,pg); }
+                if (n>0 && n<=DialogControlGetItemCount(id,q)) {
+                    DialogControlSelectItem(id,pg,n);
+                    UMSX_Mismatch(k,q,"Selected item",n,DialogControlGetSelectedItem(id,q));
+                }
+                else {
+                    DialogControlClearSelectedItem(id,pg);
+                    if (n>0 || DialogControlGetSelectedItem(id,q)>0) {
+                        UMSX_Mismatch(k,q,"Selected item",n,DialogControlGetSelectedItem(id,q));
+                    }
+                }
             }
         }
         p+=1;

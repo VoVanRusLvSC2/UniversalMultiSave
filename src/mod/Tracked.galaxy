@@ -3040,6 +3040,10 @@ void UMSX_Control(string key,int id,bool save) {
                 UMSX_DeferLayout(k,id,q);
                 n=UMS_LoadInt(k+"List")-1;
                 if (n>=0 && (t==c_triggerControlTypeListBox || t==c_triggerControlTypePulldown)) {
+                    if (UMS_LoadInt(k+"Selected")>n) {
+                        DataTableSetString(true,"UMS.VerifyError","Invalid selection "+k);
+                        return;
+                    }
                     if (!UMSX_ListValid(k,n)) {
                         DataTableSetString(true,"UMS.VerifyError","Incomplete list "+k);
                         return;
@@ -3055,6 +3059,8 @@ void UMSX_Control(string key,int id,bool save) {
                     j=UMS_LoadInt(k+"Selected");
                     if (j>0 && j<=n) { DialogControlSelectItem(id,pg,j); }
                     else { DialogControlClearSelectedItem(id,pg); }
+                    n=DialogControlGetSelectedItem(id,q);
+                    if (j>0 || n>0) { UMSX_Mismatch(k,q,"Selected item",j,n); }
                 }
             }
         }

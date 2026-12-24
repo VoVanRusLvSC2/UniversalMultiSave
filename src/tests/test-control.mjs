@@ -16,7 +16,7 @@ const api={c_maxPlayers:5,ums_dest:[0,1,2,3,4],ums_controlsApplied:0,ums_src:ban
  DialogControlGetType:id=>id,DialogControlIsVisible:(id,p)=>p===1,DialogControlIsEnabled:(id,p)=>p===4,
  DialogControlGetWidth:()=>180,DialogControlGetHeight:()=>36,DialogControlGetAnchor:()=>7,
  DialogControlGetOffsetX:(id,p)=>-10*p,DialogControlGetOffsetY:()=>15,DialogControlGetRelativeControl:()=>0,
- DialogControlIsFullDialog:()=>false,DialogControlGetSelectedItem:(id,p)=>p,DialogControlGetItemCount:()=>3,
+ DialogControlIsFullDialog:()=>false,DialogControlGetSelectedItem:(id,p)=>results[id+"i"+p]??(p<=3?p:0),DialogControlGetItemCount:()=>3,
  DialogControlSetVisible:(id,p,x)=>results[id+'v'+p]=x,DialogControlSetEnabled:(id,p,x)=>results[id+'e'+p]=x,
  DialogControlSetSize:(id,p,w,h)=>results[id+'s'+p]=[w,h],
  DialogControlSetPosition:(id,p,a,x,y)=>results[id+'p'+p]=[a,x,y],
@@ -73,4 +73,12 @@ assert.equal(results['6t1'],'Fixed');
 assert.equal(results['9t4'],'Bool');
 api.ums_controlIO(4,'choice1',false);
 assert.equal(api.ums_controlsApplied,180);
+api.DialogControlGetSelectedItem=(id,p)=>p;
+api.ums_controlIO(7,"invalid",true);
+api.DialogControlGetSelectedItem=(id,p)=>results[id+"i"+p]??0;
+assert.throws(()=>api.ums_controlIO(7,"invalid",false),/Selected item expected 4 got 0/);
+assert.equal(results["7i1"],0);
+api.DialogControlSelectItem=()=>{};
+results["7i4"]=2;
+assert.throws(()=>api.ums_controlIO(7,"choice7",false),/Selected item expected 1 got 2/);
 console.log('PASS nine control types across 20 restores, player remap, list bounds, incompatible handle rejection');

@@ -12,12 +12,13 @@ with TemporaryDirectory() as work:
     base=inventory(Path(work))
     (folder/"UnitData.xml").write_text("<Catalog><CUnitHero><PlaneArray/></CUnitHero></Catalog>")
     (folder/"UpgradeData.xml").write_text(
-        '<Catalog><CUpgrade><EffectArray Reference="Abil,Train,InfoArray[0].Time"/>'
+        '<Catalog><CUpgrade default="1" id="Template"/><CUpgrade id="CostOnly"/><CUpgrade id="Test"><EffectArray Reference="Abil,Train,InfoArray[0].Time"/>'
         '<EffectArray><Reference value="Unit,Marine,LifeMax"/></EffectArray>'
         '<EffectArray Reference="unknown"/></CUpgrade></Catalog>')
     local=inventory(Path(work))
     result=compare(base, {"Test":local})
     assert result["mapOnlyClasses"]==["CUnitHero","CUpgrade"]
+    assert local["upgradeIds"]==["CostOnly","Test"]
     assert local["fields"]["CUnitHero"]==["PlaneArray"]
     assert local["upgradeTargets"]=={"Abil.InfoArray":1,"Unit.LifeMax":1,"Unresolved":1}
     (folder/"AbilityData.xml").write_text("<Catalog>")

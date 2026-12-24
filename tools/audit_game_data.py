@@ -71,6 +71,7 @@ def inventory(root):
     paths = defaultdict(set)
     references = Counter()
     targets = Counter()
+    upgrade_ids = set()
     effects = []
     removals = []
     files = 0
@@ -109,6 +110,10 @@ def inventory(root):
                     paths[entry.tag].add(key)
                     pending.append((child, key + "."))
             if entry.tag == "CUpgrade":
+                # Local price, icon or requirement overrides may have no EffectArray.
+                identifier = entry.get("id", "").strip()
+                if identifier and entry.get("default", "").strip().lower() not in ("1", "true"):
+                    upgrade_ids.add(identifier)
                 for ordinal, change in enumerate(entry.iter("EffectArray")):
                     if change.get("removed", "").strip().lower() in {"1", "true"}:
                         removals.append(dict(source=name, upgrade=entry.get("id"), parent=entry.get("parent"),
@@ -131,7 +136,8 @@ def inventory(root):
                             targets["Unresolved"] += 1
                     else:
                         targets["NoExplicitReference"] += 1
-    return dict(catalogFiles=files, classes=classes, errors=errors, upgradeEffects=effects, removedEffects=removals,
+    return dict(catalogFiles=files, classes=classes, errors=errors,
+                upgradeIds=sorted(upgrade_ids), upgradeEffects=effects, removedEffects=removals,
                 catalogTypes=sum(key.startswith("C") for key in fields),
                 structureTypes=sum(key.startswith("S") for key in fields),
                 otherTags=sorted(key for key in fields if not key.startswith(("C","S"))),

@@ -231,7 +231,7 @@ load('Tracked',...['Bool','Color','String','Text','Int','Fixed'].map(type=>'UMSX
 const mirror={};
 registry["UMS.VerifyError"]="";
 Object.assign(api,{
- DialogControlGetSelectedItem:(id,p)=>p===2?1:0,
+ DialogControlGetSelectedItem:(id,p)=>mirror[id+"selected"+p]??(p===2 && list(id,p).length?1:0),
  DialogControlSelectItem:(id,g,v)=>mirror[id+'selected'+g]=v,
  DialogControlClearSelectedItem:(id,g)=>mirror[id+'selected'+g]=0,
  DialogControlIsEnabled:(id,p)=>mirror[id+'enabled'+p]??true,
@@ -254,6 +254,19 @@ for(let pass=0;pass<20;pass++){
 }
 console.log('PASS two viewers, list deletion and fade restored on a new control after seat swap x20');
 
+const normalSelect=api.DialogControlSelectItem;
+api.DialogControlSelectItem=()=>{};
+mirror["94selected1"]=0;
+api.UMSX_Control("List",94,false);
+assert.match(registry["UMS.VerifyError"],/Selected item expected 1 got 0/);
+registry["UMS.VerifyError"]="";
+api.DialogControlSelectItem=normalSelect;
+api.UMSX_Control("List",94,false);
+store.Listu1Selected=999;
+api.UMSX_Control("List",94,false);
+assert.match(registry["UMS.VerifyError"],/Invalid selection Listu1/);
+store.Listu1Selected=0;
+registry["UMS.VerifyError"]="";
 load('LibraryLayout','UMSL_GridInput','UMSL_Grid');
 load('Tracked','UMSX_LayoutKey');
 Object.assign(api,{StringToInt:Number,c_triggerControlTypeCheckBox:6,c_triggerControlTypeEditBox:7,

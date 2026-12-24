@@ -1,0 +1,27 @@
+{
+  "scope": "Offline player-loop simulation with synthetic levels and resources. No catalog effects or gameplay.",
+  "sdk": "Talv SC2 Galaxy SDK 1.10.5",
+  "sdkIds": 2091,
+  "mapIds": 567,
+  "combinedIds": 2636,
+  "mapOnlyIds": 545,
+  "localIdsByMap": {
+    "Boss.SC2Map": 24,
+    "Escape.SC2Map": 0,
+    "Fallen.SC2Map": 116,
+    "Fortress.SC2Map": 27,
+    "KSP.SC2Map": 37,
+    "Mercs.SC2Map": 2,
+    "Party.SC2Map": 1,
+    "Roleplay.SC2Map": 0,
+    "Station.SC2Map": 2,
+    "Unitazo.SC2Map": 22,
+    "World.SC2Map": 269,
+    "Zealot.SC2Map": 70
+  },
+  "seats": 3,
+  "rollbacks": 100,
+  "classesInMaps": 182,
+  "classesInSDK": 593,
+  "xmlErrors": 0
+}
