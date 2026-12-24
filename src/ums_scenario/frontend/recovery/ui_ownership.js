@@ -386,7 +386,39 @@ function umsWidgets(file,text,lazy=[]) {
         }
         return false;
     }
-    let all=false;
+    // A scratch control read and discarded inside one block cannot be an
+    // earlier field's owner. Only accept reads that cannot retain its ID.
+    // Keep the general retirement barrier for other lifetime analyses.
+    function scratchRelease(node) {
+        const last=node.arguments[0], stmt=node.parent;
+        if (call(node)!=="DialogControlDestroy" || !sdkUI(node) ||
+            call(last)!=="DialogControlLastCreated" || !sdkUI(last) ||
+            tag(stmt)!=="ExpressionStatement" || tag(stmt.parent)!=="Block") return false;
+        const list=stmt.parent.statements;
+        for (let i=list.indexOf(stmt)-1;i>=0;i--) {
+            const s=list[i], expr=s.expression;
+            if (tag(s)!=="ExpressionStatement") return false;
+            if (call(expr)==="libNtve_gf_CreateDialogItemImage" && sdkUI(expr)) return true;
+            if (tag(expr)!=="BinaryExpression" || tag(expr.operatorToken)!=="EqualsToken" ||
+                tag(expr.left)!=="Identifier") return false;
+            const pending=[expr.right];
+            while (pending.length) {
+                const child=pending.pop(), fn=call(child);
+                if (tag(child)==="CallExpression") {
+                    if (fn==="DialogControlLastCreated") {
+                        const getter=child.parent;
+                        if (!sdkUI(child) || !borrowedReads.has(call(getter)) ||
+                            getter.arguments.length!==2 || getter.arguments[0]!==child) return false;
+                    } else if (!(borrowedReads.has(fn) && child.arguments.length===2) &&
+                               !(["StringExternal","StringToText"].includes(fn) && child.arguments.length===1)) return false;
+                    if (hiddenCalls.has(fn) || defs.has(fn)) return false;
+                }
+                sdk_utils.forEachChild(child,c=>{pending.push(c);});
+            }
+        }
+        return false;
+    }
+    let all=false, unknownRetirement=false;
     const pending=[file];
     while (pending.length) {
         const node=pending.pop();
@@ -415,7 +447,10 @@ function umsWidgets(file,text,lazy=[]) {
                     && node.arguments.length===1 && !arg.arguments.length
                     && tag(node.parent)==="ExpressionStatement" && tag(node.parent.parent)==="Block") {
                 late.push(node.expression.pos);
-            } else if (call(node).endsWith("All") || !arg || path(arg).includes("?")) all=true;
+            } else if (call(node).endsWith("All") || !arg || path(arg).includes("?")) {
+                all=true;
+                if (!scratchRelease(node)) unknownRetirement=true;
+            }
             else destroyed.add(path(arg));
         }
         if (tag(node)!=="Identifier" || !/^(?:lib\w+_)?gv_/.test(spell(node))) continue;
@@ -519,5 +554,5 @@ function umsWidgets(file,text,lazy=[]) {
     const recipes=candidates.filter(([key,owner,args])=>!args.some(arg=>shadowedConstants.has(arg)) && writers.get(key) && !escaped.has(key)
         && !shadows.has(key.split(/[.\[]/)[0])
         && ![...written,...escaped].some(parent=>key.startsWith(parent+".") || key.startsWith(parent+"[")));
-    return {constructors,directWidgets,placements,helperControls,unprovenGetters,unsafeScalar:[...unsafeScalar,...shadows],recipes,dormant,vacant,literalSlots,widgetRetirements,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all};
+    return {constructors,directWidgets,placements,helperControls,unprovenGetters,unsafeScalar:[...unsafeScalar,...shadows],recipes,dormant,vacant,literalSlots,widgetRetirements,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all,unknownRetirement};
 }

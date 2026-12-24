@@ -1,0 +1,727 @@
+"""Emit field-transfer phases from resolved plans. No AST classification here."""
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import dataclass
+import hashlib
+import re
+
+from .analysis.globals import ScriptState
+from .compiler import (circles, control_copies, dispatch, image_pairs, live_owners,
+                       local_panels, player_images, shared_ui, unit_events, user_fields)
+from .compiler.dialogs import order_presets
+from .compiler.window_templates import guarded_constructor
+from .presentation import binding_key
+from .source import LIVE, TYPES, UI, arguments, shape
+from .templates import galaxy
+
+
+def slots(loops):
+    """Count cells across all dimensions, including the scalar case."""
+    count = 1
+    for _, size in loops:
+        count *= int(size)
+    return count
+
+
+@dataclass(frozen=True)
+class FieldLayout:
+    """Field paths, encoding and collision-free local names."""
+
+    rows: list
+    expanded: bool
+    revision: str
+    schema: str
+    index_controls: bool
+    color_runs: bool
+    sparse: Collection
+    sparse_defaults: Mapping
+    absent: Collection
+    derived: Collection
+    conflicts: Collection
+    labels: Mapping
+    user_rows: Sequence
+    scripts: ScriptState
+    source: str
+
+
+@dataclass(frozen=True)
+class UiBindings:
+    """Live widget routes and mutually exclusive reconstruction strategies."""
+
+    shared_recipes: Mapping
+    aliases: Mapping
+    isolated_io: bool
+    hosts: Collection
+    startup_arrays: Collection
+    sites: Sequence
+    copies: Collection
+    seat_children: Collection
+    shared: Mapping
+    image_recipes: Mapping
+    grids: Collection
+    isolated: Mapping
+    observed: Collection
+    dormant: Mapping
+    click_ids: Collection
+    unbound_cells: Mapping
+    rebuild: Mapping
+    scalar: Mapping
+    factory_positions: Collection
+    reset_labels: Collection
+    children: Mapping
+    staged: Mapping
+    frames: Mapping
+    seat_pairs: Mapping
+    paired: Mapping
+    builders: Mapping
+    private: Collection
+    reset_parents: Collection
+    positioned: Collection
+    live_links: Mapping
+
+
+@dataclass(frozen=True)
+class WorldBindings:
+    """World, geometry, presentation and timer routes."""
+
+    motion: Collection
+    visuals: bool
+    visual_paths: Collection
+    table_visuals: bool
+    track_boards: bool
+    cinema: bool
+    ai: bool
+    geometries: Mapping
+    bindings: Mapping
+    placed_fields: Collection
+    startup_fields: Mapping
+    private_timers: Collection
+    retire_timers: Collection
+    direct_windows: Mapping
+    windows: Mapping
+    checked_windows: Mapping
+    startup_timers: Collection
+    boards: Collection
+    checked_boards: Collection
+    goals: Collection
+    destroyed_all: Collection
+
+
+@dataclass(frozen=True)
+class EventBindings:
+    """Trigger subscriptions, timer listeners and generated dispatch tables."""
+
+    tables: Sequence
+    fixed_triggers: Mapping
+    managed_triggers: Mapping
+    range_points: Mapping
+    player_events: Mapping
+    region_events: Mapping
+    immediate: Collection
+    reconnect: Mapping
+    tick_triggers: Collection
+    event_units: Collection
+
+
+@dataclass(frozen=True)
+class FieldOutput:
+    """Accumulate emitted statements, deferred links and bank checks in dependency order."""
+
+    checks: list
+    report: list
+    position_links: list
+    stock_checks: list
+
+
+def transfer(lines: list[str], plan: FieldLayout,
+             ui: UiBindings,
+             world: WorldBindings,
+             events: EventBindings,
+             output: FieldOutput):
+    """Register handles, capture, restore values and prepare dependent objects."""
+    for action in (
+        ["Refresh", "Save", "Restore", "Prepare"]
+        if plan.expanded
+        else ["Refresh", "Save", "Restore"]
+    ):
+        first_line = len(lines)
+        save = action == "Save"
+        lines += [
+            "// "
+            + {
+                "Refresh": "Refresh handles created by late map events.",
+                "Save": "Write supported map globals.",
+                "Restore": "Apply values after world objects exist.",
+                "Prepare": "Bind new live handles before applying the snapshot.",
+            }[action],
+            "void UMS_Auto" + action + "() {",
+            "    string k;",
+            "    int p;",
+            "    int mask;",
+            *(["    int umsSharedNew47=0;"] if ui.shared_recipes and action=="Prepare" else []),
+            *(["    color umsPreviousColor47;"] if plan.color_runs and action in ("Save", "Restore") else []),
+            *(["    int scanCost=0;"] if plan.sparse and action in ("Save", "Restore") else []),
+            *([f"    int slot{i};" for i in range(max(len(d) for _,d in ui.aliases.values()))] if ui.aliases else []),
+        ]
+        lines += [
+            f"    int i{i};"
+            for i in range(max((len(a) for _, _, a in plan.rows), default=0))
+        ]
+        if ui.isolated_io and action in ("Save","Prepare"):
+            lines.append("    UMSL47_LinkBegin();")
+        lines.extend(local_panels.bind(action,ui.hosts))
+        link_start=len(lines)
+        if action=="Refresh" and plan.index_controls:
+            lines.append("    UMSW_ResetButtons();")
+        if action=="Restore" and any(t=="soundlink" for _,t,_ in plan.rows):
+            lines.append("    soundlink umsEmptySound;")
+        if action == "Save":
+            if ui.startup_arrays:
+                lines.append('    if (!UMSF47_StartupSlots(true)) { return; }')
+            if plan.revision:
+                if not re.fullmatch(r"[a-f0-9]{24}",plan.revision):
+                    raise ValueError("Invalid game revision")
+                lines.append(f'    UMS_SaveString("MapRevision42","{plan.revision}");')
+            lines.append(f'    UMS_SaveString("Bindings19","{plan.schema}");')
+        if action == "Restore":
+            lines.append(
+                f'    if (UMS_LoadString("Bindings19")!="{plan.schema}") {{ DataTableSetString(true,"UMS.FieldReport","Bindings missing or changed. Map variables untouched."); return; }}'
+            )
+        if action in ("Save","Restore"):
+            lines.extend(dispatch.call(table,0 if save else 2) for table in events.tables)
+        if world.motion and action in ("Save","Restore"):
+            phase=0 if save else 2
+            reason="UMS.Block" if save else "UMS.VerifyError"
+            lines.append(f'    if (!UMSF47_RegionMotion({phase})) {{ DataTableSetString(true,"{reason}","Invalid placed region state"); return; }}')
+        if world.visuals and action in ("Save","Restore"):
+            lines.append("    UMSV47_Begin("+str(save).lower()+");")
+            if world.table_visuals:
+                lines.append("    UMSV47_TableIO("+str(save).lower()+");")
+        if world.track_boards and action in ("Save", "Restore"):
+            lines.append("    UMSX_BoardIO(" + str(save).lower() + ");")
+        if world.cinema and action in ("Save", "Restore"):
+            lines.append("    UMS_Film" + action + "();")
+        if world.ai and action in ("Save", "Restore"):
+            lines.append("    UMSA_Waves(" + str(save).lower() + ");")
+            lines.append("    UMSA_Options(" + str(save).lower() + ");")
+        ordered = (
+            sorted(plan.rows, key=lambda field: {"timer": 0, "TimerWindow": 2, "Control": 3}.get(field[1], 1))
+            if action == "Prepare"
+            else plan.rows
+        )
+        if ui.aliases:
+            ordered=sorted(ordered,key=lambda row: row[0] in ui.aliases)
+        if plan.derived:
+            ordered=sorted(ordered,key=lambda row: row[0] in plan.derived)
+        if ui.shared_recipes and action == "Prepare":
+            order = {path:i for i,path in enumerate(ui.shared_recipes)}
+            ordered = sorted(ordered, key=lambda row: order.get(row[0],len(order)))
+        if ui.sites and action == "Prepare":
+            ordered = order_presets(ordered, ui.sites)
+        for path, t, loops in ordered:
+            if path in ui.copies or (action=="Prepare" and path in ui.seat_children): continue
+            if path in ui.shared:
+                lines.append(shared_ui.transfer(path, t, loops, action, plan.index_controls, ui.shared_recipes))
+                continue
+            if (path in plan.derived or path in plan.scripts.static_refs or path in plan.scripts.literal_handles) and action not in ("Save","Restore"):
+                continue
+            if path in ui.image_recipes and action not in ("Save","Prepare"):
+                continue
+            grid_index = path in ui.grids and plan.index_controls and action == "Refresh"
+            if not grid_index and (path in ui.grids or path in ui.isolated or path in ui.observed or shape(path) in plan.scripts.external_widgets) and action not in ("Save","Prepare"):
+                continue
+            if action == "Prepare" and t not in (
+                "timer",
+                "TimerWindow",
+                "Dialog",
+                "Control",
+            ):
+                continue
+            if action == "Refresh":
+                if t not in UI | {"trigger"}:
+                    continue
+            elif plan.expanded and (
+                t == "Dialog"
+                and action in ("Save", "Prepare")
+                or t == "Control"
+                and action in ("Save", "Prepare")
+            ):
+                pass
+            elif (
+                path not in events.fixed_triggers and path not in events.managed_triggers and path not in plan.derived and path not in plan.scripts.static_refs and path not in plan.scripts.literal_handles
+                and t not in TYPES
+                and not (plan.expanded and t=="sound")
+                and not (world.visuals and t=="actor" and shape(path) in world.visual_paths)
+                and path not in world.geometries and t not in world.bindings
+                and path not in plan.absent
+                and t not in LIVE
+                and t not in {"Objective", "playergroup", "timer", "text", "bitmask"}
+                and not (world.cinema and t == "Cutscene")
+            ):
+                continue
+            key = "A" + hashlib.sha256((path + t).encode()).hexdigest()[:16]
+            pad = "    "
+            compact = path in plan.sparse and action in ("Save", "Restore")
+            if compact:
+                lines += ["    p=0;", "    mask=0;"]
+            for i, size in loops:
+                lines += [pad + i + "=0;", pad + f"while ({i}<{size}) {{"]
+                pad += "    "
+            root_name = re.match(r"\w+",path)[0]
+            v = ("@global@" if root_name in plan.conflicts else "") + path
+            lines.append(
+                pad
+                + 'k="'
+                + key
+                + '"'
+                + "".join('+"_"+IntToString(' + i + ")" for i, _ in loops)
+                + ";"
+            )
+            if save and path in ui.dormant:
+                sentinel = "c_invalidDialogId" if ui.dormant[path]=="Dialog" else "c_invalidDialogControlId"
+                key_line = lines[-1]
+                lines.append(pad + f'if ({v}!={sentinel}) {{ DataTableSetString(true,"UMS.Block","Unexpected library widget {path}"); return; }}')
+                output.checks.extend([key_line,f'        if (UMS_LoadInt(k)!={sentinel} || {v}!={sentinel}) {{ DataTableSetString(true,"UMS.Block","Unexpected library widget {path}"); return false; }}'])
+            if save and (t in world.bindings or path in world.geometries) and path not in plan.scripts.static_refs:
+                for i,size in loops:
+                    output.checks.append(f"        {i}=0; while ({i}<{size}) {{")
+                args = f"k,{v}" if t == "bank" else "k"
+                valid=f"UMS47_{t}Valid({args})"
+                if path in world.placed_fields:
+                    valid="(UMS_LoadInt(k)>0 && UMS47_regionValid(k))"
+                    if path in world.startup_fields:
+                        valid=f"({v}!=null && UMS_LoadInt(k)==UMSF47_RegionKey({v}) && UMS47_regionValid(k))"
+                if path in world.geometries:
+                    suffix="AttachedShape" if world.geometries[path].endswith("Attached") else "Shape"
+                    valid=f"UMSF47_Valid{suffix}(k,{str(world.geometries[path].startswith('RegionCircle')).lower()})"
+                output.checks.extend([lines[-1],f'        if (!{valid}) {{ DataTableSetString(true,"UMS.Block","Invalid {t} reference "+k); return false; }}'])
+                for i,size in reversed(loops):
+                    output.checks.append(f"        {i}+=1; }}")
+            if path in plan.derived:
+                if save:
+                    output.checks.extend([lines[-1],galaxy("LiteralHandleCheck").rstrip()])
+                owner=plan.derived[path]
+                factory="ActorScopeFromUnit" if t=="actorscope" else "UMS47_ResolveWave"
+                stmt=galaxy("UnitHandleSave" if save else "UnitHandleLoad").strip()
+                if t=="wave" and not save:
+                    stmt=stmt.replace("@factory(@owner)", "@factory(@owner,k)")
+                stmt=stmt.replace("@capture",galaxy("WaveCapture") if t=="wave" else "")
+                stmt=stmt.replace("@verify",galaxy("WaveVerify") if t=="wave" else "")
+                stmt=stmt.replace("@field",v).replace("@factory",factory)
+                stmt=stmt.replace("@owner",("@global@" if owner in plan.conflicts else "")+owner)
+            elif path in plan.scripts.literal_handles:
+                if save:
+                    stmt = galaxy("LiteralHandleSave").strip().replace("@field",v)
+                    output.checks.extend([lines[-1],galaxy("LiteralHandleCheck").rstrip()])
+                else:
+                    stmt = galaxy("LiteralHandleLoad").strip().replace("@field",v).replace("@factory",plan.scripts.literal_handles[path])
+            elif path in plan.scripts.static_refs:
+                from .compiler.static_refs import checkpoint_ref
+                stmt=checkpoint_ref(t,v,plan.scripts.static_refs[path],save,output.checks,lines[-1])
+            elif path in ui.click_ids:
+                if action == "Save":
+                    stmt = f"UMS_SaveInt(k,{v});"
+                elif action == "Prepare":
+                    stmt = f"if (libA55E0401_gv_ums_sameSession) {{ {v}=UMS_LoadInt(k); }} else {{ {v}=c_invalidDialogControlId; }}"
+                else:
+                    stmt = ""
+            elif path in ui.aliases:
+                target,dims=ui.aliases[path]
+                if target.split("[",1)[0] in plan.conflicts:
+                    target="@global@"+target
+                for j,(index,_) in enumerate(dims):
+                    target=target.replace("["+index+"]",f"[slot{j}]")
+                if action=="Save":
+                    stmt="p=0; mask=0; "
+                    for j,(_,size) in enumerate(dims):
+                        stmt+=f"slot{j}=0; while (slot{j}<{size}) {{ "
+                    stmt+=f"p+=1; if ({v}>0 && {target}=={v}) {{ mask=p; }} "
+                    for j in reversed(range(len(dims))):
+                        stmt+=f"slot{j}+=1; }} "
+                    # Zero is missing, one is deliberately clear, others
+                    # name a one-based slot plus one in the restored array.
+                    stmt+=f'if ({v}>0 && mask==0) {{ DataTableSetString(true,"UMS.Block","Missing selection owner "+k); return; }} '
+                    stmt+='UMS_SaveInt(k+"Alias",mask+1);'
+                    for i,size in loops:
+                        output.checks.append(f"        {i}=0; while ({i}<{size}) {{")
+                    output.checks.extend([lines[-1],f'        if (UMS_LoadInt(k+"Alias")<1 || UMS_LoadInt(k+"Alias")>{slots(dims)+1}) {{ DataTableSetString(true,"UMS.Block","Invalid selection slot "+k); return false; }}'])
+                    for i,size in reversed(loops):
+                        output.checks.append(f"        {i}+=1; }}")
+                elif action=="Prepare":
+                    stmt=f'p=UMS_LoadInt(k+"Alias")-1; {v}=c_invalidDialogControlId; if (p>0 && p<={slots(dims)}) {{ p-=1; '
+                    for j,(_,size) in reversed(list(enumerate(dims))):
+                        stmt+=f"slot{j}=p%{size}; p=p/{size}; "
+                    stmt+=f'{v}={target}; if ({v}<=0) {{ DataTableSetString(true,"UMS.VerifyError","Selection control missing "+k); }} }}'
+                else:
+                    stmt=""
+            elif shape(path) in plan.scripts.external_widgets:
+                stmt=f'UMSL47_ExternalWidget(k,{v},{str(t=="Control").lower()},{str(save).lower()});'
+            elif path in ui.observed:
+                stmt=f"UMSL47_Widget(k,{v},{str(t=='Control').lower()},{str(save).lower()});"
+                if path in ui.unbound_cells:
+                    stmt=f"if ({ui.unbound_cells[path]}) {{ {stmt} }}"
+                if path in ui.rebuild or path in ui.scalar:
+                    control=str(t=="Control").lower()
+                    release=f"UMSL47_DialogDestroy({v});"
+                    parent,args = ui.scalar[path] if path in ui.scalar else ui.rebuild[path]
+                    if save:
+                        from .compiler.dialogs import widget_check
+                        widget_check(output.checks, path, parent, loops, lines[-1])
+                        output.report.append(f"WidgetPreflight\t{t}\t{path}\t{parent or '-'}")
+                    params = "" if path in ui.scalar else ",".join(args)
+                    live = f"UMSL47_DialogLive({v})"
+                    verified = live
+                    create = f"{v}=DialogCreate({params}); if ({v}>0) {{ {v}=UMSL47_Claim(k,false,UMSL47_DialogLastCreated()); }}"
+                    if parent:
+                        if parent.split("[")[0].split(".")[0] in plan.conflicts:
+                            parent="@global@"+parent
+                        live=f"UMSL47_ImageLive({v})"
+                        verified=f"UMSL47_ChildLive({v},{parent})"
+                        create=(f"if (UMSL47_DialogLive({parent})) {{ "
+                                f"{v}=libNtve_gf_CreateDialogItemImage({parent},{params}); "
+                                f"if ({v}>0) {{ {v}=UMSL47_Claim(k,true,UMSL47_DialogControlLastCreated()); }} }}")
+                        release=f"UMSL47_ForgetControl({v}); UMSL47_DialogControlDestroy({v});"
+                    if path in ui.scalar:
+                        create = f"UMSX_Scalar{key}();"
+                        if parent:
+                            owner_key = binding_key(ui.scalar[path][0], "Dialog")
+                            guard = f'UMSL47_Owns("{owner_key}",false,{parent}) && UMSL47_DialogLive({parent})'
+                            verified = f"({guard} && {verified})"
+                            create = f"if ({guard}) {{ {create} }}"
+                    if save and path in ui.factory_positions:
+                        # Both accesses need current ownership. A parent can be retired
+                        # during another family’s restore before the layout pass drains.
+                        output.position_links.extend(f"    {i}=0; while ({i}<{size}) {{" for i,size in loops)
+                        ref_key=lines[-1].strip().removeprefix("k=").removesuffix(";")
+                        output.position_links.append(f"    if (UMSL47_Owns({ref_key},true,{v}) && {verified}) {{ UMSX_Key({ref_key},0,{v}); }} else {{ UMSX_Key({ref_key},0,0); }}")
+                        output.position_links.extend(f"    {i}+=1; }}" for i,_ in reversed(loops))
+                        output.stock_checks.extend(f"    {i}=0; while ({i}<{size}) {{" for i,size in loops)
+                        output.stock_checks.extend([lines[-1], f'    if (UMS_LoadInt(k+"Slot47")==2 && UMSL47_Owns(k,true,{v}) && {verified}) {{ UMSX_CheckStock47(k,{v}); }}'])
+                        output.stock_checks.extend(f"    {i}+=1; }}" for i,_ in reversed(loops))
+                        stmt=f"UMSX_StockPosition47({v}); " + stmt
+                    recipe = galaxy("CaptureWidget" if save else "RebuildWidget")
+                    if not save and path in ui.reset_labels:
+                        recipe = galaxy("LabelReset") + recipe
+                        stmt += f" UMSL47_LabelApplied(k,{v});"
+                    stmt=(recipe
+                          .replace("@live",live).replace("@verified",verified)
+                          .replace("@field",v).replace("@control",control).replace("@release",release)
+                          .replace("@restore",stmt).replace("@capture",stmt).replace("@create",create))
+            elif path in ui.isolated:
+                stmt=f"UMSL_Widget(k,{v},{ui.isolated[path]},{str(t=='Control').lower()},{str(save).lower()});"
+            elif grid_index:
+                stmt = f"if ({v}>0) {{ UMSW_Track(k,{v}); }}"
+            elif path in ui.grids:
+                stmt=f"if ({v}>0) {{ UMSL_Grid(k,{v},{str(save).lower()}); }}"
+            elif plan.expanded and action == "Prepare":
+                if t == "Control":
+                    stmt = f"if ({v}>0) {{ UMSX_Control(k,{v},false); }}"
+                    if path in ui.children:
+                        parent = ui.children[path][0]
+                        if parent in plan.conflicts:
+                            parent = "@global@" + parent
+                        child_factory = "UMSX_Child" + binding_key(path, "Control")
+                        verify_image=""
+                        if path in ui.staged:
+                            suffix=ui.staged[path][0].removeprefix("staged_").capitalize()
+                            verify_image=f" UMSX_CheckStartup{suffix}47(k,{v});"
+                        # 0 = older snapshot without a presence record. Do not
+                        # interpret a missing field as an instruction to destroy.
+                        stmt = (" ".join(line.strip() for line in galaxy("ChildPrepare").splitlines())
+                                .replace("@child",v).replace("@parent",parent).replace("@factory",child_factory)
+                                .replace("@restore",stmt).replace("@verify",verify_image))
+                    if path in ui.image_recipes:
+                        from .analysis.ui_factory import worker_transfer
+                        stmt = worker_transfer(v, ui.image_recipes[path])
+                    if path in ui.frames:
+                        choices = []
+                        for indices, kind, layout in ui.frames[path]:
+                            condition = " && ".join(f"i{j}=={value}" for j, value in enumerate(indices) if value!="*")
+                            # An ID may be positive again but now identify a different
+                            # stock frame. A missing path is also an unverified handle.
+                            recorded = f'"UMS.xml."+IntToString({v})'
+                            hookup = (
+                                f'if ({v}<=0 || !DataTableValueExists(true,{recorded}) || '
+                                f'DataTableGetString(true,{recorded})!={layout}) {{ '
+                                f'{v}=UMSX_DialogControlHookupStandard({kind},{layout}); }}'
+                            )
+                            choices.append(f"if ({condition}) {{ {hookup} }}" if condition else hookup)
+                            output.report.append(f"LayoutBinding\t{kind}\t{path}\t{condition} {layout}")
+                        stmt = (
+                            f'if (UMS_LoadBool(k+"Live")) {{ {" ".join(choices)} '
+                            f'if ({v}<=0) {{ DataTableSetString(true,"UMS.VerifyError","Layout binding missing "+k); }} '
+                            f'else {{ {stmt} }} }} '
+                            f'else {{ {v}=c_invalidDialogControlId; }}'
+                        )
+                elif t == "timer":
+                    stmt = f"UMSX_Timer(k,{v},false);"
+                    if path in world.private_timers:
+                        stmt = f"if ({v}==null && UMS_LoadInt(k)==1) {{ {v}=TimerCreate(); }} " + stmt
+                    if path in world.retire_timers:
+                        stmt = (f"if (UMS_LoadInt(k)==-1 && {v}!=null) {{ UMSX_RetirePrivateTimer({v}); {v}=null; }} "
+                                "else " + stmt)
+                elif t == "TimerWindow" and path in world.direct_windows:
+                    owner = world.direct_windows[path][0]
+                    params = ",".join(world.direct_windows[path])
+                    stmt = (f'if (UMS_LoadBool(k+"Live")) {{ '
+                            f'if ({v}<=0 && {owner}!=null) {{ {v}=TimerWindowCreate({params}); }} '
+                            f'else if ({v}>0 && {owner}!=null) {{ TimerWindowSetTimer({v},{owner}); }} '
+                            f'}} else if ({v}>0) {{ TimerWindowDestroy({v}); {v}=0; }}')
+                elif t=="Dialog" and path in ui.seat_pairs:
+                    stmt = player_images.emit(ui.seat_pairs,path,False)
+                elif t == "Dialog" and path in ui.paired:
+                    stmt = image_pairs.emit(path,ui.paired[path],v,plan.conflicts,False)
+                elif t == "Dialog" and path in ui.builders:
+                    index = "i0" if "[i0]" in path else ""
+                    stmt = f'if (UMS_LoadBool(k+"Live") && {v}<=0) {{ UMSX_UI{key}({index}); }}'
+                    if path in ui.private:
+                        stmt += f' else if (!UMS_LoadBool(k+"Live") && UMS_LoadInt(k+"Life")==1 && {v}>0) {{ UMSX_Retire{key}(); }}'
+                    if path in ui.reset_parents:
+                        stmt += f' if (UMS_LoadBool(k+"Live") && {v}>0) {{ UMSX_ResetSuffix{key}(); }}'
+                elif t == "TimerWindow" and world.windows.get(shape(path)):
+                    stmt = (f'if (UMS_LoadBool(k+"Live") && {v}>0 && UMS_LoadInt(k+"WindowBorder")==0 '
+                            f'&& UMSX_WindowBorder({v})!=0) {{ TimerWindowDestroy({v}); {v}=0; }} '
+                            f'if (UMS_LoadBool(k+"Live") && {v}<=0) {{ {guarded_constructor(world.windows[shape(path)],v)} }}')
+                else:
+                    stmt = ""
+                if t in ("Dialog", "TimerWindow") and path not in ui.paired and path not in ui.seat_pairs:
+                    hide = "DialogSetVisible" if t == "Dialog" else "TimerWindowShow"
+                    stmt += f' if (!UMS_LoadBool(k+"Live") && {v}>0) {{ {hide}({v},PlayerGroupAll(),false); }}'
+            elif plan.expanded and t == "Control" and action in ("Save", "Restore"):
+                # List contents must exist before the ordinary selection pass.
+                # Prepare has already replayed the writes. Do not clear the selection again.
+                stmt = f"if ({v}>0) {{ UMSX_Control(k,{v},true); }}" if save else ""
+                if save and path in ui.positioned:
+                    output.stock_checks.extend(f"    {i}=0; while ({i}<{size}) {{" for i,size in loops)
+                    output.stock_checks.extend([lines[-1],f"    UMSX_CheckStock47(k,{v});"])
+                    output.stock_checks.extend(f"    {i}+=1; }}" for i,_ in reversed(loops))
+                    stmt = f'if ({v}>0) {{ UMSX_StockPosition47({v}); }} ' + stmt
+                if save and path in ui.children:
+                    stmt = (f'if ({v}>0) {{ UMS_SaveInt(k+"Child",2); }} '
+                            f'else {{ UMS_SaveInt(k+"Child",1); }} ') + stmt
+                if save and (path in ui.frames or path in ui.image_recipes):
+                    stmt = f'UMS_SaveBool(k+"Live",{v}>0); ' + stmt
+                if save and path in ui.image_recipes:
+                    from .analysis.ui_factory import worker_transfer
+                    stmt = worker_transfer(v, ui.image_recipes[path], stmt)
+            elif plan.expanded and save and t == "Dialog":
+                stmt = f'UMS_SaveBool(k+"Live",{v}>0);'
+                if path in ui.seat_pairs:
+                    stmt += player_images.emit(ui.seat_pairs,path,True)
+                if path in ui.paired:
+                    stmt += image_pairs.emit(path,ui.paired[path],v,plan.conflicts,True)
+                if path in ui.private:
+                    stmt += f' if ({v}<=0) {{ UMS_SaveInt(k+"Life",1); }} else {{ UMS_SaveInt(k+"Life",2); }}'
+            elif t in UI:
+                # Detach cleared slots once. Registering every empty index would
+                # fill the runtime registry on sparse dialog/control arrays.
+                track = " UMSW_Track(k,@field);" if plan.index_controls and t=="Control" and action=="Refresh" else ""
+                stmt = (galaxy("RefreshUI").strip().replace("@track",track)
+                        .replace("@kind",t).replace("@field",v).replace("\n","\n"+pad))
+            elif path in events.fixed_triggers and action in ("Save","Restore"):
+                error="UMS.Block" if save else "UMS.VerifyError"
+                stmt=(galaxy("CheckPermanentTrigger").strip().replace("@error",error)
+                      .replace("@field",v).replace("@callback",events.fixed_triggers[path]))
+                if save:
+                    from .compiler.subscriptions import checkpoint
+                    stmt += checkpoint(path,v,events.fixed_triggers[path],lines[-1],output.checks,events.range_points,events.player_events,events.region_events)
+            elif path in events.immediate and action=="Refresh":
+                stmt=galaxy("ImmediateTrigger").strip().replace("@field",v).replace("@callback",events.immediate[path])
+            elif t=="trigger" and path in events.managed_triggers:
+                if action=="Restore":
+                    stmt=f"{v}=UMS_GetTrigger(k);"
+                    if path in events.reconnect:
+                        stmt=f'if ({v}!=UMS_GetTrigger(k)) {{ {stmt} UMSR47_ConnectTimer({v},"{events.reconnect[path]}"); }}'
+                else:
+                    stmt=f'if ({v}!=null) {{ UMS_RegisterTrigger(k,{v}); UMSX_OwnTrigger(k,{v},"{events.managed_triggers[path]}"); }}'
+            elif t == "trigger":
+                register = "UMS_RegisterTick" if path in events.tick_triggers else "UMS_RegisterTrigger"
+                stmt = f"if ({v}!=null) {{ {register}(k,{v}); }}"
+            elif t == "Cutscene":
+                stmt = (
+                    f"UMS_SaveInt(k,UMS_FilmSlot({v}));"
+                    if save
+                    else f"if (UMS_LoadInt(k)!=0) {{ {v}=UMS_FilmHandle(UMS_LoadInt(k)); }}"
+                )
+            elif plan.expanded and t == "TimerWindow":
+                if save:
+                    stmt = f'UMS_SaveBool(k+"Live",{v}>0); if ({v}>0) {{ UMS_WindowState(k,{v},true); }}'
+                else:
+                    # TimerWindowLastCreated is process-local. Always target the restored
+                    # field, including when reusing an existing window after a rewind.
+                    recipe = world.windows.get(shape(path))
+                    skin = ""
+                    layers = []
+                    if recipe:
+                        match = re.fullmatch(
+                            r"TimerWindowCreate\((.*?)\); .*? = TimerWindowLastCreated\(\);(.*)",
+                            recipe,
+                        )
+                        if match:
+                            owner = arguments(match[1])[0]
+                            style = match[2].replace("TimerWindowLastCreated()", v)
+                            # Rebinding the timer and switching style rebuild the background.
+                            # Reapply authored image types and colors after layout and visibility.
+                            layers = re.findall(r"TimerWindowSet(?:Color|ImageType|ProgressColor)\([^;]+;", style)
+                            layout = re.sub(r"TimerWindowSet(?:Color|ImageType|ProgressColor)\([^;]+;", "", style)
+                            skin = f"TimerWindowSetTimer({v},{owner}); TimerWindowSetTitle({v},{arguments(match[1])[1]});" + layout
+                            if "c_timerWindowColorBackground" in style and "c_timerWindowImageBackground" not in style:
+                                layers.insert(0, f"TimerWindowSetImageType({v},c_timerWindowImageBackground,c_triggerImageTypeNineSlice);")
+                    stmt = f'if ({v}>0 && UMS_LoadBool(k+"Live")) {{ {skin} UMS_WindowState(k,{v},false); {" ".join(layers)} }}'
+                if path in world.checked_windows and action in ("Save","Restore"):
+                    stmt+=f' UMSX_PrivateWindow47(k,{v},{world.checked_windows[path]},{str(save).lower()});'
+            elif plan.expanded and t=="actor" and shape(path) in world.visual_paths:
+                stmt=f"UMSV47_Save(k,{v});" if save else f"{v}=UMSV47_Load(k);"
+            elif plan.expanded and t=="sound":
+                stmt=f"UMS_SaveInt(k,UMSX_SoundSlot({v}));" if save else f"{v}=UMSX_ReplayedSound(UMS_LoadInt(k));"
+            elif t=="bitmask":
+                stmt=f"UMSA47_SaveMask(k,{v});" if save else f"{v}=UMSA47_LoadMask(k);"
+            elif path in world.geometries:
+                circle=str(world.geometries[path].startswith("RegionCircle")).lower()
+                suffix="AttachedShape" if world.geometries[path].endswith("Attached") else "Shape"
+                stmt=f"UMSF47_Save{suffix}(k,{v},{circle});" if save else f"{v}=UMSF47_Rebuild{suffix}(k,{circle},{v});"
+            elif path in world.placed_fields:
+                template=galaxy("PlacedFieldSave" if save else "PlacedFieldRestore")
+                if save and path in world.startup_fields:
+                    template=template.replace("==0)", "<=1)")
+                stmt=template.strip().replace("@field",v)
+            elif t in world.bindings:
+                stmt = f"UMS47_{t}Save(k,{v});" if save else f"{v}=UMS47_{t}Load(k,{v});"
+            elif path in plan.absent:
+                stmt = f'if ({v}!=null) {{ DataTableSetString(true,"UMS.Block","Unknown vision handle {path}"); return; }}'
+            elif t in LIVE:
+                stmt = f"UMS_{LIVE[t]}(k,{v},{str(save).lower()});"
+            elif t == "timer":
+                stmt = (
+                    f"if ({v}!=null) {{ UMS_SaveBool(k,TimerIsPaused({v})); UMS_SaveInt(k,1); }}"
+                    if save
+                    else f"if ({v}!=null && UMS_LoadInt(k)==1) {{ TimerPause({v},UMS_LoadBool(k)); }}"
+                )
+                # An idle timer can be running in the newer timeline. Never resume that interval.
+                if plan.expanded and save:
+                    stmt = f"UMSX_Timer(k,{v},true); if ({v}!=null) {{ UMS_SaveBool(k,UMSX_TimerPaused({v}) || TimerGetDuration({v})<=0.0); UMS_SaveInt(k,1); }}"
+                if plan.expanded and save and path in world.retire_timers:
+                    stmt += " else { UMS_SaveInt(k,-1); }"
+                if plan.expanded and not save:
+                    stmt = f'if ({v}!=null && UMS_LoadInt(k)==1 && !UMS_LoadBool(k+"Known")) {{ UMSX_SetTimerPause({v},UMS_LoadBool(k)); }}'
+                if path in world.retire_timers and action in ("Save","Restore"):
+                    if save:
+                        proof = galaxy("TimerSnapshot").strip().replace("@timer",v)
+                        stmt += f' if ({v}!=null) {{ {proof} }}'
+                    else:
+                        proof = galaxy("StartupTimerRestore").strip().replace("@timer",v)
+                        stmt += " " + galaxy("PrivateTimerRestore").replace("@timer",v).replace("@proof",proof)
+                elif path in world.startup_timers and action in ("Save","Restore"):
+                    proof = galaxy("StartupTimer"+action).strip()
+                    if save:
+                        proof = proof.replace("@snapshot",galaxy("TimerSnapshot").strip())
+                    stmt += " " + proof.replace("@timer",v)
+            elif t in ("point", "unitgroup"):
+                stmt = (
+                    f"UMS_SaveBool(k,{v}!=null); if ({v}!=null) {{ UMS_Save{TYPES[t]}(k,{v}); }}"
+                    if save
+                    else f"if (UMS_LoadBool(k)) {{ {v}=UMS_Load{TYPES[t]}(k); }} else {{ {v}=null; }}"
+                )
+            elif t == "datetime":
+                from .templates import datetime_io
+                stmt = datetime_io(v)[0 if save else 1]
+            elif t in TYPES:
+                fn = TYPES[t]
+                stmt = f"UMS_Save{fn}(k,{v});" if save else f"{v}=UMS_Load{fn}(k);"
+                if t=="soundlink" and not save:
+                    stmt = f'if (UMS_LoadString(k)!="") {{ {stmt} }} else {{ {v}=umsEmptySound; }}'
+                if t == "int" and shape(path) in world.boards:
+                    if save:
+                        stmt += f' UMS_SaveInt(k+"Board",UMSX_BoardSlot({v}));'
+                    else:
+                        stmt = f'if (UMS_LoadInt("BoardSlots")>0) {{ {v}=UMSX_BoardHandle(UMS_LoadInt(k+"Board")); }}'
+                    if path in world.checked_boards:
+                        stmt+=f' UMSX_PrivateBoard47(k,{v},{str(save).lower()});'
+            elif (
+                plan.expanded
+                and t == "Objective"
+                and shape(path) in world.goals
+                and t not in world.destroyed_all
+            ):
+                stmt = f"{v}=UMSX_Objective({v},k,{str(save).lower()});"
+            elif plan.expanded and t=="Objective":
+                stmt = (galaxy("LiveObjectiveSave" if save else "LiveObjectiveRestore")
+                        .strip().replace("@field",v))
+            elif t == "Objective":
+                stmt = (
+                    f"if ({v}>0) {{ UMS_SaveInt(k,ObjectiveGetState({v})+1); }}"
+                    if save
+                    else f"if ({v}>0 && UMS_LoadInt(k)>0) {{ ObjectiveSetState({v},UMS_LoadInt(k)-1); }}"
+                )
+            elif t == "playergroup":
+                stmt = (
+                    f"mask=0; if ({v}==null) {{ mask=-1; }} else {{ p=0; while (p<=15) {{ if (PlayerGroupHasPlayer({v},p)) {{ mask=mask | (1<<p); }} p+=1; }} }} UMS_SaveInt(k,mask);"
+                    if save
+                    else f"mask=UMS_LoadInt(k); if (mask==-1) {{ {v}=null; }} else {{ {v}=PlayerGroupEmpty(); p=0; while (p<=15) {{ if ((mask & (1<<p))!=0) {{ PlayerGroupAdd({v},UMS_GetMappedPlayer(p)); }} p+=1; }} }}"
+                )
+            if path in ui.live_links and action in ("Save","Prepare"):
+                parent = ui.live_links[path]
+                if save:
+                    live_owners.preflight(output.checks, lines[-1], path, parent, loops)
+                stmt = live_owners.guard(stmt, v, parent, save)
+            if path in plan.scripts.session_modes and path in events.fixed_triggers:
+                from .compiler.static_refs import mode_guard
+                stmt=mode_guard(stmt,plan.scripts.session_modes[path],action,output.checks,lines[-1])
+            if compact:
+                # The ordinal spans all dimensions. An unset bit must also undo
+                # a value assigned later in the timeline, including localized text.
+                key_line = lines.pop()
+                mask_key = f'"M{key}"+IntToString(p/30)'
+                default = plan.sparse_defaults[t]
+                # Empty groups are the usual GUI array initializer. Null is
+                # distinct and must survive the round trip as an explicit bit.
+                present = (f"{v}==null || UnitGroupCount({v},c_unitCountAll)>0"
+                           if t == "unitgroup" else f"{v}!={default}")
+                # Every run starts with an explicit RGBA sample, including
+                # all-zero/transparent colors. Never infer an engine default.
+                if t=="color":
+                    present = "p%30==0 || " + " || ".join(
+                        f"ColorGetComponent({v},{j})!=ColorGetComponent({default},{j})" for j in range(4))
+                bit = "(1<<(p%30))"
+                if save:
+                    lines += [pad + f"if ({present}) {{", "    " + key_line,
+                              pad + f"    scanCost+=31; mask=mask|{bit}; " + stmt, pad + "}",
+                              pad + f"if (p%30==29 || p=={slots(loops)-1}) {{ if (mask!=0) {{ UMS_SaveInt({mask_key},mask); }} mask=0; }}"]
+                else:
+                    lines += [pad + f"if (p%30==0) {{ mask=UMS_LoadInt({mask_key}); }}",
+                              pad + f"if ((mask&{bit})!=0) {{", "    " + key_line,
+                              pad + "    scanCost+=31; " + stmt, pad + f"}} else {{ {v}={default}; }}"]
+                if t=="color":
+                    lines.append(pad + f"{default}={v};")
+                # Share a yield budget across arrays, including their short tails.
+                # Charge more for actual bank I/O than for an empty slot.
+                lines += [pad + "p+=1; scanCost+=1;",
+                          pad + "if (scanCost>=16384) { Wait(0.0625,c_timeReal); scanCost=0; }"]
+            else:
+                lines.append(pad + stmt)
+            for i, _ in reversed(loops):
+                lines.append(pad + i + "+=1;")
+                pad = pad[:-4]
+                lines.append(pad + "}")
+        if ui.isolated_io and action in ("Save","Prepare"):
+            # Register every relative target before sampling any child. Rebuild the
+            # same lookup after all constructors and before deferred layout.
+            if save:
+                lines[link_start:link_start]=output.position_links
+            else:
+                lines.extend(output.position_links)
+            lines.append("    UMSL47_LinkEnd("+str(save).lower()+");")
+        if ui.copies: lines.extend(control_copies.emit(ui.copies,action))
+        lines.append("}")
+        if plan.labels:
+            for j in range(first_line,len(lines)):
+                lines[j]=re.sub(r"(?<![.@])\b\w+\b",lambda m:plan.labels.get(m[0],m[0]),lines[j]).replace("@global@","")
+        if plan.user_rows and action in ("Save","Restore"):
+            lines[-1:-1] = user_fields.calls(plan.user_rows, 0 if save else 2)
+        if plan.expanded and action=="Save":
+            from .analysis.catalog_targets import prime_plan
+            prime, diagnostics = prime_plan(plan.source)
+            lines[-1:-1] = prime
+            output.report.extend(diagnostics)
+        lines[-1:-1] = circles.emit(plan.scripts.circle_events,action)
+        if events.event_units and action in ("Save", "Restore"):
+            lines[-1:-1] = unit_events.emit(events.event_units, save)

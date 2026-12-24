@@ -1,0 +1,8 @@
+// Do not replay properties against a surviving control in another window.
+bool UMSF48_LiveOwner(string key,int child,int parent,bool beforeMutation) {
+    if (child<=0) { return true; }
+    if (parent>0 && DialogControlGetDialog(child)==parent) { return true; }
+    if (beforeMutation) { DataTableSetString(true,"UMS.Block","Control parent mismatch "+key); }
+    else { DataTableSetString(true,"UMS.VerifyError","Control parent mismatch "+key); }
+    return false;
+}

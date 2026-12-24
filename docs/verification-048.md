@@ -149,3 +149,9 @@ QuickJS executed the production UMSX_Key and ForgetControl routines with mock da
 ## R390 — worker image writes and retirement
 
 Recovery now collects direct retirement statement ranges, assignment and declaration writes, shadowing and constructor operands. Compound writes and externally retired slots cannot enter the direct reconstruction path. The focused worker tests exercised comments, parenthesized arguments, local shadowing, compound changes and malformed Color calls. This is a source analysis and simulation check only.
+
+## R391–393 — Recovery modules and surviving UI owners
+
+The initial JS split preserved all 462,256 characters of the normalized bundle. Field planning and field emission now use separate modules and explicit transfer contexts. Recovery distinguishes integer handle usage from whole-record writes. It recognizes the short NativeLib scratch-image sequence for owner analysis only. Other retirement analyses retain their conservative flag.
+
+The seven-script probe using prior field reports yielded 56 candidate parent links, previously 13. These are potential checks, not promotions to full reconstruction. Generated code checks indexed controls during preflight, save and preparation. QuickJS rejected a live control in the wrong dialog and skipped the getter for an absent control. A matching dialog alone cannot establish identity after handle reuse or recreate a missing button.
