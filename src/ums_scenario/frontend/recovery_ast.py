@@ -340,7 +340,15 @@ def _constant_events():
     constructors = {name: row["sdk"] for name,row in catalog.items()
                     if name in ("UnitFromId","UnitGetPosition","PointWithOffset","RegionRect","RegionCircle","Point","EventUnitRegion","RegionGetCenter","RegionFromId","RegionFromName","PointFromId","AbilityCommand","UnitRefFromVariable","UnitRefToUnit")
                     and row.get("sdk") and row["sdk"] == row.get("editor97563")}
-    return json.dumps({"events": events, "constants": constants, "constructors": constructors})
+    # Native borrowed handles can occur outside argument zero. Only allow
+    # audited operations and only when both signatures agree.
+    borrowed = {}
+    for name, signature in {"TriggerSkippableBegin": ["void", "playergroup", "int", "trigger", "bool", "bool"]}.items():
+        row = catalog.get(name, {})
+        if row.get("sdk") == row.get("editor97563") == signature:
+            borrowed[name] = [len(signature)-1, signature.index("trigger")-1]
+    return json.dumps({"events": events, "constants": constants, "constructors": constructors,
+                       "borrowed": borrowed})
 
 
 

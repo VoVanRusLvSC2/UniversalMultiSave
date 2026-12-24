@@ -779,6 +779,7 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
     const stable=typeof fixedEvents==="string";
     const catalog=stable?JSON.parse(fixedEvents):{events:{},constants:{}};
     const events=new Map(Object.entries(catalog.events));
+    const borrowedSlots=new Map(Object.entries(catalog.borrowed||{}));
     const immutable=new Map(Object.entries(catalog.constants));
     const constructors=new Map(Object.entries(catalog.constructors||{}));
     const ids=new Map(Object.entries(JSON.parse(manifest||"{}")).map(([k,v])=>[k,new Set(v)]));
@@ -837,8 +838,10 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
                 const name=spell(n.name);
                 if (declared.has(name) || immutable.has(name)) ambiguous.add(name);
                 declared.add(name);
+                borrowedSlots.delete(name);
                 immutable.delete(name);
             }
+            if (tag(n)==="FunctionDeclaration" && n.name) borrowedSlots.delete(spell(n.name));
             if (tag(n)==="CallExpression" && spell(n.expression)==="TriggerFind") {
                 if (tag(n.arguments[0])!=="StringLiteral") return "{}";
                 exposed.add(spell(n.arguments[0]).slice(1,-1));
@@ -1049,6 +1052,13 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
         const key=spell(node), p=node.parent;
         if (tag(p)==="VariableDeclaration" && p.name===node && p.parent===file) continue;
         if (borrowed.has(node) || (borrows && tag(p)==="CallExpression" && borrows(p,node))) continue;
+        // The skip scope is serialized in the caller frame. Its callback is
+        // a borrowed global, never an event binding on the target trigger.
+        if (stable && tag(p)==="CallExpression" && tag(p.expression)==="Identifier") {
+            const fn=spell(p.expression), slot=borrowedSlots.get(fn);
+            if (slot && !functions.has(fn) &&
+                p.arguments.length===slot[0] && p.arguments[slot[1]]===node) continue;
+        }
         if (tag(p)==="CallExpression" && p.arguments[0]===node) {
             const fn=spell(p.expression);
             const clock=fn==="TriggerAddEventTimePeriodic" || fn==="TriggerAddEventTimeElapsed";
