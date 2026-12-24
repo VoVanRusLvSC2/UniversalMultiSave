@@ -1121,6 +1121,46 @@ function umsActorOwners(text) {
 }
 
 // Collect the complete index expression, including nested calls and array reads.
+// A resumed thread does not own the original native LastCreated register.
+// Require a single direct constructor/capture and a dominating suspension.
+// Reject alternate paths and marker writers instead of borrowing another id.
+function umsDelayedMarker(text,allowed) {
+    const file=umsAnalysisFile("marker.galaxy",text);
+    if(file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return null;
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const spell=n=>text.slice(n.pos,n.end).trim();
+    const call=n=>tag(n)==="CallExpression"?spell(n.expression):"";
+    const names=new Set(JSON.parse(allowed)), body=file.statements[0]?.body;
+    if(file.statements.length!==1 || !body) return null;
+    const list=body.statements;
+    const factories=list.filter(stmt=>call(stmt.expression)==="libNtve_gf_CreatePingFacingAngle");
+    if (factories.length!==1) return null;
+    const i=list.indexOf(factories[0]), capture=list[i+1]?.expression;
+    if (tag(capture)!=="BinaryExpression" || spell(capture.operatorToken)!=="=" ||
+        tag(capture.left)!=="Identifier" || !names.has(spell(capture.left)) ||
+        call(capture.right)!=="PingLastCreated" || capture.right.arguments.length) return null;
+    const name=spell(capture.left), next=list[i+2];
+    const loop=["DoStatement","WhileStatement"].includes(tag(next));
+    const sequence=loop?next.statement.statements:list.slice(i+2);
+    if(!sequence || sequence.length<2 || sequence.slice(0,2).some(s=>tag(s)!=="ExpressionStatement") ||
+       call(sequence[0].expression)!=="Wait") return null;
+    const setter=sequence[1].expression;
+    if (tag(sequence[1])!=="ExpressionStatement" || call(setter)!=="PingSetPosition" ||
+        setter.arguments.length!==2 || call(setter.arguments[0])!=="PingLastCreated" ||
+        setter.arguments[0].arguments.length) return null;
+    const stack=[body];
+    while(stack.length) {
+        const node=stack.pop();
+        if(tag(node)==="Identifier" && spell(node)===name && node!==capture.left) return null;
+        if(tag(node)==="CallExpression" && node!==factories[0].expression &&
+           node!==capture.right && node!==setter.arguments[0] &&
+           /^(?:PingLastCreated|PingDestroyAll|PingCreate.*|lib.*_gf_CreatePing.*)$/.test(call(node))) return null;
+        sdk_utils.forEachChild(node,c=>{stack.push(c);});
+    }
+    const start=n=>n.pos+text.slice(n.pos,n.end).search(/\S/);
+    return JSON.stringify([name,list[i+1].end,start(setter),setter.end,start(setter.arguments[0]),setter.arguments[0].end]);
+}
+
 function umsPingDrops(text) {
     const file=umsAnalysisFile("drops.galaxy",text);
     if(file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return null;

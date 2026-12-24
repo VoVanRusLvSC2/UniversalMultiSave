@@ -124,7 +124,7 @@ def canonical(nodes):
     """Produce one logical statement per line for the GUI code generator."""
     for index, stmt in enumerate(nodes):
         if stmt.header.startswith("do "):
-            body = canonical(do_body(stmt.children, stmt.header[3:]))
+            body = canonical(list(do_body(stmt.children, stmt.header[3:])))
             yield "while (true) {"
             yield from body
             yield "if (!" + stmt.header[3:] + ") { break; }"

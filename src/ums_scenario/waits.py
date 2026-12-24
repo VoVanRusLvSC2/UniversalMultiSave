@@ -327,7 +327,7 @@ def timer_context(actions, code):
     ], init
 
 
-def wait_worker(name, body, owner, code="", film=False, *, readers=()):
+def wait_worker(name, body, owner, code="", film=False, *, readers=(), markers=()):
     """Build a trigger worker without reevaluating original GUI conditions."""
     if "// Actions" not in body:
         raise ValueError("blocking call or custom prologue")
@@ -337,7 +337,9 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=()):
         raise ValueError("custom action guard")
     from .compiler.timer_wait import lower_timer_waits
 
-    actions, _ = lower_timer_waits(actions[guard.end() :], code)
+    from .compiler.marker_wait import marker_resume
+    actions, marker_bound = marker_resume(actions[guard.end():],() if "uwMarkerResume" in pre else markers)
+    actions, _ = lower_timer_waits(actions, code)
     inline, actions = action_locals("\n".join(canonical(parse(actions))))
     from .compiler.loop_cursor import player_loops
     actions = sound_waits(player_loops(actions, inline, body))
@@ -554,6 +556,8 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=()):
         "    fixed uwDelay;",
     ]
 
+    if marker_bound:
+        lines.append("    bool uwMarkerResume=false;")
     if handoffs:
         lines.extend(["    int uwHandoffNew;", "    bool uwHandoffResume=false;"])
     movies = list(special_sites(tree, {"film"}))
@@ -572,6 +576,7 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=()):
     lines += [
         f"    uwSlot=UMSW_Claim({owner});",
         "    if (uwSlot>0) {",
+        *(["        uwMarkerResume=true;"] if marker_bound else []),
         "        uwPc=uwStep[uwSlot];",
         "        uwDelay=uwDeadline[uwSlot];",
         (
@@ -964,10 +969,10 @@ def extra_entries(workers, entries, report):
     return install, callbacks
 
 
-def expand_waits(root, code, cinema=False, local_code="", local_files=None, regions=(), doodads=(), worker_triggers=None, startup_regions=()):
+def expand_waits(root, code, cinema=False, local_code="", local_files=None, regions=(), doodads=(), worker_triggers=None, startup_regions=(), markers=()):
     """Replace supported trigger actions only in the generated components copy."""
     def bound_worker(*args,**kwargs):
-        result=wait_worker(*args, readers=helpers.region_readers, **kwargs)
+        result=wait_worker(*args, readers=helpers.region_readers, markers=markers, **kwargs)
         if result[2].get("doodad") and not doodads:
             raise ValueError("unresolved placed doodad")
         return result
@@ -995,6 +1000,11 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
     skipped = 0
     report = []
     source = code + "\n" + local_code
+    if markers:
+        markers=tuple(field for field in markers if field not in local_code)
+        if any(f.name in {"PingSetPosition","PingLastCreated","libNtve_gf_CreatePingFacingAngle"}
+               for f in functions(source)):
+            markers=()
     entries = list(custom_entries(source, helpers))
     writable, mirrors = editable_callbacks(root, code, local_files, entries)
     from .compiler.recursive import RecursiveEntries
@@ -1144,6 +1154,8 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
                 raise ValueError("unmatched waits")
             if chain and len(worker.encode("utf8")) > MAX_WORKER_BYTES:
                 raise ValueError(f"worker exceeds {MAX_WORKER_BYTES} bytes")
+            if "bool uwMarkerResume=false;" in worker:
+                report.append(f"MarkerContinuation\t{owner}\t{name}\tResume with stored marker instead of the native last-created ID")
             for target, depth in chain:
                 specialized.add(target)
                 report.append(f"InlinedCall\t{depth}\t{name} -> {target}")

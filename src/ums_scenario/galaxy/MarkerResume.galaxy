@@ -1,0 +1,7 @@
+if (uwMarkerResume) {
+    if (@field>0) {
+        @restored;
+    }
+} else {
+    @original;
+}
