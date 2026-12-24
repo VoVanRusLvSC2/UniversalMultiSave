@@ -146,6 +146,23 @@ def call_sites(source, names, *, exclude_local=False):
     return _ranges(text, dict(functions=[], calls=sites, nodes=[], preambles=[]))["calls"]
 
 
+def dialog_retirements(source):
+    """Classify destruction once per source. Syntax failures cannot prove lifetime."""
+    if "DialogDestroy" not in source and "DialogControlDestroy" not in source:
+        return dict(script=False, global_ui=False, all_controls=False)
+    text = _parser_input(source)
+    if len(text)>=4*1024*1024:
+        vm = _vm()
+        vm.set_memory_limit(768*1024*1024)
+    else:
+        vm, _ = _worker_parser()
+    result = vm.get("umsDialogRetirements")(text)
+    if result is None:
+        return dict(script=True, global_ui=True, all_controls=True)
+    row = json.loads(result)
+    return dict(script=row["script"], global_ui=row["global"], all_controls=row["allControls"])
+
+
 def moved_regions(source):
     text = _parser_input(source)
     if len(text)>=4*1024*1024:

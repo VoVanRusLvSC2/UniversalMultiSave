@@ -94,9 +94,11 @@ def generate(
     visual_paths = scripts.actor_owners | scripts.conditional_actors if scripts else set()
     if re.search(r"\bUMS_(?:BindScenario|AutoBind)\s*\(", code):
         raise ValueError("Start from the clean map, without prior bindings.")
+    from .frontend.recovery_ast import dialog_retirements
+    ui_retirement = dialog_retirements(source)
     frames = (layout_recipes(source) if expanded and "DialogControlHookupStandard" in code
-              and "DialogControlDestroyAll" not in code else {})
-    if expanded and scripts and "DialogControlDestroyAll" not in code:
+              and not ui_retirement["all_controls"] else {})
+    if expanded and scripts and not ui_retirement["all_controls"]:
         frames.update(scripts.stock_members)
     stock = set(frames)
     windows = window_templates(source) if expanded else {}
@@ -354,15 +356,10 @@ def generate(
             report.append(f"Partial\t{t}\t{path}\tAST registered instances. See WidgetFactory for available recreation.")
             rows.append((path,t,loops))
             continue
-        if path in script_paths and t in UI and path not in stock and re.search(
-            r"\bDialog(?:Control)?Destroy(?:All)?\s*\((?!\s*(?:libA55E0401_gv_ums_\w+|uwFilmDialog)\s*\))",code
-        ):
+        if path in script_paths and t in UI and path not in stock and ui_retirement["script"]:
             report.append(f"Unsupported\t{t}\t{path}\tUntracked script UI lifetime")
             continue
-        if t in UI and path not in stock and re.search(
-            r"\bDialog(?:Control)?Destroy(?:All)?\s*\(\s*(?:gv_|EventDialogControl|DialogLastCreated|\))",
-            code,
-        ):
+        if t in UI and path not in stock and ui_retirement["global_ui"]:
             report.append(
                 f"Unsupported\t{t}\t{path}\tUnsafeLifetime: the map destroys UI handles"
             )

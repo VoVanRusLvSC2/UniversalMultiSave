@@ -135,3 +135,20 @@ for bad in (image.replace('PlayerGroupAll()', 'PlayerGroupSingle(1)'),
     assert claim not in compile_shop(with_art(bad))[1],bad
 assert claim not in compile_shop(source+'void Later(){'+image+'}')[1]
 print("PASS immutable startup button art belongs to the constructor only inside its uninterrupted binding sequence")
+
+from ums_scenario.frontend.recovery_ast import dialog_retirements
+def lifetime(body):
+    return dialog_retirements('int gv_panel;void Run(){'+body+'}')
+
+for body in ['DialogDestroy((gv_panel));','DialogControlDestroy(Select(gv_panel));',
+             'DialogControlDestroy(DialogControlLastCreated());']:
+    assert lifetime(body)==dict(script=True,global_ui=True,all_controls=False)
+assert not lifetime('DialogDestroy(uwFilmDialog);')["script"]
+assert not lifetime('string message="DialogDestroyAll()"; /* DialogDestroy(gv_panel); */')["script"]
+assert not dialog_retirements('native void DialogControlDestroyAll(int id);')["all_controls"]
+assert not dialog_retirements('void DialogDestroy(int id){} void Run(){DialogDestroy(gv_panel);}')["script"]
+assert lifetime('DialogControlDestroyAll(42);')["all_controls"]
+assert lifetime('DialogDestroyAll();')["global_ui"]
+assert lifetime('DialogDestroy(local);')["script"]
+assert dialog_retirements('DialogDestroy(gv_panel);')["global_ui"]
+print("PASS AST lifetime inventory excludes prototypes and shadowing, handles nested targets and fails closed on broken input")

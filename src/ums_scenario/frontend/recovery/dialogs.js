@@ -962,3 +962,43 @@ function umsImageBuilders(source) {
     }
     return JSON.stringify(Object.fromEntries([...candidates].filter(([key])=>used.get(key)===1)));
 }
+
+// Retirements affect the handle inventory, not string literals or prototypes.
+// Keep private runtime windows out of the author's ownership graph.
+function umsDialogRetirements(source) {
+    const file=umsAnalysisFile("MapScript.galaxy",source);
+    if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return null;
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const text=n=>source.slice(n.pos,n.end).trim();
+    const names=new Set(["DialogDestroy","DialogControlDestroy","DialogDestroyAll","DialogControlDestroyAll"]);
+    for (const fn of file.statements) {
+        if (tag(fn)==="FunctionDeclaration" && fn.body) names.delete(text(fn.name));
+    }
+    const result={script:false,global:false,allControls:false};
+    const stack=[file];
+    while (stack.length) {
+        const node=stack.pop();
+        sdk_utils.forEachChild(node,c=>{stack.push(c);});
+        if (tag(node)!=="CallExpression" || tag(node.expression)!=="Identifier") continue;
+        const name=text(node.expression);
+        if (!names.has(name)) continue;
+        let arg=node.arguments[0];
+        while (tag(arg)==="ParenthesizedExpression") arg=arg.expression;
+        if (tag(arg)==="Identifier" && node.arguments.length===1 &&
+            (text(arg)==="uwFilmDialog" || text(arg).startsWith("libA55E0401_gv_ums_"))) continue;
+        result.script=true;
+        if (name==="DialogControlDestroyAll") result.allControls=true;
+        if (!arg || name==="DialogDestroyAll" || name==="DialogControlDestroyAll") result.global=true;
+        const pending=arg?[arg]:[];
+        while (pending.length) {
+            const part=pending.pop();
+            if (tag(part)==="Identifier" && (text(part).startsWith("gv_") ||
+                ["EventDialogControl","DialogLastCreated","DialogControlLastCreated"].includes(text(part)))) {
+                result.global=true;
+                break;
+            }
+            sdk_utils.forEachChild(part,c=>{pending.push(c);});
+        }
+    }
+    return JSON.stringify(result);
+}
