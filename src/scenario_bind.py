@@ -865,6 +865,7 @@ def expand(
         owners,
         scripts,
         transformed=transformed if expanded else None,
+        data_folder=source,
         image_recipes=image_recipes if expanded else None,
         clock_keys=clock_keys if expanded else None,
         index_controls="void UMSW_Track(" in runtime,

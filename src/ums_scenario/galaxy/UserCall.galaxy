@@ -1,0 +1,4 @@
+if (!UMSD47_@kind("@key",@category,@field,@mode)) {
+    DataTableSetString(true,"@error","UserData mismatch "+@category+"."+@field);
+    @exit
+}

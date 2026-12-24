@@ -85,6 +85,7 @@ def generate(
     revision=None,
     clock_keys=None,
     index_controls=False,
+    data_folder=None,
 ):
     """Emit only bindings recognized in this map and list every skipped field."""
     code = clean(source)
@@ -599,8 +600,19 @@ def generate(
     motion = scripts.motion_ids if expanded else ()
     if motion:
         signature=(signature,"placed-motion47",motion)
+    from .compiler import user_fields
+    user_rows, notices = user_fields.selectors(source,data_folder) if expanded else ([], [])
+    report.extend(notices)
+    if user_rows:
+        signature=(signature,"user-data47",user_rows)
+        checks.extend(user_fields.calls(user_rows,1))
     schema = hashlib.sha256(repr(signature).encode()).hexdigest()[:16]
     lines = [galaxy("LibraryLayout")] if grids else []
+    for kind,codec in sorted({(k,c) for _,_,k,c in user_rows}):
+        lines.append(user_fields.routine(kind,codec))
+    for category,field,kind,codec in user_rows:
+        proof="Applied" if codec=="Text" else "Readback"
+        report.append(f"UserDataField\t{kind}\t{category}.{field}\t{proof}")
     if motion:
         from .compiler.regions import motion_runtime
         lines.append(motion_runtime(motion))
@@ -1226,6 +1238,8 @@ def generate(
         if labels:
             for j in range(first_line,len(lines)):
                 lines[j]=re.sub(r"(?<![.@])\b\w+\b",lambda m:labels.get(m[0],m[0]),lines[j]).replace("@global@","")
+        if user_rows and action in ("Save","Restore"):
+            lines[-1:-1] = user_fields.calls(user_rows, 0 if save else 2)
         if expanded and action=="Save":
             from .analysis.catalog_targets import prime_plan
             prime, diagnostics = prime_plan(source)

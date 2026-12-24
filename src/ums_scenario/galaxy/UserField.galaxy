@@ -1,0 +1,34 @@
+bool UMSD47_@kind(string key,string category,string field,int mode) {
+    int rows=UserDataInstanceCount(category);
+    int width=UserDataFieldValueCount(category,field);
+    int i=1;
+    int j;
+    string instance;
+    string k;
+    int format=UserDataFieldType(category,field);
+    if (!UserDataFieldIsModifiable(category,field)) { return false; }
+    if (mode==0) {
+        UMS_SaveInt(key+"N",rows);
+        UMS_SaveInt(key+"W",width);
+        UMS_SaveInt(key+"T",format);
+    }
+    else if (UMS_LoadInt(key+"N")!=rows || UMS_LoadInt(key+"W")!=width || UMS_LoadInt(key+"T")!=format) { return false; }
+    while (i<=rows) {
+        instance=UserDataInstance(category,i);
+        if (instance=="") { return false; }
+        if (mode==0) { UMS_SaveString(key+"I"+IntToString(i),instance); }
+        else if (UMS_LoadString(key+"I"+IntToString(i))!=instance) { return false; }
+        j=1;
+        while (j<=width) {
+            k=key+"V"+IntToString(i)+"."+IntToString(j);
+            if (mode==0) { @save }
+            else if (mode==2) {
+                @load
+                @check
+            }
+            j+=1;
+        }
+        i+=1;
+    }
+    return true;
+}
