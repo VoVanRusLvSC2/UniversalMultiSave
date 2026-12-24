@@ -13799,6 +13799,8 @@ void libA55E0401_gf_GuiPlayers (bool lp_save) {
     int lv_level;
     int lv_bits;
     int lv_n;
+    int lv_owners;
+    int lv_expected;
     string lv_k;
     string lv_id;
     string lv_row;
@@ -13809,8 +13811,10 @@ void libA55E0401_gf_GuiPlayers (bool lp_save) {
     // Implementation
     lv_p = 1;
     lv_n = CatalogEntryCount(c_gameCatalogUpgrade);
+    lv_owners = 0;
     while ((lv_p < c_maxPlayers)) {
         if ((((lp_save && ((PlayerStatus(lv_p) == c_playerStatusActive) || libA55E0401_gv_ums_shared[lv_p])) || ((lp_save == false) && (libA55E0401_gf_GuiInt(("active" + libA55E0401_gf_GuiNum(lv_p))) == 1))) == true)) {
+            lv_owners = UMSOpBitOr(lv_owners, UMSOpShiftLeft(1, lv_p));
             lv_k = (libA55E0401_gf_GuiNum(lv_p) + "_");
             if ((lp_save == true)) {
                 libA55E0401_gf_GuiPut(("active" + libA55E0401_gf_GuiNum(lv_p)), "1");
@@ -13890,33 +13894,62 @@ void libA55E0401_gf_GuiPlayers (bool lp_save) {
                 libA55E0401_gf_GuiPut(("ally" + lv_k), lv_row);
             }
 
-            lv_j = 1;
-            while ((lv_j <= lv_n)) {
-                lv_id = CatalogEntryGet(c_gameCatalogUpgrade, lv_j);
-                if ((((lv_id != "") && (CatalogEntryIsDefault(c_gameCatalogUpgrade, lv_id) == false)) == true)) {
-                    lv_level = TechTreeUpgradeCount(libA55E0401_gv_ums_dest[lv_p], lv_id, c_techCountCompleteOnly);
-                    if ((lp_save == true)) {
-                        if ((lv_level > 0)) {
-                            libA55E0401_gf_GuiPut((("up" + lv_k) + lv_id), libA55E0401_gf_GuiNum(lv_level));
-                        }
-
-                    }
-                    else {
-                        lv_level = (libA55E0401_gf_GuiInt((("up" + lv_k) + lv_id)) - lv_level);
-                        if ((lv_level != 0)) {
-                            TechTreeUpgradeAddLevel(libA55E0401_gv_ums_dest[lv_p], lv_id, lv_level);
-                            UMSX_Mismatch(lv_id, libA55E0401_gv_ums_dest[lv_p], "Upgrade", libA55E0401_gf_GuiInt((("up" + lv_k) + lv_id)), TechTreeUpgradeCount(libA55E0401_gv_ums_dest[lv_p], lv_id, c_techCountCompleteOnly));
-                        }
-
-                    }
-                }
-
-                lv_j = (lv_j + 1);
-            }
         }
 
         lv_p = (lv_p + 1);
     }
+    lv_bits = 0;
+    if (((lp_save == false) == true)) {
+        lv_bits = libA55E0401_gf_GuiInt("upSeats");
+        if ((lv_bits > 0)) {
+            lv_owners = (0 - 1);
+            lv_bits = (lv_bits - 1);
+        }
+        else {
+            lv_bits = lv_owners;
+        }
+    }
+
+    lv_j = 1;
+    while ((lv_j <= lv_n)) {
+        lv_id = CatalogEntryGet(c_gameCatalogUpgrade, lv_j);
+        if ((((lv_id != "") && (CatalogEntryIsDefault(c_gameCatalogUpgrade, lv_id) == false)) == true)) {
+            lv_p = 0;
+            while ((lv_p < c_maxPlayers)) {
+                if ((lp_save == true)) {
+                    lv_level = TechTreeUpgradeCount(lv_p, lv_id, c_techCountCompleteOnly);
+                    if ((lv_level > 0)) {
+                        lv_bits = UMSOpBitOr(lv_bits, UMSOpShiftLeft(1, lv_p));
+                        libA55E0401_gf_GuiPut(((("up" + libA55E0401_gf_GuiNum(lv_p)) + "_") + lv_id), libA55E0401_gf_GuiNum(lv_level));
+                    }
+
+                }
+                else {
+                    if ((UMSOpBitAnd(lv_owners, UMSOpShiftLeft(1, lv_p)) != 0)) {
+                        lv_level = TechTreeUpgradeCount(libA55E0401_gv_ums_dest[lv_p], lv_id, c_techCountCompleteOnly);
+                        lv_expected = 0;
+                        if ((UMSOpBitAnd(lv_bits, UMSOpShiftLeft(1, lv_p)) != 0)) {
+                            lv_expected = libA55E0401_gf_GuiInt(((("up" + libA55E0401_gf_GuiNum(lv_p)) + "_") + lv_id));
+                        }
+
+                        if ((lv_expected != lv_level)) {
+                            TechTreeUpgradeAddLevel(libA55E0401_gv_ums_dest[lv_p], lv_id, (lv_expected - lv_level));
+                            UMSX_Mismatch(lv_id, libA55E0401_gv_ums_dest[lv_p], "Upgrade", lv_expected, TechTreeUpgradeCount(libA55E0401_gv_ums_dest[lv_p], lv_id, c_techCountCompleteOnly));
+                        }
+
+                    }
+
+                }
+                lv_p = (lv_p + 1);
+            }
+        }
+
+        lv_j = (lv_j + 1);
+    }
+    if ((lp_save == true)) {
+        libA55E0401_gf_GuiPut("upSeats", libA55E0401_gf_GuiNum((lv_bits + 1)));
+    }
+
 }
 
 unitgroup libA55E0401_gf_GuiWorld () {

@@ -1012,3 +1012,18 @@ slots and 41 compute a player at runtime. Station uses eight literal slots
 including 15. These calls use the player snapshot, separately from the
 3,118 routed catalog and technology-permission writes. This inventory does
 not establish recipient status at runtime or prove in-game restoration.
+
+### R219 technology ownership
+
+The previous player loop omitted completed upgrades when the owner was
+neutral or inactive. Scan the catalog once per transfer for every owner.
+A positive presence mask encoded as bits plus one distinguishes zero
+upgrades from old snapshots. Legacy restores only touch previously
+recorded active slots. No roster or voting change.
+
+Simulated 2,636 IDs across three remapped seats for 100 rollback and
+repurchase cycles. Also exercised zero and positive levels for dormant
+and neutral slots, all 16 owner bits, and legacy absence. Native XML
+save, reopen and compilation matched 434 functions. Offline suite had
+531 PASS lines. Engine cost and behavior on dormant slots still need
+an in-game measurement.

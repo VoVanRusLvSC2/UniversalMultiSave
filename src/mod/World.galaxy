@@ -65,11 +65,14 @@ void ums_players(bool save) {
     int level;
     int bits;
     int n = CatalogEntryCount(c_gameCatalogUpgrade);
+    int owners=0;
+    int expected;
     string k;
     string id;
     string row;
     while (p<c_maxPlayers) {
         if ((save && (PlayerStatus(p)==c_playerStatusActive || ums_shared[p])) || (!save && ums_int("active"+ums_num(p))==1)) {
+            owners=owners | (1 << p);
             k = ums_num(p)+"_";
             if (save) {
                 ums_put("active"+ums_num(p),"1");
@@ -118,27 +121,49 @@ void ums_players(bool save) {
                 j+=1;
             }
             if (save) { ums_put("ally"+k,row); }
-            j=1;
-            while (j<=n) {
-                id=CatalogEntryGet(c_gameCatalogUpgrade,j);
-                if (id!="" && !CatalogEntryIsDefault(c_gameCatalogUpgrade,id)) {
-                    level=TechTreeUpgradeCount(ums_dest[p],id,c_techCountCompleteOnly);
-                    if (save) {
-                        if (level>0) { ums_put("up"+k+id,ums_num(level)); }
-                    }
-                    else {
-                        level=ums_int("up"+k+id)-level;
-                        if (level!=0) {
-                            TechTreeUpgradeAddLevel(ums_dest[p],id,level);
-                            UMSX_Mismatch(id,ums_dest[p],"Upgrade",ums_int("up"+k+id),TechTreeUpgradeCount(ums_dest[p],id,c_techCountCompleteOnly));
-                        }
-                    }
-                }
-                j+=1;
-            }
         }
         p+=1;
     }
+    // Upgrade owners can be neutral or dormant. Never promote them to
+    // participants. Read the catalog once, regardless of the roster size.
+    bits=0;
+    // A missing mask means a legacy snapshot covering active owners only.
+    if (!save) {
+        bits=ums_int("upSeats");
+        if (bits>0) {
+            owners=-1;
+            bits-=1;
+        }
+        else { bits=owners; }
+    }
+    j=1;
+    while (j<=n) {
+        id=CatalogEntryGet(c_gameCatalogUpgrade,j);
+        if (id!="" && !CatalogEntryIsDefault(c_gameCatalogUpgrade,id)) {
+            p=0;
+            while (p<c_maxPlayers) {
+                if (save) {
+                    level=TechTreeUpgradeCount(p,id,c_techCountCompleteOnly);
+                    if (level>0) {
+                        bits=bits | (1 << p);
+                        ums_put("up"+ums_num(p)+"_"+id,ums_num(level));
+                    }
+                }
+                else if ((owners & (1 << p))!=0) {
+                    level=TechTreeUpgradeCount(ums_dest[p],id,c_techCountCompleteOnly);
+                    expected=0;
+                    if ((bits & (1 << p))!=0) { expected=ums_int("up"+ums_num(p)+"_"+id); }
+                    if (expected!=level) {
+                        TechTreeUpgradeAddLevel(ums_dest[p],id,expected-level);
+                        UMSX_Mismatch(id,ums_dest[p],"Upgrade",expected,TechTreeUpgradeCount(ums_dest[p],id,c_techCountCompleteOnly));
+                    }
+                }
+                p+=1;
+            }
+        }
+        j+=1;
+    }
+    if (save) { ums_put("upSeats",ums_num(bits+1)); }
 }
 // Index parents before passengers and inventory items.
 // Collect accessible units for the snapshot.

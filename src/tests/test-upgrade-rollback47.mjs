@@ -65,3 +65,45 @@ reject=true;
 api.ums_players(false);
 assert.equal(errors.length,ids.length*3);
 console.log('PASS',ids.length,'upgrade IDs x3 seats x100 restores, zero levels, repurchase, resources and rejected writes');
+
+// The same technology may belong to a dormant script slot and neutral.
+// Neither recipient should become an active seat. Legacy banks lack these rows.
+reject=false;
+api.PlayerStatus=p=>p===2?0:1;
+api.ums_dest=identity;
+for (const initial of [0,2]) {
+  bank.clear();levels.clear();wallet.clear();
+  for (const p of [0,2])levels.set(key(p,ids[0]),initial);
+  api.ums_players(true);
+  for (const p of [0,2]){
+    assert(!bank.has('active'+p));
+    levels.set(key(p,ids[0]),3);
+  }
+  api.ums_players(false);
+  for (const p of [0,2])assert.equal(api.TechTreeUpgradeCount(p,ids[0]),initial);
+  bank.delete('upSeats');
+  for (const p of [0,2])levels.set(key(p,ids[0]),3);
+  api.ums_players(false);
+  for (const p of [0,2])assert.equal(api.TechTreeUpgradeCount(p,ids[0]),3);
+}
+console.log('PASS dormant and neutral upgrade owners, sparse reset and legacy absence');
+
+// Exercise the high bit, including the all-zero mask distinct from old banks.
+api.c_maxPlayers=16;
+api.ums_dest=Array.from({length:16},(_,p)=>p);
+api.PlayerStatus=()=>0;
+for (const initial of [0,1]) {
+  bank.clear();levels.clear();errors.length=0;
+  let visits=0;
+  api.CatalogEntryGet=(_,i)=>{visits++;return i===1?'Default':ids[i-2]};
+  for(let p=0;p<16;p++)levels.set(key(p,ids[0]),initial);
+  api.ums_players(true);
+  assert.equal(visits,ids.length+1);
+  assert.equal(bank.get("upSeats"),initial?"65536":"1");
+  for(let p=0;p<16;p++)levels.set(key(p,ids[0]),2);
+  api.ums_players(false);
+  assert.equal(visits,2*(ids.length+1));
+  assert.deepEqual(errors,[]);
+  for(let p=0;p<16;p++)assert.equal(api.TechTreeUpgradeCount(p,ids[0]),initial);
+}
+console.log("PASS all 16 owners including high bit, one catalog traversal per transfer");
