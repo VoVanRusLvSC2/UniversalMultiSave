@@ -334,6 +334,7 @@ def generate(
             rows.append((path,t,loops))
             continue
         if (expanded and t in UI and scripts.widgets.get(shape(path)) == t
+                and shape(path) not in scripts.scalar_widgets
                 and path not in stock and path not in image_recipes
                 and not (t == "Control" and loops and re.match(r"lib\w+_gv_", path))):
             report.append(f"Partial\t{t}\t{path}\tAST isolated UI lifetime, live properties only")

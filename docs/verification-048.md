@@ -105,3 +105,9 @@ A standard image with a rotation written only after capture now returns to zero 
 R379 packed verification passed on both maps. Star Party reached 96 scalar factories including the 28 lighting bindings and 99 validated presence records. Unitazophobia retained 63 shared bindings. Partial remained 239 and 181 respectively, with zero Blocked or Unsupported on both maps.
 
 Include-owned controls bypass the ordinary registry. Generated callbacks for phases 21 and 22 now read the latest live handles and pause or resume their existing curves. The scan uses the original unsplit array once. A QuickJS test ran the mod fade routines against the generated callback, replaced the window while held, resumed the remaining four seconds on the new child once, and skipped the retired ID. This is separate from the R379 archives. The first combined run stopped on an extra sparse-array branch during development. Both affected widget suites passed after removing that duplication.
+
+## R382 — consecutive window ownership
+
+Recovery tracks the last dialog and last control separately across unconditional constructor statements in the same outer block. A new dialog does not supersede the last control until a new control is created. A label may directly reference its own named window. Other uses of the same handle still undergo escape checks. A complete stamped recipe takes precedence over the existing-handle path during field selection.
+
+The regression previously found two constructors but emitted only one inherited-label reset. Both named and implicit owner cases now emit two verified reset paths. Reads before the second control exists, conditional creators and a new sibling under the old window reject the first reset. Existing inherited-label simulations passed.

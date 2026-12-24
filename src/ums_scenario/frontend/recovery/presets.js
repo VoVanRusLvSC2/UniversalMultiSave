@@ -118,6 +118,7 @@ function umsSingleLabels(file, source, plans, shadow, collisions) {
     const spell=n=>n ? source.slice(n.pos,n.end).trim() : "";
     const call=x=>tag(x)==="CallExpression" ? spell(x.expression) : "";
     const owners=new Set([...plans.values()].map(spec=>spec.owner));
+    const ownerCalls=new Map([...plans.values()].map(spec=>[spec.constructor,spec.owner]));
     const roots=new Set([...plans.keys(), ...owners].map(id=>id.split(".")[0]));
     const actions=new Set(["DialogControlSetVisible","DialogControlSetEnabled",
         "DialogControlDestroy","libNtve_gf_SetDialogItemColor",
@@ -142,6 +143,7 @@ function umsSingleLabels(file, source, plans, shadow, collisions) {
             if(call(p.right)===getter || spell(p.right)===(owner ? "c_invalidDialogId" : "c_invalidDialogControlId")) continue;
         }
         const fn=call(p);
+        if(owner && ownerCalls.get(p)===name && p.arguments[0]===x) continue;
         if((owner ? panels : actions).has(fn) && !shadow.has(fn) && !collisions.has(fn) &&
             p.arguments[0]===x && umsUIArities.get(fn)===p.arguments.length) continue;
         unsafe.add(name);

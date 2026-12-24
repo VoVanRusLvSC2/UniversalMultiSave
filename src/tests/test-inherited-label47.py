@@ -62,3 +62,21 @@ for sample in (source,source.replace(style,"")):
             continue
         raise AssertionError("Invalid compiled label accepted")
 print("PASS inherited tint rollback x100, mapped seats, no unnecessary rebuild, fresh session and damaged payloads")
+
+source=source.replace('TextTimeFormat(StringToText("<sec2/>"),secs)','StringToText("First")')
+body=source[source.index('    DialogCreate'):source.index('    GrantReward')]
+both=source.replace("Clock gv_clock;", "Clock gv_clock; Clock gv_second;").replace("    GrantReward();",body.replace("gv_clock","gv_second"))
+direct=both.replace("Label(DialogLastCreated(),","Label(gv_clock.panel,",1)
+for case in (both,direct):
+    state=probe(case)
+    assert state.inherited_labels=={"gv_clock.label":"gv_clock.panel","gv_second.label":"gv_second.panel"}
+    code,report=generate("",[],[],expanded=True,scripts=state)
+    stream=list(tokens(code))
+    assert verify_inherited_labels(stream,pairs(stream),report.splitlines())==2
+
+for tail in ("Use(DialogControlLastCreated());", "if(true){DialogControlCreate(DialogLastCreated(),1);} Use(DialogControlLastCreated());"):
+    bad=both.replace("gv_second.panel=DialogLastCreated();","gv_second.panel=DialogLastCreated();"+tail)
+    assert "gv_clock.label" not in probe(bad).inherited_labels
+bad=both.replace("gv_second.panel=DialogLastCreated();","gv_second.panel=DialogLastCreated();DialogControlCreate(gv_clock.panel,1);")
+assert "gv_clock.label" not in probe(bad).inherited_labels
+print("PASS consecutive windows retain separate last-dialog and last-control lifetimes")

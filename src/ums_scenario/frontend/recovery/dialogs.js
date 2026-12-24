@@ -174,6 +174,23 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
                 if (binary(n)==="-") return integer(n.left)-integer(n.right);
             }
         }
+        // The two implicit registers have independent lifetimes. Only an
+        // unconditional creation statement in the same outer block can
+        // supersede one. Calls inside its arguments still see the old ID.
+        function lastEscapes(end) {
+            let windowEnd=fn.body.end, controlEnd=fn.body.end;
+            for (const stmt of original) {
+                if (stmt.pos<end) continue;
+                const action=expr(stmt), name=call(action);
+                if (!name || !available(name) || collisions.has(name) ||
+                    umsUIArities.get(name)!==action.arguments.length) continue;
+                if (name==="DialogCreate") windowEnd=Math.min(windowEnd,stmt.end);
+                if (create.has(name) && windowEnd<stmt.end) controlEnd=Math.min(controlEnd,stmt.end);
+                if (controlEnd<fn.body.end) break;
+            }
+            return [...implicit].some(n=>n.pos>=end &&
+                n.end<=(call(n)==="DialogLastCreated" ? windowEnd : controlEnd));
+        }
         function path(n) {
             if (tag(n)==="Identifier") return text(n);
             if (tag(n)==="PropertyAccessExpression") {
@@ -608,14 +625,14 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
                             create.has(call(a)) || create.has(call(a?.right)));
                         const label=makes[0], args=label?.arguments;
                         if(makes.length===1 && call(label)==="libNtve_gf_CreateDialogItemLabel" &&
-                            args.length===10 && last(args[0],"DialogLastCreated") &&
+                            args.length===10 && (last(args[0],"DialogLastCreated") || path(args[0])===key) &&
                             tag(args[8])==="FalseKeyword" &&
                             call(args[7])==="ColorWithAlpha" && args[7].arguments.length===4 &&
                             args[7].arguments.every(a=>tag(a)==="NumericLiteral" && Number(text(a))===0) &&
-                            ![...implicit].some(n=>n.pos>=block[stop-1].end && n.end<=fn.body.end) &&
+                            !lastEscapes(block[stop-1].end) &&
                             !["DialogLastCreated","DialogControlLastCreated","ColorWithAlpha",call(label)].some(n=>
                                 shadow.has(n) || collisions.has(n)))
-                            singleLabels.set(outputs[0],{owner:key});
+                            singleLabels.set(outputs[0],{owner:key,constructor:label});
                     }
                 }
                 recipes.set(key,"\n    "+prefix.concat(body.trim()).join("\n    "));
