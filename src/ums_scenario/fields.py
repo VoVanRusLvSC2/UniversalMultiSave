@@ -569,6 +569,7 @@ def generate(
         report.append(f"WidgetFactory\t{t}\t{path}\tAST creation and generation-checked retirement of owned slots.")
     scalar = {}
     unbound_cells = {}
+    fade_rows = list(rows)
     if expanded and scripts.scalar_widgets:
         from .compiler.dialogs import observed_families, expand_fixed_controls
         scalar = observed_families(scripts.scalar_widgets, observed, report)
@@ -1466,6 +1467,9 @@ def generate(
             ]
         )
         callbacks.bind(24, "UMS_AutoCheckFields")
+    if expanded:
+        from .compiler import widget_fades
+        widget_fades.emit(lines, callbacks, report, fade_rows, observed, isolated, scripts.external_widgets)
     if cinema:
         callbacks.bind(21, "UMS_FilmHold")
         callbacks.bind(22, "UMS_FilmReleaseHold")

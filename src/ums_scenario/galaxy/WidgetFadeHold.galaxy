@@ -1,0 +1,15 @@
+// Include-owned UI is not in the mod's ordinary registration table.
+// Re-read bindings on release because Prepare can replace every handle.
+void UMSF48_WidgetFades(bool pause) {
+    int id;
+@locals
+@fields
+}
+bool UMSF48_PauseFades(bool testConds,bool runActions) {
+    if (runActions) { UMSF48_WidgetFades(true); }
+    return true;
+}
+bool UMSF48_ResumeFades(bool testConds,bool runActions) {
+    if (runActions) { UMSF48_WidgetFades(false); }
+    return true;
+}

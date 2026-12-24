@@ -25,7 +25,10 @@ from ums_scenario.presentation import binding_key
 code,report=generate("",[],[],expanded=True,scripts=state)
 verify_worker(code)
 assert report.count("ScalarWidgetFactory") == 4
+assert code.split("void UMSF48_WidgetFades")[0].count("if (i0!=1 && i0!=3)") == 4
 assert code.count("if (i0!=1 && i0!=3)") == 4
+assert 'UMSX_Bind(21,TriggerCreate("UMSF48_PauseFades"))' in code
+assert 'UMSX_Bind(22,TriggerCreate("UMSF48_ResumeFades"))' in code
 for i in (1,3):
     window=f"gv_ui.lv_win[{i}]"
     child=f"gv_ui.lv_text[{i}]"
@@ -105,6 +108,40 @@ for cycle in range(100):
     seq=0;
     """)
 print("PASS sparse windows x100, future retirement, parent and child loss, reused IDs")
+
+# Exercise the mod clock together with the emitted hold/release callbacks.
+import re
+runtime=Path("mod/Tracked.galaxy").read_text("utf-8-sig")
+for fn in ("UMSX_FadeValue","UMSX_MarkFade","UMSX_HoldControl","UMSX_FadeIO"):
+    body=re.search(r"^\w+ "+fn+r"\(.*?^}",runtime,re.S|re.M)[0]
+    install(vm,body.replace("fixed ","int ").replace("playergroup ","int "))
+vm.eval("""
+let time=5, uxHeld=true, uxReplayed=0, uxSkipped=0, fades=[];
+const c_maxPlayers=4,GameGetMissionTime=()=>time,PlayerGroupSingle=p=>p;
+const DataTableGetFixed=DataTableGetInt,DataTableSetFixed=DataTableSetInt;
+const UMS_LoadReal=UMS_LoadInt,UMS_SaveReal=UMS_SaveInt;
+function DialogControlFadeTransparency(id,p,left,value){fades.push([id,p,left,value]);}
+Build();
+let old=gv_ui.lv_text[1];
+function bindFade(id) {
+    bank.set("animF",80); bank.set("animleft",4); bank.set("animnow",20);
+    UMSX_FadeIO("anim","UMS.fade."+id+".1",id,1,false);
+}
+bindFade(old);
+time=6;
+UMSF48_PauseFades(false,true);
+if(fades.length!==2 || fades[1].join()!==[old,1,0,35].join())throw Error("pause");
+Drop(1);Drop(3);Build();
+let current=gv_ui.lv_text[1];
+bindFade(current);
+fades=[];uxHeld=false;
+UMSF48_ResumeFades(false,false);
+UMSF48_ResumeFades(false,true);
+if(fades.length!==1 || fades[0].join()!==[current,1,4,80].join())throw Error("resume");
+Drop(1);Drop(3);UMSF48_ResumeFades(false,true);
+if(fades.length!==1)throw Error("retired animation");
+""")
+print("PASS active fade resumes once on replacement handle and ignores retired controls")
 
 # Run the emitted preflight against the same captured bank. A missing
 # boolean must be distinguishable from an explicitly absent widget.
