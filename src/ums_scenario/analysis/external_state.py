@@ -156,7 +156,7 @@ def reference_targets(code, names, folder):
     return result
 
 
-def external_state(folder, code, dependencies, warnings, timed=None, private=None, refs=None, layouts=None, vision=None, widgets=None, projected=None, clocks=None):
+def external_state(folder, code, dependencies, warnings, timed=None, private=None, refs=None, layouts=None, vision=None, widgets=None, projected=None, clocks=None, startup=None, session_modes=None, waits=None):
     doc = folder / "DocumentInfo"
     if not doc.is_file():
         return []
@@ -177,6 +177,7 @@ def external_state(folder, code, dependencies, warnings, timed=None, private=Non
     profile_banks = declared_banks(folder)
     result = []
     known = set()
+    callbacks = {}
     for lib in sorted(set(re.findall(r'(?m)^\s*include\s+"(Lib\w+?)(?:_h)?(?:\.galaxy)?"', code))):
         prefix = "lib" + lib[3:] + "_gv_"
         handler_prefix = "lib" + lib[3:] + "_gt_"
@@ -243,7 +244,8 @@ def external_state(folder, code, dependencies, warnings, timed=None, private=Non
                     known.add(name)
                     if name in imported:
                         result.append(decl)
-                        warnings.append(f"ExternalBinding\ttrigger\t{name}\tLive library callback {imported[name]}, counters and enabled state only")
+                        callbacks[name] = imported[name]
+                        warnings.append(f"ExternalBinding\ttrigger\t{name}\tLive library callback {imported[name]}, enabled state and logical counters. Lifetime reported separately")
                     else:
                         warnings.append(f"ExternalSkipped\ttrigger\t{name}\tAmbiguous callback lifetime or alias")
                     continue
@@ -361,4 +363,10 @@ def external_state(folder, code, dependencies, warnings, timed=None, private=Non
             break
         else:
             warnings.append(f"ExternalSkipped\tlibrary\t{lib}\tSource unavailable")
+    if startup is not None and callbacks:
+        from .library_triggers import prove_bindings
+        try:
+            startup.update(prove_bindings(code, roots, mods, callbacks, refs or {}, warnings, session_modes, waits))
+        except (OSError, ValueError, ET.ParseError) as exc:
+            warnings.append(f"LibraryStartupDeferred\ttrigger\tclosure\t{exc}")
     return result

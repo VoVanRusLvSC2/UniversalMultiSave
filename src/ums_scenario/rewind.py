@@ -21,7 +21,7 @@ def rewind_facts(code, point_ids=()):
     return json.loads(facts(_parser_input(code), _constant_events(), None, None, json.dumps(sorted(point_ids))))
 
 
-def rewind_handlers(code, adapter, lifecycle, plan=None, required=()):
+def rewind_handlers(code, adapter, lifecycle, plan=None, required=(), session_modes=None):
     """Stop only map-owned instances after backup. Reconnect placed-unit listeners on replacement."""
     from .frontend.recovery_ast import _parser_input, _worker_parser, _vm
     _, destroyed, placed, listeners = plan if plan is not None else rewind_facts(code)
@@ -42,8 +42,10 @@ def rewind_handlers(code, adapter, lifecycle, plan=None, required=()):
             "void UMSR_Stop() {",
         ]
         for target in targets:
+            mode = (session_modes or {}).get(target)
+            guard = mode + " && " if mode else ""
             hooks.append(
-                f"    if ({target}!=null && TriggerActiveCount({target})>0) {{ TriggerStop({target}); }}"
+                f"    if ({guard}{target}!=null && TriggerActiveCount({target})>0) {{ TriggerStop({target}); }}"
             )
         hooks += ["}"]
         lifecycle.before_load.append("UMSR_Stop();")

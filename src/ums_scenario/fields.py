@@ -204,6 +204,7 @@ def generate(
                                     region_events=region_events) if expanded else {}
     if expanded:
         startup_timers.update(scripts.external_clocks & timer_fields)
+        persistent.update(scripts.external_triggers)
     startup_timers.difference_update(scripts.include_names)
     fixed_triggers = {}
     immediate = {}
@@ -323,11 +324,8 @@ def generate(
             if path in player_events:
                 selectors = ";".join(",".join(row) for row in player_events[path])
                 report.append(f"PlayerBinding\t{path}\t{callback}\t{selectors}")
-            details = ", ".join(events) or "no subscriptions"
-            if events==["TriggerAddEventTimePeriodic"] and path not in clock_keys:
-                tick_triggers.add(path)
-                details += " (native game tick, suspended during checkpoint IO)"
-            report.append(f"Supported\ttrigger\t{path}\tSingle startup binding {callback}, {details}. Callback, enabled and logical counters checked. Execution frames audited separately")
+            from .compiler.subscriptions import describe_binding
+            report.append(describe_binding(path, callback, events, scripts, clock_keys, tick_triggers))
             rows.append((path,t,loops))
             continue
         if t=="trigger" and not loops and path in factories:
@@ -489,6 +487,9 @@ def generate(
 
     from .compiler import dispatch, unit_events
     event_units = unit_events.resolve(rows, pending_units, report, fixed_triggers)
+    if scripts.external_triggers:
+        from .compiler.static_refs import verified_callbacks
+        verified_callbacks(scripts, fixed_triggers, report, checks)
     tables = []
     # An alias array can change membership even when the map fits entirely
     # inside the trigger registry. Preserve slot order and explicit nulls.
@@ -606,6 +607,8 @@ def generate(
         signature=(signature,"private-shapes47",sorted(geometries.items()))
     if scripts.literal_handles:
         signature=(signature,"literal-handles47",sorted(scripts.literal_handles.items()))
+    if scripts.external_triggers:
+        signature=(signature,"library-startup47",sorted(scripts.external_triggers.items()),sorted(scripts.session_modes.items()))
     if scripts.static_refs:
         signature=(signature,"reference-targets47",sorted(scripts.static_refs.items()))
     if bindings:
@@ -1349,6 +1352,9 @@ def generate(
                     if save
                     else f"mask=UMS_LoadInt(k); if (mask==-1) {{ {v}=null; }} else {{ {v}=PlayerGroupEmpty(); p=0; while (p<=15) {{ if ((mask & (1<<p))!=0) {{ PlayerGroupAdd({v},UMS_GetMappedPlayer(p)); }} p+=1; }} }}"
                 )
+            if path in scripts.session_modes and path in fixed_triggers:
+                from .compiler.static_refs import mode_guard
+                stmt=mode_guard(stmt,scripts.session_modes[path],action,checks,lines[-1])
             if compact:
                 # The ordinal spans all dimensions. An unset bit must also undo
                 # a value assigned later in the timeline, including localized text.

@@ -1876,7 +1876,7 @@ function umsPeriodicSite(source,owner,eventName="TriggerAddEventTimePeriodic") {
 
 // Direct, one-time startup calls in the editor wrapper for a source-only map.
 // Any indirect reference, second call, or branch on the path is ambiguous.
-function umsStartupChain(source,entry,parsed,order) {
+function umsStartupChain(source,entry,parsed,order,guarded=false) {
     const file=parsed || umsAnalysisFile("source.galaxy",source);
     if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return "[]";
     const tag=n=>n && sdk_utils.getKindName(n.kind);
@@ -1888,6 +1888,13 @@ function umsStartupChain(source,entry,parsed,order) {
         if (bodies.has(name) || fn.parameters.length) unsafe.add(name);
         bodies.set(name,fn);
     }
+    // A one-shot library guard must be private. Count every use, including
+    // shadowed parameters, before trusting the early return in an initializer.
+    const flags=new Map(), reads=new Map();
+    if (guarded) for (const n of file.statements) {
+        if (tag(n)==="VariableDeclaration" && tag(n.initializer)==="FalseKeyword" &&
+            spell(n.type)==="bool") flags.set(spell(n.name),n);
+    }
     // Parser trees can be thousands of nodes deep for generated expressions.
     // Avoid recursive descent through the host VM for startup ownership.
     const frontier=[file];
@@ -1895,6 +1902,7 @@ function umsStartupChain(source,entry,parsed,order) {
         const n=frontier.pop();
         if (tag(n)==="Identifier") {
             const name=spell(n), p=n.parent;
+            if (flags.has(name)) reads.set(name,(reads.get(name)||0)+1);
             if (bodies.has(name) && !(tag(p)==="FunctionDeclaration" && p.name===n)) {
                 const stmt=p?.parent, block=stmt?.parent, fn=block?.parent;
                 if (tag(p)!=="CallExpression" || p.expression!==n || p.arguments.length ||
@@ -1915,7 +1923,20 @@ function umsStartupChain(source,entry,parsed,order) {
     while (pending.length) {
         const name=pending.pop(), fn=bodies.get(name);
         if (!fn || unsafe.has(name) || visited.has(name)) continue;
-        if (!fn.body.statements.every(stmt=>tag(stmt)==="ExpressionStatement")) continue;
+        const rows=fn.body.statements;
+        if (!rows.every(stmt=>tag(stmt)==="ExpressionStatement")) {
+            const guard=rows[0], set=rows[1]?.expression;
+            if (!guarded || tag(guard)!=="IfStatement" || guard.elseStatement ||
+                tag(guard.expression)!=="Identifier" || tag(guard.thenStatement)!=="Block" ||
+                guard.thenStatement.statements.length!==1 ||
+                tag(guard.thenStatement.statements[0])!=="ReturnStatement" ||
+                guard.thenStatement.statements[0].expression ||
+                tag(set)!=="BinaryExpression" || spell(set.operatorToken)!=="=" ||
+                tag(set.left)!=="Identifier" || tag(set.right)!=="TrueKeyword" ||
+                !rows.slice(1).every(stmt=>tag(stmt)==="ExpressionStatement")) continue;
+            const key=spell(guard.expression);
+            if (reads.get(key)!==3 || key!==spell(set.left)) continue;
+        }
         visited.add(name);
         for (const [callee,owner] of calls) if (owner===name) pending.push(callee);
     }

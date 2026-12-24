@@ -350,7 +350,7 @@ def _constant_events():
                  if name.startswith("c_") and isinstance(kind, str)
                  and kind in ("int", "fixed", "bool", "string")}
     constructors = {name: row["sdk"] for name,row in catalog.items()
-                    if name in ("RegionGetBoundsMin","RegionGetBoundsMax","PointGetX","PointGetY","PlayerGroupPlayer","PlayerGroupActive","UnitFromId","UnitGetPosition","PointWithOffset","RegionRect","RegionCircle","Point","EventUnitRegion","RegionGetCenter","RegionFromId","RegionFromName","PointFromId","AbilityCommand","UnitRefFromVariable","UnitRefToUnit")
+                    if name in ("GameIsTestMap","TriggerDestroy","RegionGetBoundsMin","RegionGetBoundsMax","PointGetX","PointGetY","PlayerGroupPlayer","PlayerGroupActive","UnitFromId","UnitGetPosition","PointWithOffset","RegionRect","RegionCircle","Point","EventUnitRegion","RegionGetCenter","RegionFromId","RegionFromName","PointFromId","AbilityCommand","UnitRefFromVariable","UnitRefToUnit")
                     and row.get("sdk") and row["sdk"] == row.get("editor97563")}
     # Native borrowed handles can occur outside argument zero. Only allow
     # audited operations and only when both signatures agree.
@@ -364,18 +364,23 @@ def _constant_events():
 
 
 
-def permanent_triggers(source, clock_keys=(), region_ids=(), point_ids=(), region_names=(), variable_units=False, timer_fields=(), placed_listeners=(), startup_timers=None, unit_ids=(), range_points=None, player_events=None, region_events=None):
+def permanent_triggers(source, clock_keys=(), region_ids=(), point_ids=(), region_names=(), variable_units=False, timer_fields=(), placed_listeners=(), startup_timers=None, unit_ids=(), range_points=None, player_events=None, region_events=None, library_startup=False, session_modes=None):
     if "TriggerCreate" not in source and not (startup_timers is not None and timer_fields and "TimerCreate" in source):
         return {}
     vm, _ = _worker_parser()
     result = json.loads(vm.get("umsTriggerFactories")(
         _parser_input(source), json.dumps(sorted(clock_keys)), _constant_events(),
-        json.dumps({"RegionFromId":region_ids, "PointFromId":point_ids, "RegionFromName":region_names,
+        json.dumps({**({"libraryStartup":[1]} if library_startup else {}),
+                    **({"modeGates":[1]} if session_modes is not None else {}),
+                    "RegionFromId":region_ids, "PointFromId":point_ids, "RegionFromName":region_names,
                     "observeBounds":[1] if region_events is not None else [], "observePlayers":[1] if player_events is not None else [],
                     "timerFields":sorted(timer_fields), "rangeUnits": sorted(unit_ids) if range_points is not None else []}),
         variable_units, json.dumps(placed_listeners), startup_timers is not None or range_points is not None or player_events is not None or region_events is not None
     ))
-    if isinstance(result, list):
+    if session_modes is not None and isinstance(result, list):
+        result, observed = result
+        session_modes.update(observed)
+    elif isinstance(result, list):
         result, keys, ranges, selectors, bounds = result
         if region_events is not None:
             region_events.update({k:v for k,v in bounds.items() if k in result})

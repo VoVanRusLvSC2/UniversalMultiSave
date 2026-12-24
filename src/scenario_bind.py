@@ -909,7 +909,7 @@ def expand(
         adapter = repaint + "\n" + adapter
         adapter, rewind_report = rewind_handlers(
             before_workers + "\n" + runtime, adapter, lifecycle, event_plan,
-            scripts.required_listeners
+            scripts.required_listeners, scripts.session_modes
         )
         review += rewind_report
         # Apply the lifecycle template only to the generated portion of the adapter.

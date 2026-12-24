@@ -773,6 +773,66 @@ function umsRecordTimers(file,tag,spell,fields,order,functions,safe,borrow,origi
     }
 }
 
+// An editor-only event may be retired in the initializer. The only supported
+// predicate is a session constant with a matched native signature. Never run
+// the author's helper again. Reject later uses, aliases and additions.
+function umsStartupModes(file, tag, spell, functions, constructors, events) {
+    const modes=new Map(), helpers=new Map(), duplicates=new Set();
+    if (functions.has("GameIsTestMap") || functions.has("TriggerDestroy") ||
+        constructors.get("GameIsTestMap")?.join()!=="bool,bool" ||
+        constructors.get("TriggerDestroy")?.join()!=="void,trigger") return modes;
+    const call=(n,name)=>tag(n)==="CallExpression" && tag(n.expression)==="Identifier" &&
+        spell(n.expression)===name && n.arguments.length===1;
+    const defs=new Set();
+    for (const fn of file.statements) {
+        if (tag(fn)!=="FunctionDeclaration" || !fn.body) continue;
+        const name=spell(fn.name), params=fn.parameters, body=fn.body.statements;
+        if (defs.has(name)) duplicates.add(name);
+        defs.add(name);
+        if (params.length!==1 || spell(params[0].type)!=="trigger" || body.length!==1) continue;
+        const branch=body[0];
+        if (tag(branch)!=="IfStatement" || !call(branch.expression,"GameIsTestMap") ||
+            !["TrueKeyword","FalseKeyword"].includes(tag(branch.expression.arguments[0]))) continue;
+        const yes=branch.thenStatement?.statements, no=branch.elseStatement?.statements;
+        if (!yes || !no || yes.length+no.length!==1) continue;
+        const stmt=(yes.length ? yes : no)[0], expr=stmt.expression;
+        if (tag(stmt)!=="ExpressionStatement" || !call(expr,"TriggerDestroy") ||
+            tag(expr.arguments[0])!=="Identifier" || spell(expr.arguments[0])!==spell(params[0].name)) continue;
+        const test="GameIsTestMap("+spell(branch.expression.arguments[0])+")";
+        helpers.set(name,yes.length ? "!"+test : test);
+    }
+    for (const name of duplicates) helpers.delete(name);
+    if (!helpers.size) return modes;
+    for (const fn of file.statements) {
+        if (tag(fn)!=="FunctionDeclaration" || !fn.body) continue;
+        const rows=fn.body.statements, last=rows[rows.length-1], expr=last?.expression;
+        if (tag(last)!=="ExpressionStatement" || tag(expr)!=="CallExpression" ||
+            !helpers.has(spell(expr.expression)) || expr.arguments.length!==1 ||
+            tag(expr.arguments[0])!=="Identifier") continue;
+        const name=spell(expr.arguments[0]);
+        if (modes.has(name)) { modes.set(name,null); continue; }
+        modes.set(name,{fn,expr,predicate:helpers.get(spell(expr.expression))});
+    }
+    const scan=[file];
+    while (scan.length && modes.size) {
+        const n=scan.pop(), p=n.parent;
+        sdk_utils.forEachChild(n,c=>{scan.push(c);});
+        if (tag(n)!=="Identifier") continue;
+        const key=spell(n), gate=modes.get(key);
+        if (p?.name===n && ["VariableDeclaration","Parameter","ParameterDeclaration"].includes(tag(p)) &&
+            (helpers.has(key) || key==="GameIsTestMap" || key==="TriggerDestroy")) return new Map();
+        if (!gate || p===gate.expr) continue;
+        if (tag(p)==="VariableDeclaration" && p.name===n && p.parent===file) continue;
+        if (p.parent?.parent===gate.fn.body) {
+            if (tag(p)==="BinaryExpression" && p.left===n && call(p.right,"TriggerCreate")) continue;
+            if (tag(p)==="CallExpression" && p.arguments[0]===n && events.has(spell(p.expression))) continue;
+        }
+        modes.delete(key);
+    }
+    for (const [k,v] of modes) if (!v) modes.delete(k);
+    return modes;
+}
+
 function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=false,placedJSON="[]",includeTimers=false) {
     // A reference is permanent only if every use preserves its lifetime.
     // Unknown consumers, aliases and writes through shadowed locals fail closed.
@@ -797,7 +857,7 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
     }
     const timerFields=ids.get("timerFields");
     const order=timerFields?.size && events.has("TriggerAddEventTimer") ? new Map() : null;
-    const startup=new Set(JSON.parse(umsStartupChain(source,"InitMap",file,order)));
+    const startup=new Set(JSON.parse(umsStartupChain(source,"InitMap",file,order,stable && ids.has("libraryStartup"))));
     if (!startup.size) return "{}";
     const tag=n=>n && sdk_utils.getKindName(n.kind);
     const spell=n=>source.slice(n.pos,n.end).trim();
@@ -809,6 +869,7 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
     const allowed=new Set(["TriggerDestroy","TriggerEnable","TriggerExecute","TriggerGetExecCount",
         "TriggerGetEvalCount","TriggerIsEnabled","TriggerActiveCount","TriggerStop","TriggerGetFunction"]);
     if (functions.has("TriggerCreate")) return "{}";
+    const modes=stable && ids.has("modeGates") ? umsStartupModes(file,tag,spell,functions,constructors,events) : new Map();
     const borrowed=new Set();
     let borrows=null;
     if (stable) {
@@ -1125,6 +1186,7 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
         if (tag(node)!=="Identifier" || !names.has(spell(node))) continue;
         const key=spell(node), p=node.parent;
         if (tag(p)==="VariableDeclaration" && p.name===node && p.parent===file) continue;
+        if (modes.get(key)?.expr===p) continue;
         if (borrowed.has(node) || (borrows && tag(p)==="CallExpression" && borrows(p,node))) continue;
         // The skip scope is serialized in the caller frame. Its callback is
         // a borrowed global, never an event binding on the target trigger.
@@ -1206,6 +1268,7 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
             if (exposed.has(callback) || unsafe.has(key) || destroyed.has(key) || !/^[a-zA-Z_]\w*$/.test(callback)) continue;
             const [owner,start]=creators.get(key);
             const uses=listeners.get(key)||[];
+            if (modes.has(key) && modes.get(key).fn!==owner) continue;
             if (uses.some(([,fn,pos])=>fn!==owner || pos<=start)) continue;
             if (bound.has(key) && !managed.has(key) && uses.length!==1) continue;
             if (rangePoints.has(key) && (uses.length!==rangePoints.get(key).length ||
@@ -1219,6 +1282,8 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
             if (subscriptions.has(key)) result[key].push([], [...subscriptions.get(key)].map(s=>JSON.parse(s)));
             if (unitPaths.has(key)) result[key].push([...unitPaths.get(key)].sort());
         }
+        if (ids.has("modeGates")) return JSON.stringify([result,
+            Object.fromEntries([...modes].filter(([key])=>result[key]).map(([key,v])=>[key,v.predicate]))]);
         return JSON.stringify(includeTimers ? [result,[...timerOrigins.keys()].sort(),Object.fromEntries([...rangePoints].map(([key,rows])=>[key,rows.sort((a,b)=>a[0]-b[0]).map(r=>r[1])])),
             Object.fromEntries([...playerSelectors].map(([key,rows])=>[key,rows.sort((a,b)=>a[0]-b[0]).map(r=>r.slice(1))])),Object.fromEntries(sampledAreas)] : result);
     }

@@ -12,3 +12,17 @@ def checkpoint(path, field, callback, key_line, checks, ranges, players, areas):
         checks.extend([key_line, emit("Check")])
         return "\n" + emit("Save")
     return ""
+
+
+def describe_binding(path, callback, events, scripts, clock_keys, tick_triggers):
+    reason = scripts.library_waits.get(path)
+    if reason:
+        return (f"Partial\ttrigger\t{path}\tStartup callback and counters checked. "
+                f"External continuation not captured at {reason}")
+    details = ", ".join(events) or "no subscriptions"
+    if path in scripts.session_modes:
+        details += " only when " + scripts.session_modes[path]
+    if events==["TriggerAddEventTimePeriodic"] and path not in clock_keys:
+        tick_triggers.add(path)
+        details += " (native game tick, suspended during checkpoint IO)"
+    return (f"Supported\ttrigger\t{path}\tSingle startup binding {callback}, {details}. Callback, enabled and logical counters checked. Execution frames audited separately")
