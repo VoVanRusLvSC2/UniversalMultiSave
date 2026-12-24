@@ -1,0 +1,14 @@
+    if (owner==@owner) {
+        panel=UMSL47_DialogCreate(@dialog);
+        if (panel>0) {
+            DialogSetImageVisible(panel,@back);
+            DialogSetVisible(panel,PlayerGroupAll(),@visible);
+        }
+        return panel;
+    }
+// split
+    if (owner==@owner) {
+        return UMSL47_RegisterControl(UMSX_libNtve_gf_CreateDialogItemImage(@image));
+    }
+// split
+    if (owner==@owner) { return @size; }

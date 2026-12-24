@@ -1,0 +1,173 @@
+// Ordinals are independent of frame order and native handle reuse.
+string UMSW48_Key(int serial) {
+    return "OV48_"+IntToString(serial)+"_";
+}
+int UMSW48_CreatePanel(int owner) {
+    int panel;
+@dialogs
+    return 0;
+}
+int UMSW48_CreateImage(int owner,int panel,int x) {
+@images
+    return 0;
+}
+int UMSW48_Size(int owner) {
+@limits
+    return 0;
+}
+bool UMSW48_Error(string key) {
+    DataTableSetString(true,"UMS.Block","Invalid wait overlay "+key);
+    return false;
+}
+bool UMSW48_Has(string key) {
+    return UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+key);
+}
+int UMSW48_Panel(string k) {
+    int id=UMSL47_Epoch(k+"id");
+    string tag=IntToString(id);
+    if (id<=0 || !DataTableValueExists(true,"UMS47.D."+tag) || !DataTableGetBool(true,"UMS47.D."+tag)
+        || UMSL47_Epoch(k+"g")!=UMSL47_Epoch("UMS47.DG."+tag)) { return 0; }
+    return id;
+}
+int UMSW48_NewOverlay(int owner) {
+    int serial=UMSL47_Epoch("OV48_count")+1;
+    string k=UMSW48_Key(serial);
+    int id=UMSW48_CreatePanel(owner);
+    DataTableSetInt(true,"OV48_count",serial);
+    DataTableSetInt(true,k+"owner",owner);
+    DataTableSetInt(true,k+"id",id);
+    DataTableSetInt(true,k+"g",UMSL47_Epoch("UMS47.DG."+IntToString(id)));
+    DataTableSetInt(true,k+"n",0);
+    return serial;
+}
+void UMSW48_AddImage(int serial,int index,int x) {
+    string k=UMSW48_Key(serial);
+    string row=k+IntToString(index);
+    int panel=UMSW48_Panel(k);
+    int owner=UMSL47_Epoch(k+"owner");
+    int id;
+    if (panel<=0 || index<1 || index>=UMSW48_Size(owner)) { return; }
+    id=UMSW48_CreateImage(owner,panel,x);
+    if (index>UMSL47_Epoch(k+"n")) { DataTableSetInt(true,k+"n",index); }
+    DataTableSetInt(true,row+"id",id);
+    DataTableSetInt(true,row+"g",UMSL47_Epoch("UMS47.G."+IntToString(id)));
+    DataTableSetInt(true,row+"x",x);
+}
+int UMSW48_OverlayItem(int serial,int index) {
+    string k=UMSW48_Key(serial);
+    string row=k+IntToString(index);
+    int id=UMSL47_Epoch(row+"id");
+    int panel=UMSW48_Panel(k);
+    if (panel<=0 || index<1 || index>UMSL47_Epoch(k+"n") || id<=0
+        || UMSL47_Epoch(row+"g")!=UMSL47_Epoch("UMS47.G."+IntToString(id))
+        || !UMSL47_ImageLive(id) || DialogControlGetDialog(id)!=panel) { return c_invalidDialogControlId; }
+    return id;
+}
+bool UMSW48_SaveOverlays() {
+    int count=UMSL47_Epoch("OV48_count");
+    int serial=1;
+    int j;
+    int id;
+    string k;
+    string row;
+    UMS_SaveInt("OV48_count",count+1);
+    while (serial<=count) {
+        k=UMSW48_Key(serial);
+        if (UMSW48_Panel(k)<=0) { return UMSW48_Error(k); }
+        UMS_SaveInt(k+"owner",UMSL47_Epoch(k+"owner"));
+        j=UMSL47_Epoch(k+"n");
+        UMS_SaveInt(k+"n",j+1);
+        while (j>0) {
+            row=k+IntToString(j);
+            id=UMSW48_OverlayItem(serial,j);
+            if (id<=0) { return UMSW48_Error(row); }
+            UMS_SaveInt(row+"x",UMSL47_Epoch(row+"x"));
+            UMSX_Control(row,id,true);
+            j-=1;
+        }
+        serial+=1;
+    }
+    return true;
+}
+bool UMSW48_CheckOverlays() {
+    int end=UMS_LoadInt("OV48_count");
+    int serial=1;
+    int j;
+    string k;
+    if (end<=0) { return UMSW48_Error("count"); }
+    while (serial<end) {
+        k=UMSW48_Key(serial);
+        j=UMS_LoadInt(k+"n")-1;
+        if (j<0 || j>=UMSW48_Size(UMS_LoadInt(k+"owner"))) { return UMSW48_Error(k); }
+        while (j>0) {
+            if (!UMSW48_Has(k+IntToString(j)+"x")) { return UMSW48_Error(k+"x"); }
+            j-=1;
+        }
+        serial+=1;
+    }
+    return true;
+}
+bool UMSW48_ValidOverlayRef(string key,int owner) {
+    int serial=UMS_LoadInt(key);
+    if (!UMSW48_Has(key) || serial<=0 || serial>=UMS_LoadInt("OV48_count")
+        || owner!=UMS_LoadInt(UMSW48_Key(serial)+"owner")) { return UMSW48_Error(key); }
+    return true;
+}
+bool UMSW48_LoadOverlays() {
+    int serial=UMSL47_Epoch("OV48_count");
+    int end=UMS_LoadInt("OV48_count");
+    int panel;
+    int id;
+    int j;
+    string k;
+    string row;
+    // This also retires instances born after the snapshot whose worker ended.
+    while (serial>0) {
+        panel=UMSW48_Panel(UMSW48_Key(serial));
+        if (panel>0) { UMSL47_DialogDestroy(panel); }
+        serial-=1;
+    }
+    DataTableSetInt(true,"OV48_count",0);
+    serial=1;
+    while (serial<end) {
+        k=UMSW48_Key(serial);
+        UMSW48_NewOverlay(UMS_LoadInt(k+"owner"));
+        if (UMSW48_Panel(k)<=0) { return UMSW48_Error(k); }
+        j=UMS_LoadInt(k+"n")-1;
+        while (j>0) {
+            row=k+IntToString(j);
+            UMSW48_AddImage(serial,j,UMS_LoadInt(row+"x"));
+            id=UMSW48_OverlayItem(serial,j);
+            if (id<=0) { return UMSW48_Error(row); }
+            UMSX_Control(row,id,false);
+            j-=1;
+        }
+        serial+=1;
+    }
+    return true;
+}
+
+// Anonymous images do not participate in the ordinary global widget sweep.
+// Resolve anew on thaw because the bank may have replaced every handle.
+void UMSW48_HoldOverlays(bool pause) {
+    int serial=UMSL47_Epoch("OV48_count");
+    int j;
+    int id;
+    while (serial>0) {
+        j=UMSL47_Epoch(UMSW48_Key(serial)+"n");
+        while (j>0) {
+            id=UMSW48_OverlayItem(serial,j);
+            if (id>0) { UMSX_HoldControl(id,pause); }
+            j-=1;
+        }
+        serial-=1;
+    }
+}
+bool UMSW48_PauseOverlays(bool testConds,bool runActions) {
+    if (runActions) { UMSW48_HoldOverlays(true); }
+    return true;
+}
+bool UMSW48_ResumeOverlays(bool testConds,bool runActions) {
+    if (runActions) { UMSW48_HoldOverlays(false); }
+    return true;
+}

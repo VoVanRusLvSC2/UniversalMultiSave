@@ -125,7 +125,7 @@ def shared_slots(fields, counts, actions, sleep_lines, count, required=None):
         kind=re.fullmatch(r"uwData([a-z]+)\d+",slot)[1]
         name=var.partition("[")[0]
         # Arrays may have dynamic indices. Keep each element independent.
-        points=set(by_pc) if "[" in var or name.startswith(("uwBound47End","uwPanel47","uwBorrowed47_","uwRect47")) else {pc for pc,names in by_pc.items() if name in names}
+        points=set(by_pc) if "[" in var or name.startswith(("uwOverlay48","uwBound47End","uwPanel47","uwBorrowed47_","uwRect47")) else {pc for pc,names in by_pc.items() if name in names}
         if not points:
             continue
         pools=occupied.setdefault(kind,[])

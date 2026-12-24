@@ -88,12 +88,7 @@ def verify_anonymous_call(words, claim, target, creator):
         raise ValueError(f"Unbalanced anonymous control capture for {target[0]}")
 
 
-def verify_frame_controls(stream, ends, rows):
-    """Match restored locals to their typed cells and stable key codec."""
-    entries = [row.split("\t")[1:] for row in rows if row.startswith("WaitControl48\t")]
-    if not entries:
-        return 0
-    expected = {"UMSW_Run"+row[0] for row in entries} | {"UMSW_Fields"}
+def _wait_bodies(stream, ends, expected):
     bodies = {}
     for i, token in enumerate(stream[:-2]):
         if token.text not in expected or stream[i+1].text != "(":
@@ -103,6 +98,51 @@ def verify_frame_controls(stream, ends, rows):
             if token.text in bodies:
                 raise ValueError("Repeated wait function "+token.text)
             bodies[token.text] = "".join(t.text for t in stream[brace:ends[brace]])
+    return bodies
+
+
+def verify_overlays(stream, ends, rows):
+    """Check both the worker and the bank path after final script packaging."""
+    entries = [row.split("\t")[1:] for row in rows if row.startswith("Overlay48\t")]
+    if not entries:
+        return 0
+    calls = {
+        "UMSW_Save": "UMSW48_SaveOverlays()",
+        "UMSW_Load": "UMSW48_LoadOverlays()",
+        "UMSW_Validate": "UMSW48_CheckOverlays()",
+        "UMSW48_SaveOverlays": "UMSX_Control(row,id,true)",
+        "UMSW48_LoadOverlays": "UMSX_Control(row,id,false)",
+        "UMSW48_CreateImage": "UMSL47_RegisterControl(UMSX_libNtve_gf_CreateDialogItemImage(panel,",
+        "UMSW48_CreatePanel": "UMSL47_DialogCreate(",
+    }
+    owners = {"UMSW_Run"+owner for owner, _ in entries}
+    if len(owners)!=len(entries):
+        raise ValueError("Duplicate wait overlay owner")
+    bodies = _wait_bodies(stream, ends, owners | set(calls) | {"UMSW_Fields"})
+    for fn, required in calls.items():
+        if required not in bodies.get(fn, ""):
+            raise ValueError("Missing overlay path "+fn)
+    for owner, slot in entries:
+        cell = "uwData"+slot
+        body = bodies.get("UMSW_Run"+owner, "")
+        codec = bodies.get("UMSW_Fields", "")
+        required = (f"uwOverlay48=UMSW48_NewOverlay({owner});", "UMSW48_AddImage(uwOverlay48,",
+                    f"uwOverlay48={cell}[uwSlot];", f"{cell}[uwSlot]=uwOverlay48;")
+        if (not all(part in body for part in required)
+                or f"UMS_SaveInt(k,{cell}[i]);" not in codec
+                or f"{cell}[i]=UMS_LoadInt(k);" not in codec
+                or f'owner=={owner}&&!UMSW48_ValidOverlayRef(k+"{slot}",owner)' not in bodies["UMSW_Validate"]):
+            raise ValueError("Incomplete overlay binding "+owner)
+    return len(entries)
+
+
+def verify_frame_controls(stream, ends, rows):
+    """Match restored locals to their typed cells and stable key codec."""
+    entries = [row.split("\t")[1:] for row in rows if row.startswith("WaitControl48\t")]
+    if not entries:
+        return 0
+    expected = {"UMSW_Run"+row[0] for row in entries} | {"UMSW_Fields"}
+    bodies = _wait_bodies(stream, ends, expected)
     codec = bodies.get("UMSW_Fields", "")
     seen = set()
     for owner, name, local, cell in entries:

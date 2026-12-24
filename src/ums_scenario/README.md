@@ -14,7 +14,10 @@ The CLI handles inputs, validation and output. Use the generated TSV to inspect 
 | source.py | Read declarations, fields and argument lists while protecting strings and comments. |
 | fields.py | Select supported values and generate field bindings. |
 | events.py | Connect periodic events, attack clocks and AI hooks. |
-| waits.py | Generate continuations, local frames and wait guards. |
+| waits.py | Coordinate helper expansion, callback dispatch and wait guards across the map. |
+| compiler/worker.py | Compile a single resumable handler and allocate its typed locals. |
+| frontend/recovery/overlay.js | Prove local ownership, constructor arguments and permitted image uses across a wait. |
+| compiler/overlay.py, galaxy/WaitOverlay*.galaxy | Bind the panel recipe to the frame schema and restore image instances by invocation. |
 | films.py | Connect cinematic actions and bookmarks. |
 | presentation.py | Identify reproducible visual actions and restore their order. |
 | rewind.py | Plan handler cancellation, persistent markers and placed-unit event bindings. |

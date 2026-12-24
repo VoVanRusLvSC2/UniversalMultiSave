@@ -48,7 +48,7 @@ def prior_workers(workers):
     return prior
 
 
-def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False, regions=(), independent_clock=False,doodads=(),startup_regions=(),staging=None,live_controls=None):
+def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False, regions=(), independent_clock=False,doodads=(),startup_regions=(),staging=None,live_controls=None,overlays=None):
     """Emit storage sized by the largest set of live variables, not the whole map."""
     widths = {}
     by_kind = {}
@@ -289,6 +289,8 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
             owners=f"({owners}) && (!({tracked}) || UMSL47_ImageLive(uwDataimage1[i]))"
         drop = galaxy("WaitImages").replace("@imageOwners",owners)
         io = io.replace("    uwEpoch+=1;",drop+"\n    uwEpoch+=1;")
+    if overlays:
+        lines.append("@overlayFactories")
     lines.extend([galaxy("WaitSafety"), io, *install])
     for owner, (name, worker, count, counts) in workers.items():
         init = "" if name == f"uwMap[{owner}]" else f"uwMap[{owner}]={name}; "
@@ -448,6 +450,16 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
         condition = check.strip().removeprefix("if ").removesuffix(" {")
         validation = '    if (' + condition + ' && !UMS_LoadBool(k+"hasLoop")) { DataTableSetString(true,"UMS.Block","Missing loop cursor"); return false; }'
         template = template.replace("@joinValidate", validation+"\n@joinValidate")
+    if overlays:
+        from .overlay import emit_overlays
+        values["overlayFactories"] = emit_overlays(overlays)
+        values["clockStart"] += ' UMSX_Bind(21,TriggerCreate("UMSW48_PauseOverlays"));'
+        values["clockStart"] += ' UMSX_Bind(22,TriggerCreate("UMSW48_ResumeOverlays"));'
+        values["joinNumber"] += " if (!UMSW48_SaveOverlays()) { return false; }"
+        values["joinClear"] += " if (!UMSW48_LoadOverlays()) { return false; }"
+        values["joinPrepare"] += " if (!UMSW48_CheckOverlays()) { return false; }"
+        for owner, (_, slot) in overlays.items():
+            checks.append(f'        if (owner=={owner} && !UMSW48_ValidOverlayRef(k+"{slot}",owner)) {{ return false; }}')
     if checks:
         values["joinValidate"] += "\n".join(checks) + "\n"
     values["handoffFactories"]=stage
