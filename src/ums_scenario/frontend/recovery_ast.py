@@ -60,8 +60,18 @@ def _bundle():
                             "libNtve_gf_GetDialogItem"))
     }
     chunks.append("const umsUIArities = new Map(" + json.dumps(list(ui_calls.items())) + ");")
+    # Keep query order deterministic for the CLI and the frozen application.
+    # All modules share a single Recovery VM and read-only syntax tree.
+    queries = (
+        "flow", "binding", "analysis_file",
+        "references", "trigger_factories", "object_references",
+        "state", "ui_ownership", "scenario_effects", "presentation_effects", "world_effects",
+        "tree", "worker_analysis", "worker_sites",
+        "presets", "dialogs", "ui_factories", "ui_startup",
+    )
     return "\n".join(chunks) + "\n".join(
-        (SDK / f"{name}.js").read_text(encoding="utf-8") for name in ("flow","binding","analysis_file","references","state","tree","presets","dialogs"))
+        (SDK / f"{name}.js").read_text(encoding="utf-8") for name in queries
+    )
 
 
 def _vm(full=False):

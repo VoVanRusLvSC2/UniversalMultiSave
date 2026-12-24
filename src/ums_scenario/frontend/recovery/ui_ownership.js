@@ -1,0 +1,523 @@
+// Limit this additional traversal to projects that actually destroy UI.
+// Resolve the dialog parameter of a control created by an author helper.
+// This is an ownership proof for LastCreated, never permission to replay the
+// helper. Every path executes the same first constructor. The remaining
+// operations must preserve its result, including both arms of conditionals.
+function umsControlConstructors(declarations, tag, spell, call, sdkUI, hidden, placements) {
+    const ready=new Map();
+    const pure=new Map([["PlayerGroupAll",0],["FixedToInt",1],["IntToFixed",1],
+        ["DialogControlLastCreated",0],["DialogLastCreated",0]]);
+    function safe(node) {
+        if (!node) return true;
+        switch (tag(node)) {
+            case "Block": return node.statements.every(safe);
+            case "IfStatement": return safe(node.expression) && safe(node.thenStatement) && safe(node.elseStatement);
+            case "ExpressionStatement": return tag(node.expression)==="CallExpression" && safe(node.expression);
+            case "ParenthesizedExpression": return safe(node.expression);
+            case "BinaryExpression":
+                return ["==","!=",">","<",">=","<=","&&","||","+","-","*"].includes(spell(node.operatorToken))
+                    && safe(node.left) && safe(node.right);
+            case "CallExpression": {
+                const name=call(node);
+                if (hidden.has(name) || declarations.has(name)) return false;
+                if (pure.get(name)===node.arguments.length) return node.arguments.every(safe);
+                if (!sdkUI(node) || !/^(?:DialogControlSet|libNtve_gf_SetDialogItem)/.test(name) ||
+                    call(node.arguments[0])!=="DialogControlLastCreated") return false;
+                return node.arguments.every(safe);
+            }
+            case "Identifier": case "TrueKeyword": case "FalseKeyword":
+            case "NumericLiteral": case "StringLiteral": return true;
+            default: return false;
+        }
+    }
+    // Only inspect validated, single-creation helpers. A later placement
+    // invalidates this diagnostic, including relative positioning.
+    function inspectPlacement(fn,rest,name) {
+        const [base,branch,...tail]=rest;
+        const position=s=>tag(s)==="ExpressionStatement" && call(s.expression)==="DialogControlSetPosition"
+            && call(s.expression.arguments[1])==="PlayerGroupAll" ? s.expression.arguments : null;
+        const initial=position(base);
+        if (!initial || !initial.slice(3).every(n=>tag(n)==="NumericLiteral") ||
+            tag(branch)!=="IfStatement" || tag(branch.thenStatement)!=="Block" ||
+            branch.thenStatement.statements.length || tag(branch.elseStatement)!=="Block" ||
+            branch.elseStatement.statements.length!==1 ||
+            tail.some(s=>!["DialogControlSetSize","libNtve_gf_SetDialogItemImageType2"].includes(call(s.expression)))) return;
+        const alternate=position(branch.elseStatement.statements[0]);
+        if (!alternate) return;
+        const params=new Set(fn.parameters.map(p=>spell(p.name)));
+        const offset=n=>call(n)==="FixedToInt" ? n.arguments[0] : n;
+        if (!alternate.slice(3).some(n=>params.has(spell(offset(n))))) return;
+        placements.push([name,branch.pos,spell(initial[3]),spell(initial[4])]);
+    }
+    function unwrap(expr) {
+        while (tag(expr)==="ParenthesizedExpression") expr=expr.expression;
+        return expr;
+    }
+    // A wrapper may copy a parameter into one or more local integer slots.
+    // Track only single definitions in the straight-line constructor prefix.
+    function prefix(fn) {
+        const origins=new Map(), pending=new Set();
+        for (const [i,param] of fn.parameters.entries()) {
+            const key=spell(param.name);
+            if (origins.has(key)) return null;
+            origins.set(key,spell(param.type)==="int" ? i : -1);
+        }
+        const body=fn.body.statements;
+        for (let i=0;i<body.length;i++) {
+            const stmt=body[i], expr=stmt.expression;
+            let name,value;
+            if (tag(stmt)==="VariableDeclaration" && spell(stmt.type)==="int") {
+                name=spell(stmt.name);
+                if (origins.has(name) || pending.has(name)) return null;
+                if (!stmt.initializer) { pending.add(name); continue; }
+                value=stmt.initializer;
+            } else if (tag(stmt)==="ExpressionStatement" && tag(expr)==="BinaryExpression" &&
+                       tag(expr.operatorToken)==="EqualsToken" && tag(expr.left)==="Identifier") {
+                name=spell(expr.left);
+                if (!pending.delete(name)) return null;
+                value=expr.right;
+            } else if (tag(stmt)==="ExpressionStatement" && tag(expr)==="CallExpression") {
+                return {expr,origins,rest:body.slice(i+1)};
+            } else return null;
+            const source=unwrap(value);
+            if (tag(source)!=="Identifier" || !(origins.get(spell(source))>=0)) return null;
+            origins.set(name,origins.get(spell(source)));
+        }
+        return null;
+    }
+    // Resolve the chain bottom-up without a call-depth cutoff. A provisional
+    // negative entry breaks cycles and remains negative on invalid prefixes.
+    function slot(name) {
+        const chain=[];
+        let cursor=name;
+        while (!ready.has(cursor)) {
+            const fn=declarations.get(cursor);
+            if (!fn || hidden.has(cursor) || umsUIArities.has(cursor) || spell(fn.type)!=="void") return -1;
+            ready.set(cursor,-1);
+            const step=prefix(fn);
+            if (!step || !step.expr.arguments.every(safe) || !step.rest.every(safe)) return -1;
+            const target=call(step.expr);
+            chain.push({...step,name:cursor,target});
+            if (target==="DialogControlCreate") {
+                if (!sdkUI(step.expr)) return -1;
+                break;
+            }
+            if (declarations.get(target)?.parameters.length!==step.expr.arguments.length) return -1;
+            cursor=target;
+        }
+        while (chain.length) {
+            const step=chain.pop(), direct=step.target==="DialogControlCreate";
+            const id=direct ? 0 : ready.get(step.target);
+            if (!(id>=0)) return -1;
+            const arg=unwrap(step.expr.arguments[id]);
+            if (tag(arg)!=="Identifier") return -1;
+            const index=step.origins.get(spell(arg));
+            if (!(index>=0)) return -1;
+            if (direct) inspectPlacement(declarations.get(step.name),step.rest,step.name);
+            ready.set(step.name,index);
+        }
+        return ready.get(name);
+    }
+    return expr=>{
+        const name=call(expr), id=slot(name);
+        if (id<0 || expr.arguments.length!==declarations.get(name).parameters.length) return null;
+        return {arg:unwrap(expr.arguments[id]),slot:id+1};
+    };
+}
+
+function umsWidgets(file,text,lazy=[]) {
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const spell=n=>text.slice(n.pos,n.end).trim();
+    const call=n=>tag(n)==="CallExpression" ? spell(n.expression) : "";
+    const path=n=>{
+        if (tag(n)==="Identifier") return spell(n);
+        if (tag(n)==="ElementAccessExpression") return path(n.expression)+"[]";
+        if (tag(n)==="PropertyAccessExpression") return path(n.expression)+"."+spell(n.name);
+        return "?";
+    };
+    const late=[], made=[], escaped=new Set(), destroyed=new Set(), shadows=new Set();
+    const constructors=[], directWidgets=[];
+    const uiCreators=new Set(["DialogCreate","DialogControlCreate","DialogControlCreateFromTemplate",
+        "DialogControlCreateInPanel","DialogControlCreateInPanelFromTemplate"]);
+    const placements=[], helperControls=[], unprovenGetters=[], literalSlots=[], widgetRetirements=[], widgetOwners=[], registrations=[], invalidWrites=new Set(), sentinels=[], written=new Set();
+    const writers = new Map(), referenced = new Set(), strings = new Map(), otherEscapes = new Set();
+    let dynamicCallback = false;
+    function containingFunction(node) {
+        while (node && tag(node)!=="FunctionDeclaration") node=node.parent;
+        return node?.name ? spell(node.name) : "";
+    }
+    // Visibility-only helpers borrow an ID. Check the actual body, so a
+    // similarly named function that stores an alias cannot evade the proof.
+    const visibilityOnly=new Set();
+    function borrowedVisibility(fn) {
+        if(spell(fn.type)!=="void" || fn.parameters.length!==1 ||
+                spell(fn.parameters[0].type)!=="int" || fn.body.statements.length!==1)
+            return false;
+        const id=spell(fn.parameters[0].name), guard=fn.body.statements[0];
+        if(tag(guard)!=="IfStatement" || guard.elseStatement || guard.thenStatement.statements?.length!==1)
+            return false;
+        const cond=guard.expression, stmt=guard.thenStatement.statements[0];
+        if(tag(cond)!=="BinaryExpression" || spell(cond.left)!==id || spell(cond.operatorToken)!==">" ||
+            spell(cond.right)!=="0" || tag(stmt)!=="ExpressionStatement") return false;
+        const setter=stmt.expression;
+        if(!["DialogControlSetVisible","DialogSetVisible"].includes(call(setter)) ||
+            defs.has(call(setter)) || setter.arguments.length!==3) return false;
+        const [target,group,value]=setter.arguments;
+        return spell(target)===id && call(group)==="PlayerGroupAll" && group.arguments.length===0 &&
+            !defs.has("PlayerGroupAll") && ["TrueKeyword","FalseKeyword"].includes(tag(value));
+    }
+    // A user helper may compute a player group between creation and binding.
+    // Prove transitively that no nested callee creates UI, yields or dispatches.
+    // One symbol index for all widget proofs. Ambiguous bodies keep their
+    // names reserved but cannot serve as evidence for a safe call.
+    const privateCallbacks=new Map(lazy.map(([callback,handle])=>[handle,callback]));
+    const defs=new Map(), hiddenCalls=new Set();
+    const scan=[file];
+    while (scan.length) {
+        const node=scan.pop();
+        sdk_utils.forEachChild(node,c=>{scan.push(c);});
+        if (["VariableDeclaration","Parameter","ParameterDeclaration"].includes(tag(node)) && node.name)
+            hiddenCalls.add(spell(node.name));
+        if (tag(node)!=="FunctionDeclaration" || !node.body) continue;
+        const name=spell(node.name);
+        defs.set(name,defs.has(name)?null:node);
+    }
+    const visibilityShadow=["DialogSetVisible","DialogControlSetVisible","PlayerGroupAll"]
+        .some(name=>hiddenCalls.has(name));
+    if (!visibilityShadow) {
+        for (const [name,fn] of defs)
+            if (fn && !hiddenCalls.has(name) && borrowedVisibility(fn)) visibilityOnly.add(name);
+    }
+    const borrowedReads=new Set([...umsUIReads].filter(name=>!defs.has(name) && !hiddenCalls.has(name)));
+    function sdkUI(node) {
+        const name=call(node);
+        return !!name && !hiddenCalls.has(name) && !defs.has(name) && umsUIArities.get(name)===node.arguments.length;
+    }
+    const stable=new Map();
+    function preservesLast(name) {
+        if (hiddenCalls.has(name)) return false;
+        if (stable.has(name)) return stable.get(name);
+        if (!defs.has(name)) return /^(PlayerGroup(?:Copy|Add|Remove|All|Single|Empty|HasPlayer)|Dialog(Control)?LastCreated|Color|ColorWithAlpha|StringToText|StringExternal|TextWithColor|IntToText|FixedToText|PlayerName|PlayerGetColorIndex|libNtve_gf_ConvertPlayerColorToColor)$/.test(name);
+        stable.set(name,false);
+        const fn=defs.get(name);
+        if (!fn) return false;
+        const stack=[fn.body];
+        while (stack.length) {
+            const node=stack.pop();
+            if (tag(node)==="CallExpression" && !preservesLast(call(node))) return false;
+            sdk_utils.forEachChild(node,c=>{stack.push(c);});
+        }
+        stable.set(name,true);
+        return true;
+    }
+    // Recognize a private, lazily initialized trigger. No other reader
+    // may replace, destroy, subscribe or dispatch the handle. This proof
+    // applies only to dialog identity, never to replaying the callback.
+    const dispatches=new Map();
+    function privateDispatch(name) {
+        if (dispatches.has(name)) return dispatches.get(name);
+        dispatches.set(name,false);
+        const fn=defs.get(name);
+        if (!fn || hiddenCalls.has(name) || spell(fn.type)!=="void" ||
+            ["TriggerCreate","TriggerExecute"].some(x=>defs.has(x) || hiddenCalls.has(x))) return false;
+        // Recovery already verified the adjacent null guard, literal
+        // TriggerCreate, dispatch flags and exactly four handle uses.
+        const body=fn.body.statements, run=body.at(-1)?.expression;
+        if (call(run)!=="TriggerExecute" || tag(run.arguments[0])!=="Identifier") return false;
+        const callback=defs.get(privateCallbacks.get(spell(run.arguments[0])));
+        if (!callback || spell(callback.type)!=="bool" || callback.parameters.length!==2 ||
+            !callback.parameters.every(p=>spell(p.type)==="bool")) return false;
+        const stack=[...body.slice(0,-2),callback.body];
+        while (stack.length) {
+            const node=stack.pop();
+            if (tag(node)==="CallExpression" && !preservesLast(call(node)) &&
+                !(sdkUI(node) && /^(DialogControlSet|libNtve_gf_SetDialogItem)/.test(call(node)))) return false;
+            sdk_utils.forEachChild(node,c=>{stack.push(c);});
+        }
+        dispatches.set(name,true);
+        return true;
+    }
+    // Prove dominance across a slot-search loop. The entire loop (including
+    // later iterations) must preserve the last dialog, even on untaken paths.
+    function keepsDialog(root) {
+        const stack=[root];
+        while (stack.length) {
+            const a=stack.pop();
+            const name=call(a);
+            const neutral=name && umsDialogNeutral.get(name)===a.arguments.length &&
+                !defs.has(name) && !hiddenCalls.has(name);
+            if (tag(a)==="CallExpression" && !neutral && !preservesLast(name) && !controlParent(a) && !privateDispatch(name) && (!sdkUI(a) ||
+                !/^(?:DialogControlGetOffset[XY]|DialogControlCreate|DialogControlSet[A-Za-z0-9_]+|libNtve_gf_SetDialogItem[A-Za-z0-9_]+|DialogControlFadeTransparency|DialogSetSize|DialogSetVisible|DialogSetImage(?:Visible)?|DialogSetFullscreen|DialogSetTransparency|libNtve_gf_CreateDialogItem(?:Image|Label|Button|CheckBox)|libNtve_gf_SetDialogItem(?:Color|Style))$/.test(call(a)))) return false;
+            sdk_utils.forEachChild(a, child=>{stack.push(child);});
+        }
+        return true;
+    }
+    const preset=umsWindowConstructors(file,spell,tag,call);
+    const controlParent=umsControlConstructors(defs,tag,spell,call,sdkUI,hiddenCalls,placements);
+    function enclosingDialog(n) {
+        let stmt=n.parent;
+        while (tag(stmt?.parent)==="Block") {
+            const list=stmt.parent.statements;
+            for (let j=list.indexOf(stmt)-1;j>=0;j--) {
+                if (call(list[j].expression)==="DialogCreate") return sdkUI(list[j].expression);
+                if (!hiddenCalls.has(call(list[j].expression)) && preset.get(list[j].expression)) return true;
+                if (!keepsDialog(list[j])) return false;
+            }
+            stmt=stmt.parent.parent;
+            if (!["IfStatement","WhileStatement","ForStatement"].includes(tag(stmt)) || !keepsDialog(stmt)) return false;
+        }
+        return false;
+    }
+    // With no default branch the last handle may be stale. Register only
+    // on actual creation, never by dereferencing the ambiguous final read.
+    // A replay recipe may construct UI only. Never copy a callback body,
+    // a computed argument, a variable index permutation or a shared alias.
+    const candidates=[];
+    const shadowedConstants=new Set();
+    function argument(a) {
+        const k=tag(a);
+        if (["StringLiteral","NumericLiteral","TrueKeyword","FalseKeyword"].includes(k)) return spell(a);
+        if (k==="Identifier" && /^c_(?:anchor(?:TopLeft|Top|TopRight|Left|Center|Right|BottomLeft|Bottom|BottomRight)|triggerImageType(?:None|Normal|Border|HorizontalBorder|EndCap|NineSlice|Circular)|triggerBlendMode(?:Normal|Multiply|Lighten|Darken|Add|Subtract|Alpha))$/.test(spell(a))) return spell(a);
+        if (["Color","ColorWithAlpha","StringToText"].includes(call(a)) && !defs.has(call(a))) {
+            const args=a.arguments.map(argument);
+            if (!args.includes(null)) return call(a)+"("+args.join(",")+")";
+        }
+        return null;
+    }
+    function recipe(left,create,child) {
+        const fn=call(create);
+        if (fn!==(child?"libNtve_gf_CreateDialogItemImage":"DialogCreate") || defs.has(fn)) return;
+        if (tag(left)!=="ElementAccessExpression" || tag(left.argumentExpression)!=="Identifier"
+            || path(left.expression).includes("[")) return;
+        const parent=child ? create.arguments[0] : null;
+        if (child && (tag(parent)!=="ElementAccessExpression" ||
+            spell(parent.argumentExpression)!==spell(left.argumentExpression))) return;
+        const args=create.arguments.slice(child?1:0).map(argument);
+        if (args.length!==(child?11:6) || args.includes(null)) return;
+        candidates.push([path(left),child?path(parent):"",args,spell(left.argumentExpression),left.parent.parent.end]);
+    }
+    const factorySites=[];
+    function conditionalControls(stmt,id) {
+        const sites=[];
+        while (tag(stmt)==="IfStatement") {
+            const body=stmt.thenStatement?.statements;
+            if (body?.length!==1 || !sdkUI(body[0].expression) || !/^libNtve_gf_CreateDialogItem(?:Image|Label|Button|CheckBox)$/.test(call(body[0].expression))) return false;
+            sites.push(body[0].end);
+            stmt=stmt.elseStatement;
+            if (tag(stmt)==="Block" && stmt.statements.length===1) stmt=stmt.statements[0];
+        }
+        if (stmt || !sites.length) return false;
+        factorySites.push(...sites.map(end=>[id,end]));
+        return true;
+    }
+    // Tie a control to its actual dialog constructor. A LastCreated result
+    // must not cross a branch, a yield or another unproven call.
+    function ownerOf(list,at) {
+        // A loop may create many controls under a single outer dialog.
+        // Check the whole loop before ascending, including its back edge.
+        while (at>=0) {
+            for (let i=at-1;i>=0;i--) {
+                const stmt=list[i], expr=stmt.expression;
+                if ((call(expr)==="DialogCreate" && sdkUI(expr)) ||
+                    (expr && !hiddenCalls.has(call(expr)) && preset.get(expr))) return "#"+expr.pos;
+                if (!keepsDialog(stmt)) return "?";
+            }
+            const outer=list[at]?.parent?.parent;
+            if (!["IfStatement","WhileStatement","ForStatement"].includes(tag(outer)) ||
+                tag(outer.parent)!=="Block" || !keepsDialog(outer)) return "?";
+            list=outer.parent.statements;
+            at=list.indexOf(outer);
+        }
+        return "?";
+    }
+    const unsafeScalar=new Set();
+    function observe(n,id,c) {
+        const block=n.parent?.parent, list=block?.statements;
+        if (tag(block)!=="Block" || !list) return false;
+        function literalSlot() {
+            if (tag(n.left)==="ElementAccessExpression" && tag(n.left.argumentExpression)==="NumericLiteral" &&
+                /^(0|[1-9][0-9]*)$/.test(spell(n.left.argumentExpression)))
+                literalSlots.push([id,spell(n.left.argumentExpression),n.right.expression.pos]);
+        }
+        if (!c && enclosingDialog(n)) {
+            literalSlot();
+            widgetOwners.push([id,"Dialog",ownerOf(list,list.indexOf(n.parent))]);
+            registrations.push([id,"Dialog",n.right.expression.pos]);
+            return true;
+        }
+        if (c && conditionalControls(list[list.indexOf(n.parent)-1],id)) return true;
+        // LastCreated remains valid across setters with pure literal/field
+        // arguments. Stop at calls that might have created a different widget.
+        for (let i=list.indexOf(n.parent)-1;i>=0;i--) {
+            const expr=list[i].expression, factory=call(expr);
+            // Reading LastCreated into a second variable does not invalidate
+            // the first. A computed destination could itself create UI.
+            if (tag(expr)==="BinaryExpression" && tag(expr.operatorToken)==="EqualsToken" &&
+                tag(expr.left)==="Identifier" && call(expr.right)===(c?"DialogControlLastCreated":"DialogLastCreated") &&
+                expr.right.arguments.length===0) continue;
+            const origin=c && factory ? controlParent(expr) : null;
+            const parentArg=origin?.arg;
+            if (!factory || (!parentArg && !sdkUI(expr))) break;
+            if (c ? parentArg || /^(DialogControlCreate(?:InPanel)?(?:FromTemplate)?|libNtve_gf_CreateDialogItem(Image|Button|Label|CheckBox))$/.test(factory)
+                  : factory==="DialogCreate") {
+                const arg=parentArg || expr.arguments[0];
+                const parent=!c ? "#"+expr.pos : call(arg)==="DialogLastCreated" ? ownerOf(list,i)
+                    : arg ? path(arg) : "?";
+                // A literal runtime ID or opaque computation is not a traceable owner.
+                if (parentArg) {
+                    const inherited=call(parentArg)==="DialogLastCreated" && sdkUI(parentArg);
+                    if (!inherited && (!parent || parent.includes("?"))) return false;
+                    helperControls.push([id,factory,origin.slot,parent,
+                        expr.expression.pos,n.right.expression.pos,containingFunction(n)]);
+                    if (!parent || parent.includes("?")) return false;
+                }
+                widgetOwners.push([id,c?"Control":"Dialog",parent]);
+                literalSlot();
+                registrations.push([id,c?"Control":"Dialog",n.right.expression.pos]);
+                return true;
+            }
+            if (!/^(Dialog(Control)?(Set|Fade)|libNtve_gf_SetDialogItem)/.test(factory)) break;
+            const stack=[...expr.arguments];
+            while (stack.length) {
+                const a=stack.pop();
+                if (tag(a)==="CallExpression" && !preservesLast(call(a))) return false;
+                sdk_utils.forEachChild(a, child=>{stack.push(child);});
+            }
+        }
+        return false;
+    }
+    let all=false;
+    const pending=[file];
+    while (pending.length) {
+        const node=pending.pop();
+        sdk_utils.forEachChild(node, c=>{pending.push(c);});
+        if (["VariableDeclaration","ParameterDeclaration"].includes(tag(node)) && spell(node.name).startsWith("c_"))
+            shadowedConstants.add(spell(node.name));
+        if (tag(node)==="Identifier" && !(tag(node.parent)==="FunctionDeclaration" && node.parent.name===node))
+            referenced.add(spell(node));
+        if (tag(node)==="StringLiteral") {
+            const id=spell(node).slice(1,-1);
+            if (/^\w+$/.test(id)) strings.set(id,strings.has(id) ? null : node);
+        }
+        if (tag(node)==="CallExpression" && call(node)==="TriggerCreate" &&
+                tag(node.arguments[0])!=="StringLiteral") dynamicCallback=true;
+        if (tag(node)==="CallExpression" && uiCreators.has(call(node)) && sdkUI(node)) {
+            // Standalone factories already have a LastCreated handoff. Keep
+            // their native spelling for the continuation builder. Nested
+            // panels still need their ancestor stamp at construction time.
+            if (tag(node.parent)!=="ExpressionStatement" || call(node).startsWith("DialogControlCreateInPanel"))
+                constructors.push([node.expression.pos,call(node)]);
+        }
+        if (tag(node)==="CallExpression" && /^Dialog(?:Control)?Destroy(?:All)?$/.test(call(node))) {
+            const arg=node.arguments[0];
+            widgetRetirements.push([arg ? path(arg) : "*",call(node),node.expression.pos,containingFunction(node)]);
+            if (call(node)==="DialogDestroy" && call(arg)==="DialogLastCreated"
+                    && node.arguments.length===1 && !arg.arguments.length
+                    && tag(node.parent)==="ExpressionStatement" && tag(node.parent.parent)==="Block") {
+                late.push(node.expression.pos);
+            } else if (call(node).endsWith("All") || !arg || path(arg).includes("?")) all=true;
+            else destroyed.add(path(arg));
+        }
+        if (tag(node)!=="Identifier" || !/^(?:lib\w+_)?gv_/.test(spell(node))) continue;
+        let n=node, p=n.parent;
+        if (tag(p)==="PropertyAccessExpression" && p.name===n) continue;
+        if ((tag(p)==="VariableDeclaration" || tag(p)==="ParameterDeclaration") && p.name===n) {
+            if (p.parent!==file) shadows.add(spell(n));
+            if (p.initializer && !/^(?:0|c_invalidDialog(?:Control)?Id)$/.test(spell(p.initializer))) {
+                unsafeScalar.add(spell(n));
+                escaped.add(spell(n));
+                otherEscapes.add(spell(n));
+            }
+            continue;
+        }
+        while (["ElementAccessExpression","PropertyAccessExpression"].includes(tag(p)) && p.expression===n) {
+            n=p;
+            p=p.parent;
+        }
+        const id=path(n);
+        if (tag(p)==="BinaryExpression") {
+            const op=tag(p.operatorToken);
+            if (["EqualsEqualsToken","ExclamationEqualsToken","GreaterThanToken","LessThanToken"].includes(op)) continue;
+            if (p.left===n && op==="EqualsToken") {
+                if (/^c_invalidDialog(?:Control)?Id$/.test(spell(p.right))) {
+                    sentinels.push([id,spell(p.right)==="c_invalidDialogId"?"Dialog":"Control"]);
+                    continue;
+                }
+                written.add(id);
+                writers.set(id,writers.has(id) ? null : containingFunction(node));
+                if (spell(p.right)==="0") continue;
+                const origin=sdkUI(p.right) ? call(p.right) : "";
+                const getter=origin==="DialogLastCreated" || origin==="DialogControlLastCreated";
+                const registered=getter && observe(p,id,origin==="DialogControlLastCreated");
+                // Direct results are already unique. Never consult LastCreated again
+                // or evaluate a dynamic parent expression twice.
+                if (uiCreators.has(origin)) {
+                    const dialog=origin==="DialogCreate";
+                    const kind=dialog?"Dialog":"Control";
+                    directWidgets.push([id,kind,p.right.expression.pos]);
+                    widgetOwners.push([id,kind,dialog?"#"+p.right.pos:path(p.right.arguments[0])]);
+                    unsafeScalar.add(id);
+                    continue;
+                }
+                if (!registered) invalidWrites.add(id);
+                const stmt=p.parent, seq=stmt.parent?.statements;
+                const at=seq?.indexOf(stmt) ?? -1;
+                const prev=at>0 ? seq[at-1].expression : null;
+                // Keep unproven handoffs separate. A getter after a yield is
+                // useful diagnostic evidence but is not a constructor proof.
+                if (getter && !registered) {
+                    const direct=tag(stmt)==="ExpressionStatement" && stmt.expression===p;
+                    const preceding=direct && tag(seq?.[at-1])==="ExpressionStatement" ? call(prev) : "";
+                    const before=preceding==="Wait" && at>1 && tag(seq[at-2])==="ExpressionStatement"
+                        ? call(seq[at-2].expression) : "";
+                    unprovenGetters.push([id,origin==="DialogLastCreated"?"Dialog":"Control",
+                        p.right.expression.pos,preceding,before]);
+                }
+                if (origin==="DialogLastCreated" && call(prev)==="DialogCreate" && sdkUI(prev)) {
+                    recipe(p.left,prev,false);
+                    made.push([id,"Dialog",""]);continue;
+                }
+                if (origin==="DialogControlLastCreated" && sdkUI(prev) && prev.arguments.length &&
+                        /^(?:DialogControlCreate|libNtve_gf_CreateDialogItem(?:Image|Label|Button|CheckBox))$/.test(call(prev))) {
+                    recipe(p.left,prev,true);
+                    made.push([id,"Control",path(prev.arguments[0])]);continue;
+                }
+            }
+        }
+        if (tag(p)==="CallExpression" && p.arguments[0]===n && call(p)==="PortraitGetTriggerControl") continue;
+        if (borrowedReads.has(call(p)) && p.arguments.length===2 && p.arguments[0]===n) continue;
+        if (visibilityOnly.has(call(p)) && p.arguments.length===1 && p.arguments[0]===n) continue;
+        if (sdkUI(p) && p.arguments[0]===n &&
+            /^(?:Dialog(?:Control)?(?:Is|Set|Get|Fade|Show|Hide|ControlCreate|Destroy$)|libNtve_gf_(?:SetDialogItem|GetDialogItem|CreateDialogItem))/.test(call(p))) continue;
+        // Non-adjacent LastCreated writes can be valid registrations even
+        // though they are not array recipes. Track true aliases separately.
+        if (!(tag(p)==="BinaryExpression" && p.left===n &&
+                tag(p.operatorToken)==="EqualsToken" &&
+                ["DialogLastCreated","DialogControlLastCreated"].includes(call(p.right))))
+            unsafeScalar.add(id);
+        if (!(tag(p)==="BinaryExpression" && p.left===n &&
+                tag(p.operatorToken)==="EqualsToken" && call(p.right)==="DialogLastCreated"))
+            otherEscapes.add(id);
+        escaped.add(id);
+    }
+    const vacant=sentinels.filter(([key])=>!written.has(key) && !escaped.has(key) &&
+        !shadows.has(key.split(/[.\[]/)[0]) &&
+        ![...written,...escaped].some(parent=>key.startsWith(parent+".") || key.startsWith(parent+"[")));
+    // A generated asynchronous action can exist in an embedded library
+    // without any caller. Only a sole, literal registration inside a private
+    // unused wrapper qualifies. Any function value or opaque dispatch defeats it.
+    const dormant=[];
+    if (!dynamicCallback) for (const [id,type] of sentinels) {
+        const cb=writers.get(id), literal=strings.get(cb);
+        if (!literal || !/^auto_lib\w+_gf_\w+_TriggerFunc$/.test(cb)
+                || referenced.has(cb) || call(literal.parent)!=="TriggerCreate"
+                || type!=="Dialog" || !/^lib\w+_gv_\w+$/.test(id) || otherEscapes.has(id) || shadows.has(id)) continue;
+        const wrapper=containingFunction(literal);
+        if (cb==="auto_"+wrapper+"_TriggerFunc" && !referenced.has(wrapper) && !strings.has(wrapper))
+            dormant.push([id,type,wrapper,cb]);
+    }
+    const recipes=candidates.filter(([key,owner,args])=>!args.some(arg=>shadowedConstants.has(arg)) && writers.get(key) && !escaped.has(key)
+        && !shadows.has(key.split(/[.\[]/)[0])
+        && ![...written,...escaped].some(parent=>key.startsWith(parent+".") || key.startsWith(parent+"[")));
+    return {constructors,directWidgets,placements,helperControls,unprovenGetters,unsafeScalar:[...unsafeScalar,...shadows],recipes,dormant,vacant,literalSlots,widgetRetirements,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all};
+}

@@ -1,0 +1,172 @@
+// Instrumentation of generated workers needs syntax positions only. Do not
+// recompute dispatch targets, liveness and state inventories for this pass.
+function umsCallSites(text, names, excludeLocal=false) {
+    const file = umsAnalysisFile("calls.galaxy", text);
+    if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return "null";
+    const wanted = new Set(JSON.parse(names)), sites = [], stack = [file];
+    if (excludeLocal) {
+        for (const n of file.statements) {
+            if (n.name && sdk_utils.getKindName(n.kind)==="FunctionDeclaration" && n.body)
+                wanted.delete(text.slice(n.name.pos,n.name.end).trim());
+        }
+    }
+    while (stack.length) {
+        const node = stack.pop();
+        if (sdk_utils.getKindName(node.kind) === "CallExpression" &&
+            sdk_utils.getKindName(node.expression.kind) === "Identifier") {
+            const id = node.expression, name = text.slice(id.pos,id.end).trim();
+            if (wanted.has(name)) sites.push([id.pos,id.end,name]);
+        }
+        sdk_utils.forEachChild(node, child => {stack.push(child);});
+    }
+    return JSON.stringify(sites);
+}
+
+
+// Directly moved editor regions have no field to discover via declarations.
+// One dynamic target widens the snapshot to every valid ID in this map.
+function umsMovedRegions(text) {
+    const file=umsAnalysisFile("regions.galaxy",text);
+    if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return "null";
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const spell=n=>text.slice(n.pos,n.end).trim();
+    const local=new Set(file.statements.filter(n=>tag(n)==="FunctionDeclaration" && n.body)
+        .map(n=>spell(n.name)));
+    const moved=new Set(), stack=[file];
+    while (stack.length) {
+        const node=stack.pop();
+        sdk_utils.forEachChild(node,c=>{stack.push(c);});
+        if (tag(node)!=="CallExpression") continue;
+        const name=spell(node.expression);
+        if (!["RegionSetCenter","RegionSetOffset","RegionAttachToUnit"].includes(name) || local.has(name)) continue;
+        const target=node.arguments[0];
+        if (tag(target)!=="CallExpression" || spell(target.expression)!=="RegionFromId" ||
+            local.has("RegionFromId") || target.arguments.length!==1 ||
+            tag(target.arguments[0])!=="NumericLiteral") return "null";
+        const id=spell(target.arguments[0]);
+        if (!/^(0|[1-9][0-9]*)$/.test(id)) return "null";
+        moved.add(Number(id));
+    }
+    return JSON.stringify([...moved]);
+}
+
+// Give fixed local array cells separate names in a private liveness copy.
+// A dynamic subscript or array escape disables splitting for the whole root.
+function umsUnitCells(actions, fields) {
+    const prefix="bool UMSCellProbe(){", text=prefix+actions+"\n}";
+    const file=umsAnalysisFile("cells.galaxy",text);
+    if(file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length ||
+       file.statements.length!==1 || !file.statements[0].body) return "null";
+    const tag=x=>x && sdk_utils.getKindName(x.kind);
+    const spell=x=>text.slice(x.pos,x.end).trim();
+    const cells=new Map(JSON.parse(fields)), roots=new Set(), unsafe=new Set(), edits=[];
+    for(const key of cells.keys()) roots.add(key.split("[")[0]);
+    const stack=[file.statements[0].body];
+    while(stack.length) {
+        const node=stack.pop();
+        sdk_utils.forEachChild(node,x=>{ stack.push(x); });
+        if(tag(node)!=="Identifier") continue;
+        const root=spell(node);
+        if(!roots.has(root)) continue;
+        let ref=node, key=root;
+        while(tag(ref.parent)==="ElementAccessExpression" && ref.parent.expression===ref) {
+            ref=ref.parent;
+            let index=ref.argumentExpression;
+            while(tag(index)==="ParenthesizedExpression") index=index.expression;
+            if(tag(index)!=="NumericLiteral" || !/^(0|[1-9][0-9]*)$/.test(spell(index))) {
+                unsafe.add(root); break;
+            }
+            key+="["+spell(index)+"]";
+        }
+        if(!cells.has(key) || /[\r\n]/.test(text.slice(node.pos,ref.end))) unsafe.add(root);
+        else edits.push([node.pos,ref.end,root,cells.get(key)]);
+    }
+    const parts=[], used=new Set();
+    let offset=prefix.length;
+    for(const [start,end,root,name] of edits.sort((a,b)=>a[0]-b[0])) {
+        if(unsafe.has(root)) continue;
+        if(start<offset) return "null";
+        parts.push(text.slice(offset,start),name);
+        used.add(root);
+        offset=end;
+    }
+    if(!used.size) return "null";
+    parts.push(text.slice(offset,prefix.length+actions.length));
+    return JSON.stringify([parts.join(""),[...used]]);
+}
+
+// Worker images must bind the immediately preceding creation in the same
+// statement list. Never insert an ownership stamp across a conditional arm.
+function umsWorkerImages(text) {
+    const file=umsAnalysisFile("worker-images.galaxy",text);
+    if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return "null";
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const spell=n=>text.slice(n.pos,n.end).trim();
+    const call=n=>tag(n)==="CallExpression" && tag(n.expression)==="Identifier" ? spell(n.expression) : "";
+    const sites=[], writes=[], drops=[], hidden=[], stack=[file];
+    const unwrap=n=>{
+        while (tag(n)==="ParenthesizedExpression") n=n.expression;
+        return n;
+    };
+    const number=n=>tag(n)==="NumericLiteral" ||
+        (tag(n)==="PrefixUnaryExpression" && spell(n.operator)==="-" && tag(n.operand)==="NumericLiteral");
+    function literal(n) {
+        if (number(n) || ["TrueKeyword","FalseKeyword","StringLiteral"].includes(tag(n))) return true;
+        if (tag(n)==="Identifier") return spell(n).startsWith("c_");
+        if (call(n)==="Color") return n.arguments.length===3 && n.arguments.every(number);
+        return call(n)==="StringToText" && n.arguments.length===1 && spell(n.arguments[0])==='""';
+    }
+    function write(lhs,value) {
+        lhs=unwrap(lhs);
+        if (tag(lhs)!=="Identifier" || !spell(lhs).startsWith("gv_")) return;
+        value=unwrap(value);
+        let source="?";
+        if (tag(value)==="Identifier") source=spell(value);
+        if (call(value) && !value.arguments.length) source=call(value)+"()";
+        writes.push([spell(lhs),source]);
+    }
+    while (stack.length) {
+        const node=stack.pop();
+        sdk_utils.forEachChild(node,c=>{stack.push(c);});
+        const kind=tag(node);
+        if (kind==="BinaryExpression" && node.operatorToken.kind>=sdk_types.SyntaxKind.EqualsToken &&
+                node.operatorToken.kind<=sdk_types.SyntaxKind.CaretEqualsToken)
+            write(node.left,tag(node.operatorToken)==="EqualsToken" ? node.right : null);
+        if ((kind==="PrefixUnaryExpression" || kind==="PostfixUnaryExpression") &&
+                ["++","--"].includes(spell(node.operator))) write(node.operand,null);
+        if (kind==="VariableDeclaration" || kind==="ParameterDeclaration") {
+            if (node.parent!==file || !spell(node.name).startsWith("gv_")) hidden.push(spell(node.name));
+            if (node.initializer) write(node.name,node.initializer);
+        }
+        if (kind==="FunctionDeclaration" && node.body) hidden.push(spell(node.name));
+        const fn=call(node);
+        if (["DialogDestroyAll","DialogControlDestroyAll","UMSX_DialogDestroyAll",
+             "UMSL47_DialogDestroyAll","UMSL47_DialogControlDestroyAll"].includes(fn)) return "null";
+        if (["DialogDestroy","DialogControlDestroy","UMSL47_DialogDestroy",
+             "UMSL47_DialogControlDestroy","UMSX_DialogDestroy","UMSX_DialogControlDestroy"].includes(fn)) {
+            const arg=unwrap(node.arguments[0]), stmt=node.parent;
+            if (tag(arg)==="Identifier") {
+                const direct=node.arguments.length===1 && tag(stmt)==="ExpressionStatement" &&
+                    stmt.expression===node && fn.endsWith("ControlDestroy");
+                drops.push([spell(arg),direct ? node.expression.pos : -1,stmt.end]);
+            }
+        }
+        if (tag(node)!=="Block") continue;
+        const list=node.statements;
+        for (let i=1;i<list.length;i++) {
+            const prev=list[i-1], stmt=list[i];
+            if (tag(prev)!=="ExpressionStatement" || tag(stmt)!=="ExpressionStatement") continue;
+            const ctor=prev.expression, assign=stmt.expression;
+            if (!["UMSX_libNtve_gf_CreateDialogItemImage","libNtve_gf_CreateDialogItemImage"].includes(call(ctor))
+                || ctor.arguments.length!==12 || tag(assign)!=="BinaryExpression"
+                || tag(assign.operatorToken)!=="EqualsToken" || tag(assign.left)!=="Identifier"
+                || !["DialogControlLastCreated","UMSL47_DialogControlLastCreated"].includes(call(assign.right))
+                || assign.right.arguments.length!==0) continue;
+            const [parent,...args]=ctor.arguments;
+            if (tag(parent)!=="Identifier" || !args.every(literal) ||
+                    tag(args[6])!=="StringLiteral" || spell(args[6]).length<=2) continue;
+            sites.push([ctor.expression.pos,ctor.end,stmt.end,spell(assign.left),spell(parent)]);
+        }
+    }
+    return JSON.stringify({sites,writes,drops,hidden});
+}

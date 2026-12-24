@@ -1,0 +1,490 @@
+function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=false,placedJSON="[]",includeTimers=false) {
+    // A reference is permanent only if every use preserves its lifetime.
+    // Unknown consumers, aliases and writes through shadowed locals fail closed.
+    const stable=typeof fixedEvents==="string";
+    const catalog=stable?JSON.parse(fixedEvents):{events:{},constants:{}};
+    const events=new Map(Object.entries(catalog.events));
+    const borrowedSlots=new Map(Object.entries(catalog.borrowed||{}));
+    const immutable=new Map(Object.entries(catalog.constants));
+    const constructors=new Map(Object.entries(catalog.constructors||{}));
+    const ids=new Map(Object.entries(JSON.parse(manifest||"{}")).map(([k,v])=>[k,new Set(v)]));
+    const creators=new Map(), listeners=new Map();
+    const managed=new Set(JSON.parse(clocks)), bound=new Set();
+    const file=umsAnalysisFile("source.galaxy",source);
+    const placed = new Map(), subscriptions = new Map();
+    if (stable && placedJSON!=="[]") {
+        const planned = new Set(JSON.parse(placedJSON).map(row=>JSON.stringify(row)));
+        const sites = new Map();
+        umsRewindFacts(source,fixedEvents,file,sites,JSON.stringify([...(ids.get("PointFromId") || [])]));
+        for (const [node,row] of sites) {
+            if (planned.has(JSON.stringify(row))) placed.set(node,row);
+        }
+    }
+    const timerFields=ids.get("timerFields");
+    const order=timerFields?.size && events.has("TriggerAddEventTimer") ? new Map() : null;
+    const startup=new Set(JSON.parse(umsStartupChain(source,"InitMap",file,order,stable && ids.has("libraryStartup"))));
+    if (!startup.size) return "{}";
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const spell=n=>source.slice(n.pos,n.end).trim();
+    const names=new Set(), functions=new Set(), destroyed=new Set(), unsafe=new Set(), writes=new Map();
+    for (const n of file.statements) {
+        if (tag(n)==="FunctionDeclaration" && n.body) functions.add(spell(n.name));
+        if (tag(n)==="VariableDeclaration" && !n.initializer && spell(n.type)==="trigger") names.add(spell(n.name));
+    }
+    const allowed=new Set(["TriggerDestroy","TriggerEnable","TriggerExecute","TriggerGetExecCount",
+        "TriggerGetEvalCount","TriggerIsEnabled","TriggerActiveCount","TriggerStop","TriggerGetFunction"]);
+    if (functions.has("TriggerCreate")) return "{}";
+    const modes=stable && ids.has("modeGates") ? umsStartupModes(file,tag,spell,functions,constructors,events) : new Map();
+    const borrowed=new Set();
+    let borrows=null;
+    if (stable) {
+        const declarations=[];
+        for (const v of file.statements) {
+            if (tag(v)!=="VariableDeclaration" || v.modifiers?.some(m=>tag(m)==="ConstKeyword")) continue;
+            let t=v.type;
+            const dims=[];
+            while (tag(t)==="ArrayType") { dims.push(spell(t.size)); t=t.elementType; }
+            declarations.push([spell(v.name),spell(t),dims]);
+        }
+        const safe=new Set(allowed);
+        safe.delete("TriggerDestroy");
+        umsDispatch(file,source,declarations,{safe,local:functions,borrowed});
+        borrows=umsBorrowedArguments(file,tag,spell,safe,functions);
+    }
+    // A native wildcard never identifies an object created in a later session.
+    // Reject look-alike constants declared inside the map, including parameters.
+    const playerSelectors=new Map(), playerGroups=new Set(), shadowedSelectors=new Set();
+    if(ids.get("observePlayers")?.size) {
+        for(const n of file.statements) {
+            if(tag(n)==="VariableDeclaration" && spell(n.type)==="playergroup") playerGroups.add(spell(n.name));
+        }
+    }
+    const exposed=stable?umsEscapingCallbacks(file,tag,spell,functions,true):new Set();
+    if (stable) {
+        const declared=new Set(), ambiguous=new Set();
+        const scan=[file];
+        while (scan.length) {
+            const n=scan.pop();
+            sdk_utils.forEachChild(n,c=>{scan.push(c);});
+            if (n.name && ["VariableDeclaration","Parameter","ParameterDeclaration"].includes(tag(n))) {
+                const name=spell(n.name);
+                if (declared.has(name) || immutable.has(name)) ambiguous.add(name);
+                declared.add(name);
+                borrowedSlots.delete(name);
+                shadowedSelectors.add(name);
+                immutable.delete(name);
+            }
+            if (tag(n)==="FunctionDeclaration" && n.name) borrowedSlots.delete(spell(n.name));
+            if (tag(n)==="CallExpression" && spell(n.expression)==="TriggerFind") {
+                if (tag(n.arguments[0])!=="StringLiteral") return "{}";
+                exposed.add(spell(n.arguments[0]).slice(1,-1));
+            }
+        }
+        for(const name of ambiguous) playerGroups.delete(name);
+        // Follow immutable aliases in declaration order. Never evaluate map
+        // code, infer a type from a name, or accept a shadowed SDK constant.
+        for (const n of file.statements) {
+            if (tag(n)!=="VariableDeclaration" || !n.initializer ||
+                !n.modifiers?.some(t=>tag(t)==="ConstKeyword")) continue;
+            const name=spell(n.name), type=spell(n.type);
+            if (ambiguous.has(name) || functions.has(name)) continue;
+            let value=n.initializer;
+            while (tag(value)==="ParenthesizedExpression") value=value.expression;
+            if (!value) continue;
+            const kind=tag(value), raw=spell(value);
+            if ((kind==="Identifier" && immutable.get(raw)===type) ||
+                (kind==="NumericLiteral" && (type==="fixed" ||
+                    (type==="int" && /^(?:0|[1-9][0-9]*)$/.test(raw) && Number(raw)<=2147483647))) ||
+                (kind==="StringLiteral" && type==="string") ||
+                (type==="bool" && (raw==="true" || raw==="false"))) immutable.set(name,type);
+        }
+    }
+    const timerOrigins=new Map(), recordSlots=new Map();
+    let timerArrays=new Map();
+    if (order && !functions.has("TimerCreate") && !functions.has("TriggerAddEventTimer")) {
+        const candidates=new Set(), rejected=new Set();
+        for (const n of file.statements) {
+            if (tag(n)!=="VariableDeclaration" || spell(n.type)!=="timer" || n.initializer) continue;
+            const key=spell(n.name);
+            if (candidates.has(key)) rejected.add(key);
+            if (timerFields.has(key)) candidates.add(key);
+        }
+        const scan=[file];
+        const safeTimer=new Set(["TimerStart","TimerRestart","TimerPause","TimerGetRemaining",
+            "TimerGetDuration","TimerGetElapsed","TimerIsPaused","TimerWindowCreate","libNtve_gf_StopTimer"]);
+        timerArrays=umsStartupTimerArrays(file,tag,spell,timerFields,order,functions,safeTimer);
+        for (const [key,item] of timerArrays) timerOrigins.set(key+"[i0]",item.created);
+        const borrowsTimer=umsBorrowedArguments(file,tag,spell,safeTimer,functions,"timer");
+        umsRecordTimers(file,tag,spell,timerFields,order,functions,safeTimer,borrowsTimer,timerOrigins,recordSlots);
+        while (scan.length && candidates.size) {
+            const n=scan.pop();
+            sdk_utils.forEachChild(n,c=>{scan.push(c);});
+            if (tag(n)!=="Identifier" || !candidates.has(spell(n))) continue;
+            const key=spell(n), p=n.parent;
+            if (tag(p)==="VariableDeclaration" && p.name===n && p.parent===file &&
+                spell(p.type)==="timer" && !p.initializer) continue;
+            if (tag(p)==="CallExpression") {
+                const f=spell(p.expression);
+                if (f==="TriggerAddEventTimer" && p.arguments[1]===n) continue;
+                if (p.arguments[0]===n && safeTimer.has(f) && !functions.has(f)) continue;
+                if (borrowsTimer(p,n)) continue;
+            }
+            if (tag(p)==="BinaryExpression" && p.left===n && spell(p.operatorToken)==="=" &&
+                tag(p.right)==="CallExpression" && spell(p.right.expression)==="TimerCreate" &&
+                !p.right.arguments.length && tag(p.parent)==="ExpressionStatement" &&
+                order.has(p.parent) && !timerOrigins.has(key)) {
+                timerOrigins.set(key,order.get(p.parent));
+                continue;
+            }
+            rejected.add(key);
+        }
+        for (const key of rejected) timerOrigins.delete(key);
+    }
+    const unitPaths=new Map(), rangePoints=new Map();
+    function placedCenter(arg,trigger) {
+        const name=spell(arg.expression), args=arg.arguments;
+        if (name==="PointWithOffset") {
+            if (constructors.get(name)?.join(",")!=="point,point,fixed,fixed" || args.length!==3 ||
+                !fixedArgument(args[1],"fixed",trigger) || !fixedArgument(args[2],"fixed",trigger)) return false;
+            arg=args[0];
+        }
+        if (tag(arg)==="CallExpression" && spell(arg.expression)==="PointFromId")
+            return fixedArgument(arg,"point",trigger);
+        if (!ids.get("rangeUnits")?.size || tag(arg)!=="CallExpression" ||
+            spell(arg.expression)!=="UnitGetPosition" || functions.has("UnitGetPosition") ||
+            constructors.get("UnitGetPosition")?.join(",")!=="point,unit" || arg.arguments.length!==1) return false;
+        const unit=arg.arguments[0];
+        if (tag(unit)!=="CallExpression" || spell(unit.expression)!=="UnitFromId" || functions.has("UnitFromId") ||
+            constructors.get("UnitFromId")?.join(",")!=="unit,int" || unit.arguments.length!==1 ||
+            tag(unit.arguments[0])!=="NumericLiteral") return false;
+        const id=spell(unit.arguments[0]);
+        if (!/^[1-9][0-9]*$/.test(id) || !ids.get("rangeUnits").has(Number(id))) return false;
+        if (!rangePoints.has(trigger)) rangePoints.set(trigger,[]);
+        rangePoints.get(trigger).push([arg.pos,id]);
+        return true;
+    }
+    // Anonymous regions are owned by the subscription. Reject even an indirect
+    // escape through the event context before proving a persistent listener.
+    let isolatedRegions;
+    function regionsStayPrivate() {
+        if (isolatedRegions!==undefined) return isolatedRegions;
+        isolatedRegions=false;
+        if (constructors.get("EventUnitRegion")?.join()!=="region" ||
+            constructors.get("RegionGetCenter")?.join()!=="point,region" ||
+            functions.has("RegionGetCenter") || functions.has("EventUnitRegion")) return false;
+        const pending=[file];
+        while (pending.length) {
+            const n=pending.pop();
+            sdk_utils.forEachChild(n,c=>{pending.push(c);});
+            if (tag(n)!=="Identifier") continue;
+            const key=spell(n);
+            if (key==="RegionLastCreated") return false;
+            if (key!=="EventUnitRegion") continue;
+            const call=n.parent, use=call.parent;
+            if (tag(call)!=="CallExpression" || call.expression!==n || call.arguments.length) return false;
+            if (tag(use)==="CallExpression" && spell(use.expression)==="RegionGetCenter" &&
+                use.arguments.length===1 && use.arguments[0]===call) continue;
+            if (tag(use)==="BinaryExpression" && ["==","!="].includes(spell(use.operatorToken))) continue;
+            return false;
+        }
+        return isolatedRegions=true;
+    }
+    // Only the registration owns this new shape. A bound can move later.
+    // Compare the actual registered geometry, never rerun the source getter.
+    const sampledAreas=new Map();
+    function boundsSite(node,name,args,trigger) {
+        if(!ids.get("observeBounds")?.size || sampledAreas.has(trigger) ||
+            !ids.get("RegionFromId")?.size || !regionsStayPrivate()) return false;
+        const event=node.parent, native="TriggerAddEventUnitRegion";
+        if(tag(event)!=="CallExpression" || spell(event.expression)!==native ||
+            shadowedSelectors.has(native) || events.get(native)?.join()!=="unitref,region,bool" ||
+            event.arguments[2]!==node || tag(event.arguments[1])!=="NullKeyword" ||
+            !["TrueKeyword","FalseKeyword"].includes(tag(event.arguments[3]))) return false;
+        const matches=(a,names,signature)=>tag(a)==="CallExpression" &&
+            names.includes(spell(a.expression)) && a.arguments.length===signature.length-1 &&
+            constructors.get(spell(a.expression))?.join()===signature.join() &&
+            !functions.has(spell(a.expression)) && !shadowedSelectors.has(spell(a.expression));
+        function anchor(a) {
+            if(!matches(a,["RegionGetBoundsMin","RegionGetBoundsMax"],["point","region"])) return null;
+            const r=a.arguments[0];
+            if(!matches(r,["RegionFromId"],["region","int"]) ||
+                !fixedArgument(r,"region",trigger)) return null;
+            return spell(a.expression)+"(RegionFromId("+spell(r.arguments[0])+"))";
+        }
+        let shape;
+        if(name==="RegionCircle" && matches(node,[name],["region","point","fixed"])) {
+            const center=anchor(args[0]);
+            if(!center || tag(args[1])!=="NumericLiteral" || !/^[0-9]+(?:\.[0-9]+)?$/.test(spell(args[1])) ||
+                !(Number(spell(args[1]))>0 && Number(spell(args[1]))<524288)) return false;
+            shape=name+"("+center+","+spell(args[1])+")";
+        } else if(name==="RegionRect" && matches(node,[name],["region","fixed","fixed","fixed","fixed"])) {
+            const coords=[];
+            for(const a of args) {
+                if(!matches(a,["PointGetX","PointGetY"],["fixed","point"])) return false;
+                const point=anchor(a.arguments[0]);
+                if(!point) return false;
+                coords.push(spell(a.expression)+"("+point+")");
+            }
+            shape=name+"("+coords.join(",")+")";
+        } else return false;
+        sampledAreas.set(trigger,[shape,spell(event.arguments[3])]);
+        return true;
+    }
+    function literalRegion(node,name,args) {
+        const owner=node.parent;
+        if (tag(owner)!=="CallExpression" || spell(owner.expression)!=="TriggerAddEventUnitRegion" ||
+            owner.arguments[2]!==node || !regionsStayPrivate()) return false;
+        const fixed=n=>tag(n)==="NumericLiteral" && /^(0|[1-9][0-9]*)(\.[0-9]+)?$/.test(spell(n)) &&
+            Number(spell(n))<524288;
+        if (name==="RegionRect") return args.length===4 && args.every(fixed);
+        const [center,radius]=args;
+        return args.length===2 && fixed(radius) && Number(spell(radius))>0 &&
+            tag(center)==="CallExpression" && spell(center.expression)==="Point" &&
+            !functions.has("Point") && constructors.get("Point")?.join()==="point,fixed,fixed" &&
+            center.arguments.length===2 && center.arguments.every(fixed);
+    }
+    // Only the player parameter is dynamic. Store the integer returned at
+    // registration, never re-evaluate a mutable player group at checkpoint time.
+    function samplePlayer(event,node,key) {
+        if(!ids.get("observePlayers")?.size || tag(node)!=="CallExpression" ||
+           spell(node.expression)!=="PlayerGroupPlayer" || node.arguments.length!==2 ||
+           functions.has("PlayerGroupPlayer") || shadowedSelectors.has("PlayerGroupPlayer") ||
+           constructors.get("PlayerGroupPlayer")?.join()!=="int,playergroup,int") return false;
+        const name=spell(event.expression);
+        if(shadowedSelectors.has(name)) return false;
+        if(name==="TriggerAddEventDialogControl") {
+            if(events.get(name)?.join()!=="int,int,int" || spell(event.arguments[2])!=="c_invalidDialogControlId" ||
+               immutable.get("c_invalidDialogControlId")!=="int") return false;
+        } else if(name!=="TriggerAddEventPlayerPropChange" || events.get(name)?.join()!=="int,int") return false;
+        const [group,index]=node.arguments;
+        if(tag(index)!=="NumericLiteral" || !/^[1-9][0-9]*$/.test(spell(index)) ||
+           Number(spell(index))>2147483647) return false;
+        if(tag(group)==="Identifier") {
+            if(!playerGroups.has(spell(group))) return false;
+        } else if(tag(group)!=="CallExpression" || spell(group.expression)!=="PlayerGroupActive" ||
+                  group.arguments.length || functions.has("PlayerGroupActive") || shadowedSelectors.has("PlayerGroupActive") ||
+                  constructors.get("PlayerGroupActive")?.join()!=="playergroup") return false;
+        if(!playerSelectors.has(key)) playerSelectors.set(key,[]);
+        playerSelectors.get(key).push([event.pos,name,tag(group)==="Identifier" ? spell(group) : "PlayerGroupActive()",spell(index)]);
+        return true;
+    }
+    function fixedArgument(arg,type,trigger) {
+        const kind=tag(arg), raw=spell(arg);
+        if (type==="timer") {
+            const stmt=arg.parent?.parent;
+            if (kind==="ElementAccessExpression" && tag(arg.expression)==="Identifier") {
+                const item=timerArrays.get(spell(arg.expression));
+                const slot=spell(arg.argumentExpression);
+                return !!item && order.has(stmt) && order.get(stmt)>item.created &&
+                    tag(arg.argumentExpression)==="NumericLiteral" && /^(0|[1-9][0-9]*)$/.test(slot) &&
+                    Number(slot)<item.size;
+            }
+            if (recordSlots.size && order.has(stmt)) {
+                let current=arg, path="", index=null;
+                while (tag(current)==="PropertyAccessExpression" || tag(current)==="ElementAccessExpression") {
+                    if (tag(current)==="PropertyAccessExpression") path="."+spell(current.name)+path;
+                    else {
+                        const slot=current.argumentExpression;
+                        if (index!==null || tag(slot)!=="NumericLiteral" || !/^(0|[1-9][0-9]*)$/.test(spell(slot)))
+                            return false;
+                        index=Number(spell(slot));
+                        path="[i0]"+path;
+                    }
+                    current=current.expression;
+                }
+                if (index!==null && tag(current)==="Identifier") {
+                    path=spell(current)+path;
+                    return recordSlots.has(path) && index<recordSlots.get(path) &&
+                        order.get(stmt)>timerOrigins.get(path);
+                }
+            }
+            return (kind==="Identifier" || kind==="PropertyAccessExpression") && timerOrigins.has(raw) && order.has(stmt) &&
+                order.get(stmt)>timerOrigins.get(raw);
+        }
+        if (raw==="null") return !["int","bool","fixed"].includes(type);
+        if (type==="bool" && (raw==="true" || raw==="false")) return true;
+        if (kind==="NumericLiteral") return type==="int" || type==="fixed";
+        if (kind==="StringLiteral") return type==="string";
+        if (kind==="Identifier") return immutable.has(raw) && immutable.get(raw)===type;
+        if (kind!=="CallExpression") return false;
+        const name=spell(arg.expression), args=arg.arguments;
+        if (functions.has(name)) return false;
+        if (name==="RegionEntireMap") return type==="region" && !args.length;
+        const signature=constructors.get(name);
+        if (!signature || signature[0]!==type || args.length+1!==signature.length) return false;
+        if (name==="UnitFromId") return false;
+        if (name==="UnitGetPosition" || name==="PointWithOffset") {
+            const event=arg.parent;
+            return type==="point" && tag(event)==="CallExpression" &&
+                spell(event.expression)==="TriggerAddEventUnitRangePoint" && event.arguments[2]===arg &&
+                tag(event.arguments[1])==="NullKeyword" && placedCenter(arg,trigger);
+        }
+        if (name==="UnitRefToUnit") return false;
+        if (name==="UnitRefFromVariable") {
+            if (!variableUnits || type!=="unitref" || signature[1]!=="string" ||
+                functions.has("UnitRefToUnit") || constructors.get("UnitRefToUnit")?.join(",")!=="unit,unitref" ||
+                tag(args[0])!=="StringLiteral") return false;
+            const path=spell(args[0]).slice(1,-1);
+            // The caller must also prove a serialized unit field and all index bounds.
+            if (!/^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*|\[(?:0|[1-9][0-9]*)\])*$/.test(path)) return false;
+            if (!unitPaths.has(trigger)) unitPaths.set(trigger,new Set());
+            unitPaths.get(trigger).add(path);
+            return true;
+        }
+        if (name==="RegionRect" || name==="RegionCircle") return literalRegion(arg,name,args) || boundsSite(arg,name,args,trigger);
+        if (name==="RegionFromName") {
+            if (tag(args[0])!=="StringLiteral") return false;
+            const key=spell(args[0]).slice(1,-1);
+            return !key.includes("\\") && ids.get(name)?.has(key)===true;
+        }
+        if (name==="AbilityCommand") {
+            return tag(args[0])==="StringLiteral" && tag(args[1])==="NumericLiteral" &&
+                /^(0|[1-9][0-9]*)$/.test(spell(args[1])) && Number(spell(args[1]))<=2147483647;
+        }
+        return tag(args[0])==="NumericLiteral" && /^(0|[1-9][0-9]*)$/.test(spell(args[0])) &&
+            ids.get(name)?.has(Number(spell(args[0])))===true;
+    }
+    // A runtime event owns its circle. Capture the point when the event is
+    // registered. The point expression can depend on live map variables.
+    const replay=ids.has("dynamicCircles"), circles=new Map(), retains=new Set();
+    function dynamicCircle(event,key) {
+        if (!replay || tag(event.parent)!=="ExpressionStatement" ||
+            events.get("TriggerAddEventUnitRegion")?.join()!=="unitref,region,bool" ||
+            event.arguments.length!==4 || tag(event.arguments[1])!=="NullKeyword" ||
+            !["TrueKeyword","FalseKeyword"].includes(tag(event.arguments[3])) ||
+            !regionsStayPrivate()) return false;
+        const area=event.arguments[2];
+        if (tag(area)!=="CallExpression" || spell(area.expression)!=="RegionCircle" ||
+            constructors.get("RegionCircle")?.join()!=="region,point,fixed" || area.arguments.length!==2 ||
+            ["TriggerAddEventUnitRegion","RegionCircle","TriggerCreate","TriggerDestroy","Point","PointGetX","PointGetY"]
+                .some(name=>functions.has(name) || shadowedSelectors.has(name))) return false;
+        const [point,radius]=area.arguments;
+        if (!["Identifier","ElementAccessExpression","PropertyAccessExpression"].includes(tag(point)) ||
+            tag(radius)!=="NumericLiteral" || !/^[0-9]+(?:\.[0-9]+)?$/.test(spell(radius)) ||
+            !(Number(spell(radius))>0 && Number(spell(radius))<524288)) return false;
+        const site=[event.pos,spell(point),spell(radius),spell(event.arguments[3])];
+        if (!circles.has(key)) circles.set(key,[]);
+        circles.get(key).push(site);
+        return true;
+    }
+    const stack=[file];
+    while (stack.length) {
+        const node=stack.pop();
+        sdk_utils.forEachChild(node,c=>{stack.push(c);});
+        if (tag(node)!=="Identifier" || !names.has(spell(node))) continue;
+        const key=spell(node), p=node.parent;
+        if (tag(p)==="VariableDeclaration" && p.name===node && p.parent===file) continue;
+        if (modes.get(key)?.expr===p) continue;
+        if (replay && tag(p)==="CallExpression" && (borrowedSlots.has(spell(p.expression)) ||
+            spell(p.expression)==="TriggerWaitForTrigger")) retains.add(key);
+        if (borrowed.has(node) || (borrows && tag(p)==="CallExpression" && borrows(p,node))) continue;
+        // The skip scope is serialized in the caller frame. Its callback is
+        // a borrowed global, never an event binding on the target trigger.
+        if (stable && tag(p)==="CallExpression" && tag(p.expression)==="Identifier") {
+            const fn=spell(p.expression), slot=borrowedSlots.get(fn);
+            if (slot && !functions.has(fn) &&
+                p.arguments.length===slot[0] && p.arguments[slot[1]]===node) continue;
+        }
+        if (tag(p)==="CallExpression" && p.arguments[0]===node) {
+            const fn=spell(p.expression);
+            const clock=fn==="TriggerAddEventTimePeriodic" || fn==="TriggerAddEventTimeElapsed";
+            // SC2 dispatches literal zero every game tick. Keep the native
+            // subscription and suspend only its private listener during IO.
+            const tick=stable && fn==="TriggerAddEventTimePeriodic" && !managed.has(key) &&
+                p.arguments.length===3 && tag(p.arguments[1])==="NumericLiteral" &&
+                /^0(?:\.0+)?$/.test(spell(p.arguments[1])) && tag(p.arguments[2])==="Identifier" &&
+                spell(p.arguments[2])==="c_timeGame" && immutable.get("c_timeGame")==="int";
+            if (stable && !functions.has(fn) && (events.has(fn) || tick || (clock && managed.has(key)))) {
+                if (fn==="TriggerAddEventUnitRegion" && dynamicCircle(p,key)) continue;
+                const stmt=p.parent, block=stmt.parent, init=block?.parent;
+                if (tag(stmt)!=="ExpressionStatement" || tag(init)!=="FunctionDeclaration" ||
+                        init.body!==block || !startup.has(spell(init.name))) {
+                    unsafe.add(key);
+                    continue;
+                }
+                if (!listeners.has(key)) listeners.set(key,[]);
+                listeners.get(key).push([fn,init,p.pos]);
+                if (placed.has(p)) {
+                    const row=placed.get(p);
+                    if (!subscriptions.has(key)) subscriptions.set(key,new Set());
+                    const signatures=subscriptions.get(key);
+                    if (signatures.has(JSON.stringify(row))) unsafe.add(key);
+                    signatures.add(JSON.stringify(row));
+                    continue;
+                }
+                if (tick && !bound.has(key)) {
+                    bound.add(key);
+                    continue;
+                }
+                if (!clock) {
+                    const types=events.get(fn);
+                    if (types.length+1!==p.arguments.length ||
+                            !p.arguments.slice(1).every((arg,i)=>fixedArgument(arg,types[i],key) ||
+                                (i===0 && samplePlayer(p,arg,key)))) unsafe.add(key);
+                    continue;
+                }
+            }
+            if (clock && !functions.has(fn) && managed.has(key) && !bound.has(key)) {
+                bound.add(key);
+                continue;
+            }
+            // The waiting caller retains its own continuation. The target
+            // trigger itself is only borrowed for the native subscription.
+            if (stable && fn==="TriggerWaitForTrigger" && !functions.has(fn) &&
+                    p.arguments.length===2 && ["TrueKeyword","FalseKeyword"].includes(tag(p.arguments[1]))) continue;
+            if (allowed.has(fn) && !functions.has(fn)) {
+                if (fn==="TriggerDestroy") destroyed.add(key);
+                continue;
+            }
+        }
+        if (tag(p)==="BinaryExpression" && p.left===node && spell(p.operatorToken)==="=") {
+            const expr=p.right, stmt=p.parent, block=stmt.parent, fn=block?.parent;
+            if (tag(expr)==="CallExpression" && spell(expr.expression)==="TriggerCreate" &&
+                expr.arguments.length===1 && tag(expr.arguments[0])==="StringLiteral" &&
+                tag(stmt)==="ExpressionStatement" && tag(fn)==="FunctionDeclaration" &&
+                fn.body===block && startup.has(spell(fn.name)) && !writes.has(key)) {
+                const name=spell(expr.arguments[0]).slice(1,-1);
+                if (functions.has(name)) {
+                    writes.set(key,name);
+                    creators.set(key,[fn,p.pos]);
+                    continue;
+                }
+            }
+        }
+        unsafe.add(key);
+    }
+    if (stable) {
+        const result=Object.create(null);
+        for (const [key,callback] of writes) {
+            if (exposed.has(callback) || unsafe.has(key) || destroyed.has(key) || !/^[a-zA-Z_]\w*$/.test(callback)) continue;
+            const [owner,start]=creators.get(key);
+            const uses=listeners.get(key)||[];
+            if (replay) {
+                if (!circles.has(key) || uses.length || retains.has(key) || managed.has(key) ||
+                    [...writes.values()].filter(x=>x===callback).length!==1) continue;
+                const rows=circles.get(key).sort((a,b)=>a[0]-b[0]).map(r=>r.slice(1));
+                if (rows.some(r=>r[1]!==rows[0][1] || r[2]!==rows[0][2])) continue;
+                result[key]=[callback,rows];
+                continue;
+            }
+            if (modes.has(key) && modes.get(key).fn!==owner) continue;
+            if (uses.some(([,fn,pos])=>fn!==owner || pos<=start)) continue;
+            if (bound.has(key) && !managed.has(key) && uses.length!==1) continue;
+            if (rangePoints.has(key) && (uses.length!==rangePoints.get(key).length ||
+                [...writes.values()].filter(x=>x===callback).length!==1)) continue;
+            if (sampledAreas.has(key) && (uses.length!==1 ||
+                [...writes.values()].filter(x=>x===callback).length!==1)) continue;
+            if (playerSelectors.has(key) && (uses.length!==playerSelectors.get(key).length ||
+                [...writes.values()].filter(x=>x===callback).length!==1)) continue;
+            if (subscriptions.has(key) && unitPaths.has(key)) continue;
+            result[key]=[callback,uses.map(([name])=>name)];
+            if (subscriptions.has(key)) result[key].push([], [...subscriptions.get(key)].map(s=>JSON.parse(s)));
+            if (unitPaths.has(key)) result[key].push([...unitPaths.get(key)].sort());
+        }
+        if (ids.has("modeGates")) return JSON.stringify([result,
+            Object.fromEntries([...modes].filter(([key])=>result[key]).map(([key,v])=>[key,v.predicate]))]);
+        return JSON.stringify(includeTimers ? [result,[...timerOrigins.keys()].sort(),Object.fromEntries([...rangePoints].map(([key,rows])=>[key,rows.sort((a,b)=>a[0]-b[0]).map(r=>r[1])])),
+            Object.fromEntries([...playerSelectors].map(([key,rows])=>[key,rows.sort((a,b)=>a[0]-b[0]).map(r=>r.slice(1))])),Object.fromEntries(sampledAreas)] : result);
+    }
+    return JSON.stringify(Object.fromEntries([...writes].filter(([key])=>destroyed.has(key) && !unsafe.has(key))));
+}
