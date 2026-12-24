@@ -880,6 +880,7 @@ void ums_rearmFlight(unitgroup pending,int slot,int count) {
     int target=ums_i(row,3);
     string action=StringWord(row,2);
     string origin;
+    int savedOwner;
     string kind;
     string arm;
     string key;
@@ -899,8 +900,13 @@ void ums_rearmFlight(unitgroup pending,int slot,int count) {
     if (victim==null || !UnitIsAlive(victim)) { return; }
     origin=ums_get("magOrigin"+ums_num(slot));
     kind=StringWord(origin,1);
-    if (kind=="" || StringWord(origin,4)=="" || ums_i(origin,2)!=UnitGetOwner(host)) { return; }
-    if (StringFind(action,kind+"_"+ums_num(UnitGetOwner(host))+"_attack_0_"+ums_num(c_orderTargetUnit)+"_",true)!=1) { return; }
+    // The flight key belongs to the saved seat, while the recreated host
+    // and its ammunition must belong to the approved destination seat.
+    savedOwner=ums_i(origin,2);
+    if (kind=="" || StringWord(origin,4)=="" || savedOwner<0 || savedOwner>=c_maxPlayers ||
+        StringWord(origin,2)!=ums_num(savedOwner) || (savedOwner!=0 && ums_dest[savedOwner]==0) ||
+        ums_dest[savedOwner]!=UnitGetOwner(host)) { return; }
+    if (StringFind(action,kind+"_"+ums_num(savedOwner)+"_attack_0_"+ums_num(c_orderTargetUnit)+"_",true)!=1) { return; }
     arm=ums_payloadArm(host,kind);
     if (arm=="" || UnitMagazineCount(host,arm)!=0) { return; }
     previous=UnitMagazineLastCreated();

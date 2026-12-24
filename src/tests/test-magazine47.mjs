@@ -57,6 +57,7 @@ const hooks=["ums_carrierBudget","ums_payloadArm","ums_rearmFlight","ums_closeFl
 const table=new Map();
 const carrier={tag:33};
 const flightEnv={
+    c_maxPlayers:16,ums_dest:Array.from({length:16},(_,i)=>i),
     ums_kept:[null,carrier],ums_unverified:0,
     ums_num:String,ums_fix:String,ums_int:k=>Number(bank.get(k)),
     ums_i:(s,i)=>Number(s.split(" ")[i-1]),ums_get:k=>bank.get(k),
@@ -310,6 +311,35 @@ for (const same of [true,false]){
     assert.equal(table.size,0);
 }
 console.log("PASS newly spawned carriers use restored indices across matches, never a previous session tag");
+
+// The action token uses the old owner, but a rebuilt carrier belongs to
+// the destination seat. A host whose owner does not match must stay untouched.
+{
+ const before=armCount;
+ const oldOwner=reserve.owner;
+ const prevArm=flightEnv.UnitMagazineArm;
+ flightEnv.ums_dest[2]=9;
+ flightEnv.ums_dest[9]=2;
+ flightEnv.ums_sameSession=false;
+ flightEnv.UnitMagazineArm=(...args)=>{prevArm(...args);newChild.owner=carrier.owner};
+ ammo=0;
+ const queue=[];
+ flightEnv.ums_closeFlightBudget(queue,2,true);
+ assert.equal(armCount,before,"original owner no longer owns this carrier");
+ carrier.owner=9;
+ flightEnv.ums_closeFlightBudget(queue,2,true);
+ assert.equal(armCount,before+1);
+ assert.deepEqual(queue,[newChild]);
+ assert.equal(newChild.owner,9);
+ assert.equal(newChild.parent,carrier);
+ flightEnv.ums_finishAttacks(queue,true);
+ assert.equal(table.size,0);
+ flightEnv.ums_dest[2]=2;
+ flightEnv.ums_dest[9]=9;
+ carrier.owner=oldOwner;
+ flightEnv.UnitMagazineArm=prevArm;
+}
+console.log("PASS restored payload uses the destination owner and rejects a stale original seat");
 
 const rewindChild={...alreadyAttacking,tag:201};
 const redirect="UMS.redirect.201";

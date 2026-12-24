@@ -15459,6 +15459,7 @@ void libA55E0401_gf_GuiRearmFlight (unitgroup lp_pending, int lp_slot, int lp_co
     int lv_target;
     string lv_action;
     string lv_origin;
+    int lv_savedOwner;
     string lv_kind;
     string lv_arm;
     string lv_key;
@@ -15502,11 +15503,12 @@ void libA55E0401_gf_GuiRearmFlight (unitgroup lp_pending, int lp_slot, int lp_co
 
     lv_origin = libA55E0401_gf_GuiGet(("magOrigin" + libA55E0401_gf_GuiNum(lp_slot)));
     lv_kind = StringWord(lv_origin, 1);
-    if (((((lv_kind == "") || (StringWord(lv_origin, 4) == "")) || (libA55E0401_gf_GuiI(lv_origin, 2) != UnitGetOwner(lv_host))) == true)) {
+    lv_savedOwner = libA55E0401_gf_GuiI(lv_origin, 2);
+    if (((((((((lv_kind == "") || (StringWord(lv_origin, 4) == "")) || (lv_savedOwner < 0)) || (lv_savedOwner >= c_maxPlayers)) || (StringWord(lv_origin, 2) != libA55E0401_gf_GuiNum(lv_savedOwner))) || ((lv_savedOwner != 0) && (libA55E0401_gv_ums_dest[lv_savedOwner] == 0))) || (libA55E0401_gv_ums_dest[lv_savedOwner] != UnitGetOwner(lv_host))) == true)) {
         return ;
     }
 
-    if ((StringFind(lv_action, (((((lv_kind + "_") + libA55E0401_gf_GuiNum(UnitGetOwner(lv_host))) + "_attack_0_") + libA55E0401_gf_GuiNum(c_orderTargetUnit)) + "_"), true) != 1)) {
+    if ((StringFind(lv_action, (((((lv_kind + "_") + libA55E0401_gf_GuiNum(lv_savedOwner)) + "_attack_0_") + libA55E0401_gf_GuiNum(c_orderTargetUnit)) + "_"), true) != 1)) {
         return ;
     }
 
