@@ -229,3 +229,16 @@ def order_presets(rows, sites):
         for dst, src in zip(sorted(slots), slots):
             result[dst] = rows[src]
     return result
+
+
+def inherited_labels(scripts, scalar, checks, report):
+    labels = {}
+    for field, owner in sorted(scripts.inherited_labels.items()):
+        if field not in scalar or scalar[field][0]!=owner or owner not in scalar:
+            continue
+        key = binding_key(field,"Control")
+        checks.append(galaxy("LabelCheck").replace("@key",key).replace("@path",field)
+                      .replace("@owner",binding_key(owner,"Dialog")).rstrip())
+        report.append(f"InheritedLabel\t{field}\t{owner}\tSingle owned label, automatic tint, guarded template reset")
+        labels[field]=owner
+    return labels

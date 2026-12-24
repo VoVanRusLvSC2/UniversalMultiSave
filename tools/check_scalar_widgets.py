@@ -113,3 +113,38 @@ def verify_source_claims(sources, fields):
     missing=set(expected)-found
     if missing:
         raise ValueError("Missing source widget claims "+", ".join(sorted(missing)))
+
+
+def verify_inherited_labels(stream, ends, rows):
+    labels=[row.split("\t")[1:3] for row in rows if row.startswith("InheritedLabel\t")]
+    if not labels:
+        return 0
+    fields=scalar_widgets(rows)
+    bodies={}
+    for i, t in enumerate(stream[:-2]):
+        if t.text not in ("UMS_AutoCheckFields","UMS_AutoPrepareFields") or stream[i+1].text!="(":
+            continue
+        brace=ends[i+1]+1
+        if stream[brace].text=="{":
+            bodies[t.text]="".join(a.text for a in stream[brace+1:ends[brace]])
+    check=bodies.get("UMS_AutoCheckFields","")
+    prepare=bodies.get("UMS_AutoPrepareFields","")
+    if len(set(child for child,_ in labels))!=len(labels):
+        raise ValueError("Duplicate label reset")
+    for child,owner in labels:
+        key=binding_key(child,"Control")
+        parent=binding_key(owner,"Dialog")
+        if fields.get(key)!=("Control",child) or fields.get(parent)!=("Dialog",owner):
+            raise ValueError("Unregistered label family "+child)
+        record=f'if(!UMSL47_LabelRecord("{key}","{parent}")){{DataTableSetString(true,"UMS.Block","Missing label state {child}");returnfalse;}}'
+        reset=(f'k="{key}";if(UMSL47_Owns(k,true,{child})&&(UMSL47_Owns("{parent}",false,{owner})'
+               f'&&UMSL47_DialogLive({owner})&&UMSL47_ChildLive({child},{owner}))'
+               f'&&DialogControlGetType({child})==c_triggerControlTypeLabel&&UMSL47_LabelReset(k,{child}))'
+               f'{{UMSL47_ForgetControl({child});UMSL47_DialogControlDestroy({child});{child}=0;}}')
+        replay=f'UMSL47_Widget(k,{child},true,false);UMSL47_LabelApplied(k,{child});'
+        if check.count(record)!=1 or prepare.count(reset)!=1 or prepare.count(replay)!=1:
+            raise ValueError("Missing or unguarded label reset "+child)
+        section=prepare.partition(reset)[2].partition('k="A')[0]
+        if replay not in section or f'UMSX_Scalar{key}();' not in section.partition(replay)[0]:
+            raise ValueError("Wrong restore order for label "+child)
+    return len(labels)

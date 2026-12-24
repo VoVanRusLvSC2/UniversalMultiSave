@@ -108,3 +108,47 @@ function umsPresetFamily(stmts, start, preset, text, tag, call, literalArgument,
     if(!members.size) return null;
     return {owner, members, links, recipe:"\n    "+window.join(";\n    ")+";", helper:call(first)};
 }
+
+// Replacing a child can change sibling order. Only reset a label when the
+// stamped window creates exactly that one control and the references stay
+// within the supported, non-escaping API.
+function umsSingleLabels(file, source, plans, shadow, collisions) {
+    if(!plans.size) return {};
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const spell=n=>n ? source.slice(n.pos,n.end).trim() : "";
+    const call=x=>tag(x)==="CallExpression" ? spell(x.expression) : "";
+    const owners=new Set([...plans.values()].map(spec=>spec.owner));
+    const roots=new Set([...plans.keys(), ...owners].map(id=>id.split(".")[0]));
+    const actions=new Set(["DialogControlSetVisible","DialogControlSetEnabled",
+        "DialogControlDestroy","libNtve_gf_SetDialogItemColor",
+        "libNtve_gf_SetDialogItemText","libNtve_gf_SetDialogItemStyle",
+        "libNtve_gf_SetDialogItemTooltip"]);
+    const panels=new Set(["DialogSetVisible","DialogSetPosition","DialogSetImageVisible",
+        "DialogDestroy","DialogSetFullscreen","DialogSetSize"]);
+    const unsafe=new Set(), stack=[file];
+    while(stack.length) {
+        const node=stack.pop();
+        sdk_utils.forEachChild(node,c=>{stack.push(c);});
+        if(tag(node)!=="Identifier" || !roots.has(spell(node))) continue;
+        let x=node, p=node.parent;
+        if(tag(p)==="PropertyAccessExpression" && p.name===node) continue;
+        if(tag(p)==="VariableDeclaration" && p.name===node && p.parent===file) continue;
+        while(tag(p)==="PropertyAccessExpression" && p.expression===x) {x=p;p=p.parent;}
+        const name=spell(x), owner=owners.has(name);
+        if(!owner && !plans.has(name)) continue;
+        if(collisions.has(spell(node))) {unsafe.add(name);continue;}
+        if(tag(p)==="BinaryExpression" && spell(p.operatorToken)==="=" && p.left===x) {
+            const getter=owner ? "DialogLastCreated" : "DialogControlLastCreated";
+            if(call(p.right)===getter || spell(p.right)===(owner ? "c_invalidDialogId" : "c_invalidDialogControlId")) continue;
+        }
+        const fn=call(p);
+        if((owner ? panels : actions).has(fn) && !shadow.has(fn) && !collisions.has(fn) &&
+            p.arguments[0]===x && umsUIArities.get(fn)===p.arguments.length) continue;
+        unsafe.add(name);
+    }
+    const result={};
+    for(const [child,{owner}] of plans) {
+        if(!unsafe.has(owner) && !unsafe.has(child)) result[child]=owner;
+    }
+    return result;
+}

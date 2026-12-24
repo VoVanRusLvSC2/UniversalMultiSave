@@ -260,6 +260,12 @@ def audit(src):
     stream=list(tokens(src))
     return verify_staged_ui(stream,pairs(stream))
 assert audit(packed)==2
+from audit_ui_lifetime import staged_destinations
+assert staged_destinations(packed)==(2,{"gv_panel":1,"gv_buy":1})
+plans={}
+w,n,c=wait_worker("gt_Buy",indexed,1,arrays,staging=plans)
+array_pack=frame_io({1:("gt_Buy",w,n,c)},[],staging=plans)
+assert staged_destinations(array_pack)==(2,{"gv_panel[i0]":1,"gv_buy[i0]":1})
 for damaged in [packed.replace("step==2) {","step==8) {"),
                 packed.replace("return UMSW_StageUI1(i,step);","return true;"),
                 packed.replace("!UMSW_StageUI(i,owner,step)","false"),

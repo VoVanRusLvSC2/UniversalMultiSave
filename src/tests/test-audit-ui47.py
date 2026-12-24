@@ -1,0 +1,52 @@
+from pathlib import Path
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"tools"))
+from audit_ui_lifetime import ui_evidence
+
+source="""// non-BMP text before the first registration 🚀
+int gv_panel;
+int[4] gv_button;
+void Setup() {
+    DialogCreate(70,50,c_anchorTop,0,0,true);
+    gv_panel=DialogLastCreated();
+    DialogControlCreate(gv_panel,c_triggerControlTypeButton);
+    gv_button[1]=DialogControlLastCreated();
+}
+void Close() {
+    DialogDestroy(gv_panel);
+}
+"""
+rows=["Partial\tDialog\tgv_panel\tExisting window", "Partial\tControl\tgv_button[i0]\tExisting control",
+      "Supported\tControl\tgv_unused\tDefault", "Partial\ttrigger\tgt_X\tLive"]
+owner,control=ui_evidence({"create.galaxy":source,"module.galaxy":"void Hide(){DialogControlDestroy(gv_button[1]);}"},rows)
+assert owner["registrations"]==[dict(file="create.galaxy",line=6,function="Setup")]
+assert control["registrations"]==[dict(file="create.galaxy",line=8,function="Setup")]
+assert control["owners"]==["gv_panel"]
+assert {r["function"] for r in control["retirements"]}=={"Hide","Close"}
+assert {"direct-destroy","parent-destroy","indexed"}<=set(control["flags"])
+assert "parent-destroy" not in owner["flags"]
+print("PASS UI lifetime inventory links indexed registrations and original line numbers to parent and child retirement")
+
+_,child=ui_evidence({"main":source.replace("Create(gv_panel,", "Create(DialogLastCreated(),")},rows)
+assert child["owners"]==["gv_panel"] and "parent-destroy" in child["flags"]
+_,child=ui_evidence({"main":source.replace("Create(gv_panel,", "Create(DialogLastCreated(),").replace(
+    "gv_panel=DialogLastCreated();",""), "foreign":source.replace("gv_button","gv_other")},rows)
+assert child["owners"]==["<anonymous>"]
+print("PASS LastCreated evidence joins named owners only inside the same source")
+
+_,control=ui_evidence({"bad.galaxy":"void Invalid( {","main.galaxy":"void Drop(){DialogDestroyAll();}"},rows)
+assert control["parseErrors"]==["bad.galaxy"]
+assert {"parse-error","unresolved-registration","indirect-or-global-destroy"}<=set(control["flags"])
+assert not control["registrations"]
+print("PASS incomplete AST and global destruction remain explicit in lifetime evidence")
+
+late=source.replace("gv_button[1]=", "Wait(0.0, c_timeGame);\n    gv_button[1]=")
+_,child=ui_evidence({"main":late},rows)
+assert not child["registrations"] and "getter-after-wait" in child["flags"]
+assert child["unprovenGetters"]==[dict(file="main",line=9,function="Setup",
+                                       precedingCall="Wait",beforeWait="DialogControlCreate")]
+late=late.replace("Wait(0.0, c_timeGame);","Wait(0.0, c_timeGame); Other();")
+_,child=ui_evidence({"main":late},rows)
+assert "getter-after-wait" not in child["flags"]
+assert child["unprovenGetters"][0]["precedingCall"]=="Other"
+print("PASS a LastCreated assignment separated by Wait is reported without authorizing a constructor")

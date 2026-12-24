@@ -114,6 +114,7 @@ class ScriptState:
     observed_widgets: dict = field(default_factory=dict)
     widget_recipes: dict = field(default_factory=dict)
     scalar_widgets: dict = field(default_factory=dict)
+    inherited_labels: dict = field(default_factory=dict)
     startup_regions: tuple = ()
     mutable_geometry: set = field(default_factory=set)
     private_shapes: dict = field(default_factory=dict)

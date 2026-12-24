@@ -1,0 +1,80 @@
+// A NativeLib label with automatic tint inherits its template. A later
+// override cannot be cleared by writing a guessed color or an empty style.
+bool UMSL47_LabelRecord(string key,string owner) {
+    int seat=1;
+    int slot=UMS_LoadInt(key+"Slot47");
+    int bits;
+    bool found=false;
+    string k;
+    if (slot==1) { return !UMS_LoadBool(key+"UILive"); }
+    if (slot!=2 || !UMS_LoadBool(key+"UILive") || UMS_LoadInt(owner+"Slot47")!=2 || !UMS_LoadBool(owner+"UILive")) { return false; }
+    while (seat<c_maxPlayers) {
+        k=key+"u"+IntToString(seat);
+        if (UMS_LoadInt(k+"Type")>0) {
+            found=true;
+            bits=UMS_LoadInt(k+"Prop");
+            if (UMS_LoadInt(k+"Type")!=c_triggerControlTypeLabel+1 || (bits&16)==0) { return false; }
+            if (!UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"NameT"+k+"Prop16")) { return false; }
+            if ((bits&256)!=0 && !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"S"+k+"Prop256")) { return false; }
+            if (UMS_LoadBool(k+"HasC") && !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"C"+k+"C")) { return false; }
+        }
+        else if ((UMS_LoadInt(owner+"Seats47")&(1<<seat))!=0) { return false; }
+        seat+=1;
+    }
+    return found;
+}
+
+bool UMSL47_LabelReset(string key,int id) {
+    int p=1;
+    int q;
+    string k;
+    string m;
+    if (id<=0 || UMS_LoadInt(key+"Slot47")!=2 || !UMS_LoadBool(key+"UILive")) { return false; }
+    while (p<c_maxPlayers) {
+        q=UMS_GetMappedPlayer(p);
+        k=key+"u"+IntToString(p);
+        if (q>0 && q<c_maxPlayers && PlayerType(q)==c_playerTypeUser && PlayerStatus(q)==c_playerStatusActive && UMS_LoadInt(k+"Type")>0) {
+            m="UMS.ui."+IntToString(id)+"."+IntToString(q);
+            if (!UMS_LoadBool(k+"HasC") && DataTableValueExists(true,m+"C")) { return true; }
+            if ((UMS_LoadInt(k+"Prop")&256)==0 && DataTableValueExists(true,m+"Prop") && (DataTableGetInt(true,m+"Prop")&256)!=0) { return true; }
+        }
+        p+=1;
+    }
+    return false;
+}
+
+// Compare the setter journal. The native property getter is not used on
+// inherited properties and localized text is never converted to a string.
+void UMSL47_LabelApplied(string key,int id) {
+    int p=1;
+    int q;
+    string k;
+    string m;
+    string issue;
+    int bits;
+    bool tint;
+    if (DialogControlGetType(id)!=c_triggerControlTypeLabel) {
+        DataTableSetString(true,"UMS.VerifyError","Label type mismatch "+key);
+        return;
+    }
+    while (p<c_maxPlayers) {
+        q=UMS_GetMappedPlayer(p);
+        k=key+"u"+IntToString(p);
+        if (q>0 && q<c_maxPlayers && PlayerType(q)==c_playerTypeUser && PlayerStatus(q)==c_playerStatusActive && UMS_LoadInt(k+"Type")>0) {
+            m="UMS.ui."+IntToString(id)+"."+IntToString(q);
+            bits=UMS_LoadInt(k+"Prop");
+            tint=UMS_LoadBool(k+"HasC");
+            issue="";
+            if (!DataTableValueExists(true,m+"Prop") || !DataTableValueExists(true,m+"Prop16") || (DataTableGetInt(true,m+"Prop")&16)==0) { issue="caption"; }
+            else if ((bits&256)!=(DataTableGetInt(true,m+"Prop")&256)) { issue="style presence"; }
+            else if ((bits&256)!=0 && (!DataTableValueExists(true,m+"Prop256") || DataTableGetString(true,m+"Prop256")!=UMS_LoadString(k+"Prop256"))) { issue="style"; }
+            else if (tint!=DataTableValueExists(true,m+"C")) { issue="color presence"; }
+            else if (tint && DataTableGetColor(true,m+"C")!=UMS_LoadColor(k+"C")) { issue="color"; }
+            if (issue!="") {
+                DataTableSetString(true,"UMS.VerifyError","Label "+issue+" mismatch "+key+" P"+IntToString(q));
+                return;
+            }
+        }
+        p+=1;
+    }
+}

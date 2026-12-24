@@ -10,7 +10,7 @@ from ums_scenario.presentation import binding_key
 
 
 def function(source, name):
-    head = re.search(r"(?m)^(?:void|string) "+name+r"\(([^)]*)\)\s*\{", source)
+    head = re.search(r"(?m)^(?:void|string|bool) "+name+r"\(([^)]*)\)\s*\{", source)
     if not head:
         raise ValueError("Missing constructor or runtime function "+name)
     from ums_scenario.parser.lexer import tokens

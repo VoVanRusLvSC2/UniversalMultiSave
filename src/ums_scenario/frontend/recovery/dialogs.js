@@ -11,7 +11,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
     const functions=file.statements.filter(n=>tag(n)==="FunctionDeclaration" && n.body);
     const shadow=new Set(functions.map(f=>text(f.name)));
     const preset=withChildren && !stamped ? umsWindowConstructors(file,text,tag,call) : null;
-    const presetFamilies=new Map(), collisions=new Set();
+    const presetFamilies=new Map(), collisions=new Set(), singleLabels=new Map();
     const scalar=new Set(file.statements.filter(n=>tag(n)==="VariableDeclaration" &&
         ["int","text","string","bool","fixed"].includes(text(n.type))).map(n=>text(n.name)));
     // Map and include proofs both supply typed, non-escaping leaves. Only
@@ -587,6 +587,22 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
                     // path() resolves an index only for a proven nonnegative
                     // integer. Distinct slots must account for every writer.
                     registered.set(key,outputs);
+                    if (stamped && outputs.length===1 && !outputs[0].includes("[") &&
+                        children.get(outputs[0])?.[0]===key && writes.get(key)===1 &&
+                        writes.get(outputs[0])===1 && !retiredHere.has(key)) {
+                        const makes=block.slice(boundAt+1,stop).map(expr).filter(a=>
+                            create.has(call(a)) || create.has(call(a?.right)));
+                        const label=makes[0], args=label?.arguments;
+                        if(makes.length===1 && call(label)==="libNtve_gf_CreateDialogItemLabel" &&
+                            args.length===10 && last(args[0],"DialogLastCreated") &&
+                            tag(args[8])==="FalseKeyword" &&
+                            call(args[7])==="ColorWithAlpha" && args[7].arguments.length===4 &&
+                            args[7].arguments.every(a=>tag(a)==="NumericLiteral" && Number(text(a))===0) &&
+                            ![...implicit].some(n=>n.pos>=block[stop-1].end && n.end<=fn.body.end) &&
+                            !["DialogLastCreated","DialogControlLastCreated","ColorWithAlpha",call(label)].some(n=>
+                                shadow.has(n) || collisions.has(n)))
+                            singleLabels.set(outputs[0],{owner:key});
+                    }
                 }
                 recipes.set(key,"\n    "+prefix.concat(body.trim()).join("\n    "));
             }
@@ -805,7 +821,8 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
         if (!refs.get(key).every(n=>!call(n.parent) || bindings.has(n.parent) || panelWrite(n.parent))) continue;
         flagPanels[key]=closures.get(key);
     }
-    return JSON.stringify({presets,stagedImages,flagPanels,flagControls,dialogs,children:Object.fromEntries(children),privateDialogs:Object.fromEntries(closures),registered:Object.fromEntries(registered)});
+    const inheritedLabels=umsSingleLabels(file,source,singleLabels,shadow,collisions);
+    return JSON.stringify({inheritedLabels,presets,stagedImages,flagPanels,flagControls,dialogs,children:Object.fromEntries(children),privateDialogs:Object.fromEntries(closures),registered:Object.fromEntries(registered)});
 }
 
 // Only native constructors with immutable arguments may run again in the

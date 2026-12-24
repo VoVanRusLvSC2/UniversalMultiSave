@@ -600,6 +600,10 @@ def generate(
         rows,unbound_cells = expand_fixed_controls(rows, observed, scalar)
         if scalar:
             signature=(signature,"registered-scalar47",sorted(scalar.items()))
+    from .compiler.dialogs import inherited_labels
+    reset_labels = inherited_labels(scripts, scalar, checks, report)
+    if reset_labels:
+        signature=(signature, "inherited-label47", sorted(reset_labels.items()))
     if rebuild:
         signature=(signature,"widget-slot47",sorted(rebuild.items()))
     if derived:
@@ -748,6 +752,8 @@ def generate(
         lines.append(galaxy("ExternalWidget"))
     if observed:
         lines.append(galaxy("ObservedWidget"))
+    if reset_labels:
+        lines.append(galaxy("InheritedLabel"))
     ai = bool(
         re.search(
             r"\b(?:AICampaignStart|AISetDifficulty|AISetAPM|AIAttackWaveSend|AIWaveSend)\s*\(",
@@ -1101,7 +1107,11 @@ def generate(
                         stock_checks.extend([lines[-1], f'    if (UMS_LoadInt(k+"Slot47")==2 && UMSL47_Owns(k,true,{v}) && {verified}) {{ UMSX_CheckStock47(k,{v}); }}'])
                         stock_checks.extend(f"    {i}+=1; }}" for i,_ in reversed(loops))
                         stmt=f"UMSX_StockPosition47({v}); " + stmt
-                    stmt=(galaxy("CaptureWidget" if save else "RebuildWidget")
+                    recipe = galaxy("CaptureWidget" if save else "RebuildWidget")
+                    if not save and path in reset_labels:
+                        recipe = galaxy("LabelReset") + recipe
+                        stmt += f" UMSL47_LabelApplied(k,{v});"
+                    stmt=(recipe
                           .replace("@live",live).replace("@verified",verified)
                           .replace("@field",v).replace("@control",control).replace("@release",release)
                           .replace("@restore",stmt).replace("@capture",stmt).replace("@create",create))

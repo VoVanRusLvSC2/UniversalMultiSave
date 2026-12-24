@@ -115,7 +115,7 @@ def _fixed_slots(tree, candidates, counts):
     return {name:slots for name,slots in sites.items() if len(slots)==counts[name]}
 
 
-def scalar_families(source, tree, observed, others):
+def scalar_families(source, tree, observed, others, labels=None):
     counts = Counter(name for name, _, _ in tree["widgets"]["registrations"])
     escaped = set(tree["widgets"]["unsafeScalar"])
     candidates = {name for name in observed if counts[name]>=1 and ("[" in name or counts[name]==1)
@@ -164,6 +164,11 @@ def scalar_families(source, tree, observed, others):
                 body = _project(recipe, [child])
                 if body:
                     result[child] = (owner,body,())
+    if labels is not None:
+        for field, owner in plan.get("inheritedLabels", {}).items():
+            if (owner in result and field in result and result[field][0]==owner
+                    and result[owner][2]==(field,)):
+                labels[field]=owner
     return result
 
 

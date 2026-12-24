@@ -90,9 +90,10 @@ def observe_widgets(exported, files, state):
     other_sources = [exported, *(text for key,text in files.items() if key!=path)]
     tree = index(source)
     state.scalar_widgets = {}
+    state.inherited_labels = {}
     if not any("TriggerAddEventDialogControl" in text for text in other_sources):
         available = {name:next(iter(kinds)) for name,kinds in by_path.items() if len(kinds)==1}
-        families = scalar_families(source, tree, available, other_sources)
+        families = scalar_families(source, tree, available, other_sources, state.inherited_labels)
         for owner, (parent, body, members) in families.items():
             if parent or any(state.guarded_widgets.get(m,owner)!=owner for m in members):
                 continue

@@ -44,7 +44,7 @@ function umsWidgets(file,text) {
         return "?";
     };
     const late=[], made=[], escaped=new Set(), destroyed=new Set(), shadows=new Set();
-    const literalSlots=[], widgetRetirements=[], widgetOwners=[], registrations=[], invalidWrites=new Set(), sentinels=[], written=new Set();
+    const unprovenGetters=[], literalSlots=[], widgetRetirements=[], widgetOwners=[], registrations=[], invalidWrites=new Set(), sentinels=[], written=new Set();
     const writers = new Map(), referenced = new Set(), strings = new Map(), otherEscapes = new Set();
     let dynamicCallback = false;
     function containingFunction(node) {
@@ -297,11 +297,22 @@ function umsWidgets(file,text) {
                 writers.set(id,writers.has(id) ? null : containingFunction(node));
                 if (spell(p.right)==="0") continue;
                 const origin=sdkUI(p.right) ? call(p.right) : "";
-                if (!((origin==="DialogLastCreated" || origin==="DialogControlLastCreated")
-                      && observe(p,id,origin==="DialogControlLastCreated"))) invalidWrites.add(id);
+                const getter=origin==="DialogLastCreated" || origin==="DialogControlLastCreated";
+                const registered=getter && observe(p,id,origin==="DialogControlLastCreated");
+                if (!registered) invalidWrites.add(id);
                 const stmt=p.parent, seq=stmt.parent?.statements;
                 const at=seq?.indexOf(stmt) ?? -1;
                 const prev=at>0 ? seq[at-1].expression : null;
+                // Keep unproven handoffs separate. A getter after a yield is
+                // useful diagnostic evidence but is not a constructor proof.
+                if (getter && !registered) {
+                    const direct=tag(stmt)==="ExpressionStatement" && stmt.expression===p;
+                    const preceding=direct && tag(seq?.[at-1])==="ExpressionStatement" ? call(prev) : "";
+                    const before=preceding==="Wait" && at>1 && tag(seq[at-2])==="ExpressionStatement"
+                        ? call(seq[at-2].expression) : "";
+                    unprovenGetters.push([id,origin==="DialogLastCreated"?"Dialog":"Control",
+                        p.right.expression.pos,preceding,before]);
+                }
                 if (origin==="DialogLastCreated" && call(prev)==="DialogCreate" && sdkUI(prev)) {
                     recipe(p.left,prev,false);
                     made.push([id,"Dialog",""]);continue;
@@ -348,7 +359,7 @@ function umsWidgets(file,text) {
     const recipes=candidates.filter(([key,owner,args])=>!args.some(arg=>shadowedConstants.has(arg)) && writers.get(key) && !escaped.has(key)
         && !shadows.has(key.split(/[.\[]/)[0])
         && ![...written,...escaped].some(parent=>key.startsWith(parent+".") || key.startsWith(parent+"[")));
-    return {unsafeScalar:[...unsafeScalar,...shadows],recipes,dormant,vacant,literalSlots,widgetRetirements,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all};
+    return {unprovenGetters,unsafeScalar:[...unsafeScalar,...shadows],recipes,dormant,vacant,literalSlots,widgetRetirements,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all};
 }
 
 // Extract complete statements only. Argument expressions can contain nested

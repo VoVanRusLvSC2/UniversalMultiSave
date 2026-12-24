@@ -1,0 +1,5 @@
+if (UMSL47_Owns(k,true,@field) && @verified && DialogControlGetType(@field)==c_triggerControlTypeLabel && UMSL47_LabelReset(k,@field)) {
+    UMSL47_ForgetControl(@field);
+    UMSL47_DialogControlDestroy(@field);
+    @field=0;
+}

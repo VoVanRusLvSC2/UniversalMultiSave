@@ -1,0 +1,4 @@
+    if (!UMSL47_LabelRecord("@key","@owner")) {
+        DataTableSetString(true,"UMS.Block","Missing label state @path");
+        return false;
+    }
