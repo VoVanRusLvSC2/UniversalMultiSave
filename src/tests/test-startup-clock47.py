@@ -62,3 +62,69 @@ assert vm.eval("expired=false;dormant=true;db.TKnown=false;db.TIdle=true;save();
 assert vm.eval("dormant=false;load();error.includes('Idle')")
 assert vm.eval("db={};load();!error")
 print("PASS static timer lifetime, stale intervals, boundary rearm, expired and dormant logical pause")
+
+array_source="""
+timer[3] gv_clock;
+trigger gt_run;
+bool gt_run_Func(bool testConds,bool runActions){return true;}
+void Globals(){
+    int slot;
+    for(slot=0;slot<=2;slot+=1){gv_clock[slot]=TimerCreate();}
+}
+void InitMap(){
+    Globals();
+    gt_run=TriggerCreate("gt_run_Func");
+    TriggerAddEventTimer(gt_run,gv_clock[2]);
+}
+void Start(int i){ TimerStart(gv_clock[i],4.0,false,c_timeGame); }
+"""
+def array_origins(src):
+    known=set()
+    callbacks=permanent_triggers(src,timer_fields=["gv_clock[3]"],startup_timers=known)
+    return known,callbacks
+known,callbacks=array_origins(array_source)
+assert known=={"gv_clock[i0]"} and "gt_run" in callbacks,(known,callbacks)
+code,report=generate(array_source,[],[],expanded=True)
+assert "Supported\ttimer\tgv_clock[i0]\tStartup timer array" in report,report[:450]
+assert "UMSX_TimerGetDuration(gv_clock[i0])" in code
+verify_worker(code)
+for bad in ("slot<=1","slot<2","slot<=3","slot!=2"):
+    assert not any(array_origins(array_source.replace("slot<=2",bad)))
+for bad in ("gv_clock[1]=TimerCreate();","Unknown(gv_clock[0]);","Unknown(gv_clock);","Globals();"):
+    assert not any(array_origins(array_source.replace("Globals();","Globals();"+bad)))
+assert not array_origins(array_source.replace("gv_clock[2]","gv_clock[3]"))[1]
+assert not array_origins(array_source.replace("gv_clock[2]","gv_clock[Which()]"))[1]
+assert not array_origins(array_source.replace("Globals();","").replace("gv_clock[2]);","gv_clock[2]);Globals();"))[1]
+assert not any(array_origins(array_source.replace("slot+=1","slot+=2")))
+assert not any(array_origins(array_source.replace("slot=0","slot=1")))
+assert not any(array_origins(array_source.replace("gv_clock[slot]","gv_clock[0]")))
+print("PASS complete startup timer arrays, fixed subscriptions, coverage, ownership, order and bounds")
+
+# Execute the generated index/key loops, including the readback pass.
+def clock_loop(name):
+    start=code.index("i0=0;",code.index("void UMS_Auto"+name+"() {"))
+    end=code.index("}",code.index("i0+=1;",start))+1
+    return "function "+name+"(){let i0,k;"+code[start:end]+"}"
+vm.eval("""
+let gv_clock=[{left:1},{left:2},{left:3}];
+let IntToString=String;
+function UMS_SaveInt(k,v){db[k]=v;}
+function UMS_LoadInt(k){return db[k];}
+function TimerGetDuration(){return 10;}
+function UMSX_Timer(k,v,save){
+ if(save){db[k+"Known"]=true;db[k+"value"]=v.left;}
+ else v.left=db[k+"value"];
+}
+UMSX_TimerGetRemaining=v=>v.left;
+duration=10;paused=false;expired=false;logical=false;dormant=false;db={};error="";
+"""+clock_loop("Save")+clock_loop("PrepareFields")+clock_loop("Restore"))
+assert vm.eval("""
+Save();
+for(let i=0;i<100;i++){
+ for(const t of gv_clock)t.left=77;
+ PrepareFields(); Restore();
+ if(error || gv_clock.some((v,j)=>v.left!==j+1)) throw Error(error || "slot alias");
+}
+gv_clock[1].left=99;Restore();error.includes("remainder") && error.endsWith("_1")
+""")
+print("PASS emitted timer slot keys x100, independent remainders and wrong-slot readback")

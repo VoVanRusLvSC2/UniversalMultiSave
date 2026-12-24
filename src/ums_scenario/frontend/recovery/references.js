@@ -530,6 +530,61 @@ function umsBorrowedArguments(file,tag,spell,natives,local,type="trigger") {
     };
 }
 
+// Only a complete, straight-line startup loop creates one timer per slot.
+// Every later use must borrow a timer without replacing or escaping it.
+function umsStartupTimerArrays(file,tag,spell,fields,order,functions,safe) {
+    const arrays=new Map(), rejected=new Set();
+    if (!order) return arrays;
+    const decimal=n=>tag(n)==="NumericLiteral" && /^(0|[1-9][0-9]*)$/.test(spell(n)) ? Number(spell(n)) : NaN;
+    for (const n of file.statements) {
+        if (tag(n)!=="VariableDeclaration" || tag(n.type)!=="ArrayType" ||
+            spell(n.type.elementType)!=="timer" || n.initializer) continue;
+        const key=spell(n.name), size=decimal(n.type.size);
+        if (!fields.has(key+"["+size+"]") || !(size>0 && size<=2147483647)) continue;
+        if (arrays.has(key)) rejected.add(key);
+        arrays.set(key,{size,decl:n,created:null});
+    }
+    const operator=n=>tag(n)==="BinaryExpression" ? spell(n.operatorToken) : "";
+    const ident=(n,key)=>tag(n)==="Identifier" && spell(n)===key;
+    const scan=[file];
+    while (scan.length && arrays.size) {
+        const node=scan.pop();
+        sdk_utils.forEachChild(node,c=>{scan.push(c);});
+        if (tag(node)!=="Identifier") continue;
+        const key=spell(node), item=arrays.get(key);
+        if (!item || node===item.decl.name || rejected.has(key)) continue;
+        const slot=node.parent, p=slot.parent;
+        if (tag(slot)!=="ElementAccessExpression" || slot.expression!==node) {
+            rejected.add(key); continue;
+        }
+        if (tag(p)==="CallExpression" && tag(p.expression)==="Identifier" && !functions.has(spell(p.expression))) {
+            const name=spell(p.expression);
+            if ((p.arguments[0]===slot && safe.has(name)) ||
+                (name==="TriggerAddEventTimer" && p.arguments[1]===slot)) continue;
+        }
+        if (["==","!="].includes(operator(p))) continue;
+        const stmt=p.parent, body=stmt?.parent, loop=body?.parent;
+        if (item.created!==null || operator(p)!=="=" || p.left!==slot ||
+            tag(p.right)!=="CallExpression" || !ident(p.right.expression,"TimerCreate") || p.right.arguments.length ||
+            tag(stmt)!=="ExpressionStatement" || tag(body)!=="Block" || body.statements.length!==1 ||
+            tag(loop)!=="ForStatement" || !order.has(loop) || tag(slot.argumentExpression)!=="Identifier") {
+            rejected.add(key); continue;
+        }
+        const idx=spell(slot.argumentExpression), init=loop.initializer, step=loop.incrementor, test=loop.condition;
+        const local=loop.parent.statements.some(d=>tag(d)==="VariableDeclaration" && d.pos<loop.pos &&
+            spell(d.type)==="int" && spell(d.name)===idx);
+        if (!local || operator(init)!=="=" || !ident(init.left,idx) || decimal(init.right)!==0 ||
+            operator(step)!=="+=" || !ident(step.left,idx) || decimal(step.right)!==1 ||
+            !["<","<="].includes(operator(test)) || !ident(test.left,idx) ||
+            decimal(test.right)+(operator(test)==="<="?1:0)!==item.size) {
+            rejected.add(key); continue;
+        }
+        item.created=order.get(loop);
+    }
+    for (const [k,v] of arrays) if (rejected.has(k) || v.created===null) arrays.delete(k);
+    return arrays;
+}
+
 function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=false,placedJSON="[]",includeTimers=false) {
     // A reference is permanent only if every use preserves its lifetime.
     // Unknown consumers, aliases and writes through shadowed locals fail closed.
@@ -620,6 +675,7 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
         }
     }
     const timerOrigins=new Map();
+    let timerArrays=new Map();
     if (order && !functions.has("TimerCreate") && !functions.has("TriggerAddEventTimer")) {
         const candidates=new Set(), rejected=new Set();
         for (const n of file.statements) {
@@ -631,6 +687,8 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
         const scan=[file];
         const safeTimer=new Set(["TimerStart","TimerRestart","TimerPause","TimerGetRemaining",
             "TimerGetDuration","TimerGetElapsed","TimerIsPaused","TimerWindowCreate","libNtve_gf_StopTimer"]);
+        timerArrays=umsStartupTimerArrays(file,tag,spell,timerFields,order,functions,safeTimer);
+        for (const [key,item] of timerArrays) timerOrigins.set(key+"[i0]",item.created);
         const borrowsTimer=umsBorrowedArguments(file,tag,spell,safeTimer,functions,"timer");
         while (scan.length && candidates.size) {
             const n=scan.pop();
@@ -661,6 +719,13 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
         const kind=tag(arg), raw=spell(arg);
         if (type==="timer") {
             const stmt=arg.parent?.parent;
+            if (kind==="ElementAccessExpression" && tag(arg.expression)==="Identifier") {
+                const item=timerArrays.get(spell(arg.expression));
+                const slot=spell(arg.argumentExpression);
+                return !!item && order.has(stmt) && order.get(stmt)>item.created &&
+                    tag(arg.argumentExpression)==="NumericLiteral" && /^(0|[1-9][0-9]*)$/.test(slot) &&
+                    Number(slot)<item.size;
+            }
             return kind==="Identifier" && timerOrigins.has(raw) && order.has(stmt) &&
                 order.get(stmt)>timerOrigins.get(raw);
         }
