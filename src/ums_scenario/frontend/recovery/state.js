@@ -1807,7 +1807,10 @@ function umsStartupRegions(file,source) {
         if (tag(n)==="FunctionDeclaration" && ["RegionRect","RegionCircle","Point"].includes(spell(n.name))) return [];
         if (tag(n)==="StructDeclaration")
             records.set(spell(n.name),new Map(n.members.map(m=>[spell(m.name),spell(m.type)])));
-        if (tag(n)==="VariableDeclaration" && !n.initializer) roots.set(spell(n.name),spell(n.type));
+        if (tag(n)==="VariableDeclaration") {
+            if (n.initializer || roots.has(spell(n.name))) invalid.add(spell(n.name));
+            else roots.set(spell(n.name),spell(n.type));
+        }
     }
     const num=a=>tag(a)==="NumericLiteral" ||
         (tag(a)==="PrefixUnaryExpression" && spell(a).startsWith("-") && tag(a.operand)==="NumericLiteral");
@@ -1863,9 +1866,8 @@ function umsStartupRegions(file,source) {
         return invalid.has(prefix) || invalid.has(prefix.split("[")[0]);
     });
     const isolated=!calls.size && [...targets].every(key=>owned.has(key) && safe(key));
-    const owners=[...targets].map(key=>key.split(".")[0].split("[")[0]);
     return [...made].filter(([key,recipe])=>recipe && safe(key)).map(([key,recipe])=>
-        [key,recipe,isolated && !targets.has(key),owners]);
+        [key,recipe,isolated && !targets.has(key)]);
 }
 
 function umsGlobalShapes(file,source) {

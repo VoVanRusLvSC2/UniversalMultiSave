@@ -231,18 +231,17 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
             root_name=key.split(".",1)[0].split("[",1)[0]
             if all(root_name not in other for j,other in enumerate(sources) if j!=i):
                 result.private_shapes[key]=kind
-    if "RegionRect" in exported or "RegionCircle" in exported:
+    if any("RegionRect" in src or "RegionCircle" in src for src in sources):
         from ..frontend.recovery_ast import index
-        anchors=index(exported).get("startupRegions",())
-        if anchors:
-            outside={token.text for text in files.values() for token in tokens(text) if token.kind=="name"}
-            if not outside.intersection(("RegionRect","RegionCircle","Point","InitMap")):
-                result.startup_regions=tuple(sorted((key,recipe) for key,recipe,_,_ in anchors
-                    if key not in result.private_shapes and key.split(".")[0] not in outside
-                    and not any(s in key for s in ("UMSW_","uwRegionCursor","uwRecentRegionKey"))))
-            external_edits=outside.intersection(("RegionAddRegion","RegionAddRect","RegionAddCircle"))
-            result.mutable_geometry={key for key,_,isolated,owners in anchors
-                                     if not isolated or external_edits or outside.intersection(owners)}
+        # The editor wrapper can put InitMap and the startup assignments in
+        # different translation units. Resolve ownership over the reachable
+        # closure, including callers, shadowing and writes in other files.
+        closure=index("\n".join(sources))
+        anchors=() if closure["errors"] else closure.get("startupRegions",())
+        result.startup_regions=tuple(sorted((key,recipe) for key,recipe,_ in anchors
+            if key not in result.private_shapes
+            and not any(s in key for s in ("UMSW_","uwRegionCursor","uwRecentRegionKey"))))
+        result.mutable_geometry={key for key,_,isolated in anchors if not isolated}
     if any("DialogDestroy" in s or "DialogControlDestroy" in s for s in sources):
         guard_widgets(exported, files, result)
     if "c_invalidDialog" in exported or any("DialogDestroy" in s or "DialogControlDestroy" in s for s in sources):

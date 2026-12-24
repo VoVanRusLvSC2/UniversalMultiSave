@@ -67,3 +67,10 @@ for change in ("void Copy(){gv_others.corners[1]=gv_alias;}",
 assert scan(sample+other,{"extra":"void Change(){gv_others.corners[2]=gv_alias;}"}).mutable_geometry
 assert scan(sample,{"extra":"void Change(region a){RegionAddRegion(a,a);}"}).mutable_geometry
 print("PASS disjoint additive geometry and conservative aliases through arrays and includes")
+
+wrapper='include "Library"\nvoid InitMap(){Boot();}'
+library=sample.replace("InitMap","Boot")
+assert scan(wrapper,{"Library":library}).startup_regions==anchors
+assert not scan(wrapper,{"Library":library,"Other":"void Again(){Boot();}"}).startup_regions
+assert not scan(wrapper,{"Library":library,"Other":"void Clear(){gv_slot.area=null;}"}).startup_regions
+print("PASS startup ownership spans the editor wrapper and reachable libraries")
