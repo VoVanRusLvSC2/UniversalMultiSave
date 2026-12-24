@@ -149,6 +149,68 @@ for(let i=0;i<100;i++){
 }
 console.log("PASS reverse control bindings survive 100 ID swaps");
 
+load('ums_scenario/galaxy/ForgetControl.galaxy');
+Object.assign(a,{PlayerType:()=>1,c_playerTypeUser:1});
+for(let i=0;i<100;i++){
+ a.UMSX_Key('main',0,405);
+ a.UMSX_Key('alt',0,405);
+ a.UMSX_Key('alt',405,405);
+ a.UMSX_Key('alt',0,405);
+ a.UMSX_Key('middle',0,405);
+ a.UMSX_Key('tail',0,405);
+ a.UMSX_Key('middle',405,0);
+ a.UMSX_Key('tail',405,0);
+ a.UMSX_Key('alt',405,406);
+ assert.equal(table.get('UMS.id.405'),'main');
+ a.UMSX_Key('third',0,405);
+ a.UMSL47_ForgetControl(405);
+ assert(!table.has('UMS.id.405')&&!table.has('UMS.key.main')&&!table.has('UMS.key.third'));
+ assert.equal(table.get('UMS.key.alt'),406);
+ a.UMSX_Key('third',405,405);
+ assert.equal(table.get('UMS.id.405'),'third');
+ a.UMSX_Key('third',405,0);
+ a.UMSL47_ForgetControl(406);
+}
+console.log("PASS reused control clears all previous aliases and retains moved parent x100");
+
+// Compare the runtime tables with a simple forward map. The old ID passed
+// by the registry deliberately lags behind retirement and reuse.
+const expected=new Map(),registered=new Map();
+let seed=12345;
+function sample(limit){
+ seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+ return Math.floor(seed*limit/4294967296);
+}
+for(let step=0;step<4096;step++){
+ const id=500+sample(8),key='r'+sample(40);
+ if(sample(5)===0){
+  a.UMSL47_ForgetControl(id);
+  for(const [k,v] of expected) if(v===id) expected.delete(k);
+ }else{
+  const next=sample(6)===0?0:id;
+  a.UMSX_Key(key,registered.get(key)||0,next);
+  registered.set(key,next);
+  if(next)expected.set(key,next);else expected.delete(key);
+ }
+ const visited=new Set();
+ for(let n=500;n<508;n++){
+  let k=table.get('UMS.id.'+n);
+  while(k!==undefined){
+   assert(!visited.has(k),'loop or duplicate '+k);
+   visited.add(k);
+   assert.equal(expected.get(k),n);
+   assert.equal(table.get('UMS.key.'+k),n);
+   k=table.get('UMS.alias.'+k);
+  }
+ }
+ assert.equal(visited.size,expected.size);
+ for(const k of registered.keys())if(!expected.has(k)){
+  assert(!table.has('UMS.alias.'+k));
+  assert(!table.has('UMS.key.'+k));
+ }
+}
+console.log("PASS 4096 mixed control registration, move, retirement and ID reuse operations");
+
 const grayWrites=[];
 Object.assign(a,{
   UMSX_libNtve_gf_SetDialogItemDesaturated(id,value,pg){grayWrites.push([id,value,...pg])},

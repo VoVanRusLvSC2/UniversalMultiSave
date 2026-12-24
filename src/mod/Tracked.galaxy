@@ -1175,13 +1175,39 @@ void UMSX_DialogControlSetPositionRelative(int id,playergroup pg,int anchor,int 
 }
 // Bind live IDs only for this process. Clear stale aliases on destruction.
 void UMSX_Key(string key,int oldId,int newId) {
-    string previous="UMS.id."+IntToString(oldId);
-    // Another control may already have claimed this ID during rebinding.
-    if (oldId>0 && oldId!=newId && DataTableValueExists(true,previous) && DataTableGetString(true,previous)==key) {
-        DataTableValueRemove(true,previous);
+    string previous;
+    string head="UMS.id."+IntToString(newId);
+    string forward="UMS.key."+key;
+    string link="UMS.alias."+key;
+    string cursor;
+    // The reverse entry is the head of all live aliases for this handle.
+    // The registry can still contain an old integer after a constructor
+    // retired its entire generation. Use the actual forward entry.
+    if (DataTableValueExists(true,forward)) {
+        oldId=DataTableGetInt(true,forward);
+        previous="UMS.id."+IntToString(oldId);
+        if (oldId==newId) { return; }
+        while (DataTableValueExists(true,previous)) {
+            cursor=DataTableGetString(true,previous);
+            if (cursor==key) {
+                if (DataTableValueExists(true,link)) {
+                    DataTableSetString(true,previous,DataTableGetString(true,link));
+                }
+                else { DataTableValueRemove(true,previous); }
+                break;
+            }
+            previous="UMS.alias."+cursor;
+        }
     }
-    if (newId>0) { DataTableSetString(true,"UMS.id."+IntToString(newId),key); }
-    DataTableSetInt(true,"UMS.key."+key,newId);
+    DataTableValueRemove(true,link);
+    if (newId>0) {
+        if (DataTableValueExists(true,head)) {
+            DataTableSetString(true,link,DataTableGetString(true,head));
+        }
+        DataTableSetString(true,head,key);
+        DataTableSetInt(true,forward,newId);
+    }
+    else { DataTableValueRemove(true,forward); }
 }
 bool UMSX_StandardControl(int id) {
     int t=DialogControlGetType(id);

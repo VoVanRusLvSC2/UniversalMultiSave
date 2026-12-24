@@ -5,9 +5,20 @@ void UMSL47_ForgetControl(int id) {
     string base=IntToString(id);
     string suffix;
     string k;
+    string head="UMS.id."+base;
+    string alias;
     int mask;
     int bit;
     if (id<=0) { return; }
+    // A replacement may reuse this ID before the registry refreshes.
+    // Retire all keys for that generation, including movie/anchor aliases.
+    while (DataTableValueExists(true,head)) {
+        alias=DataTableGetString(true,head);
+        DataTableValueRemove(true,head);
+        if (!DataTableValueExists(true,"UMS.key."+alias) || DataTableGetInt(true,"UMS.key."+alias)!=id) { break; }
+        DataTableValueRemove(true,"UMS.key."+alias);
+        head="UMS.alias."+alias;
+    }
     DataTableValueRemove(true,"UMS.xml."+base);
     DataTableValueRemove(true,"UMS.fadeEnd."+base);
     while (p<c_maxPlayers) {
