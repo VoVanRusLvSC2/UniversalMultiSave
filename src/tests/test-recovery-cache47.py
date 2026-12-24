@@ -50,3 +50,16 @@ assert "custom.galaxy:9" in signals[0] and "Choose -> DialogControlCreate" in si
 safe=sample.replace("    int i;","    int i; DialogCreate(1,2,3,4,5,true);")
 assert "ConditionalHandle" not in data_inventory({"safe.galaxy":safe})
 print("PASS conditional dialog creation across loop exit, direct in-branch use and guaranteed outer constructor")
+
+sources={"MapScript.galaxy":'void InitMap(){ Register(); TriggerCreate("OnDeath"); }',
+         "triggers.galaxy":"""void Register(){
+    TriggerAddEventUnitRegion(t,UnitRefFromUnit(EventUnit()),RegionFromId(13),true);
+}
+void OnDeath(){ EventUnit(); }
+"""}
+warnings=[s for s in data_inventory(sources).splitlines() if s.startswith("EventContextRisk")]
+assert len(warnings)==1 and "triggers.galaxy:2" in warnings[0],warnings
+assert "InitMap -> Register -> EventUnit" in warnings[0]
+sources["helpers.galaxy"]="unit EventUnit(){return null;}"
+assert "EventContextRisk" not in data_inventory(sources)
+print("PASS initialization diagnostics follow direct includes, exclude registered callbacks and shadowed event functions")

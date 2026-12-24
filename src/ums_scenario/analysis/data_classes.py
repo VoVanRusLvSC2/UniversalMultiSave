@@ -44,17 +44,59 @@ def gui_catalog():
     return json.loads(filename.read_text("utf8"))
 
 
+def initialization_event_warnings(trees):
+    """Trace direct calls only. A registered callback does not run in its creator's context."""
+    from collections import deque
+    definitions = Counter(name for tree in trees.values() for _, _, name in tree["functions"])
+    if definitions["InitMap"] != 1:
+        return
+    edges = defaultdict(set)
+    uses = []
+    for path, tree in trees.items():
+        if tree["errors"]:
+            continue
+        owners = tree["functions"]
+        for start, _, owner, name, argc in tree["calls"]:
+            if owner < 0:
+                continue
+            caller = owners[owner][2]
+            if definitions[name] == 1:
+                edges[caller].add(name)
+            elif not definitions[name] and not argc and name in {
+                "EventUnit", "EventPlayer", "EventTimer", "EventDialogControl"
+            }:
+                uses.append((path, start, caller, name))
+    parent = {"InitMap": None}
+    todo = deque(parent)
+    while todo:
+        current = todo.popleft()
+        for child in sorted(edges[current]):
+            if child not in parent:
+                parent[child] = current
+                todo.append(child)
+    for path, start, caller, name in uses:
+        if caller not in parent:
+            continue
+        chain = [name]
+        while caller:
+            chain.append(caller)
+            caller = parent[caller]
+        yield path, start, " -> ".join(reversed(chain))
+
+
 def data_inventory(sources):
     """Report source types separately from actual generated property bindings."""
     catalog = native_classes()
     counts = defaultdict(Counter)
     notices = [f"EditorClass\t{kind}\t{','.join(values) or 'Unknown'}\tNative representation only"
                for kind,values in gui_catalog().items()]
+    trees = {}
     for path, text in sources.items():
         tree = index(text)
         if tree["errors"]:
             notices.append(f"TypeAuditIncomplete\t{path}\tRecovery syntax diagnostics")
             continue
+        trees[path] = {key:tree[key] for key in ("functions","calls","errors")}
         state = tree["state"]
         for owner, factory, line, action in tree.get("conditionalLast", ()):
             notices.append(f"ConditionalHandle\t{path}:{line}\t{owner} -> {action}\tDialogCreate on line {factory} may be skipped. DialogLastCreated can be stale or empty.")
@@ -69,6 +111,9 @@ def data_inventory(sources):
             notices.append(f"TypeAlias\t{alias}\t{kind}\t{path}:{line}")
         for kind,n in state["locals"].items():
             counts[kind]["local"] += n
+    for path, start, chain in initialization_event_warnings(trees):
+        line = sources[path].count("\n", 0, start) + 1
+        notices.append(f"EventContextRisk\t{path}:{line}\t{chain}\tMap initialization may have no triggering event. Check the original script before relying on this value.")
     for kind in sorted(set(catalog) | set(counts)):
         c = counts[kind]
         policy = "Aggregate" if c["struct"] else "Alias" if c["alias"] else class_policy(kind)
