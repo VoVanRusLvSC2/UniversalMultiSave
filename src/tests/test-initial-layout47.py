@@ -10,7 +10,7 @@ def function(name):
     body = re.search(r"^\w+ "+name+r"\(.*?^}",source,re.S|re.M)[0]
     verify_worker(body)
     body = re.sub(r"^\w+ (\w+)\(",r"function \1(",body)
-    body = re.sub(r"^    (?:int|string|playergroup) ","    let ",body,flags=re.M)
+    body = re.sub(r"^    (?:int|string|playergroup|bool) ","    let ",body,flags=re.M)
     return re.sub(r"\b(?:int|bool|text|color|fixed|string|playergroup) (?=\w+[,)])","",body)
 
 names=["ums_resetControl","UMSX_LayoutKey","UMSX_InitialLayout","UMSX_Layout","UMSX_State"]
@@ -95,7 +95,7 @@ const c_maxPlayers=4,c_playerTypeUser=1,c_playerStatusActive=1;
 const c_triggerControlPropertyChecked=1,c_triggerControlPropertyTooltip=2,
       c_triggerControlPropertyTiled=3,c_triggerControlPropertyClickOnDown=4,
       c_triggerControlPropertyBackgroundVisible=5,c_triggerControlPropertyAcceptMouseTarget=6,
-      c_triggerControlTypeCheckBox=7;
+      c_triggerControlTypeCheckBox=7,c_triggerControlTypeEditBox=8;
 const PlayerType=p=>1,PlayerStatus=p=>1,PlayerGroupAll=()=>[1,2,3],PlayerGroupHasPlayer=(g,p)=>g.includes(p);
 const IntToString=String,ColorWithAlpha=(...v)=>v.join(",");
 function DataTableValueExists(_,k){return table.has(k)}
@@ -163,7 +163,7 @@ print("PASS checkbox script and XML constructor routing with single argument eva
 vm=quickjs.Context()
 vm.eval("""
 let table={},bank={},live={},reads=0,standard=true,kind=1,failed=false,error="";
-const c_triggerControlTypeSlider=1,c_triggerControlPropertyValue=8,c_triggerControlTypeProgressBar=3,
+const c_triggerControlTypeEditBox=7,c_triggerControlTypeSlider=1,c_triggerControlPropertyValue=8,c_triggerControlTypeProgressBar=3,
       c_triggerControlPropertyMinValue=2,c_triggerControlPropertyMaxValue=4;
 const IntToString=String;
 function DialogControlGetType(id){return kind}

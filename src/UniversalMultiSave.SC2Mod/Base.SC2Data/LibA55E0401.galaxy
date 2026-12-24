@@ -2692,10 +2692,16 @@ void UMSX_Properties(string key,string m,int id,int p,playergroup pg,bool save) 
     int bits;
     int kind;
     string k=key+"Prop";
+    string edit;
+    bool liveEdit=DialogControlGetType(id)==c_triggerControlTypeEditBox && UMSX_StandardControl(id);
     m=m+"Prop";
     if (save) {
-        if (!DataTableValueExists(true,m)) { return; }
-        bits=DataTableGetInt(true,m);
+        bits=0;
+        if (DataTableValueExists(true,m)) { bits=DataTableGetInt(true,m); }
+        // Typing and clearing an edit box do not call the map's setter.
+        // Never let an earlier script default overwrite live input on load.
+        if (liveEdit) { bits=bits|128; }
+        if (bits==0) { return; }
         UMS_SaveInt(k,bits);
     }
     else {
@@ -2772,8 +2778,22 @@ void UMSX_Properties(string key,string m,int id,int p,playergroup pg,bool save) 
         else { UMSX_DialogControlSetPropertyAsBool(id,c_triggerControlPropertyChecked,pg,UMS_LoadBool(k+"64")); }
     }
     if ((bits&128)!=0) {
-        if (save) { UMS_SaveString(k+"128",DataTableGetString(true,m+"128")); }
-        else { UMSX_DialogControlSetPropertyAsString(id,c_triggerControlPropertyEditText,pg,UMS_LoadString(k+"128")); }
+        if (save) {
+            if (liveEdit) { edit=DialogControlGetPropertyAsString(id,c_triggerControlPropertyEditText,p); }
+            else { edit=DataTableGetString(true,m+"128"); }
+            UMS_SaveString(k+"128",edit);
+        }
+        else {
+            if (!UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"S"+k+"128")) {
+                DataTableSetString(true,"UMS.VerifyError","Missing edit text "+key+" P"+IntToString(p));
+                return;
+            }
+            edit=UMS_LoadString(k+"128");
+            UMSX_DialogControlSetPropertyAsString(id,c_triggerControlPropertyEditText,pg,edit);
+            if (liveEdit && DialogControlGetPropertyAsString(id,c_triggerControlPropertyEditText,p)!=edit) {
+                DataTableSetString(true,"UMS.VerifyError","Edit text mismatch "+key+" P"+IntToString(p));
+            }
+        }
     }
     if ((bits&256)!=0) {
         if (save) { UMS_SaveString(k+"256",DataTableGetString(true,m+"256")); }

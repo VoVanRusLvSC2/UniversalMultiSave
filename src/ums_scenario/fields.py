@@ -220,7 +220,8 @@ def generate(
     for path, t, loops in gui_rows + scripts.rows:
         if path.lower().startswith("gt_ums"):
             continue
-        if path in unused:
+        # Unowned revealers still need the live null guard for opaque writes.
+        if path in unused and (t!="revealer" or shape(path) in owners):
             report.append(f"Unused\t{t}\t{path}\tAST declaration only, no parent copies or escapes")
             continue
         if t=="bank" and path.split("[",1)[0] in scripts.unused_banks:

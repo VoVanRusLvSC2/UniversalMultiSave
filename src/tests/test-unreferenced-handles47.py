@@ -25,6 +25,10 @@ void InitMap() {{ gv_root.lv_inner[1].lv_total=7; }}
         assert not unused_members(text+"void F(){ "+expr+"; }",rows)
     assert not unused_members(text+"void Broken( {",rows)
     state=ScriptState(rows=rows,roots={"gv_root"})
-    _,report=generate(text,(),(),expanded=True,scripts=state)
+    owners={"gv_root.lv_inner[].lv_areas[]":"Vision registry"} if kind=="revealer" else {}
+    if owners:
+        _,unowned=generate(text,(),(),expanded=True,scripts=state)
+        assert "Absent only" in unowned
+    _,report=generate(text,(),(),expanded=True,scripts=state,owners=owners)
     assert f"Unused\t{kind}\t{path}" in report
 print("PASS declaration-only region, revealer and actor fields in indexed script records, copies and escapes excluded")

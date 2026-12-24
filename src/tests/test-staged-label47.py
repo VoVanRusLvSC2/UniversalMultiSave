@@ -74,7 +74,7 @@ vm=quickjs.Context()
 vm.eval(f'const LABEL="{label}", BUTTON="{button}";')
 vm.eval("""
 let gv_dialog=5,gv_title=7,gv_button=8,uid=8,issue="",journal={},bank={},actions=[],stale=false;
-let c_invalidDialogControlId=0,c_triggerControlTypeLabel=3,c_triggerControlTypeImage=2,c_anchorTop=1;
+let c_triggerControlTypeEditBox=7,c_invalidDialogControlId=0,c_triggerControlTypeLabel=3,c_triggerControlTypeImage=2,c_anchorTop=1;
 const c_maxPlayers=3,UMS_GetMappedPlayer=p=>3-p,PlayerType=()=>1,PlayerStatus=()=>1,c_playerTypeUser=1,c_playerStatusActive=1;
 const UMS_LoadInt=k=>bank[k]??0,UMS_LoadString=k=>bank[k]??"",UMS_LoadBool=k=>k.endsWith("HasW");
 const DataTableGetInt=(_,k)=>journal[k],DataTableGetString=DataTableGetInt,DataTableValueExists=(_,k)=>k in journal;

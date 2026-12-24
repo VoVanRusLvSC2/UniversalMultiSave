@@ -6,6 +6,8 @@ import assert from 'node:assert/strict';
 const table=new Map(), save=new Map(), skins=['','blue',''], modes=[], scales=[], heights=[];
 let now=10;
 const a={
+  libA55E0401_gv_ums_src:1,libA55E0401_gv_ums_sec:2,
+  UMSX_BankKeyExists:(_,s,k)=>k.startsWith('S')&&save.has(k.slice(1)),
   uxLayoutPending:false,uxSkipped:0,c_maxPlayers:3,c_uiModeConsole:2,uxMode30:[0,0,0],
   uxModeEnd30:[0,0,0],uxModePending30:[],uxSkin30:[],
   GameGetMissionTime:()=>now,UnitGetTag:u=>u.tag,IntToString:String,
