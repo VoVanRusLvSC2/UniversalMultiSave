@@ -196,18 +196,24 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
     if result.region_ids:
         from ..frontend.recovery_ast import index
         ids=set(result.region_ids)
+        labels=set(result.region_names)
+        paths=["MapScript.galaxy", *files]
+        shadow=any("RegionFromName" in text and any(f[2]=="RegionFromName" for f in index(text)["functions"])
+                   for text in sources)
         for i,src in enumerate(sources):
             if "RegionFromId" not in src and "RegionFromName" not in src:
                 continue
             tree=index(src)
             if tree["errors"]:
                 continue
-            for key,used,named,helpers in tree.get("placedOrigins",()):
-                if not ids.issuperset(used) or named and not result.region_names:
+            for key,used,named,helpers,computed in tree.get("placedOrigins",()):
+                if not ids.issuperset(used) or ((named or computed) and (shadow or not labels or not labels.issuperset(named))):
                     continue
                 names={key.split(".",1)[0].split("[",1)[0],*helpers}
                 if not any(n in other for j,other in enumerate(sources) if i!=j for n in names):
                     result.placed_origins.add(key)
+                    if computed:
+                        result.warnings.append(f"RegionNameComputed\t{paths[i]}\t{key}\tComputed name. Snapshot validates the resulting placed ID or null.")
     shape_readers=None
     for i,src in enumerate(sources):
         if "RegionRect" not in src and "RegionCircle" not in src:

@@ -102,31 +102,18 @@ def local_shapes(declarations, initial, actions, data, readers=()):
 
 def region_diagnostics(path, source, tree, ids, names):
     """Report unproven literal lookups without changing map code or its listeners."""
-    from ..parser.lexer import tokens
     if tree["errors"] or not ids:
         return ""
     local = {fn[2] for fn in tree["functions"]}
     available = {"RegionFromName":set(names), "RegionFromId":set(ids)}
     rows = []
-    for start, end, owner, name, arity in tree["calls"]:
-        if name not in available or name in local or arity != 1:
+    for owner, line, name, literal in tree.get("regionLookups", ()):
+        if name in local:
             continue
-        parts = [t.text for t in tokens(source[start:end])]
-        if len(parts) != 4 or parts[:2] != [name, "("] or parts[-1] != ")":
-            continue
-        literal = parts[2]
-        if name == "RegionFromId":
-            if not literal.isascii() or not literal.isdecimal() or len(literal)>10:
-                continue
-            key = int(literal)
-        else:
-            if not literal.startswith('"') or not literal.endswith('"') or "\\" in literal:
-                continue
-            key = literal[1:-1]
+        key = int(literal) if name=="RegionFromId" else literal[1:-1]
         if key in available[name]:
             continue
         function = tree["functions"][owner][2] if isinstance(owner,int) and 0<=owner<len(tree["functions"]) else "<global>"
-        line = source.count("\n",0,start)+1
         detail = "no unique exact label" if name=="RegionFromName" else "no matching ID"
         call = (name+"("+literal+")").replace("\t"," ").replace("\n"," ").replace("\r"," ")
         rows.append(f"RegionLookupUnproven\t{path}:{line}\t{function}\t{call} has {detail} in Regions. Original call retained.\n")

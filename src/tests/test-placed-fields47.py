@@ -32,6 +32,19 @@ with TemporaryDirectory() as tmp:
                   "UMSF47_RegionKey(gv_slots[i0].area)==0",
                   "UMSF47_RegionKey(gv_slots[i0].area)!=UMS_LoadInt(k)"]:
         assert token in output,token
+    missing=discover(code.replace('"A"', '"Absent"'))
+    assert key not in missing.placed_origins
+    from ums_scenario.compiler.regions import region_diagnostics
+    from ums_scenario.frontend.recovery_ast import index
+    expr=code.replace('"A"', '(("Absent"))')
+    note=region_diagnostics("map.galaxy",expr,index(expr),state.region_ids,state.region_names)
+    assert note.count("RegionLookupUnproven")==1 and "Absent" in note and "InitMap" in note,note
+    dynamic=discover(code.replace('"A"','ChooseLabel()'))
+    assert key in dynamic.placed_origins and any("RegionNameComputed" in w for w in dynamic.warnings)
+    dynamic_code,_=generate(code.replace('"A"','ChooseLabel()'),[],[],expanded=True,scripts=dynamic)
+    assert "UMSF47_RegionKey(gv_slots[i0].area)!=UMS_LoadInt(k)" in dynamic_code
+    shadow=discover(code,{"Side.galaxy":"region RegionFromName(string name){return null;}"})
+    assert key not in shadow.placed_origins
     for bad in [
         code.replace("(7)", "(9)"),
         code.replace("(7)", "(GetId())"),
@@ -48,4 +61,7 @@ with TemporaryDirectory() as tmp:
         assert key not in discover(bad).placed_origins,bad
     assert key not in discover(code,{"Side.galaxy":"void F(){Apply(Make());}"}).placed_origins
     assert key not in discover(code,{"Side.galaxy":"void F(){gv_slots[0].area=Make();}"}).placed_origins
+    (path/"Regions").write_text('<Regions><region id="1"><name value="A"/></region><region id="7"><name value="a"/></region></Regions>')
+    duplicate=discover(code)
+    assert key not in duplicate.placed_origins
 print("PASS placed region paths through helpers, explicit null, aliases, parent replacement and include boundaries")

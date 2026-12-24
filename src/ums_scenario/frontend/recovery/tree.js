@@ -11,7 +11,7 @@ function umsIndex(file,text,full,host) {
     const uses = new Map(), declarations = new Set(), candidates = [];
     const kindOf = node => node && sdk_utils.getKindName(node.kind);
     const preambles = [];
-    const dialogFactories = new Map(), conditionalLast = [];
+    const dialogFactories = new Map(), conditionalLast = [], regionLookups = [];
     const intConstants = [], identityLiterals = [];
     const identityConstants = new Map(), shadowedKeys = new Set(), keyUses = [];
     const hasIdentities = text.includes("BankLoad") || text.includes("DoodadFromId");
@@ -270,6 +270,15 @@ function umsIndex(file,text,full,host) {
         if (kind === 'CallExpression' && n.expression && owner >= 0) {
             const called=spell(n.expression);
             calls.push([n.expression.pos, n.end, owner, called, n.arguments.length]);
+            if ((called==="RegionFromName" || called==="RegionFromId") && n.arguments.length===1) {
+                let arg=n.arguments[0];
+                while (kindOf(arg)==="ParenthesizedExpression") arg=arg.expression;
+                const literal=spell(arg);
+                if ((called==="RegionFromName" && kindOf(arg)==="StringLiteral" && !literal.includes("\\")) ||
+                    (called==="RegionFromId" && kindOf(arg)==="NumericLiteral" && /^\d{1,10}$/.test(literal))) {
+                    regionLookups.push([owner,n.line+1,called,literal]);
+                }
+            }
             if (called==="DialogCreate" && kindOf(n.parent)==="ExpressionStatement") {
                 if (!dialogFactories.has(owner)) dialogFactories.set(owner,[]);
                 dialogFactories.get(owner).push(n);
@@ -325,7 +334,7 @@ function umsIndex(file,text,full,host) {
                 if (bodies.has(cb) && !escaped.has(cb)) closedLazy.push([cb,h]);
         }
     }
-    const result = {functions, calls, nodes, triggers, helperRefs, errors, includes, lazy, closedLazy, preambles, intConstants, identityLiterals, stockHooks, conditionalLast,
+    const result = {functions, calls, nodes, triggers, helperRefs, errors, includes, lazy, closedLazy, preambles, intConstants, identityLiterals, stockHooks, conditionalLast, regionLookups,
         stockRecipes: stockHooks.map(id=>[id,hooked.get(id)])};
     if (!errors.length) {
         result.unreferenced = file.statements.filter(n=>kindOf(n)==="VariableDeclaration"

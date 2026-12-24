@@ -2012,7 +2012,13 @@ function umsPlacedRegionOrigins(file,text) {
         if (tag(n)!=="CallExpression" || n.arguments.length!==1) return false;
         const name=spell(n.expression), arg=n.arguments[0];
         if (local.has(name)) return false;
-        if (name==="RegionFromName") { facts.named=true; return true; }
+        if (name==="RegionFromName") {
+            // A computed lookup can only return a placed handle or null.
+            // Its actual ID is checked by the emitted field codec.
+            if (tag(arg)!=="StringLiteral" || spell(arg).includes("\\")) facts.computed=true;
+            else facts.named.add(spell(arg).slice(1,-1));
+            return true;
+        }
         if (name!=="RegionFromId" || tag(arg)!=="NumericLiteral" || !/^(0|[1-9][0-9]*)$/.test(spell(arg))) return false;
         facts.ids.add(Number(spell(arg)));
         return true;
@@ -2023,9 +2029,9 @@ function umsPlacedRegionOrigins(file,text) {
         let whole=false;
         for (let i=0;i<key.length;i++) if ((key[i]==="." || key[i]==="[") && uses.has(key.slice(0,i))) whole=true;
         if (whole) continue;
-        const facts={ids:new Set(),named:false,helpers:new Set()};
-        if (values.every(n=>prove(n,facts,new Set())) && (facts.ids.size || facts.named))
-            result.push([key,[...facts.ids],facts.named,[...facts.helpers]]);
+        const facts={ids:new Set(),named:new Set(),helpers:new Set(),computed:false};
+        if (values.every(n=>prove(n,facts,new Set())) && (facts.ids.size || facts.named.size || facts.computed))
+            result.push([key,[...facts.ids],[...facts.named],[...facts.helpers],facts.computed]);
     }
     return result;
 }
