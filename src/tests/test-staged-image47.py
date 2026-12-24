@@ -44,6 +44,18 @@ panel="Supported\tDialog\tgv_page\tPrivate startup window"
 code,report=build(source)
 assert claim in report and panel in report,report[:670]
 assert code.count("UMSX_CheckStartupImage47(k,gv_pic);")==1
+for x,y in [("-30","0"),("12","-270"),("-1","-2")]:
+    shifted=source.replace("c_anchorCenter,0,0",f"c_anchorCenter,{x},{y}")
+    trace={}
+    emitted=wait_worker("gt_open","// Actions\n"+shifted.split("runActions){")[1].split("\n}")[0],
+                        1,shifted,staging={},staged_bindings=trace)[0]
+    generated, rows=build(shifted,trace)
+    assert claim in rows and panel in rows
+    for script in (emitted,generated):
+        assert f"c_anchorCenter,{x},{y}" in script.replace(" ","")
+for dynamic in ("-NextOffset()", "-lv_unknown", "-1.5"):
+    assert claim not in build(source.replace("c_anchorCenter,0,0",f"c_anchorCenter,0,{dynamic}"))[1]
+print("PASS signed dialog offsets persist in constructor and resume worker, invalid offsets excluded")
 for trace in [{},{1:("gt_open",(("gv_page",False),))},{1:("gt_open",(("gv_pic",True),))},
               {1:("gt_other",bindings[1][1])}]:
     assert claim not in build(source,trace)[1]

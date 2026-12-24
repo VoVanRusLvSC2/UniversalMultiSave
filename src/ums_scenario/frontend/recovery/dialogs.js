@@ -798,7 +798,10 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
             steps.push(x); return true;
         })) continue;
         if(steps.length<4 || call(steps[0])!=="DialogCreate" || steps[0].arguments.length!==6 ||
-            !steps[0].arguments.every(n=>["NumericLiteral","TrueKeyword","FalseKeyword"].includes(tag(n)) || anchor(n))) continue;
+            !steps[0].arguments.every((n,i)=>["NumericLiteral","TrueKeyword","FalseKeyword"].includes(tag(n)) ||
+                anchor(n) || ((i===3 || i===4) && tag(n)==="PrefixUnaryExpression" &&
+                    text(n.operator)==="-" && tag(n.operand)==="NumericLiteral" &&
+                    constantInteger(n,{left:2},ready)!==null))) continue;
         const parent=text(steps[1].left), members=closures.get(parent);
         if(!members || !bindings.has(steps[1]) || call(steps[1].right)!=="DialogLastCreated") continue;
         const made=new Map(), constructors=new Set(), results=[];
