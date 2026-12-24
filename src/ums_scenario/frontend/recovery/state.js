@@ -281,7 +281,13 @@ function umsWidgets(file,text) {
     function observe(n,id,c) {
         const block=n.parent?.parent, list=block?.statements;
         if (tag(block)!=="Block" || !list) return false;
+        function literalSlot() {
+            if (tag(n.left)==="ElementAccessExpression" && tag(n.left.argumentExpression)==="NumericLiteral" &&
+                /^(0|[1-9][0-9]*)$/.test(spell(n.left.argumentExpression)))
+                literalSlots.push([id,spell(n.left.argumentExpression),n.right.expression.pos]);
+        }
         if (!c && enclosingDialog(n)) {
+            literalSlot();
             widgetOwners.push([id,"Dialog",ownerOf(list,list.indexOf(n.parent))]);
             registrations.push([id,"Dialog",n.right.expression.pos]);
             return true;
@@ -312,10 +318,7 @@ function umsWidgets(file,text) {
                     if (!parent || parent.includes("?")) return false;
                 }
                 widgetOwners.push([id,c?"Control":"Dialog",parent]);
-                if (c && tag(n.left)==="ElementAccessExpression" && tag(n.left.argumentExpression)==="NumericLiteral" &&
-                        /^(0|[1-9][0-9]*)$/.test(spell(n.left.argumentExpression))) {
-                    literalSlots.push([id,spell(n.left.argumentExpression),n.right.expression.pos]);
-                }
+                literalSlot();
                 registrations.push([id,c?"Control":"Dialog",n.right.expression.pos]);
                 return true;
             }

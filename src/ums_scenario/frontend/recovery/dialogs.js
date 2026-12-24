@@ -462,7 +462,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
             const bind=expr(block[boundAt]);
             if (binary(bind)!=="=" || (!direct && !last(bind.right,"DialogLastCreated"))) continue;
             const key=path(bind.left);
-            if (!key || key.includes("[") || locals.has(key.split(".")[0])) continue;
+            if (!key || (key.includes("[") && !(stamped && membersAllowed.has(key))) || locals.has(key.split(".")[0])) continue;
             owner=key;
             const before=new Map(values), ready=new Set(initialized);
             let stop=boundAt+1, valid=true;

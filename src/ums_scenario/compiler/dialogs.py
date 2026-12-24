@@ -34,7 +34,15 @@ def observed_families(recipes, observed, report):
     compiled = {}
     registered = {shape(name) for name in observed}
     for owner, (parent, body, members) in recipes.items():
-        if parent or owner not in observed or not registered.issuperset(members):
+        if parent or owner not in registered or not registered.issuperset(members):
+            continue
+        if isinstance(body, dict):
+            for window, code in body.items():
+                compiled[window] = ("",code)
+                suffix = window[window.rindex("["):]
+                for child in members:
+                    target = child[:-2] + suffix
+                    compiled[target] = (window, recipes[child][1][target])
             continue
         compiled[owner] = ("",body)
         for child in members:
@@ -82,7 +90,7 @@ def expand_fixed_controls(rows, observed, compiled):
             result.append((path,kind,dims))
             continue
         indices=sorted(slots[shape(path)])
-        if kind!="Control" or len(dims)!=1 or not path.endswith("[i0]") or indices[-1]>=int(dims[0][1]):
+        if kind not in ("Dialog","Control") or len(dims)!=1 or not path.endswith("[i0]") or indices[-1]>=int(dims[0][1]):
             raise ValueError(f"Unresolved indexed UI binding {path}")
         for slot in indices:
             concrete=path[:-4]+f"[{slot}]"

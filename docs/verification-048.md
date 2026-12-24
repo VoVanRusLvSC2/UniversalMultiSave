@@ -59,3 +59,9 @@ The R371 Roleplaying build took 364 seconds and passed packed verification. Runn
 A simulated panel created without a LastCreated read retained a stale parent link after dialog destruction and ID reuse. The new regression failed before the change. Registering owner and generation at panel creation fixes this case. Recovery now identifies direct SDK results for dialogs, controls and their panel/template variants. An unknown writer prevents field ownership. Direct results do not authorize replay. Standalone constructors retain their original spelling for animated continuation recognition.
 
 The emitter collects insertions against original offsets and joins slices once. Constructor spans use the same UTF-16 conversion as getter spans. Focused checks passed for direct creation, shadowed names, non-BMP input, panel reuse, widget rebuilding, retirement and state analysis. This does not establish in-game rendering or click delivery. No manual coverage promotion.
+
+## R374 — sparse window arrays in editable scripts
+
+The compiler now pairs literal window slots with all same-index child slots when every writer, dimension, constructor and child projection agrees. Each concrete slot gets a distinct generation claim. Unwritten cells remain in the original loop, with concrete cells excluded on both paths. This adds reconstruction without promoting the whole array to Supported.
+
+The regression generated and parsed four factories for two nonconsecutive windows with labels. Crossed indices, repeated parent assignments, out-of-bounds slots, computed slots and foreign writers all rejected reconstruction. An isolated original Star Party constructor sequence generated three windows and three labels. The pre-change R372 full map packed successfully in 472.1 seconds with 1,118 Supported and 239 Partial. This is separate from the R374 packed and gameplay checks.

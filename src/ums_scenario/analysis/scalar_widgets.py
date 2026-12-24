@@ -115,6 +115,38 @@ def _fixed_slots(tree, candidates, counts):
     return {name:slots for name,slots in sites.items() if len(slots)==counts[name]}
 
 
+def _indexed_families(plan, slots, observed):
+    """Require a bijection of literal window and child slots across all writers."""
+    result = {}
+    for owner, windows in slots.items():
+        if observed[owner] != "Dialog":
+            continue
+        parents, children = {}, {}
+        for window in sorted(windows):
+            members = plan.get("registered", {}).get(window)
+            if not members or window not in plan["dialogs"]:
+                break
+            suffix = window[window.rindex("["):]
+            names = [shape(m) for m in members]
+            if len(set(names)) != len(names) or (children and set(names) != set(children)):
+                break
+            if any(observed.get(n) != "Control" or m not in slots.get(n, ()) or not m.endswith(suffix)
+                   or plan["children"].get(m, ("",))[0] != window for m,n in zip(members,names)):
+                break
+            body = _project(plan["dialogs"][window], [owner,*names], {owner,*names})
+            if not body:
+                break
+            parents[window] = body
+            for m,n in zip(members,names):
+                children.setdefault(n,{})[m] = _project(plan["children"][m][1], [n], {n})
+        else:
+            if all(slots[n] == set(bodies) and all(bodies.values()) for n,bodies in children.items()):
+                result[owner] = ("", parents, tuple(children))
+                for n,bodies in children.items():
+                    result[n] = (owner, bodies, ())
+    return result
+
+
 def scalar_families(source, tree, observed, others, labels=None):
     counts = Counter(name for name, _, _ in tree["widgets"]["registrations"])
     escaped = set(tree["widgets"]["unsafeScalar"])
@@ -129,7 +161,7 @@ def scalar_families(source, tree, observed, others, labels=None):
     for targets in slots.values():
         fields.extend(sorted(targets))
     plan = json.loads(vm.get("umsDialogBuilders")(_parser_input(source), True, json.dumps(fields)))
-    result = {}
+    result = _indexed_families(plan, slots, observed)
     for owner, members in plan.get("registered", {}).items():
         if owner not in candidates or owner not in plan["dialogs"] or observed[owner]!="Dialog":
             continue
