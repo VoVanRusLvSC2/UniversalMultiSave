@@ -83,34 +83,79 @@ function umsControlConstructors(declarations, tag, spell, call, sdkUI, hidden, p
         if (!alternate.slice(3).some(n=>params.has(spell(offset(n))))) return;
         placements.push([name,branch.pos,spell(initial[3]),spell(initial[4])]);
     }
-    function slot(name,depth=0) {
-        if (ready.has(name)) return ready.get(name);
-        const fn=declarations.get(name);
-        if (!fn || hidden.has(name) || umsUIArities.has(name) || depth>=16 || spell(fn.type)!=="void") return -1;
-        ready.set(name,-1);
-        const [first,...rest]=fn.body.statements;
-        if (tag(first)!=="ExpressionStatement" || tag(first.expression)!=="CallExpression") return -1;
-        const expr=first.expression, target=call(expr);
-        let id;
-        if (target==="DialogControlCreate") {
-            if (!sdkUI(expr)) return -1;
-            id=0;
+    function unwrap(expr) {
+        while (tag(expr)==="ParenthesizedExpression") expr=expr.expression;
+        return expr;
+    }
+    // A wrapper may copy a parameter into one or more local integer slots.
+    // Track only single definitions in the straight-line constructor prefix.
+    function prefix(fn) {
+        const origins=new Map(), pending=new Set();
+        for (const [i,param] of fn.parameters.entries()) {
+            const key=spell(param.name);
+            if (origins.has(key)) return null;
+            origins.set(key,spell(param.type)==="int" ? i : -1);
         }
-        else {
-            id=slot(target,depth+1);
-            if (id<0 || declarations.get(target).parameters.length!==expr.arguments.length) return -1;
+        const body=fn.body.statements;
+        for (let i=0;i<body.length;i++) {
+            const stmt=body[i], expr=stmt.expression;
+            let name,value;
+            if (tag(stmt)==="VariableDeclaration" && spell(stmt.type)==="int") {
+                name=spell(stmt.name);
+                if (origins.has(name) || pending.has(name)) return null;
+                if (!stmt.initializer) { pending.add(name); continue; }
+                value=stmt.initializer;
+            } else if (tag(stmt)==="ExpressionStatement" && tag(expr)==="BinaryExpression" &&
+                       tag(expr.operatorToken)==="EqualsToken" && tag(expr.left)==="Identifier") {
+                name=spell(expr.left);
+                if (!pending.delete(name)) return null;
+                value=expr.right;
+            } else if (tag(stmt)==="ExpressionStatement" && tag(expr)==="CallExpression") {
+                return {expr,origins,rest:body.slice(i+1)};
+            } else return null;
+            const source=unwrap(value);
+            if (tag(source)!=="Identifier" || !(origins.get(spell(source))>=0)) return null;
+            origins.set(name,origins.get(spell(source)));
         }
-        const arg=expr.arguments[id];
-        if (tag(arg)!=="Identifier" || !expr.arguments.every(safe) || !rest.every(safe)) return -1;
-        const index=fn.parameters.findIndex(p=>spell(p.name)===spell(arg) && spell(p.type)==="int");
-        if (index>=0 && target==="DialogControlCreate") inspectPlacement(fn,rest,name);
-        ready.set(name,index);
-        return index;
+        return null;
+    }
+    // Resolve the chain bottom-up without a call-depth cutoff. A provisional
+    // negative entry breaks cycles and remains negative on invalid prefixes.
+    function slot(name) {
+        const chain=[];
+        let cursor=name;
+        while (!ready.has(cursor)) {
+            const fn=declarations.get(cursor);
+            if (!fn || hidden.has(cursor) || umsUIArities.has(cursor) || spell(fn.type)!=="void") return -1;
+            ready.set(cursor,-1);
+            const step=prefix(fn);
+            if (!step || !step.expr.arguments.every(safe) || !step.rest.every(safe)) return -1;
+            const target=call(step.expr);
+            chain.push({...step,name:cursor,target});
+            if (target==="DialogControlCreate") {
+                if (!sdkUI(step.expr)) return -1;
+                break;
+            }
+            if (declarations.get(target)?.parameters.length!==step.expr.arguments.length) return -1;
+            cursor=target;
+        }
+        while (chain.length) {
+            const step=chain.pop(), direct=step.target==="DialogControlCreate";
+            const id=direct ? 0 : ready.get(step.target);
+            if (!(id>=0)) return -1;
+            const arg=unwrap(step.expr.arguments[id]);
+            if (tag(arg)!=="Identifier") return -1;
+            const index=step.origins.get(spell(arg));
+            if (!(index>=0)) return -1;
+            if (direct) inspectPlacement(declarations.get(step.name),step.rest,step.name);
+            ready.set(step.name,index);
+        }
+        return ready.get(name);
     }
     return expr=>{
         const name=call(expr), id=slot(name);
         if (id<0 || expr.arguments.length!==declarations.get(name).parameters.length) return null;
-        return expr.arguments[id];
+        return {arg:unwrap(expr.arguments[id]),slot:id+1};
     };
 }
 
@@ -204,8 +249,8 @@ function umsWidgets(file,text) {
         const stack=[root];
         while (stack.length) {
             const a=stack.pop();
-            if (tag(a)==="CallExpression" && !preservesLast(call(a)) && (!sdkUI(a) ||
-                !/^(?:DialogControlGetOffset[XY]|DialogControlSetPosition|DialogControlFadeTransparency|DialogSetVisible|DialogSetImage(?:Visible)?|DialogSetFullscreen|DialogSetTransparency|libNtve_gf_CreateDialogItem(?:Image|Label|Button|CheckBox)|libNtve_gf_SetDialogItem(?:Color|Style))$/.test(call(a)))) return false;
+            if (tag(a)==="CallExpression" && !preservesLast(call(a)) && !controlParent(a) && (!sdkUI(a) ||
+                !/^(?:DialogControlGetOffset[XY]|DialogControlCreate|DialogControlSet[A-Za-z0-9_]+|libNtve_gf_SetDialogItem[A-Za-z0-9_]+|DialogControlFadeTransparency|DialogSetSize|DialogSetVisible|DialogSetImage(?:Visible)?|DialogSetFullscreen|DialogSetTransparency|libNtve_gf_CreateDialogItem(?:Image|Label|Button|CheckBox)|libNtve_gf_SetDialogItem(?:Color|Style))$/.test(call(a)))) return false;
             sdk_utils.forEachChild(a, child=>{stack.push(child);});
         }
         return true;
@@ -218,7 +263,7 @@ function umsWidgets(file,text) {
             const list=stmt.parent.statements;
             for (let j=list.indexOf(stmt)-1;j>=0;j--) {
                 if (call(list[j].expression)==="DialogCreate") return sdkUI(list[j].expression);
-                if (preset.get(list[j].expression)) return true;
+                if (!hiddenCalls.has(call(list[j].expression)) && preset.get(list[j].expression)) return true;
                 if (!keepsDialog(list[j])) return false;
             }
             stmt=stmt.parent.parent;
@@ -271,12 +316,20 @@ function umsWidgets(file,text) {
     // Tie a control to its actual dialog constructor. A LastCreated result
     // must not cross a branch, a yield or another unproven call.
     function ownerOf(list,at) {
-        for(let i=at-1;i>=0;i--) {
-            const stmt=list[i], expr=stmt.expression;
-            if(call(expr)==="DialogCreate" && sdkUI(expr)) return "#"+expr.pos;
-            if(tag(expr)==="BinaryExpression" && call(expr.right)==="DialogLastCreated" &&
-                    tag(expr.left)==="Identifier") continue;
-            if(!keepsDialog(stmt)) break;
+        // A loop may create many controls under a single outer dialog.
+        // Check the whole loop before ascending, including its back edge.
+        while (at>=0) {
+            for (let i=at-1;i>=0;i--) {
+                const stmt=list[i], expr=stmt.expression;
+                if ((call(expr)==="DialogCreate" && sdkUI(expr)) ||
+                    (expr && !hiddenCalls.has(call(expr)) && preset.get(expr))) return "#"+expr.pos;
+                if (!keepsDialog(stmt)) return "?";
+            }
+            const outer=list[at]?.parent?.parent;
+            if (!["IfStatement","WhileStatement","ForStatement"].includes(tag(outer)) ||
+                tag(outer.parent)!=="Block" || !keepsDialog(outer)) return "?";
+            list=outer.parent.statements;
+            at=list.indexOf(outer);
         }
         return "?";
     }
@@ -305,7 +358,8 @@ function umsWidgets(file,text) {
             if (tag(expr)==="BinaryExpression" && tag(expr.operatorToken)==="EqualsToken" &&
                 tag(expr.left)==="Identifier" && call(expr.right)===(c?"DialogControlLastCreated":"DialogLastCreated") &&
                 expr.right.arguments.length===0) continue;
-            const parentArg=c && factory ? controlParent(expr) : null;
+            const origin=c && factory ? controlParent(expr) : null;
+            const parentArg=origin?.arg;
             if (!factory || (!parentArg && !sdkUI(expr))) break;
             if (c ? parentArg || /^(DialogControlCreate(?:InPanel)?(?:FromTemplate)?|libNtve_gf_CreateDialogItem(Image|Button|Label|CheckBox))$/.test(factory)
                   : factory==="DialogCreate") {
@@ -316,7 +370,7 @@ function umsWidgets(file,text) {
                 if (parentArg) {
                     const inherited=call(parentArg)==="DialogLastCreated" && sdkUI(parentArg);
                     if (!inherited && (!parent || parent.includes("?"))) return false;
-                    helperControls.push([id,factory,expr.arguments.indexOf(parentArg)+1,parent,
+                    helperControls.push([id,factory,origin.slot,parent,
                         expr.expression.pos,n.right.expression.pos,containingFunction(n)]);
                     if (!parent || parent.includes("?")) return false;
                 }

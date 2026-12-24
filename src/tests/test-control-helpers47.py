@@ -124,3 +124,39 @@ for changed in [
 ]:
     assert changed!=layout and "ControlPositionBranch" not in report_layout(changed)
 print("PASS conditional placement reports one source branch across indexed bindings")
+
+# Deep forwarding must be independent of which call is encountered first.
+chain="void Wrap0(int owner,int style) { Second(owner,style); }\n"
+for i in range(1,65):
+    chain+=f"void Wrap{i}(int owner,int style) {{ int copy=(owner); int local; local=copy; Wrap{i-1}((local),style); }}\n"
+deep=source.replace("void Make()",chain+"void Make()").replace("Second(gv_parent,", "Wrap64((gv_parent),")
+facts=evidence(deep)
+assert facts["helperControls"][0][:4]==["gv_tool","Wrap64",1,"gv_parent"],facts["helperControls"]
+assert any(s[0]=="gv_tool" for s in facts["registrations"])
+for change in ["local=copy; local=style;", "local=Fetch();", "owner=style; local=owner;",
+               "if (style>0) { local=copy; }", "local=copy; Wait(1.0,c_timeGame);"]:
+    assert not evidence(deep.replace("local=copy;",change,1))["helperControls"],change
+assert not evidence(deep.replace("Wrap0((local)", "Wrap64((local)"))["helperControls"]
+print("PASS deep widget wrappers preserve local aliases and reject cycles, writes and delays")
+
+loop=layout[:layout.index("void Build")]+"""
+void Build(int i) {
+    DialogCreate(200,100,c_anchorTop,0,0,false);
+    while (i<8) {
+        MakeButton(DialogLastCreated(),i);
+        DialogControlSetEnabled(DialogControlLastCreated(),PlayerGroupAll(),true);
+        gv_buttons[i]=DialogControlLastCreated();
+        i+=1;
+    }
+}
+"""
+assert evidence(loop)["helperControls"][0][3]=="#"+str(loop.index("DialogCreate(")),evidence(loop)["helperControls"]
+for change in ["DialogCreate(50,50,c_anchorTop,0,0,false);","Wait(1.0,c_timeGame);","Opaque();",
+               "MakeButton(DialogLastCreated(),Unknown());"]:
+    assert evidence(loop.replace("i+=1;",change+" i+=1;"))["helperControls"][0][3]=="?"
+print("PASS indexed children resolve outer dialogs only across stable loop back edges")
+
+preset="void Window() { DialogCreate(200,100,c_anchorTop,0,0,false); }\n"+loop.replace(
+    "DialogCreate(200,100,c_anchorTop,0,0,false);","Window(); DialogSetSize(DialogLastCreated(),250,100);")
+assert evidence(preset)["helperControls"][0][3]=="#"+str(preset.index("Window();"))
+assert evidence(preset+"void Shadow(int Window) {}")["helperControls"][0][3]=="?"

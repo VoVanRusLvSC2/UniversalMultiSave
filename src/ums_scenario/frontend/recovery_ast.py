@@ -111,6 +111,12 @@ def _ranges(source, tree):
              enumerate(re.finditer(r"[\U00010000-\U0010ffff]",source))]
     if extra:
         if tree.get("widgets"):
+            for group,column in (("widgetOwners",2),("helperControls",3)):
+                for site in tree["widgets"].get(group, ()):
+                    owner=site[column]
+                    if owner and owner.startswith("#") and owner[1:].isdigit():
+                        offset=int(owner[1:])
+                        site[column]="#"+str(offset-bisect_left(extra,offset))
             for site in tree["widgets"].get("placements", ()):
                 site[1] -= bisect_left(extra,site[1])
             for site in tree["widgets"].get("helperControls", ()):

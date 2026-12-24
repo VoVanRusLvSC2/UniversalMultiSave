@@ -119,3 +119,11 @@ One Recovery pass now collects function declarations and shadowed names for cons
 Ultimate Boss Battles retained 101 helper assignments. One warning groups 63 sites including category creation at line 42147. The original branch at line 6224 leaves the initial (50, 50) when the panel condition holds. The R358 packed helper matches the original after stripping the UMSX_ wrapper prefix. This does not establish the panel value or final screen position during play.
 
 The preceding full suite reported 749 PASS lines. After the symbol change all 11 focused UI test scripts passed, including Unicode source lines, repeated sites, and suppression for later positioning.
+
+## R384–386 — constructor chains and indexed dialog ownership
+
+Control factories now follow forwarded parameters and straight-line local integer copies bottom-up without the former 16-function recursion cutoff. Provisional negative entries break cycles. A declaration followed by a single assignment can transmit the owner. Reassignment, computed values, conditional definitions and waits fail the proof.
+
+Indexed controls may share a dialog outside a loop if every iteration preserves the last dialog, including nested arguments and the back edge. Ownership spans for helpers and windows now use Python offsets even after astral Unicode characters. A closed window preset can also supply the enclosing identity.
+
+R384 and R385 compared the widget pass on the 12 original scripts against 14ebde3. R385 retained all registration sites and added one each in Boss and Unitazophobia. The final preset extension passed a focused batch of 12 UI scripts including a 65-wrapper chain, shadowing, unknown argument calls and a later dialog in a loop. The comparison preceded that extension. No field was promoted on this evidence alone. Boss category creation follows an asynchronous trigger dispatch, so its last-dialog identity still requires separate evidence.
