@@ -126,7 +126,7 @@ def describe(source, report, graph, raw, displaced, includes, panels=None):
                      "Localized text verified by payload presence only." + fade)
 
 
-def built_controls(source, report, graph, raw, children, includes):
+def built_controls(source, report, graph, raw, children, includes, staged=None, triggers=None):
     """Reuse the stock journal for children allocated inside a parent builder.
 
     A scalar child uses a Child tag. Projected cells use the Raw48 codec and
@@ -143,6 +143,8 @@ def built_controls(source, report, graph, raw, children, includes):
     for site, native, *_ in facts.get("rawControls", ()):
         name = facts["widgetOwners"][site][0]
         kinds.setdefault(name,set()).add(native)
+    from .staged_children import staged_children
+    staged_routes = staged_children(facts, children, staged, triggers, uses, kinds)
     # Resolve scalar hosts first. Both the preset projection and the original
     # cursor analysis must identify the same, independently proven sibling.
     hosts = dict(facts.get("placementHosts", ()))
@@ -200,9 +202,13 @@ def built_controls(source, report, graph, raw, children, includes):
             report.append(f"BuilderAnchor49\tControl\t{path}\t{target}")
         if checkbox:
             report.append(f"BuilderCheckbox49\tControl\t{path}\t{makers[0]}")
+        if path in staged_routes:
+            report.append("\t".join(("StagedChild49","Control",path,*staged_routes[path])))
         graph.built[path] = native, parent, codec
         for fn in sorted(events):
             report.append(f"BuilderEvent49\tControl\t{path}\t{fn}")
         report.append("\t".join(("BuilderControl49","Control",path,parent,native,codec,",".join(writes) or "constructor")))
         report[i] = (f"Supported\tControl\t{path}\tBuilder stock control. Parent, presence, type, placement "
                      "and seat journal checked. Localized text presence only. Fade interpolation approximate.")
+        if path in staged_routes:
+            report[i] += " Staged worker verified."

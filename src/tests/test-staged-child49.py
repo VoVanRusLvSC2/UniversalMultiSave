@@ -1,0 +1,81 @@
+"""Only a recorded zero-tick factory can qualify a delayed LastCreated read."""
+from ums_scenario.analysis.globals import StagedBindings
+from ums_scenario.frontend.recovery_ast import index
+from ums_scenario.parser.lexer import tokens, pairs
+from ums_scenario.verification.staged_children import staged_children, verify_staged
+
+source = """
+int gv_widget;
+int gv_window;
+bool Build(bool cond,bool act){
+    libNtve_gf_CreateDialogItemButton(gv_window,50,24,c_anchorLeft,1,1,StringToText(""),StringToText(""),"");
+    Wait(0.0,c_timeGame);
+    gv_widget=DialogControlLastCreated();
+    Wait(0.0,c_timeGame);
+    DialogControlSetEnabled(gv_widget,PlayerGroupAll(),false);
+    return true;
+}
+"""
+frames = StagedBindings()
+frames[5] = ("gt", (("gv_widget",True),))
+frames.record(5, [3], [])
+def collect(script, captured):
+    facts = index(script)["widgets"]
+    return staged_children(facts, {"gv_widget":("gv_window",)}, captured, {"gt":"Build"}, {}, {})
+
+route = collect(source, frames)
+assert route=={"gv_widget":("gv_window","gt","5","3","libNtve_gf_CreateDialogItemButton")},route
+assert not collect(source, {})
+assert not collect(source.replace("gv_widget=Dialog", "Wait(0,c_timeGame);gv_widget=Dialog"),frames)
+assert not collect(source.replace("return true;", "Copy(gv_widget);return true;"), frames)
+assert not collect(source.replace("gv_window,50", "another,50"), frames)
+script = """
+bool UMSW_Run5(){
+    uwHandoffNew=UMSX_libNtve_gf_CreateDialogItemButton(gv_window,50);
+    if(uwPc==3){uwHandoffNew=uwHandoff[uwSlot];uwHandoff[uwSlot]=0;uwHandoffResume=true;uwPc=0;}
+    else if(uwPc==0){
+        uwSlot=UMSW_Park(5,3,uwDelay,gt);
+        uwHandoff[uwSlot]=uwHandoffNew;uwHandoffChild[uwSlot]=true;
+    }
+    if(uwHandoffResume){gv_widget=uwHandoffNew;uwHandoffResume=false;}
+    else{gv_widget=DialogControlLastCreated();}
+}
+bool UMSW_StageUI5(int i,int step){
+    if(step==3){
+        uwHandoffChild[i]=true;
+        uwHandoff[i]=UMSX_libNtve_gf_CreateDialogItemButton(gv_window,50);
+        return uwHandoff[i]>0;
+    }
+}
+"""
+rows = ["Supported\tControl\tgv_widget\tBuilder stock control. Staged worker verified.",
+        "StagedChild49\tControl\tgv_widget\t"+"\t".join(route["gv_widget"])]
+built = [("BuilderControl49","Control","gv_widget","gv_window","c_triggerControlTypeButton","Child","constructor")]
+def verify(text,evidence):
+    stream = list(tokens(text))
+    verify_staged([t.text for t in stream],pairs(stream),evidence,built)
+
+verify(script,rows)
+projected = script.replace("gv_window,50","gv_window,width",1).replace("gv_window,50","gv_window,uwDataint1[i]").replace(
+    "uwHandoffChild[uwSlot]=true;", "uwHandoffChild[uwSlot]=true;uwDataint1[uwSlot]=width;")
+verify(projected,rows)
+try:
+    verify(projected.replace("=width;","=height;"),rows)
+except ValueError:
+    pass
+else:
+    raise AssertionError("different saved constructor operand")
+for old,new in (("5,3,uwDelay","5,2,uwDelay"),("gv_window,50","other,50"),
+                ("gv_widget=uwHandoffNew","other=uwHandoffNew"),("step==3","step==1"),
+                ("uwHandoffChild[i]=true","uwHandoffChild[i]=false"),("uwHandoff[uwSlot]=0","")):
+    try:
+        verify(script.replace(old,new),rows)
+    except ValueError:
+        continue
+    raise AssertionError(old)
+try:
+    verify(script,rows[:1])
+except ValueError:
+    print("PASS staged builder requires an exact replay destination and worker step")
+else:
+    raise AssertionError("missing staged evidence")

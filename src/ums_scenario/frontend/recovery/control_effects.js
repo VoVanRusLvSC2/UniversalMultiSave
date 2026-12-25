@@ -143,6 +143,35 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,containingFunc
         }
         return chains;
     }
+    // A yielded LastCreated is never itself proof. Keep these records out of
+    // rawControls until the frame compiler confirms the exact destination.
+    function staged(shadows) {
+        const result=[];
+        for(const [id,refs] of uses) {
+            if(!/^[a-zA-Z_]\w*$/.test(id) || shadows.has(id)) continue;
+            const writes=refs.filter(n=>n.parent.left===n &&
+                tag(n.parent.operatorToken)==="EqualsToken" &&
+                spell(n.parent.right)!=="c_invalidDialogControlId");
+            if(writes.length!==1) continue;
+            const set=writes[0].parent;
+            if(call(set.right)!=="DialogControlLastCreated" || !sdkUI(set.right)) continue;
+            const list=set.parent.parent?.statements, at=list?.indexOf(set.parent);
+            if(!(at>=2) || set.parent.expression!==set) continue;
+            const wait=list[at-1].expression, origin=list[at-2].expression;
+            if(call(wait)!=="Wait" || defs.has("Wait") || hiddenCalls.has("Wait") ||
+               !sdkUI(origin) || !["libNtve_gf_CreateDialogItemLabel",
+                   "libNtve_gf_CreateDialogItemButton"].includes(call(origin))) continue;
+            const parent=origin.arguments[0];
+            if(tag(parent)!=="Identifier" || shadows.has(spell(parent))) continue;
+            // Do not infer a constructor baseline across another yield.
+            const site="staged:"+id;
+            factory(site,origin,set,at+1,wait);
+            const [entry]=collect([[site]],{[site]:[id]});
+            factories.delete(site);
+            result.push([containingFunction(set),spell(parent),entry]);
+        }
+        return result;
+    }
     function collect(rows,owners) {
         const result=new Map();
         for(const [site] of rows) {
@@ -296,5 +325,5 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,containingFunc
         }
         return output;
     }
-    return {anchorRun,placements,localRoutes,observe,factory,collect,windows,literalCells,delayedClicks};
+    return {staged,anchorRun,placements,localRoutes,observe,factory,collect,windows,literalCells,delayedClicks};
 }

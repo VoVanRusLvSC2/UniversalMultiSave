@@ -928,7 +928,8 @@ def generate(
         if children:
             from .verification.click_routes import describe_children
             describe_children(source, fixed_triggers, children, report)
-        built_controls(source, report, graph, raw, children, scripts.include_names)
+        built_controls(source, report, graph, raw, children, scripts.include_names,
+                       scripts.staged_bindings, fixed_triggers)
     if shared_recipes and shared_recipes.stock and not positioned:
         lines.append(galaxy("StockPosition"))
     if graph.profiles or graph.registered or graph.built or (shared_recipes and shared_recipes.stock):
