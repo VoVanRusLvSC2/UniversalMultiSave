@@ -122,12 +122,18 @@ def verify(stream, ends, rows):
              if codec=="Child" and "DialogControlSetPositionRelative" not in effects.split(",")}
     builders = {}
     literal = {}
-    claims = {r.split("\t")[2]:r.split("\t")[3] for r in rows
-              if r.startswith(("ChildPresence48\tControl\t","ProjectedChild48\tControl\t"))}
+    claims = {}
+    for line in rows:
+        if line.startswith(("ChildPresence48\tControl\t","ProjectedChild48\tControl\t","SplitChild48\tControl\t")):
+            route, _, field, owner = line.split("\t")
+            if field in claims:
+                raise ValueError(f"Duplicate parent route for {field}")
+            claims[field] = (route, owner)
     for _, role, child, parent, native, codec, effects in built:
-        route = "ChildPresence48" if codec == "Child" else "ProjectedChild48"
+        route, owner = claims.get(child, (None, None))
+        routes = {"ChildPresence48"} if codec=="Child" else {"ProjectedChild48","SplitChild48"}
         if (role != "Control" or codec not in {"Child","Raw48"} or not effects or child not in built_supported
-                or claims.get(child)!=parent or f"{route}\tControl\t{child}\t{parent}" not in rows
+                or owner!=parent or route not in routes
                 or f"StockPosition\tControl\t{child}" not in rows
                 or (child in checkboxes) != (native=="c_triggerControlTypeCheckBox")
                 or native not in {"c_triggerControlType"+t for t in ("Label","Image","Button","CheckBox")}):

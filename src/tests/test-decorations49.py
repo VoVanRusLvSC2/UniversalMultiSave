@@ -22,8 +22,11 @@ void Build(int size){
 code,report=generate(source,[],[],expanded=True)
 
 assert not index(code)["errors"]
-assert report.count("Supported\tControl\t")==2, report
-assert "Partial\tControl\tgv_end" in report
+assert report.count("Supported\tControl\t")==3, report
+assert "BuilderControl49\tControl\tgv_end\tgv_win\tc_triggerControlTypeLabel\tRaw48" in report
+assert "UMSF49_Built(k,gv_end,gv_win,c_triggerControlTypeLabel,false,true)" in code
+escaped = source.replace("gv_end=DialogControlLastCreated();", "gv_end=DialogControlLastCreated(); External(gv_end);")
+assert "Partial\tControl\tgv_end" in generate(escaped,[],[],expanded=True)[1]
 
 def verify(script):
     stream=list(tokens(script))
@@ -88,6 +91,7 @@ print("PASS stock image and caption guards x100 each with remapped seats and dam
 from widget_vm48 import widget_vm
 from ums_scenario.presentation import binding_key
 vm=widget_vm("int umsl47DialogEpoch;\nbool UMSL47_DialogSurface")
+install(vm,galaxy("GraphControl49").replace("string issue;",'string issue="";'))
 for name in ("UMSX_UI"+binding_key("gv_win","Dialog"),"UMSF48_LiveOwner","UMSF48_SaveRaw",
              "UMSF48_CheckRaw","UMSF48_PrepareRaw","UMS_AutoSave","UMS_AutoPrepareFields",
              "UMS_AutoCheckFields","UMSF49_Decoration","UMSX_Prepare"):
@@ -111,6 +115,8 @@ function UMSX_EndLayout(){}
 function UMS_AutoRefresh(){}
 function UMSX_CheckStock47(){}
 function UMSX_StockPosition47(){}
+function UMSX_ControlPayload(k){return bank.has(k+"Prop16")}
+function UMSX_FadePayload(k){return !bank.has(k+"F")}
 function UMSX_Control(key,id,save){
  if(pictures.get(id)!==gv_win)throw Error("wrong owner");
  if(save)bank.set(key+"Seats48",7);
@@ -119,10 +125,10 @@ function UMSX_Control(key,id,save){
     let k=key+"u"+p,m="UMS.ui."+id+"."+(save?p:3-p);
     if(save){
         const row=image?{Prop:7168,HasImage:true,HasC:true,Prop1024:0,Prop2048:1,Prop4096:false,C:p}:{Prop:16};
-        for(let [suffix,v] of Object.entries({...row,Flags:10,Type:kinds.get(id)+1,HasW:true}))bank.set(k+suffix,v);
+        for(let [suffix,v] of Object.entries({...row,full:1,pos:"0 0 0 0",Flags:10,Type:kinds.get(id)+1,HasW:true}))bank.set(k+suffix,v);
         bank.set(k+(image?"Image":"Prop16"),table.get(m+(image?"Image":"Prop16")));
     }else{
-        for(let suffix of (image?["Prop","Image","C","Prop1024","Prop2048","Prop4096"]:["Prop16"]))
+        for(let suffix of (image?["Prop","Image","C","Prop1024","Prop2048","Prop4096"]:["Prop","Prop16"]))
             table.set(m+suffix,bank.get(k+suffix));
     }
  }
@@ -130,15 +136,17 @@ function UMSX_Control(key,id,save){
 function mutate(v){
  for(let p=1;p<3;p++){
    table.set("UMS.ui."+gv_pic+"."+p+"Image",v+p);
+   table.set("UMS.ui."+gv_end+"."+p+"Prop16",v+"end"+p);
    table.set("UMS.ui."+gv_text+"."+p+"Prop16",v+p);
  }
 }
 for(let n=0;n<100;n++){
  gv_win=DialogCreate();gv_pic=UMSX_DialogControlCreate(gv_win,2);gv_text=UMSX_DialogControlCreate(gv_win,3);
+ gv_end=UMSX_DialogControlCreate(gv_win,3);
  mutate("A");UMS_AutoSave();mutate("B");
- DialogDestroy(gv_win);gv_win=gv_pic=gv_text=0;
+ DialogDestroy(gv_win);gv_win=gv_pic=gv_text=gv_end=0;
  if(!UMS_AutoCheckFields(false,true)||!UMSX_Prepare(false,true)||!UMSX_Prepare(false,true))throw Error(JSON.stringify(errors));
- if(pictures.size!==2||table.get("UMS.ui."+gv_pic+".2Image")!=="A1"||
+ if(pictures.size!==3||table.get("UMS.ui."+gv_end+".1Prop16")!=="Aend2"||table.get("UMS.ui."+gv_pic+".2Image")!=="A1"||
     table.get("UMS.ui."+gv_text+".1Prop16")!=="A2")throw Error("incorrect restore");
  mutate("B");
  if(table.get("UMS.ui."+gv_pic+".2Image")!=="B2")throw Error("repeated action");

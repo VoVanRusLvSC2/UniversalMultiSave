@@ -133,8 +133,11 @@ def built_controls(source, report, graph, raw, children, includes, staged=None, 
     reuse any ID published by the builder before attempting native creation.
     """
     routes = verified_routes(report)
+    # Both families use the checked raw slot codec. For a split child
+    # PrepareRaw constructs the item after the window factory. A projected
+    # child reuses the handle created inside that same factory.
     projected = {r[2]:r[3] for r in (line.split("\t") for line in report)
-                 if r[0] == "ProjectedChild48"}
+                 if r[0] in {"ProjectedChild48", "SplitChild48"}}
     if not children and not projected:
         return
     facts = index(source)["widgets"]

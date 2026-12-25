@@ -1,5 +1,5 @@
 """A builder must not leave the dynamic tail child alive without a handle."""
-from widget_vm48 import widget_vm, install
+from widget_vm48 import widget_vm, install, install_slot_checks
 from ums_scenario.fields import generate
 from ums_scenario.presentation import binding_key
 from ums_scenario.parser.lexer import tokens, pairs
@@ -17,12 +17,15 @@ void Build(int i){
 owner=binding_key("gv_win","Dialog")
 code,report=generate(source,[],[],expanded=True)
 assert "SplitChild48" in report and "LiveControl48" in report
+assert "Supported\tControl\tgv_item[i0]" in report
+assert "BuilderControl49\tControl\tgv_item[i0]\tgv_win\tc_triggerControlTypeLabel\tRaw48" in report
 assert "libNtve_gf_CreateDialogItemLabel" not in code
 assert "Shop" not in code
 stream=list(tokens(code))
 assert verify_live_owners(stream,pairs(stream),report.splitlines())==1
 
 vm=widget_vm("int umsl47DialogEpoch;\nbool UMSL47_DialogSurface")
+install_slot_checks(vm)
 vm.eval("""
 let gv_win=0,gv_item=Array(9).fill(0),textById=new Map(),created=0;
 const c_invalidDialogControlId=0,c_triggerControlTypeLabel=3;
@@ -36,7 +39,7 @@ function UMSX_DialogControlCreate(panel,type){
 }
 function UMSX_Control(key,id,save){
  if(pictures.get(id)!==gv_win)throw Error("foreign child");
- if(save)bank.set(key,textById.get(id));else textById.set(id,bank.get(key));
+ if(save){bank.set(key,textById.get(id));bank.set(key+"Seats48",1);}else textById.set(id,bank.get(key));
 }
 function check(v){if(!v)throw Error("split child")}
 """)
@@ -75,7 +78,12 @@ print("PASS indexed child x100, fresh parent, empty label, missing owner, future
 # may replay a constructor or claim an exact character cursor.
 for duration in ("0.0", "1.5"):
     animated, details = generate(source.replace("false,0.0", "true," + duration), [], [], expanded=True)
-    assert animated == code
+    def allocation(script):
+        start = script.index("int UMSF48_PrepareRaw(")
+        return script[start:script.index("\n}",start)+2]
+    assert allocation(animated) == allocation(code)
+    assert "UMSF49_Built(k,0,0,c_triggerControlTypeLabel,true,true)" not in animated
+    assert "gv_item[i0]=UMSF48_PrepareRaw" in animated
     assert "SplitChild48" in details and "Animated text may restart" in details
     assert "Partial\tControl\tgv_item[i0]" in details
 print("PASS indexed writeout uses identical split repair and reports approximate playback")
@@ -88,6 +96,8 @@ print("PASS no split for escaped handles or repeated handoffs")
 
 call="UMSX_UI"+owner+"();"
 for altered in [code.replace(call,""),code.replace(call,call+call),
+                code.replace("UMSF49_Built(k,0,0,c_triggerControlTypeLabel,true,true)", "true"),
+                code.replace("UMSF49_Built(k,gv_item[i0]", "UMSF49_Built(k,gv_item[0]"),
                 code.replace('true,"'+owner+'")','true,"foreign")')]:
     assert altered!=code
     stream=list(tokens(altered))

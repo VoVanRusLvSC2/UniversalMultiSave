@@ -51,7 +51,7 @@ def inventory(manifest):
             elif "BuilderControl49" in facts:
                 owner, native, codec, effects = facts["BuilderControl49"].split("\t")
                 if (state!="Supported" or owner!=parent or codec!="Raw48"
-                        or facts.get("ProjectedChild48")!=parent or not effects
+                        or [facts[k] for k in ("ProjectedChild48","SplitChild48") if k in facts]!=[parent] or not effects
                         or not native.startswith("c_triggerControlType")):
                     raise ValueError(f"{name} {path} inconsistent builder projection")
                 if "BuilderEvent49" in facts and not {"ClickRoute48", "LocalClick49", "IndexedClick49", "ReverseClick49", "ExcludedClick49", "PredicateClick49"} & facts.keys():

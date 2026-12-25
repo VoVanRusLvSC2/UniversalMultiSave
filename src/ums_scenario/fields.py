@@ -902,7 +902,7 @@ def generate(
         describe_live_controls(report, live_links, raw, displaced)
         from .verification import click_routes
         click_routes.describe(source, fixed_triggers, raw, report, set(graph.edges) |
-                              {r.split("\t")[2] for r in report if r.startswith("ProjectedChild48\t")})
+                              {r.split("\t")[2] for r in report if r.startswith(("ProjectedChild48\t","SplitChild48\t"))})
         decorations.describe(report, profiles)
         from .verification import graph_controls
         from .compiler import delayed_clicks
