@@ -853,6 +853,8 @@ def generate(
     from .compiler.dialogs import field_names
     conflicts, labels = field_names(scripts, code)
     from . import field_emit as emit
+    from .compiler.widget_slots import resolve_slots
+    widget_slots = resolve_slots(fade_rows, scripts, observed, isolated, unbound_cells)
     emit.transfer(lines,
         emit.FieldLayout(
             rows=rows, expanded=expanded, revision=revision, schema=schema,
@@ -865,7 +867,7 @@ def generate(
             startup_arrays=startup_arrays, sites=sites, copies=copies,
             seat_children=seat_children, shared=shared, image_recipes=image_recipes, grids=grids,
             isolated=isolated, observed=observed, dormant=dormant, click_ids=click_ids,
-            unbound_cells=unbound_cells, rebuild=rebuild, scalar=scalar,
+            widget_slots=widget_slots, unbound_cells=unbound_cells, rebuild=rebuild, scalar=scalar,
             factory_positions=factory_positions, reset_labels=reset_labels, children=children,
             staged=(staged if expanded else {}), frames=frames, seat_pairs=seat_pairs,
             paired=paired, builders=builders, private=private,
@@ -938,10 +940,8 @@ def generate(
         callbacks.bind(24, "UMS_AutoCheckFields")
     if expanded:
         from .compiler import widget_fades
-        stamped = scripts.direct_claims | scripts.borrowed_controls | scripts.branch_claims.keys()
         widget_fades.emit(lines, callbacks, report, fade_rows, observed, isolated, scripts.external_widgets,
-                          {p for p in observed.union(isolated) if shape(p) in stamped} | set(scalar) | set(rebuild),
-                          unbound_cells)
+                          widget_slots, set(scalar) | set(rebuild), unbound_cells)
     if cinema:
         callbacks.bind(21, "UMS_FilmHold")
         callbacks.bind(22, "UMS_FilmReleaseHold")

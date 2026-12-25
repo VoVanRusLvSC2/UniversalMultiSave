@@ -62,6 +62,7 @@ class UiBindings:
     observed: Collection
     dormant: Mapping
     click_ids: Collection
+    widget_slots: Mapping
     unbound_cells: Mapping
     rebuild: Mapping
     scalar: Mapping
@@ -346,18 +347,10 @@ def transfer(lines: list[str], plan: FieldLayout,
                     output.report.append(f"VacantSlot48\t{t}\t{path}\t{ui.unbound_cells[path]}")
             elif path in ui.observed:
                 stmt=f"UMSL47_Widget(k,{v},{str(t=='Control').lower()},{str(save).lower()});"
-                name = shape(path)
-                branches = plan.scripts.branch_claims.get(name)
-                if branches or name in plan.scripts.direct_claims or name in plan.scripts.borrowed_controls:
+                if slot := ui.widget_slots.get(path):
                     if save:
-                        tag = "BorrowedSlot48" if name in plan.scripts.borrowed_controls else "DirectClaim48"
-                        if branches:
-                            output.report.append(f"BranchClaim48\t{t}\t{path}\t{branches}")
-                        else:
-                            output.report.append(f"{tag}\t{t}\t{path}\tConstructor result with generation check")
-                    control = str(t == "Control").lower()
-                    absent = f"UMSL47_Widget(k,0,{control},{str(save).lower()});"
-                    stmt = f"if (UMSL47_Owns(k,{control},{v})) {{ {stmt} }} else {{ {absent} }}"
+                        output.report.append(slot.evidence(path))
+                    stmt = slot.guard(stmt, v, save)
                 if path in ui.rebuild or path in ui.scalar:
                     control=str(t=="Control").lower()
                     release=f"UMSL47_DialogDestroy({v});"
@@ -427,12 +420,10 @@ def transfer(lines: list[str], plan: FieldLayout,
                           .replace("@restore",stmt).replace("@capture",stmt).replace("@create",create))
             elif path in ui.isolated:
                 stmt=f"UMSL_Widget(k,{v},{ui.isolated[path]},{str(t=='Control').lower()},{str(save).lower()});"
-                if t=="Control" and shape(path) in plan.scripts.direct_claims:
-                    parent=ui.isolated[path]
+                if slot := ui.widget_slots.get(path):
                     if save:
-                        output.report.append(f"GuardedClaim48\tControl\t{path}\t{parent}")
-                    stmt=(f"if (UMSL48_OwnsChild(k,{v},{parent})) {{ {stmt} }} else {{ "
-                          f"UMSL_Widget(k,0,0,true,{str(save).lower()}); }}")
+                        output.report.append(slot.evidence(path))
+                    stmt = slot.guard(stmt, v, save)
             elif grid_index:
                 stmt = f"if ({v}>0) {{ UMSW_Track(k,{v}); }}"
             elif path in ui.grids:

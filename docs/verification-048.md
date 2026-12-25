@@ -965,3 +965,48 @@ The indexed window VM passed 100 rebuild cycles and retained the real
 sibling across gap cleanup. Negative cases include a foreign write,
 a corrupt marker, altered indices and a missing guard in the generated
 script. These are compiler and simulation checks, not game runs.
+
+## Assignment and ownership checks (R581–R590)
+
+R581 rebuilt all 12 offline inputs at 1b3157b. All packed inspections
+passed. There were 8,034 Supported and 1,180 Partial fields across
+9,214 rows. No field verdict changed against R571. The 88 additional
+assignment routes were independent of those verdicts.
+
+R584 exercised sparse arrays in Star Party. The packaged script had
+14 vacant families and 194 control animation routes versus 206 before
+the change. The extracted loop visited 684 synthetic entries rather
+than 712. All 641 stamped instances remained reachable through the same
+185 field keys. The simulation passed 100 ownership rotations. The
+full test run R585 returned 840 PASS lines.
+
+R587 failed before publishing a candidate. Its process loaded an earlier
+ScriptState class and a newly edited field emitter. R591 uses a fresh
+Git archive for all builds and their verifier to prevent mixed inputs.
+R586 and R590 tested guarded parents and worker references separately.
+R593 returned 842 PASS lines on the pinned 41efadc tree. The subsequent
+slot refactor also exercised fallthrough between two distinct native
+constructors 100 times. Only the matching animation was dispatched.
+None of these results establishes gameplay or editor compilation.
+
+## Star Party ownership replay (R591, R595, R596)
+
+The 41efadc package passed static inspection. Five guarded controls,
+three worker fields and one conditional field gained stamp checks.
+R595 passed with 843 PASS lines after the slot selection refactor.
+R596 executed the extracted dispatch loop on synthetic handles with
+active parents. Every pass rotated invalid ownership across a third
+of the stamped handles and checked for missing or duplicate dispatch.
+
+| Package | Field keys with claims | Stamped positions | Positions visited before retirement |
+|---|---:|---:|---:|
+| R581 | 185 | 641 | 725 |
+| R584 | 185 | 641 | 697 |
+| R591 | 194 | 697 | 697 |
+
+Each package completed 100 simulated pause/resume passes. The earlier
+R584 fixture returned true for every data-table lookup, including retired
+window markers. That suppressed 13 positions under isolated parents.
+R596 distinguished retirement from an active fade for all three builds.
+These counts concern animation dispatch, not the number of properties or
+successful gameplay restores. Star Party retains 264 Partial fields.

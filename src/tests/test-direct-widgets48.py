@@ -209,3 +209,31 @@ except ValueError as exc:
 else:
     raise AssertionError("Moved branch stamp accepted")
 print("PASS only taken constructor branches stamp conditional last-created controls")
+
+# Run the emitted branch and animation dispatch with one unrelated
+# LastCreated value between two legitimate assignments.
+vm.eval("""
+let other=91, lastHint=0, gv_hint=0;
+function DialogDestroy(){}
+function DialogControlLastCreated(){return lastHint;}
+function StringToText(s){return s;}
+function Color(){return 0;}
+function libNtve_gf_CreateDialogItemLabel(){return lastHint=30;}
+function libNtve_gf_CreateDialogItemButton(){return lastHint=31;}
+""")
+install(vm,files["menu"][files["menu"].index("void Hint("):])
+start=code.index("void UMSF48_WidgetFades(")
+install(vm,code[start:code.index("\n}",start)+2])
+vm.eval("""
+for(let i=30;i<=32;i++)table.set("UMS.fadeEnd."+i,true);
+for(let n=0;n<100;n++){
+    held=[];
+    Hint(1); UMSF48_WidgetFades(true);
+    lastHint=32; UMSL47_DialogControlLastCreated();
+    Hint(0); UMSF48_WidgetFades(false);
+    if(gv_hint!==32 || held.join()!=="30")throw Error("fallthrough changed the map or claimed another control");
+    Hint(2); UMSF48_WidgetFades(false);
+    if(held.join()!=="30,31")throw Error("missing second branch");
+}
+""")
+print("PASS conditional capture x100 preserves the original getter but ignores unrelated animation targets")

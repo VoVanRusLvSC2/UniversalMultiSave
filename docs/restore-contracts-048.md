@@ -25,6 +25,41 @@ select this strategy. A missing executable writer invalidates the entire
 family. Updating the matcher requires a negative test with the same button
 name but a different index or parent.
 
+## Following one button through a checkpoint
+
+Consider a menu whose author creates buttons in cells 1 and 3. Empty
+cell 2 can contain a stale numeric handle after another build of the
+menu. Checking that a button exists does not establish that it belongs
+to cell 2.
+
+1. [Recovery](../src/ums_scenario/frontend/recovery/ui_ownership.js) collects typed targets,
+   assignment coordinates and possible competing writers. An expression
+   such as `NextIndex()` must never be evaluated twice.
+2. [Assignment analysis](../src/ums_scenario/analysis/widget_claims.py)
+   places a stamp where the creator actually ran. For conditional
+   factories this is inside the branch. A trailing `LastCreated()`
+   can still refer to a previous control if every condition was false.
+3. [Slot selection](../src/ums_scenario/compiler/widget_slots.py)
+   resolves the field once. Save, preparation and animation use its
+   ownership predicate. A worker borrowing a control uses the same
+   coordinates when resuming. A guarded parent also has to match the
+   current native owner and generation.
+4. [Fixed families](../src/ums_scenario/compiler/dialogs.py) visit
+   literal cells separately. The remaining loop writes explicit absence
+   and clears only the reference during preparation. It never reads,
+   destroys or animates a widget through cell 2. A competing writer
+   disqualifies this optimization.
+5. [Package checks](../src/ums_scenario/verification) independently
+   examine the emitted tokens. Changing a destination, host, coordinate,
+   branch stamp or vacancy flag must invalidate the corresponding check.
+   An audit of an old archive only covers mechanisms recorded by that
+   compiler version.
+
+A stamp protects a surviving instance. Reconstructing a destroyed
+instance also requires a verified factory, parent, properties and event
+bindings. These are separate capabilities in the report. A field can
+gain a stamp and remain Partial.
+
 ## Next subsystem reviews after UI
 
 Apply the same separation of ownership, storage, reconstruction and evidence.

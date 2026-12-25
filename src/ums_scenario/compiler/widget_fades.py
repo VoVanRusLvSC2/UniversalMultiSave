@@ -6,19 +6,18 @@ from ..source import shape
 from ..templates import galaxy
 
 
-def emit(lines, callbacks, report, rows, observed, isolated, external, claims, gaps):
+def emit(lines, callbacks, report, rows, observed, isolated, external, slots, factories, gaps):
     width = 0
     fields = []
     for path, kind, loops in rows:
         if kind != "Control" or path in gaps:
             continue
-        if path in claims and (path in observed or path in isolated):
+        if path in slots or path in factories:
             # Use the same slot key as capture and preparation. A live ID
             # alone can refer to an unrelated widget after a panel rebuild.
             key = f'"{binding_key(path, kind)}"'
             key += "".join(f'+"_"+IntToString({index})' for index, _ in loops)
-            live = (f"UMSL48_OwnsChild({key},id,{isolated[path]})" if path in isolated
-                    else f"UMSL47_Owns({key},true,id)")
+            live = slots[path].owns(key,"id") if path in slots else f"UMSL47_Owns({key},true,id)"
         elif path in observed:
             # Literal slots have their own guarded pass. Never let a slot
             # rejected there fall through to the less strict gap loop.
