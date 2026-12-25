@@ -16,9 +16,9 @@ int ums_loadingPanel;
 bool ums_screen;
 bool ums_masked;
 bool[c_maxPlayers][40] ums_hud;
-int[64] ums_overlays;
+int[2048] ums_overlays;
 int ums_overlayCount;
-bool[c_maxPlayers][64] ums_overlayVisible;
+int[2048] ums_overlayVisible;
 int ums_stageName;
 int ums_requestSerial;
 string ums_approvedSnapshot="";
@@ -109,6 +109,15 @@ void ums_ui() {
 
 
 // Register persistent map-specific HUD dialogs after creation. Remove before destruction.
+// One seat mask per slot keeps the HUD capacity aligned with ums_register.
+void ums_overlaySeat(int i,int p,bool visible) {
+    if (visible) { ums_overlayVisible[i]=ums_overlayVisible[i] | (1 << p); }
+    else if ((ums_overlayVisible[i] & (1 << p))!=0) { ums_overlayVisible[i]-=(1 << p); }
+}
+void ums_layerDialog(int i,int p,playergroup pg,bool hide) {
+    if (hide) { ums_overlaySeat(i,p,DialogIsVisible(ums_overlays[i],p)); }
+    DialogSetVisible(ums_overlays[i],pg,!hide && (ums_overlayVisible[i] & (1 << p))!=0);
+}
 // Register a persistent dialog for hiding during load. Unregister it before destruction.
 void UMS_SetLoadingOverlay(int dialogId,bool registered) {
     int i=0;
@@ -119,27 +128,24 @@ void UMS_SetLoadingOverlay(int dialogId,bool registered) {
             if (!registered) {
                 ums_overlayCount-=1;
                 ums_overlays[i]=ums_overlays[ums_overlayCount];
-                while (p<c_maxPlayers) {
-                    ums_overlayVisible[p][i]=ums_overlayVisible[p][ums_overlayCount];
-                    p+=1;
-                }
+                ums_overlayVisible[i]=ums_overlayVisible[ums_overlayCount];
             }
             return;
         }
         i+=1;
     }
-    if (registered && ums_overlayCount<64) {
-        ums_overlays[ums_overlayCount]=dialogId;
-        // A restore callback may have rebuilt a window after the mask was applied.
-        if (ums_masked) {
-            while (p<c_maxPlayers) {
-                if (ums_human(p)) { ums_overlayVisible[p][ums_overlayCount]=DialogIsVisible(dialogId,p); }
-                p+=1;
-            }
-            DialogSetVisible(dialogId,ums_users,false);
+    if (!registered) { return; }
+    if (ums_overlayCount>=2048) { ums_fail("Loading overlay registry full"); return; }
+    ums_overlays[ums_overlayCount]=dialogId;
+    ums_overlayVisible[ums_overlayCount]=0;
+    // A window may be created while either the browser or the curtain owns a seat.
+    while (p<c_maxPlayers) {
+        if ((ums_masked || ums_browsing[p]) && ums_human(p)) {
+            ums_layerDialog(ums_overlayCount,p,PlayerGroupSingle(p),true);
         }
-        ums_overlayCount+=1;
+        p+=1;
     }
+    ums_overlayCount+=1;
 }
 // Save visibility per player only once even if the progress bar advances many times.
 // Hide and restore the HUD without losing previous visibility.
@@ -161,9 +167,9 @@ void ums_maskHud(bool hide) {
                 i+=1;
             }
             i=0;
-            while (i<ums_overlayCount) {
-                if (hide) { ums_overlayVisible[p][i]=DialogIsVisible(ums_overlays[i],p); }
-                DialogSetVisible(ums_overlays[i],pg,!hide && ums_overlayVisible[p][i]);
+            // The first layer owns the snapshot until both layers close.
+            while (i<ums_overlayCount && !ums_browsing[p]) {
+                ums_layerDialog(i,p,pg,hide);
                 i+=1;
             }
         }
@@ -354,8 +360,7 @@ void ums_browserLayer(int p,bool hide) {
     string key="UMS.browser."+ums_num(p);
     DataTableSetBool(true,key,hide);
     while (i<ums_overlayCount && !ums_masked) {
-        if (hide) { ums_overlayVisible[p][i]=DialogIsVisible(ums_overlays[i],p); }
-        DialogSetVisible(ums_overlays[i],pg,!hide && ums_overlayVisible[p][i]);
+        ums_layerDialog(i,p,pg,hide);
         i+=1;
     }
     if (!hide && !ums_busy && !ums_holdActive && DataTableValueExists(true,key+"Text")) {

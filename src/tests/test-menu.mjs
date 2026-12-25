@@ -4,7 +4,7 @@ import vm from 'node:vm';
 import assert from 'node:assert/strict';
 const ui=fs.readFileSync('mod/Interface.galaxy','utf8');
 const part=(first,last)=>ui.slice(ui.indexOf(first),ui.indexOf(last,ui.indexOf(first)));
-let code=part('void ums_seedName(','void ums_draw(')+part('int ums_row(','void ums_select(')+part('void ums_installMenu(','void ums_fadeIn(')+part('bool ums_waitForManualSave(','bool ums_onLeave(');
+let code=part('void ums_overlaySeat(','void UMS_SetLoadingOverlay(')+part('void ums_seedName(','void ums_draw(')+part('int ums_row(','void ums_select(')+part('void ums_installMenu(','void ums_fadeIn(')+part('bool ums_waitForManualSave(','bool ums_onLeave(');
 code=code.replace(/^(bool|void|int) (\w+)\(([^)]*)\) \{/gm,(_,type,name,args)=>'function '+name+'('+args.replace(/\w+ (\w+)/g,'$1')+') {')
          .replace(/^    (int|string|text|playergroup|bool) /gm,'    let ');
 const occupied=new Set(['1:10',...Array.from({length:10},(_,i)=>'4:'+(i+1))]);
@@ -31,7 +31,7 @@ const api={ums_ballot:false,ums_votes:[],ums_prompt:80,ums_accept:81,ums_decline
  },ums_requestSerial:0,ums_waitReady:()=>true,ums_holdActive:false,ums_hold:v=>paused=v,PlayerGroupCount:()=>3,ums_users:0,
  ums_confirmClear:[],ums_draft:[],ums_clearButton:71,ums_error:'',ums_nameBox:21,UMSX_Name:()=>input.trim(),DialogControlSetEnabled(){},
  c_triggerControlPropertyEditText:21,DialogControlSetPropertyAsString:(_,prop,pg,value)=>input=value,
- ums_overlayCount:1,ums_overlays:[99],ums_masked:false,ums_overlayVisible:Array.from({length:16},()=>[]),
+ ums_overlayCount:1,ums_overlays:[99],ums_masked:false,ums_overlayVisible:[0],
  DialogIsVisible:(id,p)=>layer[p],DataTableSetBool(){},DataTableValueExists:()=>false,ums_pageVerify:33,ums_pageWorld:30,ums_pageScenario:31,ums_pageLog:32,ums_tab:[],ums_report:11,ums_reportClose:12,ums_reportMore:13,PlayerGroupAll:()=>0,ums_cancel:true,
  ums_diag:9,ums_savingButton:10,ums_lead:1,ums_allowed:true,ums_title:"Demo",
  ums_num:String,ums_clock:String,FixedToInt:Math.floor,UMS_GetMissionTime:()=>123,

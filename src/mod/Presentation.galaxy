@@ -7,10 +7,17 @@ int ums_decorDone;
 // Track a live dialog or pass zero before destruction.
 void UMS_RegisterDialog(string key,int dialogId) {
     int i=ums_register("dialog",key);
+    int other=0;
+    int previous;
     if (i<0) { return; }
     if (ums_widget[i]==dialogId) { return; }
-    if (ums_widget[i]>0) { UMS_SetLoadingOverlay(ums_widget[i],false); }
+    previous=ums_widget[i];
     ums_widget[i]=dialogId;
+    // Detaching one binding must not expose a dialog with another live owner.
+    if (previous>0) {
+        while (other<ums_reg && (ums_kind[other]!="dialog" || ums_widget[other]!=previous)) { other+=1; }
+        if (other==ums_reg) { UMS_SetLoadingOverlay(previous,false); }
+    }
     if (dialogId>0) { UMS_SetLoadingOverlay(dialogId,true); }
 }
 // Track a live control or pass zero before destruction.
@@ -37,7 +44,7 @@ void ums_panelIO(int id,string key,bool save) {
             visible=DialogIsVisible(id,p);
             // The curtain only snapshots active users. Other seats retain
             // their live visibility, even when a previous occupant was masked.
-            if (ums_masked && j<ums_overlayCount && ums_human(p)) { visible=ums_overlayVisible[p][j]; }
+            if (j<ums_overlayCount && (ums_masked || ums_browsing[p]) && ums_human(p)) { visible=(ums_overlayVisible[j] & (1 << p))!=0; }
             if (visible) { mask=mask | (1 << p); }
             p+=1;
         }
@@ -150,8 +157,8 @@ void ums_panelIO(int id,string key,bool save) {
         while (p<c_maxPlayers) {
             visible=(ums_i(s,1) & (1 << p))!=0;
             if (ums_dest[p]>0 && ums_dest[p]<c_maxPlayers) {
-                if (ums_masked && j<ums_overlayCount && ums_human(ums_dest[p])) {
-                    ums_overlayVisible[ums_dest[p]][j]=visible;
+                if (j<ums_overlayCount && (ums_masked || ums_browsing[ums_dest[p]]) && ums_human(ums_dest[p])) {
+                    ums_overlaySeat(j,ums_dest[p],visible);
                 }
                 else {
                     DialogSetVisible(id,PlayerGroupSingle(ums_dest[p]),visible);

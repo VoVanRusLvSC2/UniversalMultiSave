@@ -827,3 +827,50 @@ opaque consumer and a competing assignment. R555 finished with 826 PASS
 lines and exit code zero. R557 compiled a two-dimensional target check
 in the editor fixture, with 434 matching bodies. No gameplay or
 multiplayer verification is inferred from these checks.
+
+## R558–R560 · Dialog visibility during overlapping menus
+
+The previous overlay table registered 64 of 128 windows in the failing
+test. The new table has 2,048 slots, with one visibility bit per seat.
+This is the overlay limit. The binding registry is shared with other
+types, so a map cannot assume it has that many free bindings.
+
+The first layer to hide a dialog captures its visibility. The last
+layer to leave restores it. A checkpoint reads that logical value and
+a restore updates it for the mapped seat while the window stays hidden.
+Removing one binding keeps the dialog registered for surviving aliases.
+
+The Node simulation ran 100 cycles with 128 windows, late registration,
+alias retirement and mixed private and shared layers. At capacity it
+exercised seat 15, compaction, tail reuse, duplicate registration and
+rejection of a new window without overwriting the table. R560 passed
+editor save/reopen and native compilation. All 436 function bodies
+matched. R559 completed the offline suite with 829 PASS lines and exit
+code zero. This does not test direct script writes under an open browser.
+
+### Prior comparison set (R539, d3b5b0e)
+
+These counts describe Partial fields in the same twelve packed reports.
+A field can contain an array. This is a work inventory, not gameplay
+evidence or a reclassification based on the new overlay capacity.
+
+| Map | Controls | Dialogs | Other |
+|---|---:|---:|---:|
+| Boss | 198 | 30 | 9 |
+| Escape | 3 | 2 | 21 |
+| Fallen | 69 | 15 | 6 |
+| Fortress | 0 | 0 | 1 |
+| KSP | 32 | 7 | 16 |
+| Mercs | 31 | 18 | 9 |
+| Party | 155 | 51 | 58 |
+| Roleplay | 69 | 56 | 7 |
+| Station | 0 | 0 | 2 |
+| Unitazo | 152 | 14 | 15 |
+| World | 0 | 0 | 3 |
+| Zealot | 97 | 23 | 11 |
+| Total | 806 | 216 | 158 |
+
+Of the 806 controls, 467 have the exact reason 'Existing control'.
+Recreating a nested panel requires resolving both the owning panel
+and any independent relative anchor before binding the child. An
+event comparison against the old handle must follow the new binding.

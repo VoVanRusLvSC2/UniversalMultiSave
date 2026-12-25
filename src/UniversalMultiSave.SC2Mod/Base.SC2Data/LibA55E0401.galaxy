@@ -282,9 +282,9 @@ int libA55E0401_gv_ums_loadingPanel;
 bool libA55E0401_gv_ums_screen;
 bool libA55E0401_gv_ums_masked;
 bool[16][40] libA55E0401_gv_ums_hud;
-int[64] libA55E0401_gv_ums_overlays;
+int[2048] libA55E0401_gv_ums_overlays;
 int libA55E0401_gv_ums_overlayCount;
-bool[16][64] libA55E0401_gv_ums_overlayVisible;
+int[2048] libA55E0401_gv_ums_overlayVisible;
 int libA55E0401_gv_ums_stageName;
 int libA55E0401_gv_ums_requestSerial;
 string libA55E0401_gv_ums_approvedSnapshot;
@@ -686,6 +686,8 @@ void libA55E0401_gf_GuiCaption (int lp_control, playergroup lp_pg, text lp_capti
 int libA55E0401_gf_GuiHost (int lp_w, int lp_h, int lp_priority, bool lp_modal);
 int libA55E0401_gf_GuiPanel (int lp_host, string lp_name);
 void libA55E0401_gf_GuiUi ();
+void libA55E0401_gf_GuiOverlaySeat (int lp_i, int lp_p, bool lp_visible);
+void libA55E0401_gf_GuiLayerDialog (int lp_i, int lp_p, playergroup lp_pg, bool lp_hide);
 void libA55E0401_gf_GuiMaskHud (bool lp_hide);
 void libA55E0401_gf_GuiStep (int lp_percent, string lp_phase);
 void libA55E0401_gf_GuiFinishScreen ();
@@ -6371,10 +6373,7 @@ void libA55E0401_gf_GuiSetLoadingOverlay (int lp_dialogId, bool lp_registered) {
             if (((lp_registered == false) == true)) {
                 libA55E0401_gv_ums_overlayCount = (libA55E0401_gv_ums_overlayCount - 1);
                 libA55E0401_gv_ums_overlays[lv_i] = libA55E0401_gv_ums_overlays[libA55E0401_gv_ums_overlayCount];
-                while ((lv_p < c_maxPlayers)) {
-                    libA55E0401_gv_ums_overlayVisible[lv_p][lv_i] = libA55E0401_gv_ums_overlayVisible[lv_p][libA55E0401_gv_ums_overlayCount];
-                    lv_p = (lv_p + 1);
-                }
+                libA55E0401_gv_ums_overlayVisible[lv_i] = libA55E0401_gv_ums_overlayVisible[libA55E0401_gv_ums_overlayCount];
             }
 
             return ;
@@ -6382,22 +6381,25 @@ void libA55E0401_gf_GuiSetLoadingOverlay (int lp_dialogId, bool lp_registered) {
 
         lv_i = (lv_i + 1);
     }
-    if (((lp_registered && (libA55E0401_gv_ums_overlayCount < 64)) == true)) {
-        libA55E0401_gv_ums_overlays[libA55E0401_gv_ums_overlayCount] = lp_dialogId;
-        if ((libA55E0401_gv_ums_masked == true)) {
-            while ((lv_p < c_maxPlayers)) {
-                if ((libA55E0401_gf_GuiHuman(lv_p) == true)) {
-                    libA55E0401_gv_ums_overlayVisible[lv_p][libA55E0401_gv_ums_overlayCount] = DialogIsVisible(lp_dialogId, lv_p);
-                }
-
-                lv_p = (lv_p + 1);
-            }
-            DialogSetVisible(lp_dialogId, libA55E0401_gv_ums_users, false);
-        }
-
-        libA55E0401_gv_ums_overlayCount = (libA55E0401_gv_ums_overlayCount + 1);
+    if (((lp_registered == false) == true)) {
+        return ;
     }
 
+    if ((libA55E0401_gv_ums_overlayCount >= 2048)) {
+        libA55E0401_gf_GuiFail("Loading overlay registry full");
+        return ;
+    }
+
+    libA55E0401_gv_ums_overlays[libA55E0401_gv_ums_overlayCount] = lp_dialogId;
+    libA55E0401_gv_ums_overlayVisible[libA55E0401_gv_ums_overlayCount] = 0;
+    while ((lv_p < c_maxPlayers)) {
+        if ((((libA55E0401_gv_ums_masked || libA55E0401_gv_ums_browsing[lv_p]) && libA55E0401_gf_GuiHuman(lv_p)) == true)) {
+            libA55E0401_gf_GuiLayerDialog(libA55E0401_gv_ums_overlayCount, lv_p, PlayerGroupSingle(lv_p), true);
+        }
+
+        lv_p = (lv_p + 1);
+    }
+    libA55E0401_gv_ums_overlayCount = (libA55E0401_gv_ums_overlayCount + 1);
 }
 
 bool libA55E0401_gf_GuiIsLoading () {
@@ -6756,12 +6758,15 @@ bool libA55E0401_gf_GuiWasRecreated (int lp_objectId) {
 void libA55E0401_gf_GuiRegisterDialog (string lp_key, int lp_dialogId) {
     // Variable Declarations
     int lv_i;
+    int lv_other;
+    int lv_previous;
 
     // Automatic Variable Declarations
     // Variable Initialization
 
     // Implementation
     lv_i = libA55E0401_gf_GuiRegister("dialog", lp_key);
+    lv_other = 0;
     if ((lv_i < 0)) {
         return ;
     }
@@ -6770,11 +6775,18 @@ void libA55E0401_gf_GuiRegisterDialog (string lp_key, int lp_dialogId) {
         return ;
     }
 
-    if ((libA55E0401_gv_ums_widget[lv_i] > 0)) {
-        libA55E0401_gf_GuiSetLoadingOverlay(libA55E0401_gv_ums_widget[lv_i], false);
+    lv_previous = libA55E0401_gv_ums_widget[lv_i];
+    libA55E0401_gv_ums_widget[lv_i] = lp_dialogId;
+    if ((lv_previous > 0)) {
+        while ((((lv_other < libA55E0401_gv_ums_reg) && ((libA55E0401_gv_ums_kind[lv_other] != "dialog") || (libA55E0401_gv_ums_widget[lv_other] != lv_previous))) == true)) {
+            lv_other = (lv_other + 1);
+        }
+        if ((lv_other == libA55E0401_gv_ums_reg)) {
+            libA55E0401_gf_GuiSetLoadingOverlay(lv_previous, false);
+        }
+
     }
 
-    libA55E0401_gv_ums_widget[lv_i] = lp_dialogId;
     if ((lp_dialogId > 0)) {
         libA55E0401_gf_GuiSetLoadingOverlay(lp_dialogId, true);
     }
@@ -12365,8 +12377,8 @@ void libA55E0401_gf_GuiPanelIO (int lp_id, string lp_key, bool lp_save) {
     if ((lp_save == true)) {
         while ((lv_p < c_maxPlayers)) {
             lv_visible = DialogIsVisible(lp_id, lv_p);
-            if ((((libA55E0401_gv_ums_masked && (lv_j < libA55E0401_gv_ums_overlayCount)) && libA55E0401_gf_GuiHuman(lv_p)) == true)) {
-                lv_visible = libA55E0401_gv_ums_overlayVisible[lv_p][lv_j];
+            if (((((lv_j < libA55E0401_gv_ums_overlayCount) && (libA55E0401_gv_ums_masked || libA55E0401_gv_ums_browsing[lv_p])) && libA55E0401_gf_GuiHuman(lv_p)) == true)) {
+                lv_visible = (UMSOpBitAnd(libA55E0401_gv_ums_overlayVisible[lv_j], UMSOpShiftLeft(1, lv_p)) != 0);
             }
 
             if ((lv_visible == true)) {
@@ -12547,8 +12559,8 @@ void libA55E0401_gf_GuiPanelIO (int lp_id, string lp_key, bool lp_save) {
         while ((lv_p < c_maxPlayers)) {
             lv_visible = (UMSOpBitAnd(libA55E0401_gf_GuiI(lv_s, 1), UMSOpShiftLeft(1, lv_p)) != 0);
             if ((((libA55E0401_gv_ums_dest[lv_p] > 0) && (libA55E0401_gv_ums_dest[lv_p] < c_maxPlayers)) == true)) {
-                if ((((libA55E0401_gv_ums_masked && (lv_j < libA55E0401_gv_ums_overlayCount)) && libA55E0401_gf_GuiHuman(libA55E0401_gv_ums_dest[lv_p])) == true)) {
-                    libA55E0401_gv_ums_overlayVisible[libA55E0401_gv_ums_dest[lv_p]][lv_j] = lv_visible;
+                if (((((lv_j < libA55E0401_gv_ums_overlayCount) && (libA55E0401_gv_ums_masked || libA55E0401_gv_ums_browsing[libA55E0401_gv_ums_dest[lv_p]])) && libA55E0401_gf_GuiHuman(libA55E0401_gv_ums_dest[lv_p])) == true)) {
+                    libA55E0401_gf_GuiOverlaySeat(lv_j, libA55E0401_gv_ums_dest[lv_p], lv_visible);
                 }
                 else {
                     DialogSetVisible(lp_id, PlayerGroupSingle(libA55E0401_gv_ums_dest[lv_p]), lv_visible);
@@ -17907,6 +17919,30 @@ void libA55E0401_gf_GuiUi () {
     DialogControlSetPropertyAsText(libA55E0401_gv_ums_quit, c_triggerControlPropertyText, PlayerGroupAll(), UMSX_ButtonLabel("Exit mission"));
 }
 
+void libA55E0401_gf_GuiOverlaySeat (int lp_i, int lp_p, bool lp_visible) {
+    // Automatic Variable Declarations
+    // Implementation
+    if ((lp_visible == true)) {
+        libA55E0401_gv_ums_overlayVisible[lp_i] = UMSOpBitOr(libA55E0401_gv_ums_overlayVisible[lp_i], UMSOpShiftLeft(1, lp_p));
+    }
+    else {
+        if ((UMSOpBitAnd(libA55E0401_gv_ums_overlayVisible[lp_i], UMSOpShiftLeft(1, lp_p)) != 0)) {
+            libA55E0401_gv_ums_overlayVisible[lp_i] = (libA55E0401_gv_ums_overlayVisible[lp_i] - UMSOpShiftLeft(1, lp_p));
+        }
+
+    }
+}
+
+void libA55E0401_gf_GuiLayerDialog (int lp_i, int lp_p, playergroup lp_pg, bool lp_hide) {
+    // Automatic Variable Declarations
+    // Implementation
+    if ((lp_hide == true)) {
+        libA55E0401_gf_GuiOverlaySeat(lp_i, lp_p, DialogIsVisible(libA55E0401_gv_ums_overlays[lp_i], lp_p));
+    }
+
+    DialogSetVisible(libA55E0401_gv_ums_overlays[lp_i], lp_pg, ((lp_hide == false) && (UMSOpBitAnd(libA55E0401_gv_ums_overlayVisible[lp_i], UMSOpShiftLeft(1, lp_p)) != 0)));
+}
+
 void libA55E0401_gf_GuiMaskHud (bool lp_hide) {
     // Variable Declarations
     int lv_p;
@@ -17942,12 +17978,8 @@ void libA55E0401_gf_GuiMaskHud (bool lp_hide) {
                 lv_i = (lv_i + 1);
             }
             lv_i = 0;
-            while ((lv_i < libA55E0401_gv_ums_overlayCount)) {
-                if ((lp_hide == true)) {
-                    libA55E0401_gv_ums_overlayVisible[lv_p][lv_i] = DialogIsVisible(libA55E0401_gv_ums_overlays[lv_i], lv_p);
-                }
-
-                DialogSetVisible(libA55E0401_gv_ums_overlays[lv_i], lv_pg, ((lp_hide == false) && libA55E0401_gv_ums_overlayVisible[lv_p][lv_i]));
+            while ((((lv_i < libA55E0401_gv_ums_overlayCount) && (libA55E0401_gv_ums_browsing[lv_p] == false)) == true)) {
+                libA55E0401_gf_GuiLayerDialog(lv_i, lv_p, lv_pg, lp_hide);
                 lv_i = (lv_i + 1);
             }
         }
@@ -18289,11 +18321,7 @@ void libA55E0401_gf_GuiBrowserLayer (int lp_p, bool lp_hide) {
     lv_key = ("UMS.browser." + libA55E0401_gf_GuiNum(lp_p));
     DataTableSetBool(true, lv_key, lp_hide);
     while ((((lv_i < libA55E0401_gv_ums_overlayCount) && (libA55E0401_gv_ums_masked == false)) == true)) {
-        if ((lp_hide == true)) {
-            libA55E0401_gv_ums_overlayVisible[lp_p][lv_i] = DialogIsVisible(libA55E0401_gv_ums_overlays[lv_i], lp_p);
-        }
-
-        DialogSetVisible(libA55E0401_gv_ums_overlays[lv_i], lv_pg, ((lp_hide == false) && libA55E0401_gv_ums_overlayVisible[lp_p][lv_i]));
+        libA55E0401_gf_GuiLayerDialog(lv_i, lp_p, lv_pg, lp_hide);
         lv_i = (lv_i + 1);
     }
     if ((((((lp_hide == false) && (libA55E0401_gv_ums_busy == false)) && (libA55E0401_gv_ums_holdActive == false)) && DataTableValueExists(true, (lv_key + "Text"))) == true)) {

@@ -272,7 +272,12 @@ denyOrder=false;
 env.ums_overlayCount=1;
 env.ums_overlays=[12];
 env.ums_masked=true;
-env.ums_overlayVisible=[[],[true],[false]];
+env.ums_overlayVisible=[2];
+env.ums_browsing=[];
+const saveVisibility=fs.readFileSync("mod/Interface.galaxy","utf8")
+    .match(/^void ums_overlaySeat\([^]*?^\}/m)[0]
+    .replace(/^void ums_overlaySeat\(.+$/m,"function ums_overlaySeat(i,p,visible) {");
+vm.runInNewContext(saveVisibility,env);
 env.ums_human=p=>p===1;
 env.ums_dest=[0,1,2];
 env.DialogSetVisible=(id,p,v)=>{assert.equal(p,2);shown[p]=v};
@@ -280,23 +285,40 @@ env.DialogIsVisible=(id,p)=>shown[p];
 for(let step=0;step<100;step++){
     const user=!!(step%2), computer=!!(step%3);
     shown=[false,false,computer];
-    env.ums_overlayVisible[1][0]=user;
-    env.ums_overlayVisible[2][0]=!computer;
+    env.ums_overlaySeat(0,1,user);
+    env.ums_overlaySeat(0,2,!computer);
     env.ums_panelIO(12,"masked",true);
-    env.ums_overlayVisible[1][0]=!user;
+    env.ums_overlaySeat(0,1,!user);
     shown[2]=!computer;
     env.ums_panelIO(12,"masked",false);
     assert.equal(shown[1],false);
-    assert.equal(env.ums_overlayVisible[1][0],user);
+    assert.equal(!!(env.ums_overlayVisible[0]&2),user);
     assert.equal(shown[2],computer);
 }
 env.ums_dest=[0,2,1];
 env.ums_panelIO(12,"masked",false);
 assert.equal(shown[2],true);
-assert.equal(env.ums_overlayVisible[1][0],false);
+assert.equal(!!(env.ums_overlayVisible[0]&2),false);
 env.ums_dest=[0,1,0];
 env.ums_panelIO(12,"masked",false);
 console.log("PASS masked dialog x100 keeps inactive seats live, follows seat remap and skips an absent target");
+
+// Only seat 1 has opened a browser. Its logical state is independent
+// of the physical hide. The other player still sees the live window.
+env.ums_masked=false;
+env.ums_browsing[1]=true;
+env.ums_dest=[0,1,2];
+env.ums_overlaySeat(0,1,true);
+shown=[false,false,false];
+env.ums_panelIO(12,"private",true);
+shown[2]=true;
+env.ums_overlaySeat(0,1,false);
+env.ums_panelIO(12,"private",false);
+assert.equal(shown[1],false);
+assert.equal(shown[2],false);
+assert.equal(!!(env.ums_overlayVisible[0]&2),true);
+env.ums_browsing[1]=false;
+console.log("PASS private browser preserves logical dialog visibility during capture and prepare");
 
 // Simulate one ignored native setter at a time, including default zero offsets.
 for (const section of ["UMS12_Staging","UMS12_Recovery"]) {
