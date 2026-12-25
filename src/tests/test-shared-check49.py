@@ -71,3 +71,31 @@ except ValueError:
     pass
 else:
     raise AssertionError("unreachable comparison")
+
+button = source[:source.index("    DialogControlCreate")] + """
+    libNtve_gf_CreateDialogItemButton(DialogLastCreated(),80,20,c_anchorTop,5,0,StringToText(""),StringToText("Buy"),"");
+""" + source[source.index("    group=PlayerGroupAll();",source.index("    DialogControlCreate")):]
+button = button.replace("c_triggerControlEventTypeChecked","c_triggerControlEventTypeClick").replace(
+    "libNtve_gf_SetDialogItemChecked(gv_box[EventPlayer()],false,PlayerGroupSingle(EventPlayer()))",
+    "DialogControlSetEnabled(gv_box[EventPlayer()],PlayerGroupSingle(EventPlayer()),false)")
+code,report=generate(button,(),(),expanded=True)
+assert "SharedButton49" in report and "Supported\tControl\tgv_box[i0]" in report, report[:700]
+assert not index(code)["errors"]
+assert verify(button+code)==2
+for old,new in (("EventDialogControl()==gv_box[EventPlayer()]", "EventDialogControl()==gv_box[1]"),
+                ("c_triggerControlEventTypeClick","c_triggerControlEventTypeChecked"),
+                ("c_playerAny","1")):
+    changed=button.replace(old,new)
+    assert "SharedButton49" not in generate(changed,(),(),expanded=True)[1]
+    try:
+        verify(changed+code)
+    except ValueError:
+        continue
+    raise AssertionError(old)
+print("PASS shared button owner, click subscription and player index")
+
+passive=button.split("trigger gt_Checked;")[0]
+code,report=generate(passive,(),(),expanded=True)
+assert "SharedButton49" in report and verify(passive+code)==2
+assert "SharedButton49" not in generate(passive+"void Escape(){ Unknown(gv_box[1]); }",(),(),expanded=True)[1]
+print("PASS passive button closed uses and escaping alias")

@@ -138,3 +138,9 @@ bool UMSF49_SharedCheck(string key,int id,bool before) {
     if (!before && id>0) { owner=DialogControlGetDialog(id); }
     return UMSF49_SeatRecord(key,id,owner,c_triggerControlTypeCheckBox,before,c_triggerControlTypeCheckBox+2);
 }
+
+bool UMSF49_SharedButton(string key,int id,bool before) {
+    int owner=0;
+    if (!before && id>0) { owner=DialogControlGetDialog(id); }
+    return UMSF49_SeatRecord(key,id,owner,c_triggerControlTypeButton,before,c_triggerControlTypeButton+2);
+}

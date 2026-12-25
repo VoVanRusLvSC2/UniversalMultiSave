@@ -48,6 +48,23 @@ def checked_route(tree, name, info, effects, parent_effects):
     if (set(effects) - allowed or set(parent_effects) - startup - {"DialogSetVisible"}
             or sorted(method for method, _ in info["setters"]) != ["DialogControlSetPosition", "DialogControlSetSize"]):
         return
+    return wildcard_route(tree, name, "Checked")
+
+
+def button_route(tree, name, info, effects, parent_effects):
+    startup = {"initialize"} if tree.get("sharedStartup") else set()
+    allowed = {"DialogControlSetVisible", "DialogControlSetEnabled",
+               "libNtve_gf_SetDialogItemText", "libNtve_gf_SetDialogItemTooltip"}
+    if (set(parent_effects) - startup - {"DialogSetVisible", "DialogIsVisible"}
+            or set(effects) - allowed - startup - {"checkedRoute"}
+            or any(method not in allowed for method, _ in info["setters"])):
+        return None
+    if "checkedRoute" not in effects:
+        return ("-", "-")
+    return wildcard_route(tree, name, "Click")
+
+
+def wildcard_route(tree, name, event):
     callbacks = [fn for field, fn in tree.get("sharedChecks", ()) if field == name]
     if len(callbacks) != 1:
         return
@@ -59,7 +76,7 @@ def checked_route(tree, name, info, effects, parent_effects):
     events = [r for r in registrations if r["handle"] == handle and r != creation[0]]
     if (len(events) == 1 and events[0]["name"] == "TriggerAddEventDialogControl"
             and events[0]["owner"] == creation[0]["owner"] >= 0
-            and events[0]["args"] == [handle, "c_playerAny", "c_invalidDialogControlId", "c_triggerControlEventTypeChecked"]):
+            and events[0]["args"] == [handle, "c_playerAny", "c_invalidDialogControlId", "c_triggerControlEventType"+event]):
         return callbacks[0], handle
 
 
@@ -70,10 +87,11 @@ class Families(dict):
         self.owner_checks = set()
         self.labels = set()
         self.checkboxes = set()
+        self.buttons = set()
 
     @property
     def stock(self):
-        return self.labels | self.checkboxes
+        return self.labels | self.checkboxes | self.buttons
 
 
 def project(source, shared, rows, report, recipes, excluded):
@@ -176,6 +194,12 @@ def factories(source, shared, rows, report, excluded=()):
                 if route:
                     recipes.checkboxes.add(path)
                     report.append(f"SharedCheck49\tControl\t{path}\t{parent_path}\t{route[0]}\t{route[1]}")
+            if (info["create"] == "libNtve_gf_CreateDialogItemButton" and name in uses
+                    and parent in uses and not info.get("before")):
+                route = button_route(tree, name, info, uses[name], uses[parent])
+                if route:
+                    recipes.buttons.add(path)
+                    report.append(f"SharedButton49\tControl\t{path}\t{parent_path}\t{route[0]}\t{route[1]}")
             report.append(f"SharedOwnerCheck\tControl\t{path}\t{parent_path}")
         if info.get("caption"):
             body += galaxy("SharedUICaption").replace("@key", key)
@@ -218,6 +242,8 @@ def transfer(path, kind, loops, action, track, factories=None):
             template += galaxy("SharedLabelCheck49")
         elif action == "Readback":
             template = galaxy("SharedLabelRead49")
+        if path in factories.buttons:
+            template = template.replace("UMSF49_SharedLabel(", "UMSF49_SharedButton(").replace("Shared label", "Shared button")
         if path in factories.checkboxes:
             template = template.replace("UMSF49_SharedLabel(", "UMSF49_SharedCheck(").replace("Shared label", "Shared checkbox")
     if action == "Refresh":
