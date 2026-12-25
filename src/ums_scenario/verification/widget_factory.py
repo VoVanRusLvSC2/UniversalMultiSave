@@ -23,6 +23,43 @@ def _check_stacking(section, path, group, owner_key, call):
         raise ValueError(f"Incorrect sibling repair route for {path}")
 
 
+def _verify_images(words, ends, plans, rows):
+    images = {}
+    for row in rows:
+        if not row.startswith("IndexedImageCheck49\t"):
+            continue
+        _, kind, path, mode = row.split("\t")
+        key = '"' + binding_key(path, kind) + '"'
+        if (key in images or key not in plans or kind != "Control" or mode not in {"fixed", "fade"}
+                or plans[key][2] != "libNtve_gf_CreateDialogItemImage"):
+            raise ValueError(f"Invalid indexed image route for {path}")
+        images[key] = path
+    if not images:
+        return
+    phases = {"UMS_AutoSave": "UMSL48_CheckArtwork(k,{})",
+              "UMS_AutoCheckFields": "!UMSL48_HasArtwork(k)",
+              "UMSX_Prepare": "UMSX_CheckStock47(k,{0});UMSX_CheckStartupImage47(k,{0})"}
+    pending = {(phase, key) for phase in phases for key in images}
+    for i, fn in enumerate(words):
+        if fn not in phases or words[i+1:i+2] != ["("]:
+            continue
+        start = ends[i+1]+1
+        if words[start] != "{":
+            continue
+        positions = [j for j in range(start+2, ends[start])
+                     if words[j-1] == "=" and words[j].startswith('"A')]
+        for pos, stop in zip(positions, positions[1:]+[ends[start]]):
+            key = words[pos]
+            if key not in images:
+                continue
+            section = words[pos:stop]
+            native = phases[fn].lstrip("!").split("(")[0]
+            if native in section and phases[fn].format(images[key]) in "".join(section):
+                pending.discard((fn, key))
+    if pending:
+        raise ValueError(f"Missing indexed image checks {sorted(pending)}")
+
+
 def verify_indexed_families(stream, ends, rows):
     plans = {}
     siblings = defaultdict(list)
@@ -37,9 +74,10 @@ def verify_indexed_families(stream, ends, rows):
         plans[key] = (path, parent, constructor, dynamic.split(","))
         if parent != "-":
             siblings[parent].append(path)
+    words = [token.text for token in stream]
+    _verify_images(words, ends, plans, rows)
     if not plans:
         return 0
-    words = [token.text for token in stream]
     actual = defaultdict(list)
     phases = ("UMS_AutoPrepareFields", "UMS_AutoCheckFields")
     seen = set()

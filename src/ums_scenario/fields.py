@@ -698,7 +698,8 @@ def generate(
     lines = [galaxy("LibraryLayout")] if grids else []
     if any({"@offsetX", "@offsetY"}.intersection(args) for _, (_, args, _) in rebuild.values()):
         lines.append(galaxy("WidgetOffsets48"))
-    if rebuild and needs_artwork(rebuild):
+    private_images = scripts.private_images.keys() & rebuild.keys() & factory_positions
+    if rebuild and (private_images or needs_artwork(rebuild)):
         lines.append(galaxy("WidgetArtwork48"))
     if any({"@caption","@tint"}.intersection(args) for _, (_, args, _) in rebuild.values()):
         lines.append(galaxy("WidgetContent48"))
@@ -827,6 +828,8 @@ def generate(
             signature=(signature,"player-images48",sorted(seat_pairs.items()))
             if not staged: lines.append(galaxy("CheckStartupImage"))
             if not (children or image_recipes or rebuild or scalar or paired): lines.append(galaxy("ForgetControl"))
+    if private_images and not (staged or seat_pairs):
+        lines.append(galaxy("CheckStartupImage"))
     specialized = set().union(shared, frames, children, private, paired, seat_pairs,
                               copies, aliases, observed, isolated, grids, rebuild, scalar, image_recipes)
     raw = {}
@@ -986,6 +989,8 @@ def generate(
     if expanded:
         from .verification.ui_contracts import describe_registered_widgets
         describe_registered_widgets(report)
+        for key in sorted(private_images):
+            report.append(f"IndexedImageCheck49\tControl\t{key}\t{scripts.private_images[key]}")
         from .compiler import widget_fades
         widget_fades.emit(lines, callbacks, report, fade_rows, observed, isolated, scripts.external_widgets,
                           widget_slots, set(scalar) | set(rebuild), unbound_cells, grids)

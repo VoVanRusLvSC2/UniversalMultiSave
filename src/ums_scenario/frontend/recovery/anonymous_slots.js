@@ -36,6 +36,43 @@ function umsAnonymousSlots(left,file,{tag,spell,call,path,argument,sdkUI,keepsDi
         sdk_utils.forEachChild(node,child=>{if (!stable(child)) ok=false;});
         return ok;
     }
+    // A following constructor closes the implicit LastCreated reference.
+    // Leaving an if arm resumes at the statement after the entire if.
+    function nextStatement(stmt) {
+        while (stmt && tag(stmt.parent)==="Block") {
+            const block=stmt.parent;
+            const next=block.statements[block.statements.indexOf(stmt)+1];
+            if (next) return next;
+            stmt=block.parent;
+            while (stmt && tag(stmt.parent)==="IfStatement") stmt=stmt.parent;
+            if (tag(stmt)!=="IfStatement") break;
+        }
+        return null;
+    }
+    function readsLast(node) {
+        if (tag(node)==="CallExpression" && call(node)==="DialogControlLastCreated") return true;
+        let found=false;
+        sdk_utils.forEachChild(node,child=>{if (readsLast(child)) found=true;});
+        return found;
+    }
+    function privateImage(stmt, args) {
+        if (args.some(arg=>arg.startsWith("@"))) return "";
+        let mode="fixed";
+        for (let next=nextStatement(stmt); next; next=nextStatement(next)) {
+            const expr=next.expression, name=call(expr);
+            if (tag(next)!=="ExpressionStatement" || !sdkUI(expr)) return "";
+            if (/^libNtve_gf_CreateDialogItem(Image|Button|CheckBox|Label)$/.test(name)) {
+                if (expr.arguments.some(readsLast)) return "";
+                return mode;
+            }
+            if (name!=="DialogControlFadeTransparency" || expr.arguments.length!==4 ||
+                call(expr.arguments[0])!=="DialogControlLastCreated" || !sdkUI(expr.arguments[0]) ||
+                call(expr.arguments[1])!=="PlayerGroupAll" ||
+                !expr.arguments.slice(2).every(arg=>tag(arg)==="NumericLiteral")) return "";
+            mode="fade";
+        }
+        return "";
+    }
     function visit(stmt) {
         if (tag(stmt)==="Block") return stmt.statements.every(visit);
         if (tag(stmt)==="IfStatement") {
@@ -66,7 +103,8 @@ function umsAnonymousSlots(left,file,{tag,spell,call,path,argument,sdkUI,keepsDi
             }
             if (args.includes(null)) return false;
             if (name.endsWith("Label") && args[7]!=="false") return false;
-            sites.push([name,args,expr.expression.pos,expr.end,stmt.end]);
+            const mode=name.endsWith("Image") ? privateImage(stmt,args) : "";
+            sites.push([name,args,expr.expression.pos,expr.end,stmt.end,mode]);
             return true;
         }
         // Assignments, waits, aliases and unproven calls can invalidate the

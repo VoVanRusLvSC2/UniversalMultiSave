@@ -26,7 +26,7 @@ def plan_anonymous(facts, recipes, state, source, sources):
         stem = "gv_umsAnon48_" + sha256(owner.encode()).hexdigest()[:16] + "_"
         if any(stem in text for text in sources):
             continue
-        for ordinal, (creator, args, start, end, stop) in enumerate(sites):
+        for ordinal, (creator, args, start, end, stop, mode) in enumerate(sites):
             if not (decl <= start < end < stop <= len(source) and source.startswith(creator, start)
                     and source[end-1] == ")" and source[stop-1] == ";"):
                 raise ValueError(f"Bad anonymous control span for {owner}")
@@ -41,6 +41,8 @@ def plan_anonymous(facts, recipes, state, source, sources):
             state.observed_widgets[field] = "Control"
             state.anonymous_widgets[field] = (owner, creator, source.count("\n", 0, start)+1)
             recipes[field] = (owner, (creator, tuple(args), stop))
+            if mode:
+                state.private_images[name+"[i0]"] = mode
         for callback, local in transfers:
             state.control_locals.setdefault(callback, set()).add(local)
         covered.add(owner)

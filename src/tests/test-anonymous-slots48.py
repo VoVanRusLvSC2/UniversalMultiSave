@@ -91,3 +91,30 @@ for missing in observed:
     assert diagnostics[0].startswith("IncompleteWidget48")
 assert not indexed_families(rows[:-1]+[(*rows[-1][:2],(4,))],observed,state,[])
 print("PASS missing or mismatched anonymous slots exclude the whole reconstruction family")
+
+image='libNtve_gf_CreateDialogItemImage(DialogLastCreated(),30,15,c_anchorTopLeft,0,0,StringToText(""),"frame.dds",c_triggerImageTypeNormal,false,Color(100,100,100),c_triggerBlendModeNormal);'
+fade='DialogControlFadeTransparency(DialogControlLastCreated(),PlayerGroupAll(),20.0,1.0);'
+fixture=source.replace(button+button,(image+fade+image)*6+button)
+state,hud=scan(fixture)
+assert list(state.private_images.values()) == ["fade", "fixed"]*6
+code,report=generate("",[],[],expanded=True,scripts=state)
+assert report.count('IndexedImageCheck49') == 12
+for check in ('UMSX_CheckStartupImage47(k,','UMSL48_CheckArtwork(k,','!UMSL48_HasArtwork(k)'):
+    assert code.count(check) == 12, check
+assert not index(code)["errors"] and not index(hud)["errors"]
+for body in (image, image+fade.replace("20.0","i")+button,
+             image+button.replace("30","DialogControlLastCreated()"),
+             image.replace('"frame.dds"', 'StringWord("abc",i)')+button):
+    assert not scan(source.replace(button+button,body))[0].private_images
+print("PASS indexed image capture, preflight and readback for 12 sites with ambiguous uses rejected")
+
+factories = widget_factories(report.splitlines())
+verify(code, factories=factories, startup=report.splitlines())
+for call in ("UMSX_CheckStartupImage47(k,", "UMSL48_CheckArtwork(k,", "UMSL48_HasArtwork(k)"):
+    try:
+        verify(code.replace(call, "Bad"+call, 1), factories=factories, startup=report.splitlines())
+    except ValueError as error:
+        assert "indexed image" in str(error), error
+    else:
+        raise AssertionError(call)
+print("PASS packed image verification rejects missing capture, preflight or readback")

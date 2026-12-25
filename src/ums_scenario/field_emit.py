@@ -370,7 +370,8 @@ def transfer(lines: list[str], plan: FieldLayout,
                     if save:
                         from .compiler.dialogs import widget_check
                         from .compiler.widget_factory import validate_snapshot
-                        extra = validate_snapshot(args) if path in ui.rebuild else ""
+                        private_image = path in plan.scripts.private_images and path in ui.factory_positions and path in ui.rebuild
+                        extra = validate_snapshot(args, require_image=private_image) if path in ui.rebuild else ""
                         widget_check(output.checks, path, parent, loops, lines[-1], extra)
                         output.report.append(f"WidgetPreflight\t{t}\t{path}\t{parent or '-'}")
                     factory = "DialogCreate"
@@ -413,15 +414,16 @@ def transfer(lines: list[str], plan: FieldLayout,
                         output.position_links.append(f"    if (UMSL47_Owns({ref_key},true,{v}) && {verified}) {{ UMSX_Key({ref_key},0,{v}); }} else {{ UMSX_Key({ref_key},0,0); }}")
                         output.position_links.extend(f"    {i}+=1; }}" for i,_ in reversed(loops))
                         output.stock_checks.extend(f"    {i}=0; while ({i}<{size}) {{" for i,size in loops)
+                        image_check = f" UMSX_CheckStartupImage47(k,{v});" if private_image else ""
                         output.stock_checks.extend([
                             lines[-1],
                             f'    if (!UMSL48_OwnedReadback(k,{v},UMSL47_Owns(k,true,{v}) && {verified})) {{ return false; }}',
-                            f'    if (UMS_LoadInt(k+"Slot47")==2) {{ UMSX_CheckStock47(k,{v}); }}',
+                            f'    if (UMS_LoadInt(k+"Slot47")==2) {{ UMSX_CheckStock47(k,{v});{image_check} }}',
                             '    if (DataTableGetString(true,"UMS.VerifyError")!="") { return false; }',
                         ])
                         output.stock_checks.extend(f"    {i}+=1; }}" for i,_ in reversed(loops))
                         stmt=f"UMSX_StockPosition47({v}); " + stmt
-                    if save and path in ui.rebuild and "@artwork" in args[1]:
+                    if save and path in ui.rebuild and (private_image or "@artwork" in args[1]):
                         stmt = f"UMSL48_CheckArtwork(k,{v}); " + stmt
                     if save and path in ui.rebuild:
                         for marker, flag in (("@caption","true"),("@tint","false")):

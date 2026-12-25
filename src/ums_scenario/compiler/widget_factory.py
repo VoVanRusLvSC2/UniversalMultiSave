@@ -71,10 +71,10 @@ def parameters(recipe):
     return fn, ",".join(bindings.get(arg, arg) for arg in args)
 
 
-def validate_snapshot(recipe):
+def validate_snapshot(recipe, *, require_image=False):
     _, args, _ = recipe
     tests = []
-    if "@artwork" in args:
+    if require_image or "@artwork" in args:
         tests.append("!UMSL48_HasArtwork(k)")
     if "@caption" in args:
         tests.append("!UMSL48_HasCaption(k)")
