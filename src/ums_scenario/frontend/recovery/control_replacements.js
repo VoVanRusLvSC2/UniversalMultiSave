@@ -79,6 +79,28 @@ function umsControlClaimTail({tag,spell,call,sdkUI,defs,hiddenCalls,shadowedCons
     // Local spacing counters may be interleaved with styling. Once a
     // selector changes, even identical source text can name a different
     // control. In that case only a terminal counter sequence is safe.
+    // GUI layouts compute offsets from earlier integer counters. These
+    // expressions cannot publish a handle or invoke another constructor.
+    // Unknown nodes (including calls, increments and indexing) stop proof.
+    function localArithmetic(expr, locals) {
+        const stack=[expr];
+        while (stack.length) {
+            const node=stack.pop();
+            switch (tag(node)) {
+                case "NumericLiteral": break;
+                case "Identifier":
+                    if (!locals.has(spell(node))) return false;
+                    break;
+                case "ParenthesizedExpression": stack.push(node.expression); break;
+                case "BinaryExpression":
+                    if (!["+","-","*"].includes(spell(node.operatorToken))) return false;
+                    stack.push(node.left,node.right);
+                    break;
+                default: return false;
+            }
+        }
+        return true;
+    }
     return function claimTail(list, at, lhs, anchors) {
         const selectors=axes(lhs);
         let advanced=false, moved=false;
@@ -90,8 +112,7 @@ function umsControlClaimTail({tag,spell,call,sdkUI,defs,hiddenCalls,shadowedCons
                 continue;
             }
             if (tag(expr)!=="BinaryExpression" || tag(expr.left)!=="Identifier" ||
-                !["=","+=","-="].includes(spell(expr.operatorToken)) ||
-                !["NumericLiteral","Identifier"].includes(tag(expr.right))) break;
+                !["=","+=","-="].includes(spell(expr.operatorToken))) break;
             if (!locals) {
                 let fn=expr;
                 while (fn && tag(fn)!=="FunctionDeclaration") fn=fn.parent;
@@ -101,6 +122,7 @@ function umsControlClaimTail({tag,spell,call,sdkUI,defs,hiddenCalls,shadowedCons
             }
             const counter=spell(expr.left);
             if (!locals.has(counter)) break;
+            if (tag(expr.right)!=="Identifier" && !localArithmetic(expr.right,locals)) break;
             advanced=true;
             if (!selectors || selectors.includes(counter)) moved=true;
             at++;

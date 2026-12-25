@@ -1344,3 +1344,14 @@ It gained a constructor and placement for the last of the 14 borrowed
 checkboxes. Both objects from R650 now have independent routes. There
 are 44 constructors for 48 checked owners in this archive. The offline
 suite printed 867 PASS lines. No in-game result is implied.
+
+## R652 — local layout arithmetic
+
+The post-claim scan can follow integer offsets computed with addition,
+subtraction and multiplication of previously declared local counters.
+It does not evaluate expressions, cross global reads in arithmetic or
+permit embedded calls, increment operators or array access. Focused
+tests include a late LastCreated read and 100 relative artwork restores.
+The Boss archive retained all 1,408 field verdicts and gained five
+construction and placement routes. Four are labels and one is an indexed
+button border. There are now 92 constructors for 129 checked owners.

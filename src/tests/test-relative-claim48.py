@@ -74,6 +74,12 @@ for step in ("gap += Next();", "gap = DialogControlLastCreated();",
              "gap = i++;", "gap += 1; Wait(1.0,0);"):
     check(tail.replace("GAP", step), False)
 
+layout = tail.replace("int gap;", "int gap; int width; int border;")
+check(layout.replace("GAP", "gap += 1; width = ((gap * width) - border);"), True)
+for effect in ("DialogControlLastCreated()", "Next()", "gap++", "gv_host", "gv_frame[i][j]", "gap / 0"):
+    check(layout.replace("GAP", f"width = ((gap * width) - {effect});"), False)
+print("PASS arithmetic offsets use only declared integer locals and side-effect-free operators")
+
 predicate = tail.replace("void Build", "bool Build")
 check(predicate.replace("GAP", "return true;"), True)
 check(predicate.replace("GAP", "return SaveHandle(DialogControlLastCreated());"), False)
