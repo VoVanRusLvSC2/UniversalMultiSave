@@ -14,7 +14,7 @@ def proof_columns(parent, facts):
         events = "checked callback" if "BuilderEvent49" in facts else "closed uses"
     elif "GraphControl49" in facts:
         properties = "projected journal + flags + layout"
-        events = "checked click" if {"ClickRoute48", "IndexedClick49", "ReverseClick49", "ExcludedClick49", "PredicateClick49"} & facts.keys() else "closed uses"
+        events = "checked click" if {"ClickRoute48", "LocalClick49", "IndexedClick49", "ReverseClick49", "ExcludedClick49", "PredicateClick49"} & facts.keys() else "closed uses"
     elif "CheckedRoute49" in facts:
         properties, events = "checked + flags + layout", "checked callback"
     elif "Decoration49" in facts:
@@ -54,7 +54,7 @@ def inventory(manifest):
                         or facts.get("ProjectedChild48")!=parent or not effects
                         or not native.startswith("c_triggerControlType")):
                     raise ValueError(f"{name} {path} inconsistent builder projection")
-                if "BuilderEvent49" in facts and not {"ClickRoute48", "IndexedClick49", "ReverseClick49", "ExcludedClick49", "PredicateClick49"} & facts.keys():
+                if "BuilderEvent49" in facts and not {"ClickRoute48", "LocalClick49", "IndexedClick49", "ReverseClick49", "ExcludedClick49", "PredicateClick49"} & facts.keys():
                     raise ValueError(f"{name} {path} missing builder listener")
                 gap = "Verified builder projection"
             elif "WindowEdge49" in facts:
@@ -78,7 +78,7 @@ def inventory(manifest):
             yield name, path, parent, state, gap, reason, *proof_columns(parent, facts)
 
 
-def compare_cohort(before, after):
+def compare_cohort(before, after, reviewed=()):
     """Freeze the original unresolved set, including maps with no candidates."""
     baseline = list(inventory(before))
     current = {(row[0], row[1]):row for row in inventory(after)}
@@ -87,9 +87,20 @@ def compare_cohort(before, after):
     if old.keys() != new.keys():
         raise ValueError("Changed map set")
     totals = {name:Counter() for name in old}
+    # Require explicit review of newly extracted cells. Never count them
+    # towards the original cohort or permit a removed field in exchange.
+    additions = set()
     for name in old:
-        if old[name][2].keys() != new[name][2].keys():
+        prior, now = old[name][2].keys(), new[name][2].keys()
+        if prior - now:
             raise ValueError(f"{name} changed field identities")
+        for kind, path in now - prior:
+            item = current.get((name, path))
+            if kind != "Control" or not item or item[3:5] != ("Supported", "Verified projected route"):
+                raise ValueError(f"{name} {path} unexpected new field")
+            additions.add(f"{name}/{path}")
+    if additions != set(reviewed):
+        raise ValueError(f"Unmatched projected additions: {sorted(additions ^ set(reviewed))}")
     for row in baseline:
         name, path = row[:2]
         if row[3] != "Partial" or row[6] != "unresolved" or row[-1] != "single":
@@ -108,9 +119,10 @@ if __name__ == "__main__":
     parser.add_argument("manifest", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--baseline", type=Path, help="Track previously unresolved single-kind controls")
+    parser.add_argument("--reviewed-addition", action="append", default=[], help="Exact map/field of a reviewed new projected control")
     args = parser.parse_args()
     if args.baseline:
-        totals = compare_cohort(args.baseline, args.manifest)
+        totals = compare_cohort(args.baseline, args.manifest, args.reviewed_addition)
         for name, result in sorted(totals.items()):
             print(name, dict(result))
         print("Original unresolved cohort", dict(sum(totals.values(), Counter())))
