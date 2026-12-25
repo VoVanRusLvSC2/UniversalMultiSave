@@ -29,6 +29,7 @@ class UIGraph:
     edges: dict[str, OwnerEdge] = field(default_factory=dict)
     windows: dict[str, list[str]] = field(default_factory=dict)
 
+    registered: dict = field(default_factory=dict)
     profiles: set[str] = field(default_factory=set)
     anchors: dict[str, set[str]] = field(default_factory=dict)
 

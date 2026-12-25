@@ -8,6 +8,25 @@ _JOURNAL = {"libNtve_gf_SetDialogItem" + op for op in (
     "Image", "Image2", "ImageType2", "Text", "Tooltip", "Color", "Desaturated")}
 
 
+def covered_operations(kind, makers, baseline):
+    allowed = _LAYOUT | _JOURNAL | {"DialogControlSetFullDialog"}
+    if kind == "Image":
+        allowed.discard("libNtve_gf_SetDialogItemText")
+    if kind == "Label" and "libNtve_gf_SetDialogItemColor" not in baseline:
+        allowed.discard("libNtve_gf_SetDialogItemColor")
+    if kind == "Label":
+        allowed -= {"libNtve_gf_SetDialogItemImage", "libNtve_gf_SetDialogItemImage2"}
+    if kind != "Button":
+        allowed.discard("libNtve_gf_SetDialogItemImage2")
+    # No safe getter exists for inherited overrides. Accept them only
+    # when every constructor establishes an explicit all-seat baseline.
+    allowed.update(set(baseline) & {"libNtve_gf_SetDialogItem" + op for op in (
+        "ImageType", "Style", "DesaturationColor", "AcceptMouse", "Image2", "BackgroundVisible")})
+    if makers == ["libNtve_gf_CreateDialogItemImage"]:
+        allowed.add("libNtve_gf_SetDialogItemImageType")
+    return allowed
+
+
 def describe(source, report, graph, raw, displaced, includes):
     if not graph.edges:
         return
@@ -38,23 +57,9 @@ def describe(source, report, graph, raw, displaced, includes):
         if any((path, fn) not in routes for fn in events):
             report.append(f"GraphGap49\tControl\t{path}\tUnverified listener {events}")
             continue
-        allowed = _LAYOUT | _JOURNAL | {"DialogControlSetFullDialog"}
+        allowed = covered_operations(kind, makers, baseline)
         if path in graph.anchors:
             allowed.add("DialogControlSetPositionRelative")
-        if kind == "Image":
-            allowed.discard("libNtve_gf_SetDialogItemText")
-        if kind == "Label" and "libNtve_gf_SetDialogItemColor" not in baseline:
-            allowed.discard("libNtve_gf_SetDialogItemColor")
-        if kind == "Label":
-            allowed -= {"libNtve_gf_SetDialogItemImage", "libNtve_gf_SetDialogItemImage2"}
-        if kind != "Button":
-            allowed.discard("libNtve_gf_SetDialogItemImage2")
-        # No safe getter exists for inherited overrides. Accept them only
-        # when every constructor establishes an explicit all-seat baseline.
-        allowed.update(set(baseline) & {"libNtve_gf_SetDialogItem" + op for op in (
-            "ImageType", "Style", "DesaturationColor", "AcceptMouse", "Image2", "BackgroundVisible")})
-        if makers == ["libNtve_gf_CreateDialogItemImage"]:
-            allowed.add("libNtve_gf_SetDialogItemImageType")
         if not set(writes) <= allowed:
             report.append(f"GraphGap49\tControl\t{path}\tUnproven effects {sorted(set(writes)-allowed)}")
             continue

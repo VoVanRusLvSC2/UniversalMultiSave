@@ -147,6 +147,10 @@ def observe_widgets(exported, files, state):
             continue
         state.observed_widgets[field] = kind
         sites[pos] = "DialogControlLastCreated" if kind=="Control" else "DialogLastCreated"
+    # Freeze effects before instrumenting this include. The main script
+    # alone cannot see private constructors, aliases or callback reads.
+    from .registered_effects import isolated_effects
+    state.registered_effects.update(isolated_effects(facts, [exported, *(v for k,v in files.items() if k != path)]))
     factories = set()
     for field, end in facts.get("factorySites", []):
         if (field in facts["invalidWrites"] or field in state.guarded_widgets

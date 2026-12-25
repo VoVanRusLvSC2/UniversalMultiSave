@@ -900,8 +900,12 @@ def generate(
         decorations.describe(report, profiles)
         from .verification import graph_controls
         graph_controls.describe(source, report, graph, raw, displaced, scripts.include_names)
-        if graph.profiles:
-            lines.append(galaxy("GraphControl49"))
+    if observed and factory_positions:
+        from .analysis.registered_effects import registered_profiles
+        from .verification.graph_controls import covered_operations
+        graph.registered = registered_profiles(rows, scripts, scalar, rebuild, factory_positions, covered_operations)
+    if graph.profiles or graph.registered:
+        lines.append(galaxy("GraphControl49"))
     if displaced:
         lines.append(galaxy("DisplacedControls48"))
         if graph.profiles.intersection(displaced):
@@ -1013,6 +1017,9 @@ def generate(
     if expanded:
         from .verification.ui_contracts import describe_registered_widgets
         describe_registered_widgets(report)
+        if graph.registered:
+            from .verification.registered_controls import describe
+            describe(report, graph.registered)
         for key in sorted(private_images):
             report.append(f"IndexedImageCheck49\tControl\t{key}\t{scripts.private_images[key]}")
         from .compiler import widget_fades

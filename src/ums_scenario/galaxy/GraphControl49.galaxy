@@ -39,8 +39,7 @@ bool UMSF49_FadeMatches(string k,string fade) {
 
 // Only stock children with closed AST use sets enter here.
 // Preserve the saved roster even if a player left between sessions.
-bool UMSF49_GraphControl(string key,int id,int parent,int kind,bool before) {
-    int record=UMS_LoadInt(key+"Raw48");
+bool UMSF49_SeatRecord(string key,int id,int parent,int kind,bool before,int record) {
     int seats=UMS_LoadInt(key+"Seats48");
     int p=1;
     int q;
@@ -78,4 +77,17 @@ bool UMSF49_GraphControl(string key,int id,int parent,int kind,bool before) {
     if (before) { DataTableSetString(true,"UMS.Block","Control "+key+" P"+IntToString(p)+" "+issue); }
     else { DataTableSetString(true,"UMS.VerifyError","Control "+key+" P"+IntToString(p)+" "+issue); }
     return false;
+}
+
+bool UMSF49_GraphControl(string key,int id,int parent,int kind,bool before) {
+    return UMSF49_SeatRecord(key,id,parent,kind,before,UMS_LoadInt(key+"Raw48"));
+}
+
+// Include slots encode lifetime separately from the native kind. The
+// independently validated per-seat type must still match the AST constructor.
+bool UMSF49_Registered(string key,int id,int parent,int kind,bool before) {
+    int slot=UMS_LoadInt(key+"Slot47");
+    if (slot==1 && !UMS_LoadBool(key+"UILive")) { return before || id<=0; }
+    if (slot!=2 || !UMS_LoadBool(key+"UILive")) { return false; }
+    return UMSF49_SeatRecord(key,id,parent,kind,before,kind+2);
 }

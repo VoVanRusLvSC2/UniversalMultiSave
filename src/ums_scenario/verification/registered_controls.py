@@ -1,0 +1,80 @@
+"""Check registered slots across preflight, owned reconstruction and layout drain."""
+import re
+
+from ..presentation import binding_key
+
+
+def _families(report, covered):
+    """Literal expansion is complete only with an exact proof of all other cells."""
+    result = set()
+    for line in report:
+        if not line.startswith("VacantSlot48\tControl\t"):
+            continue
+        _, _, path, guard = line.split("\t")
+        cells = guard.replace(" ", "").split("&&")
+        if not path.endswith("[i0]") or not all(re.fullmatch("i0!=[0-9]+", cell) for cell in cells):
+            continue
+        required = {path[:-4] + "[" + cell[4:] + "]" for cell in cells}
+        if required and required <= covered:
+            result.add(path)
+    return result
+
+
+def describe(report, profiles):
+    candidates = {line.split("\t")[2]: i for i, line in enumerate(report)
+                  if line.startswith("Partial\tControl\t") and "\tAST registered instances." in line}
+    for path in _families(report, profiles.keys()):
+        if path in candidates:
+            report[candidates[path]] = (
+                f"Supported\tControl\t{path}\tRegistered stock control. All literal cells checked. "
+                "Vacant slots guarded. Text payload presence only. Fade interpolation approximate.")
+    for path, (native, parent, effects) in sorted(profiles.items()):
+        # Literal cells are checked individually, but only a complete declaration
+        # can receive a new verdict. Never assume that unclaimed cells are vacant.
+        report.append(f"RegisteredControl49\tControl\t{path}\t{parent}\t{native}\t{effects}")
+        if path in candidates:
+            report[candidates[path]] = (
+                f"Supported\tControl\t{path}\tRegistered stock control. Owned factory, seat properties "
+                "and placement checked. Text payload presence only. Fade interpolation approximate.")
+
+
+def verify(stream, ends, rows):
+    entries = [line.split("\t") for line in rows if line.startswith("RegisteredControl49\t")]
+    supported = {line.split("\t")[2] for line in rows if line.startswith("Supported\tControl\t")
+                 and "\tRegistered stock control." in line}
+    if not entries and not supported:
+        return
+    positions = {line.split("\t")[2] for line in rows if line.startswith("OwnedPosition\tControl\t")}
+    links = {line.split("\t")[2]:line.split("\t")[3] for line in rows if line.startswith("WidgetPreflight\t")}
+    pending = {}
+    for _, role, child, parent, native, effects in entries:
+        if (role != "Control" or not effects or child not in positions or links.get(child)!=parent
+                or links.get(parent)!="-" or native not in {"c_triggerControlType"+t for t in ("Label","Image","Button")}):
+            raise ValueError(f"Incomplete registered factory for {child}")
+        supported.discard(child)
+        key = '"' + binding_key(child, role) + '"'
+        if ("UMSX_Prepare", key) in pending:
+            raise ValueError(f"Duplicate registered factory for {child}")
+        pending["UMSX_Prepare", key] = f"k,{child},{parent},{native},false"
+        pending["UMS_AutoCheckFields", key] = f"k,0,0,{native},true"
+    supported -= _families(rows, {e[2] for e in entries})
+    if supported:
+        raise ValueError("Missing registered control evidence")
+    words = [token.text for token in stream]
+    for i, fn in enumerate(words):
+        if fn not in ("UMSX_Prepare","UMS_AutoCheckFields") or words[i+1:i+2]!=["("]:
+            continue
+        start = ends[i+1]+1
+        if words[start]!="{":
+            continue
+        key = None
+        for j in range(start+1, ends[start]):
+            if words[j-1]=="=" and words[j].startswith('"A'):
+                key = words[j]
+            if words[j]!="UMSF49_Registered":
+                continue
+            args = "".join(words[j+2:ends[j+1]])
+            if words[j-1]!="!" or pending.pop((fn,key), None)!=args:
+                raise ValueError(f"Wrong registered control check in {fn}")
+    if pending:
+        raise ValueError("Missing registered control check")

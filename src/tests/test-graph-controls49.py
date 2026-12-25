@@ -80,6 +80,12 @@ for(kind of [2,3])for(let n=0;n<100;n++){
             bank.set(key+suffix,v);
         for(const [suffix,v] of Object.entries(row))table.set(id+suffix,v);
     }
+    bank.set("kSlot47",2);bank.set("kUILive",true);
+    if(!UMSF49_Registered("k",child,parent,kind,false))throw Error("registered slot");
+    bank.set("kUILive",false);
+    if(UMSF49_Registered("k",0,0,kind,true))throw Error("changed lifetime");
+    bank.set("kSlot47",1);
+    if(UMSF49_Registered("k",child,parent,kind,false))throw Error("retired slot");
     const check=()=>UMSF49_GraphControl("k",child,parent,kind,false);
     if(!UMSF49_GraphControl("k",0,0,kind,true)||!check()||!check())throw Error(errors);
     const journal="UMS.ui."+child+".1";

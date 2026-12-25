@@ -377,6 +377,9 @@ def transfer(lines: list[str], plan: FieldLayout,
                         from .compiler.widget_factory import validate_snapshot
                         private_image = path in plan.scripts.private_images and path in ui.factory_positions and path in ui.rebuild
                         extra = validate_snapshot(args, require_image=private_image) if path in ui.rebuild else ""
+                        if path in ui.graph.registered:
+                            native = ui.graph.registered[path][0]
+                            extra += f" if (!UMSF49_Registered(k,0,0,{native},true)) {{ return false; }}"
                         widget_check(output.checks, path, parent, loops, lines[-1], extra)
                         output.report.append(f"WidgetPreflight\t{t}\t{path}\t{parent or '-'}")
                     factory = "DialogCreate"
@@ -420,6 +423,9 @@ def transfer(lines: list[str], plan: FieldLayout,
                         output.position_links.extend(f"    {i}+=1; }}" for i,_ in reversed(loops))
                         output.stock_checks.extend(f"    {i}=0; while ({i}<{size}) {{" for i,size in loops)
                         image_check = f" UMSX_CheckStartupImage47(k,{v});" if private_image else ""
+                        if path in ui.graph.registered:
+                            native = ui.graph.registered[path][0]
+                            image_check += f" if (!UMSF49_Registered(k,{v},{parent},{native},false)) {{ return false; }}"
                         output.stock_checks.extend([
                             lines[-1],
                             f'    if (!UMSL48_OwnedReadback(k,{v},UMSL47_Owns(k,true,{v}) && {verified})) {{ return false; }}',

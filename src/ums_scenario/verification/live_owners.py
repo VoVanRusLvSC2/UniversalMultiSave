@@ -107,6 +107,8 @@ def verify_live_owners(stream, ends, rows):
         if key not in raw or claims.get(key) != (child, parent):
             raise ValueError(f"Missing native route for split child {child}")
         factories.setdefault("UMSX_UI" + binding_key(parent, "Dialog"), []).append(child)
+    from .registered_controls import verify as verify_registered
+    verify_registered(stream, ends, rows)
     if not claims:
         return 0
     phases = {"UMS_AutoCheckFields": "true", "UMS_AutoSave": "true", "UMS_AutoPrepareFields": "false"}
