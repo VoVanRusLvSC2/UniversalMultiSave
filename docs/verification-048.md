@@ -1536,3 +1536,31 @@ two prepare calls per restore using simulated natives. Negative tests
 cover cycles, foreign calls, shadowing, interrupted constructors and
 corrupted link passes. The explicit indexed exclusion was tested separately
 after starting the build. No client gameplay or native map compile here.
+
+## R676–678 — Conditional voting windows
+
+The stamped include analysis visits complete top-level if/else arms
+whose window and controls have unique assignments and stable inputs.
+Restoration depends on saved presence, never on a second evaluation of
+the guard. The original handler retains the voting logic. A terminal
+list initializer stays outside the projection because the list codec
+restores the recorded labels and selection. Dynamic operands, interrupted
+construction, missing captures and escaped handles fail this proof.
+
+The isolated full-script generator without map registration data reached
+its 1,024-trigger limit. Production preparation of Star Party succeeded
+and packed inspection passed. Both builds retained 1,382 verdicts, including
+264 Partial. R677 added 16 scalar constructors, 16 preflight routes and
+14 control placements. Each of the nine removed DirectClaim48 field shapes
+has a new factory. Each of six replaced array fade loops has routes for
+slots 1 and 2, plus a vacant-slot check. The original cohort of 190
+registered fields now has 72 without a matching normalized factory shape.
+A shape match is not proof of full array or property support.
+
+The two packed window factories have 14 and 2 stamped assignments.
+Neither contains the mode read, event activation, list insertion or default
+selection. The original handlers still journal four and two rows respectively.
+The offline suite exited 0 with 884 PASS lines. The conditional test runs
+the generated constructors and actual list codec over simulated natives,
+including 100 cycles of parent or child loss and repeated preparation.
+No in-game vote or native map compilation was performed.

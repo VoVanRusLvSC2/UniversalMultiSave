@@ -127,18 +127,10 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
         default:return null;
         }
     }
-    function visit(fn) {
-        const original=fn.body.statements, locals=new Set(fn.parameters.map(p=>text(p.name)));
-        for (const n of original) if (tag(n)==="VariableDeclaration") locals.add(text(n.name));
-        // A zero tick belongs to the running handler. It must remain in the
-        // worker. A constructor for already-bound handles cannot yield during
-        // Prepare or advance the restored handler a second time.
-        const block=original.filter(n=>{
-            const e=expr(n);
-            return !(call(e)==="Wait" && !shadow.has("Wait") && !locals.has("Wait") &&
-                e.arguments.length===2 && tag(e.arguments[0])==="NumericLiteral" &&
-                Number(text(e.arguments[0]))===0 && text(e.arguments[1])==="c_timeGame");
-        });
+    function visit(fn,branch=null) {
+        const original=branch || fn.body.statements, locals=new Set(fn.parameters.map(p=>text(p.name)));
+        for (const n of fn.body.statements) if (tag(n)==="VariableDeclaration") locals.add(text(n.name));
+        const block=branch ? original : umsWindowStatements(original,expr,call,tag,text,locals,shadow);
         const declarations=new Set(), values=new Map(), initialized=new Set();
         // The wait compiler rebuilds temporary panels at the recorded
         // phase, before it resumes companion workers. A second owner here
@@ -458,7 +450,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
             }
             sdk_utils.forEachChild(n,find);
         }
-        find(fn.body);
+        if (!branch) find(fn.body);
         for (let i=0;i<block.length;i++) {
             const n=block[i], e=expr(n);
             if (tag(n)==="VariableDeclaration") {
@@ -536,7 +528,9 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
                 }
                 stop++;
             }
-            if (valid) {
+            // Conditional families must be complete, including the last
+            // registered child. Never emit a truncated branch prefix.
+            if (valid && (!branch || stop===block.length)) {
                 const changes=[...new Set(edits)].sort((a,b)=>b.pos-a.pos);
                 const parts=block.slice(i,stop).map(stmt=>{
                     let value=source.slice(stmt.pos,stmt.end);
@@ -693,8 +687,10 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
         }
     }
     for (const fn of functions) {
-        if(text(fn.body).includes("DialogCreate") ||
-           (preset && fn.body.statements.some(s=>preset.get(expr(s))))) visit(fn);
+        if(!text(fn.body).includes("DialogCreate") && !(preset && fn.body.statements.some(s=>preset.get(expr(s))))) continue;
+        visit(fn);
+        if (stamped && withChildren && genericEvents)
+            umsConditionalWindows(fn,visit,{tag,text,call,binary,expr,shadow,collisions,bindable,writes,create,windows,controls});
     }
     const presets={};
     for (const [id,family] of presetFamilies) {
