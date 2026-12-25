@@ -242,7 +242,7 @@ Object.assign(api,{
  DialogControlSetEnabled:(id,pg,v)=>pg.forEach(p=>mirror[id+'enabled'+p]=v),
  DataTableSetBool:api.DataTableSetString,DataTableGetBool:api.DataTableGetString
 });
-load('Tracked','UMSX_FadePayload','UMSX_ControlPayload','UMSX_Properties','UMSX_UIFlags','UMSX_ApplyFlags','UMSX_StandardControl','UMSX_Mismatch',
+load('Tracked','UMSX_FadePayload','UMSX_ControlPayload','UMSX_ApplyRange','UMSX_Properties','UMSX_UIFlags','UMSX_ApplyFlags','UMSX_StandardControl','UMSX_Mismatch',
  'UMSX_DialogControlSetVisible','UMSX_DialogControlSetEnabled');
 load('Tracked','UMSX_ListKey' ,'UMSX_RemoveAllItems','UMSX_AddItem','UMSX_RemoveItem','UMSX_Appearance','UMSX_State','UMSX_SeatFlags','UMSX_DeferLayout','UMSX_ListValid','UMSX_ListPayload','UMSX_ApplyListRows','UMSX_ListRows','UMSX_Control');
 // The real bank distinguishes a B marker from an F target even at zero.

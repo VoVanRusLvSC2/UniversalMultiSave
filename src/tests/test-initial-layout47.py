@@ -200,7 +200,7 @@ function DialogControlGetPropertyAsFixed(id,prop,p){
 function UMSX_DialogControlSetPropertyAsFixed(id,prop,pg,value){
     if(!failed) live[id+"."+pg[0]]=value;
 }
-"""+function("UMSX_Properties"))
+"""+function("UMSX_ApplyRange")+function("UMSX_Properties"))
 assert vm.eval("""
 table.aProp=8;table.aProp8=42;live["1.1"]=0;
 table.bProp=8;table.bProp8=9;live["1.2"]=2.25;
@@ -262,7 +262,7 @@ function UMSX_DialogControlSetPropertyAsInt(id,prop,pg,value){
     table.set("bProp",(table.get("bProp")||0)|32);
     table.set("bProp32",value);
 }
-"""+function("UMSX_Properties"))
+"""+function("UMSX_ApplyRange")+function("UMSX_Properties"))
 vm.eval("""
 for(let i=0;i<100;i++){
     bank.clear();table.clear();writes=[];

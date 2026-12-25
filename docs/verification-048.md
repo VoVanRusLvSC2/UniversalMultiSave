@@ -1754,3 +1754,11 @@ The comparison tool requests review for Star Party only. Six previous entries di
 - Other indices in both arrays retain vacant-slot checks. No prior factory shape disappeared.
 
 The normalized AST-registered partial group grew from 190 to 191 in R677 with the tournament dialog. Earlier R680, R681 and R697 totals above have been corrected. The number of shapes without any factory fell from 65 in R687 to 63 in R697 and 60 in R699. Matching one cell does not establish support for all cells. The packed Star Party script has 156 scalar factories. No names from this map enter the implementation.
+
+### R702–704 · Registry input readback and numeric bounds
+
+A registry-only progress bar saved at zero in the range [−9, 0] came back at 100 after the destination changed to [100, 140]. The old serializer wrote only the current value. The simulated engine clamped it without rejecting the call.
+
+The registry now stores the numeric value and observed bounds for each original seat. The second column marks the extended row and the fourth retains the value. A saved mask limits endpoint reads to observed setters on standard sliders or progress bars. The reader validates the row before applying any viewer. Earlier rows carry only the value. Bounds never observed by UMS cannot be reconstructed from them. The registry and Expanded paths share endpoint ordering, a retry for a clamped minimum, and readback. An ignored text edit also produces a verification error.
+
+Eleven focused suites passed (124 PASS lines), including 200 registry and 200 Expanded disjoint-range cycles, swapped seats, one-sided bounds, ignored writes, malformed payloads, blank edits and Cyrillic text. Native editor save/reopen and compilation passed with all 437 GUI bodies matched. The tree retained existing signatures and category paths and added three range helpers. The prior 12-map matrix predates this mod revision. No live match was run.

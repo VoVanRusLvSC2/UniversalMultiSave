@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 const body=fs.readFileSync('mod/Presentation.galaxy','utf8').match(/^void ums_controlIO[^]*?^}/m)[0]
  .replace('void ums_controlIO(int id,string key,bool save)','function ums_controlIO(id,key,save)')
- .replace(/^    (int|string|playergroup|bool) /gm,'    let ');
+ .replace(/^    (int|string|playergroup|bool|fixed) /gm,'    let ');
 const bank={},results={};
 const word=(s,i)=>s.split(' ')[i-1]??'';
 const api={StringLength:s=>s.length,StringSub:(s,a,b)=>s.slice(a-1,b),UMS_LoadInt:()=>0,UMSX_ListPayload:()=>true,UMSX_ListRows:()=>{},c_maxPlayers:5,ums_dest:[0,1,2,3,4],ums_controlsApplied:0,ums_src:bank,ums_sec:'here',
@@ -35,6 +35,10 @@ api.DataTableGetText=(_,k)=>{assert.equal(k,'UMS.ui.1.1Prop16');return 'Hero'};
 api.DialogControlGetPropertyAsText=()=>assert.fail('Uninitialized text must never be queried');
 api.UMSX_DialogControlSetPropertyAsText=api.DialogControlSetPropertyAsText;
 api.IntToString=String;
+api.FixedToString=(v,d)=>v.toFixed(d);
+api.StringToFixed=Number;
+api.StringFind=(s,c)=>s.indexOf(c)+1;
+api.UMSX_DialogControlSetPropertyAsFixed=api.DialogControlSetPropertyAsFixed;
 api.BoolToInt=Number;
 api.c_triggerControlPropertyEditText='String';
 for(const name of ['GetWidth','GetHeight','GetRelativeControl','GetRelativeAnchor','IsFullDialog']) api['DialogControl'+name]=()=>assert.fail(name);
@@ -46,9 +50,9 @@ api.DialogControlIsEnabled=(id,p)=>results[id+'e'+p]??(p===4);
 api.DataTableGetString=()=>'';
 api.DataTableSetString=(_,k,v)=>assert.fail(v);
 const source=trackedSource;
-for(const f of source.matchAll(/^(?:void|bool|int) (UMSX_(?:StandardControl|UIFlags|ApplyFlags|Mismatch))\(([^)]*)\) \{([^]*?)^}/gm)){
+for(const f of source.matchAll(/^(?:void|bool|int|string) (UMSX_(?:StandardControl|UIFlags|ApplyFlags|Mismatch|RangeRow|RangeValid|RangeNumber|ApplyRange))\(([^)]*)\) \{([^]*?)^}/gm)){
  const args=f[2].replace(/\w+ (\w+)/g,'$1');
- vm.runInNewContext('function '+f[1]+'('+args+'){'+f[3].replace(/^(\s*)(int|string|playergroup|bool) /gm,'$1let ')+'}',api);
+ vm.runInNewContext('function '+f[1]+'('+args+'){'+f[3].replace(/^(\s*)(int|string|playergroup|bool|fixed) /gm,'$1let ')+'}',api);
 }
 vm.runInNewContext(body,api);
 for(let id=1;id<=types.length;id++)api.ums_controlIO(id,'choice'+id,true);
@@ -131,3 +135,74 @@ assert.throws(()=>api.ums_controlIO(checkbox,"flags",false),/flags_4 P1 Checked 
 bank.flags_1="15 0 0";
 assert.throws(()=>api.ums_controlIO(checkbox,"flags",false),/Invalid checkbox flags_1 P4/);
 console.log("PASS checkbox readback catches ignored writes on either mapped seat and missing value");
+
+// A native range setter can clamp each boundary to the other boundary.
+api.c_triggerControlPropertyMinValue='low';
+api.c_triggerControlPropertyMaxValue='high';
+const prevExists=api.DataTableValueExists;
+let known=6,ignored=false;
+api.DataTableValueExists=(g,k)=>k.endsWith('Prop')||prevExists(g,k);
+api.DataTableGetInt=()=>known;
+const values={};
+api.DialogControlGetPropertyAsFixed=(id,k,p)=>{
+ if(k==='low')assert(known&2);
+ if(k==='high')assert(known&4);
+ return values[p][k];
+};
+api.UMSX_DialogControlSetPropertyAsFixed=api.DialogControlSetPropertyAsFixed=(id,k,p,value)=>{
+ if(ignored)return;
+ const row=values[p];
+ if(k==='low')row.low=Math.min(value,row.high);
+ else if(k==='high')row.high=Math.max(value,row.low);
+ row.Fixed=Math.min(row.high,Math.max(row.low,k==='Fixed'?value:row.Fixed));
+};
+for(const id of [5,6]){
+ for(let i=0;i<100;i++){
+  const first={low:-9,high:0,Fixed:i%2?-1.5:0},fourth={low:100,high:140,Fixed:123.75};
+  values[1]={...first}; values[4]={...fourth};
+  api.ums_controlIO(id,'numeric',true);
+  api.ums_controlIO(id,'numeric',false);
+  assert.deepEqual(values[4],first);
+  assert.deepEqual(values[1],fourth);
+ }
+}
+console.log("PASS registry slider and progress range readback across disjoint mapped seats x200");
+
+const intact=bank.numeric_4;
+for(const changed of ['15 48 0 0','15 48 0 0 14 0','15 48 0 0 11 0 0',
+                      '15 48 0 0.00000 14 2.00000 1.00000',intact.replace('123.75000','oops')]){
+ bank.numeric_4=changed;
+ results['6v4']=false;
+ assert.throws(()=>api.ums_controlIO(6,'numeric',false),/Invalid numeric control numeric_4/);
+ assert.equal(results['6v4'],false);
+}
+bank.numeric_4=intact;
+ignored=true;
+values[4].Fixed=-2;
+assert.throws(()=>api.ums_controlIO(6,'numeric',false),/Progress mismatch numeric_1 P4/);
+bank.numeric='5';
+assert.throws(()=>api.ums_controlIO(5,'numeric',false),/Slider mismatch numeric_1 P4/);
+ignored=false;
+for(known of [0,2,4]){
+ values[1]={low:0,high:100,Fixed:20};
+ values[4]={low:0,high:100,Fixed:80};
+ api.ums_controlIO(5,'numeric',true);
+ api.ums_controlIO(5,'numeric',false);
+ assert.equal(values[1].Fixed,80);
+ assert.equal(values[4].Fixed,20);
+}
+known=0;
+bank.numeric_1="15 0 0 20";
+bank.numeric_4="11 0 0 35";
+api.ums_controlIO(5,'numeric',false);
+assert.equal(values[1].Fixed,35);
+const edit={1:"",4:"тест"};
+api.DialogControlGetPropertyAsString=(id,k,p)=>edit[p];
+api.DialogControlSetPropertyAsString=(id,k,p,v)=>{edit[p]=v};
+api.ums_controlIO(3,'edit',true);
+api.ums_controlIO(3,'edit',false);
+assert.deepEqual(edit,{1:"тест",4:""});
+edit[1]="lost";
+api.DialogControlSetPropertyAsString=()=>{};
+assert.throws(()=>api.ums_controlIO(3,'edit',false),/Edit text mismatch edit_4 P1/);
+console.log("PASS missing range columns, ignored numeric and edit writes, one-sided bounds, legacy value and cleared edit");

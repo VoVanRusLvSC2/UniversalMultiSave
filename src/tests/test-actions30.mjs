@@ -86,7 +86,7 @@ Object.assign(a,{DialogControlGetType:()=>1,c_triggerControlTypeButton:1,c_trigg
  DialogControlIsVisible:(id,p)=>flags[id+'v'+p]??true,
  DialogControlIsEnabled:(id,p)=>flags[id+'e'+p]??true,
  DialogControlSetEnabled:(id,g,v)=>flags[id+'e'+g]=v});
-load(null,['UMSX_MarkFade','UMSX_Fade','UMSX_FadeIO','UMSX_FadeValue','UMSX_FadePayload','UMSX_ControlPayload','UMSX_Appearance','UMSX_Properties','UMSX_SeatFlags','UMSX_StandardControl','UMSX_UIFlags','UMSX_ApplyFlags','UMSX_Mismatch','UMSX_DialogControlSetEnabled']);
+load(null,['UMSX_MarkFade','UMSX_Fade','UMSX_FadeIO','UMSX_FadeValue','UMSX_FadePayload','UMSX_ControlPayload','UMSX_Appearance','UMSX_ApplyRange','UMSX_Properties','UMSX_SeatFlags','UMSX_StandardControl','UMSX_UIFlags','UMSX_ApplyFlags','UMSX_Mismatch','UMSX_DialogControlSetEnabled']);
 Object.assign(a,{
   c_playerTypeUser:1,c_playerStatusActive:1,PlayerType:()=>1,PlayerStatus:()=>1,
   DialogControlSetPosition:(id,g,...v)=>placements.push(['pos',id,...g,...v]),

@@ -2888,6 +2888,79 @@ void UMSX_Mismatch(string key,int p,string prop,int expected,int actual) {
     message=key+" P"+IntToString(p)+" "+prop+" expected "+IntToString(expected)+" got "+IntToString(actual);
     DataTableSetString(true,"UMS.VerifyError",message);
 }
+// Registry rows keep the value in column four for older readers.
+// The reserved second column distinguishes a complete range from legacy data.
+// Only read endpoints whose setters were observed for this exact seat.
+string UMSX_RangeRow(int id,int p) {
+    string m="UMS.ui."+IntToString(id)+"."+IntToString(p)+"Prop";
+    int bits=8;
+    fixed low=0.0;
+    fixed high=0.0;
+    int kind;
+    kind=DialogControlGetType(id);
+    if ((kind==c_triggerControlTypeSlider || kind==c_triggerControlTypeProgressBar) && UMSX_StandardControl(id)) {
+        if (DataTableValueExists(true,m)) { bits=bits|(DataTableGetInt(true,m)&6); }
+        if ((bits&2)!=0) { low=DialogControlGetPropertyAsFixed(id,c_triggerControlPropertyMinValue,p); }
+        if ((bits&4)!=0) { high=DialogControlGetPropertyAsFixed(id,c_triggerControlPropertyMaxValue,p); }
+        return FixedToString(DialogControlGetPropertyAsFixed(id,c_triggerControlPropertyValue,p),5)+" "+IntToString(bits)+" "+FixedToString(low,5)+" "+FixedToString(high,5);
+    }
+    return "";
+}
+// Validate the decimal spelling independently of fixed-point rounding.
+bool UMSX_RangeNumber(string value) {
+    int i=1;
+    int length=StringLength(value);
+    int digits=0;
+    bool decimal=false;
+    string ch;
+    if (length==0 || length>13) { return false; }
+    if (StringSub(value,1,1)=="-") { i+=1; }
+    while (i<=length) {
+        ch=StringSub(value,i,i);
+        if (ch=="." && !decimal && digits>0) {
+            decimal=true;
+            digits=0;
+        }
+        else if (StringFind("0123456789",ch,true)>0) { digits+=1; }
+        else { return false; }
+        i+=1;
+    }
+    return digits>0;
+}
+bool UMSX_RangeValid(string row) {
+    string mask=StringWord(row,5);
+    if (!UMSX_RangeNumber(StringWord(row,4))) { return false; }
+    if (mask=="") { return StringWord(row,2)=="0"; }
+    if (StringWord(row,2)!="48") { return false; }
+    if (mask!="8" && mask!="10" && mask!="12" && mask!="14") { return false; }
+    if (!UMSX_RangeNumber(StringWord(row,6)) || !UMSX_RangeNumber(StringWord(row,7))) { return false; }
+    return mask!="14" || StringToFixed(StringWord(row,6))<=StringToFixed(StringWord(row,7));
+}
+// Apply both endpoints before the value for registry and Expanded controls.
+void UMSX_ApplyRange(string key,int id,int p,playergroup pg,int bits,fixed low,fixed high,fixed current) {
+    int kind;
+    kind=DialogControlGetType(id);
+    if ((kind==c_triggerControlTypeSlider || kind==c_triggerControlTypeProgressBar) && UMSX_StandardControl(id)) {
+        if ((bits&2)!=0) { UMSX_DialogControlSetPropertyAsFixed(id,c_triggerControlPropertyMinValue,pg,low); }
+        if ((bits&4)!=0) { UMSX_DialogControlSetPropertyAsFixed(id,c_triggerControlPropertyMaxValue,pg,high); }
+        // A disjoint range can clamp the minimum to the old maximum.
+        // Retry only after both properties exist on the new widget.
+        if ((bits&6)==6 && DialogControlGetPropertyAsFixed(id,c_triggerControlPropertyMinValue,p)!=low) {
+            UMSX_DialogControlSetPropertyAsFixed(id,c_triggerControlPropertyMinValue,pg,low);
+        }
+        if ((bits&8)!=0) { UMSX_DialogControlSetPropertyAsFixed(id,c_triggerControlPropertyValue,pg,current); }
+        if ((bits&2)!=0 && DialogControlGetPropertyAsFixed(id,c_triggerControlPropertyMinValue,p)!=low) {
+            DataTableSetString(true,"UMS.VerifyError","Minimum mismatch "+key+" P"+IntToString(p));
+        }
+        if ((bits&4)!=0 && DialogControlGetPropertyAsFixed(id,c_triggerControlPropertyMaxValue,p)!=high) {
+            DataTableSetString(true,"UMS.VerifyError","Maximum mismatch "+key+" P"+IntToString(p));
+        }
+        if ((bits&8)!=0 && DialogControlGetPropertyAsFixed(id,c_triggerControlPropertyValue,p)!=current) {
+            if (kind==c_triggerControlTypeSlider) { DataTableSetString(true,"UMS.VerifyError","Slider mismatch "+key+" P"+IntToString(p)); }
+            else { DataTableSetString(true,"UMS.VerifyError","Progress mismatch "+key+" P"+IntToString(p)); }
+        }
+    }
+}
 void UMSX_Properties(string key,string m,int id,int p,playergroup pg,bool save) {
     int bits;
     int kind;
@@ -2953,24 +3026,7 @@ void UMSX_Properties(string key,string m,int id,int p,playergroup pg,bool save) 
                 if ((bits&8)!=0) { UMS_SaveReal(k+"8",DialogControlGetPropertyAsFixed(id,c_triggerControlPropertyValue,p)); }
             }
             else {
-                if ((bits&2)!=0) { UMSX_DialogControlSetPropertyAsFixed(id,c_triggerControlPropertyMinValue,pg,UMS_LoadReal(k+"2")); }
-                if ((bits&4)!=0) { UMSX_DialogControlSetPropertyAsFixed(id,c_triggerControlPropertyMaxValue,pg,UMS_LoadReal(k+"4")); }
-                // A disjoint range can clamp the minimum to the old maximum.
-                // Retry only after both properties exist on the new widget.
-                if ((bits&6)==6 && DialogControlGetPropertyAsFixed(id,c_triggerControlPropertyMinValue,p)!=UMS_LoadReal(k+"2")) {
-                    UMSX_DialogControlSetPropertyAsFixed(id,c_triggerControlPropertyMinValue,pg,UMS_LoadReal(k+"2"));
-                }
-                if ((bits&8)!=0) { UMSX_DialogControlSetPropertyAsFixed(id,c_triggerControlPropertyValue,pg,UMS_LoadReal(k+"8")); }
-                if ((bits&2)!=0 && DialogControlGetPropertyAsFixed(id,c_triggerControlPropertyMinValue,p)!=UMS_LoadReal(k+"2")) {
-                    DataTableSetString(true,"UMS.VerifyError","Minimum mismatch "+key+" P"+IntToString(p));
-                }
-                if ((bits&4)!=0 && DialogControlGetPropertyAsFixed(id,c_triggerControlPropertyMaxValue,p)!=UMS_LoadReal(k+"4")) {
-                    DataTableSetString(true,"UMS.VerifyError","Maximum mismatch "+key+" P"+IntToString(p));
-                }
-                if ((bits&8)!=0 && DialogControlGetPropertyAsFixed(id,c_triggerControlPropertyValue,p)!=UMS_LoadReal(k+"8")) {
-                    if (kind==c_triggerControlTypeSlider) { DataTableSetString(true,"UMS.VerifyError","Slider mismatch "+key+" P"+IntToString(p)); }
-                    else { DataTableSetString(true,"UMS.VerifyError","Progress mismatch "+key+" P"+IntToString(p)); }
-                }
+                UMSX_ApplyRange(key,id,p,pg,bits,UMS_LoadReal(k+"2"),UMS_LoadReal(k+"4"),UMS_LoadReal(k+"8"));
             }
         }
         else if (save) {
@@ -12899,6 +12955,11 @@ void libA55E0401_gf_GuiControlIO (int lp_id, string lp_key, bool lp_save) {
                             return ;
                         }
 
+                        if (((((lv_t == c_triggerControlTypeSlider) || (lv_t == c_triggerControlTypeProgressBar)) && (UMSX_RangeValid(lv_s) == false)) == true)) {
+                            DataTableSetString(true, "UMS.VerifyError", ("Invalid numeric control " + lv_k));
+                            return ;
+                        }
+
                         if ((((lv_t == c_triggerControlTypeEditBox) && (UMSX_BankKeyExists(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec, ("edit" + lv_k)) == false)) == true)) {
                             DataTableSetString(true, "UMS.VerifyError", ("Missing edit text " + lv_k));
                             return ;
@@ -12948,7 +13009,7 @@ void libA55E0401_gf_GuiControlIO (int lp_id, string lp_key, bool lp_save) {
             }
 
             if ((((lv_t == c_triggerControlTypeSlider) || (lv_t == c_triggerControlTypeProgressBar)) == true)) {
-                lv_s = (lv_s + (" " + libA55E0401_gf_GuiFix(DialogControlGetPropertyAsFixed(lp_id, c_triggerControlPropertyValue, lv_p))));
+                lv_s = ((StringWord(lv_s, 1) + " 48 0 ") + UMSX_RangeRow(lp_id, lv_p));
             }
 
             if ((((lv_t == c_triggerControlTypeListBox) || (lv_t == c_triggerControlTypePulldown)) == true)) {
@@ -12987,6 +13048,11 @@ void libA55E0401_gf_GuiControlIO (int lp_id, string lp_key, bool lp_save) {
 
                 if ((((lv_t == c_triggerControlTypeEditBox) && UMSX_BankKeyExists(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec, ("edit" + lv_k))) == true)) {
                     DialogControlSetPropertyAsString(lp_id, c_triggerControlPropertyEditText, lv_pg, libA55E0401_gf_GuiGet(("edit" + lv_k)));
+                    if ((DialogControlGetPropertyAsString(lp_id, c_triggerControlPropertyEditText, lv_q) != libA55E0401_gf_GuiGet(("edit" + lv_k)))) {
+                        DataTableSetString(true, "UMS.VerifyError", ((("Edit text mismatch " + lv_k) + " P") + libA55E0401_gf_GuiNum(lv_q)));
+                        return ;
+                    }
+
                 }
 
                 if ((((lv_t == c_triggerControlTypeImage) && (libA55E0401_gf_GuiGet(("img" + lv_k)) != "")) == true)) {
@@ -12994,7 +13060,12 @@ void libA55E0401_gf_GuiControlIO (int lp_id, string lp_key, bool lp_save) {
                 }
 
                 if ((((lv_t == c_triggerControlTypeSlider) || (lv_t == c_triggerControlTypeProgressBar)) == true)) {
-                    DialogControlSetPropertyAsFixed(lp_id, c_triggerControlPropertyValue, lv_pg, libA55E0401_gf_GuiF(lv_s, 4));
+                    lv_n = 8;
+                    if ((StringWord(lv_s, 5) != "")) {
+                        lv_n = libA55E0401_gf_GuiI(lv_s, 5);
+                    }
+
+                    UMSX_ApplyRange(lv_k, lp_id, lv_q, lv_pg, lv_n, libA55E0401_gf_GuiF(lv_s, 6), libA55E0401_gf_GuiF(lv_s, 7), libA55E0401_gf_GuiF(lv_s, 4));
                 }
 
                 if ((((lv_t == c_triggerControlTypeListBox) || (lv_t == c_triggerControlTypePulldown)) == true)) {

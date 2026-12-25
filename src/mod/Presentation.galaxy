@@ -212,6 +212,10 @@ void ums_controlIO(int id,string key,bool save) {
                         DataTableSetString(true,"UMS.VerifyError","Invalid checkbox "+k+" P"+ums_num(ums_dest[p]));
                         return;
                     }
+                    if ((t==c_triggerControlTypeSlider || t==c_triggerControlTypeProgressBar) && !UMSX_RangeValid(s)) {
+                        DataTableSetString(true,"UMS.VerifyError","Invalid numeric control "+k);
+                        return;
+                    }
                     if (t==c_triggerControlTypeEditBox && !UMSX_BankKeyExists(ums_src,ums_sec,"edit"+k)) {
                         DataTableSetString(true,"UMS.VerifyError","Missing edit text "+k);
                         return;
@@ -250,7 +254,7 @@ void ums_controlIO(int id,string key,bool save) {
             }
             if (t==c_triggerControlTypeEditBox) { ums_put("edit"+k,DialogControlGetPropertyAsString(id,c_triggerControlPropertyEditText,p)); }
             // Image controls may be textureless. Expanded stores only observed writes.
-            if (t==c_triggerControlTypeSlider || t==c_triggerControlTypeProgressBar) { s+=" "+ums_fix(DialogControlGetPropertyAsFixed(id,c_triggerControlPropertyValue,p)); }
+            if (t==c_triggerControlTypeSlider || t==c_triggerControlTypeProgressBar) { s=StringWord(s,1)+" 48 0 "+UMSX_RangeRow(id,p); }
             if (t==c_triggerControlTypeListBox || t==c_triggerControlTypePulldown) {
                 s+=" "+ums_num(DialogControlGetSelectedItem(id,p));
                 owned=field!="" && UMS_LoadInt(field+"u"+ums_num(p)+"List")>0;
@@ -273,9 +277,19 @@ void ums_controlIO(int id,string key,bool save) {
             }
             // Expanded resolves observed layout anchors only after controls are rebound.
             if ((t==c_triggerControlTypeButton || t==c_triggerControlTypeLabel) && UMSX_BankKeyExists(ums_src,ums_sec,"NameUI"+k)) { UMSX_DialogControlSetPropertyAsText(id,c_triggerControlPropertyText,pg,UMSX_BankValueGetAsText(ums_src,ums_sec,"NameUI"+k)); }
-            if (t==c_triggerControlTypeEditBox && UMSX_BankKeyExists(ums_src,ums_sec,"edit"+k)) { DialogControlSetPropertyAsString(id,c_triggerControlPropertyEditText,pg,ums_get("edit"+k)); }
+            if (t==c_triggerControlTypeEditBox && UMSX_BankKeyExists(ums_src,ums_sec,"edit"+k)) {
+                DialogControlSetPropertyAsString(id,c_triggerControlPropertyEditText,pg,ums_get("edit"+k));
+                if (DialogControlGetPropertyAsString(id,c_triggerControlPropertyEditText,q)!=ums_get("edit"+k)) {
+                    DataTableSetString(true,"UMS.VerifyError","Edit text mismatch "+k+" P"+ums_num(q));
+                    return;
+                }
+            }
             if (t==c_triggerControlTypeImage && ums_get("img"+k)!="") { DialogControlSetPropertyAsString(id,c_triggerControlPropertyImage,pg,ums_get("img"+k)); }
-            if (t==c_triggerControlTypeSlider || t==c_triggerControlTypeProgressBar) { DialogControlSetPropertyAsFixed(id,c_triggerControlPropertyValue,pg,ums_f(s,4)); }
+            if (t==c_triggerControlTypeSlider || t==c_triggerControlTypeProgressBar) {
+                n=8;
+                if (StringWord(s,5)!="") { n=ums_i(s,5); }
+                UMSX_ApplyRange(k,id,q,pg,n,ums_f(s,6),ums_f(s,7),ums_f(s,4));
+            }
             if (t==c_triggerControlTypeListBox || t==c_triggerControlTypePulldown) {
                 // Expanded owns the complete record when present. Its restore
                 // phase binds the recreated widget and then selects its row.
