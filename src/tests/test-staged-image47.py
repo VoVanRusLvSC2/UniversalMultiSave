@@ -40,6 +40,15 @@ def build(text,trace=bindings,includes=()):
     state.staged_bindings.update(trace)
     return generate(text,(),(),expanded=True,transformed=handoff,scripts=state)
 claim="Supported\tControl\tgv_pic\tStaged private startup image"
+blend=source.replace("DialogSetImageVisible(", """libNtve_gf_SetDialogItemBlendMode(gv_pic,c_triggerBlendModeAdd,PlayerGroupAll());
+    DialogSetImageVisible(""")
+assert claim in build(blend)[1]
+for hidden in ["PlayerGroupAll","libNtve_gf_SetDialogItemBlendMode","c_triggerBlendModeAdd"]:
+    assert claim not in build(blend,includes=[hidden])[1]
+assert claim in build(blend,includes=["c_triggerBlendModeNormal"])[1]
+for bad in ("int c_triggerBlendModeAdd;"+blend,blend.replace("c_triggerBlendModeAdd","NextMode()"),
+            blend.replace("c_triggerBlendModeAdd,PlayerGroupAll()", "c_triggerBlendModeAdd,UnknownGroup()")):
+    assert claim not in build(bad)[1]
 panel="Supported\tDialog\tgv_page\tPrivate startup window"
 code,report=build(source)
 assert claim in report and panel in report,report[:670]

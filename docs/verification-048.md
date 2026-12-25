@@ -2041,3 +2041,9 @@ The probe now executes UMS_AutoRefresh loops for both IDs, ums_panelIO and the o
 The frame stage and image journal could survive a missing dialog record. Player-panel preflight now requires a complete dialog row including modality and seat mask, absolute layout, texture and localized title. A blank image is valid. The apply pass compares the live window geometry, background and logical visibility for mapped players with the bank.
 
 Roleplay R736 packed inspection passed after recognizing the table observer's uniform wrapper on the error key. The probe completed 390 checkpoints and 1560 resumes in 21 isolated families. Missing panel/layout/texture/title mutations fail preflight for constructed windows. Altered key routing and missing readback fail packed verification. Control property storage is simulated in this probe. No SC2 game or full-map execution claim.
+
+### R737 · Staged scalar images with blend settings
+
+Extracted staged controls from the dialog AST pass and shared the SDK blend predicate with player arrays. Roleplay R737 packed inspection retained 1644 fields, with exactly one Dialog and one Control moving from Partial to Supported (132 to 130 Partial, 0 Blocked or Unsupported). The color-grade window and its raw image now have an isolated startup constructor, matched handoffs and tracked blend writes in both worker and builder. Fade interpolation remains Estimated.
+
+The archived build wrapper still ran its older verifier and rejected the table observer wrapper. Rechecking the same archive with the corrected verifier passed. The separate player-image probe completed 390 checkpoints and 1560 resumes, not a gameplay test of the scalar effect. The final external-name collision guard was added after the archive snapshot and passed the focused suite (24 PASS lines).

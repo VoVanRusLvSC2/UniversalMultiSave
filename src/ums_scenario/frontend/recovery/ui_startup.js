@@ -351,6 +351,17 @@ function umsProfileSetter(source, id) {
 
 // Prove one private dialog and one raw image per iteration. The saved frame,
 // never a constructor replay, owns the group cursor and all later setters.
+// A setter on a raw image uses the tracked integer journal. A shadowed
+// SDK value or computed expression cannot establish this constructor.
+function umsBlendPredicate(tag,text,call,unsafe) {
+    const blend="libNtve_gf_SetDialogItemBlendMode";
+    const blendModes=new Set(["Normal","Multiply","Lighten","Darken","Add","Subtract","Alpha"]
+        .map(mode=>"c_triggerBlendMode"+mode));
+    return n=>call(n)===blend && !unsafe.has(blend) && n.arguments.length===3 &&
+        tag(n.arguments[1])==="Identifier" && blendModes.has(text(n.arguments[1])) &&
+        !unsafe.has(text(n.arguments[1]));
+}
+
 function umsPlayerImages(file,functions,tag,text,call,binary,expr,owners,activations,references,shadow,collisions) {
     const arrays=new Map(), unsafe=new Set([...shadow,...collisions]);
     for(const n of file.statements) if(tag(n)==="VariableDeclaration") {
@@ -378,12 +389,7 @@ function umsPlayerImages(file,functions,tag,text,call,binary,expr,owners,activat
     const windows=new Set(["DialogSetVisible","DialogSetImageVisible"]);
     const controls=new Set(["DialogControlSetVisible","DialogControlSetEnabled","DialogControlSetSize",
         "DialogControlFadeTransparency","libNtve_gf_SetDialogItemImage"]);
-    const blend="libNtve_gf_SetDialogItemBlendMode";
-    const blendModes=new Set(["Normal","Multiply","Lighten","Darken","Add","Subtract","Alpha"]
-        .map(mode=>"c_triggerBlendMode"+mode));
-    const validBlend=n=>call(n)===blend && !unsafe.has(blend) && n.arguments.length===3 &&
-        tag(n.arguments[1])==="Identifier" && blendModes.has(text(n.arguments[1])) &&
-        !unsafe.has(text(n.arguments[1]));
+    const validBlend=umsBlendPredicate(tag,text,call,unsafe);
     function exclusive(key,binding,child,create) {
         return arrays.get(key)?.every(n=>{
             const ref=n.parent;

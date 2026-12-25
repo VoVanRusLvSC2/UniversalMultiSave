@@ -224,7 +224,8 @@ def project_families(code, flag_controls=None, flag_panels=None, staged_images=N
     scalars = []
     fields = map_record_handles(code, include_names, scalars)
     projection = json.loads(vm.get("umsDialogBuilders")(_parser_input(code), True, json.dumps(fields),
-                                                       False, json.dumps(scalars), False, copies is not None))
+                                                       False, json.dumps(scalars), False, copies is not None,
+                                                       "[]", json.dumps(sorted(include_names))))
     if split_children is not None:
         split_children.update(projection.get("splitChildren", {}))
     if seat_candidates is not None:
