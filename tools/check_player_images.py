@@ -13,7 +13,7 @@ def verify_player_images(stream, ends, rows):
     entries=[row.split("\t")[1:] for row in rows if row.startswith("PlayerImage\t")]
     if not entries:
         return 0
-    wanted={"UMSF48_PlayerFrames","UMS_AutoSave","UMS_AutoPrepareFields","UMS_AutoCheckFields"}
+    wanted={"UMS_AutoRefresh","UMSF48_PlayerImageRoster","UMSF48_PlayerFrames","UMS_AutoSave","UMS_AutoPrepareFields","UMS_AutoCheckFields"}
     wanted.update(entry[2] for entry in entries)
     definitions={}
     for i,word in enumerate(stream[:-2]):
@@ -32,6 +32,10 @@ def verify_player_images(stream, ends, rows):
         start=definitions[name]
         return "".join(t.text for t in stream[start+1:ends[start]])
 
+    roster=compact(galaxy("PlayerImageRoster")).split("{",1)[1][:-1]
+    if routine("UMSF48_PlayerImageRoster")!=roster:
+        raise ValueError("Changed player image roster validation")
+    refresh=routine("UMS_AutoRefresh")
     save=routine("UMS_AutoSave")
     prepare=routine("UMS_AutoPrepareFields")
     check=routine("UMS_AutoCheckFields")
@@ -73,9 +77,10 @@ def verify_player_images(stream, ends, rows):
         case=(galaxy("PlayerFrameCase").replace("@owner",worker.removeprefix("UMSW_Run"))
               .replace("@panelStep",steps[0]).replace("@imageStep",steps[1]).replace("@panelKey",key)
               .replace("@width",width).replace("@cursor",cursor[6:]).replace("@group",group[6:]))
-        if frames.count(compact(case))!=1:
+        flag="boolseen"+worker.removeprefix("UMSW_Run")+"=false;"
+        if frames.count(compact(case))!=1 or frames.count(flag)!=1:
             raise ValueError("Wrong player image cursor validation "+worker)
-        verify=galaxy("PlayerImageCheck").replace("@width",width).replace("@window",key)
+        verify=galaxy("PlayerImageCheck").replace("@width",width).replace("@window",key).replace("@image",binding_key(image,"Control"))
         if check.count(compact(verify))!=1:
             raise ValueError("Missing player image preflight "+panel)
         for script,write in [(save,True),(prepare,False)]:
@@ -85,6 +90,11 @@ def verify_player_images(stream, ends, rows):
             if script.count(prefix+compact(emit(pairs,panel,write)))!=1:
                 raise ValueError("Incorrect player image transfer "+panel)
         source=binding_key(image,"Control")
+        for kind,field,binding in (("Dialog",panel,key),("Control",image,source)):
+            register=(f'i0=0;while(i0<{width}){{k="{binding}"+"_"+IntToString(i0);'
+                      f'if({field}>0){{UMS_Register{kind}(k,{field});')
+            if refresh.count(register)!=1:
+                raise ValueError("Missing player image registration "+field)
         expected=f'k="{source}"+"_"+IntToString(i0);if({image}>0){{UMSX_Control(k,{image},true);}}'
         if save.count(expected)!=1:
             raise ValueError("Missing player image properties "+image)

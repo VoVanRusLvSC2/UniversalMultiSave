@@ -14,6 +14,7 @@ def certify(plans, scripts, rows, persistent, callbacks, blocked, checks, report
                                            "DialogControlDestroyAll","DialogLastCreated","DialogControlLastCreated"}):
         return result
     cases=[]
+    seen=[]
     for trigger,callback,seat,parent,child,args,group in plans:
         if (callbacks.get(trigger)!=callback or counts[callback]!=1 or trigger not in persistent or
                 persistent[trigger][1]!=["TriggerAddEventMapInit"] or
@@ -44,15 +45,19 @@ def certify(plans, scripts, rows, persistent, callbacks, blocked, checks, report
                 not re.fullmatch(r"playergroup[1-9][0-9]*",audience)):
             continue
         window_key=binding_key(panel,"Dialog")
+        seen.append(f"    bool seen{owner}=false;")
         cases.append(galaxy("PlayerFrameCase").replace("@owner",str(owner)).replace("@width",size)
                      .replace("@panelStep",str(steps[0])).replace("@imageStep",str(steps[1]))
                      .replace("@cursor",cursor).replace("@group",audience).replace("@panelKey",window_key))
         result[panel]=(image,tuple(args))
-        checks.append(galaxy("PlayerImageCheck").replace("@width",size).replace("@window",window_key))
+        checks.append(galaxy("PlayerImageCheck").replace("@width",size).replace("@window",window_key)
+                      .replace("@image",binding_key(image,"Control")))
         report.append(f"PlayerImage\t{panel}\t{image}\tUMSW_Run{workers[0][0]}\t{seat}\t{size}")
     if cases:
         from .frames import CAPACITY
-        lines.append(galaxy("PlayerFrameCheck").replace("@capacity",str(CAPACITY)).replace("@cases","\n".join(cases)))
+        lines.append(galaxy("PlayerImageRoster"))
+        lines.append(galaxy("PlayerFrameCheck").replace("@capacity",str(CAPACITY)).replace("@seen","\n".join(seen))
+                     .replace("@cases","\n".join(cases)))
         checks.append("        if (!UMSF48_PlayerFrames()) { return false; }")
     return result
 

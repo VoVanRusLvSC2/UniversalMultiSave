@@ -1,0 +1,75 @@
+// Native boundaries for the real ums_panelIO codec. Certified player-image
+// windows have fixed geometry, absolute anchors and no mounting or XML.
+const ums_report=0,ums_prompt=0,ums_dialog=0,ums_progress=0,ums_shade=0;
+const ums_src=1,ums_sec="probe",ums_num=String,ums_fix=String;
+let ums_dest=[],ums_unverified=0,ums_panelsApplied=0;
+function ums_bit(v){return v?"1":"0";}
+function ums_put(k,v){bank[k]=v;}
+function ums_get(k){return bank[k]??"";}
+function StringWord(s,n){return s.split(" ")[n-1]??"";}
+function ums_i(s,n){return Number(StringWord(s,n));}
+const ums_f=ums_i;
+function UMSX_BankKeyExists(_,section,key){return key in bank;}
+function UMSX_BankValueSetFromText(_,section,key,value){bank[key]=value;}
+function UMSX_BankValueGetAsText(_,section,key){return bank[key];}
+function UMSX_DialogMountIO(){}
+let ums_overlays=[],ums_overlayVisible=[];
+let libA55E0401_gv_ums_overlayVisible=ums_overlayVisible;
+let libA55E0401_gv_ums_masked=false,libA55E0401_gv_ums_browsing=[];
+function libA55E0401_gf_GuiHuman(p){return players.includes(p);}
+function libA55E0401_gf_GuiOverlaySeat(i,p,v){ums_overlaySeat(i,p,v);}
+function UMSX_OverlayIndex(id){return ums_overlays.indexOf(id);}
+function DialogIsVisible(id,p){return views[id].seats.includes(p);}
+function PlayerGroupSingle(p){return [p];}
+function curtain(hide){
+    if(hide){
+        ums_overlays=Object.values(registeredWindows).filter(id=>id>0);
+        ums_overlayVisible.fill(0);
+    }
+    libA55E0401_gv_ums_masked=hide;
+    for(let i=0;i<ums_overlays.length;i++)
+        for(const p of players)ums_layerDialog(i,p,[p],hide);
+}
+function DialogIsImageVisible(id){return views[id].background;}
+function DialogIsEnabled(id){return views[id].enabled;}
+function DialogSetEnabled(id,v){views[id].enabled=v;}
+function DialogIsModal(id){return views[id].args[5];}
+function DialogGetWidth(id){return views[id].args[0];}
+function DialogGetHeight(id){return views[id].args[1];}
+function DialogGetAnchor(id){return views[id].args[2];}
+function DialogGetOffsetX(id){return views[id].args[3];}
+function DialogGetOffsetY(id){return views[id].args[4];}
+function DialogSetPosition(id,a,x,y){views[id].args.splice(2,3,a,x,y);}
+function DialogSetSize(id,w,h){views[id].args.splice(0,2,w,h);}
+function DialogIsOffscreen(){return false;}
+function DialogIsFullscreen(){return false;}
+function DialogGetRelativeDialog(){return 0;}
+function DialogGetRelativeAnchor(){return 0;}
+function DialogGetRenderPriority(){return 0;}
+function DialogGetChannel(){return 0;}
+function DialogGetImage(){return "";}
+function DialogGetTitle(){return "";}
+function DialogSetTitle(){}
+function DialogGetTransparency(){return 0;}
+function DialogSetTransparency(){}
+// The probe isolates one family of at most 16 slots per refresh.
+let uwButtonCount=0,uwButtonIds=[],uwButtonKeys=[];
+function transferPanels(write){
+    uwButtonCount=0;
+    refresh();
+    ums_dest=routing;
+    const masked=write ? stop%2===0 : true;
+    if(masked)curtain(true);
+    for(let i=0;i<windows.length;i++){
+        const key=windowKey+"_"+i;
+        const id=registeredWindows[key]||0;
+        requireOK(id===Math.max(0,windows[i]),"stale window registration "+key);
+        requireOK((registeredImages[imageKey+"_"+i]||0)===Math.max(0,images[i]),"stale image registration "+key);
+        if(id>0)ums_panelIO(id,"dialog_"+key,write);
+    }
+    if(masked){
+        requireOK(ums_overlays.every(id=>views[id].seats.length===0),"window escaped curtain");
+        curtain(false);
+    }
+    requireOK(ums_unverified===0,"unverified player window");
+}

@@ -11,6 +11,7 @@ bool UMSF48_PlayerFrames() {
     int expected;
     string panel;
     string key;
+@seen
     if (count<0 || count>@capacity) {
         DataTableSetString(true,"UMS.Block","Invalid player frame count");
         return false;
@@ -22,7 +23,7 @@ bool UMSF48_PlayerFrames() {
         width=0;
 @cases
         if (width>0) {
-            if (cursor<0 || cursor>=width || (mask & (1<<cursor))==0) {
+            if (step<1 || mask<0 || (mask>>width)!=0 || cursor<0 || cursor>=width || (mask & (1<<cursor))==0) {
                 DataTableSetString(true,"UMS.Block","Invalid player cursor "+key);
                 return false;
             }

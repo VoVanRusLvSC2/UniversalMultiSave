@@ -21,20 +21,20 @@ function UMSW_Parent(){return 0;}
 function UMSW_Park(id,pc,delay){uwStep[1]=pc;uwDeadline[1]=delay;return 1;}
 function UMSW_Sleep(){
     if(!restoring && ++visits===stop){
-        save();fields(1,"UW18_1_",true);groupSave();
+        save();transferPanels(true);fields(1,"UW18_1_",true);groupSave();
         UMS_SaveInt("UW18Count",1);
         UMS_SaveInt("UW18_1_owner",uwOwner[1]);
         UMS_SaveInt("UW18_1_step",uwStep[1]);
         requireOK(preflight(),"preflight");
         checkpoint={seat:uwDataint1[1],group:uwDataplayergroup1[1].slice(),pc:uwStep[1],
-                    delay:uwDeadline[1],panels:windows.map(id=>id>0?copy(views[id]):null)};
+                    delay:uwDeadline[1]};
     }
     return true;
 }
 function copy(obj){return JSON.parse(JSON.stringify(obj));}
 function DialogCreate(...args){
     lastWindow=++serial;
-    views[lastWindow]={args};
+    views[lastWindow]={args,background:true,enabled:true,seats:[]};
     return lastWindow;
 }
 function UMSX_DialogControlCreate(panel,type){
@@ -49,26 +49,50 @@ function DialogControlLastCreated(){return lastImage;}
 function DialogControlGetDialog(id){return owner[id];}
 function DialogControlGetType(id){requireOK(badges[id],"missing image");return 2;}
 function DialogSetImageVisible(id,v){views[id].background=v;}
-function DialogSetVisible(id,seat,v){views[id].visible=[seat,v];}
+function DialogSetVisible(id,seat,v){
+    const seats=new Set(views[id].seats);
+    for(const p of seat==="all"?players:seat){
+        if(v)seats.add(p);else seats.delete(p);
+    }
+    views[id].seats=[...seats].sort((a,b)=>a-b);
+}
 function UMSX_DialogControlSetSize(id,...args){badges[id].size=args;}
 function UMSX_DialogControlSetVisible(id,...args){badges[id].visible=args;}
 function UMSX_Fade(id,...args){badges[id].fade=args;}
+const c_triggerBlendModeNormal=0,c_triggerBlendModeMultiply=1,c_triggerBlendModeLighten=2,
+      c_triggerBlendModeDarken=3,c_triggerBlendModeAdd=4,c_triggerBlendModeSubtract=5,c_triggerBlendModeAlpha=6;
+function UMSX_libNtve_gf_SetDialogItemBlendMode(id,value,group){
+    requireOK(badges[id] && Number.isInteger(value) && value>=0 && value<=6,"invalid blend");
+    badges[id].blend=[value,group];
+}
 function UMSX_libNtve_gf_SetDialogItemImage(id,...args){badges[id].art=args;}
 function UMS_SaveInt(k,v){bank[k]=v;}
 function UMS_SaveBool(k,v){bank["B"+k]=v;}
 function UMS_LoadBool(k){return bank["B"+k]||false;}
 function UMS_LoadInt(k){return bank[k]||0;}
-function UMS_RegisterControl(){}
-function UMS_RegisterDialog(){}
+let bindings,registeredWindows,registeredImages;
+function DataTableValueExists(_,key){return bindings.has(key);}
+function DataTableSetBool(_,key,value){if(value)bindings.add(key);}
+function DataTableValueRemove(_,key){bindings.delete(key);}
+function UMS_RegisterControl(key,id){registeredImages[key]=id;}
+function UMS_RegisterDialog(key,id){registeredWindows[key]=id;}
 function UMSL47_ForgetControl(){}
 function remapView(saved){
     const value=copy(saved);
+    if(value.seats)value.seats=value.seats.map(UMS_GetMappedPlayer).sort((a,b)=>a-b);
     if(value.visible && Array.isArray(value.visible[0]))
         value.visible[0]=value.visible[0].map(UMS_GetMappedPlayer);
     return value;
 }
 function UMSX_Control(key,id,write){
-    if(write)bank[key]=copy(badges[id]);
+    if(write){
+        bank[key]=copy(badges[id]);
+        bank[key+"Seats48"]=1;
+        for(const seat of players){
+            bank[key+"Seats48"]|=1<<seat;
+            bank[key+"u"+seat+"Type"]=c_triggerControlTypeImage+1;
+        }
+    }
     else badges[id]=remapView(bank[key]);
 }
 function UMSX_CheckStartupImage47(k,id){requireOK(badges[id]&&bank[k],"missing journal");}
@@ -79,6 +103,7 @@ function UMSX_DialogDestroy(id){
 }
 function DialogControlDestroy(id){delete owner[id];delete badges[id];}
 function reset(n){
+    bindings=new Set();registeredWindows={};registeredImages={};
     owner={};views={};badges={};lastWindow=-1;lastImage=-1;
     for(let i=0;i<n;i++){windows[i]=-1;images[i]=-1;audience[i]=[i];}
 }
@@ -102,12 +127,7 @@ function probe(n,workerId){
             if(fresh)reset(n);
             restoring=true;
             restore();
-            for(let i=0;i<n;i++){
-                if(checkpoint.panels[i]){
-                    requireOK(views[windows[i]],"lost window");
-                    views[windows[i]]=remapView(checkpoint.panels[i]);
-                }
-            }
+            transferPanels(false);
             claim=1;
             uwStep[1]=checkpoint.pc;uwDeadline[1]=checkpoint.delay;
             uwDataint1[1]=-999;uwDataplayergroup1[1]=null;

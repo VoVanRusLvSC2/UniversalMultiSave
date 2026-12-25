@@ -30,6 +30,7 @@ bool gt_open_Func(bool testConds,bool runActions){
         Wait(0.0, c_timeGame);
         DialogControlSetSize(gv_badges[seat], PlayerGroupAll(), 300, 100);
         DialogSetImageVisible(gv_windows[seat], false);
+        DialogSetVisible(gv_windows[seat], PlayerGroupAll(), true);
     }
     return true;
 }
@@ -147,7 +148,9 @@ def audit(script):
     return verify_player_images(stream,token_pairs(stream),report.splitlines())
 
 assert audit(packed)==1
-for before,after in [('cursor=UMS_LoadInt(key+"int1")','cursor=UMS_LoadInt(key+"int2")'),
+for before,after in [("UMS_RegisterDialog(k,gv_windows[i0]);","UMS_RegisterDialog(k,gv_windows[0]);"),
+                     ('actual!=expected','false'),
+                     ('cursor=UMS_LoadInt(key+"int1")','cursor=UMS_LoadInt(key+"int2")'),
                      ('if (step<=2)', 'if (step<=1)'),
                      ('if (!UMSF48_PlayerFrames())','if (false)'),
                      ("gv_badges[seat]=uwHandoffNew","gv_badges[2]=uwHandoffNew"),
@@ -184,6 +187,44 @@ for before,after in [("uwDataint1[i]=UMS_LoadInt(k);","uwDataint1[i]=0;"),
         raise AssertionError(before)
 print("PASS all generated wait frames through the field codec, stale cursor and pending child detected")
 
+# In a fresh session the window is newly created. Suppressing restoration
+# of the background must break the continuous-run comparison.
+from unittest.mock import patch
+original_read = Path.read_text
+def damaged_codec(path, *args, **kwargs):
+    text = original_read(path, *args, **kwargs)
+    if path.name == "Presentation.galaxy":
+        setter = "DialogSetImageVisible(id,ums_i(s,9)==1);"
+        assert setter in text
+        return text.replace(setter,"")
+    return text
+
+with patch.object(Path, "read_text", damaged_codec):
+    try:
+        exercise(script, report.splitlines())
+    except ValueError as exc:
+        assert "Dialog image visible mismatch" in str(exc), exc
+    else:
+        raise AssertionError("Lost window background was not detected")
+print("PASS actual window codec detects a skipped background restore in a fresh session")
+
+def damaged_curtain(path, *args, **kwargs):
+    text = original_read(path, *args, **kwargs)
+    if path.name=="DialogControls.galaxy":
+        setter="libA55E0401_gf_GuiOverlaySeat(slot,p,visible);"
+        assert setter in text
+        return text.replace(setter,"libA55E0401_gf_GuiOverlaySeat(slot,p,false);")
+    return text
+
+with patch.object(Path, "read_text", damaged_curtain):
+    try:
+        exercise(script, report.splitlines())
+    except ValueError as exc:
+        assert "unverified player window" in str(exc), exc
+    else:
+        raise AssertionError("Wrong deferred visibility mask was not detected")
+print("PASS player visibility remains hidden under the curtain and rejects lost deferred seats")
+
 frame=code.split("bool UMSF48_PlayerFrames() {")[1].split("\n}")[0]
 vm=quickjs.Context()
 vm.set("panel",panel)
@@ -193,7 +234,7 @@ const IntToString=String;
 function UMS_LoadInt(key){return bank[key]||0;}
 function UMS_LoadBool(key){return bank['B'+key]||false;}
 function DataTableSetString(_,k,msg){error=msg;}
-function validate(){"""+re.sub(r"\b(?:int|string) ","let ",frame)+"""}
+function validate(){"""+re.sub(r"\b(?:int|string|bool) ","let ",frame)+"""}
 function check(expected){
     error="";
     if(validate()!==expected || !!error===expected)throw Error('wrong validation '+error);
@@ -212,12 +253,39 @@ for(let seat of [1,3]){
         bank[slot]=pc<=2?1:pc===3?2:3;
         check(true);
         for(let [k,v] of [[key+'int1',0],[key+'int1',2],[key+'int1',13],
-            [key+'playergroup1',0],['B'+key+'playergroup1',false],[slot,0],
+            [key+'step',0],[key+'playergroup1',8192|10],[key+'playergroup1',0],['B'+key+'playergroup1',false],[slot,0],
             [panel+'_2Stage48',3],['UW18Count',999999]]){
             let saved=bank[k];bank[k]=v;check(false);bank[k]=saved;
         }
     }
 }
+for(const name of Object.keys(bank)){
+    if(name.includes(key))bank[name.replace(key,'UW18_2_')]=bank[name];
+}
+bank.UW18Count=2;check(false);
 bank[key+'owner']=2;bank[key+'int1']=0;check(true);
 """)
 print("PASS player frame preflight checks sparse groups, cursor, every phase, foreign fields and count bounds")
+
+roster=code.split("bool UMSF48_PlayerImageRoster(string key,bool present) {")[1].split("\n}")[0]
+vm.eval("""
+const c_maxPlayers=16,c_triggerControlTypeImage=2;
+function validateRoster(key,present){"""+re.sub(r"\bint ","let ",roster)+"""}
+function expectRoster(mask,type,present,expected){
+    error="";
+    bank.slotSeats48=mask;
+    bank.slotu3Type=type;
+    if(validateRoster("slot",present)!==expected || !!error===expected)throw Error('wrong roster '+error);
+}
+expectRoster(0,0,false,true);
+expectRoster(0,0,true,false);
+expectRoster(1,0,true,true);
+expectRoster(9,3,true,true);
+expectRoster(9,3,false,false);
+expectRoster(8,3,true,false);
+expectRoster(9,0,true,false);
+expectRoster(9,4,true,false);
+expectRoster(1,3,true,false);
+expectRoster(65545,3,true,false);
+""")
+print("PASS player image roster presence, high bits, missing seat, stale seat and wrong control kind")

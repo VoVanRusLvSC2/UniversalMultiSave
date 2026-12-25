@@ -1,4 +1,9 @@
         if (owner==@owner) {
+            if (seen@owner) {
+                DataTableSetString(true,"UMS.Block","Duplicate player image worker "+key);
+                return false;
+            }
+            seen@owner=true;
             cursor=UMS_LoadInt(key+"@cursor");
             mask=UMS_LoadInt(key+"@group");
             width=@width;

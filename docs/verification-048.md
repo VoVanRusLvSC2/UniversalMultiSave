@@ -2029,3 +2029,9 @@ R725 negative control with current checks, 12 archives in 54.28 s summed inspect
 Roleplay packed inspection found 21 player-image pairs vs 19 in R725. Added target and broken-glass families (13 array slots each), none lost. R734 retained 1644 fields, 132 Partial, zero Blocked/Unsupported. Pair inventory now includes both parent and child. No verdict promotion.
 
 Native raw image construction captures the initial per-seat integer blend property. The player-image AST accepts SDK blend constants and rejects computed setup effects. The build snapshot preceded the final payload and readback checks. Those checks passed the simulated native tests (actions30, restore23), including ignored writes, missing payload, remapped seats and explicit zero. Player-images48, initial-layout47, UI batches and report comparison also passed. Still needs a fresh integrated game build and real SC2 validation of image reads.
+
+### R735 · Paired window preflight and real dialog codec
+
+Roleplay rebuilt with R734 blend readback and the new roster preflight. All 1644 fields retained, 132 Partial, 0 Blocked, 0 Unsupported. Packed replay with the updated tools completed 390 checkpoints and 1560 resumes over 21 families. Each run compares continuing play with restoration into a later or fresh world, with unchanged or remapped seats. Preflight rejects inconsistent creation stages, a missing image roster, incorrect seat types, out-of-range groups and duplicate startup frames.
+
+The probe now executes UMS_AutoRefresh loops for both IDs, ums_panelIO and the overlay mask logic instead of copying window objects. Negative tests deliberately removed background restoration and lost deferred visibility. Both failed as intended. The control-property codec and native engine boundaries are simulated in this probe. It does not certify the SC2 renderer or whole-map behavior. No coverage promotion.

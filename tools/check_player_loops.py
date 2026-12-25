@@ -13,6 +13,26 @@ from ums_scenario.presentation import binding_key
 from check_player_images import verify_player_images
 
 
+def native_body(path, name):
+    """Translate a named Galaxy routine while retaining calls and branch structure."""
+    text=path.read_text(encoding="utf-8-sig")
+    stream=list(tokens(text))
+    ends=pairs(stream)
+    for i, t in enumerate(stream[:-2]):
+        if not i or t.text!=name or stream[i-1].text not in {"void","bool","int"} or stream[i+1].text!="(":
+            continue
+        brace=ends[i+1]+1
+        if stream[brace].text!="{":
+            continue
+        start=stream[brace].start
+        body=text[start:stream[ends[brace]].end]
+        for local in reversed(stream[brace:ends[brace]]):
+            if local.text in {"int","string","bool"}:
+                body=body[:local.start-start]+"let"+body[local.end-start:]
+        return body
+    raise ValueError(f"Missing native test implementation for {name}")
+
+
 def exercise(source, rows):
     entries=[l.split("\t")[1:] for l in rows if l.startswith("PlayerImage\t")]
     if not entries:
@@ -52,9 +72,24 @@ def exercise(source, rows):
 
     fields=worker("UMSW_Fields")
     validator=worker("UMSF48_PlayerFrames")
+    roster=worker("UMSF48_PlayerImageRoster")
     if "UMSF48_PlayerFrames()" not in worker("UMS_AutoCheckFields"):
         raise ValueError("Missing player frame preflight")
     harness=Path(__file__).with_name("player_loop_probe.js").read_text(encoding="utf-8")
+    # Load the same window codec as the mod. Keep its locals and calls,
+    # replacing only the Galaxy function signature and declaration types.
+    base=Path(__file__).resolve().parents[1]
+    mod=base/"src/mod"
+    harness+="\n"+Path(__file__).with_name("player_panel_probe.js").read_text(encoding="utf-8")
+    for path,sig in (("Presentation.galaxy","ums_panelIO(id,key,save)"),
+                     ("Interface.galaxy","ums_overlaySeat(i,p,visible)"),
+                     ("Interface.galaxy","ums_layerDialog(i,p,pg,hide)"),
+                     ("tracked/DialogControls.galaxy","UMSX_WindowVisibility(id,slot,p,save,visible)")):
+        harness+="\nfunction "+sig+native_body(mod/path,sig.split("(")[0])
+    if "UMSW_Track" in defs:
+        if "UMSW_ResetButtons();" not in worker("UMS_AutoRefresh"):
+            raise ValueError("Missing refresh of tracked control IDs")
+        harness+="\nfunction UMSW_Track(key,id)"+worker("UMSW_Track")
     totals={"families":0,"checkpoints":0,"resumes":0}
     for panel,image,name,seat,width in entries:
         if int(width)<4:
@@ -75,12 +110,17 @@ def exercise(source, rows):
             snippets="".join(loop("UMS_Auto"+phase,binding_key(g+"[i0]","playergroup")) for g in recipients)
             group_io.append("function group"+phase+"(){let i0,k,p,mask;"+snippets+"}")
         ctx=quickjs.Context()
+        ctx.set("windowKey",key)
+        ctx.set("imageKey",binding_key(image,"Control"))
         ctx.set_time_limit(3)
         ctx.set_memory_limit(32*1024*1024)
         script="\n".join([harness,f"const {p}=windows, {q}=images, {trigger}=1;",
             *(f"const {g}=audience;" for g in sorted(groups)),
-            *group_io,"function preflight()"+validator,"function fields(i,key,save)"+fields,
+            *group_io,"function UMSF48_PlayerImageRoster(key,present)"+roster,
+            "function preflight(){let i0,k;"+loop("UMS_AutoCheckFields",key+"_")+"return frames();}",
+            "function frames()"+validator,"function fields(i,key,save)"+fields,
             "function run()"+code, "function rebind(i,step)"+stage,
+            "function refresh(){let i0,k;"+loop("UMS_AutoRefresh",key)+loop("UMS_AutoRefresh",binding_key(image,"Control"))+"}",
             "function save(){let i0,k;"+loop("UMS_AutoSave",key)+loop("UMS_AutoSave",binding_key(image,"Control"))+"}",
             "function restore(){let i0,k;"+loop("UMS_AutoPrepareFields",key)+"}",
             f"probe({int(width)},{int(name.removeprefix('UMSW_Run'))})"])
