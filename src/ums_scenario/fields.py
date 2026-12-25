@@ -669,6 +669,7 @@ def generate(
         sites = bind_presets(rows, presets, builders, children, blocked | set(shared) | set(image_recipes), report)
         if sites:
             signature = (signature, "window-presets47", sites)
+    position_panels = {}
     stock_checks=[]
     position_links=[]
     positioned.intersection_update(path for path,kind,_ in rows if kind=="Control")
@@ -821,7 +822,18 @@ def generate(
         from .compiler.dialogs import emit_constructors, label_resets
         if children:
             lines.append(galaxy("ChildPresence48"))
-        emit_constructors(lines,report,children,builders,eligible,paired)
+        from .compiler import startup_windows
+        position_panels = startup_windows.positions(source, routes, positioned, fixed_triggers,
+                                                     set(scripts.include_names), report)
+        if position_panels:
+            signature = (signature, "startup-positions48", sorted(position_panels.items()))
+            lines.append(galaxy("StartupPosition48"))
+        windows48 = startup_windows.bind(source, live_links, raw, eligible, specialized,
+                                         set(scripts.include_names), builders, report)
+        release_images = {name for name, (_, image) in windows48.items() if image}
+        if windows48:
+            signature = (signature, "startup-windows48", sorted(windows48.items()))
+        emit_constructors(lines,report,children,builders,eligible,set(paired) | release_images)
         # Reset workers call the individual child factories declared above.
         reset_parents = label_resets(lines, staged, flag_panels)
     if raw:
@@ -881,6 +893,7 @@ def generate(
             staged=(staged if expanded else {}), frames=frames, seat_pairs=seat_pairs,
             paired=paired, builders=builders, private=private,
             reset_parents=(reset_parents if expanded else {}), positioned=positioned,
+            position_panels=position_panels,
             live_links=live_links, raw_controls=raw, displaced=displaced,
         ),
         emit.WorldBindings(

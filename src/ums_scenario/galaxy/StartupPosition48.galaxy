@@ -1,0 +1,67 @@
+// Private stock panels have a single path and no authored state except
+// placement. Carry an independent roster so a lost seat cannot skip readback.
+bool UMSF48_PanelState(string key,int id,string path,int phase) {
+    int p=1;
+    int mask=1;
+    int full;
+    int kind;
+    string k;
+    string pos;
+    int anchor;
+    int relative;
+    string canonical;
+    string reference;
+    string reason="";
+    string channel="UMS.Block";
+    string xml="UMS.xml."+IntToString(id);
+    bool live=id>0;
+    if (phase==2) { channel="UMS.VerifyError"; }
+    if (phase!=1 && live) {
+        if (!DataTableValueExists(true,xml) || DataTableGetString(true,xml)!=path) { reason="path"; }
+        else if (DialogControlGetType(id)!=c_triggerControlTypePanel) { reason="type"; }
+    }
+    if (phase==0 && reason=="") {
+        if (live) {
+            while (p<c_maxPlayers) {
+                if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive) { mask=mask|(1<<p); }
+                p+=1;
+            }
+        }
+        else { mask=-1; }
+        UMS_SaveInt(key+"Panel48",mask);
+        return true;
+    }
+    if (phase!=0 && reason=="") {
+        mask=UMS_LoadInt(key+"Panel48");
+        if ((mask!=-1)!=UMS_LoadBool(key+"Live")) { reason="presence"; }
+        else if (phase==2 && (mask!=-1)!=live) { reason="binding"; }
+        else if (mask==-1) { return true; }
+        else if (mask<=0 || (mask&1)==0 || mask!=UMS_LoadInt(key+"Seats48")) { reason="roster"; }
+        while (reason=="" && p<c_maxPlayers) {
+            k=key+"u"+IntToString(p);
+            kind=UMS_LoadInt(k+"Type");
+            if ((mask&(1<<p))==0) {
+                if (kind!=0) { reason="extra seat"; }
+            }
+            else {
+                full=UMS_LoadInt(k+"full");
+                if (kind!=c_triggerControlTypePanel+1) { reason="seat type"; }
+                else if (full!=1 && full!=2) { reason="stretch"; }
+                else if (full==1) {
+                    pos=UMS_LoadString(k+"pos");
+                    anchor=StringToInt(StringWord(pos,1));
+                    relative=StringToInt(StringWord(pos,2));
+                    reference=UMS_LoadString(k+"rel");
+                    canonical=IntToString(anchor)+" "+IntToString(relative)+" "+IntToString(StringToInt(StringWord(pos,3)))+" "+IntToString(StringToInt(StringWord(pos,4)));
+                    if (reference!="" && relative==0) { canonical+=" R"; }
+                    if (anchor<0 || anchor>8 || relative<0 || relative>8 || (relative!=0 && reference=="") || canonical!=pos) { reason="position"; }
+                }
+            }
+            if (reason!="") { reason=reason+" P"+IntToString(p); }
+            p+=1;
+        }
+    }
+    if (reason=="") { return true; }
+    DataTableSetString(true,channel,"Stock panel "+path+" "+key+" invalid "+reason);
+    return false;
+}

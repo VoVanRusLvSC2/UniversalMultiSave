@@ -77,6 +77,7 @@ class UiBindings:
     private: Collection
     reset_parents: Collection
     positioned: Collection
+    position_panels: Mapping
     raw_controls: Mapping
     live_links: Mapping
     displaced: Mapping
@@ -506,6 +507,10 @@ def transfer(lines: list[str], plan: FieldLayout,
                 # List contents must exist before the ordinary selection pass.
                 # Prepare has already replayed the writes. Do not clear the selection again.
                 stmt = f"if ({v}>0) {{ UMSX_Control(k,{v},true); }}" if save else ""
+                if save and path in ui.position_panels:
+                    panel = f'UMSF48_PanelState("{key}",{v},{ui.position_panels[path]},'
+                    output.checks.append(f'        if (!{panel}1)) {{ return false; }}')
+                    output.stock_checks.append(f'    if (!{panel}2)) {{ return false; }}')
                 if save and path in ui.positioned:
                     output.stock_checks.extend(f"    {i}=0; while ({i}<{size}) {{" for i,size in loops)
                     output.stock_checks.extend([lines[-1],f"    UMSX_CheckStock47(k,{v});"])
@@ -526,6 +531,8 @@ def transfer(lines: list[str], plan: FieldLayout,
                             f'else {{ UMS_SaveInt(k+"Child",1); }} ') + stmt
                 if save and (path in ui.frames or path in ui.image_recipes):
                     stmt = f'UMS_SaveBool(k+"Live",{v}>0); ' + stmt
+                if save and path in ui.position_panels:
+                    stmt = f'if (!{panel}0)) {{ return; }} ' + stmt
                 if save and path in ui.image_recipes:
                     from .analysis.ui_factory import worker_transfer
                     stmt = worker_transfer(v, ui.image_recipes[path], stmt)

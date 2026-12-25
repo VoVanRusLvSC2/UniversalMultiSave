@@ -1,0 +1,101 @@
+"""Private panels need complete seat records, even when default offsets are zero."""
+import sys
+from pathlib import Path
+import quickjs
+from widget_vm48 import install
+from ums_scenario.templates import galaxy
+from ums_scenario.parser.lexer import tokens, pairs
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"tools"))
+from check_dialog_routes import verify_stock_panels
+from ums_scenario.fields import generate
+source="""trigger gt_Show;
+int gv_ui;
+bool Show(bool testConds,bool runActions){
+    if(!runActions){return true;}
+    DialogControlHookupStandard(c_triggerControlTypePanel,"UI/Body");
+    gv_ui=DialogControlLastCreated();
+    DialogControlSetPosition(gv_ui,PlayerGroupAll(),c_anchorTop,0,50);
+    return true;
+}
+void Register(){
+    gt_Show=TriggerCreate("Show");
+    TriggerAddEventMapInit(gt_Show);
+}
+void InitMap(){Register();}
+"""
+code,report=generate(source,[],[],expanded=True)
+
+assert "Supported\tControl\tgv_ui" in report
+assert "StartupPosition48\tControl\tgv_ui" in report
+
+def check(body):
+    stream=list(tokens(body))
+    return verify_stock_panels(stream,pairs(stream),report.splitlines())
+
+assert check(code)==1
+for phase in range(3):
+    args=f'gv_ui,"UI/Body",{phase}'
+    try:
+        check(code.replace(args,args.replace("Body","Other")))
+    except ValueError as exc:
+        assert "startup panel guard" in str(exc)
+    else:
+        raise AssertionError(phase)
+for change in (
+    source.replace("Register();","Register();Register();"),
+    source.replace("return true;\n}", "Other(DialogControlLastCreated());return true;\n}"),
+    source+'void Move(){gv_ui=42;}',
+    source+'void Alias(){DialogControlHookupStandard(c_triggerControlTypePanel,"ui/body");}',
+    source+'void Toggle(){DialogControlSetVisible(gv_ui,PlayerGroupAll(),false);}',
+    source+'void Other(){DialogDestroyAll();}',
+    source.replace('"UI/Body"','Layout()'),
+):
+    _,bad=generate(change,[],[],expanded=True)
+    assert "StartupPosition48\t" not in bad,change
+
+wrapped=source.replace("void InitMap(){Register();}", """void Reset(){gv_ui=c_invalidDialogControlId;}
+void Boot(){Reset();Register();}
+void InitMap(){Boot();}""")
+for calls,ok in (("Reset();Register();",True),("Register();Reset();",False),("Reset();Reset();Register();",False)):
+    _,rows=generate(wrapped.replace("Reset();Register();",calls),[],[],expanded=True)
+    assert ("StartupPosition48\t" in rows)==ok,rows
+
+vm=quickjs.Context()
+install(vm,galaxy("StartupPosition48"))
+install(vm,galaxy("StockPosition"))
+vm.eval("""
+let c_maxPlayers=5,c_triggerControlTypePanel=6,c_playerTypeUser=1,c_playerStatusActive=1;
+let bag={}, bank={}, kind=6, x=10;
+const IntToString=String,StringToInt=v=>parseInt(v)||0,StringWord=(s,i)=>s.split(" ")[i-1]||"";
+const PlayerType=p=>1,PlayerStatus=p=>p===2?0:1,DialogControlGetType=()=>kind;
+const UMS_LoadInt=k=>bank[k]||0,UMS_SaveInt=(k,v)=>bank[k]=v;
+const UMS_LoadBool=k=>!!bank[k],UMS_LoadString=k=>bank[k]||"";
+const DataTableGetString=(_,k)=>bag[k],DataTableSetString=(_,k,v)=>bag[k]=v;
+const DataTableValueExists=(_,k)=>k in bag,UMS_GetMappedPlayer=p=>p===3?4:p===4?3:p;
+const DialogControlIsFullDialog=(_,p)=>p===3,UMSX_StandardControl=()=>false;
+const DialogControlGetRelativeControl=()=>0, DialogControlGetAnchor=()=>0;
+const DialogControlGetOffsetX=(_,p)=>p===4?x:0,DialogControlGetOffsetY=()=>-20;
+function expect(v,msg){if(!v)throw Error(msg)}
+function test(phase,id=44){return UMSF48_PanelState("A",id,"UI/Body",phase)}
+bag["UMS.xml.44"]="UI/Body";
+for(let i=0;i<100;i++){
+    bank={ALive:true,ASeats48:27,Au1Type:7,Au3Type:7,Au4Type:7,
+          Au1full:1,Au3full:1,Au4full:2,Au1pos:"0 0 0 -20",Au3pos:"0 0 10 -20"};
+    expect(test(0)&&bank.APanel48===27,"roster");
+    expect(test(1,0)&&test(2),"rebind");
+    x=10;bag["UMS.VerifyError"]="";
+    UMSX_CheckStock47("A",44);
+    expect(!bag["UMS.VerifyError"],"mapped seats");
+    x=11;UMSX_CheckStock47("A",44);
+    expect(bag["UMS.VerifyError"].includes("P4"),"wrong offset");
+}
+for(let [k,v] of Object.entries({APanel48:0,ASeats48:11,Au3Type:0,Au1full:3,Au2Type:7,Au1pos:"",Au3pos:"0 9 10 -20"})){
+    let old=bank[k];bank[k]=v;expect(!test(1),k);bank[k]=old;
+}
+bank.Au1pos+=" R";expect(!test(1),"lost parent");
+bank.Au1rel="B";expect(test(1),"relative zero");
+kind=4;expect(!test(2),"reused type");kind=6;
+bag["UMS.xml.44"]="UI/Other";expect(!test(0)&&!test(2),"reused handle");
+bank={};expect(test(0,0)&&test(1,0)&&test(2,0)&&!test(2,44),"absent panel");
+""")
+print("PASS startup panel AST, packed guards, seat roster and placement readback")

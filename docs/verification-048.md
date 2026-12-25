@@ -1916,3 +1916,26 @@ and accepts a literal fade on the same freshly assigned scalar.
 - This is a focused build and simulation. The other eleven maps have
   not been rerun on R721. Live clicks, text playback and parent-window
   reconstruction in gameplay remain unverified.
+
+### R721–724 · Private startup windows and stock panel geometry
+
+- Completed the R721 packed audit across 12 maps. The 9,226 fields
+  include 8,034 Supported and 1,192 Partial. No Blocked or Unsupported
+  field rows were found. One new caption was counted in Fallen.
+- R722 reconstructs a missing startup window only when its immutable
+  arguments and all child creation sites agree. Fallen gained a parent
+  recipe for 21 child fields. The window stays Partial pending in-game
+  checks of input and appearance. Simulations covered 100 cycles,
+  duplicate preparation and failed background allocation.
+- R723 found six placement-only fields on the author source but none
+  in the packed game. R724 follows a single direct initializer call
+  before registration, including renamed functions in component exports.
+  The compiler rejects duplicate calls, escaped handles and additional
+  mutations. The runtime validates panel identity and the independent
+  seat roster, then checks placement after deferred layout finishes.
+  Coverage is limited to script-authored placement on these stock paths.
+- R724 packed Star Party retained all 1,382 fields. Six moved from
+  Partial to Supported (264 to 258 Partial, 1,118 to 1,124 Supported).
+  Packed verification checked all three guards. The offline suite logged
+  928 PASS lines. The other eleven maps have no R724 result yet.
+  No SC2 gameplay or multiplayer claim.

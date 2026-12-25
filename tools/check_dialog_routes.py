@@ -415,6 +415,9 @@ def verify_stock_panels(stream, ends, rows):
     keys={f'"{binding_key(field,"Control")}"':field for field in claimed}
     if len(keys)!=len(claimed):
         raise ValueError("Duplicate stock panel claim")
+    panels={row.split("\t")[2]:row.split("\t")[3] for row in rows if row.startswith("StartupPosition48\tControl\t")}
+    if not panels.keys() <= set(claimed):
+        raise ValueError("Missing stock position claim for startup panel")
     words=[t.text for t in stream]
     seen=Counter()
     links={}
@@ -465,6 +468,28 @@ def verify_stock_panels(stream, ends, rows):
                 seen[field,"write"]+=1
             if words[j]=="UMSX_CheckStock47" and fn=="UMSX_Prepare" and drained and args==f"k,{field}":
                 seen[field,"check"]+=1
+    if panels:
+        phases = {"UMS_AutoSave": 0, "UMS_AutoCheckFields": 1, "UMSX_Prepare": 2}
+        guards = Counter()
+        for i, fn in enumerate(words):
+            if fn not in phases or words[i+1:i+2]!=["("]:
+                continue
+            brace=ends[i+1]+1
+            if words[brace]!="{":
+                continue
+            for j in range(brace+1,ends[brace]):
+                if words[j]!="UMSF48_PanelState":
+                    continue
+                key=words[j+2]
+                path=keys.get(key)
+                if (path not in panels or words[j-3:j]!=["if","(","!"] or
+                    words[j+2:ends[j+1]]!=[key,",",path,",",panels[path],",",str(phases[fn])]):
+                    raise ValueError(f"Incorrect startup panel guard {key} in {fn}")
+                guards[path,fn]+=1
+        for path in panels:
+            for fn in phases:
+                if guards[path,fn]!=1:
+                    raise ValueError(f"Missing or duplicate startup panel guard {path} in {fn}")
     for binding in links.values():
         for phase in ("UMS_AutoSave","UMS_AutoPrepareFields"):
             if seen[binding,phase]!=1:
