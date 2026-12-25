@@ -78,6 +78,17 @@ function umsControlClaimTail({tag,spell,call,sdkUI,defs,hiddenCalls,shadowedCons
     const axes=node=>claimIndices(node) ?? localIndices(node);
     const textures=new Set(["libNtve_gf_SetDialogItemImage","libNtve_gf_SetDialogItemImage2",
         "libNtve_gf_SetDialogItemStyle"]);
+    // Constant color arithmetic cannot change LastCreated. Avoid evaluating
+    // Galaxy arithmetic in JavaScript and require literal nonzero divisors.
+    function channel(node) {
+        if(tag(node)==="NumericLiteral") return true;
+        if(tag(node)==="ParenthesizedExpression") return channel(node.expression);
+        if(tag(node)!=="BinaryExpression") return false;
+        const op=spell(node.operatorToken);
+        if(op==="/") return channel(node.left) && tag(node.right)==="NumericLiteral" &&
+            /^[1-9][0-9]{0,8}$/.test(spell(node.right));
+        return ["+","-","*"].includes(op) && channel(node.left) && channel(node.right);
+    }
     function afterClaim(expr,lhs,anchors,advanced) {
         if (!advanced && journalOnly(expr)) return true;
         if (!sdkUI(expr)) return false;
@@ -95,7 +106,7 @@ function umsControlClaimTail({tag,spell,call,sdkUI,defs,hiddenCalls,shadowedCons
                 !group.arguments.length && !defs.has("PlayerGroupAll") && !hiddenCalls.has("PlayerGroupAll") &&
                 tag(duration)==="NumericLiteral" && tag(opacity)==="NumericLiteral";
         }
-        if (!textures.has(name) && !["libNtve_gf_SetDialogItemColor","libNtve_gf_SetDialogItemImageType","libNtve_gf_SetDialogItemDesaturated",
+        if (!textures.has(name) && !["libNtve_gf_SetDialogItemColor","libNtve_gf_SetDialogItemDesaturationColor","libNtve_gf_SetDialogItemImageType","libNtve_gf_SetDialogItemDesaturated",
               "DialogControlSetPositionRelative"].includes(name)) return false;
         const [item,second,third,host,relative,x,y]=expr.arguments;
         const all=g=>call(g)==="PlayerGroupAll" && !g.arguments.length &&
@@ -104,14 +115,14 @@ function umsControlClaimTail({tag,spell,call,sdkUI,defs,hiddenCalls,shadowedCons
             (tag(v)==="PrefixUnaryExpression" && tag(v.operand)==="NumericLiteral");
         if (!(call(item)==="DialogControlLastCreated" && sdkUI(item)) &&
             !(axes(item) && spell(item)===spell(lhs))) return false;
-        if (name==="libNtve_gf_SetDialogItemColor") {
+        if (name==="libNtve_gf_SetDialogItemColor" || name==="libNtve_gf_SetDialogItemDesaturationColor") {
             // The color adapter records the tint. A computed channel could
             // run another constructor and invalidate the LastCreated cursor.
             const ctor=call(second);
             return all(third) && ["Color","ColorWithAlpha"].includes(ctor) &&
                 !defs.has(ctor) && !hiddenCalls.has(ctor) &&
                 second.arguments.length===(ctor==="Color"?3:4) &&
-                second.arguments.every(value=>tag(value)==="NumericLiteral");
+                second.arguments.every(channel);
         }
         if (textures.has(name))
             return tag(second)==="StringLiteral" && all(third);

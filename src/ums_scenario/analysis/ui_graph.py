@@ -31,6 +31,7 @@ class UIGraph:
 
     samples: dict[str, int] = field(default_factory=dict)
     built: dict = field(default_factory=dict)
+    registered_windows: dict = field(default_factory=dict)
     registered: dict = field(default_factory=dict)
     profiles: set[str] = field(default_factory=set)
     anchors: dict[str, set[str]] = field(default_factory=dict)

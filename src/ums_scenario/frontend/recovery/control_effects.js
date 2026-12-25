@@ -73,6 +73,7 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,containingFunc
                 const p=ref.parent, name=call(p);
                 if(tag(p)==="BinaryExpression") {
                     if(p.left===ref && tag(p.operatorToken)==="EqualsToken") continue; // checked by raw_kinds
+                    if(umsUnusedLocalCopy(ref,tag,spell)) continue;
                     if(call(p.right===ref?p.left:p.right)==="EventDialogControl" && (spell(p.operatorToken)==="==" || (spell(p.operatorToken)==="!=" && p.right===ref)) && !defs.has("EventDialogControl") && !hiddenCalls.has("EventDialogControl")) {
                         g.events.add(containingFunction(p));continue;
                     }
@@ -92,5 +93,82 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,containingFunc
         }
         return output;
     }
-    return {observe,factory,collect};
+    // A window can be the first argument of both a mutator and a child
+    // constructor. Keep child dependencies separate from surface effects.
+    function windows(owners) {
+        const ids=new Set(owners.filter(row=>row[1]==="Dialog").map(row=>row[0]));
+        const result=[];
+        for(const id of ids) {
+            const writes=new Set(), escapes=new Set(), children=new Set();
+            let origins=0;
+            for(const ref of uses.get(id)||[]) {
+                const p=ref.parent, name=call(p);
+                if(tag(p)==="BinaryExpression") {
+                    const op=spell(p.operatorToken);
+                    if(op==="=" && p.left===ref) {
+                        if(["DialogCreate","DialogLastCreated"].includes(call(p.right)) && sdkUI(p.right)) {
+                            origins++;
+                            continue;
+                        }
+                        if(["0","c_invalidDialogId"].includes(spell(p.right)) &&
+                           ["InitGlobals","umsSourceInitGlobals"].includes(containingFunction(p))) continue;
+                    }
+                    if(["==","!=",">","<"].includes(op) &&
+                       ["0","c_invalidDialogId"].includes(spell(p.left===ref?p.right:p.left))) continue;
+                }
+                if(sdkUI(p) && p.arguments[0]===ref) {
+                    if(name==="DialogControlCreate" || name.startsWith("libNtve_gf_CreateDialogItem"))
+                        children.add(name);
+                    else writes.add(name);
+                    continue;
+                }
+                escapes.add(name||tag(p));
+            }
+            result.push([id,origins,...[writes,children,escapes].map(items=>[...items].sort())]);
+        }
+        return result;
+    }
+    // Only separate literal cells of heterogeneous arrays. A single dynamic
+    // reader (including a whole-array argument) invalidates the entire proof.
+    function literalCells(file,shadows) {
+        const output=[];
+        for(const decl of file.statements) {
+            if(tag(decl)!=="VariableDeclaration" || decl.initializer) continue;
+            const name=spell(decl.name), type=spell(decl.type);
+            const refs=uses.get(name+"[]");
+            if(!refs || uses.has(name) || shadows.has(name) || !/^int\[[1-9][0-9]{0,3}\]$/.test(type)) continue;
+            const size=Number(type.slice(4,-1)), cells=new Map(), clears=[];
+            let invalid=false;
+            for(const ref of refs) {
+                if(tag(ref)!=="ElementAccessExpression" || spell(ref.expression)!==name) {invalid=true;break;}
+                const idx=ref.argumentExpression, slot=spell(idx), p=ref.parent;
+                const store=tag(p)==="BinaryExpression" && p.left===ref && spell(p.operatorToken)==="=";
+                if(!/^(0|[1-9][0-9]*)$/.test(slot) || Number(slot)>=size) {
+                    if(!store || tag(idx)!=="Identifier" || !["InitGlobals","umsSourceInitGlobals"].includes(containingFunction(p)) ||
+                       spell(p.right)!=="c_invalidDialogControlId" || tag(p.parent)!=="ExpressionStatement" ||
+                       tag(p.parent.parent)!=="Block") {invalid=true;break;}
+                    clears.push([p.parent.end,slot]);
+                    continue;
+                }
+                if(!cells.has(slot)) cells.set(slot,{spans:[],writers:0,relative:false});
+                const cell=cells.get(slot);
+                cell.spans.push([ref.pos,ref.end]);
+                if(!store) continue;
+                cell.writers++;
+                if(call(p.right)!=="DialogControlLastCreated" || !sdkUI(p.right)) continue;
+                const stmt=p.parent, list=stmt.parent?.statements;
+                for(let j=(list?.indexOf(stmt)??0)-1;j>=0;j--) {
+                    const op=list[j].expression;
+                    if(!op || !sdkUI(op) || call(op.arguments[0])!=="DialogControlLastCreated") break;
+                    if(call(op)==="DialogControlSetPositionRelative") cell.relative=true;
+                }
+            }
+            if(invalid || cells.size<2 || ![...cells.values()].some(c=>!c.relative)) continue;
+            for(const [slot,cell] of cells) {
+                if(cell.relative && cell.writers===1) output.push([name,slot,decl.end,cell.spans,clears]);
+            }
+        }
+        return output;
+    }
+    return {observe,factory,collect,windows,literalCells};
 }

@@ -382,6 +382,11 @@ def transfer(lines: list[str], plan: FieldLayout,
                         if path in ui.graph.registered:
                             native = ui.graph.registered[path][0]
                             extra += f" if (!UMSF49_Registered(k,0,0,{native},true)) {{ return false; }}"
+                        if path in ui.graph.registered_windows:
+                            extra += " if (!UMSF49_WindowSurface(k,0,true)) { return false; }"
+                            output.stock_checks.extend(f"    {i}=0; while ({i}<{size}) {{" for i,size in loops)
+                            output.stock_checks.extend([lines[-1], f"    if (!UMSF49_WindowSurface(k,{v},false)) {{ return false; }}"])
+                            output.stock_checks.extend(f"    {i}+=1; }}" for i,_ in reversed(loops))
                         widget_check(output.checks, path, parent, loops, lines[-1], extra)
                         output.report.append(f"WidgetPreflight\t{t}\t{path}\t{parent or '-'}")
                     factory = "DialogCreate"

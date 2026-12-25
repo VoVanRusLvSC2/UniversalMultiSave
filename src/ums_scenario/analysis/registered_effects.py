@@ -47,3 +47,24 @@ def registered_profiles(rows, scripts, scalar, rebuild, positioned, allowed):
             continue
         profiles[path] = (native, parent, ",".join(writes) or "constructor")
     return profiles
+
+
+WINDOW_SURFACE = {
+    "DialogDestroy", "DialogSetVisible", "DialogSetEnabled", "DialogSetImageVisible",
+    "DialogSetPosition", "DialogSetSize", "DialogSetFullscreen", "DialogSetImage",
+    "DialogSetTransparency", "DialogSetRenderPriority", "DialogGetOffsetX", "DialogGetOffsetY",
+}
+
+
+def isolated_windows(facts, others):
+    outside = "\n".join(others)
+    counts = Counter(n for n, kind, _ in facts["registrations"] + facts["directWidgets"] if kind == "Dialog")
+    result = {}
+    for name, origins, writes, children, escapes in facts.get("windowEffects", ()):
+        root = name.split("[")[0].split(".")[0]
+        if (not root or root in outside or root in facts.get("shadows", ()) or escapes
+                or origins != 1 or counts[name] != origins or name in facts["invalidWrites"]
+                or not set(writes) <= WINDOW_SURFACE):
+            continue
+        result[name] = ",".join(writes) or "constructor"
+    return result

@@ -36,7 +36,11 @@ def check(script, evidence):
     stream=list(tokens(script))
     verify(stream,pairs(stream),evidence.splitlines())
 check(code,report)
-for old in ("UMSF49_Registered(k,0,0,", "UMSF49_Registered(k,gv_hud.lv_picture"):
+assert "RegisteredWindow49\tDialog\tgv_hud.lv_box[i0]" in report
+assert "RegisteredWindow49" not in generate("",[],[],expanded=True,scripts=prepare(
+    source+"void LeakWindow(){Escape(gv_hud.lv_box[0]);}"))[1]
+for old in ("UMSF49_WindowSurface(k,0,true)", "UMSF49_WindowSurface(k,gv_hud.lv_box",
+            "UMSF49_Registered(k,0,0,", "UMSF49_Registered(k,gv_hud.lv_picture"):
     try:
         check(code.replace(old,"Bad"+old),report)
     except ValueError:
@@ -49,3 +53,10 @@ evidence=["VacantSlot48\tControl\tbox[i0]\ti0!=1 && i0!=3"]
 assert not _families(evidence,{"box[1]","box[2]"})
 assert _families(evidence,{"box[1]","box[3]"})=={"box[i0]"}
 print("PASS include control factories, escaped references, registered guards and sparse cells")
+
+for init in ("InitGlobals", "umsSourceInitGlobals", "LaterReset"):
+    added = "void "+init+"(){gv_hud.lv_box[0]=c_invalidDialogId;}"
+    program, evidence = generate("",[],[],expanded=True,scripts=prepare(source+added))
+    assert ("RegisteredWindow49" in evidence) == (init != "LaterReset"), init
+    check(program, evidence)
+print("PASS editor initializer renaming and rejection of later window reset")

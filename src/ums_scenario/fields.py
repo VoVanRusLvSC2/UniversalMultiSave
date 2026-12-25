@@ -901,6 +901,15 @@ def generate(
         decorations.describe(report, profiles)
         from .verification import graph_controls
         graph_controls.describe(source, report, graph, raw, displaced, scripts.include_names)
+    if expanded and observed:
+        for path, kind, _ in rows:
+            if kind != "Dialog" or path not in observed or path not in scalar and path not in rebuild:
+                continue
+            effects = scripts.registered_windows.get(shape(path))
+            if effects and not (scalar.get(path) or rebuild[path])[0]:
+                graph.registered_windows[path] = effects
+        if graph.registered_windows:
+            lines.append(galaxy("RegisteredWindow49"))
     if observed and factory_positions:
         from .analysis.registered_effects import registered_profiles
         from .verification.graph_controls import covered_operations
@@ -990,7 +999,7 @@ def generate(
     if expanded:
         prepare=galaxy("PrepareUI")
         if stock_checks:
-            dims=max(len(d) for path,_,d in rows if path in positioned or (shared_recipes and path in shared_recipes.stock))
+            dims=max(len(d) for path,_,d in rows if path in positioned or path in graph.registered_windows or (shared_recipes and path in shared_recipes.stock))
             declarations=["    string k;"] + [f"    int i{i};" for i in range(dims)]
             if shared_recipes and shared_recipes.stock:
                 declarations.extend(["    int p;", "    int mask;"])
@@ -1031,6 +1040,9 @@ def generate(
     if expanded:
         from .verification.ui_contracts import describe_registered_widgets
         describe_registered_widgets(report)
+        if graph.registered_windows:
+            from .verification.registered_controls import describe_windows
+            describe_windows(report, graph.registered_windows)
         if graph.registered:
             from .verification.registered_controls import describe
             describe(report, graph.registered)

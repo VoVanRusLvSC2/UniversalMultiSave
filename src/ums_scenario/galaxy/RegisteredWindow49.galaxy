@@ -1,0 +1,62 @@
+// Preflight only reads the bank. Verify the currently owned handle after layout.
+bool UMSF49_WindowSurface(string key,int id,bool before) {
+    string k=key+"surf";
+    int slot=UMS_LoadInt(key+"Slot47");
+    int seats=UMS_LoadInt(key+"Seats47");
+    int flags=UMS_LoadInt(key+"UID47");
+    int mode=UMS_LoadInt(k+"mode");
+    int p=1;
+    int q;
+    int routing=0;
+    int overlay;
+    string stamp;
+    int parent;
+    bool expected;
+    string issue="";
+    if (slot==1 && !UMS_LoadBool(key+"UILive")) {
+        if (before || id<=0) { return true; }
+        issue="unexpected window";
+    }
+    else if (slot!=2 || !UMS_LoadBool(key+"UILive")) { issue="presence"; }
+    else if (flags<1 || flags>7 || (flags&1)==0) { issue="flags"; }
+    else if (seats<1 || (seats&1)==0 || (seats>>c_maxPlayers)!=0) { issue="seats"; }
+    else if (mode<1 || mode>3) { issue="layout"; }
+    else if (UMS_LoadString(k+"Channel")=="" || UMS_LoadString(k+"Order")=="") { issue="routing"; }
+    else if (mode==3 && UMS_LoadString(k+"parent")=="") { issue="missing parent"; }
+    else if (before) { return true; }
+    else if (id<=0 || !UMSL47_Owns(key,false,id) || !UMSL47_DialogLive(id)) { issue="ownership"; }
+    else if (DialogIsEnabled(id)!=((flags&2)!=0)) { issue="enabled"; }
+    else if (DialogIsImageVisible(id)!=((flags&4)!=0)) { issue="background"; }
+    else if (DialogIsFullscreen(id)!=(mode==2)) { issue="fullscreen"; }
+    else if (mode!=2 && (DialogGetWidth(id)!=UMS_LoadInt(k+"w") || DialogGetHeight(id)!=UMS_LoadInt(k+"h"))) { issue="size"; }
+    else if (mode==1 && (DialogGetRelativeDialog(id)>0 || DialogGetAnchor(id)!=UMS_LoadInt(k+"a") || DialogGetOffsetX(id)!=UMS_LoadInt(k+"x") || DialogGetOffsetY(id)!=UMS_LoadInt(k+"y"))) { issue="position"; }
+    else if (DialogGetImage(id)!=UMS_LoadString(k+"img") || DialogGetTransparency(id)!=UMS_LoadReal(k+"alpha")) { issue="appearance"; }
+    else if (IntToString(DialogGetRenderPriority(id))!=UMS_LoadString(k+"Order")) { issue="priority"; }
+    else {
+        if (DialogIsOffscreen(id)) { routing+=1; }
+        if (DialogIsModal(id)) { routing+=2; }
+        if (IntToString(DialogGetChannel(id))+" "+IntToString(routing)!=UMS_LoadString(k+"Channel")) { issue="routing"; }
+        if (mode==3) {
+            stamp="UMS47.ParentKey."+UMS_LoadString(k+"parent");
+            if (!DataTableValueExists(true,stamp) || DataTableGetInt(true,stamp)!=umsl47DialogEpoch) { issue="parent epoch"; }
+            else {
+                parent=DataTableGetInt(true,stamp+"I");
+                if (parent<=0 || parent==id || DialogGetRelativeDialog(id)!=parent || DialogGetRelativeAnchor(id)!=UMS_LoadInt(k+"ra")) { issue="relative parent"; }
+                else if (DialogGetAnchor(id)!=UMS_LoadInt(k+"a") || DialogGetOffsetX(id)!=UMS_LoadInt(k+"x") || DialogGetOffsetY(id)!=UMS_LoadInt(k+"y")) { issue="relative offsets"; }
+            }
+        }
+        overlay=UMSX_OverlayIndex(id);
+        while (issue=="" && p<c_maxPlayers) {
+            q=UMS_GetMappedPlayer(p);
+            if ((seats&(1<<p))!=0 && q>0 && q<c_maxPlayers && PlayerType(q)==c_playerTypeUser && PlayerStatus(q)==c_playerStatusActive) {
+                expected=UMS_LoadBool(key+"show"+IntToString(p));
+                if (UMSX_WindowVisibility(id,overlay,q,true,false)!=expected) { issue="visibility P"+IntToString(q); }
+            }
+            p+=1;
+        }
+    }
+    if (issue=="") { return true; }
+    if (before) { DataTableSetString(true,"UMS.Block","Invalid dialog "+key+" "+issue); }
+    else { DataTableSetString(true,"UMS.VerifyError","Dialog mismatch "+key+" "+issue); }
+    return false;
+}

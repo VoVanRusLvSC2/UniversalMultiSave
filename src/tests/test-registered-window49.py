@@ -1,0 +1,50 @@
+"""Run the emitted window checks against a remapped player and changing handles."""
+import quickjs
+from widget_vm48 import install
+from ums_scenario.templates import galaxy
+
+vm = quickjs.Context()
+install(vm, galaxy("RegisteredWindow49"))
+vm.eval("""
+let bank={Slot47:2,UILive:true,Seats47:3,UID47:1,surfmode:1,surfChannel:"0 2",surfOrder:"0",
+          surfw:40,surfh:20,surfa:4,surfx:0,surfy:0,surfimg:"",surfalpha:0,show1:false};
+let id=1, visible=false, error="";
+const c_maxPlayers=16,c_playerTypeUser=1,c_playerStatusActive=1;
+const UMS_LoadInt=k=>bank[k]||0,UMS_LoadReal=UMS_LoadInt,UMS_LoadString=k=>bank[k]||"";
+const UMS_LoadBool=k=>!!bank[k],IntToString=String;
+const UMSL47_Owns=(k,c,i)=>i===id, UMSL47_DialogLive=i=>i===id;
+const DialogIsEnabled=()=>false,DialogIsImageVisible=()=>false,DialogIsFullscreen=()=>false;
+const DialogGetWidth=()=>40,DialogGetHeight=()=>20,DialogGetAnchor=()=>4;
+let relative=0, epoch=1, umsl47DialogEpoch=1;
+const DataTableValueExists=(_,k)=>k==="UMS47.ParentKey.parent";
+const DataTableGetInt=(_,k)=>k==="UMS47.ParentKey.parentI"?999:epoch;
+const DialogGetRelativeAnchor=()=>4,DialogGetRelativeDialog=()=>relative,DialogGetOffsetX=()=>0,DialogGetOffsetY=()=>0;
+const DialogGetImage=()=>"",DialogGetTransparency=()=>0,DialogGetRenderPriority=()=>0;
+const DialogIsOffscreen=()=>false,DialogIsModal=()=>true,DialogGetChannel=()=>0;
+const UMSX_OverlayIndex=()=>-1,UMS_GetMappedPlayer=p=>p===1?3:0,PlayerType=()=>1,PlayerStatus=()=>1;
+function UMSX_WindowVisibility(i,o,q,read,v){
+    if(q!==3 || !read || i!==id) throw Error("wrong player, stale handle or mutating verification");
+    return visible;
+}
+function DataTableSetString(_,key,msg){error=key}
+for(let n=0;n<100;n++){
+    id++;
+    if(!UMSF49_WindowSurface("",0,true)) throw Error("preflight");
+    if(!UMSF49_WindowSurface("",id,false)) throw Error("hidden");
+    visible=true;
+    if(UMSF49_WindowSurface("",id,false)||error!=="UMS.VerifyError") throw Error("future visibility");
+    bank.show1=true;
+    if(!UMSF49_WindowSurface("",id,false)) throw Error("shown");
+    visible=bank.show1=false;
+}
+""")
+assert not vm.eval('UMSF49_WindowSurface("",id-1,false)')
+assert not vm.eval('bank.surfmode=3; UMSF49_WindowSurface("",0,true)')
+assert vm.eval('bank.surfparent="parent"; bank.surfra=4; relative=999; UMSF49_WindowSurface("",id,false)')
+assert not vm.eval('epoch++; UMSF49_WindowSurface("",id,false)')
+assert not vm.eval('epoch--; relative=888; UMSF49_WindowSurface("",id,false)')
+assert not vm.eval('bank.UID47=0; UMSF49_WindowSurface("",0,true)')
+assert vm.eval('error==="UMS.Block"')
+assert vm.eval('bank.Slot47=1; bank.UILive=false; UMSF49_WindowSurface("",0,false)')
+assert not vm.eval('UMSF49_WindowSurface("",id,false)')
+print("PASS registered window readback, seat remap, damaged flags and 100 ID changes")

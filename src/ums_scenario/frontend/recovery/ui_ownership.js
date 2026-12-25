@@ -419,7 +419,11 @@ function umsWidgets(file,text,lazy=[]) {
         }
         return tag(node)==="Identifier" ? indices : null;
     }
-    function projection(lhs, parent, adjacent) {
+    function projection(lhs, parent, adjacent, fixed=false) {
+        // Constant indices cannot drift during intervening stock setters.
+        // Keep them as strings, distinct from numeric child-axis ordinals.
+        const literal=fixed && localIndices(lhs)?.length===0 && claimIndices(parent);
+        if(literal && literal.every(n=>/^(0|[1-9][0-9]{0,8})$/.test(n))) return literal;
         // A literal child column still occupies an axis, but cannot select a
         // dynamic window. Reject repeated cursors, not repeated constants.
         const child=claimIndices(lhs), host=localIndices(parent);
@@ -716,7 +720,7 @@ function umsWidgets(file,text,lazy=[]) {
                 if (indirect) parent=indirect.parent;
                 if (c && parent.includes("[]"))
                     ownerIndices.push([id,parent,indirect ? indirect.axes :
-                        projection(n.left,arg,!parentArg && list[i+1]===n.parent)]);
+                        projection(n.left,arg,!parentArg && list[i+1]===n.parent,!parentArg && sdkUI(expr))]);
                 const alias=c && !factory.startsWith("DialogControlCreateInPanel") && aliasOf(arg);
                 if (alias) dialogAliases.push([widgetOwners.length,alias]);
                 // A second LastCreated handoff would also need rebinding.
@@ -860,7 +864,7 @@ function umsWidgets(file,text,lazy=[]) {
                     const dialog=origin==="DialogCreate";
                     const kind=dialog?"Dialog":"Control";
                     if (!dialog && path(p.right.arguments[0]).includes("[]"))
-                        ownerIndices.push([id,path(p.right.arguments[0]),projection(p.left,p.right.arguments[0],sdkUI(p.right))]);
+                        ownerIndices.push([id,path(p.right.arguments[0]),projection(p.left,p.right.arguments[0],sdkUI(p.right),sdkUI(p.right))]);
                     directWidgets.push([id,kind,p.right.expression.pos]);
                     if (!dialog && !origin.startsWith("DialogControlCreateInPanel")) {
                         const alias=aliasOf(p.right.arguments[0]);
@@ -927,7 +931,7 @@ function umsWidgets(file,text,lazy=[]) {
                 tag(p.parent)==="ExpressionStatement" && !id.includes("[")) {
                 relativeReads.set(id,(relativeReads.get(id)||0)+1);
             } else unsafeScalar.add(id);
-            if (!artworkBorrow(n)) {
+            if (!artworkBorrow(n) && !umsUnusedLocalCopy(n,tag,spell)) {
                 if (!selectionUses.has(id)) selectionUses.set(id,[]);
                 selectionUses.get(id).push(n);
             }
@@ -990,7 +994,7 @@ function umsWidgets(file,text,lazy=[]) {
     // Python still proves every consumer has a live reconstruction route.
     const anchored=linkedControls.filter(([, , , [children,copies]])=>children.length && !copies.length);
     const controlEffects=effects49.collect([...independent,...anchored],widgetOwners);
-    return {clickPredicates:clicks.predicates(file),checkedListeners:clicks.checked,excludedClicks:clicks.excluded,reverseClicks:clicks.reversed,indexedClicks:clicks.indexed,controlEffects,stockForms,decorations,startupPositions,linkedOrigins,startupWindows,startupCaptions,startupAnchors,overwrittenClaims:overwrittenClaims(),clicks:[clicks.listeners,clicks.comparisons],clickSelections:clicks.selections,cellRanges,rawControls:independent,waitBorrows,linkedControls,relativeControls,replacedControls,dialogSlots,dialogAliases,explicitChildren,delayedChildren,delayedParents,borrowedControls,claimSlots,assignmentAxes,buttonTransfers,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
+    return {literalCells:effects49.literalCells(file,shadows),windowEffects:effects49.windows(widgetOwners),clickPredicates:clicks.predicates(file),checkedListeners:clicks.checked,excludedClicks:clicks.excluded,reverseClicks:clicks.reversed,indexedClicks:clicks.indexed,controlEffects,stockForms,decorations,startupPositions,linkedOrigins,startupWindows,startupCaptions,startupAnchors,overwrittenClaims:overwrittenClaims(),clicks:[clicks.listeners,clicks.comparisons],clickSelections:clicks.selections,cellRanges,rawControls:independent,waitBorrows,linkedControls,relativeControls,replacedControls,dialogSlots,dialogAliases,explicitChildren,delayedChildren,delayedParents,borrowedControls,claimSlots,assignmentAxes,buttonTransfers,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
         constructors,directWidgets,placements,helperControls,unprovenGetters,unsafeScalar:[...new Set([...unsafeScalar,...relativeReads.keys(),...shadows])],
         relativeOnly:[...relativeReads].filter(([id])=>!unsafeScalar.has(id) && !shadows.has(id.split(".")[0])),
         recipes,dormant,vacant,literalSlots,opaqueRetirement,widgetRetirements,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all,unknownRetirement};

@@ -50,8 +50,27 @@ def anchor_edits(tree, sources, path):
             yield offset, offset + len(local), key
 
 
+def split_anchors(tree, sources, path):
+    """Preserve initialization and all uses when moving a fixed array cell."""
+    text = sources[path]
+    for name, index_value, decl, spans, clears in tree["widgets"].get("literalCells", ()):
+        cell = f"{name}[{index_value}]"
+        key = "gv_umsCell49_" + sha256(cell.encode()).hexdigest()[:16]
+        if any(key in src or (other != path and name in src) for other, src in sources.items()):
+            continue
+        if not spans or text[decl-1] != ";" or any(text[a:b] != cell or a < decl for a,b in spans):
+            continue
+        if any(text[end-1] != ";" for end, _ in clears):
+            continue
+        yield decl, decl, f" int {key};"
+        for a,b in spans:
+            yield a,b,key
+        for end,cursor in clears:
+            yield end,end,f" if ({cursor}=={index_value}) {{ {key}=c_invalidDialogControlId; }}"
+
+
 def retain_controls(files, main):
-    """Split only dead stores proved by Recovery in one local script.
+    """Retain overwritten controls and private anchored cells in the game copy.
 
     Keep both constructor calls intact. The original field continues to
     receive the final control. The synthetic field goes through the same
@@ -65,6 +84,7 @@ def retain_controls(files, main):
         if tree["errors"]:
             continue
         edits = list(anchor_edits(tree, sources, path))
+        edits.extend(split_anchors(tree, sources, path))
         for field, decl, offset in tree.get("widgets", {}).get("overwrittenClaims", ()):
             key = "gv_umsRetained48_" + sha256(field.encode()).hexdigest()[:16]
             if any(key in src or (other != path and field in src) for other, src in sources.items()):

@@ -142,6 +142,22 @@ function umsBorrowedControls(file,slots,context,path) {
 // A plain local can borrow one control during synchronous UI rendering.
 // It must never cross a suspension, leave the function or receive another
 // handle. Keep the general escape barrier for every other analysis.
+// A dead local copy has no reader that could observe a stale handle. Work
+// per declaration, never by spelling across unrelated callback bodies.
+function umsUnusedLocalCopy(ref,tag,spell) {
+    const assign=ref.parent;
+    if(tag(assign)!=="BinaryExpression" || assign.right!==ref || tag(assign.operatorToken)!=="EqualsToken" ||
+       tag(assign.left)!=="Identifier" || tag(assign.parent)!=="ExpressionStatement") return false;
+    let fn=assign;
+    while(fn && tag(fn)!=="FunctionDeclaration") fn=fn.parent;
+    if(!fn?.body) return false;
+    const name=spell(assign.left);
+    const decl=fn.body.statements.find(s=>tag(s)==="VariableDeclaration" && spell(s.type)==="int" &&
+        spell(s.name)===name && s.end<assign.pos);
+    return !!decl && !fn.parameters.some(p=>spell(p.name)===name) &&
+        umsEveryNode(fn.body,n=>tag(n)!=="Identifier" || spell(n)!==name || n===decl.name || n===assign.left);
+}
+
 function umsLocalArtworkBorrow({tag,spell,call,sdkUI,defs,hiddenCalls}) {
     const cache=new Map();
     const setters=new Set(["libNtve_gf_SetDialogItemImage","libNtve_gf_SetDialogItemDesaturated",

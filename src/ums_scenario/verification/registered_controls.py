@@ -40,14 +40,42 @@ def describe(report, profiles):
                 "and placement checked. Text payload presence only. Fade interpolation approximate.")
 
 
+def describe_windows(report, profiles):
+    for i, line in enumerate(report):
+        if line.startswith("Partial\tDialog\t") and "\tAST registered instances." in line:
+            path = line.split("\t")[2]
+            if path in profiles:
+                report[i] = (f"Supported\tDialog\t{path}\tRegistered window surface. Owned factory, layout, "
+                             "routing, flags and per-seat visibility checked. Children assessed separately.")
+    for path, effects in sorted(profiles.items()):
+        report.append(f"RegisteredWindow49\tDialog\t{path}\t{effects}")
+
+
 def verify(stream, ends, rows):
+    windows = {}
+    claimed = {r.split("\t")[2] for r in rows if r.startswith("Supported\tDialog\t")
+               and "\tRegistered window surface." in r}
+    for line in rows:
+        if not line.startswith("RegisteredWindow49\t"):
+            continue
+        _, role, path, effects = line.split("\t")
+        key = '"' + binding_key(path, role) + '"'
+        if role != "Dialog" or not effects or ("UMSX_Prepare", key) in windows:
+            raise ValueError(f"Bad registered dialog {path}")
+        if f"WidgetPreflight\tDialog\t{path}\t-" not in rows:
+            raise ValueError(f"Missing registered window factory preflight {path}")
+        claimed.discard(path)
+        windows["UMSX_Prepare", key] = f"k,{path},false"
+        windows["UMS_AutoCheckFields", key] = "k,0,true"
+    if claimed:
+        raise ValueError("Missing registered dialog evidence")
     entries = [line.split("\t") for line in rows if line.startswith("RegisteredControl49\t")]
     supported = {line.split("\t")[2] for line in rows if line.startswith("Supported\tControl\t")
                  and "\tRegistered stock control." in line}
     built = [r.split("\t") for r in rows if r.startswith("BuilderControl49\t")]
     built_supported = {line.split("\t")[2] for line in rows if line.startswith("Supported\tControl\t")
                        and "\tBuilder stock control." in line}
-    if not entries and not supported and not built and not built_supported:
+    if not windows and not entries and not supported and not built and not built_supported:
         return
     positions = {line.split("\t")[2] for line in rows if line.startswith("OwnedPosition\tControl\t")}
     links = {line.split("\t")[2]:line.split("\t")[3] for line in rows if line.startswith("WidgetPreflight\t")}
@@ -107,6 +135,12 @@ def verify(stream, ends, rows):
         for j in range(start+1, ends[start]):
             if words[j-1]=="=" and words[j].startswith('"A'):
                 key = words[j]
+            if words[j]=="UMSF49_WindowSurface":
+                args = "".join(words[j+2:ends[j+1]])
+                if fn == "UMSX_Prepare" and "UMSX_EndLayout" not in words[start:j]:
+                    raise ValueError("Premature registered window check")
+                if words[j-1] != "!" or windows.pop((fn,key), None) != args:
+                    raise ValueError(f"Wrong registered dialog check in {fn}")
             if words[j]=="UMSF49_Built":
                 args = "".join(words[j+2:ends[j+1]])
                 if fn=="UMS_AutoCheckFields" and words[j+2].startswith('"'):
@@ -120,5 +154,5 @@ def verify(stream, ends, rows):
             args = "".join(words[j+2:ends[j+1]])
             if words[j-1]!="!" or pending.pop((fn,key), None)!=args:
                 raise ValueError(f"Wrong registered control check in {fn}")
-    if pending or builders or literal:
+    if windows or pending or builders or literal:
         raise ValueError("Missing registered control check")

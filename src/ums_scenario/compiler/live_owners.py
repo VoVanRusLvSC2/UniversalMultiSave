@@ -17,13 +17,20 @@ def project_parent(parent, child, projections, dimensions):
     inner = dimensions.get(child, ())
     if len(axes) != len(outer) or not axes:
         return None
+    selectors = []
     for axis, (_, size) in zip(axes, outer):
-        if not 0 <= axis < len(inner) or int(inner[axis][1]) > int(size):
+        if isinstance(axis, str):
+            if inner or not axis.isdecimal() or len(axis)>9 or str(int(axis))!=axis or int(axis)>=int(size):
+                return None
+            selectors.append(axis)
+        elif type(axis) is int and 0 <= axis < len(inner) and int(inner[axis][1]) <= int(size):
+            selectors.append(inner[axis][0])
+        else:
             return None
     # Substitute simultaneously, including permutations such as [j][i].
     parts = parent.split("[")
-    return parts[0] + "".join("[" + inner[axis][0] + "]" + part.split("]", 1)[1]
-                              for axis, part in zip(axes, parts[1:]))
+    return parts[0] + "".join("[" + selector + "]" + part.split("]", 1)[1]
+                              for selector, part in zip(selectors, parts[1:]))
 
 
 def _literal_windows(facts, candidates, dimensions):
@@ -125,6 +132,15 @@ def resolve(tree, fields, dimensions=None):
     result = {}
     for name, owners in origins.items():
         kind, path = candidates[name]
+        # A heterogeneous dialog array has no unique family-wide owner.
+        # Resolve the selected cell against its independently proven origin.
+        if kind == "Control" and len(owners) == 1:
+            owner = next(iter(owners))
+            if owner in candidates and candidates[owner][0] == "Dialog" and "[]" in owner and not (dimensions or {}).get(path):
+                exact = project_parent(candidates[owner][1], path, projections, dimensions or {})
+                if exact and windows.get(exact) == {exact}:
+                    result[path] = exact
+                continue
         if kind != "Control" or any(len(windows[owner]) != 1 for owner in owners):
             continue
         parents = set().union(*(windows[owner] for owner in owners))
