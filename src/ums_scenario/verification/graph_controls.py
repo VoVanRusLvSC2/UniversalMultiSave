@@ -132,6 +132,7 @@ def built_controls(source, report, graph, raw, children, includes, staged=None, 
     A scalar child uses a Child tag. Projected cells use the Raw48 codec and
     reuse any ID published by the builder before attempting native creation.
     """
+    guarded={r.split("\t")[2] for r in report if r.startswith("CursorGuard49\t")}
     routes = verified_routes(report)
     # Both families use the checked raw slot codec. For a split child
     # PrepareRaw constructs the item after the window factory. A projected
@@ -166,6 +167,10 @@ def built_controls(source, report, graph, raw, children, includes, staged=None, 
         if parts[:2] != ["Partial", "Control"]:
             continue
         path = parts[2]
+        if path in guarded and parts[3].startswith("Stock decoration with separate window"):
+            continue
+        if path in guarded:
+            report[i]=f"Partial\tControl\t{path}\tTyped child with runtime parent check. External call may change dialog cursor."
         if path in projected and path in raw:
             parent, codec = projected[path], "Raw48"
         elif path in children and parts[3].startswith("Recreate under "):
@@ -211,7 +216,9 @@ def built_controls(source, report, graph, raw, children, includes, staged=None, 
         for fn in sorted(events):
             report.append(f"BuilderEvent49\tControl\t{path}\t{fn}")
         report.append("\t".join(("BuilderControl49","Control",path,parent,native,codec,",".join(writes) or "constructor")))
-        report[i] = (f"Supported\tControl\t{path}\tBuilder stock control. Parent, presence, type, placement "
-                     "and seat journal checked. Localized text presence only. Fade interpolation approximate.")
+        status="Partial" if path in guarded else "Supported"
+        caveat=" External call may change dialog cursor." if path in guarded else ""
+        report[i] = (f"{status}\tControl\t{path}\tBuilder stock control. Parent, presence, type, placement "
+                     "and seat journal checked. Localized text presence only. Fade interpolation approximate."+caveat)
         if path in staged_routes:
             report[i] += " Staged worker verified."

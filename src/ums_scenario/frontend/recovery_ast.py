@@ -142,7 +142,7 @@ def _ranges(source, tree):
                 for site in plan[4]:
                     for column in (2, 3, 4):
                         site[column] -= bisect_left(extra, site[column])
-            for group,column in (("widgetOwners",2),("helperControls",3),("dialogAliases",1)):
+            for group,column in (("widgetOwners",2),("helperControls",3),("dialogAliases",1),("cursorCandidates",1)):
                 for site in tree["widgets"].get(group, ()):
                     owner=site[column]
                     if owner and owner.startswith("#") and owner[1:].isdigit():

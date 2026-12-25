@@ -81,6 +81,14 @@ def verify_live_owners(stream, ends, rows):
             if kind != "Control" or key in raw or not (re.fullmatch("c_triggerControlType(Button|Label|CheckBox|Image)", native) or (child in ranges and native==selector(child)+"(i0)")):
                 raise ValueError(f"Bad native control entry {child}")
             raw[key] = child, parent, native
+    guarded={}
+    partial={row.split("\t")[2] for row in rows if row.startswith("Partial\tControl\t")}
+    for row in rows:
+        if row.startswith("CursorGuard49\t"):
+            _,kind,child,parent=row.split("\t")
+            if kind!="Control" or child in guarded or child not in partial or split.get(child)!=parent:
+                raise ValueError(f"Unverified dialog cursor for {child}")
+            guarded[child]=parent
     for key, (child, parent, _) in raw.items():
         if claims.get(key) != (child, parent):
             raise ValueError(f"Unmatched native control {child}")

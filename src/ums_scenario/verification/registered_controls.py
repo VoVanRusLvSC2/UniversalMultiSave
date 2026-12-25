@@ -79,6 +79,9 @@ def verify(stream, ends, rows):
     built = [r.split("\t") for r in rows if r.startswith("BuilderControl49\t")]
     built_supported = {line.split("\t")[2] for line in rows if line.startswith("Supported\tControl\t")
                        and "\tBuilder stock control." in line}
+    cursor={r.split("\t")[2] for r in rows if r.startswith("CursorGuard49\t")}
+    built_supported.update(r.split("\t")[2] for r in rows if r.startswith("Partial\tControl\t")
+                           and "\tBuilder stock control." in r and r.split("\t")[2] in cursor)
     if not windows and not entries and not supported and not built and not built_supported:
         return
     positions = {line.split("\t")[2] for line in rows if line.startswith("OwnedPosition\tControl\t")}

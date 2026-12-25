@@ -23,6 +23,16 @@ code,report=generate(source,[],[],expanded=True)
 
 assert not index(code)["errors"]
 assert report.count("Supported\tControl\t")==3, report
+
+# The external call invalidates the static cursor for both the decoration
+# codec and the builder codec. Neither report may overwrite the other.
+guard_script,guard_rows=generate(source.replace("if (size>0)", "Foreign(); if (size>0)"),[],[],expanded=True)
+assert guard_rows.count("CursorGuard49\t")==3
+assert guard_rows.count("Partial\tControl\t")==3
+assert guard_rows.count("Decoration49\t")==2
+assert guard_rows.count("BuilderControl49\t")==1
+guard_tokens=list(tokens(guard_script))
+assert verify_live_owners(guard_tokens,pairs(guard_tokens),guard_rows.splitlines())==3
 assert "BuilderControl49\tControl\tgv_end\tgv_win\tc_triggerControlTypeLabel\tRaw48" in report
 assert "UMSF49_Built(k,gv_end,gv_win,c_triggerControlTypeLabel,false,true)" in code
 escaped = source.replace("gv_end=DialogControlLastCreated();", "gv_end=DialogControlLastCreated(); External(gv_end);")

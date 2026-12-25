@@ -306,6 +306,52 @@ def split_indexed_children(tree, owners, kinds, builders, alternatives, report):
     builders.update(trimmed)
 
 
+def guarded_children(tree, fields, dimensions, builders, alternatives, owners, raw, report, source=""):
+    """Test a cursor hypothesis without affecting the static owner graph.
+
+    A foreign call may change LastCreated. Only a separate, typed allocation
+    outside a known replay body is eligible. LiveOwner must verify its actual
+    parent at capture, preflight and restore. Keep the opaque origin visible.
+    """
+    facts=tree.get("widgets") or {}
+    guesses=dict(facts.get("cursorCandidates", ()))
+    if not guesses or not builders:
+        return
+    candidates=set()
+    sites=[]
+    for i,(name,kind,parent) in enumerate(facts["widgetOwners"]):
+        if kind=="Control" and parent=="?" and i in guesses:
+            candidates.add(name)
+            parent=guesses[i]
+        sites.append((name,kind,parent))
+    shadow=dict(tree,widgets=dict(facts,widgetOwners=sites))
+    possible=resolve(shadow,fields,dimensions)
+    # Only the injected hide wrapper leaves the handle alive. An author
+    # function with the same spelling does not establish that fact.
+    retained=galaxy("RetainDialog") in source and sum(
+        name=="UMSL47_HideDialog" for _,_,name in tree["functions"])==1
+    stable={name for name,count,_,_,escapes in facts.get("windowEffects", ())
+            if count==1 and (not escapes or (retained and escapes==["UMSL47_HideDialog"]))}
+    proposed={child:parent for child,parent in possible.items()
+              if child not in owners and shape(child) in candidates and parent in builders
+              and parent in stable}
+    kinds=dict(raw_kinds(tree,proposed,dimensions,builders=builders))
+    starts=defaultdict(list)
+    for site,_,_,offset in facts.get("rawControls", ()):
+        starts[sites[site][0]].append(offset)
+    for child,parent in proposed.items():
+        spec=alternatives.get(parent)
+        if child not in kinds or not spec or builders[parent]!=spec[0] or "[" in parent:
+            continue
+        # Never trim the replay body based on a dynamic cursor.
+        positions=starts[shape(child)]
+        if positions and all(pos>=spec[2] for pos in positions):
+            report.append(f"SplitChild48\tControl\t{child}\t{parent}")
+            owners[child]=parent
+            raw[child]=kinds[child]
+            report.append(f"CursorGuard49\tControl\t{child}\t{parent}")
+
+
 def emit(source, fields, exclude, report, lines, rows, raw, builders, alternatives,
          handoffs=None, aliases=None, wait_sites=None, stock_anchors=()):
     """Never claim a field already handled by a specialized restore route."""
@@ -319,6 +365,8 @@ def emit(source, fields, exclude, report, lines, rows, raw, builders, alternativ
     mixed = dict(cell_candidates(tree, owners, dimensions, raw))
     raw.update({path: selector(path)+"(i0)" for path in mixed})
     split_indexed_children(tree, owners, raw, builders, alternatives, report)
+    guarded_children(tree, {p:t for p,t in fields.items() if p not in exclude}, dimensions,
+                     builders, alternatives, owners, raw, report, source)
     if owners:
         bind_ranges(mixed, raw, lines, report)
         from .selections import linked_constructors

@@ -19,6 +19,7 @@ def bind(source, report, raw, links, displaced, includes):
 
 
 def describe(report, profiles):
+    guarded={r.split("\t")[2] for r in report if r.startswith("CursorGuard49\t")}
     for i, line in enumerate(report):
         parts = line.split("\t", 3)
         if len(parts) != 4 or parts[:2] != ["Partial", "Control"]:
@@ -28,9 +29,11 @@ def describe(report, profiles):
             report[i] = (f"Supported\tControl\t{path}\tStock checkbox with ordered form factory. "
                          "Mapped checked flag, layout and wildcard callback checked. External bank excluded.")
         elif path in profiles:
+            status="Partial" if path in guarded else "Supported"
+            caveat=" External call may change dialog cursor." if path in guarded else ""
             detail = "Image, tint, tiling and blend journal" if profiles[path] == "Image" else "Localized caption journal presence"
-            report[i] = (f"Supported\tControl\t{path}\tStock decoration with separate window and child factories. "
-                         f"{detail}, per-seat flags, geometry and owner checked. No direct event bindings.")
+            report[i] = (f"{status}\tControl\t{path}\tStock decoration with separate window and child factories. "
+                         f"{detail}, per-seat flags, geometry and owner checked. No direct event bindings."+caveat)
 
 
 def verify(words, ends, rows, raw, split):
@@ -50,6 +53,9 @@ def verify(words, ends, rows, raw, split):
     routes = {(r.split("\t")[2], r.split("\t")[4]) for r in rows if r.startswith(("ClickRoute48\t", "LocalClick49\t", "IndexedClick49\t", "ReverseClick49\t","ExcludedClick49\t", "PredicateClick49\t"))}
     supported = {r.split("\t")[2] for r in rows if r.startswith("Supported\tControl\t")
                  and ("\tProjected stock control" in r or "\tStock decoration with separate window" in r or "\tStock checkbox with ordered" in r)}
+    cursor={r.split("\t")[2] for r in rows if r.startswith("CursorGuard49\t")}
+    supported.update(r.split("\t")[2] for r in rows if r.startswith("Partial\tControl\t")
+                     and "\tStock decoration with separate window" in r and r.split("\t")[2] in cursor)
     for row in rows:
         if row.startswith("PanelAnchor49\t"):
             _, role, child, panel, layout = row.split("\t")
