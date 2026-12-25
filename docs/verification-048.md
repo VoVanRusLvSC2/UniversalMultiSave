@@ -1374,3 +1374,11 @@ renumbers later call nodes when inserting a statement. One blank line
 was normalized back to its original indentation after compilation.
 The three focused runtime suites printed 80 PASS lines. No in-game
 purchase or human click is represented by those assertions.
+
+## R656 — destination read counts
+
+The combined run found that the original checkbox VM only loaded the
+writer and allowed reads from the source handle. It now executes the
+comparison helper and asserts 100 reads on each of two original and two
+remapped seats with no additional template or unset-property reads.
+The complete offline run exited successfully with 869 PASS lines.

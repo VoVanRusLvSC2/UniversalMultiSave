@@ -89,9 +89,10 @@ print("PASS NativeLib geometry x100, remap, image properties, transparent label 
 
 vm=quickjs.Context()
 names=["ums_resetControl","UMSX_LayoutKey","UMSX_InitialLayout","UMSX_ObserveBool",
-       "UMSX_libNtve_gf_CreateDialogItemCheckBox","UMSX_Properties"]
+       "UMSX_libNtve_gf_CreateDialogItemCheckBox","UMSX_Mismatch","UMSX_Properties"]
 vm.eval("""
-let table=new Map(),bank=new Map(),live=new Map(),readCount=0,standard=true;
+let table=new Map(),bank=new Map(),live=new Map(),reads=new Map(),standard=true;
+const BoolToInt=Number,DataTableGetString=(_,k)=>table.get(k)??"";
 const c_maxPlayers=4,c_playerTypeUser=1,c_playerStatusActive=1;
 const c_triggerControlPropertyChecked=1,c_triggerControlPropertyTooltip=2,
       c_triggerControlPropertyTiled=3,c_triggerControlPropertyClickOnDown=4,
@@ -114,8 +115,9 @@ function libNtve_gf_CreateDialogItemCheckBox(panel,w,h,a,x,y,tip,value){
     return 17;
 }
 function DialogControlGetPropertyAsBool(id,prop,p){
-    if(!standard || id!==17 || prop!==1)throw Error("unavailable getter");
-    readCount++;
+    if(!standard || ![17,18].includes(id) || prop!==1)throw Error("unavailable getter");
+    const key=id+":"+p;
+    reads.set(key,(reads.get(key)??0)+1);
     return live.get(p);
 }
 function UMSX_DialogControlSetPropertyAsBool(id,prop,g,value){
@@ -136,6 +138,7 @@ for(let i=0;i<100;i++){
     live.set(1,!initial);live.set(3,initial);
     UMSX_Properties("a","UMS.ui.18.3",18,3,[3],false);
     UMSX_Properties("b","UMS.ui.18.1",18,1,[1],false);
+    if(table.has("UMS.VerifyError"))throw Error(table.get("UMS.VerifyError"));
     if(live.get(3)!==!initial || live.get(1)!==initial)throw Error("stale checkbox value");
     standard=false;
     UMSX_Properties("xml","UMS.ui.17.1",17,1,[1],true);
@@ -143,7 +146,10 @@ for(let i=0;i<100;i++){
     standard=true;
     UMSX_Properties("missing","UMS.ui.19.1",19,1,[1],true);
 }
-if(readCount!==200)throw Error("wrong native read count");
+if(reads.size!==4)throw Error("wrong seat count");
+for(const key of ["17:1","17:2","18:3","18:1"]){
+    if(reads.get(key)!==100)throw Error("missing capture or readback "+key);
+}
 """)
 print("PASS live checkbox overrides initial state x100, player remap, no speculative XML or unset reads")
 
