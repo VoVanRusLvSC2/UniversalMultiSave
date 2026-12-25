@@ -78,7 +78,7 @@ def read_evidence(path):
                     if state in ("BuilderControl49", "RegisteredWindow49", "RegisteredControl49", "DelayedClick49", "PanelAnchor49", "GraphAnchor49", "GraphControl49", "WindowRoot49", "WindowEdge49", "IndexedClick49", "ReverseClick49", "ExcludedClick49", "BuilderEvent49", "ChildClick49", "ChildChecked49", "ProjectedChecked49", "SharedCheck49", "SharedLabel49", "BuilderCheckbox49", "StockSample49", "PredicateClick49"):
                         width = {"BuilderControl49":4, "RegisteredWindow49":1, "RegisteredControl49":3, "DelayedClick49":5, "PanelAnchor49":2, "GraphAnchor49":1, "GraphControl49":5, "WindowRoot49":1, "WindowEdge49":2, "IndexedClick49":4, "ReverseClick49":4, "ExcludedClick49":4, "BuilderEvent49":1, "ChildClick49":4, "ChildChecked49":4, "ProjectedChecked49":4, "SharedCheck49":3, "SharedLabel49":1, "BuilderCheckbox49":1, "StockSample49":2, "PredicateClick49":6}[state]
                         details = values[2].split("\t") if len(values)==3 else []
-                        if len(details)!=width or not all(details) or (values[0]=="Dialog")!=(state=="WindowRoot49"):
+                        if len(details)!=width or not all(details) or values[0] != ("Dialog" if state in {"WindowRoot49","RegisteredWindow49"} else "Control"):
                             raise ValueError(f"{name}:{line}: incomplete {state} evidence")
                         owner = values[2]
                     if state in ("Decoration49", "StockForm49","CheckedRoute49"):

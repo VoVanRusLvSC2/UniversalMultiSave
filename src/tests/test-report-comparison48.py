@@ -116,6 +116,11 @@ with tempfile.TemporaryDirectory() as tmp:
     for invalid in ("", "0", "unknown", "1\n" + cell + "1"):
         reject(lambda: snapshot(unchanged + cell + invalid))
     print("PASS a lost writer on a live-only window requires review")
+    window = "Supported\tDialog\tw\tverified\nRegisteredWindow49\tDialog\tw\tDialogSetVisible"
+    snapshot(window)
+    reject(lambda: snapshot(window.replace("RegisteredWindow49\tDialog", "RegisteredWindow49\tControl")))
+    reject(lambda: snapshot(window.replace("DialogSetVisible", "")))
+    print("PASS registered window evidence requires a dialog and its effect set")
     report.write_bytes(b"changed")
     reject(lambda: read_manifest(manifest))
     reject(lambda: snapshot("Partial\tDialog\tx\nSupported\tDialog\tx"))
