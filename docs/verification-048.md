@@ -2035,3 +2035,9 @@ Native raw image construction captures the initial per-seat integer blend proper
 Roleplay rebuilt with R734 blend readback and the new roster preflight. All 1644 fields retained, 132 Partial, 0 Blocked, 0 Unsupported. Packed replay with the updated tools completed 390 checkpoints and 1560 resumes over 21 families. Each run compares continuing play with restoration into a later or fresh world, with unchanged or remapped seats. Preflight rejects inconsistent creation stages, a missing image roster, incorrect seat types, out-of-range groups and duplicate startup frames.
 
 The probe now executes UMS_AutoRefresh loops for both IDs, ums_panelIO and the overlay mask logic instead of copying window objects. Negative tests deliberately removed background restoration and lost deferred visibility. Both failed as intended. The control-property codec and native engine boundaries are simulated in this probe. It does not certify the SC2 renderer or whole-map behavior. No coverage promotion.
+
+### R736 · Validate the registered window independently of its image
+
+The frame stage and image journal could survive a missing dialog record. Player-panel preflight now requires a complete dialog row including modality and seat mask, absolute layout, texture and localized title. A blank image is valid. The apply pass compares the live window geometry, background and logical visibility for mapped players with the bank.
+
+Roleplay R736 packed inspection passed after recognizing the table observer's uniform wrapper on the error key. The probe completed 390 checkpoints and 1560 resumes in 21 isolated families. Missing panel/layout/texture/title mutations fail preflight for constructed windows. Altered key routing and missing readback fail packed verification. Control property storage is simulated in this probe. No SC2 game or full-map execution claim.

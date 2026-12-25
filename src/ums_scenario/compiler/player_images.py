@@ -51,10 +51,11 @@ def certify(plans, scripts, rows, persistent, callbacks, blocked, checks, report
                      .replace("@cursor",cursor).replace("@group",audience).replace("@panelKey",window_key))
         result[panel]=(image,tuple(args))
         checks.append(galaxy("PlayerImageCheck").replace("@width",size).replace("@window",window_key)
-                      .replace("@image",binding_key(image,"Control")))
+                      .replace("@modal",args[-1]).replace("@image",binding_key(image,"Control")))
         report.append(f"PlayerImage\t{panel}\t{image}\tUMSW_Run{workers[0][0]}\t{seat}\t{size}")
     if cases:
         from .frames import CAPACITY
+        lines.append(galaxy("PlayerPanel"))
         lines.append(galaxy("PlayerImageRoster"))
         lines.append(galaxy("PlayerFrameCheck").replace("@capacity",str(CAPACITY)).replace("@seen","\n".join(seen))
                      .replace("@cases","\n".join(cases)))

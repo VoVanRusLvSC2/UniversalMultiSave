@@ -2,6 +2,11 @@
 // windows have fixed geometry, absolute anchors and no mounting or XML.
 const ums_report=0,ums_prompt=0,ums_dialog=0,ums_progress=0,ums_shade=0;
 const ums_src=1,ums_sec="probe",ums_num=String,ums_fix=String;
+const libA55E0401_gf_GuiGet=ums_get,libA55E0401_gv_ums_src=ums_src,libA55E0401_gv_ums_sec=ums_sec;
+function UMSX_TableKey(key){requireOK(key.startsWith("UMS."),"unexpected probe key");return key;}
+const StringToInt=Number,c_playerTypeUser=1,c_playerStatusActive=1;
+function PlayerType(p){return players.includes(p)?1:0;}
+function PlayerStatus(p){return players.includes(p)?1:0;}
 let ums_dest=[],ums_unverified=0,ums_panelsApplied=0;
 function ums_bit(v){return v?"1":"0";}
 function ums_put(k,v){bank[k]=v;}
@@ -67,9 +72,26 @@ function transferPanels(write){
         requireOK((registeredImages[imageKey+"_"+i]||0)===Math.max(0,images[i]),"stale image registration "+key);
         if(id>0)ums_panelIO(id,"dialog_"+key,write);
     }
+    if(!write)readback();
     if(masked){
         requireOK(ums_overlays.every(id=>views[id].seats.length===0),"window escaped curtain");
         curtain(false);
     }
     requireOK(ums_unverified===0,"unverified player window");
+}
+
+// Corrupt one component at a time while the other bank sections remain intact.
+function checkPanelDamage(){
+    const i=windows.findIndex(id=>id>0);
+    if(i<0)return;
+    const key="dialog_"+windowKey+"_"+i;
+    for(const field of [key,"layout"+key,"img"+key,"NameUI"+key]){
+        const original=bank[field];
+        delete bank[field];
+        let caught=false;
+        try{preflight();}
+        catch(e){if(!String(e).includes("UMS.Block Missing or inconsistent player window"))throw e;caught=true;}
+        finally{bank[field]=original;}
+        requireOK(caught,"accepted missing "+field);
+    }
 }

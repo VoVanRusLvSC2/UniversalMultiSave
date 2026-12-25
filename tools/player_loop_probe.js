@@ -26,6 +26,7 @@ function UMSW_Sleep(){
         UMS_SaveInt("UW18_1_owner",uwOwner[1]);
         UMS_SaveInt("UW18_1_step",uwStep[1]);
         requireOK(preflight(),"preflight");
+        checkPanelDamage();
         checkpoint={seat:uwDataint1[1],group:uwDataplayergroup1[1].slice(),pc:uwStep[1],
                     delay:uwDeadline[1]};
     }

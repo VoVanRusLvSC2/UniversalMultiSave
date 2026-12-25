@@ -6,6 +6,7 @@
             DataTableSetString(true,"UMS.Block","Invalid player image stage "+k);
             return false;
         }
+        if (!UMSF48_PlayerPanel(k,@modal,0,false)) { return false; }
         if (!UMSF48_PlayerImageRoster("@image_"+IntToString(i0),UMS_LoadInt(k+"Stage48")==3)) { return false; }
         i0+=1;
     }

@@ -116,7 +116,9 @@ def exercise(source, rows):
         ctx.set_memory_limit(32*1024*1024)
         script="\n".join([harness,f"const {p}=windows, {q}=images, {trigger}=1;",
             *(f"const {g}=audience;" for g in sorted(groups)),
-            *group_io,"function UMSF48_PlayerImageRoster(key,present)"+roster,
+            *group_io,"function UMSF48_PlayerPanel(slot,modal,id,verify)"+worker("UMSF48_PlayerPanel"),
+            "function readback(){let i0,k;"+loop("UMS_AutoRestore",key)+"}",
+            "function UMSF48_PlayerImageRoster(key,present)"+roster,
             "function preflight(){let i0,k;"+loop("UMS_AutoCheckFields",key+"_")+"return frames();}",
             "function frames()"+validator,"function fields(i,key,save)"+fields,
             "function run()"+code, "function rebind(i,step)"+stage,

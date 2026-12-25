@@ -13,7 +13,7 @@ def verify_player_images(stream, ends, rows):
     entries=[row.split("\t")[1:] for row in rows if row.startswith("PlayerImage\t")]
     if not entries:
         return 0
-    wanted={"UMS_AutoRefresh","UMSF48_PlayerImageRoster","UMSF48_PlayerFrames","UMS_AutoSave","UMS_AutoPrepareFields","UMS_AutoCheckFields"}
+    wanted={"UMSF48_PlayerPanel","UMS_AutoRestore","UMS_AutoRefresh","UMSF48_PlayerImageRoster","UMSF48_PlayerFrames","UMS_AutoSave","UMS_AutoPrepareFields","UMS_AutoCheckFields"}
     wanted.update(entry[2] for entry in entries)
     definitions={}
     for i,word in enumerate(stream[:-2]):
@@ -35,6 +35,13 @@ def verify_player_images(stream, ends, rows):
     roster=compact(galaxy("PlayerImageRoster")).split("{",1)[1][:-1]
     if routine("UMSF48_PlayerImageRoster")!=roster:
         raise ValueError("Changed player image roster validation")
+    # The table observer wraps dynamic keys uniformly in a packed map.
+    # Accept only the two complete bodies, including all error writes.
+    panel_body=compact(galaxy("PlayerPanel")).split("{",1)[1][:-1]
+    indexed=panel_body.replace("DataTableSetString(true,error,", "DataTableSetString(true,UMSX_TableKey(error),")
+    if routine("UMSF48_PlayerPanel") not in (panel_body,indexed):
+        raise ValueError("Changed player image panel validation")
+    restore=routine("UMS_AutoRestore")
     refresh=routine("UMS_AutoRefresh")
     save=routine("UMS_AutoSave")
     prepare=routine("UMS_AutoPrepareFields")
@@ -80,9 +87,13 @@ def verify_player_images(stream, ends, rows):
         flag="boolseen"+worker.removeprefix("UMSW_Run")+"=false;"
         if frames.count(compact(case))!=1 or frames.count(flag)!=1:
             raise ValueError("Wrong player image cursor validation "+worker)
-        verify=galaxy("PlayerImageCheck").replace("@width",width).replace("@window",key).replace("@image",binding_key(image,"Control"))
+        verify=galaxy("PlayerImageCheck").replace("@modal",args[-1]).replace("@width",width).replace("@window",key).replace("@image",binding_key(image,"Control"))
         if check.count(compact(verify))!=1:
             raise ValueError("Missing player image preflight "+panel)
+        readback=(f'i0=0;while(i0<{width}){{k="{key}"+"_"+IntToString(i0);'
+                  f'if(!UMSF48_PlayerPanel(k,{args[-1]},{panel},true)){{return;}}')
+        if restore.count(readback)!=1:
+            raise ValueError("Missing player image panel readback "+panel)
         for script,write in [(save,True),(prepare,False)]:
             prefix=f'i0=0;while(i0<{width}){{k="{key}"+"_"+IntToString(i0);'
             if write:

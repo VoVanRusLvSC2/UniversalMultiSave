@@ -148,7 +148,18 @@ def audit(script):
     return verify_player_images(stream,token_pairs(stream),report.splitlines())
 
 assert audit(packed)==1
-for before,after in [("UMS_RegisterDialog(k,gv_windows[i0]);","UMS_RegisterDialog(k,gv_windows[0]);"),
+indexed=packed.replace("DataTableSetString(true,error,", "DataTableSetString(true,UMSX_TableKey(error),")
+assert indexed!=packed and audit(indexed)==1
+for bad in (indexed.replace("UMSX_TableKey(error)", "UMSX_TableKey(other)", 1),
+            indexed.replace("UMSX_TableKey(error)", "error", 1)):
+    try:
+        audit(bad)
+    except ValueError as exc:
+        assert "panel validation" in str(exc)
+    else:
+        raise AssertionError("altered error routing accepted")
+for before,after in [("UMSF48_PlayerPanel(k,true,gv_windows[i0],true)","UMSF48_PlayerPanel(k,true,gv_windows[0],true)"),
+                     ("UMS_RegisterDialog(k,gv_windows[i0]);","UMS_RegisterDialog(k,gv_windows[0]);"),
                      ('actual!=expected','false'),
                      ('cursor=UMS_LoadInt(key+"int1")','cursor=UMS_LoadInt(key+"int2")'),
                      ('if (step<=2)', 'if (step<=1)'),
@@ -220,7 +231,7 @@ with patch.object(Path, "read_text", damaged_curtain):
     try:
         exercise(script, report.splitlines())
     except ValueError as exc:
-        assert "unverified player window" in str(exc), exc
+        assert "Player window visibility mismatch" in str(exc), exc
     else:
         raise AssertionError("Wrong deferred visibility mask was not detected")
 print("PASS player visibility remains hidden under the curtain and rejects lost deferred seats")

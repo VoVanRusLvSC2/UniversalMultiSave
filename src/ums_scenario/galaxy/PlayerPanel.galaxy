@@ -1,0 +1,58 @@
+// The registered window lives in the mod's dialog section, independently
+// of the child journal and the scenario's construction stage.
+bool UMSF48_PlayerPanel(string slot,bool modal,int id,bool verify) {
+    string key="dialog_"+slot;
+    string error="UMS.Block";
+    string row;
+    int mask;
+    int overlay;
+    int p=1;
+    int q;
+    bool visible;
+    if (verify) { error="UMS.VerifyError"; }
+    if (UMS_LoadInt(slot+"Stage48")==1) {
+        if (verify && id>0) {
+            DataTableSetString(true,error,"Unexpected player window "+slot);
+            return false;
+        }
+        return true;
+    }
+    row=libA55E0401_gf_GuiGet(key);
+    if (StringWord(row,14)=="" || StringWord(row,15)!="" ||
+        (modal && StringWord(row,14)!="1") || (!modal && StringWord(row,14)!="0") ||
+        (StringWord(row,9)!="0" && StringWord(row,9)!="1") ||
+        (StringWord(row,2)!="0" && StringWord(row,2)!="1") ||
+        libA55E0401_gf_GuiGet("layout"+key)!="0 absolute" ||
+        !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"img"+key) ||
+        !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"NameUI"+key)) {
+        DataTableSetString(true,error,"Missing or inconsistent player window "+slot);
+        return false;
+    }
+    mask=StringToInt(StringWord(row,1));
+    if (mask<0 || (mask>>c_maxPlayers)!=0 || IntToString(mask)!=StringWord(row,1)) {
+        DataTableSetString(true,error,"Invalid player window visibility "+slot);
+        return false;
+    }
+    if (!verify) { return true; }
+    if (id<=0 || DialogIsModal(id)!=modal || DialogIsFullscreen(id) || DialogGetRelativeDialog(id)>0 ||
+        DialogIsEnabled(id)!=(StringWord(row,2)=="1") || DialogIsImageVisible(id)!=(StringWord(row,9)=="1") ||
+        DialogGetWidth(id)!=StringToInt(StringWord(row,3)) || DialogGetHeight(id)!=StringToInt(StringWord(row,4)) ||
+        DialogGetAnchor(id)!=StringToInt(StringWord(row,5)) || DialogGetOffsetX(id)!=StringToInt(StringWord(row,6)) ||
+        DialogGetOffsetY(id)!=StringToInt(StringWord(row,7))) {
+        DataTableSetString(true,error,"Player window state mismatch "+slot);
+        return false;
+    }
+    overlay=UMSX_OverlayIndex(id);
+    while (p<c_maxPlayers) {
+        q=UMS_GetMappedPlayer(p);
+        if (q>0 && q<c_maxPlayers && PlayerType(q)==c_playerTypeUser && PlayerStatus(q)==c_playerStatusActive) {
+            visible=(mask&(1<<p))!=0;
+            if (UMSX_WindowVisibility(id,overlay,q,true,false)!=visible) {
+                DataTableSetString(true,error,"Player window visibility mismatch "+slot+" P"+IntToString(q));
+                return false;
+            }
+        }
+        p+=1;
+    }
+    return true;
+}

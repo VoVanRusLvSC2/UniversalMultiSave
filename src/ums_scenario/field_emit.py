@@ -250,7 +250,7 @@ def transfer(lines: list[str], plan: FieldLayout,
                     continue
             elif plan.expanded and (
                 t == "Dialog"
-                and action in ("Save", "Prepare")
+                and (action in ("Save", "Prepare") or path in ui.seat_pairs)
                 or t == "Control"
                 and action in ("Save", "Prepare")
             ):
@@ -548,6 +548,9 @@ def transfer(lines: list[str], plan: FieldLayout,
                 if save and path in ui.image_recipes:
                     from .analysis.ui_factory import worker_transfer
                     stmt = worker_transfer(v, ui.image_recipes[path], stmt)
+            elif action == "Restore" and t == "Dialog" and path in ui.seat_pairs:
+                modal = ui.seat_pairs[path][1][-1]
+                stmt = f'if (!UMSF48_PlayerPanel(k,{modal},{v},true)) {{ return; }}'
             elif plan.expanded and save and t == "Dialog":
                 stmt = f'UMS_SaveBool(k+"Live",{v}>0);'
                 if path in ui.seat_pairs:
