@@ -775,6 +775,9 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
     if inventory is not None and adopted:
         inventory["libraryDispatches"] = adopted
     verify_startup_bindings(stream,ends,startup)
+    if inventory is not None and any(r.startswith("WindowVacancy49\t") for r in startup):
+        from ums_scenario.verification.window_records import verify_runtime
+        verify_runtime(stream, ends, any(r.startswith("WindowClock49\t") for r in startup))
     verify_range_bindings(stream,ends,startup)
     wrappers = _verified_shape_wrappers(stream,ends) if any(s.startswith("CircleEvents\t") for s in startup) else ()
     replayed=verify_circles(stream,ends,startup,wrappers)

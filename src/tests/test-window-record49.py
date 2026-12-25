@@ -202,3 +202,23 @@ except ValueError as exc:
     assert "startup owner" in str(exc)
 else:
     raise AssertionError("Missing startup timer accepted")
+
+from ums_scenario.verification.window_records import verify_runtime
+runtime = (Path(__file__).resolve().parents[1]/"mod/tracked/Banks.galaxy").read_text("utf-8-sig")
+runtime = window + runtime[runtime.index("int UMSX_TimerWindowCreate("):runtime.index("void UMSX_TimerWindowSetTitle")]
+stream=list(tokens(runtime))
+verify_runtime(stream,pairs(stream),True)
+for missing in ("DataTableSetTimer", "TimerWindowVisible(window,q)", "UMS47.Border.", "UMS47.Window."):
+    stream=list(tokens(runtime.replace(missing,"obsolete")))
+    try:
+        verify_runtime(stream,pairs(stream),True)
+    except ValueError as exc:
+        assert "Stale embedded library" in str(exc)
+    else:
+        raise AssertionError(missing)
+print("PASS stale embedded timer writer and reader rejected")
+
+embedded = Path(__file__).resolve().parents[1]/"UniversalMultiSave.SC2Mod/Base.SC2Data/LibA55E0401.galaxy"
+stream=list(tokens(embedded.read_text("utf-8-sig")))
+verify_runtime(stream,pairs(stream),True)
+print("PASS editor-generated GUI bridge and embedded clock journal")

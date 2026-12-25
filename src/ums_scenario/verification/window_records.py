@@ -64,3 +64,32 @@ def verify_windows(stream, ends, rows):
                     raise ValueError(f"Invalid timer window binding {t.text} {by_key[key]} {check}")
     if pending:
         raise ValueError(f"Missing timer window phase {next(iter(pending))}")
+
+
+def verify_runtime(stream, ends, require_clock):
+    """The shipped library may lag behind the source templates. Check producers too."""
+    obligations = {"UMS_WindowState": ['"Window visibility mismatch "', 'TimerWindowVisible(window,q)']}
+    gui = "libA55E0401_gf_GuiWindowState"
+    if any(t.text==gui for t in stream):
+        obligations["UMS_WindowState"] = [gui+"(key,window,save);"]
+        obligations[gui] = ['"Window visibility mismatch "', 'TimerWindowVisible(lp_window,lv_q)']
+    if require_clock:
+        obligations["UMSX_TimerWindowCreate"] = [
+            'DataTableSetTimer(true,"UMS49.Clock."+IntToString(window),clock);',
+            'DataTableSetInt(true,"UMS47.Border."+IntToString(window),0);',
+            'DataTableSetText(true,"UMS47.Window."+IntToString(window),title);',
+        ]
+    for i, t in enumerate(stream[:-3]):
+        if t.text not in obligations or stream[i+1].text!="(":
+            continue
+        start = ends[i+1]+1
+        if start>=len(stream) or stream[start].text!="{":
+            continue
+        body = tuple(token.text for token in stream[start:ends[start]])
+        for expr in obligations.pop(t.text):
+            expected = tuple(token.text for token in tokens(expr))
+            if not any(body[k:k+len(expected)]==expected for k in range(len(body))):
+                raise ValueError(f"Stale embedded library in {t.text}: missing {expr}")
+        if not obligations:
+            return
+    raise ValueError(f"Missing embedded window runtime {sorted(obligations)}")

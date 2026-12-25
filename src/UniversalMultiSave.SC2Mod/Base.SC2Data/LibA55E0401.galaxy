@@ -2270,6 +2270,12 @@ void UMSX_RawGeometry(int id) {
     while (p<c_maxPlayers) {
         if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive) {
             m="UMS.ui."+IntToString(id)+"."+IntToString(p);
+            // Mark only materialized stock checkboxes. A numeric type alone
+            // does not prove that the getter is available on an unbound ID.
+            if (DialogControlGetType(id)==c_triggerControlTypeCheckBox) {
+                DataTableSetInt(true,m+"Prop",64);
+                DataTableSetBool(true,m+"Prop64",DialogControlGetPropertyAsBool(id,c_triggerControlPropertyChecked,p));
+            }
             // Only raw image constructors have a known empty texture.
             // XML controls inherit art and never enter this path.
             if (blank) {
@@ -3501,6 +3507,13 @@ void UMSX_Appearance(string k,int id,int p,playergroup pg,bool save) {
                 UMSX_DialogControlSetPropertyAsString(id,c_triggerControlPropertyImage,pg,texture);
             }
         }
+        else if (DataTableValueExists(true,m+"Image") && UMSX_StandardControl(id)
+            && (DialogControlGetType(id)==c_triggerControlTypeImage || DialogControlGetType(id)==c_triggerControlTypeButton)) {
+            // Discard artwork first applied after the checkpoint, retaining
+            // the distinction between an absent override and a saved "".
+            UMSX_DialogControlSetPropertyAsString(id,c_triggerControlPropertyImage,pg,"");
+            DataTableValueRemove(true,m+"Image");
+        }
         UMSX_Properties(k,m,id,p,pg,false);
         if (UMS_LoadInt(k+"Gray")>0) {
             UMSX_libNtve_gf_SetDialogItemDesaturated(id,UMS_LoadInt(k+"Gray")==2,pg);
@@ -4712,6 +4725,8 @@ void UMSX_OrderApply(order o,int flags,int player) {
 // localized text and subsequent empty overrides, to the current window.
 int UMSX_TimerWindowCreate(timer clock,text title,bool a,bool b) {
     int window=TimerWindowCreate(clock,title,a,b);
+    // Runtime-only handle. Never serialize an engine timer ID across sessions.
+    if (window>0) { DataTableSetTimer(true,"UMS49.Clock."+IntToString(window),clock); }
     if (window>0) { DataTableSetText(true,"UMS47.Window."+IntToString(window),title); }
     if (window>0) { DataTableSetInt(true,"UMS47.Border."+IntToString(window),0); }
     return window;
@@ -8264,6 +8279,7 @@ void libA55E0401_gf_GuiWindowState (string lp_key, int lp_window, bool lp_save) 
     string lv_binding;
     int lv_p;
     int lv_mask;
+    int lv_q;
 
     // Automatic Variable Declarations
     // Variable Initialization
@@ -8277,6 +8293,7 @@ void libA55E0401_gf_GuiWindowState (string lp_key, int lp_window, bool lp_save) 
     }
 
     if ((((lp_save == false) && (UMSX_BankKeyExists(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec, ("I" + lp_key)) == false)) == true)) {
+        DataTableSetString(true, "UMS.VerifyError", ("Missing window visibility " + lp_key));
         return ;
     }
 
@@ -8309,14 +8326,32 @@ void libA55E0401_gf_GuiWindowState (string lp_key, int lp_window, bool lp_save) 
 
         }
         else {
-            TimerWindowShow(lp_window, PlayerGroupSingle(libA55E0401_gv_ums_dest[lv_p]), (UMSOpBitAnd(lv_mask, UMSOpShiftLeft(1, lv_p)) != 0));
+            lv_q = libA55E0401_gv_ums_dest[lv_p];
+            if ((((lv_q > 0) && (lv_q < c_maxPlayers)) == true)) {
+                TimerWindowShow(lp_window, PlayerGroupSingle(lv_q), (UMSOpBitAnd(lv_mask, UMSOpShiftLeft(1, lv_p)) != 0));
+            }
+
         }
         lv_p = (lv_p + 1);
     }
     if ((lp_save == true)) {
         libA55E0401_gf_GuiSaveInt(lp_key, lv_mask);
+        return ;
     }
 
+    lv_p = 1;
+    while ((lv_p < c_maxPlayers)) {
+        lv_q = libA55E0401_gv_ums_dest[lv_p];
+        if ((((((lv_q > 0) && (lv_q < c_maxPlayers)) && (PlayerType(lv_q) == c_playerTypeUser)) && (PlayerStatus(lv_q) == c_playerStatusActive)) == true)) {
+            if ((TimerWindowVisible(lp_window, lv_q) != (UMSOpBitAnd(lv_mask, UMSOpShiftLeft(1, lv_p)) != 0))) {
+                DataTableSetString(true, "UMS.VerifyError", ((("Window visibility mismatch " + lp_key) + " player ") + IntToString(lv_q)));
+                return ;
+            }
+
+        }
+
+        lv_p = (lv_p + 1);
+    }
 }
 
 void libA55E0401_gf_GuiPingState (string lp_key, int lp_ping, bool lp_save) {
