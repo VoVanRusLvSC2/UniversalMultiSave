@@ -975,7 +975,10 @@ function umsWidgets(file,text,lazy=[]) {
     const decorations=genericEvents ? umsDecorations(file,widgetOwners.map(row=>row[0]),{tag,spell,call,sdkUI,localNames}) : [];
     const stockForms=genericEvents && independent.some(row=>row[1]==="c_triggerControlTypeCheckBox") ?
         umsStockForms(file,{tag,spell,call,argument,sdkUI,defs,hiddenCalls,localNames,containingFunction,shadowedConstants}) : [];
-    const controlEffects=effects49.collect(independent,widgetOwners);
+    // Anchors are borrows only when there are no selected-ID copies.
+    // Python still proves every consumer has a live reconstruction route.
+    const anchored=linkedControls.filter(([, , , [children,copies]])=>children.length && !copies.length);
+    const controlEffects=effects49.collect([...independent,...anchored],widgetOwners);
     return {indexedClicks:clicks.indexed,controlEffects,stockForms,decorations,startupPositions,linkedOrigins,startupWindows,startupCaptions,startupAnchors,overwrittenClaims:overwrittenClaims(),clicks:[clicks.listeners,clicks.comparisons],clickSelections:clicks.selections,cellRanges,rawControls:independent,waitBorrows,linkedControls,relativeControls,replacedControls,dialogSlots,dialogAliases,explicitChildren,delayedChildren,delayedParents,borrowedControls,claimSlots,assignmentAxes,buttonTransfers,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
         constructors,directWidgets,placements,helperControls,unprovenGetters,unsafeScalar:[...new Set([...unsafeScalar,...relativeReads.keys(),...shadows])],
         relativeOnly:[...relativeReads].filter(([id])=>!unsafeScalar.has(id) && !shadows.has(id.split(".")[0])),

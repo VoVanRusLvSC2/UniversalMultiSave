@@ -39,11 +39,19 @@ def verify(words, ends, rows, raw, split):
     verify_forms(words, ends, rows, raw, split)
     guards = {}
     projected = set()
+    anchors = set()
+    required_layout = set()
     edges = {r.split("\t")[2]: r.split("\t")[4] for r in rows if r.startswith("WindowEdge49\t")}
     routes = {(r.split("\t")[2], r.split("\t")[4]) for r in rows if r.startswith(("ClickRoute48\t", "IndexedClick49\t"))}
     supported = {r.split("\t")[2] for r in rows if r.startswith("Supported\tControl\t")
                  and ("\tProjected stock control" in r or "\tStock decoration with separate window" in r or "\tStock checkbox with ordered" in r)}
     for row in rows:
+        if row.startswith("GraphAnchor49\t"):
+            _, role, child, anchor = row.split("\t")
+            if (role != "Control" or (child, anchor) in anchors or child == anchor
+                    or child not in edges or edges.get(anchor) != edges[child]):
+                raise ValueError(f"Unproven layout anchor for {child}")
+            anchors.add((child, anchor))
         if row.startswith("GraphControl49\t"):
             _, role, child, parent, kind, maker, writes, events = row.split("\t")
             key = '"' + binding_key(child, role) + '"'
@@ -54,6 +62,8 @@ def verify(words, ends, rows, raw, split):
                 raise ValueError(f"Unproven projected control {child}")
             guards[key] = raw[key]
             projected.add(key)
+            if "DialogControlSetPositionRelative" in writes.split(","):
+                required_layout.add(child)
             supported.remove(child)
         if row.startswith("CheckedRoute49\t"):
             child = row.split("\t")[2]
@@ -73,6 +83,8 @@ def verify(words, ends, rows, raw, split):
             raise ValueError(f"Unproven decoration {child}")
         supported.remove(child)
         guards[key] = (child, parent, native)
+    if {child for child, _ in anchors} != required_layout:
+        raise ValueError("Missing or unexpected projected layout edge")
     if supported:
         raise ValueError("Missing decoration evidence")
     if not guards:

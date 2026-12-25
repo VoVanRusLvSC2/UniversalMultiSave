@@ -58,7 +58,7 @@ const c_triggerControlTypeButton=1,c_triggerControlTypeLabel=3,c_maxPlayers=3,c_
 const bank=new Map(),table=new Map(),errors=[];
 let parent,child,kind;
 const UMS_LoadInt=k=>bank.get(k)||0, UMS_LoadBool=k=>!!bank.get(k);
-const UMS_LoadString=k=>bank.get(k),UMS_LoadColor=UMS_LoadString;
+const UMS_LoadString=k=>bank.get(k)??"",UMS_LoadColor=UMS_LoadString;
 const DialogControlGetType=id=>kind,DialogControlGetDialog=id=>id===child?parent:0;
 const PlayerType=()=>1,PlayerStatus=()=>1,UMS_GetMappedPlayer=p=>3-p,IntToString=String;
 const DataTableValueExists=(_,k)=>table.has(k),DataTableGetString=(_,k)=>table.get(k);
@@ -76,12 +76,26 @@ for(kind of [2,3])for(let n=0;n<100;n++){
     for(let p=1;p<=2;p++){
         const key="ku"+p,id="UMS.ui."+child+"."+(3-p);
         const row=kind===2?{Prop:7168,Image:p===1?"":"art",C:p,Prop1024:0,Prop2048:1,Prop4096:false}:{Prop:16,Prop16:""};
-        for(const [suffix,v] of Object.entries({Type:kind+1,Flags:10,HasW:true,HasImage:kind===2,HasC:kind===2,...row}))
+        for(const [suffix,v] of Object.entries({Type:kind+1,Flags:10,HasW:true,full:1,pos:"0 0 0 0",HasImage:kind===2,HasC:kind===2,...row}))
             bank.set(key+suffix,v);
         for(const [suffix,v] of Object.entries(row))table.set(id+suffix,v);
     }
     const check=()=>UMSF49_GraphControl("k",child,parent,kind,false);
     if(!UMSF49_GraphControl("k",0,0,kind,true)||!check()||!check())throw Error(errors);
+    const journal="UMS.ui."+child+".1";
+    const original=bank.get("ku2Prop");
+    for(const [bit,sample,wrong] of [[32768,0,1],[262144,false,true],[131072,false,true]]){
+        bank.set("ku2Prop",original|bit);table.set(journal+"Prop",original|bit);
+        bank.set("ku2Prop"+bit,sample);table.set(journal+"Prop"+bit,sample);
+        if(!check())throw Error("zero or false was lost");
+        table.set(journal+"Prop"+bit,wrong);
+        if(check())throw Error("stale property "+bit);
+    }
+    bank.set("ku2Prop",original);table.set(journal+"Prop",original);
+    bank.delete("ku2pos");
+    if(check())throw Error("missing position");
+    bank.set("ku2full",2);bank.delete("ku2HasW");
+    if(!check())throw Error("stretch without explicit size");
     bank.set("ku2F",80);bank.set("ku2left",4);bank.set("ku2now",0);
     const f="UMS.fade."+child+".1";
     table.set(f,80);table.set(f+"D",4);table.set(f+"E",8);table.set(f+"S",0);
@@ -164,3 +178,15 @@ void Alternative(int i,int j){
 _,proof=generate(mixed,[],[],expanded=True)
 assert "GraphControl49" not in proof
 print("PASS constructor baselines intersect across alternative origins")
+
+from ums_scenario.analysis.ui_graph import UIGraph, OwnerEdge
+
+graph=UIGraph(edges={name:OwnerEdge("panel","panel",()) for name in ("a","b","c","d")})
+facts={"widgetOwners":[[name] for name in graph.edges],
+       "relativeControls":[(0,"b"),(1,"c"),(3,"unknown")]}
+graph.bind_layout(facts)
+assert graph.anchors=={"a":{"b"},"b":{"c"}}
+facts["relativeControls"].append((2,"a"))
+graph.bind_layout(facts)
+assert not graph.anchors
+print("PASS chained placements reject missing and cyclic anchors")

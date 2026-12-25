@@ -11,7 +11,9 @@ _JOURNAL = {"libNtve_gf_SetDialogItem" + op for op in (
 def describe(source, report, graph, raw, displaced, includes):
     if not graph.edges:
         return
-    facts = index(source)["widgets"].get("controlEffects", ())
+    widgets = index(source)["widgets"]
+    graph.bind_layout(widgets)
+    facts = widgets.get("controlEffects", ())
     uses = {ref: rest for ref, *rest in facts}
     routes = {(r[2], r[4]) for r in (line.split("\t") for line in report)
               if r[0] in {"ClickRoute48", "IndexedClick49"}}
@@ -36,7 +38,9 @@ def describe(source, report, graph, raw, displaced, includes):
         if any((path, fn) not in routes for fn in events):
             report.append(f"GraphGap49\tControl\t{path}\tUnverified listener {events}")
             continue
-        allowed = _LAYOUT | _JOURNAL
+        allowed = _LAYOUT | _JOURNAL | {"DialogControlSetFullDialog"}
+        if path in graph.anchors:
+            allowed.add("DialogControlSetPositionRelative")
         if kind == "Image":
             allowed.discard("libNtve_gf_SetDialogItemText")
         if kind == "Label" and "libNtve_gf_SetDialogItemColor" not in baseline:
@@ -45,13 +49,18 @@ def describe(source, report, graph, raw, displaced, includes):
             allowed -= {"libNtve_gf_SetDialogItemImage", "libNtve_gf_SetDialogItemImage2"}
         if kind != "Button":
             allowed.discard("libNtve_gf_SetDialogItemImage2")
-        allowed.update(set(baseline) & {"libNtve_gf_SetDialogItemImageType", "libNtve_gf_SetDialogItemStyle"})
+        # No safe getter exists for inherited overrides. Accept them only
+        # when every constructor establishes an explicit all-seat baseline.
+        allowed.update(set(baseline) & {"libNtve_gf_SetDialogItem" + op for op in (
+            "ImageType", "Style", "DesaturationColor", "AcceptMouse", "Image2", "BackgroundVisible")})
         if makers == ["libNtve_gf_CreateDialogItemImage"]:
             allowed.add("libNtve_gf_SetDialogItemImageType")
         if not set(writes) <= allowed:
             report.append(f"GraphGap49\tControl\t{path}\tUnproven effects {sorted(set(writes)-allowed)}")
             continue
         graph.profiles.add(path)
+        for anchor in sorted(graph.anchors.get(path, ())):
+            report.append(f"GraphAnchor49\tControl\t{path}\t{anchor}")
         report.append("\t".join(("GraphControl49", "Control", path, edge.expression, kind,
                                  makers[0], ",".join(writes) or "-", ",".join(events) or "-")))
         fade = " Fade sample, target and duration checked. Interpolation approximate." if "DialogControlFadeTransparency" in writes else ""

@@ -12,6 +12,9 @@ string UMSF49_CheckJournal(string k,string m,int mask) {
     if (DataTableValueExists(true,m+"T")!=UMS_LoadBool(k+"HasT")) { return "tooltip"; }
     if (DataTableValueExists(true,m+"Gray")!=(gray>0)) { return "gray presence"; }
     if (gray>0 && DataTableGetBool(true,m+"Gray")!=(gray==2)) { return "gray"; }
+    if ((mask&32768)!=0 && (!DataTableValueExists(true,m+"Prop32768") || DataTableGetColor(true,m+"Prop32768")!=UMS_LoadColor(k+"Prop32768"))) { return "desaturation color"; }
+    if ((mask&262144)!=0 && (!DataTableValueExists(true,m+"Prop262144") || DataTableGetBool(true,m+"Prop262144")!=UMS_LoadBool(k+"Prop262144"))) { return "mouse target"; }
+    if ((mask&131072)!=0 && (!DataTableValueExists(true,m+"Prop131072") || DataTableGetBool(true,m+"Prop131072")!=UMS_LoadBool(k+"Prop131072"))) { return "background"; }
     if ((mask&67108864)!=0 && (!DataTableValueExists(true,m+"Prop67108864") || DataTableGetBool(true,m+"Prop67108864")!=UMS_LoadBool(k+"Prop67108864"))) { return "writeout"; }
     if ((mask&16)!=0 && !DataTableValueExists(true,m+"Prop16")) { return "caption"; }
     if ((mask&512)!=0 && (!DataTableValueExists(true,m+"Prop512") || DataTableGetString(true,m+"Prop512")!=UMS_LoadString(k+"Prop512"))) { return "hover"; }
@@ -42,6 +45,7 @@ bool UMSF49_GraphControl(string key,int id,int parent,int kind,bool before) {
     int p=1;
     int q;
     int mask;
+    int stretch;
     string k;
     string m;
     string issue;
@@ -52,7 +56,9 @@ bool UMSF49_GraphControl(string key,int id,int parent,int kind,bool before) {
         k=key+"u"+IntToString(p);
         if ((seats&(1<<p))!=0) {
             mask=UMS_LoadInt(k+"Prop");
-            if (UMS_LoadInt(k+"Type")!=kind+1 || (UMS_LoadInt(k+"Flags")&10)!=10 || !UMS_LoadBool(k+"HasW")) { issue="geometry or flags"; }
+            stretch=UMS_LoadInt(k+"full");
+            if (UMS_LoadInt(k+"Type")!=kind+1 || (UMS_LoadInt(k+"Flags")&10)!=10 || stretch<1 || stretch>2) { issue="geometry or flags"; }
+            else if (stretch==1 && (!UMS_LoadBool(k+"HasW") || UMS_LoadString(k+"pos")=="")) { issue="missing placement"; }
             else if (!UMSX_FadePayload(k,false)) { issue="fade payload"; }
             else if (!UMSX_ControlPayload(k)) { issue="payload"; }
             else if ((kind==c_triggerControlTypeLabel || kind==c_triggerControlTypeButton) && (mask&16)==0) { issue="caption"; }

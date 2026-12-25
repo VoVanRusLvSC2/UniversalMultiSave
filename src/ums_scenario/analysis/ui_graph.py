@@ -30,6 +30,29 @@ class UIGraph:
     windows: dict[str, list[str]] = field(default_factory=dict)
 
     profiles: set[str] = field(default_factory=set)
+    anchors: dict[str, set[str]] = field(default_factory=dict)
+
+    def bind_layout(self, widgets):
+        """Layout edges run after allocation. Reject missing or cyclic endpoints."""
+        sites = widgets.get("widgetOwners", ())
+        fields = {shape(path): path for path in self.edges}
+        pending = defaultdict(set)
+        for site, host in widgets.get("relativeControls", ()):
+            child = fields.get(sites[site][0])
+            if child:
+                pending[child].add(fields.get(host))
+        # A binding to an anchor needs its handle and placement, not its caption.
+        # Deferred placement can use different axes, but both must share a window.
+        ready = self.edges.keys() - pending.keys()
+        self.anchors.clear()
+        while pending:
+            layer = {path for path, parents in pending.items() if parents <= ready
+                     and all(self.edges[path].expression == self.edges[p].expression for p in parents)}
+            if not layer:
+                break
+            for path in layer:
+                self.anchors[path] = pending.pop(path)
+            ready.update(layer)
 
     def dependencies(self):
         return {child: (edge.declaration,) for child, edge in self.edges.items()}
