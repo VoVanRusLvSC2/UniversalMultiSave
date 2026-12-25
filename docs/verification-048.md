@@ -950,3 +950,18 @@ finished with 838 PASS lines. Subsequent targeted tests also exercised
 the panel verifier and record-valued cursor expressions. R577 predates
 the extra owner guard before replay destroys a window and the record
 cursor extension. These results do not verify a live game session.
+
+## Sparse UI arrays (R583)
+
+A generated window family created controls at indices 1 and 3. Injecting
+the ID of control 3 into unused cell 2 after capture made the previous
+animation loop visit the same ID twice. The revised loop only visits
+the literal slots. A vacant cell records an explicit false UILive marker
+and preparation clears its reference without calling the engine. A
+nonzero value at capture contradicts the ownership proof and aborts
+capture. A missing or true marker fails preflight before mutation.
+
+The indexed window VM passed 100 rebuild cycles and retained the real
+sibling across gap cleanup. Negative cases include a foreign write,
+a corrupt marker, altered indices and a missing guard in the generated
+script. These are compiler and simulation checks, not game runs.

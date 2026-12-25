@@ -10,7 +10,7 @@ def emit(lines, callbacks, report, rows, observed, isolated, external, claims, g
     width = 0
     fields = []
     for path, kind, loops in rows:
-        if kind != "Control":
+        if kind != "Control" or path in gaps:
             continue
         if path in observed and path in claims:
             # Use the same slot key as capture and preparation. A live ID
@@ -22,8 +22,6 @@ def emit(lines, callbacks, report, rows, observed, isolated, external, claims, g
             # Literal slots have their own guarded pass. Never let a slot
             # rejected there fall through to the less strict gap loop.
             live = "UMSL47_ImageLive(id)"
-            if path in gaps:
-                live = f"({gaps[path]}) && " + live
         elif path in isolated:
             parent = isolated[path]
             live = (f'{parent}>0 && !DataTableValueExists(true,"UMS.ui.retired."+IntToString({parent}))')

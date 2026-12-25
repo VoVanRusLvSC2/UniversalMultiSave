@@ -89,6 +89,19 @@ def guarded_recipe(body, identity, release_pair=False):
     return guarded
 
 
+def vacant_slot(condition, field, save, loops, key_line, checks):
+    """Only proven gaps in fixed families. Never follow or destroy an ID in a gap."""
+    if not save:
+        return f"if ({condition}) {{ {field}=0; }}"
+    checks.extend(f"        {i}=0; while ({i}<{size}) {{" for i,size in loops)
+    checks.extend([key_line, f'        if (({condition}) && !UMSL48_VacantRecord(k)) {{ '
+                   'DataTableSetString(true,"UMS.Block","Invalid vacant UI slot "+k); return false; }'])
+    checks.extend(f"        {i}+=1; }}" for i,_ in reversed(loops))
+    return (f'if ({condition}) {{ if ({field}!=0) {{ '
+            'DataTableSetString(true,"UMS.Block","Unexpected UI reference "+k); return; } '
+            'UMS_SaveBool(k+"UILive",false); }')
+
+
 def expand_fixed_controls(rows, observed, compiled):
     """Specialize only written cells. Keep the compact loop for any gaps."""
     from ..source import shape

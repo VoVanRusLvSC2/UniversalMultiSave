@@ -1401,6 +1401,10 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
     if inventory is not None and selections:
         inventory["selectionBindings"] = selections
     from ums_scenario.verification.widget_fades import verify_widget_fades
+    from ums_scenario.verification.vacant_slots import verify_vacant_slots
+    vacant = verify_vacant_slots(stream, startup)
+    if inventory is not None and vacant:
+        inventory["vacantSlots"] = vacant
     fades = verify_widget_fades(stream, ends, startup)
     if inventory is not None and fades:
         inventory["claimedFades"] = fades

@@ -14,7 +14,7 @@ STATES = {"Supported", "Partial", "Blocked", "Unsupported", "Unstable"}
 # a factory may appear or disappear while coverage stays Partial.
 UI_MECHANISMS = frozenset({
     "ScalarWidgetFactory", "WidgetFactory", "DelayedFactory48", "WidgetPreflight",
-    "OwnedPosition", "StagedPosition", "StockPosition", "WidgetFadeHold",
+    "OwnedPosition", "StagedPosition", "StockPosition", "WidgetFadeHold", "VacantSlot48",
     "SharedFactory", "ChildRebind", "LiveOwnerCheck", "LiveControl48", "SplitChild48", "Displaced48", "SharedOwnerCheck",
     "DialogLifetime", "ControlAlias", "ImageRebind", "DirectClaim48",
 })

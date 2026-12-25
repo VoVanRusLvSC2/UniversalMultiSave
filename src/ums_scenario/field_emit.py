@@ -339,6 +339,11 @@ def transfer(lines: list[str], plan: FieldLayout,
                 if path not in ui.rebuild:
                     output.report.append(f"BorrowedControl48\t{path}\t{key}")
                 stmt=f"if (UMSL47_Owns(k,true,{v})) {{ UMSW_Track(k,{v}); }}"
+            elif path in ui.unbound_cells:
+                from .compiler.dialogs import vacant_slot
+                stmt = vacant_slot(ui.unbound_cells[path], v, save, loops, lines[-1], output.checks)
+                if save:
+                    output.report.append(f"VacantSlot48\t{t}\t{path}\t{ui.unbound_cells[path]}")
             elif path in ui.observed:
                 stmt=f"UMSL47_Widget(k,{v},{str(t=='Control').lower()},{str(save).lower()});"
                 if shape(path) in plan.scripts.direct_claims:
@@ -347,8 +352,6 @@ def transfer(lines: list[str], plan: FieldLayout,
                     control = str(t == "Control").lower()
                     absent = f"UMSL47_Widget(k,0,{control},{str(save).lower()});"
                     stmt = f"if (UMSL47_Owns(k,{control},{v})) {{ {stmt} }} else {{ {absent} }}"
-                if path in ui.unbound_cells:
-                    stmt=f"if ({ui.unbound_cells[path]}) {{ {stmt} }}"
                 if path in ui.rebuild or path in ui.scalar:
                     control=str(t=="Control").lower()
                     release=f"UMSL47_DialogDestroy({v});"

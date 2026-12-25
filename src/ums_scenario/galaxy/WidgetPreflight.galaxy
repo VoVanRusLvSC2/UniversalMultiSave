@@ -7,3 +7,9 @@ bool UMSL48_WidgetRecord(string key,string owner) {
     if (owner=="" || slot==1) { return true; }
     return UMS_LoadInt(owner+"Slot47")==2 && UMS_LoadBool(owner+"UILive");
 }
+
+// A missing marker cannot prove that the cell was vacant.
+bool UMSL48_VacantRecord(string key) {
+    return UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"B"+key+"UILive")
+        && !UMS_LoadBool(key+"UILive");
+}

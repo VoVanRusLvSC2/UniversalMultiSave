@@ -38,11 +38,13 @@ for i in (1,3):
     assert f'UMSL47_Claim("{key}",true,UMSL47_DialogControlLastCreated())' in code
     fades = code.split("void UMSF48_WidgetFades")[1]
     assert f'UMSL47_Owns("{key}",true,id)' in fades
-    assert "(i0!=1 && i0!=3) && UMSL47_ImageLive(id)" in fades
+    assert "gv_ui.lv_text[i0]" not in fades
     assert f'UMSL47_ChildLive({child},{window})' in code
     assert f'UMSL47_ChildLive({child},gv_ui.lv_win[{4-i}])' not in code
 for bad in (src.replace("lv_text[3]","lv_text[1]"),src.replace("lv_win[3]","lv_win[1]"),
             src.replace("[3]","[4]"),src.replace("lv_win[3]","lv_win[GetSlot()]"),
+            src.replace("void Drop","void Replace(){gv_ui.lv_text[2]=gv_ui.lv_text[1];} void Drop"),
+            src.replace("void Drop","void Replace(){gv_ui.lv_text[2]=8;} void Drop"),
             src.replace("void Drop","void Replace(){gv_ui.lv_text[1]=Other();} void Drop")):
     assert not prepare(bad).scalar_widgets
 print("PASS sparse indexed windows, child identity, dynamic and conflicting writers")
@@ -67,6 +69,19 @@ def check_fades(source):
     stream = list(tokens(source))
     return verify_widget_fades(stream, pairs(stream), report.splitlines())
 
+
+from ums_scenario.verification.vacant_slots import verify_vacant_slots
+
+assert verify_vacant_slots(list(tokens(code)),report.splitlines()) == 2
+for damaged in (code.replace("gv_ui.lv_text[i0]=0;", "gv_ui.lv_text[i0]=1;"),
+                code.replace("!UMSL48_VacantRecord(k)", "false"),
+                code.replace("i0!=3", "i0!=2")):
+    try:
+        verify_vacant_slots(list(tokens(damaged)),report.splitlines())
+    except ValueError as exc:
+        assert "vacant UI route" in str(exc)
+    else:
+        raise AssertionError("Invalid vacant UI route accepted")
 
 assert check_fades(code) == 2
 for damaged in (code.replace(f'UMSL47_Owns("{key}",true,id)', 'UMSL47_ImageLive(id)'),
@@ -166,6 +181,7 @@ if(fades.length!==1 || fades[0].join()!==[current,1,4,80].join())throw Error("re
 // A fallback over the entire array would pause slot 3 twice.
 let sibling=gv_ui.lv_text[3], visited=[];
 gv_ui.lv_text[1]=sibling;
+gv_ui.lv_text[2]=sibling; // a stale reference in a cell with no constructor
 table.set("UMS.fadeEnd."+sibling,10);
 let hold=UMSX_HoldControl;
 UMSX_HoldControl=(id,pause)=>visited.push(id);
@@ -173,6 +189,8 @@ UMSF48_PauseFades(false,true);
 if(visited.join()!==String(sibling))throw Error("foreign fade reached "+visited);
 UMSX_HoldControl=hold;
 gv_ui.lv_text[1]=current;
+UMS_AutoPrepareFields();
+if(gv_ui.lv_text[2]!==0 || gv_ui.lv_text[3]!==sibling || !pictures.has(sibling))throw Error("gap cleanup");
 Drop(1);Drop(3);UMSF48_ResumeFades(false,true);
 if(fades.length!==1)throw Error("retired animation");
 """)
@@ -194,6 +212,13 @@ function verifyExpected(ok) {
     errors.length=0;
 }
 Build(); UMS_AutoSave(); verifyExpected(true);
+let gapKeys=[...bank.keys()].filter(k=>k.endsWith("_2UILive"));
+if(gapKeys.length!==2)throw Error(JSON.stringify([...bank.keys()]));
+for(let key of gapKeys){
+    bank.delete(key);verifyExpected(false);
+    bank.set(key,true);verifyExpected(false);
+    bank.set(key,false);verifyExpected(true);
+}
 """)
 vm.set("parentKey",binding_key("gv_ui.lv_win[1]","Dialog"))
 vm.set("childKey",binding_key("gv_ui.lv_text[1]","Control"))
