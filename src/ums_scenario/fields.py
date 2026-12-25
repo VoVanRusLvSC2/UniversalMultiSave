@@ -140,6 +140,9 @@ def generate(
     manual = {symbol(x): "Dialog" for x in dialogs}
     manual.update({symbol(x): "Control" for x in controls})
     report = ["Mode\tType\tField\tReason"]
+    if expanded:
+        from .analysis.profile_ui import profile_ui_rows
+        report.extend(profile_ui_rows(source))
     rows = []
     absent = set()
     report.extend(scripts.warnings)
@@ -372,7 +375,7 @@ def generate(
         if expanded and path in script_paths and re.match(r"lib\w+_gv_",path) and t=="Control" and loops:
             # Keep large menu grids out of the mod's fixed-size widget registry.
             grids.add(path)
-            report.append(f"Partial\tControl\t{path}\tPlacement, size, flags, live inputs and recorded properties on live library controls")
+            report.append(f"Partial\tControl\t{path}\tPlacement, size, flags, live inputs, fades and recorded properties on live library controls")
             rows.append((path,t,loops))
             continue
         if expanded and t=="region" and shape(path) in scripts.private_shapes:
@@ -943,7 +946,7 @@ def generate(
     if expanded:
         from .compiler import widget_fades
         widget_fades.emit(lines, callbacks, report, fade_rows, observed, isolated, scripts.external_widgets,
-                          widget_slots, set(scalar) | set(rebuild), unbound_cells)
+                          widget_slots, set(scalar) | set(rebuild), unbound_cells, grids)
     if cinema:
         callbacks.bind(21, "UMS_FilmHold")
         callbacks.bind(22, "UMS_FilmReleaseHold")

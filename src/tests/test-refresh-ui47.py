@@ -50,6 +50,8 @@ print("PASS scalar dialog and sparse control refresh detach stale handles once o
 from ums_scenario.analysis.globals import ScriptState
 from ums_scenario.frontend.recovery_ast import verify_worker
 from ums_scenario.templates import galaxy
+from ums_scenario.parser.lexer import tokens, pairs
+from ums_scenario.verification.widget_fades import verify_widget_fades
 grid_helpers = re.findall(r"^void UMSL_\w+\(.*?^}",galaxy("LibraryLayout"),re.M|re.S)
 assert len(grid_helpers)==2
 for helper in grid_helpers:
@@ -57,7 +59,32 @@ for helper in grid_helpers:
 state=ScriptState()
 state.rows=[("libUI_gv_cells[i0]","Control",[("i0","4300")])]
 for indexed in (True,False):
-    code, _ = generate("",[],[],scripts=state,expanded=True,index_controls=indexed)
+    code, report = generate("",[],[],scripts=state,expanded=True,index_controls=indexed)
+    stream=list(tokens(code))
+    assert verify_widget_fades(stream,pairs(stream),report.splitlines())==1
+    for damaged in (code.replace("id=libUI_gv_cells[i0];","id=libUI_gv_cells[0];"),
+                    code.replace("UMSL_Grid(k,libUI_gv_cells[i0],false)","UMSL_Grid(k,libUI_gv_cells[0],false)")):
+        stream=list(tokens(damaged))
+        try:
+            verify_widget_fades(stream,pairs(stream),report.splitlines())
+        except ValueError as exc:
+            assert "grid" in str(exc)
+        else:
+            raise AssertionError("Wrong grid index accepted")
+    route = re.search(r"^void UMSF48_WidgetFades\(bool pause\) (.*?^})",code,re.M|re.S)[1]
+    ctx=quickjs.Context()
+    ctx.eval("""
+    let libUI_gv_cells=Array(4300).fill(0), calls=[];
+    function IntToString(n){return String(n);}
+    function DataTableValueExists(_,k){return ["UMS.fadeEnd.44","UMS.fadeEnd.88"].includes(k);}
+    function UMSX_HoldControl(id,pause){calls.push([id,pause]);}
+    function hold(pause) """+re.sub(r"^    int ","    let ",route,flags=re.M))
+    assert ctx.eval("""
+        libUI_gv_cells[0]=42;
+        libUI_gv_cells[4299]=44; hold(true);
+        libUI_gv_cells[4299]=88; hold(false);
+        JSON.stringify(calls)==="[[44,true],[88,false]]"
+    """)
     body = re.search(r"^void UMS_AutoRefresh\(\) (.*?^})",code,re.M|re.S)[1]
     assert "UMS_RegisterControl" not in body
     if not indexed:

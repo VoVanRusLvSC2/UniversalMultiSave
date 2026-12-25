@@ -1446,3 +1446,42 @@ R666 Zealot gained three more, Mercs one and Boss none. The Boss field
 remains owner-checked only. All four preserved the R662 field verdicts
 and prior constructors. This last comparison is a four-map delta. No
 client run, actual input or whole-mission verification was performed.
+
+## R667–670 — Library grid transitions and external profile evidence
+
+Compact grid cells bypass the ordinary control registry. They now call the
+same fade codec as ordinary controls, once per saved seat. Rich lists still
+go through the regular path. The source seat mask reserves bit 0 for the
+format marker, bits 1–15 for seats and bits 16–30 for running transitions.
+The compiler emits hold/release loops that re-read current handles. An
+absent seat is skipped even if it is occupied in the destination game.
+Legacy grids without the marker keep their old restore path.
+
+Node executed the Galaxy helpers with mocked native boundaries. Over 100
+rewinds a two-second sample of an eight-second fade to 80 resumed at 20
+with six seconds remaining on the remapped player. A later fade on the
+other player was cleared. Missing current value, target, time, marker,
+standard row and live-input marker were rejected before the first seat
+was changed. Slot 15 exercised bit 30. QuickJS checked a replacement ID at
+index 4299 with and without click indexing. The packed-script verifier
+rejects an exchanged load index or hold index when given the binding report.
+
+R670 separately walked direct call edges in the original twelve main scripts.
+The report lists possible dependencies between control setters and profile
+reads, and between click handlers and profile writes. It found 93 functions
+across six scripts (Boss 56, Roleplay 15, Zealot 13, Mercs 5, Unitazo 3,
+Fallen 1). In Boss the upgrade click writes through gf_SaveBankInteger,
+and gf_UpgradeNew reads through gf_SavedBankInteger. These are reachability
+witnesses, without proof of equal keys or a runtime defect. Dynamic calls,
+unavailable library bodies and unrelated branches require separate review.
+UMS still binds the bank reference and leaves external account data intact.
+A menu rebuilt by the map can therefore reflect newer profile progress.
+
+The R668 builds used the grid changes before the R670 diagnostic addition.
+All twelve packed archives passed inspection. KSP contains six verified
+grid hold routes. Comparison to R662 lost no reported bindings or fields.
+Counts are 8,034 Supported and 1,181 Partial with zero Blocked/Unsupported
+field rows, 247 owner checks and 176 independent constructors. These
+counts measure field routes, not gameplay success. The final offline
+regression run exited 0 with 877 PASS lines including the profile audit.
+No SC2 session, native compilation or online test was run for this change.

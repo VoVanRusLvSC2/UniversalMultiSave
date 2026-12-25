@@ -86,7 +86,7 @@ Object.assign(a,{DialogControlGetType:()=>1,c_triggerControlTypeButton:1,c_trigg
  DialogControlIsVisible:(id,p)=>flags[id+'v'+p]??true,
  DialogControlIsEnabled:(id,p)=>flags[id+'e'+p]??true,
  DialogControlSetEnabled:(id,g,v)=>flags[id+'e'+g]=v});
-load(null,['UMSX_ControlPayload','UMSX_Appearance','UMSX_Properties','UMSX_SeatFlags','UMSX_StandardControl','UMSX_UIFlags','UMSX_ApplyFlags','UMSX_Mismatch','UMSX_DialogControlSetEnabled']);
+load(null,['UMSX_MarkFade','UMSX_Fade','UMSX_FadeIO','UMSX_FadeValue','UMSX_ControlPayload','UMSX_Appearance','UMSX_Properties','UMSX_SeatFlags','UMSX_StandardControl','UMSX_UIFlags','UMSX_ApplyFlags','UMSX_Mismatch','UMSX_DialogControlSetEnabled']);
 Object.assign(a,{
   c_playerTypeUser:1,c_playerStatusActive:1,PlayerType:()=>1,PlayerStatus:()=>1,
   DialogControlSetPosition:(id,g,...v)=>placements.push(['pos',id,...g,...v]),
@@ -120,7 +120,7 @@ console.log("PASS library layout remaps two players, parent keys and negative of
 
 // Corrupt the late seat. The first player must not receive geometry or flags.
 const originalGridRow=save.get('gridg2');
-for(const row of ['15 1 32','15 1 0 blank','14 0 0','1 0','4 0','16 0','15 2','2 0']){
+for(const row of ['','15 1 32','15 1 0 blank','14 0 0','1 0','4 0','16 0','15 2','2 0']){
  save.set('gridg2',row);
  placements.length=0;
  flags['88e2']=false;
@@ -132,6 +132,75 @@ for(const row of ['15 1 32','15 1 0 blank','14 0 0','1 0','4 0','16 0','15 2','2
 }
 save.set('gridg2',originalGridRow);
 console.log('PASS invalid compact flags and truncated grid geometry rejected before either seat changes');
+
+// The highest valid seat must fit the signed Galaxy integer, including
+// the in-flight marker. New players must not inherit an absent seat.
+{
+ const oldMax=a.c_maxPlayers,oldStatus=a.PlayerStatus,oldMap=a.UMS_GetMappedPlayer;
+ a.uxReplayed=0; a.uxHeld=false;
+ a.c_maxPlayers=16;
+ a.PlayerStatus=p=>p===15?1:0;
+ table.set('UMS.fade.990.15',75);
+ table.set('UMS.fade.990.15E',now+2);
+ table.set('UMS.fade.990.15D',4);
+ a.UMSL_Grid('lastSeat',990,true);
+ assert.equal(save.get('lastSeatGridSeats'),1+(1<<15)+(1<<30));
+ a.PlayerStatus=oldStatus;
+ a.UMS_GetMappedPlayer=p=>p;
+ a.DialogControlFadeTransparency=()=>{};
+ placements.length=0;
+ a.UMSL_Grid('lastSeat',991,false);
+ assert.deepEqual(placements,[['visible',991,15,true]]);
+ assert.equal(table.has('UMS.VerifyError'),false);
+ a.c_maxPlayers=oldMax;
+ a.UMS_GetMappedPlayer=oldMap;
+}
+
+// Separate bank namespaces for the boolean marker and the real target.
+{
+ const oldSave=a.UMS_SaveBool,oldLoad=a.UMS_LoadBool,clock=now;
+ const curves=[];
+ a.UMS_SaveBool=(k,v)=>oldSave('B'+k,v);
+ a.UMS_LoadBool=k=>oldLoad('B'+k);
+ a.uxReplayed=0;
+ a.DialogControlFadeTransparency=(id,g,t,v)=>curves.push([id,...g,t,v]);
+ load(null,['UMSX_HoldControl']);
+ a.UMSX_Fade(770,[2],8,80);
+ now+=2;
+ a.UMSL_Grid('curve',770,true);
+ assert.equal(save.get('curveg2Tweennow'),20);
+ assert.equal(save.get('curveg2Tweenleft'),6);
+ for(const key of ['curveg2Tweennow','curveg2Tweenleft','curveg2TweenF','Bcurveg2TweenF']){
+  const value=save.get(key);
+  save.delete(key);
+  curves.length=placements.length=0;
+  a.UMSL_Grid('curve',771,false);
+  assert.match(table.get('UMS.VerifyError'),/Missing grid fade/);
+  assert.equal(curves.length+placements.length,0);
+  table.delete('UMS.VerifyError');
+  save.set(key,value);
+ }
+ for(let i=0;i<100;i++){
+  now+=10;
+  a.UMSX_Fade(771,[2],5,30);
+  curves.length=0;
+  a.uxHeld=true;
+  a.UMSL_Grid('curve',771,false);
+  assert.deepEqual(curves,[[771,2,0,0],[771,1,0,20]]);
+  a.uxHeld=false;
+  a.UMSX_HoldControl(771,false);
+  assert.deepEqual(curves.slice(2),[[771,1,6,80]]);
+ }
+ assert.equal(a.uxReplayed,100);
+ save.delete('curveGridSeats');
+ curves.length=0;
+ a.UMSL_Grid('curve',771,false);
+ assert.equal(curves.length,0);
+ now=clock;
+ a.UMS_SaveBool=oldSave;
+ a.UMS_LoadBool=oldLoad;
+ console.log('PASS library fade x100, mapped player, resume after hold, future reset, missing payload and legacy rows');
+}
 
 // A fresh standard control hasn't had a FullDialog property written yet.
 // Only undo later writes on the affected mapped player, never XML defaults.
@@ -526,6 +595,15 @@ for(const [kind,method,prop,first,next] of [[4,"String",21,"","future"],[5,"Bool
   a.UMSX_DialogControlSetPropertyAsBool=setter;
   liveInputs.set('156:2',first);
  }
+ // The input marker is independently required by the seat manifest.
+ const marker='input'+kind+'g2LiveInput';
+ assert.equal(a.UMS_LoadBool(marker),true);
+ a.UMS_SaveBool(marker,false);
+ a.UMSL_Grid('input'+kind,156,false);
+ assert.match(table.get('UMS.VerifyError'),/Missing grid input marker/);
+ assert.equal(writes,200);
+ table.delete('UMS.VerifyError');
+ a.UMS_SaveBool(marker,true);
  // Dropping seat 2 must not partially restore the mapped first seat.
  const key='input'+kind+'g2Input';
  const target=method==='String'||!prop?slots:save;

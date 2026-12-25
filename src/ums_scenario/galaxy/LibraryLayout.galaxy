@@ -67,6 +67,11 @@ void UMSL_Grid(string key,int id,bool save) {
     int p=1;
     int q;
     int kind;
+    // Bit 0 marks the new record. Bits 1..15 identify saved seats.
+    // Bits 16..30 require an in-flight curve for that source seat.
+    int seats=1;
+    string fade;
+    bool standard;
     bool rich=false;
     string listKey;
     int selected;
@@ -79,6 +84,13 @@ void UMSL_Grid(string key,int id,bool save) {
     playergroup group;
     if (id<=0) { return; }
     kind=DialogControlGetType(id);
+    if (!save) {
+        seats=UMS_LoadInt(key+"GridSeats");
+        if (seats!=0 && (seats<0 || (seats&1)==0 || UMS_LoadInt(key+"GridType")==0)) {
+            DataTableSetString(true,"UMS.VerifyError","Invalid grid seats "+key);
+            return;
+        }
+    }
     if (!save && UMS_LoadInt(key+"GridType")>0 && UMS_LoadInt(key+"GridType")!=kind+1) {
         DataTableSetString(true,"UMS.VerifyError","Grid control type mismatch "+key);
         return;
@@ -92,15 +104,43 @@ void UMSL_Grid(string key,int id,bool save) {
     }
     // Reject a missing input before changing flags or rows for any seat.
     if (!save && UMS_LoadInt(key+"GridType")==kind+1) {
+        standard=UMSX_StandardControl(id);
         while (p<c_maxPlayers) {
             k=key+"g"+IntToString(p);
+            if (seats!=0 && (seats&(1<<p))==0) {
+                if ((seats&(1<<(p+15)))!=0 || UMS_LoadString(k)!="" || UMS_LoadBool(k+"LiveInput")) {
+                    DataTableSetString(true,"UMS.VerifyError","Unexpected grid seat "+k);
+                    return;
+                }
+                p+=1;
+                continue;
+            }
+            if (seats!=0 && standard && (kind==c_triggerControlTypeCheckBox || kind==c_triggerControlTypeEditBox
+                || kind==c_triggerControlTypeSlider || kind==c_triggerControlTypeProgressBar || rich) && !UMS_LoadBool(k+"LiveInput")) {
+                DataTableSetString(true,"UMS.VerifyError","Missing grid input marker "+k);
+                return;
+            }
             if (!rich) {
                 row=UMS_LoadString(k);
-                if (row!="" && !UMSL_GridRow(row,UMSX_StandardControl(id))) {
+                if ((row!="" || (standard && seats!=0)) && !UMSL_GridRow(row,standard)) {
                     DataTableSetString(true,"UMS.VerifyError","Invalid grid row "+k);
                     return;
                 }
                 if (!UMSX_ControlPayload(k)) { return; }
+                if (seats!=0) {
+                    fade=k+"Tween";
+                    if ((seats&(1<<(p+15)))!=0) {
+                        if (!UMS_LoadBool(fade+"F") || UMS_LoadReal(fade+"left")<=0.0
+                            || !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"F"+fade+"now")) {
+                            DataTableSetString(true,"UMS.VerifyError","Missing grid fade "+k);
+                            return;
+                        }
+                    }
+                    if (UMS_LoadBool(fade+"F") && !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"F"+fade+"F")) {
+                        DataTableSetString(true,"UMS.VerifyError","Missing grid fade target "+k);
+                        return;
+                    }
+                }
             }
             if (UMS_LoadBool(k+"LiveInput")) {
                 m="I";
@@ -148,9 +188,19 @@ void UMSL_Grid(string key,int id,bool save) {
     while (p<c_maxPlayers) {
         q=p;
         if (!save) { q=UMS_GetMappedPlayer(p); }
-        if (q>0 && q<c_maxPlayers && PlayerType(q)==c_playerTypeUser && PlayerStatus(q)==c_playerStatusActive) {
+        if ((save || seats==0 || (seats&(1<<p))!=0) && q>0 && q<c_maxPlayers && PlayerType(q)==c_playerTypeUser && PlayerStatus(q)==c_playerStatusActive) {
             k=key+"g"+IntToString(p);
             group=PlayerGroupSingle(q);
+            if (save) { seats=seats|(1<<p); }
+            // Rich lists already pass through UMSX_Control. Keep legacy
+            // grids without a seat record from resetting unrelated fades.
+            if (!rich && (save || seats!=0)) {
+                fade="UMS.fade."+IntToString(id)+"."+IntToString(q);
+                if (save && DataTableValueExists(true,fade) && DataTableGetFixed(true,fade+"E")>GameGetMissionTime()) {
+                    seats=seats|(1<<(p+15));
+                }
+                UMSX_FadeIO(k+"Tween",fade,id,group,save);
+            }
             if (save || UMS_LoadInt(key+"GridType")==kind+1) {
                 if (!rich) { UMSX_Appearance(k,id,q,group,save); }
                 // Keep the compact fallback for lists with unobserved
@@ -181,4 +231,5 @@ void UMSL_Grid(string key,int id,bool save) {
         }
         p+=1;
     }
+    if (save) { UMS_SaveInt(key+"GridSeats",seats); }
 }

@@ -1,4 +1,4 @@
 id=@field;
-if (id>0 && DataTableValueExists(true,"UMS.fadeEnd."+IntToString(id)) && @live) {
+if (id>0 && DataTableValueExists(true,"UMS.fadeEnd."+IntToString(id))@guard) {
     UMSX_HoldControl(id,pause);
 }

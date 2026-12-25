@@ -6,7 +6,7 @@ from ..source import shape
 from ..templates import galaxy
 
 
-def emit(lines, callbacks, report, rows, observed, isolated, external, slots, factories, gaps):
+def emit(lines, callbacks, report, rows, observed, isolated, external, slots, factories, gaps, grids):
     width = 0
     fields = []
     for path, kind, loops in rows:
@@ -27,9 +27,14 @@ def emit(lines, callbacks, report, rows, observed, isolated, external, slots, fa
             live = (f'{parent}>0 && !DataTableValueExists(true,"UMS.ui.retired."+IntToString({parent}))')
         elif external.get(shape(path)) == kind:
             live = '!DataTableValueExists(true,"UMS47.ExternalUIRetired")'
+        elif path in grids:
+            # A local grid has no ordinary registry entry. ForgetControl
+            # removes fadeEnd on retirement, even if a map keeps the ID.
+            live = ""
         else:
             continue
-        stmt = galaxy("WidgetFadeSlot").replace("@field", path).replace("@live", live).rstrip()
+        guard = f" && {live}" if live else ""
+        stmt = galaxy("WidgetFadeSlot").replace("@field", path).replace("@guard", guard).rstrip()
         for index, size in reversed(loops):
             stmt = (f"{index}=0; while ({index}<{size}) {{\n" + indent(stmt,"    ")
                     + f"\n    {index}+=1;\n}}")

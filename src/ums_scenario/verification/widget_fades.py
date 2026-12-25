@@ -1,5 +1,6 @@
 """Verify animation ownership in the packaged Galaxy token stream."""
 import re
+from collections import Counter
 
 from ..presentation import binding_key
 
@@ -22,6 +23,26 @@ def _bodies(stream, ends):
     return bodies
 
 
+def _grid_routes(stream, ends):
+    """Match both compiled uses of a grid cell, including all indices."""
+    routes = {"true": Counter(), "false": Counter()}
+    local = re.compile(r"^umsLocal_(i[0-9]+)_*$")
+    for i, token in enumerate(stream):
+        if token.text != "UMSL_Grid" or i+1 not in ends or stream[i+1].text != "(":
+            continue
+        end = ends[i+1]
+        if stream[i+2].text == "string":
+            continue  # Declaration.
+        phase = stream[end-1].text
+        if phase not in routes or stream[end-2].text != "," or stream[i+3].text != ",":
+            raise ValueError("Invalid grid fade call")
+        path = "".join(local.sub(r"\1", t.text) for t in stream[i+4:end-2])
+        routes[phase][path] += 1
+    if routes["true"] != routes["false"] or any(n != 1 for n in routes["true"].values()):
+        raise ValueError("Unpaired or repeated grid fade route")
+    return set(routes["true"])
+
+
 def verify_widget_fades(stream, ends, rows):
     """Match the destination, slot coordinates and guarded hold call."""
     parents = {}
@@ -42,9 +63,12 @@ def verify_widget_fades(stream, ends, rows):
             fades.add(path)
         else:
             owned.add(path)
-    if not owned:
+    # Standalone click-index snippets have no binding report or
+    # library runtime. Check the full paired routes on packaged maps.
+    grids = _grid_routes(stream, ends) if rows else set()
+    if not owned and not grids:
         return 0
-    missing = owned - fades
+    missing = (owned | grids) - fades
     if missing:
         raise ValueError(f"Missing fade route for {min(missing)}")
     bodies = _bodies(stream, ends)
@@ -54,6 +78,12 @@ def verify_widget_fades(stream, ends, rows):
     body = bodies["UMSF48_WidgetFades"]
     if body.count("UMSX_HoldControl(") != len(fades):
         raise ValueError("Missing or repeated animation dispatch")
+    for path in sorted(grids):
+        prefix = f'id={path};if(id>0&&DataTableValueExists(true,"UMS.fadeEnd."+IntToString(id))'
+        if body.count(prefix + "){UMSX_HoldControl(id,pause);}") + body.count(
+            prefix + '&&!DataTableValueExists(true,"UMS47.ExternalUIRetired")){UMSX_HoldControl(id,pause);}'
+        ) != 1:
+            raise ValueError(f"Wrong animation grid slot for {path}")
     for path in sorted(owned):
         key = '"' + binding_key(path, "Control") + '"'
         for axis in re.findall(r"\[(i[0-9]+)\]", path):
@@ -65,4 +95,4 @@ def verify_widget_fades(stream, ends, rows):
                                   f"UMSL48_OwnsChild({key},id,{parents[path]})")
         if body.count(route) != 1:
             raise ValueError(f"Wrong animation owner or slot for {path}")
-    return len(owned)
+    return len(owned | grids)
