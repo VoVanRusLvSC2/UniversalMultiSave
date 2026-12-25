@@ -94,7 +94,7 @@ Object.assign(a,{
   DialogControlSetSize:(id,g,...v)=>placements.push(['size',id,...g,...v]),
   DialogControlSetVisible:(id,g,v)=>{flags[id+'v'+g]=v;placements.push(['visible',id,...g,v])},
 });
-load(null,['UMSX_Key','UMSX_Position','UMSX_LayoutKey','UMSX_Layout','UMSX_DeferLayout','UMSX_DialogControlSetFullDialog',
+load(null,['UMSX_Key','UMSX_LayoutParent','UMSX_Position','UMSX_LayoutKey','UMSX_Layout','UMSX_DeferLayout','UMSX_DialogControlSetFullDialog',
   'UMSX_DialogControlSetPosition','UMSX_DialogControlSetPositionRelative',
   'UMSX_DialogControlSetSize','UMSX_DialogControlSetVisible']);
 Object.assign(a,{c_triggerControlTypeLabel:2,c_triggerControlTypeEditBox:4,c_triggerControlTypeCheckBox:5,c_triggerControlTypeProgressBar:6,
@@ -217,6 +217,82 @@ for(let i=0;i<100;i++){
  a.UMSL47_ForgetControl(406);
 }
 console.log("PASS reused control clears all previous aliases and retains moved parent x100");
+
+// A later constructor can reuse the parent's number before capture.
+// Current geometry belongs to the surviving child, not to the new alias.
+{
+ const oldGet=a.DialogControlGetRelativeControl;
+ for(let i=0;i<100;i++){
+  a.UMSX_Key('oldParent',0,802);
+  a.UMSX_Key('otherParent',0,803);
+  a.UMSX_DialogControlSetPositionRelative(801,[1],2,802,7,17,18);
+  a.UMSX_DialogControlSetPositionRelative(801,[2],3,803,6,19,20);
+  a.UMSL47_ForgetControl(802);
+  a.UMSX_Key('foreign',0,802);
+  const key='reused'+i;
+  let reads=0;
+  a.DialogControlGetRelativeControl=(id,p)=>{
+   assert.equal(id,801);assert.equal(p,1);reads++;
+   return i%2===0?0:803;
+  };
+  a.DialogControlGetRelativeAnchor=()=>5;
+  a.UMSX_Layout(key,801,1,true);
+  assert.equal(save.get(key+'rel'),i%2===0?undefined:'otherParent');
+  assert.equal(save.get(key+'pos'),'4 '+(i%2===0?0:5)+' -20 0');
+  a.UMSX_Layout(key+'side',801,2,true);
+  assert.equal(save.get(key+'siderel'),'otherParent');
+  assert.equal(save.get(key+'sidepos'),'3 6 19 20');
+  assert.equal(reads,1);
+  a.UMSX_DialogControlSetPositionRelative(801,[1],1,802,3,7,8);
+  a.UMSX_Layout(key+'fresh',801,1,true);
+  assert.equal(save.get(key+'freshrel'),'foreign');
+  assert.equal(reads,1);
+  a.UMSL47_ForgetControl(802);
+ }
+ // A replacement is not proven by a getter echoing the same integer.
+ a.UMSX_DialogControlSetPositionRelative(801,[1],2,802,0,0,0);
+ a.UMSL47_ForgetControl(802);
+ a.UMSX_Key('unrelated',0,802);
+ a.DialogControlGetRelativeControl=()=>802;
+ a.UMSX_Layout('ambiguous',801,1,true);
+ assert.match(table.get('UMS.Block'),/Unresolved replacement anchor ambiguous P1/);
+ assert(!save.has('ambiguousrel'));
+ table.delete('UMS.Block');
+ table.set('UMS.xml.801','custom');
+ a.DialogControlGetRelativeControl=()=>assert.fail('template getter');
+ a.UMSX_Layout('xmlAnchor',801,1,true);
+ assert.match(table.get('UMS.Block'),/Retired template anchor xmlAnchor P1/);
+ table.delete('UMS.Block');
+ table.set('UMS.pos.801.1F',true);
+ a.UMSX_Layout('stretched',801,1,true);
+ assert.equal(save.get('stretchedfull'),2);
+ assert(!save.has('stretchedrel')&&!table.has('UMS.Block'));
+ table.delete('UMS.xml.801');
+ table.delete('UMS.pos.801.1F');
+ // c_anchorTopLeft is zero. Losing its key must never turn it into
+ // a valid absolute placement. Legacy rows still load when intact.
+ a.UMSX_DialogControlSetPositionRelative(801,[1],2,802,0,0,0);
+ a.UMSX_Layout('corner',801,1,true);
+ assert.equal(save.get('cornerrel'),'unrelated');
+ placements.length=0;
+ a.UMSX_Layout('corner',801,1,false);
+ assert.deepEqual(placements,[['rel',801,1,2,802,0,0,0]]);
+ save.delete('cornerrel');
+ placements.length=0;
+ a.UMSX_Layout('corner',801,1,false);
+ assert.equal(placements.length,0);
+ assert.match(table.get('UMS.VerifyError'),/layout.*corner P1/);
+ table.delete('UMS.VerifyError');
+ save.set('cornerrel','unrelated');
+ save.set('cornerpos','2 0 0 0');
+ a.UMSX_Layout('corner',801,1,false);
+ assert.deepEqual(placements,[['rel',801,1,2,802,0,0,0]]);
+ a.UMSL47_ForgetControl(802);
+ a.DialogControlGetRelativeControl=oldGet;
+ a.UMSL47_ForgetControl(801);
+ a.UMSL47_ForgetControl(803);
+}
+console.log('PASS recycled parent sampled from surviving child only, detached and moved anchors x100');
 
 // Compare the runtime tables with a simple forward map. The old ID passed
 // by the registry deliberately lags behind retirement and reuse.

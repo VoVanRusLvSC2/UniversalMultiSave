@@ -21,7 +21,11 @@ void UMSX_StockPosition47(int id) {
             parent=DialogControlGetRelativeControl(id,p);
             relative=0;
             if (parent>0) { relative=DialogControlGetRelativeAnchor(id,p); }
-            DataTableSetInt(true,key+"P",parent);
+            // Reading the same number does not prove a new attachment.
+            // Preserve a prior stamp so capture detects a recycled anchor.
+            if (parent<=0 || !DataTableValueExists(true,key+"G") || DataTableGetInt(true,key+"P")!=parent) {
+                UMSX_LayoutParent(key,parent);
+            }
             DataTableSetString(true,key,IntToString(DialogControlGetAnchor(id,p))+" "+IntToString(relative)+" "+IntToString(DialogControlGetOffsetX(id,p))+" "+IntToString(DialogControlGetOffsetY(id,p)));
         }
         p+=1;

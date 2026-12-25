@@ -40,7 +40,7 @@ def exercise(source, row, runtime, cycles=100):
             raise ValueError("Not a scalar or record member")
     ui = function(source,"UMSX_UI"+binding_key(parent, "Dialog"))
     replay = [function(source,"UMSX_Child"+key) for key in keys]
-    runtime_names = ["UMSX_Key","UMSX_Position","UMSX_LayoutKey","UMSX_Layout","UMSX_BeginLayout",
+    runtime_names = ["UMSX_Key","UMSX_LayoutParent","UMSX_Position","UMSX_LayoutKey","UMSX_Layout","UMSX_BeginLayout",
                      "UMSX_EndLayout","UMSX_DeferLayout","UMSX_DrainLayout",
                      "UMSX_DialogControlSetPosition","UMSX_DialogControlSetPositionRelative"]
     ctx=quickjs.Context()

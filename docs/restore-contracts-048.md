@@ -123,3 +123,19 @@ Preserve separate evidence for static analysis, packed script checks,
 simulation, editor compilation and actual play. Report comparisons must
 use one compiler revision for the candidate set. A changed assignment
 count needs review even when the field inventory is unchanged.
+
+## Relative control identity
+
+A relative setter records the current parent generation for each affected
+player. Retirement invalidates that generation. Sampling the same numeric
+ID again cannot prove that the relationship survived. An explicit writer
+can establish a new relationship. For a stale binding on a standard child,
+capture can also observe detachment or a different registered parent. It
+defers ambiguous reuse and template reads without a safe getter. This
+requires observed retirement. The generation stays local to the session.
+
+The snapshot stores a logical parent key. A fifth word R on a position
+with relative anchor zero requires that key, so losing it cannot turn a
+top-left relative position into absolute placement. Earlier four-word
+positions remain readable. An old zero-anchor record already missing its
+key is ambiguous. Earlier readers may reject the new tagged position.

@@ -16844,6 +16844,7 @@
                     if (DataTableValueExists(true,k) &amp;&amp; DataTableGetInt(true,k)&gt;0) {
                         DataTableSetInt(true,k,0-DataTableGetInt(true,k));
                     }
+                    DataTableValueRemove(true,"UMS.anchor."+base);
                     DataTableValueRemove(true,"UMS.xml."+base);
                     DataTableValueRemove(true,"UMS.fadeEnd."+base);
                     while (p&lt;c_maxPlayers) {
@@ -16875,6 +16876,7 @@
                             k="UMS.pos."+suffix;
                             DataTableValueRemove(true,k);
                             DataTableValueRemove(true,k+"P");
+                            DataTableValueRemove(true,k+"G");
                             DataTableValueRemove(true,k+"F");
                             // List entries are reachable only through their count. A new
                             // list overwrites each entry before advancing that count.
@@ -17993,6 +17995,28 @@
                         p+=1;
                     }
                 }
+                // Only parents with a live relative placement need a generation.
+                // Reset retires the ID-to-generation lookup. Children keep their
+                // original generation until explicitly placed or sampled again.
+                void UMSX_LayoutParent(string key,int parent) {
+                    string stamp;
+                    int serial=0;
+                    DataTableSetInt(true,key+"P",parent);
+                    if (parent&lt;=0) {
+                        DataTableValueRemove(true,key+"G");
+                        return;
+                    }
+                    stamp="UMS.anchor."+IntToString(parent);
+                    if (DataTableValueExists(true,stamp)) { serial=DataTableGetInt(true,stamp); }
+                    else {
+                        if (DataTableValueExists(true,"UMS.anchor.next")) { serial=DataTableGetInt(true,"UMS.anchor.next"); }
+                        serial+=1;
+                        DataTableSetInt(true,"UMS.anchor.next",serial);
+                        DataTableSetInt(true,stamp,serial);
+                    }
+                    DataTableSetInt(true,key+"G",serial);
+                }
+
                 // In-memory parent IDs must never be written to a checkpoint.
                 void UMSX_Position(int id,playergroup pg,int anchor,int parent,int rel,int x,int y) {
                     int p=1;
@@ -18000,7 +18024,7 @@
                     while (p&lt;c_maxPlayers) {
                         if (PlayerType(p)==c_playerTypeUser &amp;&amp; PlayerStatus(p)==c_playerStatusActive &amp;&amp; PlayerGroupHasPlayer(pg,p)) {
                             m=UMSX_LayoutKey(id,p);
-                            DataTableSetInt(true,m+"P",parent);
+                            UMSX_LayoutParent(m,parent);
                             DataTableSetString(true,m,IntToString(anchor)+" "+IntToString(rel)+" "+IntToString(x)+" "+IntToString(y));
                         }
                         p+=1;
@@ -18053,7 +18077,7 @@
                             parent=DialogControlGetRelativeControl(id,p);
                             relative=0;
                             if (parent&gt;0) { relative=DialogControlGetRelativeAnchor(id,p); }
-                            DataTableSetInt(true,pos+"P",parent);
+                            UMSX_LayoutParent(pos,parent);
                             DataTableSetString(true,pos,IntToString(DialogControlGetAnchor(id,p))+" "+IntToString(relative)+" "+IntToString(DialogControlGetOffsetX(id,p))+" "+IntToString(DialogControlGetOffsetY(id,p)));
                             DataTableSetBool(true,pos+"F",DialogControlIsFullDialog(id,p));
                         }
@@ -18305,6 +18329,7 @@
                     string v;
                     string reference;
                     int stretch;
+                    string canonical;
                     int anchor;
                     int relative;
                     int x;
@@ -18318,12 +18343,39 @@
                         }
                         if (!DataTableValueExists(true,m)) { uxUnknown+=1; return; }
                         parent=DataTableGetInt(true,m+"P");
+                        v=DataTableGetString(true,m);
+                        if (parent&gt;0 &amp;&amp; DataTableValueExists(true,m+"G")) {
+                            reference="UMS.anchor."+IntToString(parent);
+                            if (!DataTableValueExists(true,reference) || DataTableGetInt(true,reference)!=DataTableGetInt(true,m+"G")) {
+                                // A stale journal must not bind to a different object merely
+                                // because its numeric ID has been recycled. A full-size child
+                                // inherits placement and needs no relative anchor.
+                                if (DataTableValueExists(true,m+"F") &amp;&amp; DataTableGetBool(true,m+"F")) { return; }
+                                if (!UMSX_StandardControl(id)) {
+                                    DataTableSetString(true,"UMS.Block","Retired template anchor "+k+" P"+IntToString(p));
+                                    return;
+                                }
+                                parent=DialogControlGetRelativeControl(id,p);
+                                relative=0;
+                                if (parent&gt;0) {
+                                    if (parent==id || parent==DataTableGetInt(true,m+"P") || !DataTableValueExists(true,"UMS.id."+IntToString(parent))) {
+                                        DataTableSetString(true,"UMS.Block","Unresolved replacement anchor "+k+" P"+IntToString(p));
+                                        return;
+                                    }
+                                    relative=DialogControlGetRelativeAnchor(id,p);
+                                }
+                                v=IntToString(DialogControlGetAnchor(id,p))+" "+IntToString(relative)+" "+IntToString(DialogControlGetOffsetX(id,p))+" "+IntToString(DialogControlGetOffsetY(id,p));
+                            }
+                        }
                         if (parent&gt;0) {
                             reference="UMS.id."+IntToString(parent);
                             if (!DataTableValueExists(true,reference)) { uxUnknown+=1; return; }
                             UMS_SaveString(k+"rel",DataTableGetString(true,reference));
+                            // Top-left and an absolute placement both encode anchor zero.
+                            // Tag only that ambiguous case without adding another bank key.
+                            if (StringWord(v,2)=="0") { v+=" R"; }
                         }
-                        UMS_SaveString(k+"pos",DataTableGetString(true,m));
+                        UMS_SaveString(k+"pos",v);
                         return;
                     }
                     // Resolve the complete placement before changing stretch. Full-dialog
@@ -18341,8 +18393,10 @@
                             relative=StringToInt(StringWord(v,2));
                             x=StringToInt(StringWord(v,3));
                             y=StringToInt(StringWord(v,4));
-                            if (v!=IntToString(anchor)+" "+IntToString(relative)+" "+IntToString(x)+" "+IntToString(y)
-                                || (reference=="" &amp;&amp; relative!=0)) {
+                            canonical=IntToString(anchor)+" "+IntToString(relative)+" "+IntToString(x)+" "+IntToString(y);
+                            // Accept earlier four-word relative rows with an intact key.
+                            if (relative==0 &amp;&amp; reference!="" &amp;&amp; v==canonical+" R") { canonical=v; }
+                            if (v!=canonical || (reference=="" &amp;&amp; relative!=0)) {
                                 DataTableSetString(true,"UMS.VerifyError","Invalid layout coordinates "+k+" P"+IntToString(p));
                                 return;
                             }

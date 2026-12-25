@@ -79,6 +79,9 @@ let uxUnknown=0,uxSkipped=0;
 """)
 from tracked_source import tracked_source
 runtime=tracked_source()
+parent=runtime.index("void UMSX_LayoutParent(")
+install(vm,runtime[parent:runtime.index("\n}",parent)+2])
+vm.eval("function DataTableValueRemove(_,k){delete bag[k]}")
 layout=runtime[runtime.index("void UMSX_Layout("):runtime.index("int uxLayoutCount;")]
 for body in (galaxy("StockPosition"),layout):
     body=re.sub(r"void (\w+)\(([^)]*)\)",lambda m:"function "+m[1]+"("+re.sub(r"\b(?:int|bool|string) ","",m[2])+")",body)
@@ -221,6 +224,28 @@ for(let i=0;i<100;i++){
 }
 """)
 print("PASS relative anchor with both registration orders and reused child ID x100")
+
+# A native lookup may still return the old number. Sampling must not
+# overwrite the child's previous stamp without an observed new placement.
+vm.eval("""
+bag={};bank={};
+layout[1]={full:false,parent:81,rel:0,a:4,x:0,y:0};
+UMSX_Key("original",0,81);
+UMSX_StockPosition47(9);
+delete bag["UMS.anchor.81"];
+UMSX_Key("original",81,0);
+UMSX_Key("replacement",0,81);
+UMSX_LayoutParent("sibling",81);
+UMSX_StockPosition47(9);
+UMSX_Layout("stale",9,1,true);
+if(bank.stalerel || !bag["UMS.Block"]?.includes("anchor")) throw Error("reused parent accepted");
+delete bag["UMS.Block"];
+UMSX_LayoutParent("9.1",81);
+UMSX_StockPosition47(9);
+UMSX_Layout("fresh",9,1,true);
+if(bank.freshrel!=="replacement" || bag["UMS.Block"]) throw Error("fresh parent lost");
+""")
+print("PASS stock sampling preserves generation evidence until explicit reattachment")
 
 vm.eval("""
 for (const [marker,id,issue] of [[5,0,"presence"],[1,89,"presence"],[6,89,"type"]]){

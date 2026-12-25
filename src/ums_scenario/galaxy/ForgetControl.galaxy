@@ -25,6 +25,7 @@ void UMSL47_ForgetControl(int id) {
     if (DataTableValueExists(true,k) && DataTableGetInt(true,k)>0) {
         DataTableSetInt(true,k,0-DataTableGetInt(true,k));
     }
+    DataTableValueRemove(true,"UMS.anchor."+base);
     DataTableValueRemove(true,"UMS.xml."+base);
     DataTableValueRemove(true,"UMS.fadeEnd."+base);
     while (p<c_maxPlayers) {
@@ -56,6 +57,7 @@ void UMSL47_ForgetControl(int id) {
             k="UMS.pos."+suffix;
             DataTableValueRemove(true,k);
             DataTableValueRemove(true,k+"P");
+            DataTableValueRemove(true,k+"G");
             DataTableValueRemove(true,k+"F");
             // List entries are reachable only through their count. A new
             // list overwrites each entry before advancing that count.

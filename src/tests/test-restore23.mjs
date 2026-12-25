@@ -1198,7 +1198,7 @@ assert.equal(mirror["302caption11p2"],"");
 assert.equal(registry["UMS.VerifyError"],"");
 console.log('PASS missing tooltip is rejected and an explicitly empty tooltip is applied');
 
-load('Tracked','UMSX_RawGeometry','UMSX_DialogControlCreate','UMSX_DialogControlCreateInPanel','UMSX_DialogControlCreateInPanelFromTemplate');
+load('Tracked','UMSX_LayoutParent','UMSX_RawGeometry','UMSX_DialogControlCreate','UMSX_DialogControlCreateInPanel','UMSX_DialogControlCreateInPanelFromTemplate');
 let rawCalls=0;
 Object.assign(api,{
  DialogControlGetWidth:(id,p)=>{assert([303,304].includes(id));return 100*p},

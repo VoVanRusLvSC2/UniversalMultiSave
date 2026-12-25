@@ -169,6 +169,7 @@ void UMSX_Layout(string k,int id,int p,bool save) {
     string v;
     string reference;
     int stretch;
+    string canonical;
     int anchor;
     int relative;
     int x;
@@ -182,12 +183,39 @@ void UMSX_Layout(string k,int id,int p,bool save) {
         }
         if (!DataTableValueExists(true,m)) { uxUnknown+=1; return; }
         parent=DataTableGetInt(true,m+"P");
+        v=DataTableGetString(true,m);
+        if (parent>0 && DataTableValueExists(true,m+"G")) {
+            reference="UMS.anchor."+IntToString(parent);
+            if (!DataTableValueExists(true,reference) || DataTableGetInt(true,reference)!=DataTableGetInt(true,m+"G")) {
+                // A stale journal must not bind to a different object merely
+                // because its numeric ID has been recycled. A full-size child
+                // inherits placement and needs no relative anchor.
+                if (DataTableValueExists(true,m+"F") && DataTableGetBool(true,m+"F")) { return; }
+                if (!UMSX_StandardControl(id)) {
+                    DataTableSetString(true,"UMS.Block","Retired template anchor "+k+" P"+IntToString(p));
+                    return;
+                }
+                parent=DialogControlGetRelativeControl(id,p);
+                relative=0;
+                if (parent>0) {
+                    if (parent==id || parent==DataTableGetInt(true,m+"P") || !DataTableValueExists(true,"UMS.id."+IntToString(parent))) {
+                        DataTableSetString(true,"UMS.Block","Unresolved replacement anchor "+k+" P"+IntToString(p));
+                        return;
+                    }
+                    relative=DialogControlGetRelativeAnchor(id,p);
+                }
+                v=IntToString(DialogControlGetAnchor(id,p))+" "+IntToString(relative)+" "+IntToString(DialogControlGetOffsetX(id,p))+" "+IntToString(DialogControlGetOffsetY(id,p));
+            }
+        }
         if (parent>0) {
             reference="UMS.id."+IntToString(parent);
             if (!DataTableValueExists(true,reference)) { uxUnknown+=1; return; }
             UMS_SaveString(k+"rel",DataTableGetString(true,reference));
+            // Top-left and an absolute placement both encode anchor zero.
+            // Tag only that ambiguous case without adding another bank key.
+            if (StringWord(v,2)=="0") { v+=" R"; }
         }
-        UMS_SaveString(k+"pos",DataTableGetString(true,m));
+        UMS_SaveString(k+"pos",v);
         return;
     }
     // Resolve the complete placement before changing stretch. Full-dialog
@@ -205,8 +233,10 @@ void UMSX_Layout(string k,int id,int p,bool save) {
             relative=StringToInt(StringWord(v,2));
             x=StringToInt(StringWord(v,3));
             y=StringToInt(StringWord(v,4));
-            if (v!=IntToString(anchor)+" "+IntToString(relative)+" "+IntToString(x)+" "+IntToString(y)
-                || (reference=="" && relative!=0)) {
+            canonical=IntToString(anchor)+" "+IntToString(relative)+" "+IntToString(x)+" "+IntToString(y);
+            // Accept earlier four-word relative rows with an intact key.
+            if (relative==0 && reference!="" && v==canonical+" R") { canonical=v; }
+            if (v!=canonical || (reference=="" && relative!=0)) {
                 DataTableSetString(true,"UMS.VerifyError","Invalid layout coordinates "+k+" P"+IntToString(p));
                 return;
             }

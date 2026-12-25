@@ -1181,3 +1181,18 @@ and script checks, without a playthrough.
 R616 exited successfully with 854 PASS lines. The verifier and insertion
 point check were refined during that run. The focused stock-layout suite
 and both archive inspections were rerun with the final verifier.
+
+## R619 and R621 — reference identity across layout capture
+
+The regression reproduced a child saved against a foreign control after
+numeric parent ID reuse. A second case lost a top-left relative reference
+and silently applied absolute placement. Both now fail the unsafe path.
+The action suite exercises 100 detach and move cycles, explicit reattachment,
+template and unresolved anchors, and legacy and damaged rows. The stock
+sampler has a separate same-ID regression. R621 ran the offline suite to
+completion with 856 PASS lines.
+
+R619 saved and reopened the native library in the editor. Both trees have
+437 matching bodies, 287 globals, 49,919 nodes and 230 visible UMS entries.
+The comparison retained 688 function IDs with ordered parameters and 454
+paths. This checks library generation, not gameplay.

@@ -403,6 +403,28 @@ void UMSX_DialogControlSetFullDialog(int id,playergroup pg,bool value) {
         p+=1;
     }
 }
+// Only parents with a live relative placement need a generation.
+// Reset retires the ID-to-generation lookup. Children keep their
+// original generation until explicitly placed or sampled again.
+void UMSX_LayoutParent(string key,int parent) {
+    string stamp;
+    int serial=0;
+    DataTableSetInt(true,key+"P",parent);
+    if (parent<=0) {
+        DataTableValueRemove(true,key+"G");
+        return;
+    }
+    stamp="UMS.anchor."+IntToString(parent);
+    if (DataTableValueExists(true,stamp)) { serial=DataTableGetInt(true,stamp); }
+    else {
+        if (DataTableValueExists(true,"UMS.anchor.next")) { serial=DataTableGetInt(true,"UMS.anchor.next"); }
+        serial+=1;
+        DataTableSetInt(true,"UMS.anchor.next",serial);
+        DataTableSetInt(true,stamp,serial);
+    }
+    DataTableSetInt(true,key+"G",serial);
+}
+
 // In-memory parent IDs must never be written to a checkpoint.
 void UMSX_Position(int id,playergroup pg,int anchor,int parent,int rel,int x,int y) {
     int p=1;
@@ -410,7 +432,7 @@ void UMSX_Position(int id,playergroup pg,int anchor,int parent,int rel,int x,int
     while (p<c_maxPlayers) {
         if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive && PlayerGroupHasPlayer(pg,p)) {
             m=UMSX_LayoutKey(id,p);
-            DataTableSetInt(true,m+"P",parent);
+            UMSX_LayoutParent(m,parent);
             DataTableSetString(true,m,IntToString(anchor)+" "+IntToString(rel)+" "+IntToString(x)+" "+IntToString(y));
         }
         p+=1;
@@ -463,7 +485,7 @@ void UMSX_RawGeometry(int id) {
             parent=DialogControlGetRelativeControl(id,p);
             relative=0;
             if (parent>0) { relative=DialogControlGetRelativeAnchor(id,p); }
-            DataTableSetInt(true,pos+"P",parent);
+            UMSX_LayoutParent(pos,parent);
             DataTableSetString(true,pos,IntToString(DialogControlGetAnchor(id,p))+" "+IntToString(relative)+" "+IntToString(DialogControlGetOffsetX(id,p))+" "+IntToString(DialogControlGetOffsetY(id,p)));
             DataTableSetBool(true,pos+"F",DialogControlIsFullDialog(id,p));
         }
