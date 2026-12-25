@@ -1235,3 +1235,14 @@ comparison retained every field and UI mechanism and added 24 UI records,
 including the eight R626 records. The additional eight constructors in
 Fallen cover two arrow buttons, three label arrays and three wave fields.
 R630 completed with 858 PASS lines. No in-game testing in this run.
+
+## R633 — malformed appearance and layout records
+
+The stock anchor range in natives.galaxy is 0 through 8. Both coordinate
+fields now reject out-of-range values before calling a layout setter.
+Desaturation has three encodings (absent, off, on). Reject a fourth value
+before the seat replay. Both damage tests failed on the previous library
+and passed after the change. The editor saved and reopened the library,
+compiled all 437 bodies with no differences, and retained 688 function
+identities with ordered parameters and 454 visible paths. The generated
+XML has one whitespace-only line normalized.

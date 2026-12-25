@@ -18396,7 +18396,10 @@
                             canonical=IntToString(anchor)+" "+IntToString(relative)+" "+IntToString(x)+" "+IntToString(y);
                             // Accept earlier four-word relative rows with an intact key.
                             if (relative==0 &amp;&amp; reference!="" &amp;&amp; v==canonical+" R") { canonical=v; }
-                            if (v!=canonical || (reference=="" &amp;&amp; relative!=0)) {
+                            // The bank encodes the nine native positions from
+                            // c_anchorTopLeft (0) through c_anchorBottomRight (8).
+                            if (anchor&lt;0 || anchor&gt;8 || relative&lt;0 || relative&gt;8 ||
+                                v!=canonical || (reference=="" &amp;&amp; relative!=0)) {
                                 DataTableSetString(true,"UMS.VerifyError","Invalid layout coordinates "+k+" P"+IntToString(p));
                                 return;
                             }
@@ -18627,11 +18630,17 @@
                 bool UMSX_ControlPayload(string key) {
                     string field=key+"Prop";
                     int bits=UMS_LoadInt(field);
+                    int gray=UMS_LoadInt(key+"Gray");
                     int bit=1;
                     string prefix;
                     string missing="";
                     if (bits&lt;0 || bits&gt;33554431) {
                         DataTableSetString(true,"UMS.VerifyError","Invalid control mask "+field+" "+IntToString(bits));
+                        return false;
+                    }
+                    // Zero inherits the initial state, one and two are explicit off/on.
+                    if (gray&lt;0 || gray&gt;2) {
+                        DataTableSetString(true,"UMS.VerifyError","Invalid desaturation "+key+" "+IntToString(gray));
                         return false;
                     }
                     // Only check properties declared by the snapshot. No live getters.

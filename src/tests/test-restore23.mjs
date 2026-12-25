@@ -516,6 +516,11 @@ for(const invalid of [-1,33554432]){
  assert(!api.UMSX_ControlPayload("Audit"));
 }
 delete store.AuditProp;
+for(const value of [-1,0,1,2,3]){
+ store.AuditGray=value;
+ assert.equal(api.UMSX_ControlPayload("Audit"),value>=0 && value<=2);
+}
+delete store.AuditGray;
 api.UMSX_BankKeyExists=realExists;
 registry["UMS.VerifyError"]="";
 console.log("PASS all 25 declared control property payloads checked by bank type before replay");

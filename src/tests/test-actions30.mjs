@@ -553,6 +553,8 @@ console.log("PASS full-dialog property without a position record survives grid r
 // relative anchor cannot safely be interpreted as absolute placement.
 const baselineFull=full.length;
 for(const [row,ref,owner,stretch] of [
+ ['9 0 2 3','',0,1],['-1 0 2 3','',0,1],
+ ['8 9 2 3','parent',444,1],['0 -1 2 3','parent',444,1],
  ['1 4 2 3','unknown',0,1],['1 4 2 3','self',811,1],
  ['1 4 2 3','',0,1],['1 0 0','',0,1],['1 0 0 xyz','',0,1],
  ['1 0 0 0 extra','',0,1],['1 0 0 0','',0,3],['','parent',444,1]

@@ -236,7 +236,10 @@ void UMSX_Layout(string k,int id,int p,bool save) {
             canonical=IntToString(anchor)+" "+IntToString(relative)+" "+IntToString(x)+" "+IntToString(y);
             // Accept earlier four-word relative rows with an intact key.
             if (relative==0 && reference!="" && v==canonical+" R") { canonical=v; }
-            if (v!=canonical || (reference=="" && relative!=0)) {
+            // The bank encodes the nine native positions from
+            // c_anchorTopLeft (0) through c_anchorBottomRight (8).
+            if (anchor<0 || anchor>8 || relative<0 || relative>8 ||
+                v!=canonical || (reference=="" && relative!=0)) {
                 DataTableSetString(true,"UMS.VerifyError","Invalid layout coordinates "+k+" P"+IntToString(p));
                 return;
             }

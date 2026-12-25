@@ -205,11 +205,17 @@ bool UMSX_BankKeyExists(bank source,string section,string k);
 bool UMSX_ControlPayload(string key) {
     string field=key+"Prop";
     int bits=UMS_LoadInt(field);
+    int gray=UMS_LoadInt(key+"Gray");
     int bit=1;
     string prefix;
     string missing="";
     if (bits<0 || bits>33554431) {
         DataTableSetString(true,"UMS.VerifyError","Invalid control mask "+field+" "+IntToString(bits));
+        return false;
+    }
+    // Zero inherits the initial state, one and two are explicit off/on.
+    if (gray<0 || gray>2) {
+        DataTableSetString(true,"UMS.VerifyError","Invalid desaturation "+key+" "+IntToString(gray));
         return false;
     }
     // Only check properties declared by the snapshot. No live getters.
