@@ -1,0 +1,54 @@
+"""Verify the window bank key and slot separately for each emitted phase."""
+import hashlib
+from ..parser.lexer import tokens
+
+
+def verify_windows(stream, ends, rows):
+    owned = {r.split("\t")[2] for r in rows if r.startswith("WindowVacancy49\tTimerWindow\t")}
+    described = {r.split("\t")[2] for r in rows
+                 if r.startswith(("Supported\tTimerWindow\t", "Partial\tTimerWindow\t"))
+                 and "\tOwned window." in r}
+    if owned != described:
+        raise ValueError("Inconsistent owned timer window inventory")
+    if not owned:
+        return
+    by_key = {}
+    pending = {}
+    for path in owned:
+        key = '"A' + hashlib.sha256((path+"TimerWindow").encode()).hexdigest()[:16] + '"'
+        indexes = "".join('+"_"+IntToString(i%d)' % i for i in range(path.count("[")))
+        by_key[key] = path
+        for phase, checks in {
+            "Save": [f'UMS_SaveBool(k+"Live",{path}>0);', f'UMS_SaveInt(k+"Vacant49",{path});',
+                     f'UMS_WindowState(k,{path},true);'],
+            "PrepareFields": [f'{path}=UMSF49_RetireWindow(k,{path});'],
+            "CheckFields": ['if(!UMSF49_WindowRecord(k))', 'if(!UMSF49_WindowVacancy(k))'],
+            "Restore": [f'UMS_WindowState(k,{path},false);', f'UMSF49_CheckWindowPresence(k,{path});'],
+        }.items():
+            pending["UMS_Auto"+phase, key] = [f'k={key}{indexes};', *checks]
+
+    functions = {name for name, _ in pending}
+    for i, t in enumerate(stream[:-3]):
+        if t.text not in functions or stream[i+1].text != "(":
+            continue
+        start = ends[i+1]+1
+        if start >= len(stream) or stream[start].text != "{":
+            continue
+        stop = ends[start]
+        offsets = [j for j in range(start+1,stop-2)
+                   if stream[j].text=="k" and stream[j+1].text=="="]
+        for j, end in zip(offsets, offsets[1:]+[stop]):
+            key = stream[j+2].text
+            if key not in by_key:
+                continue
+            checks = pending.pop((t.text,key),None)
+            if not checks:
+                raise ValueError(f"Duplicate timer window binding {t.text} {by_key[key]}")
+            body = tuple(token.text for token in stream[j:end])
+            for check in checks:
+                expected = tuple(token.text for token in tokens(check))
+                if sum(body[k:k+len(expected)] == expected for k in range(len(body))
+                       if body[k] == expected[0]) != 1:
+                    raise ValueError(f"Invalid timer window binding {t.text} {by_key[key]} {check}")
+    if pending:
+        raise ValueError(f"Missing timer window phase {next(iter(pending))}")

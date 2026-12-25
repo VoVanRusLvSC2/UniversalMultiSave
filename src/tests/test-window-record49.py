@@ -111,3 +111,25 @@ assert "gv_widgets[i]=0;" in patched and close_releases(patched,report)==patched
 assert not index(patched)["errors"]
 assert close_releases(release.replace("gv_widgets", "elsewhere"),report)==release.replace("gv_widgets","elsewhere")
 print("PASS game-only helper releases, branch boundaries and idempotence")
+
+from ums_scenario.verification.window_records import verify_windows
+from ums_scenario.parser.lexer import tokens,pairs
+def verify(script):
+    stream=list(tokens(script))
+    verify_windows(stream,pairs(stream),report.splitlines())
+verify(code)
+for call in ("UMS_SaveInt(k+\"Vacant49\"", "UMSF49_WindowVacancy(k)", "UMSF49_CheckWindowPresence(k,gv_widgets[i0])",
+             "gv_widgets[i0]=UMSF49_RetireWindow","UMS_WindowState(k,gv_widgets[i0],false)"):
+    try:
+        verify(code.replace(call,"missing"+call))
+    except ValueError:
+        continue
+    raise AssertionError(call)
+print("PASS packed slot and key checks reject broken phases")
+
+visibility = "if (i==1) { TimerWindowShow(TimerWindowLastCreated(),PlayerGroupAll(),true); }"
+branch = source.replace("}",visibility+"}")
+assert owned_windows(branch,recipe)==set(recipe)
+assert not owned_windows(branch.replace("i==1","Call()"),recipe)
+assert not owned_windows(branch.replace("i==1","i++==1"),recipe)
+assert not owned_windows(source.replace("}","TimerWindowDestroy(gv_widgets[EventPlayer()]);}"),recipe)

@@ -154,6 +154,8 @@ def verify_private_workers(stream, ends, claims):
 
 def verify_startup_bindings(stream, ends, rows):
     """Match the callback and indexed timer operands in each generated phase."""
+    from ums_scenario.verification.window_records import verify_windows
+    verify_windows(stream, ends, rows)
     required = Counter()
     for row in rows:
         if not row.startswith("Supported\t"):

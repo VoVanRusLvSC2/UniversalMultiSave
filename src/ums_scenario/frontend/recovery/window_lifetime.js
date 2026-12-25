@@ -16,8 +16,18 @@ function umsOwnedWindows(text, requested) {
     const last="TimerWindowLastCreated";
     const claimed=new Set();
     function ownedCursor(node) {
-        const stmt=node.parent?.parent;
+        let stmt=node.parent?.parent;
         if(tag(stmt)!=="ExpressionStatement") return false;
+        // A visibility call may be the first statement of a conditional.
+        // Ascend only across pure tests; never move an assignment across it.
+        while(tag(node.parent)==="CallExpression" && stmt.parent?.statements?.[0]===stmt &&
+              tag(stmt.parent.parent)==="IfStatement") {
+            const branch=stmt.parent.parent;
+            if(!umsEveryNode(branch.expression,n=>!["CallExpression","PostfixUnaryExpression",
+                "PrefixUnaryExpression"].includes(tag(n)) && (tag(n)!=="BinaryExpression" ||
+                ["==","!=","<",">","<=",">=","&&","||"].includes(spell(n.operatorToken))))) return false;
+            stmt=branch;
+        }
         const list=stmt.parent.statements;
         for(let i=(list?.indexOf(stmt)??0)-1;i>=0;i--) {
             const expr=list[i].expression,fn=call(expr);
@@ -29,7 +39,7 @@ function umsOwnedWindows(text, requested) {
                 return true;
             }
             if(fn==="TimerWindowShow" || fn==="TimerWindowShowBorder") {
-                if(expr.arguments.slice(1).some(arg=>!["TrueKeyword","FalseKeyword"].includes(tag(arg)) &&
+                if(call(expr.arguments[0])!==last || expr.arguments.slice(1).some(arg=>!["TrueKeyword","FalseKeyword"].includes(tag(arg)) &&
                     !(call(arg)==="PlayerGroupAll" && !arg.arguments.length && !shadow.has("PlayerGroupAll")))) return false;
                 continue;
             }
@@ -78,6 +88,10 @@ function umsOwnedWindows(text, requested) {
            tag(use.parent)==="ExpressionStatement") {
             if(call(use.right)===last) { entry.sites++;continue; }
             if(spell(use.right)==="c_timerWindowNone") { entry.clear++;continue; }
+        }
+        if(call(use)==="TimerWindowDestroy" && indexed &&
+           !["Identifier","NumericLiteral"].includes(tag(ref.argumentExpression))) {
+            candidates.delete(name); continue;
         }
         if(["TimerWindowShow","TimerWindowShowBorder","TimerWindowDestroy","TimerWindowVisible"].includes(call(use))
            && use.arguments[0]===ref) continue;
