@@ -9,9 +9,12 @@ from compare_scenario_reports import read_evidence
 
 def proof_columns(parent, facts):
     """Report evidence independently. An absent event record cannot prove no events."""
-    if "GraphControl49" in facts:
+    if "BuilderControl49" in facts:
+        properties = "builder journal + flags + layout"
+        events = "checked callback" if "BuilderEvent49" in facts else "closed uses"
+    elif "GraphControl49" in facts:
         properties = "projected journal + flags + layout"
-        events = "checked click" if {"ClickRoute48", "IndexedClick49", "ReverseClick49"} & facts.keys() else "closed uses"
+        events = "checked click" if {"ClickRoute48", "IndexedClick49", "ReverseClick49", "ExcludedClick49"} & facts.keys() else "closed uses"
     elif "CheckedRoute49" in facts:
         properties, events = "checked + flags + layout", "checked callback"
     elif "Decoration49" in facts:
@@ -20,7 +23,7 @@ def proof_columns(parent, facts):
         properties = "flags + layout only"
         events = ("selection route" if "ClickSelection48" in facts else
                   "click route" if "ClickRoute48" in facts else "unresolved")
-    return ("projected factory" if "WindowEdge49" in facts else "split factory" if facts.get("SplitChild48") == parent else "unresolved",
+    return ("builder factory" if "BuilderControl49" in facts else "projected factory" if "WindowEdge49" in facts else "split factory" if facts.get("SplitChild48") == parent else "unresolved",
             "owner checked", "geometry checked", properties, events,
             "prior instances" if "Displaced48" in facts else "no displacement record",
             "mixed" if "CellRange48" in facts else "single")
@@ -45,6 +48,15 @@ def inventory(manifest):
                 if state != "Supported" or "WindowEdge49" not in facts:
                     raise ValueError(f"{name} {path} inconsistent projected control")
                 gap = "Verified projected route"
+            elif "BuilderControl49" in facts:
+                owner, native, codec, effects = facts["BuilderControl49"].split("\t")
+                if (state!="Supported" or owner!=parent or codec!="Raw48"
+                        or facts.get("ProjectedChild48")!=parent or not effects
+                        or not native.startswith("c_triggerControlType")):
+                    raise ValueError(f"{name} {path} inconsistent builder projection")
+                if "BuilderEvent49" in facts and not {"ClickRoute48", "IndexedClick49", "ReverseClick49", "ExcludedClick49"} & facts.keys():
+                    raise ValueError(f"{name} {path} missing builder listener")
+                gap = "Verified builder projection"
             elif "WindowEdge49" in facts:
                 gap = "Prove property and event coverage"
             elif "CheckedRoute49" in facts:
@@ -85,7 +97,7 @@ def compare_cohort(before, after):
         target = current.get((name, path))
         if not target or target[2] != row[2]:
             raise ValueError(f"{name} {path} lost or changed owner")
-        if target[3] == "Supported" and target[4] != "Verified projected route":
+        if target[3] == "Supported" and target[4] not in {"Verified projected route", "Verified builder projection"}:
             raise ValueError(f"{name} {path} needs review outside the graph")
         totals[name][target[3]] += 1
     return totals

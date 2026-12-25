@@ -100,3 +100,31 @@ expect(!UMSF48_CheckChildBinding(key,9,2));
 expect(UMSF48_CheckChildBinding(key,9,3));
 """)
 print("PASS orphaned payload rejected before mutation, legacy absence retained, foreign capture stops before payload")
+
+from ums_scenario.verification.click_routes import verify_click_routes
+from ums_scenario.verification.live_owners import verify_live_owners
+
+box=source.replace("DialogControlCreate(gv_menu.lv_window,c_triggerControlTypeButton);",
+    'libNtve_gf_CreateDialogItemCheckBox(gv_menu.lv_window,20,20,c_anchorTop,0,0,StringToText(""),false);')+"""
+trigger gt_select;
+bool OnSelect(bool a,bool b){
+    if(EventDialogControl()==gv_menu.lv_button){return true;}
+    return false;
+}
+void InitMap(){
+    gt_select=TriggerCreate("OnSelect");
+    TriggerAddEventDialogControl(gt_select,c_playerAny,c_invalidDialogControlId,c_triggerControlEventTypeChecked);
+}
+"""
+script,log=generate(box,[],[],expanded=True,lifecycle=Lifecycle())
+assert "ChildChecked49" in log and "BuilderCheckbox49" in log, log
+for expected,text in ((True,box),(False,box.replace("EventTypeChecked","EventTypeClick"))):
+    stream=list(tokens(script+text))
+    verify_live_owners(stream,pairs(stream),log.splitlines())
+    try:
+        verify_click_routes(stream,pairs(stream),log.splitlines())
+    except ValueError:
+        if expected: raise
+    else:
+        assert expected
+print("PASS child checkbox requires an unchanged wildcard checked event")

@@ -610,7 +610,7 @@ function umsWidgets(file,text,lazy=[]) {
         return result;
     }
     const effects49=umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,containingFunction,visibilityOnly,borrowedReads});
-    function recordNative(n,kind,creator) {
+    function recordNative(n,kind,creator,scratch=null) {
         effects49.factory(widgetOwners.length,creator,n);
         const stmt=n.parent, list=stmt.parent?.statements;
         if (!kind || !list || stmt.expression!==n) return;
@@ -640,7 +640,7 @@ function umsWidgets(file,text,lazy=[]) {
             }
         }
         const end=claimTail(list,at+1,n.left,anchors);
-        effects49.factory(widgetOwners.length,creator,n,end);
+        effects49.factory(widgetOwners.length,creator,n,end,scratch);
         if (end<list.length && tag(list[end])==="ForStatement" &&
             tag(stmt.parent.parent)==="FunctionDeclaration" && tag(n.left)==="Identifier") {
             const tail=list.slice(end);
@@ -718,8 +718,13 @@ function umsWidgets(file,text,lazy=[]) {
                 const bar=call(expr)==="DialogControlCreate" && sdkUI(expr) &&
                     spell(expr.arguments[1])==="c_triggerControlTypeProgressBar" && list[i+1]===n.parent;
                 const nativeType=bar ? "c_triggerControlTypeProgressBar" : origin?.kind || stockType(expr);
-                if (nativeType && list.slice(i+1,list.indexOf(n.parent)).every(s=>call(s.expression)))
-                    recordNative(n,nativeType,expr);
+                if (nativeType) {
+                    const between=list.slice(i+1,list.indexOf(n.parent));
+                    const scratch=between.some(s=>!call(s.expression))
+                        ? umsPlacementScratch(n,{tag,spell,call,sdkUI}) : null;
+                    if (between.every(s=>call(s.expression) || (scratch && s.expression===scratch)))
+                        recordNative(n,nativeType,expr,scratch);
+                }
                 widgetOwners.push([id,c?"Control":"Dialog",parent]);
                 literalSlot();
                 if (c) claimSlots.push([id,claimIndices(n.left),n.right.expression.pos]);
@@ -980,7 +985,7 @@ function umsWidgets(file,text,lazy=[]) {
     // Python still proves every consumer has a live reconstruction route.
     const anchored=linkedControls.filter(([, , , [children,copies]])=>children.length && !copies.length);
     const controlEffects=effects49.collect([...independent,...anchored],widgetOwners);
-    return {reverseClicks:clicks.reversed,indexedClicks:clicks.indexed,controlEffects,stockForms,decorations,startupPositions,linkedOrigins,startupWindows,startupCaptions,startupAnchors,overwrittenClaims:overwrittenClaims(),clicks:[clicks.listeners,clicks.comparisons],clickSelections:clicks.selections,cellRanges,rawControls:independent,waitBorrows,linkedControls,relativeControls,replacedControls,dialogSlots,dialogAliases,explicitChildren,delayedChildren,delayedParents,borrowedControls,claimSlots,assignmentAxes,buttonTransfers,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
+    return {checkedListeners:clicks.checked,excludedClicks:clicks.excluded,reverseClicks:clicks.reversed,indexedClicks:clicks.indexed,controlEffects,stockForms,decorations,startupPositions,linkedOrigins,startupWindows,startupCaptions,startupAnchors,overwrittenClaims:overwrittenClaims(),clicks:[clicks.listeners,clicks.comparisons],clickSelections:clicks.selections,cellRanges,rawControls:independent,waitBorrows,linkedControls,relativeControls,replacedControls,dialogSlots,dialogAliases,explicitChildren,delayedChildren,delayedParents,borrowedControls,claimSlots,assignmentAxes,buttonTransfers,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
         constructors,directWidgets,placements,helperControls,unprovenGetters,unsafeScalar:[...new Set([...unsafeScalar,...relativeReads.keys(),...shadows])],
         relativeOnly:[...relativeReads].filter(([id])=>!unsafeScalar.has(id) && !shadows.has(id.split(".")[0])),
         recipes,dormant,vacant,literalSlots,opaqueRetirement,widgetRetirements,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all,unknownRetirement};

@@ -896,7 +896,8 @@ def generate(
         from .verification.ui_contracts import describe_live_controls
         describe_live_controls(report, live_links, raw, displaced)
         from .verification import click_routes
-        click_routes.describe(source, fixed_triggers, raw, report, graph.edges)
+        click_routes.describe(source, fixed_triggers, raw, report, set(graph.edges) |
+                              {r.split("\t")[2] for r in report if r.startswith("ProjectedChild48\t")})
         decorations.describe(report, profiles)
         from .verification import graph_controls
         graph_controls.describe(source, report, graph, raw, displaced, scripts.include_names)
@@ -906,6 +907,9 @@ def generate(
         graph.registered = registered_profiles(rows, scripts, scalar, rebuild, factory_positions, covered_operations)
     if expanded:
         from .verification.graph_controls import built_controls
+        if children:
+            from .verification.click_routes import describe_children
+            describe_children(source, fixed_triggers, children, report)
         built_controls(source, report, graph, raw, children, scripts.include_names)
     if shared_recipes and shared_recipes.labels and not positioned:
         lines.append(galaxy("StockPosition"))

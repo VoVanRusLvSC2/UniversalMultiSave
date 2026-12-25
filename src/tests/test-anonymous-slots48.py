@@ -99,6 +99,9 @@ state,hud=scan(fixture)
 assert list(state.private_images.values()) == ["fade", "fixed"]*6
 code,report=generate("",[],[],expanded=True,scripts=state)
 assert report.count('IndexedImageCheck49') == 12
+assert report.count('RegisteredControl49') == 12, report[:900]
+assert report.count('Supported\tControl\tgv_umsAnon48_') == 12
+assert report.count('Partial\tControl\tgv_umsAnon48_') == 1
 for check in ('UMSX_CheckStartupImage47(k,','UMSL48_CheckArtwork(k,','!UMSL48_HasArtwork(k)'):
     assert code.count(check) == 12, check
 assert not index(code)["errors"] and not index(hud)["errors"]
@@ -118,3 +121,14 @@ for call in ("UMSX_CheckStartupImage47(k,", "UMSL48_CheckArtwork(k,", "UMSL48_Ha
     else:
         raise AssertionError(call)
 print("PASS packed image verification rejects missing capture, preflight or readback")
+
+priority="libNtve_gf_SetDialogItemRenderPriority(DialogControlLastCreated(),400,PlayerGroupAll());"
+label='libNtve_gf_CreateDialogItemLabel(DialogLastCreated(),30,15,c_anchorCenter,0,0,StringToText(""),Color(100,100,100),false,1.0);'
+style='libNtve_gf_SetDialogItemStyle(DialogControlLastCreated(),"Title",PlayerGroupAll());'
+for constructor, setter in ((image,priority),(label,style)):
+    for action, expected in ((setter,1),(setter.replace("PlayerGroupAll()", "PlayerGroupSingle(1)"),0)):
+        state,hud=scan(source.replace(button+button,constructor+action+button))
+        code,report=generate("",[],[],expanded=True,scripts=state)
+        assert report.count("RegisteredControl49") == expected, report[:900]
+        assert not index(code)["errors"]
+print("PASS anonymous defaults require a typed setter and all-seat audience")

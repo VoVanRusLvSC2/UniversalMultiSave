@@ -90,7 +90,7 @@ function umsControlClaimTail({tag,spell,call,sdkUI,defs,hiddenCalls,shadowedCons
         // engine cursor. Keep this out of the pre-assignment proof.
         if (!advanced && name==="DialogControlFadeTransparency") {
             const [target, group, duration, opacity]=expr.arguments;
-            return tag(target)==="Identifier" && tag(lhs)==="Identifier" &&
+            return axes(target) && axes(lhs) &&
                 spell(target)===spell(lhs) && call(group)==="PlayerGroupAll" &&
                 !group.arguments.length && !defs.has("PlayerGroupAll") && !hiddenCalls.has("PlayerGroupAll") &&
                 tag(duration)==="NumericLiteral" && tag(opacity)==="NumericLiteral";
@@ -261,4 +261,45 @@ function umsIndependentGrid(tail,{tag,spell,call,sdkUI,stockType,hiddenCalls,def
         sdk_utils.forEachChild(node,child=>{stack.push(child);});
     }
     return paired;
+}
+
+// A second LastCreated copy is safe only when every read of the local
+// resolves back to the same named cell as a placement argument. Escapes,
+// shadowing and aliases used by another constructor remain unproven.
+function umsPlacementScratch(assign,{tag,spell,call,sdkUI}) {
+    const stmt=assign.parent, list=stmt.parent?.statements;
+    if(!list) return null;
+    const previous=list[list.indexOf(stmt)-1]?.expression;
+    if(tag(previous)!=="BinaryExpression" || spell(previous.operatorToken)!=="=" ||
+       tag(previous.left)!=="Identifier" || call(previous.right)!=="DialogControlLastCreated" ||
+       !sdkUI(previous.right)) return null;
+    let fn=stmt;
+    while(fn && tag(fn)!=="FunctionDeclaration") fn=fn.parent;
+    if(!fn) return null;
+    const name=spell(previous.left);
+    const decl=fn.body.statements.find(s=>tag(s)==="VariableDeclaration" &&
+        spell(s.type)==="int" && spell(s.name)===name && s.pos<previous.pos);
+    if(!decl) return null;
+    // A later unconditional write in the function body kills the alias,
+    // even when the previous placement ran inside a loop.
+    const overwrite=fn.body.statements.find(s=>s.pos>assign.end && tag(s)==="ExpressionStatement" &&
+        tag(s.expression)==="BinaryExpression" && spell(s.expression.operatorToken)==="=" &&
+        tag(s.expression.left)==="Identifier" && spell(s.expression.left)===name &&
+        call(s.expression.right)==="DialogControlLastCreated" && sdkUI(s.expression.right));
+    let reads=0;
+    const pending=fn.body.statements.filter(s=>!overwrite || s.pos<overwrite.pos);
+    while(pending.length) {
+        const node=pending.pop();
+        if(tag(node)==="Identifier" && spell(node)===name && node!==decl.name && node!==previous.left) {
+            const parent=node.parent;
+            if(tag(parent)==="BinaryExpression" && parent.left===node && spell(parent.operatorToken)==="=" &&
+               spell(parent.right)==="c_invalidDialogControlId" && parent.pos<previous.pos) continue;
+            if(call(parent)!=="DialogControlSetPositionRelative" || !sdkUI(parent) ||
+               parent.arguments[3]!==node || umsPlacementHost(node,{tag,spell,call,sdkUI})!==assign.left)
+                return null;
+            reads++;
+        }
+        sdk_utils.forEachChild(node,c=>{pending.push(c);});
+    }
+    return reads ? previous : null;
 }

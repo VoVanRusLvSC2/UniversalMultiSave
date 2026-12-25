@@ -242,6 +242,9 @@ print("PASS reversed click expressions preserve array axes and reject arithmetic
 
 checkbox=source.replace("DialogControlCreate(gv_host[i],c_triggerControlTypeButton);",
     'libNtve_gf_CreateDialogItemCheckBox(gv_host[i],20,20,c_anchorTop,0,0,StringToText(""),false);')
+assert "GraphControl49" not in generate(checkbox,[],[],expanded=True)[1]
+checkbox=checkbox.replace(
+    "c_triggerControlEventTypeClick);","c_triggerControlEventTypeClick); TriggerAddEventDialogControl(gt_pick,c_playerAny,c_invalidDialogControlId,c_triggerControlEventTypeChecked);")
 script,log=generate(checkbox,[],[],expanded=True)
 assert "GraphControl49" in log, log
 rows=log.splitlines()
@@ -254,3 +257,39 @@ except ValueError:
 else:
     raise AssertionError("unchecked checkbox origin")
 print("PASS projected checkbox requires a proven stock factory")
+
+excluded=source.replace("EventDialogControl()==", "EventDialogControl()!=")
+script,log=generate(excluded,[],[],expanded=True)
+assert "ExcludedClick49" in log and "GraphControl49" in log, log
+rows=log.splitlines()
+check(script+excluded)
+try:
+    check(script+source)
+except ValueError:
+    pass
+else:
+    raise AssertionError("negated click condition became equality")
+print("PASS exclusion comparison preserves click polarity")
+
+# Scratch IDs can feed a relative position without escaping the builder.
+placement = """
+int[5] gv_window;
+int[5] gv_base;
+int[5] gv_overlay;
+void Place(int i) {
+    int tmp;
+    DialogControlCreate(gv_window[i],c_triggerControlTypeImage);
+    tmp=DialogControlLastCreated();
+    gv_base[i]=DialogControlLastCreated();
+    DialogControlCreate(gv_window[i],c_triggerControlTypeImage);
+    DialogControlSetPositionRelative(DialogControlLastCreated(),PlayerGroupAll(),c_anchorTop,tmp,c_anchorTop,0,0);
+    gv_overlay[i]=DialogControlLastCreated();
+}
+"""
+def handles(script):
+    facts=index(script)["widgets"]
+    return {facts["widgetOwners"][row[0]][0] for row in facts["rawControls"]}
+assert "gv_base[]" in handles(placement)
+assert "gv_base[]" not in handles(placement.replace("int tmp;", "int tmp; int alias;").replace("gv_overlay[i]=", "alias=tmp; gv_overlay[i]="))
+assert "gv_base[]" not in handles(placement.replace("c_anchorTop,tmp", "c_anchorTop,tmp+1"))
+print("PASS placement scratch alias requires direct local consumption and no escapes")

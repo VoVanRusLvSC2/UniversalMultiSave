@@ -206,7 +206,7 @@ tail=code[code.index("bool UMS_AutoCheckFields"):]
 body=list(tokens(tail))
 install(vm,tail[:body[pairs(body)[next(i for i,t in enumerate(body) if t.text=="{")]].end])
 vm.eval("""
-const c_triggerControlTypeLabel=2,c_triggerControlTypeButton=1;
+const c_triggerControlTypeLabel=2,c_triggerControlTypeButton=1,c_triggerControlTypeCheckBox=4;
 function UMSX_ControlPayload(k){return bank.has(k+"Prop16")}
 function UMSX_FadePayload(k){return !bank.has(k+"F")}
 const libA55E0401_gv_ums_src=1,libA55E0401_gv_ums_sec="test";

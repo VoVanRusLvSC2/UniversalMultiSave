@@ -22,6 +22,7 @@ string UMSF49_CheckJournal(string k,string m,int mask) {
     if ((mask&1024)!=0 && (!DataTableValueExists(true,m+"Prop1024") || DataTableGetInt(true,m+"Prop1024")!=UMS_LoadInt(k+"Prop1024"))) { return "image type"; }
     if ((mask&2048)!=0 && (!DataTableValueExists(true,m+"Prop2048") || DataTableGetInt(true,m+"Prop2048")!=UMS_LoadInt(k+"Prop2048"))) { return "blend"; }
     if ((mask&4096)!=0 && (!DataTableValueExists(true,m+"Prop4096") || DataTableGetBool(true,m+"Prop4096")!=UMS_LoadBool(k+"Prop4096"))) { return "tile"; }
+    if ((mask&8192)!=0 && (!DataTableValueExists(true,m+"Prop8192") || DataTableGetInt(true,m+"Prop8192")!=UMS_LoadInt(k+"Prop8192"))) { return "render priority"; }
     if ((mask&256)!=0 && (!DataTableValueExists(true,m+"Prop256") || DataTableGetString(true,m+"Prop256")!=UMS_LoadString(k+"Prop256"))) { return "style"; }
     return "";
 }

@@ -26,7 +26,7 @@ def plan_anonymous(facts, recipes, state, source, sources):
         stem = "gv_umsAnon48_" + sha256(owner.encode()).hexdigest()[:16] + "_"
         if any(stem in text for text in sources):
             continue
-        for ordinal, (creator, args, start, end, stop, mode) in enumerate(sites):
+        for ordinal, (creator, args, start, end, stop, mode, *proof) in enumerate(sites):
             if not (decl <= start < end < stop <= len(source) and source.startswith(creator, start)
                     and source[end-1] == ")" and source[stop-1] == ";"):
                 raise ValueError(f"Bad anonymous control span for {owner}")
@@ -43,6 +43,15 @@ def plan_anonymous(facts, recipes, state, source, sources):
             recipes[field] = (owner, (creator, tuple(args), stop))
             if mode:
                 state.private_images[name+"[i0]"] = mode
+                # This handle is generated after the initial AST inventory.
+                # The anonymous pass proves all cursor uses up to replacement.
+                if creator == "libNtve_gf_CreateDialogItemImage" and mode in {"fixed", "fade"}:
+                    effects = ["DialogControlFadeTransparency"] if mode == "fade" else []
+                    state.registered_effects[field] = ("c_triggerControlTypeImage", effects, [])
+            elif proof and proof[0]:
+                kind = creator.removeprefix("libNtve_gf_CreateDialogItem")
+                if kind in {"Label", "Image"}:
+                    state.registered_effects[field] = ("c_triggerControlType"+kind, proof[0], proof[0])
         for callback, local in transfers:
             state.control_locals.setdefault(callback, set()).add(local)
         covered.add(owner)

@@ -24,10 +24,15 @@ def covered_operations(kind, makers, baseline):
     # No safe getter exists for inherited overrides. Accept them only
     # when every constructor establishes an explicit all-seat baseline.
     allowed.update(set(baseline) & {"libNtve_gf_SetDialogItem" + op for op in (
-        "ImageType", "Style", "DesaturationColor", "AcceptMouse", "Image2", "BackgroundVisible")})
+        "ImageType", "Style", "RenderPriority", "DesaturationColor", "AcceptMouse", "Image2", "BackgroundVisible")})
     if makers == ["libNtve_gf_CreateDialogItemImage"]:
         allowed.add("libNtve_gf_SetDialogItemImageType")
     return allowed
+
+
+def verified_routes(report):
+    return {(r[2], r[4]) for r in (line.split("\t") for line in report)
+            if r[0] in {"ClickRoute48", "IndexedClick49", "ReverseClick49", "ExcludedClick49", "ChildClick49", "ChildChecked49"}}
 
 
 def describe(source, report, graph, raw, displaced, includes):
@@ -37,8 +42,7 @@ def describe(source, report, graph, raw, displaced, includes):
     graph.bind_layout(widgets)
     facts = widgets.get("controlEffects", ())
     uses = {ref: rest for ref, *rest in facts}
-    routes = {(r[2], r[4]) for r in (line.split("\t") for line in report)
-              if r[0] in {"ClickRoute48", "IndexedClick49", "ReverseClick49"}}
+    routes = verified_routes(report)
     for i, line in enumerate(report.copy()):
         parts = line.split("\t", 3)
         if parts[:2] != ["Partial", "Control"]:
@@ -61,6 +65,18 @@ def describe(source, report, graph, raw, displaced, includes):
         if any((path, fn) not in routes for fn in events):
             report.append(f"GraphGap49\tControl\t{path}\tUnverified listener {events}")
             continue
+        if checkbox and events:
+            # Checked and Click are different subscriptions. Reusing the
+            # same callback for both must not erase the Checked requirement.
+            matching = [r.split("\t") for r in report if r.startswith(("ClickRoute48\t","IndexedClick49\t"))
+                        and r.split("\t")[2] == path]
+            checked = widgets.get("checkedListeners", ())
+            if any(not any(r[4]==fn and checked.count(r[3])==1 for r in matching) for fn in events):
+                report.append(f"GraphGap49\tControl\t{path}\tMissing checked subscription")
+                continue
+            for r in matching:
+                if r[4] in events:
+                    report.append("\t".join(["ProjectedChecked49", *r[1:]]))
         allowed = covered_operations(kind, makers, baseline)
         if path in graph.anchors:
             allowed.add("DialogControlSetPositionRelative")
@@ -84,6 +100,7 @@ def built_controls(source, report, graph, raw, children, includes):
     A scalar child uses a Child tag. Projected cells use the Raw48 codec and
     reuse any ID published by the builder before attempting native creation.
     """
+    routes = verified_routes(report)
     projected = {r[2]:r[3] for r in (line.split("\t") for line in report)
                  if r[0] == "ProjectedChild48"}
     if not children and not projected:
@@ -115,11 +132,21 @@ def built_controls(source, report, graph, raw, children, includes):
             continue
         kind = native.removeprefix("c_triggerControlType")
         makers, writes, events, escapes, baseline = uses[name]
-        if kind not in {"Label", "Button", "Image"} or events or escapes or len(makers)!=1:
+        checkbox = kind == "CheckBox" and makers == ["libNtve_gf_CreateDialogItemCheckBox"]
+        if (not checkbox and kind not in {"Label", "Button", "Image"}) or escapes or len(makers)!=1:
+            continue
+        if any((path, fn) not in routes for fn in events):
             continue
         if not set(writes) <= covered_operations(kind,makers,baseline):
             continue
+        if checkbox and any(not any(r.startswith(f"ChildChecked49\tControl\t{path}\t") and
+                                     r.split("\t")[4]==fn for r in report) for fn in events):
+            continue
+        if checkbox:
+            report.append(f"BuilderCheckbox49\tControl\t{path}\t{makers[0]}")
         graph.built[path] = native, parent, codec
+        for fn in sorted(events):
+            report.append(f"BuilderEvent49\tControl\t{path}\t{fn}")
         report.append("\t".join(("BuilderControl49","Control",path,parent,native,codec,",".join(writes) or "constructor")))
         report[i] = (f"Supported\tControl\t{path}\tBuilder stock control. Parent, presence, type, placement "
                      "and seat journal checked. Localized text presence only. Fade interpolation approximate.")

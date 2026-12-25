@@ -499,6 +499,12 @@ void UMSX_RawGeometry(int id) {
     while (p<c_maxPlayers) {
         if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive) {
             m="UMS.ui."+IntToString(id)+"."+IntToString(p);
+            // Mark only materialized stock checkboxes. A numeric type alone
+            // does not prove that the getter is available on an unbound ID.
+            if (DialogControlGetType(id)==c_triggerControlTypeCheckBox) {
+                DataTableSetInt(true,m+"Prop",64);
+                DataTableSetBool(true,m+"Prop64",DialogControlGetPropertyAsBool(id,c_triggerControlPropertyChecked,p));
+            }
             // Only raw image constructors have a known empty texture.
             // XML controls inherit art and never enter this path.
             if (blank) {

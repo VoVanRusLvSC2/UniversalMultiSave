@@ -1,10 +1,10 @@
 // Record direct comparisons, not arbitrary reads of the event cursor.
 // The compiler must separately prove that the callback has a fixed owner.
 function umsClickRoutes({tag,spell,call,defs,hiddenCalls,localNames,containingFunction}) {
-    const listeners=[], comparisons=[], selections=[], indexed=[], reversed=[];
+    const listeners=[], checked=[], comparisons=[], selections=[], indexed=[], reversed=[], excluded=[];
     // Keep the entire operand so packed-script verification can distinguish
     // a player index from an unrelated slot in the same declaration.
-    function indexedComparison(test,reverse=false) {
+    function indexedComparison(test,reverse=false,output=indexed) {
         const operand=reverse ? test.left : test.right;
         let root=operand, axes=0;
         while(tag(root)==="PropertyAccessExpression" || tag(root)==="ElementAccessExpression") {
@@ -17,7 +17,7 @@ function umsClickRoutes({tag,spell,call,defs,hiddenCalls,localNames,containingFu
             root=root.expression;
         }
         if((!axes && !reverse) || tag(root)!=="Identifier" || localNames.has(spell(root))) return;
-        (reverse ? reversed : indexed).push([containingFunction(test), spell(operand)]);
+        (reverse ? reversed : output).push([containingFunction(test), spell(operand)]);
     }
     const builtin=name=>!defs.has(name) && !hiddenCalls.has(name);
     function observe(n) {
@@ -26,11 +26,19 @@ function umsClickRoutes({tag,spell,call,defs,hiddenCalls,localNames,containingFu
             if(n.arguments.length===4 && tag(owner)==="Identifier" && !localNames.has(spell(owner)) &&
                [seat,target,event].every(a=>tag(a)==="Identifier" && builtin(spell(a))) &&
                spell(seat)==="c_playerAny" && spell(target)==="c_invalidDialogControlId" &&
-               spell(event)==="c_triggerControlEventTypeClick" && builtin(call(n))) listeners.push(spell(owner));
+               builtin(call(n))) {
+                if(spell(event)==="c_triggerControlEventTypeClick") listeners.push(spell(owner));
+                if(spell(event)==="c_triggerControlEventTypeChecked") checked.push(spell(owner));
+            }
         }
         if(call(n)!=="EventDialogControl" || !builtin(call(n)) || n.arguments.length) return;
         const test=n.parent;
-        if(tag(test)!=="BinaryExpression" || spell(test.operatorToken)!=="==") return;
+        if(tag(test)!=="BinaryExpression") return;
+        if(spell(test.operatorToken)==="!=" && test.left===n) {
+            indexedComparison(test,false,excluded);
+            return;
+        }
+        if(spell(test.operatorToken)!=="==") return;
         if(test.right===n) {indexedComparison(test,true);return;}
         if(test.left!==n) return;
         indexedComparison(test);
@@ -65,5 +73,5 @@ function umsClickRoutes({tag,spell,call,defs,hiddenCalls,localNames,containingFu
         if(selection) {selections.push([containingFunction(n),names.join("."),...selection]);return;}
         comparisons.push([containingFunction(n),names.join("."),slot]);
     }
-    return {observe,listeners,comparisons,selections,indexed,reversed};
+    return {observe,checked,listeners,comparisons,selections,indexed,reversed,excluded};
 }

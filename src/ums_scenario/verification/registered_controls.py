@@ -65,6 +65,15 @@ def verify(stream, ends, rows):
     supported -= _families(rows, {e[2] for e in entries})
     if supported:
         raise ValueError("Missing registered control evidence")
+    from .graph_controls import verified_routes
+    routes = verified_routes(rows)
+    for row in rows:
+        if row.startswith("BuilderEvent49\t"):
+            _, role, child, fn = row.split("\t")
+            if role != "Control" or child not in built_supported or (child,fn) not in routes:
+                raise ValueError(f"Unverified builder listener {child} in {fn}")
+    checkboxes = {r.split("\t")[2] for r in rows if r.startswith("BuilderCheckbox49\tControl\t")
+                  and r.endswith("\tlibNtve_gf_CreateDialogItemCheckBox")}
     builders = {}
     literal = {}
     claims = {r.split("\t")[2]:r.split("\t")[3] for r in rows
@@ -74,7 +83,8 @@ def verify(stream, ends, rows):
         if (role != "Control" or codec not in {"Child","Raw48"} or not effects or child not in built_supported
                 or claims.get(child)!=parent or f"{route}\tControl\t{child}\t{parent}" not in rows
                 or f"StockPosition\tControl\t{child}" not in rows
-                or native not in {"c_triggerControlType"+t for t in ("Label","Image","Button")}):
+                or (child in checkboxes) != (native=="c_triggerControlTypeCheckBox")
+                or native not in {"c_triggerControlType"+t for t in ("Label","Image","Button","CheckBox")}):
             raise ValueError(f"Incomplete parent builder for {child}")
         built_supported.remove(child)
         key = '"' + binding_key(child, role) + '"'

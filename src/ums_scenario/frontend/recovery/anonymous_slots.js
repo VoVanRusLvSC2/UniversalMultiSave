@@ -73,6 +73,29 @@ function umsAnonymousSlots(left,file,{tag,spell,call,path,argument,sdkUI,keepsDi
         }
         return "";
     }
+    // Static setters can establish a baseline even when the constructor
+    // receives a dynamic caption. A cursor escape or branch stops proof.
+    function closedSetters(stmt,creator,args) {
+        const label=creator==="libNtve_gf_CreateDialogItemLabel";
+        if(!label && creator!=="libNtve_gf_CreateDialogItemImage") return null;
+        if(args.some(v=>v.startsWith("@") && !(label && v==="@caption"))) return null;
+        const writes=new Set();
+        for(let next=nextStatement(stmt); next; next=nextStatement(next)) {
+            const expr=next.expression, name=call(expr);
+            if(tag(next)!=="ExpressionStatement" || !sdkUI(expr)) return null;
+            if(/^libNtve_gf_CreateDialogItem(Image|Button|CheckBox|Label)$/.test(name))
+                return !expr.arguments.some(readsLast) && writes.size ? [...writes].sort() : null;
+            const [item,value,group]=expr.arguments;
+            if(expr.arguments.length!==3 || call(item)!=="DialogControlLastCreated" || !sdkUI(item) ||
+               call(group)!=="PlayerGroupAll" || !safeCall(call(group)) || group.arguments.length) return null;
+            if(label && name==="libNtve_gf_SetDialogItemStyle" && tag(value)==="StringLiteral" ||
+               !label && name==="libNtve_gf_SetDialogItemRenderPriority" && tag(value)==="NumericLiteral" ||
+               name==="libNtve_gf_SetDialogItemColor" && ["Color","ColorWithAlpha"].includes(call(value)) &&
+                   safeCall(call(value)) && value.arguments.every(x=>tag(x)==="NumericLiteral")) writes.add(name);
+            else return null;
+        }
+        return null;
+    }
     function visit(stmt) {
         if (tag(stmt)==="Block") return stmt.statements.every(visit);
         if (tag(stmt)==="IfStatement") {
@@ -104,7 +127,7 @@ function umsAnonymousSlots(left,file,{tag,spell,call,path,argument,sdkUI,keepsDi
             if (args.includes(null)) return false;
             if (name.endsWith("Label") && args[7]!=="false") return false;
             const mode=name.endsWith("Image") ? privateImage(stmt,args) : "";
-            sites.push([name,args,expr.expression.pos,expr.end,stmt.end,mode]);
+            sites.push([name,args,expr.expression.pos,expr.end,stmt.end,mode,mode ? null : closedSetters(stmt,name,args)]);
             return true;
         }
         // Assignments, waits, aliases and unproven calls can invalidate the
