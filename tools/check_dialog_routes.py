@@ -1,0 +1,476 @@
+"""Verify dialog constructors, source claims, click handlers and shared panels."""
+import re
+from collections import Counter
+
+from ums_scenario.parser.lexer import tokens
+from ums_scenario.presentation import binding_key
+
+
+def dialog_callbacks(rows):
+    callbacks=set()
+    for line in rows:
+        kind, *fields = line.split("\t")
+        prefix={"DialogLifetime":"UMSX_Retire", "ChildRebind":"UMSX_Child"}.get(kind)
+        if not prefix:
+            continue
+        if len(fields)<2 or fields[0] != ("Control" if kind=="ChildRebind" else "Dialog"):
+            raise ValueError(f"Malformed {kind} report")
+        name=prefix+binding_key(fields[1],fields[0])
+        if name in callbacks:
+            raise ValueError(f"Duplicate dialog binding {name}")
+        callbacks.add(name)
+    return callbacks
+
+
+def verify_dialogs(stream, ends, callbacks):
+    # A different callback, comment, prototype, string or duplicate body must
+    # never satisfy a report row. Require a call from the generated prepare pass.
+    bodies=Counter()
+    calls=Counter()
+    prepare_end=-1
+    for i, t in enumerate(stream[:-3]):
+        if i and t.text=="UMS_AutoPrepareFields" and stream[i-1].text=="void" and stream[i+1].text=="(":
+            brace=ends[i+1]+1
+            if stream[brace].text=="{":
+                prepare_end=ends[brace]
+        if t.text not in callbacks or stream[i+1].text!="(" or stream[i+2].text!=")":
+            continue
+        if i and stream[i-1].text=="void" and stream[i+3].text=="{":
+            if ends[i+3]==i+4:
+                raise ValueError(f"Empty dialog callback {t.text}")
+            bodies[t.text]+=1
+        elif i<prepare_end and stream[i+3].text==";" and stream[i-1].text!="void":
+            calls[t.text]+=1
+    for name in sorted(callbacks):
+        if bodies[name]!=1 or calls[name]!=1:
+            raise ValueError(f"Dialog binding {name} has {bodies[name]} definitions and {calls[name]} prepare calls")
+
+
+def widget_factories(rows):
+    factories={}
+    for line in rows:
+        kind,*fields=line.split("\t")
+        if kind!="WidgetFactory":
+            continue
+        if len(fields)<2 or fields[0] not in ("Dialog","Control"):
+            raise ValueError("Malformed WidgetFactory report")
+        key='"'+binding_key(fields[1],fields[0])+'"'
+        if key in factories:
+            raise ValueError("Duplicate WidgetFactory "+key)
+        default = "DialogCreate" if fields[0]=="Dialog" else "libNtve_gf_CreateDialogItemImage"
+        constructor = fields[3] if len(fields)>3 else default
+        if fields[0]=="Dialog" and constructor!="DialogCreate" or fields[0]=="Control" and constructor not in {
+                "libNtve_gf_CreateDialogItem" + kind for kind in ("Button","CheckBox","Image","Label")}:
+            raise ValueError(f"Unknown UI constructor {constructor}")
+        factories[key]=(fields[0],fields[1],constructor)
+    return factories
+
+
+def verify_claims(sources, factories, rows=()):
+    # The original editable include and the restore pass must use the
+    # very same field, subscript and key. Ignore comments and literals.
+    from ums_scenario.verification.widget_factory import check_borrowed_sources
+    borrowed = {'"'+key+'"': [t.text for t in tokens(path)] for row in rows
+                if row.startswith("BorrowedControl48\t") for _,path,key in [row.split("\t")]}
+    seen_borrowed = set()
+    anonymous = {line.split("\t")[1] for line in rows if line.startswith("AnonymousWidget48\t")}
+    if not anonymous.issubset({path for _,path,_ in factories.values()}):
+        raise ValueError("Anonymous control missing from UI factory manifest")
+    expected={key[:-1]+'_"': info for key,info in factories.items()}
+    found=Counter()
+    for source in sources:
+        if "UMSL47_Claim" not in source:
+            continue
+        stream=[t.text for t in tokens(source)]
+        if borrowed:
+            check_borrowed_sources(stream, borrowed, seen_borrowed)
+        for i,name in enumerate(stream[:-9]):
+            if name!="UMSL47_Claim" or stream[i+2] not in expected:
+                continue
+            key,slot=stream[i+2],stream[i+6]
+            kind,path,_=expected[key]
+            target=[t.text for t in tokens(path.replace("[i0]",f"[{slot}]"))]
+            args=["(",key,"+","IntToString","(",slot,")",",",str(kind=="Control").lower(),",",*target,")",";"]
+            if stream[i+1:i+1+len(args)]!=args:
+                raise ValueError(f"Incorrect UI slot claim {key}")
+            if path in anonymous:
+                from ums_scenario.verification.widget_factory import verify_anonymous_call
+                verify_anonymous_call(stream, i, target, expected[key][2])
+            found[key]+=1
+    if seen_borrowed != set(borrowed):
+        raise ValueError("Missing borrowed UI ownership claim")
+    if found!=Counter(expected.keys()):
+        raise ValueError("Missing or repeated source UI ownership claim")
+
+
+def verify_factories(stream, ends, factories):
+    # Limit proof to the restore loop associated with this bank key.
+    found=Counter()
+    for i, token in enumerate(stream[:-2]):
+        if token.text!="UMS_AutoPrepareFields" or stream[i+1].text!="(":
+            continue
+        start=ends[i+1]+1
+        if stream[start].text!="{":
+            continue
+        stop=ends[start]
+        for j in range(start+2,stop):
+            key=stream[j].text
+            if key not in factories or stream[j-1].text!="=":
+                continue
+            kind,path,constructor=factories[key]
+            child=kind=="Control"
+            target=[t.text for t in tokens(path)]
+            required={"UMS_LoadBool","UMSL47_Widget","UMS_LoadInt","UMSL47_Claim","UMSL47_Owns",
+                      "UMSL47_DialogControlDestroy" if child else "UMSL47_DialogDestroy",
+                      constructor,
+                      "UMSL47_DialogControlLastCreated" if child else "UMSL47_DialogLastCreated",
+                      "UMSL47_ChildLive" if child else "UMSL47_DialogLive"}
+            calls=Counter()
+            for n in range(j+1,stop-1):
+                if stream[n].text==stream[j-2].text and stream[n+1].text=="=":
+                    break
+                if stream[n+1].text=="(":
+                    name=stream[n].text
+                    if name=="UMSX_"+constructor:
+                        name=constructor
+                    if name==constructor:
+                        lhs=[t.text for t in stream[n-len(target)-1:n]]
+                        if lhs!=target+["="]:
+                            raise ValueError(f"Wrong widget creation target for {key}")
+                    calls[name]+=1
+            if not required.issubset(calls) or calls[constructor]!=1:
+                raise ValueError(f"Incomplete widget factory {key}: {sorted(required-set(calls))}")
+            found[key]+=1
+    if found!=Counter(factories.keys()):
+        raise ValueError("Missing or repeated widget factory in prepare")
+
+
+def verify_click_index(stream, ends, rows=()):
+    """Match the emitted lookup and every refresh registration by token identity."""
+    from ums_scenario.compiler.frames import CONTROL_INDEX
+    names = [t.text for t in stream]
+    definitions = [i for i, name in enumerate(names) if name=="UMSW_Track" and i and names[i-1]=="void"]
+    if not definitions:
+        if "UMSW_ResetButtons" in names or "UMSW_Track" in names:
+            raise ValueError("Missing click index definition")
+        return 0
+    from ums_scenario.presentation import index_table_names
+    def matches(source):
+        expected = [t.text for t in tokens(source)]
+        offset = definitions[0]-expected.index("UMSW_Track")
+        return offset>=0 and names[offset:offset+len(expected)]==expected
+    if len(definitions)!=1 or not (matches(CONTROL_INDEX) or matches(index_table_names(CONTROL_INDEX))):
+        raise ValueError("Noncanonical click index")
+    starts = [i+3 for i, name in enumerate(names) if name=="UMS_AutoRefresh"
+              and i and names[i-1]=="void" and names[i+1:i+4]==["(",")","{"]]
+    if len(starts)!=1:
+        raise ValueError("Missing or repeated refresh for click index")
+    start, = starts
+    body = range(start+1,ends[start])
+    resets = [i for i in body if names[i]=="UMSW_ResetButtons"]
+    if len(resets)!=1 or names[resets[0]+1:resets[0]+4]!=["(",")",";"]:
+        raise ValueError("Missing or repeated click index reset")
+    tracked = set()
+    for i in body:
+        if names[i]!="UMS_RegisterControl":
+            continue
+        close = ends[i+1]
+        args = names[i+1:close+2]
+        if args==["(","k",",","0",")",";"]:
+            continue
+        after = close+2
+        if (i<resets[0] or names[after]!="UMSW_Track"
+                or names[after+1:after+1+len(args)]!=args):
+            raise ValueError(f"Unpaired refresh binding at line {stream[i].line}")
+        tracked.add(after)
+    extras = {i for i in body if names[i]=="UMSW_Track"} - tracked
+    indexed = {tuple(t.text for t in tokens(path)): binding_key(path, "Control")
+               for row in rows if row.startswith("IndexedWidget48\t")
+               for _, path, parent, *_ in [row.split("\t")] if parent != "-"}
+    for row in rows:
+        if row.startswith("BorrowedControl48\t"):
+            _, path, key = row.split("\t")
+            if key != binding_key(path, "Control"):
+                raise ValueError(f"Incorrect worker control key {path}")
+            indexed[tuple(t.text for t in tokens(path))] = key
+    pending = set(indexed)
+    for i in sorted(extras):
+        field = tuple(names[i+4:ends[i+1]])
+        if field not in indexed:
+            continue
+        key = indexed[field]
+        guard = ["k","=",f'"{key}"']
+        for axis in range(field.count("[")):
+            guard.extend(["+",'"_"',"+","IntToString","(",f"i{axis}",")"])
+        guard.extend([";","if","(","UMSL47_Owns","(","k",",","true",",",*field,")",")","{"])
+        if (field not in pending or i < resets[0] or names[i-len(guard):i] != guard
+                or names[i+1:i+4] != ["(","k",","] or names[ends[i+1]+1:ends[i+1]+3] != [";","}"]):
+            raise ValueError(f"Unverified indexed control binding {key}")
+        pending.remove(field)
+        tracked.add(i)
+    if pending:
+        raise ValueError("Missing indexed control binding")
+    extras -= tracked
+    if extras or "UMSL_GridInput" in names:
+        grid_fields = {tuple(names[i+4:ends[i+1]-2]) for i, name in enumerate(names)
+                       if name=="UMSL_Grid" and names[i+1:i+4]==["(","k",","]
+                       and names[ends[i+1]-2:ends[i+1]]==[",","true"]}
+        for i in extras:
+            field = names[i+4:ends[i+1]]
+            guard = ["if","("]+field+[">","0",")","{"]
+            if (i<resets[0] or names[i+1:i+4]!=["(","k",","] or tuple(field) not in grid_fields
+                    or names[i-len(guard):i]!=guard):
+                raise ValueError("Unexpected click binding during refresh")
+            tracked.add(i)
+        if Counter(tuple(names[i+4:ends[i+1]]) for i in extras)!=Counter(grid_fields):
+            raise ValueError("Missing or repeated grid click binding")
+    return len(tracked)
+
+
+def verify_shared_ui(stream, ends, rows):
+    """Check each shared handle against all four emitted functions in the packed script."""
+    claims = {}
+    special = {}
+    captions = set()
+    owner_checks = {}
+    factories = {}
+    labels = {}
+    for line in rows:
+        if line.startswith("SharedOwnerCheck\t"):
+            _, _, field, owner = line.split("\t")
+            if field in owner_checks:
+                raise ValueError(f"Duplicate shared owner check {field}")
+            owner_checks[field] = owner
+        if line.startswith("SharedCaption\t"):
+            _, _, field, _ = line.split("\t")
+            if field in captions:
+                raise ValueError(f"Duplicate shared caption {field}")
+            captions.add(field)
+        if line.startswith("SharedLabels\t"):
+            _, _, field, count = line.split("\t")
+            if field in labels or int(count)<1:
+                raise ValueError(f"Bad shared label count {field}")
+            labels[field] = int(count)
+        if line.startswith("SharedFactory\t"):
+            _, kind, field, parent, creator = line.split("\t")
+            if field in factories:
+                raise ValueError(f"Duplicate shared constructor {field}")
+            factories[field] = (kind, parent, creator)
+    for line in rows:
+        if not line.startswith("SharedUI\t"):
+            continue
+        _, kind, field, _ = line.split("\t", 3)
+        key = '"' + binding_key(field, kind) + '"'
+        if field in factories:
+            if kind=="Dialog" and field.startswith("umsHost47") and line.endswith("\tDerived parent"):
+                special[field] = "host"
+            if kind=="Dialog" and line.endswith("\tNamed parent") and field.startswith("gv_"):
+                special[field] = "named"
+            if kind=="Control" and line.endswith("\tSingle sibling") and (factories[field][1].startswith("umsHost47")
+                    or special.get(factories[field][1])=="named"):
+                special[field] = "child"
+        if key in claims or kind not in ("Dialog", "Control") or (not field.endswith("[i0]") and special.get(field) not in ("child","named")):
+            raise ValueError(f"Bad shared UI claim {field}")
+        claims[key] = (kind, field)
+    if any(field not in factories or special.get(field)!="child" for field in captions):
+        raise ValueError("Shared caption without scalar factory")
+    for field, owner in owner_checks.items():
+        if (field not in factories or factories[field][:2]!=("Control",owner.removesuffix("[i0]"))
+                or owner not in factories or factories[owner][0]!="Dialog"):
+            raise ValueError(f"Bad shared control owner {field}")
+    if labels.keys() - factories.keys():
+        raise ValueError("Shared label without factory")
+    if any((kind, field) not in claims.values() for field, (kind, _, _) in factories.items()):
+        raise ValueError("Shared factory without checkpoint routing")
+    if not claims:
+        return 0
+    words = [token.text for token in stream]
+    definitions = {}
+    prepared = set()
+    for i, word in enumerate(words):
+        if (word.startswith(("UMSF47_Shared","UMSF47_Labels","UMSF47_Probe","UMSF47_Caption","UMSF48_Owner")) and words[i+1:i+2]==["("]
+                and words[i-1] in ("int","bool")):
+            brace = ends[i+1]+1
+            if word in definitions or words[brace]!="{":
+                raise ValueError(f"Invalid shared factory {word}")
+            definitions[word] = "".join(words[brace:ends[brace]])
+    phases = {"UMS_AutoRefresh", "UMS_AutoCheckFields", "UMS_AutoSave", "UMS_AutoPrepareFields"}
+    seen = Counter()
+    dimensions = {}
+    for i, fn in enumerate(words):
+        if fn not in phases or words[i+1:i+2] != ["("]:
+            continue
+        brace = ends[i+1]+1
+        if words[brace] != "{":
+            continue
+        stop = ends[brace]
+        keys = [j for j in range(brace+3, stop) if words[j-2]=="=" and words[j-1].startswith('"A')]
+        for pos, j in enumerate(keys):
+            key = words[j-1]
+            if key not in claims:
+                continue
+            kind, field = claims[key]
+            section = words[j+1:keys[pos+1]-3 if pos+1<len(keys) else stop]
+            block = "".join(word.removeprefix("umsLocal_").rstrip("_")
+                            if re.fullmatch(r"umsLocal_(k|p|mask|i0)_*", word) else word
+                            for word in section)
+            scan = re.match(r"mask=0;p=0;i0=0;while\(i0<(\d+)\)", block)
+            host = special.get(field)=="host"
+            if host:
+                probe = "UMSF47_Probe"+key.strip('"')
+                proof = definitions.get(probe, "")
+                if (probe not in words[max(brace,j-60):j] or "candidate!=owner" not in proof
+                        or "DialogControlGetDialog(" not in proof):
+                    raise ValueError(f"Missing shared parent probe {field}")
+            if host and fn=="UMS_AutoCheckFields":
+                for child, (_, owner, _) in factories.items():
+                    if owner+"[i0]"==field and "DialogControlGetDialog("+child.replace("[i0]","[slot]")+")" not in proof:
+                        raise ValueError(f"Missing child owner read {child}")
+                dimensions[key] = 1
+                expected = ['UMS_LoadInt("'+binding_key(child,"Control")+'Slots47")>1'
+                            for child, (_, owner, _) in factories.items() if owner+"[i0]"==field]
+            else:
+                if (not scan or not (int(scan[1])==1 if field in special else 2 <= int(scan[1]) <= 30)
+                        or dimensions.setdefault(key, int(scan[1])) != int(scan[1])):
+                    raise ValueError(f"Inconsistent shared UI dimensions {field} in {fn}")
+                expected = ["p="+field+";", "mask=mask|(1<<i0);", "p!="+field]
+            if field in owner_checks and fn in ("UMS_AutoSave","UMS_AutoCheckFields"):
+                helper = "UMSF48_Owner"+key.strip('"')
+                proof = definitions.get(helper,"")
+                target = owner_checks[field].replace("[i0]","[slot]")
+                if ("owner="+target+";" not in proof or "returnowner>0&&DialogControlGetDialog(id)==owner;" not in proof):
+                    raise ValueError(f"Missing shared owner read {field}")
+                expected.append("if(p>0&&!"+helper+"(p))")
+            if fn == "UMS_AutoRefresh":
+                expected.append("UMS_Register"+kind+"(k,p);")
+            elif fn == "UMS_AutoSave":
+                expected.append('UMS_SaveInt(k+"Slots47",mask+1);')
+                if kind == "Control":
+                    expected.append("UMSX_Control(k,p,true);")
+            else:
+                expected.extend(['mask=UMS_LoadInt(k+"Slots47")-1;', "mask>="+str(1<<dimensions[key])])
+                if field in factories:
+                    _, parent, creator = factories[field]
+                    factory = "UMSF47_Shared" + key.strip('"')
+                    source = definitions.get(factory, "")
+                    if "id="+creator+"(" not in source or "if(id<=0){return0;}" not in source:
+                        raise ValueError(f"Missing guarded shared constructor {field}")
+                    if field in captions and fn=="UMS_AutoCheckFields":
+                        helper = "UMSF47_Caption"+key.strip('"')
+                        proof = definitions.get(helper, "")
+                        expected.append("mask>0&&!"+helper+"()")
+                        if ('StringToText("")' not in source or 'UMSX_BankKeyExists(' not in proof
+                                or '"NameT"+record+"Prop16"' not in proof or 'UMS_LoadInt(record+"Prop")&16' not in proof
+                                or key[:-1]+'u"+IntToString(seat)' not in proof or "returnfound;" not in proof):
+                            raise ValueError(f"Missing shared caption journal proof {field}")
+                    if kind=="Control":
+                        named = special.get(parent)=="named"
+                        parent_field = parent if named else parent+"[i0]"
+                        if (parent_field not in factories or "owner="+parent+(";" if named else "[slot]") not in source
+                                or source.count("DialogControlGetDialog(id)!=owner")!=2):
+                            raise ValueError(f"Missing shared parent proof {field}")
+                        if fn=="UMS_AutoCheckFields":
+                            expected.append('UMS_LoadInt("'+binding_key(parent_field,"Dialog")+'Slots47")<=1')
+                        elif parent_field not in prepared:
+                            raise ValueError(f"Shared control before parent {field}")
+                    if fn=="UMS_AutoPrepareFields":
+                        expected.append("p="+factory+"(p);")
+                        if kind=="Dialog":
+                            expected.extend(["umsSharedNew47=0;", "umsSharedNew47=p;"])
+                        if field in labels:
+                            helper = "UMSF47_Labels" + key.strip('"')
+                            body = definitions.get(helper, "")
+                            if (body.count("UMSX_libNtve_gf_CreateDialogItemLabel(owner,") != labels[field]
+                                    or body.count("DialogControlGetDialog(id)!=owner") != labels[field]):
+                                raise ValueError(f"Missing guarded shared labels {field}")
+                            expected.append("umsSharedNew47>0&&!"+helper+"(umsSharedNew47)")
+                        prepared.add(field)
+                if fn=="UMS_AutoPrepareFields" or field not in factories:
+                    expected.append("mask!=0&&p<=0")
+                if fn == "UMS_AutoPrepareFields":
+                    expected.extend(["(mask&(1<<i0))!=0", field+"=p;", field+"=c_invalidDialog"])
+                    if kind == "Control":
+                        expected.append("UMSX_Control(k,p,false);")
+            for pattern in expected:
+                if pattern not in block:
+                    raise ValueError(f"Missing shared UI operation {field} in {fn}: {pattern}")
+            seen[key,fn] += 1
+    for key, (_, field) in claims.items():
+        for fn in phases:
+            if seen[key,fn] != 1:
+                raise ValueError(f"Expected one shared UI route {field} in {fn}")
+    return len(claims)
+
+
+def verify_stock_panels(stream, ends, rows):
+    """Match live sampling and deferred readback to the same checkpoint key."""
+    owned={line.split("\t")[2] for line in rows if line.startswith("OwnedPosition\tControl\t")}
+    claimed=[line.split("\t")[2] for line in rows if line.startswith(("StockPosition\tControl\t","StagedPosition\tControl\t","OwnedPosition\tControl\t"))]
+    native={line.split("\t")[2] for line in rows if line.startswith("LiveControl48\tControl\t")}
+    missing=native.difference(claimed)
+    if missing:
+        raise ValueError(f"Native controls without placement checks: {sorted(missing)}")
+    if not claimed:
+        return 0
+    keys={f'"{binding_key(field,"Control")}"':field for field in claimed}
+    if len(keys)!=len(claimed):
+        raise ValueError("Duplicate stock panel claim")
+    words=[t.text for t in stream]
+    seen=Counter()
+    links={}
+    for key,field in keys.items():
+        if field in owned:
+            suffix="".join(f'+"_"+IntToString({idx})' for idx in re.findall(r"\[(i\d+)\]",field))
+            links[key+suffix+",0,"+field]=(field,"link")
+            links[key+suffix+",0,0"]=(field,"clear")
+    for i,fn in enumerate(words):
+        if fn not in ("UMS_AutoSave","UMSX_Prepare","UMS_AutoPrepareFields") or words[i+1:i+2]!=["("]:
+            continue
+        brace=ends[i+1]+1
+        if words[brace]!="{":
+            continue
+        drained=False
+        field=None
+        started=False
+        for j in range(brace+1,ends[brace]):
+            if words[j]=="UMSX_StockPosition47":
+                started=True
+            if words[j]=="UMSX_Key" and fn!="UMSX_Prepare" and words[j+1]=="(":
+                binding=links.get("".join(words[j+2:ends[j+1]]))
+                if binding:
+                    if fn=="UMS_AutoSave" and started:
+                        raise ValueError(f"Late placement binding for {binding[0]}")
+                    seen[binding,fn]+=1
+            if fn=="UMS_AutoPrepareFields":
+                continue
+            if words[j]=="UMSX_EndLayout":
+                drained=True
+            if words[j]=="k" and words[j+1]=="=":
+                field=keys.get(words[j+2])
+                if field:
+                    indices=re.findall(r"\[(i\d+)\]",field)
+                    suffix=[]
+                    for idx in indices:
+                        suffix.extend(["+",'"_"',"+","IntToString","(",idx,")"])
+                    suffix.append(";")
+                    if words[j+3:j+3+len(suffix)]!=suffix:
+                        raise ValueError(f"Incorrect stock panel index for {field}")
+            if not field or words[j] not in ("UMSX_StockPosition47","UMSX_Control","UMSL47_Widget","UMSX_CheckStock47"):
+                continue
+            args="".join(words[j+2:ends[j+1]])
+            if words[j]=="UMSX_StockPosition47" and fn=="UMS_AutoSave" and args==field:
+                seen[field,"sample"]+=1
+            writer=("UMSL47_Widget",f"k,{field},true,true") if field in owned else ("UMSX_Control",f"k,{field},true")
+            if fn=="UMS_AutoSave" and (words[j],args)==writer and seen[field,"sample"]==1:
+                seen[field,"write"]+=1
+            if words[j]=="UMSX_CheckStock47" and fn=="UMSX_Prepare" and drained and args==f"k,{field}":
+                seen[field,"check"]+=1
+    for binding in links.values():
+        for phase in ("UMS_AutoSave","UMS_AutoPrepareFields"):
+            if seen[binding,phase]!=1:
+                raise ValueError(f"Invalid placement {binding} in {phase}")
+    for field in claimed:
+        for phase in ("sample","write","check"):
+            if seen[field,phase]!=1:
+                raise ValueError(f"Expected one stock panel {phase} for {field}")
+    return len(keys)

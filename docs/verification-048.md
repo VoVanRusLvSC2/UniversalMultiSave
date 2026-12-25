@@ -1706,3 +1706,13 @@ each child in turn with an absent parent was rejected at every route.
 Party, Escape, World and Fortress have no scalar ChildRebind routes in
 these builds. Separate UI codecs require their own checks. No editor or
 gameplay results are claimed.
+
+### R689–690 · Split packed UI verification
+
+Separated dialog routing and control checks from the packed verifier.
+The three files now have 930, 476 and 228 lines. Comparing Python ASTs
+before and after the move found the same 29 function bodies with no
+duplicates. Both package and standalone imports work. All 34 Python
+test files referencing check_compiled passed. Re-inspection of the 12
+R687 packages produced exactly the same 24 output lines as the original
+inspection, including the inventory and field comparison for each map.
