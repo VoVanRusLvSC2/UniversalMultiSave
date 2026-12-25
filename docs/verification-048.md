@@ -568,3 +568,52 @@ Writeout labels, button hover art, copied handles and conflicting ownership
 still require other routes. Maps with new bindings require new development
 checkpoints. The other nine maps and actual game behavior remain unverified
 on this revision.
+
+## R498–R506 | Control artwork and ownership
+
+R498 completed the other nine offline builds for f15e897. R499 inspected
+all twelve packed scripts including the three R497 artifacts. Comparing
+the hashed reports with R479 gave 8,034 Supported and 1,180 Partial fields.
+No fields disappeared, changed verdict or lost an interface binding.
+81 new binding records comprise 24 live controls, 24 geometry records,
+22 owner checks and 11 children with separate parent factories. Multiple
+records may describe one field.
+
+| Remaining Partial fields | Count |
+| --- | ---: |
+| Controls and dialogs | 806 + 216 |
+| Regions and revealers | 34 + 11 |
+| Sounds, actors, cutscenes and doodads | 26 + 14 + 7 + 6 |
+| Trigger, timer and timer window | 25 + 1 + 14 |
+| Banks, integers, strings, pings and objectives | 8 + 6 + 1 + 4 + 1 |
+
+The largest unresolved ownership groups are 467 existing controls and
+95 existing windows. The next check for these fields is to distinguish a
+missing construction site from a live alias or an inherited XML object.
+A second constructor for an alias can duplicate clicks. Capture the owner
+and generation at creation, then test deletion, reuse and callback count
+before changing the verdict.
+
+The compiler now accepts NativeLib image factories and buttons with dynamic
+hover art. A narrow AST check permits consecutive literal visibility,
+enablement, full-dialog and fade setters on LastCreated for PlayerGroupAll.
+Other calls or an escaping handle block this inference. The restore path
+uses the recorded value and never calls the author's artwork selector.
+
+The hover regression failed before the patch when later artwork survived
+rollback. The production property code ran 100 simulated cycles with explicit
+empty, absent, remapped and damaged records. Only a standard button can
+clear a later-only hover override. An inherited XML texture has no known
+neutral value. A separate failing raw image test (R504) passed in R505
+after checking the string payload before painting. R506 saved and reopened
+the mod in the editor and matched all 434 compiled bodies with 230 visible
+UMS entries in both trees. This verifies the library, not gameplay.
+
+R502 completed the offline suite with 803 PASS lines. R503 rebuilt and
+inspected three archives with the new AST rules. Relative to R497, the
+live control counts changed from 73 to 84 on Boss and 5 to 9 on Unitazo.
+Zealot retained 10. The comparison found 15 additional geometry records,
+two new owner checks and two new split children in addition to those 15
+live controls. No tracked binding or classification disappeared. R503 ran
+concurrently with the image payload fix, so these results only establish
+compiler coverage. Rebuild with the final mod before offline play.

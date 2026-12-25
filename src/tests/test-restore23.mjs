@@ -219,7 +219,7 @@ Object.assign(api,{
  UMS_GetMappedPlayer:p=>3-p,DialogControlGetType:()=>3,
  UMS_SaveText:api.UMS_SaveString,UMS_LoadText:api.UMS_LoadString,
  libA55E0401_gv_ums_src:1,libA55E0401_gv_ums_sec:"live",
- UMSX_TotalKeyCount:()=>Object.keys(store).length,UMSX_BankKeyExists:(_,s,k)=>k.startsWith("NameT") ? Object.hasOwn(store,k.slice(5)) : k.startsWith("I") && Object.hasOwn(store,k.slice(1)),
+ UMSX_TotalKeyCount:()=>Object.keys(store).length,UMSX_BankKeyExists:(_,s,k)=>k.startsWith("NameT") ? Object.hasOwn(store,k.slice(5)) : /^[IS]/.test(k) && Object.hasOwn(store,k.slice(1)),
  DataTableSetText:api.DataTableSetString,DataTableGetText:api.DataTableGetString,
  DataTableSetInt:api.DataTableSetString,DataTableGetInt:api.DataTableGetString,DataTableGetFixed:api.DataTableGetString,
  DialogControlRemoveAllItems:(id,pg)=>pg.forEach(p=>list(id,p).length=0),
@@ -1269,6 +1269,18 @@ paints.length=0;
 api.UMSX_Appearance('rawImage303p1',304,2,[2],false);
 assert.deepEqual(paints,[[304,4,[2],'']]);
 assert.equal(registry['UMS.ui.304.2Image'],'');
+// A missing payload must never turn into a valid empty texture.
+api.UMSX_DialogControlSetPropertyAsString(304,4,[2],'keep.dds');
+paints.length=0;
+registry["UMS.VerifyError"]="";
+delete store.rawImage303p1Image;
+api.UMSX_Appearance('rawImage303p1',304,2,[2],false);
+assert.match(registry["UMS.VerifyError"],/Missing image rawImage303p1 P2/);
+assert.equal(paints.length,0);
+assert.equal(registry['UMS.ui.304.2Image'],'keep.dds');
+registry["UMS.VerifyError"]="";
+store.rawImage303p1Image="";
+console.log('PASS missing image is rejected before painting the destination');
 // A template can have inherited art. Never assume that slot is empty.
 assert.equal(api.UMSX_DialogControlCreateInPanelFromTemplate(2,api.c_triggerControlTypeImage,'UI/Art'),305);
 assert(!('UMS.ui.305.1Image' in registry));

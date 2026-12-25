@@ -189,6 +189,11 @@ void UMSX_Appearance(string k,int id,int p,playergroup pg,bool save) {
     }
     else {
         if (UMS_LoadBool(k+"HasImage")) {
+            // Empty artwork is a valid saved value. A missing payload is not.
+            if (!UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"S"+k+"Image")) {
+                DataTableSetString(true,"UMS.VerifyError","Missing image "+k+" P"+IntToString(p));
+                return;
+            }
             texture=UMS_LoadString(k+"Image");
             // Avoid materializing property 4 on untouched, empty image panels.
             if (texture!="" || !DataTableValueExists(true,m+"Image") || DataTableGetString(true,m+"Image")!="") {

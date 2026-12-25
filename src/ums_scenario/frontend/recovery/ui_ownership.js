@@ -467,19 +467,33 @@ function umsWidgets(file,text,lazy=[]) {
             case "libNtve_gf_CreateDialogItemLabel":
                 if (spell(args[8])==="false") return "c_triggerControlTypeLabel";
                 break;
-            case "libNtve_gf_CreateDialogItemButton":
-                if (spell(args[8])==='""') return "c_triggerControlTypeButton";
-                break;
+            // The constructor records non-empty hover artwork per seat.
+            // Never evaluate the source texture expression during rollback.
+            case "libNtve_gf_CreateDialogItemButton": return "c_triggerControlTypeButton";
             case "libNtve_gf_CreateDialogItemCheckBox": return "c_triggerControlTypeCheckBox";
+            case "libNtve_gf_CreateDialogItemImage": return "c_triggerControlTypeImage";
         }
+    }
+    // These immediate setters do not export LastCreated or create another
+    // object. Their values are already in the per-seat layout and fade logs.
+    function journalOnly(node) {
+        if (!sdkUI(node) || !["DialogControlFadeTransparency","DialogControlSetFullDialog",
+            "DialogControlSetVisible","DialogControlSetEnabled"].includes(call(node))) return false;
+        const [item,group,...values]=node.arguments;
+        return call(item)==="DialogControlLastCreated" && sdkUI(item) &&
+            call(group)==="PlayerGroupAll" && !group.arguments.length &&
+            !defs.has("PlayerGroupAll") && !hiddenCalls.has("PlayerGroupAll") &&
+            values.every(v=>["TrueKeyword","FalseKeyword","NumericLiteral"].includes(tag(v)));
     }
     function recordNative(n,kind,creator) {
         const stmt=n.parent, list=stmt.parent?.statements;
         if (!kind || !list || stmt.expression!==n) return;
         const at=list.indexOf(stmt);
         if (at<0) return;
-        if (at+1<list.length) {
-            const next=list[at+1].expression;
+        let end=at+1;
+        while (end<list.length && tag(list[end])==="ExpressionStatement" && journalOnly(list[end].expression)) end++;
+        if (end<list.length) {
+            const next=list[end].expression;
             if (!call(next) || !(controlParent(next) || stockType(next))) return;
             // Another constructor can still take the previous handle as an argument.
             const stack=[...next.arguments];

@@ -198,6 +198,19 @@ void UMSX_Properties(string key,string m,int id,int p,playergroup pg,bool save) 
     }
     else {
         bits=UMS_LoadInt(k);
+        // An explicitly empty texture is distinct from a missing bank key.
+        if ((bits&512)!=0 && !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"S"+k+"512")) {
+            DataTableSetString(true,"UMS.VerifyError","Missing hover image "+key+" P"+IntToString(p));
+            return;
+        }
+        // Undo a later hover override once. XML controls can inherit their
+        // texture, so an empty string is not a known baseline for them.
+        if ((bits&512)==0 && DataTableValueExists(true,m) && (DataTableGetInt(true,m)&512)!=0
+            && DialogControlGetType(id)==c_triggerControlTypeButton && UMSX_StandardControl(id)) {
+            DialogControlSetPropertyAsString(id,c_triggerControlPropertyHoverImage,pg,"");
+            DataTableSetInt(true,m,DataTableGetInt(true,m)-512);
+            DataTableValueRemove(true,m+"512");
+        }
         // A rotation first applied after the checkpoint belongs to the
         // discarded timeline. Only ordinary images have a neutral baseline.
         if ((bits&32)==0 && DataTableValueExists(true,m) && (DataTableGetInt(true,m)&32)!=0
