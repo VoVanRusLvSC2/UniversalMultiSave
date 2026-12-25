@@ -1355,3 +1355,22 @@ tests include a late LastCreated read and 100 relative artwork restores.
 The Boss archive retained all 1,408 field verdicts and gained five
 construction and placement routes. Four are labels and one is an indexed
 button border. There are now 92 constructors for 129 checked owners.
+
+## R653–R654 — verify checkbox writes on the destination seat
+
+Ordinary controls reject a missing or invalid fourth checkbox token and
+read the checked state back after the write. Expanded observed checkbox
+properties now compare against the bank on the destination player.
+Template controls remain excluded from native property reads. Tests
+simulate ignored writes in both directions and a mapped Expanded seat.
+
+The first native build failed at line 2980 because the comparison helper
+followed its caller. Moving the helper above the call fixed the error.
+The SC2 editor reopened the mod and compiled A55E0401. The source
+comparison matched all 437 bodies. The editor output retained 688
+function headers, 856 parameter definitions, 67 category identities and
+1,077 tree paths. All local XML references resolved. The GUI serializer
+renumbers later call nodes when inserting a statement. One blank line
+was normalized back to its original indentation after compilation.
+The three focused runtime suites printed 80 PASS lines. No in-game
+purchase or human click is represented by those assertions.

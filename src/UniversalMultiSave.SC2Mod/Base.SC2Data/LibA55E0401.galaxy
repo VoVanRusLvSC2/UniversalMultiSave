@@ -2864,11 +2864,18 @@ bool UMSX_ControlPayload(string key) {
     }
     return true;
 }
+void UMSX_Mismatch(string key,int p,string prop,int expected,int actual) {
+    string message;
+    if (expected==actual || DataTableGetString(true,"UMS.VerifyError")!="") { return; }
+    message=key+" P"+IntToString(p)+" "+prop+" expected "+IntToString(expected)+" got "+IntToString(actual);
+    DataTableSetString(true,"UMS.VerifyError",message);
+}
 void UMSX_Properties(string key,string m,int id,int p,playergroup pg,bool save) {
     int bits;
     int kind;
     string k=key+"Prop";
     string edit;
+    bool expectedChecked;
     bool liveEdit=DialogControlGetType(id)==c_triggerControlTypeEditBox && UMSX_StandardControl(id);
     m=m+"Prop";
     if (save) {
@@ -2972,7 +2979,13 @@ void UMSX_Properties(string key,string m,int id,int p,playergroup pg,bool save) 
             }
             else { UMS_SaveBool(k+"64",DataTableGetBool(true,m+"64")); }
         }
-        else { UMSX_DialogControlSetPropertyAsBool(id,c_triggerControlPropertyChecked,pg,UMS_LoadBool(k+"64")); }
+        else {
+            expectedChecked=UMS_LoadBool(k+"64");
+            UMSX_DialogControlSetPropertyAsBool(id,c_triggerControlPropertyChecked,pg,expectedChecked);
+            if (DialogControlGetType(id)==c_triggerControlTypeCheckBox && UMSX_StandardControl(id)) {
+                UMSX_Mismatch(key,p,"Checked",BoolToInt(expectedChecked),BoolToInt(DialogControlGetPropertyAsBool(id,c_triggerControlPropertyChecked,p)));
+            }
+        }
     }
     if ((bits&128)!=0) {
         if (save) {
@@ -3088,12 +3101,6 @@ int UMSX_UIFlags(int id,int p) {
     }
     else { uxUnknown+=1; }
     return flags;
-}
-void UMSX_Mismatch(string key,int p,string prop,int expected,int actual) {
-    string message;
-    if (expected==actual || DataTableGetString(true,"UMS.VerifyError")!="") { return; }
-    message=key+" P"+IntToString(p)+" "+prop+" expected "+IntToString(expected)+" got "+IntToString(actual);
-    DataTableSetString(true,"UMS.VerifyError",message);
 }
 void UMSX_ApplyFlags(string key,int id,int p,int flags) {
     playergroup pg=PlayerGroupSingle(p);
@@ -12835,8 +12842,15 @@ void libA55E0401_gf_GuiControlIO (int lp_id, string lp_key, bool lp_save) {
             if (((((lp_save == false) && UMSX_BankKeyExists(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec, lv_k)) && (libA55E0401_gf_GuiGet(lv_k) != "")) == true)) {
                 lv_s = libA55E0401_gf_GuiGet(lv_k);
                 UMSX_ApplyFlags(lv_k, lp_id, lv_q, libA55E0401_gf_GuiI(lv_s, 1));
-                if ((((lv_t == c_triggerControlTypeCheckBox) && (StringWord(lv_s, 4) != "")) == true)) {
-                    DialogControlSetPropertyAsBool(lp_id, c_triggerControlPropertyChecked, lv_pg, (libA55E0401_gf_GuiI(lv_s, 4) == 1));
+                if ((lv_t == c_triggerControlTypeCheckBox)) {
+                    lv_n = libA55E0401_gf_GuiI(lv_s, 4);
+                    if ((((StringWord(lv_s, 4) != "0") && (StringWord(lv_s, 4) != "1")) == true)) {
+                        DataTableSetString(true, "UMS.VerifyError", ((("Invalid checkbox " + lv_k) + " P") + IntToString(lv_q)));
+                        return ;
+                    }
+
+                    DialogControlSetPropertyAsBool(lp_id, c_triggerControlPropertyChecked, lv_pg, (lv_n == 1));
+                    UMSX_Mismatch(lv_k, lv_q, "Checked", lv_n, BoolToInt(DialogControlGetPropertyAsBool(lp_id, c_triggerControlPropertyChecked, lv_q)));
                 }
 
                 if (((((lv_t == c_triggerControlTypeButton) || (lv_t == c_triggerControlTypeLabel)) && UMSX_BankKeyExists(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec, ("NameUI" + lv_k))) == true)) {

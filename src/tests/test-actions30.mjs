@@ -473,6 +473,7 @@ const basicExists=a.UMSX_BankKeyExists;
 a.UMSX_BankKeyExists=(b,s,k)=>k.startsWith('S')?slots.has('String'+k.slice(1)):
  k.startsWith('I')?slots.has('Int'+k.slice(1)):basicExists(b,s,k);
 const gridKind=a.DialogControlGetType;
+a.BoolToInt=Number;
 const liveInputs=new Map();
 a.UMSX_Control=(k,id)=>assert([155,156].includes(id)&&k.endsWith('Rows'));
 for(const [kind,method,prop,first,next] of [[4,"String",21,"","future"],[5,"Bool",7,false,true],
@@ -514,6 +515,16 @@ for(const [kind,method,prop,first,next] of [[4,"String",21,"","future"],[5,"Bool
   assert.equal(writes,200);
   table.delete('UMS.VerifyError');
   a['UMS_Save'+type](field,first);
+ }
+ if(kind===5){
+  const setter=a.UMSX_DialogControlSetPropertyAsBool;
+  a.UMSX_DialogControlSetPropertyAsBool=()=>{};
+  liveInputs.set('156:2',true);
+  a.UMSX_Properties('input5g1','UMS.ui.156.2',156,2,[2],false);
+  assert.match(table.get('UMS.VerifyError'),/input5g1 P2 Checked expected 0 got 1/);
+  table.delete('UMS.VerifyError');
+  a.UMSX_DialogControlSetPropertyAsBool=setter;
+  liveInputs.set('156:2',first);
  }
  // Dropping seat 2 must not partially restore the mapped first seat.
  const key='input'+kind+'g2Input';
