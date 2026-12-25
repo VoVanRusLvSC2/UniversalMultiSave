@@ -46,7 +46,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
         text(n.type)==="trigger").map(n=>text(n.name)));
     const relevant=new Set([...ownerNames,...shadow]);
     const activations=new Map(), panels=new Map();
-    // Only properties with explicit, independent readback on registered panels.
+    const repeated=umsRepeatedWindows({text,tag,expr,call,binary,create,windows,controls,writes,scalar});
     const panelFlags=new Set(["DialogSetVisible","DialogSetImageVisible","DialogSetEnabled",
         "DialogSetRenderPriority","DialogSetChannel","DialogSetOffscreen","DialogSetTransparency"]);
     const panelWrite=n=>panelFlags.has(call(n)) && !shadow.has(call(n)) &&
@@ -635,6 +635,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
                     // path() resolves an index only for a proven nonnegative
                     // integer. Distinct slots must account for every writer.
                     registered.set(key,outputs);
+                    if (stamped && !changes.length) repeated.collect(key,outputs,block.slice(i,stop),stable);
                     if (stamped && outputs.length===1 && !outputs[0].includes("[") &&
                         children.get(outputs[0])?.[0]===key && writes.get(key)===1 &&
                         writes.get(outputs[0])===1 && !retiredHere.has(key)) {
@@ -993,5 +994,5 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
         umsLocalPanels(file,functions,tag,text,call,binary,expr,owners,activations,references,shadow,collisions);
     const playerImages=destructive || stamped || !source.includes("PlayerGroupNextPlayer") ? [] :
         umsPlayerImages(file,functions,tag,text,call,binary,expr,owners,activations,references,shadow,collisions);
-    return JSON.stringify({deferredWindows,splitChildren,genericEvents,playerImages,copiedControls,localPanels,startupSlots,inheritedLabels,presets,stagedImages,flagPanels,flagControls,dialogs,children:Object.fromEntries(children),privateDialogs:Object.fromEntries(closures),registered:Object.fromEntries(registered)});
+    return JSON.stringify({repeated:repeated.result(),deferredWindows,splitChildren,genericEvents,playerImages,copiedControls,localPanels,startupSlots,inheritedLabels,presets,stagedImages,flagPanels,flagControls,dialogs,children:Object.fromEntries(children),privateDialogs:Object.fromEntries(closures),registered:Object.fromEntries(registered)});
 }

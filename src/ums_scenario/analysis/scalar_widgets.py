@@ -169,7 +169,11 @@ def scalar_families(source, tree, observed, others, labels=None, delayed=None, l
     candidates = {name for name in observed if counts[name]>=1 and ("[" in name or counts[name]==1)
                   and name not in escaped and name.split(".")[0].split("[")[0] not in escaped
                   and not any(name.split(".")[0].split("[")[0] in text for text in others)}
-    if not any(observed[name]=="Dialog" for name in candidates):
+    # Repeated claims must refer to a plain integer global throughout the include.
+    eligible = {name for name, kind, dims, _ in tree["state"]["globals"]
+                if kind=="int" and not dims and counts[name]>1 and name in observed
+                and name not in escaped and not any(name in text for text in others)}
+    if not any(observed[name]=="Dialog" for name in candidates | eligible):
         return {}
     vm, _ = _worker_parser()
     fields = _record_handles(tree, candidates)
@@ -180,6 +184,19 @@ def scalar_families(source, tree, observed, others, labels=None, delayed=None, l
         _parser_input(source), True, json.dumps(fields), True, "[]", False, False,
         json.dumps(sorted(anchors.keys() & candidates))))
     result = _indexed_families(plan, slots, observed)
+    for owner, count, recipe, children in plan.get("repeated", ()):
+        members = tuple(key for key, _ in children)
+        if observed.get(owner)!="Dialog" or any(observed.get(key)!="Control" for key in members):
+            continue
+        if any(key not in eligible or counts[key]!=count for key in (owner,*members)):
+            continue
+        # Validate a single reconstructed family, but stamp every source site.
+        body = _project(recipe, [owner,*members])
+        repairs = {key:_project(fragment,[key]) for key,fragment in children}
+        if body and all(repairs.values()):
+            result[owner] = ("",body,members)
+            for key, fragment in repairs.items():
+                result[key] = (owner,fragment,())
     for owner, members in plan.get("registered", {}).items():
         if owner not in candidates or owner not in plan["dialogs"] or observed[owner]!="Dialog":
             continue

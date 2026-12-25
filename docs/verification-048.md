@@ -1564,3 +1564,21 @@ The offline suite exited 0 with 884 PASS lines. The conditional test runs
 the generated constructors and actual list codec over simulated natives,
 including 100 cycles of parent or child loss and repeated preparation.
 No in-game vote or native map compilation was performed.
+
+### R679–680 · Repeated scalar constructors
+
+The Recovery query groups contiguous UI-only projections by owner. Every
+non-sentinel writer must agree on the exact sequence and child identities.
+Original claims retain independent generation stamps. This covers the latest
+registered instance, not arbitrary concurrent anonymous predecessors.
+
+Star Party built in 351.8 s. The packed verifier matched 1,382/1,382 fields.
+Six direct claims became six factories with preflight and four owned
+positions. No fields disappeared. Of 190 registered field shapes, 66 lack
+a matching factory, down from 72. The public field totals remain 1,118
+Supported and 264 Partial. After packaging, the added integer-global guard
+was checked against the original script and selected the same six paths.
+
+Offline suite exit 0, 886 PASS lines. A focused simulation also exercised
+100 cycles of deletion, replacement, independent child loss and duplicate
+preparation without replaying rewards or waits. No game run.
