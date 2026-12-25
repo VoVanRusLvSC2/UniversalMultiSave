@@ -483,6 +483,28 @@ registry["UMS.VerifyError"]="";
 console.log("PASS all 25 declared control property payloads checked by bank type before replay");
 console.log('PASS hero portrait saturation rewinds in both directions after seat and control remapping');
 api.UMSX_Control('Widget',100,true);
+// Damage the second saved seat. The first mapped player must not change.
+for(const [flag,suffix,value] of [
+ ['HasC','C','red'],['HasW','W',0],['HasW','H',18],
+ ['HasImage','Image',''],['HasT','T','']
+]){
+ const before={...store};
+ store['Widgetu2'+flag]=true;
+ if(flag==='HasW') Object.assign(store,{Widgetu2W:0,Widgetu2H:18});
+ delete store['Widgetu2'+suffix];
+ mirror['101enabled2']=false;
+ registry['UMS.VerifyError']='';
+ api.UMSX_Control('Widget',101,false);
+ assert.match(registry['UMS.VerifyError'],/Missing .*Widgetu2/,suffix);
+ assert.equal(mirror['101enabled2'],false,suffix);
+ store['Widgetu2'+suffix]=value;
+ assert(api.UMSX_ControlPayload('Widgetu2'));
+ for(const k of Object.keys(store))if(!(k in before))delete store[k];
+ Object.assign(store,before);
+ registry['UMS.VerifyError']='';
+}
+console.log('PASS second seat color, width, height, image and tooltip validated before any control writes');
+
 api.UMSX_Control('Widget',101,false);
 assert.equal(mirror['101visible2'],false);assert.equal(mirror['101enabled2'],true);
 assert.equal(mirror['101tip2'],'');assert.equal(mirror['101color2'],'red');

@@ -1089,3 +1089,17 @@ IDs in order. All 453 existing visible paths were unchanged. R605 ran
 the offline suite successfully with 845 PASS lines. R606 rebuilt KSP and
 Station and inspected the packed scripts. All 311 and 145 field verdicts
 matched R591. Neither step tested live gameplay.
+
+## Appearance payloads (R607)
+
+Deleting the second seat's color while keeping its presence flag
+produced no error before this change. The per-control validation pass
+now checks RGBA, both size coordinates, image and tooltip when declared.
+Tests delete each payload independently and check the first mapped
+seat's enabled flag remains unchanged. Explicit zero and blank values
+pass. Missing presence flags remain indistinguishable from unwritten
+properties in this format.
+
+The native editor reopened the mod and compiled 437 matching bodies.
+Five focused suites emitted 85 PASS lines. R605 and R606 predate this
+additional check. In-game rollback and performance remain unverified.

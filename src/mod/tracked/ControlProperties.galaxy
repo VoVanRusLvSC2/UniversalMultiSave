@@ -193,6 +193,28 @@ bool UMSX_ControlPayload(string key) {
         return false;
     }
     // Only check properties declared by the snapshot. No live getters.
+    if (UMS_LoadBool(key+"HasC") && !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"C"+key+"C")) {
+        DataTableSetString(true,"UMS.VerifyError","Missing color "+key);
+        return false;
+    }
+    if (UMS_LoadBool(key+"HasW")) {
+        if (!UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+key+"W")) {
+            DataTableSetString(true,"UMS.VerifyError","Missing width "+key);
+            return false;
+        }
+        if (!UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+key+"H")) {
+            DataTableSetString(true,"UMS.VerifyError","Missing height "+key);
+            return false;
+        }
+    }
+    if (UMS_LoadBool(key+"HasImage") && !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"S"+key+"Image")) {
+        DataTableSetString(true,"UMS.VerifyError","Missing image "+key);
+        return false;
+    }
+    if (UMS_LoadBool(key+"HasT") && !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"NameT"+key+"T")) {
+        DataTableSetString(true,"UMS.VerifyError","Missing tooltip "+key);
+        return false;
+    }
     while (bit<=bits) {
         if ((bits&bit)!=0) {
             if (bit==16) { prefix="NameT"; }
