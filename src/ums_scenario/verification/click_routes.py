@@ -36,6 +36,14 @@ def describe(source, triggers, controls, report, projected=()):
         path = indexed_path(target)
         if fn in owners and path in projected:
             report.append(f"ExcludedClick49\tControl\t{path}\t{owners[fn]}\t{fn}\t{target}\t{count}")
+    helpers = {name:(param,caller,arg) for name,param,caller,arg in facts.get("clickPredicates", ())}
+    for (fn,target), count in sorted(Counter(map(tuple, facts.get("indexedClicks", ()))).items()):
+        path = indexed_path(target)
+        if fn not in helpers or fn in owners or path not in projected:
+            continue
+        param, caller, arg = helpers[fn]
+        if caller in owners and target.endswith("["+param+"]") and target.count("[")==1:
+            report.append(f"PredicateClick49\tControl\t{path}\t{owners[caller]}\t{fn}\t{target}\t{count}\t{caller}\t{arg}")
     literal = set(map(tuple, tests))
     for fn, field, axis, dest, first, last, op, bound in facts.get("clickSelections", ()):
         path = field+"[i0]"
@@ -63,6 +71,12 @@ def verify_click_routes(stream, ends, rows):
     expected.extend(r.split("\t") for r in rows if r.startswith(("IndexedClick49\t","ReverseClick49\t","ExcludedClick49\t")))
     expected.extend(r.split("\t") for r in rows if r.startswith(("ChildClick49\t","ChildChecked49\t","ProjectedChecked49\t")))
     selections = [r.split("\t") for r in rows if r.startswith("ClickSelection48\t")]
+    predicates = {}
+    for line in rows:
+        if line.startswith("PredicateClick49\t"):
+            route,role,path,owner,fn,target,count,caller,arg = line.split("\t")
+            predicates[fn,target] = caller,arg
+            expected.append([route,role,path,owner,fn,target,count])
     if selections and not expected:
         raise ValueError("Missing click selection comparisons")
     if not expected:
@@ -70,7 +84,7 @@ def verify_click_routes(stream, ends, rows):
     controls = {r.split("\t")[2] for r in rows if r.startswith("LiveControl48\tControl\t")}
     words = [token.text for token in stream]
     child_handles = {r.split("\t")[2] for r in rows if r.startswith("ChildPresence48\tControl\t")}
-    callbacks = {r[4] for r in expected}
+    callbacks = {r[4] for r in expected} | {caller for caller,_ in predicates.values()}
     bodies = {}
     workers = {}
     subscriptions = Counter()
@@ -98,10 +112,24 @@ def verify_click_routes(stream, ends, rows):
         args = (owner,",","c_playerAny",",","c_invalidDialogControlId",",","c_triggerControlEventTypeClick")
         if route in {"CheckedRoute49","ChildChecked49","ProjectedChecked49"}:
             args = (*args[:-1], "c_triggerControlEventTypeChecked")
-        resolved = indexed_path(target) if route in {"IndexedClick49","ReverseClick49","ExcludedClick49","ProjectedChecked49"} else re.sub(r"\[\d+\]$", "[i0]", target)
+        resolved = indexed_path(target) if route in {"IndexedClick49","ReverseClick49","ExcludedClick49","ProjectedChecked49","PredicateClick49"} else re.sub(r"\[\d+\]$", "[i0]", target)
         allowed = child_handles if route in {"ChildClick49","ChildChecked49"} else controls
+        if route=="PredicateClick49":
+            caller, arg = predicates[fn,target]
+            parent = bodies.get(caller, [])
+            dispatch = [workers[w] for j,w in enumerate(parent) if w in workers and
+                        w.startswith("UMSX_Action") and parent[j+1:j+4]==["(",")",";"]]
+            call = [t.text for t in tokens(fn+"("+arg+")")]
+            direct = sum(body[j:j+len(call)]==call for body in [parent,*dispatch]
+                         for j,w in enumerate(body) if w==fn)
+            if (direct!=1 or len(dispatch)>1 or sum(w==fn and words[j-1]!="bool" for j,w in enumerate(words))!=1
+                    or '"'+fn+'"' in words):
+                raise ValueError(f"Unverified click predicate {fn}")
+            fn_owner = caller
+        else:
+            fn_owner = fn
         if (kind!="Control" or path not in allowed or resolved!=path
-                or subscriptions[args]!=1 or creators[owner, ('"'+fn+'"',)]!=1):
+                or subscriptions[args]!=1 or creators[owner, ('"'+fn_owner+'"',)]!=1):
             raise ValueError(f"Invalid click registration for {target}")
         reverse = route=="ReverseClick49"
         operator = "!=" if route=="ExcludedClick49" else "=="

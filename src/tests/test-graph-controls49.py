@@ -294,7 +294,7 @@ assert "gv_base[]" not in handles(placement.replace("int tmp;", "int tmp; int al
 assert "gv_base[]" not in handles(placement.replace("c_anchorTop,tmp", "c_anchorTop,tmp+1"))
 print("PASS placement scratch alias requires direct local consumption and no escapes")
 
-for control,op,arg in [("Button","AcceptMouse","false"),("Button","ClickOnDown","true"),
+for control,op,arg in [("Label","Color","Color(0,0,0)"),("Button","AcceptMouse","false"),("Button","ClickOnDown","true"),
                        ("Button","AllowedMouseButtons","0"),("Image","DesaturationColor","Color(0,0,0)")]:
     case=source.replace("TypeButton","Type"+control)+f"""
 void SetFuture(int i,int j){{
@@ -312,3 +312,20 @@ void SetFuture(int i,int j){{
             continue
         raise AssertionError(operation)
 print("PASS stock property typed capture, preflight and readback routing")
+
+predicate=source.replace("[4][3]","[4]").replace("gv_item[i][j]", "gv_item[i]").replace(
+    "EventDialogControl()==gv_item[EventPlayer()][j]", "Clicked(j)").replace(
+    "bool Pick(", "bool Clicked(int slot){return EventDialogControl()==gv_item[slot];} bool Pick(")
+script,log=generate(predicate,[],[],expanded=True)
+assert "PredicateClick49" in log and "GraphControl49" in log, log
+rows=log.splitlines()
+check(script+predicate)
+for changed in (predicate.replace("Clicked(j)", "Clicked(1)"),predicate+"void Other(){Clicked(2);}"):
+    try:
+        check(script+changed)
+    except ValueError:
+        continue
+    raise AssertionError("unverified dispatch")
+for changed in (predicate+"void Other(){Clicked(2);}",predicate.replace("return EventDialogControl","Wait(1.0,0);return EventDialogControl")):
+    assert "PredicateClick49" not in generate(changed,[],[],expanded=True)[1]
+print("PASS click predicate requires one synchronous caller with the same argument")

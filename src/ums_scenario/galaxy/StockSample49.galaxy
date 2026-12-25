@@ -1,6 +1,7 @@
 // Sample only properties whose setters were found on this exact stock type.
 // Read the original value even when there is no previous script override.
 bool UMSF49_SampleType(int kind,int flags) {
+    if (kind==c_triggerControlTypeLabel) { return flags==1; }
     if (kind==c_triggerControlTypeImage) { return flags==32768; }
     return kind==c_triggerControlTypeButton && flags>0 && (flags&(262144|8388608|16384))==flags;
 }
@@ -16,6 +17,9 @@ bool UMSF49_SampleLive(string key,int id,int kind,int flags) {
     while (p<c_maxPlayers) {
         if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive) {
             group=PlayerGroupSingle(p);
+            if (kind==c_triggerControlTypeLabel) {
+                DataTableSetColor(true,"UMS.ui."+IntToString(id)+"."+IntToString(p)+"C",DialogControlGetPropertyAsColor(id,c_triggerControlPropertyColor,p));
+            }
             if ((flags&32768)!=0) {
                 UMSX_ObserveColor(id,c_triggerControlPropertyDesaturationColor,group,DialogControlGetPropertyAsColor(id,c_triggerControlPropertyDesaturationColor,p));
             }
@@ -40,17 +44,21 @@ bool UMSF49_SampleRecord(string key,int id,int kind,int flags,bool before) {
     int q;
     int seats=UMS_LoadInt(key+"Seats48");
     string k;
+    string seatKey;
     string issue="";
     if (UMS_LoadInt(key+"Raw48")==1) { return before || id<=0; }
     if (!UMSF49_SampleType(kind,flags) || seats<1 || (seats&1)==0) { issue="mask"; }
     else if (!before && (id<=0 || DialogControlGetType(id)!=kind || !UMSX_StandardControl(id))) { issue="target"; }
     while (issue=="" && p<c_maxPlayers) {
         if ((seats&(1<<p))!=0) {
-            k=key+"u"+IntToString(p)+"Prop";
-            if ((UMS_LoadInt(k)&flags)!=flags) { issue="missing properties"; }
+            seatKey=key+"u"+IntToString(p);
+            k=seatKey+"Prop";
+            if (kind==c_triggerControlTypeLabel && !UMS_LoadBool(seatKey+"HasC")) { issue="missing label tint"; }
+            else if (kind!=c_triggerControlTypeLabel && (UMS_LoadInt(k)&flags)!=flags) { issue="missing properties"; }
             else if (!before) {
                 q=UMS_GetMappedPlayer(p);
                 if (q>0 && q<c_maxPlayers && PlayerType(q)==c_playerTypeUser && PlayerStatus(q)==c_playerStatusActive) {
+                    if (kind==c_triggerControlTypeLabel && DialogControlGetPropertyAsColor(id,c_triggerControlPropertyColor,q)!=UMS_LoadColor(seatKey+"C")) { issue="label tint"; }
                     if ((flags&32768)!=0 && DialogControlGetPropertyAsColor(id,c_triggerControlPropertyDesaturationColor,q)!=UMS_LoadColor(k+"32768")) { issue="desaturation color"; }
                     if ((flags&262144)!=0 && DialogControlGetPropertyAsBool(id,c_triggerControlPropertyAcceptMouseTarget,q)!=UMS_LoadBool(k+"262144")) { issue="mouse target"; }
                     if ((flags&8388608)!=0 && DialogControlGetPropertyAsInt(id,c_triggerControlPropertyAllowedButtons,q)!=UMS_LoadInt(k+"8388608")) { issue="mouse buttons"; }

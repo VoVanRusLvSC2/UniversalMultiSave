@@ -9,7 +9,7 @@ install(vm,body.replace("playergroup group;", "int group;"))
 vm.eval("""
 let kind=1,standard=true,reads=0;
 const bank=new Map(),live=new Map();
-const c_triggerControlTypeImage=2,c_triggerControlTypeButton=1,c_maxPlayers=3;
+const c_triggerControlTypeLabel=3,c_triggerControlPropertyColor=6,c_triggerControlTypeImage=2,c_triggerControlTypeButton=1,c_maxPlayers=3;
 const c_triggerControlPropertyDesaturationColor=32768,c_triggerControlPropertyAcceptMouseTarget=262144,
       c_triggerControlPropertyAllowedButtons=8388608,c_triggerControlPropertyClickOnDown=16384;
 const UMS_LoadInt=k=>bank.get(k)||0, UMS_LoadColor=UMS_LoadInt, UMS_LoadBool=k=>!!bank.get(k);
@@ -27,7 +27,26 @@ function observe(id,prop,p,v){
     bank.set(k,UMS_LoadInt(k)|prop);
     bank.set(k+prop,v);
 }
+function DataTableSetColor(_,name,value){
+    const p=name.split(".")[3].slice(0,-1);
+    bank.set("ku"+p+"HasC",true);bank.set("ku"+p+"C",value);
+}
 const UMSX_ObserveColor=observe,UMSX_ObserveInt=observe,UMSX_ObserveBool=observe;
+kind=3;
+for(let i=0;i<100;i++){
+    bank.clear();live.clear();
+    bank.set("kRaw48",5);bank.set("kSeats48",7);
+    for(let p=1;p<3;p++)live.set("1:6:"+p,p-1);
+    if(!UMSF49_SampleLive("k",1,3,1))throw Error("label capture");
+    live.clear();
+    if(!UMSF49_SampleRecord("k",0,3,1,true))throw Error("label preflight");
+    for(let p=1;p<3;p++)live.set("2:6:"+(3-p),bank.get("ku"+p+"C"));
+    if(!UMSF49_SampleRecord("k",2,3,1,false))throw Error("label read");
+    live.set("2:6:2",2);
+    if(UMSF49_SampleRecord("k",2,3,1,false))throw Error("future label tint");
+    bank.delete("ku2HasC");
+    if(UMSF49_SampleRecord("k",0,3,1,true))throw Error("missing label");
+}
 for(let i=0;i<100;i++)for(kind of [1,2]){
     bank.clear();live.clear();
     const props=kind===1?[262144,8388608,16384]:[32768],mask=props.reduce((v,p)=>v|p,0);
@@ -52,4 +71,4 @@ for(let i=0;i<100;i++)for(kind of [1,2]){
     if(UMSF49_SampleLive("k",1,kind,kind===1?32768:16384))throw Error("wrong kind");
 }
 """)
-print("PASS typed image and button readback, zero defaults, changed IDs, remap and invalid flags x100")
+print("PASS typed label, image and button readback, zero defaults, changed IDs, remap and invalid flags x100")

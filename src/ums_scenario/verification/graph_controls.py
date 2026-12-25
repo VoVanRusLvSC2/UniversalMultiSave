@@ -11,6 +11,8 @@ _JOURNAL = {"libNtve_gf_SetDialogItem" + op for op in (
 # Property types follow the SDK declarations. Restrict reads to stock
 # controls with an observed matching setter. No template or string getters.
 _SAMPLES = {
+    # Label tint has its own HasC/C payload, outside the property bitset.
+    "Label": {"libNtve_gf_SetDialogItemColor": 1},
     "Image": {"libNtve_gf_SetDialogItemDesaturationColor": 32768},
     "Button": {"libNtve_gf_SetDialogItemAcceptMouse": 262144,
                "libNtve_gf_SetDialogItemAllowedMouseButtons": 8388608,
@@ -42,7 +44,7 @@ def covered_operations(kind, makers, baseline):
 
 def verified_routes(report):
     return {(r[2], r[4]) for r in (line.split("\t") for line in report)
-            if r[0] in {"ClickRoute48", "IndexedClick49", "ReverseClick49", "ExcludedClick49", "ChildClick49", "ChildChecked49"}}
+            if r[0] in {"ClickRoute48", "IndexedClick49", "ReverseClick49", "ExcludedClick49", "ChildClick49", "ChildChecked49", "PredicateClick49"}}
 
 
 def describe(source, report, graph, raw, displaced, includes):

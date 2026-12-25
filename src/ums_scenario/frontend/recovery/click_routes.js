@@ -20,6 +20,47 @@ function umsClickRoutes({tag,spell,call,defs,hiddenCalls,localNames,containingFu
         (reverse ? reversed : output).push([containingFunction(test), spell(operand)]);
     }
     const builtin=name=>!defs.has(name) && !hiddenCalls.has(name);
+    // A predicate may read the click cursor on behalf of its caller.
+    // Keep only a single synchronous call site and a value-only body.
+    function predicates(file) {
+        const candidates=new Map();
+        for(const [name] of indexed) {
+            const fn=defs.get(name);
+            if(!fn || hiddenCalls.has(name) || spell(fn.type)!=="bool" ||
+               fn.parameters.length!==1 || spell(fn.parameters[0].type)!=="int") continue;
+            const stack=[fn.body];
+            let safe=true;
+            while(stack.length && safe) {
+                const node=stack.pop();
+                if(tag(node)==="CallExpression" && call(node)!=="EventDialogControl") safe=false;
+                if(["WhileStatement","ForStatement","DoStatement","ExpressionStatement"].includes(tag(node))) safe=false;
+                sdk_utils.forEachChild(node,c=>{stack.push(c);});
+            }
+            if(safe) candidates.set(name,[]);
+        }
+        if(!candidates.size) return [];
+        const stack=[file];
+        while(stack.length) {
+            const node=stack.pop();
+            if(tag(node)==="Identifier" && candidates.has(spell(node))) {
+                const name=spell(node), p=node.parent;
+                if(tag(p)!=="FunctionDeclaration" || p.name!==node) {
+                    if(call(p)!==name || p.expression!==node || p.arguments.length!==1) candidates.delete(name);
+                    else {
+                        const arg=p.arguments[0];
+                        if(!["NumericLiteral","Identifier"].includes(tag(arg)) &&
+                           !(["IntLoopCurrent","IntLoopCurrentDeprecated","EventPlayer"].includes(call(arg)) &&
+                             builtin(call(arg)) && !arg.arguments.length)) candidates.delete(name);
+                        else candidates.get(name).push([containingFunction(p),spell(arg)]);
+                    }
+                }
+            }
+            if(tag(node)==="StringLiteral") candidates.delete(spell(node).slice(1,-1));
+            sdk_utils.forEachChild(node,c=>{stack.push(c);});
+        }
+        return [...candidates].filter(([,sites])=>sites.length===1)
+            .map(([name,sites])=>[name,spell(defs.get(name).parameters[0].name),...sites[0]]);
+    }
     function observe(n) {
         if (call(n)==="TriggerAddEventDialogControl") {
             const [owner,seat,target,event]=n.arguments;
@@ -73,5 +114,5 @@ function umsClickRoutes({tag,spell,call,defs,hiddenCalls,localNames,containingFu
         if(selection) {selections.push([containingFunction(n),names.join("."),...selection]);return;}
         comparisons.push([containingFunction(n),names.join("."),slot]);
     }
-    return {observe,checked,listeners,comparisons,selections,indexed,reversed,excluded};
+    return {observe,predicates,checked,listeners,comparisons,selections,indexed,reversed,excluded};
 }

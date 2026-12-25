@@ -14,7 +14,7 @@ def proof_columns(parent, facts):
         events = "checked callback" if "BuilderEvent49" in facts else "closed uses"
     elif "GraphControl49" in facts:
         properties = "projected journal + flags + layout"
-        events = "checked click" if {"ClickRoute48", "IndexedClick49", "ReverseClick49", "ExcludedClick49"} & facts.keys() else "closed uses"
+        events = "checked click" if {"ClickRoute48", "IndexedClick49", "ReverseClick49", "ExcludedClick49", "PredicateClick49"} & facts.keys() else "closed uses"
     elif "CheckedRoute49" in facts:
         properties, events = "checked + flags + layout", "checked callback"
     elif "Decoration49" in facts:
@@ -54,7 +54,7 @@ def inventory(manifest):
                         or facts.get("ProjectedChild48")!=parent or not effects
                         or not native.startswith("c_triggerControlType")):
                     raise ValueError(f"{name} {path} inconsistent builder projection")
-                if "BuilderEvent49" in facts and not {"ClickRoute48", "IndexedClick49", "ReverseClick49", "ExcludedClick49"} & facts.keys():
+                if "BuilderEvent49" in facts and not {"ClickRoute48", "IndexedClick49", "ReverseClick49", "ExcludedClick49", "PredicateClick49"} & facts.keys():
                     raise ValueError(f"{name} {path} missing builder listener")
                 gap = "Verified builder projection"
             elif "WindowEdge49" in facts:
