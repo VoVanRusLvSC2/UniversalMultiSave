@@ -708,6 +708,8 @@ def generate(
         lines.append(galaxy("PrivateBoard"))
     if checked_windows:
         lines.append(galaxy("PrivateWindow"))
+    if factory_positions:
+        lines.append(galaxy("OwnedReadback48"))
     if positioned:
         lines.append(galaxy("StockPosition"))
     for kind,codec in sorted({(k,c) for _,_,k,c in user_rows}):

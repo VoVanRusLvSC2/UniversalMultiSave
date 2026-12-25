@@ -9,5 +9,5 @@ bool UMSX_Prepare(bool testConds,bool runActions) {
     UMSX_EndLayout();
     if (DataTableGetString(true,"UMS.VerifyError")!="") { return false; }
     // @stock_checks
-    return true;
+    return DataTableGetString(true,"UMS.VerifyError")=="";
 }

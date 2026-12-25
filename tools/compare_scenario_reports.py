@@ -13,7 +13,7 @@ STATES = {"Supported", "Partial", "Blocked", "Unsupported", "Unstable"}
 # Mechanics are independent of a field's coverage verdict. In particular,
 # a factory may appear or disappear while coverage stays Partial.
 UI_MECHANISMS = frozenset({
-    "ChildPresence48", "ObservedCell48", "RepeatedClaims48", "ScalarWidgetFactory", "WidgetFactory", "DelayedFactory48", "RelativeWindow48", "WidgetPreflight",
+    "StartupPosition48", "StartupWindow48", "ChildPresence48", "ObservedCell48", "RepeatedClaims48", "ScalarWidgetFactory", "WidgetFactory", "DelayedFactory48", "RelativeWindow48", "WidgetPreflight",
     "OwnedPosition", "StagedPosition", "StockPosition", "WidgetFadeHold", "VacantSlot48",
     "SharedFactory", "ChildRebind", "LiveOwnerCheck", "LiveControl48", "SplitChild48", "ProjectedChild48", "Displaced48", "SharedOwnerCheck",
     "DialogLifetime", "ControlAlias", "ImageRebind", "DirectClaim48", "GuardedClaim48", "BorrowedSlot48", "BranchClaim48",
@@ -49,7 +49,7 @@ def read_evidence(path):
                     if len(values) < 2 or not values[1]:
                         raise ValueError(f"{name}:{line}: incomplete {state} target")
                     owner = ""
-                    if state in ("ChildPresence48", "GuardedClaim48", "WidgetPreflight", "DelayedFactory48", "RelativeWindow48", "LiveOwnerCheck", "LiveControl48", "SplitChild48", "ProjectedChild48", "Displaced48",
+                    if state in ("StartupPosition48", "StartupWindow48", "ChildPresence48", "GuardedClaim48", "WidgetPreflight", "DelayedFactory48", "RelativeWindow48", "LiveOwnerCheck", "LiveControl48", "SplitChild48", "ProjectedChild48", "Displaced48",
                                  "SharedOwnerCheck", "SharedFactory"):
                         if len(values) < 3 or not values[2].split("\t", 1)[0]:
                             raise ValueError(f"{name}:{line}: missing {state} parent")

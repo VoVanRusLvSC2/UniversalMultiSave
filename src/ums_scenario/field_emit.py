@@ -402,7 +402,12 @@ def transfer(lines: list[str], plan: FieldLayout,
                         output.position_links.append(f"    if (UMSL47_Owns({ref_key},true,{v}) && {verified}) {{ UMSX_Key({ref_key},0,{v}); }} else {{ UMSX_Key({ref_key},0,0); }}")
                         output.position_links.extend(f"    {i}+=1; }}" for i,_ in reversed(loops))
                         output.stock_checks.extend(f"    {i}=0; while ({i}<{size}) {{" for i,size in loops)
-                        output.stock_checks.extend([lines[-1], f'    if (UMS_LoadInt(k+"Slot47")==2 && UMSL47_Owns(k,true,{v}) && {verified}) {{ UMSX_CheckStock47(k,{v}); }}'])
+                        output.stock_checks.extend([
+                            lines[-1],
+                            f'    if (!UMSL48_OwnedReadback(k,{v},UMSL47_Owns(k,true,{v}) && {verified})) {{ return false; }}',
+                            f'    if (UMS_LoadInt(k+"Slot47")==2) {{ UMSX_CheckStock47(k,{v}); }}',
+                            '    if (DataTableGetString(true,"UMS.VerifyError")!="") { return false; }',
+                        ])
                         output.stock_checks.extend(f"    {i}+=1; }}" for i,_ in reversed(loops))
                         stmt=f"UMSX_StockPosition47({v}); " + stmt
                     if save and path in ui.rebuild and "@artwork" in args[1]:

@@ -458,6 +458,13 @@ def verify_stock_panels(stream, ends, rows):
                     suffix.append(";")
                     if words[j+3:j+3+len(suffix)]!=suffix:
                         raise ValueError(f"Incorrect stock panel index for {field}")
+            if field in owned and fn=="UMSX_Prepare" and words[j]=="UMSL48_OwnedReadback":
+                args="".join(words[j+2:ends[j+1]])
+                prefix=f"k,{field},UMSL47_Owns(k,true,{field})&&"
+                if (not drained or words[j-3:j]!=["if","(","!"] or not args.startswith(prefix)
+                        or f"UMSL47_ChildLive({field}," not in args or seen[field,"check"]):
+                    raise ValueError(f"Incorrect final ownership check for {field}")
+                seen[field,"ownership"]+=1
             if not field or words[j] not in ("UMSX_StockPosition47","UMSX_Control","UMSL47_Widget","UMSX_CheckStock47"):
                 continue
             args="".join(words[j+2:ends[j+1]])
@@ -494,6 +501,9 @@ def verify_stock_panels(stream, ends, rows):
         for phase in ("UMS_AutoSave","UMS_AutoPrepareFields"):
             if seen[binding,phase]!=1:
                 raise ValueError(f"Invalid placement {binding} in {phase}")
+    for field in owned:
+        if seen[field,"ownership"]!=1:
+            raise ValueError(f"Missing final ownership check for {field}")
     for field in claimed:
         for phase in ("sample","write","check"):
             if seen[field,phase]!=1:

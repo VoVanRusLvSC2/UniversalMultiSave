@@ -46,10 +46,11 @@ for(const [stop,expected] of [
  ["prepare","begin,prepare,drain"],
  ["refresh","begin,prepare,refresh,drain"],
  ["drain","begin,prepare,refresh,drain"],
+ ["readback","begin,prepare,refresh,drain,readback"],
  ["","begin,prepare,refresh,drain,readback"]
 ]){
  failure=stop;calls=[];error="";
- UMSX_Prepare(false,true);
+ if(UMSX_Prepare(false,true)!==(stop===""))throw Error("unexpected result "+stop);
  if(calls.join(",")!==expected || error!==stop)throw Error(stop+" "+calls);
 }
 """)
@@ -59,6 +60,7 @@ vm=quickjs.Context()
 vm.eval("""
 let c_maxPlayers=6,c_playerTypeUser=1,c_playerStatusActive=1,bag={},bank={},layout={};
 let kind=6;
+const c_triggerControlTypeCheckBox=4,UMSX_UIFlags=()=>15;
 const c_triggerControlTypePanel=6, DialogControlGetType=()=>kind,UMSX_StandardControl=()=>kind===3;
 const PlayerType=p=>1,PlayerStatus=p=>p==5?0:1,UMSX_LayoutKey=(id,p)=>id+"."+p;
 const DataTableValueExists=(_,k)=>k in bag,DataTableSetString=(_,k,v)=>bag[k]=v;
@@ -126,6 +128,7 @@ callback = code[start:code.index("\n}",start)+2]
 assert check_transaction(callback)
 assert not check_transaction("void InitMap() {}")
 for damaged in (
+    callback.replace('return DataTableGetString(true,"UMS.VerifyError")=="";', "return true;"),
     callback.replace("UMSX_EndLayout();",""),
     callback.replace("UMSX_EndLayout();","UMSX_EndLayout(); UMSX_EndLayout();"),
     callback.replace("UMS.VerifyError","wrong",1),
@@ -168,6 +171,8 @@ for(let i=0;i<100;i++){
     for(let p=1;p<5;p++) layout[p]={full:false,parent:0,a:p,x:p==1?100000:i-50,y:0,w:i+p,h:0};
     UMSX_StockPosition47(9);
     for(let p=1;p<5;p++){
+        bank.ASeats48=31;
+        bank["Au"+p+"Flags"]=15;
         bank["Au"+p+"Type"]=4;
         bank["Au"+p+"HasW"]=true;
         bank["Au"+p+"W"]=bag["UMS.ui.9."+p+"W"];
@@ -207,6 +212,8 @@ for(let i=0;i<100;i++){
     for(let p=1;p<5;p++)layout[p]={full:false,parent:89,rel:7,a:2,x:i,y:-2};
     UMSX_StockPosition47(9);
     for(let p=1;p<5;p++){
+        bank.ASeats48=31;
+        bank["Au"+p+"Flags"]=15;
         bank["Au"+p+"Type"]=4;
         bank["Au"+p+"HasW"]=true;
         bank["Au"+p+"W"]=bag["UMS.ui.9."+p+"W"];

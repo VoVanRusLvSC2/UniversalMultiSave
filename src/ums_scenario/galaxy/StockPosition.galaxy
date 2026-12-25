@@ -44,6 +44,12 @@ void UMSX_CheckStock47(string key,int id) {
     string pos;
     string issue;
     int kind;
+    int seats;
+    int flags;
+    int savedKind;
+    int actual;
+    bool expectedChecked;
+    bool standard;
     int raw=UMS_LoadInt(key+"Raw48");
     if (raw>0 && ((raw==1 && id>0) || (raw>1 && id<=0))) {
         DataTableSetString(true,"UMS.VerifyError","Control presence mismatch "+key);
@@ -51,8 +57,9 @@ void UMSX_CheckStock47(string key,int id) {
     }
     if (id<=0) { return; }
     kind=DialogControlGetType(id);
+    standard=UMSX_StandardControl(id);
     if (raw>1) {
-        if (raw!=kind+2 || !UMSX_StandardControl(id)) {
+        if (raw!=kind+2 || !standard) {
             DataTableSetString(true,"UMS.VerifyError","Native control type mismatch "+key);
             return;
         }
@@ -63,16 +70,46 @@ void UMSX_CheckStock47(string key,int id) {
     else if (kind==c_triggerControlTypePanel) {
         if (!UMS_LoadBool(key+"Live")) { return; }
     }
-    else if (!UMSX_StandardControl(id) || UMS_LoadInt(key+"Child")!=2) { return; }
+    else if (!standard || UMS_LoadInt(key+"Child")!=2) { return; }
+    // A generation-valid control may still be changed by a later initializer.
+    // Reuse the placement pass to validate mapped input without another seat loop.
+    seats=UMS_LoadInt(key+"Seats48");
+    if (standard && (seats<=0 || (seats&1)==0)) {
+        DataTableSetString(true,"UMS.VerifyError","Missing control roster "+key);
+        return;
+    }
     while (p<c_maxPlayers) {
         q=UMS_GetMappedPlayer(p);
         k=key+"u"+IntToString(p);
-        if (q>0 && q<c_maxPlayers && PlayerType(q)==c_playerTypeUser && PlayerStatus(q)==c_playerStatusActive && UMS_LoadInt(k+"Type")>0) {
+        savedKind=UMS_LoadInt(k+"Type");
+        if (standard && (((seats&(1<<p))!=0 && savedKind!=kind+1) || ((seats&(1<<p))==0 && savedKind!=0))) {
+            DataTableSetString(true,"UMS.VerifyError","Control "+key+" saved P"+IntToString(p)+" mismatch: type");
+            return;
+        }
+        if (q>0 && q<c_maxPlayers && PlayerType(q)==c_playerTypeUser && PlayerStatus(q)==c_playerStatusActive && savedKind>0) {
             full=UMS_LoadInt(k+"full");
             issue="";
-            if (UMS_LoadInt(k+"Type")!=kind+1) { issue="type"; }
+            if (standard) {
+                flags=UMS_LoadInt(k+"Flags");
+                actual=UMSX_UIFlags(id,q);
+                if ((flags&10)!=10) { issue="missing flag bits"; }
+                else if ((actual&3)!=(flags&3)) { issue="visibility expected "+IntToString(flags&1)+" got "+IntToString(actual&1); }
+                else if ((actual&12)!=(flags&12)) { issue="enabled expected "+IntToString((flags>>2)&1)+" got "+IntToString((actual>>2)&1); }
+                else if (kind==c_triggerControlTypeCheckBox && (UMS_LoadInt(k+"Prop")&64)!=0) {
+                    expectedChecked=UMS_LoadBool(k+"Prop64");
+                    if (DialogControlGetPropertyAsBool(id,c_triggerControlPropertyChecked,q)!=expectedChecked) {
+                        if (expectedChecked) { issue="checked expected 1 got 0"; }
+                        else { issue="checked expected 0 got 1"; }
+                    }
+                }
+                if (issue!="") {
+                    DataTableSetString(true,"UMS.VerifyError","Control "+key+" saved P"+IntToString(p)+" mapped P"+IntToString(q)+" mismatch: "+issue);
+                    return;
+                }
+            }
+            if (savedKind!=kind+1) { issue="type"; }
             else if (full>0 && DialogControlIsFullDialog(id,q)!=(full==2)) { issue="stretch"; }
-            else if (full==1 && UMSX_StandardControl(id) && (!UMS_LoadBool(k+"HasW") ||
+            else if (full==1 && standard && (!UMS_LoadBool(k+"HasW") ||
                      DialogControlGetWidth(id,q)!=UMS_LoadInt(k+"W") || DialogControlGetHeight(id,q)!=UMS_LoadInt(k+"H"))) {
                 issue="size";
             }

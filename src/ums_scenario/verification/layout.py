@@ -14,6 +14,7 @@ def _prepare_prefix():
 
 
 _PREFIX = _prepare_prefix()
+_RESULT = tuple(t.text for t in tokens('return DataTableGetString(true,"UMS.VerifyError")=="";'))
 _STAGES = {"UMSX_BeginLayout", "UMS_AutoPrepareFields", "UMS_AutoRefresh", "UMSX_EndLayout"}
 
 
@@ -40,7 +41,10 @@ def verify_layout_transaction(stream, ends):
             start += 3
         if body[start:start+len(_PREFIX)] != _PREFIX:
             raise ValueError("Missing or reordered UI restore guard, refresh or drain")
-        if _STAGES.intersection(body[start+len(_PREFIX):]):
+        tail = body[start+len(_PREFIX):]
+        if "UMSX_CheckStock47" in tail and tail[-len(_RESULT):] != _RESULT:
+            raise ValueError("UI callback ignores final readback errors")
+        if _STAGES.intersection(tail):
             raise ValueError("Duplicate UI restore stage during readback")
     if required and not found:
         raise ValueError("Registered UI prepare callback missing")

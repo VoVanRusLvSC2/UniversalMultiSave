@@ -1939,3 +1939,24 @@ and accepts a literal fade on the same freshly assigned scalar.
   Packed verification checked all three guards. The offline suite logged
   928 PASS lines. The other eleven maps have no R724 result yet.
   No SC2 gameplay or multiplayer claim.
+
+### R725–726 · Final input readback and UI regression selection
+
+- The compiler now rejects an owned child that loses its generation or
+  parent between preparation and layout drain. Packed checks verify
+  the final guard alongside the capture and layout routes. R725 Party
+  has 149 owned placement keys, including 75 exact Partial field names.
+  The 149 include fixed cells and must not be added to field counts.
+- R726 moved mapped flag and materialized checkbox checks into the shared
+  placement loop for standard controls. Swapped players, late writes,
+  lost seats and retired handles are tested. The UI callback returns a
+  failure for a mismatch found after the drain.
+- Run python tools/ui_batches.py manifest.csv batches.json on a single
+  revision. The tool validates report hashes and groups partial fields
+  by recorded routes and fixed-cell patterns. It selects a first-pass
+  map order only. It cannot certify property coverage or gameplay.
+  R721 grouped 1,034 UI rows into 41 groups with eight first-pass maps.
+- The offline run begun during R725 logged 929 PASS lines. A separate
+  run of eleven focused suites after R726 logged 73. The R725 packed
+  run uses an isolated snapshot predating R726. No verdict is promoted
+  for readback alone. No in-game testing was performed.

@@ -1,0 +1,11 @@
+// Final pass after layout drain. A later constructor may have recycled a
+// handle or overridden input after the original setter passed verification.
+bool UMSL48_OwnedReadback(string key,int id,bool bound) {
+    int slot=UMS_LoadInt(key+"Slot47");
+    if (slot==1 && !UMS_LoadBool(key+"UILive") && id<=0) { return true; }
+    if (slot!=2 || !UMS_LoadBool(key+"UILive") || id<=0 || !bound) {
+        DataTableSetString(true,"UMS.VerifyError","Control ownership changed "+key);
+        return false;
+    }
+    return true;
+}
