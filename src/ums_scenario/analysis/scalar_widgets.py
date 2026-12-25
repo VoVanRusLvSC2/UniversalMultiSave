@@ -160,7 +160,7 @@ def _indexed_families(plan, slots, observed, candidates):
     return result
 
 
-def scalar_families(source, tree, observed, others, labels=None, delayed=None, links=None):
+def scalar_families(source, tree, observed, others, labels=None, delayed=None, links=None, equivalent=None):
     counts = Counter(name for name, _, _ in tree["widgets"]["registrations"])
     anchors = {key: count for key, count in tree["widgets"].get("relativeOnly", ())
                if links is not None and observed.get(key) == "Dialog"}
@@ -204,6 +204,10 @@ def scalar_families(source, tree, observed, others, labels=None, delayed=None, l
         repairs = {key:_project(fragment,[key]) for key,fragment in children}
         if body and all(repairs.values()):
             repeated.add(owner)
+            if equivalent is not None:
+                # Recovery compared every constructor, child list and setter.
+                # Preserve the count so a missing registration invalidates it.
+                equivalent[owner] = count
             result[owner] = ("",body,members)
             for key, fragment in repairs.items():
                 result[key] = (owner,fragment,())

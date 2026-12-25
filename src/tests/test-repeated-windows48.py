@@ -35,6 +35,10 @@ verify_worker(code)
 rows=report.splitlines()
 fields=scalar_widgets(rows)
 assert len(fields)==2, state.scalar_widgets
+assert "RegisteredWindow49\tDialog\tgv_panel" in report
+assert "Supported\tDialog\tgv_panel" in report
+assert "gv_panel" not in prepare(sample(body.replace("800","801")))[0].registered_windows
+assert "gv_panel" not in prepare(source+"void Leak(){ Unknown(gv_panel); }")[0].registered_windows
 stream=list(tokens(code))
 verify_scalar_widgets(stream,pairs(stream),fields,rows)
 assert hud.count("=UMSL47_Claim(")==4

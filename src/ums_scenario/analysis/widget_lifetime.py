@@ -200,7 +200,12 @@ def observe_widgets(exported, files, state):
         available = {name:next(iter(kinds)) for name,kinds in by_path.items() if name not in direct and len(kinds)==1}
         delayed = {}
         links = {}
-        families = scalar_families(source, tree, available, other_sources, state.inherited_labels, delayed, links)
+        equivalent = {}
+        families = scalar_families(source, tree, available, other_sources, state.inherited_labels,
+                                   delayed, links, equivalent)
+        if equivalent:
+            windows = isolated_windows(facts, others, equivalent)
+            state.registered_windows.update({k: windows[k] for k in equivalent if k in windows})
         if links:
             from .relative_windows import reject_conflicts
             reject_conflicts(families, links, state.guarded_widgets)
