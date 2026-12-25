@@ -35,17 +35,32 @@ def describe(report, profiles):
 
 def verify(words, ends, rows, raw, split):
     """Match both guards to the exact bank key and the final control expression."""
+    from . import delayed_clicks
+    delayed_clicks.verify(words, ends, rows)
     from ..presentation import binding_key
     verify_forms(words, ends, rows, raw, split)
     guards = {}
     projected = set()
     anchors = set()
     required_layout = set()
+    panels = {}
+    bindings = {r.split("\t")[2]:r.split("\t")[3].strip() for r in rows
+                if r.startswith("LayoutBinding\tc_triggerControlTypePanel\t")}
     edges = {r.split("\t")[2]: r.split("\t")[4] for r in rows if r.startswith("WindowEdge49\t")}
     routes = {(r.split("\t")[2], r.split("\t")[4]) for r in rows if r.startswith(("ClickRoute48\t", "IndexedClick49\t", "ReverseClick49\t","ExcludedClick49\t", "PredicateClick49\t"))}
     supported = {r.split("\t")[2] for r in rows if r.startswith("Supported\tControl\t")
                  and ("\tProjected stock control" in r or "\tStock decoration with separate window" in r or "\tStock checkbox with ordered" in r)}
     for row in rows:
+        if row.startswith("PanelAnchor49\t"):
+            _, role, child, panel, layout = row.split("\t")
+            if (role!="Control" or child not in edges or bindings.get(panel)!=layout
+                    or "[" in child or "[" in panel or (child,panel) in anchors or child==panel):
+                raise ValueError(f"Unproven stock panel for {child}")
+            anchors.add((child,panel))
+            key = '"' + binding_key(child,role) + '"'
+            target = '"' + binding_key(panel,role) + '"'
+            panels["UMS_AutoCheckFields",key] = f"k,{target},0,{layout},true"
+            panels["UMSX_Prepare",key] = f"k,{target},{panel},{layout},false"
         if row.startswith("GraphAnchor49\t"):
             _, role, child, anchor = row.split("\t")
             if (role != "Control" or (child, anchor) in anchors or child == anchor
@@ -119,6 +134,10 @@ def verify(words, ends, rows, raw, split):
         for j in range(start+1, ends[start]):
             if words[j-1] == "=" and words[j].startswith('"A'):
                 key = words[j]
+            if words[j] == "UMSF49_PanelAnchor":
+                if (words[j-1] != "!" or panels.pop((phase,key),None) != "".join(words[j+2:ends[j+1]])
+                        or (phase=="UMSX_Prepare" and "UMSX_EndLayout" not in words[start:j])):
+                    raise ValueError("Invalid panel anchor guard")
             if words[j] in {"UMSF49_SampleLive","UMSF49_SampleRecord"}:
                 if ((phase=="UMS_AutoSave") != (words[j]=="UMSF49_SampleLive") or words[j-1]!="!"
                         or samples.pop((phase,key),None)!="".join(words[j+2:ends[j+1]])):
@@ -140,6 +159,8 @@ def verify(words, ends, rows, raw, split):
             if "".join(words[j+2:ends[j+1]]) != args or words[j-1] != "!":
                 raise ValueError(f"Wrong decoration guard for {child}")
             pending.remove((phase, key))
+    if panels:
+        raise ValueError("Missing panel anchor guard")
     if samples:
         raise ValueError("Missing stock property sample")
     if history_checks:

@@ -900,7 +900,16 @@ def generate(
                               {r.split("\t")[2] for r in report if r.startswith("ProjectedChild48\t")})
         decorations.describe(report, profiles)
         from .verification import graph_controls
-        graph_controls.describe(source, report, graph, raw, displaced, scripts.include_names)
+        from .compiler import delayed_clicks
+        graph.delayed_clicks = delayed_clicks.collect(source, rows, fixed_triggers, scripts.include_names, report)
+        if graph.delayed_clicks:
+            signature = (signature, "delayed-clicks49", sorted(graph.delayed_clicks.items()))
+            delayed_clicks.emit(lines, checks, stock_checks, graph.delayed_clicks)
+            report[:] = [r.replace("Same-session click ID only","Event choice rebound after layout")
+                         if r.startswith("EventToken\t") and r.split("\t")[2] in graph.delayed_clicks else r for r in report]
+        graph_controls.describe(source, report, graph, raw, displaced, scripts.include_names,
+                                {name: rules[0][2] for name, rules in routes if name in positioned
+                                 and len(rules)==1 and not rules[0][0] and rules[0][1]=="c_triggerControlTypePanel"})
     if expanded and observed:
         for path, kind, _ in rows:
             if kind != "Dialog" or path not in observed or path not in scalar and path not in rebuild:
@@ -924,6 +933,8 @@ def generate(
         lines.append(galaxy("StockPosition"))
     if graph.profiles or graph.registered or graph.built or (shared_recipes and shared_recipes.stock):
         lines.append(galaxy("GraphControl49"))
+    if graph.panel_routes:
+        lines.append(galaxy("PanelAnchor49"))
     if graph.samples:
         lines.append(galaxy("StockSample49"))
         signature = (signature, "stock-samples49", sorted(graph.samples.items()))
@@ -999,7 +1010,7 @@ def generate(
     if expanded:
         prepare=galaxy("PrepareUI")
         if stock_checks:
-            dims=max(len(d) for path,_,d in rows if path in positioned or path in graph.registered_windows or (shared_recipes and path in shared_recipes.stock))
+            dims=max(len(d) for path,_,d in rows if path in positioned or path in graph.delayed_clicks or path in graph.registered_windows or (shared_recipes and path in shared_recipes.stock))
             declarations=["    string k;"] + [f"    int i{i};" for i in range(dims)]
             if shared_recipes and shared_recipes.stock:
                 declarations.extend(["    int p;", "    int mask;"])

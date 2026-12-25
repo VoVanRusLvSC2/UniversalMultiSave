@@ -29,6 +29,8 @@ class UIGraph:
     edges: dict[str, OwnerEdge] = field(default_factory=dict)
     windows: dict[str, list[str]] = field(default_factory=dict)
 
+    delayed_clicks: dict = field(default_factory=dict)
+    panel_routes: dict = field(default_factory=dict)
     samples: dict[str, int] = field(default_factory=dict)
     built: dict = field(default_factory=dict)
     registered_windows: dict = field(default_factory=dict)

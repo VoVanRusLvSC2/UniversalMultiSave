@@ -47,11 +47,14 @@ def verified_routes(report):
             if r[0] in {"ClickRoute48", "IndexedClick49", "ReverseClick49", "ExcludedClick49", "ChildClick49", "ChildChecked49", "PredicateClick49"}}
 
 
-def describe(source, report, graph, raw, displaced, includes):
+def describe(source, report, graph, raw, displaced, includes, panels=None):
     if not graph.edges:
         return
     widgets = index(source)["widgets"]
     graph.bind_layout(widgets)
+    panel_hosts = {}
+    for site, host in widgets.get("relativeControls", ()):
+        panel_hosts.setdefault(widgets["widgetOwners"][site][0], set()).add(host)
     facts = widgets.get("controlEffects", ())
     uses = {ref: rest for ref, *rest in facts}
     routes = verified_routes(report)
@@ -69,6 +72,8 @@ def describe(source, report, graph, raw, displaced, includes):
             report.append(f"GraphGap49\tControl\t{path}\tNo closed use set")
             continue
         makers, writes, events, escapes, baseline = fact
+        escapes = [reason for reason in escapes if not (reason.startswith("dispatch:") and
+                   any(shape(target)==shape(path) for target in graph.delayed_clicks.get(reason[9:], ())))]
         kind = raw[path].removeprefix("c_triggerControlType")
         checkbox = kind == "CheckBox" and makers == ["libNtve_gf_CreateDialogItemCheckBox"]
         if (not checkbox and kind not in {"Image", "Label", "Button"}) or len(makers) != 1 or escapes:
@@ -90,7 +95,13 @@ def describe(source, report, graph, raw, displaced, includes):
                 if r[4] in events:
                     report.append("\t".join(["ProjectedChecked49", *r[1:]]))
         allowed = covered_operations(kind, makers, baseline)
-        if path in graph.anchors:
+        panel = None
+        hosts = panel_hosts.get(path, set())
+        if len(hosts)==1 and "[" not in path and path not in displaced:
+            host = next(iter(hosts))
+            if host in (panels or {}) and host.split(".")[0] not in includes and host != path:
+                panel = host, panels[host]
+        if path in graph.anchors or panel:
             allowed.add("DialogControlSetPositionRelative")
         samples = _SAMPLES.get(kind, {}) if path not in displaced else {}
         missing = set(writes) - allowed
@@ -101,6 +112,9 @@ def describe(source, report, graph, raw, displaced, includes):
         if not set(writes) <= allowed:
             report.append(f"GraphGap49\tControl\t{path}\tUnproven effects {sorted(set(writes)-allowed)}")
             continue
+        if panel and "DialogControlSetPositionRelative" in writes:
+            graph.panel_routes[path] = panel
+            report.append(f"PanelAnchor49\tControl\t{path}\t{panel[0]}\t{panel[1]}")
         graph.profiles.add(path)
         for anchor in sorted(graph.anchors.get(path, ())):
             report.append(f"GraphAnchor49\tControl\t{path}\t{anchor}")

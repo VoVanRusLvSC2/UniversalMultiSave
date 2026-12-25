@@ -1,0 +1,32 @@
+// Store the set of equal references, never the transient engine handle.
+// Zero marks absence of a bank record. One denotes a click outside this menu.
+int UMSF49_Matches@key(int value) {
+    int bits=0;
+    if (value==c_invalidDialogControlId) { return @limit; }
+@matches
+    return bits;
+}
+
+bool UMSF49_Choice@key(bool before) {
+    int record=UMS_LoadInt("@key");
+    int bits;
+    // Unmatched positive clicks must not compare equal to a vacant cell.
+    int value=-2147483647;
+    if (record<1 || record>@limit+1) {
+        DataTableSetString(true,"UMS.Block","Invalid event selection @key");
+        return false;
+    }
+    if (before) { return true; }
+    bits=record-1;
+    if (bits==@limit) {
+        @field=c_invalidDialogControlId;
+        return true;
+    }
+@resolve
+    if ((bits>0 && value<=0) || UMSF49_Matches@key(value)!=bits) {
+        DataTableSetString(true,"UMS.VerifyError","Changed event selection @key");
+        return false;
+    }
+    @field=value;
+    return true;
+}

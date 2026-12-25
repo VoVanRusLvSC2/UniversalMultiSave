@@ -242,6 +242,11 @@ def transfer(lines: list[str], plan: FieldLayout,
             ordered = ui.graph.order(ordered)
         for path, t, loops in ordered:
             if path in ui.copies or (action=="Prepare" and path in ui.seat_children): continue
+            if path in ui.graph.delayed_clicks:
+                if save:
+                    key = binding_key(path, "Control")
+                    lines.append(f'    UMS_SaveInt("{key}",1+UMSF49_Matches{key}({path}));')
+                continue
             if path in ui.shared:
                 if action=="Prepare" and ui.shared_recipes and path in ui.shared_recipes.stock:
                     output.stock_checks.append(shared_ui.transfer(path,t,loops,"Readback",False,ui.shared_recipes))
@@ -579,6 +584,11 @@ def transfer(lines: list[str], plan: FieldLayout,
                             owner = "@global@" + owner
                         output.stock_checks.append(
                             f"    if (!UMSF49_GraphControl(k,{v},{owner},{ui.raw_controls[path]},false)) {{ return false; }}")
+                    if path in ui.graph.panel_routes:
+                        panel, layout = ui.graph.panel_routes[path]
+                        target = binding_key(panel, "Control")
+                        output.stock_checks.append(
+                            f'    if (!UMSF49_PanelAnchor(k,"{target}",{panel},{layout},false)) {{ return false; }}')
                     if path in ui.graph.samples:
                         output.stock_checks.append(
                             f"    if (!UMSF49_SampleRecord(k,{v},{ui.raw_controls[path]},{ui.graph.samples[path]},false)) {{ return false; }}")
@@ -780,7 +790,7 @@ def transfer(lines: list[str], plan: FieldLayout,
                 if save:
                     live_owners.preflight(output.checks, lines[-1], path, parent, loops, native_kind,
                                           parent in ui.builders, path in ui.displaced, ui.graph.edges.get(path), path in ui.graph.profiles, path in ui.graph.built,
-                                          ui.graph.samples.get(path,0))
+                                          ui.graph.samples.get(path,0), ui.graph.panel_routes.get(path))
                     if path in ui.graph.samples:
                         stmt = f"if (!UMSF49_SampleLive(k,{v},{native_kind},{ui.graph.samples[path]})) {{ return; }} " + stmt
                     if path in ui.decorations:

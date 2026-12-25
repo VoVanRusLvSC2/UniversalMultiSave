@@ -25,6 +25,63 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,containingFunc
         helpers.set(name,writes);
         return writes;
     }
+    const delayedTests=new Map();
+    function delayedClicks(shadows) {
+        const chains=[];
+        if(defs.has("EventDialogControl") || hiddenCalls.has("EventDialogControl")) return chains;
+        for(const [id,refs] of uses) {
+            if(id.includes("[") || shadows.has(id.split(".")[0]) || !refs.some(ref=>
+                ref.parent.left===ref && call(ref.parent.right)==="EventDialogControl")) continue;
+            const stores=[],reads=[];
+            let safe=true;
+            for(const ref of refs) {
+                const expr=ref.parent;
+                if(tag(expr)!=="BinaryExpression" || spell(expr.operatorToken)!=="=" ||
+                   tag(expr.parent)!=="ExpressionStatement") {safe=false;break;}
+                if(expr.left===ref) {
+                    if(spell(expr.right)==="c_invalidDialogControlId" &&
+                       ["InitGlobals","umsSourceInitGlobals"].includes(containingFunction(expr))) continue;
+                    if(call(expr.right)!=="EventDialogControl" || expr.right.arguments.length) {safe=false;break;}
+                    stores.push(containingFunction(expr));
+                } else if(expr.right===ref && tag(expr.left)==="Identifier") reads.push(expr);
+                else {safe=false;break;}
+            }
+            if(!safe || stores.length!==1 || reads.length!==1) continue;
+            const load=reads[0], local=spell(load.left), reader=containingFunction(load), fn=defs.get(reader);
+            if(!fn?.body || fn.parameters.some(p=>spell(p.name)===local)) continue;
+            const decl=fn.body.statements.find(s=>tag(s)==="VariableDeclaration" && spell(s.type)==="int" &&
+                spell(s.name)===local && !s.initializer && s.end<load.pos);
+            if(!decl) continue;
+            // Only a contiguous if/else-if dispatch: no yield between taking
+            // the local copy and comparing the last reachable branch.
+            const seq=load.parent.parent?.statements;
+            if(!seq || tag(load.parent.parent)!=="Block") continue;
+            const tests=new Set();
+            let branch=seq[seq.indexOf(load.parent)+1];
+            while(tag(branch)==="IfStatement") {
+                let cond=branch.expression;
+                while(tag(cond)==="ParenthesizedExpression") cond=cond.expression;
+                tests.add(cond);
+                branch=branch.elseStatement;
+            }
+            const targets=[];
+            safe=umsEveryNode(fn.body,n=>{
+                if(tag(n)!=="Identifier" || spell(n)!==local || n===decl.name || n===load.left) return true;
+                const test=n.parent;
+                if(tag(test)!=="BinaryExpression" || test.left!==n || spell(test.operatorToken)!=="==" ||
+                   !tests.has(test) || test.pos<load.end) return false;
+                const rhs=test.right;
+                if(!/^(?:lib\w+_)?gv_\w+(?:\.\w+)*(?:\[(?:0|[1-9][0-9]{0,6})\])?$/.test(spell(rhs)) ||
+                   shadows.has(spell(rhs).split(/[.\[]/)[0])) return false;
+                targets.push(rhs);
+                return true;
+            });
+            if(!safe || !targets.length || tests.size!==targets.length || targets.length>30) continue;
+            chains.push([id,stores[0],reader,local,targets.map(spell)]);
+            for(const target of targets) delayedTests.set(target,id);
+        }
+        return chains;
+    }
     function collect(rows,owners) {
         const result=new Map();
         for(const [site] of rows) {
@@ -73,6 +130,7 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,containingFunc
                 const p=ref.parent, name=call(p);
                 if(tag(p)==="BinaryExpression") {
                     if(p.left===ref && tag(p.operatorToken)==="EqualsToken") continue; // checked by raw_kinds
+                    if(delayedTests.has(ref)) {g.unknown.add("dispatch:"+delayedTests.get(ref)); continue;}
                     if(umsUnusedLocalCopy(ref,tag,spell)) continue;
                     if(call(p.right===ref?p.left:p.right)==="EventDialogControl" && (spell(p.operatorToken)==="==" || (spell(p.operatorToken)==="!=" && p.right===ref)) && !defs.has("EventDialogControl") && !hiddenCalls.has("EventDialogControl")) {
                         g.events.add(containingFunction(p));continue;
@@ -170,5 +228,5 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,containingFunc
         }
         return output;
     }
-    return {observe,factory,collect,windows,literalCells};
+    return {observe,factory,collect,windows,literalCells,delayedClicks};
 }

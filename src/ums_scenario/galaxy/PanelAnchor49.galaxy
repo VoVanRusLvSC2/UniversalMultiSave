@@ -1,0 +1,28 @@
+// A layout hookup belongs to the engine. Validate its identity without
+// destroying or rebuilding its containing window.
+bool UMSF49_PanelAnchor(string key,string target,int id,string layout,bool before) {
+    int seats=UMS_LoadInt(key+"Seats48");
+    int p=1;
+    string ref;
+    string xml="UMS.xml."+IntToString(id);
+    string stamp="UMS.key."+target;
+    string issue="";
+    if (UMS_LoadInt(key+"Raw48")==1) { return true; }
+    while (issue=="" && p<c_maxPlayers) {
+        if ((seats&(1<<p))!=0) {
+            ref=UMS_LoadString(key+"u"+IntToString(p)+"rel");
+            if (ref!="") {
+                if (ref!=target || !UMS_LoadBool(target+"Live")) { issue="binding"; }
+                else if (!before) {
+                    if (id<=0 || !DataTableValueExists(true,xml) || DataTableGetString(true,xml)!=layout) { issue="path"; }
+                    else if (!DataTableValueExists(true,stamp) || DataTableGetInt(true,stamp)!=id) { issue="handle"; }
+                }
+            }
+        }
+        p+=1;
+    }
+    if (issue=="") { return true; }
+    if (before) { DataTableSetString(true,"UMS.Block","Invalid panel "+key+" "+issue); }
+    else { DataTableSetString(true,"UMS.VerifyError","Panel mismatch "+key+" "+issue); }
+    return false;
+}
