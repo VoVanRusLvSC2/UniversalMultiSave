@@ -1780,3 +1780,34 @@ per-seat read/write helper. No new bank keys. No slot survives a transfer.
   editor adapter checks. It does not test native gameplay or Battle.net.
 - The fix requires a live registered overlay. Missing constructors and
   unobserved external UI changes remain separate coverage questions.
+
+### R706 · Twelve rebuilt maps after range and visibility changes
+
+All 12 isolated builds and all 12 packed inspections passed. The manifest
+comparison against R699 found no missing or added field identities, verdict
+changes or UI mechanism deltas. The main scripts each included one overlay
+resolver and a visibility helper with registry capture and restore callers.
+Star Party and Ice Baneling Escape 2 also included both isolated calls.
+
+| Map | Supported | Partial |
+|---|---:|---:|
+| Ultimate Boss Battles | 1171 | 237 |
+| Ice Baneling Escape 2 | 547 | 26 |
+| Zombie Fallen | 647 | 90 |
+| StarCraft Fortress | 181 | 1 |
+| KSP 3 | 256 | 55 |
+| Mercs Episode 3 | 829 | 58 |
+| Star Party | 1118 | 264 |
+| Roleplaying | 1512 | 132 |
+| Mining Station | 143 | 2 |
+| Unitazophobia | 496 | 181 |
+| Zombie World | 300 | 3 |
+| Probes vs Zealot 2 | 834 | 132 |
+| Total | 8034 | 1181 |
+
+Across 204,052 call sites the reports list 1,379 resumable waits and 350
+custom waits. Zero Blocked or Unsupported field rows does not rule out
+runtime deferrals. The 1,181 Partial rows include 807 controls, 216 dialogs,
+34 regions, 26 sounds, 25 triggers, 14 timer windows, 14 actors, 11 revealers
+and 34 other fields. These counts describe field declarations rather than
+runtime object counts. This run did not start game sessions.
