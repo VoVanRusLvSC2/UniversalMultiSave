@@ -72,6 +72,15 @@ a.BoardItemSetSortValue=(id,c,r,v)=>boards.get(id)['score'+c+','+r]=v;
 a.BoardSort=(id,c,asc,priority)=>boards.get(id)['sort'+priority]=[c,asc];
 a.BoardSetState=(id,pg,state,value)=>pg.forEach(p=>boards.get(id)['flag'+p+','+state]=value);
 a.BoardMinimizeSetState=(id,pg,value)=>pg.forEach(p=>boards.get(id)['min'+p]=value);
+// A fresh game may allocate the same creation number and dimensions
+// with a different header. A matching slot alone cannot authorize reuse.
+const current=a.UMSX_BoardHandle(slot);
+const header=a.UMSX_BoardKey(current);
+boards.get(current).tint='blue';
+table[header+'tint']='blue';
+a.UMSX_BoardIO(false);
+assert.equal(boards.get(a.UMSX_BoardHandle(slot)).tint,'red');
+assert.equal(boards.size,1);
 const originalBank={...bank};
 id=a.UMSX_BoardHandle(slot);
 a.UMSX_BoardItemSetSortValue(id,2,1,0);

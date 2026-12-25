@@ -5654,6 +5654,9 @@ bool UMSX_BoardMatches(string k,string b,int count) {
     }
     i=0;
     if (DataTableGetInt(true,k+"birth")!=UMS_LoadInt(b+"birth")) { return false; }
+    // Birth numbers restart in each game. A different constructor tint
+    // requires replacement even if coordinates and property masks agree.
+    if (DataTableGetColor(true,k+"tint")!=UMS_LoadColor(b+"tint")) { return false; }
     if (DataTableGetBool(true,k+"anchor")!=UMS_LoadBool(b+"anchor")) { return false; }
     if (DataTableGetInt(true,k+"count")!=count || DataTableGetInt(true,k+"cols")!=UMS_LoadInt(b+"cols") || DataTableGetInt(true,k+"rows")!=UMS_LoadInt(b+"rows")) { return false; }
     while (i<count) {
