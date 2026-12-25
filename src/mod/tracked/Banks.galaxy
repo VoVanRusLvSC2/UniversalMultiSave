@@ -398,7 +398,17 @@ bool UMSX_ListValid(string k,int count) {
 // A list may have no observed data. A partial record is always invalid.
 // Check all seats before changing flags, selection or labels on any seat.
 bool UMSX_ListPayload(string k) {
-    int n=UMS_LoadInt(k+"List")-1;
+    int count=UMS_LoadInt(k+"List");
+    int observed=UMS_LoadInt(k+"ObservedRows48");
+    int n;
+    // The witness is written only after observing the entire list. An
+    // empty list is encoded as one. Older snapshots have no witness.
+    if (count<0 || observed<0 || (observed!=0 && observed!=count)
+        || (observed==0 && UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+k+"ObservedRows48"))) {
+        DataTableSetString(true,"UMS.VerifyError","Incomplete list "+k+" observed count");
+        return false;
+    }
+    n=count-1;
     // Unobserved templates have neither key. A selection of zero is a
     // recorded value, so losing just one key must not clear a live vote.
     if (!UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+k+"Selected")) {
@@ -419,6 +429,27 @@ bool UMSX_ListPayload(string k) {
     }
     return true;
 }
+// Internal apply step for a payload already validated in this read pass.
+// Avoid a second scan (including yields) across every localized label.
+void UMSX_ApplyListRows(string k,int id,int p,playergroup pg) {
+    int j;
+    int n;
+    n=UMS_LoadInt(k+"List")-1;
+    if (n<0) { return; }
+    UMSX_RemoveAllItems(id,pg);
+    j=1;
+    while (j<=n) {
+        UMSX_AddItem(id,pg,UMS_LoadText(k+"L"+IntToString(j)));
+        if (j%256==0) { Wait(0.0625,c_timeReal); }
+        j+=1;
+    }
+    UMSX_Mismatch(k,p,"Item count",n,DialogControlGetItemCount(id,p));
+    j=UMS_LoadInt(k+"Selected");
+    if (j>0 && j<=n) { DialogControlSelectItem(id,pg,j); }
+    else { DialogControlClearSelectedItem(id,pg); }
+    n=DialogControlGetSelectedItem(id,p);
+    if (j>0 || n>0) { UMSX_Mismatch(k,p,"Selected item",j,n); }
+}
 // Preserve label order and select only after rebuilding the destination list.
 // Registry-only widgets and Expanded use the same label codec.
 void UMSX_ListRows(string k,int id,int p,playergroup pg,bool save) {
@@ -437,6 +468,7 @@ void UMSX_ListRows(string k,int id,int p,playergroup pg,bool save) {
             if (j>n) {
                 UMS_SaveInt(k+"Selected",DialogControlGetSelectedItem(id,p));
                 UMS_SaveInt(k+"List",n+1);
+                UMS_SaveInt(k+"ObservedRows48",n+1);
             }
             else {
                 DataTableSetString(true,"UMS.FieldReport","List label not observed "+k+" #"+IntToString(j));
@@ -450,21 +482,7 @@ void UMSX_ListRows(string k,int id,int p,playergroup pg,bool save) {
         return;
     }
     if (!UMSX_ListPayload(k)) { return; }
-    n=UMS_LoadInt(k+"List")-1;
-    if (n<0) { return; }
-    UMSX_RemoveAllItems(id,pg);
-    j=1;
-    while (j<=n) {
-        UMSX_AddItem(id,pg,UMS_LoadText(k+"L"+IntToString(j)));
-        if (j%256==0) { Wait(0.0625,c_timeReal); }
-        j+=1;
-    }
-    UMSX_Mismatch(k,p,"Item count",n,DialogControlGetItemCount(id,p));
-    j=UMS_LoadInt(k+"Selected");
-    if (j>0 && j<=n) { DialogControlSelectItem(id,pg,j); }
-    else { DialogControlClearSelectedItem(id,pg); }
-    n=DialogControlGetSelectedItem(id,p);
-    if (j>0 || n>0) { UMSX_Mismatch(k,p,"Selected item",j,n); }
+    UMSX_ApplyListRows(k,id,p,pg);
 }
 // Replay only properties belonging to the original control kind.
 void UMSX_Control(string key,int id,bool save) {
@@ -559,7 +577,7 @@ void UMSX_Control(string key,int id,bool save) {
                 UMSX_State(k,id,q,pg,false);
                 UMSX_DeferLayout(k,id,q);
                 if (t==c_triggerControlTypeListBox || t==c_triggerControlTypePulldown) {
-                    UMSX_ListRows(k,id,q,pg,false);
+                    UMSX_ApplyListRows(k,id,q,pg);
                 }
             }
         }

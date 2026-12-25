@@ -187,6 +187,11 @@ void ums_controlIO(int id,string key,bool save) {
     // XML frames inherit property support from their template. Only replay observed writes.
     if (DataTableValueExists(true,"UMS.xml."+IntToString(id))) { return; }
     if (t!=c_triggerControlTypeButton && t!=c_triggerControlTypeLabel && t!=c_triggerControlTypeEditBox && t!=c_triggerControlTypeImage && t!=c_triggerControlTypeSlider && t!=c_triggerControlTypeProgressBar && t!=c_triggerControlTypeListBox && t!=c_triggerControlTypePulldown && t!=c_triggerControlTypeCheckBox) { return; }
+    // ums_extra prefixes registered field names with control_. Data Table
+    // controls use the separate V namespace and have no Expanded field.
+    if ((t==c_triggerControlTypeListBox || t==c_triggerControlTypePulldown) && StringLength(key)>8 && StringSub(key,1,8)=="control_") {
+        field=StringSub(key,9,StringLength(key));
+    }
     if (save) { ums_put(key,ums_num(t)); }
     else if (t!=ums_int(key) || !UMSX_BankKeyExists(ums_src,ums_sec,key)) { return; }
     else {
@@ -211,7 +216,13 @@ void ums_controlIO(int id,string key,bool save) {
                         DataTableSetString(true,"UMS.VerifyError","Missing edit text "+k);
                         return;
                     }
-                    if ((t==c_triggerControlTypeListBox || t==c_triggerControlTypePulldown) && !UMSX_ListPayload(k+"Rows")) { return; }
+                    if (t==c_triggerControlTypeListBox || t==c_triggerControlTypePulldown) {
+                        if (!UMSX_ListPayload(k+"Rows")) { return; }
+                        // A shared field may own all labels. Never fall back
+                        // to selecting a row on the live, future widget if
+                        // the owner's snapshot has lost its headers.
+                        if (field!="" && !UMSX_ListPayload(field+"u"+ums_num(p))) { return; }
+                    }
                     seats+=1<<p;
                 }
                 p+=1;
@@ -223,11 +234,6 @@ void ums_controlIO(int id,string key,bool save) {
             p=1;
         }
         ums_controlsApplied+=1;
-    }
-    // ums_extra prefixes registered field names with control_. Data Table
-    // controls use the separate V namespace and have no Expanded field.
-    if ((t==c_triggerControlTypeListBox || t==c_triggerControlTypePulldown) && StringLength(key)>8 && StringSub(key,1,8)=="control_") {
-        field=StringSub(key,9,StringLength(key));
     }
     UMSX_SeatFlags("Seat"+key,id,save);
     while (p<c_maxPlayers) {

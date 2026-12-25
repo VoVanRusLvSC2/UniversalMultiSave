@@ -244,7 +244,7 @@ Object.assign(api,{
 });
 load('Tracked','UMSX_FadePayload','UMSX_ControlPayload','UMSX_Properties','UMSX_UIFlags','UMSX_ApplyFlags','UMSX_StandardControl','UMSX_Mismatch',
  'UMSX_DialogControlSetVisible','UMSX_DialogControlSetEnabled');
-load('Tracked','UMSX_ListKey' ,'UMSX_RemoveAllItems','UMSX_AddItem','UMSX_RemoveItem','UMSX_Appearance','UMSX_State','UMSX_SeatFlags','UMSX_DeferLayout','UMSX_ListValid','UMSX_ListPayload','UMSX_ListRows','UMSX_Control');
+load('Tracked','UMSX_ListKey' ,'UMSX_RemoveAllItems','UMSX_AddItem','UMSX_RemoveItem','UMSX_Appearance','UMSX_State','UMSX_SeatFlags','UMSX_DeferLayout','UMSX_ListValid','UMSX_ListPayload','UMSX_ApplyListRows','UMSX_ListRows','UMSX_Control');
 // The real bank distinguishes a B marker from an F target even at zero.
 const boolKey=k=>k.endsWith('F')?'B'+k:k;
 api.UMS_SaveBool=(k,v)=>store[boolKey(k)]=v;
@@ -290,6 +290,20 @@ console.log('PASS two viewers, list deletion and fade restored on a new control 
 // An explicit zero selection differs from a missing bank key.
 for(const section of ['live','UMS12_Recovery']){
  api.libA55E0401_gv_ums_sec=section;
+ api.UMSX_ListRows('Vote',53,1,[1],true);
+ const originalVote=[...list(94,2)];
+ for(const count of [0,-1,1,2147483647]){
+  store.VoteObservedRows48=count;
+  registry['UMS.VerifyError']='';
+  api.UMSX_ListRows('Vote',94,2,[2],false);
+  assert.match(registry['UMS.VerifyError'],/Incomplete list Vote observed count/);
+  assert.deepEqual(list(94,2),originalVote);
+ }
+ delete store.VoteObservedRows48;
+ registry['UMS.VerifyError']='';
+ assert.equal(api.UMSX_ListPayload('Vote'),true,'legacy list without count witness');
+ assert.equal(api.UMSX_ListPayload('UnseenTemplate'),true,'template without observed labels');
+ assert.equal(registry['UMS.VerifyError'],'');
  for(const missing of ['Selected','List','L1']){
   api.UMSX_ListRows('Vote',53,1,[1],true);
   const old=store['Vote'+missing];
@@ -341,6 +355,23 @@ for(let pass=0;pass<100;pass++){
  assert.equal(registry["UMS.fade.99.1"],35);
  assert.equal(registry["UMS.VerifyError"],"");
 }
+// Removing both headers used to look like an unobserved template.
+function loseHeaders(prefix,restore){
+ const count=store[prefix+"List"],selected=store[prefix+"Selected"];
+ assert.ok(count>0);
+ assert.notEqual(selected,undefined);
+ delete store[prefix+"List"];
+ delete store[prefix+"Selected"];
+ registry["UMS.VerifyError"]="";
+ restore();
+ assert.match(registry["UMS.VerifyError"],/Incomplete list/);
+ store[prefix+"List"]=count;
+ store[prefix+"Selected"]=selected;
+ registry["UMS.VerifyError"]="";
+}
+selectionWrites=0;
+loseHeaders("GridListRowsu2",()=>api.UMSL_Grid("GridList",99,false));
+assert.equal(selectionWrites,0);
 const savedGridInput=store.GridListg2Input;
 store.GridListg2Input=0;
 selectionWrites=0;
@@ -364,7 +395,15 @@ console.log("PASS library list labels, selection and fade after handle and playe
 const labels=Array.from({length:4097},(_,i)=>i===211?"":"line"+i);
 for(const label of labels)api.UMSX_AddItem(54,[1],label);
 api.UMSX_Control("Long",54,true);
+const existsBeforeLong=api.UMSX_BankKeyExists;
+let scanned=0;
+api.UMSX_BankKeyExists=(b,s,k)=>{
+ if(k.startsWith("NameTLongu1L"))scanned++;
+ return existsBeforeLong(b,s,k);
+};
 api.UMSX_Control("Long",95,false);
+api.UMSX_BankKeyExists=existsBeforeLong;
+assert.equal(scanned,labels.length,"one label preflight per Expanded restore");
 assert.deepEqual(list(95,2),labels);
 list(95,2).push("future");
 delete store.Longu1L4097;
@@ -399,6 +438,17 @@ for(const expanded of [true,false]){
  const apply=api.UMSX_ApplyFlags;
  let writes=0;
  api.UMSX_ApplyFlags=(...args)=>{writes++;apply(...args)};
+ const prefix=expanded?field+'u2':key+'_2Rows';
+ loseHeaders(prefix,()=>api.ums_controlIO(id,key,false));
+ if(expanded)loseHeaders(prefix,()=>api.UMSX_Control(field,id,false));
+ assert.equal(writes,0);
+ const oldCount=store[prefix+'List'];
+ store[prefix+'List']=1;
+ api.ums_controlIO(id,key,false);
+ assert.match(registry['UMS.VerifyError'],/Incomplete list/);
+ assert.equal(writes,0);
+ store[prefix+'List']=oldCount;
+ registry['UMS.VerifyError']='';
  for(const part of ['Selected','List','L1']){
   const damaged=(expanded?field+'u2':key+'_2Rows')+part;
   const old=store[damaged];
@@ -429,6 +479,8 @@ for(const expanded of [true,false]){
 api.ums_controlIO(164,"emptyList",true);
 assert.equal(store.emptyList_1RowsList,1);
 api.UMSX_AddItem(164,[1,2],"future");
+loseHeaders("emptyList_2Rows",()=>api.ums_controlIO(164,"emptyList",false));
+assert.deepEqual(list(164,2),["future"]);
 api.ums_controlIO(164,"emptyList",false);
 assert.deepEqual(list(164,1),[]);
 assert.deepEqual(list(164,2),[]);
@@ -441,6 +493,7 @@ api.ums_controlIO(163,"VlistRegistry",false);
 assert.equal(mirror["163selected2"],2);
 assert.equal(registry["UMS.VerifyError"],"");
 api.UMSX_BankKeyExists=previousExists;
+console.log('PASS missing list headers and reduced count rejected before registry, grid or Expanded writes');
 console.log('PASS selected last row after deletion x100 for registry and expanded lists with seat remap');
 // Readback of 6, 11, 12, 13, 14 and 15 is forbidden even on ordinary buttons.
 assert.equal(mirror['94selected1'],1);
