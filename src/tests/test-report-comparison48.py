@@ -58,6 +58,18 @@ with tempfile.TemporaryDirectory() as tmp:
     assert not regression["ui_changes"] and needs_review(regression)
     reject(lambda: snapshot(unchanged+"DelayedFactory48\tControl\tmenu[2]"))
     print("PASS UI regressions remain visible across unchanged Partial verdicts and equal totals")
+    transfers = "Displaced48\tControl\tmenu[i0]\tpanel[i0]\t"
+    snapshot(unchanged + transfers + "5")
+    prior = root/"prior.csv"
+    prior.write_text(manifest.read_text().replace("report.tsv", "prior.tsv"))
+    report.rename(root/"prior.tsv")
+    snapshot(unchanged + transfers + "4")
+    lost = compare_files(prior, manifest)
+    assert needs_review(lost) and lost["maps"]["HUD"]["ui_lost"] == 1
+    assert not lost["changes"] and len(lost["ui_changes"]) == 1
+    for invalid in ("", "1", "unknown", "2\n" + transfers + "2"):
+        reject(lambda: snapshot(unchanged + transfers + invalid))
+    print("PASS displaced writer counts detect a lost assignment on an unchanged owner")
     report.write_bytes(b"changed")
     reject(lambda: read_manifest(manifest))
     reject(lambda: snapshot("Partial\tDialog\tx\nSupported\tDialog\tx"))

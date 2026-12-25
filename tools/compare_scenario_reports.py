@@ -50,7 +50,17 @@ def read_evidence(path):
                         if len(values) < 3 or not values[2].split("\t", 1)[0]:
                             raise ValueError(f"{name}:{line}: missing {state} parent")
                         owner = values[2].split("\t", 1)[0]
-                    mechanisms[name][state, values[0], values[1], owner] += 1
+                    identity = (state, values[0], values[1], owner)
+                    weight = 1
+                    if state == "Displaced48":
+                        # One report row represents every assignment into this
+                        # cell. A lost writer matters even if the owner survives.
+                        _, _, count = values[2].partition("\t")
+                        if (values[0] != "Control" or not count.isdecimal()
+                                or int(count) < 2 or identity in mechanisms[name]):
+                            raise ValueError(f"{name}:{line}: invalid displaced writer inventory")
+                        weight = int(count)
+                    mechanisms[name][identity] += weight
                 if state not in STATES:
                     continue
                 if len(values) < 2 or not all(values[:2]):

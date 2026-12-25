@@ -832,6 +832,9 @@ def generate(
     # Identical declarations can route a button to different windows.
     # Fingerprint resolved globals and axes, never scratch names or offsets.
     displaced = handoffs.counts if handoffs is not None else {}
+    if live_links:
+        from .verification.ui_contracts import describe_live_controls
+        describe_live_controls(report, live_links, raw, displaced)
     if displaced:
         lines.append(galaxy("DisplacedControls48"))
         signature = (signature, "displaced48", sorted(displaced.items()))

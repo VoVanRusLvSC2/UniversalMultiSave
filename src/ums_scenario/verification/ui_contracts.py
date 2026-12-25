@@ -55,3 +55,23 @@ def describe_widgets(report, *, children, builders, eligible, shared_recipes,
         elif kind == "Dialog" and path in eligible and path in builders and reason == "Existing window":
             report[i] = (f"Partial\tDialog\t{path}\tWindow constructor available. "
                          "Only observed properties and tracked children can be replayed.")
+
+
+def describe_live_controls(report, owners, kinds, displaced):
+    """Explain recovery limits without changing code generation or verdicts."""
+    for i, row in enumerate(report):
+        parts = row.split("\t", 3)
+        if len(parts) != 4 or parts[:2] != ["Partial", "Control"] or parts[3] != "Existing control":
+            continue
+        path = parts[2]
+        if path not in owners:
+            continue
+        parent = owners[path]
+        if path in kinds:
+            detail = f"Recreate {kinds[path]} under {parent}. "
+            if path in displaced:
+                detail += f"Track visible predecessors at {displaced[path]} assignments. "
+            detail += "Only observed properties are replayed. Event bindings require separate verification."
+        else:
+            detail = f"Check parent {parent} on surviving handles. No independent control constructor proven."
+        report[i] = "\t".join(parts[:3] + [detail])

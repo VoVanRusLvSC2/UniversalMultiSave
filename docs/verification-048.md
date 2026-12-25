@@ -726,3 +726,34 @@ with R498, using R533 Boss, R536 Zealot and ten R527 archives. No classified
 field was lost, added or relabeled. The eight families remain Partial
 pending broader property and interaction checks. This mixed set cannot
 serve as a single-revision release check or a gameplay test.
+
+## R539–R541 | Single revision offline build
+
+R539 used an isolated git archive of d3b5b0e for all twelve builds. R540
+verified all twelve packed outputs and compared hashed reports with R498.
+The 9,214 field identities were unchanged, with 8,034 Supported and 1,180
+Partial (806 controls, 216 dialogs, 158 others). No tracked mechanism
+disappeared. The 106 additions comprise 39 raw constructors, 39 stock
+position routes, 18 parent checks, 8 displaced families covering 34 writes
+and 2 split child routes. These counts overlap by field.
+
+| Fixture | Supported | Partial | Packed audit |
+|---|---:|---:|---|
+| Boss | 1171 | 237 | Pass |
+| Escape | 547 | 26 | Pass |
+| Fallen | 647 | 90 | Pass |
+| Fortress | 181 | 1 | Pass |
+| KSP | 256 | 55 | Pass |
+| Mercs | 829 | 58 | Pass |
+| Party | 1118 | 264 | Pass |
+| Roleplay | 1512 | 132 | Pass |
+| Station | 143 | 2 | Pass |
+| Unitazo | 496 | 181 | Pass |
+| World | 300 | 3 | Pass |
+| Zealot | 834 | 131 | Pass |
+
+R541 exercised subsequent reporting changes with 821 PASS lines and
+exit status zero. The comparator now counts displaced assignments per
+owner. The report distinguishes live parents from reconstruction paths.
+See [restore contracts](restore-contracts-048.md). R539 predates those
+report changes. No game session was run in these checks.
