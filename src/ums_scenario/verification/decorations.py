@@ -47,7 +47,7 @@ def verify(words, ends, rows, raw, split):
     bindings = {r.split("\t")[2]:r.split("\t")[3].strip() for r in rows
                 if r.startswith("LayoutBinding\tc_triggerControlTypePanel\t")}
     edges = {r.split("\t")[2]: r.split("\t")[4] for r in rows if r.startswith("WindowEdge49\t")}
-    routes = {(r.split("\t")[2], r.split("\t")[4]) for r in rows if r.startswith(("ClickRoute48\t", "IndexedClick49\t", "ReverseClick49\t","ExcludedClick49\t", "PredicateClick49\t"))}
+    routes = {(r.split("\t")[2], r.split("\t")[4]) for r in rows if r.startswith(("ClickRoute48\t", "LocalClick49\t", "IndexedClick49\t", "ReverseClick49\t","ExcludedClick49\t", "PredicateClick49\t"))}
     supported = {r.split("\t")[2] for r in rows if r.startswith("Supported\tControl\t")
                  and ("\tProjected stock control" in r or "\tStock decoration with separate window" in r or "\tStock checkbox with ordered" in r)}
     for row in rows:

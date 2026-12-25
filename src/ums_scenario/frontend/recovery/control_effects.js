@@ -2,6 +2,43 @@
 // the handle was copied to the field. Unknown uses remain visible as escapes.
 function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,containingFunction,visibilityOnly,borrowedReads}) {
     const uses=new Map(), factories=new Map(), helpers=new Map();
+    const localRoutes=[], localTests=new Set();
+    // GUI switch expansions sample the event once. Only accept the immediate
+    // if/else chain: no call or suspension can intervene on a fallthrough.
+    function localClick(ref) {
+        const test=ref.parent, branch=test.parent;
+        if(test.right!==ref || spell(test.operatorToken)!=="==" ||
+           tag(test.left)!=="Identifier" || tag(branch)!=="IfStatement" ||
+           branch.expression!==test || defs.has("EventDialogControl") ||
+           hiddenCalls.has("EventDialogControl") || hiddenCalls.has("EventPlayer") ||
+           defs.has("EventPlayer")) return false;
+        const alias=spell(test.left), owner=containingFunction(test), fn=defs.get(owner);
+        if(!fn?.body || !fn.body.statements.some(s=>tag(s)==="VariableDeclaration" &&
+            spell(s.type)==="int" && spell(s.name)===alias)) return false;
+        let head=branch;
+        while(head.parent?.elseStatement===head) head=head.parent;
+        const list=head.parent?.statements, pos=list?.indexOf(head);
+        if(!(pos>0)) return false;
+        const set=list[pos-1].expression;
+        if(tag(set)!=="BinaryExpression" || spell(set.operatorToken)!=="=" ||
+           spell(set.left)!==alias || call(set.right)!=="EventDialogControl" ||
+           set.right.arguments.length) return false;
+        const tests=[];
+        for(let arm=head;tag(arm)==="IfStatement";arm=arm.elseStatement) {
+            const t=arm.expression;
+            if(tag(t)!=="BinaryExpression" || spell(t.operatorToken)!=="==" ||
+               spell(t.left)!==alias || tag(t.right)!=="ElementAccessExpression" ||
+               tag(t.right.expression)!=="Identifier" ||
+               call(t.right.argumentExpression)!=="EventPlayer" ||
+               t.right.argumentExpression.arguments.length) break;
+            tests.push(t.right);
+        }
+        for(const target of tests) {
+            if(!localTests.has(target)) localRoutes.push([owner,spell(target),alias]);
+            localTests.add(target);
+        }
+        return localTests.has(ref);
+    }
     function observe(id,node) {
         if(!uses.has(id)) uses.set(id,[]);
         uses.get(id).push(node);
@@ -130,6 +167,7 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,containingFunc
                 const p=ref.parent, name=call(p);
                 if(tag(p)==="BinaryExpression") {
                     if(p.left===ref && tag(p.operatorToken)==="EqualsToken") continue; // checked by raw_kinds
+                    if(localTests.has(ref) || localClick(ref)) {g.events.add(containingFunction(p));continue;}
                     if(delayedTests.has(ref)) {g.unknown.add("dispatch:"+delayedTests.get(ref)); continue;}
                     if(umsUnusedLocalCopy(ref,tag,spell)) continue;
                     if(call(p.right===ref?p.left:p.right)==="EventDialogControl" && (spell(p.operatorToken)==="==" || (spell(p.operatorToken)==="!=" && p.right===ref)) && !defs.has("EventDialogControl") && !hiddenCalls.has("EventDialogControl")) {
@@ -228,5 +266,5 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,containingFunc
         }
         return output;
     }
-    return {observe,factory,collect,windows,literalCells,delayedClicks};
+    return {localRoutes,observe,factory,collect,windows,literalCells,delayedClicks};
 }

@@ -36,6 +36,10 @@ def describe(source, triggers, controls, report, projected=()):
         path = indexed_path(target)
         if fn in owners and path in projected:
             report.append(f"ExcludedClick49\tControl\t{path}\t{owners[fn]}\t{fn}\t{target}\t{count}")
+    for (fn,target,alias), count in sorted(Counter(map(tuple, facts.get("localClicks", ()))).items()):
+        path = indexed_path(target)
+        if fn in owners and path in projected:
+            report.append(f"LocalClick49\tControl\t{path}\t{owners[fn]}\t{fn}\t{target}\t{count}\t{alias}")
     helpers = {name:(param,caller,arg) for name,param,caller,arg in facts.get("clickPredicates", ())}
     for (fn,target), count in sorted(Counter(map(tuple, facts.get("indexedClicks", ()))).items()):
         path = indexed_path(target)
@@ -71,8 +75,13 @@ def verify_click_routes(stream, ends, rows):
     expected.extend(r.split("\t") for r in rows if r.startswith(("IndexedClick49\t","ReverseClick49\t","ExcludedClick49\t")))
     expected.extend(r.split("\t") for r in rows if r.startswith(("ChildClick49\t","ChildChecked49\t","ProjectedChecked49\t")))
     selections = [r.split("\t") for r in rows if r.startswith("ClickSelection48\t")]
+    aliases = {}
     predicates = {}
     for line in rows:
+        if line.startswith("LocalClick49\t"):
+            *entry, alias = line.split("\t")
+            aliases[entry[4],entry[5]] = alias
+            expected.append(entry)
         if line.startswith("PredicateClick49\t"):
             route,role,path,owner,fn,target,count,caller,arg = line.split("\t")
             predicates[fn,target] = caller,arg
@@ -112,7 +121,7 @@ def verify_click_routes(stream, ends, rows):
         args = (owner,",","c_playerAny",",","c_invalidDialogControlId",",","c_triggerControlEventTypeClick")
         if route in {"CheckedRoute49","ChildChecked49","ProjectedChecked49"}:
             args = (*args[:-1], "c_triggerControlEventTypeChecked")
-        resolved = indexed_path(target) if route in {"IndexedClick49","ReverseClick49","ExcludedClick49","ProjectedChecked49","PredicateClick49"} else re.sub(r"\[\d+\]$", "[i0]", target)
+        resolved = indexed_path(target) if route in {"LocalClick49","IndexedClick49","ReverseClick49","ExcludedClick49","ProjectedChecked49","PredicateClick49"} else re.sub(r"\[\d+\]$", "[i0]", target)
         allowed = child_handles if route in {"ChildClick49","ChildChecked49"} else controls
         if route=="PredicateClick49":
             caller, arg = predicates[fn,target]
@@ -135,6 +144,14 @@ def verify_click_routes(stream, ends, rows):
         operator = "!=" if route=="ExcludedClick49" else "=="
         pattern = _comparison("EventDialogControl()", target, reverse, operator)
         body = bodies.get(fn, [])
+        if route == "LocalClick49":
+            alias = aliases[fn,target]
+            dispatch = [workers[w] for j,w in enumerate(body) if w in workers and
+                        w.startswith("UMSX_Action") and body[j+1:j+4]==["(",")",";"]]
+            hits = sum(_local_hits(b, alias, target) for b in [body,*dispatch])
+            if len(dispatch)>1 or not hits or hits!=int(count):
+                raise ValueError(f"Changed local click dispatch for {target} in {fn}")
+            continue
         hits = sum(body[i:i+len(pattern)]==pattern and body[i+len(pattern):i+len(pattern)+1] in ([")"],["&&"],["||"],[";"])
                    for i, word in enumerate(body) if word==pattern[0] and (not reverse or _left_boundary(body,i)))
         hits += _continued_hits(body, workers, owner, target, reverse, operator)
@@ -229,3 +246,28 @@ def _verify_selection(row, expected, bodies, workers):
     if (not start < check < step < match < assign or nested("for",check,assign)!=step+len(list(tokens(f'{axis}+=1')))
             or nested("if",match,assign)<0):
         raise ValueError(f"Reordered click selection for {path}")
+
+
+def _local_hits(words, alias, target):
+    """Follow only contiguous else-if arms, skipping each taken block."""
+    if sum(words[i:i+3]==["int",alias,";"] for i,w in enumerate(words) if w=="int")!=1:
+        return 0
+    start = [alias,"=","EventDialogControl","(",")",";"]
+    hits = 0
+    for i,w in enumerate(words):
+        if w!=alias or words[i:i+6]!=start or not i or words[i-1] not in {";","{","}"}:
+            continue
+        j = i+6
+        while words[j:j+4]==["if","(",alias,"=="]:
+            if words[j+5:j+12]!=["[","EventPlayer","(",")","]",")","{"]:
+                break
+            hits += target==words[j+4]+"[EventPlayer()]"
+            j += 12
+            depth = 1
+            while depth and j<len(words):
+                depth += (words[j]=="{")-(words[j]=="}")
+                j += 1
+            if words[j:j+1]!=["else"]:
+                break
+            j += 1
+    return hits
