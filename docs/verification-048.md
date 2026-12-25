@@ -1762,3 +1762,21 @@ A registry-only progress bar saved at zero in the range [−9, 0] came back at 1
 The registry now stores the numeric value and observed bounds for each original seat. The second column marks the extended row and the fourth retains the value. A saved mask limits endpoint reads to observed setters on standard sliders or progress bars. The reader validates the row before applying any viewer. Earlier rows carry only the value. Bounds never observed by UMS cannot be reconstructed from them. The registry and Expanded paths share endpoint ordering, a retry for a clamped minimum, and readback. An ignored text edit also produces a verification error.
 
 Eleven focused suites passed (124 PASS lines), including 200 registry and 200 Expanded disjoint-range cycles, swapped seats, one-sided bounds, ignored writes, malformed payloads, blank edits and Cyrillic text. Native editor save/reopen and compilation passed with all 437 GUI bodies matched. The tree retained existing signatures and category paths and added three range helpers. The prior 12-map matrix predates this mod revision. No live match was run.
+
+### R705 · Preserve a masked window reached through more than one field
+
+The new simulator case failed on the previous isolated dialog path at masked
+P1 (false instead of true). The registered path saved logical visibility,
+but an isolated or external reference saved the native temporary hide.
+Both now resolve the current overlay slot once per transfer and use the same
+per-seat read/write helper. No new bank keys. No slot survives a transfer.
+
+- 200 iterations cover both alias types, both writer orders, swapped seats,
+  changed registry indices and a private browser. No masked native write.
+- Background SC2 Editor save/reopen and library compile passed. All 437
+  generated GUI bodies matched. The trigger tree retained existing paths
+  and signatures and gained two helper functions and six parameters.
+- Full offline suite exited 0 with 906 PASS lines. This includes the 141
+  editor adapter checks. It does not test native gameplay or Battle.net.
+- The fix requires a live registered overlay. Missing constructors and
+  unobserved external UI changes remain separate coverage questions.

@@ -38,13 +38,10 @@ void ums_panelIO(int id,string key,bool save) {
     int slot=0;
     bool fullscreen;
     if (id<=0 || id==ums_report || id==ums_prompt || id==ums_dialog || id==ums_progress || id==ums_shade) { return; }
-    while (j<ums_overlayCount && ums_overlays[j]!=id) { j+=1; }
+    j=UMSX_OverlayIndex(id);
     if (save) {
         while (p<c_maxPlayers) {
-            visible=DialogIsVisible(id,p);
-            // The curtain only snapshots active users. Other seats retain
-            // their live visibility, even when a previous occupant was masked.
-            if (j<ums_overlayCount && (ums_masked || ums_browsing[p]) && ums_human(p)) { visible=(ums_overlayVisible[j] & (1 << p))!=0; }
+            visible=UMSX_WindowVisibility(id,j,p,true,false);
             if (visible) { mask=mask | (1 << p); }
             p+=1;
         }
@@ -157,13 +154,7 @@ void ums_panelIO(int id,string key,bool save) {
         while (p<c_maxPlayers) {
             visible=(ums_i(s,1) & (1 << p))!=0;
             if (ums_dest[p]>0 && ums_dest[p]<c_maxPlayers) {
-                if (j<ums_overlayCount && (ums_masked || ums_browsing[ums_dest[p]]) && ums_human(ums_dest[p])) {
-                    ums_overlaySeat(j,ums_dest[p],visible);
-                }
-                else {
-                    DialogSetVisible(id,PlayerGroupSingle(ums_dest[p]),visible);
-                    if (DialogIsVisible(id,ums_dest[p])!=visible) { ums_unverified+=1; }
-                }
+                if (UMSX_WindowVisibility(id,j,ums_dest[p],false,visible)!=visible) { ums_unverified+=1; }
             }
             p+=1;
         }

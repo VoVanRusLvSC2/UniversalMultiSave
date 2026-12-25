@@ -3,9 +3,14 @@ import fs from "node:fs";
 import assert from "node:assert/strict";
 import vm from "node:vm";
 
-const code=["IsolatedUI","ExternalWidget"].map(file=>
+const bridge=fs.readFileSync("mod/tracked/DialogControls.galaxy","utf8")
+    .match(/int UMSX_OverlayIndex\([^]*?bool UMSX_WindowVisibility\([^]*?^\}/m)[0]
+    .replace(/libA55E0401_gv_/g,"").replaceAll("libA55E0401_gf_GuiHuman","ums_human")
+    .replaceAll("libA55E0401_gf_GuiOverlaySeat","ums_overlaySeat")
+    .replace(/^(?:int|bool) UMSX_/gm,"function UMSX_");
+const code=(bridge+"\n"+["IsolatedUI","ExternalWidget"].map(file=>
     fs.readFileSync("ums_scenario/galaxy/"+file+".galaxy","utf8")
-).join("\n").replace(/^(?:void |bool (?=UMSL47_DialogSurface))/gm,"function ")
+).join("\n")).replace(/^(?:void |bool (?=UMSL47_DialogSurface))/gm,"function ")
  .replace(/\b(?:string|bool|int) (?=\w+[,)]|\w+,bool)/g,"")
  .replace(/^(\s*)(?:int|bool|string) /gm,"$1let ");
 const bank=new Map(),table=new Map();
@@ -14,6 +19,7 @@ let active=true, enabled=false, image=false, denied=false, controls=0, reads=0;
 function check(id){assert.equal(id,12);assert(active);reads++;}
 let channel=0,offscreen=false,modal=false,rejectSurface=false;
 const env={
+    ums_overlayCount:0,
     DialogGetChannel:()=>channel,DialogSetChannel:(_,v)=>{if(!rejectSurface)channel=v},
     DialogIsOffscreen:()=>offscreen,DialogSetOffscreen:(_,v)=>{if(!rejectSurface)offscreen=v},
     DialogIsModal:()=>modal,
@@ -319,6 +325,58 @@ assert.equal(shown[2],false);
 assert.equal(!!(env.ums_overlayVisible[0]&2),true);
 env.ums_browsing[1]=false;
 console.log("PASS private browser preserves logical dialog visibility during capture and prepare");
+
+// A registered HUD can also be referenced by an isolated or library field.
+// Swap seats while the curtain owns both. Neither physical copy may flash.
+{
+    const previous={...env};
+    env.ums_human=()=>true;
+    env.ums_dest=[0,2,1];
+    env.ums_overlayCount=2;
+    env.ums_masked=true;
+    env.DialogSetVisible=(_,p,v)=>{shown[p]=v};
+    env.UMS_GetMappedPlayer=p=>3-p;
+    for(const run of [
+        save=>env.UMSL_Widget("alias",12,4,false,save),
+        save=>env.UMSL47_ExternalWidget("alias",12,false,save),
+    ]){
+        for(let i=0;i<100;i++){
+            const expected=i%4;
+            shown=[false,false,false];
+            env.ums_overlays=[12,99];
+            env.ums_overlayVisible=[expected<<1,4];
+            env.ums_panelIO(12,"registered",true);
+            assert.equal(env.ums_i(memory.get("registered"),1),expected<<1);
+            run(true);
+            assert.equal(bank.get("aliasshow1"),!!(expected&1),"masked P1");
+            assert.equal(bank.get("aliasshow2"),!!(expected&2),"masked P2");
+            // The overlay registry may have been compacted between snapshots.
+            env.ums_overlays=[99,12];
+            env.ums_overlayVisible=[4,0];
+            const restoreRegistry=()=>env.ums_panelIO(12,"registered",false);
+            const restoreAlias=()=>run(false);
+            const order=(i&4)?[restoreRegistry,restoreAlias]:[restoreAlias,restoreRegistry];
+            for(const apply of order){
+                apply();
+                assert.deepEqual(shown,[false,false,false]);
+                assert.deepEqual(env.ums_overlayVisible,[4,((expected&1)<<2)|(expected&2)]);
+            }
+        }
+        env.ums_masked=false;
+        env.ums_browsing[1]=true;
+        env.ums_overlays=[12,99];
+        env.ums_overlayVisible=[2,4];
+        shown=[false,false,false];
+        run(true);
+        run(false);
+        assert.deepEqual(shown,[false,false,true]);
+        assert.equal(env.ums_overlayVisible[0],0);
+        env.ums_browsing[1]=false;
+        env.ums_masked=true;
+    }
+    Object.assign(env,previous);
+}
+console.log("PASS masked aliases x200 restore logical visibility with remapped and private seats");
 
 // Simulate one ignored native setter at a time, including default zero offsets.
 for (const section of ["UMS12_Staging","UMS12_Recovery"]) {

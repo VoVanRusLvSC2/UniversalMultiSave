@@ -194,3 +194,27 @@ both rebuilt and observed cells. An omitted writer or a wrong destination
 must fail inspection. The [mixed window test](../src/tests/test-mixed-windows48.py)
 exercises those failures and simulates repeated repairs with a live sibling.
 A passing test does not prove that a destroyed sibling can be recreated.
+
+## One window reached through multiple fields
+
+The visible state of a registered HUD belongs to the player. A private menu
+or the loading curtain can temporarily hide the native window. A checkpoint
+taken then must read the visibility that will apply when the last layer
+closes. Saving the native value would persist the menu's temporary hide.
+
+[Registered panels](../src/mod/Presentation.galaxy) and
+[live library references](../src/ums_scenario/galaxy/IsolatedUI.galaxy)
+both resolve the current window through
+[UMSX_OverlayIndex and UMSX_WindowVisibility](../src/mod/tracked/DialogControls.galaxy).
+Resolve the slot once per transfer. Removal can move the last window to a
+different slot, so a saved index would be stale. On load, map the player
+before checking which layer owns the destination. Update only that seat's
+deferred bit while covered. Uncovered seats use native visibility and
+readback. This preserves existing bank keys and keeps the HUD hidden until
+[the final layer closes](../src/mod/Interface.galaxy).
+
+[Alias regression](../src/tests/test-isolated-ui47.mjs) exercises both
+writer orders, a moved slot, swapped players and a private browser.
+[Layer regression](../src/tests/test-dialog-layers48.mjs) exercises actual
+mask transitions in the simulator. Neither test establishes that an
+unregistered or destroyed window can be recreated.

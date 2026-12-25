@@ -1860,6 +1860,25 @@ int UMSX_DialogControlCreateFromTemplate(int panel,int kind,string path) {
 // Retire its unobservable bindings before the engine can recycle those IDs.
 // DialogGetRelativeDialog does not expose a unit attachment. Keep the
 // native arguments for this dialog generation and serialize the host by slot.
+// Resolve once per window. Slots move on removal and must never enter a bank.
+int UMSX_OverlayIndex(int id) {
+    int i=0;
+    while (i<libA55E0401_gv_ums_overlayCount) {
+        if (libA55E0401_gv_ums_overlays[i]==id) { return i; }
+        i+=1;
+    }
+    return -1;
+}
+// All aliases see the same logical visibility while the menu owns a seat.
+// Apply to its deferred mask, leaving the physical window hidden until release.
+bool UMSX_WindowVisibility(int id,int slot,int p,bool save,bool visible) {
+    if (slot>=0 && (libA55E0401_gv_ums_masked || libA55E0401_gv_ums_browsing[p]) && libA55E0401_gf_GuiHuman(p)) {
+        if (!save) { libA55E0401_gf_GuiOverlaySeat(slot,p,visible); }
+        return (libA55E0401_gv_ums_overlayVisible[slot] & (1 << p))!=0;
+    }
+    if (!save) { DialogSetVisible(id,PlayerGroupSingle(p),visible); }
+    return DialogIsVisible(id,p);
+}
 int uxDialogEpoch;
 void UMSX_UnmountDialog(int id) {
     string k="UMS.mount."+IntToString(id);
@@ -12686,16 +12705,10 @@ void libA55E0401_gf_GuiPanelIO (int lp_id, string lp_key, bool lp_save) {
         return ;
     }
 
-    while ((((lv_j < libA55E0401_gv_ums_overlayCount) && (libA55E0401_gv_ums_overlays[lv_j] != lp_id)) == true)) {
-        lv_j = (lv_j + 1);
-    }
+    lv_j = UMSX_OverlayIndex(lp_id);
     if ((lp_save == true)) {
         while ((lv_p < c_maxPlayers)) {
-            lv_visible = DialogIsVisible(lp_id, lv_p);
-            if (((((lv_j < libA55E0401_gv_ums_overlayCount) && (libA55E0401_gv_ums_masked || libA55E0401_gv_ums_browsing[lv_p])) && libA55E0401_gf_GuiHuman(lv_p)) == true)) {
-                lv_visible = (UMSOpBitAnd(libA55E0401_gv_ums_overlayVisible[lv_j], UMSOpShiftLeft(1, lv_p)) != 0);
-            }
-
+            lv_visible = UMSX_WindowVisibility(lp_id, lv_j, lv_p, true, false);
             if ((lv_visible == true)) {
                 lv_mask = UMSOpBitOr(lv_mask, UMSOpShiftLeft(1, lv_p));
             }
@@ -12874,16 +12887,10 @@ void libA55E0401_gf_GuiPanelIO (int lp_id, string lp_key, bool lp_save) {
         while ((lv_p < c_maxPlayers)) {
             lv_visible = (UMSOpBitAnd(libA55E0401_gf_GuiI(lv_s, 1), UMSOpShiftLeft(1, lv_p)) != 0);
             if ((((libA55E0401_gv_ums_dest[lv_p] > 0) && (libA55E0401_gv_ums_dest[lv_p] < c_maxPlayers)) == true)) {
-                if (((((lv_j < libA55E0401_gv_ums_overlayCount) && (libA55E0401_gv_ums_masked || libA55E0401_gv_ums_browsing[libA55E0401_gv_ums_dest[lv_p]])) && libA55E0401_gf_GuiHuman(libA55E0401_gv_ums_dest[lv_p])) == true)) {
-                    libA55E0401_gf_GuiOverlaySeat(lv_j, libA55E0401_gv_ums_dest[lv_p], lv_visible);
+                if ((UMSX_WindowVisibility(lp_id, lv_j, libA55E0401_gv_ums_dest[lv_p], false, lv_visible) != lv_visible)) {
+                    libA55E0401_gv_ums_unverified = (libA55E0401_gv_ums_unverified + 1);
                 }
-                else {
-                    DialogSetVisible(lp_id, PlayerGroupSingle(libA55E0401_gv_ums_dest[lv_p]), lv_visible);
-                    if ((DialogIsVisible(lp_id, libA55E0401_gv_ums_dest[lv_p]) != lv_visible)) {
-                        libA55E0401_gv_ums_unverified = (libA55E0401_gv_ums_unverified + 1);
-                    }
 
-                }
             }
 
             lv_p = (lv_p + 1);
