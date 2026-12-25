@@ -2,17 +2,20 @@
 // A zero visibility mask is a hidden window, not an empty slot.
 bool UMSF49_WindowRecord(string key) {
     string row;
-    int i=3;
+    int i=1;
     string word;
     if (!UMS_LoadBool(key+"Live")) { return true; }
     row=libA55E0401_gf_GuiGet("dialog_"+key);
-    while (i<=7) {
+    while (i<=14) {
         word=StringWord(row,i);
-        if (word=="" || IntToString(StringToInt(word))!=word) { return false; }
+        if (word=="") { return false; }
+        if (i==2 || i==9 || i==13 || i==14) {
+            if (word!="0" && word!="1") { return false; }
+        }
+        else if (i!=8 && IntToString(StringToInt(word))!=word) { return false; }
         i+=1;
     }
-    word=StringWord(row,14);
-    return word=="0" || word=="1";
+    return StringWord(row,15)=="";
 }
 
 int UMSF49_ResolveWindow(string key,int id) {

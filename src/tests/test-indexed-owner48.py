@@ -233,6 +233,11 @@ for(let n=0;n<100;n++){
  let k="dialog_"+root+"_2",good=bank.get(k);
  bank.set(k,"0 1 77");expect(!UMS_AutoCheckFields(false,true));
  expect(errors.pop()[0]==="UMS.Block" && engine.size===0);
+ for(const [column,value] of [[0,"mask"],[1,"2"],[8,"-1"],[10,"order"],[11,"channel"],[12,"3"],[13,"2"]]){
+    let pieces=good.split(" ");pieces[column]=value;
+    bank.set(k,pieces.join(" "));expect(!UMS_AutoCheckFields(false,true));
+    expect(errors.pop()[0]==="UMS.Block" && engine.size===0);
+ }
  bank.set(k,good);
  expect(UMS_AutoCheckFields(false,true));
  UMS_AutoPrepareFields();UMS_AutoPrepareFields();
