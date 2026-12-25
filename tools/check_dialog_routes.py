@@ -496,8 +496,37 @@ def verify_shared_ui(stream, ends, rows):
     return len(claims)
 
 
+def verify_external_layouts(stream, ends, rows):
+    entries=[r.split("\t") for r in rows if r.startswith("ExternalLayout49\t")]
+    if not entries:
+        return
+    from ums_scenario.templates import galaxy
+    from ums_scenario.parser.lexer import tokens
+    words=[t.text for t in stream]
+    compact="".join(words)
+    expected="".join(t.text for t in tokens(galaxy("ExternalLayout49")))
+    if compact.count(expected)!=1:
+        raise ValueError("Missing or altered external layout guard")
+    saves=[]
+    for i, word in enumerate(words):
+        if word=="UMS_AutoSave" and words[i+1:i+2]==["("]:
+            start=ends[i+1]+1
+            if words[start]=="{":
+                saves.append("".join("k" if re.fullmatch("umsLocal_k_*",w) else w
+                                     for w in words[start:ends[start]]))
+    if len(saves)!=1 or saves[0].count("UMSF49_SaveLayout(")!=len(entries):
+        raise ValueError("Incomplete external layout save")
+    for _,kind,field,layout in entries:
+        key=binding_key(field,"Control")
+        snippet=(f'k="{key}";UMS_SaveBool(k+"Live",{field}>0);'
+                 f'if(!UMSF49_SaveLayout(k,{field},{kind},{layout})){{return;}}')
+        if saves[0].count(snippet)!=1 or f'LayoutBinding\t{kind}\t{field}\t {layout}' not in rows:
+            raise ValueError(f"Incorrect external layout route for {field}")
+
+
 def verify_stock_panels(stream, ends, rows):
     """Match live sampling and deferred readback to the same checkpoint key."""
+    verify_external_layouts(stream, ends, rows)
     owned={line.split("\t")[2] for line in rows if line.startswith("OwnedPosition\tControl\t")}
     claimed=[line.split("\t")[2] for line in rows if line.startswith(("StockPosition\tControl\t","StagedPosition\tControl\t","OwnedPosition\tControl\t"))]
     native={line.split("\t")[2] for line in rows if line.startswith("LiveControl48\tControl\t")}

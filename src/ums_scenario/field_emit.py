@@ -72,6 +72,7 @@ class UiBindings:
     children: Mapping
     staged: Mapping
     frames: Mapping
+    external_layouts: Collection
     seat_pairs: Mapping
     paired: Mapping
     builders: Mapping
@@ -587,6 +588,10 @@ def transfer(lines: list[str], plan: FieldLayout,
                 # List contents must exist before the ordinary selection pass.
                 # Prepare has already replayed the writes. Do not clear the selection again.
                 stmt = f"if ({v}>0) {{ UMSX_Control(k,{v},true); }}" if save else ""
+                if save and path in ui.external_layouts:
+                    _, kind, layout = next(iter(ui.frames[path]))
+                    stmt = f"if (!UMSF49_SaveLayout(k,{v},{kind},{layout})) {{ return; }}"
+                    output.report.append(f"ExternalLayout49\t{kind}\t{path}\t{layout}")
                 if save and path in ui.position_panels:
                     layout, sized, *control = ui.position_panels[path]
                     probe = "UMSF49_ButtonState" if control else ("UMSF49_SizedPanel" if sized else "UMSF48_PanelState")

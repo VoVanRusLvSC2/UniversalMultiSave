@@ -1,0 +1,17 @@
+// An external library calls the engine directly, bypassing our hookup wrapper.
+// Scope the XML xmlKey to capture. It must not certify this ID for later reuse.
+bool UMSF49_SaveLayout(string key,int id,int kind,string layout) {
+    string xmlKey;
+    bool borrowed;
+    if (id<=0) { return true; }
+    xmlKey="UMS.xml."+IntToString(id);
+    borrowed=!DataTableValueExists(true,xmlKey);
+    if (DialogControlGetType(id)!=kind || (!borrowed && DataTableGetString(true,xmlKey)!=layout)) {
+        DataTableSetString(true,"UMS.Block","External layout mismatch "+key);
+        return false;
+    }
+    if (borrowed) { DataTableSetString(true,xmlKey,layout); }
+    UMSX_Control(key,id,true);
+    if (borrowed) { DataTableValueRemove(true,xmlKey); }
+    return true;
+}

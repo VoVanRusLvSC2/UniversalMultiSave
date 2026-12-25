@@ -20,6 +20,53 @@ assert panel in code and "UMSX_DialogControlHookupStandard" in code
 assert "UMSX_Control" in code and "LayoutBinding" in report
 assert all(x not in code for x in ("lv_passwords", "lv_permissions", "lv_input"))
 print("PASS mixed library panel binding stays separate from input, permission and password fields")
+assert f'UMSF49_SaveLayout(k,{panel},c_triggerControlTypePanel,"UIContainer/Panel")' in code
+assert "ExternalLayout49" in report
+import quickjs
+from ums_scenario.templates import galaxy
+js=quickjs.Context()
+body=galaxy("ExternalLayout49").split("{",1)[1].replace("string xmlKey;","let xmlKey;").replace("bool borrowed;","let borrowed;")
+js.eval("""
+let entries={}, reads=0, type=5;
+const IntToString=String;
+function DialogControlGetType(id){return type;}
+function DataTableValueExists(_,k){return k in entries;}
+function DataTableGetString(_,k){return entries[k];}
+function DataTableSetString(_,k,v){entries[k]=v;}
+function DataTableValueRemove(_,k){delete entries[k];}
+function UMSX_Control(key,id,save){
+    if(!save || entries["UMS.xml."+id]!=="UIContainer/Panel")throw Error("unguarded property read");
+    reads++;
+}
+function capture(key,id,kind,layout){"""+body)
+js.eval("""
+const key="UMS.xml.12";
+for(let n=0;n<100;n++){
+    if(!capture("K",12,5,"UIContainer/Panel") || key in entries)throw Error("temporary marker leaked");
+}
+entries[key]="UIContainer/Other";
+if(capture("K",12,5,"UIContainer/Panel") || entries[key]!=="UIContainer/Other")throw Error("wrong binding");
+entries[key]="UIContainer/Panel";
+if(!capture("K",12,5,entries[key]) || !(key in entries))throw Error("lost original marker");
+type=6;
+if(capture("K",12,5,entries[key]) || reads!==101)throw Error("unexpected type accepted");
+""")
+print("PASS scoped external XML capture x100, stale aliases and existing markers")
+from pathlib import Path
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"tools"))
+from check_dialog_routes import verify_external_layouts
+from ums_scenario.parser.lexer import tokens,pairs
+def audit(script):
+    stream=list(tokens(script))
+    verify_external_layouts(stream,pairs(stream),report.splitlines())
+audit(code)
+for invalid in ("UMSF49_SaveLayout(k,", "DataTableValueRemove(true,xmlKey);"):
+    try:
+        audit(code.replace(invalid,"Bad"))
+    except ValueError:
+        continue
+    raise AssertionError(invalid)
 
 # Exercise the exact statement emitted for the proven panel. A stale
 # handle must never receive the checkpoint's control setters.
