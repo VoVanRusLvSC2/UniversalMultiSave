@@ -39,6 +39,20 @@ _WINDOW_PRESERVING = {
 # These calls may mutate other objects. They preserve only the
 # window cursor. Never admit them as replayable constructor arguments.
 _OWNER_ONLY = {
+    "BankLastCreated": "bank",
+    "BankLoad": "bank string int",
+    "BankSave": "void bank",
+    "BankValueSetFromFixed": "void bank string string fixed",
+    "BankValueSetFromInt": "void bank string string int",
+    "BankValueSetFromString": "void bank string string string",
+    "StringSub": "string string int int",
+    "StringLength": "int string",
+    "StringFind": "int string string bool",
+    "StringCase": "string string bool",
+    "StringReplace": "string string string int int",
+    "StringToInt": "int string",
+    "StringToFixed": "fixed string",
+    "ModI": "int int int",
     "PortraitSetRenderType": "void int int",
     "BoolToInt": "int bool",
     "PlayerGroupLoopCurrentDeprecated": "int",

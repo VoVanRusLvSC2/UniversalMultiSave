@@ -258,8 +258,29 @@ function umsWidgets(file,text,lazy=[]) {
         dispatches.set(name,true);
         return true;
     }
-    // Prove dominance across a slot-search loop. The entire loop (including
-    // later iterations) must preserve the last dialog, even on untaken paths.
+    const preservesWindow = new Map();
+    function ownerHelper(name) {
+        if(!defs.get(name)?.body || hiddenCalls.has(name)) return false;
+        if(preservesWindow.has(name)) return preservesWindow.get(name);
+        // Recursive or opaque calls cannot establish dominance. This cache
+        // is separate from replay safety: a helper can write to a bank.
+        preservesWindow.set(name,false);
+        const stack=[defs.get(name).body];
+        let safe=true;
+        while(stack.length && safe) {
+            const node=stack.pop();
+            if(tag(node)==="CallExpression") {
+                const child=call(node);
+                safe=!!child && !hiddenCalls.has(child) && (defs.has(child)
+                    ? ownerHelper(child)
+                    : umsOwnerNeutral.get(child)===node.arguments.length || preservesLast(child));
+            }
+            sdk_utils.forEachChild(node,c=>{stack.push(c);});
+        }
+        preservesWindow.set(name,safe);
+        return safe;
+    }
+    // Include loop back edges and branches even if a particular run skips them.
     function keepsDialog(root,ownerTrace=false) {
         const stack=[root];
         while (stack.length) {
@@ -268,7 +289,7 @@ function umsWidgets(file,text,lazy=[]) {
             const neutral=name && (umsDialogNeutral.get(name)===a.arguments.length ||
                 (ownerTrace && umsOwnerNeutral.get(name)===a.arguments.length)) &&
                 !defs.has(name) && !hiddenCalls.has(name);
-            if (tag(a)==="CallExpression" && !neutral && !preservesLast(name) && !controlParent(a) && !privateDispatch(name) && (!sdkUI(a) ||
+            if (tag(a)==="CallExpression" && !neutral && !(ownerTrace && ownerHelper(name)) && !preservesLast(name) && !controlParent(a) && !privateDispatch(name) && (!sdkUI(a) ||
                 !/^(?:DialogControlGetOffset[XY]|DialogControlCreate|DialogControlSet[A-Za-z0-9_]+|libNtve_gf_SetDialogItem[A-Za-z0-9_]+|DialogControlFadeTransparency|DialogSetSize|DialogSetVisible|DialogSetImage(?:Visible)?|DialogSetFullscreen|DialogSetTransparency|libNtve_gf_CreateDialogItem(?:Image|Label|Button|CheckBox)|libNtve_gf_SetDialogItem(?:Color|Style))$/.test(call(a)))) return false;
             sdk_utils.forEachChild(a, child=>{stack.push(child);});
         }
