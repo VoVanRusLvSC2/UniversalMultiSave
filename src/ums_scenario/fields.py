@@ -571,7 +571,10 @@ def generate(
     if expanded and scripts.scalar_widgets:
         from .compiler.dialogs import observed_families, expand_fixed_controls
         scalar = observed_families(scripts.scalar_widgets, observed, report)
-        rows,unbound_cells = expand_fixed_controls(rows, observed, scalar)
+        cells = scripts.observed_cells
+        if cells:
+            signature=(signature,"observed-cells48",sorted(cells))
+        rows,unbound_cells = expand_fixed_controls(rows, observed, set(scalar) | cells)
         if scalar:
             signature=(signature,"registered-scalar47",sorted(scalar.items()))
     fade_rows = list(rows)

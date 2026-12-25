@@ -137,6 +137,7 @@ class ScriptState:
     anonymous_widgets: dict = field(default_factory=dict)
     widget_recipes: dict = field(default_factory=dict)
     scalar_widgets: dict = field(default_factory=dict)
+    observed_cells: set = field(default_factory=set)
     inherited_labels: dict = field(default_factory=dict)
     startup_regions: tuple = ()
     mutable_geometry: set = field(default_factory=set)

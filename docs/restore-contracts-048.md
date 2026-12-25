@@ -167,3 +167,30 @@ Run [repeated windows](../src/tests/test-repeated-windows48.py) and
 simulations. Both use mock engine calls. In a game session, compare the
 first visible frame after loading with the original, then cross the wait
 and check that the image appears once at the expected time.
+
+## Windows with different lifetimes in one array
+
+Consider `int[SIZE + 1] windows` with `const int SIZE = 3`. The first
+window belongs to a settings menu. Two different handlers write the
+last window. Treating every cell like the first would risk rebuilding a
+different menu after loading.
+
+| Cell | Evidence | Restore behavior |
+|---|---|---|
+| `windows[1]` | One complete constructor, all child writers accounted for | Rebuild the parent and repair missing children using the original parent key. |
+| `windows[3]` | Two assignments, both stamped, no unique constructor | Apply properties only to a matching live instance. Report a missing instance if it was required. |
+| `windows[0]`, `windows[2]` | No assignments in the complete set of literal writes | Expect empty cells. Reject a live reference during capture. |
+
+[Array analysis](../src/ums_scenario/analysis/scalar_widgets.py) uses the
+same integer extent rules as global field discovery. A dynamic index,
+out-of-bounds write or escaped owner invalidates the static proof. Child
+arrays require complete coverage even if some parent windows are only
+observed. One raw engine ID can be reused by an unrelated control.
+
+For each observed cell, [verify the writer count and both transfer
+directions](../src/ums_scenario/verification/widget_claims.py). The
+[gap check](../src/ums_scenario/verification/vacant_slots.py) excludes
+both rebuilt and observed cells. An omitted writer or a wrong destination
+must fail inspection. The [mixed window test](../src/tests/test-mixed-windows48.py)
+exercises those failures and simulates repeated repairs with a live sibling.
+A passing test does not prove that a destroyed sibling can be recreated.

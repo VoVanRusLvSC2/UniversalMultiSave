@@ -10,7 +10,7 @@ def _check_assignment(words, ends, call, path, kind):
     target = []
     for token in tokens(path):
         value = token.text
-        if target and target[-1] == "[":
+        if target and target[-1] == "[" and not value.isdecimal():
             if words[cursor:cursor + 5] != ["+", '"_"', "+", "IntToString", "("]:
                 raise ValueError(f"Missing UI coordinate for {path}")
             end = ends[cursor + 4]
@@ -37,7 +37,14 @@ def _check_assignment(words, ends, call, path, kind):
 def verify_observed_claims(sources, rows):
     expected = {}
     branches = {}
+    cells = {}
     for row in rows:
+        if row.startswith("ObservedCell48\t"):
+            _,kind,path,count = row.split("\t")
+            key = '"' + binding_key(path,kind) + '"'
+            if kind!="Dialog" or key in cells or not count.isdecimal() or int(count)<1:
+                raise ValueError(f"Invalid observed cell {path}")
+            cells[key] = int(count)
         if row.startswith("BranchClaim48\t"):
             _, kind, path, count = row.split("\t")
             key = '"' + binding_key(path, kind) + '"'
@@ -76,7 +83,11 @@ def verify_observed_claims(sources, rows):
             if key not in expected:
                 continue
             _check_assignment(words, ends, i, *expected[key])
+            if key in cells:
+                cells[key]-=1
             found.add(key)
+    if any(cells.values()):
+        raise ValueError("Missing or repeated observed cell claim")
     if found != expected.keys():
         raise ValueError(f"Missing observed UI claims {sorted(expected.keys() - found)}")
     if any(branches.values()):
@@ -91,6 +102,12 @@ def verify_guarded_transfers(stream, rows):
 
     targets = {}
     for row in rows:
+        if row.startswith("ObservedCell48\t"):
+            _, category, path, _ = row.split("\t")
+            key = '"' + binding_key(path, category) + '"'
+            if category!="Dialog" or key in targets or not re.search(r"\[[0-9]+\]$",path):
+                raise ValueError(f"Invalid observed window {path}")
+            targets[key] = (path,"")
         if row.startswith("GuardedClaim48\t"):
             _, category, path, parent = row.split("\t")
             key = '"' + binding_key(path, category) + '"'
@@ -103,9 +120,14 @@ def verify_guarded_transfers(stream, rows):
     for key, (path, parent) in targets.items():
         suffix = "".join('+"_"+IntToString('+axis+')' for axis in re.findall(r"\[(i\d+)\]", path))
         for save in ("true", "false"):
-            expected = (f"{key}{suffix};if(UMSL48_OwnsChild(k,{path},{parent})){{"
-                        f"UMSL_Widget(k,{path},{parent},true,{save});}}else{{"
-                        f"UMSL_Widget(k,0,0,true,{save});}}")
+            if parent:
+                expected = (f"{key}{suffix};if(UMSL48_OwnsChild(k,{path},{parent})){{"
+                            f"UMSL_Widget(k,{path},{parent},true,{save});}}else{{"
+                            f"UMSL_Widget(k,0,0,true,{save});}}")
+            else:
+                expected = (f"{key};if(UMSL47_Owns(k,false,{path})){{"
+                            f"UMSL47_Widget(k,{path},false,{save});}}else{{"
+                            f"UMSL47_Widget(k,0,false,{save});}}")
             if sum(body.startswith(expected) for body in windows[key]) != 1:
                 raise ValueError(f"Invalid guarded transfer {path} save={save}")
     return len(targets)

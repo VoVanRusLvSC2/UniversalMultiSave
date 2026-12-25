@@ -1574,7 +1574,7 @@ registered instance, not arbitrary concurrent anonymous predecessors.
 
 Star Party built in 351.8 s. The packed verifier matched 1,382/1,382 fields.
 Six direct claims became six factories with preflight and four owned
-positions. No fields disappeared. Of 190 registered field shapes, 66 lack
+positions. No fields disappeared. Of 191 registered field shapes, 66 lack
 a matching factory, down from 72. The public field totals remain 1,118
 Supported and 264 Partial. After packaging, the added integer-global guard
 was checked against the original script and selected the same six paths.
@@ -1591,7 +1591,7 @@ explicit owner and arguments. Only that child's live record authorizes
 its recreation. No parent projection includes the deferred image.
 
 Star Party built in 421.1 s. The separate logo gained a delayed factory,
-preflight, parent link and owned position. 65 of 190 registered field
+preflight, parent link and owned position. 65 of 191 registered field
 shapes lack a matching factory. The generated simulation removes a future
 badge, then restores it after creation over 100 cycles. Divergent images,
 owners, local shadows and mutable arguments remain excluded. The offline
@@ -1736,4 +1736,21 @@ inspection, including the inventory and field comparison for each map.
 
 - Added a Recovery AST boundary proof for repeated scalar constructors followed by another independently bound window in the same handler. The retiring owner must have no later consumer there except its single destroy. A subsequent dialog does not reset the last control, so an implicit child read before the next proven creation prevents this projection. A transient panel already owned by the wait compiler is excluded.
 - Stamped projections can retain a rotation on a known child with stable arguments. Repeated sites must still agree. The regression rejects missing boundaries, changed rotation, unknown calls, leaking implicit reads and aliasing the next dialog. In 100 simulated repairs the neighboring window retained its ID, one child had the saved orientation, and neither the wait nor cleanup ran again.
-- 18 focused suites passed (88 PASS lines). An isolated Star Party build took 326.6 seconds and passed packed inspection. Both introductory background fields gained scalar factories, repeated claims and preflight, with position tracking on the image. No old factory shape was removed. Within the 190 AST-registered partial paths, 63 normalized shapes still lacked a factory, down from 65. All 1,382 field identities and verdicts matched R687. These remain partial until their behavior is verified in play.
+- 18 focused suites passed (88 PASS lines). An isolated Star Party build took 326.6 seconds and passed packed inspection. Both introductory background fields gained scalar factories, repeated claims and preflight, with position tracking on the image. No old factory shape was removed. Within the 191 AST-registered partial paths, 63 normalized shapes still lacked a factory, down from 65. All 1,382 field identities and verdicts matched R687. These remain partial until their behavior is verified in play.
+
+### R698–701 · Mixed indexed windows
+
+Recovery resolves positive array bounds from named integer constants and checked sums. When all writes are literal and in bounds, independent parent cells can have different restore strategies. An eligible family may combine indexed and scalar children. Child arrays require complete coverage. A live-only sibling keeps its own key, writer count and generation checks in both directions. The original source continues to own that sibling's creation. Losing the live object still prevents full recovery of that cell.
+
+R698 exposed an incorrect assumption in packed verification. Its gap checker counted only factory coordinates. R699 uses the union of observed and rebuilt coordinates, checks the writer counts and verifies the live and absent paths during capture and prepare. The test removes and duplicates claims, corrupts a destination and deletes each route category. In simulation 100 parent or individual child repairs kept the live sibling unchanged.
+
+All 12 isolated builds and packed script inspections passed against R687. All 9,215 field identities and verdicts matched (8,034 Supported, 1,181 Partial, no Blocked or Unsupported field rows). The full runner exited 0 with 902 PASS lines during integration. The later verification changes were also tested separately with mixed windows, direct widgets, indexed windows and report comparisons. No gameplay or network test is implied.
+
+The comparison tool requests review for Star Party only. Six previous entries disappeared and 37 were added, counting writer multiplicities. Reviewed replacements:
+
+- Two direct background bindings became repeated stamped factories (R697).
+- The settings dialog array became one factory at index 2 and live claims for index 3 (one writer) and index 4 (two writers).
+- A checkbox array and an edit field became five child factories bound to index 2. One looped checkbox fade became four individually guarded fade routes.
+- Other indices in both arrays retain vacant-slot checks. No prior factory shape disappeared.
+
+The normalized AST-registered partial group grew from 190 to 191 in R677 with the tournament dialog. Earlier R680, R681 and R697 totals above have been corrected. The number of shapes without any factory fell from 65 in R687 to 63 in R697 and 60 in R699. Matching one cell does not establish support for all cells. The packed Star Party script has 156 scalar factories. No names from this map enter the implementation.

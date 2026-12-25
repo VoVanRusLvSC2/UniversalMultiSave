@@ -54,6 +54,6 @@ def resolve_slots(rows, scripts, observed, isolated, gaps):
             continue
         borrowed = name in scripts.borrowed_controls
         branches = scripts.branch_claims.get(name, 0)
-        if borrowed or branches or name in scripts.direct_claims:
+        if borrowed or branches or name in scripts.direct_claims or path in scripts.observed_cells:
             result[path] = WidgetSlot(kind, branches=branches, borrowed=borrowed)
     return result

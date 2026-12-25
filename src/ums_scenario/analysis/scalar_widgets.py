@@ -103,20 +103,24 @@ def _record_handles(tree, candidates):
             if "." in path and not dims and "[" not in path]
 
 
-def _fixed_slots(tree, candidates, counts):
-    """Only specialize unique, in-bounds writes covering every registered site."""
-    sizes = {name:int(dims[0]) for name,dims in _integer_leaves(tree,candidates)
-             if name.endswith("[]") and len(dims)==1 and dims[0].isascii()
-             and dims[0].isdigit() and len(dims[0])<=10}
+def _fixed_slots(tree, candidates, counts, observed):
+    """Keep control arrays atomic. A dialog array can have independent windows."""
+    from .globals import extent
+    constants = {name:int(value) for name,value in tree["intConstants"]
+                 if value.isascii() and value.isdecimal() and len(value)<10}
+    sizes = {name:extent([t.text for t in tokens(dims[0])],constants) or 0
+             for name,dims in _integer_leaves(tree,candidates)
+             if name.endswith("[]") and len(dims)==1}
     sites = {}
     for name,slot,_ in tree["widgets"].get("literalSlots", ()):
-        if len(slot)>10 or not 0<=int(slot)<sizes.get(name,0):
+        if len(slot)>10 or not 0<=int(slot)<sizes.get(name,0) or str(int(slot))!=slot:
             continue
-        sites.setdefault(name,set()).add(name[:-2]+"["+slot+"]")
-    return {name:slots for name,slots in sites.items() if len(slots)==counts[name]}
+        sites.setdefault(name,Counter())[name[:-2]+"["+slot+"]"]+=1
+    return {name:slots for name,slots in sites.items() if sum(slots.values())==counts[name]
+            and (observed[name]=="Dialog" or len(slots)==counts[name])}
 
 
-def _indexed_families(plan, slots, observed):
+def _indexed_families(plan, slots, observed, candidates):
     """Bind each literal child to its proven owner, including uneven groups."""
     result = {}
     for owner, windows in slots.items():
@@ -124,14 +128,17 @@ def _indexed_families(plan, slots, observed):
             continue
         parents, children = {}, {}
         claimed = set()
-        for window in sorted(windows):
+        for window, writers in sorted(windows.items()):
             members = plan.get("registered", {}).get(window)
-            if not members or window not in plan["dialogs"]:
-                break
+            if writers!=1 or not members or window not in plan["dialogs"]:
+                # These windows still need their own capture and generation
+                # checks. Never treat another writer as an unused array cell.
+                continue
             names = [shape(m) for m in members]
             if len(set(members)) != len(members) or claimed.intersection(members):
                 break
-            if any(observed.get(n) != "Control" or m not in slots.get(n, ()) or
+            if any(n not in candidates or observed.get(n)!="Control" or
+                   (m!=n and m not in slots.get(n, ())) or
                    plan["children"].get(m, ("",))[0] != window for m,n in zip(members,names)):
                 break
             body = _project(plan["dialogs"][window], [owner,*names], {owner,*names})
@@ -143,8 +150,9 @@ def _indexed_families(plan, slots, observed):
                 child = _project(plan["children"][m][1], [n], {n})
                 children.setdefault(n,{})[m] = (window, child)
         else:
-            if any(slots[n] != set(bodies) or not all(code for _,code in bodies.values())
-                   for n,bodies in children.items()):
+            if not parents or any(set(slots.get(n,{n})) != set(bodies) or
+                                  not all(code for _,code in bodies.values())
+                                  for n,bodies in children.items()):
                 continue
             result[owner] = ("", parents, tuple(children))
             for n,bodies in children.items():
@@ -177,13 +185,13 @@ def scalar_families(source, tree, observed, others, labels=None, delayed=None, l
         return {}
     vm, _ = _worker_parser()
     fields = _record_handles(tree, candidates)
-    slots = _fixed_slots(tree,candidates,counts)
+    slots = _fixed_slots(tree,candidates,counts,observed)
     for targets in slots.values():
         fields.extend(sorted(targets))
     plan = json.loads(vm.get("umsDialogBuilders")(
         _parser_input(source), True, json.dumps(fields), True, "[]", False, False,
         json.dumps(sorted(anchors.keys() & candidates))))
-    result = _indexed_families(plan, slots, observed)
+    result = _indexed_families(plan, slots, observed, candidates)
     repeated = set()
     for owner, count, recipe, children in plan.get("repeated", ()):
         members = tuple(key for key, _ in children)
@@ -210,7 +218,7 @@ def scalar_families(source, tree, observed, others, labels=None, delayed=None, l
             continue
         indexed = {}
         for name in sorted(set(members).intersection(slots)):
-            if not slots[name].issubset(exact):
+            if not set(slots[name]).issubset(exact):
                 continue
             bodies = {}
             for target in sorted(slots[name]):
@@ -293,7 +301,7 @@ def _delayed_children(tree, result, candidates, observed, slots, counts, delayed
         grouped.setdefault((owner, name), {})[target] = recipe
 
     for (owner, name), recipes in grouped.items():
-        if len(recipes) != counts[name] or set(recipes) != slots.get(name, {name}):
+        if len(recipes) != counts[name] or set(recipes) != set(slots.get(name, {name})):
             continue
         bodies = {key: _project(recipe, [name], {name} if name in slots else ())
                   for key, recipe in recipes.items()}

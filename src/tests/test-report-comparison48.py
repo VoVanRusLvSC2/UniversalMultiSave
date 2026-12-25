@@ -105,6 +105,17 @@ with tempfile.TemporaryDirectory() as tmp:
         reject(lambda: snapshot(unchanged + claims + invalid))
     reject(lambda: snapshot(unchanged + presence))
     print("PASS parent swaps and lost repeated claims survive unchanged coverage counts")
+    cell = "ObservedCell48\tDialog\twindows[2]\t"
+    snapshot(unchanged + cell + "2")
+    prior = root/"cell.csv"
+    prior.write_text(manifest.read_text().replace("report.tsv","cell.tsv"))
+    report.rename(root/"cell.tsv")
+    snapshot(unchanged + cell + "1")
+    changed = compare_files(prior,manifest)
+    assert needs_review(changed) and changed["maps"]["HUD"]["ui_lost"]==1
+    for invalid in ("", "0", "unknown", "1\n" + cell + "1"):
+        reject(lambda: snapshot(unchanged + cell + invalid))
+    print("PASS a lost writer on a live-only window requires review")
     report.write_bytes(b"changed")
     reject(lambda: read_manifest(manifest))
     reject(lambda: snapshot("Partial\tDialog\tx\nSupported\tDialog\tx"))

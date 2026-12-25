@@ -13,7 +13,7 @@ STATES = {"Supported", "Partial", "Blocked", "Unsupported", "Unstable"}
 # Mechanics are independent of a field's coverage verdict. In particular,
 # a factory may appear or disappear while coverage stays Partial.
 UI_MECHANISMS = frozenset({
-    "ChildPresence48", "RepeatedClaims48", "ScalarWidgetFactory", "WidgetFactory", "DelayedFactory48", "RelativeWindow48", "WidgetPreflight",
+    "ChildPresence48", "ObservedCell48", "RepeatedClaims48", "ScalarWidgetFactory", "WidgetFactory", "DelayedFactory48", "RelativeWindow48", "WidgetPreflight",
     "OwnedPosition", "StagedPosition", "StockPosition", "WidgetFadeHold", "VacantSlot48",
     "SharedFactory", "ChildRebind", "LiveOwnerCheck", "LiveControl48", "SplitChild48", "ProjectedChild48", "Displaced48", "SharedOwnerCheck",
     "DialogLifetime", "ControlAlias", "ImageRebind", "DirectClaim48", "GuardedClaim48", "BorrowedSlot48", "BranchClaim48",
@@ -56,8 +56,10 @@ def read_evidence(path):
                         owner = values[2].split("\t", 1)[0]
                     identity = (state, values[0], values[1], owner)
                     weight = 1
-                    if state == "RepeatedClaims48":
-                        if (len(values)!=3 or not values[2].isdecimal() or int(values[2])<2
+                    if state in ("RepeatedClaims48","ObservedCell48"):
+                        minimum = 1 if state=="ObservedCell48" else 2
+                        if (len(values)!=3 or not values[2].isdecimal() or int(values[2])<minimum
+                                or (state=="ObservedCell48" and values[0]!="Dialog")
                                 or identity in mechanisms[name]):
                             raise ValueError(f"{name}:{line}: invalid repeated writer inventory")
                         weight = int(values[2])

@@ -1,4 +1,4 @@
-"""Check sparse UI families against literal factory coordinates in a packed map."""
+"""Check gaps against the union of rebuilt and live-only literal cells."""
 import re
 from collections import defaultdict
 
@@ -10,17 +10,29 @@ from ..presentation import binding_key
 def verify_vacant_slots(stream, rows):
     slots = defaultdict(set)
     vacant = {}
+    observed = set()
+    stamped = set()
     for row in rows:
         kind, _, payload = row.partition("\t")
-        if kind not in {"VacantSlot48", "ScalarWidgetFactory"}:
+        if kind not in {"VacantSlot48", "ScalarWidgetFactory", "ObservedCell48", "DirectClaim48"}:
             continue
         category, path, detail = payload.split("\t", 2)
+        if kind == "DirectClaim48":
+            stamped.add((category,path))
+            continue
         if kind == "VacantSlot48":
             if path in vacant or not path.endswith("[i0]"):
                 raise ValueError(f"Invalid vacant UI family {path}")
             vacant[path] = (category, detail)
         elif match := re.fullmatch(r"(.+)\[(\d+)\]", path):
-            slots[category, match[1]+"[i0]"].add(int(match[2]))
+            indices = slots[category, match[1]+"[i0]"]
+            if int(match[2]) in indices:
+                raise ValueError(f"Duplicate literal UI route {path}")
+            indices.add(int(match[2]))
+            if kind == "ObservedCell48":
+                observed.add((category,path))
+    if observed - stamped:
+        raise ValueError(f"Missing live-only UI claims {sorted(observed - stamped)}")
     if not vacant:
         return 0
     keys = {'"'+binding_key(path, category)+'"' for path,(category,_) in vacant.items()}

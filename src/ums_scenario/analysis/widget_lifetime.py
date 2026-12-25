@@ -194,6 +194,19 @@ def observe_widgets(exported, files, state):
                 sites[pos] = "DialogControlLastCreated" if kind=="Control" else "DialogLastCreated"
     indexed = {name for name,(_,body,_) in state.scalar_widgets.items() if isinstance(body,dict)}
     claims = stamp_edits(tree, state.scalar_widgets, indexed)
+    # A mixed array gets one concrete key for every written slot. Some
+    # identities have no reproducible factory but still hold live dialogs.
+    cell_writers = Counter()
+    for field,slot,start in facts["literalSlots"]:
+        if field in indexed and state.observed_widgets[field]=="Dialog":
+            target=field[:-2]+"["+slot+"]"
+            if target not in state.scalar_widgets[field][1]:
+                if start not in claims:
+                    raise ValueError(f"Missing indexed window stamp for {target}")
+                cell_writers[target]+=1
+    state.observed_cells.update(cell_writers)
+    for target,count in sorted(cell_writers.items()):
+        state.warnings.append(f"ObservedCell48\tDialog\t{target}\t{count}")
     # A replay constructor cannot stand in for a missing original writer.
     counts = Counter((key, kind) for key, kind, _ in facts["registrations"]
                      if key in state.scalar_widgets and key not in indexed and "[" not in key)
