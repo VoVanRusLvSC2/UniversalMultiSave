@@ -969,7 +969,7 @@ def generate(
     if observed and factory_positions:
         from .analysis.registered_effects import registered_profiles
         from .verification.graph_controls import covered_operations
-        graph.registered = registered_profiles(rows, scripts, scalar, rebuild, factory_positions, covered_operations)
+        graph.registered = registered_profiles(rows, scripts, scalar, rebuild, factory_positions, covered_operations, fixed_triggers, report)
     if expanded:
         from .verification.graph_controls import built_controls
         if children:

@@ -151,7 +151,7 @@ def observe_widgets(exported, files, state):
     # alone cannot see private constructors, aliases or callback reads.
     from .registered_effects import isolated_effects, isolated_windows
     others = [exported, *(v for k,v in files.items() if k != path)]
-    state.registered_effects.update(isolated_effects(facts, others))
+    state.registered_effects.update(isolated_effects(facts, others, state.registered_clicks))
     state.registered_windows.update(isolated_windows(facts, others))
     factories = set()
     for field, end in facts.get("factorySites", []):

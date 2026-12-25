@@ -4,27 +4,36 @@ from collections import Counter, defaultdict
 from ..source import shape
 
 
-def isolated_effects(facts, others):
+def isolated_effects(facts, others, clicks=None):
     sites = facts["widgetOwners"]
     origins = defaultdict(list)
     for i, kind, *_ in facts.get("rawControls", ()):
         origins[sites[i][0]].append(kind)
+    listeners, comparisons = facts.get("clicks", ((), ()))
+    tests = Counter(tuple(row) for row in comparisons)
     totals = Counter(name for name, kind, _ in sites if kind == "Control")
     outside = "\n".join(others)
     result = {}
     for name, makers, writes, events, escapes, baseline in facts.get("controlEffects", ()):
         root = name.split("[")[0].split(".")[0]
-        if (not root or root in outside or events or escapes or len(makers) != 1
+        if (not root or root in outside or escapes or len(makers) != 1
                 or len(origins[name]) != totals[name] or len(set(origins[name])) != 1):
             continue
         native = origins[name][0]
         kind = native.removeprefix("c_triggerControlType")
         if kind in {"Label", "Button", "Image"} and makers == ["libNtve_gf_CreateDialogItem"+kind]:
+            if events:
+                if clicks is None or "[" in name or kind!="Button" or name in clicks:
+                    continue
+                routes = {fn:tests[fn,name,""] for fn in events}
+                if not all(routes.values()) or not listeners:
+                    continue
+                clicks[name] = (routes, Counter(listeners))
             result[name] = (native, writes, baseline)
     return result
 
 
-def registered_profiles(rows, scripts, scalar, rebuild, positioned, allowed):
+def registered_profiles(rows, scripts, scalar, rebuild, positioned, allowed, triggers=None, report=None):
     """Claim complete declared fields only. An individual literal factory
     cannot establish that the remaining cells have no writers."""
     profiles = {}
@@ -45,6 +54,16 @@ def registered_profiles(rows, scripts, scalar, rebuild, positioned, allowed):
         parent = factory[path][0]
         if not parent or parent not in factory or factory[parent][0]:
             continue
+        evidence = getattr(scripts, "registered_clicks", {}).get(shape(path))
+        if evidence:
+            if not triggers or report is None:
+                continue
+            routes, listeners = evidence
+            owners = {fn:[t for t, callback in triggers.items() if callback==fn] for fn in routes}
+            if any(len(ids)!=1 or listeners[ids[0]]!=1 for ids in owners.values()):
+                continue
+            for fn, count in sorted(routes.items()):
+                report.append(f"RegisteredClick49\tControl\t{path}\t{owners[fn][0]}\t{fn}\t{path}\t{count}")
         profiles[path] = (native, parent, ",".join(writes) or "constructor")
     return profiles
 
