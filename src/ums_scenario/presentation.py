@@ -125,6 +125,41 @@ def _placed_replay(fn, values, doodads, recipes, pad):
     return "".join(out)
 
 
+def _action_chunks(body):
+    """Keep source gaps verbatim and isolate each direct action from its neighbors."""
+    from .frontend.recovery_ast import action_statements
+
+    chunks, actions = [], {}
+    previous = 0
+    line_end = re.compile(r"[ \t]*\r?\n")
+    for start, end, name in action_statements(body):
+        if not previous <= start < end <= len(body):
+            raise ValueError("Invalid visual statement span")
+        # Keep the original line ending with a standalone action. The GUI
+        # comparison removes inserted observations and expects exact trivia.
+        gap = body[previous:start]
+        pad = gap.rsplit("\n", 1)[-1]
+        if pad.strip():
+            pad = ""
+        if len(gap) > len(pad):
+            chunks.append(gap[:len(gap)-len(pad)])
+        statement = body[start:end]
+        if name:
+            # The AST already bounds the call. Do not join arguments across
+            # semicolons in strings, comments or adjacent assignments.
+            masked = clean(statement)
+            args = masked.find("(", len(name))
+            close = masked.rfind(")")
+            if not (0 <= args < close and statement.startswith(name)):
+                raise ValueError(f"Invalid visual call span for {name}")
+            actions[len(chunks)] = (pad, name, statement[args+1:close])
+        newline = line_end.match(body, end)
+        previous = newline.end() if newline else end
+        chunks.append(pad + body[start:previous])
+    chunks.append(body[previous:])
+    return chunks, actions
+
+
 def observe_actions(body, recipes, counts, actors, vision=False, doodads=()):
     """Decorate only top-level statements. Keep argument expressions single-evaluation."""
     body = placed_actions(body)
@@ -147,12 +182,9 @@ def observe_actions(body, recipes, counts, actors, vision=False, doodads=()):
         last=end
     if parts:
         body="".join(parts)+body[last:]
-    lines = body.splitlines(True)
-    for i, line in enumerate(lines):
-        match = re.fullmatch(r"([ \t]*)(\w+)\((.*)\);[ \t]*\n?", line)
-        if not match:
-            continue
-        pad, fn, raw = match.groups()
+    lines, actions = _action_chunks(body)
+    for i, (pad, fn, raw) in actions.items():
+        line = lines[i]
         if fn in ("libNtve_gf_CreateActorAtPoint", "ActorCreate") and i + 1 < len(lines):
             # Require both a stable actor variable and a reconstructible template.
             slot = re.fullmatch(

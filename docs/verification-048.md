@@ -1892,3 +1892,27 @@ discards a later duration from the mirror before another save.
   forget an override when disabled without resetting the engine's inherited
   duration. No exact playback or recreation verdict was promoted. No
   gameplay test or second twelve-map build is claimed for this revision.
+
+### R717–721 · Recreate animated captions and their controls
+
+R717 identified five additional typed fields on Fallen. R718 added
+six by checking each loop-local cursor read against its own producer.
+R719 reproduced a build failure when a generated caption handoff shared
+a line with its constructor. R720 split those actions using Recovery
+nodes. The full suite then exposed an extra newline in the campaign GUI
+binding comparison. R721 keeps the line ending with the original action
+and accepts a literal fade on the same freshly assigned scalar.
+
+- Full R721 suite exited 0 with 925 PASS lines. Tests include 100 simulated
+  mixed label/image chains with swapped seats, replacement IDs and duplicate
+  preparation, plus ambiguous handoffs, zero-trip loops and compact calls.
+  Indexed animated labels emit the same allocation code as ordinary labels.
+- R721 Fallen built and passed packed inspection. Against R714, typed
+  creation and position routes each increased from 26 to 39. The 13
+  additions include four animated labels, the selection button and its
+  previously unnamed caption. Owner checks increased from 56 to 57.
+  No existing field disappeared or changed verdict. The caption adds
+  one Partial field (647 Supported, 99 Partial total).
+- This is a focused build and simulation. The other eleven maps have
+  not been rerun on R721. Live clicks, text playback and parent-window
+  reconstruction in gameplay remain unverified.

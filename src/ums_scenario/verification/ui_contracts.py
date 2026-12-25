@@ -69,6 +69,8 @@ def describe_live_controls(report, owners, kinds, displaced):
         parent = owners[path]
         if path in kinds:
             detail = f"Recreate {kinds[path]} under {parent}. "
+            if kinds[path] == "c_triggerControlTypeLabel":
+                detail += "Writeout settings tracked. Animated text may restart from the first character. "
             if path in displaced:
                 detail += f"Track visible predecessors at {displaced[path]} assignments. "
             detail += "Only observed properties are replayed. Event bindings require separate verification."

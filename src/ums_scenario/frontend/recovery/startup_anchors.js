@@ -1,6 +1,6 @@
 // An anchor created by a private map initializer may outlive its local
 // variable. Project only direct scalar handoffs and their layout consumers.
-function umsStartupAnchors(file,{tag,spell,call,defs,hiddenCalls,sdkUI,stockType,strings,referenced,claimTail,controlParent}) {
+function umsStartupAnchors(file,{tag,spell,call,defs,hiddenCalls,sdkUI,stockType,strings,referenced,claimTail,controlParent,startupCaptions,safeArguments}) {
     const result=[];
     if (["TriggerCreate","TriggerAddEventMapInit"].some(n=>defs.has(n)||hiddenCalls.has(n))) return result;
     const eq=n=>tag(n)==="BinaryExpression" && tag(n.operatorToken)==="EqualsToken";
@@ -59,6 +59,8 @@ function umsStartupAnchors(file,{tag,spell,call,defs,hiddenCalls,sdkUI,stockType
             if (tag(s)==="VariableDeclaration" && spell(s.type)==="int" && !s.initializer)
                 locals.set(spell(s.name),{decl:s.name,uses:[]});
         }
+        umsStartupCaptions(body,chain,decl.parent.end,startupCaptions,
+            {tag,spell,call,sdkUI,stockType,safeArguments});
         result.push(...umsLoopAnchors(body,locals,chain,decl.parent.end,
             {tag,spell,call,sdkUI,defs,hiddenCalls,stockType,controlParent}));
         const work=[fn];
@@ -106,4 +108,38 @@ function umsStartupAnchors(file,{tag,spell,call,defs,hiddenCalls,sdkUI,stockType
         }
     }
     return result;
+}
+
+// A caption can be positioned against a named control without ever being
+// assigned a variable. Capture its handle while it is still LastCreated.
+// Never rerun the constructor, style setter, or the player's callback.
+function umsStartupCaptions(body,chain,decl,output,{tag,spell,call,sdkUI,stockType,safeArguments}) {
+    const direct=(i,name)=>{
+        const stmt=body[i], expr=stmt?.expression;
+        return stmt && tag(stmt)==="ExpressionStatement" && tag(expr)==="CallExpression" &&
+            call(expr)===name && sdkUI(expr) ? expr : null;
+    };
+    const usesLast=expr=>expr && call(expr.arguments[0])==="DialogControlLastCreated" &&
+        sdkUI(expr.arguments[0]) && safeArguments(expr.arguments.slice(1));
+    let ordinal=0;
+    for(let i=0;i<body.length;i++) {
+        const label=direct(i,"libNtve_gf_CreateDialogItemLabel");
+        if(!label) continue;
+        ordinal++;
+        if(decl>=body[i].end || !safeArguments(label.arguments)) continue;
+        let j=i+1;
+        const style=direct(j,"libNtve_gf_SetDialogItemStyle");
+        if(style) {
+            if(!usesLast(style) || tag(style.arguments[1])!=="StringLiteral") continue;
+            j++;
+        }
+        const place=direct(j,"DialogControlSetPositionRelative");
+        if(!usesLast(place) || tag(place.arguments[3])!=="Identifier") continue;
+        // A later handoff could give the same handle two owners. Stop at
+        // a fresh constructor whose arguments cannot access this label.
+        const next=body[j+1];
+        if(!next || tag(next)!=="ExpressionStatement" || tag(next.expression)!=="CallExpression" ||
+            !stockType(next.expression) || !safeArguments(next.expression.arguments)) continue;
+        output.push({chain,ordinal,decl,stop:body[i].end});
+    }
 }

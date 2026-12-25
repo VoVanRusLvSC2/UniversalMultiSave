@@ -163,6 +163,9 @@ def _ranges(source, tree):
                 site[0] -= bisect_left(extra,site[0])
             for site in tree["widgets"]["directWidgets"]:
                 site[2] -= bisect_left(extra,site[2])
+            for site in tree["widgets"].get("startupCaptions", ()):
+                for column in ("decl", "stop"):
+                    site[column] -= bisect_left(extra, site[column])
             for site in tree["widgets"].get("startupAnchors", ()):
                 site[2] -= bisect_left(extra, site[2])
                 site[3] = [pos - bisect_left(extra, pos) for pos in site[3]]
@@ -225,6 +228,18 @@ def call_sites(source, names, *, exclude_local=False):
     if not sites:
         return sites
     return _ranges(text, dict(functions=[], calls=sites, nodes=[], preambles=[]))["calls"]
+
+
+def action_statements(source):
+    """Return direct block statement spans for a script or GUI action body."""
+    for prefix, suffix in (("void UMSFragment(){\n", "\n}"), ("", "")):
+        text = _parser_input(prefix + source + suffix)
+        rows = json.loads(_query("umsActionStatements", text))
+        if rows is None:
+            continue
+        _ranges(text, dict(functions=[], calls=rows, nodes=[], preambles=[]))
+        return [(start-len(prefix), end-len(prefix), name) for start, end, name in rows]
+    raise ValueError("Invalid visual action syntax")
 
 
 def dialog_retirements(source):

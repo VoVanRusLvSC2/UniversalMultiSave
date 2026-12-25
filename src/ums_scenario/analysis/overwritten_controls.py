@@ -11,6 +11,17 @@ def anchor_edits(tree, sources, path):
     constructor result and all proven relative uses to a persistent slot.
     """
     text = sources[path]
+    for site in tree["widgets"].get("startupCaptions", ()):
+        chain, decl, stop = site["chain"], site["decl"], site["stop"]
+        identity = f'{chain[0]}#{site["ordinal"]}'
+        key = "gv_umsCaption48_" + sha256(identity.encode()).hexdigest()[:16]
+        if any(key in src or (other != path and any(name in src for name in chain))
+               for other, src in sources.items()):
+            continue
+        if not (0 < decl < stop <= len(text) and text[decl-1] == text[stop-1] == ";"):
+            raise ValueError(f"Bad startup caption span for {identity}")
+        yield decl, decl, f" int {key};"
+        yield stop, stop, f" {key} = DialogControlLastCreated();"
     ordinals = {}
     for chain, local, decl, positions, *loop in tree["widgets"].get("startupAnchors", ()):
         if loop:

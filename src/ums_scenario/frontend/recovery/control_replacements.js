@@ -86,6 +86,15 @@ function umsControlClaimTail({tag,spell,call,sdkUI,defs,hiddenCalls,shadowedCons
             return expr.arguments.every(v=>axes(v) || ["NumericLiteral","TrueKeyword","FalseKeyword"].includes(tag(v))
                 || (tag(v)==="PrefixUnaryExpression" && tag(v.operand)==="NumericLiteral")
                 || (call(v)==="DialogLastCreated" && sdkUI(v)));
+        // A fade on the named scalar just assigned cannot read the
+        // engine cursor. Keep this out of the pre-assignment proof.
+        if (!advanced && name==="DialogControlFadeTransparency") {
+            const [target, group, duration, opacity]=expr.arguments;
+            return tag(target)==="Identifier" && tag(lhs)==="Identifier" &&
+                spell(target)===spell(lhs) && call(group)==="PlayerGroupAll" &&
+                !group.arguments.length && !defs.has("PlayerGroupAll") && !hiddenCalls.has("PlayerGroupAll") &&
+                tag(duration)==="NumericLiteral" && tag(opacity)==="NumericLiteral";
+        }
         if (!textures.has(name) && !["libNtve_gf_SetDialogItemImageType","libNtve_gf_SetDialogItemDesaturated",
               "DialogControlSetPositionRelative"].includes(name)) return false;
         const [item,second,third,host,relative,x,y]=expr.arguments;
@@ -212,4 +221,35 @@ function umsControlBoundary({tag,call,defs,hiddenCalls}, catalog=umsControlArgum
         }
         return true;
     };
+}
+
+// Prove that a following GUI grid cannot borrow the previous control.
+// A loop might never run. Never carry a constructor out of a loop or
+// into the next iteration. Only accept an immediate same-block handoff.
+function umsIndependentGrid(tail,{tag,spell,call,sdkUI,stockType,hiddenCalls,defs}) {
+    const stack=[...tail];
+    let paired=false;
+    while(stack.length) {
+        const node=stack.pop();
+        if(tag(node)==="CallExpression") {
+            const name=call(node);
+            if(!name || hiddenCalls.has(name) || defs.has(name)) return false;
+            if(name==="DialogControlLastCreated" && sdkUI(node)) {
+                const assign=node.parent, stmt=assign.parent, list=stmt.parent?.statements;
+                if(tag(assign)!=="BinaryExpression" || spell(assign.operatorToken)!=="=" ||
+                    assign.right!==node || tag(assign.left)!=="ElementAccessExpression" ||
+                    tag(stmt)!=="ExpressionStatement" || !list) return false;
+                const prev=list[list.indexOf(stmt)-1];
+                if(!prev || tag(prev)!=="ExpressionStatement" ||
+                    tag(prev.expression)!=="CallExpression" || !stockType(prev.expression)) return false;
+                paired=true;
+            } else if(umsControlArguments.get(name)!==node.arguments.length) {
+                if(tag(node.parent)!=="ExpressionStatement" || !sdkUI(node) ||
+                    !(stockType(node) || /^(DialogControlSet|libNtve_gf_SetDialogItem)/.test(name) ||
+                      name==="DialogControlFadeTransparency")) return false;
+            }
+        }
+        sdk_utils.forEachChild(node,child=>{stack.push(child);});
+    }
+    return paired;
 }

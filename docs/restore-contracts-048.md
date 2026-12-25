@@ -293,6 +293,30 @@ reuse the local later. The array stores handles, not permission to create
 those objects. Retain the parent check and resolve the new IDs before
 applying layout. See [placement tests](../src/tests/test-placement-host48.py).
 
+### Anonymous captions and control grids
+
+A caption placed against a button may have no field of its own. The
+initializer proof can introduce a private slot when the constructor is
+followed by an optional literal style, a relative placement and a fresh
+constructor. Inspect the latter's arguments before accepting it as a
+boundary. A second assignment or a wait invalidates this handoff. The
+new slot still passes through normal owner and consumer checks.
+
+A subsequent grid may contain reads of LastCreated. Each accepted read
+must directly populate an array cell after its own constructor in the
+same block. An allocation inside a loop cannot justify a read outside
+it. This remains true when the source has nested loops or zero iterations.
+
+The visual observer splits actions at Recovery statement boundaries.
+An inserted assignment can share a line with a constructor. Neither a
+newline nor a closing parenthesis inside a caption separates statements.
+Preserve line endings for GUI comparisons and keep any new observation
+inside the original block.
+
+Label allocation is independent of the writeout flag. The property codec
+saves the mode and optional duration. Recreated text may start at its
+first character. Verify the logical click and visual playback separately.
+
 ## Applying the same checks outside the UI
 
 A saved handle is a reference into a particular world. For each family,

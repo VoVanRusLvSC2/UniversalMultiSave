@@ -70,12 +70,21 @@ for(let run=0;run<100;run++){
 """%owner)
 print("PASS indexed child x100, fresh parent, empty label, missing owner, future slot and repeated restore")
 
-for program in (source.replace("false,0.0","true,0.0"),
-                source+"int gv_copy;void Copy(){gv_copy=gv_item[1];}",
+# The runtime now journals writeout configuration. Both variants must
+# produce exactly the same allocation-only code exercised above. Neither
+# may replay a constructor or claim an exact character cursor.
+for duration in ("0.0", "1.5"):
+    animated, details = generate(source.replace("false,0.0", "true," + duration), [], [], expanded=True)
+    assert animated == code
+    assert "SplitChild48" in details and "Animated text may restart" in details
+    assert "Partial\tControl\tgv_item[i0]" in details
+print("PASS indexed writeout uses identical split repair and reports approximate playback")
+
+for program in (source+"int gv_copy;void Copy(){gv_copy=gv_item[1];}",
                 source.replace("gv_item[i]=", "i=DialogControlLastCreated();gv_item[i]=")):
     _,report=generate(program,[],[],expanded=True)
     assert "SplitChild48" not in report
-print("PASS no split for active writeout, escaped handles or repeated handoffs")
+print("PASS no split for escaped handles or repeated handoffs")
 
 call="UMSX_UI"+owner+"();"
 for altered in [code.replace(call,""),code.replace(call,call+call),

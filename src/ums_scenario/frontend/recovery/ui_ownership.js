@@ -497,9 +497,9 @@ function umsWidgets(file,text,lazy=[]) {
         const args=expr.arguments;
         switch (call(expr)) {
             case "DialogControlCreate": return umsRawControlType(spell(args[1]));
-            case "libNtve_gf_CreateDialogItemLabel":
-                if (spell(args[8])==="false") return "c_triggerControlTypeLabel";
-                break;
+            // NativeLib always allocates a Label. Writeout settings now
+            // travel with the caption in the typed property journal.
+            case "libNtve_gf_CreateDialogItemLabel": return "c_triggerControlTypeLabel";
             // The constructor records non-empty hover artwork per seat.
             // Never evaluate the source texture expression during rollback.
             case "libNtve_gf_CreateDialogItemButton": return "c_triggerControlTypeButton";
@@ -633,8 +633,11 @@ function umsWidgets(file,text,lazy=[]) {
         const end=claimTail(list,at+1,n.left,anchors);
         if (end<list.length && tag(list[end])==="ForStatement" &&
             tag(stmt.parent.parent)==="FunctionDeclaration" && tag(n.left)==="Identifier") {
-            if (!independentTail(list.slice(end))) return;
-            needsFrame.add(widgetOwners.length);
+            const tail=list.slice(end);
+            if (!umsIndependentGrid(tail,{tag,spell,call,sdkUI,stockType,hiddenCalls,defs})) {
+                if (!independentTail(tail)) return;
+                needsFrame.add(widgetOwners.length);
+            }
         } else if (end<list.length) {
             if (tag(list[end])!=="ExpressionStatement") return;
             const next=list[end].expression;
@@ -950,9 +953,10 @@ function umsWidgets(file,text,lazy=[]) {
             if (callers) waitBorrows.push([row,callers]);
         }
     }
+    const startupCaptions=[];
     const startupAnchors=dynamicCallback || !text.includes("DialogControlSetPositionRelative") ? [] :
-        umsStartupAnchors(file,{tag,spell,call,defs,hiddenCalls,sdkUI,stockType,strings,referenced,claimTail,controlParent});
-    return {startupAnchors,overwrittenClaims:overwrittenClaims(),rawControls:independent,waitBorrows,linkedControls,relativeControls,replacedControls,dialogSlots,dialogAliases,explicitChildren,delayedChildren,delayedParents,borrowedControls,claimSlots,assignmentAxes,buttonTransfers,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
+        umsStartupAnchors(file,{tag,spell,call,defs,hiddenCalls,sdkUI,stockType,strings,referenced,claimTail,controlParent,startupCaptions,safeArguments});
+    return {startupCaptions,startupAnchors,overwrittenClaims:overwrittenClaims(),rawControls:independent,waitBorrows,linkedControls,relativeControls,replacedControls,dialogSlots,dialogAliases,explicitChildren,delayedChildren,delayedParents,borrowedControls,claimSlots,assignmentAxes,buttonTransfers,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
         constructors,directWidgets,placements,helperControls,unprovenGetters,unsafeScalar:[...new Set([...unsafeScalar,...relativeReads.keys(),...shadows])],
         relativeOnly:[...relativeReads].filter(([id])=>!unsafeScalar.has(id) && !shadows.has(id.split(".")[0])),
         recipes,dormant,vacant,literalSlots,opaqueRetirement,widgetRetirements,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all,unknownRetirement};

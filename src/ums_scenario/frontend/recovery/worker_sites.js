@@ -226,3 +226,24 @@ function umsFrameControls(text, variables, fields, hidden) {
         });
     }).map(name=>[name,spell(writers.get(name).expression.right)]));
 }
+
+// Only statements directly inside a block can safely acquire a sibling
+// observation. An unbraced if/loop body must not leak its effect outside.
+function umsActionStatements(text) {
+    const file=umsAnalysisFile("actions.galaxy",text);
+    if(file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return "null";
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const stack=[file], rows=[];
+    while(stack.length) {
+        const node=stack.pop();
+        if(tag(node)==="ExpressionStatement" && tag(node.parent)==="Block") {
+            const expr=node.expression;
+            const name=tag(expr)==="CallExpression" && tag(expr.expression)==="Identifier"
+                ? text.slice(expr.expression.pos,expr.expression.end).trim() : "";
+            rows.push([node.pos,node.end,name]);
+            continue;
+        }
+        sdk_utils.forEachChild(node,child=>{stack.push(child);});
+    }
+    return JSON.stringify(rows.sort((a,b)=>a[0]-b[0]));
+}

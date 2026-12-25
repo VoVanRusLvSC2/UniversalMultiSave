@@ -39,6 +39,23 @@ assert counts=={"DialogControlAddItem":1,"TimerRestart":1,"DialogControlFadeTran
 assert observe_actions(result,{},counts,{})==result
 print("PASS generated recipes preserve comments and nested argument evaluation for multiple actions per line")
 
+
+compact = '''// 🚀🚀 One line can contain a constructor and a handoff.
+libNtve_gf_CreateDialogItemLabel(win,100,20,1,0,0,StringToText(");"),tint,true,seconds); caption=DialogControlLastCreated();
+TerrainShowRegion(RegionFromId(7),true); TerrainShowRegion(RegionFromId(8),false);
+'''
+recipes, compact_counts = {}, {}
+compact_result = observe_actions(compact, recipes, compact_counts, {})
+assert compact_result.count("caption=DialogControlLastCreated();") == 1
+assert compact_result.count('StringToText(");")') == 1
+assert compact_result.count("UMSX_Observe(") == 2 and compact_counts["TerrainShowRegion"] == 2
+assert set(recipes.values()) == {"TerrainShowRegion(RegionFromId(7),true);", "TerrainShowRegion(RegionFromId(8),false);"}
+conditional = "if (flag) {TerrainShowRegion(RegionFromId(7),true);} else {Skip();}"
+decorated = observe_actions(conditional, {}, {}, {})
+assert decorated.index("UMSX_Observe(") < decorated.index("} else")
+assert decorated.endswith("} else {Skip();}")
+print("PASS Recovery statement boundaries separate visual calls and handoffs without moving effects outside conditions")
+
 from pathlib import Path
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"tools"))

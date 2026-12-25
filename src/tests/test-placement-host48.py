@@ -103,3 +103,67 @@ for changed in (
 ):
     assert retain_controls({},changed)==changed
 print("PASS bounded startup loop mirrors each anchor independently without altering scratch reuse")
+
+# Writeout affects the native label's presentation, not its identity.
+# Use a live window so recreation does not depend on replaying a builder.
+label = """int gv_window;
+int gv_anchor;
+int gv_caption;
+void Build(int width, bool animate, fixed seconds){
+    DialogCreate(width,20,c_anchorTop,0,0,false);
+    gv_window=DialogLastCreated();
+    DialogControlCreate(DialogLastCreated(),c_triggerControlTypeImage);
+    gv_anchor=DialogControlLastCreated();
+    libNtve_gf_CreateDialogItemLabel(DialogLastCreated(),100,20,c_anchorTop,0,0,StringToText(""),ColorWithAlpha(0,0,0,0),animate,seconds);
+    gv_caption=DialogControlLastCreated();
+    DialogControlSetPositionRelative(DialogControlLastCreated(),PlayerGroupAll(),c_anchorTop,gv_anchor,c_anchorBottom,0,0);
+}
+"""
+for mode in ("true", "animate", "false"):
+    program = label.replace(",animate,seconds", f",{mode},seconds")
+    assert {"gv_caption", "gv_anchor"} <= routes(program), mode
+    code, report = generate(program, [], [], expanded=True)
+    assert "LiveControl48\tControl\tgv_caption\tgv_window\tc_triggerControlTypeLabel" in report
+    assert "Partial\tControl\tgv_caption\t" in report
+    assert "libNtve_gf_CreateDialogItemLabel(" not in code
+assert "gv_caption" not in routes(label.replace("gv_anchor,c_anchorBottom", "Unknown(),c_anchorBottom"))
+assert "gv_caption" not in routes(label.replace("gv_caption=DialogControlLastCreated();", "Wait(1,c_timeGame);gv_caption=DialogControlLastCreated();"))
+print("PASS writeout label uses typed recreation without replaying the constructor or losing the anchor")
+
+# A loop can run zero times. A LastCreated read inside it needs its own
+# dominating constructor and cannot establish one after the loop.
+grid = label.replace("int gv_caption;", "int gv_caption;\nint[4] gv_tiles;").replace(
+    "    DialogCreate", "    int i;\n    int j;\n    DialogCreate").replace(
+    "\n}", """
+    i=1;
+    for(;i<width;i+=1){
+        j=1;
+        for(;j<4;j+=1){
+            DialogControlCreate(gv_window,c_triggerControlTypeImage);
+            gv_tiles[j]=DialogControlLastCreated();
+            DialogControlSetVisible(gv_tiles[j],PlayerGroupAll(),true);
+        }
+    }
+}""")
+assert {"gv_caption", "gv_anchor"} <= routes(grid)
+for changed in (
+    grid.replace("DialogControlCreate(gv_window", "DialogControlCreate(DialogControlLastCreated()"),
+    grid.replace("j<4", "j<DialogControlLastCreated()"),
+    grid.replace("gv_tiles[j]=", "Wait(1,c_timeGame);gv_tiles[j]="),
+    grid.replace("gv_tiles[j]=", "if(width>0){Other();}gv_tiles[j]="),
+    grid.replace("PlayerGroupAll(),true", "Unknown(),true"),
+    grid.replace("i<width", "i<MaybeRead()") + "\nint MaybeRead(){return DialogControlLastCreated();}",
+    grid.rstrip()[:-1] + "gv_tiles[0]=DialogControlLastCreated();}",
+    grid.replace("DialogControlCreate(gv_window,c_triggerControlTypeImage);", ""),
+):
+    assert "gv_caption" not in routes(changed)
+print("PASS nested grids never borrow the preceding caption or export a cursor across a zero-trip loop")
+
+faded = label.replace("    libNtve_gf_CreateDialogItemLabel",
+    "    DialogControlFadeTransparency(gv_anchor,PlayerGroupAll(),0.0,100.0);\n    libNtve_gf_CreateDialogItemLabel")
+assert "gv_anchor" in routes(faded)
+for changed in (faded.replace("Transparency(gv_anchor", "Transparency(other"),
+                faded.replace("0.0,100.0", "Delay(),100.0"),
+                faded.replace("PlayerGroupAll()", "Audience()", 1)):
+    assert "gv_anchor" not in routes(changed)
+print("PASS scalar fade crosses only a literal post-claim write to the same control and all players")
