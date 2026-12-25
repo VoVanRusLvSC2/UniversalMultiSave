@@ -1,4 +1,9 @@
 """An integer used as a control across a suspension must follow its binding."""
+from pathlib import Path
+import xml.etree.ElementTree as ET
+from ums_scenario.waits import expand_waits
+from ums_scenario.verification.widget_factory import verify_frame_controls
+from ums_scenario.parser.lexer import tokens, pairs
 import quickjs
 
 from ums_scenario.compiler.frames import frame_io
@@ -63,7 +68,9 @@ print("PASS suspended control parameter follows the registered widget, rejects n
 
 worker, _, widths = wait_worker("gt_Menu", body, 1, frame_controls=FrameControls.from_sources([original]))
 runtime = frame_io({1: ("gt_Menu", worker, 1, widths)}, 0)
+assert 'UMSW48_ValidControlKey(k+"control1")' in runtime
 vm = quickjs.Context()
+install(vm, galaxy("WaitControl48"))
 ctrl = galaxy("ControlIndex")
 install(vm, ctrl[ctrl.index("void UMSW_ResetButtons"):].replace("string UMSW_Key", "void UMSW_Key"))
 start = runtime.index("void UMSW_Fields(")
@@ -72,7 +79,9 @@ vm.eval("""
 let uwButtonIds=[],uwButtonKeys=[],uwButtonCount=0,uwOwner=[0,1],uwDatacontrol1=[0,0];
 const bank=new Map();
 function UMS_SaveString(k,v){bank.set(k,v)}
-function UMS_LoadString(k){return bank.get(k)}
+let problem="";
+function DataTableSetString(_,k,v){problem=k+" "+v}
+function UMS_LoadString(k){return bank.get(k)??""}
 for(let i=1;i<=100;i++){
     const old=i+1,fresh=i+201;
     UMSW_ResetButtons();
@@ -86,6 +95,14 @@ for(let i=1;i<=100;i++){
     UMSW_Fields(1,"slot",false);
     if(uwDatacontrol1[1]!==fresh||uwOwner[1]!==1)throw Error("wrong target");
 }
+if(!UMSW48_ValidControlKey("slotcontrol1"))throw Error("existing key");
+UMSW_ResetButtons();
+UMSW_Fields(1,"slot",false);
+if(uwOwner[1]!==0||!problem.startsWith("UMS.VerifyError"))throw Error("lost binding");
+bank.delete("slotcontrol1");
+if(UMSW48_ValidControlKey("slotcontrol1")||!problem.startsWith("UMS.Block"))throw Error("absent key");
+bank.set("slotcontrol1","-");
+if(!UMSW48_ValidControlKey("slotcontrol1"))throw Error("null handle");
 """)
 print("PASS emitted wait field remaps the checkbox despite ID reuse across 100 loads")
 
@@ -107,3 +124,34 @@ for variable in ("uwFrame1v0", "second"):
     assert paired.count(target+variable+";") == 1
     assert paired.count(target+"0;") == 1
 print("PASS bank barriers retain only live checkbox arguments on each suspension")
+
+# Verify the serialized worker, including custom source-only callbacks.
+source = original + """
+trigger gt_Menu;
+bool gt_Menu_Func(bool testConds, bool runActions) {
+""" + body + """
+}
+void Start(){gt_Menu=TriggerCreate("gt_Menu_Func");}
+"""
+root = ET.fromstring("<TriggerData><Root/></TriggerData>")
+_, runtime, report = expand_waits(root, "", local_files={Path("hud.galaxy"): source},
+                                  frame_controls=FrameControls.from_sources([source]))
+assert report.count("WaitControl48") == 1, report
+
+
+def verify(script):
+    stream = list(tokens(script))
+    assert verify_frame_controls(stream, pairs(stream), report.splitlines()) == 1
+
+
+verify(runtime)
+for old, new in (("uwFrame1v0=uwDatacontrol", "uwFrame1v0=uwDataint"),
+                 ("UMSW_Key(uwDatacontrol1[i]));", "IntToString(uwDatacontrol1[i]));")):
+    assert old in runtime
+    try:
+        verify(runtime.replace(old, new))
+    except ValueError as exc:
+        assert "wait control" in str(exc)
+    else:
+        raise AssertionError("damaged control transfer accepted")
+print("PASS custom wait report requires typed restoration and stable key encoding in emitted script")

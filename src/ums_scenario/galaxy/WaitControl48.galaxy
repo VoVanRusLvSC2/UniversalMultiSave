@@ -9,3 +9,14 @@ bool UMSW48_ValidControl(string cell) {
     }
     return true;
 }
+
+// Named controls and event IDs share the key codec. A dash represents an
+// empty handle. A missing string must never turn into a cancelled worker.
+bool UMSW48_ValidControlKey(string cell) {
+    string binding=UMS_LoadString(cell);
+    if (binding=="" || binding=="?") {
+        DataTableSetString(true,"UMS.Block","Missing wait control "+cell);
+        return false;
+    }
+    return true;
+}

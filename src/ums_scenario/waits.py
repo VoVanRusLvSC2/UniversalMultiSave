@@ -577,8 +577,9 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
     """Replace supported trigger actions only in the generated components copy."""
     overlays={}
     staging={}
+    inferred_slots = {}
     def bound_worker(*args,**kwargs):
-        result=wait_worker(*args, readers=helpers.region_readers, markers=markers, staging=staging, overlays=overlays, staged_bindings=staged_bindings, frame_controls=frame_controls, **kwargs)
+        result=wait_worker(*args, readers=helpers.region_readers, markers=markers, staging=staging, overlays=overlays, staged_bindings=staged_bindings, frame_controls=frame_controls, inferred_slots=inferred_slots, **kwargs)
         if result[2].get("doodad") and not doodads:
             raise ValueError("unresolved placed doodad")
         return result
@@ -874,6 +875,10 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
         return code, "", "\n".join(report) + "\n"
     refresh = [pair for group in custom.values() for pair in group]
     for owner, (name, _, _, widths) in workers.items():
+        # Report only committed workers. A trial compilation may have
+        # succeeded before a later check discarded its callback.
+        for variable, cell in inferred_slots.get(owner, ()):
+            report.append(f"WaitControl48\t{owner}\t{name}\t{variable}\t{cell}")
         if widths.get("motion"):
             report.append(f"MotionPanel48\t{owner}\t{name}\tInvocation-local timed panel and constructor inputs")
         for shape in ("localcircle", "localrect"):

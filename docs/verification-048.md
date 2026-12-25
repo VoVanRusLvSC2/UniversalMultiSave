@@ -1286,3 +1286,9 @@ remains unclassified by this pass. A VM regression executes the emitted
 field transfer for 100 ID reuses. The entire offline suite completed
 with 862 PASS lines. All 12 archives built and passed inspection. No
 field verdicts or UI mechanisms regressed against R636. No client run.
+
+### R643–644 · Wait references
+
+Inferred control transfers carry WaitControl48 audit records. Preflight rejects missing or unknown keys before scene mutation. A missing live binding after preparation sets the verification error. The invalid-control sentinel remains distinct from an unresolved key.
+
+All twelve packed outputs passed inspection with unchanged field inventories and UI mechanisms against R641. The offline suite produced 863 PASS lines including the damaged codec case. These checks do not exercise engine allocation or a live reload.

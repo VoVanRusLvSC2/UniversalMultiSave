@@ -46,7 +46,7 @@ def timer_context(actions, code):
     ], init
 
 
-def wait_worker(name, body, owner, code="", film=False, *, readers=(), markers=(), staging=None, staged_bindings=None, control_locals=(), control_slots=None, overlays=None, frame_controls=None):
+def wait_worker(name, body, owner, code="", film=False, *, readers=(), markers=(), staging=None, staged_bindings=None, control_locals=(), control_slots=None, overlays=None, frame_controls=None, inferred_slots=None):
     """Build a trigger worker without reevaluating original GUI conditions."""
     if "// Actions" not in body:
         raise ValueError("blocking call or custom prologue")
@@ -477,4 +477,7 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), markers=(
     if overlay:
         from .overlay import bind_overlay
         worker = bind_overlay(worker, owner, fields, overlay, overlays)
+    if inferred_slots is not None:
+        inferred_slots[owner] = [(variable, cell) for variable, cell in fields
+                                 if variable in frame_handles]
     return worker, count, counts
