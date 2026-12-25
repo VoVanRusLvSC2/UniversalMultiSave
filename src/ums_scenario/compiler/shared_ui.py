@@ -40,12 +40,40 @@ def closed_label(setters, effects, parent_effects, startup):
     return required <= methods <= allowed and set(effects) <= (initialization | {tint, caption, "DialogControlSetVisible", "DialogControlSetEnabled"})
 
 
+def checked_route(tree, name, info, effects, parent_effects):
+    """A wildcard listener survives recreation because it compares the live seat alias."""
+    startup = {"initialize"} if tree.get("sharedStartup") else set()
+    allowed = startup | {"checkedRoute", "DialogControlSetEnabled", "DialogControlSetVisible",
+                         "libNtve_gf_SetDialogItemChecked"}
+    if (set(effects) - allowed or set(parent_effects) - startup - {"DialogSetVisible"}
+            or sorted(method for method, _ in info["setters"]) != ["DialogControlSetPosition", "DialogControlSetSize"]):
+        return
+    callbacks = [fn for field, fn in tree.get("sharedChecks", ()) if field == name]
+    if len(callbacks) != 1:
+        return
+    registrations = tree["triggers"]
+    creation = [r for r in registrations if r["name"] == "TriggerCreate" and r["callback"] == callbacks[0]]
+    if len(creation) != 1 or not creation[0]["handle"]:
+        return
+    handle = creation[0]["handle"]
+    events = [r for r in registrations if r["handle"] == handle and r != creation[0]]
+    if (len(events) == 1 and events[0]["name"] == "TriggerAddEventDialogControl"
+            and events[0]["owner"] == creation[0]["owner"] >= 0
+            and events[0]["args"] == [handle, "c_playerAny", "c_invalidDialogControlId", "c_triggerControlEventTypeChecked"]):
+        return callbacks[0], handle
+
+
 class Families(dict):
     def __init__(self):
         super().__init__()
         self.hosts = {}
         self.owner_checks = set()
         self.labels = set()
+        self.checkboxes = set()
+
+    @property
+    def stock(self):
+        return self.labels | self.checkboxes
 
 
 def project(source, shared, rows, report, recipes, excluded):
@@ -142,6 +170,12 @@ def factories(source, shared, rows, report, excluded=()):
                     and closed_label(info["setters"], uses[name], uses[parent], tree.get("sharedStartup"))):
                 recipes.labels.add(path)
                 report.append(f"SharedLabel49\tControl\t{path}\t{parent_path}")
+            if (info["create"] == "DialogControlCreate" and args[1:] == ["c_triggerControlTypeCheckBox"]
+                    and name in uses and parent in uses and not info.get("before")):
+                route = checked_route(tree, name, info, uses[name], uses[parent])
+                if route:
+                    recipes.checkboxes.add(path)
+                    report.append(f"SharedCheck49\tControl\t{path}\t{parent_path}\t{route[0]}\t{route[1]}")
             report.append(f"SharedOwnerCheck\tControl\t{path}\t{parent_path}")
         if info.get("caption"):
             body += galaxy("SharedUICaption").replace("@key", key)
@@ -177,13 +211,15 @@ def transfer(path, kind, loops, action, track, factories=None):
             before = galaxy("SharedUIDecorate") if factories[path][2] else ""
             bind = galaxy("SharedUIWindow" if kind == "Dialog" else "SharedUIBind")
             template = head + "\n" + before + bind + tail
-    if factories and path in factories.labels:
+    if factories and path in factories.stock:
         if action == "Save":
             template = template.replace("@capture", "if (p>0) { UMSX_StockPosition47(p); }\n    @capture")
         elif action == "Check":
             template += galaxy("SharedLabelCheck49")
         elif action == "Readback":
             template = galaxy("SharedLabelRead49")
+        if path in factories.checkboxes:
+            template = template.replace("UMSF49_SharedLabel(", "UMSF49_SharedCheck(").replace("Shared label", "Shared checkbox")
     if action == "Refresh":
         template = galaxy("RefreshUI").replace("@field", "p").replace(
             "@track", " UMSW_Track(k,p);" if track and kind == "Control" else "")

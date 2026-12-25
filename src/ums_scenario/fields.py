@@ -911,9 +911,9 @@ def generate(
             from .verification.click_routes import describe_children
             describe_children(source, fixed_triggers, children, report)
         built_controls(source, report, graph, raw, children, scripts.include_names)
-    if shared_recipes and shared_recipes.labels and not positioned:
+    if shared_recipes and shared_recipes.stock and not positioned:
         lines.append(galaxy("StockPosition"))
-    if graph.profiles or graph.registered or graph.built or (shared_recipes and shared_recipes.labels):
+    if graph.profiles or graph.registered or graph.built or (shared_recipes and shared_recipes.stock):
         lines.append(galaxy("GraphControl49"))
     if graph.samples:
         lines.append(galaxy("StockSample49"))
@@ -990,9 +990,9 @@ def generate(
     if expanded:
         prepare=galaxy("PrepareUI")
         if stock_checks:
-            dims=max(len(d) for path,_,d in rows if path in positioned or (shared_recipes and path in shared_recipes.labels))
+            dims=max(len(d) for path,_,d in rows if path in positioned or (shared_recipes and path in shared_recipes.stock))
             declarations=["    string k;"] + [f"    int i{i};" for i in range(dims)]
-            if shared_recipes and shared_recipes.labels:
+            if shared_recipes and shared_recipes.stock:
                 declarations.extend(["    int p;", "    int mask;"])
             prepare=prepare.replace("    if (!runActions)", "\n".join(declarations)+"\n    if (!runActions)")
             if labels:

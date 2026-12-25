@@ -173,7 +173,7 @@ function umsIndex(file,text,full,host) {
         sharedLoops.set(loop,[spell(ref.expression),kind,visible]);
         return [kind,assign.line+1];
     }
-    const sharedUses=new Map(), startupRefs=[];
+    const sharedUses=new Map(), sharedChecks=[], startupRefs=[];
     function inspectShared(n,id) {
         if(!sharedUses.has(id)) sharedUses.set(id,new Set());
         const effects=sharedUses.get(id);
@@ -186,7 +186,16 @@ function umsIndex(file,text,full,host) {
         if(tag==="BinaryExpression") {
             const op=spell(use.operatorToken);
             if(op==="==" || op==="!=") {
-                effects.add("comparison");
+                const other=use.left===ref ? use.right : use.left;
+                const event=(node,name)=>kindOf(node)==="CallExpression" &&
+                    spell(node.expression)===name && !localFunctions.has(name) && !node.arguments.length;
+                let fn=use;
+                while(fn && kindOf(fn)!=="FunctionDeclaration") fn=fn.parent;
+                if(fn && op==="==" && event(other,"EventDialogControl") && event(ref.argumentExpression,"EventPlayer") &&
+                        !localFunctions.has("TriggerCreate") && !localFunctions.has("TriggerAddEventDialogControl")) {
+                    sharedChecks.push([id,spell(fn.name)]);
+                    effects.add("checkedRoute");
+                } else effects.add("comparison");
                 return;
             }
             if(op==="=" && use.left===ref) {
@@ -531,7 +540,7 @@ function umsIndex(file,text,full,host) {
             kindOf(startupRefs[0].parent.parent)==="ExpressionStatement" &&
             kindOf(startupRefs[0].parent.parent.parent.parent)==="FunctionDeclaration" &&
             spell(startupRefs[0].parent.parent.parent.parent.name)==="InitMap",
-        sharedUses:[...sharedUI.keys()].filter(id=>!unsafeUI.has(id)).map(id=>[id,[...sharedUses.get(id)].sort()]),
+        sharedChecks, sharedUses:[...sharedUI.keys()].filter(id=>!unsafeUI.has(id)).map(id=>[id,[...sharedUses.get(id)].sort()]),
         sharedUI:[...sharedUI].filter(([id])=>!unsafeUI.has(id)),
         stockRecipes: stockHooks.map(id=>[id,hooked.get(id)])};
     if (!errors.length) {

@@ -236,7 +236,14 @@ def verify_shared_ui(stream, ends, rows):
     factories = {}
     labels = {}
     stock_labels = {}
+    checkboxes = {}
     for line in rows:
+        if line.startswith("SharedCheck49\t"):
+            _, role, field, owner, callback, handle = line.split("\t")
+            if role != "Control" or field in stock_labels or not field.endswith("[i0]"):
+                raise ValueError(f"Bad shared checkbox {field}")
+            stock_labels[field] = owner
+            checkboxes[field] = callback, handle
         if line.startswith("SharedLabel49\t"):
             _, role, field, owner = line.split("\t")
             if role != "Control" or field in stock_labels:
@@ -294,6 +301,43 @@ def verify_shared_ui(stream, ends, rows):
     if not claims:
         return 0
     words = [token.text for token in stream]
+    if checkboxes:
+        # Match complete tokens so a string literal or similarly named wrapper cannot
+        # stand in for the actual listener. Index just the symbols used by claims.
+        symbols = {word for pair in checkboxes.values() for word in pair}
+        positions = {word: [] for word in symbols}
+        for i, word in enumerate(words):
+            if word in positions:
+                positions[word].append(i)
+        for field, (callback, handle) in checkboxes.items():
+            root = field.removesuffix("[i0]")
+            registration = [handle, ",", "c_playerAny", ",", "c_invalidDialogControlId", ",",
+                            "c_triggerControlEventTypeChecked", ")"]
+            creation = [handle, "=", "TriggerCreate", "(", f'"{callback}"', ")"]
+            listeners = [i for i in positions[handle] if i >= 2 and words[i-2] in
+                         ("TriggerAddEventDialogControl", "UMSX_TriggerAddEventDialogControl")
+                         and words[i-1] == "(" and words[i:i+len(registration)] == registration]
+            bodies = [i for i in positions[callback] if words[i+1:i+2] == ["("]
+                      and words[ends[i+1]+1:ends[i+1]+2] == ["{"]]
+            creates = sum(words[i:i+len(creation)] == creation for i in positions[handle])
+            if len(bodies) != 1 or len(listeners) != 1 or creates != 1:
+                raise ValueError(f"Missing shared checkbox listener {field}")
+            start = ends[bodies[0]+1]+1
+            # Expanded can extract actions into a synchronous zero-argument helper.
+            # Follow only the helper actually called from this registered callback.
+            spans = [(start, ends[start])]
+            for i in range(start, ends[start]):
+                if re.fullmatch(r"UMSX_Action[0-9]+", words[i]) and words[i+1:i+4] == ["(", ")", ";"]:
+                    targets = [j+3 for j, token in enumerate(words) if token == words[i] and
+                               words[j-1] == "bool" and words[j+1:j+4] == ["(", ")", "{"]]
+                    if len(targets) != 1:
+                        raise ValueError(f"Bad shared checkbox dispatch {field}")
+                    spans.append((targets[0], ends[targets[0]]))
+            alias = [root, "[", "EventPlayer", "(", ")", "]"]
+            event = ["EventDialogControl", "(", ")"]
+            variants = [event + ["=="] + alias, alias + ["=="] + event]
+            if sum(words[i:i+len(variants[0])] in variants for lo, hi in spans for i in range(lo, hi)) != 1:
+                raise ValueError(f"Missing shared checkbox comparison {field}")
     definitions = {}
     prepared = set()
     for i, word in enumerate(words):
@@ -320,6 +364,7 @@ def verify_shared_ui(stream, ends, rows):
             if key not in claims:
                 continue
             kind, field = claims[key]
+            probe = "UMSF49_SharedCheck" if field in checkboxes else "UMSF49_SharedLabel"
             section = words[j+1:keys[pos+1]-3 if pos+1<len(keys) else stop]
             block = "".join(word.removeprefix("umsLocal_").rstrip("_")
                             if re.fullmatch(r"umsLocal_(k|p|mask|i0)_*", word) else word
@@ -328,7 +373,7 @@ def verify_shared_ui(stream, ends, rows):
                 if field not in stock_labels:
                     continue
                 required = ["p="+field+";", 'mask+1!=UMS_LoadInt(k+"Slots47")',
-                            "UMSF48_Owner"+key.strip('"')+"(p)", "UMSF49_SharedLabel(k,p,false)", "UMSX_CheckStock47(k,p)"]
+                            "UMSF48_Owner"+key.strip('"')+"(p)", probe+"(k,p,false)", "UMSX_CheckStock47(k,p)"]
                 if "UMSX_EndLayout" not in words[brace:j] or not all(item in block for item in required):
                     raise ValueError(f"Missing shared label readback {field}")
                 seen[key,fn] += 1
@@ -336,7 +381,7 @@ def verify_shared_ui(stream, ends, rows):
             if field in stock_labels:
                 if fn=="UMS_AutoSave" and "UMSX_StockPosition47(p);" not in block:
                     raise ValueError(f"Missing shared label capture {field}")
-                if fn=="UMS_AutoCheckFields" and "UMSF49_SharedLabel(k,0,true)" not in block:
+                if fn=="UMS_AutoCheckFields" and probe+"(k,0,true)" not in block:
                     raise ValueError(f"Missing shared label preflight {field}")
             scan = re.match(r"mask=0;p=0;i0=0;while\(i0<(\d+)\)", block)
             host = special.get(field)=="host"
