@@ -147,3 +147,65 @@ function umsStartupCaptions(body,chain,decl,output,{tag,spell,call,sdkUI,stockTy
         output.push({chain,ordinal,decl,stop:body[i].end});
     }
 }
+
+// A field can escape through the implicit last-created cursor even when its
+// explicit references are private. Prove both lifetimes before certification.
+function umsDecorations(file,names,{tag,spell,call,sdkUI,localNames}) {
+    const uses=new Map(names.filter(n=>!localNames.has(n)).map(n=>[n,[]]));
+    if (!uses.size) return [];
+    const work=[file], result=[];
+    while(work.length) {
+        const node=work.pop();
+        if(tag(node)==="Identifier") uses.get(spell(node))?.push(node);
+        sdk_utils.forEachChild(node,c=>{work.push(c);});
+    }
+    const setters=new Set(["DialogControlSetVisible","DialogControlSetPositionRelative",
+        "libNtve_gf_SetDialogItemText","libNtve_gf_SetDialogItemImage","libNtve_gf_SetDialogItemStyle"]);
+    function safeUse(expr,node) {
+        return sdkUI(expr) && setters.has(call(expr)) &&
+            (expr.arguments[0]===node || (call(expr)==="DialogControlSetPositionRelative" && expr.arguments[3]===node));
+    }
+    function last(expr) {return call(expr)==="DialogControlLastCreated" && sdkUI(expr);}
+    function readsLast(n) {
+        if(last(n)) return true;
+        let found=false;
+        sdk_utils.forEachChild(n,c=>{if(readsLast(c)) found=true;});
+        return found;
+    }
+    for (const [name,nodes] of uses) {
+        let claim, valid=true;
+        const effects=new Set();
+        for(const node of nodes) {
+            const p=node.parent;
+            if(tag(p)==="VariableDeclaration" && p.name===node && !p.initializer) continue;
+            if(tag(p)==="BinaryExpression" && p.left===node && spell(p.operatorToken)==="=" &&
+               tag(p.parent)==="ExpressionStatement") {
+                if(spell(p.right)==="c_invalidDialogControlId") continue;
+                if(!claim && last(p.right)) {claim=p.parent;continue;}
+            }
+            if(safeUse(p,node)) { effects.add(call(p)); continue; }
+            valid=false;break;
+        }
+        if(!valid || !claim || tag(claim.parent)!=="Block") continue;
+        const body=claim.parent.statements, at=body.indexOf(claim);
+        function implicit(stmt) {
+            const e=stmt?.expression;
+            if(!e || !sdkUI(e) || !setters.has(call(e)) || !last(e.arguments[0]) ||
+               e.arguments.slice(1).some(readsLast)) return false;
+            effects.add(call(e));return true;
+        }
+        let i=at-1, j=at+1;
+        while(i>=0 && implicit(body[i])) i--;
+        while(j<body.length && implicit(body[j])) j++;
+        const make=body[i]?.expression, next=body[j]?.expression;
+        if(!make || !next || !sdkUI(make) || !sdkUI(next) ||
+           !/^libNtve_gf_CreateDialogItem(Image|Button|Label|CheckBox)$/.test(call(next)) ||
+           next.arguments.some(readsLast)) continue;
+        const image=call(make)==="libNtve_gf_CreateDialogItemImage";
+        if(!image && !(call(make)==="libNtve_gf_CreateDialogItemLabel" && spell(make.arguments[8])==="false")) continue;
+        if(image && spell(make.arguments[6])!=='StringToText("")') continue;
+        if([...effects].some(n=>n.startsWith("libNtve") && n!==(image?"libNtve_gf_SetDialogItemImage":"libNtve_gf_SetDialogItemText"))) continue;
+        result.push([name,image?"Image":"Label",[...effects].sort()]);
+    }
+    return result;
+}

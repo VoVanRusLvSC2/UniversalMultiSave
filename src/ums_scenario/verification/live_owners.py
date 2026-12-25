@@ -99,6 +99,8 @@ def verify_live_owners(stream, ends, rows):
     order = {}
     calls = Counter()
     words = [token.text for token in stream]
+    from .decorations import verify as verify_decorations
+    verify_decorations(words, ends, rows, raw, split)
     from .displaced import verify_displaced
     verify_displaced(words, ends, rows, raw)
     for i, fn in enumerate(words):

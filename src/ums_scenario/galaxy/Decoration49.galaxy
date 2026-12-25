@@ -1,0 +1,52 @@
+// Only stock, noninteractive children with closed AST use sets enter here.
+// Preserve the saved roster even if a player left between sessions.
+bool UMSF49_Decoration(string key,int id,int parent,int kind,bool before) {
+    int record=UMS_LoadInt(key+"Raw48");
+    int seats=UMS_LoadInt(key+"Seats48");
+    int p=1;
+    int q;
+    int mask;
+    string k;
+    string m;
+    string issue;
+    if (record==1 && (before || id<=0)) { return true; }
+    if (record!=kind+2 || seats<1 || (seats&1)==0 || (seats>>c_maxPlayers)!=0) { issue="presence"; }
+    else if (!before && (id<=0 || parent<=0 || DialogControlGetDialog(id)!=parent || DialogControlGetType(id)!=kind)) { issue="owner"; }
+    while (issue=="" && p<c_maxPlayers) {
+        k=key+"u"+IntToString(p);
+        if ((seats&(1<<p))!=0) {
+            mask=UMS_LoadInt(k+"Prop");
+            if (UMS_LoadInt(k+"Type")!=kind+1 || (UMS_LoadInt(k+"Flags")&10)!=10 || !UMS_LoadBool(k+"HasW")) { issue="geometry or flags"; }
+            else if (kind==c_triggerControlTypeImage) {
+                if ((mask&7168)!=7168 || !UMS_LoadBool(k+"HasImage") || !UMS_LoadBool(k+"HasC") ||
+                    !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"S"+k+"Image") ||
+                    !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"C"+k+"C") ||
+                    !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+k+"Prop1024") ||
+                    !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+k+"Prop2048") ||
+                    !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"B"+k+"Prop4096")) { issue="image payload"; }
+            }
+            else if ((mask&16)==0 || !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"NameT"+k+"Prop16")) { issue="caption"; }
+            if (!before && issue=="") {
+                q=UMS_GetMappedPlayer(p);
+                if (q>0 && q<c_maxPlayers && PlayerType(q)==c_playerTypeUser && PlayerStatus(q)==c_playerStatusActive) {
+                    m="UMS.ui."+IntToString(id)+"."+IntToString(q);
+                    if (kind==c_triggerControlTypeImage) {
+                        if (!DataTableValueExists(true,m+"Image") || DataTableGetString(true,m+"Image")!=UMS_LoadString(k+"Image") ||
+                            !DataTableValueExists(true,m+"C") || DataTableGetColor(true,m+"C")!=UMS_LoadColor(k+"C") ||
+                            (DataTableGetInt(true,m+"Prop")&7168)!=7168 ||
+                            DataTableGetInt(true,m+"Prop1024")!=UMS_LoadInt(k+"Prop1024") ||
+                            DataTableGetInt(true,m+"Prop2048")!=UMS_LoadInt(k+"Prop2048") ||
+                            DataTableGetBool(true,m+"Prop4096")!=UMS_LoadBool(k+"Prop4096")) { issue="image journal"; }
+                    }
+                    else if (!DataTableValueExists(true,m+"Prop16")) { issue="caption journal"; }
+                }
+            }
+        }
+        else if (UMS_LoadInt(k+"Type")!=0) { issue="unexpected seat"; }
+        if (issue=="") { p+=1; }
+    }
+    if (issue=="") { return true; }
+    if (before) { DataTableSetString(true,"UMS.Block","Control "+key+" P"+IntToString(p)+" "+issue); }
+    else { DataTableSetString(true,"UMS.VerifyError","Control "+key+" P"+IntToString(p)+" "+issue); }
+    return false;
+}

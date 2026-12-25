@@ -79,6 +79,7 @@ class UiBindings:
     positioned: Collection
     position_panels: Mapping
     raw_controls: Mapping
+    decorations: Mapping
     live_links: Mapping
     displaced: Mapping
 
@@ -546,6 +547,12 @@ def transfer(lines: list[str], plan: FieldLayout,
                         output.stock_checks.append(
                             f"    if (!UMSF48_CheckChildBinding(k,{v},{owner})) {{ return false; }}")
                     output.stock_checks.append(f"    UMSX_CheckStock47(k,{v});")
+                    if path in ui.decorations:
+                        owner = ui.live_links[path]
+                        if owner in plan.conflicts:
+                            owner = "@global@" + owner
+                        output.stock_checks.append(
+                            f"    if (!UMSF49_Decoration(k,{v},{owner},{ui.raw_controls[path]},false)) {{ return false; }}")
                     if path in ui.displaced:
                         output.stock_checks.append("    UMSF48_CheckPreviousLayout(k);")
                     output.stock_checks.extend(f"    {i}+=1; }}" for i,_ in reversed(loops))
@@ -731,6 +738,8 @@ def transfer(lines: list[str], plan: FieldLayout,
                 native_kind = ui.raw_controls.get(path)
                 if save:
                     live_owners.preflight(output.checks, lines[-1], path, parent, loops, native_kind, parent in ui.builders, path in ui.displaced)
+                    if path in ui.decorations:
+                        output.checks.append(f'        if (!UMSF49_Decoration(k,0,0,{native_kind},true)) {{ return false; }}')
                 stmt = live_owners.guard(stmt, v, parent, save, native_kind, path in ui.displaced)
             if path in plan.scripts.session_modes and path in events.fixed_triggers:
                 from .compiler.static_refs import mode_guard

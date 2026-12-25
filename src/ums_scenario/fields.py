@@ -875,11 +875,16 @@ def generate(
     # Identical declarations can route a button to different windows.
     # Fingerprint resolved globals and axes, never scratch names or offsets.
     displaced = handoffs.counts if handoffs is not None else {}
+    from .verification import decorations
+    profiles = decorations.bind(source, report, raw, live_links, displaced, scripts.include_names)
+    if profiles:
+        lines.append(galaxy("Decoration49"))
     if live_links:
         from .verification.ui_contracts import describe_live_controls
         describe_live_controls(report, live_links, raw, displaced)
         from .verification import click_routes
         click_routes.describe(source, fixed_triggers, raw, report)
+        decorations.describe(report, profiles)
     if displaced:
         lines.append(galaxy("DisplacedControls48"))
         signature = (signature, "displaced48", sorted(displaced.items()))
@@ -918,7 +923,7 @@ def generate(
             paired=paired, builders=builders, private=private,
             reset_parents=(reset_parents if expanded else {}), positioned=positioned,
             position_panels=position_panels,
-            live_links=live_links, raw_controls=raw, displaced=displaced,
+            live_links=live_links, raw_controls=raw, decorations=profiles, displaced=displaced,
         ),
         emit.WorldBindings(
             motion=motion, visuals=visuals, visual_paths=visual_paths,
