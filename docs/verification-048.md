@@ -1663,3 +1663,10 @@ audit test passed including cross-file and non-BMP text cases.
 
 No offline gameplay, native editor compilation or network run was performed
 for this matrix.
+
+### R685 · Packed repeat-count check
+
+The separate Star Party rebuild with the final claim-count emitter finished
+in 366.2 s. The report contained seven RepeatedClaims48 entries with two
+original registrations each. The packed verifier passed all seven across
+both Galaxy files. All 1,382 field identities and verdicts matched R681.
