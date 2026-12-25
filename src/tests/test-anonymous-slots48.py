@@ -132,3 +132,23 @@ for constructor, setter in ((image,priority),(label,style)):
         assert report.count("RegisteredControl49") == expected, report[:900]
         assert not index(code)["errors"]
 print("PASS anonymous defaults require a typed setter and all-seat audience")
+
+# Every fallthrough must replace the cursor, including the missing else.
+for tail,expected in (
+    ("if(show){"+button+"}else{"+button+"}",1),
+    ("if(show){"+button+"}"+button,1),
+    ("if(show){"+button+"}",0),
+    ("if(show){"+button+"}else{"+priority+button+"}",0),
+):
+    state,_=scan(source.replace(button+button,label+style+tail))
+    _,report=generate("",[],[],expanded=True,scripts=state)
+    assert report.count("RegisteredControl49")==expected, (tail,report[:500])
+print("PASS branch joins require cursor replacement on all paths")
+
+tint="libNtve_gf_SetDialogItemDesaturationColor(DialogControlLastCreated(),Color(0,20,30),PlayerGroupAll());"
+gray="libNtve_gf_SetDialogItemDesaturated(DialogControlLastCreated(),true,PlayerGroupAll());"
+for setters,expected in ((gray+tint,1),(gray+tint.replace("PlayerGroupAll()", "PlayerGroupSingle(1)"),0)):
+    state,_=scan(source.replace(button+button,image+setters+button))
+    _,report=generate("",[],[],expanded=True,scripts=state)
+    assert report.count("RegisteredControl49")==expected, report[:500]
+print("PASS desaturation tint requires every player baseline")

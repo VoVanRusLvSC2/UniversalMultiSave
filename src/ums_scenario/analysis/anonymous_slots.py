@@ -48,7 +48,7 @@ def plan_anonymous(facts, recipes, state, source, sources):
                 if creator == "libNtve_gf_CreateDialogItemImage" and mode in {"fixed", "fade"}:
                     effects = ["DialogControlFadeTransparency"] if mode == "fade" else []
                     state.registered_effects[field] = ("c_triggerControlTypeImage", effects, [])
-            elif proof and proof[0]:
+            elif proof and isinstance(proof[0], list):
                 kind = creator.removeprefix("libNtve_gf_CreateDialogItem")
                 if kind in {"Label", "Image"}:
                     state.registered_effects[field] = ("c_triggerControlType"+kind, proof[0], proof[0])

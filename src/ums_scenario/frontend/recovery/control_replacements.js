@@ -106,7 +106,7 @@ function umsControlClaimTail({tag,spell,call,sdkUI,defs,hiddenCalls,shadowedCons
                 !group.arguments.length && !defs.has("PlayerGroupAll") && !hiddenCalls.has("PlayerGroupAll") &&
                 tag(duration)==="NumericLiteral" && tag(opacity)==="NumericLiteral";
         }
-        if (!textures.has(name) && !["libNtve_gf_SetDialogItemColor","libNtve_gf_SetDialogItemDesaturationColor","libNtve_gf_SetDialogItemImageType","libNtve_gf_SetDialogItemDesaturated",
+        if (!textures.has(name) && !["libNtve_gf_SetDialogItemRenderPriority","libNtve_gf_SetDialogItemColor","libNtve_gf_SetDialogItemDesaturationColor","libNtve_gf_SetDialogItemImageType","libNtve_gf_SetDialogItemDesaturated",
               "DialogControlSetPositionRelative"].includes(name)) return false;
         const [item,second,third,host,relative,x,y]=expr.arguments;
         const all=g=>call(g)==="PlayerGroupAll" && !g.arguments.length &&
@@ -124,6 +124,8 @@ function umsControlClaimTail({tag,spell,call,sdkUI,defs,hiddenCalls,shadowedCons
                 second.arguments.length===(ctor==="Color"?3:4) &&
                 second.arguments.every(channel);
         }
+        if (name==="libNtve_gf_SetDialogItemRenderPriority")
+            return !advanced && all(third) && numeric(second);
         if (textures.has(name))
             return tag(second)==="StringLiteral" && all(third);
         if (name==="libNtve_gf_SetDialogItemImageType")

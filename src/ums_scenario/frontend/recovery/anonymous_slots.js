@@ -75,22 +75,48 @@ function umsAnonymousSlots(left,file,{tag,spell,call,path,argument,sdkUI,keepsDi
     }
     // Static setters can establish a baseline even when the constructor
     // receives a dynamic caption. A cursor escape or branch stops proof.
+    // Every reachable branch must replace the cursor before reading it.
+    // A missing else falls through to the next statement of the outer block.
+    function replacesCursor(stmt) {
+        const pending=[stmt], seen=new Set();
+        while(pending.length) {
+            const node=pending.pop();
+            if(!node) return false;
+            if(seen.has(node)) continue;
+            seen.add(node);
+            if(tag(node)==="IfStatement") {
+                if(!stable(node.expression) || readsLast(node.expression)) return false;
+                pending.push(node.thenStatement,node.elseStatement || nextStatement(node));
+            } else if(tag(node)==="Block") {
+                pending.push(node.statements[0]);
+            } else {
+                const expr=node.expression;
+                if(tag(node)!=="ExpressionStatement" || !sdkUI(expr) ||
+                   !/^libNtve_gf_CreateDialogItem(Image|Button|CheckBox|Label)$/.test(call(expr)) ||
+                   expr.arguments.some(readsLast) || !stable(expr)) return false;
+            }
+        }
+        return true;
+    }
     function closedSetters(stmt,creator,args) {
         const label=creator==="libNtve_gf_CreateDialogItemLabel";
         if(!label && creator!=="libNtve_gf_CreateDialogItemImage") return null;
-        if(args.some(v=>v.startsWith("@") && !(label && v==="@caption"))) return null;
+        if(args.some(v=>v.startsWith("@") && !(label ? v==="@caption" : v==="@artwork" || v==="@tint"))) return null;
         const writes=new Set();
         for(let next=nextStatement(stmt); next; next=nextStatement(next)) {
             const expr=next.expression, name=call(expr);
+            if(tag(next)==="IfStatement" || /^libNtve_gf_CreateDialogItem/.test(name))
+                return replacesCursor(next) ? [...writes].sort() : null;
             if(tag(next)!=="ExpressionStatement" || !sdkUI(expr)) return null;
-            if(/^libNtve_gf_CreateDialogItem(Image|Button|CheckBox|Label)$/.test(name))
-                return !expr.arguments.some(readsLast) && writes.size ? [...writes].sort() : null;
             const [item,value,group]=expr.arguments;
             if(expr.arguments.length!==3 || call(item)!=="DialogControlLastCreated" || !sdkUI(item) ||
                call(group)!=="PlayerGroupAll" || !safeCall(call(group)) || group.arguments.length) return null;
             if(label && name==="libNtve_gf_SetDialogItemStyle" && tag(value)==="StringLiteral" ||
                !label && name==="libNtve_gf_SetDialogItemRenderPriority" && tag(value)==="NumericLiteral" ||
-               name==="libNtve_gf_SetDialogItemColor" && ["Color","ColorWithAlpha"].includes(call(value)) &&
+               !label && name==="libNtve_gf_SetDialogItemDesaturated" &&
+                   ["TrueKeyword","FalseKeyword"].includes(tag(value)) ||
+               (name==="libNtve_gf_SetDialogItemColor" || (!label && name==="libNtve_gf_SetDialogItemDesaturationColor")) &&
+                   ["Color","ColorWithAlpha"].includes(call(value)) &&
                    safeCall(call(value)) && value.arguments.every(x=>tag(x)==="NumericLiteral")) writes.add(name);
             else return null;
         }

@@ -635,6 +635,24 @@ function umsWidgets(file,text,lazy=[]) {
         return result;
     }
     const effects49=umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,containingFunction,visibilityOnly,borrowedReads});
+    // A window allocation does not establish a new control cursor. Scan
+    // through unrelated statements until a real control replaces it.
+    function closedControlTail(list,start,top) {
+        for(let i=start;i<list.length;i++) {
+            const stmt=list[i], e=stmt.expression;
+            if(tag(stmt)!=="ExpressionStatement") return false;
+            if(call(e) && (controlParent(e) || stockType(e))) return safeArguments(e.arguments);
+            if(sdkUI(e) && ["DialogCreate","DialogSetVisible","DialogSetImageVisible",
+                    "DialogSetFullscreen","DialogSetSize","DialogSetPosition","DialogSetPositionRelative"].includes(call(e))) {
+                if(!safeArguments(e.arguments)) return false;
+                continue;
+            }
+            if(tag(e)!=="BinaryExpression" || spell(e.operatorToken)!=="=" || !safeArguments([e]))
+                return false;
+        }
+        // A nested block can fall through to a cursor read in its parent.
+        return top;
+    }
     function recordNative(n,kind,creator,scratch=null) {
         effects49.factory(widgetOwners.length,creator,n);
         const stmt=n.parent, list=stmt.parent?.statements;
@@ -679,10 +697,7 @@ function umsWidgets(file,text,lazy=[]) {
                 needsFrame.add(widgetOwners.length);
             }
         } else if (end<list.length) {
-            if (tag(list[end])!=="ExpressionStatement") return;
-            const next=list[end].expression;
-            if (!call(next) || !(controlParent(next) || stockType(next))) return;
-            if (!safeArguments(next.arguments)) return;
+            if (!closedControlTail(list,end,tag(stmt.parent.parent)==="FunctionDeclaration")) return;
         }
         if (retirement.replacement(list,creator,n.left)) replacedControls.push(widgetOwners.length);
         for (const host of anchors) {
