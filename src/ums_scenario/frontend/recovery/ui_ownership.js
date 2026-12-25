@@ -18,23 +18,24 @@ function umsControlConstructors(declarations, tag, spell, call, sdkUI, hidden, p
     }
     const pure=new Map([["PlayerGroupAll",0],["FixedToInt",1],["IntToFixed",1],
         ["DialogControlLastCreated",0],["DialogLastCreated",0]]);
-    function safe(node) {
+    function safe(node,created) {
+        const valid=child=>safe(child,created);
         if (!node) return true;
         switch (tag(node)) {
-            case "Block": return node.statements.every(safe);
-            case "IfStatement": return safe(node.expression) && safe(node.thenStatement) && safe(node.elseStatement);
-            case "ExpressionStatement": return tag(node.expression)==="CallExpression" && safe(node.expression);
-            case "ParenthesizedExpression": return safe(node.expression);
+            case "Block": return node.statements.every(valid);
+            case "IfStatement": return valid(node.expression) && valid(node.thenStatement) && valid(node.elseStatement);
+            case "ExpressionStatement": return tag(node.expression)==="CallExpression" && valid(node.expression);
+            case "ParenthesizedExpression": return valid(node.expression);
             case "BinaryExpression":
                 return ["==","!=",">","<",">=","<=","&&","||","+","-","*"].includes(spell(node.operatorToken))
-                    && safe(node.left) && safe(node.right);
+                    && valid(node.left) && valid(node.right);
             case "CallExpression": {
                 const name=call(node);
-                if (hidden.has(name) || declarations.has(name)) return false;
-                if (pure.get(name)===node.arguments.length) return node.arguments.every(safe);
+                if ((!created && name==="DialogControlLastCreated") || hidden.has(name) || declarations.has(name)) return false;
+                if (pure.get(name)===node.arguments.length) return node.arguments.every(valid);
                 if (!sdkUI(node) || !/^(?:DialogControlSet|libNtve_gf_SetDialogItem)/.test(name) ||
                     call(node.arguments[0])!=="DialogControlLastCreated") return false;
-                return node.arguments.every(safe);
+                return node.arguments.every(valid);
             }
             case "Identifier": case "TrueKeyword": case "FalseKeyword":
             case "NumericLiteral": case "StringLiteral": return true;
@@ -106,7 +107,8 @@ function umsControlConstructors(declarations, tag, spell, call, sdkUI, hidden, p
             if (!fn || hidden.has(cursor) || umsUIArities.has(cursor) || spell(fn.type)!=="void") return -1;
             ready.set(cursor,-1);
             const step=prefix(fn);
-            if (!step || !step.expr.arguments.every(safe) || !step.rest.every(safe)) return -1;
+            if (!step || !step.expr.arguments.every(arg=>safe(arg,false)) ||
+                !step.rest.every(stmt=>safe(stmt,true))) return -1;
             const target=call(step.expr);
             chain.push({...step,name:cursor,target});
             if (target==="DialogControlCreate") {
@@ -547,6 +549,7 @@ function umsWidgets(file,text,lazy=[]) {
         return null;
     }
     const relativeControls=[], anchorUses=new Map(), selectionUses=new Map();
+    const safeArguments=umsControlBoundary({tag,call,defs,hiddenCalls});
     const claimTail=umsControlClaimTail({tag,spell,call,sdkUI,defs,hiddenCalls,shadowedConstants,
         path,claimIndices,localIndices,journalOnly});
     function recordNative(n,kind,creator) {
@@ -560,13 +563,7 @@ function umsWidgets(file,text,lazy=[]) {
             if (tag(list[end])!=="ExpressionStatement") return;
             const next=list[end].expression;
             if (!call(next) || !(controlParent(next) || stockType(next))) return;
-            // Another constructor can still take the previous handle as an argument.
-            const stack=[...next.arguments];
-            while (stack.length) {
-                const child=stack.pop();
-                if (call(child)==="DialogControlLastCreated") return;
-                sdk_utils.forEachChild(child,c=>{stack.push(c);});
-            }
+            if (!safeArguments(next.arguments)) return;
         }
         if (retirement.replacement(list,creator,n.left)) replacedControls.push(widgetOwners.length);
         for (const host of anchors) {

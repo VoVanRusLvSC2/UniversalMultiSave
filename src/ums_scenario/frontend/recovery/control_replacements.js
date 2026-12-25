@@ -47,6 +47,10 @@ function umsControlClaimTail({tag,spell,call,sdkUI,defs,hiddenCalls,shadowedCons
         if (!advanced && journalOnly(expr)) return true;
         if (!sdkUI(expr)) return false;
         const name=call(expr);
+        if (!advanced && (name==="DialogSetPositionRelative" || name==="DialogSetFullscreen"))
+            return expr.arguments.every(v=>axes(v) || ["NumericLiteral","TrueKeyword","FalseKeyword"].includes(tag(v))
+                || (tag(v)==="PrefixUnaryExpression" && tag(v.operand)==="NumericLiteral")
+                || (call(v)==="DialogLastCreated" && sdkUI(v)));
         if (!textures.has(name) && !["libNtve_gf_SetDialogItemImageType","libNtve_gf_SetDialogItemDesaturated",
               "DialogControlSetPositionRelative"].includes(name)) return false;
         const [item,second,third,host,relative,x,y]=expr.arguments;
@@ -106,5 +110,39 @@ function umsControlClaimTail({tag,spell,call,sdkUI,defs,hiddenCalls,shadowedCons
             if (!result || ["TrueKeyword","FalseKeyword"].includes(tag(result))) at++;
         }
         return at;
+    };
+}
+
+// Arguments of the next constructor can still read the previous handle.
+// Walk source bodies iteratively. A cycle or unresolved call cannot prove
+// a boundary. A completed body is reusable, its arguments are checked anew.
+function umsControlBoundary({tag,call,defs,hiddenCalls}) {
+    const proven=new Set();
+    return function independent(args) {
+        const active=new Set(), stack=[...args];
+        while (stack.length) {
+            const node=stack.pop();
+            if (typeof node==="string") {
+                active.delete(node);
+                proven.add(node);
+                continue;
+            }
+            if (tag(node)==="CallExpression") {
+                const name=call(node);
+                if (!name || name==="DialogControlLastCreated" || hiddenCalls.has(name)) return false;
+                // Arguments are separate from the function body. Nested
+                // calls of the same helper are not recursive definitions.
+                stack.push(...node.arguments);
+                if (defs.has(name)) {
+                    const fn=defs.get(name);
+                    if (!fn || fn.parameters.length!==node.arguments.length || active.has(name)) return false;
+                    if (!proven.has(name)) {
+                        active.add(name);
+                        stack.push(name,fn.body);
+                    }
+                } else if (umsControlArguments.get(name)!==node.arguments.length) return false;
+            } else sdk_utils.forEachChild(node,c=>{stack.push(c);});
+        }
+        return true;
     };
 }

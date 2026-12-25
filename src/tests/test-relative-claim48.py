@@ -110,6 +110,34 @@ assert "LiveControl48\tControl\tgv_frame\tgv_host" in single_report, single_repo
 print("PASS scalar and indexed styling preserves same-slot identity across independent local changes")
 
 
+# Constructor arguments are evaluated before the previous ID is replaced.
+boundary = tail.replace("GAP", "DialogControlCreate(Owner(),c_triggerControlTypeButton);")
+wrapper = "int Owner(){ return Inner(); }\n"
+check("int Inner(){return gv_host;}\n" + wrapper + boundary, True)
+check("int Inner(){return DialogControlLastCreated();}\n" + wrapper + boundary, False)
+check("int Inner(){Wait(0.5,0); return gv_host;}\n" + wrapper + boundary, False)
+check("int Inner(){return Owner();}\n" + wrapper + boundary, False)
+check("int Inner(){return Outside();}\n" + wrapper + boundary, False)
+check("int Owner(){return gv_host;}\n" + wrapper + boundary, False)
+check(boundary, False)
+check(tail.replace("GAP", "DialogSetPositionRelative(gv_host,c_anchorTop,gv_host,c_anchorBottom,0,1);"), True)
+check(tail.replace("GAP", "DialogSetPositionRelative(gv_host,c_anchorTop,gv_host,c_anchorBottom,Other(),1);"), False)
+
+
+identity = "int Id(int a){return a;}\n"
+for argument, accepted in (("gv_host", True), ("DialogControlLastCreated()", False)):
+    nested = f"DialogControlCreate(Id(Id({argument})),c_triggerControlTypeButton);"
+    check(identity + tail.replace("GAP", nested), accepted)
+wrapper = "void BuildNext(int parent){DialogControlCreate(parent,DialogControlLastCreated());}\n"
+check(wrapper + tail.replace("GAP", "BuildNext(gv_host);"), False)
+for getter in ("IntLoopCurrent", "IntLoopCurrentDeprecated"):
+    nested = tail.replace("GAP", f"DialogControlCreate(gv_host+{getter}(),c_triggerControlTypeButton);")
+    check(nested, True)
+    check(f"int {getter}(){{return DialogControlLastCreated();}}\n" + nested, False)
+    check(nested.replace(getter+"()", getter+"(1)"), False)
+print("PASS constructor boundaries reject indirect ID reads, yields, recursion and unknown argument effects")
+
+
 # A local ID used only for a synchronous tint update needs no saved frame.
 borrow = """
 void Select(int i,int j) {

@@ -1246,3 +1246,24 @@ and passed after the change. The editor saved and reopened the library,
 compiled all 437 bodies with no differences, and retained 688 function
 identities with ordered parameters and 454 visible paths. The generated
 XML has one whitespace-only line normalized.
+
+## R631–R637 — calls between adjacent control constructors
+
+The previous scan accepted an indirect read of DialogControlLastCreated
+inside an argument of the next constructor. The AST pass now walks local
+bodies, distinguishes pre-construction arguments from post-construction
+setters, and refuses unresolved calls and recursive dependencies. A
+dialog-only positioning call with simple arguments may separate two
+control constructors.
+
+R632 exposed a regression in Boss. Four fields lost their construction
+routes because the control argument catalog omitted the two integer loop
+getters. R635 completed with 859 PASS lines despite this report regression.
+R636 added both getter signatures with shadowing and arity tests. The
+focused tests passed. R636/R637 rebuilt and inspected twelve archives
+with the R633 library. Digest-checked reports compared with R629 retained
+all fields and all prior mechanisms including those four Boss routes.
+One additional Fallen arrow gained construction and position records.
+149 of 236 owner-checked fields have a LiveControl48 constructor, leaving
+87 without that route. No field verdict changed. This is compiler and
+archive evidence only.

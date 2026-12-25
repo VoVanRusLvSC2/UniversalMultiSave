@@ -26,3 +26,30 @@ def owner_arities(core):
     """Exclude missing or changed SDK entries even when the arity matches."""
     return [[name, len(core[name]) - 1] for name, signature in _WINDOW_PRESERVING.items()
             if core.get(name) == signature.split()]
+
+
+# A constructor evaluates arguments before it replaces the previous
+# control. These SDK calls cannot observe or export that control ID.
+_CONTROL_ARGUMENTS = {
+    "DialogLastCreated": "int",
+    "IntLoopCurrent": "int",
+    "IntLoopCurrentDeprecated": "int",
+    "StringToText": "text string",
+    "StringExternal": "text string",
+    "TextWithColor": "text text color",
+    "Color": "color fixed fixed fixed",
+    "ColorWithAlpha": "color fixed fixed fixed fixed",
+    "IntToText": "text int",
+    "FixedToText": "text fixed int",
+    "PlayerName": "text int",
+    "PlayerGetColorIndex": "int int bool",
+    "libNtve_gf_ConvertPlayerColorToColor": "color int",
+    "PlayerGroupAll": "playergroup",
+    "PlayerGroupSingle": "playergroup int",
+}
+
+
+def control_argument_arities(core):
+    signatures = {**_WINDOW_PRESERVING, **_CONTROL_ARGUMENTS}
+    return [[name, len(core[name]) - 1] for name, signature in signatures.items()
+            if core.get(name) == signature.split()]
