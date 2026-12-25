@@ -1,0 +1,94 @@
+"""Resolve Recovery owner expressions against concrete checkpoint fields.
+
+A variable declaration and an expression using it need not have the same
+axes. Preserve the expression on each edge, including permutations and
+constant cells. The declaration owns the bank prefix and the loop bounds.
+"""
+from collections import defaultdict
+from dataclasses import dataclass, field
+from graphlib import TopologicalSorter
+import re
+
+from ..presentation import binding_key
+from ..source import shape
+
+
+@dataclass(frozen=True)
+class OwnerEdge:
+    declaration: str
+    expression: str
+    axes: tuple[str, ...]
+
+    def bank_key(self):
+        prefix = '"' + binding_key(self.declaration, "Dialog") + '"'
+        return prefix + "".join('+"_"+IntToString(' + axis + ')' for axis in self.axes)
+
+
+@dataclass
+class UIGraph:
+    edges: dict[str, OwnerEdge] = field(default_factory=dict)
+    windows: dict[str, list[str]] = field(default_factory=dict)
+
+    def dependencies(self):
+        return {child: (edge.declaration,) for child, edge in self.edges.items()}
+
+    def order(self, rows):
+        """Keep unrelated passes in place. Move only graph members."""
+        if not self.edges:
+            return rows
+        rank = {key: i for i, key in enumerate(TopologicalSorter(self.dependencies()).static_order())}
+        result = list(rows)
+        positions = [i for i, row in enumerate(rows) if row[0] in rank]
+        if len(positions) != len(rank):
+            raise ValueError("Incomplete UI dependency graph")
+        current = {rows[i][0]: i for i in positions}
+        if all(current[e.declaration] < current[c] for c, e in self.edges.items()):
+            return rows
+        ordered = sorted((rows[i] for i in positions), key=lambda row: rank[row[0]])
+        for i, row in zip(positions, ordered):
+            result[i] = row
+        return result
+
+
+def resolve_edge(expr, declaration, dimensions, child_dims):
+    if shape(expr) != shape(declaration):
+        return None
+    axes = tuple(re.findall(r"\[([^\]]+)\]", expr))
+    if len(axes) != len(dimensions):
+        return None
+    limits = dict(child_dims)
+    for axis, (_, size) in zip(axes, dimensions):
+        if not str(size).isdecimal():
+            return None
+        if axis.isdecimal():
+            if int(axis) >= int(size):
+                return None
+        elif axis not in limits or not str(limits[axis]).isdecimal() or int(limits[axis]) > int(size):
+            return None
+    return OwnerEdge(declaration, expr, axes)
+
+
+def build(rows, owners, kinds, excluded, report):
+    """Consume only AST-resolved typed owners. Never guess parents by prefix."""
+    graph = UIGraph()
+    candidates = defaultdict(list)
+    dims = {}
+    for path, kind, loops in rows:
+        dims[path] = loops
+        if kind == "Dialog":
+            candidates[shape(path)].append(path)
+    for child in sorted(kinds):
+        expr = owners[child]
+        possible = candidates[shape(expr)]
+        if len(possible) != 1 or possible[0] in excluded or child in excluded:
+            continue
+        parent = possible[0]
+        edge = resolve_edge(expr, parent, dims[parent], dims[child])
+        if edge is None:
+            continue
+        graph.edges[child] = edge
+        graph.windows.setdefault(parent, []).append(child)
+        report.append(f"WindowEdge49\tControl\t{child}\t{parent}\t{expr}")
+    for parent, children in graph.windows.items():
+        report.append(f"WindowRoot49\tDialog\t{parent}\t{len(children)}")
+    return graph

@@ -42,6 +42,19 @@ def verify_live_owners(stream, ends, rows):
     from ..compiler.cell_ranges import selector, definition
     from ..parser.lexer import tokens
     ranges = {}
+    edges = {}
+    roots = {}
+    for row in rows:
+        if row.startswith("WindowRoot49\t"):
+            _, _, parent, count = row.split("\t")
+            roots[parent] = int(count)
+        if row.startswith("WindowEdge49\t"):
+            _, _, child, parent, expr = row.split("\t")
+            if child in edges or re.sub(r"\[\w+\]", "[]", expr) != re.sub(r"\[\w+\]", "[]", parent):
+                raise ValueError(f"Invalid window dependency for {child}")
+            edges[child] = (parent, expr)
+    if Counter(p for p, _ in edges.values()) != roots:
+        raise ValueError("Incomplete dialog graph")
     claims = {}
     raw = {}
     split = {}
@@ -71,6 +84,10 @@ def verify_live_owners(stream, ends, rows):
     for key, (child, parent, _) in raw.items():
         if claims.get(key) != (child, parent):
             raise ValueError(f"Unmatched native control {child}")
+    for child, (_, expr) in edges.items():
+        key = '"' + binding_key(child, "Control") + '"'
+        if key not in raw or raw[key][1] != expr or child in split:
+            raise ValueError(f"Wrong graph owner for {child}")
     if ranges:
         words = [token.text for token in stream]
         for path, parts in ranges.items():
@@ -103,6 +120,7 @@ def verify_live_owners(stream, ends, rows):
     verify_decorations(words, ends, rows, raw, split)
     from .displaced import verify_displaced
     verify_displaced(words, ends, rows, raw)
+    ready = set()
     for i, fn in enumerate(words):
         if fn not in phases or words[i+1:i+2] != ["("]:
             continue
@@ -115,6 +133,12 @@ def verify_live_owners(stream, ends, rows):
                 key = words[j]
                 if key in claims:
                     _verify_key(words, j, key, claims[key][0], fn)
+            if fn == "UMS_AutoPrepareFields" and words[j] == "UMSF49_ResolveWindow":
+                parent = _join(words[j+4:ends[j+1]])
+                if parent not in roots or key != '"'+binding_key(parent, "Dialog")+'"' or parent in ready:
+                    raise ValueError("Wrong graph factory")
+                _verify_key(words, words.index(key,brace,j), key, parent, fn)
+                ready.add(parent)
             if fn == "UMS_AutoPrepareFields" and words[j] in factories:
                 if words[j+1:j+4] != ["(", ")", ";"]:
                     raise ValueError("Invalid split window builder call")
@@ -128,10 +152,17 @@ def verify_live_owners(stream, ends, rows):
                 if op == "CheckRaw":
                     owner_key = binding_key(parent, "Dialog") if phases[fn] == "true" and split.get(child) == parent else ""
                     suffix = f',{phases[fn]},"{owner_key}"'
+                    if child in edges and phases[fn] == "true":
+                        root, expr = edges[child]
+                        ref = '"' + binding_key(root,"Dialog") + '"'
+                        ref += "".join('+"_"+IntToString(' + axis + ')' for axis in re.findall(r"\[(\w+)\]",expr))
+                        suffix = ",true," + ref
                 args = _join(words[j+2:ends[j+1]])
                 if args != f"k,{child},{parent},{native}{suffix}" or seen[fn,key] != 1:
                     raise ValueError(f"Wrong native control check for {child} in {fn}")
                 if op == "PrepareRaw":
+                    if child in edges and edges[child][0] not in ready:
+                        raise ValueError(f"Missing or late graph parent for {child}")
                     if child in split and calls[child] != 1:
                         raise ValueError(f"Missing or late split window builder for {child}")
                     _verify_destination(words, ends, j, child)
@@ -151,6 +182,8 @@ def verify_live_owners(stream, ends, rows):
                 raise ValueError(f"Missing or reordered native control operations for {child} in {fn}")
             if seen[fn, key] != 1:
                 raise ValueError(f"Missing or duplicate live UI check for {child} in {fn}")
+    if ready != roots.keys():
+        raise ValueError("Missing window graph factory")
     if any(calls[child] != 1 for child in split):
         raise ValueError("Repeated split window builder")
     return len(claims)

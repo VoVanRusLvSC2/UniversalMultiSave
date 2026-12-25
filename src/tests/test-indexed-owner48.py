@@ -202,3 +202,43 @@ pictures.set(gv_item[2][1],gv_host[3]);
 expect(!UMS_AutoCheckFields(false,true) && errors.pop()[0]==="UMS.Block");
 """)
 print("PASS generated indexed menu x100, four windows, two columns, retired slots and wrong owner")
+
+# Drop every window, including hidden ones. The serialized panel registration
+# is the only source of geometry here. Reusing the child index would transpose
+# the saved owners and give the second column a different window.
+from ums_scenario.templates import galaxy
+from ums_scenario.presentation import binding_key
+install(vm,galaxy("WindowGraph49"))
+vm.eval("""
+const windowKeys=new Map(), modal=new Map();
+const StringToInt=Number,PlayerGroupAll=()=>1;
+function libA55E0401_gf_GuiGet(k){return bank.get(k)||""}
+function StringWord(s,i){return s.split(" ")[i-1]||""}
+function DialogSetVisible(id,players,v){expect(!v)}
+function UMS_RegisterDialog(k,id){windowKeys.set(k,id)}
+function DialogIsModal(id){return modal.get(id)}
+function DialogCreate(w,h,a,x,y,b){
+ expect(w===77 && h===100 && a===2 && x===-7 && y===0);
+ engine.add(++seq);modal.set(seq,b);return seq;
+}
+const root="@key";
+for(let n=0;n<100;n++){
+ pictures.clear();engine.clear();state.clear();reverse.clear();
+ for(let i=0;i<4;i++){
+    gv_host[i]=0;gv_item[i]=[0,0,0];
+    bank.set("dialog_"+root+"_"+i,"0 1 77 100 2 -7 0 1 0 0 1 0 0 "+(i%2));
+ }
+ let k="dialog_"+root+"_2",good=bank.get(k);
+ bank.set(k,"0 1 77");expect(!UMS_AutoCheckFields(false,true));
+ expect(errors.pop()[0]==="UMS.Block" && engine.size===0);
+ bank.set(k,good);
+ expect(UMS_AutoCheckFields(false,true));
+ UMS_AutoPrepareFields();UMS_AutoPrepareFields();
+ expect(engine.size===4 && pictures.size===8 && errors.length===0);
+ for(let i=0;i<4;i++){
+    expect(windowKeys.get(root+"_"+i)===gv_host[i] && DialogIsModal(gv_host[i])===(i%2===1));
+    for(let j=1;j<=2;j++)expect(pictures.get(gv_item[i][j])===gv_host[i] && state.get(gv_item[i][j])===10*i+j);
+ }
+}
+""".replace("@key",binding_key("gv_host[i0]","Dialog")))
+print("PASS graph rebuild x100 with missing hidden parents, distinct modal states and damaged constructor")

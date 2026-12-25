@@ -1,0 +1,39 @@
+// The standard dialog registry already stores the constructor parameters.
+// A zero visibility mask is a hidden window, not an empty slot.
+bool UMSF49_WindowRecord(string key) {
+    string row;
+    int i=3;
+    string word;
+    if (!UMS_LoadBool(key+"Live")) { return true; }
+    row=libA55E0401_gf_GuiGet("dialog_"+key);
+    while (i<=7) {
+        word=StringWord(row,i);
+        if (word=="" || IntToString(StringToInt(word))!=word) { return false; }
+        i+=1;
+    }
+    word=StringWord(row,14);
+    return word=="0" || word=="1";
+}
+
+int UMSF49_ResolveWindow(string key,int id) {
+    string row;
+    bool modal;
+    if (id>0 || !UMS_LoadBool(key+"Live")) { return id; }
+    if (!UMSF49_WindowRecord(key)) {
+        DataTableSetString(true,"UMS.VerifyError","Invalid dialog constructor "+key);
+        return 0;
+    }
+    row=libA55E0401_gf_GuiGet("dialog_"+key);
+    modal=StringWord(row,14)=="1";
+    id=DialogCreate(StringToInt(StringWord(row,3)),StringToInt(StringWord(row,4)),
+                    StringToInt(StringWord(row,5)),StringToInt(StringWord(row,6)),
+                    StringToInt(StringWord(row,7)),modal);
+    if (id<=0 || DialogIsModal(id)!=modal) {
+        if (id>0) { DialogDestroy(id); }
+        DataTableSetString(true,"UMS.VerifyError","Dialog allocation failed "+key);
+        return 0;
+    }
+    DialogSetVisible(id,PlayerGroupAll(),false);
+    UMS_RegisterDialog(key,id);
+    return id;
+}

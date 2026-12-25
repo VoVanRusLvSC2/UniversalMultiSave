@@ -5,6 +5,7 @@ import hashlib
 import re
 
 from .analysis.globals import ScriptState
+from .analysis.ui_graph import UIGraph
 from .compiler import (circles, control_copies, dispatch, image_pairs, live_owners,
                        local_panels, player_images, shared_ui, unit_events, user_fields)
 from .compiler.dialogs import order_presets
@@ -78,6 +79,7 @@ class UiBindings:
     reset_parents: Collection
     positioned: Collection
     position_panels: Mapping
+    graph: "UIGraph"
     raw_controls: Mapping
     decorations: Mapping
     live_links: Mapping
@@ -236,6 +238,8 @@ def transfer(lines: list[str], plan: FieldLayout,
         if action == "Prepare" and plan.scripts.delayed_siblings:
             from .compiler.widget_factory import order_delayed
             ordered = order_delayed(ordered, ui.scalar, plan.scripts.delayed_siblings)
+        if action == "Prepare":
+            ordered = ui.graph.order(ordered)
         for path, t, loops in ordered:
             if path in ui.copies or (action=="Prepare" and path in ui.seat_children): continue
             if path in ui.shared:
@@ -513,6 +517,8 @@ def transfer(lines: list[str], plan: FieldLayout,
                     stmt = player_images.emit(ui.seat_pairs,path,False)
                 elif t == "Dialog" and path in ui.paired:
                     stmt = image_pairs.emit(path,ui.paired[path],v,plan.conflicts,False)
+                elif t == "Dialog" and path in ui.graph.windows:
+                    stmt = f'if ({v}<=0 && UMS_LoadBool(k+"Live")) {{ {v}=UMSF49_ResolveWindow(k,{v}); }}'
                 elif t == "Dialog" and path in ui.builders:
                     index = "i0" if "[i0]" in path else ""
                     stmt = f'if (UMS_LoadBool(k+"Live") && {v}<=0) {{ UMSX_UI{key}({index}); }}'
@@ -737,7 +743,8 @@ def transfer(lines: list[str], plan: FieldLayout,
                 parent = ui.live_links[path]
                 native_kind = ui.raw_controls.get(path)
                 if save:
-                    live_owners.preflight(output.checks, lines[-1], path, parent, loops, native_kind, parent in ui.builders, path in ui.displaced)
+                    live_owners.preflight(output.checks, lines[-1], path, parent, loops, native_kind,
+                                          parent in ui.builders, path in ui.displaced, ui.graph.edges.get(path))
                     if path in ui.decorations:
                         output.checks.append(f'        if (!UMSF49_Decoration(k,0,0,{native_kind},true)) {{ return false; }}')
                 stmt = live_owners.guard(stmt, v, parent, save, native_kind, path in ui.displaced)

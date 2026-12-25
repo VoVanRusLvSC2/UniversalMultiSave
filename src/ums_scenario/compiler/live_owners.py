@@ -330,7 +330,7 @@ def guard(stmt, field, parent, save, kind, displaced=False):
     return prefix + stmt
 
 
-def preflight(checks, key_line, path, parent, loops, kind, rebuild_parent, displaced=False):
+def preflight(checks, key_line, path, parent, loops, kind, rebuild_parent, displaced=False, edge=None):
     """Check current indexed slots before rollback, then recheck on use.
 
     Global symbols here start with gv_ or a library prefix, so the generated
@@ -347,7 +347,10 @@ def preflight(checks, key_line, path, parent, loops, kind, rebuild_parent, displ
         if displaced:
             checks.append(f"            if (!UMSF48_CheckDisplaced(k,{parent},{kind},true)) {{ return false; }}")
         owner_key = binding_key(parent, "Dialog") if rebuild_parent else ""
-        checks.append(f'            if (!UMSF48_CheckRaw(k,{path},{parent},{kind},true,"{owner_key}")) {{ return false; }}')
+        ref = edge.bank_key() if edge else f'"{owner_key}"'
+        checks.append(f'            if (!UMSF48_CheckRaw(k,{path},{parent},{kind},true,{ref})) {{ return false; }}')
+        if edge:
+            checks.append(f'            if ({parent}<=0 && UMS_LoadInt(k+"Raw48")>1 && !UMSF49_WindowRecord({ref})) {{ DataTableSetString(true,"UMS.Block","Missing window data "+k); return false; }}')
     else:
         checks.append("        }")
     for index, _ in reversed(loops):

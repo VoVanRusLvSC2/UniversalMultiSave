@@ -885,6 +885,10 @@ def generate(
     displaced = handoffs.counts if handoffs is not None else {}
     from .verification import decorations
     profiles = decorations.bind(source, report, raw, live_links, displaced, scripts.include_names)
+    from .analysis.ui_graph import build as build_ui_graph
+    graph = build_ui_graph(rows, live_links, raw, set(builders) | specialized if expanded else set(), report)
+    if graph.edges:
+        lines.append(galaxy("WindowGraph49"))
     profiles.update(checked_profiles)
     if profiles:
         lines.append(galaxy("Decoration49"))
@@ -932,7 +936,7 @@ def generate(
             paired=paired, builders=builders, private=private,
             reset_parents=(reset_parents if expanded else {}), positioned=positioned,
             position_panels=position_panels,
-            live_links=live_links, raw_controls=raw, decorations=profiles, displaced=displaced,
+            live_links=live_links, raw_controls=raw, graph=graph, decorations=profiles, displaced=displaced,
         ),
         emit.WorldBindings(
             motion=motion, visuals=visuals, visual_paths=visual_paths,

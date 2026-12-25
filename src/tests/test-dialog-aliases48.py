@@ -92,7 +92,7 @@ print("PASS scoped dialog aliases, literal window cells, Unicode, dominance and 
 # have fresh IDs, so the guard must compare current slots, not old handles.
 def passes(program):
     code, _ = generate(program, [], [], expanded=True)
-    for symbol in ("UMSF48_SaveRaw", "UMSF48_CheckRaw", "UMSF48_PrepareRaw", "UMSF48_LiveOwner", "UMS_AutoSave", "UMS_AutoPrepareFields", "UMS_AutoCheckFields"):
+    for symbol in ("UMSF49_WindowRecord","UMSF49_ResolveWindow","UMSF48_SaveRaw", "UMSF48_CheckRaw", "UMSF48_PrepareRaw", "UMSF48_LiveOwner", "UMS_AutoSave", "UMS_AutoPrepareFields", "UMS_AutoCheckFields"):
         start = code.index(" "+symbol+"(")
         start = code.rfind("\n", 0, start)+1
         yield code[start:code.index("\n}",start)+2]
@@ -112,6 +112,9 @@ function UMSX_DialogControlCreate(panel,type){
 pictures.set(42,23);engine.add(23);engine.add(77);
 reverse.set("existing",42);
 function UMS_LoadString(k){return bank.get(k)}
+function libA55E0401_gf_GuiGet(k){return bank.get(k)||""}
+function StringWord(s,i){return s.split(" ")[i-1]||""}
+function StringToInt(s){return Number(s)}
 function UMSX_Control(key,id,save){
  if(save)bank.set(key,clicks);else {applied++;clicks=bank.get(key)}
 }
