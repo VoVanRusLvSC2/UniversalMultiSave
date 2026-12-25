@@ -170,6 +170,8 @@ def transfer(lines: list[str], plan: FieldLayout,
             "    int p;",
             "    int mask;",
             *(f"    bool {name}=false;" for name in sorted(set(repairs.values()))),
+            *([f"    int {var}=0;" for var in ui.shared_recipes.retired.values()]
+              if ui.shared_recipes and action=="Prepare" else []),
             *(["    int umsSharedNew47=0;"] if ui.shared_recipes and action=="Prepare" else []),
             *(["    color umsPreviousColor47;"] if plan.color_runs and action in ("Save", "Restore") else []),
             *(["    int scanCost=0;"] if plan.sparse and action in ("Save", "Restore") else []),
@@ -878,6 +880,10 @@ def transfer(lines: list[str], plan: FieldLayout,
                 lines.extend(output.position_links)
             lines.append("    UMSL47_LinkEnd("+str(save).lower()+");")
         if ui.copies: lines.extend(control_copies.emit(ui.copies,action))
+        if action=="Prepare" and ui.shared_recipes:
+            for path,var in ui.shared_recipes.retired.items():
+                key=binding_key(path,"Dialog")
+                lines.append(f'    if ({var}>0) {{ UMS_RegisterDialog("{key}",0); UMSX_DialogDestroy({var}); }}')
         lines.append("}")
         if plan.labels:
             for j in range(first_line,len(lines)):

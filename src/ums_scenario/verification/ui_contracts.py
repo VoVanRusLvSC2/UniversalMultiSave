@@ -39,6 +39,14 @@ def describe_widgets(report, *, children, builders, eligible, shared_recipes,
             report[i] = (f"Supported\tControl\t{path}\tShared stock checkbox. Factory, membership, owner, "
                          "placement, checked state, seat flags and wildcard event route checked.")
             continue
+        if path in getattr(shared_recipes, "retired", ()):
+            report[i] = (f"Supported\tDialog\t{path}\tClosed shared window. Constructor, alias roster, "
+                         "future retirement, mapped visibility and geometry checked. Children audited individually.")
+            continue
+        if path in getattr(shared_recipes, "windows", ()):
+            report[i] = (f"Partial\tDialog\t{path}\tShared aliases, empty cells, mapped visibility and fullscreen checked. "
+                         "Future window retirement not proven.")
+            continue
         if path in shared_recipes:
             report[i] = f"Partial\t{kind}\t{path}\tShared constructor and seat state. Unobserved template properties excluded."
             continue

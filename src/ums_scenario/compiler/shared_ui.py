@@ -84,6 +84,8 @@ class Families(dict):
     def __init__(self):
         super().__init__()
         self.hosts = {}
+        self.windows = set()
+        self.retired = {}
         self.owner_checks = set()
         self.labels = set()
         self.checkboxes = set()
@@ -143,7 +145,7 @@ def project(source, shared, rows, report, recipes, excluded):
                 yield n, v
 
 
-def factories(source, shared, rows, report, excluded=()):
+def factories(source, shared, rows, report, excluded=(), startup=()):
     if not shared:
         return {}
     dimensions = {path: int(loops[0][1]) for path, _, loops in rows if path in shared}
@@ -161,6 +163,17 @@ def factories(source, shared, rows, report, excluded=()):
         key = binding_key(path, shared[path])
         ctor = info["create"]
         args = list(info["arguments"])
+        # These arrays alias one stock dialog, not one dialog per player.
+        # Derived hosts have a different lifetime and no authored cell mask.
+        if (not parent and ctor=="DialogCreate" and path not in recipes.hosts
+                and name in uses and name not in excluded
+                and name not in {"slot","bit","key","value","issue","layout","phase","row","membership","id","empty","channel"}
+                and set(uses[name]) <= ({"DialogSetVisible","DialogIsVisible"} |
+                    ({"initialize"} if tree.get("sharedStartup") else set()))
+                and all(method in {"DialogSetVisible","DialogSetImageVisible","DialogSetFullscreen"}
+                        for method,_ in info["setters"])):
+            recipes.windows.add(path)
+            report.append(f"SharedWindow49\tDialog\t{path}\t{dimensions[path]}")
         scan = verify = dependency = ""
         if parent:
             parent_key = binding_key(parent_path, "Dialog")
@@ -218,15 +231,31 @@ def factories(source, shared, rows, report, excluded=()):
             if line.startswith(f"SharedUI\t{shared[path]}\t{path}\t"):
                 report[i] = line.replace("Requires live handle.", "Static constructor available.")
         report.append(f"SharedFactory\t{shared[path]}\t{path}\t{parent or '-'}\t{ctor}")
+    for name,info in tree["sharedFactories"]:
+        path=name+"[i0]"
+        callback=info.get("closedCursor")
+        if path not in recipes.windows or not callback or callback not in startup:
+            continue
+        members={n+"[i0]" for n,v in tree["sharedFactories"] if v["parent"]==name}
+        # Live ownership is checked before any writes. Refuse a partial
+        # family: destroying the parent invalidates every remaining child.
+        if not members <= recipes.owner_checks:
+            continue
+        variable="umsFuture"+binding_key(path,"Dialog")
+        if variable in source or variable in excluded:
+            continue
+        recipes.retired[path]=variable
+        report.append(f"SharedRetire49\tDialog\t{path}\t{callback}\t{len(members)}")
     return recipes
 
 
 def transfer(path, kind, loops, action, track, factories=None):
-    if action == "Restore":
+    window=bool(factories and path in factories.windows)
+    if action == "Restore" and not window:
         return ""
     size = int(loops[0][1]) if loops else 1
     handle = path.removesuffix("[i0]")
-    template = "" if action in ("Refresh", "Readback") else galaxy("SharedUI" + action)
+    template = "" if action in ("Refresh", "Readback", "Restore") else galaxy("SharedUI" + action)
     if factories and path in factories:
         if action == "Check":
             template = galaxy("SharedUIFactoryCheck").replace("@dependency", factories[path][1])
@@ -234,7 +263,12 @@ def transfer(path, kind, loops, action, track, factories=None):
             head, tail = template.split("\n", 1)
             before = galaxy("SharedUIDecorate") if factories[path][2] else ""
             bind = galaxy("SharedUIWindow" if kind == "Dialog" else "SharedUIBind")
+            if path in factories.retired:
+                head+=f"\n    if (mask==0 && p>0) {{ {factories.retired[path]}=p; }}"
             template = head + "\n" + before + bind + tail
+    if window and action in ("Save","Check","Prepare","Restore"):
+        phase=("Save","Check","Prepare","Restore").index(action)
+        template+=f"\n    if (!UMSF49_SharedWindow@key({phase},p,mask)) {{ return; }}"
     if factories and path in factories.stock:
         if action == "Save":
             template = template.replace("@capture", "if (p>0) { UMSX_StockPosition47(p); }\n    @capture")
@@ -265,7 +299,7 @@ def transfer(path, kind, loops, action, track, factories=None):
         "@key", binding_key(path, kind)).replace("@root", handle).replace(
         "@size", str(size)).replace("@limit", str(1 << size)).replace(
         "@kind", kind).replace("@prefix", "Control" if kind == "Control" else "").replace(
-        "@error", "UMS.VerifyError" if action in ("Prepare", "Readback") else "UMS.Block").replace(
+        "@error", "UMS.VerifyError" if action in ("Prepare", "Readback", "Restore") else "UMS.Block").replace(
         "@capture", "if (p>0) { UMSX_Control(k,p,true); }" if kind == "Control" else "").replace(
         "@apply", "UMSX_Control(k,p,false);" if kind == "Control" else "").rstrip()
     return body.replace("return;", "return false;") if action in ("Check", "Readback") else body

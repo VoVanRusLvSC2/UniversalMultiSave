@@ -1,0 +1,64 @@
+// One physical window can be published to many player slots. A vacant
+// slot can be zero or the explicit invalid handle. Preserve both states.
+bool UMSF49_SharedWindow@key(int phase,int id,int membership) {
+    string key="@key";
+    int slot=0;
+    int bit=1;
+    int empty=0;
+    int value=0;
+    string issue="";
+    string channel="UMS.Block";
+    string layout;
+    string row;
+    if (phase>=2) { channel="UMS.VerifyError"; }
+    if (phase==0) {
+        while (slot<@width) {
+            value=@root[slot];
+            if (value==0) { empty=empty|bit; }
+            else if (value<=0 && value!=c_invalidDialogId) { issue="sentinel"; }
+            bit=bit<<1;
+            slot+=1;
+        }
+        if (issue=="") {
+            UMS_SaveInt(key+"Zero49",empty+1);
+            UMS_SaveBool(key+"Live",id>0);
+        }
+    }
+    else {
+        empty=UMS_LoadInt(key+"Zero49")-1;
+        if (empty<0 || empty>=@limit || (empty&membership)!=0) { issue="vacancy"; }
+        else if (membership!=UMS_LoadInt(key+"Slots47")-1 ||
+                 (membership>0)!=UMS_LoadBool(key+"Live")) { issue="membership"; }
+        else if (phase==1 && membership>0) {
+            layout=libA55E0401_gf_GuiGet("layoutdialog_"+key);
+            if (!UMSF49_WindowRecord(key) || (layout!="1 absolute" && layout!="0 absolute")) { issue="record"; }
+        }
+        else if (phase>=2) {
+            while (slot<@width) {
+                if ((membership&bit)!=0) { value=id; }
+                else if ((empty&bit)!=0) { value=0; }
+                else { value=c_invalidDialogId; }
+                if (phase==2 && (membership&bit)==0) { @root[slot]=value; }
+                if (@root[slot]!=value) { issue="alias"; }
+                bit=bit<<1;
+                slot+=1;
+            }
+            if (phase==3 && membership>0 && issue=="") {
+                if (!UMSF49_VerifyWindow(key,id)) { return false; }
+                layout=libA55E0401_gf_GuiGet("layoutdialog_"+key);
+                row=libA55E0401_gf_GuiGet("dialog_"+key);
+                if (DialogIsFullscreen(id)!=(layout=="1 absolute")) { issue="fullscreen"; }
+                else if (layout=="0 absolute" &&
+                    (DialogGetWidth(id)!=StringToInt(StringWord(row,3)) ||
+                     DialogGetHeight(id)!=StringToInt(StringWord(row,4)) ||
+                     DialogGetAnchor(id)!=StringToInt(StringWord(row,5)) ||
+                     DialogGetOffsetX(id)!=StringToInt(StringWord(row,6)) ||
+                     DialogGetOffsetY(id)!=StringToInt(StringWord(row,7)) ||
+                     DialogGetRelativeDialog(id)>0)) { issue="geometry"; }
+            }
+        }
+    }
+    if (issue=="") { return true; }
+    DataTableSetString(true,channel,"Shared window "+key+" "+issue);
+    return false;
+}

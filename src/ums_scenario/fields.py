@@ -659,9 +659,17 @@ def generate(
     from .compiler import shared_ui
     shared = shared_ui.bindings(source, rows, scripts, set(grids) | set(observed) | set(isolated)
                                 | set(aliases) | set(frames) | set(rebuild), report) if expanded else {}
+    from collections import Counter as CallbackCounts
+    registrations=CallbackCounts(value[0] for value in persistent.values())
+    startup_callbacks={cb for trigger,(cb,events,*_) in persistent.items()
+                       if fixed_triggers.get(trigger)==cb and registrations[cb]==1
+                       and events==["TriggerAddEventMapInit"]
+                       and not scripts.include_names.intersection({cb,trigger,"DialogControlLastCreated",
+                           "DialogLastCreated","DialogDestroy","DialogControlDestroy","DialogDestroyAll"})}
     shared_recipes = shared_ui.factories(source, shared, rows, report,
                        set(scripts.include_names) | set(scalar) | set(isolated) | set(aliases) | set(rebuild)
-                       | set(grids) | set(observed) | set(frames) | set(private) | set(staged_images) | set(image_recipes))
+                       | set(grids) | set(observed) | set(frames) | set(private) | set(staged_images) | set(image_recipes),
+                       startup_callbacks)
     if shared:
         signature = (signature, "shared-ui47", sorted(shared.items()), list(shared_recipes.items()))
         checks.extend(shared_ui.transfer(path, t, loops, "Check", False, shared_recipes)
@@ -900,8 +908,17 @@ def generate(
     graph = build_ui_graph(rows, live_links, raw, set(builders) | specialized if expanded else set(), report)
     if handoffs:
         graph.player_heads.update(handoffs.histories)
-    if graph.edges:
+    verified_windows=shared_recipes.windows if shared_recipes else set()
+    if graph.edges or verified_windows:
         lines.append(galaxy("WindowGraph49"))
+    if verified_windows:
+        signature=(signature,"shared-window49",sorted(verified_windows),sorted(shared_recipes.retired))
+        for path,_,dims in rows:
+            if path in verified_windows:
+                width=int(dims[0][1])
+                lines.append(galaxy("SharedWindow49").replace("@key",binding_key(path,"Dialog"))
+                             .replace("@width",str(width)).replace("@limit",str(1<<width))
+                             .replace("@root",path.removesuffix("[i0]")))
     profiles.update(checked_profiles)
     if profiles:
         lines.append(galaxy("Decoration49"))

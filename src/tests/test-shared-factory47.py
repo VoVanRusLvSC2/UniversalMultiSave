@@ -107,6 +107,17 @@ def execute(text,extra="",setup="",clear=""):
         function PlayerGroupAll(){return 1;}
         function StringExternal(x){return x;}
         function UMS_SaveInt(k,v){bank[k]=v;}
+        function UMS_SaveBool(k,v){bank[k]=v;}
+        function UMS_LoadBool(k){return !!bank[k];}
+        let layout="1 absolute";
+        const StringWord=(s,i)=>s.split(" ")[i-1]||"",IntToString=String,StringToInt=Number;
+        const libA55E0401_gf_GuiGet=k=>k.startsWith("layoutdialog_") ? layout :
+            "0 1 500 400 1 -10 0 0 1 0 0 0 0 1";
+        const DialogIsFullscreen=()=>true, DialogIsEnabled=()=>true,DialogIsImageVisible=()=>true;
+        const DialogGetRenderPriority=()=>0, DialogGetChannel=()=>0,DialogIsOffscreen=()=>false;
+        const DialogIsModal=()=>true,UMSX_OverlayIndex=()=>1,c_maxPlayers=5;
+        const UMS_GetMappedPlayer=p=>5-p,PlayerType=()=>1,PlayerStatus=()=>1;
+        const c_playerTypeUser=1,c_playerStatusActive=1,UMSX_WindowVisibility=()=>false;
         function UMS_SaveString(k,v){bank[k]=v;}
         function UMS_LoadInt(k){return bank[k]||0;}
         function UMS_LoadString(k){return bank[k]||"";}
@@ -123,8 +134,91 @@ def execute(text,extra="",setup="",clear=""):
     return vm
 
 
-vm=execute(code)
-vm.eval("for(let i=0;i<100;i++){UMS_AutoPrepareFields();}")
+# Only another allocation in the same straight-line startup body can
+# seal the LastCreated cursor. Retirement runs after every child rebind.
+closed="trigger gt_make;\n"+source.replace("void Setup()", "bool Make(bool cond,bool run)").replace("}\nvoid Click", "    DialogCreate(1,1,c_anchorCenter,0,0,false);\n    return true;\n}\nvoid Click")+"""
+void Register(){gt_make=TriggerCreate("Make");TriggerAddEventMapInit(gt_make);}
+void InitMap(){Register();}
+"""
+
+closed_code,closed_report=generate(closed,(),(),expanded=True)
+assert "SharedRetire49" in closed_report,closed_report
+def audit_family(script):
+    stream=list(tokens(script))
+    return verify_shared_ui(stream,pairs(stream),closed_report.splitlines())
+assert audit_family(closed_code)==2
+mapped=closed_code.replace("DataTableSetString(true,channel,","DataTableSetString(true,UMSX_TableKey(channel),")
+assert mapped!=closed_code and audit_family(mapped)==2
+try:
+    audit_family(mapped.replace("UMSX_TableKey(channel)","UMSX_TableKey(other)"))
+except ValueError:
+    pass
+else:
+    raise AssertionError("altered error channel")
+wrong_listener=closed_report.replace("\tMake\t1","\tOther\t1")
+assert wrong_listener!=closed_report
+try:
+    seq=list(tokens(closed_code))
+    verify_shared_ui(seq,pairs(seq),wrong_listener.splitlines())
+except ValueError as exc:
+    assert "Incomplete shared window family" in str(exc)
+else:
+    raise AssertionError("mismatched startup callback")
+for clause in ("UMSX_DialogDestroy(umsFuture", "Zero49", "(3,p,mask)", "gv_panel[slot]=value"):
+    changed=closed_code.replace(clause,"Bad")
+    assert changed!=closed_code
+    try:
+        audit_family(changed)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError(clause)
+for change in ("Other(DialogLastCreated());", "Wait(0,c_timeGame);"):
+    unsafe=closed.replace("DialogCreate(1,1",change+" DialogCreate(1,1")
+    assert "SharedRetire49" not in generate(unsafe,(),(),expanded=True)[1]
+
+family=execute(closed_code,extra="""
+    const gt_make=1,TriggerGetFunction=()=>"Make";
+    let removed=[];
+    function DialogControlSetVisible(id,players,shown){if(shown)throw Error(id);}
+    function UMS_RegisterDialog(k,id){if(id!==0)throw Error("unexpected register");}
+    function UMSX_DialogDestroy(id){
+        if(gv_button.includes(12)||gv_panel.includes(id))throw Error("still referenced");
+        removed.push(id);
+    }
+""",setup="gv_panel.fill(0);gv_button.fill(-1);")
+family.eval("""
+for(let i=0;i<100;i++){
+    gv_panel[1]=gv_panel[3]=11;gv_button[1]=12;
+    if(!UMS_AutoCheckFields(false,true))throw Error("preflight");
+    UMS_AutoPrepareFields();UMS_AutoRestore();
+    UMS_AutoPrepareFields();UMS_AutoRestore();
+    if(removed.length!==i+1||gv_panel.some(v=>v!==0)||errors.length)throw Error("bad retirement");
+}
+""")
+print("PASS shared startup retirement, double load x100, alias vacancy and guarded release order")
+
+vm=execute(code,setup="gv_panel[0]=0;")
+vm.eval("""
+for(let i=0;i<100;i++){
+    UMS_AutoPrepareFields();
+    UMS_AutoRestore();
+    if(gv_panel[0]!==0||gv_panel[3]!==-1)throw Error("lost vacancy");
+}
+let empty=Object.keys(bank).find(k=>k.endsWith("Zero49"));
+let original=bank[empty];
+for(let value of [0,5,131073]){
+    bank[empty]=value;
+    if(UMS_AutoCheckFields(false,true)||errors.pop()[0]!=="UMS.Block")throw Error("bad vacancy");
+}
+bank[empty]=original;
+layout="1 unknown";
+if(UMS_AutoCheckFields(false,true)||errors.pop()[0]!=="UMS.Block")throw Error("bad layout");
+layout="0 absolute";
+UMS_AutoRestore();
+if(!errors.pop()[1].includes("fullscreen"))throw Error("bad fullscreen");
+layout="1 absolute";
+""")
 assert vm.eval("creates.join()==='panel,button' && !errors.length && effects.length===105")
 assert vm.eval("gv_panel[2]===30 && gv_panel[4]===30 && gv_button[1]===31 && gv_button[6]===31")
 vm.eval("gv_button.fill(-1);UMS_AutoPrepareFields()")
@@ -251,7 +345,7 @@ for change in ("Prop16", "UMSX_BankKeyExists", "return found;", "StringToText(\"
 caption_key=binding_key("gv_side","Control")
 vm=execute(code,extra+"""
     let gv_message="future",gv_window=11,libA55E0401_gv_ums_src=0,libA55E0401_gv_ums_sec=0;
-    const c_maxPlayers=5,IntToString=String;
+
     function UMS_SaveText(key,value){bank["NameT"+key]=value;}
     function UMSX_BankKeyExists(b,s,key){return key in bank;}
     function StringToText(value){return value;}

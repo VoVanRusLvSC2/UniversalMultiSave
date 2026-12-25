@@ -512,7 +512,17 @@ function umsSharedFactories(loops,unsafe,shadowed,tag,spell,singles,captionGloba
                 args(x,raw[name].map((check,i)=>i===5?()=>true:check),1);
             if(Object.hasOwn(raw,name) && umsUIArities.get(name)===x.arguments.length && (!child || (parent && is(x.arguments[0],"DialogLastCreated",0))) &&
                (caption || args(x,raw[name],child?1:0))) {
-                if(!child) { commitAnonymous(); parent=""; labels=[]; }
+                if(!child) {
+                    // A second direct constructor ends the lifetime of the
+                    // LastCreated cursor. Only uninterrupted projections
+                    // with every control bound have a closed child roster.
+                    if(parent && parent!=="#" && bound && !anonymous) {
+                        const host=result.find(([key])=>key===parent);
+                        if(host && tag(block.parent)==="FunctionDeclaration")
+                            host[1].closedCursor=spell(block.parent.name);
+                    }
+                    commitAnonymous(); parent=""; labels=[];
+                }
                 else if(pending && !bound) {
                     // A standalone label belongs to the new window. It has no
                     // slot in the bank. Emit it once, before the next sibling.

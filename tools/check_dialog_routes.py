@@ -300,6 +300,8 @@ def verify_shared_ui(stream, ends, rows):
         if (field not in factories or factories[field][:2]!=("Control",owner.removesuffix("[i0]"))
                 or owner not in factories or factories[owner][0]!="Dialog"):
             raise ValueError(f"Bad shared control owner {field}")
+    from ums_scenario.verification.shared_windows import verify as verify_windows
+    verify_windows(stream, ends, rows, factories)
     if labels.keys() - factories.keys():
         raise ValueError("Shared label without factory")
     if any((kind, field) not in claims.values() for field, (kind, _, _) in factories.items()):
