@@ -287,7 +287,7 @@ api.UMSX_Control("List",94,false);
 assert.match(registry["UMS.VerifyError"],/Invalid selection Listu1/);
 store.Listu1Selected=0;
 registry["UMS.VerifyError"]="";
-load('LibraryLayout','UMSL_GridInput','UMSL_Grid');
+load('LibraryLayout','UMSL_GridRow','UMSL_GridInput','UMSL_Grid');
 load('Tracked','UMSX_LayoutKey');
 Object.assign(api,{StringToInt:Number,c_triggerControlTypeCheckBox:6,c_triggerControlTypeEditBox:7,
  c_triggerControlTypeSlider:8,c_triggerControlTypeProgressBar:9});
@@ -427,6 +427,44 @@ for(const gray of [false,true]){
  assert.equal(mirror['112gray2'],gray);
  assert.equal(mirror['113gray2'],!gray);
  assert(!('112gray1' in mirror));
+}
+// Enabled and clickable are independent. Execute the actual SDK wrappers
+// and inspect the native setter arguments after a player and ID swap.
+{
+ const oldBool=api.DialogControlSetPropertyAsBool,oldInt=api.DialogControlSetPropertyAsInt;
+ const calls=[];
+ api.DialogControlSetPropertyAsBool=api.DialogControlSetPropertyAsInt=(id,property,pg,value)=>{
+  for(const p of pg)calls.push([id,p,property,value]);
+ };
+ load('Tracked','UMSX_DialogControlSetPropertyAsInt',
+  ...['AcceptMouse','AllowedMouseButtons','ClickOnDown'].map(n=>'UMSX_libNtve_gf_SetDialogItem'+n));
+ function change(id,p,on){
+  api.UMSX_libNtve_gf_SetDialogItemAcceptMouse(id,on,[p]);
+  api.UMSX_libNtve_gf_SetDialogItemAllowedMouseButtons(id,on?3:0,[p]);
+  api.UMSX_libNtve_gf_SetDialogItemClickOnDown(id,!on,[p]);
+ }
+ for(const on of [true,false]){
+  change(130,1,on);
+  change(130,2,!on);
+  api.UMSX_Control('Pointer',130,true);
+  for(let i=0;i<100;i++){
+   change(131,2,!on);
+   change(131,1,on);
+   calls.length=0;
+   api.UMSX_Control('Pointer',131,false);
+   assert.equal(registry['UMS.VerifyError'],'');
+   assert.equal(calls.length,6);
+   for(const [p,active] of [[2,on],[1,!on]]){
+    for(const [name,value] of [['AcceptMouseTarget',active],['AllowedButtons',active?3:0],['ClickOnDown',!active]]){
+     const prop=api['c_triggerControlProperty'+name];
+     assert.deepEqual(calls.filter(c=>c[1]===p&&c[2]===prop),[[131,p,prop,value]]);
+    }
+   }
+  }
+ }
+ api.DialogControlSetPropertyAsBool=oldBool;
+ api.DialogControlSetPropertyAsInt=oldInt;
+ console.log('PASS mouse acceptance, button mask and down events x100 in both directions across remapped controls');
 }
 load('Tracked','UMSX_DialogControlSetPropertyAsFixed','UMSX_libNtve_gf_SetDialogItemMaximumValue','UMSX_libNtve_gf_SetDialogItemCurrentValue');
 Object.assign(api,{DataTableSetFixed:api.DataTableSetString,DataTableGetFixed:api.DataTableGetString,

@@ -118,6 +118,21 @@ assert.equal(flags['88e1'],true);
 assert.equal(table.has('UMS.VerifyError'),false);
 console.log("PASS library layout remaps two players, parent keys and negative offsets");
 
+// Corrupt the late seat. The first player must not receive geometry or flags.
+const originalGridRow=save.get('gridg2');
+for(const row of ['15 1 32','15 1 0 blank','14 0 0','1 0','4 0','16 0','15 2','2 0']){
+ save.set('gridg2',row);
+ placements.length=0;
+ flags['88e2']=false;
+ a.UMSL_Grid('grid',88,false);
+ assert.match(table.get('UMS.VerifyError')??'',/Invalid grid row gridg2/,row);
+ assert.equal(placements.length,0);
+ assert.equal(flags['88e2'],false);
+ table.delete('UMS.VerifyError');
+}
+save.set('gridg2',originalGridRow);
+console.log('PASS invalid compact flags and truncated grid geometry rejected before either seat changes');
+
 // A fresh standard control hasn't had a FullDialog property written yet.
 // Only undo later writes on the affected mapped player, never XML defaults.
 const fills=[];
@@ -389,7 +404,8 @@ for(const [kind,method,prop,first,next] of [[4,"String",21,"","future"],[5,"Bool
  a.DialogControlGetType=()=>kind;
  const check=(id,k,p)=>{assert.equal(k,prop);assert(!table.has('UMS.xml.'+id));return id+':'+p};
  const read=(id,k,p)=>liveInputs.get(check(id,k,p));
- const write=(id,k,[p],value)=>liveInputs.set(check(id,k,p),value);
+ let writes=0;
+ const write=(id,k,[p],value)=>{writes++;liveInputs.set(check(id,k,p),value)};
  if(prop){
   a['DialogControlGetPropertyAs'+method]=read;
   a['UMSX_DialogControlSetPropertyAs'+method]=write;
@@ -400,12 +416,28 @@ for(const [kind,method,prop,first,next] of [[4,"String",21,"","future"],[5,"Bool
   a.DialogControlClearSelectedItem=(id,g)=>write(id,0,g,0);
  }
  liveInputs.set('155:1',first);liveInputs.set('155:2',next);
+ // Exercise a live edit after a script setter, and compact-only seat 2.
+ const bit=kind===4?128:kind===5?64:8;
+ if(prop)table.set('UMS.ui.155.1Prop',bit);
  a.UMSL_Grid('input'+kind,155,true);
+ table.delete('UMS.ui.155.1Prop');
+ if(prop)assert.equal(a.UMS_LoadInt('input'+kind+'g1Prop')&bit,bit);
  for(let i=0;i<100;i++){
   liveInputs.set('156:2',next);liveInputs.set('156:1',first);
   a.UMSL_Grid('input'+kind,156,false);
   assert.equal(liveInputs.get('156:2'),first);
   assert.equal(liveInputs.get('156:1'),next);
+ }
+ assert.equal(writes,200,'one input write per mapped seat, kind '+kind);
+ if(prop){
+  const field='input'+kind+'g1Input';
+  const type=method==='Fixed'?'Real':method;
+  a['UMS_Save'+type](field,next);
+  a.UMSL_Grid('input'+kind,156,false);
+  assert.match(table.get('UMS.VerifyError'),/Conflicting grid input/);
+  assert.equal(writes,200);
+  table.delete('UMS.VerifyError');
+  a['UMS_Save'+type](field,first);
  }
  // Dropping seat 2 must not partially restore the mapped first seat.
  const key='input'+kind+'g2Input';

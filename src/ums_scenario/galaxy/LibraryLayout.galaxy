@@ -2,30 +2,34 @@
 // after any script writes, and restore it after the mirrored properties.
 void UMSL_GridInput(string k,int id,int kind,int p,playergroup pg,bool save) {
     int selection;
+    int bits=0;
     bool mismatch=false;
     string value=k+"Input";
     if (kind!=c_triggerControlTypeCheckBox && kind!=c_triggerControlTypeEditBox && kind!=c_triggerControlTypeSlider && kind!=c_triggerControlTypeProgressBar && kind!=c_triggerControlTypeListBox && kind!=c_triggerControlTypePulldown) { return; }
     if (DataTableValueExists(true,"UMS.xml."+IntToString(id))) { return; }
     if (save) { UMS_SaveBool(k+"LiveInput",true); }
     else if (!UMS_LoadBool(k+"LiveInput")) { return; }
+    // A materialized property was already restored by UMSX_Appearance.
+    // Keep the compact input for legacy rows and verify both paths.
+    else { bits=UMS_LoadInt(k+"Prop"); }
     if (kind==c_triggerControlTypeCheckBox) {
         if (save) { UMS_SaveBool(value,DialogControlGetPropertyAsBool(id,c_triggerControlPropertyChecked,p)); }
         else {
-            UMSX_DialogControlSetPropertyAsBool(id,c_triggerControlPropertyChecked,pg,UMS_LoadBool(value));
+            if ((bits&64)==0) { UMSX_DialogControlSetPropertyAsBool(id,c_triggerControlPropertyChecked,pg,UMS_LoadBool(value)); }
             mismatch=DialogControlGetPropertyAsBool(id,c_triggerControlPropertyChecked,p)!=UMS_LoadBool(value);
         }
     }
     else if (kind==c_triggerControlTypeEditBox) {
         if (save) { UMS_SaveString(value,DialogControlGetPropertyAsString(id,c_triggerControlPropertyEditText,p)); }
         else {
-            UMSX_DialogControlSetPropertyAsString(id,c_triggerControlPropertyEditText,pg,UMS_LoadString(value));
+            if ((bits&128)==0) { UMSX_DialogControlSetPropertyAsString(id,c_triggerControlPropertyEditText,pg,UMS_LoadString(value)); }
             mismatch=DialogControlGetPropertyAsString(id,c_triggerControlPropertyEditText,p)!=UMS_LoadString(value);
         }
     }
     else if (kind==c_triggerControlTypeSlider || kind==c_triggerControlTypeProgressBar) {
         if (save) { UMS_SaveReal(value,DialogControlGetPropertyAsFixed(id,c_triggerControlPropertyValue,p)); }
         else {
-            UMSX_DialogControlSetPropertyAsFixed(id,c_triggerControlPropertyValue,pg,UMS_LoadReal(value));
+            if ((bits&8)==0) { UMSX_DialogControlSetPropertyAsFixed(id,c_triggerControlPropertyValue,pg,UMS_LoadReal(value)); }
             mismatch=DialogControlGetPropertyAsFixed(id,c_triggerControlPropertyValue,p)!=UMS_LoadReal(value);
         }
     }
@@ -45,6 +49,19 @@ void UMSL_GridInput(string k,int id,int kind,int p,playergroup pg,bool save) {
     if (mismatch) { DataTableSetString(true,"UMS.VerifyError","Grid input mismatch "+k+" P"+IntToString(p)+" type "+IntToString(kind)); }
 }
 
+// The compact writer emits flags followed by a size marker and,
+// only for an explicit size, both dimensions. Round-trip the row so
+// malformed numbers cannot become an apparently valid zero.
+bool UMSL_GridRow(string row,bool standard) {
+    int flags=StringToInt(StringWord(row,1));
+    string expected=IntToString(flags);
+    if (flags<0 || flags>15 || (flags&3)==1 || (flags&12)==4 || (standard && (flags&10)!=10)) { return false; }
+    if (StringWord(row,2)=="0") { return row==expected+" 0"; }
+    if (StringWord(row,2)!="1") { return false; }
+    expected+=" 1 "+IntToString(StringToInt(StringWord(row,3)))+" "+IntToString(StringToInt(StringWord(row,4)));
+    return row==expected;
+}
+
 // Large local libraries can keep hundreds of live grid cells. Store only observed values.
 void UMSL_Grid(string key,int id,bool save) {
     int p=1;
@@ -54,6 +71,7 @@ void UMSL_Grid(string key,int id,bool save) {
     string listKey;
     int selected;
     int fallback;
+    int bits;
     string k;
     string m;
     string pos;
@@ -76,7 +94,14 @@ void UMSL_Grid(string key,int id,bool save) {
     if (!save && UMS_LoadInt(key+"GridType")==kind+1) {
         while (p<c_maxPlayers) {
             k=key+"g"+IntToString(p);
-            if (!rich && !UMSX_ControlPayload(k)) { return; }
+            if (!rich) {
+                row=UMS_LoadString(k);
+                if (row!="" && !UMSL_GridRow(row,UMSX_StandardControl(id))) {
+                    DataTableSetString(true,"UMS.VerifyError","Invalid grid row "+k);
+                    return;
+                }
+                if (!UMSX_ControlPayload(k)) { return; }
+            }
             if (UMS_LoadBool(k+"LiveInput")) {
                 m="I";
                 if (kind==c_triggerControlTypeCheckBox) { m="B"; }
@@ -85,6 +110,17 @@ void UMSL_Grid(string key,int id,bool save) {
                 if (!UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,m+k+"Input")) {
                     DataTableSetString(true,"UMS.VerifyError","Missing grid input "+m+k+"Input");
                     return;
+                }
+                // Two snapshots of a live edit must agree before the first
+                // mapped player sees any changes. Zero and blank are values.
+                if (m!="I") {
+                    bits=UMS_LoadInt(k+"Prop");
+                    if ((m=="B" && (bits&64)!=0 && UMS_LoadBool(k+"Prop64")!=UMS_LoadBool(k+"Input"))
+                        || (m=="S" && (bits&128)!=0 && UMS_LoadString(k+"Prop128")!=UMS_LoadString(k+"Input"))
+                        || (m=="F" && (bits&8)!=0 && UMS_LoadReal(k+"Prop8")!=UMS_LoadReal(k+"Input"))) {
+                        DataTableSetString(true,"UMS.VerifyError","Conflicting grid input "+k);
+                        return;
+                    }
                 }
                 // A mirrored list stores the selection with the labels as
                 // well as in the compact input record. Never replay both.

@@ -1103,3 +1103,26 @@ properties in this format.
 The native editor reopened the mod and compiled 437 matching bodies.
 Five focused suites emitted 85 PASS lines. R605 and R606 predate this
 additional check. In-game rollback and performance remain unverified.
+
+## One input writer per grid cell (R608–R609)
+
+A two-seat edit box produced 400 setter calls over 100 restores instead
+of 200. Grid replay now uses the materialized property when present and
+the compact value otherwise. The compact record still checks the final
+value. Conflicting copies fail before changing either seat. Edit boxes,
+checkboxes, sliders, progress bars and both list kinds each produced
+200 writes. Eight malformed flag or size rows were rejected before the
+first write. A wholly absent optional row remains distinct from this test.
+
+R608 packed KSP with 12 grid call sites and the new validation helper.
+Its 311 field verdicts matched R606. The offline actions, restore,
+initial layout and compiled dialogs suites passed. R609 also ran the
+mouse wrappers in both directions for 100 cycles each. Each mapped
+button received exactly one setter per property for mouse acceptance,
+allowed buttons and click on down. This covers explicit values, including
+false and zero, without assuming a template default.
+
+R591 Boss has explicit per-player mouse acceptance on upgrade buttons.
+The three Star Party calls are present in the packed Base.SC2Data
+UMSMapSource.galaxy include. These inspections and simulated setter
+counts do not establish native hit testing or actual purchase behavior.
