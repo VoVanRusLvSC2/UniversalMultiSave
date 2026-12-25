@@ -139,3 +139,31 @@ with relative anchor zero requires that key, so losing it cannot turn a
 top-left relative position into absolute placement. Earlier four-word
 positions remain readable. An old zero-anchor record already missing its
 key is ambiguous. Earlier readers may reject the new tagged position.
+
+## Multiple sites and optional children
+
+Two handlers may create the same panel. Keep two independent decisions.
+
+1. Can the compiler use one recipe to rebuild the current panel? The
+   [Recovery query](../src/ums_scenario/frontend/recovery/repeated_windows.js)
+   requires every writer to agree on a complete, ordered construction
+   sequence. The [binding pass](../src/ums_scenario/analysis/scalar_widgets.py)
+   checks typed globals, source registrations and escapes. It re-parses the
+   selected body and instruments **each** original claim. An equivalent
+   constructor does not prove that two live instances are interchangeable.
+2. Was a particular child present at this checkpoint? A later image may
+   appear only after a worker resumes. Keep its factory separate. Replaying
+   it in the parent would reveal future state. For repeated sites the
+   explicit owner and recipe must agree at every child assignment.
+   For a conditional record image the
+   [branch projection](../src/ums_scenario/frontend/recovery/conditional_windows.js)
+   keeps the static constructor and full-dialog setting. It never evaluates
+   the decision, delay, transition or reward. The
+   [presence check](../src/ums_scenario/galaxy/ChildPrepare.galaxy) rejects a
+   foreign parent before applying the saved payload or removing a control.
+
+Run [repeated windows](../src/tests/test-repeated-windows48.py) and
+[late images](../src/tests/test-late-images48.py) for the corresponding
+simulations. Both use mock engine calls. In a game session, compare the
+first visible frame after loading with the original, then cross the wait
+and check that the image appears once at the expected time.

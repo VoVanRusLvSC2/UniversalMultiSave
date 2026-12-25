@@ -1596,3 +1596,19 @@ shapes lack a matching factory. The generated simulation removes a future
 badge, then restores it after creation over 100 cycles. Divergent images,
 owners, local shadows and mutable arguments remain excluded. The offline
 suite exited 0 with 887 PASS lines.
+
+### R682–683 · Conditional images after a wait
+
+A late image on a typed record now has a separate constructor when its
+explicit parent, sole writer, immutable geometry and event scope are
+proven. The original handler owns the branch, wait and timed transition.
+KSP rebuilt in 109.9 s. The packed verifier matched 311/311 fields. One
+existing control gained ChildRebind and parent verification. The original
+script query was compared with this rule disabled on all twelve inputs.
+Only KSP gained a child, with no other changes to the projection output.
+
+A simulated 100-cycle test checks presence in both directions, fullscreen
+setup, repeated preparation and missing or foreign parents. The offline
+suite exited 0 with 890 PASS lines including the additional source claim
+test added while the suite was running. No visual or gameplay result is
+inferred from the script comparison.

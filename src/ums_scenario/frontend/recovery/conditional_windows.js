@@ -80,12 +80,63 @@ function umsConditionalWindows(fn,visit,ctx) {
         }
         if (!pending && assigned.size>=2) visit(fn,statements.slice(0,end));
     }
+    umsWindowBranches(fn,tag,project);
+}
+
+// A branch may publish a control after the initial window has been built.
+// Recreate only the primitive constructor and static geometry. Presence and
+// active transitions come from the checkpoint, never the branch condition.
+function umsLateImages(fn,ctx) {
+    const {tag,text,expr,call,binary,available,stable,collisions,membersAllowed,writes,
+           recipes,children,retiredHere}=ctx;
+    const valid=id=>membersAllowed.has(id) && writes.get(id)===1 &&
+        !collisions.has(id.split(".")[0]) && !id.includes("[");
+    const sdk=(node,name)=>call(node)===name && available(name) &&
+        umsUIArities.get(name)===node.arguments.length;
+    const method="libNtve_gf_CreateDialogItemImage";
+    function inspect(list) {
+        for (let i=1;i+1<list.length;i++) {
+            const wait=expr(list[i-1]), make=expr(list[i]), bind=expr(list[i+1]);
+            if (call(wait)!=="Wait" || !available("Wait") || wait.arguments.length!==2 ||
+                !sdk(make,method) || !make.arguments.slice(1).every(stable) ||
+                binary(bind)!=="=" || !sdk(bind.right,"DialogControlLastCreated")) continue;
+            const parent=text(make.arguments[0]), id=text(bind.left);
+            if (!valid(parent) || !valid(id) || !recipes.has(parent) || retiredHere.has(parent) ||
+                children.has(id) || id===parent) continue;
+            const lines=[text(make)+";",text(bind)+";"];
+            for (let j=i+2;j<list.length;j++) {
+                const op=expr(list[j]);
+                if (!sdk(op,"DialogControlSetFullDialog") || text(op.arguments[0])!==id ||
+                    call(op.arguments[1])!=="PlayerGroupAll" || !available("PlayerGroupAll") ||
+                    op.arguments[1].arguments.length || !["TrueKeyword","FalseKeyword"].includes(tag(op.arguments[2]))) break;
+                lines.push(text(op)+";");
+            }
+            children.set(id,[parent,lines.join(" ")]);
+        }
+    }
+    umsWindowBranches(fn,tag,branch=>inspect(branch.statements));
+}
+
+function umsWindowBranches(fn,tag,inspect) {
     for (const stmt of fn.body.statements) {
         let n=stmt;
         while (tag(n)==="IfStatement") {
-            if (tag(n.thenStatement)==="Block") project(n.thenStatement);
+            if (tag(n.thenStatement)==="Block") inspect(n.thenStatement);
             n=n.elseStatement;
-            if (tag(n)==="Block") project(n);
+            if (tag(n)==="Block") inspect(n);
         }
     }
+}
+
+function umsStableArgument({tag,text,locals,scalar,reads,call,available,pure}) {
+    const stable=x=>{
+        if (tag(x)==="Identifier") return !locals.has(text(x)) && !scalar.has(text(x)) && text(x).startsWith("c_");
+        if (tag(x)==="CallExpression") return reads.has(call(x)) && available(call(x)) &&
+            !["DialogGetHeight","DialogGetWidth"].includes(call(x)) && x.arguments.every(stable);
+        if (tag(x)==="BinaryExpression") return pure(x) && stable(x.left) && stable(x.right);
+        if (tag(x)==="PrefixUnaryExpression") return pure(x) && stable(x.operand);
+        if (tag(x)==="ParenthesizedExpression") return stable(x.expression);
+        return ["NumericLiteral","StringLiteral","TrueKeyword","FalseKeyword"].includes(tag(x));
+    };
+    return stable;
 }

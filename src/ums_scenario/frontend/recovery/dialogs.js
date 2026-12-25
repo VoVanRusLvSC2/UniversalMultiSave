@@ -257,15 +257,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
             const value=literalLocals.get(text(arg));
             return value && value.end<=arg.pos ? constantInteger(value,{left:128},literalLocals) : null;
         }
-        const stable=x=>{
-            if (tag(x)==="Identifier") return !locals.has(text(x)) && !scalar.has(text(x)) && text(x).startsWith("c_");
-            if (tag(x)==="CallExpression") return reads.has(call(x)) && available(call(x)) &&
-                !["DialogGetHeight","DialogGetWidth"].includes(call(x)) && x.arguments.every(stable);
-            if (tag(x)==="BinaryExpression") return pure(x) && stable(x.left) && stable(x.right);
-            if (tag(x)==="PrefixUnaryExpression") return pure(x) && stable(x.operand);
-            if (tag(x)==="ParenthesizedExpression") return stable(x.expression);
-            return ["NumericLiteral","StringLiteral","TrueKeyword","FalseKeyword"].includes(tag(x));
-        };
+        const stable=umsStableArgument({tag,text,locals,scalar,reads,call,available,pure});
         // The editor may set a background or style before writing the new ID.
         // Consume only direct operations on that LastCreated value. Keep the
         // original setter order when rebuilding a child without its parent.
@@ -686,6 +678,8 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
             before.forEach((v,k)=>values.set(k,v)); ready.forEach(k=>initialized.add(k));
             handles.clear(); aliases.clear(); edits.length=0; owner=""; fresh=false; counter="";
         }
+        if (!stamped && withChildren && genericEvents && suspends)
+            umsLateImages(fn,{tag,text,expr,call,binary,available,stable,collisions,membersAllowed,writes,recipes,children,retiredHere});
     }
     for (const fn of functions) {
         if(!text(fn.body).includes("DialogCreate") && !(preset && fn.body.statements.some(s=>preset.get(expr(s))))) continue;
