@@ -1,6 +1,6 @@
 // A named sibling after a suspension identifies the intended panel. A yield
 // alone is never evidence. Stop at branches, unknown effects and owner writes.
-function umsDelayedParents(file,{tag,spell,call,sdkUI,keepsDialog,hiddenCalls,defs,children}) {
+function umsDelayedParents(file,{tag,spell,call,sdkUI,keepsDialog,hiddenCalls,defs,children,explicitChildren,localNames}) {
     const result=[];
     if (hiddenCalls.has("Wait") || defs.has("Wait")) return result;
     const direct=n=>tag(n)==="ExpressionStatement" ? n.expression : null;
@@ -20,12 +20,27 @@ function umsDelayedParents(file,{tag,spell,call,sdkUI,keepsDialog,hiddenCalls,de
         return pure.has(name) && !hiddenCalls.has(name) && !defs.has(name) &&
             n.arguments.length===pure.get(name) && n.arguments.every(constant);
     }
+    // Explicit, global owner references survive intervening calls. Record
+    // adjacent claims separately from the implicit LastCreated proof.
+    const globals=new Set(file.statements.filter(n=>tag(n)==="VariableDeclaration" &&
+        spell(n.type)==="int").map(n=>spell(n.name)));
+    const global=n=>tag(n)==="Identifier" && globals.has(spell(n)) && !localNames.has(spell(n));
     for (const fn of file.statements) {
         if (tag(fn)!=="FunctionDeclaration" || !fn.body) continue;
         const list=fn.body.statements;
         let key="", bind, waited=false, sibling=false;
         for (let i=0;i<list.length;i++) {
             const expr=direct(list[i]), name=call(expr);
+            if (creates.has(name) && sdkUI(expr) && global(expr.arguments[0]) &&
+                expr.arguments.slice(1).every(constant)) {
+                const child=direct(list[i+1]);
+                if (assigns(child) && global(child.left) && call(child.right)==="DialogControlLastCreated" &&
+                    sdkUI(child.right)) {
+                    const id=spell(child.left);
+                    explicitChildren.push([spell(expr.arguments[0]),id,child.right.pos,
+                        spell(expr)+"; "+id+"=DialogControlLastCreated();"]);
+                }
+            }
             if (name==="DialogCreate") {
                 key="";
                 const next=direct(list[i+1]);

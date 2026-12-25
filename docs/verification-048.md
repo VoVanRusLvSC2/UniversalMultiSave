@@ -1582,3 +1582,17 @@ was checked against the original script and selected the same six paths.
 Offline suite exit 0, 886 PASS lines. A focused simulation also exercised
 100 cycles of deletion, replacement, independent child loss and duplicate
 preparation without replaying rewards or waits. No game run.
+
+### R681 · Repeated explicit children
+
+A child can be attached after a delay by several handlers. Match every
+registered assignment to an adjacent typed constructor with the same
+explicit owner and arguments. Only that child's live record authorizes
+its recreation. No parent projection includes the deferred image.
+
+Star Party built in 421.1 s. The separate logo gained a delayed factory,
+preflight, parent link and owned position. 65 of 190 registered field
+shapes lack a matching factory. The generated simulation removes a future
+badge, then restores it after creation over 100 cycles. Divergent images,
+owners, local shadows and mutable arguments remain excluded. The offline
+suite exited 0 with 887 PASS lines.

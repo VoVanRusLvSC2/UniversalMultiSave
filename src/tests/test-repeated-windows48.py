@@ -81,3 +81,50 @@ for(let i=0;i<100;i++){
 }
 """)
 print("PASS repeated builder restore x100 including replacement generations and independent child loss")
+
+# A separate child may arrive after an arbitrary delay in either worker.
+late=body[body.index("libNtve"):].replace("gv_bar","gv_badge")
+def with_badge(second):
+    return ("int gv_badge;\n"+source+
+            "\nvoid Early(){"+late+"}\nvoid Late(){Wait(1.0,1);"+second+"}")
+
+for bad in (late.replace("800","777"),late.replace("800","Read()"),
+            late.replace("gv_panel","other"),"int gv_badge;"+late):
+    assert "gv_badge" not in prepare(with_badge(bad))[0].scalar_widgets
+
+state,hud=prepare(with_badge(late))
+code,report=generate("",[],[],expanded=True,scripts=state)
+rows=report.splitlines()
+fields=scalar_widgets(rows)
+assert len(fields)==3, state.scalar_widgets.keys()
+stream=list(tokens(code))
+verify_scalar_widgets(stream,pairs(stream),fields,rows)
+vm=widget_vm(code)
+vm.eval("""
+let gv_badge=0,gv_panel=0,gv_bar=0,waits=0;
+const c_anchorTop=1;
+function DialogSetImageVisible(){}
+function Award(){grants++}
+function Wait(){waits++}
+""")
+install(vm,hud[:hud.index("int gv_badge;")]+hud[hud.index("void Show"):])
+install(vm,Path("ums_scenario/galaxy/ObservedWidget.galaxy").read_text(encoding="utf-8-sig"))
+install(vm,code[code.index("void UMSX_Scalar"):code.index("void UMSL47_ForgetControl")])
+install(vm,code[code.index("void UMS_AutoSave"):code.index("void UMS_AutoRestore")])
+install(vm,code[code.index("void UMS_AutoPrepareFields"):code.index("void UMS_BindScenario")])
+vm.eval("""
+Show();
+UMS_AutoSave();
+Early();
+UMS_AutoPrepareFields();
+if(pictures.size!==1||pictures.has(gv_badge))throw Error("future badge");
+Late();
+UMS_AutoSave();
+for(let i=0;i<100;i++){
+ Drop();
+ UMS_AutoPrepareFields();UMS_AutoPrepareFields();
+ if(engine.size!==1||pictures.size!==2||grants!==1||waits!==1||
+    pictures.get(gv_badge)!==gv_panel||errors.length)throw Error(JSON.stringify(errors));
+}
+""")
+print("PASS repeated detached child absent before creation and restored x100 without another wait")

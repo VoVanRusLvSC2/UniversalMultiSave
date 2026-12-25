@@ -189,13 +189,16 @@ function umsWidgets(file,text,lazy=[]) {
     // One symbol index for all widget proofs. Ambiguous bodies keep their
     // names reserved but cannot serve as evidence for a safe call.
     const privateCallbacks=new Map(lazy.map(([callback,handle])=>[handle,callback]));
-    const defs=new Map(), hiddenCalls=new Set();
+    const defs=new Map(), hiddenCalls=new Set(), localNames=new Set();
     const scan=[file];
     while (scan.length) {
         const node=scan.pop();
         sdk_utils.forEachChild(node,c=>{scan.push(c);});
-        if (["VariableDeclaration","Parameter","ParameterDeclaration"].includes(tag(node)) && node.name)
-            hiddenCalls.add(spell(node.name));
+        if (node.name && ["VariableDeclaration","Parameter","ParameterDeclaration"].includes(tag(node))) {
+            const id=spell(node.name);
+            hiddenCalls.add(id);
+            if (node.parent!==file) localNames.add(id);
+        }
         if (tag(node)!=="FunctionDeclaration" || !node.body) continue;
         const name=spell(node.name);
         defs.set(name,defs.has(name)?null:node);
@@ -901,8 +904,8 @@ function umsWidgets(file,text,lazy=[]) {
         && ![...written,...escaped].some(parent=>key.startsWith(parent+".") || key.startsWith(parent+"[")));
     const safePlans=anonymousPlans.filter(plan=>plan[4].every(([,args])=>!args.some(arg=>shadowedConstants.has(arg))));
     const borrowedControls=umsBorrowedControls(file,claimSlots,{tag,spell,call,sdkUI,defs,privateCallbacks,transferIndex},path);
-    const delayedChildren=[];
-    const delayedParents=umsDelayedParents(file,{children:delayedChildren,tag,spell,call,sdkUI,keepsDialog,hiddenCalls,defs});
+    const delayedChildren=[], explicitChildren=[];
+    const delayedParents=umsDelayedParents(file,{children:delayedChildren,explicitChildren,localNames,tag,spell,call,sdkUI,keepsDialog,hiddenCalls,defs});
     // A selected ID or a relative anchor can survive recreation only if
     // every consumer has its own recovery route. Keep these out of the
     // unconditional constructor inventory until the typed pass checks it.
@@ -921,7 +924,7 @@ function umsWidgets(file,text,lazy=[]) {
             if (callers) waitBorrows.push([row,callers]);
         }
     }
-    return {overwrittenClaims:overwrittenClaims(),rawControls:independent,waitBorrows,linkedControls,relativeControls,replacedControls,dialogSlots,dialogAliases,delayedChildren,delayedParents,borrowedControls,claimSlots,assignmentAxes,buttonTransfers,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
+    return {overwrittenClaims:overwrittenClaims(),rawControls:independent,waitBorrows,linkedControls,relativeControls,replacedControls,dialogSlots,dialogAliases,explicitChildren,delayedChildren,delayedParents,borrowedControls,claimSlots,assignmentAxes,buttonTransfers,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
         constructors,directWidgets,placements,helperControls,unprovenGetters,unsafeScalar:[...new Set([...unsafeScalar,...relativeReads.keys(),...shadows])],
         relativeOnly:[...relativeReads].filter(([id])=>!unsafeScalar.has(id) && !shadows.has(id.split(".")[0])),
         recipes,dormant,vacant,literalSlots,opaqueRetirement,widgetRetirements,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all,unknownRetirement};

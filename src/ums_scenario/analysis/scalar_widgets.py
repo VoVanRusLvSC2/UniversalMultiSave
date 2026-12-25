@@ -184,6 +184,7 @@ def scalar_families(source, tree, observed, others, labels=None, delayed=None, l
         _parser_input(source), True, json.dumps(fields), True, "[]", False, False,
         json.dumps(sorted(anchors.keys() & candidates))))
     result = _indexed_families(plan, slots, observed)
+    repeated = set()
     for owner, count, recipe, children in plan.get("repeated", ()):
         members = tuple(key for key, _ in children)
         if observed.get(owner)!="Dialog" or any(observed.get(key)!="Control" for key in members):
@@ -194,6 +195,7 @@ def scalar_families(source, tree, observed, others, labels=None, delayed=None, l
         body = _project(recipe, [owner,*members])
         repairs = {key:_project(fragment,[key]) for key,fragment in children}
         if body and all(repairs.values()):
+            repeated.add(owner)
             result[owner] = ("",body,members)
             for key, fragment in repairs.items():
                 result[key] = (owner,fragment,())
@@ -235,6 +237,7 @@ def scalar_families(source, tree, observed, others, labels=None, delayed=None, l
         from .relative_windows import retain_complete_links
         retain_complete_links(result, anchors, plan.get("deferredWindows", ()), links)
     if plan.get("genericEvents"):
+        _repeated_children(tree["widgets"], result, repeated, eligible, observed, delayed)
         _delayed_children(tree, result, candidates, observed, slots, counts, delayed)
     if labels is not None:
         for field, owner in plan.get("inheritedLabels", {}).items():
@@ -242,6 +245,29 @@ def scalar_families(source, tree, observed, others, labels=None, delayed=None, l
                     and result[owner][2]==(field,)):
                 labels[field]=owner
     return result
+
+
+def _repeated_children(facts, result, repeated, eligible, observed, delayed):
+    """Late children must not be constructed by a restore before their first claim."""
+    if not repeated or delayed is None:
+        return
+    writes = {}
+    for key, kind, pos in facts["registrations"]:
+        if key in eligible and kind=="Control":
+            writes.setdefault(key, set()).add(pos)
+    groups = {}
+    for owner, key, pos, recipe in facts.get("explicitChildren", ()):
+        if owner in repeated and key in writes and key not in result and observed[key]=="Control":
+            groups.setdefault((owner,key,recipe),set()).add(pos)
+    for (owner,key,recipe), sites in groups.items():
+        if sites != writes[key]:
+            continue
+        fragment = _project(recipe,[key])
+        if fragment:
+            parent, initial, members = result[owner]
+            result[owner] = (parent, initial, (*members,key))
+            result[key] = (owner,fragment,())
+            delayed[key] = (owner,(key,))
 
 
 def _delayed_children(tree, result, candidates, observed, slots, counts, delayed):
