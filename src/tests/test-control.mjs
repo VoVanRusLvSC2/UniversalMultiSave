@@ -9,7 +9,7 @@ const body=fs.readFileSync('mod/Presentation.galaxy','utf8').match(/^void ums_co
  .replace(/^    (int|string|playergroup|bool) /gm,'    let ');
 const bank={},results={};
 const word=(s,i)=>s.split(' ')[i-1]??'';
-const api={StringLength:s=>s.length,StringSub:(s,a,b)=>s.slice(a-1,b),UMS_LoadInt:()=>0,UMSX_ListRows:()=>{},c_maxPlayers:5,ums_dest:[0,1,2,3,4],ums_controlsApplied:0,ums_src:bank,ums_sec:'here',
+const api={StringLength:s=>s.length,StringSub:(s,a,b)=>s.slice(a-1,b),UMS_LoadInt:()=>0,UMSX_ListPayload:()=>true,UMSX_ListRows:()=>{},c_maxPlayers:5,ums_dest:[0,1,2,3,4],ums_controlsApplied:0,ums_src:bank,ums_sec:'here',
  ums_human:p=>p===1||p===4,ums_num:String,ums_bit:Number,ums_fix:String,ums_put:(k,v)=>bank[k]=v,
  ums_get:k=>bank[k]??'',ums_int:k=>Number(bank[k]),ums_i:(s,i)=>Number(word(s,i)),ums_f:(s,i)=>Number(word(s,i)),
  StringWord:word,PlayerGroupSingle:p=>p,UMSX_BankKeyExists:(_,s,k)=>k in bank,
@@ -93,6 +93,35 @@ api.DialogControlSetPropertyAsBool=(id,k,p,value)=>{checked[p]=value};
 api.ums_controlIO(checkbox,"flags",true);
 api.ums_controlIO(checkbox,"flags",false);
 assert.deepEqual(checked,{1:true,4:false});
+// Changing a second seat must not allow the first one to be painted.
+assert.equal(Number(bank.UISeats48flags),19);
+const snapshot={...bank};
+for(const [key,value,message] of [
+ ["flags_4",undefined,/Invalid control roster flags/],
+ ["flags_4","15 0 0",/Invalid checkbox flags_4 P1/],
+ ["flags_4","9 0 0 1",/Invalid control flags flags_4/],
+ ["UISeats48flags","0",/Invalid control roster flags/],
+ ["UISeats48flags","3",/Invalid control roster flags/],
+ ["UISeats48flags","51",/Invalid control roster flags/],
+]){
+ if(value===undefined)delete bank[key];else bank[key]=value;
+ checked[4]=true;
+ results[checkbox+"v4"]=false;
+ const count=api.ums_controlsApplied;
+ assert.throws(()=>api.ums_controlIO(checkbox,"flags",false),message);
+ assert.equal(checked[4],true);
+ assert.equal(results[checkbox+"v4"],false);
+ assert.equal(api.ums_controlsApplied,count);
+ Object.assign(bank,snapshot);
+}
+delete bank.UISeats48flags;
+api.ums_controlIO(checkbox,"flags",false);
+assert.deepEqual(checked,{1:true,4:false});
+Object.assign(bank,snapshot);
+delete bank.editchoice3_4;
+assert.throws(()=>api.ums_controlIO(3,"choice3",false),/Missing edit text choice3_4/);
+Object.assign(bank,snapshot);
+console.log("PASS direct UI rejects lost seats, invalid flags and absent edit payload before writes, legacy roster optional");
 api.DialogControlSetPropertyAsBool=()=>{};
 checked[4]=true;
 assert.throws(()=>api.ums_controlIO(checkbox,"flags",false),/flags_1 P4 Checked expected 0 got 1/);

@@ -395,6 +395,30 @@ bool UMSX_ListValid(string k,int count) {
     }
     return true;
 }
+// A list may have no observed data. A partial record is always invalid.
+// Check all seats before changing flags, selection or labels on any seat.
+bool UMSX_ListPayload(string k) {
+    int n=UMS_LoadInt(k+"List")-1;
+    // Unobserved templates have neither key. A selection of zero is a
+    // recorded value, so losing just one key must not clear a live vote.
+    if (!UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+k+"Selected")) {
+        if (n>=0 || UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+k+"List")) { DataTableSetString(true,"UMS.VerifyError","Incomplete list "+k+" selection"); return false; }
+        return true;
+    }
+    if (n<0) {
+        DataTableSetString(true,"UMS.VerifyError","Incomplete list "+k+" count");
+        return false;
+    }
+    if (UMS_LoadInt(k+"Selected")>n) {
+        DataTableSetString(true,"UMS.VerifyError","Invalid selection "+k);
+        return false;
+    }
+    if (!UMSX_ListValid(k,n)) {
+        DataTableSetString(true,"UMS.VerifyError","Incomplete list "+k);
+        return false;
+    }
+    return true;
+}
 // Preserve label order and select only after rebuilding the destination list.
 // Registry-only widgets and Expanded use the same label codec.
 void UMSX_ListRows(string k,int id,int p,playergroup pg,bool save) {
@@ -425,25 +449,9 @@ void UMSX_ListRows(string k,int id,int p,playergroup pg,bool save) {
         }
         return;
     }
+    if (!UMSX_ListPayload(k)) { return; }
     n=UMS_LoadInt(k+"List")-1;
-    // Unobserved templates have neither key. A selection of zero is a
-    // recorded value, so losing just one key must not clear a live vote.
-    if (!UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+k+"Selected")) {
-        if (n>=0) { DataTableSetString(true,"UMS.VerifyError","Incomplete list "+k+" selection"); }
-        return;
-    }
-    if (n<0) {
-        DataTableSetString(true,"UMS.VerifyError","Incomplete list "+k+" count");
-        return;
-    }
-    if (UMS_LoadInt(k+"Selected")>n) {
-        DataTableSetString(true,"UMS.VerifyError","Invalid selection "+k);
-        return;
-    }
-    if (!UMSX_ListValid(k,n)) {
-        DataTableSetString(true,"UMS.VerifyError","Incomplete list "+k);
-        return;
-    }
+    if (n<0) { return; }
     UMSX_RemoveAllItems(id,pg);
     j=1;
     while (j<=n) {
@@ -462,6 +470,7 @@ void UMSX_ListRows(string k,int id,int p,playergroup pg,bool save) {
 void UMSX_Control(string key,int id,bool save) {
     int p=1;
     int seats=0;
+    int declared=0;
     int q;
     int n;
     int t;
@@ -476,9 +485,20 @@ void UMSX_Control(string key,int id,bool save) {
     // Zero denotes an absent seat. All other records must agree on type.
     if (!save) {
         standard=UMSX_StandardControl(id);
+        // Bit zero marks a complete roster, including an empty one.
+        // Old snapshots only have the individual type and flag records.
+        declared=UMS_LoadInt(key+"Seats48");
+        if (declared==0 && UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+key+"Seats48")) {
+            DataTableSetString(true,"UMS.VerifyError","Invalid control roster "+key);
+            return;
+        }
         while (p<c_maxPlayers) {
             k=key+"u"+IntToString(p);
             n=UMS_LoadInt(k+"Type");
+            if (declared!=0 && (declared&(1<<p))!=0 && n==0) {
+                DataTableSetString(true,"UMS.VerifyError","Missing control type "+key+" P"+IntToString(p));
+                return;
+            }
             if (n!=0 && n!=t+1) {
                 DataTableSetString(true,"UMS.VerifyError","Control type mismatch "+key+" P"+IntToString(p)+" expected "+IntToString(n-1)+" got "+IntToString(t));
                 return;
@@ -498,6 +518,7 @@ void UMSX_Control(string key,int id,bool save) {
                     return;
                 }
                 if (!UMSX_ControlPayload(k)) { return; }
+                if ((t==c_triggerControlTypeListBox || t==c_triggerControlTypePulldown) && !UMSX_ListPayload(k)) { return; }
                 seats+=1<<p;
             }
             else {
@@ -510,6 +531,10 @@ void UMSX_Control(string key,int id,bool save) {
             }
             p+=1;
         }
+        if (declared!=0 && declared!=(seats|1)) {
+            DataTableSetString(true,"UMS.VerifyError","Invalid control roster "+key);
+            return;
+        }
         p=1;
     }
     UMSX_SeatFlags(key,id,save);
@@ -521,6 +546,7 @@ void UMSX_Control(string key,int id,bool save) {
             pg=PlayerGroupSingle(q);
             fade="UMS.fade."+IntToString(id)+"."+IntToString(q);
             if (save) {
+                seats+=1<<p;
                 UMS_SaveInt(k+"Type",t+1);
                 UMSX_FadeIO(k,fade,id,pg,true);
                 UMSX_State(k,id,q,pg,true);
@@ -539,6 +565,7 @@ void UMSX_Control(string key,int id,bool save) {
         }
         p+=1;
     }
+    if (save) { UMS_SaveInt(key+"Seats48",seats|1); }
 }
 
 // Native-signature entry points for editable GUI actions and AST-routed

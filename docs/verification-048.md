@@ -1716,3 +1716,11 @@ duplicates. Both package and standalone imports work. All 34 Python
 test files referencing check_compiled passed. Re-inspection of the 12
 R687 packages produced exactly the same 24 output lines as the original
 inspection, including the inventory and field comparison for each map.
+
+### R691–693 · Validate UI participants and lists before replay
+
+- Reproduced a missing second viewer in both control paths. In Expanded, removing both Type and Flags made the viewer disappear without a diagnostic. In the registry a malformed second record could follow an already applied first record. A separate inherited-hotkey probe exposed a skipped unknown-state report when the saved property mask was empty.
+- Added per-control participant masks with a presence bit for an explicitly empty roster. Registry snapshots now check flags, checkbox values and edit payload presence before applying any seat. Expanded checks declared membership against the typed records. Older snapshots without a mask retain their former compatibility path and cannot prove that a whole viewer was lost.
+- Removing the second viewer’s selection originally produced two flag writes before rejection. Shared list preflight now checks observed counts, selection and labels before per-viewer replay. A list with neither header is still indistinguishable from an unobserved template. The guard applies per control, not across the entire world.
+- Exercised remapped list rollback, lost labels, selection and count, old selection-only records, explicit empty lists and 100 conditional reconstruction cycles in simulation. No live map playthrough or multiplayer claim.
+- Native editor save/reopen and compilation passed on both candidates, with 437 GUI bodies matched. The final tree retains all previous paths and signatures and adds ListPayload and its parameter. All 141 adapter signatures passed. The full runner started on the roster patch and finished during integration of the list check (exit 0, 897 PASS lines). Re-ran control, restore, action, bank, adapter, conditional-window, initial-layout and reuse suites against the integrated files, including 9,500 labels across shards and recovery memory.

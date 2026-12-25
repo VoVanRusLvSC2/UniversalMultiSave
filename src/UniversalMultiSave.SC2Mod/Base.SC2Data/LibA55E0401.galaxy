@@ -2907,6 +2907,10 @@ void UMSX_Properties(string key,string m,int id,int p,playergroup pg,bool save) 
     }
     else {
         bits=UMS_LoadInt(k);
+        // An inherited hotkey may be the only property on the future control.
+        if ((bits&33554432)==0 && DataTableValueExists(true,m) && (DataTableGetInt(true,m)&33554432)!=0) {
+            uxUnknown+=1;
+        }
         // An explicitly empty texture is distinct from a missing bank key.
         if ((bits&512)!=0 && !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"S"+k+"512")) {
             DataTableSetString(true,"UMS.VerifyError","Missing hover image "+key+" P"+IntToString(p));
@@ -3092,9 +3096,6 @@ void UMSX_Properties(string key,string m,int id,int p,playergroup pg,bool save) 
     if ((bits&33554432)!=0) {
         if (save) { UMS_SaveInt(k+"33554432",DataTableGetInt(true,m+"33554432")); }
         else { UMSX_DialogControlSetPropertyAsInt(id,c_triggerControlPropertyHotkey,pg,UMS_LoadInt(k+"33554432")); }
-    }
-    else if (!save && DataTableValueExists(true,m) && (DataTableGetInt(true,m)&33554432)!=0) {
-        uxUnknown+=1;
     }
     if ((bits&16777216)!=0) {
         if (save) { UMS_SaveColor(k+"16777216",DataTableGetColor(true,m+"16777216")); }
@@ -4625,6 +4626,30 @@ bool UMSX_ListValid(string k,int count) {
     }
     return true;
 }
+// A list may have no observed data. A partial record is always invalid.
+// Check all seats before changing flags, selection or labels on any seat.
+bool UMSX_ListPayload(string k) {
+    int n=UMS_LoadInt(k+"List")-1;
+    // Unobserved templates have neither key. A selection of zero is a
+    // recorded value, so losing just one key must not clear a live vote.
+    if (!UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+k+"Selected")) {
+        if (n>=0 || UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+k+"List")) { DataTableSetString(true,"UMS.VerifyError","Incomplete list "+k+" selection"); return false; }
+        return true;
+    }
+    if (n<0) {
+        DataTableSetString(true,"UMS.VerifyError","Incomplete list "+k+" count");
+        return false;
+    }
+    if (UMS_LoadInt(k+"Selected")>n) {
+        DataTableSetString(true,"UMS.VerifyError","Invalid selection "+k);
+        return false;
+    }
+    if (!UMSX_ListValid(k,n)) {
+        DataTableSetString(true,"UMS.VerifyError","Incomplete list "+k);
+        return false;
+    }
+    return true;
+}
 // Preserve label order and select only after rebuilding the destination list.
 // Registry-only widgets and Expanded use the same label codec.
 void UMSX_ListRows(string k,int id,int p,playergroup pg,bool save) {
@@ -4655,25 +4680,9 @@ void UMSX_ListRows(string k,int id,int p,playergroup pg,bool save) {
         }
         return;
     }
+    if (!UMSX_ListPayload(k)) { return; }
     n=UMS_LoadInt(k+"List")-1;
-    // Unobserved templates have neither key. A selection of zero is a
-    // recorded value, so losing just one key must not clear a live vote.
-    if (!UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+k+"Selected")) {
-        if (n>=0) { DataTableSetString(true,"UMS.VerifyError","Incomplete list "+k+" selection"); }
-        return;
-    }
-    if (n<0) {
-        DataTableSetString(true,"UMS.VerifyError","Incomplete list "+k+" count");
-        return;
-    }
-    if (UMS_LoadInt(k+"Selected")>n) {
-        DataTableSetString(true,"UMS.VerifyError","Invalid selection "+k);
-        return;
-    }
-    if (!UMSX_ListValid(k,n)) {
-        DataTableSetString(true,"UMS.VerifyError","Incomplete list "+k);
-        return;
-    }
+    if (n<0) { return; }
     UMSX_RemoveAllItems(id,pg);
     j=1;
     while (j<=n) {
@@ -4692,6 +4701,7 @@ void UMSX_ListRows(string k,int id,int p,playergroup pg,bool save) {
 void UMSX_Control(string key,int id,bool save) {
     int p=1;
     int seats=0;
+    int declared=0;
     int q;
     int n;
     int t;
@@ -4706,9 +4716,20 @@ void UMSX_Control(string key,int id,bool save) {
     // Zero denotes an absent seat. All other records must agree on type.
     if (!save) {
         standard=UMSX_StandardControl(id);
+        // Bit zero marks a complete roster, including an empty one.
+        // Old snapshots only have the individual type and flag records.
+        declared=UMS_LoadInt(key+"Seats48");
+        if (declared==0 && UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+key+"Seats48")) {
+            DataTableSetString(true,"UMS.VerifyError","Invalid control roster "+key);
+            return;
+        }
         while (p<c_maxPlayers) {
             k=key+"u"+IntToString(p);
             n=UMS_LoadInt(k+"Type");
+            if (declared!=0 && (declared&(1<<p))!=0 && n==0) {
+                DataTableSetString(true,"UMS.VerifyError","Missing control type "+key+" P"+IntToString(p));
+                return;
+            }
             if (n!=0 && n!=t+1) {
                 DataTableSetString(true,"UMS.VerifyError","Control type mismatch "+key+" P"+IntToString(p)+" expected "+IntToString(n-1)+" got "+IntToString(t));
                 return;
@@ -4728,6 +4749,7 @@ void UMSX_Control(string key,int id,bool save) {
                     return;
                 }
                 if (!UMSX_ControlPayload(k)) { return; }
+                if ((t==c_triggerControlTypeListBox || t==c_triggerControlTypePulldown) && !UMSX_ListPayload(k)) { return; }
                 seats+=1<<p;
             }
             else {
@@ -4740,6 +4762,10 @@ void UMSX_Control(string key,int id,bool save) {
             }
             p+=1;
         }
+        if (declared!=0 && declared!=(seats|1)) {
+            DataTableSetString(true,"UMS.VerifyError","Invalid control roster "+key);
+            return;
+        }
         p=1;
     }
     UMSX_SeatFlags(key,id,save);
@@ -4751,6 +4777,7 @@ void UMSX_Control(string key,int id,bool save) {
             pg=PlayerGroupSingle(q);
             fade="UMS.fade."+IntToString(id)+"."+IntToString(q);
             if (save) {
+                seats+=1<<p;
                 UMS_SaveInt(k+"Type",t+1);
                 UMSX_FadeIO(k,fade,id,pg,true);
                 UMSX_State(k,id,q,pg,true);
@@ -4769,6 +4796,7 @@ void UMSX_Control(string key,int id,bool save) {
         }
         p+=1;
     }
+    if (save) { UMS_SaveInt(key+"Seats48",seats|1); }
 }
 // Native-signature entry points for editable GUI actions and AST-routed
 // custom functions. Generated continuation recipes use the same journal.
@@ -12793,6 +12821,8 @@ void libA55E0401_gf_GuiControlIO (int lp_id, string lp_key, bool lp_save) {
     // Variable Declarations
     string lv_field;
     bool lv_owned;
+    int lv_seats;
+    int lv_declared;
     int lv_p;
     int lv_q;
     int lv_t;
@@ -12806,6 +12836,8 @@ void libA55E0401_gf_GuiControlIO (int lp_id, string lp_key, bool lp_save) {
 
     // Implementation
     lv_field = "";
+    lv_seats = 1;
+    lv_declared = 0;
     lv_p = 1;
     if ((lp_id <= 0)) {
         return ;
@@ -12828,6 +12860,45 @@ void libA55E0401_gf_GuiControlIO (int lp_id, string lp_key, bool lp_save) {
             return ;
         }
         else {
+            if ((UMSX_BankKeyExists(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec, ("UISeats48" + lp_key)) == true)) {
+                lv_declared = libA55E0401_gf_GuiInt(("UISeats48" + lp_key));
+                while ((lv_p < c_maxPlayers)) {
+                    lv_k = ((lp_key + "_") + libA55E0401_gf_GuiNum(lv_p));
+                    if ((UMSX_BankKeyExists(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec, lv_k) == true)) {
+                        lv_s = libA55E0401_gf_GuiGet(lv_k);
+                        lv_n = libA55E0401_gf_GuiI(lv_s, 1);
+                        if ((((((lv_n != 10) && (lv_n != 11)) && (lv_n != 14)) && (lv_n != 15)) == true)) {
+                            DataTableSetString(true, "UMS.VerifyError", ("Invalid control flags " + lv_k));
+                            return ;
+                        }
+
+                        if (((((lv_t == c_triggerControlTypeCheckBox) && (StringWord(lv_s, 4) != "0")) && (StringWord(lv_s, 4) != "1")) == true)) {
+                            DataTableSetString(true, "UMS.VerifyError", ((("Invalid checkbox " + lv_k) + " P") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_dest[lv_p])));
+                            return ;
+                        }
+
+                        if ((((lv_t == c_triggerControlTypeEditBox) && (UMSX_BankKeyExists(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec, ("edit" + lv_k)) == false)) == true)) {
+                            DataTableSetString(true, "UMS.VerifyError", ("Missing edit text " + lv_k));
+                            return ;
+                        }
+
+                        if (((((lv_t == c_triggerControlTypeListBox) || (lv_t == c_triggerControlTypePulldown)) && (UMSX_ListPayload((lv_k + "Rows")) == false)) == true)) {
+                            return ;
+                        }
+
+                        lv_seats = (lv_seats + UMSOpShiftLeft(1, lv_p));
+                    }
+
+                    lv_p = (lv_p + 1);
+                }
+                if ((lv_seats != lv_declared)) {
+                    DataTableSetString(true, "UMS.VerifyError", ("Invalid control roster " + lp_key));
+                    return ;
+                }
+
+                lv_p = 1;
+            }
+
             libA55E0401_gv_ums_controlsApplied = (libA55E0401_gv_ums_controlsApplied + 1);
         }
     }
@@ -12841,6 +12912,7 @@ void libA55E0401_gf_GuiControlIO (int lp_id, string lp_key, bool lp_save) {
         lv_pg = PlayerGroupSingle(lv_q);
         lv_k = ((lp_key + "_") + libA55E0401_gf_GuiNum(lv_p));
         if (((lp_save && libA55E0401_gf_GuiHuman(lv_p)) == true)) {
+            lv_seats = (lv_seats + UMSOpShiftLeft(1, lv_p));
             lv_s = (libA55E0401_gf_GuiNum(UMSX_UIFlags(lp_id, lv_p)) + " 0 0");
             if (((((lv_t == c_triggerControlTypeButton) || (lv_t == c_triggerControlTypeLabel)) && DataTableValueExists(true, (((("UMS.ui." + libA55E0401_gf_GuiNum(lp_id)) + ".") + libA55E0401_gf_GuiNum(lv_p)) + "Prop16"))) == true)) {
                 UMSX_BankValueSetFromText(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec, ("NameUI" + lv_k), DataTableGetText(true, (((("UMS.ui." + libA55E0401_gf_GuiNum(lp_id)) + ".") + libA55E0401_gf_GuiNum(lv_p)) + "Prop16")));
@@ -12929,6 +13001,10 @@ void libA55E0401_gf_GuiControlIO (int lp_id, string lp_key, bool lp_save) {
         }
         lv_p = (lv_p + 1);
     }
+    if ((lp_save == true)) {
+        libA55E0401_gf_GuiPut(("UISeats48" + lp_key), libA55E0401_gf_GuiNum(lv_seats));
+    }
+
 }
 
 void libA55E0401_gf_GuiDecorIO (int lp_i, string lp_k, bool lp_save) {

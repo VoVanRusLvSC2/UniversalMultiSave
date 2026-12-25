@@ -244,7 +244,7 @@ Object.assign(api,{
 });
 load('Tracked','UMSX_FadePayload','UMSX_ControlPayload','UMSX_Properties','UMSX_UIFlags','UMSX_ApplyFlags','UMSX_StandardControl','UMSX_Mismatch',
  'UMSX_DialogControlSetVisible','UMSX_DialogControlSetEnabled');
-load('Tracked','UMSX_ListKey' ,'UMSX_RemoveAllItems','UMSX_AddItem','UMSX_RemoveItem','UMSX_Appearance','UMSX_State','UMSX_SeatFlags','UMSX_DeferLayout','UMSX_ListValid','UMSX_ListRows','UMSX_Control');
+load('Tracked','UMSX_ListKey' ,'UMSX_RemoveAllItems','UMSX_AddItem','UMSX_RemoveItem','UMSX_Appearance','UMSX_State','UMSX_SeatFlags','UMSX_DeferLayout','UMSX_ListValid','UMSX_ListPayload','UMSX_ListRows','UMSX_Control');
 // The real bank distinguishes a B marker from an F target even at zero.
 const boolKey=k=>k.endsWith('F')?'B'+k:k;
 api.UMS_SaveBool=(k,v)=>store[boolKey(k)]=v;
@@ -395,6 +395,24 @@ for(const expanded of [true,false]){
  api.ums_controlIO(id,key,true);
  assert.equal(store[key+'_1RowsList'],expanded?undefined:3,'duplicate or missing label record');
  assert.equal(store[key+'_2RowsList'],expanded?undefined:2,'missing second seat');
+ // Validate both viewers before applying any flags or replacing a list.
+ const apply=api.UMSX_ApplyFlags;
+ let writes=0;
+ api.UMSX_ApplyFlags=(...args)=>{writes++;apply(...args)};
+ for(const part of ['Selected','List','L1']){
+  const damaged=(expanded?field+'u2':key+'_2Rows')+part;
+  const old=store[damaged];
+  assert.notEqual(old,undefined);
+  delete store[damaged];
+  registry['UMS.VerifyError']='';
+  if(expanded)api.UMSX_Control(field,id,false);
+  else api.ums_controlIO(id,key,false);
+  assert.match(registry['UMS.VerifyError'],/Incomplete list/);
+  assert.equal(writes,0,damaged);
+  store[damaged]=old;
+ }
+ registry['UMS.VerifyError']='';
+ api.UMSX_ApplyFlags=apply;
  for(let pass=0;pass<100;pass++){
   api.UMSX_RemoveAllItems(id,[1,2]);
   api.UMSX_AddItem(id,[1,2],'future');
@@ -415,6 +433,7 @@ api.ums_controlIO(164,"emptyList",false);
 assert.deepEqual(list(164,1),[]);
 assert.deepEqual(list(164,2),[]);
 assert.equal(registry["UMS.VerifyError"],"");
+delete store.UISeats48VlistRegistry;
 delete store.VlistRegistry_1RowsList;
 delete store.VlistRegistry_2RowsList;
 api.DialogControlClearSelectedItem(163,[2]);
@@ -495,6 +514,13 @@ for(const gray of [false,true]){
    }
   }
  }
+ api.UMSX_libNtve_gf_SetDialogItemHotkey(132,31,[1]);
+ const beforeUnknown=api.uxUnknown;
+ calls.length=0;
+ api.UMSX_Properties("noPriorHotkey","UMS.ui.132.1",132,1,[1],false);
+ assert.equal(api.uxUnknown,beforeUnknown+1);
+ assert.deepEqual(calls,[],"unknown inherited binding must not be guessed");
+ console.log("PASS inherited hotkey replacement reported even when the saved property mask is empty");
  api.DialogControlSetPropertyAsBool=oldBool;
  api.DialogControlSetPropertyAsInt=oldInt;
  console.log('PASS mouse acceptance, button mask, down events and hotkeys x100 in both directions across remapped controls');
@@ -603,6 +629,27 @@ for (const corruptType of [savedType+1,-1]) {
 }
 store.Widgetu2Type=savedType;
 const savedFlags=store.Widgetu2Flags;
+assert.equal(store.WidgetSeats48,7);
+for (const mask of [0,1,3,6,15,-1,7]) {
+    const queued=api.uxLayoutCount;
+    store.WidgetSeats48=mask;
+    if(mask===7){ delete store.Widgetu2Type; delete store.Widgetu2Flags; }
+    mirror["101enabled2"]=false;
+    registry["UMS.VerifyError"]="";
+    api.UMSX_Control("Widget",101,false);
+    assert.match(registry["UMS.VerifyError"],mask===7?/Missing control type Widget P2/:/Invalid control roster Widget/);
+    assert.equal(mirror["101enabled2"],false);
+    assert.equal(api.uxLayoutCount,queued);
+}
+store.Widgetu2Type=savedType;
+store.Widgetu2Flags=savedFlags;
+delete store.WidgetSeats48;
+registry["UMS.VerifyError"]="";
+api.UMSX_Control("Widget",101,false);
+assert.equal(registry["UMS.VerifyError"],"");
+assert.equal(mirror["101enabled2"],true);
+store.WidgetSeats48=7;
+console.log("PASS Expanded detects whole missing seat, stale extra rows, zero or invalid mask and accepts legacy data");
 for(const bad of [undefined,0,1,4,8,11+16,-1]){
     if(bad===undefined)delete store.Widgetu2Flags;
     else store.Widgetu2Flags=bad;
