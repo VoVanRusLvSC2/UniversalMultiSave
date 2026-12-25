@@ -1,0 +1,14 @@
+// Check the selected bank before retiring the current world. Older
+// snapshots have no Child tag (zero) and retain their legacy behavior.
+bool UMSF48_CheckChildRecord(string key,string parentKey) {
+    int state=UMS_LoadInt(key+"Child");
+    if (state<0 || state>2) {
+        DataTableSetString(true,"UMS.Block","Invalid child presence "+key);
+        return false;
+    }
+    if (state==2 && !UMS_LoadBool(parentKey+"Live")) {
+        DataTableSetString(true,"UMS.Block","Missing parent "+parentKey+" for "+key);
+        return false;
+    }
+    return true;
+}

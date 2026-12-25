@@ -1670,3 +1670,39 @@ The separate Star Party rebuild with the final claim-count emitter finished
 in 366.2 s. The report contained seven RepeatedClaims48 entries with two
 original registrations each. The packed verifier passed all seven across
 both Galaxy files. All 1,382 field identities and verdicts matched R681.
+
+### R687–688 · Child capture and pre-mutation consistency
+
+All twelve maps built and passed packed inspection in the same R687
+candidate. The R681 comparison retained all 9,215 fields and existing
+UI mechanisms. It adds 346 parent checks, 14 source registrations on
+seven repeated Party paths and the conditional KSP image route.
+Verdicts remain 8,034 Supported and 1,181 Partial with no Blocked or
+Unsupported field rows. The offline suite exited 0 with 893 PASS lines.
+The additional comparison regression passed separately.
+
+The scalar ChildRebind route checks live ownership before capture. The
+bank preflight rejects out-of-range tags and a present child under a
+missing parent. An absent tag (zero) keeps legacy behavior. Both the
+normal and emergency capture paths honor UMS.Block. The packed verifier
+matches both field keys, the live guard, the capture flags and the preflight
+call. The final template comparison was also run on all twelve packs.
+
+An isolated QuickJS probe evaluated the packaged preflight helpers and
+calls with simulated bank getters. All children absent passed. Selecting
+each child in turn with an absent parent was rejected at every route.
+
+| Map | Child routes | Distinct owner fields |
+|---|---:|---:|
+| Roleplaying | 260 | 172 |
+| Station | 22 | 3 |
+| Zealot | 19 | 10 |
+| KSP | 15 | 4 |
+| Boss | 14 | 3 |
+| Fallen | 7 | 3 |
+| Unitazophobia | 6 | 4 |
+| Mercs | 3 | 2 |
+
+Party, Escape, World and Fortress have no scalar ChildRebind routes in
+these builds. Separate UI codecs require their own checks. No editor or
+gameplay results are claimed.

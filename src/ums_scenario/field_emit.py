@@ -514,7 +514,15 @@ def transfer(lines: list[str], plan: FieldLayout,
                     output.stock_checks.extend(f"    {i}+=1; }}" for i,_ in reversed(loops))
                     stmt = f'if ({v}>0) {{ UMSX_StockPosition47({v}); }} ' + stmt
                 if save and path in ui.children:
-                    stmt = (f'if ({v}>0) {{ UMS_SaveInt(k+"Child",2); }} '
+                    parent = ui.children[path][0]
+                    parent_key = binding_key(parent, "Dialog")
+                    output.checks.append(f'        if (!UMSF48_CheckChildRecord("{key}","{parent_key}")) {{ return false; }}')
+                    output.report.append(f"ChildPresence48\tControl\t{path}\t{parent}")
+                    if parent in plan.conflicts:
+                        parent = "@global@" + parent
+                    stmt = (f'if ({v}>0 && ({parent}<=0 || DialogControlGetDialog({v})!={parent})) {{ '
+                            f'DataTableSetString(true,"UMS.Block","Control parent mismatch "+k); return; }} '
+                            f'if ({v}>0) {{ UMS_SaveInt(k+"Child",2); }} '
                             f'else {{ UMS_SaveInt(k+"Child",1); }} ') + stmt
                 if save and (path in ui.frames or path in ui.image_recipes):
                     stmt = f'UMS_SaveBool(k+"Live",{v}>0); ' + stmt

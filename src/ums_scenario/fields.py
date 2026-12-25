@@ -815,6 +815,8 @@ def generate(
         live_links = live_owners.emit(source, live_fields, specialized, report, lines, rows,
                                       raw, builders, split_children, handoffs, aliases, scripts.wait_control_sites)
         from .compiler.dialogs import emit_constructors, label_resets
+        if children:
+            lines.append(galaxy("ChildPresence48"))
         emit_constructors(lines,report,children,builders,eligible,paired)
         # Reset workers call the individual child factories declared above.
         reset_parents = label_resets(lines, staged, flag_panels)

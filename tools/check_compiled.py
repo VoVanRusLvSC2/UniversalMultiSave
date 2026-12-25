@@ -1465,6 +1465,8 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
         inventory["placedMotion"]=motion
     verify_doodad_actions(stream,ends,startup)
     verify_child_state(stream,ends,startup)
+    from ums_scenario.verification.child_presence import verify_child_presence
+    verify_child_presence(stream, ends, startup)
     paired=verify_image_pairs(stream,ends,startup)
     if inventory is not None and paired:
         inventory["imagePairs"]=paired

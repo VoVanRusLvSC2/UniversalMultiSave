@@ -66,7 +66,8 @@ print("PASS single-writer child restoration, independent creation, legacy absenc
 
 import quickjs
 vm = quickjs.Context()
-lines = [line.strip() for line in adapter.splitlines() if "Child" in line]
+lines = [line.strip() for line in adapter.splitlines()
+         if "UMSX_Child" in line or 'UMS_SaveInt(k+"Child"' in line]
 assert len(lines)==3
 vm.eval("""
 let gv_panel=7, gv_item=4, c_invalidDialogControlId=0, k='C', presence=0, error='', enabled=true;
@@ -91,7 +92,8 @@ assert vm.eval("gv_item=0;load(); gv_item===5 && created===1 && enabled")
 assert vm.eval("for(let i=0;i<100;i++){load();} created===1 && deleted===0")
 assert vm.eval("gv_item=0;save();registered=gv_item=6;load();deleted===1 && gv_item===0 && registered===0")
 assert vm.eval("registered=gv_item=7;parent=8;load();gv_item===7 && deleted===1 && registered===7")
-assert vm.eval("save();let prior=restored;load(); error.includes('parent mismatch') && prior===restored")
+assert vm.eval("error='';save(); error.includes('parent mismatch') && presence===1")
+assert vm.eval("error='';presence=2;let prior=restored;load(); error.includes('parent mismatch') && prior===restored")
 print("PASS generated child bank roundtrip x100 with absent, recreated, foreign and legacy handles")
 
 yielding=src.replace(";\n",";\nWait(0.0,c_timeGame);\n").replace("int gv_item;\nWait(0.0,c_timeGame);","int gv_item;")

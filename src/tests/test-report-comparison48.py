@@ -92,6 +92,19 @@ with tempfile.TemporaryDirectory() as tmp:
     assert needs_review(changed) and not changed["changes"]
     assert {row["owner"] for row in changed["ui_changes"]} == {"main","other"}
     print("PASS changed relative parent is visible even with identical field status")
+    claims = "RepeatedClaims48\tControl\ticon\t"
+    presence = "ChildPresence48\tControl\titem\t"
+    snapshot(unchanged + claims + "3\n" + presence + "panel")
+    prior = root/"claims.csv"
+    prior.write_text(manifest.read_text().replace("report.tsv","claims.tsv"))
+    report.rename(root/"claims.tsv")
+    snapshot(unchanged + claims + "2\n" + presence + "replacement")
+    changed = compare_files(prior,manifest)
+    assert needs_review(changed) and changed["maps"]["HUD"]["ui_lost"]==2
+    for invalid in ("", "1", "unknown", "2\n" + claims + "2"):
+        reject(lambda: snapshot(unchanged + claims + invalid))
+    reject(lambda: snapshot(unchanged + presence))
+    print("PASS parent swaps and lost repeated claims survive unchanged coverage counts")
     report.write_bytes(b"changed")
     reject(lambda: read_manifest(manifest))
     reject(lambda: snapshot("Partial\tDialog\tx\nSupported\tDialog\tx"))
