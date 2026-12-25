@@ -166,10 +166,23 @@ def raw_kinds(tree, owners, dimensions, handoffs=None, builders=()):
     slots = defaultdict(list)
     kinds = defaultdict(list)
     replacements = set(facts.get("replacedControls", ()))
+    # A relative layout stores a stable key, never the transient engine ID.
+    # Require the anchor to participate in the same live owner pass.
+    anchors = defaultdict(set)
+    for index, anchor in facts.get("relativeControls", ()):
+        anchors[index].add(anchor)
     initial = Counter()
     for index, kind, indices, _ in facts.get("rawControls", ()):
         name, role, _ = sites[index]
         if role == "Control" and name in paths:
+            child = paths[name]
+            # A split builder can remove the anchor from the live pass.
+            if anchors[index] and owners[child] in builders:
+                continue
+            if any(anchor not in paths or owners[paths[anchor]] != owners[child]
+                   or dimensions.get(paths[anchor]) != dimensions.get(child)
+                   for anchor in anchors[index]):
+                continue
             if index not in replacements:
                 initial[name] += 1
             kinds[name].append(kind)

@@ -1,7 +1,5 @@
 """Cross-slot button updates can displace an older, still-visible control."""
-from pathlib import Path
-
-from widget_vm48 import widget_vm, install
+from widget_vm48 import widget_vm, install, install_layout
 from ums_scenario.compiler.displaced import Handoffs
 from ums_scenario.templates import galaxy
 from ums_scenario.fields import generate
@@ -156,9 +154,7 @@ for fn in ("UMSF48_SaveRaw","UMSF48_CheckRaw","UMSF48_PrepareRaw","UMSF48_LiveOw
     install(vm,code[start:code.index("\n}",start)+2])
 # Use the actual bidirectional alias registry and layout writer. A sibling
 # can refer to an older visible button even after the map variable changed.
-registry = (Path(__file__).resolve().parents[1] / "mod/tracked/Subscriptions.galaxy").read_text("utf-8-sig")
-install(vm, registry[registry.index("void UMSX_Key("):registry.index("\n}", registry.index("void UMSX_Layout("))+2]
-        .replace("playergroup pg=", "int pg="))
+install_layout(vm)
 vm.eval("""
 let uxUnknown=0, uxSkipped=0, relativeParent=0;
 function DataTableGetString(_,k){return table.get(k)||""}

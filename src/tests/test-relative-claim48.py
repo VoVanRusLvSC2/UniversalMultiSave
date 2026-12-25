@@ -1,0 +1,156 @@
+"""Indexed artwork can be positioned relative to a registered sibling."""
+from widget_vm48 import widget_vm, install, install_layout
+from ums_scenario.fields import generate
+from ums_scenario.frontend.recovery_ast import verify_worker
+from ums_scenario.parser.lexer import tokens, pairs
+from ums_scenario.verification.live_owners import verify_live_owners
+
+
+source = """
+int gv_host;
+int[4][3] gv_item;
+int[4][3] gv_frame;
+
+void Build(int i,int j) {
+    DialogCreate(i,100,c_anchorTop,0,0,false);
+    gv_host=DialogLastCreated();
+    DialogControlCreate(gv_host,c_triggerControlTypeButton);
+    gv_item[i][j]=DialogControlLastCreated();
+    DialogControlCreate(gv_host,c_triggerControlTypeImage);
+    gv_frame[i][j]=DialogControlLastCreated();
+    DialogControlSetPositionRelative(gv_frame[i][j],PlayerGroupAll(),c_anchorTop,gv_item[i][j],c_anchorBottom,0,-10);
+    libNtve_gf_SetDialogItemDesaturated(gv_frame[i][j],true,PlayerGroupAll());
+}
+"""
+
+
+def check(text, accepted):
+    code, report = generate(text, [], [], expanded=True)
+    target = "LiveControl48\tControl\tgv_frame[i0][i1]\tgv_host\tc_triggerControlTypeImage"
+    assert (target in report) == accepted, report
+    if accepted:
+        assert "LiveOwnerCheck\tControl\tgv_item[i0][i1]\tgv_host" in report
+        verify_worker(code)
+        stream = list(tokens(code))
+        assert verify_live_owners(stream, pairs(stream), report.splitlines())
+
+
+check(source, True)
+check(source.replace("Relative(gv_frame[i][j]", "Relative(DialogControlLastCreated()"), True)
+foreign = source.replace("int gv_host;", "int gv_host; int gv_foreign;")
+foreign = foreign.replace("DialogControlCreate(gv_host,c_triggerControlTypeButton);",
+                          "DialogCreate(i,80,c_anchorTop,0,0,false); gv_foreign=DialogLastCreated(); "
+                          "DialogControlCreate(gv_foreign,c_triggerControlTypeButton);")
+check(foreign, False)
+for before, after in [
+    ("gv_item[i][j],c_anchorBottom", "gv_item[j][i],c_anchorBottom"),
+    ("gv_item[i][j],c_anchorBottom", "gv_frame[i][j],c_anchorBottom"),
+    ("gv_item[i][j],c_anchorBottom", "gv_item[i][Other()],c_anchorBottom"),
+    ("0,-10", "0,Other()"),
+    ("0,-10", "0,DialogControlLastCreated()"),
+    ("[4][3] gv_item", "[4][5] gv_item"),
+    ("DialogCreate(i", "DialogCreate(200"),
+    ("true,PlayerGroupAll()", "true,GetAudience()"),
+    ("gv_item[i][j]=DialogControlLastCreated();", "gv_item[i][j]=Unknown();"),
+    ("DialogControlSetPositionRelative", "Wait(1.0,0); DialogControlSetPositionRelative"),
+    ("int gv_host;", "void DialogControlSetPositionRelative(){} int gv_host;"),
+]:
+    assert before in source
+    check(source.replace(before, after), False)
+print("PASS relative artwork requires a matching owner, equal axes, stable calls and a registered anchor")
+
+
+# A local ID used only for a synchronous tint update needs no saved frame.
+borrow = """
+void Select(int i,int j) {
+    int selected;
+    selected=c_invalidDialogControlId;
+    if (EventPlayer()==i) {
+        selected=gv_frame[i][j];
+    }
+    libNtve_gf_SetDialogItemDesaturated(selected,false,PlayerGroupSingle(EventPlayer()));
+}
+"""
+check(source+borrow, True)
+for action in [
+    "Wait(1.0,0);", "Opaque();", "Publish(selected);", "selected=gv_item[i][j];",
+    "gv_leak=selected;", "return selected;", "selected++;",
+    "libNtve_gf_SetDialogItemDesaturated(gv_item[i][j],selected,PlayerGroupAll());",
+]:
+    check(source+"int gv_leak;"+borrow.replace("    if (EventPlayer()", "    "+action+" if (EventPlayer()"), False)
+check(source+borrow.replace("int selected;", "").replace("int i,int j", "int i,int j,int selected"), False)
+check(source+"void libNtve_gf_SetDialogItemDesaturated(){}"+borrow, False)
+print("PASS synchronous local artwork use rejects leaks, waits, alternate writers and shadowed setters")
+
+
+# Run the emitted loops, real relative-position serialization and real key
+# table. The engine provides new buttons in the next session. UMS must
+# recreate their images and reattach each to its own button.
+code, _ = generate(source + borrow, [], [], expanded=True)
+vm = widget_vm("int umsl47DialogEpoch;\nbool UMSL47_DialogSurface")
+install_layout(vm)
+vm.eval("""
+let gv_host=5,gv_item=[],gv_frame=[],anchors=new Map(),types=new Map(),colors=new Map();
+const c_invalidDialogControlId=0,c_triggerControlTypeImage=3;
+let uxSkipped=0,uxUnknown=0;
+const PlayerGroupSingle=p=>p,StringToInt=Number,StringWord=(s,i)=>s.split(" ")[i-1];
+function DataTableGetString(_,k){return table.get(k)||""}
+function DataTableSetString(_,k,v){
+ if(k==="UMS.Block"||k==="UMS.VerifyError") errors.push([k,v]); else table.set(k,v);
+}
+function UMS_LoadString(k){return bank.get(k)||""}
+function UMS_RegisterControl(key,id){UMSX_Key(key,0,id)}
+function UMS_RegisterDialog(){}
+function UMSX_LayoutKey(id,p){return "layout."+id+"."+p}
+function UMSX_DialogControlSetPositionRelative(id,pg,anchor,parent,rel,x,y){
+ if(y!==-10)throw Error("wrong offset");
+ anchors.set(id,parent);
+}
+function DialogControlGetType(id){if(!pictures.has(id))throw Error("dead handle");return types.get(id)}
+function UMSX_DialogControlCreate(panel,type){
+ if(panel!==gv_host)throw Error("wrong panel");
+ pictures.set(++seq,panel);types.set(seq,type);return seq;
+}
+function UMSX_StockPosition47(id){
+ const k=UMSX_LayoutKey(id,1);
+ table.set(k,"1 2 0 -10");
+ table.set(k+"P",anchors.get(id));
+}
+function UMSX_Control(key,id,save){
+ if(types.get(id)!==3)return;
+ UMSX_Layout(key,id,1,save);
+ if(save)bank.set(key,colors.get(id));else colors.set(id,bank.get(key));
+}
+function populate(saved){
+ gv_host++;pictures.clear();types.clear();table.clear();colors.clear();anchors.clear();
+ for(let i=0;i<4;i++){
+  gv_item[i]=[];gv_frame[i]=[];
+  for(let j=0;j<3;j++){
+   const button=gv_item[i][j]=UMSX_DialogControlCreate(gv_host,2);
+   const image=gv_frame[i][j]=(saved ? j!==0 : j===0) ? UMSX_DialogControlCreate(gv_host,3) : 0;
+   if(image){anchors.set(image,button);colors.set(image,10*i+j)}
+  }
+ }
+}
+""")
+for symbol in ("UMSF48_SaveRaw", "UMSF48_CheckRaw", "UMSF48_PrepareRaw", "UMSF48_LiveOwner",
+               "UMS_AutoRefresh", "UMS_AutoSave", "UMS_AutoPrepareFields", "UMS_AutoCheckFields"):
+    start = code.rfind("\n", 0, code.index(" "+symbol+"("))+1
+    install(vm, code[start:code.index("\n}", start)+2])
+vm.eval("""
+populate(true);UMS_AutoRefresh();UMS_AutoSave();
+for(let n=0;n<100;n++){
+ populate(false);UMS_AutoRefresh();
+ if(!UMS_AutoCheckFields(false,true))throw Error("preflight");
+ UMS_AutoPrepareFields();
+ if(uxSkipped||uxUnknown||errors.length||pictures.size!==20)throw Error("incomplete layout");
+ for(let i=0;i<4;i++){
+  if(gv_frame[i][0]!==0)throw Error("future image");
+  for(let j=1;j<3;j++){
+   const id=gv_frame[i][j];
+   if(anchors.get(id)!==gv_item[i][j]||colors.get(id)!==10*i+j)throw Error("wrong cell");
+  }
+ }
+}
+""")
+print("PASS relative artwork x100 with new parent and button IDs, missing images and later additions")

@@ -447,6 +447,7 @@ function umsWidgets(file,text,lazy=[]) {
         return "#"+expr.pos;
     }
     const unsafeScalar=new Set(), unsafeNative=new Set();
+    const artworkBorrow=umsLocalArtworkBorrow({tag,spell,call,sdkUI,defs,hiddenCalls});
     const claimSlots=[], buttonTransfers=[];
     function claimIndices(lhs) {
         const names=[];
@@ -541,13 +542,43 @@ function umsWidgets(file,text,lazy=[]) {
         }
         return null;
     }
+    // Only the post-assignment scan may consume these setters. Do not
+    // broaden journalOnly, which also proves pre-assignment handoffs.
+    const relativeControls=[];
+    function afterClaim(expr,lhs,anchors) {
+        if (journalOnly(expr)) return true;
+        if (!sdkUI(expr)) return false;
+        const name=call(expr);
+        if (!["libNtve_gf_SetDialogItemStyle","libNtve_gf_SetDialogItemDesaturated",
+              "DialogControlSetPositionRelative"].includes(name)) return false;
+        const [item,second,third,host,relative,x,y]=expr.arguments;
+        const all=g=>call(g)==="PlayerGroupAll" && !g.arguments.length &&
+            !defs.has("PlayerGroupAll") && !hiddenCalls.has("PlayerGroupAll");
+        const numeric=v=>tag(v)==="NumericLiteral" || tag(v)==="Identifier" ||
+            (tag(v)==="PrefixUnaryExpression" && tag(v.operand)==="NumericLiteral");
+        if (!(call(item)==="DialogControlLastCreated" && sdkUI(item)) &&
+            !(claimIndices(item) && spell(item)===spell(lhs))) return false;
+        if (name==="libNtve_gf_SetDialogItemStyle")
+            return tag(second)==="StringLiteral" && all(third);
+        if (name==="libNtve_gf_SetDialogItemDesaturated")
+            return ["TrueKeyword","FalseKeyword"].includes(tag(second)) && all(third);
+        if (name!=="DialogControlSetPositionRelative" || !all(second) ||
+                ![third,relative,x,y].every(numeric)) return false;
+        const indices=claimIndices(lhs), targets=claimIndices(host);
+        if (!indices || !targets || path(host)===path(lhs) ||
+                indices.length!==targets.length || indices.some((v,i)=>v!==targets[i])) return false;
+        anchors.add(path(host));
+        return true;
+    }
     function recordNative(n,kind,creator) {
         const stmt=n.parent, list=stmt.parent?.statements;
         if (!kind || !list || stmt.expression!==n) return;
         const at=list.indexOf(stmt);
         if (at<0) return;
         let end=at+1;
-        while (end<list.length && tag(list[end])==="ExpressionStatement" && journalOnly(list[end].expression)) end++;
+        const anchors=new Set();
+        while (end<list.length && tag(list[end])==="ExpressionStatement" &&
+                afterClaim(list[end].expression,n.left,anchors)) end++;
         if (end<list.length) {
             const next=list[end].expression;
             if (!call(next) || !(controlParent(next) || stockType(next))) return;
@@ -560,6 +591,7 @@ function umsWidgets(file,text,lazy=[]) {
             }
         }
         if (retirement.replacement(list,creator,n.left)) replacedControls.push(widgetOwners.length);
+        for (const host of anchors) relativeControls.push([widgetOwners.length,host]);
         rawKinds.push([widgetOwners.length,kind,claimIndices(n.left),creator.pos]);
     }
     function observe(n,id,c) {
@@ -806,7 +838,7 @@ function umsWidgets(file,text,lazy=[]) {
                 tag(p.operatorToken)==="EqualsToken" &&
                 ["DialogLastCreated","DialogControlLastCreated"].includes(call(p.right)))) {
             unsafeScalar.add(id);
-            unsafeNative.add(id);
+            if (!artworkBorrow(n)) unsafeNative.add(id);
         }
         if (!(tag(p)==="BinaryExpression" && p.left===n &&
                 tag(p.operatorToken)==="EqualsToken" && call(p.right)==="DialogLastCreated"))
@@ -838,6 +870,6 @@ function umsWidgets(file,text,lazy=[]) {
     const delayedParents=umsDelayedParents(file,{children:delayedChildren,tag,spell,call,sdkUI,keepsDialog,hiddenCalls,defs});
     const rawControls=genericEvents && !shadowedConstants.has("c_invalidDialogControlId")
         ? rawKinds.filter(([i,kind])=>!shadowedConstants.has(kind) && !unsafeNative.has(widgetOwners[i][0])) : [];
-    return {rawControls,replacedControls,dialogSlots,dialogAliases,delayedChildren,delayedParents,borrowedControls,claimSlots,buttonTransfers,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
+    return {rawControls,relativeControls,replacedControls,dialogSlots,dialogAliases,delayedChildren,delayedParents,borrowedControls,claimSlots,buttonTransfers,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
         constructors,directWidgets,placements,helperControls,unprovenGetters,unsafeScalar:[...unsafeScalar,...shadows],recipes,dormant,vacant,literalSlots,widgetRetirements,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all,unknownRetirement};
 }

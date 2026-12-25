@@ -138,3 +138,59 @@ function umsBorrowedControls(file,slots,context,path) {
     }
     return out;
 }
+
+// A plain local can borrow one control during synchronous UI rendering.
+// It must never cross a suspension, leave the function or receive another
+// handle. Keep the general escape barrier for every other analysis.
+function umsLocalArtworkBorrow({tag,spell,call,sdkUI,defs,hiddenCalls}) {
+    const cache=new Map();
+    const setters=new Set(["libNtve_gf_SetDialogItemImage","libNtve_gf_SetDialogItemDesaturated",
+        "libNtve_gf_SetDialogItemColor","libNtve_gf_SetDialogItemText","libNtve_gf_SetDialogItemStyle",
+        "DialogControlSetVisible","DialogControlSetEnabled"]);
+    const pure=new Set(["EventPlayer","EventDialogControl","EventDialogControlEventType",
+        "Color","ColorWithAlpha","PlayerGroupSingle","PlayerGroupAll","StringToText","StringExternal"]);
+    function inspect(fn) {
+        const locals=new Map(), rejected=new Set(), sources=new Map(), reads=new Set();
+        for (const stmt of fn.body.statements) {
+            if (tag(stmt)!=="VariableDeclaration" || spell(stmt.type)!=="int") continue;
+            const key=spell(stmt.name);
+            if (locals.has(key) || (stmt.initializer && !["0","c_invalidDialogControlId"].includes(spell(stmt.initializer))))
+                rejected.add(key);
+            locals.set(key,stmt);
+        }
+        for (const param of fn.parameters) rejected.add(spell(param.name));
+        if (!locals.size) return new Set();
+        const safe=umsEveryNode(fn.body,node=>{
+            const p=node.parent;
+            if (tag(node)==="CallExpression") {
+                const name=call(node);
+                return setters.has(name) ? sdkUI(node) :
+                    pure.has(name) && !defs.has(name) && !hiddenCalls.has(name);
+            }
+            if (tag(node)!=="Identifier") return true;
+            const key=spell(node);
+            if (!locals.has(key) || node===locals.get(key).name) return true;
+            if (tag(p)==="BinaryExpression" && tag(p.operatorToken)==="EqualsToken" &&
+                    p.left===node && tag(p.parent)==="ExpressionStatement" && p.parent.expression===p) {
+                if (["0","c_invalidDialogControlId"].includes(spell(p.right))) return true;
+                if (sources.has(key)) rejected.add(key);
+                sources.set(key,p.right);
+            } else if (setters.has(call(p)) && p.arguments[0]===node) {
+                reads.add(key);
+            } else rejected.add(key);
+            return true;
+        });
+        if (!safe) return new Set();
+        return new Set([...sources].filter(([key])=>reads.has(key) && !rejected.has(key)).map(([,rhs])=>rhs));
+    }
+    return node=>{
+        const expr=node.parent;
+        if (tag(expr)!=="BinaryExpression" || expr.right!==node ||
+                tag(expr.operatorToken)!=="EqualsToken" || tag(expr.left)!=="Identifier") return false;
+        let fn=expr;
+        while (fn && tag(fn)!=="FunctionDeclaration") fn=fn.parent;
+        if (!fn?.body) return false;
+        if (!cache.has(fn)) cache.set(fn,inspect(fn));
+        return cache.get(fn).has(node);
+    };
+}

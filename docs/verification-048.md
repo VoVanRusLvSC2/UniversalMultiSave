@@ -775,3 +775,27 @@ found 180 direct TriggerAddEventDialogControl calls in the twelve primary
 map scripts. All used the generic control selector. Additional libraries
 and indirect registrations were outside this query. The earlier R539
 twelve-map build predates this alias change. This is offline evidence only.
+
+## R547–R552 | Relative artwork and temporary selections
+
+The AST distinguishes setters after a handle assignment from expressions
+before the handoff. Indexed relative positioning requires the same axes,
+equal dimensions, a registered sibling and the same resolved dialog.
+Split builders are excluded because they can remove the sibling from
+the live pass. A synchronous local may hold a control for a UI setter.
+Calls outside the inspected set, secondary writers, escaping references
+and shadowed setters prevent that inference. Other escape checks remain
+in force.
+
+R549 and R551 rebuilt and audited Fallen. Compared with R539, the number
+of native recreation and layout routes rose from three to seven and then
+nine. The six additional families cover three labels, the lock image,
+portrait image and border. The same 647 Supported and 90 Partial fields
+remain. A stable anchor is still required and full hero selection has
+not been tested in SC2.
+
+R552 finished with exit code zero and 825 PASS lines. The generated grid
+test used the mod's key registry and layout writer with mocked engine calls
+for 100 sessions. Each session supplied twelve fresh buttons, restored
+eight missing images and removed four future images. Both layout fixtures
+also passed independently after extracting the shared test loader.

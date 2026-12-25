@@ -1,3 +1,4 @@
+from pathlib import Path
 import re
 import quickjs
 
@@ -63,3 +64,10 @@ function UMSL_Widget(k,id,parent,control,save){
 }
 """)
     return vm
+
+
+def install_layout(vm):
+    """Load the real alias registry and layout writer into a UI simulation."""
+    registry = (Path(__file__).resolve().parents[1] / "mod/tracked/Subscriptions.galaxy").read_text("utf-8-sig")
+    install(vm, registry[registry.index("void UMSX_Key("):registry.index("\n}", registry.index("void UMSX_Layout("))+2]
+            .replace("playergroup pg=", "int pg="))
