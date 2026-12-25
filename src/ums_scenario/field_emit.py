@@ -103,6 +103,7 @@ class WorldBindings:
     startup_fields: Mapping
     private_timers: Collection
     retire_timers: Collection
+    window_clocks: Mapping
     owned_windows: Collection
     direct_windows: Mapping
     windows: Mapping
@@ -733,10 +734,14 @@ def transfer(lines: list[str], plan: FieldLayout,
                             # Reapply authored image types and colors after layout and visibility.
                             layers = re.findall(r"TimerWindowSet(?:Color|ImageType|ProgressColor)\([^;]+;", style)
                             layout = re.sub(r"TimerWindowSet(?:Color|ImageType|ProgressColor)\([^;]+;", "", style)
-                            skin = f"TimerWindowSetTimer({v},{owner}); TimerWindowSetTitle({v},{arguments(match[1])[1]});" + layout
+                            bind = (f"UMSF49_WindowClock(k,{v},{owner},false);" if path in world.window_clocks
+                                    else f"TimerWindowSetTimer({v},{owner});")
+                            skin = bind + f" TimerWindowSetTitle({v},{arguments(match[1])[1]});" + layout
                             if "c_timerWindowColorBackground" in style and "c_timerWindowImageBackground" not in style:
                                 layers.insert(0, f"TimerWindowSetImageType({v},c_timerWindowImageBackground,c_triggerImageTypeNineSlice);")
                     stmt = f'if ({v}>0 && UMS_LoadBool(k+"Live")) {{ {skin} UMS_WindowState(k,{v},false); {" ".join(layers)} }}'
+                if save and path in world.window_clocks:
+                    stmt += f' UMSF49_WindowClock(k,{v},{world.window_clocks[path]},true);'
                 if shape(path) in world.owned_windows:
                     if save:
                         stmt += f' if ({v}<=0) {{ UMS_SaveInt(k+"Vacant49",{v}); }}'

@@ -103,7 +103,7 @@ def guarded_constructor(recipe, target):
             'DataTableSetString(true,"UMS.VerifyError","Window creation failed "+k); }')
 
 
-def owned_windows(source, windows, excluded=()):
+def owned_windows(source, windows, excluded=(), *, origins=None):
     """Only retire local handles with one non-escaping creator in this project."""
     import json
     from ..frontend.recovery_ast import _worker_parser, _parser_input
@@ -112,7 +112,10 @@ def owned_windows(source, windows, excluded=()):
     if not candidates or set(excluded).intersection({"TimerWindowLastCreated","TimerWindowDestroyAll"}):
         return set()
     vm, _ = _worker_parser()
-    return set(json.loads(vm.get("umsOwnedWindows")(_parser_input(source), json.dumps(candidates))))
+    result = dict(json.loads(vm.get("umsOwnedWindows")(_parser_input(source), json.dumps(candidates))))
+    if origins is not None:
+        origins.update(result)
+    return set(result)
 
 
 def close_releases(code, report):
@@ -164,3 +167,32 @@ def _release_body(body, paths):
         code = (code[:start] + f"{{ if ({address}>0) {{ TimerWindowDestroy({address}); {address}=0; }} }}"
                 + code[end:])
     return code[len(header):]
+
+
+def startup_window_clocks(origins, templates, startup):
+    """Match fixed, per-seat and global timer references to startup contracts."""
+    from ..parser.lexer import tokens, pairs
+    clocks = {}
+    for family, origin in origins.items():
+        recipe = templates[family]
+        stream = list(tokens(recipe))
+        end = pairs(stream)[1]
+        args = arguments(recipe[stream[1].end:stream[end].start])
+        if len(args)!=4 or args[0]!=origin or origin not in startup:
+            continue
+        if not all(x in {"true","false"} for x in args[2:]):
+            continue
+        title = list(tokens(args[1]))
+        if len(title)!=4 or title[0].text!="StringExternal" or not title[2].text.startswith('"'):
+            continue
+        path = family.replace("[]","[i0]")
+        if path.endswith("[i0]") != args[0].endswith("[i0]"):
+            continue
+        assignment = "; "+path+" = TimerWindowLastCreated();"
+        suffix = recipe[stream[end].end:].strip()
+        borders = {assignment + f" TimerWindowShowBorder(TimerWindowLastCreated(), {flag});"
+                   for flag in ("true", "false")}
+        if suffix != assignment and suffix not in borders:
+            continue
+        clocks[path] = args[0]
+    return clocks

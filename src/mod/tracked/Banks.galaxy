@@ -359,6 +359,8 @@ void UMSX_OrderApply(order o,int flags,int player) {
 // localized text and subsequent empty overrides, to the current window.
 int UMSX_TimerWindowCreate(timer clock,text title,bool a,bool b) {
     int window=TimerWindowCreate(clock,title,a,b);
+    // Runtime-only handle. Never serialize an engine timer ID across sessions.
+    if (window>0) { DataTableSetTimer(true,"UMS49.Clock."+IntToString(window),clock); }
     if (window>0) { DataTableSetText(true,"UMS47.Window."+IntToString(window),title); }
     if (window>0) { DataTableSetInt(true,"UMS47.Border."+IntToString(window),0); }
     return window;

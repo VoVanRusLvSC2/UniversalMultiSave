@@ -10,6 +10,16 @@ def verify_windows(stream, ends, rows):
                  and "\tOwned window." in r}
     if owned != described:
         raise ValueError("Inconsistent owned timer window inventory")
+    clocks = {r.split("\t")[2]:r.split("\t")[3] for r in rows if r.startswith("WindowClock49\tTimerWindow\t")}
+    supported = {r.split("\t")[2] for r in rows if r.startswith("Supported\tTimerWindow\t") and "\tOwned window." in r}
+    startup = {r.split("\t")[2] for r in rows if r.startswith("Supported\ttimer\t")
+               and r.split("\t",3)[3].startswith(("Startup timer array.", "Single startup timer."))}
+    if set(clocks.values()) - startup:
+        raise ValueError("Missing timer window startup owner")
+    if supported != clocks.keys():
+        raise ValueError("Missing or unexpected timer window clock proof")
+    if not clocks.keys() <= owned:
+        raise ValueError("Unowned timer window clock")
     if not owned:
         return
     by_key = {}
@@ -25,6 +35,8 @@ def verify_windows(stream, ends, rows):
             "CheckFields": ['if(!UMSF49_WindowRecord(k))', 'if(!UMSF49_WindowVacancy(k))'],
             "Restore": [f'UMS_WindowState(k,{path},false);', f'UMSF49_CheckWindowPresence(k,{path});'],
         }.items():
+            if path in clocks and phase in ("Save","Restore"):
+                checks.append(f'UMSF49_WindowClock(k,{path},{clocks[path]},{str(phase=="Save").lower()});')
             pending["UMS_Auto"+phase, key] = [f'k={key}{indexes};', *checks]
 
     functions = {name for name, _ in pending}

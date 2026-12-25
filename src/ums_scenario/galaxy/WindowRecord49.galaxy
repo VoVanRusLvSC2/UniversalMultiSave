@@ -26,8 +26,35 @@ int UMSF49_RetireWindow(string key,int id) {
 }
 void UMSF49_CheckWindowPresence(string key,int id) {
     if (UMS_LoadBool(key+"Live")) {
-        if (id>0) { return; }
+        if (id>0) {
+            if (UMSX_WindowBorder(id)!=UMS_LoadInt(key+"WindowBorder")) {
+                DataTableSetString(true,"UMS.VerifyError","Window border mismatch "+key);
+            }
+            return;
+        }
     }
     else if (id==UMS_LoadInt(key+"Vacant49")) { return; }
     DataTableSetString(true,"UMS.VerifyError","Window presence mismatch "+key);
+}
+
+// Galaxy exposes visibility but no TimerWindowGetTimer. Verify the origin
+// recorded by the constructor and explicitly bind the restored clock.
+void UMSF49_WindowClock(string key,int id,timer clock,bool saving) {
+    string binding="UMS49.Clock."+IntToString(id);
+    if (id<=0) { return; }
+    if (saving) {
+        if (clock==null || !DataTableValueExists(true,binding) || DataTableGetTimer(true,binding)!=clock) {
+            DataTableSetString(true,"UMS.Block","Window clock changed "+key);
+        }
+        return;
+    }
+    if (clock==null) {
+        DataTableSetString(true,"UMS.VerifyError","Window clock missing "+key);
+        return;
+    }
+    TimerWindowSetTimer(id,clock);
+    DataTableSetTimer(true,binding,clock);
+    if (DataTableGetTimer(true,binding)!=clock) {
+        DataTableSetString(true,"UMS.VerifyError","Window clock binding "+key);
+    }
 }

@@ -48,6 +48,30 @@ function umsOwnedWindows(text, requested) {
         }
         return false;
     }
+    // Only literal presentation flags and one stable startup timer may
+    // use the checked path. Resolve LastStarted at its exact statement.
+    function fixedClock(write) {
+        const stmt=write.parent, list=stmt.parent.statements;
+        const i=list?.indexOf(stmt)??-1;
+        if(i<1 || shadow.has("StringExternal")) return "";
+        const create=list[i-1].expression;
+        if(call(create)!=="TimerWindowCreate" || create.arguments.length!==4) return "";
+        const [ref,title,...flags]=create.arguments;
+        if(call(title)!=="StringExternal" || title.arguments.length!==1 ||
+           tag(title.arguments[0])!=="StringLiteral" ||
+           !flags.every(n=>["TrueKeyword","FalseKeyword"].includes(tag(n)))) return "";
+        let clock=ref;
+        if(call(ref)==="TimerLastStarted") {
+            if(i<2 || ref.arguments.length || shadow.has("TimerLastStarted") || shadow.has("TimerStart")) return "";
+            const start=list[i-2].expression;
+            if(call(start)!=="TimerStart" || start.arguments.length!==4) return "";
+            clock=start.arguments[0];
+        }
+        if(tag(write.left)==="Identifier") return tag(clock)==="Identifier"?spell(clock):"";
+        if(tag(clock)!=="ElementAccessExpression" || tag(clock.expression)!=="Identifier" ||
+           spell(clock.argumentExpression)!==spell(write.left.argumentExpression)) return "";
+        return spell(clock.expression)+"[i0]";
+    }
     const stack=[file];
     while(stack.length && candidates.size) {
         const n=stack.pop();
@@ -86,9 +110,15 @@ function umsOwnedWindows(text, requested) {
         const use=ref.parent;
         if(tag(use)==="BinaryExpression" && use.left===ref && spell(use.operatorToken)==="=" &&
            tag(use.parent)==="ExpressionStatement") {
-            if(call(use.right)===last) { entry.sites++;continue; }
-            if(spell(use.right)==="c_timerWindowNone") { entry.clear++;continue; }
+            if(call(use.right)===last) { entry.sites++;entry.clock=fixedClock(use);continue; }
+            if(spell(use.right)==="c_timerWindowNone") {
+                let fn=use.parent;
+                while(fn && tag(fn)!=="FunctionDeclaration") fn=fn.parent;
+                if(spell(fn?.name)!=="InitGlobals") entry.uncertain=true;
+                entry.clear++;continue;
+            }
         }
+        if(call(use)==="TimerWindowShowBorder") entry.uncertain=true;
         if(call(use)==="TimerWindowDestroy" && indexed &&
            !["Identifier","NumericLiteral"].includes(tag(ref.argumentExpression))) {
             candidates.delete(name); continue;
@@ -97,7 +127,7 @@ function umsOwnedWindows(text, requested) {
            && use.arguments[0]===ref) continue;
         candidates.delete(name);
     }
-    return JSON.stringify([...candidates.values()].filter(e=>e.declared && e.sites===1 && e.clear<=1).map(e=>e.path));
+    return JSON.stringify([...candidates.values()].filter(e=>e.declared && e.sites===1 && e.clear<=1).map(e=>[e.path,e.uncertain?"":e.clock]));
 }
 // Action rewriting does not visit every helper or resumed callback. Close
 // direct releases on the final game script as well. Never re-evaluate a call

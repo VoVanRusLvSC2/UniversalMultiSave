@@ -10,7 +10,7 @@ window = mod[mod.index("void UMS_WindowState("):mod.index("// Restore only prope
 check = galaxy("WindowRecord49")
 assert not index(window+check)["errors"]
 vm = quickjs.Context()
-install(vm,check)
+install(vm,check.replace("timer clock","clock"))
 install(vm,window)
 vm.eval("""
 let bank=new Map(), seats=0, error="", ignored=false, border=0;
@@ -18,7 +18,7 @@ const c_maxPlayers=5, ums_dest=[0,3,1,0,2], c_playerTypeUser=1,c_playerStatusAct
 const libA55E0401_gv_ums_src=0,libA55E0401_gv_ums_sec=0,ums_src=0,ums_sec=0;
 const UMSX_BankKeyExists=(_,s,k)=>bank.has(k),UMS_LoadInt=k=>bank.get("I"+k)||0;
 const UMS_LoadBool=k=>bank.get("B"+k),UMS_SaveInt=(k,v)=>bank.set("I"+k,v);
-const DataTableValueExists=()=>false,DataTableSetString=(_,k,v)=>error=v;
+let DataTableValueExists=()=>false,DataTableSetString=(_,k,v)=>error=v;
 const PlayerType=()=>1,PlayerStatus=()=>1,IntToString=String;
 const UMSX_WindowBorder=()=>border,UMSX_TimerWindowShowBorder=(_,v)=>border=v?1:2;
 function PlayerGroupSingle(p){if(!p)throw Error("dropped seat");return p}
@@ -133,3 +133,72 @@ assert owned_windows(branch,recipe)==set(recipe)
 assert not owned_windows(branch.replace("i==1","Call()"),recipe)
 assert not owned_windows(branch.replace("i==1","i++==1"),recipe)
 assert not owned_windows(source.replace("}","TimerWindowDestroy(gv_widgets[EventPlayer()]);}"),recipe)
+
+scalar = source.replace("[3]","").replace("[i]","") + """
+void InitGlobals(){gv_clocks=TimerCreate();}
+void InitMap(){InitGlobals();}"""
+code,report = generate(scalar,(),(),expanded=True)
+assert "WindowClock49" in report
+verify(code)
+try:
+    verify(code.replace("gv_clocks,false); TimerWindowSetTitle","other,false); TimerWindowSetTitle"))
+except ValueError:
+    pass
+else:
+    raise AssertionError("incorrect clock accepted")
+vm.eval("""
+let journal=new Map(),tracker=true;
+DataTableValueExists=(_,k)=>journal.has(k);
+function DataTableGetTimer(_,k){return journal.get(k)}
+function DataTableSetTimer(_,k,v){if(tracker)journal.set(k,v)}
+current=35;
+for(let i=0;i<100;i++){
+    error="";journal.clear();tracker=true;
+    UMSF49_WindowClock(k,current,17,true);
+    if(!error)throw Error("untracked clock");
+    error="";
+    UMSF49_WindowClock(k,current,17,false);
+    UMSF49_WindowClock(k,current,17,true);
+    if(error)throw Error(error);
+    UMSF49_WindowClock(k,current,18,true);
+    if(!error)throw Error("incorrect clock");
+    error="";journal.clear();tracker=false;
+    UMSF49_WindowClock(k,current,17,false);
+    if(!error)throw Error("missing readback");
+}
+""")
+print("PASS startup clock identity, packed assignment, missing and stale references x100")
+
+assert "Supported\tTimerWindow\tgv_widgets\tOwned window." in report
+for changed in (scalar.replace("true,false","true,Dynamic()"),
+                scalar.replace("gv_widgets =","Other();gv_widgets ="),
+                scalar.replace("TimerWindowLastCreated();","TimerWindowLastCreated(); Publish(gv_widgets);"),
+                scalar.replace("TimerWindowLastCreated();","TimerWindowLastCreated(); TimerWindowShowBorder(gv_widgets,false);")):
+    _, altered = generate(changed,(),(),expanded=True)
+    assert "WindowClock49" not in altered
+
+bordered = scalar.replace("TimerWindowLastCreated();", "TimerWindowLastCreated();\n    TimerWindowShowBorder(TimerWindowLastCreated(), true);")
+code,report = generate(bordered,(),(),expanded=True)
+assert "WindowClock49" in report
+verify(code)
+vm.eval("""
+bank.set("BxLive",true);
+for(let state=0;state<3;state++){
+    bank.set("IxWindowBorder",state);
+    error="";border=state;
+    UMSF49_CheckWindowPresence("x",14);
+    if(error)throw Error(error);
+    border=(state+1)%3;
+    UMSF49_CheckWindowPresence("x",14);
+    if(!error.includes("border"))throw Error("wrong border accepted");
+}
+""")
+print("PASS constructor border defaults, explicit on and off, changed journal")
+
+try:
+    stream=list(tokens(code))
+    verify_windows(stream,pairs(stream),[r for r in report.splitlines() if not r.startswith("Supported\ttimer\t")])
+except ValueError as exc:
+    assert "startup owner" in str(exc)
+else:
+    raise AssertionError("Missing startup timer accepted")
