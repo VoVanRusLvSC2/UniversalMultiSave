@@ -44,7 +44,13 @@ def inventory(manifest):
             state, reason = fields["Control", path]
             if facts.get("LiveOwnerCheck") != parent or "StockPosition" not in facts:
                 raise ValueError(f"{name} {path} lacks owner or geometry checks")
-            if "GraphControl49" in facts:
+            if "CursorGuard49" in facts:
+                # The runtime checks the parent after an opaque call. Property
+                # evidence remains useful but cannot prove the cursor survived.
+                if state != "Partial" or facts["CursorGuard49"] != parent:
+                    raise ValueError(f"{name} {path} inconsistent guarded cursor")
+                gap = "Prove cursor survives external call"
+            elif "GraphControl49" in facts:
                 if state != "Supported" or "WindowEdge49" not in facts:
                     raise ValueError(f"{name} {path} inconsistent projected control")
                 gap = "Verified projected route"

@@ -70,7 +70,7 @@ def read_evidence(path):
                     if len(values) < 2 or not values[1]:
                         raise ValueError(f"{name}:{line}: incomplete {state} target")
                     owner = ""
-                    if state in ("StartupSize49", "StartupPosition48", "StartupWindow48", "ChildPresence48", "GuardedClaim48", "WidgetPreflight", "DelayedFactory48", "RelativeWindow48", "LiveOwnerCheck", "LiveControl48", "SplitChild48", "ProjectedChild48", "Displaced48",
+                    if state in ("CursorGuard49", "StartupSize49", "StartupPosition48", "StartupWindow48", "ChildPresence48", "GuardedClaim48", "WidgetPreflight", "DelayedFactory48", "RelativeWindow48", "LiveOwnerCheck", "LiveControl48", "SplitChild48", "ProjectedChild48", "Displaced48",
                                  "SharedOwnerCheck", "SharedFactory"):
                         if len(values) < 3 or not values[2].split("\t", 1)[0]:
                             raise ValueError(f"{name}:{line}: missing {state} parent")
