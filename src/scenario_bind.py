@@ -857,6 +857,8 @@ def expand(
         verified_units = set(map(str,scripts.unit_ids))
         scripts.placed_listeners = tuple(row for row in listeners
                                          if row[2] in verified_units and row[1] not in retired)
+    from ums_scenario.compiler.displaced import Handoffs
+    handoffs = Handoffs(code, runtime) if expanded else None
     adapter, review = generate(
         original,
         dialogs,
@@ -875,7 +877,11 @@ def expand(
         clock_keys=clock_keys if expanded else None,
         index_controls="void UMSW_Track(" in runtime,
         revision=revision,
+        handoffs=handoffs,
     )
+    if handoffs is not None:
+        code = handoffs.apply()
+        runtime = handoffs.workers()
     if films:
         adapter = adapter.replace(CINEMA, film_source(True))
         review += f"TrackedPlayback\tCampaign\t{films} calls\n"

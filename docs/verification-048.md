@@ -688,3 +688,41 @@ editor-generated bodies with both trees exposing 230 UMS entries. R522
 finished with 812 PASS lines. A separate 100-cycle simulation applied
 saved properties only to current IDs, keeping the prior IDs hidden.
 R521 predates the final mod build. Rebuild before play verification.
+
+## R527–R533 | Recovery queries on large maps
+
+R527 built and audited eleven private archives from 9ca4226. R528 and R529
+found no field changes against the corresponding R498 entries. Boss failed
+twice during the dialog destruction query with a bare QuickJS exception.
+The precise resource limit involved is unknown. A failed cached query now
+gets one isolated attempt for null exceptions, interrupts and memory errors.
+Syntax diagnostics keep their conservative behavior. Other exceptions and a
+failed second attempt propagate. A forced interrupt on the Boss script
+exercised the retry. R533 built Boss in 414.5 s with tracing enabled.
+The packed audit passed with 1,408 classified fields.
+
+## Indexed button replacement
+
+A map may hide one menu item and write its replacement into a different
+array cell. A still-visible button can lose its last named handle. The
+author AST supplies the owner and replacement evidence. The executable AST
+checks every destination, cursor and adjacent constructor across map code
+and action workers, including calls routed through the observer. The emitter
+wraps only the last-created getter and keeps the original event logic.
+The runtime records displaced buttons visible to any active human player,
+checks parent and kind, removes later entries and rebuilds missing entries
+through the standard control property path. Layout signatures include
+the new routes. Use the generated game archive for these checks.
+
+R532 compiled the Galaxy helpers in a temporary editor fixture. Save and
+reopen succeeded and 434 generated bodies matched. Mocked engine tests
+covered 100 cycles, second-player visibility, a fresh session and a damaged
+record. R535 mixed compiler files during development and failed before
+producing an archive. It is excluded from coverage.
+
+R536 built Zealot in 231.9 s. The packed audit passed for 34 assignments
+across eight indexed button families. R538 compared each map individually
+with R498, using R533 Boss, R536 Zealot and ten R527 archives. No classified
+field was lost, added or relabeled. The eight families remain Partial
+pending broader property and interaction checks. This mixed set cannot
+serve as a single-revision release check or a gameplay test.

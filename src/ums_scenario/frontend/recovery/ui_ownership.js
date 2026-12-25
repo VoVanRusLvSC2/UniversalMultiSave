@@ -447,7 +447,7 @@ function umsWidgets(file,text,lazy=[]) {
         return "#"+expr.pos;
     }
     const unsafeScalar=new Set(), unsafeNative=new Set();
-    const claimSlots=[];
+    const claimSlots=[], buttonTransfers=[];
     function claimIndices(lhs) {
         const names=[];
         while (["ElementAccessExpression","PropertyAccessExpression"].includes(tag(lhs))) {
@@ -763,6 +763,17 @@ function umsWidgets(file,text,lazy=[]) {
                 const stmt=p.parent, seq=stmt.parent?.statements;
                 const at=seq?.indexOf(stmt) ?? -1;
                 const prev=at>0 ? seq[at-1].expression : null;
+                // Expanded may have already routed the constructor to the
+                // observer. Keep executable locations separate from author
+                // ownership proofs. Require an adjacent same-index parent.
+                if (origin==="DialogControlLastCreated" && tag(stmt)==="ExpressionStatement" &&
+                    stmt.expression===p && tag(seq?.[at-1])==="ExpressionStatement" &&
+                    ["libNtve_gf_CreateDialogItemButton","UMSX_libNtve_gf_CreateDialogItemButton"].includes(call(prev)) &&
+                    prev.arguments.length===9 && !p.right.arguments.length) {
+                    const axes=claimIndices(p.left), host=prev.arguments[0];
+                    if (axes?.length===1 && claimIndices(host)?.length===1 && claimIndices(host)[0]===axes[0])
+                        buttonTransfers.push([id,axes,p.right.expression.pos,path(host)]);
+                }
                 // Keep unproven handoffs separate. A getter after a yield is
                 // useful diagnostic evidence but is not a constructor proof.
                 if (getter && !registered) {
@@ -827,6 +838,6 @@ function umsWidgets(file,text,lazy=[]) {
     const delayedParents=umsDelayedParents(file,{children:delayedChildren,tag,spell,call,sdkUI,keepsDialog,hiddenCalls,defs});
     const rawControls=genericEvents && !shadowedConstants.has("c_invalidDialogControlId")
         ? rawKinds.filter(([i,kind])=>!shadowedConstants.has(kind) && !unsafeNative.has(widgetOwners[i][0])) : [];
-    return {rawControls,replacedControls,dialogSlots,dialogAliases,delayedChildren,delayedParents,borrowedControls,claimSlots,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
+    return {rawControls,replacedControls,dialogSlots,dialogAliases,delayedChildren,delayedParents,borrowedControls,claimSlots,buttonTransfers,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
         constructors,directWidgets,placements,helperControls,unprovenGetters,unsafeScalar:[...unsafeScalar,...shadows],recipes,dormant,vacant,literalSlots,widgetRetirements,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all,unknownRetirement};
 }

@@ -1,0 +1,156 @@
+"""Cross-slot button updates can displace an older, still-visible control."""
+from widget_vm48 import widget_vm, install
+from ums_scenario.compiler.displaced import Handoffs
+from ums_scenario.templates import galaxy
+from ums_scenario.fields import generate
+from ums_scenario.frontend.recovery_ast import index, verify_worker
+
+button = """
+    libNtve_gf_CreateDialogItemButton(gv_box[i],80,40,c_anchorTop,0,0,StringToText(""),StringToText("Next"),"");
+    gv_next[i]=DialogControlLastCreated();
+"""
+source = galaxy("RetainDialogControl") + """
+// 🌐 Competing actions assign the same cell.
+int[5] gv_box;
+int[5] gv_next;
+int[5] gv_other;
+void Init(int i){
+    DialogCreate(250,300,c_anchorCenter,0,0,false);
+    gv_box[i]=DialogLastCreated();
+""" + button + """
+}
+void Update(int i){
+    UMSL47_HideDialogControl(gv_next[i]);
+""" + button + """
+}
+void Forward(int i){
+    UMSL47_HideDialogControl(gv_other[i]);
+""" + button + """
+}
+"""
+plan = Handoffs(source)
+code, report = generate(source, [], [], expanded=True, handoffs=plan)
+assert plan.counts == {"gv_next[i0]": 3}, report
+instrumented = plan.apply()
+assert instrumented.count("gv_next[i]=UMSF48_Handoff(") == 3
+assert instrumented.count("DialogControlLastCreated()") == 3
+assert not index(instrumented)["errors"]
+verify_worker(code)
+assert "Displaced48" in report
+print("PASS displaced button hooks and generated restore phases")
+
+from ums_scenario.parser.lexer import tokens, pairs
+from ums_scenario.verification.live_owners import verify_live_owners
+
+
+def audit(text):
+    stream = list(tokens(text))
+    return verify_live_owners(stream, pairs(stream), report.splitlines())
+
+
+packed = instrumented + "\n" + code
+assert audit(packed)
+
+# Expanded moves some or all of these writes to separate workers.
+for split in ("void Forward", "void Init"):
+    at = source.index(split)
+    divided = Handoffs(source[:at], source[at:])
+    _, rows = generate(source, [], [], expanded=True, handoffs=divided)
+    assert rows == report
+    assert divided.apply() + divided.workers() == instrumented
+    assert audit(divided.apply() + divided.workers() + "\n" + code)
+print("PASS assignments split between map and workers or entirely in workers")
+
+factory = "libNtve_gf_CreateDialogItemButton"
+routed = source.replace(factory, "UMSX_" + factory)
+workers = Handoffs("", routed)
+_, routed_report = generate(source, [], [], expanded=True, handoffs=workers)
+assert routed_report == report
+assert workers.apply() + workers.workers() == instrumented.replace(factory, "UMSX_" + factory)
+for invalid in ("gv_other[i]", "gv_box[j]", "gv_box[i+1]"):
+    altered = Handoffs("", routed.replace("(gv_box[i],80", "(" + invalid + ",80", 1))
+    _, altered_report = generate(source, [], [], expanded=True, handoffs=altered)
+    assert "Displaced48" not in altered_report and not altered.edits
+print("PASS routed constructors require the same parent and index on every write")
+assert audit(workers.apply() + workers.workers() + "\n" + code)
+for a,b in [
+        ("(gv_box[i],80", "(gv_other[i],80"),
+        ("(gv_box[i],80", "(gv_box[j],80"),
+        ("gv_next[i]=UMSF48_Handoff(", "gv_next[i]=Other("),
+        ("gv_next[i],DialogControlLastCreated()", "gv_next[j],DialogControlLastCreated()"),
+        ("UMSF48_CheckPreviousLayout(k)", "Other(k)"),
+        ("UMSF48_DisplacedIO(k,gv_box[i0]", "UMSF48_DisplacedIO(k,gv_box[1]")]:
+    assert a in packed
+    try:
+        audit(packed.replace(a,b,1))
+    except ValueError as exc:
+        assert "displaced" in str(exc)
+    else:
+        raise AssertionError(a)
+print("PASS packed hook inventory rejects missing, shifted or misrouted history")
+
+vm = widget_vm("int umsl47DialogEpoch;\nbool UMSL47_DialogSurface")
+vm.eval("""
+let gv_box=[0,12,0,0,0],gv_next=[0,0,0,0,0];
+const c_triggerControlTypeButton=2, c_invalidDialogControlId=0;
+const c_maxPlayers=3,c_playerTypeUser=1,c_playerStatusActive=1;
+const PlayerType=()=>1,PlayerStatus=()=>1;
+const props=new Map();
+function UMSX_UIFlags(id,p){return props.get(id).shown===p ? 15 : 14}
+function DialogControlGetType(id){if(!pictures.has(id))throw Error("dead handle");return 2}
+function UMS_RegisterControl(key,id){UMSX_Key(key,0,id)}
+function UMSX_DialogControlCreate(panel,type){
+ if(!engine.has(panel)||type!==2)throw Error("wrong factory");
+ pictures.set(++seq,panel);return seq;
+}
+function UMS_LoadString(k){return bank.get(k)}
+function UMSX_Control(key,id,save){
+ if(save)bank.set(key,props.get(id));
+ else props.set(id,bank.get(key));
+}
+function check(v){if(!v)throw Error("displaced menu "+JSON.stringify(errors))}
+function UMSX_StockPosition47(id){check(pictures.has(id))}
+function UMSX_CheckStock47(k,id){check(bank.get(k)===props.get(id))}
+function libNtve_gf_CreateDialogItemButton(parent){
+ lastPicture=UMSX_DialogControlCreate(parent,2);
+ props.set(lastPicture,{shown:2,caption:"A"});
+}
+function PlayerGroupAll(){return [1,2]}
+function DialogControlSetVisible(id,pg,value){props.set(id,{shown:0,caption:"hidden"})}
+const c_anchorTop=1;
+let gv_other=[0,0,0,0,0];
+""")
+for fn in ("UMSF48_SaveRaw","UMSF48_CheckRaw","UMSF48_PrepareRaw","UMSF48_LiveOwner",
+           "UMS_AutoSave","UMS_AutoPrepareFields","UMS_AutoCheckFields"):
+    start=code.rfind("\n",0,code.index(" "+fn+"("))+1
+    install(vm,code[start:code.index("\n}",start)+2])
+install(vm,galaxy("DisplacedControls48"))
+install(vm,galaxy("RetainDialogControl"))
+install(vm,instrumented[instrumented.index("void Update"):])
+vm.eval("""
+engine.add(12);Update(1);const hidden=gv_next[1];Update(1);
+const old=gv_next[1];Forward(1);
+props.set(gv_next[1],{shown:1,caption:"B"});
+UMS_AutoSave();
+const key=[...bank.keys()].find(k=>k.endsWith("Old48") && bank.get(k)===2).slice(0,-5);
+check(props.get(hidden).shown===0 && props.get(old).shown===2);
+for(let n=0;n<100;n++){
+ Forward(1);Forward(1);
+ check(UMSF48_DisplacedCount(key)===3 && UMS_AutoCheckFields(false,true));
+ UMS_AutoPrepareFields();UMS_AutoPrepareFields();
+ check(UMSF48_DisplacedCount(key)===1 && pictures.size===3);
+ check(props.get(gv_next[1]).caption==="B" && props.get(old).caption==="A");
+ check(releases===2*(n+1) && errors.length===0);
+}
+pictures.clear();table.clear();props.clear();gv_next[1]=0;
+gv_box[1]=99;engine.add(99);
+check(UMS_AutoCheckFields(false,true));
+UMS_AutoPrepareFields();
+const recovered=table.get("UMS48.old."+key+".1");
+check(pictures.size===2 && pictures.get(recovered)===99);
+check(props.get(recovered).shown===2 && props.get(gv_next[1]).shown===1);
+UMSF48_CheckPreviousLayout(key);
+bank.delete(key+"Old.1Raw48");
+check(!UMS_AutoCheckFields(false,true) && errors.pop()[0]==="UMS.Block" && pictures.size===2);
+""")
+print("PASS displaced control x100, visible only to second seat, hidden predecessor, fresh session and corruption")

@@ -78,6 +78,7 @@ class UiBindings:
     positioned: Collection
     raw_controls: Mapping
     live_links: Mapping
+    displaced: Mapping
 
 
 @dataclass(frozen=True)
@@ -496,6 +497,8 @@ def transfer(lines: list[str], plan: FieldLayout,
                 if save and path in ui.positioned:
                     output.stock_checks.extend(f"    {i}=0; while ({i}<{size}) {{" for i,size in loops)
                     output.stock_checks.extend([lines[-1],f"    UMSX_CheckStock47(k,{v});"])
+                    if path in ui.displaced:
+                        output.stock_checks.append("    UMSF48_CheckPreviousLayout(k);")
                     output.stock_checks.extend(f"    {i}+=1; }}" for i,_ in reversed(loops))
                     stmt = f'if ({v}>0) {{ UMSX_StockPosition47({v}); }} ' + stmt
                 if save and path in ui.children:
@@ -665,8 +668,8 @@ def transfer(lines: list[str], plan: FieldLayout,
                 parent = ui.live_links[path]
                 native_kind = ui.raw_controls.get(path)
                 if save:
-                    live_owners.preflight(output.checks, lines[-1], path, parent, loops, native_kind, parent in ui.builders)
-                stmt = live_owners.guard(stmt, v, parent, save, native_kind)
+                    live_owners.preflight(output.checks, lines[-1], path, parent, loops, native_kind, parent in ui.builders, path in ui.displaced)
+                stmt = live_owners.guard(stmt, v, parent, save, native_kind, path in ui.displaced)
             if path in plan.scripts.session_modes and path in events.fixed_triggers:
                 from .compiler.static_refs import mode_guard
                 stmt=mode_guard(stmt,plan.scripts.session_modes[path],action,output.checks,lines[-1])

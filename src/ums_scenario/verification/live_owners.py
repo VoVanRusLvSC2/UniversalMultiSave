@@ -78,6 +78,8 @@ def verify_live_owners(stream, ends, rows):
     order = {}
     calls = Counter()
     words = [token.text for token in stream]
+    from .displaced import verify_displaced
+    verify_displaced(words, ends, rows, raw)
     for i, fn in enumerate(words):
         if fn not in phases or words[i+1:i+2] != ["("]:
             continue

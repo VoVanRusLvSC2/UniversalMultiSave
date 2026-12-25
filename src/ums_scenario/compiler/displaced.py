@@ -1,0 +1,82 @@
+"""Preserve visible controls displaced by a later indexed assignment."""
+from collections import defaultdict
+from functools import cached_property
+
+from ..frontend.recovery_ast import index
+from ..presentation import binding_key
+from ..source import shape
+
+
+class Handoffs:
+    """Join author proofs to exact getter ranges in executable sections."""
+
+    def __init__(self, source, workers=""):
+        # Expanded can move assignments into generated action workers. Index both
+        # sections together so one family cannot silently lose half its writers.
+        self.boundary = len(source)
+        self.map_script = source
+        self.worker_script = workers
+        self.edits = {}
+        self.counts = {}
+
+    @cached_property
+    def source(self):
+        # Large maps without a displaced family never need a second buffer.
+        return self.map_script + ("\n" + self.worker_script if self.worker_script else "")
+
+    @cached_property
+    def slots(self):
+        sites = defaultdict(list)
+        if "UMSF48_Handoff" in self.source:
+            return sites
+        tree = index(self.source)
+        if tree["errors"]:
+            return sites
+        ends = {start: end for start, end, _, name, arity in tree["calls"]
+                if name == "DialogControlLastCreated" and not arity}
+        for name, axes, start, parent in tree["widgets"]["buttonTransfers"]:
+            sites[name].append((axes, start, ends.get(start), parent))
+        return sites
+
+    def bind(self, path, slots, owner):
+        """Require a complete match across the executable sections."""
+        name = shape(path)
+        if not name.endswith("[]") or not name[:-2].isidentifier():
+            return False
+        sites = self.slots[name]
+        if len(sites) != len(slots) or any(not axes or len(axes) != 1 or not axes[0].isidentifier()
+                                           or end is None or parent != shape(owner)
+                                           for axes, _, end, parent in sites):
+            return False
+        if sorted(axes for axes, _, _, _ in sites) != sorted(slots):
+            return False
+        key = binding_key(path, "Control")
+        for (cursor,), start, end, _ in sites:
+            address = f'"{key}"+"_"+IntToString({cursor})'
+            old = f"{name[:-2]}[{cursor}]"
+            self.edits[start] = end, f"UMSF48_Handoff({address},{old},"
+        self.counts[path] = len(sites)
+        return True
+
+    def _render(self, begin, limit):
+        parts = []
+        last = begin
+        for start, (end, prefix) in sorted(self.edits.items()):
+            if begin <= start < limit:
+                if not last <= start < end <= limit:
+                    raise ValueError("Invalid displaced control range")
+                parts.extend((self.source[last:start], prefix, self.source[start:end], ")"))
+                last = end
+        parts.append(self.source[last:limit])
+        return "".join(parts)
+
+    def apply(self):
+        if not self.edits:
+            return self.map_script
+        declaration = "int UMSF48_Handoff(string key,int previous,int current);\n"
+        return declaration + self._render(0, self.boundary)
+
+    def workers(self):
+        if not self.edits:
+            return self.worker_script
+        return self._render(self.boundary + 1, len(self.source))

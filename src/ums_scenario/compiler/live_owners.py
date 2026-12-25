@@ -152,7 +152,7 @@ def _distinct_slots(slots, dimensions):
     return len(slots) == len({tuple(slot[i] for i in columns) for slot in slots})
 
 
-def raw_kinds(tree, owners, dimensions):
+def raw_kinds(tree, owners, dimensions, handoffs=None, builders=()):
     """All writers must prove the same native type and resolved owner.
 
     A single loop writer can cover an entire family. For separate writer
@@ -187,7 +187,13 @@ def raw_kinds(tree, owners, dimensions):
                 for slot in slots[name]
             )
             if not repeated and not _distinct_slots(slots[name], axes):
-                continue
+                # A cross-slot transition may overwrite a still-visible
+                # button. Capture its previous ID at every real assignment.
+                if (handoffs is None or owners[path] in builders or not axes or len(axes) != 1
+                        or initial[name] == len(family) or family[0] != "c_triggerControlTypeButton"
+                        or not all(slot and len(slot) == 1 and slot[0].isidentifier() for slot in slots[name])
+                        or not handoffs.bind(path, slots[name], owners[path])):
+                    continue
         yield path, family[0]
 
 
@@ -226,14 +232,14 @@ def split_indexed_children(tree, owners, kinds, builders, alternatives, report):
     builders.update(trimmed)
 
 
-def emit(source, fields, exclude, report, lines, rows, raw, builders, alternatives):
+def emit(source, fields, exclude, report, lines, rows, raw, builders, alternatives, handoffs=None):
     """Never claim a field already handled by a specialized restore route."""
     if not fields or "DialogControl" not in source:
         return {}
     dimensions = {p: loops for p, _, loops in rows}
     tree = index(source)
     owners = resolve(tree, {p:t for p,t in fields.items() if p not in exclude}, dimensions)
-    raw.update(raw_kinds(tree, owners, dimensions))
+    raw.update(raw_kinds(tree, owners, dimensions, handoffs, builders))
     split_indexed_children(tree, owners, raw, builders, alternatives, report)
     if owners:
         lines.append(galaxy("LiveOwner"))
@@ -244,11 +250,13 @@ def emit(source, fields, exclude, report, lines, rows, raw, builders, alternativ
     return owners
 
 
-def guard(stmt, field, parent, save, kind):
+def guard(stmt, field, parent, save, kind, displaced=False):
     flag = "true" if save else "false"
     prefix = f"if (!UMSF48_LiveOwner(k,{field},{parent},{flag})) {{ return; }} "
     if kind:
         args = f"k,{field},{parent},{kind}"
+        if displaced:
+            prefix += f"if (!UMSF48_DisplacedIO(k,{parent},{kind},{flag})) {{ return; }} "
         if save:
             prefix += f"if (!UMSF48_SaveRaw({args})) {{ return; }} "
         else:
@@ -257,7 +265,7 @@ def guard(stmt, field, parent, save, kind):
     return prefix + stmt
 
 
-def preflight(checks, key_line, path, parent, loops, kind, rebuild_parent):
+def preflight(checks, key_line, path, parent, loops, kind, rebuild_parent, displaced=False):
     """Check current indexed slots before rollback, then recheck on use.
 
     Global symbols here start with gv_ or a library prefix, so the generated
@@ -271,6 +279,8 @@ def preflight(checks, key_line, path, parent, loops, kind, rebuild_parent):
         checks.append(f"        if ({path}>0) {{")
     checks.extend((key_line, f"            if (!UMSF48_LiveOwner(k,{path},{parent},true)) {{ return false; }}"))
     if kind:
+        if displaced:
+            checks.append(f"            if (!UMSF48_CheckDisplaced(k,{parent},{kind},true)) {{ return false; }}")
         owner_key = binding_key(parent, "Dialog") if rebuild_parent else ""
         checks.append(f'            if (!UMSF48_CheckRaw(k,{path},{parent},{kind},true,"{owner_key}")) {{ return false; }}')
     else:

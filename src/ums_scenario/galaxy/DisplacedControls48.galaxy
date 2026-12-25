@@ -1,0 +1,113 @@
+// The last handle in a map variable is not necessarily the only control
+// left on screen. Remember visible, displaced siblings in allocation order.
+int UMSF48_DisplacedCount(string key) {
+    string head="UMS48.old."+key;
+    if (!DataTableValueExists(true,head)) { return 0; }
+    return DataTableGetInt(true,head);
+}
+
+int UMSF48_Handoff(string key,int previous,int current) {
+    int p=1;
+    int count;
+    string head="UMS48.old."+key;
+    if (previous<=0 || previous==current) { return current; }
+    while (p<c_maxPlayers) {
+        if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive && (UMSX_UIFlags(previous,p)&1)!=0) {
+            count=UMSF48_DisplacedCount(key)+1;
+            DataTableSetInt(true,head+"."+IntToString(count),previous);
+            DataTableSetInt(true,head,count);
+            return current;
+        }
+        p+=1;
+    }
+    return current;
+}
+
+// A count plus one distinguishes zero displaced objects from a missing row.
+// Preflight reads both timelines without allocating or destroying controls.
+bool UMSF48_CheckDisplaced(string key,int parent,int kind,bool beforeMutation) {
+    int n=UMSF48_DisplacedCount(key);
+    int saved=UMS_LoadInt(key+"Old48");
+    int i=1;
+    int id;
+    string head="UMS48.old."+key;
+    string error="";
+    if (saved<1 || n<0) { error="Invalid control history "; }
+    else if ((saved>1 || n>0) && parent<=0) { error="Missing history owner "; }
+    while (error=="" && (i<=n || i<saved)) {
+        if (i<saved && UMS_LoadInt(key+"Old."+IntToString(i)+"Raw48")!=kind+2) {
+            error="Invalid displaced control ";
+        }
+        if (i<=n) {
+            id=DataTableGetInt(true,head+"."+IntToString(i));
+            if (id<=0 || DialogControlGetDialog(id)!=parent || DialogControlGetType(id)!=kind) {
+                error="Wrong displaced control owner or kind ";
+            }
+        }
+        i+=1;
+    }
+    if (error=="") { return true; }
+    if (beforeMutation) { DataTableSetString(true,"UMS.Block",error+key); }
+    else { DataTableSetString(true,"UMS.VerifyError",error+key); }
+    return false;
+}
+
+bool UMSF48_DisplacedIO(string key,int parent,int kind,bool save) {
+    string head="UMS48.old."+key;
+    int n=UMSF48_DisplacedCount(key);
+    int count=n;
+    int i=1;
+    int id;
+    string slot;
+    string entry;
+    if (save) {
+        UMS_SaveInt(key+"Old48",n+1);
+    }
+    else {
+        if (!UMSF48_CheckDisplaced(key,parent,kind,false)) { return false; }
+        count=UMS_LoadInt(key+"Old48")-1;
+    }
+    while (i<=n || i<=count) {
+        slot=head+"."+IntToString(i);
+        entry=key+"Old."+IntToString(i);
+        id=0;
+        if (i<=n) { id=DataTableGetInt(true,slot); }
+        if (save) {
+            if (id<=0 || !UMSF48_LiveOwner(entry,id,parent,true) || !UMSF48_SaveRaw(entry,id,parent,kind)) {
+                DataTableSetString(true,"UMS.Block","Invalid previous control "+entry);
+                return false;
+            }
+            UMSX_StockPosition47(id);
+            UMSX_Control(entry,id,true);
+        }
+        else if (i>count) {
+            UMSL47_ForgetControl(id);
+            DialogControlDestroy(id);
+            DataTableValueRemove(true,slot);
+        }
+        else {
+            if (id<=0) {
+                id=UMSX_DialogControlCreate(parent,kind);
+                if (id<=0 || DialogControlGetDialog(id)!=parent || DialogControlGetType(id)!=kind) {
+                    DataTableSetString(true,"UMS.VerifyError","Cannot recreate previous control "+entry);
+                    return false;
+                }
+                DataTableSetInt(true,slot,id);
+                DataTableSetInt(true,head,i);
+            }
+            UMSX_Control(entry,id,false);
+        }
+        i+=1;
+    }
+    if (!save) { DataTableSetInt(true,head,count); }
+    return true;
+}
+
+void UMSF48_CheckPreviousLayout(string key) {
+    int n=UMSF48_DisplacedCount(key);
+    int i=1;
+    while (i<=n) {
+        UMSX_CheckStock47(key+"Old."+IntToString(i),DataTableGetInt(true,"UMS48.old."+key+"."+IntToString(i)));
+        i+=1;
+    }
+}

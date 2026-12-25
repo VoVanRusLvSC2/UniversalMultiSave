@@ -66,6 +66,7 @@ def generate(
     clock_keys=None,
     index_controls=False,
     data_folder=None,
+    handoffs=None,
 ):
     """Emit only bindings recognized in this map and list every skipped field."""
     code = clean(source)
@@ -809,7 +810,7 @@ def generate(
     live_links = {}
     if expanded:
         live_links = live_owners.emit(source, live_fields, specialized, report, lines, rows,
-                                      raw, builders, split_children)
+                                      raw, builders, split_children, handoffs)
         from .compiler.dialogs import emit_constructors, label_resets
         emit_constructors(lines,report,children,builders,eligible,paired)
         # Reset workers call the individual child factories declared above.
@@ -830,6 +831,12 @@ def generate(
             signature = (signature, "split-children48", split)
     # Identical declarations can route a button to different windows.
     # Fingerprint resolved globals and axes, never scratch names or offsets.
+    displaced = handoffs.counts if handoffs is not None else {}
+    if displaced:
+        lines.append(galaxy("DisplacedControls48"))
+        signature = (signature, "displaced48", sorted(displaced.items()))
+        for path, count in sorted(displaced.items()):
+            report.append(f"Displaced48\tControl\t{path}\t{live_links[path]}\t{count}")
     if live_links:
         signature = (signature, "live-owners48", sorted(live_links.items()))
     from .compiler.selections import compile_selections
@@ -860,7 +867,7 @@ def generate(
             staged=(staged if expanded else {}), frames=frames, seat_pairs=seat_pairs,
             paired=paired, builders=builders, private=private,
             reset_parents=(reset_parents if expanded else {}), positioned=positioned,
-            live_links=live_links, raw_controls=raw,
+            live_links=live_links, raw_controls=raw, displaced=displaced,
         ),
         emit.WorldBindings(
             motion=motion, visuals=visuals, visual_paths=visual_paths,

@@ -129,7 +129,7 @@ def _ranges(source, tree):
              enumerate(re.finditer(r"[\U00010000-\U0010ffff]",source))]
     if extra:
         if tree.get("widgets"):
-            for group, column in (("delayedChildren", 2), ("claimSlots", 2), ("recipes", 4), ("unboundChildren", 2), ("anonymousPlans", 2)):
+            for group, column in (("delayedChildren", 2), ("claimSlots", 2), ("buttonTransfers", 2), ("recipes", 4), ("unboundChildren", 2), ("anonymousPlans", 2)):
                 for site in tree["widgets"].get(group, ()):
                     site[column] -= bisect_left(extra, site[column])
             for site in tree["widgets"].get("delayedParents", ()):
@@ -187,15 +187,30 @@ def _worker_parser():
     return vm, vm.get("umsWorkerErrors")
 
 
+def _query(name, text, *args):
+    """Retry a resource failure once in isolation, preserving syntax results."""
+    import quickjs
+    if len(text) < 4 * 1024 * 1024:
+        vm, worker = _worker_parser()
+        try:
+            return vm.get(name)(text, *args)
+        except quickjs.JSException as exc:
+            # QuickJS can return a bare null exception under memory pressure.
+            # A normal JS null result (syntax diagnostics) must not be retried.
+            message = str(exc).strip().lower()
+            if message != "null" and "out of memory" not in message and "interrupted" not in message:
+                raise
+            _worker_parser.cache_clear()
+            del vm, worker
+    fresh = _vm(full=True)
+    fresh.set_memory_limit(768 * 1024 * 1024)
+    return fresh.get(name)(text, *args)
+
+
 def call_sites(source, names, *, exclude_local=False):
     """Direct identifier calls only. None means syntax diagnostics."""
     text = _parser_input(source)
-    if len(text)>=4*1024*1024:
-        vm = _vm()
-        vm.set_memory_limit(768*1024*1024)
-    else:
-        vm, _ = _worker_parser()
-    sites = json.loads(vm.get("umsCallSites")(text, json.dumps(sorted(names)), exclude_local))
+    sites = json.loads(_query("umsCallSites", text, json.dumps(sorted(names)), exclude_local))
     if not sites:
         return sites
     return _ranges(text, dict(functions=[], calls=sites, nodes=[], preambles=[]))["calls"]
@@ -206,12 +221,7 @@ def dialog_retirements(source):
     if "DialogDestroy" not in source and "DialogControlDestroy" not in source:
         return dict(script=False, global_ui=False, all_controls=False)
     text = _parser_input(source)
-    if len(text)>=4*1024*1024:
-        vm = _vm()
-        vm.set_memory_limit(768*1024*1024)
-    else:
-        vm, _ = _worker_parser()
-    result = vm.get("umsDialogRetirements")(text)
+    result = _query("umsDialogRetirements", text)
     if result is None:
         return dict(script=True, global_ui=True, all_controls=True)
     row = json.loads(result)
@@ -220,12 +230,7 @@ def dialog_retirements(source):
 
 def moved_regions(source):
     text = _parser_input(source)
-    if len(text)>=4*1024*1024:
-        vm = _vm()
-        vm.set_memory_limit(768*1024*1024)
-    else:
-        vm, _ = _worker_parser()
-    return json.loads(vm.get("umsMovedRegions")(text))
+    return json.loads(_query("umsMovedRegions", text))
 
 
 def panel_stamps(source):
