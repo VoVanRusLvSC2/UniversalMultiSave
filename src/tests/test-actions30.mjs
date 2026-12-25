@@ -819,3 +819,47 @@ a.TechTreeSetProduceCap=()=>{};
 restore(afterCaps);
 assert.match(table.get('UMS.VerifyError'),/Production cap/);
 console.log('PASS production caps retain zero, category, initial value, remapping x100 and reject malformed rows or failed writes');
+
+// A raw image can be checkpointed before its first blend setter.
+load(null,['UMSX_ObserveInt','UMSX_DialogControlSetPropertyAsInt']);
+const blends=[null,0,6];
+let reads=0;
+Object.assign(a,{
+ c_maxPlayers:3,PlayerType:()=>1,c_playerTypeUser:1,PlayerStatus:()=>1,c_playerStatusActive:1,
+ c_triggerControlPropertyRotation:11,c_triggerControlPropertyImageType:12,
+ c_triggerControlPropertyBlendMode:30,c_triggerControlPropertyRenderPriority:13,
+ c_triggerControlPropertyRenderType:14,c_triggerControlPropertyHotkey:15,c_triggerControlPropertyAllowedButtons:16,
+ DialogControlGetType:()=>a.c_triggerControlTypeImage,
+ DialogControlGetPropertyAsInt(id,prop,p){
+   assert.equal(id,850);assert.equal(prop,30);reads++;return blends[p];
+ },
+ DialogControlSetPropertyAsInt(id,prop,pg,value){
+   assert.equal(id,850);assert.equal(prop,30);for(const p of pg)blends[p]=value;
+ }
+});
+table.set("UMS.xml.851","template");
+a.UMSX_RawGeometry(851);
+a.UMSX_RawGeometry(850);
+assert.equal(reads,2);
+for(let p=1;p<=2;p++)a.UMSX_Properties("blend"+p,"UMS.ui.850."+p,850,p,[p],true);
+for(let n=0;n<100;n++){
+ a.UMSX_DialogControlSetPropertyAsInt(850,30,[1,2],4);
+ for(let p=1;p<=2;p++)a.UMSX_Properties("blend"+(3-p),"UMS.ui.850."+p,850,p,[p],false);
+ assert.deepEqual(blends,[null,6,0]);
+}
+console.log("PASS image blend before first setter, explicit zero, remapped seats and XML exclusion x100");
+
+assert(slots.delete('Intblend1Prop2048'));
+table.delete('UMS.VerifyError');
+blends[2]=4;
+a.UMSX_Properties('blend1','UMS.ui.850.2',850,2,[2],false);
+assert.equal(blends[2],4);
+assert.match(table.get('UMS.VerifyError'),/Missing blend mode blend1 P2/);
+console.log("PASS missing blend payload rejected before mutation");
+
+table.delete('UMS.VerifyError');
+blends[1]=0;
+a.DialogControlSetPropertyAsInt=()=>{};
+a.UMSX_Properties('blend2','UMS.ui.850.1',850,1,[1],false);
+assert.match(table.get('UMS.VerifyError'),/blend2 P1 BlendMode expected 6 got 0/);
+console.log("PASS ignored blend setter reported with seat and actual value");

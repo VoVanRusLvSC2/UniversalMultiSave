@@ -1601,10 +1601,22 @@ console.log("PASS a consumed one-shot keeps its original duration, stays physica
 
 // A raw image has no texture argument. The first later write must be reversible.
 const prevType=api.DialogControlGetType;
+let sourceSeat=0;
+api.c_triggerControlPropertyBlendMode=30;
+api.DialogControlSetPropertyAsInt=(id,prop,pg,value)=>{
+ assert.equal(prop,30);
+ assert.equal(value,(sourceSeat||pg[0])-1);
+};
+api.DialogControlGetPropertyAsInt=(id,prop,p)=>{
+ assert.equal(prop,30);
+ assert([303,304].includes(id));
+ return (sourceSeat||p)-1;
+};
 api.DialogControlGetType=()=>api.c_triggerControlTypeImage;
 for(const ctor of [api.UMSX_DialogControlCreate,api.UMSX_DialogControlCreateInPanel]){
  const id=ctor(1,api.c_triggerControlTypeImage);
  for(const p of [1,2]){
+  assert.equal(registry['UMS.ui.'+id+'.'+p+'Prop2048'],p-1);
   const key='rawImage'+id+'p'+p;
   api.UMSX_Appearance(key,id,p,[p],true);
   paints.length=0;
@@ -1620,6 +1632,7 @@ for(const ctor of [api.UMSX_DialogControlCreate,api.UMSX_DialogControlCreateInPa
  }
 }
 // A recreated destination can have a different player number and ID.
+sourceSeat=1;
 api.UMSX_DialogControlSetPropertyAsString(304,4,[2],'other.dds');
 paints.length=0;
 api.UMSX_Appearance('rawImage303p1',304,2,[2],false);

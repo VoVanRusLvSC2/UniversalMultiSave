@@ -36,3 +36,24 @@ with tempfile.TemporaryDirectory() as temp:
     else:
         raise AssertionError("mixed revisions")
 print("PASS UI batch inventory separates maps, cells, route families and build revisions")
+
+with tempfile.TemporaryDirectory() as temp:
+    root = Path(temp)
+    manifest = root/"manifest.csv"
+    report = root/"pair.tsv"
+    def paired(route):
+        report.write_bytes(("Partial\tDialog\tpanel[i0]\tExisting window\n"
+                            "Partial\tControl\timg[i0]\tExisting control\n"+route).encode())
+        manifest.write_text(header+f"A,pair.tsv,{hashlib.sha256(report.read_bytes()).hexdigest()},r1\n")
+        return list(batches(inventory(manifest)))
+    route="PlayerImage\tpanel[i0]\timg[i0]\tUMSW_Run2\tseat\t13"
+    groups=paired(route)
+    assert {g["kind"] for g in groups}=={"Dialog","Control"}
+    assert all(tuple(g["field_routes"])==("PlayerImage",) for g in groups)
+    try:
+        paired(route.replace("13","0"))
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Invalid pair accepted")
+print("PASS player image pairs occupy both UI routes and reject invalid capacity")

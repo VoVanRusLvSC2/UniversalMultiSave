@@ -41,6 +41,20 @@ def read_evidence(path):
             mechanisms[name] = Counter()
             for line, text in enumerate(contents.decode("utf-8-sig").splitlines(), 1):
                 state, *values = text.split("\t", 3)
+                if state == "PlayerImage":
+                    # One worker owns a pair. Changes to the seat cursor or
+                    # capacity invalidate both sides even with stable names.
+                    parts = text.split("\t")
+                    if len(parts) != 6 or not all(parts):
+                        raise ValueError(f"{name}:{line}: incomplete player image")
+                    _, panel, image, worker, seat, size = parts
+                    if (panel == image or not worker.startswith("UMSW_Run")
+                            or not worker[8:].isdecimal() or not seat.isidentifier()
+                            or not size.isdecimal() or not 2 <= int(size) <= 16):
+                        raise ValueError(f"{name}:{line}: invalid player image")
+                    for kind, field, peer in (("Control",image,panel), ("Dialog",panel,image)):
+                        owner = "\t".join((peer,worker,seat,size))
+                        mechanisms[name][(state,kind,field,owner)] += 1
                 if state == "OverlayReview48":
                     if len(values) < 2 or not values[0].isdecimal():
                         raise ValueError(f"{name}:{line}: missing overlay worker")

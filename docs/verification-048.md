@@ -2023,3 +2023,9 @@ KSP packed rebuild retained 311 fields with unchanged verdicts against R721. Fou
 Run python tools/replay_ui.py MANIFEST.csv ARCHIVE_FOLDER to check existing NAME_UMS.SC2Map files. Add --route ClickSelection48 to sample that family. Output is JSON Lines. Pin archive digests separately when comparing builds. Report digests are validated before sampling. Always rebuild after generator edits.
 
 R725 negative control with current checks, 12 archives in 54.28 s summed inspection time. Eight failed the newer callback readback requirement, one lacked the expected child presence validator, three passed. R732 KSP passed ClickSelection48 replay in 4.23 s vs 104.8 s preparation. These are static checks, not gameplay or new coverage verdicts.
+
+### R734 · Player image blend rollback
+
+Roleplay packed inspection found 21 player-image pairs vs 19 in R725. Added target and broken-glass families (13 array slots each), none lost. R734 retained 1644 fields, 132 Partial, zero Blocked/Unsupported. Pair inventory now includes both parent and child. No verdict promotion.
+
+Native raw image construction captures the initial per-seat integer blend property. The player-image AST accepts SDK blend constants and rejects computed setup effects. The build snapshot preceded the final payload and readback checks. Those checks passed the simulated native tests (actions30, restore23), including ignored writes, missing payload, remapped seats and explicit zero. Player-images48, initial-layout47, UI batches and report comparison also passed. Still needs a fresh integrated game build and real SC2 validation of image reads.

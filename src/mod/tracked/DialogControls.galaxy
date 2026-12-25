@@ -501,7 +501,14 @@ void UMSX_RawGeometry(int id) {
             m="UMS.ui."+IntToString(id)+"."+IntToString(p);
             // Only raw image constructors have a known empty texture.
             // XML controls inherit art and never enter this path.
-            if (blank) { DataTableSetString(true,m+"Image",""); }
+            if (blank) {
+                DataTableSetString(true,m+"Image","");
+                // Capture before the first setter, including a zero-tick wait
+                // between creation and the script's first blend override.
+                if (DataTableValueExists(true,m+"Prop")) { DataTableSetInt(true,m+"Prop",DataTableGetInt(true,m+"Prop")|2048); }
+                else { DataTableSetInt(true,m+"Prop",2048); }
+                DataTableSetInt(true,m+"Prop2048",DialogControlGetPropertyAsInt(id,c_triggerControlPropertyBlendMode,p));
+            }
             DataTableSetInt(true,m+"W",DialogControlGetWidth(id,p));
             DataTableSetInt(true,m+"H",DialogControlGetHeight(id,p));
             pos=UMSX_LayoutKey(id,p);

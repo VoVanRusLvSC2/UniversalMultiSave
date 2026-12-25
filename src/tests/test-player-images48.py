@@ -48,6 +48,14 @@ def build(text, drop=False):
     if drop:
         state.staged_bindings.clear()
     return generate(text,(),(),expanded=True,transformed=worker,scripts=state)
+blend=source.replace("DialogControlSetSize(", """libNtve_gf_SetDialogItemBlendMode(gv_badges[seat], c_triggerBlendModeAdd, PlayerGroupAll());
+        Wait(0.0, c_timeGame);
+        DialogControlSetSize(""")
+assert "PlayerImage\t" in build(blend)[1]
+for bad in (blend.replace("c_triggerBlendModeAdd","Compute()"),
+            blend.replace("c_triggerBlendModeAdd, PlayerGroupAll()", "c_triggerBlendModeAdd, Compute()"),
+            "int c_triggerBlendModeAdd;"+blend):
+    assert "PlayerImage\t" not in build(bad)[1]
 code,report=build(source)
 assert "PlayerImage\tgv_windows[i0]\tgv_badges[i0]" in report
 assert "PlayerImage\t" not in build(source,True)[1]

@@ -378,6 +378,12 @@ function umsPlayerImages(file,functions,tag,text,call,binary,expr,owners,activat
     const windows=new Set(["DialogSetVisible","DialogSetImageVisible"]);
     const controls=new Set(["DialogControlSetVisible","DialogControlSetEnabled","DialogControlSetSize",
         "DialogControlFadeTransparency","libNtve_gf_SetDialogItemImage"]);
+    const blend="libNtve_gf_SetDialogItemBlendMode";
+    const blendModes=new Set(["Normal","Multiply","Lighten","Darken","Add","Subtract","Alpha"]
+        .map(mode=>"c_triggerBlendMode"+mode));
+    const validBlend=n=>call(n)===blend && !unsafe.has(blend) && n.arguments.length===3 &&
+        tag(n.arguments[1])==="Identifier" && blendModes.has(text(n.arguments[1])) &&
+        !unsafe.has(text(n.arguments[1]));
     function exclusive(key,binding,child,create) {
         return arrays.get(key)?.every(n=>{
             const ref=n.parent;
@@ -391,7 +397,7 @@ function umsPlayerImages(file,functions,tag,text,call,binary,expr,owners,activat
                 while(owner && tag(owner)!=="FunctionDeclaration") owner=owner.parent;
                 return owner===init[0];
             }
-            return p.arguments?.[0]===ref && (p===create ||
+            return p.arguments?.[0]===ref && (p===create || (child && validBlend(p)) ||
                 ((child?controls:windows).has(call(p)) && !unsafe.has(call(p))));
         });
     }
@@ -451,11 +457,12 @@ function umsPlayerImages(file,functions,tag,text,call,binary,expr,owners,activat
         const parent=text(bind.left.expression),child=text(link.left.expression);
         if(parent===child || collisions.has(parent) || collisions.has(child) ||
            !exclusive(parent,bind,false,create) || !exclusive(child,link,true,null)) continue;
-        if(!steps.slice(4).every(n=>(controls.has(call(n)) || windows.has(call(n))) &&
+        if(!steps.slice(4).every(n=>validBlend(n) ? text(n.arguments[0])===text(link.left) :
+            (controls.has(call(n)) || windows.has(call(n))) &&
             !unsafe.has(call(n)) && text(n.arguments[0])===text(controls.has(call(n))?link.left:bind.left))) continue;
         // Setters may read a player array but must not run a nested constructor,
         // mutate the cursor or invoke an opaque helper during evaluation.
-        const params=steps.slice(4).flatMap(n=>n.arguments.slice(1));
+        const params=steps.slice(4).flatMap(n=>n.arguments.slice(validBlend(n)?2:1));
         while(params.length && valid) {
             const n=params.pop();
             if(tag(n)==="ElementAccessExpression" && tag(n.expression)==="Identifier" &&
