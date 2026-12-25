@@ -173,7 +173,16 @@ def verify_scalar_widgets(stream, ends, fields, rows=()):
 
 
 def _late_constructor(names, start, replay):
-    """Read the entire constructor, including nested arguments, before a claim."""
+    """Compare the constructor and any instant fade preceding the claim."""
+    fade = ()
+    # Inspect the preceding call, ignoring parentheses in nested arguments.
+    if start and names[start-1] == ";":
+        pos = _call_start(names, start-1)
+        if pos is not None and names[pos] in ("UMSX_Fade", "DialogControlFadeTransparency"):
+            if replay and names[pos] != "UMSX_Fade":
+                return ()
+            fade = tuple(names[pos+1:start])
+            start = pos
     if replay:
         # A factory wraps the call in if (creator(...)<=0) { ... return; }.
         if start < 1 or names[start-1] != "}":
@@ -186,16 +195,22 @@ def _late_constructor(names, start, replay):
         end = guard - 3
     else:
         end = start - 1
-    if end <= 1 or names[end-1] != ")":
+    pos = _call_start(names, end)
+    if pos is None or not names[pos].removeprefix("UMSX_").startswith("libNtve_gf_CreateDialogItem"):
         return ()
+    return tuple(names[pos:end]) + fade
+
+
+def _call_start(names, end):
+    """Find the callee for a token slice ending just after the closing parenthesis."""
+    if end <= 1 or names[end-1] != ")":
+        return None
     depth = 1
     pos = end - 1
     while pos > 0 and depth:
         pos -= 1
         depth += (names[pos] == ")") - (names[pos] == "(")
-    if depth or not pos or not names[pos-1].removeprefix("UMSX_").startswith("libNtve_gf_CreateDialogItem"):
-        return ()
-    return tuple(names[pos-1:end])
+    return pos-1 if not depth and pos else None
 
 
 def verify_source_claims(sources, fields, rows=()):

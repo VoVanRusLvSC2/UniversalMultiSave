@@ -180,3 +180,72 @@ for unsafe in ("DialogCreate(1,1,c_anchorCenter,0,0,false);", "Wait(0.1,c_timeGa
     assert "CreateDialogItemImage(DialogLastCreated(),20," in bind(other)[1]
 assert not index(via_callback+"void More(){ TriggerExecute(pending,false,false); }")["widgets"]["delayedParents"]
 print("PASS private dispatch only crosses a verified non-yielding presentation callback")
+
+# A random choice may separate window setup and the final child.
+# Reconstruction must preserve its result without evaluating RandomInt again.
+choice = """
+int gv_panel;
+int gv_caption;
+int gv_result;
+void Present(){
+    DialogCreate(150,75,c_anchorTop,0,50,true);
+    gv_panel=DialogLastCreated();
+    DialogSetImageVisible(gv_panel,false);
+    gv_result=RandomInt(1,6);
+    libNtve_gf_CreateDialogItemLabel(gv_panel,150,50,c_anchorTop,20,40,StringToText(""),ColorWithAlpha(0,0,0,0),false,2.0);
+    DialogControlFadeTransparency(DialogControlLastCreated(),PlayerGroupAll(),0.0,40.0);
+    gv_caption=DialogControlLastCreated();
+}
+void Drop(){DialogDestroy(gv_panel);}
+"""
+state, original = bind(choice)
+program, inventory = generate("", [], [], expanded=True, scripts=state)
+assert "DelayedFactory48\tControl\tgv_caption\tgv_panel" in inventory
+assert "RandomInt" not in program
+verify_recipes(program, inventory, original)
+for mutation in ("0.0,41.0", "1.0,40.0"):
+    damaged = program.replace("0.0,40.0", mutation)
+    assert damaged != program
+    try:
+        verify_recipes(damaged, inventory, original)
+    except ValueError as exc:
+        assert "differs from source" in str(exc)
+    else:
+        raise AssertionError("altered fade survived verification")
+for mutation in ("1.0,40.0", "0.0,Compute()", "0.0,gv_result"):
+    assert "gv_caption" not in bind(choice.replace("0.0,40.0",mutation))[0].scalar_widgets
+print("PASS independent caption restores the instant fade without rerolling a random choice")
+
+vm = widget_vm(program)
+for module in ("WidgetIdentity", "WidgetSlot", "ObservedWidget"):
+    install(vm, galaxy(module))
+vm.eval("""
+let gv_panel=0,gv_caption=0,gv_result=0,rolls=0,fades=[];
+const c_anchorTop=1, PlayerGroupAll=()=>1, DialogSetImageVisible=()=>{};
+const libNtve_gf_CreateDialogItemLabel=libNtve_gf_CreateDialogItemImage;
+const ColorWithAlpha=Color;
+function RandomInt(){return ++rolls;}
+function UMSX_Fade(id,group,duration,value){
+    if(!pictures.has(id)||duration!==0||value!==40)throw Error("bad fade");
+    fades.push(id);
+}
+const DialogControlFadeTransparency=UMSX_Fade;
+""")
+install(vm, original[original.index("void Present"):])
+install(vm, program[program.index("void UMSX_Scalar"):program.index("void UMS_AutoRefresh")])
+install(vm, program[program.index("void UMS_AutoSave"):program.index("void UMS_AutoRestore")])
+prepare = program[program.index("void UMS_AutoPrepareFields"):]
+stream = list(tokens(prepare))
+install(vm, prepare[:stream[pairs(stream)[4]].end])
+vm.eval("""
+for(let i=1;i<=100;i++){
+    bank.clear(); fades=[]; Present(); UMS_AutoSave();
+    const previous=gv_caption;
+    Drop(); UMS_AutoPrepareFields(); UMS_AutoPrepareFields();
+    if(rolls!==i || previous===gv_caption || pictures.get(gv_caption)!==gv_panel ||
+       fades.length!==2 || fades[1]!==gv_caption || pictures.size!==1 || errors.length)
+        throw Error("caption rebuild "+JSON.stringify(errors));
+    Drop();
+}
+""")
+print("PASS 100 recreated captions with one fade per new handle and no extra random draw")

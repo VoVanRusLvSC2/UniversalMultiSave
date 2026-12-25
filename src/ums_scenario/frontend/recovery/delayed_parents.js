@@ -25,6 +25,20 @@ function umsDelayedParents(file,{tag,spell,call,sdkUI,keepsDialog,hiddenCalls,de
     const globals=new Set(file.statements.filter(n=>tag(n)==="VariableDeclaration" &&
         spell(n.type)==="int").map(n=>spell(n.name)));
     const global=n=>tag(n)==="Identifier" && globals.has(spell(n)) && !localNames.has(spell(n));
+    // A zero-duration fade cannot yield or replace LastCreated. Replay
+    // this initializer only when every argument is independent of the map.
+    function childBinding(list,index) {
+        const fade=direct(list[index]);
+        if (call(fade)!=="DialogControlFadeTransparency") return [fade,""];
+        const [control,group,duration,value]=fade.arguments;
+        if (fade.arguments.length!==4 || !sdkUI(fade) ||
+            call(control)!=="DialogControlLastCreated" || !sdkUI(control) ||
+            call(group)!=="PlayerGroupAll" || group.arguments.length ||
+            hiddenCalls.has("PlayerGroupAll") || defs.has("PlayerGroupAll") ||
+            tag(duration)!=="NumericLiteral" || Number(spell(duration))!==0 ||
+            tag(value)!=="NumericLiteral") return [null,""];
+        return [direct(list[index+1]),spell(fade)+"; "];
+    }
     for (const fn of file.statements) {
         if (tag(fn)!=="FunctionDeclaration" || !fn.body) continue;
         const list=fn.body.statements;
@@ -33,12 +47,16 @@ function umsDelayedParents(file,{tag,spell,call,sdkUI,keepsDialog,hiddenCalls,de
             const expr=direct(list[i]), name=call(expr);
             if (creates.has(name) && sdkUI(expr) && global(expr.arguments[0]) &&
                 expr.arguments.slice(1).every(constant)) {
-                const child=direct(list[i+1]);
+                const [child,initializer]=childBinding(list,i+1);
                 if (assigns(child) && global(child.left) && call(child.right)==="DialogControlLastCreated" &&
                     sdkUI(child.right)) {
                     const id=spell(child.left);
-                    explicitChildren.push([spell(expr.arguments[0]),id,child.right.pos,
-                        spell(expr)+"; "+id+"=DialogControlLastCreated();"]);
+                    const recipe=[spell(expr.arguments[0]),id,child.right.pos,
+                        spell(expr)+"; "+initializer+id+"=DialogControlLastCreated();"];
+                    explicitChildren.push(recipe);
+                    // The owner is explicit. Never copy intervening scenario
+                    // operations (random choices, rewards) into this factory.
+                    if (initializer) children.push(recipe);
                 }
             }
             if (name==="DialogCreate") {
