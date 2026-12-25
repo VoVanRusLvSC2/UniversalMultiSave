@@ -61,6 +61,10 @@ def describe_children(source, triggers, children, report):
     """Fixed scalar children can be selected by clicks, check changes or both."""
     facts = index(source).get("widgets", {})
     listeners, tests = facts.get("clicks", ((), ()))
+    click_owners = {triggers[t]: t for t, count in Counter(listeners).items() if count==1 and t in triggers}
+    for (fn,target,alias), count in sorted(Counter(map(tuple, facts.get("localClicks", ()))).items()):
+        if target in children and fn in click_owners and "[" not in target:
+            report.append(f"LocalClick49\tControl\t{target}\t{click_owners[fn]}\t{fn}\t{target}\t{count}\t{alias}")
     for category, names in (("ChildClick49", listeners), ("ChildChecked49", facts.get("checkedListeners", ()))):
         owners = {triggers[t]: t for t, count in Counter(names).items() if count == 1 and t in triggers}
         for (fn, field, slot), count in sorted(Counter(map(tuple, tests)).items()):
@@ -123,6 +127,8 @@ def verify_click_routes(stream, ends, rows):
             args = (*args[:-1], "c_triggerControlEventTypeChecked")
         resolved = indexed_path(target) if route in {"LocalClick49","IndexedClick49","ReverseClick49","ExcludedClick49","ProjectedChecked49","PredicateClick49"} else re.sub(r"\[\d+\]$", "[i0]", target)
         allowed = child_handles if route in {"ChildClick49","ChildChecked49"} else controls
+        if route=="LocalClick49" and path in child_handles:
+            allowed = child_handles
         if route=="PredicateClick49":
             caller, arg = predicates[fn,target]
             parent = bodies.get(caller, [])
@@ -146,9 +152,13 @@ def verify_click_routes(stream, ends, rows):
         body = bodies.get(fn, [])
         if route == "LocalClick49":
             alias = aliases[fn,target]
-            dispatch = [workers[w] for j,w in enumerate(body) if w in workers and
-                        w.startswith("UMSX_Action") and body[j+1:j+4]==["(",")",";"]]
-            hits = sum(_local_hits(b, alias, target) for b in [body,*dispatch])
+            dispatch = [w for j,w in enumerate(body) if w in workers and body[j+1:j+4]==["(",")",";"]]
+            hits = _local_hits(body, alias, target)
+            for name in dispatch:
+                if name.startswith("UMSX_Action"):
+                    hits += _local_hits(workers[name], alias, target)
+                elif name.startswith("UMSW_Run"):
+                    hits += _resumed_local_hits(workers[name], owner, alias, target)
             if len(dispatch)>1 or not hits or hits!=int(count):
                 raise ValueError(f"Changed local click dispatch for {target} in {fn}")
             continue
@@ -259,10 +269,16 @@ def _local_hits(words, alias, target):
             continue
         j = i+6
         while words[j:j+4]==["if","(",alias,"=="]:
-            if words[j+5:j+12]!=["[","EventPlayer","(",")","]",")","{"]:
+            end = j+5
+            while words[end:end+1]==["."]:
+                end += 2
+            if words[end:end+5]==["[","EventPlayer","(",")","]"]:
+                end += 5
+            arm = "".join(words[j+4:end])
+            if not re.fullmatch(r"[a-zA-Z_]\w*(?:\.\w+)*(?:\[EventPlayer\(\)\])?", arm) or words[end:end+2]!=[")","{"]:
                 break
-            hits += target==words[j+4]+"[EventPlayer()]"
-            j += 12
+            hits += target==arm
+            j = end+2
             depth = 1
             while depth and j<len(words):
                 depth += (words[j]=="{")-(words[j]=="}")
@@ -270,4 +286,60 @@ def _local_hits(words, alias, target):
             if words[j:j+1]!=["else"]:
                 break
             j += 1
+    return hits
+
+
+def _resumed_local_hits(words, owner, alias, target):
+    """Match the compiler's guarded switch and the event frame it resumes from."""
+    if "[" in target or words.count(alias)<2:
+        return 0
+    code = " ".join(words)
+    assignments = [j for j,w in enumerate(words) if w==alias and words[j+1:j+2]==["="]]
+    initial = [j for j in assignments if words[j+2:j+4]==["uwEventDialogControl",";"]]
+    if len(initial)!=1 or code.count(f"int {alias} ;")!=1:
+        return 0
+    start = initial[0]
+    prefix = "".join(words[:start])
+    slot = re.search(r"uwEventDialogControl=(uwDatacontrol\d+)\[uwSlot\];", prefix)
+    if (not slot or f"uwParent=UMSW_Parent({owner},uwSlot);" not in prefix
+            or prefix.count("uwEventDialogControl=EventDialogControl();")!=1
+            or f"{slot[1]}[uwSlot]=uwEventDialogControl;" not in "".join(words)
+            or sum(w=="uwEventDialogControl" and words[i+1:i+2]==["="] for i,w in enumerate(words))!=2):
+        return 0
+    for j in assignments:
+        if j==start:
+            continue
+        field = words[j+2]
+        if (j>start or not re.fullmatch(r"uwDatacontrol\d+",field) or field==slot[1]
+                or words[j+3:j+7]!=["[","uwSlot","]",";"]
+                or f"{field}[uwSlot]={alias};" not in "".join(words)):
+            return 0
+    # Consume only generated pc guards and chained else-if arms. A statement
+    # between the cursor assignment and the switch invalidates the proof.
+    j = start+4
+    if words[j:j+2]==["}","if"]:
+        end = next((k for k in range(j,min(j+18,len(words))) if words[k]=="{"),None)
+        if end is None or not re.fullmatch(
+                r"\}if\(uwPc==0\|\|(?:false|\(uwPc>=\d+&&uwPc<=\d+\))\)", "".join(words[j:end])):
+            return 0
+        j = end+1
+    hits = 0
+    while words[j:j+2]==["if","("]:
+        try:
+            end = words.index("{",j+2)
+        except ValueError:
+            return 0
+        arm = re.fullmatch(r"if\((?:false|\(uwPc>=\d+&&uwPc<=\d+\))\|\|\(uwPc==0&&\("+
+                           re.escape(alias)+r"==([a-zA-Z_]\w*(?:\.\w+)*)\)\)\)", "".join(words[j:end]))
+        if not arm:
+            return 0
+        hits += arm[1]==target
+        depth = 1
+        j = end+1
+        while depth and j<len(words):
+            depth += (words[j]=="{")-(words[j]=="}")
+            j += 1
+        if words[j:j+1]!=["else"]:
+            break
+        j += 1
     return hits

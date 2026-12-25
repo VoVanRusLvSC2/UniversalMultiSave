@@ -33,6 +33,7 @@ class UIGraph:
     panel_routes: dict = field(default_factory=dict)
     samples: dict[str, int] = field(default_factory=dict)
     built: dict = field(default_factory=dict)
+    builder_anchors: dict = field(default_factory=dict)
     registered_windows: dict = field(default_factory=dict)
     registered: dict = field(default_factory=dict)
     profiles: set[str] = field(default_factory=set)

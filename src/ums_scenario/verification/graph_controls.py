@@ -143,7 +143,20 @@ def built_controls(source, report, graph, raw, children, includes):
     for site, native, *_ in facts.get("rawControls", ()):
         name = facts["widgetOwners"][site][0]
         kinds.setdefault(name,set()).add(native)
-    for i, line in enumerate(report.copy()):
+    # Resolve scalar hosts first. Both the preset projection and the original
+    # cursor analysis must identify the same, independently proven sibling.
+    hosts = dict(facts.get("placementHosts", ()))
+    links = {}
+    for row in report:
+        if row.startswith("WindowPreset\t"):
+            _, owner, _, _, pairs = row.split("\t")
+            for pair in pairs.split(","):
+                if ">" in pair:
+                    child, target = pair.split(">")
+                    links[child] = (owner, target)
+    ordered = sorted(enumerate(report.copy()), key=lambda pair: len(pair[1].split("\t"))>2 and
+                     pair[1].split("\t")[2] in links)
+    for i, line in ordered:
         parts = line.split("\t", 3)
         if parts[:2] != ["Partial", "Control"]:
             continue
@@ -169,11 +182,22 @@ def built_controls(source, report, graph, raw, children, includes):
             continue
         if any((path, fn) not in routes for fn in events):
             continue
-        if not set(writes) <= covered_operations(kind,makers,baseline):
+        allowed = covered_operations(kind, makers, baseline)
+        if "DialogControlSetPositionRelative" in writes:
+            owner, target = links.get(path, (None, None))
+            if (codec != "Child" or owner != parent or hosts.get(name) != [target]
+                    or target not in graph.built or graph.built[target][1:] != (parent, "Child")
+                    or target in graph.builder_anchors):
+                continue
+            allowed.add("DialogControlSetPositionRelative")
+        if not set(writes) <= allowed:
             continue
         if checkbox and any(not any(r.startswith(f"ChildChecked49\tControl\t{path}\t") and
                                      r.split("\t")[4]==fn for r in report) for fn in events):
             continue
+        if "DialogControlSetPositionRelative" in writes:
+            graph.builder_anchors[path] = target
+            report.append(f"BuilderAnchor49\tControl\t{path}\t{target}")
         if checkbox:
             report.append(f"BuilderCheckbox49\tControl\t{path}\t{makers[0]}")
         graph.built[path] = native, parent, codec

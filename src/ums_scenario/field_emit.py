@@ -580,6 +580,13 @@ def transfer(lines: list[str], plan: FieldLayout,
                         projected = str(codec == "Raw48").lower()
                         output.stock_checks.append(
                             f"    if (!UMSF49_Built(k,{v},{owner},{native},false,{projected})) {{ return false; }}")
+                        if path in ui.graph.builder_anchors:
+                            sibling = ui.graph.builder_anchors[path]
+                            stamp = binding_key(sibling, "Control")
+                            if sibling in plan.conflicts:
+                                sibling = "@global@" + sibling
+                            output.stock_checks.append(
+                                f'    if (!UMSF49_BuilderAnchor(k,"{stamp}",{sibling},false)) {{ return false; }}')
                     if path in ui.graph.profiles:
                         owner = ui.live_links[path]
                         if owner in plan.conflicts:
@@ -614,6 +621,10 @@ def transfer(lines: list[str], plan: FieldLayout,
                     if path in ui.graph.built:
                         native = ui.graph.built[path][0]
                         output.checks.append(f'        if (!UMSF49_Built("{key}",0,0,{native},true,false)) {{ return false; }}')
+                        if path in ui.graph.builder_anchors:
+                            stamp = binding_key(ui.graph.builder_anchors[path], "Control")
+                            output.checks.append(
+                                f'        if (!UMSF49_BuilderAnchor("{key}","{stamp}",0,true)) {{ return false; }}')
                     output.report.append(f"ChildPresence48\tControl\t{path}\t{parent}")
                     if parent in plan.conflicts:
                         parent = "@global@" + parent

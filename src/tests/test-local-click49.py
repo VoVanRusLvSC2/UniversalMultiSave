@@ -48,3 +48,56 @@ for old,new in (("else if","if"), ("gv_b[EventPlayer()]","gv_b[1]"),
     raise AssertionError(old)
 assert not index(source.replace("if(cursor==gv_a", "Wait(1,0); if(cursor==gv_a"))["widgets"]["localClicks"]
 print("local click routes passed")
+
+
+# The callback's condition compares the event directly. Its generated action
+# worker must independently prove the same identity across a suspension.
+from ums_scenario.verification.click_routes import describe_children
+
+scalar = source.replace("int[4]","int").replace("[i]","").replace("[EventPlayer()]","")
+scalar = scalar.replace("cursor=EventDialogControl();", """
+    if(EventDialogControl()==gv_a || EventDialogControl()==gv_b){ }
+    cursor=EventDialogControl();""")
+rows = ["ChildPresence48\tControl\t"+name+"\twindow" for name in ("gv_a","gv_b")]
+describe_children(scalar, {"gt":"Pick"}, {"gv_a","gv_b"}, rows)
+assert sum(r.startswith("ChildClick49") for r in rows)==2
+assert sum(r.startswith("LocalClick49") for r in rows)==2
+worker = """
+bool UMSW_Run1(){
+    int cursor;
+    int uwEventDialogControl;
+    uwParent=UMSW_Parent(gt,uwSlot);
+    if(uwPc!=0){
+        uwEventDialogControl=uwDatacontrol2[uwSlot];
+        cursor=uwDatacontrol1[uwSlot];
+    }else{
+        uwEventDialogControl=EventDialogControl();
+    }
+    if(uwPc==0){cursor=uwEventDialogControl;}
+    if(uwPc==0 || (uwPc>=1 && uwPc<=2)){
+        if(false || (uwPc==0 && (cursor==gv_a))){return true;}
+        else if((uwPc>=1 && uwPc<=2) || (uwPc==0 && (cursor==gv_b))){
+            uwDatacontrol1[uwSlot]=cursor;
+            uwDatacontrol2[uwSlot]=uwEventDialogControl;
+        }
+    }
+    return true;
+}
+"""
+packed = worker+scalar[:scalar.index("cursor=EventDialogControl();")]+"UMSW_Run1();return true;}\n"+scalar[scalar.index("void InitMap"):]
+
+def verify_worker(text):
+    stream = list(tokens(text))
+    return verify_click_routes(stream, pairs(stream), rows)
+
+assert verify_worker(packed)==4
+for old,new in (("cursor=uwDatacontrol1","cursor=uwDatacontrol2"),
+                ("uwDatacontrol2[uwSlot]=uwEventDialogControl","uwDatacontrol1[uwSlot]=uwEventDialogControl"),
+                ("cursor==gv_b","cursor==gv_a"), ("else if","if"),
+                ("cursor=uwEventDialogControl;", "cursor=uwEventDialogControl; Wait(1,0);")):
+    try:
+        verify_worker(packed.replace(old,new))
+    except ValueError:
+        continue
+    raise AssertionError(old)
+print("resumed scalar click routes passed")

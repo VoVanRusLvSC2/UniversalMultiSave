@@ -2,6 +2,24 @@
 // the handle was copied to the field. Unknown uses remain visible as escapes.
 function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,containingFunction,visibilityOnly,borrowedReads}) {
     const uses=new Map(), factories=new Map(), helpers=new Map();
+    const placements=new Map(), placementRefs=new Map();
+    function anchorRun(statements,at,host) {
+        const name=spell(host);
+        if(!/^[a-zA-Z_]\w*(?:\.[a-zA-Z_]\w*)*$/.test(name)) return at;
+        while(at<statements.length) {
+            const e=statements[at].expression;
+            if(call(e)!=="DialogControlSetPositionRelative" || !sdkUI(e)) break;
+            const [item,players,anchor,ref,relative,x,y]=e.arguments;
+            if(call(ref)!=="DialogControlLastCreated" || !sdkUI(ref) ||
+               call(players)!=="PlayerGroupAll" || players.arguments.length ||
+               hiddenCalls.has(call(players)) || defs.has(call(players)) ||
+               ![anchor,relative,x,y].every(a=>["Identifier","NumericLiteral"].includes(tag(a))) ||
+               !/^[a-zA-Z_]\w*(?:\.[a-zA-Z_]\w*)*$/.test(spell(item)) || spell(item)===name) break;
+            placementRefs.set(item,name);
+            at++;
+        }
+        return at;
+    }
     const localRoutes=[], localTests=new Set();
     // GUI switch expansions sample the event once. Only accept the immediate
     // if/else chain: no call or suspension can intervene on a fallthrough.
@@ -27,7 +45,13 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,containingFunc
         for(let arm=head;tag(arm)==="IfStatement";arm=arm.elseStatement) {
             const t=arm.expression;
             if(tag(t)!=="BinaryExpression" || spell(t.operatorToken)!=="==" ||
-               spell(t.left)!==alias || tag(t.right)!=="ElementAccessExpression" ||
+               spell(t.left)!==alias) break;
+            if(/^[a-zA-Z_]\w*(?:\.[a-zA-Z_]\w*)*$/.test(spell(t.right)) &&
+               ["Identifier","PropertyAccessExpression"].includes(tag(t.right))) {
+                tests.push(t.right);
+                continue;
+            }
+            if(tag(t.right)!=="ElementAccessExpression" ||
                tag(t.right.expression)!=="Identifier" ||
                call(t.right.argumentExpression)!=="EventPlayer" ||
                t.right.argumentExpression.arguments.length) break;
@@ -181,7 +205,13 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,containingFunc
                     g.writes.add("DialogControlSetVisible");
                     continue;
                 }
-                if(sdkUI(p) && p.arguments[0]===ref) {g.writes.add(name);continue;}
+                if(sdkUI(p) && p.arguments[0]===ref) {
+                    if(name==="DialogControlSetPositionRelative") {
+                        if(!placements.has(id)) placements.set(id,new Set());
+                        placements.get(id).add(placementRefs.get(ref)||"?");
+                    }
+                    g.writes.add(name);continue;
+                }
                 if(name==="DialogControlSetPositionRelative" && sdkUI(p) && p.arguments[3]===ref) continue;
                 g.unknown.add(name||tag(p));
             }
@@ -266,5 +296,5 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,containingFunc
         }
         return output;
     }
-    return {localRoutes,observe,factory,collect,windows,literalCells,delayedClicks};
+    return {anchorRun,placements,localRoutes,observe,factory,collect,windows,literalCells,delayedClicks};
 }

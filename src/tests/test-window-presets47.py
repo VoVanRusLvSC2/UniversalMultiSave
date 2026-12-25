@@ -81,7 +81,9 @@ print("PASS AST window presets follow nested helper bodies, typed members and re
 
 code,report=generate(source,[],[],expanded=True)
 assert report.count("WindowPreset\t")==1 and report.count("ChildRebind\t")==2,report
-assert report.count("Partial\t")==3
+assert report.count("Partial\t")==1 and f"Partial\tDialog\t{parent}\t" in report
+assert all(f"Supported\tControl\t{name}\t" in report for name in (caption,edge))
+assert f"BuilderAnchor49\tControl\t{caption}\t{edge}" in report
 assert "Award(" not in code and "Preset(" not in code and "Panel(" not in code
 def function(name):
     start=code.index("void "+name+"(")
@@ -162,6 +164,21 @@ def verify(src):
     return verify_presets(stream,pairs(stream),report.splitlines())
 
 packed=observed_calls(source+"\n"+code)
+from ums_scenario.verification.registered_controls import verify as check_builders
+def check_anchor(script, evidence):
+    stream=list(tokens(script))
+    check_builders(stream,pairs(stream),evidence.splitlines())
+check_anchor(packed,report)
+for script,evidence in [
+    (packed.replace("!UMSF49_BuilderAnchor(k,", "!Missing(k,"),report),
+    (packed.replace('!UMSF49_BuilderAnchor("','!Missing("'),report),
+    (packed,report.replace("BuilderAnchor49","Missing")),
+]:
+    try:
+        check_anchor(script,evidence)
+    except ValueError:
+        continue
+    raise AssertionError("unchecked sibling")
 assert verify(packed)=={"dialogs":1,"children":2,"relativeLinks":1}
 for wrong in [
     packed.replace("UMSX_EndLayout();",""),

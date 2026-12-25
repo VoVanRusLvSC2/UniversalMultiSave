@@ -102,6 +102,20 @@ def verify(stream, ends, rows):
                 raise ValueError(f"Unverified builder listener {child} in {fn}")
     checkboxes = {r.split("\t")[2] for r in rows if r.startswith("BuilderCheckbox49\tControl\t")
                   and r.endswith("\tlibNtve_gf_CreateDialogItemCheckBox")}
+    anchors = {}
+    siblings = {}
+    presets = set()
+    for row in rows:
+        if row.startswith("BuilderAnchor49\t"):
+            _, role, child, target = row.split("\t")
+            if role!="Control" or child in siblings:
+                raise ValueError("Invalid sibling claim")
+            siblings[child] = target
+        if row.startswith("WindowPreset\t"):
+            _, parent, _, _, pairs = row.split("\t")
+            presets.update((parent, pair) for pair in pairs.split(","))
+    roots = {(child,parent) for _,_,child,parent,_,codec,effects in built
+             if codec=="Child" and "DialogControlSetPositionRelative" not in effects.split(",")}
     builders = {}
     literal = {}
     claims = {r.split("\t")[2]:r.split("\t")[3] for r in rows
@@ -116,6 +130,14 @@ def verify(stream, ends, rows):
             raise ValueError(f"Incomplete parent builder for {child}")
         built_supported.remove(child)
         key = '"' + binding_key(child, role) + '"'
+        if "DialogControlSetPositionRelative" in effects.split(","):
+            target = siblings.pop(child, None)
+            if (codec!="Child" or (target,parent) not in roots or
+                    (parent,f"{child}>{target}") not in presets):
+                raise ValueError(f"Unverified builder sibling for {child}")
+            stamp = binding_key(target, role)
+            anchors["UMSX_Prepare", key] = f'k,"{stamp}",{target},false'
+            anchors["UMS_AutoCheckFields", key] = f'{key},"{stamp}",0,true'
         projected = str(codec=="Raw48").lower()
         builders["UMSX_Prepare", key] = f"k,{child},{parent},{native},false,{projected}"
         if codec=="Raw48":
@@ -141,6 +163,12 @@ def verify(stream, ends, rows):
                     raise ValueError("Premature registered window check")
                 if words[j-1] != "!" or windows.pop((fn,key), None) != args:
                     raise ValueError(f"Wrong registered dialog check in {fn}")
+            if words[j]=="UMSF49_BuilderAnchor":
+                args = "".join(words[j+2:ends[j+1]])
+                token = key if fn=="UMSX_Prepare" else words[j+2]
+                if (words[j-3:j]!=["if","(","!"] or anchors.pop((fn,token), None)!=args
+                        or (fn=="UMSX_Prepare" and "UMSX_EndLayout" not in words[start:j])):
+                    raise ValueError(f"Wrong sibling check in {fn}")
             if words[j]=="UMSF49_Built":
                 args = "".join(words[j+2:ends[j+1]])
                 if fn=="UMS_AutoCheckFields" and words[j+2].startswith('"'):
@@ -154,5 +182,5 @@ def verify(stream, ends, rows):
             args = "".join(words[j+2:ends[j+1]])
             if words[j-1]!="!" or pending.pop((fn,key), None)!=args:
                 raise ValueError(f"Wrong registered control check in {fn}")
-    if windows or pending or builders or literal:
+    if windows or pending or builders or literal or anchors or siblings:
         raise ValueError("Missing registered control check")
