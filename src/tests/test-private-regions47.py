@@ -155,3 +155,57 @@ for(let i=1;i<=100;i++){
 if(errors.length)throw Error(JSON.stringify(errors[0]));
 """)
 print("PASS attached private regions x100 use remapped hosts and local offsets, reject corrupt IDs and clear future bindings")
+
+
+compound = """
+struct Terrain { region area; };
+Terrain gv_terrain;
+void Make() {gv_terrain.area=RegionCircle(Point(2,2),1.25);}
+void Extend() {RegionAddRegion(gv_terrain.area,RegionRect(2,2,5,6));}
+void Read() {RegionContainsPoint(gv_terrain.area,Point(1,1));}
+"""
+def shapes(text):
+    return scan_scripts(root,"",{"terrain":text})
+
+script,log=generate("",[],[],expanded=True,scripts=shapes(compound))
+assert "Supported\tregion\tgv_terrain.area\tPrivate Union49:" in log, log
+assert not index(script)["errors"]
+for item in ("Leak(gv_terrain);", "Leak(gv_terrain.area);",
+             "TriggerAddEventUnitRegion(gt,null,gv_terrain.area,true);",
+             "RegionAddRegion(gv_terrain.area,RegionRect(3,3,7,9));",
+             "RegionRandomPoint(gv_terrain.area);","RegionAttachToUnit(gv_terrain.area,u,pointA);"):
+    assert not shapes(compound+"void Other(){"+item+"}").private_shapes,item
+for changed in ("2,2,3,3","2,2,5,Next()"):
+    assert not shapes(compound.replace("2,2,5,6",changed)).private_shapes
+
+start=script.index("region UMSF49_Union")
+union=script[start:script.index("\n}",start)+2]
+name=union.split("(")[0].split()[1]
+assert f"gv_terrain.area={name}(k,gv_terrain.area)" in script
+vm.eval(re.sub(r"^(\s+)(?:region|point) ",r"\1let ",union.replace("region "+name+"(string k,region current)",
+    "function loadUnion(k,current)"),flags=re.M))
+vm.eval("""
+shift=0; errors=[]; bank.clear();
+function RegionAddRegion(a,b){
+    for(let i=0;i<2;i++){
+        a[0][i]=Math.min(a[0][i],b[0][i]);
+        a[1][i]=Math.max(a[1][i],b[1][i]);
+    }
+    a.extension=b;
+}
+for(let t=0;t<100;t++){
+    let area=RegionCircle(Point(2,2),1.25);
+    UMSF47_SaveShape("a",area,false);
+    RegionAddRegion(area,RegionRect(2,2,5,6));
+    UMSF47_SaveShape("b",area,false);
+    let initial=loadUnion("a",area);
+    if(initial.extension || initial[1][0]!=3.25) throw Error("future geometry");
+    RegionAddRegion(initial,RegionRect(2,2,5,6));
+    let full=loadUnion("b",null);
+    if(!full.extension || full[1][1]!=6 || full.extension[0][0]!=2) throw Error("lost union");
+}
+if(errors.length)throw Error("unexpected mismatch");
+bank.set("bH",[5,7]);
+if(loadUnion("b",null)!==null || errors.length!=1)throw Error("invalid union accepted");
+""")
+print("PASS immutable region union x100 before and after extension, invalid geometry rejected")

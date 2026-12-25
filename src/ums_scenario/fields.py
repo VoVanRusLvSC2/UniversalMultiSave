@@ -752,6 +752,11 @@ def generate(
     if geometries:
         lines.append(galaxy("WaitShapes").replace("UMSW_","UMSF47_").replace("wait geometry","field geometry"))
         lines.append(galaxy("PrivateRegion"))
+        for path, form in sorted(geometries.items()):
+            if form.startswith("Union49:"):
+                base, extension = form.removeprefix("Union49:").split("|")
+                lines.append(galaxy("UnionRegion49").replace("@key",binding_key(path,"region"))
+                             .replace("@base",base).replace("@extension",extension))
         if any(form.endswith("Attached") for form in geometries.values()):
             lines.append(galaxy("AttachedRegion"))
     if any(t=="bitmask" for _,t,_ in rows):

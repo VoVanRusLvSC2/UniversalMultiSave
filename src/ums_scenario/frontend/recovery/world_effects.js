@@ -345,7 +345,38 @@ function umsStartupRegions(file,source) {
         [key,recipe,isolated && !targets.has(key)]);
 }
 
+// Rebuild unions only when a literal extension changes the measured bounds.
+// Never emit original source snippets or re-evaluate map expressions.
+function umsUnionOperand(node,tag,spell) {
+    if(tag(node)!=="CallExpression" || tag(node.expression)!=="Identifier") return null;
+    const name=spell(node.expression), args=node.arguments;
+    const number=n=>{
+        if(tag(n)==="NumericLiteral" || (tag(n)==="PrefixUnaryExpression" && tag(n.operand)==="NumericLiteral")) {
+            const s=spell(n);
+            if(/^-?\d+(?:\.\d+)?$/.test(s) && Math.abs(Number(s))<8192) return s;
+        }
+        return null;
+    };
+    if(name==="RegionRect" && args.length===4) {
+        const a=args.map(number);
+        if(!a.includes(null) && +a[0]<+a[2] && +a[1]<+a[3])
+            return ["RegionRect("+a.join(",")+")",a.map(Number)];
+    }
+    if(name==="RegionCircle" && args.length===2 && tag(args[0])==="CallExpression" &&
+       spell(args[0].expression)==="Point" && args[0].arguments.length===2) {
+        const [x,y]=args[0].arguments.map(number), r=number(args[1]);
+        if(x!==null && y!==null && +r>0)
+            return ["RegionCircle(Point("+x+","+y+"),"+r+")",[x-r,y-r,Number(x)+Number(r),Number(y)+Number(r)]];
+    }
+    return null;
+}
+
 function umsGlobalShapes(file,source) {
+    const bases=new Map(), extras=new Map(), opaque=new Set(), shadows=new Set();
+    function unique(records,key,value) {
+        if(!value || records.has(key)) opaque.add(key);
+        else records.set(key,value);
+    }
     const follows=new Set();
     const tag=n=>n && sdk_utils.getKindName(n.kind);
     const spell=n=>source.slice(n.pos,n.end).trim();
@@ -358,6 +389,8 @@ function umsGlobalShapes(file,source) {
     while (todo.length) {
         let n=todo.pop();
         sdk_utils.forEachChild(n,c=>{todo.push(c);});
+        if (["VariableDeclaration","ParameterDeclaration"].includes(tag(n)) && n.parent!==file)
+            shadows.add(spell(n.name));
         if (tag(n)!=="Identifier" || !roots.has(spell(n))) continue;
         let key=spell(n),p=n.parent;
         if (tag(p)==="VariableDeclaration" && p.name===n && p.parent===file) continue;
@@ -375,6 +408,7 @@ function umsGlobalShapes(file,source) {
                 if (!overrides.has(f) && ((f==="RegionRect" && p.right.arguments.length===4) ||
                     (f==="RegionCircle" && p.right.arguments.length===2))) {
                     if (made.has(key) && made.get(key)!==f) unsafe.add(key);
+                    unique(bases,key,umsUnionOperand(p.right,tag,spell));
                     made.set(key,f);
                     continue;
                 }
@@ -386,6 +420,12 @@ function umsGlobalShapes(file,source) {
             else unsafe.add(key);
             continue;
         }
+        if(tag(p)==="CallExpression" && spell(p.expression)==="RegionAddRegion") {
+            if(p.arguments[0]===n && p.arguments.length===2 && tag(p.parent)==="ExpressionStatement")
+                unique(extras,key,umsUnionOperand(p.arguments[1],tag,spell));
+            else opaque.add(key);
+        }
+        if(tag(p)==="CallExpression" && spell(p.expression)==="RegionRandomPoint") opaque.add(key);
         const reader=umsShapeRead(n,spell,tag);
         if (reader==="" && !(tag(p)==="CallExpression" && overrides.has(spell(p.expression)))) continue;
         if (reader && tag(p)==="CallExpression") {
@@ -399,7 +439,18 @@ function umsGlobalShapes(file,source) {
         for (let i=0;i<key.length;i++) if ((key[i]==="." || key[i]==="[") &&
             (unsafe.has(key.slice(0,i)) || needs.has(key.slice(0,i)))) return false;
         return !unsafe.has(key);
-    }).map(([key,form])=>[key,form+(follows.has(key)?"Attached":""),[...(needs.get(key)||[])]]);
+    }).map(([key,form])=>{
+        const deps=[...(needs.get(key)||[])], base=bases.get(key), extra=extras.get(key);
+        if(base && extra && deps.length===1 && deps[0]==="RegionAddRegion/2/0" &&
+           !key.includes("[") && !follows.has(key) && !opaque.has(key) &&
+           !shadows.has(key.split(".")[0]) &&
+           !["Point","RegionCircle","RegionRect","RegionAddRegion"].some(name=>overrides.has(name))) {
+            // Require separation well above fixed-point rounding error.
+            if(extra[1].some((v,i)=>(v-base[1][i])*(i<2?-1:1)>0.01))
+                return [key,"Union49:"+base[0]+"|"+extra[0],[]];
+        }
+        return [key,form+(follows.has(key)?"Attached":""),deps];
+    });
 }
 
 // Identify generation stamps by their executable AST, independent of comments.

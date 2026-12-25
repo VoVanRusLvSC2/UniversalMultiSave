@@ -256,6 +256,9 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
             continue
         from ..frontend.recovery_ast import index
         for key,kind,needs in index(src).get("privateShapes",()):
+            if kind.startswith("Union49:") and any(
+                    name in result.include_names for name in ("RegionRect","RegionCircle","RegionAddRegion","Point")):
+                continue
             if needs and shape_readers is None:
                 from .call_graph import functions
                 from .region_readers import map_readers

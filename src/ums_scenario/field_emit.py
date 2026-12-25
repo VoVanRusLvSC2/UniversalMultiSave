@@ -716,6 +716,9 @@ def transfer(lines: list[str], plan: FieldLayout,
                 stmt=f"UMS_SaveInt(k,UMSX_SoundSlot({v}));" if save else f"{v}=UMSX_ReplayedSound(UMS_LoadInt(k));"
             elif t=="bitmask":
                 stmt=f"UMSA47_SaveMask(k,{v});" if save else f"{v}=UMSA47_LoadMask(k);"
+            elif path in world.geometries and world.geometries[path].startswith("Union49:"):
+                stmt = (f"UMSF47_SaveShape(k,{v},false);" if save else
+                        f"{v}=UMSF49_Union{binding_key(path,'region')}(k,{v});")
             elif path in world.geometries:
                 circle=str(world.geometries[path].startswith("RegionCircle")).lower()
                 suffix="AttachedShape" if world.geometries[path].endswith("Attached") else "Shape"

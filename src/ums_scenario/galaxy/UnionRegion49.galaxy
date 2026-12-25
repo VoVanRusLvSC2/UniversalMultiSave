@@ -1,0 +1,27 @@
+// Both states are immutable recipes. Bounds select the phase, never the shape.
+region UMSF49_Union@key(string k,region current) {
+    region area;
+    region extra;
+    point low;
+    point high;
+    if (UMSF47_ValidShape(k,false)) {
+        if (UMS_LoadInt(k)==1) { return null; }
+        low=UMS_LoadPoint(k+"L");
+        high=UMS_LoadPoint(k+"H");
+        area=@base;
+        if (area!=null) {
+            if (UMSF47_SameXY(RegionGetBoundsMin(area),low) && UMSF47_SameXY(RegionGetBoundsMax(area),high)) {
+                return area;
+            }
+            extra=@extension;
+            if (extra!=null) {
+                RegionAddRegion(area,extra);
+                if (UMSF47_SameXY(RegionGetBoundsMin(area),low) && UMSF47_SameXY(RegionGetBoundsMax(area),high)) {
+                    return area;
+                }
+            }
+        }
+    }
+    DataTableSetString(true,"UMS.VerifyError","Region union mismatch "+k);
+    return current;
+}
