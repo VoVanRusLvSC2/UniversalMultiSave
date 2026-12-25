@@ -147,6 +147,11 @@ def transfer(lines: list[str], plan: FieldLayout,
         if plan.expanded
         else ["Refresh", "Save", "Restore"]
     ):
+        repairs = {}
+        if action == "Prepare":
+            for index, group in enumerate(plan.scripts.delayed_siblings):
+                if all(path in ui.scalar for path in group):
+                    repairs.update(dict.fromkeys(group, f"umsSiblingRepair49_{index}"))
         first_line = len(lines)
         save = action == "Save"
         lines += [
@@ -161,6 +166,7 @@ def transfer(lines: list[str], plan: FieldLayout,
             "    string k;",
             "    int p;",
             "    int mask;",
+            *(f"    bool {name}=false;" for name in sorted(set(repairs.values()))),
             *(["    int umsSharedNew47=0;"] if ui.shared_recipes and action=="Prepare" else []),
             *(["    color umsPreviousColor47;"] if plan.color_runs and action in ("Save", "Restore") else []),
             *(["    int scanCost=0;"] if plan.sparse and action in ("Save", "Restore") else []),
@@ -420,6 +426,10 @@ def transfer(lines: list[str], plan: FieldLayout,
                             if marker in args[1]:
                                 stmt = f"UMSL48_CheckContent(k,{v},{flag}); " + stmt
                     recipe = galaxy("CaptureWidget" if save else "RebuildWidget")
+                    if path in repairs:
+                        dirty = repairs[path]
+                        recipe = galaxy("SiblingRepair49").replace("@dirty",dirty) + recipe
+                        create += f" {dirty}=UMSL47_Owns(k,true,{v}) && {verified};"
                     if not save and path in ui.reset_labels:
                         recipe = galaxy("LabelReset") + recipe
                         stmt += f" UMSL47_LabelApplied(k,{v});"

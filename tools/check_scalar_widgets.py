@@ -82,6 +82,31 @@ def _relative_windows(names, ends, fields, rows, definitions):
                 raise ValueError(f"Missing or repeated relative window {path} in {phase}")
 
 
+def _repair_flag(names, ends, site, path):
+    """The same per-call flag must guard retirement and record successful creation."""
+    field = [t.text for t in tokens(path)]
+    tail = site + 5  # factory ( ) ; }
+    flag = names[tail]
+    if (not flag.startswith(("umsSiblingRepair49_", "umsLocal_umsSiblingRepair49_"))
+            or names[tail+1:tail+3] != ["=", "UMSL47_Owns"]):
+        raise ValueError(f"Missing sibling repair result for {path}")
+    for i in range(site-1, 1, -1):
+        if names[i-1] == "=" and names[i].startswith('"A'):
+            break
+        if names[i] != flag or names[i-2:i] != ["if", "("]:
+            continue
+        brace = ends[i-1]+1
+        condition = names[i:brace]
+        release = names[brace+1:ends[brace]]
+        expected = ["UMSL47_ForgetControl", "(", *field, ")", ";",
+                    "UMSL47_DialogControlDestroy", "(", *field, ")", ";", *field, "=", "0", ";"]
+        if (release == expected and condition.count("UMSL47_Owns")==2
+                and "UMSL47_ChildLive" in condition and '"UILive"' in condition and '"Slot47"' in condition):
+            return flag
+        break
+    raise ValueError(f"Missing guarded sibling repair for {path}")
+
+
 def verify_scalar_widgets(stream, ends, fields, rows=()):
     names = [t.text for t in stream]
     factories = {"UMSX_Scalar"+key:key for key in fields}
@@ -116,6 +141,7 @@ def verify_scalar_widgets(stream, ends, fields, rows=()):
     _relative_windows(names, ends, fields, rows, definitions)
     owners = _delayed_owners(rows, fields)
     ordered = set()
+    repair_flags = set()
     for row in rows:
         if not row.startswith("SiblingOrder49\t"):
             continue
@@ -126,6 +152,10 @@ def verify_scalar_widgets(stream, ends, fields, rows=()):
                 or len({owners[k] for k in keys}) != 1
                 or keys != sorted(keys, key=sites.get)):
             raise ValueError(f"Invalid delayed sibling order {paths}")
+        flags = {_repair_flag(names, ends, sites[k], fields[k][1]) for k in keys}
+        if len(flags)!=1 or flags & repair_flags:
+            raise ValueError(f"Crossed sibling repair flags {paths}")
+        repair_flags.update(flags)
         ordered.update(keys)
     origins = {}
     for name,key in factories.items():

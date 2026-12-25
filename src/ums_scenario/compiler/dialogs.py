@@ -326,7 +326,7 @@ def field_names(scripts, code):
     # Reserve distinct names if the map itself owns a variable called k,
     # mask, p or i0. Mark the root of each conflicting expression until the
     # local identifiers have been renamed, including array subscripts.
-    conflicts = {n for n in scripts.roots if re.fullmatch(r"k|mask|p|i\d+|slot\d+", n)}
+    conflicts = {n for n in scripts.roots if re.fullmatch(r"k|mask|p|i\d+|slot\d+|umsSiblingRepair49_\d+", n)}
     labels = {}
     for name in sorted(conflicts):
         fresh = "umsLocal_" + name

@@ -208,14 +208,24 @@ except ValueError as exc:
     assert "sibling order" in str(exc)
 else:
     raise AssertionError("incorrect sibling order accepted")
+damaged = button_code.replace("if (umsSiblingRepair49_0 &&", "if (true &&", 1)
+try:
+    verify_recipes(damaged, button_report, button_source)
+except ValueError as exc:
+    assert "guarded sibling repair" in str(exc)
+else:
+    raise AssertionError("unconditional sibling retirement accepted")
 button_vm = widget_vm(button_code)
 for module in ("WidgetIdentity", "WidgetSlot", "ObservedWidget"):
     install(button_vm, galaxy(module))
 button_vm.eval("""
 let gv_dialog=0,gv_front=0,gv_back=0,gv_icon=0;
 const PlayerGroupAll=()=>1, DialogSetImageVisible=()=>{}, DialogSetVisible=()=>{};
-const Wait=()=>{}, c_timeGame=1, buttons=new Set();
+const Wait=()=>{}, c_timeGame=1, buttons=new Set(), c_maxPlayers=4;
+const PlayerType=()=>1,c_playerTypeUser=1;
+let failCreation=false;
 function libNtve_gf_CreateDialogItemButton(parent){
+    if(failCreation)return 0;
     let id=libNtve_gf_CreateDialogItemImage(parent);
     buttons.add(id);
     return id;
@@ -238,11 +248,26 @@ if(topButton()!==gv_icon)throw Error("unexpected original stacking");
 UMS_AutoSave();
 for(let cycle=1;cycle<=100;cycle++){
     let old=gv_icon;
-    Drop(); UMS_AutoPrepareFields(); UMS_AutoPrepareFields();
+    if(cycle%2===0)Drop();
+    else UMSL47_DialogControlDestroy(gv_back);
+    UMS_AutoPrepareFields();
+    let repaired=gv_icon;
+    UMS_AutoPrepareFields();
+    if(repaired!==gv_icon)throw Error("unnecessary second repair");
     if(topButton()!==gv_icon || old===gv_icon || pictures.size!==3 || errors.length)
         throw Error("reversed button stacking");
     if(!Pick() || grants!==cycle)throw Error("wrong click destination");
 }
+// Losing only the upper button must not invalidate the lower handle.
+let bottom=gv_back;
+UMSL47_DialogControlDestroy(gv_icon); UMS_AutoPrepareFields();
+if(gv_back!==bottom || topButton()!==gv_icon)throw Error("unaffected lower sibling changed");
+// A failed first constructor must leave surviving siblings alone.
+let upper=gv_icon;
+failCreation=true;
+UMSL47_DialogControlDestroy(gv_back); UMS_AutoPrepareFields();
+if(!errors.length || upper!==gv_icon || !pictures.has(upper))throw Error("failed repair destroyed sibling");
+
 """)
 print("PASS delayed overlapping buttons keep construction order despite reversed declarations")
 

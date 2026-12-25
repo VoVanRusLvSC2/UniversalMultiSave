@@ -1,0 +1,7 @@
+// New controls are appended above surviving siblings of equal priority.
+// Rebuild only the saved suffix after the first missing control.
+if (@dirty && UMS_LoadInt(k+"Slot47")==2 && UMS_LoadBool(k+"UILive")
+    && UMSL47_Owns(k,true,@field) && @verified) {
+    @release
+    @field=0;
+}
