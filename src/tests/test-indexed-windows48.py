@@ -204,7 +204,7 @@ body=list(tokens(tail))
 install(vm,tail[:body[pairs(body)[next(i for i,t in enumerate(body) if t.text=="{")]].end])
 vm.eval("""
 const libA55E0401_gv_ums_src=1,libA55E0401_gv_ums_sec="test";
-const UMSX_BankKeyExists=(b,s,k)=>k.startsWith("B")&&bank.has(k.slice(1));
+const UMSX_BankKeyExists=(b,s,k)=>["B","I"].includes(k[0])&&bank.has(k.slice(1));
 const UMS_LoadString=k=>bank.get(k);
 function verifyExpected(ok) {
     let count=seq;
@@ -223,6 +223,21 @@ for(let key of gapKeys){
 vm.set("parentKey",binding_key("gv_ui.lv_win[1]","Dialog"))
 vm.set("childKey",binding_key("gv_ui.lv_text[1]","Control"))
 vm.eval("""
+// Source seats 1 and 3. Explicit false is a valid hidden window.
+bank.set(parentKey+"Seats47",11);
+bank.set(parentKey+"show1",false);
+bank.set(parentKey+"show3",true);
+verifyExpected(true);
+for(let p of [1,3]){
+    let k=parentKey+"show"+p, old=bank.get(k);
+    bank.delete(k);verifyExpected(false);
+    bank.set(k,old);verifyExpected(true);
+}
+for(let mask of [0,2,17,-1]){
+    bank.set(parentKey+"Seats47",mask);verifyExpected(false);
+}
+bank.set(parentKey+"Seats47",1);verifyExpected(true);
+bank.delete(parentKey+"Seats47");verifyExpected(true);
 bank.set(parentKey+"Slot47",1); bank.set(parentKey+"UILive",false);
 verifyExpected(false);
 bank.set(childKey+"Slot47",1);bank.set(childKey+"UILive",false);

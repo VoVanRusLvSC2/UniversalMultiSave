@@ -1,10 +1,30 @@
+// Only validate source seats. Mapping to current players happens after
+// validation, so a player leaving cannot hide a damaged visibility row.
+bool UMSL49_WindowVisibilityRecord(string key) {
+    int seats=UMS_LoadInt(key+"Seats47");
+    int p=1;
+    string field;
+    // Older snapshots stored individual booleans without a roster.
+    if (seats==0 && !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+key+"Seats47")) { return true; }
+    if (seats<1 || (seats&1)==0 || (seats>>c_maxPlayers)!=0) { return false; }
+    while (p<c_maxPlayers) {
+        if ((seats&(1<<p))!=0) {
+            field="B"+key+"show"+IntToString(p);
+            if (!UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,field)) { return false; }
+        }
+        p+=1;
+    }
+    return true;
+}
+
 // Never invoke a window factory to discover a corrupt parent/child pair.
 bool UMSL48_WidgetRecord(string key,string owner) {
     int slot=UMS_LoadInt(key+"Slot47");
     if (slot!=1 && slot!=2) { return false; }
     if (!UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"B"+key+"UILive")) { return false; }
     if (UMS_LoadBool(key+"UILive")!=(slot==2)) { return false; }
-    if (owner=="" || slot==1) { return true; }
+    if (slot==1) { return true; }
+    if (owner=="") { return UMSL49_WindowVisibilityRecord(key); }
     return UMS_LoadInt(owner+"Slot47")==2 && UMS_LoadBool(owner+"UILive");
 }
 
