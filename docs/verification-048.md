@@ -2053,3 +2053,9 @@ The archived build wrapper still ran its older verifier and rejected the table o
 Roleplay R738 and R739 both retained 1,644 fields. Exactly the 21 certified windows and 21 raw images changed from Partial to Supported (130 to 88 Partial). No Blocked or Unsupported rows. The Recovery pass checks setter receivers and arity across the file. PlayerImageWrites lists writes per family. Twelve families use fades, with interpolation reported as Estimated.
 
 Both packed worker simulations exercised 390 checkpoints and 1,560 continuations using mod control and window codecs with mocked engine calls. Preflight rejects missing flags, size, texture or presence keys. Removing the size setter failed readback. The final setter table refactor returned identical AST projections on the original Roleplay script. 25 focused checks plus actions30, restore23 and initial-layout47 passed. No live SC2 or multiplayer claim.
+
+## 0.48 offline release checks
+
+The hidden editor failed graphics startup on legacy and exited on Vulkan. No final native compile or gameplay result is claimed. Four changed hunks of the embedded ScriptCode were synchronized into the previously generated library. The entire affected XML block matched the token stream in the packaged Galaxy. The expression audit matched 437 GUI bodies. The packaged Triggers and Galaxy files matched the staging source byte for byte.
+
+An isolated Inno smoke build installed and removed the payload. The four installed files matched their source hashes. The release wizard prepared and removed UMS on Station. All 69 original components matched after removal. Packed inspection found 2,454 calls, 37 resumable waits, 2 Partial and no Blocked or Unsupported entries.

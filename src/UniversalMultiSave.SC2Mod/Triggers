@@ -611,7 +611,7 @@
                 Check the generated report for unsupported triggers and event contexts.
                 Ordinary GUI globals are separate.
                 Optional hooks can handle private data.
-                
+
                 Use stable keys for optional GUI actions at map initialization.
                 UMS_RegisterTrigger records enabled flags and logical execution counts.
                 Load immediately restores known flags.
@@ -669,11 +669,11 @@
                 Use the matching 0.34 mod with Expanded.
                 For map-owned Galaxy files, keep the include chain reachable from MapScript.
                 For an external library, supply its extracted Galaxy source directory.
-                
+
                     python scenario_bind.py MyMap.SC2Map --analyze --dependency MyMod.SC2Mod
                     python scenario_bind.py MyMap.SC2Map --expanded --retain-ui --dependency
                 MyMod.SC2Mod
-                
+
                 Repeat --dependency for additional sources.
                 Expanded reads them without editing them.
                 Check LibraryEffect for possible blocking calls and ActionSite for source
@@ -704,7 +704,7 @@
                 Check the TSV for available window builders and observed visual calls.
                 Movie time is estimated.
                 A named bookmark can repeat part of the animation.
-                
+
                 Проверка версии 0.34.
                 Банки начинаются с UMS12.
                 В тестовых КСП 3 используется новый ID KSP3_71_W32.
@@ -724,7 +724,7 @@
                 Проверьте повторное нажатие, отсчёт и запуск следующей сцены.
                 В F10 откройте Restore Report и выберите Verify.
                 Команды с пометкой Applied требуют проверки в игре.
-                
+
                 In the demo enter -scenario and save within 30 seconds from F10.
                 Reopen the menu to see the new checkpoint at the top of the list.
                 Wait for Defense, load the checkpoint and compare the reward and random roll.
@@ -16830,7 +16830,7 @@
                 void UMS_SaveReference(string key,unitref value) { UMS_SaveUnit(key,UnitRefToUnit(value)); }
                 // Rebuild a reference from a stable snapshot index.
                 unitref UMS_LoadReference(string key) { return UnitRefFromUnit(UMS_LoadUnit(key)); }
-                
+
                 // Forget only the retiring control. Fresh IDs must not inherit getter
                 // permissions or override masks from an earlier use of the same integer.
                 void ums_resetControl(int id) {
@@ -16921,7 +16921,7 @@
                     }
                     return actual;
                 }
-                
+
                 int UMSX_TriggerGetEvalCount(trigger target) {
                     int i=0;
                     int actual=TriggerGetEvalCount(target);
@@ -16931,7 +16931,7 @@
                     }
                     return actual;
                 }
-                
+
                 // Pair the literal callback with the registry entry, never a bank-supplied name.
                 void UMSX_OwnTrigger(string key,trigger target,string factory) {
                     int i=0;
@@ -16956,7 +16956,7 @@
                     }
                     TriggerDestroy(target);
                 }
-                
+
                 trigger uxStopListener;
                 trigger uxStopped;
                 trigger UMSX_StoppedTrigger() { return uxStopped; }
@@ -16974,19 +16974,19 @@
                     if (phase==25) { uxStopListener=callback; return; }
                     if (phase&gt;=16 &amp;&amp; phase&lt;=24) { libA55E0401_gf_GuiHook(callback,phase); }
                 }
-                
+
                 // Managed map fields share the registry's text-safe objective and emergency storage.
                 int UMSX_Objective(int id,string key,bool save) {
                     return libA55E0401_gf_GuiGoalIO(id,"AutoGoal"+key,save,true);
                 }
-                
+
                 bool uxHeld;
                 int uxSkipped;
                 int uxReplayed;
                 int uxN;
                 string[1024] uxKey;
                 string[1024] uxValue;
-                
+
                 // Interpolate only a tracked linear fade. The first unobserved starting value is estimated.
                 fixed UMSX_FadeValue(string k) {
                     fixed duration=DataTableGetFixed(true,k+"D");
@@ -17094,7 +17094,7 @@
                     uxKey[i]=key;
                     uxValue[i]=token;
                 }
-                
+
                 // Keep the first map value and last successful result, never a list of modifiers.
                 int uxFields;
                 // Keep the journal outside the map's own table snapshot. Entry length
@@ -17102,7 +17102,7 @@
                 string UMSX_FieldKey(int cat,string entry,string path,int owner) {
                     return "UMS.XC.key."+IntToString(owner)+"."+IntToString(cat)+"."+IntToString(StringLength(entry))+"."+entry+path;
                 }
-                
+
                 // -1 denotes a field reference, -2 a link with its catalog stored in path.
                 string UMSX_Field(int cat,string entry,string path,int owner) {
                     if (cat==-2) { return CatalogLinkReplacement(owner,StringToInt(path),entry); }
@@ -17158,7 +17158,7 @@
                     if (success) { UMSX_Changed(cat,entry,path,owner,before); }
                     return success;
                 }
-                
+
                 // Delegate conversion, precision and default-based operations to NativeLib.
                 // The journal records the original value only on the first successful write.
                 bool UMSX_libNtve_gf_CatalogFieldValueSetAsReal(int cat,string entry,string path,int owner,fixed value) {
@@ -17185,7 +17185,7 @@
                     if (success) { UMSX_Changed(-1,entry,"",owner,before); }
                     return success;
                 }
-                
+
                 // A script may first write an upgrade target after the checkpoint.
                 // Capture simple numeric properties before their first mutation. No evaluation
                 // of event expressions, dynamic selectors, or missing/structured field paths.
@@ -17315,7 +17315,7 @@
                     }
                     DataTableSetString(true,"UMS.CatalogReport","Catalog verified  "+IntToString(passed)+" / "+IntToString(n)+"    Failed  "+IntToString(n-passed));
                 }
-                
+
                 // Only the generated map knows which constant call corresponds to a token.
                 // The bank cannot inject Galaxy source or an arbitrary actor message.
                 void UMSX_SavePresentation() {
@@ -17358,7 +17358,7 @@
                     else { uxSkipped+=1; }
                     DataTableSetString(true,"UMS.VisualReport","Visual actions applied  "+IntToString(uxReplayed)+" / "+IntToString(uxN)+"    Skipped  "+IntToString(uxSkipped)+"    Estimated animations  "+IntToString(DataTableGetInt(true,"UMS.AnimEstimated")));
                 }
-                
+
                 timer[2048] uxTimers;
                 int uxCount;
                 fixed[2048] uxPeriod;
@@ -17514,7 +17514,7 @@
                     return UMSX_Expired(t) &amp;&amp; UMSX_TimerGetRemaining(t)==0.0 &amp;&amp; UMSX_TimerGetElapsed(t)==period
                         &amp;&amp; UMSX_TimerGetDuration(t)==period &amp;&amp; UMSX_TimerIsPaused(t)==paused;
                 }
-                
+
                 // Only emitted for an unaliased countdown whose snapshot explicitly held null.
                 // Retire its observer and reclaim its slot before the map runs its null guard again.
                 void UMSX_RetirePrivateTimer(timer t) {
@@ -17555,7 +17555,7 @@
                     uxDormant[uxCount]=false;
                     uxIdlePaused[uxCount]=false;
                 }
-                
+
                 // Register a known timer before the normal mod timer pass in either direction.
                 void UMSX_Timer(string key,timer t,bool save) {
                     int i;
@@ -17604,7 +17604,7 @@
                     }
                     UMS_RegisterTimerEx(key,t,uxLoop[i],uxPeriod[i],uxClock[i]);
                 }
-                
+
                 // The list API exposes count and selection but no item text. Mirror only complete lists.
                 string UMSX_ListKey(int id,int p) {
                     return "UMS.list."+IntToString(id)+"."+IntToString(p)+".";
@@ -18011,9 +18011,9 @@
                         p+=1;
                     }
                 }
-                
+
                 int uxUnknown;
-                
+
                 void UMSX_DialogControlSetPropertyAsText(int id,int property,playergroup pg,text value) {
                     if (id&lt;=0) { uxSkipped+=1; return; }
                     DialogControlSetPropertyAsText(id,property,pg,value);
@@ -18107,7 +18107,14 @@
                             m="UMS.ui."+IntToString(id)+"."+IntToString(p);
                             // Only raw image constructors have a known empty texture.
                             // XML controls inherit art and never enter this path.
-                            if (blank) { DataTableSetString(true,m+"Image",""); }
+                            if (blank) {
+                                DataTableSetString(true,m+"Image","");
+                                // Capture before the first setter, including a zero-tick wait
+                                // between creation and the script's first blend override.
+                                if (DataTableValueExists(true,m+"Prop")) { DataTableSetInt(true,m+"Prop",DataTableGetInt(true,m+"Prop")|2048); }
+                                else { DataTableSetInt(true,m+"Prop",2048); }
+                                DataTableSetInt(true,m+"Prop2048",DialogControlGetPropertyAsInt(id,c_triggerControlPropertyBlendMode,p));
+                            }
                             DataTableSetInt(true,m+"W",DialogControlGetWidth(id,p));
                             DataTableSetInt(true,m+"H",DialogControlGetHeight(id,p));
                             pos=UMSX_LayoutKey(id,p);
@@ -18832,6 +18839,7 @@
                     string k=key+"Prop";
                     string edit;
                     bool expectedChecked;
+                    int expectedBlend;
                     bool liveEdit=DialogControlGetType(id)==c_triggerControlTypeEditBox &amp;&amp; UMSX_StandardControl(id);
                     m=m+"Prop";
                     if (save) {
@@ -18848,6 +18856,10 @@
                         // An inherited hotkey may be the only property on the future control.
                         if ((bits&amp;33554432)==0 &amp;&amp; DataTableValueExists(true,m) &amp;&amp; (DataTableGetInt(true,m)&amp;33554432)!=0) {
                             uxUnknown+=1;
+                        }
+                        if ((bits&amp;2048)!=0 &amp;&amp; !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+k+"2048")) {
+                            DataTableSetString(true,"UMS.VerifyError","Missing blend mode "+key+" P"+IntToString(p));
+                            return;
                         }
                         // An explicitly empty texture is distinct from a missing bank key.
                         if ((bits&amp;512)!=0 &amp;&amp; !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"S"+k+"512")) {
@@ -18979,7 +18991,13 @@
                     }
                     if ((bits&amp;2048)!=0) {
                         if (save) { UMS_SaveInt(k+"2048",DataTableGetInt(true,m+"2048")); }
-                        else { UMSX_DialogControlSetPropertyAsInt(id,c_triggerControlPropertyBlendMode,pg,UMS_LoadInt(k+"2048")); }
+                        else {
+                            expectedBlend=UMS_LoadInt(k+"2048");
+                            UMSX_DialogControlSetPropertyAsInt(id,c_triggerControlPropertyBlendMode,pg,expectedBlend);
+                            if (DialogControlGetType(id)==c_triggerControlTypeImage &amp;&amp; UMSX_StandardControl(id)) {
+                                UMSX_Mismatch(key,p,"BlendMode",expectedBlend,DialogControlGetPropertyAsInt(id,c_triggerControlPropertyBlendMode,p));
+                            }
+                        }
                     }
                     if ((bits&amp;4096)!=0) {
                         if (save) { UMS_SaveBool(k+"4096",DataTableGetBool(true,m+"4096")); }
@@ -19347,7 +19365,7 @@
                         }
                     }
                 }
-                
+
                 void UMSX_State(string k,int id,int p,playergroup pg,bool save) {
                     string m="UMS.ui."+IntToString(id)+"."+IntToString(p);
                     UMSX_Appearance(k,id,p,pg,save);
@@ -19366,7 +19384,7 @@
                         if (UMS_LoadBool(k+"HasW")) { UMSX_DialogControlSetSize(id,pg,UMS_LoadInt(k+"W"),UMS_LoadInt(k+"H")); }
                     }
                 }
-                
+
                 // Defer only replaceable subtitles, never chat or error notifications.
                 void UMSX_UIDisplayMessage(playergroup audience,int area,text message) {
                     int p=1;
@@ -19463,7 +19481,7 @@
                     UMSX_CameraIO(false);
                     DataTableSetString(true,"UMS.UIReport","Unsupported UI properties  "+IntToString(UMS_LoadInt("XUnknown"))+"  (unobserved writes)&lt;n/&gt;Estimated audio, height transitions, screen modes and sampled fog.");
                 }
-                
+
                 // Accept one plain, trimmed name. Advance over a full Russian letter on byte-indexed clients.
                 string UMSX_Name(int control,int player) {
                     string s=DialogControlGetPropertyAsString(control,c_triggerControlPropertyEditText,player);
@@ -19495,7 +19513,7 @@
                     if (count==0) { return ""; }
                     return StringSub(s,a,b);
                 }
-                
+
                 // Never probe an empty train row with UnitCheckAbilCmdState or UnitOrderIsValid.
                 bool UMSX_Command(unit u,string id,int index,int pass) {
                     int p;
@@ -19515,7 +19533,7 @@
                     DataTableSetBool(true,key+".ok",ok);
                     return ok;
                 }
-                
+
                 int uxFrozen;
                 timer[4096] uxFrozenTimer;
                 bool[4096] uxWasPaused;
@@ -19528,7 +19546,7 @@
                 bool[16][2] uxDefault;
                 bool uxCharges;
                 bool uxCooldowns;
-                
+
                 // Live references are private to the current transaction, including recovery.
                 int UMSX_FrozenIndex(timer t) {
                     int i=0;
@@ -19785,8 +19803,8 @@
                         }
                     }
                 }
-                
-                
+
+
                 // A waiter retires completed sounds. A replaced handle cannot retire its successor.
                 sound[32] uxSound;
                 // Saved slot -&gt; new playback handle. Sparse source slots compact differently
@@ -19833,7 +19851,7 @@
                 point[32] uxSoundPoint;
                 fixed[32] uxSoundHeight;
                 unit[32] uxSoundHost;
-                
+
                 void UMSX_SoundSetVolume(sound value,fixed volume) {
                     int i=UMSX_SoundSlot(value)-1;
                     SoundSetVolume(value,volume);
@@ -19866,7 +19884,7 @@
                     else if (uxSoundPaused[i]) { uxSoundStart[i]=offset; }
                     else { uxSoundStart[i]=GameGetMissionTime()-offset; }
                 }
-                
+
                 void UMSX_RecordSound(soundlink link,int owner,playergroup pg,unit host,point where,fixed height,fixed volume,fixed offset) {
                     int i=0;
                     while (i&lt;32 &amp;&amp; uxSound[i]!=null) { i+=1; }
@@ -19888,37 +19906,37 @@
                     TriggerExecute(uxSoundWatch,true,false);
                     if (uxHeld &amp;&amp; uxSound[i]!=null) { SoundPause(uxSound[i],true); }
                 }
-                
+
                 void UMSX_SoundPlayForPlayer(soundlink link,int owner,playergroup pg,fixed volume,fixed offset) {
                     SoundPlayForPlayer(link,owner,pg,volume,offset);
                     UMSX_RecordSound(link,owner,pg,null,null,0.0,volume,offset);
                 }
-                
+
                 void UMSX_SoundPlayOnUnitForPlayer(soundlink link,int owner,playergroup pg,unit host,fixed height,fixed volume,fixed offset) {
                     point where=null;
                     SoundPlayOnUnitForPlayer(link,owner,pg,host,height,volume,offset);
                     if (host!=null &amp;&amp; UnitIsValid(host)) { where=UnitGetPosition(host); }
                     UMSX_RecordSound(link,owner,pg,host,where,height,volume,offset);
                 }
-                
+
                 void UMSX_SoundPlayOnUnit(soundlink link,playergroup pg,unit host,fixed height,fixed volume,fixed offset) {
                     UMSX_SoundPlayOnUnitForPlayer(link,c_maxPlayers,pg,host,height,volume,offset);
                 }
-                
+
                 void UMSX_SoundPlayAtPointForPlayer(soundlink link,int owner,playergroup pg,point where,fixed height,fixed volume,fixed offset) {
                     SoundPlayAtPointForPlayer(link,owner,pg,where,height,volume,offset);
                     UMSX_RecordSound(link,owner,pg,null,where,height,volume,offset);
                 }
-                
+
                 void UMSX_SoundPlayAtPoint(soundlink link,playergroup pg,point where,fixed height,fixed volume,fixed offset) {
                     UMSX_SoundPlayAtPointForPlayer(link,c_maxPlayers,pg,where,height,volume,offset);
                 }
-                
+
                 // NativeLib SoundPlay delegates to this exact player-independent form.
                 void UMSX_SoundPlay(soundlink link,playergroup pg,fixed volume,fixed offset) {
                     UMSX_SoundPlayForPlayer(link,c_maxPlayers,pg,volume,offset);
                 }
-                
+
                 text[16] uxCaption;
                 fixed[16] uxCaptionEnd;
                 int[16] uxTransmission;
@@ -20068,14 +20086,14 @@
                 }
                 // Expanded workers gate their next action without blocking the UMS callbacks.
                 bool UMSX_Held() { return uxHeld; }
-                
+
                 // Check literal training calls from AI scripts before constructing a native order.
                 bool UMSX_IssueSimple(unit u,string id,int index,int mode) {
                     if (u==null || id=="") { return false; }
                     if (CatalogEntryScope(c_gameCatalogAbil,id)=="CAbilTrain" &amp;&amp; !UMSX_Command(u,id,index,-1)) { uxSkipped+=1; return false; }
                     return UnitIssueOrder(u,Order(AbilityCommand(id,index)),mode);
                 }
-                
+
                 // An authored pause outlives the menu. Preserve the sound offset while paused.
                 void UMSX_SoundPause(sound value,bool pause) {
                     int i=0;
@@ -20086,7 +20104,7 @@
                     }
                     SoundPause(value,pause || uxHeld);
                 }
-                
+
                 // Save the target of an unfinished camera move in addition to the current view.
                 int[16] uxMove;
                 fixed[16] uxEnd;
@@ -20195,7 +20213,7 @@
                         p+=1;
                     }
                 }
-                
+
                 // A recovery snapshot must fit even when the selected A/B file is full.
                 // Keep typed values and an exact list of temporary keys in the reserved namespace.
                 int uxRecoveryCount;
@@ -20370,7 +20388,7 @@
                     if (section=="UMS12_Recovery") { return DataTableGetText(true,"UMS.ram."+k); }
                     return BankValueGetAsText(UMSX_FindPart(source,section,k),section,k);
                 }
-                
+
                 // A harvest order can report the depot as its implicit target. Return cargo
                 // and instant commands must be reconstructed without passing that engine target.
                 int UMSX_TargetKind(string ability,int command,int kind) {
@@ -20423,7 +20441,7 @@
                     }
                     RegionPlayableMapSet(area);
                 }
-                
+
                 // Keep only individual pauses owned by the map. The temporary blanket pause
                 // must never become part of the checkpoint.
                 unitgroup uxPaused;
@@ -20473,7 +20491,7 @@
                     uxPaused=null;
                     uxRunning=null;
                 }
-                
+
                 // The native mission counter has no setter. Replace just its label after a
                 // rewind and leave visibility, positioning and skin to MissionTimePanel.
                 int uxClockLabel;
@@ -20505,7 +20523,7 @@
                     if (seconds%60&lt;10) { rest="0"+rest; }
                     DialogControlSetPropertyAsText(uxClockLabel,c_triggerControlPropertyText,PlayerGroupAll(),StringToText(minutes+":"+rest));
                 }
-                
+
                 // Record real map changes only. UMS never records its own temporary grade.
                 string uxAuthoredLight;
                 string uxRestoreLight;
@@ -20527,7 +20545,7 @@
                         uxRestoreLight="";
                     }
                 }
-                
+
                 // Preserve command modifiers. Queue insertion is controlled separately.
                 // Never forge a user-input event or a system dispatch on replay.
                 int UMSX_OrderFlags(order o) {
@@ -20551,7 +20569,7 @@
                     if ((flags &amp; 16)!=0) { OrderSetFlag(o,c_cmdBuildOnSelf,true); }
                     if ((flags &amp; 32)!=0) { OrderSetFlag(o,c_cmdAttackOnce,true); }
                 }
-                
+
                 // Titles have no native getter. Bind the actual constructor result, including
                 // localized text and subsequent empty overrides, to the current window.
                 int UMSX_TimerWindowCreate(timer clock,text title,bool a,bool b) {
@@ -20577,7 +20595,7 @@
                     if (window&gt;0 &amp;&amp; DataTableValueExists(true,binding)) { return DataTableGetInt(true,binding); }
                     return 0;
                 }
-                
+
                 // A saved label can be empty, but a missing label cannot be reconstructed.
                 // Check every key before clearing the live list. Bound the work by the
                 // validated snapshot, including split banks and the volatile recovery copy.
@@ -20782,7 +20800,7 @@
                     }
                     if (save) { UMS_SaveInt(key+"Seats48",seats|1); }
                 }
-                
+
                 // Native-signature entry points for editable GUI actions and AST-routed
                 // custom functions. Generated continuation recipes use the same journal.
                 void UMSX_DialogControlFadeTransparency(int id,playergroup audience,fixed duration,fixed value) {
@@ -20797,19 +20815,19 @@
                 void UMSX_DialogControlRemoveAllItems(int id,playergroup audience) {
                     UMSX_RemoveAllItems(id,audience);
                 }
-                
+
                 // Expanded captures only map writes. Live tags never become checkpoint identities.
                 string UMSX_VisualKey(unit u) {
                     return "UMS.visual."+IntToString(UnitGetTag(u))+".";
                 }
-                
+
                 // Store original percentages. Repeated resizes replace the previous assignment.
                 void UMSX_UnitSetScale(unit u,fixed x,fixed y,fixed z) {
                     if (u==null) { uxSkipped+=1; return; }
                     DataTableSetString(true,UMSX_VisualKey(u)+"S",FixedToString(x,6)+" "+FixedToString(y,6)+" "+FixedToString(z,6));
                     UnitSetScale(u,x,y,z);
                 }
-                
+
                 // Heights in the setter are offsets. The engine's absolute Z getter is unsuitable here.
                 fixed UMSX_HeightAt(string k) {
                     fixed last=DataTableGetFixed(true,k);
@@ -20818,7 +20836,7 @@
                     if (duration&lt;=0.0 || left&lt;=0.0) { return last; }
                     return last+(DataTableGetFixed(true,k+"A")-last)*(left/duration);
                 }
-                
+
                 // Track a replacement curve from its current offset using the paused mission clock.
                 void UMSX_UnitSetHeight(unit u,fixed height,fixed duration) {
                     string k;
@@ -20832,7 +20850,7 @@
                     DataTableSetFixed(true,k,height);
                     UnitSetHeight(u,height,duration);
                 }
-                
+
                 // Transfer sparse visual records through the same unit index as the world snapshot.
                 void UMSX_UnitVisualIO(unit u,string key,bool save) {
                     string live=UMSX_VisualKey(u);
@@ -20870,12 +20888,12 @@
                         DataTableValueRemove(true,h+"E");
                     }
                 }
-                
+
                 int[16] uxMode30;
                 fixed[16] uxModeEnd30;
                 bool[16] uxModePending30;
                 bool[16] uxSkin30;
-                
+
                 // Zero means unobserved, so a saved fullscreen mode (0) remains distinguishable.
                 void UMSX_UISetMode(playergroup players,int mode,fixed duration) {
                     int p=1;
@@ -20888,13 +20906,13 @@
                     }
                     UISetMode(players,mode,duration);
                 }
-                
+
                 // The player skin getter supplies the final value, even after multiple commands.
                 void UMSX_PlayerSetSkin(int player,string skin) {
                     if (player&gt;=0 &amp;&amp; player&lt;c_maxPlayers) { uxSkin30[player]=true; }
                     PlayerSetSkin(player,skin);
                 }
-                
+
                 // Reapply screen modes after the progress overlay has released its own visibility.
                 void UMSX_ReleaseModes() {
                     int p=1;
@@ -20910,7 +20928,7 @@
                         p+=1;
                     }
                 }
-                
+
                 // Save baseline skins as well so a first change made after a checkpoint is reversible.
                 void UMSX_AudienceIO(bool save) {
                     int p=0;
@@ -20949,7 +20967,7 @@
                         p+=1;
                     }
                 }
-                
+
                 // Invalidate sampled exploration before the next visibility tick.
                 void UMSX_VisFillArea(int p,region area,int state,bool cliffs) {
                     VisFillArea(p,area,state,cliffs);
@@ -20957,11 +20975,11 @@
                         libA55E0401_gf_GuiForgetSight(p,area,state);
                     }
                 }
-                
+
                 bool UMSX_InMovie(int p) {
                     return libNtve_gf_PlayerInCinematicMode(p);
                 }
-                
+
                 // Only synchronized map writes are sampled. Actor pointers and render state stay local.
                 // Named channels belong to the unit snapshot, even if restoration assigns a new tag.
                 string UMSX_AnimSlot(unit u,string name,bool allocate) {
@@ -21212,7 +21230,7 @@
                     }
                     if (i&gt;0) { DataTableSetInt(true,"UMS.AnimEstimated",DataTableGetInt(true,"UMS.AnimEstimated")+i); }
                 }
-                
+
                 // Boards have write-only cells. Track the final value at each coordinate.
                 // A board ID belongs to one game session. Checkpoints reference a creation slot.
                 int[129] uxBoard;
@@ -21586,7 +21604,7 @@
                         p+=1;
                     }
                 }
-                
+
                 text UMSX_UI(string caption) {
                     if (caption=="Checkpoints") { return StringExternal("UI/UMS42/Checkpoints"); }
                     if (caption=="Sort") { return StringExternal("UI/UMS42/Sort"); }

@@ -1,12 +1,12 @@
-# Universal Multi Save 0.47
+# Universal Multi Save 0.48
 
-**Offline test build.** Map preparation and automated checks do not certify a full playthrough. Multiplayer is unverified. [Stable 0.43](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/tag/v0.43) remains available. Rebuild from the original map. Version 0.47 uses separate UMS12 banks. Keep your 0.43 map for previous UMS11 checkpoints. [Testing status](https://github.com/VoVanRusLvSC2/UniversalMultiSave/blob/v0.47/docs/verification-047.md)
+**Offline test build.** Map preparation and automated checks do not certify a full playthrough. Multiplayer is unverified. [Stable 0.43](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/tag/v0.43) remains available. Rebuild from the original map. Version 0.48 uses separate UMS12 banks. Keep your 0.43 map for previous UMS11 checkpoints. [Testing status](https://github.com/VoVanRusLvSC2/UniversalMultiSave/blob/v0.48/docs/verification-048.md)
 
 **Drop an editable map → play Name_UMS.SC2Map.** Explorer selects the new file next to the original. No editor or Python is required. To reverse the build, click **Remove UMS**, select the gameplay map and confirm. The wizard creates a separate **Name_UMS_Clean.SC2Map**. Use **Export recovery ZIP** to keep a private backup for another PC. Without the matching archive or local cache, use your original.
 
 **Inspect Galaxy** with **Advanced settings → choose original → Analyze map → Explore Galaxy tree**. The private HTML report includes the source. It links syntax, types, declarations, event bindings and control flow. Unsupported syntax, unknown symbols and uncertain types remain visible.
 
-[Отчёт по 12 картам](docs/status-047-ru.md) · [Project structure](docs/architecture-043.md) · [0.47 checks](docs/verification-047.md) · [Инструкция на русском](docs/ru.md)
+[Отчёт по 12 картам](docs/status-048-ru.md) · [Project structure](docs/architecture-043.md) · [0.48 checks](docs/verification-048.md) · [Инструкция на русском](docs/ru.md)
 
 Rebuild gameplay copies from the editable original for multipart saves. Each A/B generation can use up to 32 files per player. Keep all files with the same bank prefix together. [Map checks](docs/maps.md) · [0.42 validation](docs/verification-042.md)
 
@@ -23,7 +23,7 @@ suspended handler. See the [restoration roadmap](docs/scenario-restoration-roadm
 for the twelve offline scenarios and the
 [development evidence](docs/verification-048.md) for what has actually been checked.
 
-## Using 0.47
+## Using 0.48
 
 This build analyzes private asynchronous callbacks across local files,
 uses typed event responses and validates generated continuation bodies
@@ -47,11 +47,11 @@ For component maps run `python scenario_bind.py MyMap.SC2Map --analyze --audit-a
 
 ## Windows installer
 
-Run [**UMS-Installer-0.47.exe**](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/download/v0.47/UMS-Installer-0.47.exe) or use [**UMS-Setup.exe**](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/download/v0.47/UMS-Setup.exe) directly. The installer includes the wizard, mod, library and test map. It leaves the game directory unchanged. To uninstall, use **Uninstall Universal Multi Save** in Start or remove the app in Windows Settings. Maps, banks and private recovery data stay in place.
+Run [**UMS-Installer-0.48.exe**](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/download/v0.48/UMS-Installer-0.48.exe) or use [**UMS-Setup.exe**](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/download/v0.48/UMS-Setup.exe) directly. The installer includes the wizard, mod, library and test map. It leaves the game directory unchanged. To uninstall, use **Uninstall Universal Multi Save** in Start or remove the app in Windows Settings. Maps, banks and private recovery data stay in place.
 
 ## New in 0.37
 
-[Download the Windows setup and release files](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/tag/v0.47). Rebuild from the editable source to update an embedded copy.
+[Download the Windows setup and release files](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases/tag/v0.48). Rebuild from the editable source to update an embedded copy.
 
 Expanded shares 47 action adapters between GUI triggers, map functions and embedded libraries. The TSV lists Galaxy call sites and reports potential bypasses. Setup records SHA-256 digests for the Edit and Game scripts, nested local includes, trigger XML and available map metadata. Run the [call audit](src/ums_scenario/README.md#auditing-galaxy-calls) before relying on a previously generated report. External include names are listed separately. External mod contents and map assets are outside this check.
 
@@ -81,7 +81,7 @@ The checkpoint restores the playable rectangle and individual unit pauses. Expan
 
 ## First map on Windows
 
-1. Drop the original map into UMS Setup 0.47.
+1. Drop the original map into UMS Setup 0.48.
 2. Explorer selects the new file automatically. Share only `Name_UMS.SC2Map`.
 
 Edit your original and rebuild after changes. The wizard keeps the report and recovery data under `%LOCALAPPDATA%\UniversalMultiSave\builds`. Use **Remove UMS** on the same PC. Older builds may require the matching recovery ZIP. Existing files are preserved.
@@ -105,7 +105,7 @@ For archives with missing file lists or unsupported storage, export editable com
 
 Players never run Python. Authors can enter literal bank preloads manually or use the Expanded folder. Expanded includes bank preparation.
 
-## Saving in 0.47
+## Saving in 0.48
 
 In **F10 → Custom Save Settings**, keep the suggested name or edit it and select **Save game**. Players can use Russian or English letters, digits, spaces and basic punctuation. Names can repeat. The limit is 32 characters. After a successful save, gameplay resumes. Open the menu again to load a checkpoint by name and mission time.
 
