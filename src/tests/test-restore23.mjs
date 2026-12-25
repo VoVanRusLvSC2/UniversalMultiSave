@@ -1068,6 +1068,42 @@ api.UMSX_SeatFlags("DefaultSeat",715,false);
 assert.equal(mirror["715enabled2"],true);
 assert.equal(mirror["715visible3"],true);
 api.PlayerStatus=()=>1;
+// All-player writes include non-user positions. A recycled numeric ID
+// must not carry their masks into the replacement's next checkpoint.
+{
+ const playerType=api.PlayerType;
+ api.PlayerType=p=>p===3?0:playerType(p);
+ load('ForgetControl','UMSL47_ForgetControl');
+ for(let i=0;i<100;i++){
+  for(const id of [716,717]){
+   api.UMSX_DialogControlSetEnabled(id,[1,3],false);
+   api.UMSX_DialogControlSetVisible(id,[2,3],false);
+  }
+  api.UMSL47_ForgetControl(716);
+  api.UMSX_SeatFlags('Fresh'+i,716,true);
+  api.UMSX_SeatFlags('Peer'+i,717,true);
+  for(const field of ['Off','Hide']){
+   assert.equal(api.UMS_LoadInt('Fresh'+i+field),0,'stale seat '+field);
+   assert.equal(api.UMS_LoadInt('Peer'+i+field),1<<3,'unrelated seat '+field);
+  }
+  api.UMSL47_ForgetControl(717);
+ }
+ // A fresh fade for one user reopens the per-ID clock. No transition
+ // from the previous generation should then be paused on another seat.
+ const fade=api.DialogControlFadeTransparency;
+ const held=[];
+ api.DialogControlFadeTransparency=(id,[seat],duration,value)=>held.push([id,seat]);
+ api.UMSX_Fade(716,[3],100,80);
+ api.UMSL47_ForgetControl(716);
+ api.UMSX_Fade(716,[1],50,20);
+ held.length=0;
+ api.UMSX_HoldControl(716,true);
+ api.UMSX_HoldControl(716,false);
+ assert.deepEqual(held,[[716,1],[716,1]]);
+ api.DialogControlFadeTransparency=fade;
+ api.PlayerType=playerType;
+ console.log('PASS recycled button discards non-user enabled and visible masks x100 without touching its peer');
+}
 // A retained image is faded out and hidden by the author after capture.
 // Roll back the active fade and the no-override baseline independently.
 {

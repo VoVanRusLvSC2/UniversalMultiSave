@@ -165,6 +165,7 @@ const PlayerGroupSingle=p=>p, StringToInt=Number, StringWord=(s,i)=>s.split(" ")
 function UMSX_LayoutKey(id,p){return "layout."+id+"."+p}
 function UMSX_DialogControlSetPositionRelative(id,pg,anchor,parent){relativeParent=parent}
 """)
+install(vm,galaxy("ForgetControl"))
 install(vm,galaxy("DisplacedControls48"))
 install(vm,galaxy("RetainDialogControl"))
 install(vm,instrumented[instrumented.index("void Update"):])
@@ -228,5 +229,55 @@ check(!uxSkipped && relativeParent===returned);
 clicks(returned);
 bank.delete(key+"Old.1Raw48");
 check(!UMS_AutoCheckFields(false,true) && errors.pop()[0]==="UMS.Block" && pictures.size===2);
+// Another factory reuses the same number in the same window and with
+// the same type. The retired alias, not a kind check, distinguishes it.
+UMSL47_ForgetControl(returned);
+UMSX_Key("foreign",0,returned);
+const foreign={shown:2,caption:"unrelated"};
+props.set(returned,foreign);
+selectSnapshot(later);
+const replacement=table.get("UMS48.old."+key+".1");
+check(replacement!==returned && props.get(returned)===foreign);
+check(props.get(replacement).caption==="A" && pictures.size===3);
+check(table.get("UMS.key.foreign")===returned);
+clicks(replacement);
+UMSL47_ForgetControl(replacement);
+pictures.delete(replacement);
+bank.clear();
+UMS_AutoSave();
+check(bank.get(key+"Old.1Raw48")===1);
+const vacant=new Map(bank);
+selectSnapshot(later);
+check(pictures.size===3);
+selectSnapshot(vacant);
+check(pictures.size===2 && props.get(returned)===foreign);
+UMSF48_CheckPreviousLayout(key);
+selectSnapshot(earlier);
+check(pictures.size===2 && table.get("UMS.key.foreign")===returned);
+// Keep an older hole and a visible later sibling in the same window.
+// The sibling must retain its original index, including after a fresh load.
+selectSnapshot(later);
+const firstId=table.get("UMS48.old."+key+".1");
+Forward(1);
+const secondId=table.get("UMS48.old."+key+".2");
+check(firstId && secondId && firstId!==secondId);
+UMSL47_ForgetControl(firstId);
+pictures.delete(firstId);
+bank.clear();
+UMS_AutoSave();
+check(bank.get(key+"Old.1Raw48")===1 && bank.get(key+"Old.2Raw48")===4);
+const sparse=new Map(bank);
+selectSnapshot(earlier);
+selectSnapshot(sparse);
+check(!table.has("UMS.key."+key+"Old.1"));
+const peer=table.get("UMS.key."+key+"Old.2");
+check(peer>0 && peer!==secondId && props.get(peer).caption==="B");
+UMSF48_CheckPreviousLayout(key);
+check(!errors.length && props.get(returned)===foreign);
+table.set("UMS.key."+key+"Old.2",returned);
+check(!UMS_AutoCheckFields(false,true) && errors.pop()[0]==="UMS.Block");
+check(!UMSF48_DisplacedIO(key,99,2,false) && errors.pop()[0]==="UMS.VerifyError");
+check(props.get(returned)===foreign && pictures.has(peer));
 """)
+print("PASS same-kind ID reuse, sparse displaced siblings and conflicting alias rejection")
 print("PASS displaced control x100, visible only to second seat, hidden predecessor, fresh session, relative layout, click identity and corruption")

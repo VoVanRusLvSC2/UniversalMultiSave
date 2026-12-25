@@ -60,6 +60,33 @@ instance also requires a verified factory, parent, properties and event
 bindings. These are separate capabilities in the report. A field can
 gain a stamp and remain Partial.
 
+## Recycled controls and visible predecessors
+
+An author can replace an array cell without deleting the old button.
+While the older button is visible, the history writer gives it its own
+anchor key. When an observed constructor reuses the number, the
+[reset routine](../src/ums_scenario/galaxy/ForgetControl.galaxy) retires
+the old aliases. It clears visibility, enabled state and fade curves for
+every recipient of group writes, including non-user slots.
+
+The [history reader](../src/ums_scenario/galaxy/DisplacedControls48.galaxy)
+checks the forward key before touching a native handle. The following
+rules apply to these predecessor slots only.
+
+| Current binding | Saved record | Action |
+|---|---|---|
+| Retired | Vacant | Leave the slot vacant |
+| Retired | Present | Recreate under the verified owner |
+| Matches handle, parent and kind | Vacant | Release the owned predecessor |
+| Matches handle, parent and kind | Present | Restore its properties |
+| Conflicting handle, parent or kind | Either | Report the conflict before replay |
+
+Vacant positions keep their ordinal so later relative anchors resolve to
+the same sibling. The history count includes holes. An unobserved external
+factory that recycles an ID without retiring aliases remains a risk.
+The regression covers an observed reset in the same parent with the same
+control kind, a sparse history and a foreign binding.
+
 ## Next subsystem reviews after UI
 
 Apply the same separation of ownership, storage, reconstruction and evidence.

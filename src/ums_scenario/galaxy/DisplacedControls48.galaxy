@@ -6,6 +6,19 @@ int UMSF48_DisplacedCount(string key) {
     return DataTableGetInt(true,head);
 }
 
+// Numeric IDs can be reused even under the same dialog and kind.
+// ForgetControl retires the forward alias at each observed constructor.
+// A retired slot stays vacant so later siblings retain their anchor keys.
+int UMSF48_PreviousId(string slot,string entry) {
+    string binding="UMS.key."+entry;
+    int id;
+    if (!DataTableValueExists(true,slot)) { return 0; }
+    id=DataTableGetInt(true,slot);
+    if (id<=0 || !DataTableValueExists(true,binding)) { return 0; }
+    if (DataTableGetInt(true,binding)!=id) { return -1; }
+    return id;
+}
+
 int UMSF48_Handoff(string key,int previous,int current) {
     int p=1;
     int count;
@@ -35,15 +48,19 @@ bool UMSF48_CheckDisplaced(string key,int parent,int kind,bool beforeMutation) {
     int id;
     string head="UMS48.old."+key;
     string error="";
+    string entry;
+    int record;
     if (saved<1 || n<0) { error="Invalid control history "; }
     else if ((saved>1 || n>0) && parent<=0) { error="Missing history owner "; }
     while (error=="" && (i<=n || i<saved)) {
-        if (i<saved && UMS_LoadInt(key+"Old."+IntToString(i)+"Raw48")!=kind+2) {
-            error="Invalid displaced control ";
+        entry=key+"Old."+IntToString(i);
+        if (i<saved) {
+            record=UMS_LoadInt(entry+"Raw48");
+            if (record!=1 && record!=kind+2) { error="Invalid displaced control "; }
         }
         if (i<=n) {
-            id=DataTableGetInt(true,head+"."+IntToString(i));
-            if (id<=0 || DialogControlGetDialog(id)!=parent || DialogControlGetType(id)!=kind) {
+            id=UMSF48_PreviousId(head+"."+IntToString(i),entry);
+            if (id<0 || (id>0 && (DialogControlGetDialog(id)!=parent || DialogControlGetType(id)!=kind))) {
                 error="Wrong displaced control owner or kind ";
             }
         }
@@ -74,19 +91,29 @@ bool UMSF48_DisplacedIO(string key,int parent,int kind,bool save) {
         slot=head+"."+IntToString(i);
         entry=key+"Old."+IntToString(i);
         id=0;
-        if (i<=n) { id=DataTableGetInt(true,slot); }
-        if (save) {
-            if (id<=0 || !UMSF48_LiveOwner(entry,id,parent,true) || !UMSF48_SaveRaw(entry,id,parent,kind)) {
+        if (i<=n) { id=UMSF48_PreviousId(slot,entry); }
+        if (id<0) {
+            if (save) { DataTableSetString(true,"UMS.Block","Conflicting previous control "+entry); }
+            else { DataTableSetString(true,"UMS.VerifyError","Conflicting previous control "+entry); }
+            return false;
+        }
+        if (save && id==0) {
+            UMS_SaveInt(entry+"Raw48",1);
+        }
+        else if (save) {
+            if (!UMSF48_LiveOwner(entry,id,parent,true) || !UMSF48_SaveRaw(entry,id,parent,kind)) {
                 DataTableSetString(true,"UMS.Block","Invalid previous control "+entry);
                 return false;
             }
             UMSX_StockPosition47(id);
             UMSX_Control(entry,id,true);
         }
-        else if (i>count) {
-            UMSX_Key(entry,id,0);
-            UMSL47_ForgetControl(id);
-            DialogControlDestroy(id);
+        else if (i>count || UMS_LoadInt(entry+"Raw48")==1) {
+            if (id>0) {
+                UMSX_Key(entry,id,0);
+                UMSL47_ForgetControl(id);
+                DialogControlDestroy(id);
+            }
             DataTableValueRemove(true,slot);
         }
         else {
@@ -111,8 +138,16 @@ bool UMSF48_DisplacedIO(string key,int parent,int kind,bool save) {
 void UMSF48_CheckPreviousLayout(string key) {
     int n=UMSF48_DisplacedCount(key);
     int i=1;
+    string entry;
+    int id;
     while (i<=n) {
-        UMSX_CheckStock47(key+"Old."+IntToString(i),DataTableGetInt(true,"UMS48.old."+key+"."+IntToString(i)));
+        entry=key+"Old."+IntToString(i);
+        id=UMSF48_PreviousId("UMS48.old."+key+"."+IntToString(i),entry);
+        if (id<0 || ((id==0)!=(UMS_LoadInt(entry+"Raw48")==1))) {
+            DataTableSetString(true,"UMS.VerifyError","Previous control presence mismatch "+entry);
+            return;
+        }
+        if (id>0) { UMSX_CheckStock47(entry,id); }
         i+=1;
     }
 }

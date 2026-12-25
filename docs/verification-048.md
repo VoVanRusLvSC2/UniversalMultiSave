@@ -1126,3 +1126,32 @@ R591 Boss has explicit per-player mouse acceptance on upgrade buttons.
 The three Star Party calls are present in the packed Base.SC2Data
 UMSMapSource.galaxy include. These inspections and simulated setter
 counts do not establish native hit testing or actual purchase behavior.
+
+## Recycled controls and sparse histories (R610–R613)
+
+R610 reproduced a disabled bit of 8 on a replacement button. The
+all-player writer had written a non-user seat which the reset skipped.
+A later fade for seat 1 also resumed a retired curve on seat 3. R611
+clears flags and curves across their original recipient range. The
+simulation checked a peer button over 100 cycles and counted two
+hold/resume calls for seat 1 only. The native editor reopened the mod,
+compiled 437 matching bodies and retained 230 visible UMS entries in
+both trees. All 688 function identifiers and ordered parameter IDs
+and 454 existing visible paths matched the previous export.
+
+A second reproduction reused a displaced button number under the same
+parent and kind. The previous loader changed the unrelated replacement.
+The history reader now checks the private forward binding before any
+native lookup. The generated simulation covers preservation of the
+foreign button, recreation, explicit vacancies, a live second sibling
+after a hole and rejection of conflicting aliases.
+
+R612 rebuilt Probes vs Zealot 2. The packed script contains eight save
+and eight prepare calls for history, eight layout checks and 35 handoff
+sites. Its reset helper matches the source. History bodies match after
+accounting for the table observer wrapping private keys. All 965 field
+verdicts matched R591. This is a package inspection, not gameplay.
+
+R613 completed run-tests.py with exit code 0 and 850 PASS lines. This
+includes the grid, pointer and recycling regressions. Unobserved factories
+and actual mouse input in SC2 still need separate evidence.

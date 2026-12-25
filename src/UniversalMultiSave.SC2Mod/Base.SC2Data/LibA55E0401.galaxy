@@ -1039,11 +1039,13 @@ void ums_resetControl(int id) {
     DataTableValueRemove(true,"UMS.xml."+base);
     DataTableValueRemove(true,"UMS.fadeEnd."+base);
     while (p<c_maxPlayers) {
+        // Visibility and enabled are mirrored for every recipient.
+        // SeatFlags also serializes these for non-user positions.
+        suffix=base+"."+IntToString(p);
+        k="UMS.ui."+suffix;
+        DataTableValueRemove(true,k+"V");
+        DataTableValueRemove(true,k+"E");
         if (PlayerType(p)==c_playerTypeUser) {
-            suffix=base+"."+IntToString(p);
-            k="UMS.ui."+suffix;
-            DataTableValueRemove(true,k+"V");
-            DataTableValueRemove(true,k+"E");
             DataTableValueRemove(true,k+"W");
             DataTableValueRemove(true,k+"H");
             DataTableValueRemove(true,k+"Gray");
@@ -1066,14 +1068,18 @@ void ums_resetControl(int id) {
             DataTableValueRemove(true,k);
             DataTableValueRemove(true,k+"P");
             DataTableValueRemove(true,k+"F");
-            k="UMS.fade."+suffix;
+            // List entries are reachable only through their count. A new
+            // list overwrites each entry before advancing that count.
+            DataTableValueRemove(true,"UMS.list."+suffix+".");
+        }
+        // A later fade on another seat reactivates the per-ID clock.
+        // Retire the curve for every original recipient before reuse.
+        k="UMS.fade."+suffix;
+        if (DataTableValueExists(true,k) || DataTableValueExists(true,k+"E")) {
             DataTableValueRemove(true,k);
             DataTableValueRemove(true,k+"D");
             DataTableValueRemove(true,k+"E");
             DataTableValueRemove(true,k+"S");
-            // List entries are reachable only through their count. A new
-            // list overwrites each entry before advancing that count.
-            DataTableValueRemove(true,"UMS.list."+suffix+".");
         }
         p+=1;
     }
