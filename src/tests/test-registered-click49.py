@@ -49,3 +49,17 @@ for old in ("EventDialogControl()", "c_invalidDialogControlId", '"Pick"', "==gv_
     except ValueError:
         continue
     raise AssertionError(old)
+wrapped=source.replace("bool Pick(bool c,bool a){", """
+bool Pick(bool c,bool a){
+    if(UMSX_Held()){ return false; }
+    return umsScriptBody_Pick(c,a);
+}
+bool umsScriptBody_Pick(bool c,bool a){
+""")
+verify(wrapped)
+for bad in ("umsScriptBody_Pick(a,c)", "Other(c,a)", "false"):
+    try:
+        verify(wrapped.replace("umsScriptBody_Pick(c,a)",bad))
+    except ValueError:
+        continue
+    raise AssertionError(bad)

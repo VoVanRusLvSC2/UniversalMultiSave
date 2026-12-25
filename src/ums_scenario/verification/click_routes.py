@@ -101,6 +101,8 @@ def verify_click_routes(stream, ends, rows):
     words = [token.text for token in stream]
     child_handles = {r.split("\t")[2] for r in rows if r.startswith("ChildPresence48\tControl\t")}
     callbacks = {r[4] for r in expected} | {caller for caller,_ in predicates.values()}
+    wrapped = {"umsScriptBody_"+r[4] for r in expected if r[0]=="RegisteredClick49"}
+    signatures = {}
     bodies = {}
     workers = {}
     subscriptions = Counter()
@@ -114,11 +116,12 @@ def verify_click_routes(stream, ends, rows):
                 if word in workers:
                     raise ValueError(f"Duplicate click worker {word}")
                 workers[word] = words[start+1:ends[start]]
-        if word in callbacks and i and words[i-1] == "bool":
+        if (word in callbacks or word in wrapped) and i and words[i-1] == "bool":
             start = ends[i+1]+1
             if words[start] == "{":
                 if word in bodies:
                     raise ValueError(f"Duplicate click callback {word}")
+                signatures[word] = words[i+2:start-1]
                 bodies[word] = words[start+1:ends[start]]
         if word in ("UMSX_TriggerAddEventDialogControl", "TriggerAddEventDialogControl"):
             subscriptions[tuple(words[i+2:ends[i+1]])] += 1
@@ -158,6 +161,17 @@ def verify_click_routes(stream, ends, rows):
         operator = "!=" if route=="ExcludedClick49" else "=="
         pattern = _comparison("EventDialogControl()", target, reverse, operator)
         body = bodies.get(fn, [])
+        # Includes can place the original callback behind a load-time
+        # pause guard. A matching name alone cannot prove dispatch.
+        inner = "umsScriptBody_"+fn
+        if route=="RegisteredClick49" and inner in bodies:
+            signature = signatures.get(fn, [])
+            if (len(signature)!=5 or signature[0]!="bool" or signature[2:4]!=[",","bool"]
+                    or signatures[inner]!=signature or body!=[
+                        "if","(","UMSX_Held","(",")",")","{","return","false",";","}",
+                        "return",inner,"(",signature[1],",",signature[4],")",";"]):
+                raise ValueError(f"Changed registered click wrapper for {fn}")
+            body=bodies[inner]
         if route == "LocalClick49":
             alias = aliases[fn,target]
             dispatch = [w for j,w in enumerate(body) if w in workers and body[j+1:j+4]==["(",")",";"]]
