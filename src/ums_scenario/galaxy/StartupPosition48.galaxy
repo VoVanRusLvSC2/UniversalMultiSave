@@ -65,3 +65,48 @@ bool UMSF48_PanelState(string key,int id,string path,int phase) {
     DataTableSetString(true,channel,"Stock panel "+path+" "+key+" invalid "+reason);
     return false;
 }
+
+// Only an authored size setter on a proven startup panel enables these reads.
+// The XML panel uses the size journal without arbitrary template properties.
+bool UMSF49_SizedPanel(string key,int id,string path,int phase) {
+    int p=1;
+    int q;
+    int mask;
+    string seat;
+    string k;
+    string channel="UMS.Block";
+    if (!UMSF48_PanelState(key,id,path,phase)) { return false; }
+    if (phase==0) {
+        if (id<=0) { return true; }
+        while (p<c_maxPlayers) {
+            if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive) {
+                seat="UMS.ui."+IntToString(id)+"."+IntToString(p);
+                DataTableSetInt(true,seat+"W",DialogControlGetWidth(id,p));
+                DataTableSetInt(true,seat+"H",DialogControlGetHeight(id,p));
+            }
+            p+=1;
+        }
+        return true;
+    }
+    if (phase==2) { channel="UMS.VerifyError"; }
+    mask=UMS_LoadInt(key+"Panel48");
+    while (mask>0 && p<c_maxPlayers) {
+        if ((mask&(1<<p))!=0) {
+            k=key+"u"+IntToString(p);
+            if (!UMS_LoadBool(k+"HasW")) {
+                DataTableSetString(true,channel,"Missing panel size "+k);
+                return false;
+            }
+            if (phase==2 && UMS_LoadInt(k+"full")==1) {
+                q=UMS_GetMappedPlayer(p);
+                if (q>0 && q<c_maxPlayers && PlayerType(q)==c_playerTypeUser && PlayerStatus(q)==c_playerStatusActive &&
+                    (DialogControlGetWidth(id,q)!=UMS_LoadInt(k+"W") || DialogControlGetHeight(id,q)!=UMS_LoadInt(k+"H"))) {
+                    DataTableSetString(true,channel,"Panel size mismatch "+k);
+                    return false;
+                }
+            }
+        }
+        p+=1;
+    }
+    return true;
+}

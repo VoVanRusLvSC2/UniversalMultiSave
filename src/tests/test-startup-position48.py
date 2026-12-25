@@ -99,3 +99,42 @@ bag["UMS.xml.44"]="UI/Other";expect(!test(0)&&!test(2),"reused handle");
 bank={};expect(test(0,0)&&test(1,0)&&test(2,0)&&!test(2,44),"absent panel");
 """)
 print("PASS startup panel AST, packed guards, seat roster and placement readback")
+
+record=source.replace("int gv_ui;", "struct Panel { int bar; }; Panel gv_ui;").replace(
+    "gv_ui=Dialog", "gv_ui.bar=Dialog").replace("SetPosition(gv_ui,","SetPosition(gv_ui.bar,").replace(
+    "    return true;", """    DialogControlSetSize(gv_ui.bar,PlayerGroupAll(),120,30);
+    DialogControlHookupStandard(c_triggerControlTypeButton,("UI/Other" + IntToString(1)));
+    return true;""")
+code,report=generate(record,[],[],expanded=True)
+assert "StartupSize49\tControl\tgv_ui.bar" in report,report[:700]
+assert check(code)==1
+for action in ("void Alias(){Other(gv_ui);}", "void Toggle(){DialogControlSetVisible(gv_ui.bar,PlayerGroupAll(),true);}"):
+    assert "StartupSize49" not in generate(record+action,[],[],expanded=True)[1]
+assert "StartupSize49" not in generate(record.replace("UI/Other","UI/B"),[],[],expanded=True)[1]
+assert "StartupSize49" not in generate(record.replace("IntToString(1)", "IntToString(DialogControlLastCreated())"),[],[],expanded=True)[1]
+try:
+    check(code.replace("UMSF49_SizedPanel(","UMSF48_PanelState("))
+except ValueError:
+    pass
+else:
+    raise AssertionError("Missing size checks")
+vm.eval("""
+bag["UMS.xml.44"]="UI/Body";
+const DialogControlGetWidth=(_,p)=>p*10,DialogControlGetHeight=(_,p)=>p+1;
+function DataTableSetInt(_,k,v){bag[k]=v}
+function sizeTest(phase){return UMSF49_SizedPanel("A",44,"UI/Body",phase)}
+bank={ALive:true,ASeats48:27,Au1Type:7,Au3Type:7,Au4Type:7,
+      Au1full:1,Au3full:1,Au4full:2,Au1pos:"0 0 0 -20",Au3pos:"0 0 10 -20"};
+expect(sizeTest(0)&&bag["UMS.ui.44.3W"]===30,"sample");
+expect(!sizeTest(1),"no dimensions");
+for(const p of [1,3,4]){
+    let k="Au"+p;
+    bank[k+"HasW"]=true;
+    bank[k+"W"]=10*UMS_GetMappedPlayer(p);
+    bank[k+"H"]=1+UMS_GetMappedPlayer(p);
+}
+expect(sizeTest(1)&&sizeTest(2),"mapped size");
+bank.Au3W=30;
+expect(!sizeTest(2),"wrong seat");
+""")
+print("PASS record field size, computed sibling paths, alias rejection and mapped readback")

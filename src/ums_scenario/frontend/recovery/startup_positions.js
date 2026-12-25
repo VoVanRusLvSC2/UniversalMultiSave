@@ -2,7 +2,28 @@
 // authored state only when the script exclusively moves a unique panel.
 function umsStartupPositions(file, body, chain, output, ctx) {
     const {tag,spell,call,sdkUI,defs,hiddenCalls,refs,localNames,shadowedConstants,strings}=ctx;
-    const plans=new Map(), paths=new Map();
+    const plans=new Map(), paths=new Map(), prefixes=new Set(), records=new Map();
+    for(const node of file.statements) {
+        if(tag(node)==="StructDeclaration") records.set(spell(node.name),node.members);
+    }
+    // A computed decimal suffix cannot name a frame outside its literal
+    // prefix. Arbitrary string producers could contain path separators.
+    function numericPath(node) {
+        while(tag(node)==="ParenthesizedExpression") node=node.expression;
+        if(tag(node)!=="BinaryExpression" || spell(node.operatorToken)!=="+" ||
+           tag(node.left)!=="StringLiteral") return "";
+        const right=node.right;
+        if(spell(right)!=='""' && !(call(right)==="IntToString" &&
+           right.arguments.length===1 && !defs.has("IntToString") && !hiddenCalls.has("IntToString"))) return "";
+        if(call(right)==="IntToString") {
+            const arg=right.arguments[0], fn=call(arg);
+            if(!["NumericLiteral","Identifier"].includes(tag(arg)) &&
+               !(["IntLoopCurrent","IntLoopCurrentDeprecated"].includes(fn) &&
+                 !defs.has(fn) && !hiddenCalls.has(fn) && !arg.arguments.length)) return "";
+        }
+        const prefix=spell(node.left).slice(1,-1);
+        return /^[a-zA-Z0-9_/$:@ -]+$/.test(prefix) ? prefix.toLowerCase() : "";
+    }
     const direct=(expr,id)=>call(expr)===id && sdkUI(expr);
     if(shadowedConstants.has("c_triggerControlTypePanel") ||
         shadowedConstants.has("c_invalidDialogControlId")) return;
@@ -11,10 +32,11 @@ function umsStartupPositions(file, body, chain, output, ctx) {
         if(tag(body[i-1])!=="ExpressionStatement" || tag(body[i])!=="ExpressionStatement" ||
            !direct(hook,"DialogControlHookupStandard") || spell(hook.arguments[0])!=="c_triggerControlTypePanel" ||
            tag(hook.arguments[1])!=="StringLiteral" || tag(assign)!=="BinaryExpression" ||
-           spell(assign.operatorToken)!=="=" || tag(assign.left)!=="Identifier" ||
+           spell(assign.operatorToken)!=="=" || !["Identifier","PropertyAccessExpression"].includes(tag(assign.left)) ||
            !direct(assign.right,"DialogControlLastCreated")) continue;
         const field=spell(assign.left);
-        if(localNames.has(field)) continue;
+        const root=field.split(".")[0];
+        if(localNames.has(root) || (field!==root && tag(assign.left.expression)!=="Identifier")) continue;
         // A second read of the last-created slot would escape the named
         // handle before the next constructor takes ownership of that slot.
         let escaped=false;
@@ -23,13 +45,21 @@ function umsStartupPositions(file, body, chain, output, ctx) {
             const pending=[body[j]];
             while(pending.length) {
                 const child=pending.pop();
-                if(call(child)==="DialogControlLastCreated") escaped=true;
+                if(call(child)==="DialogControlLastCreated") {
+                    // A nested loop might never run. Within its body only
+                    // an adjacent standard hookup dominates the next read.
+                    const set=child.parent, stmt=set.parent, list=stmt?.parent?.statements;
+                    const prev=list && list[list.indexOf(stmt)-1]?.expression;
+                    if(tag(set)!=="BinaryExpression" || spell(set.operatorToken)!=="=" ||
+                       set.right!==child || stmt.expression!==set ||
+                       !direct(prev,"DialogControlHookupStandard")) escaped=true;
+                }
                 sdk_utils.forEachChild(child,c=>{pending.push(c);});
             }
             if(escaped) break;
         }
         if(escaped) continue;
-        plans.set(field,{field,assign,path:spell(hook.arguments[1]),writes:0,declared:false});
+        plans.set(field,{field,root,assign,sized:false,path:spell(hook.arguments[1]),writes:0,declared:false});
     }
     if(!plans.size) return;
     const stack=[file];
@@ -39,16 +69,34 @@ function umsStartupPositions(file, body, chain, output, ctx) {
         if(tag(n)==="CallExpression") {
             if(["DialogControlDestroyAll","DialogDestroyAll"].includes(call(n))) return;
             if(call(n)==="DialogControlHookupStandard") {
-                if(!sdkUI(n) || tag(n.arguments[1])!=="StringLiteral") return;
+                if(!sdkUI(n)) return;
+                if(tag(n.arguments[1])!=="StringLiteral") {
+                    const prefix=numericPath(n.arguments[1]);
+                    if(!prefix) return;
+                    prefixes.add(prefix);
+                    continue;
+                }
                 const key=spell(n.arguments[1]).toLowerCase();
                 paths.set(key,(paths.get(key)||0)+1);
             }
         }
-        if(tag(n)!=="Identifier") continue;
+        if(tag(n)==="Identifier" && tag(n.parent)!=="PropertyAccessExpression") {
+            for(const plan of plans.values()) {
+                if(plan.root===plan.field || plan.root!==spell(n)) continue;
+                const d=n.parent;
+                const fields=tag(d)==="VariableDeclaration" && d.parent===file &&
+                    d.name===n && !d.initializer && records.get(spell(d.type));
+                if(!plan.declared && fields && fields.some(m=>spell(m.type)==="int" &&
+                    spell(m.name)===plan.field.split(".")[1])) plan.declared=true;
+                else plans.delete(plan.field);
+            }
+        }
+        if(!["Identifier","PropertyAccessExpression"].includes(tag(n))) continue;
         const plan=plans.get(spell(n)), p=n.parent;
         if(!plan || plan.assign.left===n) continue;
         if(tag(p)==="VariableDeclaration" && p.parent===file && !p.initializer && p.name===n &&
             spell(p.type)==="int" && !plan.declared) {plan.declared=true;continue;}
+        if(direct(p,"DialogControlSetSize") && p.arguments[0]===n) {plan.sized=true;continue;}
         if(direct(p,"DialogControlSetPosition") && p.arguments[0]===n) {plan.writes++;continue;}
         if(tag(p)==="BinaryExpression" && p.left===n && spell(p.operatorToken)==="=" &&
            spell(p.right)==="c_invalidDialogControlId" && tag(p.parent)==="ExpressionStatement") {
@@ -70,7 +118,8 @@ function umsStartupPositions(file, body, chain, output, ctx) {
         plans.delete(plan.field);
     }
     for(const plan of plans.values()) {
-        if(plan.declared && plan.writes && paths.get(plan.path.toLowerCase())===1)
-            output.push([plan.field,plan.path,plan.writes,chain[0],chain[1]]);
+        if(plan.declared && plan.writes && paths.get(plan.path.toLowerCase())===1 &&
+           ![...prefixes].some(prefix=>plan.path.slice(1,-1).toLowerCase().startsWith(prefix)))
+            output.push([plan.field,plan.path,plan.writes,chain[0],chain[1],plan.sized]);
     }
 }

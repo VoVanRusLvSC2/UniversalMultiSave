@@ -494,6 +494,9 @@ def verify_stock_panels(stream, ends, rows):
     if len(keys)!=len(claimed):
         raise ValueError("Duplicate stock panel claim")
     panels={row.split("\t")[2]:row.split("\t")[3] for row in rows if row.startswith("StartupPosition48\tControl\t")}
+    sized={row.split("\t")[2]:row.split("\t")[3] for row in rows if row.startswith("StartupSize49\tControl\t")}
+    if any(panels.get(k)!=v for k,v in sized.items()):
+        raise ValueError("Missing sized panel placement")
     if not panels.keys() <= set(claimed):
         raise ValueError("Missing stock position claim for startup panel")
     words=[t.text for t in stream]
@@ -563,12 +566,12 @@ def verify_stock_panels(stream, ends, rows):
             if words[brace]!="{":
                 continue
             for j in range(brace+1,ends[brace]):
-                if words[j]!="UMSF48_PanelState":
+                if words[j] not in ("UMSF48_PanelState","UMSF49_SizedPanel"):
                     continue
                 key=words[j+2]
                 path=keys.get(key)
-                if (path not in panels or words[j-3:j]!=["if","(","!"] or
-                    words[j+2:ends[j+1]]!=[key,",",path,",",panels[path],",",str(phases[fn])]):
+                if (path not in panels or (words[j]=="UMSF49_SizedPanel")!=(path in sized) or words[j-3:j]!=["if","(","!"] or
+                    words[j+2:ends[j+1]]!=[key,",",*re.split(r"(\.)",path),",",panels[path],",",str(phases[fn])]):
                     raise ValueError(f"Incorrect startup panel guard {key} in {fn}")
                 guards[path,fn]+=1
         for path in panels:

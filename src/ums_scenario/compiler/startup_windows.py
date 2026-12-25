@@ -55,17 +55,20 @@ def positions(source, routes, positioned, triggers, excluded, report):
         return {}
     bindings = dict(routes)
     result = {}
-    for field, layout, writes, callback, trigger in facts.get("widgets", {}).get("startupPositions", ()):
-        if field in excluded or field not in positioned or triggers.get(trigger) != callback:
+    for field, layout, writes, callback, trigger, sized in facts.get("widgets", {}).get("startupPositions", ()):
+        if field.split(".")[0] in excluded or field not in positioned or triggers.get(trigger) != callback:
             continue
         if bindings.get(field) != [[[], "c_triggerControlTypePanel", layout]]:
             continue
         prefix = f"Partial\tControl\t{field}\tStock layout with 1 binding rules."
         for i, row in enumerate(report):
             if row.startswith(prefix):
-                report[i] = (f"Supported\tControl\t{field}\tStartup panel, position only ({writes} writes). "
+                geometry = "position and size" if sized else "position only"
+                report[i] = (f"Supported\tControl\t{field}\tStartup panel, {geometry} ({writes} writes). "
                              "Path, type and per-player geometry checked. Engine template internals excluded.")
                 report.append(f"StartupPosition48\tControl\t{field}\t{layout}")
-                result[field] = layout
+                if sized:
+                    report.append(f"StartupSize49\tControl\t{field}\t{layout}")
+                result[field] = (layout, sized)
                 break
     return result

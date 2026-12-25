@@ -14,7 +14,7 @@ STATES = {"Supported", "Partial", "Blocked", "Unsupported", "Unstable"}
 # a factory may appear or disappear while coverage stays Partial.
 UI_MECHANISMS = frozenset({
     "BuilderControl49", "RegisteredWindow49", "RegisteredControl49", "DelayedClick49", "PanelAnchor49", "GraphAnchor49", "GraphControl49", "WindowRoot49", "WindowEdge49", "LocalClick49", "IndexedClick49", "ReverseClick49", "ExcludedClick49", "BuilderEvent49", "ChildClick49", "ChildChecked49", "ProjectedChecked49", "SharedButton49", "SharedCheck49", "SharedLabel49", "BuilderCheckbox49", "StockSample49", "PredicateClick49",
-    "StockForm49", "CheckedRoute49", "Decoration49", "IndexedImageCheck49", "CellRange48", "ClickRoute48", "ClickSelection48", "StartupPosition48", "StartupWindow48", "ChildPresence48", "ObservedCell48", "RepeatedClaims48", "ScalarWidgetFactory", "WidgetFactory", "DelayedFactory48", "RelativeWindow48", "WidgetPreflight",
+    "StockForm49", "CheckedRoute49", "Decoration49", "IndexedImageCheck49", "CellRange48", "ClickRoute48", "ClickSelection48", "StartupSize49", "StartupPosition48", "StartupWindow48", "ChildPresence48", "ObservedCell48", "RepeatedClaims48", "ScalarWidgetFactory", "WidgetFactory", "DelayedFactory48", "RelativeWindow48", "WidgetPreflight",
     "OwnedPosition", "StagedPosition", "StockPosition", "WidgetFadeHold", "VacantSlot48",
     "SharedFactory", "ChildRebind", "LiveOwnerCheck", "LiveControl48", "SplitChild48", "ProjectedChild48", "Displaced48", "SharedOwnerCheck",
     "DialogLifetime", "ControlAlias", "ImageRebind", "DirectClaim48", "GuardedClaim48", "BorrowedSlot48", "BranchClaim48",
@@ -64,7 +64,7 @@ def read_evidence(path):
                     if len(values) < 2 or not values[1]:
                         raise ValueError(f"{name}:{line}: incomplete {state} target")
                     owner = ""
-                    if state in ("StartupPosition48", "StartupWindow48", "ChildPresence48", "GuardedClaim48", "WidgetPreflight", "DelayedFactory48", "RelativeWindow48", "LiveOwnerCheck", "LiveControl48", "SplitChild48", "ProjectedChild48", "Displaced48",
+                    if state in ("StartupSize49", "StartupPosition48", "StartupWindow48", "ChildPresence48", "GuardedClaim48", "WidgetPreflight", "DelayedFactory48", "RelativeWindow48", "LiveOwnerCheck", "LiveControl48", "SplitChild48", "ProjectedChild48", "Displaced48",
                                  "SharedOwnerCheck", "SharedFactory"):
                         if len(values) < 3 or not values[2].split("\t", 1)[0]:
                             raise ValueError(f"{name}:{line}: missing {state} parent")

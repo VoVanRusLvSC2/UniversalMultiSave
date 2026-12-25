@@ -558,7 +558,9 @@ def transfer(lines: list[str], plan: FieldLayout,
                 # Prepare has already replayed the writes. Do not clear the selection again.
                 stmt = f"if ({v}>0) {{ UMSX_Control(k,{v},true); }}" if save else ""
                 if save and path in ui.position_panels:
-                    panel = f'UMSF48_PanelState("{key}",{v},{ui.position_panels[path]},'
+                    layout, sized = ui.position_panels[path]
+                    probe = "UMSF49_SizedPanel" if sized else "UMSF48_PanelState"
+                    panel = f'{probe}("{key}",{v},{layout},'
                     output.checks.append(f'        if (!{panel}1)) {{ return false; }}')
                     output.stock_checks.append(f'    if (!{panel}2)) {{ return false; }}')
                 if save and path in ui.positioned:

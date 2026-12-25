@@ -23,6 +23,18 @@ function umsIndex(file,text,full,host) {
     // destination index. Never call a map getter during a restore.
     const localFunctions=new Set(file.statements.filter(s=>kindOf(s)==="FunctionDeclaration" &&
         s.name && s.body).map(s=>spell(s.name)));
+    // Handwritten Galaxy records need not use the editor's member prefix.
+    // Only add declared scalar int members of a known global record type.
+    const intFields=new Map(), stockRecords=new Map();
+    for(const node of file.statements) {
+        if(kindOf(node)==="StructDeclaration") {
+            intFields.set(spell(node.name),new Set(node.members.filter(m=>spell(m.type)==="int").map(m=>spell(m.name))));
+        }
+    }
+    for(const node of file.statements) {
+        if(kindOf(node)==="VariableDeclaration" && intFields.has(spell(node.type)))
+            stockRecords.set(spell(node.name),intFields.get(spell(node.type)));
+    }
     function stockUse(call,ref) {
         const name=spell(call.expression);
         if (localFunctions.has(name) || umsControlArities.get(name)!==call.arguments.length) return false;
@@ -302,7 +314,7 @@ function umsIndex(file,text,full,host) {
                 let ref = n;
                 while(kindOf(ref.parent)==="PropertyAccessExpression" && ref.parent.expression===ref) {
                     const member=spell(ref.parent.name);
-                    if(!/^lv_\w+$/.test(member)) break;
+                    if(!/^lv_\w+$/.test(member) && !stockRecords.get(id)?.has(member)) break;
                     ref=ref.parent;
                     id+="."+member;
                 }
