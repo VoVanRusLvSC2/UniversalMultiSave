@@ -70,7 +70,7 @@ def _bundle():
     queries = (
         "flow", "binding", "analysis_file",
         "references", "trigger_factories", "object_references",
-        "state", "alias_transfers", "overlay", "motion", "anonymous_slots", "delayed_parents", "dialog_aliases", "control_replacements", "ui_ownership", "scenario_effects", "presentation_effects", "world_effects",
+        "state", "alias_transfers", "overlay", "motion", "anonymous_slots", "delayed_parents", "dialog_aliases", "control_replacements", "startup_anchors", "ui_ownership", "scenario_effects", "presentation_effects", "world_effects",
         "tree", "worker_analysis", "worker_sites",
         "presets", "conditional_windows", "repeated_windows", "dialogs", "ui_factories", "ui_startup",
     )
@@ -163,6 +163,9 @@ def _ranges(source, tree):
                 site[0] -= bisect_left(extra,site[0])
             for site in tree["widgets"]["directWidgets"]:
                 site[2] -= bisect_left(extra,site[2])
+            for site in tree["widgets"].get("startupAnchors", ()):
+                site[2] -= bisect_left(extra, site[2])
+                site[3] = [pos - bisect_left(extra, pos) for pos in site[3]]
             for site in tree["widgets"].get("overwrittenClaims", ()):
                 for column in (1, 2):
                     site[column] -= bisect_left(extra, site[column])

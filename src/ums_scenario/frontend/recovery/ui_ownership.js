@@ -620,6 +620,16 @@ function umsWidgets(file,text,lazy=[]) {
             scalarClaims.get(field).push(n);
         }
         const anchors=new Set();
+        // A GUI action may place the new item before assigning its handle.
+        // Include that edge in the same deferred placement proof.
+        if (creator.parent!==n) {
+            for(let j=at-1;j>=0 && list[j].expression!==creator;j--) {
+                const prior=list[j];
+                if (call(prior.expression)!=="DialogControlSetPositionRelative") continue;
+                if (call(prior.expression.arguments[0])!=="DialogControlLastCreated" ||
+                    claimTail([prior],0,n.left,anchors)!==1) return;
+            }
+        }
         const end=claimTail(list,at+1,n.left,anchors);
         if (end<list.length && tag(list[end])==="ForStatement" &&
             tag(stmt.parent.parent)==="FunctionDeclaration" && tag(n.left)==="Identifier") {
@@ -940,7 +950,9 @@ function umsWidgets(file,text,lazy=[]) {
             if (callers) waitBorrows.push([row,callers]);
         }
     }
-    return {overwrittenClaims:overwrittenClaims(),rawControls:independent,waitBorrows,linkedControls,relativeControls,replacedControls,dialogSlots,dialogAliases,explicitChildren,delayedChildren,delayedParents,borrowedControls,claimSlots,assignmentAxes,buttonTransfers,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
+    const startupAnchors=dynamicCallback || !text.includes("DialogControlSetPositionRelative") ? [] :
+        umsStartupAnchors(file,{tag,spell,call,defs,hiddenCalls,sdkUI,stockType,strings,referenced,claimTail});
+    return {startupAnchors,overwrittenClaims:overwrittenClaims(),rawControls:independent,waitBorrows,linkedControls,relativeControls,replacedControls,dialogSlots,dialogAliases,explicitChildren,delayedChildren,delayedParents,borrowedControls,claimSlots,assignmentAxes,buttonTransfers,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
         constructors,directWidgets,placements,helperControls,unprovenGetters,unsafeScalar:[...new Set([...unsafeScalar,...relativeReads.keys(),...shadows])],
         relativeOnly:[...relativeReads].filter(([id])=>!unsafeScalar.has(id) && !shadows.has(id.split(".")[0])),
         recipes,dormant,vacant,literalSlots,opaqueRetirement,widgetRetirements,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all,unknownRetirement};

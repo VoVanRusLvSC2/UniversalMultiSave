@@ -120,8 +120,12 @@ def linked_constructors(tree, owners, dimensions, raw, aliases, builders):
     for site, kind, axes, (children, copies) in facts.get("linkedControls", ()):
         name, role, _ = sites[site]
         path = paths.get(name)
+        # A scalar anchor has no selectors. Admit it only for relative
+        # placement, never as an unindexed source of a selected array cell.
+        if path and not dimensions[path] and children and not copies and path.isidentifier():
+            axes = ()
         if (role != "Control" or not path or writers[name] != 1
-                or owners[path] in builders or not axes or len(axes) != len(dimensions[path])
+                or owners[path] in builders or axes is None or len(axes) != len(dimensions[path])
                 or not (children or copies)):
             continue
         if any(selected.get(dest) != path for dest in copies):

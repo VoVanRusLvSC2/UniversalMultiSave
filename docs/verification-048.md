@@ -1832,3 +1832,23 @@ implicit children. No author helper or list action is replayed.
 - Fallen still uses local controls as relative anchors. A verified parent
   cannot establish how to re-create that anchor chain. These are build
   and simulator results only. The other nine maps were last checked at R706.
+
+### R711–712 · Local anchors in private startup callbacks
+
+The Recovery query follows a private map initialization event through
+single direct callers. It rejects repeated registrations, unknown callback
+names, conflicting uses and alternate writers. The preparation step exposes
+a separate stable field per proven anchor. Placement before the handoff is
+included in the dependency graph alongside placement after the handoff.
+
+- The new simulation runs 100 save and restore cycles with two remapped
+  seats, new IDs, duplicate preparation and the actual layout queue and
+  key registry. Source tests cover UTF-16 offsets, hidden uses and collisions.
+- The full offline suite exited 0 with 913 PASS lines.
+- Fallen built and passed packed inspection. Compared with R710 it gained
+  eight tracked local fields. All eight have owner checks. Typed creation
+  and position routes increased by five overall, including two new local
+  fields, the hero portrait and two wave labels. The field count rose from
+  737 to 745. All eight additions are Partial. No existing verdict changed.
+- This is not a gameplay test. Some references still require a live
+  control, including anchors with dependent writeout labels.

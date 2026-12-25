@@ -243,3 +243,33 @@ The [alias test](../src/tests/test-dialog-aliases48.py) checks for a
 surviving parent under a new ID, a missing child, and two consecutive
 prepare passes. A verified parent alone does not grant permission to create
 a control. The type, placement and consumers must also have a recovery path.
+
+## Local controls used as layout anchors
+
+The author can create an image in a map initialization callback, store its
+handle in a local variable, and attach a persistent caption to it. The
+variable expires on return. The image remains in the world. Recording only
+the caption loses the identity of its reference frame.
+
+1. [Find private startup anchors](../src/ums_scenario/frontend/recovery/startup_anchors.js).
+   Check registration, map initialization, caller uniqueness, direct
+   construction, assignment and every local use. An escaping handle or
+   a callback that can run twice invalidates the single-slot proof.
+2. [Give the control a persistent slot](../src/ums_scenario/analysis/overwritten_controls.py)
+   in the game copy. The key uses callback and local names. Original
+   constructor calls, argument evaluation and the editor source stay intact.
+3. [Collect placement edges](../src/ums_scenario/frontend/recovery/ui_ownership.js)
+   on either side of the assignment. GUI output can position the last
+   created control before storing its ID.
+4. [Resolve dependencies](../src/ums_scenario/compiler/selections.py) from
+   recoverable leaves toward their anchors. A scalar anchor requires a
+   relative child. It cannot stand in for an indexed selection.
+5. Register all fresh IDs before draining queued layout changes. The
+   [startup chain simulation](../src/tests/test-startup-anchors48.py)
+   changes window and control IDs, swaps player seats, runs prepare twice
+   and checks the deferred placement results.
+
+A known slot can participate in restore while its control still exists.
+Creating a new control also requires a verified type and recoverable
+consumers. A writeout label or an opaque reference can prevent allocation
+for the whole upstream chain.
