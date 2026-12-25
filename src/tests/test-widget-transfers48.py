@@ -64,6 +64,12 @@ def scan(src):
 
 
 state,root,files=scan(source)
+# Only caption changes are covered by the label constructor. Passing an
+# alias into a sleeping worker must not hide a different property write.
+assert any(row[0]=="c_triggerControlTypeLabel" for row in state.registered_effects.values()),state.registered_effects
+other=scan(source.replace('libNtve_gf_SetDialogItemText(target,StringToText("done"),PlayerGroupAll())','DialogControlSetEnabled(target,PlayerGroupAll(),false)'))[0]
+assert other.control_locals==state.control_locals
+assert not any(row[0]=="c_triggerControlTypeLabel" for row in other.registered_effects.values())
 assert state.control_locals=={"gt_Show_Func":{"labels"},"auto_Update_TriggerFunc":{"target"}},state.control_locals
 for broken in (source.replace("Update(labels[i]);","Update(labels[i]); Update(47);"),
                source.replace("auto_Update_target = target;", "auto_Update_target = target;auto_Update_target=8;"),

@@ -164,3 +164,35 @@ for setters,expected in ((gray+tint,1),(gray+tint.replace("PlayerGroupAll()", "P
     _,report=generate("",[],[],expanded=True,scripts=state)
     assert report.count("RegisteredControl49")==expected, report[:500]
 print("PASS desaturation tint requires every player baseline")
+
+# Rotation is a typed integer in the setter journal. Neither a layout
+# cursor increment nor a dialog visibility setter touches LastCreated.
+rotation="libNtve_gf_SetDialogItemRotation(DialogControlLastCreated(),180,PlayerGroupAll());"
+gap="DialogSetVisible(DialogLastCreated(),PlayerGroupAll(),true); offset+=5;"
+for action,count in ((rotation+gap,1),(rotation.replace("PlayerGroupAll()","PlayerGroupSingle(2)"),0),
+                     (rotation+"DialogControlSetVisible(DialogControlLastCreated(),PlayerGroupAll(),true);",0)):
+    script=source.replace("DialogCreate(","int offset;DialogCreate(").replace(button+button,image+action+button)
+    state,_=scan(script)
+    _,rows=generate("",[],[],expanded=True,scripts=state)
+    assert rows.count("RegisteredControl49")==count,rows[:550]
+
+import quickjs
+rotation_vm=quickjs.Context()
+install(rotation_vm,galaxy("GraphControl49").split("bool UMSF49_FadeMatches")[0])
+rotation_vm.eval("""
+let journal={mProp:32,mProp32:0},data={kProp32:0};
+const UMS_LoadInt=k=>data[k]||0,UMS_LoadBool=k=>false;
+const DataTableValueExists=(_,k)=>k in journal,DataTableGetInt=(_,k)=>journal[k];
+function verify(){return UMSF49_CheckJournal("k","m",32);}
+for(let i=0;i<100;i++){
+    data.kProp32=journal.mProp32=i%2?180:0;
+    if(verify()!=="")throw Error("saved rotation");
+    journal.mProp32+=90;
+    if(verify()!=="rotation")throw Error("changed angle");
+    journal.mProp32=data.kProp32;
+    if(verify()!=="")throw Error("restored angle");
+    delete journal.mProp32;
+    if(verify()!=="rotation")throw Error("missing angle");
+}
+""")
+print("PASS rotation journal x100, zero, missing, changed and per-seat scope")

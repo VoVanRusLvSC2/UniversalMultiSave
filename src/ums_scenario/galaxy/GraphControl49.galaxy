@@ -17,6 +17,7 @@ string UMSF49_CheckJournal(string k,string m,int mask) {
     if ((mask&131072)!=0 && (!DataTableValueExists(true,m+"Prop131072") || DataTableGetBool(true,m+"Prop131072")!=UMS_LoadBool(k+"Prop131072"))) { return "background"; }
     if ((mask&67108864)!=0 && (!DataTableValueExists(true,m+"Prop67108864") || DataTableGetBool(true,m+"Prop67108864")!=UMS_LoadBool(k+"Prop67108864"))) { return "writeout"; }
     if ((mask&64)!=0 && (!DataTableValueExists(true,m+"Prop64") || DataTableGetBool(true,m+"Prop64")!=UMS_LoadBool(k+"Prop64"))) { return "checked"; }
+    if ((mask&32)!=0 && (!DataTableValueExists(true,m+"Prop32") || DataTableGetInt(true,m+"Prop32")!=UMS_LoadInt(k+"Prop32"))) { return "rotation"; }
     if ((mask&16)!=0 && !DataTableValueExists(true,m+"Prop16")) { return "caption"; }
     if ((mask&512)!=0 && (!DataTableValueExists(true,m+"Prop512") || DataTableGetString(true,m+"Prop512")!=UMS_LoadString(k+"Prop512"))) { return "hover"; }
     if ((mask&1024)!=0 && (!DataTableValueExists(true,m+"Prop1024") || DataTableGetInt(true,m+"Prop1024")!=UMS_LoadInt(k+"Prop1024"))) { return "image type"; }

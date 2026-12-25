@@ -11,7 +11,7 @@ function umsAnonymousSlots(left,file,{tag,spell,call,path,argument,sdkUI,keepsDi
     if (!fn || ![...fn.parameters,...fn.body.statements.filter(s=>tag(s)==="VariableDeclaration")]
             .some(v=>spell(v.type)==="int" && spell(v.name)===index)) return null;
     if (!list || !list.includes(statement)) return null;
-    const sites=[], aliases=new Map();
+    const sites=[], aliases=new Map(), pendingAliases=[], aliasEffects=new Map();
     const local=name=>fn.body.statements.find(v=>tag(v)==="VariableDeclaration" && spell(v.name)===name);
     const safeCall=name=>!defs.has(name) && !hiddenCalls.has(name);
     function alias(stmt,expr) {
@@ -98,6 +98,19 @@ function umsAnonymousSlots(left,file,{tag,spell,call,path,argument,sdkUI,keepsDi
         }
         return true;
     }
+    // Statements which cannot read or replace the control cursor can
+    // separate its last setter from the next proven constructor.
+    function independent(stmt) {
+        if(tag(stmt)!=="ExpressionStatement") return false;
+        const expr=stmt.expression;
+        if(tag(expr)==="BinaryExpression") {
+            const id=spell(expr.left), v=local(id);
+            return tag(expr.left)==="Identifier" && ["+=","-="].includes(spell(expr.operatorToken))
+                && id!==index && v && spell(v.type)==="int" && tag(expr.right)==="NumericLiteral";
+        }
+        return ["DialogSetVisible","DialogSetImageVisible"].includes(call(expr))
+            && sdkUI(expr) && stable(expr) && !readsLast(expr);
+    }
     function closedSetters(stmt,creator,args) {
         const label=creator==="libNtve_gf_CreateDialogItemLabel";
         if(!label && creator!=="libNtve_gf_CreateDialogItemImage") return null;
@@ -105,6 +118,14 @@ function umsAnonymousSlots(left,file,{tag,spell,call,path,argument,sdkUI,keepsDi
         const writes=new Set();
         for(let next=nextStatement(stmt); next; next=nextStatement(next)) {
             const expr=next.expression, name=call(expr);
+            if(independent(next)) continue;
+            // visit validates the alias cell. Worker effects are available only
+            // after every use of that cell has been resolved.
+            if(next===nextStatement(stmt) && tag(expr)==="BinaryExpression" &&
+               spell(expr.operatorToken)==="=" && call(expr.right)==="DialogControlLastCreated") {
+                pendingAliases.push([sites.length,expr,label]);
+                continue;
+            }
             if(tag(next)==="IfStatement" || /^libNtve_gf_CreateDialogItem/.test(name))
                 return replacesCursor(next) ? [...writes].sort() : null;
             if(tag(next)!=="ExpressionStatement" || !sdkUI(expr)) return null;
@@ -112,7 +133,7 @@ function umsAnonymousSlots(left,file,{tag,spell,call,path,argument,sdkUI,keepsDi
             if(expr.arguments.length!==3 || call(item)!=="DialogControlLastCreated" || !sdkUI(item) ||
                call(group)!=="PlayerGroupAll" || !safeCall(call(group)) || group.arguments.length) return null;
             if(label && name==="libNtve_gf_SetDialogItemStyle" && tag(value)==="StringLiteral" ||
-               !label && name==="libNtve_gf_SetDialogItemRenderPriority" && tag(value)==="NumericLiteral" ||
+               !label && ["libNtve_gf_SetDialogItemRenderPriority","libNtve_gf_SetDialogItemRotation"].includes(name) && tag(value)==="NumericLiteral" ||
                !label && name==="libNtve_gf_SetDialogItemDesaturated" &&
                    ["TrueKeyword","FalseKeyword"].includes(tag(value)) ||
                (name==="libNtve_gf_SetDialogItemColor" || (!label && name==="libNtve_gf_SetDialogItemDesaturationColor")) &&
@@ -166,6 +187,13 @@ function umsAnonymousSlots(left,file,{tag,spell,call,path,argument,sdkUI,keepsDi
         if (!visit(stmt)) return null;
     }
     if (!sites.length) return null;
-    const transfers=umsAliasTransfers(file,fn,aliases,{tag,spell,call,sdkUI,defs,privateCallbacks,transferIndex});
+    const transfers=umsAliasTransfers(file,fn,aliases,{aliasEffects,tag,spell,call,sdkUI,defs,privateCallbacks,transferIndex});
+    // A label already journals its caption from creation. A later worker
+    // write cannot establish the initial value of any other property.
+    for(const [index,write,label] of pendingAliases) {
+        const effects=aliasEffects.get(write);
+        if(!effects || [...effects].some(name=>!label || name!=="libNtve_gf_SetDialogItemText"))
+            sites[index][6]=null;
+    }
     return transfers ? [owner,index,decl.end,spell(decl.type.size),sites,...transfers] : null;
 }

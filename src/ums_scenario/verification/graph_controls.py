@@ -27,6 +27,8 @@ def covered_operations(kind, makers, baseline):
     allowed = _LAYOUT | _JOURNAL | {"DialogControlSetFullDialog"}
     if kind == "Image":
         allowed.discard("libNtve_gf_SetDialogItemText")
+        if "libNtve_gf_SetDialogItemRotation" in baseline:
+            allowed.add("libNtve_gf_SetDialogItemRotation")
     if kind == "Label" and "libNtve_gf_SetDialogItemColor" not in baseline:
         allowed.discard("libNtve_gf_SetDialogItemColor")
     if kind == "Label":

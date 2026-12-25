@@ -1,9 +1,10 @@
 // Trace local aliases into a private TriggerExecute worker. Each wait frame
 // needs the control key, even though Galaxy declares its parameter as int.
-function umsAliasTransfers(file,fn,aliases,{tag,spell,call,sdkUI,defs,privateCallbacks,transferIndex}) {
+function umsAliasTransfers(file,fn,aliases,{aliasEffects,tag,spell,call,sdkUI,defs,privateCallbacks,transferIndex}) {
     const bindings=[], closed=new Set();
     if (!aliases.size) return [bindings,[]];
     for (const [id,write] of aliases) {
+        const effects=new Set();
         if (!umsEveryNode(fn.body,n=>{
             if (tag(n)!=="Identifier" || spell(n)!==id) return true;
             const ref=n.parent, use=ref.parent;
@@ -13,8 +14,9 @@ function umsAliasTransfers(file,fn,aliases,{tag,spell,call,sdkUI,defs,privateCal
             if (tag(use)==="BinaryExpression" && ref===use.left && use.end<write.pos &&
                 spell(use.operatorToken)==="=" && ["0","c_invalidDialogControlId"].includes(spell(use.right))) return true;
             return tag(use)==="CallExpression" && umsPrivateTransfer(file,use,ref,bindings,closed,n=>n===use,
-                {tag,spell,call,sdkUI,defs,privateCallbacks,transferIndex});
+                {effects,tag,spell,call,sdkUI,defs,privateCallbacks,transferIndex});
         })) return null;
+        aliasEffects.set(write,effects);
         bindings.push([spell(fn.name),id]);
     }
     return [bindings,[...closed]];
@@ -52,7 +54,7 @@ function umsTransferIndex(file,tag,spell,call,defs,privateCallbacks) {
     return {references,candidates};
 }
 
-function umsPrivateTransfer(file,site,source,bindings,closed,accept,{tag,spell,call,sdkUI,defs,privateCallbacks,transferIndex}) {
+function umsPrivateTransfer(file,site,source,bindings,closed,accept,{effects,tag,spell,call,sdkUI,defs,privateCallbacks,transferIndex}) {
     const helper=defs.get(call(site));
     if (!helper || helper.parameters.length!==site.arguments.length) return false;
     const slot=site.arguments.indexOf(source);
@@ -93,6 +95,7 @@ function umsPrivateTransfer(file,site,source,bindings,closed,accept,{tag,spell,c
         if (tag(n)!=="Identifier" || spell(n)!==id || n===init.name) return true;
         const a=n.parent;
         if (!sdkUI(a) || a.arguments[0]!==n || !/^(libNtve_gf_SetDialogItem|DialogControlSet|DialogControlFadeTransparency)/.test(call(a))) return false;
+        effects?.add(call(a));
         uses++;
         return true;
     }) || !uses) return false;
