@@ -11,6 +11,7 @@ import sys
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"src"))
 from ums_scenario.frontend.recovery_ast import index
+from ums_scenario.parser.lexer import tokens
 
 
 def ui_evidence(sources, rows):
@@ -30,6 +31,7 @@ def ui_evidence(sources, rows):
     unproven=defaultdict(list)
     retired=defaultdict(list)
     parents=defaultdict(set)
+    dialog_sites=defaultdict(dict)
     invalid=set()
     escaped=set()
     global_risk=False
@@ -63,9 +65,17 @@ def ui_evidence(sources, rows):
         # DialogLastCreated may refer to a registered parent or to a genuinely
         # anonymous window. Distinct slots of an array still need runtime proof.
         named=defaultdict(set)
+        # Compare syntax only. A matching site can still reference mutable
+        # arguments or construct a different set of children at runtime.
+        constructors = {f"#{start}":(start,end) for start,end,_,fn,_ in tree["calls"]
+                        if fn=="DialogCreate"}
         for path,kind,owner in widgets["widgetOwners"]:
             if kind=="Dialog" and owner and owner.startswith("#"):
                 named[owner].add(path)
+                if owner in constructors:
+                    start,end = constructors[owner]
+                    signature = tuple(t.text for t in tokens(source[start:end]))
+                    dialog_sites[path][name,start] = (site(start),signature)
         for path,kind,owner in widgets["widgetOwners"]:
             if kind=="Control":
                 if owner and owner.startswith("#"):
@@ -83,6 +93,16 @@ def ui_evidence(sources, rows):
         chain=set(roots)|prefixes
         sites=created[kind,path]
         flags=[]
+        origins = []
+        for parent in ([path] if kind=="Dialog" else owners):
+            variants = {}
+            sites_by_location = dialog_sites.get(parent,{})
+            for location in sorted(sites_by_location):
+                where,signature = sites_by_location[location]
+                variant = variants.setdefault(signature,len(variants)+1)
+                origins.append(dict(**where,field=parent,variant=variant))
+            if "[]" not in parent and len(variants)>1 and "distinct-dialog-constructors" not in flags:
+                flags.append("distinct-dialog-constructors")
         if errors:
             flags.append("parse-error")
         if not sites:
@@ -107,7 +127,7 @@ def ui_evidence(sources, rows):
         if "[]" in path:
             flags.append("indexed")
         result.append(dict(kind=kind,field=field,reason=reason,owners=owners,
-                           registrations=sites,unprovenGetters=uncertain,
+                           registrations=sites,dialogConstructors=origins,unprovenGetters=uncertain,
                            retirements=[r for p in sorted(set(roots)) for r in retired[p]],
                            flags=flags,parseErrors=errors))
     return result

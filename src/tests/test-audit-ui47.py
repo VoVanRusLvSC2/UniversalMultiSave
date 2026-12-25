@@ -50,3 +50,17 @@ _,child=ui_evidence({"main":late},rows)
 assert "getter-after-wait" not in child["flags"]
 assert child["unprovenGetters"][0]["precedingCall"]=="Other"
 print("PASS a LastCreated assignment separated by Wait is reported without authorizing a constructor")
+
+# Two independent startup workers can reuse one variable for different windows.
+second="""void More() {
+    DialogCreate(90, 50, c_anchorTop, 0, 0, true);
+    gv_panel=DialogLastCreated();
+}
+"""
+for width, expected in [(90,2),(70,1)]:
+    first,child=ui_evidence({"main":source,"second":second.replace("90",str(width))},rows)
+    for record in (first,child):
+        origins=record["dialogConstructors"]
+        assert [(o["function"],o["line"],o["variant"]) for o in origins]==[("Setup",5,1),("More",2,expected)]
+        assert ("distinct-dialog-constructors" in record["flags"])==(expected==2)
+print("PASS UI inventory exposes different parent construction sites without treating whitespace as a change")

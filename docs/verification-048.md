@@ -1622,3 +1622,44 @@ focused test passed after the final change to count directly from the AST.
 A separate check derived counts from the original Star Party script and
 validated all seven repeated fields in the two Galaxy files in R681.
 That earlier build predates automatic emission of the count rows.
+
+### R681 matrix and R686 · Distinguish shared fields from shared constructors
+
+All twelve offline builds and packed script inspections passed on the R681
+candidate. The comparison with R668 retained every field and reported 33
+removed UI rows on Star Party. All 27 old direct routes gained scalar
+factories and preflight. The six old array fade routes split into twelve
+slot routes with six vacant-slot records. The review found no other removed
+mechanism. The later KSP change is covered separately by R682–683.
+
+| Input | Fields | Partial |
+|---|---:|---:|
+| Star Party | 1382 | 264 |
+| Ultimate Boss Battles | 1408 | 237 |
+| Station | 145 | 2 |
+| Probes vs Zealot 2 | 966 | 132 |
+| KSP 3 | 311 | 55 |
+| Roleplaying | 1644 | 132 |
+| Zombie Fallen | 737 | 90 |
+| Mercs | 887 | 58 |
+| Unitazophobia | 677 | 181 |
+| Ice Baneling Escape 2 | 573 | 26 |
+| Zombie World | 303 | 3 |
+| StarCraft Fortress | 182 | 1 |
+
+The 9,215 field rows include 8,034 Supported and 1,181 Partial. No Blocked
+or Unsupported field rows were found. The packed reports list 204,052 call
+sites and 1,379 resumable waits. These totals do not establish that every
+handler can be saved at every instruction.
+
+The lifetime audit now attaches dialog constructor locations and per-field
+syntax variants to children. Comparing the original main scripts with the
+R668 inventory flagged 19 UI fields across four maps. Inspect KSP lines
+520 and 564, Zealot 8395 and 9543, Roleplaying 4324 and 6835 and Party
+23093 and 23155. These use distinct arguments for a shared scalar dialog
+variable. Variant identity ignores whitespace and includes source file
+and line evidence. It does not imply runtime equivalence. The focused
+audit test passed including cross-file and non-BMP text cases.
+
+No offline gameplay, native editor compilation or network run was performed
+for this matrix.
