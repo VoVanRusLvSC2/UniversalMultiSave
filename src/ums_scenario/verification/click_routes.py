@@ -7,7 +7,8 @@ from ..parser.lexer import tokens
 
 
 def describe(source, triggers, controls, report):
-    listeners, tests = index(source).get("widgets", {}).get("clicks", ((), ()))
+    facts = index(source).get("widgets", {})
+    listeners, tests = facts.get("clicks", ((), ()))
     owners = {triggers[t]: t for t, count in Counter(listeners).items() if count == 1 and t in triggers}
     for (fn, field, slot), count in sorted(Counter(map(tuple, tests)).items()):
         path = field + ("[i0]" if slot else "")
@@ -17,20 +18,37 @@ def describe(source, triggers, controls, report):
         report.append(f"ClickRoute48\tControl\t{path}\t{owners[fn]}\t{fn}\t{target}\t{count}")
 
 
+    literal = set(map(tuple, tests))
+    for fn, field, axis, dest, first, last, op, bound in facts.get("clickSelections", ()):
+        path = field+"[i0]"
+        if fn not in owners or path not in controls or last-first >= len(literal):
+            continue
+        if all((fn, field, str(i)) in literal for i in range(first,last+1)):
+            report.append(f"ClickSelection48\tControl\t{path}\t{owners[fn]}\t{fn}\t{axis}\t{dest}\t{first}\t{last}\t{op}\t{bound}")
+
+
 def verify_click_routes(stream, ends, rows):
     """Match the callback and exact field in the packed script, including the index."""
     expected = [r.split("\t") for r in rows if r.startswith("ClickRoute48\t")]
+    selections = [r.split("\t") for r in rows if r.startswith("ClickSelection48\t")]
+    if selections and not expected:
+        raise ValueError("Missing click selection comparisons")
     if not expected:
         return 0
     controls = {r.split("\t")[2] for r in rows if r.startswith("LiveControl48\tControl\t")}
     words = [token.text for token in stream]
     callbacks = {r[4] for r in expected}
     bodies = {}
+    workers = {}
     subscriptions = Counter()
     creators = Counter()
     for i, word in enumerate(words[:-1]):
         if words[i+1] != "(":
             continue
+        if selections and re.fullmatch(r"UMSW_Run\d+", word) and i and words[i-1]=="bool":
+            start = ends[i+1]+1
+            if words[start]=="{":
+                workers[word] = words[start+1:ends[start]]
         if word in callbacks and i and words[i-1] == "bool":
             start = ends[i+1]+1
             if words[start] == "{":
@@ -52,4 +70,58 @@ def verify_click_routes(stream, ends, rows):
                    for i, word in enumerate(body) if word=="EventDialogControl")
         if not hits or hits!=int(count):
             raise ValueError(f"Missing or changed click comparison for {target} in {fn}")
+    for row in selections:
+        _verify_selection(row, expected, bodies, workers)
     return len(expected)
+
+
+def _verify_selection(row, expected, bodies, workers):
+    """Match the actual dispatch target, including a generated wait worker."""
+    _, kind, path, owner, fn, axis, dest, first, last, op, bound = row
+    field = path.removesuffix("[i0]")
+    low, high = int(first), int(last)
+    literals = {r[5] for r in expected if r[1:5]==[kind,path,owner,fn]}
+    if (kind!="Control" or low<0 or high<low or high-low>=len(literals) or op not in ("<","<=")
+            or any(f"{field}[{i}]" not in literals for i in range(low,high+1))):
+        raise ValueError(f"Uncovered click selection for {path}")
+    callback = bodies[fn]
+    calls = [name for name in callback if name in workers]
+    if len(calls)>1:
+        raise ValueError(f"Ambiguous click worker for {path}")
+    body = workers[calls[0]] if calls else callback
+    cursor = "uwEventDialogControl" if calls else "EventDialogControl()"
+    def locate(expr):
+        part = [t.text for t in tokens(expr)]
+        hits = [i for i,t in enumerate(body) if t==part[0] and body[i:i+len(part)]==part]
+        if len(hits)!=1:
+            raise ValueError(f"Changed click selection for {path}: {expr}")
+        return hits[0]
+    limit = str(high + (op=="<"))
+    if bound != limit:
+        locate(f"const int {bound}={limit};")
+    start = locate(f"{axis}={first};")
+    check = locate(f"{axis}{op}{bound}")
+    step = locate(f"{axis}+=1)")
+    match = locate(f"{cursor}=={field}[{axis}]")
+    assign = locate(f"{dest}={axis};")
+    if calls and locate("uwEventDialogControl=EventDialogControl();") >= match:
+        raise ValueError(f"Late event capture for {path}")
+    # The assignment must still be inside the matching condition, which
+    # itself must be inside the loop, not merely later in the function.
+    stack, close = [], {}
+    for i, word in enumerate(body):
+        if word in ("(", "{"):
+            stack.append(i)
+        elif word in (")", "}"):
+            close[stack.pop()] = i
+    def nested(keyword, test, action):
+        for i in range(test-1, -1, -1):
+            if body[i]!=keyword or body[i+1]!="(":
+                continue
+            end = close[i+1]
+            if i+1 < test < end and body[end+1]=="{" and end+1 < action < close[end+1]:
+                return end
+        return -1
+    if (not start < check < step < match < assign or nested("for",check,assign)!=step+len(list(tokens(f'{axis}+=1')))
+            or nested("if",match,assign)<0):
+        raise ValueError(f"Reordered click selection for {path}")

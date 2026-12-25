@@ -2013,3 +2013,7 @@ and accepts a literal fade on the same freshly assigned scalar.
   Missing, duplicate and retargeted registrations failed inspection.
 - Dynamic comparisons and actual runtime event delivery remain outside
   this static evidence. No coverage verdict was promoted.
+
+### R732 · Indexed click selection
+
+KSP packed rebuild retained 311 fields with unchanged verdicts against R721. Four literal click comparisons and one indexed selection in a resumable handler were matched. Focused suite emitted 48 PASS lines. Mutation tests reject changed bounds, steps, destinations and assignments outside the branch. Static evidence only. No Partial promotion or gameplay claim.

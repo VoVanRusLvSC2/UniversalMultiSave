@@ -13,7 +13,7 @@ STATES = {"Supported", "Partial", "Blocked", "Unsupported", "Unstable"}
 # Mechanics are independent of a field's coverage verdict. In particular,
 # a factory may appear or disappear while coverage stays Partial.
 UI_MECHANISMS = frozenset({
-    "CellRange48", "ClickRoute48", "StartupPosition48", "StartupWindow48", "ChildPresence48", "ObservedCell48", "RepeatedClaims48", "ScalarWidgetFactory", "WidgetFactory", "DelayedFactory48", "RelativeWindow48", "WidgetPreflight",
+    "CellRange48", "ClickRoute48", "ClickSelection48", "StartupPosition48", "StartupWindow48", "ChildPresence48", "ObservedCell48", "RepeatedClaims48", "ScalarWidgetFactory", "WidgetFactory", "DelayedFactory48", "RelativeWindow48", "WidgetPreflight",
     "OwnedPosition", "StagedPosition", "StockPosition", "WidgetFadeHold", "VacantSlot48",
     "SharedFactory", "ChildRebind", "LiveOwnerCheck", "LiveControl48", "SplitChild48", "ProjectedChild48", "Displaced48", "SharedOwnerCheck",
     "DialogLifetime", "ControlAlias", "ImageRebind", "DirectClaim48", "GuardedClaim48", "BorrowedSlot48", "BranchClaim48",
@@ -54,10 +54,10 @@ def read_evidence(path):
                         if len(values) < 3 or not values[2].split("\t", 1)[0]:
                             raise ValueError(f"{name}:{line}: missing {state} parent")
                         owner = values[2].split("\t", 1)[0]
-                    if state in ("ClickRoute48", "CellRange48"):
+                    if state in ("ClickRoute48", "CellRange48", "ClickSelection48"):
                         # The callback, literal index and interval endpoints all
                         # distinguish separate contracts on the same field.
-                        if len(values)!=3 or len(values[2].split("\t")) != (4 if state=="ClickRoute48" else 3):
+                        if len(values)!=3 or len(values[2].split("\t")) != {"ClickRoute48":4, "ClickSelection48":8, "CellRange48":3}[state]:
                             raise ValueError(f"{name}:{line}: incomplete {state} evidence")
                         owner = values[2]
                     identity = (state, values[0], values[1], owner)

@@ -1,7 +1,7 @@
 // Record direct comparisons, not arbitrary reads of the event cursor.
 // The compiler must separately prove that the callback has a fixed owner.
 function umsClickRoutes({tag,spell,call,defs,hiddenCalls,localNames,containingFunction}) {
-    const listeners=[], comparisons=[];
+    const listeners=[], comparisons=[], selections=[];
     const builtin=name=>!defs.has(name) && !hiddenCalls.has(name);
     function observe(n) {
         if (call(n)==="TriggerAddEventDialogControl") {
@@ -14,11 +14,25 @@ function umsClickRoutes({tag,spell,call,defs,hiddenCalls,localNames,containingFu
         if(call(n)!=="EventDialogControl" || !builtin(call(n)) || n.arguments.length) return;
         const test=n.parent;
         if(tag(test)!=="BinaryExpression" || test.left!==n || spell(test.operatorToken)!=="==") return;
-        let field=test.right, slot="";
+        let field=test.right, slot="", selection;
         if(tag(field)==="ElementAccessExpression") {
-            if(tag(field.argumentExpression)!=="NumericLiteral") return;
             slot=spell(field.argumentExpression);
-            if(!/^(0|[1-9][0-9]{0,5})$/.test(slot)) return;
+            if(tag(field.argumentExpression)==="Identifier") {
+                let cond=test;
+                while(tag(cond.parent)==="ParenthesizedExpression") cond=cond.parent;
+                const branch=cond.parent, block=branch.parent;
+                if(tag(branch)!=="IfStatement" || branch.expression!==cond || branch.elseStatement ||
+                   tag(block)!=="Block" || block.statements.length!==1 ||
+                   tag(branch.thenStatement)!=="Block" || branch.thenStatement.statements.length!==1) return;
+                const assign=branch.thenStatement.statements[0].expression;
+                if(tag(assign)!=="BinaryExpression" || spell(assign.operatorToken)!=="=" ||
+                   tag(assign.left)!=="Identifier" || spell(assign.left)===slot ||
+                   tag(assign.right)!=="Identifier" || spell(assign.right)!==slot) return;
+                const bounds=umsCellRange(field,{tag,spell,readBlock:block,indexRead:assign.right});
+                if(!bounds || bounds[0]>bounds[1]) return;
+                const check=block.parent.condition;
+                selection=[slot,spell(assign.left),...bounds,spell(check.operatorToken),spell(check.right)];
+            } else if(tag(field.argumentExpression)!=="NumericLiteral" || !/^(0|[1-9][0-9]{0,5})$/.test(slot)) return;
             field=field.expression;
         }
         const names=[];
@@ -28,7 +42,8 @@ function umsClickRoutes({tag,spell,call,defs,hiddenCalls,localNames,containingFu
         }
         if(tag(field)!=="Identifier" || localNames.has(spell(field))) return;
         names.unshift(spell(field));
+        if(selection) {selections.push([containingFunction(n),names.join("."),...selection]);return;}
         comparisons.push([containingFunction(n),names.join("."),slot]);
     }
-    return {observe,listeners,comparisons};
+    return {observe,listeners,comparisons,selections};
 }

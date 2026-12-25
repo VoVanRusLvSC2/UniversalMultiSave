@@ -751,6 +751,7 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
     clicks = verify_click_routes(stream, ends, startup)
     if inventory is not None and clicks:
         inventory['clickRoutes'] = clicks
+        inventory['clickSelections'] = sum(row.startswith('ClickSelection48\t') for row in startup)
     live = verify_live_owners(stream, ends, startup)
     if inventory is not None and live:
         inventory["liveOwners"] = live

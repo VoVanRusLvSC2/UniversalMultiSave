@@ -7,17 +7,23 @@ function umsCellRange(lhs,ctx) {
     const axis=lhs.argumentExpression;
     if(num(axis)) return [+spell(axis),+spell(axis)];
     if(tag(axis)!=="Identifier") return;
-    const block=lhs.parent.parent.parent, loop=block.parent;
+    const block=ctx.readBlock || lhs.parent.parent.parent, loop=block.parent;
     if(tag(loop)!=="ForStatement" || loop.statement!==block || loop.initializer) return;
     const outer=loop.parent, statements=outer.statements;
-    if(!statements || tag(outer.parent)!=="FunctionDeclaration") return;
+    if(!statements) return;
+    let scope=outer;
+    if(ctx.readBlock) {
+        while(tag(scope.parent)==="IfStatement" && tag(scope.parent.parent)==="Block")
+            scope=scope.parent.parent;
+    }
+    if(tag(scope.parent)!=="FunctionDeclaration") return;
     const start=statements[statements.indexOf(loop)-1]?.expression;
     const check=loop.condition, step=loop.incrementor;
     const same=x=>tag(x)==="Identifier" && spell(x)===spell(axis);
     const op=(x,t)=>tag(x)==="BinaryExpression" && same(x.left) && spell(x.operatorToken)===t;
     if(!op(start,"=") || !num(start.right) || !op(step,"+=") || spell(step.right)!=="1" ||
        !(op(check,"<=")||op(check,"<"))) return;
-    const locals=statements.filter(s=>tag(s)==="VariableDeclaration" && s.end<=start.pos);
+    const locals=scope.statements.filter(s=>tag(s)==="VariableDeclaration" && s.end<=start.pos);
     if(!locals.some(s=>same(s.name) && spell(s.type)==="int")) return;
     let bound=check.right;
     if(tag(bound)==="Identifier") {
@@ -29,7 +35,7 @@ function umsCellRange(lhs,ctx) {
     const work=[block];
     while(work.length) {
         const n=work.pop();
-        if(same(n) && !(tag(n.parent)==="ElementAccessExpression" && n.parent.argumentExpression===n)) return;
+        if(n!==ctx.indexRead && same(n) && !(tag(n.parent)==="ElementAccessExpression" && n.parent.argumentExpression===n)) return;
         sdk_utils.forEachChild(n,c=>{work.push(c);});
     }
     return [+spell(start.right),+spell(bound)-(op(check,"<")?1:0)];
