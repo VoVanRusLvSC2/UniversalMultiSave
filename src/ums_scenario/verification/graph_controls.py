@@ -8,6 +8,16 @@ _JOURNAL = {"libNtve_gf_SetDialogItem" + op for op in (
     "Image", "Image2", "ImageType2", "Text", "Tooltip", "Color", "Desaturated")}
 
 
+# Property types follow the SDK declarations. Restrict reads to stock
+# controls with an observed matching setter. No template or string getters.
+_SAMPLES = {
+    "Image": {"libNtve_gf_SetDialogItemDesaturationColor": 32768},
+    "Button": {"libNtve_gf_SetDialogItemAcceptMouse": 262144,
+               "libNtve_gf_SetDialogItemAllowedMouseButtons": 8388608,
+               "libNtve_gf_SetDialogItemClickOnDown": 16384},
+}
+
+
 def covered_operations(kind, makers, baseline):
     if kind == "CheckBox":
         # The stock checkbox factory always seeds the typed Checked journal.
@@ -80,6 +90,12 @@ def describe(source, report, graph, raw, displaced, includes):
         allowed = covered_operations(kind, makers, baseline)
         if path in graph.anchors:
             allowed.add("DialogControlSetPositionRelative")
+        samples = _SAMPLES.get(kind, {}) if path not in displaced else {}
+        missing = set(writes) - allowed
+        if missing and missing <= samples.keys():
+            graph.samples[path] = sum(samples[op] for op in missing)
+            report.append(f"StockSample49\tControl\t{path}\t{kind}\t{graph.samples[path]}")
+            allowed.update(missing)
         if not set(writes) <= allowed:
             report.append(f"GraphGap49\tControl\t{path}\tUnproven effects {sorted(set(writes)-allowed)}")
             continue

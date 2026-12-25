@@ -915,6 +915,9 @@ def generate(
         lines.append(galaxy("StockPosition"))
     if graph.profiles or graph.registered or graph.built or (shared_recipes and shared_recipes.labels):
         lines.append(galaxy("GraphControl49"))
+    if graph.samples:
+        lines.append(galaxy("StockSample49"))
+        signature = (signature, "stock-samples49", sorted(graph.samples.items()))
     if displaced:
         lines.append(galaxy("DisplacedControls48"))
         if graph.profiles.intersection(displaced):

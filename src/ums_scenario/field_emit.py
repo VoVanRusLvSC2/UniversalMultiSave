@@ -574,6 +574,9 @@ def transfer(lines: list[str], plan: FieldLayout,
                             owner = "@global@" + owner
                         output.stock_checks.append(
                             f"    if (!UMSF49_GraphControl(k,{v},{owner},{ui.raw_controls[path]},false)) {{ return false; }}")
+                    if path in ui.graph.samples:
+                        output.stock_checks.append(
+                            f"    if (!UMSF49_SampleRecord(k,{v},{ui.raw_controls[path]},{ui.graph.samples[path]},false)) {{ return false; }}")
                     if path in ui.decorations:
                         owner = ui.live_links[path]
                         if owner in plan.conflicts:
@@ -771,7 +774,10 @@ def transfer(lines: list[str], plan: FieldLayout,
                 native_kind = ui.raw_controls.get(path)
                 if save:
                     live_owners.preflight(output.checks, lines[-1], path, parent, loops, native_kind,
-                                          parent in ui.builders, path in ui.displaced, ui.graph.edges.get(path), path in ui.graph.profiles, path in ui.graph.built)
+                                          parent in ui.builders, path in ui.displaced, ui.graph.edges.get(path), path in ui.graph.profiles, path in ui.graph.built,
+                                          ui.graph.samples.get(path,0))
+                    if path in ui.graph.samples:
+                        stmt = f"if (!UMSF49_SampleLive(k,{v},{native_kind},{ui.graph.samples[path]})) {{ return; }} " + stmt
                     if path in ui.decorations:
                         output.checks.append(f'        if (!UMSF49_Decoration(k,0,0,{native_kind},true)) {{ return false; }}')
                 stmt = live_owners.guard(stmt, v, parent, save, native_kind, path in ui.displaced)

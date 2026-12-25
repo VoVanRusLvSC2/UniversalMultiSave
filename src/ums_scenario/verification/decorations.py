@@ -91,10 +91,26 @@ def verify(words, ends, rows, raw, split):
     if not guards:
         return
     history = {'"' + binding_key(r.split("\t")[2], "Control") + '"' for r in rows if r.startswith("Displaced48\t")}
+    samples = {}
+    for row in rows:
+        if not row.startswith("StockSample49\t"):
+            continue
+        _,role,child,kind,flags=row.split("\t")
+        key = '"' + binding_key(child, role) + '"'
+        native = "c_triggerControlType"+kind
+        if (role!="Control" or key not in projected or key in history or guards[key][2]!=native
+                or not flags.isdecimal() or int(flags)<=0):
+            raise ValueError(f"Unknown stock sample {child}")
+        for phase, suffix in (("UMS_AutoSave",f"{child},{native},{flags}"),
+                              ("UMS_AutoCheckFields",f"0,{native},{flags},true"),
+                              ("UMSX_Prepare",f"{child},{native},{flags},false")):
+            if (phase,key) in samples:
+                raise ValueError(f"Duplicate stock sample {child}")
+            samples[phase,key] = "k," + suffix
     history_checks = {(phase, k) for k in projected & history for phase in ("UMS_AutoCheckFields", "UMSX_Prepare")}
     pending = {(phase, k) for k in guards for phase in ("UMS_AutoCheckFields", "UMSX_Prepare")}
     for i, phase in enumerate(words):
-        if phase not in {"UMS_AutoCheckFields", "UMSX_Prepare"} or words[i+1:i+2] != ["("]:
+        if phase not in {"UMS_AutoCheckFields", "UMSX_Prepare", "UMS_AutoSave"} or words[i+1:i+2] != ["("]:
             continue
         start = ends[i+1]+1
         if words[start] != "{":
@@ -103,6 +119,10 @@ def verify(words, ends, rows, raw, split):
         for j in range(start+1, ends[start]):
             if words[j-1] == "=" and words[j].startswith('"A'):
                 key = words[j]
+            if words[j] in {"UMSF49_SampleLive","UMSF49_SampleRecord"}:
+                if ((phase=="UMS_AutoSave") != (words[j]=="UMSF49_SampleLive") or words[j-1]!="!"
+                        or samples.pop((phase,key),None)!="".join(words[j+2:ends[j+1]])):
+                    raise ValueError("Invalid stock property sample")
             if words[j] == "UMSF49_GraphHistory":
                 if (phase, key) not in history_checks:
                     raise ValueError("Unexpected history guard")
@@ -120,6 +140,8 @@ def verify(words, ends, rows, raw, split):
             if "".join(words[j+2:ends[j+1]]) != args or words[j-1] != "!":
                 raise ValueError(f"Wrong decoration guard for {child}")
             pending.remove((phase, key))
+    if samples:
+        raise ValueError("Missing stock property sample")
     if history_checks:
         raise ValueError("Missing history guard")
     if pending:

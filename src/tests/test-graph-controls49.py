@@ -293,3 +293,22 @@ assert "gv_base[]" in handles(placement)
 assert "gv_base[]" not in handles(placement.replace("int tmp;", "int tmp; int alias;").replace("gv_overlay[i]=", "alias=tmp; gv_overlay[i]="))
 assert "gv_base[]" not in handles(placement.replace("c_anchorTop,tmp", "c_anchorTop,tmp+1"))
 print("PASS placement scratch alias requires direct local consumption and no escapes")
+
+for control,op,arg in [("Button","AcceptMouse","false"),("Button","ClickOnDown","true"),
+                       ("Button","AllowedMouseButtons","0"),("Image","DesaturationColor","Color(0,0,0)")]:
+    case=source.replace("TypeButton","Type"+control)+f"""
+void SetFuture(int i,int j){{
+    libNtve_gf_SetDialogItem{op}(gv_item[i][j],{arg},PlayerGroupSingle(i));
+}}
+"""
+    script,log=generate(case,[],[],expanded=True)
+    assert "StockSample49" in log, log
+    rows=log.splitlines()
+    check(script+case)
+    for operation in ("UMSF49_SampleLive(k,", "UMSF49_SampleRecord(k,0,", "UMSF49_SampleRecord(k,gv_item"):
+        try:
+            check(script.replace(operation,"Missing(k,")+case)
+        except ValueError:
+            continue
+        raise AssertionError(operation)
+print("PASS stock property typed capture, preflight and readback routing")
