@@ -16,6 +16,9 @@ int UMSF48_Handoff(string key,int previous,int current) {
             count=UMSF48_DisplacedCount(key)+1;
             DataTableSetInt(true,head+"."+IntToString(count),previous);
             DataTableSetInt(true,head,count);
+            // Siblings may still be anchored to this button. Publish the
+            // stable alias before any seat starts sampling relative positions.
+            UMSX_Key(key+"Old."+IntToString(count),0,previous);
             return current;
         }
         p+=1;
@@ -81,6 +84,7 @@ bool UMSF48_DisplacedIO(string key,int parent,int kind,bool save) {
             UMSX_Control(entry,id,true);
         }
         else if (i>count) {
+            UMSX_Key(entry,id,0);
             UMSL47_ForgetControl(id);
             DialogControlDestroy(id);
             DataTableValueRemove(true,slot);
@@ -95,6 +99,7 @@ bool UMSF48_DisplacedIO(string key,int parent,int kind,bool save) {
                 DataTableSetInt(true,slot,id);
                 DataTableSetInt(true,head,i);
             }
+            UMSX_Key(entry,0,id);
             UMSX_Control(entry,id,false);
         }
         i+=1;

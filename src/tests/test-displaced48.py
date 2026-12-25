@@ -1,4 +1,6 @@
 """Cross-slot button updates can displace an older, still-visible control."""
+from pathlib import Path
+
 from widget_vm48 import widget_vm, install
 from ums_scenario.compiler.displaced import Handoffs
 from ums_scenario.templates import galaxy
@@ -23,6 +25,11 @@ void Update(int i){
     UMSL47_HideDialogControl(gv_next[i]);
 """ + button + """
 }
+void Click(int i){
+    if (EventPlayer()==i && EventDialogControl()==gv_next[i]) {
+        GrantReward();
+    }
+}
 void Forward(int i){
     UMSL47_HideDialogControl(gv_other[i]);
 """ + button + """
@@ -38,6 +45,18 @@ assert not index(instrumented)["errors"]
 verify_worker(code)
 assert "Displaced48" in report
 print("PASS displaced button hooks and generated restore phases")
+
+for target, expected in (("c_invalidDialogControlId", True), ("gv_next[1]", False)):
+    with_event = source + """
+void Bind(trigger t){
+    TriggerAddEventDialogControl(t, c_playerAny, """ + target + """, c_triggerControlEventTypeClick);
+}
+"""
+    subscribed = Handoffs(with_event)
+    _, event_report = generate(with_event, [], [], expanded=True, handoffs=subscribed)
+    assert ("Displaced48" in event_report) == expected
+    assert bool(subscribed.edits) == expected
+print("PASS direct handle listeners require an independent rebind proof")
 
 from ums_scenario.parser.lexer import tokens, pairs
 from ums_scenario.verification.live_owners import verify_live_owners
@@ -119,27 +138,67 @@ function PlayerGroupAll(){return [1,2]}
 function DialogControlSetVisible(id,pg,value){props.set(id,{shown:0,caption:"hidden"})}
 const c_anchorTop=1;
 let gv_other=[0,0,0,0,0];
+let seat=1,target=0;
+function EventPlayer(){return seat}
+function EventDialogControl(){return target}
+function clicks(previous){
+ const paid=grants;
+ target=previous;Click(1);
+ seat=2;target=gv_next[1];Click(1);
+ check(grants===paid);
+ seat=1;Click(1);
+ check(grants===paid+1);
+}
 """)
 for fn in ("UMSF48_SaveRaw","UMSF48_CheckRaw","UMSF48_PrepareRaw","UMSF48_LiveOwner",
            "UMS_AutoSave","UMS_AutoPrepareFields","UMS_AutoCheckFields"):
     start=code.rfind("\n",0,code.index(" "+fn+"("))+1
     install(vm,code[start:code.index("\n}",start)+2])
+# Use the actual bidirectional alias registry and layout writer. A sibling
+# can refer to an older visible button even after the map variable changed.
+registry = (Path(__file__).resolve().parents[1] / "mod/tracked/Subscriptions.galaxy").read_text("utf-8-sig")
+install(vm, registry[registry.index("void UMSX_Key("):registry.index("\n}", registry.index("void UMSX_Layout("))+2]
+        .replace("playergroup pg=", "int pg="))
+vm.eval("""
+let uxUnknown=0, uxSkipped=0, relativeParent=0;
+function DataTableGetString(_,k){return table.get(k)||""}
+function DataTableSetString(_,k,v){
+ if(k==="UMS.Block"||k==="UMS.VerifyError") errors.push([k,v]); else table.set(k,v);
+}
+const PlayerGroupSingle=p=>p, StringToInt=Number, StringWord=(s,i)=>s.split(" ")[i-1];
+function UMSX_LayoutKey(id,p){return "layout."+id+"."+p}
+function UMSX_DialogControlSetPositionRelative(id,pg,anchor,parent){relativeParent=parent}
+""")
 install(vm,galaxy("DisplacedControls48"))
 install(vm,galaxy("RetainDialogControl"))
 install(vm,instrumented[instrumented.index("void Update"):])
 vm.eval("""
 engine.add(12);Update(1);const hidden=gv_next[1];Update(1);
-const old=gv_next[1];Forward(1);
+const old=gv_next[1];
+UMSX_Key("original",0,old);
+UMS_AutoSave();
+const earlier=new Map(bank);
+bank.clear();
+Forward(1);
+UMSX_Key("original",old,gv_next[1]);
+clicks(old);
 props.set(gv_next[1],{shown:1,caption:"B"});
 UMS_AutoSave();
 const key=[...bank.keys()].find(k=>k.endsWith("Old48") && bank.get(k)===2).slice(0,-5);
 check(props.get(hidden).shown===0 && props.get(old).shown===2);
+const layout=UMSX_LayoutKey(gv_next[1],1);
+table.set(layout,"0 1 2 3");table.set(layout+"P",old);
+UMSX_Layout("placement",gv_next[1],1,true);
+check(!uxUnknown && bank.get("placementrel")===key+"Old.1");
 for(let n=0;n<100;n++){
  Forward(1);Forward(1);
+ check(table.has("UMS.key."+key+"Old.2") && table.has("UMS.key."+key+"Old.3"));
  check(UMSF48_DisplacedCount(key)===3 && UMS_AutoCheckFields(false,true));
  UMS_AutoPrepareFields();UMS_AutoPrepareFields();
  check(UMSF48_DisplacedCount(key)===1 && pictures.size===3);
  check(props.get(gv_next[1]).caption==="B" && props.get(old).caption==="A");
+ check(!table.has("UMS.key."+key+"Old.2") && !table.has("UMS.key."+key+"Old.3"));
+ clicks(old);
  check(releases===2*(n+1) && errors.length===0);
 }
 pictures.clear();table.clear();props.clear();gv_next[1]=0;
@@ -149,8 +208,29 @@ UMS_AutoPrepareFields();
 const recovered=table.get("UMS48.old."+key+".1");
 check(pictures.size===2 && pictures.get(recovered)===99);
 check(props.get(recovered).shown===2 && props.get(gv_next[1]).shown===1);
+UMSX_Layout("placement",gv_next[1],1,false);
+check(!uxSkipped && relativeParent===recovered && recovered!==old);
+clicks(recovered);
+check(grants===102);
 UMSF48_CheckPreviousLayout(key);
+const later=new Map(bank);
+function selectSnapshot(snapshot){
+ bank.clear();
+ for(const [k,v] of snapshot)bank.set(k,v);
+ check(UMS_AutoCheckFields(false,true));
+ UMS_AutoPrepareFields();
+}
+selectSnapshot(earlier);
+check(pictures.size===1 && !table.has("UMS.key."+key+"Old.1"));
+check(!table.has("UMS.id."+recovered) && !pictures.has(recovered));
+check(props.get(gv_next[1]).caption==="A");
+selectSnapshot(later);
+const returned=table.get("UMS48.old."+key+".1");
+check(returned!==recovered && pictures.size===2);
+UMSX_Layout("placement",gv_next[1],1,false);
+check(!uxSkipped && relativeParent===returned);
+clicks(returned);
 bank.delete(key+"Old.1Raw48");
 check(!UMS_AutoCheckFields(false,true) && errors.pop()[0]==="UMS.Block" && pictures.size===2);
 """)
-print("PASS displaced control x100, visible only to second seat, hidden predecessor, fresh session and corruption")
+print("PASS displaced control x100, visible only to second seat, hidden predecessor, fresh session, relative layout, click identity and corruption")

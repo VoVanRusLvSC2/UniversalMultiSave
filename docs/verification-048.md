@@ -757,3 +757,21 @@ exit status zero. The comparator now counts displaced assignments per
 owner. The report distinguishes live parents from reconstruction paths.
 See [restore contracts](restore-contracts-048.md). R539 predates those
 report changes. No game session was run in these checks.
+
+## R542–R546 | Relative placement across button replacement
+
+The simulated layout writer could not resolve a sibling anchored to a
+displaced button. The alias registry now receives the history key when a
+visible predecessor leaves its named cell, clears it on rollback and
+rebinds it when rebuilding the button. The regression runs the mod's
+UMSX_Key and UMSX_Layout with mocked natives. It exercises 100 rewinds,
+a new session, earlier and later snapshots and a synthetic click handler
+that checks player and current control. Nine related test files passed.
+
+R542 compiled the temporary editor fixture with 434 matching bodies.
+R543 rebuilt Zealot and passed packed inspection. Its 34 assignments,
+eight families and 965 classified fields remain intact. R545 and R546
+found 180 direct TriggerAddEventDialogControl calls in the twelve primary
+map scripts. All used the generic control selector. Additional libraries
+and indirect registrations were outside this query. The earlier R539
+twelve-map build predates this alias change. This is offline evidence only.
