@@ -181,6 +181,71 @@ for unsafe in ("DialogCreate(1,1,c_anchorCenter,0,0,false);", "Wait(0.1,c_timeGa
 assert not index(via_callback+"void More(){ TriggerExecute(pending,false,false); }")["widgets"]["delayedParents"]
 print("PASS private dispatch only crosses a verified non-yielding presentation callback")
 
+# Registration order determines stacking when two equally sized controls
+# share a hit area. Declaration order is intentionally reversed.
+buttons = source.replace("int gv_back;\nint gv_icon;", "int gv_icon;\nint gv_back;")
+for width, art in [(15, "button"), (20, "icon")]:
+    owner = "gv_dialog" if width == 15 else "DialogLastCreated()"
+    buttons = buttons.replace(
+        f'libNtve_gf_CreateDialogItemImage({owner},{width},10,c_anchorCenter,0,0,StringToText(""),"{art}.dds",c_triggerImageTypeNormal,false,Color(1,1,1),c_triggerBlendModeNormal);',
+        f'libNtve_gf_CreateDialogItemButton({owner},20,10,c_anchorCenter,0,0,StringToText(""),StringToText(""),"{art}.dds");')
+buttons += """
+bool Pick(){
+    if(EventDialogControl()==gv_icon){ GrantReward(); return true; }
+    return false;
+}
+"""
+button_state, button_source = bind(buttons)
+assert button_state.delayed_siblings == [("gv_back", "gv_icon")]
+button_code, button_report = generate("", [], [], expanded=True, scripts=button_state)
+assert button_report.count("DelayedFactory48") == 2, button_report[:600]
+verify_recipes(button_code, button_report, button_source)
+order = "SiblingOrder49\tgv_back\tgv_icon"
+assert order in button_report
+try:
+    verify_recipes(button_code, button_report.replace(order, "SiblingOrder49\tgv_icon\tgv_back"), button_source)
+except ValueError as exc:
+    assert "sibling order" in str(exc)
+else:
+    raise AssertionError("incorrect sibling order accepted")
+button_vm = widget_vm(button_code)
+for module in ("WidgetIdentity", "WidgetSlot", "ObservedWidget"):
+    install(button_vm, galaxy(module))
+button_vm.eval("""
+let gv_dialog=0,gv_front=0,gv_back=0,gv_icon=0;
+const PlayerGroupAll=()=>1, DialogSetImageVisible=()=>{}, DialogSetVisible=()=>{};
+const Wait=()=>{}, c_timeGame=1, buttons=new Set();
+function libNtve_gf_CreateDialogItemButton(parent){
+    let id=libNtve_gf_CreateDialogItemImage(parent);
+    buttons.add(id);
+    return id;
+}
+function EventDialogControl(){return topButton();}
+function topButton(){
+    // In this fixture all buttons overlap and have equal priority.
+    return [...pictures.keys()].filter(id=>buttons.has(id)).pop();
+}
+""")
+install(button_vm, button_source[button_source.index("void Show()"):])
+install(button_vm, button_code[button_code.index("void UMSX_Scalar"):button_code.index("void UMS_AutoRefresh")])
+install(button_vm, button_code[button_code.index("void UMS_AutoSave"):button_code.index("void UMS_AutoRestore")])
+prepare = button_code[button_code.index("void UMS_AutoPrepareFields"):]
+stream = list(tokens(prepare))
+install(button_vm, prepare[:stream[pairs(stream)[4]].end])
+button_vm.eval("""
+Show();
+if(topButton()!==gv_icon)throw Error("unexpected original stacking");
+UMS_AutoSave();
+for(let cycle=1;cycle<=100;cycle++){
+    let old=gv_icon;
+    Drop(); UMS_AutoPrepareFields(); UMS_AutoPrepareFields();
+    if(topButton()!==gv_icon || old===gv_icon || pictures.size!==3 || errors.length)
+        throw Error("reversed button stacking");
+    if(!Pick() || grants!==cycle)throw Error("wrong click destination");
+}
+""")
+print("PASS delayed overlapping buttons keep construction order despite reversed declarations")
+
 # A random choice may separate window setup and the final child.
 # Reconstruction must preserve its result without evaluating RandomInt again.
 choice = """

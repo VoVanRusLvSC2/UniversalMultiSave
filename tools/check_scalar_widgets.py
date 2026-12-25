@@ -115,6 +115,18 @@ def verify_scalar_widgets(stream, ends, fields, rows=()):
     # requires a matching preflight link and must never be claimed there.
     _relative_windows(names, ends, fields, rows, definitions)
     owners = _delayed_owners(rows, fields)
+    ordered = set()
+    for row in rows:
+        if not row.startswith("SiblingOrder49\t"):
+            continue
+        paths = row.split("\t")[1:]
+        keys = [binding_key(path, "Control") for path in paths]
+        if (len(keys) < 2 or len(set(keys)) != len(keys) or ordered.intersection(keys)
+                or any(k not in owners or k not in sites for k in keys)
+                or len({owners[k] for k in keys}) != 1
+                or keys != sorted(keys, key=sites.get)):
+            raise ValueError(f"Invalid delayed sibling order {paths}")
+        ordered.update(keys)
     origins = {}
     for name,key in factories.items():
         if calls[name]!=1 or name not in definitions:

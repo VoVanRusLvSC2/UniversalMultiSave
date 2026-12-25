@@ -224,6 +224,9 @@ def transfer(lines: list[str], plan: FieldLayout,
         if ui.rebuild and action == "Prepare":
             from .compiler.widget_factory import order_families
             ordered = order_families(ordered, ui.rebuild)
+        if action == "Prepare" and plan.scripts.delayed_siblings:
+            from .compiler.widget_factory import order_delayed
+            ordered = order_delayed(ordered, ui.scalar, plan.scripts.delayed_siblings)
         for path, t, loops in ordered:
             if path in ui.copies or (action=="Prepare" and path in ui.seat_children): continue
             if path in ui.shared:

@@ -86,3 +86,17 @@ def validate_snapshot(recipe):
         return ""
     return ('if (UMS_LoadInt(k+"Slot47")==2 && (' + " || ".join(tests) +
             ')) { DataTableSetString(true,"UMS.Block","Missing UI constructor data "+k); return false; }')
+
+
+def order_delayed(rows, factories, groups):
+    """Permute only participating slots, leaving other UI dependencies in place."""
+    result = list(rows)
+    positions = {path: i for i, (path, kind, _) in enumerate(rows)
+                 if kind == "Control" and path in factories}
+    for group in groups:
+        if not all(path in positions for path in group):
+            continue
+        indices = [positions[path] for path in group]
+        for dst, src in zip(sorted(indices), indices):
+            result[dst] = rows[src]
+    return result

@@ -577,6 +577,11 @@ def generate(
         rows,unbound_cells = expand_fixed_controls(rows, observed, set(scalar) | cells)
         if scalar:
             signature=(signature,"registered-scalar47",sorted(scalar.items()))
+            if scripts.delayed_siblings:
+                signature=(signature,"delayed-siblings49",scripts.delayed_siblings)
+                for group in scripts.delayed_siblings:
+                    if all(path in scalar for path in group):
+                        report.append("SiblingOrder49\t" + "\t".join(group))
     fade_rows = list(rows)
     from .compiler.dialogs import inherited_labels
     reset_labels = inherited_labels(scripts, scalar, checks, report)
