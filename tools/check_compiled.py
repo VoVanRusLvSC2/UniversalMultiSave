@@ -747,6 +747,10 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
     fades = verify_widget_fades(stream, ends, startup)
     if inventory is not None and fades:
         inventory["claimedFades"] = fades
+    from ums_scenario.verification.click_routes import verify_click_routes
+    clicks = verify_click_routes(stream, ends, startup)
+    if inventory is not None and clicks:
+        inventory['clickRoutes'] = clicks
     live = verify_live_owners(stream, ends, startup)
     if inventory is not None and live:
         inventory["liveOwners"] = live

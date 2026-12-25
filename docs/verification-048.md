@@ -2000,3 +2000,16 @@ and accepts a literal fade on the same freshly assigned scalar.
 - 38 focused PASS lines include 100 simulated mixed-array cycles, missing
   and overlapping cells, altered selectors and a wrong saved type.
   No in-game result is claimed.
+
+### R731 · Direct wildcard click comparisons
+
+- Recovery records unshadowed, literal click comparisons under fixed
+  callback owners. Packed inspection matches the callback assignment,
+  wildcard click registration and exact target index inside its body.
+  Route comparisons now retain each click target and type interval.
+- KSP kept all 311 fields. Four direct checks against the difficulty
+  array at indices 0 through 3 matched the packed callback. A separate
+  synthetic callback rejected stale IDs across 100 replacement cycles.
+  Missing, duplicate and retargeted registrations failed inspection.
+- Dynamic comparisons and actual runtime event delivery remain outside
+  this static evidence. No coverage verdict was promoted.

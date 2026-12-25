@@ -765,11 +765,13 @@ function umsWidgets(file,text,lazy=[]) {
         }
         return false;
     }
+    const clicks=umsClickRoutes({tag,spell,call,defs,hiddenCalls,localNames,containingFunction});
     let all=false, opaqueRetirement=false, unknownRetirement=false, genericEvents=true;
     const pending=[file];
     while (pending.length) {
         const node=pending.pop();
         sdk_utils.forEachChild(node, c=>{pending.push(c);});
+        if (tag(node)==="CallExpression") clicks.observe(node);
         if (call(node)==="TriggerAddEventDialogControl" &&
             (node.arguments.length<3 || spell(node.arguments[2])!=="c_invalidDialogControlId"))
             genericEvents=false;
@@ -967,7 +969,7 @@ function umsWidgets(file,text,lazy=[]) {
         umsStartupAnchors(file,{tag,spell,call,defs,hiddenCalls,sdkUI,stockType,strings,referenced,claimTail,controlParent,startupCaptions,safeArguments,startupWindows,shadowedConstants,localNames,startupPositions});
     const linkedSites=new Set(linkedControls.map(row=>row[0]));
     const linkedOrigins=rawControls.filter(row=>linkedSites.has(row[0])).map(row=>[row[0],row[3]]);
-    return {startupPositions,linkedOrigins,startupWindows,startupCaptions,startupAnchors,overwrittenClaims:overwrittenClaims(),cellRanges,rawControls:independent,waitBorrows,linkedControls,relativeControls,replacedControls,dialogSlots,dialogAliases,explicitChildren,delayedChildren,delayedParents,borrowedControls,claimSlots,assignmentAxes,buttonTransfers,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
+    return {startupPositions,linkedOrigins,startupWindows,startupCaptions,startupAnchors,overwrittenClaims:overwrittenClaims(),clicks:[clicks.listeners,clicks.comparisons],cellRanges,rawControls:independent,waitBorrows,linkedControls,relativeControls,replacedControls,dialogSlots,dialogAliases,explicitChildren,delayedChildren,delayedParents,borrowedControls,claimSlots,assignmentAxes,buttonTransfers,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
         constructors,directWidgets,placements,helperControls,unprovenGetters,unsafeScalar:[...new Set([...unsafeScalar,...relativeReads.keys(),...shadows])],
         relativeOnly:[...relativeReads].filter(([id])=>!unsafeScalar.has(id) && !shadows.has(id.split(".")[0])),
         recipes,dormant,vacant,literalSlots,opaqueRetirement,widgetRetirements,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all,unknownRetirement};

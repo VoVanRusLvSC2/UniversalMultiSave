@@ -870,6 +870,8 @@ def generate(
     if live_links:
         from .verification.ui_contracts import describe_live_controls
         describe_live_controls(report, live_links, raw, displaced)
+        from .verification import click_routes
+        click_routes.describe(source, fixed_triggers, raw, report)
     if displaced:
         lines.append(galaxy("DisplacedControls48"))
         signature = (signature, "displaced48", sorted(displaced.items()))
