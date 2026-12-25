@@ -458,6 +458,12 @@ def transfer(lines: list[str], plan: FieldLayout,
                             if marker in args[1]:
                                 stmt = f"UMSL48_CheckContent(k,{v},{flag}); " + stmt
                     recipe = galaxy("CaptureWidget" if save else "RebuildWidget")
+                    if path in ui.graph.registered_windows:
+                        # Keep a null global distinct from the explicit invalid handle.
+                        if save:
+                            recipe = "UMSF49_SaveEmptyWindow(k,@field); " + recipe
+                        else:
+                            recipe = recipe.replace("@field=0;", "@field=UMSF49_EmptyWindow(k);")
                     if path in indexed_repairs:
                         from .compiler.widget_factory import repair_indexed
                         recipe = repair_indexed(indexed_repairs[path], owner_slot, recipe, create)

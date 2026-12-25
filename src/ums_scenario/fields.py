@@ -923,6 +923,7 @@ def generate(
             if effects and not (scalar.get(path) or rebuild[path])[0]:
                 graph.registered_windows[path] = effects
         if graph.registered_windows:
+            signature = (signature, "window-empty49", sorted(graph.registered_windows))
             lines.append(galaxy("RegisteredWindow49"))
     if observed and factory_positions:
         from .analysis.registered_effects import registered_profiles

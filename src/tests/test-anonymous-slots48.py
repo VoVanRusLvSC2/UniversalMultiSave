@@ -34,6 +34,18 @@ assert report.count("AnonymousWidget48\t")==2, report[:600]
 assert not index(code)["errors"] and not index(hud)["errors"]
 factories=widget_factories(report.splitlines())
 verify(code,factories=factories,startup=report.splitlines())
+for original,wrong in (
+    ("UMSF49_SaveEmptyWindow(k,gv_window[i0])","UMSF49_SaveEmptyWindow(k,gv_window[0])"),
+    ("gv_window[i0]=UMSF49_EmptyWindow(k)","gv_window[0]=UMSF49_EmptyWindow(k)"),
+):
+    assert original in code
+    try:
+        verify(code.replace(original,wrong),factories=factories,startup=report.splitlines())
+    except ValueError as error:
+        assert "empty window binding" in str(error), error
+    else:
+        raise AssertionError("Wrong slot accepted")
+
 verify_claims([hud],factories,report.splitlines())
 for bad in ("=Wrong(", "[0]=UMSL47_RegisterControl("):
     broken=hud.replace("=UMSL47_RegisterControl(",bad,1)

@@ -1,3 +1,14 @@
+// Only record the absence discriminator. Never persist an engine handle.
+void UMSF49_SaveEmptyWindow(string key,int id) {
+    if (id==c_invalidDialogId) { UMS_SaveInt(key+"Empty49",2); }
+    else { UMS_SaveInt(key+"Empty49",1); }
+}
+
+int UMSF49_EmptyWindow(string key) {
+    if (UMS_LoadInt(key+"Empty49")==2) { return c_invalidDialogId; }
+    return 0;
+}
+
 // Preflight only reads the bank. Verify the currently owned handle after layout.
 bool UMSF49_WindowSurface(string key,int id,bool before) {
     string k=key+"surf";
@@ -14,8 +25,9 @@ bool UMSF49_WindowSurface(string key,int id,bool before) {
     bool expected;
     string issue="";
     if (slot==1 && !UMS_LoadBool(key+"UILive")) {
-        if (before || id<=0) { return true; }
-        issue="unexpected window";
+        if (UMS_LoadInt(key+"Empty49")!=1 && UMS_LoadInt(key+"Empty49")!=2) { issue="empty state"; }
+        else if (before || id==UMSF49_EmptyWindow(key)) { return true; }
+        else { issue="unexpected window"; }
     }
     else if (slot!=2 || !UMS_LoadBool(key+"UILive")) { issue="presence"; }
     else if (flags<1 || flags>7 || (flags&1)==0) { issue="flags"; }

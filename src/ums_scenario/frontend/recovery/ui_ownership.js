@@ -634,7 +634,7 @@ function umsWidgets(file,text,lazy=[]) {
         }
         return result;
     }
-    const effects49=umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,containingFunction,visibilityOnly,borrowedReads});
+    const effects49=umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,shadowedConstants,containingFunction,visibilityOnly,borrowedReads});
     // A window allocation does not establish a new control cursor. Scan
     // through unrelated statements until a real control replaces it.
     const cursorExit=umsCursorExit({tag,spell,call,defs,hiddenCalls,sdkUI,stockType,safeArguments,claimIndices});

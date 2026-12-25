@@ -1,6 +1,6 @@
 // Gather writes to a resolved control, including implicit writes made before
 // the handle was copied to the field. Unknown uses remain visible as escapes.
-function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,containingFunction,visibilityOnly,borrowedReads}) {
+function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,shadowedConstants,containingFunction,visibilityOnly,borrowedReads}) {
     const uses=new Map(), factories=new Map(), helpers=new Map();
     const placements=new Map(), placementRefs=new Map();
     function anchorRun(statements,at,host) {
@@ -296,6 +296,28 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,containingFunc
     }
     // A window can be the first argument of both a mutator and a child
     // constructor. Keep child dependencies separate from surface effects.
+    // A clear is safe only when the very same handle was destroyed in
+    // this straight-line cleanup. A bare assignment can orphan a live UI.
+    function clearedWindow(expr,ref) {
+        const block=expr.parent.parent, list=block.statements;
+        if(shadowedConstants.has("c_invalidDialogId") || shadowedConstants.has("c_invalidDialogControlId") ||
+           !list || expr.parent.expression!==expr || spell(expr.right)!=="c_invalidDialogId" ||
+           !/^[a-zA-Z_]\w*(?:\.\w+)*$/.test(spell(ref))) return false;
+        for(let i=list.indexOf(expr.parent)-1;i>=0;i--) {
+            const prev=list[i].expression;
+            if(!prev) break;
+            if(call(prev)==="DialogDestroy" && sdkUI(prev) && prev.arguments.length===1) {
+                const target=spell(prev.arguments[0]);
+                if(target===spell(ref)) return true;
+                if(/^[a-zA-Z_]\w*(?:\.\w+)*$/.test(target)) continue;
+            }
+            if(tag(prev)==="BinaryExpression" && spell(prev.operatorToken)==="=" &&
+               ["c_invalidDialogControlId","c_invalidDialogId"].includes(spell(prev.right)) &&
+               /^[a-zA-Z_]\w*(?:\.\w+)*$/.test(spell(prev.left)) && spell(prev.left)!==spell(ref)) continue;
+            break;
+        }
+        return false;
+    }
     function windows(owners) {
         const ids=new Set(owners.filter(row=>row[1]==="Dialog").map(row=>row[0]));
         const result=[];
@@ -309,6 +331,10 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,containingFunc
                     if(op==="=" && p.left===ref) {
                         if(["DialogCreate","DialogLastCreated"].includes(call(p.right)) && sdkUI(p.right)) {
                             origins++;
+                            continue;
+                        }
+                        if(clearedWindow(p,ref)) {
+                            writes.add("ClearDestroyedDialog");
                             continue;
                         }
                         if(["0","c_invalidDialogId"].includes(spell(p.right)) &&

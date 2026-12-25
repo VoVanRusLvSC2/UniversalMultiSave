@@ -50,6 +50,7 @@ def registered_profiles(rows, scripts, scalar, rebuild, positioned, allowed):
 
 
 WINDOW_SURFACE = {
+    "ClearDestroyedDialog", "DialogIsVisible", "DialogGetWidth", "DialogGetHeight",
     "DialogDestroy", "DialogSetVisible", "DialogSetEnabled", "DialogSetImageVisible",
     "DialogSetPosition", "DialogSetSize", "DialogSetFullscreen", "DialogSetImage",
     "DialogSetTransparency", "DialogSetRenderPriority", "DialogGetOffsetX", "DialogGetOffsetY",

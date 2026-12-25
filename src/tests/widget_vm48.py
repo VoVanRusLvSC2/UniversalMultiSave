@@ -9,6 +9,10 @@ def install_links(vm,code):
     src=re.sub(r"^void (\w+)\(([^)]*)\)",lambda m:
                "function "+m[1]+"("+re.sub(r"\b(?:int|bool|string) ","",m[2])+")",src,flags=re.M)
     vm.eval(re.sub(r"^(\s*)(?:string|int|bool) ",r"\1let ",src,flags=re.M)+"\numsl47DialogEpoch=0;")
+    if "void UMSF49_SaveEmptyWindow(" in code:
+        install(vm,code[code.index("void UMSF49_SaveEmptyWindow("):code.index("bool UMSF49_WindowSurface(")])
+        vm.eval("globalThis.c_invalidDialogId=-1;")
+
 def install(vm,text):
     text=re.sub(r"^(?:bool|void|int|string) (\w+)\(([^)]*)\)",lambda m:
                 "function "+m[1]+"("+re.sub(r"\b(?:int|bool|string) ","",m[2])+")",text,flags=re.M)

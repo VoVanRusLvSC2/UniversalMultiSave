@@ -53,6 +53,8 @@ def describe_windows(report, profiles):
 
 def verify(stream, ends, rows):
     windows = {}
+    from ..parser.lexer import tokens
+    empty = {}
     claimed = {r.split("\t")[2] for r in rows if r.startswith("Supported\tDialog\t")
                and "\tRegistered window surface." in r}
     for line in rows:
@@ -65,6 +67,8 @@ def verify(stream, ends, rows):
         if f"WidgetPreflight\tDialog\t{path}\t-" not in rows:
             raise ValueError(f"Missing registered window factory preflight {path}")
         claimed.discard(path)
+        empty["UMS_AutoSave", key] = path
+        empty["UMS_AutoPrepareFields", key] = path
         windows["UMSX_Prepare", key] = f"k,{path},false"
         windows["UMS_AutoCheckFields", key] = "k,0,true"
     if claimed:
@@ -152,7 +156,7 @@ def verify(stream, ends, rows):
     from .selector_arrays import verify_selectors
     verify_selectors(words, ends, rows, built)
     for i, fn in enumerate(words):
-        if fn not in ("UMSX_Prepare","UMS_AutoCheckFields") or words[i+1:i+2]!=["("]:
+        if fn not in ("UMSX_Prepare","UMS_AutoCheckFields","UMS_AutoSave","UMS_AutoPrepareFields") or words[i+1:i+2]!=["("]:
             continue
         start = ends[i+1]+1
         if words[start]!="{":
@@ -161,6 +165,21 @@ def verify(stream, ends, rows):
         for j in range(start+1, ends[start]):
             if words[j-1]=="=" and words[j].startswith('"A'):
                 key = words[j]
+            if words[j] in ("UMSF49_SaveEmptyWindow", "UMSF49_EmptyWindow"):
+                path = empty.pop((fn,key), None)
+                args = "".join(words[j+2:ends[j+1]])
+                if not path:
+                    raise ValueError(f"Unknown empty window binding in {fn}")
+                if fn=="UMS_AutoSave":
+                    valid = words[j]=="UMSF49_SaveEmptyWindow" and args=="k,"+path
+                else:
+                    n = len(list(tokens(path)))
+                    valid = (words[j]=="UMSF49_EmptyWindow" and args=="k" and words[j-1]=="="
+                             and "".join(words[j-1-n:j-1])==path)
+                if not valid:
+                    raise ValueError(f"Wrong empty window binding for {path}")
+            if fn in ("UMS_AutoSave","UMS_AutoPrepareFields"):
+                continue
             if words[j]=="UMSF49_WindowSurface":
                 args = "".join(words[j+2:ends[j+1]])
                 if fn == "UMSX_Prepare" and "UMSX_EndLayout" not in words[start:j]:
@@ -186,5 +205,5 @@ def verify(stream, ends, rows):
             args = "".join(words[j+2:ends[j+1]])
             if words[j-1]!="!" or pending.pop((fn,key), None)!=args:
                 raise ValueError(f"Wrong registered control check in {fn}")
-    if windows or pending or builders or literal or anchors or siblings:
+    if empty or windows or pending or builders or literal or anchors or siblings:
         raise ValueError("Missing registered control check")

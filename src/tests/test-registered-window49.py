@@ -1,4 +1,5 @@
 """Run the emitted window checks against a remapped player and changing handles."""
+import re
 import quickjs
 from widget_vm48 import install
 from ums_scenario.templates import galaxy
@@ -6,6 +7,7 @@ from ums_scenario.templates import galaxy
 vm = quickjs.Context()
 install(vm, galaxy("RegisteredWindow49"))
 vm.eval("""
+const c_invalidDialogId=-1,UMS_SaveInt=(k,v)=>bank[k]=v;
 let bank={Slot47:2,UILive:true,Seats47:3,UID47:1,surfmode:1,surfChannel:"0 2",surfOrder:"0",
           surfw:40,surfh:20,surfa:4,surfx:0,surfy:0,surfimg:"",surfalpha:0,show1:false};
 let id=1, visible=false, error="";
@@ -45,6 +47,34 @@ assert not vm.eval('epoch++; UMSF49_WindowSurface("",id,false)')
 assert not vm.eval('epoch--; relative=888; UMSF49_WindowSurface("",id,false)')
 assert not vm.eval('bank.UID47=0; UMSF49_WindowSurface("",0,true)')
 assert vm.eval('error==="UMS.Block"')
-assert vm.eval('bank.Slot47=1; bank.UILive=false; UMSF49_WindowSurface("",0,false)')
+assert vm.eval('UMSF49_SaveEmptyWindow("",0); bank.Slot47=1; bank.UILive=false; UMSF49_WindowSurface("",0,false)')
 assert not vm.eval('UMSF49_WindowSurface("",id,false)')
 print("PASS registered window readback, seat remap, damaged flags and 100 ID changes")
+vm.eval("""
+for(let i=0;i<100;i++){
+    for(let value of [0,c_invalidDialogId]){
+        UMSF49_SaveEmptyWindow("",value);
+        if(!UMSF49_WindowSurface("",999,true)) throw Error("preflight");
+        if(UMSF49_WindowSurface("",value===0?-1:0,false)) throw Error("wrong sentinel");
+        if(!UMSF49_WindowSurface("",UMSF49_EmptyWindow(""),false)) throw Error("lost sentinel");
+    }
+}
+""")
+assert not vm.eval('bank.Empty49=0; UMSF49_WindowSurface("",0,true)')
+from ums_scenario.frontend.recovery_ast import index
+from ums_scenario.analysis.registered_effects import isolated_windows
+for body,expected in [
+    ("DialogDestroy(a); a=c_invalidDialogId;",True),
+    ("DialogDestroy(a); DialogDestroy(b); b=c_invalidDialogId; a=c_invalidDialogId;",True),
+    ("DialogDestroy(b); a=c_invalidDialogId;",False),
+    ("DialogDestroy(a); Wait(1.0,0); a=c_invalidDialogId;",False),
+    ("if (true) { DialogDestroy(a); } a=c_invalidDialogId;",False),
+    ("a=c_invalidDialogId;",False),
+]:
+    source="int a; int b; void Run(){ DialogCreate(1,1,1,0,0,true); a=DialogLastCreated(); "+body+" }"
+    tree=index(re.sub(r"\b([ab])\b",r"gv_\1",source))
+    assert not tree["errors"]
+    assert ("gv_a" in isolated_windows(tree["widgets"],[]))==expected, body
+shadowed = index("int gv_a; void Run(int c_invalidDialogId){ DialogCreate(1,1,1,0,0,true); "
+                 "gv_a=DialogLastCreated(); DialogDestroy(gv_a); gv_a=c_invalidDialogId; }")
+assert not shadowed["errors"] and "gv_a" not in isolated_windows(shadowed["widgets"], [])
