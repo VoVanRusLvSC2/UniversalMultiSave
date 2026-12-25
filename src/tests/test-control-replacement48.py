@@ -1,5 +1,5 @@
 """An indexed menu may replace an older button in exactly the same slot."""
-from widget_vm48 import widget_vm, install
+from widget_vm48 import install_slot_checks, widget_vm, install
 from ums_scenario.fields import generate
 from ums_scenario.templates import galaxy
 from ums_scenario.frontend.recovery_ast import index
@@ -65,6 +65,7 @@ print("PASS repeated indexed button requires a proven hide on the exact slot and
 # player's window, without invoking the original action again.
 script, _ = generate(source, [], [], expanded=True)
 vm = widget_vm("int umsl47DialogEpoch;\nbool UMSL47_DialogSurface")
+install_slot_checks(vm)
 vm.eval("""
 let gv_box=[0,12,23,0,0],gv_next=[0,42,45,0,0];
 const c_triggerControlTypeButton=2, c_invalidDialogControlId=0;
@@ -77,6 +78,7 @@ function UMSX_DialogControlCreate(panel,type){
 }
 function UMS_LoadString(k){return bank.get(k)}
 function UMSX_Control(key,id,save){
+ if(save)bank.set(key+"Seats48",1);
  if(save)bank.set(key,props.get(id));
  else {written.push(id);props.set(id,bank.get(key))}
 }

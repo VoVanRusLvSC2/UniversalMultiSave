@@ -200,6 +200,13 @@ void UMSX_Appearance(string k,int id,int p,playergroup pg,bool save) {
                 UMSX_DialogControlSetPropertyAsString(id,c_triggerControlPropertyImage,pg,texture);
             }
         }
+        else if (DataTableValueExists(true,m+"Image") && UMSX_StandardControl(id)
+            && (DialogControlGetType(id)==c_triggerControlTypeImage || DialogControlGetType(id)==c_triggerControlTypeButton)) {
+            // Discard artwork first applied after the checkpoint, retaining
+            // the distinction between an absent override and a saved "".
+            UMSX_DialogControlSetPropertyAsString(id,c_triggerControlPropertyImage,pg,"");
+            DataTableValueRemove(true,m+"Image");
+        }
         UMSX_Properties(k,m,id,p,pg,false);
         if (UMS_LoadInt(k+"Gray")>0) {
             UMSX_libNtve_gf_SetDialogItemDesaturated(id,UMS_LoadInt(k+"Gray")==2,pg);

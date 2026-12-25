@@ -896,10 +896,16 @@ def generate(
         from .verification.ui_contracts import describe_live_controls
         describe_live_controls(report, live_links, raw, displaced)
         from .verification import click_routes
-        click_routes.describe(source, fixed_triggers, raw, report)
+        click_routes.describe(source, fixed_triggers, raw, report, graph.edges)
         decorations.describe(report, profiles)
+        from .verification import graph_controls
+        graph_controls.describe(source, report, graph, raw, displaced, scripts.include_names)
+        if graph.profiles:
+            lines.append(galaxy("GraphControl49"))
     if displaced:
         lines.append(galaxy("DisplacedControls48"))
+        if graph.profiles.intersection(displaced):
+            lines.append(galaxy("GraphHistory49"))
         signature = (signature, "displaced48", sorted(displaced.items()))
         for path, count in sorted(displaced.items()):
             report.append(f"Displaced48\tControl\t{path}\t{live_links[path]}\t{count}")

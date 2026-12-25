@@ -6,7 +6,12 @@ from ..frontend.recovery_ast import index
 from ..parser.lexer import tokens
 
 
-def describe(source, triggers, controls, report):
+def indexed_path(target):
+    axes = iter(range(target.count("[")))
+    return re.sub(r"\[(?:\w+|EventPlayer\(\))\]", lambda _: f"[i{next(axes)}]", target)
+
+
+def describe(source, triggers, controls, report, projected=()):
     facts = index(source).get("widgets", {})
     listeners, tests = facts.get("clicks", ((), ()))
     owners = {triggers[t]: t for t, count in Counter(listeners).items() if count == 1 and t in triggers}
@@ -18,6 +23,11 @@ def describe(source, triggers, controls, report):
         report.append(f"ClickRoute48\tControl\t{path}\t{owners[fn]}\t{fn}\t{target}\t{count}")
 
 
+    for (fn, target), count in sorted(Counter(map(tuple, facts.get("indexedClicks", ()))).items()):
+        path = indexed_path(target)
+        if fn not in owners or path not in projected or re.fullmatch(r"[\w.]+\[\d+\]", target):
+            continue
+        report.append(f"IndexedClick49\tControl\t{path}\t{owners[fn]}\t{fn}\t{target}\t{count}")
     literal = set(map(tuple, tests))
     for fn, field, axis, dest, first, last, op, bound in facts.get("clickSelections", ()):
         path = field+"[i0]"
@@ -31,6 +41,7 @@ def verify_click_routes(stream, ends, rows):
     """Match the callback and exact field in the packed script, including the index."""
     expected = [r.split("\t") for r in rows if r.startswith("ClickRoute48\t")]
     expected.extend(r.split("\t") for r in rows if r.startswith("CheckedRoute49\t"))
+    expected.extend(r.split("\t") for r in rows if r.startswith("IndexedClick49\t"))
     selections = [r.split("\t") for r in rows if r.startswith("ClickSelection48\t")]
     if selections and not expected:
         raise ValueError("Missing click selection comparisons")
@@ -66,7 +77,8 @@ def verify_click_routes(stream, ends, rows):
         args = (owner,",","c_playerAny",",","c_invalidDialogControlId",",","c_triggerControlEventTypeClick")
         if route=="CheckedRoute49":
             args = (*args[:-1], "c_triggerControlEventTypeChecked")
-        if (kind!="Control" or path not in controls or re.sub(r"\[\d+\]$", "[i0]", target)!=path
+        resolved = indexed_path(target) if route=="IndexedClick49" else re.sub(r"\[\d+\]$", "[i0]", target)
+        if (kind!="Control" or path not in controls or resolved!=path
                 or subscriptions[args]!=1 or creators[owner, ('"'+fn+'"',)]!=1):
             raise ValueError(f"Invalid click registration for {target}")
         pattern = [t.text for t in tokens("EventDialogControl()=="+target)]

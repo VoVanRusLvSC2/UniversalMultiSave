@@ -131,13 +131,18 @@ def verify_live_owners(stream, ends, rows):
         for j in range(brace+1, ends[brace]):
             if words[j].startswith('"A') and words[j-1] == "=":
                 key = words[j]
+                key_index = j
                 if key in claims:
                     _verify_key(words, j, key, claims[key][0], fn)
             if fn == "UMS_AutoPrepareFields" and words[j] == "UMSF49_ResolveWindow":
                 parent = _join(words[j+4:ends[j+1]])
                 if parent not in roots or key != '"'+binding_key(parent, "Dialog")+'"' or parent in ready:
                     raise ValueError("Wrong graph factory")
-                _verify_key(words, words.index(key,brace,j), key, parent, fn)
+                _verify_key(words, key_index, key, parent, fn)
+                start = words.index(";", key_index) + 1
+                expected = f'if({parent}<=0&&UMS_LoadBool(k+"Live")){{{parent}=UMSF49_ResolveWindow(k,{parent});}}'
+                if _join(words[start:ends[j+1]+3]) != expected:
+                    raise ValueError(f"Wrong graph allocation guard or destination for {parent}")
                 ready.add(parent)
             if fn == "UMS_AutoPrepareFields" and words[j] in factories:
                 if words[j+1:j+4] != ["(", ")", ";"]:

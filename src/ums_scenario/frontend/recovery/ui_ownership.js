@@ -609,7 +609,9 @@ function umsWidgets(file,text,lazy=[]) {
         }
         return result;
     }
+    const effects49=umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,containingFunction,visibilityOnly,borrowedReads});
     function recordNative(n,kind,creator) {
+        effects49.factory(widgetOwners.length,creator,n);
         const stmt=n.parent, list=stmt.parent?.statements;
         if (!kind || !list || stmt.expression!==n) return;
         const at=list.indexOf(stmt);
@@ -824,6 +826,7 @@ function umsWidgets(file,text,lazy=[]) {
             p=p.parent;
         }
         const id=path(n);
+        effects49.observe(id,n);
         if (tag(p)==="BinaryExpression") {
             const op=tag(p.operatorToken);
             if (["EqualsEqualsToken","ExclamationEqualsToken","GreaterThanToken","LessThanToken"].includes(op)) continue;
@@ -972,7 +975,8 @@ function umsWidgets(file,text,lazy=[]) {
     const decorations=genericEvents ? umsDecorations(file,widgetOwners.map(row=>row[0]),{tag,spell,call,sdkUI,localNames}) : [];
     const stockForms=genericEvents && independent.some(row=>row[1]==="c_triggerControlTypeCheckBox") ?
         umsStockForms(file,{tag,spell,call,argument,sdkUI,defs,hiddenCalls,localNames,containingFunction,shadowedConstants}) : [];
-    return {stockForms,decorations,startupPositions,linkedOrigins,startupWindows,startupCaptions,startupAnchors,overwrittenClaims:overwrittenClaims(),clicks:[clicks.listeners,clicks.comparisons],clickSelections:clicks.selections,cellRanges,rawControls:independent,waitBorrows,linkedControls,relativeControls,replacedControls,dialogSlots,dialogAliases,explicitChildren,delayedChildren,delayedParents,borrowedControls,claimSlots,assignmentAxes,buttonTransfers,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
+    const controlEffects=effects49.collect(independent,widgetOwners);
+    return {indexedClicks:clicks.indexed,controlEffects,stockForms,decorations,startupPositions,linkedOrigins,startupWindows,startupCaptions,startupAnchors,overwrittenClaims:overwrittenClaims(),clicks:[clicks.listeners,clicks.comparisons],clickSelections:clicks.selections,cellRanges,rawControls:independent,waitBorrows,linkedControls,relativeControls,replacedControls,dialogSlots,dialogAliases,explicitChildren,delayedChildren,delayedParents,borrowedControls,claimSlots,assignmentAxes,buttonTransfers,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
         constructors,directWidgets,placements,helperControls,unprovenGetters,unsafeScalar:[...new Set([...unsafeScalar,...relativeReads.keys(),...shadows])],
         relativeOnly:[...relativeReads].filter(([id])=>!unsafeScalar.has(id) && !shadows.has(id.split(".")[0])),
         recipes,dormant,vacant,literalSlots,opaqueRetirement,widgetRetirements,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all,unknownRetirement};

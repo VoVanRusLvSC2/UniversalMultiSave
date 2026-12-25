@@ -13,6 +13,7 @@ STATES = {"Supported", "Partial", "Blocked", "Unsupported", "Unstable"}
 # Mechanics are independent of a field's coverage verdict. In particular,
 # a factory may appear or disappear while coverage stays Partial.
 UI_MECHANISMS = frozenset({
+    "GraphControl49", "WindowRoot49", "WindowEdge49", "IndexedClick49",
     "StockForm49", "CheckedRoute49", "Decoration49", "IndexedImageCheck49", "CellRange48", "ClickRoute48", "ClickSelection48", "StartupPosition48", "StartupWindow48", "ChildPresence48", "ObservedCell48", "RepeatedClaims48", "ScalarWidgetFactory", "WidgetFactory", "DelayedFactory48", "RelativeWindow48", "WidgetPreflight",
     "OwnedPosition", "StagedPosition", "StockPosition", "WidgetFadeHold", "VacantSlot48",
     "SharedFactory", "ChildRebind", "LiveOwnerCheck", "LiveControl48", "SplitChild48", "ProjectedChild48", "Displaced48", "SharedOwnerCheck",
@@ -72,6 +73,12 @@ def read_evidence(path):
                         # The callback, literal index and interval endpoints all
                         # distinguish separate contracts on the same field.
                         if len(values)!=3 or len(values[2].split("\t")) != {"ClickRoute48":4, "ClickSelection48":8, "CellRange48":3}[state]:
+                            raise ValueError(f"{name}:{line}: incomplete {state} evidence")
+                        owner = values[2]
+                    if state in ("GraphControl49", "WindowRoot49", "WindowEdge49", "IndexedClick49"):
+                        width = {"GraphControl49":5, "WindowRoot49":1, "WindowEdge49":2, "IndexedClick49":4}[state]
+                        details = values[2].split("\t") if len(values)==3 else []
+                        if len(details)!=width or not all(details) or (values[0]=="Dialog")!=(state=="WindowRoot49"):
                             raise ValueError(f"{name}:{line}: incomplete {state} evidence")
                         owner = values[2]
                     if state in ("Decoration49", "StockForm49","CheckedRoute49"):

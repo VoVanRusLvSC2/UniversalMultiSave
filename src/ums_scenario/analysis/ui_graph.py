@@ -29,6 +29,8 @@ class UIGraph:
     edges: dict[str, OwnerEdge] = field(default_factory=dict)
     windows: dict[str, list[str]] = field(default_factory=dict)
 
+    profiles: set[str] = field(default_factory=set)
+
     def dependencies(self):
         return {child: (edge.declaration,) for child, edge in self.edges.items()}
 

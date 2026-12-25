@@ -1,0 +1,166 @@
+"""Run projected window checks with seat changes, index mutations and broken payloads."""
+from ums_scenario.fields import generate
+from ums_scenario.frontend.recovery_ast import index
+from ums_scenario.parser.lexer import tokens, pairs
+from ums_scenario.verification.live_owners import verify_live_owners
+from ums_scenario.verification.click_routes import describe, verify_click_routes
+
+source = """
+int[4] gv_host;
+int[4][3] gv_item;
+trigger gt_pick;
+void Create(int w){DialogCreate(w,100,c_anchorTop,0,0,false);}
+void Build(int i,int j){
+    Create(77);
+    gv_host[i]=DialogLastCreated();
+    DialogControlCreate(gv_host[i],c_triggerControlTypeButton);
+    gv_item[i][j]=DialogControlLastCreated();
+    DialogControlSetEnabled(gv_item[i][j],PlayerGroupAll(),false);
+}
+bool Pick(bool conditions,bool actions){
+    int j=1;
+    if(EventDialogControl()==gv_item[EventPlayer()][j]){return true;}
+    return false;
+}
+void InitMap(){
+    gt_pick=TriggerCreate("Pick");
+    TriggerAddEventDialogControl(gt_pick,c_playerAny,c_invalidDialogControlId,c_triggerControlEventTypeClick);
+}
+"""
+code,report=generate(source,[],[],expanded=True)
+assert not index(code)["errors"]
+rows=report.splitlines()
+assert "GraphControl49" in report and "IndexedClick49" in report, rows
+def check(body):
+    stream=list(tokens(body))
+    ends=pairs(stream)
+    verify_live_owners(stream,ends,rows)
+    verify_click_routes(stream,ends,rows)
+code += source
+check(code)
+for old in ("gv_host[i0]=UMSF49_ResolveWindow", "UMSF49_GraphControl(k,0,", "UMSF49_GraphControl(k,gv_item", "gv_item[EventPlayer()][j]"):
+    assert old in code
+    try:
+        check(code.replace(old, "Bad"+old,1))
+    except ValueError:
+        continue
+    raise AssertionError(old)
+for extra in ("Opaque(gv_item[i][j]);", "DialogControlSetPositionRelative(gv_item[i][j],PlayerGroupAll(),0,1,2,3,4);"):
+    _,bad=generate(source.replace("Create(77);","Create(77);"+extra),[],[],expanded=True)
+    assert "GraphControl49" not in bad
+import quickjs
+from widget_vm48 import install
+from ums_scenario.templates import galaxy
+vm=quickjs.Context()
+install(vm,galaxy("GraphControl49").replace("string issue;",'string issue="";'))
+vm.eval("""
+const c_triggerControlTypeButton=1,c_triggerControlTypeLabel=3,c_maxPlayers=3,c_triggerControlTypeImage=2,c_triggerControlTypeCheckBox=4,c_playerTypeUser=1,c_playerStatusActive=1;
+const bank=new Map(),table=new Map(),errors=[];
+let parent,child,kind;
+const UMS_LoadInt=k=>bank.get(k)||0, UMS_LoadBool=k=>!!bank.get(k);
+const UMS_LoadString=k=>bank.get(k),UMS_LoadColor=UMS_LoadString;
+const DialogControlGetType=id=>kind,DialogControlGetDialog=id=>id===child?parent:0;
+const PlayerType=()=>1,PlayerStatus=()=>1,UMS_GetMappedPlayer=p=>3-p,IntToString=String;
+const DataTableValueExists=(_,k)=>table.has(k),DataTableGetString=(_,k)=>table.get(k);
+const DataTableGetInt=DataTableGetString,DataTableGetBool=DataTableGetString,DataTableGetColor=DataTableGetString;
+const DataTableSetString=(_,k,v)=>errors.push(v);
+const libA55E0401_gv_ums_src=0,libA55E0401_gv_ums_sec=0;
+const UMSX_BankKeyExists=(a,b,k)=>bank.has(k.replace(/^(NameT|[SCIB])/,""));
+const DataTableGetFixed=DataTableGetString, UMS_LoadReal=UMS_LoadInt;
+function UMSX_FadePayload(k){return !bank.has(k+"now") || bank.has(k+"left")}
+function UMSX_ControlPayload(k){return bank.has(k+(kind===2?"Prop4096":"Prop16"))}
+for(kind of [2,3])for(let n=0;n<100;n++){
+    bank.clear();table.clear();
+    parent=n+10;child=n+200;
+    bank.set("kRaw48",kind+2);bank.set("kSeats48",7);
+    for(let p=1;p<=2;p++){
+        const key="ku"+p,id="UMS.ui."+child+"."+(3-p);
+        const row=kind===2?{Prop:7168,Image:p===1?"":"art",C:p,Prop1024:0,Prop2048:1,Prop4096:false}:{Prop:16,Prop16:""};
+        for(const [suffix,v] of Object.entries({Type:kind+1,Flags:10,HasW:true,HasImage:kind===2,HasC:kind===2,...row}))
+            bank.set(key+suffix,v);
+        for(const [suffix,v] of Object.entries(row))table.set(id+suffix,v);
+    }
+    const check=()=>UMSF49_GraphControl("k",child,parent,kind,false);
+    if(!UMSF49_GraphControl("k",0,0,kind,true)||!check()||!check())throw Error(errors);
+    bank.set("ku2F",80);bank.set("ku2left",4);bank.set("ku2now",0);
+    const f="UMS.fade."+child+".1";
+    table.set(f,80);table.set(f+"D",4);table.set(f+"E",8);table.set(f+"S",0);
+    if(!check())throw Error("zero fade sample");
+    table.set(f+"D",3);
+    if(check())throw Error("duration mismatch");
+    bank.delete("ku2left");
+    if(UMSF49_GraphControl("k",0,0,kind,true))throw Error("missing duration");
+    bank.delete("ku2F");bank.delete("ku2now");table.delete(f);
+    const suffix=kind===2?"Prop4096":"Prop16";
+    table.delete("UMS.ui."+child+".1"+suffix);
+    if(check())throw Error("missing journal");
+    bank.delete("ku2"+suffix);
+    if(UMSF49_GraphControl("k",0,0,kind,true))throw Error("missing bank payload");
+}
+""")
+print("PASS indexed clicks, preflight, projected seat journals and missing records x100")
+
+# Exercise the mod writer and reader, including the absence of an override.
+from pathlib import Path
+src=(Path(__file__).resolve().parents[1]/"mod/tracked/TechnologyAndScenes.galaxy").read_text("utf-8-sig")
+start=src.index("void UMSX_Appearance(")
+install(vm,src[start:src.index("\n}",start)+2].replace("playergroup pg","int pg"))
+vm.eval("""
+let uxUnknown=0, standard=true, art;
+const c_triggerControlPropertyImage=4;
+const UMSX_StandardControl=()=>standard, UMSX_Properties=()=>{};
+const UMS_SaveBool=(k,v)=>bank.set(k,v),UMS_SaveString=UMS_SaveBool;
+const DataTableValueRemove=(_,k)=>table.delete(k);
+function UMSX_DialogControlSetPropertyAsString(id,prop,pg,value){
+ if(prop!==4)throw Error("wrong property");
+ table.set("UMS.ui."+id+"."+pg+"Image",value);
+ art=value;
+}
+kind=c_triggerControlTypeButton;
+for(let n=0;n<100;n++)for(const value of [undefined,"","old"]){
+ bank.clear();table.clear();
+ const key="UMS.ui.9.1Image";
+ if(value!==undefined)table.set(key,value);
+ UMSX_Appearance("b",9,1,1,true);
+ for(let i=0;i<2;i++){
+  UMSX_DialogControlSetPropertyAsString(9,4,1,"future");
+  UMSX_Appearance("b",9,1,1,false);
+  if(table.get(key)!==value || art!==(value||""))throw Error("wrong artwork");
+ }
+}
+bank.clear();standard=false;
+UMSX_DialogControlSetPropertyAsString(9,4,1,"inherited");
+UMSX_Appearance("b",9,1,1,false);
+if(art!=="inherited")throw Error("XML artwork cleared");
+""")
+print("PASS button artwork missing, empty, changed and inherited x100")
+
+install(vm,galaxy("GraphHistory49"))
+vm.eval("""
+let previous=1;
+function UMSF48_DisplacedCount(){return previous}
+function UMSF48_PreviousId(){return 0}
+bank.clear();bank.set("kOld48",2);bank.set("kOld.1Raw48",1);
+if(!UMSF49_GraphHistory("k",0,1,true)||!UMSF49_GraphHistory("k",9,1,false))throw Error("vacant");
+previous=0;
+if(UMSF49_GraphHistory("k",9,1,false))throw Error("history lost");
+bank.delete("kOld.1Raw48");
+if(UMSF49_GraphHistory("k",0,1,true))throw Error("missing historical record");
+""")
+print("PASS projected history count, vacant slots and lost records")
+
+# Every constructor must establish a style. One slot using an inherited
+# style rules out an unconditional family-wide replay contract.
+style="libNtve_gf_SetDialogItemStyle(DialogControlLastCreated(),\"panel\",PlayerGroupAll());"
+with_style=source.replace("DialogControlSetEnabled(",style+"DialogControlSetEnabled(")
+_,proof=generate(with_style,[],[],expanded=True)
+assert "GraphControl49" in proof, proof
+mixed=with_style+"""
+void Alternative(int i,int j){
+    DialogControlCreate(gv_host[i],c_triggerControlTypeButton);
+    gv_item[i][j]=DialogControlLastCreated();
+}
+"""
+_,proof=generate(mixed,[],[],expanded=True)
+assert "GraphControl49" not in proof
+print("PASS constructor baselines intersect across alternative origins")

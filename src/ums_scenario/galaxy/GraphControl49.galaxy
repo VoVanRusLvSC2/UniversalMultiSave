@@ -1,0 +1,75 @@
+// Never ask the engine for a string representation of artwork or localized text.
+// Only the typed setter journal is portable across these stock control kinds.
+string UMSF49_CheckJournal(string k,string m,int mask) {
+    int current=0;
+    int gray=UMS_LoadInt(k+"Gray");
+    if (DataTableValueExists(true,m+"Prop")) { current=DataTableGetInt(true,m+"Prop"); }
+    if (current!=mask) { return "property mask"; }
+    if (DataTableValueExists(true,m+"Image")!=UMS_LoadBool(k+"HasImage")) { return "image presence"; }
+    if (UMS_LoadBool(k+"HasImage") && DataTableGetString(true,m+"Image")!=UMS_LoadString(k+"Image")) { return "image"; }
+    if (DataTableValueExists(true,m+"C")!=UMS_LoadBool(k+"HasC")) { return "tint presence"; }
+    if (UMS_LoadBool(k+"HasC") && DataTableGetColor(true,m+"C")!=UMS_LoadColor(k+"C")) { return "tint"; }
+    if (DataTableValueExists(true,m+"T")!=UMS_LoadBool(k+"HasT")) { return "tooltip"; }
+    if (DataTableValueExists(true,m+"Gray")!=(gray>0)) { return "gray presence"; }
+    if (gray>0 && DataTableGetBool(true,m+"Gray")!=(gray==2)) { return "gray"; }
+    if ((mask&67108864)!=0 && (!DataTableValueExists(true,m+"Prop67108864") || DataTableGetBool(true,m+"Prop67108864")!=UMS_LoadBool(k+"Prop67108864"))) { return "writeout"; }
+    if ((mask&16)!=0 && !DataTableValueExists(true,m+"Prop16")) { return "caption"; }
+    if ((mask&512)!=0 && (!DataTableValueExists(true,m+"Prop512") || DataTableGetString(true,m+"Prop512")!=UMS_LoadString(k+"Prop512"))) { return "hover"; }
+    if ((mask&1024)!=0 && (!DataTableValueExists(true,m+"Prop1024") || DataTableGetInt(true,m+"Prop1024")!=UMS_LoadInt(k+"Prop1024"))) { return "image type"; }
+    if ((mask&2048)!=0 && (!DataTableValueExists(true,m+"Prop2048") || DataTableGetInt(true,m+"Prop2048")!=UMS_LoadInt(k+"Prop2048"))) { return "blend"; }
+    if ((mask&4096)!=0 && (!DataTableValueExists(true,m+"Prop4096") || DataTableGetBool(true,m+"Prop4096")!=UMS_LoadBool(k+"Prop4096"))) { return "tile"; }
+    if ((mask&256)!=0 && (!DataTableValueExists(true,m+"Prop256") || DataTableGetString(true,m+"Prop256")!=UMS_LoadString(k+"Prop256"))) { return "style"; }
+    return "";
+}
+
+// A fade is a timeline, not a single alpha. Check the replay inputs before
+// play resumes. Engine interpolation between samples is still approximate.
+bool UMSF49_FadeMatches(string k,string fade) {
+    if (!UMS_LoadBool(k+"F")) { return !DataTableValueExists(true,fade); }
+    if (!DataTableValueExists(true,fade) || !DataTableValueExists(true,fade+"D") ||
+        !DataTableValueExists(true,fade+"S") || !DataTableValueExists(true,fade+"E")) { return false; }
+    if (DataTableGetFixed(true,fade)!=UMS_LoadReal(k+"F") ||
+        DataTableGetFixed(true,fade+"D")!=UMS_LoadReal(k+"left")) { return false; }
+    if (UMS_LoadReal(k+"left")>0.0) { return DataTableGetFixed(true,fade+"S")==UMS_LoadReal(k+"now"); }
+    return DataTableGetFixed(true,fade+"S")==UMS_LoadReal(k+"F");
+}
+
+// Only stock children with closed AST use sets enter here.
+// Preserve the saved roster even if a player left between sessions.
+bool UMSF49_GraphControl(string key,int id,int parent,int kind,bool before) {
+    int record=UMS_LoadInt(key+"Raw48");
+    int seats=UMS_LoadInt(key+"Seats48");
+    int p=1;
+    int q;
+    int mask;
+    string k;
+    string m;
+    string issue;
+    if (record==1 && (before || id<=0)) { return true; }
+    if (record!=kind+2 || seats<1 || (seats&1)==0 || (seats>>c_maxPlayers)!=0) { issue="presence"; }
+    else if (!before && (id<=0 || parent<=0 || DialogControlGetDialog(id)!=parent || DialogControlGetType(id)!=kind)) { issue="owner"; }
+    while (issue=="" && p<c_maxPlayers) {
+        k=key+"u"+IntToString(p);
+        if ((seats&(1<<p))!=0) {
+            mask=UMS_LoadInt(k+"Prop");
+            if (UMS_LoadInt(k+"Type")!=kind+1 || (UMS_LoadInt(k+"Flags")&10)!=10 || !UMS_LoadBool(k+"HasW")) { issue="geometry or flags"; }
+            else if (!UMSX_FadePayload(k,false)) { issue="fade payload"; }
+            else if (!UMSX_ControlPayload(k)) { issue="payload"; }
+            else if ((kind==c_triggerControlTypeLabel || kind==c_triggerControlTypeButton) && (mask&16)==0) { issue="caption"; }
+            if (!before && issue=="") {
+                q=UMS_GetMappedPlayer(p);
+                if (q>0 && q<c_maxPlayers && PlayerType(q)==c_playerTypeUser && PlayerStatus(q)==c_playerStatusActive) {
+                    m="UMS.ui."+IntToString(id)+"."+IntToString(q);
+                    issue=UMSF49_CheckJournal(k,m,mask);
+                    if (issue=="" && !UMSF49_FadeMatches(k,"UMS.fade."+IntToString(id)+"."+IntToString(q))) { issue="fade journal"; }
+                }
+            }
+        }
+        else if (UMS_LoadInt(k+"Type")!=0) { issue="unexpected seat"; }
+        if (issue=="") { p+=1; }
+    }
+    if (issue=="") { return true; }
+    if (before) { DataTableSetString(true,"UMS.Block","Control "+key+" P"+IntToString(p)+" "+issue); }
+    else { DataTableSetString(true,"UMS.VerifyError","Control "+key+" P"+IntToString(p)+" "+issue); }
+    return false;
+}

@@ -1,5 +1,5 @@
 """Resolve function-local window handles without copying native runtime IDs."""
-from widget_vm48 import widget_vm, install
+from widget_vm48 import install_slot_checks, widget_vm, install
 from ums_scenario.parser.lexer import tokens, pairs
 from ums_scenario.verification.live_owners import verify_live_owners
 from ums_scenario.frontend.recovery_ast import index
@@ -99,6 +99,7 @@ def passes(program):
 
 
 vm = widget_vm("int umsl47DialogEpoch;\nbool UMSL47_DialogSurface")
+install_slot_checks(vm)
 vm.eval("""
 let gv_win=[0,12,0,0,0,23],gv_item=[0,42,0,0,0,0,0,0,0];
 let clicks=0, applied=0, kind=2;
@@ -116,6 +117,7 @@ function libA55E0401_gf_GuiGet(k){return bank.get(k)||""}
 function StringWord(s,i){return s.split(" ")[i-1]||""}
 function StringToInt(s){return Number(s)}
 function UMSX_Control(key,id,save){
+ if(save)bank.set(key+"Seats48",1);
  if(save)bank.set(key,clicks);else {applied++;clicks=bank.get(key)}
 }
 function check(v){if(!v)throw Error("alias restoration")}

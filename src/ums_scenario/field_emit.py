@@ -553,6 +553,12 @@ def transfer(lines: list[str], plan: FieldLayout,
                         output.stock_checks.append(
                             f"    if (!UMSF48_CheckChildBinding(k,{v},{owner})) {{ return false; }}")
                     output.stock_checks.append(f"    UMSX_CheckStock47(k,{v});")
+                    if path in ui.graph.profiles:
+                        owner = ui.live_links[path]
+                        if owner in plan.conflicts:
+                            owner = "@global@" + owner
+                        output.stock_checks.append(
+                            f"    if (!UMSF49_GraphControl(k,{v},{owner},{ui.raw_controls[path]},false)) {{ return false; }}")
                     if path in ui.decorations:
                         owner = ui.live_links[path]
                         if owner in plan.conflicts:
@@ -561,6 +567,9 @@ def transfer(lines: list[str], plan: FieldLayout,
                             f"    if (!UMSF49_Decoration(k,{v},{owner},{ui.raw_controls[path]},false)) {{ return false; }}")
                     if path in ui.displaced:
                         output.stock_checks.append("    UMSF48_CheckPreviousLayout(k);")
+                        if path in ui.graph.profiles:
+                            output.stock_checks.append(
+                                f"    if (!UMSF49_GraphHistory(k,{owner},{ui.raw_controls[path]},false)) {{ return false; }}")
                     output.stock_checks.extend(f"    {i}+=1; }}" for i,_ in reversed(loops))
                     stmt = f'if ({v}>0) {{ UMSX_StockPosition47({v}); }} ' + stmt
                 if save and path in ui.children:
@@ -744,7 +753,7 @@ def transfer(lines: list[str], plan: FieldLayout,
                 native_kind = ui.raw_controls.get(path)
                 if save:
                     live_owners.preflight(output.checks, lines[-1], path, parent, loops, native_kind,
-                                          parent in ui.builders, path in ui.displaced, ui.graph.edges.get(path))
+                                          parent in ui.builders, path in ui.displaced, ui.graph.edges.get(path), path in ui.graph.profiles)
                     if path in ui.decorations:
                         output.checks.append(f'        if (!UMSF49_Decoration(k,0,0,{native_kind},true)) {{ return false; }}')
                 stmt = live_owners.guard(stmt, v, parent, save, native_kind, path in ui.displaced)

@@ -9,7 +9,10 @@ from compare_scenario_reports import read_evidence
 
 def proof_columns(parent, facts):
     """Report evidence independently. An absent event record cannot prove no events."""
-    if "CheckedRoute49" in facts:
+    if "GraphControl49" in facts:
+        properties = "projected journal + flags + layout"
+        events = "checked click" if {"ClickRoute48", "IndexedClick49"} & facts.keys() else "closed uses"
+    elif "CheckedRoute49" in facts:
         properties, events = "checked + flags + layout", "checked callback"
     elif "Decoration49" in facts:
         properties, events = "stock journal + flags + layout", "closed decorative uses"
@@ -17,7 +20,7 @@ def proof_columns(parent, facts):
         properties = "flags + layout only"
         events = ("selection route" if "ClickSelection48" in facts else
                   "click route" if "ClickRoute48" in facts else "unresolved")
-    return ("split factory" if facts.get("SplitChild48") == parent else "unresolved",
+    return ("projected factory" if "WindowEdge49" in facts else "split factory" if facts.get("SplitChild48") == parent else "unresolved",
             "owner checked", "geometry checked", properties, events,
             "prior instances" if "Displaced48" in facts else "no displacement record",
             "mixed" if "CellRange48" in facts else "single")
@@ -38,7 +41,13 @@ def inventory(manifest):
             state, reason = fields["Control", path]
             if facts.get("LiveOwnerCheck") != parent or "StockPosition" not in facts:
                 raise ValueError(f"{name} {path} lacks owner or geometry checks")
-            if "CheckedRoute49" in facts:
+            if "GraphControl49" in facts:
+                if state != "Supported" or "WindowEdge49" not in facts:
+                    raise ValueError(f"{name} {path} inconsistent projected control")
+                gap = "Verified projected route"
+            elif "WindowEdge49" in facts:
+                gap = "Prove property and event coverage"
+            elif "CheckedRoute49" in facts:
                 if state != "Supported" or facts.get("SplitChild48") != parent:
                     raise ValueError(f"{name} {path} inconsistent checkbox profile")
                 gap = "Verified checkbox route"
@@ -57,11 +66,42 @@ def inventory(manifest):
             yield name, path, parent, state, gap, reason, *proof_columns(parent, facts)
 
 
+def compare_cohort(before, after):
+    """Freeze the original unresolved set, including maps with no candidates."""
+    baseline = list(inventory(before))
+    current = {(row[0], row[1]):row for row in inventory(after)}
+    old, _ = read_evidence(before)
+    new, _ = read_evidence(after)
+    if old.keys() != new.keys():
+        raise ValueError("Changed map set")
+    totals = {name:Counter() for name in old}
+    for name in old:
+        if old[name][2].keys() != new[name][2].keys():
+            raise ValueError(f"{name} changed field identities")
+    for row in baseline:
+        name, path = row[:2]
+        if row[3] != "Partial" or row[6] != "unresolved" or row[-1] != "single":
+            continue
+        target = current.get((name, path))
+        if not target or target[2] != row[2]:
+            raise ValueError(f"{name} {path} lost or changed owner")
+        if target[3] == "Supported" and target[4] != "Verified projected route":
+            raise ValueError(f"{name} {path} needs review outside the graph")
+        totals[name][target[3]] += 1
+    return totals
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--baseline", type=Path, help="Track previously unresolved single-kind controls")
     args = parser.parse_args()
+    if args.baseline:
+        totals = compare_cohort(args.baseline, args.manifest)
+        for name, result in sorted(totals.items()):
+            print(name, dict(result))
+        print("Original unresolved cohort", dict(sum(totals.values(), Counter())))
     rows = list(inventory(args.manifest))
     with args.output.open("w", encoding="utf-8", newline="") as stream:
         writer = csv.writer(stream, delimiter="\t")

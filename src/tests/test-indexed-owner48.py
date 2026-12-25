@@ -1,5 +1,5 @@
 """Indexed live controls must use the exact window axes from their AST."""
-from widget_vm48 import widget_vm, install
+from widget_vm48 import install_slot_checks, widget_vm, install
 from ums_scenario.analysis.globals import ScriptState
 from ums_scenario.fields import generate
 from ums_scenario.frontend.recovery_ast import index
@@ -150,6 +150,7 @@ print("PASS isolated indexed window owns separate menu without bypassing destruc
 # Run the generated loops against distinct engine handles, not just a
 # projection model. The same saved row is reused across repeated sessions.
 vm = widget_vm("int umsl47DialogEpoch;\nbool UMSL47_DialogSurface")
+install_slot_checks(vm)
 vm.eval("""
 let gv_host=[31,32,33,34], gv_next=[0,0,0,0], gv_selected=0;
 let gv_item=Array.from(gv_host,()=>[0,0,0]), state=new Map();
@@ -162,6 +163,7 @@ function UMSX_DialogControlCreate(panel,type){
 }
 function UMS_LoadString(k){return bank.get(k)}
 function UMSX_Control(key,id,save){
+ if(save)bank.set(key+"Seats48",1);
  if(save)bank.set(key,state.get(id));else state.set(id,bank.get(key));
 }
 function expect(ok){if(!ok)throw Error("menu rollback "+JSON.stringify(errors))}

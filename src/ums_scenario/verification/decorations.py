@@ -38,9 +38,23 @@ def verify(words, ends, rows, raw, split):
     from ..presentation import binding_key
     verify_forms(words, ends, rows, raw, split)
     guards = {}
+    projected = set()
+    edges = {r.split("\t")[2]: r.split("\t")[4] for r in rows if r.startswith("WindowEdge49\t")}
+    routes = {(r.split("\t")[2], r.split("\t")[4]) for r in rows if r.startswith(("ClickRoute48\t", "IndexedClick49\t"))}
     supported = {r.split("\t")[2] for r in rows if r.startswith("Supported\tControl\t")
-                 and ("\tStock decoration with separate window" in r or "\tStock checkbox with ordered" in r)}
+                 and ("\tProjected stock control" in r or "\tStock decoration with separate window" in r or "\tStock checkbox with ordered" in r)}
     for row in rows:
+        if row.startswith("GraphControl49\t"):
+            _, role, child, parent, kind, maker, writes, events = row.split("\t")
+            key = '"' + binding_key(child, role) + '"'
+            if (role != "Control" or kind not in {"Image", "Label", "Button"} or child not in supported
+                    or edges.get(child) != parent or key in guards or not maker or not writes
+                    or raw.get(key) != (child, parent, "c_triggerControlType" + kind)
+                    or any((child, fn) not in routes for fn in events.split(",") if fn != "-")):
+                raise ValueError(f"Unproven projected control {child}")
+            guards[key] = raw[key]
+            projected.add(key)
+            supported.remove(child)
         if row.startswith("CheckedRoute49\t"):
             child = row.split("\t")[2]
             key = '"' + binding_key(child, "Control") + '"'
@@ -63,6 +77,8 @@ def verify(words, ends, rows, raw, split):
         raise ValueError("Missing decoration evidence")
     if not guards:
         return
+    history = {'"' + binding_key(r.split("\t")[2], "Control") + '"' for r in rows if r.startswith("Displaced48\t")}
+    history_checks = {(phase, k) for k in projected & history for phase in ("UMS_AutoCheckFields", "UMSX_Prepare")}
     pending = {(phase, k) for k in guards for phase in ("UMS_AutoCheckFields", "UMSX_Prepare")}
     for i, phase in enumerate(words):
         if phase not in {"UMS_AutoCheckFields", "UMSX_Prepare"} or words[i+1:i+2] != ["("]:
@@ -74,15 +90,25 @@ def verify(words, ends, rows, raw, split):
         for j in range(start+1, ends[start]):
             if words[j-1] == "=" and words[j].startswith('"A'):
                 key = words[j]
-            if words[j] != "UMSF49_Decoration":
+            if words[j] == "UMSF49_GraphHistory":
+                if (phase, key) not in history_checks:
+                    raise ValueError("Unexpected history guard")
+                _, parent, native = guards[key]
+                flag = "true" if phase == "UMS_AutoCheckFields" else "false"
+                if "".join(words[j+2:ends[j+1]]) != f"k,{parent},{native},{flag}" or words[j-1] != "!":
+                    raise ValueError("Wrong history guard")
+                history_checks.remove((phase, key))
+            if words[j] not in {"UMSF49_Decoration", "UMSF49_GraphControl"}:
                 continue
-            if (phase, key) not in pending:
+            if (phase, key) not in pending or (words[j] == "UMSF49_GraphControl") != (key in projected):
                 raise ValueError("Unexpected decoration guard")
             child, parent, native = guards[key]
             args = f"k,0,0,{native},true" if phase == "UMS_AutoCheckFields" else f"k,{child},{parent},{native},false"
             if "".join(words[j+2:ends[j+1]]) != args or words[j-1] != "!":
                 raise ValueError(f"Wrong decoration guard for {child}")
             pending.remove((phase, key))
+    if history_checks:
+        raise ValueError("Missing history guard")
     if pending:
         raise ValueError("Missing decoration guard")
 

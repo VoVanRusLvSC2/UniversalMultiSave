@@ -1,0 +1,19 @@
+// Validate the prior instances retained when a field is assigned repeatedly.
+// Each record has its own seat mask and journal, even if the latest slot is empty.
+bool UMSF49_GraphHistory(string key,int parent,int kind,bool before) {
+    int saved=UMS_LoadInt(key+"Old48");
+    int i=1;
+    int id=0;
+    string entry;
+    if (saved<1 || (!before && UMSF48_DisplacedCount(key)!=saved-1)) {
+        DataTableSetString(true,"UMS.VerifyError","Control history count "+key);
+        return false;
+    }
+    while (i<saved) {
+        entry=key+"Old."+IntToString(i);
+        if (!before) { id=UMSF48_PreviousId("UMS48.old."+key+"."+IntToString(i),entry); }
+        if (id<0 || !UMSF49_GraphControl(entry,id,parent,kind,before)) { return false; }
+        i+=1;
+    }
+    return true;
+}

@@ -10,7 +10,7 @@ def install_links(vm,code):
                "function "+m[1]+"("+re.sub(r"\b(?:int|bool|string) ","",m[2])+")",src,flags=re.M)
     vm.eval(re.sub(r"^(\s*)(?:string|int|bool) ",r"\1let ",src,flags=re.M)+"\numsl47DialogEpoch=0;")
 def install(vm,text):
-    text=re.sub(r"^(?:bool|void|int) (\w+)\(([^)]*)\)",lambda m:
+    text=re.sub(r"^(?:bool|void|int|string) (\w+)\(([^)]*)\)",lambda m:
                 "function "+m[1]+"("+re.sub(r"\b(?:int|bool|string) ","",m[2])+")",text,flags=re.M)
     vm.eval(re.sub(r"^(\s+)(?:string|int|bool) ",r"\1let ",text,flags=re.M))
 
@@ -71,3 +71,10 @@ def install_layout(vm):
     registry = (Path(__file__).resolve().parents[1] / "mod/tracked/Subscriptions.galaxy").read_text("utf-8-sig")
     install(vm, registry[registry.index("void UMSX_Key("):registry.index("\n}", registry.index("void UMSX_Layout("))+2]
             .replace("playergroup pg=", "int pg="))
+
+
+def install_slot_checks(vm):
+    """Ownership fixtures have no active player seats. Run real slot guards."""
+    from ums_scenario.templates import galaxy
+    install(vm, galaxy("GraphControl49").replace("string issue;", 'string issue="";'))
+    vm.eval("const c_maxPlayers=3;")

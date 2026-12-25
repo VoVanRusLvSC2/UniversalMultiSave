@@ -330,7 +330,7 @@ def guard(stmt, field, parent, save, kind, displaced=False):
     return prefix + stmt
 
 
-def preflight(checks, key_line, path, parent, loops, kind, rebuild_parent, displaced=False, edge=None):
+def preflight(checks, key_line, path, parent, loops, kind, rebuild_parent, displaced=False, edge=None, profile=False):
     """Check current indexed slots before rollback, then recheck on use.
 
     Global symbols here start with gv_ or a library prefix, so the generated
@@ -345,10 +345,22 @@ def preflight(checks, key_line, path, parent, loops, kind, rebuild_parent, displ
     checks.extend((key_line, f"            if (!UMSF48_LiveOwner(k,{path},{parent},true)) {{ return false; }}"))
     if kind:
         if displaced:
-            checks.append(f"            if (!UMSF48_CheckDisplaced(k,{parent},{kind},true)) {{ return false; }}")
+            check = f"!UMSF48_CheckDisplaced(k,{parent},{kind},true)"
+            if profile:
+                # A missing parent is valid only for a new session with no
+                # current history and a fully recoverable saved window.
+                ref = edge.bank_key()
+                checks.append(f'            if ({parent}<=0 && UMS_LoadInt(k+"Old48")>1 && UMSF48_DisplacedCount(k)==0) {{')
+                checks.append(f'                if (!UMS_LoadBool({ref}+"Live") || !UMSF49_WindowRecord({ref})) {{ return false; }}')
+                checks.append(f"            }} else if ({check}) {{ return false; }}")
+                checks.append(f"            if (!UMSF49_GraphHistory(k,{parent},{kind},true)) {{ return false; }}")
+            else:
+                checks.append(f"            if ({check}) {{ return false; }}")
         owner_key = binding_key(parent, "Dialog") if rebuild_parent else ""
         ref = edge.bank_key() if edge else f'"{owner_key}"'
         checks.append(f'            if (!UMSF48_CheckRaw(k,{path},{parent},{kind},true,{ref})) {{ return false; }}')
+        if profile:
+            checks.append(f"            if (!UMSF49_GraphControl(k,0,0,{kind},true)) {{ return false; }}")
         if edge:
             checks.append(f'            if ({parent}<=0 && UMS_LoadInt(k+"Raw48")>1 && !UMSF49_WindowRecord({ref})) {{ DataTableSetString(true,"UMS.Block","Missing window data "+k); return false; }}')
     else:
