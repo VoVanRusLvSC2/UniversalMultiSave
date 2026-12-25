@@ -30,6 +30,7 @@ def candidates(text):
     assert not tree["errors"]
     return {r[0] for r in tree["widgets"]["branchFactories"]}
 
+assert not candidates(source + source)
 assert candidates(source)=={"gv_a[]","gv_b[]"}
 assert not candidates(source.replace("gv_host,2","gv_other,2"))
 assert not candidates(source.replace("string selector;", "string selector; parent=gv_other;"))

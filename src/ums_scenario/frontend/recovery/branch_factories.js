@@ -26,7 +26,7 @@ function umsBranchFactories(file,{tag,spell,call,sdkUI,defs,shadows}) {
     }
     if(!slots.size) return [];
     for(const [name,fn] of defs) {
-        if(!fn.body || spell(fn.type)!=="void") continue;
+        if(!fn?.body || spell(fn.type)!=="void") continue;
         const body=fn.body.statements;
         // A helper argument may be reassigned before the constructor.
         // Only accept direct, read-only uses of its formal parameters.
