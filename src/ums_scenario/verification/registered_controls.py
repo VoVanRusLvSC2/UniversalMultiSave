@@ -149,6 +149,8 @@ def verify(stream, ends, rows):
     words = [token.text for token in stream]
     from .staged_children import verify_staged
     verify_staged(words, ends, rows, built)
+    from .selector_arrays import verify_selectors
+    verify_selectors(words, ends, rows, built)
     for i, fn in enumerate(words):
         if fn not in ("UMSX_Prepare","UMS_AutoCheckFields") or words[i+1:i+2]!=["("]:
             continue

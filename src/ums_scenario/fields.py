@@ -935,6 +935,13 @@ def generate(
             describe_children(source, fixed_triggers, children, report)
         built_controls(source, report, graph, raw, children, scripts.include_names,
                        scripts.staged_bindings, fixed_triggers)
+        if children:
+            from .compiler import selector_arrays
+            selector_arrays.bind(source, rows, scripts, fixed_triggers, children, graph, report,
+                                 specialized | live_links.keys() | graph.delayed_clicks.keys())
+            if graph.selectors:
+                signature = (signature, "selector-arrays49", sorted(graph.selectors.items()))
+                selector_arrays.emit(graph.selectors, lines, checks, stock_checks)
     if shared_recipes and shared_recipes.stock and not positioned:
         lines.append(galaxy("StockPosition"))
     if graph.profiles or graph.registered or graph.built or (shared_recipes and shared_recipes.stock):

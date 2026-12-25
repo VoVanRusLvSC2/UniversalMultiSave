@@ -1,0 +1,36 @@
+// Zero means the bank record is absent. Preserve both authored sentinels.
+bool UMSF49_Cell@key(string key,int phase,@parameters) {
+    int slot=0;
+    int value=@field;
+    if (phase==0) {
+        if (value==0) { slot=1; }
+        else if (value==c_invalidDialogControlId) { slot=2; }
+        @encode
+        if (slot==0) { return false; }
+        UMS_SaveInt(key,slot);
+        return true;
+    }
+    slot=UMS_LoadInt(key);
+    if (slot==1) { value=0; }
+    else if (slot==2) { value=c_invalidDialogControlId; }
+    @decode
+    else { return false; }
+    if (phase==2) {
+        @field=value;
+        if (@field!=value) { return false; }
+    }
+    return true;
+}
+bool UMSF49_Selector@key(int phase) {
+    @declarations
+    string key;
+    @start
+    key=@address;
+    if (!UMSF49_Cell@key(key,phase,@indices)) {
+        if (phase==2) { DataTableSetString(true,"UMS.VerifyError","Missing selector owner "+key); }
+        else { DataTableSetString(true,"UMS.Block","Invalid selector "+key); }
+        return false;
+    }
+    @end
+    return true;
+}

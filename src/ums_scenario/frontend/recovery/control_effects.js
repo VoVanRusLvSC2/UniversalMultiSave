@@ -145,7 +145,49 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,containingFunc
     }
     // A yielded LastCreated is never itself proof. Keep these records out of
     // rawControls until the frame compiler confirms the exact destination.
+    // A selector stores references, never a second copy of the widget.
+    // Keep every write and read in the proof. Only direct wildcard clicks
+    // are eligible, and only the staged pass can opt into this evidence.
+    const selectorUses=new Map(), selectors=[];
+    function selectorArrays(shadows) {
+        if(defs.has("EventDialogControl") || hiddenCalls.has("EventDialogControl") ||
+           defs.has("EventPlayer") || hiddenCalls.has("EventPlayer")) return;
+        const variants=new Map();
+        for(const key of uses.keys()) {
+            const base=key.split("[")[0];
+            variants.set(base,1+(variants.get(base)||0));
+        }
+        for(const [id,refs] of uses) {
+            if(!/^[a-zA-Z_]\w*(?:\[\])+$/.test(id)) continue;
+            const root=id.split("[")[0];
+            if(shadows.has(root) || variants.get(root)!==1) continue;
+            const assignments=[], tests=[];
+            const valid=refs.every(ref=>{
+                const expr=ref.parent;
+                if(tag(expr)!=="BinaryExpression") return false;
+                if(expr.left===ref && spell(expr.operatorToken)==="=" && tag(expr.parent)==="ExpressionStatement") {
+                    if(spell(expr.right)==="c_invalidDialogControlId") return true;
+                    if(tag(expr.right)!=="Identifier" || shadows.has(spell(expr.right))) return false;
+                    assignments.push(expr.right);
+                    return true;
+                }
+                if(expr.right!==ref || spell(expr.operatorToken)!=="==" ||
+                   call(expr.left)!=="EventDialogControl" || expr.left.arguments.length) return false;
+                for(let n=ref;tag(n)==="ElementAccessExpression";n=n.expression) {
+                    const a=n.argumentExpression;
+                    if(!["NumericLiteral","Identifier"].includes(tag(a)) &&
+                       !(call(a)==="EventPlayer" && !a.arguments.length)) return false;
+                }
+                tests.push([containingFunction(ref),spell(ref)]);
+                return true;
+            });
+            if(!valid || !assignments.length || !tests.length) continue;
+            for(const rhs of assignments) selectorUses.set(rhs,id);
+            selectors.push([id,[...new Set(assignments.map(spell))].sort(),tests]);
+        }
+    }
     function staged(shadows) {
+        selectorArrays(shadows);
         const result=[];
         for(const [id,refs] of uses) {
             if(!/^[a-zA-Z_]\w*$/.test(id) || shadows.has(id)) continue;
@@ -166,13 +208,13 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,containingFunc
             // Do not infer a constructor baseline across another yield.
             const site="staged:"+id;
             factory(site,origin,set,at+1,wait);
-            const [entry]=collect([[site]],{[site]:[id]});
+            const [entry]=collect([[site]],{[site]:[id]},true);
             factories.delete(site);
             result.push([containingFunction(set),spell(parent),entry]);
         }
         return result;
     }
-    function collect(rows,owners) {
+    function collect(rows,owners,staging=false) {
         const result=new Map();
         for(const [site] of rows) {
             const id=owners[site][0];
@@ -220,6 +262,10 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,containingFunc
                 const p=ref.parent, name=call(p);
                 if(tag(p)==="BinaryExpression") {
                     if(p.left===ref && tag(p.operatorToken)==="EqualsToken") continue; // checked by raw_kinds
+                    if(staging && selectorUses.has(ref)) {
+                        g.unknown.add("selector:"+selectorUses.get(ref));
+                        continue;
+                    }
                     if(localTests.has(ref) || localClick(ref)) {g.events.add(containingFunction(p));continue;}
                     if(delayedTests.has(ref)) {g.unknown.add("dispatch:"+delayedTests.get(ref)); continue;}
                     if(umsUnusedLocalCopy(ref,tag,spell)) continue;
@@ -325,5 +371,5 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,containingFunc
         }
         return output;
     }
-    return {staged,anchorRun,placements,localRoutes,observe,factory,collect,windows,literalCells,delayedClicks};
+    return {staged,selectors,anchorRun,placements,localRoutes,observe,factory,collect,windows,literalCells,delayedClicks};
 }

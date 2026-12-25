@@ -78,6 +78,8 @@ def verify_click_routes(stream, ends, rows):
     expected.extend(r.split("\t") for r in rows if r.startswith("CheckedRoute49\t"))
     expected.extend(r.split("\t") for r in rows if r.startswith(("IndexedClick49\t","ReverseClick49\t","ExcludedClick49\t")))
     expected.extend(r.split("\t") for r in rows if r.startswith(("ChildClick49\t","ChildChecked49\t","ProjectedChecked49\t")))
+    expected.extend(r.split("\t") for r in rows if r.startswith("SelectorClick49\t"))
+    selector_paths = {r.split("\t")[2] for r in rows if r.startswith("SelectorArray49\t")}
     selections = [r.split("\t") for r in rows if r.startswith("ClickSelection48\t")]
     aliases = {}
     predicates = {}
@@ -127,6 +129,9 @@ def verify_click_routes(stream, ends, rows):
             args = (*args[:-1], "c_triggerControlEventTypeChecked")
         resolved = indexed_path(target) if route in {"LocalClick49","IndexedClick49","ReverseClick49","ExcludedClick49","ProjectedChecked49","PredicateClick49"} else re.sub(r"\[\d+\]$", "[i0]", target)
         allowed = child_handles if route in {"ChildClick49","ChildChecked49"} else controls
+        if route=="SelectorClick49":
+            resolved = indexed_path(target)
+            allowed = selector_paths
         if route=="LocalClick49" and path in child_handles:
             allowed = child_handles
         if route=="PredicateClick49":
@@ -190,6 +195,8 @@ def _continued_hits(body, workers, owner, target, reverse=False, operator="=="):
     worker = workers[calls[0]]
     direct = calls[0].startswith("UMSX_Action")
     cursor = "EventDialogControl()" if direct else "uwEventDialogControl"
+    if not direct and "[EventPlayer()]" in target:
+        target = target.replace("[EventPlayer()]","[uwEventPlayer]")
     pattern = _comparison(cursor, target, reverse, operator)
     hits = [i for i, word in enumerate(worker) if word == pattern[0]
             and (not reverse or _left_boundary(worker,i)) and worker[i:i+len(pattern)] == pattern
@@ -203,6 +210,11 @@ def _continued_hits(body, workers, owner, target, reverse=False, operator="=="):
             or prefix.count("uwEventDialogControl=EventDialogControl();") != 1
             or f"{slot[1]}[uwSlot]=uwEventDialogControl;" not in "".join(worker)):
         raise ValueError(f"Broken click context for {target}")
+    if "[uwEventPlayer]" in target:
+        player = re.search(r"uwEventPlayer=(uwDataplayer\d+)\[uwSlot\];", prefix)
+        if (not player or prefix.count("uwEventPlayer=EventPlayer();")!=1 or
+                f"{player[1]}[uwSlot]=uwEventPlayer;" not in "".join(worker)):
+            raise ValueError(f"Broken click player for {target}")
     return len(hits)
 
 

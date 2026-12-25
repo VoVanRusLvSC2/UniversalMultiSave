@@ -242,6 +242,11 @@ def transfer(lines: list[str], plan: FieldLayout,
             ordered = ui.graph.order(ordered)
         for path, t, loops in ordered:
             if path in ui.copies or (action=="Prepare" and path in ui.seat_children): continue
+            if path in ui.graph.selectors:
+                if save:
+                    ident = binding_key(path, "Control")
+                    lines.append(f'    if (!UMSF49_Selector{ident}(0)) {{ return; }}')
+                continue
             if path in ui.graph.delayed_clicks:
                 if save:
                     key = binding_key(path, "Control")
