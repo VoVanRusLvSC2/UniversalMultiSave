@@ -51,6 +51,8 @@ def _bundle():
     # Native calls whose own execution preserves the current dialog.
     # Argument effects and user declarations are checked separately.
     from ..catalog.dialog_effects import control_argument_arities, control_tail_arities, owner_arities
+    from ..catalog.dialog_effects import dimension_arities
+    chunks.append("const umsDimensionReads = new Map(" + json.dumps(dimension_arities(core)) + ");")
     arguments = control_argument_arities(core)
     chunks.append("const umsControlTail = new Map(" + json.dumps(control_tail_arities(core)) + ");")
     chunks.append("const umsControlArguments = new Map(" + json.dumps(arguments) + ");")

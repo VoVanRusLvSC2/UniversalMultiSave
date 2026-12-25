@@ -389,6 +389,19 @@ function umsPlayerImages(file,functions,tag,text,call,binary,expr,owners,activat
         call(initCalls[0].parent)==="InitGlobals" && initCalls[0].parent.parent?.parent===start[0].body;
     // Setter names and required argument counts, grouped by receiver.
     const windows=new Map([["DialogSetVisible",3], ["DialogSetImageVisible",2]]);
+    // Width and height are sampled from the window. Keep expressions out of
+    // reconstruction, including changes driven by another player's status.
+    if(!history) windows.set("DialogSetSize",3);
+    function sizeOperand(n) {
+        const name=call(n);
+        if(name) return !unsafe.has(name) && umsDimensionReads.get(name)===n.arguments.length &&
+            n.arguments.every(sizeOperand);
+        if(tag(n)==="ParenthesizedExpression") return sizeOperand(n.expression);
+        if(tag(n)==="BinaryExpression") return ["+","-","*","/"].includes(binary(n)) &&
+            sizeOperand(n.left) && sizeOperand(n.right);
+        if(tag(n)==="ElementAccessExpression") return sizeOperand(n.expression) && sizeOperand(n.argumentExpression);
+        return ["NumericLiteral","Identifier"].includes(tag(n));
+    }
     const controls=new Map([
         ["DialogControlSetVisible",3],
         ["DialogControlSetEnabled",3],
@@ -415,6 +428,7 @@ function umsPlayerImages(file,functions,tag,text,call,binary,expr,owners,activat
             if(p===create) return true;
             const name=call(p);
             const setters=child ? controls : windows;
+            if(name==="DialogSetSize" && !p.arguments.every(sizeOperand)) return false;
             if(unsafe.has(name)) return false;
             if(!(child && validBlend(p)) && setters.get(name)!==p.arguments.length) return false;
             writes.add(name);
@@ -433,11 +447,15 @@ function umsPlayerImages(file,functions,tag,text,call,binary,expr,owners,activat
         const loop=body[body.length-2];
         if(body.length<7 || tag(loop)!=="WhileStatement" || text(loop.expression)!=="true" ||
            tag(body.at(-1))!=="ReturnStatement" || text(body.at(-1).expression)!=="true") continue;
-        const guard=body[body.length-5];
+        const delay=expr(body[body.length-5]);
+        const delayed=!history && call(delay)==="Wait" && delay.arguments.length===2 &&
+            tag(delay.arguments[0])==="NumericLiteral" && text(delay.arguments[1])==="c_timeGame";
+        const prefix=delayed?6:5;
+        const guard=body[body.length-prefix];
         if(tag(guard)!=="IfStatement" || text(guard.expression)!=="!runActions" || guard.elseStatement ||
            guard.thenStatement.statements.length!==1 || tag(guard.thenStatement.statements[0])!=="ReturnStatement" ||
            text(guard.thenStatement.statements[0].expression)!=="true" ||
-           !body.slice(0,-5).every(s=>tag(s)==="VariableDeclaration" && !s.initializer)) continue;
+           !body.slice(0,-prefix).every(s=>tag(s)==="VariableDeclaration" && !s.initializer)) continue;
         const group=expr(body[body.length-4]), index=expr(body[body.length-3]);
         if(binary(group)!=="=" || binary(index)!=="=" || call(group.right)!=="PlayerGroupActive" ||
            group.right.arguments.length || text(index.right)!=="-1") continue;
@@ -493,7 +511,7 @@ function umsPlayerImages(file,functions,tag,text,call,binary,expr,owners,activat
             if(call(n)==="PlayerGroupAll" && !unsafe.has(call(n)) && !n.arguments.length) continue;
             valid=false;
         }
-        if(valid) out.push([trigger,callback,seat,parent,child,make.arguments.map(text),g,[...writes].sort()]);
+        if(valid) out.push([trigger,callback,seat,parent,child,make.arguments.map(text),g,[...writes].sort(),...(delayed?["delayed"]:[])]);
     }
     return out;
 }

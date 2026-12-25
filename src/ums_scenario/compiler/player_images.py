@@ -18,6 +18,9 @@ def certify(plans, scripts, rows, persistent, callbacks, blocked, checks, report
     effects = {}
     from . import player_history
     for trigger,callback,seat,parent,child,args,group,writes,*mode in plans:
+        delayed = mode == ["delayed"]
+        if delayed:
+            mode = []
         if scripts.include_names.intersection(writes):
             continue
         if (callbacks.get(trigger)!=callback or counts[callback]!=1 or trigger not in persistent or
@@ -57,12 +60,14 @@ def certify(plans, scripts, rows, persistent, callbacks, blocked, checks, report
                 not re.fullmatch(r"int[1-9][0-9]*",cursor) or
                 not re.fullmatch(r"playergroup[1-9][0-9]*",audience)):
             continue
+        if delayed and steps[0] < 2:
+            continue
         if mode:
             player_history.bind(parent,child,panel,image,owner,seat,writes,rows,report,
                                 handoffs,checks,readback,lines)
         window_key=binding_key(panel,"Dialog")
         seen.append(f"    bool seen{owner}=false;")
-        cases.append(galaxy("PlayerFrameCase").replace("@owner",str(owner)).replace("@width",size)
+        cases.append(galaxy("PlayerFrameCase").replace("@initial",galaxy("PlayerFrameInitial49") if delayed else "").replace("@owner",str(owner)).replace("@width",size)
                      .replace("@panelStep",str(steps[0])).replace("@imageStep",str(steps[1]))
                      .replace("@cursor",cursor).replace("@group",audience).replace("@panelKey",window_key))
         result[panel]=(image,tuple(args))

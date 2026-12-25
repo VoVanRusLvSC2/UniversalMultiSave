@@ -1,0 +1,21 @@
+            // Before the first player loop, no cursor or group has been
+            // assigned. Every seat must still be in the absent stage.
+            if (step==1) {
+                if (!UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+key+"@cursor") ||
+                    !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+key+"@group") ||
+                    !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"B"+key+"@group") ||
+                    cursor!=0 || mask!=0 || UMS_LoadBool(key+"@group")) {
+                    DataTableSetString(true,"UMS.Block","Unexpected initial player cursor "+key);
+                    return false;
+                }
+                p=0;
+                while (p<width) {
+                    if (UMS_LoadInt(panel+IntToString(p)+"Stage48")!=1) {
+                        DataTableSetString(true,"UMS.Block","Premature player panel "+key);
+                        return false;
+                    }
+                    p+=1;
+                }
+                i+=1;
+                continue;
+            }

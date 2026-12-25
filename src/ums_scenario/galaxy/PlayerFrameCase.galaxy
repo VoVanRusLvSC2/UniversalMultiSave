@@ -8,7 +8,7 @@
             mask=UMS_LoadInt(key+"@group");
             width=@width;
             panel="@panelKey_";
-            if (!UMS_LoadBool(key+"@group")) {
+@initial            if (!UMS_LoadBool(key+"@group")) {
                 DataTableSetString(true,"UMS.Block","Missing player group "+key);
                 return false;
             }

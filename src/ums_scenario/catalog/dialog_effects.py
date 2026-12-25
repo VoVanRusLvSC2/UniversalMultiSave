@@ -119,3 +119,17 @@ def control_tail_arities(core):
     """Signatures for the last-created read proof after a binding."""
     return [[name, len(core[name]) - 1] for name, signature in _CONTROL_TAIL.items()
             if core.get(name) == signature.split()]
+
+
+# Read-only operands for a sampled window dimension. These calls are never
+# repeated during reconstruction, including event-dependent lookups.
+def dimension_arities(core):
+    signatures = {
+        "EventPlayer": ["int"],
+        "EventUnit": ["unit"],
+        "EventUnitDamageSourcePlayer": ["int"],
+        "UnitGetOwner": ["int", "unit"],
+        "UnitGetPropertyFixed": ["fixed", "unit", "int", "bool"],
+        "FixedToInt": ["int", "fixed"],
+    }
+    return [[name,len(sig)-1] for name,sig in signatures.items() if core.get(name)==sig]

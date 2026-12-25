@@ -334,3 +334,94 @@ expectRoster(1,3,true,false);
 expectRoster(65545,3,true,false);
 """)
 print("PASS player image roster presence, high bits, missing seat, stale seat and wrong control kind")
+
+resize = source + """
+fixed[13] scales;
+void Resize(int i) {
+    DialogSetSize(gv_windows[i],FixedToInt(scales[i]),56);
+    DialogSetSize(gv_windows[i],0,56);
+}
+"""
+resized,review=build(resize)
+assert "Supported\tDialog\tgv_windows[i0]" in review and "DialogSetSize" in review
+assert "Supported\tControl\tgv_badges[i0]" in review
+assert "PlayerImage\t" not in build(resize.replace("FixedToInt(scales[i])","Foreign()"))[1]
+print("PASS external dimension inputs and zero width, opaque resize rejected")
+
+from widget_vm48 import install
+from ums_scenario.templates import galaxy
+sizes=quickjs.Context()
+install(sizes,galaxy("PlayerPanel"))
+sizes.eval("""
+let row="",width,height,err="";
+const c_maxPlayers=3,c_playerTypeUser=1,c_playerStatusActive=1;
+const libA55E0401_gv_ums_src=0,libA55E0401_gv_ums_sec=0;
+const StringWord=(row,i)=>row.split(" ")[i-1]||"",IntToString=String,StringToInt=v=>parseInt(v)||0;
+const libA55E0401_gf_GuiGet=k=>k.startsWith("layout")?"0 absolute":row;
+function DataTableSetString(_,k,v){err=k}
+const UMS_LoadInt=()=>3,UMSX_BankKeyExists=()=>true, DialogIsModal=()=>true;
+const DialogIsFullscreen=()=>false,DialogGetRelativeDialog=()=>0,DialogIsEnabled=()=>true;
+const DialogIsImageVisible=()=>false,DialogGetWidth=()=>width,DialogGetHeight=()=>height;
+const DialogGetAnchor=()=>1,DialogGetOffsetX=()=>12,DialogGetOffsetY=()=>8;
+const UMSX_OverlayIndex=()=>0,UMS_GetMappedPlayer=p=>3-p,PlayerType=()=>1,PlayerStatus=()=>1;
+const UMSX_WindowVisibility=(id,overlay,q)=>q===2;
+for(let i=0;i<100;i++){
+    width=i%2?0:i*2; height=56;
+    row="2 1 "+width+" "+height+" 1 12 8 0 0 0 0 0 0 1";
+    if(!UMSF48_PlayerPanel("a",true,1,true)) throw Error(err);
+    width++;
+    if(UMSF48_PlayerPanel("a",true,1,true)) throw Error("wrong width");
+    width--;
+    height++;
+    if(UMSF48_PlayerPanel("a",true,1,true)) throw Error("wrong height");
+    row=row.replace(" 56 "," invalid ");
+    if(UMSF48_PlayerPanel("a",true,1,false)) throw Error("bad height");
+}
+""")
+print("PASS player panel preflight and native readback x100, zero widths and swapped seats")
+
+delayed = resize.replace("group = PlayerGroupActive();","Wait(0.6,c_timeGame);group = PlayerGroupActive();")
+delayed = delayed.replace("FixedToInt(scales[i])","FixedToInt(scales[UnitGetOwner(EventUnit())])")
+delayed_code,delayed_report = build(delayed)
+assert "PlayerImage\t" in delayed_report
+assert "PlayerImage\t" not in build(delayed.replace("EventUnit()","Other()"))[1]
+assert "PlayerImage\t" not in build(delayed.replace("EventUnit()","EventUnit(i)"))[1]
+worker=wait_worker("gt_open",delayed.split("runActions){")[1].split("\n}")[0],1,delayed,
+                   staging={},staged_bindings={})[0]
+stream=list(tokens(route_observers(worker)+"\n"+route_observers(delayed_code)))
+assert verify_player_images(stream,token_pairs(stream),delayed_report.splitlines())==1
+early=delayed_code.split("bool UMSF48_PlayerFrames() {")[1].split("\n}")[0]
+vm=quickjs.Context()
+vm.set("panel",panel)
+vm.eval("""
+let bank={},error="";
+const IntToString=String;
+function UMS_LoadInt(key){return bank[key]||0;}
+function UMS_LoadBool(key){return bank['B'+key]||false;}
+function DataTableSetString(_,k,msg){error=msg;}
+function validate(){"""+re.sub(r"\b(?:int|string|bool) ","let ",early)+"""}
+const key='UW18_1_';
+bank.UW18Count=1;
+bank[key+'owner']=1;
+bank[key+'step']=1;
+const libA55E0401_gv_ums_src=0,libA55E0401_gv_ums_sec=0;
+const UMSX_BankKeyExists=(_,s,k)=>(k[0]==="I"?k.slice(1):k) in bank;
+for(let p=0;p<13;p++)bank[panel+'_'+p+'Stage48']=1;
+if(validate())throw Error("missing pre-loop keys");
+bank[key+'int1']=0;
+bank[key+'playergroup1']=0;
+bank['B'+key+'playergroup1']=false;
+if(!validate())throw Error(error);
+for(const field of [key+'int1',key+'playergroup1','B'+key+'playergroup1',panel+'_2Stage48']){
+    let old=bank[field];bank[field]=2;
+    if(validate())throw Error("accepted bad early field "+field);
+    bank[field]=old;
+}
+bank[key+'step']=2;
+if(validate())throw Error("empty loop cursor");
+bank[key+'int1']=1;
+bank[key+'playergroup1']=2;
+bank['B'+key+'playergroup1']=true;
+if(!validate())throw Error("first player handoff "+error);
+""")
+print("PASS delayed startup before group creation, first seat handoff and packed proof")

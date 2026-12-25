@@ -19,6 +19,8 @@ bool UMSF48_PlayerPanel(string slot,bool modal,int id,bool verify) {
     }
     row=libA55E0401_gf_GuiGet(key);
     if (StringWord(row,14)=="" || StringWord(row,15)!="" ||
+        IntToString(StringToInt(StringWord(row,3)))!=StringWord(row,3) ||
+        IntToString(StringToInt(StringWord(row,4)))!=StringWord(row,4) ||
         (modal && StringWord(row,14)!="1") || (!modal && StringWord(row,14)!="0") ||
         (StringWord(row,9)!="0" && StringWord(row,9)!="1") ||
         (StringWord(row,2)!="0" && StringWord(row,2)!="1") ||

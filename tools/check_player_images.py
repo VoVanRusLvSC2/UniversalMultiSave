@@ -136,7 +136,12 @@ def verify_player_images(stream, ends, rows):
         cursor=next((x for x in slots if x.startswith("uwDataint")),None)
         if not group or not cursor:
             raise ValueError("Untyped player image frame "+worker)
-        case=(galaxy("PlayerFrameCase").replace("@owner",worker.removeprefix("UMSW_Run"))
+        # Infer the startup delay from the actual worker. A wait inside
+        # the loop has a live group and cannot use the empty-frame rule.
+        first_wait=body.find("UMSW_Park(")
+        group_init=body.find("PlayerGroupActive()")
+        delayed=0<=first_wait<group_init
+        case=(galaxy("PlayerFrameCase").replace("@initial",galaxy("PlayerFrameInitial49") if delayed else "").replace("@owner",worker.removeprefix("UMSW_Run"))
               .replace("@panelStep",steps[0]).replace("@imageStep",steps[1]).replace("@panelKey",key)
               .replace("@width",width).replace("@cursor",cursor[6:]).replace("@group",group[6:]))
         flag="boolseen"+worker.removeprefix("UMSW_Run")+"=false;"
