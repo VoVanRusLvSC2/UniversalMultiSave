@@ -242,12 +242,43 @@ Object.assign(api,{
  DialogControlSetEnabled:(id,pg,v)=>pg.forEach(p=>mirror[id+'enabled'+p]=v),
  DataTableSetBool:api.DataTableSetString,DataTableGetBool:api.DataTableGetString
 });
-load('Tracked','UMSX_ControlPayload','UMSX_Properties','UMSX_UIFlags','UMSX_ApplyFlags','UMSX_StandardControl','UMSX_Mismatch',
+load('Tracked','UMSX_FadePayload','UMSX_ControlPayload','UMSX_Properties','UMSX_UIFlags','UMSX_ApplyFlags','UMSX_StandardControl','UMSX_Mismatch',
  'UMSX_DialogControlSetVisible','UMSX_DialogControlSetEnabled');
 load('Tracked','UMSX_ListKey' ,'UMSX_RemoveAllItems','UMSX_AddItem','UMSX_RemoveItem','UMSX_Appearance','UMSX_State','UMSX_SeatFlags','UMSX_DeferLayout','UMSX_ListValid','UMSX_ListRows','UMSX_Control');
+// The real bank distinguishes a B marker from an F target even at zero.
+const boolKey=k=>k.endsWith('F')?'B'+k:k;
+api.UMS_SaveBool=(k,v)=>store[boolKey(k)]=v;
+api.UMS_LoadBool=k=>store[boolKey(k)]??false;
 api.UMSX_AddItem(53,[1,2],'line A');api.UMSX_AddItem(53,[2],'line B');
 api.UMSX_RemoveItem(53,[2],1);api.UMSX_Fade(53,[2],0.5,35);
 api.UMSX_Control('List',53,true);
+{
+ const apply=api.UMSX_ApplyFlags;
+ let writes=0;
+ api.UMSX_ApplyFlags=(...args)=>{writes++;apply(...args)};
+ for(const key of ['BListu2F','Listu2F','Listu2left','Listu2now']){
+  const value=store[key];
+  assert.notEqual(value,undefined);
+  delete store[key];
+  api.UMSX_Control('List',94,false);
+  assert.match(registry['UMS.VerifyError'],/Invalid control fade List P2/);
+  assert.equal(writes,0);
+  registry['UMS.VerifyError']='';
+  store[key]=value;
+ }
+ for(const time of [-1,0]){
+  store.Listu2left=time;
+  assert.equal(api.UMSX_FadePayload('Listu2',false),false);
+ }
+ store.Listu2left=0.5;
+ assert.equal(store.Listu2now,0);
+ store.BopaqueF=true;
+ store.opaqueF=0;
+ assert.equal(api.UMSX_FadePayload('opaque',false),true);
+ assert.equal(api.UMSX_FadePayload('opaque',true),false);
+ api.UMSX_ApplyFlags=apply;
+ console.log('PASS typed fade preflight rejects damaged second player before flags and preserves zero samples and settled targets');
+}
 for(let pass=0;pass<20;pass++){
  api.UMSX_AddItem(94,[1,2],'newer');
  api.UMSX_Control('List',94,false);

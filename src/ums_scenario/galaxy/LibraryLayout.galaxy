@@ -127,19 +127,9 @@ void UMSL_Grid(string key,int id,bool save) {
                     return;
                 }
                 if (!UMSX_ControlPayload(k)) { return; }
-                if (seats!=0) {
-                    fade=k+"Tween";
-                    if ((seats&(1<<(p+15)))!=0) {
-                        if (!UMS_LoadBool(fade+"F") || UMS_LoadReal(fade+"left")<=0.0
-                            || !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"F"+fade+"now")) {
-                            DataTableSetString(true,"UMS.VerifyError","Missing grid fade "+k);
-                            return;
-                        }
-                    }
-                    if (UMS_LoadBool(fade+"F") && !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"F"+fade+"F")) {
-                        DataTableSetString(true,"UMS.VerifyError","Missing grid fade target "+k);
-                        return;
-                    }
+                if (seats!=0 && !UMSX_FadePayload(k+"Tween",(seats&(1<<(p+15)))!=0)) {
+                    DataTableSetString(true,"UMS.VerifyError","Missing grid fade or invalid duration "+k);
+                    return;
                 }
             }
             if (UMS_LoadBool(k+"LiveInput")) {

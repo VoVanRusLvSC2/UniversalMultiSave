@@ -18630,6 +18630,20 @@
                     UMSX_DialogControlSetPropertyAsColor(id,c_triggerControlPropertyFillColor,pg,value);
                 }
                 bool UMSX_BankKeyExists(bank source,string section,string k);
+                // FadeIO writes a boolean marker and a fixed target with the same suffix.
+                // A settled target has no sample or duration. A live sample can be zero.
+                bool UMSX_FadePayload(string key,bool running) {
+                    bool marked=UMS_LoadBool(key+"F");
+                    bool target=UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"F"+key+"F");
+                    bool remaining;
+                    bool sample;
+                    if (marked!=target || (running &amp;&amp; !marked)) { return false; }
+                    if (!marked) { return true; }
+                    remaining=UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"F"+key+"left");
+                    sample=UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"F"+key+"now");
+                    if (sample!=remaining || (running &amp;&amp; !remaining)) { return false; }
+                    return !remaining || UMS_LoadReal(key+"left")&gt;0.0;
+                }
                 // Presence is independent of value. Resolve the physical part (or the
                 // in-memory recovery section) using the same typed key as the writer.
                 bool UMSX_ControlPayload(string key) {
@@ -20556,6 +20570,10 @@
                                     || (standard &amp;&amp; (flags&amp;10)!=10)
                                     || (flags==0 &amp;&amp; !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+k+"Flags"))) {
                                     DataTableSetString(true,"UMS.VerifyError","Invalid control flags "+key+" P"+IntToString(p));
+                                    return;
+                                }
+                                if (!UMSX_FadePayload(k,false)) {
+                                    DataTableSetString(true,"UMS.VerifyError","Invalid control fade "+key+" P"+IntToString(p));
                                     return;
                                 }
                                 if (!UMSX_ControlPayload(k)) { return; }

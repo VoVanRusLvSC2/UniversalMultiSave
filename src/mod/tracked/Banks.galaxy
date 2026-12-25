@@ -493,6 +493,10 @@ void UMSX_Control(string key,int id,bool save) {
                     DataTableSetString(true,"UMS.VerifyError","Invalid control flags "+key+" P"+IntToString(p));
                     return;
                 }
+                if (!UMSX_FadePayload(k,false)) {
+                    DataTableSetString(true,"UMS.VerifyError","Invalid control fade "+key+" P"+IntToString(p));
+                    return;
+                }
                 if (!UMSX_ControlPayload(k)) { return; }
                 seats+=1<<p;
             }

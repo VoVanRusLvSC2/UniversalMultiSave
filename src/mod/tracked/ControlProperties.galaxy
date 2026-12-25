@@ -203,6 +203,20 @@ void UMSX_libNtve_gf_SetDialogItemFillColor(int id,color value,playergroup pg) {
     UMSX_DialogControlSetPropertyAsColor(id,c_triggerControlPropertyFillColor,pg,value);
 }
 bool UMSX_BankKeyExists(bank source,string section,string k);
+// FadeIO writes a boolean marker and a fixed target with the same suffix.
+// A settled target has no sample or duration. A live sample can be zero.
+bool UMSX_FadePayload(string key,bool running) {
+    bool marked=UMS_LoadBool(key+"F");
+    bool target=UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"F"+key+"F");
+    bool remaining;
+    bool sample;
+    if (marked!=target || (running && !marked)) { return false; }
+    if (!marked) { return true; }
+    remaining=UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"F"+key+"left");
+    sample=UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"F"+key+"now");
+    if (sample!=remaining || (running && !remaining)) { return false; }
+    return !remaining || UMS_LoadReal(key+"left")>0.0;
+}
 // Presence is independent of value. Resolve the physical part (or the
 // in-memory recovery section) using the same typed key as the writer.
 bool UMSX_ControlPayload(string key) {

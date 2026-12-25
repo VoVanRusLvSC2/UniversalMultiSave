@@ -1485,3 +1485,23 @@ field rows, 247 owner checks and 176 independent constructors. These
 counts measure field routes, not gameplay success. The final offline
 regression run exited 0 with 877 PASS lines including the profile audit.
 No SC2 session, native compilation or online test was run for this change.
+
+## R671–672 — Shared fade payload validation
+
+The mod validates the boolean marker and real target in their distinct
+typed namespaces before applying any seat of an ordinary control.
+A current sample of zero is valid. An incomplete pair of sample and
+remaining duration, or a nonpositive stored duration, fails validation.
+A compact grid with a running bit also requires the pair to exist.
+Ordinary controls have no independent running bit. Simultaneous loss of
+both values is indistinguishable from a settled fade at the property
+level, so overall bank integrity remains important.
+
+The editor saved and reopened the test mod and passed background native
+compilation of library A55E0401. The 437 GUI bodies matched. XML tree
+paths, IDs and public signatures were unchanged. The offline suite exited
+0 with 878 PASS lines, including a corrupted second seat before the first
+flag write. KSP, Station and World were rebuilt and inspected. Their 311,
+145 and 303 field verdicts matched R668. Packed Galaxy contains the shared
+helper and ordinary control call in all three, plus the compact call in
+KSP. No map was played or compiled by the editor in this check.

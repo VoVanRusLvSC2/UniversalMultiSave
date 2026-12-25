@@ -86,7 +86,7 @@ Object.assign(a,{DialogControlGetType:()=>1,c_triggerControlTypeButton:1,c_trigg
  DialogControlIsVisible:(id,p)=>flags[id+'v'+p]??true,
  DialogControlIsEnabled:(id,p)=>flags[id+'e'+p]??true,
  DialogControlSetEnabled:(id,g,v)=>flags[id+'e'+g]=v});
-load(null,['UMSX_MarkFade','UMSX_Fade','UMSX_FadeIO','UMSX_FadeValue','UMSX_ControlPayload','UMSX_Appearance','UMSX_Properties','UMSX_SeatFlags','UMSX_StandardControl','UMSX_UIFlags','UMSX_ApplyFlags','UMSX_Mismatch','UMSX_DialogControlSetEnabled']);
+load(null,['UMSX_MarkFade','UMSX_Fade','UMSX_FadeIO','UMSX_FadeValue','UMSX_FadePayload','UMSX_ControlPayload','UMSX_Appearance','UMSX_Properties','UMSX_SeatFlags','UMSX_StandardControl','UMSX_UIFlags','UMSX_ApplyFlags','UMSX_Mismatch','UMSX_DialogControlSetEnabled']);
 Object.assign(a,{
   c_playerTypeUser:1,c_playerStatusActive:1,PlayerType:()=>1,PlayerStatus:()=>1,
   DialogControlSetPosition:(id,g,...v)=>placements.push(['pos',id,...g,...v]),
@@ -137,6 +137,9 @@ console.log('PASS invalid compact flags and truncated grid geometry rejected bef
 // the in-flight marker. New players must not inherit an absent seat.
 {
  const oldMax=a.c_maxPlayers,oldStatus=a.PlayerStatus,oldMap=a.UMS_GetMappedPlayer;
+ const oldSave=a.UMS_SaveBool,oldLoad=a.UMS_LoadBool;
+ a.UMS_SaveBool=(k,v)=>oldSave('B'+k,v);
+ a.UMS_LoadBool=k=>oldLoad('B'+k);
  a.uxReplayed=0; a.uxHeld=false;
  a.c_maxPlayers=16;
  a.PlayerStatus=p=>p===15?1:0;
@@ -154,6 +157,7 @@ console.log('PASS invalid compact flags and truncated grid geometry rejected bef
  assert.equal(table.has('UMS.VerifyError'),false);
  a.c_maxPlayers=oldMax;
  a.UMS_GetMappedPlayer=oldMap;
+ a.UMS_SaveBool=oldSave; a.UMS_LoadBool=oldLoad;
 }
 
 // Separate bank namespaces for the boolean marker and the real target.
