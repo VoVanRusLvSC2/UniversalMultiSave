@@ -95,7 +95,7 @@ function umsControlClaimTail({tag,spell,call,sdkUI,defs,hiddenCalls,shadowedCons
                 !group.arguments.length && !defs.has("PlayerGroupAll") && !hiddenCalls.has("PlayerGroupAll") &&
                 tag(duration)==="NumericLiteral" && tag(opacity)==="NumericLiteral";
         }
-        if (!textures.has(name) && !["libNtve_gf_SetDialogItemImageType","libNtve_gf_SetDialogItemDesaturated",
+        if (!textures.has(name) && !["libNtve_gf_SetDialogItemColor","libNtve_gf_SetDialogItemImageType","libNtve_gf_SetDialogItemDesaturated",
               "DialogControlSetPositionRelative"].includes(name)) return false;
         const [item,second,third,host,relative,x,y]=expr.arguments;
         const all=g=>call(g)==="PlayerGroupAll" && !g.arguments.length &&
@@ -104,6 +104,15 @@ function umsControlClaimTail({tag,spell,call,sdkUI,defs,hiddenCalls,shadowedCons
             (tag(v)==="PrefixUnaryExpression" && tag(v.operand)==="NumericLiteral");
         if (!(call(item)==="DialogControlLastCreated" && sdkUI(item)) &&
             !(axes(item) && spell(item)===spell(lhs))) return false;
+        if (name==="libNtve_gf_SetDialogItemColor") {
+            // The color adapter records the tint. A computed channel could
+            // run another constructor and invalidate the LastCreated cursor.
+            const ctor=call(second);
+            return all(third) && ["Color","ColorWithAlpha"].includes(ctor) &&
+                !defs.has(ctor) && !hiddenCalls.has(ctor) &&
+                second.arguments.length===(ctor==="Color"?3:4) &&
+                second.arguments.every(value=>tag(value)==="NumericLiteral");
+        }
         if (textures.has(name))
             return tag(second)==="StringLiteral" && all(third);
         if (name==="libNtve_gf_SetDialogItemImageType")

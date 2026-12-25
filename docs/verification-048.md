@@ -1972,3 +1972,16 @@ and accepts a literal fade on the same freshly assigned scalar.
 - Packed Station and KSP retained all 145 and 311 fields and all prior
   verdicts. The additional route covers 22 and 15 named child controls,
   respectively. These are archive checks, not in-game clicks.
+
+### R725 complete inventory and R728 literal color calls
+
+- R725 packed inspection passed on all twelve maps. Compared with R721,
+  all 9,226 fields remained present. Six Party controls changed from
+  Partial to Supported. There were 1,186 Partial rows, including 812
+  controls and 216 dialogs. Blocked and Unsupported each counted zero
+  field rows. The inventory predates R726–728 and does not prove gameplay.
+- Recovery accepts a post-assignment tint with unshadowed literal Color
+  or ColorWithAlpha arguments and the SDK all-player audience. The KSP
+  difficulty button writer now appears in the native AST inventory.
+  The array also contains a progress bar and still needs independent
+  element-type evidence. No mixed family is certified by this change.
