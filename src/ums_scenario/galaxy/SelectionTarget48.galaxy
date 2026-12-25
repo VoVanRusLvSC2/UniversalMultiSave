@@ -1,0 +1,18 @@
+// The caller has validated the complete peer chain. Cross-check each
+// reference against the same physical cell that preparation will create.
+bool UMSF48_Selected@name(string key) {
+    int pos=UMS_LoadInt(key+"Alias")-1;
+    int p;
+    int next;
+    @locals
+    while (pos>0) {
+        p=pos-1;
+        @decode
+        if (UMS_LoadInt(@address+"Raw48")!=@kind+2) { return false; }
+        next=UMS_LoadInt(key+"Peer"+IntToString(pos));
+        if (next==-1) { return true; }
+        if (next<=pos || next>@size) { return false; }
+        pos=next;
+    }
+    return pos==0;
+}

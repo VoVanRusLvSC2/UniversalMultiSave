@@ -36,7 +36,10 @@ def check(text, projection=None):
     assert script.count("UMSF48_LiveOwner(k,gv_item[i0][i1]," + projection + ",") == 3
     assert ",gv_item[slot0][slot1]," + projection.replace("[i", "[slot") + ")" in script
     preflight = script.split("bool UMS_AutoCheckFields(")[1]
-    assert preflight.index("if (gv_item[i0][i1]>0)") < preflight.index('k="A')
+    if "LiveControl48" in report:
+        assert "UMSF48_CheckRaw(k,gv_item[i0][i1]," + projection in preflight
+    else:
+        assert preflight.index("if (gv_item[i0][i1]>0)") < preflight.index('k="A')
     assert not index(script)["errors"]
     stream = list(tokens(script))
     ends = pairs(stream)

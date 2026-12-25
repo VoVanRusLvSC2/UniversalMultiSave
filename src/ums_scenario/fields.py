@@ -810,7 +810,7 @@ def generate(
     live_links = {}
     if expanded:
         live_links = live_owners.emit(source, live_fields, specialized, report, lines, rows,
-                                      raw, builders, split_children, handoffs)
+                                      raw, builders, split_children, handoffs, aliases)
         from .compiler.dialogs import emit_constructors, label_resets
         emit_constructors(lines,report,children,builders,eligible,paired)
         # Reset workers call the individual child factories declared above.
@@ -843,7 +843,7 @@ def generate(
     if live_links:
         signature = (signature, "live-owners48", sorted(live_links.items()))
     from .compiler.selections import compile_selections
-    selections = compile_selections(aliases, live_links, lines, report)
+    selections = compile_selections(aliases, live_links, lines, report, raw)
     if selections:
         signature = (signature, "selection-peers48", sorted(selections.items()))
     seat_children={value[0] for value in seat_pairs.values()}

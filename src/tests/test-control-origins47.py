@@ -175,6 +175,8 @@ for source_text, replacement in [
     ("gv_click[slot0],gv_host)", "gv_click[slot0],gv_other)"),
     ('k+"Peer"+IntToString(mask),-1', 'k+"Peer"+IntToString(mask),0'),
     ("UMSF48_CheckSelection(k,", "Wrong(k,"),
+    ("UMSF48_Selected", "BrokenSelection"),
+    ('IntToString(slot0)+"Raw48"', 'IntToString(0)+"Raw48"'),
     ("gv_choice=gv_click[slot0];", "gv_choice=gv_click[0];"),
 ]:
     try:

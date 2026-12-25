@@ -799,3 +799,31 @@ test used the mod's key registry and layout writer with mocked engine calls
 for 100 sessions. Each session supplied twelve fresh buttons, restored
 eight missing images and removed four future images. Both layout fixtures
 also passed independently after extracting the shared test loader.
+
+## R553–R557 | Recreate controls used by selections and relative artwork
+
+An indexed control may have both a selection pointing to it and several
+images positioned relative to it. Recovery keeps those consumers separate
+from unclassified uses. The compiler joins the selection destination with
+the typed array binding and requires each anchored child to have its own
+recreation path under the same dialog. Dependencies resolve from the
+leaves. A cycle, unknown consumer or conflicting writer prevents this
+route. Preflight cross-checks each saved selection against the expected
+native record before mutation. The packed audit checks that preparation
+constructs the target before replaying the selection.
+
+R553 and R556 built Fallen and passed packed inspection. Compared with
+R551 two more families gained constructors, the hero button grid and
+a rank label. The packed script includes the target check for the hero
+selection. All 737 classified fields remain, including 90 Partial.
+In the grid simulation the compiler restored selections for two seats
+and an empty selection for a third slot over 100 cycles, alternating
+between fresh and missing button grids. A saved selection pointing
+into a vacant record failed preflight.
+
+R554 stopped on a regression test that rejected even a proven selection
+copy. The revised tests require a selection route and still reject an
+opaque consumer and a competing assignment. R555 finished with 826 PASS
+lines and exit code zero. R557 compiled a two-dimensional target check
+in the editor fixture, with 434 matching bodies. No gameplay or
+multiplayer verification is inferred from these checks.

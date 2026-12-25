@@ -194,3 +194,40 @@ function umsLocalArtworkBorrow({tag,spell,call,sdkUI,defs,hiddenCalls}) {
         return cache.get(fn).has(node);
     };
 }
+
+
+// Record actual use nodes, not just paths. A single unaccounted-for read
+// can publish the old handle somewhere that a reload cannot update.
+function umsControlConsumers(uses,anchors,{tag,path}) {
+    const result=new Map();
+    for (const [name,nodes] of uses) {
+        const children=new Set(), aliases=new Set();
+        for (const node of nodes) {
+            if (anchors.has(node)) {
+                children.add(anchors.get(node));
+                continue;
+            }
+            const p=node.parent;
+            if (tag(p)==="BinaryExpression" && tag(p.operatorToken)==="EqualsToken" &&
+                p.right===node && tag(p.parent)==="ExpressionStatement" && p.parent.expression===p &&
+                ["Identifier","ElementAccessExpression"].includes(tag(p.left))) {
+                const dest=path(p.left);
+                // The selected cell must itself be a terminal reference.
+                // Its writes are checked by umsControlOrigins.
+                if ((uses.get(dest)||[]).some(ref=>ref.parent.left!==ref ||
+                        tag(ref.parent.operatorToken)!=="EqualsToken")) {
+                    children.clear();
+                    aliases.clear();
+                    break;
+                }
+                aliases.add(dest);
+                continue;
+            }
+            children.clear();
+            aliases.clear();
+            break;
+        }
+        if (children.size || aliases.size) result.set(name,[[...children],[...aliases]]);
+    }
+    return result;
+}

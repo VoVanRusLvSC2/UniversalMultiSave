@@ -175,7 +175,11 @@ assert native(wrapper)
 assert not native(source.replace("c_triggerControlTypeButton", "i"))
 assert not native(source.replace("gv_item[i]=", "local=DialogControlLastCreated();gv_item[i]="))
 assert not native(source+"void Capture(){TriggerAddEventDialogControl(t,1,gv_item[2],0);}")
-assert not native(source+"int gv_copy;void Copy(){gv_copy=gv_item[2];}")
+copied = source+"int gv_copy;void Copy(){gv_copy=gv_item[2];}"
+copy_code, copy_report = generate(copied, [], [], expanded=True)
+assert native(copied) and "SelectionBinding48\tgv_copy\tgv_item[i0]" in copy_report
+assert "UMSF48_Selected" in copy_code and "gv_copy=gv_item[slot0];" in copy_code
+assert not native(copied+"void Export(){Publish(gv_copy);}")
 code, report = generate(source, [], [], expanded=True)
 broken = code.replace("UMSF48_PrepareRaw(k,gv_item[i0]", "UMSF48_PrepareRaw(k,gv_item[0]")
 stream = list(tokens(broken))
@@ -225,7 +229,9 @@ print("PASS native control families require distinct in-bounds indices and unifo
 assert native(direct)
 assert native(source.replace("Item(c_triggerControlTypeButton,local);",
                              "DialogControlCreate(local,c_triggerControlTypeButton);"))
-assert not native(direct+"int gv_shared;void Pass(){gv_shared=gv_item[2];}")
+shared = direct+"int gv_shared;void Pass(){gv_shared=gv_item[2];}"
+assert native(shared) and "SelectionBinding48\tgv_shared\tgv_item[i0]" in generate(shared, [], [], expanded=True)[1]
+assert not native(shared+"void Other(){gv_shared=OtherControl();}")
 assert not native(direct.replace("Button);", "Button);local=DialogControlLastCreated();"))
 assert not native(source.replace("gv_item[i]=DialogControlLastCreated();",
                                  "gv_item[i]=DialogControlLastCreated();Item(DialogControlLastCreated(),local);"))

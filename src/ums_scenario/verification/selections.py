@@ -6,7 +6,11 @@ from ..presentation import binding_key
 
 def verify_selections(stream, ends, rows):
     claims = {}
+    raw = {}
     for row in rows:
+        if row.startswith("LiveControl48\t"):
+            _, _, child, _, kind = row.split("\t")
+            raw[child] = kind
         if row.startswith("SelectionBinding48\t"):
             _, field, owner, dialog = row.split("\t")
             key = '"' + binding_key(field, "Control") + '"'
@@ -18,6 +22,13 @@ def verify_selections(stream, ends, rows):
     phases = ("UMS_AutoSave", "UMS_AutoCheckFields", "UMS_AutoPrepareFields")
     words = [token.text for token in stream]
     sections = {}
+    positions = {}
+    helpers = {}
+    for i, word in enumerate(words):
+        if word.startswith("UMSF48_Selected") and words[i-1] == "bool" and words[i+1:i+2] == ["("]:
+            brace = ends[i+1]+1
+            if words[brace] == "{":
+                helpers[word] = "".join(words[brace:ends[brace]])
     for i, fn in enumerate(words):
         if fn not in phases or words[i+1:i+2] != ["("]:
             continue
@@ -34,6 +45,8 @@ def verify_selections(stream, ends, rows):
                     raise ValueError(f"Duplicate selection route {marker}")
                 block = "".join(words[start+1:j])
                 sections[marker] = re.sub(r"\bumsLocal_(k|mask|p|(?:i|slot)\d+)_*\b", r"\1", block)
+            if j != ends[brace]:
+                positions[fn, words[j]] = j
             start = j if words[j] in claims else None
     for key, (field, owner, dialog) in claims.items():
         save, check, replay = (sections.get((fn, key), "") for fn in phases)
@@ -48,6 +61,14 @@ def verify_selections(stream, ends, rows):
         if dialog != "-":
             prefix = binding_key(owner, "Control")
             indices = "".join('+"_"+IntToString(' + slot + ')' for slot in re.findall(r"\[(slot\d+)\]", target))
+            if owner in raw:
+                helper = "UMSF48_Selected" + prefix
+                expected = f'UMS_LoadInt("{prefix}"{indices}+"Raw48")!={raw[owner]}+2'
+                if (check.count(helper+"(k)") != 1 or expected not in helpers.get(helper, "")
+                        or check.index("UMSF48_CheckSelection(") > check.index(helper+"(k)")):
+                    raise ValueError(f"Missing selection target preflight for {field}")
+                if positions.get((phases[2], '"'+prefix+'"'), len(words)) >= positions[phases[2], key]:
+                    raise ValueError(f"Selection precedes construction for {field}")
             dialog = dialog.replace("[i", "[slot")
             guard = f'UMSF48_SelectionOwner("{prefix}"{indices},{target},{dialog})'
             if replay.count(guard) != 1 or replay.index(guard) > replay.index(f"{field}={target};"):

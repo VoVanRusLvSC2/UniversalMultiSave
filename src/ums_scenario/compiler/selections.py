@@ -1,9 +1,11 @@
 """Compile non-owning references after their owning arrays have been replayed."""
-from dataclasses import dataclass
+from collections import Counter, defaultdict
+from dataclasses import dataclass, field
 from math import prod
 
 from ..presentation import binding_key
 from ..templates import galaxy
+from ..source import shape
 
 
 @dataclass(frozen=True)
@@ -11,6 +13,26 @@ class Selection:
     target: str
     dimensions: tuple
     parent: str | None
+    native: str | None = field(default=None, repr=False)
+
+    @property
+    def target_key(self):
+        return binding_key(self.target, "Control")
+
+    @property
+    def address(self):
+        return '"' + self.target_key + '"' + "".join(
+            f'+"_"+IntToString(slot{j})' for j in range(len(self.dimensions)))
+
+    @property
+    def decode(self):
+        return " ".join(f"slot{j}=p%{size}; p=p/{size};"
+                        for j, (_, size) in reversed(list(enumerate(self.dimensions))))
+
+    def target_check(self):
+        locals_ = "\n    ".join(f"int slot{j};" for j in range(len(self.dimensions)))
+        return render("SelectionTarget48", name=self.target_key, locals=locals_, decode=self.decode,
+                      address=self.address, kind=self.native, size=str(self.size))
 
     @property
     def size(self):
@@ -28,6 +50,8 @@ class Selection:
             for i, size in loops:
                 checks.append(f"        {i}=0; while ({i}<{size}) {{")
             checks.extend([key_line, f'        if (!UMSF48_CheckSelection(k,UMS_LoadInt(k+"Alias"),{self.size})) {{ DataTableSetString(true,"UMS.Block","Invalid selection slot "+k); return false; }}'])
+            if self.native:
+                checks.append(f'        if (!UMSF48_Selected{self.target_key}(k)) {{ DataTableSetString(true,"UMS.Block","Missing selection target "+k); return false; }}')
             for i, _ in reversed(loops):
                 checks.append(f"        {i}+=1; }}")
             return self.capture(field, cell)
@@ -44,33 +68,73 @@ class Selection:
     def restore(self, field, cell):
         owner = ""
         if self.parent:
-            key = '"' + binding_key(self.target, "Control") + '"'
-            key += "".join(f'+"_"+IntToString(slot{j})' for j in range(len(self.dimensions)))
             # A selection has its own indices. Only decoded owner slots belong
             # in the dialog projection, including swapped dimensions.
             parent = self.parent.replace("[i", "[slot")
-            owner = f" || !UMSF48_SelectionOwner({key},{cell},{parent})"
-        decode = " ".join(f"slot{j}=p%{size}; p=p/{size};"
-                          for j, (_, size) in reversed(list(enumerate(self.dimensions))))
+            owner = f" || !UMSF48_SelectionOwner({self.address},{cell},{parent})"
         return render("SelectionRestore48", field=field, cell=cell, owner=owner,
-                      decode=decode, size=str(self.size))
+                      decode=self.decode, size=str(self.size))
 
 
 def render(template, **values):
-    body = " ".join(line.strip() for line in galaxy(template).splitlines())
+    body = galaxy(template)
+    if template != "SelectionTarget48":
+        body = " ".join(line.strip() for line in body.splitlines())
     for name, value in values.items():
         body = body.replace("@" + name, value)
     return body
 
 
-def compile_selections(aliases, links, lines, report):
+def compile_selections(aliases, links, lines, report, raw):
     if not aliases:
         return {}
-    plans = {path: Selection(target, tuple(dims), links.get(target))
+    plans = {path: Selection(target, tuple(dims), links.get(target), raw.get(target))
              for path, (target, dims) in sorted(aliases.items())}
     lines.append(galaxy("Selection48"))
     if any(plan.parent for plan in plans.values()):
         lines.append(galaxy("SelectionOwner48"))
+    for plan in sorted(set(plans.values()), key=lambda item: item.target):
+        if plan.native:
+            lines.append(plan.target_check())
     for path, plan in plans.items():
         report.append(f"SelectionBinding48\t{path}\t{plan.target}\t{plan.parent or '-'}")
     return plans
+
+
+def linked_constructors(tree, owners, dimensions, raw, aliases, builders):
+    """Allow a new ID only after all of its consumers can be rebound.
+
+    A selection decodes after the owning cells. Relative layout resolves
+    later still. Start at recoverable leaves and work toward the anchors.
+    Cycles without a proven leaf stay on the existing-handle path.
+    """
+    facts = tree.get("widgets") or {}
+    sites = facts.get("widgetOwners", ())
+    writers = Counter(name for name, _, _ in sites)
+    paths = {shape(path): path for path in owners}
+    selected = {shape(dest): src for dest, (src, _) in aliases.items()}
+    anchors = defaultdict(set)
+    for site, host in facts.get("relativeControls", ()):
+        anchors[site].add(paths.get(host))
+    pending = {}
+    for site, kind, axes, (children, copies) in facts.get("linkedControls", ()):
+        name, role, _ = sites[site]
+        path = paths.get(name)
+        if (role != "Control" or not path or writers[name] != 1
+                or owners[path] in builders or not axes or len(axes) != len(dimensions[path])
+                or not (children or copies)):
+            continue
+        if any(selected.get(dest) != path for dest in copies):
+            continue
+        dependents = {paths.get(sites[index][0]) for index in children}
+        if any(other is None or owners[other] != owners[path]
+               or dimensions[other] != dimensions[path]
+               for other in dependents | anchors[site]):
+            continue
+        pending[path] = kind, dependents
+    while pending:
+        ready = [path for path, (_, children) in pending.items() if children.issubset(raw)]
+        if not ready:
+            break
+        for path in ready:
+            raw[path] = pending.pop(path)[0]

@@ -544,7 +544,7 @@ function umsWidgets(file,text,lazy=[]) {
     }
     // Only the post-assignment scan may consume these setters. Do not
     // broaden journalOnly, which also proves pre-assignment handoffs.
-    const relativeControls=[];
+    const relativeControls=[], anchorUses=new Map(), selectionUses=new Map();
     function afterClaim(expr,lhs,anchors) {
         if (journalOnly(expr)) return true;
         if (!sdkUI(expr)) return false;
@@ -567,7 +567,7 @@ function umsWidgets(file,text,lazy=[]) {
         const indices=claimIndices(lhs), targets=claimIndices(host);
         if (!indices || !targets || path(host)===path(lhs) ||
                 indices.length!==targets.length || indices.some((v,i)=>v!==targets[i])) return false;
-        anchors.add(path(host));
+        anchors.add(host);
         return true;
     }
     function recordNative(n,kind,creator) {
@@ -591,7 +591,10 @@ function umsWidgets(file,text,lazy=[]) {
             }
         }
         if (retirement.replacement(list,creator,n.left)) replacedControls.push(widgetOwners.length);
-        for (const host of anchors) relativeControls.push([widgetOwners.length,host]);
+        for (const host of anchors) {
+            relativeControls.push([widgetOwners.length,path(host)]);
+            anchorUses.set(host,widgetOwners.length);
+        }
         rawKinds.push([widgetOwners.length,kind,claimIndices(n.left),creator.pos]);
     }
     function observe(n,id,c) {
@@ -838,7 +841,10 @@ function umsWidgets(file,text,lazy=[]) {
                 tag(p.operatorToken)==="EqualsToken" &&
                 ["DialogLastCreated","DialogControlLastCreated"].includes(call(p.right)))) {
             unsafeScalar.add(id);
-            if (!artworkBorrow(n)) unsafeNative.add(id);
+            if (!artworkBorrow(n)) {
+                if (!selectionUses.has(id)) selectionUses.set(id,[]);
+                selectionUses.get(id).push(n);
+            }
         }
         if (!(tag(p)==="BinaryExpression" && p.left===n &&
                 tag(p.operatorToken)==="EqualsToken" && call(p.right)==="DialogLastCreated"))
@@ -868,8 +874,18 @@ function umsWidgets(file,text,lazy=[]) {
     const borrowedControls=umsBorrowedControls(file,claimSlots,{tag,spell,call,sdkUI,defs,privateCallbacks,transferIndex},path);
     const delayedChildren=[];
     const delayedParents=umsDelayedParents(file,{children:delayedChildren,tag,spell,call,sdkUI,keepsDialog,hiddenCalls,defs});
+    // A selected ID or a relative anchor can survive recreation only if
+    // every consumer has its own recovery route. Keep these out of the
+    // unconditional constructor inventory until the typed pass checks it.
+    const dependencies=umsControlConsumers(selectionUses,anchorUses,{tag,path});
     const rawControls=genericEvents && !shadowedConstants.has("c_invalidDialogControlId")
         ? rawKinds.filter(([i,kind])=>!shadowedConstants.has(kind) && !unsafeNative.has(widgetOwners[i][0])) : [];
-    return {rawControls,relativeControls,replacedControls,dialogSlots,dialogAliases,delayedChildren,delayedParents,borrowedControls,claimSlots,buttonTransfers,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
+    const linkedControls=[], independent=[];
+    for (const row of rawControls) {
+        const name=widgetOwners[row[0]][0];
+        if (!selectionUses.has(name)) independent.push(row);
+        else if (dependencies.has(name)) linkedControls.push([row[0],row[1],row[2],dependencies.get(name)]);
+    }
+    return {rawControls:independent,linkedControls,relativeControls,replacedControls,dialogSlots,dialogAliases,delayedChildren,delayedParents,borrowedControls,claimSlots,buttonTransfers,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
         constructors,directWidgets,placements,helperControls,unprovenGetters,unsafeScalar:[...unsafeScalar,...shadows],recipes,dormant,vacant,literalSlots,widgetRetirements,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all,unknownRetirement};
 }

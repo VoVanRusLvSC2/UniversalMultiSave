@@ -245,7 +245,8 @@ def split_indexed_children(tree, owners, kinds, builders, alternatives, report):
     builders.update(trimmed)
 
 
-def emit(source, fields, exclude, report, lines, rows, raw, builders, alternatives, handoffs=None):
+def emit(source, fields, exclude, report, lines, rows, raw, builders, alternatives,
+         handoffs=None, aliases=None):
     """Never claim a field already handled by a specialized restore route."""
     if not fields or "DialogControl" not in source:
         return {}
@@ -255,6 +256,8 @@ def emit(source, fields, exclude, report, lines, rows, raw, builders, alternativ
     raw.update(raw_kinds(tree, owners, dimensions, handoffs, builders))
     split_indexed_children(tree, owners, raw, builders, alternatives, report)
     if owners:
+        from .selections import linked_constructors
+        linked_constructors(tree, owners, dimensions, raw, aliases or {}, builders)
         lines.append(galaxy("LiveOwner"))
         for path, parent in sorted(owners.items()):
             report.append(f"LiveOwnerCheck\tControl\t{path}\t{parent}")
