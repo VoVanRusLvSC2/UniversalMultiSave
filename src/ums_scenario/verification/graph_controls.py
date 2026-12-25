@@ -150,6 +150,17 @@ def built_controls(source, report, graph, raw, children, includes, staged=None, 
         name = facts["widgetOwners"][site][0]
         kinds.setdefault(name,set()).add(native)
     from .staged_children import staged_children
+    branches = set()
+    for entry in report:
+        if not entry.startswith("BranchOwner49\t"):
+            continue
+        _, _, child, parent, helper, count, maker, effects = entry.split("\t")
+        key = shape(child)
+        if child not in raw or projected.get(child)!=parent or key in uses or key in kinds:
+            continue
+        branches.add(child)
+        kinds[key] = {raw[child]}
+        uses[key] = ([maker], effects.split(","), [], [], [])
     staged_routes = staged_children(facts, children, staged, triggers, uses, kinds)
     # Resolve scalar hosts first. Both the preset projection and the original
     # cursor analysis must identify the same, independently proven sibling.
@@ -218,8 +229,10 @@ def built_controls(source, report, graph, raw, children, includes, staged=None, 
         for fn in sorted(events):
             report.append(f"BuilderEvent49\tControl\t{path}\t{fn}")
         report.append("\t".join(("BuilderControl49","Control",path,parent,native,codec,",".join(writes) or "constructor")))
-        status="Partial" if path in guarded else "Supported"
+        status="Partial" if path in guarded or path in branches else "Supported"
         caveat=" External call may change dialog cursor." if path in guarded else ""
+        if path in branches:
+            caveat=" Relative drawing order of factory siblings is unverified."
         report[i] = (f"{status}\tControl\t{path}\tBuilder stock control. Parent, presence, type, placement "
                      "and seat journal checked. Localized text presence only. Fade interpolation approximate."+caveat)
         if path in staged_routes:

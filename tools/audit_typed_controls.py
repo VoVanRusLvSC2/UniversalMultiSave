@@ -56,13 +56,14 @@ def inventory(manifest):
                 gap = "Verified projected route"
             elif "BuilderControl49" in facts:
                 owner, native, codec, effects = facts["BuilderControl49"].split("\t")
-                if (state!="Supported" or owner!=parent or codec!="Raw48"
+                expected = "Partial" if "BranchOwner49" in facts else "Supported"
+                if (state!=expected or owner!=parent or codec!="Raw48"
                         or [facts[k] for k in ("ProjectedChild48","SplitChild48") if k in facts]!=[parent] or not effects
                         or not native.startswith("c_triggerControlType")):
                     raise ValueError(f"{name} {path} inconsistent builder projection")
                 if "BuilderEvent49" in facts and not {"ClickRoute48", "LocalClick49", "IndexedClick49", "ReverseClick49", "ExcludedClick49", "PredicateClick49"} & facts.keys():
                     raise ValueError(f"{name} {path} missing builder listener")
-                gap = "Verified builder projection"
+                gap = "Check sibling order" if expected=="Partial" else "Verified builder projection"
             elif "WindowEdge49" in facts:
                 gap = "Prove property and event coverage"
             elif "CheckedRoute49" in facts:

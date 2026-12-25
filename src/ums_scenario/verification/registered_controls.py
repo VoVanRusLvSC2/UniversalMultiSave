@@ -80,6 +80,18 @@ def verify(stream, ends, rows):
     built_supported = {line.split("\t")[2] for line in rows if line.startswith("Supported\tControl\t")
                        and "\tBuilder stock control." in line}
     cursor={r.split("\t")[2] for r in rows if r.startswith("CursorGuard49\t")}
+    branches = {}
+    for entry in rows:
+        if not entry.startswith("BranchOwner49\t"):
+            continue
+        _, role, child, parent, helper, calls, maker, effects = entry.split("\t")
+        kind = maker.removeprefix("libNtve_gf_CreateDialogItem")
+        if (role != "Control" or not helper or child in branches or int(calls)<2
+                or kind not in {"Button", "Image"} or maker!="libNtve_gf_CreateDialogItem"+kind
+                or effects not in {"DialogControlSetVisible","DialogControlSetEnabled,DialogControlSetVisible"}):
+            raise ValueError(f"Invalid branch factory for {child}")
+        branches[child] = (parent,"c_triggerControlType"+kind,effects)
+    cursor.update(branches)
     built_supported.update(r.split("\t")[2] for r in rows if r.startswith("Partial\tControl\t")
                            and "\tBuilder stock control." in r and r.split("\t")[2] in cursor)
     if not windows and not entries and not supported and not built and not built_supported:
@@ -134,6 +146,9 @@ def verify(stream, ends, rows):
             claims[field] = (route, owner)
     for _, role, child, parent, native, codec, effects in built:
         route, owner = claims.get(child, (None, None))
+        if child in branches and (route!="SplitChild48" or codec!="Raw48"
+                                  or branches[child]!=(parent,native,effects)):
+            raise ValueError(f"Branch factory mismatch for {child}")
         routes = {"ChildPresence48"} if codec=="Child" else {"ProjectedChild48","SplitChild48"}
         if (role != "Control" or codec not in {"Child","Raw48"} or not effects or child not in built_supported
                 or owner!=parent or route not in routes

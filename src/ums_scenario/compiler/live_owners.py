@@ -353,7 +353,7 @@ def guarded_children(tree, fields, dimensions, builders, alternatives, owners, r
 
 
 def emit(source, fields, exclude, report, lines, rows, raw, builders, alternatives,
-         handoffs=None, aliases=None, wait_sites=None, stock_anchors=()):
+         handoffs=None, aliases=None, wait_sites=None, stock_anchors=(), include_names=()):
     """Never claim a field already handled by a specialized restore route."""
     if not fields or "DialogControl" not in source:
         return {}
@@ -367,6 +367,9 @@ def emit(source, fields, exclude, report, lines, rows, raw, builders, alternativ
     split_indexed_children(tree, owners, raw, builders, alternatives, report)
     guarded_children(tree, {p:t for p,t in fields.items() if p not in exclude}, dimensions,
                      builders, alternatives, owners, raw, report, source)
+    if tree.get("widgets", {}).get("branchFactories"):
+        from .branch_factories import bind_branches
+        bind_branches(tree, fields, exclude, builders, dimensions, owners, raw, report, include_names)
     if owners:
         bind_ranges(mixed, raw, lines, report)
         from .selections import linked_constructors
