@@ -165,17 +165,29 @@ def raw_kinds(tree, owners, dimensions):
     paths = {shape(path): path for path in owners}
     slots = defaultdict(list)
     kinds = defaultdict(list)
+    replacements = set(facts.get("replacedControls", ()))
+    initial = Counter()
     for index, kind, indices, _ in facts.get("rawControls", ()):
         name, role, _ = sites[index]
         if role == "Control" and name in paths:
+            if index not in replacements:
+                initial[name] += 1
             kinds[name].append(kind)
             slots[name].append(indices)
     for name, family in kinds.items():
         path = paths[name]
         if writers[name] != len(family) or len(set(family)) != 1:
             continue
-        if len(family) > 1 and not _distinct_slots(slots[name], dimensions.get(path)):
-            continue
+        # Repeated assignments can share one physical slot if all but
+        # the initial writer demonstrably retire the same indexed handle.
+        if len(family) > 1:
+            axes = dimensions.get(path)
+            repeated = initial[name] <= 1 and axes and all(
+                slot and len(slot) == len(axes) and all(axis.isidentifier() for axis in slot)
+                for slot in slots[name]
+            )
+            if not repeated and not _distinct_slots(slots[name], axes):
+                continue
         yield path, family[0]
 
 

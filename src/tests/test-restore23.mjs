@@ -437,6 +437,26 @@ for (const corruptType of [savedType+1,-1]) {
     assert.equal(api.uxLayoutCount,queued);
 }
 store.Widgetu2Type=savedType;
+const savedFlags=store.Widgetu2Flags;
+for(const bad of [undefined,0,1,4,8,11+16,-1]){
+    if(bad===undefined)delete store.Widgetu2Flags;
+    else store.Widgetu2Flags=bad;
+    mirror["101enabled2"]=false;
+    registry["UMS.VerifyError"]="";
+    const queued=api.uxLayoutCount;
+    api.UMSX_Control("Widget",101,false);
+    assert.match(registry["UMS.VerifyError"],/Invalid control flags Widget P2/);
+    assert.equal(mirror["101enabled2"],false);
+    assert.equal(api.uxLayoutCount,queued);
+}
+store.Widgetu2Flags=savedFlags;
+delete store.Widgetu2Type;
+registry["UMS.VerifyError"]="";
+api.UMSX_Control("Widget",101,false);
+assert.match(registry["UMS.VerifyError"],/Missing control type Widget P2/);
+assert.equal(mirror["101enabled2"],false);
+store.Widgetu2Type=savedType;
+console.log("PASS missing control type and invalid seat flags rejected before changing another player");
 registry["UMS.VerifyError"]="";
 const readSeatInt=api.UMS_LoadInt, typeReads=[];
 api.UMS_LoadInt=k=>{
@@ -960,6 +980,15 @@ api.DialogControlIsVisible=api.DialogControlIsEnabled=()=>assert.fail('template 
 api.UMSX_DialogControlSetEnabled(721,[2],false);
 assert.equal(api.UMSX_UIFlags(721,2),8);
 assert.equal(api.UMSX_UIFlags(721,1),0);
+api.UMSX_Control("Template",721,true);
+assert.equal(store.Templateu1Flags,0);
+api.UMSX_Control("Template",721,false);
+assert.equal(registry["UMS.VerifyError"],"");
+delete store.Templateu1Flags;
+api.UMSX_Control("Template",721,false);
+assert.match(registry["UMS.VerifyError"],/Invalid control flags Template P1/);
+registry["UMS.VerifyError"]="";
+console.log("PASS inherited XML flags distinguish zero and missing without template getters");
 api.DialogControlIsEnabled=()=>false;
 api.DialogControlIsVisible=()=>true;
 api.UMSX_ApplyFlags('shop',722,2,15);

@@ -67,7 +67,7 @@ def _bundle():
     queries = (
         "flow", "binding", "analysis_file",
         "references", "trigger_factories", "object_references",
-        "state", "alias_transfers", "overlay", "motion", "anonymous_slots", "delayed_parents", "dialog_aliases", "ui_ownership", "scenario_effects", "presentation_effects", "world_effects",
+        "state", "alias_transfers", "overlay", "motion", "anonymous_slots", "delayed_parents", "dialog_aliases", "control_replacements", "ui_ownership", "scenario_effects", "presentation_effects", "world_effects",
         "tree", "worker_analysis", "worker_sites",
         "presets", "dialogs", "ui_factories", "ui_startup",
     )

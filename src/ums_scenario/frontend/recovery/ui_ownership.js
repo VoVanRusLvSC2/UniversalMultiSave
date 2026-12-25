@@ -477,9 +477,12 @@ function umsWidgets(file,text,lazy=[]) {
             case "libNtve_gf_CreateDialogItemImage": return "c_triggerControlTypeImage";
         }
     }
+    const replacedControls=[];
+    const retirement=umsControlReplacements({tag,spell,call,sdkUI,defs,visibilityOnly,localIndices,stableArguments});
     // A window handoff does not consume LastCreated for controls. Only
     // cross simple native statements whose arguments cannot export it.
     function journalOnly(node) {
+        if (retirement.hidden(node)) return true;
         if (tag(node)==="BinaryExpression" && tag(node.operatorToken)==="EqualsToken")
             return claimIndices(node.left)!==null && call(node.right)==="DialogLastCreated" && sdkUI(node.right);
         if (!sdkUI(node)) return false;
@@ -490,6 +493,9 @@ function umsWidgets(file,text,lazy=[]) {
         if (name==="DialogCreate") return node.arguments.every(v=>plain(v) ||
             (tag(v)==="PrefixUnaryExpression" && tag(v.operand)==="NumericLiteral"));
         if (name==="DialogSetImageVisible") return plain(item) && literal(group);
+        if (name==="DialogSetTitle") return plain(item) && call(group)==="StringExternal" &&
+            group.arguments.length===1 && tag(group.arguments[0])==="StringLiteral" &&
+            !defs.has("StringExternal") && !hiddenCalls.has("StringExternal");
         if (!["DialogControlFadeTransparency","DialogControlSetFullDialog",
             "DialogControlSetVisible","DialogControlSetEnabled","DialogSetVisible"].includes(name)) return false;
         const getter=name==="DialogSetVisible" ? "DialogLastCreated" : "DialogControlLastCreated";
@@ -553,6 +559,7 @@ function umsWidgets(file,text,lazy=[]) {
                 sdk_utils.forEachChild(child,c=>{stack.push(c);});
             }
         }
+        if (retirement.replacement(list,creator,n.left)) replacedControls.push(widgetOwners.length);
         rawKinds.push([widgetOwners.length,kind,claimIndices(n.left),creator.pos]);
     }
     function observe(n,id,c) {
@@ -820,6 +827,6 @@ function umsWidgets(file,text,lazy=[]) {
     const delayedParents=umsDelayedParents(file,{children:delayedChildren,tag,spell,call,sdkUI,keepsDialog,hiddenCalls,defs});
     const rawControls=genericEvents && !shadowedConstants.has("c_invalidDialogControlId")
         ? rawKinds.filter(([i,kind])=>!shadowedConstants.has(kind) && !unsafeNative.has(widgetOwners[i][0])) : [];
-    return {rawControls,dialogSlots,dialogAliases,delayedChildren,delayedParents,borrowedControls,claimSlots,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
+    return {rawControls,replacedControls,dialogSlots,dialogAliases,delayedChildren,delayedParents,borrowedControls,claimSlots,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
         constructors,directWidgets,placements,helperControls,unprovenGetters,unsafeScalar:[...unsafeScalar,...shadows],recipes,dormant,vacant,literalSlots,widgetRetirements,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all,unknownRetirement};
 }

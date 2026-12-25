@@ -659,3 +659,32 @@ Probes vs Zealot 2. No UI bindings were lost across these comparisons.
 The nine page handles have parent checks only. Their destruction and reuse
 still require lifecycle proof. Field verdicts are unchanged. Use new
 development checkpoints for changed layouts. No SC2 play session was run.
+
+## R518–R526 | Retained replacements and seat records
+
+R518 inspected the prepared Probes vs Zealot 2 script. The retained UI
+transform hides a previous control before the author assigns a new ID.
+A slot has one active handle even when the previous image or label still
+exists. The new Recovery query checks the visibility helper's actual body,
+the destination, local index, constructor arguments and intervening calls.
+For overlapping dynamic writes, at most one writer may lack a same-cell
+retirement. Different native types, escaped aliases, unknown calls and
+index changes still disqualify the route. No author action is replayed.
+
+R521 rebuilt and inspected the same three maps as R516. Six additional
+control families on Probes vs Zealot 2 gained native reconstruction and
+geometry checks, including the help label and first page button. UI binding
+counts on the other two maps and all field verdicts stayed unchanged. The
+other eight page button families sometimes hide a different slot. A complete
+transition proof remains open. Hidden objects are not garbage collected by
+this change.
+
+R523 reproduced application of the first seat despite corrupt data in the
+second. The mod checks control type and paired presence/value bits before
+applying that control to any player. An inherited XML flag record may be
+explicitly zero. A missing record cannot substitute for it. R524 and R526
+passed the targeted regressions. R525 reopened the mod and matched 434
+editor-generated bodies with both trees exposing 230 UMS entries. R522
+finished with 812 PASS lines. A separate 100-cycle simulation applied
+saved properties only to current IDs, keeping the prior IDs hidden.
+R521 predates the final mod build. Rebuild before play verification.
