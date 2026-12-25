@@ -1402,6 +1402,10 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
         inventory["selectionBindings"] = selections
     from ums_scenario.verification.widget_fades import verify_widget_fades
     from ums_scenario.verification.vacant_slots import verify_vacant_slots
+    from ums_scenario.verification.widget_claims import verify_guarded_transfers
+    guarded = verify_guarded_transfers(stream, startup)
+    if inventory is not None and guarded:
+        inventory["guardedTransfers"] = guarded
     vacant = verify_vacant_slots(stream, startup)
     if inventory is not None and vacant:
         inventory["vacantSlots"] = vacant
@@ -1560,7 +1564,7 @@ def inspect(archive, tsv):
         private = [line.split("\t")[1:] for line in rows if line.startswith("WorkerTrigger\t")]
         private.extend([*line.split("\t")[1:],None] for line in rows if line.startswith("ImmediateTrigger\t"))
         inventory = {"scalarFactories":len(scalars)}
-        if counts["DirectClaim48"]:
+        if counts["DirectClaim48"] or counts["GuardedClaim48"] or counts["BranchClaim48"]:
             from ums_scenario.verification.widget_claims import verify_observed_claims
             sources = (p.read_text(encoding="utf-8-sig", errors="replace")
                        for p in root.rglob("*") if p.is_file() and p.suffix.lower() == ".galaxy")

@@ -187,7 +187,8 @@ def observe_widgets(exported, files, state):
     claims = stamp_edits(tree, state.scalar_widgets, indexed)
     from .anonymous_slots import borrowed_claims
     borrowed_claims(tree, state, other_sources, claims)
-    from .widget_claims import claim_observed_fields
+    from .widget_claims import claim_observed_fields, claim_branch_controls
+    branches = claim_branch_controls(tree, state, other_sources, factories)
     claim_observed_fields(tree, state, other_sources, claims, sites)
     sites.update(calls)
     sites.update(constructors)
@@ -208,7 +209,7 @@ def observe_widgets(exported, files, state):
         if i <= 0 or source[i - 1] != ";":
             raise ValueError("Mismatched UI factory or slot span")
         register = " UMSL47_DialogControlLastCreated();" if i in factories else ""
-        edits[i] = register + suffixes.get(i, "") + edits.get(i, "")
+        edits[i] = branches.get(i, register) + suffixes.get(i, "") + edits.get(i, "")
     parts = []
     cursor = 0
     for pos in sorted(edits.keys() | replacements.keys()):
@@ -222,7 +223,7 @@ def observe_widgets(exported, files, state):
     # Once the whole source is observed, use the same parent generation for
     # every control. A creation with no registered parent must stay unknown.
     # The script may be included before the mod. This part uses natives only.
-    stamps = galaxy("WidgetSlot") if suffixes or claims else ""
+    stamps = galaxy("WidgetSlot") if suffixes or claims or branches else ""
     # Downstream analysis inventories native calls in emitted includes.
     # An unused bulk-deletion wrapper would invent a map-wide retirement.
     bulk = galaxy("ClearDialogChildren48") if any(fn == "DialogControlDestroyAll" for _, fn in calls) else ""

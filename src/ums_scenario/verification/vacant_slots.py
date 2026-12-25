@@ -2,6 +2,8 @@
 import re
 from collections import defaultdict
 
+from .key_windows import key_windows
+
 from ..presentation import binding_key
 
 
@@ -21,16 +23,9 @@ def verify_vacant_slots(stream, rows):
             slots[category, match[1]+"[i0]"].add(int(match[2]))
     if not vacant:
         return 0
-    # Match only windows around the relevant key literals. Large maps can
-    # contain millions of unrelated tokens and several split save workers.
-    routes = defaultdict(list)
     keys = {'"'+binding_key(path, category)+'"' for path,(category,_) in vacant.items()}
-    local = re.compile(r"^umsLocal_(k|i0)_*$")
     window = 64 + 4 * max(map(len, slots.values()), default=0)
-    for pos, token in enumerate(stream):
-        if token.text in keys:
-            routes[token.text].append("".join(local.sub(r"\1", t.text)
-                                              for t in stream[pos:pos+window]))
+    routes = key_windows(stream, keys, window)
     for path, (category, detail) in vacant.items():
         guard = "&&".join(f"i0!={n}" for n in sorted(slots[category,path]))
         if not guard or guard != detail.replace(" ", ""):

@@ -31,3 +31,9 @@ bool UMSL47_Owns(string key,bool control,int id) {
     return owner>0 && UMSL47_Epoch(slot+".p")==owner
         && UMSL47_Epoch(slot+".d")==UMSL47_Epoch("UMS47.DG."+IntToString(owner));
 }
+
+// A retained window does not guarantee that the current child still belongs to it.
+bool UMSL48_OwnsChild(string key,int id,int parent) {
+    return parent>0 && !DataTableValueExists(true,"UMS.ui.retired."+IntToString(parent))
+        && UMSL47_Owns(key,true,id) && UMSL47_Epoch("UMS47.C."+IntToString(id))==parent;
+}

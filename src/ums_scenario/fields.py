@@ -938,8 +938,9 @@ def generate(
         callbacks.bind(24, "UMS_AutoCheckFields")
     if expanded:
         from .compiler import widget_fades
+        stamped = scripts.direct_claims | scripts.borrowed_controls | scripts.branch_claims.keys()
         widget_fades.emit(lines, callbacks, report, fade_rows, observed, isolated, scripts.external_widgets,
-                          {p for p in observed if shape(p) in scripts.direct_claims} | set(scalar) | set(rebuild),
+                          {p for p in observed.union(isolated) if shape(p) in stamped} | set(scalar) | set(rebuild),
                           unbound_cells)
     if cinema:
         callbacks.bind(21, "UMS_FilmHold")

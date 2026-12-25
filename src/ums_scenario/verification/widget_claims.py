@@ -36,8 +36,15 @@ def _check_assignment(words, ends, call, path, kind):
 
 def verify_observed_claims(sources, rows):
     expected = {}
+    branches = {}
     for row in rows:
-        if row.startswith("DirectClaim48\t"):
+        if row.startswith("BranchClaim48\t"):
+            _, kind, path, count = row.split("\t")
+            key = '"' + binding_key(path, kind) + '"'
+            if kind != "Control" or key in branches or not count.isdecimal() or int(count)<1:
+                raise ValueError(f"Invalid branch count for {path}")
+            branches[key] = int(count)
+        if row.startswith(("DirectClaim48\t","GuardedClaim48\t")):
             _, kind, path, _ = row.split("\t", 3)
             key = '"' + binding_key(path, kind) + '"'
             if key in expected or kind not in {"Dialog", "Control"}:
@@ -51,11 +58,54 @@ def verify_observed_claims(sources, rows):
         words = [token.text for token in stream]
         ends = pairs(stream)
         for i, word in enumerate(words):
-            if word != "UMSL47_Claim" or i+2 >= len(words) or words[i+2] not in expected:
+            if word != "UMSL47_Claim" or i+2 >= len(words):
                 continue
             key = words[i+2]
+            if key in branches:
+                # The getter must execute before the branch closes. On
+                # fallthrough the map may read an unrelated LastCreated.
+                if (words[i-2:i] != [")", ";"] or
+                        words[i+3:i+11] != [",","true",",","UMSL47_DialogControlLastCreated","(",")",")",";"]):
+                    raise ValueError(f"Detached branch stamp {key}")
+                creator = words[ends[i-2]-1].removeprefix("UMSX_")
+                if creator not in {"libNtve_gf_CreateDialogItem"+suffix for suffix in
+                                   ("Label","Image","Button","CheckBox")}:
+                    raise ValueError(f"Unverified branch creator {key}")
+                branches[key] -= 1
+                continue
+            if key not in expected:
+                continue
             _check_assignment(words, ends, i, *expected[key])
             found.add(key)
     if found != expected.keys():
         raise ValueError(f"Missing observed UI claims {sorted(expected.keys() - found)}")
-    return len(found)
+    if any(branches.values()):
+        raise ValueError("Missing or repeated branch stamps")
+    return len(found) + len(branches)
+
+
+def verify_guarded_transfers(stream, rows):
+    """Match both directions to the stamped field, including the absent branch."""
+    import re
+    from .key_windows import key_windows
+
+    targets = {}
+    for row in rows:
+        if row.startswith("GuardedClaim48\t"):
+            _, category, path, parent = row.split("\t")
+            key = '"' + binding_key(path, category) + '"'
+            if category != "Control" or key in targets or not parent:
+                raise ValueError(f"Invalid guarded widget {path}")
+            targets[key] = (path, parent)
+    if not targets:
+        return 0
+    windows = key_windows(stream, targets, 96 + 4 * max(len(p)+len(h) for p,h in targets.values()))
+    for key, (path, parent) in targets.items():
+        suffix = "".join('+"_"+IntToString('+axis+')' for axis in re.findall(r"\[(i\d+)\]", path))
+        for save in ("true", "false"):
+            expected = (f"{key}{suffix};if(UMSL48_OwnsChild(k,{path},{parent})){{"
+                        f"UMSL_Widget(k,{path},{parent},true,{save});}}else{{"
+                        f"UMSL_Widget(k,0,0,true,{save});}}")
+            if sum(body.startswith(expected) for body in windows[key]) != 1:
+                raise ValueError(f"Invalid guarded transfer {path} save={save}")
+    return len(targets)

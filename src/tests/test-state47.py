@@ -821,7 +821,7 @@ def watch_ui_flow(source):
 
 fields_ui, emitted_ui=watch_ui_flow(ui_flow)
 assert fields_ui=={"gv_slots[]":"Dialog","gv_message":"Control"}, fields_ui
-assert emitted_ui.count("UMSL47_DialogControlLastCreated();")==2, emitted_ui
+assert emitted_ui.count(",true,UMSL47_DialogControlLastCreated());")==2, emitted_ui
 assert "gv_message=DialogControlLastCreated();" in emitted_ui
 for opaque in ("Wait(1.0,0);","Other();","DialogDestroy(1);","DialogCreate(1,2,3,4,5,false);"):
     assert "gv_slots[]" not in watch_ui_flow(ui_flow.replace("i+=1;",opaque+"i+=1;"))[0]

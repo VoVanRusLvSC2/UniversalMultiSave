@@ -135,3 +135,77 @@ for(let n=0;n<100;n++){
 }
 """)
 print("PASS direct slot ownership across scoped clears, reused IDs, fade and reacquisition x100")
+
+# A guarded window can survive while the control moves to another slot.
+from ums_scenario.verification.widget_claims import verify_observed_claims
+from ums_scenario.verification.widget_fades import verify_widget_fades
+from ums_scenario.parser.lexer import tokens, pairs
+
+guarded = """
+int gv_panel; int[3] gv_tab;
+void Open(int n) {
+    DialogCreate(1,2,3,4,5,false);
+    gv_panel = DialogLastCreated();
+    DialogControlCreate(gv_panel, c_triggerControlTypeButton);
+    gv_tab[n] = DialogControlLastCreated();
+    DialogControlSetEnabled(gv_tab[n], PlayerGroupAll(), false);
+    DialogDestroy(DialogLastCreated());
+}
+"""
+files = {"menu":guarded}
+state = scan_scripts(ET.fromstring("<TriggerData/>"), "", files)
+code, report = generate("", [], [], expanded=True, scripts=state)
+verify_worker(code)
+assert "gv_tab[]" in state.direct_claims
+assert code.count("UMSL48_OwnsChild(k,gv_tab[i0],gv_panel)") == 2
+assert verify_observed_claims(files.values(),report.splitlines()) == 1
+stream = list(tokens(code))
+assert verify_widget_fades(stream,pairs(stream),report.splitlines()) == 1
+vm.eval("""
+Build();
+UMSL47_Claim("slot",true,10);
+if(!UMSL48_OwnsChild("slot",10,7))throw Error("valid slot rejected");
+if(UMSL48_OwnsChild("slot",10,8))throw Error("foreign parent");
+table.set("UMS.ui.retired.7",true);
+if(UMSL48_OwnsChild("slot",10,7))throw Error("retired window");
+table.delete("UMS.ui.retired.7");
+UMSL47_DialogControlDestroyAll(7);
+if(UMSL48_OwnsChild("slot",10,7))throw Error("retired generation");
+""")
+print("PASS retained window slots verify the assigned control, parent and child generation")
+
+from ums_scenario.verification.widget_claims import verify_guarded_transfers
+assert verify_guarded_transfers(stream, report.splitlines()) == 1
+for broken in (code.replace("UMSL_Widget(k,0,0,true,true)", "UMSL_Widget(k,1,1,true,true)"),
+               code.replace("UMSL48_OwnsChild(k,gv_tab[i0],gv_panel)", "true")):
+    try:
+        verify_guarded_transfers(list(tokens(broken)), report.splitlines())
+    except ValueError as exc:
+        assert "Invalid guarded transfer" in str(exc)
+    else:
+        raise AssertionError("Corrupt guarded slot accepted")
+
+branch = """
+int gv_hint;
+void Hint(int mode) {
+    if(mode==1) { libNtve_gf_CreateDialogItemLabel(1,10,20,1,0,0,StringToText("L"),Color(1,2,3),false,0.0); }
+    else { if(mode==2) { libNtve_gf_CreateDialogItemButton(2,10,20,1,0,0,StringToText(""),StringToText("B"),""); } }
+    gv_hint=DialogControlLastCreated();
+    DialogDestroy(other);
+}
+"""
+files={"menu":branch}
+state=scan_scripts(ET.fromstring("<TriggerData/>"), "", files)
+code, report=generate("",[],[],expanded=True,scripts=state)
+verify_worker(code)
+assert state.branch_claims == {"gv_hint":2}
+assert code.count("UMSL47_Owns(k,true,gv_hint)")==2
+assert verify_observed_claims(files.values(),report.splitlines()) == 1
+assert "gv_hint=DialogControlLastCreated();" in files["menu"]
+try:
+    verify_observed_claims([files["menu"].replace("; UMSL47_Claim(", "; Other(); UMSL47_Claim(",1)],report.splitlines())
+except ValueError as exc:
+    assert "branch creator" in str(exc)
+else:
+    raise AssertionError("Moved branch stamp accepted")
+print("PASS only taken constructor branches stamp conditional last-created controls")

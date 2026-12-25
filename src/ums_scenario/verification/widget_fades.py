@@ -24,15 +24,18 @@ def _bodies(stream, ends):
 
 def verify_widget_fades(stream, ends, rows):
     """Match the destination, slot coordinates and guarded hold call."""
+    parents = {}
     owned = set()
     fades = set()
     for row in rows:
         kind, _, payload = row.partition("\t")
-        if kind not in {"WidgetFactory", "ScalarWidgetFactory", "WidgetFadeHold", "DirectClaim48"}:
+        if kind not in {"WidgetFactory", "ScalarWidgetFactory", "WidgetFadeHold", "DirectClaim48", "GuardedClaim48", "BorrowedSlot48", "BranchClaim48"}:
             continue
         category, path, *_ = payload.split("\t")
         if category != "Control":
             continue
+        if kind == "GuardedClaim48":
+            parents[path] = payload.split("\t")[2]
         if kind == "WidgetFadeHold":
             if path in fades:
                 raise ValueError(f"Duplicate fade route for {path}")
@@ -57,6 +60,9 @@ def verify_widget_fades(stream, ends, rows):
             key += '+"_"+IntToString(' + axis + ')'
         route = (f'id={path};if(id>0&&DataTableValueExists(true,"UMS.fadeEnd."+IntToString(id))'
                  f'&&UMSL47_Owns({key},true,id)){{UMSX_HoldControl(id,pause);}}')
+        if path in parents:
+            route = route.replace(f"UMSL47_Owns({key},true,id)",
+                                  f"UMSL48_OwnsChild({key},id,{parents[path]})")
         if body.count(route) != 1:
             raise ValueError(f"Wrong animation owner or slot for {path}")
     return len(owned)

@@ -130,6 +130,7 @@ class ScriptState:
     dormant_widgets: dict = field(default_factory=dict)
     observed_widgets: dict = field(default_factory=dict)
     direct_claims: set = field(default_factory=set)
+    branch_claims: dict = field(default_factory=dict)
     borrowed_controls: set = field(default_factory=set)
     control_locals: dict = field(default_factory=dict)
     anonymous_widgets: dict = field(default_factory=dict)

@@ -18,7 +18,16 @@ def claim_observed_fields(tree, state, other_sources, claims, sites):
     excluded = {key for key, *_ in facts["factorySites"]}
     excluded.update(state.widget_recipes)
     excluded.update(state.scalar_widgets)
-    excluded.update(state.guarded_widgets)
+    # A retirement marker protects the window only. Add slot stamps for
+    # children when every handoff has the same independently observed host.
+    hosts = defaultdict(list)
+    for name, kind, owner in facts["widgetOwners"]:
+        if kind == "Control":
+            hosts[name].append(owner)
+    guarded = {name: parent for name, parent in state.guarded_widgets.items()
+               if name != parent and state.observed_widgets.get(parent) == "Dialog"
+               and parent not in facts["invalidWrites"] and set(hosts[name]) == {parent}}
+    excluded.update(state.guarded_widgets.keys() - guarded.keys())
     excluded.update(state.borrowed_controls)
     excluded.update(facts["invalidWrites"])
     ends = {start: end for start, end, *_ in tree["calls"]}
@@ -36,10 +45,14 @@ def claim_observed_fields(tree, state, other_sources, claims, sites):
         if any(root in source for source in other_sources):
             continue
         pending = {}
+        isolated = field in guarded
+        if isolated and (len(hosts[field]) != len(writers) or any(start in direct for _,start in writers)):
+            continue
+        expected = "Control" if isolated else state.observed_widgets.get(field)
         for kind, start in writers:
-            if state.observed_widgets.get(field) != kind or start in claims:
+            if expected != kind or start in claims:
                 break
-            if start not in sites and start not in direct:
+            if not isolated and start not in sites and start not in direct:
                 break
             axes = coordinates.get((field, start)) or ()
             if len(axes) != field.count("[]"):
@@ -52,5 +65,33 @@ def claim_observed_fields(tree, state, other_sources, claims, sites):
             control = str(kind == "Control").lower()
             pending[start] = ends[start], f"UMSL47_Claim({key},{control},"
         else:
+            if isolated:
+                sites.update(dict.fromkeys(pending, "DialogControlLastCreated"))
+                state.observed_widgets[field] = "Control"
             claims.update(pending)
             state.direct_claims.add(field)
+
+
+def claim_branch_controls(tree, state, other_sources, factories):
+    """Stamp inside a taken branch, never from an unconditional trailing getter.
+
+    A fallthrough can return another widget. Restrict this proof to plain
+    globals so no destination expression moves ahead of the assignment.
+    """
+    facts = tree["widgets"]
+    mixed = {name for name, *_ in facts["registrations"] + facts["directWidgets"]}
+    globals_ = {name for name, kind, dims, _ in tree["state"]["globals"]
+                if kind == "int" and not dims}
+    groups = defaultdict(list)
+    for name, end in facts["factorySites"]:
+        groups[name].append(end)
+    stamps = {}
+    for name, sites in groups.items():
+        if (name not in globals_ or name in mixed or not factories.issuperset(sites)
+                or state.observed_widgets.get(name) != "Control"
+                or any(name in source for source in other_sources)):
+            continue
+        key = binding_key(name, "Control")
+        state.branch_claims[name] = len(sites)
+        stamps.update(dict.fromkeys(sites, f' UMSL47_Claim("{key}",true,UMSL47_DialogControlLastCreated());'))
+    return stamps

@@ -229,6 +229,9 @@ rows=(report+"\n"+wait_report).splitlines()
 counts={}
 verify(runtime+code,inventory=counts,startup=rows)
 assert counts["waitControls"]==1 and counts["clickBindings"]==2
+assert report.count("BorrowedSlot48")==2
+for path in ("gv_view.icons[i0]", "gv_matrix[i0][i1]"):
+    assert code.count(f"UMSL47_Owns(k,true,{path})") == 3
 verify_claims([program],{},rows)
 for broken in (program.replace("IntToString(1)", "IntToString(i)"),
                program.replace("gv_matrix[i][1]=UMSL47_Claim","gv_matrix[i][0]=UMSL47_Claim")):
