@@ -31,6 +31,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
             "Image","Image2","ImageType","MaximumValue","MinimumValue","Style","Text","Tooltip",
             "BlendMode","Checked"].map(s=>"libNtve_gf_SetDialogItem"+s)]);
     if (stamped) {
+        controls.add("libNtve_gf_SetDialogItemRotation");
         controls.add("libNtve_gf_SetDialogItemEditorValue");
         controls.add("libNtve_gf_SetDialogItemStyle");
         controls.add("libNtve_gf_SetDialogItemRenderPriority");
@@ -136,6 +137,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
         // phase, before it resumes companion workers. A second owner here
         // would invalidate the local IDs and restore later visual phases.
         const retiredHere=new Set();
+        let transient="";
         let suspends=false, directSetup=true;
         if (withChildren) {
             const pending=[fn.body];
@@ -153,7 +155,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
         }
         if (suspends && text(fn.body).includes("libNtve_gf_CreateDialogItemImage")) {
             const panel=umsTransientPanel(text(fn),true);
-            if (panel) retiredHere.add(JSON.parse(panel)[0]);
+            if (panel) { transient=JSON.parse(panel)[0]; retiredHere.add(transient); }
         }
         const prefix=[], handles=new Set(), edits=[], aliases=new Set();
         let owner="", fresh=false, counter="";
@@ -382,6 +384,8 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
                 !["TrueKeyword","FalseKeyword"].includes(tag(args[1])) ||
                 call(args[2])!=="PlayerGroupAll" || args[2].arguments.length || !available("PlayerGroupAll") ||
                 !fresh || !last(args[0],"DialogControlLastCreated"))) return false;
+            if (name==="libNtve_gf_SetDialogItemRotation" &&
+                (args.length!==3 || !args.slice(1).every(stable) || !handles.has(path(args[0])))) return false;
             if (!controls.has(name) || !args.slice(1).every(pure)) return false;
             if (!handles.has(path(args[0])) && !(fresh && last(args[0],"DialogControlLastCreated"))) return false;
             // The include projection needs the original call until LastCreated
@@ -620,15 +624,17 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
                 // Includes need generation stamps on every global written by
                 // the projection. Unknown aliases must not receive a new ID.
                 if (withChildren && genericEvents && !direct && !aliases.size &&
-                    !(suspends && retiredHere.has(key)) &&
                     !block.slice(i,stop).some(s=>tag(s)==="ForStatement") &&
                     position.get(block[stop-1])-position.get(block[i])===stop-i-1) {
                     const outputs=[...handles].filter(h=>!locals.has(h));
                     // path() resolves an index only for a proven nonnegative
                     // integer. Distinct slots must account for every writer.
-                    registered.set(key,outputs);
-                    if (stamped && !changes.length) repeated.collect(key,outputs,block.slice(i,stop),stable);
-                    if (stamped && outputs.length===1 && !outputs[0].includes("[") &&
+                    const retiring=suspends && retiredHere.has(key);
+                    if (!retiring) registered.set(key,outputs);
+                    if (stamped && !changes.length && (!retiring || umsRetiredWindowBoundary(key,fn,block,stop,
+                        {expr,call,text,tag,binary,available,stable,scalar,refs,position,transient,implicit,create,outputs,locals})))
+                        repeated.collect(key,outputs,block.slice(i,stop),stable);
+                    if (!retiring && stamped && outputs.length===1 && !outputs[0].includes("[") &&
                         children.get(outputs[0])?.[0]===key && writes.get(key)===1 &&
                         writes.get(outputs[0])===1 && !retiredHere.has(key)) {
                         const makes=block.slice(boundAt+1,stop).map(expr).filter(a=>

@@ -61,3 +61,43 @@ function umsRepeatedWindows({text,tag,expr,call,binary,create,windows,controls,w
     }
     return {collect,result};
 }
+
+// A handler may build several independent panels and destroy one after a
+// wait. Require the next raw constructor and binding to cut off LastCreated,
+// and prove the retiring panel has no other consumers in this handler.
+// This proof is only for repeated.collect, which still checks every site.
+function umsRetiredWindowBoundary(owner,fn,block,stop,ctx) {
+    const {expr,call,text,tag,binary,available,stable,scalar,refs,position,transient}=ctx;
+    if (owner===transient || !scalar.has(owner) || stop+1>=block.length) return false;
+    const ctor=expr(block[stop]), bind=expr(block[stop+1]);
+    if (position.get(block[stop-1])+2!==position.get(block[stop+1]) ||
+        call(ctor)!=="DialogCreate" || ctor.arguments.length!==6 || !ctor.arguments.every(stable) ||
+        binary(bind)!=="=" || tag(bind.left)!=="Identifier" || !scalar.has(text(bind.left)) ||
+        text(bind.left)===owner || call(bind.right)!=="DialogLastCreated" ||
+        bind.right.arguments.length || !available("DialogLastCreated")) return false;
+    const next=text(bind.left);
+    if (ctx.locals.has(next) || ctx.outputs.includes(next)) return false;
+    // Creating a dialog replaces DialogLastCreated only. Its child getter
+    // can still refer to the retiring panel until a new control is built.
+    let cutoff=fn.body.end;
+    for (const statement of block.slice(stop+2)) {
+        const action=expr(statement);
+        if (ctx.create.has(call(action)) && available(call(action)) &&
+            action.arguments.length===umsUIArities.get(call(action)) &&
+            text(action.arguments[0])===next && action.arguments.slice(1).every(stable)) {
+            cutoff=statement.end;
+            break;
+        }
+    }
+    for (const node of ctx.implicit)
+        if (node.pos>=block[stop].pos && node.end<=cutoff && call(node)==="DialogControlLastCreated") return false;
+    let destroyed=false;
+    for (const use of refs.get(owner)||[]) {
+        if (use.pos<block[stop].pos || use.end>fn.body.end) continue;
+        const parent=use.parent;
+        if (call(parent)!=="DialogDestroy" || !available("DialogDestroy") ||
+            parent.arguments.length!==1 || parent.arguments[0]!==use || destroyed) return false;
+        destroyed=true;
+    }
+    return destroyed;
+}

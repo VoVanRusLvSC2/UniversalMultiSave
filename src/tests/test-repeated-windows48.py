@@ -55,6 +55,67 @@ for extra in ["gv_panel=other;", "Unknown(gv_bar);", "gv_bar=other;", "gv_panel=
     assert not prepare(source+"void Extra(){"+extra+"}")[0].scalar_widgets, extra
 print("PASS repeated builder proof requires all sites, unambiguous ownership and identical arguments")
 
+# An adjacent, independently bound window can separate a static family from
+# the later wait and destroy. A transient worker must never gain two owners.
+decorated=body+"""
+    libNtve_gf_SetDialogItemRotation(gv_bar,180,PlayerGroupAll());
+    DialogSetVisible(gv_panel,PlayerGroupAll(),true);
+    DialogControlFadeTransparency(gv_bar,PlayerGroupAll(),0.0,100.0);
+"""
+boundary="""
+    DialogCreate(200,100,c_anchorTop,0,0,true);
+    gv_next=DialogLastCreated();
+"""
+def retired(tail=boundary,after="",other=decorated):
+    return ("int gv_panel; int gv_bar; int gv_next;\nvoid First(){"+decorated+boundary+
+            "}\nvoid Again(){"+other+tail+"Wait(1.0,1);"+after+"DialogDestroy(gv_panel);}")
+repaired,edited=prepare(retired())
+assert {"gv_panel","gv_bar"} <= set(repaired.scalar_widgets),repaired.scalar_widgets
+projection=repaired.scalar_widgets["gv_panel"]
+assert all(name not in str(projection) for name in ("Wait(","DialogDestroy(","gv_next"))
+for unsafe in [retired(""),retired(boundary.replace("gv_next","gv_panel")),
+               retired(after='Unknown(gv_panel);'),retired(after='Unknown(DialogControlLastCreated());'),
+               retired(boundary.replace('gv_next','gv_bar')),
+               retired(other=decorated.replace("180","90")),
+               retired(other=decorated.replace("180","Rotate()"))]:
+    assert "gv_panel" not in prepare(unsafe)[0].scalar_widgets
+print("PASS identical windows before a new dialog and later retirement exclude worker actions")
+
+def run_retired(state,hud):
+    script,report=generate("",[],[],expanded=True,scripts=state)
+    verify_worker(script)
+    vm=widget_vm(script)
+    vm.eval("""
+let gv_panel=0,gv_bar=0,gv_next=0,waits=0,angles=[];
+const c_anchorTop=1;
+function DialogSetImageVisible(){}
+function DialogSetVisible(){}
+function PlayerGroupAll(){return 1}
+function libNtve_gf_SetDialogItemRotation(id,value){angles.push([id,value])}
+function DialogControlFadeTransparency(){}
+function UMSX_Fade(){}
+function Wait(){waits++}
+""")
+    install(vm,hud[:hud.index("int gv_panel;")]+hud[hud.index("void First"):])
+    install(vm,Path("ums_scenario/galaxy/ObservedWidget.galaxy").read_text(encoding="utf-8-sig"))
+    install(vm,script[script.index("void UMSX_Scalar"):script.index("void UMSL47_ForgetControl")])
+    install(vm,script[script.index("void UMS_AutoSave"):script.index("void UMS_AutoRestore")])
+    install(vm,script[script.index("void UMS_AutoPrepareFields"):script.index("void UMS_BindScenario")])
+    vm.eval("""
+First();
+const neighbor=gv_next;
+UMS_AutoSave();
+for(let i=0;i<100;i++){
+ UMSL47_DialogDestroy(gv_panel);
+ UMS_AutoPrepareFields();UMS_AutoPrepareFields();
+ if(engine.size!==2||!engine.has(neighbor)||gv_next!==neighbor||waits!==0)throw Error("worker replay");
+ if(pictures.size!==1||pictures.get(gv_bar)!==gv_panel||errors.length)throw Error(JSON.stringify(errors));
+ if(angles.length!==i+2||angles[i+1][0]!==gv_bar||angles[i+1][1]!==180)throw Error("wrong rotation");
+}
+""")
+run_retired(repaired,edited)
+print("PASS 100 retired panel repairs preserve the neighboring window and rotation without waits")
+
 vm=widget_vm(code)
 vm.eval("""
 let gv_panel=0,gv_bar=0,waits=0;
