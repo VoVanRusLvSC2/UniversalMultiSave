@@ -832,6 +832,7 @@ def generate(
         lines.append(galaxy("CheckStartupImage"))
     specialized = set().union(shared, frames, children, private, paired, seat_pairs,
                               copies, aliases, observed, isolated, grids, rebuild, scalar, image_recipes)
+    forms, checked_profiles = {}, {}
     raw = {}
     live_links = {}
     if expanded:
@@ -852,12 +853,19 @@ def generate(
         release_images = {name for name, (_, image) in windows48.items() if image}
         if windows48:
             signature = (signature, "startup-windows48", sorted(windows48.items()))
+        from .compiler import stock_forms
+        forms, checked_profiles = stock_forms.bind(source, report, eligible, specialized, live_links, raw,
+                                                    builders, fixed_triggers, scripts.include_names)
         emit_constructors(lines,report,children,builders,eligible,set(paired) | release_images)
         # Reset workers call the individual child factories declared above.
         reset_parents = label_resets(lines, staged, flag_panels)
     if raw:
         if not (children or image_recipes or rebuild or scalar or paired or seat_pairs):
             lines.append(galaxy("ForgetControl"))
+        if forms:
+            members = {name for group in forms.values() for name in group}
+            private.update(retirement(lines, report, forms, members, scripts.include_names))
+            signature = (signature, "ordered-forms49", sorted(forms.items()))
         lines.append(galaxy("LiveControl48"))
         # Sample actual per-player geometry, then check it only after
         # refresh has rebound every relative control in the new session.
@@ -877,6 +885,7 @@ def generate(
     displaced = handoffs.counts if handoffs is not None else {}
     from .verification import decorations
     profiles = decorations.bind(source, report, raw, live_links, displaced, scripts.include_names)
+    profiles.update(checked_profiles)
     if profiles:
         lines.append(galaxy("Decoration49"))
     if live_links:

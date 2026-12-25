@@ -1,4 +1,4 @@
-// Only stock, noninteractive children with closed AST use sets enter here.
+// Only stock children with closed AST use sets enter here.
 // Preserve the saved roster even if a player left between sessions.
 bool UMSF49_Decoration(string key,int id,int parent,int kind,bool before) {
     int record=UMS_LoadInt(key+"Raw48");
@@ -25,6 +25,9 @@ bool UMSF49_Decoration(string key,int id,int parent,int kind,bool before) {
                     !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+k+"Prop2048") ||
                     !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"B"+k+"Prop4096")) { issue="image payload"; }
             }
+            else if (kind==c_triggerControlTypeCheckBox) {
+                if ((mask&64)==0 || !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"B"+k+"Prop64")) { issue="checked payload"; }
+            }
             else if ((mask&16)==0 || !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"NameT"+k+"Prop16")) { issue="caption"; }
             if (!before && issue=="") {
                 q=UMS_GetMappedPlayer(p);
@@ -33,10 +36,14 @@ bool UMSF49_Decoration(string key,int id,int parent,int kind,bool before) {
                     if (kind==c_triggerControlTypeImage) {
                         if (!DataTableValueExists(true,m+"Image") || DataTableGetString(true,m+"Image")!=UMS_LoadString(k+"Image") ||
                             !DataTableValueExists(true,m+"C") || DataTableGetColor(true,m+"C")!=UMS_LoadColor(k+"C") ||
-                            (DataTableGetInt(true,m+"Prop")&7168)!=7168 ||
+                            !DataTableValueExists(true,m+"Prop1024") || !DataTableValueExists(true,m+"Prop2048") ||
+                            !DataTableValueExists(true,m+"Prop4096") || (DataTableGetInt(true,m+"Prop")&7168)!=7168 ||
                             DataTableGetInt(true,m+"Prop1024")!=UMS_LoadInt(k+"Prop1024") ||
                             DataTableGetInt(true,m+"Prop2048")!=UMS_LoadInt(k+"Prop2048") ||
                             DataTableGetBool(true,m+"Prop4096")!=UMS_LoadBool(k+"Prop4096")) { issue="image journal"; }
+                    }
+                    else if (kind==c_triggerControlTypeCheckBox) {
+                        if (DialogControlGetPropertyAsBool(id,c_triggerControlPropertyChecked,q)!=UMS_LoadBool(k+"Prop64")) { issue="checked"; }
                     }
                     else if (!DataTableValueExists(true,m+"Prop16")) { issue="caption journal"; }
                 }

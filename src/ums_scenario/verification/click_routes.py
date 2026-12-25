@@ -30,6 +30,7 @@ def describe(source, triggers, controls, report):
 def verify_click_routes(stream, ends, rows):
     """Match the callback and exact field in the packed script, including the index."""
     expected = [r.split("\t") for r in rows if r.startswith("ClickRoute48\t")]
+    expected.extend(r.split("\t") for r in rows if r.startswith("CheckedRoute49\t"))
     selections = [r.split("\t") for r in rows if r.startswith("ClickSelection48\t")]
     if selections and not expected:
         raise ValueError("Missing click selection comparisons")
@@ -61,8 +62,10 @@ def verify_click_routes(stream, ends, rows):
             subscriptions[tuple(words[i+2:ends[i+1]])] += 1
         if word == "TriggerCreate" and i >= 2 and words[i-1] == "=":
             creators[words[i-2], tuple(words[i+2:ends[i+1]])] += 1
-    for _, kind, path, owner, fn, target, count in expected:
+    for route, kind, path, owner, fn, target, count in expected:
         args = (owner,",","c_playerAny",",","c_invalidDialogControlId",",","c_triggerControlEventTypeClick")
+        if route=="CheckedRoute49":
+            args = (*args[:-1], "c_triggerControlEventTypeChecked")
         if (kind!="Control" or path not in controls or re.sub(r"\[\d+\]$", "[i0]", target)!=path
                 or subscriptions[args]!=1 or creators[owner, ('"'+fn+'"',)]!=1):
             raise ValueError(f"Invalid click registration for {target}")

@@ -22,7 +22,11 @@ def inventory(manifest):
             state, reason = fields["Control", path]
             if facts.get("LiveOwnerCheck") != parent or "StockPosition" not in facts:
                 raise ValueError(f"{name} {path} lacks owner or geometry checks")
-            if "Decoration49" in facts:
+            if "CheckedRoute49" in facts:
+                if state != "Supported" or facts.get("SplitChild48") != parent:
+                    raise ValueError(f"{name} {path} inconsistent checkbox profile")
+                gap = "Verified checkbox route"
+            elif "Decoration49" in facts:
                 if state != "Supported" or facts.get("SplitChild48") != parent:
                     raise ValueError(f"{name} {path} inconsistent decoration profile")
                 gap = "Verified decoration route"

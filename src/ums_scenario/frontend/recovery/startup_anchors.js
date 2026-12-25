@@ -209,3 +209,105 @@ function umsDecorations(file,names,{tag,spell,call,sdkUI,localNames}) {
     }
     return result;
 }
+
+// Extract contiguous stock forms. Only constructor arguments are projected;
+// calls after the form (bank access, player actions) never enter the recipe.
+function umsStockForms(file,{tag,spell,call,argument,sdkUI,defs,hiddenCalls,localNames,containingFunction,shadowedConstants}) {
+    const stack=[file], starts=[], uses=new Map(), listeners=[];
+    if (["c_playerAny","c_invalidDialogControlId","c_triggerControlEventTypeChecked"].some(n=>shadowedConstants.has(n))) return [];
+    const eq=n=>tag(n)==="BinaryExpression" && spell(n.operatorToken)==="=";
+    while(stack.length) {
+        const n=stack.pop();
+        sdk_utils.forEachChild(n,c=>{stack.push(c);});
+        if(tag(n)==="Identifier") {
+            const id=spell(n);
+            if(!uses.has(id)) uses.set(id,[]);
+            uses.get(id).push(n);
+        }
+        if(tag(n)!=="CallExpression") continue;
+        if(call(n)==="DialogCreate" && sdkUI(n) && tag(n.parent)==="ExpressionStatement" &&
+           tag(n.parent.parent)==="Block") starts.push(n);
+        if(call(n)==="TriggerAddEventDialogControl" && n.arguments.length===4 &&
+           spell(n.arguments[1])==="c_playerAny" && spell(n.arguments[2])==="c_invalidDialogControlId" &&
+           spell(n.arguments[3])==="c_triggerControlEventTypeChecked" && !defs.has(call(n)) &&
+           !hiddenCalls.has(call(n))) listeners.push(spell(n.arguments[0]));
+    }
+    function constant(a) {
+        if(tag(a)==="Identifier" && shadowedConstants.has(spell(a))) return null;
+        if(call(a)==="StringExternal" && !defs.has(call(a)) && !hiddenCalls.has(call(a)) &&
+            a.arguments.length===1 && tag(a.arguments[0])==="StringLiteral") return spell(a);
+        return argument(a);
+    }
+    function claim(stmt,getter) {
+        const e=stmt?.expression;
+        if(!eq(e) || tag(e.left)!=="Identifier" || localNames.has(spell(e.left)) ||
+           call(e.right)!==getter || !sdkUI(e.right)) return null;
+        return spell(e.left);
+    }
+    function setter(n) {
+        return call(n)==="libNtve_gf_SetDialogItemChecked" && n.arguments.length===3 &&
+            !defs.has(call(n)) && !hiddenCalls.has(call(n));
+    }
+    // A user helper may take the handle by value and pass it only to the
+    // checked setter. Any other read, assignment or onward call is an escape.
+    function accepts(n,ref) {
+        const fn=defs.get(call(n)), pos=n.arguments.indexOf(ref);
+        if(!fn?.body || pos<0 || !fn.parameters[pos] || spell(fn.parameters[pos].type)!=="int") return false;
+        const id=spell(fn.parameters[pos].name), work=[fn.body];
+        let count=0;
+        while(work.length) {
+            const x=work.pop();
+            sdk_utils.forEachChild(x,c=>{work.push(c);});
+            if(tag(x)==="Identifier" && spell(x)===id) {
+                if(!setter(x.parent) || x.parent.arguments[0]!==x) return false;
+                count++;
+            }
+        }
+        return count>0;
+    }
+    function checked(name,left) {
+        const events=[],helpers=[];
+        for(const ref of uses.get(name)||[]) {
+            const p=ref.parent;
+            if(ref===left || (tag(p)==="VariableDeclaration" && p.name===ref && !p.initializer)) continue;
+            if(eq(p) && p.left===ref && spell(p.right)==="c_invalidDialogControlId") continue;
+            if(tag(p)==="BinaryExpression" && spell(p.operatorToken)==="==" && p.right===ref &&
+                call(p.left)==="EventDialogControl" && !defs.has(call(p.left)) && !hiddenCalls.has(call(p.left))) {
+                events.push(containingFunction(p));continue;
+            }
+            if(tag(p)==="CallExpression" && setter(p) && p.arguments[0]===ref) continue;
+            if(tag(p)==="CallExpression" && accepts(p,ref)) {helpers.push(call(p));continue;}
+            return null;
+        }
+        return {events,helpers};
+    }
+    const forms=[];
+    for(const start of starts) {
+        const body=start.parent.parent.statements;
+        let i=body.indexOf(start.parent)+1;
+        const owner=claim(body[i++],"DialogLastCreated");
+        if(!owner) continue;
+        const args=start.arguments.map(constant);
+        if(args.includes(null)) continue;
+        const children=[], checks=[];
+        let valid=true;
+        while(i<body.length) {
+            const make=body[i].expression, type=call(make);
+            if(!/^libNtve_gf_CreateDialogItem(Label|CheckBox|Button)$/.test(type)) break;
+            if(!sdkUI(make) || call(make.arguments[0])!=="DialogLastCreated" || !sdkUI(make.arguments[0])) {valid=false;break;}
+            const values=make.arguments.slice(1).map(constant);
+            if(values.includes(null) || (type.endsWith("Label") && values[7]!=="false")) {valid=false;break;}
+            i++;
+            const name=claim(body[i],"DialogControlLastCreated");
+            if(!name && !type.endsWith("Label")) {valid=false;break;}
+            if(name && type.endsWith("CheckBox") && values[5]==='StringToText("")') {
+                const facts=checked(name,body[i].expression.left);
+                if(facts) checks.push([name,facts]);
+            }
+            if(name) i++;
+            children.push([type,values,name]);
+        }
+        if(valid && checks.length && children.at(-1)?.[2]) forms.push({owner,args,children,checks,listeners});
+    }
+    return forms;
+}

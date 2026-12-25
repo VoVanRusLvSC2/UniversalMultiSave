@@ -50,7 +50,7 @@ from ums_scenario.templates import galaxy
 vm=quickjs.Context()
 install(vm,galaxy("Decoration49").replace("string issue;",'string issue="";'))
 vm.eval("""
-const c_maxPlayers=3,c_triggerControlTypeImage=2,c_playerTypeUser=1,c_playerStatusActive=1;
+const c_maxPlayers=3,c_triggerControlTypeImage=2,c_triggerControlTypeCheckBox=4,c_playerTypeUser=1,c_playerStatusActive=1;
 const bank=new Map(),table=new Map(),errors=[];
 let parent,child,kind;
 const UMS_LoadInt=k=>bank.get(k)||0, UMS_LoadBool=k=>!!bank.get(k);
@@ -95,7 +95,7 @@ for name in ("UMSX_UI"+binding_key("gv_win","Dialog"),"UMSF48_LiveOwner","UMSF48
     install(vm,code[code.rfind("\n",0,start)+1:code.index("\n}",start)+2].replace("string issue;",'string issue="";'))
 vm.eval("""
 let gv_win=0,gv_pic=0,gv_text=0,gv_end=0;
-const kinds=new Map(),c_triggerControlTypeImage=2,c_triggerControlTypeLabel=3,c_maxPlayers=3;
+const kinds=new Map(),c_triggerControlTypeImage=2,c_triggerControlTypeCheckBox=4,c_triggerControlTypeLabel=3,c_maxPlayers=3;
 const c_invalidDialogControlId=0,c_playerTypeUser=1,c_playerStatusActive=1;
 const libA55E0401_gv_ums_src=0,libA55E0401_gv_ums_sec=0;
 const UMS_LoadString=k=>bank.get(k),UMS_LoadColor=UMS_LoadString;

@@ -24,7 +24,10 @@ def describe(report, profiles):
         if len(parts) != 4 or parts[:2] != ["Partial", "Control"]:
             continue
         path = parts[2]
-        if path in profiles:
+        if profiles.get(path) == "CheckBox":
+            report[i] = (f"Supported\tControl\t{path}\tStock checkbox with ordered form factory. "
+                         "Mapped checked flag, layout and wildcard callback checked. External bank excluded.")
+        elif path in profiles:
             detail = "Image, tint, tiling and blend journal" if profiles[path] == "Image" else "Localized caption journal presence"
             report[i] = (f"Supported\tControl\t{path}\tStock decoration with separate window and child factories. "
                          f"{detail}, per-seat flags, geometry and owner checked. No direct event bindings.")
@@ -33,10 +36,19 @@ def describe(report, profiles):
 def verify(words, ends, rows, raw, split):
     """Match both guards to the exact bank key and the final control expression."""
     from ..presentation import binding_key
+    verify_forms(words, ends, rows, raw, split)
     guards = {}
     supported = {r.split("\t")[2] for r in rows if r.startswith("Supported\tControl\t")
-                 and "\tStock decoration with separate window" in r}
+                 and ("\tStock decoration with separate window" in r or "\tStock checkbox with ordered" in r)}
     for row in rows:
+        if row.startswith("CheckedRoute49\t"):
+            child = row.split("\t")[2]
+            key = '"' + binding_key(child, "Control") + '"'
+            if key not in guards:
+                if child not in supported or key not in raw or child not in split or raw[key][2] != "c_triggerControlTypeCheckBox":
+                    raise ValueError(f"Unproven checkbox {child}")
+                guards[key] = raw[key]
+                supported.remove(child)
         if not row.startswith("Decoration49\t"):
             continue
         _, role, child, parent, kind, effects = row.split("\t")
@@ -73,3 +85,47 @@ def verify(words, ends, rows, raw, split):
             pending.remove((phase, key))
     if pending:
         raise ValueError("Missing decoration guard")
+
+
+def verify_forms(words, ends, rows, raw, split):
+    """Check that the packed window factory retained the original control order."""
+    from ..presentation import binding_key
+    forms = {}
+    for row in rows:
+        if not row.startswith("StockForm49\t"):
+            continue
+        _, role, owner, total, names = row.split("\t")
+        fn = "UMSX_UI"+binding_key(owner, "Dialog")
+        if role != "Dialog" or fn in forms or not total.isdecimal():
+            raise ValueError(f"Bad stock form {owner}")
+        forms[fn] = owner, int(total), names.split(",")
+    if not forms:
+        return
+    seen = set()
+    for i, fn in enumerate(words):
+        if fn not in forms or words[i-1] != "void" or words[i+1:i+4] != ["(", ")", "{"]:
+            continue
+        owner, total, fields = forms[fn]
+        names = []
+        calls = 0
+        for j in range(i+4, ends[i+3]):
+            if not words[j].startswith("UMSX_libNtve_gf_CreateDialogItem"):
+                continue
+            calls += 1
+            if words[j+1:j+4] != ["(",owner,","]:
+                raise ValueError(f"Wrong form owner {owner}")
+            if words[j-1] != "=":
+                if not words[j].endswith("Label"):
+                    raise ValueError(f"Unclaimed interactive control in {owner}")
+                continue
+            child = words[j-2]
+            key = '"' + binding_key(child,"Control") + '"'
+            kind = words[j].replace("UMSX_libNtve_gf_CreateDialogItem","c_triggerControlType")
+            if raw.get(key) != (child, owner, kind) or split.get(child) != owner:
+                raise ValueError(f"Wrong stock control {child}")
+            names.append(child)
+        if calls != total or names != fields or fn in seen:
+            raise ValueError(f"Changed stock form order for {owner}")
+        seen.add(fn)
+    if seen != forms.keys():
+        raise ValueError("Missing stock form factory")
