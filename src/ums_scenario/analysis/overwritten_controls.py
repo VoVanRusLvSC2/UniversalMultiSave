@@ -11,10 +11,25 @@ def anchor_edits(tree, sources, path):
     constructor result and all proven relative uses to a persistent slot.
     """
     text = sources[path]
-    for chain, local, decl, positions in tree["widgets"].get("startupAnchors", ()):
+    ordinals = {}
+    for chain, local, decl, positions, *loop in tree["widgets"].get("startupAnchors", ()):
+        if loop:
+            # Number repeated uses of a scratch variable by source order,
+            # independent of comments and whitespace.
+            identity = (chain[0], local)
+            ordinals[identity] = ordinals.get(identity, 0) + 1
+            local += "#" + str(ordinals[identity])
         key = "gv_umsAnchor48_" + sha256((chain[0]+"."+local).encode()).hexdigest()[:16]
         if any(key in src or (other != path and any(name in src for name in chain))
                for other, src in sources.items()):
+            continue
+        if loop:
+            stop, size, cursor = loop[0]
+            if not (0 < decl < stop <= len(text) and text[decl-1] == text[stop-1] == ";"
+                    and 1 <= size <= 256 and cursor in ("IntLoopCurrent", "IntLoopCurrentDeprecated")):
+                raise ValueError(f"Bad startup control loop for {local}")
+            yield decl, decl, f" int[{size}] {key};"
+            yield stop, stop, f" {key}[{cursor}()] = DialogControlLastCreated();"
             continue
         if not (positions and 0 < decl < min(positions) and text[decl-1] == ";"
                 and all(text.startswith(local, offset) for offset in positions)):

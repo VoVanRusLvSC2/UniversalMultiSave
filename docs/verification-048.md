@@ -1852,3 +1852,22 @@ included in the dependency graph alongside placement after the handoff.
   737 to 745. All eight additions are Partial. No existing verdict changed.
 - This is not a gameplay test. Some references still require a live
   control, including anchors with dependent writeout labels.
+
+### R713–714 · Placement hosts across cells and layout bindings
+
+R713 passed packed inspection but lost ten UI routes in the comparison
+against R706. Five Boss children lost both typed creation and position
+capture. R714 resolves adjacent LastCreated aliases, uses proven standard
+frame paths and mirrors a temporary host per bounded startup loop cell.
+The packed Boss script includes the five-cell mirror, the cursor write,
+registration and parent checks. All five child routes returned.
+
+- Full R714 offline suite exited 0 with 916 PASS lines.
+- All twelve builds and packed inspections passed on the same revision.
+  Static comparison against R706 lost no fields or UI routes. Boss added
+  two fields and Fallen eight, all Partial. No existing verdict changed.
+- Reports cover 204,052 calls, 1,379 resumable waits and 350 custom waits.
+  Of 9,225 fields, 8,034 are Supported and 1,191 Partial (817 controls,
+  216 dialogs and 158 other fields). No Blocked or Unsupported field rows.
+  These are static units of evidence, not in-game outcomes.
+- The twelve builds precede the separate writeout configuration change.

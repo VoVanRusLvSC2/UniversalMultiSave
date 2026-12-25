@@ -816,7 +816,8 @@ def generate(
     live_links = {}
     if expanded:
         live_links = live_owners.emit(source, live_fields, specialized, report, lines, rows,
-                                      raw, builders, split_children, handoffs, aliases, scripts.wait_control_sites)
+                                      raw, builders, split_children, handoffs, aliases, scripts.wait_control_sites,
+                                      {path for path, bindings in routes if "[" not in path and len(bindings)==1})
         from .compiler.dialogs import emit_constructors, label_resets
         if children:
             lines.append(galaxy("ChildPresence48"))

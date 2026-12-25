@@ -36,6 +36,41 @@ function umsControlReplacements({tag,spell,call,sdkUI,defs,visibilityOnly,localI
     return {hidden,replacement};
 }
 
+// A local and a global cell can receive the same newly created control.
+// Resolve the local only in the same straight-line block, before any cursor
+// change. This is placement evidence, not a rewrite of either assignment.
+function umsPlacementHost(host,{tag,spell,call,sdkUI}) {
+    if (tag(host)!=="Identifier") return host;
+    const setter=host.parent.parent, list=setter.parent?.statements;
+    if (!list) return host;
+    let fn=setter;
+    while(fn && tag(fn)!=="FunctionDeclaration") fn=fn.parent;
+    if (!fn?.body.statements.some(s=>tag(s)==="VariableDeclaration" &&
+            spell(s.type)==="int" && spell(s.name)===spell(host))) return host;
+    const claim=expr=>tag(expr)==="BinaryExpression" && tag(expr.operatorToken)==="EqualsToken" &&
+        call(expr.right)==="DialogControlLastCreated" && sdkUI(expr.right);
+    for(let i=list.indexOf(setter)-1;i>=1;i--) {
+        const stmt=list[i], expr=stmt.expression;
+        if (tag(stmt)!=="ExpressionStatement") break;
+        if (claim(expr)) {
+            const previous=list[i-1].expression;
+            if (tag(list[i-1])==="ExpressionStatement" && claim(previous) &&
+                spell(previous.left)===spell(host)) return expr.left;
+            if (tag(expr.left)!=="ElementAccessExpression") break;
+        } else if (!call(expr)) break;
+        // A nested mutation could change the local or one of its indices.
+        const stack=[expr];
+        while(stack.length) {
+            const n=stack.pop();
+            if ((tag(n)==="BinaryExpression" && n!==expr && spell(n.operatorToken).includes("=")) ||
+                (["PrefixUnaryExpression","PostfixUnaryExpression"].includes(tag(n)) &&
+                    ["++","--"].includes(spell(n.operatorToken)))) return host;
+            sdk_utils.forEachChild(n,c=>{stack.push(c);});
+        }
+    }
+    return host;
+}
+
 function umsControlClaimTail({tag,spell,call,sdkUI,defs,hiddenCalls,shadowedConstants,
                               path,claimIndices,localIndices,journalOnly}) {
     // Only the post-assignment scan may consume these setters. Do not
@@ -70,10 +105,20 @@ function umsControlClaimTail({tag,spell,call,sdkUI,defs,hiddenCalls,shadowedCons
             return ["TrueKeyword","FalseKeyword"].includes(tag(second)) && all(third);
         if (name!=="DialogControlSetPositionRelative" || !all(second) ||
                 ![third,relative,x,y].every(numeric)) return false;
-        const indices=axes(lhs), targets=axes(host);
-        if (!indices || !targets || path(host)===path(lhs) ||
+        const reference=umsPlacementHost(host,{tag,spell,call,sdkUI});
+        const selector=node=>{
+            if(tag(node)==="ElementAccessExpression") {
+                const cursor=node.argumentExpression, getter=call(cursor);
+                if (["IntLoopCurrent","IntLoopCurrentDeprecated"].includes(getter) &&
+                    !cursor.arguments.length && !hiddenCalls.has(getter) && !defs.has(getter) &&
+                    umsDialogNeutral.get(getter)===0 && axes(node.expression)?.length===0) return [getter+"()"];
+            }
+            return axes(node);
+        };
+        const indices=selector(lhs), targets=selector(reference);
+        if (!indices || !targets || path(reference)===path(lhs) ||
                 indices.length!==targets.length || indices.some((v,i)=>v!==targets[i])) return false;
-        anchors.add(host);
+        anchors.add(reference);
         return true;
     }
     // Local spacing counters may be interleaved with styling. Once a

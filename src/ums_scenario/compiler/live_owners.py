@@ -162,7 +162,7 @@ def _distinct_slots(slots, dimensions):
     return len(slots) == len({tuple(slot[i] for i in columns) for slot in slots})
 
 
-def raw_kinds(tree, owners, dimensions, handoffs=None, builders=(), wait_sites=None):
+def raw_kinds(tree, owners, dimensions, handoffs=None, builders=(), wait_sites=None, stock_anchors=()):
     """All writers must prove the same native type and resolved owner.
 
     A single loop writer can cover an entire family. For separate writer
@@ -177,7 +177,8 @@ def raw_kinds(tree, owners, dimensions, handoffs=None, builders=(), wait_sites=N
     kinds = defaultdict(list)
     replacements = set(facts.get("replacedControls", ()))
     # A relative layout stores a stable key, never the transient engine ID.
-    # Require the anchor to participate in the same live owner pass.
+    # A scalar stock frame with an immutable layout path is rebound by
+    # the layout pass. Other anchors must participate in this owner pass.
     anchors = defaultdict(set)
     for index, anchor in facts.get("relativeControls", ()):
         anchors[index].add(anchor)
@@ -196,7 +197,7 @@ def raw_kinds(tree, owners, dimensions, handoffs=None, builders=(), wait_sites=N
                 continue
             if any(anchor not in paths or owners[paths[anchor]] != owners[child]
                    or dimensions.get(paths[anchor]) != dimensions.get(child)
-                   for anchor in anchors[index]):
+                   for anchor in anchors[index] if anchor not in stock_anchors):
                 continue
             if index not in replacements:
                 initial[name] += 1
@@ -289,14 +290,14 @@ def split_indexed_children(tree, owners, kinds, builders, alternatives, report):
 
 
 def emit(source, fields, exclude, report, lines, rows, raw, builders, alternatives,
-         handoffs=None, aliases=None, wait_sites=None):
+         handoffs=None, aliases=None, wait_sites=None, stock_anchors=()):
     """Never claim a field already handled by a specialized restore route."""
     if not fields or "DialogControl" not in source:
         return {}
     dimensions = {p: loops for p, _, loops in rows}
     tree = index(source)
     owners = resolve(tree, {p:t for p,t in fields.items() if p not in exclude}, dimensions)
-    raw.update(raw_kinds(tree, owners, dimensions, handoffs, builders, wait_sites))
+    raw.update(raw_kinds(tree, owners, dimensions, handoffs, builders, wait_sites, stock_anchors))
     split_indexed_children(tree, owners, raw, builders, alternatives, report)
     if owners:
         from .selections import linked_constructors

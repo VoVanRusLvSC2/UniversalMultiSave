@@ -273,3 +273,45 @@ A known slot can participate in restore while its control still exists.
 Creating a new control also requires a verified type and recoverable
 consumers. A writeout label or an opaque reference can prevent allocation
 for the whole upstream chain.
+
+### Choosing a placement reference
+
+Resolve the reference independently of the child constructor. The same
+control can be reachable through a temporary, a persistent field and a
+layout path. Retain one durable identity for placement.
+
+| Evidence in the source | Reference used on load | Limit |
+| --- | --- | --- |
+| Adjacent assignments of LastCreated to a local and a persistent cell | Cell with matching index expressions | Same straight-line block |
+| Private startup loop with a temporary host reused on each iteration | Mirror array indexed by the original GUI loop cursor | Literal inclusive bounds in 0..255, validated calls and matched begin/step/end |
+| Standard frame with a proven scalar layout path | Current layout binding | No indexed or dynamic path |
+
+The mirror is inserted after the temporary receives the handle. Size it
+by the highest index plus one, including an unused prefix for loops that
+start above zero. Each assignment site has a separate array. The map can
+reuse the local later. The array stores handles, not permission to create
+those objects. Retain the parent check and resolve the new IDs before
+applying layout. See [placement tests](../src/tests/test-placement-host48.py).
+
+## Applying the same checks outside the UI
+
+A saved handle is a reference into a particular world. For each family,
+establish the identity, the state that changes and an observable result
+after the next scenario action. Keep family-specific engine operations
+separate. Share the phase ordering and the regression checks.
+
+| Family | Identity to resolve | Failure to test after loading |
+| --- | --- | --- |
+| Region and revealer | Region geometry, owner and attachment | Future visibility survives or a destroyed source reveals twice |
+| Trigger and timer | Registration, instance generation and deadline | Old callback fires again or the next interval is lost |
+| Timer window | Timer identity and parent window | Correct digits on a window bound to the wrong timer |
+| Actor and sound | Host, playback instance and timeline | Future instance survives or a past cue fires a story action twice |
+| Objective and ping | Mission object, progress and recipients | Text rewinds but the next completion event is lost |
+| Bank and script data | Map namespace, field type and presence | An absent entry returns as zero or a future key survives |
+
+For each case, save before a change, change the world, load, then repeat
+the change. Compare against an uninterrupted trace. Include the reverse
+direction and a fresh session. Test both a missing child and a foreign
+child reusing the numeric handle. Treat stored configuration, successful
+allocation and verified behavior as distinct results. This table describes
+test obligations, not a coverage claim.
