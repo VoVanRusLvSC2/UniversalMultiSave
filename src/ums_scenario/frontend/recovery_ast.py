@@ -190,9 +190,15 @@ def _ranges(source, tree):
     return tree
 
 
-@lru_cache(maxsize=3)
 def index(source):
-    return parse_tree(source)
+    from .tree_cache import current
+    return _index(current(), source)
+
+
+@lru_cache(maxsize=3)
+def _index(scope, source):
+    from .tree_cache import cached
+    return cached(scope, source, parse_tree)
 
 
 @lru_cache(maxsize=1)

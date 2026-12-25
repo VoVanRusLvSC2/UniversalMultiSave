@@ -706,7 +706,12 @@ def expand(
     if expanded:
         from ums_scenario.analysis.overwritten_controls import retain_controls
         code = retain_controls(locals_, code)
-    scripts = scan_scripts(root, code, locals_, source, dependencies) if expanded else None
+    scripts = None
+    if expanded:
+        from ums_scenario.frontend.tree_cache import project
+        settings = dict(keep=keep, expanded=expanded, strict=strict, players=players, banks_only=banks_only)
+        with project({"<export>": code, **locals_}, settings, dependencies):
+            scripts = scan_scripts(root, code, locals_, source, dependencies)
     if keep:
         code = retain(root, code)
     # Only instrument native calls present in editable map-level custom code.

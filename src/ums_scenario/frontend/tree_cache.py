@@ -1,0 +1,89 @@
+"""Opt-in local Recovery cache for repeated batch builds. No map data in output."""
+from contextlib import contextmanager
+from contextvars import ContextVar
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import tempfile
+
+_scope = ContextVar("recovery_cache", default=None)
+
+
+def fingerprint(files, settings, rules):
+    digest = sha256()
+
+    def add(data):
+        digest.update(len(data).to_bytes(8, "big"))
+        digest.update(data)
+
+    add(json.dumps(settings, sort_keys=True).encode())
+    # Include order can change name resolution.
+    for path, text in files.items():
+        add(str(path).encode())
+        add(text.encode())
+    for path in sorted(rules):
+        add(path.as_posix().encode())
+        add(path.read_bytes())
+    return digest.hexdigest()
+
+
+@contextmanager
+def project(files, settings, dependencies):
+    directory = os.getenv("UMS_AST_CACHE")
+    scope = None
+    if directory:
+        root = Path(__file__).resolve().parents[1]
+        rules = [p for p in root.rglob("*") if p.suffix in {".js", ".json", ".py"}]
+        for path in map(Path, dependencies):
+            if path.is_file():
+                rules.append(path)
+            elif path.is_dir():
+                rules.extend(p for p in path.rglob("*") if p.is_file() and p.suffix.lower() in {".galaxy", ".triggerlib", ".sc2lib", ".sc2mod", ".xml"})
+            else:
+                break  # Unknown dependencies must not share a persistent entry.
+        else:
+            try:
+                scope = Path(directory) / fingerprint(files, settings, rules)
+            except (OSError, TypeError):
+                pass
+    token = _scope.set(scope)
+    try:
+        yield
+    finally:
+        _scope.reset(token)
+
+
+def current():
+    return _scope.get()
+
+
+def cached(scope, source, parse):
+    if scope is None:
+        return parse(source)
+    key = sha256(source.encode()).hexdigest()
+    target = scope / (key + ".json")
+    try:
+        raw = target.read_bytes()
+        checksum, payload = raw.split(b"\n", 1)
+        if sha256(scope.name.encode() + key.encode() + payload).hexdigest().encode() == checksum:
+            return json.loads(payload)
+    except (OSError, ValueError, RecursionError):
+        pass
+    tree = parse(source)
+    temp = None
+    try:
+        payload = json.dumps(tree, separators=(",", ":")).encode()
+        checksum = sha256(scope.name.encode() + key.encode() + payload).hexdigest().encode()
+        scope.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=scope, delete=False) as stream:
+            temp = Path(stream.name)
+            stream.write(checksum + b"\n" + payload)
+        temp.replace(target)
+    except (OSError, RecursionError, TypeError):
+        if temp:
+            try:
+                temp.unlink(missing_ok=True)
+            except OSError:
+                pass
+    return tree
