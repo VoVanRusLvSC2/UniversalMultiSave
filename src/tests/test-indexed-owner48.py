@@ -1,4 +1,6 @@
 """Indexed live controls must use the exact window axes from their AST."""
+from widget_vm48 import widget_vm, install
+from ums_scenario.analysis.globals import ScriptState
 from ums_scenario.fields import generate
 from ums_scenario.frontend.recovery_ast import index
 from ums_scenario.parser.lexer import tokens, pairs
@@ -64,3 +66,136 @@ for change in [
 ]:
     check(change)
 print("PASS projected dialog arrays, permutations, decoded selection indices and conflicting origins")
+
+# A fixed menu column does not participate in choosing the player's window.
+check(source.replace("gv_item[i][j]=", "gv_item[i][1]="), "gv_host[i0]")
+check(source.replace("gv_item[i][j]=", "gv_item[0][j]=").replace("gv_host[i]", "gv_host[j]"), "gv_host[i1]")
+check(source.replace("gv_item[i][j]=", "gv_item[0][j]="))
+check(source.replace("gv_item[i][j]=", "gv_item[i][GetColumn()]="))
+print("PASS literal menu columns preserve the dynamic window axis and reject unknown indices")
+
+menu = source.split("void Pick")[0].replace("gv_item[i][j]=", "gv_item[i][1]=").replace(
+    "    gv_item[i][1]=DialogControlLastCreated();", """
+    gv_item[i][1]=DialogControlLastCreated();
+    DialogControlSetEnabled(gv_item[i][1],PlayerGroupSingle(i),false);
+    DialogControlCreate(gv_host[i],c_triggerControlTypeButton);
+    gv_item[i][2]=DialogControlLastCreated();
+    DialogCreate(75,75,c_anchorTopLeft,192,-3,false);
+    gv_next[i]=DialogLastCreated();
+    DialogSetImageVisible(gv_next[i],false);""")
+menu = "int[4] gv_next;"+menu
+code, report = generate(menu, [], [], expanded=True)
+assert "LiveControl48\tControl\tgv_item[i0][i1]\tgv_host[i0]" in report, report[:900]
+assert not index(code)["errors"]
+for conflict in [
+    menu.replace("[i][2]=", "[i][1]="),
+    menu.replace("[i][2]=", "[i][3]="),
+    menu.replace("[i][2]=", "[i][j]="),
+    menu.replace("Single(i)", "Single(Hide(DialogControlLastCreated()))"),
+    menu.replace("192,-3", "192,Store(DialogControlLastCreated())"),
+    menu.replace("gv_next[i]=", "gv_next[Alias(DialogControlLastCreated())]="),
+    menu.replace("false);\n}", "false); int alias=DialogControlLastCreated();\n}"),
+]:
+    assert "LiveControl48" not in generate(conflict, [], [], expanded=True)[1]
+print("PASS disjoint fixed menu slots, per-seat flags, window handoff and alias rejection")
+
+# Every phase must address the same physical cell. Comparing only the base
+# hash misses a swapped axis or a whole column collapsed into one bank key.
+def audit_menu(script):
+    stream = list(tokens(script))
+    return verify_live_owners(stream, pairs(stream), report.splitlines())
+
+
+assert audit_menu(code) == 1
+suffix = '+"_"+IntToString(i0)+"_"+IntToString(i1);'
+for fn in ("UMS_AutoCheckFields", "UMS_AutoSave", "UMS_AutoPrepareFields"):
+    start = code.index(("bool " if fn=="UMS_AutoCheckFields" else "void ")+fn+"(")
+    pos = code.index(suffix,start)
+    for wrong in ('+"_"+IntToString(i1)+"_"+IntToString(i0);', '+"_"+IntToString(i0);'):
+        try:
+            audit_menu(code[:pos]+wrong+code[pos+len(suffix):])
+        except ValueError as exc:
+            assert "control key" in str(exc), exc
+        else:
+            raise AssertionError("wrong menu key accepted in "+fn)
+print("PASS indexed bank keys reject swapped or missing axes in all three phases")
+
+handoff = source.replace("Create(77);", "DialogCreate(77,100,c_anchorTop,0,0,false);").replace(
+    "DialogControlCreate(gv_host[i],", "DialogControlCreate(DialogLastCreated(),")
+check(handoff, "gv_host[i0]")
+middle = "DialogControlCreate(DialogLastCreated(),"
+check(handoff.replace(middle, "DialogSetVisible(DialogLastCreated(),PlayerGroupSingle(i),false); "+middle), "gv_host[i0]")
+check(handoff.replace("    gv_item", "    DialogControlSetVisible(DialogControlLastCreated(),PlayerGroupSingle(i),true); gv_item"), "gv_host[i0]")
+for change in ["i+=1;", "i=j;", "Wait(1,c_timeGame);", "Foo();",
+               "DialogCreate(42,1,1,0,0,false);", "gv_host[j]=DialogLastCreated();"]:
+    check(handoff.replace(middle, change+middle))
+print("PASS indexed LastCreated dialog handoff rejects index drift, alias, replacement and yield")
+
+# Isolated dialog arrays are already serialized. Their cells may still own
+# controls outside the isolated group and must participate in projection.
+
+state = ScriptState(widgets={"gv_host[]":"Dialog"})
+direct = menu.replace("Create(77);", "DialogCreate(77,100,c_anchorTop,0,0,false);")
+code, report = generate(direct, [], [], expanded=True, scripts=state)
+assert "AST isolated UI lifetime" in report
+assert "LiveControl48\tControl\tgv_item[i0][i1]\tgv_host[i0]" in report
+assert audit_menu(code) == 1
+assert "LiveOwnerCheck" not in generate(direct+"void End(int i){DialogDestroy(gv_host[i]);}",
+                                         [], [], expanded=True, scripts=state)[1]
+print("PASS isolated indexed window owns separate menu without bypassing destruction checks")
+
+# Run the generated loops against distinct engine handles, not just a
+# projection model. The same saved row is reused across repeated sessions.
+vm = widget_vm("int umsl47DialogEpoch;\nbool UMSL47_DialogSurface")
+vm.eval("""
+let gv_host=[31,32,33,34], gv_next=[0,0,0,0], gv_selected=0;
+let gv_item=Array.from(gv_host,()=>[0,0,0]), state=new Map();
+const c_invalidDialogControlId=0,c_triggerControlTypeButton=2;
+function DialogControlGetType(id){if(!pictures.has(id))throw Error("dead handle");return 2}
+function UMS_RegisterControl(key,id){UMSX_Key(key,0,id)}
+function UMSX_DialogControlCreate(panel,type){
+ if(!engine.has(panel)||type!==2)throw Error("wrong factory");
+ pictures.set(++seq,panel);return seq;
+}
+function UMS_LoadString(k){return bank.get(k)}
+function UMSX_Control(key,id,save){
+ if(save)bank.set(key,state.get(id));else state.set(id,bank.get(key));
+}
+function expect(ok){if(!ok)throw Error("menu rollback "+JSON.stringify(errors))}
+""")
+for symbol in ("UMSF48_SaveRaw", "UMSF48_CheckRaw", "UMSF48_PrepareRaw", "UMSF48_LiveOwner",
+               "UMS_AutoSave", "UMS_AutoPrepareFields", "UMS_AutoCheckFields"):
+    start = code.rfind("\n", 0, code.index(" "+symbol+"("))+1
+    install(vm, code[start:code.index("\n}",start)+2])
+vm.eval("""
+for(let i=0;i<4;i++){
+ engine.add(gv_host[i]);
+ for(let j=1;j<=2;j++){
+  const id=gv_item[i][j]=UMSX_DialogControlCreate(gv_host[i],2);
+  reverse.set("initial"+id,id);
+  state.set(id,i*10+j);
+ }
+}
+UMS_AutoSave();
+expect(samples===8);
+for(let n=0;n<100;n++){
+ pictures.clear();engine.clear();reverse.clear();state.clear();
+ for(let i=0;i<4;i++){
+  engine.add(gv_host[i]=1000+4*n+i);
+  gv_item[i]=[UMSX_DialogControlCreate(gv_host[i],2),0,0];
+ }
+ expect(UMS_AutoCheckFields(false,true));
+ UMS_AutoPrepareFields();UMS_AutoPrepareFields();
+ expect(errors.length===0 && pictures.size===8 && releases===4*(n+1));
+ for(let i=0;i<4;i++){
+  expect(gv_item[i][0]===0);
+  for(let j=1;j<=2;j++){
+   let id=gv_item[i][j];
+   expect(pictures.get(id)===gv_host[i] && state.get(id)===10*i+j);
+  }
+ }
+}
+pictures.set(gv_item[2][1],gv_host[3]);
+expect(!UMS_AutoCheckFields(false,true) && errors.pop()[0]==="UMS.Block");
+""")
+print("PASS generated indexed menu x100, four windows, two columns, retired slots and wrong owner")

@@ -9,6 +9,17 @@ def _join(words):
     return re.sub(r"\bumsLocal_(k|i\d+)_*\b", r"\1", "".join(words))
 
 
+def _verify_key(words, start, key, child, phase):
+    """Check the complete cell address, including the order of every axis."""
+    axes = re.findall(r"\[(i\d+)\]", child)
+    expected = "k=" + key + "".join('+"_"+IntToString(' + axis + ')' for axis in axes) + ";"
+    # Include the terminator so an extra column cannot share the same prefix.
+    stop = words.index(";", start)
+    actual = _join(words[start-2:stop+1])
+    if actual != expected:
+        raise ValueError(f"Wrong control key for {child} in {phase}")
+
+
 def _verify_destination(words, ends, call, child):
     """A recreated handle, its liveness gate and the property write must agree."""
     start = call - 1
@@ -77,6 +88,8 @@ def verify_live_owners(stream, ends, rows):
         for j in range(brace+1, ends[brace]):
             if words[j].startswith('"A') and words[j-1] == "=":
                 key = words[j]
+                if key in claims:
+                    _verify_key(words, j, key, claims[key][0], fn)
             if fn == "UMS_AutoPrepareFields" and words[j] in factories:
                 if words[j+1:j+4] != ["(", ")", ";"]:
                     raise ValueError("Invalid split window builder call")

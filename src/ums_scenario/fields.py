@@ -337,7 +337,9 @@ def generate(
                 and shape(path) not in scripts.scalar_widgets
                 and path not in stock and path not in image_recipes
                 and not (t == "Control" and loops and re.match(r"lib\w+_gv_", path))):
-            if t == "Dialog" and not loops:
+            # A separately tracked child may share an indexed window.
+            # resolve() validates the projection and bounds before using it.
+            if t == "Dialog":
                 live_fields[path] = t
             report.append(f"Partial\t{t}\t{path}\tAST isolated UI lifetime, live properties only")
             rows.append((path,t,loops))

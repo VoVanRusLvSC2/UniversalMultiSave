@@ -410,9 +410,12 @@ function umsWidgets(file,text,lazy=[]) {
         return tag(node)==="Identifier" ? indices : null;
     }
     function projection(lhs, parent, adjacent) {
-        const child=localIndices(lhs), host=localIndices(parent);
-        if (!adjacent || !child || !host || !host.length || new Set(child).size!==child.length)
-            return null;
+        // A literal child column still occupies an axis, but cannot select a
+        // dynamic window. Reject repeated cursors, not repeated constants.
+        const child=claimIndices(lhs), host=localIndices(parent);
+        if (!adjacent || !child || !host || !host.length) return null;
+        const cursors=child.filter(axis=>!/^\d+$/.test(axis));
+        if (new Set(cursors).size!==cursors.length) return null;
         // Locals cannot be changed by a nested author call in a later
         // constructor argument. A global loop cursor does not have that guarantee.
         let fn=lhs;
@@ -474,16 +477,63 @@ function umsWidgets(file,text,lazy=[]) {
             case "libNtve_gf_CreateDialogItemImage": return "c_triggerControlTypeImage";
         }
     }
-    // These immediate setters do not export LastCreated or create another
-    // object. Their values are already in the per-seat layout and fade logs.
+    // A window handoff does not consume LastCreated for controls. Only
+    // cross simple native statements whose arguments cannot export it.
     function journalOnly(node) {
-        if (!sdkUI(node) || !["DialogControlFadeTransparency","DialogControlSetFullDialog",
-            "DialogControlSetVisible","DialogControlSetEnabled"].includes(call(node))) return false;
+        if (tag(node)==="BinaryExpression" && tag(node.operatorToken)==="EqualsToken")
+            return claimIndices(node.left)!==null && call(node.right)==="DialogLastCreated" && sdkUI(node.right);
+        if (!sdkUI(node)) return false;
+        const literal=v=>["TrueKeyword","FalseKeyword","NumericLiteral"].includes(tag(v));
+        const plain=v=>literal(v) || tag(v)==="Identifier" || claimIndices(v)!==null;
         const [item,group,...values]=node.arguments;
-        return call(item)==="DialogControlLastCreated" && sdkUI(item) &&
-            call(group)==="PlayerGroupAll" && !group.arguments.length &&
-            !defs.has("PlayerGroupAll") && !hiddenCalls.has("PlayerGroupAll") &&
-            values.every(v=>["TrueKeyword","FalseKeyword","NumericLiteral"].includes(tag(v)));
+        const name=call(node);
+        if (name==="DialogCreate") return node.arguments.every(v=>plain(v) ||
+            (tag(v)==="PrefixUnaryExpression" && tag(v.operand)==="NumericLiteral"));
+        if (name==="DialogSetImageVisible") return plain(item) && literal(group);
+        if (!["DialogControlFadeTransparency","DialogControlSetFullDialog",
+            "DialogControlSetVisible","DialogControlSetEnabled","DialogSetVisible"].includes(name)) return false;
+        const getter=name==="DialogSetVisible" ? "DialogLastCreated" : "DialogControlLastCreated";
+        return (claimIndices(item)!==null || (call(item)===getter && sdkUI(item))) &&
+            ((call(group)==="PlayerGroupAll" && !group.arguments.length) ||
+             (call(group)==="PlayerGroupSingle" && group.arguments.length===1 && plain(group.arguments[0]))) &&
+            !defs.has(call(group)) && !hiddenCalls.has(call(group)) && values.every(literal);
+    }
+    function stableArguments(expr) {
+        const stack=[...expr.arguments];
+        while (stack.length) {
+            const node=stack.pop(), type=tag(node);
+            if (type==="BinaryExpression" && !["==","!=","<",">","<=",">=","&&","||","+","-","*","/","%"]
+                .includes(spell(node.operatorToken))) return false;
+            if (type==="PostfixUnaryExpression" || (type==="PrefixUnaryExpression" &&
+                /^[+-]{2}/.test(spell(node)))) return false;
+            sdk_utils.forEachChild(node,child=>{stack.push(child);});
+        }
+        return true;
+    }
+    // Resolve a LastCreated window through its indexed handoff only inside
+    // the same straight-line block. The ordinary owner proof already ruled
+    // out calls that change the window. Also rule out cursor changes here.
+    function windowAxis(list,at,site,lhs) {
+        if (!site.startsWith("#") || !stableArguments(list[at].expression)) return null;
+        let target=null;
+        for (let i=at-1;i>=0;i--) {
+            const stmt=list[i], expr=stmt.expression;
+            if (tag(stmt)!=="ExpressionStatement") return null;
+            if ("#"+expr.pos===site) return target;
+            if (tag(expr)==="BinaryExpression" && tag(expr.operatorToken)==="EqualsToken" &&
+                call(expr.right)==="DialogLastCreated" && sdkUI(expr.right)) {
+                if (target || !localIndices(expr.left)?.length) return null;
+                const axes=projection(lhs,expr.left,true);
+                if (!axes) return null;
+                target={parent:path(expr.left),axes};
+                continue;
+            }
+            if (!target && !journalOnly(expr) && !(tag(expr)==="BinaryExpression" &&
+                tag(expr.operatorToken)==="EqualsToken" && claimIndices(expr.left) &&
+                call(expr.right)==="DialogControlLastCreated" && sdkUI(expr.right)) &&
+                !(sdkUI(expr) && stockType(expr) && stableArguments(expr))) return null;
+        }
+        return null;
     }
     function recordNative(n,kind,creator) {
         const stmt=n.parent, list=stmt.parent?.statements;
@@ -539,7 +589,7 @@ function umsWidgets(file,text,lazy=[]) {
             if (c ? parentArg || /^(DialogControlCreate(?:InPanel)?(?:FromTemplate)?|libNtve_gf_CreateDialogItem(Image|Button|Label|CheckBox))$/.test(factory)
                   : factory==="DialogCreate") {
                 const arg=parentArg || expr.arguments[0];
-                const parent=!c ? "#"+expr.pos : call(arg)==="DialogLastCreated" ? ownerOf(list,i)
+                let parent=!c ? "#"+expr.pos : call(arg)==="DialogLastCreated" ? ownerOf(list,i)
                     : arg ? path(arg) : "?";
                 // A literal runtime ID or opaque computation is not a traceable owner.
                 if (parentArg) {
@@ -549,8 +599,13 @@ function umsWidgets(file,text,lazy=[]) {
                         expr.expression.pos,n.right.expression.pos,containingFunction(n)]);
                     if (!parent || parent.includes("?")) return false;
                 }
+                const indirect=c && !parentArg && call(arg)==="DialogLastCreated" && sdkUI(arg) &&
+                    list.slice(i+1,list.indexOf(n.parent)).every(s=>journalOnly(s.expression)) &&
+                    windowAxis(list,i,parent,n.left);
+                if (indirect) parent=indirect.parent;
                 if (c && parent.includes("[]"))
-                    ownerIndices.push([id,parent,projection(n.left,arg,!parentArg && list[i+1]===n.parent)]);
+                    ownerIndices.push([id,parent,indirect ? indirect.axes :
+                        projection(n.left,arg,!parentArg && list[i+1]===n.parent)]);
                 const alias=c && !factory.startsWith("DialogControlCreateInPanel") && aliasOf(arg);
                 if (alias) dialogAliases.push([widgetOwners.length,alias]);
                 // A second LastCreated handoff would also need rebinding.

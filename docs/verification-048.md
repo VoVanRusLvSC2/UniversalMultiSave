@@ -617,3 +617,45 @@ two new owner checks and two new split children in addition to those 15
 live controls. No tracked binding or classification disappeared. R503 ran
 concurrently with the image payload fix, so these results only establish
 compiler coverage. Rebuild with the final mod before offline play.
+
+## R507–R517 | Per-player menus and complete bank addresses
+
+A child indexed by player and menu column can belong to a window indexed
+by player alone. R508 reproduced the missing owner projection for a literal
+column. The Recovery traversal now keeps the physical positions of literal
+axes and projects only stable local integer cursors. Multiple writer sites
+qualify for reconstruction only if their coordinates on the common set of
+fixed axes are distinct and in bounds. A dynamic index cannot distinguish
+two writers. Native type and owner agreement are still required.
+
+For a child created via DialogLastCreated, the compiler first resolves the
+actual window creation site. It can then trace a single indexed handoff in
+the same straight-line block, rejecting changes to the loop cursor, other
+windows, duplicate assignments, waits and unknown calls. R512 reproduced
+the lost link on this path. R515 separately reproduced exclusion of indexed
+parents already serialized through the isolated UI route. Such parents can
+now supply ownership evidence to independently tracked children. This
+does not give the child responsibility for recreating the window.
+
+The packed verifier previously accepted a transposed or truncated bank
+address as long as its field hash matched. It now compares the complete
+assignment in preflight, capture and preparation. The six corruptions in
+the regression are rejected. R511 rechecked the archived R498/R503 set
+with the stricter verifier. All twelve passed, with no Blocked or Unsupported
+rows. This was an archive audit across two builds.
+
+R517 executed the emitted menu loops in a simulated runtime for 100 cycles.
+Each cycle allocated four new windows, recreated eight missing buttons,
+removed four future controls and applied preparation twice. Each restored
+cell retained its own value. A wrong owner failed the subsequent preflight.
+
+R514 completed the offline suite with 808 PASS lines before the separate
+R517 execution test. R516 rebuilt and inspected the three packed maps.
+Relative to R509, Probes vs Zealot 2 gained 14 owner checks and four native
+reconstruction paths (the help menu grid and three kick-vote controls).
+Unitazophobia gained one owner check. Zombie Fallen retained its two new
+image paths from R509. R509 had also gained one native control path on
+Probes vs Zealot 2. No UI bindings were lost across these comparisons.
+The nine page handles have parent checks only. Their destruction and reuse
+still require lifecycle proof. Field verdicts are unchanged. Use new
+development checkpoints for changed layouts. No SC2 play session was run.

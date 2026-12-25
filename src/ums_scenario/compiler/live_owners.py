@@ -131,26 +131,32 @@ def resolve(tree, fields, dimensions=None):
 
 
 def _distinct_slots(slots, dimensions):
-    """Prove disjoint literal tuples against each physical array dimension."""
-    if not dimensions:
+    """Prove disjoint assignments even when a menu row is dynamic.
+
+    Compare the fixed columns common to all writers. Projecting away every
+    dynamic axis lets different players use the same physical menu layout.
+    """
+    if not dimensions or not slots:
         return False
-    seen = set()
+    fixed = set(range(len(dimensions)))
     for slot in slots:
         if not slot or len(slot) != len(dimensions):
             return False
-        for literal, (_, bound) in zip(slot, dimensions):
-            if (not literal.isdecimal() or len(literal) > 9 or
-                    str(int(literal)) != literal or int(literal) >= int(bound)):
+        for axis, (literal, (_, bound)) in enumerate(zip(slot, dimensions)):
+            if literal.isidentifier():
+                fixed.discard(axis)
+            elif (not literal.isdecimal() or len(literal) > 9 or
+                  str(int(literal)) != literal or int(literal) >= int(bound)):
                 return False
-        seen.add(tuple(slot))
-    return len(slots) == len(seen)
+    columns = sorted(fixed)
+    return len(slots) == len({tuple(slot[i] for i in columns) for slot in slots})
 
 
 def raw_kinds(tree, owners, dimensions):
     """All writers must prove the same native type and resolved owner.
 
     A single loop writer can cover an entire family. For separate writer
-    sites require disjoint constant indices, never assume that two dynamic
+    sites require disjoint fixed columns, never assume that two dynamic
     expressions select different controls.
     """
     facts = tree.get("widgets") or {}
