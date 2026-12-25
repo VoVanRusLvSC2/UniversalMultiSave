@@ -273,7 +273,7 @@ def transfer(lines: list[str], plan: FieldLayout,
                     continue
             elif plan.expanded and (
                 t == "Dialog"
-                and (action in ("Save", "Prepare") or path in ui.seat_pairs)
+                and (action in ("Save", "Prepare") or path in ui.seat_pairs or path in ui.graph.windows)
                 or t == "Control"
                 and action in ("Save", "Prepare")
             ):
@@ -629,6 +629,8 @@ def transfer(lines: list[str], plan: FieldLayout,
             elif action == "Restore" and t == "Dialog" and path in ui.seat_pairs:
                 modal = ui.seat_pairs[path][1][-1]
                 stmt = f'if (!UMSF48_PlayerPanel(k,{modal},{v},true)) {{ return; }}'
+            elif action == "Restore" and t == "Dialog" and path in ui.graph.windows:
+                stmt = f'if (!UMSF49_VerifyWindow(k,{v})) {{ return; }}'
             elif plan.expanded and save and t == "Dialog":
                 stmt = f'UMS_SaveBool(k+"Live",{v}>0);'
                 if path in ui.seat_pairs:

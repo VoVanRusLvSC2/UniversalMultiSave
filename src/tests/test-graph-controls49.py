@@ -38,7 +38,7 @@ def check(body):
     verify_click_routes(stream,ends,rows)
 code += source
 check(code)
-for old in ("gv_host[i0]=UMSF49_ResolveWindow", "UMSF49_GraphControl(k,0,", "UMSF49_GraphControl(k,gv_item", "gv_item[EventPlayer()][j]"):
+for old in ("UMSF49_VerifyWindow(k,gv_host[i0])", "gv_host[i0]=UMSF49_ResolveWindow", "UMSF49_GraphControl(k,0,", "UMSF49_GraphControl(k,gv_item", "gv_item[EventPlayer()][j]"):
     assert old in code
     try:
         check(code.replace(old, "Bad"+old,1))

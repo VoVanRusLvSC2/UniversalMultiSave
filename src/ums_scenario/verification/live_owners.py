@@ -122,6 +122,31 @@ def verify_live_owners(stream, ends, rows):
     verify_decorations(words, ends, rows, raw, split)
     from .displaced import verify_displaced
     verify_displaced(words, ends, rows, raw)
+    # World-restored verification must address the same indexed dialog
+    # as the factory. A probe on a sibling slot is not evidence.
+    pending = set(roots)
+    for i, fn in enumerate(words):
+        if fn != "UMS_AutoRestore" or words[i+1:i+2] != ["("]:
+            continue
+        brace = ends[i+1]+1
+        if words[brace] != "{":
+            continue
+        key_index = None
+        for j in range(brace+1, ends[brace]):
+            if words[j].startswith('"A') and words[j-1] == "=":
+                key_index = j
+            if words[j] != "UMSF49_VerifyWindow":
+                continue
+            parent = _join(words[j+4:ends[j+1]])
+            if parent not in pending or key_index is None or words[key_index] != '"'+binding_key(parent, "Dialog")+'"':
+                raise ValueError("Wrong window readback handle")
+            _verify_key(words, key_index, words[key_index], parent, fn)
+            start = words.index(";", key_index)+1
+            if _join(words[start:ends[j+1]+6]) != f"if(!UMSF49_VerifyWindow(k,{parent})){{return;}}":
+                raise ValueError("Window mismatch must interrupt restore")
+            pending.remove(parent)
+    if pending:
+        raise ValueError("Missing window readback")
     ready = set()
     for i, fn in enumerate(words):
         if fn not in phases or words[i+1:i+2] != ["("]:

@@ -40,3 +40,39 @@ int UMSF49_ResolveWindow(string key,int id) {
     UMS_RegisterDialog(key,id);
     return id;
 }
+
+// The mod applies panel rows after UMSX_Prepare. Check the mapped audience
+// in the world-restored hook while the loading curtain still owns visibility.
+bool UMSF49_VerifyWindow(string key,int id) {
+    string row;
+    string issue="";
+    int p=1;
+    int q;
+    int audience;
+    int overlay;
+    if (!UMS_LoadBool(key+"Live")) { return true; }
+    row=libA55E0401_gf_GuiGet("dialog_"+key);
+    if (id<=0 || row=="") { issue="presence"; }
+    else if (DialogIsEnabled(id)!=(StringWord(row,2)=="1")) { issue="enabled"; }
+    else if (DialogIsImageVisible(id)!=(StringWord(row,9)=="1")) { issue="background"; }
+    else if (DialogGetRenderPriority(id)!=StringToInt(StringWord(row,11))) { issue="priority"; }
+    else if (DialogGetChannel(id)!=StringToInt(StringWord(row,12))) { issue="channel"; }
+    else if (DialogIsOffscreen(id)!=(StringWord(row,13)=="1")) { issue="offscreen"; }
+    else if (DialogIsModal(id)!=(StringWord(row,14)=="1")) { issue="modal"; }
+    else {
+        audience=StringToInt(StringWord(row,1));
+        overlay=UMSX_OverlayIndex(id);
+        while (issue=="" && p<c_maxPlayers) {
+            q=UMS_GetMappedPlayer(p);
+            if (q>0 && q<c_maxPlayers && PlayerType(q)==c_playerTypeUser &&
+                PlayerStatus(q)==c_playerStatusActive &&
+                UMSX_WindowVisibility(id,overlay,q,true,false)!=((audience&(1<<p))!=0)) {
+                issue="visibility P"+IntToString(q);
+            }
+            p+=1;
+        }
+    }
+    if (issue=="") { return true; }
+    DataTableSetString(true,"UMS.VerifyError","Window mismatch "+key+" "+issue);
+    return false;
+}

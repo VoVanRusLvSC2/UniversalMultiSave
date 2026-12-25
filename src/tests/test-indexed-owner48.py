@@ -249,3 +249,33 @@ for(let n=0;n<100;n++){
 }
 """.replace("@key",binding_key("gv_host[i0]","Dialog")))
 print("PASS graph rebuild x100 with missing hidden parents, distinct modal states and damaged constructor")
+
+vm.eval("""
+const c_playerTypeUser=1,c_playerStatusActive=1;
+function UMS_GetMappedPlayer(p){return 3-p}
+function PlayerStatus(){return 1}
+function PlayerType(){return 1}
+function UMSX_OverlayIndex(){return 0}
+let expectedSeat=2;
+function UMSX_WindowVisibility(id,overlay,p,read){expect(read);return p===expectedSeat}
+function DialogIsEnabled(){return true}
+function DialogIsImageVisible(){return false}
+function DialogGetRenderPriority(){return 1}
+function DialogGetChannel(){return 0}
+function DialogIsOffscreen(){return false}
+let probeKey=root+"_2", probeId=gv_host[2];
+let dataKey="dialog_"+probeKey;
+let sample=bank.get(dataKey).split(" ");
+sample[0]="2";bank.set(dataKey,sample.join(" "));
+expect(UMSF49_VerifyWindow(probeKey,probeId));
+expectedSeat=1;
+expect(!UMSF49_VerifyWindow(probeKey,probeId) && errors.pop()[1].includes("visibility"));
+expectedSeat=2;
+for(const i of [1,8,10,11,12,13]){
+ let bad=sample.slice();bad[i]=String(1-Number(bad[i]));bank.set(dataKey,bad.join(" "));
+ expect(!UMSF49_VerifyWindow(probeKey,probeId) && errors.pop()[0]==="UMS.VerifyError");
+}
+bank.set(dataKey,sample.join(" "));
+expect(UMSF49_VerifyWindow(probeKey,probeId));
+""")
+print("PASS post-restore window flags, channel, priority and remapped curtain visibility")
