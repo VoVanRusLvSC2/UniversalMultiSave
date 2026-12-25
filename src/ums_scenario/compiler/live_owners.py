@@ -227,6 +227,12 @@ def split_indexed_children(tree, owners, kinds, builders, alternatives, report):
     for site, _, _, offset in facts.get("rawControls", ()):
         starts[facts["widgetOwners"][site][0]].append(offset)
 
+    # A complete projected assignment can verify the child against its
+    # parent even when a separate allocation would duplicate that child.
+    assignments = defaultdict(list)
+    for name, role, offset in facts.get("registrations", ()):
+        if role == "Control":
+            assignments[name].append(offset)
     trimmed = {}
     for path, parent in list(owners.items()):
         if parent not in builders:
@@ -245,7 +251,13 @@ def split_indexed_children(tree, owners, kinds, builders, alternatives, report):
         if proven:
             report.append(f"SplitChild48\tControl\t{path}\t{parent}")
         else:
-            del owners[path]
+            # Keep the owner check only for a complete in-builder family.
+            # Mixed allocations and trimmed projections need separate proof.
+            included = (spec and len(spec) == 3 and builders[parent] == spec[0]
+                        and assignments[name] and "[" not in parent
+                        and all(spec[1] <= pos < spec[2] for pos in assignments[name]))
+            if not included:
+                del owners[path]
             kinds.pop(path, None)
     builders.update(trimmed)
 

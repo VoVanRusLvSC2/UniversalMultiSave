@@ -1382,3 +1382,20 @@ writer and allowed reads from the source handle. It now executes the
 comparison helper and asserts 100 reads on each of two original and two
 remapped seats with no additional template or unset-property reads.
 The complete offline run exited successfully with 869 PASS lines.
+
+## R655 and R657–R660 — projected children and window identity
+
+R655 built and inspected all twelve packed copies. Against R646 no field
+or UI mechanism disappeared. The extra Zealot checkbox was the one new
+field. There were 8,034 Supported and 1,181 Partial field rows, zero
+Blocked or Unsupported rows, 237 owner checks and 169 stock constructors.
+This is a compiler inventory, not a live save acceptance rate.
+
+The R657 window getter catalog resolved the window through the KSP
+background constructor, but produced no additional checks by itself.
+R658 traced the removal to the split-child filter. R659 retains the
+owner check when all assignments are within the same complete, untrimmed
+window projection. The window alone creates those controls. Five KSP
+fields gained owner checks without changing the 311 verdicts. The
+generated fixture exercised 100 recreations, repeated preparation and
+foreign-child rejection. R660 exited with 871 offline PASS lines.
