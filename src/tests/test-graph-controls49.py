@@ -329,3 +329,22 @@ for changed in (predicate.replace("Clicked(j)", "Clicked(1)"),predicate+"void Ot
 for changed in (predicate+"void Other(){Clicked(2);}",predicate.replace("return EventDialogControl","Wait(1.0,0);return EventDialogControl")):
     assert "PredicateClick49" not in generate(changed,[],[],expanded=True)[1]
 print("PASS click predicate requires one synchronous caller with the same argument")
+
+step="""
+struct Menu { int[3][4] base; int[3][4] icon; int[3] offset; int gap; };
+Menu gv_m;
+int gv_dialog;
+void Build(int i,int j){
+    DialogControlCreate(gv_dialog,c_triggerControlTypeImage);
+    gv_m.base[i][j]=DialogControlLastCreated();
+    DialogControlCreate(gv_dialog,c_triggerControlTypeImage);
+    gv_m.icon[i][j]=DialogControlLastCreated();
+    DialogControlSetPositionRelative(DialogControlLastCreated(),PlayerGroupAll(),c_anchorTop,gv_m.base[i][j],c_anchorTop,0,0);
+    gv_m.offset[i]+=gv_m.gap;
+    DialogControlCreate(gv_dialog,c_triggerControlTypeLabel);
+}
+"""
+assert "gv_m.icon[][]" in handles(step)
+for mutation in ("gv_m.offset[j]+=gv_m.gap","gv_m.offset[i]+=Other()","gv_m.icon[i][j]+=gv_m.gap"):
+    assert "gv_m.icon[][]" not in handles(step.replace("gv_m.offset[i]+=gv_m.gap",mutation))
+print("PASS sibling spacing requires matching prefix and pure disjoint operands")

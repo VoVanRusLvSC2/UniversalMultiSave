@@ -639,7 +639,12 @@ function umsWidgets(file,text,lazy=[]) {
                     claimTail([prior],0,n.left,anchors)!==1) return;
             }
         }
-        const end=claimTail(list,at+1,n.left,anchors);
+        let end=claimTail(list,at+1,n.left,anchors);
+        // A numeric sibling cursor may advance between the final anchor and
+        // the next constructor. Do not treat it as a replayable UI setter.
+        if (end+1<list.length && anchors.size && tag(list[end])==="ExpressionStatement" &&
+            stockType(list[end+1].expression) && umsSiblingStep(list[end].expression,n.left,{tag,spell,claimIndices}))
+            end++;
         effects49.factory(widgetOwners.length,creator,n,end,scratch);
         if (end<list.length && tag(list[end])==="ForStatement" &&
             tag(stmt.parent.parent)==="FunctionDeclaration" && tag(n.left)==="Identifier") {

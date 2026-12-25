@@ -303,3 +303,19 @@ function umsPlacementScratch(assign,{tag,spell,call,sdkUI}) {
     }
     return reads ? previous : null;
 }
+
+// A step can change a sibling field but must not mutate the claim itself,
+// its selector variables or the engine cursor via a computed subexpression.
+function umsSiblingStep(step,target,{tag,spell,claimIndices}) {
+    if(tag(step)!=="BinaryExpression" || !["+=","-="].includes(spell(step.operatorToken))) return false;
+    function member(n) {
+        while(tag(n)==="ElementAccessExpression") n=n.expression;
+        if(tag(n)!=="PropertyAccessExpression" || tag(n.expression)!=="Identifier") return null;
+        return [spell(n.expression),spell(n.name)];
+    }
+    const a=member(target), b=member(step.left), c=member(step.right);
+    const indices=claimIndices(target), selectors=claimIndices(step.left);
+    return !!(a && b && c && a[0]===b[0] && b[0]===c[0] && a[1]!==b[1] && a[1]!==c[1] &&
+        tag(step.right)==="PropertyAccessExpression" && indices && selectors &&
+        selectors.length<indices.length && selectors.every((name,i)=>name===indices[i]));
+}
