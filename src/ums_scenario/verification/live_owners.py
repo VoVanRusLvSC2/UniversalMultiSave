@@ -81,6 +81,9 @@ def verify_live_owners(stream, ends, rows):
             if kind != "Control" or key in raw or not (re.fullmatch("c_triggerControlType(Button|Label|CheckBox|Image)", native) or (child in ranges and native==selector(child)+"(i0)")):
                 raise ValueError(f"Bad native control entry {child}")
             raw[key] = child, parent, native
+    ordered = [row.split("\t") for row in rows if row.startswith("ProjectedSlots49\t")]
+    if ordered:
+        _verify_projected_slots(stream, ends, ordered, split)
     guarded={}
     partial={row.split("\t")[2] for row in rows if row.startswith("Partial\tControl\t")}
     for row in rows:
@@ -227,3 +230,20 @@ def verify_live_owners(stream, ends, rows):
     if any(calls[child] != 1 for child in split):
         raise ValueError("Repeated split window builder")
     return len(claims)
+
+
+def _verify_projected_slots(stream, ends, entries, split):
+    """Match literal handoffs in the generated builder, never in the map body."""
+    words = [token.text for token in stream]
+    bodies = {}
+    for i, word in enumerate(words[:-4]):
+        if word=="void" and words[i+1].startswith("UMSX_UI") and words[i+2:i+5]==["(",")","{"]:
+            bodies.setdefault(words[i+1], []).append("".join(words[i+5:ends[i+4]]))
+    for _, kind, child, parent, cells in entries:
+        name = "UMSX_UI"+binding_key(parent, "Dialog")
+        if kind!="Control" or split.get(child)!=parent or len(bodies.get(name, ()))!=1 or not child.endswith("[i0]"):
+            raise ValueError(f"Missing projected family {child}")
+        pattern = r"(?<![.\w])"+re.escape(child[:-4])+r"\[([0-9]+)\]=DialogControlLastCreated\(\);"
+        expected = cells.split(",")
+        if len(set(expected))!=len(expected) or re.findall(pattern,bodies[name][0])!=expected:
+            raise ValueError(f"Changed projection order for {child}")

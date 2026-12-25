@@ -261,6 +261,18 @@ def split_indexed_children(tree, owners, kinds, builders, alternatives, report):
         if role == "Control":
             assignments[name].append(offset)
     projections = {}
+    literal_writes = {}
+
+    def ordered_cells(widgets, name):
+        return [cell for _, cell in sorted((offset, cell)
+                for field, cell, offset in widgets.get("literalSlots", ()) if field==name)]
+
+    def complete_cells(parent, name):
+        # A family with several literal claims can reuse projected IDs
+        # only when the builder writes the same distinct cells in order.
+        expected = ordered_cells(facts, name)
+        return (len(expected)==len(assignments[name]) and len(set(expected))==len(expected)
+                and ordered_cells(literal_writes[parent], name)==expected)
 
     def writes(parent, name):
         # The builder can drop a tail while still spanning its source range.
@@ -268,6 +280,7 @@ def split_indexed_children(tree, owners, kinds, builders, alternatives, report):
         if parent not in projections:
             replay = index("void ProjectControls(){\n" + builders[parent] + "\n}")
             found = () if replay["errors"] else replay["widgets"].get("registrations", ())
+            literal_writes[parent] = replay.get("widgets", {})
             projections[parent] = Counter(field for field, role, _ in found if role == "Control")
         return projections[parent][name]
 
@@ -295,9 +308,13 @@ def split_indexed_children(tree, owners, kinds, builders, alternatives, report):
                         and assignments[name] and "[" not in parent
                         and all(spec[1] <= pos < spec[2] for pos in assignments[name]))
             if (included and path in kinds and writes(parent, name) == len(assignments[name])
-                    and (len(assignments[name]) == 1 or kinds[path].startswith("UMSF48_Cell"))):
+                    and (len(assignments[name]) == 1 or kinds[path].startswith("UMSF48_Cell")
+                         or complete_cells(parent, name))):
                 # PrepareRaw reuses a positive ID from the parent and only
                 # allocates a missing child. An absent record clears the slot.
+                if len(assignments[name])>1 and not kinds[path].startswith("UMSF48_Cell"):
+                    cells = ",".join(ordered_cells(facts, name))
+                    report.append(f"ProjectedSlots49\tControl\t{path}\t{parent}\t{cells}")
                 report.append(f"ProjectedChild48\tControl\t{path}\t{parent}")
                 continue
             if not included:

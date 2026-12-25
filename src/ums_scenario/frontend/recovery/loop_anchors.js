@@ -68,3 +68,23 @@ function umsLoopAnchors(body,locals,chain,decl,{tag,spell,call,sdkUI,defs,hidden
     }
     return result;
 }
+
+// A positive, non-empty editor loop replaces LastCreated before the
+// previous handle can be borrowed. Reject shadowed SDK calls, dynamic
+// bounds and any use of the old cursor in the first constructor.
+function umsLoopTakesCursor(list,i,{tag,spell,call,defs,hiddenCalls,stockType,safeArguments}) {
+    const begin=list[i]?.expression, loop=list[i+1], end=list[i+2]?.expression;
+    const builtin=(n,id)=>call(n)===id && !defs.has(id) && !hiddenCalls.has(id) &&
+        umsDialogNeutral.get(id)===n.arguments.length;
+    if(tag(list[i])!=="ExpressionStatement" || !builtin(begin,"IntLoopBegin") ||
+       tag(loop)!=="ForStatement" || loop.initializer || tag(loop.statement)!=="Block" ||
+       tag(list[i+2])!=="ExpressionStatement" || !builtin(end,"IntLoopEnd") ||
+       !builtin(loop.incrementor,"IntLoopStep") ||
+       tag(loop.condition)!=="PrefixUnaryExpression" || !spell(loop.condition).startsWith("!") ||
+       !builtin(loop.condition.operand,"IntLoopDone")) return false;
+    const bounds=begin.arguments.map(spell);
+    if(!bounds.every(v=>/^[1-9][0-9]{0,4}$/.test(v)) || Number(bounds[0])>Number(bounds[1])) return false;
+    const first=loop.statement.statements[0];
+    return tag(first)==="ExpressionStatement" && !!stockType(first.expression) &&
+        safeArguments(first.expression.arguments);
+}
