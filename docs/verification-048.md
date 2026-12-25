@@ -1311,3 +1311,21 @@ R648 admitted the SDK zero-argument EventUnitPropertyChangeInt getter.
 The Zealot archive gained one additional constructor and placement with
 all 965 verdicts unchanged. Its packed script retained 28 wait transfers.
 This measures generated routes, not gameplay.
+
+## R649–R650 — consecutive assignments of separate objects
+
+One scalar received two different checkbox handles. Recovery found one
+eligible pair across the twelve original main scripts. Only straight-line
+stock constructors with independent arguments may separate the stores.
+The generated field name depends on the original field, not file offsets.
+The final binding keeps the author name.
+
+The R649 offline suite printed 866 PASS lines. Its local-script pass
+missed the main script in the Zealot archive. R650 also visits the main
+script and tests cross-file conflicts, idempotence and non-BMP offsets.
+Focused tests and packed Zealot inspection passed. Against R648 the
+archive gained one retained field, one owner, one creation route and one
+placement. All 965 prior verdicts remained. There are now 43 constructors
+for 48 checked owners in this archive and 132 Partial rows including the
+newly surfaced field. The last assignment precedes a loop and still
+lacks an independent constructor. No editor or game run in this series.

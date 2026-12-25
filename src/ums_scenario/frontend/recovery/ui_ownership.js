@@ -552,11 +552,45 @@ function umsWidgets(file,text,lazy=[]) {
     const safeArguments=umsControlBoundary({tag,call,defs,hiddenCalls});
     const claimTail=umsControlClaimTail({tag,spell,call,sdkUI,defs,hiddenCalls,shadowedConstants,
         path,claimIndices,localIndices,journalOnly});
+    // Keep distinct objects even when a scalar is immediately overwritten.
+    // Only cross plain stock constructors in the very same statement list.
+    const scalarClaims=new Map();
+    function overwrittenClaims() {
+        const result=[];
+        for (const [name,claims] of scalarClaims) {
+            if (claims.length!==2 || shadows.has(name) || destroyed.has(name)) continue;
+            const [a,b]=claims.sort((x,y)=>x.pos-y.pos);
+            const block=a.parent.parent;
+            if (block!==b.parent.parent || tag(block)!=="Block") continue;
+            const decl=file.statements.filter(v=>tag(v)==="VariableDeclaration" &&
+                spell(v.name)===name && spell(v.type)==="int" && !v.initializer);
+            if (decl.length!==1 || decl[0].end>=a.pos) continue;
+            const list=block.statements, start=list.indexOf(a.parent), end=list.indexOf(b.parent);
+            if (start<1 || end<=start+1) continue;
+            const plain=node=>{
+                if (tag(node)==="Identifier") return spell(node)!==name;
+                if (["TrueKeyword","FalseKeyword","StringLiteral","NumericLiteral"].includes(tag(node))) return true;
+                const f=call(node);
+                return !!f && !defs.has(f) && !hiddenCalls.has(f) &&
+                    umsControlArguments.get(f)===node.arguments.length && node.arguments.every(plain);
+            };
+            const stock=stmt=>tag(stmt)==="ExpressionStatement" && stockType(stmt.expression) &&
+                stmt.expression.arguments.every(plain);
+            if (!stock(list[start-1]) || !list.slice(start+1,end).every(stock)) continue;
+            result.push([name,decl[0].end,a.left.pos]);
+        }
+        return result;
+    }
     function recordNative(n,kind,creator) {
         const stmt=n.parent, list=stmt.parent?.statements;
         if (!kind || !list || stmt.expression!==n) return;
         const at=list.indexOf(stmt);
         if (at<0) return;
+        if (tag(n.left)==="Identifier" && call(n.right)==="DialogControlLastCreated" && sdkUI(n.right)) {
+            const field=spell(n.left);
+            if (!scalarClaims.has(field)) scalarClaims.set(field,[]);
+            scalarClaims.get(field).push(n);
+        }
         const anchors=new Set();
         const end=claimTail(list,at+1,n.left,anchors);
         if (end<list.length) {
@@ -869,6 +903,6 @@ function umsWidgets(file,text,lazy=[]) {
             if (callers) waitBorrows.push([row,callers]);
         }
     }
-    return {rawControls:independent,waitBorrows,linkedControls,relativeControls,replacedControls,dialogSlots,dialogAliases,delayedChildren,delayedParents,borrowedControls,claimSlots,assignmentAxes,buttonTransfers,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
+    return {overwrittenClaims:overwrittenClaims(),rawControls:independent,waitBorrows,linkedControls,relativeControls,replacedControls,dialogSlots,dialogAliases,delayedChildren,delayedParents,borrowedControls,claimSlots,assignmentAxes,buttonTransfers,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
         constructors,directWidgets,placements,helperControls,unprovenGetters,unsafeScalar:[...unsafeScalar,...shadows],recipes,dormant,vacant,literalSlots,opaqueRetirement,widgetRetirements,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all,unknownRetirement};
 }
