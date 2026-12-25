@@ -45,9 +45,11 @@ def verify_click_routes(stream, ends, rows):
     for i, word in enumerate(words[:-1]):
         if words[i+1] != "(":
             continue
-        if selections and re.fullmatch(r"UMSW_Run\d+", word) and i and words[i-1]=="bool":
+        if re.fullmatch(r"(?:UMSW_Run|UMSX_Action)\d+", word) and i and words[i-1]=="bool":
             start = ends[i+1]+1
             if words[start]=="{":
+                if word in workers:
+                    raise ValueError(f"Duplicate click worker {word}")
                 workers[word] = words[start+1:ends[start]]
         if word in callbacks and i and words[i-1] == "bool":
             start = ends[i+1]+1
@@ -68,11 +70,37 @@ def verify_click_routes(stream, ends, rows):
         body = bodies.get(fn, [])
         hits = sum(body[i:i+len(pattern)]==pattern and body[i+len(pattern):i+len(pattern)+1] in ([")"],["&&"],["||"],[";"])
                    for i, word in enumerate(body) if word=="EventDialogControl")
+        hits += _continued_hits(body, workers, owner, target)
         if not hits or hits!=int(count):
             raise ValueError(f"Missing or changed click comparison for {target} in {fn}")
     for row in selections:
         _verify_selection(row, expected, bodies, workers)
     return len(expected)
+
+
+def _continued_hits(body, workers, owner, target):
+    """Count action-side comparisons only in a directly dispatched continuation."""
+    calls = [word for i, word in enumerate(body)
+             if word in workers and body[i+1:i+4] == ["(", ")", ";"]]
+    if len(calls) != 1:
+        return 0
+    worker = workers[calls[0]]
+    direct = calls[0].startswith("UMSX_Action")
+    cursor = "EventDialogControl()" if direct else "uwEventDialogControl"
+    pattern = [t.text for t in tokens(cursor + "==" + target)]
+    hits = [i for i, word in enumerate(worker) if word == pattern[0]
+            and worker[i:i+len(pattern)] == pattern
+            and worker[i+len(pattern):i+len(pattern)+1] in ([")"], ["&&"], ["||"], [";"])]
+    if direct or not hits:
+        return len(hits)
+    # The resume path must read the same slot that the initial call populated.
+    prefix = "".join(worker[:hits[0]])
+    slot = re.search(r"uwEventDialogControl=(uwDatacontrol\d+)\[uwSlot\];", prefix)
+    if (not slot or f"uwParent=UMSW_Parent({owner},uwSlot);" not in prefix
+            or prefix.count("uwEventDialogControl=EventDialogControl();") != 1
+            or f"{slot[1]}[uwSlot]=uwEventDialogControl;" not in "".join(worker)):
+        raise ValueError(f"Broken click context for {target}")
+    return len(hits)
 
 
 def _verify_selection(row, expected, bodies, workers):
@@ -89,7 +117,7 @@ def _verify_selection(row, expected, bodies, workers):
     if len(calls)>1:
         raise ValueError(f"Ambiguous click worker for {path}")
     body = workers[calls[0]] if calls else callback
-    cursor = "uwEventDialogControl" if calls else "EventDialogControl()"
+    cursor = "uwEventDialogControl" if calls and calls[0].startswith("UMSW_Run") else "EventDialogControl()"
     def locate(expr):
         part = [t.text for t in tokens(expr)]
         hits = [i for i,t in enumerate(body) if t==part[0] and body[i:i+len(part)]==part]

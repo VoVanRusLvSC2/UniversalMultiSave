@@ -48,3 +48,28 @@ for(let n=0;n<100;n++){
 }
 """)
 print("PASS direct click route x100, changed IDs, wrong slot, listener duplication and changed callback")
+
+rows = ["LiveControl48\tControl\tgv_menu.box[i0]\tgv_window\tc_triggerControlTypeButton"]
+describe(source, {"gt_click":"OnClick"}, {"gv_menu.box[i0]"}, rows)
+rows[-1] = rows[-1].rsplit("\t",1)[0]+"\t2"
+worker = """bool UMSW_Run9(){
+    uwParent=UMSW_Parent(gt_click,uwSlot);
+    if(resume){uwEventDialogControl=uwDatacontrol1[uwSlot];}
+    else {uwEventDialogControl=EventDialogControl();}
+    if(uwEventDialogControl==gv_menu.box[2]){uwDatacontrol1[uwSlot]=uwEventDialogControl;}
+    return true;
+}"""
+split = worker + source.replace("grant();", "UMSW_Run9();")
+check(split)
+check(callback.replace("OnClick(bool conditions,bool actions)", "UMSX_Action8()") +
+      source.replace("grant();", "UMSX_Action8();"))
+for wrong in (split.replace("gt_click,uwSlot", "gt_other,uwSlot"),
+              split.replace("uwDatacontrol1", "uwDatacontrol2", 1),
+              split.replace("UMSW_Run9();", "UMSW_Run7();"),
+              split.replace("box[2]", "box[3]", 1)):
+    try:
+        check(wrong)
+    except ValueError:
+        continue
+    raise AssertionError("incorrect continuation accepted")
+print("PASS split callback, action dispatch, wrong trigger, slot, dispatch and target")
