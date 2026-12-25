@@ -1,0 +1,109 @@
+"""An integer used as a control across a suspension must follow its binding."""
+import quickjs
+
+from ums_scenario.compiler.frames import frame_io
+from ums_scenario.compiler.worker import wait_worker
+from ums_scenario.templates import galaxy
+from widget_vm48 import install
+from ums_scenario.analysis.frame_controls import FrameControls
+
+original = """
+int gv_box;
+int gv_check;
+int gv_other;
+void Init() {
+    DialogCreate(1,2,3,4,5,false);
+    gv_box=DialogLastCreated();
+    DialogControlCreate(gv_box,c_triggerControlTypeCheckBox);
+    gv_check=DialogControlLastCreated();
+    DialogControlCreate(gv_box,c_triggerControlTypeButton);
+    gv_other=DialogControlLastCreated();
+}
+"""
+body = """
+    int uwFrame1v0;
+    // Actions
+    if (!runActions) {return true;}
+    uwFrame1v0 = gv_check;
+    Wait(1.0, c_timeGame);
+    libNtve_gf_SetDialogItemChecked(uwFrame1v0, true, PlayerGroupAll());
+    return true;
+"""
+
+
+def check(text, accepted, sources=(original,)):
+    bindings = FrameControls.from_sources(sources)
+    worker, count, widths = wait_worker("gt_Menu", text, 1, frame_controls=bindings)
+    assert count == 1
+    assert (widths.get("control", 0) == 1) == accepted, widths
+    column = "uwDatacontrol1" if accepted else "uwDataint1"
+    assert f"uwFrame1v0={column}[uwSlot]" in worker
+    assert f"{column}[uwSlot]=uwFrame1v0" in worker
+
+
+check(body, True)
+check(body.replace("int uwFrame1v0;", "int uwFrame1v0;\n    int gv_check;"), False)
+copy = "uwFrame1v0 = gv_check;"
+nested = body.replace(copy, "if (ready) {\n    " + copy).replace("    return true;", "    }\n    return true;")
+check(nested, True)
+check(body.replace(copy, "if (ready) { " + copy + " }"), False)
+check(body.replace(copy, "if (ready) { " + copy + " } else {").replace(
+    "    return true;", "    }\n    return true;"), False)
+check(body.replace("gv_check;", "gv_other;"), True)
+check(body.replace("gv_check;", "5;"), False)
+check(body.replace("Wait(", "uwFrame1v0 += 1;\n    Wait("), False)
+check(body.replace("Wait(", "Log(uwFrame1v0);\n    Wait("), False)
+check(body.replace("gv_check;", "gv_box;"), False)
+check(body.replace("gv_check;", "gv_check;\n    uwFrame1v0=gv_other;"), False)
+check(body, False, (original, "void libNtve_gf_SetDialogItemChecked(int a,bool b,playergroup g){}"))
+check(body.replace("uwFrame1v0, true", "gv_check, uwFrame1v0==1"), False)
+print("PASS suspended control parameter follows the registered widget, rejects numeric and mixed uses")
+
+# Run the emitted transfer with a new session reusing the old numeric ID.
+
+worker, _, widths = wait_worker("gt_Menu", body, 1, frame_controls=FrameControls.from_sources([original]))
+runtime = frame_io({1: ("gt_Menu", worker, 1, widths)}, 0)
+vm = quickjs.Context()
+ctrl = galaxy("ControlIndex")
+install(vm, ctrl[ctrl.index("void UMSW_ResetButtons"):].replace("string UMSW_Key", "void UMSW_Key"))
+start = runtime.index("void UMSW_Fields(")
+install(vm, runtime[start:runtime.index("\n}", start)+2])
+vm.eval("""
+let uwButtonIds=[],uwButtonKeys=[],uwButtonCount=0,uwOwner=[0,1],uwDatacontrol1=[0,0];
+const bank=new Map();
+function UMS_SaveString(k,v){bank.set(k,v)}
+function UMS_LoadString(k){return bank.get(k)}
+for(let i=1;i<=100;i++){
+    const old=i+1,fresh=i+201;
+    UMSW_ResetButtons();
+    UMSW_Track("checkbox",old);
+    uwDatacontrol1[1]=old;
+    UMSW_Fields(1,"slot",true);
+    if(bank.get("slotcontrol1")!=="checkbox")throw Error("raw ID in bank");
+    UMSW_ResetButtons();
+    UMSW_Track("foreign",old);
+    UMSW_Track("checkbox",fresh);
+    UMSW_Fields(1,"slot",false);
+    if(uwDatacontrol1[1]!==fresh||uwOwner[1]!==1)throw Error("wrong target");
+}
+""")
+print("PASS emitted wait field remaps the checkbox despite ID reuse across 100 loads")
+
+# Two calls park independently. The second wait must not serialize the
+# already consumed control, even if its old ID has been recycled.
+two = body.replace("    int uwFrame1v0;", "    int uwFrame1v0;\n    int second;")
+two = two.replace("Wait(1.0, c_timeGame);", "BankSave(gv_options[1]);\n    BankWait(gv_options[1]);")
+two = two.replace("    return true;", """
+    second = gv_other;
+    BankSave(gv_options[1]);
+    BankWait(gv_options[1]);
+    libNtve_gf_SetDialogItemChecked(second, true, PlayerGroupAll());
+    return true;""")
+paired, count, _ = wait_worker("gt_Menu", two, 1, frame_controls=FrameControls.from_sources([original]))
+assert count == 2
+for variable in ("uwFrame1v0", "second"):
+    cell = paired.split(variable+"=uwDatacontrol",1)[1].split("[",1)[0]
+    target = "uwDatacontrol"+cell+"[uwSlot]="
+    assert paired.count(target+variable+";") == 1
+    assert paired.count(target+"0;") == 1
+print("PASS bank barriers retain only live checkbox arguments on each suspension")

@@ -9,7 +9,7 @@ from .sound import LITERAL_LINK
 from ..templates import galaxy
 
 
-def wait_tree(body, sleep_lines=None):
+def wait_tree(body, sleep_lines=None, bank_lines=None):
     """Assign continuation positions to structured statements in emission order."""
     from .entry import bank_barriers
     banks = bank_barriers(body)
@@ -65,6 +65,8 @@ def wait_tree(body, sleep_lines=None):
             stack[-1].append((count, ("barrier", line, "if (uwCue47!=null) { "+line+" }")))
         elif line_no in banks and line.startswith("BankWait("):
             count += 1
+            if bank_lines is not None:
+                bank_lines[count] = line_no
             replay = f"if ({banks[line_no]}!=null) {{ {line} }}"
             stack[-1].append((count, ("barrier", line, replay)))
         elif token.startswith("BankWait("):

@@ -797,12 +797,15 @@ def expand(
         from ums_scenario.compiler.models import cleanup_factories
         cleanup_factories(locals_, scripts)
         from ums_scenario.compiler.lifetimes import timed_factories
+        from ums_scenario.analysis.frame_controls import FrameControls
+        frame_controls = FrameControls.from_sources(audit_sources.values())
         with timed_factories(original, scripts.timed_effects):
             code, runtime, wait_report = expand_waits(
                 root, code, cinema, local_files=locals_, regions=placed_regions(source),
                 doodads=scripts.identities.get("doodad",()), worker_triggers=scripts.worker_triggers,
                 startup_regions=scripts.startup_regions, markers=markers, staged_bindings=scripts.staged_bindings,
-                library_loops=scripts.library_loops, control_locals=scripts.control_locals
+                library_loops=scripts.library_loops, control_locals=scripts.control_locals,
+                frame_controls=frame_controls
             )
         code, script_guards = gate_callbacks(root, code, locals_, scripts.handles)
         wait_report += "".join(entry + "\n" for entry in script_guards)

@@ -1267,3 +1267,22 @@ One additional Fallen arrow gained construction and position records.
 149 of 236 owner-checked fields have a LiveControl48 constructor, leaving
 87 without that route. No field verdict changed. This is compiler and
 archive evidence only.
+
+## R638–R642 — scalar controls across a suspension
+
+In two Zealot callbacks a helper parameter survived BankWait in an integer
+column. That number can identify an unrelated control in a new session.
+R638 passed the simple fixture but missed both real callbacks. R640
+traced the lowered statements. The copies were inside conditional blocks.
+The revised analysis checks that each copy dominates its consumers within
+the same block. It does not infer a control from a numeric value, mixed
+use, unresolved field, shadowed setter or an assignment in a sibling arm.
+
+R639 remapped 14 scalar controls in each worker but wrote every previous
+control at every wait. R641 retains each of those 14 values at one of
+15 bank joins per worker, clearing its cell at the other 14. The last
+option has an invalid initial value and no observed constructor. It
+remains unclassified by this pass. A VM regression executes the emitted
+field transfer for 100 ID reuses. The entire offline suite completed
+with 862 PASS lines. All 12 archives built and passed inspection. No
+field verdicts or UI mechanisms regressed against R636. No client run.

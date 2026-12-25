@@ -176,3 +176,53 @@ function umsWorkerImages(text) {
     }
     return JSON.stringify({sites,writes,drops,hidden});
 }
+
+// A lowered parameter can still be an integer in the Galaxy type system.
+// Require a single direct copy and only SDK uses in the control position.
+// Any ambiguous read (including a use as a number) invalidates the proof.
+function umsFrameControls(text, variables, fields, hidden) {
+    const file=umsAnalysisFile("frame.galaxy",text);
+    if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return "[]";
+    const tag=n=>sdk_utils.getKindName(n.kind);
+    const spell=n=>text.slice(n.pos,n.end).trim();
+    const candidates=new Set(JSON.parse(variables)), controls=new Set(JSON.parse(fields));
+    const shadows=new Set(JSON.parse(hidden)), writers=new Map(), reads=new Map();
+    const stack=[file];
+    while (stack.length) {
+        const node=stack.pop();
+        sdk_utils.forEachChild(node,child=>{stack.push(child);});
+        if (tag(node)!=="Identifier") continue;
+        const id=spell(node), p=node.parent;
+        if (!candidates.has(id)) continue;
+        if (tag(p)==="BinaryExpression" && p.left===node && tag(p.operatorToken)==="EqualsToken" &&
+            tag(p.right)==="Identifier" && controls.has(spell(p.right)) &&
+            tag(p.parent)==="ExpressionStatement" && tag(p.parent.parent)==="Block" &&
+            !writers.has(id)) {
+            writers.set(id,p.parent);
+            continue;
+        }
+        if (tag(p)==="CallExpression" && p.arguments[0]===node && tag(p.expression)==="Identifier") {
+            const fn=spell(p.expression), sdk=fn.replace(/^UMSX_/,"");
+            if (!shadows.has(fn) && !shadows.has(sdk) && umsControlArities.get(sdk)===p.arguments.length) {
+                if (!reads.has(id)) reads.set(id,[]);
+                reads.get(id).push(node);
+                continue;
+            }
+        }
+        candidates.delete(id);
+    }
+    // A copy in a conditional block dominates later uses in that block
+    // and its descendants. Sibling branches or a use after the join do
+    // not inherit this proof, even if they follow the copy in the file.
+    return JSON.stringify([...candidates].filter(name=>{
+        const writer=writers.get(name);
+        if (!writer || !reads.has(name)) return false;
+        return reads.get(name).every(use=>{
+            if (use.pos<writer.end) return false;
+            for (let n=use.parent;n;n=n.parent) {
+                if (n===writer.parent) return true;
+            }
+            return false;
+        });
+    }));
+}

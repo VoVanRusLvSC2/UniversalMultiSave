@@ -573,12 +573,12 @@ def extra_entries(workers, entries, report):
     return install, callbacks
 
 
-def expand_waits(root, code, cinema=False, local_code="", local_files=None, regions=(), doodads=(), worker_triggers=None, startup_regions=(), markers=(), staged_bindings=None, library_loops=None, control_locals=None):
+def expand_waits(root, code, cinema=False, local_code="", local_files=None, regions=(), doodads=(), worker_triggers=None, startup_regions=(), markers=(), staged_bindings=None, library_loops=None, control_locals=None, frame_controls=None):
     """Replace supported trigger actions only in the generated components copy."""
     overlays={}
     staging={}
     def bound_worker(*args,**kwargs):
-        result=wait_worker(*args, readers=helpers.region_readers, markers=markers, staging=staging, overlays=overlays, staged_bindings=staged_bindings, **kwargs)
+        result=wait_worker(*args, readers=helpers.region_readers, markers=markers, staging=staging, overlays=overlays, staged_bindings=staged_bindings, frame_controls=frame_controls, **kwargs)
         if result[2].get("doodad") and not doodads:
             raise ValueError("unresolved placed doodad")
         return result

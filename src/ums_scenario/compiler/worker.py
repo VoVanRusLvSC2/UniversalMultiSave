@@ -46,7 +46,7 @@ def timer_context(actions, code):
     ], init
 
 
-def wait_worker(name, body, owner, code="", film=False, *, readers=(), markers=(), staging=None, staged_bindings=None, control_locals=(), control_slots=None, overlays=None):
+def wait_worker(name, body, owner, code="", film=False, *, readers=(), markers=(), staging=None, staged_bindings=None, control_locals=(), control_slots=None, overlays=None, frame_controls=None):
     """Build a trigger worker without reevaluating original GUI conditions."""
     if "// Actions" not in body:
         raise ValueError("blocking call or custom prologue")
@@ -142,7 +142,8 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), markers=(
     if motion:
         actions = "\n".join(motion["code"])
     sleep_lines = {}
-    tree, count = wait_tree(actions, sleep_lines)
+    bank_lines = {}
+    tree, count = wait_tree(actions, sleep_lines, bank_lines)
     native_points = sum(
         n
         in (
@@ -265,6 +266,11 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), markers=(
     masked_actions = clean(actions)
     from .regions import local_shapes
     geometry = local_shapes(declarations, initial, actions, data, readers)
+    frame_handles = set()
+    if frame_controls:
+        eligible = {var for kind, var in data if kind == "int" and var.isidentifier()
+                    and var not in initial and var not in control_locals}
+        frame_handles = frame_controls.classify(actions, eligible, declarations)
     for kind, var in data:
         if kind == "region":
             kind = geometry.get(var, kind)
@@ -283,7 +289,7 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), markers=(
             kind = "player"
         # A local array element and the parameter of its delayed updater
         # both refer to the current control instance, never its raw handle.
-        if kind == "int" and var.partition("[")[0] in control_locals:
+        if kind == "int" and (var.partition("[")[0] in control_locals or var in frame_handles):
             kind = "control"
         if var == "uwEventDialogControl" or (
             kind == "int"
@@ -436,6 +442,9 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), markers=(
             from .pending_ui import stage_handoffs
             staging[owner]=stage_handoffs(handoffs,fields)
             handoffs={pc:(data[0],None) for pc,data in handoffs.items()}
+    if frame_handles and not active_slots:
+        from ..analysis.frame_controls import control_stores
+        active_slots = control_stores(fields, frame_handles, actions, count, sleep_lines | bank_lines)
     stores = FrameStores(owner,counts,count)
     lines = stores.helpers + lines
     lines += (
