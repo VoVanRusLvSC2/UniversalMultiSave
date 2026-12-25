@@ -433,6 +433,29 @@ function umsWindowOrigins(text) {
     const call=n=>tag(n)==="CallExpression" ? spell(n.expression) : "";
     const pending=[file], matches=[];
     const shadow=new Set(file.statements.filter(n=>tag(n)==="FunctionDeclaration" && n.body).map(n=>spell(n.name)));
+    // A numeric update can occur between a clock start and a window.
+    // It must neither suspend nor change the clock, its index or the event.
+    function numericGap(stmt, writes) {
+        if(tag(stmt)==="Block") return stmt.statements.every(child=>numericGap(child,writes));
+        if(tag(stmt)==="IfStatement") {
+            let test=stmt.expression;
+            while(tag(test)==="ParenthesizedExpression") test=test.expression;
+            return tag(test)==="BinaryExpression" && ["<",">","<=",">="].includes(spell(test.operatorToken)) &&
+                numericCell(test.left) && tag(test.right)==="NumericLiteral" &&
+                numericGap(stmt.thenStatement,writes) && (!stmt.elseStatement || numericGap(stmt.elseStatement,writes));
+        }
+        const update=stmt.expression;
+        if(tag(stmt)!=="ExpressionStatement" || tag(update)!=="BinaryExpression" ||
+           !["+=","-="].includes(spell(update.operatorToken)) || !numericCell(update.left) ||
+           tag(update.right)!=="NumericLiteral") return false;
+        writes.add(spell(update.left.expression));
+        return true;
+    }
+    function numericCell(cell) {
+        return tag(cell)==="ElementAccessExpression" && tag(cell.expression)==="Identifier" &&
+            call(cell.argumentExpression)==="EventPlayer" && !cell.argumentExpression.arguments.length &&
+            !shadow.has("EventPlayer");
+    }
     const constant=n=>["NumericLiteral","TrueKeyword","FalseKeyword"].includes(tag(n)) ||
         (tag(n)==="Identifier" && /^c_(?:timerWindowStyle|anchor)\w+$/.test(spell(n))) ||
         (tag(n)==="PrefixUnaryExpression" && /^-\d+$/.test(spell(n)));
@@ -450,7 +473,10 @@ function umsWindowOrigins(text) {
         let j=i+1;
         const setup=[];
         while(style(list[j]?.expression)) { setup.push(spell(list[j++].expression)+";"); }
-        const start=list[i-1].expression, bind=list[j]?.expression;
+        let before=i-1;
+        const writes=new Set();
+        while(before>0 && numericGap(list[before],writes)) before--;
+        const start=list[before].expression, bind=list[j]?.expression;
         if(setup.length && (["TimerStart","TimerWindowCreate","TimerLastStarted","TimerWindowLastCreated",
             "StringExternal","EventPlayer"].some(name=>shadow.has(name)) ||
             tag(bind)!=="BinaryExpression" || spell(bind.operatorToken)!=="=" ||
@@ -459,6 +485,8 @@ function umsWindowOrigins(text) {
             !node.arguments.slice(2).every(arg=>["TrueKeyword","FalseKeyword"].includes(tag(arg))))) continue;
         if(call(start)!=="TimerStart" || start.arguments.length!==4 ||
            !bind || call(bind.right)!=="TimerWindowLastCreated" || !bind.left) continue;
+        if(before!==i-1 && (!setup.length || !numericCell(start.arguments[0]) || !numericCell(bind.left) ||
+            writes.has(spell(start.arguments[0].expression)) || writes.has(spell(bind.left.expression)))) continue;
         const timer=spell(start.arguments[0]), field=spell(bind.left);
         function origin(owner,target) {
             if(!setup.length) { matches.push([node.line,owner,target,null]); return; }

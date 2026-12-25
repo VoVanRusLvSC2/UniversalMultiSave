@@ -62,3 +62,14 @@ failed=false;gv_clock=null;run();
 if(error!=="UMS.VerifyError"||gv_window!==0)throw Error("missing timer");
 """)
 print("PASS styled countdown window x100, same and fresh IDs, failed create and missing clock")
+
+gap = "if ((delay[EventPlayer()] < 50.0)) { delay[EventPlayer()] += 5.0; }"
+def with_gap(statement):
+    return indexed.replace("TimerWindowCreate(", statement+" TimerWindowCreate(")
+assert window_templates(with_gap(gap)) == window_templates(indexed)
+for unsafe in ("TimerStart(other,2.0,false,c_timeReal);", "Wait(1,c_timeGame);",
+               gap.replace("5.0","Opaque()"), gap.replace("delay","gv_clock"),
+               gap.replace("delay","gv_window"), gap+" else {return;}",
+               gap.replace("EventPlayer()", "NextPlayer()")):
+    assert not window_templates(with_gap(unsafe)),unsafe
+print("PASS indexed clock through disjoint numeric branches without replay")
