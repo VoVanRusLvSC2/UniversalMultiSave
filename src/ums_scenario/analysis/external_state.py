@@ -156,7 +156,7 @@ def reference_targets(code, names, folder):
     return result
 
 
-def external_state(folder, code, dependencies, warnings, timed=None, private=None, refs=None, layouts=None, vision=None, widgets=None, projected=None, clocks=None, startup=None, session_modes=None, waits=None, loops=None):
+def external_state(folder, code, dependencies, warnings, timed=None, private=None, refs=None, layouts=None, vision=None, widgets=None, projected=None, clocks=None, startup=None, session_modes=None, waits=None, loops=None, library_graph=None):
     doc = folder / "DocumentInfo"
     if not doc.is_file():
         return []
@@ -194,6 +194,9 @@ def external_state(folder, code, dependencies, warnings, timed=None, private=Non
                 typed = variable_types(mod, lib[3:], structures)
                 from ..frontend.recovery_ast import index
                 ast = index(header + "\n" + body)
+                if library_graph is not None and not ast["errors"]:
+                    from .cursor_dependencies import add_library
+                    add_library(library_graph, lib, ast)
                 state = {} if ast["errors"] else ast.get("state",{})
                 records = dict(state.get("records",()))
                 source_types = {name:kind for name,kind,_,_ in state.get("globals",())}

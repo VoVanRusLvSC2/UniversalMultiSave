@@ -63,3 +63,20 @@ for bad in (log+["Supported\tControl\tgv_button\tBad proof"],
         assert "Unverified dialog cursor" in str(exc)
     else:
         raise AssertionError(bad)
+
+from ums_scenario.analysis.cursor_dependencies import add_library, describe, witness
+graph = {}
+add_library(graph,"LibSample",index("""
+void Leaf(){ UnitRemove(null); }
+void Rec(){ Rec(); Leaf(); }
+void Foreign(){ Rec(); }
+"""))
+assert witness(graph,"Foreign")=="Foreign -> Rec -> Leaf -> UnitRemove"
+before=log.copy()
+describe(index(source)["widgets"],graph,log)
+assert log[:-1]==before and log[-1].endswith("Foreign/0\tLibSample\tForeign -> Rec -> Leaf -> UnitRemove"),log
+add_library(graph,"LibOther",index("void Foreign(){}"))
+assert not witness(graph,"Foreign")
+describe(index(source)["widgets"],graph,log)
+assert log[-1].endswith("ambiguous\tNo proven cursor contract")
+print("PASS external cursor evidence with cycles and ambiguous providers")

@@ -281,7 +281,7 @@ function umsWidgets(file,text,lazy=[]) {
         return safe;
     }
     // Include loop back edges and branches even if a particular run skips them.
-    function keepsDialog(root,ownerTrace=false) {
+    function keepsDialog(root,ownerTrace=false,foreign=null) {
         const stack=[root];
         while (stack.length) {
             const a=stack.pop();
@@ -290,7 +290,11 @@ function umsWidgets(file,text,lazy=[]) {
                 (ownerTrace && umsOwnerNeutral.get(name)===a.arguments.length)) &&
                 !defs.has(name) && !hiddenCalls.has(name);
             if (tag(a)==="CallExpression" && !neutral && !(ownerTrace && ownerHelper(name)) && !preservesLast(name) && !controlParent(a) && !privateDispatch(name) && (!sdkUI(a) ||
-                !/^(?:DialogControlGetOffset[XY]|DialogControlCreate|DialogControlSet[A-Za-z0-9_]+|libNtve_gf_SetDialogItem[A-Za-z0-9_]+|DialogControlFadeTransparency|DialogSetSize|DialogSetVisible|DialogSetImage(?:Visible)?|DialogSetFullscreen|DialogSetTransparency|libNtve_gf_CreateDialogItem(?:Image|Label|Button|CheckBox)|libNtve_gf_SetDialogItem(?:Color|Style))$/.test(call(a)))) return false;
+                !/^(?:DialogControlGetOffset[XY]|DialogControlCreate|DialogControlSet[A-Za-z0-9_]+|libNtve_gf_SetDialogItem[A-Za-z0-9_]+|DialogControlFadeTransparency|DialogSetSize|DialogSetVisible|DialogSetImage(?:Visible)?|DialogSetFullscreen|DialogSetTransparency|libNtve_gf_CreateDialogItem(?:Image|Label|Button|CheckBox)|libNtve_gf_SetDialogItem(?:Color|Style))$/.test(call(a)))) {
+                if (!foreign || !name || defs.has(name) || hiddenCalls.has(name) ||
+                    tag(a.expression)!=="Identifier") return false;
+                foreign.add(name+"/"+a.arguments.length);
+            }
             sdk_utils.forEachChild(a, child=>{stack.push(child);});
         }
         return true;
@@ -403,7 +407,7 @@ function umsWidgets(file,text,lazy=[]) {
     // must not cross a branch, a yield or another unproven call.
     // A prior constructor is only a candidate after a foreign call.
     // Keep this separate from ownerOf: no static claim may use it.
-    const cursorCandidates=[];
+    const cursorCandidates=[], cursorRequirements=[];
     const candidateMemo=new WeakMap();
     function candidateStep(stmt) {
         if(candidateMemo.has(stmt)) return candidateMemo.get(stmt);
@@ -421,16 +425,18 @@ function umsWidgets(file,text,lazy=[]) {
         candidateMemo.set(stmt,valid);
         return valid;
     }
-    function cursorCandidate(list,at) {
+    function cursorCandidate(list,at,foreign) {
         while(at>=0) {
             for(let i=at-1;i>=0;i--) {
                 const stmt=list[i], expr=stmt.expression;
                 if(call(expr)==="DialogCreate" && sdkUI(expr)) return "#"+expr.pos;
                 if(!candidateStep(stmt)) return null;
+                if(!keepsDialog(stmt,true,foreign)) foreign.add("");
             }
             const outer=list[at]?.parent?.parent;
             if(!["IfStatement","WhileStatement","ForStatement"].includes(tag(outer)) ||
                tag(outer.parent)!=="Block" || !candidateStep(outer)) return null;
+            if(!keepsDialog(outer,true,foreign)) foreign.add("");
             list=outer.parent.statements;
             at=list.indexOf(outer);
         }
@@ -829,8 +835,12 @@ function umsWidgets(file,text,lazy=[]) {
                 }
                 if(c && parent==="?" && !parentArg && nativeType &&
                    call(arg)==="DialogLastCreated" && sdkUI(arg)) {
-                    const prior=cursorCandidate(list,i);
-                    if(prior) cursorCandidates.push([widgetOwners.length,prior]);
+                    const foreign=new Set();
+                    const prior=cursorCandidate(list,i,foreign);
+                    if(prior) {
+                        cursorCandidates.push([widgetOwners.length,prior]);
+                        if(foreign.size && !foreign.has("")) cursorRequirements.push([widgetOwners.length,[...foreign].sort()]);
+                    }
                 }
                 widgetOwners.push([id,c?"Control":"Dialog",parent]);
                 literalSlot();
@@ -1094,7 +1104,7 @@ function umsWidgets(file,text,lazy=[]) {
     const delayedClicks=effects49.delayedClicks(shadows);
     const controlEffects=effects49.collect([...independent,...anchored],widgetOwners);
     const branchFactories=umsBranchFactories(file,{tag,spell,call,sdkUI,defs,shadows});
-    return {branchFactories,cursorCandidates,stagedControls:effects49.staged(shadows),selectorArrays:effects49.selectors,placementHosts:[...effects49.placements].map(([n,s])=>[n,[...s]]),localClicks:effects49.localRoutes,delayedClicks,literalCells:effects49.literalCells(file,shadows),windowEffects:effects49.windows(widgetOwners),clickPredicates:clicks.predicates(file),checkedListeners:clicks.checked,excludedClicks:clicks.excluded,reverseClicks:clicks.reversed,indexedClicks:clicks.indexed,controlEffects,stockForms,decorations,startupPositions,linkedOrigins,startupWindows,startupCaptions,startupAnchors,overwrittenClaims:overwrittenClaims(),clicks:[clicks.listeners,clicks.comparisons],clickSelections:clicks.selections,cellRanges,rawControls:independent,waitBorrows,linkedControls,relativeControls,replacedControls,dialogSlots,dialogAliases,explicitChildren,delayedChildren,delayedParents,borrowedControls,claimSlots,assignmentAxes,buttonTransfers,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
+    return {branchFactories,cursorCandidates,cursorRequirements,stagedControls:effects49.staged(shadows),selectorArrays:effects49.selectors,placementHosts:[...effects49.placements].map(([n,s])=>[n,[...s]]),localClicks:effects49.localRoutes,delayedClicks,literalCells:effects49.literalCells(file,shadows),windowEffects:effects49.windows(widgetOwners),clickPredicates:clicks.predicates(file),checkedListeners:clicks.checked,excludedClicks:clicks.excluded,reverseClicks:clicks.reversed,indexedClicks:clicks.indexed,controlEffects,stockForms,decorations,startupPositions,linkedOrigins,startupWindows,startupCaptions,startupAnchors,overwrittenClaims:overwrittenClaims(),clicks:[clicks.listeners,clicks.comparisons],clickSelections:clicks.selections,cellRanges,rawControls:independent,waitBorrows,linkedControls,relativeControls,replacedControls,dialogSlots,dialogAliases,explicitChildren,delayedChildren,delayedParents,borrowedControls,claimSlots,assignmentAxes,buttonTransfers,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
         constructors,directWidgets,placements,helperControls,unprovenGetters,unsafeScalar:[...new Set([...unsafeScalar,...relativeReads.keys(),...shadows])],
         relativeOnly:[...relativeReads].filter(([id])=>!unsafeScalar.has(id) && !shadows.has(id.split(".")[0])),
         recipes,dormant,vacant,literalSlots,opaqueRetirement,widgetRetirements,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all,unknownRetirement};
