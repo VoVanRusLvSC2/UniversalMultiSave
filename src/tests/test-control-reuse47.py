@@ -30,9 +30,9 @@ for(let i=0;i<100;i++){
         table.set('UMS.fadeEnd.'+id,1);table.set('UMS.xml.'+id,1);
         for(let p=1;p<c_maxPlayers;p++){
             let tag=id+'.'+p;
-            for(let s of ['E','V','W','H','C','T','Image','Gray','Prop16','Prop64','Prop16777216'])
+            for(let s of ['E','V','W','H','C','T','Image','Gray','Prop16','Prop64','Prop16777216','Prop33554432'])
                 table.set('UMS.ui.'+tag+s,1);
-            table.set('UMS.ui.'+tag+'Prop',16777216|64|16);
+            table.set('UMS.ui.'+tag+'Prop',33554432|16777216|64|16);
             for(let s of ['','E','D','S'])table.set('UMS.fade.'+tag+s,1);
             for(let s of ['','F','P'])table.set('UMS.pos.'+tag+s,1);
             table.set('UMS.list.'+tag+'.',3);

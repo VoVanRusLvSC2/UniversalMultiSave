@@ -1,6 +1,6 @@
 """List and fade observations must also reach local helpers and libraries."""
 from ums_scenario.presentation import observed_calls
-from ums_scenario.analysis.actions import route_libraries,route_xml,adapter_id,call_audit
+from ums_scenario.analysis.actions import ACTION_IDS,route_libraries,route_xml,adapter_id,call_audit
 import xml.etree.ElementTree as ET
 
 for fn,uid,tail in (
@@ -70,3 +70,27 @@ film="""int UMS_FilmOverlay(string path,playergroup viewers){
 }"""
 assert sites(film)=={"raw":{"DialogControlCreate":1},"observed":{},"filmOverlay":{"DialogControlCreate":1}}
 print("PASS film overlay is counted separately without hiding an ordinary image constructor")
+
+# Every registered UI adapter must be visible to the packed-script audit.
+for name in ACTION_IDS:
+    if "Dialog" not in name:
+        continue
+    raw="void Apply(){"+name+"(x);}"
+    assert sites(raw)["raw"] == {name:1}
+    assert sites(observed_calls(raw)) == {"observed":{name:1},"raw":{}}, name
+print("PASS packed journal inventory follows every registered dialog adapter")
+
+film_actions="""void UMS_FilmRelease(){DialogDestroy(uwFilmDialog);DialogDestroy(gv_menu);}
+void UMS_FilmOverlay(){
+    DialogControlSetFullDialog(control,viewers,true);
+    libNtve_gf_SetDialogItemRenderType(control,c_triggerRenderTypeHDR,viewers);
+    DialogControlSetFullDialog(gv_item,viewers,true);
+    DialogDestroy(uwFilmDialog);
+}
+void Story(){DialogDestroy(uwFilmDialog);}
+"""
+assert sites(film_actions)=={
+    "observed":{}, "raw":{"DialogDestroy":2,"DialogControlSetFullDialog":1},
+    "filmOverlay":{"DialogDestroy":2,"DialogControlSetFullDialog":1,"libNtve_gf_SetDialogItemRenderType":1},
+}
+print("PASS only exact film function and argument combinations are grouped as overlay effects")

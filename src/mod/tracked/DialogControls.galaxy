@@ -273,6 +273,7 @@ void UMSX_ObserveInt(int id,int property,playergroup pg,int value) {
     if (property==c_triggerControlPropertyBlendMode) { bit=2048; }
     if (property==c_triggerControlPropertyRenderPriority) { bit=8192; }
     if (property==c_triggerControlPropertyRenderType) { bit=2097152; }
+    if (property==c_triggerControlPropertyHotkey) { bit=33554432; }
     if (property==c_triggerControlPropertyAllowedButtons) { bit=8388608; }
     if (bit==0) { return; }
     while (p<c_maxPlayers) {

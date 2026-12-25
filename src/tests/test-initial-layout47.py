@@ -167,6 +167,15 @@ ref=xml.find("Element/FunctionDef")
 assert ref.get("Library")=="A55E0401" and ref.get("Id")==adapter_id(name)
 print("PASS checkbox script and XML constructor routing with single argument evaluation")
 
+name="libNtve_gf_SetDialogItemHotkey"
+call=name+"(NextButton(),NextKey(),PlayerGroupAll());"
+assert observed_calls(observed_calls(call))=="UMSX_"+call
+xml=ET.fromstring('<TriggerData><Element Type="FunctionCall"><FunctionDef Library="Ntve" Id="405648E4"/></Element></TriggerData>')
+route_xml(xml)
+ref=xml.find("Element/FunctionDef")
+assert ref.get("Library")=="A55E0401" and ref.get("Id")==adapter_id(name)
+print("PASS NativeLib hotkey script and XML route with single argument evaluation")
+
 vm=quickjs.Context()
 vm.eval("""
 let table={},bank={},live={},reads=0,standard=true,kind=1,failed=false,error="";

@@ -431,17 +431,19 @@ for(const gray of [false,true]){
 // Enabled and clickable are independent. Execute the actual SDK wrappers
 // and inspect the native setter arguments after a player and ID swap.
 {
+ api.c_triggerControlPropertyHotkey=65;
  const oldBool=api.DialogControlSetPropertyAsBool,oldInt=api.DialogControlSetPropertyAsInt;
  const calls=[];
  api.DialogControlSetPropertyAsBool=api.DialogControlSetPropertyAsInt=(id,property,pg,value)=>{
   for(const p of pg)calls.push([id,p,property,value]);
  };
  load('Tracked','UMSX_DialogControlSetPropertyAsInt',
-  ...['AcceptMouse','AllowedMouseButtons','ClickOnDown'].map(n=>'UMSX_libNtve_gf_SetDialogItem'+n));
+  ...['AcceptMouse','AllowedMouseButtons','ClickOnDown','Hotkey'].map(n=>'UMSX_libNtve_gf_SetDialogItem'+n));
  function change(id,p,on){
   api.UMSX_libNtve_gf_SetDialogItemAcceptMouse(id,on,[p]);
   api.UMSX_libNtve_gf_SetDialogItemAllowedMouseButtons(id,on?3:0,[p]);
   api.UMSX_libNtve_gf_SetDialogItemClickOnDown(id,!on,[p]);
+  api.UMSX_libNtve_gf_SetDialogItemHotkey(id,on?0:-1,[p]);
  }
  for(const on of [true,false]){
   change(130,1,on);
@@ -453,9 +455,9 @@ for(const gray of [false,true]){
    calls.length=0;
    api.UMSX_Control('Pointer',131,false);
    assert.equal(registry['UMS.VerifyError'],'');
-   assert.equal(calls.length,6);
+   assert.equal(calls.length,8);
    for(const [p,active] of [[2,on],[1,!on]]){
-    for(const [name,value] of [['AcceptMouseTarget',active],['AllowedButtons',active?3:0],['ClickOnDown',!active]]){
+    for(const [name,value] of [['AcceptMouseTarget',active],['AllowedButtons',active?3:0],['ClickOnDown',!active],['Hotkey',active?0:-1]]){
      const prop=api['c_triggerControlProperty'+name];
      assert.deepEqual(calls.filter(c=>c[1]===p&&c[2]===prop),[[131,p,prop,value]]);
     }
@@ -464,7 +466,7 @@ for(const gray of [false,true]){
  }
  api.DialogControlSetPropertyAsBool=oldBool;
  api.DialogControlSetPropertyAsInt=oldInt;
- console.log('PASS mouse acceptance, button mask and down events x100 in both directions across remapped controls');
+ console.log('PASS mouse acceptance, button mask, down events and hotkeys x100 in both directions across remapped controls');
 }
 load('Tracked','UMSX_DialogControlSetPropertyAsFixed','UMSX_libNtve_gf_SetDialogItemMaximumValue','UMSX_libNtve_gf_SetDialogItemCurrentValue');
 Object.assign(api,{DataTableSetFixed:api.DataTableSetString,DataTableGetFixed:api.DataTableGetString,
@@ -496,7 +498,7 @@ for(const [,type,bit] of propsBody.matchAll(/UMS_Save(\w+)\(k\+"(\d+)"/g)){
  if(propertyWrites.has(+bit))assert.equal(propertyWrites.get(+bit),prefix);
  propertyWrites.set(+bit,prefix);
 }
-assert.equal(propertyWrites.size,25);
+assert.equal(propertyWrites.size,26);
 const realExists=api.UMSX_BankKeyExists, declared=new Set();
 api.UMSX_BankKeyExists=(_,s,k)=>declared.has(k);
 store.AuditProp=0;
@@ -511,7 +513,7 @@ for(const name of [...declared]){
  assert.equal(registry["UMS.VerifyError"],"Missing control payload "+name);
  declared.add(name);
 }
-for(const invalid of [-1,33554432]){
+for(const invalid of [-1,67108864]){
  store.AuditProp=invalid;
  assert(!api.UMSX_ControlPayload("Audit"));
 }
@@ -523,7 +525,7 @@ for(const value of [-1,0,1,2,3]){
 delete store.AuditGray;
 api.UMSX_BankKeyExists=realExists;
 registry["UMS.VerifyError"]="";
-console.log("PASS all 25 declared control property payloads checked by bank type before replay");
+console.log("PASS all 26 declared control property payloads checked by bank type before replay");
 console.log('PASS hero portrait saturation rewinds in both directions after seat and control remapping');
 api.UMSX_Control('Widget',100,true);
 // Damage the second saved seat. The first mapped player must not change.

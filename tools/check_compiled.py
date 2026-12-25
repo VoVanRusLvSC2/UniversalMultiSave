@@ -12,6 +12,7 @@ from map_io.archive import stage_map
 from ums_scenario.frontend.recovery_ast import verify_worker
 from ums_scenario.parser.lexer import tokens, pairs
 from ums_scenario.presentation import binding_key
+from ums_scenario.analysis.actions import ACTION_IDS
 if __package__:
     from .check_player_images import verify_player_images
     from .check_choices import verify_choices
@@ -1122,17 +1123,21 @@ def verify_range_bindings(stream, ends, rows):
 
 def journal_sites(stream, ends):
     """Report unobserved map actions independently of calls in UMS internals."""
-    names={name:"UMSX_"+name for name in (
-        "DialogControlCreate", "DialogControlCreateInPanel",
-        "DialogControlCreateFromTemplate", "DialogControlCreateInPanelFromTemplate",
-        "DialogControlSetPropertyAsString", "libNtve_gf_CreateDialogItemImage",
-        "libNtve_gf_SetDialogItemImage", "DialogControlSetEnabled", "DialogControlSetVisible",
-    )}
+    # Follow the same UI adapter inventory as both script and XML lowering.
+    # This is call coverage only. It never certifies a property round trip.
+    names={name:"UMSX_"+name for name in ACTION_IDS if "Dialog" in name}
     names.update({"DialogControlFadeTransparency":"UMSX_Fade",
            "DialogControlAddItem":"UMSX_AddItem",
            "DialogControlRemoveItem":"UMSX_RemoveItem",
            "DialogControlRemoveAllItems":"UMSX_RemoveAllItems"})
     adapters={**{"UMSX_"+k:k for k in names}, **{v:k for k,v in names.items()}}
+    film_calls={
+        ("UMS_FilmOverlay","DialogControlCreate"):("uwFilmDialog",",","c_triggerControlTypeCutscene"),
+        ("UMS_FilmOverlay","DialogControlSetFullDialog"):("control",",","viewers",",","true"),
+        ("UMS_FilmOverlay","libNtve_gf_SetDialogItemRenderType"):("control",",","c_triggerRenderTypeHDR",",","viewers"),
+        ("UMS_FilmOverlay","DialogDestroy"):("uwFilmDialog",),
+        ("UMS_FilmRelease","DialogDestroy"):("uwFilmDialog",),
+    }
     captured, raw, overlay=Counter(),Counter(),Counter()
     end=-1
     owner=""
@@ -1147,8 +1152,8 @@ def journal_sites(stream, ends):
             continue
         if owner.startswith(("UMSX_","libA55E0401_")):
             continue
-        if (owner=="UMS_FilmOverlay" and t.text=="DialogControlCreate" and
-                [token.text for token in stream[i+2:ends[i+1]]]==["uwFilmDialog",",","c_triggerControlTypeCutscene"]):
+        expected=film_calls.get((owner,t.text))
+        if expected and tuple(token.text for token in stream[i+2:ends[i+1]])==expected:
             overlay[t.text]+=1
         elif t.text in names:
             raw[t.text]+=1

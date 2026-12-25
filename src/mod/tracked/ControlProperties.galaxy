@@ -193,6 +193,9 @@ void UMSX_libNtve_gf_SetDialogItemRenderType(int id,int value,playergroup pg) {
 void UMSX_libNtve_gf_SetDialogItemUnitLink(int id,string value,playergroup pg) {
     UMSX_DialogControlSetPropertyAsString(id,c_triggerControlPropertyUnitLink,pg,value);
 }
+void UMSX_libNtve_gf_SetDialogItemHotkey(int id,int value,playergroup pg) {
+    UMSX_DialogControlSetPropertyAsInt(id,c_triggerControlPropertyHotkey,pg,value);
+}
 void UMSX_libNtve_gf_SetDialogItemAllowedMouseButtons(int id,int value,playergroup pg) {
     UMSX_DialogControlSetPropertyAsInt(id,c_triggerControlPropertyAllowedButtons,pg,value);
 }
@@ -209,7 +212,7 @@ bool UMSX_ControlPayload(string key) {
     int bit=1;
     string prefix;
     string missing="";
-    if (bits<0 || bits>33554431) {
+    if (bits<0 || bits>67108863) {
         DataTableSetString(true,"UMS.VerifyError","Invalid control mask "+field+" "+IntToString(bits));
         return false;
     }
@@ -463,6 +466,15 @@ void UMSX_Properties(string key,string m,int id,int p,playergroup pg,bool save) 
     if ((bits&8388608)!=0) {
         if (save) { UMS_SaveInt(k+"8388608",DataTableGetInt(true,m+"8388608")); }
         else { UMSX_DialogControlSetPropertyAsInt(id,c_triggerControlPropertyAllowedButtons,pg,UMS_LoadInt(k+"8388608")); }
+    }
+    // Hotkey is an integer preset. Zero and c_keyNone are both values.
+    // An inherited binding has no safe generic getter or known reset.
+    if ((bits&33554432)!=0) {
+        if (save) { UMS_SaveInt(k+"33554432",DataTableGetInt(true,m+"33554432")); }
+        else { UMSX_DialogControlSetPropertyAsInt(id,c_triggerControlPropertyHotkey,pg,UMS_LoadInt(k+"33554432")); }
+    }
+    else if (!save && DataTableValueExists(true,m) && (DataTableGetInt(true,m)&33554432)!=0) {
+        uxUnknown+=1;
     }
     if ((bits&16777216)!=0) {
         if (save) { UMS_SaveColor(k+"16777216",DataTableGetColor(true,m+"16777216")); }

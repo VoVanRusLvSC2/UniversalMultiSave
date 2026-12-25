@@ -1399,3 +1399,26 @@ window projection. The window alone creates those controls. Five KSP
 fields gained owner checks without changing the 311 verdicts. The
 generated fixture exercised 100 recreations, repeated preparation and
 foreign-child rejection. R660 exited with 871 offline PASS lines.
+
+## R661–R663 — explicit hotkeys and adapter checks
+
+NativeLib action 405648E4 writes the integer Hotkey property. The journal
+now carries that property separately per player with its own presence bit.
+A missing payload fails validation. Zero and -1 survive 100 repeated seat
+and ID swaps in the simulation. If the checkpoint predates the first
+observed binding, an inherited value cannot be inferred. The runtime
+increments its unknown counter rather than assigning an invented key.
+
+Native save/reopen and A55E0401 compilation passed. All 437 bodies matched.
+The trigger API retained its previous paths and signatures with one new
+adapter (0E5F80D0). R662 ran 872 offline PASS lines. The additional API
+test compared all 141 emitted adapter signatures against the bundled SDK
+and the parameter IDs against the installed NativeLib.TriggerLib.
+
+The journal inspection now follows all 63 registered dialog actions.
+On the R655 main scripts it identified 9,002 routed sites. Four additional
+native operations on the film overlay in KSP are separately identified
+by exact owner and arguments alongside its constructor. No other direct
+calls to those registered actions were found in the inspected main scripts.
+This does not count unavailable includes, test real clicks or certify all
+properties of any of the controls.

@@ -38,6 +38,7 @@ ACTION_IDS = {
     "DialogControlSetPropertyAsFixed": "0F43A72A",
     "DialogControlSetPropertyAsInt": "5DEFD2A0",
     "libNtve_gf_SetDialogItemFillColor": "0BE35026",
+    "libNtve_gf_SetDialogItemHotkey": "405648E4",
     "libNtve_gf_SetDialogItemAllowedMouseButtons": "DD656F90",
     "libNtve_gf_SetDialogItemUnitLink": "D5C6C608",
     "libNtve_gf_SetDialogItemRenderType": "B4E65256",
