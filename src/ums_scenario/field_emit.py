@@ -665,7 +665,7 @@ def transfer(lines: list[str], plan: FieldLayout,
                 parent = ui.live_links[path]
                 native_kind = ui.raw_controls.get(path)
                 if save:
-                    live_owners.preflight(output.checks, lines[-1], path, parent, loops, native_kind)
+                    live_owners.preflight(output.checks, lines[-1], path, parent, loops, native_kind, parent in ui.builders)
                 stmt = live_owners.guard(stmt, v, parent, save, native_kind)
             if path in plan.scripts.session_modes and path in events.fixed_triggers:
                 from .compiler.static_refs import mode_guard

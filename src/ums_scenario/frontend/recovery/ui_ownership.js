@@ -459,14 +459,28 @@ function umsWidgets(file,text,lazy=[]) {
     }
     // A native return and a LastCreated assignment have different syntax
     // but the same lifecycle once the handle has a single named destination.
-    function recordNative(n,kind) {
+    function stockType(expr) {
+        if (!sdkUI(expr)) return;
+        const args=expr.arguments;
+        switch (call(expr)) {
+            case "DialogControlCreate": return umsRawControlType(spell(args[1]));
+            case "libNtve_gf_CreateDialogItemLabel":
+                if (spell(args[8])==="false") return "c_triggerControlTypeLabel";
+                break;
+            case "libNtve_gf_CreateDialogItemButton":
+                if (spell(args[8])==='""') return "c_triggerControlTypeButton";
+                break;
+            case "libNtve_gf_CreateDialogItemCheckBox": return "c_triggerControlTypeCheckBox";
+        }
+    }
+    function recordNative(n,kind,creator) {
         const stmt=n.parent, list=stmt.parent?.statements;
         if (!kind || !list || stmt.expression!==n) return;
         const at=list.indexOf(stmt);
         if (at<0) return;
         if (at+1<list.length) {
             const next=list[at+1].expression;
-            if (!call(next) || !(controlParent(next) || (call(next)==="DialogControlCreate" && sdkUI(next)))) return;
+            if (!call(next) || !(controlParent(next) || stockType(next))) return;
             // Another constructor can still take the previous handle as an argument.
             const stack=[...next.arguments];
             while (stack.length) {
@@ -475,7 +489,7 @@ function umsWidgets(file,text,lazy=[]) {
                 sdk_utils.forEachChild(child,c=>{stack.push(c);});
             }
         }
-        rawKinds.push([widgetOwners.length,kind,claimIndices(n.left)]);
+        rawKinds.push([widgetOwners.length,kind,claimIndices(n.left),creator.pos]);
     }
     function observe(n,id,c) {
         const block=n.parent?.parent, list=block?.statements;
@@ -526,10 +540,9 @@ function umsWidgets(file,text,lazy=[]) {
                 const alias=c && !factory.startsWith("DialogControlCreateInPanel") && aliasOf(arg);
                 if (alias) dialogAliases.push([widgetOwners.length,alias]);
                 // A second LastCreated handoff would also need rebinding.
-                const nativeType=factory==="DialogControlCreate" ?
-                    umsRawControlType(spell(expr.arguments[1])) : origin?.kind;
+                const nativeType=origin?.kind || stockType(expr);
                 if (nativeType && list.slice(i+1,list.indexOf(n.parent)).every(s=>call(s.expression)))
-                    recordNative(n,nativeType);
+                    recordNative(n,nativeType,expr);
                 widgetOwners.push([id,c?"Control":"Dialog",parent]);
                 literalSlot();
                 if (c) claimSlots.push([id,claimIndices(n.left),n.right.expression.pos]);
@@ -660,9 +673,7 @@ function umsWidgets(file,text,lazy=[]) {
                         const alias=aliasOf(p.right.arguments[0]);
                         if (alias) dialogAliases.push([widgetOwners.length,alias]);
                     }
-                    if (origin==="DialogControlCreate") {
-                        recordNative(p,umsRawControlType(spell(p.right.arguments[1])));
-                    }
+                    if (!dialog) recordNative(p,stockType(p.right),p.right);
                     widgetOwners.push([id,kind,dialog?"#"+p.right.pos:path(p.right.arguments[0])]);
                     unsafeScalar.add(id);
                     continue;

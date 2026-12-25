@@ -10,11 +10,18 @@ bool UMSF48_SaveRaw(string key,int id,int parent,int kind) {
     return true;
 }
 
-bool UMSF48_CheckRaw(string key,int id,int parent,int kind,bool beforeMutation) {
+bool UMSF48_CheckRaw(string key,int id,int parent,int kind,bool beforeMutation,string ownerKey) {
     int record=UMS_LoadInt(key+"Raw48");
     string error;
     if (record!=1 && record!=kind+2) { error="Invalid control record "; }
-    else if (record!=1 && parent<=0) { error="Missing control owner "; }
+    // A certified window factory runs before its indexed child pass.
+    // The prepare pass always requires the actual handle.
+    else if (record!=1 && beforeMutation && ownerKey!="" && !UMS_LoadBool(ownerKey+"Live")) {
+        error="Missing saved control owner ";
+    }
+    else if (record!=1 && parent<=0 && !(beforeMutation && ownerKey!="")) {
+        error="Missing control owner ";
+    }
     else if (id>0 && DialogControlGetType(id)!=kind) { error="Unexpected control type "; }
     else { return true; }
     if (beforeMutation) { DataTableSetString(true,"UMS.Block",error+key); }

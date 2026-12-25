@@ -37,6 +37,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
     }
     const reads=new Set(["Color","ColorWithAlpha","StringExternal","StringToText","IntToText",
         "PlayerGroupAll","PlayerGroupActive","PlayerGroupSingle","PlayerGroupCount","DialogGetWidth","DialogGetHeight"]);
+    const splitChildren={};
     const recipes=new Map(), seen=new Set(), ambiguous=new Set(), registered=new Map();
     const children=new Map(), writes=new Map(), closures=new Map(), bindings=new Set();
     const refs=new Map(), standardChildren=new Map(), implicit=new Set(), references=new Map();
@@ -516,7 +517,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
             }
             if (valid) {
                 const changes=[...new Set(edits)].sort((a,b)=>b.pos-a.pos);
-                const body=block.slice(i,stop).map(stmt=>{
+                const parts=block.slice(i,stop).map(stmt=>{
                     let value=source.slice(stmt.pos,stmt.end);
                     for (const x of changes) {
                         if (x.pos<stmt.pos || x.end>stmt.end) continue;
@@ -524,7 +525,8 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
                         value=value.slice(0,x.pos-stmt.pos)+replacement+value.slice(x.end-stmt.pos);
                     }
                     return value.trim();
-                }).join("\n    ");
+                });
+                const body=parts.join("\n    ");
                 // A child can disappear independently of the parent. Only
                 // clone scalar, single-writer constructors whose arguments
                 // are independent of the original handler's stack.
@@ -636,6 +638,33 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
                     }
                 }
                 recipes.set(key,"\n    "+prefix.concat(body.trim()).join("\n    "));
+                // Projection may stop at an indexed handoff whose subscript
+                // belongs to the original stack. Keep an alternative prefix
+                // without the dangling constructor. Only use it when the
+                // compiler independently certifies every slot of this field.
+                // Both Recovery passes use the same masked UTF-16 input.
+                // Keep offsets local to this proof, never persist them.
+                if (!stamped) splitChildren[key]=[recipes.get(key),block[i].pos,block[stop-1].end];
+                const handoff=expr(block[stop]);
+                if (!stamped && binary(handoff)==="=" && last(handoff.right,"DialogControlLastCreated")
+                    && tag(handoff.left)==="ElementAccessExpression") {
+                    let child=handoff.left, suffix="";
+                    while (tag(child)==="ElementAccessExpression") {
+                        child=child.expression;
+                        suffix+="[]";
+                    }
+                    if (tag(child)==="Identifier" && !locals.has(text(child))) {
+                        for (let j=stop-1;j>boundAt;j--) {
+                            const op=expr(block[j]);
+                            if (controls.has(call(op))) continue;
+                            if (!create.has(call(op))) break;
+                            if (bindingAfter(j,stop+1,true)!==stop) break;
+                            splitChildren[key].push(text(child)+suffix,
+                                "\n    "+prefix.concat(parts.slice(0,j-i).join("\n    ").trim()).join("\n    "));
+                            break;
+                        }
+                    }
+                }
             }
             values.clear(); initialized.clear();
             before.forEach((v,k)=>values.set(k,v)); ready.forEach(k=>initialized.add(k));
@@ -947,5 +976,5 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
         umsLocalPanels(file,functions,tag,text,call,binary,expr,owners,activations,references,shadow,collisions);
     const playerImages=destructive || stamped || !source.includes("PlayerGroupNextPlayer") ? [] :
         umsPlayerImages(file,functions,tag,text,call,binary,expr,owners,activations,references,shadow,collisions);
-    return JSON.stringify({genericEvents,playerImages,copiedControls,localPanels,startupSlots,inheritedLabels,presets,stagedImages,flagPanels,flagControls,dialogs,children:Object.fromEntries(children),privateDialogs:Object.fromEntries(closures),registered:Object.fromEntries(registered)});
+    return JSON.stringify({splitChildren,genericEvents,playerImages,copiedControls,localPanels,startupSlots,inheritedLabels,presets,stagedImages,flagPanels,flagControls,dialogs,children:Object.fromEntries(children),privateDialogs:Object.fromEntries(closures),registered:Object.fromEntries(registered)});
 }

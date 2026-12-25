@@ -98,8 +98,9 @@ def generate(
     scripts.local_panels.clear()
     from .compiler import control_copies
     flag_controls, flag_panels, staged_images, presets, slot_arrays, copies = {}, {}, {}, {}, {}, {}
+    split_children = {}
     seat_candidates=[]
-    builders, children, private = dialog_families(source, flag_controls, flag_panels, staged_images, scripts.include_names, presets, slot_arrays, scripts.local_panels, copies, seat_candidates) if expanded else ({}, {}, {})
+    builders, children, private = dialog_families(source, flag_controls, flag_panels, staged_images, scripts.include_names, presets, slot_arrays, scripts.local_panels, copies, seat_candidates, split_children) if expanded else ({}, {}, {})
     paired = image_pairs.extend_builders(source, builders) if expanded else {}
     hints = discover(code)
     boards = {
@@ -336,6 +337,8 @@ def generate(
                 and shape(path) not in scripts.scalar_widgets
                 and path not in stock and path not in image_recipes
                 and not (t == "Control" and loops and re.match(r"lib\w+_gv_", path))):
+            if t == "Dialog" and not loops:
+                live_fields[path] = t
             report.append(f"Partial\t{t}\t{path}\tAST isolated UI lifetime, live properties only")
             rows.append((path,t,loops))
             continue
@@ -790,10 +793,6 @@ def generate(
         describe_widgets(report, children=children, builders=builders, eligible=eligible,
                          shared_recipes=shared_recipes, private=private, flag_panels=flag_panels,
                          staged=staged, verified_controls=verified_controls)
-        from .compiler.dialogs import emit_constructors
-        emit_constructors(lines,report,children,builders,eligible,paired)
-        from .compiler.dialogs import label_resets
-        reset_parents = label_resets(lines, staged, flag_panels)
     seat_pairs={}
     if seat_candidates and transformed:
         blocked=set(observed)|set(shared)|set(isolated)|set(frames)|set(grids)|set(aliases)|set(paired)|set(builders)|set(image_recipes)
@@ -802,10 +801,17 @@ def generate(
             signature=(signature,"player-images48",sorted(seat_pairs.items()))
             if not staged: lines.append(galaxy("CheckStartupImage"))
             if not (children or image_recipes or rebuild or scalar or paired): lines.append(galaxy("ForgetControl"))
-    specialized = set().union(shared, frames, children, builders, private, paired, seat_pairs,
+    specialized = set().union(shared, frames, children, private, paired, seat_pairs,
                               copies, aliases, observed, isolated, grids, rebuild, scalar, image_recipes)
     raw = {}
-    live_links = live_owners.emit(source, live_fields, specialized, report, lines, rows, raw) if expanded else {}
+    live_links = {}
+    if expanded:
+        live_links = live_owners.emit(source, live_fields, specialized, report, lines, rows,
+                                      raw, builders, split_children)
+        from .compiler.dialogs import emit_constructors, label_resets
+        emit_constructors(lines,report,children,builders,eligible,paired)
+        # Reset workers call the individual child factories declared above.
+        reset_parents = label_resets(lines, staged, flag_panels)
     if raw:
         if not (children or image_recipes or rebuild or scalar or paired or seat_pairs):
             lines.append(galaxy("ForgetControl"))
@@ -816,7 +822,10 @@ def generate(
             lines.append(galaxy("StockPosition"))
         positioned.update(raw)
         report.extend("StockPosition\tControl\t"+path for path in sorted(raw))
+        split = sorted((child, live_links[child]) for child in raw if live_links[child] in builders)
         signature = (signature, "live-children-layout48", sorted(raw.items()))
+        if split:
+            signature = (signature, "split-children48", split)
     # Identical declarations can route a button to different windows.
     # Fingerprint resolved globals and axes, never scratch names or offsets.
     if live_links:

@@ -532,3 +532,39 @@ a proven array projection. No new complete fields were claimed for them.
 The other nine maps have not been rebuilt with the subsequent analysis.
 These runs do not test physical clicks, stacking order, arbitrary saves
 during missions or multiplayer.
+
+### Separating window and child construction (R491–R497)
+
+R492 reproduced an incomplete projection. The window builder emitted a
+label but stopped before its dynamically indexed LastCreated assignment.
+Creating a second label for the slot would leave an anonymous duplicate.
+Recovery now provides an alternate prefix without the trailing allocation
+and its setters. The compiler selects it only for a separately proven
+native slot. Other child sites outside the projected span may share one
+window builder. The owner key is checked before mutation and a real handle
+is required during prepare. The packed audit checks the call count and order.
+
+R493 caught a declaration-order regression in the staged label style test.
+Child factories now precede reset workers. R495 passed native generation
+on the temporary editor library (434 matching GUI bodies). R496 completed
+with 800 PASS lines. The multi-child proof was extended during that run.
+The alias, staged label and split suites passed separately on the final
+source. Mocked passes exercised 100 recreations, repeat prepares, sparse
+labels, an empty caption, extra controls, missing saved owners and stable
+artwork. These tests do not establish native layering or input behavior.
+
+R497 rebuilt and inspected three packed maps. Native lifecycle and geometry
+coverage grew from 65 fields in R479 to 88 on the same three maps.
+
+| Map | R479 | R497 | Fields using a separate parent factory |
+| --- | ---: | ---: | ---: |
+| Ultimate Boss Battles | 64 | 73 | 8 |
+| Unitazophobia | 1 | 5 | 1 |
+| Probes vs Zealot 2 | 0 | 10 | 2 |
+
+The fields include the profile close button, quiz label and score panel
+entries. All three typed field manifests retained the R479 classifications.
+Writeout labels, button hover art, copied handles and conflicting ownership
+still require other routes. Maps with new bindings require new development
+checkpoints. The other nine maps and actual game behavior remain unverified
+on this revision.

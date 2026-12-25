@@ -3,6 +3,7 @@ from collections import Counter, defaultdict
 
 from ..frontend.recovery_ast import index
 from ..source import shape
+from ..presentation import binding_key
 from ..templates import galaxy
 
 
@@ -158,7 +159,7 @@ def raw_kinds(tree, owners, dimensions):
     paths = {shape(path): path for path in owners}
     slots = defaultdict(list)
     kinds = defaultdict(list)
-    for index, kind, indices in facts.get("rawControls", ()):
+    for index, kind, indices, _ in facts.get("rawControls", ()):
         name, role, _ = sites[index]
         if role == "Control" and name in paths:
             kinds[name].append(kind)
@@ -172,18 +173,54 @@ def raw_kinds(tree, owners, dimensions):
         yield path, family[0]
 
 
-def emit(source, fields, exclude, report, lines, rows, raw):
+def split_indexed_children(tree, owners, kinds, builders, alternatives, report):
+    """Prove which child allocations are outside each generated builder.
+
+    A trailing constructor may have been projected without its indexed
+    assignment. Remove only that exact tail. Children created after the
+    projection can share the window without truncating its constructor.
+    """
+    starts = defaultdict(list)
+    facts = tree.get("widgets") or {}
+    for site, _, _, offset in facts.get("rawControls", ()):
+        starts[facts["widgetOwners"][site][0]].append(offset)
+
+    trimmed = {}
+    for path, parent in list(owners.items()):
+        if parent not in builders:
+            continue
+        spec = alternatives.get(parent)
+        name = shape(path)
+        proven = False
+        if (path in kinds and spec and builders[parent] == spec[0] and "[" not in parent
+                and starts[name]):
+            inside = [pos for pos in starts[name] if spec[1] <= pos < spec[2]]
+            if not inside:
+                proven = True
+            elif len(spec) == 5 and spec[3] == name and len(inside) == 1:
+                trimmed[parent] = spec[4]
+                proven = True
+        if proven:
+            report.append(f"SplitChild48\tControl\t{path}\t{parent}")
+        else:
+            del owners[path]
+            kinds.pop(path, None)
+    builders.update(trimmed)
+
+
+def emit(source, fields, exclude, report, lines, rows, raw, builders, alternatives):
     """Never claim a field already handled by a specialized restore route."""
     if not fields or "DialogControl" not in source:
         return {}
     dimensions = {p: loops for p, _, loops in rows}
     tree = index(source)
     owners = resolve(tree, {p:t for p,t in fields.items() if p not in exclude}, dimensions)
+    raw.update(raw_kinds(tree, owners, dimensions))
+    split_indexed_children(tree, owners, raw, builders, alternatives, report)
     if owners:
         lines.append(galaxy("LiveOwner"))
         for path, parent in sorted(owners.items()):
             report.append(f"LiveOwnerCheck\tControl\t{path}\t{parent}")
-        raw.update(raw_kinds(tree, owners, dimensions))
         for path, kind in sorted(raw.items()):
             report.append(f"LiveControl48\tControl\t{path}\t{owners[path]}\t{kind}")
     return owners
@@ -197,12 +234,12 @@ def guard(stmt, field, parent, save, kind):
         if save:
             prefix += f"if (!UMSF48_SaveRaw({args})) {{ return; }} "
         else:
-            prefix += f"if (!UMSF48_CheckRaw({args},false)) {{ return; }} "
+            prefix += f'if (!UMSF48_CheckRaw({args},false,"")) {{ return; }} '
             prefix += f"{field}=UMSF48_PrepareRaw({args}); "
     return prefix + stmt
 
 
-def preflight(checks, key_line, path, parent, loops, kind):
+def preflight(checks, key_line, path, parent, loops, kind, rebuild_parent):
     """Check current indexed slots before rollback, then recheck on use.
 
     Global symbols here start with gv_ or a library prefix, so the generated
@@ -216,7 +253,8 @@ def preflight(checks, key_line, path, parent, loops, kind):
         checks.append(f"        if ({path}>0) {{")
     checks.extend((key_line, f"            if (!UMSF48_LiveOwner(k,{path},{parent},true)) {{ return false; }}"))
     if kind:
-        checks.append(f"            if (!UMSF48_CheckRaw(k,{path},{parent},{kind},true)) {{ return false; }}")
+        owner_key = binding_key(parent, "Dialog") if rebuild_parent else ""
+        checks.append(f'            if (!UMSF48_CheckRaw(k,{path},{parent},{kind},true,"{owner_key}")) {{ return false; }}')
     else:
         checks.append("        }")
     for index, _ in reversed(loops):
