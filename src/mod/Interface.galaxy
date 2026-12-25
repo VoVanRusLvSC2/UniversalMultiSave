@@ -458,7 +458,21 @@ void UMS_ShowLoadMenu(bool allowExit,bool allowCancel) {
     }
     DialogSetVisible(ums_dialog,ums_users,true);
 }
-// Restore the exact snapshot approved by the team.
+// A failed UI restore must not reach another listener, even in the same
+// phase. Leave ordinary game, error and cleanup dispatch independent.
+bool ums_restoreHooks(int e) {
+    int i=0;
+    while (i<ums_hookCount[e] && DataTableGetString(true,"UMS.VerifyError")=="") {
+        if (TriggerIsEnabled(ums_hooks[e][i])) { TriggerExecute(ums_hooks[e][i],true,true); }
+        i+=1;
+    }
+    if (DataTableGetString(true,"UMS.VerifyError")!="") {
+        ums_error=DataTableGetString(true,"UMS.VerifyError");
+        ums_flightWindow=false;
+        return false;
+    }
+    return true;
+}
 // Restore world objects before resolving scenario references.
 bool ums_rebuild() {
     int i;
@@ -560,9 +574,9 @@ bool ums_rebuild() {
         i+=1;
     }
     ums_step(68,"Decorations and lighting");
-    ums_fire(17);
+    if (!ums_restoreHooks(17)) { return false; }
     ums_step(72,"Timers and objectives");
-    ums_fire(18);
+    if (!ums_restoreHooks(18)) { return false; }
     if (!ums_reverting) { ums_rebuildDialogs(); }
     ums_extra(false);
     ums_stage=ums_int("stage");
@@ -576,31 +590,40 @@ bool ums_rebuild() {
     ums_table(false);
     ums_step(82,"Restoring checkpoint fields");
     ums_fieldsIO(false);
+    if (DataTableGetString(true,"UMS.VerifyError")!="") {
+        ums_error=DataTableGetString(true,"UMS.VerifyError");
+        ums_flightWindow=false;
+        return false;
+    }
     ums_logIO(false);
     ums_step(84,"Restoring triggers");
     ums_triggerIO(false);
     if (ums_triggerIssue!="") { ums_error=ums_triggerIssue; return false; }
     ums_step(86,"Resuming scenario hooks");
-    if (!ums_reverting) { ums_fire(9); ums_fire(10); ums_fire(11); }
+    if (!ums_reverting) {
+        if (!ums_restoreHooks(9)) { return false; }
+        if (!ums_restoreHooks(10)) { return false; }
+        if (!ums_restoreHooks(11)) { return false; }
+    }
     ums_step(88,"Restoring sequences");
     ums_sequenceIO(false);
     ums_directIO(false);
-    if (!ums_reverting) { ums_fire(12); ums_fire(13); ums_fire(14); }
+    if (!ums_reverting) {
+        if (!ums_restoreHooks(12)) { return false; }
+        if (!ums_restoreHooks(13)) { return false; }
+        if (!ums_restoreHooks(14)) { return false; }
+    }
     ums_step(90,"Restoring vision and camera");
     ums_view(false);
     ums_fogIO(false);
     DataTableSetString(true,"UMS.Block","");
-    ums_fire(19);
-    if (DataTableGetString(true,"UMS.VerifyError")!="") {
-        ums_error=DataTableGetString(true,"UMS.VerifyError");
-        return false;
-    }
+    if (!ums_restoreHooks(19)) { return false; }
     if (DataTableGetString(true,"UMS.Block")!="") {
         ums_error=DataTableGetString(true,"UMS.Block");
         return false;
     }
     if (!ums_reverting) {
-        ums_fire(4);
+        if (!ums_restoreHooks(4)) { return false; }
     }
     ums_flightWindow=false;
     ums_step(95,"Verifying restored objects");

@@ -704,6 +704,7 @@ void libA55E0401_gf_GuiCloseBrowser (int lp_p);
 void libA55E0401_gf_GuiClearBrowsers ();
 bool libA55E0401_gf_GuiOnMenu (bool lp_testConds, bool lp_runActions);
 void libA55E0401_gf_GuiFadeIn ();
+bool libA55E0401_gf_GuiRestoreHooks (int lp_e);
 bool libA55E0401_gf_GuiRebuild ();
 void libA55E0401_gf_GuiReleaseScratch ();
 void libA55E0401_gf_GuiApply ();
@@ -18459,6 +18460,31 @@ void libA55E0401_gf_GuiFadeIn () {
     DialogControlFadeTransparency(libA55E0401_gv_ums_bg, libA55E0401_gv_ums_users, 0.22, 23.0);
 }
 
+bool libA55E0401_gf_GuiRestoreHooks (int lp_e) {
+    // Variable Declarations
+    int lv_i;
+
+    // Automatic Variable Declarations
+    // Variable Initialization
+
+    // Implementation
+    lv_i = 0;
+    while ((((lv_i < libA55E0401_gv_ums_hookCount[lp_e]) && (DataTableGetString(true, "UMS.VerifyError") == "")) == true)) {
+        if ((TriggerIsEnabled(libA55E0401_gv_ums_hooks[lp_e][lv_i]) == true)) {
+            TriggerExecute(libA55E0401_gv_ums_hooks[lp_e][lv_i], true, true);
+        }
+
+        lv_i = (lv_i + 1);
+    }
+    if ((DataTableGetString(true, "UMS.VerifyError") != "")) {
+        libA55E0401_gv_ums_error = DataTableGetString(true, "UMS.VerifyError");
+        libA55E0401_gv_ums_flightWindow = false;
+        return false;
+    }
+
+    return true;
+}
+
 bool libA55E0401_gf_GuiRebuild () {
     // Variable Declarations
     int lv_i;
@@ -18591,9 +18617,15 @@ bool libA55E0401_gf_GuiRebuild () {
         lv_i = (lv_i + 1);
     }
     libA55E0401_gf_GuiStep(68, "Decorations and lighting");
-    libA55E0401_gf_GuiFire(17);
+    if (((libA55E0401_gf_GuiRestoreHooks(17) == false) == true)) {
+        return false;
+    }
+
     libA55E0401_gf_GuiStep(72, "Timers and objectives");
-    libA55E0401_gf_GuiFire(18);
+    if (((libA55E0401_gf_GuiRestoreHooks(18) == false) == true)) {
+        return false;
+    }
+
     if (((libA55E0401_gv_ums_reverting == false) == true)) {
         libA55E0401_gf_GuiRebuildDialogs();
     }
@@ -18610,6 +18642,12 @@ bool libA55E0401_gf_GuiRebuild () {
     libA55E0401_gf_GuiTable(false);
     libA55E0401_gf_GuiStep(82, "Restoring checkpoint fields");
     libA55E0401_gf_GuiFieldsIO(false);
+    if ((DataTableGetString(true, "UMS.VerifyError") != "")) {
+        libA55E0401_gv_ums_error = DataTableGetString(true, "UMS.VerifyError");
+        libA55E0401_gv_ums_flightWindow = false;
+        return false;
+    }
+
     libA55E0401_gf_GuiLogIO(false);
     libA55E0401_gf_GuiStep(84, "Restoring triggers");
     libA55E0401_gf_GuiTriggerIO(false);
@@ -18620,27 +18658,43 @@ bool libA55E0401_gf_GuiRebuild () {
 
     libA55E0401_gf_GuiStep(86, "Resuming scenario hooks");
     if (((libA55E0401_gv_ums_reverting == false) == true)) {
-        libA55E0401_gf_GuiFire(9);
-        libA55E0401_gf_GuiFire(10);
-        libA55E0401_gf_GuiFire(11);
+        if (((libA55E0401_gf_GuiRestoreHooks(9) == false) == true)) {
+            return false;
+        }
+
+        if (((libA55E0401_gf_GuiRestoreHooks(10) == false) == true)) {
+            return false;
+        }
+
+        if (((libA55E0401_gf_GuiRestoreHooks(11) == false) == true)) {
+            return false;
+        }
+
     }
 
     libA55E0401_gf_GuiStep(88, "Restoring sequences");
     libA55E0401_gf_GuiSequenceIO(false);
     libA55E0401_gf_GuiDirectIO(false);
     if (((libA55E0401_gv_ums_reverting == false) == true)) {
-        libA55E0401_gf_GuiFire(12);
-        libA55E0401_gf_GuiFire(13);
-        libA55E0401_gf_GuiFire(14);
+        if (((libA55E0401_gf_GuiRestoreHooks(12) == false) == true)) {
+            return false;
+        }
+
+        if (((libA55E0401_gf_GuiRestoreHooks(13) == false) == true)) {
+            return false;
+        }
+
+        if (((libA55E0401_gf_GuiRestoreHooks(14) == false) == true)) {
+            return false;
+        }
+
     }
 
     libA55E0401_gf_GuiStep(90, "Restoring vision and camera");
     libA55E0401_gf_GuiView(false);
     libA55E0401_gf_GuiFogIO(false);
     DataTableSetString(true, "UMS.Block", "");
-    libA55E0401_gf_GuiFire(19);
-    if ((DataTableGetString(true, "UMS.VerifyError") != "")) {
-        libA55E0401_gv_ums_error = DataTableGetString(true, "UMS.VerifyError");
+    if (((libA55E0401_gf_GuiRestoreHooks(19) == false) == true)) {
         return false;
     }
 
@@ -18650,7 +18704,10 @@ bool libA55E0401_gf_GuiRebuild () {
     }
 
     if (((libA55E0401_gv_ums_reverting == false) == true)) {
-        libA55E0401_gf_GuiFire(4);
+        if (((libA55E0401_gf_GuiRestoreHooks(4) == false) == true)) {
+            return false;
+        }
+
     }
 
     libA55E0401_gv_ums_flightWindow = false;

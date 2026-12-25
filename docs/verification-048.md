@@ -1046,3 +1046,46 @@ Galaxy files matched byte for byte (1,120,802 bytes of map source and
 and the packed audit passed. The other eleven packages were tested on
 41efadc. No gameplay, multiplayer or fresh-session load was performed
 in this batch.
+
+## Typed payloads and list selection (R598–R603)
+
+Deleting a stored zero from the first player's slider while keeping
+its property mask let an absent value pass as zero. R598 reproduced the
+silent fallback. The adapter now checks the declared mask against the
+physical keys for each seat before applying the control. R599 derived
+the expected bank prefixes from all 25 writer bits. Removing each key
+failed independently. Negative and out-of-range masks also failed.
+The grid tests removed the second input for six control types. The first
+mapped player remained untouched.
+
+Mirrored lists previously sent four selection commands for two players.
+R602 counted one per mapped player over 100 restores and none on a
+conflicting compact selection or a bad full-list type. A compact input
+remains the fallback when the map has no complete label history.
+
+R600 ran native save/reopen and library compilation. The original
+editor generator passed, 436 GUI bodies matched, and both trigger trees
+retained 230 visible entries. R601 emitted 844 PASS lines. R603 built
+and inspected KSP and Station on adf9ca7. All 311 and 145 field verdicts,
+respectively, matched R591. This is static evidence. Only KSP emitted
+the library grid helper among the twelve R591 inputs.
+
+Payload checks are scoped to one control. They do not prove that the
+whole bank is valid before any world mutation. They check declared
+properties, not an entirely missing mask or the contents of a valid key.
+
+## Stop dispatch on restore failure (R604–R606)
+
+The old dispatcher let listeners observe invalid UI state after a
+previous listener had flagged a failed restore. R604 exercises the
+post-spawn stages of the actual rebuild function with simulated
+callbacks. An error now stops dispatch within the same phase, including
+the final listener and the emergency restore path. Field failures return
+before trigger replay. Ordinary gameplay dispatch remains independent.
+
+The editor saved and reopened the mod and compiled 437 matching GUI
+bodies. All 687 prior function IDs retained their names and parameter
+IDs in order. All 453 existing visible paths were unchanged. R605 ran
+the offline suite successfully with 845 PASS lines. R606 rebuilt KSP and
+Station and inspected the packed scripts. All 311 and 145 field verdicts
+matched R591. Neither step tested live gameplay.
