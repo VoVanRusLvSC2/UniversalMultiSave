@@ -173,7 +173,10 @@ function umsIndex(file,text,full,host) {
         sharedLoops.set(loop,[spell(ref.expression),kind,visible]);
         return [kind,assign.line+1];
     }
+    const sharedUses=new Map(), startupRefs=[];
     function inspectShared(n,id) {
+        if(!sharedUses.has(id)) sharedUses.set(id,new Set());
+        const effects=sharedUses.get(id);
         const ref=n.parent;
         if(kindOf(ref)==="VariableDeclaration" && ref.parent===file && ref.name===n && !ref.initializer) return;
         if(kindOf(ref)!=="ElementAccessExpression" || ref.expression!==n) {
@@ -182,16 +185,27 @@ function umsIndex(file,text,full,host) {
         const use=ref.parent, tag=kindOf(use);
         if(tag==="BinaryExpression") {
             const op=spell(use.operatorToken);
-            if(op==="==" || op==="!=") return;
+            if(op==="==" || op==="!=") {
+                effects.add("comparison");
+                return;
+            }
             if(op==="=" && use.left===ref) {
-                if(["c_invalidDialogControlId","c_invalidDialogId"].includes(spell(use.right))) return;
+                if(["c_invalidDialogControlId","c_invalidDialogId"].includes(spell(use.right))) {
+                    let fn=use;
+                    while(fn && kindOf(fn)!=="FunctionDeclaration") fn=fn.parent;
+                    effects.add(fn && spell(fn.name)==="InitGlobals" ? "initialize" : "clear");
+                    return;
+                }
                 const origin=sharedWriter(ref,use);
                 if(origin && !sharedUI.has(id)) { sharedUI.set(id,origin); return; }
             }
         }
         if(tag==="CallExpression" && !localFunctions.has(spell(use.expression)) && use.arguments[0]===ref &&
            umsUIArities.get(spell(use.expression))===use.arguments.length &&
-           /^(Dialog(Control)?(Set|Is|Get)|DialogControlSelectItem$|libNtve_gf_(Set|Get|Show|Enable)DialogItem)/.test(spell(use.expression))) return;
+           /^(Dialog(Control)?(Set|Is|Get)|DialogControlSelectItem$|libNtve_gf_(Set|Get|Show|Enable)DialogItem)/.test(spell(use.expression))) {
+            effects.add(spell(use.expression));
+            return;
+        }
         unsafeUI.add(id);
     }
     const singleUI=new Map(), unsafeSingle=new Set(), globalInts=new Set(), captionGlobals=new Set();
@@ -224,6 +238,8 @@ function umsIndex(file,text,full,host) {
     while (pending.length) {
         let [n,parent,owner] = pending.pop();
         const kind = sdk_utils.getKindName(n.kind);
+        if(groupLoops && kind==="Identifier" && spell(n)==="InitGlobals" &&
+           kindOf(n.parent)!=="FunctionDeclaration") startupRefs.push(n);
         // Resolve only direct file constants. A local or parameter with the
         // same name makes this conservative proof inapplicable.
         if (groupLoops && n.name && kindOf(n.name)==="Identifier" &&
@@ -510,6 +526,12 @@ function umsIndex(file,text,full,host) {
             .some(name=>shadowedUI.has(name)) ? [] : umsSharedFactories(sharedLoops,unsafeUI,shadowedUI,kindOf,spell,
                 new Map([...singleUI].filter(([id])=>globalInts.has(id) && !unsafeSingle.has(id))
                     .map(([id,node])=>[node,id])),captionGlobals),
+        sharedStartup:startupRefs.length===1 && kindOf(startupRefs[0].parent)==="CallExpression" &&
+            startupRefs[0].parent.expression===startupRefs[0] &&
+            kindOf(startupRefs[0].parent.parent)==="ExpressionStatement" &&
+            kindOf(startupRefs[0].parent.parent.parent.parent)==="FunctionDeclaration" &&
+            spell(startupRefs[0].parent.parent.parent.parent.name)==="InitMap",
+        sharedUses:[...sharedUI.keys()].filter(id=>!unsafeUI.has(id)).map(id=>[id,[...sharedUses.get(id)].sort()]),
         sharedUI:[...sharedUI].filter(([id])=>!unsafeUI.has(id)),
         stockRecipes: stockHooks.map(id=>[id,hooked.get(id)])};
     if (!errors.length) {

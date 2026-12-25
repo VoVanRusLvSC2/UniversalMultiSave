@@ -235,7 +235,13 @@ def verify_shared_ui(stream, ends, rows):
     owner_checks = {}
     factories = {}
     labels = {}
+    stock_labels = {}
     for line in rows:
+        if line.startswith("SharedLabel49\t"):
+            _, role, field, owner = line.split("\t")
+            if role != "Control" or field in stock_labels:
+                raise ValueError(f"Bad shared stock label {field}")
+            stock_labels[field] = owner
         if line.startswith("SharedOwnerCheck\t"):
             _, _, field, owner = line.split("\t")
             if field in owner_checks:
@@ -272,6 +278,9 @@ def verify_shared_ui(stream, ends, rows):
         if key in claims or kind not in ("Dialog", "Control") or (not field.endswith("[i0]") and special.get(field) not in ("child","named")):
             raise ValueError(f"Bad shared UI claim {field}")
         claims[key] = (kind, field)
+    for field, owner in stock_labels.items():
+        if owner_checks.get(field) != owner or factories.get(field, ())[-1:] != ("UMSX_DialogControlCreate",):
+            raise ValueError(f"Missing stock label factory or owner {field}")
     if any(field not in factories or special.get(field)!="child" for field in captions):
         raise ValueError("Shared caption without scalar factory")
     for field, owner in owner_checks.items():
@@ -298,7 +307,8 @@ def verify_shared_ui(stream, ends, rows):
     seen = Counter()
     dimensions = {}
     for i, fn in enumerate(words):
-        if fn not in phases or words[i+1:i+2] != ["("]:
+        readback = fn=="UMSX_Prepare" and stock_labels
+        if (not readback and fn not in phases) or words[i+1:i+2] != ["("]:
             continue
         brace = ends[i+1]+1
         if words[brace] != "{":
@@ -314,6 +324,20 @@ def verify_shared_ui(stream, ends, rows):
             block = "".join(word.removeprefix("umsLocal_").rstrip("_")
                             if re.fullmatch(r"umsLocal_(k|p|mask|i0)_*", word) else word
                             for word in section)
+            if readback:
+                if field not in stock_labels:
+                    continue
+                required = ["p="+field+";", 'mask+1!=UMS_LoadInt(k+"Slots47")',
+                            "UMSF48_Owner"+key.strip('"')+"(p)", "UMSF49_SharedLabel(k,p,false)", "UMSX_CheckStock47(k,p)"]
+                if "UMSX_EndLayout" not in words[brace:j] or not all(item in block for item in required):
+                    raise ValueError(f"Missing shared label readback {field}")
+                seen[key,fn] += 1
+                continue
+            if field in stock_labels:
+                if fn=="UMS_AutoSave" and "UMSX_StockPosition47(p);" not in block:
+                    raise ValueError(f"Missing shared label capture {field}")
+                if fn=="UMS_AutoCheckFields" and "UMSF49_SharedLabel(k,0,true)" not in block:
+                    raise ValueError(f"Missing shared label preflight {field}")
             scan = re.match(r"mask=0;p=0;i0=0;while\(i0<(\d+)\)", block)
             host = special.get(field)=="host"
             if host:
@@ -396,6 +420,8 @@ def verify_shared_ui(stream, ends, rows):
                     raise ValueError(f"Missing shared UI operation {field} in {fn}: {pattern}")
             seen[key,fn] += 1
     for key, (_, field) in claims.items():
+        if field in stock_labels and seen[key,"UMSX_Prepare"] != 1:
+            raise ValueError(f"Missing shared label readback {field}")
         for fn in phases:
             if seen[key,fn] != 1:
                 raise ValueError(f"Expected one shared UI route {field} in {fn}")

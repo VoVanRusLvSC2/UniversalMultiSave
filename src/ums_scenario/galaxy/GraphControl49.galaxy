@@ -109,3 +109,25 @@ bool UMSF49_Built(string key,int id,int parent,int kind,bool before,bool project
     if (state!=2) { return false; }
     return UMSF49_SeatRecord(key,id,parent,kind,before,kind+2);
 }
+
+// Shared labels have one constructor and one journal across all array aliases.
+bool UMSF49_SharedLabel(string key,int id,bool before) {
+    int seat=1;
+    int seats=UMS_LoadInt(key+"Seats48");
+    int owner=0;
+    string k;
+    if (!before && id>0) { owner=DialogControlGetDialog(id); }
+    if (!UMSF49_SeatRecord(key,id,owner,c_triggerControlTypeLabel,before,c_triggerControlTypeLabel+2)) { return false; }
+    while (seat<c_maxPlayers) {
+        if ((seats&(1<<seat))!=0) {
+            k=key+"u"+IntToString(seat);
+            if ((UMS_LoadInt(k+"Prop")&256)==0 || !UMS_LoadBool(k+"HasC")) {
+                if (before) { DataTableSetString(true,"UMS.Block","Missing shared label defaults "+k); }
+                else { DataTableSetString(true,"UMS.VerifyError","Missing shared label defaults "+k); }
+                return false;
+            }
+        }
+        seat+=1;
+    }
+    return true;
+}

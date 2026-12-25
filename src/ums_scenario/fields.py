@@ -907,7 +907,9 @@ def generate(
     if expanded:
         from .verification.graph_controls import built_controls
         built_controls(source, report, graph, raw, children, scripts.include_names)
-    if graph.profiles or graph.registered or graph.built:
+    if shared_recipes and shared_recipes.labels and not positioned:
+        lines.append(galaxy("StockPosition"))
+    if graph.profiles or graph.registered or graph.built or (shared_recipes and shared_recipes.labels):
         lines.append(galaxy("GraphControl49"))
     if displaced:
         lines.append(galaxy("DisplacedControls48"))
@@ -981,8 +983,10 @@ def generate(
     if expanded:
         prepare=galaxy("PrepareUI")
         if stock_checks:
-            dims=max(len(d) for path,_,d in rows if path in positioned)
+            dims=max(len(d) for path,_,d in rows if path in positioned or (shared_recipes and path in shared_recipes.labels))
             declarations=["    string k;"] + [f"    int i{i};" for i in range(dims)]
+            if shared_recipes and shared_recipes.labels:
+                declarations.extend(["    int p;", "    int mask;"])
             prepare=prepare.replace("    if (!runActions)", "\n".join(declarations)+"\n    if (!runActions)")
             if labels:
                 stock_checks=[re.sub(r"(?<![.@])\b\w+\b",lambda m:labels.get(m[0],m[0]),x).replace("@global@","") for x in stock_checks]

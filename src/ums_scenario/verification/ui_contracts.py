@@ -27,6 +27,10 @@ def describe_widgets(report, *, children, builders, eligible, shared_recipes,
         if len(parts) != 4 or parts[0] != "Partial":
             continue
         _, kind, path, reason = parts
+        if path in getattr(shared_recipes, "labels", ()):
+            report[i] = (f"Supported\tControl\t{path}\tShared stock label. Factory, membership, owner, "
+                         "placement, style, tint and seat flags checked. Localized text verified by presence.")
+            continue
         if path in shared_recipes:
             report[i] = f"Partial\t{kind}\t{path}\tShared constructor and seat state. Unobserved template properties excluded."
             continue

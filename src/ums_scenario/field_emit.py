@@ -243,6 +243,8 @@ def transfer(lines: list[str], plan: FieldLayout,
         for path, t, loops in ordered:
             if path in ui.copies or (action=="Prepare" and path in ui.seat_children): continue
             if path in ui.shared:
+                if action=="Prepare" and ui.shared_recipes and path in ui.shared_recipes.labels:
+                    output.stock_checks.append(shared_ui.transfer(path,t,loops,"Readback",False,ui.shared_recipes))
                 lines.append(shared_ui.transfer(path, t, loops, action, plan.index_controls, ui.shared_recipes))
                 continue
             if (path in plan.derived or path in plan.scripts.static_refs or path in plan.scripts.literal_handles) and action not in ("Save","Restore"):

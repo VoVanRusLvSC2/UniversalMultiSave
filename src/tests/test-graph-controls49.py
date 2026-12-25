@@ -80,6 +80,28 @@ for(kind of [2,3,4])for(let n=0;n<100;n++){
             bank.set(key+suffix,v);
         for(const [suffix,v] of Object.entries(row))table.set(id+suffix,v);
     }
+    if(kind===3) {
+        const shared=(before)=>UMSF49_SharedLabel("k",before?0:child,before);
+        if(shared(true))throw Error("accepted missing style and tint");
+        for(let p=1;p<=2;p++){
+            const key="ku"+p,id="UMS.ui."+child+"."+(3-p);
+            bank.set(key+"HasC",true);
+            for(const [suffix,v] of Object.entries({Prop:272,Prop256:"Title",C:p-1})){
+                bank.set(key+suffix,v);table.set(id+suffix,v);
+            }
+        }
+        if(!shared(true)||!shared(false))throw Error("shared label seat transfer");
+        const target="UMS.ui."+child+".2C";
+        table.set(target,42);
+        if(shared(false))throw Error("accepted future tint");
+        table.set(target,0);
+        if(!shared(false))throw Error("zero tint lost");
+        for(let p=1;p<=2;p++){
+            const key="ku"+p,id="UMS.ui."+child+"."+(3-p);
+            bank.set(key+"HasC",false);bank.set(key+"Prop",16);table.set(id+"Prop",16);
+            for(const suffix of ["C","Prop256"]){bank.delete(key+suffix);table.delete(id+suffix)}
+        }
+    }
     bank.set("kSlot47",2);bank.set("kUILive",true);
     if(!UMSF49_Registered("k",child,parent,kind,false))throw Error("registered slot");
     bank.set("kUILive",false);
@@ -217,3 +239,18 @@ for axis in ("EventPlayer()", "IntLoopCurrentDeprecated()", "j"):
             continue
         raise AssertionError(wrong)
 print("PASS reversed click expressions preserve array axes and reject arithmetic or changed targets")
+
+checkbox=source.replace("DialogControlCreate(gv_host[i],c_triggerControlTypeButton);",
+    'libNtve_gf_CreateDialogItemCheckBox(gv_host[i],20,20,c_anchorTop,0,0,StringToText(""),false);')
+script,log=generate(checkbox,[],[],expanded=True)
+assert "GraphControl49" in log, log
+rows=log.splitlines()
+check(script+checkbox)
+rows=log.replace("libNtve_gf_CreateDialogItemCheckBox","Unknown").splitlines()
+try:
+    check(script+checkbox)
+except ValueError:
+    pass
+else:
+    raise AssertionError("unchecked checkbox origin")
+print("PASS projected checkbox requires a proven stock factory")

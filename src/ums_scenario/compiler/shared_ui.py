@@ -26,11 +26,26 @@ def bindings(source, rows, scripts, excluded, report):
     return shared
 
 
+def closed_label(setters, effects, parent_effects, startup):
+    """Only stock labels with explicit all-player defaults and no escaping handle."""
+    initialization = {"initialize"} if startup else set()
+    if set(parent_effects) - initialization - {"DialogSetVisible"}:
+        return False
+    style = "libNtve_gf_SetDialogItemStyle"
+    tint = "libNtve_gf_SetDialogItemColor"
+    caption = "libNtve_gf_SetDialogItemText"
+    methods = {name for name, _ in setters}
+    required = {style, tint, caption, "DialogControlSetPosition", "DialogControlSetSize"}
+    allowed = required | {"libNtve_gf_SetDialogItemTooltip", "DialogControlSetEnabled", "DialogControlSetVisible"}
+    return required <= methods <= allowed and set(effects) <= (initialization | {tint, caption, "DialogControlSetVisible", "DialogControlSetEnabled"})
+
+
 class Families(dict):
     def __init__(self):
         super().__init__()
         self.hosts = {}
         self.owner_checks = set()
+        self.labels = set()
 
 
 def project(source, shared, rows, report, recipes, excluded):
@@ -87,6 +102,8 @@ def factories(source, shared, rows, report, excluded=()):
         return {}
     dimensions = {path: int(loops[0][1]) for path, _, loops in rows if path in shared}
     recipes = Families()
+    tree = index(source)
+    uses = dict(tree.get("sharedUses", ()))
     for name, info in project(source, shared, rows, report, recipes, excluded):
         path = name if info.get("single") else name + "[i0]"
         if path in recipes.hosts or info.get("single"):
@@ -120,6 +137,11 @@ def factories(source, shared, rows, report, excluded=()):
             body += (galaxy("SharedUIOwner").replace("@key",key).replace("@handle",handle)
                      .replace("@count",str(dimensions[parent_path])))
             recipes.owner_checks.add(path)
+            if (info["create"] == "DialogControlCreate" and args[1:] == ["c_triggerControlTypeLabel"]
+                    and name in uses and parent in uses and not info.get("before")
+                    and closed_label(info["setters"], uses[name], uses[parent], tree.get("sharedStartup"))):
+                recipes.labels.add(path)
+                report.append(f"SharedLabel49\tControl\t{path}\t{parent_path}")
             report.append(f"SharedOwnerCheck\tControl\t{path}\t{parent_path}")
         if info.get("caption"):
             body += galaxy("SharedUICaption").replace("@key", key)
@@ -146,7 +168,7 @@ def transfer(path, kind, loops, action, track, factories=None):
         return ""
     size = int(loops[0][1]) if loops else 1
     handle = path.removesuffix("[i0]")
-    template = "" if action == "Refresh" else galaxy("SharedUI" + action)
+    template = "" if action in ("Refresh", "Readback") else galaxy("SharedUI" + action)
     if factories and path in factories:
         if action == "Check":
             template = galaxy("SharedUIFactoryCheck").replace("@dependency", factories[path][1])
@@ -155,6 +177,13 @@ def transfer(path, kind, loops, action, track, factories=None):
             before = galaxy("SharedUIDecorate") if factories[path][2] else ""
             bind = galaxy("SharedUIWindow" if kind == "Dialog" else "SharedUIBind")
             template = head + "\n" + before + bind + tail
+    if factories and path in factories.labels:
+        if action == "Save":
+            template = template.replace("@capture", "if (p>0) { UMSX_StockPosition47(p); }\n    @capture")
+        elif action == "Check":
+            template += galaxy("SharedLabelCheck49")
+        elif action == "Readback":
+            template = galaxy("SharedLabelRead49")
     if action == "Refresh":
         template = galaxy("RefreshUI").replace("@field", "p").replace(
             "@track", " UMSW_Track(k,p);" if track and kind == "Control" else "")
@@ -174,7 +203,7 @@ def transfer(path, kind, loops, action, track, factories=None):
         "@key", binding_key(path, kind)).replace("@root", handle).replace(
         "@size", str(size)).replace("@limit", str(1 << size)).replace(
         "@kind", kind).replace("@prefix", "Control" if kind == "Control" else "").replace(
-        "@error", "UMS.VerifyError" if action == "Prepare" else "UMS.Block").replace(
+        "@error", "UMS.VerifyError" if action in ("Prepare", "Readback") else "UMS.Block").replace(
         "@capture", "if (p>0) { UMSX_Control(k,p,true); }" if kind == "Control" else "").replace(
         "@apply", "UMSX_Control(k,p,false);" if kind == "Control" else "").rstrip()
-    return body.replace("return;", "return false;") if action == "Check" else body
+    return body.replace("return;", "return false;") if action in ("Check", "Readback") else body

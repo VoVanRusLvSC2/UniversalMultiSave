@@ -55,7 +55,8 @@ def verify(words, ends, rows, raw, split):
         if row.startswith("GraphControl49\t"):
             _, role, child, parent, kind, maker, writes, events = row.split("\t")
             key = '"' + binding_key(child, role) + '"'
-            if (role != "Control" or kind not in {"Image", "Label", "Button"} or child not in supported
+            checkbox = kind == "CheckBox" and maker == "libNtve_gf_CreateDialogItemCheckBox"
+            if (role != "Control" or (not checkbox and kind not in {"Image", "Label", "Button"}) or child not in supported
                     or edges.get(child) != parent or key in guards or not maker or not writes
                     or raw.get(key) != (child, parent, "c_triggerControlType" + kind)
                     or any((child, fn) not in routes for fn in events.split(",") if fn != "-")):

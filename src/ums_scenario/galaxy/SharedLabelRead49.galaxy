@@ -1,0 +1,8 @@
+    if (mask+1!=UMS_LoadInt(k+"Slots47") || (mask>0 && !UMSF48_Owner@key(p))) {
+        DataTableSetString(true,"UMS.VerifyError","Shared label membership or parent "+k);
+        return;
+    }
+    if (mask>0) {
+        if (!UMSF49_SharedLabel(k,p,false)) { return; }
+        UMSX_CheckStock47(k,p);
+    }
