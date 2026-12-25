@@ -647,8 +647,11 @@ function umsWidgets(file,text,lazy=[]) {
                 if(!safeArguments(e.arguments)) return false;
                 continue;
             }
-            if(tag(e)!=="BinaryExpression" || spell(e.operatorToken)!=="=" || !safeArguments([e]))
-                return false;
+            // General arithmetic and index writes require the dedicated
+            // sibling-step proof. Only a simple window handoff may pass here.
+            if(tag(e)!=="BinaryExpression" || spell(e.operatorToken)!=="=" ||
+               tag(e.left)!=="Identifier" || call(e.right)!=="DialogLastCreated" ||
+               !sdkUI(e.right)) return false;
         }
         // A nested block can fall through to a cursor read in its parent.
         return top;
