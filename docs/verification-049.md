@@ -1,3 +1,9 @@
+# Full coverage target for 0.49
+
+The current target is zero Partial on the complete R772 set of 12 maps. The 10–15 hour estimate is a work target. Preserve all original field identities and require support for new fields too. Review lost UI bindings even when the number of supported fields increases.
+
+Run `python tools/compare_scenario_reports.py after772.csv current.csv delta.json --require-full` against one compiler revision. Inspect the packed Galaxy for every map and run the restoration tests independently. Record game and multiplayer results separately. The static check alone cannot certify gameplay.
+
 # Projected controls R772
 
 Comparison from R765 to compiler and runtime commit 5489fd2. All 12 maps built from their original inputs and passed packed Galaxy inspection. All 9,226 field identities remain. Supported rose from 8,105 to 8,207. Partial fell from 1,121 to 1,019. Blocked and Unsupported stayed at zero.

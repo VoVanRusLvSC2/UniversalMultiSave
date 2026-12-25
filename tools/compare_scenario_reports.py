@@ -169,8 +169,8 @@ def compare_files(baseline, current):
     return result
 
 
-def needs_review(result):
-    unsafe = ("Blocked", "Unsupported", "Unstable")
+def needs_review(result, *, require_full=False):
+    unsafe = STATES - {"Supported"} if require_full else {"Blocked", "Unsupported", "Unstable"}
     for row in result["maps"].values():
         if row["missing"] or row["ui_lost"] or row["ui_review_added"] or any(row["states"].get(s) for s in unsafe):
             return True
@@ -183,13 +183,18 @@ def main():
     parser.add_argument("baseline", type=Path)
     parser.add_argument("current", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--require-full", action="store_true",
+                        help="Also fail on any remaining Partial, including unchanged and newly added fields")
     args = parser.parse_args()
     result = compare_files(args.baseline, args.current)
     args.output.write_text(json.dumps(result, indent=2, ensure_ascii=False)+"\n", encoding="utf8")
     for name, row in result["maps"].items():
         print(name, row["states"], "missing", row["missing"], "added", row["added"],
               "UI lost", row["ui_lost"], "UI added", row["ui_added"])
-    if needs_review(result):
+    if args.require_full:
+        remaining = sum(row["states"].get("Partial", 0) for row in result["maps"].values())
+        print("Remaining Partial", remaining)
+    if needs_review(result, require_full=args.require_full):
         raise SystemExit("Review lost UI bindings, missing fields and coverage regressions")
 
 

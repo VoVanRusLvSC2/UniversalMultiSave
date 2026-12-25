@@ -33,6 +33,14 @@ with tempfile.TemporaryDirectory() as tmp:
     result = compare(old, new)
     assert result["maps"]["HUD"]["missing"] == result["maps"]["HUD"]["added"] == 1
     assert {item["after"] for item in result["changes"]} == {"Supported", "Partial", "Absent"}
+    complete = snapshot("Supported\tControl\tx\tverified")
+    incomplete = snapshot("Partial\tControl\tx\tunchanged")
+    extra = snapshot("Supported\tControl\tx\tverified\nPartial\tDialog\tz\tadded")
+    for before, after in ((incomplete, incomplete), (complete, extra), (incomplete, complete)):
+        static = compare(before, after)
+        static["maps"]["HUD"].update(ui_lost=0, ui_review_added=0)
+        assert not needs_review(static)
+        assert needs_review(static, require_full=True) == (after != complete)
     unchanged = "Partial\tControl\tmenu[i0]\tobserved\n"
     factory = "ScalarWidgetFactory\tControl\tmenu[2]\tcreated\n"
     link = "WidgetPreflight\tControl\tmenu[2]\tparentA\n"
