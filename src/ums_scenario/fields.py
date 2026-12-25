@@ -939,7 +939,8 @@ def generate(
     if expanded:
         from .compiler import widget_fades
         widget_fades.emit(lines, callbacks, report, fade_rows, observed, isolated, scripts.external_widgets,
-                          scripts.direct_claims | set(scalar) | set(rebuild), unbound_cells)
+                          {p for p in observed if shape(p) in scripts.direct_claims} | set(scalar) | set(rebuild),
+                          unbound_cells)
     if cinema:
         callbacks.bind(21, "UMS_FilmHold")
         callbacks.bind(22, "UMS_FilmReleaseHold")

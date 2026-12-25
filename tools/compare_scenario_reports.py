@@ -16,7 +16,7 @@ UI_MECHANISMS = frozenset({
     "ScalarWidgetFactory", "WidgetFactory", "DelayedFactory48", "WidgetPreflight",
     "OwnedPosition", "StagedPosition", "StockPosition", "WidgetFadeHold",
     "SharedFactory", "ChildRebind", "LiveOwnerCheck", "LiveControl48", "SplitChild48", "Displaced48", "SharedOwnerCheck",
-    "DialogLifetime", "ControlAlias", "ImageRebind",
+    "DialogLifetime", "ControlAlias", "ImageRebind", "DirectClaim48",
 })
 
 
@@ -41,6 +41,10 @@ def read_evidence(path):
             mechanisms[name] = Counter()
             for line, text in enumerate(contents.decode("utf-8-sig").splitlines(), 1):
                 state, *values = text.split("\t", 3)
+                if state == "OverlayReview48":
+                    if len(values) < 2 or not values[0].isdecimal():
+                        raise ValueError(f"{name}:{line}: missing overlay worker")
+                    mechanisms[name][(state, "Worker", values[0], "")] += 1
                 if state in UI_MECHANISMS and values and values[0] in ("Dialog", "Control"):
                     if len(values) < 2 or not values[1]:
                         raise ValueError(f"{name}:{line}: incomplete {state} target")
@@ -110,8 +114,12 @@ def compare_files(baseline, current):
     result["ui_changes"] = []
     for name, summary in result["maps"].items():
         old, new = previous[name], latest[name]
-        summary["ui_lost"] = sum((old-new).values())
-        summary["ui_added"] = sum((new-old).values())
+        # A new warning is a regression signal. Resolving a warning must
+        # never be counted as losing an existing restoration mechanism.
+        removed, added = old-new, new-old
+        summary["ui_lost"] = sum(n for k,n in removed.items() if k[0] != "OverlayReview48")
+        summary["ui_added"] = sum(n for k,n in added.items() if k[0] != "OverlayReview48")
+        summary["ui_review_added"] = sum(n for k,n in added.items() if k[0] == "OverlayReview48")
         for key in sorted(old.keys() | new.keys()):
             if old[key] == new[key]:
                 continue
@@ -124,7 +132,7 @@ def compare_files(baseline, current):
 def needs_review(result):
     unsafe = ("Blocked", "Unsupported", "Unstable")
     for row in result["maps"].values():
-        if row["missing"] or row["ui_lost"] or any(row["states"].get(s) for s in unsafe):
+        if row["missing"] or row["ui_lost"] or row["ui_review_added"] or any(row["states"].get(s) for s in unsafe):
             return True
     return any(item["before"] == "Supported" and item["after"] == "Partial"
                for item in result["changes"])

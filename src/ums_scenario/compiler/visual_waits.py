@@ -70,6 +70,14 @@ def pin_portrait_controls(actions, declarations):
     return source[len(prefix):-len(suffix)], declarations+"".join("\nint "+name+";" for name in names)
 
 
+def _retire_panel(key, claim):
+    """A positive recycled ID may now belong to another running panel."""
+    guard = f"UMSL47_Owns({claim},false,{key}) && " if claim else ""
+    live = f'"UMS47.D."+IntToString({key})'
+    return (f"if ({key}>0 && {guard}DataTableValueExists(true,{live}) && "
+            f"DataTableGetBool(true,{live})) {{ UMSL47_DialogDestroy({key}); }}")
+
+
 def transient_panel(actions,body,parked):
     """Rebuild only a registered panel with a literal constructor and image."""
     if ("UMSL47_DialogLastCreated()" not in actions or "DialogControlLastCreated()" not in actions
@@ -81,10 +89,10 @@ def transient_panel(actions,body,parked):
     plan=vm.get("umsTransientPanel")(_parser_input("bool Test(){\n"+actions+"\n}"))
     if not plan:
         return actions,[]
-    key,init,images,phases=json.loads(plan)
+    key,init,images,phases,claim=json.loads(plan)
     lines=actions.splitlines()
     replay=["if (uwPanel47Phase>0) {",
-            f'    if ({key}>0 && DataTableValueExists(true,"UMS47.D."+IntToString({key})) && DataTableGetBool(true,"UMS47.D."+IntToString({key}))) {{ UMSL47_DialogDestroy({key}); }}',
+            "    " + _retire_panel(key, claim),
             *("    "+stmt for stmt in init)]
     for i,(line,stmt) in enumerate(images,1):
         if lines[line-1].strip()!=stmt:
@@ -143,7 +151,7 @@ def panel_sequence(info, fields):
     lines = []
     if info["owns"]:
         lines += ["// Restore literal panel owner before companion workers.",
-                  f'if ({key}>0 && DataTableValueExists(true,"UMS47.D."+IntToString({key})) && DataTableGetBool(true,"UMS47.D."+IntToString({key}))) {{ UMSL47_DialogDestroy({key}); }}']
+                  _retire_panel(key, info.get("claim"))]
     else:
         lines.append(f"if ({key}>0 && DataTableValueExists(true,{stamp}) && DataTableGetInt(true,{stamp})==uwEpoch) {{")
     phase = 0

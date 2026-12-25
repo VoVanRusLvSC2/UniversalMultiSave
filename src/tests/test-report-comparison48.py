@@ -70,6 +70,18 @@ with tempfile.TemporaryDirectory() as tmp:
     for invalid in ("", "1", "unknown", "2\n" + transfers + "2"):
         reject(lambda: snapshot(unchanged + transfers + invalid))
     print("PASS displaced writer counts detect a lost assignment on an unchanged owner")
+    snapshot(unchanged + "DirectClaim48\tControl\tmenu[i0]\tchecked\n")
+    clean = root/"clean.csv"
+    clean.write_text(manifest.read_text().replace("report.tsv", "clean.tsv"))
+    report.rename(root/"clean.tsv")
+    snapshot(unchanged)
+    assert needs_review(compare_files(clean, manifest))
+    warning = "OverlayReview48\t131\tImplicit image parent after a wait\n"
+    snapshot(unchanged + "DirectClaim48\tControl\tmenu[i0]\tchecked\n" + warning)
+    changed = compare_files(clean, manifest)
+    assert needs_review(changed) and changed["maps"]["HUD"]["ui_review_added"] == 1
+    assert not needs_review(compare_files(manifest, clean))
+    print("PASS missing assignment ownership and new implicit parents require review independently")
     report.write_bytes(b"changed")
     reject(lambda: read_manifest(manifest))
     reject(lambda: snapshot("Partial\tDialog\tx\nSupported\tDialog\tx"))

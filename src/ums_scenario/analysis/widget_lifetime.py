@@ -60,28 +60,6 @@ def _delayed_parents(source, facts, claims, state, path):
         yield start, (end, owner)
 
 
-def _claim_direct_results(tree, state, other_sources, claims):
-    """Stamp the returned ID inside the assignment, without replaying arguments."""
-    from ..presentation import binding_key
-
-    facts = tree["widgets"]
-    indirect = {key for key, *_ in facts["registrations"] + facts["factorySites"]}
-    ends = {start: end for start, end, *_ in tree["calls"]}
-    whole = set(tree.get("wholeRecords", ()))
-    for field, kind, start in facts["directWidgets"]:
-        # Indexed destinations need their evaluated coordinates. Reading an
-        # expression a second time could advance the map's own iterator.
-        if "[" in field or field in indirect or state.observed_widgets.get(field) != kind:
-            continue
-        root = field.split(".", 1)[0]
-        if ("." in field and root in whole) or any(root in source for source in other_sources):
-            continue
-        key = binding_key(field, kind)
-        control = str(kind == "Control").lower()
-        claims[start] = ends[start], f'UMSL47_Claim("{key}",{control},'
-        state.direct_claims.add(field)
-
-
 def observe_widgets(exported, files, state):
     # A local script can supply every registration and deletion for its own
     # controls. If another file can destroy those handles, decline the proof.
@@ -209,7 +187,8 @@ def observe_widgets(exported, files, state):
     claims = stamp_edits(tree, state.scalar_widgets, indexed)
     from .anonymous_slots import borrowed_claims
     borrowed_claims(tree, state, other_sources, claims)
-    _claim_direct_results(tree, state, other_sources, claims)
+    from .widget_claims import claim_observed_fields
+    claim_observed_fields(tree, state, other_sources, claims, sites)
     sites.update(calls)
     sites.update(constructors)
     # All insertions and substitutions refer to original source offsets.

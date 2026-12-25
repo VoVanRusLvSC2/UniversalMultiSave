@@ -2,6 +2,7 @@
 from ums_scenario.compiler.loop_cursor import any_of
 from ums_scenario.frontend.recovery_ast import panel_stamps
 from ums_scenario.parser.lexer import tokens
+from ums_scenario.presentation import binding_key
 
 
 def verify_parent_bindings(body, owns):
@@ -23,7 +24,17 @@ def verify_parent_bindings(body, owns):
         if (words[i-1]!="(" or words[i+1]!="," or not words[i-2].endswith(
                 ("libNtve_gf_CreateDialogItemImage","libNtve_gf_CreateDialogItemLabel"))):
             raise ValueError("Panel local escaped the proven constructors")
-    if words[sites[2]-6:sites[2]] != [owner,"=","UMSL47_DialogLastCreated","(",")",";"]:
+    getter = ["UMSL47_DialogLastCreated", "(", ")"]
+    plain = [owner, "=", *getter, ";"]
+    key = '"' + binding_key(owner, "Dialog") + '"'
+    stamped = [owner, "=", "UMSL47_Claim", "(", key, ",", "false", ",", *getter, ")", ";"]
+    if words[sites[2]-len(stamped):sites[2]] == stamped:
+        # The resumed branch must claim the same destination before assigning
+        # the worker local. A stamp elsewhere in the script cannot authorize it.
+        if not any(words[i:i+len(stamped)] == stamped
+                   for i in range(sites[0]+1, sites[1]-len(stamped)+1)):
+            raise ValueError("Restored panel has no matching claim")
+    elif words[sites[2]-len(plain):sites[2]] != plain:
         raise ValueError("Panel local not captured at creation")
 
 

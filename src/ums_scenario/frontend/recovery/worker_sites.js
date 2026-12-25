@@ -123,6 +123,11 @@ function umsWorkerImages(text) {
         let source="?";
         if (tag(value)==="Identifier") source=spell(value);
         if (call(value) && !value.arguments.length) source=call(value)+"()";
+        if (call(value)==="UMSL47_Claim") {
+            const bind={left:lhs,right:value};
+            if (umsClaimedLastCreated(bind,false,tag,spell)) source="DialogLastCreated()";
+            if (umsClaimedLastCreated(bind,true,tag,spell)) source="DialogControlLastCreated()";
+        }
         writes.push([spell(lhs),source]);
     }
     while (stack.length) {
@@ -160,8 +165,9 @@ function umsWorkerImages(text) {
             if (!["UMSX_libNtve_gf_CreateDialogItemImage","libNtve_gf_CreateDialogItemImage"].includes(call(ctor))
                 || ctor.arguments.length!==12 || tag(assign)!=="BinaryExpression"
                 || tag(assign.operatorToken)!=="EqualsToken" || tag(assign.left)!=="Identifier"
-                || !["DialogControlLastCreated","UMSL47_DialogControlLastCreated"].includes(call(assign.right))
-                || assign.right.arguments.length!==0) continue;
+                || !((["DialogControlLastCreated","UMSL47_DialogControlLastCreated"].includes(call(assign.right))
+                      && assign.right.arguments.length===0)
+                     || umsClaimedLastCreated(assign,true,tag,spell))) continue;
             const [parent,...args]=ctor.arguments;
             if (tag(parent)!=="Identifier" || !args.every(literal) ||
                     tag(args[6])!=="StringLiteral" || spell(args[6]).length<=2) continue;

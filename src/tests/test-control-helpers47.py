@@ -71,7 +71,9 @@ files={path:program}
 state=ScriptState()
 observe_widgets("",files,state)
 assert state.observed_widgets["gv_tool"]=="Control"
-assert files[path].count("gv_tool=UMSL47_DialogControlLastCreated();")==1
+from ums_scenario.presentation import binding_key
+key = binding_key("gv_tool","Control")
+assert files[path].count(f'gv_tool=UMSL47_Claim("{key}",true,UMSL47_DialogControlLastCreated());') == 1
 for bad in [
     program+"void Other(int DialogControlLastCreated) {}",
     program+"void Other(int DialogControlSetPosition) {}",

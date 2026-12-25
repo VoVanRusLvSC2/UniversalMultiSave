@@ -571,6 +571,32 @@ function umsProfileOrigin(text,base) {
     return writes===1;
 }
 
+// Only unwrap a generated claim inside a literal UI replay. The original
+// assignment stays in the replay so the replacement also acquires its slot.
+// Do not replay a dynamic coordinate or any user-supplied key expression.
+function umsClaimedLastCreated(bind, control, tag, spell) {
+    const getter=control ? "UMSL47_DialogControlLastCreated()" : "UMSL47_DialogLastCreated()";
+    const rhs=bind.right;
+    if (spell(rhs)===getter) return true;
+    if (tag(rhs)!=="CallExpression" || spell(rhs.expression)!=="UMSL47_Claim" ||
+        rhs.arguments.length!==3 || spell(rhs.arguments[1])!==String(control) ||
+        spell(rhs.arguments[2])!==getter) return false;
+    let key=rhs.arguments[0], left=bind.left;
+    while (tag(left)==="ElementAccessExpression" || tag(left)==="PropertyAccessExpression") {
+        if (tag(left)==="ElementAccessExpression") {
+            if (tag(left.argumentExpression)!=="NumericLiteral" || !/^\d+$/.test(spell(left.argumentExpression)) ||
+                tag(key)!=="BinaryExpression" || spell(key.operatorToken)!=="+" ||
+                tag(key.right)!=="CallExpression" || spell(key.right.expression)!=="IntToString" ||
+                key.right.arguments.length!==1 || spell(key.right.arguments[0])!==spell(left.argumentExpression) ||
+                tag(key.left)!=="BinaryExpression" || spell(key.left.operatorToken)!=="+" ||
+                spell(key.left.right)!=='"_"') return false;
+            key=key.left.left;
+        }
+        left=left.expression;
+    }
+    return tag(key)==="StringLiteral" && /^"A[0-9a-f]{16}"$/.test(spell(key));
+}
+
 // A transient image can outlive the native "last created" registers on
 // resume. Capture the selected variant, never re-evaluate the condition.
 function umsTransientPanel(text, beforeInstrumentation=false) {
@@ -593,7 +619,7 @@ function umsTransientPanel(text, beforeInstrumentation=false) {
     if(i<0 || !safe(group[i])) return null;
     const init=[spell(group[i++])], bind=group[i]?.expression;
     if(tag(bind)!=="BinaryExpression" || spell(bind.operatorToken)!=="=" ||
-       spell(bind.right)!==(beforeInstrumentation?"DialogLastCreated()":"UMSL47_DialogLastCreated()") || !/^gv_\w+(?:\.\w+)*$/.test(spell(bind.left))) return null;
+       (beforeInstrumentation ? spell(bind.right)!=="DialogLastCreated()" : !umsClaimedLastCreated(bind,false,tag,spell)) || !/^gv_\w+(?:\.\w+)*$/.test(spell(bind.left))) return null;
     const key=spell(bind.left);
     init.push(spell(group[i++]));
     while(["DialogSetVisible","DialogSetImageVisible"].includes(call(group[i]))) {
@@ -621,5 +647,6 @@ function umsTransientPanel(text, beforeInstrumentation=false) {
         }
         phases.push([wait.expression.line,ops]);
     }
-    return phases[0][1].length?JSON.stringify([key,init,variants,phases]):null;
+    const claim=spell(bind.right.expression)==="UMSL47_Claim" ? spell(bind.right.arguments[0]) : "";
+    return phases[0][1].length?JSON.stringify([key,init,variants,phases,claim]):null;
 }

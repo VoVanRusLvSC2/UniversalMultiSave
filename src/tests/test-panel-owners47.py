@@ -55,3 +55,18 @@ for bad in (panel.replace("=gv_panel;", "=gv_other;", 1),
         continue
     raise AssertionError("invalid pinned parent accepted")
 print("PASS original and replayed parent agree, capture is adjacent and cannot escape")
+
+from ums_scenario.presentation import binding_key
+key = binding_key("gv_panel", "Dialog")
+claim = f'gv_panel=UMSL47_Claim("{key}",false,UMSL47_DialogLastCreated());'
+claimed = panel.replace("gv_panel=UMSL47_DialogLastCreated();", claim).replace(
+    "if (uwSlot>0) {", "if (uwSlot>0) { " + claim)
+verify_parent_bindings(claimed, ["gv_panel"])
+for bad in (claimed.replace(key, "wrong", 1), claimed.replace(",false,", ",true,"),
+            claimed.replace(claim, "", 1), claimed.replace(claim, claim+" Publish();")):
+    try:
+        verify_parent_bindings(bad, ["gv_panel"])
+    except ValueError:
+        continue
+    raise AssertionError("incorrect owner claim accepted")
+print("PASS original and resumed panel claims match the expected dialog key and kind")

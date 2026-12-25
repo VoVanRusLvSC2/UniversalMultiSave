@@ -448,13 +448,17 @@ function umsWidgets(file,text,lazy=[]) {
     }
     const unsafeScalar=new Set(), unsafeNative=new Set();
     const artworkBorrow=umsLocalArtworkBorrow({tag,spell,call,sdkUI,defs,hiddenCalls});
-    const claimSlots=[], buttonTransfers=[];
-    function claimIndices(lhs) {
+    const claimSlots=[], assignmentAxes=[], buttonTransfers=[];
+    function claimIndices(lhs, allowMember=false) {
         const names=[];
         while (["ElementAccessExpression","PropertyAccessExpression"].includes(tag(lhs))) {
             if (tag(lhs)==="ElementAccessExpression") {
                 const a=lhs.argumentExpression;
-                if (tag(a)!=="Identifier" && !(tag(a)==="NumericLiteral" && /^\d+$/.test(spell(a)))) return null;
+                // LastCreated does not mutate a record cursor. Reject calls,
+                // increments and indexed expressions anywhere in the selector.
+                let base=a;
+                if (allowMember) while (tag(base)==="PropertyAccessExpression") base=base.expression;
+                if (tag(base)!=="Identifier" && !(tag(a)==="NumericLiteral" && /^\d+$/.test(spell(a)))) return null;
                 names.unshift(spell(a));
             }
             lhs=lhs.expression;
@@ -773,6 +777,8 @@ function umsWidgets(file,text,lazy=[]) {
                 const origin=sdkUI(p.right) ? call(p.right) : "";
                 const getter=origin==="DialogLastCreated" || origin==="DialogControlLastCreated";
                 const registered=getter && observe(p,id,origin==="DialogControlLastCreated");
+                if (registered || uiCreators.has(origin))
+                    assignmentAxes.push([id,claimIndices(p.left,registered),p.right.expression.pos]);
                 // Direct results are already unique. Never consult LastCreated again
                 // or evaluate a dynamic parent expression twice.
                 if (uiCreators.has(origin)) {
@@ -887,6 +893,6 @@ function umsWidgets(file,text,lazy=[]) {
         if (!selectionUses.has(name)) independent.push(row);
         else if (dependencies.has(name)) linkedControls.push([row[0],row[1],row[2],dependencies.get(name)]);
     }
-    return {rawControls:independent,linkedControls,relativeControls,replacedControls,dialogSlots,dialogAliases,delayedChildren,delayedParents,borrowedControls,claimSlots,buttonTransfers,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
+    return {rawControls:independent,linkedControls,relativeControls,replacedControls,dialogSlots,dialogAliases,delayedChildren,delayedParents,borrowedControls,claimSlots,assignmentAxes,buttonTransfers,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
         constructors,directWidgets,placements,helperControls,unprovenGetters,unsafeScalar:[...unsafeScalar,...shadows],recipes,dormant,vacant,literalSlots,opaqueRetirement,widgetRetirements,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all,unknownRetirement};
 }

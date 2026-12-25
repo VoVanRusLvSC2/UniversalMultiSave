@@ -477,6 +477,11 @@ Wait(1.0,c_timeGame);
 """
 worker,n,widths=compile_actions(panel,"")
 assert n==2 and worker.count("ChooseOnce()")==1
+stamped_panel=panel.replace("UMSL47_DialogLastCreated()",
+    'UMSL47_Claim("A0123456789abcdef",false,UMSL47_DialogLastCreated())')
+stamped_replay=compile_actions(stamped_panel,"")[0]
+assert stamped_replay.count("UMSL47_Claim(")==2
+assert 'UMSL47_Owns("A0123456789abcdef",false,gv_menu.lv_panel) &&' in stamped_replay
 assert worker.count("DialogCreate(")==2 and "uwPanel47Phase>1" in worker
 assert worker.count("DialogControlSetSize(")==2 and "uwPanel47Image==1" in worker
 assert "uwPanel47Phase" not in compile_actions(panel.replace('"A"', 'RandomIcon()'),"")[0]
@@ -809,7 +814,8 @@ void Make(int i) {
 """
 def watch_ui_flow(source):
     files={"sample":source}
-    state=SimpleNamespace(guarded_widgets={},observed_widgets={},vacant_widgets={})
+    from ums_scenario.analysis.globals import ScriptState
+    state=ScriptState()
     observe_widgets("",files,state)
     return state.observed_widgets, files["sample"].split("// 🛰")[-1]
 
@@ -900,6 +906,19 @@ SoundPlay(SoundLink("Cue",-1),PlayerGroupAll(),100.0,0.0);
 Wait(0.5,c_timeGame);
 DialogControlFadeTransparency(lv_glow,PlayerGroupAll(),0.5,100.0);
 UMSL47_DialogDestroy(gv_hud);"""
+stamped = panel_actions.replace("UMSL47_DialogLastCreated()",
+    'UMSL47_Claim("A0123456789abcdef",false,UMSL47_DialogLastCreated())').replace(
+    "UMSL47_DialogControlLastCreated()",
+    'UMSL47_Claim("Aabcdef0123456789"+"_"+IntToString(2),true,UMSL47_DialogControlLastCreated())')
+rebuilt,_,_=compile_actions(stamped,"int lv_glow;")
+assert rebuilt.count("uwSequenceOwner48=gv_hud;")==2
+assert rebuilt.count("UMSL47_Claim(")==4
+assert 'UMSL47_Owns("A0123456789abcdef",false,gv_hud) &&' in rebuilt
+for broken in (stamped.replace("IntToString(2)", "IntToString(1)"),
+               stamped.replace("IntToString(2)", "IntToString(Next())"),
+               stamped.replace('"A0123456789abcdef"', 'Other()')):
+    assert "uwSequenceOwner48=gv_hud;" not in compile_actions(broken,"int lv_glow;")[0]
+print("PASS phased UI replay preserves ownership stamps and rejects changed or computed coordinates")
 worker,count,types=compile_actions(panel_actions,"int lv_glow;")
 assert worker.count("uwSequenceOwner48=gv_hud;")==2
 assert worker.count("CreateDialogItemImage(uwSequenceOwner48,24,24")==1

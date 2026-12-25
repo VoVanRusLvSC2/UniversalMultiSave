@@ -917,3 +917,36 @@ over 100 alternating pause/resume passes produced no duplicate or foreign
 dispatches. The old R539 loop failed the new check at a literal array slot.
 R569 finished with 834 PASS lines and exit code zero. None of these
 results establish actual StarCraft II play or a full twelve-map rerun.
+
+## R571–R580 · Assignment ownership and paused panels
+
+R571 built all twelve maps from the c92ce55 archive. R572 verified all
+twelve packed scripts. Relative to R539 the field inventory stayed at
+8,034 Supported and 1,180 Partial with no Blocked, Unsupported or Unstable
+fields. A total of 236 Partial reasons changed and 74 mechanism entries
+were added. No field or mechanism disappeared. This run predates the
+assignment changes below.
+
+The editable include observer now groups AST writers by field. It
+instruments a result only when all its writers can use the same coordinate
+scheme. The declaration, capture, prepare and animation hold use the same
+field key and axis order. Literal and simple record cursors are supported
+for LastCreated. Computed selectors with side effects retain the old path.
+A field claim verifies ownership but does not reconstruct a missing child.
+
+R573 exposed a lost image constructor and two new implicit-parent warnings
+in Star Party. The worker analyzer now recognizes stamped getter results
+and retains the original assignment during replay. The comparison tool
+records new overlay warnings and dropped claims separately from coverage
+counts. R577 recovered the image and both phased panels. The packed audit
+initially expected only an unstamped getter. R578 required matching dialog
+keys on creation and replay and passed the same packed map.
+
+Compared to R571, R577 added 87 checked assignments without changing the
+1,382 field verdicts or losing a mechanism. The extracted animation loop
+matched 184 control keys and 600 claimed slots of 712 synthetic slots over
+100 simulated passes. Unclaimed slots include sparse array gaps. R579
+finished with 838 PASS lines. Subsequent targeted tests also exercised
+the panel verifier and record-valued cursor expressions. R577 predates
+the extra owner guard before replay destroys a window and the record
+cursor extension. These results do not verify a live game session.

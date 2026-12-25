@@ -85,6 +85,11 @@ patched,recipes=worker_images(worker,"")
 verify_worker(patched)
 key=binding_key("gv_icon","Control")
 assert recipes["gv_icon"][1].startswith("UMSX_libNtve_")
+stamped=worker.replace("DialogLastCreated()", 'UMSL47_Claim("A1111111111111111",false,UMSL47_DialogLastCreated())').replace(
+    "DialogControlLastCreated( )", f'UMSL47_Claim("{key}",true,UMSL47_DialogControlLastCreated())')
+assert worker_images(stamped,"")[1] == recipes
+for malformed in (stamped.replace(",true,",",false,"),stamped.replace(f'"{key}"',"Other()")):
+    assert not worker_images(malformed,"")[1]
 assert f'gv_icon=DialogControlLastCreated( ); UMSX_Key("{key}",0,gv_icon);' in patched
 assert f'DialogControlDestroy(gv_icon); UMSX_Key("{key}",0,0);' in patched
 for bad in [

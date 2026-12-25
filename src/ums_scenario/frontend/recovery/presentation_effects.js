@@ -426,7 +426,7 @@ function umsPanelSequence(text, frameGroups="[]") {
     const owns=nodes.some(n=>call(n)==="DialogCreate");
     let key="", created=false, ended=false, phase=1;
     const refs=new Set(), ops=[], locals=[], pins=[];
-    let binding=null;
+    let binding=null, claim="";
     for(let i=0;i<nodes.length;i++) {
         const node=nodes[i], fn=call(node), expr=node.expression;
         if(fn==="Wait") {
@@ -445,10 +445,11 @@ function umsPanelSequence(text, frameGroups="[]") {
                 return null;
             }
             const bind=nodes[++i]?.expression;
-            if(!expr.arguments.every(literal) || !assign(bind) || spell(bind.right)!=="UMSL47_DialogLastCreated()") return null;
+            if(!expr.arguments.every(literal) || !assign(bind) || !umsClaimedLastCreated(bind,false,tag,spell)) return null;
             key=spell(bind.left);
             if(!/^gv_\w+$/.test(key)) return null;
             binding=[i,spell(nodes[i])];
+            if (spell(bind.right.expression)==="UMSL47_Claim") claim=spell(bind.right.arguments[0]);
             ops.push([phase,spell(node)],[phase,spell(nodes[i])]);
             continue;
         }
@@ -468,7 +469,7 @@ function umsPanelSequence(text, frameGroups="[]") {
                 continue;
             }
             created=true;
-        } else if(assign(expr) && control(expr.right) && created) {
+        } else if(assign(expr) && (control(expr.right) || umsClaimedLastCreated(expr,true,tag,spell)) && created) {
             const ref=spell(expr.left);
             refs.add(ref);
             if(ref.startsWith("lv_")) locals.push(ref);
@@ -498,7 +499,7 @@ function umsPanelSequence(text, frameGroups="[]") {
         ops.push([phase,spell(node)]);
     }
     if(!ended || !created || !refs.size || phase<2) return null;
-    return JSON.stringify({key,ops,owns,locals,audiences:[...audiences],binding,pins});
+    return JSON.stringify({key,ops,owns,locals,audiences:[...audiences],binding,pins,claim});
 }
 
 // Only re-run deterministic batches of actor constructors. Identify the
