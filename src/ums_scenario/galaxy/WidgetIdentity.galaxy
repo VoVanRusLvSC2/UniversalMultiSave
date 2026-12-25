@@ -25,7 +25,7 @@ void UMSL47_ForgetStalePanel(int id) {
     string child=IntToString(id);
     string key="UMS47.G."+child;
     int owner=UMSL47_Epoch("UMS47.C."+child);
-    if ((owner>0 && UMSL47_Epoch("UMS47.CG."+child)!=UMSL47_Epoch("UMS47.DG."+IntToString(owner)))
+    if ((owner>0 && UMSL47_Epoch("UMS47.CG."+child)!=UMSL47_Epoch("UMS48.Children."+IntToString(owner)))
         || (UMSL47_Epoch("UMS47.P."+child)>0 && !UMSL47_PanelLive(id))) {
         DataTableSetInt(true,"UMS47.C."+child,0);
         DataTableSetInt(true,key,UMSL47_Epoch(key)+1);
@@ -38,7 +38,7 @@ int UMSL47_RegisterControl(int id) {
         UMSL47_ForgetStalePanel(id);
         parent=DialogControlGetDialog(id);
         DataTableSetInt(true,"UMS47.C."+IntToString(id),parent);
-        DataTableSetInt(true,"UMS47.CG."+IntToString(id),UMSL47_Epoch("UMS47.DG."+IntToString(parent)));
+        DataTableSetInt(true,"UMS47.CG."+IntToString(id),UMSL47_Epoch("UMS48.Children."+IntToString(parent)));
     }
     return id;
 }
@@ -86,8 +86,15 @@ void UMSL47_DialogControlDestroy(int id) {
     }
     DialogControlDestroy(id);
 }
+// Clearing child controls leaves the window and its motion/slot claims
+// intact. Invalidate all descendants without querying any dead handle.
+void UMSL47_RetireChildren(int id) {
+    string epoch="UMS48.Children."+IntToString(id);
+    if (id>0) { DataTableSetInt(true,epoch,UMSL47_Epoch(epoch)+1); }
+}
 void UMSL47_DialogDestroy(int id) {
     string epoch="UMS47.DG."+IntToString(id);
+    UMSL47_RetireChildren(id);
     if (id>0) {
         DataTableSetBool(true,"UMS47.D."+IntToString(id),false);
         DataTableSetInt(true,epoch,UMSL47_Epoch(epoch)+1);
@@ -100,5 +107,5 @@ bool UMSL47_ImageLive(int id) {
     string parent=IntToString(owner);
     if (owner<=0 || !DataTableValueExists(true,"UMS47.D."+parent)) { return false; }
     return UMSL47_PanelLive(id) && DataTableGetBool(true,"UMS47.D."+parent)
-        && UMSL47_Epoch("UMS47.CG."+child)==UMSL47_Epoch("UMS47.DG."+parent);
+        && UMSL47_Epoch("UMS47.CG."+child)==UMSL47_Epoch("UMS48.Children."+parent);
 }

@@ -702,7 +702,7 @@ function umsWidgets(file,text,lazy=[]) {
         }
         return false;
     }
-    let all=false, unknownRetirement=false, genericEvents=true;
+    let all=false, opaqueRetirement=false, unknownRetirement=false, genericEvents=true;
     const pending=[file];
     while (pending.length) {
         const node=pending.pop();
@@ -729,6 +729,7 @@ function umsWidgets(file,text,lazy=[]) {
         }
         if (tag(node)==="CallExpression" && /^Dialog(?:Control)?Destroy(?:All)?$/.test(call(node))) {
             const arg=node.arguments[0];
+            if (!sdkUI(node)) opaqueRetirement=true;
             widgetRetirements.push([arg ? path(arg) : "*",call(node),node.expression.pos,containingFunction(node)]);
             if (call(node)==="DialogDestroy" && call(arg)==="DialogLastCreated"
                     && node.arguments.length===1 && !arg.arguments.length
@@ -887,5 +888,5 @@ function umsWidgets(file,text,lazy=[]) {
         else if (dependencies.has(name)) linkedControls.push([row[0],row[1],row[2],dependencies.get(name)]);
     }
     return {rawControls:independent,linkedControls,relativeControls,replacedControls,dialogSlots,dialogAliases,delayedChildren,delayedParents,borrowedControls,claimSlots,buttonTransfers,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
-        constructors,directWidgets,placements,helperControls,unprovenGetters,unsafeScalar:[...unsafeScalar,...shadows],recipes,dormant,vacant,literalSlots,widgetRetirements,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all,unknownRetirement};
+        constructors,directWidgets,placements,helperControls,unprovenGetters,unsafeScalar:[...unsafeScalar,...shadows],recipes,dormant,vacant,literalSlots,opaqueRetirement,widgetRetirements,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all,unknownRetirement};
 }

@@ -22,7 +22,8 @@ const api={
     DialogLastCreated:()=>dialog,
     DialogControlDestroy(){},DialogDestroy(){}
 };
-const galaxy=fs.readFileSync("ums_scenario/galaxy/WidgetIdentity.galaxy","utf8");
+const galaxy=["WidgetIdentity","ClearDialogChildren48","WidgetSlot","ObservedWidget"]
+    .map(name=>fs.readFileSync("ums_scenario/galaxy/"+name+".galaxy","utf8")).join("\n");
 vm.runInNewContext(galaxy.replace(/^(int|bool|void) (\w+)\(([^)]*)\)/gm,
     (_,type,name,args)=>"function "+name+"("+args.replace(/\b(?:int|string|bool) /g,"")+")")
     .replace(/^    (int|string) /gm,"    let "),api);
@@ -67,3 +68,39 @@ register(10);
 api.UMSL47_DialogControlDestroy(10);
 assert(api.UMSL47_ImageLive(11), "recycled top-level control inherited an old panel");
 console.log("PASS panel descendants and image waits reject deleted ancestors and recycled IDs x100");
+
+// Two dialogs stay alive. Only the child set of the first dialog is reset.
+// Recycled IDs must not make old claims valid again, in either reuse order.
+let clears=0;
+api.DialogControlDestroyAll=id=>{assert.equal(id,7);clears++};
+dialog=8;
+api.UMSL47_DialogLastCreated();
+register(50);
+api.UMSL47_Claim("sibling",true,50);
+dialog=7;
+api.UMSL47_Claim("window",false,dialog);
+const saved=new Map();
+api.UMS_SaveBool=(k,v)=>saved.set(k,v);
+api.UMSL_Widget=()=>assert.fail("read from a cleared control");
+for(let cycle=0;cycle<100;cycle++){
+    register(21);
+    register(22,21);
+    api.UMSL47_Claim("panel",true,21);
+    api.UMSL47_Claim("child",true,22);
+    assert(api.UMSL47_Owns("child",true,22));
+    api.UMSL47_DialogControlDestroyAll(dialog);
+    assert(api.UMSL47_Owns("window",false,dialog));
+    assert(api.UMSL47_Owns("sibling",true,50));
+    for(const id of [21,22]){
+        assert(!api.UMSL47_ImageLive(id));
+        api.UMSL47_Widget("dead"+id,id,true,true);
+        assert.equal(saved.get("dead"+id+"UILive"),false);
+    }
+    for(const id of cycle%2?[21,22]:[22,21])register(id);
+    assert(!api.UMSL47_Owns("panel",true,21));
+    assert(!api.UMSL47_Owns("child",true,22));
+    api.UMSL47_DialogControlDestroy(21);
+    api.UMSL47_DialogControlDestroy(22);
+}
+assert.equal(clears,100);
+console.log("PASS scoped clear x100 preserves the window and sibling, rejects stale slots and avoids dead reads");

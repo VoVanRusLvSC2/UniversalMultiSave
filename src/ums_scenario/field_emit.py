@@ -341,6 +341,12 @@ def transfer(lines: list[str], plan: FieldLayout,
                 stmt=f"if (UMSL47_Owns(k,true,{v})) {{ UMSW_Track(k,{v}); }}"
             elif path in ui.observed:
                 stmt=f"UMSL47_Widget(k,{v},{str(t=='Control').lower()},{str(save).lower()});"
+                if path in plan.scripts.direct_claims:
+                    if save:
+                        output.report.append(f"DirectClaim48\t{t}\t{path}\tConstructor result with generation check")
+                    control = str(t == "Control").lower()
+                    absent = f"UMSL47_Widget(k,0,{control},{str(save).lower()});"
+                    stmt = f"if (UMSL47_Owns(k,{control},{v})) {{ {stmt} }} else {{ {absent} }}"
                 if path in ui.unbound_cells:
                     stmt=f"if ({ui.unbound_cells[path]}) {{ {stmt} }}"
                 if path in ui.rebuild or path in ui.scalar:

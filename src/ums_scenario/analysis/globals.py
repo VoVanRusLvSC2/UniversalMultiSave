@@ -129,6 +129,7 @@ class ScriptState:
     vacant_widgets: dict = field(default_factory=dict)
     dormant_widgets: dict = field(default_factory=dict)
     observed_widgets: dict = field(default_factory=dict)
+    direct_claims: set = field(default_factory=set)
     borrowed_controls: set = field(default_factory=set)
     control_locals: dict = field(default_factory=dict)
     anonymous_widgets: dict = field(default_factory=dict)
@@ -377,6 +378,8 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
     # semantic handle type proven before instrumentation for every consumer.
     for key in (*result.anonymous_widgets, *result.borrowed_controls):
         result.hints[key] = "Control"
+    for field in result.direct_claims:
+        result.hints[field] = result.observed_widgets[field]
     for field, (_, _, members) in result.scalar_widgets.items():
         for key in (field,*members):
             result.hints[key] = result.observed_widgets[key]

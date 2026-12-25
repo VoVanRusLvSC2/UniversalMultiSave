@@ -60,17 +60,45 @@ def _delayed_parents(source, facts, claims, state, path):
         yield start, (end, owner)
 
 
+def _claim_direct_results(tree, state, other_sources, claims):
+    """Stamp the returned ID inside the assignment, without replaying arguments."""
+    from ..presentation import binding_key
+
+    facts = tree["widgets"]
+    indirect = {key for key, *_ in facts["registrations"] + facts["factorySites"]}
+    ends = {start: end for start, end, *_ in tree["calls"]}
+    whole = set(tree.get("wholeRecords", ()))
+    for field, kind, start in facts["directWidgets"]:
+        # Indexed destinations need their evaluated coordinates. Reading an
+        # expression a second time could advance the map's own iterator.
+        if "[" in field or field in indirect or state.observed_widgets.get(field) != kind:
+            continue
+        root = field.split(".", 1)[0]
+        if ("." in field and root in whole) or any(root in source for source in other_sources):
+            continue
+        key = binding_key(field, kind)
+        control = str(kind == "Control").lower()
+        claims[start] = ends[start], f'UMSL47_Claim("{key}",{control},'
+        state.direct_claims.add(field)
+
+
 def observe_widgets(exported, files, state):
     # A local script can supply every registration and deletion for its own
     # controls. If another file can destroy those handles, decline the proof.
-    destroy = {"DialogDestroy", "DialogControlDestroy"}
-    destructive = destroy | {"DialogDestroyAll", "DialogControlDestroyAll"}
+    # Clearing one dialog invalidates its child generations only. Destroying
+    # every dialog would also remove the private UMS windows.
+    destroy = {"DialogDestroy", "DialogControlDestroy", "DialogControlDestroyAll"}
+    destructive = destroy | {"DialogDestroyAll"}
     origins = []
     for path, source in [(None, exported), *files.items()]:
         if not any(fn in source for fn in destructive):
             continue
         tree = index(source)
         if tree["errors"]:
+            return
+        # Wrappers use native names inside their bodies. A definition in
+        # another include can shadow them even when that file has no calls.
+        if any(name in destructive for _, _, name in tree["functions"]):
             return
         calls = [(i,fn) for i,_,_,fn,_ in tree["calls"] if fn in destructive]
         if calls:
@@ -94,7 +122,7 @@ def observe_widgets(exported, files, state):
     if len(origins)!=1 or origins[0][0] is None:
         return
     path, source, facts, calls = origins[0]
-    if any(fn not in destroy for _,fn in calls) or "UMSL47_" in source:
+    if facts["opaqueRetirement"] or any(fn not in destroy for _,fn in calls) or "UMSL47_" in source:
         return
     # Sentinel-only slots carry no engine identity. Keep their verified
     # value in the checkpoint even when the owner is a structure member.
@@ -181,6 +209,7 @@ def observe_widgets(exported, files, state):
     claims = stamp_edits(tree, state.scalar_widgets, indexed)
     from .anonymous_slots import borrowed_claims
     borrowed_claims(tree, state, other_sources, claims)
+    _claim_direct_results(tree, state, other_sources, claims)
     sites.update(calls)
     sites.update(constructors)
     # All insertions and substitutions refer to original source offsets.
@@ -215,4 +244,7 @@ def observe_widgets(exported, files, state):
     # every control. A creation with no registered parent must stay unknown.
     # The script may be included before the mod. This part uses natives only.
     stamps = galaxy("WidgetSlot") if suffixes or claims else ""
-    files[path]=galaxy("WidgetIdentity")+"\n"+stamps+"\n"+source
+    # Downstream analysis inventories native calls in emitted includes.
+    # An unused bulk-deletion wrapper would invent a map-wide retirement.
+    bulk = galaxy("ClearDialogChildren48") if any(fn == "DialogControlDestroyAll" for _, fn in calls) else ""
+    files[path] = "\n".join((galaxy("WidgetIdentity"), bulk, stamps, source))

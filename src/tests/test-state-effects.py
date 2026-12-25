@@ -204,3 +204,21 @@ for fn in ("Launch","Join","Both"):
 assert not actions["Dynamic"]["actions"][0]["dispatch"]["candidates"]
 assert actions["Dynamic"]["uncertain"]
 print("PASS cross-file trigger dispatch propagates upgrade effects and distinguishes a background wait from a join")
+
+# Creation under a panel and a scoped clear have distinct effects. Report
+# both across helper calls without claiming a verified reconstruction.
+panels = {"Panels.galaxy": """
+void Rebuild(int dialog, int panel) {
+    DialogControlDestroyAll(dialog);
+    DialogControlCreateInPanel(panel, 1);
+    DialogControlCreateInPanelFromTemplate(panel, 2, "Label");
+}
+void Run() { Rebuild(3, 5); }
+"""}
+panel_graph = dependency_graph(panels, analyze_project(panels), audit(panels)["catalog"])
+expected_panel = {"Destroy DialogControlDestroyAll", "Create DialogControlCreateInPanel",
+                  "Create DialogControlCreateInPanelFromTemplate"}
+assert len(panel_graph["functions"]) == 2
+for row in panel_graph["functions"].values():
+    assert expected_panel.issubset(row["consequences"]), row
+print("PASS panel construction and scoped child retirement propagate through the call graph")

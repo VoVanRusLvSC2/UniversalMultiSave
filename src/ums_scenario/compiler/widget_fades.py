@@ -1,18 +1,29 @@
 """Pause and resume fades on UI that bypasses ordinary registration."""
 from textwrap import indent
 
+from ..presentation import binding_key
 from ..source import shape
 from ..templates import galaxy
 
 
-def emit(lines, callbacks, report, rows, observed, isolated, external):
+def emit(lines, callbacks, report, rows, observed, isolated, external, claims, gaps):
     width = 0
     fields = []
     for path, kind, loops in rows:
         if kind != "Control":
             continue
-        if path in observed:
+        if path in observed and path in claims:
+            # Use the same slot key as capture and preparation. A live ID
+            # alone can refer to an unrelated widget after a panel rebuild.
+            key = f'"{binding_key(path, kind)}"'
+            key += "".join(f'+"_"+IntToString({index})' for index, _ in loops)
+            live = f"UMSL47_Owns({key},true,id)"
+        elif path in observed:
+            # Literal slots have their own guarded pass. Never let a slot
+            # rejected there fall through to the less strict gap loop.
             live = "UMSL47_ImageLive(id)"
+            if path in gaps:
+                live = f"({gaps[path]}) && " + live
         elif path in isolated:
             parent = isolated[path]
             live = (f'{parent}>0 && !DataTableValueExists(true,"UMS.ui.retired."+IntToString({parent}))')

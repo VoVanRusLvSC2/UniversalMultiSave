@@ -15,7 +15,7 @@ void UMSL47_Widget(string key,int id,bool control,bool save) {
         parent=0;
         if (id>0 && DataTableValueExists(true,ck) && UMSL47_PanelLive(id)) {
             parent=DataTableGetInt(true,ck);
-            if (UMSL47_Epoch("UMS47.CG."+IntToString(id))!=UMSL47_Epoch("UMS47.DG."+IntToString(parent))) { parent=0; }
+            if (UMSL47_Epoch("UMS47.CG."+IntToString(id))!=UMSL47_Epoch("UMS48.Children."+IntToString(parent))) { parent=0; }
         }
     }
     dk="UMS47.D."+IntToString(parent);

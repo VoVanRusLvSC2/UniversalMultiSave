@@ -218,9 +218,13 @@ def external_state(folder, code, dependencies, warnings, timed=None, private=Non
                     from .external_widgets import persistent_widgets, retirement_reasons
                     retired_ui = retirement_reasons(ast, header, body, lib)
                     durable = persistent_widgets(ast, index(code))
-                if layouts is not None and "DialogControlHookupStandard" in body and "DialogControlDestroyAll" not in header+body+code:
+                if layouts is not None and "DialogControlHookupStandard" in body:
                     combined=index(header+"\n"+body+"\n"+code)
-                    if not combined["errors"]:
+                    # Only executable calls can clear a panel. Prototypes,
+                    # comments and localized text can contain the same name.
+                    if not combined["errors"] and not any(
+                        fn == "DialogControlDestroyAll" for _, _, _, fn, _ in combined["calls"]
+                    ):
                         layout_rows=dict(combined["stockRecipes"])
                 candidates = {name:kind for kind,name,dims,_ in entries
                               if name in names and not dims and kind in ("trigger","region")}

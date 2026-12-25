@@ -1,0 +1,4 @@
+void UMSL47_DialogControlDestroyAll(int id) {
+    UMSL47_RetireChildren(id);
+    DialogControlDestroyAll(id);
+}

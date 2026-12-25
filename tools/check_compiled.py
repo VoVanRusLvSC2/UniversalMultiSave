@@ -1400,6 +1400,10 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
     selections = verify_selections(stream, ends, startup)
     if inventory is not None and selections:
         inventory["selectionBindings"] = selections
+    from ums_scenario.verification.widget_fades import verify_widget_fades
+    fades = verify_widget_fades(stream, ends, startup)
+    if inventory is not None and fades:
+        inventory["claimedFades"] = fades
     live = verify_live_owners(stream, ends, startup)
     if inventory is not None and live:
         inventory["liveOwners"] = live

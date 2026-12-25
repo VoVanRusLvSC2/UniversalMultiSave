@@ -874,3 +874,46 @@ Of the 806 controls, 467 have the exact reason 'Existing control'.
 Recreating a nested panel requires resolving both the owning panel
 and any independent relative anchor before binding the child. An
 event comparison against the old handle must follow the new binding.
+
+## R561–R570 · Scoped retirement and animation ownership
+
+A native clear of one dialog's contents previously disabled observation
+of the entire editable include. The direct-result fixture registered zero
+of four fields. The new observer distinguishes the child generation from
+the window generation. Clearing the first window now invalidates its
+children while keeping the window, its motion and the second window live.
+The wrapper evaluates the argument once. An ambiguous declaration,
+incorrect arity or global dialog wipe still cannot establish ownership.
+
+Private scalar constructor results carry a field claim. The generated
+capture, preparation and animation passes use that claim. The test reuses
+a child ID on the same dialog, verifies that no properties are applied to
+the new occupant, then reacquires all fields. A separate simulation
+exercises nested panels in both reuse orders. Both run 100 cycles.
+A missing live object is diagnosed. These claims alone cannot construct
+a missing object or prove ownership for arbitrary indexed expressions.
+
+R562 compiled the identity and slot helpers in a temporary editor fixture.
+The initial comparison counted only the 436 ordinary mod functions.
+Including the UMSL47 fixture prefix in the temporary comparison matched
+all 456 bodies. No fixture code was installed in the distributed mod.
+
+R564 caught a regression in Star Party. Emitting an unused child-clear
+wrapper introduced a real native call into the analyzed include and seven
+stock controls became Unsupported. R568 emits the wrapper only when used.
+External layout analysis also checks AST calls, ignoring comments, string
+literals and prototypes. All seven controls returned to Partial.
+
+| Packed audit | Fields | Partial | Blocked | Unsupported |
+|---|---:|---:|---:|---:|
+| R568 Star Party | 1,382 | 264 | 0 | 0 |
+| R564 Boss | 1,408 | 237 | 0 | 0 |
+
+Field keys and verdicts matched R539 on both maps. The two builds were
+taken at different points in development. R568's packed animation audit
+matched 116 control keys. In a separate QuickJS exercise of the extracted
+loop, those keys covered 302 slots. Rotating simulated ownership failures
+over 100 alternating pause/resume passes produced no duplicate or foreign
+dispatches. The old R539 loop failed the new check at a literal array slot.
+R569 finished with 834 PASS lines and exit code zero. None of these
+results establish actual StarCraft II play or a full twelve-map rerun.

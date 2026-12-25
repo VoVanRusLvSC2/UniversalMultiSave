@@ -93,6 +93,14 @@ void InitPanel() {
     state = scan_scripts(ET.Element("TriggerData"), consumer, {}, folder, [folder])
     assert state.rows == [(panel, "Control", [])], (state.rows, state.warnings)
     assert panel in state.stock_members
+    for extra in ('// DialogControlDestroyAll(42);',
+                  'string caption="DialogControlDestroyAll";',
+                  'native void DialogControlDestroyAll(int id);'):
+        annotated = scan_scripts(ET.Element("TriggerData"), consumer+"\n"+extra, {}, folder, [folder])
+        assert panel in annotated.stock_members, extra
+    cleared = scan_scripts(ET.Element("TriggerData"), consumer +
+                           "\nvoid Clear(int id){DialogControlDestroyAll(id);}", {}, folder, [folder])
+    assert panel not in cleared.stock_members
     assert sum(line.startswith("ExternalUnboundMember") for line in state.warnings) == 3
     assert any(line.startswith("ExternalSkipped") for line in state.warnings)
 print("PASS external library XML, AST and map references agree before projecting a control")

@@ -36,6 +36,9 @@ for i in (1,3):
     key=binding_key(child,"Control")
     assert f'UMSL47_Claim("{owner}",false,UMSL47_DialogLastCreated())' in code
     assert f'UMSL47_Claim("{key}",true,UMSL47_DialogControlLastCreated())' in code
+    fades = code.split("void UMSF48_WidgetFades")[1]
+    assert f'UMSL47_Owns("{key}",true,id)' in fades
+    assert "(i0!=1 && i0!=3) && UMSL47_ImageLive(id)" in fades
     assert f'UMSL47_ChildLive({child},{window})' in code
     assert f'UMSL47_ChildLive({child},gv_ui.lv_win[{4-i}])' not in code
 for bad in (src.replace("lv_text[3]","lv_text[1]"),src.replace("lv_win[3]","lv_win[1]"),
@@ -56,6 +59,26 @@ def check(source):
     fields=scalar_widgets(report.splitlines())
     verify_scalar_widgets(stream,pairs(stream),fields)
     assert verify_widget_preflight(stream,pairs(stream),report.splitlines(),fields)==len(fields)
+
+from ums_scenario.verification.widget_fades import verify_widget_fades
+
+
+def check_fades(source):
+    stream = list(tokens(source))
+    return verify_widget_fades(stream, pairs(stream), report.splitlines())
+
+
+assert check_fades(code) == 2
+for damaged in (code.replace(f'UMSL47_Owns("{key}",true,id)', 'UMSL47_ImageLive(id)'),
+                code.replace("UMSF48_WidgetFades(false)", "UMSF48_WidgetFades(true)"),
+                code.replace("UMSX_HoldControl(id,pause);", "")):
+    try:
+        check_fades(damaged)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Corrupt fade route accepted")
+print("PASS animation audit rejects a lost ownership check, missing hold and inverted resume")
 
 check(code)
 try:
@@ -139,6 +162,17 @@ fades=[];uxHeld=false;
 UMSF48_ResumeFades(false,false);
 UMSF48_ResumeFades(false,true);
 if(fades.length!==1 || fades[0].join()!==[current,1,4,80].join())throw Error("resume");
+// Keep both children live but point slot 1 at the ID owned by slot 3.
+// A fallback over the entire array would pause slot 3 twice.
+let sibling=gv_ui.lv_text[3], visited=[];
+gv_ui.lv_text[1]=sibling;
+table.set("UMS.fadeEnd."+sibling,10);
+let hold=UMSX_HoldControl;
+UMSX_HoldControl=(id,pause)=>visited.push(id);
+UMSF48_PauseFades(false,true);
+if(visited.join()!==String(sibling))throw Error("foreign fade reached "+visited);
+UMSX_HoldControl=hold;
+gv_ui.lv_text[1]=current;
 Drop(1);Drop(3);UMSF48_ResumeFades(false,true);
 if(fades.length!==1)throw Error("retired animation");
 """)

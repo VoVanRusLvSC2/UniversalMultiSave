@@ -565,13 +565,13 @@ def generate(
     rebuild = indexed_families(rows, observed, scripts, report)
     scalar = {}
     unbound_cells = {}
-    fade_rows = list(rows)
     if expanded and scripts.scalar_widgets:
         from .compiler.dialogs import observed_families, expand_fixed_controls
         scalar = observed_families(scripts.scalar_widgets, observed, report)
         rows,unbound_cells = expand_fixed_controls(rows, observed, scalar)
         if scalar:
             signature=(signature,"registered-scalar47",sorted(scalar.items()))
+    fade_rows = list(rows)
     from .compiler.dialogs import inherited_labels
     reset_labels = inherited_labels(scripts, scalar, checks, report)
     if reset_labels:
@@ -938,7 +938,8 @@ def generate(
         callbacks.bind(24, "UMS_AutoCheckFields")
     if expanded:
         from .compiler import widget_fades
-        widget_fades.emit(lines, callbacks, report, fade_rows, observed, isolated, scripts.external_widgets)
+        widget_fades.emit(lines, callbacks, report, fade_rows, observed, isolated, scripts.external_widgets,
+                          scripts.direct_claims | set(scalar) | set(rebuild), unbound_cells)
     if cinema:
         callbacks.bind(21, "UMS_FilmHold")
         callbacks.bind(22, "UMS_FilmReleaseHold")

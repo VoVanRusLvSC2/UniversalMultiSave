@@ -73,10 +73,11 @@ CATEGORIES = {
         libNtve_gf_CreateDialogItemButton libNtve_gf_CreateDialogItemLabel
         libNtve_gf_CreateDialogItemCheckBox libNtve_gf_CreateDialogItemImage
         libNtve_gf_CreatePingFacingAngle libNtve_gf_CreateUnitsWithDefaultFacing
-        DialogControlCreate DialogControlCreateFromTemplate PingCreate PingCreateFromData
+        DialogControlCreate DialogControlCreateFromTemplate DialogControlCreateInPanel
+        DialogControlCreateInPanelFromTemplate PingCreate PingCreateFromData
         TriggerCreate UnitCreate UnitCreateEffectUnit CutsceneCreate""",
     "Destroy": """PingDestroy PingDestroyAll UnitKill VisRevealerDestroy TriggerDestroy
-        DialogControlDestroy DialogDestroyAll ObjectiveDestroy BoardDestroy""",
+        DialogControlDestroy DialogControlDestroyAll DialogDestroyAll ObjectiveDestroy BoardDestroy""",
     "Mutation": """AIAttackWaveAddUnits4 AIAttackWaveSend AIAttackWaveSetGatherPoint
         AIAttackWaveSetTargetPlayer AICampaignStart AISetAPM AITimePause AIToggleBulliesInRegion
         CameraSetBounds DialogSetImageVisible DialogSetVisible ObjectiveSetName ObjectiveSetState
