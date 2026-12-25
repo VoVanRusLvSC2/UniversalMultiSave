@@ -1010,3 +1010,39 @@ window markers. That suppressed 13 positions under isolated parents.
 R596 distinguished retirement from an active fade for all three builds.
 These counts concern animation dispatch, not the number of properties or
 successful gameplay restores. Star Party retains 264 Partial fields.
+
+## Twelve-map comparison (R591, R592, R597)
+
+All twelve builds and packed audits passed on 41efadc. No field was
+added, removed or reclassified compared with R581. No Blocked,
+Unsupported or Unstable rows were reported. Partial remains a risk.
+
+| Local input | Supported | Partial | Of which UI |
+|---|---:|---:|---:|
+| Boss | 1171 | 237 | 228 |
+| Escape | 547 | 26 | 5 |
+| Fallen | 647 | 90 | 84 |
+| Fortress | 181 | 1 | 0 |
+| KSP | 256 | 55 | 39 |
+| Mercs | 829 | 58 | 49 |
+| Party | 1118 | 264 | 206 |
+| Roleplay | 1512 | 132 | 125 |
+| Station | 143 | 2 | 0 |
+| Unitazo | 496 | 181 | 166 |
+| World | 300 | 3 | 0 |
+| Zealot | 834 | 131 | 120 |
+| Total | 8034 | 1180 | 1022 |
+
+The comparator requested review for 12 lost WidgetFadeHold routes.
+Each one matched a new VacantSlot48 entry with identical map, type and
+path. The other two vacancy checks cover dialogs. Five GuardedClaim48,
+three BorrowedSlot48 and one BranchClaim48 entries account for the rest
+of the 35 changes. All were in Star Party. The comparator still flags
+lost routes for independent review.
+
+R597 rebuilt Star Party at 1593c4b with the same map ID as R591. Both
+Galaxy files matched byte for byte (1,120,802 bytes of map source and
+5,827,328 bytes of generated map script). The TSV report also matched
+and the packed audit passed. The other eleven packages were tested on
+41efadc. No gameplay, multiplayer or fresh-session load was performed
+in this batch.
