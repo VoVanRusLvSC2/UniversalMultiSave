@@ -12,3 +12,13 @@ bool UMSF48_CheckChildRecord(string key,string parentKey) {
     }
     return true;
 }
+
+// A later window rebuild can invalidate an already restored child.
+bool UMSF48_CheckChildBinding(string key,int id,int parent) {
+    int state=UMS_LoadInt(key+"Child");
+    if (state==0) { return true; }
+    if (state==1 && id<=0) { return true; }
+    if (state==2 && id>0 && parent>0 && DialogControlGetDialog(id)==parent) { return true; }
+    DataTableSetString(true,"UMS.VerifyError","Child binding changed after layout "+key);
+    return false;
+}

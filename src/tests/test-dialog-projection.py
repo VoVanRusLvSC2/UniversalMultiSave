@@ -83,6 +83,7 @@ function UMSL47_ForgetControl(c){if(registered===c) throw Error("not detached");
 function UMS_RegisterControl(key,c){if(key!=="C")throw Error("wrong key");registered=c;}
 function DialogControlDestroy(c){if(registered===c)throw Error("stale live id");deleted++;}
 function DataTableSetString(_,key,value){error=value;}
+function UMSX_StockPosition47(id){if(id<=0)throw Error("missing child");}
 function UMSX_Control(key,c,save){if(save)saved=enabled;else {enabled=saved;restored++;}}
 """ + lines[0].replace("void ", "function ") +
         "function save(){"+lines[1]+"} function load(){"+lines[2]+"}")

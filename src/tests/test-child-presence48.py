@@ -30,6 +30,8 @@ check(code)
 for program,inventory in [
     (code.replace('CheckChildRecord("'+child+'"','CheckChildRecord("'+owner+'"'),rows),
     (code.replace("DialogControlGetDialog(gv_menu.lv_button)!=","DialogControlGetDialog(gv_menu.lv_button)=="),rows),
+    (code.replace("UMSF48_CheckChildBinding(k,gv_menu.lv_button,gv_menu.lv_window)",
+                  "UMSF48_CheckChildBinding(k,gv_menu.lv_button,gv_other)"),rows),
     (code.replace('+"Child",2','+"Child",1'),rows),
     (code.replace('+"Live",gv_menu.lv_window','+"Live",gv_other'),rows),
     (code.replace("state==2 &&", "state==1 &&"),rows),
@@ -51,9 +53,11 @@ const UMS_LoadString=k=>bank.get(k)||"";
 const UMS_SaveInt=(k,v)=>bank.set(k,v),UMS_SaveBool=UMS_SaveInt,UMS_SaveString=UMS_SaveInt;
 function DialogControlGetDialog(id){reads++;return actual;}
 function DataTableSetString(_,k,v){errors.push([k,v]);}
-function UMSX_Control(){payloads++;}
+let samples=0;
+function UMSX_StockPosition47(id){if(id!==9)throw Error(id);samples++;}
+function UMSX_Control(){if(samples!==payloads+1)throw Error("sample order");payloads++;}
 """)
-for signature in ("bool UMSF48_CheckChildRecord","void UMS_AutoSave","bool UMS_AutoCheckFields"):
+for signature in ("bool UMSF48_CheckChildBinding","bool UMSF48_CheckChildRecord","void UMS_AutoSave","bool UMS_AutoCheckFields"):
     start=code.index(signature+"(")
     install(vm,code[start:code.index("\n}",start)+2])
 vm.set("child",child+"Child")
@@ -84,5 +88,12 @@ expect(errors.length===2 && reads===2 && payloads===1);
 gv_menu.lv_button=0;
 UMS_AutoSave();
 expect(errors.length===2 && reads===2 && bank.get(child)===1 && UMS_AutoCheckFields(false,true));
+expect(samples===1);
+let key=child.slice(0,-5);
+expect(UMSF48_CheckChildBinding(key,0,0));
+expect(!UMSF48_CheckChildBinding(key,9,2));
+bank.set(child,2);
+expect(!UMSF48_CheckChildBinding(key,9,2));
+expect(UMSF48_CheckChildBinding(key,9,3));
 """)
 print("PASS orphaned payload rejected before mutation, legacy absence retained, foreign capture stops before payload")

@@ -1960,3 +1960,15 @@ and accepts a literal fade on the same freshly assigned scalar.
   run of eleven focused suites after R726 logged 73. The R725 packed
   run uses an isolated snapshot predating R726. No verdict is promoted
   for readback alone. No in-game testing was performed.
+
+### R727 · Named child geometry
+
+- Sample named child geometry before capture. After layout drain, verify
+  the saved presence and parent before checking position or mapped input.
+  The packed audit links each check to the saved key and the same parent.
+- The focused suite logged 116 PASS lines and two missing simulation
+  dependencies. Both affected suites passed after adding sampler fixtures,
+  including a negative test for a late owner swap and 100 child cycles.
+- Packed Station and KSP retained all 145 and 311 fields and all prior
+  verdicts. The additional route covers 22 and 15 named child controls,
+  respectively. These are archive checks, not in-game clicks.

@@ -518,7 +518,14 @@ def transfer(lines: list[str], plan: FieldLayout,
                     output.stock_checks.append(f'    if (!{panel}2)) {{ return false; }}')
                 if save and path in ui.positioned:
                     output.stock_checks.extend(f"    {i}=0; while ({i}<{size}) {{" for i,size in loops)
-                    output.stock_checks.extend([lines[-1],f"    UMSX_CheckStock47(k,{v});"])
+                    output.stock_checks.append(lines[-1])
+                    if path in ui.children:
+                        owner = ui.children[path][0]
+                        if owner in plan.conflicts:
+                            owner = "@global@" + owner
+                        output.stock_checks.append(
+                            f"    if (!UMSF48_CheckChildBinding(k,{v},{owner})) {{ return false; }}")
+                    output.stock_checks.append(f"    UMSX_CheckStock47(k,{v});")
                     if path in ui.displaced:
                         output.stock_checks.append("    UMSF48_CheckPreviousLayout(k);")
                     output.stock_checks.extend(f"    {i}+=1; }}" for i,_ in reversed(loops))

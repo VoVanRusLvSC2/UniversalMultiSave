@@ -801,6 +801,15 @@ def generate(
             report.extend("StagedPosition\tControl\t"+key for key in sorted(moving_children))
             verified_controls.update(staged)
             lines.append(galaxy("CheckStartupImage"))
+        # Named children may move after construction without the original
+        # setter journal reflecting their final anchor or inherited size.
+        extra_children = set(children) - positioned
+        if extra_children:
+            if not positioned:
+                lines.append(galaxy("StockPosition"))
+            positioned.update(extra_children)
+            report.extend("StockPosition\tControl\t"+key for key in sorted(extra_children))
+            signature = (signature, "child-placement48", sorted(extra_children))
         from .verification.ui_contracts import describe_widgets
         describe_widgets(report, children=children, builders=builders, eligible=eligible,
                          shared_recipes=shared_recipes, private=private, flag_panels=flag_panels,
