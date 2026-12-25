@@ -1,3 +1,28 @@
+# Stock control follow-up R765
+
+All twelve maps were rebuilt together and passed packed Galaxy inspection. Comparing R755 to R765 by map, type and field retained all 9,226 identities. Supported rose from 8,084 to 8,105. Partial fell from 1,142 to 1,121. No blocked or unsupported fields were reported.
+
+| Map key | Before | After | Lost fields |
+|---|---:|---:|---:|
+| Boss | 239 | 239 | 0 |
+| Escape | 26 | 26 | 0 |
+| Fallen | 99 | 89 | 0 |
+| Fortress | 1 | 1 | 0 |
+| KSP | 55 | 55 | 0 |
+| Mercs | 58 | 58 | 0 |
+| Party | 258 | 258 | 0 |
+| Roleplay | 88 | 88 | 0 |
+| Station | 2 | 2 | 0 |
+| Unitazo | 181 | 181 | 0 |
+| World | 3 | 3 | 0 |
+| Zealot | 132 | 121 | 0 |
+
+The new proofs cover 11 decorations and 10 checkboxes. The form factory restores 36 controls in source order, including anonymous labels. The parent stays partial because the external player profile remains live. The ordered form layout contributes to the binding signature. Earlier saves with incompatible signatures cannot load into this build.
+
+The audit tool reports independent window, binding, placement, property, event and history evidence. Of the original 203 single-type controls, 182 remain partial. Of these, 152 lack a separate parent factory proof and 30 have one. Event evidence is unresolved for 169 and a click route is known for 13. These counts overlap. A mixed-type array is tracked separately.
+
+The UI regression batch passed 57 test files with 236 PASS records. Simulation covers repeated allocation and retirement, changed IDs, mapped seats, missing records and dispatch. The tests use mock engine functions. Caption checks confirm journal presence only. Editor compilation, native rendering and multiplayer remain unverified.
+
 # UMS 0.49 local QA batch R755
 
 All 12 builds completed with three concurrent build slots. The packed-script verifier passed on each map in the final R757 run. Native editor compilation, real games and multiplayer remain untested. The optional AST cache was tested separately after the batch snapshot.
