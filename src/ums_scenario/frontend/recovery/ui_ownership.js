@@ -650,8 +650,10 @@ function umsWidgets(file,text,lazy=[]) {
             // General arithmetic and index writes require the dedicated
             // sibling-step proof. Only a simple window handoff may pass here.
             if(tag(e)!=="BinaryExpression" || spell(e.operatorToken)!=="=" ||
-               tag(e.left)!=="Identifier" || call(e.right)!=="DialogLastCreated" ||
-               !sdkUI(e.right)) return false;
+               call(e.right)!=="DialogLastCreated" || !sdkUI(e.right)) return false;
+            let target=e.left;
+            while(tag(target)==="PropertyAccessExpression") target=target.expression;
+            if(tag(target)!=="Identifier") return false;
         }
         // A nested block can fall through to a cursor read in its parent.
         return top;
