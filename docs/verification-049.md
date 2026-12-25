@@ -1,3 +1,30 @@
+# Projected controls R772
+
+Comparison from R765 to compiler and runtime commit 5489fd2. All 12 maps built from their original inputs and passed packed Galaxy inspection. All 9,226 field identities remain. Supported rose from 8,105 to 8,207. Partial fell from 1,121 to 1,019. Blocked and Unsupported stayed at zero.
+
+The baseline cohort contains 152 single-kind partial controls without a proven window factory. Of these, 102 gained support (67.1%). The other 50 remain partial. Run tools/audit_typed_controls.py with the new manifest, output TSV and --baseline pointing to the original manifest. It checks the original map set, field identities, ownership and graph evidence.
+
+| Map key | Partial before | Partial after | Original cohort | Closed |
+|---|---:|---:|---:|---:|
+| Boss | 239 | 175 | 92 | 64 |
+| Escape | 26 | 26 | 0 | 0 |
+| Fallen | 89 | 82 | 18 | 7 |
+| Fortress | 1 | 1 | 0 | 0 |
+| KSP | 55 | 55 | 3 | 0 |
+| Mercs | 58 | 56 | 4 | 2 |
+| Party | 258 | 258 | 0 | 0 |
+| Roleplay | 88 | 88 | 0 | 0 |
+| Station | 2 | 2 | 0 | 0 |
+| Unitazo | 181 | 176 | 7 | 5 |
+| World | 3 | 3 | 0 | 0 |
+| Zealot | 121 | 97 | 28 | 24 |
+
+The graph records the window declaration separately from the expression selecting its cell. Checkpoint preflight validates the parent record, stock control type, per-seat property records and displaced siblings. The packed audit checks owner allocation, destination and callback comparisons. The runtime compares the restored setter journal and the saved fade inputs. Localized text is checked for payload presence. Engine interpolation remains approximate.
+
+Remaining cases include ten controls with relative placement as the only unproven effect, seven with desaturation color alone and seven created by a separate parent builder. The latter include three KSP controls. Other gaps include unclassified uses, unsupported property combinations and ambiguous event routes.
+
+All 58 selected UI and compiler test scripts passed. Simulations covered repeated restoration, changed player slots, damaged records, absent and empty artwork, click routing and missing parents. This run did not include SC2 native compilation, gameplay or multiplayer verification.
+
 # Stock control follow-up R765
 
 All twelve maps were rebuilt together and passed packed Galaxy inspection. Comparing R755 to R765 by map, type and field retained all 9,226 identities. Supported rose from 8,084 to 8,105. Partial fell from 1,142 to 1,121. No blocked or unsupported fields were reported.
