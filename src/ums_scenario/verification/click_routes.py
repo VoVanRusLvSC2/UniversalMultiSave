@@ -8,7 +8,7 @@ from ..parser.lexer import tokens
 
 def indexed_path(target):
     axes = iter(range(target.count("[")))
-    return re.sub(r"\[(?:\w+|EventPlayer\(\))\]", lambda _: f"[i{next(axes)}]", target)
+    return re.sub(r"\[(?:\w+|(?:EventPlayer|IntLoopCurrent|IntLoopCurrentDeprecated)\(\))\]", lambda _: f"[i{next(axes)}]", target)
 
 
 def describe(source, triggers, controls, report, projected=()):
@@ -28,6 +28,10 @@ def describe(source, triggers, controls, report, projected=()):
         if fn not in owners or path not in projected or re.fullmatch(r"[\w.]+\[\d+\]", target):
             continue
         report.append(f"IndexedClick49\tControl\t{path}\t{owners[fn]}\t{fn}\t{target}\t{count}")
+    for (fn, target), count in sorted(Counter(map(tuple, facts.get("reverseClicks", ()))).items()):
+        path = indexed_path(target)
+        if fn in owners and path in projected:
+            report.append(f"ReverseClick49\tControl\t{path}\t{owners[fn]}\t{fn}\t{target}\t{count}")
     literal = set(map(tuple, tests))
     for fn, field, axis, dest, first, last, op, bound in facts.get("clickSelections", ()):
         path = field+"[i0]"
@@ -41,7 +45,7 @@ def verify_click_routes(stream, ends, rows):
     """Match the callback and exact field in the packed script, including the index."""
     expected = [r.split("\t") for r in rows if r.startswith("ClickRoute48\t")]
     expected.extend(r.split("\t") for r in rows if r.startswith("CheckedRoute49\t"))
-    expected.extend(r.split("\t") for r in rows if r.startswith("IndexedClick49\t"))
+    expected.extend(r.split("\t") for r in rows if r.startswith(("IndexedClick49\t","ReverseClick49\t")))
     selections = [r.split("\t") for r in rows if r.startswith("ClickSelection48\t")]
     if selections and not expected:
         raise ValueError("Missing click selection comparisons")
@@ -77,15 +81,16 @@ def verify_click_routes(stream, ends, rows):
         args = (owner,",","c_playerAny",",","c_invalidDialogControlId",",","c_triggerControlEventTypeClick")
         if route=="CheckedRoute49":
             args = (*args[:-1], "c_triggerControlEventTypeChecked")
-        resolved = indexed_path(target) if route=="IndexedClick49" else re.sub(r"\[\d+\]$", "[i0]", target)
+        resolved = indexed_path(target) if route in {"IndexedClick49","ReverseClick49"} else re.sub(r"\[\d+\]$", "[i0]", target)
         if (kind!="Control" or path not in controls or resolved!=path
                 or subscriptions[args]!=1 or creators[owner, ('"'+fn+'"',)]!=1):
             raise ValueError(f"Invalid click registration for {target}")
-        pattern = [t.text for t in tokens("EventDialogControl()=="+target)]
+        reverse = route=="ReverseClick49"
+        pattern = _comparison("EventDialogControl()", target, reverse)
         body = bodies.get(fn, [])
         hits = sum(body[i:i+len(pattern)]==pattern and body[i+len(pattern):i+len(pattern)+1] in ([")"],["&&"],["||"],[";"])
-                   for i, word in enumerate(body) if word=="EventDialogControl")
-        hits += _continued_hits(body, workers, owner, target)
+                   for i, word in enumerate(body) if word==pattern[0] and (not reverse or _left_boundary(body,i)))
+        hits += _continued_hits(body, workers, owner, target, reverse)
         if not hits or hits!=int(count):
             raise ValueError(f"Missing or changed click comparison for {target} in {fn}")
     for row in selections:
@@ -93,7 +98,16 @@ def verify_click_routes(stream, ends, rows):
     return len(expected)
 
 
-def _continued_hits(body, workers, owner, target):
+def _comparison(cursor, target, reverse):
+    expr = target+"=="+cursor if reverse else cursor+"=="+target
+    return [t.text for t in tokens(expr)]
+
+
+def _left_boundary(words, i):
+    return i==0 or words[i-1] in {"(", "&&", "||", "return", "=", ","}
+
+
+def _continued_hits(body, workers, owner, target, reverse=False):
     """Count action-side comparisons only in a directly dispatched continuation."""
     calls = [word for i, word in enumerate(body)
              if word in workers and body[i+1:i+4] == ["(", ")", ";"]]
@@ -102,9 +116,9 @@ def _continued_hits(body, workers, owner, target):
     worker = workers[calls[0]]
     direct = calls[0].startswith("UMSX_Action")
     cursor = "EventDialogControl()" if direct else "uwEventDialogControl"
-    pattern = [t.text for t in tokens(cursor + "==" + target)]
+    pattern = _comparison(cursor, target, reverse)
     hits = [i for i, word in enumerate(worker) if word == pattern[0]
-            and worker[i:i+len(pattern)] == pattern
+            and (not reverse or _left_boundary(worker,i)) and worker[i:i+len(pattern)] == pattern
             and worker[i+len(pattern):i+len(pattern)+1] in ([")"], ["&&"], ["||"], [";"])]
     if direct or not hits:
         return len(hits)

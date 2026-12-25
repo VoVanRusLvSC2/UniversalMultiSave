@@ -36,9 +36,14 @@ _WINDOW_PRESERVING = {
 }
 
 
-# These actions change a list or its selection. They preserve only the
+# These calls may mutate other objects. They preserve only the
 # window cursor. Never admit them as replayable constructor arguments.
 _OWNER_ONLY = {
+    "PortraitSetRenderType": "void int int",
+    "BoolToInt": "int bool",
+    "PlayerGroupLoopCurrentDeprecated": "int",
+    "StringWord": "string string int",
+    "TriggerEnable": "void trigger bool",
     "DialogControlAddItem": "void int playergroup text",
     "DialogControlSelectItem": "void int playergroup int",
 }

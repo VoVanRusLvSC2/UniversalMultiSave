@@ -6,7 +6,7 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,containingFunc
         if(!uses.has(id)) uses.set(id,[]);
         uses.get(id).push(node);
     }
-    function factory(site,creator,assign) { factories.set(site,[creator,assign]); }
+    function factory(site,creator,assign,end=0) { factories.set(site,[creator,assign,end]); }
     function helper(name) {
         if(helpers.has(name)) return helpers.get(name);
         const fn=defs.get(name), writes=new Set();
@@ -32,7 +32,7 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,containingFunc
             if(!result.has(id)) result.set(id,{writes:new Set(),events:new Set(),makers:new Set(),unknown:new Set()});
             const group=result.get(id);
             if(!factories.has(site)) {group.unknown.add("origin");continue;}
-            const [origin,assign]=factories.get(site);
+            const [origin,assign,end]=factories.get(site);
             const name=call(origin);
             group.makers.add(name);
             if(!sdkUI(origin)) for(const op of helper(name)) group.writes.add(op);
@@ -54,6 +54,9 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,containingFunc
             }
             for(let i=at+1;i<list.length;i++) {
                 const e=list[i].expression;
+                // claimTail proves these are local counters and stops
+                // before a setter if the selected cell has changed.
+                if(i<end && tag(e)==="BinaryExpression") continue;
                 if(!sdkUI(e) || (call(e.arguments[0])!=="DialogControlLastCreated" &&
                    spell(e.arguments[0])!==spell(assign.left))) break;
                 initial(e);
@@ -69,7 +72,7 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,containingFunc
                 const p=ref.parent, name=call(p);
                 if(tag(p)==="BinaryExpression") {
                     if(p.left===ref && tag(p.operatorToken)==="EqualsToken") continue; // checked by raw_kinds
-                    if(p.right===ref && call(p.left)==="EventDialogControl" && spell(p.operatorToken)==="==") {
+                    if(call(p.right===ref?p.left:p.right)==="EventDialogControl" && spell(p.operatorToken)==="==" && !defs.has("EventDialogControl") && !hiddenCalls.has("EventDialogControl")) {
                         g.events.add(containingFunction(p));continue;
                     }
                     if(["==","!=",">","<"].includes(spell(p.operatorToken)) &&

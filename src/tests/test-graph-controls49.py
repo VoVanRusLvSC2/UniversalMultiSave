@@ -68,14 +68,14 @@ const libA55E0401_gv_ums_src=0,libA55E0401_gv_ums_sec=0;
 const UMSX_BankKeyExists=(a,b,k)=>bank.has(k.replace(/^(NameT|[SCIB])/,""));
 const DataTableGetFixed=DataTableGetString, UMS_LoadReal=UMS_LoadInt;
 function UMSX_FadePayload(k){return !bank.has(k+"now") || bank.has(k+"left")}
-function UMSX_ControlPayload(k){return bank.has(k+(kind===2?"Prop4096":"Prop16"))}
-for(kind of [2,3])for(let n=0;n<100;n++){
+function UMSX_ControlPayload(k){return bank.has(k+(kind===2?"Prop4096":kind===4?"Prop64":"Prop16"))}
+for(kind of [2,3,4])for(let n=0;n<100;n++){
     bank.clear();table.clear();
     parent=n+10;child=n+200;
     bank.set("kRaw48",kind+2);bank.set("kSeats48",7);
     for(let p=1;p<=2;p++){
         const key="ku"+p,id="UMS.ui."+child+"."+(3-p);
-        const row=kind===2?{Prop:7168,Image:p===1?"":"art",C:p,Prop1024:0,Prop2048:1,Prop4096:false}:{Prop:16,Prop16:""};
+        const row=kind===4?{Prop:64,Prop64:n%2===1}:kind===2?{Prop:7168,Image:p===1?"":"art",C:p,Prop1024:0,Prop2048:1,Prop4096:false}:{Prop:16,Prop16:""};
         for(const [suffix,v] of Object.entries({Type:kind+1,Flags:10,HasW:true,full:1,pos:"0 0 0 0",HasImage:kind===2,HasC:kind===2,...row}))
             bank.set(key+suffix,v);
         for(const [suffix,v] of Object.entries(row))table.set(id+suffix,v);
@@ -111,7 +111,7 @@ for(kind of [2,3])for(let n=0;n<100;n++){
     bank.delete("ku2left");
     if(UMSF49_GraphControl("k",0,0,kind,true))throw Error("missing duration");
     bank.delete("ku2F");bank.delete("ku2now");table.delete(f);
-    const suffix=kind===2?"Prop4096":"Prop16";
+    const suffix=kind===2?"Prop4096":kind===4?"Prop64":"Prop16";
     table.delete("UMS.ui."+child+".1"+suffix);
     if(check())throw Error("missing journal");
     bank.delete("ku2"+suffix);
@@ -175,6 +175,11 @@ style="libNtve_gf_SetDialogItemStyle(DialogControlLastCreated(),\"panel\",Player
 with_style=source.replace("DialogControlSetEnabled(",style+"DialogControlSetEnabled(")
 _,proof=generate(with_style,[],[],expanded=True)
 assert "GraphControl49" in proof, proof
+offset=with_style.replace("Create(77);","int offset=0; Create(77);").replace(style,"offset+=20;"+style.replace("DialogControlLastCreated()", "gv_item[i][j]"))
+offset=offset.replace("DialogControlSetEnabled(gv_item[i][j],PlayerGroupAll(),false);","")
+assert not index(offset.replace("offset+=20;", "j+=1;"))["widgets"]["rawControls"]
+_,proof=generate(offset,[],[],expanded=True)
+assert "GraphControl49" in proof, proof
 mixed=with_style+"""
 void Alternative(int i,int j){
     DialogControlCreate(gv_host[i],c_triggerControlTypeButton);
@@ -196,3 +201,19 @@ facts["relativeControls"].append((2,"a"))
 graph.bind_layout(facts)
 assert not graph.anchors
 print("PASS chained placements reject missing and cyclic anchors")
+
+for axis in ("EventPlayer()", "IntLoopCurrentDeprecated()", "j"):
+    original="EventDialogControl()==gv_item[EventPlayer()][j]"
+    operand="gv_item["+axis+"][j]"
+    reverse=source.replace(original,operand+"==EventDialogControl()")
+    script, log=generate(reverse,[],[],expanded=True)
+    assert "ReverseClick49" in log and "GraphControl49" in log, log
+    rows=log.splitlines()
+    check(script+reverse)
+    for wrong in ("1+"+operand,"gv_item[0][j]"):
+        try:
+            check(script+reverse.replace(operand+"==",wrong+"=="))
+        except ValueError:
+            continue
+        raise AssertionError(wrong)
+print("PASS reversed click expressions preserve array axes and reject arithmetic or changed targets")

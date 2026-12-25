@@ -904,7 +904,10 @@ def generate(
         from .analysis.registered_effects import registered_profiles
         from .verification.graph_controls import covered_operations
         graph.registered = registered_profiles(rows, scripts, scalar, rebuild, factory_positions, covered_operations)
-    if graph.profiles or graph.registered:
+    if expanded:
+        from .verification.graph_controls import built_controls
+        built_controls(source, report, graph, raw, children, scripts.include_names)
+    if graph.profiles or graph.registered or graph.built:
         lines.append(galaxy("GraphControl49"))
     if displaced:
         lines.append(galaxy("DisplacedControls48"))

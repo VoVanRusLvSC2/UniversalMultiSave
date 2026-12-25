@@ -9,6 +9,9 @@ _JOURNAL = {"libNtve_gf_SetDialogItem" + op for op in (
 
 
 def covered_operations(kind, makers, baseline):
+    if kind == "CheckBox":
+        # The stock checkbox factory always seeds the typed Checked journal.
+        return _LAYOUT | {"libNtve_gf_SetDialogItemChecked", "libNtve_gf_SetDialogItemTooltip"}
     allowed = _LAYOUT | _JOURNAL | {"DialogControlSetFullDialog"}
     if kind == "Image":
         allowed.discard("libNtve_gf_SetDialogItemText")
@@ -35,7 +38,7 @@ def describe(source, report, graph, raw, displaced, includes):
     facts = widgets.get("controlEffects", ())
     uses = {ref: rest for ref, *rest in facts}
     routes = {(r[2], r[4]) for r in (line.split("\t") for line in report)
-              if r[0] in {"ClickRoute48", "IndexedClick49"}}
+              if r[0] in {"ClickRoute48", "IndexedClick49", "ReverseClick49"}}
     for i, line in enumerate(report.copy()):
         parts = line.split("\t", 3)
         if parts[:2] != ["Partial", "Control"]:
@@ -51,7 +54,8 @@ def describe(source, report, graph, raw, displaced, includes):
             continue
         makers, writes, events, escapes, baseline = fact
         kind = raw[path].removeprefix("c_triggerControlType")
-        if kind not in {"Image", "Label", "Button"} or len(makers) != 1 or escapes:
+        checkbox = kind == "CheckBox" and makers == ["libNtve_gf_CreateDialogItemCheckBox"]
+        if (not checkbox and kind not in {"Image", "Label", "Button"}) or len(makers) != 1 or escapes:
             report.append(f"GraphGap49\tControl\t{path}\t{kind} origins={makers} escapes={escapes}")
             continue
         if any((path, fn) not in routes for fn in events):
@@ -72,3 +76,50 @@ def describe(source, report, graph, raw, displaced, includes):
         report[i] = ("Supported\tControl\t" + path + "\tProjected stock control with window factory. "
                      "Seat flags, placement, journal and declared click routes checked. "
                      "Localized text verified by payload presence only." + fade)
+
+
+def built_controls(source, report, graph, raw, children, includes):
+    """Reuse the stock journal for children allocated inside a parent builder.
+
+    A scalar child uses a Child tag. Projected cells use the Raw48 codec and
+    reuse any ID published by the builder before attempting native creation.
+    """
+    projected = {r[2]:r[3] for r in (line.split("\t") for line in report)
+                 if r[0] == "ProjectedChild48"}
+    if not children and not projected:
+        return
+    facts = index(source)["widgets"]
+    uses = {r[0]:r[1:] for r in facts.get("controlEffects", ())}
+    kinds = {}
+    for site, native, *_ in facts.get("rawControls", ()):
+        name = facts["widgetOwners"][site][0]
+        kinds.setdefault(name,set()).add(native)
+    for i, line in enumerate(report.copy()):
+        parts = line.split("\t", 3)
+        if parts[:2] != ["Partial", "Control"]:
+            continue
+        path = parts[2]
+        if path in projected and path in raw:
+            parent, codec = projected[path], "Raw48"
+        elif path in children and parts[3].startswith("Recreate under "):
+            parent, codec = children[path][0], "Child"
+        else:
+            continue
+        name = shape(path)
+        if name not in uses or len(kinds.get(name, ())) != 1:
+            continue
+        if any(ref.split("[")[0].split(".")[0] in includes for ref in (path, parent)):
+            continue
+        native, = kinds[name]
+        if codec == "Raw48" and raw[path] != native:
+            continue
+        kind = native.removeprefix("c_triggerControlType")
+        makers, writes, events, escapes, baseline = uses[name]
+        if kind not in {"Label", "Button", "Image"} or events or escapes or len(makers)!=1:
+            continue
+        if not set(writes) <= covered_operations(kind,makers,baseline):
+            continue
+        graph.built[path] = native, parent, codec
+        report.append("\t".join(("BuilderControl49","Control",path,parent,native,codec,",".join(writes) or "constructor")))
+        report[i] = (f"Supported\tControl\t{path}\tBuilder stock control. Parent, presence, type, placement "
+                     "and seat journal checked. Localized text presence only. Fade interpolation approximate.")

@@ -16,6 +16,7 @@ string UMSF49_CheckJournal(string k,string m,int mask) {
     if ((mask&262144)!=0 && (!DataTableValueExists(true,m+"Prop262144") || DataTableGetBool(true,m+"Prop262144")!=UMS_LoadBool(k+"Prop262144"))) { return "mouse target"; }
     if ((mask&131072)!=0 && (!DataTableValueExists(true,m+"Prop131072") || DataTableGetBool(true,m+"Prop131072")!=UMS_LoadBool(k+"Prop131072"))) { return "background"; }
     if ((mask&67108864)!=0 && (!DataTableValueExists(true,m+"Prop67108864") || DataTableGetBool(true,m+"Prop67108864")!=UMS_LoadBool(k+"Prop67108864"))) { return "writeout"; }
+    if ((mask&64)!=0 && (!DataTableValueExists(true,m+"Prop64") || DataTableGetBool(true,m+"Prop64")!=UMS_LoadBool(k+"Prop64"))) { return "checked"; }
     if ((mask&16)!=0 && !DataTableValueExists(true,m+"Prop16")) { return "caption"; }
     if ((mask&512)!=0 && (!DataTableValueExists(true,m+"Prop512") || DataTableGetString(true,m+"Prop512")!=UMS_LoadString(k+"Prop512"))) { return "hover"; }
     if ((mask&1024)!=0 && (!DataTableValueExists(true,m+"Prop1024") || DataTableGetInt(true,m+"Prop1024")!=UMS_LoadInt(k+"Prop1024"))) { return "image type"; }
@@ -60,6 +61,7 @@ bool UMSF49_SeatRecord(string key,int id,int parent,int kind,bool before,int rec
             else if (stretch==1 && (!UMS_LoadBool(k+"HasW") || UMS_LoadString(k+"pos")=="")) { issue="missing placement"; }
             else if (!UMSX_FadePayload(k,false)) { issue="fade payload"; }
             else if (!UMSX_ControlPayload(k)) { issue="payload"; }
+            else if (kind==c_triggerControlTypeCheckBox && (mask&64)==0) { issue="checked"; }
             else if ((kind==c_triggerControlTypeLabel || kind==c_triggerControlTypeButton) && (mask&16)==0) { issue="caption"; }
             if (!before && issue=="") {
                 q=UMS_GetMappedPlayer(p);
@@ -89,5 +91,21 @@ bool UMSF49_Registered(string key,int id,int parent,int kind,bool before) {
     int slot=UMS_LoadInt(key+"Slot47");
     if (slot==1 && !UMS_LoadBool(key+"UILive")) { return before || id<=0; }
     if (slot!=2 || !UMS_LoadBool(key+"UILive")) { return false; }
+    // Older registered slots had only a parent roster. WidgetRecord
+    // validates those rows and rejects an explicitly stored zero mask.
+    if (UMS_LoadInt(key+"Seats48")==0) {
+        return !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+key+"Seats48");
+    }
+    return UMSF49_SeatRecord(key,id,parent,kind,before,kind+2);
+}
+
+bool UMSF49_Built(string key,int id,int parent,int kind,bool before,bool projected) {
+    int state;
+    if (projected) { return UMSF49_GraphControl(key,id,parent,kind,before); }
+    state=UMS_LoadInt(key+"Child");
+    // Old banks use the existing child path when this marker is absent.
+    if (state==0) { return true; }
+    if (state==1) { return before || id<=0; }
+    if (state!=2) { return false; }
     return UMSF49_SeatRecord(key,id,parent,kind,before,kind+2);
 }

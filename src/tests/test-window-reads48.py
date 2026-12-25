@@ -52,7 +52,9 @@ for broken in (report.replace("ProjectedChild48", "Untracked"), report + report)
         pass
     else:
         raise AssertionError("invalid projection manifest accepted")
+from widget_vm48 import install_slot_checks
 vm = widget_vm("int umsl47DialogEpoch;\nbool UMSL47_DialogSurface")
+install_slot_checks(vm)
 vm.eval("""
 let gv_window=0,gv_child=[0,0,0,0],restored=0,repairs=0;
 const c_invalidDialogControlId=0;
@@ -66,6 +68,7 @@ function UMSX_DialogControlCreate(panel,type){
 const DialogGetWidth=()=>24,DialogGetHeight=()=>12,c_triggerImageTypeBorder=2,c_triggerControlTypeLabel=3;
 const DialogControlCreate=libNtve_gf_CreateDialogItemImage;
 function UMSX_Control(key,id,save){
+ if(save)bank.set(key+"Seats48",1);
  if(pictures.get(id)!==gv_window)throw Error("wrong window");
  if(!save)restored++;
 }

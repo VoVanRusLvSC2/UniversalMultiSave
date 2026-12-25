@@ -11,7 +11,7 @@ def proof_columns(parent, facts):
     """Report evidence independently. An absent event record cannot prove no events."""
     if "GraphControl49" in facts:
         properties = "projected journal + flags + layout"
-        events = "checked click" if {"ClickRoute48", "IndexedClick49"} & facts.keys() else "closed uses"
+        events = "checked click" if {"ClickRoute48", "IndexedClick49", "ReverseClick49"} & facts.keys() else "closed uses"
     elif "CheckedRoute49" in facts:
         properties, events = "checked + flags + layout", "checked callback"
     elif "Decoration49" in facts:

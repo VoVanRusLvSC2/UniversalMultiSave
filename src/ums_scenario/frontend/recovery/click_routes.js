@@ -1,22 +1,23 @@
 // Record direct comparisons, not arbitrary reads of the event cursor.
 // The compiler must separately prove that the callback has a fixed owner.
 function umsClickRoutes({tag,spell,call,defs,hiddenCalls,localNames,containingFunction}) {
-    const listeners=[], comparisons=[], selections=[], indexed=[];
+    const listeners=[], comparisons=[], selections=[], indexed=[], reversed=[];
     // Keep the entire operand so packed-script verification can distinguish
     // a player index from an unrelated slot in the same declaration.
-    function indexedComparison(test) {
-        let root=test.right, axes=0;
+    function indexedComparison(test,reverse=false) {
+        const operand=reverse ? test.left : test.right;
+        let root=operand, axes=0;
         while(tag(root)==="PropertyAccessExpression" || tag(root)==="ElementAccessExpression") {
             if(tag(root)==="ElementAccessExpression") {
                 const a=root.argumentExpression;
                 if(!["Identifier","NumericLiteral"].includes(tag(a)) &&
-                   !(call(a)==="EventPlayer" && builtin("EventPlayer") && !a.arguments.length)) return;
+                   !(["EventPlayer","IntLoopCurrent","IntLoopCurrentDeprecated"].includes(call(a)) && builtin(call(a)) && !a.arguments.length)) return;
                 axes++;
             }
             root=root.expression;
         }
-        if(!axes || tag(root)!=="Identifier" || localNames.has(spell(root))) return;
-        indexed.push([containingFunction(test), spell(test.right)]);
+        if((!axes && !reverse) || tag(root)!=="Identifier" || localNames.has(spell(root))) return;
+        (reverse ? reversed : indexed).push([containingFunction(test), spell(operand)]);
     }
     const builtin=name=>!defs.has(name) && !hiddenCalls.has(name);
     function observe(n) {
@@ -29,7 +30,9 @@ function umsClickRoutes({tag,spell,call,defs,hiddenCalls,localNames,containingFu
         }
         if(call(n)!=="EventDialogControl" || !builtin(call(n)) || n.arguments.length) return;
         const test=n.parent;
-        if(tag(test)!=="BinaryExpression" || test.left!==n || spell(test.operatorToken)!=="==") return;
+        if(tag(test)!=="BinaryExpression" || spell(test.operatorToken)!=="==") return;
+        if(test.right===n) {indexedComparison(test,true);return;}
+        if(test.left!==n) return;
         indexedComparison(test);
         let field=test.right, slot="", selection;
         if(tag(field)==="ElementAccessExpression") {
@@ -62,5 +65,5 @@ function umsClickRoutes({tag,spell,call,defs,hiddenCalls,localNames,containingFu
         if(selection) {selections.push([containingFunction(n),names.join("."),...selection]);return;}
         comparisons.push([containingFunction(n),names.join("."),slot]);
     }
-    return {observe,listeners,comparisons,selections,indexed};
+    return {observe,listeners,comparisons,selections,indexed,reversed};
 }

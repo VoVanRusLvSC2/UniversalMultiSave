@@ -200,11 +200,15 @@ print("PASS active fade resumes once on replacement handle and ignores retired c
 
 # Run the emitted preflight against the same captured bank. A missing
 # boolean must be distinguishable from an explicitly absent widget.
+install(vm,Path("ums_scenario/galaxy/GraphControl49.galaxy").read_text().replace("string issue;", 'string issue="";'))
 install(vm,Path("ums_scenario/galaxy/WidgetPreflight.galaxy").read_text(encoding="utf-8-sig"))
 tail=code[code.index("bool UMS_AutoCheckFields"):]
 body=list(tokens(tail))
 install(vm,tail[:body[pairs(body)[next(i for i,t in enumerate(body) if t.text=="{")]].end])
 vm.eval("""
+const c_triggerControlTypeLabel=2,c_triggerControlTypeButton=1;
+function UMSX_ControlPayload(k){return bank.has(k+"Prop16")}
+function UMSX_FadePayload(k){return !bank.has(k+"F")}
 const libA55E0401_gv_ums_src=1,libA55E0401_gv_ums_sec="test";
 const UMSX_BankKeyExists=(b,s,k)=>["B","I"].includes(k[0])&&bank.has(k.slice(1));
 const UMS_LoadString=k=>bank.get(k);
@@ -233,11 +237,14 @@ verifyExpected(false); // entire child record missing
 bank.set(childKey+"Seats48",11);
 for(let p of [1,3]){
     bank.set(childKey+"u"+p+"Type",3);
-    bank.set(childKey+"u"+p+"Flags",p===1 ? 0 : 10);
+    const k=childKey+"u"+p;
+    bank.set(k+"Flags",p===1 ? 10 : 15);
+    bank.set(k+"full",1);bank.set(k+"pos","1 0 0 0");bank.set(k+"HasW",true);
+    bank.set(k+"Prop",16);bank.set(k+"Prop16","caption");
 }
 verifyExpected(true);
 for(let [suffix,value] of [["Seats48",0],["Seats48",3],["u1Type",0],["u3Type",4],
-                           ["u2Type",3],["u1Flags",1],["u3Flags",4],["u1Flags",16]]){
+                           ["u2Type",3],["u1Flags",0],["u1Flags",1],["u3Flags",4],["u1Flags",16]]){
     let k=childKey+suffix, old=bank.get(k);
     bank.set(k,value);verifyExpected(false);
     bank.set(k,old);

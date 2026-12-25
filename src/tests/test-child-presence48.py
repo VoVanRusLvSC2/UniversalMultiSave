@@ -44,7 +44,10 @@ for program,inventory in [
     raise AssertionError("incorrect presence route")
 print("PASS child capture and preflight reject missing, reversed or unrelated owner routes")
 
+from widget_vm48 import install_slot_checks
 vm=quickjs.Context()
+install_slot_checks(vm)
+vm.eval("const c_triggerControlTypeButton=2,IntToString=String;")
 vm.eval("""
 let bank=new Map(),errors=[],payloads=0,reads=0,actual=2;
 let gv_menu={lv_window:2,lv_button:9};
@@ -55,7 +58,7 @@ function DialogControlGetDialog(id){reads++;return actual;}
 function DataTableSetString(_,k,v){errors.push([k,v]);}
 let samples=0;
 function UMSX_StockPosition47(id){if(id!==9)throw Error(id);samples++;}
-function UMSX_Control(){if(samples!==payloads+1)throw Error("sample order");payloads++;}
+function UMSX_Control(k){bank.set(k+"Seats48",1);if(samples!==payloads+1)throw Error("sample order");payloads++;}
 """)
 for signature in ("bool UMSF48_CheckChildBinding","bool UMSF48_CheckChildRecord","void UMS_AutoSave","bool UMS_AutoCheckFields"):
     start=code.index(signature+"(")

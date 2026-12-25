@@ -330,7 +330,7 @@ def guard(stmt, field, parent, save, kind, displaced=False):
     return prefix + stmt
 
 
-def preflight(checks, key_line, path, parent, loops, kind, rebuild_parent, displaced=False, edge=None, profile=False):
+def preflight(checks, key_line, path, parent, loops, kind, rebuild_parent, displaced=False, edge=None, profile=False, built=False):
     """Check current indexed slots before rollback, then recheck on use.
 
     Global symbols here start with gv_ or a library prefix, so the generated
@@ -359,6 +359,8 @@ def preflight(checks, key_line, path, parent, loops, kind, rebuild_parent, displ
         owner_key = binding_key(parent, "Dialog") if rebuild_parent else ""
         ref = edge.bank_key() if edge else f'"{owner_key}"'
         checks.append(f'            if (!UMSF48_CheckRaw(k,{path},{parent},{kind},true,{ref})) {{ return false; }}')
+        if built:
+            checks.append(f"            if (!UMSF49_Built(k,0,0,{kind},true,true)) {{ return false; }}")
         if profile:
             checks.append(f"            if (!UMSF49_GraphControl(k,0,0,{kind},true)) {{ return false; }}")
         if edge:

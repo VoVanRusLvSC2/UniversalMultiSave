@@ -25,16 +25,18 @@ def describe(report, profiles):
                   if line.startswith("Partial\tControl\t") and "\tAST registered instances." in line}
     for path in _families(report, profiles.keys()):
         if path in candidates:
+            details = report[candidates[path]].split("instances. ",1)[1].split(". ",1)[0]
             report[candidates[path]] = (
-                f"Supported\tControl\t{path}\tRegistered stock control. All literal cells checked. "
+                f"Supported\tControl\t{path}\tRegistered stock control. {details}. All literal cells checked. "
                 "Vacant slots guarded. Text payload presence only. Fade interpolation approximate.")
     for path, (native, parent, effects) in sorted(profiles.items()):
         # Literal cells are checked individually, but only a complete declaration
         # can receive a new verdict. Never assume that unclaimed cells are vacant.
         report.append(f"RegisteredControl49\tControl\t{path}\t{parent}\t{native}\t{effects}")
         if path in candidates:
+            details = report[candidates[path]].split("instances. ",1)[1].split(". ",1)[0]
             report[candidates[path]] = (
-                f"Supported\tControl\t{path}\tRegistered stock control. Owned factory, seat properties "
+                f"Supported\tControl\t{path}\tRegistered stock control. {details}. Owned factory, seat properties "
                 "and placement checked. Text payload presence only. Fade interpolation approximate.")
 
 
@@ -42,7 +44,10 @@ def verify(stream, ends, rows):
     entries = [line.split("\t") for line in rows if line.startswith("RegisteredControl49\t")]
     supported = {line.split("\t")[2] for line in rows if line.startswith("Supported\tControl\t")
                  and "\tRegistered stock control." in line}
-    if not entries and not supported:
+    built = [r.split("\t") for r in rows if r.startswith("BuilderControl49\t")]
+    built_supported = {line.split("\t")[2] for line in rows if line.startswith("Supported\tControl\t")
+                       and "\tBuilder stock control." in line}
+    if not entries and not supported and not built and not built_supported:
         return
     positions = {line.split("\t")[2] for line in rows if line.startswith("OwnedPosition\tControl\t")}
     links = {line.split("\t")[2]:line.split("\t")[3] for line in rows if line.startswith("WidgetPreflight\t")}
@@ -60,6 +65,27 @@ def verify(stream, ends, rows):
     supported -= _families(rows, {e[2] for e in entries})
     if supported:
         raise ValueError("Missing registered control evidence")
+    builders = {}
+    literal = {}
+    claims = {r.split("\t")[2]:r.split("\t")[3] for r in rows
+              if r.startswith(("ChildPresence48\tControl\t","ProjectedChild48\tControl\t"))}
+    for _, role, child, parent, native, codec, effects in built:
+        route = "ChildPresence48" if codec == "Child" else "ProjectedChild48"
+        if (role != "Control" or codec not in {"Child","Raw48"} or not effects or child not in built_supported
+                or claims.get(child)!=parent or f"{route}\tControl\t{child}\t{parent}" not in rows
+                or f"StockPosition\tControl\t{child}" not in rows
+                or native not in {"c_triggerControlType"+t for t in ("Label","Image","Button")}):
+            raise ValueError(f"Incomplete parent builder for {child}")
+        built_supported.remove(child)
+        key = '"' + binding_key(child, role) + '"'
+        projected = str(codec=="Raw48").lower()
+        builders["UMSX_Prepare", key] = f"k,{child},{parent},{native},false,{projected}"
+        if codec=="Raw48":
+            builders["UMS_AutoCheckFields", key] = f"k,0,0,{native},true,true"
+        else:
+            literal[key] = f"{key},0,0,{native},true,false"
+    if built_supported:
+        raise ValueError("Missing parent builder evidence")
     words = [token.text for token in stream]
     for i, fn in enumerate(words):
         if fn not in ("UMSX_Prepare","UMS_AutoCheckFields") or words[i+1:i+2]!=["("]:
@@ -71,10 +97,18 @@ def verify(stream, ends, rows):
         for j in range(start+1, ends[start]):
             if words[j-1]=="=" and words[j].startswith('"A'):
                 key = words[j]
+            if words[j]=="UMSF49_Built":
+                args = "".join(words[j+2:ends[j+1]])
+                if fn=="UMS_AutoCheckFields" and words[j+2].startswith('"'):
+                    expected = literal.pop(words[j+2], None)
+                else:
+                    expected = builders.pop((fn,key), None)
+                if expected!=args or words[j-1]!="!":
+                    raise ValueError(f"Wrong parent builder check in {fn}")
             if words[j]!="UMSF49_Registered":
                 continue
             args = "".join(words[j+2:ends[j+1]])
             if words[j-1]!="!" or pending.pop((fn,key), None)!=args:
                 raise ValueError(f"Wrong registered control check in {fn}")
-    if pending:
+    if pending or builders or literal:
         raise ValueError("Missing registered control check")
