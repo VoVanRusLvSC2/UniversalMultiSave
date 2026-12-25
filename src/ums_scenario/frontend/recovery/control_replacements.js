@@ -332,3 +332,50 @@ function umsSiblingStep(step,target,{tag,spell,claimIndices}) {
         tag(step.right)==="PropertyAccessExpression" && indices && selectors &&
         selectors.length<indices.length && selectors.every((name,i)=>name===indices[i]));
 }
+
+
+// Prove the suffix cannot consume the implicit control cursor. A constructor
+// inside a conditional or loop never establishes a barrier on other paths.
+// Any reuse of a dynamic subscript after the handoff needs a separate proof.
+function umsCursorExit({tag,spell,call,defs,hiddenCalls,sdkUI,stockType,safeArguments,claimIndices}) {
+    const neutral=new Map(umsControlArguments);
+    const independent=umsControlBoundary({tag,call,defs,hiddenCalls},neutral);
+    const knownWindow=new Set(["DialogCreate","DialogSetVisible","DialogSetImageVisible",
+        "DialogSetFullscreen","DialogSetSize","DialogSetPosition","DialogSetPositionRelative"]);
+    function transparent(root,axes) {
+        const stack=[root];
+        while(stack.length) {
+            const node=stack.pop();
+            if(tag(node)==="Identifier" && axes.includes(spell(node))) return false;
+            if(tag(node)==="CallExpression") {
+                const name=call(node);
+                if(!name || hiddenCalls.has(name) || name==="DialogControlLastCreated") return false;
+                if(defs.has(name)) {
+                    if(!independent([node])) return false;
+                    continue;
+                }
+                if(neutral.get(name)!==node.arguments.length && !(sdkUI(node) &&
+                   (knownWindow.has(name) || stockType(node) ||
+                    /^(DialogControlSet|libNtve_gf_SetDialogItem)/.test(name)))) return false;
+            }
+            sdk_utils.forEachChild(node,c=>{stack.push(c);});
+        }
+        return true;
+    }
+    return function closed(list,start,lhs,top) {
+        if(!top) return false;
+        const axes=claimIndices(lhs);
+        if(!axes) {
+            while(tag(lhs)==="PropertyAccessExpression") lhs=lhs.expression;
+            if(tag(lhs)!=="Identifier") return false;
+        }
+        for(let i=start;i<list.length;i++) {
+            const stmt=list[i];
+            if(tag(stmt)==="ExpressionStatement" && stockType(stmt.expression))
+                return safeArguments(stmt.expression.arguments);
+            if(!transparent(stmt,axes||[])) return false;
+            if(tag(stmt)==="ReturnStatement") return true;
+        }
+        return top;
+    };
+}

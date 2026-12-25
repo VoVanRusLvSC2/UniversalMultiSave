@@ -637,6 +637,7 @@ function umsWidgets(file,text,lazy=[]) {
     const effects49=umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,containingFunction,visibilityOnly,borrowedReads});
     // A window allocation does not establish a new control cursor. Scan
     // through unrelated statements until a real control replaces it.
+    const cursorExit=umsCursorExit({tag,spell,call,defs,hiddenCalls,sdkUI,stockType,safeArguments,claimIndices});
     function closedControlTail(list,start,top) {
         for(let i=start;i<list.length;i++) {
             const stmt=list[i], e=stmt.expression;
@@ -710,7 +711,8 @@ function umsWidgets(file,text,lazy=[]) {
                 needsFrame.add(widgetOwners.length);
             }
         } else if (end<list.length) {
-            if (!closedControlTail(list,end,tag(stmt.parent.parent)==="FunctionDeclaration")) return;
+            const top=tag(stmt.parent.parent)==="FunctionDeclaration";
+            if (!closedControlTail(list,end,top) && (anchors.size || !cursorExit(list,end,n.left,top))) return;
         }
         if (retirement.replacement(list,creator,n.left)) replacedControls.push(widgetOwners.length);
         for (const host of anchors) {
