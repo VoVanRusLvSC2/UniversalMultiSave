@@ -1,4 +1,6 @@
 """Register UI identities in editable includes, using Recovery call spans."""
+from collections import Counter
+
 from ..frontend.recovery_ast import index
 from ..templates import galaxy
 
@@ -192,6 +194,12 @@ def observe_widgets(exported, files, state):
                 sites[pos] = "DialogControlLastCreated" if kind=="Control" else "DialogLastCreated"
     indexed = {name for name,(_,body,_) in state.scalar_widgets.items() if isinstance(body,dict)}
     claims = stamp_edits(tree, state.scalar_widgets, indexed)
+    # A replay constructor cannot stand in for a missing original writer.
+    counts = Counter((key, kind) for key, kind, _ in facts["registrations"]
+                     if key in state.scalar_widgets and key not in indexed and "[" not in key)
+    for (key, kind), count in sorted(counts.items()):
+        if count > 1:
+            state.warnings.append(f"RepeatedClaims48\t{kind}\t{key}\t{count}")
     from .anonymous_slots import borrowed_claims
     borrowed_claims(tree, state, other_sources, claims)
     from .widget_claims import claim_observed_fields, claim_branch_controls

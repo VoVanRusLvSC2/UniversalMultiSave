@@ -206,7 +206,17 @@ def verify_source_claims(sources, fields, rows=()):
         getter="UMSL47_DialogControlLastCreated" if child else "UMSL47_DialogLastCreated"
         expected[f'"{key}"']=([t.text for t in tokens(path)]+["="],
                              ["UMSL47_Claim","(",f'"{key}"',",",str(child).lower(),",",getter,"(",")",")",";"])
-    found=set()
+    required = {}
+    for row in rows:
+        if not row.startswith("RepeatedClaims48\t"):
+            continue
+        _,kind,path,count = row.split("\t")
+        key = binding_key(path,kind)
+        if (fields.get(key)!=(kind,path) or key in required or
+                not count.isdecimal() or int(count)<2):
+            raise ValueError(f"Invalid repeated claim inventory for {path}")
+        required[key] = int(count)
+    found=Counter()
     delayed = {f'"{key}"' for key in _delayed_owners(rows, fields)}
     constructors = {}
     replayed = set()
@@ -241,10 +251,14 @@ def verify_source_claims(sources, fields, rows=()):
                 if replay:
                     replayed.add(key)
                     continue
-            found.add(key)
+            found[key]+=1
+    for key,count in required.items():
+        actual=found[f'"{key}"']
+        if actual!=count:
+            raise ValueError(f"Expected {count} original claims for {fields[key][1]}, found {actual}")
     if delayed != replayed:
         raise ValueError("Missing delayed replay claims "+", ".join(sorted(delayed-replayed)))
-    missing=set(expected)-found
+    missing=set(expected)-found.keys()
     if missing:
         raise ValueError("Missing source widget claims "+", ".join(sorted(missing)))
 

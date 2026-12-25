@@ -10,7 +10,7 @@ from ums_scenario.parser.lexer import tokens, pairs
 from widget_vm48 import widget_vm, install
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"tools"))
-from check_scalar_widgets import scalar_widgets, verify_scalar_widgets
+from check_scalar_widgets import scalar_widgets, verify_scalar_widgets, verify_source_claims
 
 body = """
     DialogCreate(800,100,c_anchorTop,0,0,true);
@@ -97,6 +97,17 @@ code,report=generate("",[],[],expanded=True,scripts=state)
 rows=report.splitlines()
 fields=scalar_widgets(rows)
 assert len(fields)==3, state.scalar_widgets.keys()
+assert sum(row.startswith("RepeatedClaims48\t") for row in rows)==3
+verify_source_claims([hud,code],fields,rows)
+for target in ("gv_panel","gv_bar","gv_badge"):
+    for damaged in (hud.replace(target+"=UMSL47_Claim(",target+"=Missing(",1),hud+"\n"+hud):
+        try:
+            verify_source_claims([damaged,code],fields,rows)
+        except ValueError as exc:
+            assert "original claims" in str(exc),exc
+        else:
+            raise AssertionError(target)
+print("PASS missing and duplicated original claims cannot hide behind replay factories")
 stream=list(tokens(code))
 verify_scalar_widgets(stream,pairs(stream),fields,rows)
 vm=widget_vm(code)

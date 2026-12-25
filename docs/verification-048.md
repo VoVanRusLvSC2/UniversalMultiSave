@@ -1612,3 +1612,13 @@ setup, repeated preparation and missing or foreign parents. The offline
 suite exited 0 with 890 PASS lines including the additional source claim
 test added while the suite was running. No visual or gameplay result is
 inferred from the script comparison.
+
+### R684 · Verify counts of original scalar claims
+
+RepeatedClaims48 supplies the expected number of original registrations.
+Check the count across all Galaxy files, excluding generated constructors.
+Removing a claim or duplicating the handler now fails verification. The
+focused test passed after the final change to count directly from the AST.
+A separate check derived counts from the original Star Party script and
+validated all seven repeated fields in the two Galaxy files in R681.
+That earlier build predates automatic emission of the count rows.
