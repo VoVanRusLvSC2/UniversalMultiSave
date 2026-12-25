@@ -40,6 +40,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
     const reads=new Set(["Color","ColorWithAlpha","StringExternal","StringToText","IntToText",
         "PlayerGroupAll","PlayerGroupActive","PlayerGroupSingle","PlayerGroupCount","DialogGetWidth","DialogGetHeight"]);
     const splitChildren={};
+    const loopFamilies=new Map();
     const recipes=new Map(), seen=new Set(), ambiguous=new Set(), registered=new Map();
     const children=new Map(), writes=new Map(), closures=new Map(), bindings=new Set();
     const refs=new Map(), standardChildren=new Map(), implicit=new Set(), references=new Map();
@@ -128,6 +129,16 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
         default:return null;
         }
     }
+    const loopConstants=new Map(), seenGlobals=new Set();
+    if (stamped) for (const n of file.statements) {
+        if (tag(n)!=="VariableDeclaration") continue;
+        const id=text(n.name);
+        if (seenGlobals.has(id)) loopConstants.delete(id);
+        else if (text(n.type)==="int" && n.modifiers?.some(t=>tag(t)==="ConstKeyword") &&
+                 tag(n.initializer)==="NumericLiteral" && /^\d{1,3}$/.test(text(n.initializer)))
+            loopConstants.set(id,Number(text(n.initializer)));
+        seenGlobals.add(id);
+    }
     function visit(fn,branch=null) {
         const original=branch || fn.body.statements, locals=new Set(fn.parameters.map(p=>text(p.name)));
         for (const n of fn.body.statements) if (tag(n)==="VariableDeclaration") locals.add(text(n.name));
@@ -161,7 +172,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
         let owner="", fresh=false, counter="";
         function integer(n) {
             switch(tag(n)) {
-            case "Identifier": return values.get(text(n));
+            case "Identifier": return locals.has(text(n)) ? values.get(text(n)) : loopConstants.get(text(n));
             case "NumericLiteral": return Number(text(n));
             case "ParenthesizedExpression": return integer(n.expression);
             case "PrefixUnaryExpression": if (text(n.operator)==="-") return -integer(n.operand); break;
@@ -393,6 +404,9 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
             if (!stamped && name==="DialogControlFadeTransparency") edits.push(action.expression);
             return true;
         }
+        // The recipe retains the original bounded loop. Record one AST
+        // writer per array and prove its concrete footprint separately.
+        const footprints=new Map();
         function loop(n, visit=operation) {
             if (counter || tag(n.statement)!=="Block") return false;
             const unwrap=x=>tag(x)==="ParenthesizedExpression" ? unwrap(x.expression) : x;
@@ -415,10 +429,35 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
             const begin=values.get(key), end=integer(test.right)+(binary(test)==="<="?1:0);
             if (![begin,end].every(Number.isSafeInteger) || begin<0 || end<=begin || end>512 || (end-begin)*n.statement.statements.length>8192) return false;
             if (!pure(n.condition) || !pure(test.right)) return false;
+            const freshSlots=new Set(handles);
             counter=key;
             for (let i=begin;i<end;i++) {
                 values.set(key,i);
                 if (!n.statement.statements.every(visit) || values.get(key)!==i || integer(step.right)!==1 || integer(test.right)+(binary(test)==="<="?1:0)!==end) return false;
+            }
+            if (visit===operation && stamped) {
+                const axes=[];
+                let created=false, published=false;
+                for (const stmt of n.statement.statements) {
+                    const x=expr(stmt);
+                    if (binary(x)==="=" && last(x.right,"DialogControlLastCreated") &&
+                        tag(x.left)==="ElementAccessExpression" && text(x.left.argumentExpression)===key) {
+                        if (!created || published) return false;
+                        published=true;
+                        const field=path(x.left.expression);
+                        if (!field || field.includes("[") || locals.has(field.split(".")[0]) || axes.includes(field)) return false;
+                        axes.push(field);
+                    } else if (create.has(call(x))) {
+                        if (created && !published) return false;
+                        created=true;
+                        published=false;
+                    } else if (!created || !controls.has(call(x)) ||
+                               !last(x.arguments[0],"DialogControlLastCreated")) return false;
+                }
+                if (!published || !axes.length || handles.size!==freshSlots.size+axes.length*(end-begin)) return false;
+                for (const field of axes) for (let j=begin;j<end;j++)
+                    if (!handles.has(field+"["+j+"]")) return false;
+                footprints.set(n,[axes,begin,end]);
             }
             values.set(key,end);
             counter="";
@@ -624,13 +663,20 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
                 // Includes need generation stamps on every global written by
                 // the projection. Unknown aliases must not receive a new ID.
                 if (withChildren && genericEvents && !direct && !aliases.size &&
-                    !block.slice(i,stop).some(s=>tag(s)==="ForStatement") &&
+                    block.slice(i,stop).every(s=>tag(s)!=="ForStatement" || footprints.has(s)) &&
                     position.get(block[stop-1])-position.get(block[i])===stop-i-1) {
                     const outputs=[...handles].filter(h=>!locals.has(h));
                     // path() resolves an index only for a proven nonnegative
                     // integer. Distinct slots must account for every writer.
                     const retiring=suspends && retiredHere.has(key);
-                    if (!retiring) registered.set(key,outputs);
+                    const loops=block.slice(i,stop).filter(s=>footprints.has(s));
+                    if (!retiring && !loops.length) registered.set(key,outputs);
+                    if (!retiring && loops.length===1 && !changes.length && !key.includes("[")) {
+                        const [axes,begin,end]=footprints.get(loops[0]);
+                        const scalarOutputs=outputs.filter(s=>!s.includes("["));
+                        if (scalarOutputs.length+axes.length*(end-begin)===outputs.length)
+                            loopFamilies.set(key,[axes,begin,end,scalarOutputs]);
+                    }
                     if (stamped && !changes.length && (!retiring || umsRetiredWindowBoundary(key,fn,block,stop,
                         {expr,call,text,tag,binary,available,stable,scalar,refs,position,transient,implicit,create,outputs,locals})))
                         repeated.collect(key,outputs,block.slice(i,stop),stable);
@@ -876,5 +922,5 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
         umsPlayerImages(file,functions,tag,text,call,binary,expr,owners,activations,references,shadow,collisions);
     const playerHistory=destructive || stamped || !source.includes("PlayerGroupNextPlayer") ? [] :
         umsPlayerImages(file,functions,tag,text,call,binary,expr,owners,activations,references,shadow,collisions,true);
-    return JSON.stringify({repeated:repeated.result(),deferredWindows,splitChildren,genericEvents,playerHistory,playerImages,copiedControls,localPanels,startupSlots,inheritedLabels,presets,stagedImages,flagPanels,flagControls,dialogs,children:Object.fromEntries(children),privateDialogs:Object.fromEntries(closures),registered:Object.fromEntries(registered)});
+    return JSON.stringify({loopFamilies:Object.fromEntries(loopFamilies),repeated:repeated.result(),deferredWindows,splitChildren,genericEvents,playerHistory,playerImages,copiedControls,localPanels,startupSlots,inheritedLabels,presets,stagedImages,flagPanels,flagControls,dialogs,children:Object.fromEntries(children),privateDialogs:Object.fromEntries(closures),registered:Object.fromEntries(registered)});
 }

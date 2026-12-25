@@ -28,7 +28,7 @@ def stamp_edits(tree, fields, indexed=()):
     return edits
 
 
-def _project(body, required, indexed=()):
+def _project(body, required, indexed=(), *, bounded_loop=False):
     # Parse the emitted fragment afresh. Offsets in the original file need
     # not agree after dropping comments, rewriting fades or moving prefixes.
     code = "void UMSL47_Project() {" + body + "\n}"
@@ -59,7 +59,8 @@ def _project(body, required, indexed=()):
                 return None
             continue
         terminator = after.get(end)
-        if before.get(start) not in (";", "{") or not terminator or terminator.text!=";":
+        allowed = (";", "{", "}") if bounded_loop else (";", "{")
+        if before.get(start) not in allowed or not terminator or terminator.text!=";":
             return None
         edits[start] = (terminator.end, 'if ('+code[start:end]+'<=0) { '
                         'DataTableSetString(true,"UMS.VerifyError","Widget constructor failed '
@@ -160,6 +161,26 @@ def _indexed_families(plan, slots, observed, candidates):
     return result
 
 
+def _loop_members(tree, plan, candidates, observed, counts):
+    """Count source writers once while checking every emitted loop index."""
+    from .globals import extent
+    constants = {name:int(value) for name,value in tree["intConstants"]
+                 if value.isascii() and value.isdecimal() and len(value)<10}
+    leaves = dict(_integer_leaves(tree, candidates))
+    for owner, (axes, begin, end, extra) in plan.get("loopFamilies", {}).items():
+        if not 0 <= begin < end <= 512 or owner not in plan["dialogs"]:
+            continue
+        members = [name+"[]" for name in axes] + extra
+        if any(name not in leaves or counts[name]!=1 or observed[name]!="Control" for name in members):
+            continue
+        if any(leaves[name] for name in extra):
+            continue
+        dimensions = [leaves[name+"[]"] for name in axes]
+        if all(len(dims)==1 and (extent([t.text for t in tokens(dims[0])],constants) or 0)>=end
+               for dims in dimensions):
+            yield owner, members
+
+
 def scalar_families(source, tree, observed, others, labels=None, delayed=None, links=None, equivalent=None):
     counts = Counter(name for name, _, _ in tree["widgets"]["registrations"])
     anchors = {key: count for key, count in tree["widgets"].get("relativeOnly", ())
@@ -211,7 +232,10 @@ def scalar_families(source, tree, observed, others, labels=None, delayed=None, l
             result[owner] = ("",body,members)
             for key, fragment in repairs.items():
                 result[key] = (owner,fragment,())
-    for owner, members in plan.get("registered", {}).items():
+    registered = dict(plan.get("registered", {}))
+    if plan.get("loopFamilies"):
+        registered.update(_loop_members(tree, plan, candidates, observed, counts))
+    for owner, members in registered.items():
         if owner not in candidates or owner not in plan["dialogs"] or observed[owner]!="Dialog":
             continue
         exact = set(members)
@@ -233,7 +257,8 @@ def scalar_families(source, tree, observed, others, labels=None, delayed=None, l
                         bodies[target]=child
             if len(bodies)==len(slots[name]):
                 indexed[name]=bodies
-        family = _project(plan["dialogs"][owner], [owner, *members],indexed)
+        family = _project(plan["dialogs"][owner], [owner, *members], indexed,
+                          bounded_loop=owner in plan.get("loopFamilies", {}))
         if not family:
             continue
         result[owner] = ("",family,tuple(members))
