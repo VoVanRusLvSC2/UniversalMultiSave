@@ -51,6 +51,9 @@ void UMSL_Grid(string key,int id,bool save) {
     int q;
     int kind;
     bool rich=false;
+    string listKey;
+    int selected;
+    int fallback;
     string k;
     string m;
     string pos;
@@ -69,7 +72,42 @@ void UMSL_Grid(string key,int id,bool save) {
         if (save) { UMS_SaveBool(key+"RichList",true); }
         rich=save || UMS_LoadBool(key+"RichList");
     }
-    if (rich) { UMSX_Control(key+"Rows",id,save); }
+    // Reject a missing input before changing flags or rows for any seat.
+    if (!save && UMS_LoadInt(key+"GridType")==kind+1) {
+        while (p<c_maxPlayers) {
+            k=key+"g"+IntToString(p);
+            if (!rich && !UMSX_ControlPayload(k)) { return; }
+            if (UMS_LoadBool(k+"LiveInput")) {
+                m="I";
+                if (kind==c_triggerControlTypeCheckBox) { m="B"; }
+                else if (kind==c_triggerControlTypeEditBox) { m="S"; }
+                else if (kind==c_triggerControlTypeSlider || kind==c_triggerControlTypeProgressBar) { m="F"; }
+                if (!UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,m+k+"Input")) {
+                    DataTableSetString(true,"UMS.VerifyError","Missing grid input "+m+k+"Input");
+                    return;
+                }
+                // A mirrored list stores the selection with the labels as
+                // well as in the compact input record. Never replay both.
+                if (rich) {
+                    listKey=key+"Rowsu"+IntToString(p);
+                    if (UMS_LoadInt(listKey+"List")>0) {
+                        selected=UMS_LoadInt(listKey+"Selected");
+                        fallback=UMS_LoadInt(k+"Input");
+                        if ((selected>0 || fallback>0) && selected!=fallback) {
+                            DataTableSetString(true,"UMS.VerifyError","Conflicting grid selection "+k);
+                            return;
+                        }
+                    }
+                }
+            }
+            p+=1;
+        }
+        p=1;
+    }
+    if (rich) {
+        UMSX_Control(key+"Rows",id,save);
+        if (!save && DataTableValueExists(true,"UMS.VerifyError") && DataTableGetString(true,"UMS.VerifyError")!="") { return; }
+    }
     else { UMSX_SeatFlags(key,id,save); }
     while (p<c_maxPlayers) {
         q=p;
@@ -79,7 +117,11 @@ void UMSL_Grid(string key,int id,bool save) {
             group=PlayerGroupSingle(q);
             if (save || UMS_LoadInt(key+"GridType")==kind+1) {
                 if (!rich) { UMSX_Appearance(k,id,q,group,save); }
-                UMSL_GridInput(k,id,kind,q,group,save);
+                // Keep the compact fallback for lists with unobserved
+                // labels and older records without a full list snapshot.
+                if (save || !rich || UMS_LoadInt(key+"Rowsu"+IntToString(p)+"List")<=0) {
+                    UMSL_GridInput(k,id,kind,q,group,save);
+                }
             }
             if (!rich && save) {
                 m="UMS.ui."+IntToString(id)+"."+IntToString(q);

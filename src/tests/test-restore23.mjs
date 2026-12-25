@@ -219,7 +219,7 @@ Object.assign(api,{
  UMS_GetMappedPlayer:p=>3-p,DialogControlGetType:()=>3,
  UMS_SaveText:api.UMS_SaveString,UMS_LoadText:api.UMS_LoadString,
  libA55E0401_gv_ums_src:1,libA55E0401_gv_ums_sec:"live",
- UMSX_TotalKeyCount:()=>Object.keys(store).length,UMSX_BankKeyExists:(_,s,k)=>k.startsWith("NameT") ? Object.hasOwn(store,k.slice(5)) : /^[IS]/.test(k) && Object.hasOwn(store,k.slice(1)),
+ UMSX_TotalKeyCount:()=>Object.keys(store).length,UMSX_BankKeyExists:(_,s,k)=>k.startsWith("NameT") ? Object.hasOwn(store,k.slice(5)) : /^[ISBCF]/.test(k) && Object.hasOwn(store,k.slice(1)),
  DataTableSetText:api.DataTableSetString,DataTableGetText:api.DataTableGetString,
  DataTableSetInt:api.DataTableSetString,DataTableGetInt:api.DataTableGetString,DataTableGetFixed:api.DataTableGetString,
  DialogControlRemoveAllItems:(id,pg)=>pg.forEach(p=>list(id,p).length=0),
@@ -242,7 +242,7 @@ Object.assign(api,{
  DialogControlSetEnabled:(id,pg,v)=>pg.forEach(p=>mirror[id+'enabled'+p]=v),
  DataTableSetBool:api.DataTableSetString,DataTableGetBool:api.DataTableGetString
 });
-load('Tracked','UMSX_Properties','UMSX_UIFlags','UMSX_ApplyFlags','UMSX_StandardControl','UMSX_Mismatch',
+load('Tracked','UMSX_ControlPayload','UMSX_Properties','UMSX_UIFlags','UMSX_ApplyFlags','UMSX_StandardControl','UMSX_Mismatch',
  'UMSX_DialogControlSetVisible','UMSX_DialogControlSetEnabled');
 load('Tracked','UMSX_ListKey' ,'UMSX_RemoveAllItems','UMSX_AddItem','UMSX_RemoveItem','UMSX_Appearance','UMSX_State','UMSX_SeatFlags','UMSX_DeferLayout','UMSX_ListValid','UMSX_ListRows','UMSX_Control');
 api.UMSX_AddItem(53,[1,2],'line A');api.UMSX_AddItem(53,[2],'line B');
@@ -294,9 +294,15 @@ Object.assign(api,{StringToInt:Number,c_triggerControlTypeCheckBox:6,c_triggerCo
 const priorSelected=api.DialogControlGetSelectedItem;
 api.DialogControlGetSelectedItem=(id,p)=>mirror[id+'selected'+p]??priorSelected(id,p);
 api.UMSL_Grid("GridList",53,true);
+const gridSelect=api.DialogControlSelectItem,gridClear=api.DialogControlClearSelectedItem;
+let selectionWrites=0;
+api.DialogControlSelectItem=(...args)=>{selectionWrites++;gridSelect(...args)};
+api.DialogControlClearSelectedItem=(...args)=>{selectionWrites++;gridClear(...args)};
 for(let pass=0;pass<100;pass++){
  api.UMSX_AddItem(99,[1,2],"future");
+ selectionWrites=0;
  api.UMSL_Grid("GridList",99,false);
+ assert.equal(selectionWrites,2,"one selection write per mapped player");
  assert.deepEqual(list(99,1),['line B']);
  assert.deepEqual(list(99,2),['line A']);
  assert.equal(mirror["99selected1"],1);
@@ -304,6 +310,23 @@ for(let pass=0;pass<100;pass++){
  assert.equal(registry["UMS.fade.99.1"],35);
  assert.equal(registry["UMS.VerifyError"],"");
 }
+const savedGridInput=store.GridListg2Input;
+store.GridListg2Input=0;
+selectionWrites=0;
+api.UMSL_Grid("GridList",99,false);
+assert.match(registry["UMS.VerifyError"],/Conflicting grid selection/);
+assert.equal(selectionWrites,0);
+store.GridListg2Input=savedGridInput;
+registry["UMS.VerifyError"]="";
+const gridCount=store.GridListRowsu2Type;
+store.GridListRowsu2Type=gridCount+1;
+api.UMSL_Grid("GridList",99,false);
+assert.match(registry["UMS.VerifyError"],/Control type mismatch/);
+assert.equal(selectionWrites,0);
+store.GridListRowsu2Type=gridCount;
+registry["UMS.VerifyError"]="";
+api.DialogControlSelectItem=gridSelect;
+api.DialogControlClearSelectedItem=gridClear;
 api.DialogControlGetSelectedItem=priorSelected;
 console.log("PASS library list labels, selection and fade after handle and player swap x100");
 
@@ -414,6 +437,50 @@ api.UMSX_Control('Slider',120,true);
 api.UMSX_Control('Slider',121,false);
 assert.equal(mirror['121prop'+api.c_triggerControlPropertyValue],0);
 assert.equal(mirror['121prop'+api.c_triggerControlPropertyMaxValue],12);
+// Numeric zero was explicitly saved. Losing that payload must not
+// silently turn the bank fallback into an apparently correct restore.
+assert.equal(store.Slideru1Prop8,0);
+delete store.Slideru1Prop8;
+mirror["121prop"+api.c_triggerControlPropertyValue]=5;
+registry["UMS.VerifyError"]="";
+api.UMSX_Control("Slider",121,false);
+assert.match(registry["UMS.VerifyError"],/Missing control payload FSlideru1Prop8/);
+assert.equal(mirror["121prop"+api.c_triggerControlPropertyValue],5);
+store.Slideru1Prop8=0;
+registry["UMS.VerifyError"]="";
+// Derive the expected bank prefix from each actual writer. All values
+// are deliberately zero-like. Test absence separately from those values.
+const propertyWrites=new Map();
+const propsBody=trackedSource.match(/^void UMSX_Properties\([^]*?^}/m)[0];
+for(const [,type,bit] of propsBody.matchAll(/UMS_Save(\w+)\(k\+"(\d+)"/g)){
+ const prefix={Real:"F",Int:"I",Bool:"B",String:"S",Text:"NameT",Color:"C"}[type];
+ assert(prefix);
+ if(propertyWrites.has(+bit))assert.equal(propertyWrites.get(+bit),prefix);
+ propertyWrites.set(+bit,prefix);
+}
+assert.equal(propertyWrites.size,25);
+const realExists=api.UMSX_BankKeyExists, declared=new Set();
+api.UMSX_BankKeyExists=(_,s,k)=>declared.has(k);
+store.AuditProp=0;
+for(const [bit,prefix] of propertyWrites){
+ store.AuditProp|=bit;
+ declared.add(prefix+"AuditProp"+bit);
+}
+assert(api.UMSX_ControlPayload("Audit"));
+for(const name of [...declared]){
+ declared.delete(name);
+ assert(!api.UMSX_ControlPayload("Audit"));
+ assert.equal(registry["UMS.VerifyError"],"Missing control payload "+name);
+ declared.add(name);
+}
+for(const invalid of [-1,33554432]){
+ store.AuditProp=invalid;
+ assert(!api.UMSX_ControlPayload("Audit"));
+}
+delete store.AuditProp;
+api.UMSX_BankKeyExists=realExists;
+registry["UMS.VerifyError"]="";
+console.log("PASS all 25 declared control property payloads checked by bank type before replay");
 console.log('PASS hero portrait saturation rewinds in both directions after seat and control remapping');
 api.UMSX_Control('Widget',100,true);
 api.UMSX_Control('Widget',101,false);

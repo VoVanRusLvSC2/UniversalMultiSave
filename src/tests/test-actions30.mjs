@@ -8,7 +8,7 @@ const table=new Map(), save=new Map(), skins=['','blue',''], modes=[], scales=[]
 let now=10;
 const a={
   libA55E0401_gv_ums_src:1,libA55E0401_gv_ums_sec:2,
-  UMSX_BankKeyExists:(_,s,k)=>k.startsWith('S')&&save.has(k.slice(1)),
+  UMSX_BankKeyExists:(_,s,k)=>k.startsWith('NameT')?save.has(k.slice(5)):/^[ISBCF]/.test(k)&&save.has(k.slice(1)),
   uxLayoutPending:false,uxSkipped:0,c_maxPlayers:3,c_uiModeConsole:2,uxMode30:[0,0,0],
   uxModeEnd30:[0,0,0],uxModePending30:[],uxSkin30:[],
   GameGetMissionTime:()=>now,UnitGetTag:u=>u.tag,IntToString:String,
@@ -86,7 +86,7 @@ Object.assign(a,{DialogControlGetType:()=>1,c_triggerControlTypeButton:1,c_trigg
  DialogControlIsVisible:(id,p)=>flags[id+'v'+p]??true,
  DialogControlIsEnabled:(id,p)=>flags[id+'e'+p]??true,
  DialogControlSetEnabled:(id,g,v)=>flags[id+'e'+g]=v});
-load(null,['UMSX_Appearance','UMSX_Properties','UMSX_SeatFlags','UMSX_StandardControl','UMSX_UIFlags','UMSX_ApplyFlags','UMSX_Mismatch','UMSX_DialogControlSetEnabled']);
+load(null,['UMSX_ControlPayload','UMSX_Appearance','UMSX_Properties','UMSX_SeatFlags','UMSX_StandardControl','UMSX_UIFlags','UMSX_ApplyFlags','UMSX_Mismatch','UMSX_DialogControlSetEnabled']);
 Object.assign(a,{
   c_playerTypeUser:1,c_playerStatusActive:1,PlayerType:()=>1,PlayerStatus:()=>1,
   DialogControlSetPosition:(id,g,...v)=>placements.push(['pos',id,...g,...v]),
@@ -377,6 +377,10 @@ for(let i=0;i<3;i++){
 clearPermissions();
 console.log('PASS 4096 unique technology permissions, duplicate writes, fresh handles and rewind to three entries');
 
+// The technology fixture switches strings and integers to typed slots.
+const basicExists=a.UMSX_BankKeyExists;
+a.UMSX_BankKeyExists=(b,s,k)=>k.startsWith('S')?slots.has('String'+k.slice(1)):
+ k.startsWith('I')?slots.has('Int'+k.slice(1)):basicExists(b,s,k);
 const gridKind=a.DialogControlGetType;
 const liveInputs=new Map();
 a.UMSX_Control=(k,id)=>assert([155,156].includes(id)&&k.endsWith('Rows'));
@@ -403,6 +407,19 @@ for(const [kind,method,prop,first,next] of [[4,"String",21,"","future"],[5,"Bool
   assert.equal(liveInputs.get('156:2'),first);
   assert.equal(liveInputs.get('156:1'),next);
  }
+ // Dropping seat 2 must not partially restore the mapped first seat.
+ const key='input'+kind+'g2Input';
+ const target=method==='String'||!prop?slots:save;
+ const slot=method==='String'?'String'+key:!prop?'Int'+key:key;
+ assert(target.has(slot));
+ const original=target.get(slot);
+ target.delete(slot);
+ liveInputs.set('156:2',next);
+ a.UMSL_Grid('input'+kind,156,false);
+ assert.match(table.get('UMS.VerifyError'),/Missing grid input/);
+ assert.equal(liveInputs.get('156:2'),next);
+ table.delete('UMS.VerifyError');
+ target.set(slot,original);
  table.set('UMS.xml.157','template');
  a.UMSL_Grid('xml'+kind,157,true);
  a.UMSL_Grid('xml'+kind,157,false);

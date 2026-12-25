@@ -18489,6 +18489,37 @@
                     UMSX_DialogControlSetPropertyAsColor(id,c_triggerControlPropertyFillColor,pg,value);
                 }
                 bool UMSX_BankKeyExists(bank source,string section,string k);
+                // Presence is independent of value. Resolve the physical part (or the
+                // in-memory recovery section) using the same typed key as the writer.
+                bool UMSX_ControlPayload(string key) {
+                    string field=key+"Prop";
+                    int bits=UMS_LoadInt(field);
+                    int bit=1;
+                    string prefix;
+                    string missing="";
+                    if (bits&lt;0 || bits&gt;33554431) {
+                        DataTableSetString(true,"UMS.VerifyError","Invalid control mask "+field+" "+IntToString(bits));
+                        return false;
+                    }
+                    // Only check properties declared by the snapshot. No live getters.
+                    while (bit&lt;=bits) {
+                        if ((bits&amp;bit)!=0) {
+                            if (bit==16) { prefix="NameT"; }
+                            else if (bit==2 || bit==4 || bit==8) { prefix="F"; }
+                            else if (bit==64 || bit==4096 || bit==16384 || bit==131072 || bit==262144) { prefix="B"; }
+                            else if (bit==32768 || bit==524288 || bit==1048576 || bit==16777216) { prefix="C"; }
+                            else if (bit==1 || bit==128 || bit==256 || bit==512 || bit==65536 || bit==4194304) { prefix="S"; }
+                            else { prefix="I"; }
+                            missing=prefix+field+IntToString(bit);
+                            if (!UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,missing)) {
+                                DataTableSetString(true,"UMS.VerifyError","Missing control payload "+missing);
+                                return false;
+                            }
+                        }
+                        bit=bit&lt;&lt;1;
+                    }
+                    return true;
+                }
                 void UMSX_Properties(string key,string m,int id,int p,playergroup pg,bool save) {
                     int bits;
                     int kind;
@@ -20342,6 +20373,7 @@
                                     DataTableSetString(true,"UMS.VerifyError","Invalid control flags "+key+" P"+IntToString(p));
                                     return;
                                 }
+                                if (!UMSX_ControlPayload(k)) { return; }
                                 seats+=1&lt;&lt;p;
                             }
                             else {
