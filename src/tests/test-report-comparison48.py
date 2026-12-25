@@ -82,6 +82,16 @@ with tempfile.TemporaryDirectory() as tmp:
     assert needs_review(changed) and changed["maps"]["HUD"]["ui_review_added"] == 1
     assert not needs_review(compare_files(manifest, clean))
     print("PASS missing assignment ownership and new implicit parents require review independently")
+    edge = "RelativeWindow48\tDialog\tside\tmain\n"
+    snapshot(unchanged + edge)
+    prior = root/"relative.csv"
+    prior.write_text(manifest.read_text().replace("report.tsv","relative.tsv"))
+    report.rename(root/"relative.tsv")
+    snapshot(unchanged + edge.replace("main","other"))
+    changed = compare_files(prior,manifest)
+    assert needs_review(changed) and not changed["changes"]
+    assert {row["owner"] for row in changed["ui_changes"]} == {"main","other"}
+    print("PASS changed relative parent is visible even with identical field status")
     report.write_bytes(b"changed")
     reject(lambda: read_manifest(manifest))
     reject(lambda: snapshot("Partial\tDialog\tx\nSupported\tDialog\tx"))

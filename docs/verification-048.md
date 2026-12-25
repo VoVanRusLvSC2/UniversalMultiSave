@@ -1505,3 +1505,34 @@ flag write. KSP, Station and World were rebuilt and inspected. Their 311,
 145 and 303 field verdicts matched R668. Packed Galaxy contains the shared
 helper and ordinary control call in all three, plus the compact call in
 KSP. No map was played or compiled by the editor in this check.
+
+## R673–675 — Relative windows in editable includes
+
+Recovery now distinguishes a dialog used only as a relative anchor from
+one passed to unknown code. The scalar projection must account for every
+such use. Rejected endpoints invalidate the connected component. The
+author's setter stays in the original handler. The reconstruction pass
+builds the shells, then resolves the saved anchor, offsets and parent key
+through the existing link pass. Literal indexed windows remain excluded
+from this new scalar proof.
+
+The Star Party R674 archive passed packed inspection. R668 to R674 kept
+1,382 verdicts (1,118 Supported, 264 Partial). The comparison correctly
+requested review of eleven removed DirectClaim48 entries. Their exact
+(kind, path) set matches eleven new ScalarWidgetFactory and WidgetPreflight
+entries. The eight controls also gained OwnedPosition. Two dialogs use
+RelativeWindow48. Scalar factories rose from 114 to 125. No other UI
+mechanism was removed. The comparison tool now retains the parent identity.
+
+For the 190 registered fields, comparing raw strings alone missed fourteen
+array paths with literal-slot factories. Normalizing indices with shape()
+gives 92 fields with no matching factory before and 81 after. One matching
+slot does not prove complete coverage of the array or its other properties.
+
+The offline suite exited 0 with 881 PASS lines. The report comparison test
+also passed independently after adding parent replacement coverage.
+QuickJS exercised 100 destructive cycles, changed offsets, new IDs, and
+two prepare calls per restore using simulated natives. Negative tests
+cover cycles, foreign calls, shadowing, interrupted constructors and
+corrupted link passes. The explicit indexed exclusion was tested separately
+after starting the build. No client gameplay or native map compile here.

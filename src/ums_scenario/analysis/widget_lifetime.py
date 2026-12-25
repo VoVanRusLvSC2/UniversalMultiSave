@@ -167,7 +167,14 @@ def observe_widgets(exported, files, state):
     if not any("TriggerAddEventDialogControl" in text for text in other_sources):
         available = {name:next(iter(kinds)) for name,kinds in by_path.items() if name not in direct and len(kinds)==1}
         delayed = {}
-        families = scalar_families(source, tree, available, other_sources, state.inherited_labels, delayed)
+        links = {}
+        families = scalar_families(source, tree, available, other_sources, state.inherited_labels, delayed, links)
+        if links:
+            from .relative_windows import reject_conflicts
+            reject_conflicts(families, links, state.guarded_widgets)
+            for child, parent in sorted(links.items()):
+                if child in families:
+                    state.warnings.append(f"RelativeWindow48\tDialog\t{child}\t{parent}")
         for owner, (parent, body, members) in families.items():
             if parent or any(state.guarded_widgets.get(m,owner)!=owner for m in members):
                 continue

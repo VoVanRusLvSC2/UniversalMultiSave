@@ -1,6 +1,6 @@
 // Project a straight-line window constructor. Never replay a handler prefix,
 // an arbitrary helper, or a setter on a handle from another window.
-function umsDialogBuilders(source, withChildren=false, recordFields=null, stamped=recordFields!==null, presetScalars="[]", profileOnly=false, allowCopies=false) {
+function umsDialogBuilders(source, withChildren=false, recordFields=null, stamped=recordFields!==null, presetScalars="[]", profileOnly=false, allowCopies=false, relativeFields="[]") {
     const file=umsAnalysisFile("MapScript.galaxy",source);
     if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return "{}";
     const tag=n=>n && sdk_utils.getKindName(n.kind);
@@ -17,6 +17,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
     // Map and include proofs both supply typed, non-escaping leaves. Only
     // stamped includes may defer constructor arguments to their journal.
     const membersAllowed=new Set(recordFields!==null ? JSON.parse(recordFields) : []);
+    const anchors=new Set(JSON.parse(relativeFields)), deferredWindows=[];
     const presetSlots=new Set([...membersAllowed,...JSON.parse(presetScalars)]);
     const bindable=name=>scalar.has(name) || membersAllowed.has(name);
     const windows=new Set(["DialogSetVisible","DialogSetImageVisible","DialogSetTitle",
@@ -306,6 +307,15 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
             let j=start+1;
             while (j<limit) {
                 const action=expr(block[j]), name=call(action);
+                // Replay window placement through LinkEnd, after both IDs
+                // have been rebound. Never replay the original parent ID.
+                if (stamped && !child && name==="DialogSetPositionRelative" && available(name) &&
+                    action.arguments.length===6 && last(action.arguments[0],getter) &&
+                    anchors.has(text(action.arguments[2])) &&
+                    action.arguments.every((arg,k)=>k===0 || k===2 || stable(arg))) {
+                    j++;
+                    continue;
+                }
                 if (!setter.has(name)) break;
                 if (name==="DialogControlFadeTransparency" &&
                         (action.arguments.length!==4 || tag(action.arguments[2])!=="NumericLiteral" ||
@@ -481,7 +491,18 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
             if (binary(bind)!=="=" || (!direct && !last(bind.right,"DialogLastCreated"))) continue;
             const key=path(bind.left);
             if (!key || (key.includes("[") && !(stamped && membersAllowed.has(key))) || locals.has(key.split(".")[0])) continue;
+            // The deferred edge proof is scalar. Never silently omit a
+            // setter from a literal slot of an indexed window family.
+            if (key.includes("[") && block.slice(i+1,boundAt).some(stmt=>
+                call(expr(stmt))==="DialogSetPositionRelative")) continue;
             owner=key;
+            for (let j=i+1;j<boundAt;j++) {
+                const action=expr(block[j]);
+                if (call(action)==="DialogSetPositionRelative") {
+                    deferredWindows.push([key,text(action.arguments[2])]);
+                    edits.push(block[j]);
+                }
+            }
             const before=new Map(values), ready=new Set(initialized);
             let stop=boundAt+1, valid=true;
             while (stop<block.length) {
@@ -976,5 +997,5 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
         umsLocalPanels(file,functions,tag,text,call,binary,expr,owners,activations,references,shadow,collisions);
     const playerImages=destructive || stamped || !source.includes("PlayerGroupNextPlayer") ? [] :
         umsPlayerImages(file,functions,tag,text,call,binary,expr,owners,activations,references,shadow,collisions);
-    return JSON.stringify({splitChildren,genericEvents,playerImages,copiedControls,localPanels,startupSlots,inheritedLabels,presets,stagedImages,flagPanels,flagControls,dialogs,children:Object.fromEntries(children),privateDialogs:Object.fromEntries(closures),registered:Object.fromEntries(registered)});
+    return JSON.stringify({deferredWindows,splitChildren,genericEvents,playerImages,copiedControls,localPanels,startupSlots,inheritedLabels,presets,stagedImages,flagPanels,flagControls,dialogs,children:Object.fromEntries(children),privateDialogs:Object.fromEntries(closures),registered:Object.fromEntries(registered)});
 }

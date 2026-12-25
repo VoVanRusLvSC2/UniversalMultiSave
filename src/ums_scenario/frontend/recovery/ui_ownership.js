@@ -449,6 +449,10 @@ function umsWidgets(file,text,lazy=[]) {
         return "#"+expr.pos;
     }
     const unsafeScalar=new Set(), unsafeNative=new Set();
+    // A window can be the reference frame for several other windows.
+    // Keep it escaped for ordinary consumers. Only the stamped dialog
+    // planner can prove that every use has a corresponding deferred link.
+    const relativeReads=new Map();
     const artworkBorrow=umsLocalArtworkBorrow({tag,spell,call,sdkUI,defs,hiddenCalls});
     const claimSlots=[], assignmentAxes=[], buttonTransfers=[];
     function claimIndices(lhs, allowMember=false) {
@@ -861,7 +865,11 @@ function umsWidgets(file,text,lazy=[]) {
         if (!(tag(p)==="BinaryExpression" && p.left===n &&
                 tag(p.operatorToken)==="EqualsToken" &&
                 ["DialogLastCreated","DialogControlLastCreated"].includes(call(p.right)))) {
-            unsafeScalar.add(id);
+            if (call(p)==="DialogSetPositionRelative" && sdkUI(p) && p.arguments[2]===n &&
+                call(p.arguments[0])==="DialogLastCreated" && sdkUI(p.arguments[0]) &&
+                tag(p.parent)==="ExpressionStatement" && !id.includes("[")) {
+                relativeReads.set(id,(relativeReads.get(id)||0)+1);
+            } else unsafeScalar.add(id);
             if (!artworkBorrow(n)) {
                 if (!selectionUses.has(id)) selectionUses.set(id,[]);
                 selectionUses.get(id).push(n);
@@ -914,5 +922,7 @@ function umsWidgets(file,text,lazy=[]) {
         }
     }
     return {overwrittenClaims:overwrittenClaims(),rawControls:independent,waitBorrows,linkedControls,relativeControls,replacedControls,dialogSlots,dialogAliases,delayedChildren,delayedParents,borrowedControls,claimSlots,assignmentAxes,buttonTransfers,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
-        constructors,directWidgets,placements,helperControls,unprovenGetters,unsafeScalar:[...unsafeScalar,...shadows],recipes,dormant,vacant,literalSlots,opaqueRetirement,widgetRetirements,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all,unknownRetirement};
+        constructors,directWidgets,placements,helperControls,unprovenGetters,unsafeScalar:[...new Set([...unsafeScalar,...relativeReads.keys(),...shadows])],
+        relativeOnly:[...relativeReads].filter(([id])=>!unsafeScalar.has(id) && !shadows.has(id.split(".")[0])),
+        recipes,dormant,vacant,literalSlots,opaqueRetirement,widgetRetirements,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all,unknownRetirement};
 }

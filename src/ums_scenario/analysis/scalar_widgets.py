@@ -152,8 +152,19 @@ def _indexed_families(plan, slots, observed):
     return result
 
 
-def scalar_families(source, tree, observed, others, labels=None, delayed=None):
+def scalar_families(source, tree, observed, others, labels=None, delayed=None, links=None):
     counts = Counter(name for name, _, _ in tree["widgets"]["registrations"])
+    anchors = {key: count for key, count in tree["widgets"].get("relativeOnly", ())
+               if links is not None and observed.get(key) == "Dialog"}
+    if anchors and any("DialogSetPositionRelative" in text and any(
+            fn == "DialogSetPositionRelative" for _, _, fn in index(text)["functions"])
+            for text in others):
+        anchors.clear()
+    if anchors:
+        # Keep the original escape facts immutable for all other analyses.
+        widgets = dict(tree["widgets"])
+        widgets["unsafeScalar"] = set(widgets["unsafeScalar"]) - anchors.keys()
+        tree = dict(tree, widgets=widgets)
     escaped = set(tree["widgets"]["unsafeScalar"])
     candidates = {name for name in observed if counts[name]>=1 and ("[" in name or counts[name]==1)
                   and name not in escaped and name.split(".")[0].split("[")[0] not in escaped
@@ -165,7 +176,9 @@ def scalar_families(source, tree, observed, others, labels=None, delayed=None):
     slots = _fixed_slots(tree,candidates,counts)
     for targets in slots.values():
         fields.extend(sorted(targets))
-    plan = json.loads(vm.get("umsDialogBuilders")(_parser_input(source), True, json.dumps(fields)))
+    plan = json.loads(vm.get("umsDialogBuilders")(
+        _parser_input(source), True, json.dumps(fields), True, "[]", False, False,
+        json.dumps(sorted(anchors.keys() & candidates))))
     result = _indexed_families(plan, slots, observed)
     for owner, members in plan.get("registered", {}).items():
         if owner not in candidates or owner not in plan["dialogs"] or observed[owner]!="Dialog":
@@ -201,6 +214,9 @@ def scalar_families(source, tree, observed, others, labels=None, delayed=None):
                 body = _project(recipe, [child])
                 if body:
                     result[child] = (owner,body,())
+    if anchors:
+        from .relative_windows import retain_complete_links
+        retain_complete_links(result, anchors, plan.get("deferredWindows", ()), links)
     if plan.get("genericEvents"):
         _delayed_children(tree, result, candidates, observed, slots, counts, delayed)
     if labels is not None:

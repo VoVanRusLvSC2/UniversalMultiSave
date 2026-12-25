@@ -36,6 +36,52 @@ def _delayed_owners(rows, fields):
     return delayed
 
 
+def _relative_windows(names, ends, fields, rows, definitions):
+    """Both IDs must be registered before replay resolves the saved edge."""
+    links = {}
+    for row in rows:
+        if not row.startswith("RelativeWindow48\t"):
+            continue
+        _, kind, child, parent = row.split("\t")
+        if kind != "Dialog" or child == parent or child in links:
+            raise ValueError(f"Invalid relative window {child}")
+        links[child] = parent
+    if not links:
+        return
+    endpoints = set(links) | set(links.values())
+    for path in endpoints:
+        key = binding_key(path, "Dialog")
+        if fields.get(key) != ("Dialog", path):
+            raise ValueError(f"Unbound relative window {path}")
+        factory = definitions.get("UMSX_Scalar" + key)
+        if not factory or "DialogSetPositionRelative" in names[slice(*factory)]:
+            raise ValueError(f"Unsafe relative window constructor {path}")
+
+    for phase, flag in (("UMS_AutoSave", "true"), ("UMS_AutoPrepareFields", "false")):
+        starts = [i+3 for i, token in enumerate(names) if token == phase
+                  and names[i+1:i+4] == ["(", ")", "{"]]
+        if len(starts) != 1:
+            raise ValueError(f"Missing relative window pass {phase}")
+        start = starts[0]
+        body = names[start+1:ends[start]]
+        if body.count("UMSL47_LinkBegin") != 1 or body.count("UMSL47_LinkEnd") != 1:
+            raise ValueError(f"Incomplete relative window pass {phase}")
+        begin, end = body.index("UMSL47_LinkBegin"), body.index("UMSL47_LinkEnd")
+        if begin >= end or body[end+1:end+5] != ["(", flag, ")", ";"]:
+            raise ValueError(f"Invalid relative window order {phase}")
+        seen = Counter()
+        for i in range(begin, end):
+            if body[i] != "UMSL47_Widget":
+                continue
+            close = ends[start+2+i] - start - 1
+            if close >= end or body[close-4:close] != [",", "false", ",", flag]:
+                continue
+            seen["".join(body[i+4:close-4])] += 1
+        for path in endpoints:
+            if seen[path] != 1:
+                raise ValueError(f"Missing or repeated relative window {path} in {phase}")
+
+
 def verify_scalar_widgets(stream, ends, fields, rows=()):
     names = [t.text for t in stream]
     factories = {"UMSX_Scalar"+key:key for key in fields}
@@ -67,6 +113,7 @@ def verify_scalar_widgets(stream, ends, fields, rows=()):
             sites[factories[name]] = i
     # Eager children are claimed by the parent. A delayed child instead
     # requires a matching preflight link and must never be claimed there.
+    _relative_windows(names, ends, fields, rows, definitions)
     owners = _delayed_owners(rows, fields)
     origins = {}
     for name,key in factories.items():
