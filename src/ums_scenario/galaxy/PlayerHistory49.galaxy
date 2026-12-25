@@ -1,0 +1,47 @@
+// The last published image can belong to the previous player while a
+// new panel is waiting for its own image. Validate each head independently.
+bool UMSF49_Head@key(int phase) {
+    int seat=0;
+    int last=-1;
+    int state=0;
+    int headIndex=0;
+    string issue="";
+    while (seat<16) {
+        if (phase==0) {
+            if (@slots[seat]>0) { last=seat; }
+        }
+        else {
+            state=UMS_LoadInt("@panel_"+IntToString(seat)+"Stage48");
+            if (state<1 || state>3) { issue="stage"; }
+            if (state>=@threshold) { last=seat; }
+        }
+        seat+=1;
+    }
+    if (phase==0) {
+        if (last>=0) {
+            if (@field!=@slots[last]) { issue="unbound head"; }
+            headIndex=last+3;
+        }
+        else if (@field==c_invalid@kindId) { headIndex=2; }
+        else if (@field==0) { headIndex=1; }
+        else { issue="unexpected handle"; }
+        if (issue=="") { UMS_SaveInt("@keyHead49",headIndex); }
+    }
+    else {
+        headIndex=UMS_LoadInt("@keyHead49");
+        if (last>=0 && headIndex!=last+3) { issue="index"; }
+        if (last<0 && headIndex!=1 && headIndex!=2) { issue="sentinel"; }
+        if (phase==2 && issue=="") {
+            if (last>=0) {
+                if (@slots[last]<=0) { issue="missing slot"; }
+                else { @field=@slots[last]; }
+            }
+            else if (headIndex==2) { @field=c_invalid@kindId; }
+            else { @field=0; }
+        }
+    }
+    if (issue=="") { return true; }
+    if (phase==2) { DataTableSetString(true,"UMS.VerifyError","Player UI @key "+issue); }
+    else { DataTableSetString(true,"UMS.Block","Player UI @key "+issue); }
+    return false;
+}

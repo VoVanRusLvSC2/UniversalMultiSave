@@ -362,11 +362,12 @@ function umsBlendPredicate(tag,text,call,unsafe) {
         !unsafe.has(text(n.arguments[1]));
 }
 
-function umsPlayerImages(file,functions,tag,text,call,binary,expr,owners,activations,references,shadow,collisions) {
+function umsPlayerImages(file,functions,tag,text,call,binary,expr,owners,activations,references,shadow,collisions,history=false) {
     const arrays=new Map(), unsafe=new Set([...shadow,...collisions]);
     for(const n of file.statements) if(tag(n)==="VariableDeclaration") {
         unsafe.add(text(n.name));
-        if(!n.initializer && tag(n.type)==="ArrayType" && /^int\s*\[\s*\d+\s*\]$/.test(text(n.type)))
+        if(!n.initializer && (history ? text(n.type)==="int" :
+           tag(n.type)==="ArrayType" && /^int\s*\[\s*\d+\s*\]$/.test(text(n.type))))
             arrays.set(text(n.name),[]);
     }
     const names=["PlayerGroupActive","PlayerGroupNextPlayer","Wait","DialogCreate","DialogLastCreated",
@@ -399,9 +400,9 @@ function umsPlayerImages(file,functions,tag,text,call,binary,expr,owners,activat
     // Inspect all consumers, including setters outside the startup callback.
     function exclusive(key,binding,child,create,writes) {
         return arrays.get(key)?.every(n=>{
-            const ref=n.parent;
-            if(tag(ref)==="VariableDeclaration") return ref.parent===file && ref.name===n;
-            if(tag(ref)!=="ElementAccessExpression" || ref.expression!==n) return false;
+            if(tag(n.parent)==="VariableDeclaration") return n.parent.parent===file && n.parent.name===n;
+            const ref=history?n:n.parent;
+            if(!history && (tag(ref)!=="ElementAccessExpression" || ref.expression!==n)) return false;
             const p=ref.parent;
             if(p===binding && ref===binding.left) return true;
             if(binary(p)==="=" && ref===p.left && once &&
@@ -470,10 +471,11 @@ function umsPlayerImages(file,functions,tag,text,call,binary,expr,owners,activat
         if(!literal(w) || !literal(h) || tag(a)!=="Identifier" || !/^c_anchor\w+$/.test(text(a)) ||
            unsafe.has(text(a)) || !offset(x) || !offset(y) || !["false","true"].includes(text(modal))) continue;
         const binding=(n,getter)=>binary(n)==="=" && call(n.right)===getter && !n.right.arguments.length &&
-            tag(n.left)==="ElementAccessExpression" && text(n.left.argumentExpression)===seat;
+            (history ? tag(n.left)==="Identifier" :
+                tag(n.left)==="ElementAccessExpression" && text(n.left.argumentExpression)===seat);
         if(!binding(bind,"DialogLastCreated") || !binding(link,"DialogControlLastCreated") ||
            text(create.arguments[0])!==text(bind.left)) continue;
-        const parent=text(bind.left.expression),child=text(link.left.expression);
+        const parent=text(history?bind.left:bind.left.expression),child=text(history?link.left:link.left.expression);
         const writes=new Set();
         if(parent===child || collisions.has(parent) || collisions.has(child) ||
            !exclusive(parent,bind,false,create,writes) || !exclusive(child,link,true,null,writes)) continue;

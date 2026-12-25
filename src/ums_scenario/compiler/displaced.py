@@ -18,6 +18,7 @@ class Handoffs:
         self.worker_script = workers
         self.edits = {}
         self.counts = {}
+        self.histories = {}
 
     @cached_property
     def source(self):
@@ -77,6 +78,6 @@ class Handoffs:
         return declaration + self._render(0, self.boundary)
 
     def workers(self):
-        if not self.edits:
-            return self.worker_script
-        return self._render(self.boundary + 1, len(self.source))
+        from .player_history import instrument
+        body = self._render(self.boundary + 1, len(self.source)) if self.edits else self.worker_script
+        return instrument(body, self.histories)

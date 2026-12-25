@@ -1,5 +1,6 @@
 """Verify the array index, worker and both object identities in a packed map."""
 from ums_scenario.compiler.player_images import emit
+from ums_scenario.compiler import player_history as history
 from ums_scenario.parser.lexer import tokens
 from ums_scenario.presentation import binding_key
 from ums_scenario.templates import galaxy
@@ -11,10 +12,25 @@ def compact(script):
 
 def verify_player_images(stream, ends, rows):
     entries=[row.split("\t")[1:] for row in rows if row.startswith("PlayerImage\t")]
+    claims = {(a[1],a[2]) for row in rows if (a:=row.split("\t"))[0]=="Supported"
+              and len(a)>3 and a[3].startswith("Player loop history.")}
+    heads = {}
+    for row in rows:
+        if row.startswith("PlayerHead49\t"):
+            _,kind,field,slot,panel,worker,seat=row.split("\t")
+            if (kind,field) not in claims or slot in heads or slot!=history.storage(field,kind)+"[i0]":
+                raise ValueError("Invalid UI history "+field)
+            claims.remove((kind,field))
+            heads[slot]=(kind,field,panel,worker,seat)
+    if claims or (heads and not entries):
+        raise ValueError("Incomplete UI history")
     if not entries:
         return 0
     wanted={"UMSF48_PlayerPanel","UMS_AutoRestore","UMS_AutoRefresh","UMSF48_PlayerImageRoster","UMSF48_PlayerFrames","UMS_AutoSave","UMS_AutoPrepareFields","UMS_AutoCheckFields"}
     wanted.update(entry[2] for entry in entries)
+    if heads:
+        wanted.add("UMSX_Prepare")
+        wanted.update("UMSF49_Head"+binding_key(field,kind) for kind,field,*_ in heads.values())
     definitions={}
     for i,word in enumerate(stream[:-2]):
         if word.text not in wanted or not i or stream[i-1].text not in {"void","bool"} or stream[i+1].text!="(":
@@ -27,6 +43,26 @@ def verify_player_images(stream, ends, rows):
         definitions[word.text]=brace
     if wanted-set(definitions):
         raise ValueError("Missing player image routines")
+
+    if heads:
+        mirrors={slot.split("[")[0] for slot in heads}
+        declarations=set()
+        # Prepare clears and recreates handles. Its entire transfer is checked below.
+        writes={name:0 for name in mirrors}
+        start=definitions["UMS_AutoPrepareFields"]
+        for i,token in enumerate(stream):
+            name=token.text
+            if name not in mirrors:
+                continue
+            if i>=4 and [w.text for w in stream[i-4:i]]==["int","[","16","]"]:
+                if name in declarations:
+                    raise ValueError("Duplicate UI mirror "+name)
+                declarations.add(name)
+            elif stream[i+1].text=="[":
+                if not start<i<ends[start] and stream[ends[i+1]+1].text=="=":
+                    writes[name]+=1
+            else:
+                raise ValueError("Unexpected UI mirror use "+name)
 
     def routine(name):
         start=definitions[name]
@@ -57,6 +93,25 @@ def verify_player_images(stream, ends, rows):
         body=routine(worker)
         window=panel.replace("[i0]","["+index+"]")
         child=image.replace("[i0]","["+index+"]")
+        if panel in heads or image in heads:
+            if width!="16" or panel not in heads or image not in heads:
+                raise ValueError("Incomplete UI pair")
+            window,child=heads[panel][1],heads[image][1]
+            for slot,kind,field in ((panel,"Dialog",window),(image,"Control",child)):
+                if heads.pop(slot)!=(kind,field,panel,worker,index):
+                    raise ValueError("Wrong UI worker "+field)
+                mirror=history.storage(field,kind)
+                handoff=history.branch(field,kind)+history.publish(field,kind,index)
+                if mirror not in declarations or writes[mirror]!=1 or body.count(handoff)!=1:
+                    raise ValueError("Missing UI mirror "+field)
+                fn="UMSF49_Head"+binding_key(field,kind)
+                if routine(fn)!=compact(history.head(field,kind,panel)).split("{",1)[1][:-1]:
+                    raise ValueError("Changed UI history "+field)
+                layout=routine("UMSX_Prepare").partition("UMSX_EndLayout();")[2]
+                for phase,target in enumerate((save,check,layout)):
+                    guard=f"if(!{fn}({phase}))"+"{return"+("false" if phase else "")+";}"
+                    if target.count(guard)!=1:
+                        raise ValueError("Missing UI history guard "+field)
         for edge in (window+"=uwHandoffNew;",child+"=uwHandoffNew;",
                      "uwHandoffNew=UMSX_DialogControlCreate("+window+",c_triggerControlTypeImage);"):
             if body.count(edge)!=1:
@@ -109,4 +164,6 @@ def verify_player_images(stream, ends, rows):
         expected=f'k="{source}"+"_"+IntToString(i0);if({image}>0){{UMSX_Control(k,{image},true);}}'
         if save.count(expected)!=1:
             raise ValueError("Missing player image properties "+image)
+    if heads:
+        raise ValueError("Unbound UI history")
     return len(entries)

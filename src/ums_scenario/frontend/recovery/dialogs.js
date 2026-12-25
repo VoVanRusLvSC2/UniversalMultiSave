@@ -874,5 +874,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
         umsLocalPanels(file,functions,tag,text,call,binary,expr,owners,activations,references,shadow,collisions);
     const playerImages=destructive || stamped || !source.includes("PlayerGroupNextPlayer") ? [] :
         umsPlayerImages(file,functions,tag,text,call,binary,expr,owners,activations,references,shadow,collisions);
-    return JSON.stringify({repeated:repeated.result(),deferredWindows,splitChildren,genericEvents,playerImages,copiedControls,localPanels,startupSlots,inheritedLabels,presets,stagedImages,flagPanels,flagControls,dialogs,children:Object.fromEntries(children),privateDialogs:Object.fromEntries(closures),registered:Object.fromEntries(registered)});
+    const playerHistory=destructive || stamped || !source.includes("PlayerGroupNextPlayer") ? [] :
+        umsPlayerImages(file,functions,tag,text,call,binary,expr,owners,activations,references,shadow,collisions,true);
+    return JSON.stringify({repeated:repeated.result(),deferredWindows,splitChildren,genericEvents,playerHistory,playerImages,copiedControls,localPanels,startupSlots,inheritedLabels,presets,stagedImages,flagPanels,flagControls,dialogs,children:Object.fromEntries(children),privateDialogs:Object.fromEntries(closures),registered:Object.fromEntries(registered)});
 }

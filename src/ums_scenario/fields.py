@@ -828,9 +828,11 @@ def generate(
     seat_pairs={}
     if seat_candidates and transformed:
         blocked=set(observed)|set(shared)|set(isolated)|set(frames)|set(grids)|set(aliases)|set(paired)|set(builders)|set(image_recipes)
-        seat_pairs=player_images.certify(seat_candidates,scripts,rows,persistent,fixed_triggers,blocked,checks,report,lines)
+        seat_pairs=player_images.certify(seat_candidates,scripts,rows,persistent,fixed_triggers,blocked,checks,report,lines,handoffs,stock_checks)
         if seat_pairs:
             signature=(signature,"player-images48",sorted(seat_pairs.items()))
+            if handoffs and handoffs.histories:
+                signature=(signature,"loop-head49",sorted(handoffs.histories.items()))
             if not staged: lines.append(galaxy("CheckStartupImage"))
             if not (children or image_recipes or rebuild or scalar or paired): lines.append(galaxy("ForgetControl"))
     if private_images and not (staged or seat_pairs):
@@ -892,6 +894,8 @@ def generate(
     profiles = decorations.bind(source, report, raw, live_links, displaced, scripts.include_names)
     from .analysis.ui_graph import build as build_ui_graph
     graph = build_ui_graph(rows, live_links, raw, set(builders) | specialized if expanded else set(), report)
+    if handoffs:
+        graph.player_heads.update(handoffs.histories)
     if graph.edges:
         lines.append(galaxy("WindowGraph49"))
     profiles.update(checked_profiles)
@@ -1024,7 +1028,7 @@ def generate(
     if expanded:
         prepare=galaxy("PrepareUI")
         if stock_checks:
-            dims=max(len(d) for path,_,d in rows if path in positioned or path in graph.delayed_clicks or path in graph.registered_windows or (shared_recipes and path in shared_recipes.stock))
+            dims=max(len(d) for path,_,d in rows if path in positioned or path in seat_pairs or path in graph.delayed_clicks or path in graph.registered_windows or (shared_recipes and path in shared_recipes.stock))
             declarations=["    string k;"] + [f"    int i{i};" for i in range(dims)]
             if shared_recipes and shared_recipes.stock:
                 declarations.extend(["    int p;", "    int mask;"])

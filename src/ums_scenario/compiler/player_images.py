@@ -6,7 +6,7 @@ from ..presentation import binding_key
 from ..templates import galaxy
 
 
-def certify(plans, scripts, rows, persistent, callbacks, blocked, checks, report, lines):
+def certify(plans, scripts, rows, persistent, callbacks, blocked, checks, report, lines, handoffs=None, readback=None):
     fields = {name:(kind,dims) for name,kind,dims in rows}
     counts = Counter(item[0] for item in persistent.values())
     result = {}
@@ -16,7 +16,8 @@ def certify(plans, scripts, rows, persistent, callbacks, blocked, checks, report
     cases=[]
     seen=[]
     effects = {}
-    for trigger,callback,seat,parent,child,args,group,writes in plans:
+    from . import player_history
+    for trigger,callback,seat,parent,child,args,group,writes,*mode in plans:
         if scripts.include_names.intersection(writes):
             continue
         if (callbacks.get(trigger)!=callback or counts[callback]!=1 or trigger not in persistent or
@@ -27,15 +28,24 @@ def certify(plans, scripts, rows, persistent, callbacks, blocked, checks, report
             continue
         panel=parent+"[i0]"
         image=child+"[i0]"
-        if panel in blocked or image in blocked or panel not in fields:
-            continue
-        kind,dims=fields[panel]
-        if kind!="Dialog" or len(dims)!=1 or fields.get(image)!=("Control",dims):
-            continue
+        if mode:
+            if not player_history.eligible(parent,child,fields,blocked,report,handoffs,readback):
+                continue
+            panel=player_history.storage(parent,"Dialog")+"[i0]"
+            image=player_history.storage(child,"Control")+"[i0]"
+            dims=(("i0","16"),)
+        else:
+            if panel in blocked or image in blocked or panel not in fields:
+                continue
+            kind,dims=fields[panel]
+            if kind!="Dialog" or len(dims)!=1 or fields.get(image)!=("Control",dims):
+                continue
         size=str(dims[0][1])
         if not size.isdecimal() or not 2<=int(size)<=16:
             continue
         expected=((f"{parent}[{seat}]",False),(f"{child}[{seat}]",True))
+        if mode:
+            expected=((parent,False),(child,True))
         workers=[(n,edges) for n,(name,edges) in scripts.staged_bindings.items() if name==trigger]
         if len(workers)!=1 or workers[0][1]!=expected:
             continue
@@ -47,6 +57,9 @@ def certify(plans, scripts, rows, persistent, callbacks, blocked, checks, report
                 not re.fullmatch(r"int[1-9][0-9]*",cursor) or
                 not re.fullmatch(r"playergroup[1-9][0-9]*",audience)):
             continue
+        if mode:
+            player_history.bind(parent,child,panel,image,owner,seat,writes,rows,report,
+                                handoffs,checks,readback,lines)
         window_key=binding_key(panel,"Dialog")
         seen.append(f"    bool seen{owner}=false;")
         cases.append(galaxy("PlayerFrameCase").replace("@owner",str(owner)).replace("@width",size)

@@ -13,7 +13,7 @@ STATES = {"Supported", "Partial", "Blocked", "Unsupported", "Unstable"}
 # Mechanics are independent of a field's coverage verdict. In particular,
 # a factory may appear or disappear while coverage stays Partial.
 UI_MECHANISMS = frozenset({
-    "BuilderControl49", "RegisteredWindow49", "RegisteredControl49", "DelayedClick49", "PanelAnchor49", "GraphAnchor49", "GraphControl49", "WindowRoot49", "WindowEdge49", "LocalClick49", "IndexedClick49", "ReverseClick49", "ExcludedClick49", "BuilderEvent49", "ChildClick49", "ChildChecked49", "ProjectedChecked49", "SharedButton49", "SharedCheck49", "SharedLabel49", "SelectorArray49", "SelectorClick49", "StagedChild49", "BuilderAnchor49", "BuilderCheckbox49", "StockSample49", "PredicateClick49",
+    "PlayerHead49", "BuilderControl49", "RegisteredWindow49", "RegisteredControl49", "DelayedClick49", "PanelAnchor49", "GraphAnchor49", "GraphControl49", "WindowRoot49", "WindowEdge49", "LocalClick49", "IndexedClick49", "ReverseClick49", "ExcludedClick49", "BuilderEvent49", "ChildClick49", "ChildChecked49", "ProjectedChecked49", "SharedButton49", "SharedCheck49", "SharedLabel49", "SelectorArray49", "SelectorClick49", "StagedChild49", "BuilderAnchor49", "BuilderCheckbox49", "StockSample49", "PredicateClick49",
     "StockForm49", "CheckedRoute49", "Decoration49", "IndexedImageCheck49", "CellRange48", "ClickRoute48", "ClickSelection48", "StartupSize49", "StartupPosition48", "StartupWindow48", "ChildPresence48", "ObservedCell48", "RepeatedClaims48", "ScalarWidgetFactory", "WidgetFactory", "DelayedFactory48", "RelativeWindow48", "WidgetPreflight",
     "OwnedPosition", "StagedPosition", "StockPosition", "WidgetFadeHold", "VacantSlot48",
     "SharedFactory", "ChildRebind", "LiveOwnerCheck", "LiveControl48", "SplitChild48", "ProjectedChild48", "Displaced48", "SharedOwnerCheck",
@@ -42,6 +42,12 @@ def read_evidence(path):
             mechanisms[name] = Counter()
             for line, text in enumerate(contents.decode("utf-8-sig").splitlines(), 1):
                 state, *values = text.split("\t", 3)
+                if state == "PlayerHead49":
+                    parts=text.split("\t")
+                    if (len(parts)!=7 or not all(parts) or parts[1] not in {"Control","Dialog"}
+                            or not parts[5].startswith("UMSW_Run") or not parts[5][8:].isdecimal()
+                            or not parts[6].isidentifier()):
+                        raise ValueError(f"{name}:{line}: invalid player history")
                 if state == "PlayerImage":
                     # One worker owns a pair. Changes to the seat cursor or
                     # capacity invalidate both sides even with stable names.

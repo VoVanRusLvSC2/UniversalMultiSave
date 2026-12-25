@@ -230,6 +230,7 @@ def project_families(code, flag_controls=None, flag_panels=None, staged_images=N
         split_children.update(projection.get("splitChildren", {}))
     if seat_candidates is not None:
         seat_candidates.extend(projection.get("playerImages", []))
+        seat_candidates.extend([*plan, "history"] for plan in projection.get("playerHistory", []))
     if copies is not None:
         copies.update(projection.get("copiedControls", {}))
     for key, spec in projection.get("presets", {}).items():
