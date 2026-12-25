@@ -100,3 +100,31 @@ def order_delayed(rows, factories, groups):
         for dst, src in zip(sorted(indices), indices):
             result[dst] = rows[src]
     return result
+
+
+def indexed_siblings(rows, rebuild):
+    """Mark the first and last passes over each multi-child window array."""
+    groups = defaultdict(list)
+    for path, kind, _ in rows:
+        if kind == "Control" and path in rebuild:
+            groups[rebuild[path][0]].append(path)
+    return {path: (path == group[0], path == group[-1])
+            for group in groups.values() if len(group) > 1 for path in group}
+
+
+def repair_indexed(bounds, owner_slot, recipe, create):
+    """Share a transient marker across sibling loops at identical indices."""
+    from ..templates import galaxy
+
+    first, last = bounds
+    marker = '"UMS49.repair."+' + owner_slot
+    dirty = f"DataTableValueExists(true,{marker})"
+    clear = f"if ({dirty}) {{ DataTableValueRemove(true,{marker}); }}"
+    # Clear stale markers on entry as well, even after an interrupted load.
+    prefix = clear if first else galaxy("SiblingRepair49").replace("@dirty", dirty)
+    if last:
+        recipe += "\n" + clear
+    else:
+        create += (f" if (UMSL47_Owns(k,true,@field) && @verified) {{ "
+                   f"DataTableSetBool(true,{marker},true); }} else {{ {clear} }}")
+    return prefix + "\n" + recipe.replace("@create", create)

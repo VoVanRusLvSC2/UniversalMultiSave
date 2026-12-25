@@ -4,6 +4,25 @@ from collections import defaultdict
 from ..presentation import binding_key
 
 
+def _check_stacking(section, path, group, owner_key, call):
+    """Check that the marker belongs to this parent and this row only."""
+    if len(group) < 2:
+        return
+    marker = f'"UMS49.repair."+"{owner_key}"+"_"+IntToString(i0)'
+    # The table observer may wrap dynamic keys when the map is packed.
+    section = section.replace(f"UMSX_TableKey({marker})", marker)
+    before, _, after = section.partition(call)
+    clear = f"DataTableValueRemove(true,{marker})"
+    check = f"DataTableValueExists(true,{marker})"
+    write = f"DataTableSetBool(true,{marker},true)"
+    if path == group[0]:
+        valid = clear in before
+    else:
+        valid = f"if({check}&&" in before and f"UMSL47_DialogControlDestroy({path})" in before
+    if not valid or (clear if path == group[-1] else write) not in after:
+        raise ValueError(f"Incorrect sibling repair route for {path}")
+
+
 def verify_indexed_families(stream, ends, rows):
     plans = {}
     siblings = defaultdict(list)
@@ -51,6 +70,7 @@ def verify_indexed_families(stream, ends, rows):
                 prefix = binding_key(parent, "Dialog")
                 stamp = f'UMSL47_Owns("{prefix}"+"_"+IntToString(i0),false,{parent})'
                 call = f"{constructor}({parent},"
+                _check_stacking(section, path, siblings[parent], prefix, call)
                 if call not in section or stamp not in section.partition(call)[0]:
                     raise ValueError(f"Missing generation guard for {path}")
                 if f"UMSL47_ChildLive({path},{parent})" not in section.partition(call)[2]:

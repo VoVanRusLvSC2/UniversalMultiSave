@@ -122,6 +122,30 @@ if(errors.length)throw Error(JSON.stringify(errors[0]))
 """)
 print("PASS indexed dialog x100 with dynamic offsets, ordered labels, icons, buttons, checkboxes and no repeated rewards")
 
+# Two active rows share the same factory. A missing lower image should
+# only replace the two higher siblings in its own row.
+vm.eval("""
+bank.clear();
+Attach(1,10,20,"one.dds"); Attach(2,30,40,"two.dds"); save();
+const keys=["lv_title","lv_picture","lv_buy","lv_flag"];
+const handles=p=>keys.map(k=>gv_hud[k][p]);
+const row1=handles(1), row2=handles(2), rewards=grants;
+// Simulate a previous load interrupted between child loops.
+const dialogKey=[...bank.keys()].find(k=>k.endsWith("_1surfx")).slice(0,-5);
+table.set("UMS49.repair."+dialogKey,true);
+UMSL47_DialogControlDestroy(gv_hud.lv_picture[2]);
+actual=[];
+restore(); restore();
+if(handles(1).join()!==row1.join() || handles(2)[0]!==row2[0])throw Error("unaffected sibling replaced");
+if(actual.join()!=="image,button,checkbox")throw Error("lost stacking "+actual);
+if([...table.keys()].some(k=>k.startsWith("UMS49.repair.")))throw Error("stale repair marker");
+if(grants!==rewards || pictures.size!==8 || errors.length)throw Error("side effect during repair");
+if([...pictures].filter(([id,parent])=>parent===gv_hud.lv_box[2]).map(([id])=>id).join()!==handles(2).join())
+    throw Error("wrong draw order after partial loss");
+Drop(1); Drop(2);
+""")
+print("PASS indexed partial repair preserves the other window and earlier siblings")
+
 # The child was destroyed while the parent slot was rebound to a different
 # valid dialog. A failed parent claim must not create controls in that window.
 from ums_scenario.presentation import binding_key
@@ -154,7 +178,9 @@ print("PASS foreign owner rejected before child creation and anonymous UI report
 # complete register/claim/restore sequence. Only dataflow checks catch them.
 from ums_scenario.verification.widget_factory import verify_indexed_families
 host_literal = '"' + binding_key("gv_hud.lv_box[i0]", "Dialog") + '"'
-for old, new in (("!UMSL48_HasOffsets(k)", "false"),
+for old, new in (('"UMS49.repair."+' + host_literal, '"UMS49.repair."+"other"'),
+                 ('DataTableSetBool(true,"UMS49.repair."', 'DataTableSetInt(true,"UMS49.repair."'),
+                 ("!UMSL48_HasOffsets(k)", "false"),
                  ('UMS_LoadInt(k+"surfx")', 'UMS_LoadInt(k+"surfy")'),
                  ("UMSL48_Artwork(k)", '""'),
                  ("UMSL47_Owns(" + host_literal, "Wrong(" + host_literal)):

@@ -227,9 +227,11 @@ def transfer(lines: list[str], plan: FieldLayout,
             ordered = sorted(ordered, key=lambda row: order.get(row[0],len(order)))
         if ui.sites and action == "Prepare":
             ordered = order_presets(ordered, ui.sites)
+        indexed_repairs = {}
         if ui.rebuild and action == "Prepare":
-            from .compiler.widget_factory import order_families
+            from .compiler.widget_factory import indexed_siblings, order_families
             ordered = order_families(ordered, ui.rebuild)
+            indexed_repairs = indexed_siblings(ordered, ui.rebuild)
         if action == "Prepare" and plan.scripts.delayed_siblings:
             from .compiler.widget_factory import order_delayed
             ordered = order_delayed(ordered, ui.scalar, plan.scripts.delayed_siblings)
@@ -426,6 +428,9 @@ def transfer(lines: list[str], plan: FieldLayout,
                             if marker in args[1]:
                                 stmt = f"UMSL48_CheckContent(k,{v},{flag}); " + stmt
                     recipe = galaxy("CaptureWidget" if save else "RebuildWidget")
+                    if path in indexed_repairs:
+                        from .compiler.widget_factory import repair_indexed
+                        recipe = repair_indexed(indexed_repairs[path], owner_slot, recipe, create)
                     if path in repairs:
                         dirty = repairs[path]
                         recipe = galaxy("SiblingRepair49").replace("@dirty",dirty) + recipe
