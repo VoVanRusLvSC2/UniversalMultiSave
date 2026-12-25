@@ -406,7 +406,7 @@ function umsWidgets(file,text,lazy=[]) {
     // Keep an explicit index projection, not just the erased path. Only an
     // adjacent handoff can use the constructor's local index without having
     // to prove that intervening statements preserved its value.
-    const rawKinds=[], dialogAliases=[], dialogSlots=[], aliasOf=umsDialogAliases(tag,spell,call,sdkUI,ownerOf);
+    const cellRanges=[], rawKinds=[], dialogAliases=[], dialogSlots=[], aliasOf=umsDialogAliases(tag,spell,call,sdkUI,ownerOf);
     const ownerIndices=[], liveWindows=[], badLiveWindows=new Set();
     function localIndices(node) {
         const indices=[];
@@ -619,6 +619,13 @@ function umsWidgets(file,text,lazy=[]) {
             if (!scalarClaims.has(field)) scalarClaims.set(field,[]);
             scalarClaims.get(field).push(n);
         }
+        const range=umsCellRange(n.left,{tag,spell});
+        if(range) cellRanges.push([widgetOwners.length,...range]);
+        if(kind==="c_triggerControlTypeProgressBar") {
+            if(range && umsProgressTail(list,at,n.left,{tag,spell,call,sdkUI,defs,hiddenCalls}))
+                rawKinds.push([widgetOwners.length,kind,claimIndices(n.left),creator.pos]);
+            return;
+        }
         const anchors=new Set();
         // A GUI action may place the new item before assigning its handle.
         // Include that edge in the same deferred placement proof.
@@ -705,7 +712,9 @@ function umsWidgets(file,text,lazy=[]) {
                 const alias=c && !factory.startsWith("DialogControlCreateInPanel") && aliasOf(arg);
                 if (alias) dialogAliases.push([widgetOwners.length,alias]);
                 // A second LastCreated handoff would also need rebinding.
-                const nativeType=origin?.kind || stockType(expr);
+                const bar=call(expr)==="DialogControlCreate" && sdkUI(expr) &&
+                    spell(expr.arguments[1])==="c_triggerControlTypeProgressBar" && list[i+1]===n.parent;
+                const nativeType=bar ? "c_triggerControlTypeProgressBar" : origin?.kind || stockType(expr);
                 if (nativeType && list.slice(i+1,list.indexOf(n.parent)).every(s=>call(s.expression)))
                     recordNative(n,nativeType,expr);
                 widgetOwners.push([id,c?"Control":"Dialog",parent]);
@@ -958,7 +967,7 @@ function umsWidgets(file,text,lazy=[]) {
         umsStartupAnchors(file,{tag,spell,call,defs,hiddenCalls,sdkUI,stockType,strings,referenced,claimTail,controlParent,startupCaptions,safeArguments,startupWindows,shadowedConstants,localNames,startupPositions});
     const linkedSites=new Set(linkedControls.map(row=>row[0]));
     const linkedOrigins=rawControls.filter(row=>linkedSites.has(row[0])).map(row=>[row[0],row[3]]);
-    return {startupPositions,linkedOrigins,startupWindows,startupCaptions,startupAnchors,overwrittenClaims:overwrittenClaims(),rawControls:independent,waitBorrows,linkedControls,relativeControls,replacedControls,dialogSlots,dialogAliases,explicitChildren,delayedChildren,delayedParents,borrowedControls,claimSlots,assignmentAxes,buttonTransfers,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
+    return {startupPositions,linkedOrigins,startupWindows,startupCaptions,startupAnchors,overwrittenClaims:overwrittenClaims(),cellRanges,rawControls:independent,waitBorrows,linkedControls,relativeControls,replacedControls,dialogSlots,dialogAliases,explicitChildren,delayedChildren,delayedParents,borrowedControls,claimSlots,assignmentAxes,buttonTransfers,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
         constructors,directWidgets,placements,helperControls,unprovenGetters,unsafeScalar:[...new Set([...unsafeScalar,...relativeReads.keys(),...shadows])],
         relativeOnly:[...relativeReads].filter(([id])=>!unsafeScalar.has(id) && !shadows.has(id.split(".")[0])),
         recipes,dormant,vacant,literalSlots,opaqueRetirement,widgetRetirements,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all,unknownRetirement};

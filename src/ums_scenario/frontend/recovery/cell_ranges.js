@@ -1,0 +1,71 @@
+// A caller may mix several native kinds in one array. Only admit
+// disjoint literal ranges with a fixed, unit-step local cursor.
+function umsCellRange(lhs,ctx) {
+    const {tag,spell}=ctx;
+    if(tag(lhs)!=="ElementAccessExpression") return;
+    const num=x=>tag(x)==="NumericLiteral" && /^(0|[1-9][0-9]{0,5})$/.test(spell(x));
+    const axis=lhs.argumentExpression;
+    if(num(axis)) return [+spell(axis),+spell(axis)];
+    if(tag(axis)!=="Identifier") return;
+    const block=lhs.parent.parent.parent, loop=block.parent;
+    if(tag(loop)!=="ForStatement" || loop.statement!==block || loop.initializer) return;
+    const outer=loop.parent, statements=outer.statements;
+    if(!statements || tag(outer.parent)!=="FunctionDeclaration") return;
+    const start=statements[statements.indexOf(loop)-1]?.expression;
+    const check=loop.condition, step=loop.incrementor;
+    const same=x=>tag(x)==="Identifier" && spell(x)===spell(axis);
+    const op=(x,t)=>tag(x)==="BinaryExpression" && same(x.left) && spell(x.operatorToken)===t;
+    if(!op(start,"=") || !num(start.right) || !op(step,"+=") || spell(step.right)!=="1" ||
+       !(op(check,"<=")||op(check,"<"))) return;
+    const locals=statements.filter(s=>tag(s)==="VariableDeclaration" && s.end<=start.pos);
+    if(!locals.some(s=>same(s.name) && spell(s.type)==="int")) return;
+    let bound=check.right;
+    if(tag(bound)==="Identifier") {
+        const decl=locals.find(s=>spell(s.name)===spell(bound));
+        if(!decl || spell(decl.type)!=="int" || !decl.modifiers?.some(m=>spell(m)==="const")) return;
+        bound=decl.initializer;
+    }
+    if(!num(bound)) return;
+    const work=[block];
+    while(work.length) {
+        const n=work.pop();
+        if(same(n) && !(tag(n.parent)==="ElementAccessExpression" && n.parent.argumentExpression===n)) return;
+        sdk_utils.forEachChild(n,c=>{work.push(c);});
+    }
+    return [+spell(start.right),+spell(bound)-(op(check,"<")?1:0)];
+}
+
+// A progress bar is safe to sample only after the value is materialized.
+// Allow straight-line setters with literal operands and no escaping cursor.
+function umsProgressTail(list,at,lhs,ctx) {
+    const {tag,spell,call,sdkUI,defs,hiddenCalls}=ctx;
+    const literal=n=>["NumericLiteral","TrueKeyword","FalseKeyword"].includes(tag(n)) ||
+        (tag(n)==="PrefixUnaryExpression" && tag(n.operand)==="NumericLiteral" && spell(n).startsWith("-"));
+    const plain=(n,id,k)=>call(n)===id && n.arguments.length===k && !defs.has(id) && !hiddenCalls.has(id);
+    let value=false;
+    for(const stmt of list.slice(at+1)) {
+        const e=stmt.expression;
+        if(!e || tag(stmt)!=="ExpressionStatement") return false;
+        if(plain(e,"Wait",2) && literal(e.arguments[0]) && spell(e.arguments[1])==="c_timeGame")
+        {
+            const work=list.slice(list.indexOf(stmt)+1);
+            while(work.length) {
+                const child=work.pop();
+                if(call(child)==="DialogControlLastCreated") return false;
+                sdk_utils.forEachChild(child,c=>{work.push(c);});
+            }
+            return value;
+        }
+        if(!sdkUI(e)) return false;
+        const [target,...args]=e.arguments;
+        if(!(call(target)==="DialogControlLastCreated" && sdkUI(target)) && spell(target)!==spell(lhs)) return false;
+        if(!["DialogControlSetVisible","DialogControlSetSize","DialogControlSetPosition","DialogControlFadeTransparency",
+             "libNtve_gf_SetDialogItemFillColor","libNtve_gf_SetDialogItemColor","libNtve_gf_SetDialogItemMinimumValue",
+             "libNtve_gf_SetDialogItemMaximumValue","libNtve_gf_SetDialogItemCurrentValue"].includes(call(e))) return false;
+        if(!args.every(n=>literal(n)||plain(n,"PlayerGroupAll",0)||
+            (plain(n,"Color",3)&&n.arguments.every(literal))||
+            (tag(n)==="Identifier"&&umsUIConstants.has(spell(n))))) return false;
+        if(call(e)==="libNtve_gf_SetDialogItemCurrentValue" && plain(args[1],"PlayerGroupAll",0)) value=true;
+    }
+    return value;
+}

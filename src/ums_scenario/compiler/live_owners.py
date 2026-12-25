@@ -205,7 +205,7 @@ def raw_kinds(tree, owners, dimensions, handoffs=None, builders=(), wait_sites=N
             slots[name].append(indices)
     for name, family in kinds.items():
         path = paths[name]
-        if writers[name] != len(family) or len(set(family)) != 1:
+        if writers[name] != len(family) or len(set(family)) != 1 or "c_triggerControlTypeProgressBar" in family:
             continue
         # Repeated assignments can share one physical slot if all but
         # the initial writer demonstrably retire the same indexed handle.
@@ -278,7 +278,8 @@ def split_indexed_children(tree, owners, kinds, builders, alternatives, report):
             included = (spec and len(spec) == 3 and builders[parent] == spec[0]
                         and assignments[name] and "[" not in parent
                         and all(spec[1] <= pos < spec[2] for pos in assignments[name]))
-            if included and path in kinds and len(assignments[name]) == 1 and writes(parent, name) == 1:
+            if (included and path in kinds and writes(parent, name) == len(assignments[name])
+                    and (len(assignments[name]) == 1 or kinds[path].startswith("UMSF48_Cell"))):
                 # PrepareRaw reuses a positive ID from the parent and only
                 # allocates a missing child. An absent record clears the slot.
                 report.append(f"ProjectedChild48\tControl\t{path}\t{parent}")
@@ -298,8 +299,12 @@ def emit(source, fields, exclude, report, lines, rows, raw, builders, alternativ
     tree = index(source)
     owners = resolve(tree, {p:t for p,t in fields.items() if p not in exclude}, dimensions)
     raw.update(raw_kinds(tree, owners, dimensions, handoffs, builders, wait_sites, stock_anchors))
+    from .cell_ranges import candidates as cell_candidates, selector, bind_ranges
+    mixed = dict(cell_candidates(tree, owners, dimensions, raw))
+    raw.update({path: selector(path)+"(i0)" for path in mixed})
     split_indexed_children(tree, owners, raw, builders, alternatives, report)
     if owners:
+        bind_ranges(mixed, raw, lines, report)
         from .selections import linked_constructors
         linked_constructors(tree, owners, dimensions, raw, aliases or {}, builders)
         lines.append(galaxy("LiveOwner"))

@@ -859,6 +859,9 @@ def generate(
         report.extend("StockPosition\tControl\t"+path for path in sorted(raw))
         split = sorted((child, live_links[child]) for child in raw if live_links[child] in builders)
         signature = (signature, "live-children-layout48", sorted(raw.items()))
+        intervals = tuple(row for row in report if row.startswith("CellRange48\t"))
+        if intervals:
+            signature = (signature, "cell-ranges48", intervals)
         if split:
             signature = (signature, "split-children48", split)
     # Identical declarations can route a button to different windows.

@@ -1985,3 +1985,18 @@ and accepts a literal fade on the same freshly assigned scalar.
   difficulty button writer now appears in the native AST inventory.
   The array also contains a progress bar and still needs independent
   element-type evidence. No mixed family is certified by this change.
+
+### R729–730 · Mixed control arrays
+
+- Recovery derives literal slots and unit-step local loop ranges. A typed
+  selector requires complete, nonoverlapping coverage and an unambiguous
+  owner. Progress bars require a materialized value. The schema includes
+  the interval plan, and the archive verifier checks the selector body.
+- R729 still excluded projected parents. R730 accepts a projected array
+  when every assignment is inside the builder and the emitted assignment
+  count matches. Packed KSP retained 311 fields and gained typed recreation
+  for difficulty buttons 0–3 and a progress bar at 4. The array remains
+  Partial for unobserved properties and event verification.
+- 38 focused PASS lines include 100 simulated mixed-array cycles, missing
+  and overlapping cells, altered selectors and a wrong saved type.
+  No in-game result is claimed.

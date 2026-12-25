@@ -68,7 +68,8 @@ def describe_live_controls(report, owners, kinds, displaced):
             continue
         parent = owners[path]
         if path in kinds:
-            detail = f"Recreate {kinds[path]} under {parent}. "
+            label = "controls by index" if kinds[path].startswith("UMSF48_Cell") else kinds[path]
+            detail = f"Recreate {label} under {parent}. "
             if kinds[path] == "c_triggerControlTypeLabel":
                 detail += "Writeout settings tracked. Animated text may restart from the first character. "
             if path in displaced:
