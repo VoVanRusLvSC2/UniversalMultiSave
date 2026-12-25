@@ -724,6 +724,8 @@ def generate(
     lines.extend(body for body, _, _ in shared_recipes.values())
     if checked_boards:
         lines.append(galaxy("PrivateBoard"))
+    if expanded and any(t == "TimerWindow" for _, t, *_ in rows):
+        lines.append(galaxy("WindowRecord49"))
     if checked_windows:
         lines.append(galaxy("PrivateWindow"))
     if factory_positions:
@@ -1072,7 +1074,7 @@ def generate(
                 "// Reject changed fields before the world is touched or a backup is chosen.",
                 "bool UMS_AutoCheckFields(bool testConds,bool runActions) {",
                 *(["    int p;", "    int mask;"] if shared else []),
-                *(["    string k;"] + [f"    int i{i};" for i in range(max((len(a) for path,t,a in rows if t in bindings or path in geometries or path in aliases or path in shared or path in paired or path in rebuild or path in live_links or path in unbound_cells),default=0))] if checks else []),
+                *(["    string k;"] + [f"    int i{i};" for i in range(max((len(a) for path,t,a in rows if t == "TimerWindow" or t in bindings or path in geometries or path in aliases or path in shared or path in paired or path in rebuild or path in live_links or path in unbound_cells),default=0))] if checks else []),
                 *([f'    if (runActions && UMS_LoadString("MapRevision42")!="" && UMS_LoadString("MapRevision42")!="{revision}") {{',
                    '        DataTableSetString(true,"UMS.Block","Different map revision"); return false;',
                    '    }'] if revision else []),

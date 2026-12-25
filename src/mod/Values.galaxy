@@ -630,8 +630,12 @@ void UMS_WindowState(string key,int window,bool save) {
     string binding="UMS47.Window."+IntToString(window);
     int p=1;
     int mask=0;
+    int q;
     if (window<=0) { return; }
-    if (!save && !UMSX_BankKeyExists(ums_src,ums_sec,"I"+key)) { return; }
+    if (!save && !UMSX_BankKeyExists(ums_src,ums_sec,"I"+key)) {
+        DataTableSetString(true,"UMS.VerifyError","Missing window visibility "+key);
+        return;
+    }
     if (save) { UMS_SaveInt(key+"WindowBorder",UMSX_WindowBorder(window)); }
     else if (UMS_LoadInt(key+"WindowBorder")!=0) {
         UMSX_TimerWindowShowBorder(window,UMS_LoadInt(key+"WindowBorder")==1);
@@ -647,10 +651,25 @@ void UMS_WindowState(string key,int window,bool save) {
         if (save) {
             if (TimerWindowVisible(window,p)) { mask=mask | (1<<p); }
         }
-        else { TimerWindowShow(window,PlayerGroupSingle(ums_dest[p]),(mask & (1<<p))!=0); }
+        else {
+            q=ums_dest[p];
+            if (q>0 && q<c_maxPlayers) { TimerWindowShow(window,PlayerGroupSingle(q),(mask & (1<<p))!=0); }
+        }
         p+=1;
     }
-    if (save) { UMS_SaveInt(key,mask); }
+    if (save) { UMS_SaveInt(key,mask); return; }
+    // Read after all writes so a later seat cannot hide a mapping collision.
+    p=1;
+    while (p<c_maxPlayers) {
+        q=ums_dest[p];
+        if (q>0 && q<c_maxPlayers && PlayerType(q)==c_playerTypeUser && PlayerStatus(q)==c_playerStatusActive) {
+            if (TimerWindowVisible(window,q)!=((mask & (1<<p))!=0)) {
+                DataTableSetString(true,"UMS.VerifyError","Window visibility mismatch "+key+" player "+IntToString(q));
+                return;
+            }
+        }
+        p+=1;
+    }
 }
 // Restore only properties of a ping that the map still owns.
 void UMS_PingState(string key,int ping,bool save) {

@@ -320,6 +320,12 @@ def transfer(lines: list[str], plan: FieldLayout,
                 + "".join('+"_"+IntToString(' + i + ")" for i, _ in loops)
                 + ";"
             )
+            if save and plan.expanded and t == "TimerWindow":
+                for i, size in loops:
+                    output.checks.append(f"        {i}=0; while ({i}<{size}) {{")
+                output.checks.extend([lines[-1], '        if (!UMSF49_WindowRecord(k)) { DataTableSetString(true,"UMS.Block","Invalid timer window record "+k); return false; }'])
+                for i, size in reversed(loops):
+                    output.checks.append(f"        {i}+=1; }}")
             if save and path in ui.dormant:
                 sentinel = "c_invalidDialogId" if ui.dormant[path]=="Dialog" else "c_invalidDialogControlId"
                 key_line = lines[-1]

@@ -1,0 +1,16 @@
+// A hidden window has an explicit zero mask. Missing records cannot be
+// distinguished by UMS_LoadInt alone, including in the RAM recovery bank.
+bool UMSF49_WindowRecord(string key) {
+    int border;
+    int mask;
+    int seats=0;
+    int p=1;
+    if (!UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"B"+key+"Live")) { return false; }
+    if (!UMS_LoadBool(key+"Live")) { return true; }
+    if (!UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+key)) { return false; }
+    if (!UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+key+"WindowBorder")) { return false; }
+    border=UMS_LoadInt(key+"WindowBorder");
+    mask=UMS_LoadInt(key);
+    while (p<c_maxPlayers) { seats=seats | (1<<p); p+=1; }
+    return border>=0 && border<=2 && (mask & seats)==mask;
+}
