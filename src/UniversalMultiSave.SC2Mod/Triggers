@@ -7926,6 +7926,8 @@
             <Item Type="FunctionDef" Id="EAC8E7AD" Library="A55E0401" />
             <Item Type="FunctionDef" Id="B8FB2B7D" Library="A55E0401" />
             <Item Type="FunctionDef" Id="AA8F9602" Library="A55E0401" />
+            <Item Type="FunctionDef" Id="A50701EA" Library="A55E0401" />
+            <Item Type="FunctionDef" Id="6E8CF0D5" Library="A55E0401" />
             <Item Type="FunctionDef" Id="24064E70" Library="A55E0401" />
             <Item Type="FunctionDef" Id="2E6BC98B" Library="A55E0401" />
             <Item Type="FunctionDef" Id="A5BBA58B" Library="A55E0401" />
@@ -17836,6 +17838,7 @@
                     int bit=0;
                     string k;
                     if (property==c_triggerControlPropertyChecked) { bit=64; }
+                    if (property==c_triggerControlPropertyTextWriteout) { bit=67108864; }
                     if (property==c_triggerControlPropertyTiled) { bit=4096; }
                     if (property==c_triggerControlPropertyClickOnDown) { bit=16384; }
                     if (property==c_triggerControlPropertyBackgroundVisible) { bit=131072; }
@@ -17877,6 +17880,7 @@
                     if (property==c_triggerControlPropertyMinValue) { bit=2; }
                     if (property==c_triggerControlPropertyMaxValue) { bit=4; }
                     if (property==c_triggerControlPropertyValue) { bit=8; }
+                    if (property==c_triggerControlPropertyTextWriteoutDuration) { bit=134217728; }
                     if (bit==0) { return; }
                     while (p&lt;c_maxPlayers) {
                         if (PlayerType(p)==c_playerTypeUser &amp;&amp; PlayerStatus(p)==c_playerStatusActive &amp;&amp; PlayerGroupHasPlayer(pg,p)) {
@@ -18157,6 +18161,9 @@
                         ums_resetControl(id);
                         UMSX_InitialLayout(id,w,h,anchor,dx,dy,tint!=ColorWithAlpha(0,0,0,0),tint);
                         UMSX_RememberText(id,c_triggerControlPropertyText,PlayerGroupAll(),caption);
+                        // NativeLib writes the duration only when the effect is enabled.
+                        UMSX_ObserveBool(id,c_triggerControlPropertyTextWriteout,PlayerGroupAll(),writeout);
+                        if (writeout) { UMSX_ObserveFixed(id,c_triggerControlPropertyTextWriteoutDuration,PlayerGroupAll(),duration); }
                     }
                     return id;
                 }
@@ -18621,6 +18628,12 @@
                 void UMSX_libNtve_gf_SetDialogItemRenderPriority(int id,int value,playergroup pg) {
                     UMSX_DialogControlSetPropertyAsInt(id,c_triggerControlPropertyRenderPriority,pg,value);
                 }
+                void UMSX_libNtve_gf_SetDialogItemTextWriteout(int id,bool value,playergroup pg) {
+                    UMSX_DialogControlSetPropertyAsBool(id,c_triggerControlPropertyTextWriteout,pg,value);
+                }
+                void UMSX_libNtve_gf_SetDialogItemTextWriteoutDuration(int id,fixed value,playergroup pg) {
+                    UMSX_DialogControlSetPropertyAsFixed(id,c_triggerControlPropertyTextWriteoutDuration,pg,value);
+                }
                 void UMSX_libNtve_gf_SetDialogItemClickOnDown(int id,bool value,playergroup pg) {
                     UMSX_DialogControlSetPropertyAsBool(id,c_triggerControlPropertyClickOnDown,pg,value);
                 }
@@ -18684,7 +18697,7 @@
                     int bit=1;
                     string prefix;
                     string missing="";
-                    if (bits&lt;0 || bits&gt;67108863) {
+                    if (bits&lt;0 || bits&gt;268435455) {
                         DataTableSetString(true,"UMS.VerifyError","Invalid control mask "+field+" "+IntToString(bits));
                         return false;
                     }
@@ -18719,8 +18732,8 @@
                     while (bit&lt;=bits) {
                         if ((bits&amp;bit)!=0) {
                             if (bit==16) { prefix="NameT"; }
-                            else if (bit==2 || bit==4 || bit==8) { prefix="F"; }
-                            else if (bit==64 || bit==4096 || bit==16384 || bit==131072 || bit==262144) { prefix="B"; }
+                            else if (bit==2 || bit==4 || bit==8 || bit==134217728) { prefix="F"; }
+                            else if (bit==64 || bit==4096 || bit==16384 || bit==131072 || bit==262144 || bit==67108864) { prefix="B"; }
                             else if (bit==32768 || bit==524288 || bit==1048576 || bit==16777216) { prefix="C"; }
                             else if (bit==1 || bit==128 || bit==256 || bit==512 || bit==65536 || bit==4194304) { prefix="S"; }
                             else { prefix="I"; }
@@ -18891,6 +18904,23 @@
                             if ((bits&amp;4)!=0) { UMSX_DialogControlSetPropertyAsFixed(id,c_triggerControlPropertyMaxValue,pg,UMS_LoadReal(k+"4")); }
                             if ((bits&amp;8)!=0) { UMSX_DialogControlSetPropertyAsFixed(id,c_triggerControlPropertyValue,pg,UMS_LoadReal(k+"8")); }
                         }
+                    }
+                    // Restore the configuration before writing the caption. The engine
+                    // does not expose a character cursor through these two properties.
+                    if ((bits&amp;134217728)!=0) {
+                        if (save) { UMS_SaveReal(k+"134217728",DataTableGetFixed(true,m+"134217728")); }
+                        else { UMSX_DialogControlSetPropertyAsFixed(id,c_triggerControlPropertyTextWriteoutDuration,pg,UMS_LoadReal(k+"134217728")); }
+                    }
+                    else if (!save &amp;&amp; (bits&amp;67108864)!=0 &amp;&amp; !UMS_LoadBool(k+"67108864") &amp;&amp; DataTableValueExists(true,m)
+                        &amp;&amp; (DataTableGetInt(true,m)&amp;134217728)!=0) {
+                        // A disabled constructor has no duration override. Do not copy
+                        // a future animation's duration into the next snapshot.
+                        DataTableSetInt(true,m,DataTableGetInt(true,m)-134217728);
+                        DataTableValueRemove(true,m+"134217728");
+                    }
+                    if ((bits&amp;67108864)!=0) {
+                        if (save) { UMS_SaveBool(k+"67108864",DataTableGetBool(true,m+"67108864")); }
+                        else { UMSX_DialogControlSetPropertyAsBool(id,c_triggerControlPropertyTextWriteout,pg,UMS_LoadBool(k+"67108864")); }
                     }
                     if ((bits&amp;16)!=0) {
                         if (save) { UMS_SaveText(k+"16",DataTableGetText(true,m+"16")); }
@@ -22110,6 +22140,26 @@
             <Parameter Type="ParamDef" Id="8779E1BD" Library="Ntve" />
             <Parameter Type="ParamDef" Id="93D83DFC" Library="Ntve" />
             <Parameter Type="ParamDef" Id="F2367DCB" Library="Ntve" />
+        </Element>
+        <Element Type="FunctionDef" Id="A50701EA">
+            <Identifier>UMSX_libNtve_gf_SetDialogItemTextWriteout</Identifier>
+            <Label Type="Label" Id="00000008" Library="Ntve" />
+            <FlagAction />
+            <FlagNative />
+            <FlagHidden />
+            <Parameter Type="ParamDef" Id="8C389585" Library="Ntve" />
+            <Parameter Type="ParamDef" Id="DDD85724" Library="Ntve" />
+            <Parameter Type="ParamDef" Id="77A38AEA" Library="Ntve" />
+        </Element>
+        <Element Type="FunctionDef" Id="6E8CF0D5">
+            <Identifier>UMSX_libNtve_gf_SetDialogItemTextWriteoutDuration</Identifier>
+            <Label Type="Label" Id="00000008" Library="Ntve" />
+            <FlagAction />
+            <FlagNative />
+            <FlagHidden />
+            <Parameter Type="ParamDef" Id="AF8A0BE6" Library="Ntve" />
+            <Parameter Type="ParamDef" Id="6C399E52" Library="Ntve" />
+            <Parameter Type="ParamDef" Id="5572CAAB" Library="Ntve" />
         </Element>
         <Element Type="FunctionDef" Id="24064E70">
             <Identifier>UMSX_libNtve_gf_SetDialogItemClickOnDown</Identifier>

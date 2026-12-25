@@ -20,6 +20,7 @@ vm=quickjs.Context()
 vm.eval("""
 let table=new Map(),bank=new Map(),writes=[],made=0,next=7,uxUnknown=0;
 const c_maxPlayers=5,c_playerTypeUser=1,c_playerStatusActive=1;
+const c_triggerControlPropertyTextWriteout=28,c_triggerControlPropertyTextWriteoutDuration=29;
 const c_triggerControlPropertyText=1,c_triggerControlPropertyTooltip=2,
       c_triggerControlPropertyHoverImage=3,c_triggerControlPropertyImageType=4,
       c_triggerControlPropertyTiled=5,c_triggerControlPropertyBlendMode=6;
@@ -66,7 +67,7 @@ for(let i=0;i<100;i++){
         throw Error("wrong initial color");
     if(table.has("UMS.ui.7.2W") || table.has("UMS.ui.7.4W"))throw Error("wrong audience");
     for(let expected of [[7,3,"all","hover"],[8,2,"all","help"],[8,4,"all",7],
-                         [8,5,"all",false],[8,6,"all",4]]){
+                         [9,28,"all",false],[8,5,"all",false],[8,6,"all",4]]){
         if(!writes.some(x=>JSON.stringify(x)===JSON.stringify(expected)))throw Error("missing "+expected);
     }
     const size=table.size,count=writes.length;
@@ -94,6 +95,7 @@ vm.eval("""
 let table=new Map(),bank=new Map(),live=new Map(),reads=new Map(),standard=true;
 const BoolToInt=Number,DataTableGetString=(_,k)=>table.get(k)??"";
 const c_maxPlayers=4,c_playerTypeUser=1,c_playerStatusActive=1;
+const c_triggerControlPropertyTextWriteout=28;
 const c_triggerControlPropertyChecked=1,c_triggerControlPropertyTooltip=2,
       c_triggerControlPropertyTiled=3,c_triggerControlPropertyClickOnDown=4,
       c_triggerControlPropertyBackgroundVisible=5,c_triggerControlPropertyAcceptMouseTarget=6,
@@ -175,6 +177,16 @@ route_xml(xml)
 ref=xml.find("Element/FunctionDef")
 assert ref.get("Library")=="A55E0401" and ref.get("Id")==adapter_id(name)
 print("PASS NativeLib hotkey script and XML route with single argument evaluation")
+
+for suffix, action in [("TextWriteout", "DA95549D"), ("TextWriteoutDuration", "29F59B61")]:
+    name = "libNtve_gf_SetDialogItem" + suffix
+    call = name + "(NextLabel(),NextValue(),PlayerGroupAll());"
+    assert observed_calls(observed_calls(call)) == "UMSX_" + call
+    xml = ET.fromstring(f'<TriggerData><Element Type="FunctionCall"><FunctionDef Library="Ntve" Id="{action}"/></Element></TriggerData>')
+    route_xml(xml)
+    ref = xml.find("Element/FunctionDef")
+    assert ref.get("Library") == "A55E0401" and ref.get("Id") == adapter_id(name)
+print("PASS writeout configuration script and XML routes evaluate arguments once")
 
 vm=quickjs.Context()
 vm.eval("""

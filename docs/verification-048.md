@@ -1871,3 +1871,24 @@ registration and parent checks. All five child routes returned.
   216 dialogs and 158 other fields). No Blocked or Unsupported field rows.
   These are static units of evidence, not in-game outcomes.
 - The twelve builds precede the separate writeout configuration change.
+
+### R715–716 · Label writeout configuration
+
+The failing constructor simulation saved only bit 16 (caption) where
+the enabled case also required the boolean and duration. NativeLib sets
+the flag unconditionally and the duration only for enabled writeout.
+Two new mask bits preserve this distinction. Payload preflight checks all
+28 typed slots, including false and zero. Restoring a disabled constructor
+discards a later duration from the mirror before another save.
+
+- R715 and R716 passed native SC2 editor save/reopen and library compile.
+  R716 matched all 437 GUI bodies. Both new setter adapters retain NativeLib
+  argument order. All 143 adapter signatures and parameter references passed.
+  Existing editor identifiers, category paths and headers were unchanged.
+- The full R716 suite exited 0 with 918 PASS lines. Tests include 100
+  simulated remaps to a different handle and seat, repeat saves, zero
+  duration, disabled labels and single evaluation in GUI and script routes.
+- This restores settings, not the current glyph offset. The mirror can
+  forget an override when disabled without resetting the engine's inherited
+  duration. No exact playback or recreation verdict was promoted. No
+  gameplay test or second twelve-map build is claimed for this revision.

@@ -49,6 +49,8 @@ ACTION_IDS = {
     "libNtve_gf_SetDialogItemCamera": "33761368",
     "libNtve_gf_SetDialogItemModel": "C8CCD88A",
     "libNtve_gf_SetDialogItemDesaturationColor": "66FCC01F",
+    "libNtve_gf_SetDialogItemTextWriteout": "DA95549D",
+    "libNtve_gf_SetDialogItemTextWriteoutDuration": "29F59B61",
     "libNtve_gf_SetDialogItemClickOnDown": "8B9F65D1",
     "libNtve_gf_SetDialogItemRenderPriority": "62157B3C",
     "libNtve_gf_SetDialogItemImageType2": "C55E1E32",

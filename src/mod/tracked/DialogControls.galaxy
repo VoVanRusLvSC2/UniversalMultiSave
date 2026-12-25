@@ -232,6 +232,7 @@ void UMSX_ObserveBool(int id,int property,playergroup pg,bool value) {
     int bit=0;
     string k;
     if (property==c_triggerControlPropertyChecked) { bit=64; }
+    if (property==c_triggerControlPropertyTextWriteout) { bit=67108864; }
     if (property==c_triggerControlPropertyTiled) { bit=4096; }
     if (property==c_triggerControlPropertyClickOnDown) { bit=16384; }
     if (property==c_triggerControlPropertyBackgroundVisible) { bit=131072; }
@@ -273,6 +274,7 @@ void UMSX_ObserveFixed(int id,int property,playergroup pg,fixed value) {
     if (property==c_triggerControlPropertyMinValue) { bit=2; }
     if (property==c_triggerControlPropertyMaxValue) { bit=4; }
     if (property==c_triggerControlPropertyValue) { bit=8; }
+    if (property==c_triggerControlPropertyTextWriteoutDuration) { bit=134217728; }
     if (bit==0) { return; }
     while (p<c_maxPlayers) {
         if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive && PlayerGroupHasPlayer(pg,p)) {
@@ -553,6 +555,9 @@ int UMSX_libNtve_gf_CreateDialogItemLabel(int panel,int w,int h,int anchor,int d
         ums_resetControl(id);
         UMSX_InitialLayout(id,w,h,anchor,dx,dy,tint!=ColorWithAlpha(0,0,0,0),tint);
         UMSX_RememberText(id,c_triggerControlPropertyText,PlayerGroupAll(),caption);
+        // NativeLib writes the duration only when the effect is enabled.
+        UMSX_ObserveBool(id,c_triggerControlPropertyTextWriteout,PlayerGroupAll(),writeout);
+        if (writeout) { UMSX_ObserveFixed(id,c_triggerControlPropertyTextWriteoutDuration,PlayerGroupAll(),duration); }
     }
     return id;
 }

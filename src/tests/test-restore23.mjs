@@ -608,7 +608,7 @@ for(const [,type,bit] of propsBody.matchAll(/UMS_Save(\w+)\(k\+"(\d+)"/g)){
  if(propertyWrites.has(+bit))assert.equal(propertyWrites.get(+bit),prefix);
  propertyWrites.set(+bit,prefix);
 }
-assert.equal(propertyWrites.size,26);
+assert.equal(propertyWrites.size,28);
 const realExists=api.UMSX_BankKeyExists, declared=new Set();
 api.UMSX_BankKeyExists=(_,s,k)=>declared.has(k);
 store.AuditProp=0;
@@ -623,7 +623,7 @@ for(const name of [...declared]){
  assert.equal(registry["UMS.VerifyError"],"Missing control payload "+name);
  declared.add(name);
 }
-for(const invalid of [-1,67108864]){
+for(const invalid of [-1,268435456]){
  store.AuditProp=invalid;
  assert(!api.UMSX_ControlPayload("Audit"));
 }
@@ -1302,6 +1302,7 @@ load('Tracked','UMSX_InitialLayout','UMSX_libNtve_gf_CreateDialogItemLabel','UMS
 api.ColorWithAlpha=(...v)=>v.join(',');
 let creations=0;
 Object.assign(api,{
+ c_triggerControlPropertyTextWriteout:28,c_triggerControlPropertyTextWriteoutDuration:29,
  PlayerGroupAll:()=>[1,2],c_triggerControlPropertyText:1,c_triggerControlPropertyTooltip:11,
  libNtve_gf_CreateDialogItemLabel:()=>{creations++;return 301},
  libNtve_gf_CreateDialogItemButton:()=>{creations++;return 302},
@@ -1310,6 +1311,31 @@ Object.assign(api,{
 assert.equal(api.UMSX_libNtve_gf_CreateDialogItemLabel(1,30,30,0,0,0,'','blue',false,2),301);
 assert.equal(api.UMSX_libNtve_gf_CreateDialogItemButton(1,30,30,0,0,0,'hint','Buy',''),302);
 assert.equal(creations,2);
+{
+ const oldBool=api.DialogControlSetPropertyAsBool, oldFixed=api.DialogControlSetPropertyAsFixed;
+ load('Tracked','UMSX_libNtve_gf_SetDialogItemTextWriteout','UMSX_libNtve_gf_SetDialogItemTextWriteoutDuration');
+ const seen=new Map();
+ api.DialogControlSetPropertyAsBool=api.DialogControlSetPropertyAsFixed=(id,prop,pg,value)=>{
+   for(const p of pg)seen.set([id,p,prop].join(),value);
+ };
+ for(let i=0;i<100;i++){
+   const on=i%2===0, duration=i%4===0?0:1.75;
+   api.UMSX_libNtve_gf_CreateDialogItemLabel(1,30,30,0,0,0,'hello','blue',on,duration);
+   api.UMSX_Properties('typewriter','UMS.ui.301.1',301,1,[1],true);
+   assert.equal(store.typewriterProp,16|67108864|(on?134217728:0));
+   api.UMSX_libNtve_gf_SetDialogItemTextWriteout(309,!on,[2]);
+   api.UMSX_libNtve_gf_SetDialogItemTextWriteoutDuration(309,5,[2]);
+   api.UMSX_Properties('typewriter','UMS.ui.309.2',309,2,[2],false);
+   assert.equal(seen.get([309,2,api.c_triggerControlPropertyTextWriteout].join()),on);
+   if(on)assert.equal(seen.get([309,2,api.c_triggerControlPropertyTextWriteoutDuration].join()),duration);
+   api.UMSX_Properties('roundtrip','UMS.ui.309.2',309,2,[2],true);
+   assert.equal(store.roundtripProp,store.typewriterProp);
+ }
+ api.DialogControlSetPropertyAsBool=oldBool;
+ api.DialogControlSetPropertyAsFixed=oldFixed;
+ api.UMSX_libNtve_gf_CreateDialogItemLabel(1,30,30,0,0,0,'','blue',false,2);
+ console.log('PASS writeout mode and optional duration across remapped labels, including zero and disabled x100');
+}
 assert.equal(registry['UMS.ui.301.1C'],'blue');
 assert.equal(registry['UMS.ui.302.2W'],30);
 for (const id of [301,302]) {
