@@ -979,6 +979,8 @@ def generate(
         )
         callbacks.bind(24, "UMS_AutoCheckFields")
     if expanded:
+        from .verification.ui_contracts import describe_registered_widgets
+        describe_registered_widgets(report)
         from .compiler import widget_fades
         widget_fades.emit(lines, callbacks, report, fade_rows, observed, isolated, scripts.external_widgets,
                           widget_slots, set(scalar) | set(rebuild), unbound_cells, grids)

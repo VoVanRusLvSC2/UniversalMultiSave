@@ -17,6 +17,41 @@ bool UMSL49_WindowVisibilityRecord(string key) {
     return true;
 }
 
+// Parent and child are captured in the same pass for all active users.
+// The parent also witnesses a lost child roster. Legacy records without
+// either roster still go through the control codec's live type checks.
+bool UMSL49_ControlRecord(string key,string owner) {
+    int windowSeats=UMS_LoadInt(owner+"Seats47");
+    int seats=UMS_LoadInt(key+"Seats48");
+    int p=1;
+    int kind=0;
+    int saved;
+    int flags;
+    string row;
+    if (seats==0) {
+        if (UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+key+"Seats48")) { return false; }
+        seats=windowSeats;
+        if (seats==0) { return true; }
+    }
+    if (windowSeats!=0 && windowSeats!=seats) { return false; }
+    if (seats<1 || (seats&1)==0 || (seats>>c_maxPlayers)!=0) { return false; }
+    while (p<c_maxPlayers) {
+        row=key+"u"+IntToString(p);
+        saved=UMS_LoadInt(row+"Type");
+        if ((seats&(1<<p))!=0) {
+            if (saved<=0 || (kind!=0 && saved!=kind)) { return false; }
+            kind=saved;
+            // A template can inherit both flags. Explicit zero is valid.
+            flags=UMS_LoadInt(row+"Flags");
+            if (flags<0 || flags>15 || (flags&3)==1 || (flags&12)==4) { return false; }
+            if (flags==0 && !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+row+"Flags")) { return false; }
+        }
+        else if (saved!=0) { return false; }
+        p+=1;
+    }
+    return true;
+}
+
 // Never invoke a window factory to discover a corrupt parent/child pair.
 bool UMSL48_WidgetRecord(string key,string owner) {
     int slot=UMS_LoadInt(key+"Slot47");
@@ -25,7 +60,7 @@ bool UMSL48_WidgetRecord(string key,string owner) {
     if (UMS_LoadBool(key+"UILive")!=(slot==2)) { return false; }
     if (slot==1) { return true; }
     if (owner=="") { return UMSL49_WindowVisibilityRecord(key); }
-    return UMS_LoadInt(owner+"Slot47")==2 && UMS_LoadBool(owner+"UILive");
+    return UMS_LoadInt(owner+"Slot47")==2 && UMS_LoadBool(owner+"UILive") && UMSL49_ControlRecord(key,owner);
 }
 
 // A missing marker cannot prove that the cell was vacant.

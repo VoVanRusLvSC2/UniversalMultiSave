@@ -96,3 +96,42 @@ def describe_player_images(report, pairs, effects):
         report.append(f"PlayerImageWrites\t{panel}\t{image}\t{','.join(writes)}")
         if "DialogControlFadeTransparency" in writes:
             report.append(f"Estimated\tControl.Fade\t{image}\tInterpolated transparency. Saved target and remaining time checked.")
+
+
+def describe_registered_widgets(report):
+    """Distinguish source fields from the individual slots emitted for them."""
+    from collections import Counter
+
+    prefix = "AST registered instances."
+    fields = {}
+    routes = Counter()
+    cells = Counter()
+    for i, line in enumerate(report):
+        parts = line.split("\t", 3)
+        if len(parts) != 4:
+            continue
+        status, kind, path, detail = parts
+        if status == "Partial" and detail.startswith(prefix):
+            fields[kind, path] = i
+        elif status == "WidgetPreflight":
+            routes[kind, path] += 1
+        elif status == "ObservedCell48":
+            cells[kind, path] += 1
+
+    # Only the trailing literal index is expanded by the scalar factory.
+    # Do not merge unrelated member arrays or multi-dimensional indices.
+    for table in (routes, cells):
+        for (kind, path), count in list(table.items()):
+            base, sep, index = path.rpartition("[")
+            if sep and index.endswith("]") and index[:-1].isdecimal():
+                table[kind, base+"[i0]"] += count
+    for (kind, path), i in fields.items():
+        count = routes[kind, path]
+        live = cells[kind, path]
+        if count:
+            reason = f"Reconstruction routes: {count}. Properties outside the journal remain unverified."
+            if live:
+                reason += f" {live} additional live-only slots."
+        else:
+            reason = "No reconstruction route. Restore requires a surviving registered instance."
+        report[i] = f"Partial\t{kind}\t{path}\t{prefix} {reason}"

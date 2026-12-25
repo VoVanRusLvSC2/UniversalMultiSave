@@ -25,6 +25,8 @@ from ums_scenario.presentation import binding_key
 code,report=generate("",[],[],expanded=True,scripts=state)
 verify_worker(code)
 assert report.count("ScalarWidgetFactory") == 4
+assert report.count("Reconstruction routes: 2.") == 2, report[:900]
+assert "No reconstruction route." not in report
 assert code.split("void UMSF48_WidgetFades")[0].count("if (i0!=1 && i0!=3)") == 4
 assert code.count("if (i0!=1 && i0!=3)") == 4
 assert 'UMSX_Bind(21,TriggerCreate("UMSF48_PauseFades"))' in code
@@ -227,6 +229,25 @@ vm.eval("""
 bank.set(parentKey+"Seats47",11);
 bank.set(parentKey+"show1",false);
 bank.set(parentKey+"show3",true);
+verifyExpected(false); // entire child record missing
+bank.set(childKey+"Seats48",11);
+for(let p of [1,3]){
+    bank.set(childKey+"u"+p+"Type",3);
+    bank.set(childKey+"u"+p+"Flags",p===1 ? 0 : 10);
+}
+verifyExpected(true);
+for(let [suffix,value] of [["Seats48",0],["Seats48",3],["u1Type",0],["u3Type",4],
+                           ["u2Type",3],["u1Flags",1],["u3Flags",4],["u1Flags",16]]){
+    let k=childKey+suffix, old=bank.get(k);
+    bank.set(k,value);verifyExpected(false);
+    bank.set(k,old);
+}
+bank.delete(childKey+"u1Flags");verifyExpected(false);
+bank.set(childKey+"u1Flags",0);
+bank.delete(childKey+"Seats48"); // old control with a known parent roster
+verifyExpected(true);
+bank.delete(childKey+"u3Type");verifyExpected(false);
+bank.set(childKey+"u3Type",3);
 verifyExpected(true);
 for(let p of [1,3]){
     let k=parentKey+"show"+p, old=bank.get(k);
@@ -235,6 +256,10 @@ for(let p of [1,3]){
 }
 for(let mask of [0,2,17,-1]){
     bank.set(parentKey+"Seats47",mask);verifyExpected(false);
+}
+for(let p of [1,3]){
+    bank.delete(childKey+"u"+p+"Type");
+    bank.delete(childKey+"u"+p+"Flags");
 }
 bank.set(parentKey+"Seats47",1);verifyExpected(true);
 bank.delete(parentKey+"Seats47");verifyExpected(true);
