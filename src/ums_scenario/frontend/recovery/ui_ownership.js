@@ -642,6 +642,13 @@ function umsWidgets(file,text,lazy=[]) {
         for(let i=start;i<list.length;i++) {
             const stmt=list[i], e=stmt.expression;
             if(tag(stmt)!=="ExpressionStatement") return false;
+            // The next native creation takes over LastCreated even for
+            // types outside our property journal. Inspect its arguments
+            // first, since they still see the previous cursor.
+            if(call(e)==="DialogControlCreate" && sdkUI(e) && e.arguments.length===2 &&
+               tag(e.arguments[1])==="Identifier" && !shadowedConstants.has(spell(e.arguments[1])) &&
+               ["c_triggerControlTypePulldown","c_triggerControlTypeListBox","c_triggerControlTypeEditBox"]
+               .includes(spell(e.arguments[1]))) return safeArguments(e.arguments);
             if(call(e) && (controlParent(e) || stockType(e))) return safeArguments(e.arguments);
             if(sdkUI(e) && ["DialogCreate","DialogSetVisible","DialogSetImageVisible",
                     "DialogSetFullscreen","DialogSetSize","DialogSetPosition","DialogSetPositionRelative"].includes(call(e))) {

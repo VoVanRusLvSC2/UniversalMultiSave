@@ -28,3 +28,12 @@ assert ready(array.replace("if(Flag(slot)){slot=3;}","if(Flag(1)){return false;}
 assert not ready(source.replace("DialogControlCreate(", "if(true){DialogControlCreate(").replace(
     "return true;", "} return DialogControlLastCreated()==1;"))
 print("PASS cursor exit follows helper bodies, branches and dynamic indices")
+
+# The previous cursor is still visible during evaluation of the new owner.
+for kind in ("Pulldown","ListBox","EditBox"):
+    next_control = "DialogControlCreate(gv_host,c_triggerControlType"+kind+");"
+    body = array.replace("if(Flag(slot)){slot=3;}", next_control+
+        "DialogControlSetVisible(DialogControlLastCreated(),PlayerGroupAll(),true);")
+    assert ready(body)
+    assert not ready(body.replace(next_control,next_control.replace("gv_host","DialogControlLastCreated()")))
+    assert not ready(body.replace(next_control,next_control.replace("gv_host","Unknown()")))
