@@ -1155,3 +1155,29 @@ verdicts matched R591. This is a package inspection, not gameplay.
 R613 completed run-tests.py with exit code 0 and 850 PASS lines. This
 includes the grid, pointer and recycling regressions. Unobserved factories
 and actual mouse input in SC2 still need separate evidence.
+
+## Deferred UI placement (R614–R618)
+
+A queued child was reset, then a different control with the same number
+was queued. Both placements ran on the replacement. R614 reproduced this
+and now rejects the retired batch, drains it and permits a fresh attempt.
+The regression covers the initial row, the first 512-row yield and the
+4096-row spill boundary. Clean batches of 4095, 4096, 4097 and 9000
+placements retain their order.
+
+Eight damaged coordinate, stretch or anchor cases failed before layout
+setters ran. Full-dialog controls can inherit their geometry. A missing
+relative key with a zero relative anchor remains indistinguishable from
+an absolute position in the existing format. This check also cannot
+establish the original identity of a parent recycled before capture.
+
+The editor reopened and compiled the library with 437 matching bodies,
+688 function IDs and 454 visible paths preserved. R615 rebuilt KSP and
+Station. All 311 and 145 field verdicts matched R606. The package audit
+passed on both archives, including the final callback check in R618.
+Seven damaged callback variants were rejected. These are offline tests
+and script checks, without a playthrough.
+
+R616 exited successfully with 854 PASS lines. The verifier and insertion
+point check were refined during that run. The focused stock-layout suite
+and both archive inspections were rerun with the final verifier.

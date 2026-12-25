@@ -11,6 +11,8 @@ void UMSX_DrainLayout(bool apply) {
     string name;
     int id;
     int seat;
+    string pending;
+    int count;
     while (i<uxLayoutCount) {
         if (i<4096) {
             name=uxLayoutNames[i];
@@ -27,9 +29,20 @@ void UMSX_DrainLayout(bool apply) {
             DataTableValueRemove(true,row+"I");
             DataTableValueRemove(true,row+"P");
         }
-        if (apply) {
+        // The signed count spans both the page and the spill rows.
+        // Consume it even on cancellation or after a failed placement.
+        pending="UMS.deferUI.pending."+IntToString(id);
+        count=0;
+        if (DataTableValueExists(true,pending)) { count=DataTableGetInt(true,pending); }
+        if (count>1) { DataTableSetInt(true,pending,count-1); }
+        else if (count< -1) { DataTableSetInt(true,pending,count+1); }
+        else { DataTableValueRemove(true,pending); }
+        if (apply && DataTableGetString(true,"UMS.VerifyError")=="") {
             if (name=="" || id<=0 || seat<=0 || seat>=c_maxPlayers) {
                 DataTableSetString(true,"UMS.VerifyError","Invalid deferred UI slot "+IntToString(i));
+            }
+            else if (count<=0) {
+                DataTableSetString(true,"UMS.VerifyError","Retired deferred UI target "+name+" P"+IntToString(seat));
             }
             else { UMSX_Layout(name,id,seat,false); }
         }
@@ -48,10 +61,17 @@ void UMSX_EndLayout() {
 }
 void UMSX_DeferLayout(string k,int id,int p) {
     string row;
+    int count=0;
     if (!uxLayoutPending) {
         UMSX_Layout(k,id,p,false);
         return;
     }
+    // A negative count identifies a batch containing a retired target.
+    row="UMS.deferUI.pending."+IntToString(id);
+    if (DataTableValueExists(true,row)) { count=DataTableGetInt(true,row); }
+    if (count<0) { count-=1; }
+    else { count+=1; }
+    DataTableSetInt(true,row,count);
     if (uxLayoutCount<4096) {
         uxLayoutNames[uxLayoutCount]=k;
         uxLayoutIds[uxLayoutCount]=id;

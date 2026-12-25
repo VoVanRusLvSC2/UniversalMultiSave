@@ -473,6 +473,28 @@ a.UMSL_Grid("onlyFull",502,false);
 assert.deepEqual(full,[[502,2,true]]);
 console.log("PASS full-dialog property without a position record survives grid remapping");
 
+// Validate before switching away from a stretched control. A missing
+// relative anchor cannot safely be interpreted as absolute placement.
+const baselineFull=full.length;
+for(const [row,ref,owner,stretch] of [
+ ['1 4 2 3','unknown',0,1],['1 4 2 3','self',811,1],
+ ['1 4 2 3','',0,1],['1 0 0','',0,1],['1 0 0 xyz','',0,1],
+ ['1 0 0 0 extra','',0,1],['1 0 0 0','',0,3],['','parent',444,1]
+]){
+ placements.length=0;
+ if(owner)a.UMSX_Key(ref,0,owner);
+ a.UMS_SaveInt('childfull',stretch);
+ a.UMS_SaveString('childpos',row);
+ a.UMS_SaveString('childrel',ref);
+ a.UMSX_Layout('child',811,2,false);
+ assert.match(table.get('UMS.VerifyError')??'',/layout.*child P2/);
+ assert.equal(placements.length,0);
+ assert.equal(full.length,baselineFull);
+ table.delete('UMS.VerifyError');
+ if(owner)a.UMSX_Key(ref,owner,0);
+}
+console.log('PASS invalid anchor, dimensions and stretch fail before any layout setter');
+
 load(null,['UMSX_DrainLayout','UMSX_BeginLayout','UMSX_EndLayout']);
 const applied=[];
 Object.assign(a,{uxLayoutCount:0,uxLayoutIds:[],uxLayoutNames:[],uxLayoutPlayers:[],
@@ -496,6 +518,41 @@ a.UMSX_DeferLayout("outside",101,1);
 assert.deepEqual(applied,[["replacement",100,2,false],["outside",101,1,false]]);
 assert.equal([...table.keys()].some(k=>k.startsWith("UMS.deferUI.")),false);
 console.log("PASS deferred layout 4095/4096/4097/9000 placements with stale batch disposal and immediate fallback");
+
+// A parent rebuild may retire an already queued child, including during
+// the yield between pages. Reusing the number must not authorize old rows.
+for(const boundary of [0,512,4096]){
+ applied.length=0;
+ a.UMSX_BeginLayout();
+ for(let i=0;i<boundary;i++)a.UMSX_DeferLayout('peer'+i,901,1);
+ a.UMSX_DeferLayout('retired',902,2);
+ const recycle=()=>{
+  a.UMSL47_ForgetControl(902);
+  a.UMSX_DeferLayout('replacement',902,2);
+ };
+ if(!boundary)recycle();
+ a.Wait=()=>{if(applied.length===boundary)recycle()};
+ a.UMSX_EndLayout();
+ assert.equal(applied.length,boundary);
+ assert.match(table.get('UMS.VerifyError')??'',/Retired deferred UI.*retired/);
+ table.delete('UMS.VerifyError');
+ assert(![...table.keys()].some(k=>k.startsWith('UMS.deferUI.')));
+ a.Wait=()=>{};
+ applied.length=0;
+ a.UMSX_BeginLayout();
+ a.UMSX_DeferLayout('fresh',902,2);
+ a.UMSX_EndLayout();
+ assert.deepEqual(applied,[['fresh',902,2,false]]);
+}
+applied.length=0;
+table.set('UMS.VerifyError','original failure');
+a.UMSX_BeginLayout();
+a.UMSX_DeferLayout('unreachable',88,1);
+a.UMSX_EndLayout();
+assert.equal(table.get('UMS.VerifyError'),'original failure');
+assert.equal(applied.length,0);
+table.delete('UMS.VerifyError');
+console.log('PASS retired layout targets at row 0, yield and spill boundary, cleanup and fresh retry');
 
 // Keep the coordinates and the original native invocation independent of future moves.
 const subscriptions=[];

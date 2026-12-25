@@ -168,6 +168,11 @@ void UMSX_Layout(string k,int id,int p,bool save) {
     string m=UMSX_LayoutKey(id,p);
     string v;
     string reference;
+    int stretch;
+    int anchor;
+    int relative;
+    int x;
+    int y;
     int parent;
     playergroup pg=PlayerGroupSingle(p);
     if (save) {
@@ -185,22 +190,43 @@ void UMSX_Layout(string k,int id,int p,bool save) {
         UMS_SaveString(k+"pos",DataTableGetString(true,m));
         return;
     }
-    if (UMS_LoadInt(k+"full")>0) { UMSX_DialogControlSetFullDialog(id,pg,UMS_LoadInt(k+"full")==2); }
+    // Resolve the complete placement before changing stretch. Full-dialog
+    // controls inherit their geometry and do not require a live anchor.
+    stretch=UMS_LoadInt(k+"full");
+    if (stretch<0 || stretch>2) {
+        DataTableSetString(true,"UMS.VerifyError","Invalid layout stretch "+k+" P"+IntToString(p));
+        return;
+    }
+    if (stretch!=2) {
+        v=UMS_LoadString(k+"pos");
+        reference=UMS_LoadString(k+"rel");
+        if (v!="") {
+            anchor=StringToInt(StringWord(v,1));
+            relative=StringToInt(StringWord(v,2));
+            x=StringToInt(StringWord(v,3));
+            y=StringToInt(StringWord(v,4));
+            if (v!=IntToString(anchor)+" "+IntToString(relative)+" "+IntToString(x)+" "+IntToString(y)
+                || (reference=="" && relative!=0)) {
+                DataTableSetString(true,"UMS.VerifyError","Invalid layout coordinates "+k+" P"+IntToString(p));
+                return;
+            }
+        }
+        if (reference!="") {
+            parent=0;
+            if (DataTableValueExists(true,"UMS.key."+reference)) { parent=DataTableGetInt(true,"UMS.key."+reference); }
+            if (v=="" || parent<=0 || parent==id) {
+                DataTableSetString(true,"UMS.VerifyError","Invalid layout parent "+k+" P"+IntToString(p)+" "+reference);
+                return;
+            }
+        }
+    }
+    if (stretch>0) { UMSX_DialogControlSetFullDialog(id,pg,stretch==2); }
     else if (DataTableValueExists(true,m+"F") && UMSX_StandardControl(id)) {
         // A later stretch must not override the saved size and anchors.
         if (DataTableGetBool(true,m+"F")) { DialogControlSetFullDialog(id,pg,false); }
         DataTableValueRemove(true,m+"F");
     }
-    if (UMS_LoadInt(k+"full")==2) { return; }
-    v=UMS_LoadString(k+"pos");
-    if (v=="") { return; }
-    reference=UMS_LoadString(k+"rel");
-    if (reference=="") {
-        UMSX_DialogControlSetPosition(id,pg,StringToInt(StringWord(v,1)),StringToInt(StringWord(v,3)),StringToInt(StringWord(v,4)));
-        return;
-    }
-    if (!DataTableValueExists(true,"UMS.key."+reference)) { uxSkipped+=1; return; }
-    parent=DataTableGetInt(true,"UMS.key."+reference);
-    if (parent<=0 || parent==id) { uxSkipped+=1; return; }
-    UMSX_DialogControlSetPositionRelative(id,pg,StringToInt(StringWord(v,1)),parent,StringToInt(StringWord(v,2)),StringToInt(StringWord(v,3)),StringToInt(StringWord(v,4)));
+    if (stretch==2 || v=="") { return; }
+    if (reference=="") { UMSX_DialogControlSetPosition(id,pg,anchor,x,y); }
+    else { UMSX_DialogControlSetPositionRelative(id,pg,anchor,parent,relative,x,y); }
 }

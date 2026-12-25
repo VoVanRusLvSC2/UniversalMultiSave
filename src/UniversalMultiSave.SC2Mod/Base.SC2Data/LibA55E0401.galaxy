@@ -1036,6 +1036,12 @@ void ums_resetControl(int id) {
         DataTableValueRemove(true,"UMS.key."+alias);
         head="UMS.alias."+alias;
     }
+    // Invalidate only outstanding placements. A replacement using this
+    // number must not reauthorize a previous generation in the same pass.
+    k="UMS.deferUI.pending."+base;
+    if (DataTableValueExists(true,k) && DataTableGetInt(true,k)>0) {
+        DataTableSetInt(true,k,0-DataTableGetInt(true,k));
+    }
     DataTableValueRemove(true,"UMS.xml."+base);
     DataTableValueRemove(true,"UMS.fadeEnd."+base);
     while (p<c_maxPlayers) {
@@ -2479,6 +2485,11 @@ void UMSX_Layout(string k,int id,int p,bool save) {
     string m=UMSX_LayoutKey(id,p);
     string v;
     string reference;
+    int stretch;
+    int anchor;
+    int relative;
+    int x;
+    int y;
     int parent;
     playergroup pg=PlayerGroupSingle(p);
     if (save) {
@@ -2496,24 +2507,45 @@ void UMSX_Layout(string k,int id,int p,bool save) {
         UMS_SaveString(k+"pos",DataTableGetString(true,m));
         return;
     }
-    if (UMS_LoadInt(k+"full")>0) { UMSX_DialogControlSetFullDialog(id,pg,UMS_LoadInt(k+"full")==2); }
+    // Resolve the complete placement before changing stretch. Full-dialog
+    // controls inherit their geometry and do not require a live anchor.
+    stretch=UMS_LoadInt(k+"full");
+    if (stretch<0 || stretch>2) {
+        DataTableSetString(true,"UMS.VerifyError","Invalid layout stretch "+k+" P"+IntToString(p));
+        return;
+    }
+    if (stretch!=2) {
+        v=UMS_LoadString(k+"pos");
+        reference=UMS_LoadString(k+"rel");
+        if (v!="") {
+            anchor=StringToInt(StringWord(v,1));
+            relative=StringToInt(StringWord(v,2));
+            x=StringToInt(StringWord(v,3));
+            y=StringToInt(StringWord(v,4));
+            if (v!=IntToString(anchor)+" "+IntToString(relative)+" "+IntToString(x)+" "+IntToString(y)
+                || (reference=="" && relative!=0)) {
+                DataTableSetString(true,"UMS.VerifyError","Invalid layout coordinates "+k+" P"+IntToString(p));
+                return;
+            }
+        }
+        if (reference!="") {
+            parent=0;
+            if (DataTableValueExists(true,"UMS.key."+reference)) { parent=DataTableGetInt(true,"UMS.key."+reference); }
+            if (v=="" || parent<=0 || parent==id) {
+                DataTableSetString(true,"UMS.VerifyError","Invalid layout parent "+k+" P"+IntToString(p)+" "+reference);
+                return;
+            }
+        }
+    }
+    if (stretch>0) { UMSX_DialogControlSetFullDialog(id,pg,stretch==2); }
     else if (DataTableValueExists(true,m+"F") && UMSX_StandardControl(id)) {
         // A later stretch must not override the saved size and anchors.
         if (DataTableGetBool(true,m+"F")) { DialogControlSetFullDialog(id,pg,false); }
         DataTableValueRemove(true,m+"F");
     }
-    if (UMS_LoadInt(k+"full")==2) { return; }
-    v=UMS_LoadString(k+"pos");
-    if (v=="") { return; }
-    reference=UMS_LoadString(k+"rel");
-    if (reference=="") {
-        UMSX_DialogControlSetPosition(id,pg,StringToInt(StringWord(v,1)),StringToInt(StringWord(v,3)),StringToInt(StringWord(v,4)));
-        return;
-    }
-    if (!DataTableValueExists(true,"UMS.key."+reference)) { uxSkipped+=1; return; }
-    parent=DataTableGetInt(true,"UMS.key."+reference);
-    if (parent<=0 || parent==id) { uxSkipped+=1; return; }
-    UMSX_DialogControlSetPositionRelative(id,pg,StringToInt(StringWord(v,1)),parent,StringToInt(StringWord(v,2)),StringToInt(StringWord(v,3)),StringToInt(StringWord(v,4)));
+    if (stretch==2 || v=="") { return; }
+    if (reference=="") { UMSX_DialogControlSetPosition(id,pg,anchor,x,y); }
+    else { UMSX_DialogControlSetPositionRelative(id,pg,anchor,parent,relative,x,y); }
 }
 int uxLayoutCount;
 string[4096] uxLayoutNames;
@@ -2528,6 +2560,8 @@ void UMSX_DrainLayout(bool apply) {
     string name;
     int id;
     int seat;
+    string pending;
+    int count;
     while (i<uxLayoutCount) {
         if (i<4096) {
             name=uxLayoutNames[i];
@@ -2544,9 +2578,20 @@ void UMSX_DrainLayout(bool apply) {
             DataTableValueRemove(true,row+"I");
             DataTableValueRemove(true,row+"P");
         }
-        if (apply) {
+        // The signed count spans both the page and the spill rows.
+        // Consume it even on cancellation or after a failed placement.
+        pending="UMS.deferUI.pending."+IntToString(id);
+        count=0;
+        if (DataTableValueExists(true,pending)) { count=DataTableGetInt(true,pending); }
+        if (count>1) { DataTableSetInt(true,pending,count-1); }
+        else if (count< -1) { DataTableSetInt(true,pending,count+1); }
+        else { DataTableValueRemove(true,pending); }
+        if (apply && DataTableGetString(true,"UMS.VerifyError")=="") {
             if (name=="" || id<=0 || seat<=0 || seat>=c_maxPlayers) {
                 DataTableSetString(true,"UMS.VerifyError","Invalid deferred UI slot "+IntToString(i));
+            }
+            else if (count<=0) {
+                DataTableSetString(true,"UMS.VerifyError","Retired deferred UI target "+name+" P"+IntToString(seat));
             }
             else { UMSX_Layout(name,id,seat,false); }
         }
@@ -2565,10 +2610,17 @@ void UMSX_EndLayout() {
 }
 void UMSX_DeferLayout(string k,int id,int p) {
     string row;
+    int count=0;
     if (!uxLayoutPending) {
         UMSX_Layout(k,id,p,false);
         return;
     }
+    // A negative count identifies a batch containing a retired target.
+    row="UMS.deferUI.pending."+IntToString(id);
+    if (DataTableValueExists(true,row)) { count=DataTableGetInt(true,row); }
+    if (count<0) { count-=1; }
+    else { count+=1; }
+    DataTableSetInt(true,row,count);
     if (uxLayoutCount<4096) {
         uxLayoutNames[uxLayoutCount]=k;
         uxLayoutIds[uxLayoutCount]=id;

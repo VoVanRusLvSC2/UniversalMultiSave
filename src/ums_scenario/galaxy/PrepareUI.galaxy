@@ -3,7 +3,11 @@ bool UMSX_Prepare(bool testConds,bool runActions) {
     if (!runActions) { return true; }
     UMSX_BeginLayout();
     UMS_AutoPrepareFields();
-    UMS_AutoRefresh();
+    if (DataTableGetString(true,"UMS.VerifyError")=="") { UMS_AutoRefresh(); }
+    // Drain owns queue cleanup even after an earlier error. Reading
+    // partially rebound controls would hide the original failure.
     UMSX_EndLayout();
+    if (DataTableGetString(true,"UMS.VerifyError")!="") { return false; }
+    // @stock_checks
     return true;
 }

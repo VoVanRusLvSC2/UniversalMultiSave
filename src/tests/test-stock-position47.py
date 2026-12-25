@@ -28,6 +28,33 @@ for args in ["DialogControlSetFullDialog(gv_ui,PlayerGroupAll(),true)",
     assert layout_recipes(re.sub(r"DialogControlSetPosition\(.*\);",args+";",source),seen)
     assert seen=={"gv_ui"}
 
+# Exercise the generated callback, including where verification is inserted.
+from widget_vm48 import install
+prepare = quickjs.Context()
+start = code.index("bool UMSX_Prepare(")
+install(prepare,code[start:code.index("\n}",start)+2])
+prepare.eval("""
+let calls=[],error="",failure="",gv_ui=42;
+function step(name){calls.push(name);if(name===failure)error=name}
+function UMSX_BeginLayout(){step("begin")}
+function UMS_AutoPrepareFields(){step("prepare")}
+function UMS_AutoRefresh(){step("refresh")}
+function UMSX_EndLayout(){step("drain")}
+function UMSX_CheckStock47(){step("readback")}
+function DataTableGetString(_,k){if(k!=="UMS.VerifyError")throw Error(k);return error}
+for(const [stop,expected] of [
+ ["prepare","begin,prepare,drain"],
+ ["refresh","begin,prepare,refresh,drain"],
+ ["drain","begin,prepare,refresh,drain"],
+ ["","begin,prepare,refresh,drain,readback"]
+]){
+ failure=stop;calls=[];error="";
+ UMSX_Prepare(false,true);
+ if(calls.join(",")!==expected || error!==stop)throw Error(stop+" "+calls);
+}
+""")
+print("PASS generated UI restore always drains and skips refresh or readback after failure")
+
 vm=quickjs.Context()
 vm.eval("""
 let c_maxPlayers=6,c_playerTypeUser=1,c_playerStatusActive=1,bag={},bank={},layout={};
@@ -87,6 +114,32 @@ print("PASS stock panel x100, stale journal, zero offsets, swapped players, stab
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"tools"))
 from check_compiled import verify_stock_panels,tokens,pairs
+from ums_scenario.verification.layout import verify_layout_transaction
+def check_transaction(script):
+    stream = list(tokens(script))
+    return verify_layout_transaction(stream, pairs(stream))
+
+callback = code[start:code.index("\n}",start)+2]
+assert check_transaction(callback)
+assert not check_transaction("void InitMap() {}")
+for damaged in (
+    callback.replace("UMSX_EndLayout();",""),
+    callback.replace("UMSX_EndLayout();","UMSX_EndLayout(); UMSX_EndLayout();"),
+    callback.replace("UMS.VerifyError","wrong",1),
+    callback.replace("return false;", "return true;"),
+    callback.replace("UMSX_EndLayout();", "UMSX_EndLayout(); UMS_AutoRefresh();"),
+    callback.replace("UMSX_CheckStock47(", "UMS_AutoRefresh(); UMSX_CheckStock47("),
+    'void Init(){TriggerCreate("UMSX_Prepare");}',
+):
+    assert damaged != callback
+    try:
+        check_transaction(damaged)
+    except ValueError as exc:
+        assert "UI" in str(exc)
+    else:
+        raise AssertionError("invalid layout transaction passed")
+print("PASS packed callback rejects missing guards, reordered refresh and duplicate stages")
+
 def audit(script):
     stream=list(tokens(script))
     assert verify_stock_panels(stream,pairs(stream),report.splitlines())==1

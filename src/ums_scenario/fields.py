@@ -910,7 +910,9 @@ def generate(
             if labels:
                 stock_checks=[re.sub(r"(?<![.@])\b\w+\b",lambda m:labels.get(m[0],m[0]),x).replace("@global@","") for x in stock_checks]
                 prepare=re.sub(r"(?<![.@])\b\w+\b",lambda m:labels.get(m[0],m[0]),prepare)
-            prepare=prepare.replace("    UMSX_EndLayout();","    UMSX_EndLayout();\n"+"\n".join(stock_checks))
+        if prepare.count("    // @stock_checks") != 1:
+            raise ValueError("Expected one UI readback insertion point")
+        prepare=prepare.replace("    // @stock_checks","\n".join(stock_checks))
         lines.append(prepare)
         lines = [
             x.replace("void UMS_AutoPrepare()", "void UMS_AutoPrepareFields()")

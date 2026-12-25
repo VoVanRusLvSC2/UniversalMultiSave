@@ -19,6 +19,12 @@ void UMSL47_ForgetControl(int id) {
         DataTableValueRemove(true,"UMS.key."+alias);
         head="UMS.alias."+alias;
     }
+    // Invalidate only outstanding placements. A replacement using this
+    // number must not reauthorize a previous generation in the same pass.
+    k="UMS.deferUI.pending."+base;
+    if (DataTableValueExists(true,k) && DataTableGetInt(true,k)>0) {
+        DataTableSetInt(true,k,0-DataTableGetInt(true,k));
+    }
     DataTableValueRemove(true,"UMS.xml."+base);
     DataTableValueRemove(true,"UMS.fadeEnd."+base);
     while (p<c_maxPlayers) {

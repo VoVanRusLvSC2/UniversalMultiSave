@@ -1379,6 +1379,8 @@ def verify_capture_routes(stream, ends, rows):
 def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, private=(), startup=(), region_manifest=None):
     stream = list(tokens(script))
     ends = pairs(stream)
+    from ums_scenario.verification.layout import verify_layout_transaction
+    verify_layout_transaction(stream, ends)
     from ums_scenario.verification.live_owners import verify_live_owners
     from ums_scenario.verification.widget_factory import verify_indexed_families
     from ums_scenario.verification.widget_factory import verify_frame_controls

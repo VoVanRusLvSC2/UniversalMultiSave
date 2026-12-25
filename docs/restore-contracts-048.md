@@ -87,6 +87,22 @@ factory that recycles an ID without retiring aliases remains a risk.
 The regression covers an observed reset in the same parent with the same
 control kind, a sparse history and a foreign binding.
 
+## Deferred placement
+
+The child can be restored before its anchor. Queue its placement until
+the refresh pass has published the parent keys. A per-ID pending count
+covers both the first 4096 entries and the overflow table. Reset negates
+an outstanding count. A subsequent enqueue preserves the sign, so reusing
+a number cannot authorize the retired placement. A failed or superseded
+pass still consumes every row and removes the per-ID counter at zero.
+
+[Preparation](../src/ums_scenario/galaxy/PrepareUI.galaxy) skips refresh
+after an error. Draining skips writes on failure and precedes readback.
+The [package check](../src/ums_scenario/verification/layout.py) compares
+the executable prefix to the template, ignoring comments and generated
+local declarations. The independent [behavioral test](../src/tests/test-stock-position47.py)
+injects errors at preparation, refresh and drain.
+
 ## Next subsystem reviews after UI
 
 Apply the same separation of ownership, storage, reconstruction and evidence.
