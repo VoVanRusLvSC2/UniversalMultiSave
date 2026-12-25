@@ -1220,3 +1220,18 @@ and Roleplay were unchanged. No bindings disappeared. Four fields now
 have a reconstruction route, leaving 96 in that specific inventory.
 No Partial verdict was promoted. The other seven archives were tested
 on R620 only. Neither run included an in-game load.
+
+## R628–R630 — styling and independent counters
+
+A failing regression showed that a local spacing increment before a
+style setter lost the constructor. The post-assignment AST pass now
+distinguishes scalar paths from unproven indices. It keeps styling,
+normal and hover artwork and image types on the exact assigned cell.
+An increment that changes a selector cannot cross a later setter.
+A shadowed setter or a computed texture is not proof of safe ownership.
+
+R629 built and inspected all twelve maps. Relative to R620, the report
+comparison retained every field and UI mechanism and added 24 UI records,
+including the eight R626 records. The additional eight constructors in
+Fallen cover two arrow buttons, three label arrays and three wave fields.
+R630 completed with 858 PASS lines. No in-game testing in this run.

@@ -82,6 +82,34 @@ check(tail.replace("GAP", "gap += 2; DialogControlCreate(Other(DialogControlLast
 print("PASS local counters may end a claim without crossing aliases, callbacks or later setters")
 
 
+# A local spacing change cannot change the identity of an indexed label.
+style = 'libNtve_gf_SetDialogItemStyle(gv_frame[i][j], "Caption", PlayerGroupAll());'
+check(tail.replace("GAP", "gap += 20; " + style), True)
+shift = tail.replace("int gap;", "int gap; int column;").replace("[j]", "[column]")
+check(shift.replace("GAP", "column += 1; " + style.replace("[j]", "[column]")), False)
+check(tail.replace("GAP", "gap += 20; " + style.replace('"Caption"', "TextFromBank()")), False)
+art = """
+    libNtve_gf_SetDialogItemImage(DialogControlLastCreated(), "Normal.dds", PlayerGroupAll());
+    libNtve_gf_SetDialogItemImageType(DialogControlLastCreated(), c_triggerImageTypeNormal, PlayerGroupAll());
+    libNtve_gf_SetDialogItemImage2(gv_frame[i][j], "Hover.dds", PlayerGroupAll());
+"""
+check(tail.replace("GAP", art), True)
+for key, value in [
+    ('"Hover.dds"', 'NextTexture()'),
+    ("c_triggerImageTypeNormal", "GetImageType()"),
+    ('"Normal.dds"', 'DialogControlLastCreated()'),
+    ('"Hover.dds", PlayerGroupAll()', '"Hover.dds", Audience()'),
+    ('Image2(gv_frame[i][j]', 'Image2(gv_frame[j][i]'),
+]:
+    check(tail.replace("GAP", art.replace(key, value)), False)
+check("void libNtve_gf_SetDialogItemImage2(){}\n" + tail.replace("GAP", art), False)
+single = source.replace("[4][3]", "").replace("[i][j]", "")
+single = single.replace("\n}", "\n    " + style.replace("[i][j]", "") + "\n}")
+_, single_report = generate(single, [], [], expanded=True)
+assert "LiveControl48\tControl\tgv_frame\tgv_host" in single_report, single_report
+print("PASS scalar and indexed styling preserves same-slot identity across independent local changes")
+
+
 # A local ID used only for a synchronous tint update needs no saved frame.
 borrow = """
 void Select(int i,int j) {

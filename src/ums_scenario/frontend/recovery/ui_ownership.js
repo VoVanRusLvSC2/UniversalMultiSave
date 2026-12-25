@@ -546,70 +546,16 @@ function umsWidgets(file,text,lazy=[]) {
         }
         return null;
     }
-    // Only the post-assignment scan may consume these setters. Do not
-    // broaden journalOnly, which also proves pre-assignment handoffs.
     const relativeControls=[], anchorUses=new Map(), selectionUses=new Map();
-    function afterClaim(expr,lhs,anchors) {
-        if (journalOnly(expr)) return true;
-        if (!sdkUI(expr)) return false;
-        const name=call(expr);
-        if (!["libNtve_gf_SetDialogItemStyle","libNtve_gf_SetDialogItemDesaturated",
-              "DialogControlSetPositionRelative"].includes(name)) return false;
-        const [item,second,third,host,relative,x,y]=expr.arguments;
-        const all=g=>call(g)==="PlayerGroupAll" && !g.arguments.length &&
-            !defs.has("PlayerGroupAll") && !hiddenCalls.has("PlayerGroupAll");
-        const numeric=v=>tag(v)==="NumericLiteral" || tag(v)==="Identifier" ||
-            (tag(v)==="PrefixUnaryExpression" && tag(v.operand)==="NumericLiteral");
-        if (!(call(item)==="DialogControlLastCreated" && sdkUI(item)) &&
-            !(claimIndices(item) && spell(item)===spell(lhs))) return false;
-        if (name==="libNtve_gf_SetDialogItemStyle")
-            return tag(second)==="StringLiteral" && all(third);
-        if (name==="libNtve_gf_SetDialogItemDesaturated")
-            return ["TrueKeyword","FalseKeyword"].includes(tag(second)) && all(third);
-        if (name!=="DialogControlSetPositionRelative" || !all(second) ||
-                ![third,relative,x,y].every(numeric)) return false;
-        const indices=claimIndices(lhs), targets=claimIndices(host);
-        if (!indices || !targets || path(host)===path(lhs) ||
-                indices.length!==targets.length || indices.some((v,i)=>v!==targets[i])) return false;
-        anchors.add(host);
-        return true;
-    }
-    // Generated loops often advance a local layout counter after the
-    // last setter. Consume only a trailing sequence. A later setter could
-    // use a different cell even when its index has the same spelling.
-    function claimTail(list, at) {
-        let locals;
-        while (at<list.length && tag(list[at])==="ExpressionStatement") {
-            const expr=list[at].expression;
-            if (tag(expr)!=="BinaryExpression" || tag(expr.left)!=="Identifier" ||
-                !["=","+=","-="].includes(spell(expr.operatorToken)) ||
-                !["NumericLiteral","Identifier"].includes(tag(expr.right))) break;
-            if (!locals) {
-                let fn=expr;
-                while (fn && tag(fn)!=="FunctionDeclaration") fn=fn.parent;
-                if (!fn?.body) break;
-                locals=new Set(fn.body.statements.filter(s=>tag(s)==="VariableDeclaration" &&
-                    spell(s.type)==="int" && s.pos<expr.pos).map(s=>spell(s.name)));
-            }
-            if (!locals.has(spell(expr.left))) break;
-            at++;
-        }
-        if (at===list.length-1 && tag(list[at])==="ReturnStatement") {
-            const result=list[at].expression;
-            if (!result || ["TrueKeyword","FalseKeyword"].includes(tag(result))) at++;
-        }
-        return at;
-    }
+    const claimTail=umsControlClaimTail({tag,spell,call,sdkUI,defs,hiddenCalls,shadowedConstants,
+        path,claimIndices,localIndices,journalOnly});
     function recordNative(n,kind,creator) {
         const stmt=n.parent, list=stmt.parent?.statements;
         if (!kind || !list || stmt.expression!==n) return;
         const at=list.indexOf(stmt);
         if (at<0) return;
-        let end=at+1;
         const anchors=new Set();
-        while (end<list.length && tag(list[end])==="ExpressionStatement" &&
-                afterClaim(list[end].expression,n.left,anchors)) end++;
-        end=claimTail(list,end);
+        const end=claimTail(list,at+1,n.left,anchors);
         if (end<list.length) {
             if (tag(list[end])!=="ExpressionStatement") return;
             const next=list[end].expression;

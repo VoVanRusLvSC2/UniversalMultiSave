@@ -35,3 +35,76 @@ function umsControlReplacements({tag,spell,call,sdkUI,defs,visibilityOnly,localI
     }
     return {hidden,replacement};
 }
+
+function umsControlClaimTail({tag,spell,call,sdkUI,defs,hiddenCalls,shadowedConstants,
+                              path,claimIndices,localIndices,journalOnly}) {
+    // Only the post-assignment scan may consume these setters. Do not
+    // broaden journalOnly, which also proves pre-assignment handoffs.
+    const axes=node=>claimIndices(node) ?? localIndices(node);
+    const textures=new Set(["libNtve_gf_SetDialogItemImage","libNtve_gf_SetDialogItemImage2",
+        "libNtve_gf_SetDialogItemStyle"]);
+    function afterClaim(expr,lhs,anchors,advanced) {
+        if (!advanced && journalOnly(expr)) return true;
+        if (!sdkUI(expr)) return false;
+        const name=call(expr);
+        if (!textures.has(name) && !["libNtve_gf_SetDialogItemImageType","libNtve_gf_SetDialogItemDesaturated",
+              "DialogControlSetPositionRelative"].includes(name)) return false;
+        const [item,second,third,host,relative,x,y]=expr.arguments;
+        const all=g=>call(g)==="PlayerGroupAll" && !g.arguments.length &&
+            !defs.has("PlayerGroupAll") && !hiddenCalls.has("PlayerGroupAll");
+        const numeric=v=>tag(v)==="NumericLiteral" || tag(v)==="Identifier" ||
+            (tag(v)==="PrefixUnaryExpression" && tag(v.operand)==="NumericLiteral");
+        if (!(call(item)==="DialogControlLastCreated" && sdkUI(item)) &&
+            !(axes(item) && spell(item)===spell(lhs))) return false;
+        if (textures.has(name))
+            return tag(second)==="StringLiteral" && all(third);
+        if (name==="libNtve_gf_SetDialogItemImageType")
+            return all(third) && (tag(second)==="NumericLiteral" ||
+                (tag(second)==="Identifier" && umsUIConstants.has(spell(second)) &&
+                 !shadowedConstants.has(spell(second))));
+        if (name==="libNtve_gf_SetDialogItemDesaturated")
+            return ["TrueKeyword","FalseKeyword"].includes(tag(second)) && all(third);
+        if (name!=="DialogControlSetPositionRelative" || !all(second) ||
+                ![third,relative,x,y].every(numeric)) return false;
+        const indices=axes(lhs), targets=axes(host);
+        if (!indices || !targets || path(host)===path(lhs) ||
+                indices.length!==targets.length || indices.some((v,i)=>v!==targets[i])) return false;
+        anchors.add(host);
+        return true;
+    }
+    // Local spacing counters may be interleaved with styling. Once a
+    // selector changes, even identical source text can name a different
+    // control. In that case only a terminal counter sequence is safe.
+    return function claimTail(list, at, lhs, anchors) {
+        const selectors=axes(lhs);
+        let advanced=false, moved=false;
+        let locals;
+        while (at<list.length && tag(list[at])==="ExpressionStatement") {
+            const expr=list[at].expression;
+            if (!moved && afterClaim(expr,lhs,anchors,advanced)) {
+                at++;
+                continue;
+            }
+            if (tag(expr)!=="BinaryExpression" || tag(expr.left)!=="Identifier" ||
+                !["=","+=","-="].includes(spell(expr.operatorToken)) ||
+                !["NumericLiteral","Identifier"].includes(tag(expr.right))) break;
+            if (!locals) {
+                let fn=expr;
+                while (fn && tag(fn)!=="FunctionDeclaration") fn=fn.parent;
+                if (!fn?.body) break;
+                locals=new Set(fn.body.statements.filter(s=>tag(s)==="VariableDeclaration" &&
+                    spell(s.type)==="int" && s.pos<expr.pos).map(s=>spell(s.name)));
+            }
+            const counter=spell(expr.left);
+            if (!locals.has(counter)) break;
+            advanced=true;
+            if (!selectors || selectors.includes(counter)) moved=true;
+            at++;
+        }
+        if (at===list.length-1 && tag(list[at])==="ReturnStatement") {
+            const result=list[at].expression;
+            if (!result || ["TrueKeyword","FalseKeyword"].includes(tag(result))) at++;
+        }
+        return at;
+    };
+}
