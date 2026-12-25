@@ -15,7 +15,7 @@ STATES = {"Supported", "Partial", "Blocked", "Unsupported", "Unstable"}
 UI_MECHANISMS = frozenset({
     "ScalarWidgetFactory", "WidgetFactory", "DelayedFactory48", "WidgetPreflight",
     "OwnedPosition", "StagedPosition", "StockPosition", "WidgetFadeHold", "VacantSlot48",
-    "SharedFactory", "ChildRebind", "LiveOwnerCheck", "LiveControl48", "SplitChild48", "Displaced48", "SharedOwnerCheck",
+    "SharedFactory", "ChildRebind", "LiveOwnerCheck", "LiveControl48", "SplitChild48", "ProjectedChild48", "Displaced48", "SharedOwnerCheck",
     "DialogLifetime", "ControlAlias", "ImageRebind", "DirectClaim48", "GuardedClaim48", "BorrowedSlot48", "BranchClaim48",
 })
 
@@ -49,7 +49,7 @@ def read_evidence(path):
                     if len(values) < 2 or not values[1]:
                         raise ValueError(f"{name}:{line}: incomplete {state} target")
                     owner = ""
-                    if state in ("GuardedClaim48", "WidgetPreflight", "DelayedFactory48", "LiveOwnerCheck", "LiveControl48", "SplitChild48", "Displaced48",
+                    if state in ("GuardedClaim48", "WidgetPreflight", "DelayedFactory48", "LiveOwnerCheck", "LiveControl48", "SplitChild48", "ProjectedChild48", "Displaced48",
                                  "SharedOwnerCheck", "SharedFactory"):
                         if len(values) < 3 or not values[2].split("\t", 1)[0]:
                             raise ValueError(f"{name}:{line}: missing {state} parent")

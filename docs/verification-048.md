@@ -1422,3 +1422,27 @@ by exact owner and arguments alongside its constructor. No other direct
 calls to those registered actions were found in the inspected main scripts.
 This does not count unavailable includes, test real clicks or certify all
 properties of any of the controls.
+
+## R662 and R664–R666 — repair a child of a surviving projection
+
+All 12 R662 archives passed inspection. The comparison against R655
+retained all field verdicts and UI routes. Ten fields gained parent
+checks across KSP, Boss, Zealot and Mercs, for 247 checked fields and
+169 independently constructible fields. Inventory remained 8,034
+Supported and 1,181 Partial with zero Blocked or Unsupported field rows.
+
+The follow-up requires a typed single assignment inside a complete
+untrimmed projection and a corresponding assignment in its emitted AST.
+The verifier requires the matching window builder to run before child
+preparation. The simulated window was rebuilt 100 times, with repeated
+preparation. It reused its children, replaced one missing child without
+touching its siblings, removed a future slot and rejected a foreign parent.
+The full R665 suite exited with 875 PASS lines.
+
+The four affected maps were rebuilt. R664 KSP gained three constructors
+and placements. Its first inspection used the older verifier, which did
+not recognize ProjectedChild48. Inspection with the matching verifier passed.
+R666 Zealot gained three more, Mercs one and Boss none. The Boss field
+remains owner-checked only. All four preserved the R662 field verdicts
+and prior constructors. This last comparison is a four-map delta. No
+client run, actual input or whole-mission verification was performed.

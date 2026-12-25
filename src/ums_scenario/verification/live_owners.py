@@ -49,7 +49,7 @@ def verify_live_owners(stream, ends, rows):
             if kind != "Control" or key in claims:
                 raise ValueError(f"Bad live UI owner entry {child}")
             claims[key] = (child, parent)
-        if row.startswith("SplitChild48\t"):
+        if row.startswith(("SplitChild48\t", "ProjectedChild48\t")):
             _, kind, child, parent = row.split("\t")
             if kind != "Control" or child in split:
                 raise ValueError(f"Bad split child {child}")

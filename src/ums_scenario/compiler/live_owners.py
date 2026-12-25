@@ -233,6 +233,17 @@ def split_indexed_children(tree, owners, kinds, builders, alternatives, report):
     for name, role, offset in facts.get("registrations", ()):
         if role == "Control":
             assignments[name].append(offset)
+    projections = {}
+
+    def writes(parent, name):
+        # The builder can drop a tail while still spanning its source range.
+        # Inspect the actual output before relying on its returned handles.
+        if parent not in projections:
+            replay = index("void ProjectControls(){\n" + builders[parent] + "\n}")
+            found = () if replay["errors"] else replay["widgets"].get("registrations", ())
+            projections[parent] = Counter(field for field, role, _ in found if role == "Control")
+        return projections[parent][name]
+
     trimmed = {}
     for path, parent in list(owners.items()):
         if parent not in builders:
@@ -256,6 +267,11 @@ def split_indexed_children(tree, owners, kinds, builders, alternatives, report):
             included = (spec and len(spec) == 3 and builders[parent] == spec[0]
                         and assignments[name] and "[" not in parent
                         and all(spec[1] <= pos < spec[2] for pos in assignments[name]))
+            if included and path in kinds and len(assignments[name]) == 1 and writes(parent, name) == 1:
+                # PrepareRaw reuses a positive ID from the parent and only
+                # allocates a missing child. An absent record clears the slot.
+                report.append(f"ProjectedChild48\tControl\t{path}\t{parent}")
+                continue
             if not included:
                 del owners[path]
             kinds.pop(path, None)
