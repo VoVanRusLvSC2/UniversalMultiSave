@@ -1,6 +1,6 @@
 // Private stock panels have a single path and no authored state except
 // placement. Carry an independent roster so a lost seat cannot skip readback.
-bool UMSF48_PanelState(string key,int id,string path,int phase) {
+bool UMSF49_StockState(string key,int id,string path,int phase,int expectedKind) {
     int p=1;
     int mask=1;
     int full;
@@ -18,7 +18,7 @@ bool UMSF48_PanelState(string key,int id,string path,int phase) {
     if (phase==2) { channel="UMS.VerifyError"; }
     if (phase!=1 && live) {
         if (!DataTableValueExists(true,xml) || DataTableGetString(true,xml)!=path) { reason="path"; }
-        else if (DialogControlGetType(id)!=c_triggerControlTypePanel) { reason="type"; }
+        else if (DialogControlGetType(id)!=expectedKind) { reason="type"; }
     }
     if (phase==0 && reason=="") {
         if (live) {
@@ -45,7 +45,7 @@ bool UMSF48_PanelState(string key,int id,string path,int phase) {
             }
             else {
                 full=UMS_LoadInt(k+"full");
-                if (kind!=c_triggerControlTypePanel+1) { reason="seat type"; }
+                if (kind!=expectedKind+1) { reason="seat type"; }
                 else if (full!=1 && full!=2) { reason="stretch"; }
                 else if (full==1) {
                     pos=UMS_LoadString(k+"pos");
@@ -64,6 +64,14 @@ bool UMSF48_PanelState(string key,int id,string path,int phase) {
     if (reason=="") { return true; }
     DataTableSetString(true,channel,"Stock panel "+path+" "+key+" invalid "+reason);
     return false;
+}
+
+bool UMSF48_PanelState(string key,int id,string path,int phase) {
+    return UMSF49_StockState(key,id,path,phase,c_triggerControlTypePanel);
+}
+
+bool UMSF49_ButtonState(string key,int id,string path,int phase) {
+    return UMSF49_StockState(key,id,path,phase,c_triggerControlTypeButton);
 }
 
 // Only an authored size setter on a proven startup panel enables these reads.

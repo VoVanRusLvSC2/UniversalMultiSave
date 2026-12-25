@@ -8,7 +8,8 @@ void UMSX_StockPosition47(int id) {
     string key;
     string sizeKey;
     bool standard=UMSX_StandardControl(id);
-    if (!standard && DialogControlGetType(id)!=c_triggerControlTypePanel) { return; }
+    if (!standard && DialogControlGetType(id)!=c_triggerControlTypePanel &&
+        !(DialogControlGetType(id)==c_triggerControlTypeButton && DataTableValueExists(true,"UMS.xml."+IntToString(id)))) { return; }
     while (p<c_maxPlayers) {
         if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive) {
             if (standard && !DialogControlIsFullDialog(id,p)) {
@@ -67,7 +68,7 @@ void UMSX_CheckStock47(string key,int id) {
     else if (UMS_LoadInt(key+"Slot47")==2) {
         if (!UMS_LoadBool(key+"UILive")) { return; }
     }
-    else if (kind==c_triggerControlTypePanel) {
+    else if (kind==c_triggerControlTypePanel || (UMS_LoadInt(key+"Panel48")!=0 && kind==c_triggerControlTypeButton)) {
         if (!UMS_LoadBool(key+"Live")) { return; }
     }
     else if (!standard || UMS_LoadInt(key+"Child")!=2) { return; }

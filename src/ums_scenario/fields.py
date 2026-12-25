@@ -39,7 +39,11 @@ def layout_recipes(source, positioned=None):
     if tree["errors"]:
         return {}
     if positioned is not None:
+        fixed={name for name,_,_,_,_,sized in tree.get("widgets",{}).get("startupPositions",()) if not sized}
         for name,rows in tree["stockRecipes"]:
+            if (name in fixed and name in tree["positionedLayouts"] and len(rows)==1
+                    and not rows[0][0] and rows[0][1]=="c_triggerControlTypeButton"):
+                positioned.add(name)
             if name in tree["positionedLayouts"] and all(r[1]=="c_triggerControlTypePanel" for r in rows):
                 positioned.add(name + "".join(f"[i{j}]" for j in range(len(rows[0][0]))))
     return {

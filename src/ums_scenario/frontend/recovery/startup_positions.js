@@ -30,7 +30,8 @@ function umsStartupPositions(file, body, chain, output, ctx) {
     for(let i=1;i<body.length;i++) {
         const hook=body[i-1].expression, assign=body[i].expression;
         if(tag(body[i-1])!=="ExpressionStatement" || tag(body[i])!=="ExpressionStatement" ||
-           !direct(hook,"DialogControlHookupStandard") || spell(hook.arguments[0])!=="c_triggerControlTypePanel" ||
+           !direct(hook,"DialogControlHookupStandard") || !["c_triggerControlTypePanel","c_triggerControlTypeButton"].includes(spell(hook.arguments[0])) ||
+           shadowedConstants.has(spell(hook.arguments[0])) ||
            tag(hook.arguments[1])!=="StringLiteral" || tag(assign)!=="BinaryExpression" ||
            spell(assign.operatorToken)!=="=" || !["Identifier","PropertyAccessExpression"].includes(tag(assign.left)) ||
            !direct(assign.right,"DialogControlLastCreated")) continue;

@@ -138,3 +138,48 @@ bank.Au3W=30;
 expect(!sizeTest(2),"wrong seat");
 """)
 print("PASS record field size, computed sibling paths, alias rejection and mapped readback")
+
+# Stock buttons share the same position codec, but their type must
+# agree with the hookup and every saved seat, even after remapping.
+button=source.replace("c_triggerControlTypePanel","c_triggerControlTypeButton")
+button_code,report=generate(button,[],[],expanded=True)
+assert "Startup button, position only" in report
+assert check(button_code)==1
+try:
+    check(button_code.replace("UMSF49_ButtonState(","UMSF48_PanelState("))
+except ValueError:
+    pass
+else:
+    raise AssertionError("button accepted panel guard")
+vm.eval("""
+globalThis.c_triggerControlTypeButton=12;
+kind=12;bag["UMS.xml.44"]="UI/Body";
+bank={ALive:true,ASeats48:27,Au1Type:13,Au3Type:13,Au4Type:13,
+      Au1full:1,Au3full:1,Au4full:2,Au1pos:"0 0 0 -20",Au3pos:"0 0 10 -20"};
+for(let i=0;i<100;i++){
+    for(let phase=0;phase<3;phase++)
+        expect(UMSF49_ButtonState("A",44,"UI/Body",phase),"button phase");
+    x=10;bag["UMS.VerifyError"]="";
+    UMSX_CheckStock47("A",44);
+    expect(!bag["UMS.VerifyError"],"mapped button");
+    x=13;UMSX_CheckStock47("A",44);
+    expect(bag["UMS.VerifyError"].includes("P4"),"wrong button offset");
+}
+bank.Au3Type=7;
+expect(!UMSF49_ButtonState("A",44,"UI/Body",1),"panel in button record");
+""")
+
+vm.eval("""
+function DataTableSetBool(_,key,v){bag[key]=v;}
+function UMSX_LayoutKey(id,p){return id+"-"+p;}
+function UMSX_LayoutParent(key,parent){bag[key+"P"]=parent;}
+x=0;
+UMSX_StockPosition47(44);
+expect(bag["44-4"]==="0 0 0 -20" && bag["44-3F"]===true,"baseline geometry");
+x=37;
+UMSX_StockPosition47(44);
+expect(bag["44-4"]==="0 0 37 -20" && !("44-2" in bag),"updated seat geometry");
+UMSX_StockPosition47(45);
+expect(!("45-4" in bag),"unbound XML button");
+""")
+print("PASS stock button geometry capture, owner path, remapped seats and type mismatch")
