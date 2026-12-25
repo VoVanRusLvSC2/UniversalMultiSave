@@ -27,6 +27,12 @@ def describe_widgets(report, *, children, builders, eligible, shared_recipes,
         if len(parts) != 4 or parts[0] != "Partial":
             continue
         _, kind, path, reason = parts
+        if path in getattr(shared_recipes, "artwork", {}):
+            subtype = shared_recipes.artwork[path]
+            report[i] = (f"Supported\tControl\t{path}\tShared scalar {subtype}. Named window, single writer, "
+                         "future retirement, membership, placement and seat journal checked. "
+                         "Localized text verified by payload presence.")
+            continue
         if path in getattr(shared_recipes, "labels", ()):
             report[i] = (f"Supported\tControl\t{path}\tShared stock label. Factory, membership, owner, "
                          "placement, style, tint and seat flags checked. Localized text verified by presence.")

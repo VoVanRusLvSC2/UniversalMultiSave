@@ -80,6 +80,15 @@ for(kind of [2,3,4])for(let n=0;n<100;n++){
             bank.set(key+suffix,v);
         for(const [suffix,v] of Object.entries(row))table.set(id+suffix,v);
     }
+    if(kind===2 || kind===3) {
+        const artwork=kind===2 ? UMSF49_ArtworkImage : UMSF49_ArtworkLabel;
+        if(!artwork("k",0,true)||!artwork("k",child,false))throw Error("artwork seat transfer");
+        bank.set("ku1Type",0);
+        if(artwork("k",0,true))throw Error("missing artwork type");
+        bank.set("ku1Type",kind+1);
+        if(artwork("k",child+1,false))throw Error("invalid artwork handle");
+        if(!artwork("k",child,false))throw Error("repeated artwork readback");
+    }
     if(kind===3) {
         const shared=(before)=>UMSF49_SharedLabel("k",before?0:child,before);
         if(shared(true))throw Error("accepted missing style and tint");

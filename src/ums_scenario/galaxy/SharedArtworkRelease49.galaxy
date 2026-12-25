@@ -1,0 +1,7 @@
+
+    if (mask==0 && p>0) {
+        UMS_RegisterControl(k,0);
+        UMSL47_ForgetControl(p);
+        DialogControlDestroy(p);
+        p=0;
+    }

@@ -87,13 +87,14 @@ class Families(dict):
         self.windows = set()
         self.retired = {}
         self.owner_checks = set()
+        self.artwork = {}
         self.labels = set()
         self.checkboxes = set()
         self.buttons = set()
 
     @property
     def stock(self):
-        return self.labels | self.checkboxes | self.buttons
+        return self.labels | self.checkboxes | self.buttons | set(self.artwork)
 
 
 def project(source, shared, rows, report, recipes, excluded):
@@ -152,6 +153,9 @@ def factories(source, shared, rows, report, excluded=(), startup=()):
     recipes = Families()
     tree = index(source)
     uses = dict(tree.get("sharedUses", ()))
+    widgets = tree["widgets"]
+    controls = {r[0]:r[1:] for r in widgets.get("controlEffects", ())}
+    windows = {r[0]:r[1:] for r in widgets.get("windowEffects", ())}
     for name, info in project(source, shared, rows, report, recipes, excluded):
         path = name if info.get("single") else name + "[i0]"
         if path in recipes.hosts or info.get("single"):
@@ -213,6 +217,21 @@ def factories(source, shared, rows, report, excluded=(), startup=()):
                 if route:
                     recipes.buttons.add(path)
                     report.append(f"SharedButton49\tControl\t{path}\t{parent_path}\t{route[0]}\t{route[1]}")
+            # A scalar sibling of an alias array has a single named owner.
+            # Exclude event targets, dynamic templates and all handle escapes.
+            if (info.get("single") and parent_path==parent and name in controls and parent in windows
+                    and not info.get("before") and not info.get("setters")
+                    and not widgets.get("unknownRetirement", widgets["all"])):
+                count, changes, events, escapes = windows[parent]
+                makers, writes, reads, opaque, _ = controls[name]
+                kind = info["create"].removeprefix("libNtve_gf_CreateDialogItem")
+                if (count==1 and not events and not escapes and set(changes)<={"DialogSetVisible"}
+                        and not reads and not opaque and makers==[info["create"]]
+                        and ((kind=="Label" and info.get("caption") and
+                              set(writes)=={"libNtve_gf_SetDialogItemText"}) or
+                             (kind=="Image" and not writes))):
+                    recipes.artwork[path]=kind
+                    report.append(f"SharedArtwork49\tControl\t{path}\t{parent_path}\t{kind}")
             report.append(f"SharedOwnerCheck\tControl\t{path}\t{parent_path}")
         if info.get("caption"):
             body += galaxy("SharedUICaption").replace("@key", key)
@@ -265,6 +284,8 @@ def transfer(path, kind, loops, action, track, factories=None):
             bind = galaxy("SharedUIWindow" if kind == "Dialog" else "SharedUIBind")
             if path in factories.retired:
                 head+=f"\n    if (mask==0 && p>0) {{ {factories.retired[path]}=p; }}"
+            if path in factories.artwork:
+                bind += galaxy("SharedArtworkRelease49")
             template = head + "\n" + before + bind + tail
     if window and action in ("Save","Check","Prepare","Restore"):
         phase=("Save","Check","Prepare","Restore").index(action)
@@ -276,6 +297,8 @@ def transfer(path, kind, loops, action, track, factories=None):
             template += galaxy("SharedLabelCheck49")
         elif action == "Readback":
             template = galaxy("SharedLabelRead49")
+        if path in factories.artwork:
+            template = template.replace("UMSF49_SharedLabel(", "UMSF49_Artwork"+factories.artwork[path]+"(")
         if path in factories.buttons:
             template = template.replace("UMSF49_SharedLabel(", "UMSF49_SharedButton(").replace("Shared label", "Shared button")
         if path in factories.checkboxes:

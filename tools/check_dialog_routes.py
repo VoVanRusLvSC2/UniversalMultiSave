@@ -236,6 +236,7 @@ def verify_shared_ui(stream, ends, rows):
     factories = {}
     labels = {}
     stock_labels = {}
+    artwork = {}
     seat_routes = {}
     buttons = set()
     for line in rows:
@@ -249,6 +250,12 @@ def verify_shared_ui(stream, ends, rows):
                 if (callback, handle)==("-", "-"):
                     continue
             seat_routes[field] = callback, handle
+        if line.startswith("SharedArtwork49\t"):
+            _, role, field, owner, kind = line.split("\t")
+            if role!="Control" or field in stock_labels or "[" in field or kind not in {"Label","Image"}:
+                raise ValueError(f"Bad shared artwork {field}")
+            artwork[field]=kind
+            stock_labels[field]=owner
         if line.startswith("SharedLabel49\t"):
             _, role, field, owner = line.split("\t")
             if role != "Control" or field in stock_labels:
@@ -292,6 +299,10 @@ def verify_shared_ui(stream, ends, rows):
         claims[key] = (kind, field)
     for field, owner in stock_labels.items():
         expected = "UMSX_libNtve_gf_CreateDialogItemButton" if field in buttons else "UMSX_DialogControlCreate"
+        if field in artwork:
+            expected="UMSX_libNtve_gf_CreateDialogItem"+artwork[field]
+            if special.get(field)!="child" or special.get(owner)!="named" or (artwork[field]=="Label")!=(field in captions):
+                raise ValueError(f"Incomplete shared artwork {field}")
         if owner_checks.get(field) != owner or factories.get(field, ())[-1:] != (expected,):
             raise ValueError(f"Missing stock label factory or owner {field}")
     if any(field not in factories or special.get(field)!="child" for field in captions):
@@ -372,7 +383,8 @@ def verify_shared_ui(stream, ends, rows):
             if key not in claims:
                 continue
             kind, field = claims[key]
-            probe = ("UMSF49_SharedButton" if field in buttons else
+            probe = ("UMSF49_Artwork"+artwork[field] if field in artwork else
+                     "UMSF49_SharedButton" if field in buttons else
                      "UMSF49_SharedCheck" if field in seat_routes else "UMSF49_SharedLabel")
             section = words[j+1:keys[pos+1]-3 if pos+1<len(keys) else stop]
             block = "".join(word.removeprefix("umsLocal_").rstrip("_")
@@ -452,6 +464,8 @@ def verify_shared_ui(stream, ends, rows):
                         elif parent_field not in prepared:
                             raise ValueError(f"Shared control before parent {field}")
                     if fn=="UMS_AutoPrepareFields":
+                        if field in artwork:
+                            expected.append("if(mask==0&&p>0){UMS_RegisterControl(k,0);UMSL47_ForgetControl(p);DialogControlDestroy(p);p=0;}")
                         expected.append("p="+factory+"(p);")
                         if kind=="Dialog":
                             expected.extend(["umsSharedNew47=0;", "umsSharedNew47=p;"])

@@ -168,3 +168,15 @@ bool UMSF49_BuilderAnchor(string key,string target,int id,bool before) {
     else { DataTableSetString(true,"UMS.VerifyError","Placement mismatch "+key+" "+issue); }
     return false;
 }
+
+bool UMSF49_ArtworkLabel(string key,int id,bool before) {
+    int owner=0;
+    if (!before && id>0) { owner=DialogControlGetDialog(id); }
+    return UMSF49_SeatRecord(key,id,owner,c_triggerControlTypeLabel,before,c_triggerControlTypeLabel+2);
+}
+
+bool UMSF49_ArtworkImage(string key,int id,bool before) {
+    int owner=0;
+    if (!before && id>0) { owner=DialogControlGetDialog(id); }
+    return UMSF49_SeatRecord(key,id,owner,c_triggerControlTypeImage,before,c_triggerControlTypeImage+2);
+}

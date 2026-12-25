@@ -984,6 +984,10 @@ def generate(
             if graph.selectors:
                 signature = (signature, "selector-arrays49", sorted(graph.selectors.items()))
                 selector_arrays.emit(graph.selectors, lines, checks, stock_checks)
+    if shared_recipes and shared_recipes.artwork:
+        if not any("void UMSL47_ForgetControl(" in line for line in lines):
+            lines.append(galaxy("ForgetControl"))
+        signature=(signature,"shared-artwork49",sorted(shared_recipes.artwork.items()))
     if shared_recipes and shared_recipes.stock and not positioned:
         lines.append(galaxy("StockPosition"))
     if graph.profiles or graph.registered or graph.built or (shared_recipes and shared_recipes.stock):
@@ -1066,6 +1070,8 @@ def generate(
         prepare=galaxy("PrepareUI")
         if stock_checks:
             dims=max(len(d) for path,_,d in rows if path in positioned or path in seat_pairs or path in graph.delayed_clicks or path in graph.registered_windows or (shared_recipes and path in shared_recipes.stock))
+            if shared_recipes and shared_recipes.stock:
+                dims=max(dims,1)
             declarations=["    string k;"] + [f"    int i{i};" for i in range(dims)]
             if shared_recipes and shared_recipes.stock:
                 declarations.extend(["    int p;", "    int mask;"])
