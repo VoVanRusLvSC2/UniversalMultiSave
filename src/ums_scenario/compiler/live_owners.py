@@ -152,7 +152,7 @@ def _distinct_slots(slots, dimensions):
     return len(slots) == len({tuple(slot[i] for i in columns) for slot in slots})
 
 
-def raw_kinds(tree, owners, dimensions, handoffs=None, builders=()):
+def raw_kinds(tree, owners, dimensions, handoffs=None, builders=(), wait_sites=None):
     """All writers must prove the same native type and resolved owner.
 
     A single loop writer can cover an entire family. For separate writer
@@ -172,7 +172,12 @@ def raw_kinds(tree, owners, dimensions, handoffs=None, builders=()):
     for index, anchor in facts.get("relativeControls", ()):
         anchors[index].add(anchor)
     initial = Counter()
-    for index, kind, indices, _ in facts.get("rawControls", ()):
+    raw = list(facts.get("rawControls", ()))
+    for row, callers in facts.get("waitBorrows", ()):
+        field = sites[row[0]][0]
+        if callers and Counter(callers) == Counter((wait_sites or {}).get(field, ())):
+            raw.append(row)
+    for index, kind, indices, _ in raw:
         name, role, _ = sites[index]
         if role == "Control" and name in paths:
             child = paths[name]
@@ -246,14 +251,14 @@ def split_indexed_children(tree, owners, kinds, builders, alternatives, report):
 
 
 def emit(source, fields, exclude, report, lines, rows, raw, builders, alternatives,
-         handoffs=None, aliases=None):
+         handoffs=None, aliases=None, wait_sites=None):
     """Never claim a field already handled by a specialized restore route."""
     if not fields or "DialogControl" not in source:
         return {}
     dimensions = {p: loops for p, _, loops in rows}
     tree = index(source)
     owners = resolve(tree, {p:t for p,t in fields.items() if p not in exclude}, dimensions)
-    raw.update(raw_kinds(tree, owners, dimensions, handoffs, builders))
+    raw.update(raw_kinds(tree, owners, dimensions, handoffs, builders, wait_sites))
     split_indexed_children(tree, owners, raw, builders, alternatives, report)
     if owners:
         from .selections import linked_constructors

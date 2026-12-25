@@ -266,7 +266,7 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), markers=(
     masked_actions = clean(actions)
     from .regions import local_shapes
     geometry = local_shapes(declarations, initial, actions, data, readers)
-    frame_handles = set()
+    frame_handles = {}
     if frame_controls:
         eligible = {var for kind, var in data if kind == "int" and var.isidentifier()
                     and var not in initial and var not in control_locals}
@@ -478,6 +478,6 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), markers=(
         from .overlay import bind_overlay
         worker = bind_overlay(worker, owner, fields, overlay, overlays)
     if inferred_slots is not None:
-        inferred_slots[owner] = [(variable, cell) for variable, cell in fields
-                                 if variable in frame_handles]
+        inferred_slots[owner] = [(variable, cell, frame_handles[variable])
+                                 for variable, cell in fields if variable in frame_handles]
     return worker, count, counts

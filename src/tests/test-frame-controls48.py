@@ -1,6 +1,8 @@
 """An integer used as a control across a suspension must follow its binding."""
 from pathlib import Path
 import xml.etree.ElementTree as ET
+from ums_scenario.frontend.recovery_ast import index
+from ums_scenario.compiler.live_owners import raw_kinds
 from ums_scenario.waits import expand_waits
 from ums_scenario.verification.widget_factory import verify_frame_controls
 from ums_scenario.parser.lexer import tokens, pairs
@@ -155,3 +157,48 @@ for old, new in (("uwFrame1v0=uwDatacontrol", "uwFrame1v0=uwDataint"),
     else:
         raise AssertionError("damaged control transfer accepted")
 print("PASS custom wait report requires typed restoration and stable key encoding in emitted script")
+
+# Constructor access is conditional on a complete caller inventory.
+
+borrowed = original + """
+void Apply(int target) {
+    Wait(0.5,c_timeGame);
+    libNtve_gf_SetDialogItemChecked(target,true,PlayerGroupAll());
+}
+void First(){ Apply(gv_check); }
+void Second(){ Apply(gv_check); }
+"""
+owners = {"gv_check":"gv_box"}
+
+
+def candidates(script, *callers):
+    return dict(raw_kinds(index(script), owners, {}, wait_sites={"gv_check":callers}))
+
+
+assert not candidates(borrowed)
+assert not candidates(borrowed, "First")
+assert not candidates(borrowed, "First", "First")
+assert candidates(borrowed, "Second", "First") == {"gv_check":"c_triggerControlTypeCheckBox"}
+for escape in ("Store(target);", "target += 1;", "int alias=target;", "gv_other=target;"):
+    assert not candidates(borrowed.replace("Wait(", escape+" Wait("), "First", "Second")
+print("PASS suspended control construction requires matching callers, no escapes or missing typed frames")
+
+query = """
+void Read(int target, int p) {
+    if ((libNtve_gf_DialogItemIsChecked(target,p) == false)) { Record(); }
+    BankSave(gv_options[p]);
+}
+void Third(){ Read(gv_check,EventPlayer()); }
+"""
+assert candidates(borrowed + query, "First", "Second")
+event_query = query.replace("EventPlayer()", "EventUnitPropertyChangeInt()")
+assert candidates(borrowed + event_query, "First", "Second")
+for changed in (event_query.replace("ChangeInt()", "ChangeInt(1)"),
+                event_query + "int EventUnitPropertyChangeInt(){return 1;}",
+                query.replace("if (", "Wait(1.0,0); if ("),
+                query.replace("Record();", "Remember(target);"),
+                query.replace("target,p)", "target,DelayedSeat())"),
+                query.replace("EventPlayer()", "WaitForPlayer()"),
+                query + "bool libNtve_gf_DialogItemIsChecked(int a,int b){return false;}"):
+    assert not candidates(borrowed + changed, "First", "Second")
+print("PASS a verified entry read can coexist with sleeping writers without leaking the parameter")

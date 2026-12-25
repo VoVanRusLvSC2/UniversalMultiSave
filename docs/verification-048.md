@@ -1292,3 +1292,22 @@ field verdicts or UI mechanisms regressed against R636. No client run.
 Inferred control transfers carry WaitControl48 audit records. Preflight rejects missing or unknown keys before scene mutation. A missing live binding after preparation sets the verification error. The invalid-control sentinel remains distinct from an unresolved key.
 
 All twelve packed outputs passed inspection with unchanged field inventories and UI mechanisms against R641. The offline suite produced 863 PASS lines including the damaged codec case. These checks do not exercise engine allocation or a live reload.
+
+## R645–R648 — deferred consumers and immediate reads
+
+Recovery records a multiset of callers borrowing each control. The backend
+requires the same multiset of typed worker transfers. A read inside the
+first guard consumes its argument before suspension. Unknown argument
+calls, shadowed getters, escaping IDs and incomplete transfers reject the
+route. The entry guard proof does not authorize replaying helper bodies.
+
+R646 built and inspected all 12 archives. Digest-checked reports preserved
+every previous field and UI mechanism from R643. Zealot gained 12 stock
+constructors and 12 placement records. Totals were 161 constructors for
+236 checked owners, 8,034 Supported, 1,180 Partial and zero Blocked or
+Unsupported field rows. The R647 offline run produced 865 PASS lines.
+
+R648 admitted the SDK zero-argument EventUnitPropertyChangeInt getter.
+The Zealot archive gained one additional constructor and placement with
+all 965 verdicts unchanged. Its packed script retained 28 wait transfers.
+This measures generated routes, not gameplay.

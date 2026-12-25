@@ -858,12 +858,17 @@ function umsWidgets(file,text,lazy=[]) {
     const dependencies=umsControlConsumers(selectionUses,anchorUses,{tag,path});
     const rawControls=genericEvents && !shadowedConstants.has("c_invalidDialogControlId")
         ? rawKinds.filter(([i,kind])=>!shadowedConstants.has(kind) && !unsafeNative.has(widgetOwners[i][0])) : [];
-    const linkedControls=[], independent=[];
+    const linkedControls=[], independent=[], waitBorrows=[];
     for (const row of rawControls) {
         const name=widgetOwners[row[0]][0];
         if (!selectionUses.has(name)) independent.push(row);
         else if (dependencies.has(name)) linkedControls.push([row[0],row[1],row[2],dependencies.get(name)]);
+        else if (!name.includes("[") && !name.includes(".")) {
+            const callers=umsBorrowedWaitSites(selectionUses.get(name),{
+                tag,spell,call,defs,hiddenCalls,sdkUI,containingFunction,borrowedReads});
+            if (callers) waitBorrows.push([row,callers]);
+        }
     }
-    return {rawControls:independent,linkedControls,relativeControls,replacedControls,dialogSlots,dialogAliases,delayedChildren,delayedParents,borrowedControls,claimSlots,assignmentAxes,buttonTransfers,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
+    return {rawControls:independent,waitBorrows,linkedControls,relativeControls,replacedControls,dialogSlots,dialogAliases,delayedChildren,delayedParents,borrowedControls,claimSlots,assignmentAxes,buttonTransfers,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
         constructors,directWidgets,placements,helperControls,unprovenGetters,unsafeScalar:[...unsafeScalar,...shadows],recipes,dormant,vacant,literalSlots,opaqueRetirement,widgetRetirements,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all,unknownRetirement};
 }

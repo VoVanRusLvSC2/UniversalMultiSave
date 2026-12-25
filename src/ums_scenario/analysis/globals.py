@@ -133,6 +133,7 @@ class ScriptState:
     branch_claims: dict = field(default_factory=dict)
     borrowed_controls: set = field(default_factory=set)
     control_locals: dict = field(default_factory=dict)
+    wait_control_sites: dict = field(default_factory=dict)
     anonymous_widgets: dict = field(default_factory=dict)
     widget_recipes: dict = field(default_factory=dict)
     scalar_widgets: dict = field(default_factory=dict)

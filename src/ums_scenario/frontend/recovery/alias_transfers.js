@@ -231,3 +231,72 @@ function umsControlConsumers(uses,anchors,{tag,path}) {
     }
     return result;
 }
+
+// A helper can borrow a scalar control across a wait if every use of its
+// parameter stays in an SDK control position. This is only a requirement.
+// The backend must still supply a matching typed slot for every caller.
+function umsBorrowedWaitSites(uses, {tag,spell,call,defs,hiddenCalls,sdkUI,containingFunction,borrowedReads}) {
+    // A checked-state query in the entry guard consumes the parameter
+    // before either branch. No continuation is needed for that use.
+    function plain(node) {
+        if (tag(node)==="PropertyAccessExpression") return plain(node.expression);
+        if (tag(node)==="ElementAccessExpression") return plain(node.expression) && plain(node.argumentExpression);
+        // Only SDK event getters with a catalogued zero-argument signature.
+        const getter=call(node);
+        if (getter && getter.startsWith("Event") && !defs.has(getter) && !hiddenCalls.has(getter))
+            return umsControlArguments.get(getter)===0 && node.arguments.length===0;
+        return ["Identifier","NumericLiteral","StringLiteral","TrueKeyword","FalseKeyword"].includes(tag(node));
+    }
+    function entryRead(fn,query) {
+        const first=fn.body.statements[0];
+        if (!first || tag(first)!=="IfStatement" || query.arguments.length!==2 ||
+            !borrowedReads.has(call(query)) || !plain(query.arguments[1])) return false;
+        let expr=first.expression;
+        while (tag(expr)==="ParenthesizedExpression") expr=expr.expression;
+        if (tag(expr)==="BinaryExpression" && ["==","!="].includes(spell(expr.operatorToken)) &&
+            plain(expr.right)) expr=expr.left;
+        while (tag(expr)==="ParenthesizedExpression") expr=expr.expression;
+        return expr===query;
+    }
+    const cache=new Map();
+    function borrowed(fn,index) {
+        const param=fn.parameters[index];
+        if (!param || spell(param.type)!=="int" || spell(fn.type)!=="void") return false;
+        if (cache.has(param)) return cache.get(param);
+        cache.set(param,false);
+        const stack=[fn.body], name=spell(param.name);
+        let mode=null;
+        while (stack.length) {
+            const node=stack.pop();
+            sdk_utils.forEachChild(node,child=>{stack.push(child);});
+            if (tag(node)!=="Identifier" || spell(node)!==name) continue;
+            const parent=node.parent;
+            if (tag(parent)!=="CallExpression" || parent.arguments[0]!==node) return false;
+            if (entryRead(fn,parent)) {
+                if (mode) return false;
+                mode="read";
+            } else {
+                if (mode==="read" || !sdkUI(parent) ||
+                    umsControlArities.get(call(parent))!==parent.arguments.length) return false;
+                mode="frame";
+            }
+        }
+        cache.set(param,mode);
+        return mode;
+    }
+    const callers=[];
+    for (const use of uses) {
+        const parent=use.parent, name=call(parent), fn=defs.get(name);
+        if (!fn || hiddenCalls.has(name) || tag(use)!=="Identifier" ||
+            tag(parent)!=="CallExpression" || parent.parent.expression!==parent ||
+            tag(parent.parent)!=="ExpressionStatement" || fn.parameters.length!==parent.arguments.length ||
+            !parent.arguments.every(plain)) return null;
+        const mode=borrowed(fn,parent.arguments.indexOf(use));
+        if (!mode) return null;
+        if (mode==="read") continue;
+        const caller=containingFunction(parent);
+        if (!caller || !defs.get(caller)) return null;
+        callers.push(caller);
+    }
+    return callers.length ? callers : null;
+}

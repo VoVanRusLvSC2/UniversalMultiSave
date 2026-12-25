@@ -810,7 +810,7 @@ def generate(
     live_links = {}
     if expanded:
         live_links = live_owners.emit(source, live_fields, specialized, report, lines, rows,
-                                      raw, builders, split_children, handoffs, aliases)
+                                      raw, builders, split_children, handoffs, aliases, scripts.wait_control_sites)
         from .compiler.dialogs import emit_constructors, label_resets
         emit_constructors(lines,report,children,builders,eligible,paired)
         # Reset workers call the individual child factories declared above.

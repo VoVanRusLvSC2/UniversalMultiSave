@@ -573,7 +573,7 @@ def extra_entries(workers, entries, report):
     return install, callbacks
 
 
-def expand_waits(root, code, cinema=False, local_code="", local_files=None, regions=(), doodads=(), worker_triggers=None, startup_regions=(), markers=(), staged_bindings=None, library_loops=None, control_locals=None, frame_controls=None):
+def expand_waits(root, code, cinema=False, local_code="", local_files=None, regions=(), doodads=(), worker_triggers=None, startup_regions=(), markers=(), staged_bindings=None, library_loops=None, control_locals=None, frame_controls=None, wait_control_sites=None):
     """Replace supported trigger actions only in the generated components copy."""
     overlays={}
     staging={}
@@ -877,7 +877,9 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
     for owner, (name, _, _, widths) in workers.items():
         # Report only committed workers. A trial compilation may have
         # succeeded before a later check discarded its callback.
-        for variable, cell in inferred_slots.get(owner, ()):
+        for variable, cell, source_field in inferred_slots.get(owner, ()):
+            if wait_control_sites is not None and name in names:
+                wait_control_sites.setdefault(source_field, []).append(name + "_Func")
             report.append(f"WaitControl48\t{owner}\t{name}\t{variable}\t{cell}")
         if widths.get("motion"):
             report.append(f"MotionPanel48\t{owner}\t{name}\tInvocation-local timed panel and constructor inputs")

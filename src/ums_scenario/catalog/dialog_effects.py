@@ -32,6 +32,8 @@ def owner_arities(core):
 # control. These SDK calls cannot observe or export that control ID.
 _CONTROL_ARGUMENTS = {
     "DialogLastCreated": "int",
+    "EventPlayer": "int",
+    "EventUnitPropertyChangeInt": "int",
     "IntLoopCurrent": "int",
     "IntLoopCurrentDeprecated": "int",
     "StringToText": "text string",

@@ -35,17 +35,17 @@ class FrameControls:
 
     def classify(self, actions, variables, declarations=""):
         if not self.controls or not variables or "Dialog" not in actions:
-            return set()
+            return {}
         local_names = {token.text for token in tokens(declarations) if token.text.isidentifier()}
         controls = [name for name in sorted(self.controls - local_names) if name in actions]
         if not controls:
-            return set()
+            return {}
         source = "void CheckFrame(){\n" + actions + "\n}"
         result = _query(
             "umsFrameControls", source, json.dumps(sorted(variables)),
             json.dumps(controls), json.dumps(sorted(self.shadowed | local_names)),
         )
-        return set(json.loads(result))
+        return dict(json.loads(result))
 
 
 def control_stores(fields, handles, actions, count, lines):

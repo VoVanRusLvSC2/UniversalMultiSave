@@ -224,5 +224,5 @@ function umsFrameControls(text, variables, fields, hidden) {
             }
             return false;
         });
-    }));
+    }).map(name=>[name,spell(writers.get(name).expression.right)]));
 }
