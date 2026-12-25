@@ -55,3 +55,26 @@ def control_argument_arities(core):
     signatures = {**_WINDOW_PRESERVING, **_CONTROL_ARGUMENTS}
     return [[name, len(core[name]) - 1] for name, signature in signatures.items()
             if core.get(name) == signature.split()]
+
+
+# These calls may suspend or mutate a bank. They never implicitly read the
+# last-created control. Do not treat them as safe constructor arguments.
+_CONTROL_TAIL = {
+    "PlayerType": "int int",
+    "PlayerStatus": "int int",
+    "BankKeyExists": "bool bank string string",
+    "BankValueGetAsFlag": "bool bank string string",
+    "BankValueSetFromFlag": "void bank string string bool",
+    "BankValueSetFromInt": "void bank string string int",
+    "BankValueSetFromFixed": "void bank string string fixed",
+    "BankValueSetFromString": "void bank string string string",
+    "BankSave": "void bank",
+    "BankWait": "void bank",
+    "libNtve_gf_SetDialogItemChecked": "void int bool playergroup",
+}
+
+
+def control_tail_arities(core):
+    """Signatures for the last-created read proof after a binding."""
+    return [[name, len(core[name]) - 1] for name, signature in _CONTROL_TAIL.items()
+            if core.get(name) == signature.split()]

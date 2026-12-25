@@ -1329,3 +1329,18 @@ placement. All 965 prior verdicts remained. There are now 43 constructors
 for 48 checked owners in this archive and 132 Partial rows including the
 newly surfaced field. The last assignment precedes a loop and still
 lacks an independent constructor. No editor or game run in this series.
+
+## R651 — control followed by a terminal loop
+
+Separate the guarantee that a call cannot implicitly read LastCreated
+from the stronger constructor argument contract. Traverse the entire
+function suffix including loop bodies, nested arguments and named
+helpers. The suffix check alone never grants a constructor. Require
+matching typed frame transfers at every suspended consumer. Unknown
+targets, recursion, wrong arity and late LastCreated reads fail proof.
+
+The Zealot archive retained all 966 field verdicts and 28 worker transfers.
+It gained a constructor and placement for the last of the 14 borrowed
+checkboxes. Both objects from R650 now have independent routes. There
+are 44 constructors for 48 checked owners in this archive. The offline
+suite printed 867 PASS lines. No in-game result is implied.

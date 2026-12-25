@@ -116,7 +116,7 @@ function umsControlClaimTail({tag,spell,call,sdkUI,defs,hiddenCalls,shadowedCons
 // Arguments of the next constructor can still read the previous handle.
 // Walk source bodies iteratively. A cycle or unresolved call cannot prove
 // a boundary. A completed body is reusable, its arguments are checked anew.
-function umsControlBoundary({tag,call,defs,hiddenCalls}) {
+function umsControlBoundary({tag,call,defs,hiddenCalls}, catalog=umsControlArguments) {
     const proven=new Set();
     return function independent(args) {
         const active=new Set(), stack=[...args];
@@ -140,7 +140,7 @@ function umsControlBoundary({tag,call,defs,hiddenCalls}) {
                         active.add(name);
                         stack.push(name,fn.body);
                     }
-                } else if (umsControlArguments.get(name)!==node.arguments.length) return false;
+                } else if (catalog.get(name)!==node.arguments.length) return false;
             } else sdk_utils.forEachChild(node,c=>{stack.push(c);});
         }
         return true;

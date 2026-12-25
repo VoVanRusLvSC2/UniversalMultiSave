@@ -202,3 +202,22 @@ for changed in (event_query.replace("ChangeInt()", "ChangeInt(1)"),
                 query + "bool libNtve_gf_DialogItemIsChecked(int a,int b){return false;}"):
     assert not candidates(borrowed + changed, "First", "Second")
 print("PASS a verified entry read can coexist with sleeping writers without leaking the parameter")
+
+# A loop can run after the last control assignment. Its reachable calls
+# must never read LastCreated, even inside another helper or argument.
+loop = borrowed.replace("void Init() {", "void Init() { int i;").replace(
+    "DialogControlCreate(gv_box,c_triggerControlTypeButton);\n    gv_other=DialogControlLastCreated();",
+    """i=1;
+    for (;i<4;i+=1) {
+        if (PlayerStatus(i)==1) { Apply(gv_check); }
+    }
+    return;""").replace("Wait(0.5,c_timeGame);", "BankWait(gv_options[1]);")
+assert not candidates(loop, "First", "Second")
+assert candidates(loop, "First", "Second", "Init")
+for late in ("Remember();", "DialogControlLastCreated();", "int k=DialogControlLastCreated();",
+             "BankSave(gv_options[DialogControlLastCreated()]);", "Apply(target);"):
+    assert not candidates(loop.replace("BankWait(", late + " BankWait("), "First", "Second", "Init")
+for tail in ("DialogControlLastCreated();", "External();"):
+    assert not candidates(loop.replace("return;", tail + " return;"), "First", "Second", "Init")
+assert not candidates(loop.replace("BankWait(gv_options[1])", "BankWait()"), "First", "Second", "Init")
+print("PASS terminal loop requires independent transitive calls and complete typed worker coverage")

@@ -550,6 +550,11 @@ function umsWidgets(file,text,lazy=[]) {
     }
     const relativeControls=[], anchorUses=new Map(), selectionUses=new Map();
     const safeArguments=umsControlBoundary({tag,call,defs,hiddenCalls});
+    // This traversal has its own proof cache. A bank wait in a terminal
+    // loop must never qualify the helper as a safe constructor argument.
+    const tailCalls=new Map([...umsControlArguments,...umsControlTail]);
+    const independentTail=umsControlBoundary({tag,call,defs,hiddenCalls},tailCalls);
+    const needsFrame=new Set();
     const claimTail=umsControlClaimTail({tag,spell,call,sdkUI,defs,hiddenCalls,shadowedConstants,
         path,claimIndices,localIndices,journalOnly});
     // Keep distinct objects even when a scalar is immediately overwritten.
@@ -593,7 +598,11 @@ function umsWidgets(file,text,lazy=[]) {
         }
         const anchors=new Set();
         const end=claimTail(list,at+1,n.left,anchors);
-        if (end<list.length) {
+        if (end<list.length && tag(list[end])==="ForStatement" &&
+            tag(stmt.parent.parent)==="FunctionDeclaration" && tag(n.left)==="Identifier") {
+            if (!independentTail(list.slice(end))) return;
+            needsFrame.add(widgetOwners.length);
+        } else if (end<list.length) {
             if (tag(list[end])!=="ExpressionStatement") return;
             const next=list[end].expression;
             if (!call(next) || !(controlParent(next) || stockType(next))) return;
@@ -895,6 +904,7 @@ function umsWidgets(file,text,lazy=[]) {
     const linkedControls=[], independent=[], waitBorrows=[];
     for (const row of rawControls) {
         const name=widgetOwners[row[0]][0];
+        if (needsFrame.has(row[0]) && (!selectionUses.has(name) || dependencies.has(name))) continue;
         if (!selectionUses.has(name)) independent.push(row);
         else if (dependencies.has(name)) linkedControls.push([row[0],row[1],row[2],dependencies.get(name)]);
         else if (!name.includes("[") && !name.includes(".")) {
