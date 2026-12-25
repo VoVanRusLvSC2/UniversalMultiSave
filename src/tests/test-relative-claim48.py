@@ -61,6 +61,27 @@ for before, after in [
 print("PASS relative artwork requires a matching owner, equal axes, stable calls and a registered anchor")
 
 
+# Local layout counters occur after the last setter in generated loops.
+# Nothing may consume the old LastCreated ID beyond this tail.
+tail = source.replace(
+    "    DialogCreate", "    int gap;\n    DialogCreate")
+tail = tail.replace("\n}", "\n    GAP\n}")
+for step in ("gap += 40;", "gap -= i;", "gap = 2; gap += 4;", "return;"):
+    check(tail.replace("GAP", step), True)
+for step in ("gap += Next();", "gap = DialogControlLastCreated();",
+             "gv_host += 4;", "gap += 4; Remember(DialogControlLastCreated());",
+             "gap += 1; DialogControlSetVisible(gv_frame[i][j],PlayerGroupAll(),true);",
+             "gap = i++;", "gap += 1; Wait(1.0,0);"):
+    check(tail.replace("GAP", step), False)
+
+predicate = tail.replace("void Build", "bool Build")
+check(predicate.replace("GAP", "return true;"), True)
+check(predicate.replace("GAP", "return SaveHandle(DialogControlLastCreated());"), False)
+check(tail.replace("GAP", "gap += 2; DialogControlCreate(gv_host,c_triggerControlTypeButton);"), True)
+check(tail.replace("GAP", "gap += 2; DialogControlCreate(Other(DialogControlLastCreated()),c_triggerControlTypeButton);"), False)
+print("PASS local counters may end a claim without crossing aliases, callbacks or later setters")
+
+
 # A local ID used only for a synchronous tint update needs no saved frame.
 borrow = """
 void Select(int i,int j) {

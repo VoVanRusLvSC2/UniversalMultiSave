@@ -574,6 +574,32 @@ function umsWidgets(file,text,lazy=[]) {
         anchors.add(host);
         return true;
     }
+    // Generated loops often advance a local layout counter after the
+    // last setter. Consume only a trailing sequence. A later setter could
+    // use a different cell even when its index has the same spelling.
+    function claimTail(list, at) {
+        let locals;
+        while (at<list.length && tag(list[at])==="ExpressionStatement") {
+            const expr=list[at].expression;
+            if (tag(expr)!=="BinaryExpression" || tag(expr.left)!=="Identifier" ||
+                !["=","+=","-="].includes(spell(expr.operatorToken)) ||
+                !["NumericLiteral","Identifier"].includes(tag(expr.right))) break;
+            if (!locals) {
+                let fn=expr;
+                while (fn && tag(fn)!=="FunctionDeclaration") fn=fn.parent;
+                if (!fn?.body) break;
+                locals=new Set(fn.body.statements.filter(s=>tag(s)==="VariableDeclaration" &&
+                    spell(s.type)==="int" && s.pos<expr.pos).map(s=>spell(s.name)));
+            }
+            if (!locals.has(spell(expr.left))) break;
+            at++;
+        }
+        if (at===list.length-1 && tag(list[at])==="ReturnStatement") {
+            const result=list[at].expression;
+            if (!result || ["TrueKeyword","FalseKeyword"].includes(tag(result))) at++;
+        }
+        return at;
+    }
     function recordNative(n,kind,creator) {
         const stmt=n.parent, list=stmt.parent?.statements;
         if (!kind || !list || stmt.expression!==n) return;
@@ -583,7 +609,9 @@ function umsWidgets(file,text,lazy=[]) {
         const anchors=new Set();
         while (end<list.length && tag(list[end])==="ExpressionStatement" &&
                 afterClaim(list[end].expression,n.left,anchors)) end++;
+        end=claimTail(list,end);
         if (end<list.length) {
+            if (tag(list[end])!=="ExpressionStatement") return;
             const next=list[end].expression;
             if (!call(next) || !(controlParent(next) || stockType(next))) return;
             // Another constructor can still take the previous handle as an argument.

@@ -1196,3 +1196,27 @@ R619 saved and reopened the native library in the editor. Both trees have
 437 matching bodies, 287 globals, 49,919 nodes and 230 visible UMS entries.
 The comparison retained 688 function IDs with ordered parameters and 454
 paths. This checks library generation, not gameplay.
+
+## R620 through R626 — inventory and constructor boundaries
+
+R620 built and inspected all twelve archives with the layout identity
+fix. The digest-checked report comparison against R591 found no missing
+fields, verdict changes or lost UI mechanisms. There were 8,034 Supported
+and 1,180 Partial fields, with zero Blocked or Unsupported field rows.
+These are static classifications. They do not measure checkpoint safety
+in a running mission.
+
+R622–R624 traced 100 of 236 owner-checked control fields lacking a
+LiveControl48 constructor. R625 reproduced a missed claim after a local
+counter increment. The AST now allows a final sequence of simple integer
+local updates and a bare or boolean literal return. It still rejects
+calls, yields, global writes and later setters across the counter change.
+The relative, replacement and indexed owner suites passed.
+
+R626 rebuilt and inspected the five maps containing those 100 fields.
+Compared with the same five R620 reports, Boss gained three constructor
+and three position records, Fallen gained one of each. Unitazo, Zealot
+and Roleplay were unchanged. No bindings disappeared. Four fields now
+have a reconstruction route, leaving 96 in that specific inventory.
+No Partial verdict was promoted. The other seven archives were tested
+on R620 only. Neither run included an in-game load.
