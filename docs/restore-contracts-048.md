@@ -218,3 +218,28 @@ writer orders, a moved slot, swapped players and a private browser.
 [Layer regression](../src/tests/test-dialog-layers48.mjs) exercises actual
 mask transitions in the simulator. Neither test establishes that an
 unregistered or destroyed window can be recreated.
+
+## Resolve the parent before repairing a child
+
+A dialog array slot can be assigned more than once for the same allocation.
+[Live owner resolution](../src/ums_scenario/compiler/live_owners.py) first
+matches the literal assignments against every registered write. For each
+array it then checks both directions of the relation between the source
+location of DialogCreate and the destination cell. Two reads into the same
+cell are consistent. Two distinct allocation sites with identical arguments
+are ambiguous. The slot is resolved again in the current session.
+
+An author helper can publish the parent before returning. [Recovery
+analysis](../src/ums_scenario/frontend/recovery/ui_ownership.js) follows a
+direct void call with matching arity and a straight-line body beginning
+with a dialog constructor. A global handoff inside the helper uses the
+inner allocation site. A handoff in the caller uses its own call site.
+The compiler walks nested arguments and checks the
+[SDK effect catalog](../src/ums_scenario/catalog/dialog_effects.py).
+Adding a list item or changing the selection can preserve the last window
+while changing the UI. Neither operation grants permission to repeat it.
+
+The [alias test](../src/tests/test-dialog-aliases48.py) checks for a
+surviving parent under a new ID, a missing child, and two consecutive
+prepare passes. A verified parent alone does not grant permission to create
+a control. The type, placement and consumers must also have a recovery path.

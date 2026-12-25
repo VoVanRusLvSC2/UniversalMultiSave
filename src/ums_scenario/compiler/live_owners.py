@@ -54,9 +54,19 @@ def _literal_windows(facts, candidates, dimensions):
         indices = [slots.get((name, pos)) for pos in positions]
         if None in indices or sorted(indices) != sorted(slot or "" for _, slot in sites[name]):
             continue
-        counts = Counter(indices)
+        # Multiple LastCreated reads can name one allocation. Preserve all
+        # registrations above, then require a one-to-one site/cell relation.
+        # Collapsing by constructor text would merge distinct allocations.
+        by_cell = defaultdict(set)
+        by_site = defaultdict(set)
         for origin, slot in sites[name]:
-            if counts[slot] == 1 and len(slot) <= 9 and slot.isdecimal() and int(slot) < int(axes[0][1]):
+            by_cell[slot].add(origin)
+            by_site[origin].add(slot)
+        for slot, origins in by_cell.items():
+            if len(origins) != 1 or len(slot) > 9 or not slot.isdecimal() or int(slot) >= int(axes[0][1]):
+                continue
+            origin = next(iter(origins))
+            if len(by_site[origin]) == 1:
                 yield origin, name[:-2] + "[" + slot + "]"
 
 

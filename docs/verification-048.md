@@ -1811,3 +1811,24 @@ runtime deferrals. The 1,181 Partial rows include 807 controls, 216 dialogs,
 34 regions, 26 sounds, 25 triggers, 14 timer windows, 14 actors, 11 revealers
 and 34 other fields. These counts describe field declarations rather than
 runtime object counts. This run did not start game sessions.
+
+### R707–710 · Repeated window reads and publication inside a helper
+
+Both new ownership tests initially produced no link. The resolver now
+preserves redundant reads of the same allocation into one literal cell.
+List setup is checked against the SDK solely for window tracing. A direct
+builder that publishes its dialog can supply the owner of subsequent
+implicit children. No author helper or list action is replayed.
+
+- Simulated 200 saves with changed parent ID, child removal and two prepare
+  passes. One allocation per missing child, with the original saved value.
+  Conflicting allocations, shadowing, foreign calls and yields stay unlinked.
+- Full offline suite exited 0 with 909 PASS lines.
+- R708 isolated the first change in Boss. R710 combined both changes and
+  passed packed inspections for Boss, Fallen and Zealot against R706.
+  Boss gained ten parent checks, eight typed child repairs and eight
+  position routes. Fallen gained six parent checks. Zealot was unchanged.
+  No field verdict or identity changed in the three reports.
+- Fallen still uses local controls as relative anchors. A verified parent
+  cannot establish how to re-create that anchor chain. These are build
+  and simulator results only. The other nine maps were last checked at R706.

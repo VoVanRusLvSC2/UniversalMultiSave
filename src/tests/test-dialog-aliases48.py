@@ -272,3 +272,78 @@ for bad in (
 ):
     check(bad, {})
 print("PASS SDK owner effects preserve player loops, reject shadowing, nested effects and back-edge writes")
+
+# A redundant write of the same handle does not allocate another window.
+# Keep both claims for lifetime tracking, but resolve the owner by constructor.
+repeat = fixed.replace(anchor, """DialogControlCreate(DialogLastCreated(),c_triggerControlTypePulldown);
+    DialogControlSetVisible(DialogControlLastCreated(),PlayerGroupAll(),true);
+    gv_win[5]=DialogLastCreated();
+    """ + anchor)
+check(repeat, expected)
+setup = """DialogControlAddItem(DialogControlLastCreated(),PlayerGroupAll(),StringToText("Entry"));
+    DialogControlSelectItem(DialogControlLastCreated(),PlayerGroupAll(),1);
+    """
+menu = repeat.replace(anchor,setup + anchor)
+check(menu, expected)
+for unsafe in (
+    repeat.replace(anchor, "gv_win[2]=DialogLastCreated();"+anchor),
+    repeat.replace("    DialogControlCreate(DialogLastCreated()", "    DialogCreate(1,2,3,4,5,false);DialogControlCreate(DialogLastCreated()"),
+    menu.replace("PlayerGroupAll(),1);","PlayerGroupAll(),Unknown());"),
+    menu.replace("PlayerGroupAll(),1);","PlayerGroupAll());"),
+    menu + "void DialogControlSelectItem(int c,playergroup pg,int i){Wait(1,c_timeGame);}",
+):
+    check(unsafe, {})
+print("PASS repeated same-cell owner across list setup, conflicting windows, aliases and unproven calls")
+
+# A helper stores a named window inside its body. The caller uses the same
+# implicit window to create a child. Only the child allocation may be replayed.
+helper = """int gv_host;
+int[9] gv_item;
+void CreatePanel(int width) {
+    DialogCreate(width,20,c_anchorCenter,0,0,false);
+    DialogSetVisible(DialogLastCreated(),PlayerGroupAll(),false);
+    DialogControlCreate(DialogLastCreated(),c_triggerControlTypeImage);
+    gv_host=DialogLastCreated();
+}
+void Build(int i) {
+    CreatePanel(i);
+    DialogControlCreate(DialogLastCreated(),c_triggerControlTypeButton);
+    gv_item[i]=DialogControlLastCreated();
+}
+"""
+check(helper, {"gv_item[i0]":"gv_host"})
+assert native(helper)
+for invalid in (
+    helper.replace("CreatePanel(i);","CreatePanel();"),
+    helper.replace("CreatePanel(i);","if(i>1){CreatePanel(i);}"),
+    helper.replace("CreatePanel(i);","CreatePanel(i);Wait(1,c_timeGame);"),
+    helper.replace("gv_host=DialogLastCreated();","gv_host=DialogLastCreated();DialogCreate(5,2,0,0,0,false);"),
+    helper.replace("gv_host=DialogLastCreated();","if(width>2){return;}gv_host=DialogLastCreated();"),
+    helper.replace("PlayerGroupAll()", "UnknownGroup()"),
+    helper.replace("int width", "int gv_host").replace("width,20","gv_host,20"),
+):
+    check(invalid, {})
+print("PASS caller uses a named helper window only after unconditional creation and publication")
+
+# Run both inferred links through the same save/check/prepare implementation.
+# A missing child must be allocated once, even when prepare runs twice.
+vm.eval("let gv_host=77;")
+for program in (menu, helper):
+    for body in passes(program):
+        install(vm, body)
+    vm.eval("""
+    for(let n=0;n<100;n++){
+        const initial=seq;
+        bank.clear();pictures.clear();reverse.clear();gv_item.fill(0);
+        gv_win[5]=gv_host=23;
+        gv_item[1]=501;pictures.set(501,23);reverse.set("existing",501);clicks=n;
+        UMS_AutoSave();
+        gv_win[5]=gv_host=77;
+        clicks=-1;pictures.clear();gv_item[1]=0;
+        check(UMS_AutoCheckFields(false,true));
+        UMS_AutoPrepareFields();UMS_AutoPrepareFields();
+        check(seq===initial+1 && pictures.size===1 && pictures.get(gv_item[1])===77);
+        check(clicks===n && !errors.length);
+    }
+    """)
+print("PASS repeated and helper owner recovery x200 with changed parent ID and idempotent child repair")

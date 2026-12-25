@@ -388,7 +388,12 @@ function umsWidgets(file,text,lazy=[]) {
                 const stmt=list[i], expr=stmt.expression;
                 if ((call(expr)==="DialogCreate" && sdkUI(expr)) ||
                     (expr && !hiddenCalls.has(call(expr)) && preset.get(expr))) return "#"+expr.pos;
-                if (!keepsDialog(stmt,true)) return "?";
+                if (!keepsDialog(stmt,true)) {
+                    // A helper can publish its own window before returning.
+                    // Use the inner allocation site, never the outer call ID.
+                    const created=windowConstructor(stmt,true);
+                    return created ? "#"+created.pos : "?";
+                }
             }
             const outer=list[at]?.parent?.parent;
             if (!["IfStatement","WhileStatement","ForStatement"].includes(tag(outer)) ||
@@ -441,15 +446,26 @@ function umsWidgets(file,text,lazy=[]) {
         if (tag(prior)==="BinaryExpression" && tag(prior.operatorToken)==="EqualsToken" &&
             call(prior.right)==="DialogControlLastCreated" && sdkUI(prior.right) &&
             localIndices(prior.left)) j--;
-        const expr=list[j]?.expression, name=call(expr), fn=defs.get(name);
-        if (!fn || spell(fn.type)!=="void" || hiddenCalls.has(name) || fn.parameters.length!==expr.arguments.length ||
-            tag(list[j])!=="ExpressionStatement") return null;
+        return windowConstructor(list[j],false) ? "#"+list[j].expression.pos : null;
+    }
+    // A caller-side assignment identifies a specific invocation. An implicit
+    // child instead needs a named global written by the builder itself.
+    function windowConstructor(statement,requirePublication) {
+        if (tag(statement)!=="ExpressionStatement") return null;
+        const expr=statement.expression, name=call(expr), fn=defs.get(name);
+        if (!fn || spell(fn.type)!=="void" || hiddenCalls.has(name) || fn.parameters.length!==expr.arguments.length)
+            return null;
         const body=fn.body.statements, first=body[0]?.expression;
-        if (call(first)!=="DialogCreate" || !sdkUI(first)) return null;
+        if (tag(body[0])!=="ExpressionStatement" || call(first)!=="DialogCreate" || !sdkUI(first)) return null;
+        let published=false;
         for (const stmt of body.slice(1)) {
             if (tag(stmt)!=="ExpressionStatement" || !keepsDialog(stmt)) return null;
+            const assign=stmt.expression;
+            if (tag(assign)==="BinaryExpression" && tag(assign.operatorToken)==="EqualsToken" &&
+                tag(assign.left)==="Identifier" && /^(?:lib\w+_)?gv_/.test(spell(assign.left)) &&
+                call(assign.right)==="DialogLastCreated" && sdkUI(assign.right)) published=true;
         }
-        return "#"+expr.pos;
+        return !requirePublication || published ? first : null;
     }
     const unsafeScalar=new Set(), unsafeNative=new Set();
     // A window can be the reference frame for several other windows.

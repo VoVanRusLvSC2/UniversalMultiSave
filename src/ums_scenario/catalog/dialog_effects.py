@@ -36,9 +36,17 @@ _WINDOW_PRESERVING = {
 }
 
 
+# These actions change a list or its selection. They preserve only the
+# window cursor. Never admit them as replayable constructor arguments.
+_OWNER_ONLY = {
+    "DialogControlAddItem": "void int playergroup text",
+    "DialogControlSelectItem": "void int playergroup int",
+}
+
+
 def owner_arities(core):
     """Exclude missing or changed SDK entries even when the arity matches."""
-    return [[name, len(core[name]) - 1] for name, signature in _WINDOW_PRESERVING.items()
+    return [[name, len(core[name]) - 1] for name, signature in {**_WINDOW_PRESERVING, **_OWNER_ONLY}.items()
             if core.get(name) == signature.split()]
 
 
