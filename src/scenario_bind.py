@@ -1050,6 +1050,8 @@ def expand(
     if expanded:
         from ums_scenario.analysis.actions import route_xml
         route_xml(root)
+        from ums_scenario.compiler.window_templates import close_releases
+        code = close_releases(code, review)
         from ums_scenario.analysis.actions import call_audit
         emitted = {"MapScript.galaxy":code, **{p.as_posix():observed_calls(instrument(v)) for p,v in locals_.items()}}
         from ums_scenario.frontend.recovery_ast import check_binding_order

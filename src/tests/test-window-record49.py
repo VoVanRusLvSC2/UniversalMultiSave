@@ -66,3 +66,48 @@ assert "TimerWindow" in report
 proof = code.split("bool UMS_AutoCheckFields(")[-1].split("return true;")[0]
 assert "int i0;" in proof and "UMSF49_WindowRecord(k)" in proof, proof
 assert not index(code)["errors"]
+
+from ums_scenario.compiler.window_templates import owned_windows, window_templates
+assert "UMSF49_WindowVacancy(k)" in proof
+recipe = window_templates(source)
+for extra in ("Publish(gv_widgets[i]);", "second = TimerWindowLastCreated();",
+              "gv_widgets[i]=other;", "TimerWindowDestroyAll();",
+              "TimerWindowShow(gv_widgets[Other()],PlayerGroupAll(),true);"):
+    assert not owned_windows(source.replace("}","    "+extra+"\n}"),recipe)
+assert not owned_windows(source,recipe,{"gv_widgets"})
+def step(fragment):
+    return next(row for row in code.splitlines() if fragment in row)
+vm.eval("""
+let k="x",gv_widgets=[-1],gv_clocks=[17],i0=0,serial=10,current=0,removed=0;
+const StringExternal=String, UMS_SaveBool=(k,v)=>bank.set("B"+k,v);
+function TimerWindowDestroy(id){if(id!==current) throw Error("stale handle");current=0;removed++}
+function TimerWindowCreate(clock){if(clock!==17||current)throw Error("duplicate");return current=++serial}
+function TimerWindowSetTimer(id,clock){if(id!==current||clock!==17) throw Error("bad binding")}
+function TimerWindowSetTitle(id,t){if(t!=="Title")throw Error("bad title")}
+function capture(){""" + step("UMS_SaveBool(k+") + """}
+function restore(){""" + step("=UMSF49_RetireWindow(k,") + step("UMSF49_CheckWindowPresence(k,") + """}
+for(let j=0;j<100;j++){
+    bank.clear(); error=""; ignored=false; border=0;
+    gv_widgets[0]=j%2?-1:0; capture();
+    if(!UMSF49_WindowVacancy(k))throw Error("invalid vacancy");
+    gv_widgets[0]=TimerWindowCreate(17);
+    restore();restore();
+    if(error||current||gv_widgets[0]!== (j%2?-1:0))throw Error("vacancy lost");
+    bank.delete("IxVacant49");
+    if(UMSF49_WindowVacancy(k))throw Error("missing vacancy");
+    gv_widgets[0]=TimerWindowCreate(17);seats=2;capture();
+    TimerWindowDestroy(gv_widgets[0]);gv_widgets[0]=0;
+    restore();restore();
+    if(error||!current||current!==gv_widgets[0]||!(seats&8))throw Error("bad reconstruction");
+    TimerWindowDestroy(current);
+}
+""")
+print("PASS generated indexed window x100 vacancy, future retirement, recreation and duplicate load")
+
+from ums_scenario.compiler.window_templates import close_releases
+release = "// \U0001f600\nvoid Drop(int i) { if (i>0) { TimerWindowDestroy(gv_widgets[i]); } else { Other(); } }"
+patched = close_releases(release,report)
+assert "gv_widgets[i]=0;" in patched and close_releases(patched,report)==patched
+assert not index(patched)["errors"]
+assert close_releases(release.replace("gv_widgets", "elsewhere"),report)==release.replace("gv_widgets","elsewhere")
+print("PASS game-only helper releases, branch boundaries and idempotence")

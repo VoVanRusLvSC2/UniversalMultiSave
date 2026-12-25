@@ -72,7 +72,7 @@ def _bundle():
         "references", "trigger_factories", "object_references",
         "state", "alias_transfers", "overlay", "motion", "anonymous_slots", "delayed_parents", "dialog_aliases", "control_replacements", "loop_anchors", "click_routes", "cell_ranges", "startup_positions", "startup_windows", "startup_anchors", "control_effects", "ui_ownership", "scenario_effects", "presentation_effects", "world_effects",
         "tree", "worker_analysis", "worker_sites",
-        "presets", "conditional_windows", "repeated_windows", "staged_controls", "dialogs", "ui_factories", "ui_startup",
+        "window_lifetime", "presets", "conditional_windows", "repeated_windows", "staged_controls", "dialogs", "ui_factories", "ui_startup",
     )
     return "\n".join(chunks) + "\n".join(
         (SDK / f"{name}.js").read_text(encoding="utf-8") for name in queries

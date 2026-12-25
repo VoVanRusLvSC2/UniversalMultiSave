@@ -101,3 +101,66 @@ def guarded_constructor(recipe, target):
     return (f'if ({owner}!=null) {{ {target}={create}; }} '
             f'if ({target}>0) {{ {tail} }} else {{ '
             'DataTableSetString(true,"UMS.VerifyError","Window creation failed "+k); }')
+
+
+def owned_windows(source, windows, excluded=()):
+    """Only retire local handles with one non-escaping creator in this project."""
+    import json
+    from ..frontend.recovery_ast import _worker_parser, _parser_input
+    candidates = [path for path, body in windows.items()
+                  if body and path.split("[")[0] not in excluded]
+    if not candidates or set(excluded).intersection({"TimerWindowLastCreated","TimerWindowDestroyAll"}):
+        return set()
+    vm, _ = _worker_parser()
+    return set(json.loads(vm.get("umsOwnedWindows")(_parser_input(source), json.dumps(candidates))))
+
+
+def close_releases(code, report):
+    """Clear destroyed handles in game-only helper bodies and wait workers."""
+    paths = sorted({row.split("\t")[3] for row in report.splitlines()
+                    if row.startswith("WindowVacancy49\tTimerWindow\t")})
+    if not paths or "TimerWindowDestroy" not in code:
+        return code
+    # Parsing the full embedded mod here would allocate a second map AST.
+    # Isolate complete top-level bodies, then query only matching bodies.
+    from ..parser.lexer import tokens
+    depth = 0
+    pieces = []
+    cursor = 0
+    for token in tokens(code):
+        if token.text == "{":
+            if depth == 0:
+                start = token.start
+            depth += 1
+        elif token.text == "}":
+            depth -= 1
+            if depth == 0:
+                body = code[start:token.end]
+                if "TimerWindowDestroy" in body and any(p.removesuffix("[]") in body for p in paths):
+                    pieces.append(code[cursor:start])
+                    pieces.append(_release_body(body, paths))
+                    cursor = token.end
+    if depth:
+        raise ValueError("Unbalanced game script during window release verification")
+    return "".join(pieces) + code[cursor:]
+
+
+def _release_body(body, paths):
+    import json
+    from bisect import bisect_left
+    from ..frontend.recovery_ast import _query, _parser_input
+    header = "void WindowRelease() "
+    code = header + body
+    masked = _parser_input(code)
+    sites = _query("umsWindowRetirements", masked, json.dumps(paths))
+    if sites is None:
+        raise ValueError("Cannot verify owned timer window releases in the game script")
+    extra = [i + m.start() for i,m in enumerate(re.finditer(r"[\U00010000-\U0010ffff]", masked))]
+    for start, end, address in sorted(json.loads(sites), reverse=True):
+        start -= bisect_left(extra,start)
+        end -= bisect_left(extra,end)
+        if not code.startswith("TimerWindowDestroy", start):
+            raise ValueError("Window release source range changed")
+        code = (code[:start] + f"{{ if ({address}>0) {{ TimerWindowDestroy({address}); {address}=0; }} }}"
+                + code[end:])
+    return code[len(header):]

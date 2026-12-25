@@ -89,6 +89,8 @@ def generate(
         frames.update(scripts.stock_members)
     stock = set(frames)
     windows = window_templates(source) if expanded else {}
+    from .compiler.window_templates import owned_windows
+    owned_clocks = owned_windows(source, windows, scripts.include_names if scripts else ())
     from .frontend.recovery_ast import private_countdowns
     direct_windows = private_countdowns(source) if expanded else {}
     if scripts:
@@ -467,6 +469,9 @@ def generate(
             mode, reason = "Supported", "Private countdown window. Presence and per-player visibility checked against "+checked_windows[path]
         if t == "TimerWindow" and windows.get(shape(path)):
             reason = "Generated builder and per-player visibility"
+            if shape(path) in owned_clocks:
+                report.append(f"WindowVacancy49\tTimerWindow\t{path}\t{shape(path)}")
+                reason = "Owned window. Constructor, vacancy and visibility checked. Clock and property closure pending"
         if t == "Dialog" and path in builders:
             reason = "UI-only builder and live controls"
         report.append(f"{mode}\t{t}\t{path}\t{reason}")
@@ -646,6 +651,8 @@ def generate(
         checks.extend(user_fields.calls(user_rows,1))
     if checked_boards:
         signature=(signature,"private-board47",tuple(sorted(checked_boards)))
+    if owned_clocks:
+        signature=(signature,"window-vacancy49",sorted(owned_clocks))
     if checked_windows:
         signature=(signature,"private-window47",tuple(sorted(checked_windows.items())))
     # Two layouts can have identical field types and dimensions but route
@@ -1026,7 +1033,7 @@ def generate(
             table_visuals=table_visuals, track_boards=track_boards, cinema=cinema, ai=ai,
             geometries=geometries, bindings=bindings, placed_fields=placed_fields,
             startup_fields=startup_fields, private_timers=private_timers,
-            retire_timers=retire_timers, direct_windows=direct_windows, windows=windows,
+            retire_timers=retire_timers, direct_windows=direct_windows, windows=windows, owned_windows=owned_clocks,
             checked_windows=checked_windows, startup_timers=startup_timers, boards=boards,
             checked_boards=checked_boards, goals=goals, destroyed_all=destroyed_all,
         ),

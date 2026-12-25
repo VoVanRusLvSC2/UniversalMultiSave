@@ -14,3 +14,20 @@ bool UMSF49_WindowRecord(string key) {
     while (p<c_maxPlayers) { seats=seats | (1<<p); p+=1; }
     return border>=0 && border<=2 && (mask & seats)==mask;
 }
+
+// Preserve the original invalid handle (zero or the author's sentinel).
+bool UMSF49_WindowVacancy(string key) {
+    if (UMS_LoadBool(key+"Live")) { return true; }
+    return UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+key+"Vacant49") && UMS_LoadInt(key+"Vacant49")<=0;
+}
+int UMSF49_RetireWindow(string key,int id) {
+    if (id>0) { TimerWindowDestroy(id); }
+    return UMS_LoadInt(key+"Vacant49");
+}
+void UMSF49_CheckWindowPresence(string key,int id) {
+    if (UMS_LoadBool(key+"Live")) {
+        if (id>0) { return; }
+    }
+    else if (id==UMS_LoadInt(key+"Vacant49")) { return; }
+    DataTableSetString(true,"UMS.VerifyError","Window presence mismatch "+key);
+}

@@ -103,6 +103,7 @@ class WorldBindings:
     startup_fields: Mapping
     private_timers: Collection
     retire_timers: Collection
+    owned_windows: Collection
     direct_windows: Mapping
     windows: Mapping
     checked_windows: Mapping
@@ -324,6 +325,8 @@ def transfer(lines: list[str], plan: FieldLayout,
                 for i, size in loops:
                     output.checks.append(f"        {i}=0; while ({i}<{size}) {{")
                 output.checks.extend([lines[-1], '        if (!UMSF49_WindowRecord(k)) { DataTableSetString(true,"UMS.Block","Invalid timer window record "+k); return false; }'])
+                if shape(path) in world.owned_windows:
+                    output.checks.append('        if (!UMSF49_WindowVacancy(k)) { DataTableSetString(true,"UMS.Block","Invalid window vacancy "+k); return false; }')
                 for i, size in reversed(loops):
                     output.checks.append(f"        {i}+=1; }}")
             if save and path in ui.dormant:
@@ -574,7 +577,9 @@ def transfer(lines: list[str], plan: FieldLayout,
                             f'if (UMS_LoadBool(k+"Live") && {v}<=0) {{ {guarded_constructor(world.windows[shape(path)],v)} }}')
                 else:
                     stmt = ""
-                if t in ("Dialog", "TimerWindow") and path not in ui.paired and path not in ui.seat_pairs:
+                if t == "TimerWindow" and shape(path) in world.owned_windows:
+                    stmt += f' else if (!UMS_LoadBool(k+"Live")) {{ {v}=UMSF49_RetireWindow(k,{v}); }}'
+                elif t in ("Dialog", "TimerWindow") and path not in ui.paired and path not in ui.seat_pairs:
                     hide = "DialogSetVisible" if t == "Dialog" else "TimerWindowShow"
                     stmt += f' if (!UMS_LoadBool(k+"Live") && {v}>0) {{ {hide}({v},PlayerGroupAll(),false); }}'
             elif plan.expanded and t == "Control" and action in ("Save", "Restore"):
@@ -732,6 +737,11 @@ def transfer(lines: list[str], plan: FieldLayout,
                             if "c_timerWindowColorBackground" in style and "c_timerWindowImageBackground" not in style:
                                 layers.insert(0, f"TimerWindowSetImageType({v},c_timerWindowImageBackground,c_triggerImageTypeNineSlice);")
                     stmt = f'if ({v}>0 && UMS_LoadBool(k+"Live")) {{ {skin} UMS_WindowState(k,{v},false); {" ".join(layers)} }}'
+                if shape(path) in world.owned_windows:
+                    if save:
+                        stmt += f' if ({v}<=0) {{ UMS_SaveInt(k+"Vacant49",{v}); }}'
+                    else:
+                        stmt += f' UMSF49_CheckWindowPresence(k,{v});'
                 if path in world.checked_windows and action in ("Save","Restore"):
                     stmt+=f' UMSX_PrivateWindow47(k,{v},{world.checked_windows[path]},{str(save).lower()});'
             elif plan.expanded and t=="actor" and shape(path) in world.visual_paths:
