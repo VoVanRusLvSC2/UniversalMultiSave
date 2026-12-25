@@ -11,7 +11,7 @@ function GameGetMissionTime(){return 10;}
 function PlayerGroupActive(){return players.slice();}
 function PlayerGroupNextPlayer(group,p){return group.find(x=>x>p)??-1;}
 let uwOwner=[],routing,c_maxPlayers=16;
-function PlayerGroupHasPlayer(group,p){return group.includes(p);}
+function PlayerGroupHasPlayer(group,p){return group==="all"||group.includes(p);}
 function PlayerGroupEmpty(){return [];}
 function PlayerGroupAdd(group,p){if(!group.includes(p))group.push(p);group.sort((a,b)=>a-b);}
 function UMS_GetMappedPlayer(p){return routing[p]??p;}
@@ -42,7 +42,7 @@ function UMSX_DialogControlCreate(panel,type){
     requireOK(views[panel]&&type===2,"invalid image parent");
     lastImage=++serial;
     owner[lastImage]=panel;
-    badges[lastImage]={};
+    createImage(lastImage);
     return lastImage;
 }
 function DialogLastCreated(){return lastWindow;}
@@ -57,46 +57,30 @@ function DialogSetVisible(id,seat,v){
     }
     views[id].seats=[...seats].sort((a,b)=>a-b);
 }
-function UMSX_DialogControlSetSize(id,...args){badges[id].size=args;}
-function UMSX_DialogControlSetVisible(id,...args){badges[id].visible=args;}
-function UMSX_Fade(id,...args){badges[id].fade=args;}
 const c_triggerBlendModeNormal=0,c_triggerBlendModeMultiply=1,c_triggerBlendModeLighten=2,
       c_triggerBlendModeDarken=3,c_triggerBlendModeAdd=4,c_triggerBlendModeSubtract=5,c_triggerBlendModeAlpha=6;
-function UMSX_libNtve_gf_SetDialogItemBlendMode(id,value,group){
-    requireOK(badges[id] && Number.isInteger(value) && value>=0 && value<=6,"invalid blend");
-    badges[id].blend=[value,group];
-}
-function UMSX_libNtve_gf_SetDialogItemImage(id,...args){badges[id].art=args;}
 function UMS_SaveInt(k,v){bank[k]=v;}
 function UMS_SaveBool(k,v){bank["B"+k]=v;}
 function UMS_LoadBool(k){return bank["B"+k]||false;}
 function UMS_LoadInt(k){return bank[k]||0;}
 let bindings,registeredWindows,registeredImages;
 function DataTableValueExists(_,key){return bindings.has(key);}
-function DataTableSetBool(_,key,value){if(value)bindings.add(key);}
+function DataTableSetBool(_,key,value){if(value)bindings.set(key,value);}
 function DataTableValueRemove(_,key){bindings.delete(key);}
 function UMS_RegisterControl(key,id){registeredImages[key]=id;}
 function UMS_RegisterDialog(key,id){registeredWindows[key]=id;}
 function UMSL47_ForgetControl(){}
 function remapView(saved){
     const value=copy(saved);
-    if(value.seats)value.seats=value.seats.map(UMS_GetMappedPlayer).sort((a,b)=>a-b);
+    if(value.seats && !Array.isArray(value.seats)){
+        const seats={};
+        for(const p of players)seats[UMS_GetMappedPlayer(p)]=value.seats[p];
+        value.seats=seats;
+    }else if(value.seats)value.seats=value.seats.map(UMS_GetMappedPlayer).sort((a,b)=>a-b);
     if(value.visible && Array.isArray(value.visible[0]))
         value.visible[0]=value.visible[0].map(UMS_GetMappedPlayer);
     return value;
 }
-function UMSX_Control(key,id,write){
-    if(write){
-        bank[key]=copy(badges[id]);
-        bank[key+"Seats48"]=1;
-        for(const seat of players){
-            bank[key+"Seats48"]|=1<<seat;
-            bank[key+"u"+seat+"Type"]=c_triggerControlTypeImage+1;
-        }
-    }
-    else badges[id]=remapView(bank[key]);
-}
-function UMSX_CheckStartupImage47(k,id){requireOK(badges[id]&&bank[k],"missing journal");}
 function DataTableSetString(_,key,msg){throw Error(key+" "+msg);}
 function UMSX_DialogDestroy(id){
     requireOK(!Object.values(owner).includes(id),"live child at retirement");
@@ -104,7 +88,7 @@ function UMSX_DialogDestroy(id){
 }
 function DialogControlDestroy(id){delete owner[id];delete badges[id];}
 function reset(n){
-    bindings=new Set();registeredWindows={};registeredImages={};
+    bindings=new Map();registeredWindows={};registeredImages={};
     owner={};views={};badges={};lastWindow=-1;lastImage=-1;
     for(let i=0;i<n;i++){windows[i]=-1;images[i]=-1;audience[i]=[i];}
 }

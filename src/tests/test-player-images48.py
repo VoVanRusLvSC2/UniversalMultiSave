@@ -59,7 +59,15 @@ for bad in (blend.replace("c_triggerBlendModeAdd","Compute()"),
     assert "PlayerImage\t" not in build(bad)[1]
 code,report=build(source)
 assert "PlayerImage\tgv_windows[i0]\tgv_badges[i0]" in report
-assert "PlayerImage\t" not in build(source,True)[1]
+assert "Supported\tControl\tgv_badges[i0]" in report
+assert "Supported\tDialog\tgv_windows[i0]" in report
+assert "Estimated\tControl.Fade" not in report
+outside = source+"void F(){DialogControlFadeTransparency(gv_badges[2],PlayerGroupAll(),1.0,0.5);}"
+assert "Estimated\tControl.Fade\tgv_badges[i0]" in build(outside)[1]
+assert "PlayerImage\t" not in build(outside.replace(",1.0,0.5",",1.0"))[1]
+lost_frame = build(source,True)[1]
+assert "PlayerImage\t" not in lost_frame
+assert "Supported\tControl\tgv_badges[i0]" not in lost_frame
 for bad in [
     source+"void Use(){Pass(gv_badges[3]);}",
     source+"void Use(){gv_windows[2]=0;}",
@@ -219,6 +227,23 @@ with patch.object(Path, "read_text", damaged_codec):
         raise AssertionError("Lost window background was not detected")
 print("PASS actual window codec detects a skipped background restore in a fresh session")
 
+def damaged_size(path, *args, **kwargs):
+    text = original_read(path, *args, **kwargs)
+    if path.name=="TechnologyAndScenes.galaxy":
+        setter='UMSX_DialogControlSetSize(id,pg,UMS_LoadInt(k+"W"),UMS_LoadInt(k+"H"));'
+        assert setter in text
+        return text.replace(setter,"")
+    return text
+
+with patch.object(Path, "read_text", damaged_size):
+    try:
+        exercise(script, report.splitlines())
+    except ValueError as exc:
+        assert "size" in str(exc).lower(), exc
+    else:
+        raise AssertionError("Lost control size was not detected")
+print("PASS actual image codec detects a skipped size restore")
+
 def damaged_curtain(path, *args, **kwargs):
     text = original_read(path, *args, **kwargs)
     if path.name=="DialogControls.galaxy":
@@ -281,7 +306,10 @@ print("PASS player frame preflight checks sparse groups, cursor, every phase, fo
 roster=code.split("bool UMSF48_PlayerImageRoster(string key,bool present) {")[1].split("\n}")[0]
 vm.eval("""
 const c_maxPlayers=16,c_triggerControlTypeImage=2;
-function validateRoster(key,present){"""+re.sub(r"\bint ","let ",roster)+"""}
+const libA55E0401_gv_ums_src=0,libA55E0401_gv_ums_sec=0;
+function UMSX_BankKeyExists(src,section,key){return key in bank;}
+Object.assign(bank,{slotu3Flags:10,Bslotu3HasW:true,Bslotu3HasImage:true,Islotu3W:0,Islotu3H:0,Sslotu3Image:""});
+function validateRoster(key,present){"""+re.sub(r"\b(?:int|string) ","let ",roster)+"""}
 function expectRoster(mask,type,present,expected){
     error="";
     bank.slotSeats48=mask;
@@ -291,6 +319,12 @@ function expectRoster(mask,type,present,expected){
 expectRoster(0,0,false,true);
 expectRoster(0,0,true,false);
 expectRoster(1,0,true,true);
+expectRoster(9,3,true,true);
+for(const value of [0,2,8,26,-1]){
+    bank.slotu3Flags=value;
+    expectRoster(9,3,true,false);
+}
+bank.slotu3Flags=15;
 expectRoster(9,3,true,true);
 expectRoster(9,3,false,false);
 expectRoster(8,3,true,false);

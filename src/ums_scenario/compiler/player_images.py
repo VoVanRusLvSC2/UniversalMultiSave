@@ -15,7 +15,10 @@ def certify(plans, scripts, rows, persistent, callbacks, blocked, checks, report
         return result
     cases=[]
     seen=[]
-    for trigger,callback,seat,parent,child,args,group in plans:
+    effects = {}
+    for trigger,callback,seat,parent,child,args,group,writes in plans:
+        if scripts.include_names.intersection(writes):
+            continue
         if (callbacks.get(trigger)!=callback or counts[callback]!=1 or trigger not in persistent or
                 persistent[trigger][1]!=["TriggerAddEventMapInit"] or
                 scripts.include_names.intersection({trigger,callback,parent,child})):
@@ -50,10 +53,13 @@ def certify(plans, scripts, rows, persistent, callbacks, blocked, checks, report
                      .replace("@panelStep",str(steps[0])).replace("@imageStep",str(steps[1]))
                      .replace("@cursor",cursor).replace("@group",audience).replace("@panelKey",window_key))
         result[panel]=(image,tuple(args))
+        effects[panel]=writes
         checks.append(galaxy("PlayerImageCheck").replace("@width",size).replace("@window",window_key)
                       .replace("@modal",args[-1]).replace("@image",binding_key(image,"Control")))
         report.append(f"PlayerImage\t{panel}\t{image}\tUMSW_Run{workers[0][0]}\t{seat}\t{size}")
     if cases:
+        from ..verification.ui_contracts import describe_player_images
+        describe_player_images(report, result, effects)
         from .frames import CAPACITY
         lines.append(galaxy("PlayerPanel"))
         lines.append(galaxy("PlayerImageRoster"))

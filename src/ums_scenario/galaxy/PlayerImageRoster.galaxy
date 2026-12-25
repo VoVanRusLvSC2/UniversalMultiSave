@@ -3,6 +3,8 @@
 bool UMSF48_PlayerImageRoster(string key,bool present) {
     int seats=UMS_LoadInt(key+"Seats48");
     int p=1;
+    string record;
+    int flags;
     int actual;
     int expected;
     if (!present && seats==0) { return true; }
@@ -11,12 +13,26 @@ bool UMSF48_PlayerImageRoster(string key,bool present) {
         return false;
     }
     while (p<c_maxPlayers) {
-        actual=UMS_LoadInt(key+"u"+IntToString(p)+"Type");
+        record=key+"u"+IntToString(p);
+        actual=UMS_LoadInt(record+"Type");
         expected=0;
         if ((seats&(1<<p))!=0) { expected=c_triggerControlTypeImage+1; }
         if (actual!=expected) {
             DataTableSetString(true,"UMS.Block","Player image type mismatch "+key+" P"+IntToString(p));
             return false;
+        }
+        // Raw image creation journals geometry and texture even before
+        // the first setter. Zero dimensions and empty textures are valid.
+        if (actual!=0) {
+            flags=UMS_LoadInt(record+"Flags");
+            if (flags<0 || flags>15 || (flags&10)!=10 ||
+                !UMS_LoadBool(record+"HasW") || !UMS_LoadBool(record+"HasImage") ||
+                !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+record+"W") ||
+                !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+record+"H") ||
+                !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"S"+record+"Image")) {
+                DataTableSetString(true,"UMS.Block","Missing player image properties "+record);
+                return false;
+            }
         }
         p+=1;
     }

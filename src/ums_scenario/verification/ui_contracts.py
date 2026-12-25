@@ -78,3 +78,21 @@ def describe_live_controls(report, owners, kinds, displaced):
         else:
             detail = f"Check parent {parent} on surviving handles. No independent control constructor proven."
         report[i] = "\t".join(parts[:3] + [detail])
+
+
+def describe_player_images(report, pairs, effects):
+    """Report a certified pair together. Preserve more specific limitations."""
+    rows = {line: i for i, line in enumerate(report)}
+    for panel, (image, _) in pairs.items():
+        window = rows.get(f"Partial\tDialog\t{panel}\tExisting window")
+        child = rows.get(f"Partial\tControl\t{image}\tExisting control")
+        if window is None or child is None:
+            continue
+        writes = effects[panel]
+        report[window] = (f"Supported\tDialog\t{panel}\tPlayer window with private image {image}. "
+                          "Startup cursor, construction phase, geometry, background and visibility checked.")
+        report[child] = (f"Supported\tControl\t{image}\tRaw image under {panel}. "
+                         "Seat ownership, dimensions, flags and artwork journal checked.")
+        report.append(f"PlayerImageWrites\t{panel}\t{image}\t{','.join(writes)}")
+        if "DialogControlFadeTransparency" in writes:
+            report.append(f"Estimated\tControl.Fade\t{image}\tInterpolated transparency. Saved target and remaining time checked.")

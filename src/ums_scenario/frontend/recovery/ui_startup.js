@@ -386,11 +386,18 @@ function umsPlayerImages(file,functions,tag,text,call,binary,expr,owners,activat
     const start=functions.filter(n=>text(n.name)==="InitMap");
     const once=init.length===1 && start.length===1 && initCalls.length===1 &&
         call(initCalls[0].parent)==="InitGlobals" && initCalls[0].parent.parent?.parent===start[0].body;
-    const windows=new Set(["DialogSetVisible","DialogSetImageVisible"]);
-    const controls=new Set(["DialogControlSetVisible","DialogControlSetEnabled","DialogControlSetSize",
-        "DialogControlFadeTransparency","libNtve_gf_SetDialogItemImage"]);
+    // Setter names and required argument counts, grouped by receiver.
+    const windows=new Map([["DialogSetVisible",3], ["DialogSetImageVisible",2]]);
+    const controls=new Map([
+        ["DialogControlSetVisible",3],
+        ["DialogControlSetEnabled",3],
+        ["DialogControlSetSize",4],
+        ["DialogControlFadeTransparency",4],
+        ["libNtve_gf_SetDialogItemImage",3],
+    ]);
     const validBlend=umsBlendPredicate(tag,text,call,unsafe);
-    function exclusive(key,binding,child,create) {
+    // Inspect all consumers, including setters outside the startup callback.
+    function exclusive(key,binding,child,create,writes) {
         return arrays.get(key)?.every(n=>{
             const ref=n.parent;
             if(tag(ref)==="VariableDeclaration") return ref.parent===file && ref.name===n;
@@ -403,8 +410,14 @@ function umsPlayerImages(file,functions,tag,text,call,binary,expr,owners,activat
                 while(owner && tag(owner)!=="FunctionDeclaration") owner=owner.parent;
                 return owner===init[0];
             }
-            return p.arguments?.[0]===ref && (p===create || (child && validBlend(p)) ||
-                ((child?controls:windows).has(call(p)) && !unsafe.has(call(p))));
+            if(p.arguments?.[0]!==ref) return false;
+            if(p===create) return true;
+            const name=call(p);
+            const setters=child ? controls : windows;
+            if(unsafe.has(name)) return false;
+            if(!(child && validBlend(p)) && setters.get(name)!==p.arguments.length) return false;
+            writes.add(name);
+            return true;
         });
     }
     const out=[];
@@ -461,8 +474,9 @@ function umsPlayerImages(file,functions,tag,text,call,binary,expr,owners,activat
         if(!binding(bind,"DialogLastCreated") || !binding(link,"DialogControlLastCreated") ||
            text(create.arguments[0])!==text(bind.left)) continue;
         const parent=text(bind.left.expression),child=text(link.left.expression);
+        const writes=new Set();
         if(parent===child || collisions.has(parent) || collisions.has(child) ||
-           !exclusive(parent,bind,false,create) || !exclusive(child,link,true,null)) continue;
+           !exclusive(parent,bind,false,create,writes) || !exclusive(child,link,true,null,writes)) continue;
         if(!steps.slice(4).every(n=>validBlend(n) ? text(n.arguments[0])===text(link.left) :
             (controls.has(call(n)) || windows.has(call(n))) &&
             !unsafe.has(call(n)) && text(n.arguments[0])===text(controls.has(call(n))?link.left:bind.left))) continue;
@@ -477,7 +491,7 @@ function umsPlayerImages(file,functions,tag,text,call,binary,expr,owners,activat
             if(call(n)==="PlayerGroupAll" && !unsafe.has(call(n)) && !n.arguments.length) continue;
             valid=false;
         }
-        if(valid) out.push([trigger,callback,seat,parent,child,make.arguments.map(text),g]);
+        if(valid) out.push([trigger,callback,seat,parent,child,make.arguments.map(text),g,[...writes].sort()]);
     }
     return out;
 }

@@ -1,5 +1,6 @@
 """Replay packed, AST-certified player image builders at every yield with mock natives."""
 import argparse
+from functools import lru_cache
 import json
 from pathlib import Path
 import sys
@@ -13,13 +14,19 @@ from ums_scenario.presentation import binding_key
 from check_player_images import verify_player_images
 
 
+@lru_cache(maxsize=8)
+def syntax(text):
+    # Key by contents so mutation tests always see their modified source.
+    stream=list(tokens(text))
+    return stream,pairs(stream)
+
+
 def native_body(path, name):
     """Translate a named Galaxy routine while retaining calls and branch structure."""
     text=path.read_text(encoding="utf-8-sig")
-    stream=list(tokens(text))
-    ends=pairs(stream)
+    stream,ends=syntax(text)
     for i, t in enumerate(stream[:-2]):
-        if not i or t.text!=name or stream[i-1].text not in {"void","bool","int"} or stream[i+1].text!="(":
+        if not i or t.text!=name or stream[i-1].text not in {"void","bool","int","fixed"} or stream[i+1].text!="(":
             continue
         brace=ends[i+1]+1
         if stream[brace].text!="{":
@@ -27,7 +34,7 @@ def native_body(path, name):
         start=stream[brace].start
         body=text[start:stream[ends[brace]].end]
         for local in reversed(stream[brace:ends[brace]]):
-            if local.text in {"int","string","bool"}:
+            if local.text in {"int","string","bool","fixed","playergroup"}:
                 body=body[:local.start-start]+"let"+body[local.end-start:]
         return body
     raise ValueError(f"Missing native test implementation for {name}")
@@ -86,6 +93,21 @@ def exercise(source, rows):
                      ("Interface.galaxy","ums_layerDialog(i,p,pg,hide)"),
                      ("tracked/DialogControls.galaxy","UMSX_WindowVisibility(id,slot,p,save,visible)")):
         harness+="\nfunction "+sig+native_body(mod/path,sig.split("(")[0])
+    harness+="\n"+Path(__file__).with_name("player_control_probe.js").read_text(encoding="utf-8")
+    codecs={
+        "Banks":["UMSX_Control(key,id,save)"],
+        "TechnologyAndScenes":["UMSX_State(k,id,p,pg,save)","UMSX_Appearance(k,id,p,pg,save)"],
+        "Registry":["UMSX_FadeValue(k)","UMSX_Fade(control,audience,delay,value)",
+                    "UMSX_FadeIO(key,k,control,pg,save)"],
+        "ControlProperties":["UMSX_Properties(key,m,id,p,pg,save)","UMSX_Mismatch(key,p,prop,expected,actual)",
+            "UMSX_UIFlags(id,p)","UMSX_ApplyFlags(key,id,p,flags)","UMSX_SeatFlags(key,id,save)",
+            "UMSX_FadePayload(key,running)","UMSX_ControlPayload(key)"],
+    }
+    for module, signatures in codecs.items():
+        for sig in signatures:
+            harness+="\nfunction "+sig+native_body(mod/"tracked"/(module+".galaxy"),sig.split("(")[0])
+    for sig in ("UMSX_CheckStartupChild47(key,id,expected)","UMSX_CheckStartupImage47(key,id)"):
+        harness+="\nfunction "+sig+worker(sig.split("(")[0])
     if "UMSW_Track" in defs:
         if "UMSW_ResetButtons();" not in worker("UMS_AutoRefresh"):
             raise ValueError("Missing refresh of tracked control IDs")

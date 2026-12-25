@@ -2047,3 +2047,9 @@ Roleplay R736 packed inspection passed after recognizing the table observer's un
 Extracted staged controls from the dialog AST pass and shared the SDK blend predicate with player arrays. Roleplay R737 packed inspection retained 1644 fields, with exactly one Dialog and one Control moving from Partial to Supported (132 to 130 Partial, 0 Blocked or Unsupported). The color-grade window and its raw image now have an isolated startup constructor, matched handoffs and tracked blend writes in both worker and builder. Fade interpolation remains Estimated.
 
 The archived build wrapper still ran its older verifier and rejected the table observer wrapper. Rechecking the same archive with the corrected verifier passed. The separate player-image probe completed 390 checkpoints and 1560 resumes, not a gameplay test of the scalar effect. The final external-name collision guard was added after the archive snapshot and passed the focused suite (24 PASS lines).
+
+### R738–R739 · Player-indexed startup windows and images
+
+Roleplay R738 and R739 both retained 1,644 fields. Exactly the 21 certified windows and 21 raw images changed from Partial to Supported (130 to 88 Partial). No Blocked or Unsupported rows. The Recovery pass checks setter receivers and arity across the file. PlayerImageWrites lists writes per family. Twelve families use fades, with interpolation reported as Estimated.
+
+Both packed worker simulations exercised 390 checkpoints and 1,560 continuations using mod control and window codecs with mocked engine calls. Preflight rejects missing flags, size, texture or presence keys. Removing the size setter failed readback. The final setter table refactor returned identical AST projections on the original Roleplay script. 25 focused checks plus actions30, restore23 and initial-layout47 passed. No live SC2 or multiplayer claim.

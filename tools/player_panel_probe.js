@@ -14,7 +14,7 @@ function ums_get(k){return bank[k]??"";}
 function StringWord(s,n){return s.split(" ")[n-1]??"";}
 function ums_i(s,n){return Number(StringWord(s,n));}
 const ums_f=ums_i;
-function UMSX_BankKeyExists(_,section,key){return key in bank;}
+function UMSX_BankKeyExists(_,section,key){return key.startsWith('I')?key.slice(1) in bank:key in bank;}
 function UMSX_BankValueSetFromText(_,section,key,value){bank[key]=value;}
 function UMSX_BankValueGetAsText(_,section,key){return bank[key];}
 function UMSX_DialogMountIO(){}
@@ -91,6 +91,21 @@ function checkPanelDamage(){
         let caught=false;
         try{preflight();}
         catch(e){if(!String(e).includes("UMS.Block Missing or inconsistent player window"))throw e;caught=true;}
+        finally{bank[field]=original;}
+        requireOK(caught,"accepted missing "+field);
+    }
+    const j=images.findIndex(id=>id>0);
+    if(j<0)return;
+    const prefix=imageKey+"_"+j+"u";
+    const type=Object.keys(bank).find(k=>k.startsWith(prefix)&&k.endsWith("Type")&&bank[k]);
+    requireOK(type,"image has no saved player");
+    const row=type.slice(0,-4);
+    for(const field of [row+"Flags","B"+row+"HasW","B"+row+"HasImage",row+"W",row+"H","S"+row+"Image"]){
+        const original=bank[field];
+        delete bank[field];
+        let caught=false;
+        try{preflight();}
+        catch(e){if(!String(e).includes("UMS.Block Missing player image properties"))throw e;caught=true;}
         finally{bank[field]=original;}
         requireOK(caught,"accepted missing "+field);
     }
