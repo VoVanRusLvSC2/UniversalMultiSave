@@ -2017,3 +2017,9 @@ and accepts a literal fade on the same freshly assigned scalar.
 ### R732 · Indexed click selection
 
 KSP packed rebuild retained 311 fields with unchanged verdicts against R721. Four literal click comparisons and one indexed selection in a resumable handler were matched. Focused suite emitted 48 PASS lines. Mutation tests reject changed bounds, steps, destinations and assignments outside the branch. Static evidence only. No Partial promotion or gameplay claim.
+
+### R733 · Fast packed UI replay
+
+Run python tools/replay_ui.py MANIFEST.csv ARCHIVE_FOLDER to check existing NAME_UMS.SC2Map files. Add --route ClickSelection48 to sample that family. Output is JSON Lines. Pin archive digests separately when comparing builds. Report digests are validated before sampling. Always rebuild after generator edits.
+
+R725 negative control with current checks, 12 archives in 54.28 s summed inspection time. Eight failed the newer callback readback requirement, one lacked the expected child presence validator, three passed. R732 KSP passed ClickSelection48 replay in 4.23 s vs 104.8 s preparation. These are static checks, not gameplay or new coverage verdicts.
