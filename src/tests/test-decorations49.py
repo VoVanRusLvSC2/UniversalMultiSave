@@ -164,3 +164,9 @@ for(let n=0;n<100;n++){
 }
 """)
 print("PASS generated save, destructive mutation, double restore and repeated action x100")
+
+# Checkbox evidence must not override an unresolved owner cursor.
+from ums_scenario.verification.decorations import describe
+rows=["CursorGuard49\tControl\tbox\tparent","Partial\tControl\tbox\tPending"]
+describe(rows,{"box":"CheckBox"})
+assert rows[1].startswith("Partial\tControl\tbox\t") and "cursor" in rows[1]

@@ -26,8 +26,10 @@ def describe(report, profiles):
             continue
         path = parts[2]
         if profiles.get(path) == "CheckBox":
-            report[i] = (f"Supported\tControl\t{path}\tStock checkbox with ordered form factory. "
-                         "Mapped checked flag, layout and wildcard callback checked. External bank excluded.")
+            status="Partial" if path in guarded else "Supported"
+            caveat=" External call may change dialog cursor." if path in guarded else ""
+            report[i] = (f"{status}\tControl\t{path}\tStock checkbox with ordered form factory. "
+                         "Mapped checked flag, layout and wildcard callback checked. External bank excluded." + caveat)
         elif path in profiles:
             status="Partial" if path in guarded else "Supported"
             caveat=" External call may change dialog cursor." if path in guarded else ""
@@ -55,7 +57,7 @@ def verify(words, ends, rows, raw, split):
                  and ("\tProjected stock control" in r or "\tStock decoration with separate window" in r or "\tStock checkbox with ordered" in r)}
     cursor={r.split("\t")[2] for r in rows if r.startswith("CursorGuard49\t")}
     supported.update(r.split("\t")[2] for r in rows if r.startswith("Partial\tControl\t")
-                     and "\tStock decoration with separate window" in r and r.split("\t")[2] in cursor)
+                     and ("\tStock decoration with separate window" in r or "\tStock checkbox with ordered" in r) and r.split("\t")[2] in cursor)
     for row in rows:
         if row.startswith("PanelAnchor49\t"):
             _, role, child, panel, layout = row.split("\t")
