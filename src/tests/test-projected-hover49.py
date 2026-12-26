@@ -22,6 +22,9 @@ for event in ["MouseEnter","MouseExit"]:
     def verify(text):
         stream=list(tokens(text))
         return verify_click_routes(stream,pairs(stream),report)
+    from ums_scenario.verification.graph_controls import verified_routes
+    mixed = report + ["ChildClick49\tControl\tgv_other\tgt_other\tOther"]
+    assert verified_routes(mixed, projected_only=True) == {("gv_menu.box[i0]", "OnClick")}
     assert verify(script)==1
     for damaged in (script.replace(event,"Click"),script.replace("TriggerAddEventDialogControl(",listen.replace("TypeClick","Type"+event)+"TriggerAddEventDialogControl("),script.replace("box[2]","box[1]"),
                     script.replace("c_invalidDialogControlId","7"),

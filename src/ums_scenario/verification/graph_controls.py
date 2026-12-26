@@ -44,9 +44,17 @@ def covered_operations(kind, makers, baseline):
     return allowed
 
 
-def verified_routes(report):
-    return {(r[2], r[4]) for r in (line.split("\t") for line in report)
-            if r[0] in {"ClickRoute48", "LocalClick49", "IndexedClick49", "ReverseClick49", "ExcludedClick49", "ChildClick49", "ChildChecked49", "PredicateClick49", "ProjectedPointer49"}}
+# Keep the emitter and packed verifier on the same event vocabulary.
+_PROJECTED_ROUTES = frozenset({
+    "ClickRoute48", "LocalClick49", "IndexedClick49", "ReverseClick49",
+    "ExcludedClick49", "PredicateClick49", "ProjectedPointer49",
+})
+_ALL_ROUTES = _PROJECTED_ROUTES | {"ChildClick49", "ChildChecked49"}
+
+
+def verified_routes(report, *, projected_only=False):
+    types = _PROJECTED_ROUTES if projected_only else _ALL_ROUTES
+    return {(r[2], r[4]) for r in (line.split("\t") for line in report) if r[0] in types}
 
 
 def describe(source, report, graph, raw, displaced, includes, panels=None):
