@@ -115,3 +115,32 @@ All twelve builds and packed Galaxy inspections completed. This comparison uses 
 The comparison retained all 9,226 original fields and added two. Of the 9,228 resulting fields, 8,692 were classified Supported and 536 Partial. None were classified Blocked or Unsupported. The 483 transitions to Supported comprise 391 controls, 66 dialogs, 19 regions and seven timer windows.
 
 The mechanism comparison still requests review for nine WindowRoot49 and six DirectClaim48 entries. Passing the packed checks alone cannot certify later scenario behavior. This checkpoint does not meet the zero-Partial release gate. Later focused builds must be reported separately until the next complete rebuild.
+
+## R971 and focused follow-up
+
+The complete R971 build at `c895e8b` passed the packed checks for all 12 maps.
+Against R772, 493 fields progressed from Partial to Supported, six regressed,
+and two new fields were supported. All original field keys remained present.
+The 9,228 classified fields comprise 8,696 Supported and 532 Partial.
+All 12 reports recorded zero Blocked and zero Unsupported. This excludes
+three external fields still skipped on Escape and Unitazo. The comparison
+also flagged 21 previous UI mechanism entries for review, comprising nine
+window root records, six direct claims and six startup placements.
+
+R974 at `c442042` verified Star Party separately. A projected stock panel
+can live entirely in an include. Comparing identifiers across translation
+units restored six placement proofs without accepting foreign references.
+Checking union geometry against other sources restored four region proofs.
+All 1,382 field classifications matched R966, with 119 Partial. These ten
+recoveries cancel regressions in R971. They are not ten new capabilities
+over R966.
+
+The source of Probes vs Zealot 2 registers both enter and leave callbacks
+with a literal region label `24` absent from the map's Regions component.
+The generator retains both authored calls. Their registration remains
+unproven. Do not remove the calls or substitute another region to pass
+the coverage gate.
+
+These results describe offline builds and packed script checks. They do
+not establish that live event delivery, map progression or multiplayer
+synchronization survived a rollback.
