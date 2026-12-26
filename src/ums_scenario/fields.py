@@ -1112,6 +1112,7 @@ def generate(
         if (graph.cursor_owners or graph.private_windows) and not (graph.edges or verified_windows):
             lines.append(galaxy("WindowGraph49"))
         if graph.art_history:
+            lines.append(galaxy("FixedWindow49"))
             lines.append(galaxy("ArtHistory49"))
             for parent in sorted(graph.art_history):
                 lines.append(galaxy("ArtPrepare49").replace("@key",binding_key(parent,"Dialog"))
@@ -1127,7 +1128,8 @@ def generate(
             from .compiler.fixed_windows import bind as bind_fixed_windows
             graph.fixed_windows = bind_fixed_windows(source,graph,report,fixed_triggers,scripts.include_names,rows)
             if graph.fixed_windows:
-                lines.append(galaxy("FixedWindow49"))
+                if not graph.art_history:
+                    lines.append(galaxy("FixedWindow49"))
                 if graph.fixed_cells:
                     lines.append(galaxy("FixedCell49"))
                     signature=(signature,"fixed-cells49",sorted(graph.fixed_cells.items()))

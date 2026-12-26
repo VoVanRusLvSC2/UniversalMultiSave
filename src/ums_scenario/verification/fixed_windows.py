@@ -44,6 +44,8 @@ def verify(words, ends, rows, roots):
         if word==indexed and words[i-1:ends[brace]+1]!=[t.text for t in tokens(galaxy("FixedCell49"))]:
             raise ValueError("Changed fixed cell checks")
     expected_calls=2*(len(paths)-len(cells))+1+int(bool(cells))
+    if any(row.startswith("ArtHistory49\t") for row in rows):
+        expected_calls+=2
     if cells:
         if (indexed not in bodies or
                 words.count(indexed)!=2*len(cells)+1 or "inti0;" not in bodies.get("UMS_AutoCheckFields","")):

@@ -730,7 +730,7 @@ def transfer(lines: list[str], plan: FieldLayout,
             elif action == "Restore" and t == "Dialog" and path in ui.graph.private_windows:
                 stmt = f'if (!UMSF49_PrivateWindow(k,{v})) {{ return; }}'
                 if path in ui.graph.art_history:
-                    stmt += " if (!UMSF49_ArtHistory(k,2)) { return; }"
+                    stmt += f' if (!UMSF49_ArtHistory(k,2,{v})) {{ return; }}'
             elif action == "Restore" and t == "Dialog" and path in ui.graph.fixed_cells:
                 cell,_ = ui.graph.fixed_cells[path]
                 stmt = (f'if (!UMSF49_VerifyWindow(k,{v})) {{ return; }} '
@@ -757,7 +757,7 @@ def transfer(lines: list[str], plan: FieldLayout,
                     if not ui.graph.private_windows[path]:
                         output.checks.append(f'    if (!UMSF49_ArtRecord("{key}")) {{ return false; }}')
                         if path in ui.graph.art_history:
-                            output.checks.append(f'    if (!UMSF49_ArtHistory("{key}",1)) {{ return false; }}')
+                            output.checks.append(f'    if (!UMSF49_ArtHistory("{key}",1,0)) {{ return false; }}')
                     previous=None
                     for member in ui.graph.private_windows[path]:
                         child_key=binding_key(member,"Control")
@@ -768,7 +768,7 @@ def transfer(lines: list[str], plan: FieldLayout,
                 if path in ui.private:
                     stmt += f' if ({v}<=0) {{ UMS_SaveInt(k+"Life",1); }} else {{ UMS_SaveInt(k+"Life",2); }}'
                     if path in ui.graph.art_history:
-                        stmt += " if (!UMSF49_ArtHistory(k,0)) { return; }"
+                        stmt += " if (!UMSF49_ArtHistory(k,0,0)) { return; }"
             elif t in UI:
                 # Detach cleared slots once. Registering every empty index would
                 # fill the runtime registry on sparse dialog/control arrays.

@@ -1,6 +1,6 @@
 """Validate each private window against its staged children and bank address."""
 from ..parser.lexer import tokens
-from ..presentation import binding_key
+from ..presentation import binding_key, index_table_names
 from ..templates import galaxy
 
 
@@ -14,8 +14,11 @@ def verify(words, ends, rows):
         raise ValueError("Invalid history ownership")
     if histories:
         packed="".join(words)
-        if packed.count("".join(t.text for t in tokens(galaxy("ArtHistory49"))))!=1:
-            raise ValueError("Missing window history")
+        for name in ("FixedWindow49","ArtHistory49"):
+            source=galaxy(name)
+            variants={"".join(t.text for t in tokens(s)) for s in (source,index_table_names(source))}
+            if sum(packed.count(v) for v in variants)!=1:
+                raise ValueError("Missing history dependency "+name)
     elif "UMSF49_ArtHandoff" in words:
         raise ValueError("Unreported window history")
     if not entries and not claimed and not art:
@@ -94,9 +97,9 @@ def verify(words, ends, rows):
                 raise ValueError("Broken window history "+parent)
             checks["UMS_AutoPrepareFields"]=checks["UMS_AutoPrepareFields"].replace(
                 addr,addr+f'if(!UMSF49_ArtPrepare{key}()){{return;}}',1)
-            checks["UMS_AutoSave"]+='if(!UMSF49_ArtHistory(k,0)){return;}'
-            checks["UMS_AutoCheckFields"]+=f'if(!UMSF49_ArtHistory("{key}",1)){{returnfalse;}}'
-            checks["UMS_AutoRestore"]+='if(!UMSF49_ArtHistory(k,2)){return;}'
+            checks["UMS_AutoSave"]+='if(!UMSF49_ArtHistory(k,0,0)){return;}'
+            checks["UMS_AutoCheckFields"]+=f'if(!UMSF49_ArtHistory("{key}",1,0)){{returnfalse;}}'
+            checks["UMS_AutoRestore"]+=f'if(!UMSF49_ArtHistory(k,2,{parent})){{return;}}'
         for phase,check in checks.items():
             if bodies[phase].count(check)!=1:
                 raise ValueError("Wrong private window transfer "+parent+" in "+phase)

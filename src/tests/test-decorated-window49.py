@@ -182,8 +182,10 @@ assert field in hand.art
 packed=hand.apply()+"\n"+code
 verify_worker(packed)
 audit(packed)
+from ums_scenario.presentation import index_table_names
+audit(index_table_names(packed))
 
-for old in ("UMSF49_ArtHistory(k,2)", "UMSF49_ArtHistory(k,0)", "previous==", "UMSF49_ArtHandoff("):
+for old in ("UMSF49_ArtHistory(k,2,", "UMSF49_ArtHistory(k,0,0)", "previous==", "UMSF49_ArtHandoff("):
     try:
         audit(packed.replace(old,"Missing("))
     except ValueError:
@@ -207,6 +209,7 @@ function UMS_SaveInt(k,v){bank[k]=v}
 function UMS_SaveBool(k,v){bank[k]=v}
 function UMS_LoadInt(k){return bank[k]||0}
 function UMS_LoadBool(k){return !!bank[k]}
+function UMSF49_FixedSurface(k,id,before){return before||reg[k]===id}
 function UMSF49_WindowRecord(k){return bank[k+"Live"]}
 function UMSF49_VerifyWindow(k,id){return id===reg[k] && live.has(id)}
 function UMSX_UIHead(){head=++seq; live.add(head)}
@@ -218,16 +221,16 @@ function publish(){
 }
 function save(){
     bank={HeadLive:head>0};
-    if(!UMSF49_ArtHistory("Head",0)) throw Error(error);
+    if(!UMSF49_ArtHistory("Head",0,head)) throw Error(error);
     return bank;
 }
 function restore(snapshot,n){
     bank=snapshot;
-    if(!UMSF49_ArtHistory("Head",1)||!UMSF49_ArtPrepareHead())throw Error(error);
+    if(!UMSF49_ArtHistory("Head",1,head)||!UMSF49_ArtPrepareHead())throw Error(error);
     if(bank.HeadLive && head<=0)UMSX_UIHead();
     if(!bank.HeadLive && head>0)UMSX_RetireHead();
     reg.Head=head;
-    if(!UMSF49_ArtHistory("Head",2)||live.size!==n ||
+    if(!UMSF49_ArtHistory("Head",2,head)||live.size!==n ||
        [...live].join()!==Array.from({length:n},(_,i)=>i===n-1?head:reg["Head_Old"+(i+1)]).join())
         throw Error("history mismatch "+n);
 }
@@ -238,8 +241,8 @@ for(let i=0;i<100;i++){
     restore(first,1);publish();restore(third,3);restore(third,3);restore(empty,0);restore(third,3);
 }
 delete bank.Head_Old2Live;
-if(UMSF49_ArtHistory("Head",1)||error!=="UMS.Block")throw Error("missing slot");
+if(UMSF49_ArtHistory("Head",1,head)||error!=="UMS.Block")throw Error("missing slot");
 delete table["UMS.art.Head_Old2"];
-if(UMSF49_ArtHistory("Head",0)||error!=="UMS.Block")throw Error("bad save");
+if(UMSF49_ArtHistory("Head",0,head)||error!=="UMS.Block")throw Error("bad save");
 """)
 print("PASS repeated artwork publications, rollback, empty state, history corruption x100")
