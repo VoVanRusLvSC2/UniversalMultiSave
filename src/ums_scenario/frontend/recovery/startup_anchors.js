@@ -1,6 +1,6 @@
 // An anchor created by a private map initializer may outlive its local
 // variable. Project only direct scalar handoffs and their layout consumers.
-function umsStartupAnchors(file,{layoutRuns,layoutGroups,tag,spell,call,defs,hiddenCalls,sdkUI,stockType,strings,referenced,claimTail,controlParent,startupCaptions,safeArguments,startupWindows,shadowedConstants,localNames,startupPositions,fixedWindows,preset}) {
+function umsStartupAnchors(file,{layoutRuns,layoutGroups,tag,spell,call,defs,hiddenCalls,sdkUI,stockType,strings,referenced,claimTail,controlParent,startupCaptions,safeArguments,startupWindows,shadowedConstants,localNames,startupPositions,fixedWindows,atomicWindows,preset}) {
     const result=[];
     if (["TriggerCreate","TriggerAddEventMapInit"].some(n=>defs.has(n)||hiddenCalls.has(n))) return result;
     const eq=n=>tag(n)==="BinaryExpression" && tag(n.operatorToken)==="EqualsToken";
@@ -77,6 +77,8 @@ function umsStartupAnchors(file,{layoutRuns,layoutGroups,tag,spell,call,defs,hid
                 const next=[id,...route];
                 const tail=owner.body.statements.slice(owner.body.statements.indexOf(stmt)+1).concat(suffix);
                 queue.push([callee,next,tail]);
+                umsAtomicWindow(callee.body.statements,next,tail,atomicWindows,
+                    {tag,spell,call,preset,sdkUI,localNames,stockType,defs,hiddenCalls});
                 umsStartupCaptions(callee.body.statements,next,decl.parent.end,startupCaptions,
                     {tag,spell,call,sdkUI,stockType,safeArguments},true,()=>closes(tail));
             }

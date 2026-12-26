@@ -1,0 +1,7 @@
+// The AST proved that no yield can split this constructor sequence.
+bool UMSF50_FamilySlot(string parent,string child) {
+    int record=UMS_LoadInt(child+"Raw48");
+    if (record>0 && ((record>1)==UMS_LoadBool(parent+"Live"))) { return true; }
+    DataTableSetString(true,"UMS.Block","Inconsistent dialog family "+child);
+    return false;
+}

@@ -605,6 +605,8 @@ def transfer(lines: list[str], plan: FieldLayout,
                     stmt = image_pairs.emit(path,ui.paired[path],v,plan.conflicts,False)
                 elif t == "Dialog" and path in ui.graph.windows:
                     stmt = f'if ({v}<=0 && UMS_LoadBool(k+"Live")) {{ {v}=UMSF49_ResolveWindow(k,{v}); }}'
+                    if path in ui.graph.atomic_windows:
+                        stmt += f' else if (!UMS_LoadBool(k+"Live") && {v}>0) {{ UMSX_Retire{key}(); }}'
                 elif t == "Dialog" and path in ui.graph.image_windows:
                     # Replaying the whole builder would create siblings beyond the saved Wait.
                     stmt = (f'if (UMS_LoadBool(k+"Live") && {v}<=0) {{ {v}=UMSF50_ImageWindow(k,{v}); }} '
@@ -762,8 +764,15 @@ def transfer(lines: list[str], plan: FieldLayout,
                         f'if (!UMSF49_FixedSurface(k,{v},false)) {{ return; }}')
             elif action == "Restore" and t == "Dialog" and path in ui.graph.windows:
                 stmt = f'if (!UMSF49_VerifyWindow(k,{v})) {{ return; }}'
+                if path in ui.graph.atomic_windows:
+                    stmt += f' if (!UMSF49_FixedCell(k,{v},UMS_LoadBool(k+"Live"),false)) {{ return; }}'
             elif plan.expanded and save and t == "Dialog":
                 stmt = f'UMS_SaveBool(k+"Live",{v}>0);'
+                if path in ui.graph.atomic_windows:
+                    output.checks.append(f'    if (!UMSF49_FixedCell("{key}",0,UMS_LoadBool("{key}Live"),true)) {{ return false; }}')
+                    for member in ui.graph.atomic_windows[path]:
+                        child = binding_key(member,"Control")
+                        output.checks.append(f'    if (!UMSF50_FamilySlot("{key}","{child}")) {{ return false; }}')
                 if path in ui.graph.fixed_cells:
                     cell,size = ui.graph.fixed_cells[path]
                     output.checks.append(f'    i0=0; while (i0<{size}) {{ '

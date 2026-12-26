@@ -41,6 +41,7 @@ class UIGraph:
     delayed_clicks: dict = field(default_factory=dict)
     panel_routes: dict = field(default_factory=dict)
     samples: dict[str, int] = field(default_factory=dict)
+    atomic_windows: dict = field(default_factory=dict)
     fixed_windows: dict = field(default_factory=dict)
     fixed_cells: dict = field(default_factory=dict)
     image_cells: dict = field(default_factory=dict)
@@ -87,7 +88,11 @@ class UIGraph:
             ready.update(layer)
 
     def dependencies(self):
-        return {child: (edge.declaration,) for child, edge in self.edges.items()}
+        edges = {child: (edge.declaration,) for child, edge in self.edges.items()}
+        for members in self.atomic_windows.values():
+            for previous, child in zip(members, members[1:]):
+                edges[child] += (previous,)
+        return edges
 
     def order(self, rows):
         """Keep unrelated passes in place. Move only graph members."""
@@ -99,7 +104,7 @@ class UIGraph:
         if len(positions) != len(rank):
             raise ValueError("Incomplete UI dependency graph")
         current = {rows[i][0]: i for i in positions}
-        if all(current[e.declaration] < current[c] for c, e in self.edges.items()):
+        if all(current[p] < current[c] for c, bases in self.dependencies().items() for p in bases):
             return rows
         ordered = sorted((rows[i] for i in positions), key=lambda row: rank[row[0]])
         for i, row in zip(positions, ordered):

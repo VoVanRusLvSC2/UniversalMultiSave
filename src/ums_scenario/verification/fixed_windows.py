@@ -10,7 +10,13 @@ def verify(words, ends, rows, roots):
     records = [row.split("\t") for row in rows if row.startswith("FixedWindow49\t")]
     paths = {r.split("\t")[2] for r in rows if r.startswith("Supported\tDialog\t")
              and "\tFixed startup window." in r}
-    if not records and not paths:
+    families = [row.split("\t") for row in rows if row.startswith("AtomicWindow50\t")]
+    atomic = {r.split("\t")[2] for r in rows if r.startswith("Supported\tDialog\t")
+              and "\tAtomic startup family." in r}
+    if (len(families)!=len(atomic) or atomic!={r[2] for r in families}
+            or not atomic<=roots.keys() or atomic & paths):
+        raise ValueError("Incomplete atomic window inventory")
+    if not records and not paths and not atomic:
         return
     if len(records)!=len(paths) or paths!={r[2] for r in records} or not paths<=roots.keys():
         raise ValueError("Incomplete fixed window inventory")
@@ -32,7 +38,7 @@ def verify(words, ends, rows, roots):
     templates = [[t.text for t in tokens(text)] for text in (source, packed)]
     bodies = {}
     for i,word in enumerate(words[:-2]):
-        if word not in {"UMS_AutoCheckFields","UMS_AutoRestore",helper,indexed} or words[i+1]!="(":
+        if word not in {"UMS_AutoCheckFields","UMS_AutoRestore","UMS_AutoPrepareFields",helper,indexed} or words[i+1]!="(":
             continue
         brace=ends[i+1]+1
         if words[brace]!="{":
@@ -44,17 +50,21 @@ def verify(words, ends, rows, roots):
             raise ValueError("Changed startup surface checks")
         if word==indexed and words[i-1:ends[brace]+1]!=[t.text for t in tokens(galaxy("FixedCell49"))]:
             raise ValueError("Changed fixed cell checks")
-    expected_calls=2*(len(paths)-len(cells))+1+int(bool(cells))
+    expected_calls=2*(len(paths)-len(cells))+1+int(bool(cells or atomic))
     if any(row.startswith("ArtHistory49\t") for row in rows):
         expected_calls+=2
-    if cells:
+    if cells or atomic:
         if (indexed not in bodies or
-                words.count(indexed)!=2*len(cells)+1 or "inti0;" not in bodies.get("UMS_AutoCheckFields","")):
+                words.count(indexed)!=2*(len(cells)+len(atomic))+1 or
+                (cells and "inti0;" not in bodies.get("UMS_AutoCheckFields",""))):
             raise ValueError("Incomplete fixed cell checks")
     elif indexed in bodies:
         raise ValueError("Unreported fixed cell guard")
     if helper not in bodies or words.count(helper)!=expected_calls:
         raise ValueError("Missing startup surface check")
+    if families:
+        from .atomic_windows import verify_atomic
+        verify_atomic(words, bodies, rows, families)
     for _,kind,path,creator,callback,handle,*chain in records:
         key=binding_key(path,"Dialog")
         before=f'if(!{helper}("{key}",0,true)){{returnfalse;}}'

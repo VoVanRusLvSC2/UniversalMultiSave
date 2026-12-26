@@ -86,3 +86,88 @@ function umsDirectWindowParent(ref,{tag,spell,call,defs,sdkUI,hiddenCalls}) {
     });
     return safe && uses>0;
 }
+
+// A private helper may run after an earlier wait in its caller. The
+// window and every child must be published in a single non-yielding run.
+function umsAtomicWindow(body,route,tail,out,{tag,spell,call,preset,sdkUI,localNames,stockType,defs,hiddenCalls}) {
+    if(!body.length || !preset.api(body[0].expression,"DialogCreate") ||
+       !body[0].expression.arguments.every(preset.literal)) return;
+    const allowed=new Set(["DialogCreate","DialogLastCreated","DialogControlLastCreated",
+        "DialogSetImageVisible","DialogSetVisible","DialogControlSetPositionRelative",
+        "PlayerGroupAll","Color","ColorWithAlpha","StringExternal","IntToText","StringToText",
+        "libNtve_gf_SetDialogItemStyle"]);
+    let parent, pending=false;
+    const children=[];
+    for(const stmt of body) {
+        if(tag(stmt)!=="ExpressionStatement") return;
+        const e=stmt.expression;
+        if(tag(e)==="BinaryExpression") {
+            if(spell(e.operatorToken)!=="=" || tag(e.left)!=="Identifier" || localNames.has(spell(e.left))) return;
+            if(!parent && preset.api(e.right,"DialogLastCreated")) parent=spell(e.left);
+            else if(pending && preset.api(e.right,"DialogControlLastCreated")) {
+                children.push(spell(e.left));
+                pending=false;
+            } else return;
+            continue;
+        }
+        if(pending || tag(e)!=="CallExpression") return;
+        const creates=stockType(e);
+        if(creates) {
+            if(!parent || !preset.api(e.arguments[0],"DialogLastCreated")) return;
+            pending=true;
+        } else if(stmt!==body[0] && !["DialogSetImageVisible","DialogSetVisible",
+            "DialogControlSetPositionRelative","libNtve_gf_SetDialogItemStyle"].includes(call(e))) return;
+        if(!umsEveryNode(e,n=>{
+            if(tag(n)==="BinaryExpression") return spell(n.operatorToken)==="+";
+            if(tag(n)!=="CallExpression") return !["PrefixUnaryExpression","PostfixUnaryExpression"].includes(tag(n)) ||
+                spell(n.operator)==="-";
+            const name=call(n);
+            return !defs.has(name) && !hiddenCalls.has(name) &&
+                ((n===e && creates) || allowed.has(name)) && (n===e || !name.startsWith("Dialog") ||
+                name==="DialogLastCreated" || name==="DialogControlLastCreated");
+        })) return;
+    }
+    if(!parent || pending || !children.length || new Set(children).size!==children.length) return;
+    // The caller must not borrow a cursor that becomes invalid on retirement.
+    if(!umsAtomicExit(tail,{tag,spell,call,stockType,defs,hiddenCalls})) return;
+    out.push([parent,route,children]);
+}
+
+// Follow direct setup calls until both engine cursors have been replaced.
+// A constructor in a branch or a zero-trip loop cannot prove replacement.
+function umsAtomicExit(tail,{tag,spell,call,stockType,defs,hiddenCalls}) {
+    const transparent=new Set(["Color","ColorWithAlpha","PlayerGetColorIndex","CatalogReferenceSet",
+        "libNtve_gf_ConvertPlayerColorToColor","libNtve_gf_ConvertColorToString","PlayerGroupAll",
+        "StringExternal","IntToText","StringToText"]);
+    let window=false, child=false;
+    const visiting=new Set();
+    function scan(list) {
+        for(const stmt of list) {
+            if(window && child) return true;
+            const root=tag(stmt)==="ExpressionStatement" && stmt.expression;
+            const name=call(root);
+            if(!umsEveryNode(stmt,n=>{
+                if(tag(n)!=="CallExpression") return true;
+                const id=call(n);
+                if(hiddenCalls.has(id)) return false;
+                if(defs.has(id)) return n===root && !n.arguments.length && !visiting.has(id);
+                if(id==="DialogLastCreated") return window;
+                if(id==="DialogControlLastCreated") return child;
+                if(n===root && (id==="DialogCreate" || id==="DialogControlCreate" || stockType(n))) return true;
+                return transparent.has(id) || (window && ["DialogSetVisible","DialogSetImageVisible",
+                    "DialogSetPositionRelative","DialogSetPosition"].includes(id));
+            })) return false;
+            if(defs.has(name)) {
+                const fn=defs.get(name);
+                if(!fn?.body || visiting.size>32 || fn.body.statements.some(s=>
+                    !umsEveryNode(s,n=>tag(n)!=="ReturnStatement"))) return false;
+                visiting.add(name);
+                if(!scan(fn.body.statements)) return false;
+                visiting.delete(name);
+            } else if(name==="DialogCreate") window=true;
+            else if(name==="DialogControlCreate" || (root && stockType(root))) child=true;
+        }
+        return true;
+    }
+    return scan(tail);
+}

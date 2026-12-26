@@ -1164,11 +1164,14 @@ def generate(
         if graph.windows:
             from .compiler.fixed_windows import bind as bind_fixed_windows, check_window_slots
             check_window_slots(rows, graph.windows, checks, report)
-            graph.fixed_windows = bind_fixed_windows(source,graph,report,fixed_triggers,scripts.include_names,rows)
-            if graph.fixed_windows:
+            graph.fixed_windows = bind_fixed_windows(source,graph,report,fixed_triggers,scripts.include_names,rows,lines)
+            if graph.fixed_windows or graph.atomic_windows:
+                if graph.atomic_windows:
+                    lines.append(galaxy("AtomicWindow50"))
+                    signature = (signature,"atomic-window50",sorted(graph.atomic_windows.items()))
                 if not graph.art_history:
                     lines.append(galaxy("FixedWindow49"))
-                if graph.fixed_cells:
+                if graph.fixed_cells or graph.atomic_windows:
                     lines.append(galaxy("FixedCell49"))
                     signature=(signature,"fixed-cells49",sorted(graph.fixed_cells.items()))
                 signature = (signature,"fixed-surface49",sorted(graph.fixed_windows.items()))

@@ -5,7 +5,7 @@ import re
 from ..frontend.recovery_ast import index
 
 
-def bind(source, graph, report, triggers, includes, rows=()):
+def bind(source, graph, report, triggers, includes, rows=(), lines=None):
     facts = index(source)["widgets"]
     if (facts.get("all") or facts.get("unknownRetirement") or facts.get("opaqueRetirement")
             or any(method=="DialogDestroy" and field=="?"
@@ -63,6 +63,9 @@ def bind(source, graph, report, triggers, includes, rows=()):
         report[report.index(row)] = (f"Supported\tDialog\t{path}\tFixed startup window. "
             "Constructor, child ownership, mapped visibility, flags and layout checked.")
         report.append("\t".join(("FixedWindow49","Dialog",path,helper,*chain)))
+    if lines is not None:
+        from .atomic_windows import bind_atomic
+        bind_atomic(facts, graph, report, triggers, includes, lines)
     return result
 
 
