@@ -74,6 +74,25 @@ def describe(source, report, graph, raw, displaced, includes, panels=None):
         return
     widgets = index(source)["widgets"]
     graph.bind_layout(widgets)
+    from ..compiler.layout_groups import candidates, bind
+    groups = candidates(widgets, graph, displaced, includes)
+    if groups:
+        # A parent or a child may still fail its property/event audit. Test
+        # the complete group before publishing any of its dependencies.
+        from copy import deepcopy
+        trial = deepcopy(graph)
+        for host, items in groups.items():
+            trial.anchors.update({item:{host} for item in items})
+        _project(widgets, report.copy(), trial, raw, displaced, includes, panels)
+        groups = {host:items for host,items in groups.items()
+                  if all(name in trial.profiles for name in (*items,host))}
+        for host, items in groups.items():
+            graph.anchors.update({item:{host} for item in items})
+    _project(widgets, report, graph, raw, displaced, includes, panels)
+    bind(groups, graph, report)
+
+
+def _project(widgets, report, graph, raw, displaced, includes, panels):
     # A mobile control can switch between absolute and relative positions.
     # Require the anchor to have its own typed codec and no outward links.
     fields = {shape(path): path for path in graph.edges}

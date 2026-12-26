@@ -1,6 +1,6 @@
 // An anchor created by a private map initializer may outlive its local
 // variable. Project only direct scalar handoffs and their layout consumers.
-function umsStartupAnchors(file,{tag,spell,call,defs,hiddenCalls,sdkUI,stockType,strings,referenced,claimTail,controlParent,startupCaptions,safeArguments,startupWindows,shadowedConstants,localNames,startupPositions,fixedWindows,preset}) {
+function umsStartupAnchors(file,{layoutRuns,layoutGroups,tag,spell,call,defs,hiddenCalls,sdkUI,stockType,strings,referenced,claimTail,controlParent,startupCaptions,safeArguments,startupWindows,shadowedConstants,localNames,startupPositions,fixedWindows,preset}) {
     const result=[];
     if (["TriggerCreate","TriggerAddEventMapInit"].some(n=>defs.has(n)||hiddenCalls.has(n))) return result;
     const eq=n=>tag(n)==="BinaryExpression" && tag(n.operatorToken)==="EqualsToken";
@@ -99,6 +99,8 @@ function umsStartupAnchors(file,{tag,spell,call,defs,hiddenCalls,sdkUI,stockType
             }
             sdk_utils.forEachChild(n,c=>{work.push(c);});
         }
+        umsLayoutGroups(body,locals,chain,decl.parent.end,layoutGroups,layoutRuns,
+            {tag,spell,call,sdkUI,stockType,safeArguments,defs,hiddenCalls});
         for(const [id,local] of locals) {
             let claim=null, valid=true, linked=false;
             const positions=[];

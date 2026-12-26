@@ -99,6 +99,8 @@ def retain_controls(files, main):
             continue
         edits = list(anchor_edits(tree, sources, path))
         edits.extend(split_anchors(tree, sources, path))
+        from .layout_groups import group_edits
+        edits.extend(list(group_edits(tree, sources, path, edits)))
         for field, decl, offset in tree.get("widgets", {}).get("overwrittenClaims", ()):
             key = "gv_umsRetained48_" + sha256(field.encode()).hexdigest()[:16]
             if any(key in src or (other != path and field in src) for other, src in sources.items()):

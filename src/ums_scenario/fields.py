@@ -1069,6 +1069,8 @@ def generate(
         graph_controls.describe(source, report, graph, raw, displaced, scripts.include_names,
                                 {name: rules[0][2] for name, rules in routes if name in positioned
                                  and len(rules)==1 and not rules[0][0] and rules[0][1]=="c_triggerControlTypePanel"})
+        if graph.layout_groups:
+            signature = (signature, "layout-groups50", tuple(graph.layout_groups.items()))
     if expanded and observed:
         for path, kind, _ in rows:
             if kind != "Dialog" or path not in observed or path not in scalar and path not in rebuild:

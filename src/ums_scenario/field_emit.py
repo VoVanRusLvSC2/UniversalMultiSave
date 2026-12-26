@@ -254,6 +254,9 @@ def transfer(lines: list[str], plan: FieldLayout,
             if getattr(plan.scripts,"panel_templates",None):
                 from .compiler.widget_slots import order_panel_children
                 ordered = order_panel_children(ordered,ui.widget_slots)
+            if ui.graph.layout_groups:
+                from .compiler.layout_groups import ordered as order_groups
+                ordered = order_groups(ordered, ui.graph)
             if ui.graph.image_sequences:
                 from .compiler.image_cells import order_rows
                 ordered = order_rows(ordered, ui.graph.image_sequences)
@@ -679,6 +682,9 @@ def transfer(lines: list[str], plan: FieldLayout,
                             owner = "@global@" + owner
                         output.stock_checks.append(
                             f"    if (!UMSF49_GraphControl(k,{v},{owner},{ui.raw_controls[path]},false)) {{ return false; }}")
+                    if path in ui.graph.scalar_hosts:
+                        from .compiler.layout_groups import emit_checks
+                        emit_checks(output, path, ui.graph.scalar_hosts[path], plan.conflicts)
                     if path in ui.graph.panel_routes:
                         panel, layout = ui.graph.panel_routes[path]
                         target = binding_key(panel, "Control")

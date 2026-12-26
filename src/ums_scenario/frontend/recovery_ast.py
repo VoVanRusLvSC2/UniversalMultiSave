@@ -75,7 +75,7 @@ def _bundle():
     queries = (
         "flow", "binding", "analysis_file",
         "references", "trigger_factories", "region_batches", "object_references",
-        "state", "dialog_roots", "exclusive_seats", "window_recipe", "wait_windows", "alias_transfers", "overlay", "motion", "anonymous_slots", "delayed_parents", "dialog_aliases", "control_replacements", "loop_anchors", "click_routes", "cell_ranges", "startup_positions", "startup_windows", "fixed_windows", "caption_exit", "startup_backdrops", "startup_anchors", "control_effects", "caller_dialog", "ui_ownership", "scenario_effects", "presentation_effects", "region_arguments", "world_effects",
+        "state", "dialog_roots", "exclusive_seats", "window_recipe", "wait_windows", "alias_transfers", "overlay", "motion", "anonymous_slots", "delayed_parents", "dialog_aliases", "control_replacements", "loop_anchors", "click_routes", "cell_ranges", "startup_positions", "startup_windows", "fixed_windows", "caption_exit", "startup_backdrops", "layout_groups", "startup_anchors", "control_effects", "caller_dialog", "ui_ownership", "scenario_effects", "presentation_effects", "region_arguments", "world_effects",
         "tree", "worker_analysis", "worker_sites",
         "branch_factories", "passive_layouts", "window_lifetime", "presets", "conditional_windows", "repeated_windows", "staged_controls", "dialogs", "ui_factories", "ui_startup",
     )
@@ -173,6 +173,12 @@ def _ranges(source, tree):
             for site in tree["widgets"].get("startupCaptions", ()):
                 for column in ("decl", "stop"):
                     site[column] -= bisect_left(extra, site[column])
+            for group in tree["widgets"].get("layoutGroups", ()):
+                for column in ("decl", "stop"):
+                    group[column] -= bisect_left(extra, group[column])
+                for part in group["parts"]:
+                    for i in (2, 3, 4):
+                        part[i] -= bisect_left(extra, part[i])
             for site in tree["widgets"].get("startupAnchors", ()):
                 site[2] -= bisect_left(extra, site[2])
                 site[3] = [pos - bisect_left(extra, pos) for pos in site[3]]

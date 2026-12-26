@@ -45,6 +45,8 @@ class UIGraph:
     fixed_cells: dict = field(default_factory=dict)
     image_cells: dict = field(default_factory=dict)
     image_sequences: dict = field(default_factory=dict)
+    layout_groups: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    scalar_hosts: dict[str, str] = field(default_factory=dict)
     art_history: set[str] = field(default_factory=set)
     private_windows: dict[str, tuple[str, ...]] = field(default_factory=dict)
     cursor_owners: dict[str, str] = field(default_factory=dict)
