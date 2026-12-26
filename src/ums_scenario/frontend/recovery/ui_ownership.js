@@ -1056,7 +1056,7 @@ function umsWidgets(file,text,lazy=[]) {
         while(tag(ref)==="PropertyAccessExpression") ref=ref.expression;
         if(tag(ref)!=="Identifier") return false;
         if(!captionExit) captionExit=umsCaptionExit({tag,spell,call,defs,hiddenCalls,stockType,safeArguments});
-        return captionExit(list.slice(end));
+        return captionExit(list.slice(end),list.slice(0,end));
     }
     function terminalSibling(fn) {
         if(!captionExit) captionExit=umsCaptionExit({tag,spell,call,defs,hiddenCalls,stockType,safeArguments});

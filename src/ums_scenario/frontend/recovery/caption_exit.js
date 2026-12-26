@@ -30,8 +30,15 @@ function umsCaptionExit({tag,spell,call,defs,hiddenCalls,stockType,safeArguments
     function helper(fn,depth) {
         if(memo.has(fn)) return memo.get(fn);
         memo.set(fn,-1); // Recursive paths need a separate termination proof.
+        const result=withLocals(fn.body.statements,fn.body.statements,depth);
+        memo.set(fn,result);
+        return result;
+    }
+    // Local constants declared before a handoff still constrain the first
+    // iteration. Never import mutable values or declarations from a caller.
+    function withLocals(list,declarations,depth) {
         const constants=new Map(),locals=new Set();
-        for(const n of fn.body.statements) {
+        for(const n of declarations) {
             if(tag(n)!=="VariableDeclaration" || spell(n.type)!=="int") continue;
             const key=spell(n.name);
             if(locals.has(key)) return -1;
@@ -39,9 +46,12 @@ function umsCaptionExit({tag,spell,call,defs,hiddenCalls,stockType,safeArguments
             if(n.modifiers?.some(t=>tag(t)==="ConstKeyword"))
                 constants.set(key,value(n.initializer,constants));
         }
-        const result=scan(fn.body.statements,constants,locals,depth);
-        memo.set(fn,result);
-        return result;
+        // The ownership pass can already have consumed the index seed.
+        const prev=declarations[declarations.length-1];
+        const seed=list!==declarations && tag(list[0])==="ForStatement" &&
+            tag(prev)==="ExpressionStatement" && tag(prev.expression)==="BinaryExpression" &&
+            tag(prev.expression.left)==="Identifier" && locals.has(spell(prev.expression.left));
+        return scan(seed?[prev,...list]:list,constants,locals,depth);
     }
     // -1 unknown or observed, 0 transparent, 1 definitely overwritten.
     function scan(list,constants,locals,depth) {
@@ -83,5 +93,5 @@ function umsCaptionExit({tag,spell,call,defs,hiddenCalls,stockType,safeArguments
         }
         return 0;
     }
-    return suffix=>scan(suffix,new Map(),new Set(),0)===1;
+    return (suffix,prefix=[])=>withLocals(suffix,prefix,0)===1;
 }
