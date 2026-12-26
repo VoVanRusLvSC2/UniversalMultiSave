@@ -10,6 +10,10 @@ def verify(words, ends, rows):
              and "\tPrivate window with staged child." in r}
     art=[r.split("\t") for r in rows if r.startswith("ArtWindow49\t")]
     histories=[r.split("\t")[2] for r in rows if r.startswith("ArtHistory49\tDialog\t")]
+    certified=[r.split("\t")[2] for r in rows if r.startswith("Supported\tDialog\t")
+               and "\tPrivate artwork window." in r]
+    if certified and (sorted(certified)!=sorted(histories) or sorted(certified)!=sorted(r[2] for r in art)):
+        raise ValueError("Incomplete artwork history coverage")
     if len(set(histories))!=len(histories) or set(histories)-{r[2] for r in art}:
         raise ValueError("Invalid history ownership")
     if histories:

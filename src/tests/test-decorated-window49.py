@@ -329,3 +329,18 @@ bank.ArtSeq491=bank.ArtSeq492;
 if(UMSF49_ArtOrder(1))throw Error('bad counts');
 """)
 print("PASS interleaved artwork window order, prefix reuse and fresh sessions x100")
+
+assert report.count("Private artwork window.")==2
+good=report
+report="\n".join(row for row in good.splitlines() if not row.startswith("ArtHistory49\t"))
+try:
+    audit(packed)
+except ValueError:
+    pass
+else:
+    raise AssertionError("lost history claims")
+report=good
+missing=Handoffs(sibling.replace("gv_panel.lv_other=DialogLastCreated();",""))
+_,review=generate(sibling,[],[],expanded=True,handoffs=missing)
+assert "Private artwork window." not in review
+print("PASS complete publication coverage required before artwork certification")

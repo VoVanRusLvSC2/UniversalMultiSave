@@ -1087,6 +1087,9 @@ def generate(
                 report.append(f"ArtHistory49\tDialog\t{parent}")
             art_recipes[parent] = window_art.describe(parent, builders[parent])
             report.append(f"ArtWindow49\tDialog\t{parent}\t{art_recipes[parent]}")
+        if graph.art_history and graph.art_history==art_windows:
+            from .compiler.art_order import certify
+            certify(report, graph.art_history)
         if art_recipes:
             signature = (signature, "window-art49", sorted(art_recipes.items()))
         for parent,members in closed_windows.items():
