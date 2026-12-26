@@ -337,7 +337,7 @@ def field_names(scripts, code):
     labels = {}
     for name in sorted(conflicts):
         fresh = "umsLocal_" + name
-        while re.search(r"\b"+fresh+r"\b",code):
+        while fresh in scripts.roots or re.search(r"\b"+fresh+r"\b",code):
             fresh += "_"
         labels[name]=fresh
     return conflicts, labels

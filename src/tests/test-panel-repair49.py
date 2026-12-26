@@ -94,6 +94,10 @@ state,code,report=compile_ui(grid)
 assert verify(code,report)==1
 verify_compiled(code,startup=report.splitlines())
 assert 'IntToString(i1);' in code
+_,renamed,renamed_report=compile_ui("int i1; int umsLocal_i1;\n"+grid)
+assert "IntToString(umsLocal_i1_)" in renamed
+assert verify(renamed,renamed_report)==1
+verify_compiled(renamed,startup=renamed_report.splitlines())
 for changed in (grid.replace("[i][1]", "[i][3]"),grid.replace("[i][1]","[i][i]"),
                 grid.replace("Template(gv_hosts[i]", "Template(gv_hosts[0]",1),
                 grid.replace("ImageTemplate", "DifferentTemplate",1)):

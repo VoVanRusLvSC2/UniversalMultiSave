@@ -14,7 +14,7 @@ def verify_panel_repairs(stream, ends, rows):
         return 0
     claims = {r.split("\t")[2] for r in rows if r.startswith(("DirectClaim48\tControl\t","BorrowedSlot48\tControl\t"))}
     phases = {}
-    local = re.compile(r"^umsLocal_(k|i0)_*$")
+    local = re.compile(r"^umsLocal_(k|i[01])_*$")
     for i,t in enumerate(stream[:-2]):
         if t.text in {"UMS_AutoSave","UMS_AutoPrepareFields"} and stream[i+1].text=="(":
             begin = ends[i+1]+1
