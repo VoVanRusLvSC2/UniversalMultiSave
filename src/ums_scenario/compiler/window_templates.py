@@ -112,7 +112,7 @@ def owned_windows(source, windows, excluded=(), *, origins=None):
     if not candidates or set(excluded).intersection({"TimerWindowLastCreated","TimerWindowDestroyAll"}):
         return set()
     vm, _ = _worker_parser()
-    result = dict(json.loads(vm.get("umsOwnedWindows")(_parser_input(source), json.dumps(candidates))))
+    result = dict(json.loads(vm.get("umsOwnedWindows")(_parser_input(source), json.dumps(candidates), json.dumps(sorted(excluded)))))
     if origins is not None:
         origins.update(result)
     return set(result)
@@ -169,7 +169,7 @@ def _release_body(body, paths):
     return code[len(header):]
 
 
-def startup_window_clocks(origins, templates, startup):
+def startup_window_clocks(origins, templates, startup, layouts=None):
     """Match fixed, per-seat and global timer references to startup contracts."""
     from ..parser.lexer import tokens, pairs
     clocks = {}
@@ -193,6 +193,34 @@ def startup_window_clocks(origins, templates, startup):
         borders = {assignment + f" TimerWindowShowBorder(TimerWindowLastCreated(), {flag});"
                    for flag in ("true", "false")}
         if suffix != assignment and suffix not in borders:
-            continue
+            if not suffix.startswith(assignment):
+                continue
+            # Recovery has proved the paired layout. Independently validate the
+            # serialized calls and save their arguments for package verification.
+            tail = list(tokens(suffix[len(assignment):]))
+            ends = pairs(tail)
+            parts = []
+            offset = 0
+            for name in ("TimerWindowSetStyle", "TimerWindowSetAnchor"):
+                if offset+1 >= len(tail) or tail[offset].text != name or tail[offset+1].text != "(":
+                    break
+                stop = ends[offset+1]
+                if stop+1 >= len(tail) or tail[stop+1].text != ";":
+                    break
+                values = arguments(suffix[len(assignment):][tail[offset+1].end:tail[stop].start])
+                if not values or values[0] != "TimerWindowLastCreated()":
+                    break
+                parts.append(values[1:])
+                offset = stop+2
+            if len(parts)!=2 or offset!=len(tail):
+                continue
+            style, anchor = parts
+            if (len(style)!=2 or len(anchor)!=3 or not style[0].startswith("c_timerWindowStyle")
+                    or not style[0].isidentifier() or style[1] not in {"true","false"}
+                    or not anchor[0].startswith("c_anchor") or not anchor[0].isidentifier()
+                    or not all(v.removeprefix("-").isdecimal() for v in anchor[1:])):
+                continue
+            if layouts is not None:
+                layouts[path] = ",".join(style+anchor)
         clocks[path] = args[0]
     return clocks

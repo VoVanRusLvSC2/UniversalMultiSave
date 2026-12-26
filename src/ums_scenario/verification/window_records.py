@@ -14,6 +14,10 @@ def verify_windows(stream, ends, rows):
     supported = {r.split("\t")[2] for r in rows if r.startswith("Supported\tTimerWindow\t") and "\tOwned window." in r}
     startup = {r.split("\t")[2] for r in rows if r.startswith("Supported\ttimer\t")
                and r.split("\t",3)[3].startswith(("Startup timer array.", "Single startup timer."))}
+    layouts = {r.split("\t")[2]:r.split("\t")[3].split(",") for r in rows
+               if r.startswith("WindowLayout49\tTimerWindow\t")}
+    if layouts.keys() - clocks.keys():
+        raise ValueError("Missing layout owner")
     if set(clocks.values()) - startup:
         raise ValueError("Missing timer window startup owner")
     if supported != clocks.keys():
@@ -37,6 +41,10 @@ def verify_windows(stream, ends, rows):
         }.items():
             if path in clocks and phase in ("Save","Restore"):
                 checks.append(f'UMSF49_WindowClock(k,{path},{clocks[path]},{str(phase=="Save").lower()});')
+            if path in layouts and phase in ("PrepareFields", "Restore"):
+                style, flag, anchor, x, y = layouts[path]
+                checks.extend([f"TimerWindowSetStyle({path},{style},{flag});",
+                               f"TimerWindowSetAnchor({path},{anchor},{x},{y});"])
             pending["UMS_Auto"+phase, key] = [f'k={key}{indexes};', *checks]
 
     functions = {name for name, _ in pending}

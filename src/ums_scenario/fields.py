@@ -215,7 +215,8 @@ def generate(
                     report.append(f"LibraryClockRead\ttimer\t{name}\tUMSW_Run{plan.owner}")
     startup_timers.difference_update(scripts.include_names)
     from .compiler.window_templates import startup_window_clocks
-    window_clocks = startup_window_clocks(clock_origins, windows, startup_timers)
+    window_layouts = {}
+    window_clocks = startup_window_clocks(clock_origins, windows, startup_timers, window_layouts)
     fixed_triggers = {}
     immediate = {}
     pending_units = {}
@@ -496,6 +497,8 @@ def generate(
                 report.append(f"WindowVacancy49\tTimerWindow\t{path}\t{shape(path)}")
                 reason = "Owned window. Constructor, vacancy and visibility checked. Clock and property closure pending"
                 if path in window_clocks:
+                    if path in window_layouts:
+                        report.append(f"WindowLayout49\tTimerWindow\t{path}\t{window_layouts[path]}")
                     report.append(f"WindowClock49\tTimerWindow\t{path}\t{window_clocks[path]}")
                     mode = "Supported"
                     reason = "Owned window. Fixed localized constructor, startup timer binding, vacancy and per-seat visibility checked. Timer binding verified through constructor journal"

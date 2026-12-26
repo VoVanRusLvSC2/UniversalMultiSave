@@ -1,6 +1,6 @@
 // A window may be retired only when no other handle observes it. This
 // proof concerns ownership; the constructor and clock are checked separately.
-function umsOwnedWindows(text, requested) {
+function umsOwnedWindows(text, requested, external="[]") {
     const file=umsAnalysisFile("owned-windows.galaxy",text);
     if(file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return "[]";
     const tag=n=>n && sdk_utils.getKindName(n.kind);
@@ -15,6 +15,61 @@ function umsOwnedWindows(text, requested) {
     }
     const last="TimerWindowLastCreated";
     const claimed=new Set();
+    // Only an unreferenced void helper can be isolated. Neither an entry
+    // point, a string callback nor a function passed by reference qualifies.
+    const referenced=new Set(JSON.parse(external));
+    let dynamic=false;
+    const pending=[file];
+    while(pending.length) {
+        const n=pending.pop();
+        sdk_utils.forEachChild(n,c=>{pending.push(c);});
+        if(["VariableDeclaration","Parameter","ParameterDeclaration"].includes(tag(n)) &&
+           /^c_(anchor|timerWindowStyle)/.test(spell(n.name))) shadow.add(spell(n.name));
+        if(tag(n)==="Identifier" && !(tag(n.parent)==="FunctionDeclaration" && n.parent.name===n))
+            referenced.add(spell(n));
+        if(tag(n)==="StringLiteral") referenced.add(spell(n).slice(1,-1));
+        if(call(n)==="TriggerCreate" && tag(n.arguments[0])!=="StringLiteral") dynamic=true;
+    }
+    function isolatedRelease(node) {
+        if(dynamic || call(node.parent)!=="TimerWindowDestroy" ||
+           node.parent.arguments.length!==1 || tag(node.parent.parent)!=="ExpressionStatement") return false;
+        let fn=node;
+        while(fn && tag(fn)!=="FunctionDeclaration") fn=fn.parent;
+        if(!fn || spell(fn.type)!=="void" || fn.parameters.length ||
+           !spell(fn.name).startsWith("gf_") || referenced.has(spell(fn.name))) return false;
+        // Never certify fields created in the helper itself.
+        for(const [key] of candidates) {
+            if(text.slice(fn.pos,fn.end).includes(key)) candidates.delete(key);
+        }
+        return true;
+    }
+    function layout(n) {
+        const name=call(n);
+        if(!["TimerWindowSetStyle","TimerWindowSetAnchor"].includes(name) || shadow.has(name) ||
+           call(n.arguments[0])!==last || n.arguments[0].arguments.length) return false;
+        const args=n.arguments;
+        if(shadow.has(spell(args[1]))) return false;
+        if(name==="TimerWindowSetStyle") return args.length===3 &&
+            tag(args[1])==="Identifier" && /^c_timerWindowStyle\w+$/.test(spell(args[1])) &&
+            ["TrueKeyword","FalseKeyword"].includes(tag(args[2]));
+        return args.length===4 && tag(args[1])==="Identifier" && /^c_anchor\w+$/.test(spell(args[1])) &&
+            args.slice(2).every(a=>/^-?\d+$/.test(spell(a)));
+    }
+    // Only the contiguous layout captured by the constructor template
+    // may use the implicit ID. Later mutations require a separate journal.
+    function pairedLayout(node) {
+        if(!layout(node)) return false;
+        const stmt=node.parent, list=stmt?.parent?.statements;
+        if(!list || tag(stmt)!=="ExpressionStatement") return false;
+        const index=list.indexOf(stmt)-(call(node)==="TimerWindowSetStyle" ? 1 : 3);
+        if(index<0) return false;
+        const make=list[index]?.expression, style=list[index+1]?.expression,
+            bind=list[index+2]?.expression, anchor=list[index+3]?.expression;
+        return call(make)==="TimerWindowCreate" && call(make.arguments[0])==="TimerLastStarted" &&
+            call(style)==="TimerWindowSetStyle" && layout(style) &&
+            tag(bind)==="BinaryExpression" && spell(bind.operatorToken)==="=" && call(bind.right)===last &&
+            call(anchor)==="TimerWindowSetAnchor" && layout(anchor);
+    }
     function ownedCursor(node) {
         let stmt=node.parent?.parent;
         if(tag(stmt)!=="ExpressionStatement") return false;
@@ -38,6 +93,7 @@ function umsOwnedWindows(text, requested) {
                 }
                 return true;
             }
+            if(pairedLayout(expr)) continue;
             if(fn==="TimerWindowShow" || fn==="TimerWindowShowBorder") {
                 if(call(expr.arguments[0])!==last || expr.arguments.slice(1).some(arg=>!["TrueKeyword","FalseKeyword"].includes(tag(arg)) &&
                     !(call(arg)==="PlayerGroupAll" && !arg.arguments.length && !shadow.has("PlayerGroupAll")))) return false;
@@ -52,7 +108,8 @@ function umsOwnedWindows(text, requested) {
     // use the checked path. Resolve LastStarted at its exact statement.
     function fixedClock(write) {
         const stmt=write.parent, list=stmt.parent.statements;
-        const i=list?.indexOf(stmt)??-1;
+        let i=list?.indexOf(stmt)??-1;
+        if(i>1 && pairedLayout(list[i-1].expression) && call(list[i-1].expression)==="TimerWindowSetStyle") i--;
         if(i<1 || shadow.has("StringExternal")) return "";
         const create=list[i-1].expression;
         if(call(create)!=="TimerWindowCreate" || create.arguments.length!==4) return "";
@@ -81,7 +138,9 @@ function umsOwnedWindows(text, requested) {
             if(fn==="TimerWindowDestroyAll" || fn.startsWith("TimerWindow") && shadow.has(fn)) return "[]";
             if(fn===last) {
                 const p=n.parent;
+                if(!n.arguments.length && isolatedRelease(n)) continue;
                 if(!ownedCursor(n) || n.arguments.length) return "[]";
+                if(pairedLayout(p)) continue;
                 if(call(p)==="TimerWindowShow" || call(p)==="TimerWindowShowBorder") {
                     if(p.arguments[0]!==n) return "[]";
                 } else if(tag(p)!=="BinaryExpression" || p.right!==n || spell(p.operatorToken)!=="=") return "[]";
