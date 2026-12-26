@@ -357,3 +357,12 @@ actual=20; load();
 if(!err||restored!==100)throw Error("unowned restore");
 """)
 print("PASS bounded replay retires only owned future cells and preserves zero x100")
+
+assert "Independent child reconstruction remains unverified." in report
+for bad in ("WasZero49", "Missing borrowed child ", "UMSL47_DialogControlDestroy(gv_view.icons[i0])"):
+    try:
+        verify(runtime+code.replace(bad,"altered"),inventory={},startup=rows)
+    except ValueError as exc:
+        assert "replay transfer" in str(exc), exc
+    else:
+        raise AssertionError(bad)

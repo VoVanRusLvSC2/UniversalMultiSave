@@ -177,7 +177,24 @@ def verify_factories(stream, ends, factories):
         raise ValueError("Missing or repeated widget factory in prepare")
 
 
+def verify_borrowed_replay(stream, rows):
+    entries = [r.split("\t") for r in rows if r.startswith("BorrowedReplay49\t")]
+    if not entries:
+        return
+    from ums_scenario.compiler.widget_slots import WidgetSlot
+    compact = "".join(t.text for t in stream)
+    for _,kind,path,parent in entries:
+        key = binding_key(path,kind)
+        slot = WidgetSlot(kind,borrowed=True,replay_parent=parent)
+        for save in (True,False):
+            widget = f"UMSL47_Widget(k,{path},true,{str(save).lower()});"
+            route = f'k="{key}"+"_"+IntToString(i0);' + slot.guard(widget,path,save)
+            if compact.count("".join(t.text for t in tokens(route)))!=1:
+                raise ValueError(f"Unverified replay transfer for {path}")
+
+
 def verify_click_index(stream, ends, rows=()):
+    verify_borrowed_replay(stream, rows)
     """Match the emitted lookup and every refresh registration by token identity."""
     from ums_scenario.compiler.frames import CONTROL_INDEX
     names = [t.text for t in stream]

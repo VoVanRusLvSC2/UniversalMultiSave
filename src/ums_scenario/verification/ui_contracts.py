@@ -132,6 +132,7 @@ def describe_registered_widgets(report):
     fields = {}
     routes = Counter()
     cells = Counter()
+    borrowed = {}
     for i, line in enumerate(report):
         parts = line.split("\t", 3)
         if len(parts) != 4:
@@ -141,6 +142,8 @@ def describe_registered_widgets(report):
             fields[kind, path] = i
         elif status == "WidgetPreflight":
             routes[kind, path] += 1
+        elif status == "BorrowedReplay49":
+            borrowed[kind,path] = detail
         elif status == "ObservedCell48":
             cells[kind, path] += 1
 
@@ -160,4 +163,7 @@ def describe_registered_widgets(report):
                 reason += f" {live} additional live-only slots."
         else:
             reason = "No reconstruction route. Restore requires a surviving registered instance."
+            if (kind,path) in borrowed:
+                reason = (f"Worker binding recreated with {borrowed[kind,path]}. "
+                          "Independent child reconstruction remains unverified.")
         report[i] = f"Partial\t{kind}\t{path}\t{prefix} {reason}"
