@@ -121,6 +121,7 @@ class ScriptState:
     hints: dict = field(default_factory=dict)
     roots: set = field(default_factory=set)
     include_names: set = field(default_factory=set)
+    private_include_names: set = field(default_factory=set)
     handles: set = field(default_factory=set)
     warnings: list = field(default_factory=list)
     scripts: set = field(default_factory=set)
@@ -211,8 +212,17 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
     result = ScriptState(aliases=aliases_for(sources), identities=identities(sources,folder))
     # Every closed-world proof needs include references, including maps
     # without any dialog or timer constructors.
+    # Geometry is checked against the combined AST. A private layout
+    # declared in one included source has no foreign writes unless another
+    # translation unit also references its identifier.
+    seen = {t.text for t in tokens(exported) if t.text.isidentifier()} if files else set()
+    shared = set()
     for other in files.values():
-        result.include_names.update(t.text for t in tokens(other) if t.text.isidentifier())
+        names = {t.text for t in tokens(other) if t.text.isidentifier()}
+        shared.update(seen & names)
+        seen.update(names)
+        result.include_names.update(names)
+    result.private_include_names = result.include_names - shared
     if folder is not None:
         from ..compiler.regions import placed_regions, placed_points, placed_region_names
         result.region_ids=placed_regions(folder)

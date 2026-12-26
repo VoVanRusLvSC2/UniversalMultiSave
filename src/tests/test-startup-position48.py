@@ -183,3 +183,14 @@ UMSX_StockPosition47(45);
 expect(!("45-4" in bag),"unbound XML button");
 """)
 print("PASS stock button geometry capture, owner path, remapped seats and type mismatch")
+
+# The combined tree sees the private panel even when the editor moves
+# the whole script into an include. A second writer invalidates the proof.
+import xml.etree.ElementTree as ET
+from ums_scenario.analysis.globals import scan_scripts
+for extra in ("", "void Touch(){gv_ui=0;}"):
+    state = scan_scripts(ET.Element("TriggerData"), extra, {Path("UI.galaxy"): source})
+    assert "gv_ui" in state.include_names
+    assert ("gv_ui" in state.private_include_names) == (not extra)
+    _, review = generate(extra+"\n"+source, [], [], expanded=True, scripts=state)
+    assert ("StartupPosition48\tControl\tgv_ui" in review) == (not extra)

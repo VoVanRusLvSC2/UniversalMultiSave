@@ -969,7 +969,7 @@ def generate(
             lines.append(galaxy("ChildPresence48"))
         from .compiler import startup_windows
         position_panels = startup_windows.positions(source, routes, positioned, fixed_triggers,
-                                                     set(scripts.include_names), report)
+                                                     scripts.include_names - scripts.private_include_names, report)
         if position_panels:
             signature = (signature, "startup-positions48", sorted(position_panels.items()))
             lines.append(galaxy("StartupPosition48"))
