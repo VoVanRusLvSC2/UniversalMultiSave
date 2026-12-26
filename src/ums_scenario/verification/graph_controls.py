@@ -241,8 +241,12 @@ def built_controls(source, report, graph, raw, children, includes, staged=None, 
         if path in staged_routes:
             report.append("\t".join(("StagedChild49","Control",path,*staged_routes[path])))
             if makers==["DialogControlCreate"]:
-                position, = [args for child,*args in facts["stagedPositions"] if child==path]
-                report.append("\t".join(("StagedPosition49","Control",path,*position)))
+                positions = [args for child,*args in facts["stagedPositions"] if child==path]
+                if positions:
+                    position, = positions
+                    report.append("\t".join(("StagedPosition49","Control",path,*position)))
+                else:
+                    report.append(f"StagedDefault49\tControl\t{path}\t{parent}")
         graph.built[path] = native, parent, codec
         for fn in sorted(events):
             report.append(f"BuilderEvent49\tControl\t{path}\t{fn}")

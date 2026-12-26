@@ -91,6 +91,15 @@ for bad in (image.replace("x,y","Other(),y"),image.replace("Image","Button"),
 built=[("BuilderControl49","Control","gv_widget","gv_window","c_triggerControlTypeImage","Child","constructor")]
 rows[1]="StagedChild49\tControl\tgv_widget\t"+"\t".join(images["gv_widget"])
 worker=script.replace("libNtve_gf_CreateDialogItemButton(gv_window,50)","DialogControlCreate(gv_window,c_triggerControlTypeImage)")
+assert collect(image.replace(position,""),frames)==images
+default_rows=rows+["StagedDefault49\tControl\tgv_widget\tgv_window"]
+verify(worker,default_rows)
+for bad in (rows, default_rows+default_rows[-1:], rows+["StagedDefault49\tControl\tgv_widget\tother"]):
+    try:
+        verify(worker,bad)
+    except ValueError:
+        continue
+    raise AssertionError(bad)
 worker=worker.replace("gv_widget=uwHandoffNew","UMSX_"+position.replace("DialogControlLastCreated()","uwHandoffNew")+"gv_widget=uwHandoffNew")
 worker=worker.replace("gv_widget=DialogControlLastCreated","UMSX_"+position+"gv_widget=DialogControlLastCreated")
 rows.append("StagedPosition49\tControl\tgv_widget\tc_anchorTop\tx\ty")

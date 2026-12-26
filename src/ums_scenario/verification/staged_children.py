@@ -79,7 +79,12 @@ def verify_staged(words, ends, rows, built):
         raise ValueError("Missing or duplicate staged child evidence")
     positions = [row.split("\t") for row in rows if row.startswith("StagedPosition49\t")]
     coords = {r[2]:",".join(r[3:]) for r in positions if len(r)==6 and r[1]=="Control"}
-    if len(coords)!=len(positions) or set(coords)!={r[2] for r in plans if r[-1]=="DialogControlCreate"}:
+    defaults = [row.split("\t") for row in rows if row.startswith("StagedDefault49\t")]
+    unplaced = {r[2]:r[3] for r in defaults if len(r)==4 and r[1]=="Control"}
+    images = {r[2]:r[3] for r in plans if r[-1]=="DialogControlCreate"}
+    if (len(unplaced)!=len(defaults) or not unplaced.items() <= images.items()
+            or len(coords)!=len(positions) or coords.keys() & unplaced.keys()
+            or coords.keys() | unplaced.keys() != images.keys()):
         raise ValueError("Missing or duplicate staged coordinates")
     resets = [r.split("\t") for r in rows if r.startswith("StagedInheritance49\t")]
     if (any(len(r)!=4 for r in resets) or len({r[2] for r in resets})!=len(resets)
@@ -149,6 +154,7 @@ def verify_staged(words, ends, rows, built):
             import re
             if create+"c_triggerControlTypeImage);" not in replay:
                 raise ValueError(f"Wrong staged image type for {path}")
+        if maker=="DialogControlCreate" and path in coords:
             # Match the saved and live cursor paths together. The same
             # coordinates must apply to the same image on either path.
             setter = "UMSX_DialogControlSetPosition("

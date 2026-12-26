@@ -212,7 +212,7 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,shadowedConsta
                !pos.arguments.slice(2).every(a=>["Identifier","NumericLiteral"].includes(tag(a))))) continue;
             const wait=list[at-(placed?2:1)].expression, origin=list[at-(placed?3:2)].expression;
             if(call(wait)!=="Wait" || defs.has("Wait") || hiddenCalls.has("Wait") || !sdkUI(origin)) continue;
-            if(placed) {
+            if(placed || call(origin)==="DialogControlCreate") {
                 if(call(origin)!=="DialogControlCreate" || origin.arguments.length!==2 ||
                    spell(origin.arguments[1])!=="c_triggerControlTypeImage" ||
                    shadowedConstants.has("c_triggerControlTypeImage")) continue;

@@ -91,17 +91,28 @@ def emit(plans, lines, checks, readback):
         readback.append(f"    if (!UMSF49_Selector{key}(2)) {{ return false; }}")
 
 
-def bind_windows(candidates, graph, builders, private, children, rows, scripts, report, lines):
+def bind_windows(candidates, graph, builders, private, children, rows, scripts, report, lines, closed=None):
     """Retire an entire dialog only after all borrowed references can rebind."""
     from .dialogs import retirement
 
     selectors = {shape(path): set(targets) for path, (_, targets) in graph.selectors.items()}
     staged = {r[2]:r[3:7] for r in (line.split("\t") for line in report) if r[0]=="StagedChild49"}
     order = {path:i for i,(path,_,_) in enumerate(rows)}
-    for parent,(members,borrows) in candidates.items():
+    # Independent destruction can leave holes in an otherwise ordered run.
+    # Such windows cannot use the prefix-presence invariant at preflight.
+    released = {r[2] for r in (line.split("\t") for line in report)
+                if r[0]=="BuilderControl49" and "DialogControlDestroy" in r[-1].split(",")}
+    families = dict(candidates)
+    for parent, members in (closed or {}).items():
+        if parent in private and parent not in families and len(members)>1:
+            families[parent] = (members, ())
+    for parent,(members,borrows) in families.items():
         row=f"Partial\tDialog\t{parent}\tUI-only builder and live controls"
-        if (row not in report or parent not in builders or parent in private
-                or not members or not borrows or len(set(members))!=len(members)
+        local = parent not in candidates
+        if local and f"DialogLifetime\tDialog\t{parent}\tPrivate constructor, {len(members)} children, explicit absence" not in report:
+            continue
+        if (released.intersection(members) or row not in report or parent not in builders or (not local and (parent in private or not borrows))
+                or not members or len(set(members))!=len(members)
                 or any(child not in members or child not in selectors.get(source,()) for child,source in borrows)
                 or any(child not in staged or child not in order or staged[child][0]!=parent
                        or graph.built.get(child,())[1:]!=(parent,"Child") for child in members)):
@@ -112,11 +123,12 @@ def bind_windows(candidates, graph, builders, private, children, rows, scripts, 
         if (len({tuple(staged[c][1:3]) for c in members})!=1 or stages!=sorted(set(stages))
                 or sorted(members,key=order.get)!=list(members)):
             continue
-        if not retirement(lines,report,{parent:members},children,scripts.include_names):
+        if not local and not retirement(lines,report,{parent:members},children,scripts.include_names):
             continue
         private.add(parent)
         graph.private_windows[parent]=tuple(members)
-        report[report.index(row)]=f"Supported\tDialog\t{parent}\tPrivate window with staged child. Ordered click selectors and lifetime checked."
+        detail = "Ordered private children" if local else "Ordered click selectors"
+        report[report.index(row)]=f"Supported\tDialog\t{parent}\tPrivate window with staged child. {detail} and lifetime checked."
         report.append(f"PrivateWindow49\tDialog\t{parent}\t{','.join(members)}")
         for child,source in sorted(set(map(tuple,borrows))):
             report.append(f"SelectorWindow49\tDialog\t{parent}\t{child}\t{source}")

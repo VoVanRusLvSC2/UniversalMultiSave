@@ -46,6 +46,7 @@ UI_EVIDENCE_WIDTH = {
     "StagedChild49": 5,
     "StagedInheritance49": 1,
     "StagedPosition49": 3,
+    "StagedDefault49": 1,
     "StockSample49": 2,
     "WindowEdge49": 2,
     "WindowRoot49": 1,

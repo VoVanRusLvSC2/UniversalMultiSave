@@ -33,7 +33,11 @@ def verify(words, ends, rows):
     for _,kind,parent,group in entries:
         children=group.split(",")
         bindings=[r.split("\t")[3:] for r in rows if r.startswith(f"SelectorWindow49\tDialog\t{parent}\t")]
-        if bindings:
+        local = any(r.startswith(f"Supported\tDialog\t{parent}\tPrivate window with staged child. Ordered private children") for r in rows)
+        if local and (bindings or len(children)<2 or len(set(children))!=len(children) or
+                      f"DialogLifetime\tDialog\t{parent}\tPrivate constructor, {len(children)} children, explicit absence" not in rows):
+            raise ValueError("Incomplete ordered private family "+parent)
+        if bindings or local:
             if (any(child not in children or child not in selectors.get(source,()) for child,source in bindings)
                     or any(child not in stages or stages[child][0]!=parent for child in children)
                     or len({tuple(stages[c][1:3]) for c in children})!=1

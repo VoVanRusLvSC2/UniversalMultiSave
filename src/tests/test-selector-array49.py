@@ -101,7 +101,7 @@ from types import SimpleNamespace
 from ums_scenario.compiler.selector_arrays import bind_windows
 from ums_scenario.analysis.ui_graph import UIGraph
 
-def admit(owners=("button",), order=("art","button"), stage=7, foreign=()):
+def admit(owners=("button",), order=("art","button"), stage=7, foreign=(), local=False, lifetime=True, released=False):
     graph=UIGraph()
     graph.selectors["selection[i0]"]=((),owners)
     graph.built={"art":("image","window","Child"),"button":("button","window","Child")}
@@ -110,8 +110,12 @@ def admit(owners=("button",), order=("art","button"), stage=7, foreign=()):
             f"StagedChild49\tControl\tbutton\twindow\tworker\t1\t{stage}\tbutton"]
     candidates={"window":(["art","button"],[("button","selection[]")])}
     lines=[]
-    bind_windows(candidates,graph,{"window":"create"},set(),{"art":(),"button":()},
-                 [(k,"Control",()) for k in order], SimpleNamespace(include_names=set(foreign)),report,lines)
+    if released:
+        report.append("BuilderControl49\tControl\tart\twindow\timage\tChild\tDialogControlDestroy")
+    if lifetime and local:
+        report.append("DialogLifetime\tDialog\twindow\tPrivate constructor, 2 children, explicit absence")
+    bind_windows({} if local else candidates,graph,{"window":"create"},{"window"} if local else set(),{"art":(),"button":()},
+                 [(k,"Control",()) for k in order], SimpleNamespace(include_names=set(foreign)),report,lines,{"window":["art","button"]} if local else {})
     return graph.private_windows
 
 assert admit()=={"window":("art","button")}
@@ -120,3 +124,10 @@ assert not admit(stage=2)
 assert not admit(order=("button","art"))
 assert not admit(foreign=("DialogControlDestroy",))
 print("PASS ordered selector window requires closed ownership, stage order and matching factories")
+
+assert admit(local=True)=={"window":("art","button")}
+assert not admit(local=True,lifetime=False)
+assert not admit(local=True,released=True)
+assert not admit(local=True,stage=2)
+assert not admit(local=True,order=("button","art"))
+print("PASS ordered private children require lifetime and matching stage order")

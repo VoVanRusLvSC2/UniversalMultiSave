@@ -1050,8 +1050,9 @@ def generate(
             if graph.selectors:
                 signature = (signature, "selector-arrays49", sorted(graph.selectors.items()))
                 selector_arrays.emit(graph.selectors, lines, checks, stock_checks)
+            if graph.selectors or closed_windows:
                 selector_arrays.bind_windows(selector_windows, graph, builders, private, children, rows,
-                                             scripts, report, lines)
+                                             scripts, report, lines, closed_windows)
         if (graph.cursor_owners or graph.private_windows) and not (graph.edges or verified_windows):
             lines.append(galaxy("WindowGraph49"))
         if graph.private_windows:
