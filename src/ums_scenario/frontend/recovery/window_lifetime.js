@@ -323,6 +323,9 @@ function umsRecordWindows(text,requested,external) {
     const results=[];
     for(const [path,e] of candidates) {
         if(!declared.has(path.split(/[.[]/)[0])) continue;
+        // Every creator must agree on clock, flags and ordered layout.
+        // The localized title comes from the live instance journal.
+        const variants=[];
         for(const write of e.writes) {
             const list=write.parent.parent.statements, i=list?.indexOf(write.parent);
             if(!i || i<1) continue;
@@ -350,9 +353,17 @@ function umsRecordWindows(text,requested,external) {
                 if(!staticLayout(n)) break;
                 if(implicit) cursors.delete(arg);
                 e.uses.delete(n);
+                // Border is journaled separately. Replaying a forced border
+                // would override the implicit default of another creator.
+                if(e.writes.length>1 && call(n)==="TimerWindowShowBorder") continue;
                 recipe.push(call(n)+"("+[field,...n.arguments.slice(1).map(spell)].join(", ")+");");
             }
-            if(e.writes.length===1 && !e.uses.size) results.push([path,timer,recipe.join(" ")]);
+            variants.push({timer, recipe:recipe.join(" "),
+                signature:JSON.stringify([timer,flags.map(spell),recipe.slice(1)])});
+        }
+        if(!e.uses.size && variants.length && variants.length===e.writes.length &&
+           variants.every(v=>v.signature===variants[0].signature)) {
+            results.push([path,variants[0].timer,variants[0].recipe]);
         }
     }
     return JSON.stringify(cursors.size?[]:results);

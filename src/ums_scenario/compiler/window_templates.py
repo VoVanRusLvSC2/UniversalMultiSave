@@ -109,13 +109,16 @@ def owned_windows(source, windows, excluded=(), *, origins=None, records=None):
     from ..frontend.recovery_ast import _worker_parser, _parser_input
     candidates = [path for path, body in windows.items()
                   if body and path.split("[")[0] not in excluded]
-    if not candidates or set(excluded).intersection({"TimerWindowLastCreated","TimerWindowDestroyAll"}):
+    # Let the AST compare every branch even when textual templates differ.
+    record_candidates = [path for path in windows if "." in path and
+                         path.split(".")[0].split("[")[0] not in excluded] if records is not None else []
+    if not (candidates or record_candidates) or set(excluded).intersection({"TimerWindowLastCreated","TimerWindowDestroyAll"}):
         return set()
     vm, _ = _worker_parser()
     result = dict(json.loads(vm.get("umsOwnedWindows")(_parser_input(source), json.dumps(candidates), json.dumps(sorted(excluded)))))
-    if records is not None and any("." in path for path in candidates):
+    if record_candidates:
         query = vm.get("umsRecordWindows")
-        proven = query(_parser_input(source), json.dumps(candidates), json.dumps(sorted(excluded)))
+        proven = query(_parser_input(source), json.dumps(record_candidates), json.dumps(sorted(excluded)))
         for family, timer, recipe in json.loads(proven):
             if timer.split(".")[0].split("[")[0] in excluded:
                 continue

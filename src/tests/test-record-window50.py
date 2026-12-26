@@ -74,3 +74,24 @@ assert not proof(source+"void TimerWindowSetStyle(){}")
 assert not proof(array.replace("gv_state[i].clock,", "gv_state[j].clock,"))
 assert not proof(array.replace("Destroy(gv_state[i]", "Destroy(gv_state[Next()]"))
 print("PASS record window lifetime, alias rejection and packed layout mutations")
+
+# Different localized titles and optional borders are instance data.
+again = source[source.index("void Build"):source.index("void Release")].replace(
+    "Build()", "BuildAgain()").replace('"Title"', '"Alternate"').replace(
+    "TimerWindowShowBorder(gv_state.window, false);", "")
+assert proof(source+again)
+for mismatch in (again.replace("960", "961"), again.replace("true, false", "false, false"),
+                 again.replace("gv_state.clock", "gv_state.other"), again.replace(
+                     'StringExternal("Alternate")', "ResolveTitle()")):
+    assert not proof(source+mismatch)
+code,report = generate(source+again,(),(),expanded=True)
+assert "WindowRecord50" in report and "UMSF50_WindowTitle(k)" in code
+assert "TimerWindowShowBorder" not in next(line for line in report.splitlines() if line.startswith("WindowRecord50"))
+check(code)
+try:
+    check(code.replace("UMSF50_WindowTitle(k)", "true"))
+except ValueError:
+    pass
+else:
+    raise AssertionError("Missing title preflight")
+print("PASS multiple localized creators, optional border and title preflight")

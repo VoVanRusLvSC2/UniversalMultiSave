@@ -61,6 +61,8 @@ def verify_windows(stream, ends, rows, *, packed=False):
                 style, flag, anchor, x, y = layouts[path]
                 checks.extend([f"TimerWindowSetStyle({path},{style},{flag});",
                                f"TimerWindowSetAnchor({path},{anchor},{x},{y});"])
+            if phase=="CheckFields" and path in records:
+                checks.append("if(!UMSF50_WindowTitle(k))")
             pending["UMS_Auto"+phase, key] = [f'k={key}{indexes};', *checks]
 
     functions = {name for name, _ in pending}
