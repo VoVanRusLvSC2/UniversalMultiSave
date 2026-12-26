@@ -1,0 +1,2 @@
+if (!(@valid)) { DataTableSetString(true,"UMS.Block","Unknown region argument "+k); return; }
+UMS_SaveInt(k,UMSF47_RegionKey(@field));

@@ -1,0 +1,3 @@
+if (UMS_LoadInt(k)==1) { @field=null; }
+else { @field=UMSF47_RegionValue(UMS_LoadInt(k)); }
+if (!(@valid) || UMSF47_RegionKey(@field)!=UMS_LoadInt(k)) { DataTableSetString(true,"UMS.VerifyError","Region argument mismatch "+k); return; }

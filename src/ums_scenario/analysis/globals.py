@@ -209,9 +209,10 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
     paths = ["MapScript.galaxy", *files]
     from .identities import identities
     result = ScriptState(aliases=aliases_for(sources), identities=identities(sources,folder))
-    if "DialogCreate" in exported or "TimerCreate" in exported:
-        for other in files.values():
-            result.include_names.update(t.text for t in tokens(other) if t.text.isidentifier())
+    # Every closed-world proof needs include references, including maps
+    # without any dialog or timer constructors.
+    for other in files.values():
+        result.include_names.update(t.text for t in tokens(other) if t.text.isidentifier())
     if folder is not None:
         from ..compiler.regions import placed_regions, placed_points, placed_region_names
         result.region_ids=placed_regions(folder)

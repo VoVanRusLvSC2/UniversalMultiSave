@@ -1,0 +1,1 @@
+if (!(@valid) || !UMSF47_ValidRegion(UMS_LoadInt(k))) { DataTableSetString(true,"UMS.Block","Invalid region argument "+k); return false; }

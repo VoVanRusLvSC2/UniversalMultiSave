@@ -803,6 +803,8 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
         inventory["libraryDispatches"] = adopted
     from ums_scenario.verification.null_handles import verify_null_handles
     verify_null_handles(stream, ends, startup)
+    from ums_scenario.verification.region_arguments import verify_arguments
+    verify_arguments(stream, ends, startup)
     verify_startup_bindings(stream,ends,startup)
     if inventory is not None and any(r.startswith("WindowVacancy49\t") for r in startup):
         from ums_scenario.verification.window_records import verify_runtime

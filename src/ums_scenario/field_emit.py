@@ -104,6 +104,7 @@ class WorldBindings:
     bindings: Mapping
     placed_fields: Collection
     startup_fields: Mapping
+    region_args: Mapping
     private_timers: Collection
     retire_timers: Collection
     window_clocks: Mapping
@@ -348,7 +349,7 @@ def transfer(lines: list[str], plan: FieldLayout,
                 key_line = lines[-1]
                 lines.append(pad + f'if ({v}!={sentinel}) {{ DataTableSetString(true,"UMS.Block","Unexpected library widget {path}"); return; }}')
                 output.checks.extend([key_line,f'        if (UMS_LoadInt(k)!={sentinel} || {v}!={sentinel}) {{ DataTableSetString(true,"UMS.Block","Unexpected library widget {path}"); return false; }}'])
-            if save and path not in plan.absent and (t in world.bindings or path in world.geometries) and path not in plan.scripts.static_refs:
+            if save and path not in plan.absent and path not in world.region_args and (t in world.bindings or path in world.geometries) and path not in plan.scripts.static_refs:
                 for i,size in loops:
                     output.checks.append(f"        {i}=0; while ({i}<{size}) {{")
                 args = f"k,{v}" if t == "bank" else "k"
@@ -838,6 +839,11 @@ def transfer(lines: list[str], plan: FieldLayout,
                 circle=str(world.geometries[path].startswith("RegionCircle")).lower()
                 suffix="AttachedShape" if world.geometries[path].endswith("Attached") else "Shape"
                 stmt=f"UMSF47_Save{suffix}(k,{v},{circle});" if save else f"{v}=UMSF47_Rebuild{suffix}(k,{circle},{v});"
+            elif path in world.region_args:
+                from .compiler.regions import argument_guard
+                if save:
+                    output.checks.extend([lines[-1],argument_guard("Check",v,world.region_args[path])])
+                stmt=argument_guard("Save" if save else "Load",v,world.region_args[path])
             elif path in world.placed_fields:
                 template=galaxy("PlacedFieldSave" if save else "PlacedFieldRestore")
                 if save and path in world.startup_fields:

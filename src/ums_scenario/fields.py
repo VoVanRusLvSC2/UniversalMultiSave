@@ -179,6 +179,16 @@ def generate(
     bindings={}
     geometries={}
     placed_fields=set()
+    region_args = {}
+    region_sources = {}
+    if expanded and scripts.startup_regions:
+        from .compiler.regions import region_codes
+        targets = {k:n for k,recipe,n in region_codes(scripts.region_ids,scripts.startup_regions)
+                   if k not in scripts.mutable_geometry and not str(recipe).startswith("Batch49:")}
+        for name,fn,refs in handle_index(source).get("regionArguments", ()):
+            if (refs and set(refs) <= targets.keys() and name not in scripts.include_names
+                    and fn not in scripts.include_names and len(refs)<=64):
+                region_sources[name] = (fn, tuple(targets[r] for r in refs))
     startup_fields={k:v for k,v in scripts.startup_regions if not str(v).startswith("Batch49:")}
     batch_handlers={name:callback for _,_,handlers in scripts.region_batches for name,callback in handlers.items()}
     batch_fields={k for k,v in scripts.startup_regions if str(v).startswith("Batch49:")}
@@ -445,6 +455,13 @@ def generate(
                 report.append(f"{status}\tregion\t{path}\tStartup identity, host and offset.{note}")
                 rows.append((path,t,loops))
                 continue
+            if not loops and path in region_sources:
+                fn, codes = region_sources[path]
+                region_args[path] = codes
+                report.append(f"Supported\tregion\t{path}\tStartup argument via {fn}. Verified source set and null.")
+                report.append("\t".join(("RegionArgument49","region",path,fn,*map(str,codes))))
+                rows.append((path,t,loops))
+                continue
             if shape(path) in scripts.placed_origins:
                 placed_fields.add(path)
                 report.append(f"Supported\tregion\t{path}\tManifest-only reference, null, host and offset. Subscription lifetime checked separately.")
@@ -689,6 +706,8 @@ def generate(
         signature=(signature,"region-batches49-bounds1",scripts.region_batches)
     if expanded and scripts.startup_regions:
         signature=(signature,"startup-regions47",scripts.startup_regions)
+    if region_args:
+        signature=(signature,"region-args49",sorted(region_args.items()))
     if placed_fields:
         signature=(signature,"placed-fields47",sorted(placed_fields))
     motion = scripts.motion_ids if expanded else ()
@@ -1168,7 +1187,7 @@ def generate(
             motion=motion, visuals=visuals, visual_paths=visual_paths,
             table_visuals=table_visuals, track_boards=track_boards, cinema=cinema, ai=ai,
             geometries=geometries, bindings=bindings, placed_fields=placed_fields,
-            startup_fields=startup_fields, private_timers=private_timers,
+            startup_fields=startup_fields, region_args=region_args, private_timers=private_timers,
             retire_timers=retire_timers, direct_windows=direct_windows, windows=windows, owned_windows=owned_clocks, window_clocks=window_clocks,
             checked_windows=checked_windows, startup_timers=startup_timers, boards=boards,
             checked_boards=checked_boards, goals=goals, destroyed_all=destroyed_all,

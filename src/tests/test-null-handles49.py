@@ -36,3 +36,11 @@ for old in ("UMS_SaveInt(k,1);","Invalid empty handle","gv_s[i0]=null;","IntToSt
         continue
     raise AssertionError(old)
 print("PASS null sound and region fields, packed preflight, reset and guard mutation")
+
+import xml.etree.ElementTree as ET
+from ums_scenario.analysis.globals import scan_scripts
+deps={"helpers":"void Play(){gv_s[1]=SoundLastPlayed();}"}
+state=scan_scripts(ET.fromstring("<TriggerData/>"),source,deps)
+_,linked=generate(source,[],[],expanded=True,scripts=state)
+assert "Supported\tsound\tgv_s[i0]\tAST invariant null" not in linked
+print("PASS included sound writer invalidates the proof without timer or dialog constructors")

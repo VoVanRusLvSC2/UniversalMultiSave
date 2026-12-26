@@ -208,3 +208,10 @@ def motion_runtime(ids):
         last = list(entries)[-1][0]
         rules.append(f"    if (slot<={last}) {{ return slot+{delta}; }}")
     return galaxy("PlacedMotion").replace("@ids", "\n".join(rules)).replace("@count", str(len(ids)))
+
+
+def argument_guard(phase, field, codes):
+    """The owner restores geometry. A forwarded reference carries identity only."""
+    read = f"UMSF47_RegionKey({field})" if phase == "Save" else "UMS_LoadInt(k)"
+    condition = " || ".join(f"{read}=={n}" for n in (1,*codes))
+    return galaxy("RegionArgument"+phase+"49").strip().replace("@valid", condition).replace("@field", field)
