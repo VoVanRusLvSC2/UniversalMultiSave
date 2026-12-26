@@ -354,7 +354,11 @@ function umsCursorExit({tag,spell,call,defs,hiddenCalls,sdkUI,stockType,safeArgu
                     if(!independent([node])) return false;
                     continue;
                 }
-                if(neutral.get(name)!==node.arguments.length && !(sdkUI(node) &&
+                // These operations do not consume the implicit control. Walk
+                // every operand and the resumed suffix, including zero-trip loops.
+                const animation = (name==="Wait" && node.arguments.length===2) ||
+                    (name==="DialogControlFadeTransparency" && sdkUI(node));
+                if(!animation && neutral.get(name)!==node.arguments.length && !(sdkUI(node) &&
                    (knownWindow.has(name) || stockType(node) ||
                     /^(DialogControlSet|libNtve_gf_SetDialogItem)/.test(name)))) return false;
             }
