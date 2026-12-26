@@ -215,3 +215,43 @@ function umsRepeatedHandoff(assign,{tag,spell,call,path,claimIndices,defs,hidden
         return true;
     });
 }
+
+// A generated UI builder can name a fixed cell with a temporary integer.
+// Keep the original expression in Galaxy. The resolved slot is evidence
+// for identity only, and only while every other use is an array subscript.
+function umsFixedControlSlot(tag,spell) {
+    const cache=new WeakMap();
+    function scan(fn) {
+        const slots=new Map(), blocked=new Set();
+        for(const param of fn.parameters) blocked.add(spell(param.name));
+        const stack=[...fn.body.statements];
+        while(stack.length) {
+            const n=stack.pop();
+            sdk_utils.forEachChild(n,c=>{stack.push(c);});
+            if(tag(n)!=="Identifier") continue;
+            const key=spell(n), p=n.parent;
+            if(blocked.has(key) || (tag(p)==="ElementAccessExpression" && p.argumentExpression===n)) continue;
+            if(!slots.has(key)) slots.set(key,{});
+            const entry=slots.get(key);
+            if(tag(p)==="VariableDeclaration" && p.name===n && p.parent===fn.body &&
+               spell(p.type)==="int" && !p.initializer && !entry.decl) {
+                entry.decl=p;
+            } else if(tag(p)==="BinaryExpression" && p.left===n && spell(p.operatorToken)==="=" &&
+                      tag(p.parent)==="ExpressionStatement" && p.parent.parent===fn.body &&
+                      tag(p.right)==="NumericLiteral" && /^(0|[1-9][0-9]{0,8})$/.test(spell(p.right)) &&
+                      !entry.seed) {
+                entry.seed=p;
+            } else blocked.add(key);
+        }
+        for(const key of blocked) slots.delete(key);
+        return slots;
+    }
+    return (block,index)=>{
+        const fn=block.parent;
+        if(tag(index)!=="Identifier" || tag(fn)!=="FunctionDeclaration") return;
+        if(!cache.has(fn)) cache.set(fn,scan(fn));
+        const entry=cache.get(fn).get(spell(index));
+        if(entry?.decl && entry.seed && entry.decl.end<=entry.seed.pos && entry.seed.end<=index.pos)
+            return spell(entry.seed.right);
+    };
+}

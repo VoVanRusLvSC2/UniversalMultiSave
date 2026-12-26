@@ -162,6 +162,8 @@ def _ranges(source, tree):
                 site[2] -= bisect_left(extra,site[2])
             for site in tree["widgets"].get("literalSlots", ()):
                 site[2] -= bisect_left(extra,site[2])
+            for site in tree["widgets"].get("pendingControlSlots", ()):
+                site[2] -= bisect_left(extra,site[2])
             for site in tree["widgets"].get("unprovenGetters", ()):
                 site[2] -= bisect_left(extra,site[2])
             for site in tree["widgets"]["constructors"]:

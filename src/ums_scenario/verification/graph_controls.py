@@ -190,7 +190,8 @@ def built_controls(source, report, graph, raw, children, includes, staged=None, 
     for site, native, *_ in facts.get("rawControls", ()):
         name = facts["widgetOwners"][site][0]
         kinds.setdefault(name,set()).add(native)
-    from .staged_children import staged_children
+    from .staged_children import staged_children, pending_slots
+    pending_slots(source, facts, report)
     branches = set()
     for entry in report:
         if not entry.startswith("BranchOwner49\t"):

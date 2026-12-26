@@ -187,3 +187,22 @@ def verify_staged(words, ends, rows, built):
                 valid += 1
         if valid!=1:
             raise ValueError(f"Unverified handoff for {path}")
+
+
+def pending_slots(source, facts, report):
+    """Report known cells independently of whether a cursor handoff is proven."""
+    from ..source import shape
+
+    sites = facts.get("pendingControlSlots", ())
+    if not sites:
+        return
+    paths = {shape(path): path for status, kind, path, *_ in
+             (line.split("\t") for line in report if line.startswith("Partial\tControl\t"))}
+    # Offsets refer to the author AST. Walk the source once for all sites.
+    previous, line = 0, 1
+    for name, cell, offset in sorted(sites, key=lambda row: row[2]):
+        line += source.count("\n", previous, offset)
+        previous = offset
+        if name in paths:
+            report.append(f"PendingControlSlot50\tControl\t{paths[name]}\t{cell}\tMapScript.galaxy:{line}"
+                          "\tFixed destination. Last-created handle requires a separate binding proof.")
