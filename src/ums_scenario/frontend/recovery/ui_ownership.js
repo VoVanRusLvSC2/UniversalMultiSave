@@ -541,7 +541,28 @@ function umsWidgets(file,text,lazy=[]) {
     // planner can prove that every use has a corresponding deferred link.
     const relativeReads=new Map();
     const artworkBorrow=umsLocalArtworkBorrow({tag,spell,call,sdkUI,defs,hiddenCalls});
-    const claimSlots=[], assignmentAxes=[], buttonTransfers=[];
+    const claimSlots=[], assignmentAxes=[], buttonTransfers=[], panelSites=[];
+    function panelSite(list,i,create,assignment,id) {
+        if(call(create)!=="DialogControlCreateInPanelFromTemplate" || !sdkUI(create)) return;
+        const [host,type,layout]=create.arguments, kind=spell(type);
+        if(!["c_triggerControlTypeImage","c_triggerControlTypeLabel"].includes(kind) ||
+           shadowedConstants.has(kind) || tag(layout)!=="StringLiteral") return;
+        let owner=host;
+        if(call(host)==="DialogControlLastCreated" && sdkUI(host)) {
+            const prev=list[i-1]?.expression;
+            if(tag(prev)!=="BinaryExpression" || spell(prev.operatorToken)!=="=" ||
+               call(prev.right)!=="DialogControlLastCreated" || !sdkUI(prev.right)) return;
+            owner=prev.left;
+        }
+        // A template can depend on the exact panel cell and its lifetime.
+        // Match only the same simple subscript, without executing it twice.
+        const axes=claimIndices(assignment.left), parents=claimIndices(owner);
+        if(!axes || !parents || axes.length!==1 || parents.length!==1 ||
+           axes[0]!==parents[0] || path(owner)===id || tag(owner)!=="ElementAccessExpression" ||
+           tag(owner.expression)!=="Identifier" || tag(assignment.left)!=="ElementAccessExpression" ||
+           tag(assignment.left.expression)!=="Identifier") return;
+        panelSites.push([id,path(owner),kind,spell(layout),assignment.right.expression.pos,create.pos]);
+    }
     function claimIndices(lhs, allowMember=false) {
         const names=[];
         while (["ElementAccessExpression","PropertyAccessExpression"].includes(tag(lhs))) {
@@ -949,6 +970,7 @@ function umsWidgets(file,text,lazy=[]) {
                 }
                 widgetOwners.push([id,c?"Control":"Dialog",parent]);
                 literalSlot();
+                if (c) panelSite(list,i,expr,n,id);
                 if (c) claimSlots.push([id,claimIndices(n.left),n.right.expression.pos]);
                 registrations.push([id,c?"Control":"Dialog",n.right.expression.pos]);
                 return true;
@@ -1230,7 +1252,7 @@ function umsWidgets(file,text,lazy=[]) {
     const controlEffects=effects49.collect([...independent,...anchored,...dispatchControls.map(([row])=>row)],widgetOwners);
     const branchRuns=[];
     const branchFactories=umsBranchFactories(file,{tag,spell,call,sdkUI,defs,shadows},branchRuns);
-    return {parameterOwners,fixedWindows,borrowedOnly,branchRuns,branchFactories,cursorCandidates,cursorRequirements,stagedControls:effects49.staged(shadows),stagedPositions:effects49.stagedPositions,priorPositions:effects49.priorPositions,selectorArrays:effects49.selectors,placementHosts:[...effects49.placements].map(([n,s])=>[n,[...s]]),localClicks:effects49.localRoutes,delayedClicks,literalCells:effects49.literalCells(file,shadows),windowEffects:effects49.windows(widgetOwners,fixedWindows),fixedBorrows:effects49.fixedBorrows,clickPredicates:clicks.predicates(file),checkedListeners:clicks.checked,pointerListeners:clicks.pointer,excludedClicks:clicks.excluded,reverseClicks:clicks.reversed,indexedClicks:clicks.indexed,controlEffects,stockForms,decorations,startupPositions,linkedOrigins,startupWindows,startupCaptions,startupAnchors,overwrittenClaims:overwrittenClaims(),clicks:[clicks.listeners,clicks.comparisons],clickSelections:clicks.selections,cellRanges,rawControls:independent,exclusiveSeats:exclusiveSeats.pairs,dispatchControls,waitBorrows,linkedControls,relativeControls,replacedControls,dialogSlots,dialogAliases,explicitChildren,delayedChildren,delayedParents,borrowedControls,claimSlots,assignmentAxes,buttonTransfers,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
+    return {panelSites,parameterOwners,fixedWindows,borrowedOnly,branchRuns,branchFactories,cursorCandidates,cursorRequirements,stagedControls:effects49.staged(shadows),stagedPositions:effects49.stagedPositions,priorPositions:effects49.priorPositions,selectorArrays:effects49.selectors,placementHosts:[...effects49.placements].map(([n,s])=>[n,[...s]]),localClicks:effects49.localRoutes,delayedClicks,literalCells:effects49.literalCells(file,shadows),windowEffects:effects49.windows(widgetOwners,fixedWindows),fixedBorrows:effects49.fixedBorrows,clickPredicates:clicks.predicates(file),checkedListeners:clicks.checked,pointerListeners:clicks.pointer,excludedClicks:clicks.excluded,reverseClicks:clicks.reversed,indexedClicks:clicks.indexed,controlEffects,stockForms,decorations,startupPositions,linkedOrigins,startupWindows,startupCaptions,startupAnchors,overwrittenClaims:overwrittenClaims(),clicks:[clicks.listeners,clicks.comparisons],clickSelections:clicks.selections,cellRanges,rawControls:independent,exclusiveSeats:exclusiveSeats.pairs,dispatchControls,waitBorrows,linkedControls,relativeControls,replacedControls,dialogSlots,dialogAliases,explicitChildren,delayedChildren,delayedParents,borrowedControls,claimSlots,assignmentAxes,buttonTransfers,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
         constructors,directWidgets,placements,helperControls,unprovenGetters,unsafeScalar:[...new Set([...unsafeScalar,...relativeReads.keys(),...shadows])],
         relativeOnly:[...relativeReads].filter(([id])=>!unsafeScalar.has(id) && !shadows.has(id.split(".")[0])),
         recipes,dormant,vacant,literalSlots,opaqueRetirement,widgetRetirements,localRetirements,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all,unknownRetirement};

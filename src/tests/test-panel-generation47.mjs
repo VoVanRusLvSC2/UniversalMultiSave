@@ -22,11 +22,11 @@ const api={
     DialogLastCreated:()=>dialog,
     DialogControlDestroy(){},DialogDestroy(){}
 };
-const galaxy=["WidgetIdentity","ClearDialogChildren48","WidgetSlot","ObservedWidget"]
+const galaxy=["WidgetIdentity","ClearDialogChildren48","WidgetSlot","ObservedWidget","PanelRepair49"]
     .map(name=>fs.readFileSync("ums_scenario/galaxy/"+name+".galaxy","utf8")).join("\n");
 vm.runInNewContext(galaxy.replace(/^(int|bool|void) (\w+)\(([^)]*)\)/gm,
     (_,type,name,args)=>"function "+name+"("+args.replace(/\b(?:int|string|bool) /g,"")+")")
-    .replace(/^    (int|string) /gm,"    let "),api);
+    .replace(/^    (int|string|bool) /gm,"    let "),api);
 function register(id,parent){
     current=id;
     if(parent)api.UMSL47_PanelChild(parent,id);
@@ -104,3 +104,42 @@ for(let cycle=0;cycle<100;cycle++){
 }
 assert.equal(clears,100);
 console.log("PASS scoped clear x100 preserves the window and sibling, rejects stale slots and avoids dead reads");
+
+// A missing stock image can be recreated only inside its claimed panel.
+const errors=[];
+api.DataTableSetString=(_,key,msg)=>errors.push([key,msg]);
+api.c_triggerControlTypePanel=6;
+api.DialogControlGetType=id=>id===60 ? 6 : 2;
+api.UMS_LoadBool=k=>saved.get(k);
+let created=0,applied=0;
+api.DialogControlCreateInPanelFromTemplate=(panel,kind,layout)=>{
+    assert.deepEqual([panel,kind,layout],[60,2,"Image"]);
+    created++;
+    return 61;
+};
+api.UMSL_Widget=(key,id,parent,control,save)=>{
+    assert.equal(id,61);
+    if(save)saved.set(key+"UILive",true);
+    else applied++;
+};
+register(60);
+api.UMSL47_Claim("host",true,60);
+register(61,60);
+api.UMSL47_Claim("pic",true,61);
+const transfer=save=>api.UMSP49_Transfer("pic",61,"host",60,2,"Image",save);
+for(let i=0;i<100;i++){
+    transfer(true);
+    api.UMSL47_DialogControlDestroy(61);
+    assert.equal(transfer(false),61);
+    assert.equal(transfer(false),61);
+}
+assert.equal(created,100);
+assert.equal(applied,200);
+assert.deepEqual(errors,[]);
+api.UMSL47_DialogControlDestroy(60);
+register(60);
+transfer(false);
+assert.equal(created,100);
+assert.equal(applied,200);
+assert.match(errors[0][1],/binding mismatch/);
+console.log("PASS missing template repair x100 without duplication or stale parent reads");

@@ -141,6 +141,7 @@ def describe_registered_widgets(report):
     routes = Counter()
     cells = Counter()
     borrowed = {}
+    panels = {}
     for i, line in enumerate(report):
         parts = line.split("\t", 3)
         if len(parts) != 4:
@@ -150,6 +151,8 @@ def describe_registered_widgets(report):
             fields[kind, path] = i
         elif status == "WidgetPreflight":
             routes[kind, path] += 1
+        elif status == "PanelRepair49":
+            panels[kind,path] = detail.split("\t")[0]
         elif status == "BorrowedReplay49":
             borrowed[kind,path] = detail
         elif status == "ObservedCell48":
@@ -171,6 +174,9 @@ def describe_registered_widgets(report):
                 reason += f" {live} additional live-only slots."
         else:
             reason = "No reconstruction route. Restore requires a surviving registered instance."
+            if (kind,path) in panels:
+                reason = (f"Template child repair under a surviving panel {panels[kind,path]}. "
+                          "Sibling order and parent recreation remain unverified.")
             if (kind,path) in borrowed:
                 reason = (f"Worker binding recreated with {borrowed[kind,path]}. "
                           "Independent child reconstruction remains unverified.")

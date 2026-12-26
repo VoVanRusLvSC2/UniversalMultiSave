@@ -1113,8 +1113,10 @@ def generate(
     from .compiler.dialogs import field_names
     conflicts, labels = field_names(scripts, code)
     from . import field_emit as emit
-    from .compiler.widget_slots import resolve_slots
+    from .compiler.widget_slots import bind_panels, resolve_slots
     widget_slots = resolve_slots(fade_rows, scripts, observed, isolated, unbound_cells, scalar)
+    if bind_panels(fade_rows,scripts,widget_slots,conflicts,report):
+        lines.append(galaxy("PanelRepair49"))
     emit.transfer(lines,
         emit.FieldLayout(
             rows=rows, expanded=expanded, revision=revision, schema=schema,

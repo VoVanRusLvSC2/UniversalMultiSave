@@ -71,6 +71,16 @@ def claim_observed_fields(tree, state, other_sources, claims, sites):
             claims.update(pending)
             state.direct_claims.add(field)
 
+    for name,parent,kind,layout,offset,site in facts.get("panelSites", ()):
+        if (name not in state.direct_claims or parent not in state.direct_claims
+                or groups[name]!=[("Control",offset)] or len(groups[parent])!=1
+                or groups[parent][0][0]!="Control" or groups[parent][0][1]>=site
+                or parent in state.guarded_widgets or name in state.guarded_widgets):
+            continue
+        suffix=kind.removeprefix("c_triggerControlType")
+        if suffix in {"Label","Image"} and layout==f'"TriggerDialogFrame/TriggerControl{suffix}Template"':
+            state.panel_templates[name]=(parent,kind,layout,site)
+
 
 def claim_branch_controls(tree, state, other_sources, factories):
     """Stamp inside a taken branch, never from an unconditional trailing getter.

@@ -1,0 +1,37 @@
+// A saved template child may outlive neither its panel nor its generation.
+// Never persist the numeric panel ID or apply a snapshot to a sibling.
+bool UMSP49_Link(int id,int panel,int kind) {
+    return UMSL47_Epoch("UMS47.P."+IntToString(id))==panel &&
+        UMSL47_PanelLive(id) && DialogControlGetType(id)==kind;
+}
+
+int UMSP49_Transfer(string key,int id,string owner,int panel,int kind,string layout,bool save) {
+    bool owns=UMSL47_Owns(key,true,id);
+    bool parent=UMSL47_Owns(owner,true,panel) && DialogControlGetType(panel)==c_triggerControlTypePanel;
+    bool linked=owns && parent && UMSP49_Link(id,panel,kind);
+    if (save) {
+        UMS_SaveBool(key+"Panel49",linked);
+    }
+    else if (UMS_LoadBool(key+"Panel49") && UMS_LoadBool(key+"UILive")) {
+        if (!parent || (owns && !linked)) {
+            DataTableSetString(true,"UMS.VerifyError","Panel binding mismatch "+key);
+            return id;
+        }
+        if (!owns) {
+            id=UMSL47_DialogControlCreateInPanelFromTemplate(panel,kind,layout);
+            if (id<=0 || !UMSP49_Link(id,panel,kind)) {
+                DataTableSetString(true,"UMS.VerifyError","Panel child creation failed "+key);
+                return 0;
+            }
+            id=UMSL47_Claim(key,true,id);
+            owns=UMSL47_Owns(key,true,id);
+            if (!owns) {
+                DataTableSetString(true,"UMS.VerifyError","Panel child claim failed "+key);
+                return 0;
+            }
+        }
+    }
+    if (owns) { UMSL47_Widget(key,id,true,save); }
+    else { UMSL47_Widget(key,0,true,save); }
+    return id;
+}

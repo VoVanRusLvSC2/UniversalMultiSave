@@ -13,6 +13,7 @@ class WidgetSlot:
     branches: int = 0
     borrowed: bool = False
     replay_parent: str = ""
+    panel: tuple = ()
 
     def owns(self, key, handle):
         if self.parent:
@@ -22,6 +23,12 @@ class WidgetSlot:
 
     def guard(self, statement, handle, save):
         phase = str(save).lower()
+        if self.panel:
+            from ..presentation import binding_key
+            parent,kind,layout=self.panel
+            key=binding_key(parent,"Control")
+            call=f'UMSP49_Transfer(k,{handle},"{key}"+"_"+IntToString(i0),{parent},{kind},{layout},{phase});'
+            return call if save else f"{handle}="+call
         control = str(self.kind == "Control").lower()
         absent = (f"UMSL_Widget(k,0,0,true,{phase});" if self.parent
                   else f"UMSL47_Widget(k,0,{control},{phase});")
@@ -67,3 +74,24 @@ def resolve_slots(rows, scripts, observed, isolated, gaps, scalar=()):
         if borrowed or branches or name in scripts.direct_claims or path in scripts.observed_cells:
             result[path] = WidgetSlot(kind, branches=branches, borrowed=borrowed, replay_parent=replay.get(name,""))
     return result
+
+
+def bind_panels(rows, scripts, slots, conflicts, report):
+    """Only reconnect matching, registered cells after their parent's transfer."""
+    positions={path:(i,dims) for i,(path,t,dims) in enumerate(rows) if t=="Control"}
+    plans={}
+    for path,slot in slots.items():
+        data=getattr(scripts,"panel_templates",{}).get(shape(path))
+        if not data or slot!=WidgetSlot("Control") or not path.endswith("[i0]"):
+            continue
+        owner,kind,layout,_=data
+        parent=owner.replace("[]","[i0]")
+        if (slots.get(parent)!=WidgetSlot("Control") or path not in positions or parent not in positions
+                or positions[parent][0]>=positions[path][0] or positions[parent][1]!=positions[path][1]
+                or parent.split("[")[0] in conflicts or path.split("[")[0] in conflicts):
+            continue
+        plans[path]=(parent,kind,layout)
+    for path,(parent,kind,layout) in plans.items():
+        slots[path]=WidgetSlot("Control",panel=(parent,kind,layout))
+        report.append(f"PanelRepair49\tControl\t{path}\t{parent}\t{kind}\t{layout}")
+    return plans
