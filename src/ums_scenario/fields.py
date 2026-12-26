@@ -116,8 +116,9 @@ def generate(
     split_children = {}
     seat_candidates=[]
     closed_windows = {}
+    art_windows = set()
     selector_windows = {}
-    builders, children, private = dialog_families(source, flag_controls, flag_panels, staged_images, scripts.include_names, presets, slot_arrays, scripts.local_panels, copies, seat_candidates, split_children, closed_windows, selector_windows) if expanded else ({}, {}, {})
+    builders, children, private = dialog_families(source, flag_controls, flag_panels, staged_images, scripts.include_names, presets, slot_arrays, scripts.local_panels, copies, seat_candidates, split_children, closed_windows, selector_windows, art_windows) if expanded else ({}, {}, {})
     paired = image_pairs.extend_builders(source, builders) if expanded else {}
     hints = discover(code)
     boards = {
@@ -1077,6 +1078,9 @@ def generate(
                 if child in certified_decorations or (child in graph.built and graph.built[child][2]=="Raw48"):
                     graph.cursor_owners[child]=parent
                     report.append(f"CursorOwner49\tControl\t{child}\t{parent}")
+        for parent in sorted((art_windows & private & builders.keys()) - graph.windows.keys()):
+            graph.private_windows[parent]=()
+            report.append(f"ArtWindow49\tDialog\t{parent}")
         for parent,members in closed_windows.items():
             if parent not in private or len(members)!=1 or members[0] not in graph.inherited_labels:
                 continue

@@ -118,3 +118,39 @@ for(let i=1;i<=100;i++){
 true
 """)
 print("PASS record window lifetime x100, restore from absence, repeated preparation and alias exclusions")
+
+from ums_scenario.parser.lexer import tokens,pairs
+from ums_scenario.verification.private_windows import verify
+from ums_scenario.templates import galaxy
+def audit(text):
+    stream=list(tokens(text))
+    verify([t.text for t in stream],pairs(stream),report.splitlines())
+
+audit(code)
+for bad in (code.replace('UMSF49_ArtRecord("A','UMSF49_ArtRecord("B'),
+            code.replace('UMSF49_PrivateWindow(k,gv_panel.lv_window)','true'),
+            code.replace('UMS_SaveInt(k+"Life",1)','UMS_SaveInt(k+"Life",2)')):
+    assert bad!=code
+    try:
+        audit(bad)
+    except ValueError:
+        continue
+    raise AssertionError("lifetime transfer missing")
+vm=quickjs.Context()
+install(vm,galaxy("PrivateWindow49"))
+assert vm.eval("""
+let row={},payload=true,errors=0;
+function libA55E0401_gf_GuiGet(k){return row[k]||""}
+function UMS_LoadBool(k){return row["B"+k]==="1"}
+function UMSF49_WindowRecord(){return payload}
+function DataTableSetString(_,k,msg){if(k!=="UMS.Block")throw Error(msg);errors++}
+for (const live of ["","0","1","2"]) {
+ for (const life of ["","1","2","3"]) {
+    row={BkLive:live,IkLife:life};
+    if(UMSF49_ArtRecord("k")!==((live==="0"&&life==="1")||(live==="1"&&life==="2")))throw Error(live+life);
+ }
+}
+row={BkLive:"1",IkLife:"2"};payload=false;
+!UMSF49_ArtRecord("k") && errors===15
+""")
+print("PASS art bank preflight, missing payload, conflicting flags and packed phase mutations")

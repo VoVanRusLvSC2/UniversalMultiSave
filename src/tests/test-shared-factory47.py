@@ -117,7 +117,7 @@ def execute(text,extra="",setup="",clear=""):
         const libA55E0401_gv_ums_src=1,libA55E0401_gv_ums_sec="test";
         const UMSX_BankKeyExists=(src,sec,k)=>src===1 && sec==="test" &&
             (k in bank || k.startsWith("NameUIdialog_") || k.startsWith("imgdialog_"));
-        const DialogGetImage=()=>"";
+        const DialogGetImage=()=>"",DialogGetTransparency=()=>0,StringToFixed=Number;
         const libA55E0401_gf_GuiGet=k=>k.startsWith("imgdialog_") ? "" : k.startsWith("layoutdialog_") ? layout :
             "0 1 500 400 1 -10 0 0 1 0 0 0 0 1";
         const DialogIsFullscreen=()=>true, DialogIsEnabled=()=>true,DialogIsImageVisible=()=>true;

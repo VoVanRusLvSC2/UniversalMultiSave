@@ -1008,5 +1008,5 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
         umsPlayerImages(file,functions,tag,text,call,binary,expr,owners,activations,references,shadow,collisions,true);
     const artPrivate=initOnce ? umsDecoratedLifetimes(file,artSites,{
         tag,text,binary,call,init:init[0],recipes,shadow,collisions}) : {};
-    return JSON.stringify({selectorWindows,closedWindows,loopFamilies:Object.fromEntries(loopFamilies),repeated:repeated.result(),deferredWindows,splitChildren,genericEvents,playerHistory,playerImages,copiedControls,localPanels,startupSlots,inheritedLabels,presets,stagedImages,flagPanels,flagControls,dialogs,children:Object.fromEntries(children),privateDialogs:{...Object.fromEntries(closures),...artPrivate},registered:Object.fromEntries(registered)});
+    return JSON.stringify({selectorWindows,closedWindows,artPrivate,loopFamilies:Object.fromEntries(loopFamilies),repeated:repeated.result(),deferredWindows,splitChildren,genericEvents,playerHistory,playerImages,copiedControls,localPanels,startupSlots,inheritedLabels,presets,stagedImages,flagPanels,flagControls,dialogs,children:Object.fromEntries(children),privateDialogs:{...Object.fromEntries(closures),...artPrivate},registered:Object.fromEntries(registered)});
 }

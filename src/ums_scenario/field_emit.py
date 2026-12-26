@@ -750,6 +750,8 @@ def transfer(lines: list[str], plan: FieldLayout,
                 if path in ui.paired:
                     stmt += image_pairs.emit(path,ui.paired[path],v,plan.conflicts,True)
                 if path in ui.graph.private_windows:
+                    if not ui.graph.private_windows[path]:
+                        output.checks.append(f'    if (!UMSF49_ArtRecord("{key}")) {{ return false; }}')
                     previous=None
                     for member in ui.graph.private_windows[path]:
                         child_key=binding_key(member,"Control")

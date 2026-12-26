@@ -214,7 +214,7 @@ def label_resets(lines, staged, panels):
     return owners
 
 
-def project_families(code, flag_controls=None, flag_panels=None, staged_images=None, include_names=(), presets=None, slots=None, local_panels=None, copies=None, seat_candidates=None, split_children=None, closed_windows=None, selector_windows=None):
+def project_families(code, flag_controls=None, flag_panels=None, staged_images=None, include_names=(), presets=None, slots=None, local_panels=None, copies=None, seat_candidates=None, split_children=None, closed_windows=None, selector_windows=None, art_windows=None):
     """Project only owned UI operations from Recovery statement trees."""
     if "DialogCreate" not in code:
         return {}, {}, {}
@@ -232,6 +232,9 @@ def project_families(code, flag_controls=None, flag_panels=None, staged_images=N
         selector_windows.update(projection.get("selectorWindows", {}))
     if closed_windows is not None:
         closed_windows.update(projection.get("closedWindows", {}))
+    if art_windows is not None:
+        # Static artwork has no independently addressable children.
+        art_windows.update(projection.get("artPrivate", {}))
     if split_children is not None:
         split_children.update(projection.get("splitChildren", {}))
     if seat_candidates is not None:

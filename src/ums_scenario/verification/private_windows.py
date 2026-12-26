@@ -8,13 +8,20 @@ def verify(words, ends, rows):
     entries=[r.split("\t") for r in rows if r.startswith("PrivateWindow49\t")]
     claimed={r.split("\t")[2] for r in rows if r.startswith("Supported\tDialog\t")
              and "\tPrivate window with staged child." in r}
-    if not entries and not claimed:
+    art=[r.split("\t") for r in rows if r.startswith("ArtWindow49\t")]
+    if not entries and not claimed and not art:
         if "UMSF49_PrivateRecord" in words or "UMSF49_PrivateWindow" in words:
             raise ValueError("Unreported private window")
         return
-    if (len(entries)!=len(claimed) or any(len(r)!=4 for r in entries)
+    if (len(entries)!=len(claimed) or any(len(r)!=4 or not r[3] for r in entries)
             or {r[2] for r in entries}!=claimed):
         raise ValueError("Missing or duplicate private window")
+    for row in art:
+        if len(row)!=3 or row[1]!="Dialog" or row[2] in claimed or (
+                f"DialogLifetime\tDialog\t{row[2]}\tPrivate constructor, 0 children, explicit absence" not in rows):
+            raise ValueError("Invalid artwork lifetime")
+        claimed.add(row[2])
+        entries.append([*row,""])
     phases={"UMS_AutoSave","UMS_AutoCheckFields","UMS_AutoPrepareFields","UMS_AutoRestore"}
     bodies={}
     for i,name in enumerate(words[:-2]):
@@ -31,7 +38,7 @@ def verify(words, ends, rows):
     selectors={shape(r[2]):r[3].split(",") for r in (line.split("\t") for line in rows) if r[0]=="SelectorArray49"}
     stages={r[2]:r[3:7] for r in (line.split("\t") for line in rows) if r[0]=="StagedChild49"}
     for _,kind,parent,group in entries:
-        children=group.split(",")
+        children=group.split(",") if group else []
         bindings=[r.split("\t")[3:] for r in rows if r.startswith(f"SelectorWindow49\tDialog\t{parent}\t")]
         local = any(r.startswith(f"Supported\tDialog\t{parent}\tPrivate window with staged child. Ordered private children") for r in rows)
         if local and len(children)==1:
@@ -48,12 +55,12 @@ def verify(words, ends, rows):
                     or len({tuple(stages[c][1:3]) for c in children})!=1
                     or any(int(stages[a][3])>=int(stages[b][3]) for a,b in zip(children,children[1:]))):
                 raise ValueError("Broken staged selector family "+parent)
-        elif f"StagedInheritance49\tControl\t{group}\t{parent}" not in rows:
+        elif group and f"StagedInheritance49\tControl\t{group}\t{parent}" not in rows:
             raise ValueError("Unmatched window child "+parent)
         if kind!="Dialog":
             raise ValueError("Invalid private window type")
         key=binding_key(parent,"Dialog")
-        records=""
+        records="" if children else f'if(!UMSF49_ArtRecord("{key}")){{returnfalse;}}'
         previous=None
         for child in children:
             slot=binding_key(child,"Control")

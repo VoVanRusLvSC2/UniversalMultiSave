@@ -26,3 +26,14 @@ bool UMSF49_PrivateOrder(string earlier,string later) {
     }
     return true;
 }
+
+// No child keys exist for immutable artwork. An absent marker must still
+// be explicit so a truncated bank cannot retire the current window.
+bool UMSF49_ArtRecord(string key) {
+    string live=libA55E0401_gf_GuiGet("B"+key+"Live");
+    string life=libA55E0401_gf_GuiGet("I"+key+"Life");
+    if (live=="0" && life=="1" && !UMS_LoadBool(key+"Live")) { return true; }
+    if (live=="1" && life=="2" && UMS_LoadBool(key+"Live") && UMSF49_WindowRecord(key)) { return true; }
+    DataTableSetString(true,"UMS.Block","Invalid artwork window "+key);
+    return false;
+}
