@@ -371,6 +371,27 @@ function umsCursorExit({tag,spell,call,defs,hiddenCalls,sdkUI,stockType,safeArgu
         }
         return true;
     }
+    // Check paths that may still observe the incoming control. A break
+    // leaves the cursor intact, so the caller always scans the loop exit.
+    // Once an unconditional constructor executes, later reads in that
+    // iteration refer to the new item. Never treat a conditional as such
+    // a barrier for the statements following it.
+    function loopBody(block,depth=0) {
+        if(depth>32 || tag(block)!=="Block") return false;
+        for(const stmt of block.statements) {
+            if(tag(stmt)==="BreakStatement" || tag(stmt)==="ContinueStatement") return true;
+            if(tag(stmt)==="IfStatement") {
+                if(!independent([stmt.expression]) || !loopBody(stmt.thenStatement,depth+1) ||
+                   (stmt.elseStatement && !loopBody(stmt.elseStatement,depth+1))) return false;
+                continue;
+            }
+            if(tag(stmt)!=="ExpressionStatement") return false;
+            const expr=stmt.expression;
+            if(stockType(expr)) return safeArguments(expr.arguments);
+            if(!transparent(expr,[])) return false;
+        }
+        return true;
+    }
     // A void helper may consume LastCreated after its own allocation.
     // 0 leaves at least one path open; 1 overwrites on every path. A
     // return, loop or opaque call on any open path prevents this proof.
@@ -423,20 +444,13 @@ function umsCursorExit({tag,spell,call,defs,hiddenCalls,sdkUI,stockType,safeArgu
             if(tag(stmt)==="ForStatement" && !stmt.initializer && stmt.condition &&
                tag(stmt.statement)==="Block" && transparent(stmt.condition,axes||[]) &&
                (!stmt.incrementor || transparent(stmt.incrementor,[]))) {
-                const body=stmt.statement.statements, first=body[0];
+                const first=stmt.statement.statements[0];
                 if(tag(first)==="ExpressionStatement" && stockType(first.expression) &&
                    safeArguments(first.expression.arguments)) continue;
-                // With a skipped branch, the increment and the next iteration
-                // still see the original handle. Only a single guarded block
-                // with a guaranteed first allocation can consume its own cursor.
-                if(!axes?.length && body.length===1 && tag(first)==="IfStatement" &&
-                   !first.elseStatement && independent([first.expression]) &&
-                   tag(first.thenStatement)==="Block") {
-                    const begin=first.thenStatement.statements[0];
-                    if(tag(begin)==="ExpressionStatement" && stockType(begin.expression) &&
-                       safeArguments(begin.expression.arguments)) continue;
-                }
+                if(!axes?.length && loopBody(stmt.statement)) continue;
             }
+            if(!axes?.length && tag(stmt)==="WhileStatement" &&
+               independent([stmt.expression]) && loopBody(stmt.statement)) continue;
             // A plain suspension is not evidence that the cursor is safe.
             // Admit only the literal game-time step of an observed fade.
             const wait=stmt.expression;

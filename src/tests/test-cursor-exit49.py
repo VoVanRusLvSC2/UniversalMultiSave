@@ -53,3 +53,20 @@ for old,new in (("slot+=1","slot+=DialogControlLastCreated()"),
                 ("if(Online(slot)){","if(Online(slot)){slot=DialogControlLastCreated();")):
     assert not ready(guarded.replace(old,new)),new
 print("PASS guarded player loop proves the cursor on skipped, entered and zero-trip paths")
+
+seats=source.replace("if(Flag(slot)){slot=3;}", """while(true){
+    slot=PlayerGroupNextPlayer(PlayerGroupActive(),slot);
+    if(slot<0){break;}
+    DialogCreate(100,50,c_anchorCenter,0,0,true);
+    DialogSetTitle(DialogLastCreated(),StringToText("test"));
+    DialogControlCreate(DialogLastCreated(),c_triggerControlTypeButton);
+    DialogControlSetEnabled(DialogControlLastCreated(),PlayerGroupAll(),true);
+}""")
+assert ready(seats)
+for old,new in (("while(true)","while(DialogControlLastCreated()>0)"),
+                ("slot<0","slot<DialogControlLastCreated()"),
+                ("DialogCreate(","Opaque();DialogCreate("),
+                ("return true;","return DialogControlLastCreated()>0;"),
+                ("Create(DialogLastCreated()", "Create(DialogControlLastCreated()")):
+    assert not ready(seats.replace(old,new)),new
+print("PASS player iteration checks the old cursor before construction and on every exit")
