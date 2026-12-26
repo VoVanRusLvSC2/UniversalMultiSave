@@ -639,6 +639,19 @@ def index_table_names(source):
     return source
 
 
+def observed_adapter(source):
+    """Keep the generated inherited-alpha reset out of the map fade journal."""
+    from .templates import galaxy
+
+    reset = galaxy("TransparentLayout49").strip()
+    if "void UMSF49_RestoreTransparent(" not in source:
+        return observed_calls(source)
+    if source.count(reset) != 1:
+        raise ValueError("Missing or ambiguous transparent layout restore helper")
+    before, after = source.split(reset)
+    return observed_calls(before) + reset + observed_calls(after)
+
+
 def observed_calls(source):
     """Apply library wrappers once without re-evaluating the original arguments."""
     source = index_table_names(source)

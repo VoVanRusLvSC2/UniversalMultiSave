@@ -22,6 +22,7 @@ from ums_scenario.films import CINEMA, film_source, instrument, local_films
 from ums_scenario.presentation import (
     gate_events,
     observe_actions,
+    observed_adapter,
     observed_calls,
     visual_bindings,
 )
@@ -975,11 +976,11 @@ def expand(
         # Keep the loader's own full-screen controls outside map observation.
         if cinema:
             original_film = film_source(films)
-            adapter = observed_calls(adapter).replace(
+            adapter = observed_adapter(adapter).replace(
                 observed_calls(original_film), original_film
             )
         else:
-            adapter = observed_calls(adapter)
+            adapter = observed_adapter(adapter)
         for elem in root.findall("Element/ScriptCode"):
             if elem.text:
                 elem.text = observed_calls(elem.text)

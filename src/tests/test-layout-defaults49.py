@@ -67,3 +67,13 @@ for damaged in ("100.0);", "UMSF49_RestoreTransparent(k,"):
     except ValueError:
         continue
     raise AssertionError(damaged)
+
+# The packaging pass must leave the restore operation native, otherwise
+# saving again writes a fade that never existed at the checkpoint.
+from ums_scenario.presentation import observed_adapter, observed_calls
+fade = "DialogControlFadeTransparency(id,pg,0.0,100.0);"
+packed = observed_adapter(fade+"\n"+code+"\n"+fade)
+assert packed.count("UMSX_DialogControlFadeTransparency(")==2
+assert observed_calls(fade)=="UMSX_"+fade
+assert "DialogControlFadeTransparency(id,PlayerGroupSingle(player)" in packed
+assert "UMSX_DialogControlFadeTransparency(id,PlayerGroupSingle(player)" not in packed
