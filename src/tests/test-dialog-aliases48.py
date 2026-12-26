@@ -114,6 +114,7 @@ pictures.set(42,23);engine.add(23);engine.add(77);
 reverse.set("existing",42);
 function UMS_LoadString(k){return bank.get(k)}
 function libA55E0401_gf_GuiGet(k){return bank.get(k)||""}
+const StringLength=s=>s.length, StringSub=(s,a,b)=>s.slice(a-1,b), StringFind=(s,v)=>s.indexOf(v)+1;
 function StringWord(s,i){return s.split(" ")[i-1]||""}
 function StringToInt(s){return Number(s)}
 function UMSX_Control(key,id,save){

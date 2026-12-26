@@ -215,6 +215,7 @@ vm.eval("""
 const windowKeys=new Map(), modal=new Map();
 const StringToInt=Number,PlayerGroupAll=()=>1;
 function libA55E0401_gf_GuiGet(k){return bank.get(k)||""}
+const StringLength=s=>s.length, StringSub=(s,a,b)=>s.slice(a-1,b), StringFind=(s,v)=>s.indexOf(v)+1;
 function StringWord(s,i){return s.split(" ")[i-1]||""}
 function DialogSetVisible(id,players,v){expect(!v)}
 function UMS_RegisterDialog(k,id){windowKeys.set(k,id)}
@@ -233,12 +234,12 @@ for(let n=0;n<100;n++){
  let k="dialog_"+root+"_2",good=bank.get(k);
  bank.set(k,"0 1 77");expect(!UMS_AutoCheckFields(false,true));
  expect(errors.pop()[0]==="UMS.Block" && engine.size===0);
- for(const [column,value] of [[0,"mask"],[1,"2"],[8,"-1"],[10,"order"],[11,"channel"],[12,"3"],[13,"2"]]){
+ for(const [column,value] of [[0,"mask"],[1,"2"],[7,"garbage"],[7,"1.2.3"],[7,".0"],[7,"-"],[7,"0.123456"],[8,"-1"],[10,"order"],[11,"channel"],[12,"3"],[13,"2"]]){
     let pieces=good.split(" ");pieces[column]=value;
     bank.set(k,pieces.join(" "));expect(!UMS_AutoCheckFields(false,true));
     expect(errors.pop()[0]==="UMS.Block" && engine.size===0);
  }
- bank.set(k,good);
+ bank.set(k,good.replace(" 0 1 0 0 1 "," 0 1.23456 0 0 1 "));
  expect(UMS_AutoCheckFields(false,true));
  UMS_AutoPrepareFields();UMS_AutoPrepareFields();
  expect(engine.size===4 && pictures.size===8 && errors.length===0);
