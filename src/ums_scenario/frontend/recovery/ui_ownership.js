@@ -157,7 +157,7 @@ function umsWidgets(file,text,lazy=[]) {
     const constructors=[], directWidgets=[];
     const uiCreators=new Set(["DialogCreate","DialogControlCreate","DialogControlCreateFromTemplate",
         "DialogControlCreateInPanel","DialogControlCreateInPanelFromTemplate"]);
-    const placements=[], helperControls=[], unprovenGetters=[], literalSlots=[], widgetRetirements=[], widgetOwners=[], registrations=[], invalidWrites=new Set(), sentinels=[], written=new Set();
+    const placements=[], helperControls=[], unprovenGetters=[], literalSlots=[], widgetRetirements=[], localRetirements=[], widgetOwners=[], registrations=[], invalidWrites=new Set(), sentinels=[], written=new Set();
     const writers = new Map(), referenced = new Set(), strings = new Map(), otherEscapes = new Set();
     let dynamicCallback = false;
     function containingFunction(node) {
@@ -978,6 +978,12 @@ function umsWidgets(file,text,lazy=[]) {
             const arg=node.arguments[0];
             if (!sdkUI(node)) opaqueRetirement=true;
             widgetRetirements.push([arg ? path(arg) : "*",call(node),node.expression.pos,containingFunction(node)]);
+            // Local IDs are scoped to a worker. Join by constructor site,
+            // never by spelling (generated locals repeat across callbacks).
+            if(call(node)==="DialogDestroy" && sdkUI(node) && arg) {
+                const origin=aliasOf(arg);
+                if(origin?.startsWith("#")) localRetirements.push([widgetRetirements.length-1,origin]);
+            }
             if (call(node)==="DialogDestroy" && call(arg)==="DialogLastCreated"
                     && node.arguments.length===1 && !arg.arguments.length
                     && tag(node.parent)==="ExpressionStatement" && tag(node.parent.parent)==="Block") {
@@ -1176,5 +1182,5 @@ function umsWidgets(file,text,lazy=[]) {
     return {borrowedOnly,branchRuns,branchFactories,cursorCandidates,cursorRequirements,stagedControls:effects49.staged(shadows),stagedPositions:effects49.stagedPositions,selectorArrays:effects49.selectors,placementHosts:[...effects49.placements].map(([n,s])=>[n,[...s]]),localClicks:effects49.localRoutes,delayedClicks,literalCells:effects49.literalCells(file,shadows),windowEffects:effects49.windows(widgetOwners),clickPredicates:clicks.predicates(file),checkedListeners:clicks.checked,pointerListeners:clicks.pointer,excludedClicks:clicks.excluded,reverseClicks:clicks.reversed,indexedClicks:clicks.indexed,controlEffects,stockForms,decorations,startupPositions,linkedOrigins,startupWindows,startupCaptions,startupAnchors,overwrittenClaims:overwrittenClaims(),clicks:[clicks.listeners,clicks.comparisons],clickSelections:clicks.selections,cellRanges,rawControls:independent,dispatchControls,waitBorrows,linkedControls,relativeControls,replacedControls,dialogSlots,dialogAliases,explicitChildren,delayedChildren,delayedParents,borrowedControls,claimSlots,assignmentAxes,buttonTransfers,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
         constructors,directWidgets,placements,helperControls,unprovenGetters,unsafeScalar:[...new Set([...unsafeScalar,...relativeReads.keys(),...shadows])],
         relativeOnly:[...relativeReads].filter(([id])=>!unsafeScalar.has(id) && !shadows.has(id.split(".")[0])),
-        recipes,dormant,vacant,literalSlots,opaqueRetirement,widgetRetirements,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all,unknownRetirement};
+        recipes,dormant,vacant,literalSlots,opaqueRetirement,widgetRetirements,localRetirements,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all,unknownRetirement};
 }

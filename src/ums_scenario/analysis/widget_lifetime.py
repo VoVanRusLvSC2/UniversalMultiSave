@@ -86,6 +86,36 @@ def _delayed_parents(source, facts, claims, state, path):
         yield start, (end, owner)
 
 
+def suspended_dialogs(tree, source, filename):
+    """Report source-order dependencies, without claiming a path is reachable."""
+    facts = tree.get("widgets", {})
+    if not facts.get("localRetirements") or tree["errors"]:
+        return
+    children = defaultdict(set)
+    origins = defaultdict(set)
+    aliases = dict(facts["dialogAliases"])
+    for index_, (field, kind, parent) in enumerate(facts["widgetOwners"]):
+        if kind == "Control":
+            host = aliases.get(index_, parent)
+            children[host].add(field)
+            origins[field].add(host)
+    waits = defaultdict(list)
+    for position, _, function, action, _ in tree["calls"]:
+        if action == "Wait" and 0 <= function < len(tree["functions"]):
+            waits[tree["functions"][function][2]].append(position)
+    for index_, host in sorted(facts["localRetirements"]):
+        local, _, stop, function = facts["widgetRetirements"][index_]
+        start = int(host[1:])
+        pauses = [pos for pos in waits[function] if start < pos < stop]
+        if not pauses or not children[host]:
+            continue
+        first, last = (source.count("\n", 0, pos) + 1 for pos in (start, stop))
+        for field in sorted(children[host]):
+            evidence = "multiple parent sites" if len(origins[field]) > 1 else "single parent site"
+            yield (f"SuspendedDialog49\tControl\t{field}\t{function}\t{local}\t"
+                   f"{filename}:{first}-{last}\t{len(pauses)} Wait sites\t{evidence}")
+
+
 def observe_widgets(exported, files, state):
     # A local script can supply every registration and deletion for its own
     # controls. If another file can destroy those handles, decline the proof.
@@ -100,6 +130,7 @@ def observe_widgets(exported, files, state):
         tree = index(source)
         if tree["errors"]:
             return
+        state.warnings.extend(suspended_dialogs(tree, source, path or "MapScript.galaxy"))
         # Wrappers use native names inside their bodies. A definition in
         # another include can shadow them even when that file has no calls.
         if any(name in destructive for _, _, name in tree["functions"]):
