@@ -23,6 +23,30 @@ with TemporaryDirectory() as tmp:
     (path/"Regions").write_text('<Regions><region id="1"><name value="A"/></region><region id="7"/></Regions>')
     def discover(text,extra=None):
         return scan_scripts(ET.fromstring("<TriggerData/>"),text,extra or {},path)
+    linked=code.replace("Slot[2] gv_slots;", "Slot[2] gv_slots; region gv_current;").replace(
+        " Pass(RegionFromId(7));"," gv_current=RegionFromId(7); Apply(gv_current);")
+    linked=linked.replace("void Pass(region r){Apply(r);}","")
+    linked+="void Read(region x){RegionGetCenter(x);} void Visit(){Read(gv_current);}"
+    fields={"gv_current","gv_slots[].area"}
+    linked_state=discover(linked)
+    assert fields<=linked_state.placed_origins,linked_state.placed_origins
+    output,report=generate(linked,[],[],expanded=True,scripts=linked_state)
+    for name in ("gv_current","gv_slots[i0].area"):
+        assert "Supported\tregion\t"+name+"\tManifest-only" in report
+        assert "UMSF47_RegionKey("+name+")!=UMS_LoadInt(k)" in output
+    for bad in (
+        linked+"void Change(){gv_slots[1]=Other();}",
+        linked+"void Change(){gv_current=Other();}",
+        linked+"void Change(){Apply(RegionFromId(9));}",
+        linked+'void F(){Register("Apply");}',
+        linked.replace("RegionGetCenter(x);","Other(x);"),
+        linked.replace("RegionGetCenter(x);","RegionAddRegion(x,gv_current);"),
+        linked.replace("RegionGetCenter(x);","x=Other();"),
+        linked+"point RegionGetCenter(region x){return null;}",
+    ):
+        assert fields.isdisjoint(discover(bad).placed_origins),bad
+    for name in ("gv_slots","gv_current","Apply","Read"):
+        assert fields.isdisjoint(discover(linked,{"Side.galaxy":f"void Side(){{Alter({name});}}"}).placed_origins)
     state=discover(code)
     key="gv_slots[].area"
     assert key in state.placed_origins,state.placed_origins
