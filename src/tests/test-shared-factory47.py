@@ -110,6 +110,8 @@ def execute(text,extra="",setup="",clear=""):
         function UMS_SaveBool(k,v){bank[k]=v;}
         function UMS_LoadBool(k){return !!bank[k];}
         let layout="1 absolute";
+        const StringLength=s=>s.length, StringSub=(s,a,b)=>s.slice(a-1,b);
+        const StringFind=(s,v)=>s.indexOf(v)+1;
         const StringWord=(s,i)=>s.split(" ")[i-1]||"",IntToString=String,StringToInt=Number;
         const libA55E0401_gf_GuiGet=k=>k.startsWith("layoutdialog_") ? layout :
             "0 1 500 400 1 -10 0 0 1 0 0 0 0 1";
