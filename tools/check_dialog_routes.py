@@ -73,6 +73,7 @@ def verify_claims(sources, factories, rows=()):
     borrowed = {'"'+key+'"': [t.text for t in tokens(path)] for row in rows
                 if row.startswith("BorrowedControl48\t") for _,path,key in [row.split("\t")]}
     seen_borrowed = set()
+    wait_sites = {r.split("\t")[1] for r in rows if r.startswith("WindowRecipe49\t")}
     replay = {}
     for row in rows:
         if row.startswith("BorrowedReplay49\t"):
@@ -92,6 +93,9 @@ def verify_claims(sources, factories, rows=()):
             continue
         lexed = list(tokens(source))
         stream=[t.text for t in lexed]
+        if borrowed and wait_sites and "UMSW49_PrepareWindow" in source:
+            from ums_scenario.verification.widget_factory import separate_window_claims
+            stream = separate_window_claims(lexed, wait_sites)
         if borrowed:
             if replay and "UMSX_Scalar" in source:
                 from ums_scenario.parser.lexer import pairs

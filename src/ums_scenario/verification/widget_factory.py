@@ -268,3 +268,41 @@ def check_borrowed_sources(words, expected, seen):
         if words[i+1:i+1+len(args)] != args:
             raise ValueError(f"Incorrect worker claim coordinates {key}")
         seen.add(key)
+
+
+def separate_window_claims(stream, sites):
+    """Match replay slots to the source worker without counting them as source claims."""
+    from ..parser.lexer import pairs
+    ends = pairs(stream)
+    words = [t.text for t in stream]
+    outside = words.copy()
+    workers = _wait_bodies(stream, ends, {"UMSW_Run"+site for site in sites})
+    for i, name in enumerate(words[:-2]):
+        site = name.removeprefix("UMSW49_PrepareWindow")
+        if site == name or site not in sites or words[i+1] != "(":
+            continue
+        start = ends[i+1]+1
+        if words[start] != "{":
+            continue
+        stop = ends[start]
+        body = words[start:stop]
+        worker = workers.get("UMSW_Run"+site, "")
+        seen = set()
+        for j, token in enumerate(body[:-2]):
+            if token != "UMSL47_Claim":
+                continue
+            key = body[j+2]
+            left = j
+            while left and body[left-1] not in {";", "{", "}"}:
+                left -= 1
+            right = ends[start+j+1]-start
+            if (left == j or body[j-1] != "=" or body[right-4:right+2] !=
+                    ["UMSL47_RegisterControl", "(", "child", ")", ")", ";"]):
+                raise ValueError(f"Invalid replay in {name}: {key}")
+            prefix = "".join(body[left:right-4])
+            original = prefix+"UMSL47_DialogControlLastCreated());"
+            if worker.count(original) != 1 or original in seen:
+                raise ValueError(f"Unmatched window replay in {name}: {key}")
+            seen.add(original)
+            outside[start+j] = ""
+    return outside

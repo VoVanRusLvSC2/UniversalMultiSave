@@ -58,11 +58,14 @@ def verify_observed_claims(sources, rows):
                 raise ValueError(f"Invalid UI claim entry for {path}")
             expected[key] = path, kind
     found = set()
+    wait_sites = {r.split("\t")[1] for r in rows if r.startswith("WindowRecipe49\t")}
     for source in sources:
         if "UMSL47_Claim" not in source:
             continue
         stream = list(tokens(source))
-        words = [token.text for token in stream]
+        from .widget_factory import separate_window_claims
+        words = (separate_window_claims(stream, wait_sites) if wait_sites and "UMSW49_PrepareWindow" in source
+                 else [token.text for token in stream])
         ends = pairs(stream)
         for i, word in enumerate(words):
             if word != "UMSL47_Claim" or i+2 >= len(words):
