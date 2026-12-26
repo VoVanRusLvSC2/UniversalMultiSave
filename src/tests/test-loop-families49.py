@@ -29,7 +29,9 @@ family=bind(source)
 assert family["gv_host"][2]==("gv_buttons[]","gv_tail")
 assert family["gv_tail"][0]=="gv_host"
 assert "for(;i<=4;i+=1)" in family["gv_host"][1]
-assert "gv_buttons[i]=UMSL47_DialogControlLastCreated()" in family["gv_host"][1]
+from ums_scenario.presentation import binding_key
+key=binding_key("gv_buttons[i0]", "Control")
+assert f'gv_buttons[i]=UMSL47_Claim("{key}"+"_"+IntToString(i),true,UMSL47_DialogControlLastCreated())' in family["gv_host"][1]
 assert "gv_host" not in bind(source.replace("i<=4","i<=5"))
 assert "gv_host" not in bind(source.replace("i+=1","i+=2"))
 assert "gv_host" not in bind(source.replace("gv_buttons[i]","gv_buttons[1]"))
@@ -41,3 +43,25 @@ assert "gv_host" not in bind(fixture.replace("const int","int"))
 alias=source.replace("int gv_tail;", "int gv_tail; int[5] gv_copy;").replace(
     "gv_buttons[i]=", "gv_copy[i]=DialogControlLastCreated(); gv_buttons[i]=")
 assert not plan(alias)["loopFamilies"]
+
+from pathlib import Path
+from xml.etree import ElementTree
+from ums_scenario.analysis.globals import scan_scripts
+from ums_scenario.fields import generate
+files={Path("cards.galaxy"):source+"void Close(){DialogDestroy(gv_host);}"}
+state=scan_scripts(ElementTree.fromstring("<TriggerData><Root/></TriggerData>"),"",files)
+assert "gv_buttons[]" in state.direct_claims, state.direct_claims
+code,report=generate("",[],[],expanded=True,scripts=state,index_controls=True)
+assert "gv_buttons[i]=UMSL47_Claim" in code
+assert "gv_buttons[i]=UMSL47_Claim" in next(iter(files.values()))
+
+from ums_scenario.verification.widget_claims import verify_observed_claims
+for body in (code,next(iter(files.values()))):
+    claims=[row for row in report.splitlines() if row.startswith("DirectClaim48\tControl\tgv_buttons[")]
+    assert verify_observed_claims([body],claims)==1
+    try:
+        verify_observed_claims([body.replace("IntToString(i)","IntToString(1)")],claims)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("incorrect replay coordinates accepted")

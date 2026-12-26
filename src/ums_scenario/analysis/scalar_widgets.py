@@ -45,14 +45,16 @@ def _project(body, required, indexed=(), *, bounded_loop=False, borrowed=()):
         if "[" in field and field not in indexed:
             if kind!="Control":
                 return None
-            if field in borrowed:
-                # The resumed worker resolves the same per-cell key that
-                # borrowed_claims stamps at the original allocation site.
+            if bounded_loop or field in borrowed:
+                # Direct and worker-held cells share the allocation key.
+                # A bare LastCreated observer cannot prove slot ownership
+                # after the original window has been destroyed.
                 if not bounded_loop or len(axes.get(start) or ())!=1 or field.count("[]")!=1:
                     return None
-                key = binding_key(field.replace("[]","[i0]"), "Control")
+                from .widget_claims import _address
+                key = _address(field, kind, axes[start])
                 end = next(b for a,b,*_ in tree["calls"] if a==start)
-                edits[start] = (end, f'UMSL47_Claim("{key}"+"_"+IntToString({axes[start][0]}),true,UMSL47_{code[start:end]})')
+                edits[start] = (end, f'UMSL47_Claim({key},true,UMSL47_{code[start:end]})')
             else:
                 edits[start] = (start,"UMSL47_")
     # A failed constructor may leave LastCreated pointing to an unrelated ID.
