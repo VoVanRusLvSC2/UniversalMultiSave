@@ -71,9 +71,13 @@ def inventory(manifest):
                     raise ValueError(f"{name} {path} inconsistent checkbox profile")
                 gap = "Verified checkbox route"
             elif "Decoration49" in facts:
-                if state != "Supported" or facts.get("SplitChild48") != parent:
+                owner, kind, effects = facts["Decoration49"].split("\t")
+                animated = "AnimatedWriteout" in effects.split(",")
+                expected = "Partial" if animated else "Supported"
+                if (state != expected or facts.get("SplitChild48") != parent or owner != parent
+                        or not effects or (animated and kind != "Label")):
                     raise ValueError(f"{name} {path} inconsistent decoration profile")
-                gap = "Verified decoration route"
+                gap = "Restore writeout character position" if animated else "Verified decoration route"
             elif "Displaced48" in facts:
                 gap = "Prior instance and references"
             elif "SplitChild48" not in facts:
