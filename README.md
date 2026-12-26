@@ -6,11 +6,11 @@
 
 **Inspect Galaxy** with **Advanced settings → choose original → Analyze map → Explore Galaxy tree**. The private HTML report includes the source. It links syntax, types, declarations, event bindings and control flow. Unsupported syntax, unknown symbols and uncertain types remain visible.
 
-[Отчёт по 12 картам](docs/status-049-ru.md) · [Project structure](docs/architecture-043.md) · [0.49 checks](docs/verification-049.md) · [Инструкция на русском](docs/ru.md)
+[12-map results](docs/status-049.md) · [Project structure](docs/architecture-043.md) · [0.49 checks](docs/verification-049.md) · [Russian guide](docs/ru.md)
 
 Rebuild gameplay copies from the editable original for multipart saves. Each A/B generation can use up to 32 files per player. Keep all files with the same bank prefix together. [Map checks](docs/maps.md) · [0.42 validation](docs/verification-042.md)
 
-[Инструкция на русском](docs/ru.md) · [Public builds](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases) · [Expanded command line](src/scenario_bind.py)
+[Russian guide](docs/ru.md) · [Public builds](https://github.com/VoVanRusLvSC2/UniversalMultiSave/releases) · [Expanded command line](src/scenario_bind.py)
 
 Multiplayer checkpoints for StarCraft II custom maps. A single GUI action starts the shared checkpoint browser. The optional scenario adapter adds access to map-owned state.
 
