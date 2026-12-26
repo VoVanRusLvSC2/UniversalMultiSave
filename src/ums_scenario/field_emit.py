@@ -713,8 +713,13 @@ def transfer(lines: list[str], plan: FieldLayout,
                 if path in ui.paired:
                     stmt += image_pairs.emit(path,ui.paired[path],v,plan.conflicts,True)
                 if path in ui.graph.private_windows:
-                    child_key=binding_key(ui.graph.private_windows[path],"Control")
-                    output.checks.append(f'    if (!UMSF49_PrivateRecord("{key}","{child_key}")) {{ return false; }}')
+                    previous=None
+                    for member in ui.graph.private_windows[path]:
+                        child_key=binding_key(member,"Control")
+                        output.checks.append(f'    if (!UMSF49_PrivateRecord("{key}","{child_key}")) {{ return false; }}')
+                        if previous:
+                            output.checks.append(f'    if (!UMSF49_PrivateOrder("{previous}","{child_key}")) {{ return false; }}')
+                        previous=child_key
                 if path in ui.private:
                     stmt += f' if ({v}<=0) {{ UMS_SaveInt(k+"Life",1); }} else {{ UMS_SaveInt(k+"Life",2); }}'
             elif t in UI:

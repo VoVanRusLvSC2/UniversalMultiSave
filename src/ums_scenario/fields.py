@@ -116,7 +116,8 @@ def generate(
     split_children = {}
     seat_candidates=[]
     closed_windows = {}
-    builders, children, private = dialog_families(source, flag_controls, flag_panels, staged_images, scripts.include_names, presets, slot_arrays, scripts.local_panels, copies, seat_candidates, split_children, closed_windows) if expanded else ({}, {}, {})
+    selector_windows = {}
+    builders, children, private = dialog_families(source, flag_controls, flag_panels, staged_images, scripts.include_names, presets, slot_arrays, scripts.local_panels, copies, seat_candidates, split_children, closed_windows, selector_windows) if expanded else ({}, {}, {})
     paired = image_pairs.extend_builders(source, builders) if expanded else {}
     hints = discover(code)
     boards = {
@@ -1035,9 +1036,18 @@ def generate(
             if row not in report or parent not in builders:
                 continue
             child=members[0]
-            graph.private_windows[parent]=child
+            graph.private_windows[parent]=(child,)
             report[report.index(row)]=f"Supported\tDialog\t{parent}\tPrivate window with staged child. Lifetime, visibility and flags checked."
             report.append(f"PrivateWindow49\tDialog\t{parent}\t{child}")
+        if children:
+            from .compiler import selector_arrays
+            selector_arrays.bind(source, rows, scripts, fixed_triggers, children, graph, report,
+                                 specialized | live_links.keys() | graph.delayed_clicks.keys())
+            if graph.selectors:
+                signature = (signature, "selector-arrays49", sorted(graph.selectors.items()))
+                selector_arrays.emit(graph.selectors, lines, checks, stock_checks)
+                selector_arrays.bind_windows(selector_windows, graph, builders, private, children, rows,
+                                             scripts, report, lines)
         if (graph.cursor_owners or graph.private_windows) and not (graph.edges or verified_windows):
             lines.append(galaxy("WindowGraph49"))
         if graph.private_windows:
@@ -1055,13 +1065,6 @@ def generate(
             bind_order(branch_index(source)["widgets"], graph, report, rows, set(displaced))
             if graph.branch_runs:
                 signature=(signature,"branch-order49",graph.branch_runs)
-        if children:
-            from .compiler import selector_arrays
-            selector_arrays.bind(source, rows, scripts, fixed_triggers, children, graph, report,
-                                 specialized | live_links.keys() | graph.delayed_clicks.keys())
-            if graph.selectors:
-                signature = (signature, "selector-arrays49", sorted(graph.selectors.items()))
-                selector_arrays.emit(graph.selectors, lines, checks, stock_checks)
     if shared_recipes and (shared_recipes.raw_buttons or shared_recipes.native_labels):
         signature=(signature,"shared-native49",sorted(shared_recipes.raw_buttons),sorted(shared_recipes.native_labels))
     if shared_recipes and (shared_recipes.artwork or shared_recipes.raw_buttons or shared_recipes.native_labels):

@@ -38,6 +38,13 @@ for(let i=1;i<=100;i++){
  expect(!UMSF49_PrivateWindow("root",live)&&error==="UMS.VerifyError");
 }
 expect(probes===300);
+for(let i=0;i<100;i++){
+ for(const a of [1,2])for(const b of [1,2]){
+    bank.set("IbackgroundChild",String(a));
+    bank.set("IbuttonChild",String(b));
+    expect(UMSF49_PrivateOrder("background","button")===(a===2||b===1));
+ }
+}
 """)
 print("PASS private window x100, deferred and present children, corruption and leaked windows")
 

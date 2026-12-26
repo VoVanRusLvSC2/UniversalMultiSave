@@ -808,9 +808,37 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
         }
         return false;
     }
+    // A selector borrows a button ID. Keep these windows outside the
+    // private set until the compiler has verified every selector consumer.
+    const selectorWindows={};
     for (const [key,members] of closures) {
-        if (!recipes.has(key) || !refs.get(key)?.every(n=>privateUse(n,false)) ||
-            members.some(id=>children.get(id)?.[0]!==key || !refs.get(id)?.every(n=>privateUse(n,true)))) closures.delete(key);
+        const borrowed=[];
+        function allowed(node) {
+            if(privateUse(node,true)) return true;
+            const p=node.parent;
+            if(binary(p)!=="=" || p.right!==node || tag(p.parent)!=="ExpressionStatement") return false;
+            let root=p.left, depth=0;
+            while(tag(root)==="ElementAccessExpression") {
+                if(!["NumericLiteral","Identifier"].includes(tag(root.argumentExpression))) return false;
+                depth++;
+                root=root.expression;
+            }
+            if(!depth || tag(root)!=="Identifier") return false;
+            borrowed.push([text(node),text(root)+"[]".repeat(depth)]);
+            return true;
+        }
+        const parentRefs=refs.get(key);
+        if (!recipes.has(key) || !parentRefs?.every(n=>privateUse(n,false)) ||
+            members.some(id=>children.get(id)?.[0]!==key || !refs.get(id)?.every(allowed))) {
+            closures.delete(key);
+            continue;
+        }
+        if(!borrowed.length) continue;
+        closures.delete(key);
+        if(initOnce && parentRefs.every(n=>!call(n.parent) || bindings.has(n.parent) || panelWrite(n.parent)) &&
+           parentRefs.filter(n=>binary(n.parent)==="=" && n.parent.left===n &&
+            text(n.parent.right)==="c_invalidDialogId" && n.parent.parent?.parent===init[0].body).length===1)
+            selectorWindows[key]=[members,borrowed];
     }
     // A LastCreated read can alias any live button after another function
     // returns. Only allow proven constructor bindings or plain flag writes.
@@ -930,5 +958,5 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
         umsPlayerImages(file,functions,tag,text,call,binary,expr,owners,activations,references,shadow,collisions);
     const playerHistory=destructive || stamped || !source.includes("PlayerGroupNextPlayer") ? [] :
         umsPlayerImages(file,functions,tag,text,call,binary,expr,owners,activations,references,shadow,collisions,true);
-    return JSON.stringify({closedWindows,loopFamilies:Object.fromEntries(loopFamilies),repeated:repeated.result(),deferredWindows,splitChildren,genericEvents,playerHistory,playerImages,copiedControls,localPanels,startupSlots,inheritedLabels,presets,stagedImages,flagPanels,flagControls,dialogs,children:Object.fromEntries(children),privateDialogs:Object.fromEntries(closures),registered:Object.fromEntries(registered)});
+    return JSON.stringify({selectorWindows,closedWindows,loopFamilies:Object.fromEntries(loopFamilies),repeated:repeated.result(),deferredWindows,splitChildren,genericEvents,playerHistory,playerImages,copiedControls,localPanels,startupSlots,inheritedLabels,presets,stagedImages,flagPanels,flagControls,dialogs,children:Object.fromEntries(children),privateDialogs:Object.fromEntries(closures),registered:Object.fromEntries(registered)});
 }

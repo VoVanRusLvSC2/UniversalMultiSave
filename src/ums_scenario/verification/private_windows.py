@@ -1,4 +1,4 @@
-"""Validate each private window against its only staged child and bank address."""
+"""Validate each private window against its staged children and bank address."""
 from ..parser.lexer import tokens
 from ..presentation import binding_key
 from ..templates import galaxy
@@ -27,15 +27,35 @@ def verify(words, ends, rows):
     template="".join(t.text for t in tokens(galaxy("PrivateWindow49")))
     if bodies.keys()!=phases or "".join(words).count(template)!=1:
         raise ValueError("Incomplete private window transfer")
-    for _,kind,parent,child in entries:
-        if kind!="Dialog" or f"StagedInheritance49\tControl\t{child}\t{parent}" not in rows:
+    from ..source import shape
+    selectors={shape(r[2]):r[3].split(",") for r in (line.split("\t") for line in rows) if r[0]=="SelectorArray49"}
+    stages={r[2]:r[3:7] for r in (line.split("\t") for line in rows) if r[0]=="StagedChild49"}
+    for _,kind,parent,group in entries:
+        children=group.split(",")
+        bindings=[r.split("\t")[3:] for r in rows if r.startswith(f"SelectorWindow49\tDialog\t{parent}\t")]
+        if bindings:
+            if (any(child not in children or child not in selectors.get(source,()) for child,source in bindings)
+                    or any(child not in stages or stages[child][0]!=parent for child in children)
+                    or len({tuple(stages[c][1:3]) for c in children})!=1
+                    or any(int(stages[a][3])>=int(stages[b][3]) for a,b in zip(children,children[1:]))):
+                raise ValueError("Broken staged selector family "+parent)
+        elif f"StagedInheritance49\tControl\t{group}\t{parent}" not in rows:
             raise ValueError("Unmatched window child "+parent)
+        if kind!="Dialog":
+            raise ValueError("Invalid private window type")
         key=binding_key(parent,"Dialog")
-        slot=binding_key(child,"Control")
+        records=""
+        previous=None
+        for child in children:
+            slot=binding_key(child,"Control")
+            records+=f'if(!UMSF49_PrivateRecord("{key}","{slot}")){{returnfalse;}}'
+            if previous:
+                records+=f'if(!UMSF49_PrivateOrder("{previous}","{slot}")){{returnfalse;}}'
+            previous=slot
         addr=f'k="{key}";'
         checks={
             "UMS_AutoSave":addr+f'UMS_SaveBool(k+"Live",{parent}>0);if({parent}<=0){{UMS_SaveInt(k+"Life",1);}}else{{UMS_SaveInt(k+"Life",2);}}',
-            "UMS_AutoCheckFields":f'if(!UMSF49_PrivateRecord("{key}","{slot}")){{returnfalse;}}',
+            "UMS_AutoCheckFields":records,
             "UMS_AutoPrepareFields":addr+f'if(UMS_LoadBool(k+"Live")&&{parent}<=0){{UMSX_UI{key}();}}'
                 f'elseif(!UMS_LoadBool(k+"Live")&&UMS_LoadInt(k+"Life")==1&&{parent}>0){{UMSX_Retire{key}();}}',
             "UMS_AutoRestore":addr+f'if(!UMSF49_PrivateWindow(k,{parent})){{return;}}',

@@ -96,3 +96,27 @@ for a,b in (("UMSX_EndLayout();",""),("gv_first","gv_second"),("i2<2","i2<1"),
         continue
     raise AssertionError(a)
 print("PASS packed selector requires exact owner, bounds and post-layout phase")
+
+from types import SimpleNamespace
+from ums_scenario.compiler.selector_arrays import bind_windows
+from ums_scenario.analysis.ui_graph import UIGraph
+
+def admit(owners=("button",), order=("art","button"), stage=7, foreign=()):
+    graph=UIGraph()
+    graph.selectors["selection[i0]"]=((),owners)
+    graph.built={"art":("image","window","Child"),"button":("button","window","Child")}
+    report=["Partial\tDialog\twindow\tUI-only builder and live controls",
+            "StagedChild49\tControl\tart\twindow\tworker\t1\t3\tDialogControlCreate",
+            f"StagedChild49\tControl\tbutton\twindow\tworker\t1\t{stage}\tbutton"]
+    candidates={"window":(["art","button"],[("button","selection[]")])}
+    lines=[]
+    bind_windows(candidates,graph,{"window":"create"},set(),{"art":(),"button":()},
+                 [(k,"Control",()) for k in order], SimpleNamespace(include_names=set(foreign)),report,lines)
+    return graph.private_windows
+
+assert admit()=={"window":("art","button")}
+assert not admit(owners=("other",))
+assert not admit(stage=2)
+assert not admit(order=("button","art"))
+assert not admit(foreign=("DialogControlDestroy",))
+print("PASS ordered selector window requires closed ownership, stage order and matching factories")

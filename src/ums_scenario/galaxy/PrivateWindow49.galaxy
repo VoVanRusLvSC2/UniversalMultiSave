@@ -1,4 +1,4 @@
-// The parent's constructor and its only child's worker can be separated
+// The parent's constructor and child allocation can be separated
 // by a wait. A live window with a vacant child is a valid checkpoint.
 bool UMSF49_PrivateRecord(string key,string child) {
     string live=libA55E0401_gf_GuiGet("B"+key+"Live");
@@ -17,4 +17,12 @@ bool UMSF49_PrivateWindow(string key,int id) {
     }
     DataTableSetString(true,"UMS.VerifyError","Private window lifetime "+key);
     return false;
+}
+
+bool UMSF49_PrivateOrder(string earlier,string later) {
+    if (UMS_LoadInt(later+"Child")==2 && UMS_LoadInt(earlier+"Child")!=2) {
+        DataTableSetString(true,"UMS.Block","Missing preceding control "+earlier);
+        return false;
+    }
+    return true;
 }
