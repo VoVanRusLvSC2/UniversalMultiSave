@@ -44,6 +44,18 @@ alias=source.replace("int gv_tail;", "int gv_tail; int[5] gv_copy;").replace(
     "gv_buttons[i]=", "gv_copy[i]=DialogControlLastCreated(); gv_buttons[i]=")
 assert not plan(alias)["loopFamilies"]
 
+loop=source[source.index("    i=1;"):source.index("    DialogControlCreate")]
+multi=source.replace("int gv_host;", "int gv_host; int[5] gv_icons;").replace(loop,loop+loop.replace("gv_buttons","gv_icons"))
+def multi_bind(text):
+    return scalar_families(text,index(text),{"gv_host":"Dialog","gv_buttons[]":"Control","gv_icons[]":"Control","gv_tail":"Control"},[])
+projection=multi_bind(multi)["gv_host"][1]
+assert projection.count("for(;i<=4;i+=1)")==2
+assert projection.index("gv_buttons[i]=")<projection.index("gv_icons[i]=")<projection.index("gv_tail=")
+assert "gv_host" not in multi_bind(multi.replace("gv_icons[i]","gv_buttons[i]"))
+uneven=multi.replace("i<=4","i<=3",1).replace("int[5] gv_buttons","int[4] gv_buttons")
+assert "gv_host" in multi_bind(uneven)
+assert "gv_host" not in multi_bind(uneven.replace("int[5] gv_icons","int[4] gv_icons"))
+assert "gv_host" not in multi_bind(multi.replace("int[5] gv_icons","int[4] gv_icons"))
 from pathlib import Path
 from xml.etree import ElementTree
 from ums_scenario.analysis.globals import scan_scripts

@@ -179,17 +179,17 @@ def _loop_members(tree, plan, candidates, observed, counts):
     constants = {name:int(value) for name,value in tree["intConstants"]
                  if value.isascii() and value.isdecimal() and len(value)<10}
     leaves = dict(_integer_leaves(tree, candidates))
-    for owner, (axes, begin, end, extra) in plan.get("loopFamilies", {}).items():
-        if not 0 <= begin < end <= 512 or owner not in plan["dialogs"]:
+    for owner, (groups, extra) in plan.get("loopFamilies", {}).items():
+        if owner not in plan["dialogs"] or not groups or any(not 0 <= lo < hi <= 512 for _,lo,hi in groups):
             continue
-        members = [name+"[]" for name in axes] + extra
+        members = [name+"[]" for axes,_,_ in groups for name in axes] + extra
         if any(name not in leaves or counts[name]!=1 or observed[name]!="Control" for name in members):
             continue
         if any(leaves[name] for name in extra):
             continue
-        dimensions = [leaves[name+"[]"] for name in axes]
+        dimensions = [(leaves[name+"[]"],hi) for axes,_,hi in groups for name in axes]
         if all(len(dims)==1 and (extent([t.text for t in tokens(dims[0])],constants) or 0)>=end
-               for dims in dimensions):
+               for dims,end in dimensions):
             yield owner, members
 
 

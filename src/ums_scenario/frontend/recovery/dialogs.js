@@ -699,11 +699,16 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
                     const retiring=suspends && retiredHere.has(key);
                     const loops=block.slice(i,stop).filter(s=>footprints.has(s));
                     if (!retiring && !loops.length) registered.set(key,outputs);
-                    if (!retiring && loops.length===1 && !changes.length && !key.includes("[")) {
-                        const [axes,begin,end]=footprints.get(loops[0]);
+                    if (!retiring && loops.length>0 && !changes.length && !key.includes("[")) {
+                        // Keep source execution order. Each axis is owned by one loop
+                        // and must retain its own half-open range for capacity checks.
+                        const groups=loops.map(stmt=>footprints.get(stmt));
+                        const count=groups.reduce((n,[fields,lo,hi])=>n+fields.length*(hi-lo),0);
+                        const axes=groups.flatMap(group=>group[0]);
                         const scalarOutputs=outputs.filter(s=>!s.includes("["));
-                        if (scalarOutputs.length+axes.length*(end-begin)===outputs.length)
-                            loopFamilies.set(key,[axes,begin,end,scalarOutputs]);
+                        if (new Set(axes).size===axes.length &&
+                            scalarOutputs.length+count===outputs.length)
+                            loopFamilies.set(key,[groups,scalarOutputs]);
                     }
                     if (stamped && !changes.length && (!retiring || umsRetiredWindowBoundary(key,fn,block,stop,
                         {expr,call,text,tag,binary,available,stable,scalar,refs,position,transient,implicit,create,outputs,locals})))
