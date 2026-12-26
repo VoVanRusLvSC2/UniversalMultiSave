@@ -30,6 +30,9 @@ def check(c):
  stream=list(tokens(c))
  verify_live_owners(stream,pairs(stream),r.splitlines())
 check(code)
+packed=code.replace("DataTableSetString(true,error,", "DataTableSetString(true,UMSX_TableKey(error),")
+assert packed!=code
+check(packed)
 assert "FixedWindow49\tDialog\tgv_window" in r
 for src in (source.replace("NewPanel();","Wait(1.0,c_timeGame); NewPanel();"),
             source.replace("TriggerAddEventMapInit(gt_Init);","TriggerAddEventMapInit(gt_Init);TriggerExecute(gt_Init,true,false);"),
@@ -37,7 +40,9 @@ for src in (source.replace("NewPanel();","Wait(1.0,c_timeGame); NewPanel();"),
             source+"void F(){DialogDestroy(DialogLastCreated());}",
             source+"void F(){Other(gv_window);}"):
     assert "FixedWindow49\t" not in generate(src,(),(),expanded=True)[1]
-for bad in (code.replace("layoutdialog_", "bad"),code.replace("FixedSurface(k,gv_window","FixedSurface(k,other"),
+for bad in (packed.replace("UMSX_TableKey(error)", "UMSX_TableKey(other)", 1),
+            packed.replace("UMSX_TableKey(error)", "error", 1),
+            code.replace("layoutdialog_", "bad"),code.replace("FixedSurface(k,gv_window","FixedSurface(k,other"),
             code.replace('FixedSurface("A','FixedSurface("B')):
     try:
         check(bad)

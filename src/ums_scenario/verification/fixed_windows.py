@@ -14,7 +14,11 @@ def verify(words, ends, rows, roots):
     if len(records)!=len(paths) or paths!={r[2] for r in records} or not paths<=roots.keys():
         raise ValueError("Incomplete fixed window inventory")
     helper = "UMSF49_FixedSurface"
-    template = [t.text for t in tokens(galaxy("FixedWindow49"))]
+    # The table instrumentation wraps dynamic keys. UMSX_TableKey returns
+    # reserved UMS.* channels unchanged. Require both writes to match one stage.
+    source = galaxy("FixedWindow49")
+    packed = source.replace("DataTableSetString(true,error,", "DataTableSetString(true,UMSX_TableKey(error),")
+    templates = [[t.text for t in tokens(text)] for text in (source, packed)]
     bodies = {}
     for i,word in enumerate(words[:-2]):
         if word not in {"UMS_AutoCheckFields","UMS_AutoRestore",helper} or words[i+1]!="(":
@@ -25,7 +29,7 @@ def verify(words, ends, rows, roots):
         if word in bodies:
             raise ValueError("Duplicate fixed window stage "+word)
         bodies[word]=_join(words[brace:ends[brace]])
-        if word==helper and words[i-1:ends[brace]+1]!=template:
+        if word==helper and words[i-1:ends[brace]+1] not in templates:
             raise ValueError("Changed startup surface checks")
     if helper not in bodies or words.count(helper)!=2*len(paths)+1:
         raise ValueError("Missing startup surface check")
