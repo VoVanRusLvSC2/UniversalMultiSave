@@ -269,9 +269,10 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
     io = galaxy("WaitIO")
     stage=""
     if any("int uwHandoffNew;" in worker for _,worker,_,_ in workers.values()):
-        from .pending_ui import emit_staging
+        from .pending_ui import emit_staging, index_checks
         lines.insert(0, galaxy("WaitHandoff"))
         stage=emit_staging(staging or {},workers)
+        checks.extend(index_checks(staging or {}, workers))
         if stage:
             # Inject the projected constructors only in the final expansion.
             # Localized captions and texture paths can contain @template names.

@@ -76,6 +76,7 @@ bool UMSW_Validate(bool testConds,bool runActions) {
     int owner;
     int step;
     int lastId;
+    int destination;
     int previous=0;
     int current;
     string k;

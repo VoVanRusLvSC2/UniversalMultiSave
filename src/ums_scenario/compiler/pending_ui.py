@@ -1,6 +1,7 @@
 """Find native creation handoffs on either side of one direct zero-tick wait."""
 import json
 from functools import lru_cache
+from typing import NamedTuple
 
 from ..frontend.recovery_ast import _constant_events, _parser_input, _worker_parser, index
 
@@ -95,6 +96,14 @@ def pending_ui(tree, code, declarations, data, destinations=None):
     return found
 
 
+class StageCase(NamedTuple):
+    step: int
+    child: bool
+    constructor: str
+    guards: list
+    indices: tuple
+
+
 def stage_handoffs(handoffs, fields, body=""):
     """Project only constructor operands proven by umsPendingUI into saved slots."""
     from ..parser.lexer import tokens
@@ -120,8 +129,23 @@ def stage_handoffs(handoffs, fields, body=""):
             guards.append(f"{refs[var]}!={fixed[var]}")
         if child:
             guards.append(next(calls(ctor)).args[0]+"<=0")
-        result.append((pc,child,ctor,guards))
+        indices = tuple((slots[var], size, fixed.get(var)) for var, size in bounds)
+        result.append(StageCase(pc, child, ctor, guards, indices))
     return result
+
+
+def index_checks(plans, workers):
+    """Reject invalid destinations before load can retire any live window."""
+    from ..templates import galaxy
+    for owner in sorted(workers):
+        for case in plans.get(owner, ()):
+            for slot, limit, exact in case.indices:
+                key = slot.removeprefix("uwData")
+                if not key.startswith("int") or not key[3:].isdecimal():
+                    raise ValueError(f"Expected integer frame index, got {slot}")
+                yield (galaxy("CheckHandoffIndex").replace("@owner", str(owner))
+                       .replace("@step", str(case.step)).replace("@slot", key)
+                       .replace("@limit", limit).replace("@expected", exact or "-1"))
 
 
 def emit_staging(plans,workers):
@@ -137,7 +161,7 @@ def emit_staging(plans,workers):
         if sites!=len(entries) or len({entry[0] for entry in entries})!=sites:
             raise ValueError(f"Missing or ambiguous UI replay plan for worker {owner}")
         cases=[]
-        for pc,child,ctor,guards in entries:
+        for pc,child,ctor,guards,_ in entries:
             check=" || ".join(guards) or "false"
             cases.append(galaxy("StageHandoffCase").replace("@pc",str(pc))
                 .replace("@child",str(child).lower()).replace("@invalid",check)

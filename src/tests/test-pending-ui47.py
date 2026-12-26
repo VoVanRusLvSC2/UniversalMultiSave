@@ -244,6 +244,21 @@ for script,variables in [(indexed,arrays),(dynamic,code+"int[2] gv_cost;")]:
         assert "uwDataint1[i]>=16" in helper and "gv_panel[uwDataint1[i]]<=0" in helper
         assert "lv_i" not in helper
         assert helper.count("uwDataint1[i]!=3")==2
+        validation=packed.split("bool UMSW_Validate(",1)[1].split("\n}",1)[0]
+        assert validation.count('destination=UMS_LoadInt(k+"int1");')==2
+        assert validation.count("destination!=3")==2
+        # Run the emitted preflight without a live world or any creation API.
+        guard=quickjs.Context()
+        guard.eval("""
+            let owner=1, step=1, k="UW18_1_", saved=3, issue="", reads=0;
+            function UMS_LoadInt(key) { if(key!==k+"int1") throw Error(key); reads++; return saved; }
+            function DataTableSetString(_,key,value) { if(key==="UMS.Block") issue=value; }
+        """)
+        start=validation.index("if (owner==1 && step==1)")
+        guard.eval("function valid(){let destination;"+validation[start:validation.index("previous=current;",start)]+"return true;}")
+        for step in (1,2):
+            assert guard.eval(f"step={step}; saved=3; reads=0; valid() && reads===1")
+            assert guard.eval("saved=2; issue=''; !valid() && issue.includes('UW18_1_int1')")
         # The neighbouring cell has a valid live parent. A range check or
         # existence check alone would silently allocate into the wrong UI.
         sandbox=quickjs.Context()
@@ -258,7 +273,7 @@ for script,variables in [(indexed,arrays),(dynamic,code+"int[2] gv_cost;")]:
         assert sandbox.eval("uwDataint1[1]=3; check(1,2) && calls===1 && uwHandoff[1]===93")
         mutable={}
         wait_worker("gt_Buy",indexed.replace("lv_i=3;", "lv_i=3; lv_i=2;"),1,arrays,staging=mutable)
-        assert len(mutable[1])==2 and all("!=" not in guard for *_,guards in mutable[1] for guard in guards)
+        assert len(mutable[1])==2 and all("!=" not in guard for case in mutable[1] for guard in case.guards)
     else:
         assert "uwDatatext1[i]" in helper and "gv_cost" not in helper
 plans={}

@@ -1,0 +1,7 @@
+        if (owner==@owner && step==@step) {
+            destination=UMS_LoadInt(k+"@slot");
+            if (destination<0 || destination>=@limit || (@expected>=0 && destination!=@expected)) {
+                DataTableSetString(true,"UMS.Block","Invalid UI destination "+k+"@slot");
+                return false;
+            }
+        }
