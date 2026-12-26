@@ -59,3 +59,23 @@ delete bank.CamBox492H;
 if(UMS49_CameraRestore(false,true)||before!==writes)throw Error('partial write');
 """)
 print("PASS observed camera bounds, per-seat flags, changed region, remap, rollback x100 and damaged record")
+
+from ums_scenario.verification.camera_bounds import verify
+from ums_scenario.parser.lexer import tokens,pairs
+from ums_scenario.templates import Lifecycle
+life=Lifecycle()
+life.capture.append('if (!UMS49_CameraIO(true)) { DataTableSetString(true,"UMS.Block","Invalid camera bounds"); return false; }')
+life.bind(18,"UMS49_CameraRestore")
+adapter,report=generate(source,[],[],expanded=True,scripts=ScriptState(camera_sites=count),lifecycle=life)
+packed=code+runtime+files["local"]+life.render(adapter)
+def audit(text):
+    stream=list(tokens(text))
+    verify(stream,pairs(stream),report.splitlines())
+audit(packed)
+for token in ("UMS49_CameraSetBounds(Group(),Current()", "UMS49_CameraIO(true)", "mode==3", "UMSX_Bind(18,", "UMS49_CameraIO(false)"):
+    try:
+        audit(packed.replace(token,"Missing"))
+    except (ValueError,KeyError):
+        continue
+    raise AssertionError(token)
+print("PASS camera capture, preflight, restore phase and observer count in packed assets")

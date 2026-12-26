@@ -735,6 +735,8 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
             depth-=1
     from ums_scenario.verification.layout import verify_layout_transaction
     verify_layout_transaction(stream, ends)
+    from ums_scenario.verification.camera_bounds import verify as verify_camera_bounds
+    verify_camera_bounds(stream, ends, startup)
     from ums_scenario.verification.live_owners import verify_live_owners
     from ums_scenario.verification.widget_factory import verify_indexed_families
     from ums_scenario.verification.widget_factory import verify_frame_controls
@@ -959,7 +961,7 @@ def inspect(archive, tsv):
         from ums_scenario.compiler.regions import placed_regions
         # On script-only maps the creator and event calls live in a real
         # include, while the bank bindings remain in the main script.
-        source = (game_source(root) if counts["RegisteredPointer49"] or counts["RegisteredClick49"] or counts["RegisteredChecked49"] or counts["WindowPreset"] or counts["PlayerBinding"] or counts["RangePointBinding"] or counts["EventRegionBinding"] or counts["CircleEvents"]
+        source = (game_source(root) if counts["CameraBounds49"] or counts["RegisteredPointer49"] or counts["RegisteredClick49"] or counts["RegisteredChecked49"] or counts["WindowPreset"] or counts["PlayerBinding"] or counts["RangePointBinding"] or counts["EventRegionBinding"] or counts["CircleEvents"]
                   else (root / "MapScript.galaxy").read_text(encoding="utf-8-sig"))
         workers = verify(source, callbacks, factories, inventory, scalars, private, rows, placed_regions(root))
     if len(workers) < counts["ResumableWait"] + counts["CustomWait"]:
