@@ -93,6 +93,8 @@ def generate(
     external_layouts = {path for path, routes in frames.items()
                         if scripts and path in scripts.stock_members and len(routes)==1
                         and not next(iter(routes))[0] and "[" not in path}
+    passive = {path for path in external_layouts
+               if tuple(next(iter(frames[path]))[1:])==getattr(scripts,"passive_layouts",{}).get(path)}
     windows = window_templates(source) if expanded else {}
     from .compiler.window_templates import owned_windows
     clock_origins = {}
@@ -687,6 +689,12 @@ def generate(
         signature = (signature, "stock-routes47", routes)
         from .verification.ui_contracts import describe_layouts
         describe_layouts(report, routes)
+        for i,entry in enumerate(report):
+            parts=entry.split("\t",3)
+            if (parts[:2]==["Partial","Control"] and parts[2] in passive and
+                    parts[3].startswith("Stock layout with 1 binding rules.")):
+                report[i]=f"Supported\tControl\t{parts[2]}\tPassive XML binding. Script isolation, vacancy, path and engine type checked."
+
     from .compiler import shared_ui
     shared = shared_ui.bindings(source, rows, scripts, set(grids) | set(observed) | set(isolated)
                                 | set(aliases) | set(frames) | set(rebuild), report) if expanded else {}
@@ -741,6 +749,9 @@ def generate(
     lines = [galaxy("LibraryLayout")] if grids else []
     if external_layouts:
         lines.append(galaxy("ExternalLayout49"))
+    if passive:
+        lines.append(galaxy("PassiveLayout49"))
+        signature=(signature,"passive-layout49",sorted(passive))
     if transparent:
         lines.append(galaxy("TransparentLayout49"))
         signature=(signature,"transparent-layout49",sorted(transparent))
@@ -1071,7 +1082,7 @@ def generate(
             isolated=isolated, observed=observed, dormant=dormant, click_ids=click_ids,
             widget_slots=widget_slots, unbound_cells=unbound_cells, rebuild=rebuild, scalar=scalar,
             factory_positions=factory_positions, reset_labels=reset_labels, children=children,
-            staged=(staged if expanded else {}), frames=frames, external_layouts=external_layouts, transparent=transparent, seat_pairs=seat_pairs,
+            staged=(staged if expanded else {}), frames=frames, external_layouts=external_layouts, passive=passive, transparent=transparent, seat_pairs=seat_pairs,
             paired=paired, builders=builders, private=private,
             reset_parents=(reset_parents if expanded else {}), positioned=positioned,
             position_panels=position_panels,
@@ -1107,7 +1118,7 @@ def generate(
     if expanded:
         prepare=galaxy("PrepareUI")
         if stock_checks:
-            dims=max(len(d) for path,_,d in rows if path in positioned or path in seat_pairs or path in graph.delayed_clicks or path in graph.registered_windows or (shared_recipes and path in shared_recipes.stock))
+            dims=max(len(d) for path,_,d in rows if path in passive or path in positioned or path in seat_pairs or path in graph.delayed_clicks or path in graph.registered_windows or (shared_recipes and path in shared_recipes.stock))
             if shared_recipes and shared_recipes.stock:
                 dims=max(dims,1)
             declarations=["    string k;"] + [f"    int i{i};" for i in range(dims)]

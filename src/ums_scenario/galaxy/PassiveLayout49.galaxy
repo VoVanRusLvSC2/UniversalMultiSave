@@ -1,0 +1,27 @@
+// The only script-owned state is the handle. Preserve explicit absence and
+// check the rebound engine type and hookup path without reading XML defaults.
+bool UMSF49_PassiveLayout(string key,int id,int kind,string path,int phase) {
+    string stamp="UMS.xml."+IntToString(id);
+    int expected;
+    bool valid;
+    if (phase==0) {
+        expected=1;
+        if (id>0) { expected=kind+2; }
+        UMS_SaveInt(key+"Hook49",expected);
+        return true;
+    }
+    expected=UMS_LoadInt(key+"Hook49");
+    valid=expected==1 || expected==kind+2;
+    if (expected==1) { valid=valid && libA55E0401_gf_GuiGet("B"+key+"Live")=="0"; }
+    else { valid=valid && libA55E0401_gf_GuiGet("B"+key+"Live")=="1"; }
+    if (phase==1) {
+        if (!valid) { DataTableSetString(true,"UMS.Block","Invalid layout record "+key); }
+        return valid;
+    }
+    if (expected==1) { valid=valid && id<=0; }
+    else {
+        valid=valid && id>0 && DataTableValueExists(true,stamp) && DataTableGetString(true,stamp)==path && DialogControlGetType(id)==kind;
+    }
+    if (!valid) { DataTableSetString(true,"UMS.VerifyError","Layout binding mismatch "+key); }
+    return valid;
+}

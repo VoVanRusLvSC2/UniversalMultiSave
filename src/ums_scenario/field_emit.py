@@ -72,6 +72,7 @@ class UiBindings:
     children: Mapping
     staged: Mapping
     frames: Mapping
+    passive: Collection
     external_layouts: Collection
     transparent: Collection
     seat_pairs: Mapping
@@ -680,6 +681,12 @@ def transfer(lines: list[str], plan: FieldLayout,
                             f'else {{ UMS_SaveInt(k+"Child",1); }} ') + stmt
                 if save and (path in ui.frames or path in ui.image_recipes):
                     stmt = f'UMS_SaveBool(k+"Live",{v}>0); ' + stmt
+                    if path in ui.passive:
+                        probe=f'UMSF49_PassiveLayout("{key}",{v},{kind},{layout},'
+                        stmt+=f' if (!{probe}0)) {{ return; }}'
+                        output.checks.append(f'        if (!{probe}1)) {{ return false; }}')
+                        output.stock_checks.append(f'    if (!{probe}2)) {{ return false; }}')
+                        output.report.append(f"PassiveLayout49\t{kind}\t{path}\t{layout}")
                 if save and path in ui.position_panels:
                     stmt = f'if (!{panel}0)) {{ return; }} ' + stmt
                 if save and path in ui.image_recipes:

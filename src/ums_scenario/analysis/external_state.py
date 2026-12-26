@@ -156,7 +156,7 @@ def reference_targets(code, names, folder):
     return result
 
 
-def external_state(folder, code, dependencies, warnings, timed=None, private=None, refs=None, layouts=None, vision=None, widgets=None, projected=None, clocks=None, startup=None, session_modes=None, waits=None, loops=None, library_graph=None, transparent=None):
+def external_state(folder, code, dependencies, warnings, timed=None, private=None, refs=None, layouts=None, vision=None, widgets=None, projected=None, clocks=None, startup=None, session_modes=None, waits=None, loops=None, library_graph=None, transparent=None, passive=None):
     doc = folder / "DocumentInfo"
     if not doc.is_file():
         return []
@@ -178,6 +178,7 @@ def external_state(folder, code, dependencies, warnings, timed=None, private=Non
     result = []
     known = set()
     callbacks = {}
+    providers = {}
     for lib in sorted(set(re.findall(r'(?m)^\s*include\s+"(Lib\w+?)(?:_h)?(?:\.galaxy)?"', code))):
         prefix = "lib" + lib[3:] + "_gv_"
         handler_prefix = "lib" + lib[3:] + "_gt_"
@@ -189,6 +190,7 @@ def external_state(folder, code, dependencies, warnings, timed=None, private=Non
                 header = read_source(mod, lib + "_h.galaxy")
                 if not body and not header:
                     continue
+                providers[lib]=(header,body)
                 entries = list(declarations(header + "\n" + body))
                 structures = {}
                 typed = variable_types(mod, lib[3:], structures)
@@ -375,6 +377,14 @@ def external_state(folder, code, dependencies, warnings, timed=None, private=Non
         try:
             docs = documents([*mods, folder], read_member)
             transparent.update(transparent_routes(layouts, docs))
+            if passive is not None and docs and providers:
+                from .layout_defaults import passive_routes
+                sources=[code,*(text for pair in providers.values() for text in pair)]
+                # Unresolved project includes could mutate or alias a stock hook.
+                imports={name.removesuffix("_h") for text in sources for name in
+                         re.findall(r'(?m)^\s*include\s+"([^"]+?)(?:\.galaxy)?"',text)}
+                if imports <= set(providers) | {"TriggerLibs/NativeLib"}:
+                    passive.update(passive_routes(layouts,docs,sources))
         except (ValueError, OSError, ET.ParseError) as exc:
             warnings.append(f"ExternalLayoutDeferred\tControl\tXML defaults\t{exc}")
     if startup is not None and callbacks:

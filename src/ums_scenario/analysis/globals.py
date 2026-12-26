@@ -171,6 +171,7 @@ class ScriptState:
     external_triggers: dict = field(default_factory=dict)
     session_modes: dict = field(default_factory=dict)
     library_waits: dict = field(default_factory=dict)
+    passive_layouts: dict = field(default_factory=dict)
     transparent_layouts: dict = field(default_factory=dict)
     library_graph: dict = field(default_factory=dict)
     library_loops: dict = field(default_factory=dict)
@@ -335,7 +336,7 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
             result.session_modes if not files else None,
             result.library_waits if not files else None,
             result.library_loops if not files else None,
-            result.library_graph, result.transparent_layouts,
+            result.library_graph, result.transparent_layouts, result.passive_layouts,
         )
         items.extend(d for d in external if d[1] not in local)
         for row in projected:

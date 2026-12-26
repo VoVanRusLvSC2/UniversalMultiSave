@@ -75,3 +75,58 @@ def transparent_routes(layouts, docs):
                 break
             frame = definitions[base][0]
     return result
+
+
+def passive_routes(layouts, docs, sources):
+    """Prove script isolation and resolve only static XML frame subtrees."""
+    import json
+    from ..frontend.recovery_ast import _query, _parser_input
+    paths = defaultdict(list)
+    for name, doc in docs:
+        for node in doc.findall("Frame"):
+            key = node.get("name", "")
+            if node.get("file")=="GameUI" and key.startswith("GameUI/"):
+                for child in node.findall("Frame"):
+                    paths[key[7:]+"/"+child.get("name","")].append(child)
+            elif not node.get("file"):
+                paths[name+"/"+key].append(node)
+
+    def fixed(node, ancestors):
+        if node in ancestors or len(ancestors)>16:
+            return False
+        chain = ancestors | {node}
+        base = node.get("template")
+        if base and (len(paths[base])!=1 or not fixed(paths[base][0],chain)):
+            return False
+        for child in node:
+            if child.tag=="Frame":
+                if not fixed(child,chain):
+                    return False
+            elif child.tag not in {"Anchor","RenderType","BlurAmount","Alpha","Texture",
+                                   "TextureType","Tiled","Width","Height","MinVisibleAspectRatio",
+                                   "MaxVisibleAspectRatio"} or len(child):
+                return False
+        return True
+
+    # A sibling animation or binding can target the hooked frame by name
+    # without appearing in its own XML subtree.
+    references = {v.casefold() for _,doc in docs for n in doc.iter()
+                  for k,v in n.attrib.items() if not (n.tag=="Frame" and k=="name")}
+    requests = {}
+    for field,hooks in layouts.items():
+        if field.count(".")!=1 or len(hooks)!=1:
+            continue
+        axes,kind,literal=next(iter(hooks))
+        if axes or kind not in {"c_triggerControlTypeImage","c_triggerControlTypePanel"}:
+            continue
+        path=literal.strip('"')
+        leaf=path.rsplit("/",1)[-1].casefold()
+        if not leaf or any(leaf in value for value in references):
+            continue
+        if len(paths[path])==1 and fixed(paths[path][0],set()):
+            requests[field]=(kind,literal)
+    if not requests:
+        return {}
+    source = _parser_input("\n".join(sources))
+    found = json.loads(_query("umsPassiveLayouts",source,json.dumps(list(requests.items()))))
+    return {key:requests[key] for key in found}

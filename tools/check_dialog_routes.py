@@ -548,6 +548,11 @@ def verify_shared_ui(stream, ends, rows):
 def verify_external_layouts(stream, ends, rows):
     entries=[r.split("\t") for r in rows if r.startswith("ExternalLayout49\t")]
     transparent=[r.split("\t")[2] for r in rows if r.startswith("TransparentLayout49\t")]
+    passive=[r.split("\t") for r in rows if r.startswith("PassiveLayout49\t")]
+    claims={r.split("\t")[2] for r in rows if r.startswith("Supported\tControl\t") and "\tPassive XML binding." in r}
+    if (claims!={r[2] for r in passive} or len(passive)!=len(claims) or
+            not {tuple(r[1:]) for r in passive}<={tuple(r[1:]) for r in entries}):
+        raise ValueError("Unverified passive layout source")
     if not set(transparent)<={r[2] for r in entries}:
         raise ValueError("Missing external source for transparent frame")
     if not entries:
@@ -556,6 +561,23 @@ def verify_external_layouts(stream, ends, rows):
     from ums_scenario.parser.lexer import tokens
     words=[t.text for t in stream]
     compact="".join(words)
+    if passive:
+        helper="".join(t.text for t in tokens(galaxy("PassiveLayout49")))
+        if compact.count(helper)!=1:
+            raise ValueError("Altered passive layout check")
+        phases=("UMS_AutoSave","UMS_AutoCheckFields","UMSX_Prepare")
+        bodies={}
+        for i,name in enumerate(words):
+            if name in phases and words[i+1:i+2]==["("]:
+                start=ends[i+1]+1
+                if words[start]=="{":
+                    bodies[name]="".join(words[start+1:ends[start]])
+        for _,kind,field,layout in passive:
+            key=binding_key(field,"Control")
+            for phase,name in enumerate(phases):
+                call=f'if(!UMSF49_PassiveLayout("{key}",{field},{kind},{layout},{phase}))'
+                if bodies.get(name,"").count(call)!=1:
+                    raise ValueError(f"Missing layout check {field} in {name}")
     expected="".join(t.text for t in tokens(galaxy("ExternalLayout49")))
     # The table tracker wraps computed keys. Its reserved-prefix return
     # must precede all journal writes for this scoped UMS.xml marker.
