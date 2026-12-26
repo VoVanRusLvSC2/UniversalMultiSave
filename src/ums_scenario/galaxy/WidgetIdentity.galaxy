@@ -32,11 +32,17 @@ void UMSL47_ForgetStalePanel(int id) {
         DataTableSetInt(true,"UMS47.P."+child,0);
     }
 }
+int UMSL47_RegisterDialog(int id) {
+    if (id>0) { DataTableSetBool(true,"UMS47.D."+IntToString(id),true); }
+    return id;
+}
 int UMSL47_RegisterControl(int id) {
     int parent;
     if (id>0) {
         UMSL47_ForgetStalePanel(id);
-        parent=DialogControlGetDialog(id);
+        // A local window may never pass through a global dialog slot.
+        // Observe its identity at child creation, keeping both epochs intact.
+        parent=UMSL47_RegisterDialog(DialogControlGetDialog(id));
         DataTableSetInt(true,"UMS47.C."+IntToString(id),parent);
         DataTableSetInt(true,"UMS47.CG."+IntToString(id),UMSL47_Epoch("UMS48.Children."+IntToString(parent)));
     }
@@ -57,10 +63,6 @@ int UMSL47_DialogControlCreateInPanel(int panel,int kind) {
 }
 int UMSL47_DialogControlCreateInPanelFromTemplate(int panel,int kind,string layout) {
     return UMSL47_PanelChild(panel,DialogControlCreateInPanelFromTemplate(panel,kind,layout));
-}
-int UMSL47_RegisterDialog(int id) {
-    if (id>0) { DataTableSetBool(true,"UMS47.D."+IntToString(id),true); }
-    return id;
 }
 int UMSL47_DialogLastCreated() {
     return UMSL47_RegisterDialog(DialogLastCreated());
