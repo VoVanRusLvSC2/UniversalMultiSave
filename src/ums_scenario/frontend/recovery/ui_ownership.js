@@ -683,7 +683,8 @@ function umsWidgets(file,text,lazy=[]) {
     const cursorExit=umsCursorExit({tag,spell,call,defs,hiddenCalls,sdkUI,stockType,safeArguments,claimIndices});
     // A wait may invalidate LastCreated. Only accept the sequence when
     // every fade names its own target and a fresh creation ends the borrow.
-    function namedFadeRun(list,start) {
+    function namedFadeRun(list,start,site) {
+        const dependencies=new Set();
         let fades=0;
         for(let i=start;i<list.length;i++) {
             if(tag(list[i])!=="ExpressionStatement") return false;
@@ -694,11 +695,37 @@ function umsWidgets(file,text,lazy=[]) {
                    defs.has("PlayerGroupAll") || hiddenCalls.has("PlayerGroupAll") ||
                    tag(duration)!=="NumericLiteral" || tag(opacity)!=="NumericLiteral") return false;
                 fades++;
+            } else if(name && privateDispatch(name)) {
+                // A helper that preserves the cursor can still READ it. Check
+                // the worker and wrapper independently of the ownership proof.
+                const fn=defs.get(name), body=fn.body.statements;
+                const id=spell(body.at(-1).expression.arguments[0]);
+                const callback=privateCallbacks.get(id);
+                const guard=body.at(-2);
+                if(tag(guard)!=="IfStatement" || tag(guard.expression)!=="BinaryExpression" ||
+                   spell(guard.expression.left)!==id ||
+                   fn.parameters.length!==e.arguments.length || !safeArguments(e.arguments) ||
+                   hiddenCalls.has(callback)) return false;
+                const stack=[...body.slice(0,-2),defs.get(callback).body];
+                while(stack.length) {
+                    const node=stack.pop();
+                    if(tag(node)==="CallExpression") {
+                        const action=call(node);
+                        if(!sdkUI(node) || !["DialogControlFadeTransparency","DialogControlSetPosition"].includes(action) ||
+                           !claimIndices(node.arguments[0]) || !safeArguments(node.arguments)) return false;
+                        if(action==="DialogControlFadeTransparency") fades++;
+                        continue;
+                    }
+                    sdk_utils.forEachChild(node,c=>{stack.push(c);});
+                }
+                for(const symbol of [name,id,callback]) dependencies.add(symbol);
             } else if(name==="Wait" && !defs.has(name) && !hiddenCalls.has(name)) {
                 if(e.arguments.length!==2 || tag(e.arguments[0])!=="NumericLiteral" ||
                    spell(e.arguments[1])!=="c_timeGame" || shadowedConstants.has("c_timeGame")) return false;
             } else {
-                return fades>0 && !!name && !!stockType(e) && safeArguments(e.arguments);
+                if(!fades || !name || !stockType(e) || !safeArguments(e.arguments)) return false;
+                if(dependencies.size) dispatchProofs.set(site,[...dependencies]);
+                return true;
             }
         }
         return false;
@@ -786,7 +813,7 @@ function umsWidgets(file,text,lazy=[]) {
             }
         } else if (end<list.length) {
             const top=tag(stmt.parent.parent)==="FunctionDeclaration";
-            if (!closedControlTail(list,end,top) && !namedFadeRun(list,end) && (anchors.size || !cursorExit(list,end,n.left,top))) {
+            if (!closedControlTail(list,end,top) && !namedFadeRun(list,end,widgetOwners.length) && (anchors.size || !cursorExit(list,end,n.left,top))) {
                 const proof=top && !anchors.size && dispatchTail(list,end);
                 if(!proof) return;
                 dispatchProofs.set(widgetOwners.length,proof);

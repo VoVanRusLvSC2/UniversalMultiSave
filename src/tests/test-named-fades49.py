@@ -30,3 +30,42 @@ for old, new in (
 ):
     assert not tracked(source.replace(old, new)), new
 print("PASS named fades and cursor replacement")
+
+wrapper = """
+trigger pending = null;
+int slot;
+void Run(int index){
+    slot=index;
+    if(pending==null){pending=TriggerCreate("Worker");}
+    TriggerExecute(pending,false,false);
+}
+bool Worker(bool test,bool run){
+    int selected=slot;
+    DialogControlFadeTransparency(gv_items[selected],PlayerGroupAll(),0.5,0.0);
+    DialogControlSetPosition(gv_items[selected],PlayerGroupAll(),c_anchorCenter,1,2);
+    return true;
+}
+"""
+series = source[:source.index("    DialogControlFade")] + """
+    Run(1);
+    Wait(0.1,c_timeGame);
+    Run(2);
+    DialogControlCreate(host,c_triggerControlTypeLabel);
+}
+""" + wrapper
+
+
+def dependencies(body):
+    return [set(names) for _, names in index(body)["widgets"]["dispatchControls"]]
+
+
+assert dependencies(series) == [{"Run", "pending", "Worker"}]
+for old, new in (
+    ("slot=index", "slot=DialogControlLastCreated()"),
+    ("gv_items[selected]", "DialogControlLastCreated()"),
+    ("Run(2)", "Run(DialogControlLastCreated())"),
+    ("int selected=slot;", "int selected=slot; Wait(0.0,c_timeGame);"),
+    ("TriggerExecute", "TriggerDestroy(pending); TriggerExecute"),
+):
+    assert not dependencies(series.replace(old, new)), new
+print("PASS private dispatch excludes cursor consumers")
