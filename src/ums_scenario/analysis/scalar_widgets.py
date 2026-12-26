@@ -28,7 +28,7 @@ def stamp_edits(tree, fields, indexed=()):
     return edits
 
 
-def _project(body, required, indexed=(), *, bounded_loop=False):
+def _project(body, required, indexed=(), *, bounded_loop=False, borrowed=()):
     # Parse the emitted fragment afresh. Offsets in the original file need
     # not agree after dropping comments, rewriting fades or moving prefixes.
     code = "void UMSL47_Project() {" + body + "\n}"
@@ -40,11 +40,21 @@ def _project(body, required, indexed=(), *, bounded_loop=False):
              for start,(end,prefix) in stamp_edits(tree, required, indexed).items()}
     # Array members are bound by the constructor as one family. Record their
     # actual owner without inventing an independent slot factory.
+    axes = {start:indices for _,indices,start in tree["widgets"].get("claimSlots", ())}
     for field, kind, start in sites:
         if "[" in field and field not in indexed:
             if kind!="Control":
                 return None
-            edits[start] = (start,"UMSL47_")
+            if field in borrowed:
+                # The resumed worker resolves the same per-cell key that
+                # borrowed_claims stamps at the original allocation site.
+                if not bounded_loop or len(axes.get(start) or ())!=1 or field.count("[]")!=1:
+                    return None
+                key = binding_key(field.replace("[]","[i0]"), "Control")
+                end = next(b for a,b,*_ in tree["calls"] if a==start)
+                edits[start] = (end, f'UMSL47_Claim("{key}"+"_"+IntToString({axes[start][0]}),true,UMSL47_{code[start:end]})')
+            else:
+                edits[start] = (start,"UMSL47_")
     # A failed constructor may leave LastCreated pointing to an unrelated ID.
     # Check its result before any setter, getter or claim can touch that ID.
     stream = list(tokens(code))
@@ -181,7 +191,12 @@ def _loop_members(tree, plan, candidates, observed, counts):
             yield owner, members
 
 
-def scalar_families(source, tree, observed, others, labels=None, delayed=None, links=None, equivalent=None):
+def scalar_families(source, tree, observed, others, labels=None, delayed=None, links=None, equivalent=None, *, borrowed=()):
+    borrowed = set(borrowed).intersection(tree["widgets"].get("borrowedOnly", ()))
+    if borrowed:
+        facts = dict(tree["widgets"])
+        facts["unsafeScalar"] = set(facts["unsafeScalar"]) - borrowed
+        tree = dict(tree, widgets=facts)
     counts = Counter(name for name, _, _ in tree["widgets"]["registrations"])
     anchors = {key: count for key, count in tree["widgets"].get("relativeOnly", ())
                if links is not None and observed.get(key) == "Dialog"}
@@ -212,7 +227,7 @@ def scalar_families(source, tree, observed, others, labels=None, delayed=None, l
     plan = json.loads(vm.get("umsDialogBuilders")(
         _parser_input(source), True, json.dumps(fields), True, "[]", False, False,
         json.dumps(sorted(anchors.keys() & candidates))))
-    result = _indexed_families(plan, slots, observed, candidates)
+    result = _indexed_families(plan, slots, observed, candidates - borrowed)
     repeated = set()
     for owner, count, recipe, children in plan.get("repeated", ()):
         members = tuple(key for key, _ in children)
@@ -257,8 +272,10 @@ def scalar_families(source, tree, observed, others, labels=None, delayed=None, l
                         bodies[target]=child
             if len(bodies)==len(slots[name]):
                 indexed[name]=bodies
+        if borrowed.intersection(members) and (owner not in plan.get("loopFamilies", {}) or borrowed.intersection(indexed)):
+            continue
         family = _project(plan["dialogs"][owner], [owner, *members], indexed,
-                          bounded_loop=owner in plan.get("loopFamilies", {}))
+                          bounded_loop=owner in plan.get("loopFamilies", {}), borrowed=borrowed)
         if not family:
             continue
         result[owner] = ("",family,tuple(members))

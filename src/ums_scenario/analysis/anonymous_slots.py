@@ -58,7 +58,7 @@ def plan_anonymous(facts, recipes, state, source, sources):
     return edits, covered
 
 
-def borrowed_claims(tree, state, other_sources, claims):
+def borrowed_claims(tree, state, other_sources, claims, *, preview=False):
     """Stamp the exact coordinates before a worker can borrow a control.
 
     A single worker parameter may come from several fields of different
@@ -71,6 +71,7 @@ def borrowed_claims(tree, state, other_sources, claims):
     ends = {start:end for start,end,_,name,arity in tree["calls"]
             if name == "DialogControlLastCreated" and not arity}
     direct = {field for field, _, _ in facts["directWidgets"]}
+    eligible = set()
     for (callback, local), fields, private in facts.get("borrowedControls", ()):
         roots = [field.split("[",1)[0].split(".",1)[0] for field in fields]
         if any(symbol in text for text in other_sources for symbol in private + roots):
@@ -96,6 +97,10 @@ def borrowed_claims(tree, state, other_sources, claims):
                 continue
             break
         else:
+            if preview:
+                eligible.update(fields)
+                continue
             claims.update(pending)
             state.borrowed_controls.update(fields)
             state.control_locals.setdefault(callback, set()).add(local)
+    return eligible.intersection(facts.get("borrowedOnly", ()))

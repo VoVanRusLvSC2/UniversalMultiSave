@@ -533,7 +533,7 @@ function umsWidgets(file,text,lazy=[]) {
         }
         return !requirePublication || published ? first : null;
     }
-    const unsafeScalar=new Set(), unsafeNative=new Set();
+    const unsafeScalar=new Set(), unsafeNative=new Set(), scalarEscapes=[];
     // A window can be the reference frame for several other windows.
     // Keep it escaped for ordinary consumers. Only the stamped dialog
     // planner can prove that every use has a corresponding deferred link.
@@ -1040,7 +1040,7 @@ function umsWidgets(file,text,lazy=[]) {
                 call(p.arguments[0])==="DialogLastCreated" && sdkUI(p.arguments[0]) &&
                 tag(p.parent)==="ExpressionStatement" && !id.includes("[")) {
                 relativeReads.set(id,(relativeReads.get(id)||0)+1);
-            } else unsafeScalar.add(id);
+            } else {unsafeScalar.add(id); scalarEscapes.push([id,n]);}
             if (!artworkBorrow(n) && !umsUnusedLocalCopy(n,tag,spell)) {
                 if (!selectionUses.has(id)) selectionUses.set(id,[]);
                 selectionUses.get(id).push(n);
@@ -1071,7 +1071,13 @@ function umsWidgets(file,text,lazy=[]) {
         && !shadows.has(key.split(/[.\[]/)[0])
         && ![...written,...escaped].some(parent=>key.startsWith(parent+".") || key.startsWith(parent+"[")));
     const safePlans=anonymousPlans.filter(plan=>plan[4].every(([,args])=>!args.some(arg=>shadowedConstants.has(arg))));
-    const borrowedControls=umsBorrowedControls(file,claimSlots,{tag,spell,call,sdkUI,defs,privateCallbacks,transferIndex},path);
+    const accepted=new Set();
+    const borrowedControls=umsBorrowedControls(file,claimSlots,{tag,spell,call,sdkUI,defs,privateCallbacks,transferIndex},path,accepted);
+    // A transfer can explain only the exact references the private callback
+    // consumed. A second alias invalidates the entire field.
+    const borrowedOnly=[...new Set(scalarEscapes.filter(([,n])=>accepted.has(n)).map(([id])=>id))]
+        .filter(id=>!scalarEscapes.some(([other,n])=>id===other && !accepted.has(n)) &&
+            !directWidgets.some(([field])=>id===field) && !invalidWrites.has(id));
     const delayedChildren=[], explicitChildren=[];
     const delayedParents=umsDelayedParents(file,{children:delayedChildren,explicitChildren,localNames,tag,spell,call,sdkUI,keepsDialog,hiddenCalls,defs});
     // A selected ID or a relative anchor can survive recreation only if
@@ -1106,7 +1112,7 @@ function umsWidgets(file,text,lazy=[]) {
     const delayedClicks=effects49.delayedClicks(shadows);
     const controlEffects=effects49.collect([...independent,...anchored],widgetOwners);
     const branchFactories=umsBranchFactories(file,{tag,spell,call,sdkUI,defs,shadows});
-    return {branchFactories,cursorCandidates,cursorRequirements,stagedControls:effects49.staged(shadows),stagedPositions:effects49.stagedPositions,selectorArrays:effects49.selectors,placementHosts:[...effects49.placements].map(([n,s])=>[n,[...s]]),localClicks:effects49.localRoutes,delayedClicks,literalCells:effects49.literalCells(file,shadows),windowEffects:effects49.windows(widgetOwners),clickPredicates:clicks.predicates(file),checkedListeners:clicks.checked,excludedClicks:clicks.excluded,reverseClicks:clicks.reversed,indexedClicks:clicks.indexed,controlEffects,stockForms,decorations,startupPositions,linkedOrigins,startupWindows,startupCaptions,startupAnchors,overwrittenClaims:overwrittenClaims(),clicks:[clicks.listeners,clicks.comparisons],clickSelections:clicks.selections,cellRanges,rawControls:independent,waitBorrows,linkedControls,relativeControls,replacedControls,dialogSlots,dialogAliases,explicitChildren,delayedChildren,delayedParents,borrowedControls,claimSlots,assignmentAxes,buttonTransfers,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
+    return {borrowedOnly,branchFactories,cursorCandidates,cursorRequirements,stagedControls:effects49.staged(shadows),stagedPositions:effects49.stagedPositions,selectorArrays:effects49.selectors,placementHosts:[...effects49.placements].map(([n,s])=>[n,[...s]]),localClicks:effects49.localRoutes,delayedClicks,literalCells:effects49.literalCells(file,shadows),windowEffects:effects49.windows(widgetOwners),clickPredicates:clicks.predicates(file),checkedListeners:clicks.checked,excludedClicks:clicks.excluded,reverseClicks:clicks.reversed,indexedClicks:clicks.indexed,controlEffects,stockForms,decorations,startupPositions,linkedOrigins,startupWindows,startupCaptions,startupAnchors,overwrittenClaims:overwrittenClaims(),clicks:[clicks.listeners,clicks.comparisons],clickSelections:clicks.selections,cellRanges,rawControls:independent,waitBorrows,linkedControls,relativeControls,replacedControls,dialogSlots,dialogAliases,explicitChildren,delayedChildren,delayedParents,borrowedControls,claimSlots,assignmentAxes,buttonTransfers,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
         constructors,directWidgets,placements,helperControls,unprovenGetters,unsafeScalar:[...new Set([...unsafeScalar,...relativeReads.keys(),...shadows])],
         relativeOnly:[...relativeReads].filter(([id])=>!unsafeScalar.has(id) && !shadows.has(id.split(".")[0])),
         recipes,dormant,vacant,literalSlots,opaqueRetirement,widgetRetirements,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all,unknownRetirement};

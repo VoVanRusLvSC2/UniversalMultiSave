@@ -282,3 +282,34 @@ for(let i=0;i<100;i++){
 if(errors.length)throw Error(JSON.stringify(errors[0]))
 """)
 print("PASS shared updater x100 across two simultaneous controls, reversed creation order and retired slots")
+
+# A worker may retain an element of a bounded window construction loop.
+# The reconstructed cell must publish the same key as the first allocation.
+bounded = shared[:shared.index("void Populate")] + """
+int gv_parent;
+void Draw(){
+    int i;
+    DialogCreate(200,150,c_anchorCenter,0,0,true);
+    gv_parent=DialogLastCreated();
+    i=1;
+    for(;i<=2;i+=1){
+        libNtve_gf_CreateDialogItemLabel(DialogLastCreated(),30,10,c_anchorCenter,i*5,0,StringToText(""),Color(100,100,100),false,0.0);
+        gv_view.icons[i]=DialogControlLastCreated();
+    }
+}
+void Dispatch(int i){ Update(gv_view.icons[i]); }
+void Drop(){ DialogDestroy(gv_parent); }
+"""
+state,root,files=scan(bounded)
+assert "gv_parent" in state.scalar_widgets, state.scalar_widgets
+assert "gv_view.icons[]" in state.borrowed_controls
+assert state.control_locals=={"auto_Update_TriggerFunc":{"target"}}
+from ums_scenario.presentation import binding_key
+key=binding_key("gv_view.icons[i0]", "Control")
+claim=f'UMSL47_Claim("{key}"+"_"+IntToString(i),true,UMSL47_DialogControlLastCreated())'
+assert state.scalar_widgets["gv_parent"][1].count(claim)==1
+assert next(iter(files.values())).count(claim)==1
+for bad in (bounded+"void Escape(){Unknown(gv_view.icons[1]);}",
+            bounded.replace("i<=2","i<=3")):
+    assert "gv_parent" not in scan(bad)[0].scalar_widgets
+print("PASS bounded replay and suspended borrower use identical cell keys")

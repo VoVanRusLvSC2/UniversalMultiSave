@@ -201,8 +201,10 @@ def observe_widgets(exported, files, state):
         delayed = {}
         links = {}
         equivalent = {}
+        from .anonymous_slots import borrowed_claims
+        borrowed = borrowed_claims(tree, state, other_sources, {}, preview=True)
         families = scalar_families(source, tree, available, other_sources, state.inherited_labels,
-                                   delayed, links, equivalent)
+                                   delayed, links, equivalent, borrowed=borrowed)
         if equivalent:
             windows = isolated_windows(facts, others, equivalent)
             state.registered_windows.update({k: windows[k] for k in equivalent if k in windows})
@@ -251,6 +253,10 @@ def observe_widgets(exported, files, state):
             state.warnings.append(f"RepeatedClaims48\t{kind}\t{key}\t{count}")
     from .anonymous_slots import borrowed_claims
     borrowed_claims(tree, state, other_sources, claims)
+    for _, _, members in state.scalar_widgets.values():
+        for name in members:
+            if name in facts.get("borrowedOnly", ()) and name not in state.borrowed_controls:
+                raise ValueError(f"Missing worker binding for reconstructed array {name}")
     from .widget_claims import claim_observed_fields, claim_branch_controls
     branches = claim_branch_controls(tree, state, other_sources, factories)
     claim_observed_fields(tree, state, other_sources, claims, sites)
