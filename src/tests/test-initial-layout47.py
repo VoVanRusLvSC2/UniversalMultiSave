@@ -314,3 +314,31 @@ for(let i=0;i<100;i++){
 }
 """)
 print("PASS temporal image rotation x100, remapped seat, explicit zero, untouched template and sibling bits")
+
+# Exercise the real typed bank validator, independent of graph journal mocks.
+vm=quickjs.Context()
+vm.eval("""
+let keys=new Set(),mask=0,error="";
+const libA55E0401_gv_ums_src=1,libA55E0401_gv_ums_sec=2;
+const IntToString=String;
+const UMS_LoadInt=k=>k==="seatProp"?mask:0, UMS_LoadBool=()=>false;
+const UMSX_BankKeyExists=(src,sec,key)=>keys.has(key);
+const DataTableSetString=(_,key,msg)=>{error=msg};
+"""+function("UMSX_ControlPayload"))
+assert vm.eval("""
+for(const bit of [32768,524288,1048576,16777216]) {
+    mask=14|bit;
+    const records=["FseatProp2","FseatProp4","FseatProp8","CseatProp"+bit];
+    keys=new Set(records);
+    if(!UMSX_ControlPayload("seat")) throw Error("complete payload");
+    for(const key of records){
+        keys.delete(key);
+        keys.add("I"+key.slice(1));
+        error="";
+        if(UMSX_ControlPayload("seat") || !error.endsWith(key)) throw Error("accepted incorrect type "+key);
+        keys.add(key);
+    }
+}
+true
+""")
+print("PASS typed bank preflight rejects missing range and color keys even with integer substitutes")

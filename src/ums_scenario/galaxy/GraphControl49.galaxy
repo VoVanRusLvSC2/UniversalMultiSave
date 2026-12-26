@@ -15,6 +15,9 @@ string UMSF49_CheckJournal(string k,string m,int mask) {
     if (DataTableValueExists(true,m+"Gray")!=(gray>0)) { return "gray presence"; }
     if (gray>0 && DataTableGetBool(true,m+"Gray")!=(gray==2)) { return "gray"; }
     if ((mask&32768)!=0 && (!DataTableValueExists(true,m+"Prop32768") || DataTableGetColor(true,m+"Prop32768")!=UMS_LoadColor(k+"Prop32768"))) { return "desaturation color"; }
+    if ((mask&524288)!=0 && (!DataTableValueExists(true,m+"Prop524288") || DataTableGetColor(true,m+"Prop524288")!=UMS_LoadColor(k+"Prop524288"))) { return "tint color"; }
+    if ((mask&1048576)!=0 && (!DataTableValueExists(true,m+"Prop1048576") || DataTableGetColor(true,m+"Prop1048576")!=UMS_LoadColor(k+"Prop1048576"))) { return "team color"; }
+    if ((mask&16777216)!=0 && (!DataTableValueExists(true,m+"Prop16777216") || DataTableGetColor(true,m+"Prop16777216")!=UMS_LoadColor(k+"Prop16777216"))) { return "fill color"; }
     if ((mask&262144)!=0 && (!DataTableValueExists(true,m+"Prop262144") || DataTableGetBool(true,m+"Prop262144")!=UMS_LoadBool(k+"Prop262144"))) { return "mouse target"; }
     if ((mask&131072)!=0 && (!DataTableValueExists(true,m+"Prop131072") || DataTableGetBool(true,m+"Prop131072")!=UMS_LoadBool(k+"Prop131072"))) { return "background"; }
     if ((mask&67108864)!=0 && (!DataTableValueExists(true,m+"Prop67108864") || DataTableGetBool(true,m+"Prop67108864")!=UMS_LoadBool(k+"Prop67108864"))) { return "writeout"; }

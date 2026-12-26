@@ -121,12 +121,15 @@ for(kind of [2,3,4])for(let n=0;n<100;n++){
     if(!UMSF49_GraphControl("k",0,0,kind,true)||!check()||!check())throw Error(errors);
     const journal="UMS.ui."+child+".1";
     const original=bank.get("ku2Prop");
-    for(const [bit,sample,wrong] of [[32768,0,1],[262144,false,true],[131072,false,true]]){
+    for(const [bit,sample,wrong] of [[32768,0,1],[524288,0,1],[1048576,0,1],[16777216,0,1],[262144,false,true],[131072,false,true]]){
         bank.set("ku2Prop",original|bit);table.set(journal+"Prop",original|bit);
         bank.set("ku2Prop"+bit,sample);table.set(journal+"Prop"+bit,sample);
         if(!check())throw Error("zero or false was lost");
         table.set(journal+"Prop"+bit,wrong);
         if(check())throw Error("stale property "+bit);
+        table.delete(journal+"Prop"+bit);
+        if(check())throw Error("missing restored property "+bit);
+        bank.delete("ku2Prop"+bit);
     }
     bank.set("ku2Prop",original);table.set(journal+"Prop",original);
     bank.delete("ku2pos");
