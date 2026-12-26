@@ -662,6 +662,20 @@ function umsWidgets(file,text,lazy=[]) {
     // separate from the property journal and from general call purity.
     function keepsWindowAxis(expr) {
         if (journalOnly(expr)) return true;
+        // A per-player progress update can sit between a window handoff
+        // and the labels that still refer to that window via LastCreated.
+        if (sdkUI(expr) && ["DialogControlSetPosition","DialogControlSetSize",
+            "libNtve_gf_SetDialogItemMinimumValue","libNtve_gf_SetDialogItemMaximumValue",
+            "libNtve_gf_SetDialogItemCurrentValue"].includes(call(expr))) {
+            const [item,...args]=expr.arguments;
+            const group=call(expr).startsWith("libNtve_") ? args.pop() : args.shift();
+            const audience=(call(group)==="PlayerGroupAll" && !group.arguments.length) ||
+                (call(group)==="PlayerGroupSingle" && group.arguments.length===1 &&
+                 ["NumericLiteral","Identifier"].includes(tag(group.arguments[0])));
+            return audience && !defs.has(call(group)) && !hiddenCalls.has(call(group)) &&
+                call(item)==="DialogControlLastCreated" && sdkUI(item) &&
+                args.every(arg=>["NumericLiteral","Identifier"].includes(tag(arg)));
+        }
         if (!sdkUI(expr) || !["libNtve_gf_SetDialogItemStyle",
                 "libNtve_gf_SetDialogItemText","libNtve_gf_SetDialogItemImage",
                 "libNtve_gf_SetDialogItemImageType","libNtve_gf_SetDialogItemColor",
@@ -723,7 +737,8 @@ function umsWidgets(file,text,lazy=[]) {
             if (!target && !keepsWindowAxis(expr) && !(tag(expr)==="BinaryExpression" &&
                 tag(expr.operatorToken)==="EqualsToken" && claimIndices(expr.left) &&
                 call(expr.right)==="DialogControlLastCreated" && sdkUI(expr.right)) &&
-                !(sdkUI(expr) && stockType(expr) && stableArguments(expr))) return null;
+                !(sdkUI(expr) && (stockType(expr) || (call(expr)==="DialogControlCreate" &&
+                    spell(expr.arguments[1])==="c_triggerControlTypeProgressBar")) && stableArguments(expr))) return null;
         }
         return null;
     }

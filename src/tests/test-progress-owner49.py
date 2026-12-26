@@ -74,3 +74,35 @@ for(const [key,value] of [["u2Prop",6],["u2Prop4",-2],["u2Prop8",6],["u2Prop8",-
 checks===1 && check()
 """)
 print("PASS scalar progress coverage, incomplete baseline, foreign writers and invalid seat ranges")
+
+# LastCreated refers to a window across a progress bar and per-seat setters,
+# but a call that can advance the cursor invalidates the association.
+panel = """
+int[5] gv_window;
+int[5] gv_progress;
+int[5] gv_title;
+void Build(int i){
+    DialogCreate(800,600,c_anchorCenter,0,0,true);
+    gv_window[i]=DialogLastCreated();
+    DialogControlCreate(DialogLastCreated(),c_triggerControlTypeProgressBar);
+    DialogControlSetVisible(DialogControlLastCreated(),PlayerGroupSingle(i),true);
+    gv_progress[i]=DialogControlLastCreated();
+    DialogControlSetSize(DialogControlLastCreated(),PlayerGroupSingle(i),100,12);
+    DialogControlSetPosition(DialogControlLastCreated(),PlayerGroupSingle(i),c_anchorCenter,0,0);
+    libNtve_gf_SetDialogItemMinimumValue(DialogControlLastCreated(),0.0,PlayerGroupSingle(i));
+    libNtve_gf_SetDialogItemMaximumValue(DialogControlLastCreated(),100.0,PlayerGroupSingle(i));
+    libNtve_gf_SetDialogItemCurrentValue(DialogControlLastCreated(),20.0,PlayerGroupSingle(i));
+    libNtve_gf_CreateDialogItemLabel(DialogLastCreated(),50,50,c_anchorCenter,0,0,StringExternal("T"),Color(100,100,100),false,2.0);
+    gv_title[i]=DialogControlLastCreated();
+}
+"""
+def bound(text):
+    return ["gv_title[]","gv_window[]",[0]] in index(text)["widgets"]["ownerIndices"]
+
+assert bound(panel)
+for altered in (panel.replace("20.0","Next()"), panel.replace("100,12","Next(),12"),
+                panel.replace("PlayerGroupSingle(i)","PlayerGroupSingle(Next())"),
+                panel.replace("    libNtve_gf_Create", "    i+=1; libNtve_gf_Create"),
+                panel+"playergroup PlayerGroupSingle(int n){return null;}"):
+    assert not bound(altered), altered
+print("PASS per-seat progress setters preserve ownership only across stable expressions")
