@@ -151,6 +151,7 @@ class ScriptState:
     startup_regions: tuple = ()
     region_batches: list = field(default_factory=list)
     mutable_geometry: set = field(default_factory=set)
+    camera_sites: int = 0
     mixed_regions: dict = field(default_factory=dict)
     private_shapes: dict = field(default_factory=dict)
     identities: dict = field(default_factory=dict)

@@ -1,0 +1,25 @@
+// Region bounds are sampled when the action runs. The author may move
+// the region or replace the variable before the next checkpoint.
+point[c_maxPlayers] ums49CameraLow;
+point[c_maxPlayers] ums49CameraHigh;
+int[c_maxPlayers] ums49CameraMode;
+
+void UMS49_CameraSetBounds(playergroup audience,region area,bool option) {
+    int p=1;
+    point low;
+    point high;
+    CameraSetBounds(audience,area,option);
+    if (audience==null || area==null) { return; }
+    low=RegionGetBoundsMin(area);
+    high=RegionGetBoundsMax(area);
+    if (low==null || high==null) { return; }
+    while (p<c_maxPlayers) {
+        if (PlayerGroupHasPlayer(audience,p)) {
+            ums49CameraLow[p]=Point(PointGetX(low),PointGetY(low));
+            ums49CameraHigh[p]=Point(PointGetX(high),PointGetY(high));
+            if (option) { ums49CameraMode[p]=3; }
+            else { ums49CameraMode[p]=2; }
+        }
+        p+=1;
+    }
+}

@@ -870,6 +870,9 @@ def expand(
         scripts.placed_listeners = tuple(row for row in listeners
                                          if row[2] in verified_units and row[1] not in retired)
     from ums_scenario.compiler.displaced import Handoffs
+    if expanded:
+        from ums_scenario.compiler.camera_bounds import observe as observe_camera_bounds
+        code,runtime,scripts.camera_sites=observe_camera_bounds(code,runtime,locals_)
     handoffs = Handoffs(code, runtime) if expanded else None
     adapter, review = generate(
         original,
@@ -905,6 +908,9 @@ def expand(
         review += library_report
         lifecycle.install.append("UMS_SetRestoreMode(2);")
         lifecycle.bind(17, "UMSX_Repaint")
+        if scripts.camera_sites:
+            lifecycle.bind(18, "UMS49_CameraRestore")
+            lifecycle.capture.append('if (!UMS49_CameraIO(true)) { DataTableSetString(true,"UMS.Block","Invalid camera bounds"); return false; }')
         # Named children must be re-created before the property journal runs.
         for row in wait_report.splitlines():
             if row.startswith("WindowRecipe49\t"):

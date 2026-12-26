@@ -577,6 +577,10 @@ def generate(
         if expanded
         else rows
     )
+    if expanded and scripts.camera_sites:
+        signature=(signature,"camera-box49",scripts.camera_sites)
+        checks.append('    if (!UMS49_CameraIO(false)) { DataTableSetString(true,"UMS.Block","Invalid camera bounds"); return false; }')
+        report.append(f"CameraBounds49\t{scripts.camera_sites}\tPer-seat bounds. Initial bounds without an observed setter are estimated.")
     # A selected button is a reference into a control collection. Replaying
     # properties against the later selection would modify the wrong button.
     controls = {path.split("[")[0]: (path, dims) for path, kind, dims in rows
@@ -877,6 +881,8 @@ def generate(
         from .compiler.regions import field_regions
         lines.extend(field_regions(keys,scripts.startup_regions) if kind=="region" else definition(kind,keys)
                      for kind,keys in bindings.items())
+    if expanded and scripts.camera_sites:
+        lines.append(galaxy("CameraCheckpoint49"))
     if geometries:
         lines.append(galaxy("WaitShapes").replace("UMSW_","UMSF47_").replace("wait geometry","field geometry"))
         lines.append(galaxy("PrivateRegion"))

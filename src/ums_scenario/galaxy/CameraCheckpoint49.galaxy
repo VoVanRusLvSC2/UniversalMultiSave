@@ -1,0 +1,66 @@
+bool UMS49_CameraBox(point low,point high) {
+    return low!=null && high!=null && PointGetX(low)<=PointGetX(high) && PointGetY(low)<=PointGetY(high);
+}
+
+bool UMS49_CameraIO(bool save) {
+    int p=1;
+    int mode;
+    string k;
+    while (p<c_maxPlayers) {
+        k="CamBox49"+IntToString(p);
+        if (save) {
+            mode=ums49CameraMode[p];
+            if (mode==0) { mode=1; }
+            if (mode>1) {
+                if (!UMS49_CameraBox(ums49CameraLow[p],ums49CameraHigh[p])) { return false; }
+                UMS_SavePoint(k+"L",ums49CameraLow[p]);
+                UMS_SavePoint(k+"H",ums49CameraHigh[p]);
+            }
+            UMS_SaveInt(k,mode);
+        }
+        else {
+            mode=UMS_LoadInt(k);
+            if (mode<1 || mode>3) { return false; }
+            if (mode>1 && !UMS49_CameraBox(UMS_LoadPoint(k+"L"),UMS_LoadPoint(k+"H"))) { return false; }
+        }
+        p+=1;
+    }
+    return true;
+}
+
+// Repaint runs first. Apply the last actual per-seat box before ums_view
+// pans each player to the stored target. Never evaluate author arguments here.
+bool UMS49_CameraRestore(bool testConds,bool runActions) {
+    int p=1;
+    int dest;
+    int mode;
+    string k;
+    point low;
+    point high;
+    if (!runActions) { return true; }
+    if (!UMS49_CameraIO(false)) {
+        DataTableSetString(true,"UMS.VerifyError","Invalid camera bounds");
+        return false;
+    }
+    while (p<c_maxPlayers) {
+        dest=UMS_GetMappedPlayer(p);
+        if (dest>0 && dest<c_maxPlayers) {
+            k="CamBox49"+IntToString(p);
+            mode=UMS_LoadInt(k);
+            if (mode>1) {
+                low=UMS_LoadPoint(k+"L");
+                high=UMS_LoadPoint(k+"H");
+                UMS49_CameraSetBounds(PlayerGroupSingle(dest),RegionRect(PointGetX(low),PointGetY(low),PointGetX(high),PointGetY(high)),mode==3);
+            }
+            else if (ums49CameraMode[dest]>1) {
+                CameraSetBounds(PlayerGroupSingle(dest),RegionEntireMap(),true);
+                ums49CameraMode[dest]=0;
+                ums49CameraLow[dest]=null;
+                ums49CameraHigh[dest]=null;
+                DataTableSetString(true,"UMS.FieldReport","Estimated initial camera bounds P"+IntToString(dest));
+            }
+        }
+        p+=1;
+    }
+    return true;
+}
