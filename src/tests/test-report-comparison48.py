@@ -28,6 +28,19 @@ with tempfile.TemporaryDirectory() as tmp:
         manifest.write_text(f"map,revision,report,sha256\nHUD,build1,report.tsv,{digest}\n", encoding="utf8")
         return read_manifest(manifest)
 
+    from compare_scenario_reports import read_evidence
+    window="Supported\tDialog\tgv_window\tchecked\n"
+    family=window+"AtomicWindow50\tDialog\tgv_window\tgv_title,gv_button\tBuild\tBoot\tgt_Init\tInitMap\n"
+    snapshot(family)
+    before=read_evidence(manifest)[1]
+    snapshot(family.replace("gv_title,gv_button","gv_button,gv_title"))
+    assert before!=read_evidence(manifest)[1]
+    reject(lambda: snapshot(family.replace("gv_title","gv_button")))
+    reject(lambda: snapshot(family.replace("InitMap","Other")))
+    reject(lambda: snapshot(window+"ImageWindow50\tDialog\tgv_win\tgv_image\n"))
+    reject(lambda: snapshot(window+"SlotClick50\tControl\tgv_button\tClick\n"))
+    print("PASS window family order and complete slot evidence tracked")
+
     base="Supported\tControl\tgv_button\ttracked\n"
     snapshot(base+"ExternalSkipped\tint\tlib_gv_label\tWindow can be destroyed\n")
     skipped=root/"skipped.csv"
