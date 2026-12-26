@@ -146,3 +146,14 @@ for old,new in (("gv_host[i]=", "gv_host[0]="),("Populate(gv_host[i],i)", "Popul
                 ("DialogCreate(40", "DialogCreate(Next()")):
     assert "gv_icon[]" not in direct(handoff.replace(old,new)),old
 print("PASS indexed window handoff with independent builder and fixed local selector")
+
+overlay="""    libNtve_gf_CreateDialogItemImage(DialogLastCreated(),90,90,c_anchorCenter,0,0,StringToText(""),"frame.dds",c_triggerImageTypeBorder,false,Color(100,100,100),c_triggerBlendModeNormal);
+    DialogControlSetPositionRelative(DialogControlLastCreated(),PlayerGroupAll(),c_anchorTop,gv_panel.button,c_anchorTop,0,0);
+"""
+with_image=source.replace("    libNtve_gf_CreateDialogItemLabel",overlay+"    libNtve_gf_CreateDialogItemLabel")
+kept=project(with_image)
+assert kept.count("gv_umsOverlay49_")==2 and project(kept)==kept
+assert clean.split("gv_umsCaption48_")[1][:16] in kept
+for extra in ("Use(DialogControlLastCreated());", "Wait(1,c_timeGame);"):
+    assert "gv_umsOverlay49_" not in project(with_image.replace(overlay,overlay+extra))
+print("PASS anonymous stock image retention, stable caption IDs and cursor guards")

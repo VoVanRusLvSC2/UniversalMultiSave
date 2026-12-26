@@ -146,25 +146,27 @@ function umsStartupCaptions(body,chain,decl,output,{tag,spell,call,sdkUI,stockTy
     };
     const usesLast=expr=>expr && call(expr.arguments[0])==="DialogControlLastCreated" &&
         sdkUI(expr.arguments[0]) && safeArguments(expr.arguments.slice(1));
-    let ordinal=0;
+    let labels=0,images=0;
     for(let i=0;i<body.length;i++) {
-        const label=direct(i,"libNtve_gf_CreateDialogItemLabel");
-        if(!label) continue;
-        ordinal++;
-        if(decl>=body[i].end || !safeArguments(label.arguments)) continue;
+        const image=direct(i,"libNtve_gf_CreateDialogItemImage");
+        const creator=image || direct(i,"libNtve_gf_CreateDialogItemLabel");
+        if(!creator) continue;
+        // Keep existing label keys stable when decorations are added.
+        const ordinal=image ? "image"+(++images) : ++labels;
+        if(decl>=body[i].end || !stockType(creator) || !safeArguments(creator.arguments)) continue;
         let j=i+1;
         const style=direct(j,"libNtve_gf_SetDialogItemStyle");
         if(style) {
-            if(!usesLast(style) || tag(style.arguments[1])!=="StringLiteral") continue;
+            if(image || !usesLast(style) || tag(style.arguments[1])!=="StringLiteral") continue;
             j++;
         }
         const place=direct(j,"DialogControlSetPositionRelative");
         if(!usesLast(place)) continue;
         const ref=place.arguments[3];
         let base=ref;
-        if(helper) while(tag(base)==="PropertyAccessExpression") base=base.expression;
+        if(helper || image) while(tag(base)==="PropertyAccessExpression") base=base.expression;
         if(tag(base)!=="Identifier") continue;
-        if(helper) {
+        if(helper && !image) {
             // A sibling image may be aligned to the same button without
             // capturing the implicit label. No computed argument may run.
             const sibling=direct(j+1,"DialogControlSetPositionRelative");
@@ -178,9 +180,9 @@ function umsStartupCaptions(body,chain,decl,output,{tag,spell,call,sdkUI,stockTy
         // A later handoff could give the same handle two owners. Stop at
         // a fresh constructor whose arguments cannot access this label.
         const next=body[j+1];
-        if(!next ? !closed?.() : (tag(next)!=="ExpressionStatement" || tag(next.expression)!=="CallExpression" ||
+        if(!next ? (image || !closed?.()) : (tag(next)!=="ExpressionStatement" || tag(next.expression)!=="CallExpression" ||
             !stockType(next.expression) || !safeArguments(next.expression.arguments))) continue;
-        output.push({chain,ordinal,decl,stop:body[i].end});
+        output.push({chain,ordinal,decl,stop:body[i].end,...(image?{image:true}:{})});
     }
 }
 

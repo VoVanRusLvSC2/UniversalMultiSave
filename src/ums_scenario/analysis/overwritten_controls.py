@@ -14,7 +14,8 @@ def anchor_edits(tree, sources, path):
     for site in tree["widgets"].get("startupCaptions", ()):
         chain, decl, stop = site["chain"], site["decl"], site["stop"]
         identity = f'{chain[0]}#{site["ordinal"]}'
-        key = "gv_umsCaption48_" + sha256(identity.encode()).hexdigest()[:16]
+        prefix = "gv_umsOverlay49_" if site.get("image") else "gv_umsCaption48_"
+        key = prefix + sha256(identity.encode()).hexdigest()[:16]
         if any(key in src or (other != path and any(name in src for name in chain))
                for other, src in sources.items()):
             continue
