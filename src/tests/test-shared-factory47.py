@@ -114,7 +114,11 @@ def execute(text,extra="",setup="",clear=""):
         const StringLength=s=>s.length, StringSub=(s,a,b)=>s.slice(a-1,b);
         const StringFind=(s,v)=>s.indexOf(v)+1;
         const StringWord=(s,i)=>s.split(" ")[i-1]||"",IntToString=String,StringToInt=Number;
-        const libA55E0401_gf_GuiGet=k=>k.startsWith("layoutdialog_") ? layout :
+        const libA55E0401_gv_ums_src=1,libA55E0401_gv_ums_sec="test";
+        const UMSX_BankKeyExists=(src,sec,k)=>src===1 && sec==="test" &&
+            (k in bank || k.startsWith("NameUIdialog_") || k.startsWith("imgdialog_"));
+        const DialogGetImage=()=>"";
+        const libA55E0401_gf_GuiGet=k=>k.startsWith("imgdialog_") ? "" : k.startsWith("layoutdialog_") ? layout :
             "0 1 500 400 1 -10 0 0 1 0 0 0 0 1";
         const DialogIsFullscreen=()=>true, DialogIsEnabled=()=>true,DialogIsImageVisible=()=>true;
         const DialogGetRenderPriority=()=>0, DialogGetChannel=()=>0,DialogIsOffscreen=()=>false;
@@ -373,10 +377,9 @@ for change in ("Prop16", "UMSX_BankKeyExists", "return found;", "StringToText(\"
     raise AssertionError(change)
 caption_key=binding_key("gv_side","Control")
 vm=execute(code,extra+"""
-    let gv_message="future",gv_window=11,libA55E0401_gv_ums_src=0,libA55E0401_gv_ums_sec=0;
+    let gv_message="future",gv_window=11;
 
     function UMS_SaveText(key,value){bank["NameT"+key]=value;}
-    function UMSX_BankKeyExists(b,s,key){return key in bank;}
     function StringToText(value){return value;}
     function ColorWithAlpha(){return 0;}
     function UMSX_libNtve_gf_CreateDialogItemLabel(owner,w,h,a,x,y,text){

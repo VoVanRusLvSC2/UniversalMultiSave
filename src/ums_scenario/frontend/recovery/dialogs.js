@@ -970,7 +970,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
            id.startsWith("c_triggerBlendMode")) collisions.add(id);
     }
     const stagedImages=umsStagedControls({tag,text,call,binary,expr,functions,shadow,collisions,scalar,
-        owners,activations,references,profileTails,constantInteger,closures,bindings,flags,panelWrite:graphWrite,refs});
+        owners,activations,references,profileTails,constantInteger,closures,bindings,flags,panelWrite,refs});
     const closedWindows={};
     for (const [key,members] of closures) {
         const uses=refs.get(key);
