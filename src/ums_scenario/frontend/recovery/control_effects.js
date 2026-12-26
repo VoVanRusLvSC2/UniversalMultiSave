@@ -418,8 +418,24 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,artworkBorrow,
     function clearedWindow(expr,ref) {
         const block=expr.parent.parent, list=block.statements;
         if(shadowedConstants.has("c_invalidDialogId") || shadowedConstants.has("c_invalidDialogControlId") ||
-           !list || expr.parent.expression!==expr || spell(expr.right)!=="c_invalidDialogId" ||
-           !/^[a-zA-Z_]\w*(?:\.\w+)*$/.test(spell(ref))) return false;
+           !list || expr.parent.expression!==expr || spell(expr.right)!=="c_invalidDialogId") return false;
+        // An indexed slot can alias a sibling during a cleanup run. Only
+        // accept adjacent destruction and reset with identical stable axes.
+        if (tag(ref)==="ElementAccessExpression") {
+            let item=ref;
+            while(tag(item)==="ElementAccessExpression") {
+                if(!["Identifier","NumericLiteral"].includes(tag(item.argumentExpression))) return false;
+                item=item.expression;
+            }
+            while(tag(item)==="PropertyAccessExpression") item=item.expression;
+            if(tag(item)!=="Identifier") return false;
+            const prev=list[list.indexOf(expr.parent)-1];
+            if(tag(prev)!=="ExpressionStatement") return false;
+            const drop=prev.expression;
+            return call(drop)==="DialogDestroy" && sdkUI(drop) && drop.arguments.length===1 &&
+                spell(drop.arguments[0])===spell(ref);
+        }
+        if(!/^[a-zA-Z_]\w*(?:\.\w+)*$/.test(spell(ref))) return false;
         for(let i=list.indexOf(expr.parent)-1;i>=0;i--) {
             const prev=list[i].expression;
             if(!prev) break;

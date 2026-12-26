@@ -87,3 +87,19 @@ for definition in ("int EventDialogControl(){return 1;}", "int DialogControlGetD
 shadowed = index("int gv_a; void Run(int c_invalidDialogId){ DialogCreate(1,1,1,0,0,true); "
                  "gv_a=DialogLastCreated(); DialogDestroy(gv_a); gv_a=c_invalidDialogId; }")
 assert not shadowed["errors"] and "gv_a" not in isolated_windows(shadowed["widgets"], [])
+
+for axis,drop,between,expected in [
+    ("i","i","",True), ("1","1","",True), ("i","j","",False),
+    ("i","i","i+=1;",False), ("i","i","Wait(0.0,1);",False),
+    ("Next()","Next()","",False), ("i","i","DialogDestroy(gv_slots[j]);",False),
+]:
+    src=f"""int[4] gv_slots;
+    void Make(int i,int j){{
+        DialogCreate(1,1,1,0,0,true); gv_slots[i]=DialogLastCreated();
+        DialogDestroy(gv_slots[{drop}]); {between} gv_slots[{axis}]=c_invalidDialogId;
+    }}"""
+    tree=index(src)
+    assert not tree["errors"]
+    found=isolated_windows(tree["widgets"],[])
+    assert ("gv_slots[]" in found)==expected,(axis,drop,between,found)
+print("PASS indexed retirement requires a matching adjacent slot with stable axes")
