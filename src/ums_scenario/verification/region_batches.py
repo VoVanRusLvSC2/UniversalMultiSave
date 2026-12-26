@@ -26,11 +26,11 @@ def verify_batches(stream, ends, rows, *, packed=False):
                 raise ValueError("Duplicate region handler")
             group[key]=callback
     phases=("UMS_AutoSave","UMS_AutoCheckFields","UMS_AutoPrepareFields","UMS_AutoRestore")
-    functions=set(phases)|{"UMSB49_IO"+n for n in plans}|{"UMSF47_FindPlaced"}
+    functions=set(phases)|{"UMSB49_IO"+n for n in plans}|{"UMSF47_FindPlaced","UMSF47_RegionValue","UMSF47_ValidRegion"}
     words=[t.text for t in stream]
     bodies={}
     for i,word in enumerate(words[:-3]):
-        if word not in functions or words[i-1] not in ("void","bool","int") or words[i+1]!="(":
+        if word not in functions or words[i-1] not in ("void","bool","int","region") or words[i+1]!="(":
             continue
         start=ends[i+1]+1
         if words[start]!="{":
@@ -47,6 +47,11 @@ def verify_batches(stream, ends, rows, *, packed=False):
             stop=table.index(")",i)
             if table[stop+1:stop+3]==["{","return"]:
                 keys["".join(table[i+2:stop])]=int(table[stop+3])
+    from ..compiler.regions import region_address
+    decoded = "".join(bodies["UMSF47_RegionValue"])
+    valid = "".join(bodies["UMSF47_ValidRegion"])
+    if len(set(keys.values()))!=len(keys):
+        raise ValueError("Duplicate shared region identity")
     for number,(guard,count) in plans.items():
         name="UMSB49_IO"+number
         handlers=callbacks[number]
@@ -57,6 +62,14 @@ def verify_batches(stream, ends, rows, *, packed=False):
             raise ValueError("Incorrect shared region listeners")
         if any(o[1] not in keys for o in ops if o[0]=="create"):
             raise ValueError("Missing shared region identity")
+        for op,area,*_ in ops:
+            if op!="create":
+                continue
+            branch=f"if(key=={keys[area]})"
+            address=region_address(area)
+            if (decoded.count(branch)!=1 or branch+"{return"+area+";}" not in decoded or
+                    valid.count(branch)!=1 or branch+'{returnUMS_LoadInt("'+address+'")==key;}' not in valid):
+                raise ValueError("Incorrect shared region lookup "+area)
         expected=render(number,(guard,ops,handlers),keys)
         template=[t.text for t in tokens(expected)]
         # Final observer instrumentation rewrites both native calls. Require

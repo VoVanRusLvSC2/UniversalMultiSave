@@ -2,11 +2,15 @@
 from ..frontend.recovery_ast import _query, _parser_input, permanent_triggers, index
 from ..presentation import binding_key
 from ..templates import galaxy
+from .regions import region_address
 import json
 
 
 def discover_batches(state, sources, candidates):
     kinds = {path:t for path,t,dims in state.rows if not dims}
+    arrays = {path[:-4]: int(dims[0][1]) for path, kind, dims in state.rows
+              if kind=="region" and path.endswith("[i0]") and len(dims)==1
+              and str(dims[0][1]).isdecimal() and 0<int(dims[0][1])<=64}
     if not kinds:
         return
     claimed = set()
@@ -17,6 +21,16 @@ def discover_batches(state, sources, candidates):
             guard = next(o[1] for o in ops if o[0]=="clear")
             names = [o[1] for o in ops if o[0]=="create"]
             targets = sorted({o[2] for o in ops if o[0]=="bind"})
+            base = names[0].split("[")[0]
+            if "[" in names[0]:
+                if (base not in arrays or any(base in text for text in others)
+                        or any(not n.startswith(base+"[") or not n[len(base)+1:-1].isdecimal()
+                               or int(n[len(base)+1:-1])>=arrays[base] for n in names)):
+                    continue
+                cells = [op[1] for op in ops if op[0] in ("create","vacant")]
+                if set(cells)!={f"{base}[{i}]" for i in range(arrays[base])} or len(cells)!=arrays[base]:
+                    continue
+                kinds.update(dict.fromkeys(names,"region"))
             if (not targets or len(names)>64 or len(ops)>256 or kinds.get(guard)!="bool"
                     or any(kinds.get(n)!="region" for n in names)
                     or any(kinds.get(t)!="trigger" for t in targets)
@@ -31,6 +45,8 @@ def discover_batches(state, sources, candidates):
             tree=index(closure)
             reserved={"RegionRect","RegionCircle","RegionAddRegion","Point","TriggerAddEventUnitRegion",
                       "EventUnitRegion","RegionContainsPoint","TriggerCreate","TriggerDestroy"}
+            if "[" in names[0]:
+                reserved.add("libNtve_gf_UnitInRegion")
             if tree["errors"] or any(name in reserved for _,_,name in tree["functions"]):
                 continue
             fixed=permanent_triggers(closure,replacement_owners=True)
@@ -80,7 +96,7 @@ def render(idx, plan, keys):
     for name,local in slots.items():
         add("locals",f"region {local};")
         add("live",f"if (({name}==null)!=absent) {{ return false; }}")
-        key=binding_key(name,"region")
+        key=region_address(name)
         add("records",f'    if (wanted) {{ if (UMS_LoadInt("{key}")!=1) {{ return false; }} }} '
                       f'else if (UMS_LoadInt("{key}")!={keys[name]}) {{ return false; }}')
         # Immutable recipe proves shape, readback checks engine placement.
@@ -89,7 +105,11 @@ def render(idx, plan, keys):
         add("clear",f"{name}=null;")
         add("publish",f"{name}={local};")
     for op,name,*args in ops:
-        if op=="create":
+        if op=="vacant":
+            key=region_address(name)
+            add("live",f"if ({name}!=null) {{ return false; }}")
+            add("records",f'if (UMS_LoadInt("{key}")!=1) {{ return false; }}')
+        elif op=="create":
             add("create",f"{slots[name]}={_constructor(*args)}; if ({slots[name]}==null) {{ return false; }}")
         elif op=="union":
             add("create",f"umsbPart={_constructor(*args)}; if (umsbPart==null) {{ return false; }}")

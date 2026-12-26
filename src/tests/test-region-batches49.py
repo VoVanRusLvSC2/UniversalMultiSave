@@ -153,3 +153,72 @@ for old,new in (("RegionGetBoundsMin(gv_stage.pad)","RegionGetBoundsMax(gv_stage
     except ValueError:
         continue
     raise AssertionError(old)
+
+# Literal cells use the loop field's bank prefix, never a hash of the
+# concrete element expression. Unused cells must stay null on both sides.
+sample="""bool gv_first;
+region[4] gv_zones;
+trigger gt_Left;
+bool Left(bool a,bool b){return true;}
+void InitGlobals(){gv_first=true;}
+void InitMap(){InitGlobals();gt_Left=TriggerCreate("Left");}
+void SetUp(){
+ if(gv_first==true){
+ gv_zones[1]=RegionRect(1,2,3,4);
+ gv_zones[3]=RegionRect(2,3,4,5);
+ TriggerAddEventUnitRegion(gt_Left,null,gv_zones[1],true);
+ TriggerAddEventUnitRegion(gt_Left,null,gv_zones[3],false);
+ gv_first=false;
+ }
+}
+"""
+
+for bad in (sample.replace("region[4]", "region[3]"),
+            sample.replace("gv_zones[1]", "gv_zones[gv_first]"),
+            sample+"void Alias(){ Unknown(gv_zones[1]); }",
+            sample+"void Change(){ gv_zones[2]=RegionRect(1,2,3,4); }",
+            sample+"void Reset(){ gv_first=true; }"):
+    assert not inventory(bad)
+state=scan_scripts(ElementTree.fromstring("<TriggerData><Root/></TriggerData>"),"",{Path("zones.galaxy"):sample})
+code,report=generate("",[],[],expanded=True,scripts=state)
+assert "Supported\tregion\tgv_zones[i0]\tOrdered shared registration" in report
+audit(code)
+prefix=binding_key("gv_zones[i0]","region")
+for i in range(4):
+    assert f'UMS_LoadInt("{prefix}_{i}")' in code
+body=code.split("bool UMSB49_IO1(int phase) {",1)[1].split("\n}",1)[0]
+body=re.sub(r"(?m)^    (bool|trigger|region|point|string) ","    let ",body)
+ctx.eval("""
+let gv_first=true,gv_zones=[null,null,null,null],badSlot=false;
+function UMS_LoadInt(key){
+ const slot=Number(key.split("_").pop());
+ if(slot===2 && badSlot)return 7;
+ if(want || slot===0 || slot===2)return 1;
+ return slot===1?2147483647:2147483646;
+}
+function RegionGetBoundsMin(a){return [1,2];}
+function ioArray(phase){"""+body+"""}
+bounds="1.000000 2.000000 6.000000 7.000000";
+for(let n=0;n<100;n++){
+ want=false;badSlot=true;
+ if(ioArray(1)||ioArray(2)||events.length)throw Error("occupied hole");
+ badSlot=false;
+ if(!ioArray(1)||!ioArray(2)||!ioArray(2)||!ioArray(3))throw Error("recreate cells");
+ if(events.length!==2||events[0][1]!==gv_zones[1]||events[1][1]!==gv_zones[3])throw Error("cell identity");
+ gv_zones[2]={};
+ if(ioArray(0)||ioArray(3))throw Error("unexpected cell");
+ gv_zones[2]=null;
+ want=true;
+ if(!ioArray(2)||!ioArray(3)||events.length||gv_zones.some(Boolean))throw Error("remove array");
+}
+""")
+print("PASS sparse region array x100, literal keys, subscription order and corrupt empty cells")
+
+for old,new in (("return gv_zones[1];","return gv_zones[3];"),
+                (f'UMS_LoadInt("{prefix}_3")==key', f'UMS_LoadInt("{prefix}_1")==key')):
+    assert old in code
+    try:
+        audit(code.replace(old,new))
+    except ValueError:
+        continue
+    raise AssertionError("Misdirected region lookup "+old)

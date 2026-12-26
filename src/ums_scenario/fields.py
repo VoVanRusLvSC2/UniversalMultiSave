@@ -408,7 +408,8 @@ def generate(
             continue
         if expanded and t=="region":
             bindings[t]=scripts.region_ids
-            if not loops and path in batch_fields:
+            if (not loops and path in batch_fields) or (path.endswith("[i0]") and
+                    any(name.startswith(path[:-4]+"[") for name in batch_fields)):
                 report.append(f"Supported\tregion\t{path}\tOrdered shared registration, immutable geometry, bounds readback and stable frame identity. Handler delivery assessed separately")
                 rows.append((path,t,loops))
                 continue

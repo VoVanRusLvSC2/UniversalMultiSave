@@ -77,13 +77,20 @@ def region_codes(ids, startup):
         candidate -= 1
 
 
+def region_address(path):
+    from ..presentation import binding_key
+    base, bracket, tail = path.partition("[")
+    if bracket and tail.endswith("]") and tail[:-1].isdecimal():
+        return binding_key(base+"[i0]", "region")+"_"+tail[:-1]
+    return binding_key(path, "region")
+
+
 def _region_keys(ids, startup=()):
     ids=sorted(set(ids))
     enc, dec, pending = [], [], []
     for path,recipe,candidate in region_codes(ids,startup):
         if isinstance(recipe,str) and recipe.startswith("Batch49:"):
-            from ..presentation import binding_key
-            address=binding_key(path,"region")
+            address=region_address(path)
             pending.append(f'if (key=={candidate}) {{ return UMS_LoadInt("{address}")==key; }}')
         enc.append(f"    if (area=={path}) {{ return {candidate}; }}")
         dec.append(f"    if (key=={candidate}) {{ return {path}; }}")

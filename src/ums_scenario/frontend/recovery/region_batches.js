@@ -8,7 +8,10 @@ function umsRegionBatches(source, sealed=false) {
     const text=n=>n ? source.slice(n.pos,n.end).trim() : "";
     const call=n=>tag(n)==="CallExpression" ? text(n.expression) : "";
     const unwrap=n=>tag(n)==="ParenthesizedExpression" ? unwrap(n.expression) : n;
-    const field=n=>tag(n)==="Identifier" ||
+    const cell=n=>tag(n)==="ElementAccessExpression" && tag(n.expression)==="Identifier" &&
+        /^(0|[1-9][0-9]*)$/.test(text(n.argumentExpression)) &&
+        text(n)===text(n.expression)+"["+text(n.argumentExpression)+"]";
+    const field=n=>tag(n)==="Identifier" || cell(n) ||
         (tag(n)==="PropertyAccessExpression" && field(n.expression));
     const literal=n=>tag(n)==="NumericLiteral" ||
         (tag(n)==="PrefixUnaryExpression" && text(n.operator)==="-" && tag(n.operand)==="NumericLiteral");
@@ -46,10 +49,58 @@ function umsRegionBatches(source, sealed=false) {
                 ops.push(["bind",text(a[2]),text(a[0]),text(a[3])]);
             } else return;
         }
-        if(listeners.size && made.size===listeners.size && ops.filter(op=>op[0]==="clear").length===1) return ops;
+        if(!listeners.size || made.size!==listeners.size || ops.filter(op=>op[0]==="clear").length!==1) return;
+        const cells=[...made].filter(k=>k.includes("["));
+        if(cells.length) {
+            const base=cells[0].split("[")[0];
+            const decl=file.statements.filter(s=>tag(s)==="VariableDeclaration" && text(s.name)===base);
+            if(decl.length!==1 || cells.length!==made.size || cells.some(k=>!k.startsWith(base+"["))) return;
+            const size=/^region\[([1-9][0-9]?)\]$/.exec(text(decl[0].type));
+            if(!size || Number(size[1])>64) return;
+            for(let i=0;i<Number(size[1]);i++) {
+                const key=base+"["+i+"]";
+                if(!made.has(key)) ops.push(["vacant",key]);
+            }
+        }
+        return ops;
+    }
+    // A literal array is one lifetime. Every reference outside the guarded
+    // constructor must be a read of a cell the block actually initializes.
+    function isolatedArray(branch,fields,guard) {
+        const first=[...fields].find(key=>key!==guard);
+        const base=first.split("[")[0];
+        if(base===guard || [...fields].some(k=>k!==guard && !k.startsWith(base+"["))) return false;
+        const stack=[file];
+        let init=0, arrays=0, flags=0;
+        while(stack.length) {
+            const node=stack.pop();
+            if(node===branch) continue;
+            sdk_utils.forEachChild(node,c=>{stack.push(c);});
+            if(tag(node)!=="Identifier" || ![base,guard].includes(text(node))) continue;
+            const parent=node.parent, use=parent.parent;
+            if(tag(parent)==="VariableDeclaration" && parent.name===node && use===file && !parent.initializer) {
+                if(text(node)===guard) flags++; else arrays++;
+                continue;
+            }
+            if(text(node)===guard) {
+                if(tag(parent)!=="BinaryExpression" || parent.left!==node || text(parent.operatorToken)!=="=" ||
+                   tag(parent.right)!=="TrueKeyword" || tag(use)!=="ExpressionStatement" ||
+                   tag(use.parent?.parent)!=="FunctionDeclaration" ||
+                   !["InitGlobals","umsSourceInitGlobals"].includes(text(use.parent.parent.name))) return false;
+                init++;
+                continue;
+            }
+            if(!cell(parent) || !fields.has(text(parent))) return false;
+            if(call(use)==="RegionContainsPoint" && use.arguments[0]===parent) continue;
+            if(call(use)==="libNtve_gf_UnitInRegion" && use.arguments.length===2 && use.arguments[1]===parent) continue;
+            return false;
+        }
+        return init===1 && arrays===1 && flags===1;
     }
     function isolated(branch,ops) {
         const fields=new Set(ops.map(o=>o[1])), guard=ops.find(o=>o[0]==="clear")[1];
+        if(!guard.includes(".") && !guard.includes("[")) return isolatedArray(branch,fields,guard);
+        if([...fields].some(k=>k.includes("["))) return false;
         const base=guard.split(".")[0];
         if([...fields].some(k=>!k.startsWith(base+".") || k.split(".").length!==2)) return false;
         const stack=[file];
