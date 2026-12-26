@@ -72,6 +72,7 @@ def audit(text):
     stream=list(tokens(text))
     verify(stream,pairs(stream),report.splitlines())
 audit(packed)
+audit(packed.replace("void UMS49_CameraSetBounds", "int[17] sceneIds;\nvoid UMS49_CameraSetBounds"))
 for token in ("UMS49_CameraSetBounds(Group(),Current()", "UMS49_CameraIO(true)", "mode==3", "UMSX_Bind(18,", "UMS49_CameraIO(false)"):
     try:
         audit(packed.replace(token,"Missing"))
