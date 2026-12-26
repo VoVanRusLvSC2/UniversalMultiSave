@@ -74,7 +74,7 @@ console.log('PASS live edit box x100, script default, no setter, clearing, seat 
 
 // Feed the real capture keys into the shared alias verifier, including a cleared seat.
 const graph=fs.readFileSync(new URL('../ums_scenario/galaxy/GraphControl49.galaxy',import.meta.url),'utf8');
-const shared=graph.slice(graph.indexOf('bool UMSF49_SharedEdit('),graph.indexOf('bool UMSF49_SharedCheck('));
+const shared=graph.slice(graph.indexOf('bool UMSF49_SharedEdit('),graph.indexOf('bool UMSF49_Registered('));
 Object.assign(context,{
   c_maxPlayers:4, c_playerTypeUser:1,c_playerStatusActive:1,
   PlayerType:()=>1,PlayerStatus:()=>1,UMS_GetMappedPlayer:p=>p%3+1,
@@ -82,6 +82,12 @@ Object.assign(context,{
 });
 vm.runInNewContext(shared.replace(/^bool UMSF49_SharedEdit[^)]*\)/,'function UMSF49_SharedEdit(key,id,before)')
   .replace(/^(\s*)(int|string) /gm,'$1let '),context);
+const registered=graph.slice(graph.indexOf('bool UMSF49_Registered('),graph.indexOf('bool UMSF49_Built('));
+context.UMS_LoadBool=k=>bank.get('B'+k)===1;
+vm.runInNewContext(registered.replace(/^bool UMSF49_Registered[^)]*\)/,'function UMSF49_Registered(key,id,parent,kind,before)')
+  .replace(/^(\s*)int /gm,'$1let '),context);
+bank.set('IgroupSlot47',2);
+bank.set('BgroupUILive',1);
 bank.set('IgroupSeats48',15);
 for(let n=0;n<100;n++){
   for(const p of [1,2,3]){
@@ -92,9 +98,13 @@ for(let n=0;n<100;n++){
   assert(!context.UMSF49_SharedEdit('group',20,false));
   for(const p of [1,2,3]) io(20,p%3+1,false,'groupu'+p);
   assert(context.UMSF49_SharedEdit('group',20,false));
+  assert(context.UMSF49_Registered('group',0,0,7,true));
+  assert(context.UMSF49_Registered('group',20,100,7,false));
+  assert(!context.UMSF49_Registered('group',20,101,7,false));
 }
 assert.equal(bank.get('Sgroupu2Prop128'),'');
 bank.delete('Sgroupu2Prop128');
+assert(!context.UMSF49_Registered('group',0,0,7,true));
 assert(!context.UMSF49_SharedEdit('group',0,true));
 assert.match(table.get('UMS.Block'),/groupu2/);
 console.log('PASS shared edit verifier consumes actual capture keys and detects absent empty text');

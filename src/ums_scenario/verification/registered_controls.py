@@ -104,13 +104,13 @@ def verify(stream, ends, rows):
     checked={r.split("\t")[2] for r in rows if r.startswith("RegisteredChecked49\tControl\t")}
     for _, role, child, parent, native, effects in entries:
         if (effects.startswith("pointer:") != bool(pointer[child]) or
-                (pointer[child] and (native!="c_triggerControlTypeButton" or
+                (pointer[child] and (native not in {"c_triggerControlTypeButton","c_triggerControlTypeEditBox"} or
                                      not effects.startswith(f"pointer:{pointer[child]}:")))):
             raise ValueError(f"Missing or mismatched pointer route for {child}")
         if (native=="c_triggerControlTypeCheckBox") != (child in checked):
             raise ValueError(f"Missing or mismatched registered check route for {child}")
         if (role != "Control" or not effects or child not in positions or links.get(child)!=parent
-                or links.get(parent)!="-" or native not in {"c_triggerControlType"+t for t in ("Label","Image","Button","CheckBox")}):
+                or links.get(parent)!="-" or native not in {"c_triggerControlType"+t for t in ("Label","Image","Button","CheckBox","EditBox")}):
             raise ValueError(f"Incomplete registered factory for {child}")
         supported.discard(child)
         key = '"' + binding_key(child, role) + '"'

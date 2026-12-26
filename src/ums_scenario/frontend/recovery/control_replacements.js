@@ -345,7 +345,7 @@ function umsCursorExit({tag,spell,call,defs,hiddenCalls,sdkUI,stockType,safeArgu
         if(umsControlTail.has(name)) neutral.set(name,umsControlTail.get(name));
     const independent=umsControlBoundary({tag,call,defs,hiddenCalls},neutral);
     const knownWindow=new Set(["DialogCreate","DialogSetVisible","DialogSetImageVisible",
-        "DialogSetFullscreen","DialogSetSize","DialogSetPosition","DialogSetPositionRelative"]);
+        "DialogSetFullscreen","DialogSetSize","DialogSetPosition","DialogSetPositionRelative","DialogSetRenderPriority"]);
     function transparent(root,axes,animation) {
         const stack=[root];
         while(stack.length) {

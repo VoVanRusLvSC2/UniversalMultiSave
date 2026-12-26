@@ -21,7 +21,7 @@ class PointerFamily:
         for key, direction in (("indexedClicks","Forward"),("reverseClicks","Reverse")):
             for fn, target in facts.get(key, ()):
                 if fn in callbacks and shape(target)==name:
-                    if not re.fullmatch(r"[\w.]+\[\d+\]",target):
+                    if not re.fullmatch(r"[\w.]+(?:\[\d+\])?",target):
                         return None
                     tests[fn,target,direction] += 1
         if not listeners or {fn for fn,_,_ in tests} != set(callbacks):
@@ -47,6 +47,8 @@ def isolated_effects(facts, others, clicks=None):
     origins = defaultdict(list)
     for i, kind, *_ in facts.get("rawControls", ()):
         origins[sites[i][0]].append(kind)
+    for i, kind in facts.get("registeredEdits", ()):
+        origins[sites[i][0]].append(kind)
     listeners, comparisons = facts.get("clicks", ((), ()))
     tests = Counter(tuple(row) for row in comparisons)
     totals = Counter(name for name, kind, _ in sites if kind == "Control")
@@ -64,6 +66,16 @@ def isolated_effects(facts, others, clicks=None):
             continue
         native = origins[name][0]
         kind = native.removeprefix("c_triggerControlType")
+        if kind=="EditBox" and makers==["DialogControlCreate"] and "[" not in name:
+            if "libNtve_gf_SetDialogItemEditorValue" not in baseline:
+                continue
+            if events:
+                family=PointerFamily.collect(facts,name,events)
+                if clicks is None or not family or name in clicks:
+                    continue
+                clicks[name]=family
+            result[name]=(native,writes,baseline)
+            continue
         if kind=="Button" and events and name.endswith("[]") and makers==["libNtve_gf_CreateDialogItemButton"]:
             family=PointerFamily.collect(facts,name,events)
             if clicks is not None and family and name not in clicks:
@@ -108,6 +120,8 @@ def registered_profiles(rows, scripts, scalar, rebuild, positioned, allowed, tri
         operations = allowed(control, ["libNtve_gf_CreateDialogItem"+control], baseline)
         # Registered stock images have a typed zero-reset path in
         # UMSX_Properties. XML hooks and alternate makers do not.
+        if control == "EditBox":
+            operations = {"DialogControlSetSize", "DialogControlSetPosition", "libNtve_gf_SetDialogItemEditorValue"}
         if control == "Image":
             operations = operations | {"libNtve_gf_SetDialogItemRotation"}
         if not set(writes) <= operations:
