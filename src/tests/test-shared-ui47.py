@@ -21,6 +21,12 @@ void Click() {DialogControlSetEnabled(gv_buttons[EventPlayer()],PlayerGroupSingl
 code,report=generate(source,(),(),expanded=True)
 
 assert "SharedUI" in report and "Partial" in report
+fade = source + "void Fade(){DialogControlFadeTransparency(gv_buttons[1],PlayerGroupAll(),1.0,75.0);}"
+fade_code,fade_report=generate(fade,(),(),expanded=True)
+assert "SharedUI" in fade_report and "Partial" in fade_report
+assert fade_code.count("UMSX_Control(k,p,true)") == fade_code.count("UMSX_Control(k,p,false)") == 1
+assert not index(fade.replace(",75.0",""))["sharedUI"]
+assert not index(fade+"void DialogControlFadeTransparency(int a,playergroup g,fixed d,fixed t){}")["sharedUI"]
 assert "@" not in code
 assert code.count("UMSX_Control(k,p,true)") == 1
 assert code.count("UMSX_Control(k,p,false)") == 1

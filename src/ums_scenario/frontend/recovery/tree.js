@@ -221,11 +221,17 @@ function umsIndex(file,text,full,host) {
                 if(origin && !sharedUI.has(id)) { sharedUI.set(id,origin); return; }
             }
         }
-        if(tag==="CallExpression" && !localFunctions.has(spell(use.expression)) && use.arguments[0]===ref &&
-           umsUIArities.get(spell(use.expression))===use.arguments.length &&
-           /^(Dialog(Control)?(Set|Is|Get)|DialogControlSelectItem$|libNtve_gf_(Set|Get|Show|Enable)DialogItem)/.test(spell(use.expression))) {
-            effects.add(spell(use.expression));
-            return;
+        if(tag==="CallExpression" && use.arguments[0]===ref) {
+            const name=spell(use.expression);
+            // UMSX_Control journals fades per seat, even when the map has
+            // many aliases for one handle. Keep the write in the effect set.
+            const fade=name==="DialogControlFadeTransparency" && use.arguments.length===4;
+            const property=umsUIArities.get(name)===use.arguments.length &&
+                /^(Dialog(Control)?(Set|Is|Get)|DialogControlSelectItem$|libNtve_gf_(Set|Get|Show|Enable)DialogItem)/.test(name);
+            if(!localFunctions.has(name) && (fade || property)) {
+                effects.add(name);
+                return;
+            }
         }
         unsafeUI.add(id);
     }
