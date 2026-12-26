@@ -69,6 +69,7 @@ def registered_profiles(rows, scripts, scalar, rebuild, positioned, allowed, tri
 
 
 WINDOW_SURFACE = {
+    "EventDialogOwnerRead",
     "ClearDestroyedDialog", "DialogIsVisible", "DialogGetWidth", "DialogGetHeight",
     "DialogDestroy", "DialogSetVisible", "DialogSetEnabled", "DialogSetImageVisible",
     "DialogSetPosition", "DialogSetSize", "DialogSetFullscreen", "DialogSetImage",

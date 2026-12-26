@@ -355,6 +355,19 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,shadowedConsta
                         if(["0","c_invalidDialogId"].includes(spell(p.right)) &&
                            ["InitGlobals","umsSourceInitGlobals"].includes(containingFunction(p))) continue;
                     }
+                    // Comparing the current event's owner consumes the fresh
+                    // dialog ID synchronously. A cached control could be stale.
+                    const other=p.left===ref?p.right:p.left;
+                    if((op==="==" || op==="!=") && call(other)==="DialogControlGetDialog" &&
+                       other.arguments.length===1 && !defs.has("DialogControlGetDialog") &&
+                       !hiddenCalls.has("DialogControlGetDialog")) {
+                        const event=other.arguments[0];
+                        if(call(event)==="EventDialogControl" && event.arguments.length===0 &&
+                           !defs.has("EventDialogControl") && !hiddenCalls.has("EventDialogControl")) {
+                            writes.add("EventDialogOwnerRead");
+                            continue;
+                        }
+                    }
                     if(["==","!=",">","<"].includes(op) &&
                        ["0","c_invalidDialogId"].includes(spell(p.left===ref?p.right:p.left))) continue;
                 }

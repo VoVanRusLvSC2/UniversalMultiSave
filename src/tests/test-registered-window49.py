@@ -64,6 +64,11 @@ assert not vm.eval('bank.Empty49=0; UMSF49_WindowSurface("",0,true)')
 from ums_scenario.frontend.recovery_ast import index
 from ums_scenario.analysis.registered_effects import isolated_windows
 for body,expected in [
+    ("if (DialogControlGetDialog(EventDialogControl())==a) { return; }",True),
+    ("if (a!=DialogControlGetDialog(EventDialogControl())) { return; }",True),
+    ("if (DialogControlGetDialog(b)==a) { return; }",False),
+    ("if (DialogControlGetDialog(EventDialogControl(1))==a) { return; }",False),
+    ("if (a>DialogControlGetDialog(EventDialogControl())) { return; }",False),
     ("DialogDestroy(a); a=c_invalidDialogId;",True),
     ("DialogDestroy(a); DialogDestroy(b); b=c_invalidDialogId; a=c_invalidDialogId;",True),
     ("DialogDestroy(b); a=c_invalidDialogId;",False),
@@ -75,6 +80,10 @@ for body,expected in [
     tree=index(re.sub(r"\b([ab])\b",r"gv_\1",source))
     assert not tree["errors"]
     assert ("gv_a" in isolated_windows(tree["widgets"],[]))==expected, body
+for definition in ("int EventDialogControl(){return 1;}", "int DialogControlGetDialog(int x){return x;}"):
+    tree=index(definition+" int gv_a; void Run(){ DialogCreate(1,1,1,0,0,true); gv_a=DialogLastCreated(); "
+               "if (DialogControlGetDialog(EventDialogControl())==gv_a) { return; } }")
+    assert not tree["errors"] and "gv_a" not in isolated_windows(tree["widgets"], [])
 shadowed = index("int gv_a; void Run(int c_invalidDialogId){ DialogCreate(1,1,1,0,0,true); "
                  "gv_a=DialogLastCreated(); DialogDestroy(gv_a); gv_a=c_invalidDialogId; }")
 assert not shadowed["errors"] and "gv_a" not in isolated_windows(shadowed["widgets"], [])
