@@ -362,6 +362,36 @@ function umsCursorExit({tag,spell,call,defs,hiddenCalls,sdkUI,stockType,safeArgu
         }
         return true;
     }
+    // A void helper may consume LastCreated after its own allocation.
+    // 0 leaves at least one path open; 1 overwrites on every path. A
+    // return, loop or opaque call on any open path prevents this proof.
+    function throughBlock(block,depth) {
+        if(depth>32 || tag(block)!=="Block") return -1;
+        for(const stmt of block.statements) {
+            if(tag(stmt)==="VariableDeclaration" && !stmt.initializer) continue;
+            if(tag(stmt)==="IfStatement") {
+                if(!independent([stmt.expression])) return -1;
+                const left=throughBlock(stmt.thenStatement,depth+1);
+                const right=stmt.elseStatement ? throughBlock(stmt.elseStatement,depth+1) : 0;
+                if(left<0 || right<0) return -1;
+                if(left && right) return 1;
+                continue;
+            }
+            if(tag(stmt)!=="ExpressionStatement") return -1;
+            const node=stmt.expression;
+            if(stockType(node)) return safeArguments(node.arguments) ? 1 : -1;
+            if(!independent([node])) return -1;
+        }
+        return 0;
+    }
+    const summaries=new Map();
+    function helperExit(node) {
+        const name=call(node), fn=defs.get(name);
+        if(!name || !fn?.body || spell(fn.type)!=="void" || hiddenCalls.has(name) ||
+           fn.parameters.length!==node.arguments.length || !safeArguments(node.arguments)) return -1;
+        if(!summaries.has(name)) summaries.set(name,throughBlock(fn.body,0));
+        return summaries.get(name);
+    }
     return function closed(list,start,lhs,top) {
         if(!top) return false;
         const axes=claimIndices(lhs);
@@ -373,6 +403,11 @@ function umsCursorExit({tag,spell,call,defs,hiddenCalls,sdkUI,stockType,safeArgu
             const stmt=list[i];
             if(tag(stmt)==="ExpressionStatement" && stockType(stmt.expression))
                 return safeArguments(stmt.expression.arguments);
+            if(!axes?.length && tag(stmt)==="ExpressionStatement" && defs.has(call(stmt.expression))) {
+                const state=helperExit(stmt.expression);
+                if(state>0) return true;
+                if(state===0) continue;
+            }
             // The body sees the old cursor only up to the first constructor.
             // A zero-trip loop leaves it live, so keep checking the suffix.
             if(tag(stmt)==="ForStatement" && !stmt.initializer && stmt.condition &&
