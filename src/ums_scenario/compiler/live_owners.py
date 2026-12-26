@@ -199,6 +199,8 @@ def raw_kinds(tree, owners, dimensions, handoffs=None, builders=(), wait_sites=N
     for index, anchor in facts.get("relativeControls", ()):
         anchors[index].add(anchor)
     initial = Counter()
+    seat_pairs = {frozenset(pair) for pair in facts.get("exclusiveSeats", ())}
+    site_ids = defaultdict(set)
     raw = list(facts.get("rawControls", ()))
     for row, callers in facts.get("waitBorrows", ()):
         field = sites[row[0]][0]
@@ -218,6 +220,7 @@ def raw_kinds(tree, owners, dimensions, handoffs=None, builders=(), wait_sites=N
             if index not in replacements:
                 initial[name] += 1
             kinds[name].append(kind)
+            site_ids[name].add(index)
             slots[name].append(indices)
     for name, family in kinds.items():
         path = paths[name]
@@ -231,7 +234,14 @@ def raw_kinds(tree, owners, dimensions, handoffs=None, builders=(), wait_sites=N
                 slot and len(slot) == len(axes) and all(axis.isidentifier() for axis in slot)
                 for slot in slots[name]
             )
-            if not repeated and not _distinct_slots(slots[name], axes):
+            # Two complementary branches publish one value per visited
+            # player. Parent, property, routing and lifetime proofs still apply.
+            exclusive = (axes and len(axes) == 1 and len(family) == 2
+                         and family[0] == "c_triggerControlTypeButton"
+                         and slots[name][0] == slots[name][1] and slots[name][0]
+                         and len(slots[name][0]) == 1 and slots[name][0][0].isidentifier()
+                         and frozenset(site_ids[name]) in seat_pairs)
+            if not repeated and not exclusive and not _distinct_slots(slots[name], axes):
                 # A cross-slot transition may overwrite a still-visible
                 # button. Capture its previous ID at every real assignment.
                 if (handoffs is None or owners[path] in builders or not axes or len(axes) != 1
