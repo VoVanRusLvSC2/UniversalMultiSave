@@ -34,7 +34,12 @@ def verify(words, ends, rows):
         children=group.split(",")
         bindings=[r.split("\t")[3:] for r in rows if r.startswith(f"SelectorWindow49\tDialog\t{parent}\t")]
         local = any(r.startswith(f"Supported\tDialog\t{parent}\tPrivate window with staged child. Ordered private children") for r in rows)
-        if local and (bindings or len(children)<2 or len(set(children))!=len(children) or
+        if local and len(children)==1:
+            if (rows.count(f"StagedDefault49\tControl\t{group}\t{parent}")!=1 or
+                    not any(r.startswith(f"Supported\tControl\t{group}\t") for r in rows) or
+                    not any(r.startswith(f"BuilderControl49\tControl\t{group}\t{parent}\tc_triggerControlTypeImage\tChild\t") for r in rows)):
+                raise ValueError("Missing stock window child "+parent)
+        if local and (bindings or len(set(children))!=len(children) or
                       f"DialogLifetime\tDialog\t{parent}\tPrivate constructor, {len(children)} children, explicit absence" not in rows):
             raise ValueError("Incomplete ordered private family "+parent)
         if bindings or local:

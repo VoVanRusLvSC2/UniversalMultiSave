@@ -102,9 +102,16 @@ def bind_windows(candidates, graph, builders, private, children, rows, scripts, 
     # Such windows cannot use the prefix-presence invariant at preflight.
     released = {r[2] for r in (line.split("\t") for line in report)
                 if r[0]=="BuilderControl49" and "DialogControlDestroy" in r[-1].split(",")}
+    # A single staged stock image has the same lifetime as the last
+    # member of an ordered family. Require its explicit default record.
+    defaults = {(r[2],r[3]) for r in (line.split("\t") for line in report) if r[0]=="StagedDefault49"}
+    supported = {r.split("\t")[2] for r in report if r.startswith("Supported\tControl\t")}
     families = dict(candidates)
     for parent, members in (closed or {}).items():
-        if parent in private and parent not in families and len(members)>1:
+        if len(members)==1 and ((members[0],parent) not in defaults or members[0] not in supported
+                or graph.built.get(members[0])!=("c_triggerControlTypeImage",parent,"Child")):
+            continue
+        if parent in private and parent not in families and members:
             families[parent] = (members, ())
     for parent,(members,borrows) in families.items():
         row=f"Partial\tDialog\t{parent}\tUI-only builder and live controls"

@@ -72,3 +72,27 @@ for change in ("DialogSetTitle(gv_ui);","Alien(gv_ui);","DialogDestroy(gv_ui);",
     assert not inventory(source+"void Update(){"+change+"}"),change
 assert not inventory(source.replace("c_invalidDialogId","0"))
 print("PASS private parent AST excludes foreign writes, invalid title setters, ID resets and destruction")
+
+from types import SimpleNamespace
+from ums_scenario.compiler.selector_arrays import bind_windows
+
+evidence=[
+    "Supported\tControl\ticon\tStock",
+    "DialogLifetime\tDialog\tpanel\tPrivate constructor, 1 children, explicit absence",
+    "StagedDefault49\tControl\ticon\tpanel",
+    "StagedChild49\tControl\ticon\tpanel\tWorker\t2\t3\tDialogControlCreate",
+    "BuilderControl49\tControl\ticon\tpanel\tc_triggerControlTypeImage\tChild\tconstructor",
+]
+def single(records,native="c_triggerControlTypeImage"):
+    graph=SimpleNamespace(selectors={},private_windows={},built={"icon":(native,"panel","Child")})
+    report=["Partial\tDialog\tpanel\tUI-only builder and live controls",*records]
+    bind_windows({},graph,{"panel"},{"panel"},{},[("icon","Control",())],None,
+                 report,[],{"panel":["icon"]})
+    return graph.private_windows
+
+assert single(evidence)=={"panel":("icon",)}
+for i in range(4):
+    assert not single(evidence[:i]+evidence[i+1:])
+assert not single(evidence,"c_triggerControlTypeButton")
+assert not single(evidence[:-1]+[evidence[-1].replace("constructor","DialogControlDestroy")])
+print("PASS single staged image requires stock default, lifetime, supported child and no release")
