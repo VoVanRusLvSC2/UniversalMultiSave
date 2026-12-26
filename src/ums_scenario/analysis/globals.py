@@ -4,6 +4,7 @@ import re
 from dataclasses import dataclass, field
 
 from ..parser.lexer import pairs, tokens
+from .dialog_roots import LibraryGraph
 from ..source import clean, discover
 
 
@@ -173,7 +174,7 @@ class ScriptState:
     library_waits: dict = field(default_factory=dict)
     passive_layouts: dict = field(default_factory=dict)
     transparent_layouts: dict = field(default_factory=dict)
-    library_graph: dict = field(default_factory=dict)
+    library_graph: dict = field(default_factory=LibraryGraph)
     library_loops: dict = field(default_factory=dict)
 
     def visit(self, declaration, records, constants, prefix="", loops=(), stack=()):

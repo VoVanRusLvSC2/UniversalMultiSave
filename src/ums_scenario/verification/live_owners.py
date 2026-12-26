@@ -84,12 +84,14 @@ def verify_live_owners(stream, ends, rows):
     ordered = [row.split("\t") for row in rows if row.startswith("ProjectedSlots49\t")]
     if ordered:
         _verify_projected_slots(stream, ends, ordered, split)
+    from .dialog_roots import verify as verify_roots
+    proven = verify_roots([t.text for t in stream],rows)
     guarded={}
     partial={row.split("\t")[2] for row in rows if row.startswith("Partial\tControl\t")}
     for row in rows:
         if row.startswith("CursorGuard49\t"):
             _,kind,child,parent=row.split("\t")
-            if kind!="Control" or child in guarded or child not in partial or split.get(child)!=parent:
+            if kind!="Control" or child in guarded or (child not in partial and child not in proven) or split.get(child)!=parent:
                 raise ValueError(f"Unverified dialog cursor for {child}")
             guarded[child]=parent
     for key, (child, parent, _) in raw.items():

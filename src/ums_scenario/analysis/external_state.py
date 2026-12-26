@@ -199,6 +199,8 @@ def external_state(folder, code, dependencies, warnings, timed=None, private=Non
                 if library_graph is not None and not ast["errors"]:
                     from .cursor_dependencies import add_library
                     add_library(library_graph, lib, ast)
+                    if hasattr(library_graph, "providers"):
+                        library_graph.providers[lib] = header + "\n" + body
                 state = {} if ast["errors"] else ast.get("state",{})
                 records = dict(state.get("records",()))
                 source_types = {name:kind for name,kind,_,_ in state.get("globals",())}

@@ -135,6 +135,7 @@ def built_controls(source, report, graph, raw, children, includes, staged=None, 
     reuse any ID published by the builder before attempting native creation.
     """
     guarded={r.split("\t")[2] for r in report if r.startswith("CursorGuard49\t")}
+    startup = {r.split("\t")[2] for r in report if r.startswith("CursorStartup49\t")}
     routes = verified_routes(report)
     # Both families use the checked raw slot codec. For a split child
     # PrepareRaw constructs the item after the window factory. A projected
@@ -246,8 +247,11 @@ def built_controls(source, report, graph, raw, children, includes, staged=None, 
         for fn in sorted(events):
             report.append(f"BuilderEvent49\tControl\t{path}\t{fn}")
         report.append("\t".join(("BuilderControl49","Control",path,parent,native,codec,",".join(writes) or "constructor")))
-        status="Partial" if path in guarded or path in branches else "Supported"
+        closed = path in startup and path in guarded and codec=="Raw48"
+        status="Partial" if (path in guarded and not closed) or path in branches else "Supported"
         caveat=" External call may change dialog cursor." if path in guarded else ""
+        if closed:
+            caveat=" Startup-only dialog creators. Registered parent checked at capture, preflight and restore."
         if path in branches:
             caveat=" Relative drawing order of factory siblings is unverified."
         report[i] = (f"{status}\tControl\t{path}\tBuilder stock control. Parent, presence, type, placement "
