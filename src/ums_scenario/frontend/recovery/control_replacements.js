@@ -106,6 +106,21 @@ function umsControlClaimTail({tag,spell,call,sdkUI,defs,hiddenCalls,shadowedCons
                 !group.arguments.length && !defs.has("PlayerGroupAll") && !hiddenCalls.has("PlayerGroupAll") &&
                 tag(duration)==="NumericLiteral" && tag(opacity)==="NumericLiteral";
         }
+        // Range and tint writes may follow the handle assignment. Reject
+        // computed indices or helper calls that can replace LastCreated.
+        if (!advanced && ["libNtve_gf_SetDialogItemMinimumValue","libNtve_gf_SetDialogItemMaximumValue",
+                          "libNtve_gf_SetDialogItemCurrentValue","libNtve_gf_SetDialogItemFillColor"].includes(name)) {
+            const [target,value,group]=expr.arguments;
+            if (expr.arguments.length!==3 || !axes(target) || spell(target)!==spell(lhs) ||
+                call(group)!=="PlayerGroupAll" || group.arguments.length ||
+                defs.has("PlayerGroupAll") || hiddenCalls.has("PlayerGroupAll")) return false;
+            if (name.endsWith("FillColor")) {
+                const ctor=call(value);
+                return ["Color","ColorWithAlpha"].includes(ctor) && !defs.has(ctor) && !hiddenCalls.has(ctor)
+                    && value.arguments.length===(ctor==="Color"?3:4) && value.arguments.every(channel);
+            }
+            return channel(value) || !!claimIndices(value);
+        }
         if (!textures.has(name) && !["libNtve_gf_SetDialogItemRenderPriority","libNtve_gf_SetDialogItemColor","libNtve_gf_SetDialogItemDesaturationColor","libNtve_gf_SetDialogItemImageType","libNtve_gf_SetDialogItemDesaturated",
               "DialogControlSetPositionRelative"].includes(name)) return false;
         const [item,second,third,host,relative,x,y]=expr.arguments;

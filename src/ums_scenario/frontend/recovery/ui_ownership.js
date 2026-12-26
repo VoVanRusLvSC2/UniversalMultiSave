@@ -946,8 +946,8 @@ function umsWidgets(file,text,lazy=[]) {
         }
         const range=umsCellRange(n.left,{tag,spell});
         if(range) cellRanges.push([widgetOwners.length,...range]);
-        if(kind==="c_triggerControlTypeProgressBar") {
-            if(range && umsProgressTail(list,at,n.left,{tag,spell,call,sdkUI,defs,hiddenCalls}))
+        if(kind==="c_triggerControlTypeProgressBar" && range) {
+            if(umsProgressTail(list,at,n.left,{tag,spell,call,sdkUI,defs,hiddenCalls}))
                 rawKinds.push([widgetOwners.length,kind,claimIndices(n.left),creator.pos]);
             return;
         }

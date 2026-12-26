@@ -242,7 +242,7 @@ def raw_kinds(tree, owners, dimensions, handoffs=None, builders=(), wait_sites=N
             slots[name].append(indices)
     for name, family in kinds.items():
         path = paths[name]
-        if writers[name] != len(family) or len(set(family)) != 1 or "c_triggerControlTypeProgressBar" in family:
+        if writers[name] != len(family) or len(set(family)) != 1 or (family[0] == "c_triggerControlTypeProgressBar" and dimensions.get(path)):
             continue
         # Repeated assignments can share one physical slot if all but
         # the initial writer demonstrably retire the same indexed handle.
