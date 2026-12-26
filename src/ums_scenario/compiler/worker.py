@@ -440,7 +440,7 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), markers=(
         staging.pop(owner,None)
         if handoffs:
             from .pending_ui import stage_handoffs
-            staging[owner]=stage_handoffs(handoffs,fields)
+            staging[owner]=stage_handoffs(handoffs,fields,body)
             handoffs={pc:(data[0],None) for pc,data in handoffs.items()}
     if frame_handles and not active_slots:
         from ..analysis.frame_controls import control_stores

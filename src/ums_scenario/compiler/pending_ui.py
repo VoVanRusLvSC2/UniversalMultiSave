@@ -95,11 +95,16 @@ def pending_ui(tree, code, declarations, data, destinations=None):
     return found
 
 
-def stage_handoffs(handoffs, fields):
+def stage_handoffs(handoffs, fields, body=""):
     """Project only constructor operands proven by umsPendingUI into saved slots."""
     from ..parser.lexer import tokens
     from ..frontend.calls import calls
     slots=dict(fields)
+    fixed = {}
+    if body and any(plan[3] for plan in handoffs.values()):
+        vm, _ = _worker_parser()
+        source = _parser_input("bool Frame(bool testConds,bool runActions){\n"+body+"\n}")
+        fixed = dict(json.loads(vm.get("umsFrameIndices")(source)))
     result=[]
     for pc,(child,ctor,captured,bounds) in sorted(handoffs.items()):
         if not captured.issubset(slots):
@@ -110,6 +115,9 @@ def stage_handoffs(handoffs, fields):
             if t.kind=="name" and t.text in refs:
                 ctor=ctor[:t.start]+refs[t.text]+ctor[t.end:]
         guards=[f"{refs[var]}<0 || {refs[var]}>={size}" for var,size in bounds]
+        # Range checks alone allow a damaged frame to overwrite a sibling.
+        for var in sorted({name for name, _ in bounds} & fixed.keys()):
+            guards.append(f"{refs[var]}!={fixed[var]}")
         if child:
             guards.append(next(calls(ctor)).args[0]+"<=0")
         result.append((pc,child,ctor,guards))

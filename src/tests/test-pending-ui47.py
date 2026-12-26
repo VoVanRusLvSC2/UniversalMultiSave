@@ -243,6 +243,22 @@ for script,variables in [(indexed,arrays),(dynamic,code+"int[2] gv_cost;")]:
     if script==indexed:
         assert "uwDataint1[i]>=16" in helper and "gv_panel[uwDataint1[i]]<=0" in helper
         assert "lv_i" not in helper
+        assert helper.count("uwDataint1[i]!=3")==2
+        # The neighbouring cell has a valid live parent. A range check or
+        # existence check alone would silently allocate into the wrong UI.
+        sandbox=quickjs.Context()
+        sandbox.eval("""
+            let uwDataint1=[], gv_panel=[0,0,91,92], uwHandoffChild=[], uwHandoff=[];
+            let c_triggerControlTypeImage=1, c_anchorCenter=1, calls=0;
+            function DialogControlCreate(parent){ calls++; return parent+1; }
+            function DialogCreate(){ calls++; return 1; }
+        """)
+        sandbox.eval("function check("+helper.replace("int i","i").replace("int step","step"))
+        assert sandbox.eval("uwDataint1[1]=2; !check(1,1) && !check(1,2) && calls===0")
+        assert sandbox.eval("uwDataint1[1]=3; check(1,2) && calls===1 && uwHandoff[1]===93")
+        mutable={}
+        wait_worker("gt_Buy",indexed.replace("lv_i=3;", "lv_i=3; lv_i=2;"),1,arrays,staging=mutable)
+        assert len(mutable[1])==2 and all("!=" not in guard for *_,guards in mutable[1] for guard in guards)
     else:
         assert "uwDatatext1[i]" in helper and "gv_cost" not in helper
 plans={}

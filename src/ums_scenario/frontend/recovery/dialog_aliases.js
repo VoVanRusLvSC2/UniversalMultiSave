@@ -255,3 +255,24 @@ function umsFixedControlSlot(tag,spell) {
             return spell(entry.seed.right);
     };
 }
+
+// Frame restoration must reject an in-range index from a different cell.
+// Require the single seed to dominate every indexed use in this worker.
+function umsFrameIndices(source) {
+    const file=umsAnalysisFile("frame.galaxy",source);
+    if(file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length ||
+       file.statements.length!==1 || !file.statements[0].body) return "[]";
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const spell=n=>source.slice(n.pos,n.end).trim();
+    const resolve=umsFixedControlSlot(tag,spell);
+    const block=file.statements[0].body, stack=[block], indices=new Map();
+    while(stack.length) {
+        const node=stack.pop();
+        sdk_utils.forEachChild(node,c=>{stack.push(c);});
+        if(tag(node)!=="ElementAccessExpression" || tag(node.argumentExpression)!=="Identifier") continue;
+        const key=spell(node.argumentExpression);
+        const value=resolve(block,node.argumentExpression);
+        if(!indices.has(key) || !value) indices.set(key,value);
+    }
+    return JSON.stringify([...indices].filter(([,value])=>value!==undefined));
+}
