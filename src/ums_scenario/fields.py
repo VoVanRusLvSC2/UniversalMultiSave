@@ -171,7 +171,9 @@ def generate(
     bindings={}
     geometries={}
     placed_fields=set()
-    startup_fields=dict(scripts.startup_regions)
+    startup_fields={k:v for k,v in scripts.startup_regions if not str(v).startswith("Batch49:")}
+    batch_handlers={name:callback for _,_,handlers in scripts.region_batches for name,callback in handlers.items()}
+    batch_fields={k for k,v in scripts.startup_regions if str(v).startswith("Batch49:")}
     checks=[]
     dormant={}
     observed=set()
@@ -200,6 +202,7 @@ def generate(
     if expanded:
         startup_timers.update(scripts.external_clocks & timer_fields)
         persistent.update(scripts.external_triggers)
+        persistent.update({k:(v,[]) for k,v in batch_handlers.items()})
         persistent.update({k:(v[1],[]) for k,v in scripts.circle_events.items()})
         for plan in scripts.library_loops.values():
             if plan.owner:
@@ -323,7 +326,10 @@ def generate(
             fixed_triggers[path] = callback
             from .compiler.subscriptions import describe_binding, binding_report
             binding_report(path, callback, range_points, region_events, player_events, report)
-            report.append(describe_binding(path, callback, events, scripts, clock_keys, tick_triggers))
+            if path in batch_handlers:
+                report.append(f"Partial\ttrigger\t{path}\tShared region replay. Engine delivery order pending verification")
+            else:
+                report.append(describe_binding(path, callback, events, scripts, clock_keys, tick_triggers))
             rows.append((path,t,loops))
             continue
         if t=="trigger" and not loops and path in factories:
@@ -400,6 +406,10 @@ def generate(
             continue
         if expanded and t=="region":
             bindings[t]=scripts.region_ids
+            if not loops and path in batch_fields:
+                report.append(f"Partial\tregion\t{path}\tOrdered shared registration and stable frame identity. Engine delivery pending verification")
+                rows.append((path,t,loops))
+                continue
             if not loops and path in startup_fields:
                 placed_fields.add(path)
                 status="Partial" if path in scripts.mutable_geometry else "Supported"
@@ -645,6 +655,8 @@ def generate(
         signature=(signature,"event-units47",sorted(event_units.items()))
     if reconnect:
         signature=(signature,"trigger-clocks47",sorted(reconnect.items()))
+    if expanded and scripts.region_batches:
+        signature=(signature,"region-batches49",scripts.region_batches)
     if expanded and scripts.startup_regions:
         signature=(signature,"startup-regions47",scripts.startup_regions)
     if placed_fields:
@@ -774,6 +786,14 @@ def generate(
         lines.append(galaxy("TriggerReconnect"))
     from .compiler import circles
     circles.register(scripts.circle_events, rows, report, checks, lines)
+    if scripts.region_batches:
+        from .compiler.regions import region_codes
+        from .compiler.region_batches import render
+        codes={k:n for k,_,n in region_codes(scripts.region_ids,scripts.startup_regions)}
+        for number,batch in enumerate(scripts.region_batches,1):
+            lines.append(render(number,batch,codes))
+            checks.append(f'    if (!UMSB49_IO{number}(1)) {{ DataTableSetString(true,"UMS.Block","Invalid shared region batch {number}"); return false; }}')
+            report.append(f"RegionReplay49\t{number}\t{batch[0]}\t{len(batch[2])}")
     lines.extend(dispatch.emit(table) for table in tables)
     if any(t=="wave" and path in derived for path,t,_ in rows):
         lines.append(galaxy("WaveMembership"))

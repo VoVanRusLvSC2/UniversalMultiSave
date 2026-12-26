@@ -926,5 +926,8 @@ def transfer(lines: list[str], plan: FieldLayout,
             lines[-1:-1] = prime
             output.report.extend(diagnostics)
         lines[-1:-1] = circles.emit(plan.scripts.circle_events,action)
+        if plan.scripts.region_batches:
+            from .compiler import region_batches
+            lines[-1:-1] = region_batches.emit(plan.scripts.region_batches,action)
         if events.event_units and action in ("Save", "Restore"):
             lines[-1:-1] = unit_events.emit(events.event_units, save)

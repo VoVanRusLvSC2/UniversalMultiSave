@@ -145,6 +145,7 @@ class ScriptState:
     observed_cells: set = field(default_factory=set)
     inherited_labels: dict = field(default_factory=dict)
     startup_regions: tuple = ()
+    region_batches: list = field(default_factory=list)
     mutable_geometry: set = field(default_factory=set)
     private_shapes: dict = field(default_factory=dict)
     identities: dict = field(default_factory=dict)
@@ -254,6 +255,7 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
                     if computed:
                         result.warnings.append(f"RegionNameComputed\t{paths[i]}\t{key}\tComputed name. Snapshot validates the resulting placed ID or null.")
     shape_readers=None
+    region_candidates=[]
     for i,src in enumerate(sources):
         if "RegionRect" not in src and "RegionCircle" not in src:
             continue
@@ -262,6 +264,7 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
             from ..frontend.recovery_ast import region_batches
             import json
             for owner, line, ops in region_batches(src):
+                region_candidates.append(i)
                 recipe = json.dumps(ops, ensure_ascii=True, separators=(",",":"))
                 result.warnings.append(f"RegionBatch49\t{paths[i]}:{line}\t{owner}\t{recipe}")
         for key,kind,needs in index(src).get("privateShapes",()):
@@ -396,6 +399,9 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
                 result.hints[roots[int(match[1])] + key[match.end() :]] = hint
     # The stamped LastCreated expression now returns an int. Preserve the
     # semantic handle type proven before instrumentation for every consumer.
+    if region_candidates:
+        from ..compiler.region_batches import discover_batches
+        discover_batches(result, sources, region_candidates)
     for key in (*result.anonymous_widgets, *result.borrowed_controls):
         result.hints[key] = "Control"
     for field in result.direct_claims:

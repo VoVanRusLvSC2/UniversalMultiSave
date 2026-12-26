@@ -64,22 +64,32 @@ def _decoder(ids, indent="    "):
     ))
 
 
-def _region_keys(ids, startup=()):
+def region_codes(ids, startup):
     ids = sorted(set(ids))
     used = {i+2 for i in ids}
     candidate = 2147483647
-    enc, dec = [], []
-    for path, _ in startup:
+    for path, recipe in startup:
         while candidate in used:
             candidate -= 1
         if candidate < 2:
             raise ValueError("No free startup region key")
+        yield path,recipe,candidate
+        candidate -= 1
+
+
+def _region_keys(ids, startup=()):
+    ids=sorted(set(ids))
+    enc, dec, pending = [], [], []
+    for path,recipe,candidate in region_codes(ids,startup):
+        if isinstance(recipe,str) and recipe.startswith("Batch49:"):
+            from ..presentation import binding_key
+            address=binding_key(path,"region")
+            pending.append(f'if (key=={candidate}) {{ return UMS_LoadInt("{address}")==key; }}')
         enc.append(f"    if (area=={path}) {{ return {candidate}; }}")
         dec.append(f"    if (key=={candidate}) {{ return {path}; }}")
-        candidate -= 1
     enc.extend(f"    if (area==RegionFromId({i})) {{ return {i+2}; }}" for i in ids)
     dec.append(_decoder(ids))
-    return (galaxy("RegionKeys").replace("@regionKeys", "\n".join(enc))
+    return (galaxy("RegionKeys").replace("@checkDynamic", "@checkDynamic"+" ".join(pending)).replace("@regionKeys", "\n".join(enc))
             .replace("@regionValues", "\n".join(dec)))
 
 

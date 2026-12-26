@@ -1,0 +1,33 @@
+// Region membership is shared by the public fields, event listeners and
+// suspended frames. Build every shape before publishing any subscription.
+bool UMSB49_IO@id(int phase) {
+    bool absent=@guard;
+    bool wanted;
+@locals
+@owners
+    if (phase!=1) {
+@live
+    }
+    if (phase==0) { return true; }
+    wanted=UMS_LoadBool("@guardKey");
+@records
+    if (phase==1) { return true; }
+    if (phase==3) { return wanted==absent; }
+    if (phase!=2) { return false; }
+    if (wanted==absent) { return true; }
+    if (wanted) {
+        // Detach all registrations as a unit. The ordinary refresh pass
+        // will republish references before restoring trigger counters.
+@inactive
+@fresh
+@swap
+@clear
+    }
+    else {
+@create
+@publish
+@events
+    }
+    @guard=wanted;
+    return true;
+}
