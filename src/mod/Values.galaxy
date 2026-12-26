@@ -701,6 +701,7 @@ void UMS_PingState(string key,int ping,bool save) {
         UMS_SaveReal(key+"D",PingGetDepth(ping));
         UMS_SaveReal(key+"S",PingGetScale(ping));
         UMS_SaveReal(key+"R",PingGetRotation(ping));
+        UMS_SaveReal(key+"Duration",PingGetDuration(ping));
     }
     else if (UMSX_BankKeyExists(ums_src,ums_sec,"I"+key)) {
         target=UMS_LoadUnit(key);
@@ -716,6 +717,14 @@ void UMS_PingState(string key,int ping,bool save) {
         PingSetDepth(ping,UMS_LoadReal(key+"D"));
         PingSetScale(ping,UMS_LoadReal(key+"S"));
         PingSetRotation(ping,UMS_LoadReal(key+"R"));
+        // Old snapshots lack the engine duration. Preserve their constructor
+        // value instead of converting a missing record into a permanent ping.
+        if (UMSX_BankKeyExists(ums_src,ums_sec,"F"+key+"Duration")) {
+            PingSetDuration(ping,UMS_LoadReal(key+"Duration"));
+            if (PingGetDuration(ping)!=UMS_LoadReal(key+"Duration")) {
+                DataTableSetString(true,"UMS.FieldReport","Marker duration mismatch "+key);
+            }
+        }
         PingSetVisible(ping,UMS_LoadBool(key));
         if (ums_mask(PingGetPlayerGroup(ping))!=recipients) {
             DataTableSetString(true,"UMS.VerifyError","Marker recipients mismatch "+key);

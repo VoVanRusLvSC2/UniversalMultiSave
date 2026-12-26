@@ -8402,6 +8402,7 @@ void libA55E0401_gf_GuiPingState (string lp_key, int lp_ping, bool lp_save) {
         libA55E0401_gf_GuiSaveReal((lp_key + "D"), PingGetDepth(lp_ping));
         libA55E0401_gf_GuiSaveReal((lp_key + "S"), PingGetScale(lp_ping));
         libA55E0401_gf_GuiSaveReal((lp_key + "R"), PingGetRotation(lp_ping));
+        libA55E0401_gf_GuiSaveReal((lp_key + "Duration"), PingGetDuration(lp_ping));
     }
     else {
         if ((UMSX_BankKeyExists(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec, ("I" + lp_key)) == true)) {
@@ -8421,6 +8422,14 @@ void libA55E0401_gf_GuiPingState (string lp_key, int lp_ping, bool lp_save) {
             PingSetDepth(lp_ping, libA55E0401_gf_GuiLoadReal((lp_key + "D")));
             PingSetScale(lp_ping, libA55E0401_gf_GuiLoadReal((lp_key + "S")));
             PingSetRotation(lp_ping, libA55E0401_gf_GuiLoadReal((lp_key + "R")));
+            if ((UMSX_BankKeyExists(libA55E0401_gv_ums_src, libA55E0401_gv_ums_sec, (("F" + lp_key) + "Duration")) == true)) {
+                PingSetDuration(lp_ping, libA55E0401_gf_GuiLoadReal((lp_key + "Duration")));
+                if ((PingGetDuration(lp_ping) != libA55E0401_gf_GuiLoadReal((lp_key + "Duration")))) {
+                    DataTableSetString(true, "UMS.FieldReport", ("Marker duration mismatch " + lp_key));
+                }
+
+            }
+
             PingSetVisible(lp_ping, libA55E0401_gf_GuiLoadBool(lp_key));
             if ((libA55E0401_gf_GuiMask(PingGetPlayerGroup(lp_ping)) != lv_recipients)) {
                 DataTableSetString(true, "UMS.VerifyError", ("Marker recipients mismatch " + lp_key));

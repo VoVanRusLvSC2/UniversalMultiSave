@@ -67,9 +67,11 @@ const bindings=new Map();
 const windows=[false,true,false], ping={}, region={}, marker={};
 Object.assign(api,{
   IntToString:String,DataTableSetText:(_,k,v)=>bindings.set(k,v),DataTableGetText:(_,k)=>bindings.get(k),
+  DataTableSetTimer:(_,k,v)=>bindings.set(k,v),DataTableGetTimer:(_,k)=>bindings.get(k),
   DataTableSetInt:(_,k,v)=>bindings.set(k,v),DataTableGetInt:(_,k)=>bindings.get(k),
   DataTableValueExists:(_,k)=>bindings.has(k),
   TimerWindowCreate:()=>3,TimerWindowSetTitle:(_,v)=>api.title=v,TimerWindowShowBorder:(_,v)=>api.border=v,
+  PlayerType:()=>1,PlayerStatus:()=>1,c_playerTypeUser:1,c_playerStatusActive:1,
   PlayerGroupSingle:p=>p,TimerWindowVisible:(_,p)=>windows[p],TimerWindowShow:(_,p,v)=>windows[p]=v,
   Point:(x,y)=>[x,y,0,0],PointGetX:p=>p[0],PointGetY:p=>p[1],
   RegionGetAttachUnit:r=>r.host??null,RegionGetCenter:r=>r.center,
@@ -85,7 +87,7 @@ for(const key of ['Match','Mismatch']){
  api['MarkerGet'+key+'Flag']=(m,i)=>m[key][i];
  api['MarkerSet'+key+'Flag']=(m,i,v)=>m[key][i]=v;
 }
-for(const prop of ['Position','Color','Unit','PlayerGroup','Tooltip','Depth','Scale','Rotation','Visible']){
+for(const prop of ['Position','Color','Unit','PlayerGroup','Tooltip','Depth','Scale','Rotation','Duration','Visible']){
  api[(prop==='Visible'?'PingIs':'PingGet')+prop]=()=>ping[prop];
  api['PingSet'+prop]=(_,v)=>ping[prop]=v;
 }
@@ -100,7 +102,7 @@ for(const [,name,args,body] of source.matchAll(/^void (UMS_\w+State)\(([^)]*)\) 
  vm.runInNewContext('function '+name+'('+args.replace(/\w+ (\w+)/g,'$1')+') '+body.replace(/^    (?:int|string|unit|point|color|playergroup) /gm,'    let '),api);
 }
 region.point=values.Point;
-Object.assign(ping,{Position:values.Point,Color:values.Color,Unit:units[2],PlayerGroup:2,Tooltip:'ping',Depth:1,Scale:2,Rotation:9,Visible:true});
+Object.assign(ping,{Position:values.Point,Color:values.Color,Unit:units[2],PlayerGroup:2,Tooltip:'ping',Depth:1,Scale:2,Rotation:9,Duration:15.5,Visible:true});
 Object.assign(marker,{unit:units[2],player:1,Match:[true,false,true,false],Mismatch:[false,true,false,true]});
 const live=save=>{
  api.UMS_WindowState('window',3,save);
@@ -132,12 +134,21 @@ api.ums_fromMask=m=>m===2?4:m;
 Object.assign(ping,savedPing);
 api.UMS_PingState('free',4,true);
 for(let i=0;i<100;i++){
- Object.assign(ping,{Position:[90,80],Color:[1,0,0,0],PlayerGroup:0,Tooltip:'future',Depth:0,Scale:0,Rotation:0,Visible:false});
+ Object.assign(ping,{Position:[90,80],Color:[1,0,0,0],PlayerGroup:0,Tooltip:'future',Depth:0,Scale:0,Rotation:0,Duration:1,Visible:false});
  api.UMS_PingState('free',4,false);
  assert.deepEqual(ping,{...savedPing,PlayerGroup:4});
  assert(!bindings.has('UMS.VerifyError')&&!bindings.has('UMS.FieldReport'));
 }
-for(const [prop,bad] of Object.entries({PlayerGroup:2,Position:[2,4],Color:[0,1,.5,0],Depth:0,Scale:0,Rotation:0})){
+// An explicit zero and a checkpoint predating duration capture differ.
+store.delete('FfreeDuration');
+ping.Duration=42;
+api.UMS_PingState('free',4,false);
+assert.equal(ping.Duration,42);
+store.set('FfreeDuration','0');
+api.UMS_PingState('free',4,false);
+assert.equal(ping.Duration,0);
+store.set('FfreeDuration',String(savedPing.Duration));
+for(const [prop,bad] of Object.entries({PlayerGroup:2,Position:[2,4],Color:[0,1,.5,0],Depth:0,Scale:0,Rotation:0,Duration:0})){
  const fn='PingSet'+prop,original=api[fn];
  api[fn]=()=>{ping[prop]=bad};
  api.UMS_PingState('free',4,false);
