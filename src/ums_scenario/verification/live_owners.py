@@ -129,6 +129,10 @@ def verify_live_owners(stream, ends, rows):
     order = {}
     calls = Counter()
     words = [token.text for token in stream]
+    # The interleaved allocation pass has its own exact token contract.
+    # Require the ordinary per-field property pass separately, exactly once.
+    from .branch_order import verify_runs
+    repairs = verify_runs(words, ends, rows, [r.split("\t") for r in rows if r.startswith("BuilderControl49\t")])
     from .decorations import verify as verify_decorations
     verify_decorations(words, ends, rows, raw, split)
     from .displaced import verify_displaced
@@ -167,6 +171,8 @@ def verify_live_owners(stream, ends, rows):
             continue
         key = None
         for j in range(brace+1, ends[brace]):
+            if j in repairs:
+                continue
             if words[j].startswith('"A') and words[j-1] == "=":
                 key = words[j]
                 key_index = j

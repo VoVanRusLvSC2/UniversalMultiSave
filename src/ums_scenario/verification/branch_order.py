@@ -27,7 +27,8 @@ def verify_runs(words, ends, rows, built):
     if claims != seen:
         raise ValueError("Unverified branch order claim")
     if not plans:
-        return
+        return set()
+    covered=set()
     slots = {child:(kind, parent, codec) for _,_,child,parent,kind,codec,_ in built}
     starts = [i+3 for i,w in enumerate(words) if w=="UMS_AutoPrepareFields"
               and words[i+1:i+4]==["(",")","{"]]
@@ -46,3 +47,6 @@ def verify_runs(words, ends, rows, built):
         matches = [i for i,w in enumerate(body) if w==expected[0] and body[i:i+len(expected)]==expected]
         if len(matches)!=1:
             raise ValueError("Missing or reordered branch replay")
+        first=starts[0]+1+matches[0]
+        covered.update(range(first,first+len(expected)))
+    return covered
