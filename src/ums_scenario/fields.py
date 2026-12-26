@@ -1078,9 +1078,14 @@ def generate(
                 if child in certified_decorations or (child in graph.built and graph.built[child][2]=="Raw48"):
                     graph.cursor_owners[child]=parent
                     report.append(f"CursorOwner49\tControl\t{child}\t{parent}")
-        for parent in sorted((art_windows & private & builders.keys()) - graph.windows.keys()):
+        from .verification import window_art
+        art_recipes = {}
+        for parent in sorted((art_windows & private & builders.keys() & eligible) - graph.windows.keys()):
             graph.private_windows[parent]=()
-            report.append(f"ArtWindow49\tDialog\t{parent}")
+            art_recipes[parent] = window_art.describe(parent, builders[parent])
+            report.append(f"ArtWindow49\tDialog\t{parent}\t{art_recipes[parent]}")
+        if art_recipes:
+            signature = (signature, "window-art49", sorted(art_recipes.items()))
         for parent,members in closed_windows.items():
             if parent not in private or len(members)!=1 or members[0] not in graph.inherited_labels:
                 continue

@@ -17,11 +17,13 @@ def verify(words, ends, rows):
             or {r[2] for r in entries}!=claimed):
         raise ValueError("Missing or duplicate private window")
     for row in art:
-        if len(row)!=3 or row[1]!="Dialog" or row[2] in claimed or (
+        if len(row)!=4 or row[1]!="Dialog" or row[2] in claimed or (
                 f"DialogLifetime\tDialog\t{row[2]}\tPrivate constructor, 0 children, explicit absence" not in rows):
             raise ValueError("Invalid artwork lifetime")
         claimed.add(row[2])
-        entries.append([*row,""])
+        entries.append([*row[:3],""])
+    from . import window_art
+    window_art.verify(words, ends, [(r[2],r[3]) for r in art])
     phases={"UMS_AutoSave","UMS_AutoCheckFields","UMS_AutoPrepareFields","UMS_AutoRestore"}
     bodies={}
     for i,name in enumerate(words[:-2]):

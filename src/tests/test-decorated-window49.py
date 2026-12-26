@@ -120,14 +120,22 @@ true
 print("PASS record window lifetime x100, restore from absence, repeated preparation and alias exclusions")
 
 from ums_scenario.parser.lexer import tokens,pairs
-from ums_scenario.verification.private_windows import verify
+from ums_scenario.verification.live_owners import verify_live_owners
 from ums_scenario.templates import galaxy
 def audit(text):
     stream=list(tokens(text))
-    verify([t.text for t in stream],pairs(stream),report.splitlines())
+    verify_live_owners(stream,pairs(stream),report.splitlines())
 
 audit(code)
-for bad in (code.replace('UMSF49_ArtRecord("A','UMSF49_ArtRecord("B'),
+instrumented=code.replace("libNtve_gf_CreateDialogItemImage(", "UMSX_libNtve_gf_CreateDialogItemImage(")
+assert instrumented!=code
+audit(instrumented)
+for bad in (code.replace("DialogGetTransparency(id)","0.0"),
+            code.replace("image.dds","other.dds"),
+            code.replace("UMSX_DialogDestroy(umsPair","SkipDestroy(umsPair"),
+            code.replace("UMSX_DialogDestroy(gv_panel.lv_window)","UMSX_DialogDestroy(0)"),
+            code.replace("DialogSetImageVisible(DialogLastCreated(),false)", "DialogSetImageVisible(DialogLastCreated(),true)"),
+            code.replace('UMSF49_ArtRecord("A','UMSF49_ArtRecord("B'),
             code.replace('UMSF49_PrivateWindow(k,gv_panel.lv_window)','true'),
             code.replace('UMS_SaveInt(k+"Life",1)','UMS_SaveInt(k+"Life",2)')):
     assert bad!=code
@@ -154,3 +162,15 @@ row={BkLive:"1",IkLife:"2"};payload=false;
 !UMSF49_ArtRecord("k") && errors===15
 """)
 print("PASS art bank preflight, missing payload, conflicting flags and packed phase mutations")
+
+two=record.replace(image,image+"\n"+image.replace("image.dds","frame.dds"))
+code,report=generate(two,[],[],expanded=True)
+audit(code)
+swapped=code.replace("image.dds","temp.dds").replace("frame.dds","image.dds").replace("temp.dds","frame.dds")
+try:
+    audit(swapped)
+except ValueError as error:
+    assert "artwork constructor" in str(error)
+else:
+    raise AssertionError("reversed decorations accepted")
+print("PASS packed art constructor, draw order, retirement and failed child cleanup mutations")

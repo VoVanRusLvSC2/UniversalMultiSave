@@ -96,6 +96,9 @@ def verify(stream, ends, rows):
     built_supported.update(r.split("\t")[2] for r in rows if r.startswith("Partial\tControl\t")
                            and "\tBuilder stock control." in r and r.split("\t")[2] in cursor)
     if not windows and not entries and not supported and not built and not built_supported:
+        # Anonymous artwork has no named child to trigger the staged checks.
+        from .private_windows import verify as verify_private
+        verify_private([token.text for token in stream], ends, rows)
         return
     positions = {line.split("\t")[2] for line in rows if line.startswith("OwnedPosition\tControl\t")}
     links = {line.split("\t")[2]:line.split("\t")[3] for line in rows if line.startswith("WidgetPreflight\t")}
