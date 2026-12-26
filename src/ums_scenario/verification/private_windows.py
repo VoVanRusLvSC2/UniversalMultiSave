@@ -9,6 +9,15 @@ def verify(words, ends, rows):
     claimed={r.split("\t")[2] for r in rows if r.startswith("Supported\tDialog\t")
              and "\tPrivate window with staged child." in r}
     art=[r.split("\t") for r in rows if r.startswith("ArtWindow49\t")]
+    histories=[r.split("\t")[2] for r in rows if r.startswith("ArtHistory49\tDialog\t")]
+    if len(set(histories))!=len(histories) or set(histories)-{r[2] for r in art}:
+        raise ValueError("Invalid history ownership")
+    if histories:
+        packed="".join(words)
+        if packed.count("".join(t.text for t in tokens(galaxy("ArtHistory49"))))!=1:
+            raise ValueError("Missing window history")
+    elif "UMSF49_ArtHandoff" in words:
+        raise ValueError("Unreported window history")
     if not entries and not claimed and not art:
         if "UMSF49_PrivateRecord" in words or "UMSF49_PrivateWindow" in words:
             raise ValueError("Unreported private window")
@@ -78,6 +87,16 @@ def verify(words, ends, rows):
                 f'elseif(!UMS_LoadBool(k+"Live")&&UMS_LoadInt(k+"Life")==1&&{parent}>0){{UMSX_Retire{key}();}}',
             "UMS_AutoRestore":addr+f'if(!UMSF49_PrivateWindow(k,{parent})){{return;}}',
         }
+        if parent in histories:
+            recipe=galaxy("ArtPrepare49").replace("@key",key).replace("@owner",parent)
+            assignment=f'{parent}=UMSF49_ArtHandoff("{key}",{parent},DialogLastCreated());'
+            if packed.count(assignment)!=1 or packed.count("".join(t.text for t in tokens(recipe)))!=1:
+                raise ValueError("Broken window history "+parent)
+            checks["UMS_AutoPrepareFields"]=checks["UMS_AutoPrepareFields"].replace(
+                addr,addr+f'if(!UMSF49_ArtPrepare{key}()){{return;}}',1)
+            checks["UMS_AutoSave"]+='if(!UMSF49_ArtHistory(k,0)){return;}'
+            checks["UMS_AutoCheckFields"]+=f'if(!UMSF49_ArtHistory("{key}",1)){{returnfalse;}}'
+            checks["UMS_AutoRestore"]+='if(!UMSF49_ArtHistory(k,2)){return;}'
         for phase,check in checks.items():
             if bodies[phase].count(check)!=1:
                 raise ValueError("Wrong private window transfer "+parent+" in "+phase)

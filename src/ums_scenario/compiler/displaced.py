@@ -19,6 +19,7 @@ class Handoffs:
         self.edits = {}
         self.counts = {}
         self.histories = {}
+        self.art = set()
 
     @cached_property
     def source(self):
@@ -38,6 +39,32 @@ class Handoffs:
         for name, axes, start, parent in tree["widgets"]["buttonTransfers"]:
             sites[name].append((axes, start, ends.get(start), parent))
         return sites
+
+    @cached_property
+    def art_sites(self):
+        sites = defaultdict(list)
+        if "UMSF49_ArtHandoff" in self.source:
+            return sites
+        tree = index(self.source)
+        if tree["errors"]:
+            return sites
+        ends = {start: end for start, end, _, name, arity in tree["calls"]
+                if name == "DialogLastCreated" and not arity}
+        for name, axes, start in tree["widgets"]["assignmentAxes"]:
+            if start in ends and not axes:
+                sites[name].append((start, ends[start]))
+        return sites
+
+    def bind_art(self, path):
+        # The original recipe must have exactly one executable publication.
+        sites = self.art_sites[path]
+        if len(sites) != 1 or sites[0][0] in self.edits:
+            return False
+        start, end = sites[0]
+        key = binding_key(path, "Dialog")
+        self.edits[start] = end, f'UMSF49_ArtHandoff("{key}",{path},'
+        self.art.add(path)
+        return True
 
     def bind(self, path, slots, owner):
         """Require a complete match across the executable sections."""
@@ -75,6 +102,10 @@ class Handoffs:
         if not self.edits:
             return self.map_script
         declaration = "int UMSF48_Handoff(string key,int previous,int current);\n"
+        if not self.counts:
+            declaration = ""
+        if self.art:
+            declaration += "int UMSF49_ArtHandoff(string key,int previous,int current);\n"
         return declaration + self._render(0, self.boundary)
 
     def workers(self):

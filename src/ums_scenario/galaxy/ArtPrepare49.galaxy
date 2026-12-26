@@ -1,0 +1,38 @@
+// Retain the common prefix in creation order. The ordinary private
+// constructor handles the final head once the prefix has been restored.
+bool UMSF49_ArtPrepare@key() {
+    int count=UMSF49_ArtCount("@key");
+    int target=UMS_LoadInt("@keyArtCount")-1;
+    int previous;
+    string slot;
+    if (target<0 || target>=2048 || count<0 || count>=2048) {
+        DataTableSetString(true,"UMS.VerifyError","Invalid history @key");
+        return false;
+    }
+    while (count>target) {
+        slot="@key_Old"+IntToString(count);
+        previous=DataTableGetInt(true,"UMS.art."+slot);
+        if (previous<=0 || previous==@owner) {
+            DataTableSetString(true,"UMS.VerifyError","Missing prior "+slot);
+            return false;
+        }
+        if (@owner>0) { UMSX_Retire@key(); }
+        @owner=previous;
+        UMS_RegisterDialog("@key",@owner);
+        UMS_RegisterDialog(slot,0);
+        DataTableValueRemove(true,"UMS.art."+slot);
+        count-=1;
+        DataTableSetInt(true,"UMS.art.@key",count);
+    }
+    while (count<target) {
+        if (@owner<=0) { UMSX_UI@key(); }
+        if (@owner<=0) {
+            DataTableSetString(true,"UMS.VerifyError","Cannot rebuild @key");
+            return false;
+        }
+        @owner=UMSF49_ArtHandoff("@key",@owner,c_invalidDialogId);
+        UMS_RegisterDialog("@key",0);
+        count+=1;
+    }
+    return true;
+}

@@ -1,0 +1,61 @@
+// The map variable owns the newest window. Older windows may still be visible.
+// Keep their creation order independent of the engine IDs, including on reload.
+int UMSF49_ArtCount(string key) {
+    string head="UMS.art."+key;
+    if (!DataTableValueExists(true,head)) { return 0; }
+    return DataTableGetInt(true,head);
+}
+
+int UMSF49_ArtHandoff(string key,int previous,int current) {
+    int count;
+    string slot;
+    if (previous<=0 || previous==current) { return current; }
+    count=UMSF49_ArtCount(key)+1;
+    slot=key+"_Old"+IntToString(count);
+    DataTableSetInt(true,"UMS.art."+slot,previous);
+    DataTableSetInt(true,"UMS.art."+key,count);
+    UMS_RegisterDialog(slot,previous);
+    return current;
+}
+
+// A registry has at most 2048 entries, including the head. Validate every
+// earlier window against its own record before changing the current world.
+bool UMSF49_ArtHistory(string key,int phase) {
+    int count=UMSF49_ArtCount(key);
+    int saved;
+    int i=1;
+    int id;
+    string slot;
+    string error="UMS.VerifyError";
+    if (phase==0) { saved=count; }
+    else { saved=UMS_LoadInt(key+"ArtCount")-1; }
+    if (phase!=2) { error="UMS.Block"; }
+    if (saved<0 || saved>=2048 || (phase==2 && saved!=count) ||
+        (phase!=0 && saved>0 && !UMS_LoadBool(key+"Live"))) {
+        DataTableSetString(true,error,"Window history count "+key);
+        return false;
+    }
+    while (i<=saved) {
+        slot=key+"_Old"+IntToString(i);
+        if (phase!=1) {
+            if (!DataTableValueExists(true,"UMS.art."+slot)) {
+                DataTableSetString(true,error,"Missing window "+slot);
+                return false;
+            }
+            id=DataTableGetInt(true,"UMS.art."+slot);
+            if (id<=0) {
+                DataTableSetString(true,error,"Invalid window "+slot);
+                return false;
+            }
+        }
+        if (phase==0) { UMS_SaveBool(slot+"Live",true); }
+        else if (!UMS_LoadBool(slot+"Live") || !UMSF49_WindowRecord(slot)) {
+            DataTableSetString(true,error,"Invalid window record "+slot);
+            return false;
+        }
+        else if (phase==2 && !UMSF49_VerifyWindow(slot,id)) { return false; }
+        i+=1;
+    }
+    if (phase==0) { UMS_SaveInt(key+"ArtCount",count+1); }
+    return true;
+}

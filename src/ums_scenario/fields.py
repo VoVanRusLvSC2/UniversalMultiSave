@@ -1082,6 +1082,9 @@ def generate(
         art_recipes = {}
         for parent in sorted((art_windows & private & builders.keys() & eligible) - graph.windows.keys()):
             graph.private_windows[parent]=()
+            if handoffs is not None and handoffs.bind_art(parent):
+                graph.art_history.add(parent)
+                report.append(f"ArtHistory49\tDialog\t{parent}")
             art_recipes[parent] = window_art.describe(parent, builders[parent])
             report.append(f"ArtWindow49\tDialog\t{parent}\t{art_recipes[parent]}")
         if art_recipes:
@@ -1108,6 +1111,12 @@ def generate(
                                              scripts, report, lines, closed_windows)
         if (graph.cursor_owners or graph.private_windows) and not (graph.edges or verified_windows):
             lines.append(galaxy("WindowGraph49"))
+        if graph.art_history:
+            lines.append(galaxy("ArtHistory49"))
+            for parent in sorted(graph.art_history):
+                lines.append(galaxy("ArtPrepare49").replace("@key",binding_key(parent,"Dialog"))
+                             .replace("@owner",parent))
+            signature=(signature,"art-history49",sorted(graph.art_history))
         if graph.private_windows:
             lines.append(galaxy("PrivateWindow49"))
             signature=(signature,"private-window49",sorted(graph.private_windows.items()))

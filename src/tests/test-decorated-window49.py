@@ -174,3 +174,72 @@ except ValueError as error:
 else:
     raise AssertionError("reversed decorations accepted")
 print("PASS packed art constructor, draw order, retirement and failed child cleanup mutations")
+
+from ums_scenario.compiler.displaced import Handoffs
+hand=Handoffs(record)
+code,report=generate(record,[],[],expanded=True,handoffs=hand)
+assert field in hand.art
+packed=hand.apply()+"\n"+code
+verify_worker(packed)
+audit(packed)
+
+for old in ("UMSF49_ArtHistory(k,2)", "UMSF49_ArtHistory(k,0)", "previous==", "UMSF49_ArtHandoff("):
+    try:
+        audit(packed.replace(old,"Missing("))
+    except ValueError:
+        pass
+    else:
+        raise AssertionError(old)
+
+vm=quickjs.Context()
+install(vm,galaxy("ArtHistory49"))
+install(vm,galaxy("ArtPrepare49").replace("@key","Head").replace("@owner","head"))
+vm.eval("""
+let head=0, seq=0, table={}, reg={}, bank={}, live=new Set(), error="";
+const c_invalidDialogId=-1,IntToString=String;
+function DataTableValueExists(_,k){return k in table}
+function DataTableGetInt(_,k){return table[k]||0}
+function DataTableSetInt(_,k,v){table[k]=v}
+function DataTableSetString(_,k,v){error=k}
+function DataTableValueRemove(_,k){delete table[k]}
+function UMS_RegisterDialog(k,v){reg[k]=v}
+function UMS_SaveInt(k,v){bank[k]=v}
+function UMS_SaveBool(k,v){bank[k]=v}
+function UMS_LoadInt(k){return bank[k]||0}
+function UMS_LoadBool(k){return !!bank[k]}
+function UMSF49_WindowRecord(k){return bank[k+"Live"]}
+function UMSF49_VerifyWindow(k,id){return id===reg[k] && live.has(id)}
+function UMSX_UIHead(){head=++seq; live.add(head)}
+function UMSX_RetireHead(){live.delete(head);head=0}
+function publish(){
+    live.add(++seq);
+    head=UMSF49_ArtHandoff("Head",head,seq);
+    reg.Head=head;
+}
+function save(){
+    bank={HeadLive:head>0};
+    if(!UMSF49_ArtHistory("Head",0)) throw Error(error);
+    return bank;
+}
+function restore(snapshot,n){
+    bank=snapshot;
+    if(!UMSF49_ArtHistory("Head",1)||!UMSF49_ArtPrepareHead())throw Error(error);
+    if(bank.HeadLive && head<=0)UMSX_UIHead();
+    if(!bank.HeadLive && head>0)UMSX_RetireHead();
+    reg.Head=head;
+    if(!UMSF49_ArtHistory("Head",2)||live.size!==n ||
+       [...live].join()!==Array.from({length:n},(_,i)=>i===n-1?head:reg["Head_Old"+(i+1)]).join())
+        throw Error("history mismatch "+n);
+}
+let empty=save();
+publish();let first=save();
+publish();publish();let third=save();
+for(let i=0;i<100;i++){
+    restore(first,1);publish();restore(third,3);restore(third,3);restore(empty,0);restore(third,3);
+}
+delete bank.Head_Old2Live;
+if(UMSF49_ArtHistory("Head",1)||error!=="UMS.Block")throw Error("missing slot");
+delete table["UMS.art.Head_Old2"];
+if(UMSF49_ArtHistory("Head",0)||error!=="UMS.Block")throw Error("bad save");
+""")
+print("PASS repeated artwork publications, rollback, empty state, history corruption x100")
