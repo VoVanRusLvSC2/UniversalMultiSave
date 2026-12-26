@@ -129,11 +129,19 @@ assert inventory(source+"void Observe(){RegionContainsPoint(gv_stage.pad,Point(1
 
 from ums_scenario.verification.region_batches import verify_batches
 from ums_scenario.parser.lexer import tokens,pairs
-def audit(script):
+def audit(script,packed=False):
     stream=list(tokens(script))
-    verify_batches(stream,pairs(stream),report.splitlines())
+    verify_batches(stream,pairs(stream),report.splitlines(),packed=packed)
 
 audit(code)
+instrumented=code.replace("TriggerAddEventUnitRegion(","UMSX_TriggerAddEventUnitRegion(")
+audit(instrumented.replace("TriggerDestroy(","UMSX_TriggerDestroy("),True)
+try:
+    audit(instrumented,True)
+except ValueError:
+    pass
+else:
+    raise AssertionError("Missing packed destruction hook")
 assert "Supported\tregion\tgv_stage.pad\tOrdered shared registration" in report
 for old,new in (("RegionGetBoundsMin(gv_stage.pad)","RegionGetBoundsMax(gv_stage.pad)"),
                 ("gt_Left,null,gv_stage.pad,true","gt_Left,null,gv_stage.pad,false"),

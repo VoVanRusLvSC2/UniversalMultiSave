@@ -791,7 +791,7 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
         inventory["playerEventSelectors"]=player_sites
     if any(row.startswith("RegionReplay49\t") for row in startup):
         from ums_scenario.verification.region_batches import verify_batches
-        verify_batches(stream,ends,startup)
+        verify_batches(stream,ends,startup,packed=True)
     bindings=verify_startup_regions(stream,ends,startup,region_manifest)
     if inventory is not None and bindings:
         inventory["startupRegions"]=bindings

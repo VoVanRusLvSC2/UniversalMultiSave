@@ -4,7 +4,7 @@ from ..compiler.region_batches import render
 from ..parser.lexer import tokens
 
 
-def verify_batches(stream, ends, rows):
+def verify_batches(stream, ends, rows, *, packed=False):
     plans = {}
     callbacks = {}
     recipes = {}
@@ -59,6 +59,11 @@ def verify_batches(stream, ends, rows):
             raise ValueError("Missing shared region identity")
         expected=render(number,(guard,ops,handlers),keys)
         template=[t.text for t in tokens(expected)]
+        # Final observer instrumentation rewrites both native calls. Require
+        # the entire packed sequence so a missing hook cannot pass as raw.
+        if packed:
+            hooked={"TriggerAddEventUnitRegion","TriggerDestroy"}
+            template=["UMSX_"+w if w in hooked else w for w in template]
         if bodies[name]!=template[template.index("{")+1:-1]:
             raise ValueError("Altered shared region replay "+guard)
         for phase,owner in enumerate(phases):
