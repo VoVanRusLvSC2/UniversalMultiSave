@@ -1116,6 +1116,8 @@ def generate(
     from .compiler.widget_slots import bind_panels, resolve_slots
     widget_slots = resolve_slots(fade_rows, scripts, observed, isolated, unbound_cells, scalar)
     if bind_panels(fade_rows,scripts,widget_slots,conflicts,report):
+        if not any("void UMSL47_ForgetControl(" in line for line in lines):
+            lines.append(galaxy("ForgetControl"))
         lines.append(galaxy("PanelRepair49"))
     emit.transfer(lines,
         emit.FieldLayout(

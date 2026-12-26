@@ -111,6 +111,9 @@ api.DataTableSetString=(_,key,msg)=>errors.push([key,msg]);
 api.c_triggerControlTypePanel=6;
 api.DialogControlGetType=id=>id===60 ? 6 : 2;
 api.UMS_LoadBool=k=>saved.get(k);
+api.UMS_SaveInt=(k,v)=>saved.set(k,v);
+api.UMS_LoadInt=k=>saved.get(k)??0;
+api.c_invalidDialogControlId=-1;
 let created=0,applied=0;
 api.DialogControlCreateInPanelFromTemplate=(panel,kind,layout)=>{
     assert.deepEqual([panel,kind,layout],[60,2,"Image"]);
@@ -183,3 +186,43 @@ root(false);
 assert.match(errors[0][1],/dialog mismatch/);
 assert.equal(panels,100);
 console.log("PASS panel plus child x100 with recycled handles, duplicate loads and foreign dialog rejection");
+
+api.UMSL47_Claim("window",false,dialog);
+register(60);
+api.UMSL47_Claim("host",true,60);
+const retired=[];
+api.UMSL47_ForgetControl=id=>retired.push(id);
+api.DialogControlDestroy=id=>assert.equal(retired.at(-1),id);
+errors.length=0;
+for(let i=0;i<100;i++){
+    const empty=i%2?0:-1;
+    api.UMSP49_Transfer("pic",empty,"host",60,2,"Image",true);
+    register(61,60);
+    api.UMSL47_Claim("pic",true,61);
+    assert.equal(transfer(false),empty);
+    assert.equal(transfer(false),empty);
+    assert.equal(retired.length,i+1);
+}
+assert.deepEqual(errors,[]);
+register(61,60);
+api.UMSL47_Claim("pic",true,61);
+saved.set("picPanelEmpty49",3);
+assert.equal(transfer(false),61);
+assert.match(errors.pop()[1],/Invalid empty/);
+saved.delete("picPanelEmpty49");
+assert.equal(transfer(false),61);
+assert.equal(retired.length,100);
+console.log("PASS empty template rollback x100 preserves zero, invalid, legacy and corrupt slots");
+
+saved.set("picPanelEmpty49",1);
+register(62);
+api.UMSL47_Claim("host",true,62);
+assert.equal(transfer(false),61);
+assert.match(errors.pop()[1],/Foreign panel child/);
+api.UMSL47_Claim("host",true,60);
+api.UMSL47_DialogControlDestroy(61);
+register(61,60);
+assert.equal(transfer(false),0);
+assert.deepEqual(errors,[]);
+assert.equal(retired.length,100);
+console.log("PASS empty rollback preserves foreign children and recycled IDs");
