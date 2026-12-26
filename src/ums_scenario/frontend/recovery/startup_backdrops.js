@@ -41,7 +41,7 @@ function umsStartupBackdrops(file,body,chain,out,{tag,spell,call,defs,hiddenCall
             return e && spell(e.left)===parent && spell(e.right)==="c_invalidDialogId";
         });
         if(decl.length!==1 || clears.length!==1 || decl[0].end>=clears[0].pos || decl[0].end>=image.pos) continue;
-        out.push({chain,ordinal:"backdrop"+i,decl:decl[0].end,stop:body[i+1].end,
+        out.push({chain,ordinal:"backdrop:"+parent,decl:decl[0].end,stop:body[i+1].end,
                   reset:clears[0].end,image:true,parent});
     }
 }

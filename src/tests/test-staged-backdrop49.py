@@ -1,5 +1,5 @@
 from ums_scenario.compiler.dialogs import project_families
-from ums_scenario.frontend.recovery_ast import index
+import re
 source="""int gv_ui; int gv_caption;
 trigger gt_show;
 void InitGlobals(){gv_ui=c_invalidDialogId;gv_caption=c_invalidDialogControlId;}
@@ -29,6 +29,12 @@ result=retain_controls({},source)
 assert result.count("gv_umsOverlay49_")==3, result
 assert result==retain_controls({},result)
 assert result.count("Wait(")==source.count("Wait(")
+prefix = " Wait(0.0,c_timeGame);\n"
+shifted = retain_controls({},source.replace(" DialogCreate",prefix+" DialogCreate"))
+assert re.findall(r"gv_umsOverlay49_\w+", shifted)==re.findall(r"gv_umsOverlay49_\w+", result)
+block = source[source.index(" DialogCreate"):source.index(" return true;")]
+double = source.replace(block,block+block)
+assert retain_controls({},double)==double
 closed={}
 builders,children,private=project_families(result,closed_windows=closed)
 assert len(closed["gv_ui"])==2 and closed["gv_ui"]==private["gv_ui"]

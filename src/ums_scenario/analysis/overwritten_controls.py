@@ -1,4 +1,5 @@
 """Give a discarded stock control its own stable storage in the game copy."""
+from collections import Counter
 from hashlib import sha256
 
 from ..frontend.recovery_ast import index
@@ -11,7 +12,13 @@ def anchor_edits(tree, sources, path):
     constructor result and all proven relative uses to a persistent slot.
     """
     text = sources[path]
-    for site in tree["widgets"].get("startupCaptions", ()):
+    captions = tree["widgets"].get("startupCaptions", ())
+    # Separate callbacks can construct the same parent. A single slot would
+    # then silently discard one of its children.
+    backgrounds = Counter(s["parent"] for s in captions if "reset" in s)
+    for site in captions:
+        if "reset" in site and backgrounds[site["parent"]] != 1:
+            continue
         chain, decl, stop = site["chain"], site["decl"], site["stop"]
         identity = f'{chain[0]}#{site["ordinal"]}'
         prefix = "gv_umsOverlay49_" if site.get("image") else "gv_umsCaption48_"
