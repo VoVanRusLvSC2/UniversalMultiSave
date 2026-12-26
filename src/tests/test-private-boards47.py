@@ -67,3 +67,37 @@ assert vm.eval("state.birth=10;state.count=2;run(99).includes('identity')")
 assert vm.eval("state.count=4;state.sorts=1;run(99).includes('identity')")
 assert vm.eval("bag.k=0;bag.kBoard=0;!run(0)&&!!run(99)")
 print("PASS fresh scoreboard handle rebind, missing and stale slots, changed birth, cells and sort count")
+
+def panel(name, cols):
+    return f"""
+int gv_{name};
+void make{name}(){{
+    BoardCreate({cols},2,StringExternal("{name}"),Color(100,100,100));
+    gv_{name}=BoardLastCreated();
+    BoardItemSetText(BoardLastCreated(),1,1,StringExternal("Info"));
+    BoardShowAll(true,PlayerGroupAll());
+    Wait(1,c_timeGame);
+    BoardItemSetText(gv_{name},1,1,StringExternal("Later"));
+}}
+"""
+
+multi = panel("waves",2)+panel("kills",3)+"""
+void InitGlobals(){gv_waves=c_boardNone;gv_kills=c_boardNone;}
+void InitMap(){InitGlobals();}
+"""
+assert private_boards(multi)=={"gv_waves","gv_kills"}
+for bad in (multi.replace("BoardCreate(3","BoardCreate(2"),
+            multi.replace("BoardShowAll","Other",1),
+            multi.replace("gv_kills=BoardLastCreated","gv_waves=BoardLastCreated"),
+            multi.replace("BoardItemSetText(gv_kills","BoardItemSetText(BoardLastCreated()"),
+            multi.replace("gv_kills=BoardLastCreated","Wait(1,0);gv_kills=BoardLastCreated"),
+            multi.replace("InitGlobals();","InitGlobals();InitGlobals();"),
+            multi+"void Leak(){Export(gv_kills);}",
+            multi+"void BoardShowAll(bool b,playergroup g){}"):
+    assert not private_boards(bad), bad
+code,report=generate(multi,(),(),expanded=True)
+assert report.count("Private board slot.")==2
+stream=list(tokens(code))
+verify_startup_bindings(stream,pairs(stream),report.splitlines())
+assert route_observers(multi).count("UMSX_BoardShowAll(")==2
+print("PASS independent scoreboard builders, cursor fences and distinct constructor identities")

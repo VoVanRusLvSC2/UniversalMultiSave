@@ -112,3 +112,31 @@ a.UMSX_BoardIO(false);
 assert.deepEqual(boards.get(a.UMSX_BoardHandle(slot)),{cols:2,rows:2,title:'Original',tint:'red'});
 assert.equal(a.uxSkipped,0);
 console.log('PASS board state x100 with remapped seats, zero and negative scores, sort priorities and inherited defaults');
+
+// A fresh party can create the same two boards in the opposite order.
+for (const key of Object.keys(bank)) delete bank[key];
+a.UMSX_BoardDestroy(a.UMSX_BoardHandle(1));
+const waves=a.UMSX_BoardCreate(2,2,'Waves','red');
+const kills=a.UMSX_BoardCreate(3,17,'Kills','red');
+a.UMSX_BoardItemSetText(waves,1,-1,'4');
+a.UMSX_BoardItemSetText(kills,1,-1,'31');
+a.UMSX_BoardShowAll(true,[1,2]);
+a.UMSX_BoardIO(true);
+for(let cycle=0;cycle<100;cycle++){
+ for (const pos of [1,2]) a.UMSX_BoardDestroy(a.UMSX_BoardHandle(pos));
+ table['UMS.board.birth']=bank.BD1_birth-1;
+ a.UMSX_BoardCreate(3,17,'Kills','red');
+ a.UMSX_BoardCreate(2,2,'Waves','red');
+ a.UMSX_BoardShowAll(false,[1,2]);
+ a.UMSX_BoardIO(false);
+ assert.equal(boards.size,2);
+ for(const [pos,title,value] of [[1,'Waves','4'],[2,'Kills','31']]){
+   const handle=a.UMSX_BoardHandle(pos), board=boards.get(handle);
+   assert.equal(board.title,title);
+   assert.deepEqual(board['Text1,-1'],[value]);
+   a.UMSX_BoardItemSetText(handle,1,-1,'next');
+   assert.deepEqual(board['Text1,-1'],['next']);
+ }
+ assert.deepEqual(visible,{1:true,2:true});
+}
+console.log('PASS reordered scoreboard creation, repeated rollback and continuation x100');

@@ -365,8 +365,10 @@ function umsPrivateBoards(source) {
     const slots=new Set(), rejected=new Set(), assigned=new Set(), calls=[], bindings=[];
     const pure=new Set(["Color","StringToText","StringExternal","IntToText","PlayerGroupSingle","PlayerGroupAll"]);
     let creator,fn;
+    const creators=[], resets=[], shadows=new Set();
     for(const n of file.statements) {
         const name=spell(n.name);
+        if(tag(n)==="FunctionDeclaration" && n.body) shadows.add(name);
         if(tag(n)==="FunctionDeclaration" && n.body && (pure.has(name)||name.startsWith("Board"))) return "[]";
         if(tag(n)==="VariableDeclaration" && spell(n.type)==="int" &&
             ["","0","c_boardNone"].includes(spell(n.initializer))) slots.add(name);
@@ -378,7 +380,7 @@ function umsPrivateBoards(source) {
         if(call(n)) {
             const name=call(n);
             if(name==="BoardCreate") {
-                if(creator || tag(p)!=="ExpressionStatement" || tag(p.parent?.parent)!=="FunctionDeclaration") return "[]";
+                if(tag(p)!=="ExpressionStatement" || tag(p.parent?.parent)!=="FunctionDeclaration") return "[]";
                 // Birth numbers can coincide in a new game. Only a fixed title and
                 // color are safe to reuse without reading write-only properties.
                 const [cols,rows,title,tint]=n.arguments;
@@ -386,9 +388,9 @@ function umsPrivateBoards(source) {
                     !["StringToText","StringExternal"].includes(call(title)) || title.arguments.length!==1 ||
                     tag(title.arguments[0])!=="StringLiteral" || call(tint)!=="Color" ||
                     tint.arguments.length!==3 || tint.arguments.some(x=>tag(x)!=="NumericLiteral")) return "[]";
-                creator=n; fn=p.parent.parent;
+                creators.push(n); creator=n; fn=p.parent.parent;
             }
-            if(name.startsWith("Board") && name!=="BoardCreate" && name!=="BoardLastCreated" && !allowed.has(name)) return "[]";
+            if(name.startsWith("Board") && name!=="BoardCreate" && name!=="BoardLastCreated" && name!=="BoardShowAll" && !allowed.has(name)) return "[]";
             if(name==="BoardLastCreated" && !(allowed.has(call(p)) && p.arguments[0]===n) &&
                 !(tag(p)==="BinaryExpression" && p.right===n && slots.has(spell(p.left)) && spell(p.operatorToken)==="=")) return "[]";
             calls.push(n);
@@ -399,11 +401,20 @@ function umsPrivateBoards(source) {
         if(allowed.has(call(p)) && p.arguments[0]===n) continue;
         if(tag(p)==="BinaryExpression" && p.left===n) {
             if(["==","!="].includes(spell(p.operatorToken)) && ["0","c_boardNone"].includes(spell(p.right))) continue;
+            if(spell(p.operatorToken)==="=" && spell(p.right)==="c_boardNone" &&
+                tag(p.parent)==="ExpressionStatement" && spell(p.parent.parent?.parent?.name)==="InitGlobals") {
+                resets.push(key); continue;
+            }
             if(spell(p.operatorToken)==="=" && call(p.right)==="BoardLastCreated" &&
                 tag(p.parent)==="ExpressionStatement") {assigned.add(key);bindings.push(p);continue;}
         }
         rejected.add(key);
     }
+    if(creators.length>1) {
+        return umsBoardCohort({creators,bindings,calls,rejected,resets,shadows,pure,tag,spell,call});
+    }
+    if(calls.some(c=>call(c)==="BoardShowAll")) return "[]";
+    for(const key of resets) rejected.add(key);
     if(!creator || bindings.some(n=>n.pos<creator.end || n.end>fn.end)) return "[]";
     const start=Math.min(creator.pos,...calls.filter(c=>call(c)==="BoardDestroy").map(c=>c.pos));
     if(start<fn.pos) return "[]";
@@ -416,4 +427,65 @@ function umsPrivateBoards(source) {
             name!=="BoardCreate" && name!=="BoardLastCreated") return "[]";
     }
     return JSON.stringify([...assigned].filter(k=>!rejected.has(k)));
+}
+
+// A board cursor belongs to the uninterrupted prefix of one builder.
+// Later callbacks may write cells only through their saved field.
+function umsBoardCohort({creators,bindings,calls,rejected,resets,shadows,pure,tag,spell,call}) {
+    const values=new Set([...pure,"PlayerGroupActive","PlayerGroupNextPlayer","PlayerName",
+        "PlayerGetColorIndex","TextWithColor","libNtve_gf_ConvertPlayerColorToColor"]);
+    const updates=new Set(["BoardItemSetText","BoardItemSetFontSize","BoardItemSetTextColor",
+        "BoardItemSetIcon","BoardSetAnchor"]);
+    const shapes=new Map(), owners=new Set(), cursors=new Set();
+    if(creators.length>128 || creators.length!==bindings.length ||
+       [...values].some(n=>shadows.has(n))) return "[]";
+    if(resets.length) {
+        const init=calls.filter(n=>call(n)==="InitGlobals");
+        if(init.length!==1 || tag(init[0].parent)!=="ExpressionStatement" ||
+           spell(init[0].parent.parent?.parent?.name)!=="InitMap") return "[]";
+    }
+    const pending=new Set(bindings);
+    for(const create of creators) {
+        const list=create.parent.parent.statements;
+        const start=list.indexOf(create.parent);
+        const binding=list[start+1]?.expression;
+        if(!pending.delete(binding) || binding.right.arguments.length) return "[]";
+        const key=spell(binding.left);
+        if(owners.has(key) || rejected.has(key) || resets.filter(k=>k===key).length>1) return "[]";
+        owners.add(key);
+        cursors.add(binding.right);
+        // Birth counters restart between games. A slot reused by a different
+        // builder must differ in dimensions or have the same title.
+        const [cols,rows,title]=create.arguments.map(spell);
+        if(![cols,rows].every(n=>/^[1-9][0-9]{0,8}$/.test(n))) return "[]";
+        const size=cols+"x"+rows;
+        if(shapes.has(size) && shapes.get(size)!==title) return "[]";
+        shapes.set(size,title);
+        const show=list.slice(start+2).find(s=>call(s.expression)==="BoardShowAll");
+        if(!show) return "[]";
+        const stack=list.slice(start+2,list.indexOf(show));
+        while(stack.length) {
+            const n=stack.pop();
+            if(tag(n)==="ReturnStatement") return "[]";
+            if(tag(n)==="CallExpression") {
+                const name=call(n);
+                if(name==="BoardLastCreated") {
+                    if(!updates.has(call(n.parent)) || n.parent.arguments[0]!==n || n.arguments.length) return "[]";
+                    cursors.add(n);
+                } else if(!values.has(name) && !updates.has(name)) return "[]";
+            }
+            sdk_utils.forEachChild(n,c=>{stack.push(c);});
+        }
+    }
+    for(const n of calls) {
+        const name=call(n);
+        if(!name.startsWith("Board") || name==="BoardCreate") continue;
+        if(name==="BoardLastCreated" && cursors.has(n)) continue;
+        const [arg,group]=n.arguments;
+        if(name==="BoardShowAll" && n.arguments.length===2 && call(group)==="PlayerGroupAll" &&
+           !group.arguments.length && ["TrueKeyword","FalseKeyword"].includes(tag(arg))) continue;
+        if(updates.has(name) && (owners.has(spell(arg)) || cursors.has(arg))) continue;
+        return "[]";
+    }
+    return JSON.stringify([...owners]);
 }
