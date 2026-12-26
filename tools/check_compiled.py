@@ -527,6 +527,8 @@ def verify_startup_regions(stream, ends, rows, manifest=None):
             if left in table:
                 raise ValueError(f"Duplicate region case {left}")
             table[left]=right
+    from ums_scenario.verification.region_batches import expand_region_claims
+    claims=expand_region_claims(rows,claims)
     used={str(i+2) for i in manifest or ()}
     for path in claims:
         key=tables.get("UMSF47_FindPlaced",{}).get(path,"")

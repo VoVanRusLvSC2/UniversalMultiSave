@@ -263,3 +263,31 @@ for(let n=0;n<100;n++){
 }
 """).replace("@left",binding_key("gv_group.left[i0]","region")).replace("@right",binding_key("gv_group.right[i0]","region")))
 print("PASS record arrays with independent shape and inverted guard x100")
+
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"tools"))
+from check_compiled import verify_startup_regions
+def verify_cells(script, rows):
+    stream=list(tokens(script))
+    return verify_startup_regions(stream,pairs(stream),rows)
+assert verify_cells(code,report.splitlines())==2
+for invalid,rows in [
+    (code.replace("return gv_group.right[3];","return gv_group.left[1];"),report.splitlines()),
+    (code,[r for r in report.splitlines() if not r.startswith("RegionReplay49")]),
+    (code,[r for r in report.splitlines() if not r.startswith("RegionBatch49")]),
+    (code,report.splitlines()*2),
+]:
+    try:
+        verify_cells(invalid,rows)
+    except ValueError:
+        continue
+    raise AssertionError("Invalid array dispatch accepted")
+
+short=code.replace("while (i0<4)", "while (i0<3)")
+assert short!=code
+try:
+    audit(short)
+except ValueError as exc:
+    assert "region transfer" in str(exc)
+else:
+    raise AssertionError("Truncated array loop")

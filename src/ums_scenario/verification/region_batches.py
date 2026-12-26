@@ -62,6 +62,20 @@ def verify_batches(stream, ends, rows, *, packed=False):
             raise ValueError("Incorrect shared region listeners")
         if any(o[1] not in keys for o in ops if o[0]=="create"):
             raise ValueError("Missing shared region identity")
+        # Match the entire range, including trailing empty cells, against
+        # both real field loops. A truncated recipe alone cannot prove size.
+        from ..presentation import binding_key
+        arrays={area.split("[")[0] for op,area,*_ in ops if op=="create" and "[" in area}
+        for base in arrays:
+            size=sum(op in ("create","vacant") and area.startswith(base+"[") for op,area,*_ in ops)
+            field=base+"[i0]"
+            prefix=binding_key(field,"region")
+            head=f'i0=0;while(i0<{size}){{k="{prefix}"+"_"+IntToString(i0);'
+            transfers={"UMS_AutoSave":f"UMS47_regionSave(k,{field});",
+                       "UMS_AutoRestore":f"{field}=UMS47_regionLoad(k,{field});"}
+            for phase,transfer in transfers.items():
+                if "".join(bodies[phase]).count(head+transfer+"i0+=1;}")!=1:
+                    raise ValueError("Incomplete shared region transfer "+field)
         for op,area,*_ in ops:
             if op!="create":
                 continue
@@ -83,3 +97,34 @@ def verify_batches(stream, ends, rows, *, packed=False):
             body=bodies[owner]
             if body.count(name)!=1 or body[body.index(name)+1:body.index(name)+4]!=["(",str(phase),")"]:
                 raise ValueError("Incorrect shared region phase "+owner)
+
+
+def expand_region_claims(rows, claims):
+    """Expand a reported loop family from its active AST replay contract."""
+    arrays={p[:-4] for p in claims if p.endswith("[i0]")}
+    if not arrays:
+        return claims
+    guards={r.split("\t")[2] for r in rows if r.startswith("RegionReplay49\t")}
+    cells={name:{} for name in arrays}
+    for line in rows:
+        if not line.startswith("RegionBatch49\t"):
+            continue
+        ops=json.loads(line.split("\t",3)[3])
+        if not any(op=="clear" and name in guards for op,name,*_ in ops):
+            continue
+        for op,name,*_ in ops:
+            base,sep,tail=name.partition("[")
+            if op not in ("create","vacant") or not sep or base not in arrays:
+                continue
+            index=tail[:-1]
+            if (not tail.endswith("]") or not index.isdecimal() or str(int(index))!=index
+                    or int(index) in cells[base]):
+                raise ValueError("Invalid shared region cell "+name)
+            cells[base][int(index)]=op
+    result=[p for p in claims if not p.endswith("[i0]")]
+    for base,slots in sorted(cells.items()):
+        if ("create" not in slots.values() or set(slots)!=set(range(len(slots)))
+                or len(slots)>64 or claims.count(base+"[i0]")!=1):
+            raise ValueError("Incomplete shared region array "+base)
+        result.extend(f"{base}[{i}]" for i,op in slots.items() if op=="create")
+    return result
