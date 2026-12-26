@@ -4,10 +4,13 @@ from ..presentation import binding_key
 from ..templates import galaxy
 
 
-def verify(stream, ends, rows):
+def verify(stream, ends, rows, *, packed=True):
     entries = [r.split("\t") for r in rows if r.startswith("ImageCell50\t")]
     functions = {}
     needed = {"UMS_AutoSave", "UMS_AutoPrepareFields", "UMS_AutoCheckFields", "UMSX_Prepare"}
+    if packed and entries:
+        needed.add("UMSW_Validate")
+        needed.update(prefix+r[5] for r in entries for prefix in ("UMSW_StageUI","UMSW_Run"))
     marker = "UMSF50_CellOwned"
     template = tuple(t.text for t in tokens(galaxy("ImageCell50")))
     # The observer pass routes the native constructor once during packaging.
@@ -37,6 +40,8 @@ def verify(stream, ends, rows):
                 or not owner.isdecimal() or not step.isdecimal() or (path, cell) in seen):
             raise ValueError("Invalid image cell route")
         seen.add((path, cell))
+        if packed:
+            verify_resume(functions, path, cell, parent, owner, step)
         key = binding_key(path, kind)
         window = binding_key(parent, "Dialog")
         actual = path.replace("[i0]", f"[{cell}]")
@@ -59,6 +64,10 @@ def verify(stream, ends, rows):
             for cell, parent in family:
                 source = action.replace("@cell",str(cell)).replace("@image",path).replace("@window",parent)
                 prefix += "".join(k if t.text=="k" else t.text for t in tokens(source))
+            # The lifecycle helpers handle presence only. Without the following
+            # journal call the control would exist but retain future artwork.
+            saving = "true" if phase=="UMS_AutoSave" else "false"
+            prefix += f"if({path}>0){{UMSX_Control({k},{path},{saving});}}"
             if code.count(prefix)!=1:
                 raise ValueError(f"Missing image cell dispatch for {path} in {phase}")
 
@@ -106,3 +115,47 @@ def verify_order(rows, cells, functions):
             previous, last_pc, last_pos = key, pc, pos
     if checks.count("UMSF50_CellOrder(")!=gates:
         raise ValueError("Unreported image order check")
+
+
+def verify_resume(functions, path, cell, parent, owner, step):
+    """Tie the validation key, parked local and resumed assignment to one slot."""
+    stage = functions["UMSW_StageUI"+owner]
+    guard = ["if","(","step","==",step,")","{","if","("]
+    starts = [i+len(guard) for i,t in enumerate(stage) if t=="if" and stage[i:i+len(guard)]==guard]
+    if len(starts)!=1:
+        raise ValueError("Missing staged image constructor "+path)
+    start = starts[0]
+    slot = stage[start]
+    bound = [slot,"[","i","]","<","0","||",slot,"[","i","]",">="]
+    if stage[start:start+len(bound)]!=bound or start+len(bound)>=len(stage):
+        raise ValueError("Missing image bounds "+path)
+    limit = stage[start+len(bound)]
+    key = slot.removeprefix("uwData")
+    if not slot.startswith("uwDataint") or not key[3:].isdecimal() or not limit.isdecimal() or int(cell)>=int(limit):
+        raise ValueError("Invalid image index guard "+path)
+    idx = slot+"[i]"
+    condition = f"{idx}<0||{idx}>={limit}||{idx}!={cell}||{parent}<=0"
+    ctor = f"DialogControlCreate({parent},c_triggerControlTypeImage)"
+    expected = condition+"){returnfalse;}uwHandoffChild[i]=true;uwHandoff[i]="
+    code = "".join(stage[start:])
+    if not any(code.startswith(expected+prefix+ctor+";returnuwHandoff[i]>0;}")
+               for prefix in ("","UMSX_")):
+        raise ValueError("Wrong staged image constructor "+path)
+    gate = (galaxy("CheckHandoffIndex").replace("@owner",owner).replace("@step",step)
+            .replace("@slot",key).replace("@limit",limit).replace("@expected",cell))
+    if "".join(functions["UMSW_Validate"]).count("".join(t.text for t in tokens(gate)))!=1:
+        raise ValueError("Missing saved image index validation "+path)
+    worker = "".join('""' if t.startswith('"') else t for t in functions["UMSW_Run"+owner])
+    park = f"uwSlot=UMSW_Park({owner},{step},"
+    before, _, after = worker.partition(park)
+    phase = before.rpartition(f"if(uwPc=={step}){{")[2]
+    if worker.count(park)!=1 or not phase.startswith("uwHandoffNew=uwHandoff[uwSlot];"):
+        raise ValueError("Missing image handoff "+path)
+    capture, _, resume = after.partition("UMSW_Sleep(")
+    local = capture.partition(slot+"[uwSlot]=")[2].partition(";")[0]
+    target = path.replace("[i0]", "["+local+"]")
+    resume = resume.partition("uwSlot=UMSW_Park(")[0]
+    if (not local.isidentifier() or "uwHandoff[uwSlot]=uwHandoffNew;" not in capture
+            or target+"=uwHandoffNew;uwHandoffResume=false;" not in resume
+            or target+"=DialogControlLastCreated();" not in resume):
+        raise ValueError("Broken resumed image destination "+path)

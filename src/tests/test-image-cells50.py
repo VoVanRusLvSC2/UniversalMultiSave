@@ -149,10 +149,18 @@ assert not index(generated)["errors"]
 
 def check(code):
     stream = list(tokens(code))
-    verify(stream,pairs(stream),report.splitlines())
+    verify(stream,pairs(stream),report.splitlines(),packed=False)
 
 
 check(generated)
+for phase in ("true", "false"):
+    journal = f"UMSX_Control(k,gv_images[i0],{phase})"
+    assert journal in generated
+    try:
+        check(generated.replace(journal, "Lost()"))
+    except ValueError:
+        continue
+    raise AssertionError("missing image property journal accepted")
 for call in ("CellSave(k,", "CellRestore(k,", "CellRecord(\"", "CellCheck(\"", "CellOwned(int"):
     try:
         check(generated.replace("UMSF50_"+call, "Lost"+call))
@@ -240,8 +248,33 @@ for damaged in (report.replace("ImageOrder50", "Lost"),
                 report.replace("gv_back,gv_images[i0],gv_front","gv_back,gv_images[i0]")):
     stream = list(tokens(generated))
     try:
-        verify(stream, pairs(stream), damaged.splitlines())
+        verify(stream, pairs(stream), damaged.splitlines(), packed=False)
     except ValueError:
         continue
     raise AssertionError("incomplete image order accepted")
 print("PASS deleted order record and missing sibling rejected")
+
+
+from ums_scenario.compiler.pending_ui import emit_staging, index_checks
+
+plans = scripts.staged_bindings.staged_images
+workers = {1:(None,worker,None,None)}
+validation = "bool UMSW_Validate(){"+ "".join(index_checks(plans,workers)) + "return true;}"
+bundle = generated + "\n" + worker + "\n" + emit_staging(plans,workers) + "\n" + validation
+
+
+def check_bundle(code):
+    stream = list(tokens(code))
+    verify(stream,pairs(stream),report.splitlines())
+
+
+check_bundle(bundle)
+for needle in ("destination!=2", "uwDataint1[i]!=2", "gv_images[lv_cell]=uwHandoffNew",
+               "uwHandoff[uwSlot]=uwHandoffNew", "uwHandoffNew=uwHandoff[uwSlot]"):
+    assert needle in bundle
+    try:
+        check_bundle(bundle.replace(needle,"Lost"))
+    except ValueError:
+        continue
+    raise AssertionError("incorrect worker accepted "+needle)
+print("PASS worker, replay constructor, bank guard and damaged destinations")
