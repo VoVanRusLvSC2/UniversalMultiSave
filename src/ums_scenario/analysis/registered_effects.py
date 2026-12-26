@@ -26,6 +26,17 @@ def isolated_effects(facts, others, clicks=None):
             continue
         native = origins[name][0]
         kind = native.removeprefix("c_triggerControlType")
+        if kind=="CheckBox" and makers==["libNtve_gf_CreateDialogItemCheckBox"]:
+            if clicks is None or not events or name in clicks or not name.endswith("[]") or name.count("[")!=1:
+                continue
+            indexed=Counter((fn,target) for fn,target in facts.get("indexedClicks", ())
+                            if fn in events and shape(target)==name)
+            checked=Counter(facts.get("checkedListeners", ()))
+            if not checked or {fn for fn,_ in indexed}!=set(events):
+                continue
+            clicks[name]=(indexed,checked)
+            result[name]=(native,writes,baseline)
+            continue
         if kind in {"Label", "Button", "Image"} and makers == ["libNtve_gf_CreateDialogItem"+kind]:
             if events:
                 if clicks is None or "[" in name or kind!="Button" or name in clicks:
@@ -68,8 +79,14 @@ def registered_profiles(rows, scripts, scalar, rebuild, positioned, allowed, tri
             if not triggers or report is None:
                 continue
             routes, listeners = evidence
-            owners = {fn:[t for t, callback in triggers.items() if callback==fn] for fn in routes}
+            functions = {fn for fn,_ in routes} if control=="CheckBox" else routes
+            owners = {fn:[t for t, callback in triggers.items() if callback==fn] for fn in functions}
             if any(len(ids)!=1 or listeners[ids[0]]!=1 for ids in owners.values()):
+                continue
+            if control=="CheckBox":
+                for (fn,target),count in sorted(routes.items()):
+                    report.append(f"RegisteredChecked49\tControl\t{path}\t{owners[fn][0]}\t{fn}\t{target}\t{count}")
+                profiles[path]=(native,parent,",".join(writes) or "constructor")
                 continue
             for fn, count in sorted(routes.items()):
                 report.append(f"RegisteredClick49\tControl\t{path}\t{owners[fn][0]}\t{fn}\t{path}\t{count}")

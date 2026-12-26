@@ -99,9 +99,12 @@ def verify(stream, ends, rows):
     positions = {line.split("\t")[2] for line in rows if line.startswith("OwnedPosition\tControl\t")}
     links = {line.split("\t")[2]:line.split("\t")[3] for line in rows if line.startswith("WidgetPreflight\t")}
     pending = {}
+    checked={r.split("\t")[2] for r in rows if r.startswith("RegisteredChecked49\tControl\t")}
     for _, role, child, parent, native, effects in entries:
+        if (native=="c_triggerControlTypeCheckBox") != (child in checked):
+            raise ValueError(f"Missing or mismatched registered check route for {child}")
         if (role != "Control" or not effects or child not in positions or links.get(child)!=parent
-                or links.get(parent)!="-" or native not in {"c_triggerControlType"+t for t in ("Label","Image","Button")}):
+                or links.get(parent)!="-" or native not in {"c_triggerControlType"+t for t in ("Label","Image","Button","CheckBox")}):
             raise ValueError(f"Incomplete registered factory for {child}")
         supported.discard(child)
         key = '"' + binding_key(child, role) + '"'

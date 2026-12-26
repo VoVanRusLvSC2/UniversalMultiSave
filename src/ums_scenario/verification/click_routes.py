@@ -75,7 +75,7 @@ def describe_children(source, triggers, children, report):
 def verify_click_routes(stream, ends, rows):
     """Match the callback and exact field in the packed script, including the index."""
     expected = [r.split("\t") for r in rows if r.startswith("ClickRoute48\t")]
-    expected.extend(r.split("\t") for r in rows if r.startswith(("CheckedRoute49\t","RegisteredClick49\t")))
+    expected.extend(r.split("\t") for r in rows if r.startswith(("CheckedRoute49\t","RegisteredClick49\t","RegisteredChecked49\t")))
     expected.extend(r.split("\t") for r in rows if r.startswith(("IndexedClick49\t","ReverseClick49\t","ExcludedClick49\t")))
     expected.extend(r.split("\t") for r in rows if r.startswith(("ChildClick49\t","ChildChecked49\t","ProjectedChecked49\t")))
     expected.extend(r.split("\t") for r in rows if r.startswith("SelectorClick49\t"))
@@ -101,7 +101,7 @@ def verify_click_routes(stream, ends, rows):
     words = [token.text for token in stream]
     child_handles = {r.split("\t")[2] for r in rows if r.startswith("ChildPresence48\tControl\t")}
     callbacks = {r[4] for r in expected} | {caller for caller,_ in predicates.values()}
-    wrapped = {"umsScriptBody_"+r[4] for r in expected if r[0]=="RegisteredClick49"}
+    wrapped = {"umsScriptBody_"+r[4] for r in expected if r[0] in {"RegisteredClick49","RegisteredChecked49"}}
     signatures = {}
     bodies = {}
     workers = {}
@@ -129,11 +129,13 @@ def verify_click_routes(stream, ends, rows):
             creators[words[i-2], tuple(words[i+2:ends[i+1]])] += 1
     for route, kind, path, owner, fn, target, count in expected:
         args = (owner,",","c_playerAny",",","c_invalidDialogControlId",",","c_triggerControlEventTypeClick")
-        if route in {"CheckedRoute49","ChildChecked49","ProjectedChecked49"}:
+        if route in {"CheckedRoute49","ChildChecked49","ProjectedChecked49","RegisteredChecked49"}:
             args = (*args[:-1], "c_triggerControlEventTypeChecked")
         resolved = indexed_path(target) if route in {"LocalClick49","IndexedClick49","ReverseClick49","ExcludedClick49","ProjectedChecked49","PredicateClick49"} else re.sub(r"\[\d+\]$", "[i0]", target)
         allowed = child_handles if route in {"ChildClick49","ChildChecked49"} else controls
-        if route=="RegisteredClick49":
+        if route=="RegisteredChecked49" and indexed_path(target)==indexed_path(path):
+            resolved=path
+        if route in {"RegisteredClick49","RegisteredChecked49"}:
             allowed = registered
         if route=="SelectorClick49":
             resolved = indexed_path(target)
@@ -164,7 +166,7 @@ def verify_click_routes(stream, ends, rows):
         # Includes can place the original callback behind a load-time
         # pause guard. A matching name alone cannot prove dispatch.
         inner = "umsScriptBody_"+fn
-        if route=="RegisteredClick49" and inner in bodies:
+        if route in {"RegisteredClick49","RegisteredChecked49"} and inner in bodies:
             signature = signatures.get(fn, [])
             if (len(signature)!=5 or signature[0]!="bool" or signature[2:4]!=[",","bool"]
                     or signatures[inner]!=signature or body!=[
