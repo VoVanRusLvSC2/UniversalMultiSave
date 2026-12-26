@@ -61,21 +61,28 @@ function umsWindowBorrow(ref,{tag,spell,call,defs,sdkUI,hiddenCalls}) {
         if(tag(n)!=="Identifier" || spell(n)!==alias || n===local.name || n===set.left) return true;
         const invoke=n.parent;
         if(n.pos<set.end || tag(invoke)!=="CallExpression") return false;
-        const name=call(invoke), helper=defs.get(name), slot=invoke.arguments.indexOf(n);
-        if(slot<0 || !helper?.body || hiddenCalls.has(name) ||
-           helper.parameters.length!==invoke.arguments.length || spell(helper.type)!=="void") return false;
-        const param=helper.parameters[slot];
-        if(spell(param.type)!=="int") return false;
-        let uses=0;
-        const safe=umsEveryNode(helper.body,use=>{
-            if(tag(use)!=="Identifier" || spell(use)!==spell(param.name)) return true;
-            const make=use.parent;
-            if(call(make)!=="DialogControlCreate" || !sdkUI(make) || make.arguments[0]!==use) return false;
-            uses++;
-            return true;
-        });
-        helpers.add(name);
-        return safe && uses>0;
+        if(!umsDirectWindowParent(n,{tag,spell,call,defs,sdkUI,hiddenCalls})) return false;
+        helpers.add(call(invoke));
+        return true;
     });
     return valid && helpers.size ? [...helpers] : null;
+}
+
+function umsDirectWindowParent(ref,{tag,spell,call,defs,sdkUI,hiddenCalls}) {
+    const invoke=ref.parent;
+    if(tag(invoke)!=="CallExpression") return false;
+    const name=call(invoke), helper=defs.get(name), slot=invoke.arguments.indexOf(ref);
+    if(slot<0 || !helper?.body || hiddenCalls.has(name) ||
+       helper.parameters.length!==invoke.arguments.length || spell(helper.type)!=="void") return false;
+    const param=helper.parameters[slot];
+    if(spell(param.type)!=="int") return false;
+    let uses=0;
+    const safe=umsEveryNode(helper.body,use=>{
+        if(tag(use)!=="Identifier" || spell(use)!==spell(param.name)) return true;
+        const make=use.parent;
+        if(call(make)!=="DialogControlCreate" || !sdkUI(make) || make.arguments[0]!==use) return false;
+        uses++;
+        return true;
+    });
+    return safe && uses>0;
 }

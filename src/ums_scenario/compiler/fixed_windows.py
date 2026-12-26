@@ -29,7 +29,9 @@ def bind(source, graph, report, triggers, includes):
             continue
         count,writes,escapes = effects.get(path, (0,[],[]))
         borrowed = {fn for name,_,helpers in facts.get("fixedBorrows", ()) if name==path for fn in helpers}
-        if escapes==["BinaryExpression"] and borrowed and not includes.intersection(borrowed):
+        # Recovery emits borrow evidence only if every escape is proven
+        # and all helper parameters are consumed by a native constructor.
+        if escapes and set(escapes)<=borrowed | {"BinaryExpression"} and borrowed and not includes.intersection(borrowed):
             escapes=[]
         if count!=1 or escapes or not set(writes)<=allowed:
             continue

@@ -408,13 +408,14 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,shadowedConsta
     }
     const fixedBorrows=[];
     function windows(owners,fixed) {
+        const candidates=new Set(fixed.map(site=>site[0]));
         const ids=new Set(owners.filter(row=>row[1]==="Dialog").map(row=>row[0]));
         const result=[];
         for(const id of ids) {
             const writes=new Set(), escapes=new Set(), children=new Set();
             let origins=0;
             const borrows=[];
-            let binaryEscape=false;
+            let invalidBorrow=false;
             for(const ref of uses.get(id)||[]) {
                 const p=ref.parent, name=call(p);
                 if(tag(p)==="BinaryExpression") {
@@ -453,15 +454,16 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,shadowedConsta
                     else writes.add(name);
                     continue;
                 }
-                if(tag(p)==="BinaryExpression" && fixed.some(site=>site[0]===id)) {
-                    const helpers=umsWindowBorrow(ref,{tag,spell,call,defs,sdkUI,hiddenCalls});
+                if(candidates.has(id)) {
+                    const context={tag,spell,call,defs,sdkUI,hiddenCalls};
+                    const helpers=tag(p)==="BinaryExpression" ? umsWindowBorrow(ref,context) :
+                        umsDirectWindowParent(ref,context) ? [name] : null;
                     if(helpers) borrows.push([id,ref.pos,helpers]);
-                    else binaryEscape=true;
+                    else invalidBorrow=true;
                 }
-                if(name==="BinaryExpression") binaryEscape=true;
                 escapes.add(name||tag(p));
             }
-            if(!binaryEscape) fixedBorrows.push(...borrows);
+            if(!invalidBorrow) fixedBorrows.push(...borrows);
             result.push([id,origins,...[writes,children,escapes].map(items=>[...items].sort())]);
         }
         return result;

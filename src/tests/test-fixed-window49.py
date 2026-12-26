@@ -112,3 +112,10 @@ for extra,expected in [(borrow,True),(mixed,False)]:
     stream=list(tokens(generated))
     verify_live_owners(stream,pairs(stream),report.splitlines())
 print("PASS fixed window survives only fully proven alias chains")
+
+direct=borrow.replace("slot=gv_window;", "").replace("Image,slot","Image,gv_window")
+assert proof(direct)[0]
+assert not proof(direct+"void Leak(){Other(gv_window);}")[0]
+assert not proof(direct.replace("parent,kind);","parent,kind); Other(parent);"))[0]
+assert not proof(direct.replace("c_triggerControlTypeImage,gv_window","gv_window,2"))[0]
+print("PASS direct constructor borrows, argument orientation and other escapes")
