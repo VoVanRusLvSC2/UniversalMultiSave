@@ -172,7 +172,8 @@ function umsGuardDialogRecipe(body, identity, names, releasePair=false) {
 // A saved selection references an array slot, never a later control ID.
 // Account for every writer including declaration initializers and nested
 // assignments. Unknown origins and shadowing invalidate the proof.
-function umsControlOrigins(source, dimensions, external) {
+function umsControlOrigins(source, dimensions, external, dialog=false) {
+    const sentinel=dialog?"c_invalidDialogId":"c_invalidDialogControlId";
     const file=umsAnalysisFile("MapScript.galaxy",source);
     if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return "[]";
     const rank=new Map(JSON.parse(dimensions)), unsafe=new Set(JSON.parse(external));
@@ -199,9 +200,9 @@ function umsControlOrigins(source, dimensions, external) {
         if (!dest) return;
         rhs=unwrap(rhs);
         if (tag(rhs)==="NumericLiteral" && text(rhs)==="0") return;
-        if (tag(rhs)==="Identifier" && text(rhs)==="c_invalidDialogControlId") return;
+        if (tag(rhs)==="Identifier" && text(rhs)===sentinel) return;
         let src=slot(rhs);
-        if (!rank.get(dest) && tag(rhs)==="CallExpression" && !rhs.arguments.length &&
+        if (!dialog && !rank.get(dest) && tag(rhs)==="CallExpression" && !rhs.arguments.length &&
             tag(rhs.expression)==="Identifier" && text(rhs.expression)==="EventDialogControl") src="EventDialogControl";
         if (!src || src===dest || (origins.has(dest) && origins.get(dest)!==src)) mixed.add(dest);
         else origins.set(dest,src);
@@ -212,7 +213,7 @@ function umsControlOrigins(source, dimensions, external) {
         sdk_utils.forEachChild(node,c=>{todo.push(c);});
         if (["VariableDeclaration","Parameter","ParameterDeclaration","FunctionDeclaration"].includes(kind) && node.name) {
             const name=text(node.name);
-            if (name==="EventDialogControl" || name==="c_invalidDialogControlId") unsafe.add(name);
+            if (name==="EventDialogControl" || name===sentinel) unsafe.add(name);
             if (!rank.has(name)) continue;
             if (kind!=="VariableDeclaration" || node.parent!==file || declared.has(name)) unsafe.add(name);
             else {
@@ -231,7 +232,7 @@ function umsControlOrigins(source, dimensions, external) {
         if (["PrefixUnaryExpression","PostfixUnaryExpression"].includes(kind) && node.operand &&
             node.operator && ["++","--"].includes(text(node.operator))) unsafe.add(slot(node.operand));
     }
-    if (unsafe.has("c_invalidDialogControlId")) return "[]";
+    if (unsafe.has(sentinel)) return "[]";
     return JSON.stringify([...origins].filter(([dest,src])=>
         declared.has(dest) && !mixed.has(dest) && !unsafe.has(dest) && !unsafe.has(src) &&
         (src==="EventDialogControl" || (declared.has(src) && rank.get(src)>0 && !origins.has(src)))));

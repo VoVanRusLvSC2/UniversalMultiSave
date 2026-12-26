@@ -15,9 +15,11 @@ class Selection:
     parent: str | None
     native: str | None = field(default=None, repr=False)
 
+    dialog: bool = field(default=False, repr=False)
+
     @property
     def target_key(self):
-        return binding_key(self.target, "Control")
+        return binding_key(self.target, "Dialog" if self.dialog else "Control")
 
     @property
     def address(self):
@@ -32,7 +34,8 @@ class Selection:
     def target_check(self):
         locals_ = "\n    ".join(f"int slot{j};" for j in range(len(self.dimensions)))
         return render("SelectionTarget48", name=self.target_key, locals=locals_, decode=self.decode,
-                      address=self.address, kind=self.native, size=str(self.size))
+                      address=self.address, condition=(f'!UMS_LoadBool({self.address}+"Live")' if self.dialog
+                          else f'UMS_LoadInt({self.address}+"Raw48")!={self.native}+2'), size=str(self.size))
 
     @property
     def size(self):
@@ -50,7 +53,9 @@ class Selection:
             for i, size in loops:
                 checks.append(f"        {i}=0; while ({i}<{size}) {{")
             checks.extend([key_line, f'        if (!UMSF48_CheckSelection(k,UMS_LoadInt(k+"Alias"),{self.size})) {{ DataTableSetString(true,"UMS.Block","Invalid selection slot "+k); return false; }}'])
-            if self.native:
+            if self.dialog:
+                checks.append("        "+galaxy("DialogVacancyCheck50").strip())
+            if self.native or self.dialog:
                 checks.append(f'        if (!UMSF48_Selected{self.target_key}(k)) {{ DataTableSetString(true,"UMS.Block","Missing selection target "+k); return false; }}')
             for i, _ in reversed(loops):
                 checks.append(f"        {i}+=1; }}")
@@ -63,7 +68,8 @@ class Selection:
         begin = " ".join(f"slot{j}=0; while (slot{j}<{size}) {{"
                          for j, (_, size) in enumerate(self.dimensions))
         end = " ".join(f"slot{j}+=1; }}" for j in reversed(range(len(self.dimensions))))
-        return render("SelectionCapture48", field=field, cell=cell, begin=begin, end=end)
+        return render("SelectionCapture48", field=field, cell=cell, begin=begin, end=end,
+                      vacant=galaxy("DialogVacancy50").strip().replace("@field", field) if self.dialog else "")
 
     def restore(self, field, cell):
         owner = ""
@@ -73,6 +79,7 @@ class Selection:
             parent = self.parent.replace("[i", "[slot")
             owner = f" || !UMSF48_SelectionOwner({self.address},{cell},{parent})"
         return render("SelectionRestore48", field=field, cell=cell, owner=owner,
+                      empty='UMS_LoadInt(k+"Empty50")' if self.dialog else "c_invalidDialogControlId",
                       decode=self.decode, size=str(self.size))
 
 
@@ -85,18 +92,23 @@ def render(template, **values):
     return body
 
 
-def compile_selections(aliases, links, lines, report, raw):
-    if not aliases:
+def compile_selections(aliases, links, lines, report, raw, pages=None):
+    if not aliases and not pages:
         return {}
     plans = {path: Selection(target, tuple(dims), links.get(target), raw.get(target))
              for path, (target, dims) in sorted(aliases.items())}
+    for path, (target, dims) in sorted((pages or {}).items()):
+        plans[path] = Selection(target, tuple(dims), None, dialog=True)
     lines.append(galaxy("Selection48"))
     if any(plan.parent for plan in plans.values()):
         lines.append(galaxy("SelectionOwner48"))
     for plan in sorted(set(plans.values()), key=lambda item: item.target):
-        if plan.native:
+        if plan.native or plan.dialog:
             lines.append(plan.target_check())
     for path, plan in plans.items():
+        if plan.dialog:
+            report.append(f"DialogSelection50\t{path}\t{plan.target}\t-")
+            continue
         report.append(f"SelectionBinding48\t{path}\t{plan.target}\t{plan.parent or '-'}")
     return plans
 
@@ -160,3 +172,27 @@ def linked_constructors(tree, owners, dimensions, raw, aliases, builders):
             break
         for path in ready:
             raw[path] = pending.pop(path)[0]
+
+
+def dialog_pages(source, rows, windows, excluded, report):
+    """Snapshot a reference to a page only when the owner has a Live slot scan."""
+    from ..frontend.recovery_ast import control_origins
+    dialogs = {path.split("[")[0]: (path, dims) for path, kind, dims in rows
+               if kind == "Dialog" and "." not in path}
+    if not any(path in windows and dims for path, dims in dialogs.values()):
+        return {}
+    result = {}
+    for dest, src in control_origins(source, dialogs, excluded, dialog=True).items():
+        path = dialogs[dest][0]
+        target, dims = dialogs[src]
+        old = f"Partial\tDialog\t{path}\tExisting window"
+        if target not in windows or path in windows or old not in report:
+            continue
+        if not dims or any(not str(size).isdecimal() or int(size)<=0 for _, size in dims):
+            continue
+        if prod(int(size) for _, size in dims) >= 2147483647:
+            continue
+        result[path] = target, dims
+        report[report.index(old)] = (f"Partial\tDialog\t{path}\tPage reference into {target}. "
+                                     "Slot and presence checked. Requires restored owner.")
+    return result

@@ -1,0 +1,4 @@
+if (UMS_LoadInt(k+"Alias")==1 && (!UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+k+"Empty50") || UMS_LoadInt(k+"Empty50")>0)) {
+    DataTableSetString(true,"UMS.Block","Invalid empty dialog reference "+k);
+    return false;
+}

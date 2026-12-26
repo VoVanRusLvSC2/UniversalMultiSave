@@ -1,5 +1,5 @@
 p=UMS_LoadInt(k+"Alias")-1;
-@field=c_invalidDialogControlId;
+@field=@empty;
 while (p>0 && p<=@size) {
     mask=p; p-=1;
     @decode

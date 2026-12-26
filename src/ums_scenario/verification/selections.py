@@ -6,14 +6,20 @@ from ..presentation import binding_key
 
 def verify_selections(stream, ends, rows):
     claims = {}
+    pages = set()
+    roots = {row.split("\t")[2] for row in rows if row.startswith("WindowSlots50\tDialog\t")}
     raw = {}
     for row in rows:
         if row.startswith("LiveControl48\t"):
             _, _, child, _, kind = row.split("\t")
             raw[child] = kind
-        if row.startswith("SelectionBinding48\t"):
+        if row.startswith(("SelectionBinding48\t", "DialogSelection50\t")):
             _, field, owner, dialog = row.split("\t")
-            key = '"' + binding_key(field, "Control") + '"'
+            if row.startswith("DialogSelection50"):
+                if owner not in roots or dialog != "-":
+                    raise ValueError(f"Unverified dialog selection owner for {field}")
+                pages.add(field)
+            key = '"' + binding_key(field, "Dialog" if field in pages else "Control") + '"'
             if key in claims:
                 raise ValueError(f"Two selection plans for {field}")
             claims[key] = (field, owner, dialog)
@@ -58,6 +64,17 @@ def verify_selections(stream, ends, rows):
             raise ValueError(f"Missing selection preflight for {field}")
         if f"{field}={target};" not in replay or 'UMS_LoadInt(k+"Peer"+IntToString(mask))' not in replay:
             raise ValueError(f"Missing selection replay for {field}")
+        if field in pages:
+            prefix = binding_key(owner, "Dialog")
+            indices = "".join('+"_"+IntToString(' + slot + ')' for slot in re.findall(r"\[(slot\d+)\]", target))
+            helper = "UMSF48_Selected" + prefix
+            expected = f'!UMS_LoadBool("{prefix}"{indices}+"Live")'
+            if (check.count(helper+"(k)") != 1 or expected not in helpers.get(helper, "")
+                    or check.index("UMSF48_CheckSelection(") > check.index(helper+"(k)")
+                    or f'UMS_SaveInt(k+"Empty50",{field});' not in save
+                    or '"I"+k+"Empty50"' not in check or f'{field}=UMS_LoadInt(k+"Empty50");' not in replay
+                    or positions.get((phases[2], '"'+prefix+'"'), len(words)) >= positions[phases[2], key]):
+                raise ValueError(f"Missing dialog reference proof for {field}")
         if dialog != "-":
             prefix = binding_key(owner, "Control")
             indices = "".join('+"_"+IntToString(' + slot + ')' for slot in re.findall(r"\[(slot\d+)\]", target))

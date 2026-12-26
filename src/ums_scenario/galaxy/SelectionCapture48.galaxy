@@ -1,4 +1,4 @@
-if (@field<=0) { UMS_SaveInt(k+"Alias",1); }
+if (@field<=0) { UMS_SaveInt(k+"Alias",1); @vacant }
 else {
     p=0; mask=0; @begin
     p+=1;
