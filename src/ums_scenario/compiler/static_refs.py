@@ -8,12 +8,25 @@ def checkpoint_ref(kind, value, keys, save, checks, key_line):
         for n,target in enumerate(targets,2):
             code.append(f"else if ({value}=={target}) {{ UMS_SaveInt(k,{n}); }}")
         code.append(f'else {{ DataTableSetString(true,"UMS.Block","Unexpected {kind} target {value}"); return; }}')
-        checks.extend([key_line,
-            f'        if (UMS_LoadInt(k)<1 || UMS_LoadInt(k)>{len(keys)+1}) {{ DataTableSetString(true,"UMS.Block","Invalid {kind} target {value}"); return false; }}'])
+        checks.extend([key_line,"        mask=UMS_LoadInt(k);",
+            f'        if (mask<1 || mask>{len(keys)+1}) {{ DataTableSetString(true,"UMS.Block","Invalid {kind} target {value}"); return false; }}'])
+        if kind=="region":
+            # Validate just the saved target. A null reference has no point
+            # record, while an attached or offset region always has one.
+            checks.append(
+                '        if (mask>1 && libA55E0401_gf_GuiGet("P"+k+"Area")=="") '
+                '{ DataTableSetString(true,"UMS.Block","Missing region coordinates "+k); return false; }')
+            for n,target in enumerate(targets,2):
+                checks.append(
+                    f'        if (mask=={n} && {target}==null) {{ '
+                    f'DataTableSetString(true,"UMS.Block","Missing placed region {keys[n-2]} for {value}"); return false; }}')
     else:
         code = [f"mask=UMS_LoadInt(k); if (mask==1) {{ {value}=null; }}"]
         for n,target in enumerate(targets,2):
             code.append(f"else if (mask=={n}) {{ {value}={target}; }}")
+        if kind=="region":
+            for n,target in enumerate(targets,2):
+                code.append(f'if (mask=={n} && ({value}==null || {value}!={target})) {{ DataTableSetString(true,"UMS.VerifyError","Invalid region alias {value}"); return; }}')
         if kind=="trigger":
             for n, target in enumerate(targets, 2):
                 code.append(f'if (mask=={n} && ({value}==null || {value}!={target})) {{ DataTableSetString(true,"UMS.VerifyError","Invalid trigger alias {value}"); return; }}')
@@ -48,7 +61,7 @@ def verified_callbacks(scripts, fixed, report, checks):
 def mode_guard(stmt, predicate, action, checks, key_line):
     """Record both lifetime states and never probe a handle retired at startup."""
     if action == "Save":
-        checks.extend([key_line,
+        checks.extend([key_line,"        mask=UMS_LoadInt(k);",
             f'    if (({predicate} && UMS_LoadInt(k)!=2) || (!({predicate}) && UMS_LoadInt(k)!=1)) {{ '
             'DataTableSetString(true,"UMS.Block","Different trigger environment "+k); return false; }'])
         return (f'if ({predicate}) {{ {stmt} UMS_SaveInt(k,2); }} '
