@@ -623,14 +623,17 @@ def transfer(lines: list[str], plan: FieldLayout,
                         output.stock_checks.append(
                             f"    if (!UMSF48_CheckChildBinding(k,{v},{owner})) {{ return false; }}")
                     output.stock_checks.append(f"    UMSX_CheckStock47(k,{v});")
+                    if path in ui.graph.cursor_owners:
+                        owner = ui.graph.cursor_owners[path]
+                        stamp = binding_key(owner, "Dialog")
+                        if owner in plan.conflicts:
+                            owner = "@global@" + owner
+                        output.stock_checks.append(
+                            f'    if (!UMSF49_CursorOwner(k,"{stamp}",{v},{owner},2)) {{ return false; }}')
                     if path in ui.graph.built:
                         native, owner, codec = ui.graph.built[path]
                         if owner in plan.conflicts:
                             owner = "@global@" + owner
-                        if path in ui.graph.cursor_owners:
-                            stamp = binding_key(ui.graph.cursor_owners[path], "Dialog")
-                            output.stock_checks.append(
-                                f'    if (!UMSF49_CursorOwner(k,"{stamp}",{v},{owner},2)) {{ return false; }}')
                         projected = str(codec == "Raw48").lower()
                         output.stock_checks.append(
                             f"    if (!UMSF49_Built(k,{v},{owner},{native},false,{projected})) {{ return false; }}")

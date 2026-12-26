@@ -16,7 +16,8 @@ function umsClickRoutes({tag,spell,call,defs,hiddenCalls,localNames,containingFu
             }
             root=root.expression;
         }
-        if((!axes && !reverse) || tag(root)!=="Identifier" || localNames.has(spell(root))) return;
+        // Scalar equality has its own collector. Inequality must also cover scalar fields.
+        if((!axes && !reverse && output!==excluded) || tag(root)!=="Identifier" || localNames.has(spell(root))) return;
         (reverse ? reversed : output).push([containingFunction(test), spell(operand)]);
     }
     const builtin=name=>!defs.has(name) && !hiddenCalls.has(name);

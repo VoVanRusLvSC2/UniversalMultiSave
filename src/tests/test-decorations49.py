@@ -31,6 +31,24 @@ assert guard_rows.count("CursorGuard49\t")==3
 assert guard_rows.count("Partial\tControl\t")==3
 assert guard_rows.count("Decoration49\t")==2
 assert guard_rows.count("BuilderControl49\t")==1
+
+# Only this startup trigger calls the builder. Work is synchronous but may
+# generate unit events, which cannot enter the startup callback.
+from ums_scenario.analysis.globals import ScriptState
+state=ScriptState()
+state.library_graph.providers["LibX"]="void Foreign(){UnitRemove(null);}"
+state.library_graph["Foreign"]=("LibX",["UnitRemove"])
+boot=source.replace("if (size>0)", "Foreign(); if (size>0)") + """
+trigger gv_start;
+bool Launch(bool c,bool r){Build(50);return true;}
+void Init(){gv_start=TriggerCreate("Launch");TriggerAddEventMapInit(gv_start);}
+"""
+boot_script,boot_report=generate(boot,[],[],expanded=True,scripts=state)
+assert boot_report.count("CursorOwner49\t")==3,boot_report
+assert boot_report.count("Supported\tControl\t")==3
+boot_tokens=list(tokens(boot+boot_script))
+assert verify_live_owners(boot_tokens,pairs(boot_tokens),boot_report.splitlines())==3
+
 guard_tokens=list(tokens(guard_script))
 assert verify_live_owners(guard_tokens,pairs(guard_tokens),guard_rows.splitlines())==3
 assert "BuilderControl49\tControl\tgv_end\tgv_win\tc_triggerControlTypeLabel\tRaw48" in report

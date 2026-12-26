@@ -11,6 +11,9 @@ def verify(words, ends, rows, guarded):
     records=[r.split("\t") for r in rows if r.startswith("CursorOwner49\t")]
     built={r[2] for line in rows if line.startswith("BuilderControl49\t")
            if (r:=line.split("\t"))[5]=="Raw48"}
+    decorated={r.split("\t")[2] for r in rows if r.startswith("Decoration49\t")}
+    built.update(r.split("\t")[2] for r in rows if r.startswith("CursorStartup49\t")
+                 and r.split("\t")[2] in decorated)
     expected={child:parent for child,parent in guarded.items() if child in built}
     if (len(records)!=len(expected) or
             any(len(r)!=4 or r[1]!="Control" for r in records) or

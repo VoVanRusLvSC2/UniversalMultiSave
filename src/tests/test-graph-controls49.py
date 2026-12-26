@@ -267,6 +267,12 @@ else:
     raise AssertionError("unchecked checkbox origin")
 print("PASS projected checkbox requires a proven stock factory")
 
+scalar_exclusion=source.replace("int[4][3] gv_item;", "int gv_item;").replace("gv_item[i][j]", "gv_item").replace(
+    "EventDialogControl()==gv_item[EventPlayer()][j]", "EventDialogControl()!=gv_item")
+facts=index(scalar_exclusion)["widgets"]
+assert facts["excludedClicks"]==[["Pick","gv_item"]]
+assert not index(scalar_exclusion.replace("int j=1;", "int gv_item;"))["widgets"]["excludedClicks"]
+assert not index(scalar_exclusion.replace("!=gv_item","!=gv_item+1"))["widgets"]["excludedClicks"]
 excluded=source.replace("EventDialogControl()==", "EventDialogControl()!=")
 script,log=generate(excluded,[],[],expanded=True)
 assert "ExcludedClick49" in log and "GraphControl49" in log, log

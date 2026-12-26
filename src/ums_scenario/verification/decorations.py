@@ -20,6 +20,7 @@ def bind(source, report, raw, links, displaced, includes):
 
 def describe(report, profiles):
     guarded={r.split("\t")[2] for r in report if r.startswith("CursorGuard49\t")}
+    guarded -= {r.split("\t")[2] for r in report if r.startswith("CursorStartup49\t")}
     animated={r.split("\t")[2] for r in report if r.startswith("Decoration49\t") and "AnimatedWriteout" in r}
     for i, line in enumerate(report):
         parts = line.split("\t", 3)

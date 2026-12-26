@@ -1026,10 +1026,11 @@ def generate(
             describe_children(source, fixed_triggers, children, report)
         built_controls(source, report, graph, raw, children, scripts.include_names,
                        scripts.staged_bindings, fixed_triggers)
+        certified_decorations = {r.split("\t")[2] for r in report if r.startswith("CursorStartup49\t")} & profiles.keys()
         for entry in tuple(report):
             if entry.startswith("CursorGuard49\t"):
                 _,_,child,parent=entry.split("\t")
-                if child in graph.built and graph.built[child][2]=="Raw48":
+                if child in certified_decorations or (child in graph.built and graph.built[child][2]=="Raw48"):
                     graph.cursor_owners[child]=parent
                     report.append(f"CursorOwner49\tControl\t{child}\t{parent}")
         for parent,members in closed_windows.items():
