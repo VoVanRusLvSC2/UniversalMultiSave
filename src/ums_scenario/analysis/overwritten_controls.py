@@ -22,6 +22,11 @@ def anchor_edits(tree, sources, path):
         if not (0 < decl < stop <= len(text) and text[decl-1] == text[stop-1] == ";"):
             raise ValueError(f"Bad startup caption span for {identity}")
         yield decl, decl, f" int {key};"
+        if "reset" in site:
+            reset = site["reset"]
+            if not (decl < reset <= len(text) and text[reset-1] == ";"):
+                raise ValueError(f"Bad startup background reset for {identity}")
+            yield reset, reset, f" {key} = c_invalidDialogControlId;"
         yield stop, stop, f" {key} = DialogControlLastCreated();"
     ordinals = {}
     for chain, local, decl, positions, *loop in tree["widgets"].get("startupAnchors", ()):
@@ -79,7 +84,8 @@ def retain_controls(files, main):
     """
     sources = {None: main, **files}
     for path, text in sources.items():
-        if text.count("DialogControlLastCreated") < 2 and "DialogControlSetPositionRelative" not in text:
+        if (text.count("DialogControlLastCreated") < 2 and "DialogControlSetPositionRelative" not in text
+                and not ("DialogControlCreate" in text and "DialogSetImageVisible" in text and "Wait" in text)):
             continue
         tree = index(text)
         if tree["errors"]:

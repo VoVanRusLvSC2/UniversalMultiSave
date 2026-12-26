@@ -56,6 +56,8 @@ function umsStartupAnchors(file,{tag,spell,call,defs,hiddenCalls,sdkUI,stockType
             tag(n.parent.parent)==="ExpressionStatement" && n.parent.parent.parent===block);
         if (!decl || !event || uses.length!==3 || event.pos<assign.end || !startup(block.parent,chain)) continue;
         const body=fn.body.statements, locals=new Map();
+        umsStartupBackdrops(file,body,chain,startupCaptions,
+            {tag,spell,call,defs,hiddenCalls,sdkUI,stockType,safeArguments,localNames,shadowedConstants});
         for(const s of body) {
             if (tag(s)==="VariableDeclaration" && spell(s.type)==="int" && !s.initializer)
                 locals.set(spell(s.name),{decl:s.name,uses:[]});
