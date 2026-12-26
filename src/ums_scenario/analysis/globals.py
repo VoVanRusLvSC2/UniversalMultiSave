@@ -201,6 +201,7 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
     """Only bind reachable includes and GUI blocks present in the runnable export."""
     from .data_classes import aliases_for, guard_widgets, resolve_type
     sources = [exported, *files.values()]
+    paths = ["MapScript.galaxy", *files]
     from .identities import identities
     result = ScriptState(aliases=aliases_for(sources), identities=identities(sources,folder))
     if "DialogCreate" in exported or "TimerCreate" in exported:
@@ -236,7 +237,6 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
         from ..frontend.recovery_ast import index
         ids=set(result.region_ids)
         labels=set(result.region_names)
-        paths=["MapScript.galaxy", *files]
         shadow=any("RegionFromName" in text and any(f[2]=="RegionFromName" for f in index(text)["functions"])
                    for text in sources)
         for i,src in enumerate(sources):
@@ -258,6 +258,12 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
         if "RegionRect" not in src and "RegionCircle" not in src:
             continue
         from ..frontend.recovery_ast import index
+        if "TriggerAddEventUnitRegion" in src:
+            from ..frontend.recovery_ast import region_batches
+            import json
+            for owner, line, ops in region_batches(src):
+                recipe = json.dumps(ops, ensure_ascii=True, separators=(",",":"))
+                result.warnings.append(f"RegionBatch49\t{paths[i]}:{line}\t{owner}\t{recipe}")
         for key,kind,needs in index(src).get("privateShapes",()):
             if kind.startswith("Union49:") and any(
                     name in result.include_names for name in ("RegionRect","RegionCircle","RegionAddRegion","Point")):

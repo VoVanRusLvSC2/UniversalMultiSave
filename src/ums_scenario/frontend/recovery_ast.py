@@ -71,7 +71,7 @@ def _bundle():
     # All modules share a single Recovery VM and read-only syntax tree.
     queries = (
         "flow", "binding", "analysis_file",
-        "references", "trigger_factories", "object_references",
+        "references", "trigger_factories", "region_batches", "object_references",
         "state", "alias_transfers", "overlay", "motion", "anonymous_slots", "delayed_parents", "dialog_aliases", "control_replacements", "loop_anchors", "click_routes", "cell_ranges", "startup_positions", "startup_windows", "startup_anchors", "control_effects", "ui_ownership", "scenario_effects", "presentation_effects", "world_effects",
         "tree", "worker_analysis", "worker_sites",
         "branch_factories", "window_lifetime", "presets", "conditional_windows", "repeated_windows", "staged_controls", "dialogs", "ui_factories", "ui_startup",
@@ -260,6 +260,11 @@ def dialog_retirements(source):
         return dict(script=True, global_ui=True, all_controls=True)
     row = json.loads(result)
     return dict(script=row["script"], global_ui=row["global"], all_controls=row["allControls"])
+
+
+def region_batches(source):
+    """Return conditional region factories in their original execution order."""
+    return json.loads(_query("umsRegionBatches", _parser_input(source)))
 
 
 def moved_regions(source):
