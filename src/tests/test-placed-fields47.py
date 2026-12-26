@@ -28,6 +28,11 @@ with TemporaryDirectory() as tmp:
     linked=linked.replace("void Pass(region r){Apply(r);}","")
     linked+="void Read(region x){RegionGetCenter(x);} void Visit(){Read(gv_current);}"
     fields={"gv_current","gv_slots[].area"}
+    stock=linked.replace("RegionGetCenter(x);","libNtve_gf_WidthOfRegion(x);")
+    assert fields<=discover(stock).placed_origins
+    assert fields.isdisjoint(discover(stock.replace("WidthOfRegion(x)","WidthOfRegion(x,x)")).placed_origins)
+    override={"Side.galaxy":"fixed libNtve_gf_WidthOfRegion(region r){Store(r);return 1.0;}"}
+    assert fields.isdisjoint(discover(stock,override).placed_origins)
     linked_state=discover(linked)
     assert fields<=linked_state.placed_origins,linked_state.placed_origins
     output,report=generate(linked,[],[],expanded=True,scripts=linked_state)

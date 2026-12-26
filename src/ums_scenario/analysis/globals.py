@@ -249,6 +249,17 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
                 for name, recipe in recipes.items():
                     if name not in other and recipe.partition("(")[0] not in other and not ("Point(" in recipe and "Point" in other):
                         result.literal_handles[name] = recipe
+    shape_readers=None
+    def proven_readers(needs):
+        nonlocal shape_readers
+        if not needs:
+            return True
+        if shape_readers is None:
+            from .call_graph import functions
+            from .region_readers import map_readers
+            shape_readers=map_readers(fn for text in sources for fn in functions(text))
+        return shape_readers.issuperset(needs)
+
     if result.region_ids:
         from ..frontend.recovery_ast import index
         ids=set(result.region_ids)
@@ -261,7 +272,9 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
             tree=index(src)
             if tree["errors"]:
                 continue
-            for key,used,named,helpers,computed in tree.get("placedOrigins",()):
+            for key,used,named,helpers,computed,needs in tree.get("placedOrigins",()):
+                if not proven_readers(needs):
+                    continue
                 if not ids.issuperset(used) or ((named or computed) and (shadow or not labels or not labels.issuperset(named))):
                     continue
                 names={key.split(".",1)[0].split("[",1)[0],*helpers}
@@ -269,7 +282,6 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
                     result.placed_origins.add(key)
                     if computed:
                         result.warnings.append(f"RegionNameComputed\t{paths[i]}\t{key}\tComputed name. Snapshot validates the resulting placed ID or null.")
-    shape_readers=None
     union_names = {"RegionRect","RegionCircle","RegionAddRegion","Point"}
     union_owners = {j for j,body in enumerate(sources) if len(sources)>1 and any(
         t.text in union_names for t in tokens(body))}
@@ -290,11 +302,7 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
             # constructor calls are already verified by that file's AST.
             if kind.startswith("Union49:") and union_owners - {i}:
                 continue
-            if needs and shape_readers is None:
-                from .call_graph import functions
-                from .region_readers import map_readers
-                shape_readers=map_readers(fn for text in sources for fn in functions(text))
-            if needs and not shape_readers.issuperset(needs):
+            if not proven_readers(needs):
                 continue
             root_name=key.split(".",1)[0].split("[",1)[0]
             if all(root_name not in other for j,other in enumerate(sources) if j!=i):

@@ -593,9 +593,6 @@ function umsPlacedRegionOrigins(file,text) {
     }
     // A placed global can be passed by value to a local reader or a typed
     // storage helper. A retained alias must independently pass the same proof.
-    const readers=new Set(["RegionGetBoundsMin","RegionGetBoundsMax","RegionGetCenter",
-        "RegionContainsPoint","RegionRandomPoint","UnitGroup","libNtve_gf_WidthOfRegion",
-        "libNtve_gf_HeightOfRegion"]);
     function borrow([site,name,index],facts) {
         const fn=local.get(name), param=fn.parameters[index];
         if (!param || fn.parameters.length!==site.arguments.length || escapes.has(name) ||
@@ -609,8 +606,10 @@ function umsPlacedRegionOrigins(file,text) {
             const p=item.parent;
             if (tag(p)==="CallExpression" && p.arguments.includes(item)) {
                 const reader=spell(p.expression);
-                if (readers.has(reader) && !local.has(reader)) {
-                    facts.helpers.add(reader);
+                const requirement=umsShapeRead(item,spell,tag);
+                if (requirement!==null && !local.has(reader)) {
+                    if (requirement) facts.readers.add(requirement);
+                    else facts.helpers.add(reader);
                     continue;
                 }
             }
@@ -676,7 +675,7 @@ function umsPlacedRegionOrigins(file,text) {
         let whole=false;
         for (let i=0;i<key.length;i++) if ((key[i]==="." || key[i]==="[") && uses.has(key.slice(0,i))) whole=true;
         if (whole) continue;
-        const facts={ids:new Set(),named:new Set(),helpers:new Set(),deps:new Set(),computed:false};
+        const facts={ids:new Set(),named:new Set(),helpers:new Set(),deps:new Set(),readers:new Set(),computed:false};
         if (!(borrowers.get(key)||[]).every(site=>borrow(site,facts))) continue;
         if (values.every(n=>prove(n,facts,new Set())) && (facts.ids.size || facts.named.size || facts.computed))
             result.set(key,facts);
@@ -686,6 +685,7 @@ function umsPlacedRegionOrigins(file,text) {
     const rows=[];
     for (const [key,facts] of result) {
         const pending=[key], visited=new Set(), ids=new Set(), named=new Set(), helpers=new Set();
+        const readers=new Set();
         let computed=false, valid=true;
         while (pending.length) {
             const dep=pending.pop();
@@ -694,13 +694,14 @@ function umsPlacedRegionOrigins(file,text) {
             const next=result.get(dep);
             if (!next) { valid=false; break; }
             if (dep!==key) helpers.add(dep.split(/[.\[]/)[0]);
+            for (const reader of next.readers) readers.add(reader);
             for (const x of next.deps) pending.push(x);
             for (const x of next.ids) ids.add(x);
             for (const x of next.named) named.add(x);
             for (const x of next.helpers) helpers.add(x);
             computed=computed || next.computed;
         }
-        if (valid) rows.push([key,[...ids],[...named],[...helpers],computed]);
+        if (valid) rows.push([key,[...ids],[...named],[...helpers],computed,[...readers]]);
     }
     return rows;
 }
