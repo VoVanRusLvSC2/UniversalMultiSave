@@ -89,3 +89,38 @@ for script,expected in [(pair,True),(pair.replace("gv_second,10","gv_first,10").
     found=any(r[0]=="gv_first" and priority in r[-1] for r in rows)
     assert found==expected,(rows,script)
 print("PASS grouped priority, reassignment, per-seat, unknown call and yield boundaries")
+
+# A local loop bound can separate a stock image from a later cursor read.
+def loop_image(bound, separate=True):
+    scalar = source.replace("[4]", "").replace("[p]", "")
+    scalar = scalar.replace("void Attach(int p) {", """void Attach(int p) {
+    const int limit = BOUND;
+    int i;
+    int other;""".replace("BOUND", str(bound)))
+    script = scalar.replace("gv_hud.lv_picture=DialogControlLastCreated();", """
+    gv_hud.lv_picture=DialogControlLastCreated();
+    DialogCreate(65,30,c_anchorCenter,0,0,true);
+    other=DialogLastCreated();
+    i=1;
+    for(;i<=limit;i+=1){
+        DialogControlCreate(DialogLastCreated(),c_triggerControlTypeButton);
+        other=DialogControlLastCreated();
+    }
+    other=DialogControlLastCreated();""")
+    if separate:
+        return script
+    return script.replace("    DialogCreate(65,30,c_anchorCenter,0,0,true);\n    other=DialogLastCreated();", "").replace(
+        "DialogControlCreate(DialogLastCreated(),", "DialogControlCreate(gv_hud.lv_box,")
+
+
+for bound in (0, 1, 5):
+    program, evidence = generate("", [], [], expanded=True, scripts=prepare(loop_image(bound)))
+    assert not index(program)["errors"]
+    check(program, evidence)
+    assert ("Supported\tControl\tgv_hud.lv_picture\t" in evidence) == (bound > 0), bound
+print("PASS positive and zero-trip loop handoffs through registered code generation")
+
+shared = loop_image(5, separate=False)
+program, evidence = generate("", [], [], expanded=True, scripts=prepare(shared))
+check(program, evidence)
+assert "Partial\tControl\tgv_hud.lv_picture\tAST registered instances. No reconstruction route" in evidence
