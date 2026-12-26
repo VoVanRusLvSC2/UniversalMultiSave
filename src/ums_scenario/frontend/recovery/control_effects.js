@@ -25,7 +25,7 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,artworkBorrow,
     // A later layout pass can position controls created by another helper.
     // Bind only complete families with a single writer per endpoint. Require
     // equal literal selectors or an immediate same-index named host handoff.
-    function literalAnchors(owners,raw,relative,anchors,{path,claimIndices,namedHostReads,namedAnchors}) {
+    function literalAnchors(owners,raw,relative,anchors,{path,claimIndices,namedHostReads,namedAnchors,siblingReads}) {
         // The group argument is evaluated between the two selectors. A
         // helper there could advance the loop even if both getters match.
         function sameCursor(a,b,group) {
@@ -43,7 +43,7 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,artworkBorrow,
             if(role==="Control") unique.set(key,unique.has(key)?null:site);
         });
         for(const [key,site] of unique) {
-            if(!types.has(site) || !key.includes("[]")) continue;
+            if(!types.has(site) || (!key.includes("[]") && !siblingReads.size)) continue;
             const links=[];
             let closed=true;
             for(const ref of uses.get(key)||[]) {
@@ -52,7 +52,7 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,artworkBorrow,
                 const host=expr.arguments[3], to=host && path(host);
                 const left=claimIndices(ref), right=host && claimIndices(host);
                 if(!sdkUI(expr) || !types.has(unique.get(to)) || key===to ||
-                   (!sameCursor(ref,host,expr.arguments[1]) &&
+                   (!siblingReads.has(expr) && !sameCursor(ref,host,expr.arguments[1]) &&
                     (!left || !right || left.join()!==right.join() ||
                      (!namedHostReads.has(expr) && !left.every(n=>/^(0|[1-9][0-9]{0,8})$/.test(n)))))) {
                     closed=false;

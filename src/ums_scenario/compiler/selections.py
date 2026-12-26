@@ -125,7 +125,7 @@ def linked_constructors(tree, owners, dimensions, raw, aliases, builders):
         path = paths.get(name)
         # A scalar anchor has no selectors. Admit it only for relative
         # placement, never as an unindexed source of a selected array cell.
-        if path and not dimensions[path] and children and not copies and path.isidentifier():
+        if path and not dimensions[path] and children and not copies and all(part.isidentifier() for part in path.split(".")):
             axes = ()
         if (role != "Control" or not path or writers[name] != 1
                 or owners[path] in builders or axes is None or len(axes) != len(dimensions[path])

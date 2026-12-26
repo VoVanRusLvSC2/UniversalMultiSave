@@ -111,6 +111,17 @@ def resolve(tree, fields, dimensions=None, include_names=()):
     origins = defaultdict(set)
     windows = defaultdict(set)
     aliases = dict(facts.get("dialogAliases", ()))
+    external_windows = {
+        tag for field, role, tag in facts["widgetOwners"]
+        if role == "Dialog" and field.split(".")[0].split("[")[0] in include_names
+    }
+    for site, parent, helper in facts.get("callerOwners", ()):
+        if parent in external_windows:
+            continue
+        name, role, owner = facts["widgetOwners"][site]
+        if (role == "Control" and owner == "?" and site not in aliases and helper not in include_names
+                and name.split(".")[0].split("[")[0] not in include_names):
+            aliases[site] = parent
     for site, parent, axes, helper in facts.get("parameterOwners", ()):
         name = facts["widgetOwners"][site][0]
         if site in aliases or any(key in include_names for key in

@@ -11,7 +11,7 @@ function umsStartupAnchors(file,{tag,spell,call,defs,hiddenCalls,sdkUI,stockType
         const literal=strings.get(name);
         if (!fn || !literal || referenced.has(name) || spell(fn.type)!=="bool" ||
             fn.parameters.length!==2 || !fn.parameters.every(p=>spell(p.type)==="bool") ||
-            !fn.body.statements.some(s=>call(s.expression?.right)==="DialogLastCreated" || tag(s)==="ForStatement" || ["DialogControlSetPositionRelative","DialogControlHookupStandard"].includes(call(s.expression)))) continue;
+            !fn.body.statements.some(s=>defs.has(call(s.expression)) || call(s.expression?.right)==="DialogLastCreated" || tag(s)==="ForStatement" || ["DialogControlSetPositionRelative","DialogControlHookupStandard"].includes(call(s.expression)))) continue;
         const create=literal.parent, assign=create.parent, block=assign?.parent?.parent;
         if (call(create)!=="TriggerCreate" || create.arguments.length!==1 || !eq(assign) ||
             assign.right!==create || tag(assign.left)!=="Identifier" ||
@@ -58,6 +58,24 @@ function umsStartupAnchors(file,{tag,spell,call,defs,hiddenCalls,sdkUI,stockType
         for(const s of body) {
             if (tag(s)==="VariableDeclaration" && spell(s.type)==="int" && !s.initializer)
                 locals.set(spell(s.name),{decl:s.name,uses:[]});
+        }
+        // Follow direct, single-use setup helpers only. A second invocation
+        // could overwrite the previous label while it remains visible.
+        const queue=[[fn,chain]];
+        while(queue.length) {
+            const [owner,route]=queue.pop();
+            for(const stmt of owner.body.statements) {
+                if(tag(stmt)!=="ExpressionStatement") continue;
+                const id=call(stmt.expression),callee=defs.get(id);
+                if(!callee || spell(callee.type)!=="void" || callee.parameters.length ||
+                   hiddenCalls.has(id) || strings.has(id) || route.includes(id) ||
+                   refs.get(id)?.length!==1 || refs.get(id)[0]!==stmt.expression.expression ||
+                   stmt.expression.arguments.length) continue;
+                const next=[id,...route];
+                queue.push([callee,next]);
+                umsStartupCaptions(callee.body.statements,next,decl.parent.end,startupCaptions,
+                    {tag,spell,call,sdkUI,stockType,safeArguments},true);
+            }
         }
         umsFixedWindows(body,chain,fixedWindows,preset,fn.parameters[1].name,{tag,spell,call,localNames});
         umsStartupPositions(file,body,chain,startupPositions,
@@ -118,7 +136,7 @@ function umsStartupAnchors(file,{tag,spell,call,defs,hiddenCalls,sdkUI,stockType
 // A caption can be positioned against a named control without ever being
 // assigned a variable. Capture its handle while it is still LastCreated.
 // Never rerun the constructor, style setter, or the player's callback.
-function umsStartupCaptions(body,chain,decl,output,{tag,spell,call,sdkUI,stockType,safeArguments}) {
+function umsStartupCaptions(body,chain,decl,output,{tag,spell,call,sdkUI,stockType,safeArguments},helper=false) {
     const direct=(i,name)=>{
         const stmt=body[i], expr=stmt?.expression;
         return stmt && tag(stmt)==="ExpressionStatement" && tag(expr)==="CallExpression" &&
@@ -139,7 +157,22 @@ function umsStartupCaptions(body,chain,decl,output,{tag,spell,call,sdkUI,stockTy
             j++;
         }
         const place=direct(j,"DialogControlSetPositionRelative");
-        if(!usesLast(place) || tag(place.arguments[3])!=="Identifier") continue;
+        if(!usesLast(place)) continue;
+        const ref=place.arguments[3];
+        let base=ref;
+        if(helper) while(tag(base)==="PropertyAccessExpression") base=base.expression;
+        if(tag(base)!=="Identifier") continue;
+        if(helper) {
+            // A sibling image may be aligned to the same button without
+            // capturing the implicit label. No computed argument may run.
+            const sibling=direct(j+1,"DialogControlSetPositionRelative");
+            if(!sibling || spell(sibling.arguments[3])!==spell(ref) ||
+               !safeArguments(sibling.arguments)) continue;
+            let target=sibling.arguments[0];
+            while(tag(target)==="PropertyAccessExpression") target=target.expression;
+            if(tag(target)!=="Identifier" || spell(sibling.arguments[0])===spell(ref)) continue;
+            j++;
+        }
         // A later handoff could give the same handle two owners. Stop at
         // a fresh constructor whose arguments cannot access this label.
         const next=body[j+1];
