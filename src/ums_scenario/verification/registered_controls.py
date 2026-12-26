@@ -175,6 +175,8 @@ def verify(stream, ends, rows):
     if built_supported:
         raise ValueError("Missing parent builder evidence")
     words = [token.text for token in stream]
+    from .branch_order import verify_runs
+    verify_runs(words, ends, rows, built)
     from .staged_children import verify_staged
     verify_staged(words, ends, rows, built)
     from .selector_arrays import verify_selectors

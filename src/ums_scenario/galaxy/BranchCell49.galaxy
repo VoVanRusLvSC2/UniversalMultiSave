@@ -1,0 +1,16 @@
+        k="@key"+"_"+IntToString(i0);
+        if (!UMSF48_LiveOwner(k,@field,@parent,false)) { return; }
+        if (!UMSF48_CheckRaw(k,@field,@parent,@kind,false,"")) { return; }
+        if (UMS_LoadInt(k+"Raw48")!=1) {
+            if (@field<=0) { umsBranchRepair49=true; }
+            else if (umsBranchRepair49) {
+                UMS_RegisterControl(k,0);
+                UMSL47_ForgetControl(@field);
+                DialogControlDestroy(@field);
+                @field=c_invalidDialogControlId;
+            }
+            if (umsBranchRepair49) {
+                @field=UMSF48_PrepareRaw(k,@field,@parent,@kind);
+                if (@field<=0) { return; }
+            }
+        }

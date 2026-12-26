@@ -173,6 +173,7 @@ def transfer(lines: list[str], plan: FieldLayout,
             "    string k;",
             "    int p;",
             "    int mask;",
+            *(["    bool umsBranchRepair49=false;"] if action=="Prepare" and ui.graph.branch_runs else []),
             *(f"    bool {name}=false;" for name in sorted(set(repairs.values()))),
             *([f"    int {var}=0;" for var in ui.shared_recipes.retired.values()]
               if ui.shared_recipes and action=="Prepare" else []),
@@ -246,7 +247,13 @@ def transfer(lines: list[str], plan: FieldLayout,
             ordered = order_delayed(ordered, ui.scalar, plan.scripts.delayed_siblings)
         if action == "Prepare":
             ordered = ui.graph.order(ordered)
+        pending_runs = dict(ui.graph.branch_runs) if action=="Prepare" else {}
         for path, t, loops in ordered:
+            for helper, runs in list(pending_runs.items()):
+                if any(path in members for _, _, _, members in runs):
+                    from .compiler.branch_factories import ordered_repair
+                    lines.extend(ordered_repair(runs, ui.graph.built))
+                    del pending_runs[helper]
             if path in ui.copies or (action=="Prepare" and path in ui.seat_children): continue
             if path in ui.graph.player_heads:
                 if save:

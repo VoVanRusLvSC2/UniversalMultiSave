@@ -1009,6 +1009,12 @@ def generate(
             describe_children(source, fixed_triggers, children, report)
         built_controls(source, report, graph, raw, children, scripts.include_names,
                        scripts.staged_bindings, fixed_triggers)
+        if any(r.startswith("BranchOwner49\t") for r in report) and "umsBranchRepair49" not in scripts.roots:
+            from .compiler.branch_factories import bind_order
+            from .frontend.recovery_ast import index as branch_index
+            bind_order(branch_index(source)["widgets"], graph, report, rows, set(displaced))
+            if graph.branch_runs:
+                signature=(signature,"branch-order49",graph.branch_runs)
         if children:
             from .compiler import selector_arrays
             selector_arrays.bind(source, rows, scripts, fixed_triggers, children, graph, report,

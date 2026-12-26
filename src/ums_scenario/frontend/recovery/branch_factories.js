@@ -1,6 +1,6 @@
 // An editor helper may create once and publish into one of several arrays.
 // Resolve the destination and owner from every call, never from array names.
-function umsBranchFactories(file,{tag,spell,call,sdkUI,defs,shadows}) {
+function umsBranchFactories(file,{tag,spell,call,sdkUI,defs,shadows},runs=[]) {
     const families=[], refs=new Map(), slots=new Set(), globals=new Set();
     function parameter(fn,node,type) {
         return fn.parameters.findIndex(p=>spell(p.name)===spell(node) && spell(p.type)===type);
@@ -59,7 +59,7 @@ function umsBranchFactories(file,{tag,spell,call,sdkUI,defs,shadows}) {
             while(tag(branch)==="IfStatement" && arm(branch,spell(axis),selector,arms))
                 branch=branch.elseStatement;
             if(arms.size<2 || tag(branch)!=="Block" || branch.statements.length) continue;
-            families.push({name,fn,arms,parent,choice,maker:call(make)});
+            families.push({name,fn,arms,parent,choice,index:parameter(fn,axis,"int"),maker:call(make)});
             refs.set(name,[]);
             for(const [n] of arms.values()) refs.set(n,[]);
         }
@@ -113,5 +113,113 @@ function umsBranchFactories(file,{tag,spell,call,sdkUI,defs,shadows}) {
             result.push([field+"[]",host,maker,name,count,[...effects].sort()]);
         }
     }
+    // A group of selector arrays can only be replayed as a unit. Retain
+    // order from the helper body, never from the global declaration list.
+    for(const fn of complete) {
+        const batch=families.filter(f=>f.fn===fn);
+        const first=batch[0];
+        if(batch.length<2 || !batch.every(f=>f.choice===first.choice && f.index===first.index &&
+            f.parent===first.parent && f.arms.size===first.arms.size)) continue;
+        const seen=new Set(), pending=[];
+        for(const key of first.arms.keys()) {
+            const members=batch.map(f=>f.arms.get(key)?.[0]);
+            if(members.some(m=>!m || seen.has(m) || !result.some(r=>r[0]===m+"[]" && r[3]===first.name))) break;
+            for(const m of members) seen.add(m);
+            if(seen.size!==batch.length*(pending.length+1)) break;
+            const sites=refs.get(first.name).map(n=>n.parent)
+                .filter(s=>call(s)===first.name && spell(s.arguments[first.choice])===key)
+                .sort((a,b)=>a.pos-b.pos);
+            const run=umsLinearPublication(sites,first.index,{tag,spell,call});
+            if(!run) break;
+            pending.push([first.name,members.map(m=>m+"[]"),...run]);
+        }
+        if(pending.length===first.arms.size) {
+            const ordered=umsPublicationDispatch(file,pending,{tag,spell,call,defs});
+            if(ordered) runs.push(...ordered);
+        }
+    }
     return result;
+}
+
+// Prove a contiguous sequence of indexes in one top-level action block.
+// Reject branches, mutable globals, unknown calls between creations and
+// index arithmetic other than a literal seed followed by unit increments.
+function umsLinearPublication(sites,index,{tag,spell,call}) {
+    if(!sites.length) return null;
+    const owner=sites[0].parent.parent?.parent;
+    if(tag(owner)!=="FunctionDeclaration") return null;
+    const list=owner.body.statements, slot=spell(sites[0].arguments[index]);
+    if(!sites.every(s=>tag(s.parent)==="ExpressionStatement" && s.parent.parent===owner.body &&
+            tag(s.arguments[index])==="Identifier" && spell(s.arguments[index])===slot)) return null;
+    const begin=list.indexOf(sites[0].parent), end=list.indexOf(sites[sites.length-1].parent);
+    if(begin<1) return null;
+    const locals=new Set(list.slice(0,begin).filter(s=>tag(s)==="VariableDeclaration" &&
+        spell(s.type)==="int").map(s=>spell(s.name)));
+    const seed=list[begin-1].expression;
+    if(!locals.has(slot) || tag(seed)!=="BinaryExpression" || spell(seed.operatorToken)!=="=" ||
+        spell(seed.left)!==slot || !/^\d+$/.test(spell(seed.right))) return null;
+    const start=Number(spell(seed.right));
+    if(!Number.isSafeInteger(start) || start+sites.length>2147483647) return null;
+    let cursor=start, next=0;
+    for(let i=begin;i<=end;i++) {
+        const expr=list[i].expression;
+        if(expr===sites[next]) {
+            if(cursor!==start+next || !umsEveryNode(expr,n=>n===expr ||
+                (tag(n)!=="CallExpression" || ["StringExternal","StringToText"].includes(call(n))) &&
+                !["BinaryExpression","PostfixUnaryExpression","PrefixUnaryExpression"].includes(tag(n)))) return null;
+            next++;
+            continue;
+        }
+        if(tag(expr)!=="BinaryExpression" || !locals.has(spell(expr.left)) ||
+            !["=","+="].includes(spell(expr.operatorToken)) || !/^\d+$/.test(spell(expr.right))) return null;
+        if(spell(expr.left)===slot) {
+            if(spell(expr.operatorToken)!=="+=" || spell(expr.right)!=="1") return null;
+            cursor++;
+        }
+    }
+    return next===sites.length?[spell(owner.name),start,next]:null;
+}
+
+// Require unique eventless callback owners, dispatched synchronously in
+// consecutive statements. A second call site could reverse sibling order.
+function umsPublicationDispatch(file,runs,{tag,spell,call,defs}) {
+    if(defs.has("TriggerCreate") || defs.has("TriggerExecute")) return null;
+    const owners=new Map(runs.map(r=>[r[2],r]));
+    if(owners.size!==runs.length) return null;
+    const handles=new Map(), literals=new Set(), calls=[];
+    let valid=true;
+    umsEveryNode(file,n=>{
+        if(tag(n)==="Identifier" && owners.has(spell(n)) && tag(n.parent)!=="FunctionDeclaration") valid=false;
+        if(tag(n)==="StringLiteral" && owners.has(spell(n).slice(1,-1))) {
+            const name=spell(n).slice(1,-1), create=n.parent, write=create.parent;
+            if(literals.has(name) || call(create)!=="TriggerCreate" || create.arguments.length!==1 ||
+               tag(write)!=="BinaryExpression" || spell(write.operatorToken)!=="=" || write.right!==create ||
+               tag(write.left)!=="Identifier" || tag(write.parent)!=="ExpressionStatement" ||
+               tag(write.parent.parent?.parent)!=="FunctionDeclaration" || handles.has(spell(write.left))) valid=false;
+            else handles.set(spell(write.left),[write.left,owners.get(name)]);
+            literals.add(name);
+        }
+        return true;
+    });
+    if(!valid || handles.size!==runs.length) return null;
+    const used=new Set(), declared=new Set();
+    umsEveryNode(file,n=>{
+        if(tag(n)!=="Identifier" || !handles.has(spell(n))) return true;
+        const [assignment,run]=handles.get(spell(n)), p=n.parent;
+        if(n===assignment) return true;
+        if(tag(p)==="VariableDeclaration" && p.name===n && p.parent===file &&
+           spell(p.type)==="trigger" && !p.initializer && !declared.has(run)) declared.add(run);
+        else if(call(p)==="TriggerExecute" && p.arguments[0]===n && p.arguments.length===3 &&
+                tag(p.arguments[1])==="TrueKeyword" && tag(p.arguments[2])==="TrueKeyword" &&
+                tag(p.parent)==="ExpressionStatement" && p.parent.parent?.statements && !used.has(run)) {
+            used.add(run);
+            calls.push([p.parent,run]);
+        } else valid=false;
+        return true;
+    });
+    if(!valid || declared.size!==runs.length || calls.length!==runs.length) return null;
+    calls.sort(([a],[b])=>a.pos-b.pos);
+    const list=calls[0][0].parent.statements, start=list.indexOf(calls[0][0]);
+    if(start<0 || !calls.every(([s],i)=>list[start+i]===s)) return null;
+    return calls.map(([,run])=>run);
 }
