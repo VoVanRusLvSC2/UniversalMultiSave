@@ -260,6 +260,9 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
                     if computed:
                         result.warnings.append(f"RegionNameComputed\t{paths[i]}\t{key}\tComputed name. Snapshot validates the resulting placed ID or null.")
     shape_readers=None
+    union_names = {"RegionRect","RegionCircle","RegionAddRegion","Point"}
+    union_owners = {j for j,body in enumerate(sources) if len(sources)>1 and any(
+        t.text in union_names for t in tokens(body))}
     region_candidates=[]
     for i,src in enumerate(sources):
         if "RegionRect" not in src and "RegionCircle" not in src:
@@ -273,8 +276,9 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
                 recipe = json.dumps(ops, ensure_ascii=True, separators=(",",":"))
                 result.warnings.append(f"RegionBatch49\t{paths[i]}:{line}\t{owner}\t{recipe}")
         for key,kind,needs in index(src).get("privateShapes",()):
-            if kind.startswith("Union49:") and any(
-                    name in result.include_names for name in ("RegionRect","RegionCircle","RegionAddRegion","Point")):
+            # A shape may be authored entirely inside one include. Its own
+            # constructor calls are already verified by that file's AST.
+            if kind.startswith("Union49:") and union_owners - {i}:
                 continue
             if needs and shape_readers is None:
                 from .call_graph import functions
