@@ -44,7 +44,11 @@ def verify(code,records):
     stream=list(tokens(code))
     verify_timer_filters(stream,pairs(stream),records)
 verify(source,rows)
-for code,records in [(source,rows[1:]),(source,rows[:-1]),(source.replace(",null",",gv_a"),rows),
+split=source.replace("bool Gate(", "bool Gate(bool a){UMSW_Run17();return true;} bool UMSW_Run17(")
+verify(split,rows)
+for code,records in [(split.replace('UMSW_Run17();','UMSW_Run18();'),rows),(source,rows[1:]),(source,rows[:-1]),(source.replace(",null",",gv_a"),rows),
+                     (source.replace("gv_b)","gv_a)"),rows),
+                     (source.replace("EventTimer()==gv_b","Other(EventTimer())"),rows),
                      (source+source,rows),(source,[rows[0].replace("Gate","Other"),*rows[1:]])]:
     try:
         verify(code,records)
