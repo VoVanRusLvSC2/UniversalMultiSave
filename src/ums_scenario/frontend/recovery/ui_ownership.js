@@ -681,6 +681,28 @@ function umsWidgets(file,text,lazy=[]) {
     const dispatchTail=umsDispatchTail(file,{tag,spell,call,defs,hiddenCalls,stockType,safeArguments});
     const dispatchProofs=new Map();
     const cursorExit=umsCursorExit({tag,spell,call,defs,hiddenCalls,sdkUI,stockType,safeArguments,claimIndices});
+    // A wait may invalidate LastCreated. Only accept the sequence when
+    // every fade names its own target and a fresh creation ends the borrow.
+    function namedFadeRun(list,start) {
+        let fades=0;
+        for(let i=start;i<list.length;i++) {
+            if(tag(list[i])!=="ExpressionStatement") return false;
+            const e=list[i].expression, name=call(e);
+            if(name==="DialogControlFadeTransparency" && sdkUI(e)) {
+                const [target,group,duration,opacity]=e.arguments;
+                if(!claimIndices(target) || call(group)!=="PlayerGroupAll" || group.arguments.length ||
+                   defs.has("PlayerGroupAll") || hiddenCalls.has("PlayerGroupAll") ||
+                   tag(duration)!=="NumericLiteral" || tag(opacity)!=="NumericLiteral") return false;
+                fades++;
+            } else if(name==="Wait" && !defs.has(name) && !hiddenCalls.has(name)) {
+                if(e.arguments.length!==2 || tag(e.arguments[0])!=="NumericLiteral" ||
+                   spell(e.arguments[1])!=="c_timeGame" || shadowedConstants.has("c_timeGame")) return false;
+            } else {
+                return fades>0 && !!name && !!stockType(e) && safeArguments(e.arguments);
+            }
+        }
+        return false;
+    }
     function closedControlTail(list,start,top) {
         for(let i=start;i<list.length;i++) {
             const stmt=list[i], e=stmt.expression;
@@ -764,7 +786,7 @@ function umsWidgets(file,text,lazy=[]) {
             }
         } else if (end<list.length) {
             const top=tag(stmt.parent.parent)==="FunctionDeclaration";
-            if (!closedControlTail(list,end,top) && (anchors.size || !cursorExit(list,end,n.left,top))) {
+            if (!closedControlTail(list,end,top) && !namedFadeRun(list,end) && (anchors.size || !cursorExit(list,end,n.left,top))) {
                 const proof=top && !anchors.size && dispatchTail(list,end);
                 if(!proof) return;
                 dispatchProofs.set(widgetOwners.length,proof);
