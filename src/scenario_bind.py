@@ -905,6 +905,11 @@ def expand(
         review += library_report
         lifecycle.install.append("UMS_SetRestoreMode(2);")
         lifecycle.bind(17, "UMSX_Repaint")
+        # Named children must be re-created before the property journal runs.
+        for row in wait_report.splitlines():
+            if row.startswith("WindowRecipe49\t"):
+                site = int(row.split("\t")[1])
+                lifecycle.bind(18, f"UMSW49_PrepareWindow{site}")
         lifecycle.bind(18, "UMSX_Prepare")
         lifecycle.capture.extend(["UMSX_SavePresentation();", "UMSX_SaveCoverage();"])
         if clocks:

@@ -70,9 +70,12 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
                    for o,(name,body,n,widths_) in workers.items()}
         lines[0] = lines[0].replace("GameGetMissionTime()", "UMSW_GameNow()")
     from .wait_windows import plan_windows, window_io
-    workers, windows = plan_windows(workers, window_report)
+    window_factories = {}
+    workers, windows = plan_windows(workers, window_report, window_factories)
     if windows:
         lines.append(galaxy("WaitWindow49"))
+    if window_factories:
+        lines.append("@windowFactories")
     digest = wait_schema(workers, joins, doodads)
     compatible = {digest: None, wait_schema(prior_workers(workers), joins, doodads): None}
     # 0.41 stored no native loop cursor. Accept its other frames, but never
@@ -256,7 +259,7 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
                 save = f"UMS_Save{typ}(k,{v});"
                 load = f"{v}=UMS_Load{typ}(k);"
             if kind == "int" and f"uwDataint{j}" in windows:
-                save, load = window_io(windows[f"uwDataint{j}"], v, save, load, checks)
+                save, load = window_io(windows[f"uwDataint{j}"], v, save, load, checks, window_factories)
             lines += [
                 "        if (save) { " + save + " }",
                 "        else { " + load + " }",
@@ -484,6 +487,7 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
             checks.append(f'        if (owner=={owner} && !UMSW48_ValidOverlayRef(k+"{slot}",owner)) {{ return false; }}')
     if checks:
         values["joinValidate"] += "\n".join(checks) + "\n"
+    values["windowFactories"]="\n".join(window_factories.values())
     values["handoffFactories"]=stage
     runtime = re.sub(r"@(\w+)", lambda m: values[m[1]], template)
     from ..frontend.recovery_ast import verify_worker

@@ -1,0 +1,59 @@
+int UMSW49_Members@site(int panel) {
+    int mask=0;
+@sample
+    return mask;
+}
+
+bool UMSW49_CheckMembers@site(string key) {
+    int mask=UMS_LoadInt(key+"children");
+    if (mask<=0 || mask>@limit || (mask & @required)!=@required) { return false; }
+@check
+    return true;
+}
+
+bool UMSW49_PrepareWindow@site(bool testConds,bool runActions) {
+    int i=1;
+    int n;
+    int panel;
+    int child;
+    int mask=0;
+    string tag;
+    string key;
+    if (!runActions) { return true; }
+    n=UMS_LoadInt("UW18Count");
+    while (i<=n) {
+        key="UW18_"+IntToString(i)+"_";
+        if (UMS_LoadInt(key+"owner")==@site) {
+            if (mask!=0 || !UMSW49_CheckMembers@site(key+"@cell")) {
+                DataTableSetString(true,"UMS.VerifyError","Invalid local window @site");
+                return false;
+            }
+            mask=UMS_LoadInt(key+"@cellchildren");
+        }
+        i+=1;
+    }
+    panel=UMSL47_Epoch("UMS49.window.live.@site");
+    tag=IntToString(panel);
+    if (panel>0 && UMSL47_Epoch("UMS49.window.site."+tag)==@site
+        && UMSL47_Epoch("UMS49.window.birth."+tag)==UMSL47_Epoch("UMS47.DG."+tag)
+        && DataTableGetBool(true,"UMS47.D."+tag)) {
+        if (mask>0 && UMSW49_Members@site(panel)==mask) { return true; }
+@clear
+        UMSL47_DialogDestroy(panel);
+    }
+    if (mask==0) { return true; }
+    panel=UMSL47_DialogCreate(@args);
+    if (panel<=0) {
+        DataTableSetString(true,"UMS.VerifyError","Cannot create local window @site");
+        return false;
+    }
+    UMSW49_TagWindow(panel,@site);
+    DialogSetImageVisible(panel,@back);
+    DialogSetVisible(panel,PlayerGroupAll(),@visible);
+@build
+    if (UMSW49_Members@site(panel)!=mask) {
+        DataTableSetString(true,"UMS.VerifyError","Local window members @site");
+        return false;
+    }
+    return true;
+}

@@ -2,6 +2,7 @@
 void UMSW49_TagWindow(int id,int site) {
     string tag=IntToString(id);
     if (id<=0) { return; }
+    DataTableSetInt(true,"UMS49.window.live."+IntToString(site),id);
     DataTableSetInt(true,"UMS49.window.site."+tag,site);
     DataTableSetInt(true,"UMS49.window.birth."+tag,UMSL47_Epoch("UMS47.DG."+tag));
 }
