@@ -18771,18 +18771,18 @@
                 }
                 // Registry rows keep the value in column four for older readers.
                 // The reserved second column distinguishes a complete range from legacy data.
-                // Only read endpoints whose setters were observed for this exact seat.
+                // A first range change after the checkpoint must also roll back. Only
+                // standard numeric controls expose all three typed getters.
                 string UMSX_RangeRow(int id,int p) {
-                    string m="UMS.ui."+IntToString(id)+"."+IntToString(p)+"Prop";
-                    int bits=8;
+                    int bits;
                     fixed low=0.0;
                     fixed high=0.0;
                     int kind;
                     kind=DialogControlGetType(id);
                     if ((kind==c_triggerControlTypeSlider || kind==c_triggerControlTypeProgressBar) &amp;&amp; UMSX_StandardControl(id)) {
-                        if (DataTableValueExists(true,m)) { bits=bits|(DataTableGetInt(true,m)&amp;6); }
-                        if ((bits&amp;2)!=0) { low=DialogControlGetPropertyAsFixed(id,c_triggerControlPropertyMinValue,p); }
-                        if ((bits&amp;4)!=0) { high=DialogControlGetPropertyAsFixed(id,c_triggerControlPropertyMaxValue,p); }
+                        bits=14;
+                        low=DialogControlGetPropertyAsFixed(id,c_triggerControlPropertyMinValue,p);
+                        high=DialogControlGetPropertyAsFixed(id,c_triggerControlPropertyMaxValue,p);
                         return FixedToString(DialogControlGetPropertyAsFixed(id,c_triggerControlPropertyValue,p),5)+" "+IntToString(bits)+" "+FixedToString(low,5)+" "+FixedToString(high,5);
                     }
                     return "";
@@ -18857,6 +18857,10 @@
                         // Typing and clearing an edit box do not call the map's setter.
                         // Never let an earlier script default overwrite live input on load.
                         if (liveEdit) { bits=bits|128; }
+                        kind=DialogControlGetType(id);
+                        if ((kind==c_triggerControlTypeSlider || kind==c_triggerControlTypeProgressBar) &amp;&amp; UMSX_StandardControl(id)) {
+                            bits=bits|14;
+                        }
                         if (bits==0) { return; }
                         UMS_SaveInt(k,bits);
                     }

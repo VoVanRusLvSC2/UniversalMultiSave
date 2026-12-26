@@ -11,7 +11,7 @@ def function(name):
     body = re.search(r"^\w+ "+name+r"\(.*?^}",source,re.S|re.M)[0]
     verify_worker(body)
     body = re.sub(r"^\w+ (\w+)\(",r"function \1(",body)
-    body = re.sub(r"^    (?:int|string|playergroup|bool) ","    let ",body,flags=re.M)
+    body = re.sub(r"^    (?:int|string|playergroup|bool|fixed) ","    let ",body,flags=re.M)
     return re.sub(r"\b(?:int|bool|text|color|fixed|string|playergroup) (?=\w+[,)])","",body)
 
 names=["ums_resetControl","UMSX_LayoutKey","UMSX_InitialLayout","UMSX_Layout","UMSX_State"]
@@ -99,7 +99,7 @@ const c_triggerControlPropertyTextWriteout=28;
 const c_triggerControlPropertyChecked=1,c_triggerControlPropertyTooltip=2,
       c_triggerControlPropertyTiled=3,c_triggerControlPropertyClickOnDown=4,
       c_triggerControlPropertyBackgroundVisible=5,c_triggerControlPropertyAcceptMouseTarget=6,
-      c_triggerControlTypeCheckBox=7,c_triggerControlTypeEditBox=8;
+      c_triggerControlTypeCheckBox=7,c_triggerControlTypeEditBox=8,c_triggerControlTypeSlider=101,c_triggerControlTypeProgressBar=102;
 const PlayerType=p=>1,PlayerStatus=p=>1,PlayerGroupAll=()=>[1,2,3],PlayerGroupHasPlayer=(g,p)=>g.includes(p);
 const IntToString=String,ColorWithAlpha=(...v)=>v.join(",");
 function DataTableValueExists(_,k){return table.has(k)}
@@ -205,12 +205,13 @@ function UMS_SaveInt(k,v){bank[k]=v}
 function UMS_LoadInt(k){return bank[k]||0}
 function UMS_LoadReal(k){return bank[k]}
 function DialogControlGetPropertyAsFixed(id,prop,p){
+    if(standard && kind===1 && (prop===2 || prop===4)) return prop===2?0:100;
     if (!standard || prop!==8 || kind!==1) throw Error("unsafe getter");
     reads++;
     return live[id+"."+p];
 }
 function UMSX_DialogControlSetPropertyAsFixed(id,prop,pg,value){
-    if(!failed) live[id+"."+pg[0]]=value;
+    if(!failed && prop===8) live[id+"."+pg[0]]=value;
 }
 """+function("UMSX_ApplyRange")+function("UMSX_Properties"))
 assert vm.eval("""
@@ -228,7 +229,7 @@ failed=true;live["5.1"]=7;UMSX_Properties("right","d",5,1,[1],false);
 UMSX_Properties("absent","empty",1,1,[1],true);
 standard=false;UMSX_Properties("xml","a",1,1,[1],true);
 standard=true;kind=2;UMSX_Properties("other","b",1,2,[2],true);
-reads===203 && error==="Slider mismatch right P1" && bank.xmlProp8===42 && bank.otherProp8===9
+bank.absentProp===14 && bank.absentProp2===0 && bank.absentProp4===100 && reads===204 && error==="Slider mismatch right P1" && bank.xmlProp8===42 && bank.otherProp8===9
 """)
 print("PASS slider live value, zero, seat remap and readback x100, XML and missing properties excluded")
 
@@ -241,9 +242,11 @@ UMSX_DialogControlSetPropertyAsFixed=(id,prop,pg,v)=>{
  range[8]=Math.min(range[4],Math.max(range[2],prop===8?v:range[8]));
 };
 error="";
-table.progressProp=14;
+delete table.progressProp;
 for(kind of [1,3]){
  for(let i=0;i<100;i++){
+   if(i%3===0) delete table.progressProp;
+   else table.progressProp=i%3===1?8:14;
    let lo=i%2?100:-100;
    range={2:lo,4:lo+20,8:lo+9};
    UMSX_Properties("bar","progress",1,1,[1],true);
@@ -256,10 +259,25 @@ true
 """)
 print("PASS slider and progress ranges x200 across disjoint intervals and mapped seats")
 
+vm.eval("const FixedToString=(v,n)=>v.toFixed(n);"+function("UMSX_RangeRow"))
+assert vm.eval("""
+delete table.progressProp;
+range={2:-5,4:40,8:0};
+for (kind of [1,3]) {
+    if (UMSX_RangeRow(7,1)!=="0.00000 14 -5.00000 40.00000") throw Error("missing default range");
+}
+DialogControlGetPropertyAsFixed=()=>{throw Error("unexpected getter")};
+standard=false;
+if (UMSX_RangeRow(7,1)!=="") throw Error("XML");
+standard=true;kind=2;
+UMSX_RangeRow(7,1)===""
+""")
+print("PASS compact range baseline without prior writes and exclusion of foreign control types")
+
 vm=quickjs.Context()
 vm.eval("""
 let table=new Map(),bank=new Map(),writes=[],standard=true,kind=1;
-const c_triggerControlTypeImage=1,c_triggerControlTypeEditBox=2,c_triggerControlPropertyRotation=3;
+const c_triggerControlTypeImage=1,c_triggerControlTypeEditBox=2,c_triggerControlTypeSlider=101,c_triggerControlTypeProgressBar=102,c_triggerControlPropertyRotation=3;
 function DialogControlGetType(){return kind}
 function UMSX_StandardControl(){return standard}
 function DataTableValueExists(_,k){return table.has(k)}

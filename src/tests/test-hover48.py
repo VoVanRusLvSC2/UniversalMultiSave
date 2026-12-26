@@ -20,7 +20,7 @@ for name in ("UMSX_ObserveString", "UMSX_DialogControlSetPropertyAsString", "UMS
 
 vm.eval("""
 let journal={},bank={},images={},xml=false,error="",writes=0;
-const c_triggerControlTypeButton=5,c_triggerControlTypeEditBox=6,c_triggerControlTypeImage=7;
+const c_triggerControlTypeButton=5,c_triggerControlTypeEditBox=6,c_triggerControlTypeSlider=101,c_triggerControlTypeProgressBar=102,c_triggerControlTypeImage=7;
 const c_maxPlayers=3,c_playerTypeUser=1,c_playerStatusActive=1,IntToString=String;
 const libA55E0401_gv_ums_src=0,libA55E0401_gv_ums_sec=0;
 const DialogControlGetType=()=>5,UMSX_StandardControl=()=>!xml;

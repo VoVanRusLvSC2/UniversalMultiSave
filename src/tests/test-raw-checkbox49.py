@@ -18,7 +18,7 @@ const DataTableSetInt=(_,k,v)=>table.set(k,v),DataTableSetBool=DataTableSetInt,D
 const DialogControlGetWidth=()=>20,DialogControlGetHeight=()=>20,UMSX_LayoutKey=()=>"pos";
 const DialogControlGetRelativeControl=()=>0,UMSX_LayoutParent=()=>{},DialogControlGetAnchor=()=>1;
 const DialogControlGetOffsetX=()=>0,DialogControlGetOffsetY=()=>0,DialogControlIsFullDialog=()=>false;
-const c_triggerControlTypeCheckBox=4,c_triggerControlTypeEditBox=5,c_triggerControlPropertyChecked=1;
+const c_triggerControlTypeCheckBox=4,c_triggerControlTypeEditBox=5,c_triggerControlTypeSlider=101,c_triggerControlTypeProgressBar=102,c_triggerControlPropertyChecked=1;
 const UMSX_StandardControl=()=>standard,DialogControlGetType=()=>4;
 const UMS_SaveInt=(k,v)=>bank.set(k,v),UMS_SaveBool=UMS_SaveInt;
 const UMS_LoadInt=k=>bank.get(k)||0,UMS_LoadBool=k=>bank.get(k);
