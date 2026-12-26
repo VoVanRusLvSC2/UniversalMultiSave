@@ -46,7 +46,7 @@ def covered_operations(kind, makers, baseline):
 
 def verified_routes(report):
     return {(r[2], r[4]) for r in (line.split("\t") for line in report)
-            if r[0] in {"ClickRoute48", "LocalClick49", "IndexedClick49", "ReverseClick49", "ExcludedClick49", "ChildClick49", "ChildChecked49", "PredicateClick49"}}
+            if r[0] in {"ClickRoute48", "LocalClick49", "IndexedClick49", "ReverseClick49", "ExcludedClick49", "ChildClick49", "ChildChecked49", "PredicateClick49", "ProjectedPointer49"}}
 
 
 def describe(source, report, graph, raw, displaced, includes, panels=None):

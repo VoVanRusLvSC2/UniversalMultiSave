@@ -27,6 +27,7 @@ UI_EVIDENCE_WIDTH = {
     "GraphAnchor49": 1,
     "GraphControl49": 5,
     "IndexedClick49": 4,
+    "ProjectedPointer49": 6,
     "LocalClick49": 5,
     "PanelAnchor49": 2,
     "PredicateClick49": 6,

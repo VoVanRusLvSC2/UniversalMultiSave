@@ -14,6 +14,19 @@ def indexed_path(target):
 def describe(source, triggers, controls, report, projected=()):
     facts = index(source).get("widgets", {})
     listeners, tests = facts.get("clicks", ((), ()))
+    # Hover subscriptions survive reconstruction only if they resolve the
+    # current slot at dispatch, instead of subscribing to a historical ID.
+    events = facts.get("pointerListeners", ())
+    frequency = Counter(owner for owner,_ in events)
+    callbacks = Counter(triggers.values())
+    hover = {triggers[t]:(t,event) for t,event in events if event in {"MouseEnter","MouseExit"}
+             and t in triggers and frequency[t]==1 and callbacks[triggers[t]]==1}
+    for key, direction in (("indexedClicks","Forward"),("reverseClicks","Reverse")):
+        for (fn,target),count in sorted(Counter(map(tuple,facts.get(key,()))).items()):
+            path = indexed_path(target)
+            if fn in hover and path in projected and path in controls:
+                owner,event=hover[fn]
+                report.append(f"ProjectedPointer49\tControl\t{path}\t{owner}\t{fn}\t{target}\t{count}\t{event}\t{direction}")
     owners = {triggers[t]: t for t, count in Counter(listeners).items() if count == 1 and t in triggers}
     for (fn, field, slot), count in sorted(Counter(map(tuple, tests)).items()):
         path = field + ("[i0]" if slot else "")
@@ -85,10 +98,13 @@ def verify_click_routes(stream, ends, rows):
     aliases = {}
     predicates = {}
     for line in rows:
-        if line.startswith("RegisteredPointer49\t"):
+        if line.startswith(("RegisteredPointer49\t","ProjectedPointer49\t")):
             *entry,event,direction=line.split("\t")
+            projected = entry[0]=="ProjectedPointer49"
+            if len(entry)!=7 or (projected and event=="Click"):
+                raise ValueError("Invalid pointer subscription")
             if (event not in {"Click","MouseEnter","MouseExit"} or direction not in {"Forward","Reverse"}
-                    or entry[2]!=entry[5] or tuple(entry) in pointer):
+                    or entry[2]!=(indexed_path(entry[5]) if projected else entry[5]) or tuple(entry) in pointer):
                 raise ValueError("Invalid registered pointer route")
             pointer[tuple(entry)]=(event,direction)
             expected.append(entry)
@@ -141,10 +157,10 @@ def verify_click_routes(stream, ends, rows):
             args = (*args[:-1], "c_triggerControlEventTypeChecked")
         resolved = indexed_path(target) if route in {"LocalClick49","IndexedClick49","ReverseClick49","ExcludedClick49","ProjectedChecked49","PredicateClick49"} else re.sub(r"\[\d+\]$", "[i0]", target)
         allowed = child_handles if route in {"ChildClick49","ChildChecked49"} else controls
-        if route=="RegisteredPointer49":
+        if route in {"RegisteredPointer49","ProjectedPointer49"}:
             event,direction=pointer[route,kind,path,owner,fn,target,count]
             args=(*args[:-1],"c_triggerControlEventType"+event)
-            resolved=target
+            resolved=indexed_path(target) if route=="ProjectedPointer49" else target
         if route=="RegisteredChecked49" and indexed_path(target)==indexed_path(path):
             resolved=path
         if route in {"RegisteredClick49","RegisteredChecked49","RegisteredPointer49"}:
@@ -171,7 +187,7 @@ def verify_click_routes(stream, ends, rows):
         if (kind!="Control" or path not in allowed or resolved!=path
                 or subscriptions[args]!=1 or creators[owner, ('"'+fn_owner+'"',)]!=1):
             raise ValueError(f"Invalid click registration for {target}")
-        reverse = route=="ReverseClick49" or (route=="RegisteredPointer49" and direction=="Reverse")
+        reverse = route=="ReverseClick49" or (route in {"RegisteredPointer49","ProjectedPointer49"} and direction=="Reverse")
         operator = "!=" if route=="ExcludedClick49" else "=="
         pattern = _comparison("EventDialogControl()", target, reverse, operator)
         body = bodies.get(fn, [])
