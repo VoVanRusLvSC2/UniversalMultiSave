@@ -186,6 +186,7 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,shadowedConsta
             selectors.push([id,[...new Set(assignments.map(spell))].sort(),tests]);
         }
     }
+    const stagedPositions=[];
     function staged(shadows) {
         selectorArrays(shadows);
         const result=[];
@@ -223,6 +224,7 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,shadowedConsta
             factory(site,origin,set,at+1,wait);
             const [entry]=collect([[site]],{[site]:[id]},true);
             factories.delete(site);
+            if(placed) stagedPositions.push([id,...pos.arguments.slice(2).map(spell)]);
             result.push([containingFunction(set),spell(parent),entry]);
         }
         return result;
@@ -410,5 +412,5 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,shadowedConsta
         }
         return output;
     }
-    return {staged,selectors,anchorRun,placements,localRoutes,observe,factory,collect,windows,literalCells,delayedClicks};
+    return {staged,stagedPositions,selectors,anchorRun,placements,localRoutes,observe,factory,collect,windows,literalCells,delayedClicks};
 }

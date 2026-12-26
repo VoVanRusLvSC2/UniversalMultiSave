@@ -225,6 +225,9 @@ def built_controls(source, report, graph, raw, children, includes, staged=None, 
             report.append(f"BuilderCheckbox49\tControl\t{path}\t{makers[0]}")
         if path in staged_routes:
             report.append("\t".join(("StagedChild49","Control",path,*staged_routes[path])))
+            if makers==["DialogControlCreate"]:
+                position, = [args for child,*args in facts["stagedPositions"] if child==path]
+                report.append("\t".join(("StagedPosition49","Control",path,*position)))
         graph.built[path] = native, parent, codec
         for fn in sorted(events):
             report.append(f"BuilderEvent49\tControl\t{path}\t{fn}")

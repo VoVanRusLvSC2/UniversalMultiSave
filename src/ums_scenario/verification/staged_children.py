@@ -77,6 +77,10 @@ def verify_staged(words, ends, rows, built):
     plans = [row.split("\t") for row in rows if row.startswith("StagedChild49\t")]
     if declared!={r[2] for r in plans} or len(declared)!=len(plans):
         raise ValueError("Missing or duplicate staged child evidence")
+    positions = [row.split("\t") for row in rows if row.startswith("StagedPosition49\t")]
+    coords = {r[2]:",".join(r[3:]) for r in positions if len(r)==6 and r[1]=="Control"}
+    if len(coords)!=len(positions) or set(coords)!={r[2] for r in plans if r[-1]=="DialogControlCreate"}:
+        raise ValueError("Missing or duplicate staged coordinates")
     if not plans:
         return
     supported = {(child,parent,native) for _,_,child,parent,native,codec,_ in built if codec=="Child"}
@@ -130,7 +134,7 @@ def verify_staged(words, ends, rows, built):
             prefix = "if(uwHandoffResume){"+setter+"uwHandoffNew,"
             hits = re.findall(re.escape(prefix)+r"(PlayerGroupAll\(\),\w+,\w+,\w+)\);"+
                               re.escape(path+"=uwHandoffNew;"), "".join(worker))
-            if len(hits)!=1:
+            if hits!=["PlayerGroupAll(),"+coords[path]]:
                 raise ValueError(f"Missing staged position for {path}")
             checks[-1] = (prefix+hits[0]+");"+path+"=uwHandoffNew;uwHandoffResume=false;}else{"+
                           setter+"DialogControlLastCreated(),"+hits[0]+");"+path+"=DialogControlLastCreated();}")

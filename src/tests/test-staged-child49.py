@@ -93,8 +93,9 @@ rows[1]="StagedChild49\tControl\tgv_widget\t"+"\t".join(images["gv_widget"])
 worker=script.replace("libNtve_gf_CreateDialogItemButton(gv_window,50)","DialogControlCreate(gv_window,c_triggerControlTypeImage)")
 worker=worker.replace("gv_widget=uwHandoffNew","UMSX_"+position.replace("DialogControlLastCreated()","uwHandoffNew")+"gv_widget=uwHandoffNew")
 worker=worker.replace("gv_widget=DialogControlLastCreated","UMSX_"+position+"gv_widget=DialogControlLastCreated")
+rows.append("StagedPosition49\tControl\tgv_widget\tc_anchorTop\tx\ty")
 verify(worker,rows)
-for bad in (worker.replace("x,y","x,z",1),worker.replace("TypeImage","TypeLabel"),
+for bad in (worker.replace("x,y","x,z",1),worker.replace("x,y","x,z"),worker.replace("TypeImage","TypeLabel"),
             worker.replace("UMSX_"+position,"")):
     try:
         verify(bad,rows)
