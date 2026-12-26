@@ -219,3 +219,32 @@ to ScalarWidgetFactory. Each has WidgetPreflight and a registered control or
 window record. Each button also has RegisteredClick49. These observations
 explain the report differences. They do not prove click behavior in SC2.
 The comparison tool still reports all 16 differences for independent review.
+
+## R992 full rebuild at 5426703
+
+All 12 builds and packed Galaxy checks passed. Of 1,019 original partial fields,
+510 moved to Supported, 509 remain partial. Seven new fields include one partial
+image under the Fallen XP window. Total 8,723 Supported and 510 Partial across
+9,233 fields. No original field disappeared. Blocked and Unsupported stayed zero.
+
+| Map key | Partial |
+|---|---:|
+| Party |119|
+| Boss |98|
+| Unitazo |64|
+| Zealot |54|
+| Fallen |46|
+| KSP |40|
+| Mercs |38|
+| Escape |26|
+| Roleplay |19|
+| World |3|
+| Station |2|
+| Fortress |1|
+
+All 16 UI comparison warnings were reviewed. Ten WindowRoot49 keys changed
+because child counts increased on Boss, Fallen and Unitazo. Six Party DirectClaim48
+entries moved to scalar widget factories with preflight and registration.
+External lifetime checks still skip two Escape UI fields and one Unitazo library
+record. The full coverage gate remains open. This comparison excludes subsequent
+artwork history changes and does not establish in-game behavior.
