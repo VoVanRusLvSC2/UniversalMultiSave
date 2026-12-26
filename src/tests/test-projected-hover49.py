@@ -35,3 +35,28 @@ for event in ["MouseEnter","MouseExit"]:
             continue
         raise AssertionError(damaged)
 print("PASS projected hover subscriptions require exact event, wildcard audience and slot")
+
+enter=listen.replace("TypeClick","TypeMouseEnter")
+leave=listen.replace("TypeClick","TypeMouseExit")
+for reverse in (False, True):
+    script=source.replace(listen,leave+enter)
+    if reverse:
+        script=script.replace("EventDialogControl()==gv_menu.box[2]", "gv_menu.box[2]==EventDialogControl()")
+    report=rows.copy()
+    describe(script,{"gt_click":"OnClick"},fields,report,fields)
+    assert len(report)==2 and "MouseEnter+MouseExit" in report[-1]
+    assert verify(script)==1
+    for damaged in (script.replace(leave,""),script.replace(enter,""),script.replace(enter,enter+enter),
+                    script.replace(leave,leave+listen),script.replace(enter,enter.replace("c_playerAny","1"))):
+        try:
+            verify(damaged)
+        except ValueError:
+            continue
+        raise AssertionError(damaged)
+    duplicate=rows.copy()
+    describe(script.replace(leave,leave+leave),{"gt_click":"OnClick"},fields,duplicate,fields)
+    assert duplicate==rows
+    targeted=script.replace(leave,leave+enter.replace("c_invalidDialogControlId","7"))
+    describe(targeted,{"gt_click":"OnClick"},fields,duplicate,fields)
+    assert duplicate==rows
+print("PASS shared enter/exit callback, both operand directions and missing or extra subscriptions")

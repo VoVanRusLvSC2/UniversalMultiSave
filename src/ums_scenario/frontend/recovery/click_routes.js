@@ -1,6 +1,7 @@
 // Record direct comparisons, not arbitrary reads of the event cursor.
 // The compiler must separately prove that the callback has a fixed owner.
 function umsClickRoutes({tag,spell,call,defs,hiddenCalls,localNames,containingFunction}) {
+    const subscriptions=new Map();
     const listeners=[], pointer=[], checked=[], comparisons=[], selections=[], indexed=[], reversed=[], excluded=[];
     // Keep the entire operand so packed-script verification can distinguish
     // a player index from an unrelated slot in the same declaration.
@@ -65,6 +66,10 @@ function umsClickRoutes({tag,spell,call,defs,hiddenCalls,localNames,containingFu
     function observe(n) {
         if (call(n)==="TriggerAddEventDialogControl") {
             const [owner,seat,target,event]=n.arguments;
+            if(owner && tag(owner)==="Identifier") {
+                const name=spell(owner);
+                subscriptions.set(name,(subscriptions.get(name)||0)+1);
+            }
             if(n.arguments.length===4 && tag(owner)==="Identifier" && !localNames.has(spell(owner)) &&
                [seat,target,event].every(a=>tag(a)==="Identifier" && builtin(spell(a))) &&
                spell(seat)==="c_playerAny" && spell(target)==="c_invalidDialogControlId" &&
@@ -117,5 +122,5 @@ function umsClickRoutes({tag,spell,call,defs,hiddenCalls,localNames,containingFu
         if(selection) {selections.push([containingFunction(n),names.join("."),...selection]);return;}
         comparisons.push([containingFunction(n),names.join("."),slot]);
     }
-    return {observe,predicates,checked,pointer,listeners,comparisons,selections,indexed,reversed,excluded};
+    return {observe,predicates,checked,pointer,subscriptions,listeners,comparisons,selections,indexed,reversed,excluded};
 }
