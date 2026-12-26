@@ -164,3 +164,54 @@ function umsParameterOwners(file,{tag,spell,path,localIndices,defs,hiddenCalls,l
         return [source.target,axes,source.name];
     };
 }
+
+// Some editor actions publish the same control twice: once in the helper,
+// then immediately in its caller. Prove the slot substitution and the final
+// cursor before treating the caller's assignment as an idempotent write.
+function umsRepeatedHandoff(assign,{tag,spell,call,path,claimIndices,defs,hiddenCalls,sdkUI,stockType}) {
+    const stmt=assign.parent, list=stmt.parent?.statements;
+    if(stmt.expression!==assign || !list || call(assign.right)!=="DialogControlLastCreated" ||
+       !sdkUI(assign.right)) return false;
+    const invoke=list[list.indexOf(stmt)-1]?.expression;
+    if(tag(invoke)!=="CallExpression" || tag(invoke.parent)!=="ExpressionStatement") return false;
+    const fn=defs.get(call(invoke));
+    if(!fn || hiddenCalls.has(call(invoke)) || fn.parameters.length!==invoke.arguments.length) return false;
+    const outer=claimIndices(assign.left);
+    if(!outer || !outer.every(n=>/^(0|[1-9][0-9]{0,8})$/.test(n))) return false;
+    const body=fn.body.statements;
+    if(!body.every(s=>tag(s)==="ExpressionStatement")) return false;
+    let last=body.length-1;
+    const fade=body[last]?.expression;
+    if(call(fade)==="DialogControlFadeTransparency" && sdkUI(fade)) {
+        const [item,group,time,amount]=fade.arguments;
+        if(!item || call(group)!=="PlayerGroupAll" || group.arguments.length ||
+           defs.has("PlayerGroupAll") || hiddenCalls.has("PlayerGroupAll") ||
+           tag(time)!=="NumericLiteral" || tag(amount)!=="NumericLiteral" ||
+           !body[last-1]?.expression?.left || spell(item)!==spell(body[last-1].expression.left)) return false;
+        last--;
+    }
+    const inner=body[last]?.expression;
+    if(last<1 || tag(inner)!=="BinaryExpression" || spell(inner.operatorToken)!=="=" ||
+       call(inner.right)!=="DialogControlLastCreated" || !sdkUI(inner.right) ||
+       !stockType(body[last-1].expression) || path(inner.left)!==path(assign.left)) return false;
+    const selectors=claimIndices(inner.left);
+    if(!selectors || selectors.length!==outer.length) return false;
+    for(const [axis,key] of selectors.entries()) {
+        const slot=fn.parameters.findIndex(v=>spell(v.type)==="int" && spell(v.name)===key);
+        if(slot<0 || spell(invoke.arguments[slot])!==outer[axis]) return false;
+    }
+    const root=path(inner.left).split(/[.\[]/)[0];
+    if(fn.parameters.some(v=>spell(v.name)===root)) return false;
+    return umsEveryNode(fn.body,n=>{
+        const type=tag(n);
+        if(type==="CallExpression" && !sdkUI(n) &&
+           (!["Color","ColorWithAlpha","StringToText","PlayerGroupAll"].includes(call(n)) ||
+             hiddenCalls.has(call(n)) || defs.has(call(n)))) return false;
+        if(type==="ReturnStatement" || type==="PostfixUnaryExpression" ||
+            (type==="PrefixUnaryExpression" && ["++","--"].includes(spell(n.operator)))) return false;
+        if(type==="VariableDeclaration" && (spell(n.name)===root || selectors.includes(spell(n.name)))) return false;
+        if(type==="BinaryExpression" && selectors.includes(spell(n.left)) &&
+           !["==","!=","<",">","<=",">="].includes(spell(n.operatorToken))) return false;
+        return true;
+    });
+}

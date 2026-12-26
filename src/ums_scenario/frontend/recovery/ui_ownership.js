@@ -1094,6 +1094,8 @@ function umsWidgets(file,text,lazy=[]) {
                     unsafeScalar.add(id);
                     continue;
                 }
+                if (!registered && origin==="DialogControlLastCreated" &&
+                    umsRepeatedHandoff(p,{tag,spell,call,path,claimIndices,defs,hiddenCalls,sdkUI,stockType})) continue;
                 if (!registered) {
                     invalidWrites.add(id);
                     const site=origin==="DialogLastCreated" && windowHandoff(p);

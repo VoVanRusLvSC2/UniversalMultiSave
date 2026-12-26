@@ -49,3 +49,27 @@ for bad in (scalar.replace("StringExternal","BuildAnother"),scalar.replace("50,0
             scalar.replace("Color(100,50,0)", "Color(100,50,0,1)")):
     assert not scalar_route(bad)
 print("PASS scalar parent with localized and color operands rejects impure and shadowed arguments")
+
+repeat = """
+int gv_host;
+int[5] gv_buttons;
+void Add(int panel,int slot){
+    DialogControlCreate(panel,c_triggerControlTypeButton);
+    gv_buttons[slot]=DialogControlLastCreated();
+    DialogControlFadeTransparency(gv_buttons[slot],PlayerGroupAll(),0.0,100.0);
+}
+void Setup(){
+    Add(gv_host,2);
+    gv_buttons[2]=DialogControlLastCreated();
+}
+"""
+def invalid(text):
+    return "gv_buttons[]" in index(text)["widgets"]["invalidWrites"]
+assert not invalid(repeat)
+for bad in (repeat.replace("slot){","slot){Wait(0.0,c_timeGame);"),repeat.replace("[2]","[3]"),repeat.replace("slot){","slot){slot+=1;"),
+            repeat.replace("slot){","slot){if(slot==1){return;}"),
+            repeat.replace("Add(gv_host,2);","Add(gv_host,2);Other();"),
+            repeat.replace("0.0,100.0","Other(),100.0"),
+            repeat.replace("gv_buttons[slot],","gv_buttons[1],")):
+    assert invalid(bad),bad
+print("PASS caller handoff requires same slot, intact cursor and unconditional helper publication")
