@@ -26,13 +26,14 @@ void Pick(int i,int j){gv_selected=gv_item[i][j];}
 """
 
 
-def check(text, projection=None):
+def check(text, projection=None, *, extra=()):
     script, report = generate(text, [], [], expanded=True)
     links = [line.split("\t") for line in report.splitlines() if line.startswith("LiveOwnerCheck")]
     if projection is None:
         assert not links, links
         return
-    assert [row[-1] for row in links] == [projection], links
+    expected = [("gv_item[i0][i1]", projection), *extra]
+    assert [(row[2],row[-1]) for row in links] == expected, links
     assert script.count("UMSF48_LiveOwner(k,gv_item[i0][i1]," + projection + ",") == 3
     assert ",gv_item[slot0][slot1]," + projection.replace("[i", "[slot") + ")" in script
     preflight = script.split("bool UMS_AutoCheckFields(")[1]
@@ -43,7 +44,7 @@ def check(text, projection=None):
     assert not index(script)["errors"]
     stream = list(tokens(script))
     ends = pairs(stream)
-    assert verify_live_owners(stream, ends, report.splitlines()) == 1
+    assert verify_live_owners(stream, ends, report.splitlines()) == len(expected)
     assert verify_selections(stream, ends, report.splitlines()) == 1
 
 
@@ -324,5 +325,6 @@ for change in ["else{i=0;}","else{j++;}","else{Wait(0,c_timeGame);}",
 print("PASS indexed parent survives independent branches, including rejection of writes on the alternate path")
 
 listBranch = "if(j>0){DialogControlCreate(DialogLastCreated(),c_triggerControlTypePulldown);gv_menu[i]=DialogControlLastCreated();}"
-check("int[4] gv_menu;"+handoff.replace(middle,listBranch+middle),"gv_host[i0]")
+check("int[4] gv_menu;"+handoff.replace(middle,listBranch+middle),"gv_host[i0]",
+      extra=(("gv_menu[i0]", "gv_host[i0]"),))
 check("int[4] gv_menu;"+handoff.replace(middle,listBranch.replace("gv_menu[i]","gv_menu[i++]")+middle))
