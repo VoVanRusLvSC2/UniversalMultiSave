@@ -1,6 +1,6 @@
 // Gather writes to a resolved control, including implicit writes made before
 // the handle was copied to the field. Unknown uses remain visible as escapes.
-function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,shadowedConstants,containingFunction,visibilityOnly,borrowedReads}) {
+function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,artworkBorrow,shadowedConstants,containingFunction,visibilityOnly,borrowedReads}) {
     const uses=new Map(), factories=new Map(), helpers=new Map();
     const placements=new Map(), placementRefs=new Map();
     // A placement in the constructor tail already has identical axes and
@@ -380,6 +380,11 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,shadowedConsta
                     }
                     if(localTests.has(ref) || localClick(ref)) {g.events.add(containingFunction(p));continue;}
                     if(delayedTests.has(ref)) {g.unknown.add("dispatch:"+delayedTests.get(ref)); continue;}
+                    const borrowed=artworkBorrow(ref);
+                    if(borrowed) {
+                        for(const setter of borrowed) g.writes.add(setter);
+                        continue;
+                    }
                     if(umsUnusedLocalCopy(ref,tag,spell)) continue;
                     if(call(p.right===ref?p.left:p.right)==="EventDialogControl" && (spell(p.operatorToken)==="==" || (spell(p.operatorToken)==="!=" && p.right===ref)) && !defs.has("EventDialogControl") && !hiddenCalls.has("EventDialogControl")) {
                         g.events.add(containingFunction(p));continue;

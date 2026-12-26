@@ -172,7 +172,7 @@ function umsLocalArtworkBorrow({tag,spell,call,sdkUI,defs,hiddenCalls}) {
     const pure=new Set(["EventPlayer","EventDialogControl","EventDialogControlEventType",
         "Color","ColorWithAlpha","PlayerGroupSingle","PlayerGroupAll","StringToText","StringExternal"]);
     function inspect(fn) {
-        const locals=new Map(), rejected=new Set(), sources=new Map(), reads=new Set();
+        const locals=new Map(), rejected=new Set(), sources=new Map(), reads=new Map();
         for (const stmt of fn.body.statements) {
             if (tag(stmt)!=="VariableDeclaration" || spell(stmt.type)!=="int") continue;
             const key=spell(stmt.name);
@@ -181,7 +181,7 @@ function umsLocalArtworkBorrow({tag,spell,call,sdkUI,defs,hiddenCalls}) {
             locals.set(key,stmt);
         }
         for (const param of fn.parameters) rejected.add(spell(param.name));
-        if (!locals.size) return new Set();
+        if (!locals.size) return new Map();
         const safe=umsEveryNode(fn.body,node=>{
             const p=node.parent;
             if (tag(node)==="CallExpression") {
@@ -198,12 +198,15 @@ function umsLocalArtworkBorrow({tag,spell,call,sdkUI,defs,hiddenCalls}) {
                 if (sources.has(key)) rejected.add(key);
                 sources.set(key,p.right);
             } else if (setters.has(call(p)) && p.arguments[0]===node) {
-                reads.add(key);
+                // Attribute every setter to its source, even if the same
+                // alias is consumed through several conditional branches.
+                if(!reads.has(key)) reads.set(key,new Set());
+                reads.get(key).add(call(p));
             } else rejected.add(key);
             return true;
         });
-        if (!safe) return new Set();
-        return new Set([...sources].filter(([key])=>reads.has(key) && !rejected.has(key)).map(([,rhs])=>rhs));
+        if (!safe) return new Map();
+        return new Map([...sources].filter(([key])=>reads.has(key) && !rejected.has(key)).map(([key,rhs])=>[rhs,reads.get(key)]));
     }
     return node=>{
         const expr=node.parent;
@@ -213,7 +216,7 @@ function umsLocalArtworkBorrow({tag,spell,call,sdkUI,defs,hiddenCalls}) {
         while (fn && tag(fn)!=="FunctionDeclaration") fn=fn.parent;
         if (!fn?.body) return false;
         if (!cache.has(fn)) cache.set(fn,inspect(fn));
-        return cache.get(fn).has(node);
+        return cache.get(fn).get(node);
     };
 }
 

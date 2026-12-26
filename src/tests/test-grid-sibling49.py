@@ -62,3 +62,22 @@ for(let i=1;i<=100;i++){
 }
 """)
 print("PASS grid sibling identity, 100 rebindings, three seats, missing and crossed targets")
+
+from ums_scenario.frontend.recovery_ast import index
+alias=source+"""
+void Change(int i,int j){
+    int selected;
+    selected=c_invalidDialogControlId;
+    selected=gv_lock[i][j];
+    libNtve_gf_SetDialogItemImage(selected,"new",PlayerGroupSingle(EventPlayer()));
+    libNtve_gf_SetDialogItemDesaturated(selected,true,PlayerGroupAll());
+}
+"""
+def evidence(src):
+    return next(row for row in index(src)["widgets"]["controlEffects"] if row[0]=="gv_lock[][]")
+assert check(alias)=={image:button}
+assert set(evidence(alias)[2])=={"DialogControlSetPositionRelative",
+    "libNtve_gf_SetDialogItemImage","libNtve_gf_SetDialogItemDesaturated"}
+for unsafe in ("Wait(1.0,c_timeGame);","Escaped(selected);","selected=gv_lock[j][i];","gv_win=selected;"):
+    assert not check(alias.replace("selected=gv_lock[i][j];","selected=gv_lock[i][j];"+unsafe)),unsafe
+print("PASS local artwork transfers propagate setters and reject suspension, aliasing and escape")
