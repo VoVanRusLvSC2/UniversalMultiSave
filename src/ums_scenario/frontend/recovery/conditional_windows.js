@@ -142,3 +142,37 @@ function umsStableArgument({tag,text,locals,scalar,reads,call,available,pure}) {
     };
     return stable;
 }
+
+// A dialog may publish its handle only after static artwork. Rebuild that
+// uninterrupted prefix in order. Visibility belongs to the saved seat mask.
+function umsDecoratedPrefix(list,start,ctx) {
+    const {tag,text,expr,call,binary,available,stable,collisions,bindable,writes,lastEscapes}=ctx;
+    const native=(node,name)=>call(node)===name && available(name) &&
+        !collisions.has(name) && umsUIArities.get(name)===node.arguments.length;
+    const make=expr(list[start]);
+    if(!native(make,"DialogCreate") || !make.arguments.every(stable)) return;
+    const lines=[text(make)+";"];
+    let images=0;
+    for(let i=start+1;i<list.length;i++) {
+        const op=expr(list[i]);
+        if(binary(op)==="=") {
+            const field=text(op.left);
+            if(!images || !native(op.right,"DialogLastCreated") || !bindable(field) ||
+                writes.get(field)!==1 || field.includes("[") || collisions.has(field.split(".")[0]) ||
+                lastEscapes(list[i].end)) return;
+            lines.push(text(op)+";");
+            return [field,"\n    "+lines.join("\n    ")];
+        }
+        const name=call(op);
+        if(!name || !native(op,name) || !native(op.arguments[0],"DialogLastCreated")) return;
+        if(name==="DialogSetVisible") {
+            if(!["Identifier","PropertyAccessExpression"].includes(tag(op.arguments[1])) ||
+               !["TrueKeyword","FalseKeyword"].includes(tag(op.arguments[2]))) return;
+            continue;
+        }
+        if(name==="libNtve_gf_CreateDialogItemImage") images++;
+        else if(!["DialogSetImageVisible","DialogSetTransparency"].includes(name)) return;
+        if(!op.arguments.slice(1).every(stable)) return;
+        lines.push(text(op)+";");
+    }
+}

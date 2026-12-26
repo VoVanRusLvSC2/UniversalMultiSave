@@ -539,6 +539,14 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
                 continue;
             }
             if (!available("DialogCreate") || !ctor.arguments.every(pure)) continue;
+            if (!direct && !branch && withChildren && !stamped && genericEvents) {
+                const art=umsDecoratedPrefix(original,position.get(n),{
+                    tag,text,expr,call,binary,available,stable,collisions,bindable,writes,lastEscapes});
+                if (art && !retiredHere.has(art[0])) {
+                    recipes.set(...art);
+                    continue;
+                }
+            }
             const boundAt=direct ? i : bindingAfter(i,block.length,false);
             if (boundAt<0) continue;
             const bind=expr(block[boundAt]);

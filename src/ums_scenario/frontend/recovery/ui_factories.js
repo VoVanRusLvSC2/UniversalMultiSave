@@ -118,6 +118,17 @@ function umsGuardDialogRecipe(body, identity, names, releasePair=false) {
     const text=n=>source.slice(n.pos,n.end).trim();
     const constructors=new Set(JSON.parse(names));
     const owner="umsPair"+identity;
+    // A window published after static artwork is still private if any of
+    // the image allocations fail. Retire the entire unpublished subtree.
+    const ops=file.statements[0].body.statements.map(s=>s.expression);
+    const action=n=>tag(n)==="CallExpression" ? text(n.expression) : "";
+    const end=ops[ops.length-1];
+    const privateArt=!releasePair && action(ops[0])==="DialogCreate" &&
+        tag(end)==="BinaryExpression" && text(end.operatorToken)==="=" &&
+        action(end.right)==="DialogLastCreated" && ops.slice(1,-1).every(op=>
+            ["DialogSetImageVisible","DialogSetTransparency","libNtve_gf_CreateDialogItemImage",
+             "UMSX_libNtve_gf_CreateDialogItemImage"].includes(action(op)) &&
+            action(op.arguments[0])==="DialogLastCreated");
     let cleanup=0;
     const edits=[], nodes=[file];
     while (nodes.length) {
@@ -131,7 +142,7 @@ function umsGuardDialogRecipe(body, identity, names, releasePair=false) {
         const message='"Widget constructor failed '+identity+' '+text(invoke.expression)+'"';
         const fail='DataTableSetString(true,"UMS.VerifyError",'+message+'); return;';
         let value="if ("+text(invoke)+"<=0) { "+fail+" }";
-        if (releasePair && !assigns && ["libNtve_gf_CreateDialogItemImage","UMSX_libNtve_gf_CreateDialogItemImage"].includes(text(invoke.expression))) {
+        if ((releasePair || privateArt) && !assigns && ["libNtve_gf_CreateDialogItemImage","UMSX_libNtve_gf_CreateDialogItemImage"].includes(text(invoke.expression))) {
             // The projected pair has not been published yet. Never leave a
             // newly created, visible window behind on child allocation failure.
             value=owner+"=DialogLastCreated();\n    if ("+text(invoke)+"<=0) { UMSX_DialogDestroy("+owner+"); "+fail+" }";
@@ -154,7 +165,8 @@ function umsGuardDialogRecipe(body, identity, names, releasePair=false) {
     for (const [start,end,edit] of edits.sort((a,b)=>b[0]-a[0]))
         out=out.slice(0,start)+edit+out.slice(end);
     if (releasePair && (cleanup!==1 || body.includes(owner))) return null;
-    return (releasePair ? "\n    int "+owner+";" : "")+out.slice("void Project(){".length,-2);
+    if (privateArt && cleanup && body.includes(owner)) return null;
+    return (releasePair || (privateArt && cleanup) ? "\n    int "+owner+";" : "")+out.slice("void Project(){".length,-2);
 }
 
 // A saved selection references an array slot, never a later control ID.
