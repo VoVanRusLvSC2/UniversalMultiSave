@@ -905,6 +905,14 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
     }
     const stagedImages=umsStagedControls({tag,text,call,binary,expr,functions,shadow,collisions,scalar,
         owners,activations,references,profileTails,constantInteger,closures,bindings,flags,panelWrite,refs});
+    const closedWindows={};
+    for (const [key,members] of closures) {
+        const uses=refs.get(key);
+        if (!uses.every(n=>!call(n.parent) || bindings.has(n.parent) || panelWrite(n.parent))) continue;
+        const initial=uses.filter(n=>binary(n.parent)==="=" && n.parent.left===n &&
+            text(n.parent.right)==="c_invalidDialogId" && n.parent.parent?.parent===init[0]?.body);
+        if (initial.length===1 && initOnce) closedWindows[key]=members;
+    }
     const flagPanels={};
     const safePanel=[...implicit].every(n=>call(n)!=="DialogLastCreated" ||
         bindings.has(n.parent) || panelWrite(n.parent));
@@ -922,5 +930,5 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
         umsPlayerImages(file,functions,tag,text,call,binary,expr,owners,activations,references,shadow,collisions);
     const playerHistory=destructive || stamped || !source.includes("PlayerGroupNextPlayer") ? [] :
         umsPlayerImages(file,functions,tag,text,call,binary,expr,owners,activations,references,shadow,collisions,true);
-    return JSON.stringify({loopFamilies:Object.fromEntries(loopFamilies),repeated:repeated.result(),deferredWindows,splitChildren,genericEvents,playerHistory,playerImages,copiedControls,localPanels,startupSlots,inheritedLabels,presets,stagedImages,flagPanels,flagControls,dialogs,children:Object.fromEntries(children),privateDialogs:Object.fromEntries(closures),registered:Object.fromEntries(registered)});
+    return JSON.stringify({closedWindows,loopFamilies:Object.fromEntries(loopFamilies),repeated:repeated.result(),deferredWindows,splitChildren,genericEvents,playerHistory,playerImages,copiedControls,localPanels,startupSlots,inheritedLabels,presets,stagedImages,flagPanels,flagControls,dialogs,children:Object.fromEntries(children),privateDialogs:Object.fromEntries(closures),registered:Object.fromEntries(registered)});
 }

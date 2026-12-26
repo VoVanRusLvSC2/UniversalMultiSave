@@ -1,0 +1,20 @@
+// The parent's constructor and its only child's worker can be separated
+// by a wait. A live window with a vacant child is a valid checkpoint.
+bool UMSF49_PrivateRecord(string key,string child) {
+    string live=libA55E0401_gf_GuiGet("B"+key+"Live");
+    string life=libA55E0401_gf_GuiGet("I"+key+"Life");
+    string slot=libA55E0401_gf_GuiGet("I"+child+"Child");
+    if (live=="0" && life=="1" && slot=="1") { return true; }
+    if (live=="1" && life=="2" && (slot=="1" || slot=="2") && UMS_LoadBool(key+"Live") && UMSF49_WindowRecord(key)) { return true; }
+    DataTableSetString(true,"UMS.Block","Invalid private window "+key);
+    return false;
+}
+
+bool UMSF49_PrivateWindow(string key,int id) {
+    if (UMS_LoadInt(key+"Life")==1 && id==c_invalidDialogId) { return true; }
+    if (UMS_LoadInt(key+"Life")==2 && id>0 && UMS_LoadBool(key+"Live")) {
+        return UMSF49_VerifyWindow(key,id);
+    }
+    DataTableSetString(true,"UMS.VerifyError","Private window lifetime "+key);
+    return false;
+}

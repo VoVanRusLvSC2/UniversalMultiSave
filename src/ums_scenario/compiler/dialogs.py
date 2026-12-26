@@ -214,7 +214,7 @@ def label_resets(lines, staged, panels):
     return owners
 
 
-def project_families(code, flag_controls=None, flag_panels=None, staged_images=None, include_names=(), presets=None, slots=None, local_panels=None, copies=None, seat_candidates=None, split_children=None):
+def project_families(code, flag_controls=None, flag_panels=None, staged_images=None, include_names=(), presets=None, slots=None, local_panels=None, copies=None, seat_candidates=None, split_children=None, closed_windows=None):
     """Project only owned UI operations from Recovery statement trees."""
     if "DialogCreate" not in code:
         return {}, {}, {}
@@ -228,6 +228,8 @@ def project_families(code, flag_controls=None, flag_panels=None, staged_images=N
     projection = json.loads(vm.get("umsDialogBuilders")(_parser_input(code), True, json.dumps(fields),
                                                        False, json.dumps(scalars), False, copies is not None,
                                                        "[]", json.dumps(sorted(include_names))))
+    if closed_windows is not None:
+        closed_windows.update(projection.get("closedWindows", {}))
     if split_children is not None:
         split_children.update(projection.get("splitChildren", {}))
     if seat_candidates is not None:

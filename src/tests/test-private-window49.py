@@ -1,0 +1,66 @@
+"""Cross the zero-tick wait both ways and reject impossible parent records."""
+import quickjs
+from ums_scenario.templates import galaxy
+from widget_vm48 import install
+
+vm=quickjs.Context()
+install(vm,galaxy("PrivateWindow49"))
+vm.eval("""
+const c_invalidDialogId=-1;
+const bank=new Map();
+const libA55E0401_gf_GuiGet=k=>bank.get(k)||"";
+const UMS_LoadInt=k=>Number(bank.get("I"+k));
+const UMS_LoadBool=k=>bank.get("B"+k)==="1";
+let live=0,probes=0,valid=true;
+const UMSF49_WindowRecord=k=>valid && k==="root";
+function UMSF49_VerifyWindow(k,id){
+ if(id<=0)throw Error("absent getter");
+ probes++;return k==="root" && id===live;
+}
+let error="";
+function DataTableSetString(_,k,v){error=k}
+function record(flag,life,slot){
+ bank.set("BrootLive",flag);
+ bank.set("IrootLife",life);
+ bank.set("IitemChild",slot);
+ return UMSF49_PrivateRecord("root","item");
+}
+function expect(x){if(!x)throw Error("lifetime mismatch")}
+for(let i=1;i<=100;i++){
+ live=i+15;
+ expect(record("1","2","1")&&UMSF49_PrivateWindow("root",live));
+ expect(record("1","2","2")&&UMSF49_PrivateWindow("root",live));
+ expect(!UMSF49_PrivateWindow("root",live+1));
+ valid=false;expect(!record("1","2","2"));valid=true;
+ expect(!record("0","1","2")&&error==="UMS.Block");
+ expect(!record("","1","1")&&!record("1","02","1")&&!record("1","2",""));
+ expect(record("0","1","1")&&UMSF49_PrivateWindow("root",-1));
+ expect(!UMSF49_PrivateWindow("root",live)&&error==="UMS.VerifyError");
+}
+expect(probes===300);
+""")
+print("PASS private window x100, deferred and present children, corruption and leaked windows")
+
+from ums_scenario.compiler.dialogs import project_families
+source="""int gv_ui; int gv_caption;
+void InitGlobals(){gv_ui=c_invalidDialogId;gv_caption=c_invalidDialogControlId;}
+void InitMap(){InitGlobals();}
+void Show(){
+DialogCreate(50,50,c_anchorCenter,0,0,false);
+gv_ui=DialogLastCreated();
+DialogSetImageVisible(gv_ui,false);
+DialogControlCreate(gv_ui,c_triggerControlTypeLabel);
+gv_caption=DialogControlLastCreated();
+}
+"""
+def inventory(s):
+    families={}
+    project_families(s,closed_windows=families)
+    return families
+
+assert inventory(source)=={"gv_ui":["gv_caption"]}
+for change in ("DialogSetTitle(gv_ui,StringToText(\"test\"));",
+               "Alien(gv_ui);","DialogDestroy(gv_ui);","gv_ui=0;"):
+    assert not inventory(source+"void Update(){"+change+"}"),change
+assert not inventory(source.replace("c_invalidDialogId","0"))
+print("PASS private parent AST excludes foreign writes, titles, ID resets and destruction")

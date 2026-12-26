@@ -100,6 +100,8 @@ def verify_staged(words, ends, rows, built):
                     not any(r[2:4]==[child,parent] and r[-1]=="libNtve_gf_CreateDialogItemLabel" for r in plans)
                     or f"DialogLifetime\tDialog\t{parent}\tPrivate constructor, 1 children, explicit absence" not in rows):
                 raise ValueError("Invalid inherited label recovery "+child)
+    from .private_windows import verify as verify_private
+    verify_private(words,ends,rows)
     if not plans:
         return
     supported = {(child,parent,native) for _,_,child,parent,native,codec,_ in built if codec=="Child"}

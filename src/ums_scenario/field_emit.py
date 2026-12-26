@@ -297,7 +297,7 @@ def transfer(lines: list[str], plan: FieldLayout,
                     continue
             elif plan.expanded and (
                 t == "Dialog"
-                and (action in ("Save", "Prepare") or path in ui.seat_pairs or path in ui.graph.windows)
+                and (action in ("Save", "Prepare") or path in ui.seat_pairs or path in ui.graph.windows or path in ui.graph.private_windows)
                 or t == "Control"
                 and action in ("Save", "Prepare")
             ):
@@ -702,6 +702,8 @@ def transfer(lines: list[str], plan: FieldLayout,
             elif action == "Restore" and t == "Dialog" and path in ui.seat_pairs:
                 modal = ui.seat_pairs[path][1][-1]
                 stmt = f'if (!UMSF48_PlayerPanel(k,{modal},{v},true)) {{ return; }}'
+            elif action == "Restore" and t == "Dialog" and path in ui.graph.private_windows:
+                stmt = f'if (!UMSF49_PrivateWindow(k,{v})) {{ return; }}'
             elif action == "Restore" and t == "Dialog" and path in ui.graph.windows:
                 stmt = f'if (!UMSF49_VerifyWindow(k,{v})) {{ return; }}'
             elif plan.expanded and save and t == "Dialog":
@@ -710,6 +712,9 @@ def transfer(lines: list[str], plan: FieldLayout,
                     stmt += player_images.emit(ui.seat_pairs,path,True)
                 if path in ui.paired:
                     stmt += image_pairs.emit(path,ui.paired[path],v,plan.conflicts,True)
+                if path in ui.graph.private_windows:
+                    child_key=binding_key(ui.graph.private_windows[path],"Control")
+                    output.checks.append(f'    if (!UMSF49_PrivateRecord("{key}","{child_key}")) {{ return false; }}')
                 if path in ui.private:
                     stmt += f' if ({v}<=0) {{ UMS_SaveInt(k+"Life",1); }} else {{ UMS_SaveInt(k+"Life",2); }}'
             elif t in UI:

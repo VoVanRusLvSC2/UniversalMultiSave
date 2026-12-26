@@ -115,7 +115,8 @@ def generate(
     flag_controls, flag_panels, staged_images, presets, slot_arrays, copies = {}, {}, {}, {}, {}, {}
     split_children = {}
     seat_candidates=[]
-    builders, children, private = dialog_families(source, flag_controls, flag_panels, staged_images, scripts.include_names, presets, slot_arrays, scripts.local_panels, copies, seat_candidates, split_children) if expanded else ({}, {}, {})
+    closed_windows = {}
+    builders, children, private = dialog_families(source, flag_controls, flag_panels, staged_images, scripts.include_names, presets, slot_arrays, scripts.local_panels, copies, seat_candidates, split_children, closed_windows) if expanded else ({}, {}, {})
     paired = image_pairs.extend_builders(source, builders) if expanded else {}
     hints = discover(code)
     boards = {
@@ -1027,9 +1028,22 @@ def generate(
                 if child in graph.built and graph.built[child][2]=="Raw48":
                     graph.cursor_owners[child]=parent
                     report.append(f"CursorOwner49\tControl\t{child}\t{parent}")
+        for parent,members in closed_windows.items():
+            if parent not in private or len(members)!=1 or members[0] not in graph.inherited_labels:
+                continue
+            row=f"Partial\tDialog\t{parent}\tUI-only builder and live controls"
+            if row not in report or parent not in builders:
+                continue
+            child=members[0]
+            graph.private_windows[parent]=child
+            report[report.index(row)]=f"Supported\tDialog\t{parent}\tPrivate window with staged child. Lifetime, visibility and flags checked."
+            report.append(f"PrivateWindow49\tDialog\t{parent}\t{child}")
+        if (graph.cursor_owners or graph.private_windows) and not (graph.edges or verified_windows):
+            lines.append(galaxy("WindowGraph49"))
+        if graph.private_windows:
+            lines.append(galaxy("PrivateWindow49"))
+            signature=(signature,"private-window49",sorted(graph.private_windows.items()))
         if graph.cursor_owners:
-            if not (graph.edges or verified_windows):
-                lines.append(galaxy("WindowGraph49"))
             lines.append(galaxy("CursorOwner49"))
             signature=(signature,"cursor-owner49",sorted(graph.cursor_owners.items()))
         if graph.inherited_labels:
