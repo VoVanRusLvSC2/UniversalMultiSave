@@ -1210,7 +1210,10 @@ def generate(
         graph.image_cells = bind(source, scripts, fixed_triggers, builders.keys() & eligible,
                                  rows, report, specialized | live_links.keys() | positioned, conflicts)
         if graph.image_cells:
-            signature = (signature, "checked-image-cells50", sorted(graph.image_cells.items()))
+            from .compiler.image_cells import bind_sequences
+            graph.image_sequences = bind_sequences(graph, scripts.staged_bindings, report, checks)
+            signature = (signature, "checked-image-cells50", sorted(graph.image_cells.items()),
+                         sorted(graph.image_sequences.items()))
             if not any("void UMSL47_ForgetControl(" in line for line in lines):
                 lines.append(galaxy("ForgetControl"))
             if not any("void UMSX_StockPosition47(" in line for line in lines):

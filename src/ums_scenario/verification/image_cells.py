@@ -61,3 +61,48 @@ def verify(stream, ends, rows):
                 prefix += "".join(k if t.text=="k" else t.text for t in tokens(source))
             if code.count(prefix)!=1:
                 raise ValueError(f"Missing image cell dispatch for {path} in {phase}")
+
+    verify_order(rows, entries, functions)
+
+
+def verify_order(rows, cells, functions):
+    """Check the final Galaxy order against worker steps, independent of row order."""
+    staged = {(parent,owner,name):int(step) for tag,_,name,parent,_,owner,step,*_ in
+              (line.split("\t") for line in rows if line.startswith("StagedChild49\t"))}
+    prepare = functions["UMS_AutoPrepareFields"]
+    k = prepare[1]
+    code = "".join(prepare)
+    checks = "".join(functions["UMS_AutoCheckFields"])
+    seen = set()
+    gates = 0
+    for line in rows:
+        if not line.startswith("ImageOrder50\t"):
+            continue
+        _,kind,parent,owner,group = line.split("\t")
+        matches = [r for r in cells if r[4:6]==[parent,owner]]
+        if kind!="Dialog" or parent in seen or len(matches)!=1:
+            raise ValueError("Invalid image order owner "+parent)
+        seen.add(parent)
+        _,_,path,cell,_,_,step = matches[0]
+        members = group.split(",")
+        expected = {name for window, worker, name in staged if (window, worker)==(parent, owner)}
+        if not expected or set(members)!=expected|{path} or len(members)!=len(expected)+1:
+            raise ValueError("Incomplete image order "+parent)
+        previous, last_pc, last_pos = "", 0, -1
+        for member in members:
+            pc = int(step) if member==path else staged.get((parent,owner,member),0)
+            key = binding_key(member,"Control")
+            start = f'{k}="{key}"'
+            pos = code.find(start)
+            if code.count(start)!=1 or pos<=last_pos or pc<=last_pc:
+                raise ValueError("Incorrect image restoration order "+member)
+            if member==path:
+                key += "_"+cell
+            if previous:
+                gate = f'if(!UMSF50_CellOrder("{previous}","{key}")){{returnfalse;}}'
+                gates += 1
+                if checks.count(gate)!=1:
+                    raise ValueError("Missing image order check "+member)
+            previous, last_pc, last_pos = key, pc, pos
+    if checks.count("UMSF50_CellOrder(")!=gates:
+        raise ValueError("Unreported image order check")

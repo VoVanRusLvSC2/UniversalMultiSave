@@ -60,3 +60,12 @@ bool UMSF50_CellCheck(string key,int id,int window) {
     DataTableSetString(true,"UMS.VerifyError","Image cell changed after layout "+key);
     return false;
 }
+
+// A checkpoint can precede a later allocation, but cannot skip its predecessor.
+bool UMSF50_CellOrder(string earlier,string later) {
+    if (UMS_LoadInt(later+"Child")==2 && UMS_LoadInt(earlier+"Child")!=2) {
+        DataTableSetString(true,"UMS.Block","Missing preceding control "+earlier);
+        return false;
+    }
+    return true;
+}

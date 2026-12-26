@@ -287,6 +287,9 @@ function umsImageCellUses(source, wanted) {
     const uses=new Map(JSON.parse(wanted).map(name=>[name,[]]));
     const actions=new Map([["DialogControlFadeTransparency",4],["DialogControlSetSize",4],
                            ["libNtve_gf_SetDialogItemImage",3]]);
+    const initCalls=[], initialized=new Set();
+    const bodies=name=>file.statements.filter(n=>tag(n)==="FunctionDeclaration" && n.body && text(n.name)===name);
+    const init=bodies("InitGlobals"), startup=bodies("InitMap");
     const stack=[file];
     while(stack.length) {
         const node=stack.pop();
@@ -294,6 +297,7 @@ function umsImageCellUses(source, wanted) {
         if(tag(node)==="FunctionDeclaration" && node.body && actions.has(text(node.name))) return "[]";
         if(tag(node)!=="Identifier") continue;
         const name=text(node);
+        if(name==="InitGlobals" && tag(node.parent)!=="FunctionDeclaration") initCalls.push(node);
         if(!uses.has(name)) continue;
         const slot=node.parent;
         if(tag(slot)==="VariableDeclaration" && slot.parent===file && slot.name===node && !slot.initializer)
@@ -306,7 +310,10 @@ function umsImageCellUses(source, wanted) {
                tag(op.parent)==="ExpressionStatement") {
                 let fn=op;
                 while(fn && tag(fn)!=="FunctionDeclaration") fn=fn.parent;
-                if(fn && text(fn.name)==="InitGlobals" && text(op.right)==="c_invalidDialogControlId") continue;
+                if(fn && fn===init[0] && text(op.right)==="c_invalidDialogControlId") {
+                    initialized.add(name);
+                    continue;
+                }
                 if(fn && tag(slot.argumentExpression)==="Identifier" && tag(op.right)==="CallExpression" &&
                    text(op.right.expression)==="DialogControlLastCreated" && !op.right.arguments.length) {
                     uses.get(name).push([text(fn.name),text(slot.argumentExpression)]);
@@ -316,5 +323,11 @@ function umsImageCellUses(source, wanted) {
         }
         uses.delete(name);
     }
+    // A later initializer would detach live controls without retiring them.
+    const call=initCalls[0]?.parent;
+    if(init.length!==1 || startup.length!==1 || initCalls.length!==1 ||
+       tag(call)!=="CallExpression" || call.expression!==initCalls[0] || call.arguments.length ||
+       tag(call.parent)!=="ExpressionStatement" || call.parent.parent!==startup[0].body)
+        for(const name of initialized) uses.delete(name);
     return JSON.stringify([...uses]);
 }

@@ -77,3 +77,57 @@ def emit(cells, path, value, save, stmt, output):
         stmt = (action.replace("@cell",str(cell)).replace("@image",value)
                 .replace("@window",parent) + " " + stmt)
     return stmt
+
+
+def bind_sequences(graph, staged, report, checks):
+    """Combine the worker's parked instructions with checked scalar siblings."""
+    entries = [line.split("\t") for line in report]
+    siblings = {(owner, step): (name, parent) for tag, _, name, parent, _, owner, step, *_ in
+                (r for r in entries if r[0]=="StagedChild49")}
+    parents = Counter(r[4] for r in entries if r[0]=="ImageCell50")
+    sequences = {}
+    for _, _, path, cell, parent, owner, step in (r for r in entries if r[0]=="ImageCell50"):
+        if parents[parent]!=1 or path not in graph.image_cells:
+            continue
+        _, edges = staged[int(owner)]
+        steps, _ = staged.frames[int(owner)]
+        if (len(steps)!=len(edges) or len(steps)<3 or edges[0]!=(parent, False)
+                or sorted(set(steps))!=list(steps)):
+            continue
+        members = []
+        for pc, (name, child) in zip(steps[1:], edges[1:]):
+            if child is not True:
+                break
+            if str(pc)==step:
+                members.append(path)
+            elif (siblings.get((owner,str(pc)))==(name,parent) and name not in graph.edges
+                    and name not in graph.image_cells and "[" not in name):
+                members.append(name)
+            else:
+                break
+        if len(members)!=len(edges)-1 or path not in members or len(set(members))!=len(members):
+            continue
+        sequences[parent] = tuple(members)
+        report.append(f"ImageOrder50\tDialog\t{parent}\t{owner}\t{','.join(members)}")
+        keys = [binding_key(member,"Control")+("_"+cell if member==path else "") for member in members]
+        for earlier, later in zip(keys,keys[1:]):
+            checks.append(f'    if (!UMSF50_CellOrder("{earlier}","{later}")) {{ return false; }}')
+    return sequences
+
+
+def order_rows(rows, sequences):
+    """Move only participating controls, sharing one loop between window families."""
+    from graphlib import TopologicalSorter
+
+    dependencies = TopologicalSorter()
+    for members in sequences.values():
+        for earlier, later in zip(members, members[1:]):
+            dependencies.add(later, earlier)
+    rank = {name:i for i,name in enumerate(dependencies.static_order())}
+    positions = [i for i,row in enumerate(rows) if row[0] in rank]
+    if {rows[i][0] for i in positions}!=rank.keys() or len(positions)!=len(rank):
+        raise ValueError("Incomplete staged image sequence")
+    result = list(rows)
+    for position, row in zip(positions, sorted((rows[i] for i in positions),key=lambda r:rank[r[0]])):
+        result[position] = row
+    return result

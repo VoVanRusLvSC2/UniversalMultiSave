@@ -40,6 +40,14 @@ for other in ("Alien(gv_images[2]);", "gv_images[2]=0;", "gv_images[1]=DialogCon
     assert not routes(source + "void Other(){"+other+"}")
 assert not routes(source.replace("images[cell]", "images[next]"))
 
+initialized = source + """
+void InitGlobals(){gv_images[2]=c_invalidDialogControlId;}
+void InitMap(){InitGlobals();}
+"""
+assert routes(initialized)[path] == cells
+assert not routes(initialized + "void Reset(){InitGlobals();}")
+assert not routes(initialized.replace("InitGlobals();", "if(true){InitGlobals();}"))
+
 vm = quickjs.Context()
 vm.eval("""
 let controls=new Map(), bank=new Map(), retired=[], error="", serial=40;
@@ -184,3 +192,56 @@ UMSF50_CellRecord("X2","left") && checkCell()
 assert vm.eval('bank.set("X2u2Flags",0);!UMSF50_CellRecord("X2","left")')
 assert vm.eval('error="";bank.set("X2u2Flags",10);bank.set("X2u2Image","wrong");!checkCell() && error.includes("image")')
 print("PASS remapped seats reject missing flags and stale artwork")
+
+from ums_scenario.compiler.image_cells import order_rows
+from ums_scenario.presentation import binding_key
+
+# A single array loop must land between both sets of sibling constructors.
+orders = {"left": ("a", "items[i0]", "b"), "right": ("c", "items[i0]", "d")}
+rows = [(name, "Control", []) for name in ("items[i0]", "x", "a", "b", "c", "d")]
+sorted_names = [r[0] for r in order_rows(rows,orders)]
+assert sorted_names[1] == "x"
+for earlier, array, later in orders.values():
+    assert sorted_names.index(earlier) < sorted_names.index(array) < sorted_names.index(later)
+assert vm.eval("""
+bank.set('laterChild',1);
+let vacant=UMSF50_CellOrder('earlier','later');
+bank.set('laterChild',2);
+let gap=UMSF50_CellOrder('earlier','later');
+bank.set('earlierChild',2);
+vacant && !gap && UMSF50_CellOrder('earlier','later')
+""")
+
+# Put the array first in declarations, but in the middle of the worker.
+begin = body.index("    DialogControlCreate(")
+end = body.index("    return true;", begin)
+before = body[begin:end].replace("gv_images[lv_cell]", "gv_back")
+after = body[begin:end].replace("gv_images[lv_cell]", "gv_front")
+ordered_body = body[:begin] + before + body[begin:end] + after + body[end:]
+ordered_source = author.replace(body,ordered_body).replace(
+    "int[5] gv_images;", "int[5] gv_images; int gv_back; int gv_front;")
+scripts = ScriptState()
+worker = wait_worker("gt_open",ordered_body,1,ordered_source,staging={},staged_bindings=scripts.staged_bindings)[0]
+generated, report = generate(ordered_source,(),(),expanded=True,transformed=worker,scripts=scripts)
+assert "ImageOrder50\tDialog\tgv_page\t1\tgv_back,gv_images[i0],gv_front" in report
+check(generated)
+start = generated.index("void UMS_AutoPrepareFields()")
+front = binding_key("gv_front","Control")
+back = binding_key("gv_back","Control")
+for broken in (generated[:start]+generated[start:].replace(front,"TEMP").replace(back,front).replace("TEMP",back),
+               generated.replace('UMSF50_CellOrder("', 'Lost("')):
+    try:
+        check(broken)
+    except ValueError:
+        continue
+    raise AssertionError("incorrect sibling order accepted")
+print("PASS shared array order, missing predecessor, reordered Galaxy and deleted preflight")
+for damaged in (report.replace("ImageOrder50", "Lost"),
+                report.replace("gv_back,gv_images[i0],gv_front","gv_back,gv_images[i0]")):
+    stream = list(tokens(generated))
+    try:
+        verify(stream, pairs(stream), damaged.splitlines())
+    except ValueError:
+        continue
+    raise AssertionError("incomplete image order accepted")
+print("PASS deleted order record and missing sibling rejected")

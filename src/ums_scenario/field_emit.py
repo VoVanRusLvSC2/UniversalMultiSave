@@ -254,6 +254,9 @@ def transfer(lines: list[str], plan: FieldLayout,
             if getattr(plan.scripts,"panel_templates",None):
                 from .compiler.widget_slots import order_panel_children
                 ordered = order_panel_children(ordered,ui.widget_slots)
+            if ui.graph.image_sequences:
+                from .compiler.image_cells import order_rows
+                ordered = order_rows(ordered, ui.graph.image_sequences)
         pending_runs = dict(ui.graph.branch_runs) if action=="Prepare" else {}
         for path, t, loops in ordered:
             for helper, runs in list(pending_runs.items()):
