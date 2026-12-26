@@ -17,3 +17,17 @@ for files in [
         assert "duplicate function" in str(exc), exc
     else:
         raise AssertionError("Conflicting UMS functions accepted")
+
+# The packed verifier must catch an old incompatible map even without AST
+# metadata in its report. Only definitions count, not matching prototypes.
+from pathlib import Path
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"tools"))
+from check_compiled import verify
+
+try:
+    verify(a+"\n"+b.replace("TimerWindowRecord","WindowRecord"))
+except ValueError as exc:
+    assert "Duplicate function UMSF49_WindowRecord at lines" in str(exc), exc
+else:
+    raise AssertionError("Conflicting packed definitions accepted")
