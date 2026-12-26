@@ -136,7 +136,7 @@ def describe(source, report, graph, raw, displaced, includes, panels=None):
                      "Localized text verified by payload presence only." + fade)
 
 
-def built_controls(source, report, graph, raw, children, includes, staged=None, triggers=None):
+def built_controls(source, report, graph, raw, children, includes, staged=None, triggers=None, rows=(), ui_excluded=()):
     """Reuse the stock journal for children allocated inside a parent builder.
 
     A scalar child uses a Child tag. Projected cells use the Raw48 codec and
@@ -176,6 +176,18 @@ def built_controls(source, report, graph, raw, children, includes, staged=None, 
     # Resolve scalar hosts first. Both the preset projection and the original
     # cursor analysis must identify the same, independently proven sibling.
     hosts = dict(facts.get("placementHosts", ()))
+    # An anchor may have a separate click or selection protocol. Only its
+    # typed allocation, matching dimensions and placement are dependencies.
+    axes = {path:dims for path,_,dims in rows if dims and path in projected and path in raw
+            and path not in ui_excluded and path.split("[")[0].split(".")[0] not in includes}
+    fields = {shape(path):path for path in axes}
+    grids = {}
+    for member, host in facts.get("gridAnchors", ()):
+        item, sibling = fields.get(member), fields.get(host)
+        if (item and sibling and item!=sibling and axes[item]==axes[sibling] and
+                projected[item]==projected[sibling] and host not in dict(facts["gridAnchors"]) and
+                raw[sibling]=="c_triggerControlTypeButton"):
+            grids[item] = sibling
     links = {}
     for row in report:
         if row.startswith("WindowPreset\t"):
@@ -228,7 +240,11 @@ def built_controls(source, report, graph, raw, children, includes, staged=None, 
             allowed.update({"libNtve_gf_SetDialogItemStyle","libNtve_gf_SetDialogItemColor"})
         if "DialogControlSetPositionRelative" in writes:
             owner, target = links.get(path, (None, None))
-            if (codec != "Child" or owner != parent or hosts.get(name) != [target]
+            if codec=="Raw48" and path in grids and kind=="Image" and set(writes)<={
+                    "DialogControlSetPositionRelative","DialogControlSetVisible","DialogControlSetEnabled",
+                    "libNtve_gf_SetDialogItemImage","libNtve_gf_SetDialogItemDesaturated"}:
+                target = grids[path]
+            elif (codec != "Child" or owner != parent or hosts.get(name) != [target]
                     or target not in graph.built or graph.built[target][1:] != (parent, "Child")
                     or target in graph.builder_anchors):
                 continue
@@ -239,7 +255,10 @@ def built_controls(source, report, graph, raw, children, includes, staged=None, 
                                      r.split("\t")[4]==fn for r in report) for fn in events):
             continue
         if "DialogControlSetPositionRelative" in writes:
-            graph.builder_anchors[path] = target
+            if codec=="Raw48":
+                graph.grid_anchors[path] = target
+            else:
+                graph.builder_anchors[path] = target
             report.append(f"BuilderAnchor49\tControl\t{path}\t{target}")
         if checkbox:
             report.append(f"BuilderCheckbox49\tControl\t{path}\t{makers[0]}")

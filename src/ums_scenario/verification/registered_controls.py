@@ -131,6 +131,7 @@ def verify(stream, ends, rows):
     checkboxes = {r.split("\t")[2] for r in rows if r.startswith("BuilderCheckbox49\tControl\t")
                   and r.endswith("\tlibNtve_gf_CreateDialogItemCheckBox")}
     anchors = {}
+    grids = {}
     siblings = {}
     presets = set()
     for row in rows:
@@ -169,12 +170,22 @@ def verify(stream, ends, rows):
         key = '"' + binding_key(child, role) + '"'
         if "DialogControlSetPositionRelative" in effects.split(","):
             target = siblings.pop(child, None)
-            if (codec!="Child" or (target,parent) not in roots or
+            if codec=="Raw48":
+                from ..analysis.ui_graph import grid_key
+                if (not target or target==child or claims.get(target) not in {
+                        ("SplitChild48",parent),("ProjectedChild48",parent)} or
+                        native!="c_triggerControlTypeImage" or target.count("[")!=child.count("[") or
+                        f"LiveControl48\tControl\t{target}\t{parent}\tc_triggerControlTypeButton" not in rows):
+                    raise ValueError(f"Unverified grid sibling for {child}")
+                grids["UMSX_Prepare", key] = f'k,{grid_key(target)},{target},false'
+                grids["UMS_AutoCheckFields", key] = f'k,{grid_key(target)},0,true'
+            elif (codec!="Child" or (target,parent) not in roots or
                     (parent,f"{child}>{target}") not in presets):
                 raise ValueError(f"Unverified builder sibling for {child}")
-            stamp = binding_key(target, role)
-            anchors["UMSX_Prepare", key] = f'k,"{stamp}",{target},false'
-            anchors["UMS_AutoCheckFields", key] = f'{key},"{stamp}",0,true'
+            if codec=="Child":
+                stamp = binding_key(target, role)
+                anchors["UMSX_Prepare", key] = f'k,"{stamp}",{target},false'
+                anchors["UMS_AutoCheckFields", key] = f'{key},"{stamp}",0,true'
         projected = str(codec=="Raw48").lower()
         builders["UMSX_Prepare", key] = f"k,{child},{parent},{native},false,{projected}"
         if codec=="Raw48":
@@ -221,6 +232,11 @@ def verify(stream, ends, rows):
                     raise ValueError("Premature registered window check")
                 if words[j-1] != "!" or windows.pop((fn,key), None) != args:
                     raise ValueError(f"Wrong registered dialog check in {fn}")
+            if words[j]=="UMSF49_GridAnchor":
+                args = "".join(words[j+2:ends[j+1]])
+                if (words[j-3:j]!=["if","(","!"] or grids.pop((fn,key), None)!=args
+                        or (fn=="UMSX_Prepare" and "UMSX_EndLayout" not in words[start:j])):
+                    raise ValueError(f"Wrong grid sibling check in {fn}")
             if words[j]=="UMSF49_BuilderAnchor":
                 args = "".join(words[j+2:ends[j+1]])
                 token = key if fn=="UMSX_Prepare" else words[j+2]
@@ -240,5 +256,5 @@ def verify(stream, ends, rows):
             args = "".join(words[j+2:ends[j+1]])
             if words[j-1]!="!" or pending.pop((fn,key), None)!=args:
                 raise ValueError(f"Wrong registered control check in {fn}")
-    if empty or windows or pending or builders or literal or anchors or siblings:
+    if empty or windows or pending or builders or literal or grids or anchors or siblings:
         raise ValueError("Missing registered control check")

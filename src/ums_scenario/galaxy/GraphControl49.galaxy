@@ -178,14 +178,21 @@ bool UMSF49_SharedButton(string key,int id,bool before) {
 }
 
 // A shared last-created cursor must resolve to the saved sibling on every seat.
-bool UMSF49_BuilderAnchor(string key,string target,int id,bool before) {
+bool UMSF49_CheckSibling(string key,string target,int id,bool before,bool grid) {
     int seats=UMS_LoadInt(key+"Seats48");
     int p=1;
     string k;
     string stamp="UMS.key."+target;
     string issue="";
-    if (UMS_LoadInt(key+"Child")!=2) { return true; }
-    if (UMS_LoadInt(target+"Child")!=2) { issue="missing sibling"; }
+    if (grid) {
+        // CheckRaw validates the exact native kinds on both endpoints.
+        if (UMS_LoadInt(key+"Raw48")==1) { return true; }
+        if (UMS_LoadInt(key+"Raw48")<2 || UMS_LoadInt(target+"Raw48")<2) { issue="missing grid sibling"; }
+    }
+    else {
+        if (UMS_LoadInt(key+"Child")!=2) { return true; }
+        if (UMS_LoadInt(target+"Child")!=2) { issue="missing sibling"; }
+    }
     while (issue=="" && p<c_maxPlayers) {
         if ((seats&(1<<p))!=0) {
             k=key+"u"+IntToString(p);
@@ -198,6 +205,14 @@ bool UMSF49_BuilderAnchor(string key,string target,int id,bool before) {
     if (before) { DataTableSetString(true,"UMS.Block","Invalid placement "+key+" "+issue); }
     else { DataTableSetString(true,"UMS.VerifyError","Placement mismatch "+key+" "+issue); }
     return false;
+}
+
+bool UMSF49_BuilderAnchor(string key,string target,int id,bool before) {
+    return UMSF49_CheckSibling(key,target,id,before,false);
+}
+
+bool UMSF49_GridAnchor(string key,string target,int id,bool before) {
+    return UMSF49_CheckSibling(key,target,id,before,true);
 }
 
 bool UMSF49_ArtworkLabel(string key,int id,bool before) {

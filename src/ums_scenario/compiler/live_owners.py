@@ -439,7 +439,7 @@ def guard(stmt, field, parent, save, kind, displaced=False, cursor=False):
     return prefix + stmt
 
 
-def preflight(checks, key_line, path, parent, loops, kind, rebuild_parent, displaced=False, edge=None, profile=False, built=False, sample=0, panel=None, cursor=False):
+def preflight(checks, key_line, path, parent, loops, kind, rebuild_parent, displaced=False, edge=None, profile=False, built=False, sample=0, panel=None, cursor=False, sibling=None):
     """Check current indexed slots before rollback, then recheck on use.
 
     Global symbols here start with gv_ or a library prefix, so the generated
@@ -472,6 +472,9 @@ def preflight(checks, key_line, path, parent, loops, kind, rebuild_parent, displ
             checks.append(f'            if (!UMSF49_CursorOwner(k,{ref},0,0,1)) {{ return false; }}')
         if built:
             checks.append(f"            if (!UMSF49_Built(k,0,0,{kind},true,true)) {{ return false; }}")
+        if sibling:
+            from ..analysis.ui_graph import grid_key
+            checks.append(f"            if (!UMSF49_GridAnchor(k,{grid_key(sibling)},0,true)) {{ return false; }}")
         if profile:
             checks.append(f"            if (!UMSF49_GraphControl(k,0,0,{kind},true)) {{ return false; }}")
         if panel:

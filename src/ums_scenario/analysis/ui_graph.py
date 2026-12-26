@@ -13,6 +13,13 @@ from ..presentation import binding_key
 from ..source import shape
 
 
+def grid_key(path):
+    axes = re.findall(r"\[(i\d+)\]",path)
+    if not axes or axes!=[f"i{i}" for i in range(path.count("["))]:
+        raise ValueError(f"Unverified grid axes {path}")
+    return '"'+binding_key(path,"Control")+'"' + "".join('+"_"+IntToString('+axis+')' for axis in axes)
+
+
 @dataclass(frozen=True)
 class OwnerEdge:
     declaration: str
@@ -41,6 +48,7 @@ class UIGraph:
     branch_runs: dict = field(default_factory=dict)
     built: dict = field(default_factory=dict)
     builder_anchors: dict = field(default_factory=dict)
+    grid_anchors: dict = field(default_factory=dict)
     registered_windows: dict = field(default_factory=dict)
     registered: dict = field(default_factory=dict)
     profiles: set[str] = field(default_factory=set)

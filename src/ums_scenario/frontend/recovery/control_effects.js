@@ -3,6 +3,25 @@
 function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,shadowedConstants,containingFunction,visibilityOnly,borrowedReads}) {
     const uses=new Map(), factories=new Map(), helpers=new Map();
     const placements=new Map(), placementRefs=new Map();
+    // A placement in the constructor tail already has identical axes and
+    // all-seat scope. Reject a second writer, even in a different callback.
+    function gridAnchors(owners,raw,anchors,{path}) {
+        const sites=new Map(), types=new Set(raw.map(r=>r[0])), result=[];
+        owners.forEach(([key,role],site)=>{
+            if(role==="Control") sites.set(key,sites.has(key)?null:site);
+        });
+        for(const [key,site] of sites) {
+            if(!types.has(site) || !key.includes("[]")) continue;
+            const writes=(uses.get(key)||[]).filter(ref=>ref.parent.arguments?.[0]===ref &&
+                ["DialogControlSetPosition","DialogControlSetPositionRelative"].includes(call(ref.parent)));
+            if(writes.length!==1) continue;
+            const expr=writes[0].parent, host=expr.arguments[3];
+            if(call(expr)!=="DialogControlSetPositionRelative" || !sdkUI(expr) ||
+               anchors.get(host)!==site || !host || !types.has(sites.get(path(host)))) continue;
+            result.push([key,path(host)]);
+        }
+        return result;
+    }
     // A later layout pass can position controls created by another helper.
     // Bind only complete families with a single writer per endpoint. Require
     // equal literal selectors so the runtime can validate both ends per cell.
@@ -515,5 +534,5 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,shadowedConsta
         }
         return output;
     }
-    return {fixedBorrows,staged,stagedPositions,priorPositions,selectors,literalAnchors,anchorRun,placements,localRoutes,observe,factory,collect,windows,literalCells,delayedClicks};
+    return {gridAnchors,fixedBorrows,staged,stagedPositions,priorPositions,selectors,literalAnchors,anchorRun,placements,localRoutes,observe,factory,collect,windows,literalCells,delayedClicks};
 }
