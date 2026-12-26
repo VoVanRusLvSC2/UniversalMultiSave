@@ -1,6 +1,7 @@
 // Engine boundary for one native image per window. Layout is fixed in
 // this family. All dynamic properties travel through the mod's codecs.
 const c_triggerControlTypeButton=1,c_triggerControlTypeEditBox=4,
+      c_triggerControlTypeSlider=7,c_triggerControlTypeProgressBar=8,
       c_triggerControlTypeListBox=5,c_triggerControlTypePulldown=6,
       c_triggerControlPropertyImage=4,c_triggerControlPropertyBlendMode=30;
 let uxSkipped=0,uxUnknown=0,uxReplayed=0,uxHeld=false;

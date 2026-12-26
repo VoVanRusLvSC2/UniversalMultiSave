@@ -141,12 +141,28 @@ bool UMSF49_Registered(string key,int id,int parent,int kind,bool before) {
 
 bool UMSF49_Built(string key,int id,int parent,int kind,bool before,bool projected) {
     int state;
+    int p=1;
+    string k;
     if (projected) { return UMSF49_GraphControl(key,id,parent,kind,before); }
     state=UMS_LoadInt(key+"Child");
     // Old banks use the existing child path when this marker is absent.
     if (state==0) { return true; }
     if (state==1) { return before || id<=0; }
     if (state!=2) { return false; }
+    if (kind==c_triggerControlTypeProgressBar) {
+        while (p<c_maxPlayers) {
+            k=key+"u"+IntToString(p);
+            if ((UMS_LoadInt(key+"Seats48")&(1<<p))!=0 && ((UMS_LoadInt(k+"Prop")&14)!=14 ||
+                UMS_LoadReal(k+"Prop2")>UMS_LoadReal(k+"Prop4") ||
+                UMS_LoadReal(k+"Prop8")<UMS_LoadReal(k+"Prop2") ||
+                UMS_LoadReal(k+"Prop8")>UMS_LoadReal(k+"Prop4"))) {
+                if (before) { DataTableSetString(true,"UMS.Block","Invalid progress range "+k); }
+                else { DataTableSetString(true,"UMS.VerifyError","Invalid progress range "+k); }
+                return false;
+            }
+            p+=1;
+        }
+    }
     return UMSF49_SeatRecord(key,id,parent,kind,before,kind+2);
 }
 

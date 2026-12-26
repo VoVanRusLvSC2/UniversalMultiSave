@@ -160,11 +160,17 @@ def verify(stream, ends, rows):
                                   or branches[child]!=(parent,native,effects)):
             raise ValueError(f"Branch factory mismatch for {child}")
         routes = {"ChildPresence48"} if codec=="Child" else {"ProjectedChild48","SplitChild48"}
+        if native=="c_triggerControlTypeProgressBar":
+            from .graph_controls import covered_operations
+            writes=set(effects.split(","))
+            allowed=covered_operations("ProgressBar",["DialogControlCreate"],{"libNtve_gf_SetDialogItemFillColor"})
+            if codec!="Child" or not {"DialogControlSetPosition","DialogControlSetSize"}<=writes<=allowed:
+                raise ValueError(f"Unverified progress properties for {child}")
         if (role != "Control" or codec not in {"Child","Raw48"} or not effects or child not in built_supported
                 or owner!=parent or route not in routes
                 or f"StockPosition\tControl\t{child}" not in rows
                 or (child in checkboxes) != (native=="c_triggerControlTypeCheckBox")
-                or native not in {"c_triggerControlType"+t for t in ("Label","Image","Button","CheckBox")}):
+                or native not in {"c_triggerControlType"+t for t in ("Label","Image","Button","CheckBox","ProgressBar")}):
             raise ValueError(f"Incomplete parent builder for {child}")
         built_supported.remove(child)
         key = '"' + binding_key(child, role) + '"'

@@ -29,3 +29,48 @@ verify_worker(code)
 assert "ChildRebind\tControl\tgv_meter" in report
 assert "UMSF48_CheckChildBinding(k,gv_meter,gv_ui)" in code
 print("PASS progress owner, typed rebind and rejection of dynamic cursor side effects")
+
+from ums_scenario.verification.registered_controls import verify
+from ums_scenario.parser.lexer import tokens,pairs
+import quickjs
+from widget_vm48 import install
+from ums_scenario.templates import galaxy
+
+geometry="""    DialogControlSetPosition(gv_meter,PlayerGroupAll(),c_anchorTop,0,0);
+    DialogControlSetSize(gv_meter,PlayerGroupAll(),200,20);
+"""
+full=source.replace("    libNtve_gf_SetDialogItemMinimum",geometry+"    libNtve_gf_SetDialogItemMinimum")
+code,report=generate(full,[],[],expanded=True)
+verify_worker(code)
+assert "Supported\tControl\tgv_meter" in report
+stream=list(tokens(code))
+verify(stream,pairs(stream),report.splitlines())
+for bad in (full.replace("PlayerGroupAll());\n}", "PlayerGroupSingle(2));\n}"),
+            full.replace("    libNtve_gf_SetDialogItemFillColor", "    Wait(1.0,c_timeGame);\n    libNtve_gf_SetDialogItemFillColor"),
+            full.replace("    libNtve_gf_SetDialogItemFillColor", "    Unknown(gv_meter);\n    libNtve_gf_SetDialogItemFillColor")):
+    assert bad!=full
+    assert "Supported\tControl\tgv_meter" not in generate(bad,[],[],expanded=True)[1],bad
+
+vm=quickjs.Context()
+install(vm,galaxy("GraphControl49"))
+assert vm.eval("""
+const c_triggerControlTypeProgressBar=8,c_maxPlayers=3,IntToString=String;
+let row={Child:2,Seats48:7},checks=0;
+function UMS_LoadInt(k){return row[k]||0}
+const UMS_LoadReal=UMS_LoadInt;
+function DataTableSetString(_,k,message){if(!message.includes("u2"))throw Error(message)}
+UMSF49_SeatRecord=()=>{checks++;return true};
+for(let i=1;i<=2;i++){
+    const k="u"+i+"Prop";
+    row[k]=14;row[k+2]=-1;row[k+4]=5;row[k+8]=0;
+}
+const check=()=>UMSF49_Built("",0,0,8,true,false);
+if(!check())throw Error("valid");
+for(const [key,value] of [["u2Prop",6],["u2Prop4",-2],["u2Prop8",6],["u2Prop8",-2]]){
+    const original=row[key];row[key]=value;
+    if(check())throw Error("corrupt "+key);
+    row[key]=original;
+}
+checks===1 && check()
+""")
+print("PASS scalar progress coverage, incomplete baseline, foreign writers and invalid seat ranges")

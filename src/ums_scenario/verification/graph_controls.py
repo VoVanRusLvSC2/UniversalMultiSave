@@ -21,6 +21,12 @@ _SAMPLES = {
 
 
 def covered_operations(kind, makers, baseline):
+    if kind == "ProgressBar":
+        # The stock range codec reads all three values, even before the
+        # first update. Fill has no such getter and needs a proven seed.
+        operations = {"libNtve_gf_SetDialogItem"+op for op in (
+            "MinimumValue", "MaximumValue", "CurrentValue")}
+        return _LAYOUT | operations | (set(baseline) & {"libNtve_gf_SetDialogItemFillColor"})
     if kind == "CheckBox":
         # The stock checkbox factory always seeds the typed Checked journal.
         return _LAYOUT | {"libNtve_gf_SetDialogItemChecked", "libNtve_gf_SetDialogItemTooltip"}
@@ -251,7 +257,10 @@ def built_controls(source, report, graph, raw, children, includes, staged=None, 
         makers, writes, events, escapes, baseline = uses[name]
         escapes = unresolved_uses(graph, path, escapes)
         checkbox = kind == "CheckBox" and makers == ["libNtve_gf_CreateDialogItemCheckBox"]
-        if (not checkbox and kind not in {"Label", "Button", "Image"}) or escapes or len(makers)!=1:
+        progress = (kind=="ProgressBar" and codec=="Child" and makers==["DialogControlCreate"]
+                    and not events and path not in staged_routes and parent in single
+                    and {"DialogControlSetPosition","DialogControlSetSize"} <= set(writes))
+        if (not checkbox and not progress and kind not in {"Label", "Button", "Image"}) or escapes or len(makers)!=1:
             continue
         if any((path, fn) not in routes for fn in events):
             continue
