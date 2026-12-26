@@ -1062,7 +1062,9 @@ def generate(
             if graph.selectors:
                 signature = (signature, "selector-arrays49", sorted(graph.selectors.items()))
                 selector_arrays.emit(graph.selectors, lines, checks, stock_checks)
-    if shared_recipes and shared_recipes.artwork:
+    if shared_recipes and (shared_recipes.raw_buttons or shared_recipes.native_labels):
+        signature=(signature,"shared-native49",sorted(shared_recipes.raw_buttons),sorted(shared_recipes.native_labels))
+    if shared_recipes and (shared_recipes.artwork or shared_recipes.raw_buttons or shared_recipes.native_labels):
         if not any("void UMSL47_ForgetControl(" in line for line in lines):
             lines.append(galaxy("ForgetControl"))
         signature=(signature,"shared-artwork49",sorted(shared_recipes.artwork.items()))

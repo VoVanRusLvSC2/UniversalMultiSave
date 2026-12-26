@@ -55,9 +55,24 @@ def button_route(tree, name, info, effects, parent_effects):
     startup = {"initialize"} if tree.get("sharedStartup") else set()
     allowed = {"DialogControlSetVisible", "DialogControlSetEnabled",
                "libNtve_gf_SetDialogItemText", "libNtve_gf_SetDialogItemTooltip"}
+    if info["create"]=="DialogControlCreate":
+        # Raw buttons have no NativeLib geometry or caption defaults.
+        # Require explicit all-seat setters before resolving click routes.
+        if list(info["arguments"])!=["c_triggerControlTypeButton"]:
+            return None
+        required={"DialogControlSetPosition","DialogControlSetSize","libNtve_gf_SetDialogItemText"}
+        if {method for method,_ in info["setters"]}!=required or len(info["setters"])!=3:
+            return None
+        for method,args in info["setters"]:
+            group=args[-1] if method=="libNtve_gf_SetDialogItemText" else args[0]
+            if group!="PlayerGroupAll()":
+                return None
+        setters=()
+    else:
+        setters=info["setters"]
     if (set(parent_effects) - startup - {"DialogSetVisible", "DialogIsVisible"}
             or set(effects) - allowed - startup - {"checkedRoute"}
-            or any(method not in allowed for method, _ in info["setters"])):
+            or any(method not in allowed for method, _ in setters)):
         return None
     if "checkedRoute" not in effects:
         return ("-", "-")
@@ -91,10 +106,12 @@ class Families(dict):
         self.labels = set()
         self.checkboxes = set()
         self.buttons = set()
+        self.raw_buttons = set()
+        self.native_labels = set()
 
     @property
     def stock(self):
-        return self.labels | self.checkboxes | self.buttons | set(self.artwork)
+        return self.labels | self.checkboxes | self.buttons | self.native_labels | set(self.artwork)
 
 
 def project(source, shared, rows, report, recipes, excluded):
@@ -200,6 +217,15 @@ def factories(source, shared, rows, report, excluded=(), startup=()):
             body += (galaxy("SharedUIOwner").replace("@key",key).replace("@handle",handle)
                      .replace("@count",str(dimensions[parent_path])))
             recipes.owner_checks.add(path)
+            # A native caption has its own constructor defaults. A later
+            # style or tint override would require private replacement.
+            if (info["create"]=="libNtve_gf_CreateDialogItemLabel" and not info.get("before")
+                    and not info["setters"] and name in uses and parent in uses
+                    and set(uses[name]) <= {"initialize","DialogControlSetVisible","DialogControlSetEnabled"}
+                    and set(uses[parent]) <= {"initialize","DialogIsVisible","DialogSetVisible"}
+                    and tree.get("sharedStartup") and path.endswith("[i0]")):
+                recipes.native_labels.add(path)
+                report.append(f"SharedNativeLabel49\tControl\t{path}\t{parent_path}")
             if (info["create"] == "DialogControlCreate" and args[1:] == ["c_triggerControlTypeLabel"]
                     and name in uses and parent in uses and not info.get("before")
                     and closed_label(info["setters"], uses[name], uses[parent], tree.get("sharedStartup"))):
@@ -211,10 +237,13 @@ def factories(source, shared, rows, report, excluded=(), startup=()):
                 if route:
                     recipes.checkboxes.add(path)
                     report.append(f"SharedCheck49\tControl\t{path}\t{parent_path}\t{route[0]}\t{route[1]}")
-            if (info["create"] == "libNtve_gf_CreateDialogItemButton" and name in uses
+            if (info["create"] in ("libNtve_gf_CreateDialogItemButton","DialogControlCreate") and name in uses
                     and parent in uses and not info.get("before")):
                 route = button_route(tree, name, info, uses[name], uses[parent])
                 if route:
+                    if info["create"]=="DialogControlCreate":
+                        recipes.raw_buttons.add(path)
+                        report.append(f"SharedRawButton49\tControl\t{path}\t{parent_path}")
                     recipes.buttons.add(path)
                     report.append(f"SharedButton49\tControl\t{path}\t{parent_path}\t{route[0]}\t{route[1]}")
             # A scalar sibling of an alias array has a single named owner.
@@ -284,7 +313,7 @@ def transfer(path, kind, loops, action, track, factories=None):
             bind = galaxy("SharedUIWindow" if kind == "Dialog" else "SharedUIBind")
             if path in factories.retired:
                 head+=f"\n    if (mask==0 && p>0) {{ {factories.retired[path]}=p; }}"
-            if path in factories.artwork:
+            if path in factories.artwork or path in factories.raw_buttons or path in factories.native_labels:
                 bind += galaxy("SharedArtworkRelease49")
             template = head + "\n" + before + bind + tail
     if window and action in ("Save","Check","Prepare","Restore"):
@@ -299,6 +328,8 @@ def transfer(path, kind, loops, action, track, factories=None):
             template = galaxy("SharedLabelRead49")
         if path in factories.artwork:
             template = template.replace("UMSF49_SharedLabel(", "UMSF49_Artwork"+factories.artwork[path]+"(")
+        if path in factories.native_labels:
+            template = template.replace("UMSF49_SharedLabel(", "UMSF49_ArtworkLabel(")
         if path in factories.buttons:
             template = template.replace("UMSF49_SharedLabel(", "UMSF49_SharedButton(").replace("Shared label", "Shared button")
         if path in factories.checkboxes:

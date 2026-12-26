@@ -288,7 +288,14 @@ def verify_shared_ui(stream, ends, rows):
     artwork = {}
     seat_routes = {}
     buttons = set()
+    raw_buttons = {}
+    native_labels = set()
     for line in rows:
+        if line.startswith("SharedRawButton49\t"):
+            _,role,field,owner=line.split("\t")
+            if role!="Control" or field in raw_buttons:
+                raise ValueError(f"Bad shared raw button {field}")
+            raw_buttons[field]=owner
         if line.startswith(("SharedCheck49\t", "SharedButton49\t")):
             _, role, field, owner, callback, handle = line.split("\t")
             if role != "Control" or field in stock_labels or not field.endswith("[i0]"):
@@ -304,6 +311,12 @@ def verify_shared_ui(stream, ends, rows):
             if role!="Control" or field in stock_labels or "[" in field or kind not in {"Label","Image"}:
                 raise ValueError(f"Bad shared artwork {field}")
             artwork[field]=kind
+            stock_labels[field]=owner
+        if line.startswith("SharedNativeLabel49\t"):
+            _,role,field,owner=line.split("\t")
+            if role!="Control" or field in stock_labels or not field.endswith("[i0]"):
+                raise ValueError(f"Bad native label {field}")
+            native_labels.add(field)
             stock_labels[field]=owner
         if line.startswith("SharedLabel49\t"):
             _, role, field, owner = line.split("\t")
@@ -346,8 +359,12 @@ def verify_shared_ui(stream, ends, rows):
         if key in claims or kind not in ("Dialog", "Control") or (not field.endswith("[i0]") and special.get(field) not in ("child","named")):
             raise ValueError(f"Bad shared UI claim {field}")
         claims[key] = (kind, field)
+    if any(field not in buttons or stock_labels[field]!=owner for field,owner in raw_buttons.items()):
+        raise ValueError("Missing shared raw button owner")
     for field, owner in stock_labels.items():
-        expected = "UMSX_libNtve_gf_CreateDialogItemButton" if field in buttons else "UMSX_DialogControlCreate"
+        expected = "UMSX_libNtve_gf_CreateDialogItemButton" if field in buttons and field not in raw_buttons else "UMSX_DialogControlCreate"
+        if field in native_labels:
+            expected="UMSX_libNtve_gf_CreateDialogItemLabel"
         if field in artwork:
             expected="UMSX_libNtve_gf_CreateDialogItem"+artwork[field]
             if special.get(field)!="child" or special.get(owner)!="named" or (artwork[field]=="Label")!=(field in captions):
@@ -432,7 +449,8 @@ def verify_shared_ui(stream, ends, rows):
             if key not in claims:
                 continue
             kind, field = claims[key]
-            probe = ("UMSF49_Artwork"+artwork[field] if field in artwork else
+            probe = ("UMSF49_ArtworkLabel" if field in native_labels else
+                     "UMSF49_Artwork"+artwork[field] if field in artwork else
                      "UMSF49_SharedButton" if field in buttons else
                      "UMSF49_SharedCheck" if field in seat_routes else "UMSF49_SharedLabel")
             section = words[j+1:keys[pos+1]-3 if pos+1<len(keys) else stop]
@@ -494,6 +512,13 @@ def verify_shared_ui(stream, ends, rows):
                     source = definitions.get(factory, "")
                     if "id="+creator+"(" not in source or "if(id<=0){return0;}" not in source:
                         raise ValueError(f"Missing guarded shared constructor {field}")
+                    if field in raw_buttons:
+                        required=("id=UMSX_DialogControlCreate(owner,c_triggerControlTypeButton);",
+                                  "UMSX_DialogControlSetSize(id,PlayerGroupAll(),",
+                                  "UMSX_DialogControlSetPosition(id,PlayerGroupAll(),",
+                                  "UMSX_libNtve_gf_SetDialogItemText(id,")
+                        if any(source.count(part)!=1 for part in required):
+                            raise ValueError(f"Missing shared raw button baseline {field}")
                     if field in captions and fn=="UMS_AutoCheckFields":
                         helper = "UMSF47_Caption"+key.strip('"')
                         proof = definitions.get(helper, "")
@@ -513,7 +538,7 @@ def verify_shared_ui(stream, ends, rows):
                         elif parent_field not in prepared:
                             raise ValueError(f"Shared control before parent {field}")
                     if fn=="UMS_AutoPrepareFields":
-                        if field in artwork:
+                        if field in artwork or field in raw_buttons or field in native_labels:
                             expected.append("if(mask==0&&p>0){UMS_RegisterControl(k,0);UMSL47_ForgetControl(p);DialogControlDestroy(p);p=0;}")
                         expected.append("p="+factory+"(p);")
                         if kind=="Dialog":

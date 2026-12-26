@@ -86,8 +86,9 @@ def execute(text,extra="",setup="",clear=""):
     vm=quickjs.Context()
     block=text[:text.index("// Save map state after the unit index")]
     block=re.sub(r"int\[1\] (umsHost47\w+);",r"let \1=[0];",block)
-    block=re.sub(r"(?m)^(void|int|bool) (UMS\w+)\(",r"function \2(",block)
+    block=re.sub(r"(?m)^(void|int|bool|string) (UMS\w+)\(",r"function \2(",block)
     block=re.sub(r"\b(int|bool|string) (?=\w+[,)]|\w+, )","",block)
+    block=re.sub(r"\bstring (\w+);",r'let \1="";',block)
     block=re.sub(r"\b(int|bool|string) ","let ",block)
     vm.eval("""
         let gv_panel=Array(17).fill(-1),gv_button=Array(17).fill(-1);
@@ -123,15 +124,37 @@ def execute(text,extra="",setup="",clear=""):
         function UMS_SaveString(k,v){bank[k]=v;}
         function UMS_LoadInt(k){return bank[k]||0;}
         function UMS_LoadString(k){return bank[k]||"";}
-        function DataTableSetString(_,k,msg){errors.push([k,msg]);}
-        function UMSX_Control(k,p,save){if(!save)effects.push(p);}
+        const layoutData={},c_triggerControlTypeCheckBox=4,c_triggerControlTypeLabel=5;
+        const UMSX_StandardControl=()=>true, DialogControlIsFullDialog=()=>false;
+        const DialogControlGetWidth=()=>100,DialogControlGetHeight=()=>20;
+        const UMSX_LayoutKey=(id,p)=>"Layout."+id+"."+p;
+        const DialogControlGetRelativeControl=()=>0, DialogControlGetAnchor=()=>2;
+        const DialogControlGetOffsetX=()=>5,DialogControlGetOffsetY=()=>0;
+        const UMSX_LayoutParent=(key,id)=>layoutData[key+"P"]=id;
+        const DataTableSetInt=(_,k,v)=>layoutData[k]=v,DataTableSetBool=DataTableSetInt;
+        function DataTableSetString(_,k,msg){
+            if(k.startsWith("Layout."))layoutData[k]=msg;
+            else errors.push([k,msg]);
+        }
+        const UMSX_FadePayload=()=>true,UMSX_ControlPayload=()=>true;
+        function UMSX_Control(k,p,save){
+            if(!save){effects.push(p);return;}
+            if(p<=0)return;
+            bank[k+"Seats48"]=31;
+            for(let seat=1;seat<5;seat++){
+                const rec=k+"u"+seat;
+                bank[rec+"Type"]=4;bank[rec+"Prop"]=16;bank[rec+"Flags"]=10;
+                bank[rec+"full"]=1;bank[rec+"HasW"]=true;
+                bank[rec+"pos"]=layoutData[UMSX_LayoutKey(p,seat)];
+            }
+        }
     """+extra+block)
     vm.eval("""
         gv_panel[2]=gv_panel[4]=11;gv_button[1]=gv_button[6]=12;parents[12]=11;
         """+setup+"""
         UMS_AutoSave();gv_panel.fill(-1);gv_button.fill(-1);
         """+clear+"""
-        if(!UMS_AutoCheckFields(false,true))throw Error("preflight failed");
+        if(!UMS_AutoCheckFields(false,true))throw Error("preflight failed "+JSON.stringify(errors));
     """)
     return vm
 
@@ -181,7 +204,11 @@ for change in ("Other(DialogLastCreated());", "Wait(0,c_timeGame);"):
 
 family=execute(closed_code,extra="""
     const gt_make=1,TriggerGetFunction=()=>"Make";
-    let removed=[];
+    let removed=[],released=[];
+    function UMS_RegisterControl(k,id){if(id!==0)throw Error("unexpected control");}
+    function DialogControlDestroy(id){if(id!==12)throw Error("wrong child");released.push(id);}
+    function DataTableValueExists(){return false;}
+    function DataTableValueRemove(){}
     function DialogControlSetVisible(id,players,shown){if(shown)throw Error(id);}
     function UMS_RegisterDialog(k,id){if(id!==0)throw Error("unexpected register");}
     function UMSX_DialogDestroy(id){
@@ -195,7 +222,7 @@ for(let i=0;i<100;i++){
     if(!UMS_AutoCheckFields(false,true))throw Error("preflight");
     UMS_AutoPrepareFields();UMS_AutoRestore();
     UMS_AutoPrepareFields();UMS_AutoRestore();
-    if(removed.length!==i+1||gv_panel.some(v=>v!==0)||errors.length)throw Error("bad retirement");
+    if(released.length!==i+1||removed.length!==i+1||gv_panel.some(v=>v!==0)||errors.length)throw Error("bad retirement");
 }
 """)
 print("PASS shared startup retirement, double load x100, alias vacancy and guarded release order")

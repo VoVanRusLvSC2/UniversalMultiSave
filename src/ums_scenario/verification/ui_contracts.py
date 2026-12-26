@@ -33,6 +33,10 @@ def describe_widgets(report, *, children, builders, eligible, shared_recipes,
                          "future retirement, membership, placement and seat journal checked. "
                          "Localized text verified by payload presence.")
             continue
+        if path in getattr(shared_recipes, "native_labels", ()):
+            report[i] = (f"Supported\tControl\t{path}\tShared native label. Static constructor, owner, seat aliases, "
+                         "future retirement and placement checked. Localized text verified by presence.")
+            continue
         if path in getattr(shared_recipes, "labels", ()):
             report[i] = (f"Supported\tControl\t{path}\tShared stock label. Factory, membership, owner, "
                          "placement, style, tint and seat flags checked. Localized text verified by presence.")
