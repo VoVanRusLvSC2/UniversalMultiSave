@@ -14,6 +14,7 @@ STATES = {"Supported", "Partial", "Blocked", "Unsupported", "Unstable"}
 # a factory may appear or disappear while coverage stays Partial.
 UI_EVIDENCE_WIDTH = {
     "BuilderAnchor49": 1,
+    "NamedAnchor49": 2,
     "BuilderCheckbox49": 1,
     "BuilderControl49": 4,
     "BuilderEvent49": 1,
@@ -66,7 +67,7 @@ def read_manifest(path):
     return read_evidence(path)[0]
 
 
-def read_evidence(path):
+def read_evidence(path, skipped=None):
     """Use a stable map key, independent of the output filename and build."""
     result, mechanisms = {}, {}
     with path.open(encoding="utf-8-sig", newline="") as stream:
@@ -83,6 +84,10 @@ def read_evidence(path):
             mechanisms[name] = Counter()
             for line, text in enumerate(contents.decode("utf-8-sig").splitlines(), 1):
                 state, *values = text.split("\t", 3)
+                if state == "ExternalSkipped" and skipped is not None:
+                    if len(values)!=3 or not all(values):
+                        raise ValueError(f"{name}:{line}: incomplete external omission")
+                    skipped.setdefault(name, []).append(dict(kind=values[0], field=values[1], reason=values[2]))
                 if state == "PlayerHead49":
                     parts=text.split("\t")
                     if (len(parts)!=7 or not all(parts) or parts[1] not in {"Control","Dialog"}
@@ -200,12 +205,20 @@ def compare(before, after):
 
 def compare_files(baseline, current):
     """Compare exact paths, preserving both concrete slots and array projections."""
-    before, previous = read_evidence(baseline)
-    after, latest = read_evidence(current)
+    prior_skips, current_skips = {}, {}
+    before, previous = read_evidence(baseline, prior_skips)
+    after, latest = read_evidence(current, current_skips)
     result = compare(before, after)
     result["ui_changes"] = []
     for name, summary in result["maps"].items():
         old, new = previous[name], latest[name]
+        # An excluded external is not counted among inventoried fields. Its
+        # disappearance alone does not demonstrate that it became portable.
+        summary["external_skipped"] = current_skips.get(name, [])
+        known = {field for _,field in after[name][2]}
+        known.update(item["field"] for item in summary["external_skipped"])
+        summary["external_unaccounted"] = [item for item in prior_skips.get(name, [])
+                                           if item["field"] not in known]
         # A new warning is a regression signal. Resolving a warning must
         # never be counted as losing an existing restoration mechanism.
         removed, added = old-new, new-old
@@ -224,6 +237,8 @@ def compare_files(baseline, current):
 def needs_review(result, *, require_full=False):
     unsafe = STATES - {"Supported"} if require_full else {"Blocked", "Unsupported", "Unstable"}
     for row in result["maps"].values():
+        if row.get("external_unaccounted") or (require_full and row.get("external_skipped")):
+            return True
         if row["missing"] or row["ui_lost"] or row["ui_review_added"] or any(row["states"].get(s) for s in unsafe):
             return True
     return any(item["before"] == "Supported" and item["after"] == "Partial"
@@ -236,7 +251,7 @@ def main():
     parser.add_argument("current", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--require-full", action="store_true",
-                        help="Also fail on any remaining Partial, including unchanged and newly added fields")
+                        help="Also fail on any remaining Partial or skipped library field")
     args = parser.parse_args()
     result = compare_files(args.baseline, args.current)
     args.output.write_text(json.dumps(result, indent=2, ensure_ascii=False)+"\n", encoding="utf8")
@@ -246,6 +261,8 @@ def main():
     if args.require_full:
         remaining = sum(row["states"].get("Partial", 0) for row in result["maps"].values())
         print("Remaining Partial", remaining)
+        for label in ("external_skipped", "external_unaccounted"):
+            print(label, sum(len(row[label]) for row in result["maps"].values()))
     if needs_review(result, require_full=args.require_full):
         raise SystemExit("Review lost UI bindings, missing fields and coverage regressions")
 

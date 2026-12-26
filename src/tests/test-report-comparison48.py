@@ -28,6 +28,18 @@ with tempfile.TemporaryDirectory() as tmp:
         manifest.write_text(f"map,revision,report,sha256\nHUD,build1,report.tsv,{digest}\n", encoding="utf8")
         return read_manifest(manifest)
 
+    base="Supported\tControl\tgv_button\ttracked\n"
+    snapshot(base+"ExternalSkipped\tint\tlib_gv_label\tWindow can be destroyed\n")
+    skipped=root/"skipped.csv"
+    (root/"skipped.tsv").write_bytes(report.read_bytes())
+    skipped.write_text(manifest.read_text().replace("report.tsv","skipped.tsv"))
+    result=compare_files(skipped,manifest)
+    assert not needs_review(result) and needs_review(result,require_full=True)
+    snapshot(base)
+    assert needs_review(compare_files(skipped,manifest))
+    snapshot(base+"Supported\tControl\tlib_gv_label\tverified\n")
+    assert not needs_review(compare_files(skipped,manifest),require_full=True)
+
     for witness in ("CursorStartup49\tControl\tx\tparent\tRead/1",
                     "CursorDependency49\tControl\tx\tRead/1\tLibrary\tUnitRemove",
                     "FixedWindow49\tDialog\tx\tCreate\tBoot\tHandle\tInstall\tInitMap"):
