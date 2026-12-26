@@ -103,7 +103,7 @@ def guarded_constructor(recipe, target):
             'DataTableSetString(true,"UMS.VerifyError","Window creation failed "+k); }')
 
 
-def owned_windows(source, windows, excluded=(), *, origins=None):
+def owned_windows(source, windows, excluded=(), *, origins=None, records=None):
     """Only retire local handles with one non-escaping creator in this project."""
     import json
     from ..frontend.recovery_ast import _worker_parser, _parser_input
@@ -113,6 +113,15 @@ def owned_windows(source, windows, excluded=(), *, origins=None):
         return set()
     vm, _ = _worker_parser()
     result = dict(json.loads(vm.get("umsOwnedWindows")(_parser_input(source), json.dumps(candidates), json.dumps(sorted(excluded)))))
+    if records is not None and any("." in path for path in candidates):
+        query = vm.get("umsRecordWindows")
+        proven = query(_parser_input(source), json.dumps(candidates), json.dumps(sorted(excluded)))
+        for family, timer, recipe in json.loads(proven):
+            if timer.split(".")[0].split("[")[0] in excluded:
+                continue
+            windows[family] = recipe
+            records[family] = recipe
+            result[family] = timer
     if origins is not None:
         origins.update(result)
     return set(result)
@@ -139,7 +148,7 @@ def close_releases(code, report):
             depth -= 1
             if depth == 0:
                 body = code[start:token.end]
-                if "TimerWindowDestroy" in body and any(p.removesuffix("[]") in body for p in paths):
+                if "TimerWindowDestroy" in body and any(p.split("[")[0].split(".")[0] in body for p in paths):
                     pieces.append(code[cursor:start])
                     pieces.append(_release_body(body, paths))
                     cursor = token.end

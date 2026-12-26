@@ -1,9 +1,10 @@
 """Verify the window bank key and slot separately for each emitted phase."""
 import hashlib
+import json
 from ..parser.lexer import tokens
 
 
-def verify_windows(stream, ends, rows):
+def verify_windows(stream, ends, rows, *, packed=False):
     owned = {r.split("\t")[2] for r in rows if r.startswith("WindowVacancy49\tTimerWindow\t")}
     described = {r.split("\t")[2] for r in rows
                  if r.startswith(("Supported\tTimerWindow\t", "Partial\tTimerWindow\t"))
@@ -16,6 +17,10 @@ def verify_windows(stream, ends, rows):
                and r.split("\t",3)[3].startswith(("Startup timer array.", "Single startup timer."))}
     layouts = {r.split("\t")[2]:r.split("\t")[3].split(",") for r in rows
                if r.startswith("WindowLayout49\tTimerWindow\t")}
+    records = {r.split("\t")[2]:json.loads(r.split("\t")[3]) for r in rows
+               if r.startswith("WindowRecord50\tTimerWindow\t")}
+    if records.keys() != {path for path in clocks if "." in path}:
+        raise ValueError("Missing or unexpected timer window record recipe")
     if layouts.keys() - clocks.keys():
         raise ValueError("Missing layout owner")
     if set(clocks.values()) - startup:
@@ -41,6 +46,17 @@ def verify_windows(stream, ends, rows):
         }.items():
             if path in clocks and phase in ("Save","Restore"):
                 checks.append(f'UMSF49_WindowClock(k,{path},{clocks[path]},{str(phase=="Save").lower()});')
+            if path in records and phase in ("PrepareFields", "Restore"):
+                from ..source import arguments
+                head, tail = records[path].split("); "+path+" = TimerWindowLastCreated();", 1)
+                args = arguments(head[len("TimerWindowCreate("):])
+                if args[0] != clocks[path]:
+                    raise ValueError("Wrong timer window record source")
+                if phase == "PrepareFields":
+                    checks.append(path+"="+head+");")
+                else:
+                    checks.append("TimerWindowSetTitle("+path+","+args[1]+");")
+                checks.extend(part+";" for part in tail.split(";") if part.strip())
             if path in layouts and phase in ("PrepareFields", "Restore"):
                 style, flag, anchor, x, y = layouts[path]
                 checks.extend([f"TimerWindowSetStyle({path},{style},{flag});",
@@ -66,7 +82,9 @@ def verify_windows(stream, ends, rows):
                 raise ValueError(f"Duplicate timer window binding {t.text} {by_key[key]}")
             body = tuple(token.text for token in stream[j:end])
             for check in checks:
-                expected = tuple(token.text for token in tokens(check))
+                tracked = {"TimerWindowCreate", "TimerWindowSetTitle", "TimerWindowShowBorder"}
+                expected = tuple("UMSX_"+token.text if packed and token.text in tracked else token.text
+                                 for token in tokens(check))
                 if sum(body[k:k+len(expected)] == expected for k in range(len(body))
                        if body[k] == expected[0]) != 1:
                     raise ValueError(f"Invalid timer window binding {t.text} {by_key[key]} {check}")

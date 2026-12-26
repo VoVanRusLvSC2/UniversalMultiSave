@@ -98,7 +98,8 @@ def generate(
     windows = window_templates(source) if expanded else {}
     from .compiler.window_templates import owned_windows
     clock_origins = {}
-    owned_clocks = owned_windows(source, windows, scripts.include_names if scripts else (), origins=clock_origins)
+    record_windows = {}
+    owned_clocks = owned_windows(source, windows, scripts.include_names if scripts else (), origins=clock_origins, records=record_windows)
     from .frontend.recovery_ast import private_countdowns
     direct_windows = private_countdowns(source) if expanded else {}
     if scripts:
@@ -236,6 +237,9 @@ def generate(
     from .compiler.window_templates import startup_window_clocks
     window_layouts = {}
     window_clocks = startup_window_clocks(clock_origins, windows, startup_timers, window_layouts)
+    for family in record_windows:
+        if clock_origins[family] in startup_timers:
+            window_clocks[family.replace("[]","[i0]")] = clock_origins[family]
     fixed_triggers = {}
     immediate = {}
     pending_units = {}
@@ -546,6 +550,10 @@ def generate(
                 report.append(f"WindowVacancy49\tTimerWindow\t{path}\t{shape(path)}")
                 reason = "Owned window. Constructor, vacancy and visibility checked. Clock and property closure pending"
                 if path in window_clocks:
+                    if shape(path) in record_windows:
+                        import json
+                        recipe = json.dumps(record_windows[shape(path)], ensure_ascii=True)
+                        report.append(f"WindowRecord50\tTimerWindow\t{path}\t{recipe}")
                     if path in window_layouts:
                         report.append(f"WindowLayout49\tTimerWindow\t{path}\t{window_layouts[path]}")
                     report.append(f"WindowClock49\tTimerWindow\t{path}\t{window_clocks[path]}")

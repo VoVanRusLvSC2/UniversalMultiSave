@@ -201,12 +201,11 @@ function umsWindowRetirements(text,requested) {
         const node=stack.pop();
         sdk_utils.forEachChild(node,c=>{stack.push(c);});
         if(tag(node)!=="CallExpression" || spell(node.expression)!=="TimerWindowDestroy") continue;
-        const ref=node.arguments[0], indexed=tag(ref)==="ElementAccessExpression";
-        const base=indexed?ref.expression:ref;
-        if(tag(base)!=="Identifier" || !paths.has(spell(base)+(indexed?"[]":""))) continue;
+        const ref=node.arguments[0], address=umsWindowAddress(ref,tag,spell);
+        if(!address || !paths.has(address.path)) continue;
         const stmt=node.parent;
         if(tag(stmt)!=="ExpressionStatement" || stmt.expression!==node ||
-           node.arguments.length!==1 || indexed && !["Identifier","NumericLiteral"].includes(tag(ref.argumentExpression)))
+           node.arguments.length!==1 || !address.stable)
             return null;
         const list=stmt.parent.statements;
         const next=list?.[list.indexOf(stmt)+1]?.expression;
@@ -215,4 +214,146 @@ function umsWindowRetirements(text,requested) {
         result.push([node.expression.pos,stmt.end,spell(ref)]);
     }
     return JSON.stringify(result);
+}
+
+// Recover a complete member address without evaluating its subscript again.
+// Only one-dimensional storage with a stable slot is eligible.
+function umsWindowAddress(node,tag,spell) {
+    let path="", index=null, multiple=false;
+    while(node) {
+        if(tag(node)==="PropertyAccessExpression") {
+            path="."+spell(node.name)+path;
+        } else if(tag(node)==="ElementAccessExpression") {
+            if(index) multiple=true;
+            index=node.argumentExpression;
+            path="[]"+path;
+        } else if(tag(node)==="Identifier") {
+            return {path:spell(node)+path,index:index?spell(index):"",
+                stable:!multiple && (!index || ["Identifier","NumericLiteral"].includes(tag(index)))};
+        } else return null;
+        node=node.expression;
+    }
+    return null;
+}
+
+// A member can outlive its handle through an alias of any enclosing record.
+// Inspect uses of the entire chain, including whole-record copies.
+function umsRecordWindows(text,requested,external) {
+    const file=umsAnalysisFile("record-windows.galaxy",text);
+    if(file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return "[]";
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const spell=n=>n ? text.slice(n.pos,n.end).trim() : "";
+    const call=n=>tag(n)==="CallExpression" ? spell(n.expression) : "";
+    const address=n=>umsWindowAddress(n,tag,spell);
+    const blocked=new Set(JSON.parse(external));
+    const roots=new Map(), candidates=new Map(), cursors=new Set();
+    for(const path of JSON.parse(requested)) {
+        const root=path.split(/[.[]/)[0];
+        if(!path.includes(".") || blocked.has(root)) continue;
+        if(!roots.has(root)) roots.set(root,[]);
+        roots.get(root).push(path);
+        candidates.set(path,{writes:[],uses:new Set(),clear:0});
+    }
+    const declared=new Set(), stack=[file];
+    while(stack.length) {
+        const n=stack.pop(), p=n.parent;
+        sdk_utils.forEachChild(n,c=>{stack.push(c);});
+        if(tag(n)==="FunctionDeclaration" && n.body) blocked.add(spell(n.name));
+        if(["VariableDeclaration","Parameter","ParameterDeclaration"].includes(tag(n)) &&
+           spell(n.name).startsWith("c_")) blocked.add(spell(n.name));
+        if(call(n)==="TimerWindowDestroyAll") return "[]";
+        if(call(n)==="TimerWindowLastCreated") cursors.add(n);
+        if(tag(n)!=="Identifier" || !roots.has(spell(n))) continue;
+        const root=spell(n);
+        if(tag(p)==="PropertyAccessExpression" && p.name===n) continue;
+        if(tag(p)==="VariableDeclaration" && p.name===n && p.parent===file &&
+           !p.initializer && !declared.has(root)) { declared.add(root); continue; }
+        let ref=n;
+        while(["PropertyAccessExpression","ElementAccessExpression"].includes(tag(ref.parent)) &&
+              ref.parent.expression===ref) ref=ref.parent;
+        const a=address(ref), use=ref.parent;
+        for(const path of roots.get(root)) {
+            const entry=candidates.get(path);
+            if(!entry) continue;
+            if(!a || path.startsWith(a.path+".") || path.startsWith(a.path+"[")) {
+                candidates.delete(path); continue;
+            }
+            if(a.path!==path) continue;
+            if(!a.stable) { candidates.delete(path); continue; }
+            if(tag(use)==="BinaryExpression" && use.left===ref && spell(use.operatorToken)==="=" &&
+               tag(use.parent)==="ExpressionStatement") {
+                if(call(use.right)==="TimerWindowLastCreated" && !use.right.arguments.length) {
+                    entry.writes.push(use); continue;
+                }
+                let fn=use.parent;
+                while(fn && tag(fn)!=="FunctionDeclaration") fn=fn.parent;
+                if(spell(use.right)==="c_timerWindowNone" && spell(fn?.name)==="InitGlobals" &&
+                   ++entry.clear===1) continue;
+            }
+            if(tag(use)==="CallExpression" && use.arguments[0]===ref) {
+                if(["TimerWindowShow","TimerWindowVisible"].includes(call(use))) continue;
+                if(call(use)==="TimerWindowDestroy" && tag(use.parent)==="ExpressionStatement" &&
+                   use.arguments.length===1) continue;
+                entry.uses.add(use); continue;
+            }
+            candidates.delete(path);
+        }
+    }
+    if([...blocked].some(n=>n.startsWith("TimerWindow") ||
+        ["StringExternal","StringToText","Color","PlayerGroupAll","c_timerWindowNone"].includes(n))) return "[]";
+    const numeric=n=>/^-?\d+(\.\d+)?$/.test(spell(n));
+    const flag=n=>["TrueKeyword","FalseKeyword"].includes(tag(n));
+    const literal=n=>tag(n)==="StringLiteral" && !/[;\r\n]/.test(spell(n));
+    const constant=(n,prefix)=>tag(n)==="Identifier" && spell(n).startsWith(prefix) && !blocked.has(spell(n));
+    function staticLayout(n) {
+        const [,a,b,c]=n.arguments;
+        const count=n.arguments.length;
+        switch(call(n)) {
+            case "TimerWindowSetStyle": return count===3 && constant(a,"c_timerWindowStyle") && flag(b);
+            case "TimerWindowSetPosition": return count===3 && numeric(a) && numeric(b);
+            case "TimerWindowSetAnchor": return count===4 && constant(a,"c_anchor") && numeric(b) && numeric(c);
+            case "TimerWindowSetImageType": return count===3 && constant(a,"c_timerWindowImage") && constant(b,"c_triggerImageType");
+            case "TimerWindowSetFormat": return count===2 && call(a)==="StringToText" && a.arguments.length===1 && literal(a.arguments[0]);
+            case "TimerWindowShowBorder": return count===2 && flag(a);
+            case "TimerWindowSetColor": return count===4 && constant(a,"c_timerWindowColor") &&
+                call(b)==="Color" && b.arguments.length===3 && b.arguments.every(numeric) && numeric(c);
+            default: return false;
+        }
+    }
+    const results=[];
+    for(const [path,e] of candidates) {
+        if(!declared.has(path.split(/[.[]/)[0])) continue;
+        for(const write of e.writes) {
+            const list=write.parent.parent.statements, i=list?.indexOf(write.parent);
+            if(!i || i<1) continue;
+            const create=list[i-1].expression;
+            if(call(create)!=="TimerWindowCreate" || create.arguments.length!==4 ||
+               tag(list[i-1])!=="ExpressionStatement") continue;
+            const [ref,title,...flags]=create.arguments, clock=address(ref), target=address(write.left);
+            if(!clock?.stable || clock.index!==target.index || call(title)!=="StringExternal" ||
+               title.arguments.length!==1 || !literal(title.arguments[0]) || !flags.every(flag)) continue;
+            cursors.delete(write.right);
+            const timer=clock.path.replace("[]","[i0]"), field=path.replace("[]","[i0]");
+            const recipe=["TimerWindowCreate("+[timer,...create.arguments.slice(1).map(spell)].join(", ")+");",
+                          field+" = TimerWindowLastCreated();"];
+            for(const stmt of list.slice(i+1)) {
+                const n=stmt.expression;
+                if(tag(stmt)!=="ExpressionStatement" || tag(n)!=="CallExpression") break;
+                const [arg,group,visible]=n.arguments;
+                if(["DialogSetVisible","DialogControlSetVisible"].includes(call(n)) &&
+                   !blocked.has(call(n)) && n.arguments.length===3 && address(arg)?.stable &&
+                   call(group)==="PlayerGroupAll" && !group.arguments.length && flag(visible)) continue;
+                const implicit=call(arg)==="TimerWindowLastCreated" && !arg.arguments.length;
+                if(!implicit && spell(arg)!==spell(write.left)) break;
+                if(call(n)==="TimerWindowShow" && !implicit && flag(visible) &&
+                   (address(group)?.stable || call(group)==="PlayerGroupAll" && !group.arguments.length)) continue;
+                if(!staticLayout(n)) break;
+                if(implicit) cursors.delete(arg);
+                e.uses.delete(n);
+                recipe.push(call(n)+"("+[field,...n.arguments.slice(1).map(spell)].join(", ")+");");
+            }
+            if(e.writes.length===1 && !e.uses.size) results.push([path,timer,recipe.join(" ")]);
+        }
+    }
+    return JSON.stringify(cursors.size?[]:results);
 }
