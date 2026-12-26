@@ -489,7 +489,12 @@ function umsIndex(file,text,full,host) {
                 const literal=spell(arg);
                 if ((called==="RegionFromName" && kindOf(arg)==="StringLiteral" && !literal.includes("\\")) ||
                     (called==="RegionFromId" && kindOf(arg)==="NumericLiteral" && /^\d{1,10}$/.test(literal))) {
-                    regionLookups.push([owner,n.line+1,called,literal]);
+                    const listener=n.parent;
+                    const trigger=kindOf(listener)==="CallExpression" &&
+                        kindOf(listener.expression)==="Identifier" && spell(listener.expression)==="TriggerAddEventUnitRegion" &&
+                        listener.arguments[2]===n && kindOf(listener.arguments[0])==="Identifier"
+                        ? spell(listener.arguments[0]) : null;
+                    regionLookups.push([owner,n.line+1,called,literal,...(trigger?[trigger]:[])]);
                 }
             }
             if (called==="DialogCreate" && kindOf(n.parent)==="ExpressionStatement") {

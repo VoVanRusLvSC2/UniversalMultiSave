@@ -216,3 +216,15 @@ notes=audit(example)
 assert notes.count("RegionLookupUnproven")==2 and 'test.galaxy:3\tBad' in notes and 'test.galaxy:4\tBad' in notes,notes
 assert audit(example+'region RegionFromName(string key){return null;}').count("RegionLookupUnproven")==1
 print("PASS AST region diagnostics retain owner and line, exclude comments, dynamic calls and shadow functions")
+
+assert "Listener gt_X." in notes
+assert "Listener " not in audit(example+"void TriggerAddEventUnitRegion(trigger t,unitref u,region r,bool b){}")
+from ums_scenario.compiler.regions import startup_event_diagnostics
+keyboard="""void Setup(){TriggerAddEventKeyPressed(gt_Key,c_playerAny,EventKeyPressed(),true,0,0,0);}
+void InitMap(){Setup();}"""
+def key_notes(src):
+    return startup_event_diagnostics("map.galaxy",src,index(src))
+assert "with EventKeyPressed()" in key_notes(keyboard)
+assert not key_notes(keyboard.replace("Setup();",""))
+assert not key_notes(keyboard+"int EventKeyPressed(){return 1;}")
+print("PASS direct region listener attribution and startup keyboard context")

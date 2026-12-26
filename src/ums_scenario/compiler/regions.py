@@ -134,7 +134,7 @@ def region_diagnostics(path, source, tree, ids, names):
     local = {fn[2] for fn in tree["functions"]}
     available = {"RegionFromName":set(names), "RegionFromId":set(ids)}
     rows = []
-    for owner, line, name, literal in tree.get("regionLookups", ()):
+    for owner, line, name, literal, *listener in tree.get("regionLookups", ()):
         if name in local:
             continue
         key = int(literal) if name=="RegionFromId" else literal[1:-1]
@@ -143,7 +143,8 @@ def region_diagnostics(path, source, tree, ids, names):
         function = tree["functions"][owner][2] if isinstance(owner,int) and 0<=owner<len(tree["functions"]) else "<global>"
         detail = "no unique exact label" if name=="RegionFromName" else "no matching ID"
         call = (name+"("+literal+")").replace("\t"," ").replace("\n"," ").replace("\r"," ")
-        rows.append(f"RegionLookupUnproven\t{path}:{line}\t{function}\t{call} has {detail} in Regions. Original call retained.\n")
+        binding = f" Listener {listener[0]}." if listener and "TriggerAddEventUnitRegion" not in local else ""
+        rows.append(f"RegionLookupUnproven\t{path}:{line}\t{function}\t{call} has {detail} in Regions.{binding} Original call retained.\n")
     return "".join(rows)
 
 
@@ -162,7 +163,7 @@ def startup_event_diagnostics(path, source, tree):
             continue
         if name.startswith("TriggerAddEvent"):
             listeners.setdefault(owner, []).append((start, end, name))
-        elif arity == 0 and name in {"EventUnit", "EventPlayer", "EventDialogControl", "EventTimer"}:
+        elif arity == 0 and name in {"EventUnit", "EventPlayer", "EventDialogControl", "EventTimer", "EventKeyPressed"}:
             getters.append((start, end, owner, name))
     candidates = [(start, owner, registration, name)
                   for start, end, owner, name in getters
