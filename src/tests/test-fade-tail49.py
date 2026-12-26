@@ -27,6 +27,8 @@ bool Build(){
 
 wait = "Wait(0.3,c_timeGame);"
 assert proven(wait)
+assert not proven(wait+wait)
+assert not proven("Wait(0.3,0);")
 assert not proven(wait + "Other(DialogControlLastCreated());")
 assert not proven("Wait(Other(),c_timeGame);")
 assert not proven(wait, "void Wait(fixed t,int clock){Other(DialogControlLastCreated());}")

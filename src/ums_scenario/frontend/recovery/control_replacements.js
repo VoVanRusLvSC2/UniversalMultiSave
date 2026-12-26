@@ -337,12 +337,12 @@ function umsSiblingStep(step,target,{tag,spell,claimIndices}) {
 // Prove the suffix cannot consume the implicit control cursor. A constructor
 // inside a conditional or loop never establishes a barrier on other paths.
 // Any reuse of a dynamic subscript after the handoff needs a separate proof.
-function umsCursorExit({tag,spell,call,defs,hiddenCalls,sdkUI,stockType,safeArguments,claimIndices}) {
+function umsCursorExit({tag,spell,call,defs,hiddenCalls,sdkUI,stockType,safeArguments,claimIndices,path,shadowedConstants}) {
     const neutral=new Map(umsControlArguments);
     const independent=umsControlBoundary({tag,call,defs,hiddenCalls},neutral);
     const knownWindow=new Set(["DialogCreate","DialogSetVisible","DialogSetImageVisible",
         "DialogSetFullscreen","DialogSetSize","DialogSetPosition","DialogSetPositionRelative"]);
-    function transparent(root,axes) {
+    function transparent(root,axes,animation) {
         const stack=[root];
         while(stack.length) {
             const node=stack.pop();
@@ -356,9 +356,10 @@ function umsCursorExit({tag,spell,call,defs,hiddenCalls,sdkUI,stockType,safeArgu
                 }
                 // These operations do not consume the implicit control. Walk
                 // every operand and the resumed suffix, including zero-trip loops.
-                const animation = (name==="Wait" && node.arguments.length===2) ||
-                    (name==="DialogControlFadeTransparency" && sdkUI(node));
-                if(!animation && neutral.get(name)!==node.arguments.length && !(sdkUI(node) &&
+                const fade = name==="DialogControlFadeTransparency" && sdkUI(node);
+                if(fade && animation && path(node.arguments[0])===animation.target)
+                    animation.observed=true;
+                if(!fade && neutral.get(name)!==node.arguments.length && !(sdkUI(node) &&
                    (knownWindow.has(name) || stockType(node) ||
                     /^(DialogControlSet|libNtve_gf_SetDialogItem)/.test(name)))) return false;
             }
@@ -397,6 +398,7 @@ function umsCursorExit({tag,spell,call,defs,hiddenCalls,sdkUI,stockType,safeArgu
         return summaries.get(name);
     }
     return function closed(list,start,lhs,top) {
+        const animation={target:path(lhs),observed:false};
         if(!top) return false;
         const axes=claimIndices(lhs);
         if(!axes) {
@@ -420,7 +422,18 @@ function umsCursorExit({tag,spell,call,defs,hiddenCalls,sdkUI,stockType,safeArgu
                 if(tag(first)==="ExpressionStatement" && stockType(first.expression) &&
                    safeArguments(first.expression.arguments)) continue;
             }
-            if(!transparent(stmt,axes||[])) return false;
+            // A plain suspension is not evidence that the cursor is safe.
+            // Admit only the literal game-time step of an observed fade.
+            const wait=stmt.expression;
+            if(tag(stmt)==="ExpressionStatement" && call(wait)==="Wait") {
+                if(!animation.observed || !animation.target || animation.target.includes("?") ||
+                   defs.has("Wait") || hiddenCalls.has("Wait") || wait.arguments.length!==2 ||
+                   tag(wait.arguments[0])!=="NumericLiteral" || spell(wait.arguments[1])!=="c_timeGame" ||
+                   shadowedConstants.has("c_timeGame")) return false;
+                animation.observed=false;
+                continue;
+            }
+            if(!transparent(stmt,axes||[],animation)) return false;
             if(tag(stmt)==="ReturnStatement") return true;
         }
         return top;

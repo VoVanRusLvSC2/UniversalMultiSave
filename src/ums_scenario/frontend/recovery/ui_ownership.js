@@ -722,7 +722,7 @@ function umsWidgets(file,text,lazy=[]) {
     // through unrelated statements until a real control replaces it.
     const dispatchTail=umsDispatchTail(file,{tag,spell,call,defs,hiddenCalls,stockType,safeArguments});
     const dispatchProofs=new Map();
-    const cursorExit=umsCursorExit({tag,spell,call,defs,hiddenCalls,sdkUI,stockType,safeArguments,claimIndices});
+    const cursorExit=umsCursorExit({tag,spell,call,defs,hiddenCalls,sdkUI,stockType,safeArguments,claimIndices,path,shadowedConstants});
     // A wait may invalidate LastCreated. Only accept the sequence when
     // every fade names its own target and a fresh creation ends the borrow.
     function namedFadeRun(list,start,site) {

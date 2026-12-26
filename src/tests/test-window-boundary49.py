@@ -29,7 +29,7 @@ void Init() {{
 
 assert effects() == ("c_triggerControlTypeLabel", ["libNtve_gf_SetDialogItemRenderPriority"],
                      ["libNtve_gf_SetDialogItemRenderPriority"]), effects()
-for unsafe in ("gv_next=DialogControlLastCreated();", "Wait(0.1,0);", "Other();",
+for unsafe in ("gv_next=DialogControlLastCreated();", "Wait(0.1,0);", "Wait(0.1,c_timeGame);", "Other();",
                "DialogSetVisible(gv_next,PlayerGroupAll(),Uses(DialogControlLastCreated()));"):
     assert not effects(unsafe), unsafe
 assert effects(destination="gv_windows.child")==effects()
