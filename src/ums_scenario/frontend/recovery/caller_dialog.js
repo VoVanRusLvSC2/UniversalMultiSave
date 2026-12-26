@@ -22,7 +22,7 @@ function umsCallerDialog(file,{tag,spell,call,defs,hiddenCalls,keepsDialog,owner
         }
         sites.set(id,p.parent);
     }
-    return function(list,index) {
+    function owner(list,index) {
         const fn=list[index].parent.parent;
         if(tag(fn)!=="FunctionDeclaration" || defs.get(spell(fn.name))!==fn) return null;
         const name=spell(fn.name), invoke=sites.get(name);
@@ -31,5 +31,18 @@ function umsCallerDialog(file,{tag,spell,call,defs,hiddenCalls,keepsDialog,owner
         const caller=invoke.parent.statements;
         const parent=ownerOf(caller,caller.indexOf(invoke));
         return parent.startsWith("#")?[parent,name]:null;
-    };
+    }
+    function closes(fn,proof) {
+        const seen=new Set(),tail=[];
+        while(fn && tag(fn)==="FunctionDeclaration" && !seen.has(fn)) {
+            seen.add(fn);
+            const name=spell(fn.name), invoke=sites.get(name);
+            if(!invoke || unsafe.has(name) || defs.get(name)!==fn) break;
+            const list=invoke.parent.statements;
+            tail.push(...list.slice(list.indexOf(invoke)+1));
+            fn=invoke.parent.parent;
+        }
+        return proof(tail);
+    }
+    return {owner,closes};
 }

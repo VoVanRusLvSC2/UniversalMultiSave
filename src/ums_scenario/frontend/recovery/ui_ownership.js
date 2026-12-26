@@ -957,8 +957,9 @@ function umsWidgets(file,text,lazy=[]) {
             stockType(list[end+1].expression) && umsSiblingStep(list[end].expression,n.left,{tag,spell,claimIndices}))
             end++;
         if(end<list.length && tag(list[end])==="ExpressionStatement" &&
-           sameSibling(list[end].expression,anchors) && end+1<list.length &&
-           stockType(list[end+1].expression) && safeArguments(list[end+1].expression.arguments)) {
+           sameSibling(list[end].expression,anchors) &&
+           (end+1===list.length ? terminalSibling(stmt.parent.parent) :
+            stockType(list[end+1].expression) && safeArguments(list[end+1].expression.arguments))) {
             siblingReads.add(list[end].expression);
             end++;
         }
@@ -1000,7 +1001,15 @@ function umsWidgets(file,text,lazy=[]) {
         rawKinds.push([widgetOwners.length,kind,claimIndices(n.left),creator.pos]);
     }
     const callerOwners=[];
-    let callerDialog;
+    let callerDialog,captionExit;
+    function callers() {
+        if(!callerDialog) callerDialog=umsCallerDialog(file,{tag,spell,call,defs,hiddenCalls,keepsDialog,ownerOf});
+        return callerDialog;
+    }
+    function terminalSibling(fn) {
+        if(!captionExit) captionExit=umsCaptionExit({tag,spell,call,defs,hiddenCalls,stockType,safeArguments});
+        return callers().closes(fn,captionExit);
+    }
     function observe(n,id,c) {
         const block=n.parent?.parent, list=block?.statements;
         if (tag(block)!=="Block" || !list) return false;
@@ -1073,8 +1082,7 @@ function umsWidgets(file,text,lazy=[]) {
                 }
                 if(c && parent==="?" && !parentArg && nativeType &&
                    call(arg)==="DialogLastCreated" && sdkUI(arg) && safeArguments(expr.arguments.slice(1))) {
-                    if(!callerDialog) callerDialog=umsCallerDialog(file,{tag,spell,call,defs,hiddenCalls,keepsDialog,ownerOf});
-                    const caller=callerDialog(list,i);
+                    const caller=callers().owner(list,i);
                     if(caller) callerOwners.push([widgetOwners.length,...caller]);
                 }
                 if(c && parent==="?" && !parentArg && nativeType &&

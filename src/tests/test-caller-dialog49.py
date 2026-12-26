@@ -73,6 +73,9 @@ void Next(){
 """
 terminal=following+terminal.replace("    Render();","    Render();\n    Next();")
 assert project(terminal).count("gv_umsCaption48_")==2
+_, checked=generate(project(terminal),[],[],expanded=True)
+for path in ("gv_panel.button","gv_panel.art","gv_umsCaption48_"):
+    assert "LiveControl48\tControl\t"+path in checked,checked
 for changed in (
     terminal.replace("stop=2","stop=0"),
     terminal.replace("stop=2","stop=RandomInt(0,2)"),
