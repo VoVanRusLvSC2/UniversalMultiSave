@@ -18,6 +18,11 @@ ctx.eval("""
 let gv_marker=0,live=true,serial=100,fail=false,updates=[],removed=[],reason="";
 function PingLastCreated(){return 99;}
 let attached=false,target=null,current=null,visible=true,ignore=false;
+let duration=3, timed=true;
+const libA55E0401_gv_ums_src=1,libA55E0401_gv_ums_sec="selected";
+function UMSX_BankKeyExists(b,s,k){return timed && k.endsWith("Duration");}
+function PingGetDuration(){return duration;}
+function UMS_LoadReal(){return 3;}
 function UMS_LoadBool(k){return k.endsWith("Attached")?attached:k.endsWith("Live")?live:true;}
 function UMS_LoadUnit(){return target;}
 function PingGetUnit(id){if(id<=0)throw Error("invalid ping");return current;}
@@ -147,7 +152,8 @@ def verify_marker(script):
 
 
 verify_marker(snippet)
-for broken in [snippet.replace("gv_first=PingCreate(","gv_first=PingLastCreated();PingCreate("),
+for broken in [snippet.replace("MarkerTiming50","Missing"),snippet.replace("PingGetDuration(gv_first)","0.0"),
+               snippet.replace("gv_first=PingCreate(","gv_first=PingLastCreated();PingCreate("),
                snippet.replace("PingIsVisible(gv_middle)","PingIsVisible(gv_last)"),
                snippet.replace("gv_last=umsrPrevious;","/* gv_last=umsrPrevious; */"),
                snippet.replace("PingGetUnit(gv_first)!=null","false"),
@@ -178,6 +184,7 @@ function libA55E0401_gf_GuiGet(k){return rows.get(k)??"";}
 const libA55E0401_gf_GuiInt=k=>Number(rows.get(k))|0;
 const StringLength=s=>s.length,StringSub=(s,a,b)=>s.slice(a-1,b),StringWord=(s,i)=>s.split(" ")[i-1];
 const StringToInt=s=>Number(s)|0,IntToString=String;
+const StringFind=(s,v)=>s.indexOf(v)+1;
 const libA55E0401_gf_GuiSessionKey=k=>k,libA55E0401_gf_GuiSpawnSite=u=>u.site;
 const DataTableValueExists=(_,k)=>rows.has(k),DataTableGetUnit=(_,k)=>rows.get(k),DataTableGetInt=DataTableGetUnit;
 const UnitIsValid=u=>u.valid,UnitIsAlive=u=>u.live,UnitGetTag=u=>u.tag;
@@ -199,8 +206,19 @@ rows.set("B"+key+"Live","1");
 for(const p of ["B","I","P","C","R"]) rows.set(p+key,"0");
 for(const suffix of ["D","S","R"])rows.set("F"+key+suffix,"0");
 rows.set("NameT"+key,"");rows.set("B"+key+"Attached","0");
-if(!valid())throw Error("valid zero values");
+if(!valid())throw Error("legacy record without duration");
+rows.set("BMarkerTiming50","1");
+if(valid())throw Error("missing duration");
+for(const v of ["","-2","3..1","abc","0x20","524288","1.234567",".1","2."]) {
+    rows.set("F"+key+"Duration",v);
+    if(valid())throw Error("malformed duration "+v);
+}
+for(const v of ["0","524287","2.12500"]) {
+    rows.set("F"+key+"Duration",v);
+    if(!valid())throw Error("valid duration "+v);
+}
 for(const [k,v] of [...rows]){
+ if(k==="BMarkerTiming50")continue;
  rows.delete(k);
  if(valid()||!reason.includes(k.includes(other)?other:key))throw Error("missing "+k);
  rows.set(k,v);
@@ -258,3 +276,10 @@ for(let i=0;i<100;i++){
 }
 """)
 print("PASS permanent marker readback and rejected rotation loss x100, escapes and finite lifetime excluded")
+
+ctx.eval("""
+rotation=3;duration=2;reason="";UMSR_LoadPings();
+if(!reason.startsWith("Marker duration mismatch"))throw Error("missed timing conflict");
+timed=false;reason="";UMSR_LoadPings();if(reason)throw Error(reason);
+""")
+print("PASS marker duration readback, missing data and legacy records")

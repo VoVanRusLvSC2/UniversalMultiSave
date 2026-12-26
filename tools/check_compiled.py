@@ -228,6 +228,8 @@ def verify_marker_state(stream, ends, rows):
         mode=phases[t.text]
         seen[mode]+=1
         body=stream[i+4:ends[i+3]]
+        if mode=="true" and 'UMS_SaveBool("MarkerTiming50",true);' not in "".join(tok.text for tok in body):
+            raise ValueError("Missing marker timing contract")
         if any(tok.text=="PingLastCreated" for tok in body):
             raise ValueError("Unverified last-created marker in "+t.text)
         # Compare lexical tokens to avoid matching comments or quoted code.
@@ -244,7 +246,8 @@ def verify_marker_state(stream, ends, rows):
                        f'{field}=PingCreate(',f'{field}=umsrPrevious;']
             steps.append(f'UMS_PingState("{key}",{field},{mode})')
             if mode=="false":
-                steps.extend([f'PingGetUnit({field})!=umsrTarget',f'PingIsVisible({field})!=UMS_LoadBool("{key}")',
+                steps.extend([f'PingGetDuration({field})!=UMS_LoadReal("{key}Duration")',
+                              f'PingGetUnit({field})!=umsrTarget',f'PingIsVisible({field})!=UMS_LoadBool("{key}")',
                               f'PingDestroy({field});{field}=0;'])
             for step in steps:
                 prefix=tuple(tok.text for tok in tokens(step))

@@ -17,6 +17,11 @@
             if (umsrPrevious>0 && umsrPrevious!=@field) { PingDestroy(umsrPrevious); }
         }
         UMS_PingState("@key",@field,false);
+        if (UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"F@keyDuration") &&
+            PingGetDuration(@field)!=UMS_LoadReal("@keyDuration")) {
+            DataTableSetString(true,"UMS.VerifyError","Marker duration mismatch @key");
+            return;
+        }
         if (PingGetUnit(@field)!=umsrTarget || PingIsVisible(@field)!=UMS_LoadBool("@key")) {
             DataTableSetString(true,"UMS.VerifyError","Marker attachment or visibility mismatch @key");
             return;

@@ -1,6 +1,8 @@
 // Do not construct a marker before all required payloads are available.
 bool UMSR_MarkerRecord(string k) {
     string live=libA55E0401_gf_GuiGet("B"+k+"Live");
+    string timing=libA55E0401_gf_GuiGet("BMarkerTiming50");
+    string duration;
     string target;
     string attached;
     string visible;
@@ -8,8 +10,34 @@ bool UMSR_MarkerRecord(string k) {
     string dead;
     unit host;
     int index;
+    int decimal=0;
+    string digit;
+    // A legacy adapter had no timing contract. New snapshots must have
+    // an explicit duration for each live marker, including permanent zero.
+    if (timing!="" && timing!="1") { return false; }
     if (live=="0") { return true; }
     if (live!="1") { return false; }
+    duration=libA55E0401_gf_GuiGet("F"+k+"Duration");
+    if (duration=="") {
+        if (timing=="1" || UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"F"+k+"Duration")) { return false; }
+    }
+    else {
+        // Validate the wire format directly. Reprinting a parsed fixed value
+        // can lose a fractional tick on engines which truncate decimal input.
+        if (StringLength(duration)>12) { return false; }
+        index=1;
+        while (index<=StringLength(duration)) {
+            digit=StringSub(duration,index,index);
+            if (digit==".") {
+                if (decimal>0 || index==1 || index==StringLength(duration) ||
+                    StringLength(duration)-index>5) { return false; }
+                decimal=index;
+            } else if (StringFind("0123456789",digit,true)<1) { return false; }
+            index+=1;
+        }
+        if (decimal==0) { decimal=index; }
+        if (decimal>7 || StringToInt(StringSub(duration,1,decimal-1))>524287) { return false; }
+    }
     attached=libA55E0401_gf_GuiGet("B"+k+"Attached");
     target=libA55E0401_gf_GuiGet("R"+k);
     visible=libA55E0401_gf_GuiGet("B"+k);

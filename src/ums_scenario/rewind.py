@@ -240,6 +240,7 @@ def objective_pings(source, lifecycle):
         [
             "// Store presence independently of the temporary ping ID.",
             "void UMSR_SavePings() {",
+            '    UMS_SaveBool("MarkerTiming50",true);',
             *save,
             "}",
             "// Remove future markers and restore missing objective pointers.",
