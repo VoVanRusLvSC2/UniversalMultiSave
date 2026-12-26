@@ -81,4 +81,4 @@ def install_slot_checks(vm):
     """Ownership fixtures have no active player seats. Run real slot guards."""
     from ums_scenario.templates import galaxy
     install(vm, galaxy("GraphControl49").replace("string issue;", 'string issue="";'))
-    vm.eval("const c_maxPlayers=3;")
+    vm.eval("const c_maxPlayers=3,c_triggerControlTypeProgressBar=9;")

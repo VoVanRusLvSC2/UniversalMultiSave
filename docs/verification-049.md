@@ -206,3 +206,16 @@ A separate R984 build at f48b779 brought Roleplay to 19 Partial and added a
 tracked background. R985 compiled the mod in the editor with 437 matching
 function bodies. Neither result is included in the R983 totals. These checks
 do not establish in-game rollback or multiplayer correctness.
+
+### Review of the 16 R983 binding changes
+
+Matched old and new report entries by map and field path. Ten WindowRoot49
+entries have a larger child count in the owner column. The old counts in Boss
+were 12, 4, 7 and 5, now 13, 7, 8 and 6 respectively. In Fallen they changed
+from 1, 5, 1 and 3 to 3, 8, 3 and 15. In Unitazo both increased by two.
+
+In Party, five board buttons and their options dialog moved from DirectClaim48
+to ScalarWidgetFactory. Each has WidgetPreflight and a registered control or
+window record. Each button also has RegisteredClick49. These observations
+explain the report differences. They do not prove click behavior in SC2.
+The comparison tool still reports all 16 differences for independent review.
