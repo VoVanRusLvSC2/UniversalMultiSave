@@ -72,6 +72,27 @@ def claim_observed_fields(tree, state, other_sources, claims, sites):
             state.direct_claims.add(field)
 
     _panel_templates(facts, state, groups, claims)
+    # A retained dialog can have a tombstone without an ordinary field
+    # claim. Stamp its unique constructor too, never a later ID lookup.
+    for panel,host,start,block,axis in facts.get("panelRoots", ()):
+        if (groups[panel]!=[("Control",start)] or panel not in state.direct_claims
+                or len(groups[host])!=1 or groups[host][0][0]!="Dialog"
+                or groups[host][0][1]>=start or host in facts["invalidWrites"]
+                or any(host in body for body in other_sources)):
+            continue
+        members={child for child,info in state.panel_templates.items()
+                 if info[0]==panel and info[4:6]==(block,axis)}
+        if not members or any(parent==panel and child not in members
+                              for child,_,parent in facts["widgetOwners"]):
+            continue
+        pos=groups[host][0][1]
+        if host not in state.direct_claims:
+            if (state.guarded_widgets.get(host)!=host or pos in claims or
+                    sites.get(pos)!="DialogLastCreated" or pos not in ends):
+                continue
+            key=_address(host,"Dialog",())
+            claims[pos]=ends[pos],f"UMSL47_Claim({key},false,"
+        state.panel_roots[panel]=(host,sorted(members))
 
 
 def _panel_templates(facts, state, groups, claims):

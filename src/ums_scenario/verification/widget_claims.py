@@ -57,6 +57,12 @@ def verify_observed_claims(sources, rows):
             if key in expected or kind not in {"Dialog", "Control"}:
                 raise ValueError(f"Invalid UI claim entry for {path}")
             expected[key] = path, kind
+    for row in rows:
+        if row.startswith("PanelRoot49\t"):
+            _, _, _, host = row.split("\t")
+            key = '"' + binding_key(host,"Dialog") + '"'
+            if expected.setdefault(key,(host,"Dialog"))!=(host,"Dialog"):
+                raise ValueError(f"Conflicting panel dialog {host}")
     found = set()
     wait_sites = {r.split("\t")[1] for r in rows if r.startswith("WindowRecipe49\t")}
     for source in sources:

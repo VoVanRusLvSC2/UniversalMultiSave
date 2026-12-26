@@ -143,3 +143,43 @@ assert.equal(created,100);
 assert.equal(applied,200);
 assert.match(errors[0][1],/binding mismatch/);
 console.log("PASS missing template repair x100 without duplication or stale parent reads");
+
+// A fresh panel may receive the same number as the deleted one. The
+// previous child's claim must still fail before it is recreated.
+api.UMSL47_Claim("window",false,dialog);
+api.UMSL47_Claim("host",true,60);
+register(61,60);
+api.UMSL47_Claim("pic",true,61);
+let panels=0;
+api.DialogControlCreate=(owner,kind)=>{
+    assert.equal(owner,dialog);
+    assert.equal(kind,6);
+    panels++;
+    return 60;
+};
+const order=[];
+api.UMSL_Widget=(key,id,parent,control,save)=>{
+    assert.equal(id,key==="host"?60:61);
+    if(save)saved.set(key+"UILive",true);
+    else order.push(key);
+};
+const root=save=>api.UMSP49_Root("host",60,"window",dialog,save);
+errors.length=0;
+for(let i=0;i<100;i++){
+    root(true);transfer(true);
+    api.UMSL47_DialogControlDestroy(60);
+    assert.equal(root(false),60);
+    assert(!api.UMSL47_Owns("pic",true,61));
+    assert.equal(transfer(false),61);
+    root(false);transfer(false);
+    assert.deepEqual(order.splice(0),["host","pic","host","pic"]);
+}
+assert.equal(panels,100);
+assert.equal(created,200);
+assert.deepEqual(errors,[]);
+api.UMSL47_DialogDestroy(dialog);
+api.UMSL47_DialogLastCreated();
+root(false);
+assert.match(errors[0][1],/dialog mismatch/);
+assert.equal(panels,100);
+console.log("PASS panel plus child x100 with recycled handles, duplicate loads and foreign dialog rejection");

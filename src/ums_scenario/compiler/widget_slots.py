@@ -15,6 +15,7 @@ class WidgetSlot:
     replay_parent: str = ""
     panel: tuple = ()
     ordinal: int = -1
+    root_dialog: str = ""
 
     def owns(self, key, handle):
         if self.parent:
@@ -24,6 +25,11 @@ class WidgetSlot:
 
     def guard(self, statement, handle, save):
         phase = str(save).lower()
+        if self.root_dialog:
+            from ..presentation import binding_key
+            key=binding_key(self.root_dialog,"Dialog")
+            call=f'UMSP49_Root(k,{handle},"{key}",{self.root_dialog},{phase});'
+            return call if save else f"{handle}="+call
         if self.panel:
             from ..presentation import binding_key
             parent,kind,layout=self.panel
@@ -107,6 +113,16 @@ def bind_panels(rows, scripts, slots, conflicts, report):
             report.append(f"PanelOrder49\tControl\t{parent}\t{','.join(order)}")
     for path,spec in plans.items():
         slots[path]=replace(slots[path],panel=spec,ordinal=ranks.get(path,-1))
+    for parent,entries in siblings.items():
+        root=getattr(scripts,"panel_roots",{}).get(shape(parent))
+        if not root:
+            continue
+        host,members=root
+        if (host in conflicts or sorted(shape(row[1]) for row in entries)!=members
+                or len(entries)>1 and not all(row[1] in ranks for row in entries)):
+            continue
+        slots[parent]=replace(slots[parent],root_dialog=host)
+        report.append(f"PanelRoot49\tControl\t{parent}\t{host}")
     return plans
 
 

@@ -54,4 +54,20 @@ def verify_panel_repairs(stream, ends, rows):
                 or names.split(",")!=sorted(offsets,key=offsets.get)):
             raise ValueError("Panel sibling order mismatch "+parent)
         checked.add(parent)
+    roots=[r.split("\t") for r in rows if r.startswith("PanelRoot49\t")]
+    if any(body.count("UMSP49_Root(")!=len(roots) for body in phases.values()):
+        raise ValueError("Missing or repeated panel root")
+    active=set()
+    for _,role,parent,host in roots:
+        if (role!="Control" or parent in active or parent not in locations or parent not in claims
+                or not host.isidentifier() or len(locations[parent])>1 and parent not in checked):
+            raise ValueError("Invalid panel root "+parent)
+        active.add(parent)
+        key='"'+binding_key(parent,role)+'"+"_"+IntToString(i0)'
+        args=f'UMSP49_Root(k,{parent},"{binding_key(host,"Dialog")}",{host},'
+        prepare=phases["UMS_AutoPrepareFields"]
+        if (phases["UMS_AutoSave"].count(f'k={key};{args}true);')!=1 or
+                prepare.count(f'k={key};{parent}={args}false);')!=1 or
+                prepare.index(args)>=min(locations[parent].values())):
+            raise ValueError("Missing or late panel parent "+parent)
     return len(entries)

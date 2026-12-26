@@ -137,6 +137,7 @@ class ScriptState:
     wait_control_sites: dict = field(default_factory=dict)
     anonymous_widgets: dict = field(default_factory=dict)
     panel_templates: dict = field(default_factory=dict)
+    panel_roots: dict = field(default_factory=dict)
     registered_windows: dict = field(default_factory=dict)
     registered_clicks: dict = field(default_factory=dict)
     registered_effects: dict = field(default_factory=dict)

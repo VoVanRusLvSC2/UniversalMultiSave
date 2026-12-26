@@ -37,7 +37,10 @@ def verify(text,rows):
 verify_worker(code)
 assert verify(code,report)==1
 assert "Template child repair under a surviving panel" in report
-for changed in (code.replace("gv_hosts[i0],c_trigger","gv_hosts[1],c_trigger",1),
+assert "PanelRoot49\tControl\tgv_hosts[i0]\tgv_window" in report
+assert "gv_hosts[i0]=UMSP49_Root(" in code
+for changed in (code.replace("gv_hosts[i0]=UMSP49_Root","other=UMSP49_Root"),
+                code.replace("gv_hosts[i0],c_trigger","gv_hosts[1],c_trigger",1),
                 code.replace("gv_icons[i0]=UMSP49_Transfer","other=UMSP49_Transfer"),
                 code.replace("UMSL47_PanelLive(id) &&",""),
                 code.replace("TriggerControlImageTemplate","UnprovenTemplate",1)):
@@ -102,3 +105,19 @@ except ValueError:
 else:
     raise AssertionError("wrong parent axis accepted")
 print("PASS template grid requires complete, ordered writers under the first axis")
+
+from ums_scenario.verification.widget_claims import verify_observed_claims
+files={"ui":source}
+state=scan_scripts(ET.Element("TriggerData"), "", files)
+_,report=generate("",[],[],expanded=True,scripts=state)
+assert verify_observed_claims(files.values(),report.splitlines())==3
+try:
+    verify_observed_claims([files["ui"].replace("gv_window=UMSL47_Claim(", "other=UMSL47_Claim(")],report.splitlines())
+except ValueError:
+    pass
+else:
+    raise AssertionError("unbound window accepted")
+other=source.replace("int[8] gv_icons;", "int[8] gv_icons; int[8] gv_extra;")
+other=other.replace(block,block+block.replace("gv_icons","gv_extra").replace("ImageTemplate","OtherTemplate"))
+assert not compile_ui(other)[0].panel_roots
+print("PASS panel root needs an exact window assignment and known named children")
