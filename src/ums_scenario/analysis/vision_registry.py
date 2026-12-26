@@ -154,9 +154,12 @@ def observe_vision(files,runtime,code,scripts,ids,lifecycle, *, declarations=Non
     # Match placed identities before the dynamic fallback, even when both
     # refer to the current field. The short constructor cache may have expired.
     keys=[f"    if (area==RegionFromId({i})) {{ return {j}; }}" for j,i in enumerate(ids,4)]
-    for path, (allowed, surfaces) in sorted(getattr(scripts,"mixed_regions",{}).items()):
+    fallbacks=[]
+    for field, (allowed, surfaces) in sorted(getattr(scripts,"mixed_regions",{}).items()):
         if "VisRevealerCreate/2/1" in surfaces and set(allowed)<=set(ids):
-            keys.append(f"    if (area=={path}) {{ return 2; }}")
+            fallbacks.append(f"    if (area=={field}) {{ return 2; }}")
+    if fallbacks:
+        keys.append("    if (UMSR49_MixedRecipe(area)==2) { return 2; }")
     hooks=galaxy("VisionOwners").replace("@placedKeys","\n".join(keys)).replace("@placedValues","\n".join(
         f"    if (recipe=={j}) {{ return RegionFromId({i}); }}" for j,i in enumerate(ids,4)
     ))
@@ -167,6 +170,12 @@ def observe_vision(files,runtime,code,scripts,ids,lifecycle, *, declarations=Non
             "    if (h!=null && slot==0) { UMSR47_ExternalVision(); slot=UMSR47_Find(h); }\n    VisRevealerEnable(h,enabled);")
     if table:
         hooks+="\n"+galaxy("VisionTable")
+    if fallbacks:
+        # Hooks can precede map declarations. Keep field reads with the other
+        # generated field code and only declare the callback in the early include.
+        if "UMSR49_MixedRecipe" in (declarations or "")+source+runtime+code:
+            return runtime,{}
+        hooks="int UMSR49_MixedRecipe(region area);\n"+hooks
     header = ""
     if declarations is not None:
         # GUI maps place the generated worker include directly before the
@@ -195,6 +204,8 @@ def observe_vision(files,runtime,code,scripts,ids,lifecycle, *, declarations=Non
     if table:
         lifecycle.restore.append("UMSR47_LoadTableSight();")
     owners={shape(path):"Tracked revealer owner, region and enabled flag. Explored fog remains engine-owned." for path,_,_ in rows}
+    if fallbacks:
+        state="int UMSR49_MixedRecipe(region area) {\n"+"\n".join(fallbacks)+"\n    return 0;\n}\n"+state
     return header+state+workers,owners
 
 

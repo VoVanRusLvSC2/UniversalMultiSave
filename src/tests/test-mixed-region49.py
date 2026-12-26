@@ -72,3 +72,34 @@ for(let bad of [{aMode:1,a:4},{aMode:2,a:3},{aMode:2,a:1}]){
 }
 """.replace("@key",key))
 print("PASS placed and rectangle code collision, null, damaged geometry and alias exclusions x100")
+
+from ums_scenario.analysis.vision_registry import observe_vision
+from ums_scenario.analysis.globals import ScriptState
+from ums_scenario.templates import Lifecycle
+state=ScriptState(rows=[("gv_eye","revealer",[])])
+state.mixed_regions={"gv_grid":((1,),("VisRevealerCreate/2/1",))}
+files={"actor":'include "TriggerLibs/NativeLib"\n'+source+
+       'revealer gv_eye;void See(){gv_eye=VisRevealerCreate(1,gv_grid);}'}
+worker,owners=observe_vision(files,"","",state,(1,2),Lifecycle())
+assert "gv_eye" in owners
+hooks=files["actor"]
+assert hooks.index("int UMSR49_MixedRecipe(region area);")<hooks.index("region gv_grid;")
+assert "area==gv_grid" not in hooks and "area==gv_grid" in worker
+verify_worker(hooks+"\n"+worker)
+vm=quickjs.Context()
+vm.eval("""
+let gv_grid={},placed={},umsr47Cursor=0,umsr47Recent=[],umsr47Kind=[];
+function RegionFromId(i){return i===1?placed:null}
+""")
+for name,src in (("UMSR47_Tag",hooks),("UMSR47_Recipe",hooks),("UMSR49_MixedRecipe",worker)):
+    body=src[src.index(name+"("):]
+    body=body[:body.index("\n}")+2]
+    vm.eval("function "+re.sub(r"\b(?:int|region) ","",body).replace("i=0;","let i=0;").replace("    j;","    let j;"))
+vm.eval("""
+UMSR47_Tag(gv_grid,2);
+for(let n=0;n<300;n++)UMSR47_Tag({},3);
+if(UMSR47_Recipe(gv_grid)!==2||UMSR47_Recipe({})!==0)throw Error('expired region');
+gv_grid=placed;
+if(UMSR47_Recipe(gv_grid)!==4)throw Error('placed region shadowed');
+""")
+print("PASS vision fallback after 300 temporary regions, placed precedence and include order")
