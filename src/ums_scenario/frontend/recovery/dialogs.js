@@ -278,7 +278,28 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
         // A pending worker may own the gap between creation and placement.
         // For an already bound child replay only placement with immutable
         // arguments. Keep the original wait entirely in the worker.
-        const placements=new Map();
+        const placements=new Map(), priorWrites=new Set();
+        // A setter on the destination before LastCreated updates the OLD
+        // handle. Keep it in the worker, never copy it into either factory.
+        function priorPlacement(start) {
+            if(!withChildren || stamped || start+2>=block.length) return false;
+            const ctor=expr(block[start]), setter=expr(block[start+1]), bind=expr(block[start+2]);
+            if(call(ctor)!=="DialogControlCreate" || ctor.arguments.length!==2 || text(ctor.arguments[0])!==owner ||
+               text(ctor.arguments[1])!=="c_triggerControlTypeImage" ||
+               call(setter)!=="DialogControlSetPosition" || !available(call(setter)) ||
+               setter.arguments.length!==5 || !last(setter.arguments[1],"PlayerGroupAll") ||
+               !setter.arguments.slice(2).every(arg=>["Identifier","NumericLiteral"].includes(tag(arg))) ||
+               binary(bind)!=="=" || !last(bind.right,"DialogControlLastCreated") ||
+               tag(bind.left)!=="Identifier" || text(bind.left)!==text(setter.arguments[0]) ||
+               !scalar.has(text(bind.left)) || locals.has(text(bind.left)) || collisions.has(text(bind.left)) ||
+               writes.get(text(bind.left))!==1) return false;
+            const i=position.get(block[start]);
+            const wait=expr(original[i+1]);
+            return position.get(block[start+1])===i+2 && position.get(block[start+2])===i+3 &&
+                call(wait)==="Wait" && available("Wait") && wait.arguments.length===2 &&
+                tag(wait.arguments[0])==="NumericLiteral" && Number(text(wait.arguments[0]))===0 &&
+                text(wait.arguments[1])==="c_timeGame";
+        }
         function placementAfter(start,limit) {
             if (start+2>=limit) return false;
             const binding=expr(block[start+2]);
@@ -298,6 +319,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
             return true;
         }
         function bindingAfter(start,limit,child) {
+            if (child && start+2<limit && priorWrites.has(block[start+1])) return start+2;
             if (child && placementAfter(start,limit)) return start+2;
             const setter=child ? controls : windows;
             const getter=child ? "DialogControlLastCreated" : "DialogLastCreated";
@@ -556,6 +578,12 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
                     });
                     break;
                 }
+                if (fresh && priorPlacement(stop-1)) {
+                    priorWrites.add(next);
+                    edits.push(next);
+                    stop++;
+                    continue;
+                }
                 if (!operation(next)) {
                     const op=call(a)||call(a?.right);
                     if (create.has(op) || tag(next)==="ForStatement") valid=false;
@@ -634,7 +662,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
                         }
                         const args=[key,...argsAfterParent].join(", ");
                         const invoke=call(ctor)+"("+args+");";
-                        const setters=block.slice(j+1,childAt).map(stmt=>{
+                        const setters=block.slice(j+1,childAt).filter(stmt=>!priorWrites.has(stmt)).map(stmt=>{
                             const action=expr(stmt);
                             if (!stamped && call(action)==="DialogControlFadeTransparency")
                                 return "UMSX_Fade("+action.arguments.map(text).join(", ")+"); ";

@@ -111,3 +111,34 @@ for bad in (worker.replace("x,y","x,z",1),worker.replace("x,y","x,z"),worker.rep
     except ValueError:
         continue
     raise AssertionError("altered staged placement")
+
+old = image.replace(position, position.replace("DialogControlLastCreated()", "gv_widget"))
+assert collect(old,frames)==images
+assert not collect(old.replace("Position(gv_widget","Position(other"),frames)
+prior_rows=default_rows+["PriorPosition49\tControl\tgv_widget\tc_anchorTop\tx\ty"]
+prior=worker.replace("Position(uwHandoffNew,", "Position(gv_widget,").replace(
+    "Position(DialogControlLastCreated(),", "Position(gv_widget,")
+verify(prior,prior_rows)
+for changed,proof in ((worker,prior_rows),(prior,default_rows),(prior,prior_rows+prior_rows[-1:]),
+                      (prior.replace("Position(gv_widget","Position(other",1),prior_rows)):
+    try:
+        verify(changed,proof)
+    except ValueError:
+        continue
+    raise AssertionError("incorrect previous control handoff")
+print("PASS previous-handle placement verified independently on both worker paths")
+
+from ums_scenario.compiler.dialogs import project_families
+recipe = old.replace("DialogControlCreate(gv_window", """
+    DialogCreate(200,100,c_anchorTop,0,0,false);
+    gv_window=DialogLastCreated();
+    DialogControlCreate(gv_window""").replace("c_anchorTop,x,y","c_anchorTop,2,3")
+windows, children, _ = project_families(recipe)
+assert "gv_widget" in children, (windows, children)
+assert "DialogControlSetPosition" not in windows["gv_window"]
+assert "DialogControlSetPosition" not in children["gv_widget"][1]
+for bad in (recipe.replace("Position(gv_widget","Position(other"),
+            recipe.replace("c_anchorTop,2,3","c_anchorTop,Other(),3"),
+            recipe.replace("Wait(0.0","Wait(1.0")):
+    assert "gv_widget" not in project_families(bad)[1]
+print("PASS UI factories never replay the earlier handle's setter")

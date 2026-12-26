@@ -255,6 +255,9 @@ def built_controls(source, report, graph, raw, children, includes, staged=None, 
                     report.append("\t".join(("StagedPosition49","Control",path,*position)))
                 else:
                     report.append(f"StagedDefault49\tControl\t{path}\t{parent}")
+                    for child,*args in facts.get("priorPositions", ()):
+                        if child==path:
+                            report.append("\t".join(("PriorPosition49","Control",path,*args)))
         graph.built[path] = native, parent, codec
         for fn in sorted(events):
             report.append(f"BuilderEvent49\tControl\t{path}\t{fn}")

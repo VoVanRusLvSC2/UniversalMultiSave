@@ -219,7 +219,7 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,shadowedConsta
             selectors.push([id,[...new Set(assignments.map(spell))].sort(),tests]);
         }
     }
-    const stagedPositions=[];
+    const stagedPositions=[],priorPositions=[];
     function staged(shadows) {
         selectorArrays(shadows);
         const result=[];
@@ -238,8 +238,9 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,shadowedConsta
             // without calls in its operands. The worker must mirror both arms.
             const pos=list[at-1].expression;
             const placed=call(pos)==="DialogControlSetPosition";
+            const prior=placed && pos.arguments.length===5 && tag(pos.arguments[0])==="Identifier" && spell(pos.arguments[0])===id;
             if(placed && (at<3 || !sdkUI(pos) || pos.arguments.length!==5 ||
-               call(pos.arguments[0])!=="DialogControlLastCreated" || !sdkUI(pos.arguments[0]) ||
+               (!prior && (call(pos.arguments[0])!=="DialogControlLastCreated" || !sdkUI(pos.arguments[0]))) ||
                call(pos.arguments[1])!=="PlayerGroupAll" || pos.arguments[1].arguments.length ||
                hiddenCalls.has("PlayerGroupAll") || defs.has("PlayerGroupAll") ||
                !pos.arguments.slice(2).every(a=>["Identifier","NumericLiteral"].includes(tag(a))))) continue;
@@ -257,7 +258,7 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,shadowedConsta
             factory(site,origin,set,at+1,wait);
             const [entry]=collect([[site]],{[site]:[id]},true);
             factories.delete(site);
-            if(placed) stagedPositions.push([id,...pos.arguments.slice(2).map(spell)]);
+            if(placed) (prior ? priorPositions : stagedPositions).push([id,...pos.arguments.slice(2).map(spell)]);
             result.push([containingFunction(set),spell(parent),entry]);
         }
         return result;
@@ -326,6 +327,10 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,shadowedConsta
             for(let i=at-1;i>=0 && origin.parent!==assign && list[i].expression!==origin;i--) {
                 const e=list[i].expression;
                 if(scratch && e===scratch) continue;
+                // The ordinary use walk records the write on the named
+                // previous handle. It is not a new-image baseline.
+                if(staging && i===at-1 && call(e)==="DialogControlSetPosition" &&
+                   spell(e.arguments[0])===id) continue;
                 if(sdkUI(e) && call(e.arguments[0])==="DialogControlLastCreated") initial(e);
                 else group.unknown.add("before:"+call(e));
             }
@@ -510,5 +515,5 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,shadowedConsta
         }
         return output;
     }
-    return {fixedBorrows,staged,stagedPositions,selectors,literalAnchors,anchorRun,placements,localRoutes,observe,factory,collect,windows,literalCells,delayedClicks};
+    return {fixedBorrows,staged,stagedPositions,priorPositions,selectors,literalAnchors,anchorRun,placements,localRoutes,observe,factory,collect,windows,literalCells,delayedClicks};
 }

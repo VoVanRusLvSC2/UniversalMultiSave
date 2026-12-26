@@ -78,11 +78,14 @@ def verify_staged(words, ends, rows, built):
     if declared!={r[2] for r in plans} or len(declared)!=len(plans):
         raise ValueError("Missing or duplicate staged child evidence")
     positions = [row.split("\t") for row in rows if row.startswith("StagedPosition49\t")]
+    prior_rows = [r.split("\t") for r in rows if r.startswith("PriorPosition49\t")]
+    prior = {r[2]:",".join(r[3:]) for r in prior_rows if len(r)==6 and r[1]=="Control"}
     coords = {r[2]:",".join(r[3:]) for r in positions if len(r)==6 and r[1]=="Control"}
     defaults = [row.split("\t") for row in rows if row.startswith("StagedDefault49\t")]
     unplaced = {r[2]:r[3] for r in defaults if len(r)==4 and r[1]=="Control"}
     images = {r[2]:r[3] for r in plans if r[-1]=="DialogControlCreate"}
-    if (len(unplaced)!=len(defaults) or not unplaced.items() <= images.items()
+    if (len(prior)!=len(prior_rows) or not prior.keys()<=unplaced.keys()
+            or len(unplaced)!=len(defaults) or not unplaced.items() <= images.items()
             or len(coords)!=len(positions) or coords.keys() & unplaced.keys()
             or coords.keys() | unplaced.keys() != images.keys()):
         raise ValueError("Missing or duplicate staged coordinates")
@@ -154,6 +157,12 @@ def verify_staged(words, ends, rows, built):
             import re
             if create+"c_triggerControlTypeImage);" not in replay:
                 raise ValueError(f"Wrong staged image type for {path}")
+        if path in prior:
+            # Both branches must write the previous slot before publishing
+            # the successor. A setter on the new handle changes semantics.
+            update = f"UMSX_DialogControlSetPosition({path},PlayerGroupAll(),{prior[path]});"
+            checks[-1] = (f"if(uwHandoffResume){{{update}{path}=uwHandoffNew;uwHandoffResume=false;}}"
+                          f"else{{{update}{path}=DialogControlLastCreated();}}")
         if maker=="DialogControlCreate" and path in coords:
             # Match the saved and live cursor paths together. The same
             # coordinates must apply to the same image on either path.
