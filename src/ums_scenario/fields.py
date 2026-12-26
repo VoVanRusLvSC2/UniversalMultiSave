@@ -1210,11 +1210,13 @@ def generate(
         graph.image_cells = bind(source, scripts, fixed_triggers, builders.keys() & eligible,
                                  rows, report, specialized | live_links.keys() | positioned, conflicts)
         if graph.image_cells:
-            signature = (signature, "fixed-image-cells50", sorted(graph.image_cells.items()))
+            signature = (signature, "checked-image-cells50", sorted(graph.image_cells.items()))
             if not any("void UMSL47_ForgetControl(" in line for line in lines):
                 lines.append(galaxy("ForgetControl"))
             if not any("void UMSX_StockPosition47(" in line for line in lines):
                 lines.append(galaxy("StockPosition"))
+            if not any("bool UMSF49_Built(" in line for line in lines):
+                lines.append(galaxy("GraphControl49"))
             lines.append(galaxy("ImageCell50"))
     schema = hashlib.sha256(repr(signature).encode()).hexdigest()[:16]
     from . import field_emit as emit

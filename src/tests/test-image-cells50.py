@@ -50,7 +50,9 @@ function UMS_LoadBool(k){return bank.get(k)===true}
 function DataTableSetString(_,k,v){error=v}
 function DataTableGetString(_,k){return error}
 function UMSX_StockPosition47(){}
-function UMSX_CheckStock47(){}
+let seatValid=true;
+function UMSX_CheckStock47(key){if(bank.get(key+"Child")!==2)throw Error("missing presence")}
+function UMSF49_Built(){return seatValid}
 function UMS_RegisterControl(){}
 function UMSL47_ForgetControl(id){retired.push(id)}
 function DialogControlDestroy(id){controls.delete(id)}
@@ -81,10 +83,11 @@ for(let count=0;count<100;count++){
 }
 """)
 assert vm.eval("retired.length===100 && UMSF50_CellRecord('X2','left')")
-assert vm.eval("!UMSF50_CellRecord('X2','missing')")
-assert vm.eval("bank.set('X2Cell',5); !UMSF50_CellRecord('X2','left')")
+assert vm.eval("seatValid=false; !UMSF50_CellRecord('X2','left') && !UMSF50_CellCheck('X2',gv_images[2],11)")
+assert vm.eval("seatValid=true; !UMSF50_CellRecord('X2','missing')")
+assert vm.eval("bank.set('X2Child',5); !UMSF50_CellRecord('X2','left')")
 assert vm.eval("""
-bank.set('X2Cell',2);error="";
+bank.set('X2Child',2);error="";
 let foreign=DialogControlCreate(11,7);
 gv_images[3]=foreign;
 restore();
@@ -149,3 +152,35 @@ for call in ("CellSave(k,", "CellRestore(k,", "CellRecord(\"", "CellCheck(\"", "
         continue
     raise AssertionError(call)
 print("PASS wait worker and generated array lifecycle reject damaged capture, restore and readback")
+
+# Use the actual seat validator for record and post-layout checks. Galaxy
+# initializes local strings to empty, whereas JavaScript leaves them undefined.
+install(vm,galaxy("GraphControl49").replace("string issue;", 'string issue="";'))
+assert vm.eval("""
+const c_maxPlayers=3,c_triggerControlTypeProgressBar=8,c_triggerControlTypeButton=1,
+      c_triggerControlTypeLabel=2,c_triggerControlTypeCheckBox=3,IntToString=String,
+      c_playerTypeUser=1,c_playerStatusActive=1;
+function PlayerType(){return 1}
+function PlayerStatus(){return 1}
+function UMS_GetMappedPlayer(p){return 3-p}
+function UMSX_FadePayload(){return true}
+function UMSX_ControlPayload(){return true}
+function UMS_LoadString(k){return bank.get(k)||""}
+let art=new Map();
+function DataTableValueExists(_,k){return art.has(k)}
+function DataTableGetString(_,k){return k==="UMS.VerifyError"?error:art.get(k)}
+error="";
+bank.set("X2Seats48",7);
+for(let seat=1;seat<=2;seat++){
+    let key="X2u"+seat;
+    bank.set(key+"Type",8);bank.set(key+"Flags",10);bank.set(key+"full",1);
+    bank.set(key+"HasW",true);bank.set(key+"pos","left");
+    bank.set(key+"HasImage",true);bank.set(key+"Image","art"+seat);
+    art.set("UMS.ui."+gv_images[2]+"."+(3-seat)+"Image","art"+seat);
+}
+const checkCell=()=>UMSF50_CellCheck("X2",gv_images[2],11);
+UMSF50_CellRecord("X2","left") && checkCell()
+""")
+assert vm.eval('bank.set("X2u2Flags",0);!UMSF50_CellRecord("X2","left")')
+assert vm.eval('error="";bank.set("X2u2Flags",10);bank.set("X2u2Image","wrong");!checkCell() && error.includes("image")')
+print("PASS remapped seats reject missing flags and stale artwork")
