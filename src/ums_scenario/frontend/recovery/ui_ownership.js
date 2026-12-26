@@ -630,11 +630,36 @@ function umsWidgets(file,text,lazy=[]) {
             !defs.has(call(group)) && !hiddenCalls.has(call(group)) &&
             stableArguments(expr) && safeArguments([value]);
     }
+    // A branch may populate a list or another control under the same
+    // window. Scan both arms, including nested loops and update clauses.
+    // The local integer indices are not writable through a Galaxy value call.
+    function branchPreservesAxis(stmt,lhs) {
+        const slots=localIndices(lhs);
+        if (!slots?.length || !keepsDialog(stmt,true)) return false;
+        const stack=[stmt];
+        while(stack.length) {
+            const node=stack.pop(), kind=tag(node);
+            if(kind==="CallExpression" && ["DialogLastCreated","DialogCreate"].includes(call(node))) {
+                if(call(node)==="DialogCreate" || node.parent.arguments?.[0]!==node ||
+                   !sdkUI(node.parent) || !(stockType(node.parent) || call(node.parent)==="DialogControlCreate")) return false;
+            }
+            if(kind==="BinaryExpression" && /^(?:=|[+*/%&|^-]=|<<=|>>=)$/.test(spell(node.operatorToken))) {
+                const publishesControl=spell(node.operatorToken)==="=" && claimIndices(node.left) &&
+                    call(node.right)==="DialogControlLastCreated" && sdkUI(node.right);
+                if(!publishesControl && (tag(node.left)!=="Identifier" || slots.includes(spell(node.left)))) return false;
+            }
+            if(kind==="PostfixUnaryExpression" || (kind==="PrefixUnaryExpression" &&
+                /^[+-]{2}/.test(spell(node))) || kind==="VariableDeclaration") return false;
+            sdk_utils.forEachChild(node,child=>{stack.push(child);});
+        }
+        return true;
+    }
     function windowAxis(list,at,site,lhs) {
         if (!site.startsWith("#") || !stableArguments(list[at].expression)) return null;
         let target=null;
         for (let i=at-1;i>=0;i--) {
             const stmt=list[i], expr=stmt.expression;
+            if (!target && tag(stmt)==="IfStatement" && branchPreservesAxis(stmt,lhs)) continue;
             if (tag(stmt)!=="ExpressionStatement") return null;
             if ("#"+expr.pos===site) return target;
             if (tag(expr)==="BinaryExpression" && tag(expr.operatorToken)==="EqualsToken" &&

@@ -301,3 +301,14 @@ for change in [style.replace('"Title"', 'Other()'),style.replace('"Title"', 'i++
     check(styled.replace(style,change))
 check(styled+'void libNtve_gf_SetDialogItemStyle(int id,string style,playergroup g){}')
 print("PASS indexed parent across stock decorators rejects shadowed functions and index writes")
+
+branch="if(j>0){DialogControlCreate(DialogLastCreated(),c_triggerControlTypeLabel);"+style+"}"
+check(handoff.replace(middle,branch+middle),"gv_host[i0]")
+for change in ["else{i=0;}","else{j++;}","else{Wait(0,c_timeGame);}",
+               "else{gv_host[i]=DialogLastCreated();}","else{Other();}","else{if(i>1){i+=1;}}"]:
+    check(handoff.replace(middle,branch+change+middle))
+print("PASS indexed parent survives independent branches, including rejection of writes on the alternate path")
+
+listBranch = "if(j>0){DialogControlCreate(DialogLastCreated(),c_triggerControlTypePulldown);gv_menu[i]=DialogControlLastCreated();}"
+check("int[4] gv_menu;"+handoff.replace(middle,listBranch+middle),"gv_host[i0]")
+check("int[4] gv_menu;"+handoff.replace(middle,listBranch.replace("gv_menu[i]","gv_menu[i++]")+middle))
