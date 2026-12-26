@@ -1310,6 +1310,9 @@ def generate(
             x.replace("void UMS_AutoPrepare()", "void UMS_AutoPrepareFields()")
             for x in lines
         ]
+    if expanded and lifecycle and "UMSR47_LoadVision();" in lifecycle.restore:
+        checks.append('        if (!UMSR47_ValidateVision()) { DataTableSetString(true,"UMS.Block","Invalid vision snapshot"); return false; }')
+        report.append("VisionPreflight50\trevealer\tSparse bindings, geometry, owner and shared table")
     callbacks = lifecycle if lifecycle is not None else Lifecycle()
     if expanded:
         lines.extend(

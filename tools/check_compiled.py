@@ -831,6 +831,9 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
     routes=verify_capture_routes(stream,ends,startup)
     if inventory is not None and routes:
         inventory["captureRoutes"]=routes
+    from ums_scenario.verification.vision import verify as verify_vision
+    if verify_vision(stream,ends,startup) and inventory is not None:
+        inventory["visionTransaction"]=1
     staged=verify_staged_ui(stream,ends)
     if inventory is not None and staged:
         inventory["stagedUI"]=staged

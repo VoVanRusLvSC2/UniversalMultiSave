@@ -83,23 +83,23 @@ def _preflight(rows):
         prefix=f'"SightRef{ordinal}_"'
         lines.extend([
             f"    count=UMS_LoadInt({prefix});",
-            f'    if (count<0 || count>{size}) {{ DataTableSetString(true,"UMS.Block","Invalid vision references"); return; }}',
+            f'    if (count<0 || count>{size} || libA55E0401_gf_GuiGet("I"+{prefix})!=IntToString(count)) {{ DataTableSetString(true,"UMS.Block","Invalid vision references"); return false; }}',
             "    n=0;",
             "    previous=-1;",
             "    while (n<count) {",
             f"        key={prefix}+IntToString(n);",
             "        slot=UMS_LoadInt(key);",
-            '        if (slot<1 || slot>total || UMS_LoadInt("Sight47_"+IntToString(slot))<=0) { DataTableSetString(true,"UMS.Block","Invalid vision slot "+key); return; }',
+            '        if (slot<1 || slot>total || libA55E0401_gf_GuiGet("I"+key)!=IntToString(slot) || UMS_LoadInt("Sight47_"+IntToString(slot))<=0) { DataTableSetString(true,"UMS.Block","Invalid vision slot "+key); return false; }',
             "        position=0;",
         ])
         for var, extent in loops:
             lines.extend([
                 f'        {var}=UMS_LoadInt(key+"{var}");',
-                f'        if ({var}<0 || {var}>={extent}) {{ DataTableSetString(true,"UMS.Block","Invalid vision index "+key); return; }}',
+                f'        if ({var}<0 || {var}>={extent} || libA55E0401_gf_GuiGet("I"+key+"{var}")!=IntToString({var})) {{ DataTableSetString(true,"UMS.Block","Invalid vision index "+key); return false; }}',
                 f"        position=position*{extent}+{var};",
             ])
         lines.extend([
-            '        if (position<=previous) { DataTableSetString(true,"UMS.Block","Repeated or unordered vision index "+key); return; }',
+            '        if (position<=previous) { DataTableSetString(true,"UMS.Block","Repeated or unordered vision index "+key); return false; }',
             "        previous=position;",
             "        n+=1;",
             "    }",
@@ -193,7 +193,8 @@ def observe_vision(files,runtime,code,scripts,ids,lifecycle, *, declarations=Non
     state=state.replace("@preflight",_preflight(rows))
     state=state.replace("@tableStart","    umsr47SightReady=false;" if table else "")
     state=state.replace("@tableReady","    umsr47SightReady=true;" if table else "")
-    state=state.replace("@clearTable","    if (!UMSR47_CheckSightTable(total)) { return; }\n    UMSR47_ClearTableSight();" if table else "")
+    state=state.replace("@checkTable","    if (!UMSR47_CheckSightTable(total)) { return false; }" if table else "")
+    state=state.replace("@clearTable","    UMSR47_ClearTableSight();" if table else "")
     if bindings:
         lifecycle.capture.append("UMSR47_ExternalVision();")
         lifecycle.restore.append("UMSR47_ExternalVision();")

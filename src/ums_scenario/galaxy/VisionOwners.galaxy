@@ -5,6 +5,10 @@ region[4097] umsr47Area;
 int[4097] umsr47Player;
 int[4097] umsr47Recipe;
 bool[4097] umsr47Active;
+// Only replacement handles belong to the staging pass. Live handles stay
+// reachable by every existing alias until every allocation has succeeded.
+revealer[4097] umsr47Pending;
+region[4097] umsr47PendingArea;
 int umsr47Top;
 bool umsr47Lost;
 region[256] umsr47Recent;

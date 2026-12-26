@@ -45,7 +45,7 @@ const ctx={
 };
 for(const [type,def] of [["Int",0],["Bool",false],["Point",null],["String",""]]) {
     ctx["UMS_Save"+type]=(key,v)=>bag.set(type+key,v);
-    ctx["UMS_Load"+type]=key=>bag.get(type+key)??def;
+    ctx["UMS_Load"+type]=key=>type==="Int" ? Number(bag.get(type+key)??def) : (bag.get(type+key)??def);
 }
 for(const [,size,name] of src.matchAll(/^\w+\[(\d+)\] (\w+);/gm)) ctx[name]=Array(+size).fill(null);
 for(const [,name] of src.matchAll(/^(?:int|bool) (umsr47\w+);/gm)) ctx[name]=0;
@@ -68,6 +68,7 @@ ctx.UMSR47_SaveVision();
 ctx.UMSR47_SaveTableSight();
 assert.equal(bag.get("IntSightTable"),3);
 assert(!ctx["UMS.Block"]);
+assert(ctx.UMSR47_ValidateVision());
 for(let i=0;i<100;i++){
     ctx.UMSR47_VisRevealerDestroy(ctx.gv_view[0][1]);
     const future=create(5,ctx.UMSR47_RegionEntireMap());
@@ -93,13 +94,18 @@ for(let i=0;i<100;i++){
     assert.deepEqual([...live].find(h=>h.player===4).area,ctx.RegionRect(1,2,7,9));
 }
 const before=[...live], alias=table.get("Alias");
-for(const [key,value] of [["IntSightRef0_1i1",1],["IntSight47_1P",0],["IntSight47_1",9001],
+// Missing and zero have different meanings in a sparse grid. Each invalid
+// record must leave both the engine objects and table aliases untouched.
+for(const [key,value] of [["IntSightRef0_",null],["IntSightRef0_0i0",null],
+                         ["IntSightRef0_0i0","00"],["IntSightRef0_1i1",1],["IntSight47_1P",0],["IntSight47_1",9001],
                          ["IntSightRef0_1",0],["PointSight47_2H",null],
                          ["BoolSight47_1",null],["BoolSight47_3","invalid"],["IntSight47_3",0],
                          ["PointSight47_2H",{x:10,y:14}],["PointSight47_3L",{x:9,y:2}]]) {
     const saved=bag.get(key);
     ctx["UMS.Block"]="";
     bag.set(key,value);
+    assert.equal(ctx.UMSR47_ValidateVision(),false,key);
+    assert(before.every(h=>live.has(h)));
     ctx.UMSR47_LoadVision();
     assert.ok(ctx["UMS.Block"],key);
     assert.equal(live.size,before.length);
@@ -109,6 +115,26 @@ for(const [key,value] of [["IntSightRef0_1i1",1],["IntSight47_1P",0],["IntSight4
     bag.set(key,saved);
 }
 console.log("PASS invalid vision reference, duplicate index, owner and shape preserve existing emitters");
+const originalCreate=ctx.VisRevealerCreate;
+for(let trial=0;trial<100;trial++){
+    let allocations=0;
+    ctx["UMS.Block"]="";
+    ctx.VisRevealerCreate=(player,area)=>++allocations===2 ? null : originalCreate(player,area);
+    ctx.UMSR47_LoadVision();
+    assert.match(ctx["UMS.Block"],/Cannot restore Sight47_3/);
+    assert.equal(allocations,2);
+    assert.equal(live.size,before.length);
+    assert(before.every(h=>live.has(h)));
+    assert.equal(table.get("Alias"),alias);
+    assert.equal(ctx.gv_view[0][1],alias);
+    assert.equal(ctx.gv_view[1][3],alias);
+    assert.equal(alias.on,false);
+    assert(ctx.umsr47Pending.every(h=>h===null));
+    assert(ctx.umsr47PendingArea.every(a=>a===null));
+}
+ctx.VisRevealerCreate=originalCreate;
+console.log("PASS failed replacement x100 preserves the original roster, aliases and visibility");
+
 bag.set("IntSightRef0_0i1",4);
 ctx.UMSR47_LoadVision();
 assert.match(ctx["UMS.Block"],/Invalid vision index/);
@@ -122,3 +148,16 @@ assert.equal(table.get("Alias"),alias);
 ctx.UMSR47_LoadTableSight();
 assert.match(ctx["UMS.VerifyError"],/Missing vision table slot/);
 console.log("PASS vision aliases x100, shared key removal, type reuse and invalid slot rejection");
+
+bag.set("IntSightTable0",1+ctx.UMSR47_Find(alias));
+ctx["UMS.Block"]="";
+ctx["UMS.VerifyError"]="";
+ctx.UMSR47_LoadVision();
+ctx.UMSR47_LoadTableSight();
+assert(!ctx["UMS.Block"] && !ctx["UMS.VerifyError"]);
+assert.equal(live.size,3);
+assert.equal(ctx.gv_view[0][1],alias);
+assert.equal(table.get("Alias"),alias);
+ctx.UMSR47_VisRevealerEnable(alias,true);
+assert(alias.on);
+console.log("PASS retry after aborted load preserves stable placed-source identity and accepts later changes");
