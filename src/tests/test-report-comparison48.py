@@ -28,6 +28,13 @@ with tempfile.TemporaryDirectory() as tmp:
         manifest.write_text(f"map,revision,report,sha256\nHUD,build1,report.tsv,{digest}\n", encoding="utf8")
         return read_manifest(manifest)
 
+    for witness in ("CursorStartup49\tControl\tx\tparent\tRead/1",
+                    "CursorDependency49\tControl\tx\tRead/1\tLibrary\tUnitRemove",
+                    "FixedWindow49\tDialog\tx\tCreate\tBoot\tHandle\tInstall\tInitMap"):
+        base="Partial\t"+witness.split("\t")[1]+"\tx\ttracked\n"
+        snapshot(base+witness)
+        reject(lambda: snapshot(base+witness.rsplit("\t",1)[0]))
+
     for tag in ("CursorOwner49","StagedInheritance49","SharedRawButton49","SharedNativeLabel49","PrivateWindow49"):
         kind="Dialog" if tag=="PrivateWindow49" else "Control"
         base=f"Partial\t{kind}\tx\ttracked\n"

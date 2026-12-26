@@ -20,6 +20,8 @@ UI_EVIDENCE_WIDTH = {
     "ChildChecked49": 4,
     "ChildClick49": 4,
     "CursorOwner49": 1,
+    "CursorStartup49": 2,
+    "CursorDependency49": 3,
     "DelayedClick49": 5,
     "ExcludedClick49": 4,
     "GraphAnchor49": 1,
@@ -48,7 +50,7 @@ UI_EVIDENCE_WIDTH = {
     "WindowRoot49": 1,
 }
 UI_MECHANISMS = frozenset({
-    *UI_EVIDENCE_WIDTH,
+    *UI_EVIDENCE_WIDTH, "FixedWindow49",
     "SharedRetire49", "SharedWindow49", "CursorGuard49", "PlayerHead49",
     "StockForm49", "CheckedRoute49", "Decoration49", "IndexedImageCheck49", "CellRange48", "ClickRoute48", "ClickSelection48", "StartupSize49", "StartupPosition48", "StartupWindow48", "ChildPresence48", "ObservedCell48", "RepeatedClaims48", "ScalarWidgetFactory", "WidgetFactory", "DelayedFactory48", "RelativeWindow48", "WidgetPreflight",
     "OwnedPosition", "StagedPosition", "StockPosition", "WidgetFadeHold", "VacantSlot48",
@@ -117,6 +119,11 @@ def read_evidence(path):
                         if len(values)!=3 or len(values[2].split("\t")) != {"ClickRoute48":4, "ClickSelection48":8, "CellRange48":3}[state]:
                             raise ValueError(f"{name}:{line}: incomplete {state} evidence")
                         owner = values[2]
+                    if state=="FixedWindow49":
+                        chain=values[2].split("\t") if len(values)==3 else []
+                        if values[0]!="Dialog" or len(chain)<5 or not all(chain) or chain[-1]!="InitMap":
+                            raise ValueError(f"{name}:{line}: incomplete startup window chain")
+                        owner=values[2]
                     if state in UI_EVIDENCE_WIDTH:
                         width = UI_EVIDENCE_WIDTH[state]
                         details = values[2].split("\t") if len(values)==3 else []
