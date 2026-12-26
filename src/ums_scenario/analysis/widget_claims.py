@@ -71,15 +71,37 @@ def claim_observed_fields(tree, state, other_sources, claims, sites):
             claims.update(pending)
             state.direct_claims.add(field)
 
-    for name,parent,kind,layout,offset,site,block,axis in facts.get("panelSites", ()):
-        if (name not in state.direct_claims or parent not in state.direct_claims
-                or groups[name]!=[("Control",offset)] or len(groups[parent])!=1
-                or groups[parent][0][0]!="Control" or groups[parent][0][1]>=site
-                or parent in state.guarded_widgets or name in state.guarded_widgets):
+    _panel_templates(facts, state, groups, claims)
+
+
+def _panel_templates(facts, state, groups, claims):
+    """Match the complete writer set, including literal columns of borrowed arrays."""
+    families = defaultdict(list)
+    for name, *site in facts.get("panelSites", ()):
+        families[name].append(site)
+    for name, sites in families.items():
+        sites.sort(key=lambda row: row[4])
+        parent, kind, layout, _, first, block, axes = sites[0]
+        if (name not in state.direct_claims and name not in state.borrowed_controls
+                or parent not in state.direct_claims or len(groups[parent])!=1
+                or groups[parent][0][0]!="Control" or groups[parent][0][1]>=first
+                or parent in state.guarded_widgets or name in state.guarded_widgets
+                or name in facts["invalidWrites"] or len(groups[name])!=len(sites)
+                or set(groups[name])!={("Control",row[3]) for row in sites}
+                or any(row[3] not in claims or row[:3]!=sites[0][:3] or row[5]!=block
+                       or row[6][0]!=axes[0] or len(row[6])!=len(axes) for row in sites)):
             continue
+        # The generated inner loop visits columns in ascending order. Never
+        # reorder interleaved or reversed author assignments into this loop.
+        if len(axes)==1 and len(sites)!=1:
+            continue
+        if len(axes)==2:
+            columns=[int(row[6][1]) for row in sites]
+            if columns!=sorted(set(columns)):
+                continue
         suffix=kind.removeprefix("c_triggerControlType")
         if suffix in {"Label","Image"} and layout==f'"TriggerDialogFrame/TriggerControl{suffix}Template"':
-            state.panel_templates[name]=(parent,kind,layout,site,block,axis)
+            state.panel_templates[name]=(parent,kind,layout,first,block,axes[0],sites[-1][4])
 
 
 def claim_branch_controls(tree, state, other_sources, factories):

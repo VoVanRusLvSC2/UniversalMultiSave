@@ -12,7 +12,7 @@ def verify_panel_repairs(stream, ends, rows):
         if any(t.text=="UMSP49_Transfer" for t in stream):
             raise ValueError("Unreported panel repair")
         return 0
-    claims = {r.split("\t")[2] for r in rows if r.startswith("DirectClaim48\tControl\t")}
+    claims = {r.split("\t")[2] for r in rows if r.startswith(("DirectClaim48\tControl\t","BorrowedSlot48\tControl\t"))}
     phases = {}
     local = re.compile(r"^umsLocal_(k|i0)_*$")
     for i,t in enumerate(stream[:-2]):
@@ -36,6 +36,8 @@ def verify_panel_repairs(stream, ends, rows):
             raise ValueError("Invalid panel template "+path)
         seen.add(path)
         key = '"'+binding_key(path,role)+'"+"_"+IntToString(i0)'
+        if path.endswith("[i0][i1]"):
+            key += '+"_"+IntToString(i1)'
         host = '"'+binding_key(parent,role)+'"+"_"+IntToString(i0)'
         args = f'UMSP49_Transfer(k,{path},{host},{parent},{kind},{layout},'
         if (phases["UMS_AutoSave"].count(f'k={key};{args}true);')!=1 or

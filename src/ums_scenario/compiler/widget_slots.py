@@ -1,5 +1,5 @@
 """One ownership decision for capture, preparation and animation dispatch."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from ..source import shape
 
@@ -84,27 +84,29 @@ def bind_panels(rows, scripts, slots, conflicts, report):
     siblings={}
     for path,slot in slots.items():
         data=getattr(scripts,"panel_templates",{}).get(shape(path))
-        if not data or slot!=WidgetSlot("Control") or not path.endswith("[i0]"):
+        if not data or slot!=WidgetSlot("Control",borrowed=slot.borrowed) or not path.endswith(("[i0]","[i0][i1]")):
             continue
-        owner,kind,layout,site,block,axis=data
+        owner,kind,layout,site,block,axis,last=data
         parent=owner.replace("[]","[i0]")
         if (slots.get(parent)!=WidgetSlot("Control") or path not in positions or parent not in positions
-                or positions[parent][0]>=positions[path][0] or positions[parent][1]!=positions[path][1]
+                or positions[parent][0]>=positions[path][0] or positions[parent][1]!=positions[path][1][:1]
                 or parent.split("[")[0] in conflicts or path.split("[")[0] in conflicts):
             continue
         plans[path]=(parent,kind,layout)
-        siblings.setdefault(parent,[]).append((site,path,block,axis))
+        siblings.setdefault(parent,[]).append((site,path,block,axis,last))
     ranks={}
     for path,(parent,kind,layout) in plans.items():
         report.append(f"PanelRepair49\tControl\t{path}\t{parent}\t{kind}\t{layout}")
     for parent,entries in siblings.items():
         # Different branches and different axes have no common lexical order.
-        if len(entries)>1 and len({(block,axis) for _,_,block,axis in entries})==1:
-            order=tuple(path for _,path,_,_ in sorted(entries))
+        entries.sort()
+        if (len(entries)>1 and len({(row[2],row[3]) for row in entries})==1
+                and all(left[-1]<right[0] for left,right in zip(entries,entries[1:]))):
+            order=tuple(row[1] for row in entries)
             ranks.update({path:i for i,path in enumerate(order)})
             report.append(f"PanelOrder49\tControl\t{parent}\t{','.join(order)}")
     for path,spec in plans.items():
-        slots[path]=WidgetSlot("Control",panel=spec,ordinal=ranks.get(path,-1))
+        slots[path]=replace(slots[path],panel=spec,ordinal=ranks.get(path,-1))
     return plans
 
 

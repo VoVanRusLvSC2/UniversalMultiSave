@@ -83,3 +83,22 @@ inventory={}
 verify_compiled(code,startup=report.splitlines(),inventory=inventory)
 assert inventory["panelRepairs"]==2
 print("PASS panel repair coexists with the existing ownership verifier")
+
+block=source[source.index("    DialogControlCreateInPanel"):source.index("}")]
+grid=source.replace("int[8] gv_icons","int[8][5] gv_icons").replace(block,"".join(
+    block.replace("gv_icons[i]",f"gv_icons[i][{col}]") for col in (1,2,3,4)))
+state,code,report=compile_ui(grid)
+assert verify(code,report)==1
+verify_compiled(code,startup=report.splitlines())
+assert 'IntToString(i1);' in code
+for changed in (grid.replace("[i][1]", "[i][3]"),grid.replace("[i][1]","[i][i]"),
+                grid.replace("Template(gv_hosts[i]", "Template(gv_hosts[0]",1),
+                grid.replace("ImageTemplate", "DifferentTemplate",1)):
+    assert not compile_ui(changed)[0].panel_templates
+try:
+    verify(code.replace("gv_hosts[i0],c_trigger", "gv_hosts[i1],c_trigger",1),report)
+except ValueError:
+    pass
+else:
+    raise AssertionError("wrong parent axis accepted")
+print("PASS template grid requires complete, ordered writers under the first axis")

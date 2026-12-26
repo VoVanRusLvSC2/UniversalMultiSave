@@ -366,3 +366,33 @@ for bad in ("WasZero49", "Missing borrowed child ", "UMSL47_DialogControlDestroy
         assert "replay transfer" in str(exc), exc
     else:
         raise AssertionError(bad)
+
+# A borrowed template cell must be repaired before the continuation
+# resolves its saved reference. Reusing the outer axis for the column
+# would redirect the event to another player's icon.
+panel_worker = shared[:shared.index("struct View")] + """
+int[3] gv_panels;
+int[3][3] gv_matrix;
+void Populate(int i){
+    DialogCreate(1,1,c_anchorCenter,0,0,true);
+    gv_window[i]=DialogLastCreated();
+    DialogControlCreate(gv_window[i],c_triggerControlTypePanel);
+    gv_panels[i]=DialogControlLastCreated();
+    DialogControlCreateInPanelFromTemplate(gv_panels[i],c_triggerControlTypeLabel,"TriggerDialogFrame/TriggerControlLabelTemplate");
+    gv_matrix[i][1]=DialogControlLastCreated();
+    DialogControlCreateInPanelFromTemplate(gv_panels[i],c_triggerControlTypeLabel,"TriggerDialogFrame/TriggerControlLabelTemplate");
+    gv_matrix[i][2]=DialogControlLastCreated();
+    Update(gv_matrix[i][1]);
+    Update(gv_matrix[i][2]);
+}
+void Drop(int i){DialogDestroy(gv_window[i]);}
+"""
+state,root,files=scan(panel_worker)
+assert state.borrowed_controls=={"gv_matrix[][]"},state.borrowed_controls
+_,runtime,wait_report=expand_waits(root,"",local_files=files,control_locals=state.control_locals)
+code,report=generate("",[],[],expanded=True,scripts=state,index_controls=True)
+assert "PanelRepair49" in report, state.panel_templates
+counts={}
+verify(runtime+code,inventory=counts,startup=(report+"\n"+wait_report).splitlines())
+assert counts["panelRepairs"]==counts["waitControls"]==counts["clickBindings"]==1
+print("PASS borrowed template cells retain their worker index across repair")

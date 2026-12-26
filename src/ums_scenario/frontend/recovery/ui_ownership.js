@@ -557,11 +557,12 @@ function umsWidgets(file,text,lazy=[]) {
         // A template can depend on the exact panel cell and its lifetime.
         // Match only the same simple subscript, without executing it twice.
         const axes=claimIndices(assignment.left), parents=claimIndices(owner);
-        if(!axes || !parents || axes.length!==1 || parents.length!==1 ||
+        if(!axes || !parents || axes.length>2 || parents.length!==1 ||
+           (axes.length===2 && !/^(0|[1-9]\d*)$/.test(axes[1])) ||
            axes[0]!==parents[0] || path(owner)===id || tag(owner)!=="ElementAccessExpression" ||
            tag(owner.expression)!=="Identifier" || tag(assignment.left)!=="ElementAccessExpression" ||
-           tag(assignment.left.expression)!=="Identifier") return;
-        panelSites.push([id,path(owner),kind,spell(layout),assignment.right.expression.pos,create.pos,assignment.parent.parent.pos,axes[0]]);
+           tag(axes.length===2 ? assignment.left.expression?.expression : assignment.left.expression)!=="Identifier") return;
+        panelSites.push([id,path(owner),kind,spell(layout),assignment.right.expression.pos,create.pos,assignment.parent.parent.pos,axes]);
     }
     function claimIndices(lhs, allowMember=false) {
         const names=[];
