@@ -9,6 +9,7 @@ int UMSF49_ArtCount(string key) {
 int UMSF49_ArtHandoff(string key,int previous,int current) {
     int count;
     string slot;
+    // @append
     if (previous<=0 || previous==current) { return current; }
     count=UMSF49_ArtCount(key)+1;
     slot=key+"_Old"+IntToString(count);

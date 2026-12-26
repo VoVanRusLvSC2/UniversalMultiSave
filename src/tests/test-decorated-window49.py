@@ -253,3 +253,79 @@ handoff=Handoffs('// 🚀', worker)
 assert handoff.bind_art(field)
 assert handoff.workers().count('UMSF49_ArtHandoff(')==1
 assert not Handoffs(worker, worker.replace("Resume","Second")).bind_art(field)
+
+from ums_scenario.compiler import art_order
+from ums_scenario.presentation import binding_key
+sibling=record.replace("int lv_window;", "int lv_window; int lv_other;")
+sibling=sibling.replace("void InitGlobals(){","void Other(){"+source.split("void Init(){")[1].replace("gv_ui","gv_panel.lv_other")+"void InitGlobals(){gv_panel.lv_other=c_invalidDialogId;")
+hand=Handoffs(sibling)
+code,report=generate(sibling,[],[],expanded=True,handoffs=hand)
+assert len(hand.art)==2, hand.art
+packed=hand.apply()+"\n"+code
+verify_worker(packed)
+audit(packed)
+audit(index_table_names(packed))
+for phase in range(4):
+    try:
+        audit(packed.replace(f"UMSF49_ArtOrder({phase})","true"))
+    except ValueError:
+        pass
+    else:
+        raise AssertionError(phase)
+
+vm=quickjs.Context()
+vm.eval("""
+let gv_panel={lv_window:-1,lv_other:-1},table={},reg={},bank={},live=new Map(),seq=0,error='';
+const IntToString=String,c_invalidDialogId=-1;
+function DataTableValueExists(_,k){return k in table}
+function DataTableValueRemove(_,k){delete table[k]}
+function DataTableGetInt(_,k){return table[k]||0}
+function DataTableGetString(_,k){return table[k]||''}
+function DataTableSetInt(_,k,v){table[k]=v}
+function DataTableSetString(_,k,v){table[k]=v;if(k==='UMS.Block'||k==='UMS.VerifyError')error=v}
+function UMS_SaveInt(k,v){bank[k]=v}
+function UMS_SaveString(k,v){bank[k]=v}
+function UMS_LoadInt(k){return bank[k]||0}
+function UMS_LoadString(k){return bank[k]||''}
+function UMS_LoadBool(k){return !!bank[k]}
+function UMS_RegisterDialog(k,v){reg[k]=v}
+""")
+install(vm,art_order.history(hand.art))
+for path in hand.art:
+    k=binding_key(path,"Dialog")
+    install(vm,galaxy("ArtPrepare49").replace("@key",k).replace("@owner",path))
+    vm.eval("""
+    function UMSX_UI@key(){@owner=++seq;live.set(seq,'@symbol')}
+    function UMSX_Retire@key(){live.delete(@owner);@owner=-1}
+    function publish@symbol(){let old=@owner;UMSX_UI@key();UMSF49_ArtHandoff('@key',old,@owner)}
+    function save@symbol(){
+        bank['@keyLive']=@owner>0;
+        bank['@keyArtCount']=1+UMSF49_ArtCount('@key');
+    }
+    """.replace('@key',k).replace('@owner',path).replace('@symbol','A' if path==field else 'B'))
+install(vm,art_order.order(hand.art))
+vm.eval("""
+function snapshot(){
+    bank={};saveA();saveB();
+    if(!UMSF49_ArtOrder(0))throw Error(error);
+    return bank;
+}
+function load(b,want){
+    bank=b;
+    for(let phase of [1,3,2])if(!UMSF49_ArtOrder(phase))throw Error(error);
+    if([...live.values()].join('')!==want)throw Error('wrong order '+want);
+}
+const empty=snapshot();
+publishA();publishB();publishA();publishB();const abab=snapshot();
+load(empty,'');
+publishA();publishB();publishB();publishA();const abba=snapshot();
+for(let j=0;j<100;j++){
+    const ids=[...live.keys()].slice(0,2).join();
+    load(abab,'ABAB');load(abba,'ABBA');
+    if([...live.keys()].slice(0,2).join()!==ids)throw Error('prefix recreated');
+    load(empty,'');load(abba,'ABBA');
+}
+bank.ArtSeq491=bank.ArtSeq492;
+if(UMSF49_ArtOrder(1))throw Error('bad counts');
+""")
+print("PASS interleaved artwork window order, prefix reuse and fresh sessions x100")

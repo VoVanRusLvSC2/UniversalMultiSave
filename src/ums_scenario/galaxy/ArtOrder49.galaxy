@@ -1,0 +1,63 @@
+// Registrations have independent IDs. Preserve their interleaving when
+// equal-priority windows are recreated in a different game session.
+bool UMSF49_ArtOrder(int phase) {
+    int total=UMSF49_ArtCount("Order");
+    int n=total;
+    int i=1;
+    int prefix=0;
+    int old;
+    string key;
+    string slot;
+    string error="UMS.Block";
+@locals
+    if (phase>=2) { error="UMS.VerifyError"; }
+    if (phase!=0) { n=UMS_LoadInt("ArtOrder49")-1; }
+    if (n<0 || n>2048 || total<0 || total>2048 || (phase==2 && n!=total)) {
+        DataTableSetString(true,error,"Invalid art sequence length");
+        return false;
+    }
+    while (i<=n) {
+        slot="ArtSeq49"+IntToString(i);
+        if (phase==0) {
+            key=DataTableGetString(true,"UMS.art."+slot);
+            UMS_SaveString(slot,key);
+        }
+        else { key=UMS_LoadString(slot); }
+@count
+        else {
+            DataTableSetString(true,error,"Invalid art sequence "+slot);
+            return false;
+        }
+        if (phase>=2 && i<=total && i==prefix+1 && key==DataTableGetString(true,"UMS.art."+slot)) {
+            prefix=i;
+        }
+        i+=1;
+    }
+@validate
+    if (phase==0) { UMS_SaveInt("ArtOrder49",n+1); }
+    if (phase==2 && prefix!=n) {
+        DataTableSetString(true,error,"Art order mismatch");
+        return false;
+    }
+    if (phase!=3) { return true; }
+    // Remove only the divergent suffix. Update the journal after each
+    // successful operation so an emergency rollback sees the real prefix.
+    while (total>prefix) {
+        slot="UMS.art.ArtSeq49"+IntToString(total);
+        key=DataTableGetString(true,slot);
+@pop
+        else {
+            DataTableSetString(true,error,"Unknown current artwork");
+            return false;
+        }
+        DataTableValueRemove(true,slot);
+        total-=1;
+        DataTableSetInt(true,"UMS.art.Order",total);
+    }
+    while (total<n) {
+        key=UMS_LoadString("ArtSeq49"+IntToString(total+1));
+@push
+        total+=1;
+    }
+    return true;
+}

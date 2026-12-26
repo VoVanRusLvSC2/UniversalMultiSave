@@ -1113,10 +1113,15 @@ def generate(
             lines.append(galaxy("WindowGraph49"))
         if graph.art_history:
             lines.append(galaxy("FixedWindow49"))
-            lines.append(galaxy("ArtHistory49"))
+            from .compiler import art_order
+            lines.append(art_order.history(graph.art_history))
             for parent in sorted(graph.art_history):
                 lines.append(galaxy("ArtPrepare49").replace("@key",binding_key(parent,"Dialog"))
                              .replace("@owner",parent))
+            if len(graph.art_history)>1:
+                lines.append(art_order.order(graph.art_history))
+                checks.append("    if (!UMSF49_ArtOrder(1)) { return false; }")
+                signature=(signature,"art-order49",sorted(graph.art_history))
             signature=(signature,"art-history49",sorted(graph.art_history))
         if graph.private_windows:
             lines.append(galaxy("PrivateWindow49"))
@@ -1235,6 +1240,9 @@ def generate(
     )
     if expanded:
         prepare=galaxy("PrepareUI")
+        if len(graph.art_history)>1:
+            prepare=prepare.replace("    UMSX_BeginLayout();",
+                "    if (!UMSF49_ArtOrder(3)) { return false; }\n    UMSX_BeginLayout();")
         if stock_checks:
             dims=max(len(d) for path,_,d in rows if path in passive or path in positioned or path in seat_pairs or path in graph.delayed_clicks or path in graph.registered_windows or (shared_recipes and path in shared_recipes.stock))
             if shared_recipes and shared_recipes.stock:

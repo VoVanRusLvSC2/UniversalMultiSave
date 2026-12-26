@@ -1,0 +1,42 @@
+@locals
+    int hits@key=0;
+@count
+        if (key=="@key") { hits@key+=1; }
+@validate
+    if (phase==0) {
+        old=UMSF49_ArtCount("@key");
+        if (@owner>0) { old+=1; }
+    }
+    else {
+        old=UMS_LoadInt("@keyArtCount")-1;
+        if (UMS_LoadBool("@keyLive")) { old+=1; }
+    }
+    if (hits@key!=old) {
+        DataTableSetString(true,error,"Art sequence count @key");
+        return false;
+    }
+@pop
+        if (key=="@key") {
+            old=UMSF49_ArtCount(key);
+            if (@owner<=0 || old<0 || old>=2048) {
+                DataTableSetString(true,error,"Invalid art head @key");
+                return false;
+            }
+            if (old>0) {
+                if (!UMSF49_ArtTrim@key(old-1)) { return false; }
+            }
+            else { UMSX_Retire@key(); }
+        }
+@push
+        if (key=="@key") {
+            old=@owner;
+            @owner=c_invalidDialogId;
+            UMSX_UI@key();
+            if (@owner<=0) {
+                @owner=old;
+                DataTableSetString(true,error,"Art constructor failed @key");
+                return false;
+            }
+            @owner=UMSF49_ArtHandoff(key,old,@owner);
+            UMS_RegisterDialog(key,@owner);
+        }

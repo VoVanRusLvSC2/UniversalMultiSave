@@ -1,0 +1,5 @@
+    if (current>0 && previous!=current) {
+        count=UMSF49_ArtCount("Order")+1;
+        DataTableSetString(true,"UMS.art.ArtSeq49"+IntToString(count),key);
+        DataTableSetInt(true,"UMS.art.Order",count);
+    }
