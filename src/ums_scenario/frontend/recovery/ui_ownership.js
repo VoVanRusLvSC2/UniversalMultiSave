@@ -1023,7 +1023,16 @@ function umsWidgets(file,text,lazy=[]) {
         // builder can do so if its first allocation dominates every exit.
         // claimTail has already checked the two journal statements.
         const axes=claimIndices(ref), head=list[end-2], slot=list[end-1], next=list[end];
-        if(!axes || !head || !next || ![head,slot,next].every(s=>tag(s)==="ExpressionStatement")) return false;
+        if(!axes) return false;
+        // A conditional update to existing items can precede the next
+        // constructor. Require both the window axis and control cursor.
+        if(tag(next)==="IfStatement" && end+1<list.length &&
+           tag(list[end+1])==="ExpressionStatement" && stockType(list[end+1].expression) &&
+           branchPreservesAxis(next,ref)) {
+            if(!captionExit) captionExit=umsCaptionExit({tag,spell,call,defs,hiddenCalls,stockType,safeArguments});
+            return captionExit([next,list[end+1]]);
+        }
+        if(!head || !next || ![head,slot,next].every(s=>tag(s)==="ExpressionStatement")) return false;
         const create=head.expression, bind=slot.expression, invoke=next.expression;
         if(call(create)!=="DialogCreate" || !journalOnly(create) ||
            tag(bind)!=="BinaryExpression" || !journalOnly(bind) ||

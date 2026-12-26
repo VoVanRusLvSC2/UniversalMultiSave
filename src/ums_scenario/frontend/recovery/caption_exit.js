@@ -49,6 +49,14 @@ function umsCaptionExit({tag,spell,call,defs,hiddenCalls,stockType,safeArguments
         for(let i=0;i<list.length;i++) {
             const stmt=list[i];
             if(tag(stmt)==="VariableDeclaration" && independent([stmt])) continue;
+            if(tag(stmt)==="IfStatement" && independent([stmt.expression])) {
+                const arms=[stmt.thenStatement,stmt.elseStatement].filter(Boolean);
+                if(arms.some(arm=>tag(arm)!=="Block")) return -1;
+                const states=arms.map(arm=>scan(arm.statements,constants,locals,depth+1));
+                if(states.includes(-1)) return -1;
+                if(states.length===2 && states.every(state=>state===1)) return 1;
+                continue;
+            }
             if(tag(stmt)==="ForStatement" && tag(stmt.statement)==="Block" && stmt.condition &&
                independent([stmt.initializer,stmt.condition,stmt.incrementor].filter(Boolean))) {
                 const state=scan(stmt.statement.statements,constants,locals,depth+1);

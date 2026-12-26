@@ -42,3 +42,31 @@ for old,new in (("step=1","step=0"),("const int step","int step"),
     inspect(changed)
     assert marker not in generate(changed,[],[],expanded=True)[1],new
 print("PASS exclusive counted UI branches, changed index, second window and escaping calls")
+
+guarded="""
+int[3] gv_icons;
+int[3] gv_other;
+void Disable(int item){
+    if(item!=c_invalidDialogControlId){
+        DialogControlSetEnabled(item,PlayerGroupAll(),false);
+    }
+}
+void BuildItems(){
+    int i;
+    for(i=0;i<3;i+=1){
+        DialogControlCreate(42,c_triggerControlTypeImage);
+        gv_icons[i]=DialogControlLastCreated();
+        if(i==1){
+            Disable(gv_other[i]);
+        }
+        DialogControlCreate(42,c_triggerControlTypeButton);
+    }
+}
+"""
+def raw(text):
+    facts=inspect(text)
+    return {facts["widgetOwners"][row[0]][0] for row in facts["rawControls"]}
+assert "gv_icons[]" in raw(guarded)
+for replacement in ("Disable(DialogControlLastCreated());", "i+=1;", "break;", "Unknown();"):
+    assert "gv_icons[]" not in raw(guarded.replace("Disable(gv_other[i]);",replacement)),replacement
+print("PASS conditional setter before sibling, including break and borrowed cursor rejection")
