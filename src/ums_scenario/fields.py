@@ -198,10 +198,11 @@ def generate(
             timer_fields.add(path.replace("[i0]", "["+str(dims[0][1])+"]"))
     timer_fields = {path for path in timer_fields if path.split(".",1)[0].split("[",1)[0] not in scripts.include_names}
     startup_timers = set()
+    timer_filters = {}
     range_points, player_events, region_events = {}, {}, {}
     persistent = permanent_triggers(source,clock_keys,scripts.region_ids,scripts.point_ids,scripts.region_names,
                                     variable_units=True,timer_fields=timer_fields,placed_listeners=scripts.placed_listeners,
-                                    startup_timers=startup_timers, unit_ids=scripts.unit_ids, range_points=range_points, player_events=player_events,
+                                    startup_timers=startup_timers, timer_filters=timer_filters, unit_ids=scripts.unit_ids, range_points=range_points, player_events=player_events,
                                     region_events=region_events) if expanded else {}
     if expanded:
         startup_timers.update(scripts.external_clocks & timer_fields)
@@ -214,6 +215,9 @@ def generate(
                     startup_timers.add(name)
                     report.append(f"LibraryClockRead\ttimer\t{name}\tUMSW_Run{plan.owner}")
     startup_timers.difference_update(scripts.include_names)
+    for listener, targets in timer_filters.items():
+        if not set(targets)<=startup_timers or set(targets).intersection(retire_timers):
+            persistent.pop(listener, None)
     from .compiler.window_templates import startup_window_clocks
     window_layouts = {}
     window_clocks = startup_window_clocks(clock_origins, windows, startup_timers, window_layouts)
@@ -331,10 +335,15 @@ def generate(
             fixed_triggers[path] = callback
             from .compiler.subscriptions import describe_binding, binding_report
             binding_report(path, callback, range_points, region_events, player_events, report)
+            if path in timer_filters:
+                report.append("\t".join(("TimerFilter49","trigger",path,callback,*timer_filters[path])))
             if path in batch_handlers:
                 report.append(f"Partial\ttrigger\t{path}\tShared region replay. Engine delivery order pending verification")
             else:
-                report.append(describe_binding(path, callback, events, scripts, clock_keys, tick_triggers))
+                detail = describe_binding(path, callback, events, scripts, clock_keys, tick_triggers)
+                if path in timer_filters:
+                    detail += " Timer filter with verified startup operands."
+                report.append(detail)
             rows.append((path,t,loops))
             continue
         if t=="trigger" and not loops and path in factories:

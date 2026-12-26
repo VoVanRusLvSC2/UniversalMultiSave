@@ -156,6 +156,8 @@ def verify_startup_bindings(stream, ends, rows):
     """Match the callback and indexed timer operands in each generated phase."""
     from ums_scenario.verification.window_records import verify_windows
     verify_windows(stream, ends, rows)
+    from ums_scenario.verification.timer_filters import verify_timer_filters
+    verify_timer_filters(stream, ends, rows)
     required = Counter()
     for row in rows:
         if not row.startswith("Supported\t"):

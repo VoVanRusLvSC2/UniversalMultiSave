@@ -136,6 +136,11 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
                 timerOrigins.set(key,order.get(p.parent));
                 continue;
             }
+            if (tag(p)==="BinaryExpression" && ["==","!="].includes(spell(p.operatorToken))) {
+                const other=p.left===n?p.right:p.left;
+                if(tag(other)==="CallExpression" && spell(other.expression)==="EventTimer" &&
+                   !other.arguments.length && !functions.has("EventTimer") && !shadowedSelectors.has("EventTimer")) continue;
+            }
             rejected.add(key);
         }
         for (const key of rejected) timerOrigins.delete(key);
@@ -268,10 +273,50 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
         playerSelectors.get(key).push([event.pos,name,tag(group)==="Identifier" ? spell(group) : "PlayerGroupActive()",spell(index)]);
         return true;
     }
+    // A literal null timer registration has no concrete handle to rebind.
+    // Keep the original subscription, but prove every direct comparison
+    // uses a timer whose identity survives the checkpoint.
+    const filteredTimers=new Map();
+    function timerComparisons(callback) {
+        if(functions.has("EventTimer") || shadowedSelectors.has("EventTimer")) return null;
+        const bodies=file.statements.filter(n=>tag(n)==="FunctionDeclaration" &&
+            n.body && spell(n.name)===callback);
+        if(bodies.length!==1) return null;
+        const todo=[bodies[0].body], targets=new Set();
+        while(todo.length) {
+            const node=todo.pop();
+            sdk_utils.forEachChild(node,c=>{todo.push(c);});
+            if(tag(node)!=="CallExpression" || spell(node.expression)!=="EventTimer") continue;
+            const test=node.parent;
+            if(node.arguments.length || tag(test)!=="BinaryExpression" ||
+               !["==","!="].includes(spell(test.operatorToken))) return null;
+            let item=test.left===node?test.right:test.left, suffix="", indexed=false;
+            while(["PropertyAccessExpression","ElementAccessExpression"].includes(tag(item))) {
+                if(tag(item)==="PropertyAccessExpression") suffix="."+spell(item.name)+suffix;
+                else {
+                    if(indexed || !["Identifier","NumericLiteral"].includes(tag(item.argumentExpression))) return null;
+                    indexed=true;
+                    suffix="[i0]"+suffix;
+                }
+                item=item.expression;
+            }
+            if(tag(item)!=="Identifier") return null;
+            const path=spell(item)+suffix;
+            if(!timerOrigins.has(path)) return null;
+            targets.add(path);
+        }
+        return targets.size?[...targets].sort():null;
+    }
     function fixedArgument(arg,type,trigger) {
         const kind=tag(arg), raw=spell(arg);
         if (type==="timer") {
             const stmt=arg.parent?.parent;
+            if(kind==="NullKeyword" && ids.has("timerFilters") && !shadowedSelectors.has("TriggerAddEventTimer") &&
+               spell(arg.parent.expression)==="TriggerAddEventTimer" &&
+               events.get("TriggerAddEventTimer")?.join()==="timer") {
+                filteredTimers.set(trigger,null);
+                return true;
+            }
             if (kind==="ElementAccessExpression" && tag(arg.expression)==="Identifier") {
                 const item=timerArrays.get(spell(arg.expression));
                 const slot=spell(arg.argumentExpression);
@@ -480,6 +525,12 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
             if (playerSelectors.has(key) && (uses.length!==playerSelectors.get(key).length ||
                 [...writes.values()].filter(x=>x===callback).length!==1)) continue;
             if (subscriptions.has(key) && unitPaths.has(key)) continue;
+            if(filteredTimers.has(key)) {
+                if(uses.length!==1 || [...writes.values()].filter(x=>x===callback).length!==1) continue;
+                const targets=timerComparisons(callback);
+                if(!targets) continue;
+                filteredTimers.set(key,targets);
+            }
             result[key]=[callback,uses.map(([name])=>name)];
             if (subscriptions.has(key)) result[key].push([], [...subscriptions.get(key)].map(s=>JSON.parse(s)));
             if (unitPaths.has(key)) result[key].push([...unitPaths.get(key)].sort());
@@ -487,7 +538,7 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
         if (ids.has("modeGates")) return JSON.stringify([result,
             Object.fromEntries([...modes].filter(([key])=>result[key]).map(([key,v])=>[key,v.predicate]))]);
         return JSON.stringify(includeTimers ? [result,[...timerOrigins.keys()].sort(),Object.fromEntries([...rangePoints].map(([key,rows])=>[key,rows.sort((a,b)=>a[0]-b[0]).map(r=>r[1])])),
-            Object.fromEntries([...playerSelectors].map(([key,rows])=>[key,rows.sort((a,b)=>a[0]-b[0]).map(r=>r.slice(1))])),Object.fromEntries(sampledAreas)] : result);
+            Object.fromEntries([...playerSelectors].map(([key,rows])=>[key,rows.sort((a,b)=>a[0]-b[0]).map(r=>r.slice(1))])),Object.fromEntries(sampledAreas),Object.fromEntries(filteredTimers)] : result);
     }
     return JSON.stringify(Object.fromEntries([...writes].filter(([key])=>destroyed.has(key) && !unsafe.has(key))));
 }
