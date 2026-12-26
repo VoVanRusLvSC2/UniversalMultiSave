@@ -124,7 +124,14 @@ for mode in ("true", "animate", "false"):
     assert {"gv_caption", "gv_anchor"} <= routes(program), mode
     code, report = generate(program, [], [], expanded=True)
     assert "LiveControl48\tControl\tgv_caption\tgv_window\tc_triggerControlTypeLabel" in report
-    assert "Partial\tControl\tgv_caption\t" in report
+    if mode == "false":
+        assert "Supported\tControl\tgv_caption\tProjected stock control" in report
+        assert "GraphAnchor49\tControl\tgv_caption\tgv_anchor" in report
+        assert "GraphControl49\tControl\tgv_caption\tgv_window\tLabel\tlibNtve_gf_CreateDialogItemLabel\tDialogControlSetPositionRelative\t-" in report
+    else:
+        assert "Partial\tControl\tgv_caption\t" in report
+        assert "escapes=['writeout']" in report
+        assert "GraphControl49\tControl\tgv_caption\t" not in report
     assert "libNtve_gf_CreateDialogItemLabel(" not in code
 assert "gv_caption" not in routes(label.replace("gv_anchor,c_anchorBottom", "Unknown(),c_anchorBottom"))
 assert "gv_caption" not in routes(label.replace("gv_caption=DialogControlLastCreated();", "Wait(1,c_timeGame);gv_caption=DialogControlLastCreated();"))

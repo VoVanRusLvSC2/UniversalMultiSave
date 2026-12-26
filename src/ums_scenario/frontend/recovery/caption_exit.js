@@ -93,5 +93,50 @@ function umsCaptionExit({tag,spell,call,defs,hiddenCalls,stockType,safeArguments
         }
         return 0;
     }
-    return (suffix,prefix=[])=>withLocals(suffix,prefix,0)===1;
+    const closes=(suffix,prefix=[])=>withLocals(suffix,prefix,0)===1;
+
+    // GUI grids seed each local immediately before its loop. Follow only
+    // the first iteration, proving entry separately at every nesting level.
+    // No setter, callback or subscript change may precede the next creator.
+    closes.grid=function(list,start,axes) {
+        let fn=list[start];
+        while(fn && tag(fn)!=="FunctionDeclaration") fn=fn.parent;
+        if(!fn || !axes.length) return false;
+        const known=new Map(), mutable=new Set(), names=new Set();
+        for(const n of fn.body.statements) {
+            if(tag(n)!=="VariableDeclaration" || n.pos>=list[start].pos) continue;
+            const key=spell(n.name);
+            if(names.has(key)) return false;
+            names.add(key);
+            if(spell(n.type)!=="int") continue;
+            if(n.modifiers?.some(t=>tag(t)==="ConstKeyword"))
+                known.set(key,value(n.initializer,known));
+            else mutable.add(key);
+        }
+        if(!axes.every(axis=>mutable.has(axis))) return false;
+        // Never import a constant hidden by a nested binding.
+        for(let scope=list[start].parent;scope && scope!==fn.body;scope=scope.parent) {
+            if(scope.statements?.some(n=>tag(n)==="VariableDeclaration" && names.has(spell(n.name)))) return false;
+        }
+        const reserved=new Set(axes);
+        for(let depth=0;depth<16;depth++) {
+            const head=list[start],loop=list[start+1],seed=head?.expression;
+            if(tag(head)!=="ExpressionStatement" || tag(seed)!=="BinaryExpression" ||
+               tag(seed.operatorToken)!=="EqualsToken" || tag(seed.left)!=="Identifier" ||
+               tag(loop)!=="ForStatement" || loop.initializer || !loop.condition ||
+               tag(loop.statement)!=="Block") return false;
+            const key=spell(seed.left), initial=value(seed.right,known);
+            if(!mutable.has(key) || reserved.has(key) || typeof initial!=="number") return false;
+            reserved.add(key);
+            known.set(key,initial);
+            if(value(loop.condition,known)!==true) return false;
+            list=loop.statement.statements;
+            start=0;
+            const first=list[0];
+            if(tag(first)!=="ExpressionStatement") return false;
+            if(stockType(first.expression)) return safeArguments(first.expression.arguments);
+        }
+        return false;
+    };
+    return closes;
 }

@@ -387,6 +387,10 @@ function umsCursorExit({tag,spell,call,defs,hiddenCalls,sdkUI,stockType,safeArgu
                 // These operations do not consume the implicit control. Walk
                 // every operand and the resumed suffix, including zero-trip loops.
                 const fade = name==="DialogControlFadeTransparency" && sdkUI(node);
+                // An unresolved scalar can be a borrowed handle from an
+                // include. Its identity cannot be checked in this scope.
+                if(fade && tag(node.arguments[0])==="Identifier" &&
+                   !hiddenCalls.has(spell(node.arguments[0]))) return false;
                 if(fade && animation && path(node.arguments[0])===animation.target)
                     animation.observed=true;
                 if(!fade && neutral.get(name)!==node.arguments.length && !(sdkUI(node) &&

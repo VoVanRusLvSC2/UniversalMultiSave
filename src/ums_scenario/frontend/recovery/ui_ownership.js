@@ -896,7 +896,7 @@ function umsWidgets(file,text,lazy=[]) {
                 return umsLoopTakesCursor(list,i,{tag,spell,call,defs,hiddenCalls,stockType,controlParent,safeArguments});
             if(call(e) && (controlParent(e) || stockType(e))) return safeArguments(e.arguments);
             if(sdkUI(e) && ["DialogCreate","DialogSetVisible","DialogSetImageVisible",
-                    "DialogSetFullscreen","DialogSetSize","DialogSetPosition","DialogSetPositionRelative"].includes(call(e))) {
+                    "DialogSetFullscreen","DialogSetImage","DialogSetSize","DialogSetPosition","DialogSetPositionRelative"].includes(call(e))) {
                 if(!safeArguments(e.arguments)) return false;
                 continue;
             }
@@ -905,6 +905,8 @@ function umsWidgets(file,text,lazy=[]) {
             if(tag(e)!=="BinaryExpression" || spell(e.operatorToken)!=="=" ||
                call(e.right)!=="DialogLastCreated" || !sdkUI(e.right)) return false;
             let target=e.left;
+            const fixed=claimIndices(target);
+            if(fixed && fixed.every(axis=>/^\d+$/.test(axis))) continue;
             while(tag(target)==="PropertyAccessExpression") target=target.expression;
             if(tag(target)!=="Identifier") return false;
         }
@@ -1024,6 +1026,17 @@ function umsWidgets(file,text,lazy=[]) {
         // claimTail has already checked the two journal statements.
         const axes=claimIndices(ref), head=list[end-2], slot=list[end-1], next=list[end];
         if(!axes) return false;
+        // Literal slots cannot move while the suffix runs. A synchronous
+        // helper must still replace the cursor before any possible read.
+        if(axes.every(axis=>/^\d+$/.test(axis))) {
+            if(!captionExit) captionExit=umsCaptionExit({tag,spell,call,defs,hiddenCalls,stockType,safeArguments});
+            if(captionExit(list.slice(end),list.slice(0,end))) return true;
+        }
+        const seed=tag(next)==="ForStatement"?end-1:end;
+        if(tag(list[seed])==="ExpressionStatement" && tag(list[seed+1])==="ForStatement") {
+            if(!captionExit) captionExit=umsCaptionExit({tag,spell,call,defs,hiddenCalls,stockType,safeArguments});
+            if(captionExit.grid(list,seed,axes)) return true;
+        }
         // A conditional update to existing items can precede the next
         // constructor. Require both the window axis and control cursor.
         if(tag(next)==="IfStatement" && end+1<list.length &&
