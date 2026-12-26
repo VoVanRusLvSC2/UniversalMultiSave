@@ -42,6 +42,7 @@ class UIGraph:
     panel_routes: dict = field(default_factory=dict)
     samples: dict[str, int] = field(default_factory=dict)
     fixed_windows: dict = field(default_factory=dict)
+    fixed_cells: dict = field(default_factory=dict)
     private_windows: dict[str, tuple[str, ...]] = field(default_factory=dict)
     cursor_owners: dict[str, str] = field(default_factory=dict)
     inherited_labels: set[str] = field(default_factory=set)

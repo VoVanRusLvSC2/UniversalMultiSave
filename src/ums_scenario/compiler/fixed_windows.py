@@ -1,10 +1,11 @@
 """Join proven single startup assignments to the live owner and property graph."""
 from collections import defaultdict
+import re
 
 from ..frontend.recovery_ast import index
 
 
-def bind(source, graph, report, triggers, includes):
+def bind(source, graph, report, triggers, includes, rows=()):
     facts = index(source)["widgets"]
     if (facts.get("all") or facts.get("unknownRetirement") or facts.get("opaqueRetirement")
             or any(method=="DialogDestroy" and field=="?"
@@ -18,16 +19,33 @@ def bind(source, graph, report, triggers, includes):
     allowed = {"DialogSetVisible","DialogIsVisible","DialogGetWidth","DialogGetHeight",
                "DialogSetPosition","DialogSetSize","DialogSetEnabled"}
     result = {}
+    limits = {path:int(dims[0][1]) for path,kind,dims in rows
+              if kind=="Dialog" and len(dims)==1 and path.endswith("[i0]") and str(dims[0][1]).isdecimal()}
+    # A single constant slot may be published by a startup trigger. Verify
+    # every other slot as vacant, including an explicit false bank record.
+    indexed = defaultdict(list)
+    for name in sites:
+        cell = re.fullmatch(r"([a-zA-Z_]\w*(?:\.\w+)*)\[(0|[1-9]\d{0,8})\]",name)
+        if cell:
+            indexed[cell[1]+"[i0]"].append((name,int(cell[2])))
     for path, children in graph.windows.items():
-        if ("[" in path or len(sites[path])!=1 or not children or not set(children)<=supported
-                or path in facts["invalidWrites"] or path in facts["destroyed"]):
+        name = slot = path
+        if "[" in path:
+            if len(indexed[path])!=1 or not limits.get(path):
+                continue
+            slot, cell = indexed[path][0]
+            name = path[:-4]+"[]"
+            if cell>=limits[path] or any(graph.edges[c].expression!=slot for c in children):
+                continue
+        if (len(sites[slot])!=1 or not children or not set(children)<=supported
+                or name in facts["invalidWrites"] or name in facts["destroyed"]):
             continue
-        chain, helper = sites[path][0]
+        chain, helper = sites[slot][0]
         trigger = f"Supported\ttrigger\t{chain[1]}\tSingle startup binding {chain[0]}, TriggerAddEventMapInit."
         if (triggers.get(chain[1])!=chain[0] or not any(r.startswith(trigger) for r in report)
-                or includes.intersection([path.split(".")[0],helper,*chain])):
+                or includes.intersection([path.split(".")[0].split("[")[0],helper,*chain])):
             continue
-        count,writes,escapes = effects.get(path, (0,[],[]))
+        count,writes,escapes = effects.get(name, (0,[],[]))
         borrowed = {fn for name,_,helpers in facts.get("fixedBorrows", ()) if name==path for fn in helpers}
         # Recovery emits borrow evidence only if every escape is proven
         # and all helper parameters are consumed by a native constructor.
@@ -38,6 +56,9 @@ def bind(source, graph, report, triggers, includes):
         row = f"Partial\tDialog\t{path}\tExisting window"
         if report.count(row)!=1:
             continue
+        if name!=path:
+            graph.fixed_cells[path]=(cell,limits[path])
+            report.append(f"FixedCell49\tDialog\t{path}\t{cell}\t{limits[path]}")
         result[path] = (chain,helper)
         report[report.index(row)] = (f"Supported\tDialog\t{path}\tFixed startup window. "
             "Constructor, child ownership, mapped visibility, flags and layout checked.")

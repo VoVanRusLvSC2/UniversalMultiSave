@@ -59,7 +59,8 @@ vm=quickjs.Context()
 install(vm,galaxy("FixedWindow49"))
 vm.eval("""
 let layout="", x=30,y=40,anchor=1,relative=0,full=false,live=true,valid=true,error;
-const libA55E0401_gf_GuiGet=k=>k=="layoutdialog_key"?layout:"0 1 480 240 1 30 40";
+let emptyLive="0";
+const libA55E0401_gf_GuiGet=k=>k=="BemptyLive"?emptyLive:k=="layoutdialog_key"?layout:"0 1 480 240 1 30 40";
 const UMS_LoadBool=k=>live,UMSF49_WindowRecord=k=>valid;
 const StringWord=(s,n)=>s.split(" ")[n-1],StringToInt=Number;
 const DialogIsFullscreen=id=>full,DialogGetRelativeDialog=id=>relative;
@@ -119,3 +120,39 @@ assert not proof(direct+"void Leak(){Other(gv_window);}")[0]
 assert not proof(direct.replace("parent,kind);","parent,kind); Other(parent);"))[0]
 assert not proof(direct.replace("c_triggerControlTypeImage,gv_window","gv_window,2"))[0]
 print("PASS direct constructor borrows, argument orientation and other escapes")
+
+src=source.replace('int gv_window;', 'int[3] gv_window;').replace("gv_window=","gv_window[1]=").replace("Create(gv_window,","Create(gv_window[1],")
+code,r=generate(src,(),(),expanded=True)
+
+assert "FixedWindow49" in r and "i0==1,true" in code
+s=list(tokens(code))
+verify_live_owners(s,pairs(s),r.splitlines())
+for changed in (code.replace("i0==1,true","i0==0,true"),code.replace("id<=0 &&","id<0 &&"),code.replace("i0<3) { if (!UMSF49_FixedCell","i0<2) { if (!UMSF49_FixedCell")):
+    s=list(tokens(changed))
+    try:
+        verify_live_owners(s,pairs(s),r.splitlines())
+    except ValueError:
+        continue
+    raise AssertionError("corrupt cell check accepted")
+for bad in (src.replace("[1]","[3]"),src+"void Drop(){DialogDestroy(gv_window[1]);}",
+            src+"void Leak(){Other(gv_window[1]);}",src.replace("    NewPanel();","    NewPanel(); gv_window[2]=DialogLastCreated();")):
+    assert "FixedWindow49" not in generate(bad,(),(),expanded=True)[1]
+print("PASS fixed cell index, capacity, retirement, escape and duplicate publication")
+
+install(vm,galaxy("FixedCell49"))
+vm.eval("""
+for(let i=0;i<100;i++){
+ for(const before of [true,false]){
+  for(const record of ["0","1","","invalid"]){
+   emptyLive=record;
+   for(const id of [-1,0,9]){
+    error="";
+    const ok=id<=0 && record==="0";
+    if(UMSF49_FixedCell("empty",id,false,before)!==ok ||
+       error!==(ok?"":before?"UMS.Block":"UMS.VerifyError")) throw Error("vacancy");
+   }
+  }
+ }
+}
+""")
+print("PASS empty sibling bank and live checks x100")

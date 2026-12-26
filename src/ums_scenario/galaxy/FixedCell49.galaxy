@@ -1,0 +1,9 @@
+// Do not accept a missing key as a vacant cell. A future handle hidden
+// by the overlay is still live and must fail the fixed-lifetime check.
+bool UMSF49_FixedCell(string key,int id,bool occupied,bool before) {
+    if (occupied) { return UMSF49_FixedSurface(key,id,before); }
+    if (id<=0 && libA55E0401_gf_GuiGet("B"+key+"Live")=="0") { return true; }
+    if (before) { DataTableSetString(true,"UMS.Block","Invalid empty startup cell "+key); }
+    else { DataTableSetString(true,"UMS.VerifyError","Unexpected startup cell "+key); }
+    return false;
+}
