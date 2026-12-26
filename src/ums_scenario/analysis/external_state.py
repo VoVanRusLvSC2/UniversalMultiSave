@@ -383,7 +383,7 @@ def external_state(folder, code, dependencies, warnings, timed=None, private=Non
                 # Unresolved project includes could mutate or alias a stock hook.
                 imports={name.removesuffix("_h") for text in sources for name in
                          re.findall(r'(?m)^\s*include\s+"([^"]+?)(?:\.galaxy)?"',text)}
-                if imports <= set(providers) | {"TriggerLibs/NativeLib"}:
+                if imports <= set(providers) | {"TriggerLibs/NativeLib","TriggerLibs/natives"}:
                     passive.update(passive_routes(layouts,docs,sources))
         except (ValueError, OSError, ET.ParseError) as exc:
             warnings.append(f"ExternalLayoutDeferred\tControl\tXML defaults\t{exc}")

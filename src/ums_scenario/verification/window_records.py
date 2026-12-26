@@ -32,7 +32,7 @@ def verify_windows(stream, ends, rows):
             "Save": [f'UMS_SaveBool(k+"Live",{path}>0);', f'UMS_SaveInt(k+"Vacant49",{path});',
                      f'UMS_WindowState(k,{path},true);'],
             "PrepareFields": [f'{path}=UMSF49_RetireWindow(k,{path});'],
-            "CheckFields": ['if(!UMSF49_WindowRecord(k))', 'if(!UMSF49_WindowVacancy(k))'],
+            "CheckFields": ['if(!UMSF49_TimerWindowRecord(k))', 'if(!UMSF49_WindowVacancy(k))'],
             "Restore": [f'UMS_WindowState(k,{path},false);', f'UMSF49_CheckWindowPresence(k,{path});'],
         }.items():
             if path in clocks and phase in ("Save","Restore"):

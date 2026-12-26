@@ -24,7 +24,7 @@ const UMSX_WindowBorder=()=>border,UMSX_TimerWindowShowBorder=(_,v)=>border=v?1:
 function PlayerGroupSingle(p){if(!p)throw Error("dropped seat");return p}
 function TimerWindowVisible(w,p){return !!(seats&(1<<p))}
 function TimerWindowShow(w,p,v){if(!ignored) seats=v?seats|(1<<p):seats&~(1<<p)}
-function valid(){return UMSF49_WindowRecord("x")}
+function valid(){return UMSF49_TimerWindowRecord("x")}
 if(valid())throw Error("missing presence");
 bank.set("BxLive",false);
 if(!valid())throw Error("absent window");
@@ -64,7 +64,7 @@ void Build(int i) {
 code, report = generate(source, (), (), expanded=True)
 assert "TimerWindow" in report
 proof = code.split("bool UMS_AutoCheckFields(")[-1].split("return true;")[0]
-assert "int i0;" in proof and "UMSF49_WindowRecord(k)" in proof, proof
+assert "int i0;" in proof and "UMSF49_TimerWindowRecord(k)" in proof, proof
 assert not index(code)["errors"]
 
 from ums_scenario.compiler.window_templates import owned_windows, window_templates

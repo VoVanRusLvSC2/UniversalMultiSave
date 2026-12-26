@@ -503,11 +503,12 @@ function umsBindingOrder(text) {
     if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return null;
     const tag=n=>n && sdk_utils.getKindName(n.kind);
     const spell=n=>text.slice(n.pos,n.end).trim();
-    const declarations=[], first=new Map(), calls=new Map();
+    const declarations=[], first=new Map(), calls=new Map(), bodies=[];
     for (const n of file.statements) {
         const kind=tag(n);
         if (!["FunctionDeclaration","VariableDeclaration"].includes(kind)) continue;
         const id=spell(n.name);
+        if (kind==="FunctionDeclaration" && n.body && /^ums/i.test(id)) bodies.push([id,n.line+1]);
         if (/^ums\w*47/i.test(id)) declarations.push([id,n.pos,n.line+1,kind==="FunctionDeclaration"]);
     }
     const pending=[file];
@@ -524,7 +525,7 @@ function umsBindingOrder(text) {
         if (tag(n.parent)==="CallExpression" && n.parent.expression===n &&
             (!calls.has(id) || n.pos<calls.get(id)[1])) calls.set(id,[id,n.pos,n.line+1]);
     }
-    return JSON.stringify([declarations,[...first.values()],[...calls.values()]]);
+    return JSON.stringify([declarations,[...first.values()],[...calls.values()],bodies]);
 }
 
 // A repaint callback shares no stack with the original call site.

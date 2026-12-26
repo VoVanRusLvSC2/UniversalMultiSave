@@ -335,7 +335,7 @@ def transfer(lines: list[str], plan: FieldLayout,
             if save and plan.expanded and t == "TimerWindow":
                 for i, size in loops:
                     output.checks.append(f"        {i}=0; while ({i}<{size}) {{")
-                output.checks.extend([lines[-1], '        if (!UMSF49_WindowRecord(k)) { DataTableSetString(true,"UMS.Block","Invalid timer window record "+k); return false; }'])
+                output.checks.extend([lines[-1], '        if (!UMSF49_TimerWindowRecord(k)) { DataTableSetString(true,"UMS.Block","Invalid timer window record "+k); return false; }'])
                 if shape(path) in world.owned_windows:
                     output.checks.append('        if (!UMSF49_WindowVacancy(k)) { DataTableSetString(true,"UMS.Block","Invalid window vacancy "+k); return false; }')
                 for i, size in reversed(loops):

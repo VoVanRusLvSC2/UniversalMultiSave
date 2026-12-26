@@ -353,19 +353,25 @@ def _binding_chunks(source, limit=400_000):
 def check_binding_order(files):
     """Merge AST summaries across chunks so cross-function forward uses cannot disappear."""
     report=[]
+    bodies={}
     for path,source in files.items():
-        if not re.search(r"\bums\w*47",source,re.I):
+        if not re.search(r"\bums\w*",source,re.I):
             continue
         decl,first,calls={},{},{}
         for part,(line,chunk) in enumerate(_binding_chunks(source)):
-            if not re.search(r"\bums\w*47",chunk,re.I):
+            if not re.search(r"\bums\w*",chunk,re.I):
                 continue
             vm=_vm(full=True)
             encoded=vm.get("umsBindingOrder")(_parser_input(chunk))
             if not encoded:
                 report.append(f"RecoveryPartial\t{path}\tCannot validate generated binding order from line {line+1}")
                 break
-            declarations,refs,invocations=json.loads(encoded)
+            declarations,refs,invocations,definitions=json.loads(encoded)
+            for name,row in definitions:
+                location=f"{path}:{line+row}"
+                if name in bodies:
+                    raise ValueError(f"{location}: duplicate function {name}, first defined at {bodies[name]}")
+                bodies[name]=location
             for name,pos,row,fn in declarations:
                 decl.setdefault(name,((part,pos),line+row,fn))
             for dest,items in ((first,refs),(calls,invocations)):

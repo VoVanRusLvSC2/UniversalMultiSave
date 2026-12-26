@@ -1,6 +1,6 @@
 // A hidden window has an explicit zero mask. Missing records cannot be
 // distinguished by UMS_LoadInt alone, including in the RAM recovery bank.
-bool UMSF49_WindowRecord(string key) {
+bool UMSF49_TimerWindowRecord(string key) {
     int border;
     int mask;
     int seats=0;

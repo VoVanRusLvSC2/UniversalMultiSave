@@ -714,6 +714,21 @@ def verify_capture_routes(stream, ends, rows):
 def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, private=(), startup=(), region_manifest=None):
     stream = list(tokens(script))
     ends = pairs(stream)
+    # Check delivered definitions independently of the pre-pack AST. Forward
+    # prototypes and calls have no top-level body and are legal repetitions.
+    bodies={}
+    depth=0
+    for i,token in enumerate(stream):
+        if token.text=="{":
+            if depth==0 and i>1 and stream[i-1].text==")":
+                symbol=stream[ends[i-1]-1]
+                if symbol.kind=="name" and symbol.text.lower().startswith("ums"):
+                    if symbol.text in bodies:
+                        raise ValueError(f"Duplicate function {symbol.text} at lines {bodies[symbol.text]} and {symbol.line}")
+                    bodies[symbol.text]=symbol.line
+            depth+=1
+        elif token.text=="}":
+            depth-=1
     from ums_scenario.verification.layout import verify_layout_transaction
     verify_layout_transaction(stream, ends)
     from ums_scenario.verification.live_owners import verify_live_owners
