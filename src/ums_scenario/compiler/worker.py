@@ -467,7 +467,7 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), markers=(
             edges += ((profile_label, "profile"),)
         staged_bindings[owner]=(name,edges)
         if destinations and hasattr(staged_bindings, "record"):
-            staged_bindings.record(owner, destinations, fields)
+            staged_bindings.record(owner, destinations, fields, staging.get(owner, ()))
     if control_slots is not None:
         for variable, cell in fields:
             if variable.partition("[")[0] in control_locals:

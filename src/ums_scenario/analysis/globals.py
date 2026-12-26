@@ -100,13 +100,16 @@ class StagedBindings(dict):
     def __init__(self):
         super().__init__()
         self.frames = {}
+        self.staged_images = {}
 
-    def record(self, owner, destinations, fields):
+    def record(self, owner, destinations, fields, cases=()):
+        self.staged_images[owner] = tuple(cases)
         self.frames[owner] = (tuple(destinations), dict(fields))
 
     def clear(self):
         super().clear()
         self.frames.clear()
+        self.staged_images.clear()
 
 
 @dataclass

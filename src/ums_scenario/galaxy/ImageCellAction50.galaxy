@@ -1,0 +1,2 @@
+if (i0==@cell && !UMSF50_CellSave(k,@image,@window)) { return; }
+if (i0==@cell) { @image=UMSF50_CellRestore(k,@image,@window); if (DataTableGetString(true,"UMS.VerifyError")!="") { return; } }

@@ -1,0 +1,59 @@
+// Shared arrays can hold controls from different windows. Never remove
+// a handle until the current window and native type have both matched.
+bool UMSF50_CellOwned(int id,int window) {
+    return window>0 && DialogControlGetDialog(id)==window && DialogControlGetType(id)==c_triggerControlTypeImage;
+}
+
+bool UMSF50_CellSave(string key,int id,int window) {
+    if (id>0 && !UMSF50_CellOwned(id,window)) {
+        DataTableSetString(true,"UMS.Block","Foreign image cell "+key);
+        return false;
+    }
+    if (id>0) {
+        UMSX_StockPosition47(id);
+        UMS_SaveInt(key+"Cell",2);
+    } else {
+        UMS_SaveInt(key+"Cell",1);
+    }
+    return true;
+}
+
+bool UMSF50_CellRecord(string key,string parent) {
+    int state=UMS_LoadInt(key+"Cell");
+    if (state==1 || (state==2 && UMS_LoadBool(parent+"Live"))) { return true; }
+    DataTableSetString(true,"UMS.Block","Invalid image cell "+key);
+    return false;
+}
+
+int UMSF50_CellRestore(string key,int id,int window) {
+    int state=UMS_LoadInt(key+"Cell");
+    if (id>0 && !UMSF50_CellOwned(id,window)) {
+        DataTableSetString(true,"UMS.VerifyError","Foreign image cell "+key);
+        return id;
+    }
+    if (state==1) {
+        if (id>0) {
+            UMS_RegisterControl(key,0);
+            UMSL47_ForgetControl(id);
+            DialogControlDestroy(id);
+        }
+        return c_invalidDialogControlId;
+    }
+    if (state==2 && window>0) {
+        if (id<=0) { id=DialogControlCreate(window,c_triggerControlTypeImage); }
+        if (id>0 && UMSF50_CellOwned(id,window)) { return id; }
+    }
+    DataTableSetString(true,"UMS.VerifyError","Cannot restore image cell "+key);
+    return id;
+}
+
+bool UMSF50_CellCheck(string key,int id,int window) {
+    int state=UMS_LoadInt(key+"Cell");
+    if (state==1 && id<=0) { return true; }
+    if (state==2 && id>0 && UMSF50_CellOwned(id,window)) {
+        UMSX_CheckStock47(key,id);
+        return DataTableGetString(true,"UMS.VerifyError")=="";
+    }
+    DataTableSetString(true,"UMS.VerifyError","Image cell changed after layout "+key);
+    return false;
+}

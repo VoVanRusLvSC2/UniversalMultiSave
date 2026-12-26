@@ -43,6 +43,7 @@ class UIGraph:
     samples: dict[str, int] = field(default_factory=dict)
     fixed_windows: dict = field(default_factory=dict)
     fixed_cells: dict = field(default_factory=dict)
+    image_cells: dict = field(default_factory=dict)
     art_history: set[str] = field(default_factory=set)
     private_windows: dict[str, tuple[str, ...]] = field(default_factory=dict)
     cursor_owners: dict[str, str] = field(default_factory=dict)

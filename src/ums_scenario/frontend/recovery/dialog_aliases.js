@@ -276,3 +276,45 @@ function umsFrameIndices(source) {
     }
     return JSON.stringify([...indices].filter(([,value])=>value!==undefined));
 }
+
+// A pending destination identifies a cell, not a reconstruction route.
+// Reject the entire family if any other assignment or alias can replace it.
+function umsImageCellUses(source, wanted) {
+    const file=umsAnalysisFile("MapScript.galaxy",source);
+    if(file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return "[]";
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const text=n=>source.slice(n.pos,n.end).trim();
+    const uses=new Map(JSON.parse(wanted).map(name=>[name,[]]));
+    const actions=new Map([["DialogControlFadeTransparency",4],["DialogControlSetSize",4],
+                           ["libNtve_gf_SetDialogItemImage",3]]);
+    const stack=[file];
+    while(stack.length) {
+        const node=stack.pop();
+        sdk_utils.forEachChild(node,c=>{stack.push(c);});
+        if(tag(node)==="FunctionDeclaration" && node.body && actions.has(text(node.name))) return "[]";
+        if(tag(node)!=="Identifier") continue;
+        const name=text(node);
+        if(!uses.has(name)) continue;
+        const slot=node.parent;
+        if(tag(slot)==="VariableDeclaration" && slot.parent===file && slot.name===node && !slot.initializer)
+            continue;
+        if(tag(slot)==="ElementAccessExpression" && slot.expression===node) {
+            const op=slot.parent;
+            if(tag(op)==="CallExpression" && op.arguments[0]===slot &&
+               actions.get(text(op.expression))===op.arguments.length) continue;
+            if(tag(op)==="BinaryExpression" && op.left===slot && text(op.operatorToken)==="=" &&
+               tag(op.parent)==="ExpressionStatement") {
+                let fn=op;
+                while(fn && tag(fn)!=="FunctionDeclaration") fn=fn.parent;
+                if(fn && text(fn.name)==="InitGlobals" && text(op.right)==="c_invalidDialogControlId") continue;
+                if(fn && tag(slot.argumentExpression)==="Identifier" && tag(op.right)==="CallExpression" &&
+                   text(op.right.expression)==="DialogControlLastCreated" && !op.right.arguments.length) {
+                    uses.get(name).push([text(fn.name),text(slot.argumentExpression)]);
+                    continue;
+                }
+            }
+        }
+        uses.delete(name);
+    }
+    return JSON.stringify([...uses]);
+}

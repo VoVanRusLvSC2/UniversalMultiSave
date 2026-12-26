@@ -1,0 +1,151 @@
+"""A shared image array needs independent lifetime checks for each parent."""
+import quickjs
+from types import SimpleNamespace
+from widget_vm48 import install
+from ums_scenario.compiler.image_cells import bind, emit
+from ums_scenario.compiler.pending_ui import StageCase
+from ums_scenario.analysis.globals import StagedBindings
+from ums_scenario.templates import galaxy
+from ums_scenario.frontend.recovery_ast import index
+
+
+path = "gv_images[i0]"
+source = """
+int[5] gv_images;
+void A(){ int cell; cell=2; gv_images[cell]=DialogControlLastCreated(); }
+void B(){ int cell; cell=3; gv_images[cell]=DialogControlLastCreated(); }
+"""
+staged = StagedBindings()
+triggers = {}
+for cell, func, parent in [(2, "A", "gv_left"), (3, "B", "gv_right")]:
+    trigger = "gt_" + func
+    triggers[trigger] = func
+    edges = {1:(parent, False), 2:("gv_images[cell]", True)}
+    staged[cell] = trigger, tuple(edges.values())
+    case = StageCase(2, True, f"DialogControlCreate({parent}, c_triggerControlTypeImage)",
+                     [], (("uwDataint1", "5", str(cell)),))
+    staged.record(cell, edges, {"cell":"uwDataint1"}, [case])
+
+
+def routes(code):
+    report = [f"Partial\tControl\t{path}\tExisting control"]
+    scripts = SimpleNamespace(staged_bindings=staged, include_names=set())
+    return bind(code, scripts, triggers, {"gv_left", "gv_right"},
+                [(path, "Control", [("i0", 5)])], report, set())
+
+
+cells = routes(source)[path]
+assert cells == ((2, "gv_left"), (3, "gv_right"))
+for other in ("Alien(gv_images[2]);", "gv_images[2]=0;", "gv_images[1]=DialogControlLastCreated();"):
+    assert not routes(source + "void Other(){"+other+"}")
+assert not routes(source.replace("images[cell]", "images[next]"))
+
+vm = quickjs.Context()
+vm.eval("""
+let controls=new Map(), bank=new Map(), retired=[], error="", serial=40;
+const c_triggerControlTypeImage=7, c_invalidDialogControlId=-1;
+function UMS_SaveInt(k,v){bank.set(k,v)}
+function UMS_LoadInt(k){return bank.get(k)||0}
+function UMS_LoadBool(k){return bank.get(k)===true}
+function DataTableSetString(_,k,v){error=v}
+function DataTableGetString(_,k){return error}
+function UMSX_StockPosition47(){}
+function UMSX_CheckStock47(){}
+function UMS_RegisterControl(){}
+function UMSL47_ForgetControl(id){retired.push(id)}
+function DialogControlDestroy(id){controls.delete(id)}
+function DialogControlGetDialog(id){return controls.get(id)[0]}
+function DialogControlGetType(id){return controls.get(id)[1]}
+function DialogControlCreate(parent,type){controls.set(++serial,[parent,type]);return serial}
+let gv_left=11, gv_right=12, gv_images=[0,0,DialogControlCreate(11,7),0,99];
+""")
+helper = galaxy("ImageCell50")
+assert not index(helper)["errors"]
+install(vm,helper)
+output = SimpleNamespace(checks=[],stock_checks=[])
+for save, operation in ((True, "capture"), (False, "restore")):
+    body = emit(cells, path, path, save, "", output)
+    vm.eval("function "+operation+"(){for(let i0=0;i0<5;i0++){let k='X'+i0;"+body+"}}")
+assert len(output.checks)==len(output.stock_checks)==2
+vm.eval("""
+capture();
+bank.set("leftLive",true);
+for(let count=0;count<100;count++){
+    DialogControlDestroy(gv_images[2]);
+    gv_images[2]=-1;
+    gv_images[3]=DialogControlCreate(12,7);
+    restore();restore();
+    if(error || controls.size!==1 || gv_images[3]!==-1 || gv_images[4]!==99 ||
+       !UMSF50_CellCheck("X2",gv_images[2],11) || !UMSF50_CellCheck("X3",gv_images[3],12))
+       throw Error("failed rollback "+count);
+}
+""")
+assert vm.eval("retired.length===100 && UMSF50_CellRecord('X2','left')")
+assert vm.eval("!UMSF50_CellRecord('X2','missing')")
+assert vm.eval("bank.set('X2Cell',5); !UMSF50_CellRecord('X2','left')")
+assert vm.eval("""
+bank.set('X2Cell',2);error="";
+let foreign=DialogControlCreate(11,7);
+gv_images[3]=foreign;
+restore();
+error.includes('Foreign') && controls.has(foreign) && retired.length===100
+""")
+print("PASS shared image cells, 100 repeated rollbacks, damaged record and foreign parent")
+
+# Carry a real wait worker through field generation, then corrupt each phase.
+from ums_scenario.analysis.globals import ScriptState
+from ums_scenario.fields import generate
+from ums_scenario.waits import wait_worker
+from ums_scenario.verification.image_cells import verify
+from ums_scenario.parser.lexer import tokens, pairs
+
+body = """
+    int lv_cell;
+    // Variable Initialization
+    lv_cell=2;
+    // Actions
+    if (!runActions) {return true;}
+    DialogCreate(300,100,c_anchorCenter,0,0,true);
+    Wait(0.0,c_timeGame);
+    gv_page=DialogLastCreated();
+    DialogControlCreate(gv_page,c_triggerControlTypeImage);
+    Wait(0.0,c_timeGame);
+    DialogControlSetPosition(DialogControlLastCreated(),PlayerGroupAll(),c_anchorTop,0,0);
+    gv_images[lv_cell]=DialogControlLastCreated();
+    DialogControlSetSize(gv_images[lv_cell],PlayerGroupAll(),300,40);
+    return true;
+"""
+author = """
+int gv_page;
+int[5] gv_images;
+trigger gt_open;
+bool gt_open_Func(bool testConds,bool runActions){
+""" + body + """
+}
+void gt_open_Init(){
+    gt_open=TriggerCreate("gt_open_Func");
+    TriggerAddEventMapInit(gt_open);
+}
+void InitTriggers(){gt_open_Init();}
+void InitMap(){InitTriggers();}
+"""
+scripts = ScriptState()
+worker = wait_worker("gt_open",body,1,author,staging={},staged_bindings=scripts.staged_bindings)[0]
+generated, report = generate(author,(),(),expanded=True,transformed=worker,scripts=scripts)
+assert "ImageCell50\tControl\tgv_images[i0]\t2\tgv_page" in report
+assert not index(generated)["errors"]
+
+
+def check(code):
+    stream = list(tokens(code))
+    verify(stream,pairs(stream),report.splitlines())
+
+
+check(generated)
+for call in ("CellSave(k,", "CellRestore(k,", "CellRecord(\"", "CellCheck(\"", "CellOwned(int"):
+    try:
+        check(generated.replace("UMSF50_"+call, "Lost"+call))
+    except ValueError:
+        continue
+    raise AssertionError(call)
+print("PASS wait worker and generated array lifecycle reject damaged capture, restore and readback")

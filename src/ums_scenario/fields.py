@@ -1203,9 +1203,20 @@ def generate(
     seat_children={value[0] for value in seat_pairs.values()}
     if copies:
         signature=control_copies.certify(copies,staged,signature,report,checks)
-    schema = hashlib.sha256(repr(signature).encode()).hexdigest()[:16]
     from .compiler.dialogs import field_names
     conflicts, labels = field_names(scripts, code)
+    if expanded and builders:
+        from .compiler.image_cells import bind
+        graph.image_cells = bind(source, scripts, fixed_triggers, builders.keys() & eligible,
+                                 rows, report, specialized | live_links.keys() | positioned, conflicts)
+        if graph.image_cells:
+            signature = (signature, "fixed-image-cells50", sorted(graph.image_cells.items()))
+            if not any("void UMSL47_ForgetControl(" in line for line in lines):
+                lines.append(galaxy("ForgetControl"))
+            if not any("void UMSX_StockPosition47(" in line for line in lines):
+                lines.append(galaxy("StockPosition"))
+            lines.append(galaxy("ImageCell50"))
+    schema = hashlib.sha256(repr(signature).encode()).hexdigest()[:16]
     from . import field_emit as emit
     from .compiler.widget_slots import bind_panels, resolve_slots
     widget_slots = resolve_slots(fade_rows, scripts, observed, isolated, unbound_cells, scalar)
@@ -1263,7 +1274,7 @@ def generate(
     if expanded:
         prepare=galaxy("PrepareUI")
         if stock_checks:
-            dims=max(len(d) for path,_,d in rows if path in passive or path in positioned or path in seat_pairs or path in graph.delayed_clicks or path in graph.registered_windows or (shared_recipes and path in shared_recipes.stock))
+            dims=max(len(d) for path,_,d in rows if path in graph.image_cells or path in passive or path in positioned or path in seat_pairs or path in graph.delayed_clicks or path in graph.registered_windows or (shared_recipes and path in shared_recipes.stock))
             if shared_recipes and shared_recipes.stock:
                 dims=max(dims,1)
             declarations=["    string k;"] + [f"    int i{i};" for i in range(dims)]

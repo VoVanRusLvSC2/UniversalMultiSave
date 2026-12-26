@@ -843,6 +843,8 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
     verify_child_state(stream,ends,startup)
     from ums_scenario.verification.child_presence import verify_child_presence
     verify_child_presence(stream, ends, startup)
+    from ums_scenario.verification.image_cells import verify as verify_image_cells
+    verify_image_cells(stream, ends, startup)
     paired=verify_image_pairs(stream,ends,startup)
     if inventory is not None and paired:
         inventory["imagePairs"]=paired
