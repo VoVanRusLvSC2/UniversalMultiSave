@@ -34,7 +34,11 @@ code,_=generate(source,(),(),expanded=True)
 prepare,=[l for l in code.splitlines() if "Window creation failed" in l]
 restore,=[l for l in code.splitlines() if "UMS_WindowState(k,gv_window,false)" in l]
 assert "TimerWindowLastCreated" not in prepare+restore
+from widget_vm48 import install
+from ums_scenario.templates import galaxy
 vm=quickjs.Context()
+assert "UMSF49_CheckWindowPresence" in restore
+install(vm,galaxy("WindowRecord49").replace("timer clock","clock"))
 vm.eval("""
 let k="win",gv_window=0,gv_clock=11,serial=20,live=true,failed=false,error="",style,anchor;
 const c_timerWindowStyleVerticalTitleTime=3,c_anchorTop=1,StringExternal=String;
@@ -56,6 +60,12 @@ for(let i=0;i<100;i++){
  anchor=null;style=0;run();
  if(error||gv_window!==id||style!==3||anchor.join()!=="1,0,100")throw Error("layout");
 }
+live=false;
+let retired=0;
+function TimerWindowDestroy(id){if(id!==gv_window) throw Error("wrong window");retired++;}
+run();run();
+if(error||gv_window!==0||retired!==1)throw Error("vacant slot");
+live=true;
 failed=true;gv_window=0;run();
 if(error!=="UMS.VerifyError"||gv_window!==0)throw Error("failed constructor");
 failed=false;gv_clock=null;run();
