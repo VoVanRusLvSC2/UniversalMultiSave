@@ -202,3 +202,13 @@ for(let i=0;i<100;i++){
 }
 """)
 print("PASS rotation journal x100, zero, missing, changed and per-seat scope")
+
+caption='libNtve_gf_SetDialogItemText(DialogControlLastCreated(),StringExternal("Score")+IntToText(i),PlayerGroupAll());'
+for action, expected in ((caption,1),(caption.replace("IntToText(i)", "ReadAndCreate(i)"),0),
+                         (caption.replace("PlayerGroupAll()", "PlayerGroupSingle(1)"),0)):
+    state,_=scan(source.replace(button+button,label+action+style+button))
+    code,report=generate("",[],[],expanded=True,scripts=state)
+    assert report.count("RegisteredControl49")==expected,report[:650]
+    if expected:
+        verify(code,factories=widget_factories(report.splitlines()),startup=report.splitlines())
+print("PASS anonymous localized caption and style require a closed cursor and safe expressions")

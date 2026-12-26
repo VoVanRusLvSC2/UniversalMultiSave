@@ -129,6 +129,15 @@ function umsAnonymousSlots(left,file,{tag,spell,call,path,argument,sdkUI,keepsDi
             if(tag(next)==="IfStatement" || /^libNtve_gf_CreateDialogItem/.test(name))
                 return replacesCursor(next) ? [...writes].sort() : null;
             if(tag(next)!=="ExpressionStatement" || !sdkUI(expr)) return null;
+            // A typed caption is captured per seat. Do not replay the expression:
+            // a localized value may have depended on scores that have since changed.
+            if(label && name==="libNtve_gf_SetDialogItemText" && expr.arguments.length===3 &&
+               call(expr.arguments[0])==="DialogControlLastCreated" && sdkUI(expr.arguments[0]) &&
+               call(expr.arguments[2])==="PlayerGroupAll" && safeCall(call(expr.arguments[2])) &&
+               !expr.arguments[2].arguments.length && stable(expr.arguments[1]) && !readsLast(expr.arguments[1])) {
+                writes.add(name);
+                continue;
+            }
             const [item,value,group]=expr.arguments;
             if(expr.arguments.length!==3 || call(item)!=="DialogControlLastCreated" || !sdkUI(item) ||
                call(group)!=="PlayerGroupAll" || !safeCall(call(group)) || group.arguments.length) return null;
