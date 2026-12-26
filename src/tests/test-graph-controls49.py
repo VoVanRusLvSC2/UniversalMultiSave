@@ -54,7 +54,7 @@ from ums_scenario.templates import galaxy
 vm=quickjs.Context()
 install(vm,galaxy("GraphControl49").replace("string issue;",'string issue="";'))
 vm.eval("""
-const c_triggerControlTypeButton=1,c_triggerControlTypeLabel=3,c_maxPlayers=3,c_triggerControlTypeImage=2,c_triggerControlTypeCheckBox=4,c_playerTypeUser=1,c_playerStatusActive=1;
+const c_triggerControlTypeButton=1,c_triggerControlTypeLabel=3,c_maxPlayers=3,c_triggerControlTypeImage=2,c_triggerControlTypeCheckBox=4,c_triggerControlTypeEditBox=7,c_playerTypeUser=1,c_playerStatusActive=1;
 const bank=new Map(),table=new Map(),errors=[];
 let parent,child,kind;
 const UMS_LoadInt=k=>bank.get(k)||0, UMS_LoadBool=k=>!!bank.get(k);
