@@ -44,8 +44,6 @@ def verify(words, ends, rows):
     from . import window_art
     window_art.verify(words, ends, [(r[2],r[3]) for r in art])
     phases={"UMS_AutoSave","UMS_AutoCheckFields","UMS_AutoPrepareFields","UMS_AutoRestore"}
-    if len(histories)>1:
-        phases.add("UMSX_Prepare")
     bodies={}
     for i,name in enumerate(words[:-2]):
         if name in phases and words[i+1]=="(":
@@ -61,9 +59,12 @@ def verify(words, ends, rows):
         expected={"UMS_AutoSave":"if(!UMSF49_ArtOrder(0)){return;}",
                   "UMS_AutoCheckFields":"if(!UMSF49_ArtOrder(1)){returnfalse;}",
                   "UMS_AutoRestore":"if(!UMSF49_ArtOrder(2)){return;}",
-                  "UMSX_Prepare":"if(!UMSF49_ArtOrder(3)){returnfalse;}UMSX_BeginLayout();"}
+                  "UMS_AutoPrepareFields":"if(!UMSF49_ArtOrder(3)){return;}"}
         if words.count("UMSF49_ArtOrder")!=5 or any(bodies[k].count(v)!=1 for k,v in expected.items()):
             raise ValueError("Missing or repeated art order transfer")
+        prepare=bodies["UMS_AutoPrepareFields"]
+        if prepare.index("UMSF49_ArtOrder")>prepare.index("UMSF49_ArtPrepare"):
+            raise ValueError("Artwork sequence applied after a local window")
     from ..source import shape
     selectors={shape(r[2]):r[3].split(",") for r in (line.split("\t") for line in rows) if r[0]=="SelectorArray49"}
     stages={r[2]:r[3:7] for r in (line.split("\t") for line in rows) if r[0]=="StagedChild49"}

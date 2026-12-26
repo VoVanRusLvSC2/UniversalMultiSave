@@ -260,11 +260,14 @@ sibling=record.replace("int lv_window;", "int lv_window; int lv_other;")
 sibling=sibling.replace("void InitGlobals(){","void Other(){"+source.split("void Init(){")[1].replace("gv_ui","gv_panel.lv_other")+"void InitGlobals(){gv_panel.lv_other=c_invalidDialogId;")
 hand=Handoffs(sibling)
 code,report=generate(sibling,[],[],expanded=True,handoffs=hand)
+from ums_scenario.verification.layout import verify_layout_transaction
 assert len(hand.art)==2, hand.art
 packed=hand.apply()+"\n"+code
 verify_worker(packed)
 audit(packed)
 audit(index_table_names(packed))
+stream=list(tokens(packed))
+assert verify_layout_transaction(stream,pairs(stream))
 for phase in range(4):
     try:
         audit(packed.replace(f"UMSF49_ArtOrder({phase})","true"))

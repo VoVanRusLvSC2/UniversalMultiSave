@@ -188,6 +188,8 @@ def transfer(lines: list[str], plan: FieldLayout,
             f"    int i{i};"
             for i in range(max((len(a) for _, _, a in plan.rows), default=0))
         ]
+        if action=="Prepare" and len(ui.graph.art_history)>1:
+            lines.append("    if (!UMSF49_ArtOrder(3)) { return; }")
         if ui.isolated_io and action in ("Save","Prepare"):
             lines.append("    UMSL47_LinkBegin();")
         lines.extend(local_panels.bind(action,ui.hosts))

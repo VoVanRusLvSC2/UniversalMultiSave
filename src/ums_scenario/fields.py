@@ -1243,9 +1243,6 @@ def generate(
     )
     if expanded:
         prepare=galaxy("PrepareUI")
-        if len(graph.art_history)>1:
-            prepare=prepare.replace("    UMSX_BeginLayout();",
-                "    if (!UMSF49_ArtOrder(3)) { return false; }\n    UMSX_BeginLayout();")
         if stock_checks:
             dims=max(len(d) for path,_,d in rows if path in passive or path in positioned or path in seat_pairs or path in graph.delayed_clicks or path in graph.registered_windows or (shared_recipes and path in shared_recipes.stock))
             if shared_recipes and shared_recipes.stock:
