@@ -327,3 +327,33 @@ for damaged in ([program], [code], [program,code.replace(claim,"0")],
     except ValueError:
         continue
     raise AssertionError("missing or corrupted bounded replay claim")
+
+# Exercise the generated rollback branch independently of the original
+# allocation. Reuse an ID owned by a different parent on alternating loads.
+import quickjs
+from ums_scenario.compiler.widget_slots import WidgetSlot
+slot=WidgetSlot("Control",borrowed=True,replay_parent="parent")
+body=slot.guard("restore(child);","child",False)
+assert "Missing borrowed child " in code and "WasZero49" in code
+ctx=quickjs.Context()
+ctx.eval("""
+let k="cell",parent=10,child=0,live=false,zero=false,actual=10,removed=0,restored=0,err="";
+const c_invalidDialogControlId=-1;
+function UMS_LoadBool(key){ return key===k+"UILive"?live:zero; }
+function UMSL48_OwnsChild(key,c,p){return c>0 && actual===p;}
+function UMSL47_ForgetControl(c){if(c!==child)throw Error();}
+function UMSL47_DialogControlDestroy(c){removed++;}
+function DataTableSetString(scope,key,value){err=value;}
+function restore(c){restored++;}
+function load(){"""+body+"""}
+for(let i=0;i<100;i++){
+    zero=i%2===0; actual=zero?10:20; child=i+1; live=false;
+    load(); load();
+    if(child!==(zero?0:-1)||err)throw Error("absent slot");
+    live=true; actual=10; child=i+2; load();
+}
+if(removed!==50||restored!==100||err)throw Error("repeated retirement");
+actual=20; load();
+if(!err||restored!==100)throw Error("unowned restore");
+""")
+print("PASS bounded replay retires only owned future cells and preserves zero x100")

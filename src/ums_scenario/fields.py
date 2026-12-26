@@ -1028,7 +1028,7 @@ def generate(
     conflicts, labels = field_names(scripts, code)
     from . import field_emit as emit
     from .compiler.widget_slots import resolve_slots
-    widget_slots = resolve_slots(fade_rows, scripts, observed, isolated, unbound_cells)
+    widget_slots = resolve_slots(fade_rows, scripts, observed, isolated, unbound_cells, scalar)
     emit.transfer(lines,
         emit.FieldLayout(
             rows=rows, expanded=expanded, revision=revision, schema=schema,

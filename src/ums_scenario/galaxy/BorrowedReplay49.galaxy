@@ -1,0 +1,16 @@
+// Parent reconstruction creates its entire bounded array. A slot deleted
+// before the checkpoint must not become a live target for a sleeping worker.
+if (!UMS_LoadBool(k+"UILive")) {
+    if (UMSL48_OwnsChild(k,@child,@parent)) {
+        UMSL47_ForgetControl(@child);
+        UMSL47_DialogControlDestroy(@child);
+    }
+    if (UMS_LoadBool(k+"WasZero49")) { @child=0; }
+    else { @child=c_invalidDialogControlId; }
+}
+else if (!UMSL48_OwnsChild(k,@child,@parent)) {
+    DataTableSetString(true,"UMS.VerifyError","Missing borrowed child "+k);
+}
+else {
+    @restore
+}

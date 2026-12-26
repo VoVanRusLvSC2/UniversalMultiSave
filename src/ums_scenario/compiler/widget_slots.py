@@ -12,6 +12,7 @@ class WidgetSlot:
     parent: str = ""
     branches: int = 0
     borrowed: bool = False
+    replay_parent: str = ""
 
     def owns(self, key, handle):
         if self.parent:
@@ -24,6 +25,12 @@ class WidgetSlot:
         control = str(self.kind == "Control").lower()
         absent = (f"UMSL_Widget(k,0,0,true,{phase});" if self.parent
                   else f"UMSL47_Widget(k,0,{control},{phase});")
+        if self.replay_parent and save:
+            absent = f'UMS_SaveBool(k+"WasZero49",{handle}==0); ' + absent
+        if self.replay_parent and not save:
+            from ..templates import galaxy
+            return (galaxy("BorrowedReplay49").replace("@child",handle)
+                    .replace("@parent",self.replay_parent).replace("@restore",statement))
         return f"if ({self.owns('k',handle)}) {{ {statement} }} else {{ {absent} }}"
 
     def evidence(self, path):
@@ -35,13 +42,16 @@ class WidgetSlot:
         return f"{tag}\t{self.kind}\t{path}\tConstructor result with generation check"
 
 
-def resolve_slots(rows, scripts, observed, isolated, gaps):
+def resolve_slots(rows, scripts, observed, isolated, gaps, scalar=()):
     """Resolve after literal expansion, before building separate transfer phases.
 
     Factories carry their own capture and rebuild checks. Their fades still
     need the same keyed predicate. Never infer ownership from a live ID.
     """
     result = {}
+    replay = {member:owner for owner in scalar
+              for member in scripts.scalar_widgets.get(owner, (None,None,()))[2]
+              if member in scripts.borrowed_controls}
     for path, kind, _ in rows:
         if path in gaps:
             continue
@@ -55,5 +65,5 @@ def resolve_slots(rows, scripts, observed, isolated, gaps):
         borrowed = name in scripts.borrowed_controls
         branches = scripts.branch_claims.get(name, 0)
         if borrowed or branches or name in scripts.direct_claims or path in scripts.observed_cells:
-            result[path] = WidgetSlot(kind, branches=branches, borrowed=borrowed)
+            result[path] = WidgetSlot(kind, branches=branches, borrowed=borrowed, replay_parent=replay.get(name,""))
     return result
