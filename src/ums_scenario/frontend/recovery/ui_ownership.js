@@ -615,6 +615,21 @@ function umsWidgets(file,text,lazy=[]) {
     // Resolve a LastCreated window through its indexed handoff only inside
     // the same straight-line block. The ordinary owner proof already ruled
     // out calls that change the window. Also rule out cursor changes here.
+    // These setters borrow the current control. They neither publish a
+    // different parent nor write the local loop cursor. Keep this proof
+    // separate from the property journal and from general call purity.
+    function keepsWindowAxis(expr) {
+        if (journalOnly(expr)) return true;
+        if (!sdkUI(expr) || !["libNtve_gf_SetDialogItemStyle",
+                "libNtve_gf_SetDialogItemText","libNtve_gf_SetDialogItemImage",
+                "libNtve_gf_SetDialogItemImageType","libNtve_gf_SetDialogItemColor",
+                "libNtve_gf_SetDialogItemTooltip"].includes(call(expr))) return false;
+        const [item,value,group]=expr.arguments;
+        return expr.arguments.length===3 && call(item)==="DialogControlLastCreated" &&
+            sdkUI(item) && call(group)==="PlayerGroupAll" && !group.arguments.length &&
+            !defs.has(call(group)) && !hiddenCalls.has(call(group)) &&
+            stableArguments(expr) && safeArguments([value]);
+    }
     function windowAxis(list,at,site,lhs) {
         if (!site.startsWith("#") || !stableArguments(list[at].expression)) return null;
         let target=null;
@@ -630,7 +645,7 @@ function umsWidgets(file,text,lazy=[]) {
                 target={parent:path(expr.left),axes};
                 continue;
             }
-            if (!target && !journalOnly(expr) && !(tag(expr)==="BinaryExpression" &&
+            if (!target && !keepsWindowAxis(expr) && !(tag(expr)==="BinaryExpression" &&
                 tag(expr.operatorToken)==="EqualsToken" && claimIndices(expr.left) &&
                 call(expr.right)==="DialogControlLastCreated" && sdkUI(expr.right)) &&
                 !(sdkUI(expr) && stockType(expr) && stableArguments(expr))) return null;
@@ -873,7 +888,7 @@ function umsWidgets(file,text,lazy=[]) {
                     if (!parent || parent.includes("?")) return false;
                 }
                 const indirect=c && !parentArg && call(arg)==="DialogLastCreated" && sdkUI(arg) &&
-                    list.slice(i+1,list.indexOf(n.parent)).every(s=>journalOnly(s.expression)) &&
+                    list.slice(i+1,list.indexOf(n.parent)).every(s=>keepsWindowAxis(s.expression)) &&
                     windowAxis(list,i,parent,n.left);
                 if (indirect) parent=indirect.parent;
                 if (c && parent.includes("[]"))

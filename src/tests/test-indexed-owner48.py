@@ -291,3 +291,13 @@ bank.set(dataKey,sample.join(" "));
 expect(UMSF49_VerifyWindow(probeKey,probeId));
 """)
 print("PASS post-restore window flags, channel, priority and remapped curtain visibility")
+
+style = 'libNtve_gf_SetDialogItemStyle(DialogControlLastCreated(),"Title",PlayerGroupAll());'
+styled = handoff.replace(middle, "libNtve_gf_CreateDialogItemLabel(DialogLastCreated(),10,10,c_anchorTop,0,0,StringToText(\"\"),Color(1,1,1),false,0.0);"+style+middle)
+check(styled, "gv_host[i0]")
+check(handoff.replace("    gv_item",style+" gv_item"), "gv_host[i0]")
+for change in [style.replace('"Title"', 'Other()'),style.replace('"Title"', 'i++'),
+               style.replace("PlayerGroupAll()", "PlayerGroupSingle(i++)")]:
+    check(styled.replace(style,change))
+check(styled+'void libNtve_gf_SetDialogItemStyle(int id,string style,playergroup g){}')
+print("PASS indexed parent across stock decorators rejects shadowed functions and index writes")
