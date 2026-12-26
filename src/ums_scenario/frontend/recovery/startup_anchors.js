@@ -248,25 +248,43 @@ function umsStockForms(file,{tag,spell,call,argument,sdkUI,defs,hiddenCalls,loca
         return call(n)==="libNtve_gf_SetDialogItemChecked" && n.arguments.length===3 &&
             !defs.has(call(n)) && !hiddenCalls.has(call(n));
     }
-    // A user helper may take the handle by value and pass it only to the
-    // checked setter. Any other read, assignment or onward call is an escape.
-    function accepts(n,ref) {
-        const fn=defs.get(call(n)), pos=n.arguments.indexOf(ref);
-        if(!fn?.body || pos<0 || !fn.parameters[pos] || spell(fn.parameters[pos].type)!=="int") return false;
-        const id=spell(fn.parameters[pos].name), work=[fn.body];
+    function checkedAccess(n,ref) {
+        if(tag(n)!=="CallExpression" || n.arguments[0]!==ref) return false;
+        const name=call(n);
+        return setter(n) || (name==="libNtve_gf_DialogItemIsChecked" &&
+            n.arguments.length===2 && !defs.has(name) && !hiddenCalls.has(name));
+    }
+    // Helpers may persist a boolean to a profile. Prove that the handle
+    // itself never escapes and keep every helper out of the replay recipe.
+    const closedParameters=new Set();
+    function accepts(n,ref,helpers,active=new Set()) {
+        const name=call(n), fn=defs.get(name), pos=n.arguments.indexOf(ref);
+        if(!fn?.body || pos<0 || hiddenCalls.has(name) || active.has(name) || active.size>=32 ||
+           fn.parameters.length!==n.arguments.length || spell(fn.parameters[pos].type)!=="int") return false;
+        const parameter=fn.parameters[pos];
+        // Reuse a proof only within the current field so helper dependencies
+        // are never omitted from the cross-library check.
+        if(closedParameters.has(parameter)) return true;
+        const id=spell(parameter.name), work=[fn.body];
+        active.add(name);
         let count=0;
         while(work.length) {
             const x=work.pop();
             sdk_utils.forEachChild(x,c=>{work.push(c);});
             if(tag(x)==="Identifier" && spell(x)===id) {
-                if(!setter(x.parent) || x.parent.arguments[0]!==x) return false;
+                if(!checkedAccess(x.parent,x) && (tag(x.parent)!=="CallExpression" ||
+                   !accepts(x.parent,x,helpers,active))) return false;
+                helpers.add(call(x.parent));
                 count++;
             }
         }
+        active.delete(name);
+        if(count>0) closedParameters.add(parameter);
         return count>0;
     }
     function checked(name,left) {
-        const events=[],helpers=[];
+        closedParameters.clear();
+        const events=[],helpers=new Set();
         for(const ref of uses.get(name)||[]) {
             const p=ref.parent;
             if(ref===left || (tag(p)==="VariableDeclaration" && p.name===ref && !p.initializer)) continue;
@@ -275,11 +293,11 @@ function umsStockForms(file,{tag,spell,call,argument,sdkUI,defs,hiddenCalls,loca
                 call(p.left)==="EventDialogControl" && !defs.has(call(p.left)) && !hiddenCalls.has(call(p.left))) {
                 events.push(containingFunction(p));continue;
             }
-            if(tag(p)==="CallExpression" && setter(p) && p.arguments[0]===ref) continue;
-            if(tag(p)==="CallExpression" && accepts(p,ref)) {helpers.push(call(p));continue;}
+            if(checkedAccess(p,ref)) {helpers.add(call(p));continue;}
+            if(tag(p)==="CallExpression" && accepts(p,ref,helpers)) {helpers.add(call(p));continue;}
             return null;
         }
-        return {events,helpers};
+        return {events,helpers:[...helpers]};
     }
     const forms=[];
     for(const start of starts) {

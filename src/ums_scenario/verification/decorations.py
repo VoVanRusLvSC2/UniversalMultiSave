@@ -198,7 +198,12 @@ def verify_forms(words, ends, rows, raw, split):
         owner, total, fields = forms[fn]
         names = []
         calls = 0
+        allowed = {"if", "DialogCreate", "DialogLastCreated", "StringExternal", "StringToText",
+                   "Color", "ColorWithAlpha", "DataTableSetString",
+                   *("UMSX_libNtve_gf_CreateDialogItem"+kind for kind in ("Label","Button","CheckBox"))}
         for j in range(i+4, ends[i+3]):
+            if words[j+1]=="(" and words[j].isidentifier() and words[j] not in allowed:
+                raise ValueError(f"Unexpected call {words[j]} in stock form {owner}")
             if not words[j].startswith("UMSX_libNtve_gf_CreateDialogItem"):
                 continue
             calls += 1
