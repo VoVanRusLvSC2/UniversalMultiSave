@@ -107,3 +107,42 @@ for change in ("stop=0", "stop=RandomInt(0,2)"):
     assert "gv_icon" not in direct(handoff.replace("stop=2", change))
 assert "gv_icon" not in direct(handoff.replace("i=1;", "i=1;Use(DialogControlLastCreated());"))
 print("PASS scalar handoff through an independent constructor loop")
+
+def through_helper(body):
+    prefix="void Change(int id){"+body+"}\nvoid Update(int n){Change(n); }\n"
+    text=prefix+source.replace("    Render();","    Update(9);Render();")
+    return index(project(text))["widgets"]["callerOwners"]
+
+assert len(through_helper("DialogControlSetEnabled(id,PlayerGroupAll(),false);"))==2
+for body in ("DialogCreate(50,50,c_anchorTop,0,0,false);",
+             "DialogControlSetEnabled(id,Unknown(),true);",
+             "DialogControlSetEnabled(id,PlayerGroupAll());",
+             "Wait(1,c_timeGame);", "Update(id);"):
+    assert not through_helper(body),body
+print("PASS ownership across nested stock setters and rejection of changed or opaque parents")
+
+handoff="""
+int[3] gv_icon;
+int[3] gv_host;
+void Populate(int window,int i){
+    int offset;
+    offset=3;
+    DialogControlCreate(window,c_triggerControlTypeLabel);
+}
+void Emit(){
+    int i;
+    for(i=0;i<3;i+=1){
+        DialogControlCreate(17,c_triggerControlTypeImage);
+        gv_icon[i]=DialogControlLastCreated();
+        DialogCreate(40,40,c_anchorTop,0,0,false);
+        gv_host[i]=DialogLastCreated();
+        Populate(gv_host[i],i);
+    }
+}
+"""
+assert "gv_icon[]" in direct(handoff)
+for old,new in (("gv_host[i]=", "gv_host[0]="),("Populate(gv_host[i],i)", "Populate(gv_host[i],Next())"),
+                ("DialogControlCreate(window", "Use(DialogControlLastCreated());DialogControlCreate(window"),
+                ("DialogCreate(40", "DialogCreate(Next()")):
+    assert "gv_icon[]" not in direct(handoff.replace(old,new)),old
+print("PASS indexed window handoff with independent builder and fixed local selector")

@@ -264,6 +264,11 @@ function umsWidgets(file,text,lazy=[]) {
         dispatches.set(name,true);
         return true;
     }
+    // A verified setter has the same effect inside an ordinary helper.
+    // The traversal still checks every argument and rejects opaque calls.
+    function preservesWindowCall(node) {
+        return sdkUI(node) && /^(?:DialogControlGetOffset[XY]|DialogControlCreate|DialogControlSet[A-Za-z0-9_]+|libNtve_gf_SetDialogItem[A-Za-z0-9_]+|DialogControlFadeTransparency|DialogSetSize|DialogSetVisible|DialogSetImage(?:Visible)?|DialogSetFullscreen|DialogSetTransparency|libNtve_gf_CreateDialogItem(?:Image|Label|Button|CheckBox)|libNtve_gf_SetDialogItem(?:Color|Style))$/.test(call(node));
+    }
     const preservesWindow = new Map();
     function ownerHelper(name) {
         if(!defs.get(name)?.body || hiddenCalls.has(name)) return false;
@@ -279,7 +284,7 @@ function umsWidgets(file,text,lazy=[]) {
                 const child=call(node);
                 safe=!!child && !hiddenCalls.has(child) && (defs.has(child)
                     ? ownerHelper(child)
-                    : umsOwnerNeutral.get(child)===node.arguments.length || preservesLast(child));
+                    : umsOwnerNeutral.get(child)===node.arguments.length || preservesLast(child) || preservesWindowCall(node));
             }
             sdk_utils.forEachChild(node,c=>{stack.push(c);});
         }
@@ -295,8 +300,7 @@ function umsWidgets(file,text,lazy=[]) {
             const neutral=name && (umsDialogNeutral.get(name)===a.arguments.length ||
                 (ownerTrace && umsOwnerNeutral.get(name)===a.arguments.length)) &&
                 !defs.has(name) && !hiddenCalls.has(name);
-            if (tag(a)==="CallExpression" && !neutral && !(ownerTrace && ownerHelper(name)) && !preservesLast(name) && !controlParent(a) && !privateDispatch(name) && (!sdkUI(a) ||
-                !/^(?:DialogControlGetOffset[XY]|DialogControlCreate|DialogControlSet[A-Za-z0-9_]+|libNtve_gf_SetDialogItem[A-Za-z0-9_]+|DialogControlFadeTransparency|DialogSetSize|DialogSetVisible|DialogSetImage(?:Visible)?|DialogSetFullscreen|DialogSetTransparency|libNtve_gf_CreateDialogItem(?:Image|Label|Button|CheckBox)|libNtve_gf_SetDialogItem(?:Color|Style))$/.test(call(a)))) {
+            if (tag(a)==="CallExpression" && !neutral && !(ownerTrace && ownerHelper(name)) && !preservesLast(name) && !controlParent(a) && !privateDispatch(name) && !preservesWindowCall(a)) {
                 if (!foreign || !name || defs.has(name) || hiddenCalls.has(name) ||
                     tag(a.expression)!=="Identifier") return false;
                 foreign.add(name+"/"+a.arguments.length);
@@ -989,7 +993,7 @@ function umsWidgets(file,text,lazy=[]) {
             if (!closedControlTail(list,end,top) && !namedFadeRun(list,end,widgetOwners.length) && (anchors.size || !cursorExit(list,end,n.left,top))) {
                 const proof=top && !anchors.size && dispatchTail(list,end);
                 if(proof) dispatchProofs.set(widgetOwners.length,proof);
-                else if(!top || !scalarHandoff(list,end,n.left)) return;
+                else if(!(top && scalarHandoff(list,end,n.left)) && !indexedWindowHandoff(list,end,n.left)) return;
             }
         }
         if(kind==="c_triggerControlTypeButton") exclusiveSeats.record(widgetOwners.length,n,creator);
@@ -1005,6 +1009,29 @@ function umsWidgets(file,text,lazy=[]) {
     function callers() {
         if(!callerDialog) callerDialog=umsCallerDialog(file,{tag,spell,call,defs,hiddenCalls,keepsDialog,ownerOf});
         return callerDialog;
+    }
+    function indexedWindowHandoff(list,end,ref) {
+        // A new window does not consume the old control cursor. A void
+        // builder can do so if its first allocation dominates every exit.
+        // claimTail has already checked the two journal statements.
+        const axes=claimIndices(ref), head=list[end-2], slot=list[end-1], next=list[end];
+        if(!axes || !head || !next || ![head,slot,next].every(s=>tag(s)==="ExpressionStatement")) return false;
+        const create=head.expression, bind=slot.expression, invoke=next.expression;
+        if(call(create)!=="DialogCreate" || !journalOnly(create) ||
+           tag(bind)!=="BinaryExpression" || !journalOnly(bind) ||
+           claimIndices(bind.left)?.join()!==axes.join() || tag(invoke)!=="CallExpression") return false;
+        const fn=defs.get(call(invoke));
+        if(!fn?.body || spell(fn.type)!=="void" || fn.parameters.length!==invoke.arguments.length ||
+           !fn.parameters.every(p=>spell(p.type)==="int") ||
+           !invoke.arguments.every(a=>tag(a)==="Identifier" || claimIndices(a))) return false;
+        const scope=head.parent.parent;
+        if(tag(scope)!=="FunctionDeclaration" && tag(scope)!=="ForStatement") return false;
+        let owner=scope;
+        while(owner && tag(owner)!=="FunctionDeclaration") owner=owner.parent;
+        if(!owner || !axes.every(axis=>owner.body.statements.some(s=>
+            tag(s)==="VariableDeclaration" && spell(s.type)==="int" && spell(s.name)===axis))) return false;
+        if(!captionExit) captionExit=umsCaptionExit({tag,spell,call,defs,hiddenCalls,stockType,safeArguments});
+        return captionExit([next]);
     }
     function scalarHandoff(list,end,ref) {
         // An indexed handoff needs separate proof that its selectors do
