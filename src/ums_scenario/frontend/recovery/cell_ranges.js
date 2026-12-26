@@ -32,10 +32,19 @@ function umsCellRange(lhs,ctx) {
         bound=decl.initializer;
     }
     if(!num(bound)) return;
+    // A companion array may be zero-based while the control slots start
+    // at one. Only read-only constant shifts preserve the loop proof.
+    function indexUse(n) {
+        let term=n;
+        if(tag(term.parent)==="BinaryExpression" && term.parent.left===term &&
+           ["+","-"].includes(spell(term.parent.operatorToken)) && num(term.parent.right)) term=term.parent;
+        while(tag(term.parent)==="ParenthesizedExpression") term=term.parent;
+        return tag(term.parent)==="ElementAccessExpression" && term.parent.argumentExpression===term;
+    }
     const work=[block];
     while(work.length) {
         const n=work.pop();
-        if(n!==ctx.indexRead && same(n) && !(tag(n.parent)==="ElementAccessExpression" && n.parent.argumentExpression===n)) return;
+        if(n!==ctx.indexRead && same(n) && !indexUse(n)) return;
         sdk_utils.forEachChild(n,c=>{work.push(c);});
     }
     return [+spell(start.right),+spell(bound)-(op(check,"<")?1:0)];

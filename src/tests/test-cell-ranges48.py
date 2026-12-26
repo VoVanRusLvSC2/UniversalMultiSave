@@ -77,3 +77,17 @@ saved.slot4Raw48=saved.slot3Raw48;
 if(UMSF48_CheckRaw("slot4",0,44,9,true,""))throw Error("wrong kind");
 """.replace("SELECT",fn))
 print("PASS mixed control arrays x100, typed rebind, duplicate prevention, altered selector and uncertain ranges")
+
+# Reading another array at i+1 cannot invalidate the native kind selector.
+other = source.replace("int gv_frame;", "int gv_frame; int[8] gv_peer;").replace(
+    "gv_items[i]=DialogControlLastCreated();", "gv_items[i]=DialogControlLastCreated();gv_peer[(i+1)]=0;")
+from ums_scenario.frontend.recovery_ast import index
+
+def ranges(text):
+    facts=index(text)["widgets"]
+    return [(lo,hi) for site,lo,hi in facts["cellRanges"] if facts["widgetOwners"][site][0]=="gv_items[]"]
+
+assert (0,3) in ranges(other)
+for index_expr in ("Other(i)","i+Next()","i+last"):
+    assert (0,3) not in ranges(other.replace("i+1",index_expr))
+print("PASS shifted companion slots preserve literal bounds without accepting mutations or calls")
