@@ -21,18 +21,18 @@ def discover_batches(state, sources, candidates):
             guard = next(o[1] for o in ops if o[0]=="clear")
             names = [o[1] for o in ops if o[0]=="create"]
             targets = sorted({o[2] for o in ops if o[0]=="bind"})
-            base = names[0].split("[")[0]
-            if "[" in names[0]:
-                if (base not in arrays or any(base in text for text in others)
-                        or any(not n.startswith(base+"[") or not n[len(base)+1:-1].isdecimal()
-                               or int(n[len(base)+1:-1])>=arrays[base] for n in names)):
-                    continue
-                cells = [op[1] for op in ops if op[0] in ("create","vacant")]
-                if set(cells)!={f"{base}[{i}]" for i in range(arrays[base])} or len(cells)!=arrays[base]:
-                    continue
-                kinds.update(dict.fromkeys(names,"region"))
+            if any(o[1] not in state.private_shapes for o in ops if o[0]=="private"):
+                continue
+            bases = {n.split("[")[0] for n in names if "[" in n}
+            cells = [op[1] for op in ops if op[0] in ("create","vacant") and "[" in op[1]]
+            if any(b not in arrays or any(b.split(".")[0] in text for text in others) for b in bases):
+                continue
+            expected = {f"{b}[{i}]" for b in bases for i in range(arrays[b])}
+            if set(cells)!=expected or len(cells)!=len(expected):
+                continue
+            known = {**kinds, **dict.fromkeys(expected,"region")}
             if (not targets or len(names)>64 or len(ops)>256 or kinds.get(guard)!="bool"
-                    or any(kinds.get(n)!="region" for n in names)
+                    or any(known.get(n)!="region" for n in names)
                     or any(kinds.get(t)!="trigger" for t in targets)
                     or set(names).intersection(state.private_shapes)
                     or set(names).intersection(dict(state.startup_regions))
@@ -45,8 +45,7 @@ def discover_batches(state, sources, candidates):
             tree=index(closure)
             reserved={"RegionRect","RegionCircle","RegionAddRegion","Point","TriggerAddEventUnitRegion",
                       "EventUnitRegion","RegionContainsPoint","TriggerCreate","TriggerDestroy"}
-            if "[" in names[0]:
-                reserved.add("libNtve_gf_UnitInRegion")
+            reserved.update({"RegionGetCenter","libNtve_gf_UnitInRegion"})
             if tree["errors"] or any(name in reserved for _,_,name in tree["functions"]):
                 continue
             fixed=permanent_triggers(closure,replacement_owners=True)
@@ -118,6 +117,10 @@ def render(idx, plan, keys):
             trigger,enter=args
             add("events",f"TriggerAddEventUnitRegion({trigger},null,{name},{enter});")
     text=galaxy("RegionBatch49").replace("@guardKey",binding_key(guard,"bool"))
+    inverted = ["clear",guard,"inverted"] in ops
+    negate = "!" if inverted else ""
+    text=text.replace("@negate",negate).replace("@absentBit","0" if inverted else "1")
+    text=text.replace("@presentBit","1" if inverted else "0")
     text=text.replace("@guard",guard).replace("@id",str(idx))
     for block,code in blocks.items():
         text=text.replace("@"+block,"\n".join(code))

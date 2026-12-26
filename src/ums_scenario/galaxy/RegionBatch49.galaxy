@@ -1,7 +1,7 @@
 // Region membership is shared by the public fields, event listeners and
 // suspended frames. Build every shape before publishing any subscription.
 bool UMSB49_IO@id(int phase) {
-    bool absent=@guard;
+    bool absent=@negate@guard;
     bool wanted;
     point umsbLow;
     point umsbHigh;
@@ -13,11 +13,11 @@ bool UMSB49_IO@id(int phase) {
     }
     wanted=absent;
     if (phase!=0) {
-        wanted=UMS_LoadBool("@guardKey");
+        wanted=@negateUMS_LoadBool("@guardKey");
         if (wanted) {
-            if (libA55E0401_gf_GuiGet("B@guardKey")!="1") { return false; }
+            if (libA55E0401_gf_GuiGet("B@guardKey")!="@absentBit") { return false; }
         }
-        else if (libA55E0401_gf_GuiGet("B@guardKey")!="0") { return false; }
+        else if (libA55E0401_gf_GuiGet("B@guardKey")!="@presentBit") { return false; }
 @records
     }
     if (!wanted) {
@@ -41,6 +41,6 @@ bool UMSB49_IO@id(int phase) {
 @publish
 @events
     }
-    @guard=wanted;
+    @guard=@negatewanted;
     return true;
 }

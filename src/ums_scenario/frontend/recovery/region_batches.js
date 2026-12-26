@@ -8,7 +8,9 @@ function umsRegionBatches(source, sealed=false) {
     const text=n=>n ? source.slice(n.pos,n.end).trim() : "";
     const call=n=>tag(n)==="CallExpression" ? text(n.expression) : "";
     const unwrap=n=>tag(n)==="ParenthesizedExpression" ? unwrap(n.expression) : n;
-    const cell=n=>tag(n)==="ElementAccessExpression" && tag(n.expression)==="Identifier" &&
+    const cell=n=>tag(n)==="ElementAccessExpression" &&
+        (tag(n.expression)==="Identifier" || (tag(n.expression)==="PropertyAccessExpression" &&
+         tag(n.expression.expression)==="Identifier")) &&
         /^(0|[1-9][0-9]*)$/.test(text(n.argumentExpression)) &&
         text(n)===text(n.expression)+"["+text(n.argumentExpression)+"]";
     const field=n=>tag(n)==="Identifier" || cell(n) ||
@@ -25,15 +27,16 @@ function umsRegionBatches(source, sealed=false) {
     function batch(n) {
         const test=unwrap(n.expression);
         if(n.elseStatement || tag(n.thenStatement)!=="Block" || tag(test)!=="BinaryExpression" ||
-           text(test.operatorToken)!=="==" || !field(test.left) || tag(test.right)!=="TrueKeyword") return;
+           text(test.operatorToken)!=="==" || !field(test.left) || !["TrueKeyword","FalseKeyword"].includes(tag(test.right))) return;
+        const inverted=tag(test.right)==="FalseKeyword";
         const guard=text(test.left), ops=[], made=new Set(), listeners=new Set();
         for(const stmt of n.thenStatement.statements) {
             if(tag(stmt)!=="ExpressionStatement") return;
             const x=stmt.expression, a=x.arguments;
             if(tag(x)==="BinaryExpression" && text(x.operatorToken)==="=" && field(x.left)) {
                 const key=text(x.left);
-                if((!ops.length || stmt===n.thenStatement.statements.at(-1)) && key===guard && tag(x.right)==="FalseKeyword") {
-                    ops.push(["clear",key]);
+                if((!ops.length || stmt===n.thenStatement.statements.at(-1)) && key===guard && tag(x.right)===(inverted?"TrueKeyword":"FalseKeyword")) {
+                    ops.push(inverted?["clear",key,"inverted"]:["clear",key]);
                     continue;
                 }
                 const recipe=shape(x.right);
@@ -49,13 +52,28 @@ function umsRegionBatches(source, sealed=false) {
                 ops.push(["bind",text(a[2]),text(a[0]),text(a[3])]);
             } else return;
         }
-        if(!listeners.size || made.size!==listeners.size || ops.filter(op=>op[0]==="clear").length!==1) return;
-        const cells=[...made].filter(k=>k.includes("["));
-        if(cells.length) {
-            const base=cells[0].split("[")[0];
-            const decl=file.statements.filter(s=>tag(s)==="VariableDeclaration" && text(s.name)===base);
-            if(decl.length!==1 || cells.length!==made.size || cells.some(k=>!k.startsWith(base+"["))) return;
-            const size=/^region\[([1-9][0-9]?)\]$/.exec(text(decl[0].type));
+        if(!listeners.size || ops.filter(op=>op[0]==="clear").length!==1) return;
+        // An independent shape in the same guard stays with its own codec.
+        // Python requires a private geometry proof for each such assignment.
+        for(const op of ops) {
+            if(op[0]==="clear" || listeners.has(op[1])) continue;
+            if(op[0]!=="create" || op[1].includes("[")) return;
+            op[0]="private";
+        }
+        const groups=new Set([...listeners].filter(k=>k.includes("[")).map(k=>k.split("[")[0]));
+        for(const base of groups) {
+            const [root,member]=base.split(".");
+            const decl=file.statements.filter(s=>tag(s)==="VariableDeclaration" && text(s.name)===root);
+            if(decl.length!==1) return;
+            let type=text(decl[0].type);
+            if(member) {
+                const records=file.statements.filter(s=>tag(s)==="StructDeclaration" && text(s.name)===type);
+                if(records.length!==1) return;
+                const entries=records[0].members.filter(m=>text(m.name)===member);
+                if(entries.length!==1) return;
+                type=text(entries[0].type);
+            }
+            const size=/^region\[([1-9][0-9]?)\]$/.exec(type);
             if(!size || Number(size[1])>64) return;
             for(let i=0;i<Number(size[1]);i++) {
                 const key=base+"["+i+"]";
@@ -99,8 +117,10 @@ function umsRegionBatches(source, sealed=false) {
     }
     function isolated(branch,ops) {
         const fields=new Set(ops.map(o=>o[1])), guard=ops.find(o=>o[0]==="clear")[1];
-        if(!guard.includes(".") && !guard.includes("[")) return isolatedArray(branch,fields,guard);
-        if([...fields].some(k=>k.includes("["))) return false;
+        if(!guard.includes(".") && !guard.includes("[")) return !ops.some(o=>o[2]==="inverted") && isolatedArray(branch,fields,guard);
+        const inverted=ops.some(op=>op[0]==="clear" && op[2]==="inverted");
+        const arrays=new Set(ops.filter(op=>op[0]==="create" && op[1].includes("[")).map(op=>op[1].split("[")[0]));
+        const occupied=new Set(ops.filter(op=>op[0]==="create").map(op=>op[1]));
         const base=guard.split(".")[0];
         if([...fields].some(k=>!k.startsWith(base+".") || k.split(".").length!==2)) return false;
         const stack=[file];
@@ -117,21 +137,29 @@ function umsRegionBatches(source, sealed=false) {
             }
             if(tag(member)!=="PropertyAccessExpression" || member.expression!==node) return false;
             const key=text(member);
+            if(arrays.has(key)) {
+                if(!cell(use) || !occupied.has(text(use))) return false;
+                const consumer=use.parent;
+                if(["RegionContainsPoint","RegionGetCenter"].includes(call(consumer)) && consumer.arguments[0]===use) continue;
+                if(call(consumer)==="libNtve_gf_UnitInRegion" && consumer.arguments.length===2 && consumer.arguments[1]===use) continue;
+                return false;
+            }
             if(!fields.has(key)) continue;
             if(key===guard) {
                 if(tag(use)!=="BinaryExpression" || use.left!==member || text(use.operatorToken)!=="=" ||
-                   tag(use.right)!=="TrueKeyword" || tag(use.parent)!=="ExpressionStatement" ||
+                   tag(use.right)!==(inverted?"FalseKeyword":"TrueKeyword") || tag(use.parent)!=="ExpressionStatement" ||
                    tag(use.parent.parent?.parent)!=="FunctionDeclaration" ||
                    !["InitGlobals","umsSourceInitGlobals"].includes(text(use.parent.parent.parent.name))) return false;
                 init++;
                 continue;
             }
+            if(call(use)==="libNtve_gf_UnitInRegion" && use.arguments.length===2 && use.arguments[1]===member) continue;
             if(call(use)==="RegionContainsPoint" && use.arguments[0]===member) continue;
             if(tag(use)==="BinaryExpression" && ["==","!="].includes(text(use.operatorToken)) &&
                call(use.left===member?use.right:use.left)==="EventUnitRegion") continue;
             return false;
         }
-        return init===1 && declarations===1;
+        return declarations===1 && (init===1 || (inverted && init===0));
     }
     const result=[];
     for(const fn of file.statements) {

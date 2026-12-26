@@ -222,3 +222,44 @@ for old,new in (("return gv_zones[1];","return gv_zones[3];"),
     except ValueError:
         continue
     raise AssertionError("Misdirected region lookup "+old)
+
+# Mixed array sizes and reversed startup guard. The independent rectangle
+# must retain its own serializer and never be registered as a listener.
+record=sample.replace("bool gv_first;\nregion[4] gv_zones;", """
+struct Group { bool ready; region box; region[3] left; region[4] right; };
+Group gv_group;""").replace("gv_first=true;", "").replace("gv_first=false;", "")
+record=record.replace("gv_first==true){", """gv_group.ready==false){
+ gv_group.ready=true;
+ gv_group.box=RegionRect(1,2,3,4);""")
+record=record.replace("gv_zones[1]","gv_group.left[1]").replace("gv_zones[3]","gv_group.right[3]")
+record+="void Observe(){RegionGetCenter(gv_group.left[1]);}"
+state=scan_scripts(ElementTree.fromstring("<TriggerData><Root/></TriggerData>"),"",{Path("zones.galaxy"):record})
+assert len(state.region_batches)==1 and "gv_group.box" in state.private_shapes
+for bad in ("Escape(gv_group.left[1]);","Escape(gv_group.box);","gv_group.ready=false;",
+            "RegionGetCenter(gv_group.right[1]);","Escape(gv_group);"):
+    assert not inventory(record+"void Later(){"+bad+"}"),bad
+code,report=generate("",[],[],expanded=True,scripts=state)
+audit(code)
+for member in ("left","right"):
+    assert f"Supported\tregion\tgv_group.{member}[i0]\tOrdered shared registration" in report
+body=code.split("bool UMSB49_IO1(int phase) {",1)[1].split("\n}",1)[0]
+body=re.sub(r"(?m)^    (bool|trigger|region|point|string) ","    let ",body)
+ctx.eval(("""
+let gv_group={ready:false,left:[null,null,null],right:[null,null,null,null]};
+function UMS_LoadInt(key){
+ const slot=Number(key.split("_").pop());
+ if(!want)return 1;
+ if(key==="@left_1")return 2147483647;
+ if(key==="@right_3")return 2147483646;
+ return 1;
+}
+function ioGroup(phase){"""+body+"""}
+for(let n=0;n<100;n++){
+ want=true;
+ if(!ioGroup(1)||!ioGroup(2)||!ioGroup(3)||!gv_group.ready)throw Error("group replay");
+ if(events.length!==2||events[0][1]!==gv_group.left[1]||events[1][1]!==gv_group.right[3])throw Error("group identity");
+ want=false;
+ if(!ioGroup(2)||!ioGroup(3)||events.length||gv_group.ready)throw Error("reverse guard");
+}
+""").replace("@left",binding_key("gv_group.left[i0]","region")).replace("@right",binding_key("gv_group.right[i0]","region")))
+print("PASS record arrays with independent shape and inverted guard x100")
