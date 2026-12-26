@@ -498,7 +498,7 @@ def journal_sites(stream, ends):
 def verify_startup_regions(stream, ends, rows, manifest=None):
     """Check both directions of the generated dispatch against the packed map."""
     claims=[line.split("\t")[2] for line in rows if line.startswith(("Supported\tregion\t","Partial\tregion\t"))
-            and "\tStartup identity," in line]
+            and ("\tStartup identity," in line or "\tOrdered shared registration" in line)]
     if not claims:
         return 0
     tables={}
@@ -789,6 +789,9 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
     player_sites=verify_player_bindings(stream,ends,startup)
     if inventory is not None and player_sites:
         inventory["playerEventSelectors"]=player_sites
+    if any(row.startswith("RegionReplay49\t") for row in startup):
+        from ums_scenario.verification.region_batches import verify_batches
+        verify_batches(stream,ends,startup)
     bindings=verify_startup_regions(stream,ends,startup,region_manifest)
     if inventory is not None and bindings:
         inventory["startupRegions"]=bindings

@@ -792,6 +792,8 @@ def generate(
         codes={k:n for k,_,n in region_codes(scripts.region_ids,scripts.startup_regions)}
         for number,batch in enumerate(scripts.region_batches,1):
             lines.append(render(number,batch,codes))
+            for name,callback in batch[2].items():
+                report.append(f"RegionHandler49\t{number}\t{name}\t{callback}")
             checks.append(f'    if (!UMSB49_IO{number}(1)) {{ DataTableSetString(true,"UMS.Block","Invalid shared region batch {number}"); return false; }}')
             report.append(f"RegionReplay49\t{number}\t{batch[0]}\t{len(batch[2])}")
     lines.extend(dispatch.emit(table) for table in tables)

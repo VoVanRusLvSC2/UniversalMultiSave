@@ -451,7 +451,7 @@ def _constant_events():
 
 
 
-def permanent_triggers(source, clock_keys=(), region_ids=(), point_ids=(), region_names=(), variable_units=False, timer_fields=(), placed_listeners=(), startup_timers=None, unit_ids=(), range_points=None, player_events=None, region_events=None, library_startup=False, session_modes=None, dynamic_circles=False):
+def permanent_triggers(source, clock_keys=(), region_ids=(), point_ids=(), region_names=(), variable_units=False, timer_fields=(), placed_listeners=(), startup_timers=None, unit_ids=(), range_points=None, player_events=None, region_events=None, library_startup=False, session_modes=None, dynamic_circles=False, replacement_owners=False):
     if "TriggerCreate" not in source and not (startup_timers is not None and timer_fields and "TimerCreate" in source):
         return {}
     vm, _ = _worker_parser()
@@ -460,6 +460,7 @@ def permanent_triggers(source, clock_keys=(), region_ids=(), point_ids=(), regio
         json.dumps({**({"libraryStartup":[1]} if library_startup else {}),
                     **({"modeGates":[1]} if session_modes is not None else {}),
                     **({"dynamicCircles":[1]} if dynamic_circles else {}),
+                    **({"replacementOwners":[1]} if replacement_owners else {}),
                     "RegionFromId":region_ids, "PointFromId":point_ids, "RegionFromName":region_names,
                     "observeBounds":[1] if region_events is not None else [], "observePlayers":[1] if player_events is not None else [],
                     "timerFields":sorted(timer_fields), "rangeUnits": sorted(unit_ids) if range_points is not None else []}),

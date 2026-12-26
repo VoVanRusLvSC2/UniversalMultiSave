@@ -80,6 +80,7 @@ function Point(x,y){return [x,y];}
 function RegionAddRegion(a,b){a.parts.push(b);}
 function TriggerAddEventUnitRegion(t,u,a,b){events.push([t,a,b]);}
 function UMS_LoadBool(k){return want;}
+function libA55E0401_gf_GuiGet(k){return want?"1":"0";}
 function UMS_LoadInt(k){return corrupt?0:want?1:2147483647;}
 function io(phase){"""+body+"""}
 for(let i=0;i<100;i++){
@@ -96,3 +97,31 @@ for(let i=0;i<100;i++){
 }
 """)
 print("PASS shared listener batch x100, failed trigger allocation, corrupt keys")
+
+def inventory(text):
+    root=ElementTree.fromstring("<TriggerData><Root/></TriggerData>")
+    return scan_scripts(root,"",{Path("zones.galaxy"):text}).region_batches
+
+for extra in ("TriggerWaitForTrigger(gt_Left,true);", "Unknown(gv_stage.pad);",
+              "gv_stage.first=true;", "TriggerDestroy(gt_Right);", "Read(gv_stage);",
+              "TriggerAddEventUnitRegion(gt_Left,null,gv_stage.pad,true);"):
+    assert not inventory(source+"void UnknownCaller(){"+extra+"}"), extra
+assert not inventory(source.replace('TriggerCreate("Right")','TriggerCreate("Left")'))
+assert inventory(source+"void Observe(){RegionContainsPoint(gv_stage.pad,Point(1,1));}")
+
+from ums_scenario.verification.region_batches import verify_batches
+from ums_scenario.parser.lexer import tokens,pairs
+def audit(script):
+    stream=list(tokens(script))
+    verify_batches(stream,pairs(stream),report.splitlines())
+
+audit(code)
+for old,new in (("gt_Left,null,gv_stage.pad,true","gt_Left,null,gv_stage.pad,false"),
+                ("UMSB49_IO1(2)","UMSB49_IO1(0)"),
+                ("RegionAddRegion(umsbArea0,umsbPart)","RegionAddRegion(umsbArea0,umsbArea0)")):
+    assert old in code
+    try:
+        audit(code.replace(old,new))
+    except ValueError:
+        continue
+    raise AssertionError(old)

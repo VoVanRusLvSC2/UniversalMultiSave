@@ -10,6 +10,10 @@ bool UMSB49_IO@id(int phase) {
     }
     if (phase==0) { return true; }
     wanted=UMS_LoadBool("@guardKey");
+    if (wanted) {
+        if (libA55E0401_gf_GuiGet("B@guardKey")!="1") { return false; }
+    }
+    else if (libA55E0401_gf_GuiGet("B@guardKey")!="0") { return false; }
 @records
     if (phase==1) { return true; }
     if (phase==3) { return wanted==absent; }

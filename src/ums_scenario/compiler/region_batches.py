@@ -33,7 +33,7 @@ def discover_batches(state, sources, candidates):
                       "EventUnitRegion","RegionContainsPoint","TriggerCreate","TriggerDestroy"}
             if tree["errors"] or any(name in reserved for _,_,name in tree["functions"]):
                 continue
-            fixed=permanent_triggers(closure)
+            fixed=permanent_triggers(closure,replacement_owners=True)
             if any(not fixed.get(t) or fixed[t][1:]!=[[]] for t in targets):
                 continue
             handlers={t:fixed[t][0] for t in targets}

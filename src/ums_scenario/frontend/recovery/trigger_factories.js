@@ -346,6 +346,7 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
     }
     // A runtime event owns its circle. Capture the point when the event is
     // registered. The point expression can depend on live map variables.
+    const replacement=ids.has("replacementOwners");
     const replay=ids.has("dynamicCircles"), circles=new Map(), retains=new Set();
     function dynamicCircle(event,key) {
         if (!replay || tag(event.parent)!=="ExpressionStatement" ||
@@ -375,7 +376,7 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
         const key=spell(node), p=node.parent;
         if (tag(p)==="VariableDeclaration" && p.name===node && p.parent===file) continue;
         if (modes.get(key)?.expr===p) continue;
-        if (replay && tag(p)==="CallExpression" && (borrowedSlots.has(spell(p.expression)) ||
+        if ((replay || replacement) && tag(p)==="CallExpression" && (borrowedSlots.has(spell(p.expression)) ||
             spell(p.expression)==="TriggerWaitForTrigger")) retains.add(key);
         if (borrowed.has(node) || (borrows && tag(p)==="CallExpression" && borrows(p,node))) continue;
         // The skip scope is serialized in the caller frame. Its callback is
@@ -459,6 +460,8 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
             if (exposed.has(callback) || unsafe.has(key) || destroyed.has(key) || !/^[a-zA-Z_]\w*$/.test(callback)) continue;
             const [owner,start]=creators.get(key);
             const uses=listeners.get(key)||[];
+            if (replacement && (retains.has(key) || uses.length || managed.has(key) ||
+                    [...writes.values()].filter(x=>x===callback).length!==1)) continue;
             if (replay) {
                 if (!circles.has(key) || uses.length || retains.has(key) || managed.has(key) ||
                     [...writes.values()].filter(x=>x===callback).length!==1) continue;
