@@ -85,7 +85,7 @@ for(let count=0;count<100;count++){
     gv_images[2]=-1;
     gv_images[3]=DialogControlCreate(12,7);
     restore();restore();
-    if(error || controls.size!==1 || gv_images[3]!==-1 || gv_images[4]!==99 ||
+    if(error || controls.size!==1 || gv_images[3]!==0 || gv_images[4]!==99 ||
        !UMSF50_CellCheck("X2",gv_images[2],11) || !UMSF50_CellCheck("X3",gv_images[3],12))
        throw Error("failed rollback "+count);
 }
@@ -102,6 +102,24 @@ restore();
 error.includes('Foreign') && controls.has(foreign) && retired.length===100
 """)
 print("PASS shared image cells, 100 repeated rollbacks, damaged record and foreign parent")
+
+assert vm.eval("""
+error="";
+let reset=true;
+for(let i=0;i<100;i++){
+    let empty=i%2 ? 0 : -1;
+    let other=i%2 ? -1 : 0;
+    reset=reset && UMSF50_CellSave("vacant",empty,12) && UMSF50_CellRecord("vacant","right");
+    let future=DialogControlCreate(12,7);
+    let restored=UMSF50_CellRestore("vacant",future,12);
+    reset=reset && restored===empty && !controls.has(future)
+        && UMSF50_CellRestore("vacant",restored,12)===empty
+        && UMSF50_CellCheck("vacant",empty,12) && !UMSF50_CellCheck("vacant",other,12);
+    error="";
+}
+reset && !UMSF50_CellSave("vacant",-9,12) && error.includes("Unknown image cell")
+""")
+print("PASS shared image cells retain exact empty values through future creation x100")
 
 # Carry a real wait worker through field generation, then corrupt each phase.
 from ums_scenario.analysis.globals import ScriptState

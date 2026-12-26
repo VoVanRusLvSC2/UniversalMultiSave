@@ -39,7 +39,12 @@ assert verify(code,report)==1
 assert "Template child repair under a surviving panel" in report
 assert "PanelRoot49\tControl\tgv_hosts[i0]\tgv_window" in report
 assert "gv_hosts[i0]=UMSP49_Root(" in code
-for changed in (code.replace("gv_hosts[i0]=UMSP49_Root","other=UMSP49_Root"),
+for changed in (code.replace("UMSP50_Index(", "Missing(", 1),
+                code.replace("UMSP50_Index(", "Missing("),
+                code.replace("UMSP50_Record(k,", "Missing(k,"),
+                code.replace("UMSP50_Result(k,gv_icons[i0]", "UMSP50_Result(k,gv_icons[1]"),
+                code.replace('key+"RootEmpty50"', 'key+"Missing"'),
+                code.replace("gv_hosts[i0]=UMSP49_Root","other=UMSP49_Root"),
                 code.replace("gv_hosts[i0],c_trigger","gv_hosts[1],c_trigger",1),
                 code.replace("gv_icons[i0]=UMSP49_Transfer","other=UMSP49_Transfer"),
                 code.replace("UMSL47_PanelLive(id) &&",""),

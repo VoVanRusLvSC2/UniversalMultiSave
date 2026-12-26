@@ -22,7 +22,7 @@ const api={
     DialogLastCreated:()=>dialog,
     DialogControlDestroy(){},DialogDestroy(){}
 };
-const galaxy=["WidgetIdentity","ClearDialogChildren48","WidgetSlot","ObservedWidget","PanelRepair49"]
+const galaxy=["WidgetIdentity","ClearDialogChildren48","WidgetSlot","ObservedWidget","PanelRepair49","PanelAudit50"]
     .map(name=>fs.readFileSync("ums_scenario/galaxy/"+name+".galaxy","utf8")).join("\n");
 vm.runInNewContext(galaxy.replace(/^(int|bool|void) (\w+)\(([^)]*)\)/gm,
     (_,type,name,args)=>"function "+name+"("+args.replace(/\b(?:int|string|bool) /g,"")+")")
@@ -107,7 +107,16 @@ console.log("PASS scoped clear x100 preserves the window and sibling, rejects st
 
 // A missing stock image can be recreated only inside its claimed panel.
 const errors=[];
-api.DataTableSetString=(_,key,msg)=>errors.push([key,msg]);
+api.DataTableSetString=(_,key,msg)=>{
+    if(key==="UMS.Block" || key==="UMS.VerifyError") errors.push([key,msg]);
+    else data.set(key,msg);
+};
+api.DataTableGetString=(_,key)=>data.get(key)??"";
+api.DataTableValueRemove=(_,key)=>data.delete(key);
+const subscriptions=fs.readFileSync("mod/tracked/Subscriptions.galaxy","utf8");
+vm.runInNewContext(subscriptions.slice(subscriptions.indexOf("void UMSX_Key("))
+    .replace(/^void (\w+)\(([^)]*)\)/gm,(_,name,args)=>"function "+name+"("+args.replace(/\b(?:int|string|bool) /g,"")+")")
+    .replace(/^    (int|string|bool|playergroup) /gm,"    let "),api);
 api.c_triggerControlTypePanel=6;
 api.DialogControlGetType=id=>id===60 ? 6 : 2;
 api.UMS_LoadBool=k=>saved.get(k);
@@ -226,3 +235,120 @@ assert.equal(transfer(false),0);
 assert.deepEqual(errors,[]);
 assert.equal(retired.length,100);
 console.log("PASS empty rollback preserves foreign children and recycled IDs");
+
+// A fresh dialog can already contain a panel when loading an earlier save.
+const beforeRoots=retired.length;
+for(let i=0;i<100;i++){
+    const empty=i%2?0:-1;
+    api.UMSP49_Root("host",empty,"window",dialog,true);
+    register(60);
+    api.UMSL47_Claim("host",true,60);
+    register(61,60);
+    api.UMSL47_Claim("pic",true,61);
+    assert.equal(root(false),empty);
+    assert(!api.UMSL47_Owns("pic",true,61));
+    assert.equal(root(false),empty);
+    assert.equal(retired.length,beforeRoots+i+1);
+}
+assert.deepEqual(errors,[]);
+register(60);
+api.UMSL47_Claim("host",true,60);
+saved.set("hostRootEmpty50",3);
+assert.equal(root(false),60);
+assert.match(errors.pop()[1],/Invalid empty panel root/);
+saved.delete("hostRootEmpty50");
+assert.equal(root(false),60);
+saved.set("hostRootEmpty50",2);
+assert.equal(api.UMSP49_Root("host",60,"other",dialog,false),60);
+assert.match(errors.pop()[1],/Foreign panel root/);
+api.UMSL47_DialogControlDestroy(60);
+register(60);
+assert.equal(root(false),-1);
+assert.equal(retired.length,beforeRoots+100);
+console.log("PASS root absence x100 invalidates descendants, preserves foreign and reused panel IDs");
+
+api.libA55E0401_gv_ums_src=0;
+api.libA55E0401_gv_ums_sec="test";
+api.UMSX_BankKeyExists=(_,section,key)=>saved.has(key.slice(1));
+const validate=()=>api.UMSP50_Record("host","",true)&&api.UMSP50_Record("pic","host",false);
+register(60);
+api.UMSL47_Claim("host",true,60);
+register(61,60);
+api.UMSL47_Claim("pic",true,61);
+root(true);
+transfer(true);
+assert(validate());
+api.UMSP49_Root("host",60,"other",dialog,true);
+assert.match(errors.pop()[1],/Panel owner mismatch host/);
+assert.equal(saved.get("hostUILive"),false);
+root(true);
+api.UMSP49_Transfer("pic",61,"other",60,2,"Image",true);
+assert.match(errors.pop()[1],/Panel owner mismatch pic/);
+assert.equal(saved.get("picUILive"),false);
+transfer(true);
+assert(validate());
+api.UMSP50_Index("host",60,"window",dialog,6,true);
+api.UMSP50_Index("pic",61,"host",60,2,false);
+assert(api.UMSP50_Result("host",60,"window",dialog,6,true));
+assert(api.UMSP50_Result("pic",61,"host",60,2,false));
+for(const key of ["hostRoot49","hostRootEmpty50","hostUILive","picPanel49","picPanelEmpty49","picUILive"]){
+    const value=saved.get(key);
+    saved.delete(key);
+    assert(!validate());
+    assert.match(errors.pop()[1],/Invalid panel record/);
+    saved.set(key,value);
+}
+api.UMSP49_Root("host",0,"window",dialog,true);
+assert(!validate());
+assert.match(errors.pop()[1],/Invalid panel record pic/);
+api.UMSP49_Transfer("pic",-1,"host",60,2,"Image",true);
+assert(validate());
+assert(!api.UMSP50_Result("host",60,"window",dialog,6,true));
+assert.match(errors.pop()[1],/Panel identity mismatch/);
+assert.equal(root(false),0);
+assert.equal(transfer(false),-1);
+assert(api.UMSP50_Result("host",0,"window",dialog,6,true));
+assert(api.UMSP50_Result("pic",-1,"host",0,2,false));
+assert.deepEqual(errors,[]);
+console.log("PASS missing bank markers, orphaned templates, parent retirement and stale readback");
+
+api.DialogControlDestroy=id=>assert.equal(id,71);
+api.PlayerGroupSingle=p=>p;
+api.StringWord=(s,i)=>s.split(" ")[i-1];
+api.StringToInt=Number;
+api.UMS_SaveString=(k,v)=>saved.set(k,v);
+api.UMS_LoadString=k=>saved.get(k)??"";
+api.UMSX_LayoutKey=(id,p)=>id+":"+p;
+api.uxUnknown=0;
+let placed;
+api.UMSX_DialogControlSetPositionRelative=(...args)=>{placed=args};
+function indexIcon(key,id){
+    register(id,60);
+    api.UMSL47_Claim(key,true,id);
+    api.UMSP50_Index(key,id,"host",60,2,false);
+}
+register(60);
+api.UMSL47_Claim("host",true,60);
+for(let cycle=0;cycle<100;cycle++){
+    indexIcon("left",71);
+    indexIcon("right",72);
+    data.set("72:1","4 0 -7 5");
+    data.set("72:1P",71);
+    api.UMSX_Layout("icon",72,1,true);
+    assert.equal(saved.get("iconrel"),"left");
+    api.UMSL47_DialogControlDestroy(71);
+    register(71,60);
+    api.UMSX_Key("foreign",0,71);
+    api.UMSP50_Index("left",71,"host",60,2,false);
+    assert(!data.has("UMS.key.left"));
+    assert.equal(data.get("UMS.id.71"),"foreign");
+    indexIcon("left",73);
+    indexIcon("right",74);
+    placed=null;
+    api.UMSX_Layout("icon",74,3,false);
+    assert.deepEqual(placed,[74,3,4,73,0,-7,5]);
+    api.UMSX_Key("foreign",0,0);
+}
+assert.equal(api.uxUnknown,0);
+assert.deepEqual(errors,[]);
+console.log("PASS panel sibling placement follows a fresh ID and player seat x100");

@@ -12,15 +12,21 @@ bool UMSF50_CellSave(string key,int id,int window) {
     if (id>0) {
         UMSX_StockPosition47(id);
         UMS_SaveInt(key+"Child",2);
-    } else {
+    } else if (id==0) {
+        // Zero-initialized arrays and editor-initialized slots differ in Galaxy.
+        UMS_SaveInt(key+"Child",3);
+    } else if (id==c_invalidDialogControlId) {
         UMS_SaveInt(key+"Child",1);
+    } else {
+        DataTableSetString(true,"UMS.Block","Unknown image cell value "+key);
+        return false;
     }
     return true;
 }
 
 bool UMSF50_CellRecord(string key,string parent) {
     int state=UMS_LoadInt(key+"Child");
-    if (state==1) { return true; }
+    if (state==1 || state==3) { return true; }
     if (state==2 && UMS_LoadBool(parent+"Live") &&
         UMSF49_Built(key,0,0,c_triggerControlTypeImage,true,false)) { return true; }
     DataTableSetString(true,"UMS.Block","Invalid image cell "+key);
@@ -33,12 +39,13 @@ int UMSF50_CellRestore(string key,int id,int window) {
         DataTableSetString(true,"UMS.VerifyError","Foreign image cell "+key);
         return id;
     }
-    if (state==1) {
+    if (state==1 || state==3) {
         if (id>0) {
             UMS_RegisterControl(key,0);
             UMSL47_ForgetControl(id);
             DialogControlDestroy(id);
         }
+        if (state==3) { return 0; }
         return c_invalidDialogControlId;
     }
     if (state==2 && window>0) {
@@ -51,7 +58,7 @@ int UMSF50_CellRestore(string key,int id,int window) {
 
 bool UMSF50_CellCheck(string key,int id,int window) {
     int state=UMS_LoadInt(key+"Child");
-    if (state==1 && id<=0) { return true; }
+    if ((state==1 && id==c_invalidDialogControlId) || (state==3 && id==0)) { return true; }
     if (state==2 && id>0 && UMSF50_CellOwned(id,window)) {
         UMSX_CheckStock47(key,id);
         return DataTableGetString(true,"UMS.VerifyError")=="" &&

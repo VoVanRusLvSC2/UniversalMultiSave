@@ -138,3 +138,39 @@ def order_panel_children(rows, slots):
         for (target,_), (source,_) in zip(group,sorted(group,key=lambda entry:entry[1])):
             result[target]=rows[source]
     return result
+
+
+def panel_checks(rows, slots, checks, stock_checks, position_links):
+    """Use the same coordinate loop for validation and live identity checks."""
+    from ..analysis.ui_graph import grid_key
+    from ..presentation import binding_key
+
+    for path, kind, dims in rows:
+        slot = slots.get(path)
+        if not slot or not (slot.panel or slot.root_dialog):
+            continue
+        if slot.panel:
+            parent, native, _ = slot.panel
+            owner = grid_key(parent)
+            root = owner if slots[parent].root_dialog else '""'
+            panel = "false"
+        else:
+            parent = slot.root_dialog
+            native = "c_triggerControlTypePanel"
+            owner = '"' + binding_key(parent, "Dialog") + '"'
+            root, panel = '""', "true"
+        for axis, size in dims:
+            position_links.append(f"    {axis}=0; while ({axis}<{size}) {{")
+        position_links.append(f"    UMSP50_Index({grid_key(path)},{path},{owner},{parent},{native},{panel});")
+        for axis, _ in reversed(dims):
+            position_links.append(f"    {axis}+=1; }}")
+        for output, call in (
+            (checks, f"UMSP50_Record(k,{root},{panel})"),
+            (stock_checks, f"UMSP50_Result(k,{path},{owner},{parent},{native},{panel})"),
+        ):
+            for axis, size in dims:
+                output.append(f"        {axis}=0; while ({axis}<{size}) {{")
+            output.append(f"        k={grid_key(path)};")
+            output.append(f"        if (!{call}) {{ return false; }}")
+            for axis, _ in reversed(dims):
+                output.append(f"        {axis}+=1; }}")

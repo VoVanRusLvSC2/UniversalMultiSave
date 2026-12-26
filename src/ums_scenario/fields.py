@@ -1214,7 +1214,7 @@ def generate(
         if graph.image_cells:
             from .compiler.image_cells import bind_sequences
             graph.image_sequences = bind_sequences(graph, scripts.staged_bindings, report, checks)
-            signature = (signature, "checked-image-cells50", sorted(graph.image_cells.items()),
+            signature = (signature, "checked-image-cells50-v2", sorted(graph.image_cells.items()),
                          sorted(graph.image_sequences.items()))
             if not any("void UMSL47_ForgetControl(" in line for line in lines):
                 lines.append(galaxy("ForgetControl"))
@@ -1223,14 +1223,20 @@ def generate(
             if not any("bool UMSF49_Built(" in line for line in lines):
                 lines.append(galaxy("GraphControl49"))
             lines.append(galaxy("ImageCell50"))
-    schema = hashlib.sha256(repr(signature).encode()).hexdigest()[:16]
     from . import field_emit as emit
     from .compiler.widget_slots import bind_panels, resolve_slots
     widget_slots = resolve_slots(fade_rows, scripts, observed, isolated, unbound_cells, scalar)
-    if bind_panels(fade_rows,scripts,widget_slots,conflicts,report):
+    panel_plans = bind_panels(fade_rows,scripts,widget_slots,conflicts,report)
+    if panel_plans:
         if not any("void UMSL47_ForgetControl(" in line for line in lines):
             lines.append(galaxy("ForgetControl"))
-        lines.append(galaxy("PanelRepair49"))
+        from .compiler.widget_slots import panel_checks
+        lines.extend((galaxy("PanelRepair49"), galaxy("PanelAudit50")))
+        panel_checks(fade_rows, widget_slots, checks, stock_checks, position_links)
+        signature = (signature, "panel-audit50", sorted(
+            (path, slot.root_dialog, slot.panel, slot.ordinal)
+            for path, slot in widget_slots.items() if slot.panel or slot.root_dialog))
+    schema = hashlib.sha256(repr(signature).encode()).hexdigest()[:16]
     emit.transfer(lines,
         emit.FieldLayout(
             rows=rows, expanded=expanded, revision=revision, schema=schema,
@@ -1281,7 +1287,7 @@ def generate(
     if expanded:
         prepare=galaxy("PrepareUI")
         if stock_checks:
-            dims=max(len(d) for path,_,d in rows if path in graph.image_cells or path in passive or path in positioned or path in seat_pairs or path in graph.delayed_clicks or path in graph.registered_windows or (shared_recipes and path in shared_recipes.stock))
+            dims=max(len(d) for path,_,d in rows if path in panel_plans or path in graph.image_cells or path in passive or path in positioned or path in seat_pairs or path in graph.delayed_clicks or path in graph.registered_windows or (shared_recipes and path in shared_recipes.stock))
             if shared_recipes and shared_recipes.stock:
                 dims=max(dims,1)
             declarations=["    string k;"] + [f"    int i{i};" for i in range(dims)]
@@ -1306,7 +1312,7 @@ def generate(
                 "// Reject changed fields before the world is touched or a backup is chosen.",
                 "bool UMS_AutoCheckFields(bool testConds,bool runActions) {",
                 *(["    int p;", "    int mask;"] if shared else (["    int mask;"] if scripts.static_refs else [])),
-                *(["    string k;"] + [f"    int i{i};" for i in range(max((len(a) for path,t,a in rows if t == "TimerWindow" or t in bindings or path in geometries or path in aliases or path in shared or path in paired or path in rebuild or path in live_links or path in graph.fixed_cells or path in unbound_cells),default=0))] if checks else []),
+                *(["    string k;"] + [f"    int i{i};" for i in range(max((len(a) for path,t,a in rows if path in panel_plans or t == "TimerWindow" or t in bindings or path in geometries or path in aliases or path in shared or path in paired or path in rebuild or path in live_links or path in graph.fixed_cells or path in unbound_cells),default=0))] if checks else []),
                 *([f'    if (runActions && UMS_LoadString("MapRevision42")!="" && UMS_LoadString("MapRevision42")!="{revision}") {{',
                    '        DataTableSetString(true,"UMS.Block","Different map revision"); return false;',
                    '    }'] if revision else []),

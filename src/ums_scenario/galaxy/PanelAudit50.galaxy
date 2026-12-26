@@ -1,0 +1,57 @@
+// Require explicit presence and absence markers before retiring any live UI.
+// Child slots with no claimed root can still use the surviving-panel path.
+bool UMSP50_Record(string key,string root,bool panel) {
+    string empty="PanelEmpty49";
+    string link="Panel49";
+    int absence;
+    bool linked;
+    if (panel) { empty="RootEmpty50"; link="Root49"; }
+    absence=UMS_LoadInt(key+empty);
+    linked=UMS_LoadBool(key+link);
+    if (UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+key+empty)
+        && UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"B"+key+link)
+        && UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"B"+key+"UILive")
+        && absence>=0 && absence<=2 && linked==UMS_LoadBool(key+"UILive")
+        && (!linked || (absence==0 && (root=="" || UMS_LoadBool(root+"Root49"))))) {
+        return true;
+    }
+    DataTableSetString(true,"UMS.Block","Invalid panel record "+key);
+    return false;
+}
+
+bool UMSP50_Linked(string key,int id,string owner,int parent,int kind,bool panel) {
+    if (!UMSL47_Owns(key,true,id) || !UMSL47_Owns(owner,!panel,parent)) { return false; }
+    if (panel) { return UMSL47_ChildLive(id,parent) && DialogControlGetType(id)==kind; }
+    return UMSL47_DialogLive(UMSL47_Epoch("UMS47.C."+IntToString(parent)))
+        && DialogControlGetType(parent)==c_triggerControlTypePanel && UMSP49_Link(id,parent,kind);
+}
+
+// Build both directions before sampling placements and after all constructors.
+// A recycled integer must not keep an old slot in its reverse alias chain.
+void UMSP50_Index(string key,int id,string owner,int parent,int kind,bool panel) {
+    if (UMSP50_Linked(key,id,owner,parent,kind,panel)) { UMSX_Key(key,0,id); }
+    else { UMSX_Key(key,0,0); }
+}
+
+// Validate the real, refreshed control after the deferred layout pass.
+bool UMSP50_Result(string key,int id,string owner,int parent,int kind,bool panel) {
+    int absence;
+    bool linked;
+    if (panel) {
+        absence=UMS_LoadInt(key+"RootEmpty50");
+        linked=UMS_LoadBool(key+"Root49");
+    }
+    else {
+        absence=UMS_LoadInt(key+"PanelEmpty49");
+        linked=UMS_LoadBool(key+"Panel49");
+    }
+    if (!linked) {
+        // Stale positive IDs never authorize deletion of another generation.
+        if (absence==0 || (absence==1 && id==0) || (absence==2 && id==c_invalidDialogControlId)) { return true; }
+    }
+    else if (UMSP50_Linked(key,id,owner,parent,kind,panel) && UMSL47_Epoch("UMS.key."+key)==id) {
+        return true;
+    }
+    DataTableSetString(true,"UMS.VerifyError","Panel identity mismatch "+key);
+    return false;
+}

@@ -16,15 +16,20 @@ def verify_panel_repairs(stream, ends, rows):
     phases = {}
     local = re.compile(r"^umsLocal_(k|i[01])_*$")
     for i,t in enumerate(stream[:-2]):
-        if t.text in {"UMS_AutoSave","UMS_AutoPrepareFields"} and stream[i+1].text=="(":
+        if t.text in {"UMS_AutoSave","UMS_AutoPrepareFields","UMS_AutoCheckFields","UMSX_Prepare"} and stream[i+1].text=="(":
             begin = ends[i+1]+1
             if stream[begin].text=="{":
                 phases[t.text] = "".join(local.sub(r"\1",x.text) for x in stream[begin+1:ends[begin]])
+    checks = phases.pop("UMS_AutoCheckFields","")
+    post = phases.pop("UMSX_Prepare","").partition("UMSX_EndLayout();")[2]
     if len(phases)!=2 or any(body.count("UMSP49_Transfer(")!=len(entries) for body in phases.values()):
         raise ValueError("Incomplete panel repair phases")
-    helper = "".join(t.text for t in tokens(galaxy("PanelRepair49")))
+    helper = "".join(t.text for t in tokens(galaxy("PanelRepair49")+galaxy("PanelAudit50")))
     packed = "".join(t.text for t in stream)
-    if packed.count(helper)!=1 and packed.count(helper.replace('true,"UMS.VerifyError"', 'true,UMSX_TableKey("UMS.VerifyError")'))!=1:
+    routed = helper
+    for name in ("UMS.VerifyError", "UMS.Block"):
+        routed = routed.replace(f'true,"{name}"', f'true,UMSX_TableKey("{name}")')
+    if packed.count(helper)!=1 and packed.count(routed)!=1:
         raise ValueError("Modified panel repair runtime")
     seen=set()
     locations={}
@@ -70,4 +75,45 @@ def verify_panel_repairs(stream, ends, rows):
                 prepare.count(f'k={key};{parent}={args}false);')!=1 or
                 prepare.index(args)>=min(locations[parent].values())):
             raise ValueError("Missing or late panel parent "+parent)
+    verify_panel_audit(entries, roots, phases["UMS_AutoSave"], phases["UMS_AutoPrepareFields"], checks, post)
     return len(entries)
+
+
+def verify_panel_audit(entries, roots, capture, prepare, checks, post):
+    from ..analysis.ui_graph import grid_key
+
+    parents = {root:host for _,_,root,host in roots}
+    targets = [(child, parent, kind) for _,_,child,parent,kind,_ in entries]
+    targets.extend((root, host, "c_triggerControlTypePanel") for root, host in parents.items())
+    if checks.count("UMSP50_Record(")!=len(targets) or post.count("UMSP50_Result(")!=len(targets):
+        raise ValueError("Incomplete panel validation")
+    before = capture.partition("UMSP49_")[0]
+    after = prepare.rpartition("UMSP49_")[2].partition("UMSL47_LinkEnd(false);")[0]
+    if "UMSL47_LinkEnd(false);" not in prepare or any(
+        body.count("UMSP50_Index(")!=len(targets) for body in (before,after,capture,prepare)
+    ):
+        raise ValueError("Incomplete or out-of-order panel anchor registration")
+    for path, parent, native in targets:
+        panel = "true" if path in parents else "false"
+        owner = grid_key(parent) if panel=="false" else '"'+binding_key(parent,"Dialog")+'"'
+        root = owner if parent in parents else '""'
+        key = "k="+grid_key(path)+";"
+        # Validation and readback must cover exactly the saved iteration space.
+        axes = ["i"+str(i) for i in range(path.count("["))]
+        head, marker, _ = capture.partition(key+"UMSP49_")
+        if not marker:
+            raise ValueError("Missing panel capture "+path)
+        prefix = ""
+        for axis in reversed(axes):
+            head, loop, size = head.rpartition(axis+"=0;while("+axis+"<")
+            if not loop or not size.endswith("){") or ";" in size:
+                raise ValueError("Missing panel capture loop "+path)
+            prefix = loop+size+prefix
+        close = "".join(axis+"+=1;}" for axis in reversed(axes))
+        anchor = f"UMSP50_Index({grid_key(path)},{path},{owner},{parent},{native},{panel});"
+        if any(phase.count(prefix+anchor+close)!=1 for phase in (before,after)):
+            raise ValueError("Misbound panel anchor "+path)
+        for phase,call in ((checks,f"UMSP50_Record(k,{root},{panel})"),
+                           (post,f"UMSP50_Result(k,{path},{owner},{parent},{native},{panel})")):
+            if phase.count(prefix+key+"if(!"+call+"){returnfalse;}"+close)!=1:
+                raise ValueError("Misbound panel validation "+path)
