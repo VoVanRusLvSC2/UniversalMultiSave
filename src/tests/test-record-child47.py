@@ -19,7 +19,10 @@ void Build() {
 parent = "gv_book.lv_page.lv_window"
 child = "gv_book.lv_page.lv_button"
 windows, children, private = dialog_families(source)
-assert parent in windows and children[child][0]==parent and parent not in private
+assert parent in windows and children[child][0]==parent
+# A complete nested record now participates in private window retirement.
+assert private == {parent: [child]}
+assert parent not in dialog_families(source+"void F(){Use(gv_book.lv_page);}")[2]
 assert "Award" not in children[child][1]
 for bad in [
     source+"void F(){Use(gv_book);}",
