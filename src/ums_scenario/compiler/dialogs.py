@@ -4,7 +4,7 @@ from ..presentation import binding_key
 from ..templates import galaxy
 
 
-def retirement(lines, report, private, children, include_names):
+def retirement(lines, report, private, children, include_names, *, cell_keys=None):
     # Includes can take an implicit alias without mentioning the global.
     if include_names.intersection({"DialogDestroy", "DialogDestroyAll", "DialogControlDestroy",
                                    "DialogControlDestroyAll", "DialogLastCreated", "DialogControlLastCreated",
@@ -17,7 +17,7 @@ def retirement(lines, report, private, children, include_names):
         key = binding_key(parent, "Dialog")
         verify, release = [], []
         for child in members:
-            identity = binding_key(child, "Control")
+            identity = (cell_keys or {}).get(child) or binding_key(child, "Control")
             for part, output in (("Check", verify), ("Release", release)):
                 output.append(galaxy("DialogChild" + part).strip().replace("@child", child)
                               .replace("@owner", parent).replace("@id", identity))

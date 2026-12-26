@@ -1234,6 +1234,15 @@ def generate(
             signature = (signature, "checked-image-cells50-v2", sorted(graph.image_cells.items()),
                          sorted(graph.image_sequences.items()))
             if graph.image_defaults:
+                from .compiler.image_cells import bind_windows
+                bind_windows(source, graph, scripts, fixed_triggers, private, children, report, lines)
+                if graph.image_windows:
+                    for template, marker in (("WindowGraph49", "bool UMSF49_WindowRecord("),
+                                             ("PrivateWindow49", "bool UMSF49_PrivateRecord(")):
+                        if not any(marker in line for line in lines):
+                            lines.append(galaxy(template))
+                    lines.append(galaxy("ImageWindow50"))
+                    signature = (signature, "staged-image-windows50", sorted(graph.image_windows))
                 signature = (signature, "frozen-image-slots50", sorted(graph.image_defaults.items()))
             if not any("void UMSL47_ForgetControl(" in line for line in lines):
                 lines.append(galaxy("ForgetControl"))

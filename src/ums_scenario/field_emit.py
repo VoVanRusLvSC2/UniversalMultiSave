@@ -605,6 +605,10 @@ def transfer(lines: list[str], plan: FieldLayout,
                     stmt = image_pairs.emit(path,ui.paired[path],v,plan.conflicts,False)
                 elif t == "Dialog" and path in ui.graph.windows:
                     stmt = f'if ({v}<=0 && UMS_LoadBool(k+"Live")) {{ {v}=UMSF49_ResolveWindow(k,{v}); }}'
+                elif t == "Dialog" and path in ui.graph.image_windows:
+                    # Replaying the whole builder would create siblings beyond the saved Wait.
+                    stmt = (f'if (UMS_LoadBool(k+"Live") && {v}<=0) {{ {v}=UMSF50_ImageWindow(k,{v}); }} '
+                            f'else if (!UMS_LoadBool(k+"Live") && UMS_LoadInt(k+"Life")==1 && {v}>0) {{ UMSX_Retire{key}(); }}')
                 elif t == "Dialog" and path in ui.builders:
                     index = "i0" if "[i0]" in path else ""
                     stmt = f'if (UMS_LoadBool(k+"Live") && {v}<=0) {{ UMSX_UI{key}({index}); }}'

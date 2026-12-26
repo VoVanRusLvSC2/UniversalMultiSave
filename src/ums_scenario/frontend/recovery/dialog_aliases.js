@@ -399,3 +399,43 @@ function umsImageCellDefaults(source, requested) {
     return JSON.stringify([...defaults].filter(([name])=>!rejected.has(name) &&
         plans.get(name)[1].every(([host])=>assignments.has(host) && owners.get(host)[0]===name)));
 }
+
+// A shared image cell may be released with its window only when every
+// allocation in that worker belongs to the validated staged sequence.
+function umsImageWindowOwners(source, requested) {
+    const file=umsAnalysisFile("image-windows.galaxy",source);
+    if(file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return "[]";
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const text=n=>source.slice(n.pos,n.end).trim();
+    const call=n=>tag(n)==="CallExpression"?text(n.expression):"";
+    const plans=new Map(JSON.parse(requested)), result=[];
+    for(const [parent,[worker,members]] of plans) {
+        const fn=file.statements.find(n=>tag(n)==="FunctionDeclaration" && n.body && text(n.name)===worker);
+        const init=file.statements.find(n=>tag(n)==="FunctionDeclaration" && n.body && text(n.name)==="InitGlobals");
+        if(!fn || !init) continue;
+        const pending=new Set([parent,...members.filter(m=>!m.includes("["))]);
+        for(const s of init.body.statements) {
+            const n=s.expression;
+            if(tag(n)!=="BinaryExpression" || text(n.operatorToken)!=="=") continue;
+            const key=text(n.left);
+            if(text(n.right)===(key===parent?"c_invalidDialogId":"c_invalidDialogControlId")) pending.delete(key);
+        }
+        if(pending.size) continue;
+        let windows=0, children=0, valid=true;
+        const stack=[fn.body];
+        while(stack.length && valid) {
+            const n=stack.pop();
+            sdk_utils.forEachChild(n,c=>{stack.push(c);});
+            const name=call(n);
+            if(name==="DialogCreate") windows++;
+            if(name==="DialogControlCreate" || name.startsWith("libNtve_gf_CreateDialogItem")) {
+                if(!n.arguments.length || text(n.arguments[0])!==parent || n.parent.parent!==fn.body) valid=false;
+                children++;
+            }
+            if(name==="DialogLastCreated" && (tag(n.parent)!=="BinaryExpression" ||
+               n.parent.right!==n || text(n.parent.left)!==parent)) valid=false;
+        }
+        if(valid && windows===1 && children===members.length) result.push(parent);
+    }
+    return JSON.stringify(result);
+}

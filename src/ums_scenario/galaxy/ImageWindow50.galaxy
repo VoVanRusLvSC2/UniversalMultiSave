@@ -1,0 +1,8 @@
+// Do not run a full UI builder while the worker is parked between siblings.
+int UMSF50_ImageWindow(string key,int id) {
+    if (UMS_LoadInt(key+"Life")!=2) {
+        DataTableSetString(true,"UMS.VerifyError","Invalid staged window "+key);
+        return 0;
+    }
+    return UMSF49_ResolveWindow(key,id);
+}

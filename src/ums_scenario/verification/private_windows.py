@@ -28,6 +28,20 @@ def verify(words, ends, rows):
                 raise ValueError("Missing history dependency "+name)
     elif "UMSF49_ArtHandoff" in words:
         raise ValueError("Unreported window history")
+    images = [r.split("\t") for r in rows if r.startswith("ImageWindow50\t")]
+    owners = {r[2] for r in images}
+    expected_images = {r.split("\t")[2] for r in rows if r.startswith("Supported\tDialog\t")
+                       and "Private window with staged child. Shared image slot," in r}
+    if expected_images!=owners or len(images)!=len(owners):
+        raise ValueError("Incomplete staged image window inventory")
+    if images:
+        packed = "".join(words)
+        if packed.count("".join(t.text for t in tokens(galaxy("ImageWindow50"))))!=1:
+            raise ValueError("Missing staged window factory")
+        for record in images:
+            verify_image_window(rows, record, packed)
+    elif "UMSF50_ImageWindow" in words:
+        raise ValueError("Unreported staged window factory")
     if not entries and not claimed and not art:
         if "UMSF49_PrivateRecord" in words or "UMSF49_PrivateWindow" in words:
             raise ValueError("Unreported private window")
@@ -86,7 +100,7 @@ def verify(words, ends, rows):
                     or len({tuple(stages[c][1:3]) for c in children})!=1
                     or any(int(stages[a][3])>=int(stages[b][3]) for a,b in zip(children,children[1:]))):
                 raise ValueError("Broken staged selector family "+parent)
-        elif group and f"StagedInheritance49\tControl\t{group}\t{parent}" not in rows:
+        elif group and parent not in owners and f"StagedInheritance49\tControl\t{group}\t{parent}" not in rows:
             raise ValueError("Unmatched window child "+parent)
         if kind!="Dialog":
             raise ValueError("Invalid private window type")
@@ -107,6 +121,9 @@ def verify(words, ends, rows):
                 f'elseif(!UMS_LoadBool(k+"Live")&&UMS_LoadInt(k+"Life")==1&&{parent}>0){{UMSX_Retire{key}();}}',
             "UMS_AutoRestore":addr+f'if(!UMSF49_PrivateWindow(k,{parent})){{return;}}',
         }
+        if parent in owners:
+            checks["UMS_AutoPrepareFields"]=checks["UMS_AutoPrepareFields"].replace(
+                f"UMSX_UI{key}();", f"{parent}=UMSF50_ImageWindow(k,{parent});")
         if parent in histories:
             recipe=galaxy("ArtPrepare49").replace("@key",key).replace("@owner",parent)
             assignment=f'{parent}=UMSF49_ArtHandoff("{key}",{parent},DialogLastCreated());'
@@ -120,3 +137,28 @@ def verify(words, ends, rows):
         for phase,check in checks.items():
             if bodies[phase].count(check)!=1:
                 raise ValueError("Wrong private window transfer "+parent+" in "+phase)
+
+
+def verify_image_window(rows, record, packed):
+    """Match the concrete array element and the complete retirement function."""
+    from ..compiler.dialogs import retirement
+
+    _, role, parent, path, cell = record
+    orders = [r.split("\t") for r in rows if r.startswith(f"ImageOrder50\tDialog\t{parent}\t")]
+    if role!="Dialog" or len(orders)!=1 or not cell.isdecimal() or not path.endswith("[i0]"):
+        raise ValueError("Invalid shared slot owner "+parent)
+    _,_,_,worker,group = orders[0]
+    members = group.split(",")
+    siblings = ",".join(m for m in members if m!=path)
+    if (members.count(path)!=1 or not siblings or
+            not any(r.startswith(f"ImageCell50\tControl\t{path}\t{cell}\t{parent}\t{worker}\t") for r in rows)
+            or not any(r.startswith(f"ImageArray50\tControl\t{path}\t") for r in rows)
+            or rows.count(f"PrivateWindow49\tDialog\t{parent}\t{siblings}")!=1):
+        raise ValueError("Incorrect staged window slot "+parent)
+    target = path.replace("[i0]",f"[{cell}]")
+    members[members.index(path)] = target
+    lines, expected = [], []
+    retirement(lines, expected, {parent: members}, members, set(),
+               cell_keys={target:binding_key(path,"Control")+"_"+cell})
+    if not lines or rows.count(expected[0])!=1 or packed.count("".join(t.text for t in tokens(lines[0])))!=1:
+        raise ValueError("Invalid staged window retirement "+parent)

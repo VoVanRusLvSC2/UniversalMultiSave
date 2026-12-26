@@ -345,3 +345,73 @@ for damaged in (bundle.replace("i0!=2 && gv_images[i0]", "i0!=3 && gv_images[i0]
         continue
     raise AssertionError("altered idle image guard accepted")
 print("PASS packed image guards reject slot substitution and shortened loops")
+
+# Before the parent is published, loading a checkpoint must retire the
+# later window without touching another window's slot in the same array.
+from ums_scenario.verification.private_windows import verify as check_windows
+
+full = initialized.replace("int j;", """
+    int j;
+    gv_page=c_invalidDialogId;
+    gv_back=c_invalidDialogControlId;
+    gv_front=c_invalidDialogControlId;
+""")
+scripts = ScriptState()
+worker = wait_worker("gt_open",ordered_body,1,full,staging={},staged_bindings=scripts.staged_bindings)[0]
+generated, report = generate(full,(),(),expanded=True,transformed=worker,scripts=scripts)
+assert "ImageWindow50\tDialog\tgv_page\tgv_images[i0]\t2" in report
+def verify_page(text, inventory):
+    stream = list(tokens(text))
+    check_windows([t.text for t in stream],pairs(stream),inventory.splitlines())
+
+verify_page(generated, report)
+release = "UMSX_Retire"+binding_key("gv_page","Dialog")
+start = generated.index("void "+release+"(")
+stop = generated.index("\n}",start)+2
+retire = generated[start:stop]
+assert "gv_images[2]" in retire
+for text, inventory in (
+        (generated.replace(retire,retire.replace("gv_images[2]","gv_images[3]")),report),
+        (generated.replace("UMSF50_ImageWindow(k,gv_page)","DialogLastCreated()"),report),
+        (generated,report.replace("ImageWindow50","Lost")),
+        (generated,report.replace("ImageArray50","Lost"))):
+    try:
+        verify_page(text,inventory)
+    except ValueError:
+        continue
+    raise AssertionError("Corrupt staged window passed")
+print("PASS parent factory, exact shared slot and ownership proof")
+
+page_vm = quickjs.Context()
+install(page_vm,retire)
+install(page_vm,galaxy("ImageWindow50"))
+page_vm.eval("""
+const c_invalidDialogControlId=-1, c_invalidDialogId=-1;
+let gv_page,gv_back,gv_front,gv_images=[0,0,-1,88,0], owners=new Map([[88,22]]);
+let failure="",allocations=0,life=2;
+function UMS_LoadInt(){return life}
+function UMSF49_ResolveWindow(){allocations++;return 11}
+function DataTableSetString(_,k,v){failure=v}
+function UMS_RegisterControl(){}
+function UMS_RegisterDialog(){}
+function UMSL47_ForgetControl(id){owners.delete(id)}
+function DialogControlGetDialog(id){return owners.get(id)}
+function UMSX_DialogDestroy(id){
+    if(id!==11 || [...owners.values()].includes(id))throw Error("partial release");
+}
+for(let cycle=0;cycle<100;cycle++){
+    gv_page=UMSF50_ImageWindow("window",-1);
+    gv_back=41; gv_front=43; gv_images[2]=42;
+    for(let id=41;id<=43;id++)owners.set(id,11);
+    owners.set(42,22);
+    RELEASE();
+    if(!failure || owners.size!==4 || gv_page!==11 || gv_back!==41)throw Error("foreign release");
+    failure="";owners.set(42,11);
+    RELEASE();
+    if(failure || gv_page!==-1 || gv_back!==-1 || gv_front!==-1 || gv_images[2]!==-1 ||
+       gv_images[3]!==88 || owners.size!==1 || owners.get(88)!==22)throw Error("sibling lost");
+}
+life=1;
+if(UMSF50_ImageWindow("window",-1)!==0 || !failure || allocations!==100)throw Error("lifetime");
+""".replace("RELEASE",release))
+print("PASS 100 parent retirements preserve neighboring slots and reject foreign ownership before mutation")
