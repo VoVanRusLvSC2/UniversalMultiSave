@@ -92,3 +92,26 @@ Of the 984 partial UI fields, 203 typed controls already have a factory, parent 
 The 158 other fields include 34 regions, 26 sounds, 25 triggers, 14 timer windows, 14 actors and 11 revealers. Dynamic identity across games, playback cursor, subscription reconstruction, window recreation, actor messages and vision ownership remain separate proof obligations. This pass inventories these groups without certifying them.
 
 Run tools/partial_audit.py with a CSV manifest and output stem to generate the TSV inventory and grouped JSON. Use tools/compare_scenario_reports.py with baseline and current manifests and an output JSON path. Keep proprietary input maps and raw reports local. Set UMS_AST_CACHE to a private directory outside the map tree to enable the optional scan cache.
+
+## Twelve-map checkpoint at 95520ff
+
+All twelve builds and packed Galaxy inspections completed. This comparison uses R772 as the fixed starting set. The inspections check generated code and field coverage. They do not measure gameplay after a reload or Battle.net synchronization.
+
+| Map | Fields | Partial before | Partial after | Newly supported |
+| --- | ---: | ---: | ---: | ---: |
+| Boss | 1412 | 175 | 100 | 75 |
+| Escape | 573 | 26 | 26 | 0 |
+| Fallen | 746 | 82 | 51 | 31 |
+| Fortress | 182 | 1 | 1 | 0 |
+| KSP | 311 | 55 | 41 | 14 |
+| Mercs | 887 | 56 | 44 | 12 |
+| Party | 1382 | 258 | 121 | 137 |
+| Roleplay | 1644 | 88 | 27 | 61 |
+| Station | 145 | 2 | 2 | 0 |
+| Unitazo | 677 | 176 | 66 | 110 |
+| World | 303 | 3 | 3 | 0 |
+| Zealot | 966 | 97 | 54 | 43 |
+
+The comparison retained all 9,226 original fields and added two. Of the 9,228 resulting fields, 8,692 were classified Supported and 536 Partial. None were classified Blocked or Unsupported. The 483 transitions to Supported comprise 391 controls, 66 dialogs, 19 regions and seven timer windows.
+
+The mechanism comparison still requests review for nine WindowRoot49 and six DirectClaim48 entries. Passing the packed checks alone cannot certify later scenario behavior. This checkpoint does not meet the zero-Partial release gate. Later focused builds must be reported separately until the next complete rebuild.
