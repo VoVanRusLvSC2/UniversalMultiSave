@@ -177,3 +177,32 @@ The mixed count of 510 is provisional until the next unified comparison.
 Rebinding a delayed click after layout was tested across 100 ID changes.
 The tests also reject a missing target, corrupted record, hidden cursor
 read and duplicate hover subscription. No in-game pass is implied.
+
+## R983 full batch at 4c14615
+
+All 12 builds and packed-script checks completed. The reports contain 8,721 Supported
+and 511 Partial fields, with no Blocked or Unsupported entries. Against R772, 509
+original Partial fields reached Supported. Six additional fields were identified,
+including one unresolved image overlay in Fallen. No original field disappeared.
+The comparison still flags 16 UI evidence changes for review and three skipped
+external fields. The full coverage gate remains open.
+
+| Map | Partial |
+| --- | ---: |
+| Party | 119 |
+| Boss | 98 |
+| Unitazo | 64 |
+| Zealot | 54 |
+| Fallen | 46 |
+| KSP | 40 |
+| Mercs | 38 |
+| Escape | 26 |
+| Roleplay | 20 |
+| World | 3 |
+| Station | 2 |
+| Fortress | 1 |
+
+A separate R984 build at f48b779 brought Roleplay to 19 Partial and added a
+tracked background. R985 compiled the mod in the editor with 437 matching
+function bodies. Neither result is included in the R983 totals. These checks
+do not establish in-game rollback or multiplayer correctness.
