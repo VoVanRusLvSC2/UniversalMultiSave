@@ -561,7 +561,7 @@ function umsWidgets(file,text,lazy=[]) {
            axes[0]!==parents[0] || path(owner)===id || tag(owner)!=="ElementAccessExpression" ||
            tag(owner.expression)!=="Identifier" || tag(assignment.left)!=="ElementAccessExpression" ||
            tag(assignment.left.expression)!=="Identifier") return;
-        panelSites.push([id,path(owner),kind,spell(layout),assignment.right.expression.pos,create.pos]);
+        panelSites.push([id,path(owner),kind,spell(layout),assignment.right.expression.pos,create.pos,assignment.parent.parent.pos,axes[0]]);
     }
     function claimIndices(lhs, allowMember=false) {
         const names=[];

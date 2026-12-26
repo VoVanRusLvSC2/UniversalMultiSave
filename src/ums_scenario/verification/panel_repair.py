@@ -6,7 +6,7 @@ from ..templates import galaxy
 from ..parser.lexer import tokens
 
 
-def verify_panels(stream, ends, rows):
+def verify_panel_repairs(stream, ends, rows):
     entries = [r.split("\t") for r in rows if r.startswith("PanelRepair49\t")]
     if not entries:
         if any(t.text=="UMSP49_Transfer" for t in stream):
@@ -27,6 +27,7 @@ def verify_panels(stream, ends, rows):
     if packed.count(helper)!=1 and packed.count(helper.replace('true,"UMS.VerifyError"', 'true,UMSX_TableKey("UMS.VerifyError")'))!=1:
         raise ValueError("Modified panel repair runtime")
     seen=set()
+    locations={}
     for _,role,path,parent,kind,layout in entries:
         suffix = kind.removeprefix("c_triggerControlType")
         if (role!="Control" or path in seen or parent==path or not {path,parent}<=claims
@@ -40,4 +41,15 @@ def verify_panels(stream, ends, rows):
         if (phases["UMS_AutoSave"].count(f'k={key};{args}true);')!=1 or
                 phases["UMS_AutoPrepareFields"].count(f'k={key};{path}={args}false);')!=1):
             raise ValueError("Misbound panel child "+path)
+        locations.setdefault(parent,{})[path]=phases["UMS_AutoPrepareFields"].index(args)
+    checked=set()
+    for row in rows:
+        if not row.startswith("PanelOrder49\t"):
+            continue
+        _,role,parent,names=row.split("\t")
+        offsets=locations.get(parent,{})
+        if (role!="Control" or parent in checked or len(offsets)<2
+                or names.split(",")!=sorted(offsets,key=offsets.get)):
+            raise ValueError("Panel sibling order mismatch "+parent)
+        checked.add(parent)
     return len(entries)

@@ -26,12 +26,12 @@ def compile_ui(text):
 state,code,report=compile_ui(source)
 
 from ums_scenario.parser.lexer import tokens,pairs
-from ums_scenario.verification.panel_repair import verify_panels
+from ums_scenario.verification.panel_repair import verify_panel_repairs
 
 
 def verify(text,rows):
     stream=list(tokens(text))
-    return verify_panels(stream,pairs(stream),rows.splitlines())
+    return verify_panel_repairs(stream,pairs(stream),rows.splitlines())
 
 
 verify_worker(code)
@@ -57,3 +57,29 @@ for unsafe in (source.replace("TriggerControlImageTemplate","Other"),
 _,code,report=compile_ui(source.replace("Template(gv_hosts[i]", "Template(DialogControlLastCreated()"))
 assert verify(code,report)==1
 print("PASS panel repair requires matched cell, layout, parent claim and both transfer phases")
+
+# Declaration order is intentionally opposite to the layout order.
+sibling=source.replace("int[8] gv_icons;", "int[8] gv_second; int[8] gv_icons;")
+block=source[source.index("    DialogControlCreateInPanel"):source.index("}")]
+sibling=sibling.replace(block,block+block.replace("gv_icons","gv_second"))
+_,code,report=compile_ui(sibling)
+assert verify(code,report)==2
+order="PanelOrder49\tControl\tgv_hosts[i0]\tgv_icons[i0],gv_second[i0]"
+assert order in report,report
+assert code.index("gv_icons[i0]=UMSP49_Transfer")<code.index("gv_second[i0]=UMSP49_Transfer")
+try:
+    verify(code,report.replace(order,order.replace("gv_icons[i0],gv_second[i0]","gv_second[i0],gv_icons[i0]")))
+except ValueError:
+    pass
+else:
+    raise AssertionError("incorrect panel order accepted")
+print("PASS template siblings replay in constructor order despite reversed declarations")
+
+import sys
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"tools"))
+from check_compiled import verify as verify_compiled
+inventory={}
+verify_compiled(code,startup=report.splitlines(),inventory=inventory)
+assert inventory["panelRepairs"]==2
+print("PASS panel repair coexists with the existing ownership verifier")

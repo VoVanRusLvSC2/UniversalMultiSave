@@ -14,6 +14,7 @@ class WidgetSlot:
     borrowed: bool = False
     replay_parent: str = ""
     panel: tuple = ()
+    ordinal: int = -1
 
     def owns(self, key, handle):
         if self.parent:
@@ -80,18 +81,42 @@ def bind_panels(rows, scripts, slots, conflicts, report):
     """Only reconnect matching, registered cells after their parent's transfer."""
     positions={path:(i,dims) for i,(path,t,dims) in enumerate(rows) if t=="Control"}
     plans={}
+    siblings={}
     for path,slot in slots.items():
         data=getattr(scripts,"panel_templates",{}).get(shape(path))
         if not data or slot!=WidgetSlot("Control") or not path.endswith("[i0]"):
             continue
-        owner,kind,layout,_=data
+        owner,kind,layout,site,block,axis=data
         parent=owner.replace("[]","[i0]")
         if (slots.get(parent)!=WidgetSlot("Control") or path not in positions or parent not in positions
                 or positions[parent][0]>=positions[path][0] or positions[parent][1]!=positions[path][1]
                 or parent.split("[")[0] in conflicts or path.split("[")[0] in conflicts):
             continue
         plans[path]=(parent,kind,layout)
+        siblings.setdefault(parent,[]).append((site,path,block,axis))
+    ranks={}
     for path,(parent,kind,layout) in plans.items():
-        slots[path]=WidgetSlot("Control",panel=(parent,kind,layout))
         report.append(f"PanelRepair49\tControl\t{path}\t{parent}\t{kind}\t{layout}")
+    for parent,entries in siblings.items():
+        # Different branches and different axes have no common lexical order.
+        if len(entries)>1 and len({(block,axis) for _,_,block,axis in entries})==1:
+            order=tuple(path for _,path,_,_ in sorted(entries))
+            ranks.update({path:i for i,path in enumerate(order)})
+            report.append(f"PanelOrder49\tControl\t{parent}\t{','.join(order)}")
+    for path,spec in plans.items():
+        slots[path]=WidgetSlot("Control",panel=spec,ordinal=ranks.get(path,-1))
     return plans
+
+
+def order_panel_children(rows, slots):
+    """Preserve unrelated transfer positions and order missing siblings by creation."""
+    result=list(rows)
+    groups={}
+    for i,(path,_,_) in enumerate(rows):
+        slot=slots.get(path)
+        if slot and slot.ordinal>=0:
+            groups.setdefault(slot.panel[0],[]).append((i,slot.ordinal))
+    for group in groups.values():
+        for (target,_), (source,_) in zip(group,sorted(group,key=lambda entry:entry[1])):
+            result[target]=rows[source]
+    return result

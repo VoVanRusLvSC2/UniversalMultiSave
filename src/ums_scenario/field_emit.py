@@ -248,6 +248,9 @@ def transfer(lines: list[str], plan: FieldLayout,
             ordered = order_delayed(ordered, ui.scalar, plan.scripts.delayed_siblings)
         if action == "Prepare":
             ordered = ui.graph.order(ordered)
+            if getattr(plan.scripts,"panel_templates",None):
+                from .compiler.widget_slots import order_panel_children
+                ordered = order_panel_children(ordered,ui.widget_slots)
         pending_runs = dict(ui.graph.branch_runs) if action=="Prepare" else {}
         for path, t, loops in ordered:
             for helper, runs in list(pending_runs.items()):

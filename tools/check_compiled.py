@@ -767,8 +767,8 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
     vacant = verify_vacant_slots(stream, startup)
     if inventory is not None and vacant:
         inventory["vacantSlots"] = vacant
-    from ums_scenario.verification.panel_repair import verify_panels
-    repaired = verify_panels(stream, ends, startup)
+    from ums_scenario.verification.panel_repair import verify_panel_repairs
+    repaired = verify_panel_repairs(stream, ends, startup)
     if inventory is not None and repaired:
         inventory["panelRepairs"] = repaired
     fades = verify_widget_fades(stream, ends, startup)
