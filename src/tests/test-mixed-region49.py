@@ -103,3 +103,23 @@ gv_grid=placed;
 if(UMSR47_Recipe(gv_grid)!==4)throw Error('placed region shadowed');
 """)
 print("PASS vision fallback after 300 temporary regions, placed precedence and include order")
+
+from ums_scenario.verification.mixed_regions import verify
+from ums_scenario.parser.lexer import tokens,pairs
+def audit(s,ids=(1,2),rows=report):
+    stream=list(tokens(s))
+    verify(stream,pairs(stream),rows.splitlines(),ids)
+audit(code)
+for edited,ids,rows in (
+    (code,(2,),report),
+    (code,(1,2),""),
+    (code.replace("mode==2","mode==3"),(1,2),report),
+    (code.replace("MixedSave"+key+"(k,gv_grid)", "MixedSave"+key+"(k,null)"),(1,2),report),
+    (code.replace("MixedValid"+key+"(k)", "true"),(1,2),report),
+):
+    try:
+        audit(edited,ids,rows)
+    except ValueError:
+        continue
+    raise AssertionError("accepted corrupted mixed region transfer")
+print("PASS packed manifest, mode, owner and preflight mutation checks")
