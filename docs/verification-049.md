@@ -248,3 +248,22 @@ entries moved to scalar widget factories with preflight and registration.
 External lifetime checks still skip two Escape UI fields and one Unitazo library
 record. The full coverage gate remains open. This comparison excludes subsequent
 artwork history changes and does not establish in-game behavior.
+
+## R1001 full rebuild at d23b047
+
+All twelve maps built and passed packed Galaxy inspection. The same 9,233
+fields now contain 8,725 Supported and 508 Partial. No Blocked, Unsupported
+or missing fields. The 16 UI deltas and three external exclusions from R992
+remain. Mercs moved from 38 to 36 Partial with both artwork windows retaining
+their publication order. The other eleven totals match R992. All 135 selected
+test scripts returned zero, including repeated interleaved artwork restoration.
+
+## R1003 focused build at 04ba275
+
+Ice Baneling Escape 2 moved from 26 to 24 Partial with all 573 fields present.
+The current level and the triangle strip record now share a proof covering
+60 possible placed region IDs. The compiler checks the complete set of writes,
+helper argument types, external references and record escapes. A dynamic
+rectangle mixed with placed regions still requires its own geometry codec.
+This focused build cannot establish a new twelve-map total. Neither run
+includes a live SC2 playthrough.
