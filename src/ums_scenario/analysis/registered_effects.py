@@ -13,6 +13,11 @@ def isolated_effects(facts, others, clicks=None):
     tests = Counter(tuple(row) for row in comparisons)
     totals = Counter(name for name, kind, _ in sites if kind == "Control")
     outside = "\n".join(others)
+    # Keep dispatch proofs local to registered factories. Generic cursor
+    # consumers have no visibility into writes from sibling libraries.
+    for (i, kind, *_), symbols in facts.get("dispatchControls", ()):
+        if not any(symbol in outside for symbol in symbols):
+            origins[sites[i][0]].append(kind)
     result = {}
     for name, makers, writes, events, escapes, baseline in facts.get("controlEffects", ()):
         root = name.split("[")[0].split(".")[0]

@@ -387,3 +387,61 @@ function umsCursorExit({tag,spell,call,defs,hiddenCalls,sdkUI,stockType,safeArgu
         return top;
     };
 }
+
+// A final trigger dispatch can run synchronously. Prove that the callback
+// either returns without consuming the cursor or creates its own first.
+function umsDispatchTail(file,{tag,spell,call,defs,hiddenCalls,stockType,safeArguments}) {
+    const cache=new Map();
+    const literal=n=>["TrueKeyword","FalseKeyword"].includes(tag(n));
+    const native=(node,name,size)=>call(node)===name && node.arguments.length===size &&
+        !defs.has(name) && !hiddenCalls.has(name);
+    function target(id) {
+        if(cache.has(id)) return cache.get(id);
+        cache.set(id,null);
+        let global=false, callback=null;
+        const stack=[file];
+        while(stack.length) {
+            const n=stack.pop(), p=n.parent;
+            sdk_utils.forEachChild(n,c=>{stack.push(c);});
+            if(tag(n)!=="Identifier" || spell(n)!==id) continue;
+            if(tag(p)==="VariableDeclaration" && p.name===n && p.parent===file &&
+               spell(p.type)==="trigger" && !p.initializer && !global){global=true;continue;}
+            if(tag(p)==="BinaryExpression" && p.left===n && spell(p.operatorToken)==="=" &&
+               !callback && native(p.right,"TriggerCreate",1) && tag(p.right.arguments[0])==="StringLiteral"){
+                callback=spell(p.right.arguments[0]).slice(1,-1);
+                continue;
+            }
+            if(tag(p)!=="CallExpression" || p.arguments[0]!==n ||
+               !(native(p,"TriggerEnable",2) || native(p,"TriggerExecute",3))) return null;
+        }
+        const fn=defs.get(callback);
+        if(!global || !fn?.body?.statements || fn.parameters.length!==2 || hiddenCalls.has(callback)) return null;
+        for(const stmt of fn.body.statements){
+            if(tag(stmt)==="ExpressionStatement" && stockType(stmt.expression)){
+                if(!safeArguments(stmt.expression.arguments)) return null;
+                cache.set(id,callback);
+                return callback;
+            }
+            if(!safeArguments([stmt])) return null;
+            if(!["VariableDeclaration","ExpressionStatement","IfStatement"].includes(tag(stmt))) return null;
+        }
+        return null;
+    }
+    return function proof(list,start){
+        const tail=list.slice(start);
+        const ret=tail.pop(), dispatch=tail.pop();
+        if(tag(ret)!=="ReturnStatement" || !literal(ret.expression) ||
+           tag(dispatch)!=="ExpressionStatement" || !native(dispatch.expression,"TriggerExecute",3)) return null;
+        const [ref,check,wait]=dispatch.expression.arguments;
+        if(tag(ref)!=="Identifier" || !literal(check) || !literal(wait)) return null;
+        for(const stmt of tail){
+            if(tag(stmt)!=="ExpressionStatement") return null;
+            const e=stmt.expression;
+            if(native(e,"TriggerEnable",2) && tag(e.arguments[0])==="Identifier" && literal(e.arguments[1])) continue;
+            if(native(e,"DialogControlFadeTransparency",4) && safeArguments(e.arguments)) continue;
+            return null;
+        }
+        const id=spell(ref), callback=target(id);
+        return callback ? [id,callback] : null;
+    };
+}

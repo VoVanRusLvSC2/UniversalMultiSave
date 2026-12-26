@@ -678,6 +678,8 @@ function umsWidgets(file,text,lazy=[]) {
     const effects49=umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,shadowedConstants,containingFunction,visibilityOnly,borrowedReads});
     // A window allocation does not establish a new control cursor. Scan
     // through unrelated statements until a real control replaces it.
+    const dispatchTail=umsDispatchTail(file,{tag,spell,call,defs,hiddenCalls,stockType,safeArguments});
+    const dispatchProofs=new Map();
     const cursorExit=umsCursorExit({tag,spell,call,defs,hiddenCalls,sdkUI,stockType,safeArguments,claimIndices});
     function closedControlTail(list,start,top) {
         for(let i=start;i<list.length;i++) {
@@ -762,7 +764,11 @@ function umsWidgets(file,text,lazy=[]) {
             }
         } else if (end<list.length) {
             const top=tag(stmt.parent.parent)==="FunctionDeclaration";
-            if (!closedControlTail(list,end,top) && (anchors.size || !cursorExit(list,end,n.left,top))) return;
+            if (!closedControlTail(list,end,top) && (anchors.size || !cursorExit(list,end,n.left,top))) {
+                const proof=top && !anchors.size && dispatchTail(list,end);
+                if(!proof) return;
+                dispatchProofs.set(widgetOwners.length,proof);
+            }
         }
         if (retirement.replacement(list,creator,n.left)) replacedControls.push(widgetOwners.length);
         for (const host of anchors) {
@@ -1086,10 +1092,14 @@ function umsWidgets(file,text,lazy=[]) {
     const dependencies=umsControlConsumers(selectionUses,anchorUses,{tag,path});
     const rawControls=genericEvents && !shadowedConstants.has("c_invalidDialogControlId")
         ? rawKinds.filter(([i,kind])=>!shadowedConstants.has(kind) && !unsafeNative.has(widgetOwners[i][0])) : [];
-    const linkedControls=[], independent=[], waitBorrows=[];
+    const linkedControls=[], independent=[], waitBorrows=[], dispatchControls=[];
     for (const row of rawControls) {
         const name=widgetOwners[row[0]][0];
         if (needsFrame.has(row[0]) && (!selectionUses.has(name) || dependencies.has(name))) continue;
+        if(dispatchProofs.has(row[0])) {
+            if(!selectionUses.has(name)) dispatchControls.push([row,dispatchProofs.get(row[0])]);
+            continue;
+        }
         if (!selectionUses.has(name)) independent.push(row);
         else if (dependencies.has(name)) linkedControls.push([row[0],row[1],row[2],dependencies.get(name)]);
         else if (!name.includes("[") && !name.includes(".")) {
@@ -1110,10 +1120,10 @@ function umsWidgets(file,text,lazy=[]) {
     // Python still proves every consumer has a live reconstruction route.
     const anchored=linkedControls.filter(([, , , [children,copies]])=>children.length && !copies.length);
     const delayedClicks=effects49.delayedClicks(shadows);
-    const controlEffects=effects49.collect([...independent,...anchored],widgetOwners);
+    const controlEffects=effects49.collect([...independent,...anchored,...dispatchControls.map(([row])=>row)],widgetOwners);
     const branchRuns=[];
     const branchFactories=umsBranchFactories(file,{tag,spell,call,sdkUI,defs,shadows},branchRuns);
-    return {borrowedOnly,branchRuns,branchFactories,cursorCandidates,cursorRequirements,stagedControls:effects49.staged(shadows),stagedPositions:effects49.stagedPositions,selectorArrays:effects49.selectors,placementHosts:[...effects49.placements].map(([n,s])=>[n,[...s]]),localClicks:effects49.localRoutes,delayedClicks,literalCells:effects49.literalCells(file,shadows),windowEffects:effects49.windows(widgetOwners),clickPredicates:clicks.predicates(file),checkedListeners:clicks.checked,excludedClicks:clicks.excluded,reverseClicks:clicks.reversed,indexedClicks:clicks.indexed,controlEffects,stockForms,decorations,startupPositions,linkedOrigins,startupWindows,startupCaptions,startupAnchors,overwrittenClaims:overwrittenClaims(),clicks:[clicks.listeners,clicks.comparisons],clickSelections:clicks.selections,cellRanges,rawControls:independent,waitBorrows,linkedControls,relativeControls,replacedControls,dialogSlots,dialogAliases,explicitChildren,delayedChildren,delayedParents,borrowedControls,claimSlots,assignmentAxes,buttonTransfers,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
+    return {borrowedOnly,branchRuns,branchFactories,cursorCandidates,cursorRequirements,stagedControls:effects49.staged(shadows),stagedPositions:effects49.stagedPositions,selectorArrays:effects49.selectors,placementHosts:[...effects49.placements].map(([n,s])=>[n,[...s]]),localClicks:effects49.localRoutes,delayedClicks,literalCells:effects49.literalCells(file,shadows),windowEffects:effects49.windows(widgetOwners),clickPredicates:clicks.predicates(file),checkedListeners:clicks.checked,excludedClicks:clicks.excluded,reverseClicks:clicks.reversed,indexedClicks:clicks.indexed,controlEffects,stockForms,decorations,startupPositions,linkedOrigins,startupWindows,startupCaptions,startupAnchors,overwrittenClaims:overwrittenClaims(),clicks:[clicks.listeners,clicks.comparisons],clickSelections:clicks.selections,cellRanges,rawControls:independent,dispatchControls,waitBorrows,linkedControls,relativeControls,replacedControls,dialogSlots,dialogAliases,explicitChildren,delayedChildren,delayedParents,borrowedControls,claimSlots,assignmentAxes,buttonTransfers,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
         constructors,directWidgets,placements,helperControls,unprovenGetters,unsafeScalar:[...new Set([...unsafeScalar,...relativeReads.keys(),...shadows])],
         relativeOnly:[...relativeReads].filter(([id])=>!unsafeScalar.has(id) && !shadows.has(id.split(".")[0])),
         recipes,dormant,vacant,literalSlots,opaqueRetirement,widgetRetirements,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all,unknownRetirement};
