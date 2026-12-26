@@ -57,3 +57,31 @@ for change in ("Wait(1,c_timeGame);","Unknown();"):
     assert not index(bad)["widgets"]["callerOwners"]
 assert project(source.replace("gv_panel.art,PlayerGroupAll()", "gv_panel.art,GetGroup()"))==source.replace("gv_panel.art,PlayerGroupAll()", "gv_panel.art,GetGroup()")
 print("PASS private setup calls, caption ownership, cursor escapes and duplicate invocations")
+
+# Last label in a helper. The caller may pass through transparent loops
+# before another helper definitely replaces the control cursor.
+terminal=source.replace("    DialogControlCreate(DialogLastCreated(),c_triggerControlTypeImage);\n}", "}")
+following="""
+void Next(){
+    int i;
+    const int stop=2;
+    i=1;
+    for (;i<=stop;i+=1) {
+        DialogControlCreate(gv_panel.dlg,c_triggerControlTypeImage);
+    }
+}
+"""
+terminal=following+terminal.replace("    Render();","    Render();\n    Next();")
+assert project(terminal).count("gv_umsCaption48_")==2
+for changed in (
+    terminal.replace("stop=2","stop=0"),
+    terminal.replace("stop=2","stop=RandomInt(0,2)"),
+    terminal.replace("i=1;","i=3;"),
+    terminal.replace("i=1;","Next();i=1;"),
+    terminal.replace("i=1;","Use(DialogControlLastCreated());i=1;"),
+    terminal.replace("    Next();","    Wait(0.1,c_timeGame);Next();"),
+    terminal.replace("i<=stop","i<=stop && Unknown()"),
+    terminal.replace("        DialogControlCreate","        break; DialogControlCreate"),
+):
+    assert project(changed)==changed
+print("PASS terminal captions, first iteration, recursive calls and stale cursor reads")

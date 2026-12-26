@@ -6,6 +6,7 @@ function umsStartupAnchors(file,{tag,spell,call,defs,hiddenCalls,sdkUI,stockType
     const eq=n=>tag(n)==="BinaryExpression" && tag(n.operatorToken)==="EqualsToken";
     const refs=new Map();
     function track(name) { if (!refs.has(name)) refs.set(name,[]); }
+    const closes=umsCaptionExit({tag,spell,call,defs,hiddenCalls,stockType,safeArguments});
     const candidates=[];
     for (const [name,fn] of defs) {
         const literal=strings.get(name);
@@ -61,9 +62,9 @@ function umsStartupAnchors(file,{tag,spell,call,defs,hiddenCalls,sdkUI,stockType
         }
         // Follow direct, single-use setup helpers only. A second invocation
         // could overwrite the previous label while it remains visible.
-        const queue=[[fn,chain]];
+        const queue=[[fn,chain,[]]];
         while(queue.length) {
-            const [owner,route]=queue.pop();
+            const [owner,route,suffix]=queue.pop();
             for(const stmt of owner.body.statements) {
                 if(tag(stmt)!=="ExpressionStatement") continue;
                 const id=call(stmt.expression),callee=defs.get(id);
@@ -72,9 +73,10 @@ function umsStartupAnchors(file,{tag,spell,call,defs,hiddenCalls,sdkUI,stockType
                    refs.get(id)?.length!==1 || refs.get(id)[0]!==stmt.expression.expression ||
                    stmt.expression.arguments.length) continue;
                 const next=[id,...route];
-                queue.push([callee,next]);
+                const tail=owner.body.statements.slice(owner.body.statements.indexOf(stmt)+1).concat(suffix);
+                queue.push([callee,next,tail]);
                 umsStartupCaptions(callee.body.statements,next,decl.parent.end,startupCaptions,
-                    {tag,spell,call,sdkUI,stockType,safeArguments},true);
+                    {tag,spell,call,sdkUI,stockType,safeArguments},true,()=>closes(tail));
             }
         }
         umsFixedWindows(body,chain,fixedWindows,preset,fn.parameters[1].name,{tag,spell,call,localNames});
@@ -136,7 +138,7 @@ function umsStartupAnchors(file,{tag,spell,call,defs,hiddenCalls,sdkUI,stockType
 // A caption can be positioned against a named control without ever being
 // assigned a variable. Capture its handle while it is still LastCreated.
 // Never rerun the constructor, style setter, or the player's callback.
-function umsStartupCaptions(body,chain,decl,output,{tag,spell,call,sdkUI,stockType,safeArguments},helper=false) {
+function umsStartupCaptions(body,chain,decl,output,{tag,spell,call,sdkUI,stockType,safeArguments},helper=false,closed=null) {
     const direct=(i,name)=>{
         const stmt=body[i], expr=stmt?.expression;
         return stmt && tag(stmt)==="ExpressionStatement" && tag(expr)==="CallExpression" &&
@@ -176,8 +178,8 @@ function umsStartupCaptions(body,chain,decl,output,{tag,spell,call,sdkUI,stockTy
         // A later handoff could give the same handle two owners. Stop at
         // a fresh constructor whose arguments cannot access this label.
         const next=body[j+1];
-        if(!next || tag(next)!=="ExpressionStatement" || tag(next.expression)!=="CallExpression" ||
-            !stockType(next.expression) || !safeArguments(next.expression.arguments)) continue;
+        if(!next ? !closed?.() : (tag(next)!=="ExpressionStatement" || tag(next.expression)!=="CallExpression" ||
+            !stockType(next.expression) || !safeArguments(next.expression.arguments))) continue;
         output.push({chain,ordinal,decl,stop:body[i].end});
     }
 }
