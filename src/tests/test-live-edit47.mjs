@@ -71,3 +71,30 @@ io(20,1,false,'s1');
 assert.equal(live.get('20.1'),'future');
 assert.match(table.get('UMS.VerifyError'),/s1.*P1/);
 console.log('PASS live edit box x100, script default, no setter, clearing, seat change, XML guard, damaged bank and denied write');
+
+// Feed the real capture keys into the shared alias verifier, including a cleared seat.
+const graph=fs.readFileSync(new URL('../ums_scenario/galaxy/GraphControl49.galaxy',import.meta.url),'utf8');
+const shared=graph.slice(graph.indexOf('bool UMSF49_SharedEdit('),graph.indexOf('bool UMSF49_SharedCheck('));
+Object.assign(context,{
+  c_maxPlayers:4, c_playerTypeUser:1,c_playerStatusActive:1,
+  PlayerType:()=>1,PlayerStatus:()=>1,UMS_GetMappedPlayer:p=>p%3+1,
+  DialogControlGetDialog:()=>100,UMSF49_SeatRecord:()=>true
+});
+vm.runInNewContext(shared.replace(/^bool UMSF49_SharedEdit[^)]*\)/,'function UMSF49_SharedEdit(key,id,before)')
+  .replace(/^(\s*)(int|string) /gm,'$1let '),context);
+bank.set('IgroupSeats48',15);
+for(let n=0;n<100;n++){
+  for(const p of [1,2,3]){
+    io(10,p,true,'groupu'+p);
+    live.set('20.'+(p%3+1),'later edit');
+  }
+  assert(context.UMSF49_SharedEdit('group',0,true));
+  assert(!context.UMSF49_SharedEdit('group',20,false));
+  for(const p of [1,2,3]) io(20,p%3+1,false,'groupu'+p);
+  assert(context.UMSF49_SharedEdit('group',20,false));
+}
+assert.equal(bank.get('Sgroupu2Prop128'),'');
+bank.delete('Sgroupu2Prop128');
+assert(!context.UMSF49_SharedEdit('group',0,true));
+assert.match(table.get('UMS.Block'),/groupu2/);
+console.log('PASS shared edit verifier consumes actual capture keys and detects absent empty text');
