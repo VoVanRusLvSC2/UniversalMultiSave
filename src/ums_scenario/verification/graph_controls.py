@@ -119,7 +119,8 @@ def describe(source, report, graph, raw, displaced, includes, panels=None):
                 panel = host, panels[host]
         host_shape = named.get(shape(path))
         named_host = fields.get(host_shape)
-        if (named_host and host_shape not in positioned and not panel and not hosts
+        if (named_host and path in graph.capacities and graph.capacities.get(named_host,0)>0
+                and host_shape not in positioned and not panel and not hosts
                 and path not in displaced and named_host not in displaced and named_host != path
                 and all(v.split("[")[0].split(".")[0] not in includes for v in
                         (named_host, graph.edges[named_host].declaration))
@@ -142,8 +143,9 @@ def describe(source, report, graph, raw, displaced, includes, panels=None):
             graph.panel_routes[path] = panel
             report.append(f"PanelAnchor49\tControl\t{path}\t{panel[0]}\t{panel[1]}")
         if named_host:
-            graph.named_anchors[path] = named_host
-            report.append(f"NamedAnchor49\tControl\t{path}\t{named_host}")
+            limit = graph.capacities[named_host]
+            graph.named_anchors[path] = named_host, limit
+            report.append(f"NamedAnchor49\tControl\t{path}\t{named_host}\t{limit}")
         graph.profiles.add(path)
         for anchor in sorted(graph.anchors.get(path, ())):
             report.append(f"GraphAnchor49\tControl\t{path}\t{anchor}")

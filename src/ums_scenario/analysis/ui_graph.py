@@ -50,7 +50,8 @@ class UIGraph:
     built: dict = field(default_factory=dict)
     builder_anchors: dict = field(default_factory=dict)
     grid_anchors: dict = field(default_factory=dict)
-    named_anchors: dict[str, str] = field(default_factory=dict)
+    named_anchors: dict[str, tuple[str, int]] = field(default_factory=dict)
+    capacities: dict[str, int] = field(default_factory=dict)
     registered_windows: dict = field(default_factory=dict)
     registered: dict = field(default_factory=dict)
     profiles: set[str] = field(default_factory=set)
@@ -135,6 +136,8 @@ def build(rows, owners, kinds, excluded, report):
         edge = resolve_edge(expr, parent, dims[parent], dims[child])
         if edge is None:
             continue
+        if len(dims[child])==1 and dims[child][0][0]=="i0" and str(dims[child][0][1]).isdecimal():
+            graph.capacities[child] = int(dims[child][0][1])
         graph.edges[child] = edge
         graph.windows.setdefault(parent, []).append(child)
         report.append(f"WindowEdge49\tControl\t{child}\t{parent}\t{expr}")

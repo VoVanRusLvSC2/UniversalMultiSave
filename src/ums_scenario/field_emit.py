@@ -660,9 +660,9 @@ def transfer(lines: list[str], plan: FieldLayout,
                             output.stock_checks.append(
                                 f'    if (!UMSF49_BuilderAnchor(k,"{stamp}",{sibling},false)) {{ return false; }}')
                     if path in ui.graph.named_anchors:
-                        sibling = ui.graph.named_anchors[path]
+                        sibling, limit = ui.graph.named_anchors[path]
                         output.stock_checks.append(
-                            f'    if (!UMSF49_NamedAnchor(k,{grid_key(sibling)},{sibling},false)) {{ return false; }}')
+                            f'    if (!UMSF49_NamedAnchor(k,{grid_key(sibling)},{v},false,i0<{limit})) {{ return false; }}')
                     if path in ui.graph.profiles:
                         owner = ui.live_links[path]
                         if owner in plan.conflicts:

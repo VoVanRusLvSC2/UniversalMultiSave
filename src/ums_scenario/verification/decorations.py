@@ -81,7 +81,9 @@ def verify(words, ends, rows, raw, split):
             panels["UMSX_Prepare",key] = f"k,{target},{panel},{layout},false"
         if row.startswith("NamedAnchor49\t"):
             from ..analysis.ui_graph import grid_key
-            _, role, child, anchor = row.split("\t")
+            _, role, child, anchor, limit = row.split("\t")
+            if not limit.isdecimal() or int(limit)<1:
+                raise ValueError("Invalid anchor capacity")
             key = '"' + binding_key(child, role) + '"'
             target = '"' + binding_key(anchor, role) + '"'
             if (role != "Control" or child == anchor or child not in edges or anchor not in edges
@@ -89,8 +91,8 @@ def verify(words, ends, rows, raw, split):
                     or child.count("[") != anchor.count("[") or (child, anchor) in anchors):
                 raise ValueError(f"Unproven named anchor for {child}")
             anchors.add((child, anchor))
-            named["UMS_AutoCheckFields",key] = f"k,{grid_key(anchor)},0,true"
-            named["UMSX_Prepare",key] = f"k,{grid_key(anchor)},{anchor},false"
+            named["UMS_AutoCheckFields",key] = f"k,{grid_key(anchor)},0,true,i0<{limit}"
+            named["UMSX_Prepare",key] = f"k,{grid_key(anchor)},{child},false,i0<{limit}"
         if row.startswith("GraphAnchor49\t"):
             _, role, child, anchor = row.split("\t")
             if (role != "Control" or (child, anchor) in anchors or child == anchor

@@ -134,8 +134,19 @@ def linked_constructors(tree, owners, dimensions, raw, aliases, builders):
         if any(selected.get(dest) != path for dest in copies):
             continue
         dependents = {paths.get(sites[index][0]) for index in children}
-        if any(other is None or dimensions[other] != dimensions[path]
-               for other in dependents | anchors[site]):
+        # A wider consumer can still use absolute positions outside a
+        # shorter anchor array. Never index the host from the child's loop.
+        def compatible(index):
+            other = paths.get(sites[index][0])
+            if not other:
+                return False
+            if dimensions[other] == dimensions[path]:
+                return True
+            return ((index,name) in named and len(dimensions[other]) == len(dimensions[path]) == 1
+                    and all(axis == "i0" and str(size).isdecimal() and int(size)>0
+                            for field in (other,path) for axis,size in dimensions[field]))
+        if (not all(compatible(index) for index in children)
+                or any(other is None or dimensions[other] != dimensions[path] for other in anchors[site])):
             continue
         if any(owners[other] != owners[path] for other in anchors[site]):
             continue

@@ -474,7 +474,7 @@ def preflight(checks, key_line, path, parent, loops, kind, rebuild_parent, displ
             checks.append(f"            if (!UMSF49_Built(k,0,0,{kind},true,true)) {{ return false; }}")
         if named:
             from ..analysis.ui_graph import grid_key
-            checks.append(f"            if (!UMSF49_NamedAnchor(k,{grid_key(named)},0,true)) {{ return false; }}")
+            checks.append(f"            if (!UMSF49_NamedAnchor(k,{grid_key(named[0])},0,true,i0<{named[1]})) {{ return false; }}")
         if sibling:
             from ..analysis.ui_graph import grid_key
             checks.append(f"            if (!UMSF49_GridAnchor(k,{grid_key(sibling)},0,true)) {{ return false; }}")
