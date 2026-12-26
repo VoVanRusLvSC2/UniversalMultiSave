@@ -48,7 +48,7 @@ def prior_workers(workers):
     return prior
 
 
-def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False, regions=(), independent_clock=False,doodads=(),startup_regions=(),staging=None,live_controls=None,overlays=None):
+def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False, regions=(), independent_clock=False,doodads=(),startup_regions=(),staging=None,live_controls=None,overlays=None,window_report=None):
     """Emit storage sized by the largest set of live variables, not the whole map."""
     widths = {}
     by_kind = {}
@@ -69,6 +69,10 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
                                          "uwDeadline[uwSlot]=UMSW_GameNow()+uwDelay;",1), n, widths_)
                    for o,(name,body,n,widths_) in workers.items()}
         lines[0] = lines[0].replace("GameGetMissionTime()", "UMSW_GameNow()")
+    from .wait_windows import plan_windows, window_io
+    workers, windows = plan_windows(workers, window_report)
+    if windows:
+        lines.append(galaxy("WaitWindow49"))
     digest = wait_schema(workers, joins, doodads)
     compatible = {digest: None, wait_schema(prior_workers(workers), joins, doodads): None}
     # 0.41 stored no native loop cursor. Accept its other frames, but never
@@ -251,6 +255,8 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
                 typ = TYPES[kind]
                 save = f"UMS_Save{typ}(k,{v});"
                 load = f"{v}=UMS_Load{typ}(k);"
+            if kind == "int" and f"uwDataint{j}" in windows:
+                save, load = window_io(windows[f"uwDataint{j}"], v, save, load, checks)
             lines += [
                 "        if (save) { " + save + " }",
                 "        else { " + load + " }",

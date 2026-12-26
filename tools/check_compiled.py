@@ -738,6 +738,10 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
     from ums_scenario.verification.widget_factory import verify_frame_controls
     from ums_scenario.verification.widget_factory import verify_overlays
     from ums_scenario.verification.widget_factory import verify_motion_panels
+    from ums_scenario.verification.wait_windows import verify_wait_windows
+    windows = verify_wait_windows(stream, ends, startup)
+    if inventory is not None and windows:
+        inventory["waitWindows"] = windows
     motion = verify_motion_panels(stream, ends, startup)
     if inventory is not None and motion:
         inventory["motionPanels"] = motion

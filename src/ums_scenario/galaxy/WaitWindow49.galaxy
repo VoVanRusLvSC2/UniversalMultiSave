@@ -1,0 +1,34 @@
+// The site stamp belongs to this game only. Never persist an engine handle.
+void UMSW49_TagWindow(int id,int site) {
+    string tag=IntToString(id);
+    if (id<=0) { return; }
+    DataTableSetInt(true,"UMS49.window.site."+tag,site);
+    DataTableSetInt(true,"UMS49.window.birth."+tag,UMSL47_Epoch("UMS47.DG."+tag));
+}
+
+int UMSW49_Window(int site,string a,string b) {
+    int first=UMSL47_Epoch("UMS47.slot."+a);
+    int second=UMSL47_Epoch("UMS47.slot."+b);
+    int id=UMSL47_Epoch("UMS47.C."+IntToString(first));
+    string tag=IntToString(id);
+    if (first==second || id<=0 || UMSL47_Epoch("UMS49.window.site."+tag)!=site
+        || UMSL47_Epoch("UMS49.window.birth."+tag)!=UMSL47_Epoch("UMS47.DG."+tag)
+        || !UMSL48_OwnsChild(a,first,id) || !UMSL48_OwnsChild(b,second,id)) { return 0; }
+    return id;
+}
+
+void UMSW49_SaveWindow(string k,int id,int site,string a,string b) {
+    if (id<=0 || UMSW49_Window(site,a,b)!=id) {
+        DataTableSetString(true,"UMS.Block","Missing local window "+k);
+        return;
+    }
+    UMS_SaveString(k,a+"."+b);
+}
+
+bool UMSW49_CheckWindow(string k,string a,string b) {
+    if (UMS_LoadString(k)!=a+"."+b || !UMS_LoadBool(a+"UILive") || !UMS_LoadBool(b+"UILive")) {
+        DataTableSetString(true,"UMS.Block","Incomplete local window "+k);
+        return false;
+    }
+    return true;
+}

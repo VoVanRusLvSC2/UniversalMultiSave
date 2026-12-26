@@ -894,7 +894,7 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
     from .compiler.overlay import active_overlays
     overlays = active_overlays(workers, overlays, report)
     runtime = frame_io(workers, skipped, unsafe, install_lazy(install,mirrors,custom,private),
-                       refresh, observed, regions, independent_clock,doodads,startup_regions,staging,live_controls,overlays)
+                       refresh, observed, regions, independent_clock,doodads,startup_regions,staging,live_controls,overlays,window_report=report)
     if declarations:
         runtime = "\n".join(declarations) + "\n" + runtime
     if guarded:
