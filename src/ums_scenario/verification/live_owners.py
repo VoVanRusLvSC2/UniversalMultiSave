@@ -129,6 +129,8 @@ def verify_live_owners(stream, ends, rows):
     order = {}
     calls = Counter()
     words = [token.text for token in stream]
+    from .cursor_owner import verify as verify_cursor
+    verify_cursor(words, ends, rows, guarded)
     # The interleaved allocation pass has its own exact token contract.
     # Require the ordinary per-field property pass separately, exactly once.
     from .branch_order import verify_runs

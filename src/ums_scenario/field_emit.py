@@ -627,6 +627,10 @@ def transfer(lines: list[str], plan: FieldLayout,
                         native, owner, codec = ui.graph.built[path]
                         if owner in plan.conflicts:
                             owner = "@global@" + owner
+                        if path in ui.graph.cursor_owners:
+                            stamp = binding_key(ui.graph.cursor_owners[path], "Dialog")
+                            output.stock_checks.append(
+                                f'    if (!UMSF49_CursorOwner(k,"{stamp}",{v},{owner},2)) {{ return false; }}')
                         projected = str(codec == "Raw48").lower()
                         output.stock_checks.append(
                             f"    if (!UMSF49_Built(k,{v},{owner},{native},false,{projected})) {{ return false; }}")
@@ -873,12 +877,13 @@ def transfer(lines: list[str], plan: FieldLayout,
                 if save:
                     live_owners.preflight(output.checks, lines[-1], path, parent, loops, native_kind,
                                           parent in ui.builders, path in ui.displaced, ui.graph.edges.get(path), path in ui.graph.profiles, path in ui.graph.built,
-                                          ui.graph.samples.get(path,0), ui.graph.panel_routes.get(path))
+                                          ui.graph.samples.get(path,0), ui.graph.panel_routes.get(path), path in ui.graph.cursor_owners)
                     if path in ui.graph.samples:
                         stmt = f"if (!UMSF49_SampleLive(k,{v},{native_kind},{ui.graph.samples[path]})) {{ return; }} " + stmt
                     if path in ui.decorations:
                         output.checks.append(f'        if (!UMSF49_Decoration(k,0,0,{native_kind},true)) {{ return false; }}')
-                stmt = live_owners.guard(stmt, v, parent, save, native_kind, path in ui.displaced)
+                stmt = live_owners.guard(stmt, v, parent, save, native_kind, path in ui.displaced,
+                                         path in ui.graph.cursor_owners)
             if path in plan.scripts.session_modes and path in events.fixed_triggers:
                 from .compiler.static_refs import mode_guard
                 stmt=mode_guard(stmt,plan.scripts.session_modes[path],action,output.checks,lines[-1])

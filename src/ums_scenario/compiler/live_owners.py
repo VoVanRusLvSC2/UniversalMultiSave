@@ -402,7 +402,7 @@ def emit(source, fields, exclude, report, lines, rows, raw, builders, alternativ
     return owners
 
 
-def guard(stmt, field, parent, save, kind, displaced=False):
+def guard(stmt, field, parent, save, kind, displaced=False, cursor=False):
     flag = "true" if save else "false"
     prefix = f"if (!UMSF48_LiveOwner(k,{field},{parent},{flag})) {{ return; }} "
     if kind:
@@ -411,13 +411,16 @@ def guard(stmt, field, parent, save, kind, displaced=False):
             prefix += f"if (!UMSF48_DisplacedIO(k,{parent},{kind},{flag})) {{ return; }} "
         if save:
             prefix += f"if (!UMSF48_SaveRaw({args})) {{ return; }} "
+            if cursor:
+                owner=binding_key(parent, "Dialog")
+                prefix += f'if (!UMSF49_CursorOwner(k,"{owner}",{field},{parent},0)) {{ return; }} '
         else:
             prefix += f'if (!UMSF48_CheckRaw({args},false,"")) {{ return; }} '
             prefix += f"{field}=UMSF48_PrepareRaw({args}); "
     return prefix + stmt
 
 
-def preflight(checks, key_line, path, parent, loops, kind, rebuild_parent, displaced=False, edge=None, profile=False, built=False, sample=0, panel=None):
+def preflight(checks, key_line, path, parent, loops, kind, rebuild_parent, displaced=False, edge=None, profile=False, built=False, sample=0, panel=None, cursor=False):
     """Check current indexed slots before rollback, then recheck on use.
 
     Global symbols here start with gv_ or a library prefix, so the generated
@@ -446,6 +449,8 @@ def preflight(checks, key_line, path, parent, loops, kind, rebuild_parent, displ
         owner_key = binding_key(parent, "Dialog") if rebuild_parent else ""
         ref = edge.bank_key() if edge else f'"{owner_key}"'
         checks.append(f'            if (!UMSF48_CheckRaw(k,{path},{parent},{kind},true,{ref})) {{ return false; }}')
+        if cursor:
+            checks.append(f'            if (!UMSF49_CursorOwner(k,{ref},0,0,1)) {{ return false; }}')
         if built:
             checks.append(f"            if (!UMSF49_Built(k,0,0,{kind},true,true)) {{ return false; }}")
         if profile:

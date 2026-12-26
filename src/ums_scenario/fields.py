@@ -1021,6 +1021,17 @@ def generate(
             describe_children(source, fixed_triggers, children, report)
         built_controls(source, report, graph, raw, children, scripts.include_names,
                        scripts.staged_bindings, fixed_triggers)
+        for entry in tuple(report):
+            if entry.startswith("CursorGuard49\t"):
+                _,_,child,parent=entry.split("\t")
+                if child in graph.built and graph.built[child][2]=="Raw48":
+                    graph.cursor_owners[child]=parent
+                    report.append(f"CursorOwner49\tControl\t{child}\t{parent}")
+        if graph.cursor_owners:
+            if not (graph.edges or verified_windows):
+                lines.append(galaxy("WindowGraph49"))
+            lines.append(galaxy("CursorOwner49"))
+            signature=(signature,"cursor-owner49",sorted(graph.cursor_owners.items()))
         if graph.inherited_labels:
             lines.append(galaxy("StagedInheritance49"))
             signature=(signature,"inherited-label49",sorted(graph.inherited_labels))

@@ -1,0 +1,27 @@
+// A library may move DialogLastCreated between allocating a window and
+// creating a child. Persist the verified field keys, never session IDs.
+bool UMSF49_CursorOwner(string key,string owner,int id,int parent,int phase) {
+    string evidence;
+    bool present;
+    if (phase==0) {
+        if (id<=0) { UMS_SaveString(key+"Owner49",key+"-"); return true; }
+        if (parent>0 && DialogControlGetDialog(id)==parent) {
+            UMS_SaveString(key+"Owner49",key+":"+owner);
+            return true;
+        }
+        DataTableSetString(true,"UMS.Block","Unknown cursor owner "+key);
+        return false;
+    }
+    present=UMS_LoadInt(key+"Raw48")>1;
+    evidence=UMS_LoadString(key+"Owner49");
+    if (phase==1) {
+        if (!present && evidence==key+"-") { return true; }
+        if (present && evidence==key+":"+owner && UMS_LoadBool(owner+"Live") && UMSF49_WindowRecord(owner)) { return true; }
+        DataTableSetString(true,"UMS.Block","Invalid cursor binding "+key);
+        return false;
+    }
+    if (!present && id<=0 && evidence==key+"-") { return true; }
+    if (present && id>0 && parent>0 && evidence==key+":"+owner && DialogControlGetDialog(id)==parent) { return true; }
+    DataTableSetString(true,"UMS.VerifyError","Cursor binding mismatch "+key);
+    return false;
+}
