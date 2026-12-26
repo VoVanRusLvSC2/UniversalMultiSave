@@ -38,7 +38,11 @@ bool UMSF49_WindowRecord(string key) {
         else if (IntToString(StringToInt(word))!=word) { return false; }
         i+=1;
     }
-    return StringWord(row,15)=="";
+    // Empty strings intentionally clear overrides. Verify the records
+    // themselves before allowing any destructive restore step.
+    return StringWord(row,15)=="" &&
+        UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"NameUIdialog_"+key) &&
+        UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"imgdialog_"+key);
 }
 
 int UMSF49_ResolveWindow(string key,int id) {
@@ -81,6 +85,7 @@ bool UMSF49_VerifyWindow(string key,int id) {
     else if (!DialogIsFullscreen(id) && DialogGetHeight(id)!=StringToInt(StringWord(row,4))) { issue="height"; }
     else if (DialogIsEnabled(id)!=(StringWord(row,2)=="1")) { issue="enabled"; }
     else if (DialogIsImageVisible(id)!=(StringWord(row,9)=="1")) { issue="background"; }
+    else if (DialogGetImage(id)!=libA55E0401_gf_GuiGet("imgdialog_"+key)) { issue="texture"; }
     else if (DialogGetRenderPriority(id)!=StringToInt(StringWord(row,11))) { issue="priority"; }
     else if (DialogGetChannel(id)!=StringToInt(StringWord(row,12))) { issue="channel"; }
     else if (DialogIsOffscreen(id)!=(StringWord(row,13)=="1")) { issue="offscreen"; }

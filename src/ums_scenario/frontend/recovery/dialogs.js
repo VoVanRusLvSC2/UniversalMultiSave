@@ -53,6 +53,11 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
         "DialogSetRenderPriority","DialogSetChannel","DialogSetOffscreen","DialogSetTransparency"]);
     const panelWrite=n=>panelFlags.has(call(n)) && !shadow.has(call(n)) &&
         n.arguments.length===(call(n)==="DialogSetVisible"?3:2);
+    // Graph-backed windows check title payload presence and read back
+    // the texture. Flag-only panels do not have those guarantees.
+    const graphWrite=n=>panelWrite(n) ||
+        (["DialogSetTitle","DialogSetImage"].includes(call(n)) &&
+         !shadow.has(call(n)) && !collisions.has(call(n)) && n.arguments.length===2);
     const flags=new Set(["DialogControlSetVisible","DialogControlSetEnabled"]);
     const initialArt=new Set();
     const artSetters=new Set(["libNtve_gf_SetDialogItemImage","libNtve_gf_SetDialogItemImageType"]);
@@ -868,7 +873,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
         }
         if(!borrowed.length) continue;
         closures.delete(key);
-        if(initOnce && parentRefs.every(n=>!call(n.parent) || bindings.has(n.parent) || panelWrite(n.parent)) &&
+        if(initOnce && parentRefs.every(n=>!call(n.parent) || bindings.has(n.parent) || graphWrite(n.parent)) &&
            parentRefs.filter(n=>binary(n.parent)==="=" && n.parent.left===n &&
             text(n.parent.right)==="c_invalidDialogId" && n.parent.parent?.parent===init[0].body).length===1)
             selectorWindows[key]=[members,borrowed];
@@ -965,11 +970,11 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
            id.startsWith("c_triggerBlendMode")) collisions.add(id);
     }
     const stagedImages=umsStagedControls({tag,text,call,binary,expr,functions,shadow,collisions,scalar,
-        owners,activations,references,profileTails,constantInteger,closures,bindings,flags,panelWrite,refs});
+        owners,activations,references,profileTails,constantInteger,closures,bindings,flags,panelWrite:graphWrite,refs});
     const closedWindows={};
     for (const [key,members] of closures) {
         const uses=refs.get(key);
-        if (!uses.every(n=>!call(n.parent) || bindings.has(n.parent) || panelWrite(n.parent))) continue;
+        if (!uses.every(n=>!call(n.parent) || bindings.has(n.parent) || graphWrite(n.parent))) continue;
         const initial=uses.filter(n=>binary(n.parent)==="=" && n.parent.left===n &&
             text(n.parent.right)==="c_invalidDialogId" && n.parent.parent?.parent===init[0]?.body);
         if (initial.length===1 && initOnce) closedWindows[key]=members;

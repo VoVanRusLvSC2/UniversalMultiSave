@@ -66,8 +66,9 @@ def inventory(s):
     return families
 
 assert inventory(source)=={"gv_ui":["gv_caption"]}
-for change in ("DialogSetTitle(gv_ui,StringToText(\"test\"));",
-               "Alien(gv_ui);","DialogDestroy(gv_ui);","gv_ui=0;"):
+for change in ('DialogSetTitle(gv_ui,StringToText(""));','DialogSetImage(gv_ui,"");'):
+    assert inventory(source+"void Update(){"+change+"}")=={"gv_ui":["gv_caption"]},change
+for change in ("DialogSetTitle(gv_ui);","Alien(gv_ui);","DialogDestroy(gv_ui);","gv_ui=0;"):
     assert not inventory(source+"void Update(){"+change+"}"),change
 assert not inventory(source.replace("c_invalidDialogId","0"))
-print("PASS private parent AST excludes foreign writes, titles, ID resets and destruction")
+print("PASS private parent AST excludes foreign writes, invalid title setters, ID resets and destruction")

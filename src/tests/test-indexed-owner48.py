@@ -213,6 +213,8 @@ from ums_scenario.presentation import binding_key
 install(vm,galaxy("WindowGraph49"))
 vm.eval("""
 const windowKeys=new Map(), modal=new Map();
+const libA55E0401_gv_ums_src=1,libA55E0401_gv_ums_sec="test";
+function UMSX_BankKeyExists(src,sec,k){return src===1 && sec==="test" && bank.has(k)}
 const StringToInt=Number,PlayerGroupAll=()=>1;
 function libA55E0401_gf_GuiGet(k){return bank.get(k)||""}
 const StringLength=s=>s.length, StringSub=(s,a,b)=>s.slice(a-1,b), StringFind=(s,v)=>s.indexOf(v)+1;
@@ -229,9 +231,17 @@ for(let n=0;n<100;n++){
  pictures.clear();engine.clear();state.clear();reverse.clear();
  for(let i=0;i<4;i++){
     gv_host[i]=0;gv_item[i]=[0,0,0];
+    bank.set("NameUIdialog_"+root+"_"+i,"");
+    bank.set("imgdialog_"+root+"_"+i,"");
     bank.set("dialog_"+root+"_"+i,"0 1 77 100 2 -7 0 1 0 0 1 0 0 "+(i%2));
  }
  let k="dialog_"+root+"_2",good=bank.get(k);
+ for(const prefix of ["NameUI","img"]){
+    bank.delete(prefix+k);
+    expect(!UMS_AutoCheckFields(false,true));
+    expect(errors.pop()[0]==="UMS.Block" && engine.size===0);
+    bank.set(prefix+k,"");
+ }
  bank.set(k,"0 1 77");expect(!UMS_AutoCheckFields(false,true));
  expect(errors.pop()[0]==="UMS.Block" && engine.size===0);
  for(const [column,value] of [[0,"mask"],[1,"2"],[7,"garbage"],[7,"1.2.3"],[7,".0"],[7,"-"],[7,"0.123456"],[8,"-1"],[10,"order"],[11,"channel"],[12,"3"],[13,"2"]]){
@@ -265,6 +275,7 @@ function DialogGetWidth(){return 77}
 function DialogGetHeight(){return 100}
 function DialogIsEnabled(){return true}
 function DialogIsImageVisible(){return false}
+let texture=""; function DialogGetImage(){return texture}
 function DialogGetRenderPriority(){return 1}
 function DialogGetChannel(){return 0}
 function DialogIsOffscreen(){return false}
@@ -273,6 +284,9 @@ let dataKey="dialog_"+probeKey;
 let sample=bank.get(dataKey).split(" ");
 sample[0]="2";bank.set(dataKey,sample.join(" "));
 expect(UMSF49_VerifyWindow(probeKey,probeId));
+texture="future";
+expect(!UMSF49_VerifyWindow(probeKey,probeId) && errors.pop()[1].includes("texture"));
+texture="";
 expectedSeat=1;
 expect(!UMSF49_VerifyWindow(probeKey,probeId) && errors.pop()[1].includes("visibility"));
 expectedSeat=2;
