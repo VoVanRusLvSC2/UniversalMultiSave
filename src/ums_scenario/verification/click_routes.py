@@ -333,6 +333,11 @@ def _verify_selection(row, expected, bodies, workers):
         raise ValueError(f"Reordered click selection for {path}")
 
 
+# Both direct and resumed dispatches can reference fixed slots. Player
+# lookups are accepted only in the direct form, before any suspension.
+_LOCAL_TARGET = r"[a-zA-Z_]\w*(?:\.\w+)*(?:\[(?:0|[1-9]\d*)\])?"
+
+
 def _local_hits(words, alias, target):
     """Follow only contiguous else-if arms, skipping each taken block."""
     if sum(words[i:i+3]==["int",alias,";"] for i,w in enumerate(words) if w=="int")!=1:
@@ -349,8 +354,11 @@ def _local_hits(words, alias, target):
                 end += 2
             if words[end:end+5]==["[","EventPlayer","(",")","]"]:
                 end += 5
+            elif words[end:end+1]==["["] and words[end+2:end+3]==["]"] and words[end+1].isdecimal():
+                end += 3
             arm = "".join(words[j+4:end])
-            if not re.fullmatch(r"[a-zA-Z_]\w*(?:\.\w+)*(?:\[EventPlayer\(\)\])?", arm) or words[end:end+2]!=[")","{"]:
+            if (not re.fullmatch(_LOCAL_TARGET, arm) and not re.fullmatch(r"[a-zA-Z_]\w*\[EventPlayer\(\)\]", arm)
+                    or words[end:end+2]!=[")","{"]):
                 break
             hits += target==arm
             j = end+2
@@ -366,7 +374,7 @@ def _local_hits(words, alias, target):
 
 def _resumed_local_hits(words, owner, alias, target):
     """Match the compiler's guarded switch and the event frame it resumes from."""
-    if "[" in target or words.count(alias)<2:
+    if not re.fullmatch(_LOCAL_TARGET, target) or words.count(alias)<2:
         return 0
     code = " ".join(words)
     assignments = [j for j,w in enumerate(words) if w==alias and words[j+1:j+2]==["="]]
@@ -405,7 +413,7 @@ def _resumed_local_hits(words, owner, alias, target):
         except ValueError:
             return 0
         arm = re.fullmatch(r"if\((?:false|\(uwPc>=\d+&&uwPc<=\d+\))\|\|\(uwPc==0&&\("+
-                           re.escape(alias)+r"==([a-zA-Z_]\w*(?:\.\w+)*)\)\)\)", "".join(words[j:end]))
+                           re.escape(alias)+r"==("+_LOCAL_TARGET+r")\)\)\)", "".join(words[j:end]))
         if not arm:
             return 0
         hits += arm[1]==target

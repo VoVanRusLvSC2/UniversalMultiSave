@@ -266,6 +266,14 @@ def built_controls(source, report, graph, raw, children, includes, staged=None, 
         else:
             continue
         name = shape(path)
+        if (codec=="Raw48" and name in uses and len(kinds.get(name, ()))>1 and
+                path not in guarded and path not in branches and path not in ui_excluded and
+                not any(ref.split("[")[0].split(".")[0] in includes for ref in (path,parent))):
+            from .mixed_controls import bind
+            if bind(facts,path,parent,raw[path],uses[name],report,graph,routes):
+                report[i] = (f"Supported\tControl\t{path}\tBuilder stock control. Per-slot type, "
+                             "property journal, placement and event routes checked. Fade interpolation approximate.")
+            continue
         if name not in uses or len(kinds.get(name, ())) != 1:
             continue
         if any(ref.split("[")[0].split(".")[0] in includes for ref in (path, parent)):

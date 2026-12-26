@@ -101,3 +101,23 @@ for old,new in (("cursor=uwDatacontrol1","cursor=uwDatacontrol2"),
         continue
     raise AssertionError(old)
 print("resumed scalar click routes passed")
+
+# Member arrays keep their literal index through both forms of dispatch.
+def indexed(text):
+    return text.replace("int gv_a;\nint gv_b;", "struct Panel { int[2] slots; }; Panel gv_ui;").replace(
+        "gv_a", "gv_ui.slots[0]").replace("gv_b", "gv_ui.slots[1]")
+
+
+paths = {"gv_ui.slots[i0]"}
+rows = ["LiveControl48\tControl\tgv_ui.slots[i0]"]
+describe(indexed(scalar), {"gt":"Pick"}, paths, rows, paths)
+assert sum(row.startswith("LocalClick49") for row in rows)==2, rows
+for text in (indexed(scalar), indexed(packed)):
+    assert verify_worker(text)>=2
+    for target in ("gv_ui.slots[0]", "gv_ui.slots[i]", "other.slots[1]"):
+        try:
+            verify_worker(text.replace("cursor==gv_ui.slots[1]", "cursor=="+target))
+        except ValueError:
+            continue
+        raise AssertionError(target)
+print("literal member click routes passed")

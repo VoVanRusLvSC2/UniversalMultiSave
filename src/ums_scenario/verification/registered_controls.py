@@ -78,6 +78,8 @@ def verify(stream, ends, rows):
     supported = {line.split("\t")[2] for line in rows if line.startswith("Supported\tControl\t")
                  and "\tRegistered stock control." in line}
     built = [r.split("\t") for r in rows if r.startswith("BuilderControl49\t")]
+    from .mixed_controls import verify as verify_mixed
+    mixed = verify_mixed(rows, built)
     built_supported = {line.split("\t")[2] for line in rows if line.startswith("Supported\tControl\t")
                        and "\tBuilder stock control." in line}
     cursor={r.split("\t")[2] for r in rows if r.startswith("CursorGuard49\t")}
@@ -173,7 +175,7 @@ def verify(stream, ends, rows):
                 or owner!=parent or route not in routes
                 or f"StockPosition\tControl\t{child}" not in rows
                 or (child in checkboxes) != (native=="c_triggerControlTypeCheckBox")
-                or native not in {"c_triggerControlType"+t for t in ("Label","Image","Button","CheckBox","ProgressBar")}):
+                or child not in mixed and native not in {"c_triggerControlType"+t for t in ("Label","Image","Button","CheckBox","ProgressBar")}):
             raise ValueError(f"Incomplete parent builder for {child}")
         built_supported.remove(child)
         key = '"' + binding_key(child, role) + '"'

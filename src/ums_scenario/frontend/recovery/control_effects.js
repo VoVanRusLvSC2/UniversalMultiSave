@@ -117,6 +117,16 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,artworkBorrow,
                 tests.push(t.right);
                 continue;
             }
+            // A literal slot of a record is as stable as the record itself.
+            // Reject computed selectors and calls in the base expression.
+            if(tag(t.right)==="ElementAccessExpression" && tag(t.right.argumentExpression)==="NumericLiteral" &&
+               /^(0|[1-9]\d*)$/.test(spell(t.right.argumentExpression))) {
+                let base=t.right.expression;
+                while(tag(base)==="PropertyAccessExpression") base=base.expression;
+                if(tag(base)!=="Identifier" || !/^[a-zA-Z_]\w*(?:\.\w+)*\[\d+\]$/.test(spell(t.right))) break;
+                tests.push(t.right);
+                continue;
+            }
             if(tag(t.right)!=="ElementAccessExpression" ||
                tag(t.right.expression)!=="Identifier" ||
                call(t.right.argumentExpression)!=="EventPlayer" ||
@@ -335,6 +345,7 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,artworkBorrow,
         }
         return false;
     }
+    const slotEffects=[];
     function collect(rows,owners,staging=false) {
         const result=new Map();
         for(const [site] of rows) {
@@ -348,8 +359,9 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,artworkBorrow,
             if(!sdkUI(origin)) for(const op of helper(name)) group.writes.add(op);
             if(name==="libNtve_gf_CreateDialogItemLabel" && spell(origin.arguments[8])!=="false")
                 group.unknown.add("writeout");
-            const baseline=new Set();
+            const baseline=new Set(), initialWrites=new Set();
             function initial(e) {
+                initialWrites.add(call(e));
                 group.writes.add(call(e));
                 if(call(e.arguments.at(-1))==="PlayerGroupAll" &&
                    !defs.has("PlayerGroupAll") && !hiddenCalls.has("PlayerGroupAll")) baseline.add(call(e));
@@ -375,6 +387,9 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,artworkBorrow,
                 if(!sdkUI(e) || (call(e.arguments[0])!=="DialogControlLastCreated" &&
                    spell(e.arguments[0])!==spell(assign.left))) break;
                 initial(e);
+            }
+            if(!staging && id.endsWith("[]")) {
+                slotEffects.push([site,name,[...initialWrites].sort(),[...baseline].sort()]);
             }
             if(groupedPriority(list,at,assign,origin)) baseline.add("libNtve_gf_SetDialogItemRenderPriority");
             // An unconditional write on one branch is insufficient when
@@ -569,5 +584,21 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,artworkBorrow,
         }
         return output;
     }
-    return {gridAnchors,fixedBorrows,staged,stagedPositions,priorPositions,selectors,literalAnchors,anchorRun,placements,localRoutes,observe,factory,collect,windows,literalCells,delayedClicks};
+    // Distinguish later writes to a fixed slot from mutations through a
+    // computed selector. A dynamic selector must be safe for every kind.
+    function slotWrites() {
+        const output=[];
+        for(const [id,refs] of uses) {
+            if(!id.endsWith("[]")) continue;
+            for(const ref of refs) {
+                const p=ref.parent;
+                if(!sdkUI(p) || p.arguments[0]!==ref) continue;
+                const arg=ref.argumentExpression;
+                const slot=tag(arg)==="NumericLiteral" && /^(0|[1-9]\d*)$/.test(spell(arg))?spell(arg):"*";
+                output.push([id,slot,call(p)]);
+            }
+        }
+        return output;
+    }
+    return {slotEffects,slotWrites,gridAnchors,fixedBorrows,staged,stagedPositions,priorPositions,selectors,literalAnchors,anchorRun,placements,localRoutes,observe,factory,collect,windows,literalCells,delayedClicks};
 }

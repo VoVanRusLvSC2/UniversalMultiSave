@@ -143,12 +143,17 @@ bool UMSF49_Built(string key,int id,int parent,int kind,bool before,bool project
     int state;
     int p=1;
     string k;
-    if (projected) { return UMSF49_GraphControl(key,id,parent,kind,before); }
-    state=UMS_LoadInt(key+"Child");
-    // Old banks use the existing child path when this marker is absent.
-    if (state==0) { return true; }
-    if (state==1) { return before || id<=0; }
-    if (state!=2) { return false; }
+    if (projected) {
+        if (!UMSF49_GraphControl(key,id,parent,kind,before)) { return false; }
+        if (UMS_LoadInt(key+"Raw48")==1) { return true; }
+    }
+    else {
+        state=UMS_LoadInt(key+"Child");
+        // Old banks use the existing child path when this marker is absent.
+        if (state==0) { return true; }
+        if (state==1) { return before || id<=0; }
+        if (state!=2) { return false; }
+    }
     if (kind==c_triggerControlTypeProgressBar) {
         while (p<c_maxPlayers) {
             k=key+"u"+IntToString(p);
@@ -163,6 +168,7 @@ bool UMSF49_Built(string key,int id,int parent,int kind,bool before,bool project
             p+=1;
         }
     }
+    if (projected) { return true; }
     return UMSF49_SeatRecord(key,id,parent,kind,before,kind+2);
 }
 
