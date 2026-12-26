@@ -34,8 +34,13 @@ def inventory(manifest):
     for name, (_, _, fields) in sorted(maps.items()):
         entries = mechanisms[name]
         by_path = {}
+        dependencies = {}
         for (mechanism, kind, path, owner), count in entries.items():
             if kind == "Control":
+                if mechanism == "CursorDependency49":
+                    call, provider, _ = owner.split("\t")
+                    if provider not in {"ambiguous", "unresolved"}:
+                        dependencies.setdefault(path, set()).add(call)
                 by_path.setdefault(path, {})[mechanism] = owner
         for path, facts in sorted(by_path.items()):
             if "LiveControl48" not in facts:
@@ -44,7 +49,13 @@ def inventory(manifest):
             state, reason = fields["Control", path]
             if facts.get("LiveOwnerCheck") != parent or "StockPosition" not in facts:
                 raise ValueError(f"{name} {path} lacks owner or geometry checks")
-            if "CursorGuard49" in facts:
+            if "CursorStartup49" in facts:
+                root, calls = facts["CursorStartup49"].split("\t")
+                if (root != parent or facts.get("CursorGuard49") != parent
+                        or not calls or set(calls.split(",")) != dependencies.get(path)
+                        or (state == "Supported" and facts.get("CursorOwner49") != parent)):
+                    raise ValueError(f"{name} {path} inconsistent startup proof")
+            if "CursorGuard49" in facts and "CursorStartup49" not in facts:
                 # The runtime checks the parent after an opaque call. Property
                 # evidence remains useful but cannot prove the cursor survived.
                 if state != "Partial" or facts["CursorGuard49"] != parent:
