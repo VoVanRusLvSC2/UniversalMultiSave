@@ -24,8 +24,20 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,artworkBorrow,
     }
     // A later layout pass can position controls created by another helper.
     // Bind only complete families with a single writer per endpoint. Require
-    // equal literal selectors so the runtime can validate both ends per cell.
-    function literalAnchors(owners,raw,relative,anchors,{path,claimIndices}) {
+    // equal literal selectors or an immediate same-index named host handoff.
+    function literalAnchors(owners,raw,relative,anchors,{path,claimIndices,namedHostReads,namedAnchors}) {
+        // The group argument is evaluated between the two selectors. A
+        // helper there could advance the loop even if both getters match.
+        function sameCursor(a,b,group) {
+            if(tag(a)!=="ElementAccessExpression" || tag(b)!=="ElementAccessExpression" ||
+               tag(a.expression)!=="Identifier" || tag(b.expression)!=="Identifier") return false;
+            while(tag(group)==="PropertyAccessExpression") group=group.expression;
+            if(tag(group)!=="Identifier") return false;
+            const x=a.argumentExpression,y=b.argumentExpression,name=call(x);
+            return umsPlacementCursors.has(name) &&
+                name===call(y) && !x.arguments.length && !y.arguments.length &&
+                !defs.has(name) && !hiddenCalls.has(name);
+        }
         const unique=new Map(), types=new Set(raw.map(row=>row[0]));
         owners.forEach(([key,role],site)=>{
             if(role==="Control") unique.set(key,unique.has(key)?null:site);
@@ -40,8 +52,9 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,artworkBorrow,
                 const host=expr.arguments[3], to=host && path(host);
                 const left=claimIndices(ref), right=host && claimIndices(host);
                 if(!sdkUI(expr) || !types.has(unique.get(to)) || key===to ||
-                   !left || !right || left.join()!==right.join() ||
-                   !left.every(n=>/^(0|[1-9][0-9]{0,8})$/.test(n))) {
+                   (!sameCursor(ref,host,expr.arguments[1]) &&
+                    (!left || !right || left.join()!==right.join() ||
+                     (!namedHostReads.has(expr) && !left.every(n=>/^(0|[1-9][0-9]{0,8})$/.test(n)))))) {
                     closed=false;
                     break;
                 }
@@ -52,7 +65,8 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,artworkBorrow,
                 placementRefs.set(ref,to);
                 anchors.set(host,site);
             }
-            relative.push([site,links[0][2]]);
+            const immediate=links.some(([ref])=>namedHostReads.has(ref.parent));
+            (immediate ? namedAnchors : relative).push([site,links[0][2]]);
         }
     }
     function anchorRun(statements,at,host) {

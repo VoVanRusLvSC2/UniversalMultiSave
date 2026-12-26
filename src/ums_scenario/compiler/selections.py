@@ -116,6 +116,9 @@ def linked_constructors(tree, owners, dimensions, raw, aliases, builders):
     anchors = defaultdict(set)
     for site, host in facts.get("relativeControls", ()):
         anchors[site].add(paths.get(host))
+    # A host read after the assignment can span two windows. Both
+    # endpoints still require independent owner checks and equal cell axes.
+    named = {(index, host) for index, host in facts.get("namedAnchors", ())}
     pending = {}
     for site, kind, axes, (children, copies) in facts.get("linkedControls", ()):
         name, role, _ = sites[site]
@@ -131,9 +134,13 @@ def linked_constructors(tree, owners, dimensions, raw, aliases, builders):
         if any(selected.get(dest) != path for dest in copies):
             continue
         dependents = {paths.get(sites[index][0]) for index in children}
-        if any(other is None or owners[other] != owners[path]
-               or dimensions[other] != dimensions[path]
+        if any(other is None or dimensions[other] != dimensions[path]
                for other in dependents | anchors[site]):
+            continue
+        if any(owners[other] != owners[path] for other in anchors[site]):
+            continue
+        if any(owners[paths[sites[index][0]]] != owners[path] and (index, name) not in named
+               for index in children):
             continue
         pending[path] = kind, dependents
     while pending:

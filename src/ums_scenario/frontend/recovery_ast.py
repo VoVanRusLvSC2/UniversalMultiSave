@@ -57,6 +57,9 @@ def _bundle():
     chunks.append("const umsControlTail = new Map(" + json.dumps(control_tail_arities(core)) + ");")
     chunks.append("const umsControlArguments = new Map(" + json.dumps(arguments) + ");")
     chunks.append("const umsOwnerNeutral = new Map(" + json.dumps(owner_arities(core)) + ");")
+    cursors = ("PlayerGroupLoopCurrentDeprecated", "PlayerGroupLoopCurrent", "IntLoopCurrent", "IntLoopCurrentDeprecated")
+    reads = [name for name in cursors if core.get(name) == ["int"]]
+    chunks.append("const umsPlacementCursors = new Set(" + json.dumps(reads) + ");")
     neutral = ("CatalogFieldValueGet", "IntLoopBegin", "IntLoopCurrent",
                "IntLoopCurrentDeprecated", "IntLoopDone", "IntLoopEnd", "IntLoopStep")
     arities = [[name, len(core[name])-1] for name in neutral if name in core]

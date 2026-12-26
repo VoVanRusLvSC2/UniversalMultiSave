@@ -845,6 +845,20 @@ function umsWidgets(file,text,lazy=[]) {
         }
         return false;
     }
+    // A named anchor is only read. The target still needs an independent
+    // placement proof, especially when it belongs to a different window.
+    const namedHostReads=new Set(), namedAnchors=[];
+    function readsNamedHost(stmt,host) {
+        const e=stmt.expression;
+        if(tag(stmt)!=="ExpressionStatement" || call(e)!=="DialogControlSetPositionRelative" ||
+           !sdkUI(e) || e.arguments.length!==7) return false;
+        const [item,group,a,ref,b,x,y]=e.arguments;
+        const indices=claimIndices(host), target=claimIndices(item);
+        return indices && target && indices.join()===target.join() &&
+            path(item)!==path(host) && spell(ref)===spell(host) &&
+            (tag(group)==="Identifier" || localIndices(group)?.length===0) &&
+            [a,b,x,y].every(v=>["Identifier","NumericLiteral"].includes(tag(v)));
+    }
     function closedControlTail(list,start,top) {
         for(let i=start;i<list.length;i++) {
             const stmt=list[i], e=stmt.expression;
@@ -936,8 +950,13 @@ function umsWidgets(file,text,lazy=[]) {
         // Only a named scalar handoff can own a subsequent alignment run.
         // Leave general raw allocation unchanged when its cursor is borrowed.
         const anchorStart=end;
-        if(end===at+1 && call(n.right)==="DialogControlLastCreated" && sdkUI(n.right))
+        if(end===at+1 && call(n.right)==="DialogControlLastCreated" && sdkUI(n.right)) {
             end=effects49.anchorRun(list,end,n.left);
+            if(end===anchorStart && end<list.length && readsNamedHost(list[end],n.left)) {
+                namedHostReads.add(list[end].expression);
+                end++;
+            }
+        }
         if(end>anchorStart && end===list.length-1 && tag(stmt.parent.parent)==="FunctionDeclaration" &&
            tag(list[end])==="ReturnStatement" && ["TrueKeyword","FalseKeyword"].includes(tag(list[end].expression)))
             end++;
@@ -1292,7 +1311,7 @@ function umsWidgets(file,text,lazy=[]) {
     // every consumer has its own recovery route. Keep these out of the
     // unconditional constructor inventory until the typed pass checks it.
     const gridAnchors=effects49.gridAnchors(widgetOwners,rawKinds,anchorUses,{path});
-    effects49.literalAnchors(widgetOwners,rawKinds,relativeControls,anchorUses,{path,claimIndices});
+    effects49.literalAnchors(widgetOwners,rawKinds,relativeControls,anchorUses,{path,claimIndices,namedHostReads,namedAnchors});
     const dependencies=umsControlConsumers(selectionUses,anchorUses,{tag,path});
     const rawControls=genericEvents && !shadowedConstants.has("c_invalidDialogControlId")
         ? rawKinds.filter(([i,kind])=>!shadowedConstants.has(kind) && !unsafeNative.has(widgetOwners[i][0])) : [];
@@ -1330,7 +1349,7 @@ function umsWidgets(file,text,lazy=[]) {
     const controlEffects=effects49.collect([...registeredEdits,...independent,...anchored,...dispatchControls.map(([row])=>row)],widgetOwners);
     const branchRuns=[];
     const branchFactories=umsBranchFactories(file,{tag,spell,call,sdkUI,defs,shadows},branchRuns);
-    return {registeredEdits,gridAnchors,panelRoots,panelSites,parameterOwners,fixedWindows,borrowedOnly,branchRuns,branchFactories,cursorCandidates,cursorRequirements,stagedControls:effects49.staged(shadows),stagedPositions:effects49.stagedPositions,priorPositions:effects49.priorPositions,selectorArrays:effects49.selectors,placementHosts:[...effects49.placements].map(([n,s])=>[n,[...s]]),localClicks:effects49.localRoutes,delayedClicks,literalCells:effects49.literalCells(file,shadows),windowEffects:effects49.windows(widgetOwners,fixedWindows),fixedBorrows:effects49.fixedBorrows,clickPredicates:clicks.predicates(file),checkedListeners:clicks.checked,pointerListeners:clicks.pointer,excludedClicks:clicks.excluded,reverseClicks:clicks.reversed,indexedClicks:clicks.indexed,controlEffects,stockForms,decorations,startupPositions,linkedOrigins,startupWindows,startupCaptions,startupAnchors,overwrittenClaims:overwrittenClaims(),clicks:[clicks.listeners,clicks.comparisons],clickSelections:clicks.selections,cellRanges,rawControls:independent,exclusiveSeats:exclusiveSeats.pairs,dispatchControls,waitBorrows,linkedControls,relativeControls,replacedControls,dialogSlots,dialogAliases,explicitChildren,delayedChildren,delayedParents,borrowedControls,claimSlots,assignmentAxes,buttonTransfers,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
+    return {registeredEdits,gridAnchors,panelRoots,panelSites,parameterOwners,fixedWindows,borrowedOnly,branchRuns,branchFactories,cursorCandidates,cursorRequirements,stagedControls:effects49.staged(shadows),stagedPositions:effects49.stagedPositions,priorPositions:effects49.priorPositions,selectorArrays:effects49.selectors,placementHosts:[...effects49.placements].map(([n,s])=>[n,[...s]]),localClicks:effects49.localRoutes,delayedClicks,literalCells:effects49.literalCells(file,shadows),windowEffects:effects49.windows(widgetOwners,fixedWindows),fixedBorrows:effects49.fixedBorrows,clickPredicates:clicks.predicates(file),checkedListeners:clicks.checked,pointerListeners:clicks.pointer,excludedClicks:clicks.excluded,reverseClicks:clicks.reversed,indexedClicks:clicks.indexed,controlEffects,stockForms,decorations,startupPositions,linkedOrigins,startupWindows,startupCaptions,startupAnchors,overwrittenClaims:overwrittenClaims(),clicks:[clicks.listeners,clicks.comparisons],clickSelections:clicks.selections,cellRanges,rawControls:independent,exclusiveSeats:exclusiveSeats.pairs,dispatchControls,waitBorrows,linkedControls,relativeControls,namedAnchors,replacedControls,dialogSlots,dialogAliases,explicitChildren,delayedChildren,delayedParents,borrowedControls,claimSlots,assignmentAxes,buttonTransfers,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
         constructors,directWidgets,placements,helperControls,unprovenGetters,unsafeScalar:[...new Set([...unsafeScalar,...relativeReads.keys(),...shadows])],
         relativeOnly:[...relativeReads].filter(([id])=>!unsafeScalar.has(id) && !shadows.has(id.split(".")[0])),
         recipes,dormant,vacant,literalSlots,opaqueRetirement,widgetRetirements,localRetirements,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all,unknownRetirement};
