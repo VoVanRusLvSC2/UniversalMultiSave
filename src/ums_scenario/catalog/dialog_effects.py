@@ -53,6 +53,18 @@ _OWNER_ONLY = {
     "StringToInt": "int string",
     "StringToFixed": "fixed string",
     "ModI": "int int int",
+    # Reading a portrait or retiring a child does not allocate or destroy
+    # its window. Neither operation preserves the child cursor for replay.
+    "PortraitGetTriggerControl": "int int",
+    "PortraitLastCreated": "int",
+    "PortraitSetBorderVisible": "void int bool",
+    "PortraitSetModel": "void int string bool",
+    "PlayerName": "text int",
+    "PlayerGetColorIndex": "int int bool",
+    "PlayerType": "int int",
+    "PlayerStatus": "int int",
+    "TextWithColor": "text text color",
+    "DialogControlDestroy": "void int",
     "PortraitSetRenderType": "void int int",
     "BoolToInt": "int bool",
     "PlayerGroupLoopCurrentDeprecated": "int",
