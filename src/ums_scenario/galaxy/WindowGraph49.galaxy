@@ -84,6 +84,9 @@ bool UMSF49_VerifyWindow(string key,int id) {
     else if (!DialogIsFullscreen(id) && DialogGetWidth(id)!=StringToInt(StringWord(row,3))) { issue="width"; }
     else if (!DialogIsFullscreen(id) && DialogGetHeight(id)!=StringToInt(StringWord(row,4))) { issue="height"; }
     else if (DialogIsEnabled(id)!=(StringWord(row,2)=="1")) { issue="enabled"; }
+    // Match the fixed-point tolerance used when the mod applies column 8.
+    else if (DialogGetTransparency(id)-StringToFixed(StringWord(row,8))>0.0003 ||
+             StringToFixed(StringWord(row,8))-DialogGetTransparency(id)>0.0003) { issue="transparency"; }
     else if (DialogIsImageVisible(id)!=(StringWord(row,9)=="1")) { issue="background"; }
     else if (DialogGetImage(id)!=libA55E0401_gf_GuiGet("imgdialog_"+key)) { issue="texture"; }
     else if (DialogGetRenderPriority(id)!=StringToInt(StringWord(row,11))) { issue="priority"; }

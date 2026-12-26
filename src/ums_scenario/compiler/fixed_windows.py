@@ -17,7 +17,7 @@ def bind(source, graph, report, triggers, includes, rows=()):
         sites[path].append((chain,helper))
     supported = {r.split("\t")[2] for r in report if r.startswith("Supported\tControl\t")}
     allowed = {"DialogSetVisible","DialogIsVisible","DialogGetWidth","DialogGetHeight",
-               "DialogSetPosition","DialogSetSize","DialogSetEnabled"}
+               "DialogSetPosition","DialogSetSize","DialogSetEnabled","DialogSetTransparency","DialogGetTransparency"}
     result = {}
     limits = {path:int(dims[0][1]) for path,kind,dims in rows
               if kind=="Dialog" and len(dims)==1 and path.endswith("[i0]") and str(dims[0][1]).isdecimal()}

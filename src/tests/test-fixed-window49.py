@@ -30,6 +30,11 @@ def check(c):
  stream=list(tokens(c))
  verify_live_owners(stream,pairs(stream),r.splitlines())
 check(code)
+animated=source+"void Dim(){DialogSetTransparency(gv_window,DialogGetTransparency(gv_window)-5.0);}"
+dim_code,dim_report=generate(animated,(),(),expanded=True)
+assert "FixedWindow49\tDialog\tgv_window" in dim_report
+stream=list(tokens(dim_code))
+verify_live_owners(stream,pairs(stream),dim_report.splitlines())
 packed=code.replace("DataTableSetString(true,error,", "DataTableSetString(true,UMSX_TableKey(error),")
 assert packed!=code
 check(packed)
@@ -40,7 +45,9 @@ for src in (source.replace("NewPanel();","Wait(1.0,c_timeGame); NewPanel();"),
             source+"void F(){DialogDestroy(DialogLastCreated());}",
             source+"void F(){Other(gv_window);}"):
     assert "FixedWindow49\t" not in generate(src,(),(),expanded=True)[1]
-for bad in (packed.replace("UMSX_TableKey(error)", "UMSX_TableKey(other)", 1),
+for bad in (code.replace("DialogGetTransparency(id)","0.0"),
+            code.replace("StringToFixed(StringWord(row,8))","StringToFixed(StringWord(row,7))"),
+            packed.replace("UMSX_TableKey(error)", "UMSX_TableKey(other)", 1),
             packed.replace("UMSX_TableKey(error)", "error", 1),
             code.replace("layoutdialog_", "bad"),code.replace("FixedSurface(k,gv_window","FixedSurface(k,other"),
             code.replace('FixedSurface("A','FixedSurface("B')):

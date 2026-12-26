@@ -275,6 +275,9 @@ function DialogIsFullscreen(){return fullscreen}
 function DialogGetWidth(){return 77}
 function DialogGetHeight(){return 100}
 function DialogIsEnabled(){return true}
+let alpha=1.23456;
+const StringToFixed=Number;
+function DialogGetTransparency(){return alpha}
 function DialogIsImageVisible(){return false}
 let texture=""; function DialogGetImage(){return texture}
 function DialogGetRenderPriority(){return 1}
@@ -285,6 +288,11 @@ let dataKey="dialog_"+probeKey;
 let sample=bank.get(dataKey).split(" ");
 sample[0]="2";bank.set(dataKey,sample.join(" "));
 expect(UMSF49_VerifyWindow(probeKey,probeId));
+for(const value of [0,100,1.235,1.234]){
+ alpha=value;
+ expect(!UMSF49_VerifyWindow(probeKey,probeId) && errors.pop()[1].includes("transparency"));
+}
+alpha=1.23456;
 texture="future";
 expect(!UMSF49_VerifyWindow(probeKey,probeId) && errors.pop()[1].includes("texture"));
 texture="";

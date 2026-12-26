@@ -145,6 +145,21 @@ def verify_live_owners(stream, ends, rows):
     # as the factory. A probe on a sibling slot is not evidence.
     from .fixed_windows import verify as verify_fixed
     verify_fixed(words,ends,rows,roots)
+    if roots:
+        # A correctly routed call is insufficient when the packed helper
+        # itself lost a property read or stopped returning the failure.
+        from ..parser.lexer import tokens as lex, pairs
+        from ..templates import galaxy
+        check = "UMSF49_VerifyWindow"
+        template = list(lex(galaxy("WindowGraph49")))
+        definition = next(i for i,t in enumerate(template) if t.text==check)
+        bounds = pairs(template)
+        last = bounds[bounds[definition+1]+1]
+        expected = [t.text for t in template[definition-1:last+1]]
+        actual = [words[i-1:ends[ends[i+1]+1]+1] for i,word in enumerate(words)
+                  if word==check and words[i+1:i+2]==["("] and words[ends[i+1]+1]=="{"]
+        if actual != [expected]:
+            raise ValueError("Changed window property readback")
     pending = set(roots)
     for i, fn in enumerate(words):
         if fn != "UMS_AutoRestore" or words[i+1:i+2] != ["("]:
