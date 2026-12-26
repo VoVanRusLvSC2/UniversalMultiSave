@@ -81,9 +81,17 @@ def verify_click_routes(stream, ends, rows):
     expected.extend(r.split("\t") for r in rows if r.startswith("SelectorClick49\t"))
     selector_paths = {r.split("\t")[2] for r in rows if r.startswith("SelectorArray49\t")}
     selections = [r.split("\t") for r in rows if r.startswith("ClickSelection48\t")]
+    pointer = {}
     aliases = {}
     predicates = {}
     for line in rows:
+        if line.startswith("RegisteredPointer49\t"):
+            *entry,event,direction=line.split("\t")
+            if (event not in {"Click","MouseEnter","MouseExit"} or direction not in {"Forward","Reverse"}
+                    or entry[2]!=entry[5] or tuple(entry) in pointer):
+                raise ValueError("Invalid registered pointer route")
+            pointer[tuple(entry)]=(event,direction)
+            expected.append(entry)
         if line.startswith("LocalClick49\t"):
             *entry, alias = line.split("\t")
             aliases[entry[4],entry[5]] = alias
@@ -101,7 +109,7 @@ def verify_click_routes(stream, ends, rows):
     words = [token.text for token in stream]
     child_handles = {r.split("\t")[2] for r in rows if r.startswith("ChildPresence48\tControl\t")}
     callbacks = {r[4] for r in expected} | {caller for caller,_ in predicates.values()}
-    wrapped = {"umsScriptBody_"+r[4] for r in expected if r[0] in {"RegisteredClick49","RegisteredChecked49"}}
+    wrapped = {"umsScriptBody_"+r[4] for r in expected if r[0] in {"RegisteredClick49","RegisteredChecked49","RegisteredPointer49"}}
     signatures = {}
     bodies = {}
     workers = {}
@@ -133,9 +141,13 @@ def verify_click_routes(stream, ends, rows):
             args = (*args[:-1], "c_triggerControlEventTypeChecked")
         resolved = indexed_path(target) if route in {"LocalClick49","IndexedClick49","ReverseClick49","ExcludedClick49","ProjectedChecked49","PredicateClick49"} else re.sub(r"\[\d+\]$", "[i0]", target)
         allowed = child_handles if route in {"ChildClick49","ChildChecked49"} else controls
+        if route=="RegisteredPointer49":
+            event,direction=pointer[route,kind,path,owner,fn,target,count]
+            args=(*args[:-1],"c_triggerControlEventType"+event)
+            resolved=target
         if route=="RegisteredChecked49" and indexed_path(target)==indexed_path(path):
             resolved=path
-        if route in {"RegisteredClick49","RegisteredChecked49"}:
+        if route in {"RegisteredClick49","RegisteredChecked49","RegisteredPointer49"}:
             allowed = registered
         if route=="SelectorClick49":
             resolved = indexed_path(target)
@@ -159,14 +171,14 @@ def verify_click_routes(stream, ends, rows):
         if (kind!="Control" or path not in allowed or resolved!=path
                 or subscriptions[args]!=1 or creators[owner, ('"'+fn_owner+'"',)]!=1):
             raise ValueError(f"Invalid click registration for {target}")
-        reverse = route=="ReverseClick49"
+        reverse = route=="ReverseClick49" or (route=="RegisteredPointer49" and direction=="Reverse")
         operator = "!=" if route=="ExcludedClick49" else "=="
         pattern = _comparison("EventDialogControl()", target, reverse, operator)
         body = bodies.get(fn, [])
         # Includes can place the original callback behind a load-time
         # pause guard. A matching name alone cannot prove dispatch.
         inner = "umsScriptBody_"+fn
-        if route in {"RegisteredClick49","RegisteredChecked49"} and inner in bodies:
+        if route in {"RegisteredClick49","RegisteredChecked49","RegisteredPointer49"} and inner in bodies:
             signature = signatures.get(fn, [])
             if (len(signature)!=5 or signature[0]!="bool" or signature[2:4]!=[",","bool"]
                     or signatures[inner]!=signature or body!=[

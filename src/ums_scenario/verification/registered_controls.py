@@ -1,5 +1,6 @@
 """Check registered slots across preflight, owned reconstruction and layout drain."""
 import re
+from collections import Counter
 
 from ..presentation import binding_key
 
@@ -99,8 +100,13 @@ def verify(stream, ends, rows):
     positions = {line.split("\t")[2] for line in rows if line.startswith("OwnedPosition\tControl\t")}
     links = {line.split("\t")[2]:line.split("\t")[3] for line in rows if line.startswith("WidgetPreflight\t")}
     pending = {}
+    pointer=Counter(r.split("\t")[2] for r in rows if r.startswith("RegisteredPointer49\tControl\t"))
     checked={r.split("\t")[2] for r in rows if r.startswith("RegisteredChecked49\tControl\t")}
     for _, role, child, parent, native, effects in entries:
+        if (effects.startswith("pointer:") != bool(pointer[child]) or
+                (pointer[child] and (native!="c_triggerControlTypeButton" or
+                                     not effects.startswith(f"pointer:{pointer[child]}:")))):
+            raise ValueError(f"Missing or mismatched pointer route for {child}")
         if (native=="c_triggerControlTypeCheckBox") != (child in checked):
             raise ValueError(f"Missing or mismatched registered check route for {child}")
         if (role != "Control" or not effects or child not in positions or links.get(child)!=parent

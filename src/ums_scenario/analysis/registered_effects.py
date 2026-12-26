@@ -1,7 +1,45 @@
 """Intersect registered include constructors with their complete AST use sets."""
 from collections import Counter, defaultdict
+from dataclasses import dataclass
+import re
 
 from ..source import shape
+
+
+@dataclass
+class PointerFamily:
+    """The packed verifier must find every event and operand orientation."""
+    tests: Counter
+    listeners: dict
+
+    @classmethod
+    def collect(cls, facts, name, callbacks):
+        listeners = defaultdict(list)
+        for owner, event in facts.get("pointerListeners", ()):
+            listeners[owner].append(event)
+        tests = Counter()
+        for key, direction in (("indexedClicks","Forward"),("reverseClicks","Reverse")):
+            for fn, target in facts.get(key, ()):
+                if fn in callbacks and shape(target)==name:
+                    if not re.fullmatch(r"[\w.]+\[\d+\]",target):
+                        return None
+                    tests[fn,target,direction] += 1
+        if not listeners or {fn for fn,_,_ in tests} != set(callbacks):
+            return None
+        return cls(tests,dict(listeners))
+
+    def resolve(self, path, triggers):
+        rows = []
+        for (fn,target,direction),count in sorted(self.tests.items()):
+            if path!=target:
+                continue
+            owners=[t for t,callback in triggers.items() if callback==fn]
+            if len(owners)!=1 or len(self.listeners.get(owners[0],()))!=1:
+                return []
+            owner=owners[0]
+            event=self.listeners[owner][0]
+            rows.append(f"RegisteredPointer49\tControl\t{path}\t{owner}\t{fn}\t{target}\t{count}\t{event}\t{direction}")
+        return rows
 
 
 def isolated_effects(facts, others, clicks=None):
@@ -26,6 +64,12 @@ def isolated_effects(facts, others, clicks=None):
             continue
         native = origins[name][0]
         kind = native.removeprefix("c_triggerControlType")
+        if kind=="Button" and events and name.endswith("[]") and makers==["libNtve_gf_CreateDialogItemButton"]:
+            family=PointerFamily.collect(facts,name,events)
+            if clicks is not None and family and name not in clicks:
+                clicks[name]=family
+                result[name]=(native,writes,baseline)
+            continue
         if kind=="CheckBox" and makers==["libNtve_gf_CreateDialogItemCheckBox"]:
             if clicks is None or not events or name in clicks or not name.endswith("[]") or name.count("[")!=1:
                 continue
@@ -77,6 +121,12 @@ def registered_profiles(rows, scripts, scalar, rebuild, positioned, allowed, tri
         evidence = getattr(scripts, "registered_clicks", {}).get(shape(path))
         if evidence:
             if not triggers or report is None:
+                continue
+            if isinstance(evidence,PointerFamily):
+                routes=evidence.resolve(path,triggers)
+                if routes:
+                    report.extend(routes)
+                    profiles[path]=(native,parent,f"pointer:{len(routes)}:"+(",".join(writes) or "constructor"))
                 continue
             routes, listeners = evidence
             functions = {fn for fn,_ in routes} if control=="CheckBox" else routes
