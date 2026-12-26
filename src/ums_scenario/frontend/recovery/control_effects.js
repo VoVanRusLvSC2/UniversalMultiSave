@@ -199,10 +199,23 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,shadowedConsta
             if(call(set.right)!=="DialogControlLastCreated" || !sdkUI(set.right)) continue;
             const list=set.parent.parent?.statements, at=list?.indexOf(set.parent);
             if(!(at>=2) || set.parent.expression!==set) continue;
-            const wait=list[at-1].expression, origin=list[at-2].expression;
-            if(call(wait)!=="Wait" || defs.has("Wait") || hiddenCalls.has("Wait") ||
-               !sdkUI(origin) || !["libNtve_gf_CreateDialogItemLabel",
-                   "libNtve_gf_CreateDialogItemButton"].includes(call(origin))) continue;
+            // Some editor images are positioned on the resumed cursor before
+            // the field receives the ID. Accept only an all-seat placement
+            // without calls in its operands. The worker must mirror both arms.
+            const pos=list[at-1].expression;
+            const placed=call(pos)==="DialogControlSetPosition";
+            if(placed && (at<3 || !sdkUI(pos) || pos.arguments.length!==5 ||
+               call(pos.arguments[0])!=="DialogControlLastCreated" || !sdkUI(pos.arguments[0]) ||
+               call(pos.arguments[1])!=="PlayerGroupAll" || pos.arguments[1].arguments.length ||
+               hiddenCalls.has("PlayerGroupAll") || defs.has("PlayerGroupAll") ||
+               !pos.arguments.slice(2).every(a=>["Identifier","NumericLiteral"].includes(tag(a))))) continue;
+            const wait=list[at-(placed?2:1)].expression, origin=list[at-(placed?3:2)].expression;
+            if(call(wait)!=="Wait" || defs.has("Wait") || hiddenCalls.has("Wait") || !sdkUI(origin)) continue;
+            if(placed) {
+                if(call(origin)!=="DialogControlCreate" || origin.arguments.length!==2 ||
+                   spell(origin.arguments[1])!=="c_triggerControlTypeImage" ||
+                   shadowedConstants.has("c_triggerControlTypeImage")) continue;
+            } else if(!["libNtve_gf_CreateDialogItemLabel","libNtve_gf_CreateDialogItemButton"].includes(call(origin))) continue;
             const parent=origin.arguments[0];
             if(tag(parent)!=="Identifier" || shadows.has(spell(parent))) continue;
             // Do not infer a constructor baseline across another yield.

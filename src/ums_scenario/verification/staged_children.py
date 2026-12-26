@@ -1,6 +1,12 @@
 """Cross-check a zero-tick UI handoff against the worker and its replay factory."""
 
 
+def _native(maker):
+    if maker == "DialogControlCreate":
+        return "c_triggerControlTypeImage"
+    return "c_triggerControlType"+maker.removeprefix("libNtve_gf_CreateDialogItem")
+
+
 def staged_children(facts, children, staged, triggers, uses, kinds):
     frames = getattr(staged, "frames", {})
     routes = {}
@@ -9,7 +15,7 @@ def staged_children(facts, children, staged, triggers, uses, kinds):
     for fn, parent, (path, makers, writes, events, escapes, baseline) in facts.get("stagedControls", ()):
         if (path not in children or children[path][0]!=parent or path in uses or path in kinds
                 or len(makers)!=1 or escapes or makers[0] not in {
-                    "libNtve_gf_CreateDialogItemLabel", "libNtve_gf_CreateDialogItemButton"}):
+                    "libNtve_gf_CreateDialogItemLabel", "libNtve_gf_CreateDialogItemButton", "DialogControlCreate"}):
             continue
         matches = [(owner, trigger, steps[i]) for owner,(trigger,edges) in staged.items()
                    for steps,_ in [frames.get(owner,((),{}))]
@@ -19,7 +25,7 @@ def staged_children(facts, children, staged, triggers, uses, kinds):
         owner, trigger, step = matches[0]
         if triggers.get(trigger)!=fn:
             continue
-        native = "c_triggerControlType"+makers[0].removeprefix("libNtve_gf_CreateDialogItem")
+        native = _native(makers[0])
         kinds[path] = {native}
         uses[path] = makers, writes, events, escapes, baseline
         routes[path] = (parent, trigger, str(owner), str(step), makers[0])
@@ -88,7 +94,7 @@ def verify_staged(words, ends, rows, built):
                 bodies[word] = words[begin+1:ends[begin]]
     seen = set()
     for _,role,path,parent,trigger,owner,step,maker in plans:
-        native = "c_triggerControlType"+maker.removeprefix("libNtve_gf_CreateDialogItem")
+        native = _native(maker)
         if (role!="Control" or (path,parent,native) not in supported or (owner,step) in seen
                 or not owner.isdecimal() or not step.isdecimal()):
             raise ValueError(f"Invalid staged control {path}")
@@ -114,6 +120,20 @@ def verify_staged(words, ends, rows, built):
                   "uwHandoffResume=true;",park,"uwHandoff[uwSlot]=uwHandoffNew;uwHandoffChild[uwSlot]=true;",
                   "if(uwHandoffResume){"+path+"=uwHandoffNew;uwHandoffResume=false;}else{"+
                   path+"=DialogControlLastCreated();}"]
+        if maker=="DialogControlCreate":
+            import re
+            if create+"c_triggerControlTypeImage);" not in replay:
+                raise ValueError(f"Wrong staged image type for {path}")
+            # Match the saved and live cursor paths together. The same
+            # coordinates must apply to the same image on either path.
+            setter = "UMSX_DialogControlSetPosition("
+            prefix = "if(uwHandoffResume){"+setter+"uwHandoffNew,"
+            hits = re.findall(re.escape(prefix)+r"(PlayerGroupAll\(\),\w+,\w+,\w+)\);"+
+                              re.escape(path+"=uwHandoffNew;"), "".join(worker))
+            if len(hits)!=1:
+                raise ValueError(f"Missing staged position for {path}")
+            checks[-1] = (prefix+hits[0]+");"+path+"=uwHandoffNew;uwHandoffResume=false;}else{"+
+                          setter+"DialogControlLastCreated(),"+hits[0]+");"+path+"=DialogControlLastCreated();}")
         valid = 0
         for chunk in chunks:
             chunk = chunk.split("uwHandoffNew=UMSX_",1)[0]

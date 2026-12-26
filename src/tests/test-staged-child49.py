@@ -79,3 +79,25 @@ except ValueError:
     print("PASS staged builder requires an exact replay destination and worker step")
 else:
     raise AssertionError("missing staged evidence")
+
+image = source.replace(source.splitlines()[4], "    DialogControlCreate(gv_window,c_triggerControlTypeImage);")
+position = "DialogControlSetPosition(DialogControlLastCreated(),PlayerGroupAll(),c_anchorTop,x,y);"
+image = image.replace("gv_widget=Dialog",position+"gv_widget=Dialog")
+images = collect(image,frames)
+assert images["gv_widget"][-1]=="DialogControlCreate",images
+for bad in (image.replace("x,y","Other(),y"),image.replace("Image","Button"),
+            image.replace("PlayerGroupAll()","PlayerGroupSingle(1)")):
+    assert not collect(bad,frames)
+built=[("BuilderControl49","Control","gv_widget","gv_window","c_triggerControlTypeImage","Child","constructor")]
+rows[1]="StagedChild49\tControl\tgv_widget\t"+"\t".join(images["gv_widget"])
+worker=script.replace("libNtve_gf_CreateDialogItemButton(gv_window,50)","DialogControlCreate(gv_window,c_triggerControlTypeImage)")
+worker=worker.replace("gv_widget=uwHandoffNew","UMSX_"+position.replace("DialogControlLastCreated()","uwHandoffNew")+"gv_widget=uwHandoffNew")
+worker=worker.replace("gv_widget=DialogControlLastCreated","UMSX_"+position+"gv_widget=DialogControlLastCreated")
+verify(worker,rows)
+for bad in (worker.replace("x,y","x,z",1),worker.replace("TypeImage","TypeLabel"),
+            worker.replace("UMSX_"+position,"")):
+    try:
+        verify(bad,rows)
+    except ValueError:
+        continue
+    raise AssertionError("altered staged placement")
