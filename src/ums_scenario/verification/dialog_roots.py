@@ -17,20 +17,37 @@ def verify(words, rows):
     if (not events or not events <= bindings.keys() or not data["creators"]
             or not set(data["creators"]) <= callbacks or not set(bindings.values()) <= callbacks):
         raise ValueError("Incomplete dialog creation roots")
+    if (len(bindings)!=len(data["bindings"]) or len(set(bindings.values()))!=len(bindings)
+            or len(events)!=len(data["events"])):
+        raise ValueError("Duplicate dialog startup binding")
     assignments = {}
+    definitions = set()
+    handlers = set(bindings.values())
     actual = set()
     for i, word in enumerate(words):
+        if word in callbacks and words[i+1:i+2]==["("] and i and words[i-1] in {"void","bool","int","fixed"}:
+            close = i+2
+            while close<len(words) and words[close]!=")":
+                close+=1
+            if words[close+1:close+2]==["{"]:
+                if word in handlers and words[i-1]!="bool":
+                    raise ValueError("Invalid startup callback type "+word)
+                if word in definitions:
+                    raise ValueError("Duplicate startup callback "+word)
+                definitions.add(word)
         if word not in bindings:
             continue
+        if words[i+1:i+2]==["="] and words[i+2:i+4]!=["TriggerCreate","("]:
+            raise ValueError("Reassigned startup trigger "+word)
         if words[i+1:i+4] == ["=", "TriggerCreate", "("]:
             if word in assignments or words[i+4:i+6] != ['"'+bindings[word]+'"', ")"]:
                 raise ValueError("Changed startup trigger "+word)
             assignments[word] = bindings[word]
         if i>=2 and words[i-1]=="(" and words[i-2].startswith("TriggerAddEvent"):
-            if words[i-2]!="TriggerAddEventMapInit":
+            if word in actual or words[i-2]!="TriggerAddEventMapInit" or words[i+1:i+2]!=[")"]:
                 raise ValueError("Unexpected startup listener "+word)
             actual.add(word)
-    if actual!=events or assignments!=bindings:
+    if actual!=events or assignments!=bindings or definitions!=callbacks:
         raise ValueError("Missing startup listener or callback")
     guards = {r.split("\t")[2]:r.split("\t")[3] for r in rows if r.startswith("CursorGuard49\t")}
     dependencies = defaultdict(set)

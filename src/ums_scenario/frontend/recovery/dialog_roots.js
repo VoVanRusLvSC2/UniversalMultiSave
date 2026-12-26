@@ -83,6 +83,7 @@ function umsDialogRoots(text, sources="{}", required="[]", allowed="[]") {
             if(ref.parent.expression!==ref || call(ref.parent)!==name || !visit(owner)) return false;
             edges++;
         }
+        if((literals.get(name)||[]).length>1) return false;
         for(const lit of literals.get(name)||[]) {
             const create=lit.parent, bind=create.parent;
             if(call(create)!=="TriggerCreate" || create.arguments.length!==1 ||
@@ -98,7 +99,10 @@ function umsDialogRoots(text, sources="{}", required="[]", allowed="[]") {
                 if(tag(p)==="VariableDeclaration" && p.name===ref && p.parent===file &&
                    spell(p.type)==="trigger" && !p.initializer) { declarations++; continue; }
                 if(!call(p) || p.arguments[0]!==ref) return false;
-                if(call(p)==="TriggerAddEventMapInit" && p.arguments.length===1) events.add(key);
+                if(call(p)==="TriggerAddEventMapInit" && p.arguments.length===1) {
+                    if(events.has(key)) return false;
+                    events.add(key);
+                }
                 else if(call(p)!=="TriggerExecute" || p.arguments.length!==3 || !visit(owner)) return false;
                 edges++;
             }

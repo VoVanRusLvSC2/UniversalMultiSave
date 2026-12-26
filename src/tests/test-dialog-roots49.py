@@ -25,7 +25,7 @@ def prove(code=source, body=lib):
 
 proof = prove()
 assert proof and proof["events"]==["start"] and proof["creators"]==["Launch"]
-for extra in ("TriggerAddEventUnitCreated(launch,null);", "TriggerAddEventUnitCreated(start,null);",
+for extra in ("TriggerAddEventMapInit(start);","TriggerAddEventUnitCreated(launch,null);", "TriggerAddEventUnitCreated(start,null);",
               "TriggerExecute(start,true,true);", "Publish(start);", "Publish(Launch);",
               "TriggerCreate(dynamic);", "launch=other;", "DialogCreate(1,1,1,0,0,false);"):
     assert not prove(source+"void Outside(){"+extra+"}"),extra
@@ -52,6 +52,9 @@ assert check(source,rows[:-1])==set()
 for script, entries in ((source,rows[1:]),(source,rows[:1]+rows[2:]),
                         (source.replace('"Start"', '"Different"'),rows),
                         (source.replace('MapInit','UnitCreated'),rows),
+                        (source.replace('bool Launch','bool Changed'),rows),
+                        (source+'void F(){start=other;}',rows),
+                        (source+'void F(){TriggerAddEventMapInit(start);}',rows),
                         (source+'void F(){TriggerAddEventChatMessage(launch,1,"",true);}',rows)):
     try:
         check(script,entries)
