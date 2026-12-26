@@ -1020,6 +1020,9 @@ def generate(
             describe_children(source, fixed_triggers, children, report)
         built_controls(source, report, graph, raw, children, scripts.include_names,
                        scripts.staged_bindings, fixed_triggers)
+        if graph.inherited_labels:
+            lines.append(galaxy("StagedInheritance49"))
+            signature=(signature,"inherited-label49",sorted(graph.inherited_labels))
         if any(r.startswith("BranchOwner49\t") for r in report) and "umsBranchRepair49" not in scripts.roots:
             from .compiler.branch_factories import bind_order
             from .frontend.recovery_ast import index as branch_index

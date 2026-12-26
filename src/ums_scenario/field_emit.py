@@ -532,6 +532,9 @@ def transfer(lines: list[str], plan: FieldLayout,
                         stmt = (" ".join(line.strip() for line in galaxy("ChildPrepare").splitlines())
                                 .replace("@child",v).replace("@parent",parent).replace("@factory",child_factory)
                                 .replace("@restore",stmt).replace("@verify",verify_image))
+                        if path in ui.graph.inherited_labels:
+                            stmt=(f'{v}=UMSF49_ResetLabel(k,{v},{parent}); '
+                                  'if (DataTableGetString(true,"UMS.VerifyError")!="") { return; } ' + stmt)
                     if path in ui.image_recipes:
                         from .analysis.ui_factory import worker_transfer
                         stmt = worker_transfer(v, ui.image_recipes[path])

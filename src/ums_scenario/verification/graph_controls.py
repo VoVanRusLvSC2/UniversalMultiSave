@@ -161,6 +161,8 @@ def built_controls(source, report, graph, raw, children, includes, staged=None, 
         branches.add(child)
         kinds[key] = {raw[child]}
         uses[key] = ([maker], effects.split(","), [], [], [])
+    single = {r.split("\t")[2] for r in report if r.startswith("DialogLifetime\tDialog\t")
+              and r.endswith("Private constructor, 1 children, explicit absence")}
     staged_routes = staged_children(facts, children, staged, triggers, uses, kinds)
     # Resolve scalar hosts first. Both the preset projection and the original
     # cursor analysis must identify the same, independently proven sibling.
@@ -206,6 +208,15 @@ def built_controls(source, report, graph, raw, children, includes, staged=None, 
         if any((path, fn) not in routes for fn in events):
             continue
         allowed = covered_operations(kind, makers, baseline)
+        # A delay between allocation and style can leave an inherited value.
+        # Only a single unaliased child can be replaced without affecting z-order.
+        reset = (codec=="Child" and parent in single and not events and path in staged_routes
+                 and makers==["libNtve_gf_CreateDialogItemLabel"]
+                 and set(writes) <= {"libNtve_gf_SetDialogItemText","libNtve_gf_SetDialogItemStyle",
+                                     "libNtve_gf_SetDialogItemColor","DialogControlFadeTransparency"}
+                 and bool(set(writes)-allowed))
+        if reset:
+            allowed.update({"libNtve_gf_SetDialogItemStyle","libNtve_gf_SetDialogItemColor"})
         if "DialogControlSetPositionRelative" in writes:
             owner, target = links.get(path, (None, None))
             if (codec != "Child" or owner != parent or hosts.get(name) != [target]
@@ -223,6 +234,9 @@ def built_controls(source, report, graph, raw, children, includes, staged=None, 
             report.append(f"BuilderAnchor49\tControl\t{path}\t{target}")
         if checkbox:
             report.append(f"BuilderCheckbox49\tControl\t{path}\t{makers[0]}")
+        if reset:
+            graph.inherited_labels.add(path)
+            report.append(f"StagedInheritance49\tControl\t{path}\t{parent}")
         if path in staged_routes:
             report.append("\t".join(("StagedChild49","Control",path,*staged_routes[path])))
             if makers==["DialogControlCreate"]:

@@ -81,6 +81,25 @@ def verify_staged(words, ends, rows, built):
     coords = {r[2]:",".join(r[3:]) for r in positions if len(r)==6 and r[1]=="Control"}
     if len(coords)!=len(positions) or set(coords)!={r[2] for r in plans if r[-1]=="DialogControlCreate"}:
         raise ValueError("Missing or duplicate staged coordinates")
+    resets = [r.split("\t") for r in rows if r.startswith("StagedInheritance49\t")]
+    if (any(len(r)!=4 for r in resets) or len({r[2] for r in resets})!=len(resets)
+            or words.count("UMSF49_ResetLabel")!=len(resets)+bool(resets)):
+        raise ValueError("Unmatched staged inheritance bindings")
+    if resets:
+        from ..templates import galaxy
+        from ..parser.lexer import tokens
+        from ..presentation import binding_key
+        expected = "".join(t.text for t in tokens(galaxy("StagedInheritance49")))
+        compact = "".join(words)
+        if compact.count(expected)!=1:
+            raise ValueError("Missing or altered staged inheritance recovery")
+        for _,kind,child,parent in resets:
+            key=binding_key(child,"Control")
+            call=f'k="{key}";{child}=UMSF49_ResetLabel(k,{child},{parent});'
+            if (kind!="Control" or compact.count(call)!=1 or
+                    not any(r[2:4]==[child,parent] and r[-1]=="libNtve_gf_CreateDialogItemLabel" for r in plans)
+                    or f"DialogLifetime\tDialog\t{parent}\tPrivate constructor, 1 children, explicit absence" not in rows):
+                raise ValueError("Invalid inherited label recovery "+child)
     if not plans:
         return
     supported = {(child,parent,native) for _,_,child,parent,native,codec,_ in built if codec=="Child"}

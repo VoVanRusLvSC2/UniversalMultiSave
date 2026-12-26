@@ -1,0 +1,30 @@
+// A stock label may still inherit its font when the worker is sleeping.
+// Do not guess the font or read an unset XML property. Replace the sole
+// child if a later override cannot be cleared with a typed setter.
+int UMSF49_ResetLabel(string key,int id,int parent) {
+    int p=1;
+    int q;
+    string live;
+    string saved;
+    bool reset=false;
+    if (id<=0 || parent<=0 || UMS_LoadInt(key+"Child")!=2) { return id; }
+    if (DialogControlGetDialog(id)!=parent || DialogControlGetType(id)!=c_triggerControlTypeLabel) {
+        DataTableSetString(true,"UMS.VerifyError","Label owner "+key);
+        return id;
+    }
+    while (p<c_maxPlayers && !reset) {
+        saved=key+"u"+IntToString(p);
+        q=UMS_GetMappedPlayer(p);
+        if (q>0 && q<c_maxPlayers && UMS_LoadInt(saved+"Type")!=0) {
+            live="UMS.ui."+IntToString(id)+"."+IntToString(q);
+            if ((UMS_LoadInt(saved+"Prop")&256)==0 && DataTableValueExists(true,live+"Prop256")) { reset=true; }
+            if (!UMS_LoadBool(saved+"HasC") && DataTableValueExists(true,live+"C")) { reset=true; }
+        }
+        p+=1;
+    }
+    if (!reset) { return id; }
+    UMS_RegisterControl(key,0);
+    UMSL47_ForgetControl(id);
+    DialogControlDestroy(id);
+    return c_invalidDialogControlId;
+}
