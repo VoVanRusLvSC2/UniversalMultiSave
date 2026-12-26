@@ -70,3 +70,19 @@ except ValueError as exc:
     assert "projection order" in str(exc)
 else:
     raise AssertionError("Changed slot accepted")
+
+optional=source.split("IntLoopBegin")[0]+"""
+    for(; n>0; n-=1){
+        DialogControlCreate(DialogLastCreated(),c_triggerControlTypeImage);
+        Use(DialogControlLastCreated());
+    }
+    DialogControlCreate(DialogLastCreated(),c_triggerControlTypeLabel);
+}
+"""
+assert captured(optional)
+for old,new in (("n>0","DialogControlLastCreated()>0"),
+                ("n>0","Unknown()>0"),
+                ("n-=1){","n-=1){Use(DialogControlLastCreated());"),
+                ("DialogControlCreate(DialogLastCreated(),c_triggerControlTypeLabel);",
+                 "Use(DialogControlLastCreated());")):
+    assert not captured(optional.replace(old,new)),new

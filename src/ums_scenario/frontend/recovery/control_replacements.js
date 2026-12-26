@@ -373,6 +373,14 @@ function umsCursorExit({tag,spell,call,defs,hiddenCalls,sdkUI,stockType,safeArgu
             const stmt=list[i];
             if(tag(stmt)==="ExpressionStatement" && stockType(stmt.expression))
                 return safeArguments(stmt.expression.arguments);
+            // The body sees the old cursor only up to the first constructor.
+            // A zero-trip loop leaves it live, so keep checking the suffix.
+            if(tag(stmt)==="ForStatement" && !stmt.initializer && stmt.condition &&
+               tag(stmt.statement)==="Block" && transparent(stmt.condition,axes||[])) {
+                const first=stmt.statement.statements[0];
+                if(tag(first)==="ExpressionStatement" && stockType(first.expression) &&
+                   safeArguments(first.expression.arguments)) continue;
+            }
             if(!transparent(stmt,axes||[])) return false;
             if(tag(stmt)==="ReturnStatement") return true;
         }
