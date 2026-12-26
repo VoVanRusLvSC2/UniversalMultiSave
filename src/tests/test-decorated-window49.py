@@ -63,3 +63,58 @@ for bad in (source.replace(image,"    Wait(0.0,c_timeGame);\n"+image),
             source.replace("gv_ui=DialogLastCreated();","gv_ui=DialogLastCreated(); Use(DialogControlLastCreated());")):
     assert "gv_ui" not in project_families(bad)[0],bad
 print("PASS static artwork before publication, failed allocations x100, escapes and waits")
+
+# The public variable is an integer member. A copied record escapes just
+# like a copied member, and cannot be retired by the single-owner path.
+record=source.replace("int gv_ui;", "struct Panel {int lv_window;}; Panel gv_panel;").replace("gv_ui","gv_panel.lv_window")
+record+="""
+void InitGlobals(){gv_panel.lv_window=c_invalidDialogId;}
+void InitMap(){InitGlobals();Init();}
+"""
+field="gv_panel.lv_window"
+assert project_families(record)[2]=={field:[]}
+for bad in (record+"void Borrow(){Other(gv_panel);}",
+            record+"void Borrow(){Other(gv_panel.lv_window);}",
+            record+"void Borrow(){DialogDestroyAll();}",
+            record+"void Borrow(){DialogDestroy(gv_panel.lv_window);}",
+            record.replace("InitGlobals();Init();","Init();"),
+            record.replace("InitGlobals();Init();","InitGlobals();InitGlobals();Init();"),
+            record.replace("gv_panel.lv_window=c_invalidDialogId;", "gv_panel.lv_window=0;")):
+    assert field not in project_families(bad)[2],bad
+assert field not in project_families(record,include_names={"gv_panel"})[2]
+code,report=generate(record,[],[],expanded=True)
+verify_worker(code)
+assert "DialogLifetime\tDialog\t"+field in report
+assert "Partial\tDialog\t"+field in report
+vm=quickjs.Context()
+for prefix in ("void UMSX_Retire","void UMSX_UI"):
+    start=code.index(prefix)
+    install(vm,code[start:code.index("\n}",start)+2])
+prepare=next(l for l in code.splitlines() if "UMSX_Retire" in l and "UMS_LoadInt" in l)
+vm.eval("""
+let gv_panel={lv_window:-1}, live=false,life=1,retired=[],images=0,seq=0;
+const c_invalidDialogId=-1,c_anchorTop=1,c_triggerImageTypeNormal=1,c_triggerBlendModeNormal=1;
+function UMS_LoadBool(){return live}
+function UMS_LoadInt(){return life}
+function DialogCreate(){return ++seq}
+function DialogLastCreated(){return seq}
+function UMS_RegisterDialog(k,v){if(v!==0)throw Error("detach")}
+function UMSX_DialogDestroy(id){retired.push(id)}
+function DialogSetVisible(){throw Error("hidden instead of retired")}
+function DialogSetImageVisible(){}
+function DialogSetTransparency(){}
+function Color(){return 0}
+function StringToText(){return ""}
+function libNtve_gf_CreateDialogItemImage(){return ++images}
+function prepare(k){"""+prepare+"""}
+""")
+assert vm.eval("""
+for(let i=1;i<=100;i++){
+ live=true;life=2;prepare("k");prepare("k");
+ if(gv_panel.lv_window!==i || images!==i)throw Error("duplicate");
+ live=false;life=1;prepare("k");prepare("k");
+ if(gv_panel.lv_window!==-1 || retired.length!==i || retired[i-1]!==i)throw Error("stale");
+}
+true
+""")
+print("PASS record window lifetime x100, restore from absence, repeated preparation and alias exclusions")

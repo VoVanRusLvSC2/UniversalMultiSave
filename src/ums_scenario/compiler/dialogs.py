@@ -12,7 +12,7 @@ def retirement(lines, report, private, children, include_names):
         return set()
     eligible = set()
     for parent, members in private.items():
-        if parent in include_names or any(child not in children or child in include_names for child in members):
+        if parent.split(".")[0] in include_names or parent in include_names or any(child not in children or child in include_names for child in members):
             continue
         key = binding_key(parent, "Dialog")
         verify, release = [], []

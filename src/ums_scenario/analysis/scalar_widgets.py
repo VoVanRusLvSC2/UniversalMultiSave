@@ -366,7 +366,8 @@ def _delayed_children(tree, result, candidates, observed, slots, counts, delayed
 
 def map_record_handles(source, include_names=(), preset_scalars=None):
     """Limit map-side recipes to typed, uniquely assigned record leaves."""
-    if "DialogControlLastCreated" not in source or ("struct" not in source and preset_scalars is None):
+    if (("DialogControlLastCreated" not in source and "DialogLastCreated" not in source)
+            or ("struct" not in source and preset_scalars is None)):
         return []
     tree = index(source)
     if tree["errors"]:

@@ -144,6 +144,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
             loopConstants.set(id,Number(text(n.initializer)));
         seenGlobals.add(id);
     }
+    const artSites=new Map();
     function visit(fn,branch=null) {
         const original=branch || fn.body.statements, locals=new Set(fn.parameters.map(p=>text(p.name)));
         for (const n of fn.body.statements) if (tag(n)==="VariableDeclaration") locals.add(text(n.name));
@@ -543,7 +544,8 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
                 const art=umsDecoratedPrefix(original,position.get(n),{
                     tag,text,expr,call,binary,available,stable,collisions,bindable,writes,lastEscapes});
                 if (art && !retiredHere.has(art[0])) {
-                    recipes.set(...art);
+                    recipes.set(art[0],art[1]);
+                    artSites.set(art[0],art[2]);
                     continue;
                 }
             }
@@ -801,7 +803,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
     const init=file.statements.filter(n=>tag(n)==="FunctionDeclaration" && n.body && text(n.name)==="InitGlobals");
     const startup=file.statements.filter(n=>tag(n)==="FunctionDeclaration" && n.body && text(n.name)==="InitMap");
     const initCalls=[];
-    if (closures.size) {
+    if (closures.size || artSites.size) {
         const scan=[file];
         while (scan.length) {
             const n=scan.pop();
@@ -1004,5 +1006,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
         umsPlayerImages(file,functions,tag,text,call,binary,expr,owners,activations,references,shadow,collisions);
     const playerHistory=destructive || stamped || !source.includes("PlayerGroupNextPlayer") ? [] :
         umsPlayerImages(file,functions,tag,text,call,binary,expr,owners,activations,references,shadow,collisions,true);
-    return JSON.stringify({selectorWindows,closedWindows,loopFamilies:Object.fromEntries(loopFamilies),repeated:repeated.result(),deferredWindows,splitChildren,genericEvents,playerHistory,playerImages,copiedControls,localPanels,startupSlots,inheritedLabels,presets,stagedImages,flagPanels,flagControls,dialogs,children:Object.fromEntries(children),privateDialogs:Object.fromEntries(closures),registered:Object.fromEntries(registered)});
+    const artPrivate=initOnce ? umsDecoratedLifetimes(file,artSites,{
+        tag,text,binary,call,init:init[0],recipes,shadow,collisions}) : {};
+    return JSON.stringify({selectorWindows,closedWindows,loopFamilies:Object.fromEntries(loopFamilies),repeated:repeated.result(),deferredWindows,splitChildren,genericEvents,playerHistory,playerImages,copiedControls,localPanels,startupSlots,inheritedLabels,presets,stagedImages,flagPanels,flagControls,dialogs,children:Object.fromEntries(children),privateDialogs:{...Object.fromEntries(closures),...artPrivate},registered:Object.fromEntries(registered)});
 }

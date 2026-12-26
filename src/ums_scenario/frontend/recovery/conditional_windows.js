@@ -161,7 +161,7 @@ function umsDecoratedPrefix(list,start,ctx) {
                 writes.get(field)!==1 || field.includes("[") || collisions.has(field.split(".")[0]) ||
                 lastEscapes(list[i].end)) return;
             lines.push(text(op)+";");
-            return [field,"\n    "+lines.join("\n    ")];
+            return [field,"\n    "+lines.join("\n    "),op];
         }
         const name=call(op);
         if(!name || !native(op,name) || !native(op.arguments[0],"DialogLastCreated")) return;
@@ -175,4 +175,48 @@ function umsDecoratedPrefix(list,start,ctx) {
         if(!op.arguments.slice(1).every(stable)) return;
         lines.push(text(op)+";");
     }
+}
+
+// A published decoration can be retired only when no other handle needs
+// rebinding. Inspect uses of the entire record as well as the leaf itself.
+function umsDecoratedLifetimes(file,sites,ctx) {
+    const {tag,text,binary,call,init,recipes,shadow,collisions}=ctx;
+    const result={};
+    for(const [key,bind] of sites) {
+        const parts=key.split("."), root=parts[0];
+        if(!recipes.has(key) || parts.length>2 || collisions.has(root)) continue;
+        let declarations=0, clears=0, claims=0, safe=true;
+        const stack=[file];
+        while(stack.length && safe) {
+            const node=stack.pop(), p=node.parent;
+            sdk_utils.forEachChild(node,c=>{stack.push(c);});
+            if(["DialogDestroyAll","DialogControlDestroyAll","DialogControlGetDialog"].includes(call(node))) {
+                safe=false;
+                break;
+            }
+            if(tag(node)!=="Identifier" || text(node)!==root) continue;
+            if(tag(p)==="VariableDeclaration" && p.name===node && p.parent===file &&
+               !p.initializer && (parts.length===2 || text(p.type)==="int")) {
+                declarations++;
+                continue;
+            }
+            let ref=node;
+            if(parts.length===2) {
+                if(tag(p)!=="PropertyAccessExpression" || p.expression!==node) {safe=false;break;}
+                if(text(p.name)!==parts[1]) continue;
+                ref=p;
+            }
+            const use=ref.parent;
+            if(use===bind && use.left===ref) {claims++;continue;}
+            if(binary(use)==="=" && use.left===ref && text(use.right)==="c_invalidDialogId" &&
+               use.parent?.parent===init.body) {clears++;continue;}
+            const name=call(use);
+            if(["DialogSetTransparency","DialogSetVisible","DialogSetImageVisible"].includes(name) &&
+               use.arguments[0]===ref && !shadow.has(name) && !collisions.has(name) &&
+               umsUIArities.get(name)===use.arguments.length) continue;
+            safe=false;
+        }
+        if(safe && declarations===1 && clears===1 && claims===1) result[key]=[];
+    }
+    return result;
 }
