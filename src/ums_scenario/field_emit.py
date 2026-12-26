@@ -360,7 +360,9 @@ def transfer(lines: list[str], plan: FieldLayout,
                     valid="(UMS_LoadInt(k)>0 && UMS47_regionValid(k))"
                     if path in world.startup_fields:
                         valid=f"({v}!=null && UMS_LoadInt(k)==UMSF47_RegionKey({v}) && UMS47_regionValid(k))"
-                if path in world.geometries:
+                if path in world.geometries and world.geometries[path].startswith("MixedRect49:"):
+                    valid=f"UMSF49_MixedValid{key}(k)"
+                elif path in world.geometries:
                     suffix="AttachedShape" if world.geometries[path].endswith("Attached") else "Shape"
                     valid=f"UMSF47_Valid{suffix}(k,{str(world.geometries[path].startswith('RegionCircle')).lower()})"
                 output.checks.extend([lines[-1],f'        if (!{valid}) {{ DataTableSetString(true,"UMS.Block","Invalid {t} reference "+k); return false; }}'])
@@ -848,6 +850,8 @@ def transfer(lines: list[str], plan: FieldLayout,
                 stmt=f"UMS_SaveInt(k,UMSX_SoundSlot({v}));" if save else f"{v}=UMSX_ReplayedSound(UMS_LoadInt(k));"
             elif t=="bitmask":
                 stmt=f"UMSA47_SaveMask(k,{v});" if save else f"{v}=UMSA47_LoadMask(k);"
+            elif path in world.geometries and world.geometries[path].startswith("MixedRect49:"):
+                stmt=f"UMSF49_MixedSave{key}(k,{v});" if save else f"{v}=UMSF49_MixedLoad{key}(k,{v});"
             elif path in world.geometries and world.geometries[path].startswith("Union49:"):
                 stmt = (f"UMSF47_SaveShape(k,{v},false);" if save else
                         f"{v}=UMSF49_Union{binding_key(path,'region')}(k,{v});")

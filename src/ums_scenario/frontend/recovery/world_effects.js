@@ -377,7 +377,7 @@ function umsGlobalShapes(file,source) {
         if(!value || records.has(key)) opaque.add(key);
         else records.set(key,value);
     }
-    const follows=new Set();
+    const follows=new Set(), placed=new Map();
     const tag=n=>n && sdk_utils.getKindName(n.kind);
     const spell=n=>source.slice(n.pos,n.end).trim();
     const roots=new Set(), unsafe=new Set(), made=new Map(), overrides=new Set(), needs=new Map();
@@ -405,6 +405,12 @@ function umsGlobalShapes(file,source) {
             if (spell(p.right)==="null") continue;
             if (tag(p.right)==="CallExpression") {
                 const f=spell(p.right.expression);
+                if (f==="RegionFromId" && !overrides.has(f) && p.right.arguments.length===1 &&
+                    tag(p.right.arguments[0])==="NumericLiteral" && /^[1-9][0-9]*$/.test(spell(p.right.arguments[0]))) {
+                    if (!placed.has(key)) placed.set(key,new Set());
+                    placed.get(key).add(Number(spell(p.right.arguments[0])));
+                    continue;
+                }
                 if (!overrides.has(f) && ((f==="RegionRect" && p.right.arguments.length===4) ||
                     (f==="RegionCircle" && p.right.arguments.length===2))) {
                     if (made.has(key) && made.get(key)!==f) unsafe.add(key);
@@ -438,9 +444,12 @@ function umsGlobalShapes(file,source) {
     return [...made].filter(([key])=>{
         for (let i=0;i<key.length;i++) if ((key[i]==="." || key[i]==="[") &&
             (unsafe.has(key.slice(0,i)) || needs.has(key.slice(0,i)))) return false;
+        if (placed.has(key) && (key.includes("[") || follows.has(key) || extras.has(key) ||
+            shadows.has(key.split(".")[0]) || made.get(key)!=="RegionRect")) return false;
         return !unsafe.has(key);
     }).map(([key,form])=>{
         const deps=[...(needs.get(key)||[])], base=bases.get(key), extra=extras.get(key);
+        if (placed.has(key)) return [key,"MixedRect49:"+[...placed.get(key)].sort((a,b)=>a-b).join(","),deps];
         if(base && extra && deps.length===1 && deps[0]==="RegionAddRegion/2/0" &&
            !key.includes("[") && !follows.has(key) && !opaque.has(key) &&
            !shadows.has(key.split(".")[0]) &&

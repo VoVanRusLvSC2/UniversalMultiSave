@@ -151,9 +151,13 @@ def observe_vision(files,runtime,code,scripts,ids,lifecycle, *, declarations=Non
         return runtime,{}
     if any(not str(size).isdecimal() for _,_,loops in rows for _,size in loops):
         return runtime,{}
-    hooks=galaxy("VisionOwners").replace("@placedKeys","\n".join(
-        f"    if (area==RegionFromId({i})) {{ return {j}; }}" for j,i in enumerate(ids,4)
-    )).replace("@placedValues","\n".join(
+    # Match placed identities before the dynamic fallback, even when both
+    # refer to the current field. The short constructor cache may have expired.
+    keys=[f"    if (area==RegionFromId({i})) {{ return {j}; }}" for j,i in enumerate(ids,4)]
+    for path, (allowed, surfaces) in sorted(getattr(scripts,"mixed_regions",{}).items()):
+        if "VisRevealerCreate/2/1" in surfaces and set(allowed)<=set(ids):
+            keys.append(f"    if (area=={path}) {{ return 2; }}")
+    hooks=galaxy("VisionOwners").replace("@placedKeys","\n".join(keys)).replace("@placedValues","\n".join(
         f"    if (recipe=={j}) {{ return RegionFromId({i}); }}" for j,i in enumerate(ids,4)
     ))
     if bindings:

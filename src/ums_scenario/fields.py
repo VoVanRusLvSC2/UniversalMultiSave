@@ -444,6 +444,15 @@ def generate(
             continue
         if expanded and t=="region":
             bindings[t]=scripts.region_ids
+            if not loops and path in scripts.mixed_regions and path not in startup_fields and path not in batch_fields:
+                ids, surfaces=scripts.mixed_regions[path]
+                geometries[path]="MixedRect49:"+",".join(map(str,ids))
+                status="Partial" if surfaces else "Supported"
+                detail=" External effects need separate verification." if surfaces else ""
+                report.append(f"{status}\tregion\t{path}\tPlaced ID or constructed rectangle, bounds and null checked.{detail}")
+                report.append("\t".join(("MixedRect49","region",path,geometries[path].partition(":")[2],*surfaces)))
+                rows.append((path,t,loops))
+                continue
             if (not loops and path in batch_fields) or (path.endswith("[i0]") and
                     any(name.startswith(path[:-4]+"[") for name in batch_fields)):
                 report.append(f"Supported\tregion\t{path}\tOrdered shared registration, immutable geometry, bounds readback and stable frame identity. Handler delivery assessed separately")
@@ -872,6 +881,10 @@ def generate(
         lines.append(galaxy("WaitShapes").replace("UMSW_","UMSF47_").replace("wait geometry","field geometry"))
         lines.append(galaxy("PrivateRegion"))
         for path, form in sorted(geometries.items()):
+            if form.startswith("MixedRect49:"):
+                ids=scripts.mixed_regions[path][0]
+                lines.append(galaxy("MixedRect49").replace("@key",binding_key(path,"region"))
+                             .replace("@ids"," || ".join(f"code=={i+2}" for i in ids)))
             if form.startswith("Union49:"):
                 base, extension = form.removeprefix("Union49:").split("|")
                 lines.append(galaxy("UnionRegion49").replace("@key",binding_key(path,"region"))

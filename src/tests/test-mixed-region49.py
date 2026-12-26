@@ -1,0 +1,74 @@
+"""Switch one field between an authored region, a fresh rectangle and null."""
+from pathlib import Path
+import tempfile
+import re
+import xml.etree.ElementTree as ET
+import quickjs
+from ums_scenario.analysis.globals import scan_scripts
+from ums_scenario.fields import generate
+from ums_scenario.frontend.recovery_ast import verify_worker
+from ums_scenario.presentation import binding_key
+from ums_scenario.templates import galaxy
+
+source="""
+region gv_grid;
+void InitMap(){gv_grid=RegionFromId(1);}
+void Make(fixed width){gv_grid=RegionRect(2.0,3.0,width,5.0);}
+void End(){gv_grid=null;}
+"""
+with tempfile.TemporaryDirectory() as tmp:
+    root=Path(tmp)
+    (root/"Regions").write_text('<Regions><region id="1"/><region id="2"/></Regions>')
+    def scan(s):
+        return scan_scripts(ET.fromstring("<TriggerData/>"),s,{},root)
+    state=scan(source)
+    assert state.mixed_regions=={"gv_grid":((1,),())},state.mixed_regions
+    code,report=generate(source,[],[],expanded=True,scripts=state)
+    verify_worker(code)
+    assert "Supported\tregion\tgv_grid\tPlaced ID or constructed rectangle" in report
+    for extra in ("Store(gv_grid);","RegionAddRegion(gv_grid,RegionFromId(1));",
+                  "gv_grid=RegionFromId(3);","gv_grid=RegionCircle(Point(0,0),1.0);"):
+        assert not scan(source+"void Change(){"+extra+"}").mixed_regions,extra
+    visible=source+"void Show(){VisRevealerCreate(1,gv_grid);}"
+    _,review=generate(visible,[],[],expanded=True,scripts=scan(visible))
+    assert "Partial\tregion\tgv_grid\tPlaced ID or constructed rectangle" in review
+key=binding_key("gv_grid","region")
+for step in ("Save","Load","Valid"):
+    assert code.count("UMSF49_Mixed"+step+key+"(")>=2
+body=code[code.index("bool UMSF49_MixedAllowed"+key):]
+body=body[:body.index("\n}",body.index("region UMSF49_MixedLoad"))+2]
+body=galaxy("WaitShapes").replace("UMSW_","UMSF47_")+galaxy("PrivateRegion")+body
+body=re.sub(r"^(?:bool|void|region) (\w+)\(([^)]*)\)",lambda m:
+            "function "+m[1]+"("+re.sub(r"\b(?:bool|string|region|point|int) ","",m[2])+")",body,flags=re.M)
+body=re.sub(r"^(\s+)(?:region|point|int|fixed) ",r"\1let ",body,flags=re.M)
+vm=quickjs.Context()
+vm.eval("""
+let bank={},placed={},error='';
+function UMSF47_RegionKey(a){return a===null?1:a===placed?3:0}
+function UMS47_regionSave(k,a){bank[k]=UMSF47_RegionKey(a)}
+function UMS47_regionLoad(k){return bank[k]===1?null:placed}
+function UMS47_regionValid(k){return bank[k]===1||bank[k]===3||bank[k]===4}
+function UMS_SaveInt(k,v){bank[k]=v}
+function UMS_LoadInt(k){return bank[k]||0}
+const UMS_SavePoint=UMS_SaveInt, UMS_LoadPoint=k=>bank[k]||null;
+const PointGetX=p=>p[0],PointGetY=p=>p[1],RegionGetBoundsMin=a=>a[0],RegionGetBoundsMax=a=>a[1];
+function RegionRect(a,b,c,d){return [[a,b],[c,d]]}
+function DataTableSetString(_,k,v){error=v}
+"""+body)
+vm.eval("""
+for(let i=0;i<100;i++){
+    let area=RegionRect(-5,0,i,10);
+    for(let x of [area,placed,null]){
+        bank={};
+        UMSF49_MixedSave@key('a',x);
+        let y=UMSF49_MixedLoad@key('a',x===area?placed:area);
+        if(error|| (x===area?(y===x||JSON.stringify(y)!==JSON.stringify(x)):x!==y))throw Error('restore');
+        delete bank.aMode;
+        if(UMSF49_MixedValid@key('a'))throw Error('missing mode');
+    }
+}
+for(let bad of [{aMode:1,a:4},{aMode:2,a:3},{aMode:2,a:1}]){
+    bank=bad;if(UMSF49_MixedValid@key('a'))throw Error('invalid shape');
+}
+""".replace("@key",key))
+print("PASS placed and rectangle code collision, null, damaged geometry and alias exclusions x100")

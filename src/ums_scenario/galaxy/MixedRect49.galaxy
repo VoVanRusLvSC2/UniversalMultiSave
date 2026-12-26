@@ -1,0 +1,35 @@
+// Region IDs and shape codes overlap. The mode is mandatory even for null.
+bool UMSF49_MixedAllowed@key(int code) {
+    return code==1 || @ids;
+}
+
+void UMSF49_MixedSave@key(string k,region area) {
+    int code=UMSF47_RegionKey(area);
+    if (code==0) {
+        UMS_SaveInt(k+"Mode",2);
+        UMSF47_SaveShape(k,area,false);
+    }
+    else if (UMSF49_MixedAllowed@key(code)) {
+        UMS_SaveInt(k+"Mode",1);
+        UMS47_regionSave(k,area);
+    }
+    else { DataTableSetString(true,"UMS.Block","Unexpected region "+k); }
+}
+
+bool UMSF49_MixedValid@key(string k) {
+    int mode=UMS_LoadInt(k+"Mode");
+    int code=UMS_LoadInt(k);
+    if (mode==1) { return UMSF49_MixedAllowed@key(code) && UMS47_regionValid(k); }
+    return mode==2 && code==3 && UMSF47_ValidShape(k,false);
+}
+
+region UMSF49_MixedLoad@key(string k,region current) {
+    region area;
+    if (UMSF49_MixedValid@key(k)) {
+        if (UMS_LoadInt(k+"Mode")==2) { return UMSF47_RebuildShape(k,false,current); }
+        area=UMS47_regionLoad(k,current);
+        if (UMSF47_RegionKey(area)==UMS_LoadInt(k)) { return area; }
+    }
+    DataTableSetString(true,"UMS.VerifyError","Region mismatch "+k);
+    return current;
+}

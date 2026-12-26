@@ -151,6 +151,7 @@ class ScriptState:
     startup_regions: tuple = ()
     region_batches: list = field(default_factory=list)
     mutable_geometry: set = field(default_factory=set)
+    mixed_regions: dict = field(default_factory=dict)
     private_shapes: dict = field(default_factory=dict)
     identities: dict = field(default_factory=dict)
     region_ids: tuple = ()
@@ -300,6 +301,12 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
         for key,kind,needs in index(src).get("privateShapes",()):
             # A shape may be authored entirely inside one include. Its own
             # constructor calls are already verified by that file's AST.
+            if kind.startswith("MixedRect49:"):
+                from .mixed_regions import mixed_recipe
+                recipe=mixed_recipe(key,kind,needs,result.region_ids,sources,i,proven_readers)
+                if recipe:
+                    result.mixed_regions[key]=recipe
+                continue
             if kind.startswith("Union49:") and union_owners - {i}:
                 continue
             if not proven_readers(needs):
