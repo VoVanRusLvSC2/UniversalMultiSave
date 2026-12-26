@@ -72,7 +72,7 @@ function umsLoopAnchors(body,locals,chain,decl,{tag,spell,call,sdkUI,defs,hidden
 // A positive, non-empty editor loop replaces LastCreated before the
 // previous handle can be borrowed. Reject shadowed SDK calls, dynamic
 // bounds and any use of the old cursor in the first constructor.
-function umsLoopTakesCursor(list,i,{tag,spell,call,defs,hiddenCalls,stockType,safeArguments}) {
+function umsLoopTakesCursor(list,i,{tag,spell,call,defs,hiddenCalls,stockType,controlParent,safeArguments}) {
     const begin=list[i]?.expression, loop=list[i+1], end=list[i+2]?.expression;
     const builtin=(n,id)=>call(n)===id && !defs.has(id) && !hiddenCalls.has(id) &&
         umsDialogNeutral.get(id)===n.arguments.length;
@@ -85,6 +85,9 @@ function umsLoopTakesCursor(list,i,{tag,spell,call,defs,hiddenCalls,stockType,sa
     const bounds=begin.arguments.map(spell);
     if(!bounds.every(v=>/^[1-9][0-9]{0,4}$/.test(v)) || Number(bounds[0])>Number(bounds[1])) return false;
     const first=loop.statement.statements[0];
-    return tag(first)==="ExpressionStatement" && !!stockType(first.expression) &&
+    // Use the same single-allocation proof as a straight-line successor.
+    // Arguments run before the helper and may still borrow the old handle.
+    return tag(first)==="ExpressionStatement" && !!call(first.expression) &&
+        !!(stockType(first.expression) || controlParent(first.expression)?.kind) &&
         safeArguments(first.expression.arguments);
 }

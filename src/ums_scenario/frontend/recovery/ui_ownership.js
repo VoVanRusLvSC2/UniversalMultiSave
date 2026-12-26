@@ -893,7 +893,7 @@ function umsWidgets(file,text,lazy=[]) {
                ["c_triggerControlTypePulldown","c_triggerControlTypeListBox","c_triggerControlTypeEditBox"]
                .includes(spell(e.arguments[1]))) return safeArguments(e.arguments);
             if(call(e)==="IntLoopBegin")
-                return umsLoopTakesCursor(list,i,{tag,spell,call,defs,hiddenCalls,stockType,safeArguments});
+                return umsLoopTakesCursor(list,i,{tag,spell,call,defs,hiddenCalls,stockType,controlParent,safeArguments});
             if(call(e) && (controlParent(e) || stockType(e))) return safeArguments(e.arguments);
             if(sdkUI(e) && ["DialogCreate","DialogSetVisible","DialogSetImageVisible",
                     "DialogSetFullscreen","DialogSetSize","DialogSetPosition","DialogSetPositionRelative"].includes(call(e))) {
