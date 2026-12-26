@@ -183,8 +183,12 @@ for extra in ("Publish(gv_picked[1]);", "Publish(gv_item[1][1]);",
 print("PASS button recreation requires every anchored child and selection to be rebound")
 vm = widget_vm("int umsl47DialogEpoch;\nbool UMSL47_DialogSurface")
 install_layout(vm)
+from ums_scenario.templates import galaxy
+install(vm,galaxy("GraphControl49").replace("string issue;",'string issue="";'))
 vm.eval("""
-const c_maxPlayers=3;
+const c_maxPlayers=3,c_triggerControlTypeCheckBox=4,c_triggerControlTypeLabel=1;
+function UMSX_ControlPayload(k){return bank.has(k+"Type")&&bank.has(k+"Flags")}
+function UMSX_FadePayload(k){return !bank.has(k+"F")}
 let gv_picked=[0,0,0],gv_host=5,gv_item=[],gv_frame=[],anchors=new Map(),types=new Map(),colors=new Map();
 const c_invalidDialogControlId=0,c_triggerControlTypeImage=3,c_triggerControlTypeButton=2;
 let uxSkipped=0,uxUnknown=0;
@@ -197,6 +201,9 @@ function UMS_LoadString(k){return bank.get(k)||""}
 function UMS_RegisterControl(key,id){UMSX_Key(key,0,id)}
 function UMS_RegisterDialog(){}
 function UMSX_LayoutKey(id,p){return "layout."+id+"."+p}
+function UMSX_DialogControlSetFullDialog(id,pg,full){
+ if(full||pg!==1||!pictures.has(id))throw Error("unexpected stretch");
+}
 function UMSX_DialogControlSetPositionRelative(id,pg,anchor,parent,rel,x,y){
  if(y!==-10)throw Error("wrong offset");
  anchors.set(id,parent);
@@ -213,9 +220,15 @@ function UMSX_StockPosition47(id){
  table.set(k+"P",anchors.get(id));
 }
 function UMSX_Control(key,id,save){
- if(save)bank.set(key+"u1Type",types.get(id)+1);
+ if(save){
+  bank.set(key+"u1Type",types.get(id)+1);
+  bank.set(key+"Seats48",3);
+  bank.set(key+"u1Flags",10);
+  bank.set(key+"u1full",1);
+  bank.set(key+"u1HasW",true);
+ }
  if(types.get(id)!==3)return;
- UMSX_Layout(key,id,1,save);
+ UMSX_Layout(key+"u1",id,1,save);
  if(save)bank.set(key,colors.get(id));else colors.set(id,bank.get(key));
 }
 function populate(saved,empty=false){
@@ -248,9 +261,13 @@ if(!missing)throw Error("saved button missing");
 bank.set(missing,1);
 if(UMS_AutoCheckFields(false,true)||errors.pop()[0]!=="UMS.Block")throw Error("accepted vacant target");
 bank.set(missing,4);
+const flags=Array.from(bank.keys()).find(k=>k.endsWith("u1Flags")&&bank.get(k.replace("Flags","Type"))===4);
+bank.delete(flags);
+if(UMS_AutoCheckFields(false,true)||errors.pop()[0]!=="UMS.Block")throw Error("accepted missing frame flags");
+bank.set(flags,10);
 for(let n=0;n<100;n++){
  populate(false,n%2===0);gv_picked=[999,999,999];UMS_AutoRefresh();
- if(!UMS_AutoCheckFields(false,true))throw Error("preflight");
+ if(!UMS_AutoCheckFields(false,true))throw Error("preflight "+JSON.stringify(errors));
  UMS_AutoPrepareFields();
  if(gv_picked[0]!==0||gv_picked[1]!==gv_item[2][1]||gv_picked[2]!==gv_item[0][2])
   throw Error("wrong selection "+JSON.stringify([errors,gv_picked,gv_item]));
