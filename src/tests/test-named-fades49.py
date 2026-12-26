@@ -69,3 +69,31 @@ for old, new in (
 ):
     assert not dependencies(series.replace(old, new)), new
 print("PASS private dispatch excludes cursor consumers")
+
+motion=source[:source.index("    DialogControlFade")]+"""
+    Move();
+    DialogControlCreate(host,c_triggerControlTypeLabel);
+    return;
+}
+trigger pending=null;
+void Move(){
+    if(pending==null){pending=TriggerCreate("Worker");}
+    TriggerExecute(pending,false,false);
+}
+bool Worker(bool test,bool run){
+    int x;
+    while(true){
+        DialogControlSetPosition(gv_items[3],PlayerGroupActive(),c_anchorTopLeft,x,0);
+        x+=1;
+        Wait(0.0625,c_timeGame);
+    }
+    return true;
+}
+"""
+assert dependencies(motion)==[{"Move","pending","Worker"}]
+assert dependencies(motion.replace("int[4] gv_items","int gv_items").replace("gv_items[3]","gv_items"))==[{"Move","pending","Worker"}]
+for old,new in (("x,0","DialogControlLastCreated(),0"),("x+=1","Other()"),
+                ("0.0625","Delay()"),("Move();","Move();Wait(0.0,c_timeGame);"),
+                ("host,c_triggerControlTypeLabel","DialogControlLastCreated(),c_triggerControlTypeLabel")):
+    assert not dependencies(motion.replace(old,new)),new
+print("PASS asynchronous motion requires an independent worker and a new caller-side constructor")

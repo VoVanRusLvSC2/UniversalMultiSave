@@ -235,9 +235,7 @@ function umsWidgets(file,text,lazy=[]) {
     // may replace, destroy, subscribe or dispatch the handle. This proof
     // applies only to dialog identity, never to replaying the callback.
     const dispatches=new Map();
-    function privateDispatch(name) {
-        if (dispatches.has(name)) return dispatches.get(name);
-        dispatches.set(name,false);
+    function privateWorker(name) {
         const fn=defs.get(name);
         if (!fn || hiddenCalls.has(name) || spell(fn.type)!=="void" ||
             ["TriggerCreate","TriggerExecute"].some(x=>defs.has(x) || hiddenCalls.has(x))) return false;
@@ -248,6 +246,14 @@ function umsWidgets(file,text,lazy=[]) {
         const callback=defs.get(privateCallbacks.get(spell(run.arguments[0])));
         if (!callback || spell(callback.type)!=="bool" || callback.parameters.length!==2 ||
             !callback.parameters.every(p=>spell(p.type)==="bool")) return false;
+        return callback;
+    }
+    function privateDispatch(name) {
+        if (dispatches.has(name)) return dispatches.get(name);
+        dispatches.set(name,false);
+        const callback=privateWorker(name);
+        if (!callback) return false;
+        const body=defs.get(name).body.statements;
         const stack=[...body.slice(0,-2),callback.body];
         while (stack.length) {
             const node=stack.pop();
@@ -753,6 +759,36 @@ function umsWidgets(file,text,lazy=[]) {
     const dispatchTail=umsDispatchTail(file,{tag,spell,call,defs,hiddenCalls,stockType,safeArguments});
     const dispatchProofs=new Map();
     const cursorExit=umsCursorExit({tag,spell,call,defs,hiddenCalls,sdkUI,stockType,safeArguments,claimIndices,path,shadowedConstants});
+    // A worker that only animates an explicit handle may sleep between
+    // moves. This does not authorize replay or a caller-side suspension.
+    function motionWorker(expr) {
+        const name=call(expr), worker=privateWorker(name);
+        if(!worker || expr.arguments.length || defs.get(name).parameters.length) return;
+        const body=defs.get(name).body.statements;
+        if(body.length!==2 || tag(body[0])!=="IfStatement") return;
+        const id=spell(body[1].expression.arguments[0]), callback=privateCallbacks.get(id);
+        if(hiddenCalls.has(callback) || tag(body[0].expression)!=="BinaryExpression" ||
+           spell(body[0].expression.left)!==id) return;
+        let moves=0, ticks=0;
+        const safe=umsEveryNode(worker.body,n=>{
+            if(tag(n)!=="CallExpression") return true;
+            const action=call(n);
+            if(!action || defs.has(action) || hiddenCalls.has(action)) return false;
+            if(action==="Wait") {
+                if(n.arguments.length!==2 || tag(n.arguments[0])!=="NumericLiteral" ||
+                   spell(n.arguments[1])!=="c_timeGame" || shadowedConstants.has("c_timeGame")) return false;
+                ticks++;
+                return true;
+            }
+            if(action==="DialogControlSetPosition" && sdkUI(n) &&
+               (tag(n.arguments[0])==="Identifier" || claimIndices(n.arguments[0]))) {
+                moves++;
+                return true;
+            }
+            return umsControlArguments.get(action)===n.arguments.length && action!=="DialogLastCreated";
+        });
+        if(safe && moves && ticks) return [name,id,callback];
+    }
     // A wait may invalidate LastCreated. Only accept the sequence when
     // every fade names its own target and a fresh creation ends the borrow.
     function namedFadeRun(list,start,site) {
@@ -767,6 +803,13 @@ function umsWidgets(file,text,lazy=[]) {
                    defs.has("PlayerGroupAll") || hiddenCalls.has("PlayerGroupAll") ||
                    tag(duration)!=="NumericLiteral" || tag(opacity)!=="NumericLiteral") return false;
                 fades++;
+            } else if(name && i===start && i+1<list.length &&
+                      tag(list[i+1])==="ExpressionStatement" && stockType(list[i+1].expression) &&
+                      safeArguments(list[i+1].expression.arguments) && privateWorker(name) && !privateDispatch(name)) {
+                const symbols=motionWorker(e);
+                if(!symbols) return false;
+                dispatchProofs.set(site,symbols);
+                return true;
             } else if(name && privateDispatch(name)) {
                 // A helper that preserves the cursor can still READ it. Check
                 // the worker and wrapper independently of the ownership proof.
