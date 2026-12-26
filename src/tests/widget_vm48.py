@@ -82,3 +82,31 @@ def install_slot_checks(vm):
     from ums_scenario.templates import galaxy
     install(vm, galaxy("GraphControl49").replace("string issue;", 'string issue="";'))
     vm.eval("const c_maxPlayers=3,c_triggerControlTypeProgressBar=9;")
+
+
+def install_dialog_registry(vm):
+    """Supply the part of the mod's window bank used by generated preflight."""
+    from ums_scenario.templates import galaxy
+
+    graph = galaxy("WindowGraph49")
+    install(vm, graph[:graph.index("int UMSF49_ResolveWindow")])
+    vm.eval("""
+function libA55E0401_gf_GuiGet(k){return bank.get(k)||""}
+const libA55E0401_gv_ums_src=1,libA55E0401_gv_ums_sec="test";
+function UMSX_BankKeyExists(src,section,key){
+    if(src!==1 || section!=="test")return false;
+    return bank.has(key.startsWith("B") ? key.slice(1) : key);
+}
+function captureWindows(){
+    // The mod writes the dialog registry separately from UMS_AutoSave.
+    for(const [field,live] of bank) if(field.endsWith("Live") && live){
+        const id=field.slice(0,-4);
+        bank.set("dialog_"+id,"1 0 400 300 2 0 0 1.0 0 1 1 1 0 1");
+        bank.set("NameUIdialog_"+id,"");
+        bank.set("imgdialog_"+id,"");
+    }
+}
+const StringLength=s=>s.length, StringSub=(s,a,b)=>s.slice(a-1,b), StringFind=(s,v)=>s.indexOf(v)+1;
+function StringWord(s,i){return s.split(" ")[i-1]||""}
+function StringToInt(s){return Number(s)}
+""")

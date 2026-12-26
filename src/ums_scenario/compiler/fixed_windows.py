@@ -64,3 +64,22 @@ def bind(source, graph, report, triggers, includes, rows=()):
             "Constructor, child ownership, mapped visibility, flags and layout checked.")
         report.append("\t".join(("FixedWindow49","Dialog",path,helper,*chain)))
     return result
+
+
+def check_window_slots(rows, windows, checks, report):
+    """Validate each saved constructor once, even for an already live dialog."""
+    from ..analysis.ui_graph import OwnerEdge
+    from ..templates import galaxy
+
+    guard = "\n".join("    "+s for s in galaxy("WindowSlot50").strip().splitlines())
+    for path, kind, dims in rows:
+        if path not in windows or kind!="Dialog":
+            continue
+        key = OwnerEdge(path, path, tuple(axis for axis,_ in dims)).bank_key()
+        for axis, size in dims:
+            checks.append(f"    {axis}=0; while ({axis}<{size}) {{")
+        checks.extend((f"    k={key};", guard))
+        for axis, _ in reversed(dims):
+            checks.append(f"    {axis}+=1; }}")
+        sizes = ",".join(str(size) for _,size in dims) or "-"
+        report.append(f"WindowSlots50\tDialog\t{path}\t{sizes}")

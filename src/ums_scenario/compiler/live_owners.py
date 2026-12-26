@@ -496,8 +496,6 @@ def preflight(checks, key_line, path, parent, loops, kind, rebuild_parent, displ
             checks.append(f'            if (!UMSF49_PanelAnchor(k,"{target}",0,{panel[1]},true)) {{ return false; }}')
         if sample:
             checks.append(f"            if (!UMSF49_SampleRecord(k,0,{kind},{sample},true)) {{ return false; }}")
-        if edge:
-            checks.append(f'            if ({parent}<=0 && UMS_LoadInt(k+"Raw48")>1 && !UMSF49_WindowRecord({ref})) {{ DataTableSetString(true,"UMS.Block","Missing window data "+k); return false; }}')
     else:
         checks.append("        }")
     for index, _ in reversed(loops):

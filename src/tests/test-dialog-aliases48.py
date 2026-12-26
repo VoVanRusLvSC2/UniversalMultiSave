@@ -1,5 +1,5 @@
 """Resolve function-local window handles without copying native runtime IDs."""
-from widget_vm48 import install_slot_checks, widget_vm, install
+from widget_vm48 import install_dialog_registry, install_slot_checks, widget_vm, install
 from ums_scenario.parser.lexer import tokens, pairs
 from ums_scenario.verification.live_owners import verify_live_owners
 from ums_scenario.frontend.recovery_ast import index
@@ -92,13 +92,14 @@ print("PASS scoped dialog aliases, literal window cells, Unicode, dominance and 
 # have fresh IDs, so the guard must compare current slots, not old handles.
 def passes(program):
     code, _ = generate(program, [], [], expanded=True)
-    for symbol in ("UMSF49_WindowRecord","UMSF49_ResolveWindow","UMSF48_SaveRaw", "UMSF48_CheckRaw", "UMSF48_PrepareRaw", "UMSF48_LiveOwner", "UMS_AutoSave", "UMS_AutoPrepareFields", "UMS_AutoCheckFields"):
+    for symbol in ("UMSF49_ResolveWindow","UMSF48_SaveRaw", "UMSF48_CheckRaw", "UMSF48_PrepareRaw", "UMSF48_LiveOwner", "UMS_AutoSave", "UMS_AutoPrepareFields", "UMS_AutoCheckFields"):
         start = code.index(" "+symbol+"(")
         start = code.rfind("\n", 0, start)+1
         yield code[start:code.index("\n}",start)+2]
 
 
 vm = widget_vm("int umsl47DialogEpoch;\nbool UMSL47_DialogSurface")
+install_dialog_registry(vm)
 install_slot_checks(vm)
 vm.eval("""
 let gv_win=[0,12,0,0,0,23],gv_item=[0,42,0,0,0,0,0,0,0];
@@ -113,10 +114,6 @@ function UMSX_DialogControlCreate(panel,type){
 pictures.set(42,23);engine.add(23);engine.add(77);
 reverse.set("existing",42);
 function UMS_LoadString(k){return bank.get(k)}
-function libA55E0401_gf_GuiGet(k){return bank.get(k)||""}
-const StringLength=s=>s.length, StringSub=(s,a,b)=>s.slice(a-1,b), StringFind=(s,v)=>s.indexOf(v)+1;
-function StringWord(s,i){return s.split(" ")[i-1]||""}
-function StringToInt(s){return Number(s)}
 function UMSX_Control(key,id,save){
  if(save)bank.set(key+"Seats48",1);
  if(save)bank.set(key,clicks);else {applied++;clicks=bank.get(key)}
@@ -126,7 +123,7 @@ function check(v){if(!v)throw Error("alias restoration")}
 for body in passes(source):
     install(vm, body)
 vm.eval("""
-clicks=7;UMS_AutoSave();check(samples===1);clicks=10;
+clicks=7;UMS_AutoSave();captureWindows();check(samples===1);clicks=10;
 gv_win[5]=77;gv_item[1]=99;pictures.clear();pictures.set(99,77);
 """)
 for body in passes(source.replace("local=gv_win[5]", "local=gv_win[1]")):
@@ -150,15 +147,21 @@ print("PASS changed owner invalidates the schema, renamed locals and fresh handl
 # Roll back a future creation, then restore a missing saved child on a
 # surviving window. A bad marker or a different type must stop preflight.
 vm.eval("""
-pictures.set(99,77);gv_item[1]=0;bank.clear();UMS_AutoSave();
+pictures.set(99,77);gv_item[1]=0;bank.clear();UMS_AutoSave();captureWindows();
 gv_item[1]=99;kind=3;check(!UMS_AutoCheckFields(false,true));
 check(errors.pop()[0]==="UMS.Block" && pictures.has(99));
 kind=2;check(UMS_AutoCheckFields(false,true));
 UMS_AutoPrepareFields();UMS_AutoPrepareFields();
 check(!pictures.has(99) && releases===1 && gv_item[1]===0);
-pictures.set(101,77);reverse.set("existing",101);gv_item[1]=101;clicks=23;UMS_AutoSave();
+pictures.set(101,77);reverse.set("existing",101);gv_item[1]=101;clicks=23;UMS_AutoSave();captureWindows();
 pictures.delete(101);gv_item[1]=0;clicks=0;
+let savedDialog=[...bank.keys()].find(k=>k.startsWith("dialog_") && k.endsWith("_5"));
+let previous=bank.get(savedDialog);
+check(previous && bank.delete(savedDialog));
+// Corruption must fail even while the old dialog remains in the world.
+check(!UMS_AutoCheckFields(false,true) && errors.pop()[0]==="UMS.Block" && gv_win[5]===77);
 gv_win[5]=0;check(!UMS_AutoCheckFields(false,true));gv_win[5]=77;
+bank.set(savedDialog,previous);
 check(errors.pop()[0]==="UMS.Block" && UMS_AutoCheckFields(false,true));
 UMS_AutoPrepareFields();UMS_AutoPrepareFields();
 check(seq===1 && gv_item[1]===1 && pictures.get(1)===77 && clicks===23);
@@ -343,7 +346,7 @@ for program in (menu, helper):
         bank.clear();pictures.clear();reverse.clear();gv_item.fill(0);
         gv_win[5]=gv_host=23;
         gv_item[1]=501;pictures.set(501,23);reverse.set("existing",501);clicks=n;
-        UMS_AutoSave();
+        UMS_AutoSave();captureWindows();
         gv_win[5]=gv_host=77;
         clicks=-1;pictures.clear();gv_item[1]=0;
         check(UMS_AutoCheckFields(false,true));

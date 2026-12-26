@@ -30,6 +30,15 @@ def check(c):
  stream=list(tokens(c))
  verify_live_owners(stream,pairs(stream),r.splitlines())
 check(code)
+for damaged in (code.replace("Invalid saved window ", "Lost "),
+                code.replace('+"Live") || !UMSF49_WindowRecord(k)', '+"Other") || !UMSF49_WindowRecord(k)')):
+    assert damaged!=code
+    try:
+        check(damaged)
+    except ValueError:
+        continue
+    raise AssertionError("Corrupt dialog preflight accepted")
+print("PASS missing or redirected parent window guards rejected")
 animated=source+"void Dim(){DialogSetTransparency(gv_window,DialogGetTransparency(gv_window)-5.0);}"
 dim_code,dim_report=generate(animated,(),(),expanded=True)
 assert "FixedWindow49\tDialog\tgv_window" in dim_report

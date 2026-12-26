@@ -1,5 +1,5 @@
 """Indexed live controls must use the exact window axes from their AST."""
-from widget_vm48 import install_slot_checks, widget_vm, install
+from widget_vm48 import install_dialog_registry, install_slot_checks, widget_vm, install
 from ums_scenario.analysis.globals import ScriptState
 from ums_scenario.fields import generate
 from ums_scenario.frontend.recovery_ast import index
@@ -152,6 +152,7 @@ print("PASS isolated indexed window owns separate menu without bypassing destruc
 # projection model. The same saved row is reused across repeated sessions.
 vm = widget_vm("int umsl47DialogEpoch;\nbool UMSL47_DialogSurface")
 install_slot_checks(vm)
+install_dialog_registry(vm)
 vm.eval("""
 let gv_host=[31,32,33,34], gv_next=[0,0,0,0], gv_selected=0;
 let gv_item=Array.from(gv_host,()=>[0,0,0]), state=new Map();
@@ -182,7 +183,7 @@ for(let i=0;i<4;i++){
   state.set(id,i*10+j);
  }
 }
-UMS_AutoSave();
+UMS_AutoSave();captureWindows();
 expect(samples===8);
 for(let n=0;n<100;n++){
  pictures.clear();engine.clear();reverse.clear();state.clear();
@@ -214,12 +215,7 @@ from ums_scenario.presentation import binding_key
 install(vm,galaxy("WindowGraph49"))
 vm.eval("""
 const windowKeys=new Map(), modal=new Map();
-const libA55E0401_gv_ums_src=1,libA55E0401_gv_ums_sec="test";
-function UMSX_BankKeyExists(src,sec,k){return src===1 && sec==="test" && bank.has(k)}
-const StringToInt=Number,PlayerGroupAll=()=>1;
-function libA55E0401_gf_GuiGet(k){return bank.get(k)||""}
-const StringLength=s=>s.length, StringSub=(s,a,b)=>s.slice(a-1,b), StringFind=(s,v)=>s.indexOf(v)+1;
-function StringWord(s,i){return s.split(" ")[i-1]||""}
+const PlayerGroupAll=()=>1;
 function DialogSetVisible(id,players,v){expect(!v)}
 function UMS_RegisterDialog(k,id){windowKeys.set(k,id)}
 function DialogIsModal(id){return modal.get(id)}

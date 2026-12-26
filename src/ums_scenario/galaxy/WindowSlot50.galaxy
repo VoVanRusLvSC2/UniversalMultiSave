@@ -1,0 +1,4 @@
+if (!UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"B"+k+"Live") || !UMSF49_WindowRecord(k)) {
+    DataTableSetString(true,"UMS.Block","Invalid saved window "+k);
+    return false;
+}

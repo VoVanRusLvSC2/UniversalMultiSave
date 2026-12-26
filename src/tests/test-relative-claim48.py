@@ -1,5 +1,5 @@
 """Indexed artwork can be positioned relative to a registered sibling."""
-from widget_vm48 import widget_vm, install, install_layout
+from widget_vm48 import widget_vm, install, install_layout, install_dialog_registry
 from ums_scenario.fields import generate
 from ums_scenario.presentation import binding_key
 from ums_scenario.frontend.recovery_ast import verify_worker
@@ -183,6 +183,7 @@ for extra in ("Publish(gv_picked[1]);", "Publish(gv_item[1][1]);",
 print("PASS button recreation requires every anchored child and selection to be rebound")
 vm = widget_vm("int umsl47DialogEpoch;\nbool UMSL47_DialogSurface")
 install_layout(vm)
+install_dialog_registry(vm)
 from ums_scenario.templates import galaxy
 install(vm,galaxy("GraphControl49").replace("string issue;",'string issue="";'))
 vm.eval("""
@@ -192,7 +193,7 @@ function UMSX_FadePayload(k){return !bank.has(k+"F")}
 let gv_picked=[0,0,0],gv_host=5,gv_item=[],gv_frame=[],anchors=new Map(),types=new Map(),colors=new Map();
 const c_invalidDialogControlId=0,c_triggerControlTypeImage=3,c_triggerControlTypeButton=2;
 let uxSkipped=0,uxUnknown=0;
-const PlayerGroupSingle=p=>p,StringToInt=Number,StringWord=(s,i)=>s.split(" ")[i-1];
+const PlayerGroupSingle=p=>p;
 function DataTableGetString(_,k){return table.get(k)||""}
 function DataTableSetString(_,k,v){
  if(k==="UMS.Block"||k==="UMS.VerifyError") errors.push([k,v]); else table.set(k,v);
@@ -255,7 +256,7 @@ for symbol in ("UMSF48_Selected"+button_key, "UMSF48_CheckSelection", "UMSF48_Se
 vm.eval("""
 populate(true);
 gv_picked[1]=gv_item[2][1];gv_picked[2]=gv_item[0][2];
-UMS_AutoRefresh();UMS_AutoSave();
+UMS_AutoRefresh();UMS_AutoSave();captureWindows();
 const missing=Array.from(bank.keys()).find(k=>k.endsWith("_2_1Raw48")&&bank.get(k)===4);
 if(!missing)throw Error("saved button missing");
 bank.set(missing,1);

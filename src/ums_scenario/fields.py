@@ -1154,7 +1154,8 @@ def generate(
             lines.append(galaxy("CursorOwner49"))
             signature=(signature,"cursor-owner49",sorted(graph.cursor_owners.items()))
         if graph.windows:
-            from .compiler.fixed_windows import bind as bind_fixed_windows
+            from .compiler.fixed_windows import bind as bind_fixed_windows, check_window_slots
+            check_window_slots(rows, graph.windows, checks, report)
             graph.fixed_windows = bind_fixed_windows(source,graph,report,fixed_triggers,scripts.include_names,rows)
             if graph.fixed_windows:
                 if not graph.art_history:
@@ -1316,7 +1317,7 @@ def generate(
                 "// Reject changed fields before the world is touched or a backup is chosen.",
                 "bool UMS_AutoCheckFields(bool testConds,bool runActions) {",
                 *(["    int p;", "    int mask;"] if shared else (["    int mask;"] if scripts.static_refs else [])),
-                *(["    string k;"] + [f"    int i{i};" for i in range(max((len(a) for path,t,a in rows if path in panel_plans or t == "TimerWindow" or t in bindings or path in geometries or path in aliases or path in shared or path in paired or path in rebuild or path in live_links or path in graph.fixed_cells or path in unbound_cells),default=0))] if checks else []),
+                *(["    string k;"] + [f"    int i{i};" for i in range(max((len(a) for path,t,a in rows if path in panel_plans or t == "TimerWindow" or t in bindings or path in geometries or path in aliases or path in shared or path in paired or path in rebuild or path in live_links or path in graph.windows or path in unbound_cells),default=0))] if checks else []),
                 *([f'    if (runActions && UMS_LoadString("MapRevision42")!="" && UMS_LoadString("MapRevision42")!="{revision}") {{',
                    '        DataTableSetString(true,"UMS.Block","Different map revision"); return false;',
                    '    }'] if revision else []),

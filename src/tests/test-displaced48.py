@@ -1,5 +1,5 @@
 """Cross-slot button updates can displace an older, still-visible control."""
-from widget_vm48 import widget_vm, install, install_layout
+from widget_vm48 import install_dialog_registry, widget_vm, install, install_layout
 from ums_scenario.compiler.displaced import Handoffs
 from ums_scenario.templates import galaxy
 from ums_scenario.fields import generate
@@ -107,6 +107,7 @@ for a,b in [
 print("PASS packed hook inventory rejects missing, shifted or misrouted history")
 
 vm = widget_vm("int umsl47DialogEpoch;\nbool UMSL47_DialogSurface")
+install_dialog_registry(vm)
 vm.eval("""
 let gv_box=[0,12,0,0,0],gv_next=[0,0,0,0,0];
 const c_triggerControlTypeButton=2, c_invalidDialogControlId=0;
@@ -161,7 +162,7 @@ function DataTableGetString(_,k){return table.get(k)||""}
 function DataTableSetString(_,k,v){
  if(k==="UMS.Block"||k==="UMS.VerifyError") errors.push([k,v]); else table.set(k,v);
 }
-const PlayerGroupSingle=p=>p, StringToInt=Number, StringWord=(s,i)=>s.split(" ")[i-1];
+const PlayerGroupSingle=p=>p;
 function UMSX_LayoutKey(id,p){return "layout."+id+"."+p}
 function UMSX_DialogControlSetPositionRelative(id,pg,anchor,parent){relativeParent=parent}
 """)
@@ -173,14 +174,14 @@ vm.eval("""
 engine.add(12);Update(1);const hidden=gv_next[1];Update(1);
 const old=gv_next[1];
 UMSX_Key("original",0,old);
-UMS_AutoSave();
+UMS_AutoSave();captureWindows();
 const earlier=new Map(bank);
 bank.clear();
 Forward(1);
 UMSX_Key("original",old,gv_next[1]);
 clicks(old);
 props.set(gv_next[1],{shown:1,caption:"B"});
-UMS_AutoSave();
+UMS_AutoSave();captureWindows();
 const key=[...bank.keys()].find(k=>k.endsWith("Old48") && bank.get(k)===2).slice(0,-5);
 check(props.get(hidden).shown===0 && props.get(old).shown===2);
 const layout=UMSX_LayoutKey(gv_next[1],1);
@@ -244,7 +245,7 @@ clicks(replacement);
 UMSL47_ForgetControl(replacement);
 pictures.delete(replacement);
 bank.clear();
-UMS_AutoSave();
+UMS_AutoSave();captureWindows();
 check(bank.get(key+"Old.1Raw48")===1);
 const vacant=new Map(bank);
 selectSnapshot(later);
@@ -264,7 +265,7 @@ check(firstId && secondId && firstId!==secondId);
 UMSL47_ForgetControl(firstId);
 pictures.delete(firstId);
 bank.clear();
-UMS_AutoSave();
+UMS_AutoSave();captureWindows();
 check(bank.get(key+"Old.1Raw48")===1 && bank.get(key+"Old.2Raw48")===4);
 const sparse=new Map(bank);
 selectSnapshot(earlier);

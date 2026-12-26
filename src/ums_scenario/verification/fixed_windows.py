@@ -6,6 +6,7 @@ from ..templates import galaxy
 
 def verify(words, ends, rows, roots):
     from .live_owners import _join
+    verify_slots(words, ends, rows, roots)
     records = [row.split("\t") for row in rows if row.startswith("FixedWindow49\t")]
     paths = {r.split("\t")[2] for r in rows if r.startswith("Supported\tDialog\t")
              and "\tFixed startup window." in r}
@@ -70,3 +71,38 @@ def verify(words, ends, rows, roots):
                 or bodies.get("UMS_AutoCheckFields","").count(before)!=1
                 or bodies.get("UMS_AutoRestore","").count(after)!=1):
             raise ValueError("Invalid fixed window binding "+path)
+
+
+def verify_slots(words, ends, rows, roots):
+    """Match the exact set of saved coordinates to the pre-mutation scan."""
+    from .live_owners import _join
+    records = [r.split("\t") for r in rows if r.startswith("WindowSlots50\t")]
+    if len(records)!=len(roots) or {r[2] for r in records}!=set(roots):
+        raise ValueError("Incomplete dialog preflight inventory")
+    if not records:
+        return
+    phases = {}
+    for i, word in enumerate(words[:-2]):
+        if word not in {"UMS_AutoCheckFields","UMS_AutoSave"} or words[i+1]!="(":
+            continue
+        brace = ends[i+1]+1
+        if words[brace]=="{":
+            if word in phases:
+                raise ValueError("Duplicate dialog phase "+word)
+            phases[word] = _join(words[brace:ends[brace]])
+    check = phases.get("UMS_AutoCheckFields","")
+    save = phases.get("UMS_AutoSave","")
+    guard = "".join(t.text for t in tokens(galaxy("WindowSlot50")))
+    for _, role, parent, shape in records:
+        sizes = [] if shape=="-" else shape.split(",")
+        if (role!="Dialog" or len(sizes)!=parent.count("[")
+                or any(not n.isdecimal() or int(n)<1 for n in sizes)):
+            raise ValueError("Invalid dialog dimensions "+parent)
+        axes = [f"i{i}" for i in range(len(sizes))]
+        prefix = "".join(f"{axis}=0;while({axis}<{n}){{" for axis,n in zip(axes,sizes))
+        prefix += 'k="'+binding_key(parent,"Dialog")+'"'
+        prefix += "".join('+"_"+IntToString('+axis+')' for axis in axes)+";"
+        suffix = "".join(axis+"+=1;}" for axis in reversed(axes))
+        if (check.count(prefix+guard+suffix)!=1
+                or save.count(prefix+f'UMS_SaveBool(k+"Live",{parent}>0);')!=1):
+            raise ValueError("Missing or misbound dialog preflight "+parent)
