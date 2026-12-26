@@ -3,18 +3,27 @@
 bool UMSB49_IO@id(int phase) {
     bool absent=@guard;
     bool wanted;
+    point umsbLow;
+    point umsbHigh;
+    string umsbValue;
 @locals
 @owners
     if (phase!=1) {
 @live
     }
-    if (phase==0) { return true; }
-    wanted=UMS_LoadBool("@guardKey");
-    if (wanted) {
-        if (libA55E0401_gf_GuiGet("B@guardKey")!="1") { return false; }
-    }
-    else if (libA55E0401_gf_GuiGet("B@guardKey")!="0") { return false; }
+    wanted=absent;
+    if (phase!=0) {
+        wanted=UMS_LoadBool("@guardKey");
+        if (wanted) {
+            if (libA55E0401_gf_GuiGet("B@guardKey")!="1") { return false; }
+        }
+        else if (libA55E0401_gf_GuiGet("B@guardKey")!="0") { return false; }
 @records
+    }
+    if (!wanted) {
+@bounds
+    }
+    if (phase==0) { return true; }
     if (phase==1) { return true; }
     if (phase==3) { return wanted==absent; }
     if (phase!=2) { return false; }

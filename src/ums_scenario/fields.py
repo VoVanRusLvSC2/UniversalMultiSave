@@ -407,7 +407,7 @@ def generate(
         if expanded and t=="region":
             bindings[t]=scripts.region_ids
             if not loops and path in batch_fields:
-                report.append(f"Partial\tregion\t{path}\tOrdered shared registration and stable frame identity. Engine delivery pending verification")
+                report.append(f"Supported\tregion\t{path}\tOrdered shared registration, immutable geometry, bounds readback and stable frame identity. Handler delivery assessed separately")
                 rows.append((path,t,loops))
                 continue
             if not loops and path in startup_fields:
@@ -656,7 +656,7 @@ def generate(
     if reconnect:
         signature=(signature,"trigger-clocks47",sorted(reconnect.items()))
     if expanded and scripts.region_batches:
-        signature=(signature,"region-batches49",scripts.region_batches)
+        signature=(signature,"region-batches49-bounds1",scripts.region_batches)
     if expanded and scripts.startup_regions:
         signature=(signature,"startup-regions47",scripts.startup_regions)
     if placed_fields:

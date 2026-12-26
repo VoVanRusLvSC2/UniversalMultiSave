@@ -64,7 +64,7 @@ assert "RegionReplay49" in report
 for phase in range(4):
     assert f"UMSB49_IO1({phase})" in code
 body=code.split("bool UMSB49_IO1(int phase) {",1)[1].split("\n}",1)[0]
-body=re.sub(r"(?m)^    (bool|trigger|region) ","    let ",body)
+body=re.sub(r"(?m)^    (bool|trigger|region|point|string) ","    let ",body)
 ctx=quickjs.Context()
 ctx.eval("""
 let gv_stage={first:true,pad:null}, gt_Left={name:"Left"}, gt_Right={name:"Right"};
@@ -74,6 +74,16 @@ function TriggerActiveCount(){return 0;}
 function TriggerCreate(name){if(fail&&name==="Right")return null; return {name};}
 function TriggerDestroy(t){events=events.filter(e=>e[0]!==t);}
 function TriggerEnable(){}
+let bounds="-2.000000 -1.000000 6.000000 7.000000";
+function RegionGetAttachUnit(a){return a.host??null;}
+function RegionGetBoundsMin(a){return [Math.min(a.coords[0],a.parts[0].pos[0]-a.parts[0].r),-1];}
+function RegionGetBoundsMax(a){return [6,7];}
+function PointGetX(p){return p[0];}
+function PointGetY(p){return p[1];}
+function FixedToString(x,n){return x.toFixed(n);}
+function StringWord(s,i){return s.split(" ")[i-1]??"";}
+function UMS_SaveString(k,v){bounds=v;}
+function UMS_LoadString(k){return bounds;}
 function RegionRect(...coords){return {coords,parts:[]};}
 function RegionCircle(pos,r){return {pos,r};}
 function Point(x,y){return [x,y];}
@@ -88,6 +98,14 @@ for(let i=0;i<100;i++){
     if(!io(0)||!io(1)||!io(2)||!io(2)||!io(3))throw Error("create");
     if(events.length!==2||events[0][1]!==gv_stage.pad||events[1][1]!==gv_stage.pad||
        !events[0][2]||events[1][2]||gv_stage.pad.parts.length!==1)throw Error("alias");
+    if(!io(0))throw Error("capture");
+    gv_stage.pad.coords[0]=-9;
+    if(io(3))throw Error("bounds drift");
+    gv_stage.pad.coords[0]=-1;
+    const saved=bounds; bounds="";
+    if(io(1)||io(2))throw Error("missing bounds");
+    bounds=saved;
+    if(!io(3))throw Error("readback");
     want=true;fail=true;
     if(io(2)||events.length!==2||gv_stage.first)throw Error("partial swap");
     fail=false;corrupt=true;
@@ -116,7 +134,9 @@ def audit(script):
     verify_batches(stream,pairs(stream),report.splitlines())
 
 audit(code)
-for old,new in (("gt_Left,null,gv_stage.pad,true","gt_Left,null,gv_stage.pad,false"),
+assert "Supported\tregion\tgv_stage.pad\tOrdered shared registration" in report
+for old,new in (("RegionGetBoundsMin(gv_stage.pad)","RegionGetBoundsMax(gv_stage.pad)"),
+                ("gt_Left,null,gv_stage.pad,true","gt_Left,null,gv_stage.pad,false"),
                 ("UMSB49_IO1(2)","UMSB49_IO1(0)"),
                 ("RegionAddRegion(umsbArea0,umsbPart)","RegionAddRegion(umsbArea0,umsbArea0)")):
     assert old in code

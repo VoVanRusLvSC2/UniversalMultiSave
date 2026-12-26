@@ -1,0 +1,13 @@
+        if (phase==0 || phase==3) {
+            if (RegionGetAttachUnit(@area)!=null) { return false; }
+            umsbLow=RegionGetBoundsMin(@area);
+            umsbHigh=RegionGetBoundsMax(@area);
+            if (umsbLow==null || umsbHigh==null) { return false; }
+            umsbValue=FixedToString(PointGetX(umsbLow),6)+" "+FixedToString(PointGetY(umsbLow),6)+" "+FixedToString(PointGetX(umsbHigh),6)+" "+FixedToString(PointGetY(umsbHigh),6);
+            if (phase==0) { UMS_SaveString("@key",umsbValue); }
+            else if (UMS_LoadString("@key")!=umsbValue) { return false; }
+        }
+        else {
+            umsbValue=UMS_LoadString("@key");
+            if (umsbValue=="" || StringWord(umsbValue,4)=="" || StringWord(umsbValue,5)!="") { return false; }
+        }
