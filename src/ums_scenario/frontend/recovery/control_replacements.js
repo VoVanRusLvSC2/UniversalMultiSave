@@ -315,7 +315,11 @@ function umsPlacementScratch(assign,{tag,spell,call,sdkUI}) {
         tag(s.expression.left)==="Identifier" && spell(s.expression.left)===name &&
         call(s.expression.right)==="DialogControlLastCreated" && sdkUI(s.expression.right));
     let reads=0;
-    const pending=fn.body.statements.filter(s=>!overwrite || s.pos<overwrite.pos);
+    // A direct assignment in the function body dominates every later use.
+    // Inside a branch or loop the previous value can still reach a join.
+    const direct=stmt.parent===fn.body;
+    const pending=fn.body.statements.filter(s=>
+        (!direct || s.pos>=stmt.pos) && (!overwrite || s.pos<overwrite.pos));
     while(pending.length) {
         const node=pending.pop();
         if(tag(node)==="Identifier" && spell(node)===name && node!==decl.name && node!==previous.left) {

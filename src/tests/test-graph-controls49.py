@@ -310,6 +310,13 @@ def handles(script):
 assert "gv_base[]" in handles(placement)
 assert "gv_base[]" not in handles(placement.replace("int tmp;", "int tmp; int alias;").replace("gv_overlay[i]=", "alias=tmp; gv_overlay[i]="))
 assert "gv_base[]" not in handles(placement.replace("c_anchorTop,tmp", "c_anchorTop,tmp+1"))
+# Reusing the temporary for another pair must not join their lifetimes.
+second = placement.split("int tmp;")[1].split("}")[0].replace("gv_base", "gv_next").replace("gv_overlay", "gv_last")
+reuse = "int[5] gv_next; int[5] gv_last; " + placement.replace("}", second+"}")
+assert {"gv_base[]", "gv_next[]"} <= handles(reuse)
+escaped = reuse.replace("int tmp;", "int tmp; int alias;").replace("gv_last[i]=", "alias=tmp; gv_last[i]=")
+assert "gv_next[]" not in handles(escaped)
+assert "gv_base[]" in handles(escaped)
 print("PASS placement scratch alias requires direct local consumption and no escapes")
 
 for control,op,arg in [("Label","Color","Color(0,0,0)"),("Button","AcceptMouse","false"),("Button","ClickOnDown","true"),
