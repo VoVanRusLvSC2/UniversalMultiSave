@@ -982,14 +982,14 @@ function umsWidgets(file,text,lazy=[]) {
             const tail=list.slice(end);
             if (!umsIndependentGrid(tail,{tag,spell,call,sdkUI,stockType,hiddenCalls,defs})) {
                 if (independentTail(tail)) needsFrame.add(widgetOwners.length);
-                else if (anchors.size || !cursorExit(list,end,n.left,true)) return;
+                else if ((anchors.size || !cursorExit(list,end,n.left,true)) && !scalarHandoff(list,end,n.left)) return;
             }
         } else if (end<list.length) {
             const top=tag(stmt.parent.parent)==="FunctionDeclaration";
             if (!closedControlTail(list,end,top) && !namedFadeRun(list,end,widgetOwners.length) && (anchors.size || !cursorExit(list,end,n.left,top))) {
                 const proof=top && !anchors.size && dispatchTail(list,end);
-                if(!proof) return;
-                dispatchProofs.set(widgetOwners.length,proof);
+                if(proof) dispatchProofs.set(widgetOwners.length,proof);
+                else if(!top || !scalarHandoff(list,end,n.left)) return;
             }
         }
         if(kind==="c_triggerControlTypeButton") exclusiveSeats.record(widgetOwners.length,n,creator);
@@ -1005,6 +1005,14 @@ function umsWidgets(file,text,lazy=[]) {
     function callers() {
         if(!callerDialog) callerDialog=umsCallerDialog(file,{tag,spell,call,defs,hiddenCalls,keepsDialog,ownerOf});
         return callerDialog;
+    }
+    function scalarHandoff(list,end,ref) {
+        // An indexed handoff needs separate proof that its selectors do
+        // not change as control crosses a helper or a loop.
+        while(tag(ref)==="PropertyAccessExpression") ref=ref.expression;
+        if(tag(ref)!=="Identifier") return false;
+        if(!captionExit) captionExit=umsCaptionExit({tag,spell,call,defs,hiddenCalls,stockType,safeArguments});
+        return captionExit(list.slice(end));
     }
     function terminalSibling(fn) {
         if(!captionExit) captionExit=umsCaptionExit({tag,spell,call,defs,hiddenCalls,stockType,safeArguments});

@@ -88,3 +88,22 @@ for changed in (
 ):
     assert project(changed)==changed
 print("PASS terminal captions, first iteration, recursive calls and stale cursor reads")
+
+def direct(text):
+    tree=index(text)["widgets"]
+    return {tree["widgetOwners"][row[0]][0] for row in tree["rawControls"]}
+
+handoff=following+"""
+int gv_icon;
+void Emit(){
+    DialogControlCreate(17,c_triggerControlTypeImage);
+    gv_icon=DialogControlLastCreated();
+    Next();
+    Use(DialogControlLastCreated());
+}
+"""
+assert "gv_icon" in direct(handoff)
+for change in ("stop=0", "stop=RandomInt(0,2)"):
+    assert "gv_icon" not in direct(handoff.replace("stop=2", change))
+assert "gv_icon" not in direct(handoff.replace("i=1;", "i=1;Use(DialogControlLastCreated());"))
+print("PASS scalar handoff through an independent constructor loop")
