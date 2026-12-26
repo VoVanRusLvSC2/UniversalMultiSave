@@ -1,0 +1,1 @@
+if (@unused && @image!=@empty) { DataTableSetString(true,"@error","Unexpected image slot @key "+IntToString(i0)); return@result; }

@@ -51,6 +51,24 @@ def verify(stream, ends, rows, *, packed=True):
                 "".join(functions["UMSX_Prepare"]).partition("UMSX_EndLayout();")[2].count(post) != 1):
             raise ValueError(f"Unchecked image cell {actual}")
 
+    from ..compiler.image_cells import idle_guard
+    arrays = {}
+    supported = {r.split("\t")[2] for r in rows if r.startswith("Supported\tControl\t")}
+    orders = {r.split("\t")[2]:r.split("\t")[4].split(",") for r in rows if r.startswith("ImageOrder50\t")}
+    for row in rows:
+        if not row.startswith("ImageArray50\t"):
+            continue
+        _,role,path,size,empty = row.split("\t")
+        hosts = [r[4] for r in entries if r[2]==path]
+        if (role!="Control" or path not in supported or path in arrays or not hosts
+                or len(set(hosts))!=len(hosts) or not size.isdecimal() or int(size)<1
+                or empty not in {"0","c_invalidDialogControlId"}
+                or any(int(r[3])>=int(size) for r in entries if r[2]==path)
+                or any(path not in orders.get(host,()) or not set(orders[host])<=supported for host in hosts)):
+            raise ValueError("Incomplete staged image family "+path)
+        arrays[path] = size, empty
+    if arrays.keys()!={r[2] for r in entries if r[2] in supported}:
+        raise ValueError("Missing staged image family")
     actions = galaxy("ImageCellAction50").splitlines()
     for phase, action in zip(("UMS_AutoSave", "UMS_AutoPrepareFields"), actions):
         body = functions[phase]
@@ -61,6 +79,17 @@ def verify(stream, ends, rows, *, packed=True):
             prefix = f'{k}="{key}"+"_"+IntToString(i0);'
             # The emitter prepends the guards in ascending slot order.
             family = sorted(((int(r[3]),r[4]) for r in entries if r[2]==path), reverse=True)
+            if path in arrays:
+                size,empty = arrays[path]
+                loop = f"i0=0;while(i0<{size}){{"
+                prefix = loop+prefix
+                if phase=="UMS_AutoSave":
+                    cells = list(reversed(family))
+                    prefix += "".join(t.text for t in tokens(idle_guard(cells,path,path,empty,True)))
+                    after = "".join(functions["UMSX_Prepare"]).partition("UMSX_EndLayout();")[2]
+                    probe = "".join(t.text for t in tokens(idle_guard(cells,path,path,empty,False)))
+                    if after.count(loop+probe+"i0+=1;}")!=1:
+                        raise ValueError("Unchecked idle image slots "+path)
             for cell, parent in family:
                 source = action.replace("@cell",str(cell)).replace("@image",path).replace("@window",parent)
                 prefix += "".join(k if t.text=="k" else t.text for t in tokens(source))
@@ -68,6 +97,8 @@ def verify(stream, ends, rows, *, packed=True):
             # journal call the control would exist but retain future artwork.
             saving = "true" if phase=="UMS_AutoSave" else "false"
             prefix += f"if({path}>0){{UMSX_Control({k},{path},{saving});}}"
+            if path in arrays:
+                prefix += "i0+=1;}"
             if code.count(prefix)!=1:
                 raise ValueError(f"Missing image cell dispatch for {path} in {phase}")
 

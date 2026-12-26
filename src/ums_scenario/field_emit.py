@@ -968,7 +968,8 @@ def transfer(lines: list[str], plan: FieldLayout,
                                          path in ui.graph.cursor_owners)
             if action in ("Save", "Prepare") and path in ui.graph.image_cells:
                 from .compiler.image_cells import emit as emit_cells
-                stmt = emit_cells(ui.graph.image_cells[path], path, v, save, stmt, output)
+                stmt = emit_cells(ui.graph.image_cells[path], path, v, save, stmt, output,
+                                  ui.graph.image_defaults.get(path))
             if path in plan.scripts.session_modes and path in events.fixed_triggers:
                 from .compiler.static_refs import mode_guard
                 stmt=mode_guard(stmt,plan.scripts.session_modes[path],action,output.checks,lines[-1])

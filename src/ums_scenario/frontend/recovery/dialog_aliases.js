@@ -331,3 +331,71 @@ function umsImageCellUses(source, wanted) {
         for(const name of initialized) uses.delete(name);
     return JSON.stringify([...uses]);
 }
+
+
+// A frozen slot is safe to omit from the bank only if its initializer covers
+// the entire array and no other writer can reach it (umsImageCellUses).
+function umsImageCellDefaults(source, requested) {
+    const file=umsAnalysisFile("MapScript.galaxy",source);
+    if(file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return "[]";
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const text=n=>source.slice(n.pos,n.end).trim();
+    const plans=new Map(JSON.parse(requested));
+    const defaults=new Map(), owners=new Map(), assignments=new Set(), rejected=new Set();
+    for(const [name,[,hosts]] of plans) {
+        defaults.set(name,"0");
+        for(const [parent,fn] of hosts) owners.set(parent,[name,fn]);
+    }
+    function fullLoop(op,slot,size) {
+        const block=op.parent?.parent, loop=block?.parent;
+        if(tag(block)!=="Block" || block.statements.length!==1 || tag(loop)!=="ForStatement" ||
+           loop.statement!==block || loop.parent!==loop.parent?.parent?.body ||
+           tag(slot.argumentExpression)!=="Identifier") return false;
+        const axis=text(slot.argumentExpression);
+        const matches=(e,operator,value)=>tag(e)==="BinaryExpression" && text(e.left)===axis &&
+            text(e.operatorToken)===operator && text(e.right)===String(value);
+        return matches(loop.initializer,"=",0) && matches(loop.incrementor,"+=",1) &&
+            (matches(loop.condition,"<",size) || matches(loop.condition,"<=",size-1));
+    }
+    const stack=[file];
+    while(stack.length) {
+        const n=stack.pop();
+        sdk_utils.forEachChild(n,c=>{stack.push(c);});
+        if(tag(n)!=="Identifier") continue;
+        const name=text(n), slot=n.parent;
+        if(name==="DialogDestroyAll" || (name==="DialogControlDestroyAll" && tag(slot)==="CallExpression" &&
+           text(slot.arguments[0]||slot)==="c_invalidDialogId")) return "[]";
+        if(!plans.has(name) && !owners.has(name)) continue;
+        if(tag(slot)==="VariableDeclaration" && slot.parent===file && slot.name===n && !slot.initializer) continue;
+        let fn=slot;
+        while(fn && tag(fn)!=="FunctionDeclaration") fn=fn.parent;
+        const caller=fn && text(fn.name);
+        if(plans.has(name)) {
+            if(caller==="InitGlobals") {
+                if(defaults.get(name)!=="0" || !fullLoop(slot.parent,slot,plans.get(name)[0])) rejected.add(name);
+                else defaults.set(name,"c_invalidDialogControlId");
+            }
+            continue;
+        }
+        const [family,worker]=owners.get(name);
+        if(tag(slot)==="CallExpression" && slot.arguments[0]===n) {
+            const action=text(slot.expression);
+            if(action==="DialogSetVisible" || action==="DialogSetImageVisible") continue;
+            if(caller===worker && ["DialogControlCreate","libNtve_gf_CreateDialogItemButton",
+                "libNtve_gf_CreateDialogItemLabel"].includes(action)) continue;
+        }
+        if(tag(slot)==="BinaryExpression" && slot.left===n && text(slot.operatorToken)==="=" &&
+           tag(slot.parent)==="ExpressionStatement" && slot.parent.parent===fn?.body) {
+            if(caller==="InitGlobals" && text(slot.right)==="c_invalidDialogId") continue;
+            if(caller===worker && tag(slot.right)==="CallExpression" &&
+               text(slot.right.expression)==="DialogLastCreated" && !slot.right.arguments.length &&
+               !assignments.has(name)) {
+                assignments.add(name);
+                continue;
+            }
+        }
+        rejected.add(family);
+    }
+    return JSON.stringify([...defaults].filter(([name])=>!rejected.has(name) &&
+        plans.get(name)[1].every(([host])=>assignments.has(host) && owners.get(host)[0]===name)));
+}

@@ -1212,10 +1212,14 @@ def generate(
         graph.image_cells = bind(source, scripts, fixed_triggers, builders.keys() & eligible,
                                  rows, report, specialized | live_links.keys() | positioned, conflicts)
         if graph.image_cells:
-            from .compiler.image_cells import bind_sequences
+            from .compiler.image_cells import bind_sequences, closed_arrays
             graph.image_sequences = bind_sequences(graph, scripts.staged_bindings, report, checks)
+            graph.image_defaults = closed_arrays(source, graph, scripts, fixed_triggers,
+                                                  startup_callbacks, rows, report)
             signature = (signature, "checked-image-cells50-v2", sorted(graph.image_cells.items()),
                          sorted(graph.image_sequences.items()))
+            if graph.image_defaults:
+                signature = (signature, "frozen-image-slots50", sorted(graph.image_defaults.items()))
             if not any("void UMSL47_ForgetControl(" in line for line in lines):
                 lines.append(galaxy("ForgetControl"))
             if not any("void UMSX_StockPosition47(" in line for line in lines):

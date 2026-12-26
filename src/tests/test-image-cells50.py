@@ -250,6 +250,8 @@ scripts = ScriptState()
 worker = wait_worker("gt_open",ordered_body,1,ordered_source,staging={},staged_bindings=scripts.staged_bindings)[0]
 generated, report = generate(ordered_source,(),(),expanded=True,transformed=worker,scripts=scripts)
 assert "ImageOrder50\tDialog\tgv_page\t1\tgv_back,gv_images[i0],gv_front" in report
+assert "ImageArray50\tControl\tgv_images[i0]\t5\t0" in report
+assert "Supported\tControl\tgv_images[i0]\tStaged image array" in report
 check(generated)
 start = generated.index("void UMS_AutoPrepareFields()")
 front = binding_key("gv_front","Control")
@@ -296,3 +298,50 @@ for needle in ("destination!=2", "uwDataint1[i]!=2", "gv_images[lv_cell]=uwHando
         continue
     raise AssertionError("incorrect worker accepted "+needle)
 print("PASS worker, replay constructor, bank guard and damaged destinations")
+
+
+# Empty slots are implicit only for a complete initializer and closed owners.
+from ums_scenario.frontend.recovery_ast import _worker_parser, _parser_input
+from ums_scenario.compiler.image_cells import idle_guard
+import json
+
+parser, _ = _worker_parser()
+plan = json.dumps([["gv_images",[5,[["gv_page","gt_open_Func"]]]]])
+def proof(text):
+    return json.loads(parser.get("umsImageCellDefaults")(_parser_input(text),plan))
+
+loop = """void InitGlobals(){
+    int j;
+    for(j=0;j<=4;j+=1){gv_images[j]=c_invalidDialogControlId;}
+}
+"""
+initialized = ordered_source.replace("void InitMap(){",loop+"void InitMap(){InitGlobals();")
+assert proof(ordered_source)==[["gv_images","0"]]
+assert proof(initialized)==[["gv_images","c_invalidDialogControlId"]]
+for broken in (initialized.replace("j<=4","j<4"), initialized.replace("j+=1","j+=2"),
+               initialized.replace("gv_images[j]","gv_images[2]"),
+               initialized+"void Other(){Unknown(gv_page);}",
+               initialized+"void Other(){DialogDestroy(gv_page);}",
+               initialized+"void Other(){DialogDestroyAll();}"):
+    assert not proof(broken)
+print("PASS AST rejects incomplete array defaults, destroyed or escaped parent windows")
+
+for empty in ("0","c_invalidDialogControlId"):
+    for saving in (True,False):
+        guard = idle_guard(cells,path,path,empty,saving)
+        vm.eval("function scanIdle(){for(let i0=0;i0<5;i0++){"+guard+"}return true;}")
+        vm.eval("gv_images[0]=gv_images[1]=gv_images[4]="+empty+";error='';")
+        assert vm.eval("scanIdle() && !error")
+        assert vm.eval("gv_images[4]=71; !scanIdle() && error.includes('Unexpected image slot')")
+print("PASS unexpected live IDs rejected on capture and readback for both empty sentinels")
+
+for damaged in (bundle.replace("i0!=2 && gv_images[i0]", "i0!=3 && gv_images[i0]",1),
+                bundle.replace('Unexpected image slot','changed'),
+                bundle.replace('i0<5','i0<4')):
+    assert damaged!=bundle
+    try:
+        check_bundle(damaged)
+    except ValueError:
+        continue
+    raise AssertionError("altered idle image guard accepted")
+print("PASS packed image guards reject slot substitution and shortened loops")

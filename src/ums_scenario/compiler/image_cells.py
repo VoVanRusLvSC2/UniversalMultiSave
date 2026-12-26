@@ -66,7 +66,64 @@ def bind(source, scripts, triggers, builders, rows, report, excluded, conflicts=
     return result
 
 
-def emit(cells, path, value, save, stmt, output):
+def closed_arrays(source, graph, scripts, triggers, callbacks, rows, report):
+    """Require one checked startup sequence per cell and no escaping window."""
+    entries = [r.split("\t") for r in report]
+    supported = {r[2] for r in entries if r[:2]==["Supported","Control"]}
+    owners = {(r[2],r[4]): int(r[5]) for r in entries if r[0]=="ImageCell50"}
+    sizes = {path:int(dims[0][1]) for path,_,dims in rows if path in graph.image_cells}
+    candidates = []
+    for path, cells in graph.image_cells.items():
+        hosts = []
+        for _, parent in cells:
+            siblings = graph.image_sequences.get(parent, ())
+            owner = owners[path,parent]
+            trigger = scripts.staged_bindings[owner][0]
+            callback = triggers.get(trigger)
+            if (path not in siblings or not (set(siblings)-{path}).issubset(supported)
+                    or callback not in callbacks or parent in scripts.include_names):
+                break
+            hosts.append((parent,callback))
+        if len(hosts)==len(cells) and len({p for p,_ in hosts})==len(hosts):
+            candidates.append((path[:-4], (sizes[path], hosts)))
+    if not candidates:
+        return {}
+    vm, _ = _worker_parser()
+    defaults = json.loads(vm.get("umsImageCellDefaults")(_parser_input(source), json.dumps(candidates)))
+    result = {}
+    for name, empty in defaults:
+        path = name+"[i0]"
+        row = f"Partial\tControl\t{path}\tExisting control"
+        if report.count(row)!=1:
+            continue
+        result[path] = sizes[path], empty
+        # The early cursor scan runs before the worker and sibling proofs.
+        # Keep source locations, but resolve only the slots proved here.
+        fixed = {str(i) for i,_ in graph.image_cells[path]}
+        for index, parts in enumerate(entries):
+            if parts[:3]==["PendingControlSlot50","Control",path] and parts[3] in fixed:
+                report[index] = "\t".join(["BoundControlSlot50", *parts[1:5],
+                                          "Fixed destination verified against the staged worker."])
+        report[report.index(row)] = (f"Supported\tControl\t{path}\tStaged image array. "
+            "Fixed writers, unused slots, parent, sibling order, seat properties and resumed assignments checked.")
+        report.append(f"ImageArray50\tControl\t{path}\t{sizes[path]}\t{empty}")
+        report.append(f"Estimated\tControl.Fade\t{path}\tFade target and time checked. Interpolation approximate.")
+    return result
+
+
+def idle_guard(cells, path, value, empty, save):
+    return (galaxy("ImageUnused50").strip()
+            .replace("@unused"," && ".join(f"i0!={i}" for i,_ in cells))
+            .replace("@image",value).replace("@empty",empty)
+            .replace("@error","UMS.Block" if save else "UMS.VerifyError")
+            .replace("@key",binding_key(path,"Control")).replace("@result","" if save else " false"))
+
+
+def emit(cells, path, value, save, stmt, output, defaults=None):
+    if defaults and save:
+        size, empty = defaults
+        check = idle_guard(cells, path, value, empty, False)
+        output.stock_checks.append(f"    i0=0; while (i0<{size}) {{ {check} i0+=1; }}")
     for cell, parent in cells:
         key = binding_key(path, "Control") + "_" + str(cell)
         actual = path.replace("[i0]", f"[{cell}]")
@@ -76,6 +133,8 @@ def emit(cells, path, value, save, stmt, output):
         action = galaxy("ImageCellAction50").splitlines()[0 if save else 1]
         stmt = (action.replace("@cell",str(cell)).replace("@image",value)
                 .replace("@window",parent) + " " + stmt)
+    if defaults and save:
+        stmt = idle_guard(cells, path, value, defaults[1], True)+" "+stmt
     return stmt
 
 
