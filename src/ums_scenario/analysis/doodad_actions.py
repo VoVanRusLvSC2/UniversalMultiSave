@@ -8,7 +8,35 @@ from ..presentation import presentation_token
 from ..templates import galaxy
 
 
-def project(code, runtime, identities, lifecycle):
+def placement_tints(folder, ids):
+    """Only explicit, unambiguous placement overrides have a known baseline."""
+    import re
+    import xml.etree.ElementTree as ET
+    if not folder or not (folder/"Objects").is_file():
+        return {}
+    try:
+        root = ET.parse(folder/"Objects").getroot()
+    except (ET.ParseError, OSError):
+        return {}
+    wanted = set(ids)
+    seen, colors = set(), {}
+    for node in root.iter("ObjectDoodad"):
+        raw = node.get("Id", "")
+        if not raw.isdecimal() or len(raw)>10 or int(raw) not in wanted:
+            continue
+        key = int(raw)
+        if key in seen:
+            colors.pop(key, None)
+            continue
+        seen.add(key)
+        value = node.get("TintColor", "")
+        match = re.fullmatch(r"([0-9]{1,3}),([0-9]{1,3}),([0-9]{1,3}) ([0-9]{1,3}(?:[.][0-9]{1,6})?)", value)
+        if match and max(map(int,match.groups()[:3]))<=255:
+            colors[key] = value
+    return colors
+
+
+def project(code, runtime, identities, lifecycle, folder=None):
     ids=sorted({n for n in identities if type(n) is int and 0<n<=2147483647})
     if not ids or "UMSD47_" in code+runtime or "ActorFromDoodad" not in code+runtime:
         return code,runtime,""
@@ -67,7 +95,14 @@ def project(code, runtime, identities, lifecycle):
     io=io.replace("@saveTint",galaxy("DoodadTintSave") if tint else "")
     io=io.replace("@loadTint",galaxy("DoodadTintLoad") if tint else "")
     io=io.replace("@hasTint",' || UMS_LoadBool(k+"T")' if tint else "")
-    prefix="UMS.DD47."+hashlib.sha256(play.encode()).hexdigest()[:12]+"."
+    colors = placement_tints(folder,ids) if tint else {}
+    if colors:
+        overrides = "\n".join(f'    if (placed=={key}) {{ return "{colors[key]}"; }}' for key in sorted(colors))
+        io = galaxy("PlacementTint49").replace("@overrides",overrides)+"\n"+io
+        io = io.replace("@resetTint",galaxy("ResetPlacementTint49"))
+    else:
+        io = io.replace("@resetTint","")
+    prefix="UMS.DD47."+hashlib.sha256((play+(json.dumps(colors,sort_keys=True) if colors else "")).encode()).hexdigest()[:12]+"."
     hooks=hooks.replace("UMS.DD47.",prefix).replace("@play",play)
     io=io.replace("UMS.DD47.",prefix).replace("@play",play)
     lifecycle.capture.append("UMSD47_IO(true);")

@@ -1,0 +1,11 @@
+            if (UMSD49_PlacementTint(placed)!="") {
+                site=DoodadFromId(placed);
+                if (site==null || ActorFromDoodad(site)==null) {
+                    DataTableSetString(true,"UMS.VerifyError","Missing tint placement "+k);
+                    return;
+                }
+                ActorSend(ActorFromDoodad(site),"SetTintColor "+UMSD49_PlacementTint(placed));
+                DataTableValueRemove(true,k+"C");
+                DataTableValueRemove(true,k+"H");
+            }
+            else

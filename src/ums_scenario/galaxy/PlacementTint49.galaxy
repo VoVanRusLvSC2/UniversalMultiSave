@@ -1,0 +1,4 @@
+string UMSD49_PlacementTint(int placed) {
+@overrides
+    return "";
+}

@@ -55,7 +55,20 @@ void Paint(doodad site,color shade,fixed hdr) {
     if(site!=null){ActorSend(ActorFromDoodad(site),libNtve_gf_SetTintColor(shade,hdr,0.0));}
 }
 """
-out,run,note=project(tinted,"",[5,8],Lifecycle())
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from ums_scenario.analysis.doodad_actions import placement_tints
+with TemporaryDirectory() as tmp:
+    folder=Path(tmp)
+    (folder/"Objects").write_text("""<Objects>
+      <ObjectDoodad Id="5" TintColor="15,121,179 2.000000"/>
+      <ObjectDoodad Id="8" TintColor="256,1,1 0"/>
+      <ObjectDoodad Id="9" TintColor="0,0,0 0"/>
+      <ObjectDoodad Id="9"/>
+      <ObjectDoodad Id="10" TintColor="0,0,0 0&quot;"/>
+    </Objects>""")
+    assert placement_tints(folder,[5,8,9,10])=={5:"15,121,179 2.000000"}
+    out,run,note=project(tinted,"",[5,8],Lifecycle(),folder)
 assert "UMSD47_Tint(site,shade,hdr);" in out and "UMS_SaveColor" in run
 assert not index(out+run)["errors"]
 check(out+run+"void IO(){UMSD47_IO(true);UMSD47_IO(false);}")
@@ -96,6 +109,12 @@ journal={};a={};h={};UMSD47_IO(false);
 a[101]==="A" && h[102]==="SetZ 0.000000" && !h[101] && !a[102]
 """)
 assert vm.eval("""
+for(let i=0;i<100;i++){
+ UMSD47_Tint(101,"red",5);UMSD47_IO(false);
+ if(h[101]!=="SetTintColor 15,121,179 2.000000" || error)throw Error(error || "bad placement");
+ h[101]="untouched";UMSD47_IO(false);
+ if(h[101]!=="untouched")throw Error("duplicate reset");
+}
 UMSD47_Tint(101,"blue",0);UMSD47_IO(true);
 for(let i=0;i<100;i++){
  UMSD47_Tint(101,"red",5);UMSD47_IO(false);
