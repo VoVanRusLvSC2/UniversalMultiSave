@@ -106,3 +106,29 @@ for altered in (panel.replace("20.0","Next()"), panel.replace("100,12","Next(),1
                 panel+"playergroup PlayerGroupSingle(int n){return null;}"):
     assert not bound(altered), altered
 print("PASS per-seat progress setters preserve ownership only across stable expressions")
+
+from ums_scenario.verification.live_owners import verify_live_owners
+
+def audit_meter(code, report):
+    stream = list(tokens(code))
+    return verify_live_owners(stream,pairs(stream),report.splitlines())
+
+code,report = generate(panel,[],[],expanded=True)
+assert "Supported\tControl\tgv_progress[i0]" in report
+assert audit_meter(code,report)==2
+for invalid in (panel.replace("20.0","Next()"),
+                panel.replace("20.0,PlayerGroupSingle(i)", "20.0,PlayerGroupSingle(2)"),
+                panel.replace("libNtve_gf_SetDialogItemMaximumValue", "Other"),
+                panel + "void Other(){Unknown(gv_progress[2]);}"):
+    assert not index(invalid)["widgets"]["seatMeters"] or "Unknown" in invalid
+    assert "Supported\tControl\tgv_progress[i0]" not in generate(invalid,[],[],expanded=True)[1]
+for broken in (code.replace("UMSF50_Meter(k,0,0", "UMSF49_GraphControl(k,0,0"),
+               code.replace("UMSF50_Meter(k,gv_progress", "UMSF49_GraphControl(k,gv_progress"),
+               code.replace('UMS_LoadReal(k+"Prop8")>', 'UMS_LoadReal(k+"Prop4")>')):
+    assert broken!=code
+    try:
+        audit_meter(broken,report)
+    except ValueError:
+        continue
+    raise AssertionError("Skipped range check")
+print("PASS indexed progress bars reject incomplete or misdirected writes and missing range checks")

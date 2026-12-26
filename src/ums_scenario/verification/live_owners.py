@@ -78,7 +78,9 @@ def verify_live_owners(stream, ends, rows):
         if row.startswith("LiveControl48\t"):
             _, kind, child, parent, native = row.split("\t")
             key = '"' + binding_key(child, kind) + '"'
-            if kind != "Control" or key in raw or not (re.fullmatch("c_triggerControlType(Button|Label|CheckBox|Image)", native) or (child in ranges and native==selector(child)+"(i0)")):
+            meter = (native=="c_triggerControlTypeProgressBar" and child.endswith("[i0]") and parent.endswith("[i0]")
+                     and any(r.startswith(f"GraphControl49\tControl\t{child}\t{parent}\tProgressBar\t") for r in rows))
+            if kind != "Control" or key in raw or not (meter or re.fullmatch("c_triggerControlType(Button|Label|CheckBox|Image)", native) or (child in ranges and native==selector(child)+"(i0)")):
                 raise ValueError(f"Bad native control entry {child}")
             raw[key] = child, parent, native
     ordered = [row.split("\t") for row in rows if row.startswith("ProjectedSlots49\t")]

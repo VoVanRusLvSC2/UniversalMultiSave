@@ -686,8 +686,9 @@ def transfer(lines: list[str], plan: FieldLayout,
                         owner = ui.live_links[path]
                         if owner in plan.conflicts:
                             owner = "@global@" + owner
+                        guard = "UMSF50_Meter" if ui.raw_controls[path]=="c_triggerControlTypeProgressBar" else "UMSF49_GraphControl"
                         output.stock_checks.append(
-                            f"    if (!UMSF49_GraphControl(k,{v},{owner},{ui.raw_controls[path]},false)) {{ return false; }}")
+                            f"    if (!{guard}(k,{v},{owner},{ui.raw_controls[path]},false)) {{ return false; }}")
                     if path in ui.graph.scalar_hosts:
                         from .compiler.layout_groups import emit_checks
                         emit_checks(output, path, ui.graph.scalar_hosts[path], plan.conflicts)

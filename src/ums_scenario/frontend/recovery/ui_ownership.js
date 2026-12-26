@@ -950,6 +950,37 @@ function umsWidgets(file,text,lazy=[]) {
         effects49.factory(site,creator,n,end);
         editControls.push([site,"c_triggerControlTypeEditBox"]);
     }
+    // A seat-local bar publishes its handle after initial visibility.
+    // Prove the complete range and cursor handoff before emitting a raw codec.
+    const seatMeters=[];
+    function seatMeter(n,creator,list,at) {
+        const axes=localIndices(n.left);
+        if(axes?.length!==1 || tag(n.left)!=="ElementAccessExpression" || !sdkUI(creator) ||
+           call(creator)!=="DialogControlCreate" || call(creator.arguments[0])!=="DialogLastCreated" ||
+           !sdkUI(creator.arguments[0])) return false;
+        const start=list.indexOf(creator.parent);
+        if(start<0 || start>=at) return false;
+        for(const stmt of list.slice(start+1,at)) {
+            const e=stmt.expression;
+            if(call(e)!=="DialogControlSetVisible" || !journalOnly(e) ||
+               call(e.arguments[0])!=="DialogControlLastCreated") return false;
+        }
+        const required=new Set(["DialogControlSetPosition","DialogControlSetSize",
+            "libNtve_gf_SetDialogItemMinimumValue","libNtve_gf_SetDialogItemMaximumValue",
+            "libNtve_gf_SetDialogItemCurrentValue"]);
+        let end=at+1;
+        for(;end<list.length;end++) {
+            const e=list[end].expression;
+            if(!required.has(call(e))) break;
+            const arity=call(e)==="DialogControlSetPosition" ? 5 : call(e)==="DialogControlSetSize" ? 4 : 3;
+            if(!keepsWindowAxis(e) || e.arguments.length!==arity) return false;
+            const pg=call(e).startsWith("libNtve_") ? e.arguments.at(-1) : e.arguments[1];
+            if(call(pg)!=="PlayerGroupSingle" || spell(pg.arguments[0])!==spell(n.left.argumentExpression)) return false;
+            required.delete(call(e));
+        }
+        const next=list[end]?.expression;
+        return !required.size && !!next && !!stockType(next) && safeArguments(next.arguments);
+    }
     function recordNative(n,kind,creator,scratch=null) {
         effects49.factory(widgetOwners.length,creator,n);
         const stmt=n.parent, list=stmt.parent?.statements;
@@ -960,6 +991,11 @@ function umsWidgets(file,text,lazy=[]) {
             const field=spell(n.left);
             if (!scalarClaims.has(field)) scalarClaims.set(field,[]);
             scalarClaims.get(field).push(n);
+        }
+        if (kind==="c_triggerControlTypeProgressBar" && seatMeter(n,creator,list,at)) {
+            seatMeters.push(widgetOwners.length);
+            rawKinds.push([widgetOwners.length,kind,claimIndices(n.left),creator.pos]);
+            return;
         }
         const range=umsCellRange(n.left,{tag,spell});
         if(range) cellRanges.push([widgetOwners.length,...range]);
@@ -1152,7 +1188,8 @@ function umsWidgets(file,text,lazy=[]) {
                 if (alias) dialogAliases.push([widgetOwners.length,alias]);
                 // A second LastCreated handoff would also need rebinding.
                 const bar=call(expr)==="DialogControlCreate" && sdkUI(expr) &&
-                    spell(expr.arguments[1])==="c_triggerControlTypeProgressBar" && list[i+1]===n.parent;
+                    spell(expr.arguments[1])==="c_triggerControlTypeProgressBar" &&
+                    (list[i+1]===n.parent || (indirect && seatMeter(n,expr,list,list.indexOf(n.parent))));
                 if(c && call(expr)==="DialogControlCreate" && sdkUI(expr) &&
                    spell(expr.arguments[1])==="c_triggerControlTypeEditBox") recordEditor(n,expr,list,i);
                 const nativeType=bar ? "c_triggerControlTypeProgressBar" : origin?.kind || stockType(expr);
@@ -1476,7 +1513,7 @@ function umsWidgets(file,text,lazy=[]) {
     const branchRuns=[];
     const branchFactories=umsBranchFactories(file,{tag,spell,call,sdkUI,defs,shadows},branchRuns);
     return {callerOwners:dynamicCallback?[]:callerOwners,registeredEdits,gridAnchors,panelRoots,panelSites,parameterOwners,fixedWindows,borrowedOnly,branchRuns,branchFactories,cursorCandidates,cursorRequirements,stagedControls:effects49.staged(shadows),stagedPositions:effects49.stagedPositions,priorPositions:effects49.priorPositions,selectorArrays:effects49.selectors,placementHosts:[...effects49.placements].map(([n,s])=>[n,[...s]]),localClicks:effects49.localRoutes,delayedClicks,literalCells:effects49.literalCells(file,shadows),windowEffects:effects49.windows(widgetOwners,fixedWindows),fixedBorrows:effects49.fixedBorrows,clickPredicates:clicks.predicates(file),checkedListeners:clicks.checked,pointerListeners:clicks.pointer,subscriptionCounts:[...clicks.subscriptions],excludedClicks:clicks.excluded,reverseClicks:clicks.reversed,indexedClicks:clicks.indexed,controlEffects,slotEffects:effects49.slotEffects,slotWrites:effects49.slotWrites(),stockForms,decorations,startupPositions,linkedOrigins,startupWindows,startupCaptions,startupAnchors,layoutGroups,layoutRuns,overwrittenClaims:overwrittenClaims(),clicks:[clicks.listeners,clicks.comparisons],clickSelections:clicks.selections,cellRanges,rawControls:independent,exclusiveSeats:exclusiveSeats.pairs,dispatchControls,waitBorrows,linkedControls,relativeControls,namedAnchors,replacedControls,dialogSlots,dialogAliases,explicitChildren,delayedChildren,delayedParents,borrowedControls,claimSlots,assignmentAxes,dialogPublications,buttonTransfers,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
-        constructors,directWidgets,placements,helperControls,unprovenGetters,pendingControlSlots,unsafeScalar:[...new Set([...unsafeScalar,...relativeReads.keys(),...shadows])],
+        seatMeters,constructors,directWidgets,placements,helperControls,unprovenGetters,pendingControlSlots,unsafeScalar:[...new Set([...unsafeScalar,...relativeReads.keys(),...shadows])],
         relativeOnly:[...relativeReads].filter(([id])=>!unsafeScalar.has(id) && !shadows.has(id.split(".")[0])),
         recipes,dormant,vacant,literalSlots,opaqueRetirement,widgetRetirements,localRetirements,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all,unknownRetirement};
 }

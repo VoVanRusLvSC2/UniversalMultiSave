@@ -103,7 +103,9 @@ def verify(words, ends, rows, raw, split):
             _, role, child, parent, kind, maker, writes, events = row.split("\t")
             key = '"' + binding_key(child, role) + '"'
             checkbox = kind == "CheckBox" and maker == "libNtve_gf_CreateDialogItemCheckBox"
-            if (role != "Control" or (not checkbox and kind not in {"Image", "Label", "Button"}) or child not in supported
+            from .graph_controls import seat_meter
+            meter = (kind=="ProgressBar" and events=="-" and seat_meter([maker],writes.split(","),[]))
+            if (role != "Control" or (not checkbox and not meter and kind not in {"Image", "Label", "Button"}) or child not in supported
                     or edges.get(child) != parent or key in guards or not maker or not writes
                     or raw.get(key) != (child, parent, "c_triggerControlType" + kind)
                     or any((child, fn) not in routes for fn in events.split(",") if fn != "-")):
@@ -135,12 +137,12 @@ def verify(words, ends, rows, raw, split):
         guards[key] = (child, parent, native)
     if {child for child, _ in anchors} != required_layout:
         raise ValueError("Missing or unexpected projected layout edge")
-    if named:
+    if named or any(guards[k][2]=="c_triggerControlTypeProgressBar" for k in projected):
         from ..templates import galaxy
         from ..parser.lexer import tokens
         template = "".join(t.text for t in tokens(galaxy("GraphControl49")))
         if "".join(words).count(template) != 1:
-            raise ValueError("Changed named anchor runtime")
+            raise ValueError("Changed projected control runtime")
     if supported:
         raise ValueError("Missing decoration evidence")
     if not guards:
@@ -194,11 +196,13 @@ def verify(words, ends, rows, raw, split):
                 if "".join(words[j+2:ends[j+1]]) != f"k,{parent},{native},{flag}" or words[j-1] != "!":
                     raise ValueError("Wrong history guard")
                 history_checks.remove((phase, key))
-            if words[j] not in {"UMSF49_Decoration", "UMSF49_GraphControl"}:
+            if words[j] not in {"UMSF49_Decoration", "UMSF49_GraphControl", "UMSF50_Meter"}:
                 continue
-            if (phase, key) not in pending or (words[j] == "UMSF49_GraphControl") != (key in projected):
+            if (phase, key) not in pending or (words[j] != "UMSF49_Decoration") != (key in projected):
                 raise ValueError("Unexpected decoration guard")
             child, parent, native = guards[key]
+            if (words[j]=="UMSF50_Meter") != (native=="c_triggerControlTypeProgressBar"):
+                raise ValueError(f"Incorrect progress guard for {child}")
             args = f"k,0,0,{native},true" if phase == "UMS_AutoCheckFields" else f"k,{child},{parent},{native},false"
             if "".join(words[j+2:ends[j+1]]) != args or words[j-1] != "!":
                 raise ValueError(f"Wrong decoration guard for {child}")

@@ -242,7 +242,15 @@ def raw_kinds(tree, owners, dimensions, handoffs=None, builders=(), wait_sites=N
             slots[name].append(indices)
     for name, family in kinds.items():
         path = paths[name]
-        if writers[name] != len(family) or len(set(family)) != 1 or (family[0] == "c_triggerControlTypeProgressBar" and dimensions.get(path)):
+        if family[0]=="c_triggerControlTypeProgressBar" and dimensions.get(path):
+            from ..verification.graph_controls import seat_meter
+            facts_for_name = [entry for entry in facts["controlEffects"] if entry[0]==name]
+            if (len(family)!=1 or not site_ids[name] <= set(facts.get("seatMeters", ()))
+                    or len(facts_for_name)!=1 or not seat_meter(*facts_for_name[0][1:5])
+                    or owners[path] in builders or not owners[path].endswith("[i0]") or not path.endswith("[i0]")
+                    or len(dimensions[path])!=1):
+                continue
+        if writers[name] != len(family) or len(set(family)) != 1:
             continue
         # Repeated assignments can share one physical slot if all but
         # the initial writer demonstrably retire the same indexed handle.
@@ -490,7 +498,8 @@ def preflight(checks, key_line, path, parent, loops, kind, rebuild_parent, displ
             from ..analysis.ui_graph import grid_key
             checks.append(f"            if (!UMSF49_GridAnchor(k,{grid_key(sibling)},0,true)) {{ return false; }}")
         if profile:
-            checks.append(f"            if (!UMSF49_GraphControl(k,0,0,{kind},true)) {{ return false; }}")
+            guard = "UMSF50_Meter" if kind=="c_triggerControlTypeProgressBar" else "UMSF49_GraphControl"
+            checks.append(f"            if (!{guard}(k,0,0,{kind},true)) {{ return false; }}")
         if panel:
             target = binding_key(panel[0], "Control")
             checks.append(f'            if (!UMSF49_PanelAnchor(k,"{target}",0,{panel[1]},true)) {{ return false; }}')

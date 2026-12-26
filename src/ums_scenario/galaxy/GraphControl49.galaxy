@@ -284,3 +284,8 @@ bool UMSF49_NamedAnchor(string key,string target,int id,bool before,bool within)
     else { DataTableSetString(true,"UMS.VerifyError","Anchor mismatch "+key+" "+issue); }
     return false;
 }
+
+// Indexed progress bars require the same min/max/current proof as built children.
+bool UMSF50_Meter(string key,int id,int parent,int kind,bool before) {
+    return kind==c_triggerControlTypeProgressBar && UMSF49_Built(key,id,parent,kind,before,true);
+}

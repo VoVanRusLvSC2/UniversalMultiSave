@@ -20,6 +20,14 @@ _SAMPLES = {
 }
 
 
+def seat_meter(makers, writes, events, escapes=()):
+    """Restrict the indexed codec to the complete stock progress surface."""
+    required = {"DialogControlSetPosition", "DialogControlSetSize"} | {
+        "libNtve_gf_SetDialogItem"+op for op in ("MinimumValue","MaximumValue","CurrentValue")}
+    return (makers==["DialogControlCreate"] and not events and not escapes and
+            required <= set(writes) <= required | {"DialogControlSetVisible","DialogControlSetEnabled"})
+
+
 def covered_operations(kind, makers, baseline):
     if kind == "ProgressBar":
         # The stock range codec reads all three values, even before the
@@ -122,7 +130,8 @@ def _project(widgets, report, graph, raw, displaced, includes, panels):
         kind = raw[path].removeprefix("c_triggerControlType")
         escapes = unresolved_uses(graph, path, escapes)
         checkbox = kind == "CheckBox" and makers == ["libNtve_gf_CreateDialogItemCheckBox"]
-        if (not checkbox and kind not in {"Image", "Label", "Button"}) or len(makers) != 1 or escapes:
+        progress = kind=="ProgressBar" and seat_meter(makers,writes,events,escapes)
+        if (not checkbox and not progress and kind not in {"Image", "Label", "Button"}) or len(makers) != 1 or escapes:
             report.append(f"GraphGap49\tControl\t{path}\t{kind} origins={makers} escapes={escapes}")
             continue
         if any((path, fn) not in routes for fn in events):
