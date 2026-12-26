@@ -44,3 +44,38 @@ function umsFixedWindows(body,chain,output,preset,actions,{tag,spell,call,localN
         if(stable) output.push([spell(bind.left),chain,call(make),bind.pos]);
     }
 }
+
+// Prove that a local copy of a startup dialog is borrowed solely as
+// the parent of new controls. This proves nothing about those controls'
+// own persistence, so only the fixed-window verifier consumes this fact.
+function umsWindowBorrow(ref,{tag,spell,call,defs,sdkUI,hiddenCalls}) {
+    const set=ref.parent, stmt=set.parent;
+    if(set.right!==ref || spell(set.operatorToken)!=="=" || tag(set.left)!=="Identifier" ||
+       tag(stmt)!=="ExpressionStatement" || stmt.expression!==set) return false;
+    const fn=stmt.parent?.parent, alias=spell(set.left);
+    if(tag(fn)!=="FunctionDeclaration" || fn.parameters.some(p=>spell(p.name)===alias)) return false;
+    const local=fn.body.statements.find(s=>tag(s)==="VariableDeclaration" && spell(s.name)===alias);
+    if(!local || local.initializer || spell(local.type)!=="int" || local.pos>=stmt.pos) return false;
+    const helpers=new Set();
+    const valid=umsEveryNode(fn.body,n=>{
+        if(tag(n)!=="Identifier" || spell(n)!==alias || n===local.name || n===set.left) return true;
+        const invoke=n.parent;
+        if(n.pos<set.end || tag(invoke)!=="CallExpression") return false;
+        const name=call(invoke), helper=defs.get(name), slot=invoke.arguments.indexOf(n);
+        if(slot<0 || !helper?.body || hiddenCalls.has(name) ||
+           helper.parameters.length!==invoke.arguments.length || spell(helper.type)!=="void") return false;
+        const param=helper.parameters[slot];
+        if(spell(param.type)!=="int") return false;
+        let uses=0;
+        const safe=umsEveryNode(helper.body,use=>{
+            if(tag(use)!=="Identifier" || spell(use)!==spell(param.name)) return true;
+            const make=use.parent;
+            if(call(make)!=="DialogControlCreate" || !sdkUI(make) || make.arguments[0]!==use) return false;
+            uses++;
+            return true;
+        });
+        helpers.add(name);
+        return safe && uses>0;
+    });
+    return valid && helpers.size ? [...helpers] : null;
+}

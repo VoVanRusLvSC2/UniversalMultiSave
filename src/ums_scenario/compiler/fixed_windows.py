@@ -28,6 +28,9 @@ def bind(source, graph, report, triggers, includes):
                 or includes.intersection([path.split(".")[0],helper,*chain])):
             continue
         count,writes,escapes = effects.get(path, (0,[],[]))
+        borrowed = {fn for name,_,helpers in facts.get("fixedBorrows", ()) if name==path for fn in helpers}
+        if escapes==["BinaryExpression"] and borrowed and not includes.intersection(borrowed):
+            escapes=[]
         if count!=1 or escapes or not set(writes)<=allowed:
             continue
         row = f"Partial\tDialog\t{path}\tExisting window"

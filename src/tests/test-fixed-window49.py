@@ -80,3 +80,35 @@ for(let i=0;i<100;i++){
 }
 """)
 print("PASS absolute and fullscreen window checks x100 with damaged payloads")
+
+borrow = """
+void Make(int kind,int parent){
+    DialogControlCreate(parent,kind);
+}
+void Populate(){
+    int slot;
+    slot=gv_window;
+    Make(c_triggerControlTypeImage,slot);
+}
+"""
+def proof(extra):
+    text=source+extra
+    facts=index(text)["widgets"]
+    return facts["fixedBorrows"],facts["windowEffects"]
+
+assert proof(borrow)[0],proof(borrow)
+for broken in (borrow.replace("parent,kind);","parent,kind); DialogDestroy(parent);"),
+               borrow.replace("slot=gv_window;", "slot=gv_window; Other(slot);"),
+               borrow.replace("slot=gv_window;", "slot=gv_window; slot=0;"),
+               borrow.replace("int slot;", "").replace("void Populate()", "int slot; void Populate()")):
+    assert not proof(broken)[0],proof(broken)
+print("PASS startup window local borrow and invalid escape paths")
+
+mixed=borrow+"void Leak(){int x;x=gv_window; Other(x);}"
+assert not proof(mixed)[0]
+for extra,expected in [(borrow,True),(mixed,False)]:
+    generated,report=generate(source+extra,(),(),expanded=True)
+    assert ("FixedWindow49\tDialog\tgv_window" in report)==expected,report[:500]
+    stream=list(tokens(generated))
+    verify_live_owners(stream,pairs(stream),report.splitlines())
+print("PASS fixed window survives only fully proven alias chains")
