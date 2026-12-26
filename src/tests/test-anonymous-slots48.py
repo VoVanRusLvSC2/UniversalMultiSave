@@ -193,6 +193,12 @@ for(let i=0;i<100;i++){
     if(verify()!=="")throw Error("restored angle");
     delete journal.mProp32;
     if(verify()!=="rotation")throw Error("missing angle");
+    journal.mProp=0;
+    journal.mProp32=0;
+    if(UMSF49_CheckJournal("k","m",0)!=="stale rotation")throw Error("stale zero");
+    delete journal.mProp32;
+    if(UMSF49_CheckJournal("k","m",0)!=="")throw Error("reset angle");
+    journal.mProp=32;
 }
 """)
 print("PASS rotation journal x100, zero, missing, changed and per-seat scope")

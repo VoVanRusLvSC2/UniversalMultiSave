@@ -5,6 +5,8 @@ string UMSF49_CheckJournal(string k,string m,int mask) {
     int gray=UMS_LoadInt(k+"Gray");
     if (DataTableValueExists(true,m+"Prop")) { current=DataTableGetInt(true,m+"Prop"); }
     if (current!=mask) { return "property mask"; }
+    // A discarded override must remove the value as well as its mask bit.
+    if ((mask&32)==0 && DataTableValueExists(true,m+"Prop32")) { return "stale rotation"; }
     if (DataTableValueExists(true,m+"Image")!=UMS_LoadBool(k+"HasImage")) { return "image presence"; }
     if (UMS_LoadBool(k+"HasImage") && DataTableGetString(true,m+"Image")!=UMS_LoadString(k+"Image")) { return "image"; }
     if (DataTableValueExists(true,m+"C")!=UMS_LoadBool(k+"HasC")) { return "tint presence"; }

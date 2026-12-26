@@ -60,3 +60,32 @@ for init in ("InitGlobals", "umsSourceInitGlobals", "LaterReset"):
     assert ("RegisteredWindow49" in evidence) == (init != "LaterReset"), init
     check(program, evidence)
 print("PASS editor initializer renaming and rejection of later window reset")
+
+# Rotation can first appear after the snapshot. Only the standard image
+# factory has both a reset path and a post-load journal check.
+spin = "void Spin(){libNtve_gf_SetDialogItemRotation(gv_hud.lv_picture[1],90,PlayerGroupAll());}"
+for extra, eligible in (("",True),("void Leak(){Escape(gv_hud.lv_picture[0]);}",False)):
+    program,evidence=generate("",[],[],expanded=True,scripts=prepare(source+spin+extra))
+    assert ("RegisteredControl49" in evidence)==eligible
+    if eligible:
+        assert "stale rotation" in program
+        check(program,evidence)
+print("PASS late rotation for registered stock images only")
+
+# Two images can receive explicit priorities after both assignments.
+maker=next(x for x in source.splitlines() if "CreateDialogItemImage" in x)
+pair="int gv_first; int gv_second; int gv_host; void Build(){DialogCreate(65,30,c_anchorCenter,0,0,true);gv_host=DialogLastCreated();"+maker.replace("gv_hud.lv_box[p]", "gv_host")+"gv_first=DialogControlLastCreated();"+maker.replace("gv_hud.lv_box[p]", "gv_host").replace(",0,0,",",-2,0,")+"""
+gv_second=DialogControlLastCreated();
+libNtve_gf_SetDialogItemRenderPriority(gv_second,10,PlayerGroupAll());
+libNtve_gf_SetDialogItemRenderPriority(gv_first,11,PlayerGroupAll());
+}
+"""
+priority="libNtve_gf_SetDialogItemRenderPriority"
+for script,expected in [(pair,True),(pair.replace("gv_second,10","gv_first,10").replace("gv_second=Dialog","gv_first=Dialog"),False),
+                       (pair.replace("11,PlayerGroupAll()","11,PlayerGroupSingle(2)"),False),
+                       (pair.replace("-2,0","Unknown(),0"),False),
+                       (pair.replace("gv_second=Dialog","Wait(1.0,0);gv_second=Dialog"),False)]:
+    rows=index(script)["widgets"]["controlEffects"]
+    found=any(r[0]=="gv_first" and priority in r[-1] for r in rows)
+    assert found==expected,(rows,script)
+print("PASS grouped priority, reassignment, per-seat, unknown call and yield boundaries")

@@ -51,6 +51,10 @@ def registered_profiles(rows, scripts, scalar, rebuild, positioned, allowed, tri
         native, writes, baseline = origin
         control = native.removeprefix("c_triggerControlType")
         operations = allowed(control, ["libNtve_gf_CreateDialogItem"+control], baseline)
+        # Registered stock images have a typed zero-reset path in
+        # UMSX_Properties. XML hooks and alternate makers do not.
+        if control == "Image":
+            operations = operations | {"libNtve_gf_SetDialogItemRotation"}
         if not set(writes) <= operations:
             continue
         factory = scalar if path in scalar else rebuild

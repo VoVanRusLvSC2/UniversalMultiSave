@@ -229,6 +229,45 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,shadowedConsta
         }
         return result;
     }
+    // Some builders allocate a run of sibling images, then establish
+    // their stacking order together. Cross only straight-line stock calls.
+    // A branch, yield, helper, indexed write or alias ends the proof.
+    function groupedPriority(list,at,assign,origin) {
+        const image="libNtve_gf_CreateDialogItemImage";
+        const priority="libNtve_gf_SetDialogItemRenderPriority";
+        if(call(origin)!==image || !sdkUI(origin) || tag(assign.left)!=="Identifier") return false;
+        const target=spell(assign.left), siblings=new Set([target]);
+        const pure=new Map([["StringToText",1],["StringExternal",1],["Color",3],["ColorWithAlpha",4]]);
+        function constant(n) {
+            if(["Identifier","NumericLiteral","StringLiteral","TrueKeyword","FalseKeyword"].includes(tag(n))) return true;
+            if(tag(n)==="PrefixUnaryExpression") return tag(n.operand)==="NumericLiteral" && spell(n).startsWith("-");
+            const f=call(n);
+            return pure.has(f) && !defs.has(f) && !hiddenCalls.has(f) &&
+                pure.get(f)===n.arguments.length && n.arguments.every(constant);
+        }
+        for(let i=at+1;i<list.length;i++){
+            if(tag(list[i])!=="ExpressionStatement") return false;
+            const e=list[i].expression;
+            if(!sdkUI(e)) return false;
+            if(call(e)===image && e.arguments.every(constant)){
+                const next=list[++i];
+                if(tag(next)!=="ExpressionStatement") return false;
+                const claim=next.expression;
+                if(tag(claim)!=="BinaryExpression" || spell(claim.operatorToken)!=="=" ||
+                    tag(claim.left)!=="Identifier" || siblings.has(spell(claim.left)) ||
+                    call(claim.right)!=="DialogControlLastCreated" || !sdkUI(claim.right)) return false;
+                siblings.add(spell(claim.left));
+                continue;
+            }
+            if(call(e)!==priority) return false;
+            const [item,value,group]=e.arguments;
+            if(!siblings.has(spell(item)) || tag(value)!=="NumericLiteral" ||
+               call(group)!=="PlayerGroupAll" || group.arguments.length ||
+               defs.has(call(group)) || hiddenCalls.has(call(group))) return false;
+            if(spell(item)===target) return true;
+        }
+        return false;
+    }
     function collect(rows,owners,staging=false) {
         const result=new Map();
         for(const [site] of rows) {
@@ -266,6 +305,7 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,shadowedConsta
                    spell(e.arguments[0])!==spell(assign.left))) break;
                 initial(e);
             }
+            if(groupedPriority(list,at,assign,origin)) baseline.add("libNtve_gf_SetDialogItemRenderPriority");
             // An unconditional write on one branch is insufficient when
             // another constructor of the same family skips that property.
             group.baseline=group.baseline===undefined ? baseline :
