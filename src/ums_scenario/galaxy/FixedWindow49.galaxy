@@ -1,0 +1,26 @@
+// A startup window is allocated exactly once, before a checkpoint can
+// run. A zero audience is valid; a missing instance or layout is not.
+bool UMSF49_FixedSurface(string key,int id,bool before) {
+    string layout=libA55E0401_gf_GuiGet("layoutdialog_"+key);
+    string row;
+    string error="UMS.VerifyError";
+    bool full=layout=="1 absolute";
+    if (before) { error="UMS.Block"; }
+    if (!UMS_LoadBool(key+"Live") || !UMSF49_WindowRecord(key) ||
+        (!full && layout!="0 absolute")) {
+        DataTableSetString(true,error,"Invalid startup window "+key);
+        return false;
+    }
+    if (before) { return true; }
+    // VerifyWindow has already checked the live ID, routing and audience.
+    row=libA55E0401_gf_GuiGet("dialog_"+key);
+    if (DialogIsFullscreen(id)!=full ||
+        (!full && (DialogGetRelativeDialog(id)>0 ||
+        DialogGetAnchor(id)!=StringToInt(StringWord(row,5)) ||
+        DialogGetOffsetX(id)!=StringToInt(StringWord(row,6)) ||
+        DialogGetOffsetY(id)!=StringToInt(StringWord(row,7))))) {
+        DataTableSetString(true,error,"Startup window layout mismatch "+key);
+        return false;
+    }
+    return true;
+}

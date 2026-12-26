@@ -707,10 +707,15 @@ def transfer(lines: list[str], plan: FieldLayout,
                 stmt = f'if (!UMSF48_PlayerPanel(k,{modal},{v},true)) {{ return; }}'
             elif action == "Restore" and t == "Dialog" and path in ui.graph.private_windows:
                 stmt = f'if (!UMSF49_PrivateWindow(k,{v})) {{ return; }}'
+            elif action == "Restore" and t == "Dialog" and path in ui.graph.fixed_windows:
+                stmt = (f'if (!UMSF49_VerifyWindow(k,{v})) {{ return; }} '
+                        f'if (!UMSF49_FixedSurface(k,{v},false)) {{ return; }}')
             elif action == "Restore" and t == "Dialog" and path in ui.graph.windows:
                 stmt = f'if (!UMSF49_VerifyWindow(k,{v})) {{ return; }}'
             elif plan.expanded and save and t == "Dialog":
                 stmt = f'UMS_SaveBool(k+"Live",{v}>0);'
+                if path in ui.graph.fixed_windows:
+                    output.checks.append(f'    if (!UMSF49_FixedSurface("{key}",0,true)) {{ return false; }}')
                 if path in ui.seat_pairs:
                     stmt += player_images.emit(ui.seat_pairs,path,True)
                 if path in ui.paired:

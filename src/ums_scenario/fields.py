@@ -1060,6 +1060,12 @@ def generate(
         if graph.cursor_owners:
             lines.append(galaxy("CursorOwner49"))
             signature=(signature,"cursor-owner49",sorted(graph.cursor_owners.items()))
+        if graph.windows:
+            from .compiler.fixed_windows import bind as bind_fixed_windows
+            graph.fixed_windows = bind_fixed_windows(source,graph,report,fixed_triggers,scripts.include_names)
+            if graph.fixed_windows:
+                lines.append(galaxy("FixedWindow49"))
+                signature = (signature,"fixed-surface49",sorted(graph.fixed_windows.items()))
         if graph.inherited_labels:
             lines.append(galaxy("StagedInheritance49"))
             signature=(signature,"inherited-label49",sorted(graph.inherited_labels))

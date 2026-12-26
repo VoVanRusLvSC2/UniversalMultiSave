@@ -143,6 +143,8 @@ def verify_live_owners(stream, ends, rows):
     verify_displaced(words, ends, rows, raw)
     # World-restored verification must address the same indexed dialog
     # as the factory. A probe on a sibling slot is not evidence.
+    from .fixed_windows import verify as verify_fixed
+    verify_fixed(words,ends,rows,roots)
     pending = set(roots)
     for i, fn in enumerate(words):
         if fn != "UMS_AutoRestore" or words[i+1:i+2] != ["("]:

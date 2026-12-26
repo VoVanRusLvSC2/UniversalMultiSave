@@ -1,6 +1,6 @@
 // An anchor created by a private map initializer may outlive its local
 // variable. Project only direct scalar handoffs and their layout consumers.
-function umsStartupAnchors(file,{tag,spell,call,defs,hiddenCalls,sdkUI,stockType,strings,referenced,claimTail,controlParent,startupCaptions,safeArguments,startupWindows,shadowedConstants,localNames,startupPositions}) {
+function umsStartupAnchors(file,{tag,spell,call,defs,hiddenCalls,sdkUI,stockType,strings,referenced,claimTail,controlParent,startupCaptions,safeArguments,startupWindows,shadowedConstants,localNames,startupPositions,fixedWindows,preset}) {
     const result=[];
     if (["TriggerCreate","TriggerAddEventMapInit"].some(n=>defs.has(n)||hiddenCalls.has(n))) return result;
     const eq=n=>tag(n)==="BinaryExpression" && tag(n.operatorToken)==="EqualsToken";
@@ -11,7 +11,7 @@ function umsStartupAnchors(file,{tag,spell,call,defs,hiddenCalls,sdkUI,stockType
         const literal=strings.get(name);
         if (!fn || !literal || referenced.has(name) || spell(fn.type)!=="bool" ||
             fn.parameters.length!==2 || !fn.parameters.every(p=>spell(p.type)==="bool") ||
-            !fn.body.statements.some(s=>tag(s)==="ForStatement" || ["DialogControlSetPositionRelative","DialogControlHookupStandard"].includes(call(s.expression)))) continue;
+            !fn.body.statements.some(s=>call(s.expression?.right)==="DialogLastCreated" || tag(s)==="ForStatement" || ["DialogControlSetPositionRelative","DialogControlHookupStandard"].includes(call(s.expression)))) continue;
         const create=literal.parent, assign=create.parent, block=assign?.parent?.parent;
         if (call(create)!=="TriggerCreate" || create.arguments.length!==1 || !eq(assign) ||
             assign.right!==create || tag(assign.left)!=="Identifier" ||
@@ -59,6 +59,7 @@ function umsStartupAnchors(file,{tag,spell,call,defs,hiddenCalls,sdkUI,stockType
             if (tag(s)==="VariableDeclaration" && spell(s.type)==="int" && !s.initializer)
                 locals.set(spell(s.name),{decl:s.name,uses:[]});
         }
+        umsFixedWindows(body,chain,fixedWindows,preset,fn.parameters[1].name,{tag,spell,call,localNames});
         umsStartupPositions(file,body,chain,startupPositions,
             {tag,spell,call,sdkUI,defs,hiddenCalls,refs,localNames,shadowedConstants,strings});
         umsStartupWindows(file,body,chain,refs,startupWindows,
