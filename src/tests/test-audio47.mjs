@@ -8,7 +8,7 @@ const src=trackedSource;
 let last;
 const bank=new Map();
 const a={
-  uxHeld:true,uxSkipped:0,c_maxPlayers:3,uxSoundWatch:1,uxNewSound:-1,
+  uxSoundCapacity:Number(src.match(/const int uxSoundCapacity=(\d+);/)[1]),uxHeld:true,uxSkipped:0,c_maxPlayers:3,uxSoundWatch:1,uxNewSound:-1,
   GameGetMissionTime:()=>20,IntToString:String,UMS_GetMappedPlayer:p=>3-p,
   PlayerGroupEmpty:()=>[],PlayerGroupCopy:p=>p.slice(),PlayerGroupHasPlayer:(pg,p)=>pg.includes(p),
   PlayerGroupAdd:(pg,p)=>pg.push(p),SoundLastPlayed:()=>last,TriggerExecute(){},
@@ -24,7 +24,7 @@ const a={
 };
 for(const name of ["SoundFromEnd","SoundEndOffset","SoundHost","SoundPoint","SoundHeight","Sound","SoundPaused","SoundLink","SoundStart","SoundVolume","Listeners",
                    "Speaker","ReplayedSound","CaptionPending","CaptionEnd","Transmission","Caption"])
-  a["ux"+name]=Array(32).fill(null);
+  a["ux"+name]=Array(a.uxSoundCapacity).fill(null);
 for(const [type,def] of [["Unit",null],["Point",null],["Real",0],["SoundLink",null],["Int",0],["Bool",false],["Text",""]]){
   a["UMS_Save"+type]=(k,v)=>bank.set(k,v);
   a["UMS_Load"+type]=k=>bank.get(k)??def;
@@ -118,3 +118,27 @@ assert.equal(last.host,undefined);
 assert.deepEqual(last.where,{x:7,y:8});
 assert.equal(last.height,1.5);
 console.log("PASS changed volume, attached speaker, position, paused seek and end-relative replay");
+
+a.uxSound.fill(null);
+bank.clear();bank.set("Audio25",1);
+assert.ok(a.uxSoundCapacity>=128);
+for(let i=0;i<a.uxSoundCapacity;i++){
+  a.UMSX_SoundPlay("track"+i,[1],0.8,2);
+  assert.equal(a.UMSX_SoundSlot(last),i+1);
+}
+const saved=a.uxSkipped;
+a.UMSX_SoundPlay("overflow",[1],1,0);
+assert.equal(a.uxSkipped,saved+1);
+a.UMSX_SoundAttachUnit(a.uxSound[80],{valid:false},1);
+assert.equal(a.uxSkipped,saved+2);
+assert.equal(a.uxSound[80].host,undefined);
+a.uxSound[2]=null;
+a.UMSX_SceneIO(true);
+for(let n=0;n<100;n++){
+  a.UMSX_SceneIO(false);
+  for(let i=0;i<a.uxSoundCapacity;i++){
+    if(i===2) assert.equal(a.uxReplayedSound[i],null);
+    else assert.equal(a.UMSX_ReplayedSound(i+1).link,"track"+i);
+  }
+}
+console.log("PASS sparse 128-track replay x100, overflow and retired host");

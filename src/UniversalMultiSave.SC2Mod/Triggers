@@ -19822,14 +19822,15 @@
                 
                 
                 // A waiter retires completed sounds. A replaced handle cannot retire its successor.
-                sound[32] uxSound;
+                const int uxSoundCapacity=128;
+                sound[uxSoundCapacity] uxSound;
                 // Saved slot -&gt; new playback handle. Sparse source slots compact differently
                 // when some sounds finish between two consecutive checkpoints.
-                sound[32] uxReplayedSound;
+                sound[uxSoundCapacity] uxReplayedSound;
                 int UMSX_SoundSlot(sound value) {
                     int i=0;
                     if (value==null) { return 0; }
-                    while (i&lt;32) {
+                    while (i&lt;uxSoundCapacity) {
                         if (value==uxSound[i]) { return i+1; }
                         i+=1;
                     }
@@ -19838,20 +19839,20 @@
                 }
                 sound UMSX_ReplayedSound(int slot) {
                     if (slot==0) { return null; }
-                    if (slot&lt;1 || slot&gt;32 || uxReplayedSound[slot-1]==null) {
+                    if (slot&lt;1 || slot&gt;uxSoundCapacity || uxReplayedSound[slot-1]==null) {
                         uxSkipped+=1;
                         return null;
                     }
                     return uxReplayedSound[slot-1];
                 }
-                bool[32] uxSoundPaused;
-                soundlink[32] uxSoundLink;
-                fixed[32] uxSoundStart;
-                bool[32] uxSoundFromEnd;
-                fixed[32] uxSoundEndOffset;
-                fixed[32] uxSoundVolume;
-                playergroup[32] uxListeners;
-                int[32] uxSpeaker;
+                bool[uxSoundCapacity] uxSoundPaused;
+                soundlink[uxSoundCapacity] uxSoundLink;
+                fixed[uxSoundCapacity] uxSoundStart;
+                bool[uxSoundCapacity] uxSoundFromEnd;
+                fixed[uxSoundCapacity] uxSoundEndOffset;
+                fixed[uxSoundCapacity] uxSoundVolume;
+                playergroup[uxSoundCapacity] uxListeners;
+                int[uxSoundCapacity] uxSpeaker;
                 trigger uxSoundWatch;
                 int uxNewSound;
                 bool UMSX_SoundDone(bool testConds,bool runActions) {
@@ -19864,9 +19865,9 @@
                     return true;
                 }
                 // Store the last spatial attachment and fallback position.
-                point[32] uxSoundPoint;
-                fixed[32] uxSoundHeight;
-                unit[32] uxSoundHost;
+                point[uxSoundCapacity] uxSoundPoint;
+                fixed[uxSoundCapacity] uxSoundHeight;
+                unit[uxSoundCapacity] uxSoundHost;
                 
                 void UMSX_SoundSetVolume(sound value,fixed volume) {
                     int i=UMSX_SoundSlot(value)-1;
@@ -19884,6 +19885,7 @@
                 }
                 void UMSX_SoundAttachUnit(sound value,unit host,fixed height) {
                     int i=UMSX_SoundSlot(value)-1;
+                    if (host==null || !UnitIsValid(host)) { uxSkipped+=1; return; }
                     SoundAttachUnit(value,host,height);
                     if (i&gt;=0 &amp;&amp; host!=null &amp;&amp; UnitIsValid(host)) {
                         uxSoundHost[i]=host;
@@ -19903,8 +19905,8 @@
                 
                 void UMSX_RecordSound(soundlink link,int owner,playergroup pg,unit host,point where,fixed height,fixed volume,fixed offset) {
                     int i=0;
-                    while (i&lt;32 &amp;&amp; uxSound[i]!=null) { i+=1; }
-                    if (i&gt;=32) { uxSkipped+=1; return; }
+                    while (i&lt;uxSoundCapacity &amp;&amp; uxSound[i]!=null) { i+=1; }
+                    if (i&gt;=uxSoundCapacity) { uxSkipped+=1; return; }
                     uxSound[i]=SoundLastPlayed();
                     if (uxSound[i]==null) { return; }
                     uxSoundPaused[i]=false;
@@ -19976,7 +19978,7 @@
                 // Fade-time display is deferred. Original world captions are discarded on replacement.
                 void UMSX_HoldScene(bool pause) {
                     int i=0;
-                    while (i&lt;32) {
+                    while (i&lt;uxSoundCapacity) {
                         if (uxSound[i]!=null) { SoundPause(uxSound[i],pause || uxSoundPaused[i]); }
                         i+=1;
                     }
@@ -20006,18 +20008,18 @@
                     playergroup pg;
                     fixed left;
                     if (!save) {
-                        while (i&lt;32) { uxReplayedSound[i]=null; i+=1; }
+                        while (i&lt;uxSoundCapacity) { uxReplayedSound[i]=null; i+=1; }
                         i=0;
                         if (UMS_LoadInt("Audio25")!=1) { return; }
                     }
                     if (!save) {
-                        while (i&lt;32) {
+                        while (i&lt;uxSoundCapacity) {
                             if (uxSound[i]!=null) { SoundStop(uxSound[i],false); uxSound[i]=null; }
                             i+=1;
                         }
                     }
                     i=0;
-                    while (i&lt;32) {
+                    while (i&lt;uxSoundCapacity) {
                         k="Fx25_"+IntToString(i);
                         if (save &amp;&amp; uxSound[i]!=null) {
                             UMS_SaveBool(k,true);
@@ -20113,8 +20115,8 @@
                 // An authored pause outlives the menu. Preserve the sound offset while paused.
                 void UMSX_SoundPause(sound value,bool pause) {
                     int i=0;
-                    while (i&lt;32 &amp;&amp; uxSound[i]!=value) { i+=1; }
-                    if (i&lt;32 &amp;&amp; value!=null &amp;&amp; pause!=uxSoundPaused[i]) {
+                    while (i&lt;uxSoundCapacity &amp;&amp; uxSound[i]!=value) { i+=1; }
+                    if (i&lt;uxSoundCapacity &amp;&amp; value!=null &amp;&amp; pause!=uxSoundPaused[i]) {
                         uxSoundStart[i]=GameGetMissionTime()-uxSoundStart[i];
                         uxSoundPaused[i]=pause;
                     }
