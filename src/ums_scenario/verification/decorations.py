@@ -20,6 +20,7 @@ def bind(source, report, raw, links, displaced, includes):
 
 def describe(report, profiles):
     guarded={r.split("\t")[2] for r in report if r.startswith("CursorGuard49\t")}
+    animated={r.split("\t")[2] for r in report if r.startswith("Decoration49\t") and "AnimatedWriteout" in r}
     for i, line in enumerate(report):
         parts = line.split("\t", 3)
         if len(parts) != 4 or parts[:2] != ["Partial", "Control"]:
@@ -33,6 +34,9 @@ def describe(report, profiles):
         elif path in profiles:
             status="Partial" if path in guarded else "Supported"
             caveat=" External call may change dialog cursor." if path in guarded else ""
+            if path in animated:
+                status="Partial"
+                caveat+=" Writeout settings checked. Character position unavailable."
             detail = "Image, tint, tiling and blend journal" if profiles[path] == "Image" else "Localized caption journal presence"
             report[i] = (f"{status}\tControl\t{path}\tStock decoration with separate window and child factories. "
                          f"{detail}, per-seat flags, geometry and owner checked. No direct event bindings."+caveat)
@@ -58,6 +62,9 @@ def verify(words, ends, rows, raw, split):
     cursor={r.split("\t")[2] for r in rows if r.startswith("CursorGuard49\t")}
     supported.update(r.split("\t")[2] for r in rows if r.startswith("Partial\tControl\t")
                      and ("\tStock decoration with separate window" in r or "\tStock checkbox with ordered" in r) and r.split("\t")[2] in cursor)
+    animated = {r.split("\t")[2] for r in rows if r.startswith("Partial\tControl\t")
+                and "\tStock decoration with separate window" in r and "Character position unavailable" in r}
+    supported.update(animated)
     for row in rows:
         if row.startswith("PanelAnchor49\t"):
             _, role, child, panel, layout = row.split("\t")
@@ -101,6 +108,8 @@ def verify(words, ends, rows, raw, split):
             continue
         _, role, child, parent, kind, effects = row.split("\t")
         key = '"' + binding_key(child, role) + '"'
+        if (child in animated) != ("AnimatedWriteout" in effects.split(",")):
+            raise ValueError(f"Incorrect writeout evidence {child}")
         native = "c_triggerControlType" + kind
         if (role != "Control" or kind not in {"Image", "Label"} or child not in supported
                 or key in guards or raw.get(key) != (child, parent, native) or split.get(child) != parent):

@@ -150,7 +150,7 @@ function umsStartupCaptions(body,chain,decl,output,{tag,spell,call,sdkUI,stockTy
 
 // A field can escape through the implicit last-created cursor even when its
 // explicit references are private. Prove both lifetimes before certification.
-function umsDecorations(file,names,{tag,spell,call,sdkUI,localNames}) {
+function umsDecorations(file,names,{tag,spell,call,sdkUI,localNames,defs,hiddenCalls}) {
     const uses=new Map(names.filter(n=>!localNames.has(n)).map(n=>[n,[]]));
     if (!uses.size) return [];
     const work=[file], result=[];
@@ -202,9 +202,24 @@ function umsDecorations(file,names,{tag,spell,call,sdkUI,localNames}) {
            !/^libNtve_gf_CreateDialogItem(Image|Button|Label|CheckBox)$/.test(call(next)) ||
            next.arguments.some(readsLast)) continue;
         const image=call(make)==="libNtve_gf_CreateDialogItemImage";
-        if(!image && !(call(make)==="libNtve_gf_CreateDialogItemLabel" && spell(make.arguments[8])==="false")) continue;
+        if(!image && !(call(make)==="libNtve_gf_CreateDialogItemLabel" && ["true","false"].includes(spell(make.arguments[8])))) continue;
         if(image && spell(make.arguments[6])!=='StringToText("")') continue;
-        if([...effects].some(n=>n.startsWith("libNtve") && n!==(image?"libNtve_gf_SetDialogItemImage":"libNtve_gf_SetDialogItemText"))) continue;
+        const allowed=image ? ["libNtve_gf_SetDialogItemImage"] : ["libNtve_gf_SetDialogItemText"];
+        if(!image) {
+            // Prove the all-seat baseline before allowing any later change
+            // to a style inherited from the layout.
+            for(let k=i+1;k<j;k++){
+                if(k===at) continue;
+                const e=body[k].expression;
+                if(call(e)!=="libNtve_gf_SetDialogItemStyle") continue;
+                const group=e.arguments[2];
+                if(call(group)==="PlayerGroupAll" && !group.arguments.length &&
+                    !defs.has(call(group)) && !hiddenCalls.has(call(group)))
+                    allowed.push(call(e));
+            }
+        }
+        if([...effects].some(n=>n.startsWith("libNtve") && !allowed.includes(n))) continue;
+        if(!image && spell(make.arguments[8])==="true") effects.add("AnimatedWriteout");
         result.push([name,image?"Image":"Label",[...effects].sort()]);
     }
     return result;

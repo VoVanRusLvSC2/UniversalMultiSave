@@ -73,7 +73,7 @@ install(vm,source[source.index("bool Checked"):source.index("void InitMap")])
 vm.eval("""
 let gv_panel=0,gv_box=0,clicked=0,rewards=0;
 const c_invalidDialogControlId=0,c_invalidDialogId=0,c_anchorTop=1,c_maxPlayers=3;
-const c_triggerControlTypeImage=2,c_triggerControlTypeCheckBox=4,c_triggerControlPropertyChecked=64;
+const c_triggerControlTypeLabel=3,c_triggerControlTypeImage=2,c_triggerControlTypeCheckBox=4,c_triggerControlPropertyChecked=64;
 const c_playerTypeUser=1,c_playerStatusActive=1,PlayerType=()=>1,PlayerStatus=()=>1;
 const StringExternal=String, UMS_GetMappedPlayer=p=>3-p;
 const libA55E0401_gv_ums_src=0,libA55E0401_gv_ums_sec=0;

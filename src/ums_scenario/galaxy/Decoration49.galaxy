@@ -29,6 +29,11 @@ bool UMSF49_Decoration(string key,int id,int parent,int kind,bool before) {
                 if ((mask&64)==0 || !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"B"+k+"Prop64")) { issue="checked payload"; }
             }
             else if ((mask&16)==0 || !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"NameT"+k+"Prop16")) { issue="caption"; }
+            if (kind==c_triggerControlTypeLabel && issue=="") {
+                if ((mask&256)!=0 && !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"S"+k+"Prop256")) { issue="style payload"; }
+                if ((mask&67108864)!=0 && !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"B"+k+"Prop67108864")) { issue="writeout payload"; }
+                if ((mask&134217728)!=0 && !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"F"+k+"Prop134217728")) { issue="duration payload"; }
+            }
             if (!before && issue=="") {
                 q=UMS_GetMappedPlayer(p);
                 if (q>0 && q<c_maxPlayers && PlayerType(q)==c_playerTypeUser && PlayerStatus(q)==c_playerStatusActive) {
@@ -46,6 +51,12 @@ bool UMSF49_Decoration(string key,int id,int parent,int kind,bool before) {
                         if (DialogControlGetPropertyAsBool(id,c_triggerControlPropertyChecked,q)!=UMS_LoadBool(k+"Prop64")) { issue="checked"; }
                     }
                     else if (!DataTableValueExists(true,m+"Prop16")) { issue="caption journal"; }
+                    else if (DataTableValueExists(true,m+"Prop256")!=((mask&256)!=0) ||
+                        ((mask&256)!=0 && DataTableGetString(true,m+"Prop256")!=UMS_LoadString(k+"Prop256"))) { issue="style"; }
+                    else if (DataTableValueExists(true,m+"Prop67108864")!=((mask&67108864)!=0) ||
+                        ((mask&67108864)!=0 && DataTableGetBool(true,m+"Prop67108864")!=UMS_LoadBool(k+"Prop67108864"))) { issue="writeout"; }
+                    else if (DataTableValueExists(true,m+"Prop134217728")!=((mask&134217728)!=0) ||
+                        ((mask&134217728)!=0 && DataTableGetFixed(true,m+"Prop134217728")!=UMS_LoadReal(k+"Prop134217728"))) { issue="duration"; }
                 }
             }
         }

@@ -63,7 +63,7 @@ from ums_scenario.templates import galaxy
 vm=quickjs.Context()
 install(vm,galaxy("Decoration49").replace("string issue;",'string issue="";'))
 vm.eval("""
-const c_maxPlayers=3,c_triggerControlTypeImage=2,c_triggerControlTypeCheckBox=4,c_playerTypeUser=1,c_playerStatusActive=1;
+const c_maxPlayers=3,c_triggerControlTypeLabel=3,c_triggerControlTypeImage=2,c_triggerControlTypeCheckBox=4,c_playerTypeUser=1,c_playerStatusActive=1;
 const bank=new Map(),table=new Map(),errors=[];
 let parent,child,kind;
 const UMS_LoadInt=k=>bank.get(k)||0, UMS_LoadBool=k=>!!bank.get(k);
@@ -74,20 +74,31 @@ const DataTableValueExists=(_,k)=>table.has(k),DataTableGetString=(_,k)=>table.g
 const DataTableGetInt=DataTableGetString,DataTableGetBool=DataTableGetString,DataTableGetColor=DataTableGetString;
 const DataTableSetString=(_,k,v)=>errors.push(v);
 const libA55E0401_gv_ums_src=0,libA55E0401_gv_ums_sec=0;
-const UMSX_BankKeyExists=(a,b,k)=>bank.has(k.replace(/^(NameT|[SCIB])/,""));
+const UMSX_BankKeyExists=(a,b,k)=>bank.has(k.replace(/^(NameT|[SCIBF])/,""));
+const DataTableGetFixed=DataTableGetString,UMS_LoadReal=UMS_LoadString;
 for(kind of [2,3])for(let n=0;n<100;n++){
     bank.clear();table.clear();
     parent=n+10;child=n+200;
     bank.set("kRaw48",kind+2);bank.set("kSeats48",7);
     for(let p=1;p<=2;p++){
         const key="ku"+p,id="UMS.ui."+child+"."+(3-p);
-        const row=kind===2?{Prop:7168,Image:p===1?"":"art",C:p,Prop1024:0,Prop2048:1,Prop4096:false}:{Prop:16,Prop16:""};
+        const row=kind===2?{Prop:7168,Image:p===1?"":"art",C:p,Prop1024:0,Prop2048:1,Prop4096:false}:{Prop:16|256|67108864|134217728,Prop16:"",Prop256:"style"+p,Prop67108864:true,Prop134217728:p/10};
         for(const [suffix,v] of Object.entries({Type:kind+1,Flags:10,HasW:true,HasImage:true,HasC:true,...row}))
             bank.set(key+suffix,v);
         for(const [suffix,v] of Object.entries(row))table.set(id+suffix,v);
     }
     const check=()=>UMSF49_Decoration("k",child,parent,kind,false);
     if(!UMSF49_Decoration("k",0,0,kind,true)||!check()||!check())throw Error(errors);
+    if(kind===3)for(const prop of ["Prop256","Prop67108864","Prop134217728"]){
+        const id="UMS.ui."+child+".1"+prop;
+        const expected=table.get(id);
+        table.set(id,false);
+        if(check())throw Error("wrong "+prop);
+        table.set(id,expected);
+        bank.delete("ku2"+prop);
+        if(UMSF49_Decoration("k",0,0,kind,true))throw Error("missing "+prop);
+        bank.set("ku2"+prop,expected);
+    }
     const suffix=kind===2?"Prop4096":"Prop16";
     table.delete("UMS.ui."+child+".1"+suffix);
     if(check())throw Error("missing journal");
@@ -113,7 +124,7 @@ const kinds=new Map(),c_triggerControlTypeImage=2,c_triggerControlTypeCheckBox=4
 const c_invalidDialogControlId=0,c_playerTypeUser=1,c_playerStatusActive=1;
 const libA55E0401_gv_ums_src=0,libA55E0401_gv_ums_sec=0;
 const UMS_LoadString=k=>bank.get(k),UMS_LoadColor=UMS_LoadString;
-const UMSX_BankKeyExists=(a,b,k)=>bank.has(k.replace(/^(NameT|[SCIB])/,""));
+const UMSX_BankKeyExists=(a,b,k)=>bank.has(k.replace(/^(NameT|[SCIBF])/,""));
 const PlayerGroupAll=()=>0,PlayerStatus=()=>1,PlayerType=()=>1,UMS_GetMappedPlayer=p=>3-p;
 const DialogControlGetType=id=>kinds.get(id),DataTableGetColor=(_,k)=>table.get(k);
 const DataTableGetString=(_,k)=>table.get(k)||"";
@@ -170,3 +181,17 @@ from ums_scenario.verification.decorations import describe
 rows=["CursorGuard49\tControl\tbox\tparent","Partial\tControl\tbox\tPending"]
 describe(rows,{"box":"CheckBox"})
 assert rows[1].startswith("Partial\tControl\tbox\t") and "cursor" in rows[1]
+
+# Stable styles require an unconditional all-seat write. Animated text
+# remains Partial until we can restore the displayed character position.
+setter='libNtve_gf_SetDialogItemStyle(DialogControlLastCreated(),"Title",PlayerGroupAll());'
+styled=source.replace("gv_text=DialogControlLastCreated();",setter+"gv_text=DialogControlLastCreated();")
+for script,eligible in [(styled,True),(styled.replace("PlayerGroupAll());","PlayerGroupSingle(2));"),False)]:
+    result=index(script)["widgets"]["decorations"]
+    assert any(x[0]=="gv_text" for x in result)==eligible
+animated=source.replace("false,0.0);","true,0.2);",1)
+program,rows=generate(animated,[],[],expanded=True)
+assert "Partial\tControl\tgv_text\tStock decoration" in rows and "Character position unavailable" in rows, rows
+stream=list(tokens(program))
+verify_live_owners(stream,pairs(stream),rows.splitlines())
+print("PASS unconditional label style and explicit writeout limitation")

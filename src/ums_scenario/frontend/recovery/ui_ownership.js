@@ -1113,7 +1113,7 @@ function umsWidgets(file,text,lazy=[]) {
         umsStartupAnchors(file,{tag,spell,call,defs,hiddenCalls,sdkUI,stockType,strings,referenced,claimTail,controlParent,startupCaptions,safeArguments,startupWindows,shadowedConstants,localNames,startupPositions});
     const linkedSites=new Set(linkedControls.map(row=>row[0]));
     const linkedOrigins=rawControls.filter(row=>linkedSites.has(row[0])).map(row=>[row[0],row[3]]);
-    const decorations=genericEvents ? umsDecorations(file,widgetOwners.map(row=>row[0]),{tag,spell,call,sdkUI,localNames}) : [];
+    const decorations=genericEvents ? umsDecorations(file,widgetOwners.map(row=>row[0]),{tag,spell,call,sdkUI,localNames,defs,hiddenCalls}) : [];
     const stockForms=genericEvents && !shadowedConstants.has("c_triggerControlTypeCheckBox") &&
         !shadowedConstants.has("c_invalidDialogControlId") && rawKinds.some(row=>row[1]==="c_triggerControlTypeCheckBox") ?
         umsStockForms(file,{tag,spell,call,argument,sdkUI,defs,hiddenCalls,localNames,containingFunction,shadowedConstants}) : [];
