@@ -77,7 +77,7 @@ def _literal_windows(facts, candidates, dimensions):
                 yield origin, name[:-2] + "[" + slot + "]"
 
 
-def resolve(tree, fields, dimensions=None):
+def resolve(tree, fields, dimensions=None, include_names=()):
     """Match typed scalar windows to controls, preserving all child indices.
 
     wholeRecords includes ordinary uses of integer handles. Only a record
@@ -111,6 +111,13 @@ def resolve(tree, fields, dimensions=None):
     origins = defaultdict(set)
     windows = defaultdict(set)
     aliases = dict(facts.get("dialogAliases", ()))
+    for site, parent, axes, helper in facts.get("parameterOwners", ()):
+        name = facts["widgetOwners"][site][0]
+        if site in aliases or any(key in include_names for key in
+                (helper, parent.split(".")[0].split("[")[0], name.split(".")[0].split("[")[0])):
+            continue
+        aliases[site] = parent
+        projections[name, parent].add(tuple(axes))
     for i, (name, kind, owner) in enumerate([*facts["widgetOwners"], *windows_only]):
         if kind == "Control":
             owner = aliases.get(i, owner)
@@ -351,7 +358,7 @@ def guarded_children(tree, fields, dimensions, builders, alternatives, owners, r
             candidates.add(name)
             parent=guesses[i]
         sites.append((name,kind,parent))
-    shadow=dict(tree,widgets=dict(facts,widgetOwners=sites))
+    shadow=dict(tree,widgets=dict(facts,widgetOwners=sites,parameterOwners=()))
     possible=resolve(shadow,fields,dimensions)
     # Only the injected hide wrapper leaves the handle alive. An author
     # function with the same spelling does not establish that fact.
@@ -386,7 +393,7 @@ def emit(source, fields, exclude, report, lines, rows, raw, builders, alternativ
         return {}
     dimensions = {p: loops for p, _, loops in rows}
     tree = index(source)
-    owners = resolve(tree, {p:t for p,t in fields.items() if p not in exclude}, dimensions)
+    owners = resolve(tree, {p:t for p,t in fields.items() if p not in exclude}, dimensions, include_names)
     raw.update(raw_kinds(tree, owners, dimensions, handoffs, builders, wait_sites, stock_anchors))
     from .cell_ranges import candidates as cell_candidates, selector, bind_ranges
     mixed = dict(cell_candidates(tree, owners, dimensions, raw))

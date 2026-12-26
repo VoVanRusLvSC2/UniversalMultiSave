@@ -69,3 +69,79 @@ function umsDialogAliases(tag,spell,call,sdkUI,ownerOf) {
         return source && source[0]<=arg.pos ? source[1] : null;
     };
 }
+
+// Project an indexed window argument onto the child's saved dimensions.
+// A formal integer is not an identity: every call must supply the same
+// global family and pass its selector by value to a distinct parameter.
+function umsParameterOwners(file,{tag,spell,path,localIndices,defs,hiddenCalls,localNames}) {
+    let calls;
+    const cache=new WeakMap();
+    function collect() {
+        calls=new Map();
+        const stack=[file];
+        while(stack.length) {
+            const n=stack.pop();
+            sdk_utils.forEachChild(n,c=>{stack.push(c);});
+            if(!["Identifier","StringLiteral"].includes(tag(n))) continue;
+            const key=tag(n)==="Identifier"?spell(n):spell(n).slice(1,-1);
+            if(!defs.has(key)) continue;
+            if(tag(n.parent)==="FunctionDeclaration" && n.parent.name===n) continue;
+            if(!calls.has(key)) calls.set(key,[]);
+            calls.get(key).push(n);
+        }
+    }
+    function inspect(fn,slot) {
+        const name=spell(fn.name);
+        if(defs.get(name)!==fn || hiddenCalls.has(name)) return null;
+        if(!calls) collect();
+        let result=null;
+        for(const ref of calls.get(name)||[]) {
+            const invoke=ref.parent;
+            if(tag(invoke)!=="CallExpression" || invoke.expression!==ref ||
+               invoke.arguments.length!==fn.parameters.length) return null;
+            const actual=invoke.arguments[slot], selectors=localIndices(actual);
+            if(!selectors?.length || new Set(selectors).size!==selectors.length) return null;
+            const target=path(actual), root=target.split(/[.\[]/)[0];
+            if(!/^(?:lib\w+_)?gv_/.test(root) || localNames.has(root)) return null;
+            const axes=[];
+            for(const selector of selectors) {
+                const matches=invoke.arguments.map((n,i)=>spell(n)===selector?i:-1).filter(i=>i>=0);
+                if(matches.length!==1 || spell(fn.parameters[matches[0]].type)!=="int") return null;
+                axes.push(spell(fn.parameters[matches[0]].name));
+            }
+            // No sibling argument may replace the family or mutate a selector.
+            if(!invoke.arguments.every(n=>localIndices(n)!==null || tag(n)==="NumericLiteral")) return null;
+            if(result && (target!==result.target || axes.join()!==result.axes.join())) return null;
+            result={target,axes,name};
+        }
+        if(!result) return null;
+        const tracked=new Set([spell(fn.parameters[slot].name),...result.axes]);
+        const stack=[fn.body];
+        while(stack.length) {
+            const n=stack.pop();
+            sdk_utils.forEachChild(n,c=>{stack.push(c);});
+            if(tag(n)==="VariableDeclaration" && tracked.has(spell(n.name))) return null;
+            if(tag(n)==="BinaryExpression" && !["==","!=","<",">","<=",">="].includes(spell(n.operatorToken))
+               && spell(n.operatorToken).endsWith("=") && tracked.has(spell(n.left))) return null;
+            if(["PostfixUnaryExpression","PrefixUnaryExpression"].includes(tag(n)) &&
+               ["++","--"].includes(spell(n.operator)) && tracked.has(spell(n.operand))) return null;
+        }
+        return result;
+    }
+    return (arg,lhs)=>{
+        if(tag(arg)!=="Identifier") return null;
+        let fn=arg.parent;
+        while(fn && tag(fn)!=="FunctionDeclaration") fn=fn.parent;
+        if(!fn?.body) return null;
+        const slot=fn.parameters.findIndex(v=>spell(v.type)==="int" && spell(v.name)===spell(arg));
+        if(slot<0) return null;
+        if(!cache.has(fn)) cache.set(fn,new Map());
+        const memo=cache.get(fn);
+        if(!memo.has(slot)) memo.set(slot,inspect(fn,slot));
+        const source=memo.get(slot), indices=localIndices(lhs);
+        if(!source || !indices || new Set(indices).size!==indices.length) return null;
+        const axes=source.axes.map(id=>indices.indexOf(id));
+        if(axes.includes(-1)) return null;
+        return [source.target,axes,source.name];
+    };
+}
