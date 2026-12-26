@@ -90,6 +90,24 @@ function umsParameterOwners(file,{tag,spell,path,localIndices,defs,hiddenCalls,l
             calls.get(key).push(n);
         }
     }
+    // For scalar parents, only the window argument carries identity.
+    // Other operands may compute display values, but cannot call author
+    // code, modify globals or yield between reading and using the parent.
+    function scalarArguments(args) {
+        const constructors=new Map([["StringExternal",1],["StringToText",1],
+            ["IntToText",1],["Color",3],["ColorWithAlpha",4]]);
+        return args.every(arg=>umsEveryNode(arg,node=>{
+            const kind=tag(node);
+            if(kind==="CallExpression") {
+                const name=spell(node.expression);
+                return tag(node.expression)==="Identifier" && constructors.get(name)===node.arguments.length &&
+                    !defs.has(name) && !hiddenCalls.has(name);
+            }
+            if(kind==="BinaryExpression") return ["+","-","*","/","%"].includes(spell(node.operatorToken));
+            return kind!=="PostfixUnaryExpression" && !(kind==="PrefixUnaryExpression" &&
+                ["++","--"].includes(spell(node.operator)));
+        }));
+    }
     function inspect(fn,slot) {
         const name=spell(fn.name);
         if(defs.get(name)!==fn || hiddenCalls.has(name)) return null;
@@ -100,7 +118,7 @@ function umsParameterOwners(file,{tag,spell,path,localIndices,defs,hiddenCalls,l
             if(tag(invoke)!=="CallExpression" || invoke.expression!==ref ||
                invoke.arguments.length!==fn.parameters.length) return null;
             const actual=invoke.arguments[slot], selectors=localIndices(actual);
-            if(!selectors?.length || new Set(selectors).size!==selectors.length) return null;
+            if(!selectors || new Set(selectors).size!==selectors.length) return null;
             const target=path(actual), root=target.split(/[.\[]/)[0];
             if(!/^(?:lib\w+_)?gv_/.test(root) || localNames.has(root)) return null;
             const axes=[];
@@ -110,7 +128,8 @@ function umsParameterOwners(file,{tag,spell,path,localIndices,defs,hiddenCalls,l
                 axes.push(spell(fn.parameters[matches[0]].name));
             }
             // No sibling argument may replace the family or mutate a selector.
-            if(!invoke.arguments.every(n=>localIndices(n)!==null || tag(n)==="NumericLiteral")) return null;
+            if(selectors.length ? !invoke.arguments.every(n=>localIndices(n)!==null || tag(n)==="NumericLiteral")
+                                : !scalarArguments(invoke.arguments)) return null;
             if(result && (target!==result.target || axes.join()!==result.axes.join())) return null;
             result={target,axes,name};
         }

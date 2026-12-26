@@ -37,3 +37,15 @@ code, report=generate(source,(),(),expanded=True)
 assert "LiveOwnerCheck\tControl\tgv_child[i0][i1]\tgv_host[i1]" in report,report[:500]
 assert not index(code)["errors"]
 print("PASS parameter owner permutation, ambiguous call, selector mutation, shadowing and bounds")
+
+scalar = source.replace("int[4] gv_host;", "int gv_host;").replace("gv_host[i]", "gv_host")
+scalar = scalar.replace("int col)", "int col, text caption, color tint)").replace(
+    "Add(gv_host,i,j);", 'Add(gv_host,i,j,StringExternal("Score"),Color(100,50,0));')
+def scalar_route(script):
+    return resolve(index(script),{"gv_host":"Dialog","gv_child[i0][i1]":"Control"},dims)
+assert scalar_route(scalar)=={"gv_child[i0][i1]":"gv_host"}
+for bad in (scalar.replace("StringExternal","BuildAnother"),scalar.replace("50,0","i++,0"),
+            scalar+'text StringExternal(string key){return null;}',
+            scalar.replace("Color(100,50,0)", "Color(100,50,0,1)")):
+    assert not scalar_route(bad)
+print("PASS scalar parent with localized and color operands rejects impure and shadowed arguments")
