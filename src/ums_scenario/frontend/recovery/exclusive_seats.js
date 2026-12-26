@@ -46,13 +46,50 @@ function umsExclusiveSeats({tag,spell,call,defs,hiddenCalls}) {
         loops.set(loop,seat);
         return seat;
     }
+    // A counted loop has the same one-publication property as the
+    // player iterator when a local index advances by a constant unit step.
+    function counted(loop) {
+        if(loops.has(loop)) return loops.get(loop);
+        loops.set(loop,null);
+        const outer=loop.parent?.statements, at=outer?.indexOf(loop);
+        if(!(at>0) || tag(loop.parent.parent)!=="FunctionDeclaration" ||
+           loop.initializer || !loop.condition || !loop.incrementor) return null;
+        const id=assigns(outer[at-1]), step=loop.incrementor;
+        if(!id || tag(step)!=="BinaryExpression" || spell(step.operatorToken)!=="+=" ||
+           spell(step.left)!==id || tag(outer[at-1].expression.right)!=="NumericLiteral") return null;
+        const local=name=>outer.filter(s=>tag(s)==="VariableDeclaration" &&
+            spell(s.name)===name && spell(s.type)==="int");
+        if(local(id).length!==1) return null;
+        if(spell(step.right)!=="1") {
+            const delta=local(spell(step.right));
+            if(delta.length!==1 || !delta[0].modifiers?.some(t=>tag(t)==="ConstKeyword") ||
+               !delta[0].initializer || spell(delta[0].initializer)!=="1") return null;
+        }
+        const work=[loop.condition,loop.statement];
+        while(work.length) {
+            const node=work.pop();
+            if(tag(node)==="Identifier" && spell(node)===id) {
+                const p=node.parent;
+                if(tag(p)==="VariableDeclaration" || tag(p)==="ParameterDeclaration" ||
+                   (tag(p)==="BinaryExpression" && p.left===node &&
+                    /^(?:=|[+*/%&|^-]=|<<=|>>=)$/.test(spell(p.operatorToken))) ||
+                   ["PrefixUnaryExpression","PostfixUnaryExpression"].includes(tag(p))) return null;
+            }
+            sdk_utils.forEachChild(node,c=>{work.push(c);});
+        }
+        loops.set(loop,id);
+        return id;
+    }
     function record(site,n,creator) {
         const arm=n.parent?.parent, branch=arm?.parent, loop=branch?.parent?.parent;
-        if(tag(branch)!=="IfStatement" || tag(loop)!=="WhileStatement" ||
+        if(tag(branch)!=="IfStatement" || !["WhileStatement","ForStatement"].includes(tag(loop)) ||
            tag(arm)!=="Block" || creator.parent?.parent!==arm ||
-           tag(n.left)!=="ElementAccessExpression" || tag(n.left.expression)!=="Identifier" ||
+           tag(n.left)!=="ElementAccessExpression" ||
            tag(n.left.argumentExpression)!=="Identifier" ||
-           spell(n.left.argumentExpression)!==cursor(loop)) return;
+           spell(n.left.argumentExpression)!==(tag(loop)==="ForStatement"?counted(loop):cursor(loop))) return;
+        let root=n.left.expression;
+        while(tag(root)==="PropertyAccessExpression") root=root.expression;
+        if(tag(root)!=="Identifier") return;
         const key=branch.pos+":"+spell(n.left);
         if(!seen.has(key)) seen.set(key,[]);
         const writers=seen.get(key);

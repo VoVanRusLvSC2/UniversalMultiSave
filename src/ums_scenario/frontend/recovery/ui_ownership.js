@@ -697,7 +697,15 @@ function umsWidgets(file,text,lazy=[]) {
         return true;
     }
     function windowAxis(list,at,site,lhs) {
-        if (!site.startsWith("#") || !stableArguments(list[at].expression)) return null;
+        if (!site.startsWith("#") || at<0 || (tag(list[at])!=="IfStatement" && !stableArguments(list[at].expression))) return null;
+        // An arm can inherit the window that precedes the condition.
+        // Check both arms, including the condition and loop back edges.
+        const branch=list[at]?.parent?.parent;
+        if(tag(branch)==="IfStatement" && tag(branch.parent)==="Block" &&
+           branchPreservesAxis(branch,lhs)) {
+            const outer=branch.parent.statements;
+            return windowAxis(outer,outer.indexOf(branch),site,lhs);
+        }
         let target=null;
         for (let i=at-1;i>=0;i--) {
             const stmt=list[i], expr=stmt.expression;
