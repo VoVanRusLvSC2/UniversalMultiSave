@@ -37,3 +37,19 @@ for kind in ("Pulldown","ListBox","EditBox"):
     assert ready(body)
     assert not ready(body.replace(next_control,next_control.replace("gv_host","DialogControlLastCreated()")))
     assert not ready(body.replace(next_control,next_control.replace("gv_host","Unknown()")))
+
+guarded = "bool Online(int x){return PlayerStatus(x)==1 && PlayerType(x)==2;}\n"+source.replace(
+    "if(Flag(slot)){slot=3;}", """for(;slot<8;slot+=1){
+        if(Online(slot)){
+            DialogControlCreate(gv_host,c_triggerControlTypeButton);
+            DialogControlSetEnabled(DialogControlLastCreated(),PlayerGroupAll(),false);
+        }
+    }
+    DialogControlCreate(gv_host,c_triggerControlTypeLabel);""")
+assert ready(guarded)
+for old,new in (("slot+=1","slot+=DialogControlLastCreated()"),
+                ("PlayerType(x)","Opaque(x)"),("Online(slot)","Online(DialogControlLastCreated())"),
+                ("gv_host,c_triggerControlTypeLabel","DialogControlLastCreated(),c_triggerControlTypeLabel"),
+                ("if(Online(slot)){","if(Online(slot)){slot=DialogControlLastCreated();")):
+    assert not ready(guarded.replace(old,new)),new
+print("PASS guarded player loop proves the cursor on skipped, entered and zero-trip paths")

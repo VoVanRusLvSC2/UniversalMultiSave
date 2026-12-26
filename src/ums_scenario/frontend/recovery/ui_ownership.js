@@ -881,8 +881,8 @@ function umsWidgets(file,text,lazy=[]) {
             tag(stmt.parent.parent)==="FunctionDeclaration" && tag(n.left)==="Identifier") {
             const tail=list.slice(end);
             if (!umsIndependentGrid(tail,{tag,spell,call,sdkUI,stockType,hiddenCalls,defs})) {
-                if (!independentTail(tail)) return;
-                needsFrame.add(widgetOwners.length);
+                if (independentTail(tail)) needsFrame.add(widgetOwners.length);
+                else if (anchors.size || !cursorExit(list,end,n.left,true)) return;
             }
         } else if (end<list.length) {
             const top=tag(stmt.parent.parent)==="FunctionDeclaration";

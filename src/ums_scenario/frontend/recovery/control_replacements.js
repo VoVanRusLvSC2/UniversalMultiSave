@@ -339,6 +339,10 @@ function umsSiblingStep(step,target,{tag,spell,claimIndices}) {
 // Any reuse of a dynamic subscript after the handoff needs a separate proof.
 function umsCursorExit({tag,spell,call,defs,hiddenCalls,sdkUI,stockType,safeArguments,claimIndices,path,shadowedConstants}) {
     const neutral=new Map(umsControlArguments);
+    // Only the two read-only player queries from the tail catalog are
+    // valid in a guard. Bank mutations and waits stay outside this proof.
+    for(const name of ["PlayerStatus","PlayerType"])
+        if(umsControlTail.has(name)) neutral.set(name,umsControlTail.get(name));
     const independent=umsControlBoundary({tag,call,defs,hiddenCalls},neutral);
     const knownWindow=new Set(["DialogCreate","DialogSetVisible","DialogSetImageVisible",
         "DialogSetFullscreen","DialogSetSize","DialogSetPosition","DialogSetPositionRelative"]);
@@ -417,10 +421,21 @@ function umsCursorExit({tag,spell,call,defs,hiddenCalls,sdkUI,stockType,safeArgu
             // The body sees the old cursor only up to the first constructor.
             // A zero-trip loop leaves it live, so keep checking the suffix.
             if(tag(stmt)==="ForStatement" && !stmt.initializer && stmt.condition &&
-               tag(stmt.statement)==="Block" && transparent(stmt.condition,axes||[])) {
-                const first=stmt.statement.statements[0];
+               tag(stmt.statement)==="Block" && transparent(stmt.condition,axes||[]) &&
+               (!stmt.incrementor || transparent(stmt.incrementor,[]))) {
+                const body=stmt.statement.statements, first=body[0];
                 if(tag(first)==="ExpressionStatement" && stockType(first.expression) &&
                    safeArguments(first.expression.arguments)) continue;
+                // With a skipped branch, the increment and the next iteration
+                // still see the original handle. Only a single guarded block
+                // with a guaranteed first allocation can consume its own cursor.
+                if(!axes?.length && body.length===1 && tag(first)==="IfStatement" &&
+                   !first.elseStatement && independent([first.expression]) &&
+                   tag(first.thenStatement)==="Block") {
+                    const begin=first.thenStatement.statements[0];
+                    if(tag(begin)==="ExpressionStatement" && stockType(begin.expression) &&
+                       safeArguments(begin.expression.arguments)) continue;
+                }
             }
             // A plain suspension is not evidence that the cursor is safe.
             // Admit only the literal game-time step of an observed fade.
