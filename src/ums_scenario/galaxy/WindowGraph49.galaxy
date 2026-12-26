@@ -76,6 +76,9 @@ bool UMSF49_VerifyWindow(string key,int id) {
     if (!UMS_LoadBool(key+"Live")) { return true; }
     row=libA55E0401_gf_GuiGet("dialog_"+key);
     if (id<=0 || row=="") { issue="presence"; }
+    // A fullscreen panel derives its size from the viewport on each client.
+    else if (!DialogIsFullscreen(id) && DialogGetWidth(id)!=StringToInt(StringWord(row,3))) { issue="width"; }
+    else if (!DialogIsFullscreen(id) && DialogGetHeight(id)!=StringToInt(StringWord(row,4))) { issue="height"; }
     else if (DialogIsEnabled(id)!=(StringWord(row,2)=="1")) { issue="enabled"; }
     else if (DialogIsImageVisible(id)!=(StringWord(row,9)=="1")) { issue="background"; }
     else if (DialogGetRenderPriority(id)!=StringToInt(StringWord(row,11))) { issue="priority"; }

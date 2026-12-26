@@ -259,6 +259,10 @@ function PlayerType(){return 1}
 function UMSX_OverlayIndex(){return 0}
 let expectedSeat=2;
 function UMSX_WindowVisibility(id,overlay,p,read){expect(read);return p===expectedSeat}
+let fullscreen=false;
+function DialogIsFullscreen(){return fullscreen}
+function DialogGetWidth(){return 77}
+function DialogGetHeight(){return 100}
 function DialogIsEnabled(){return true}
 function DialogIsImageVisible(){return false}
 function DialogGetRenderPriority(){return 1}
@@ -272,6 +276,13 @@ expect(UMSF49_VerifyWindow(probeKey,probeId));
 expectedSeat=1;
 expect(!UMSF49_VerifyWindow(probeKey,probeId) && errors.pop()[1].includes("visibility"));
 expectedSeat=2;
+for(const i of [2,3]){
+ let bad=sample.slice();bad[i]="0";bank.set(dataKey,bad.join(" "));
+ expect(!UMSF49_VerifyWindow(probeKey,probeId) && errors.pop()[1].includes(i===2?"width":"height"));
+ fullscreen=true;
+ expect(UMSF49_VerifyWindow(probeKey,probeId));
+ fullscreen=false;
+}
 for(const i of [1,8,10,11,12,13]){
  let bad=sample.slice();bad[i]=String(1-Number(bad[i]));bank.set(dataKey,bad.join(" "));
  expect(!UMSF49_VerifyWindow(probeKey,probeId) && errors.pop()[0]==="UMS.VerifyError");
