@@ -64,6 +64,24 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
     let destructive=false;
     let genericEvents=true;
     const lastReads=new Set();
+    // Only map-side typed leaves have the whole-record escape proof.
+    // Index every use by its AST path, including whitespace around dots.
+    const recordUses=new Set();
+    function recordLeaf(n) {
+        if(stamped || !membersAllowed.size || tag(n)!=="PropertyAccessExpression") return;
+        const parts=[];
+        while(tag(n)==="PropertyAccessExpression") {
+            parts.push(text(n.name));
+            n=n.expression;
+        }
+        if(tag(n)!=="Identifier") return;
+        parts.push(text(n));
+        const key=parts.reverse().join(".");
+        if(membersAllowed.has(key)) return key;
+    }
+    function privateField(key) {
+        return scalar.has(key) || (recordUses.has(key) && !collisions.has(key.split(".")[0]));
+    }
     function inspect(n) {
         const name=call(n);
         if (["VariableDeclaration","ParameterDeclaration"].includes(tag(n)) && n.parent!==file)
@@ -83,8 +101,10 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
                 lastReads.add(n.parent);
             }
         }
-        if (tag(n)==="Identifier" && scalar.has(text(n))) {
-            const key=text(n);
+        const leaf=recordLeaf(n);
+        if (leaf || (tag(n)==="Identifier" && scalar.has(text(n)))) {
+            const key=leaf || text(n);
+            if(leaf) recordUses.add(leaf);
             if (!refs.has(key)) refs.set(key,[]);
             refs.get(key).push(n);
         }
@@ -625,7 +645,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
                 // are independent of the original handler's stack.
                 if (withChildren && genericEvents && bindable(key) && writes.get(key)===1) {
                     const members=[];
-                    let closed=scalar.has(key) && !destructive && !aliases.size;
+                    let closed=privateField(key) && !destructive && !aliases.size;
                     bindings.add(bind);
                     for (let j=i+1;j<stop;j++) {
                         const x=expr(block[j]), assigned=binary(x)==="=";
@@ -673,7 +693,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
                                         available("PlayerGroupAll") && stable(value)) initialArt.add(handle);
                                 }
                             }
-                            closed=previouslyClosed && scalar.has(id);
+                            closed=previouslyClosed && privateField(id);
                         }
                         const args=[key,...argsAfterParent].join(", ");
                         const invoke=call(ctor)+"("+args+");";

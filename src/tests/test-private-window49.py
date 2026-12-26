@@ -96,3 +96,19 @@ for i in range(4):
 assert not single(evidence,"c_triggerControlTypeButton")
 assert not single(evidence[:-1]+[evidence[-1].replace("constructor","DialogControlDestroy")])
 print("PASS single staged image requires stock default, lifetime, supported child and no release")
+
+record = source.replace("int gv_ui; int gv_caption;", """
+struct Panel { int window; int caption; };
+Panel gv_panel;
+""").replace("gv_ui", "gv_panel.window").replace("gv_caption", "gv_panel.caption")
+assert inventory(record) == {"gv_panel.window": ["gv_panel.caption"]}
+for change in ("Alien(gv_panel);", "Alien(gv_panel.caption);", "Alien(gv_panel . caption);",
+               "DialogDestroy(gv_panel.window);", "gv_panel.caption=0;", "Panel gv_panel;"):
+    assert not inventory(record + "void Update(){" + change + "}"), change
+print("PASS record window closure rejects escaped, shadowed and reassigned members")
+
+nested = record.replace("Panel gv_panel;", "struct Root { Panel ui; }; Root gv_root;").replace(
+    "gv_panel.", "gv_root.ui.")
+assert inventory(nested) == {"gv_root.ui.window": ["gv_root.ui.caption"]}
+for change in ("Alien(gv_root.ui);", "Alien(gv_root);", "Panel copy; copy=gv_root.ui;"):
+    assert not inventory(nested + "void Update(){" + change + "}"), change
