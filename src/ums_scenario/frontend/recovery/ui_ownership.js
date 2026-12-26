@@ -1192,6 +1192,7 @@ function umsWidgets(file,text,lazy=[]) {
     // A selected ID or a relative anchor can survive recreation only if
     // every consumer has its own recovery route. Keep these out of the
     // unconditional constructor inventory until the typed pass checks it.
+    effects49.literalAnchors(widgetOwners,rawKinds,relativeControls,anchorUses,{path,claimIndices});
     const dependencies=umsControlConsumers(selectionUses,anchorUses,{tag,path});
     const rawControls=genericEvents && !shadowedConstants.has("c_invalidDialogControlId")
         ? rawKinds.filter(([i,kind])=>!shadowedConstants.has(kind) && !unsafeNative.has(widgetOwners[i][0])) : [];

@@ -3,6 +3,39 @@
 function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,shadowedConstants,containingFunction,visibilityOnly,borrowedReads}) {
     const uses=new Map(), factories=new Map(), helpers=new Map();
     const placements=new Map(), placementRefs=new Map();
+    // A later layout pass can position controls created by another helper.
+    // Bind only complete families with a single writer per endpoint. Require
+    // equal literal selectors so the runtime can validate both ends per cell.
+    function literalAnchors(owners,raw,relative,anchors,{path,claimIndices}) {
+        const unique=new Map(), types=new Set(raw.map(row=>row[0]));
+        owners.forEach(([key,role],site)=>{
+            if(role==="Control") unique.set(key,unique.has(key)?null:site);
+        });
+        for(const [key,site] of unique) {
+            if(!types.has(site) || !key.includes("[]")) continue;
+            const links=[];
+            let closed=true;
+            for(const ref of uses.get(key)||[]) {
+                const expr=ref.parent;
+                if(call(expr)!=="DialogControlSetPositionRelative" || expr.arguments[0]!==ref) continue;
+                const host=expr.arguments[3], to=host && path(host);
+                const left=claimIndices(ref), right=host && claimIndices(host);
+                if(!sdkUI(expr) || !types.has(unique.get(to)) || key===to ||
+                   !left || !right || left.join()!==right.join() ||
+                   !left.every(n=>/^(0|[1-9][0-9]{0,8})$/.test(n))) {
+                    closed=false;
+                    break;
+                }
+                links.push([ref,host,to]);
+            }
+            if(!closed || !links.length || new Set(links.map(row=>row[2])).size!==1) continue;
+            for(const [ref,host,to] of links) {
+                placementRefs.set(ref,to);
+                anchors.set(host,site);
+            }
+            relative.push([site,links[0][2]]);
+        }
+    }
     function anchorRun(statements,at,host) {
         const name=spell(host);
         if(!/^[a-zA-Z_]\w*(?:\.[a-zA-Z_]\w*)*$/.test(name)) return at;
@@ -465,5 +498,5 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,shadowedConsta
         }
         return output;
     }
-    return {staged,stagedPositions,selectors,anchorRun,placements,localRoutes,observe,factory,collect,windows,literalCells,delayedClicks};
+    return {staged,stagedPositions,selectors,literalAnchors,anchorRun,placements,localRoutes,observe,factory,collect,windows,literalCells,delayedClicks};
 }
