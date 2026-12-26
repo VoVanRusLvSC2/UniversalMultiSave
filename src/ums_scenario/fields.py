@@ -1028,6 +1028,16 @@ def generate(
     profiles.update(checked_profiles)
     if profiles:
         lines.append(galaxy("Decoration49"))
+    # Delayed event choices can target a reconstructed child even when
+    # no independent live-control arrays exist in this script.
+    if expanded and (live_links or children):
+        from .compiler import delayed_clicks
+        graph.delayed_clicks = delayed_clicks.collect(source, rows, fixed_triggers, scripts.include_names, report)
+        if graph.delayed_clicks:
+            signature = (signature, "delayed-clicks49", sorted(graph.delayed_clicks.items()))
+            delayed_clicks.emit(lines, checks, stock_checks, graph.delayed_clicks)
+            report[:] = [r.replace("Same-session click ID only","Event choice rebound after layout")
+                         if r.startswith("EventToken\t") and r.split("\t")[2] in graph.delayed_clicks else r for r in report]
     if live_links:
         from .verification.ui_contracts import describe_live_controls
         describe_live_controls(report, live_links, raw, displaced)
@@ -1036,13 +1046,6 @@ def generate(
                               {r.split("\t")[2] for r in report if r.startswith(("ProjectedChild48\t","SplitChild48\t"))})
         decorations.describe(report, profiles)
         from .verification import graph_controls
-        from .compiler import delayed_clicks
-        graph.delayed_clicks = delayed_clicks.collect(source, rows, fixed_triggers, scripts.include_names, report)
-        if graph.delayed_clicks:
-            signature = (signature, "delayed-clicks49", sorted(graph.delayed_clicks.items()))
-            delayed_clicks.emit(lines, checks, stock_checks, graph.delayed_clicks)
-            report[:] = [r.replace("Same-session click ID only","Event choice rebound after layout")
-                         if r.startswith("EventToken\t") and r.split("\t")[2] in graph.delayed_clicks else r for r in report]
         graph_controls.describe(source, report, graph, raw, displaced, scripts.include_names,
                                 {name: rules[0][2] for name, rules in routes if name in positioned
                                  and len(rules)==1 and not rules[0][0] and rules[0][1]=="c_triggerControlTypePanel"})

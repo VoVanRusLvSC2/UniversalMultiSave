@@ -57,6 +57,12 @@ def verified_routes(report, *, projected_only=False):
     return {(r[2], r[4]) for r in (line.split("\t") for line in report) if r[0] in types}
 
 
+def unresolved_uses(graph, path, escapes):
+    """Only discharge comparisons rebound by the verified layout pass."""
+    return [reason for reason in escapes if not (reason.startswith("dispatch:") and
+            any(shape(target)==shape(path) for target in graph.delayed_clicks.get(reason[9:], ())))]
+
+
 def describe(source, report, graph, raw, displaced, includes, panels=None):
     if not graph.edges:
         return
@@ -88,9 +94,8 @@ def describe(source, report, graph, raw, displaced, includes, panels=None):
             report.append(f"GraphGap49\tControl\t{path}\tNo closed use set")
             continue
         makers, writes, events, escapes, baseline = fact
-        escapes = [reason for reason in escapes if not (reason.startswith("dispatch:") and
-                   any(shape(target)==shape(path) for target in graph.delayed_clicks.get(reason[9:], ())))]
         kind = raw[path].removeprefix("c_triggerControlType")
+        escapes = unresolved_uses(graph, path, escapes)
         checkbox = kind == "CheckBox" and makers == ["libNtve_gf_CreateDialogItemCheckBox"]
         if (not checkbox and kind not in {"Image", "Label", "Button"}) or len(makers) != 1 or escapes:
             report.append(f"GraphGap49\tControl\t{path}\t{kind} origins={makers} escapes={escapes}")
@@ -244,6 +249,7 @@ def built_controls(source, report, graph, raw, children, includes, staged=None, 
             continue
         kind = native.removeprefix("c_triggerControlType")
         makers, writes, events, escapes, baseline = uses[name]
+        escapes = unresolved_uses(graph, path, escapes)
         checkbox = kind == "CheckBox" and makers == ["libNtve_gf_CreateDialogItemCheckBox"]
         if (not checkbox and kind not in {"Label", "Button", "Image"}) or escapes or len(makers)!=1:
             continue
