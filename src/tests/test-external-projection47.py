@@ -61,6 +61,14 @@ def audit(script):
     stream=list(tokens(script))
     verify_external_layouts(stream,pairs(stream),report.splitlines())
 audit(code)
+tracked=code.replace("DataTableSetString(true,xmlKey,layout)", "DataTableSetString(true,UMSX_TableKey(xmlKey),layout)")
+try:
+    audit(tracked)
+except ValueError:
+    pass
+else:
+    raise AssertionError("unverified table indirection")
+audit('string UMSX_TableKey(string name){string indexKey; if(name==null||name==""||StringSub(name,1,3)=="UMS"||StringLength(name)>128){return name;} return name;}' + tracked)
 for invalid in ("UMSF49_SaveLayout(k,", "DataTableValueRemove(true,xmlKey);"):
     try:
         audit(code.replace(invalid,"Bad"))

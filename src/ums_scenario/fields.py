@@ -88,6 +88,8 @@ def generate(
     if expanded and scripts and not ui_retirement["all_controls"]:
         frames.update(scripts.stock_members)
     stock = set(frames)
+    transparent = {path for path, layout in (scripts.transparent_layouts.items() if scripts else ())
+                   if path in frames and len(frames[path])==1 and next(iter(frames[path]))[2]==layout}
     external_layouts = {path for path, routes in frames.items()
                         if scripts and path in scripts.stock_members and len(routes)==1
                         and not next(iter(routes))[0] and "[" not in path}
@@ -727,6 +729,9 @@ def generate(
     lines = [galaxy("LibraryLayout")] if grids else []
     if external_layouts:
         lines.append(galaxy("ExternalLayout49"))
+    if transparent:
+        lines.append(galaxy("TransparentLayout49"))
+        signature=(signature,"transparent-layout49",sorted(transparent))
     if any({"@offsetX", "@offsetY"}.intersection(args) for _, (_, args, _) in rebuild.values()):
         lines.append(galaxy("WidgetOffsets48"))
     private_images = scripts.private_images.keys() & rebuild.keys() & factory_positions
@@ -1038,7 +1043,7 @@ def generate(
             isolated=isolated, observed=observed, dormant=dormant, click_ids=click_ids,
             widget_slots=widget_slots, unbound_cells=unbound_cells, rebuild=rebuild, scalar=scalar,
             factory_positions=factory_positions, reset_labels=reset_labels, children=children,
-            staged=(staged if expanded else {}), frames=frames, external_layouts=external_layouts, seat_pairs=seat_pairs,
+            staged=(staged if expanded else {}), frames=frames, external_layouts=external_layouts, transparent=transparent, seat_pairs=seat_pairs,
             paired=paired, builders=builders, private=private,
             reset_parents=(reset_parents if expanded else {}), positioned=positioned,
             position_panels=position_panels,

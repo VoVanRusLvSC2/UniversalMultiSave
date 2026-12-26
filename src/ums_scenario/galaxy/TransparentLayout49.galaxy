@@ -1,0 +1,25 @@
+// For a transparent template, the absence of a fade means inherited
+// zero opacity. Reset only seats with a later tracked override.
+void UMSF49_RestoreTransparent(string key,int id) {
+    int seat=1;
+    int player;
+    int reset=0;
+    string row;
+    while (seat<c_maxPlayers) {
+        row=key+"u"+IntToString(seat);
+        player=UMS_GetMappedPlayer(seat);
+        if (player>0 && player<c_maxPlayers && PlayerType(player)==c_playerTypeUser &&
+            PlayerStatus(player)==c_playerStatusActive && UMS_LoadInt(row+"Type")>0 &&
+            !UMS_LoadBool(row+"F") && DataTableValueExists(true,"UMS.fade."+IntToString(id)+"."+IntToString(player))) {
+            reset=reset|(1<<player);
+        }
+        seat+=1;
+    }
+    UMSX_Control(key,id,false);
+    if (DataTableGetString(true,"UMS.VerifyError")!="") { return; }
+    player=1;
+    while (player<c_maxPlayers) {
+        if ((reset&(1<<player))!=0) { DialogControlFadeTransparency(id,PlayerGroupSingle(player),0.0,100.0); }
+        player+=1;
+    }
+}

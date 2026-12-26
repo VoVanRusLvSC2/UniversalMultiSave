@@ -73,6 +73,7 @@ class UiBindings:
     staged: Mapping
     frames: Mapping
     external_layouts: Collection
+    transparent: Collection
     seat_pairs: Mapping
     paired: Mapping
     builders: Mapping
@@ -527,6 +528,9 @@ def transfer(lines: list[str], plan: FieldLayout,
                         from .analysis.ui_factory import worker_transfer
                         stmt = worker_transfer(v, ui.image_recipes[path])
                     if path in ui.frames:
+                        if path in ui.transparent:
+                            stmt=f"UMSF49_RestoreTransparent(k,{v});"
+                            output.report.append(f"TransparentLayout49\tControl\t{path}\tInherited zero opacity")
                         choices = []
                         for indices, kind, layout in ui.frames[path]:
                             condition = " && ".join(f"i{j}=={value}" for j, value in enumerate(indices) if value!="*")

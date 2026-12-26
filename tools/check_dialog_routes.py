@@ -498,6 +498,9 @@ def verify_shared_ui(stream, ends, rows):
 
 def verify_external_layouts(stream, ends, rows):
     entries=[r.split("\t") for r in rows if r.startswith("ExternalLayout49\t")]
+    transparent=[r.split("\t")[2] for r in rows if r.startswith("TransparentLayout49\t")]
+    if not set(transparent)<={r[2] for r in entries}:
+        raise ValueError("Missing external source for transparent frame")
     if not entries:
         return
     from ums_scenario.templates import galaxy
@@ -505,8 +508,22 @@ def verify_external_layouts(stream, ends, rows):
     words=[t.text for t in stream]
     compact="".join(words)
     expected="".join(t.text for t in tokens(galaxy("ExternalLayout49")))
-    if compact.count(expected)!=1:
+    # The table tracker wraps computed keys. Its reserved-prefix return
+    # must precede all journal writes for this scoped UMS.xml marker.
+    variants=[expected]
+    if 'stringUMSX_TableKey(stringname){stringindexKey;if(name==null||name==""||StringSub(name,1,3)=="UMS"||StringLength(name)>128){returnname;}' in compact:
+        variants.append(expected.replace("DataTableSetString(true,xmlKey,layout)",
+                                         "DataTableSetString(true,UMSX_TableKey(xmlKey),layout)"))
+    if sum(compact.count(v) for v in variants)!=1:
         raise ValueError("Missing or altered external layout guard")
+    if transparent:
+        helper="".join(t.text for t in tokens(galaxy("TransparentLayout49")))
+        if compact.count(helper)!=1:
+            raise ValueError("Missing inherited alpha reset")
+        normalized="".join("k" if re.fullmatch("umsLocal_k_*",word) else word for word in words)
+        for field in transparent:
+            if normalized.count(f"UMSF49_RestoreTransparent(k,{field});")!=1:
+                raise ValueError(f"Missing inherited alpha route for {field}")
     saves=[]
     for i, word in enumerate(words):
         if word=="UMS_AutoSave" and words[i+1:i+2]==["("]:

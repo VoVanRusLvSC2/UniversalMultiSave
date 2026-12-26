@@ -156,7 +156,7 @@ def reference_targets(code, names, folder):
     return result
 
 
-def external_state(folder, code, dependencies, warnings, timed=None, private=None, refs=None, layouts=None, vision=None, widgets=None, projected=None, clocks=None, startup=None, session_modes=None, waits=None, loops=None, library_graph=None):
+def external_state(folder, code, dependencies, warnings, timed=None, private=None, refs=None, layouts=None, vision=None, widgets=None, projected=None, clocks=None, startup=None, session_modes=None, waits=None, loops=None, library_graph=None, transparent=None):
     doc = folder / "DocumentInfo"
     if not doc.is_file():
         return []
@@ -370,6 +370,13 @@ def external_state(folder, code, dependencies, warnings, timed=None, private=Non
             break
         else:
             warnings.append(f"ExternalSkipped\tlibrary\t{lib}\tSource unavailable")
+    if layouts and transparent is not None:
+        from .layout_defaults import documents, transparent_routes
+        try:
+            docs = documents([*mods, folder], read_member)
+            transparent.update(transparent_routes(layouts, docs))
+        except (ValueError, OSError, ET.ParseError) as exc:
+            warnings.append(f"ExternalLayoutDeferred\tControl\tXML defaults\t{exc}")
     if startup is not None and callbacks:
         from .library_triggers import prove_bindings
         try:
