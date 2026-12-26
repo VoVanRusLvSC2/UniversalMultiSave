@@ -246,3 +246,10 @@ delete table["UMS.art.Head_Old2"];
 if(UMSF49_ArtHistory("Head",0,head)||error!=="UMS.Block")throw Error("bad save");
 """)
 print("PASS repeated artwork publications, rollback, empty state, history corruption x100")
+
+# Resume workers separate the publication from the original constructor.
+worker='void Resume(){if(true){gv_panel.lv_window = DialogLastCreated();}}'
+handoff=Handoffs('// 🚀', worker)
+assert handoff.bind_art(field)
+assert handoff.workers().count('UMSF49_ArtHandoff(')==1
+assert not Handoffs(worker, worker.replace("Resume","Second")).bind_art(field)

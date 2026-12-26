@@ -50,8 +50,8 @@ class Handoffs:
             return sites
         ends = {start: end for start, end, _, name, arity in tree["calls"]
                 if name == "DialogLastCreated" and not arity}
-        for name, axes, start in tree["widgets"]["assignmentAxes"]:
-            if start in ends and not axes:
+        for name, start in tree["widgets"]["dialogPublications"]:
+            if start in ends:
                 sites[name].append((start, ends[start]))
         return sites
 
