@@ -136,6 +136,35 @@ bool UMSF49_SharedLabel(string key,int id,bool before) {
     return true;
 }
 
+bool UMSF49_SharedEdit(string key,int id,bool before) {
+    int owner=0;
+    int seats=UMS_LoadInt(key+"Seats48");
+    int p=1;
+    int q;
+    string k;
+    if (!before && id>0) { owner=DialogControlGetDialog(id); }
+    if (!UMSF49_SeatRecord(key,id,owner,c_triggerControlTypeEditBox,before,c_triggerControlTypeEditBox+2)) { return false; }
+    while (p<c_maxPlayers) {
+        if ((seats&(1<<p))!=0) {
+            k=key+"u"+IntToString(p);
+            if ((UMS_LoadInt(k+"Prop")&128)==0 || !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"S"+k+"128")) {
+                if (before) { DataTableSetString(true,"UMS.Block","Missing edit text "+k); }
+                else { DataTableSetString(true,"UMS.VerifyError","Missing edit text "+k); }
+                return false;
+            }
+            if (!before) {
+                q=UMS_GetMappedPlayer(p);
+                if (q>0 && q<c_maxPlayers && PlayerType(q)==c_playerTypeUser && PlayerStatus(q)==c_playerStatusActive && DialogControlGetPropertyAsString(id,c_triggerControlPropertyEditText,q)!=UMS_LoadString(k+"128")) {
+                    DataTableSetString(true,"UMS.VerifyError","Shared edit text mismatch "+k+" P"+IntToString(q));
+                    return false;
+                }
+            }
+        }
+        p+=1;
+    }
+    return true;
+}
+
 bool UMSF49_SharedCheck(string key,int id,bool before) {
     int owner=0;
     if (!before && id>0) { owner=DialogControlGetDialog(id); }

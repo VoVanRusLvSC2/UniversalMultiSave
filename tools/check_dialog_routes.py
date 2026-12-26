@@ -293,6 +293,7 @@ def verify_shared_ui(stream, ends, rows):
     seat_routes = {}
     buttons = set()
     raw_buttons = {}
+    edits = set()
     native_labels = set()
     for line in rows:
         if line.startswith("SharedRawButton49\t"):
@@ -315,6 +316,12 @@ def verify_shared_ui(stream, ends, rows):
             if role!="Control" or field in stock_labels or "[" in field or kind not in {"Label","Image"}:
                 raise ValueError(f"Bad shared artwork {field}")
             artwork[field]=kind
+            stock_labels[field]=owner
+        if line.startswith("SharedEdit49\t"):
+            _,role,field,owner=line.split("\t")
+            if role!="Control" or field in stock_labels or not field.endswith("[i0]"):
+                raise ValueError(f"Bad shared edit {field}")
+            edits.add(field)
             stock_labels[field]=owner
         if line.startswith("SharedNativeLabel49\t"):
             _,role,field,owner=line.split("\t")
@@ -453,7 +460,8 @@ def verify_shared_ui(stream, ends, rows):
             if key not in claims:
                 continue
             kind, field = claims[key]
-            probe = ("UMSF49_ArtworkLabel" if field in native_labels else
+            probe = ("UMSF49_SharedEdit" if field in edits else
+                     "UMSF49_ArtworkLabel" if field in native_labels else
                      "UMSF49_Artwork"+artwork[field] if field in artwork else
                      "UMSF49_SharedButton" if field in buttons else
                      "UMSF49_SharedCheck" if field in seat_routes else "UMSF49_SharedLabel")
@@ -542,7 +550,7 @@ def verify_shared_ui(stream, ends, rows):
                         elif parent_field not in prepared:
                             raise ValueError(f"Shared control before parent {field}")
                     if fn=="UMS_AutoPrepareFields":
-                        if field in artwork or field in raw_buttons or field in native_labels:
+                        if field in artwork or field in raw_buttons or field in native_labels or field in edits:
                             expected.append("if(mask==0&&p>0){UMS_RegisterControl(k,0);UMSL47_ForgetControl(p);DialogControlDestroy(p);p=0;}")
                         expected.append("p="+factory+"(p);")
                         if kind=="Dialog":

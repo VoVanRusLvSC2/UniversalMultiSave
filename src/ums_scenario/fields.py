@@ -1077,7 +1077,9 @@ def generate(
                 signature=(signature,"branch-order49",graph.branch_runs)
     if shared_recipes and (shared_recipes.raw_buttons or shared_recipes.native_labels):
         signature=(signature,"shared-native49",sorted(shared_recipes.raw_buttons),sorted(shared_recipes.native_labels))
-    if shared_recipes and (shared_recipes.artwork or shared_recipes.raw_buttons or shared_recipes.native_labels):
+    if shared_recipes and shared_recipes.edits:
+        signature=(signature,"shared-edit49",sorted(shared_recipes.edits))
+    if shared_recipes and (shared_recipes.edits or shared_recipes.artwork or shared_recipes.raw_buttons or shared_recipes.native_labels):
         if not any("void UMSL47_ForgetControl(" in line for line in lines):
             lines.append(galaxy("ForgetControl"))
         signature=(signature,"shared-artwork49",sorted(shared_recipes.artwork.items()))

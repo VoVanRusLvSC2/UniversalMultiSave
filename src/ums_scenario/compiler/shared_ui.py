@@ -108,10 +108,11 @@ class Families(dict):
         self.buttons = set()
         self.raw_buttons = set()
         self.native_labels = set()
+        self.edits = set()
 
     @property
     def stock(self):
-        return self.labels | self.checkboxes | self.buttons | self.native_labels | set(self.artwork)
+        return self.labels | self.checkboxes | self.buttons | self.native_labels | self.edits | set(self.artwork)
 
 
 def project(source, shared, rows, report, recipes, excluded):
@@ -217,6 +218,17 @@ def factories(source, shared, rows, report, excluded=(), startup=()):
             body += (galaxy("SharedUIOwner").replace("@key",key).replace("@handle",handle)
                      .replace("@count",str(dimensions[parent_path])))
             recipes.owner_checks.add(path)
+            # Keyboard input changes without a setter. Only native edit boxes
+            # with known placement are safe for live string readback.
+            if (info["create"] == "DialogControlCreate" and args[1:] == ["c_triggerControlTypeEditBox"]
+                    and not info.get("before") and name in uses and parent in uses
+                    and set(uses[name]) <= {"initialize", "DialogControlSetVisible", "DialogControlSetEnabled"}
+                    and set(uses[parent]) <= {"initialize", "DialogIsVisible", "DialogSetVisible"}
+                    and sorted(m for m, _ in info["setters"]) == ["DialogControlSetPosition", "DialogControlSetSize"]
+                    and all(params[0] == "PlayerGroupAll()" for _, params in info["setters"])
+                    and tree.get("sharedStartup") and path.endswith("[i0]")):
+                recipes.edits.add(path)
+                report.append(f"SharedEdit49\tControl\t{path}\t{parent_path}")
             # A native caption has its own constructor defaults. A later
             # style or tint override would require private replacement.
             if (info["create"]=="libNtve_gf_CreateDialogItemLabel" and not info.get("before")
@@ -313,7 +325,7 @@ def transfer(path, kind, loops, action, track, factories=None):
             bind = galaxy("SharedUIWindow" if kind == "Dialog" else "SharedUIBind")
             if path in factories.retired:
                 head+=f"\n    if (mask==0 && p>0) {{ {factories.retired[path]}=p; }}"
-            if path in factories.artwork or path in factories.raw_buttons or path in factories.native_labels:
+            if path in factories.artwork or path in factories.raw_buttons or path in factories.native_labels or path in factories.edits:
                 bind += galaxy("SharedArtworkRelease49")
             template = head + "\n" + before + bind + tail
     if window and action in ("Save","Check","Prepare","Restore"):
@@ -330,6 +342,8 @@ def transfer(path, kind, loops, action, track, factories=None):
             template = template.replace("UMSF49_SharedLabel(", "UMSF49_Artwork"+factories.artwork[path]+"(")
         if path in factories.native_labels:
             template = template.replace("UMSF49_SharedLabel(", "UMSF49_ArtworkLabel(")
+        if path in factories.edits:
+            template = template.replace("UMSF49_SharedLabel(", "UMSF49_SharedEdit(")
         if path in factories.buttons:
             template = template.replace("UMSF49_SharedLabel(", "UMSF49_SharedButton(").replace("Shared label", "Shared button")
         if path in factories.checkboxes:
