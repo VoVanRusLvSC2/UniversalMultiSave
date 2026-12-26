@@ -35,7 +35,8 @@ function umsConditionalWindows(fn,visit,ctx) {
         const statements=branch.statements;
         const first=expr(statements[0]);
         if (call(first)!=="DialogCreate" || !sdk(first) || !first.arguments.every(literal)) return;
-        let pending="DialogLastCreated", owner="", fresh=false, list=false, end=statements.length;
+        let pending="DialogLastCreated", owner="", fresh=false, list=false;
+        const journalRows=new Set();
         const assigned=new Set();
         for (let i=1;i<statements.length;i++) {
             const node=expr(statements[i]);
@@ -71,14 +72,15 @@ function umsConditionalWindows(fn,visit,ctx) {
                 // The live row journal supplies labels and selection, including
                 // later player-specific edits. Never append constructor rows.
                 if (list && !pending && ["DialogControlAddItem","DialogControlSelectItem"].includes(name)) {
-                    end=Math.min(end,i);
+                    journalRows.add(node);
                     continue;
                 }
                 if (!controls.has(name)) return;
             }
-            if (end!==statements.length) return;
         }
-        if (!pending && assigned.size>=2) visit(fn,statements.slice(0,end));
+        // Removing the journal operations must not discard subsequent
+        // controls or their geometry in the same branch.
+        if (!pending && assigned.size>=2) visit(fn,statements.filter(s=>!journalRows.has(expr(s))));
     }
     umsWindowBranches(fn,tag,project);
 }

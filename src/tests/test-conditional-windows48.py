@@ -68,67 +68,94 @@ for bad in [
 assert prepare(source.replace("if (ChooseMode()) {","if (ChooseMode()) {} else {"))[0].scalar_widgets
 print("PASS conditional family requires complete declared slots, stable arguments and isolated UI-only construction")
 
-vm=widget_vm(code)
-vm.eval("""
-let gv_ui={lv_window:0,lv_buttons:[0,0,0],lv_list:0},checks=0,mode=true;
-const c_triggerControlTypePulldown=8,PlayerGroupAll=()=>1;
-const libNtve_gf_CreateDialogItemButton=libNtve_gf_CreateDialogItemImage;
-const DialogControlCreate=libNtve_gf_CreateDialogItemImage;
-function ChooseMode(){checks++;return mode}
-function GrantReward(){grants++}
-function DialogSetVisible(){}
-function DialogControlSetPosition(){}
-function DialogControlSetSize(){}
-const rowsById=new Map(), selections=new Map();
-const c_maxPlayers=2,c_playerTypeUser=1,c_playerStatusActive=1;
-const PlayerType=()=>1,PlayerStatus=()=>1,PlayerGroupHasPlayer=()=>true;
-const libA55E0401_gv_ums_src=0,libA55E0401_gv_ums_sec=0;
-const UMS_SaveText=UMS_SaveString,UMS_LoadText=k=>bank.get(k);
-function DataTableSetText(_,k,v){table.set(k,v)}
-function DataTableGetText(_,k){return table.get(k)}
-function UMSX_BankKeyExists(_,sec,k){return bank.has(k.replace(/^(NameT|I)/,""))}
-function UMSX_Mismatch(k,p,name,a,b){if(a!==b)throw Error(name)}
-function DialogControlGetItemCount(id){return rowsById.get(id)?.length||0}
-function DialogControlRemoveAllItems(id){rowsById.set(id,[])}
-function DialogControlGetSelectedItem(id){return selections.get(id)||0}
-function DialogControlClearSelectedItem(id){selections.delete(id)}
-function DialogControlAddItem(id,g,s){rowsById.set(id,[...(rowsById.get(id)||[]),s])}
-function DialogControlSelectItem(id,g,n){selections.set(id,n)}
-const payload=UMSL_Widget;
-UMSL_Widget=function(k,id,parent,control,save){
- payload(k,id,parent,control,save);
- if(!control||id!==gv_ui.lv_list)return;
- UMSX_ListRows(k,id,1,1,save);
-};
-""")
-# Run the actual label observer and list replay against simulated native rows.
-controls=Path("mod/tracked/DialogControls.galaxy").read_text(encoding="utf-8-sig")
-banks=Path("mod/tracked/Banks.galaxy").read_text(encoding="utf-8-sig")
-helpers=controls[:controls.index("void UMSX_RemoveItem")]+banks[banks.index("bool UMSX_ListValid"):banks.index("void UMSX_Control(")]
-install(vm,helpers.replace("string UMSX_ListKey","int UMSX_ListKey")
-        .replace("playergroup ","int ").replace("text value","int value"))
-install(vm,hud[:hud.index("struct Menu")]+hud[hud.index("void Build"):].replace("DialogControlAddItem(","UMSX_AddItem("))
-install(vm,Path("ums_scenario/galaxy/ObservedWidget.galaxy").read_text(encoding="utf-8-sig"))
-install(vm,code[code.index("void UMSX_Scalar"):code.index("void UMSL47_ForgetControl")])
-install(vm,code[code.index("void UMS_AutoSave"):code.index("void UMS_AutoRestore")])
-install(vm,code[code.index("void UMS_AutoPrepareFields"):code.index("void UMS_BindScenario")])
-vm.eval("""
-UMS_AutoSave();Build();UMS_AutoPrepareFields();
-if(engine.size||pictures.size)throw Error("future panel");
-Build();
-UMSX_AddItem(gv_ui.lv_list,1,"C");
-DialogControlSelectItem(gv_ui.lv_list,1,3);
-UMS_AutoSave();mode=false;
-for(let i=0;i<100;i++){
- if(i%2===0)Drop();
- else UMSL47_DialogControlDestroy(gv_ui.lv_buttons[2]);
- UMS_AutoPrepareFields();UMS_AutoPrepareFields();
- if(engine.size!==1||pictures.size!==3||checks!==2||grants!==2)throw Error("repeated action");
- for(let id of [...gv_ui.lv_buttons.slice(1),gv_ui.lv_list]){
-  if(pictures.get(id)!==gv_ui.lv_window)throw Error("wrong owner");
- }
- if(rowsById.get(gv_ui.lv_list).join()!=="A,B,C"||selections.get(gv_ui.lv_list)!==3)throw Error("list drift");
- if(errors.length)throw Error(JSON.stringify(errors));
-}
-""")
-print("PASS conditional restore x100 with list codec, absent branch, parent or child loss and no repeated choice or reward")
+# The first list is populated before a second list and a final button.
+# Keep both factories without re-appending rows or replaying the choice.
+start=source.index("        DialogControlCreate")
+stop=source.index("\n    }",start)
+first=source[start:stop]
+last=source[source.index("        libNtve_gf_CreateDialogItemButton"):source.index("        libNtve_gf_CreateDialogItemButton",source.index("        libNtve_gf_CreateDialogItemButton")+1)]
+multi=source.replace("int lv_list;", "int lv_list; int lv_other; int lv_tail;").replace(
+    first,first+"\n"+first.replace("lv_list","lv_other")+"\n"+last.replace("lv_buttons[1]","lv_tail"))
+both,original=prepare(multi)
+expanded,details=generate("",[],[],expanded=True,scripts=both)
+members=scalar_widgets(details.splitlines())
+assert len(members)==6,details[:900]
+verify_worker(expanded)
+items=list(tokens(expanded))
+verify_scalar_widgets(items,pairs(items),members,details.splitlines())
+for op in ("DialogControlAddItem(", "DialogControlSelectItem(", "ChooseMode(", "GrantReward("):
+    assert op in original and op not in expanded
+print("PASS multiple populated lists retain following controls without replaying rows")
+def exercise(code,hud,multiple):
+    vm=widget_vm(code)
+    vm.eval("const multiple="+str(multiple).lower())
+    vm.eval("""
+    let gv_ui={lv_window:0,lv_buttons:[0,0,0],lv_list:0,lv_other:0,lv_tail:0},checks=0,mode=true;
+    const c_triggerControlTypePulldown=8,PlayerGroupAll=()=>1;
+    const libNtve_gf_CreateDialogItemButton=libNtve_gf_CreateDialogItemImage;
+    const DialogControlCreate=libNtve_gf_CreateDialogItemImage;
+    function ChooseMode(){checks++;return mode}
+    function GrantReward(){grants++}
+    function DialogSetVisible(){}
+    function DialogControlSetPosition(){}
+    function DialogControlSetSize(){}
+    const rowsById=new Map(), selections=new Map();
+    const c_maxPlayers=2,c_playerTypeUser=1,c_playerStatusActive=1;
+    const PlayerType=()=>1,PlayerStatus=()=>1,PlayerGroupHasPlayer=()=>true;
+    const libA55E0401_gv_ums_src=0,libA55E0401_gv_ums_sec=0;
+    const UMS_SaveText=UMS_SaveString,UMS_LoadText=k=>bank.get(k);
+    function DataTableSetText(_,k,v){table.set(k,v)}
+    function DataTableGetText(_,k){return table.get(k)}
+    function UMSX_BankKeyExists(_,sec,k){return bank.has(k.replace(/^(NameT|I)/,""))}
+    function UMSX_Mismatch(k,p,name,a,b){if(a!==b)throw Error(name)}
+    function DialogControlGetItemCount(id){return rowsById.get(id)?.length||0}
+    function DialogControlRemoveAllItems(id){rowsById.set(id,[])}
+    function DialogControlGetSelectedItem(id){return selections.get(id)||0}
+    function DialogControlClearSelectedItem(id){selections.delete(id)}
+    function DialogControlAddItem(id,g,s){rowsById.set(id,[...(rowsById.get(id)||[]),s])}
+    function DialogControlSelectItem(id,g,n){selections.set(id,n)}
+    const payload=UMSL_Widget;
+    UMSL_Widget=function(k,id,parent,control,save){
+     payload(k,id,parent,control,save);
+     if(!control||!(id===gv_ui.lv_list||id===gv_ui.lv_other))return;
+     UMSX_ListRows(k,id,1,1,save);
+    };
+    """)
+    # Run the actual label observer and list replay against simulated native rows.
+    controls=Path("mod/tracked/DialogControls.galaxy").read_text(encoding="utf-8-sig")
+    banks=Path("mod/tracked/Banks.galaxy").read_text(encoding="utf-8-sig")
+    helpers=controls[:controls.index("void UMSX_RemoveItem")]+banks[banks.index("bool UMSX_ListValid"):banks.index("void UMSX_Control(")]
+    install(vm,helpers.replace("string UMSX_ListKey","int UMSX_ListKey")
+            .replace("playergroup ","int ").replace("text value","int value"))
+    install(vm,hud[:hud.index("struct Menu")]+hud[hud.index("void Build"):].replace("DialogControlAddItem(","UMSX_AddItem("))
+    install(vm,Path("ums_scenario/galaxy/ObservedWidget.galaxy").read_text(encoding="utf-8-sig"))
+    install(vm,code[code.index("void UMSX_Scalar"):code.index("void UMSL47_ForgetControl")])
+    install(vm,code[code.index("void UMS_AutoSave"):code.index("void UMS_AutoRestore")])
+    install(vm,code[code.index("void UMS_AutoPrepareFields"):code.index("void UMS_BindScenario")])
+    vm.eval("""
+    UMS_AutoSave();Build();UMS_AutoPrepareFields();
+    if(engine.size||pictures.size)throw Error("future panel");
+    Build();
+    UMSX_AddItem(gv_ui.lv_list,1,"C");
+    DialogControlSelectItem(gv_ui.lv_list,1,3);
+    UMS_AutoSave();mode=false;
+    for(let i=0;i<100;i++){
+     if(i%2===0)Drop();
+     else UMSL47_DialogControlDestroy(gv_ui.lv_buttons[2]);
+     UMS_AutoPrepareFields();UMS_AutoPrepareFields();
+     if(engine.size!==1||pictures.size!==(multiple?5:3)||checks!==2||grants!==2)throw Error("repeated action");
+     for(let id of [...gv_ui.lv_buttons.slice(1),gv_ui.lv_list]){
+      if(pictures.get(id)!==gv_ui.lv_window)throw Error("wrong owner");
+     }
+     if(rowsById.get(gv_ui.lv_list).join()!=="A,B,C"||selections.get(gv_ui.lv_list)!==3)throw Error("list drift");
+     if(multiple){
+      if(pictures.get(gv_ui.lv_tail)!==gv_ui.lv_window||pictures.get(gv_ui.lv_other)!==gv_ui.lv_window)throw Error("lost sibling");
+      if(rowsById.get(gv_ui.lv_other).join()!=="A,B"||selections.get(gv_ui.lv_other)!==1)throw Error("sibling row drift");
+     }
+     if(errors.length)throw Error(JSON.stringify(errors));
+    }
+    """)
+    print("PASS conditional restore x100 with list codec, absent branch, parent or child loss and no repeated choice or reward")
+
+exercise(code,hud,False)
+exercise(expanded,original,True)
