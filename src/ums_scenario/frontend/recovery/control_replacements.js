@@ -343,6 +343,13 @@ function umsCursorExit({tag,spell,call,defs,hiddenCalls,sdkUI,stockType,safeArgu
     // valid in a guard. Bank mutations and waits stay outside this proof.
     for(const name of ["PlayerStatus","PlayerType"])
         if(umsControlTail.has(name)) neutral.set(name,umsControlTail.get(name));
+    // A user helper may update an explicit handle after a handoff. Its
+    // arguments and every nested call must still avoid LastCreated. Keep
+    // these effects out of the replay and constructor-argument catalogs.
+    for(const [name,count] of umsDimensionReads) neutral.set(name,count);
+    for(const name of ["libNtve_gf_SetDialogItemImage","libNtve_gf_SetDialogItemStyle",
+                       "libNtve_gf_SetDialogItemText","libNtve_gf_SetDialogItemColor"])
+        if(umsControlArities.get(name)===3) neutral.set(name,3);
     const independent=umsControlBoundary({tag,call,defs,hiddenCalls},neutral);
     const knownWindow=new Set(["DialogCreate","DialogSetVisible","DialogSetImageVisible",
         "DialogSetFullscreen","DialogSetSize","DialogSetPosition","DialogSetPositionRelative","DialogSetRenderPriority"]);
