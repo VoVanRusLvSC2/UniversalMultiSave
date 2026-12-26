@@ -22,6 +22,10 @@ const src=execFileSync("python",["-c",[
 const table=new Map(),bag=new Map(),placed={id:7},live=new Set();
 const ctx={
     c_dataTypeRevealer:28,
+    libA55E0401_gf_GuiGet(k){
+        const value=bag.get((k[0]==="B"?"Bool":"Int")+k.slice(1));
+        return value==null?"":typeof value==="boolean"?String(+value):String(value);
+    },
     DataTableSetRevealer:(shared,k,h)=>{if(shared)table.set(k,h)},
     DataTableGetRevealer:(_,k)=>table.get(k),
     DataTableValueExists:(_,k)=>table.has(k),
@@ -90,7 +94,9 @@ for(let i=0;i<100;i++){
 }
 const before=[...live], alias=table.get("Alias");
 for(const [key,value] of [["IntSightRef0_1i1",1],["IntSight47_1P",0],["IntSight47_1",9001],
-                         ["IntSightRef0_1",0],["PointSight47_2H",null]]) {
+                         ["IntSightRef0_1",0],["PointSight47_2H",null],
+                         ["BoolSight47_1",null],["BoolSight47_3","invalid"],["IntSight47_3",0],
+                         ["PointSight47_2H",{x:10,y:14}],["PointSight47_3L",{x:9,y:2}]]) {
     const saved=bag.get(key);
     ctx["UMS.Block"]="";
     bag.set(key,value);

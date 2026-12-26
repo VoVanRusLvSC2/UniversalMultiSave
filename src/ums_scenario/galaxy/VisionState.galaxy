@@ -36,6 +36,7 @@ void UMSR47_LoadVision() {
     point low;
     point high;
     bool enabled;
+    string flag;
 @tableStart
     if (total<0 || total>4096) { DataTableSetString(true,"UMS.Block","Invalid vision registry"); return; }
     // Validate saved references before clearing the current emitters or aliases.
@@ -43,14 +44,27 @@ void UMSR47_LoadVision() {
     while (i<=total) {
         key="Sight47_"+IntToString(i);
         recipe=UMS_LoadInt(key);
+        // An absent boolean also decodes as false. Reject incomplete
+        // emitters before retiring any live sources, including anonymous ones.
+        flag=libA55E0401_gf_GuiGet("B"+key);
+        if (recipe==0 && (flag!="" || libA55E0401_gf_GuiGet("I"+key+"P")!="" || libA55E0401_gf_GuiGet("I"+key)!="")) {
+            DataTableSetString(true,"UMS.Block","Incomplete vision slot "+key); return;
+        }
         if (recipe!=0) {
+            if ((flag!="0" && flag!="1") || libA55E0401_gf_GuiGet("I"+key)!=IntToString(recipe)) {
+                DataTableSetString(true,"UMS.Block","Invalid vision record "+key); return;
+            }
             owner=UMS_LoadInt(key+"P")-1;
-            if (owner<0 || owner>15 || (owner>0 && UMS_GetMappedPlayer(owner)<=0)) {
+            if (owner<0 || owner>15 || libA55E0401_gf_GuiGet("I"+key+"P")!=IntToString(owner+1) ||
+                (owner>0 && (UMS_GetMappedPlayer(owner)<=0 || UMS_GetMappedPlayer(owner)>15))) {
                 DataTableSetString(true,"UMS.Block","Invalid vision owner "+key); return;
             }
             if (recipe==2 || recipe==3) {
-                if (UMS_LoadPoint(key+"L")==null || UMS_LoadPoint(key+"H")==null) {
-                    DataTableSetString(true,"UMS.Block","Missing vision bounds "+key); return;
+                low=UMS_LoadPoint(key+"L");
+                high=UMS_LoadPoint(key+"H");
+                if (low==null || high==null || PointGetX(low)>PointGetX(high) || PointGetY(low)>PointGetY(high) ||
+                    (recipe==3 && PointGetX(high)-PointGetX(low)!=PointGetY(high)-PointGetY(low))) {
+                    DataTableSetString(true,"UMS.Block","Invalid vision bounds "+key); return;
                 }
             }
             else if (recipe!=1 && UMSR47_Placed(recipe)==null) {
