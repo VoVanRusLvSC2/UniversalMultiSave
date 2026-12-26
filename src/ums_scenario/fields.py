@@ -161,6 +161,10 @@ def generate(
         report.extend(profile_ui_rows(source))
     rows = []
     absent = set()
+    empty_handles = {}
+    if expanded:
+        from .frontend.recovery_ast import index as handle_index
+        empty_handles = dict(handle_index(source).get("emptyHandles", ()))
     report.extend(scripts.warnings)
     # A hand-written record may also match the GUI naming pattern. Give the
     # parsed declaration exclusive ownership and never serialize a field twice.
@@ -266,6 +270,15 @@ def generate(
             for name in list(manual):
                 if shape(name) == shape(path):
                     t = manual.pop(name)
+        root = path.split("[", 1)[0]
+        if (t in ("sound","region") and "." not in path and empty_handles.get(root)==t
+                and root not in scripts.include_names and path not in scripts.static_refs
+                and path not in scripts.literal_handles and path not in scripts.private_phases
+                and ("SoundStop" if t=="sound" else "RegionSetCenter") not in scripts.include_names):
+            absent.add(path)
+            report.append(f"Supported	{t}	{path}	AST invariant null. Explicit bank marker, preflight and restore readback.")
+            rows.append((path,t,loops))
+            continue
         evidence = managed_fields.get(shape(path))
         if evidence and evidence[0] == t:
             report.append(f"{evidence[1]}\t{t}\t{path}\t{evidence[2]}")

@@ -348,7 +348,7 @@ def transfer(lines: list[str], plan: FieldLayout,
                 key_line = lines[-1]
                 lines.append(pad + f'if ({v}!={sentinel}) {{ DataTableSetString(true,"UMS.Block","Unexpected library widget {path}"); return; }}')
                 output.checks.extend([key_line,f'        if (UMS_LoadInt(k)!={sentinel} || {v}!={sentinel}) {{ DataTableSetString(true,"UMS.Block","Unexpected library widget {path}"); return false; }}'])
-            if save and (t in world.bindings or path in world.geometries) and path not in plan.scripts.static_refs:
+            if save and path not in plan.absent and (t in world.bindings or path in world.geometries) and path not in plan.scripts.static_refs:
                 for i,size in loops:
                     output.checks.append(f"        {i}=0; while ({i}<{size}) {{")
                 args = f"k,{v}" if t == "bank" else "k"
@@ -363,7 +363,15 @@ def transfer(lines: list[str], plan: FieldLayout,
                 output.checks.extend([lines[-1],f'        if (!{valid}) {{ DataTableSetString(true,"UMS.Block","Invalid {t} reference "+k); return false; }}'])
                 for i,size in reversed(loops):
                     output.checks.append(f"        {i}+=1; }}")
-            if path in plan.derived:
+            if path in plan.absent and t in ("sound","region"):
+                if save:
+                    for i,size in loops:
+                        output.checks.append(f"        {i}=0; while ({i}<{size}) {{")
+                    output.checks.extend([lines[-1],galaxy("NullHandleCheck49").strip().replace("@field",v)])
+                    for i,size in reversed(loops):
+                        output.checks.append(f"        {i}+=1; }}")
+                stmt=galaxy("NullHandleSave49" if save else "NullHandleLoad49").strip().replace("@field",v)
+            elif path in plan.derived:
                 if save:
                     output.checks.extend([lines[-1],galaxy("LiteralHandleCheck").rstrip()])
                 owner=plan.derived[path]

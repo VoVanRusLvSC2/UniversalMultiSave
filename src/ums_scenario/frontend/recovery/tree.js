@@ -10,6 +10,25 @@ function umsIndex(file,text,full,host) {
     const spell = node => text.slice(node.pos, node.end).trim();
     const uses = new Map(), declarations = new Set(), candidates = [];
     const kindOf = node => node && sdk_utils.getKindName(node.kind);
+    // A native can consume a handle by value without assigning the field.
+    // Reject every other use, including whole-array aliases and ref calls.
+    const emptyHandles=new Map();
+    for(const stmt of file.statements) {
+        if(kindOf(stmt)!=="VariableDeclaration" || stmt.initializer) continue;
+        const type=/^(sound|region)(?:\s*\[[^\]]+\])*$/.exec(spell(stmt.type));
+        if(type) emptyHandles.set(spell(stmt.name),[stmt.name,type[1]]);
+    }
+    function checkEmptyHandle(n,name) {
+        const [decl,type]=emptyHandles.get(name);
+        if(n===decl) return;
+        let value=n;
+        while(kindOf(value.parent)==="ElementAccessExpression" && value.parent.expression===value)
+            value=value.parent;
+        const p=value.parent;
+        if(kindOf(p)==="CallExpression" && p.arguments[0]===value && p.arguments.length===2 &&
+           spell(p.expression)===(type==="sound"?"SoundStop":"RegionSetCenter")) return;
+        emptyHandles.delete(name);
+    }
     const preambles = [];
     const dialogFactories = new Map(), conditionalLast = [], regionLookups = [];
     const intConstants = [], identityLiterals = [];
@@ -299,6 +318,7 @@ function umsIndex(file,text,full,host) {
                     !(kindOf(n.parent)==="FunctionDeclaration" && n.parent.name===n) &&
                     !(kindOf(n.parent)==="CallExpression" && n.parent.expression===n))
                 helperRefs.push(id);
+            if(emptyHandles.has(id)) checkEmptyHandle(n,id);
             uses.set(id, (uses.get(id) || 0) + 1);
             // An unmentioned field may still be assigned by copying the parent
             // record or by passing the parent by reference. Track every escape,
@@ -567,6 +587,9 @@ function umsIndex(file,text,full,host) {
         sharedUI:[...sharedUI].filter(([id])=>!unsafeUI.has(id)),
         stockRecipes: stockHooks.map(id=>[id,hooked.get(id)])};
     if (!errors.length) {
+        result.emptyHandles = [...emptyHandles].filter(([_,[,type]])=>
+            !file.statements.some(s=>s.name && spell(s.name)===(type==="sound"?"SoundStop":"RegionSetCenter")))
+            .map(([name,[,type]])=>[name,type]);
         result.unreferenced = file.statements.filter(n=>kindOf(n)==="VariableDeclaration"
             && !n.initializer && uses.get(spell(n.name))===1).map(n=>spell(n.name));
         result.unusedMembers = file.statements.filter(n=>kindOf(n)==="StructDeclaration")

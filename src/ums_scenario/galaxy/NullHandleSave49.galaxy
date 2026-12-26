@@ -1,0 +1,1 @@
+if (@field!=null) { DataTableSetString(true,"UMS.Block","Unexpected live handle "+k); return; } UMS_SaveInt(k,1);

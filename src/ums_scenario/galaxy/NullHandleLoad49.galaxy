@@ -1,0 +1,1 @@
+@field=null; if (@field!=null || UMS_LoadInt(k)!=1) { DataTableSetString(true,"UMS.VerifyError","Empty handle mismatch "+k); return; }
