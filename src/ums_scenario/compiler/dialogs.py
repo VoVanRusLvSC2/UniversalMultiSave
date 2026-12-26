@@ -28,7 +28,7 @@ def retirement(lines, report, private, children, include_names):
     return eligible
 
 
-def observed_families(recipes, observed, report):
+def observed_families(recipes, observed, report, borrowed=()):
     """Emit the parent first, and bind children only inside this family."""
     from ..source import shape
     compiled = {}
@@ -47,6 +47,8 @@ def observed_families(recipes, observed, report):
             continue
         compiled[owner] = ("",body)
         for child in members:
+            if child in borrowed:
+                report.append(f"BorrowedReplay49\tControl\t{child.replace('[]','[i0]')}\t{owner}")
             if child in recipes and recipes[child][0]==owner:
                 body=recipes[child][1]
                 if isinstance(body,dict):

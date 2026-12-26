@@ -17,7 +17,7 @@ UI_MECHANISMS = frozenset({
     "StockForm49", "CheckedRoute49", "Decoration49", "IndexedImageCheck49", "CellRange48", "ClickRoute48", "ClickSelection48", "StartupSize49", "StartupPosition48", "StartupWindow48", "ChildPresence48", "ObservedCell48", "RepeatedClaims48", "ScalarWidgetFactory", "WidgetFactory", "DelayedFactory48", "RelativeWindow48", "WidgetPreflight",
     "OwnedPosition", "StagedPosition", "StockPosition", "WidgetFadeHold", "VacantSlot48",
     "SharedFactory", "ChildRebind", "LiveOwnerCheck", "LiveControl48", "SplitChild48", "ProjectedChild48", "Displaced48", "SharedOwnerCheck",
-    "DialogLifetime", "ControlAlias", "ImageRebind", "DirectClaim48", "GuardedClaim48", "BorrowedSlot48", "BranchClaim48",
+    "DialogLifetime", "ControlAlias", "ImageRebind", "DirectClaim48", "GuardedClaim48", "BorrowedSlot48", "BorrowedReplay49", "BranchClaim48",
 })
 
 

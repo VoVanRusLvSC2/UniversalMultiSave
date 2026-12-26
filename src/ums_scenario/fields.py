@@ -591,7 +591,7 @@ def generate(
     unbound_cells = {}
     if expanded and scripts.scalar_widgets:
         from .compiler.dialogs import observed_families, expand_fixed_controls
-        scalar = observed_families(scripts.scalar_widgets, observed, report)
+        scalar = observed_families(scripts.scalar_widgets, observed, report, scripts.borrowed_controls)
         cells = scripts.observed_cells
         if cells:
             signature=(signature,"observed-cells48",sorted(cells))

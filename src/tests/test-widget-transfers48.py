@@ -313,3 +313,17 @@ for bad in (bounded+"void Escape(){Unknown(gv_view.icons[1]);}",
             bounded.replace("i<=2","i<=3")):
     assert "gv_parent" not in scan(bad)[0].scalar_widgets
 print("PASS bounded replay and suspended borrower use identical cell keys")
+program=next(iter(files.values()))
+_,runtime,wait_report=expand_waits(root,"",local_files=files,control_locals=state.control_locals)
+code,report=generate("",[],[],expanded=True,scripts=state,index_controls=True)
+rows=(report+"\n"+wait_report).splitlines()
+assert "BorrowedReplay49\tControl\tgv_view.icons[i0]\tgv_parent" in rows
+verify(runtime+code,inventory={},startup=rows)
+verify_claims([program, code],{},rows)
+for damaged in ([program], [code], [program,code.replace(claim,"0")],
+                [program.replace(claim,"0"),code], [program,code.replace("IntToString(i)","IntToString(1)")]):
+    try:
+        verify_claims(damaged,{},rows)
+    except ValueError:
+        continue
+    raise AssertionError("missing or corrupted bounded replay claim")

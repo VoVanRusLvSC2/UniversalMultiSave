@@ -73,6 +73,15 @@ def verify_claims(sources, factories, rows=()):
     borrowed = {'"'+key+'"': [t.text for t in tokens(path)] for row in rows
                 if row.startswith("BorrowedControl48\t") for _,path,key in [row.split("\t")]}
     seen_borrowed = set()
+    replay = {}
+    for row in rows:
+        if row.startswith("BorrowedReplay49\t"):
+            _,kind,path,owner = row.split("\t")
+            key = '"'+binding_key(path,kind)+'"'
+            if kind!="Control" or key not in borrowed or key in replay:
+                raise ValueError(f"Unbound replay claim {path}")
+            replay[key] = "UMSX_Scalar"+binding_key(owner,"Dialog")
+    restored = set()
     anonymous = {line.split("\t")[1] for line in rows if line.startswith("AnonymousWidget48\t")}
     if not anonymous.issubset({path for _,path,_ in factories.values()}):
         raise ValueError("Anonymous control missing from UI factory manifest")
@@ -81,9 +90,30 @@ def verify_claims(sources, factories, rows=()):
     for source in sources:
         if "UMSL47_Claim" not in source:
             continue
-        stream=[t.text for t in tokens(source)]
+        lexed = list(tokens(source))
+        stream=[t.text for t in lexed]
         if borrowed:
-            check_borrowed_sources(stream, borrowed, seen_borrowed)
+            if replay and "UMSX_Scalar" in source:
+                from ums_scenario.parser.lexer import pairs
+                ends = pairs(lexed)
+                # A correct original claim cannot stand in for a missing
+                # registration inside a reconstructed window, or vice versa.
+                outside = stream.copy()
+                for i,word in enumerate(stream):
+                    if word not in replay.values() or stream[i+1:i+4]!=["(",")","{"]:
+                        continue
+                    stop = ends[i+3]
+                    body = stream[i+4:stop]
+                    seen = set()
+                    check_borrowed_sources(body, borrowed, seen)
+                    required = {key for key,fn in replay.items() if fn==word}
+                    if seen!=required or seen & restored or any(body.count(k)!=1 for k in seen):
+                        raise ValueError(f"Wrong borrowed slot in {word}")
+                    restored.update(seen)
+                    outside[i:stop] = [""]*(stop-i)
+                check_borrowed_sources(outside, borrowed, seen_borrowed)
+            else:
+                check_borrowed_sources(stream, borrowed, seen_borrowed)
         for i,name in enumerate(stream[:-9]):
             if name!="UMSL47_Claim" or stream[i+2] not in expected:
                 continue
@@ -97,6 +127,8 @@ def verify_claims(sources, factories, rows=()):
                 from ums_scenario.verification.widget_factory import verify_anonymous_call
                 verify_anonymous_call(stream, i, target, expected[key][2])
             found[key]+=1
+    if restored != set(replay):
+        raise ValueError("Missing borrowed UI replay claim")
     if seen_borrowed != set(borrowed):
         raise ValueError("Missing borrowed UI ownership claim")
     if found!=Counter(expected.keys()):
