@@ -28,6 +28,19 @@ with tempfile.TemporaryDirectory() as tmp:
         manifest.write_text(f"map,revision,report,sha256\nHUD,build1,report.tsv,{digest}\n", encoding="utf8")
         return read_manifest(manifest)
 
+    for tag in ("CursorOwner49","StagedInheritance49","SharedRawButton49","SharedNativeLabel49","PrivateWindow49"):
+        kind="Dialog" if tag=="PrivateWindow49" else "Control"
+        base=f"Partial\t{kind}\tx\ttracked\n"
+        witness=f"{tag}\t{kind}\tx\tparent"
+        snapshot(base+witness)
+        prior=root/"witness.csv"
+        (root/"witness.tsv").write_bytes(report.read_bytes())
+        prior.write_text(manifest.read_text().replace("report.tsv","witness.tsv"))
+        snapshot(base)
+        delta=compare_files(prior,manifest)
+        assert delta["ui_changes"][0]["mechanism"]==tag and needs_review(delta)
+        reject(lambda: snapshot(base+witness+"\textra"))
+
     old = snapshot("Partial\tDialog\tx\told\nPartial\tControl\tx\told")
     new = snapshot("Supported\tDialog\tx\tnew\nPartial\tControl\ty\tadded")
     result = compare(old, new)

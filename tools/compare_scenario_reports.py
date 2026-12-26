@@ -12,8 +12,44 @@ STATES = {"Supported", "Partial", "Blocked", "Unsupported", "Unstable"}
 
 # Mechanics are independent of a field's coverage verdict. In particular,
 # a factory may appear or disappear while coverage stays Partial.
+UI_EVIDENCE_WIDTH = {
+    "BuilderAnchor49": 1,
+    "BuilderCheckbox49": 1,
+    "BuilderControl49": 4,
+    "BuilderEvent49": 1,
+    "ChildChecked49": 4,
+    "ChildClick49": 4,
+    "CursorOwner49": 1,
+    "DelayedClick49": 5,
+    "ExcludedClick49": 4,
+    "GraphAnchor49": 1,
+    "GraphControl49": 5,
+    "IndexedClick49": 4,
+    "LocalClick49": 5,
+    "PanelAnchor49": 2,
+    "PredicateClick49": 6,
+    "PrivateWindow49": 1,
+    "ProjectedChecked49": 4,
+    "RegisteredControl49": 3,
+    "RegisteredWindow49": 1,
+    "ReverseClick49": 4,
+    "SelectorArray49": 2,
+    "SelectorClick49": 4,
+    "SharedButton49": 3,
+    "SharedCheck49": 3,
+    "SharedLabel49": 1,
+    "SharedNativeLabel49": 1,
+    "SharedRawButton49": 1,
+    "StagedChild49": 5,
+    "StagedInheritance49": 1,
+    "StagedPosition49": 3,
+    "StockSample49": 2,
+    "WindowEdge49": 2,
+    "WindowRoot49": 1,
+}
 UI_MECHANISMS = frozenset({
-    "SharedRetire49", "SharedWindow49", "CursorGuard49", "PlayerHead49", "BuilderControl49", "RegisteredWindow49", "RegisteredControl49", "DelayedClick49", "PanelAnchor49", "GraphAnchor49", "GraphControl49", "WindowRoot49", "WindowEdge49", "LocalClick49", "IndexedClick49", "ReverseClick49", "ExcludedClick49", "BuilderEvent49", "ChildClick49", "ChildChecked49", "ProjectedChecked49", "SharedButton49", "SharedCheck49", "SharedLabel49", "SelectorArray49", "SelectorClick49", "StagedChild49", "StagedPosition49", "BuilderAnchor49", "BuilderCheckbox49", "StockSample49", "PredicateClick49",
+    *UI_EVIDENCE_WIDTH,
+    "SharedRetire49", "SharedWindow49", "CursorGuard49", "PlayerHead49",
     "StockForm49", "CheckedRoute49", "Decoration49", "IndexedImageCheck49", "CellRange48", "ClickRoute48", "ClickSelection48", "StartupSize49", "StartupPosition48", "StartupWindow48", "ChildPresence48", "ObservedCell48", "RepeatedClaims48", "ScalarWidgetFactory", "WidgetFactory", "DelayedFactory48", "RelativeWindow48", "WidgetPreflight",
     "OwnedPosition", "StagedPosition", "StockPosition", "WidgetFadeHold", "VacantSlot48",
     "SharedFactory", "ChildRebind", "LiveOwnerCheck", "LiveControl48", "SplitChild48", "ProjectedChild48", "Displaced48", "SharedOwnerCheck",
@@ -81,10 +117,10 @@ def read_evidence(path):
                         if len(values)!=3 or len(values[2].split("\t")) != {"ClickRoute48":4, "ClickSelection48":8, "CellRange48":3}[state]:
                             raise ValueError(f"{name}:{line}: incomplete {state} evidence")
                         owner = values[2]
-                    if state in ("BuilderControl49", "RegisteredWindow49", "RegisteredControl49", "DelayedClick49", "PanelAnchor49", "GraphAnchor49", "GraphControl49", "WindowRoot49", "WindowEdge49", "LocalClick49", "IndexedClick49", "ReverseClick49", "ExcludedClick49", "BuilderEvent49", "ChildClick49", "ChildChecked49", "ProjectedChecked49", "SharedButton49", "SharedCheck49", "SharedLabel49", "SelectorArray49", "SelectorClick49", "StagedChild49", "StagedPosition49", "BuilderAnchor49", "BuilderCheckbox49", "StockSample49", "PredicateClick49"):
-                        width = {"BuilderControl49":4, "RegisteredWindow49":1, "RegisteredControl49":3, "DelayedClick49":5, "PanelAnchor49":2, "GraphAnchor49":1, "GraphControl49":5, "WindowRoot49":1, "WindowEdge49":2, "LocalClick49":5, "IndexedClick49":4, "ReverseClick49":4, "ExcludedClick49":4, "BuilderEvent49":1, "ChildClick49":4, "ChildChecked49":4, "ProjectedChecked49":4, "SharedButton49":3, "SharedCheck49":3, "SharedLabel49":1, "SelectorArray49":2, "SelectorClick49":4, "StagedChild49":5, "StagedPosition49":3, "BuilderAnchor49":1, "BuilderCheckbox49":1, "StockSample49":2, "PredicateClick49":6}[state]
+                    if state in UI_EVIDENCE_WIDTH:
+                        width = UI_EVIDENCE_WIDTH[state]
                         details = values[2].split("\t") if len(values)==3 else []
-                        if len(details)!=width or not all(details) or values[0] != ("Dialog" if state in {"WindowRoot49","RegisteredWindow49"} else "Control"):
+                        if len(details)!=width or not all(details) or values[0] != ("Dialog" if state in {"WindowRoot49","RegisteredWindow49","PrivateWindow49"} else "Control"):
                             raise ValueError(f"{name}:{line}: incomplete {state} evidence")
                         owner = values[2]
                     if state in ("Decoration49", "StockForm49","CheckedRoute49"):
