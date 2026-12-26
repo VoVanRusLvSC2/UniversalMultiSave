@@ -144,3 +144,36 @@ the coverage gate.
 These results describe offline builds and packed script checks. They do
 not establish that live event delivery, map progression or multiplayer
 synchronization survived a rollback.
+
+## R978 full build and R982 focused checks
+
+At `7774bc6` all 12 offline builds and packed script checks passed. The
+R772 comparison retained 9,226 original field keys, added five supported
+fields and reported 503 transitions from Partial to Supported without a
+reverse transition. The final count was 8,715 Supported and 516 Partial.
+Blocked and Unsupported stayed at zero. Three external fields remain
+skipped. The audit still flags ten changed window root counts and six
+direct claim entries for review.
+
+| Map | R978 Partial | R982 Partial |
+|---|---:|---:|
+| Boss | 98 | — |
+| Escape | 26 | — |
+| Fallen | 45 | 45 |
+| Fortress | 1 | — |
+| KSP | 40 | — |
+| Mercs | 43 | 38 |
+| Party | 119 | — |
+| Roleplay | 20 | — |
+| Station | 2 | — |
+| Unitazo | 65 | 64 |
+| World | 3 | — |
+| Zealot | 54 | — |
+
+The R982 snapshot at `55c00a0` passed 131 Python test scripts and packed
+checks on the three maps with results above. All 2,313 fields on these
+three maps remained present, with six additional controls supported.
+The mixed count of 510 is provisional until the next unified comparison.
+Rebinding a delayed click after layout was tested across 100 ID changes.
+The tests also reject a missing target, corrupted record, hidden cursor
+read and duplicate hover subscription. No in-game pass is implied.
