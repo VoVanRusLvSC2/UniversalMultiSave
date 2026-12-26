@@ -50,6 +50,7 @@ class UIGraph:
     built: dict = field(default_factory=dict)
     builder_anchors: dict = field(default_factory=dict)
     grid_anchors: dict = field(default_factory=dict)
+    named_anchors: dict[str, str] = field(default_factory=dict)
     registered_windows: dict = field(default_factory=dict)
     registered: dict = field(default_factory=dict)
     profiles: set[str] = field(default_factory=set)

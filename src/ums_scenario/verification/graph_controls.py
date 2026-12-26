@@ -62,6 +62,12 @@ def describe(source, report, graph, raw, displaced, includes, panels=None):
         return
     widgets = index(source)["widgets"]
     graph.bind_layout(widgets)
+    # A mobile control can switch between absolute and relative positions.
+    # Require the anchor to have its own typed codec and no outward links.
+    fields = {shape(path): path for path in graph.edges}
+    sites = widgets["widgetOwners"]
+    named = {sites[i][0]: host for i, host in widgets.get("namedAnchors", ())}
+    positioned = set(named) | {sites[i][0] for i, _ in widgets.get("relativeControls", ())}
     panel_hosts = {}
     for site, host in widgets.get("relativeControls", ()):
         panel_hosts.setdefault(widgets["widgetOwners"][site][0], set()).add(host)
@@ -111,6 +117,16 @@ def describe(source, report, graph, raw, displaced, includes, panels=None):
             host = next(iter(hosts))
             if host in (panels or {}) and host.split(".")[0] not in includes and host != path:
                 panel = host, panels[host]
+        host_shape = named.get(shape(path))
+        named_host = fields.get(host_shape)
+        if (named_host and host_shape not in positioned and not panel and not hosts
+                and path not in displaced and named_host not in displaced and named_host != path
+                and all(v.split("[")[0].split(".")[0] not in includes for v in
+                        (named_host, graph.edges[named_host].declaration))
+                and "DialogControlSetPositionRelative" in writes):
+            allowed.add("DialogControlSetPositionRelative")
+        else:
+            named_host = None
         if path in graph.anchors or panel:
             allowed.add("DialogControlSetPositionRelative")
         samples = _SAMPLES.get(kind, {}) if path not in displaced else {}
@@ -125,6 +141,9 @@ def describe(source, report, graph, raw, displaced, includes, panels=None):
         if panel and "DialogControlSetPositionRelative" in writes:
             graph.panel_routes[path] = panel
             report.append(f"PanelAnchor49\tControl\t{path}\t{panel[0]}\t{panel[1]}")
+        if named_host:
+            graph.named_anchors[path] = named_host
+            report.append(f"NamedAnchor49\tControl\t{path}\t{named_host}")
         graph.profiles.add(path)
         for anchor in sorted(graph.anchors.get(path, ())):
             report.append(f"GraphAnchor49\tControl\t{path}\t{anchor}")

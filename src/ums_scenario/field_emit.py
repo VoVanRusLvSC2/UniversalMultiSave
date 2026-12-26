@@ -651,6 +651,10 @@ def transfer(lines: list[str], plan: FieldLayout,
                                 sibling = "@global@" + sibling
                             output.stock_checks.append(
                                 f'    if (!UMSF49_BuilderAnchor(k,"{stamp}",{sibling},false)) {{ return false; }}')
+                    if path in ui.graph.named_anchors:
+                        sibling = ui.graph.named_anchors[path]
+                        output.stock_checks.append(
+                            f'    if (!UMSF49_NamedAnchor(k,{grid_key(sibling)},{sibling},false)) {{ return false; }}')
                     if path in ui.graph.profiles:
                         owner = ui.live_links[path]
                         if owner in plan.conflicts:
@@ -912,7 +916,7 @@ def transfer(lines: list[str], plan: FieldLayout,
                     live_owners.preflight(output.checks, lines[-1], path, parent, loops, native_kind,
                                           parent in ui.builders, path in ui.displaced, ui.graph.edges.get(path), path in ui.graph.profiles, path in ui.graph.built,
                                           ui.graph.samples.get(path,0), ui.graph.panel_routes.get(path), path in ui.graph.cursor_owners,
-                                          ui.graph.grid_anchors.get(path))
+                                          ui.graph.grid_anchors.get(path), ui.graph.named_anchors.get(path))
                     if path in ui.graph.samples:
                         stmt = f"if (!UMSF49_SampleLive(k,{v},{native_kind},{ui.graph.samples[path]})) {{ return; }} " + stmt
                     if path in ui.decorations:

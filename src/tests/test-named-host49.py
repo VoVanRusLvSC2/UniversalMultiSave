@@ -60,3 +60,77 @@ assert not allocator(tree,length=4)
 assert not allocator(tree,ready=False)
 assert not allocator(proven(later=move.replace("gv_seats","Next()"),tree_only=True))
 print("PASS cross-window constructor needs a recoverable consumer and matching cell counts")
+
+from ums_scenario.fields import generate
+from ums_scenario.parser.lexer import tokens,pairs
+from ums_scenario.verification.live_owners import verify_live_owners
+source="""
+int[5] gv_icons;
+int[5] gv_hosts;
+int[5] gv_windows;
+int[5] gv_main;
+playergroup gv_seats;
+void Create(int w){DialogCreate(w,100,c_anchorTop,0,0,false);}
+void Build(){
+    int i;
+
+    for (i=0;i<5;i+=1) {
+        Create(120);
+        gv_main[i]=DialogLastCreated();
+        Create(90);
+        gv_windows[i]=DialogLastCreated();
+        DialogControlCreate(gv_main[i],c_triggerControlTypeImage);
+        gv_icons[i]=DialogControlLastCreated();
+        DialogControlCreate(gv_windows[i],c_triggerControlTypeImage);
+        gv_hosts[i]=DialogControlLastCreated();
+        DialogControlSetPositionRelative(gv_icons[i],gv_seats,c_anchorCenter,gv_hosts[i],c_anchorCenter,0,0);
+    }
+}
+"""
+code,report=generate(source,[],[],expanded=True)
+rows=report.splitlines()
+def verify(body):
+    stream=list(tokens(body+source))
+    verify_live_owners(stream,pairs(stream),rows)
+
+assert "NamedAnchor49" in report and not index(code)["errors"]
+verify(code)
+guards=[l for l in code.splitlines() if "!UMSF49_NamedAnchor" in l]
+assert len(guards)==2
+for guard in guards:
+    for bad in ("",guard.replace("IntToString(i0)","IntToString(0)")):
+        try:
+            verify(code.replace(guard,bad))
+        except ValueError:
+            continue
+        raise AssertionError("unverified binding")
+
+import quickjs
+from widget_vm48 import install
+from ums_scenario.templates import galaxy
+vm=quickjs.Context()
+install(vm,galaxy("GraphControl49").replace("string issue;",'string issue="";'))
+vm.eval("""
+const c_maxPlayers=3, IntToString=String;
+const bank=new Map(),table=new Map(),issues=[];
+const UMS_LoadInt=k=>bank.get(k)||0, UMS_LoadString=k=>bank.get(k)||"";
+const DataTableValueExists=(_,k)=>table.has(k),DataTableGetInt=(_,k)=>table.get(k);
+const DataTableSetString=(_,k,v)=>issues.push(k);
+for(let n=0;n<100;n++){
+    const id=101+n,seat=1+n%2,k="cu"+seat;
+    bank.clear();
+    bank.set("cSeats48",6);bank.set("cRaw48",4);bank.set("hRaw48",4);
+    bank.set(k+"rel","h");bank.set(k+"pos","1 2 0 0");
+    if(!UMSF49_NamedAnchor("c","h",0,true))throw Error("preflight");
+    table.set("UMS.key.h",id);
+    if(!UMSF49_NamedAnchor("c","h",id,false))throw Error("rebind");
+    if(UMSF49_NamedAnchor("c","h",id-1,false))throw Error("stale handle");
+    bank.set(k+"rel","wrong");
+    if(UMSF49_NamedAnchor("c","h",0,true))throw Error("wrong anchor");
+    bank.set(k+"rel","h");bank.set("hRaw48",1);
+    if(UMSF49_NamedAnchor("c","h",0,true))throw Error("missing anchor");
+    bank.set(k+"rel","");
+    if(!UMSF49_NamedAnchor("c","h",0,true))throw Error("absolute position");
+}
+""")
+print("PASS packed guards and 100 cross-window rebindings with alternating seats")

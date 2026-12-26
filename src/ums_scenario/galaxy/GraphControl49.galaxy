@@ -230,3 +230,31 @@ bool UMSF49_ArtworkImage(string key,int id,bool before) {
     if (!before && id>0) { owner=DialogControlGetDialog(id); }
     return UMSF49_SeatRecord(key,id,owner,c_triggerControlTypeImage,before,c_triggerControlTypeImage+2);
 }
+
+// An absolute position on one seat does not imply a missing anchor on
+// another. StockPosition checks the resulting native relation after layout.
+bool UMSF49_NamedAnchor(string key,string target,int id,bool before) {
+    int seats=UMS_LoadInt(key+"Seats48");
+    int p=1;
+    string slot;
+    string ref;
+    string stamp="UMS.key."+target;
+    string issue="";
+    if (UMS_LoadInt(key+"Raw48")==1) { return true; }
+    while (issue=="" && p<c_maxPlayers) {
+        if ((seats&(1<<p))!=0) {
+            slot=key+"u"+IntToString(p);
+            ref=UMS_LoadString(slot+"rel");
+            if (ref!="") {
+                if (ref!=target || UMS_LoadString(slot+"pos")=="" || UMS_LoadInt(target+"Raw48")<2) { issue="binding"; }
+                else if (!before && (id<=0 || !DataTableValueExists(true,stamp) || DataTableGetInt(true,stamp)!=id)) { issue="identity"; }
+                if (issue!="") { issue=issue+" P"+IntToString(p); }
+            }
+        }
+        p+=1;
+    }
+    if (issue=="") { return true; }
+    if (before) { DataTableSetString(true,"UMS.Block","Invalid anchor "+key+" "+issue); }
+    else { DataTableSetString(true,"UMS.VerifyError","Anchor mismatch "+key+" "+issue); }
+    return false;
+}

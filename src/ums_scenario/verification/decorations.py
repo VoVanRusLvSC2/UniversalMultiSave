@@ -54,6 +54,7 @@ def verify(words, ends, rows, raw, split):
     anchors = set()
     required_layout = set()
     panels = {}
+    named = {}
     bindings = {r.split("\t")[2]:r.split("\t")[3].strip() for r in rows
                 if r.startswith("LayoutBinding\tc_triggerControlTypePanel\t")}
     edges = {r.split("\t")[2]: r.split("\t")[4] for r in rows if r.startswith("WindowEdge49\t")}
@@ -78,6 +79,18 @@ def verify(words, ends, rows, raw, split):
             target = '"' + binding_key(panel,role) + '"'
             panels["UMS_AutoCheckFields",key] = f"k,{target},0,{layout},true"
             panels["UMSX_Prepare",key] = f"k,{target},{panel},{layout},false"
+        if row.startswith("NamedAnchor49\t"):
+            from ..analysis.ui_graph import grid_key
+            _, role, child, anchor = row.split("\t")
+            key = '"' + binding_key(child, role) + '"'
+            target = '"' + binding_key(anchor, role) + '"'
+            if (role != "Control" or child == anchor or child not in edges or anchor not in edges
+                    or target not in raw or key not in raw or not child.count("[")
+                    or child.count("[") != anchor.count("[") or (child, anchor) in anchors):
+                raise ValueError(f"Unproven named anchor for {child}")
+            anchors.add((child, anchor))
+            named["UMS_AutoCheckFields",key] = f"k,{grid_key(anchor)},0,true"
+            named["UMSX_Prepare",key] = f"k,{grid_key(anchor)},{anchor},false"
         if row.startswith("GraphAnchor49\t"):
             _, role, child, anchor = row.split("\t")
             if (role != "Control" or (child, anchor) in anchors or child == anchor
@@ -120,6 +133,12 @@ def verify(words, ends, rows, raw, split):
         guards[key] = (child, parent, native)
     if {child for child, _ in anchors} != required_layout:
         raise ValueError("Missing or unexpected projected layout edge")
+    if named:
+        from ..templates import galaxy
+        from ..parser.lexer import tokens
+        template = "".join(t.text for t in tokens(galaxy("GraphControl49")))
+        if "".join(words).count(template) != 1:
+            raise ValueError("Changed named anchor runtime")
     if supported:
         raise ValueError("Missing decoration evidence")
     if not guards:
@@ -153,6 +172,10 @@ def verify(words, ends, rows, raw, split):
         for j in range(start+1, ends[start]):
             if words[j-1] == "=" and words[j].startswith('"A'):
                 key = words[j]
+            if words[j] == "UMSF49_NamedAnchor":
+                if (words[j-1] != "!" or named.pop((phase,key),None) != "".join(words[j+2:ends[j+1]])
+                        or (phase=="UMSX_Prepare" and "UMSX_EndLayout" not in words[start:j])):
+                    raise ValueError("Invalid named anchor guard")
             if words[j] == "UMSF49_PanelAnchor":
                 if (words[j-1] != "!" or panels.pop((phase,key),None) != "".join(words[j+2:ends[j+1]])
                         or (phase=="UMSX_Prepare" and "UMSX_EndLayout" not in words[start:j])):
@@ -178,6 +201,8 @@ def verify(words, ends, rows, raw, split):
             if "".join(words[j+2:ends[j+1]]) != args or words[j-1] != "!":
                 raise ValueError(f"Wrong decoration guard for {child}")
             pending.remove((phase, key))
+    if named:
+        raise ValueError("Missing named anchor guard")
     if panels:
         raise ValueError("Missing panel anchor guard")
     if samples:
