@@ -1,3 +1,11 @@
+# 0.49 offline test release
+
+R1006 (Station, KSP, Party) and R1007 (the other nine maps) used identical generator and runtime code. Between b2f2ba8 and 525b0b6 only the verifier and its test changed. The single-revision comparison tool rejected this mixed manifest. Field identities were therefore compared independently using map, kind and path. The final verifier at 92381c8 inspected all twelve packed maps including the separate camera observer and storage declarations on cinematic maps.
+
+All 9,226 R772 fields remain. Of the original 1,019 partial fields, 514 became supported and 505 remain partial. Seven additional fields comprise six supported fields and one partial. The final counts are 8,727 Supported and 506 Partial. Blocked and Unsupported stayed zero. The three external exclusions from R992 remain outside these totals. See [per-map results](status-049-ru.md).
+
+138 automated test scripts exited successfully. The seven source maps with CameraSetBounds had 132 direct calls, matching packed observation counts. The camera API has no matching bounds getter in the catalog. Initial bounds without a prior observed setter are estimates. The packaged wizard built and reversed Station with 69 matching archive components. A separate installer smoke test matched the four payloads and uninstalled. These are offline checks. Full native map compilation, gameplay and Battle.net are unverified.
+
 # Full coverage target for 0.49
 
 The current target is zero Partial on the complete R772 set of 12 maps. The 10–15 hour estimate is a work target. Preserve all original field identities and require support for new fields too. Review lost UI bindings even when the number of supported fields increases.

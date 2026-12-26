@@ -1,4 +1,4 @@
-#define Version "0.48"
+#define Version "0.49"
 #ifndef WizardDir
 #define WizardDir "dist"
 #endif
