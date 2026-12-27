@@ -14,6 +14,7 @@ void UMSD47_One(int placed,bool save) {
         }
     }
     else {
+@checkTint
         // An absent override and a recorded elevation of zero have different
         // meanings. Reject either half of a truncated pair before replay.
         if (UMS_LoadBool(k+"V")!=UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"F"+k+"Z") ||
@@ -26,7 +27,7 @@ void UMSD47_One(int placed,bool save) {
             DataTableSetString(true,"UMS.VerifyError","Invalid doodad animation "+k);
             return;
         }
-        if (action>0 || UMS_LoadBool(k+"V")@hasTint) {
+        if (action>0 || UMS_LoadBool(k+"V")) {
             site=DoodadFromId(placed);
             if (UMS_LoadBool(k+"V") && (site==null || ActorFromDoodad(site)==null)) {
                 DataTableSetString(true,"UMS.VerifyError","Missing height target "+k);

@@ -2,8 +2,47 @@
 from collections import Counter
 import re
 
+from ..analysis.doodad_actions import valid_tint
 from ..parser.lexer import tokens
 from ..templates import galaxy
+
+
+def _require_once(words, fragment):
+    expected = [t.text for t in tokens(fragment)]
+    positions = [i for i, word in enumerate(words) if word==expected[0]
+                 and words[i:i+len(expected)]==expected]
+    if len(positions)!=1:
+        raise ValueError("Missing or repeated placed tint code")
+    return positions[0]
+
+
+def _verify_tint(stream, replay, rows, visited):
+    records = [row.split("\t") for row in rows if row.startswith("DoodadTint50\t")]
+    words = [t.text for t in stream]
+    if not records and "UMSD47_Tint" not in words:
+        return
+    if len(records)!=1 or len(records[0])!=2 or not replay:
+        raise ValueError("Missing placed tint evidence")
+    entries = {}
+    if records[0][1]!="-":
+        for item in records[0][1].split(";"):
+            key, value = item.split(":")
+            if key in entries or key not in visited or not valid_tint(value):
+                raise ValueError("Invalid placed tint baseline")
+            entries[key]=value
+    if entries:
+        table = "\n".join(f'    if (placed=={key}) {{ return "{value}"; }}' for key,value in entries.items())
+        _require_once(words, galaxy("PlacementTint49").replace("@overrides",table))
+    elif "UMSD49_PlacementTint" in words:
+        raise ValueError("Unreported placed tint baseline")
+    _require_once(words, galaxy("DoodadTint"))
+    reset = galaxy("ResetPlacementTint49") if entries else ""
+    body = words[replay[0]:replay[1]]
+    save = _require_once(body, galaxy("DoodadTintSave"))
+    check = _require_once(body, galaxy("DoodadTintCheck50"))
+    restore = _require_once(body, galaxy("DoodadTintLoad").replace("@resetTint",reset))
+    if not save < check < restore:
+        raise ValueError("Placed tint replay before validation")
 
 
 def verify_doodad_actions(stream, ends, rows):
@@ -22,6 +61,7 @@ def verify_doodad_actions(stream, ends, rows):
     restored={}
     motion_rows=[line.split("\t") for line in rows if line.startswith("DoodadPosition50\t")]
     sites = 0
+    replay = None
     replay_end = -1
     io_end = -1
     visited = set()
@@ -33,7 +73,10 @@ def verify_doodad_actions(stream, ends, rows):
         if t.text=="UMSD47_IO" and stream[end+1].text=="{":
             io_end=ends[end+1]
         if t.text=="UMSD47_One" and stream[end+1].text=="{":
+            if replay:
+                raise ValueError("Duplicate placement replay")
             replay_end=ends[end+1]
+            replay=(end+1,replay_end)
         if stream[end+1].text != ";" or i<replay_end:
             continue
         if t.text in ("UMSD47_Animation", "UMSD47_Height", "UMSD47_Tint"):
@@ -63,6 +106,7 @@ def verify_doodad_actions(stream, ends, rows):
     if (sites != actions or len(visited) != placements or
             callbacks != Counter({("true",):1, ("false",):1})):
         raise ValueError("Missing doodad action, placement or lifecycle callback")
+    _verify_tint(stream, replay, rows, visited)
     if moves or motion_rows or restored:
         if len(motion_rows)!=1 or len(motion_rows[0])!=3:
             raise ValueError("Missing position proof")

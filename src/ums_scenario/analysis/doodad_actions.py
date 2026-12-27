@@ -49,13 +49,17 @@ def placement_heights(folder, ids):
     return {i:xyz[2] for i,xyz in placement_coordinates(folder, ids).items()}
 
 
-def placement_tints(folder, ids):
+def valid_tint(value):
     import re
+    match = re.fullmatch(r"([0-9]{1,3}),([0-9]{1,3}),([0-9]{1,3}) ([0-9]{1,3}(?:[.][0-9]{1,6})?)", value)
+    return bool(match and max(map(int, match.groups()[:3]))<=255)
+
+
+def placement_tints(folder, ids):
     colors = {}
     for key,node in placement_records(folder, ids).items():
         value = node.get("TintColor", "")
-        match = re.fullmatch(r"([0-9]{1,3}),([0-9]{1,3}),([0-9]{1,3}) ([0-9]{1,3}(?:[.][0-9]{1,6})?)", value)
-        if match and max(map(int,match.groups()[:3]))<=255:
+        if valid_tint(value):
             colors[key] = value
     return colors
 
@@ -132,7 +136,7 @@ def project(code, runtime, identities, lifecycle, folder=None):
         hooks+="\n"+galaxy("DoodadTint")
     io=io.replace("@saveTint",galaxy("DoodadTintSave") if tint else "")
     io=io.replace("@loadTint",galaxy("DoodadTintLoad") if tint else "")
-    io=io.replace("@hasTint",' || UMS_LoadBool(k+"T")' if tint else "")
+    io=io.replace("@checkTint",galaxy("DoodadTintCheck50") if tint else "")
     colors = placement_tints(folder,ids) if tint else {}
     if colors:
         overrides = "\n".join(f'    if (placed=={key}) {{ return "{colors[key]}"; }}' for key in sorted(colors))
@@ -162,6 +166,9 @@ def project(code, runtime, identities, lifecycle, folder=None):
     lifecycle.capture.append("UMSD47_IO(true);")
     lifecycle.restore.append("UMSD47_IO(false);")
     note=f"EstimatedDoodad\t{len(changes)}\t{len(ids)} verified placement IDs\tObserved placement actions only. Phase and prior unobserved values unavailable.\n"
+    if tint:
+        defaults = ";".join(f"{key}:{value}" for key,value in sorted(colors.items())) or "-"
+        note+=f"DoodadTint50\t{defaults}\n"
     if moves:
         origin=",".join(f"{i}:{coordinates[i][0]}:{coordinates[i][1]}" for i in targets)
         note+=f"DoodadPosition50\t{','.join(map(str,sorted(moves)))}\t{origin}\n"

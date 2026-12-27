@@ -1,0 +1,15 @@
+        // Zero HDR and transparent black are real overrides. Never replace
+        // a missing component with the default returned by the bank reader.
+        if (UMS_LoadBool(k+"T")!=UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"B"+k+"T") ||
+            UMS_LoadBool(k+"T")!=UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"C"+k+"C") ||
+            UMS_LoadBool(k+"T")!=UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"F"+k+"H")) {
+            DataTableSetString(true,"UMS.VerifyError","Incomplete doodad tint "+k);
+            return;
+        }
+        if (UMS_LoadBool(k+"T")) {
+            site=DoodadFromId(placed);
+            if (site==null || ActorFromDoodad(site)==null) {
+                DataTableSetString(true,"UMS.VerifyError","Missing tint target "+k);
+                return;
+            }
+        }

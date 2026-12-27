@@ -1,3 +1,7 @@
+        if (DataTableValueExists(true,k+"C")!=DataTableValueExists(true,k+"H")) {
+            DataTableSetString(true,"UMS.Block","Incomplete live tint "+k);
+            return;
+        }
         if (DataTableValueExists(true,k+"C")) {
             UMS_SaveBool(k+"T",true);
             UMS_SaveColor(k+"C",DataTableGetColor(true,k+"C"));

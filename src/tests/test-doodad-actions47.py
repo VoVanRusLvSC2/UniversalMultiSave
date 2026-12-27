@@ -98,7 +98,12 @@ void Move(fixed z) {
     for old,new in (("UMSD47_Position(5,1,2,save)", "UMSD47_Position(5,2,1,save)"),
                     ("Missing position target", "Other target"),
                     ('"-2.015"', '"0.0"'),('UMSD47_Height(DoodadFromId(5)','UMSD47_Height(DoodadFromId(8)'),
-                    ('Missing height placement','Wrong placement')):
+                    ('Missing height placement','Wrong placement'),
+                    ('Incomplete doodad tint','Skipped verification'),
+                    ('15,121,179 2.000000','15,121,179 3.000000'),
+                    ('UMS_LoadReal(k+"H")','UMS_LoadReal(k+"Z")'),
+                    ('"C"+k+"C"','"F"+k+"C"'),
+                    ('UMS_SaveColor(k+"C"','UMS_SaveColor(k+"Q"')):
         try:
             check(combined.replace(old,new))
         except ValueError:
@@ -118,7 +123,8 @@ body=re.sub(r"(?m)^    (int|string|doodad|fixed|bool) ","    let ",body)
 body=re.sub(r"\b(int|fixed|bool|doodad|color) (?=\w+[,\)])","",body)
 vm.eval("""
 let journal={},bank={},a={},h={},sites={5:20,8:30},error="";
-const DoodadFromId=id=>sites[id], ActorFromDoodad=x=>x;
+let missingActor=null;
+const DoodadFromId=id=>sites[id], ActorFromDoodad=x=>x===missingActor?null:x;
 const c_animNameDefault=0,c_animFlagPlayForever=1,c_animTimeDefault=2;
 function libNtve_gf_PlayAnimation(id,_,name){ a[id]=name; }
 function ActorSend(id,msg){h[id]=msg;}
@@ -189,6 +195,22 @@ for(let i=0;i<100;i++){
  UMSD47_Tint(101,"red",5);UMSD47_IO(false);
  if(h[101]!=="blue/0/0" || error)throw Error(error || "bad tint");
 }
+for(const suffix of ["T","C","H"]){
+ const key=Object.keys(bank).find(k=>k.endsWith(suffix)), old=bank[key];
+ delete bank[key];h[101]="untouched";UMSD47_IO(false);
+ if(!error.includes("Incomplete doodad tint") || h[101]!=="untouched")throw Error("truncated tint "+suffix);
+ error="";bank[key]=old;
+}
+sites[5]=null;UMSD47_IO(false);
+if(!error.includes("Missing tint target"))throw Error("null tint target");
+error="";sites[5]=101;missingActor=101;
+UMSD47_IO(false);
+if(!error.includes("Missing tint target"))throw Error("null actor");
+error="";missingActor=null;
+const key=Object.keys(journal).find(k=>k.endsWith("H"));
+delete journal[key];UMSD47_IO(true);
+if(!error.includes("Incomplete live tint"))throw Error("lost live HDR");
+error="";journal[key]=0;
 bank[Object.keys(bank).find(k=>k.endsWith("A"))]=99;
 UMSD47_IO(false);error.includes("Invalid doodad")
 """)
