@@ -364,7 +364,7 @@ function umsRetainedWindows(sites,ctx) {
         // An implicit reference after publication can leak either handle.
         // An unrelated subsequent dialog does not replace the control cursor.
         if([...implicit].some(n=>n.pos>=end.end && n.end<=fn.body.end) &&
-           !umsNextFamily(outer,outer.indexOf(end)+1,stable,ctx)) continue;
+           !umsFamilyExit(outer.slice(outer.indexOf(end)+1),stable,ctx)) continue;
         if(body.some(s=>{
             const e=expr(s);
             if(bindings.has(e)) {
@@ -400,6 +400,11 @@ function umsRetainedWindows(sites,ctx) {
                 }
                 if(id!==key) {
                     if(borrowed.has(p)) continue;
+                    // Non-handle arguments are validated by the per-child
+                    // property journal before a family can be selected.
+                    if(["DialogControlSetEnabled","libNtve_gf_SetDialogItemText"].includes(call(p)) &&
+                       p.arguments[0]===n && p.arguments.length===3 &&
+                       !shadow.has(call(p)) && !collisions.has(call(p))) continue;
                     if(["==","!="].includes(binary(p)) && !shadow.has("EventDialogControl") &&
                        call(p.left===n?p.right:p.left)==="EventDialogControl") continue;
                     return false;
@@ -460,7 +465,9 @@ function umsNextFamily(list,start,stable,{tag,text,expr,call,binary,create,shado
         const node=expr(stmt);
         if(!node) return false;
         const assigned=binary(node)==="=";
-        if(assigned && tag(node.left)!=="Identifier") return false;
+        if(assigned && tag(node.left)!=="Identifier" &&
+           !(tag(node.left)==="ElementAccessExpression" && tag(node.left.expression)==="Identifier" &&
+             tag(node.left.argumentExpression)==="Identifier")) return false;
         const e=assigned?node.right:node;
         const name=call(e);
         if(!name || shadow.has(name) || collisions.has(name) ||
@@ -473,4 +480,26 @@ function umsNextFamily(list,start,stable,{tag,text,expr,call,binary,create,shado
         if(assigned || !graphWrite(e)) return false;
     }
     return false;
+}
+
+// A generated player loop can be empty. Closing a cursor inside its body
+// proves only that iteration. The outer fallthrough still needs checking.
+function umsFamilyExit(list,stable,ctx,depth=0) {
+    if(depth>32) return false;
+    const {tag,call,expr,shadow,collisions}=ctx;
+    const primitive=new Map([["PlayerGroupActive",0],["PlayerGroupNextPlayer",2],
+        ["PlayerGroupCount",1]]);
+    const independent=root=>umsEveryNode(root,n=>tag(n)!=="CallExpression" ||
+        (primitive.get(call(n))===n.arguments.length && !shadow.has(call(n)) && !collisions.has(call(n))));
+    for(let i=0;i<list.length;i++) {
+        const node=list[i];
+        if(call(expr(node))==="DialogCreate") return umsNextFamily(list,i,stable,ctx);
+        if(tag(node)==="WhileStatement") {
+            if(tag(node.statement)!=="Block" || !independent(node.expression) ||
+               !umsFamilyExit(node.statement.statements,stable,ctx,depth+1)) return false;
+            continue;
+        }
+        if(!independent(node)) return false;
+    }
+    return true;
 }

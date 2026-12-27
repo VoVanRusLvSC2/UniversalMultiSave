@@ -180,3 +180,13 @@ for broken in (following.replace("80,20","DialogControlLastCreated(),20"),
                following.replace("DialogCreate(300", "DialogCreate(DialogControlLastCreated()")):
     assert "RetainedWindow50\t" not in make(joined.replace(following,broken))[1]
 print("PASS adjacent windows require independent dialog and control cursor barriers")
+
+loop="while (false) {"+following+"}"
+conditional=joined.replace(following,loop)
+assert "RetainedWindow50\t" in make(conditional)[1]
+for bad in ("Escape(DialogControlLastCreated());", "Escape(DialogLastCreated());",
+            "gv_Other=DialogLastCreated();"):
+    assert "RetainedWindow50\t" not in make(conditional.replace(loop,loop+bad))[1],bad
+foreign=conditional+"\nvoid ResetOther(){External(gv_No);}"
+assert "RetainedWindow50\t" not in make(foreign)[1]
+print("PASS zero-trip cursor fallthrough and foreign member references")
