@@ -158,6 +158,7 @@ function umsIndex(file,text,full,host) {
         }
         return null;
     }
+    const stockWriters=new Map();
     const hooked = new Map(), escaped = new Set(), positioned = new Set();
     const wholeValues = new Set();
     const activeLoops=new Map(), sharedUI=new Map(), unsafeUI=new Set(), sharedLoops=new Map(), shadowedUI=new Set();
@@ -382,6 +383,8 @@ function umsIndex(file,text,full,host) {
                         const recipes=hooked.get(id) || [];
                         const dynamic=indices.length===1 && /^[a-zA-Z_]\w*$/.test(indices[0]);
                         const expanded=indices.length===1 && !direct ? loopStock(p) : null;
+                        if(!stockWriters.has(id)) stockWriters.set(id,[]);
+                        stockWriters.get(id).push([prev,p,!!expanded]);
                         if(expanded) {
                             for(const [keys,path] of expanded) {
                                 if(recipes.some(([old])=>old.length!==1 || old[0]==="*" || old[0]===keys[0]))
@@ -625,7 +628,7 @@ function umsIndex(file,text,full,host) {
             result.startupRegions=umsStartupRegions(file,text);
             result.regionArguments=umsRegionArguments(file,text,result.startupRegions);
         }
-        if (text.includes("gv_") || text.includes("Dialog")) result.widgets = umsWidgets(file,text,lazy);
+        if (text.includes("gv_") || text.includes("Dialog")) result.widgets = umsWidgets(file,text,lazy,new Map(result.stockRecipes),stockWriters);
     }
     if (full && !errors.length) {
         result.flow = umsFlow(file);

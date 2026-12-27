@@ -791,7 +791,9 @@ def verify_external_layouts(stream, ends, rows):
 
 def verify_stock_panels(stream, ends, rows):
     """Match live sampling and deferred readback to the same checkpoint key."""
+    from ums_scenario.verification.stock_slots import verify_stock_slots
     verify_external_layouts(stream, ends, rows)
+    verify_stock_slots(stream, ends, rows)
     owned={line.split("\t")[2] for line in rows if line.startswith("OwnedPosition\tControl\t")}
     claimed=[line.split("\t")[2] for line in rows if line.startswith(("StockPosition\tControl\t","StagedPosition\tControl\t","OwnedPosition\tControl\t"))]
     native={line.split("\t")[2] for line in rows if line.startswith("LiveControl48\tControl\t")}

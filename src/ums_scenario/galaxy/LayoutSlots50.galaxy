@@ -1,0 +1,13 @@
+// An unassigned cell is a real absence, never an implicit fallback path.
+bool @symbol(string key,int id,int slot,int phase) {
+    // @branches
+    if (phase==0) {
+        if (id<=0) { UMS_SaveInt(key+"Panel48",-1); return true; }
+        DataTableSetString(true,"UMS.Block","Unexpected XML control "+key);
+        return false;
+    }
+    if (id<=0 && !UMS_LoadBool(key+"Live") && UMS_LoadInt(key+"Panel48")==-1) { return true; }
+    if (phase==1) { DataTableSetString(true,"UMS.Block","Invalid vacant XML slot "+key); }
+    else { DataTableSetString(true,"UMS.VerifyError","Occupied XML slot "+key); }
+    return false;
+}

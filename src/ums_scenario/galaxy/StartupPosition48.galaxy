@@ -74,16 +74,16 @@ bool UMSF49_ButtonState(string key,int id,string path,int phase) {
     return UMSF49_StockState(key,id,path,phase,c_triggerControlTypeButton);
 }
 
-// Only an authored size setter on a proven startup panel enables these reads.
-// The XML panel uses the size journal without arbitrary template properties.
-bool UMSF49_SizedPanel(string key,int id,string path,int phase) {
+// Only a proven size setter enables dimension sampling. A slot in a stock
+// array may bind a button or a panel. Do not query arbitrary XML properties.
+bool UMSF50_SizedControl(string key,int id,string path,int phase,int kind) {
     int p=1;
     int q;
     int mask;
     string seat;
     string k;
     string channel="UMS.Block";
-    if (!UMSF48_PanelState(key,id,path,phase)) { return false; }
+    if (!UMSF49_StockState(key,id,path,phase,kind)) { return false; }
     if (phase==0) {
         if (id<=0) { return true; }
         while (p<c_maxPlayers) {
@@ -117,4 +117,8 @@ bool UMSF49_SizedPanel(string key,int id,string path,int phase) {
         p+=1;
     }
     return true;
+}
+
+bool UMSF49_SizedPanel(string key,int id,string path,int phase) {
+    return UMSF50_SizedControl(key,id,path,phase,c_triggerControlTypePanel);
 }

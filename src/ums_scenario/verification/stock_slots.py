@@ -1,0 +1,113 @@
+"""Verify the exact XML roster in packed Galaxy, including empty array cells."""
+import re
+from collections import Counter, defaultdict
+
+from ..compiler.stock_slots import StockSlots
+from ..parser.lexer import tokens
+from ..presentation import binding_key
+from ..templates import galaxy
+
+
+def _plans(rows):
+    counts = Counter(rows)
+    claims = Counter()
+    plans = {}
+    bindings = defaultdict(list)
+    for row in rows:
+        if row.startswith("Supported\tControl\t") and "\tStartup layout array." in row:
+            claims[row.split("\t")[2]] += 1
+        if row.startswith("LayoutBinding\t"):
+            _, kind, field, rule = row.split("\t", 3)
+            bindings[field].append((kind, rule))
+
+    for row in rows:
+        if not row.startswith("LayoutSlots50\t"):
+            continue
+        _, role, field, size, kind, measured, callback, handle = row.split("\t")
+        entry = f"Supported\ttrigger\t{handle}\tSingle startup binding {callback}, TriggerAddEventMapInit."
+        if (role != "Control" or field in plans or not field.endswith("[i0]") or measured not in ("0", "1")
+                or kind not in {"c_triggerControlTypePanel", "c_triggerControlTypeButton"}
+                or sum(line.startswith(entry) for line in rows) != 1
+                or counts[f"StockPosition\tControl\t{field}"] != 1):
+            raise ValueError(f"Unverified startup roster for {field}")
+        cells = {}
+        for actual, rule in bindings[field]:
+            m = re.fullmatch(r'i0==(0|[1-9]\d*) ("[a-zA-Z0-9_/$.:@ -]+")', rule)
+            if (not m or actual != kind or int(m[1]) >= int(size) or int(m[1]) in cells
+                    or m[2].lower() in (p.lower() for p in cells.values())):
+                raise ValueError(f"Invalid XML binding for {field}: {rule}")
+            cells[int(m[1])] = m[2]
+        if len(cells) < 2:
+            raise ValueError(f"Incomplete XML bindings for {field}")
+        plans[field] = StockSlots(int(size), kind, measured == "1", tuple(sorted(cells.items())))
+    if claims != Counter(plans.keys()):
+        raise ValueError("Missing or duplicate startup layout array")
+    return plans
+
+
+def verify_stock_slots(stream, ends, rows):
+    plans = _plans(rows)
+    positions = defaultdict(list)
+    for i, t in enumerate(stream):
+        if t.text.startswith("UMSF50_LayoutA"):
+            positions[t.text].append(i)
+    if {plan.symbol(f): 4 for f, plan in plans.items()} != {k: len(v) for k, v in positions.items()}:
+        raise ValueError("Missing or duplicate stock slot check")
+    if not plans:
+        return
+    words = [t.text for t in stream]
+    phases = ("UMS_AutoSave", "UMS_AutoCheckFields", "UMSX_Prepare", "UMS_AutoPrepareFields")
+    bodies = {}
+    for i, word in enumerate(words):
+        if word in phases and words[i+1] == "(":
+            brace = ends[i+1] + 1
+            if words[brace] == "{":
+                if word in bodies:
+                    raise ValueError(f"Duplicate {word} dispatcher")
+                bodies[word] = brace, ends[brace]
+    if set(bodies) != set(phases):
+        raise ValueError("Missing layout array dispatcher")
+
+    def require(source, anchor, region=(0, len(words))):
+        expected = [t.text for t in tokens(source)]
+        offset = expected.index(anchor)
+        lo, hi = region
+        starts = positions.get(anchor)
+        if starts is None:
+            starts = (i for i in range(lo, hi) if words[i] == anchor)
+        if sum(lo <= i-offset and i-offset+len(expected) <= hi and
+               words[i-offset:i-offset+len(expected)] == expected for i in starts) != 1:
+            raise ValueError(f"Missing or altered stock slot validation in {anchor}")
+
+    require(galaxy("StartupPosition48"), "UMSF49_StockState")
+    for field, plan in plans.items():
+        name = plan.symbol(field)
+        key = binding_key(field, "Control")
+        require(plan.render(field), name)
+        require(f'i0=0; while(i0<{plan.width}) {{ k="{key}"+"_"+IntToString(i0); '
+                f'if (!{name}(k,{field},i0,0)) {{ return; }} UMS_SaveBool(k+"Live",{field}>0); '
+                f'if ({field}>0) {{ UMSX_StockPosition47({field}); }} '
+                f'if ({field}>0) {{ UMSX_Control(k,{field},true); }} i0+=1; }}',
+                name, bodies[phases[0]])
+        for phase in (1, 2):
+            require(plan.guard(field, phase), name, bodies[phases[phase]])
+        lo, hi = bodies[phases[2]]
+        if not (words.index("UMSX_EndLayout", lo, hi) < next(i for i in positions[name] if lo < i < hi)):
+            raise ValueError(f"Premature layout readback for {field}")
+
+        # Restrict the XML lookup tests to the preparation loop for this key.
+        lo, hi = bodies[phases[3]]
+        start = words.index(f'"{key}"', lo, hi)
+        left = next(j for j in range(start, lo, -1) if words[j] == "{")
+        region = left, ends[left]
+        if region[1] > hi:
+            raise ValueError(f"Unbounded stock slot preparation for {field}")
+        require(f'i0=0; while(i0<{plan.width}) {{ k="{key}"+"_"+IntToString(i0); '
+                'if (UMS_LoadBool(k+"Live")) {', f'"{key}"', (lo, hi))
+        for slot, path in plan.cells:
+            require(f'if (i0=={slot}) {{ if ({field}<=0 || !DataTableValueExists(true,"UMS.xml."+IntToString({field})) '
+                    f'|| DataTableGetString(true,"UMS.xml."+IntToString({field}))!={path}) {{ '
+                    f'{field}=UMSX_DialogControlHookupStandard({plan.kind},{path}); }} }}',
+                    "UMSX_DialogControlHookupStandard", region)
+        require(f'if ({field}>0) {{ UMSX_Control(k,{field},false); }} }} }} else {{ '
+                f'{field}=c_invalidDialogControlId; }} i0+=1;', "UMSX_Control", region)

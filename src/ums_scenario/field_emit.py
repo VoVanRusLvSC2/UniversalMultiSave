@@ -791,6 +791,9 @@ def transfer(lines: list[str], plan: FieldLayout,
                         output.report.append(f"PassiveLayout49\t{kind}\t{path}\t{layout}")
                 if save and path in ui.position_panels:
                     stmt = f'if (!{panel}0)) {{ return; }} ' + stmt
+                if save and path in ui.graph.stock_slots:
+                    method=ui.graph.stock_slots[path].symbol(path)
+                    stmt = f'if (!{method}(k,{v},i0,0)) {{ return; }} ' + stmt
                 if save and path in ui.image_recipes:
                     from .analysis.ui_factory import worker_transfer
                     stmt = worker_transfer(v, ui.image_recipes[path], stmt)

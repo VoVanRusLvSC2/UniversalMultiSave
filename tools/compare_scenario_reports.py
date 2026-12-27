@@ -72,7 +72,7 @@ UI_EVIDENCE_WIDTH = {
 UI_MECHANISMS = frozenset({
     *UI_EVIDENCE_WIDTH, "FixedWindow49", "AtomicWindow50",
     "SharedRetire49", "SharedWindow49", "CursorGuard49", "PlayerHead49",
-    "StockForm49", "CheckedRoute49", "Decoration49", "IndexedImageCheck49", "CellRange48", "ClickRoute48", "ClickSelection48", "StartupSize49", "StartupPosition48", "StartupWindow48", "ChildPresence48", "ObservedCell48", "RepeatedClaims48", "ScalarWidgetFactory", "WidgetFactory", "DelayedFactory48", "RelativeWindow48", "WidgetPreflight",
+    "LayoutSlots50", "RetainedLabel50", "StockForm49", "CheckedRoute49", "Decoration49", "IndexedImageCheck49", "CellRange48", "ClickRoute48", "ClickSelection48", "StartupSize49", "StartupPosition48", "StartupWindow48", "ChildPresence48", "ObservedCell48", "RepeatedClaims48", "ScalarWidgetFactory", "WidgetFactory", "DelayedFactory48", "RelativeWindow48", "WidgetPreflight",
     "OwnedPosition", "LoopRepair50", "StagedPosition", "StockPosition", "WidgetFadeHold", "VacantSlot48",
     "SharedFactory", "ChildRebind", "LiveOwnerCheck", "LiveControl48", "SplitChild48", "ProjectedChild48", "Displaced48", "SharedOwnerCheck",
     "DialogLifetime", "ControlAlias", "ImageRebind", "DirectClaim48", "GuardedClaim48", "BorrowedSlot48", "BorrowedReplay49", "BranchClaim48",
@@ -137,7 +137,7 @@ def read_evidence(path, skipped=None, *, objects=None):
                     if len(values) < 2 or not values[1]:
                         raise ValueError(f"{name}:{line}: incomplete {state} target")
                     owner = ""
-                    if state in ("CursorGuard49", "StartupSize49", "StartupPosition48", "StartupWindow48", "ChildPresence48", "GuardedClaim48", "WidgetPreflight", "DelayedFactory48", "RelativeWindow48", "LiveOwnerCheck", "LiveControl48", "SplitChild48", "ProjectedChild48", "Displaced48",
+                    if state in ("LayoutSlots50", "RetainedLabel50", "CursorGuard49", "StartupSize49", "StartupPosition48", "StartupWindow48", "ChildPresence48", "GuardedClaim48", "WidgetPreflight", "DelayedFactory48", "RelativeWindow48", "LiveOwnerCheck", "LiveControl48", "SplitChild48", "ProjectedChild48", "Displaced48",
                                  "SharedOwnerCheck", "SharedFactory"):
                         if len(values) < 3 or not values[2].split("\t", 1)[0]:
                             raise ValueError(f"{name}:{line}: missing {state} parent")

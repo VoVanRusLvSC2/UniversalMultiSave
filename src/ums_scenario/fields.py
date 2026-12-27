@@ -882,6 +882,15 @@ def generate(
     position_panels = {}
     stock_checks=[]
     position_links=[]
+    slot_plans = {}
+    if expanded and routes:
+        from .compiler.stock_slots import bind as bind_slots
+        slot_plans = bind_slots(source, rows, routes, fixed_triggers,
+                               scripts.include_names - scripts.private_include_names,
+                               report, positioned, external_layouts | passive)
+        if slot_plans:
+            signature=(signature,"stock-slots50",tuple(sorted(
+                (field,plan.width,plan.kind,plan.sized,plan.cells) for field,plan in slot_plans.items())))
     positioned.intersection_update(path for path,kind,_ in rows if kind=="Control")
     if positioned:
         signature=(signature,"stock-live-layout47",tuple(sorted(positioned)))
@@ -1104,7 +1113,12 @@ def generate(
                                                      scripts.include_names - scripts.private_include_names, report)
         if position_panels:
             signature = (signature, "startup-positions48", sorted(position_panels.items()))
+        if position_panels or slot_plans:
             lines.append(galaxy("StartupPosition48"))
+        for field,plan in sorted(slot_plans.items()):
+            lines.append(plan.render(field))
+            checks.append(plan.guard(field,1))
+            stock_checks.append(plan.guard(field,2))
         windows48 = startup_windows.bind(source, live_links, raw, eligible, specialized,
                                          set(scripts.include_names), builders, report)
         release_images = {name for name, (_, image) in windows48.items() if image}
@@ -1144,6 +1158,7 @@ def generate(
     profiles = decorations.bind(source, report, raw, live_links, displaced, scripts.include_names)
     from .analysis.ui_graph import build as build_ui_graph
     graph = build_ui_graph(rows, live_links, raw, set(builders) | specialized if expanded else set(), report)
+    graph.stock_slots=slot_plans
     if handoffs:
         graph.player_heads.update(handoffs.histories)
     verified_windows=shared_recipes.windows if shared_recipes else set()
@@ -1507,7 +1522,7 @@ def generate(
                 "// Reject changed fields before the world is touched or a backup is chosen.",
                 "bool UMS_AutoCheckFields(bool testConds,bool runActions) {",
                 *(["    int p;", "    int mask;"] if shared else (["    int mask;"] if scripts.static_refs else [])),
-                *(["    string k;"] + [f"    int i{i};" for i in range(max((len(a) for path,t,a in rows if path in panel_plans or t == "TimerWindow" or t in bindings or path in geometries or path in selections or path in shared or path in paired or path in rebuild or path in live_links or path in graph.windows or path in unbound_cells or path in checked_boards),default=0))] if checks else []),
+                *(["    string k;"] + [f"    int i{i};" for i in range(max((len(a) for path,t,a in rows if path in panel_plans or t == "TimerWindow" or t in bindings or path in geometries or path in selections or path in shared or path in paired or path in rebuild or path in live_links or path in graph.windows or path in unbound_cells or path in slot_plans or path in checked_boards),default=0))] if checks else []),
                 *([f'    if (runActions && UMS_LoadString("MapRevision42")!="" && UMS_LoadString("MapRevision42")!="{revision}") {{',
                    '        DataTableSetString(true,"UMS.Block","Different map revision"); return false;',
                    '    }'] if revision else []),

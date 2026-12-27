@@ -44,6 +44,7 @@ class UIGraph:
     samples: dict[str, int] = field(default_factory=dict)
     atomic_windows: dict = field(default_factory=dict)
     fixed_windows: dict = field(default_factory=dict)
+    stock_slots: dict = field(default_factory=dict)
     fixed_cells: dict = field(default_factory=dict)
     image_cells: dict = field(default_factory=dict)
     image_defaults: dict = field(default_factory=dict)

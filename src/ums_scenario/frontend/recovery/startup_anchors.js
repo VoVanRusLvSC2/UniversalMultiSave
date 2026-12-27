@@ -1,7 +1,7 @@
 // An anchor created by a private map initializer may outlive its local
 // variable. Project only direct scalar handoffs and their layout consumers.
-function umsStartupAnchors(file,{layoutRuns,layoutGroups,tag,spell,call,defs,hiddenCalls,sdkUI,stockType,strings,referenced,claimTail,controlParent,startupCaptions,safeArguments,startupWindows,shadowedConstants,localNames,startupPositions,fixedWindows,eagerChildren,atomicWindows,preset,seatCursor,broadcasts,broadcastCursor}) {
-    const result=[];
+function umsStartupAnchors(file,{stockSlots,stockRecipes,stockWriters,layoutRuns,layoutGroups,tag,spell,call,defs,hiddenCalls,sdkUI,stockType,strings,referenced,claimTail,controlParent,startupCaptions,safeArguments,startupWindows,shadowedConstants,localNames,startupPositions,fixedWindows,eagerChildren,atomicWindows,preset,seatCursor,broadcasts,broadcastCursor}) {
+    const result=[], slotOwners=new Map();
     if (["TriggerCreate","TriggerAddEventMapInit"].some(n=>defs.has(n)||hiddenCalls.has(n))) return result;
     const eq=n=>tag(n)==="BinaryExpression" && tag(n.operatorToken)==="EqualsToken";
     const refs=new Map();
@@ -55,6 +55,7 @@ function umsStartupAnchors(file,{layoutRuns,layoutGroups,tag,spell,call,defs,hid
         const event=uses.find(n=>call(n.parent)==="TriggerAddEventMapInit" && n.parent.arguments.length===1 &&
             tag(n.parent.parent)==="ExpressionStatement" && n.parent.parent.parent===block);
         if (!decl || !event || uses.length!==3 || event.pos<assign.end || !startup(block.parent,chain)) continue;
+        slotOwners.set(fn.body,chain);
         const body=fn.body.statements, locals=new Map();
         umsStartupBackdrops(file,body,chain,startupCaptions,
             {tag,spell,call,defs,hiddenCalls,sdkUI,stockType,safeArguments,localNames,shadowedConstants});
@@ -147,6 +148,8 @@ function umsStartupAnchors(file,{layoutRuns,layoutGroups,tag,spell,call,defs,hid
                 result.push([chain,id,decl.parent.end,positions]);
         }
     }
+    if(stockRecipes?.size) stockSlots.push(...umsStockSlots(file,stockRecipes,stockWriters,slotOwners,
+        {tag,spell,defs,localNames,hiddenCalls,sdkUI,call,refs,strings,shadowedConstants}));
     return result;
 }
 
