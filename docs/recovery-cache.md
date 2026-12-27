@@ -76,3 +76,21 @@ Use one to three workers depending on memory. A failed job retains its logs
 and prevents publication of manifest.csv. A complete manifest is input to
 compare_scenario_reports.py. The QA bank names differ from product names.
 A completed build can still contain Partial fields.
+
+## Wizard startup cost
+
+The wizard keeps a single private, comment-preserving XML tree until the
+final serialization. Standalone installation still writes its intermediate
+project. Neither path shares editable XML across builds.
+
+The pre-instrumentation entry query uses the Recovery parser and the exact
+source text to locate InitMap. Its cache key includes the dedicated JS rules,
+vendored parser and engine. Ambiguous or invalid input falls back to the
+normal declaration pass. The rest of the compiler still analyzes the
+instrumented source, including the complete project and its dependencies.
+
+On twelve local source scripts, all three offsets agreed with the previous
+declaration pass. The sum of observed query times was 95.30 seconds on the
+existing path, 26.15 seconds for the first dedicated requests and 0.11 seconds
+for in-process repeats. The existing path had some warm entries. These are
+stage timings, not end-to-end map preparation or in-game load times.
