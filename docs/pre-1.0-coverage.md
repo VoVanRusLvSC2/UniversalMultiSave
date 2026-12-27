@@ -1,5 +1,26 @@
 # Pre-1.0 coverage check
 
+## R1446 full batch at `2c377de`
+
+All 327 offline suites passed. Building 12 maps took 857.73 seconds.
+The independent archive inspection took 54.36 seconds. Source round
+trips took 82.19 seconds. The manifest matched all 12 reports and
+packed files. No field or UI route was lost relative to R1437.
+
+Unitazophobia dropped from 40 to 37 Partial fields. Three button arrays
+now combine the allocation site with the control flow analysis and a
+separate startup dependency proof. Owner checks run during capture,
+preflight and preparation. The packed verifier rejected 12 mutations
+across the three families, including a different parent in each phase
+and missing library dependencies. Star Party now resolves the parent
+of a credits label, but the control type remains unverified.
+
+All other map counts matched R1437. The baseline now has 103 resolved
+fields out of 429. Of 9,246 tracked fields, 8,920 are Supported. The
+release check still fails on 326 Partial fields (136 controls, 95
+dialogs and 95 others) and three external exclusions. No in-game
+session was verified in this batch.
+
 ## R1437 full batch at `63fa568`
 
 All 327 offline suites passed. Builds of all 12 maps took 639.61 seconds.
