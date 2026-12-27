@@ -1,5 +1,29 @@
 # Pre-1.0 coverage check
 
+## R1114 full batch
+
+All twelve maps built from 3403e30 and passed packed Galaxy inspection.
+The comparison with R1110 passed with no lost fields or UI records.
+Roleplaying dropped from 16 to 13 Partial and Probes vs Zealot 2 from
+52 to 51. The other ten counts are unchanged. The batch has 8,809
+Supported, 431 Partial (208 controls, 110 dialogs and 113 other fields),
+zero Blocked or Unsupported and three external exclusions. The strict
+release check still fails on Partial and the external exclusions.
+
+Four previously ambiguous fields are empty control references. One
+participates in option checks with by-value integer arguments. Three
+have a single writer in a generated action with no caller. The compiler
+preserves the original action and checks that no external include uses
+it. This establishes the empty handle state only. It does not repair
+map-authored operations that use an invalid handle.
+
+The schema distinguishes a zero value from an invalid control ID. The
+packed verifier checks the capture, preflight and restore calls against
+the runtime template. All 182 regression scripts passed, including a
+QuickJS test with 100 alternating restores, missing or invalid records,
+and a simulated unexpected live handle. No native compile, offline
+playthrough or multiplayer run was performed for this batch.
+
 ## R1110 batch and R1111 signature check
 
 All twelve maps built and passed packed Galaxy inspection. Relative to
