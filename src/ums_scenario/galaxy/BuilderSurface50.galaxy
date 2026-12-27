@@ -1,0 +1,49 @@
+// DialogDestroy may be translated into retention for live aliases. On
+// rollback the menu's deferred visibility can outlive a physical hide.
+bool UMSF50_BuilderSurface(string key,int id,bool before) {
+    string live=libA55E0401_gf_GuiGet("B"+key+"Live");
+    string layout;
+    string row;
+    string error="UMS.VerifyError";
+    int slot;
+    int p=1;
+    if (before) { error="UMS.Block"; }
+    if ((live!="0" && live!="1") || UMS_LoadBool(key+"Live")!=(live=="1")) {
+        DataTableSetString(true,error,"Invalid builder presence "+key);
+        return false;
+    }
+    if (live=="0") {
+        if (before || id<=0) { return true; }
+        slot=UMSX_OverlayIndex(id);
+        while (p<c_maxPlayers) {
+            if (UMSX_WindowVisibility(id,slot,p,false,false)) {
+                DataTableSetString(true,error,"Future dialog visible "+key+" P"+IntToString(p));
+                return false;
+            }
+            p+=1;
+        }
+        return true;
+    }
+    layout=libA55E0401_gf_GuiGet("layoutdialog_"+key);
+    if (!UMSF49_WindowRecord(key) || (layout!="1 absolute" && layout!="0 absolute" &&
+        layout!="0 unknown" && !(StringWord(layout,1)=="0" && StringWord(layout,2)=="relative" &&
+        StringWord(layout,3)!="" && StringWord(layout,4)==""))) {
+        DataTableSetString(true,error,"Invalid builder layout "+key);
+        return false;
+    }
+    if (before) { return true; }
+    if (!UMSF49_VerifyWindow(key,id)) { return false; }
+    row=libA55E0401_gf_GuiGet("dialog_"+key);
+    if (DialogIsFullscreen(id)!=(layout=="1 absolute") ||
+        (layout=="0 absolute" && (DialogGetRelativeDialog(id)>0 ||
+        DialogGetAnchor(id)!=StringToInt(StringWord(row,5)) ||
+        DialogGetOffsetX(id)!=StringToInt(StringWord(row,6)) ||
+        DialogGetOffsetY(id)!=StringToInt(StringWord(row,7))))) {
+        DataTableSetString(true,error,"Builder layout mismatch "+key);
+        return false;
+    }
+    if (layout=="0 unknown") {
+        DataTableSetString(true,"UMS.FieldReport","External dialog parent "+key);
+    }
+    return true;
+}

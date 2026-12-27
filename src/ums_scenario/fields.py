@@ -1304,6 +1304,9 @@ def generate(
             if not any("bool UMSF49_Built(" in line for line in lines):
                 lines.append(galaxy("GraphControl49"))
             lines.append(galaxy("ImageCell50"))
+    if expanded and builders:
+        from .compiler.builder_surfaces import bind as bind_builder_surfaces
+        bind_builder_surfaces(graph, rows, builders, report, lines, checks)
     from . import field_emit as emit
     from .compiler.widget_slots import bind_panels, resolve_slots
     widget_slots = resolve_slots(fade_rows, scripts, observed, isolated, unbound_cells, scalar)

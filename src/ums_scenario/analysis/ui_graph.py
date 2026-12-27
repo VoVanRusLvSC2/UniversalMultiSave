@@ -51,6 +51,7 @@ class UIGraph:
     layout_groups: dict[str, tuple[str, ...]] = field(default_factory=dict)
     scalar_hosts: dict[str, str] = field(default_factory=dict)
     art_history: set[str] = field(default_factory=set)
+    builder_surfaces: set[str] = field(default_factory=set)
     private_windows: dict[str, tuple[str, ...]] = field(default_factory=dict)
     cursor_owners: dict[str, str] = field(default_factory=dict)
     inherited_labels: set[str] = field(default_factory=set)

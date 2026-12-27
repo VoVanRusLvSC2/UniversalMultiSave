@@ -311,7 +311,8 @@ def transfer(lines: list[str], plan: FieldLayout,
             elif plan.expanded and (
                 t == "Dialog"
                 and (action in ("Save", "Prepare") or path in ui.seat_pairs or path in ui.graph.windows
-                     or path in ui.graph.fixed_windows or path in ui.graph.private_windows)
+                     or path in ui.graph.fixed_windows or path in ui.graph.private_windows
+                     or path in ui.graph.builder_surfaces)
                 or t == "Control"
                 and action in ("Save", "Prepare")
             ):
@@ -772,6 +773,8 @@ def transfer(lines: list[str], plan: FieldLayout,
             elif action == "Restore" and t == "Dialog" and path in ui.seat_pairs:
                 modal = ui.seat_pairs[path][1][-1]
                 stmt = f'if (!UMSF48_PlayerPanel(k,{modal},{v},true)) {{ return; }}'
+            elif action == "Restore" and t == "Dialog" and path in ui.graph.builder_surfaces:
+                stmt = f'if (!UMSF50_BuilderSurface(k,{v},false)) {{ return; }}'
             elif action == "Restore" and t == "Dialog" and path in ui.graph.private_windows:
                 stmt = f'if (!UMSF49_PrivateWindow(k,{v})) {{ return; }}'
                 if path in ui.graph.art_history:
