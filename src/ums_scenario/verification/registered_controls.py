@@ -210,6 +210,16 @@ def verify(stream, ends, rows):
         raise ValueError("Missing parent builder evidence")
     words = [token.text for token in stream]
     list_guards = {'"'+binding_key(r[2],"Control")+'"':f"k,{r[2]},{r[4]}" for r in entries if r[2] in selections}
+    # Shared fields publish a scanned handle under a presence guard. They
+    # use the same capture routine as direct registered fields.
+    shared_lists = {}
+    for line in rows:
+        if line.startswith("SharedList50\t"):
+            _, _, field, _, kind, _ = line.split("\t")
+            key = '"' + binding_key(field, "Control") + '"'
+            if key in list_guards or key in shared_lists:
+                raise ValueError(f"Duplicate list capture {field}")
+            shared_lists[key] = "k,p," + kind
     if selections:
         from ..templates import galaxy
         guard = "".join(t.text for t in tokens(galaxy("RegisteredList50")))
@@ -235,7 +245,12 @@ def verify(stream, ends, rows):
                 key = words[j]
             if words[j]=="UMSF50_ListCapture":
                 args = "".join(words[j+2:ends[j+1]])
-                if fn!="UMS_AutoSave" or list_guards.pop(key,None)!=args or words[j-1]!=";":
+                if key in shared_lists:
+                    if (fn!="UMS_AutoSave" or shared_lists.pop(key)!=args
+                            or words[j-7:j]!=["if","(","p",">","0",")","{"]
+                            or words[ends[j+1]+1:ends[j+1]+3]!=[";","}"]):
+                        raise ValueError("Changed shared list capture target")
+                elif fn!="UMS_AutoSave" or list_guards.pop(key,None)!=args or words[j-1]!=";":
                     raise ValueError("Changed registered list capture target")
             if words[j] in ("UMSF49_SaveEmptyWindow", "UMSF49_EmptyWindow"):
                 path = empty.pop((fn,key), None)
@@ -282,7 +297,7 @@ def verify(stream, ends, rows):
             args = "".join(words[j+2:ends[j+1]])
             if words[j-1]!="!" or pending.pop((fn,key), None)!=args:
                 raise ValueError(f"Wrong registered control check in {fn}")
-    if list_guards:
+    if list_guards or shared_lists:
         raise ValueError("Missing registered list capture")
     if empty or windows or pending or builders or literal or grids or anchors or siblings:
         raise ValueError("Missing registered control check")

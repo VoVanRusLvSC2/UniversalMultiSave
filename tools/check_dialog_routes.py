@@ -4,6 +4,7 @@ from collections import Counter
 
 from ums_scenario.parser.lexer import tokens
 from ums_scenario.presentation import binding_key
+from ums_scenario.templates import galaxy
 
 
 def dialog_callbacks(rows):
@@ -294,6 +295,7 @@ def verify_shared_ui(stream, ends, rows):
     buttons = set()
     raw_buttons = {}
     edits = set()
+    lists = {}
     native_labels = set()
     seat_captions = set()
     for line in rows:
@@ -317,6 +319,14 @@ def verify_shared_ui(stream, ends, rows):
             if role!="Control" or field in stock_labels or "[" in field or kind not in {"Label","Image"}:
                 raise ValueError(f"Bad shared artwork {field}")
             artwork[field]=kind
+            stock_labels[field]=owner
+        if line.startswith("SharedList50\t"):
+            _,role,field,owner,kind,count=line.split("\t")
+            if (role!="Control" or field in stock_labels or not field.endswith("[i0]")
+                    or kind not in {"c_triggerControlTypePulldown","c_triggerControlTypeListBox"}
+                    or not count.isdigit() or int(count)<1):
+                raise ValueError(f"Bad shared list {field}")
+            lists[field]=(kind,count)
             stock_labels[field]=owner
         if line.startswith("SharedEdit49\t"):
             _,role,field,owner=line.split("\t")
@@ -405,7 +415,6 @@ def verify_shared_ui(stream, ends, rows):
         return 0
     words = [token.text for token in stream]
     if seat_captions:
-        from ums_scenario.templates import galaxy
         expected = [token.text for token in tokens(galaxy("SharedSeatCaption50"))]
         starts = [i-1 for i, word in enumerate(words) if word == "UMSF50_CaptureSeatCaption"
                   and i and words[i-1] == "void"]
@@ -457,6 +466,18 @@ def verify_shared_ui(stream, ends, rows):
             if word in definitions or words[brace]!="{":
                 raise ValueError(f"Invalid shared factory {word}")
             definitions[word] = "".join(words[brace:ends[brace]])
+    if lists:
+        # Compare tokens, so a similarly named helper or a missing branch
+        # cannot satisfy the contract by leaving a diagnostic string intact.
+        for template in [galaxy("RegisteredList50")] + [
+            galaxy("SharedList50").replace("@key", binding_key(field,"Control"))
+            .replace("@kind", kind).replace("@rows", count)
+            for field,(kind,count) in lists.items()
+        ]:
+            expected = [t.text for t in tokens(template)]
+            if sum(words[i:i+len(expected)] == expected for i,t in enumerate(words)
+                   if t == expected[0] and words[i+1:i+2] == expected[1:2]) != 1:
+                raise ValueError(f"Missing or altered shared list helper {expected[1]}")
     phases = {"UMS_AutoRefresh", "UMS_AutoCheckFields", "UMS_AutoSave", "UMS_AutoPrepareFields"}
     seen = Counter()
     dimensions = {}
@@ -468,13 +489,15 @@ def verify_shared_ui(stream, ends, rows):
         if words[brace] != "{":
             continue
         stop = ends[brace]
+        last_window = None
         keys = [j for j in range(brace+3, stop) if words[j-2]=="=" and words[j-1].startswith('"A')]
         for pos, j in enumerate(keys):
             key = words[j-1]
             if key not in claims:
                 continue
             kind, field = claims[key]
-            probe = ("UMSF49_SharedEdit" if field in edits else
+            probe = ("UMSF50_List"+key.strip('"') if field in lists else
+                     "UMSF49_SharedEdit" if field in edits else
                      "UMSF50_SeatCaption" if field in seat_captions else
                      "UMSF49_ArtworkLabel" if field in native_labels else
                      "UMSF49_Artwork"+artwork[field] if field in artwork else
@@ -494,6 +517,13 @@ def verify_shared_ui(stream, ends, rows):
                 seen[key,fn] += 1
                 continue
             if field in stock_labels:
+                if fn=="UMS_AutoSave" and field in lists:
+                    control_type,count=lists[field]
+                    factory=definitions.get("UMSF47_Shared"+key.strip('"'),"")
+                    if ("UMSF50_ListCapture" not in section or f"if(p>0){{UMSF50_ListCapture(k,p,{control_type});}}" not in block
+                            or f"UMSX_DialogControlCreate(owner,{control_type})" not in factory
+                            or factory.count("UMSX_DialogControlAddItem(")!=int(count)):
+                        raise ValueError(f"Incomplete shared list {field}")
                 if fn=="UMS_AutoSave" and field in seat_captions and "UMSF50_CaptureSeatCaption(k,p);" not in block:
                     raise ValueError(f"Missing caption capture {field}")
                 if fn=="UMS_AutoSave" and "UMSX_StockPosition47(p);" not in block:
@@ -567,12 +597,15 @@ def verify_shared_ui(stream, ends, rows):
                         elif parent_field not in prepared:
                             raise ValueError(f"Shared control before parent {field}")
                     if fn=="UMS_AutoPrepareFields":
-                        if field in artwork or field in raw_buttons or field in native_labels or field in seat_captions or field in edits:
+                        if field in artwork or field in raw_buttons or field in native_labels or field in seat_captions or field in edits or field in lists:
                             expected.append("if(mask==0&&p>0){UMS_RegisterControl(k,0);UMSL47_ForgetControl(p);DialogControlDestroy(p);p=0;}")
                         expected.append("p="+factory+"(p);")
                         if kind=="Dialog":
+                            last_window = field
                             expected.extend(["umsSharedNew47=0;", "umsSharedNew47=p;"])
                         if field in labels:
+                            if last_window != parent_field:
+                                raise ValueError(f"Stale shared decoration parent {field}")
                             helper = "UMSF47_Labels" + key.strip('"')
                             body = definitions.get(helper, "")
                             if (body.count("UMSX_libNtve_gf_CreateDialogItemLabel(owner,") != labels[field]

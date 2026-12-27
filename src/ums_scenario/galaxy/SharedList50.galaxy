@@ -1,0 +1,16 @@
+bool UMSF50_List@key(string key,int id,bool before) {
+    int owner=0;
+    int p=1;
+    int seats=UMS_LoadInt(key+"Seats48");
+    if (!before && id>0) { owner=DialogControlGetDialog(id); }
+    if (!UMSF49_SeatRecord(key,id,owner,@kind,before,@kind+2)) { return false; }
+    while (p<c_maxPlayers) {
+        if ((seats&(1<<p))!=0 && UMS_LoadInt(key+"u"+IntToString(p)+"ObservedRows48")!=@rows+1) {
+            if (before) { DataTableSetString(true,"UMS.Block","Shared list rows "+key+" P"+IntToString(p)); }
+            else { DataTableSetString(true,"UMS.VerifyError","Shared list rows "+key+" P"+IntToString(p)); }
+            return false;
+        }
+        p+=1;
+    }
+    return true;
+}

@@ -110,10 +110,11 @@ class Families(dict):
         self.native_labels = set()
         self.seat_captions = set()
         self.edits = set()
+        self.lists = {}
 
     @property
     def stock(self):
-        return self.labels | self.checkboxes | self.buttons | self.native_labels | self.seat_captions | self.edits | set(self.artwork)
+        return self.labels | self.checkboxes | self.buttons | self.native_labels | self.seat_captions | self.edits | set(self.lists) | set(self.artwork)
 
 
 def project(source, shared, rows, report, recipes, excluded):
@@ -163,6 +164,30 @@ def project(source, shared, rows, report, recipes, excluded):
                     shared[n] = "Control"
                     report.append(f"SharedUI\tControl\t{n}\tSingle sibling")
                 yield n, v
+
+
+def fixed_list(info, effects):
+    """Count immutable constructor rows. Selection can change without a script write."""
+    if info["create"] != "DialogControlCreate" or info["arguments"] not in (
+            ["c_triggerControlTypePulldown"], ["c_triggerControlTypeListBox"]):
+        return None
+    if set(effects) - {"DialogControlGetSelectedItem", "DialogControlSelectItem",
+                       "DialogControlSetVisible", "DialogControlSetEnabled", "initialize"}:
+        return None
+    rows = 0
+    geometry = []
+    for method, args in info["setters"]:
+        if not args or args[0] != "PlayerGroupAll()":
+            return None
+        if method == "DialogControlAddItem":
+            rows += 1
+        elif method == "DialogControlSelectItem":
+            if not args[1].isdigit() or not 1 <= int(args[1]) <= rows:
+                return None
+        else:
+            geometry.append(method)
+    if rows and sorted(geometry) == ["DialogControlSetPosition", "DialogControlSetSize"]:
+        return info["arguments"][0], rows
 
 
 def factories(source, shared, rows, report, excluded=(), startup=()):
@@ -319,6 +344,30 @@ def factories(source, shared, rows, report, excluded=(), startup=()):
             continue
         recipes.retired[path]=variable
         report.append(f"SharedRetire49\tDialog\t{path}\t{callback}\t{len(members)}")
+        # Anonymous decorations belong to the closed parent. They are replayed
+        # only when that parent is recreated, never on a surviving window.
+        for child, descriptor in tree["sharedFactories"]:
+            field = child + "[i0]"
+            if descriptor["parent"] != name or child not in uses or field not in members:
+                continue
+            if (descriptor.get("before") and descriptor["create"] == "DialogControlCreate"
+                    and descriptor["arguments"] == ["c_triggerControlTypeCheckBox"]
+                    and all(params[0] == "PlayerGroupAll()" for _, params in descriptor["setters"])):
+                route = checked_route(tree, child, descriptor, uses[child], uses[name])
+                if route:
+                    recipes.checkboxes.add(field)
+                    report.append(f"SharedCheck49\tControl\t{field}\t{path}\t{route[0]}\t{route[1]}")
+            spec = fixed_list(descriptor, uses[child])
+            if spec or field in recipes.checkboxes:
+                # These controls are published unconditionally in the parent
+                # construction block. Reject an orphaned parent in preflight.
+                body, dependency, count = recipes[field]
+                parent_key = binding_key(path, "Dialog")
+                dependency += f' || (mask==0 && UMS_LoadInt("{parent_key}Slots47")>1)'
+                recipes[field] = (body, dependency, count)
+            if spec:
+                recipes.lists[field] = spec
+                report.append(f"SharedList50\tControl\t{field}\t{path}\t{spec[0]}\t{spec[1]}")
     return recipes
 
 
@@ -338,7 +387,7 @@ def transfer(path, kind, loops, action, track, factories=None):
             bind = galaxy("SharedUIWindow" if kind == "Dialog" else "SharedUIBind")
             if path in factories.retired:
                 head+=f"\n    if (mask==0 && p>0) {{ {factories.retired[path]}=p; }}"
-            if path in factories.artwork or path in factories.raw_buttons or path in factories.native_labels or path in factories.seat_captions or path in factories.edits:
+            if path in factories.artwork or path in factories.raw_buttons or path in factories.native_labels or path in factories.seat_captions or path in factories.edits or path in factories.lists:
                 bind += galaxy("SharedArtworkRelease49")
             template = head + "\n" + before + bind + tail
     if window and action in ("Save","Check","Prepare","Restore"):
@@ -351,6 +400,11 @@ def transfer(path, kind, loops, action, track, factories=None):
             template += galaxy("SharedLabelCheck49")
         elif action == "Readback":
             template = galaxy("SharedLabelRead49")
+        if path in factories.lists:
+            kind_name, count = factories.lists[path]
+            if action == "Save":
+                template = template.replace("@capture", f"if (p>0) {{ UMSF50_ListCapture(k,p,{kind_name}); }}\n    @capture")
+            template = template.replace("UMSF49_SharedLabel(", "UMSF50_List@key(").replace("Shared label", "Shared list")
         if path in factories.artwork:
             template = template.replace("UMSF49_SharedLabel(", "UMSF49_Artwork"+factories.artwork[path]+"(")
         if path in factories.seat_captions:

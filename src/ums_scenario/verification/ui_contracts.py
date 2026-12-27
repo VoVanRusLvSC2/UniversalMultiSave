@@ -33,6 +33,10 @@ def describe_widgets(report, *, children, builders, eligible, shared_recipes,
                          "future retirement, membership, placement and seat journal checked. "
                          "Localized text verified by payload presence.")
             continue
+        if path in getattr(shared_recipes, "lists", ()):
+            report[i] = (f"Supported\tControl\t{path}\tShared fixed list. Factory, owner, membership, "
+                         "placement, row count and selection checked. Localized labels verified by presence.")
+            continue
         if path in getattr(shared_recipes, "edits", ()):
             report[i] = (f"Supported\tControl\t{path}\tShared native edit box. Seat membership, owner, "
                          "placement, flags and live edit text checked.")

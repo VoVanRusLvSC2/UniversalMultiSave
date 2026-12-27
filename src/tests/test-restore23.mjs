@@ -30,6 +30,9 @@ const api={c_triggerControlTypeEditBox:7,GameGetMissionTime:()=>0,DataTableGetFi
 };
 function load(file,...names){
  const src=file==='Tracked' ? trackedSource : fs.readFileSync((['LibraryLayout','ForgetControl','GraphControl49','RegisteredList50'].includes(file)?'ums_scenario/galaxy/':'mod/')+file+'.galaxy','utf8');
+ runFunctions(src,names);
+}
+function runFunctions(src,names){
  for(const name of names){
   const raw=src.match(new RegExp('^\\w+ '+name+'\\([^]*?^}', 'm'))[0];
   const fn=raw.replace(/^\w+ (\w+)\(([^)]*)\)/,(_,n,a)=>'function '+n+'('+a.replace(/\w+ (\w+)/g,'$1')+')')
@@ -325,16 +328,23 @@ console.log('PASS two viewers, list deletion and fade restored on a new control 
   store[seat+'pos']='0 0 0';
  }
  const check=before=>api.UMSF49_Registered(key,before?0:72,before?0:100,3,before);
+ const fixed=fs.readFileSync('ums_scenario/galaxy/SharedList50.galaxy','utf8')
+  .replaceAll('@key','Choice').replaceAll('@kind','3').replaceAll('@rows','2');
+ runFunctions(fixed,['UMSF50_ListChoice']);
+ const shared=before=>api.UMSF50_ListChoice(key,before?0:72,before);
+ assert(shared(true),registry['UMS.Block']);
  assert(check(true),registry['UMS.Block']);
  for(let pass=0;pass<100;pass++){
   api.UMSX_AddItem(72,[1,2],'later');
   api.UMSX_Control(key,72,false);
+  assert(shared(false),registry['UMS.VerifyError']);
   assert(check(false),registry['UMS.VerifyError']);
   assert.deepEqual(list(72,1),['first','second']);
   assert.deepEqual(list(72,2),['first','second']);
   assert.equal(api.DialogControlGetSelectedItem(72,1),0);
   assert.equal(api.DialogControlGetSelectedItem(72,2),2);
   api.DialogControlSelectItem(72,[1],2);
+  assert(!shared(false));
   assert(!check(false));
   assert.match(registry['UMS.VerifyError'],/list selection/);
   registry['UMS.VerifyError']='';
@@ -343,6 +353,7 @@ console.log('PASS two viewers, list deletion and fade restored on a new control 
   const value=store[key+field];
   assert.notEqual(value,undefined);
   delete store[key+field];
+  assert(!shared(true),field);
   assert(!check(true),field);
   assert.match(registry["UMS.Block"],/Control Choice/);
   store[key+field]=value;
