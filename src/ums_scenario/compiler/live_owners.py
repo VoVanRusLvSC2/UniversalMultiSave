@@ -407,6 +407,29 @@ def guarded_children(tree, fields, dimensions, builders, alternatives, owners, r
             report.append(f"CursorGuard49\tControl\t{child}\t{parent}")
 
 
+def _retained_labels(facts, owners, builders, includes, report):
+    """Allow one initial publication and only immediate hide/create replacements."""
+    from ..analysis.object_registry import ObjectRegistry
+    if not facts.get("retainedLabels"):
+        return
+    registry = ObjectRegistry(facts)
+    bindings = Counter(line.split("\t", 3)[3].split(".",1)[0] + ":" + line.split("\t")[2]
+                       for line in report if line.startswith("Supported\ttrigger\t"))
+    for field, parent, sequence, indices, helpers in facts["retainedLabels"]:
+        if (owners.get(field)!=parent or parent not in builders or not helpers
+                or len(sequence)<2 or len(indices)!=len(sequence)
+                or any(name in includes for name in (field,parent,*helpers))
+                or any(name in includes for step in sequence for name in step)):
+            continue
+        plan = registry.sequence(field, parent, indices, "c_triggerControlTypeLabel")
+        if (not plan or plan.makers!=("libNtve_gf_CreateDialogItemLabel",)
+                or not plan.routable(()) or plan.baseline or plan.writes!={"DialogControlSetVisible"}):
+            continue
+        if all(bindings[f"Single startup binding {callback}, TriggerAddEventPlayerPropChange:{handle}"]==1
+               for callback,handle in sequence):
+            yield field, sequence
+
+
 def emit(source, fields, exclude, report, lines, rows, raw, builders, alternatives,
          handoffs=None, aliases=None, wait_sites=None, stock_anchors=(), include_names=(), library_graph=None):
     """Never claim a field already handled by a specialized restore route."""
@@ -419,7 +442,13 @@ def emit(source, fields, exclude, report, lines, rows, raw, builders, alternativ
     from .cell_ranges import candidates as cell_candidates, selector, bind_ranges
     mixed = dict(cell_candidates(tree, owners, dimensions, raw))
     raw.update({path: selector(path)+"(i0)" for path in mixed})
+    retained = dict(_retained_labels(tree.get("widgets", {}), owners, builders, include_names, report))
+    raw.update(dict.fromkeys(retained,"c_triggerControlTypeLabel"))
     split_indexed_children(tree, owners, raw, builders, alternatives, report)
+    for field, sequence in retained.items():
+        if field in raw:
+            steps = "\t".join(callback+":"+handle for callback,handle in sequence)
+            report.append(f"RetainedLabel50\tControl\t{field}\t{owners[field]}\t{steps}")
     guarded_children(tree, {p:t for p,t in fields.items() if p not in exclude}, dimensions,
                      builders, alternatives, owners, raw, report, source)
     if library_graph is not None:

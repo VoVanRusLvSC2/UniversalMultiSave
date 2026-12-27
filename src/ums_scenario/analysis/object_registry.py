@@ -88,6 +88,18 @@ class ObjectRegistry:
                 if name in table:
                     table[name].retirements.append(event)
 
+    def sequence(self, path, parent, indices, native):
+        """One typed publication per step, all publishing to the same parent."""
+        from .control_plan import ControlPlan
+        obj = self.controls.get(path)
+        if (not obj or obj.allocation_gap() or obj.anchors or obj.destroyed or obj.retirements
+                or obj.kinds!={native} or set(obj.sites.values())!={parent}
+                or len(obj.sites)!=len(indices) or set(obj.sites)!=set(indices)
+                or len(set(obj.registrations))!=len(indices) or len(obj.registrations)!=len(indices)
+                or path not in self.effects):
+            return None
+        return ControlPlan.from_effects(path, native, self.effects[path])
+
     def anchor_types(self, facts, projected, raw, supported):
         """Recover a declared type only after every layout borrower has a codec.
 

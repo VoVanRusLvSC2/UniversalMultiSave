@@ -5,6 +5,30 @@ from collections import Counter
 from ..presentation import binding_key
 
 
+def verify_sequences(rows):
+    if not any(row.startswith("RetainedLabel50\t") for row in rows):
+        return
+    counts = Counter(rows)
+    bindings = Counter((r[2],r[3].split(".",1)[0]) for row in rows
+                       if row.startswith("Supported\ttrigger\t") for r in [row.split("\t",3)])
+    seen = set()
+    for entry in rows:
+        if not entry.startswith("RetainedLabel50\t"):
+            continue
+        _,role,path,parent,*steps = entry.split("\t")
+        contract = f"{path}\t{parent}\tc_triggerControlTypeLabel\tRaw48\tDialogControlSetVisible"
+        if (role!="Control" or path in seen or len(steps)<2 or len(set(steps))!=len(steps)
+                or counts[f"BuilderControl49\tControl\t{contract}"]!=1
+                or counts[f"SplitChild48\tControl\t{path}\t{parent}"]!=1):
+            raise ValueError(f"Incomplete retained publication sequence for {path}")
+        seen.add(path)
+        for step in steps:
+            callback, handle = step.split(":")
+            detail = f"Single startup binding {callback}, TriggerAddEventPlayerPropChange"
+            if bindings[handle,detail]!=1:
+                raise ValueError(f"Unverified retained publication for {path} in {callback}")
+
+
 def _families(report, covered, role="Control"):
     """Literal expansion is complete only with an exact proof of all other cells."""
     result = set()
@@ -81,6 +105,7 @@ def verify(stream, ends, rows):
                  and "\tRegistered stock control." in line}
     built = [r.split("\t") for r in rows if r.startswith("BuilderControl49\t")]
     from .mixed_controls import verify as verify_mixed
+    verify_sequences(rows)
     mixed = verify_mixed(rows, built)
     built_supported = {line.split("\t")[2] for line in rows if line.startswith("Supported\tControl\t")
                        and "\tBuilder stock control." in line}

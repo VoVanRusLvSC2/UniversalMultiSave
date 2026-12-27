@@ -5,6 +5,7 @@ import re
 import json
 
 from ..source import shape
+from .control_plan import registered_operations
 
 
 @dataclass
@@ -150,25 +151,10 @@ def registered_profiles(rows, scripts, scalar, rebuild, positioned, allowed, tri
             continue
         native, writes, baseline = origin
         control = native.removeprefix("c_triggerControlType")
-        operations = allowed(control, ["libNtve_gf_CreateDialogItem"+control], baseline)
-        # Registered stock images have a typed zero-reset path in
-        # UMSX_Properties. XML hooks and alternate makers do not.
-        if control == "EditBox":
-            operations = {"DialogControlSetSize", "DialogControlSetPosition", "libNtve_gf_SetDialogItemEditorValue"}
+        operations = registered_operations(control, writes, baseline, allowed)
         if control in {"Pulldown","ListBox"}:
-            operations = {"DialogControlSetPosition","DialogControlSetSize","DialogControlAddItem",
-                          "DialogControlSelectItem","DialogControlFadeTransparency"}
             if "DialogControlAddItem" not in writes or not getattr(scripts, "registered_clicks", {}).get(shape(path)):
                 continue
-        if control == "Image":
-            operations = operations | {"libNtve_gf_SetDialogItemRotation"}
-        # StockPosition samples these values per seat and compares them
-        # after layout has drained. Full-dialog dimensions are inherited.
-        if "DialogControlSetFullDialog" not in writes:
-            operations = operations | {"DialogControlGetWidth", "DialogControlGetHeight",
-                                       "DialogControlGetOffsetX", "DialogControlGetOffsetY"}
-        if control=="Button":
-            operations = operations | {"DialogControlIsEnabled"}
         if not set(writes) <= operations:
             continue
         if loop_children and path in loop_children:

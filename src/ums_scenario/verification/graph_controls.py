@@ -2,63 +2,7 @@
 from ..frontend.recovery_ast import index
 from ..source import shape
 
-_LAYOUT = {"DialogControl" + op for op in (
-    "SetSize", "SetPosition", "SetVisible", "SetEnabled", "IsVisible", "Destroy", "FadeTransparency")}
-_JOURNAL = {"libNtve_gf_SetDialogItem" + op for op in (
-    "Image", "Image2", "ImageType2", "Text", "Tooltip", "Color", "Desaturated")}
-
-
-# Property types follow the SDK declarations. Restrict reads to stock
-# controls with an observed matching setter. No template or string getters.
-_SAMPLES = {
-    # Label tint has its own HasC/C payload, outside the property bitset.
-    "Label": {"libNtve_gf_SetDialogItemColor": 1},
-    "Image": {"libNtve_gf_SetDialogItemDesaturationColor": 32768},
-    "Button": {"libNtve_gf_SetDialogItemAcceptMouse": 262144,
-               "libNtve_gf_SetDialogItemAllowedMouseButtons": 8388608,
-               "libNtve_gf_SetDialogItemClickOnDown": 16384},
-}
-
-
-def seat_meter(makers, writes, events, escapes=()):
-    """Restrict the indexed codec to the complete stock progress surface."""
-    required = {"DialogControlSetPosition", "DialogControlSetSize"} | {
-        "libNtve_gf_SetDialogItem"+op for op in ("MinimumValue","MaximumValue","CurrentValue")}
-    return (makers==["DialogControlCreate"] and not events and not escapes and
-            required <= set(writes) <= required | {"DialogControlSetVisible","DialogControlSetEnabled"})
-
-
-def covered_operations(kind, makers, baseline):
-    if kind == "ProgressBar":
-        # The stock range codec reads all three values, even before the
-        # first update. Fill has no such getter and needs a proven seed.
-        operations = {"libNtve_gf_SetDialogItem"+op for op in (
-            "MinimumValue", "MaximumValue", "CurrentValue")}
-        return _LAYOUT | operations | (set(baseline) & {"libNtve_gf_SetDialogItemFillColor"})
-    if kind == "CheckBox":
-        # The stock checkbox factory always seeds the typed Checked journal.
-        return _LAYOUT | {"libNtve_gf_SetDialogItemChecked", "libNtve_gf_SetDialogItemTooltip"}
-    allowed = _LAYOUT | _JOURNAL | {"DialogControlSetFullDialog"}
-    if kind == "Image":
-        allowed.discard("libNtve_gf_SetDialogItemText")
-        if "libNtve_gf_SetDialogItemRotation" in baseline:
-            allowed.add("libNtve_gf_SetDialogItemRotation")
-    if kind == "Label" and "libNtve_gf_SetDialogItemColor" not in baseline:
-        allowed.discard("libNtve_gf_SetDialogItemColor")
-    if kind == "Label":
-        allowed -= {"libNtve_gf_SetDialogItemImage", "libNtve_gf_SetDialogItemImage2"}
-    if kind != "Button":
-        allowed.discard("libNtve_gf_SetDialogItemImage2")
-    # No safe getter exists for inherited overrides. Accept them only
-    # when every constructor establishes an explicit all-seat baseline.
-    allowed.update(set(baseline) & {"libNtve_gf_SetDialogItem" + op for op in (
-        "ImageType", "Style", "RenderPriority", "DesaturationColor", "AcceptMouse", "Image2", "BackgroundVisible")})
-    if makers == ["libNtve_gf_CreateDialogItemImage"]:
-        # Stock image creation seeds both integers for all seats. The mod
-        # records bit 2048 even for blend zero and reads the native value
-        # back after applying it. Raw and template controls lack that seed.
-        allowed.update({"libNtve_gf_SetDialogItemImageType", "libNtve_gf_SetDialogItemBlendMode"})
-    return allowed
+from ..analysis.control_plan import ControlPlan, covered_operations, seat_meter
 
 
 # Keep the emitter and packed verifier on the same event vocabulary.
@@ -163,7 +107,8 @@ def _project(widgets, report, graph, raw, displaced, includes, panels):
         if (not checkbox and not progress and kind not in {"Image", "Label", "Button"}) or len(makers) != 1 or escapes:
             report.append(f"GraphGap49\tControl\t{path}\t{kind} origins={makers} escapes={escapes}")
             continue
-        if any((path, fn) not in routes for fn in events):
+        plan = ControlPlan.from_effects(path, raw[path], (makers, writes, events, escapes, baseline))
+        if not plan.routable(routes):
             report.append(f"GraphGap49\tControl\t{path}\tUnverified listener {events}")
             continue
         if checkbox and events:
@@ -178,7 +123,7 @@ def _project(widgets, report, graph, raw, displaced, includes, panels):
             for r in matching:
                 if r[4] in events:
                     report.append("\t".join(["ProjectedChecked49", *r[1:]]))
-        allowed = covered_operations(kind, makers, baseline)
+        allowed = plan.operations()
         if fixed:
             allowed.update(ART)
         panel = None
@@ -200,13 +145,13 @@ def _project(widgets, report, graph, raw, displaced, includes, panels):
             named_host = None
         if path in graph.anchors or panel:
             allowed.add("DialogControlSetPositionRelative")
-        samples = _SAMPLES.get(kind, {}) if path not in displaced else {}
-        missing = set(writes) - allowed
-        if missing and missing <= samples.keys():
-            graph.samples[path] = sum(samples[op] for op in missing)
+        missing = plan.missing(allowed)
+        sample = plan.sample_mask(allowed) if path not in displaced else 0
+        if sample:
+            graph.samples[path] = sample
             report.append(f"StockSample49\tControl\t{path}\t{kind}\t{graph.samples[path]}")
             allowed.update(missing)
-        if not set(writes) <= allowed:
+        if plan.missing(allowed):
             report.append(f"GraphGap49\tControl\t{path}\tUnproven effects {sorted(set(writes)-allowed)}")
             continue
         if panel and "DialogControlSetPositionRelative" in writes:
@@ -335,9 +280,10 @@ def built_controls(source, report, graph, raw, children, includes, staged=None, 
                     and {"DialogControlSetPosition","DialogControlSetSize"} <= set(writes))
         if (not checkbox and not progress and kind not in {"Label", "Button", "Image"}) or escapes or len(makers)!=1:
             continue
-        if any((path, fn) not in routes for fn in events):
+        plan = ControlPlan.from_effects(path, native, (makers, writes, events, escapes, baseline))
+        if not plan.routable(routes):
             continue
-        allowed = covered_operations(kind, makers, baseline)
+        allowed = plan.operations()
         # A delay between allocation and style can leave an inherited value.
         # Only a single unaliased child can be replaced without affecting z-order.
         reset = (codec=="Child" and parent in single and not events and path in staged_routes
@@ -358,7 +304,7 @@ def built_controls(source, report, graph, raw, children, includes, staged=None, 
                     or target in graph.builder_anchors):
                 continue
             allowed.add("DialogControlSetPositionRelative")
-        if not set(writes) <= allowed:
+        if plan.missing(allowed):
             continue
         if checkbox and any(not any(r.startswith(f"ChildChecked49\tControl\t{path}\t") and
                                      r.split("\t")[4]==fn for r in report) for fn in events):

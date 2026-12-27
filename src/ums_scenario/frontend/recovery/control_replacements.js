@@ -33,7 +33,7 @@ function umsControlReplacements({tag,spell,call,sdkUI,defs,visibilityOnly,localI
         }
         return false;
     }
-    return {hidden,replacement};
+    return {hidden,replacement,hides};
 }
 
 // A local and a global cell can receive the same newly created control.
