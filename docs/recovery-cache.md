@@ -119,6 +119,23 @@ not needed. Run the separate release gate to require complete coverage.
 python tools/compare_scenario_reports.py D:\QA\Run01\manifest.csv D:\QA\Run02\manifest.csv D:\QA\Run02\diff.json --require-full
 ~~~
 
+## Verify editable map recovery
+
+~~~powershell
+python tools/check_roundtrip.py D:\QA\Run02\manifest.csv D:\QA\Input --jobs 3
+~~~
+
+Keep each build's private `recovery.zip` beside its report. The second
+argument is the directory of original maps with the same names used to
+build the batch. Both packed maps and component folders are accepted.
+
+Each process removes UMS from a temporary copy, repacks it and compares
+the extracted contents to the original. The comparison uses case-insensitive
+entry names and byte-level digests for every extracted component, including
+`Triggers` where present. It rejects missing, additional, changed and
+colliding names. This tests map preparation and removal independently of
+the in-game checkpoint system. Do not distribute the recovery archives.
+
 ## Select UI cases for a focused change
 
 ~~~powershell

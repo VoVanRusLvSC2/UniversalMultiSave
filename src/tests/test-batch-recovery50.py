@@ -5,6 +5,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"tools"))
+from check_roundtrip import compare as compare_components
 import batch_recovery as runner
 import recheck_archives as recheck
 
@@ -119,3 +120,27 @@ with TemporaryDirectory() as work:
         assert not bad.exists()
     print("PASS packed-only verification, tampering, duplicate keys, mixed revisions and no partial receipt")
 print("PASS stable QA identifiers, input isolation and failure-safe manifest")
+
+# MPQ may change ordering and name case. All component payloads, including
+# non-script data, have to survive byte for byte.
+with TemporaryDirectory() as work:
+    source, clean = Path(work)/"source", Path(work)/"clean"
+    for folder in (source, clean):
+        folder.mkdir()
+        (folder/"MapScript.galaxy").write_bytes(b"void InitMap(){}")
+        (folder/"Triggers").write_bytes(b"<Triggers/>")
+        (folder/"Base.SC2Data").mkdir()
+    (source/"Base.SC2Data"/"data").write_bytes(b"original")
+    restored = clean/"Base.SC2Data"/"DATA"
+    restored.write_bytes(b"original")
+    assert compare_components(source, clean) == {"components":3, "triggers":True, "script":True}
+    for path in (restored, clean/"Triggers", clean/"MapScript.galaxy"):
+        payload = path.read_bytes()
+        path.write_bytes(payload+b"!")
+        rejects(ValueError, lambda: compare_components(source,clean))
+        path.unlink()
+        rejects(ValueError, lambda: compare_components(source,clean))
+        path.write_bytes(payload)
+    (clean/"Extra").touch()
+    rejects(ValueError, lambda: compare_components(source,clean))
+print("PASS rollback export rejects changed, extra and missing components")
