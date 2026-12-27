@@ -200,7 +200,7 @@ function umsOwnedImages(file, candidates, sites, text, tag, call, shadow, hideCo
            tag(p.parent)==="ExpressionStatement") {
             let outer=p.parent;
             while(outer && tag(outer)!=="FunctionDeclaration") outer=outer.parent;
-            if(outer && text(outer.name)==="InitGlobals" && !assignments.has(key)) {
+            if(outer && text(outer.name)===umsStartupSymbols(file,tag,text).globals && !assignments.has(key)) {
                 assignments.set(key,p);
                 continue;
             }

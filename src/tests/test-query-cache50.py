@@ -82,7 +82,7 @@ with TemporaryDirectory() as folder, patch.dict(os.environ, UMS_AST_CACHE=folder
     assert "function umsIndex(" not in worker.bundle
     symbols = set(re.findall(r"\bums[A-Z]\w*", worker.bundle))
     declared = set(re.findall(r"(?:function|let|const) (ums[A-Z]\w*)", worker.bundle))
-    assert symbols - declared <= {"umsSourceInitGlobals", "umsPair"}, symbols - declared
+    assert symbols - declared <= {"umsSourceInit", "umsSourceInitGlobals", "umsPair"}, symbols - declared
     queries = [
         ("umsDefinedFunctions", ()), ("umsTriggerFactories", ("[]",)),
         ("umsPrivateBoards", ()), ("umsCallSites", ('["Wait"]', False)),

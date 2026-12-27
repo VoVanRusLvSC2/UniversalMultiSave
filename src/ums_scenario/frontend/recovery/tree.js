@@ -12,6 +12,7 @@ function umsIndex(file,text,full,host) {
     const kindOf = node => node && sdk_utils.getKindName(node.kind);
     // A native can consume a handle by value without assigning the field.
     // Reject every other use, including whole-array aliases and ref calls.
+    const entryNames=umsStartupSymbols(file,kindOf,spell);
     const emptyHandles=new Map();
     for(const stmt of file.statements) {
         if(kindOf(stmt)!=="VariableDeclaration" || stmt.initializer) continue;
@@ -247,7 +248,7 @@ function umsIndex(file,text,full,host) {
                 if(["c_invalidDialogControlId","c_invalidDialogId"].includes(spell(use.right))) {
                     let fn=use;
                     while(fn && kindOf(fn)!=="FunctionDeclaration") fn=fn.parent;
-                    effects.add(fn && spell(fn.name)==="InitGlobals" ? "initialize" : "clear");
+                    effects.add(fn && spell(fn.name)===entryNames.globals ? "initialize" : "clear");
                     return;
                 }
                 const origin=sharedWriter(ref,use);
@@ -301,7 +302,7 @@ function umsIndex(file,text,full,host) {
         const kind = sdk_utils.getKindName(n.kind);
         if(groupLoops && kind==="Identifier" &&
            ["DialogLastCreated","DialogControlLastCreated"].includes(spell(n))) cursorRefs.push(n);
-        if(groupLoops && kind==="Identifier" && spell(n)==="InitGlobals" &&
+        if(groupLoops && kind==="Identifier" && spell(n)===entryNames.globals &&
            kindOf(n.parent)!=="FunctionDeclaration") startupRefs.push(n);
         // Resolve only direct file constants. A local or parameter with the
         // same name makes this conservative proof inapplicable.
@@ -604,7 +605,7 @@ function umsIndex(file,text,full,host) {
             startupRefs[0].parent.expression===startupRefs[0] &&
             kindOf(startupRefs[0].parent.parent)==="ExpressionStatement" &&
             kindOf(startupRefs[0].parent.parent.parent.parent)==="FunctionDeclaration" &&
-            spell(startupRefs[0].parent.parent.parent.parent.name)==="InitMap",
+            spell(startupRefs[0].parent.parent.parent.parent.name)===entryNames.entry,
         sharedChecks, sharedComparisons, sharedUses:[...sharedUI.keys()].filter(id=>!unsafeUI.has(id)).map(id=>[id,[...sharedUses.get(id)].sort()]),
         sharedUI:[...sharedUI].filter(([id,row])=>row[0]!=="ActiveCaption" && !unsafeUI.has(id)),
         stockRecipes: stockHooks.map(id=>[id,hooked.get(id)])};

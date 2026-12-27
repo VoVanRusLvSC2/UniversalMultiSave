@@ -39,7 +39,7 @@ function umsStartupAnchors(file,{stockSlots,stockRecipes,stockWriters,layoutRuns
             const name=spell(fn.name), sites=refs.get(name);
             if (defs.get(name)!==fn || strings.has(name) || chain.includes(name)) return false;
             chain.push(name);
-            if (name==="InitMap") return !sites.length;
+            if (name===umsStartupSymbols(file,tag,spell).entry) return !sites.length;
             if (sites.length!==1) return false;
             const invoke=sites[0].parent, statement=invoke.parent;
             if (call(invoke)!==name || invoke.expression!==sites[0] ||

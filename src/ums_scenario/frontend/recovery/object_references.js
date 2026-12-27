@@ -342,7 +342,7 @@ function umsImportedClocks(library,map,requested) {
                     sdk_utils.forEachChild(x,c=>{todo.push(c);});
                 }
             }
-            if (key==="InitMap") return !callers.has(key);
+            if (key===umsStartupSymbols(file,tag,spell).entry) return !callers.has(key);
             stmt=callers.get(key);
         }
         return false;
@@ -406,7 +406,7 @@ function umsPrivateBoards(source) {
         if(tag(p)==="BinaryExpression" && p.left===n) {
             if(["==","!="].includes(spell(p.operatorToken)) && ["0","c_boardNone"].includes(spell(p.right))) continue;
             if(spell(p.operatorToken)==="=" && spell(p.right)==="c_boardNone" &&
-                tag(p.parent)==="ExpressionStatement" && spell(p.parent.parent?.parent?.name)==="InitGlobals") {
+                tag(p.parent)==="ExpressionStatement" && spell(p.parent.parent?.parent?.name)===umsStartupSymbols(file,tag,spell).globals) {
                 resets.push(key); continue;
             }
             if(spell(p.operatorToken)==="=" && call(p.right)==="BoardLastCreated" &&
@@ -415,7 +415,7 @@ function umsPrivateBoards(source) {
         rejected.add(key);
     }
     if(creators.length>1) {
-        return umsBoardCohort({creators,bindings,calls,rejected,resets,shadows,pure,tag,spell,call});
+        return umsBoardCohort({file,creators,bindings,calls,rejected,resets,shadows,pure,tag,spell,call});
     }
     if(creator && creator.arguments.slice(0,2).some(n=>tag(n)!=="NumericLiteral")) return "[]";
     if(calls.some(c=>call(c)==="BoardShowAll")) return "[]";
@@ -460,7 +460,7 @@ function umsBoardColumns(create,{tag,spell}) {
 
 // A board cursor belongs to the uninterrupted prefix of one builder.
 // Later callbacks may write cells only through their saved field.
-function umsBoardCohort({creators,bindings,calls,rejected,resets,shadows,pure,tag,spell,call}) {
+function umsBoardCohort({file,creators,bindings,calls,rejected,resets,shadows,pure,tag,spell,call}) {
     const values=new Set([...pure,"PlayerStatus","PlayerHandle","PlayerGroupActive","PlayerGroupNextPlayer","PlayerName",
         "PlayerGetColorIndex","TextWithColor","libNtve_gf_ConvertPlayerColorToColor"]);
     const updates=new Set(["BoardSetName","BoardItemSetBackgroundColor","BoardItemSetText","BoardItemSetFontSize","BoardItemSetTextColor",
@@ -469,9 +469,9 @@ function umsBoardCohort({creators,bindings,calls,rejected,resets,shadows,pure,ta
     if(creators.length>128 || creators.length!==bindings.length ||
        [...values].some(n=>shadows.has(n))) return "[]";
     if(resets.length) {
-        const init=calls.filter(n=>call(n)==="InitGlobals");
+        const init=calls.filter(n=>call(n)===umsStartupSymbols(file,tag,spell).globals);
         if(init.length!==1 || tag(init[0].parent)!=="ExpressionStatement" ||
-           spell(init[0].parent.parent?.parent?.name)!=="InitMap") return "[]";
+           spell(init[0].parent.parent?.parent?.name)!==umsStartupSymbols(file,tag,spell).entry) return "[]";
     }
     const pending=new Set(bindings);
     for(const create of creators) {

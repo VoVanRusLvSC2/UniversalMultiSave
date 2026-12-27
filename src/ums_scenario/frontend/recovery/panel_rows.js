@@ -135,7 +135,7 @@ function umsPanelRows(file,create,assignment,ctx) {
         if(set(p) && p.left===target && tag(p.right)==="Identifier" && spell(p.right)==="c_invalidDialogControlId") {
             let f=p;
             while(f && tag(f)!=="FunctionDeclaration") f=f.parent;
-            return f===defs.get("InitGlobals");
+            return f===defs.get(umsStartupSymbols(file,tag,spell).globals);
         }
         if(accepted.has(target)) return true;
         if(tag(p)!=="CallExpression" || p.arguments[0]!==target) return false;

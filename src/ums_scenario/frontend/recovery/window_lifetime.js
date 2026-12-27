@@ -199,7 +199,7 @@ function umsOwnedWindows(text, requested, external="[]") {
                 if(!indexed && !shadow.has("c_timerWindowNone") && clearedAfterRelease(use,name)) continue;
                 let fn=use.parent;
                 while(fn && tag(fn)!=="FunctionDeclaration") fn=fn.parent;
-                if(spell(fn?.name)!=="InitGlobals") entry.uncertain=true;
+                if(spell(fn?.name)!==umsStartupSymbols(file,tag,spell).globals) entry.uncertain=true;
                 entry.clear++;continue;
             }
         }
@@ -313,7 +313,7 @@ function umsRecordWindows(text,requested,external) {
                 }
                 let fn=use.parent;
                 while(fn && tag(fn)!=="FunctionDeclaration") fn=fn.parent;
-                if(spell(use.right)==="c_timerWindowNone" && spell(fn?.name)==="InitGlobals" &&
+                if(spell(use.right)==="c_timerWindowNone" && spell(fn?.name)===umsStartupSymbols(file,tag,spell).globals &&
                    ++entry.clear===1) continue;
             }
             if(tag(use)==="CallExpression" && use.arguments[0]===ref) {

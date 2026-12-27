@@ -2,8 +2,9 @@
 // Keep the original suspension. Its existing worker handoff supplies the
 // handle when the hidden field is assigned after the zero-tick wait.
 function umsStartupBackdrops(file,body,chain,out,{tag,spell,call,defs,hiddenCalls,sdkUI,stockType,safeArguments,localNames,shadowedConstants}) {
-    const init=defs.get("InitGlobals");
-    if(!init?.body || hiddenCalls.has("InitGlobals") ||
+    const entryNames=umsStartupSymbols(file,tag,spell);
+    const init=defs.get(entryNames.globals);
+    if(!init?.body || hiddenCalls.has(entryNames.globals) ||
        ["c_triggerControlTypeImage","c_timeGame","c_invalidDialogId","c_invalidDialogControlId"]
          .some(k=>shadowedConstants.has(k))) return;
     function direct(i,name) {

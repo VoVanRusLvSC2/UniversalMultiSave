@@ -208,3 +208,36 @@ for(let n=0;n<100;n++){
 }
 """)
 print("PASS 100 template resets, mapped seat, sparse layout, stale overrides and corrupted anchor")
+
+# A script-only installation renames its entry point. The proof must see
+# the *actual* init call, and reject a reset that merely has a similar name.
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from ums_scenario.installation import expose_script
+
+with TemporaryDirectory() as folder:
+    root = Path(folder)
+    (root/"ComponentList.SC2Components").write_text("<Components/>", "utf-8")
+    main = SOURCE + """
+void InitGlobals(){
+    gv_items[0][0]=c_invalidDialogControlId;
+    gv_names[1]=c_invalidDialogControlId;
+}
+void InitMap(){InitGlobals();}
+"""
+    (root/"MapScript.galaxy").write_text(main,"utf-8")
+    expose_script(root)
+    installed=(root/"Base.SC2Data/UMSMapSource.galaxy").read_text("utf-8")
+    assert "umsSourceInitGlobals();" in installed and "void umsSourceInit()" in installed
+    assert index(main)["widgets"]["panelRows"] == index(installed)["widgets"]["panelRows"]
+    assert compile_grid(installed)[2].count("Closed template row.") == 3
+    for extra in ("", "if(true){umsSourceInitGlobals();}",
+                  "umsSourceInitGlobals();umsSourceInitGlobals();"):
+        invalid=installed.replace("umsSourceInitGlobals();",extra)
+        assert not index(invalid)["widgets"]["panelRows"]
+    for duplicate in ("void InitGlobals(){}", "void InitMap(){}",
+                      "void Reset(){umsSourceInitGlobals();}",
+                      "void Caller(){umsSourceInit();}",
+                      'void Publish(){TriggerCreate("umsSourceInitGlobals");}'):
+        assert not index(installed+duplicate)["widgets"]["panelRows"]
+print("PASS editor installation keeps the row proof and rejects ambiguous startup routes")

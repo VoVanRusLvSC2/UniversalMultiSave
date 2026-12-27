@@ -890,19 +890,20 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
     for (const [id,[key]] of children) if (!recipes.has(key)) children.delete(id);
     // Only retire a whole tree when every scalar reference is accounted for.
     // Unknown consumers, helper aliases and later resets must stay live.
-    const init=file.statements.filter(n=>tag(n)==="FunctionDeclaration" && n.body && text(n.name)==="InitGlobals");
-    const startup=file.statements.filter(n=>tag(n)==="FunctionDeclaration" && n.body && text(n.name)==="InitMap");
+    const entryNames=umsStartupSymbols(file,tag,text);
+    const init=file.statements.filter(n=>tag(n)==="FunctionDeclaration" && n.body && text(n.name)===entryNames.globals);
+    const startup=file.statements.filter(n=>tag(n)==="FunctionDeclaration" && n.body && text(n.name)===entryNames.entry);
     const initCalls=[];
     if (closures.size || artSites.size || segmentSites.size || conditionalSites.size || retainedSites.size) {
         const scan=[file];
         while (scan.length) {
             const n=scan.pop();
-            if (tag(n)==="Identifier" && text(n)==="InitGlobals" && tag(n.parent)!=="FunctionDeclaration") initCalls.push(n);
+            if (tag(n)==="Identifier" && text(n)===entryNames.globals && tag(n.parent)!=="FunctionDeclaration") initCalls.push(n);
             sdk_utils.forEachChild(n,c=>{scan.push(c);});
         }
     }
     const initOnce=init.length===1 && startup.length===1 && initCalls.length===1 &&
-        call(initCalls[0].parent)==="InitGlobals" && initCalls[0].parent.parent?.parent===startup[0].body;
+        call(initCalls[0].parent)===entryNames.globals && initCalls[0].parent.parent?.parent===startup[0].body;
     // A write-only copy can be rebound without registering the same widget twice.
     // Require one scalar assignment and account for every reference in the map.
     const copiedControls={};

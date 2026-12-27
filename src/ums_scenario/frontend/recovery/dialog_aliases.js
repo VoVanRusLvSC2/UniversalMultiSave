@@ -289,7 +289,8 @@ function umsImageCellUses(source, wanted) {
                            ["libNtve_gf_SetDialogItemImage",3]]);
     const initCalls=[], initialized=new Set();
     const bodies=name=>file.statements.filter(n=>tag(n)==="FunctionDeclaration" && n.body && text(n.name)===name);
-    const init=bodies("InitGlobals"), startup=bodies("InitMap");
+    const entryNames=umsStartupSymbols(file,tag,text);
+    const init=bodies(entryNames.globals), startup=bodies(entryNames.entry);
     const stack=[file];
     while(stack.length) {
         const node=stack.pop();
@@ -297,7 +298,7 @@ function umsImageCellUses(source, wanted) {
         if(tag(node)==="FunctionDeclaration" && node.body && actions.has(text(node.name))) return "[]";
         if(tag(node)!=="Identifier") continue;
         const name=text(node);
-        if(name==="InitGlobals" && tag(node.parent)!=="FunctionDeclaration") initCalls.push(node);
+        if(name===entryNames.globals && tag(node.parent)!=="FunctionDeclaration") initCalls.push(node);
         if(!uses.has(name)) continue;
         const slot=node.parent;
         if(tag(slot)==="VariableDeclaration" && slot.parent===file && slot.name===node && !slot.initializer)
@@ -371,7 +372,7 @@ function umsImageCellDefaults(source, requested) {
         while(fn && tag(fn)!=="FunctionDeclaration") fn=fn.parent;
         const caller=fn && text(fn.name);
         if(plans.has(name)) {
-            if(caller==="InitGlobals") {
+            if(caller===umsStartupSymbols(file,tag,text).globals) {
                 if(defaults.get(name)!=="0" || !fullLoop(slot.parent,slot,plans.get(name)[0])) rejected.add(name);
                 else defaults.set(name,"c_invalidDialogControlId");
             }
@@ -386,7 +387,7 @@ function umsImageCellDefaults(source, requested) {
         }
         if(tag(slot)==="BinaryExpression" && slot.left===n && text(slot.operatorToken)==="=" &&
            tag(slot.parent)==="ExpressionStatement" && slot.parent.parent===fn?.body) {
-            if(caller==="InitGlobals" && text(slot.right)==="c_invalidDialogId") continue;
+            if(caller===umsStartupSymbols(file,tag,text).globals && text(slot.right)==="c_invalidDialogId") continue;
             if(caller===worker && tag(slot.right)==="CallExpression" &&
                text(slot.right.expression)==="DialogLastCreated" && !slot.right.arguments.length &&
                !assignments.has(name)) {
@@ -411,7 +412,7 @@ function umsImageWindowOwners(source, requested) {
     const plans=new Map(JSON.parse(requested)), result=[];
     for(const [parent,[worker,members]] of plans) {
         const fn=file.statements.find(n=>tag(n)==="FunctionDeclaration" && n.body && text(n.name)===worker);
-        const init=file.statements.find(n=>tag(n)==="FunctionDeclaration" && n.body && text(n.name)==="InitGlobals");
+        const init=file.statements.find(n=>tag(n)==="FunctionDeclaration" && n.body && text(n.name)===umsStartupSymbols(file,tag,text).globals);
         if(!fn || !init) continue;
         const pending=new Set([parent,...members.filter(m=>!m.includes("["))]);
         for(const s of init.body.statements) {

@@ -2,6 +2,7 @@
 // A stable native ID is NOT assumed across games. Rebind by the original array
 // slots, checking their types and common owner before the first write.
 function umsStartupSlots(file,functions,tag,text,call,binary,expr,owners,activations,references,shadow,collisions) {
+    const entryNames=umsStartupSymbols(file,tag,text);
     const arrays=new Map(), unsafe=new Set([...shadow,...collisions]);
     for(const n of file.statements) if(tag(n)==="VariableDeclaration") {
         const name=text(n.name);
@@ -21,16 +22,16 @@ function umsStartupSlots(file,functions,tag,text,call,binary,expr,owners,activat
         const n=scan.pop();
         if(tag(n)==="Identifier") {
             if(arrays.has(text(n))) arrays.get(text(n)).push(n);
-            if(text(n)==="InitGlobals" && tag(n.parent)!=="FunctionDeclaration") initCalls.push(n);
+            if(text(n)===entryNames.globals && tag(n.parent)!=="FunctionDeclaration") initCalls.push(n);
         }
         if(["DialogControlGetDialog","DialogDestroy","DialogControlDestroy","DialogDestroyAll","DialogControlDestroyAll"].includes(call(n))) return {};
         if(call(n)==="EventDialogControl" && !["==","!="].includes(binary(n.parent))) return {};
         sdk_utils.forEachChild(n,c=>{scan.push(c);});
     }
-    const init=functions.filter(n=>text(n.name)==="InitGlobals");
-    const start=functions.filter(n=>text(n.name)==="InitMap");
+    const init=functions.filter(n=>text(n.name)===entryNames.globals);
+    const start=functions.filter(n=>text(n.name)===entryNames.entry);
     if(init.length!==1 || start.length!==1 || initCalls.length!==1 ||
-       call(initCalls[0].parent)!=="InitGlobals" || initCalls[0].parent.parent?.parent!==start[0].body) return {};
+       call(initCalls[0].parent)!==entryNames.globals || initCalls[0].parent.parent?.parent!==start[0].body) return {};
     const num=x=>tag(x)==="NumericLiteral" && /^(0|[1-9][0-9]*)$/.test(text(x));
     const bool=x=>["TrueKeyword","FalseKeyword"].includes(tag(x));
     const anchor=x=>tag(x)==="Identifier" && /^c_anchor\w+$/.test(text(x));
@@ -109,6 +110,7 @@ function umsStartupSlots(file,functions,tag,text,call,binary,expr,owners,activat
 // unconditional startup path. The child's stable slot, never a banked native
 // integer, identifies the current session's parent.
 function umsLocalPanels(file,functions,tag,text,call,binary,expr,owners,activations,references,shadow,collisions) {
+    const entryNames=umsStartupSymbols(file,tag,text);
     const arrays=new Map(), unsafe=new Set([...shadow,...collisions]);
     for(const n of file.statements) if(tag(n)==="VariableDeclaration") {
         unsafe.add(text(n.name));
@@ -124,14 +126,14 @@ function umsLocalPanels(file,functions,tag,text,call,binary,expr,owners,activati
         const node=scan.pop();
         if(tag(node)==="Identifier") {
             if(arrays.has(text(node))) arrays.get(text(node)).push(node);
-            if(text(node)==="InitGlobals" && tag(node.parent)!=="FunctionDeclaration") initCalls.push(node);
+            if(text(node)===entryNames.globals && tag(node.parent)!=="FunctionDeclaration") initCalls.push(node);
         }
         sdk_utils.forEachChild(node,c=>{scan.push(c);});
     }
-    const init=functions.filter(n=>text(n.name)==="InitGlobals");
-    const start=functions.filter(n=>text(n.name)==="InitMap");
+    const init=functions.filter(n=>text(n.name)===entryNames.globals);
+    const start=functions.filter(n=>text(n.name)===entryNames.entry);
     if(init.length!==1 || start.length!==1 || initCalls.length!==1 ||
-       call(initCalls[0].parent)!=="InitGlobals" || initCalls[0].parent.parent?.parent!==start[0].body) return [];
+       call(initCalls[0].parent)!==entryNames.globals || initCalls[0].parent.parent?.parent!==start[0].body) return [];
     for(const fn of functions) {
         const cb=text(fn.name), trigger=owners.get(cb);
         if(!trigger || activations.get(cb)!==1 ||
@@ -196,6 +198,7 @@ function umsLocalPanels(file,functions,tag,text,call,binary,expr,owners,activati
 // Keep explicit proofs for the row producer, label and selection reader.
 // Never call the map's constructors, tally functions or event listeners here.
 function umsChoiceArrays(file,fn,open,arrays,unsafe,tag,text,call,binary,expr) {
+    const entryNames=umsStartupSymbols(file,tag,text);
     const body=fn.body.statements, groups={}, bindings=new Set(), links=new Set();
     const last=n=>call(n)==="DialogControlLastCreated" && n.arguments.length===0;
     const all=n=>call(n)==="PlayerGroupAll" && n.arguments.length===0;
@@ -295,7 +298,7 @@ function umsChoiceArrays(file,fn,open,arrays,unsafe,tag,text,call,binary,expr) {
             if(binary(p)==="=" && p.left===access && text(p.right)==="c_invalidDialogControlId") {
                 let owner=p;
                 while(owner && tag(owner)!=="FunctionDeclaration") owner=owner.parent;
-                return !!owner && text(owner.name)==="InitGlobals";
+                return !!owner && text(owner.name)===entryNames.globals;
             }
             if(!id(access) || !slots[text(access.argumentExpression)]) return false;
             if(call(p)==="libNtve_gf_SetDialogItemTooltip") return p.arguments.length===3 && p.arguments[0]===access;
@@ -363,6 +366,7 @@ function umsBlendPredicate(tag,text,call,unsafe) {
 }
 
 function umsPlayerImages(file,functions,tag,text,call,binary,expr,owners,activations,references,shadow,collisions,history=false) {
+    const entryNames=umsStartupSymbols(file,tag,text);
     const arrays=new Map(), unsafe=new Set([...shadow,...collisions]);
     for(const n of file.statements) if(tag(n)==="VariableDeclaration") {
         unsafe.add(text(n.name));
@@ -379,14 +383,14 @@ function umsPlayerImages(file,functions,tag,text,call,binary,expr,owners,activat
         const n=scan.pop();
         if(tag(n)==="Identifier") {
             if(arrays.has(text(n))) arrays.get(text(n)).push(n);
-            if(text(n)==="InitGlobals" && tag(n.parent)!=="FunctionDeclaration") initCalls.push(n);
+            if(text(n)===entryNames.globals && tag(n.parent)!=="FunctionDeclaration") initCalls.push(n);
         }
         sdk_utils.forEachChild(n,c=>{scan.push(c);});
     }
-    const init=functions.filter(n=>text(n.name)==="InitGlobals");
-    const start=functions.filter(n=>text(n.name)==="InitMap");
+    const init=functions.filter(n=>text(n.name)===entryNames.globals);
+    const start=functions.filter(n=>text(n.name)===entryNames.entry);
     const once=init.length===1 && start.length===1 && initCalls.length===1 &&
-        call(initCalls[0].parent)==="InitGlobals" && initCalls[0].parent.parent?.parent===start[0].body;
+        call(initCalls[0].parent)===entryNames.globals && initCalls[0].parent.parent?.parent===start[0].body;
     // Setter names and required argument counts, grouped by receiver.
     const windows=new Map([["DialogSetVisible",3], ["DialogSetImageVisible",2]]);
     // Width and height are sampled from the window. Keep expressions out of

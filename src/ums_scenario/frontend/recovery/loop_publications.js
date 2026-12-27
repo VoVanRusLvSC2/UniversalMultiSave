@@ -32,7 +32,7 @@ function umsLoopPublications(file,ctx) {
         if(cursor(left.argumentExpression) && last(set.right)) item.uses.push(set);
         else if(tag(left.argumentExpression)==="Identifier" && tag(set.right)==="Identifier" &&
             spell(set.right)==="c_invalidDialogControlId" && tag(stmt.parent.parent)==="ForStatement" &&
-            stmt.parent.parent.parent===defs.get("InitGlobals")?.body)
+            stmt.parent.parent.parent===defs.get(umsStartupSymbols(file,tag,spell).globals)?.body)
             item.clears.push([stmt.end,spell(left.argumentExpression)]);
         else candidates.delete(id);
     }
