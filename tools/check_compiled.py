@@ -229,6 +229,26 @@ def verify_marker_state(stream, ends, rows):
     from ums_scenario.templates import galaxy
     checked={shape(r.split("\t")[2]) for r in rows if r.startswith("Supported\tPing\t")
              and "\tChecked permanent marker " in r}
+    clocks={}
+    for row in rows:
+        if not row.startswith("MarkerClock50\t"):
+            continue
+        _,kind,field,number,span=row.split("\t")
+        if (kind!="Ping" or field not in fields or field in clocks or number!=str(len(clocks)+1)
+                or not re.fullmatch(r"[0-9]+(?:\.[0-9]+)?",span) or not 0<float(span)<524288):
+            raise ValueError(f"Bad marker clock {field}")
+        clocks[field]=(int(number),span)
+    if clocks or any(t.text.startswith("UMSP50_Arm") for t in stream):
+        from ums_scenario.compiler.marker_clocks import render
+        packed="".join(t.text for t in stream)
+        if sum(t.text.startswith("UMSP50_Arm") for t in stream)!=3*len(clocks):
+            raise ValueError("Unreported marker clock")
+        for field,spec in clocks.items():
+            n,span=spec
+            for snippet in (render("MarkerClock50",field,spec),render("MarkerClockRestore50",field,spec),
+                            f"{field}=UMSP50_Arm{n}(PingLastCreated(),{span});",f"if(!UMSP50_Record{n}())"):
+                if packed.count("".join(t.text for t in tokens(snippet)))!=1:
+                    raise ValueError(f"Missing marker clock proof {field}")
     if checked - {shape(f) for f in fields}:
         raise ValueError("Missing checked marker family")
     if not fields:
@@ -259,9 +279,16 @@ def verify_marker_state(stream, ends, rows):
                 steps=[f'UMS_LoadBool("{key}Live")',f'UMS_LoadUnit("{key}")',
                        f'UMS_LoadBool("{key}Attached")',f'umsrPrevious={field};',
                        f'{field}=PingCreate(',f'{field}=umsrPrevious;']
-            steps.append(f'UMS_PingState("{key}",{field},{mode})')
+            if mode=="true" and field in clocks:
+                steps=[render("MarkerClockSave50",field,clocks[field])]
+            else:
+                steps.append(f'UMS_PingState("{key}",{field},{mode})')
             if mode=="false":
                 steps.append(f'PingGetDuration({field})!=UMS_LoadReal("{key}Duration")')
+                if field in clocks:
+                    steps.append(render("MarkerClockRestore50",field,clocks[field]))
+                    steps.append(galaxy("CheckFreeMarker").replace("@field",field).replace("@key",key)
+                                 .replace("Persistent marker mismatch","Timed marker mismatch"))
                 if shape(field) in checked:
                     steps.append(galaxy("CheckFreeMarker").replace("@field",field).replace("@key",key))
                 steps.extend([

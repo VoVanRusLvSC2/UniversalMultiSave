@@ -1,0 +1,6 @@
+        PingSetDuration(@field,UMS_LoadReal("@keyRemaining"));
+        if (PingGetDuration(@field)!=UMS_LoadReal("@keyRemaining")) {
+            DataTableSetString(true,"UMS.VerifyError","Marker expiry mismatch @key");
+            return;
+        }
+        UMSP50_Arm@id(@field,UMS_LoadReal("@keyRemaining"));

@@ -790,7 +790,8 @@ def expand(
         if recipes and any(kind=="revealer" and path not in recipes for path,kind,_ in fields(original)):
             # One dynamic owner requires a shared registry across all aliases.
             recipes = {}
-        marker_source, markers = objective_pings(code, lifecycle)
+        marker_origin = code
+        marker_source, markers = objective_pings(marker_origin, lifecycle)
         from ums_scenario.rewind import marker_preflight
         marker_source += marker_preflight(markers, lifecycle)
         clock_keys={}
@@ -871,6 +872,11 @@ def expand(
                                          if row[2] in verified_units and row[1] not in retired)
     from ums_scenario.compiler.displaced import Handoffs
     if expanded:
+        from ums_scenario.compiler.marker_clocks import observe as observe_marker_clocks
+        code,runtime=observe_marker_clocks(marker_origin,code,runtime,locals_,markers,scripts.marker_clocks)
+        if scripts.marker_clocks:
+            marker_source,markers=objective_pings(marker_origin,None,scripts.marker_clocks)
+            marker_source+=marker_preflight(markers,None,scripts.marker_clocks)
         from ums_scenario.compiler.camera_bounds import observe as observe_camera_bounds
         code,runtime,scripts.camera_sites=observe_camera_bounds(code,runtime,locals_)
         from ums_scenario.compiler.key_inputs import observe as observe_key_inputs
@@ -908,6 +914,8 @@ def expand(
         adapter = marker_source + adapter
         for path in markers:
             review += f"PersistentMarker\tPing\t{path}\tManaged objective pointer\n"
+        for path,(number,span) in sorted(scripts.marker_clocks.items()):
+            review += f"MarkerClock50\tPing\t{path}\t{number}\t{span}\n"
         review += clock_report
         review += library_report
         lifecycle.install.append("UMS_SetRestoreMode(2);")

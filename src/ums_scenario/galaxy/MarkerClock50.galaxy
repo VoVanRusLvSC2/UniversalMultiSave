@@ -1,0 +1,31 @@
+// This is an engine-time interval. Adding a long duration to the current
+// mission timestamp would overflow a Galaxy fixed value near the limit.
+int umsp50Id@id;
+fixed umsp50Start@id;
+fixed umsp50Span@id;
+
+int UMSP50_Arm@id(int id,fixed span) {
+    umsp50Id@id=id;
+    umsp50Start@id=GameGetMissionTime();
+    umsp50Span@id=span;
+    return id;
+}
+
+fixed UMSP50_Left@id(int id) {
+    fixed elapsed;
+    if (id<=0) { return 0.0; }
+    if (id!=umsp50Id@id) { return -1.0; }
+    elapsed=GameGetMissionTime()-umsp50Start@id;
+    if (elapsed<0.0) { return -1.0; }
+    if (elapsed>=umsp50Span@id) { return 0.0; }
+    return umsp50Span@id-elapsed;
+}
+
+bool UMSP50_Record@id() {
+    fixed remaining=UMS_LoadReal("@keyRemaining");
+    if (!UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"F@keyRemaining")) { return false; }
+    if (UMS_LoadBool("@keyLive")) {
+        return remaining>0.0 && remaining<=@span && remaining<=UMS_LoadReal("@keyDuration");
+    }
+    return remaining==0.0;
+}

@@ -157,7 +157,7 @@ def rewrite_conditions(root, code):
     return code, changed
 
 
-def persistent_arrays(source, *, scalar=False, strict=False, finite=None):
+def persistent_arrays(source, *, scalar=False, strict=False, finite=None, spans=None):
     if "libNtve_gf_CreatePingFacingAngle" not in source:
         return {}
     import json
@@ -169,6 +169,8 @@ def persistent_arrays(source, *, scalar=False, strict=False, finite=None):
         if scalar:
             if finite is not None and float(duration)>0:
                 finite.add(name)
+            if spans is not None and float(duration)>0:
+                spans[name]=duration
             key="Marker"+hashlib.sha256(name.encode()).hexdigest()[:16]
             recipes[name]=(f'PingCreate(PlayerGroupAll(),{model},UMS_LoadPoint("{key}"),'
                            f'UMS_LoadColor("{key}"),{duration});')
@@ -183,7 +185,7 @@ def persistent_arrays(source, *, scalar=False, strict=False, finite=None):
     return recipes
 
 
-def marker_preflight(markers, lifecycle):
+def marker_preflight(markers, lifecycle, clocks=None):
     """Check the selected A/B record before either world or live handles are touched."""
     if not markers:
         return ""
@@ -192,11 +194,14 @@ def marker_preflight(markers, lifecycle):
     for field in markers:
         key="Marker"+hashlib.sha256(field.encode()).hexdigest()[:16]
         checks.append(f'    if (!UMSR_MarkerRecord("{key}")) {{ DataTableSetString(true,"UMS.Block","Invalid marker {key}"); return false; }}')
-    lifecycle.bind(24,"UMSR_CheckMarkers")
+        if clocks and field in clocks:
+            checks.append(f'    if (!UMSP50_Record{clocks[field][0]}()) {{ DataTableSetString(true,"UMS.Block","Invalid marker clock {key}"); return false; }}')
+    if lifecycle is not None:
+        lifecycle.bind(24,"UMSR_CheckMarkers")
     return galaxy("PingPreflight").replace("@checks","\n".join(checks))
 
 
-def objective_pings(source, lifecycle):
+def objective_pings(source, lifecycle, clocks=None):
     """Recreate only persistent markers with an unambiguous factory and a named destination."""
     markers = persistent_arrays(source,scalar=True)
     arrays = set()
@@ -233,9 +238,20 @@ def objective_pings(source, lifecycle):
             continue
         key = "Marker" + hashlib.sha256(field.encode()).hexdigest()[:16]
         # Never borrow LastCreated when native creation fails.
-        save.append(f'    UMS_SaveBool("{key}Live",{field}>0);')
-        save.append(f'    if ({field}>0) {{ UMS_SaveBool("{key}Attached",PingGetUnit({field})!=null); UMS_PingState("{key}",{field},true); }}')
         restore = template
+        if clocks and field in clocks:
+            from .compiler.marker_clocks import render
+            if field not in finite:
+                raise ValueError(f"Unverified finite marker {field}")
+            spec=clocks[field]
+            save.append(render("MarkerClockSave50",field,spec))
+            # An expired handle may still be positive. Never use a getter on it.
+            restore=(f"    if (UMSP50_Left{spec[0]}({field})==0.0) {{ {field}=0; }}\n"+restore)
+            restore=restore.replace("        if (PingGetUnit(@field)!=",
+                render("MarkerClockRestore50",field,spec)+"\n        if (PingGetUnit(@field)!=")
+        else:
+            save.append(f'    UMS_SaveBool("{key}Live",{field}>0);')
+            save.append(f'    if ({field}>0) {{ UMS_SaveBool("{key}Attached",PingGetUnit({field})!=null); UMS_PingState("{key}",{field},true); }}')
         if field in checked or field in arrays:
             check = galaxy("CheckFreeMarker")
             if field in finite:
@@ -246,8 +262,9 @@ def objective_pings(source, lifecycle):
         keys.append(field)
     if not keys:
         return "", []
-    lifecycle.capture.append("UMSR_SavePings();")
-    lifecycle.restore.append("UMSR_LoadPings();")
+    if lifecycle is not None:
+        lifecycle.capture.append("UMSR_SavePings();")
+        lifecycle.restore.append("UMSR_LoadPings();")
     return "\n".join(
         [
             "// Store presence independently of the temporary ping ID.",

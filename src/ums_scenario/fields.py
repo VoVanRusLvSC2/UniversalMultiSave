@@ -885,6 +885,8 @@ def generate(
         signature=(signature,"staged-placement47",tuple(sorted(moving_children)))
     if scripts.named_inputs:
         signature=(signature,"startup-areas50",scripts.region_ids,sorted(scripts.named_inputs.items()))
+    if scripts.marker_clocks:
+        signature=(signature,"marker-clock50",sorted(scripts.marker_clocks.items()))
     if scripts.unit_inputs:
         signature=(signature,"startup-unit50",sorted(scripts.unit_inputs.items()))
     if scripts.key_inputs:

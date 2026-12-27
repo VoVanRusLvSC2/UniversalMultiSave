@@ -1,0 +1,10 @@
+    if (UMSP50_Left@id(@field)<0.0) {
+        DataTableSetString(true,"UMS.Block","Unknown timed marker @key");
+        return;
+    }
+    UMS_SaveReal("@keyRemaining",UMSP50_Left@id(@field));
+    UMS_SaveBool("@keyLive",UMSP50_Left@id(@field)>0.0);
+    if (UMSP50_Left@id(@field)>0.0) {
+        UMS_SaveBool("@keyAttached",PingGetUnit(@field)!=null);
+        UMS_PingState("@key",@field,true);
+    }
