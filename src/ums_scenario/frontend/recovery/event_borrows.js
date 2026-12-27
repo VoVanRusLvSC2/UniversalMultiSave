@@ -1,7 +1,7 @@
 // A generated switch can copy the event handle to an integer temporary.
 // A comparison is a borrow. Passing it to an unknown helper, returning it,
 // or carrying it through a suspension can make the old ID observable later.
-function umsEventBorrows(uses,{tag,text,call,binary,shadow,collisions}, terminalWait=false) {
+function umsEventBorrows(uses,{tag,text,call,binary,shadow,collisions}, terminalWait=false, splitArms=false) {
     if(!uses.length || shadow.has("EventDialogControl") || collisions.has("EventDialogControl")) return null;
     const comparisons=new Set();
     function reaches(test,assignment) {
@@ -39,7 +39,7 @@ function umsEventBorrows(uses,{tag,text,call,binary,shadow,collisions}, terminal
            local[0].pos>=assignment.pos) return null;
         // A yield after the final use cannot carry a live local to the
         // next statement unless a loop can lead back to a comparison.
-        let lastUse=assignment.end, firstWait=Infinity;
+        let lastUse=assignment.end, firstWait=Infinity, allLocal=true, compared=false;
         const stack=[fn.body];
         while(stack.length) {
             const n=stack.pop();
@@ -56,15 +56,22 @@ function umsEventBorrows(uses,{tag,text,call,binary,shadow,collisions}, terminal
             if(n.pos<assignment.end) return null;
             if(["==","!="].includes(binary(p))) {
                 if(reaches(p,assignment)) comparisons.add(p);
+                else allLocal=false;
+                compared=true;
                 continue;
             }
+            allLocal=false;
             // This setter is journaled even when the target is a temporary.
             if(call(p)==="libNtve_gf_SetDialogItemColor" && !shadow.has(call(p)) &&
                !collisions.has(call(p)) && p.arguments.length===3 && p.arguments[0]===n) continue;
             return null;
         }
+        if(splitArms && !allLocal) return null;
         if(firstWait!==Infinity) {
-            if(firstWait<lastUse) return null;
+            // Only the paths that reach a comparison can keep the local alive.
+            // A wait before the assignment belongs to the event frame. A wait
+            // inside a taken arm cannot reach another arm of the same switch.
+            if(firstWait<lastUse && !(splitArms && allLocal && compared)) return null;
             for(let block=assignment;block && block!==fn;block=block.parent)
                 if(["WhileStatement","ForStatement","DoStatement"].includes(tag(block))) return null;
         }
@@ -76,7 +83,7 @@ function umsEventBorrows(uses,{tag,text,call,binary,shadow,collisions}, terminal
 // retaining its ID. This is a lifetime proof only, never property coverage.
 function umsRetainedBorrows(uses,ctx) {
     const {tag,text,call,binary,shadow,collisions,functions}=ctx;
-    const borrows=new Set(["DialogControlGetAnchor","DialogControlGetOffsetX","DialogControlGetOffsetY",
+    const borrows=new Set(["DialogControlSetEnabled","DialogControlSetVisible","DialogControlGetAnchor","DialogControlGetOffsetX","DialogControlGetOffsetY",
         "libNtve_gf_DialogItemIsChecked","libNtve_gf_SetDialogItemImage","libNtve_gf_SetDialogItemImage2",
         "libNtve_gf_SetDialogItemImageType","libNtve_gf_SetDialogItemDesaturated",
         "libNtve_gf_SetDialogItemDesaturationColor"]);
@@ -97,5 +104,5 @@ function umsRetainedBorrows(uses,ctx) {
         if(!umsEveryNode(defs[0].body,x=>tag(x)!=="Identifier" || text(x)!==text(arg.name) ||
             direct(x,x.parent))) return null;
     }
-    return locals.length ? umsEventBorrows(locals,ctx,true) : new Set();
+    return locals.length ? umsEventBorrows(locals,ctx,true,ctx.splitArms) : new Set();
 }

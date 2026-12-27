@@ -64,7 +64,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
     let destructive=false, rawDestroy=false;
     const destroys=[];
     let obtainsParent=false;
-    const eventReads=[], conditionalSites=new Map(), retainedSites=new Map();
+    const eventReads=[], segmentSites=new Map(), conditionalSites=new Map(), retainedSites=new Map();
     let genericEvents=true;
     const lastReads=new Set();
     // Only map-side typed leaves have the whole-record escape proof.
@@ -771,6 +771,11 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
                             });
                             if (!nextOwner || use.pos<nextOwner.pos) { closed=false; break; }
                         }
+                        if(closed && destructive && !stamped && !branch && genericEvents &&
+                           members.every(id=>children.get(id)?.[0]===key) &&
+                           umsStartupSegment(fn,block,i,stop,members,stable,
+                               {tag,text,expr,call,binary,create,shadow,collisions,graphWrite}))
+                            segmentSites.set(key,[text(fn.name),members]);
                         if (closed && destructive && !stamped && !suspends &&
                             ctor.arguments.length===6 && ctor.arguments.every(stable) &&
                             original.includes(block[i]) && position.get(block[stop-1])-position.get(block[i])===stop-1-i &&
@@ -888,7 +893,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
     const init=file.statements.filter(n=>tag(n)==="FunctionDeclaration" && n.body && text(n.name)==="InitGlobals");
     const startup=file.statements.filter(n=>tag(n)==="FunctionDeclaration" && n.body && text(n.name)==="InitMap");
     const initCalls=[];
-    if (closures.size || artSites.size || conditionalSites.size || retainedSites.size) {
+    if (closures.size || artSites.size || segmentSites.size || conditionalSites.size || retainedSites.size) {
         const scan=[file];
         while (scan.length) {
             const n=scan.pop();
@@ -1073,7 +1078,12 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
     const conditionalWindows={};
     const borrowed=conditionalSites.size && initOnce && !rawDestroy &&
         umsEventBorrows(eventReads,{tag,text,call,binary,shadow,collisions});
-    if (borrowed) for(const [key,[fn,members]] of conditionalSites) {
+    const segmentBorrows=segmentSites.size && initOnce && !rawDestroy && !obtainsParent &&
+        umsRetainedBorrows(eventReads,{tag,text,call,binary,shadow,collisions,functions,splitArms:true});
+    const candidates=new Map([...segmentSites,...conditionalSites]);
+    for(const [key,[fn,members]] of candidates) {
+        const uses=conditionalSites.has(key)?borrowed:segmentBorrows;
+        if(!uses) continue;
         const trigger=owners.get(fn);
         if(!trigger || activations.get(fn)!==1 || !references.get(fn)?.every(n=>tag(n.parent)==="FunctionDeclaration") ||
            !recipes.has(key) || !refs.get(key)?.every(n=>privateUse(n,false) &&
@@ -1084,7 +1094,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
                 text(n.parent.right)===(name===key?"c_invalidDialogId":"c_invalidDialogControlId") &&
                 n.parent.parent?.parent===init[0].body).length===1)) continue;
         if(members.every(id=>children.get(id)?.[0]===key &&
-           refs.get(id).every(n=>borrowed.has(n.parent) ||
+           refs.get(id).every(n=>uses.has(n.parent) ||
                (binary(n.parent)!=="=" || n.parent.right!==n) && privateUse(n,true))))
             conditionalWindows[key]=[fn,trigger,members];
     }

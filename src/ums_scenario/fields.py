@@ -1404,7 +1404,7 @@ def generate(
         if conditional or retained:
             from .compiler.builder_surfaces import bind_conditional
             certified = bind_conditional(conditional, graph, private, children, scripts.include_names,
-                                         report, fixed_triggers, lines, checks, retained=retained)
+                                         report, fixed_triggers, lines, checks, retained=retained, builders=builders)
             if certified:
                 signature=(signature,"conditional-builder50",sorted(certified.items()))
                 from .compiler.family_history import bind as bind_history

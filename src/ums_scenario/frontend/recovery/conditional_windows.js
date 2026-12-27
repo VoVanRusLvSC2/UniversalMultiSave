@@ -513,3 +513,42 @@ function umsFamilyExit(list,stable,ctx,depth=0) {
     }
     return true;
 }
+
+// A map-init callback may construct several complete groups before a later
+// Wait. Inspect a contiguous group, then prove that neither implicit cursor
+// can escape before the next allocation. An empty loop is not a boundary.
+function umsStartupSegment(fn, block, start, stop, members, stable, ctx) {
+    const {tag,text,expr,call,binary,create,shadow,collisions,graphWrite}=ctx;
+    const native=e=>call(e) && !shadow.has(call(e)) && !collisions.has(call(e)) &&
+        umsUIArities.get(call(e))===e.arguments.length;
+    const getter=(e,id)=>call(e)===id && native(e);
+    const windowOp=e=>graphWrite(e) || call(e)==="DialogSetFullscreen";
+    const original=fn.body.statements;
+    const begin=original.indexOf(block[start]);
+    if(begin<0 || !members.length || new Set(members).size!==members.length) return false;
+    let pending="DialogLastCreated", published=0;
+    for(let i=start;i<stop;i++) {
+        const statement=block[i];
+        if(statement!==original[begin+i-start]) return false;
+        const e=expr(statement);
+        if(i===start) {
+            if(!getter(e,"DialogCreate") || !e.arguments.every(stable)) return false;
+        } else if(binary(e)==="=") {
+            if(!pending || !getter(e.right,pending) || tag(e.left)!=="Identifier") return false;
+            if(pending==="DialogControlLastCreated" && text(e.left)!==members[published++]) return false;
+            pending="";
+        } else if(!native(e) || !e.arguments.slice(1).every(stable)) return false;
+        else if(windowOp(e)) {
+            if(!getter(e.arguments[0],"DialogLastCreated")) return false;
+        } else if(create.has(call(e))) {
+            if(pending || !getter(e.arguments[0],"DialogLastCreated")) return false;
+            pending="DialogControlLastCreated";
+        } else if(!(published || pending==="DialogControlLastCreated") ||
+                  !getter(e.arguments[0],"DialogControlLastCreated") ||
+                  !["DialogControlFadeTransparency","DialogControlSetFullDialog",
+                    "DialogControlSetVisible","DialogControlSetEnabled"].includes(call(e))) return false;
+    }
+    if(pending || published!==members.length) return false;
+    const next=begin+stop-start;
+    return umsNextFamily(original,next,stable,{...ctx,graphWrite:windowOp});
+}
