@@ -172,7 +172,7 @@ def generate(
     isolated={}
     bindings={}
     geometries={}
-    dynamic_regions = {}
+    dynamic_regions = set()
     placed_fields=set()
     region_args = {}
     region_sources = {}
@@ -516,7 +516,7 @@ def generate(
                 report.append(f"Supported\tregion\t{path}\tManifest-only reference, null, host and offset. Subscription lifetime checked separately.")
                 rows.append((path,t,loops))
                 continue
-            dynamic_regions[path] = len(report)
+            dynamic_regions.add(path)
             placed="Placed ID, " if scripts.region_ids else ""
             report.append(f"Partial\tregion\t{path}\t{placed}null and same-session dynamic identity with offset. Foreign dynamic regions remain unverified")
             rows.append((path,t,loops))
@@ -746,8 +746,10 @@ def generate(
         signature=(signature,"unit-derived47",sorted(derived.items()))
     from .compiler.shape_families import bind as bind_areas
     from .compiler.scope_areas import bind as bind_scopes
-    bind_scopes(scripts.scope_regions, rows, report, dynamic_regions, geometries)
-    area_slots = bind_areas(scripts.shape_families, rows, report, dynamic_regions, geometries)
+    from .compiler.regions import pending_verdicts
+    region_claims = pending_verdicts(report, dynamic_regions)
+    bind_scopes(scripts.scope_regions, rows, report, region_claims, geometries)
+    area_slots = bind_areas(scripts.shape_families, rows, report, region_claims, geometries)
     if geometries:
         signature=(signature,"private-shapes47",sorted(geometries.items()))
     if scripts.literal_handles:

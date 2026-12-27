@@ -3,6 +3,31 @@ from xml.etree import ElementTree
 from ..templates import galaxy
 
 
+def pending_verdicts(report, candidates):
+    """Resolve keys after trigger dispatch has removed its original verdicts.
+
+    Retaining indices from field discovery lets unrelated report edits silently
+    redirect a region upgrade to its neighbour. Both region passes below only
+    replace identified verdicts in place and append their own evidence.
+    """
+    if not candidates:
+        return {}
+    indices = {}
+    for i, row in enumerate(report):
+        if not row.startswith("Partial\tregion\t"):
+            continue
+        name = row.split("\t", 3)[2]
+        if name not in candidates:
+            continue
+        if name in indices:
+            raise ValueError(f"Duplicate pending region verdict for {name}")
+        indices[name] = i
+    missing = candidates.difference(indices)
+    if missing:
+        raise ValueError(f"Missing pending region verdict for {min(missing)}")
+    return indices
+
+
 def placed_regions(folder):
     file = folder / "Regions"
     if not file.is_file():

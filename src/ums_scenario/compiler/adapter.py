@@ -17,13 +17,6 @@ def render(lines: list[str], plan: FieldLayout, ui: UiBindings, world: WorldBind
     labels = plan.labels
     graph = ui.graph
     stock_checks = output.stock_checks
-    counts = [
-        sum(row.startswith(mode + "\t") for row in report)
-        for mode in ("Supported", "Partial", "Unsupported", "Unstable")
-    ]
-    summary = "Fields   {} supported   {} partial   {} skipped   {} unstable".format(
-        *counts
-    )
     if expanded:
         # A check may come from any emitter, including nested array claims.
         # Derive the local index set once instead of maintaining two partial
@@ -106,6 +99,11 @@ def render(lines: list[str], plan: FieldLayout, ui: UiBindings, world: WorldBind
                     r"\b" + local[1] + r"\b", " ".join(lines[j + 1 : end])
                 ):
                     lines[j] = ""
+    from ..verification.field_inventory import field_counts
+    counts = field_counts(report)
+    summary = "Fields   {} supported   {} partial   {} skipped   {} unstable".format(
+        counts["Supported"], counts["Partial"], counts["Unsupported"], counts["Unstable"]
+    )
     adapter="\n".join(lines).replace("@FIELDS", summary)
     from ..frontend.recovery_ast import verify_worker
     if lifecycle is None:

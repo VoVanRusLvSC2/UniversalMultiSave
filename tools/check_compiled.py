@@ -997,6 +997,8 @@ def verify_vision_table(sources, declared):
 
 def inspect(archive, tsv, previous=None):
     rows=tsv.read_text(encoding="utf-8-sig").splitlines()
+    from ums_scenario.verification.field_inventory import field_counts
+    field_counts(rows)
     callbacks=dialog_callbacks(rows)
     factories=widget_factories(rows)
     counts = Counter(line.partition("\t")[0] for line in rows)

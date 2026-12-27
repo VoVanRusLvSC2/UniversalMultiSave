@@ -41,6 +41,44 @@ def verify(src, rows=report):
 assert facts.shape_families==(("RegionRect",("gv_table.current[]","gv_table.pool[]")),)
 assert report.count("Supported\tregion\t")==2 and not index(code)["errors"]
 verify(code)
+# Extracting a trigger alias removes a report row before the region fields.
+# Both scope and family upgrades must find the original key after that edit.
+from ums_scenario.templates import Lifecycle
+dispatch = """
+trigger[8] gv_tasks;
+int used;
+trigger gt_First;
+trigger gt_Second;
+void Add(trigger value){used+=1;gv_tasks[used]=value;}
+void Begin(){Add(gt_First); Add(gt_Second); Add(null);}
+"""
+include = source.replace("pool;","pool; fixed[4] heights;").replace("current;", "current; int score;")
+combined = scan(include, dispatch)
+script, inventory = generate(dispatch, [], [], expanded=True, scripts=combined, lifecycle=Lifecycle())
+assert "DispatchArray\ttrigger\tgv_tasks[i0]" in inventory
+assert "Partial\tregion\tgv_table" not in inventory
+for kind, key in (("region","pool[i0]"), ("region","current[i0]"), ("fixed","heights[i0]"), ("int","score")):
+    assert inventory.count(f"Supported\t{kind}\tgv_table.{key}\t") == 1
+    assert inventory.count(f"ScriptGlobal\t{kind}\tgv_table.{key}\t") == 1
+verify(script, inventory)
+from ums_scenario.compiler.regions import pending_verdicts
+for invalid in ([], ["Partial\tregion\tf\tMissing"]*2):
+    try:
+        pending_verdicts(invalid, {"f"})
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("ambiguous pending region")
+from ums_scenario.verification.field_inventory import field_counts
+for duplicate in ("Partial", "Supported"):
+    try:
+        field_counts(inventory.splitlines() + [duplicate+"\tregion\tgv_table.pool[i0]\tAnother claim"])
+    except ValueError as exc:
+        assert "Duplicate verdict for region gv_table.pool[i0]" in str(exc)
+    else:
+        raise AssertionError("contradictory claims published")
+print("PASS region verdicts retain their neighbours after trigger alias extraction")
+
 for broken in ("UMSF50_SaveArea(k,gv_table.pool", "UMSF50_LoadArea(k,gv_table.current",
                "UMSF50_CheckArea(k,0,4", "target-2", "first+2", "i0<4"):
     assert broken in code
