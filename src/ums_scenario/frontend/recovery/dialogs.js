@@ -62,7 +62,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
     const initialArt=new Set();
     const artSetters=new Set(["libNtve_gf_SetDialogItemImage","libNtve_gf_SetDialogItemImageType"]);
     let destructive=false, rawDestroy=false;
-    const eventReads=[], conditionalSites=new Map();
+    const eventReads=[], conditionalSites=new Map(), retainedSites=new Map();
     let genericEvents=true;
     const lastReads=new Set();
     // Only map-side typed leaves have the whole-record escape proof.
@@ -724,6 +724,13 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
                         });
                         children.set(id,[key,assigned ? id+"="+invoke : invoke+" "+setters.join("")+id+"=DialogControlLastCreated();"]);
                     }
+                    // Retention is different from single-shot construction.
+                    // Preserve the actual publication order for reverse cleanup.
+                    if(!stamped && !rawDestroy && !aliases.size && !suspends && members.length &&
+                       position.get(block[stop-1])-position.get(block[i])===stop-1-i &&
+                       block.slice(i,stop).every(s=>tag(s)==="ExpressionStatement") &&
+                       members.every(id=>children.get(id)?.[0]===key))
+                        retainedSites.set(key,[fn,members,block.slice(i,stop),stable]);
                     if (closed && members.length) {
                         // Reject a second LastCreated binding, including one hidden
                         // behind a call that ended the UI-only projection.
@@ -852,7 +859,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
     const init=file.statements.filter(n=>tag(n)==="FunctionDeclaration" && n.body && text(n.name)==="InitGlobals");
     const startup=file.statements.filter(n=>tag(n)==="FunctionDeclaration" && n.body && text(n.name)==="InitMap");
     const initCalls=[];
-    if (closures.size || artSites.size || conditionalSites.size) {
+    if (closures.size || artSites.size || conditionalSites.size || retainedSites.size) {
         const scan=[file];
         while (scan.length) {
             const n=scan.pop();
@@ -1030,6 +1037,9 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
     }
     const stagedImages=umsStagedControls({tag,text,call,binary,expr,functions,shadow,collisions,scalar,
         owners,activations,references,profileTails,constantInteger,closures,bindings,flags,panelWrite,refs});
+    const retainedWindows=initOnce && !rawDestroy && genericEvents ?
+        umsRetainedWindows(retainedSites,{tag,text,call,binary,expr,refs,bindings,init:init[0],recipes,
+            activations,scalar,collisions,shadow,graphWrite,children,implicit,create,eventReads,functions}) : {};
     const conditionalWindows={};
     const borrowed=conditionalSites.size && initOnce && !rawDestroy &&
         umsEventBorrows(eventReads,{tag,text,call,binary,shadow,collisions});
@@ -1075,5 +1085,5 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
         umsPlayerImages(file,functions,tag,text,call,binary,expr,owners,activations,references,shadow,collisions,true);
     const artPrivate=initOnce ? umsDecoratedLifetimes(file,artSites,{
         tag,text,binary,call,init:init[0],recipes,shadow,collisions}) : {};
-    return JSON.stringify({conditionalWindows,journalRows,detachedRows,selectorWindows,closedWindows,artPrivate,loopChildren,loopFamilies:Object.fromEntries(loopFamilies),repeated:repeated.result(),deferredWindows,splitChildren,genericEvents,playerHistory,playerImages,copiedControls,localPanels,startupSlots,inheritedLabels,presets,stagedImages,flagPanels,flagControls,dialogs,children:Object.fromEntries(children),privateDialogs:{...Object.fromEntries(closures),...artPrivate},registered:Object.fromEntries(registered)});
+    return JSON.stringify({retainedWindows,conditionalWindows,journalRows,detachedRows,selectorWindows,closedWindows,artPrivate,loopChildren,loopFamilies:Object.fromEntries(loopFamilies),repeated:repeated.result(),deferredWindows,splitChildren,genericEvents,playerHistory,playerImages,copiedControls,localPanels,startupSlots,inheritedLabels,presets,stagedImages,flagPanels,flagControls,dialogs,children:Object.fromEntries(children),privateDialogs:{...Object.fromEntries(closures),...artPrivate},registered:Object.fromEntries(registered)});
 }

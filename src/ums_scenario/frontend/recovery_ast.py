@@ -66,7 +66,7 @@ def _bundle():
     chunks.append("const umsDialogNeutral = new Map(" + json.dumps(arities) + ");")
     ui_calls = {
         name: len(signature) - 1 for name, signature in core.items()
-        if name.startswith(("Dialog", "libNtve_gf_CreateDialogItem", "libNtve_gf_SetDialogItem",
+        if name=="libNtve_gf_DialogItemIsChecked" or name.startswith(("Dialog", "libNtve_gf_CreateDialogItem", "libNtve_gf_SetDialogItem",
                             "libNtve_gf_GetDialogItem"))
     }
     chunks.append("const umsUIArities = new Map(" + json.dumps(list(ui_calls.items())) + ");")

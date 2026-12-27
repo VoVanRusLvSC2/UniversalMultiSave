@@ -102,3 +102,27 @@ for(let i=0;i<100;i++){
 }
 """.replace("@key",key))
 print("PASS optional startup family, event borrows, owner checks, 100 retirement cycles and mutations")
+
+# Recurring windows reuse the same release procedure. Their historical
+# instances remain separate from this proof of current-family ownership.
+recurring=galaxy("RetainDialog")+"\n"+source.replace(
+    "TriggerAddEventMapInit(gt_Panel);","TriggerAddEventTimePeriodic(gt_Panel,3.0,c_timeGame);"
+)+"\nvoid Reset(){UMSL47_HideDialog(gv_Menu);}"
+adapter,report=make(recurring)
+assert "RetainedWindow50\tDialog\tgv_Menu" in report
+assert "Partial\tDialog\tgv_Menu\tRetained dialog." in report
+assert retire in adapter
+check(adapter)
+for old,new in (
+    ("UMSL47_HideDialog(gv_Menu);","DialogDestroy(gv_Menu);"),
+    ("gv_No=DialogControlLastCreated();", "gv_No=DialogControlLastCreated();Escape(gv_No);"),
+    ("gv_No=DialogControlLastCreated();", "gv_No=DialogControlLastCreated();Escape(DialogControlLastCreated());"),
+    ("gv_Menu=DialogLastCreated();","gv_Menu=DialogLastCreated();Wait(0.1,c_timeGame);"),
+    ("lv_selected=EventDialogControl();","lv_selected=EventDialogControl();Wait(1.0,c_timeGame);"),
+    ("gv_Menu=c_invalidDialogId;",""),
+    ("DialogSetVisible(handleId","Other(handleId"),
+):
+    assert old in recurring and "RetainedWindow50\t" not in make(recurring.replace(old,new))[1],new
+assert "RetainedWindow50\t" in make(recurring.replace(
+    "return true;\n}\nvoid gt_Panel_Init","Wait(1.0,c_timeGame);return true;\n}\nvoid gt_Panel_Init"))[1]
+print("PASS retained family cleanup and conservative historical coverage")

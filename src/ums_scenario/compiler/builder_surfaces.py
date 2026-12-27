@@ -20,19 +20,23 @@ def bind(graph, rows, builders, report, lines, checks):
         lines.append(galaxy("BuilderSurface50"))
 
 
-def bind_conditional(candidates, graph, private, children, includes, report, triggers, lines, checks):
+def bind_conditional(candidates, graph, private, children, includes, report, triggers, lines, checks, *, retained=None):
     """Certify a closed optional family only after the child graph is final."""
     from .dialogs import retirement
 
     certified = {}
     supported = {r.split("\t")[2] for r in report if r.startswith("Supported\tControl\t")}
-    for path,(callback,trigger,members) in sorted(candidates.items()):
+    for path,(callback,trigger,members) in sorted({**(retained or {}), **candidates}.items()):
+        recurring = path not in candidates
         if path not in graph.builder_surfaces or path in private or not members:
             continue
         if includes.intersection({callback,trigger,path,*members,"libNtve_gf_SetDialogItemColor"}):
             continue
         startup = f"Supported\ttrigger\t{trigger}\tSingle startup binding {callback}, TriggerAddEventMapInit."
-        if triggers.get(trigger)!=callback or not any(r.startswith(startup) for r in report):
+        if recurring:
+            if trigger<1 or "UMSL47_HideDialog" in includes:
+                continue
+        elif triggers.get(trigger)!=callback or not any(r.startswith(startup) for r in report):
             continue
         if (len(members)!=len(set(members)) or not set(members)<=supported or
                 set(members)!={c for c,(parent,_) in children.items() if parent==path} or
@@ -50,6 +54,13 @@ def bind_conditional(candidates, graph, private, children, includes, report, tri
             checks.append(f'    if (!UMSF50_ConditionalChild("{key}","{slot}")) {{ return false; }}')
         certified[path]=(callback,trigger,members)
         row=f"Partial\tDialog\t{path}\tUI-only builder and live controls"
+        if recurring:
+            # Closed ownership proves absence rollback. The number of
+            # previous allocations is independent and still unverified.
+            report[report.index(row)]=(f"Partial\tDialog\t{path}\tRetained dialog. Future family retirement checked. "
+                                       "Previous instance history unverified.")
+            report.append(f"RetainedWindow50\tDialog\t{path}\t{callback}\t{trigger}\t{','.join(members)}")
+            continue
         report[report.index(row)]=(f"Supported\tDialog\t{path}\tConditional startup dialog. Explicit absence, "
                                    "ordered children, trigger ownership and mapped visibility checked.")
         report.append(f"ConditionalWindow50\tDialog\t{path}\t{callback}\t{trigger}\t{','.join(members)}")

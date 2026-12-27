@@ -12,6 +12,11 @@ def verify(stream, ends, rows):
     if (len(conditional)!=len(promoted) or {r[2] for r in conditional}!=promoted
             or not promoted<={r[2] for r in entries}):
         raise ValueError("Incomplete conditional dialog inventory")
+    retained = [r.split("\t") for r in rows if r.startswith("RetainedWindow50\t")]
+    pending = {r.split("\t")[2] for r in rows if r.startswith("Partial\tDialog\t") and "\tRetained dialog." in r}
+    if (len(retained)!=len(pending) or {r[2] for r in retained}!=pending or promoted & pending
+            or not pending<={r[2] for r in entries}):
+        raise ValueError("Incomplete retained dialog inventory")
     if not entries:
         if any(t.text=="UMSF50_BuilderSurface" for t in stream):
             raise ValueError("Unreported UI builder surface")
@@ -39,7 +44,7 @@ def verify(stream, ends, rows):
         raise ValueError("Incomplete UI builder surface inventory")
     for _,kind,field,key in entries:
         if (kind!="Dialog" or key in seen or binding_key(field,kind)!=key or
-                field not in promoted and f"Partial\tDialog\t{field}\tUI-only builder and live controls" not in rows):
+                field not in promoted | pending and f"Partial\tDialog\t{field}\tUI-only builder and live controls" not in rows):
             raise ValueError("Invalid UI builder surface "+field)
         seen.add(key)
         prefix = f'k="{key}";'
@@ -53,10 +58,10 @@ def verify(stream, ends, rows):
             if phases.get(phase,"").count(guard)!=1:
                 raise ValueError(f"Missing UI builder check {field} in {phase}")
 
-    if conditional:
+    if conditional or retained:
         if packed.count("".join(t.text for t in tokens(galaxy("ConditionalChild50"))))!=1:
             raise ValueError("Damaged conditional family validator")
-        for record in conditional:
+        for record in conditional+retained:
             verify_family(record,rows,words,ends,phases,packed)
 
 
@@ -68,8 +73,11 @@ def verify_family(record,rows,words,ends,phases,packed):
     startup = f"Supported\ttrigger\t{trigger}\tSingle startup binding {callback}, TriggerAddEventMapInit."
     bindings = [r.split("\t")[2] for r in rows if r.startswith("BuilderControl49\tControl\t")
                 and r.split("\t")[3]==parent and r.split("\t")[5]=="Child"]
+    recurring=record[0]=="RetainedWindow50"
+    if recurring and (not trigger.isdecimal() or int(trigger)<1 or not callback):
+        raise ValueError("Invalid retained dialog reference "+parent)
     if (kind!="Dialog" or len(set(children))!=len(children) or sorted(children)!=sorted(bindings)
-            or not any(r.startswith(startup) for r in rows)):
+            or (not recurring and not any(r.startswith(startup) for r in rows))):
         raise ValueError("Invalid conditional ownership "+parent)
     definitions = [i+3 for i,w in enumerate(words) if w=="UMSX_UI"+key and words[i+1:i+4]==["(",")","{"]]
     if len(definitions)!=1:

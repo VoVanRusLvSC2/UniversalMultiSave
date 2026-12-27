@@ -345,3 +345,66 @@ function umsDetachedRows(stmts,{tag,text,expr,call,binary,last,stable,locals,ava
     }
     return rows;
 }
+
+// A retained window can be created again after a round reset. This proof
+// permits releasing the current family when the saved family was absent.
+// It cannot prove a single historical generation or certify delivery order.
+function umsRetainedWindows(sites,ctx) {
+    const {tag,text,call,binary,expr,refs,bindings,init,recipes,activations,scalar,collisions,
+           shadow,graphWrite,children,implicit,create,eventReads}=ctx;
+    const windows={};
+    if(!sites.size) return windows;
+    const borrowed=umsRetainedBorrows(eventReads,ctx);
+    if(!borrowed) return windows;
+    for(const [key,[fn,members,body,stable]] of sites) {
+        if(!recipes.has(key) || activations.get(text(fn.name))!==1 ||
+           members.some(id=>children.get(id)?.[0]!==key)) continue;
+        const end=body.at(-1), outer=fn.body.statements;
+        if(!outer.includes(end)) continue;
+        // An implicit reference after publication can leak either handle.
+        // An unrelated subsequent dialog does not replace the control cursor.
+        if([...implicit].some(n=>n.pos>=end.end && n.end<=fn.body.end)) continue;
+        if(body.some(s=>{
+            const e=expr(s);
+            if(bindings.has(e)) return false;
+            if(create.has(call(e))) {
+                // Anonymous artwork is immutable and replayed by the parent.
+                return call(e)!=="libNtve_gf_CreateDialogItemLabel" ||
+                    call(e.arguments[0])!=="DialogLastCreated" || text(e.arguments[8])!=="false" ||
+                    !e.arguments.slice(1).every(stable);
+            }
+            return call(e)!=="DialogCreate" && !graphWrite(e);
+        })) continue;
+        let hides=0;
+        function owned(id) {
+            if(!scalar.has(id) || collisions.has(id) || !refs.has(id)) return false;
+            const sentinel=id===key?"c_invalidDialogId":"c_invalidDialogControlId";
+            let clears=0, claims=0, declarations=0;
+            for(const n of refs.get(id)) {
+                const p=n.parent;
+                if(tag(p)==="VariableDeclaration" && p.name===n && tag(p.parent)==="SourceFile" &&
+                   !p.initializer && text(p.type)==="int") {declarations++;continue;}
+                if(binary(p)==="=" && p.left===n) {
+                    if(bindings.has(p) && body.includes(p.parent)) {claims++;continue;}
+                    if(p.parent.parent===init.body && text(p.right)===sentinel) {clears++;continue;}
+                    return false;
+                }
+                if(id!==key) {
+                    if(borrowed.has(p)) continue;
+                    if(["==","!="].includes(binary(p)) && !shadow.has("EventDialogControl") &&
+                       call(p.left===n?p.right:p.left)==="EventDialogControl") continue;
+                    return false;
+                }
+                if(!call(p) || p.arguments[0]!==n) return false;
+                if(call(p)==="UMSL47_HideDialog" && p.arguments.length===1) {hides++;continue;}
+                if(graphWrite(p) || (call(p)==="DialogIsVisible" && p.arguments.length===2 &&
+                   !shadow.has(call(p)))) continue;
+                return false;
+            }
+            return declarations===1 && clears===1 && claims===1;
+        }
+        if([key,...members].every(owned) && hides)
+            windows[key]=[text(fn.name),hides,members];
+    }
+    return windows;
+}

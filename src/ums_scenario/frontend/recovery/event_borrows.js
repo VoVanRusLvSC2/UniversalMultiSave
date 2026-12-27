@@ -1,7 +1,7 @@
 // A generated switch can copy the event handle to an integer temporary.
 // A comparison is a borrow. Passing it to an unknown helper, returning it,
 // or carrying it through a suspension can make the old ID observable later.
-function umsEventBorrows(uses,{tag,text,call,binary,shadow,collisions}) {
+function umsEventBorrows(uses,{tag,text,call,binary,shadow,collisions}, terminalWait=false) {
     if(!uses.length || shadow.has("EventDialogControl") || collisions.has("EventDialogControl")) return null;
     const comparisons=new Set();
     function reaches(test,assignment) {
@@ -37,12 +37,19 @@ function umsEventBorrows(uses,{tag,text,call,binary,shadow,collisions}) {
         const local=fn.body.statements.filter(s=>tag(s)==="VariableDeclaration" && text(s.name)===key);
         if(local.length!==1 || local[0].initializer || text(local[0].type)!=="int" ||
            local[0].pos>=assignment.pos) return null;
+        // A yield after the final use cannot carry a live local to the
+        // next statement unless a loop can lead back to a comparison.
+        let lastUse=assignment.end, firstWait=Infinity;
         const stack=[fn.body];
         while(stack.length) {
             const n=stack.pop();
             sdk_utils.forEachChild(n,c=>{stack.push(c);});
-            if(["Wait","TriggerWaitForTrigger","SoundWait","BankWait"].includes(call(n))) return null;
+            if(["Wait","TriggerWaitForTrigger","SoundWait","BankWait"].includes(call(n))) {
+                if(!terminalWait) return null;
+                firstWait=Math.min(firstWait,n.pos);
+            }
             if(tag(n)!=="Identifier" || text(n)!==key || n===local[0].name || n===left) continue;
+            lastUse=Math.max(lastUse,n.end);
             const p=n.parent;
             if(n.pos<assignment.pos && binary(p)==="=" && p.left===n &&
                text(p.right)==="c_invalidDialogControlId") continue;
@@ -56,6 +63,39 @@ function umsEventBorrows(uses,{tag,text,call,binary,shadow,collisions}) {
                !collisions.has(call(p)) && p.arguments.length===3 && p.arguments[0]===n) continue;
             return null;
         }
+        if(firstWait!==Infinity) {
+            if(firstWait<lastUse) return null;
+            for(let block=assignment;block && block!==fn;block=block.parent)
+                if(["WhileStatement","ForStatement","DoStatement"].includes(tag(block))) return null;
+        }
     }
     return comparisons;
+}
+
+// Direct getters and non-handle setters consume an event control without
+// retaining its ID. This is a lifetime proof only, never property coverage.
+function umsRetainedBorrows(uses,ctx) {
+    const {tag,text,call,binary,shadow,collisions,functions}=ctx;
+    const borrows=new Set(["DialogControlGetAnchor","DialogControlGetOffsetX","DialogControlGetOffsetY",
+        "libNtve_gf_DialogItemIsChecked","libNtve_gf_SetDialogItemImage","libNtve_gf_SetDialogItemImage2",
+        "libNtve_gf_SetDialogItemImageType","libNtve_gf_SetDialogItemDesaturated",
+        "libNtve_gf_SetDialogItemDesaturationColor"]);
+    const direct=(n,p)=>borrows.has(call(p)) && !shadow.has(call(p)) && !collisions.has(call(p)) &&
+        p.arguments[0]===n && p.arguments.length===umsUIArities.get(call(p));
+    if(shadow.has("EventDialogControl") || collisions.has("EventDialogControl")) return null;
+    const locals=[];
+    for(const n of uses) {
+        const p=n.parent;
+        if(n.arguments.length) return null;
+        if(binary(p)==="=") {locals.push(n);continue;}
+        if(direct(n,p)) continue;
+        if(!call(p) || collisions.has(call(p))) return null;
+        const defs=functions.filter(fn=>text(fn.name)===call(p));
+        if(defs.length!==1 || defs[0].parameters.length!==p.arguments.length) return null;
+        const arg=defs[0].parameters[p.arguments.indexOf(n)];
+        if(!arg || text(arg.type)!=="int") return null;
+        if(!umsEveryNode(defs[0].body,x=>tag(x)!=="Identifier" || text(x)!==text(arg.name) ||
+            direct(x,x.parent))) return null;
+    }
+    return locals.length ? umsEventBorrows(locals,ctx,true) : new Set();
 }
