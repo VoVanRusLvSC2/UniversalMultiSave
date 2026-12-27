@@ -1300,7 +1300,7 @@ def generate(
         if graph.windows or (graph.built and builders):
             from .compiler.fixed_windows import bind as bind_fixed_windows, check_window_slots
             graph.fixed_windows = bind_fixed_windows(source, graph, report, fixed_triggers,
-                                                     scripts.include_names, rows, lines, builders)
+                                                     scripts.include_names, rows, lines, builders, clock_keys)
             if graph.fixed_windows and not (graph.edges or verified_windows or graph.cursor_owners or graph.private_windows):
                 lines.append(galaxy("WindowGraph49"))
             check_window_slots(rows, graph.windows.keys() | graph.fixed_windows.keys(), checks, report)
@@ -1308,6 +1308,8 @@ def generate(
                 if graph.atomic_windows:
                     lines.append(galaxy("AtomicWindow50"))
                     signature = (signature,"atomic-window50",sorted(graph.atomic_windows.items()))
+                    if graph.once_windows:
+                        signature = (signature, "once-window50", sorted(graph.once_windows.items()))
                 if not graph.art_history:
                     lines.append(galaxy("FixedWindow49"))
                 if graph.fixed_cells or graph.atomic_windows:

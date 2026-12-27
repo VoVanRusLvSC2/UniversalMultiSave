@@ -63,6 +63,8 @@ def verify(words, ends, rows, roots):
     if (len(families)!=len(atomic) or atomic!={r[2] for r in families}
             or not atomic<=roots.keys() or atomic & paths):
         raise ValueError("Incomplete atomic window inventory")
+    if not atomic and any(r.startswith("OnceWindow50\t") for r in rows):
+        raise ValueError("Delayed window missing its family")
     if not eager.keys()<=paths:
         raise ValueError("Unverified fixed builder surface")
     if not records and not paths and not atomic:

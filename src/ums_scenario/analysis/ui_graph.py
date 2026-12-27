@@ -42,6 +42,7 @@ class UIGraph:
     delayed_clicks: dict = field(default_factory=dict)
     panel_routes: dict = field(default_factory=dict)
     samples: dict[str, int] = field(default_factory=dict)
+    once_windows: dict[str, str] = field(default_factory=dict)
     atomic_windows: dict = field(default_factory=dict)
     fixed_windows: dict = field(default_factory=dict)
     stock_slots: dict = field(default_factory=dict)

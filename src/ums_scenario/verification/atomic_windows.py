@@ -1,4 +1,6 @@
 """Reject missing lifetime checks or changed sibling order in the shipped script."""
+import re
+
 from ..compiler.dialogs import retirement
 from ..parser.lexer import tokens
 from ..presentation import binding_key
@@ -14,12 +16,33 @@ def verify_atomic(words, bodies, rows, families):
     if packed.count(template)!=1:
         raise ValueError("Changed family consistency check")
     edges = [row.split("\t") for row in rows if row.startswith("WindowEdge49\tControl\t")]
+    once = {}
+    for entry in rows:
+        if not entry.startswith("OnceWindow50\t"):
+            continue
+        _, role, window, handle, clock = entry.split("\t")
+        if (role!="Dialog" or window in once or not window.endswith("[i0]") or
+                window not in {f[2] for f in families} or not re.fullmatch("OnceClock[0-9a-f]{14}",clock) or
+                sum(packed.count(f'{fn}({handle},"{clock}",') for fn in ("UMSA_Once","UMSA_RunOnce"))!=1):
+            raise ValueError("Missing or duplicate single-shot timer "+window)
+        once[window] = (handle, clock)
+    if once:
+        clock_probe = "".join(t.text for t in tokens(galaxy("OnceWindow50")))
+        if (packed.count(clock_probe)!=1 or packed.count("UMSA_InstallClocks();")!=1
+                or words.count("UMSF50_OnceWindow")!=2*len(once)+1):
+            raise ValueError("Missing or altered one-shot window clock validation")
     for _,kind,parent,sequence,*route in families:
+        event = "TriggerAddEventMapInit"
+        if parent in once:
+            handle, clock = once[parent]
+            if len(route)<3 or route[1]!=handle:
+                raise ValueError("Changed delayed window owner "+parent)
+            event = "TriggerAddEventTimeElapsed"
         members = sequence.split(",")
         names = [e[2] for e in edges if e[3]==parent]
         if (kind!="Dialog" or len(members)!=len(set(members)) or sorted(names)!=sorted(members)
                 or not route or route[-1]!="InitMap" or not any(any(r.startswith(
-                    f"Supported\ttrigger\t{handle}\tSingle startup binding {callback}, TriggerAddEventMapInit.")
+                    f"Supported\ttrigger\t{handle}\tSingle startup binding {callback}, {event}.")
                     for r in rows) for callback,handle in zip(route,route[1:]))):
             raise ValueError("Incomplete startup family "+parent)
         indexed = parent.endswith("[i0]")
@@ -39,6 +62,8 @@ def verify_atomic(words, bodies, rows, families):
                 raise ValueError("Invalid family grid "+parent)
             guard = (f'i0=0;while(i0<{widths[0]}){{'
                      f'if(!UMSF49_FixedCell("{key}"{suffix},0,UMS_LoadBool("{key}"{suffix}+"Live"),true)){{returnfalse;}}')
+        if parent in once:
+            guard = f'if(!UMSF50_OnceWindow("{clock}")){{returnfalse;}}' + guard
         readback = (f'if(!UMSF49_VerifyWindow(k,{parent})){{return;}}'
                     f'if(!UMSF49_FixedCell(k,{parent},UMS_LoadBool(k+"Live"),false)){{return;}}')
         rebuild = (f'if({parent}<=0&&UMS_LoadBool(k+"Live")){{{parent}=UMSF49_ResolveWindow(k,{parent});}}'
@@ -46,6 +71,8 @@ def verify_atomic(words, bodies, rows, families):
         if pre.count(guard)!=1 or restore.count(readback)!=1 or prepare.count(rebuild)!=1:
             raise ValueError("Missing family transfer "+parent)
         snapshot = f'UMS_SaveBool(k+"Live",{parent}>0);'
+        if parent in once:
+            snapshot += f'if(i0==0&&!UMSF50_OnceWindow("{clock}")){{return;}}'
         pos = prepare.index(rebuild)
         for child in members:
             slot = binding_key(child,"Control")

@@ -34,7 +34,7 @@ def _builder_roots(facts, graph, builders, supported):
             yield path, roster[path]
 
 
-def bind(source, graph, report, triggers, includes, rows=(), lines=None, builders=()):
+def bind(source, graph, report, triggers, includes, rows=(), lines=None, builders=(), clocks=None):
     facts = index(source)["widgets"]
     if (facts.get("all") or facts.get("unknownRetirement") or facts.get("opaqueRetirement")
             or any(method=="DialogDestroy" and field=="?"
@@ -101,7 +101,7 @@ def bind(source, graph, report, triggers, includes, rows=(), lines=None, builder
         report.append("\t".join(("FixedWindow49","Dialog",path,helper,*chain)))
     if lines is not None:
         from .atomic_windows import bind_atomic
-        bind_atomic(facts, graph, report, triggers, includes, lines, rows)
+        bind_atomic(facts, graph, report, triggers, includes, lines, rows, clocks)
     return result
 
 

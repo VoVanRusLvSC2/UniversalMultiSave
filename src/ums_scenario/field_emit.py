@@ -825,7 +825,8 @@ def transfer(lines: list[str], plan: FieldLayout,
                 stmt = f'UMS_SaveBool(k+"Live",{v}>0);'
                 if path in ui.graph.atomic_windows:
                     from .compiler.atomic_windows import capture_family
-                    stmt += capture_family(output.checks, key, v, ui.graph.atomic_windows[path], loops)
+                    stmt += capture_family(output.checks, key, v, ui.graph.atomic_windows[path], loops,
+                                           ui.graph.once_windows.get(path))
                 if path in ui.graph.fixed_cells:
                     cell,size = ui.graph.fixed_cells[path]
                     output.checks.append(f'    i0=0; while (i0<{size}) {{ '

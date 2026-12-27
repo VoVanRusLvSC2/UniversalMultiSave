@@ -54,9 +54,26 @@ function umsStartupAnchors(file,{stockSlots,stockRecipes,stockWriters,layoutRuns
             n.parent.name===n && spell(n.parent.type)==="trigger" && !n.parent.initializer);
         const event=uses.find(n=>call(n.parent)==="TriggerAddEventMapInit" && n.parent.arguments.length===1 &&
             tag(n.parent.parent)==="ExpressionStatement" && n.parent.parent.parent===block);
-        if (!decl || !event || uses.length!==3 || event.pos<assign.end || !startup(block.parent,chain)) continue;
-        slotOwners.set(fn.body,chain);
+        if (!decl || uses.length!==3 || !startup(block.parent,chain)) continue;
         const body=fn.body.statements, locals=new Map();
+        if (!event) {
+            // The binder also has to find the tracked, one-shot clock.
+            // A periodic or manually runnable callback is never exclusive.
+            const elapsed=uses.find(n=>call(n.parent)==="TriggerAddEventTimeElapsed" &&
+                n.parent.arguments.length===3 && n.parent.arguments[0]===n &&
+                tag(n.parent.parent)==="ExpressionStatement" && n.parent.parent.parent===block);
+            if(!elapsed || elapsed.pos<assign.end || defs.has("TriggerAddEventTimeElapsed") ||
+               hiddenCalls.has("TriggerAddEventTimeElapsed")) continue;
+            for(const loop of body) {
+                if(tag(loop)!=="WhileStatement") continue;
+                const seat=seatCursor(loop);
+                if(seat) umsSeatWindow(loop,seat,chain,atomicWindows,{tag,spell,call,sdkUI,defs,
+                    hiddenCalls,stockType,localNames,preset},true);
+            }
+            continue;
+        }
+        if(event.pos<assign.end) continue;
+        slotOwners.set(fn.body,chain);
         umsStartupBackdrops(file,body,chain,startupCaptions,
             {tag,spell,call,defs,hiddenCalls,sdkUI,stockType,safeArguments,localNames,shadowedConstants});
         for(const s of body) {

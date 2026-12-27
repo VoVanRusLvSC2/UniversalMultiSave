@@ -1,0 +1,16 @@
+// Inspect only registered clocks. A native fallback cannot restore a future fire.
+bool UMSF50_OnceWindow(string clockKey) {
+    int cursor=0;
+    int count=0;
+    while (cursor<libA55E0401_gv_ums_reg) {
+        if (libA55E0401_gv_ums_keys[cursor]==clockKey && libA55E0401_gv_ums_privateClock[cursor]
+            && libA55E0401_gv_ums_timers[cursor]!=null && !libA55E0401_gv_ums_periodic[cursor]
+            && libA55E0401_gv_ums_period[cursor]>0.0) {
+            count+=1;
+        }
+        cursor+=1;
+    }
+    if (count==1) { return true; }
+    DataTableSetString(true,"UMS.Block","Delayed dialog clock unavailable "+clockKey);
+    return false;
+}
