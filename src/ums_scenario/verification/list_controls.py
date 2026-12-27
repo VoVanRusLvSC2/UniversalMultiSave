@@ -6,6 +6,10 @@ from ..presentation import binding_key
 from ..templates import galaxy
 
 
+def _decimal(value):
+    return value.isascii() and value.isdecimal() and (value=="0" or not value.startswith("0"))
+
+
 def verify_rows(words, rows, fields, children=()):
     if set(fields).intersection(children):
         raise ValueError("Duplicate list owner")
@@ -30,12 +34,12 @@ def verify_rows(words, rows, fields, children=()):
         local = field in children
         if local!=(route=="BuilderRows50") or (local and not offset):
             raise ValueError("Wrong list route "+field)
-        if offset and (len(offset)!=1 or not offset[0].isdecimal() or (not local and int(offset[0])<1)):
+        if offset and (len(offset)!=1 or not _decimal(offset[0]) or (not local and int(offset[0])<1)):
             raise ValueError("Invalid list publication "+field)
         position = int(offset[0]) if offset else 0
         labels = json.loads(packed)
         if (role!="Control" or field not in pending or not isinstance(labels,list) or not labels
-                or not selected.isdecimal() or int(selected)>len(labels)):
+                or not _decimal(selected) or int(selected)>len(labels)):
             raise ValueError("Invalid list constructor "+field)
         key = '"'+binding_key(field,role)+'"'
         prefix = [t.text for t in tokens(field+"=")]
@@ -66,7 +70,7 @@ def verify_rows(words, rows, fields, children=()):
             following = words[start+len(sequence):start+len(sequence)+1]
             if following in (["UMSX_AddItem"],["DialogControlAddItem"],["DialogControlSelectItem"]):
                 raise ValueError("Extra list constructor write "+field)
-            if position and words[start-1:start]==[";"]:
+            if start>0 and words[start-1:start]==[";"]:
                 before = start-2
                 while before>=0 and words[before] not in {";", "{", "}"}:
                     before -= 1

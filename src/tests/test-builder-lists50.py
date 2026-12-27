@@ -50,6 +50,19 @@ for kind, count in (("Pulldown", 2), ("ListBox", 25)):
         assembled = observe_actions(script, {}, Counter(), {})+"\n"+code
         rows = report.splitlines()
         check(assembled, rows)
+        # A leading extra row is unsafe even when the expected rows all
+        # follow the assignment. A matching suffix cannot prove the count.
+        if position==0:
+            for column in (3,5):
+                edited = list(rows)
+                i = next(i for i,row in enumerate(rows) if row.startswith("BuilderRows50\t"))
+                parts = rows[i].split("\t")
+                parts[column] = "0"+parts[column]
+                edited[i] = "\t".join(parts)
+                rejected(assembled,edited)
+            claim = "gv_menu=DialogControlLastCreated();"
+            extra = 'UMSX_AddItem(DialogControlLastCreated(),PlayerGroupAll(),StringExternal("Extra"));'
+            rejected(assembled.replace(claim,extra+claim,1), rows)
         rejected(assembled, [r for r in rows if not r.startswith("BuilderRows50\t")])
         for before, after in (("Row/1\"", "Row/0\""), ("UMSX_AddItem(", "DialogControlAddItem("),
                               ("All(),1);", "All(),2);"), ("ListCapture(k,gv_menu,", "ListCapture(k,wrong,"),
