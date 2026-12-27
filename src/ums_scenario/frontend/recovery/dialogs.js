@@ -174,7 +174,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
             loopConstants.set(id,Number(text(n.initializer)));
         seenGlobals.add(id);
     }
-    const artSites=new Map();
+    const artSites=new Map(), parkedCaptions=new Set();
     const refreshLoop=umsRefreshLoop(functions,new Set(JSON.parse(externalNames)),{tag,text,call,expr,binary});
     function visit(fn,branch=null) {
         const original=branch || fn.body.statements, locals=new Set(fn.parameters.map(p=>text(p.name)));
@@ -407,6 +407,29 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
         // restored by UMSX_Appearance. Rebuild only the shell when formatting
         // depends on a dead stack frame. Never apply this to anonymous labels.
         const captions=new Set();
+        // A staged label has two distinct lifetimes. Before publication
+        // the worker owns the evaluated text. Once published the stock
+        // journal owns it. A replay factory must never consult today's price.
+        function parkedCaption(n,action) {
+            if (stamped || !withChildren || branch || !suspends || counter ||
+                call(action)!=="libNtve_gf_CreateDialogItemLabel" || action.arguments.length!==10 ||
+                tag(action.arguments[8])!=="FalseKeyword" ||
+                !["StringToText","StringExternal","IntToText","Wait"].every(available)) return false;
+            const arg=action.arguments[6];
+            if (["StringExternal","StringToText"].includes(call(arg)) || !umsCaptionTerm(arg,tag,text)) return false;
+            const at=position.get(n), bind=expr(original[at+2]), wait=expr(original[at+1]);
+            if (call(wait)!=="Wait" || wait.arguments.length!==2 ||
+                tag(wait.arguments[0])!=="NumericLiteral" || Number(text(wait.arguments[0]))!==0 ||
+                text(wait.arguments[1])!=="c_timeGame" || binary(bind)!=="=" ||
+                !last(bind.right,"DialogControlLastCreated") || tag(bind.left)!=="Identifier" ||
+                !bindable(text(bind.left)) || locals.has(text(bind.left)) ||
+                writes.get(text(bind.left))!==1 || text(action.arguments[0])!==owner ||
+                !action.arguments.every((a,k)=>k===0 || k===6 || pure(a))) return false;
+            parkedCaptions.add(arg);
+            captions.add(arg);
+            edits.push(arg);
+            return true;
+        }
         function capturedCaption(n, action) {
             const args=action.arguments;
             if (!stamped || !withChildren || !genericEvents || counter ||
@@ -450,7 +473,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
             if (target && !create.has(name)) return assign(e);
             if (create.has(name) || windows.has(name)) {
                 if (path(args[0])!==owner && !aliases.has(path(args[0])) && !last(args[0],"DialogLastCreated")) return false;
-                if (!args.slice(1).every(pure) && !capturedCaption(n,action)) return false;
+                if (!parkedCaption(n,action) && !args.slice(1).every(pure) && !capturedCaption(n,action)) return false;
                 if (create.has(name)) {
                     if (target && declarations.has(target)) values.delete(target);
                     fresh=true;
@@ -1041,7 +1064,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
         if(id==="libNtve_gf_SetDialogItemBlendMode" || id==="PlayerGroupAll" ||
            id.startsWith("c_triggerBlendMode")) collisions.add(id);
     }
-    const stagedImages=umsStagedControls({tag,text,call,binary,expr,functions,shadow,collisions,scalar,
+    const stagedImages=umsStagedControls({parkedCaptions,tag,text,call,binary,expr,functions,shadow,collisions,scalar,
         owners,activations,references,profileTails,constantInteger,closures,bindings,flags,panelWrite,refs});
     const retainedWindows=initOnce && retainedSites.size && !obtainsParent && genericEvents &&
         destroys.every(n=>umsLocalDestroy(n,{tag,text,call,binary,expr,shadow,collisions})) ?

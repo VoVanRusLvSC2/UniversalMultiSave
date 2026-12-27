@@ -183,3 +183,31 @@ for(let i=0;i<100;i++){
 }
 """)
 print("PASS production property codec x100, empty captions and style, fresh handles, swapped seats, missing payload")
+
+# With a wait before publication, evaluate the price once in the worker.
+# A replay of the factory must not pick up a newer value of the array.
+price = '(StringExternal("Price") + (IntToText(gv_prices[0]) + StringExternal("Gold")))'
+priced = "int[3] gv_prices;\n" + source.replace('StringExternal("Name")', price)
+priced = priced.replace("    // Actions", """    int lv_x;
+    int lv_width;
+    // Variable Initialization
+    lv_x = 300;
+    lv_width = lv_x;
+    // Actions""").replace("gv_dialog,300,30", "gv_dialog,lv_width,30")
+def project(script):
+    state = ScriptState()
+    body = script.split("runActions){")[1].split("\n}")[0]
+    worker = wait_worker("gt_show",body,1,script,staging={},staged_bindings=state.staged_bindings)[0]
+    code, report = generate(script,(),(),expanded=True,transformed=worker,scripts=state)
+    return worker,code,report
+
+worker,code,report = project(priced)
+assert claim in report and worker.count("uwHandoffText="+price)==1
+assert "gv_prices[0]" not in code
+assert 'StringToText(""), Color(100,100,100)' in code
+audit(route_observers(worker)+"\n"+route_observers(code))
+for edited in (priced.replace("gv_prices[0]", "GetPrice()"),
+               priced.replace("gv_prices[0]", "gv_prices[Next()]"),
+               priced.replace("Wait(0.0,c_timeGame);\n    gv_title", "Wait(1.0,c_timeGame);\n    gv_title")):
+    assert claim not in project(edited)[2]
+print("PASS snapshot caption handoff, constant local sizes and conservative rejection of side effects")

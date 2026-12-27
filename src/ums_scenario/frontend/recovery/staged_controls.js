@@ -1,5 +1,5 @@
 // Inspect wait-separated construction and the lifetime of each private child.
-function umsStagedControls({tag,text,call,binary,expr,functions,shadow,collisions,scalar,
+function umsStagedControls({parkedCaptions,tag,text,call,binary,expr,functions,shadow,collisions,scalar,
         owners,activations,references,profileTails,constantInteger,closures,bindings,flags,panelWrite,refs}) {
     const stagedImages={};
     const validBlend=umsBlendPredicate(tag,text,call,new Set([...shadow,...collisions,...scalar]));
@@ -102,7 +102,7 @@ function umsStagedControls({tag,text,call,binary,expr,functions,shadow,collision
                 caption(args[6]) && caption(args[7]) && tag(args[8])==="StringLiteral") kind="button";
             else if(name==="libNtve_gf_CreateDialogItemLabel" && args.length===10 &&
                 number(args[1]) && number(args[2]) && anchor(args[3]) && number(args[4]) && number(args[5]) &&
-                caption(args[6]) && call(args[7])==="Color" && !shadow.has("Color") &&
+                (caption(args[6]) || parkedCaptions.has(args[6])) && call(args[7])==="Color" && !shadow.has("Color") &&
                 args[7].arguments.length===3 && args[7].arguments.every(v=>tag(v)==="NumericLiteral") &&
                 tag(args[8])==="FalseKeyword" && tag(args[9])==="NumericLiteral" &&
                 Number(text(args[9]))===0) kind="label";

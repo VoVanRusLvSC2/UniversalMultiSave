@@ -1,3 +1,20 @@
+// Only value reads accepted by the continuation compiler can be
+// substituted by an already evaluated caption during reconstruction.
+function umsCaptionTerm(node,tag,spell) {
+    const visit=n=>{
+        if (tag(n)==="ParenthesizedExpression") return visit(n.expression);
+        if (tag(n)==="BinaryExpression" && spell(n.operatorToken)==="+")
+            return visit(n.left) && visit(n.right);
+        if (tag(n)!=="CallExpression" || n.arguments.length!==1) return false;
+        const value=n.arguments[0], name=spell(n.expression);
+        if (name==="StringExternal" || name==="StringToText") return tag(value)==="StringLiteral";
+        if (name!=="IntToText") return false;
+        return tag(value)==="Identifier" || (tag(value)==="ElementAccessExpression" &&
+            tag(value.expression)==="Identifier" && tag(value.argumentExpression)==="NumericLiteral");
+    };
+    return visit(node);
+}
+
 // Only native constructors with immutable arguments may run again in the
 // gap before LastCreated is assigned. Arbitrary helpers and expressions
 // have no such guarantee, even if they return the same Galaxy type.
@@ -58,17 +75,6 @@ function umsPendingUI(text, delay="0") {
     // Evaluate a computed caption once on the original path. Never read a
     // price or counter again on resume, even if its owning global changed.
     let caption=null;
-    function captionTerm(n) {
-        if (tag(n)==="ParenthesizedExpression") return captionTerm(n.expression);
-        if (tag(n)==="BinaryExpression" && spell(n.operatorToken)==="+")
-            return captionTerm(n.left) && captionTerm(n.right);
-        if (textArgument(n)) return true;
-        if (tag(n)!=="CallExpression" || spell(n.expression)!=="IntToText" || n.arguments.length!==1)
-            return false;
-        const value=n.arguments[0];
-        return tag(value)==="Identifier" || (tag(value)==="ElementAccessExpression" &&
-            tag(value.expression)==="Identifier" && tag(value.argumentExpression)==="NumericLiteral");
-    }
     function colorArgument(n) {
         if (tag(n)!=="CallExpression") return false;
         const name=spell(n.expression);
@@ -79,7 +85,7 @@ function umsPendingUI(text, delay="0") {
         if (button || label) {
             if (args.length!==(button?9:10) || !args.slice(1,6).every(literal)) return null;
             if (!textArgument(args[6])) {
-                if (!captionTerm(args[6])) return null;
+                if (!umsCaptionTerm(args[6],tag,spell)) return null;
                 caption=args[6];
             }
             if (button && (!textArgument(args[7]) || tag(args[8])!=="StringLiteral")) return null;
