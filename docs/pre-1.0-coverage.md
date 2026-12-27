@@ -1,5 +1,32 @@
 # Pre-1.0 coverage check
 
+## Focused batches R1236 through R1258
+
+These are incremental comparisons on different compiler revisions. They
+are useful for prioritization and cannot substitute for a full release run.
+
+| Batch | Map subset | Partial change | Added fields |
+| --- | --- | ---: | ---: |
+| R1236 | Boss, Probes vs Zealot 2, Zombie Fallen, Unitazophobia, Star Party | −5 | 0 |
+| R1250 | Star Party, Unitazophobia, Mercs, KSP 3 | −1 | 0 |
+| R1255 | Boss, Probes vs Zealot 2 | −11 | 4 |
+| R1258 | Star Party | 0 | 0 |
+
+All listed packed-script inspections passed, including repeated inspection
+after fixing verifier coverage for alternate table access and combined
+history guards. Two analysis timeouts in R1250 were rerun in R1255.
+The latest result per map gives 8,876 Supported and 368 Partial out of
+9,244 fields, with no lost fields or UI routes in the comparisons.
+The four additional fields keep overwritten controls in loop columns.
+They are counted separately from the 61 previously partial fields resolved
+since R1118. Three external exclusions remain.
+
+R1258 passed 153 selected test scripts but did not change the Star Party
+count. The script-only installer relocates both initialization functions.
+Using only the original names missed the initializer of a panel array.
+The next run checks a shared entry-point resolver against the installed
+source, including rejection of conditional resets and second invocations.
+
 ## R1226 full batch at `9c8a718`
 
 All 12 builds and packed-script checks passed. The same 9,240 field keys
