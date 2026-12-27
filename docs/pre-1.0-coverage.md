@@ -1,5 +1,43 @@
 # Pre-1.0 coverage check
 
+## R1429 full batch at `722f9f1`
+
+All 12 builds completed in 686.30 seconds. Independent inspection of
+all 12 archives took 55.16 seconds. The source round trip took 84.47
+seconds. The manifest matches both checks and the coverage comparison.
+All 327 offline suites passed. No in-game result is claimed.
+
+Only one tracked field changed status since R1417. In Probes vs Zealot 2,
+`gv_chooseHelpSideDialog` now uses the recurring window history with
+three named buttons. Comparing a handle with the invalid dialog sentinel
+observes presence. The analyzer separately checks ownership, creation
+sites and all other uses. The packed verifier checks the presence test,
+publication, generation history and ordered children. Mutation tests
+rejected a comparison with another handle and a foreign publication.
+Scrolling wait validation now requires a child marker only when the
+corresponding control saves one.
+
+| Map | R1118 Partial | R1429 Partial |
+| --- | ---: | ---: |
+| Star Party | 100 | 77 |
+| Ultimate Boss Battles | 82 | 68 |
+| Roleplaying | 12 | 10 |
+| Mercs | 34 | 31 |
+| Zombie Fallen | 35 | 26 |
+| Unitazophobia | 54 | 40 |
+| KSP 3 | 34 | 28 |
+| Ice Baneling Escape 2 | 24 | 23 |
+| Zombie World | 0 | 0 |
+| Mining Station | 2 | 0 |
+| StarCraft Fortress | 1 | 1 |
+| Probes vs Zealot 2 | 51 | 27 |
+| **Total** | **429** | **331** |
+
+Coverage is 8,915 Supported out of 9,246 tracked fields. No lost field
+or UI route was found. The strict release check remains open for 141
+controls, 95 dialogs, 95 other fields and three separate library
+exclusions. Keep the pre-release unpublished.
+
 ## R1417 full batch at `335eed5`
 
 All 12 builds completed in 910.26 seconds. Independent archive inspection
