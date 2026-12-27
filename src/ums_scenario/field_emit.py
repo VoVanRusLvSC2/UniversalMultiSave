@@ -361,6 +361,12 @@ def transfer(lines: list[str], plan: FieldLayout,
                 + "".join('+"_"+IntToString(' + i + ")" for i, _ in loops)
                 + ";"
             )
+            if save and path in world.checked_boards:
+                for i, size in loops:
+                    output.checks.append(f"        {i}=0; while ({i}<{size}) {{")
+                output.checks.extend([lines[-1], '        if (!UMSF50_BoardRecord(k)) { DataTableSetString(true,"UMS.Block","Invalid scoreboard record "+k); return false; }'])
+                for i, size in reversed(loops):
+                    output.checks.append(f"        {i}+=1; }}")
             if save and plan.expanded and t == "TimerWindow":
                 for i, size in loops:
                     output.checks.append(f"        {i}=0; while ({i}<{size}) {{")

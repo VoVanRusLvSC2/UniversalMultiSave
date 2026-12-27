@@ -261,6 +261,15 @@ def generate(
     tick_triggers = set()
     managed_triggers={}
     live_fields = {}
+    retiring_boards = set()
+    if any("[]" in b for b in boards):
+        from .frontend.recovery_ast import board_families
+        families = board_families(source, scripts.include_names - scripts.private_include_names)
+        members = {path for path, kind, _ in gui_rows + scripts.rows
+                   if kind == "int" and shape(path) in boards and path not in unused}
+        if families == boards == {shape(path) for path in members}:
+            retiring_boards = members
+            checked_boards.update(members)
     for path, t, loops in gui_rows + scripts.rows:
         if path.lower().startswith("gt_ums"):
             continue
@@ -572,6 +581,8 @@ def generate(
             mode, reason = "Unsupported", "No safe value decoder or live handle binding"
         if t == "int" and shape(path) in boards:
             mode, reason = "Partial", "Board slots and observed text, header, icon, font, color, anchor and visibility"
+        if path in retiring_boards:
+            report.append(f"BoardRelease50\tint\t{path}\t{shape(path)}")
         if t=="int" and path in checked_boards:
             mode, reason = "Supported", "Private board slot. Checked identity, observed cells, sort and per-player flags"
         if expanded and t == "timer":
@@ -932,7 +943,7 @@ def generate(
         lines.append(galaxy("ActiveCaption50"))
     lines.extend(body for body, _, _ in shared_recipes.values())
     if checked_boards:
-        lines.append(galaxy("PrivateBoard"))
+        lines.extend((galaxy("PrivateBoard"), galaxy("BoardRecord50")))
     if expanded and any(t == "TimerWindow" for _, t, *_ in rows):
         lines.append(galaxy("WindowRecord49"))
     if checked_windows:
@@ -1496,7 +1507,7 @@ def generate(
                 "// Reject changed fields before the world is touched or a backup is chosen.",
                 "bool UMS_AutoCheckFields(bool testConds,bool runActions) {",
                 *(["    int p;", "    int mask;"] if shared else (["    int mask;"] if scripts.static_refs else [])),
-                *(["    string k;"] + [f"    int i{i};" for i in range(max((len(a) for path,t,a in rows if path in panel_plans or t == "TimerWindow" or t in bindings or path in geometries or path in selections or path in shared or path in paired or path in rebuild or path in live_links or path in graph.windows or path in unbound_cells),default=0))] if checks else []),
+                *(["    string k;"] + [f"    int i{i};" for i in range(max((len(a) for path,t,a in rows if path in panel_plans or t == "TimerWindow" or t in bindings or path in geometries or path in selections or path in shared or path in paired or path in rebuild or path in live_links or path in graph.windows or path in unbound_cells or path in checked_boards),default=0))] if checks else []),
                 *([f'    if (runActions && UMS_LoadString("MapRevision42")!="" && UMS_LoadString("MapRevision42")!="{revision}") {{',
                    '        DataTableSetString(true,"UMS.Block","Different map revision"); return false;',
                    '    }'] if revision else []),

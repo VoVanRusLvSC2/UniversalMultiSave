@@ -134,7 +134,11 @@ def close_releases(code, report):
     """Clear destroyed handles in game-only helper bodies and wait workers."""
     paths = sorted({row.split("\t")[3] for row in report.splitlines()
                     if row.startswith("WindowVacancy49\tTimerWindow\t")})
-    if not paths or "TimerWindowDestroy" not in code:
+    boards = sorted({row.split("\t")[3] for row in report.splitlines()
+                     if row.startswith("BoardRelease50\tint\t")})
+    families = [("TimerWindowDestroy", paths), ("BoardDestroy", boards), ("UMSX_BoardDestroy", boards)]
+    families = [(name, fields) for name, fields in families if fields and name in code]
+    if not families:
         return code
     # Parsing the full embedded mod here would allocate a second map AST.
     # Isolate complete top-level bodies, then query only matching bodies.
@@ -151,32 +155,35 @@ def close_releases(code, report):
             depth -= 1
             if depth == 0:
                 body = code[start:token.end]
-                if "TimerWindowDestroy" in body and any(p.split("[")[0].split(".")[0] in body for p in paths):
+                for name, fields in families:
+                    if name in body and any(p.split("[")[0].split(".")[0] in body for p in fields):
+                        body = _release_body(body, fields, name)
+                if body != code[start:token.end]:
                     pieces.append(code[cursor:start])
-                    pieces.append(_release_body(body, paths))
+                    pieces.append(body)
                     cursor = token.end
     if depth:
         raise ValueError("Unbalanced game script during window release verification")
     return "".join(pieces) + code[cursor:]
 
 
-def _release_body(body, paths):
+def _release_body(body, paths, destroy="TimerWindowDestroy"):
     import json
     from bisect import bisect_left
     from ..frontend.recovery_ast import _query, _parser_input
     header = "void WindowRelease() "
     code = header + body
     masked = _parser_input(code)
-    sites = _query("umsWindowRetirements", masked, json.dumps(paths))
+    sites = _query("umsWindowRetirements", masked, json.dumps(paths), destroy)
     if sites is None:
-        raise ValueError("Cannot verify owned timer window releases in the game script")
+        raise ValueError("Cannot verify owned handle releases in the game script")
     extra = [i + m.start() for i,m in enumerate(re.finditer(r"[\U00010000-\U0010ffff]", masked))]
     for start, end, address in sorted(json.loads(sites), reverse=True):
         start -= bisect_left(extra,start)
         end -= bisect_left(extra,end)
-        if not code.startswith("TimerWindowDestroy", start):
-            raise ValueError("Window release source range changed")
-        code = (code[:start] + f"{{ if ({address}>0) {{ TimerWindowDestroy({address}); {address}=0; }} }}"
+        if not code.startswith(destroy, start):
+            raise ValueError("Handle release source range changed")
+        code = (code[:start] + f"{{ if ({address}>0) {{ {destroy}({address}); {address}=0; }} }}"
                 + code[end:])
     return code[len(header):]
 

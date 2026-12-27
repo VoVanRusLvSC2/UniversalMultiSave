@@ -107,7 +107,7 @@ def _assemble(worker):
     # All modules share a single Recovery VM and read-only syntax tree.
     queries = (
         "flow", "binding", "analysis_file",
-        "references", "trigger_factories", "region_batches", "object_references",
+        "references", "trigger_factories", "region_batches", "object_references", "board_families",
         "state", "dialog_roots", "exclusive_seats", "broadcasts", "seat_windows", "window_recipe", "wait_windows", "alias_transfers", "overlay", "motion", "anonymous_slots", "delayed_parents", "dialog_aliases", "cursor_workers", "sentinel_reads", "list_controls", "control_replacements", "loop_anchors", "click_routes", "cell_ranges", "startup_positions", "startup_windows", "fixed_windows", "caption_exit", "startup_backdrops", "layout_groups", "startup_anchors", "control_effects", "caller_dialog", "panel_shells", "ui_ownership", "scenario_effects", "marker_arrays", "presentation_effects", "screen_wait", "delayed_labels", "event_borrows", "region_arguments", "world_effects",
         "tree", "worker_analysis", "worker_sites",
         "branch_factories", "passive_layouts", "window_lifetime", "presets", "conditional_windows", "journal_rows", "startup_edges", "seat_captions", "repeated_windows", "staged_controls", "refresh_loop", "dialogs", "ui_factories", "ui_startup",
@@ -117,7 +117,7 @@ def _assemble(worker):
         # passes out of that VM so changing a widget proof cannot invalidate
         # the registration, shape and worker-site caches for every include.
         modules = set("""
-            alias_transfers analysis_file broadcasts conditional_windows delayed_labels
+            alias_transfers analysis_file board_families broadcasts conditional_windows delayed_labels
             dialog_aliases dialog_roots dialogs event_borrows journal_rows marker_arrays
             motion object_references overlay passive_layouts presentation_effects presets
             references refresh_loop region_batches repeated_windows scenario_effects
@@ -619,6 +619,27 @@ def owned_objectives(source):
         return set()
     vm, _ = _worker_parser()
     return set(json.loads(vm.get("umsOwnedObjectives")(_parser_input(source))))
+
+
+def board_families(source, excluded):
+    if "BoardCreate" not in source or "BoardDestroy" not in source or "BoardLastCreated" not in source:
+        return set()
+    core = json.loads(_signatures())["core"]
+    # Only allowed in the original sequence. In particular BankSave may
+    # occur while building a table but must never execute during replay.
+    allowed = {
+        "BankSave","BankValueGetAsInt","BankValueSetFromInt","Color","ColorWithAlpha",
+        "FixedToText","IntToFixed","IntToText","PlayerGetColorIndex","PlayerName",
+        "PlayerGroupAll","PlayerStatus","PlayerType","StringExternal","StringToText",
+        "TextWithColor","libNtve_gf_ConvertPlayerColorToColor",
+    } | {name for name in core if name.startswith("Board")}
+    if allowed.intersection(excluded):
+        return set()
+    arities = [[name,len(core[name])-1] for name in sorted(allowed) if name in core]
+    result = json.loads(_query("umsBoardFamilies", _parser_input(source), json.dumps(arities)))
+    if any(field.split("[")[0] in excluded for field in result):
+        return set()
+    return set(result)
 
 
 def private_boards(source):

@@ -1,0 +1,14 @@
+// Both the original handle and slot are zero for an unoccupied cell.
+// A nonzero slot must point to a live record before the world is touched.
+bool UMSF50_BoardRecord(string key) {
+    int limit=UMS_LoadInt("BoardSlots");
+    int id=UMS_LoadInt(key);
+    int slot=UMS_LoadInt(key+"Board");
+    string b;
+    int live;
+    if (limit<1 || limit>129 || id<0 || slot<0 || slot>=limit) { return false; }
+    if (slot==0 || id==0) { return slot==0 && id==0; }
+    b="BD"+IntToString(slot)+"_";
+    live=UMS_LoadInt(b+"live");
+    return live>=1 && live<=2049 && UMS_LoadInt(b+"birth")>0;
+}

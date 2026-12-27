@@ -153,6 +153,35 @@ def verify_private_workers(stream, ends, claims):
                 raise ValueError(f"Expected one {phase} for private worker {h}")
 
 
+def verify_board_releases(stream, ends, rows):
+    """Check that the packed script retires the exact cell it destroys."""
+    fields = {r.split("\t")[2] for r in rows if r.startswith("Supported\tint\t")
+              and "\tPrivate board slot." in r}
+    tracked = {r.split("\t")[2] for r in rows if r.startswith("BoardRelease50\tint\t")}
+    if not tracked:
+        return
+    if not tracked <= fields:
+        raise ValueError("Unverified board family")
+    remaining = set(tracked)
+    for i, token in enumerate(stream):
+        if token.text not in ("BoardDestroy", "UMSX_BoardDestroy") or i+1 not in ends:
+            continue
+        end = ends[i+1]
+        args = tuple(t.text for t in stream[i+2:end])
+        if not args:
+            continue
+        path = args[0] + ("[i0]" if len(args)>1 else "")
+        if path not in tracked:
+            continue
+        expected = (";", *args, "=", "0", ";")
+        if token.text != "UMSX_BoardDestroy" or tuple(
+                t.text for t in stream[end+1:end+1+len(expected)]) != expected:
+            raise ValueError(f"Stale scoreboard reference after destruction of {path}")
+        remaining.discard(path)
+    if remaining:
+        raise ValueError(f"Missing scoreboard releases for {sorted(remaining)}")
+
+
 def verify_startup_bindings(stream, ends, rows):
     """Match the callback and indexed timer operands in each generated phase."""
     from ums_scenario.verification.window_records import verify_windows
@@ -178,7 +207,8 @@ def verify_startup_bindings(stream, ends, rows):
                 required[phase,"TriggerGetFunction",(path,),('"'+cb+'"',)]+=1
         if kind=="int" and reason.startswith("Private board slot."):
             for phase,flag in (("Save","true"),("Restore","false")):
-                required[phase,"UMSX_PrivateBoard47",("k",",",path,",",flag),()]+=1
+                operand = tuple(t.text for t in tokens(path))
+                required[phase,"UMSX_PrivateBoard47",("k",",",*operand,",",flag),()]+=1
                 required[phase,"UMSX_BoardIO",(flag,),()]=1
         if kind=="TimerWindow" and reason.startswith("Private countdown window."):
             owner=reason.split()[-1]
@@ -823,6 +853,7 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
     verify_null_handles(stream, ends, startup)
     from ums_scenario.verification.region_arguments import verify_arguments
     verify_arguments(stream, ends, startup)
+    verify_board_releases(stream,ends,startup)
     verify_startup_bindings(stream,ends,startup)
     if inventory is not None and any(r.startswith("WindowVacancy49\t") for r in startup):
         from ums_scenario.verification.window_records import verify_runtime

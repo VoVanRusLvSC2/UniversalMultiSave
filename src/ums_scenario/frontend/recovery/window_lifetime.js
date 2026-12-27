@@ -217,7 +217,7 @@ function umsOwnedWindows(text, requested, external="[]") {
 // Action rewriting does not visit every helper or resumed callback. Close
 // direct releases on the final game script as well. Never re-evaluate a call
 // or a mutable expression to compute the address of a slot.
-function umsWindowRetirements(text,requested) {
+function umsWindowRetirements(text,requested,destroy="TimerWindowDestroy") {
     const file=umsAnalysisFile("release-window.galaxy",text);
     if(file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return null;
     const paths=new Set(JSON.parse(requested)), result=[], stack=[file];
@@ -226,7 +226,7 @@ function umsWindowRetirements(text,requested) {
     while(stack.length) {
         const node=stack.pop();
         sdk_utils.forEachChild(node,c=>{stack.push(c);});
-        if(tag(node)!=="CallExpression" || spell(node.expression)!=="TimerWindowDestroy") continue;
+        if(tag(node)!=="CallExpression" || spell(node.expression)!==destroy) continue;
         const ref=node.arguments[0], address=umsWindowAddress(ref,tag,spell);
         if(!address || !paths.has(address.path)) continue;
         const stmt=node.parent;
