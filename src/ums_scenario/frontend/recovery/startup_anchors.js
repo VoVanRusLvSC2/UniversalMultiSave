@@ -83,7 +83,7 @@ function umsStartupAnchors(file,{layoutRuns,layoutGroups,tag,spell,call,defs,hid
                     {tag,spell,call,sdkUI,stockType,safeArguments},true,()=>closes(tail));
             }
         }
-        umsFixedWindows(body,chain,fixedWindows,eagerChildren,preset,fn.parameters[1].name,{tag,spell,call,localNames});
+        umsFixedWindows(body,chain,fixedWindows,eagerChildren,preset,fn.parameters[1].name,{tag,spell,call,localNames,safeArguments});
         umsStartupPositions(file,body,chain,startupPositions,
             {tag,spell,call,sdkUI,defs,hiddenCalls,refs,localNames,shadowedConstants,strings});
         umsStartupWindows(file,body,chain,refs,startupWindows,

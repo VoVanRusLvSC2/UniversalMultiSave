@@ -1,4 +1,6 @@
 from ums_scenario.fields import generate
+from ums_scenario.presentation import binding_key
+from ums_scenario.frontend.recovery_ast import index
 from ums_scenario.verification.live_owners import verify_live_owners
 from ums_scenario.parser.lexer import tokens, pairs
 source = """trigger gt_Init;
@@ -70,3 +72,75 @@ except ValueError as exc:
 else:
     raise AssertionError("Reordered overlapping controls accepted")
 print("PASS startup siblings preserve constructor order")
+
+# Before publishing a handle the GUI can set a typed property on the
+# last-created control. An unknown action could change that cursor.
+decorated = source.replace(
+    "    gv_window=DialogLastCreated();\n    DialogSetImageVisible(DialogLastCreated(),false);",
+    "    DialogSetImageVisible(DialogLastCreated(),false);\n    gv_window=DialogLastCreated();")
+decorated = decorated.replace("    gv_child=DialogControlLastCreated();", """
+    DialogControlSetVisible(DialogControlLastCreated(),PlayerGroupAll(),true);
+    gv_child=DialogControlLastCreated();""")
+script, inventory = generate(decorated, (), (), expanded=True)
+assert claim in inventory, inventory
+verify(script,inventory)
+for action in ("Unknown();","Wait(1.0,1);","DialogControlCreate(DialogLastCreated(),c_triggerControlTypeImage);",
+               "gv_child=DialogControlLastCreated();","DialogControlDestroy(DialogControlLastCreated());"):
+    broken = decorated.replace("    gv_child=", "    "+action+" gv_child=")
+    assert "FixedBuilder50" not in generate(broken, (), (), expanded=True)[1], action
+print("PASS typed cursor setters between construction and handoff, intervening actions rejected")
+
+# Member names are scoped by the owning record. A different root with
+# the same member spelling must fail packed verification.
+record = double.replace("int gv_child;\nint gv_alpha;",
+    "struct Panel { int child; };\nPanel gv_left;\nPanel gv_right;")
+record = record.replace("gv_child","gv_left.child").replace("gv_alpha","gv_right.child")
+script, inventory = generate(record, (), (), expanded=True)
+assert "FixedBuilder50\tDialog\tgv_window\tgv_left.child,gv_right.child" in inventory, inventory
+verify(script, inventory)
+try:
+    verify(script, inventory.replace("gv_left.child,gv_right.child","gv_right.child,gv_left.child"))
+except ValueError as exc:
+    assert "child order" in str(exc)
+else:
+    raise AssertionError("Lost record root")
+print("PASS startup packed verification compares record roots and allocation order")
+
+# Relative links must point from an earlier sibling to the current cursor.
+link = "DialogControlSetPositionRelative(gv_left.child,PlayerGroupAll(),c_anchorTop,DialogControlLastCreated(),c_anchorTop,0,0);"
+def roster(action):
+    case = record.replace("    DialogSetVisible", "    "+action+"\n    DialogSetVisible")
+    return index(case)["widgets"]["eagerChildren"]
+
+assert roster(link) == [["gv_window", ["gv_left.child", "gv_right.child"]]], roster(link)
+for change in ("gv_other.child", "gv_right.child", "Unknown()"):
+    assert not roster(link.replace("gv_left.child", change))
+assert not roster(link.replace("0,0", "Other(),0"))
+assert not index(record.replace("gv_right.child", "gv_left.child"))["widgets"]["eagerChildren"]
+unsafe = record.replace('StringExternal("Param/Value/ABC")', 'UnknownCaption()')
+assert not index(unsafe)["widgets"]["eagerChildren"]
+print("PASS relative links require distinct ordered siblings and closed arguments")
+
+# A preset creates each child separately, after the window itself.
+preset = record.replace("trigger gt_Init;", """trigger gt_Init;
+void Panel() {
+    DialogCreate(480,240,c_anchorTop,30,40,false);
+    DialogSetVisible(DialogLastCreated(),PlayerGroupAll(),true);
+}""").replace("    DialogCreate(480,240,c_anchorTop,30,40,false);\n    gv_window", "    Panel();\n    gv_window")
+preset = preset.replace("int gv_window;", "struct Window { int id; };\nWindow gv_window;").replace("gv_window=", "gv_window.id=")
+preset = preset.replace("    gv_window.id=DialogLastCreated();\n    DialogSetImageVisible(DialogLastCreated(),false);", "    DialogSetImageVisible(DialogLastCreated(),false);\n    gv_window.id=DialogLastCreated();")
+preset = preset.replace("    DialogSetVisible(DialogLastCreated(),PlayerGroupAll(),true);\n    return true;", "    return true;")
+script, inventory = generate(preset, (), (), expanded=True)
+assert "FixedBuilder50\tDialog\tgv_window.id\tgv_left.child,gv_right.child" in inventory
+assert "WindowPreset\tgv_window.id\tPanel\tgv_left.child,gv_right.child" in inventory
+verify(script, inventory)
+left, right = ("UMSX_Child"+binding_key(n, "Control")+"();" for n in ("gv_left.child","gv_right.child"))
+assert left in script and right in script
+swapped = script.replace(left,"SWAP();").replace(right,left).replace("SWAP();",right)
+try:
+    verify(swapped, inventory)
+except ValueError as exc:
+    assert "child order" in str(exc)
+else:
+    raise AssertionError("Reordered preset calls accepted")
+print("PASS split factories require actual parent and child preparation order")

@@ -1,6 +1,6 @@
 // A top-level map-init assignment can identify a persistent window slot.
 // Do not replay the surrounding trigger: siblings can include rewards and waits.
-function umsFixedWindows(body,chain,output,eagerChildren,preset,actions,{tag,spell,call,localNames}) {
+function umsFixedWindows(body,chain,output,eagerChildren,preset,actions,{tag,spell,call,localNames,safeArguments}) {
     if(!output) return;
     const setter=e=>preset.setter(e);
     for(let i=0;i<body.length;i++) {
@@ -41,30 +41,12 @@ function umsFixedWindows(body,chain,output,eagerChildren,preset,actions,{tag,spe
                 stable=false;break;
             }
         }
-        // A cursor-based constructor can leave children without field names.
-        // Match every allocation with an immediate publication before accepting
-        // the complete family. Branches or calls outside this grammar stay open.
-        if(stable && !helper && j===i-1) {
-            const members=[];
-            let closed=true;
-            for(let k=i+1;k<body.length;k++) {
-                const step=body[k], e=step.expression;
-                if(k===body.length-1 && tag(step)==="ReturnStatement" && tag(e)==="TrueKeyword") break;
-                if(tag(step)!=="ExpressionStatement") {closed=false;break;}
-                const name=call(e);
-                if(["DialogSetVisible","DialogSetImageVisible"].includes(name) &&
-                   preset.api(e.arguments[0],"DialogLastCreated")) continue;
-                if(!(name==="DialogControlCreate" || /^libNtve_gf_CreateDialogItem/.test(name)) ||
-                   !preset.api(e.arguments[0],"DialogLastCreated")) {closed=false;break;}
-                const next=body[++k], assign=next?.expression;
-                if(!next || tag(next)!=="ExpressionStatement" || tag(assign)!=="BinaryExpression" ||
-                   spell(assign.operatorToken)!=="=" || tag(assign.left)!=="Identifier" ||
-                   localNames.has(spell(assign.left)) || !preset.api(assign.right,"DialogControlLastCreated")) {
-                    closed=false;break;
-                }
-                members.push(spell(assign.left));
-            }
-            if(closed && members.length) eagerChildren.push([spell(bind.left),members]);
+        // A closed preset and the setter prefix above leave the same
+        // dialog cursor as a direct allocation. Require an exact child
+        // roster even when the editor decorates a child before publishing it.
+        if(stable) {
+            const members=umsEagerRoster(body,i,preset,{tag,spell,call,localNames,safeArguments});
+            if(members.length) eagerChildren.push([spell(bind.left),members]);
         }
         if(stable) output.push([spell(bind.left),chain,call(make),bind.pos]);
     }
@@ -195,4 +177,46 @@ function umsAtomicExit(tail,{tag,spell,call,stockType,defs,hiddenCalls}) {
         return true;
     }
     return scan(tail);
+}
+
+// This is an ownership proof only. The typed control verifier checks each
+// setter and the packed verifier checks the actual factory assignment order.
+function umsEagerRoster(body,start,preset,{tag,spell,call,localNames,safeArguments}) {
+    const members=[];
+    const setup=new Set(["DialogControlSetVisible","DialogControlSetEnabled",
+        "libNtve_gf_SetDialogItemImage","libNtve_gf_SetDialogItemImage2",
+        "libNtve_gf_SetDialogItemImageType","libNtve_gf_SetDialogItemRenderPriority"]);
+    function field(n) {
+        const base=tag(n)==="PropertyAccessExpression"?n.expression:n;
+        return tag(base)==="Identifier" && !localNames.has(spell(base)) ? spell(n):"";
+    }
+    let pending=false;
+    for(let k=start+1;k<body.length;k++) {
+        const stmt=body[k], e=stmt.expression;
+        if(k===body.length-1 && tag(stmt)==="ReturnStatement" && tag(e)==="TrueKeyword") break;
+        if(tag(stmt)!=="ExpressionStatement") return [];
+        const name=call(e);
+        if(pending) {
+            if(setup.has(name) && preset.api(e,name) &&
+               preset.api(e.arguments[0],"DialogControlLastCreated") &&
+               e.arguments.slice(1).every(a=>preset.literal(a)||preset.all(a))) continue;
+            if(tag(e)!=="BinaryExpression" || spell(e.operatorToken)!=="=" ||
+               !preset.api(e.right,"DialogControlLastCreated")) return [];
+            const key=field(e.left);
+            if(!key || members.includes(key)) return [];
+            members.push(key);
+            pending=false;
+            continue;
+        }
+        if(preset.setter(e)) continue;
+        if(preset.api(e,"DialogControlSetPositionRelative") && members.length &&
+           members.slice(0,-1).includes(field(e.arguments[0])) && preset.all(e.arguments[1]) &&
+           preset.api(e.arguments[3],"DialogControlLastCreated") &&
+           [2,4,5,6].every(j=>preset.literal(e.arguments[j]))) continue;
+        if(!(name==="DialogControlCreate" || name.startsWith("libNtve_gf_CreateDialogItem")) ||
+           !preset.api(e,name) || !preset.api(e.arguments[0],"DialogLastCreated") ||
+           !safeArguments(e.arguments.slice(1))) return [];
+        pending=true;
+    }
+    return pending?[]:members;
 }

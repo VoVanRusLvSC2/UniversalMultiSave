@@ -24,8 +24,31 @@ def verify(words, ends, rows, roots):
         start = starts[0]+3
         # Compare actual assignment order. A set comparison would admit
         # reversed siblings and change which overlapping control gets clicks.
-        created = [words[i-2] for i in range(start+2, ends[start])
-                   if words[i]=="DialogControlLastCreated" and words[i-1]=="="]
+        created = []
+        for i in range(start+2, ends[start]):
+            if words[i]!="DialogControlLastCreated" or words[i-1]!="=":
+                continue
+            # Include the record root. Two structs can share a member name.
+            begin=i-2
+            while begin>=start+3 and words[begin-1]==".":
+                begin-=2
+            created.append("".join(words[begin:i-1]))
+        # Presets allocate in separate child factories. Require both the
+        # original AST order and the physical order of calls in preparation.
+        presets = [line.split("\t") for line in rows if line.startswith(f"WindowPreset\t{parent}\t")]
+        if presets:
+            if created or len(presets)!=1 or presets[0][3]!=csv:
+                raise ValueError("Changed startup child order "+parent)
+            prepare = [i+3 for i, word in enumerate(words) if word=="UMS_AutoPrepareFields"
+                       and words[i+1:i+4]==["(",")","{"]]
+            if len(prepare)!=1:
+                raise ValueError("Missing or repeated startup preparation "+parent)
+            names = {"UMSX_Child"+binding_key(child,"Control"):child for child in members}
+            body = words[prepare[0]+1:ends[prepare[0]]]
+            sequence = [word for word in body if word==factory or word in names]
+            if not sequence or sequence[0]!=factory or sequence.count(factory)!=1:
+                raise ValueError("Invalid startup parent order "+parent)
+            created = [names[word] for word in sequence[1:]]
         if created!=csv.split(","):
             raise ValueError("Changed startup child order "+parent)
         eager[parent] = len(members)
