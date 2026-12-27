@@ -1,8 +1,21 @@
+// Only generated, parameterized void actions can be ruled out here.
+// Entry points, ambiguous definitions and any dynamic dispatch stay live.
+function umsUnusedActions({tag,spell,defs,hiddenCalls,referenced,strings,dynamicCallback}) {
+    const unused=new Set();
+    if(dynamicCallback) return unused;
+    for(const [name,fn] of defs) {
+        if(name.startsWith("gf_") && fn?.body && spell(fn.type)==="void" &&
+           fn.parameters.length && !strings.has(name) && !referenced.has(name) &&
+           !hiddenCalls.has(name)) unused.add(name);
+    }
+    return unused;
+}
+
 // Empty handles may still participate in option checks. Passing an int by
 // value cannot install a control into that global. Visit every use, including
 // the helper body, to reject indirect writes, shadowing and missing bodies.
 function umsSentinelReads(file,{tag,spell,call,defs,hiddenCalls,sdkUI,sentinels,written,escaped,shadows,
-        writers,defsUsed,strings,dynamicCallback,containingFunction}) {
+        writers,unusedActions,containingFunction}) {
     const candidates=new Map();
     if(hiddenCalls.has("c_invalidDialogControlId")) return [];
     for(const [name,kind] of sentinels) {
@@ -10,13 +23,7 @@ function umsSentinelReads(file,{tag,spell,call,defs,hiddenCalls,sdkUI,sentinels,
            shadows.has(name)) continue;
         const writer=writers.get(name);
         if(written.has(name)) {
-            // Generated parameterized actions are not engine entry points.
-            // A prototype alone is harmless. Reject even an address-taking
-            // reference or a possible string dispatch, and keep the function.
-            const fn=defs.get(writer);
-            if(dynamicCallback || !writer || !writer.startsWith("gf_") || !fn?.body ||
-               spell(fn.type)!=="void" || !fn.parameters.length || strings.has(writer) ||
-               defsUsed.has(writer) || hiddenCalls.has(writer)) continue;
+            if(!unusedActions.has(writer)) continue;
         } else if(!escaped.has(name)) continue;
         candidates.set(name,{declared:false,reads:new Set(),writer});
     }

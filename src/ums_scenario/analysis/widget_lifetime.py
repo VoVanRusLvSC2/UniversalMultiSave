@@ -148,6 +148,14 @@ def observe_widgets(exported, files, state):
                 for key,kind,wrapper,callback in tree["widgets"].get("dormant", ()):
                     if not key.startswith("libA55E0401_"):
                         state.dormant_widgets[key] = (kind,wrapper)
+            # A second translation unit could publish the trigger itself,
+            # even if it never names the action containing the screen button.
+            shared_trigger = any(kind == "trigger" and name in state.include_names
+                                 for name, kind, *_ in tree["state"]["globals"])
+            if not shared_trigger:
+                for fn in tree["widgets"].get("unusedActions", ()):
+                    if not any(fn in src for src in files.values()):
+                        state.unused_actions.add(fn)
             for key, readers in tree["widgets"].get("sentinelReads", ()):
                 if (not state.include_names.intersection({key, "c_invalidDialogControlId", *readers})
                         and not any(fn in src for fn in readers for src in files.values())):

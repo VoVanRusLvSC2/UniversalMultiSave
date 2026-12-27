@@ -133,6 +133,7 @@ class ScriptState:
     aliases: dict = field(default_factory=dict)
     widgets: dict = field(default_factory=dict)
     guarded_widgets: dict = field(default_factory=dict)
+    unused_actions: set = field(default_factory=set)
     sentinel_reads: dict = field(default_factory=dict)
     vacant_widgets: dict = field(default_factory=dict)
     dormant_widgets: dict = field(default_factory=dict)

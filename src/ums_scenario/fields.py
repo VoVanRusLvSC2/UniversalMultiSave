@@ -221,7 +221,7 @@ def generate(
     persistent = permanent_triggers(source,clock_keys,scripts.region_ids,scripts.point_ids,scripts.region_names,
                                     variable_units=True,timer_fields=timer_fields,placed_listeners=scripts.placed_listeners,
                                     startup_timers=startup_timers, timer_filters=timer_filters, unit_ids=scripts.unit_ids, range_points=range_points, player_events=player_events,
-                                    region_events=region_events) if expanded else {}
+                                    region_events=region_events, unused_actions=scripts.unused_actions) if expanded else {}
     if expanded:
         startup_timers.update(scripts.external_clocks & timer_fields)
         persistent.update(scripts.external_triggers)

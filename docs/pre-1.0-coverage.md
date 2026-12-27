@@ -1,5 +1,20 @@
 # Pre-1.0 coverage check
 
+## R1115 focused check
+
+Roleplaying rebuilt in 318.8 seconds and passed packed Galaxy inspection.
+The report moved one trigger to Supported, bringing this map to 1,633
+Supported and 12 Partial with no missing fields or UI bindings. R1114
+remains the most recent full batch.
+
+The screen button only receives the callback inside an unused generated
+action. Both the initial analysis and final source must agree that it
+cannot run. External references, ambiguous definitions and dynamic
+dispatch invalidate the proof. The packed script still contains the
+author's screen button call. It registers the trigger and checks the
+callback on both capture and restore. Ten focused regression scripts
+passed. This check covers the binding and does not simulate gameplay.
+
 ## R1114 full batch
 
 All twelve maps built from 3403e30 and passed packed Galaxy inspection.
