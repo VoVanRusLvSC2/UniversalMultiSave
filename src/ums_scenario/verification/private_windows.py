@@ -26,7 +26,7 @@ def verify(words, ends, rows):
             variants={"".join(t.text for t in tokens(s)) for s in (source,index_table_names(source))}
             if sum(packed.count(v) for v in variants)!=1:
                 raise ValueError("Missing history dependency "+name)
-    elif "UMSF49_ArtHandoff" in words:
+    elif "UMSF49_ArtHandoff" in words and not any(r.startswith("FamilyHistory50\t") for r in rows):
         raise ValueError("Unreported window history")
     images = [r.split("\t") for r in rows if r.startswith("ImageWindow50\t")]
     owners = {r[2] for r in images}

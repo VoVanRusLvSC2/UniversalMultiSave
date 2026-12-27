@@ -126,3 +126,57 @@ for old,new in (
 assert "RetainedWindow50\t" in make(recurring.replace(
     "return true;\n}\nvoid gt_Panel_Init","Wait(1.0,c_timeGame);return true;\n}\nvoid gt_Panel_Init"))[1]
 print("PASS retained family cleanup and conservative historical coverage")
+
+from ums_scenario.compiler.displaced import Handoffs
+from ums_scenario.presentation import index_table_names
+
+transient="""
+void Toast(){
+    int dialog;
+    dialog=c_invalidDialogId;
+    if(true){
+        DialogCreate(100,30,c_anchorCenter,0,0,false);
+        dialog=DialogLastCreated();
+        DialogSetVisible(dialog,PlayerGroupAll(),true);
+        Wait(2,c_timeGame);
+        DialogDestroy(dialog);
+    }
+}
+"""
+reused=recurring+transient
+handoffs=Handoffs(reused)
+adapter,report=generate(reused,("gv_Menu",),("gv_Yes","gv_No"),expanded=True,handoffs=handoffs)
+assert "FamilyHistory50\tDialog\tgv_Menu" in report,report
+packed=handoffs.apply()+"\n"+adapter
+check(packed)
+check(index_table_names(packed))
+for old,new in (("dialog=DialogLastCreated();","dialog=Alias();"),
+                ("DialogDestroy(dialog);","dialog=Other();DialogDestroy(dialog);"),
+                ("DialogDestroy(dialog);","DialogDestroy(gv_Menu);"),
+                ("dialog=DialogLastCreated();","Yield();dialog=DialogLastCreated();")):
+    assert old in transient
+    assert "RetainedWindow50\t" not in make(recurring+transient.replace(old,new))[1]
+for old,new in (("UMSF50_FamilyHistory(1)","true"),("UMSF50_FamilyHistory(2)","true"),
+                ("UMSF50_FamilyHistory(3)","true"),("UMSF50_FamilyHistory(0)","true"),
+                ("gv_Menu=UMSF50_Publish(","gv_Menu=Missing("),
+                ("UMSX_Control(address,id,true)","skip()")):
+    assert old in packed
+    try:
+        check(packed.replace(old,new))
+    except ValueError:
+        continue
+    raise AssertionError(old)
+print("PASS retained host and transient sibling, publication and full history verification")
+
+following="""
+    DialogCreate(300,120,c_anchorTop,0,10,true);
+    gv_Other=DialogLastCreated();
+    libNtve_gf_CreateDialogItemLabel(DialogLastCreated(),80,20,c_anchorTop,0,0,StringExternal("a"),Color(100,100,100),false,2.0);
+"""
+joined="int gv_Other;\n"+recurring.replace("gv_No=DialogControlLastCreated();","gv_No=DialogControlLastCreated();"+following)
+assert "RetainedWindow50\t" in make(joined)[1]
+for broken in (following.replace("80,20","DialogControlLastCreated(),20"),
+               following.replace("gv_Other=","Escape(DialogControlLastCreated());gv_Other="),
+               following.replace("DialogCreate(300", "DialogCreate(DialogControlLastCreated()")):
+    assert "RetainedWindow50\t" not in make(joined.replace(following,broken))[1]
+print("PASS adjacent windows require independent dialog and control cursor barriers")

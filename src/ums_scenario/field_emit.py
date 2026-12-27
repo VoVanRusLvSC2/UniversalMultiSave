@@ -190,6 +190,9 @@ def transfer(lines: list[str], plan: FieldLayout,
             f"    int i{i};"
             for i in range(max((len(a) for _, _, a in plan.rows), default=0))
         ]
+        if ui.graph.family_history and action in ("Save","Prepare","Restore"):
+            phase={"Save":0, "Prepare":3, "Restore":2}[action]
+            lines.append(f"    if (!UMSF50_FamilyHistory({phase})) {{ return; }}")
         if action=="Prepare" and len(ui.graph.art_history)>1:
             lines.append("    if (!UMSF49_ArtOrder(3)) { return; }")
         if ui.isolated_io and action in ("Save","Prepare"):

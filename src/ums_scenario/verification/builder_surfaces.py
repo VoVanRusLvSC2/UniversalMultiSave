@@ -14,9 +14,21 @@ def verify(stream, ends, rows):
         raise ValueError("Incomplete conditional dialog inventory")
     retained = [r.split("\t") for r in rows if r.startswith("RetainedWindow50\t")]
     pending = {r.split("\t")[2] for r in rows if r.startswith("Partial\tDialog\t") and "\tRetained dialog." in r}
+    proven = {r.split("\t")[2] for r in rows if r.startswith("Supported\tDialog\t")
+              and "\tRetained family history." in r}
+    if pending & proven:
+        raise ValueError("Conflicting history verdicts")
+    pending |= proven
     if (len(retained)!=len(pending) or {r[2] for r in retained}!=pending or promoted & pending
             or not pending<={r[2] for r in entries}):
         raise ValueError("Incomplete retained dialog inventory")
+    histories = [r.split("\t") for r in rows if r.startswith("FamilyHistory50\t")]
+    if {r[2] for r in histories} != proven:
+        raise ValueError("Missing or unexpected history proof")
+    if histories and not retained:
+        raise ValueError("Missing retained family")
+    if not histories and any(t.text=="UMSF50_Publish" for t in stream):
+        raise ValueError("Unreported family history")
     if not entries:
         if any(t.text=="UMSF50_BuilderSurface" for t in stream):
             raise ValueError("Unreported UI builder surface")
@@ -58,6 +70,8 @@ def verify(stream, ends, rows):
             if phases.get(phase,"").count(guard)!=1:
                 raise ValueError(f"Missing UI builder check {field} in {phase}")
 
+    if histories:
+        verify_history(histories, retained, rows, packed, phases, words, ends)
     if conditional or retained:
         if packed.count("".join(t.text for t in tokens(galaxy("ConditionalChild50"))))!=1:
             raise ValueError("Damaged conditional family validator")
@@ -104,3 +118,33 @@ def verify_family(record,rows,words,ends,phases,packed):
         checks = "".join(f'if(!UMSF50_ConditionalPair(k,{parent},{child},{mode})){{return;}}' for child in children)
         if phases["UMS_Auto"+phase].count(checks)!=1:
             raise ValueError("Incomplete conditional pair checks "+parent)
+
+
+def verify_history(histories, retained, rows, packed, phases, words, ends):
+    """Match the actual allocation, older child slots and the four I/O phases."""
+    from ..compiler.family_history import render
+    owners = {r[2]:r[5] for r in retained}
+    kinds = {(r[3],r[2]):r[4] for r in (line.split("\t") for line in rows)
+             if r[0]=="BuilderControl49" and r[5]=="Child"}
+    plans = {}
+    from .window_art import _fingerprint
+    for _,kind,path,children,digest in histories:
+        if path in plans or kind!="Dialog" or owners.get(path)!=children:
+            raise ValueError("Invalid history family "+path)
+        key=binding_key(path,kind)
+        calls = [i+3 for i,w in enumerate(words) if w=="UMSX_UI"+key and words[i+1:i+4]==["(",")","{"]]
+        if len(calls)!=1 or _fingerprint(words[calls[0]+1:ends[calls[0]]])!=digest:
+            raise ValueError("Changed retained constructor "+path)
+        if packed.count(f'{path}=UMSF50_Publish("{key}",{path},DialogLastCreated());')!=1:
+            raise ValueError("Missing family publication "+path)
+        plans[path]=[(c,kinds.get((path,c))) for c in children.split(",")]
+        if any(t not in ("c_triggerControlTypeButton","c_triggerControlTypeLabel") for _,t in plans[path]):
+            raise ValueError("Invalid history member type "+path)
+    for code in [galaxy("FixedWindow49"),*render(plans)]:
+        variants={"".join(t.text for t in tokens(s)) for s in (code,index_table_names(code))}
+        if sum(packed.count(body) for body in variants)!=1:
+            raise ValueError("Invalid retained history implementation "+code[:45])
+    for step,phase in enumerate(("Save","CheckFields","Restore","PrepareFields")):
+        result="returnfalse" if step==1 else "return"
+        if phases.get("UMS_Auto"+phase,"").count(f"if(!UMSF50_FamilyHistory({step})){{{result};}}")!=1:
+            raise ValueError("Missing retained history phase "+phase)

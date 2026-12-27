@@ -1362,6 +1362,10 @@ def generate(
                                          report, fixed_triggers, lines, checks, retained=retained)
             if certified:
                 signature=(signature,"conditional-builder50",sorted(certified.items()))
+                from .compiler.family_history import bind as bind_history
+                histories=bind_history(graph,certified,retained,handoffs,report,lines,checks,builders)
+                if histories:
+                    signature=(signature,"family-history50",histories)
     from . import field_emit as emit
     from .compiler.widget_slots import bind_panels, resolve_slots
     widget_slots = resolve_slots(fade_rows, scripts, observed, isolated, unbound_cells, scalar)

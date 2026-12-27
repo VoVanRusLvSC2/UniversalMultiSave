@@ -1,0 +1,51 @@
+// Dialog and control IDs are session-local. Record a previous button
+// under the same chronological slot as its window before either changes.
+void UMSF50_Keep(string key) {
+    string slot=key+"_Old"+IntToString(UMSF49_ArtCount(key)+1);
+    string address;
+    // @keep
+}
+
+int UMSF50_Publish(string key,int previous,int current) {
+    if (previous>0 && previous!=current) { UMSF50_Keep(key); }
+    return UMSF49_ArtHandoff(key,previous,current);
+}
+
+bool UMSF50_OldChild(string address,int phase,int parent,int kind) {
+    int id=0;
+    string error="UMS.VerifyError";
+    if (phase==1) {
+        return UMSF49_SeatRecord(address,0,0,kind,true,kind+2);
+    }
+    if (phase==0) { error="UMS.Block"; }
+    if (DataTableValueExists(true,"UMS.key."+address)) {
+        id=DataTableGetInt(true,"UMS.key."+address);
+    }
+    if (id<=0 || parent<=0 || DialogControlGetDialog(id)!=parent || DialogControlGetType(id)!=kind) {
+        DataTableSetString(true,error,"Wrong prior control "+address);
+        return false;
+    }
+    if (phase==0) {
+        UMSX_StockPosition47(id);
+        UMSX_Control(address,id,true);
+    }
+    else if (phase==3) { UMSX_Control(address,id,false); }
+    else {
+        UMSX_CheckStock47(address,id);
+        return UMSF49_SeatRecord(address,id,parent,kind,false,kind+2);
+    }
+    return true;
+}
+
+// The original map still owns the newest instance. These operations
+// cover only older copies, including those hidden by a round reset.
+bool UMSF50_FamilyHistory(int phase) {
+    int i;
+    int count;
+    int parent;
+    string slot;
+    if (phase==3 && !UMSF49_ArtOrder(3)) { return false; }
+    // @families
+    if (phase==0 || phase==1 || phase==2) { return UMSF49_ArtOrder(phase); }
+    return true;
+}

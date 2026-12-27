@@ -363,17 +363,26 @@ function umsRetainedWindows(sites,ctx) {
         if(!outer.includes(end)) continue;
         // An implicit reference after publication can leak either handle.
         // An unrelated subsequent dialog does not replace the control cursor.
-        if([...implicit].some(n=>n.pos>=end.end && n.end<=fn.body.end)) continue;
+        if([...implicit].some(n=>n.pos>=end.end && n.end<=fn.body.end) &&
+           !umsNextFamily(outer,outer.indexOf(end)+1,stable,ctx)) continue;
         if(body.some(s=>{
             const e=expr(s);
-            if(bindings.has(e)) return false;
+            if(bindings.has(e)) {
+                if(binary(e)==="=") return ![key,...members].includes(text(e.left)) ||
+                    call(e.right)!==(text(e.left)===key?"DialogLastCreated":"DialogControlLastCreated");
+                return !["libNtve_gf_CreateDialogItemButton","libNtve_gf_CreateDialogItemLabel"].includes(call(e)) ||
+                    call(e.arguments[0])!=="DialogLastCreated" || !e.arguments.slice(1).every(stable) ||
+                    (call(e)==="libNtve_gf_CreateDialogItemLabel" && text(e.arguments[8])!=="false");
+            }
             if(create.has(call(e))) {
                 // Anonymous artwork is immutable and replayed by the parent.
                 return call(e)!=="libNtve_gf_CreateDialogItemLabel" ||
                     call(e.arguments[0])!=="DialogLastCreated" || text(e.arguments[8])!=="false" ||
                     !e.arguments.slice(1).every(stable);
             }
-            return call(e)!=="DialogCreate" && !graphWrite(e);
+            if(call(e)==="DialogCreate") return e.arguments.length!==6 || !e.arguments.every(stable);
+            return !graphWrite(e) || call(e.arguments[0])!=="DialogLastCreated" ||
+                !e.arguments.slice(1).every(stable);
         })) continue;
         let hides=0;
         function owned(id) {
@@ -407,4 +416,61 @@ function umsRetainedWindows(sites,ctx) {
             windows[key]=[text(fn.name),hides,members];
     }
     return windows;
+}
+
+// A transient dialog local cannot be an alias of a retained map window
+// when its only reaching definition is an immediately published allocation.
+function umsLocalDestroy(drop,{tag,text,call,binary,expr,shadow,collisions}) {
+    const valid=(n,name,k)=>call(n)===name && n.arguments.length===k &&
+        !shadow.has(name) && !collisions.has(name);
+    if(!valid(drop,"DialogDestroy",1) || tag(drop.arguments[0])!=="Identifier" ||
+       expr(drop.parent)!==drop || tag(drop.parent.parent)!=="Block") return false;
+    const block=drop.parent.parent.statements, id=text(drop.arguments[0]);
+    let fn=drop;
+    while(fn && tag(fn)!=="FunctionDeclaration") fn=fn.parent;
+    if(!fn || fn.parameters.some(p=>text(p.name)===id)) return false;
+    const decl=fn.body.statements.filter(s=>tag(s)==="VariableDeclaration" && text(s.name)===id);
+    if(decl.length!==1 || text(decl[0].type)!=="int" || decl[0].initializer) return false;
+    const at=block.findIndex(stmt=>{
+        const set=expr(stmt);
+        return binary(set)==="=" && text(set.left)===id && valid(set.right,"DialogLastCreated",0);
+    });
+    if(at<1 || block[at].pos<=decl[0].pos || block[at].end>drop.pos ||
+       !valid(expr(block[at-1]),"DialogCreate",6)) return false;
+    return umsEveryNode(fn.body,n=>{
+        if(tag(n)!=="Identifier" || text(n)!==id || n===decl[0].name ||
+           n===drop.arguments[0] || n===expr(block[at]).left) return true;
+        const p=n.parent;
+        if(binary(p)==="=" && p.left===n && text(p.right)==="c_invalidDialogId" &&
+           p.parent.parent===fn.body && p.end<block[at].pos) return true;
+        if(n.pos<block[at].end || n.pos>drop.pos || !call(p) || p.arguments[0]!==n) return false;
+        return ["DialogSetVisible","DialogSetImageVisible","libNtve_gf_CreateDialogItemLabel",
+                "libNtve_gf_CreateDialogItemImage"].includes(call(p)) &&
+               valid(p,call(p),umsUIArities.get(call(p)));
+    });
+}
+
+// DialogLastCreated and DialogControlLastCreated are independent. Require
+// the next window AND the first unconditional allocation inside it.
+function umsNextFamily(list,start,stable,{tag,text,expr,call,binary,create,shadow,collisions,graphWrite}) {
+    const make=expr(list[start]);
+    if(call(make)!=="DialogCreate" || shadow.has("DialogCreate") || collisions.has("DialogCreate") ||
+       make.arguments.length!==6 || !make.arguments.every(stable)) return false;
+    for(const stmt of list.slice(start+1)) {
+        const node=expr(stmt);
+        if(!node) return false;
+        const assigned=binary(node)==="=";
+        if(assigned && tag(node.left)!=="Identifier") return false;
+        const e=assigned?node.right:node;
+        const name=call(e);
+        if(!name || shadow.has(name) || collisions.has(name) ||
+           umsUIArities.get(name)!==e.arguments.length) return false;
+        if(assigned && name==="DialogLastCreated") continue;
+        if(call(e.arguments[0])!=="DialogLastCreated" || e.arguments[0].arguments.length ||
+           shadow.has("DialogLastCreated") || collisions.has("DialogLastCreated") ||
+           !e.arguments.slice(1).every(stable)) return false;
+        if(create.has(name)) return true;
+        if(assigned || !graphWrite(e)) return false;
+    }
+    return false;
 }

@@ -20,6 +20,7 @@ class Handoffs:
         self.counts = {}
         self.histories = {}
         self.art = set()
+        self.families = set()
 
     @cached_property
     def source(self):
@@ -66,6 +67,23 @@ class Handoffs:
         self.art.add(path)
         return True
 
+    def bind_families(self, paths):
+        # Record every peer or none. A partial ordering is not replayable.
+        if self.art or not paths or "UMSF50_Publish" in self.source:
+            return False
+        starts = set()
+        for path in paths:
+            sites = self.art_sites[path]
+            if len(sites)!=1 or sites[0][0] in self.edits or sites[0][0] in starts:
+                return False
+            starts.add(sites[0][0])
+        for path in paths:
+            start,end = self.art_sites[path][0]
+            key = binding_key(path, "Dialog")
+            self.edits[start] = end, f'UMSF50_Publish("{key}",{path},'
+            self.families.add(path)
+        return True
+
     def bind(self, path, slots, owner):
         """Require a complete match across the executable sections."""
         name = shape(path)
@@ -104,6 +122,8 @@ class Handoffs:
         declaration = "int UMSF48_Handoff(string key,int previous,int current);\n"
         if not self.counts:
             declaration = ""
+        if self.families:
+            declaration += "int UMSF50_Publish(string key,int previous,int current);\n"
         if self.art:
             declaration += "int UMSF49_ArtHandoff(string key,int previous,int current);\n"
         return declaration + self._render(0, self.boundary)

@@ -62,6 +62,8 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
     const initialArt=new Set();
     const artSetters=new Set(["libNtve_gf_SetDialogItemImage","libNtve_gf_SetDialogItemImageType"]);
     let destructive=false, rawDestroy=false;
+    const destroys=[];
+    let obtainsParent=false;
     const eventReads=[], conditionalSites=new Map(), retainedSites=new Map();
     let genericEvents=true;
     const lastReads=new Set();
@@ -112,7 +114,11 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
             if (!refs.has(key)) refs.set(key,[]);
             refs.get(key).push(n);
         }
-        if (["DialogDestroy","DialogControlDestroy","DialogDestroyAll","DialogControlDestroyAll"].includes(call(n))) destructive=rawDestroy=true;
+        if (name==="DialogControlGetDialog") obtainsParent=true;
+        if (["DialogDestroy","DialogControlDestroy","DialogDestroyAll","DialogControlDestroyAll"].includes(call(n))) {
+            destructive=rawDestroy=true;
+            destroys.push(n);
+        }
         if (call(n)==="TriggerAddEventDialogControl" && text(n.arguments[2])!=="c_invalidDialogControlId") genericEvents=false;
         if (["=","-=","+=","*=","/=","%=","&=","|=","^="].includes(binary(n)) && ["Identifier","PropertyAccessExpression","ElementAccessExpression"].includes(tag(n.left))) {
             const id=text(n.left);
@@ -726,7 +732,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
                     }
                     // Retention is different from single-shot construction.
                     // Preserve the actual publication order for reverse cleanup.
-                    if(!stamped && !rawDestroy && !aliases.size && !suspends && members.length &&
+                    if(!stamped && !aliases.size && !suspends && members.length &&
                        position.get(block[stop-1])-position.get(block[i])===stop-1-i &&
                        block.slice(i,stop).every(s=>tag(s)==="ExpressionStatement") &&
                        members.every(id=>children.get(id)?.[0]===key))
@@ -1037,7 +1043,8 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
     }
     const stagedImages=umsStagedControls({tag,text,call,binary,expr,functions,shadow,collisions,scalar,
         owners,activations,references,profileTails,constantInteger,closures,bindings,flags,panelWrite,refs});
-    const retainedWindows=initOnce && !rawDestroy && genericEvents ?
+    const retainedWindows=initOnce && retainedSites.size && !obtainsParent && genericEvents &&
+        destroys.every(n=>umsLocalDestroy(n,{tag,text,call,binary,expr,shadow,collisions})) ?
         umsRetainedWindows(retainedSites,{tag,text,call,binary,expr,refs,bindings,init:init[0],recipes,
             activations,scalar,collisions,shadow,graphWrite,children,implicit,create,eventReads,functions}) : {};
     const conditionalWindows={};

@@ -1,0 +1,23 @@
+@keep
+    if (key=="@key") {
+        address=slot+"@suffix";
+        UMSX_Key(address,0,@field);
+    }
+@pop
+        @field=DataTableGetInt(true,"UMS.key."+slot+"@suffix");
+        UMSX_Key(slot+"@suffix",@field,0);
+        UMS_RegisterControl("@child",@field);
+@family
+    if (phase!=3 && !UMSF49_ArtHistory("@key",phase,@owner)) { return false; }
+    count=UMSF49_ArtCount("@key");
+    if (phase==1) { count=UMS_LoadInt("@keyArtCount")-1; }
+    i=1;
+    while (i<=count) {
+        slot="@key_Old"+IntToString(i);
+        parent=0;
+        if (phase!=1) { parent=DataTableGetInt(true,"UMS.art."+slot); }
+        // @members
+        i+=1;
+    }
+@check
+        if (!UMSF50_OldChild(slot+"@suffix",phase,parent,@kind)) { return false; }
