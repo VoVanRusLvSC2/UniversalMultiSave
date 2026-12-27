@@ -67,6 +67,7 @@ class UiBindings:
     unbound_cells: Mapping
     rebuild: Mapping
     scalar: Mapping
+    loop_children: Mapping
     factory_positions: Collection
     reset_labels: Collection
     children: Mapping
@@ -431,10 +432,14 @@ def transfer(lines: list[str], plan: FieldLayout,
                     if save:
                         output.report.append(slot.evidence(path))
                     stmt = slot.guard(stmt, v, save)
-                if path in ui.rebuild or path in ui.scalar:
+                loop_child = ui.loop_children.get(path)
+                if path in ui.rebuild or path in ui.scalar or loop_child:
                     control=str(t=="Control").lower()
                     release=f"UMSL47_DialogDestroy({v});"
-                    parent,args = ui.scalar[path] if path in ui.scalar else ui.rebuild[path]
+                    if loop_child:
+                        parent,lo,hi,args = loop_child
+                    else:
+                        parent,args = ui.scalar[path] if path in ui.scalar else ui.rebuild[path]
                     if save:
                         from .compiler.dialogs import widget_check
                         from .compiler.widget_factory import validate_snapshot
@@ -448,7 +453,9 @@ def transfer(lines: list[str], plan: FieldLayout,
                             output.stock_checks.extend(f"    {i}=0; while ({i}<{size}) {{" for i,size in loops)
                             output.stock_checks.extend([lines[-1], f"    if (!UMSF49_WindowSurface(k,{v},false)) {{ return false; }}"])
                             output.stock_checks.extend(f"    {i}+=1; }}" for i,_ in reversed(loops))
-                        widget_check(output.checks, path, parent, loops, lines[-1], extra)
+                        if loop_child:
+                            extra=galaxy("LoopRange50").replace("@low",str(lo)).replace("@high",str(hi)) + extra
+                        widget_check(output.checks, path, parent, loops, lines[-1], extra, static_parent=bool(loop_child))
                         output.report.append(f"WidgetPreflight\t{t}\t{path}\t{parent or '-'}")
                     factory = "DialogCreate"
                     params = ""
@@ -475,6 +482,11 @@ def transfer(lines: list[str], plan: FieldLayout,
                                 f"{v}={factory}({parent},{params}); "
                                 f"if ({v}>0) {{ {v}=UMSL47_Claim(k,true,UMSL47_DialogControlLastCreated()); }} }}")
                         release=f"UMSL47_ForgetControl({v}); UMSL47_DialogControlDestroy({v});"
+                    if loop_child:
+                        owner_key=binding_key(parent,"Dialog")
+                        guard=f'UMSL47_Owns("{owner_key}",false,{parent}) && UMSL47_DialogLive({parent})'
+                        verified=f"({guard} && {verified})"
+                        create=f"if (i0>={lo} && i0<{hi} && {guard}) {{ {args} }}"
                     if path in ui.scalar:
                         create = f"UMSX_Scalar{key}();"
                         if parent:

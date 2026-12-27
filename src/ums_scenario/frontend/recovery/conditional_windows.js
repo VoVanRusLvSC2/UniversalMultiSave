@@ -220,3 +220,75 @@ function umsDecoratedLifetimes(file,sites,ctx) {
     }
     return result;
 }
+
+// A child immediately after a bounded constructor loop can still use its
+// iterator in a coordinate. Preserve Galaxy arithmetic and substitute only
+// the proven exit value and unshadowed integer constants.
+function umsLoopCoordinate(arg,loop,footprint,statements,locals,constants,{tag,text,binary},slot=null) {
+    if(!footprint || tag(loop?.incrementor?.left)!=="Identifier") return null;
+    const key=text(loop.incrementor.left);
+    const decl=statements.filter(s=>tag(s)==="VariableDeclaration" && text(s.name)===key);
+    if(decl.length!==1 || text(decl[0].type)!=="int") return null;
+    let used=false, budget=96;
+    function project(n) {
+        if(--budget<0) return null;
+        switch(tag(n)) {
+        case "Identifier":
+            if(text(n)===key) { used=true; return slot ?? String(footprint[2]); }
+            if(!locals.has(text(n)) && constants.has(text(n))) return String(constants.get(text(n)));
+            return null;
+        case "NumericLiteral":
+            return /^[0-9]{1,9}$/.test(text(n)) ? text(n) : null;
+        case "ParenthesizedExpression":
+            return project(n.expression);
+        case "PrefixUnaryExpression": {
+            const value=project(n.operand);
+            return text(n.operator)==="-" && value!==null ? "(-"+value+")" : null;
+        }
+        case "BinaryExpression": {
+            const op=binary(n);
+            if(!["+","-","*","/"].includes(op)) return null;
+            const a=project(n.left), b=project(n.right);
+            if(a===null || b===null || (op==="/" && !/^[1-9][0-9]*$/.test(b))) return null;
+            return "("+a+" "+op+" "+b+")";
+        }
+        default: return null;
+        }
+    }
+    const result=project(arg);
+    return used ? result : null;
+}
+
+// Extract a single control, never the loop body or its siblings. The
+// footprint pass already requires one immediate publication per creation.
+function umsLoopChildren(loop,footprint,owner,ctx) {
+    const {tag,text,binary,expr,call,last,stable,create,original,locals,constants}=ctx;
+    const rows=[];
+    let ctor=null, setters=[];
+    for(const stmt of loop.statement.statements) {
+        const e=expr(stmt);
+        if(create.has(call(e))) {
+            ctor=e;
+            setters=[];
+        } else if(binary(e)==="=" && last(e.right,"DialogControlLastCreated")) {
+            if(!ctor || !["Button","Image","Label","CheckBox"].some(
+                type=>call(ctor)==="libNtve_gf_CreateDialogItem"+type)) continue;
+            const target=text(e.left.expression);
+            const args=ctor.arguments.slice(1).map(a=>stable(a)?text(a):
+                umsLoopCoordinate(a,loop,footprint,original,locals,constants,ctx,"i0"));
+            if(args.every(a=>a!==null) && footprint[0].includes(target)) {
+                const code=call(ctor)+"("+[owner,...args].join(", ")+"); "+
+                    setters.join(" ")+target+"[i0]=DialogControlLastCreated();";
+                rows.push([target+"[]",owner,footprint[1],footprint[2],code]);
+            }
+            ctor=null;
+        } else if(ctor) {
+            // No timed action may restart when just one cell is missing.
+            if(call(e)!=="libNtve_gf_SetDialogItemAcceptMouse" ||
+               !last(e.arguments[0],"DialogControlLastCreated") ||
+               !e.arguments.slice(1).every(stable)) ctor=null;
+            else setters.push(text(e)+"; ");
+        }
+    }
+    return rows;
+}

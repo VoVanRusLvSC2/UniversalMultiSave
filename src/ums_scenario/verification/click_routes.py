@@ -104,6 +104,7 @@ def verify_click_routes(stream, ends, rows):
     expected.extend(r.split("\t") for r in rows if r.startswith("SelectorClick49\t"))
     selector_paths = {r.split("\t")[2] for r in rows if r.startswith("SelectorArray49\t")}
     selections = [r.split("\t") for r in rows if r.startswith("ClickSelection48\t")]
+    loop_paths = {r.split("\t")[2] for r in rows if r.startswith("LoopRepair50\tControl\t")}
     pointer = {}
     aliases = {}
     predicates = {}
@@ -114,7 +115,7 @@ def verify_click_routes(stream, ends, rows):
             if len(entry)!=7 or (projected and event=="Click") or (not projected and "+" in event):
                 raise ValueError("Invalid pointer subscription")
             if (event not in {"Click","MouseEnter","MouseExit","MouseEnter+MouseExit"} or direction not in {"Forward","Reverse"}
-                    or entry[2]!=(indexed_path(entry[5]) if projected else entry[5]) or tuple(entry) in pointer):
+                    or entry[2]!=(indexed_path(entry[5]) if projected or entry[2] in loop_paths else entry[5]) or tuple(entry) in pointer):
                 raise ValueError("Invalid registered pointer route")
             pointer[tuple(entry)]=(event,direction)
             expected.append(entry)
@@ -176,7 +177,7 @@ def verify_click_routes(stream, ends, rows):
                     raise ValueError(f"Incomplete or duplicated hover pair for {target}")
                 event="MouseEnter"
             args=(*args[:-1],"c_triggerControlEventType"+event)
-            resolved=indexed_path(target) if route=="ProjectedPointer49" else target
+            resolved=indexed_path(target) if route=="ProjectedPointer49" or path in loop_paths else target
         if route=="RegisteredChecked49" and indexed_path(target)==indexed_path(path):
             resolved=path
         if route in {"RegisteredClick49","RegisteredChecked49","RegisteredPointer49"}:

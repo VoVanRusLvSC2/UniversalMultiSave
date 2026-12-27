@@ -428,7 +428,19 @@ def verify_widget_preflight(stream, ends, rows, expected):
         links[key] = (path,parent)
     if not links:
         return 0  # older archives
-    if set(links)!=set(expected):
+    repairs = {}
+    direct = {r.split("\t")[2] for r in rows if r.startswith("DirectClaim48\tControl\t")}
+    for row in rows:
+        if not row.startswith("LoopRepair50\t"):
+            continue
+        _,kind,path,parent,low,high=row.split("\t")
+        key=binding_key(path,kind)
+        if (kind!="Control" or path not in direct or not path.endswith("[i0]") or "[" in parent
+                or key in repairs or key in expected or links.get(key)!=(path,parent)
+                or not 0<=int(low)<int(high)<=512):
+            raise ValueError(f"Invalid loop repair {path}")
+        repairs[key]=(low,high)
+    if set(links)!=set(expected)|repairs.keys():
         raise ValueError("Incomplete UI preflight inventory")
     for pos,t in enumerate(stream[:-1]):
         if t.text!="UMS_AutoCheckFields" or stream[pos+1].text!="(":
@@ -444,10 +456,40 @@ def verify_widget_preflight(stream, ends, rows, expected):
                 target=binding_key(parent,"Dialog")
                 if target not in links or links[target]!=(parent,"-"):
                     raise ValueError(f"Unknown parent for {path}")
-                owner=f'"{target}"'+suffix
+                owner=f'"{target}"'+("" if key in repairs else suffix)
             prefix=f'k="{key}"{suffix};if(!UMSL48_WidgetRecord(k,{owner})){{'
             check=prefix+f'DataTableSetString(true,"UMS.Block","Invalid UI binding {path} "+k);returnfalse;}}'
+            if key in repairs:
+                low,high=repairs[key]
+                check+=f'if((i0<{low}||i0>={high})&&UMS_LoadInt(k+"Slot47")!=1){{'
+                check+='DataTableSetString(true,"UMS.Block","Invalid constructor index "+k);returnfalse;}'
+                _verify_loop_repair(stream,ends,path,owner,parent,key,low,high)
             if body.count(check)!=1:
                 raise ValueError(f"Missing UI preflight for {path}")
         return len(links)
     raise ValueError("Missing UI preflight pass")
+
+
+def _verify_loop_repair(stream,ends,path,owner,parent,key,low,high):
+    """Match the scalar owner stamp separately from the indexed child key."""
+    bodies={}
+    for i,t in enumerate(stream[:-2]):
+        if t.text in {"UMS_AutoPrepareFields","UMS_AutoSave"} and stream[i+1].text=="(":
+            begin=ends[i+1]+1
+            if stream[begin].text=="{":
+                bodies[t.text]="".join(x.text for x in stream[begin+1:ends[begin]])
+    prepare=bodies.get("UMS_AutoPrepareFields","")
+    slot=f'"{key}"+"_"+IntToString(i0)'
+    guard=f'UMSL47_Owns({owner},false,{parent})&&UMSL47_DialogLive({parent})'
+    owned=f'UMSL47_Owns(k,true,{path})&&({guard}&&UMSL47_ChildLive({path},{parent}))'
+    capture=f'k={slot};if({owned}){{UMS_SaveInt(k+"Slot47",2);'
+    gate=f'if(i0>={low}&&i0<{high}&&{guard}){{if('
+    claim=f'{path}=UMSL47_Claim({slot},true,UMSL47_DialogControlLastCreated());'
+    window=prepare.partition(f'k={slot};')[2].partition('i0+=1;')[0]
+    creator=window.partition(gate)[2].removeprefix("UMSX_")
+    stock=tuple(f"libNtve_gf_CreateDialogItem{kind}({parent}," for kind in ("Label","Button","Image","CheckBox"))
+    if (bodies.get("UMS_AutoSave","").count(capture)!=1 or window.count(gate)!=1 or
+            not creator.startswith(stock) or ")<=0){" not in creator.partition(claim)[0] or
+            window.count(claim)!=1 or window.index(gate)>window.index(claim) or
+            f'UMSL47_DialogControlDestroy({path});' not in window):
+        raise ValueError(f"Incomplete loop repair for {path}")

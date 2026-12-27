@@ -1,0 +1,4 @@
+if ((i0<@low || i0>=@high) && UMS_LoadInt(k+"Slot47")!=1) {
+    DataTableSetString(true,"UMS.Block","Invalid constructor index "+k);
+    return false;
+}

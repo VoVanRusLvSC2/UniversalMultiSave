@@ -21,17 +21,24 @@ class PointerFamily:
         for key, direction in (("indexedClicks","Forward"),("reverseClicks","Reverse")):
             for fn, target in facts.get(key, ()):
                 if fn in callbacks and shape(target)==name:
-                    if not re.fullmatch(r"[\w.]+(?:\[\d+\])?",target):
+                    if not re.fullmatch(r"[\w.]+(?:\[(?:\d+|[A-Za-z_]\w*)\])?",target):
                         return None
                     tests[fn,target,direction] += 1
         if not listeners or {fn for fn,_,_ in tests} != set(callbacks):
             return None
         return cls(tests,dict(listeners))
 
-    def resolve(self, path, triggers):
+    def resolve(self, path, triggers, *, loop=False):
         rows = []
         for (fn,target,direction),count in sorted(self.tests.items()):
-            if path!=target:
+            # A dynamic comparison witnesses the entire bounded family.
+            # It cannot certify any one independently expanded literal cell.
+            if loop:
+                if shape(path)!=shape(target):
+                    return []
+            elif not re.fullmatch(r"[\w.]+(?:\[\d+\])?",target):
+                return []
+            elif path!=target:
                 continue
             owners=[t for t,callback in triggers.items() if callback==fn]
             if len(owners)!=1 or len(self.listeners.get(owners[0],()))!=1:
@@ -105,7 +112,7 @@ def isolated_effects(facts, others, clicks=None):
     return result
 
 
-def registered_profiles(rows, scripts, scalar, rebuild, positioned, allowed, triggers=None, report=None):
+def registered_profiles(rows, scripts, scalar, rebuild, positioned, allowed, triggers=None, report=None, *, loop_children=None):
     """Claim complete declared fields only. An individual literal factory
     cannot establish that the remaining cells have no writers."""
     profiles = {}
@@ -124,7 +131,30 @@ def registered_profiles(rows, scripts, scalar, rebuild, positioned, allowed, tri
             operations = {"DialogControlSetSize", "DialogControlSetPosition", "libNtve_gf_SetDialogItemEditorValue"}
         if control == "Image":
             operations = operations | {"libNtve_gf_SetDialogItemRotation"}
+        # StockPosition samples these values per seat and compares them
+        # after layout has drained. Full-dialog dimensions are inherited.
+        if "DialogControlSetFullDialog" not in writes:
+            operations = operations | {"DialogControlGetWidth", "DialogControlGetHeight",
+                                       "DialogControlGetOffsetX", "DialogControlGetOffsetY"}
+        if control=="Button":
+            operations = operations | {"DialogControlIsEnabled"}
         if not set(writes) <= operations:
+            continue
+        if loop_children and path in loop_children:
+            parent = loop_children[path][0]
+            if parent not in scalar or scalar[parent][0] or control not in {"Image","Label","Button"}:
+                continue
+            evidence=scripts.registered_clicks.get(shape(path))
+            prefix=""
+            if evidence:
+                if not isinstance(evidence,PointerFamily) or report is None or not triggers:
+                    continue
+                routes=evidence.resolve(path,triggers,loop=True)
+                if not routes:
+                    continue
+                report.extend(routes)
+                prefix=f"pointer:{len(routes)}:"
+            profiles[path]=(native,parent,prefix+(",".join(writes) or "constructor"))
             continue
         factory = scalar if path in scalar else rebuild
         if path not in factory:

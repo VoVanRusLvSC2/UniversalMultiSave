@@ -148,6 +148,7 @@ class ScriptState:
     private_images: dict = field(default_factory=dict)
     widget_recipes: dict = field(default_factory=dict)
     scalar_widgets: dict = field(default_factory=dict)
+    loop_children: dict = field(default_factory=dict)
     delayed_siblings: list = field(default_factory=list)
     observed_cells: set = field(default_factory=set)
     inherited_labels: dict = field(default_factory=dict)

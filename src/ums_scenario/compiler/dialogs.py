@@ -62,12 +62,34 @@ def observed_families(recipes, observed, report, borrowed=()):
     return compiled
 
 
-def widget_check(checks, path, parent, loops, key_line, extra=""):
+def loop_repairs(rows, scripts, scalar, observed, conflicts):
+    """Retain the original dynamic claim key for each bounded array cell."""
+    from ..source import shape
+    result = {}
+    ready = set()
+    for path,kind,dims in rows:
+        if path in scalar and not scalar[path][0]:
+            ready.add(path)
+        key=shape(path)
+        if (kind!="Control" or path not in observed or key not in scripts.loop_children
+                or key not in scripts.direct_claims or len(dims)!=1 or not path.endswith("[i0]")):
+            continue
+        parent,lo,hi,body=scripts.loop_children[key]
+        if (parent not in ready or "[" in parent or not 0<=lo<hi<=int(dims[0][1])
+                or key not in scripts.scalar_widgets[parent][2]
+                or any(name.split(".")[0].split("[")[0] in conflicts for name in (path,parent))):
+            continue
+        result[path]=(parent,lo,hi,body)
+    return result
+
+
+def widget_check(checks, path, parent, loops, key_line, extra="", *, static_parent=False):
     """Use the save loop's indices for the matching parent slot."""
     owner = '""'
     if parent:
         owner = '"' + binding_key(parent, "Dialog") + '"'
-        owner += "".join('+"_"+IntToString(' + i + ")" for i, _ in loops)
+        if not static_parent:
+            owner += "".join('+"_"+IntToString(' + i + ")" for i, _ in loops)
     checks.extend(f"        {i}=0; while ({i}<{size}) {{" for i,size in loops)
     checks.extend([key_line, f'        if (!UMSL48_WidgetRecord(k,{owner})) {{ '
                    f'DataTableSetString(true,"UMS.Block","Invalid UI binding {path} "+k); return false; }}'])

@@ -40,7 +40,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
     const reads=new Set(["Color","ColorWithAlpha","StringExternal","StringToText","IntToText",
         "PlayerGroupAll","PlayerGroupActive","PlayerGroupSingle","PlayerGroupCount","DialogGetWidth","DialogGetHeight"]);
     const splitChildren={};
-    const loopFamilies=new Map();
+    const loopFamilies=new Map(), loopChildren=[];
     const recipes=new Map(), seen=new Set(), ambiguous=new Set(), registered=new Map();
     const children=new Map(), writes=new Map(), closures=new Map(), bindings=new Set();
     const refs=new Map(), standardChildren=new Map(), implicit=new Set(), references=new Map();
@@ -661,8 +661,11 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
                         const id=text(bind.left);
                         if (locals.has(id.split(".")[0]) || !bindable(id) || writes.get(id)!==1) continue;
                         if (text(ctor.arguments[0])!==key && !last(ctor.arguments[0],"DialogLastCreated")) continue;
+                        const prior=block[j-1];
+                        const exit=stamped && position.get(prior)+1===position.get(block[j]) && footprints.get(prior);
                         const argsAfterParent=ctor.arguments.slice(1).map(arg=>
-                            captions.has(arg) ? 'StringToText("")' : stable(arg) ? text(arg) : literalArgument(arg));
+                            captions.has(arg) ? 'StringToText("")' : stable(arg) ? text(arg) :
+                            literalArgument(arg) ?? umsLoopCoordinate(arg,prior,exit,original,locals,loopConstants,{tag,text,binary}));
                         if (argsAfterParent.some(value=>value===null)) continue;
                         // A direct LastCreated parent is the same dialog only
                         // while the original constructor sequence cannot yield.
@@ -742,8 +745,12 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
                         const axes=groups.flatMap(group=>group[0]);
                         const scalarOutputs=outputs.filter(s=>!s.includes("["));
                         if (new Set(axes).size===axes.length &&
-                            scalarOutputs.length+count===outputs.length)
+                            scalarOutputs.length+count===outputs.length) {
                             loopFamilies.set(key,[groups,scalarOutputs]);
+                            for(const loop of loops)
+                                loopChildren.push(...umsLoopChildren(loop,footprints.get(loop),key,
+                                    {tag,text,binary,expr,call,last,stable,create,original,locals,constants:loopConstants}));
+                        }
                     }
                     if (stamped && !changes.length && (!retiring || umsRetiredWindowBoundary(key,fn,block,stop,
                         {expr,call,text,tag,binary,available,stable,scalar,refs,position,transient,implicit,create,outputs,locals})))
@@ -1028,5 +1035,5 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
         umsPlayerImages(file,functions,tag,text,call,binary,expr,owners,activations,references,shadow,collisions,true);
     const artPrivate=initOnce ? umsDecoratedLifetimes(file,artSites,{
         tag,text,binary,call,init:init[0],recipes,shadow,collisions}) : {};
-    return JSON.stringify({selectorWindows,closedWindows,artPrivate,loopFamilies:Object.fromEntries(loopFamilies),repeated:repeated.result(),deferredWindows,splitChildren,genericEvents,playerHistory,playerImages,copiedControls,localPanels,startupSlots,inheritedLabels,presets,stagedImages,flagPanels,flagControls,dialogs,children:Object.fromEntries(children),privateDialogs:{...Object.fromEntries(closures),...artPrivate},registered:Object.fromEntries(registered)});
+    return JSON.stringify({selectorWindows,closedWindows,artPrivate,loopChildren,loopFamilies:Object.fromEntries(loopFamilies),repeated:repeated.result(),deferredWindows,splitChildren,genericEvents,playerHistory,playerImages,copiedControls,localPanels,startupSlots,inheritedLabels,presets,stagedImages,flagPanels,flagControls,dialogs,children:Object.fromEntries(children),privateDialogs:{...Object.fromEntries(closures),...artPrivate},registered:Object.fromEntries(registered)});
 }

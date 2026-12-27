@@ -801,7 +801,15 @@ def generate(
     if positioned:
         signature=(signature,"stock-live-layout47",tuple(sorted(positioned)))
         report.extend("StockPosition\tControl\t"+path for path in sorted(positioned))
+    from .compiler.dialogs import field_names, loop_repairs
+    conflicts, labels = field_names(scripts, code)
+    loop_children = loop_repairs(rows,scripts,scalar,observed,conflicts) if scalar else {}
+    if loop_children:
+        signature=(signature,"loop-children50",sorted(loop_children.items()))
+        for child,(host,lo,hi,_) in sorted(loop_children.items()):
+            report.append(f"LoopRepair50\tControl\t{child}\t{host}\t{lo}\t{hi}")
     factory_positions = {key for registry in (rebuild, scalar) for key,(parent,_) in registry.items() if parent}
+    factory_positions.update(loop_children)
     if factory_positions:
         signature=(signature,"owned-layout47",tuple(sorted(factory_positions)))
         report.extend("OwnedPosition\tControl\t"+key for key in sorted(factory_positions))
@@ -1092,7 +1100,7 @@ def generate(
     if observed and factory_positions:
         from .analysis.registered_effects import registered_profiles
         from .verification.graph_controls import covered_operations
-        graph.registered = registered_profiles(rows, scripts, scalar, rebuild, factory_positions, covered_operations, fixed_triggers, report)
+        graph.registered = registered_profiles(rows, scripts, scalar, rebuild, factory_positions, covered_operations, fixed_triggers, report, loop_children=loop_children)
     if expanded:
         from .verification.graph_controls import built_controls
         if children:
@@ -1223,8 +1231,6 @@ def generate(
     seat_children={value[0] for value in seat_pairs.values()}
     if copies:
         signature=control_copies.certify(copies,staged,signature,report,checks)
-    from .compiler.dialogs import field_names
-    conflicts, labels = field_names(scripts, code)
     if expanded and builders:
         from .compiler.image_cells import bind
         graph.image_cells = bind(source, scripts, fixed_triggers, builders.keys() & eligible,
@@ -1280,7 +1286,7 @@ def generate(
             startup_arrays=startup_arrays, sites=sites, copies=copies,
             seat_children=seat_children, shared=shared, image_recipes=image_recipes, grids=grids,
             isolated=isolated, observed=observed, dormant=dormant, click_ids=click_ids,
-            widget_slots=widget_slots, unbound_cells=unbound_cells, rebuild=rebuild, scalar=scalar,
+            widget_slots=widget_slots, unbound_cells=unbound_cells, rebuild=rebuild, scalar=scalar, loop_children=loop_children,
             factory_positions=factory_positions, reset_labels=reset_labels, children=children,
             staged=(staged if expanded else {}), frames=frames, external_layouts=external_layouts, passive=passive, transparent=transparent, seat_pairs=seat_pairs,
             paired=paired, builders=builders, private=private,

@@ -193,7 +193,7 @@ def _loop_members(tree, plan, candidates, observed, counts):
             yield owner, members
 
 
-def scalar_families(source, tree, observed, others, labels=None, delayed=None, links=None, equivalent=None, *, borrowed=()):
+def scalar_families(source, tree, observed, others, labels=None, delayed=None, links=None, equivalent=None, *, borrowed=(), loop_children=None):
     borrowed = set(borrowed).intersection(tree["widgets"].get("borrowedOnly", ()))
     if borrowed:
         facts = dict(tree["widgets"])
@@ -281,6 +281,13 @@ def scalar_families(source, tree, observed, others, labels=None, delayed=None, l
         if not family:
             continue
         result[owner] = ("",family,tuple(members))
+        if loop_children is not None and owner in plan.get("loopFamilies", {}):
+            for name, parent, lo, hi, code in plan.get("loopChildren", ()):
+                if parent!=owner or name not in members or name in borrowed or name in indexed:
+                    continue
+                body=_project(code,[name],bounded_loop=True)
+                if body:
+                    loop_children[name]=(parent,lo,hi,body)
         for name,bodies in indexed.items():
             result[name]=(owner,bodies,())
         for child in members:

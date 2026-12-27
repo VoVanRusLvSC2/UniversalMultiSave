@@ -77,3 +77,94 @@ for body in (code,next(iter(files.values()))):
         pass
     else:
         raise AssertionError("incorrect replay coordinates accepted")
+
+# The editor increments the local once after the last constructed cell.
+# An independent child repair has no frame from the original builder.
+tail="DialogControlCreate(DialogLastCreated(),c_triggerControlTypeImage);"
+art='libNtve_gf_CreateDialogItemImage(DialogLastCreated(),75,75,c_anchorLeft,(25+((i-1)*(75+(150/limit)))),0,StringToText(""),"frame.dds",c_triggerImageTypeNormal,false,Color(100,100,100),c_triggerBlendModeNormal);'
+trailing=fixture.replace(tail,art)
+child=bind(trailing)["gv_tail"][1]
+assert "(25 + ((5 - 1) * (75 + (150 / 4))))" in child,child
+assert "DialogLastCreated()" not in child and "gv_host" in child
+assert "gv_tail" not in bind(trailing.replace(art,"i+=1;"+art))
+assert "gv_tail" not in bind(trailing.replace("150/limit","150/(i-5)"))
+assert "gv_tail" not in bind(trailing.replace("150/limit","150/0"))
+assert "gv_tail" not in bind(trailing.replace("150/limit","150/Unknown()"))
+print("PASS post-loop constructor uses checked final integer coordinates without a caller frame")
+
+import sys
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"tools"))
+from check_scalar_widgets import verify_widget_preflight, scalar_widgets
+from ums_scenario.parser.lexer import tokens,pairs
+def audit(script):
+    stream=list(tokens(script))
+    rows=report.splitlines()
+    return verify_widget_preflight(stream,pairs(stream),rows,scalar_widgets(rows))
+assert audit(code)==3
+for before,after in [("i0>=1 && i0<5","i0>=0 && i0<5"),
+                     ("i0<1 || i0>=5","i0<0 || i0>=5"),
+                     ("CreateDialogItemButton(gv_host,", "CreateDialogItemButton(gv_foreign,"),
+                     ("gv_buttons[i0]=UMSL47_Claim","gv_buttons[0]=UMSL47_Claim")]:
+    assert before in code
+    try:
+        audit(code.replace(before,after))
+    except ValueError:
+        continue
+    raise AssertionError(before)
+print("PASS indexed repair requires exact child claim, scalar owner, bounds and absence guards")
+
+from widget_vm48 import widget_vm, install
+vm=widget_vm(code)
+vm.eval("""
+let gv_host=0,gv_tail=0,gv_buttons=Array(5).fill(0),coords=new Map();
+const c_anchorBottom=1,c_anchorLeft=2,c_triggerControlTypeImage=3;
+function DialogControlCreate(parent){return libNtve_gf_CreateDialogItemImage(parent)}
+function libNtve_gf_CreateDialogItemButton(parent,w,h,anchor,x,y){
+    const id=DialogControlCreate(parent);
+    coords.set(id,x);
+    return id;
+}
+""")
+hud=next(iter(files.values()))
+install(vm,hud[:hud.index("int gv_host;")])
+install(vm,Path("ums_scenario/galaxy/ObservedWidget.galaxy").read_text(encoding="utf-8-sig"))
+install(vm,code[code.index("void UMSX_Scalar"):code.index("void UMSL47_ForgetControl")])
+install(vm,code[code.index("void UMS_AutoSave"):code.index("void UMS_AutoRestore")])
+install(vm,code[code.index("void UMS_AutoPrepareFields"):code.index("void UMS_BindScenario")])
+vm.eval("UMSX_Scalar"+binding_key("gv_host","Dialog")+"();")
+vm.eval("""
+UMS_AutoSave();
+for(let cycle=0;cycle<100;cycle++){
+    let i=1+cycle%4;
+    const before=gv_buttons.slice(), tail=gv_tail;
+    UMSL47_DialogControlDestroy(gv_buttons[i]);
+    UMS_AutoPrepareFields();
+    UMS_AutoPrepareFields();
+    if(gv_buttons[i]===before[i]||gv_tail!==tail||gv_buttons[0]!==0)throw Error("wrong repair");
+    if(engine.size!==1||pictures.size!==5||errors.length)throw Error(JSON.stringify(errors));
+    for(let j=1;j<=4;j++){
+        if(coords.get(gv_buttons[j])!==60*j||pictures.get(gv_buttons[j])!==gv_host)throw Error("bad coordinate");
+        if(i!==j&&gv_buttons[j]!==before[j])throw Error("unrelated sibling changed");
+    }
+}
+UMSL47_DialogDestroy(gv_host);
+UMS_AutoPrepareFields();
+if(engine.size!==1||pictures.size!==5||errors.length)throw Error("parent recreation");
+""")
+print("PASS 100 independent slot repairs preserve sibling IDs, coordinates and parent regeneration")
+
+from ums_scenario.verification.registered_controls import verify as check_registered
+def typed(script):
+    stream=list(tokens(script))
+    check_registered(stream,pairs(stream),report.splitlines())
+
+assert "RegisteredControl49\tControl\tgv_buttons[i0]" in report,report
+typed(code)
+for test in ("UMSF49_Registered(k,0,0,", "UMSF49_Registered(k,gv_buttons[i0],gv_host,"):
+    assert test in code
+    try:
+        typed(code.replace(test,"Missing("))
+    except ValueError:
+        continue
+    raise AssertionError(test)
+print("PASS typed seat preflight and layout readback remain mandatory in loop families")

@@ -235,7 +235,7 @@ def observe_widgets(exported, files, state):
         from .anonymous_slots import borrowed_claims
         borrowed = borrowed_claims(tree, state, other_sources, {}, preview=True)
         families = scalar_families(source, tree, available, other_sources, state.inherited_labels,
-                                   delayed, links, equivalent, borrowed=borrowed)
+                                   delayed, links, equivalent, borrowed=borrowed, loop_children=state.loop_children)
         if equivalent:
             windows = isolated_windows(facts, others, equivalent)
             state.registered_windows.update({k: windows[k] for k in equivalent if k in windows})

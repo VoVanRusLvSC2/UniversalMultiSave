@@ -60,3 +60,42 @@ for old,new in (("TypeMouseExit","TypeMouseEnter"),("TypeClick","TypeChecked"),
         continue
     raise AssertionError(old)
 print("PASS registered pointer families, enter, exit, click, reversed operand and owner checks")
+
+loop=source[:source.index("void Build")] + """
+void Build(){
+    int i;
+    DialogCreate(500,500,c_anchorCenter,0,0,false);
+    gv_host=DialogLastCreated();
+    i=1;
+    for(;i<=2;i+=1){
+        libNtve_gf_CreateDialogItemButton(DialogLastCreated(),60,60,c_anchorLeft,1,i*70,StringToText(""),StringToText(""),"");
+        gv_items[i]=DialogControlLastCreated();
+    }
+}
+""" + source[source.index("trigger gt_Click;"):].replace(
+    "if(EventDialogControl()==gv_items[1])","int slot=1; if(EventDialogControl()==gv_items[slot])")
+clicks={}
+effects=isolated_effects(index(loop)["widgets"],[],clicks)
+state=SimpleNamespace(registered_effects=effects,registered_clicks=clicks)
+assert not bind(triggers)
+path="gv_items[i0]"
+rows=["LoopRepair50\tControl\tgv_items[i0]\tgv_host\t1\t3"]
+profiles=registered_profiles([(path,"Control",[])],state,{"gv_host":("",)}, {},{path},
+    covered_operations,triggers,rows,loop_children={path:("gv_host",1,3,"")})
+assert path in profiles,profiles
+describe(rows,profiles)
+verify(loop)
+for bad in (loop.replace("[slot]","[2]"),loop.replace("TypeMouseExit","TypeClick")):
+    try:
+        verify(bad)
+    except ValueError:
+        continue
+    raise AssertionError("altered loop listener")
+rows.pop(0)
+try:
+    verify(loop)
+except ValueError:
+    pass
+else:
+    raise AssertionError("missing loop ownership")
+print("PASS dynamic click and hover indices require a whole loop family and exact listeners")
