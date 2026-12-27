@@ -389,7 +389,7 @@ function umsRetainedWindows(sites,ctx) {
             return !graphWrite(e) || !parent(e.arguments[0]) ||
                 !e.arguments.slice(1).every(stable);
         })) continue;
-        let hides=0;
+        let hides=0, presenceTests=0;
         function owned(id) {
             if(!scalar.has(id) || collisions.has(id) || !refs.has(id)) return false;
             const sentinel=id===key?"c_invalidDialogId":"c_invalidDialogControlId";
@@ -417,6 +417,13 @@ function umsRetainedWindows(sites,ctx) {
                        call(p.left===n?p.right:p.left)==="EventDialogControl") continue;
                     return false;
                 }
+                // Comparing the handle with its own invalid value observes
+                // presence only. Comparisons with peers can expose identity.
+                if(["==","!="].includes(binary(p)) && !shadow.has(sentinel) &&
+                   !collisions.has(sentinel) && text(p.left===n?p.right:p.left)===sentinel) {
+                    presenceTests++;
+                    continue;
+                }
                 if(!call(p) || p.arguments[0]!==n) return false;
                 if(create.has(call(p)) && body.includes(p.parent) && p.parent.expression===p) continue;
                 if(call(p)==="UMSL47_HideDialog" && p.arguments.length===1) {hides++;continue;}
@@ -426,8 +433,9 @@ function umsRetainedWindows(sites,ctx) {
             }
             return declarations===1 && clears===1 && claims===1;
         }
-        if([key,...members].every(owned) && hides)
-            windows[key]=[text(fn.name),hides,members];
+        if(![key,...members].every(owned)) continue;
+        if(hides) windows[key]=[text(fn.name),hides,members];
+        else if(presenceTests) windows[key]=[text(fn.name),presenceTests,members,"presence"];
     }
     return windows;
 }

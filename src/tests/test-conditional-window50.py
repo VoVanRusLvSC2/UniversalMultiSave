@@ -150,6 +150,23 @@ assert "FamilyHistory50\tDialog\tgv_Menu" in report,report
 packed=handoffs.apply()+"\n"+adapter
 check(packed)
 check(index_table_names(packed))
+
+# A recurring family may observe absence without ever calling the hide shim.
+# Restoration still needs every published generation, including older visible peers.
+for condition in ("gv_Menu!=c_invalidDialogId", "c_invalidDialogId==gv_Menu"):
+    observed = reused.replace("UMSL47_HideDialog(gv_Menu);", "if("+condition+"){return;}")
+    observed = observed.replace(galaxy("RetainDialog"), "")
+    observed_handoffs = Handoffs(observed)
+    observed_adapter, observed_report = generate(
+        observed, ("gv_Menu",), ("gv_Yes","gv_No"), expanded=True, handoffs=observed_handoffs)
+    assert "PresenceWindow50\tDialog\tgv_Menu" in observed_report, observed_report
+    assert "FamilyHistory50\tDialog\tgv_Menu" in observed_report
+    observed_script = observed_handoffs.apply()+"\n"+observed_adapter
+    stream = list(tokens(observed_script))
+    verify(stream,pairs(stream),observed_report.splitlines())
+    for bad in ("gv_Menu==gv_Yes","Other(gv_Menu)", "gv_Menu!=c_invalidDialogControlId"):
+        assert "PresenceWindow50\t" not in make(observed.replace(condition,bad))[1]
+
 for old,new in (("dialog=DialogLastCreated();","dialog=Alias();"),
                 ("DialogDestroy(dialog);","dialog=Other();DialogDestroy(dialog);"),
                 ("DialogDestroy(dialog);","DialogDestroy(gv_Menu);"),

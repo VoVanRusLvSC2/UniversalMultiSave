@@ -285,10 +285,16 @@ def project_families(code, flag_controls=None, flag_panels=None, staged_images=N
     projection = json.loads(vm.get("umsDialogBuilders")(_parser_input(code), True, json.dumps(fields),
                                                        False, json.dumps(scalars), False, copies is not None,
                                                        "[]", json.dumps(sorted(include_names)), json.dumps(prefixes)))
-    if retained is not None and galaxy("RetainDialog").strip() in code:
-        from ..frontend.recovery_ast import index
-        if retains_dialog(code,index(code)):
-            retained.update(projection.get("retainedWindows", {}))
+    if retained is not None:
+        candidates = projection.get("retainedWindows", {})
+        # Sentinel-only families never invoke the destroy-to-hide helper.
+        # Their proof also applies in a map without that generated function.
+        if "c_invalidDialogId" not in include_names:
+            retained.update((path, row) for path, row in candidates.items() if row[3:] == ["presence"])
+        if galaxy("RetainDialog").strip() in code:
+            from ..frontend.recovery_ast import index
+            if retains_dialog(code,index(code)):
+                retained.update((path, row) for path, row in candidates.items() if len(row)==3)
     if conditional is not None:
         conditional.update(projection.get("conditionalWindows", {}))
     if selector_windows is not None:

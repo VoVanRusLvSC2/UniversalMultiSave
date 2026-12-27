@@ -12,7 +12,7 @@ def verify(stream, ends, rows, *, packed_script=False):
     if (len(conditional)!=len(promoted) or {r[2] for r in conditional}!=promoted
             or not promoted<={r[2] for r in entries}):
         raise ValueError("Incomplete conditional dialog inventory")
-    retained = [r.split("\t") for r in rows if r.startswith("RetainedWindow50\t")]
+    retained = [r.split("\t") for r in rows if r.startswith(("RetainedWindow50\t","PresenceWindow50\t"))]
     pending = {r.split("\t")[2] for r in rows if r.startswith("Partial\tDialog\t") and "\tRetained dialog." in r}
     proven = {r.split("\t")[2] for r in rows if r.startswith("Supported\tDialog\t")
               and "\tRetained family history." in r}
@@ -80,10 +80,10 @@ def verify(stream, ends, rows, *, packed_script=False):
         if packed.count("".join(t.text for t in tokens(galaxy("ConditionalChild50"))))!=1:
             raise ValueError("Damaged conditional family validator")
         for record in conditional+retained:
-            verify_family(record,rows,words,ends,phases,packed)
+            verify_family(record,rows,words,ends,phases,packed,packed_script)
 
 
-def verify_family(record,rows,words,ends,phases,packed):
+def verify_family(record,rows,words,ends,phases,packed,packed_script):
     from ..compiler.dialogs import retirement
     _,kind,parent,callback,trigger,roster = record
     children = roster.split(",")
@@ -91,7 +91,13 @@ def verify_family(record,rows,words,ends,phases,packed):
     startup = f"Supported\ttrigger\t{trigger}\tSingle startup binding {callback}, TriggerAddEventMapInit."
     bindings = [r.split("\t")[2] for r in rows if r.startswith("BuilderControl49\tControl\t")
                 and r.split("\t")[3]==parent and r.split("\t")[5]=="Child"]
-    recurring=record[0]=="RetainedWindow50"
+    recurring=record[0] in ("RetainedWindow50","PresenceWindow50")
+    if record[0]=="PresenceWindow50" and packed_script:
+        tests = sum(1 for i in range(1,len(words)-1)
+                    if words[i] in ("==","!=") and
+                    (words[i-1],words[i+1]) in ((parent,"c_invalidDialogId"),("c_invalidDialogId",parent)))
+        if not tests or str(tests)!=trigger:
+            raise ValueError("Missing or changed dialog presence tests "+parent)
     if recurring and (not trigger.isdecimal() or int(trigger)<1 or not callback):
         raise ValueError("Invalid retained dialog reference "+parent)
     if (kind!="Dialog" or len(set(children))!=len(children) or sorted(children)!=sorted(bindings)

@@ -33,7 +33,9 @@ def bind_conditional(candidates, graph, private, children, includes, report, tri
     # A range has a complete current-generation codec. Its final verdict
     # additionally depends on preserving all previous generations.
     supported.update(r.split("\t")[2] for r in report if r.startswith("RefreshMeter50\tControl\t"))
-    for path,(callback,trigger,members) in sorted({**(retained or {}), **candidates}.items()):
+    for path, candidate in sorted({**(retained or {}), **candidates}.items()):
+        callback,trigger,members,*origin = candidate
+        observed = origin == ["presence"]
         recurring = path not in candidates
         row=f"Partial\tDialog\t{path}\tUI-only builder and live controls"
         isolated = path not in graph.builder_surfaces
@@ -42,7 +44,7 @@ def bind_conditional(candidates, graph, private, children, includes, report, tri
             # dialog builder is seen. Require both the actual constructor and
             # the full family proof before switching on the surface checks.
             row=f"Partial\tDialog\t{path}\tAST isolated UI lifetime, live properties only"
-            if (recurring or path not in builders or "[" in path or path in graph.windows
+            if ((recurring and not observed) or path not in builders or "[" in path or path in graph.windows
                     or path in graph.fixed_windows or path in graph.private_windows):
                 continue
         if report.count(row)!=1 or path in private or not members:
@@ -77,7 +79,8 @@ def bind_conditional(candidates, graph, private, children, includes, report, tri
             # previous allocations is independent and still unverified.
             report[report.index(row)]=(f"Partial\tDialog\t{path}\tRetained dialog. Future family retirement checked. "
                                        "Previous instance history unverified.")
-            report.append(f"RetainedWindow50\tDialog\t{path}\t{callback}\t{trigger}\t{','.join(members)}")
+            tag = "PresenceWindow50" if observed else "RetainedWindow50"
+            report.append(f"{tag}\tDialog\t{path}\t{callback}\t{trigger}\t{','.join(members)}")
             continue
         report[report.index(row)]=(f"Supported\tDialog\t{path}\tConditional startup dialog. Explicit absence, "
                                    "ordered children, trigger ownership and mapped visibility checked.")
