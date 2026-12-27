@@ -570,6 +570,8 @@ void libA55E0401_gf_GuiStopWatch ();
 void libA55E0401_gf_GuiGrid ();
 bool libA55E0401_gf_GuiTick (bool lp_testConds, bool lp_runActions);
 void libA55E0401_gf_GuiForgetSight (int lp_p, region lp_area, int lp_state);
+bool libA55E0401_gf_GuiCheckFog ();
+void libA55E0401_gf_GuiResumeFog ();
 void libA55E0401_gf_GuiFogIO (bool lp_save);
 void libA55E0401_gf_GuiPanelIO (int lp_id, string lp_key, bool lp_save);
 void libA55E0401_gf_GuiControlIO (int lp_id, string lp_key, bool lp_save);
@@ -12748,6 +12750,109 @@ void libA55E0401_gf_GuiForgetSight (int lp_p, region lp_area, int lp_state) {
     }
 }
 
+bool libA55E0401_gf_GuiCheckFog () {
+    // Variable Declarations
+    string lv_header;
+    string lv_modes;
+    string lv_scan;
+    int lv_size;
+    int lv_w;
+    int lv_h;
+    int lv_p;
+    int lv_reader;
+    int lv_cursor;
+    string lv_k;
+    point lv_edge;
+
+    // Automatic Variable Declarations
+    // Variable Initialization
+
+    // Implementation
+    lv_header = libA55E0401_gf_GuiGet("grid");
+    lv_modes = libA55E0401_gf_GuiGet("fogModes");
+    lv_scan = libA55E0401_gf_GuiGet("fogScan");
+    lv_size = libA55E0401_gf_GuiI(lv_header, 1);
+    lv_p = 1;
+    if ((lv_header == "")) {
+        return ((lv_modes == "") && (lv_scan == ""));
+    }
+
+    if ((((lv_size < 2) || (lv_size > 16)) == true)) {
+        return false;
+    }
+
+    lv_edge = RegionGetBoundsMax(RegionEntireMap());
+    lv_w = (((FixedToInt(PointGetX(lv_edge)) + lv_size) - 1) / lv_size);
+    lv_h = (((FixedToInt(PointGetY(lv_edge)) + lv_size) - 1) / lv_size);
+    if ((((((lv_w <= 0) || (lv_h <= 0)) || ((((lv_w + 29) / 30) * lv_h) > 2304)) || (lv_header != ((((libA55E0401_gf_GuiNum(lv_size) + " ") + libA55E0401_gf_GuiNum(lv_w)) + " ") + libA55E0401_gf_GuiNum(lv_h)))) == true)) {
+        return false;
+    }
+
+    if ((((lv_modes == "") && (lv_scan == "")) == true)) {
+        return true;
+    }
+
+    if ((((((lv_modes != "1") && (lv_modes != "2")) && (lv_modes != "3")) && (lv_modes != "4")) == true)) {
+        return false;
+    }
+
+    if ((lv_scan != "")) {
+        lv_reader = libA55E0401_gf_GuiI(lv_scan, 1);
+        lv_cursor = libA55E0401_gf_GuiI(lv_scan, 2);
+        if (((((((lv_reader <= 0) || (lv_reader >= c_maxPlayers)) || (lv_cursor < 0)) || (lv_cursor >= (lv_w * lv_h))) || (lv_scan != ((libA55E0401_gf_GuiNum(lv_reader) + " ") + libA55E0401_gf_GuiNum(lv_cursor)))) == true)) {
+            return false;
+        }
+
+    }
+
+    while ((lv_p < c_maxPlayers)) {
+        if ((libA55E0401_gf_GuiGet(("user" + libA55E0401_gf_GuiNum(lv_p))) == "1")) {
+            lv_k = (("fog" + libA55E0401_gf_GuiNum(lv_p)) + "_");
+            if ((((((libA55E0401_gf_GuiGet((lv_k + "ok")) != "1") || (libA55E0401_gf_GuiGet((lv_k + "fill")) != libA55E0401_gf_GuiNum(libA55E0401_gf_GuiInt((lv_k + "fill"))))) || (libA55E0401_gf_GuiInt((lv_k + "fill")) < 0)) || (libA55E0401_gf_GuiInt((lv_k + "fill")) > (c_fillTypeUnexplored + 1))) == true)) {
+                return false;
+            }
+
+        }
+
+        lv_p = (lv_p + 1);
+    }
+    return true;
+}
+
+void libA55E0401_gf_GuiResumeFog () {
+    // Variable Declarations
+    string lv_scan;
+    int lv_size;
+    int lv_source;
+
+    // Automatic Variable Declarations
+    // Variable Initialization
+
+    // Implementation
+    lv_scan = libA55E0401_gf_GuiGet("fogScan");
+    lv_size = libA55E0401_gf_GuiI(libA55E0401_gf_GuiGet("grid"), 1);
+    if ((((libA55E0401_gv_ums_track == false) || (lv_size == 0)) == true)) {
+        return ;
+    }
+
+    if ((((lv_size != libA55E0401_gv_ums_cell) || (libA55E0401_gv_ums_chunks == 0)) == true)) {
+        libA55E0401_gv_ums_cell = lv_size;
+        libA55E0401_gf_GuiGrid();
+    }
+
+    libA55E0401_gv_ums_reader = 1;
+    libA55E0401_gv_ums_cursor = 0;
+    if ((lv_scan != "")) {
+        lv_source = libA55E0401_gf_GuiI(lv_scan, 1);
+        if (((((libA55E0401_gv_ums_dest[lv_source] > 0) && (libA55E0401_gv_ums_dest[lv_source] < c_maxPlayers)) && libA55E0401_gf_GuiHuman(libA55E0401_gv_ums_dest[lv_source])) == true)) {
+            libA55E0401_gv_ums_reader = libA55E0401_gv_ums_dest[lv_source];
+            libA55E0401_gv_ums_cursor = libA55E0401_gf_GuiI(lv_scan, 2);
+        }
+
+    }
+
+}
+
 void libA55E0401_gf_GuiFogIO (bool lp_save) {
     // Variable Declarations
     int lv_p;
@@ -12782,6 +12887,7 @@ void libA55E0401_gf_GuiFogIO (bool lp_save) {
 
     }
     if ((lp_save == true)) {
+        libA55E0401_gf_GuiPut("fogScan", ((libA55E0401_gf_GuiNum(libA55E0401_gv_ums_reader) + " ") + libA55E0401_gf_GuiNum(libA55E0401_gv_ums_cursor)));
         libA55E0401_gf_GuiPut("fogModes", libA55E0401_gf_GuiNum(((1 + libA55E0401_gf_GuiNumber(libA55E0401_gf_GuiBit(VisIsEnabled(c_visTypeMask)))) + (2 * libA55E0401_gf_GuiNumber(libA55E0401_gf_GuiBit(VisIsEnabled(c_visTypeFog)))))));
     }
 
@@ -17404,6 +17510,14 @@ bool libA55E0401_gf_GuiValid (bool lp_verifyChecksum) {
         return false;
     }
 
+    if ((((((libA55E0401_gf_GuiGet("grid") != "") || (libA55E0401_gf_GuiGet("fogModes") != "")) || (libA55E0401_gf_GuiGet("fogScan") != "")) && (libA55E0401_gf_GuiCheckFog() == false)) == true)) {
+        if ((libA55E0401_gv_ums_saving == true)) {
+            libA55E0401_gv_ums_error = "Invalid exploration grid";
+        }
+
+        return false;
+    }
+
     if ((((((libA55E0401_gf_GuiInt("svN") < 0) || (libA55E0401_gf_GuiInt("svN") > 4096)) || (libA55E0401_gf_GuiInt("sqN") < 0)) || (libA55E0401_gf_GuiInt("sqN") > 512)) == true)) {
         if ((libA55E0401_gv_ums_saving == true)) {
             libA55E0401_gv_ums_error = "Invalid scenario counts";
@@ -19270,6 +19384,7 @@ bool libA55E0401_gf_GuiRebuild () {
 
     libA55E0401_gf_GuiStep(90, "Restoring vision and camera");
     libA55E0401_gf_GuiView(false);
+    libA55E0401_gf_GuiResumeFog();
     libA55E0401_gf_GuiFogIO(false);
     DataTableSetString(true, "UMS.Block", "");
     if (((libA55E0401_gf_GuiRestoreHooks(19) == false) == true)) {

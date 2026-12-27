@@ -615,6 +615,7 @@ bool ums_rebuild() {
     }
     ums_step(90,"Restoring vision and camera");
     ums_view(false);
+    ums_resumeFog();
     ums_fogIO(false);
     DataTableSetString(true,"UMS.Block","");
     if (!ums_restoreHooks(19)) { return false; }

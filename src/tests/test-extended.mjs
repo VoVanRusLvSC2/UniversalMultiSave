@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import vm from 'node:vm';
+import {bankFixture} from './bank-fixture.mjs';
 import assert from 'node:assert/strict';
 const state={},cache={},hits=[];
 const api={
@@ -20,7 +21,7 @@ for(const [file,names] of [['Core',['ums_packUnit','ums_unitField','ums_record']
  for(const name of names){
   const start=code.indexOf(' '+name+'(');
   const fn=code.slice(start,code.indexOf('\n}',start)+2).replace(/^ (\w+)\(([^)]*)\)/,(_,n,a)=>'function '+n+'('+a.replace(/\w+ (\w+)/g,'$1')+')').replace(/^    (int|unit|point|bool|string|timer) /gm,'    let ');
-  vm.runInNewContext(fn.replaceAll('row/4','Math.trunc(row/4)').replaceAll('x/30','Math.trunc(x/30)'),api);
+  vm.runInNewContext(fn.replace(/(\(FixedToInt\(PointGet[XY]\(edge\)\)\+\w+-1\)\/\w+|\(\w+\+29\)\/30)/g,"Math.trunc($1)").replaceAll('row/4','Math.trunc(row/4)').replaceAll('x/30','Math.trunc(x/30)'),api);
  }
 }
 for(const size of [500,1000,2000,4000,9000]){
@@ -54,14 +55,14 @@ function use(file,name){
  const code=fs.readFileSync('mod/'+file+'.galaxy','utf8');
  const start=code.indexOf(' '+name+'(');
  const fn=code.slice(start,code.indexOf('\n}',start)+2).replace(/^ (\w+)\(([^)]*)\)/,(_,n,a)=>'function '+n+'('+a.replace(/\w+ (\w+)/g,'$1')+')').replace(/^    (int|unit|point|bool|string|timer|fixed|abilcmd|order) /gm,'    let ');
- vm.runInNewContext(fn.replaceAll('row/4','Math.trunc(row/4)').replaceAll('x/30','Math.trunc(x/30)'),api);
+ vm.runInNewContext(fn.replace(/(\(FixedToInt\(PointGet[XY]\(edge\)\)\+\w+-1\)\/\w+|\(\w+\+29\)\/30)/g,"Math.trunc($1)").replaceAll('row/4','Math.trunc(row/4)').replaceAll('x/30','Math.trunc(x/30)'),api);
 }
 for(const fn of ['ums_sharedCost','ums_pair','ums_abilityState','ums_costs'])use('Advanced',fn);
 api.ums_costs(1,'1',true);costs.fill(9);
 for(let pass=0;pass<20;pass++){api.ums_costPass++;api.ums_costs(1,'1',false);}
 assert.deepEqual(costs,[15,3,7,2,1,3,5]);assert.equal(api.ums_verified,20);
 const areas=[];
-Object.assign(api,{VisIsEnabled:()=>true,VisEnable(){},c_visTypeMask:0,c_visTypeFog:1,ums_bit:v=>v?"1":"0",ums_fogFill:[0,0,0],ums_track:true,ums_cell:4,ums_width:60,ums_height:2,ums_chunks:2,ums_bits:[[],[1,2,0,0],[4,0,0,0]],
+Object.assign(api,{VisIsEnabled:()=>true,VisEnable(){},c_visTypeMask:0,c_visTypeFog:1,ums_bit:v=>v?"1":"0",ums_fogFill:[0,0,0],ums_track:true,ums_reader:1,ums_cursor:0,ums_cell:4,ums_width:60,ums_height:2,ums_chunks:2,ums_bits:[[],[1,2,0,0],[4,0,0,0]],
  ums_scanned:[false,true,false],ums_dest:[0,2,1],ums_human:()=>true,c_maxPlayers:3,ums_int:k=>Number(state[k]??0),
  RegionEntireMap:()=>null,RegionRect:(...a)=>a,IntToFixed:x=>x,VisExploreArea:(...a)=>areas.push(a)});
 use('Fog','ums_fogIO');
@@ -72,6 +73,63 @@ assert.deepEqual(api.ums_bits[1],[4,0,0,0]);
 api.ums_cell=8;api.ums_fogIO(false);assert.equal(areas.length,5);
 console.log('PASS 20 cooldown and charge restores, sparse grid, remapping, incomplete and incompatible fog');
 
+
+
+// A map can change its sampling resolution between save and restore.
+// Validate the source grid before changing any live state, including in
+// a new session where the reader is assigned to another player.
+Object.assign(api,{
+  RegionGetBoundsMax:()=>[239,7],FixedToInt:Math.trunc,
+  PointGetX:p=>p[0],PointGetY:p=>p[1],c_fillTypeUnexplored:3,
+  ums_cell:4,ums_reader:1,ums_cursor:117
+});
+for(const name of ["ums_grid","ums_checkFog","ums_resumeFog"])use("Fog",name);
+// ums_capture starts with a cleared bank section. Zero words are sparse.
+for (const k of Object.keys(state)) delete state[k];
+state.user1=state.user2="1";
+api.ums_fogIO(true);
+assert.equal(api.ums_checkFog(),true);
+assert.equal(state.fogScan,"1 117");
+const {record:fogBank,env:bankReader}=bankFixture();
+Object.assign(state,fogBank);
+Object.assign(bankReader,{c_maxPlayers:3,ums_checkFog:api.ums_checkFog,
+  ums_src:state,ums_get:api.ums_get,ums_int:api.ums_int,UMSX_TotalKeyCount:()=>Object.keys(state).length});
+for (const saving of [true,false]){
+  bankReader.ums_saving=saving;
+  assert.equal(bankReader.ums_valid(!saving),true);
+  delete state.fog1_ok;
+  assert.equal(bankReader.ums_valid(!saving),false);
+  state.fog1_ok="1";
+}
+for(const [k,v] of [
+  ["grid",""],["grid","4 60 3"],["grid","0 60 2"],["grid","4 60 2 x"],
+  ["fogModes","0"],["fogModes","5"],["fogModes",""],["fogScan","1 120"],
+  ["fogScan","3 0"],["fogScan","1 -1"],["fogScan","2 03"],
+  ["fog2_ok",""],["fog1_fill","5"],["fog1_fill",""]
+]){
+  const original=state[k];
+  state[k]=v;
+  assert.equal(api.ums_checkFog(),false,k+"="+v);
+  state[k]=original;
+}
+assert.equal(areas.length,5);
+const correct=api.ums_bits.map(a=>[...a]);
+for(let pass=0;pass<100;pass++){
+  api.ums_cell=8;api.ums_grid();
+  api.ums_bits[1][0]=42;
+  assert.equal(api.ums_checkFog(),true);
+  api.ums_resumeFog();
+  assert.deepEqual([api.ums_cell,api.ums_width,api.ums_height,api.ums_chunks],[4,60,2,2]);
+  assert.deepEqual([api.ums_reader,api.ums_cursor],[2,117]);
+  areas.length=0; api.ums_fogIO(false);
+  assert.deepEqual(api.ums_bits,[[],correct[2],correct[1]]);
+  assert.equal(areas.length,5);
+}
+delete state.fogScan;
+api.ums_resumeFog();
+assert.deepEqual([api.ums_reader,api.ums_cursor],[1,0]);
+assert.equal(api.ums_checkFog(),true);
+console.log("PASS preflight, cross-resolution rollback x100, remapped scan and legacy restart");
 
 // A legacy movie exposed the whole 62 x 64 grid, including a partial last word.
 const modes=[true,true], fills=[];

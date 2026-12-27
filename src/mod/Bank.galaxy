@@ -97,6 +97,10 @@ bool ums_valid(bool verifyChecksum) {
     int bag;
     int bits;
     if (ums_get("format")!="12" || ums_get("map")!=ums_map || ums_int("version")!=ums_version || ums_int("users")<1 || ums_int("users")>=c_maxPlayers) { if (ums_saving) { ums_error="Invalid metadata"; } return false; }
+    if ((ums_get("grid")!="" || ums_get("fogModes")!="" || ums_get("fogScan")!="") && !ums_checkFog()) {
+        if (ums_saving) { ums_error="Invalid exploration grid"; }
+        return false;
+    }
     if (ums_int("svN")<0 || ums_int("svN")>4096 || ums_int("sqN")<0 || ums_int("sqN")>512) { if (ums_saving) { ums_error="Invalid scenario counts"; } return false; }
     if (ums_int("logN")<0 || ums_int("logN")>24 || ums_int("trN")<0 || ums_int("trN")>1024) { if (ums_saving) { ums_error="Invalid trigger counts"; } return false; }
     if (shots<0 || shots>8192 || shots>UMSX_TotalKeyCount(ums_src,ums_sec)) { if (ums_saving) { ums_error="Invalid missile count"; } return false; }

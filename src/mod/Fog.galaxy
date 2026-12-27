@@ -127,6 +127,66 @@ void ums_forgetSight(int p,region area,int state) {
         y+=1;
     }
 }
+// Validate saved geometry independently of the current sampling resolution.
+// The selected bank can still be replaced by its sibling at this point.
+bool ums_checkFog() {
+    string header=ums_get("grid");
+    string modes=ums_get("fogModes");
+    string scan=ums_get("fogScan");
+    int size=ums_i(header,1);
+    int w;
+    int h;
+    int p=1;
+    int reader;
+    int cursor;
+    string k;
+    point edge;
+    if (header=="") { return modes=="" && scan==""; }
+    if (size<2 || size>16) { return false; }
+    edge=RegionGetBoundsMax(RegionEntireMap());
+    w=(FixedToInt(PointGetX(edge))+size-1)/size;
+    h=(FixedToInt(PointGetY(edge))+size-1)/size;
+    if (w<=0 || h<=0 || ((w+29)/30)*h>2304 ||
+        header!=ums_num(size)+" "+ums_num(w)+" "+ums_num(h)) { return false; }
+    if (modes=="" && scan=="") { return true; }
+    if (modes!="1" && modes!="2" && modes!="3" && modes!="4") { return false; }
+    if (scan!="") {
+        reader=ums_i(scan,1);
+        cursor=ums_i(scan,2);
+        if (reader<=0 || reader>=c_maxPlayers || cursor<0 || cursor>=w*h ||
+            scan!=ums_num(reader)+" "+ums_num(cursor)) { return false; }
+    }
+    while (p<c_maxPlayers) {
+        if (ums_get("user"+ums_num(p))=="1") {
+            k="fog"+ums_num(p)+"_";
+            if (ums_get(k+"ok")!="1" || ums_get(k+"fill")!=ums_num(ums_int(k+"fill")) ||
+                ums_int(k+"fill")<0 || ums_int(k+"fill")>c_fillTypeUnexplored+1) { return false; }
+        }
+        p+=1;
+    }
+    return true;
+}
+// Use the bank's cell size for replay. A different live sampling size
+// must not silently preserve exploration from after the checkpoint.
+void ums_resumeFog() {
+    string scan=ums_get("fogScan");
+    int size=ums_i(ums_get("grid"),1);
+    int source;
+    if (!ums_track || size==0) { return; }
+    if (size!=ums_cell || ums_chunks==0) {
+        ums_cell=size;
+        ums_grid();
+    }
+    ums_reader=1;
+    ums_cursor=0;
+    if (scan!="") {
+        source=ums_i(scan,1);
+        if (ums_dest[source]>0 && ums_dest[source]<c_maxPlayers && ums_human(ums_dest[source])) {
+            ums_reader=ums_dest[source];
+            ums_cursor=ums_i(scan,2);
+        }
+    }
+}
 // Transfer sampled exploration masks by player.
 void ums_fogIO(bool save) {
     int p=1;
@@ -145,6 +205,7 @@ void ums_fogIO(bool save) {
     if (save) { ums_put("grid",ums_num(ums_cell)+" "+ums_num(ums_width)+" "+ums_num(ums_height)); }
     else if (ums_get("grid")!=ums_num(ums_cell)+" "+ums_num(ums_width)+" "+ums_num(ums_height)) { return; }
     if (save) {
+        ums_put("fogScan",ums_num(ums_reader)+" "+ums_num(ums_cursor));
         ums_put("fogModes",ums_num(1+ums_number(ums_bit(VisIsEnabled(c_visTypeMask)))+2*ums_number(ums_bit(VisIsEnabled(c_visTypeFog)))));
     }
     legacy=false;

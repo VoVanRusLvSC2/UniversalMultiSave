@@ -36,7 +36,7 @@ for(const rescue of [false,true]){
             ums_measure:()=>true
         };
         for(const name of ['step','rebuildDialogs','extra','int','real','get','table','logIO',
-                           'triggerIO','sequenceIO','directIO','view','fogIO']){
+                           'triggerIO','sequenceIO','directIO','view','resumeFog','fogIO']){
             env['ums_'+name]=()=>0;
         }
         env.UMS_SetMissionTime=()=>{};
