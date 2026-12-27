@@ -764,6 +764,12 @@ def generate(
         signature = (signature, "stock-routes47", routes)
         from .verification.ui_contracts import describe_layouts
         describe_layouts(report, routes)
+        from .compiler.startup_windows import static_bindings
+        hooks = static_bindings(source, routes, fixed_triggers, scripts.include_names)
+        # Reuse the scoped save adapter and the same three-phase packed
+        # verification as isolated XML frames from included libraries.
+        external_layouts.update(hooks)
+        passive.update(hooks)
         for i,entry in enumerate(report):
             parts=entry.split("\t",3)
             if (parts[:2]==["Partial","Control"] and parts[2] in passive and

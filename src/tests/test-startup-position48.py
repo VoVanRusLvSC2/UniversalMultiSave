@@ -33,6 +33,11 @@ def check(body):
     return verify_stock_panels(stream,pairs(stream),report.splitlines())
 
 assert check(code)==1
+anchor = "void MoveOther(int other){DialogControlSetPositionRelative(other,PlayerGroupAll(),c_anchorTop,gv_ui,c_anchorTop,0,0);}"
+anchored, details = generate(source + anchor, [], [], expanded=True)
+assert "StartupPosition48\tControl\tgv_ui" in details
+stream = list(tokens(anchored))
+assert verify_stock_panels(stream, pairs(stream), details.splitlines()) == 1
 for phase in range(3):
     args=f'gv_ui,"UI/Body",{phase}'
     try:
@@ -42,6 +47,9 @@ for phase in range(3):
     else:
         raise AssertionError(phase)
 for change in (
+    source + anchor.replace("(other,", "(gv_ui,"),
+    source + anchor.replace("Relative(", "RelativeCustom("),
+    source + anchor.replace(",0,0);", ",0);"),
     source.replace("Register();","Register();Register();"),
     source.replace("return true;\n}", "Other(DialogControlLastCreated());return true;\n}"),
     source+'void Move(){gv_ui=42;}',
@@ -52,6 +60,17 @@ for change in (
 ):
     _,bad=generate(change,[],[],expanded=True)
     assert "StartupPosition48\t" not in bad,change
+
+from check_dialog_routes import verify_external_layouts
+idle = source.replace("DialogControlSetPosition(gv_ui,PlayerGroupAll(),c_anchorTop,0,50);", "")
+hook, audit = generate(idle, [], [], expanded=True)
+assert "PassiveLayout49\tc_triggerControlTypePanel\tgv_ui" in audit, audit
+stream = list(tokens(hook))
+verify_external_layouts(stream, pairs(stream), audit.splitlines())
+for extra in ("Use(gv_ui);", "DialogControlSetSize(gv_ui,PlayerGroupAll(),1,1);",
+              "DialogControlDestroy(gv_ui);", "DialogControlSetVisible(gv_ui,PlayerGroupAll(),false);"):
+    _, bad = generate(idle + "void Change(){" + extra + "}", [], [], expanded=True)
+    assert "PassiveLayout49\t" not in bad and "StartupPosition48\t" not in bad, extra
 
 wrapped=source.replace("void InitMap(){Register();}", """void Reset(){gv_ui=c_invalidDialogControlId;}
 void Boot(){Reset();Register();}
@@ -108,6 +127,11 @@ record=source.replace("int gv_ui;", "struct Panel { int bar; }; Panel gv_ui;").r
 code,report=generate(record,[],[],expanded=True)
 assert "StartupSize49\tControl\tgv_ui.bar" in report,report[:700]
 assert check(code)==1
+anchor = "void MoveOther(int other){DialogControlSetPositionRelative(other,PlayerGroupAll(),c_anchorTop,gv_ui,c_anchorTop,0,0);}"
+anchored, details = generate(source + anchor, [], [], expanded=True)
+assert "StartupPosition48\tControl\tgv_ui" in details
+stream = list(tokens(anchored))
+assert verify_stock_panels(stream, pairs(stream), details.splitlines()) == 1
 for action in ("void Alias(){Other(gv_ui);}", "void Toggle(){DialogControlSetVisible(gv_ui.bar,PlayerGroupAll(),true);}"):
     assert "StartupSize49" not in generate(record+action,[],[],expanded=True)[1]
 assert "StartupSize49" not in generate(record.replace("UI/Other","UI/B"),[],[],expanded=True)[1]

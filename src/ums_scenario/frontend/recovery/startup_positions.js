@@ -97,6 +97,9 @@ function umsStartupPositions(file, body, chain, output, ctx) {
         if(!plan || plan.assign.left===n) continue;
         if(tag(p)==="VariableDeclaration" && p.parent===file && !p.initializer && p.name===n &&
             spell(p.type)==="int" && !plan.declared) {plan.declared=true;continue;}
+        // Relative placement mutates argument 0. Argument 3 only supplies
+        // the anchor. A repeated target or any escaping use fails separately.
+        if(direct(p,"DialogControlSetPositionRelative") && p.arguments[3]===n) continue;
         if(direct(p,"DialogControlSetSize") && p.arguments[0]===n) {plan.sized=true;continue;}
         if(direct(p,"DialogControlSetPosition") && p.arguments[0]===n) {plan.writes++;continue;}
         if(tag(p)==="BinaryExpression" && p.left===n && spell(p.operatorToken)==="=" &&
@@ -119,7 +122,7 @@ function umsStartupPositions(file, body, chain, output, ctx) {
         plans.delete(plan.field);
     }
     for(const plan of plans.values()) {
-        if(plan.declared && plan.writes && paths.get(plan.path.toLowerCase())===1 &&
+        if(plan.declared && (plan.writes || !plan.sized) && paths.get(plan.path.toLowerCase())===1 &&
            ![...prefixes].some(prefix=>plan.path.slice(1,-1).toLowerCase().startsWith(prefix)))
             output.push([plan.field,plan.path,plan.writes,chain[0],chain[1],plan.sized]);
     }

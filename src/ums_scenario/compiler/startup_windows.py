@@ -46,6 +46,21 @@ def bind(source, owners, kinds, eligible, blocked, includes, builders, report):
     return plans
 
 
+def static_bindings(source, routes, triggers, excluded):
+    """Only capture identity for unique startup hooks without script-owned writes."""
+    facts = index(source)
+    if facts["errors"]:
+        return set()
+    bindings = dict(routes)
+    result = set()
+    for field, layout, writes, callback, trigger, sized in facts.get("widgets", {}).get("startupPositions", ()):
+        if writes or sized or triggers.get(trigger) != callback or field.split(".")[0] in excluded:
+            continue
+        if bindings.get(field) == [[[], "c_triggerControlTypePanel", layout]]:
+            result.add(field)
+    return result
+
+
 def positions(source, routes, positioned, triggers, excluded, report):
     """Cover only authored geometry on one immutable, startup-bound stock path."""
     if not routes or not positioned or not source:
@@ -56,7 +71,7 @@ def positions(source, routes, positioned, triggers, excluded, report):
     bindings = dict(routes)
     result = {}
     for field, layout, writes, callback, trigger, sized in facts.get("widgets", {}).get("startupPositions", ()):
-        if field.split(".")[0] in excluded or field not in positioned or triggers.get(trigger) != callback:
+        if not writes or field.split(".")[0] in excluded or field not in positioned or triggers.get(trigger) != callback:
             continue
         button=not sized and bindings.get(field)==[[[], "c_triggerControlTypeButton", layout]]
         if not button and bindings.get(field) != [[[], "c_triggerControlTypePanel", layout]]:
