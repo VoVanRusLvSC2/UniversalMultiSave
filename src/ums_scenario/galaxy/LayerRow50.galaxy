@@ -1,0 +1,10 @@
+// Replacing one missing sprite on top changes compositing. A broken
+// generation must be replaced as one window in original creation order.
+bool UMSF50_Layers@id() {
+    int i0=@low;
+    while (i0<@high) {
+        @checks
+        i0+=1;
+    }
+    return true;
+}

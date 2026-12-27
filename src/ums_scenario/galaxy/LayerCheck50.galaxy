@@ -1,0 +1,4 @@
+if ((UMS_LoadInt(k+"Slot47")==2)!=((@inRange) && UMS_LoadInt("@parentSlot47")==2)) {
+    DataTableSetString(true,"UMS.Block","Inconsistent image row "+k);
+    return false;
+}

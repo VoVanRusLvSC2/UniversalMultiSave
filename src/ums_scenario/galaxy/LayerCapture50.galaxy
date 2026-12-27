@@ -1,0 +1,3 @@
+if (UMSL47_Owns(k,false,@field) && UMSL47_DialogLive(@field) && !UMSF50_Layers@id()) {
+    DataTableSetString(true,"UMS.Block","Missing image row "+k);
+}

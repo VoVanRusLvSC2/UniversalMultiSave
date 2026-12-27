@@ -79,6 +79,20 @@ function umsJournalRows(stmts,ctx) {
         }
         if(i<5 || tag(loop)!=="ForStatement" || tag(loop.statement)!=="Block") continue;
         const [make,bind,background,show,init]=stmts.slice(i-5,i).map(expr);
+        if(ctx.layerRows) {
+            let span=range(loop,init);
+            const test=unwrap(loop.condition), step=loop.incrementor;
+            if(!span && !loop.initializer && binary(init)==="=" && ints.get(id(init.left)) &&
+               binary(test)==="<=" && id(test.left)===id(init.left) && binary(step)==="+=" &&
+               id(step.left)===id(init.left) && literal(step.right)===1) {
+                const low=literal(init.right), end=value(test.right);
+                if(0<=low && low<=end && end<512) span=[id(init.left),low,end+1];
+            }
+            if(span) {
+                const row=umsLayerRow(stmts,i,ctx,ints,native,span);
+                if(row) ctx.layerRows.push(row);
+            }
+        }
         if(!native(make,"DialogCreate") || !make.arguments.every(stable) ||
            binary(bind)!=="=" || !last(bind.right,"DialogLastCreated")) continue;
         const owner=id(bind.left);

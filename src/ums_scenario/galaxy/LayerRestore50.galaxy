@@ -1,0 +1,4 @@
+if (UMS_LoadInt(k+"Slot47")==2 && UMSL47_Owns(k,false,@field) && UMSL47_DialogLive(@field) && !UMSF50_Layers@id()) {
+    UMSL47_DialogDestroy(@field);
+    @field=0;
+}

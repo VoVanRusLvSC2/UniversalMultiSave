@@ -731,7 +731,7 @@ def generate(
     if expanded and scripts.scalar_widgets:
         from .compiler.dialogs import observed_families, expand_fixed_controls
         recipes = scripts.scalar_widgets
-        if scripts.loop_payloads:
+        if scripts.loop_payloads or scripts.loop_children:
             from .compiler.dialogs import complete_row_recipes
             recipes = complete_row_recipes(rows, scripts, observed, conflicts)
         scalar = observed_families(recipes, observed, report, scripts.borrowed_controls)
@@ -901,8 +901,9 @@ def generate(
     loop_children = loop_repairs(rows,scripts,scalar,observed,conflicts) if scalar else {}
     if loop_children:
         signature=(signature,"loop-children50",sorted(loop_children.items()))
-        for child,(host,lo,hi,_) in sorted(loop_children.items()):
-            report.append(f"LoopRepair50\tControl\t{child}\t{host}\t{lo}\t{hi}")
+        from .compiler.layer_rows import describe as describe_row
+        for child, rec in sorted(loop_children.items()):
+            report.append(describe_row(child, *rec))
     factory_positions = {key for registry in (rebuild, scalar) for key,(parent,_) in registry.items() if parent}
     factory_positions.update(loop_children)
     if factory_positions:
@@ -1052,6 +1053,9 @@ def generate(
         children = {name: pair for name, pair in children.items() if name in controls_to_bind and name not in shared}
         if scalar or rebuild:
             lines.append(galaxy("WidgetPreflight"))
+        if loop_children:
+            from .compiler.layer_rows import guards
+            lines.extend(guards(loop_children))
         for name, (parent, body) in scalar.items():
             ident = binding_key(name, "Control" if parent else "Dialog")
             lines.append(f"void UMSX_Scalar{ident}() {{\n{body}\n}}")
@@ -1497,9 +1501,13 @@ def generate(
         *counts
     )
     if expanded:
+        # A check may come from any emitter, including nested array claims.
+        # Derive the local index set once instead of maintaining two partial
+        # lists of emitters which silently miss newly added array families.
+        check_rank=max((len(dims) for _,_,dims in rows), default=0)
         prepare=galaxy("PrepareUI")
         if stock_checks:
-            dims=max(len(d) for path,_,d in rows if path in panel_plans or path in graph.image_cells or path in passive or path in positioned or path in seat_pairs or path in graph.delayed_clicks or path in graph.registered_windows or (shared_recipes and path in shared_recipes.stock))
+            dims=check_rank
             if shared_recipes and shared_recipes.stock:
                 dims=max(dims,1)
             declarations=["    string k;"] + [f"    int i{i};" for i in range(dims)]
@@ -1527,7 +1535,7 @@ def generate(
                 "// Reject changed fields before the world is touched or a backup is chosen.",
                 "bool UMS_AutoCheckFields(bool testConds,bool runActions) {",
                 *(["    int p;", "    int mask;"] if shared else (["    int mask;"] if scripts.static_refs else [])),
-                *(["    string k;"] + [f"    int i{i};" for i in range(max((len(a) for path,t,a in rows if path in panel_plans or t == "TimerWindow" or t in bindings or path in geometries or path in selections or path in shared or path in paired or path in rebuild or path in live_links or path in graph.windows or path in unbound_cells or path in slot_plans or path in checked_boards),default=0))] if checks else []),
+                *(["    string k;"] + [f"    int i{i};" for i in range(check_rank)] if checks else []),
                 *([f'    if (runActions && UMS_LoadString("MapRevision42")!="" && UMS_LoadString("MapRevision42")!="{revision}") {{',
                    '        DataTableSetString(true,"UMS.Block","Different map revision"); return false;',
                    '    }'] if revision else []),

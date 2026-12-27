@@ -70,6 +70,10 @@ def complete_row_recipes(rows, scripts, observed, conflicts):
     recipes = scripts.scalar_widgets
     available = loop_repairs(rows, scripts, recipes, observed, conflicts)
     missing = {shape(path) for path in scripts.loop_payloads if path not in available}
+    from ..analysis.layer_rows import LayerSlots
+    for name, (_, _, _, args) in scripts.loop_children.items():
+        if isinstance(args, LayerSlots) and name not in {shape(p) for p in available}:
+            missing.add(name)
     if not missing:
         return recipes
     return {owner: recipe for owner, recipe in recipes.items()
@@ -86,9 +90,15 @@ def loop_repairs(rows, scripts, scalar, observed, conflicts):
             ready.add(path)
         key=shape(path)
         if (kind!="Control" or path not in observed or key not in scripts.loop_children
-                or key not in scripts.direct_claims or len(dims)!=1 or not path.endswith("[i0]")):
+                or key not in scripts.direct_claims):
             continue
         parent,lo,hi,body=scripts.loop_children[key]
+        from ..analysis.layer_rows import LayerSlots
+        if isinstance(body, LayerSlots):
+            if not body.valid(dims, hi):
+                continue
+        elif len(dims)!=1 or not path.endswith("[i0]"):
+            continue
         if (parent not in ready or "[" in parent or not 0<=lo<hi<=int(dims[0][1])
                 or key not in scripts.scalar_widgets[parent][2]
                 or any(name.split(".")[0].split("[")[0] in conflicts for name in (path,parent))):

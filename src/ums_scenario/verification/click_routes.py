@@ -98,7 +98,7 @@ def verify_click_routes(stream, ends, rows):
     expected.extend(r.split("\t") for r in rows if r.startswith("SelectorClick49\t"))
     selector_paths = {r.split("\t")[2] for r in rows if r.startswith("SelectorArray49\t")}
     selections = [r.split("\t") for r in rows if r.startswith("ClickSelection48\t")]
-    loop_paths = {r.split("\t")[2] for r in rows if r.startswith("LoopRepair50\tControl\t")}
+    loop_paths = {r.split("\t")[2] for r in rows if r.startswith(("LoopRepair50\tControl\t", "LayerRow50\tControl\t"))}
     # A generation-stamped array of windows owns a distinct child in each
     # cell. Dynamic pointer operands are valid only for this exact axis.
     owners = {r.split("\t")[2]:r.split("\t")[3] for r in rows if r.startswith("WidgetPreflight\t")}

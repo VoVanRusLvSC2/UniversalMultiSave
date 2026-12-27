@@ -480,7 +480,8 @@ def transfer(lines: list[str], plan: FieldLayout,
                             extra += validate_snapshot(("", (payload,), 0))
                             output.report.append(f"LoopPayload50\tControl\t{path}\t{payload}")
                         if loop_child:
-                            extra=galaxy("LoopRange50").replace("@low",str(lo)).replace("@high",str(hi)) + extra
+                            from .compiler.layer_rows import membership
+                            extra=membership(parent, lo, hi, args) + extra
                         widget_check(output.checks, path, parent, loops, lines[-1], extra, static_parent=bool(loop_child))
                         output.report.append(f"WidgetPreflight\t{t}\t{path}\t{parent or '-'}")
                     factory = "DialogCreate"
@@ -512,7 +513,10 @@ def transfer(lines: list[str], plan: FieldLayout,
                         owner_key=binding_key(parent,"Dialog")
                         guard=f'UMSL47_Owns("{owner_key}",false,{parent}) && UMSL47_DialogLive({parent})'
                         verified=f"({guard} && {verified})"
-                        create=f"if (i0>={lo} && i0<{hi} && {guard}) {{ {args} }}"
+                        # Layered rows are owned by the parent projection. Never
+                        # append a missing image above its siblings.
+                        create = (f"if (i0>={lo} && i0<{hi} && {guard}) {{ {args} }}"
+                                  if isinstance(args, str) else "")
                     if path in ui.scalar:
                         create = f"UMSX_Scalar{key}();"
                         if parent:
@@ -559,6 +563,9 @@ def transfer(lines: list[str], plan: FieldLayout,
                             recipe = "UMSF49_SaveEmptyWindow(k,@field); " + recipe
                         else:
                             recipe = recipe.replace("@field=0;", "@field=UMSF49_EmptyWindow(k);")
+                    if ui.loop_children and t=="Dialog":
+                        from .compiler.layer_rows import guard_window
+                        recipe = guard_window(ui.loop_children, path, save, recipe)
                     if path in indexed_repairs:
                         from .compiler.widget_factory import repair_indexed
                         recipe = repair_indexed(indexed_repairs[path], owner_slot, recipe, create)

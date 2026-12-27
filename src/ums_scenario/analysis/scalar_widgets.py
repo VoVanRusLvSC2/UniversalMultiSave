@@ -28,7 +28,7 @@ def stamp_edits(tree, fields, indexed=()):
     return edits
 
 
-def _project(body, required, indexed=(), *, bounded_loop=False, borrowed=()):
+def _project(body, required, indexed=(), *, bounded_loop=False, borrowed=(), layered=False):
     # Parse the emitted fragment afresh. Offsets in the original file need
     # not agree after dropping comments, rewriting fades or moving prefixes.
     code = "void UMSL47_Project() {" + body + "\n}"
@@ -49,7 +49,8 @@ def _project(body, required, indexed=(), *, bounded_loop=False, borrowed=()):
                 # Direct and worker-held cells share the allocation key.
                 # A bare LastCreated observer cannot prove slot ownership
                 # after the original window has been destroyed.
-                if not bounded_loop or len(axes.get(start) or ())!=1 or field.count("[]")!=1:
+                rank = field.count("[]")
+                if not bounded_loop or rank not in ((1, 2) if layered else (1,)) or len(axes.get(start) or ()) != rank:
                     return None
                 from .widget_claims import _address
                 key = _address(field, kind, axes[start])
@@ -91,7 +92,7 @@ def _integer_leaves(tree, candidates):
     unsafe = set(tree["widgets"]["unsafeScalar"]) | set(tree["widgets"]["invalidWrites"])
     whole = set(tree.get("wholeRecords", ()))
     for path in sorted(candidates):
-        leaf = path.removesuffix("[]")
+        leaf = path.removesuffix("[]").removesuffix("[]")
         if "[" in leaf or path in unsafe or leaf in unsafe:
             continue
         root, *parts = leaf.split(".")
@@ -311,6 +312,9 @@ def scalar_families(source, tree, observed, others, labels=None, delayed=None, l
         _delayed_children(tree, result, candidates, observed, slots, counts, delayed)
         if loop_children is not None:
             _detached_rows(tree, plan, result, candidates - borrowed, observed, counts, loop_children)
+            if plan.get("layerRows"):
+                from .layer_rows import layered_rows
+                layered_rows(tree, plan["layerRows"], candidates - borrowed, observed, counts, result, loop_children)
     if labels is not None:
         for field, owner in plan.get("inheritedLabels", {}).items():
             if (owner in result and field in result and result[field][0]==owner

@@ -448,7 +448,9 @@ def verify_widget_preflight(stream, ends, rows, expected):
                 or not 0<=int(low)<int(high)<=512):
             raise ValueError(f"Invalid loop repair {path}")
         repairs[key]=(low,high)
-    if not payloads.keys() <= repairs.keys() or set(links)!=set(expected)|repairs.keys():
+    from ums_scenario.verification.layer_rows import verify_layers
+    layers = verify_layers(stream, ends, rows, links, direct, set(expected) | repairs.keys())
+    if not payloads.keys() <= repairs.keys() or set(links)!=set(expected)|repairs.keys()|layers.keys():
         raise ValueError("Incomplete UI preflight inventory")
     for pos,t in enumerate(stream[:-1]):
         if t.text!="UMS_AutoCheckFields" or stream[pos+1].text!="(":
@@ -459,12 +461,14 @@ def verify_widget_preflight(stream, ends, rows, expected):
         body="".join(t.text for t in stream[start+1:ends[start]])
         for key,(path,parent) in links.items():
             suffix='+"_"+IntToString(i0)' if "[i0]" in path else ""
+            if key in layers and "[i1]" in path:
+                suffix += '+"_"+IntToString(i1)'
             owner='""'
             if parent!="-":
                 target=binding_key(parent,"Dialog")
                 if target not in links or links[target]!=(parent,"-"):
                     raise ValueError(f"Unknown parent for {path}")
-                owner=f'"{target}"'+("" if key in repairs else suffix)
+                owner=f'"{target}"'+("" if key in repairs or key in layers else suffix)
             prefix=f'k="{key}"{suffix};if(!UMSL48_WidgetRecord(k,{owner})){{'
             check=prefix+f'DataTableSetString(true,"UMS.Block","Invalid UI binding {path} "+k);returnfalse;}}'
             if key in repairs:
@@ -479,6 +483,7 @@ def verify_widget_preflight(stream, ends, rows, expected):
                     check+=(f'if(!UMSF49_Registered(k,0,0,c_triggerControlType{native},true)){{returnfalse;}}'
                             f'if(UMS_LoadInt(k+"Slot47")==2&&(!UMSL48_Has{probe}(k))){{'
                             'DataTableSetString(true,"UMS.Block","Missing UI constructor data "+k);returnfalse;}')
+            check += layers.get(key, "")
             if body.count(check)!=1:
                 raise ValueError(f"Missing UI preflight for {path}")
         return len(links)

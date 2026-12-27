@@ -131,21 +131,29 @@ class ObjectRegistry:
             else:
                 yield name, {kind}
 
-    def private_family(self, parent, members, claimed_sites=()):
+    def private_family(self, parent, members, claimed_sites=(), *, publications=None):
         """Prove exclusive publication, including anonymous cursor children."""
         key = shape(parent)
         window = self.dialogs.get(key)
         if not window or len(window.sites)!=1 or len(window.registrations)!=1:
             return False
         cursor = next(iter(window.sites.values()))
-        if not cursor.startswith("#") or window.unknown_write or window.destroyed:
+        if not cursor.startswith("#") or window.unknown_write:
+            return False
+        # A complete row is rebuilt atomically. Only an observed retirement
+        # of its entire parent may remove all children together.
+        if window.destroyed and (not publications or not window.retirements or
+                any(r[0] != "DialogDestroy" for r in window.retirements)):
             return False
         expected = {shape(c) for c in members}
         if len(expected)!=len(members) or key in expected:
             return False
         for name in expected:
             child = self.controls.get(name)
-            if not child or child.unknown_write or child.destroyed or len(child.registrations)!=1:
+            count = (publications or {}).get(name, 1)
+            if not child or child.unknown_write or child.destroyed or len(child.registrations)!=count:
+                return False
+            if publications and (len(child.sites)!=count or not set(child.sites.values()) <= {cursor, key} or child.retirements):
                 return False
         for owner in (key, cursor):
             if self.children[owner] - expected or self.unbound[owner].difference(claimed_sites):
