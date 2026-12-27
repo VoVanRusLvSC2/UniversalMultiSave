@@ -190,9 +190,10 @@ def transfer(lines: list[str], plan: FieldLayout,
             f"    int i{i};"
             for i in range(max((len(a) for _, _, a in plan.rows), default=0))
         ]
-        if ui.graph.family_history and action in ("Save","Prepare","Restore"):
-            phase={"Save":0, "Prepare":3, "Restore":2}[action]
-            lines.append(f"    if (!UMSF50_FamilyHistory({phase})) {{ return; }}")
+        if action=="Restore" and any(t=="soundlink" for _,t,_ in plan.rows):
+            lines.append("    soundlink umsEmptySound;")
+        if ui.graph.family_history and action=="Prepare":
+            lines.append("    if (!UMSF50_FamilyHistory(3)) { return; }")
         if action=="Prepare" and len(ui.graph.art_history)>1:
             lines.append("    if (!UMSF49_ArtOrder(3)) { return; }")
         if ui.isolated_io and action in ("Save","Prepare"):
@@ -201,8 +202,6 @@ def transfer(lines: list[str], plan: FieldLayout,
         link_start=len(lines)
         if action=="Refresh" and plan.index_controls:
             lines.append("    UMSW_ResetButtons();")
-        if action=="Restore" and any(t=="soundlink" for _,t,_ in plan.rows):
-            lines.append("    soundlink umsEmptySound;")
         if action == "Save":
             if ui.startup_arrays:
                 lines.append('    if (!UMSF47_StartupSlots(true)) { return; }')
@@ -216,6 +215,9 @@ def transfer(lines: list[str], plan: FieldLayout,
                 f'    if (UMS_LoadString("Bindings19")!="{plan.schema}") {{ DataTableSetString(true,"UMS.FieldReport","Bindings missing or changed. Map variables untouched."); return; }}'
             )
         if action in ("Save","Restore"):
+            if ui.graph.family_history:
+                phase=0 if save else 2
+                lines.append(f"    if (!UMSF50_FamilyHistory({phase})) {{ return; }}")
             lines.extend(dispatch.call(table,0 if save else 2) for table in events.tables)
         if world.motion and action in ("Save","Restore"):
             phase=0 if save else 2

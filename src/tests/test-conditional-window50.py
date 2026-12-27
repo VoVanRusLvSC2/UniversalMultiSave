@@ -190,3 +190,12 @@ for bad in ("Escape(DialogControlLastCreated());", "Escape(DialogLastCreated());
 foreign=conditional+"\nvoid ResetOther(){External(gv_No);}"
 assert "RetainedWindow50\t" not in make(foreign)[1]
 print("PASS zero-trip cursor fallthrough and foreign member references")
+
+from ums_scenario.frontend.recovery_ast import index
+mixed="soundlink gv_intro;\n"+reused
+handoffs=Handoffs(mixed)
+adapter,report=generate(mixed,("gv_Menu",),("gv_Yes","gv_No"),expanded=True,handoffs=handoffs)
+assert "soundlink umsEmptySound;" in adapter and "UMSF50_FamilyHistory(2)" in adapter
+assert adapter.index("soundlink umsEmptySound;") < adapter.index("UMSF50_FamilyHistory(2)")
+assert not index(handoffs.apply()+"\n"+adapter)["errors"]
+print("PASS mixed soundlink and retained family declarations")
