@@ -283,3 +283,33 @@ if(!reason.startsWith("Marker duration mismatch"))throw Error("missed timing con
 timed=false;reason="";UMSR_LoadPings();if(reason)throw Error(reason);
 """)
 print("PASS marker duration readback, missing data and legacy records")
+
+finite = source + "void Release(){PingDestroy(gv_marker);}"
+timed_code, ids = objective_pings(finite, SimpleNamespace(capture=[], restore=[]))
+assert "Timed marker mismatch" in timed_code and not proof(finite)
+bound = timed_code + "PingDestroy(gv_marker); gv_marker=0;"
+assert "expiry clock unverified" in presentation_owners(finite, bound, "", ids, timed_code)["gv_marker"]
+for escape in ["Other(gv_marker);", "PingDestroyAll();", "PingSetUnit(gv_marker,EventUnit());"]:
+    invalid = finite + "void Escape(){" + escape + "}"
+    assert not persistent_arrays(invalid, scalar=True, strict="readback")
+ctx.eval(timed_code.replace("void ", "function ").replace("    int umsrPrevious;", "    let umsrPrevious;")
+         .replace("    unit umsrTarget;", "    let umsrTarget;"))
+ctx.eval("""
+let point=11,tint=22;
+function PingGetPosition(){return point;}
+function PingGetColor(){return tint;}
+timed=true;duration=3;
+for(let i=0;i<100;i++){
+    gv_marker=0;reason="";UMSR_LoadPings();if(reason)throw Error(reason);
+    const old=gv_marker;
+    for(const bad of ["point","color","missing"]) {
+        point=bad==="point"?10:bad==="missing"?null:11;
+        tint=bad==="color"?21:22;
+        reason="";UMSR_LoadPings();
+        if(!reason.startsWith("Timed marker mismatch"))throw Error(bad);
+    }
+    point=11;tint=22;reason="";UMSR_LoadPings();
+    if(reason || gv_marker!==old)throw Error("unexpected replacement");
+}
+""")
+print("PASS finite marker position and tint readback x100, expiry clock stays unverified")

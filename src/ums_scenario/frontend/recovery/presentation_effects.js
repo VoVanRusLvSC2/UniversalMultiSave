@@ -132,7 +132,7 @@ function umsPingArrays(text,scalar=false,strict=false) {
             continue;
         }
         const choice=spell(node.operatorToken)==="="?recipe(node):null;
-        if(strict && (recipes.has(id) || !choice || Number(choice[1])!==0)) unsafe.add(id);
+        if(strict && (recipes.has(id) || !choice || (strict!=="readback" && Number(choice[1])!==0))) unsafe.add(id);
         if(!choice || (recipes.has(id) && String(recipes.get(id))!==String(choice))) unsafe.add(id);
         else recipes.set(id,choice);
     }

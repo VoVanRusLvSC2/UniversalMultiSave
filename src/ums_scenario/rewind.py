@@ -157,7 +157,7 @@ def rewrite_conditions(root, code):
     return code, changed
 
 
-def persistent_arrays(source, *, scalar=False, strict=False):
+def persistent_arrays(source, *, scalar=False, strict=False, finite=None):
     if "libNtve_gf_CreatePingFacingAngle" not in source:
         return {}
     import json
@@ -167,6 +167,8 @@ def persistent_arrays(source, *, scalar=False, strict=False):
     recipes={}
     for name,(model,duration),width in json.loads(result or "[]"):
         if scalar:
+            if finite is not None and float(duration)>0:
+                finite.add(name)
             key="Marker"+hashlib.sha256(name.encode()).hexdigest()[:16]
             recipes[name]=(f'PingCreate(PlayerGroupAll(),{model},UMS_LoadPoint("{key}"),'
                            f'UMS_LoadColor("{key}"),{duration});')
@@ -218,7 +220,10 @@ def objective_pings(source, lifecycle):
     keys = []
     from .templates import galaxy
     template = galaxy("PingRestore")
-    checked = persistent_arrays(source,scalar=True,strict=True) if markers else {}
+    # A finite marker can share the free-marker readback, but duration
+    # readback alone cannot establish that its expiry clock was restored.
+    finite = set()
+    checked = persistent_arrays(source, scalar=True, strict="readback", finite=finite) if markers else {}
     for field, call in markers.items():
         if not call:
             continue
@@ -228,8 +233,11 @@ def objective_pings(source, lifecycle):
         save.append(f'    if ({field}>0) {{ UMS_SaveBool("{key}Attached",PingGetUnit({field})!=null); UMS_PingState("{key}",{field},true); }}')
         restore = template
         if field in checked:
+            check = galaxy("CheckFreeMarker")
+            if field in finite:
+                check = check.replace("Persistent marker mismatch", "Timed marker mismatch")
             restore = restore.replace(
-                "        if (PingGetUnit(@field)!=",galaxy("CheckFreeMarker")+"\n        if (PingGetUnit(@field)!=")
+                "        if (PingGetUnit(@field)!=",check+"\n        if (PingGetUnit(@field)!=")
         load.append(restore.replace("@field", field).replace("@key", key).replace("@create", call).rstrip())
         keys.append(field)
     if not keys:

@@ -196,6 +196,9 @@ def presentation_owners(original, transformed, repaint, markers, marker_source="
                 strict=(family in slots and f'"Persistent marker mismatch {key}"' in marker_source
                         and f'UMS_PingState("{key}",{family},false);' in marker_source
                         and f'UMS_PingState("{key}",{family},true);' in marker_source)
+                if family in slots and f'"Timed marker mismatch {key}"' in marker_source:
+                    result[family] = "Timed marker properties checked. Remaining expiry clock unverified"
+                    continue
                 result[family] = ("Checked permanent marker with static model and scoped destruction"
                                   if strict else "Persistent objective marker factories and tracked destruction")
             elif all(f"{v}=null;" in final for v in uses):
