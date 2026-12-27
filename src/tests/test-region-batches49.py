@@ -55,6 +55,26 @@ void InitMap(){
 """+source
 state=scan_scripts(ElementTree.fromstring("<TriggerData><Root/></TriggerData>"),"",{Path("zones.galaxy"):source})
 assert len(state.region_batches)==1
+
+# Call order, definition order and registration order are independent. If the
+# world rewinds past registration, the replacement handles must be allocated
+# exactly as their original startup helpers were executed.
+ordered = source.replace(
+    ' gt_Left=TriggerCreate("Left");\n gt_Right=TriggerCreate("Right");',
+    " RegisterRight(); RegisterLeft();"
+).replace("void InitMap()", """
+void RegisterLeft(){gt_Left=TriggerCreate("Left");}
+void MakeRight(){gt_Right=TriggerCreate("Right");}
+void RegisterRight(){MakeRight();}
+void InitMap()""")
+assert ordered!=source
+ordered_state=scan_scripts(ElementTree.fromstring("<TriggerData><Root/></TriggerData>"),
+                           "", {Path("zones.galaxy"):ordered})
+assert list(ordered_state.region_batches[0][2])==["gt_Right","gt_Left"]
+ordered_code,ordered_report=generate("",[],[],expanded=True,scripts=ordered_state)
+replay=ordered_code.split("bool UMSB49_IO1(int phase) {",1)[1].split("\n}",1)[0]
+assert replay.index('TriggerCreate("Right")') < replay.index('TriggerCreate("Left")')
+assert replay.index("TriggerAddEventUnitRegion(gt_Left") < replay.index("TriggerAddEventUnitRegion(gt_Right")
 code,report=generate("",[],[],expanded=True,scripts=state)
 
 import quickjs
@@ -134,6 +154,14 @@ def audit(script,packed=False):
     verify_batches(stream,pairs(stream),report.splitlines(),packed=packed)
 
 audit(code)
+for candidate,valid in [(ordered_code,True),(code,False)]:
+    stream=list(tokens(candidate))
+    try:
+        verify_batches(stream,pairs(stream),ordered_report.splitlines())
+    except ValueError:
+        assert not valid
+    else:
+        assert valid, "Accepted reordered handler creation"
 instrumented=code.replace("TriggerAddEventUnitRegion(","UMSX_TriggerAddEventUnitRegion(")
 audit(instrumented.replace("TriggerDestroy(","UMSX_TriggerDestroy("),True)
 try:

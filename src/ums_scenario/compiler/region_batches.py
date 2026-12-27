@@ -20,7 +20,7 @@ def discover_batches(state, sources, candidates):
         for fn,line,ops,rest in json.loads(_query("umsRegionBatches",_parser_input(src),True)):
             guard = next(o[1] for o in ops if o[0]=="clear")
             names = [o[1] for o in ops if o[0]=="create"]
-            targets = sorted({o[2] for o in ops if o[0]=="bind"})
+            targets = {o[2] for o in ops if o[0]=="bind"}
             if any(o[1] not in state.private_shapes for o in ops if o[0]=="private"):
                 continue
             bases = {n.split("[")[0] for n in names if "[" in n}
@@ -51,7 +51,10 @@ def discover_batches(state, sources, candidates):
             fixed=permanent_triggers(closure,replacement_owners=True)
             if any(not fixed.get(t) or fixed[t][1:]!=[[]] for t in targets):
                 continue
-            handlers={t:fixed[t][0] for t in targets}
+            # The AST query returns permanent factories in InitMap execution
+            # order. A set or alphabetic sort here would destroy that proof.
+            # Registration order is a separate sequence carried by ops.
+            handlers={t:record[0] for t,record in fixed.items() if t in targets}
             state.region_batches.append((guard,ops,handlers))
             claimed.update(targets)
             state.startup_regions += tuple((n,"Batch49:"+guard) for n in names)

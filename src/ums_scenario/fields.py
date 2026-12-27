@@ -750,7 +750,10 @@ def generate(
     if reconnect:
         signature=(signature,"trigger-clocks47",sorted(reconnect.items()))
     if expanded and scripts.region_batches:
-        signature=(signature,"region-batches49-bounds1",scripts.region_batches)
+        # Creation order belongs to runtime replay. Keep the compatible
+        # on-disk schema in the original canonical field order.
+        batches=[(guard,ops,dict(sorted(handlers.items()))) for guard,ops,handlers in scripts.region_batches]
+        signature=(signature,"region-batches49-bounds1",batches)
     if expanded and scripts.startup_regions:
         signature=(signature,"startup-regions47",scripts.startup_regions)
     if region_args:

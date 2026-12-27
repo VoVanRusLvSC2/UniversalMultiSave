@@ -22,7 +22,11 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
     }
     const timerFields=ids.get("timerFields");
     const order=timerFields?.size && events.has("TriggerAddEventTimer") ? new Map() : null;
-    const startup=new Set(JSON.parse(umsStartupChain(source,"InitMap",file,order,stable && ids.has("libraryStartup"))));
+    // A replacement must preserve startup execution order, even when
+    // helper definitions, event registration and field names order differently.
+    const factoryOrder=ids.has("replacementOwners") ? new Map() : null;
+    const statementOrder=factoryOrder ? order || new Map() : order;
+    const startup=new Set(JSON.parse(umsStartupChain(source,"InitMap",file,statementOrder,stable && ids.has("libraryStartup"))));
     if (!startup.size) return "{}";
     const tag=n=>n && sdk_utils.getKindName(n.kind);
     const spell=n=>source.slice(n.pos,n.end).trim();
@@ -534,6 +538,7 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
                 if (functions.has(name)) {
                     writes.set(key,name);
                     creators.set(key,[fn,p.pos]);
+                    if(factoryOrder && statementOrder.has(stmt)) factoryOrder.set(key,statementOrder.get(stmt));
                     continue;
                 }
             }
@@ -575,6 +580,13 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
             result[key]=[callback,uses.map(([name])=>name)];
             if (subscriptions.has(key)) result[key].push([], [...subscriptions.get(key)].map(s=>JSON.parse(s)));
             if (unitPaths.has(key)) result[key].push([...unitPaths.get(key)].sort());
+        }
+        if (factoryOrder) {
+            // Only admit factories whose original create statement is
+            // reachable through the unique, unconditional startup chain.
+            return JSON.stringify(Object.fromEntries(Object.entries(result)
+                .filter(([id])=>factoryOrder.has(id))
+                .sort(([a],[b])=>factoryOrder.get(a)-factoryOrder.get(b))));
         }
         if (ids.has("keyInputs") || ids.has("unitInputs")) return JSON.stringify(Object.fromEntries(
             [...keyInputs].filter(key=>result[key] && result[key][1].length===1 &&
