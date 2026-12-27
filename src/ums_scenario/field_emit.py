@@ -268,6 +268,8 @@ def transfer(lines: list[str], plan: FieldLayout,
                         valid=f"({v}!=null && UMS_LoadInt(k)==UMSF47_RegionKey({v}) && UMS47_regionValid(k))"
                 if path in world.geometries and world.geometries[path].startswith("MixedRect49:"):
                     valid=f"UMSF49_MixedValid{key}(k)"
+                elif world.geometries.get(path,"").startswith("Scope50:"):
+                    valid=f"UMSF50_ScopeCheck{key}(k)"
                 elif path in world.geometries and world.geometries[path].startswith("Family50:"):
                     from .compiler.shape_families import arguments as area_args
                     valid=f"UMSF50_CheckArea(k,{area_args(world.geometries[path])})"
@@ -691,6 +693,8 @@ def transfer(lines: list[str], plan: FieldLayout,
                 stmt=f"UMSA47_SaveMask(k,{v});" if save else f"{v}=UMSA47_LoadMask(k);"
             elif path in world.geometries and world.geometries[path].startswith("MixedRect49:"):
                 stmt=f"UMSF49_MixedSave{key}(k,{v});" if save else f"{v}=UMSF49_MixedLoad{key}(k,{v});"
+            elif world.geometries.get(path,"").startswith("Scope50:"):
+                stmt=f"UMSF50_ScopeSave{key}(k,{v});" if save else f"{v}=UMSF50_ScopeLoad{key}(k,{v});"
             elif path in world.geometries and world.geometries[path].startswith("Family50:"):
                 from .compiler.shape_families import arguments as area_args
                 args = area_args(world.geometries[path])

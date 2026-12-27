@@ -216,3 +216,27 @@ def argument_guard(phase, field, codes):
     read = f"UMSF47_RegionKey({field})" if phase == "Save" else "UMS_LoadInt(k)"
     condition = " || ".join(f"{read}=={n}" for n in (1,*codes))
     return galaxy("RegionArgument"+phase+"49").strip().replace("@valid", condition).replace("@field", field)
+
+
+def field_shapes(lines, geometries, area_slots, scripts):
+    """Emit the shared shape primitives once and a lookup for each qualified family."""
+    from ..presentation import binding_key
+    from .scope_areas import render
+    if geometries:
+        lines.append(galaxy("WaitShapes").replace("UMSW_","UMSF47_").replace("wait geometry","field geometry"))
+        lines.append(galaxy("PrivateRegion"))
+        if area_slots:
+            lines.append(galaxy("ShapeFamily50").replace("@capacity",str(area_slots)))
+        for path, form in sorted(geometries.items()):
+            if form.startswith("Scope50:"):
+                lines.append(render(path, form.removeprefix("Scope50:")))
+            if form.startswith("MixedRect49:"):
+                ids=scripts.mixed_regions[path][0]
+                lines.append(galaxy("MixedRect49").replace("@key",binding_key(path,"region"))
+                             .replace("@ids"," || ".join(f"code=={i+2}" for i in ids)))
+            if form.startswith("Union49:"):
+                base, extension = form.removeprefix("Union49:").split("|")
+                lines.append(galaxy("UnionRegion49").replace("@key",binding_key(path,"region"))
+                             .replace("@base",base).replace("@extension",extension))
+        if any(form.endswith("Attached") for form in geometries.values()):
+            lines.append(galaxy("AttachedRegion"))

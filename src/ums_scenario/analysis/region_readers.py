@@ -124,3 +124,10 @@ def closed_families(rows, definitions, proven):
 
     return tuple((kind, tuple(fields)) for kind, fields, needs, calls in rows
                  if proven(needs) and safe(calls))
+
+
+def scope_sources(definitions):
+    """Exclude project and dependency overrides of whole-map lookup and geometry."""
+    hidden={"RegionFromId","RegionEntireMap","RegionGetCenter","RegionRandomPoint","RegionContainsPoint",
+            "RegionGetBoundsMin","RegionGetBoundsMax","RegionGetAttachUnit"}
+    return not any(fn.name in hidden for fn in (*DEPENDENCY_FUNCTIONS.get(),*definitions))

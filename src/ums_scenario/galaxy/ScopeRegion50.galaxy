@@ -1,0 +1,58 @@
+// -1 denotes the semantic whole-map query, 1 is null. Dynamic handles
+// never enter this domain. Placed entries keep their ordinary state record.
+bool UMSF50_ScopeDomain@key(int code) {
+    if (code==1 || code==-1) { return true; }
+@domain
+    return false;
+}
+
+int UMSF50_ScopeKey@key(region area) {
+    int code=UMSF47_RegionKey(area);
+    region entire;
+    point a;
+    point b;
+    if (code!=0) { return code; }
+    // A native can return a fresh handle on each call. The compiler has
+    // excluded pointer comparisons, writes, aliases and foreign producers.
+    entire=RegionEntireMap();
+    if (entire==null || RegionGetAttachUnit(area)!=null) { return 0; }
+    a=RegionGetBoundsMin(area);
+    b=RegionGetBoundsMin(entire);
+    if (a==null || b==null || PointGetX(a)!=PointGetX(b) || PointGetY(a)!=PointGetY(b)) { return 0; }
+    a=RegionGetBoundsMax(area);
+    b=RegionGetBoundsMax(entire);
+    if (a==null || b==null || PointGetX(a)!=PointGetX(b) || PointGetY(a)!=PointGetY(b)) { return 0; }
+    return -1;
+}
+
+void UMSF50_ScopeSave@key(string k, region area) {
+    int code=UMSF50_ScopeKey@key(area);
+    if (!UMSF50_ScopeDomain@key(code)) {
+        DataTableSetString(true,"UMS.Block","Unknown region scope "+k);
+        return;
+    }
+    UMS_SaveInt(k,code);
+    if (code>1) { UMS_RegionState(k,area,true); }
+}
+
+bool UMSF50_ScopeCheck@key(string k) {
+    int code=UMS_LoadInt(k);
+    if (code==-1) { return RegionEntireMap()!=null; }
+    return UMSF50_ScopeDomain@key(code) && UMS47_regionValid(k);
+}
+
+region UMSF50_ScopeLoad@key(string k, region current) {
+    int code=UMS_LoadInt(k);
+    region area;
+    if (code==-1) { area=RegionEntireMap(); }
+    else if (UMSF50_ScopeDomain@key(code)) { area=UMS47_regionLoad(k,current); }
+    else {
+        DataTableSetString(true,"UMS.VerifyError","Invalid region scope "+k);
+        return current;
+    }
+    if (UMSF50_ScopeKey@key(area)!=code) {
+        DataTableSetString(true,"UMS.VerifyError","Region scope mismatch "+k);
+        return current;
+    }
+    return area;
+}

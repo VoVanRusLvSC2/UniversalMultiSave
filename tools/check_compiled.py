@@ -859,6 +859,8 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
     verify_arguments(stream, ends, startup)
     from ums_scenario.verification.shape_families import verify_families
     verify_families(stream, ends, startup)
+    from ums_scenario.verification.scope_areas import verify_scopes
+    verify_scopes(stream, ends, startup)
     verify_board_releases(stream,ends,startup)
     verify_startup_bindings(stream,ends,startup)
     if inventory is not None and any(r.startswith("WindowVacancy49\t") for r in startup):

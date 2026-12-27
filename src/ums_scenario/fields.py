@@ -745,6 +745,8 @@ def generate(
     if derived:
         signature=(signature,"unit-derived47",sorted(derived.items()))
     from .compiler.shape_families import bind as bind_areas
+    from .compiler.scope_areas import bind as bind_scopes
+    bind_scopes(scripts.scope_regions, rows, report, dynamic_regions, geometries)
     area_slots = bind_areas(scripts.shape_families, rows, report, dynamic_regions, geometries)
     if geometries:
         signature=(signature,"private-shapes47",sorted(geometries.items()))
@@ -994,21 +996,8 @@ def generate(
     if expanded and scripts.camera_sites:
         lines.append(galaxy("CameraCheckpoint49"))
     if geometries:
-        lines.append(galaxy("WaitShapes").replace("UMSW_","UMSF47_").replace("wait geometry","field geometry"))
-        lines.append(galaxy("PrivateRegion"))
-        if area_slots:
-            lines.append(galaxy("ShapeFamily50").replace("@capacity",str(area_slots)))
-        for path, form in sorted(geometries.items()):
-            if form.startswith("MixedRect49:"):
-                ids=scripts.mixed_regions[path][0]
-                lines.append(galaxy("MixedRect49").replace("@key",binding_key(path,"region"))
-                             .replace("@ids"," || ".join(f"code=={i+2}" for i in ids)))
-            if form.startswith("Union49:"):
-                base, extension = form.removeprefix("Union49:").split("|")
-                lines.append(galaxy("UnionRegion49").replace("@key",binding_key(path,"region"))
-                             .replace("@base",base).replace("@extension",extension))
-        if any(form.endswith("Attached") for form in geometries.values()):
-            lines.append(galaxy("AttachedRegion"))
+        from .compiler.regions import field_shapes
+        field_shapes(lines, geometries, area_slots, scripts)
     if any(t=="bitmask" for _,t,_ in rows):
         lines.append(galaxy("MaskValue").replace("@prefix","UMSA47_"))
     isolated_io = bool(isolated or observed or scripts.external_widgets)

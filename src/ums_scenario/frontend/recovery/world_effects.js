@@ -613,6 +613,9 @@ function umsPlacedRegionOrigins(file,text) {
         if (tag(n)==="FunctionDeclaration" && n.body) local.set(spell(n.name),n);
     }
     const localReads=new Map();
+    // A whole-map reference has no placed ID. Admit it only when every
+    // consumer reads geometry and cannot retain, compare or mutate identity.
+    const scopeUses=text.includes('RegionEntireMap') ? new Map() : null;
     const borrowers=new Map(), slots=new Map(), destinations=new Map();
     const writes=new Map(), uses=new Set(), invalid=new Set(), stack=[file];
     while (stack.length) {
@@ -639,6 +642,10 @@ function umsPlacedRegionOrigins(file,text) {
             p=p.parent;
         }
         uses.add(key);
+        if (scopeUses && !(tag(p)==="BinaryExpression" && p.left===n && spell(p.operatorToken)==="=")) {
+            if (!scopeUses.has(key)) scopeUses.set(key,[]);
+            scopeUses.get(key).push(n);
+        }
         if(tag(p)==="VariableDeclaration" && p.initializer===n) {
             const evidence=umsPlacedLocal(p,{tag,spell,local,roots});
             if(!evidence) invalid.add(key);
@@ -723,6 +730,8 @@ function umsPlacedRegionOrigins(file,text) {
                 const item=pending.pop();
                 sdk_utils.forEachChild(item,c=>{pending.push(c);});
                 if (tag(item)!=="Identifier" || spell(item)!==spell(n)) continue;
+                // Whole-map arguments must flow only to this storage cell.
+                if (item!==n) facts.otherParamUse=true;
                 let dest=item;
                 while (tag(dest.parent)==="ParenthesizedExpression") dest=dest.parent;
                 const p=dest.parent;
@@ -734,7 +743,12 @@ function umsPlacedRegionOrigins(file,text) {
             return sites.every(site=>site.arguments.length===fn.parameters.length &&
                 prove(site.arguments[slot],facts,next));
         }
-        if (tag(n)!=="CallExpression" || n.arguments.length!==1) return false;
+        if (tag(n)!=="CallExpression") return false;
+        if (spell(n.expression)==="RegionEntireMap" && !n.arguments.length && !local.has("RegionEntireMap")) {
+            facts.entire=true;
+            return true;
+        }
+        if (n.arguments.length!==1) return false;
         const name=spell(n.expression), arg=n.arguments[0];
         if (local.has(name)) return false;
         if (name==="RegionFromName") {
@@ -760,8 +774,23 @@ function umsPlacedRegionOrigins(file,text) {
             for(const helper of proof.helpers) facts.helpers.add(helper);
         }
         if (!(borrowers.get(key)||[]).every(site=>borrow(site,facts))) continue;
-        if (values.every(n=>prove(n,facts,new Set())) && (facts.ids.size || facts.named.size || facts.computed))
-            result.set(key,facts);
+        if (!values.every(n=>prove(n,facts,new Set()))) continue;
+        if (facts.entire) {
+            if (facts.otherParamUse || facts.deps.size || facts.computed ||
+                facts.named.size || !facts.ids.size || borrowers.has(key)) continue;
+            const valid=(scopeUses.get(key)||[]).every(n=>{
+                const read=umsShapeRead(n,spell,tag), p=n.parent;
+                if (read===null) return false;
+                if (tag(p)==="CallExpression") {
+                    const fn=spell(p.expression);
+                    if (local.has(fn) || (!read && p.arguments.length!==(fn==="RegionContainsPoint"?2:1))) return false;
+                }
+                if (read) facts.readers.add(read);
+                return true;
+            });
+            if (!valid) continue;
+        }
+        if (facts.ids.size || facts.named.size || facts.computed) result.set(key,facts);
     }
     // Check connected aliases together, including manifest and include guards
     // in the caller. A rejected destination invalidates its upstream proof.
@@ -784,7 +813,11 @@ function umsPlacedRegionOrigins(file,text) {
             for (const x of next.helpers) helpers.add(x);
             computed=computed || next.computed;
         }
-        if (valid) rows.push([key,[...ids],[...named],[...helpers],computed,[...readers]]);
+        if (valid) {
+            const row=[key,[...ids],[...named],[...helpers],computed,[...readers]];
+            if (facts.entire) row.push("whole");
+            rows.push(row);
+        }
     }
     return rows;
 }

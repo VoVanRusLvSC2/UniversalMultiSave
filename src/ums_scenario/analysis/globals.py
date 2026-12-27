@@ -176,6 +176,7 @@ class ScriptState:
     region_ids: tuple = ()
     motion_ids: tuple = ()
     placed_origins: set = field(default_factory=set)
+    scope_regions: dict = field(default_factory=dict)
     reset_members: dict = field(default_factory=dict)
     region_names: tuple = ()
     point_ids: tuple = ()
@@ -304,13 +305,18 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
             tree=index(src)
             if tree["errors"]:
                 continue
-            for key,used,named,helpers,computed,needs in tree.get("placedOrigins",()):
+            for key,used,named,helpers,computed,needs,*policy in tree.get("placedOrigins",()):
                 if not proven_readers(needs):
                     continue
                 if not ids.issuperset(used) or ((named or computed) and (shadow or not labels or not labels.issuperset(named))):
                     continue
                 names={key.split(".",1)[0].split("[",1)[0],*helpers}
                 if not any(n in other for j,other in enumerate(sources) if i!=j for n in names):
+                    if policy:
+                        from .region_readers import scope_sources
+                        if policy==["whole"] and scope_sources(shape_functions()):
+                            result.scope_regions[key]=tuple(sorted(set(used)))
+                        continue
                     result.placed_origins.add(key)
                     if computed:
                         result.warnings.append(f"RegionNameComputed\t{paths[i]}\t{key}\tComputed name. Snapshot validates the resulting placed ID or null.")
