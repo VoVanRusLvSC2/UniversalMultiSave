@@ -1,5 +1,47 @@
 # Pre-1.0 coverage check
 
+## R1110 batch and R1111 signature check
+
+All twelve maps built and passed packed Galaxy inspection. Relative to
+R1104, seven fields moved from Partial to Supported and one generated
+label was added. Totals are 8,805 Supported, 435 Partial, three externally
+excluded fields and zero Blocked or Unsupported. No previous fields were
+lost. The strict release check remains red.
+
+| Map | Partial R1104 | Partial R1110 |
+| --- | ---: | ---: |
+| Star Party | 101 | 100 |
+| Ultimate Boss Battles | 82 | 82 |
+| Unitazophobia | 55 | 55 |
+| Probes vs Zealot 2 | 52 | 52 |
+| Zombie Fallen | 41 | 35 |
+| Mercs Episode 3 | 34 | 34 |
+| KSP 3 | 34 | 34 |
+| Ice Baneling Escape 2 | 24 | 24 |
+| Roleplaying | 16 | 16 |
+| Mining Station | 2 | 2 |
+| StarCraft Fortress | 1 | 1 |
+| Zombie World | 0 | 0 |
+
+The inventory comparator still flags two old UI rows as missing. Both
+maps passed check_compiled.py with their R1104 reports as --previous.
+Star Party retained the generation claim described below. The Zombie
+Fallen XP window root count changed from 15 to 18. Direct edge comparison
+confirmed all 15 old children plus the rank image, meter and caption.
+
+The compiler admits a mixed scalar and indexed layout only with a
+constant in-bounds meter cell, a shared window, explicit all-player
+artwork seeds and closed uses. Empty sibling cells are checked separately.
+R1111 rebuilt Zombie Fallen after commit 13426f1 added the selected cell
+to the schema signature. Only this map emitted FixedMeter50. Its report
+changed only in MapBanks and ScriptSnapshot between R1110 and R1111.
+
+180 regression scripts passed on the batch snapshot. A separate QuickJS
+test exercised the generated meter guards with mocked player remapping
+and journal reads. Four edits to the R1108 packed script (wrong slot or
+missing guard in either phase) failed verification. No native compilation,
+offline play or network sessions were run in this batch.
+
 ## R1106 focused check
 
 Star Party passed packed Galaxy inspection after a 448.5 second build.
