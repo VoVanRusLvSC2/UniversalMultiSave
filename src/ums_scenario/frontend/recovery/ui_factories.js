@@ -503,8 +503,17 @@ function umsSharedFactories(loops,unsafe,shadowed,tag,spell,singles,captionGloba
         }
         const list=block.statements;
         for(let i=0;i<list.length;i++) {
-            const [id,kind,visible]=loops.get(list[i+2]) || [];
+            const [id,kind,visible,captionStyle]=loops.get(list[i+2]) || [];
             if(id && pending && !bound && !unsafe.has(id) && kind===(pending.parent?"Control":"Dialog")) {
+                if(captionStyle) {
+                    if(pending.create!=="DialogControlCreate" || pending.arguments[0]!=="c_triggerControlTypeLabel" ||
+                       ["PlayerGroupSingle","libNtve_gf_SetDialogItemText","libNtve_gf_SetDialogItemStyle",
+                        "StringExternal","StringToText","IntToText"].some(symbol=>shadowed.has(symbol))) {
+                        anonymous=null; pending=null; parent=""; labels=[]; bound=false;
+                        continue;
+                    }
+                    pending.captionStyle=captionStyle;
+                }
                 if(!pending.parent) {
                     parent=id;
                     // Every seat is visited once with a constant final value.

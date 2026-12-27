@@ -1216,7 +1216,7 @@ def generate(
         signature=(signature,"shared-native49",sorted(shared_recipes.raw_buttons),sorted(shared_recipes.native_labels))
     if shared_recipes and shared_recipes.edits:
         signature=(signature,"shared-edit49",sorted(shared_recipes.edits))
-    if shared_recipes and (shared_recipes.edits or shared_recipes.artwork or shared_recipes.raw_buttons or shared_recipes.native_labels):
+    if shared_recipes and (shared_recipes.seat_captions or shared_recipes.edits or shared_recipes.artwork or shared_recipes.raw_buttons or shared_recipes.native_labels):
         if not any("void UMSL47_ForgetControl(" in line for line in lines):
             lines.append(galaxy("ForgetControl"))
         signature=(signature,"shared-artwork49",sorted(shared_recipes.artwork.items()))
@@ -1224,6 +1224,9 @@ def generate(
         lines.append(galaxy("StockPosition"))
     if graph.profiles or graph.registered or graph.built or (shared_recipes and shared_recipes.stock):
         lines.append(galaxy("GraphControl49"))
+    if shared_recipes and shared_recipes.seat_captions:
+        signature=(signature,"shared-seat-caption50",sorted(shared_recipes.seat_captions))
+        lines.append(galaxy("SharedSeatCaption50"))
     if any(row.startswith("RegisteredRows50\t") for row in report):
         lines.append(galaxy("RegisteredList50"))
     if graph.panel_routes:

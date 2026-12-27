@@ -37,6 +37,10 @@ def describe_widgets(report, *, children, builders, eligible, shared_recipes,
             report[i] = (f"Supported\tControl\t{path}\tShared native edit box. Seat membership, owner, "
                          "placement, flags and live edit text checked.")
             continue
+        if path in getattr(shared_recipes, "seat_captions", ()):
+            report[i] = (f"Supported\tControl\t{path}\tShared label with per-player captions. Factory, owner, "
+                         "membership, placement and style checked. Localized text verified by presence.")
+            continue
         if path in getattr(shared_recipes, "native_labels", ()):
             report[i] = (f"Supported\tControl\t{path}\tShared native label. Static constructor, owner, seat aliases, "
                          "future retirement and placement checked. Localized text verified by presence.")

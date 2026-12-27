@@ -1,5 +1,25 @@
 # Pre-1.0 coverage check
 
+## R1089 focused check
+
+Unitazophobia built in 242.2 seconds and passed packed Galaxy inspection.
+The shared label and its parent window moved from Partial to Supported.
+The map now has 620 Supported, 57 Partial and one externally managed field.
+Comparison with R1088 found no missing fields or lost UI bindings.
+
+The compiler recognizes a shared label published inside an all-player loop
+with a literal style and a seat-local text expression. It restores the
+journaled values without evaluating the author's expression again. Style is
+compared by value. For opaque localized text only presence can be checked.
+A QuickJS fixture ran the generated validators through 100 cycles with two
+remapped seats, including empty captions, missing entries and changed styles.
+This fixture supplies the journal and does not simulate the SC2 renderer.
+
+Combining this focused result with the eleven unchanged R1088 reports gives
+450 Partial. A new complete batch and gameplay checks remain outstanding.
+
+## R1088 full batch
+
 The local R1088 batch used compiler revision `46ea3b7`. All 12 maps built, and the packed Galaxy checks passed on all 12. This is a static inventory. No claim of successful gameplay follows from these counts.
 
 | Map | Supported | Partial | External skipped |

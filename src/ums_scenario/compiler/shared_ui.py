@@ -108,11 +108,12 @@ class Families(dict):
         self.buttons = set()
         self.raw_buttons = set()
         self.native_labels = set()
+        self.seat_captions = set()
         self.edits = set()
 
     @property
     def stock(self):
-        return self.labels | self.checkboxes | self.buttons | self.native_labels | self.edits | set(self.artwork)
+        return self.labels | self.checkboxes | self.buttons | self.native_labels | self.seat_captions | self.edits | set(self.artwork)
 
 
 def project(source, shared, rows, report, recipes, excluded):
@@ -229,6 +230,18 @@ def factories(source, shared, rows, report, excluded=(), startup=()):
                     and tree.get("sharedStartup") and path.endswith("[i0]")):
                 recipes.edits.add(path)
                 report.append(f"SharedEdit49\tControl\t{path}\t{parent_path}")
+            # The loop publishes one label to all seats. Its text is evaluated
+            # only by the author script and restored from the per-seat journal.
+            if (info.get("captionStyle") and parent_path in recipes.windows
+                    and info["create"] == "DialogControlCreate" and args[1:] == ["c_triggerControlTypeLabel"]
+                    and not info.get("before") and path.endswith("[i0]") and name in uses
+                    and set(uses[name]) <= ({"libNtve_gf_SetDialogItemText", "DialogControlSetVisible",
+                                              "DialogControlSetEnabled"} |
+                                             ({"initialize"} if tree.get("sharedStartup") else set()))
+                    and sorted(m for m, _ in info["setters"]) == ["DialogControlSetPosition", "DialogControlSetSize"]
+                    and all(params[0] == "PlayerGroupAll()" for _, params in info["setters"])):
+                recipes.seat_captions.add(path)
+                report.append(f"SharedSeatCaption50\tControl\t{path}\t{parent_path}")
             # A native caption has its own constructor defaults. A later
             # style or tint override would require private replacement.
             if (info["create"]=="libNtve_gf_CreateDialogItemLabel" and not info.get("before")
@@ -325,7 +338,7 @@ def transfer(path, kind, loops, action, track, factories=None):
             bind = galaxy("SharedUIWindow" if kind == "Dialog" else "SharedUIBind")
             if path in factories.retired:
                 head+=f"\n    if (mask==0 && p>0) {{ {factories.retired[path]}=p; }}"
-            if path in factories.artwork or path in factories.raw_buttons or path in factories.native_labels or path in factories.edits:
+            if path in factories.artwork or path in factories.raw_buttons or path in factories.native_labels or path in factories.seat_captions or path in factories.edits:
                 bind += galaxy("SharedArtworkRelease49")
             template = head + "\n" + before + bind + tail
     if window and action in ("Save","Check","Prepare","Restore"):
@@ -340,6 +353,9 @@ def transfer(path, kind, loops, action, track, factories=None):
             template = galaxy("SharedLabelRead49")
         if path in factories.artwork:
             template = template.replace("UMSF49_SharedLabel(", "UMSF49_Artwork"+factories.artwork[path]+"(")
+        if path in factories.seat_captions:
+            template = template.replace("UMSF49_SharedLabel(", "UMSF50_SeatCaption(")
+            template = template.replace("UMSX_StockPosition47(p);", "UMSF50_CaptureSeatCaption(k,p); UMSX_StockPosition47(p);")
         if path in factories.native_labels:
             template = template.replace("UMSF49_SharedLabel(", "UMSF49_ArtworkLabel(")
         if path in factories.edits:

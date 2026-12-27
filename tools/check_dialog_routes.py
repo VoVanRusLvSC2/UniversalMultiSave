@@ -295,6 +295,7 @@ def verify_shared_ui(stream, ends, rows):
     raw_buttons = {}
     edits = set()
     native_labels = set()
+    seat_captions = set()
     for line in rows:
         if line.startswith("SharedRawButton49\t"):
             _,role,field,owner=line.split("\t")
@@ -328,6 +329,12 @@ def verify_shared_ui(stream, ends, rows):
             if role!="Control" or field in stock_labels or not field.endswith("[i0]"):
                 raise ValueError(f"Bad native label {field}")
             native_labels.add(field)
+            stock_labels[field]=owner
+        if line.startswith("SharedSeatCaption50\t"):
+            _,role,field,owner=line.split("\t")
+            if role!="Control" or field in stock_labels or not field.endswith("[i0]"):
+                raise ValueError(f"Bad seat caption {field}")
+            seat_captions.add(field)
             stock_labels[field]=owner
         if line.startswith("SharedLabel49\t"):
             _, role, field, owner = line.split("\t")
@@ -397,6 +404,13 @@ def verify_shared_ui(stream, ends, rows):
     if not claims:
         return 0
     words = [token.text for token in stream]
+    if seat_captions:
+        from ums_scenario.templates import galaxy
+        expected = [token.text for token in tokens(galaxy("SharedSeatCaption50"))]
+        starts = [i-1 for i, word in enumerate(words) if word == "UMSF50_CaptureSeatCaption"
+                  and i and words[i-1] == "void"]
+        if len(starts) != 1 or words[starts[0]:starts[0]+len(expected)] != expected:
+            raise ValueError("Missing or altered shared seat caption validators")
     if seat_routes:
         # Match complete tokens so a string literal or similarly named wrapper cannot
         # stand in for the actual listener. Index just the symbols used by claims.
@@ -461,6 +475,7 @@ def verify_shared_ui(stream, ends, rows):
                 continue
             kind, field = claims[key]
             probe = ("UMSF49_SharedEdit" if field in edits else
+                     "UMSF50_SeatCaption" if field in seat_captions else
                      "UMSF49_ArtworkLabel" if field in native_labels else
                      "UMSF49_Artwork"+artwork[field] if field in artwork else
                      "UMSF49_SharedButton" if field in buttons else
@@ -479,6 +494,8 @@ def verify_shared_ui(stream, ends, rows):
                 seen[key,fn] += 1
                 continue
             if field in stock_labels:
+                if fn=="UMS_AutoSave" and field in seat_captions and "UMSF50_CaptureSeatCaption(k,p);" not in block:
+                    raise ValueError(f"Missing caption capture {field}")
                 if fn=="UMS_AutoSave" and "UMSX_StockPosition47(p);" not in block:
                     raise ValueError(f"Missing shared label capture {field}")
                 if fn=="UMS_AutoCheckFields" and probe+"(k,0,true)" not in block:
@@ -550,7 +567,7 @@ def verify_shared_ui(stream, ends, rows):
                         elif parent_field not in prepared:
                             raise ValueError(f"Shared control before parent {field}")
                     if fn=="UMS_AutoPrepareFields":
-                        if field in artwork or field in raw_buttons or field in native_labels or field in edits:
+                        if field in artwork or field in raw_buttons or field in native_labels or field in seat_captions or field in edits:
                             expected.append("if(mask==0&&p>0){UMS_RegisterControl(k,0);UMSL47_ForgetControl(p);DialogControlDestroy(p);p=0;}")
                         expected.append("p="+factory+"(p);")
                         if kind=="Dialog":

@@ -1,0 +1,35 @@
+// Both localized text (16) and style (256) must survive publication.
+void UMSF50_CaptureSeatCaption(string key,int id) {
+    int seat=1;
+    string m;
+    while (seat<c_maxPlayers) {
+        if (PlayerType(seat)==c_playerTypeUser && PlayerStatus(seat)==c_playerStatusActive) {
+            m="UMS.ui."+IntToString(id)+"."+IntToString(seat);
+            if (!DataTableValueExists(true,m+"Prop") || (DataTableGetInt(true,m+"Prop")&272)!=272 ||
+                !DataTableValueExists(true,m+"Prop16") || !DataTableValueExists(true,m+"Prop256")) {
+                DataTableSetString(true,"UMS.Block","Missing seat caption "+key+" P"+IntToString(seat));
+                return;
+            }
+        }
+        seat+=1;
+    }
+}
+
+bool UMSF50_SeatCaption(string key,int id,bool before) {
+    int seats=UMS_LoadInt(key+"Seats48");
+    int seat=1;
+    string k;
+    if (!UMSF49_ArtworkLabel(key,id,before)) { return false; }
+    while (seat<c_maxPlayers) {
+        if ((seats&(1<<seat))!=0) {
+            k=key+"u"+IntToString(seat);
+            if ((UMS_LoadInt(k+"Prop")&272)!=272) {
+                if (before) { DataTableSetString(true,"UMS.Block","Missing seat caption "+k); }
+                else { DataTableSetString(true,"UMS.VerifyError","Missing seat caption "+k); }
+                return false;
+            }
+        }
+        seat+=1;
+    }
+    return true;
+}

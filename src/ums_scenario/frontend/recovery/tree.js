@@ -161,8 +161,8 @@ function umsIndex(file,text,full,host) {
     const hooked = new Map(), escaped = new Set(), positioned = new Set();
     const wholeValues = new Set();
     const sharedUI=new Map(), unsafeUI=new Set(), sharedLoops=new Map(), shadowedUI=new Set();
-    // Require one group enumeration with exactly one assignment in the
-    // body. Only a final constant per-seat visibility write is allowed.
+    // Every iteration must publish the same handle. Caption expressions
+    // are observed at runtime and must never be evaluated during replay.
     function sharedWriter(ref,assign) {
         const last=assign.right;
         const native=(node,name,count)=>kindOf(node)==="CallExpression" &&
@@ -172,7 +172,7 @@ function umsIndex(file,text,full,host) {
         if(!kind || kindOf(ref.argumentExpression)!=="Identifier") return null;
         const body=assign.parent?.parent, loop=body?.parent;
         if(kindOf(loop)!=="WhileStatement" || kindOf(loop.expression)!=="TrueKeyword" ||
-           ![3,4].includes(body.statements?.length) || body.statements[2]!==assign.parent ||
+           ![3,4,5].includes(body.statements?.length) ||
            kindOf(assign.parent)!=="ExpressionStatement") return null;
         const list=loop.parent?.statements, at=list?.indexOf(loop);
         if(!(at>=2)) return null;
@@ -191,8 +191,12 @@ function umsIndex(file,text,full,host) {
            kindOf(stop.thenStatement.statements[0])!=="BreakStatement" ||
            kindOf(test)!=="BinaryExpression" || spell(test.left)!==cursor ||
            spell(test.operatorToken)!=="<" || spell(test.right)!=="0") return null;
-        let visible=null;
-        if(body.statements.length===4) {
+        let visible=null, caption=null;
+        if(kind==="Control" && body.statements.length>3) {
+            caption=umsSeatCaption(body.statements.slice(2),assign,cursor,{kindOf,spell,native});
+            if(!caption) return null;
+        } else if(body.statements[2]!==assign.parent || body.statements.length>4) return null;
+        else if(body.statements.length===4) {
             const tail=body.statements[3], setter=tail.expression;
             if(kind!=="Dialog" || kindOf(tail)!=="ExpressionStatement" ||
                !native(setter,"DialogSetVisible",3) || !native(setter.arguments[0],"DialogLastCreated",0) ||
@@ -201,7 +205,7 @@ function umsIndex(file,text,full,host) {
                !["TrueKeyword","FalseKeyword"].includes(kindOf(setter.arguments[2]))) return null;
             visible=spell(setter.arguments[2]);
         }
-        sharedLoops.set(loop,[spell(ref.expression),kind,visible]);
+        sharedLoops.set(loop,[spell(ref.expression),kind,visible,caption]);
         return [kind,assign.line+1];
     }
     const sharedUses=new Map(), sharedChecks=[], startupRefs=[];
