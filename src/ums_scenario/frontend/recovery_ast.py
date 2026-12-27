@@ -31,8 +31,8 @@ def _sdk_chunks():
     return tuple(chunks)
 
 
-@lru_cache(maxsize=1)
-def _bundle():
+@lru_cache(maxsize=2)
+def _assemble(worker):
     chunks = list(_sdk_chunks())
     # Simple and full Recovery projects share the same SDK identities.
     # A prefix alone cannot establish that a user call preserves a handle.
@@ -86,22 +86,23 @@ def _bundle():
         "TextTimeFormat", "StringToText", "ColorWithAlpha", "libNtve_gf_SetDialogItemStyle",
     )
     arities = [[name, len(core[name])-1] for name in cursor_independent if name in core]
-    # Gameplay and text-tag calls may change the world but cannot consume
-    # the implicit dialog-control cursor. Used only for dispatch analysis.
-    gameplay = (
-        "IntToText", "PlayerGroupCount", "PlayerGroupSingle",
-        "Point", "RandomInt", "RegionRandomPoint",
-        "RegionRect", "StringExternal", "TextTagAttachToUnit",
-        "TextTagCreate", "TextTagLastCreated", "TextTagSetText",
-        "UnitAbilityEnable", "UnitCreate", "UnitGetPropertyFixed",
-        "UnitLastCreated", "UnitSelect", "UnitSetCustomValue",
-        "UnitStatusBarClearOverride", "libNtve_gf_CreateUnitsWithDefaultFacing", "libNtve_gf_SetDialogItemText",
-        "TextTagSetColor", "libNtve_gf_ConvertPlayerColorToColor", "PlayerGetColorIndex",
-        "TextTagShow", "CatalogFieldValueGet",
-    )
-    chunks.append("const umsGameplayCursor = new Map(" + json.dumps(
-        [[name, len(core[name])-1] for name in gameplay if name in core]) + ");")
-    chunks.append("const umsCursorIndependent = new Map(" + json.dumps(arities) + ");")
+    if not worker:
+        # Gameplay and text-tag calls may change the world but cannot consume
+        # the implicit dialog-control cursor. Used only for dispatch analysis.
+        gameplay = (
+            "IntToText", "PlayerGroupCount", "PlayerGroupSingle",
+            "Point", "RandomInt", "RegionRandomPoint",
+            "RegionRect", "StringExternal", "TextTagAttachToUnit",
+            "TextTagCreate", "TextTagLastCreated", "TextTagSetText",
+            "UnitAbilityEnable", "UnitCreate", "UnitGetPropertyFixed",
+            "UnitLastCreated", "UnitSelect", "UnitSetCustomValue",
+            "UnitStatusBarClearOverride", "libNtve_gf_CreateUnitsWithDefaultFacing", "libNtve_gf_SetDialogItemText",
+            "TextTagSetColor", "libNtve_gf_ConvertPlayerColorToColor", "PlayerGetColorIndex",
+            "TextTagShow", "CatalogFieldValueGet",
+        )
+        chunks.append("const umsGameplayCursor = new Map(" + json.dumps(
+            [[name, len(core[name])-1] for name in gameplay if name in core]) + ");")
+        chunks.append("const umsCursorIndependent = new Map(" + json.dumps(arities) + ");")
     # Keep query order deterministic for the CLI and the frozen application.
     # All modules share a single Recovery VM and read-only syntax tree.
     queries = (
@@ -111,9 +112,31 @@ def _bundle():
         "tree", "worker_analysis", "worker_sites",
         "branch_factories", "passive_layouts", "window_lifetime", "presets", "conditional_windows", "journal_rows", "startup_edges", "seat_captions", "repeated_windows", "staged_controls", "refresh_loop", "dialogs", "ui_factories", "ui_startup",
     )
+    if worker:
+        # Standalone queries reuse one read-only parser. Keep project-only
+        # passes out of that VM so changing a widget proof cannot invalidate
+        # the registration, shape and worker-site caches for every include.
+        modules = set("""
+            alias_transfers analysis_file broadcasts conditional_windows delayed_labels
+            dialog_aliases dialog_roots dialogs event_borrows journal_rows marker_arrays
+            motion object_references overlay passive_layouts presentation_effects presets
+            references refresh_loop region_batches repeated_windows scenario_effects
+            screen_wait staged_controls state trigger_factories ui_factories ui_startup
+            wait_windows window_lifetime window_recipe worker_analysis worker_sites world_effects
+        """.split())
+        queries = tuple(q for q in queries if q in modules)
     return "\n".join(chunks) + "\n".join(
         (SDK / f"{name}.js").read_text(encoding="utf-8") for name in queries
     )
+
+
+def _bundle():
+    return _assemble(False)
+
+
+def _worker_vm(full=False):
+    from .query_cache import RecoveryQueries
+    return RecoveryQueries(_assemble(True), full)
 
 
 @lru_cache(maxsize=1)
@@ -267,7 +290,7 @@ def _index(scope, source):
 
 @lru_cache(maxsize=1)
 def _worker_parser():
-    vm = _vm()
+    vm = _worker_vm()
     return vm, vm.get("umsWorkerErrors")
 
 
@@ -286,7 +309,7 @@ def _query(name, text, *args):
                 raise
             _worker_parser.cache_clear()
             del vm, worker
-    fresh = _vm(full=True)
+    fresh = _worker_vm(full=True)
     fresh.set_memory_limit(768 * 1024 * 1024)
     return fresh.get(name)(text, *args)
 

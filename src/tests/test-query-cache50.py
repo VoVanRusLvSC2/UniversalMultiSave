@@ -67,3 +67,29 @@ with TemporaryDirectory() as folder, patch.dict(os.environ, UMS_AST_CACHE=folder
     assert new_rules.get("umsWorkerErrors")(large)==checks.get("umsWorkerErrors")(large)
     assert cache.statistics()["calls"]==1
 print("PASS isolated validation cache agrees on valid, invalid and unterminated Galaxy")
+
+# Every standalone rule must resolve against this bundle alone. Check the
+# dependency boundary even for queries not reached by the small fixture.
+import re
+from ums_scenario.frontend.recovery_ast import _worker_vm
+with TemporaryDirectory() as folder, patch.dict(os.environ, UMS_AST_CACHE=folder):
+    cache.reset()
+    normal, worker = _vm(), _worker_vm()
+    assert "function umsWidgets(" not in worker.bundle
+    assert "function umsIndex(" not in worker.bundle
+    symbols = set(re.findall(r"\bums[A-Z]\w*", worker.bundle))
+    declared = set(re.findall(r"(?:function|let|const) (ums[A-Z]\w*)", worker.bundle))
+    assert symbols - declared <= {"umsSourceInitGlobals", "umsPair"}, symbols - declared
+    queries = [
+        ("umsDefinedFunctions", ()), ("umsTriggerFactories", ("[]",)),
+        ("umsPrivateBoards", ()), ("umsCallSites", ('["Wait"]', False)),
+        ("umsWorkerErrors", ()), ("umsTableDeclarations", ()),
+    ]
+    for name,args in queries:
+        assert normal.get(name)(large,*args) == worker.get(name)(large,*args)
+    cache.reset()
+    reused = _worker_vm()
+    for name,args in queries:
+        reused.get(name)(large,*args)
+    assert reused.context is None and cache.statistics()["disk_hits"] == len(queries)
+print("PASS standalone query dependency boundary, full VM equality and disk reuse")

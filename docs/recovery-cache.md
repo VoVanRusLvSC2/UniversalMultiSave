@@ -24,6 +24,10 @@ reference build without the optional caches.
   execute that bundle. Worker syntax and declaration-order checks run an
   isolated bundle with the same SDK and validator code. Unrelated UI changes
   can reuse those checks when the generated Galaxy text is byte-identical.
+- Standalone worker queries share a smaller VM without project-wide ownership
+  analysis. Changes confined to cursor proofs leave cached trigger factories,
+  shape queries and call sites usable. They still invalidate the full project.
+  A change to a shared helper invalidates both bundles.
 - The separate project index includes dependency files, settings and
   analysis rules. Missing dependencies disable that index on disk.
 - Only completed token streams are shared. Tokens are immutable and each
