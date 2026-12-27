@@ -1,5 +1,40 @@
 # Pre-1.0 coverage check
 
+## R1090 full batch and R1091 focused check
+
+All twelve maps built from the R1090 snapshot corresponding to `5ee158f`.
+Packed Galaxy inspection passed for each archive. Against R1088, no fields
+or UI bindings were lost. Star Party gained one registered label through
+nested helper analysis. Unitazophobia retained the two R1089 improvements.
+No fields were classified as Blocked, Unsupported or Unstable.
+
+| Map | Supported | Partial | External skipped |
+| --- | ---: | ---: | ---: |
+| Star Party | 1280 | 102 | 0 |
+| Ultimate Boss Battles | 1336 | 82 | 0 |
+| Roleplaying | 1629 | 16 | 0 |
+| Mercs Episode 3 | 853 | 34 | 0 |
+| Zombie Fallen | 708 | 42 | 0 |
+| Unitazophobia | 620 | 57 | 1 |
+| KSP 3 | 277 | 34 | 0 |
+| Ice Baneling Escape 2 | 549 | 24 | 2 |
+| Zombie World | 302 | 1 | 0 |
+| Mining Station Rescue | 143 | 2 | 0 |
+| StarCraft Fortress | 181 | 1 | 0 |
+| Probes vs Zealot 2 | 912 | 54 | 0 |
+| **Total** | **8,790** | **449** | **3** |
+
+The strict coverage gate failed with 449 Partial and three external exclusions.
+These totals measure field coverage only. Native compilation, in-game rollback
+and multiplayer are still unverified for this batch.
+
+R1091 separately rebuilt Probes vs Zealot 2 and passed archive inspection.
+The XP meter and caption gained independent constructors, placement checks
+and presence checks. Both remain Partial pending full property verification.
+The 171-script regression run passed. A subsequent restriction on loop headers
+passed the targeted suite and produced the identical dialog projection on
+this map. The final code is in `f72b3f1`.
+
 ## R1089 focused check
 
 Unitazophobia built in 242.2 seconds and passed packed Galaxy inspection.
