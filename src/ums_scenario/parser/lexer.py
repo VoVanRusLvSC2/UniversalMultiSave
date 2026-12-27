@@ -22,7 +22,9 @@ class Token:
 
 # Keep only exhausted, immutable token streams. A caller stopping early
 # must neither populate a truncated entry nor force a scan of the suffix.
-_TOKEN_LIMIT = 240000
+# Reserve room for two large source revisions during rewriting. The source
+# charge below also bounds retained comments, literals and whitespace.
+_TOKEN_LIMIT = 900_000
 _recent = OrderedDict()
 _lock = Lock()
 _count = 0

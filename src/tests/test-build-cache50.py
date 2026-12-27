@@ -30,6 +30,15 @@ with TemporaryDirectory() as folder, patch.dict(os.environ, UMS_AST_CACHE=folder
         for i in range(20):
             list(lexer.tokens(large+str(i)))
         assert lexer._count <= 150
+    # Multiple consumers alternate between the input and rewritten script.
+    # Neither may force a full rescan or substitute the other revision.
+    script = "int gv_x;\n" * 100_000
+    variants = [script + "int " + name + ";" for name in ("alpha", "beta")]
+    for item in variants:
+        assert sum(1 for _ in lexer.tokens(item)) == 300_003
+    with patch.object(lexer, "_scan", side_effect=AssertionError):
+        assert [list(lexer.tokens(item))[-2].text for item in variants] == ["alpha", "beta"]
+    assert lexer._count <= lexer._TOKEN_LIMIT
     file = Path(folder) / "Triggers"
     body = f'<TriggerData><Library Id="{embed.LIB}"><A>é</A></Library></TriggerData>'
     file.write_text(body, encoding="utf-8")

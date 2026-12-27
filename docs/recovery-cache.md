@@ -34,7 +34,10 @@ reference build without the optional caches.
   External dependency locations remain part of the key. Missing dependencies disable that index on disk.
 - Only completed token streams are shared. Tokens are immutable and each
   consumer gets an independent iterator. Partial scans and lexical errors
-  never publish an entry.
+  never publish an entry. Each process can retain up to 900,000 weighted
+  units across recent scripts. A token costs one unit and each 48 source
+  characters add another. This accommodates both the original and a rewritten
+  copy of a 340,000-token map. Account for this memory per parallel process.
 - Only the distributed library XML is shared across maps. Its bytes, library
   ID and Python version select the entry. Map triggers are read fresh.
 - Gameplay code generation, report generation, recovery archives and MPQ
