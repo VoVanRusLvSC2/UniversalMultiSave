@@ -61,6 +61,7 @@ class UiBindings:
     grids: Collection
     isolated: Mapping
     observed: Collection
+    empty_controls: set
     dormant: Mapping
     click_ids: Collection
     widget_slots: Mapping
@@ -974,6 +975,12 @@ def transfer(lines: list[str], plan: FieldLayout,
                     if save
                     else f"if (UMS_LoadBool(k)) {{ {v}=UMS_Load{TYPES[t]}(k); }} else {{ {v}=null; }}"
                 )
+            elif path in ui.empty_controls:
+                if save:
+                    stmt = f"if (!UMSF50_EmptyControl(k,{v},0)) {{ return; }}"
+                    output.checks.extend([lines[-1], f"        if (!UMSF50_EmptyControl(k,{v},1)) {{ return false; }}"])
+                else:
+                    stmt = f"{v}=UMSF50_EmptyValue(k); if (!UMSF50_EmptyControl(k,{v},2)) {{ return; }}"
             elif t == "datetime":
                 from .templates import datetime_io
                 stmt = datetime_io(v)[0 if save else 1]

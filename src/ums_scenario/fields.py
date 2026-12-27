@@ -197,6 +197,7 @@ def generate(
     batch_fields={k for k,v in scripts.startup_regions if str(v).startswith("Batch49:")}
     checks=[]
     dormant={}
+    empty_controls=set()
     observed=set()
     from .analysis.records import unused_members
     unused = unused_members(source, gui_rows + scripts.rows) if expanded else set()
@@ -426,6 +427,13 @@ def generate(
             report.append(f"Partial\t{t}\t{path}\tAST isolated UI lifetime, live properties only")
             rows.append((path,t,loops))
             continue
+        if (expanded and t=="Control" and not loops and path not in stock
+                and path in scripts.sentinel_reads):
+            empty_controls.add(path)
+            report.append(f"Supported\tControl\t{path}\tEmpty handle. No reachable constructor. Value checked after load.")
+            report.append(f"EmptyControl50\tControl\t{path}\t{','.join(scripts.sentinel_reads[path])}")
+            rows.append((path,"int",loops))
+            continue
         if expanded and path in script_paths and t in UI and path in scripts.dormant_widgets:
             kind,wrapper=scripts.dormant_widgets[path]
             if t==kind:
@@ -601,6 +609,8 @@ def generate(
         if expanded
         else rows
     )
+    if empty_controls:
+        signature=(signature,"empty-controls50",sorted(empty_controls))
     if expanded and scripts.camera_sites:
         signature=(signature,"camera-box49",scripts.camera_sites)
         checks.append('    if (!UMS49_CameraIO(false)) { DataTableSetString(true,"UMS.Block","Invalid camera bounds"); return false; }')
@@ -860,6 +870,8 @@ def generate(
     if player_events:
         signature=(signature,"registered-players47",sorted(player_events.items()))
     lines = [galaxy("LibraryLayout")] if grids else []
+    if empty_controls:
+        lines.append(galaxy("EmptyControl50"))
     if external_layouts:
         lines.append(galaxy("ExternalLayout49"))
     if passive:
@@ -1356,7 +1368,7 @@ def generate(
             shared_recipes=shared_recipes, aliases=selections, isolated_io=isolated_io, hosts=hosts,
             startup_arrays=startup_arrays, sites=sites, copies=copies,
             seat_children=seat_children, shared=shared, image_recipes=image_recipes, grids=grids,
-            isolated=isolated, observed=observed, dormant=dormant, click_ids=click_ids,
+            isolated=isolated, observed=observed, dormant=dormant, empty_controls=empty_controls, click_ids=click_ids,
             widget_slots=widget_slots, unbound_cells=unbound_cells, rebuild=rebuild, scalar=scalar, loop_children=loop_children,
             factory_positions=factory_positions, reset_labels=reset_labels, children=children,
             staged=(staged if expanded else {}), frames=frames, external_layouts=external_layouts, passive=passive, transparent=transparent, seat_pairs=seat_pairs,

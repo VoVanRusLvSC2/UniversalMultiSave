@@ -713,6 +713,8 @@ def verify(script, callbacks=(), factories=None, inventory=None, scalars=None, p
             depth-=1
     from ums_scenario.verification.layout import verify_layout_transaction
     verify_layout_transaction(stream, ends)
+    from ums_scenario.verification.empty_controls import verify as verify_empty_controls
+    verify_empty_controls(stream, ends, startup)
     from ums_scenario.verification.camera_bounds import verify as verify_camera_bounds
     verify_camera_bounds(stream, ends, startup)
     from ums_scenario.verification.live_owners import verify_live_owners

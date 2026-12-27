@@ -148,6 +148,10 @@ def observe_widgets(exported, files, state):
                 for key,kind,wrapper,callback in tree["widgets"].get("dormant", ()):
                     if not key.startswith("libA55E0401_"):
                         state.dormant_widgets[key] = (kind,wrapper)
+            for key, readers in tree["widgets"].get("sentinelReads", ()):
+                if (not state.include_names.intersection({key, "c_invalidDialogControlId", *readers})
+                        and not any(fn in src for fn in readers for src in files.values())):
+                    state.sentinel_reads[key] = readers
             for key,kind in tree["widgets"]["vacant"]:
                 base = key.split("[",1)[0].split(".",1)[0]
                 if ((base.startswith("gv_") or (base.startswith("lib") and "_gv_" in base))

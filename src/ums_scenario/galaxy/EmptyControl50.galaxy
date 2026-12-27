@@ -1,0 +1,31 @@
+// Never pass an absent handle to Galaxy dialog getters. Encode both possible
+// initial values explicitly so a missing key cannot look like the default.
+int UMSF50_EmptyValue(string key) {
+    if (UMS_LoadInt(key)==1) { return 0; }
+    return c_invalidDialogControlId;
+}
+
+bool UMSF50_EmptyControl(string key,int id,int phase) {
+    int state=1;
+    if (id!=0) {
+        if (id!=c_invalidDialogControlId) {
+            if (phase==2) { DataTableSetString(true,"UMS.VerifyError","Unexpected live control "+key); }
+            else { DataTableSetString(true,"UMS.Block","Unexpected live control "+key); }
+            return false;
+        }
+        state=2;
+    }
+    if (phase==0) { UMS_SaveInt(key,state); }
+    else if (phase==1) {
+        state=UMS_LoadInt(key);
+        if (state!=1 && state!=2) {
+            DataTableSetString(true,"UMS.Block","Missing empty control state "+key);
+            return false;
+        }
+    }
+    else if (UMS_LoadInt(key)!=state) {
+        DataTableSetString(true,"UMS.VerifyError","Empty control mismatch "+key);
+        return false;
+    }
+    return true;
+}
