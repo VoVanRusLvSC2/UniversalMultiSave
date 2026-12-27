@@ -1,0 +1,5 @@
+// Keep the playable bounds at capture, even when the map later expands.
+// Use the dynamic rectangle codec only for this direct constructor.
+revealer UMSR47_CreatePlayableVision(int player,region area) {
+    return UMSR47_VisRevealerCreate(player,UMSR47_Tag(area,2));
+}

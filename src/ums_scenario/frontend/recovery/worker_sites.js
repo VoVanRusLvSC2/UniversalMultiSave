@@ -247,3 +247,35 @@ function umsActionStatements(text) {
     }
     return JSON.stringify(rows.sort((a,b)=>a[0]-b[0]));
 }
+
+// An unassigned emitter still affects the world. Require a reproducible
+// region at every creation site before opting a fieldless script in.
+function umsAnonymousVision(text, placed) {
+    const file=umsAnalysisFile("anonymous-vision.galaxy",text);
+    if(file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return "null";
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const spell=n=>text.slice(n.pos,n.end).trim();
+    const allowed=new Set(JSON.parse(placed).map(String));
+    const reserved=new Set(["VisRevealerCreate","VisRevealerLastCreated","VisRevealerEnable",
+        "VisRevealerDestroy","RegionFromId","RegionEntireMap","RegionPlayableMap","RegionRect","RegionCircle"]);
+    const constructors=new Map([["RegionEntireMap",0],["RegionPlayableMap",0],
+        ["RegionRect",4],["RegionCircle",2]]);
+    const output=[], stack=[file];
+    while(stack.length) {
+        const node=stack.pop();
+        if(tag(node)==="FunctionDeclaration" && node.body && reserved.has(spell(node.name))) return "null";
+        if(tag(node)==="CallExpression" && tag(node.expression)==="Identifier" &&
+           spell(node.expression)==="VisRevealerCreate") {
+            const region=node.arguments[1];
+            if(node.arguments.length!==2 || tag(node.parent)!=="ExpressionStatement" ||
+               tag(region)!=="CallExpression" || tag(region.expression)!=="Identifier") return "null";
+            const name=spell(region.expression), args=region.arguments;
+            if(name==="RegionFromId") {
+                if(args.length!==1 || tag(args[0])!=="NumericLiteral" || !allowed.has(spell(args[0]))) return "null";
+            } else if(constructors.get(name)!==args.length) return "null";
+            output.push([node.expression.pos,node.expression.end,name]);
+        }
+        sdk_utils.forEachChild(node,c=>{stack.push(c);});
+    }
+    return JSON.stringify(output);
+}

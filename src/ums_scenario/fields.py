@@ -737,6 +737,9 @@ def generate(
         signature=(signature,"placed-motion47",motion)
     if expanded and lifecycle and "UMSR47_LoadVision();" in lifecycle.restore:
         signature=(signature,"vision-cursor50")
+        if transformed and "revealer UMSR47_CreatePlayableVision(" in transformed:
+            signature=(signature,"playable-vision50")
+            report.append("Estimated\trevealer.Bounds\tRegionPlayableMap\tSnapshot uses rectangular playable bounds")
         report.append("VisionCursor50\trevealer\tLast live source, including staged rollback")
     if expanded and transformed and "void UMSR47_SaveTableSight()" in transformed:
         signature=(signature,"vision-table47")

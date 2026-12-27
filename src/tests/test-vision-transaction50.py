@@ -46,3 +46,38 @@ bool gt_Setup_Func(bool testConds,bool runActions){
             continue
         raise AssertionError("altered lifecycle accepted "+target)
     print("PASS checked capture, validation, abort and commit", "with table" if alias else "without table")
+
+# Anonymous observers have no global slot or table entry to drive discovery.
+from ums_scenario.frontend.recovery_ast import anonymous_vision
+for area in ("RegionFromId(7)", "RegionEntireMap()", "RegionPlayableMap()",
+             "RegionRect(0,0,8,8)", "RegionCircle(Point(2,3),1.0)"):
+    original = """// 🟢 unassigned source
+bool gt_Open_Func(bool testConds,bool runActions){
+    VisRevealerCreate(1,"""+area+""");
+    VisRevealerDestroy(VisRevealerLastCreated());
+    return true;
+}
+"""
+    life = Lifecycle()
+    state = ScriptState()
+    code, runtime, owners = observe_map({}, "", original, state, (7,), life)
+    assert not owners and life.capture==["UMSR47_SaveVision();"]
+    assert "UMSR47_VisRevealerDestroy(UMSR47_VisRevealerLastCreated())" in code
+    if area=="RegionPlayableMap()":
+        assert "UMSR47_CreatePlayableVision(1,RegionPlayableMap())" in code
+        assert "UMSR47_Tag(area,2)" in runtime
+    else:
+        assert "UMSR47_VisRevealerCreate(1," in code
+    adapter, rows = generate(original, (), (), expanded=True, scripts=state,
+                             lifecycle=life, owners=owners, transformed=runtime)
+    assert audit(code+runtime+life.render(adapter),rows)==1
+    assert verify_cursor([code,runtime])==1
+for source in (
+    "void Run(){VisRevealerCreate(1,RegionFromId(9));}",
+    "void Run(){VisRevealerCreate(1,CustomRegion());}",
+    "void Run(){VisRevealerCreate(1,RegionCircle(3));}",
+    "void Run(){Give(VisRevealerCreate(2,RegionEntireMap()));}",
+    "region RegionEntireMap(){return null;} void Run(){VisRevealerCreate(1,RegionEntireMap());}",
+):
+    assert anonymous_vision(source,(7,)) is None
+print("PASS fieldless sources, playable bounds, placed IDs, shadowed and unknown constructors")

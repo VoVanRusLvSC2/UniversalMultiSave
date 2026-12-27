@@ -17,7 +17,9 @@ const src=execFileSync("python",["-c",[
     "code,workers,owners=observe_map({},'',code,ScriptState(),(7,),Lifecycle())",
     "assert 'UMSR47_VisRevealerCreate' in code and 'gv_view[][]' in owners",
     "assert 'UMSR47_DataTableSetRevealer' in code and 'UMSR47_LoadTableSight' in workers",
-    "print(workers)"
+    "print(workers)",
+    "from ums_scenario.templates import galaxy",
+    "print(galaxy('VisionPlayable'))"
 ].join("\n")],{encoding:"utf8"}).replaceAll("\r","");
 const table=new Map(),bag=new Map(),placed={id:7},live=new Set();
 const ctx={
@@ -210,3 +212,22 @@ assert(!live.has(future));
 assert.equal(ctx.UMSR47_VisRevealerLastCreated(),null);
 assert(live.size>0);
 console.log("PASS empty cursor stays empty after future creation and reload");
+
+// Anonymous playable areas must use the saved bounds after a map expansion.
+const playable=ctx.RegionRect(8,4,50,35);
+ctx.UMSR47_CreatePlayableVision(2,playable);
+bag.clear();
+ctx.UMSR47_SaveVision();
+ctx.UMSR47_SaveTableSight();
+playable.hi={x:150,y:125};
+for(let cycle=0;cycle<100;cycle++){
+    ctx.UMSR47_LoadVision();
+    ctx.UMSR47_LoadTableSight();
+    const restored=ctx.UMSR47_VisRevealerLastCreated();
+    assert.deepEqual(restored.area,ctx.RegionRect(8,4,50,35));
+    assert.equal(restored.player,2);
+    assert.equal(live.size,4);
+    ctx.UMSR47_VisRevealerDestroy(restored);
+    assert.equal(live.size,3);
+}
+console.log("PASS anonymous playable area x100 after expansion and repeated destruction");

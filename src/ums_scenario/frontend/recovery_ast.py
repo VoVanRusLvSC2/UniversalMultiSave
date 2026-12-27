@@ -260,6 +260,17 @@ def call_sites(source, names, *, exclude_local=False):
     return _ranges(text, dict(functions=[], calls=sites, nodes=[], preambles=[]))["calls"]
 
 
+def anonymous_vision(source, placed):
+    """Return all standalone revealer constructors or None for opaque geometry."""
+    if "VisRevealerCreate" not in source:
+        return []
+    text = _parser_input(source)
+    sites = json.loads(_query("umsAnonymousVision", text, json.dumps(list(placed))))
+    if not sites:
+        return sites
+    return _ranges(text, dict(functions=[], calls=sites, nodes=[], preambles=[]))["calls"]
+
+
 def action_statements(source):
     """Return direct block statement spans for a script or GUI action body."""
     for prefix, suffix in (("void UMSFragment(){\n", "\n}"), ("", "")):
