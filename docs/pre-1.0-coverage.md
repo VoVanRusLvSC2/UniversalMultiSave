@@ -1,5 +1,28 @@
 # Pre-1.0 coverage check
 
+## R1437 full batch at `63fa568`
+
+All 327 offline suites passed. Builds of all 12 maps took 639.61 seconds.
+Independent inspection of the 12 archives took 54.94 seconds and the
+source round trip took 82.37 seconds. Archive and report hashes matched
+the manifest. No lost field, missing UI route or coverage regression
+was found against R1429. No game session was tested.
+
+Two fields in Ultimate Boss Battles moved from Partial to Supported.
+The hero button grid has two indexed click handlers and the loot
+acceptance buttons have one. Conditional setters now contribute their
+combined writes without turning optional values into defaults. The
+existing window and seat checks apply to both families. Localized text
+is checked for payload presence only. In the hero decoration array,
+nine publications are now recognized, up from six. Three reads remain
+unresolved, so that array is still Partial.
+
+Boss dropped from 68 to 66. Other map counts match R1429. Of 9,246
+tracked fields, 8,917 are Supported. The strict release check still
+fails on 329 Partial fields (139 controls, 95 dialogs and 95 others)
+and three external library exclusions. Exactly 100 of the original
+429 Partial fields have changed to Supported.
+
 ## R1429 full batch at `722f9f1`
 
 All 12 builds completed in 686.30 seconds. Independent inspection of
