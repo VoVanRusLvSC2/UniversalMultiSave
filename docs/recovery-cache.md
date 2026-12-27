@@ -119,6 +119,28 @@ not needed. Run the separate release gate to require complete coverage.
 python tools/compare_scenario_reports.py D:\QA\Run01\manifest.csv D:\QA\Run02\manifest.csv D:\QA\Run02\diff.json --require-full
 ~~~
 
+## Run the offline regression suites in batches
+
+Run the following from the repository root. Choose a fresh directory for
+each run. Both Python and Node.js must be available.
+
+~~~powershell
+python src/run-tests.py --jobs 3 --out D:\QA\Suites01
+python src/run-tests.py --jobs 3 --out D:\QA\Suites02 --previous D:\QA\Suites01\summary.json
+~~~
+
+Each suite runs in a separate process with its own temporary directory.
+A failed suite keeps its log and makes the batch fail after the remaining
+suites finish. Check the exit code and the per-suite codes in `summary.json`.
+An interrupted batch can have individual logs without a final summary.
+
+The first parallel run schedules larger scripts first. Subsequent runs can
+use the recorded durations. Suite discovery runs from scratch every time,
+so a newly added script runs even when absent from the previous summary.
+No pass or failure is cached. The default `python src/run-tests.py` remains
+serial and stops on the first failure. Use fewer workers if map preparation
+is already using most of the available memory.
+
 ## Wizard startup cost
 
 The wizard keeps a single private, comment-preserving XML tree until the
