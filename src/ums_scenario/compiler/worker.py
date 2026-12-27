@@ -61,6 +61,8 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), markers=(
     from .screen_wait import bind as bind_screen_wait
     actions, screen_bound = bind_screen_wait(actions, code)
     actions, _ = lower_timer_waits(actions, code)
+    from .parked_parent import pin as pin_shared_parent
+    actions, shared_parent = pin_shared_parent(actions, code, owner)
     inline, actions = action_locals("\n".join(canonical(parse(actions))))
     from .loop_cursor import player_loops
     actions = sound_waits(player_loops(actions, inline, body))
@@ -312,6 +314,8 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), markers=(
         "    fixed uwDelay;",
     ]
 
+    if shared_parent:
+        lines.append("    int uwHost50=0;")
     if screen_bound:
         lines.append("    bool uwScreenResume=false;")
     if marker_bound:
@@ -348,6 +352,9 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), markers=(
         ),
     ]
     lines += [f"        {v}={a}[uwSlot];" for v, a in fields]
+    if shared_parent:
+        lines.extend([f"        uwHost50=UMSW50_Parent{owner}();",
+                      '        if (uwHost50<=0) { uwOwner[uwSlot]=0; DataTableSetString(true,"UMS.VerifyError","Missing shared dialog"); return true; }'])
     if skip_fields:
         from ..templates import galaxy as skip_template
         lines.append("        " + skip_template("SkipResume").strip())
@@ -456,7 +463,7 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), markers=(
         ["    }"] + render_waits(tree, owner, name, active_slots or fields, live_units=live_units, stores=stores, handoffs=handoffs) + ["    return true;", "}"]
     )
     from ..frontend.recovery_ast import verify_worker
-    worker = "\n".join(lines)
+    worker = (shared_parent if shared_parent else "") + "\n".join(lines)
     if image and image.get("registered"):
         from ..frontend.calls import calls as image_calls
         for c in reversed(list(image_calls(worker))):

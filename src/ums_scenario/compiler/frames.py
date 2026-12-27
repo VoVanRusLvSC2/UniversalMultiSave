@@ -103,6 +103,12 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
             transmission = transmission.replace("GameGetMissionTime()", "UMSW_GameNow()")
         lines.append(transmission)
     checks = []
+    for owner, (_, worker, _, _) in workers.items():
+        name = f"UMSW50_Parent{owner}"
+        if f"int {name}() {{" in worker and f"uwHost50={name}();" in worker:
+            lines.append(f"int {name}();")
+            checks.append(f'        if (owner=={owner} && {name}()<=0) {{ DataTableSetString(true,"UMS.Block","Missing shared dialog "+k); return false; }}')
+
     if "bitmask" in widths:
         lines.append(galaxy("MaskValue").replace("@prefix","UMSW47_"))
     if "localrect" in widths or "localcircle" in widths:

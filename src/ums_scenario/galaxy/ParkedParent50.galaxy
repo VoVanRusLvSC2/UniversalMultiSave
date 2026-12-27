@@ -1,0 +1,13 @@
+// Resolve this session's shared window before any child can be attached.
+int UMSW50_Parent@worker() {
+    int seat=0;
+    int selected=0;
+    while (seat<@size) {
+        if (@owner[seat]>0) {
+            if (selected>0 && selected!=@owner[seat]) { return 0; }
+            selected=@owner[seat];
+        }
+        seat+=1;
+    }
+    return selected;
+}
