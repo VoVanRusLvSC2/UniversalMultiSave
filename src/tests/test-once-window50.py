@@ -113,3 +113,31 @@ for(let n=0;n<100;n++){
 }
 """)
 print("PASS single-fire UI, named parent, missing clock, re-entry and index substitutions")
+
+# The family-history adapter and the fixed startup adapter share the
+# surface reader. Count one installation, with exactly two history reads.
+from ums_scenario.compiler.art_order import history
+from ums_scenario.verification.fixed_windows import verify as verify_fixed
+
+
+def surface_check(script, inventory):
+    stream = list(tokens(script))
+    roots = {r.split("\t")[2]: int(r.split("\t")[3]) for r in inventory if r.startswith("WindowRoot49\t")}
+    verify_fixed([t.text for t in stream], pairs(stream), inventory, roots)
+
+
+family = code + "\n" + history(["gv_retained"], families=True)
+evidence = rows.splitlines()+["FamilyHistory50\tDialog\tgv_retained\tgv_yes\tstamp"]
+surface_check(family,evidence)
+for changed,entries in (
+    (family.replace("UMSF49_FixedSurface(slot,id", "Unverified(slot,id"),evidence),
+    (family + "\nvoid Extra(){UMSF49_FixedSurface(key,id,true);}", evidence),
+    (family, evidence+["ArtHistory49\tDialog\tgv_retained"]),
+    (family, rows.splitlines()),
+):
+    try:
+        surface_check(changed,entries)
+    except ValueError:
+        continue
+    raise AssertionError("incorrect surface inventory was accepted")
+print("PASS startup surface and retained family history share exactly two reads")

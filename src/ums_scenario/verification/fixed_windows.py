@@ -102,7 +102,13 @@ def verify(words, ends, rows, roots):
         if word==indexed and words[i-1:ends[brace]+1]!=[t.text for t in tokens(galaxy("FixedCell49"))]:
             raise ValueError("Changed fixed cell checks")
     expected_calls=2*(len(paths)-len(cells))+1+int(bool(cells or atomic))
-    if any(row.startswith("ArtHistory49\t") for row in rows):
+    # Both history modes use the same head and slot checks. The emitter
+    # never installs both journals, even with multiple retained windows.
+    histories = {row.split("\t",1)[0] for row in rows
+                 if row.startswith(("ArtHistory49\t", "FamilyHistory50\t"))}
+    if len(histories)>1:
+        raise ValueError("Conflicting window history modes")
+    if histories:
         expected_calls+=2
     if cells or atomic:
         if (indexed not in bodies or
