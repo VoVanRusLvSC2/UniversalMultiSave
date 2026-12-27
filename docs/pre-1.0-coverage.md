@@ -145,6 +145,20 @@ The other three Star Party fields use indexed repair of rows created after their
 
 The Probes vs Zealot 2 source references region name `24` in two event registrations. Its Regions file contains no such name. The original listeners remain unchanged and Partial. Do not substitute an ID for a missing name.
 
+## R1083 — indexed windows with dynamic content
+
+All 12 maps built with the compiler in `40272af` and passed packed Galaxy inspection. Star Party moved from 109 to 105 Partial. The other 11 counts in R1081 are unchanged. The batch totals are 8,783 Supported, 456 Partial, three ExternalSkipped, zero Blocked, zero Unsupported and zero Unstable. No fields disappeared.
+
+The AST recognizes constant positive-step editor loops that populate multiple windows. The parent factory restores its own controls in the original row order. Indexed repairs restore a missing cell using its saved artwork or caption. The parent is ineligible if any of the row claims cannot be verified. No foreign window actions, fades or source data getters are copied into the factory.
+
+The comparison with R1081 reported one removed DirectClaim48 for the character information dialog. The archived writer check below passed for both that dialog and the earlier title label against R1077. The raw comparison still reports the mechanism change.
+
+```sh
+python tools/check_compiled.py Party_UMS.SC2Map report.tsv --previous previous-report.tsv
+```
+
+All 151 targeted scripts passed. The new simulation alternated between window destruction and single-image loss for 100 cycles, with a second preparation pass each cycle. It verified ordering and intentional empty captions. Negative tests covered corrupt or missing payloads, unproven loops and a missing claim. Native map compilation, offline gameplay and multiplayer remain unverified for this batch.
+
 ## Reproduction
 
 Use a CSV manifest with columns `map,revision,report,sha256` for each run. Each report path is relative to its manifest. Keep map identifiers stable and use one revision for the candidate run.
