@@ -38,6 +38,21 @@ assert instrument(src,external,ScriptState(),{},[wrapper,wrapper])==external
 assert instrument(src,external,ScriptState(),{},[wrapper.replace("center,radius","center,1.0")])==external
 assert "UMSC47_Circle1" in instrument(src,external,ScriptState(),{},[wrapper])
 assert len(state.circle_events["gt_watch"][-1])==2
+
+names={"gt_watch","Act"}
+def included(owners, private=names):
+    facts=ScriptState(include_names=names, private_include_names=private)
+    return instrument(src,runtime,facts,{},owners)
+
+assert included([source])==changed
+assert included([source, source])==runtime
+assert included([source], {"gt_watch"})==runtime
+assert included([source+runtime])==runtime
+assert included([source+runtime.replace("TriggerAddEvent","UMSX_TriggerAddEvent")])==runtime
+assert included([source.replace('"Act"','"Other"')])==runtime
+assert included([source.replace("trigger gt_watch;","")])==runtime
+assert included([source+"void Broken( {"])==runtime
+print("PASS private include can own a trigger only when all circle subscriptions moved to workers")
 for extra in [
     "void Drop() { TriggerDestroy(gt_watch); }",
     "void Leak() { Store(gt_watch); }",

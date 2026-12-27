@@ -587,3 +587,31 @@ function umsTriggerFactories(source,clocks,fixedEvents,manifest,variableUnits=fa
     }
     return JSON.stringify(Object.fromEntries([...writes].filter(([key])=>destroyed.has(key) && !unsafe.has(key))));
 }
+
+// A local include can own the trigger while expanded workers own all
+// subscriptions. Inspect the rewritten include for residual registrations.
+// The combined source has already passed the exclusive-use proof above.
+function umsCircleOwner(source,key,callback) {
+    const file=umsAnalysisFile("source.galaxy",source);
+    if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return false;
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const spell=n=>source.slice(n.pos,n.end).trim();
+    let declarations=0, factories=0, bodies=0;
+    for (const n of file.statements) {
+        if (tag(n)==="VariableDeclaration" && tag(n.type)==="TriggerKeyword" && spell(n.name)===key)
+            declarations++;
+        if (tag(n)==="FunctionDeclaration" && n.body && spell(n.name)===callback) bodies++;
+    }
+    return declarations===1 && bodies===1 && umsEveryNode(file,n=>{
+        if (tag(n)==="CallExpression" && n.arguments.length &&
+            ["TriggerAddEventUnitRegion","UMSX_TriggerAddEventUnitRegion"].includes(spell(n.expression))
+            && spell(n.arguments[0])===key) return false;
+        if (tag(n)!=="BinaryExpression" || spell(n.left)!==key) return true;
+        const make=n.right;
+        if (spell(n.operatorToken)!=="=" || tag(make)!=="CallExpression" ||
+            spell(make.expression)!=="TriggerCreate" || make.arguments.length!==1 ||
+            spell(make.arguments[0])!==JSON.stringify(callback)) return false;
+        factories++;
+        return true;
+    }) && factories===1;
+}

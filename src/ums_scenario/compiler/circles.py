@@ -18,6 +18,15 @@ def _emit(name, **values):
     return text
 
 
+def _private_owner(scripts, libraries, key, callback):
+    from ..frontend.recovery_ast import _query, _parser_input
+
+    if not {key, callback} <= scripts.private_include_names:
+        return False
+    owners = [src for src in libraries if key in src and callback in src]
+    return len(owners)==1 and _query("umsCircleOwner", _parser_input(owners[0]), key, callback)
+
+
 def instrument(source, runtime, scripts, clocks, libraries=()):
     """Only take ownership if *all* uses reach the emitted workers unchanged."""
     event = "TriggerAddEventUnitRegion"
@@ -46,11 +55,14 @@ def instrument(source, runtime, scripts, clocks, libraries=()):
             plans.pop(key)
             continue
         observed[key].append((args[4], "".join(a.text for a in args[5:])))
+    libraries = tuple(libraries)
     patches, definitions = [], []
     for key, (callback, rows) in sorted(plans.items()):
         if key in {"phase","total","row","slot","i","n","same","fresh","shape"}:
             continue
-        if key in scripts.include_names or key in scripts.worker_triggers or key in scripts.static_refs:
+        if key in scripts.worker_triggers or key in scripts.static_refs:
+            continue
+        if key in scripts.include_names and not _private_owner(scripts, libraries, key, callback):
             continue
         if "uwMap" in runtime and any(
             t.text==key and i>=2 and stream[i-1].text=="=" and stream[i-2].text=="]"
