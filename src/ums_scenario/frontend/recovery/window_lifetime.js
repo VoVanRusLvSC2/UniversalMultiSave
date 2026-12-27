@@ -24,7 +24,7 @@ function umsOwnedWindows(text, requested, external="[]") {
         const n=pending.pop();
         sdk_utils.forEachChild(n,c=>{pending.push(c);});
         if(["VariableDeclaration","Parameter","ParameterDeclaration"].includes(tag(n)) &&
-           /^c_(anchor|timerWindowStyle)/.test(spell(n.name))) shadow.add(spell(n.name));
+           /^c_(anchor|timerWindowStyle|timerWindowNone$)/.test(spell(n.name))) shadow.add(spell(n.name));
         if(tag(n)==="Identifier" && !(tag(n.parent)==="FunctionDeclaration" && n.parent.name===n))
             referenced.add(spell(n));
         if(tag(n)==="StringLiteral") referenced.add(spell(n).slice(1,-1));
@@ -129,6 +129,31 @@ function umsOwnedWindows(text, requested, external="[]") {
            spell(clock.argumentExpression)!==spell(write.left.argumentExpression)) return "";
         return spell(clock.expression)+"[i0]";
     }
+    // A round reset often clears many fields after releasing the windows.
+    // The later sentinel is redundant only on a straight path that cannot
+    // suspend, inspect this handle, call map code or publish a new window.
+    function clearedAfterRelease(write,name) {
+        const list=write.parent.parent?.statements;
+        for(let i=(list?.indexOf(write.parent)??0)-1;i>=0;i--) {
+            const stmt=list[i], e=stmt.expression;
+            if(tag(stmt)!=="ExpressionStatement") return false;
+            if(call(e)==="TimerWindowDestroy" && e.arguments.length===1 &&
+               tag(e.arguments[0])==="Identifier") {
+                if(spell(e.arguments[0])===name) return true;
+                continue;
+            }
+            if(tag(e)!=="BinaryExpression" || spell(e.operatorToken)!=="=" ||
+               tag(e.left)!=="Identifier" || spell(e.left)===name) return false;
+            const rhs=e.right;
+            if(["TrueKeyword","FalseKeyword","NumericLiteral","StringLiteral"].includes(tag(rhs))) continue;
+            if(tag(rhs)==="Identifier" && ["c_timerWindowNone","c_boardNone"].includes(spell(rhs)) &&
+               spell(rhs)!==name) continue;
+            if(call(rhs)==="StringExternal" && !shadow.has("StringExternal") &&
+               rhs.arguments.length===1 && tag(rhs.arguments[0])==="StringLiteral") continue;
+            return false;
+        }
+        return false;
+    }
     const stack=[file];
     while(stack.length && candidates.size) {
         const n=stack.pop();
@@ -171,6 +196,7 @@ function umsOwnedWindows(text, requested, external="[]") {
            tag(use.parent)==="ExpressionStatement") {
             if(call(use.right)===last) { entry.sites++;entry.clock=fixedClock(use);continue; }
             if(spell(use.right)==="c_timerWindowNone") {
+                if(!indexed && !shadow.has("c_timerWindowNone") && clearedAfterRelease(use,name)) continue;
                 let fn=use.parent;
                 while(fn && tag(fn)!=="FunctionDeclaration") fn=fn.parent;
                 if(spell(fn?.name)!=="InitGlobals") entry.uncertain=true;

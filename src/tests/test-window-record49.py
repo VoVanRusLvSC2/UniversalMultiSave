@@ -222,3 +222,23 @@ embedded = Path(__file__).resolve().parents[1]/"UniversalMultiSave.SC2Mod/Base.S
 stream=list(tokens(embedded.read_text("utf-8-sig")))
 verify_runtime(stream,pairs(stream),True)
 print("PASS editor-generated GUI bridge and embedded clock journal")
+
+reset = scalar.replace("InitGlobals(){", "InitGlobals(){gv_widgets=c_timerWindowNone;") + """
+int other;
+int cnt;
+text label;
+void Clear(){
+    TimerWindowDestroy(gv_widgets);
+    TimerWindowDestroy(other);
+    cnt=0;
+    label=StringExternal("Param/Value/Label");
+    gv_widgets=c_timerWindowNone;
+}
+"""
+assert "WindowClock49" in generate(reset,(),(),expanded=True)[1]
+for bad in ("Wait(1,c_timeGame);", "if(true){return;}", "Unknown();",
+            "TimerWindowShow(gv_widgets,PlayerGroupAll(),true);","cnt=gv_widgets;",
+            "gv_widgets=c_timerWindowNone;"):
+    assert "WindowClock49" not in generate(reset.replace("cnt=0;",bad),(),(),expanded=True)[1],bad
+assert "WindowClock49" not in generate(reset.replace("Destroy(gv_widgets)","Destroy(other)"),(),(),expanded=True)[1]
+print("PASS timer window reset paths require matching release and no intervening observable effect")
