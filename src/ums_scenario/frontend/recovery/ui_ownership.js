@@ -523,7 +523,33 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
         }
         return tag(node)==="Identifier" ? indices : null;
     }
-    function projection(lhs, parent, adjacent, fixed=false) {
+    // A named window array and its child may use the same local cursor
+    // across stock decoration calls. No writes, alias handoffs, or unknown
+    // argument effects can intervene between reading and publishing it.
+    function keepsControlAxis(statement) {
+        const expr=statement.expression;
+        if (tag(statement)!=="ExpressionStatement" || !sdkUI(expr) ||
+            !/^(DialogControlSet|libNtve_gf_SetDialogItem)/.test(call(expr))) return false;
+        const [item,...pending]=expr.arguments;
+        if (call(item)!=="DialogControlLastCreated" || !sdkUI(item)) return false;
+        while (pending.length) {
+            const node=pending.pop();
+            if (tag(node)==="CallExpression") {
+                const name=call(node);
+                const count=umsHandoffReads.get(name) ?? umsControlArguments.get(name);
+                if (count!==node.arguments.length || defs.has(name) || hiddenCalls.has(name)) return false;
+                pending.push(...node.arguments);
+            } else if (tag(node)==="ElementAccessExpression") {
+                pending.push(node.expression,node.argumentExpression);
+            } else if (tag(node)==="PropertyAccessExpression") {
+                pending.push(node.expression);
+            } else if (!["NumericLiteral","StringLiteral","Identifier","TrueKeyword","FalseKeyword"].includes(tag(node))) {
+                return false;
+            }
+        }
+        return true;
+    }
+    function projection(lhs, parent, stableAxes, fixed=false) {
         // Constant indices cannot drift during intervening stock setters.
         // Keep them as strings, distinct from numeric child-axis ordinals.
         const literal=fixed && localIndices(lhs)?.length===0 && claimIndices(parent);
@@ -531,7 +557,7 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
         // A literal child column still occupies an axis, but cannot select a
         // dynamic window. Reject repeated cursors, not repeated constants.
         const child=claimIndices(lhs), host=localIndices(parent);
-        if (!adjacent || !child || !host || !host.length) return null;
+        if (!stableAxes || !child || !host || !host.length) return null;
         const cursors=child.filter(axis=>!/^\d+$/.test(axis));
         if (new Set(cursors).size!==cursors.length) return null;
         // Locals cannot be changed by a nested author call in a later
@@ -1283,7 +1309,9 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
                 }
                 if (c && parent.includes("[]"))
                     ownerIndices.push([id,parent,indirect ? indirect.axes :
-                        projection(n.left,arg,!parentArg && list[i+1]===n.parent,!parentArg && sdkUI(expr))]);
+                        projection(n.left,arg,!parentArg &&
+                            list.slice(i+1,list.indexOf(n.parent)).every(keepsControlAxis),
+                            !parentArg && sdkUI(expr))]);
                 const alias=c && !factory.startsWith("DialogControlCreateInPanel") && aliasOf(arg);
                 if (alias) dialogAliases.push([widgetOwners.length,alias]);
                 // A second LastCreated handoff would also need rebinding.

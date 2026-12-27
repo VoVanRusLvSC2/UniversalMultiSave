@@ -44,3 +44,28 @@ for bad in (
     "int FixedToInt(fixed x){return 1;}\n"+source,
 ):
     assert not controls(bad), bad
+
+# For an array both identity and the mapping to the parent slot matter.
+indexed = (source.replace("int gv_image;", "int[8] gv_image;")
+           .replace("int gv_window;", "int[4] gv_window;")
+           .replace("Init(){","Init(int slot){")
+           .replace("gv_window=", "gv_window[slot]=")
+           .replace("Create(gv_window,", "Create(gv_window[slot],")
+           .replace("gv_image=", "gv_image[slot]="))
+
+
+def axis(text):
+    return ["gv_image[]","gv_window[]",[0]] in index(text)["widgets"]["ownerIndices"]
+
+
+assert axis(indexed)
+for bad in (
+    indexed.replace("gv_image[slot]=", "slot+=1;gv_image[slot]="),
+    indexed.replace("gv_image[slot]=", "gv_image[1]="),
+    indexed.replace("FixedToInt(2.0)", "ReadSlot(slot)").replace(
+        "void Init", "int ReadSlot(int i){return i;} void Init"),
+    indexed.replace("Init(int slot)", "Init()").replace("void Init", "int slot;void Init"),
+    indexed.replace("PlayerGroupActive()", "UnknownGroup()"),
+    indexed.replace("gv_image[slot]=", "slot=DialogControlLastCreated();gv_image[slot]="),
+):
+    assert not axis(bad), bad
