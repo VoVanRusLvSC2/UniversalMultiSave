@@ -5468,6 +5468,16 @@ void UMSX_BoardDestroy(int boardId) {
     if (slot>0) { uxBoard[slot]=0; }
     if (boardId>0) { BoardDestroy(boardId); }
 }
+// Localized titles have no portable equality test. Apply the saved text
+// on reuse even if generation, shape and tint all happen to match.
+void UMSX_BoardSetName(int boardId,text title,color tint) {
+    string k;
+    if (boardId<=0) { return; }
+    BoardSetName(boardId,title,tint);
+    k=UMSX_BoardKey(boardId);
+    DataTableSetText(true,k+"name",title);
+    DataTableSetColor(true,k+"tint",tint);
+}
 void UMSX_BoardSetAnchor(int boardId,int anchor,int x,int y) {
     string k=UMSX_BoardKey(boardId);
     if (boardId<=0) { return; }
@@ -5530,6 +5540,15 @@ void UMSX_BoardItemSetFontSize(int boardId,int col,int row,int size) {
     if (k=="") { return; }
     DataTableSetInt(true,k+"s",size);
     DataTableSetInt(true,k+"flags",DataTableGetInt(true,k+"flags") | 4);
+}
+void UMSX_BoardItemSetBackgroundColor(int boardId,int col,int row,color tint) {
+    string k;
+    if (boardId<=0) { return; }
+    BoardItemSetBackgroundColor(boardId,col,row,tint);
+    k=UMSX_BoardCell(boardId,col,row);
+    if (k=="") { return; }
+    DataTableSetColor(true,k+"bg",tint);
+    DataTableSetInt(true,k+"flags",DataTableGetInt(true,k+"flags") | 32);
 }
 void UMSX_BoardItemSetTextColor(int boardId,int col,int row,color tint) {
     string k;
@@ -5669,6 +5688,7 @@ void UMSX_BoardCells(int boardId,string prefix,bool save,int count) {
             }
             if ((flags & 4)!=0) { UMS_SaveInt(b+"s",DataTableGetInt(true,cell+"s")); }
             if ((flags & 16)!=0) { UMS_SaveInt(b+"sort",DataTableGetInt(true,cell+"sort")); }
+            if ((flags & 32)!=0) { UMS_SaveColor(b+"bg",DataTableGetColor(true,cell+"bg")); }
             if ((flags & 8)!=0) { UMS_SaveColor(b+"v",DataTableGetColor(true,cell+"v")); }
         }
         else {
@@ -5679,6 +5699,7 @@ void UMSX_BoardCells(int boardId,string prefix,bool save,int count) {
             if ((flags & 2)!=0) { UMSX_BoardItemSetIcon(boardId,col,row,UMS_LoadString(b+"i"),UMS_LoadBool(b+"l")); }
             if ((flags & 4)!=0) { UMSX_BoardItemSetFontSize(boardId,col,row,UMS_LoadInt(b+"s")); }
             if ((flags & 16)!=0) { UMSX_BoardItemSetSortValue(boardId,col,row,UMS_LoadInt(b+"sort")); }
+            if ((flags & 32)!=0) { UMSX_BoardItemSetBackgroundColor(boardId,col,row,UMS_LoadColor(b+"bg")); }
             if ((flags & 8)!=0) { UMSX_BoardItemSetTextColor(boardId,col,row,UMS_LoadColor(b+"v")); }
         }
         i+=1;
@@ -5775,6 +5796,7 @@ void UMSX_BoardIO(bool save) {
                         }
                     }
                 }
+                else { UMSX_BoardSetName(boardId,UMS_LoadText(b+"name"),UMS_LoadColor(b+"tint")); }
                 if (boardId>0) {
                     if (UMS_LoadBool(b+"anchor")) { UMSX_BoardSetAnchor(boardId,UMS_LoadInt(b+"a"),UMS_LoadInt(b+"x"),UMS_LoadInt(b+"y")); }
                     UMSX_BoardCells(boardId,b,false,count);

@@ -8010,6 +8010,8 @@
             <Item Type="FunctionDef" Id="AC9C395B" Library="A55E0401" />
             <Item Type="FunctionDef" Id="93CC9C6D" Library="A55E0401" />
             <Item Type="FunctionDef" Id="F283B747" Library="A55E0401" />
+            <Item Type="FunctionDef" Id="9F067518" Library="A55E0401" />
+            <Item Type="FunctionDef" Id="E2AB435E" Library="A55E0401" />
             <Item Type="FunctionDef" Id="595DCA93" Library="A55E0401" />
             <Item Type="FunctionDef" Id="6D190C76" Library="A55E0401" />
             <Item Type="FunctionDef" Id="20FFC2CB" Library="A55E0401" />
@@ -21366,6 +21368,16 @@
                     if (slot&gt;0) { uxBoard[slot]=0; }
                     if (boardId&gt;0) { BoardDestroy(boardId); }
                 }
+                // Localized titles have no portable equality test. Apply the saved text
+                // on reuse even if generation, shape and tint all happen to match.
+                void UMSX_BoardSetName(int boardId,text title,color tint) {
+                    string k;
+                    if (boardId&lt;=0) { return; }
+                    BoardSetName(boardId,title,tint);
+                    k=UMSX_BoardKey(boardId);
+                    DataTableSetText(true,k+"name",title);
+                    DataTableSetColor(true,k+"tint",tint);
+                }
                 void UMSX_BoardSetAnchor(int boardId,int anchor,int x,int y) {
                     string k=UMSX_BoardKey(boardId);
                     if (boardId&lt;=0) { return; }
@@ -21428,6 +21440,15 @@
                     if (k=="") { return; }
                     DataTableSetInt(true,k+"s",size);
                     DataTableSetInt(true,k+"flags",DataTableGetInt(true,k+"flags") | 4);
+                }
+                void UMSX_BoardItemSetBackgroundColor(int boardId,int col,int row,color tint) {
+                    string k;
+                    if (boardId&lt;=0) { return; }
+                    BoardItemSetBackgroundColor(boardId,col,row,tint);
+                    k=UMSX_BoardCell(boardId,col,row);
+                    if (k=="") { return; }
+                    DataTableSetColor(true,k+"bg",tint);
+                    DataTableSetInt(true,k+"flags",DataTableGetInt(true,k+"flags") | 32);
                 }
                 void UMSX_BoardItemSetTextColor(int boardId,int col,int row,color tint) {
                     string k;
@@ -21567,6 +21588,7 @@
                             }
                             if ((flags &amp; 4)!=0) { UMS_SaveInt(b+"s",DataTableGetInt(true,cell+"s")); }
                             if ((flags &amp; 16)!=0) { UMS_SaveInt(b+"sort",DataTableGetInt(true,cell+"sort")); }
+                            if ((flags &amp; 32)!=0) { UMS_SaveColor(b+"bg",DataTableGetColor(true,cell+"bg")); }
                             if ((flags &amp; 8)!=0) { UMS_SaveColor(b+"v",DataTableGetColor(true,cell+"v")); }
                         }
                         else {
@@ -21577,6 +21599,7 @@
                             if ((flags &amp; 2)!=0) { UMSX_BoardItemSetIcon(boardId,col,row,UMS_LoadString(b+"i"),UMS_LoadBool(b+"l")); }
                             if ((flags &amp; 4)!=0) { UMSX_BoardItemSetFontSize(boardId,col,row,UMS_LoadInt(b+"s")); }
                             if ((flags &amp; 16)!=0) { UMSX_BoardItemSetSortValue(boardId,col,row,UMS_LoadInt(b+"sort")); }
+                            if ((flags &amp; 32)!=0) { UMSX_BoardItemSetBackgroundColor(boardId,col,row,UMS_LoadColor(b+"bg")); }
                             if ((flags &amp; 8)!=0) { UMSX_BoardItemSetTextColor(boardId,col,row,UMS_LoadColor(b+"v")); }
                         }
                         i+=1;
@@ -21673,6 +21696,7 @@
                                         }
                                     }
                                 }
+                                else { UMSX_BoardSetName(boardId,UMS_LoadText(b+"name"),UMS_LoadColor(b+"tint")); }
                                 if (boardId&gt;0) {
                                     if (UMS_LoadBool(b+"anchor")) { UMSX_BoardSetAnchor(boardId,UMS_LoadInt(b+"a"),UMS_LoadInt(b+"x"),UMS_LoadInt(b+"y")); }
                                     UMSX_BoardCells(boardId,b,false,count);
@@ -23174,6 +23198,27 @@
             <Parameter Type="ParamDef" Id="00000905" Library="Ntve" />
             <Parameter Type="ParamDef" Id="00000906" Library="Ntve" />
             <Parameter Type="ParamDef" Id="00000907" Library="Ntve" />
+        </Element>
+        <Element Type="FunctionDef" Id="9F067518">
+            <Identifier>UMSX_BoardSetName</Identifier>
+            <Label Type="Label" Id="00000008" Library="Ntve" />
+            <FlagAction />
+            <FlagNative />
+            <FlagHidden />
+            <Parameter Type="ParamDef" Id="00000872" Library="Ntve" />
+            <Parameter Type="ParamDef" Id="00000873" Library="Ntve" />
+            <Parameter Type="ParamDef" Id="00000874" Library="Ntve" />
+        </Element>
+        <Element Type="FunctionDef" Id="E2AB435E">
+            <Identifier>UMSX_BoardItemSetBackgroundColor</Identifier>
+            <Label Type="Label" Id="00000008" Library="Ntve" />
+            <FlagAction />
+            <FlagNative />
+            <FlagHidden />
+            <Parameter Type="ParamDef" Id="00000899" Library="Ntve" />
+            <Parameter Type="ParamDef" Id="00000900" Library="Ntve" />
+            <Parameter Type="ParamDef" Id="00000901" Library="Ntve" />
+            <Parameter Type="ParamDef" Id="00000902" Library="Ntve" />
         </Element>
         <Element Type="FunctionDef" Id="595DCA93">
             <Identifier>UMSX_BoardSetState</Identifier>

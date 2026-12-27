@@ -140,3 +140,16 @@ for private,expected in ((names,2),(set(),0)):
     stream=list(tokens(code))
     verify_startup_bindings(stream,pairs(stream),report.splitlines())
 print("PASS dynamic row counts, distinct fixed columns, private include and pre-binding anchor")
+
+renamed=sample+"""
+void Rename(){
+    BoardSetName(gv_table,StringExternal("new"),Color(5,6,7));
+    BoardItemSetBackgroundColor(gv_table,1,1,Color(10,20,30));
+}
+"""
+assert private_boards(renamed)=={"gv_table"}
+assert not private_boards(renamed.replace("gv_table,1,1,Color","gv_table,1,Color"))
+assert not private_boards(renamed+"void BoardSetName(int id,text label,color tint){}")
+for fn in ("BoardSetName","BoardItemSetBackgroundColor"):
+    assert route_observers(renamed).count("UMSX_"+fn+"(")==1
+print("PASS title and background mutation observers, invalid signatures and local shadows")

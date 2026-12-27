@@ -1,22 +1,23 @@
 # Pre-1.0 coverage check
 
-## R1118 baseline and focused archive checks through R1152
+## R1118 baseline and focused archive checks through R1178
 
 R1118 built all twelve maps with 8,811 Supported and 429 Partial.
 Packed script checks passed. There were three external exclusions and
 no Blocked or Unsupported records. The strict release gate remains open.
 
-The six focused archives below kept the same field keys as R1118.
+The seven focused archives below kept the same field keys as R1118.
 Every changed verdict was Partial to Supported. Each row represents
 a separate build. Substituting these reports into R1118 gives a provisional
-402 Partial. This figure requires a fresh full batch on a single revision.
+399 Partial. This figure requires a fresh full batch on a single revision.
 
 | Map | Archive | Fields | Baseline Partial | Focused Partial |
 | --- | --- | ---: | ---: | ---: |
-| Star Party | R1146 | 1383 | 100 | 97 |
+| Star Party | R1177 | 1383 | 100 | 97 |
 | Ultimate Boss Battles | R1136 | 1418 | 82 | 77 |
 | Unitazophobia | R1152 | 677 | 54 | 43 |
-| Probes vs Zealot 2 | R1141 | 966 | 51 | 47 |
+| Probes vs Zealot 2 | R1167 | 966 | 51 | 46 |
+| Zombie Fallen | R1178 | 750 | 35 | 33 |
 | KSP 3 | R1151 | 311 | 34 | 31 |
 | Mining Station | R1151 | 145 | 2 | 1 |
 
@@ -27,8 +28,18 @@ the prior projection matches and discards stale alternative trims.
 The packed archive passed after the repair. Repeat the test with
 `python tests/test-active-captions50.py` from src with the test dependencies.
 
-These measurements cover compilation by UMS and packed-script inspection.
-They provide no new native SC2, gameplay or multiplayer results.
+R1177 reconstructed the panel host and its array alias, including the
+decorations on either side of the panel loop. Five circular subscriptions
+are now in the event journal. The corresponding trigger still needs an
+engine delivery order test. The XML checks verify explicit overrides and
+relative anchor generations. Inherited defaults remain an open issue.
+
+R1178 recognized two private scoreboards with dynamic row counts and
+distinct fixed column counts. Later changes added header and cell background
+tracking. The editor reopened the updated mod and compiled the library
+with 437 generated function bodies matching the audit. The board simulation
+ran 200 additional rollbacks for titles, tints and background presence.
+Native map compilation, offline gameplay and multiplayer remain unverified.
 
 ## R1115 focused check
 

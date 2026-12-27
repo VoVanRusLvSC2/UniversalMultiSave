@@ -800,6 +800,8 @@ def generate(
     if user_rows:
         signature=(signature,"user-data47",user_rows)
         checks.extend(user_fields.calls(user_rows,1))
+    if track_boards and any(name in code for name in ("BoardSetName","BoardItemSetBackgroundColor","libNtve_gf_ShowHideLeaderboard")):
+        signature=(signature,"board-appearance50")
     if checked_boards:
         signature=(signature,"private-board47",tuple(sorted(checked_boards)))
     if owned_clocks:

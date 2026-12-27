@@ -360,7 +360,7 @@ function umsPrivateBoards(source) {
     const spell=n=>n?source.slice(n.pos,n.end).trim():"";
     const call=n=>tag(n)==="CallExpression"?spell(n.expression):"";
     const visibility="libNtve_gf_ShowHideLeaderboard";
-    const allowed=new Set([visibility,"BoardDestroy","BoardItemSetSortValue","BoardItemSetText",
+    const allowed=new Set([visibility,"BoardSetName","BoardItemSetBackgroundColor","BoardDestroy","BoardItemSetSortValue","BoardItemSetText",
         "BoardItemSetIcon","BoardItemSetFontSize","BoardItemSetTextColor","BoardSetState",
         "BoardMinimizeSetState","BoardSort","BoardSetAnchor"]);
     const slots=new Set(), rejected=new Set(), assigned=new Set(), calls=[], bindings=[];
@@ -380,6 +380,9 @@ function umsPrivateBoards(source) {
         sdk_utils.forEachChild(n,c=>{queue.push(c);});
         if(call(n)) {
             const name=call(n);
+            if(name==="BoardSetName" && (n.arguments.length!==3 ||
+               n.arguments.slice(1).some(a=>tag(a)==="NullKeyword"))) return "[]";
+            if(name==="BoardItemSetBackgroundColor" && n.arguments.length!==4) return "[]";
             if(name==="BoardCreate") {
                 if(tag(p)!=="ExpressionStatement" || tag(p.parent?.parent)!=="FunctionDeclaration") return "[]";
                 // Birth numbers can coincide in a new game. Only a fixed title and
@@ -460,7 +463,7 @@ function umsBoardColumns(create,{tag,spell}) {
 function umsBoardCohort({creators,bindings,calls,rejected,resets,shadows,pure,tag,spell,call}) {
     const values=new Set([...pure,"PlayerStatus","PlayerHandle","PlayerGroupActive","PlayerGroupNextPlayer","PlayerName",
         "PlayerGetColorIndex","TextWithColor","libNtve_gf_ConvertPlayerColorToColor"]);
-    const updates=new Set(["BoardItemSetText","BoardItemSetFontSize","BoardItemSetTextColor",
+    const updates=new Set(["BoardSetName","BoardItemSetBackgroundColor","BoardItemSetText","BoardItemSetFontSize","BoardItemSetTextColor",
         "BoardItemSetIcon","BoardSetAnchor"]);
     const shapes=[], owners=new Set(), cursors=new Set();
     if(creators.length>128 || creators.length!==bindings.length ||

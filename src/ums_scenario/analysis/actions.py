@@ -130,6 +130,8 @@ ACTION_IDS = {
     "BoardItemSetText": "00000457",
     "BoardItemSetTextColor": "00000458",
     "BoardItemSetIcon": "00000460",
+    "BoardSetName": "00000450",
+    "BoardItemSetBackgroundColor": "00000459",
     "BoardSetState": "00000451",
     "libNtve_gf_ShowHideLeaderboard": "42E3909E",
     "BoardMinimizeSetState": "7D06D8AB",

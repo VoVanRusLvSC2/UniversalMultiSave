@@ -10,6 +10,8 @@ const bank={}, table={}, boards=new Map(), visible={};
 let next=10;
 const a={uxBoards:0,uxBoard:Array(129).fill(0),uxSkipped:0,c_maxPlayers:3,IntToString:String,
  BoardCreate:(cols,rows,title,tint)=>{boards.set(++next,{cols,rows,title,tint});return next},
+ BoardSetName:(id,title,tint)=>Object.assign(boards.get(id),{title,tint}),
+ BoardItemSetBackgroundColor:(id,c,r,v)=>boards.get(id)['bg'+c+','+r]=v,
  BoardDestroy:id=>assert(boards.delete(id)),BoardSetAnchor:(id,...v)=>boards.get(id).anchor=v,
  PlayerGroupHasPlayer:(pg,p)=>pg.includes(p),PlayerGroupSingle:p=>[p],UMS_GetMappedPlayer:p=>3-p,
  BoardShowAll:(show,pg)=>pg.forEach(p=>visible[p]=show),DataTableValueExists:(_,k)=>k in table};
@@ -141,3 +143,32 @@ for(let cycle=0;cycle<100;cycle++){
  assert.deepEqual(visible,{1:true,2:true});
 }
 console.log('PASS reordered scoreboard creation, repeated rollback and continuation x100');
+
+// Same allocation, same tint, different text. A future background must
+// disappear on rollback even for an already materialized cell.
+for(const key of Object.keys(bank)) delete bank[key];
+id=a.UMSX_BoardHandle(1);
+a.UMSX_BoardSetName(id,"","red");
+a.UMSX_BoardIO(true);
+for(let cycle=0;cycle<100;cycle++){
+ a.UMSX_BoardSetName(id,"Wave 8","red");
+ if(cycle%2)a.UMSX_BoardItemSetBackgroundColor(id,1,-1,"green");
+ a.UMSX_BoardIO(false);
+ id=a.UMSX_BoardHandle(1);
+ assert.equal(boards.get(id).title,"");
+ assert(!("bg1,-1" in boards.get(id)));
+}
+for(const key of Object.keys(bank)) delete bank[key];
+a.UMSX_BoardItemSetBackgroundColor(id,1,-1,0);
+a.UMSX_BoardSetName(id,"Wave 9","blue");
+a.UMSX_BoardIO(true);
+for(let cycle=0;cycle<100;cycle++){
+ a.UMSX_BoardItemSetBackgroundColor(id,1,-1,77);
+ a.UMSX_BoardSetName(id,"Wave 10",cycle%2?"blue":"red");
+ a.UMSX_BoardIO(false);
+ id=a.UMSX_BoardHandle(1);
+ assert.equal(boards.get(id).title,"Wave 9");
+ assert.equal(boards.get(id).tint,"blue");
+ assert.equal(boards.get(id)["bg1,-1"],0);
+}
+console.log("PASS title, tint, absent background and explicit zero over 200 rollbacks");
