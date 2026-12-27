@@ -191,6 +191,23 @@ def _entry_bundle():
     return "\n".join((*_sdk_chunks(), (SDK / "entry_point.js").read_text(encoding="utf-8")))
 
 
+@lru_cache(maxsize=1)
+def _scroll_bundle():
+    return "\n".join((*_sdk_chunks(), (SDK / "scroll_targets.js").read_text(encoding="utf-8")))
+
+
+def scroll_targets(actions):
+    from .query_cache import RecoveryQueries
+    prefix = "void Test(){\n"
+    text = _parser_input(prefix+actions+"\n}")
+    raw = RecoveryQueries(_scroll_bundle(), False).get("umsScrollTargets")(text)
+    extra = [m.start()+i+1 for i,m in enumerate(re.finditer(r"[\U00010000-\U0010ffff]", text))]
+    for row in json.loads(raw):
+        offsets = [p - bisect_left(extra, p) - len(prefix) for p in row]
+        if all(0 <= p < len(actions) for p in offsets):
+            yield offsets
+
+
 def entry_span(source):
     """Find a single initializer without computing a disposable widget index."""
     from .query_cache import RecoveryQueries

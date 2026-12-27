@@ -24,29 +24,33 @@ def lower_blocking_fades(actions):
 
 
 def pin_scroll_controls(actions, declarations):
-    """Keep the original anonymous label in a suspended position-only loop."""
-    masked = clean(actions)
+    """Pin only AST-proven position targets. Keep comments and subsequent reads intact."""
+    if not all(token in actions for token in ("Wait", "DialogControlSetPosition", "DialogControlLastCreated")):
+        return actions, declarations
+    from ..frontend.recovery_ast import scroll_targets
+    from ..parser.lexer import tokens
+    from itertools import islice
     edits = []
-    # Only canonical single-block loops. A loop creating new controls must
-    # continue consulting the engine's last-created value on each iteration.
-    for loop in re.finditer(r"(?m)^[ \t]*(?:for|while)\s*\([^\n{}]+\)\s*\{([^{}]*)\}", masked):
-        body = loop[1]
-        if not re.search(r"\bWait\s*\(", body):
+    for start, *refs in scroll_targets(actions):
+        # Keep the existing frame key for indented single-line loop headers.
+        line = actions.rfind("\n", 0, start)+1
+        if not actions[line:start].strip():
+            start = line
+        name = f"uwScrollControl{start}"
+        if name in actions or name in declarations:
             continue
-        if not re.search(r"\b(?:UMSX_)?DialogControlSetPosition\s*\(\s*DialogControlLastCreated\(\)", body):
-            continue
-        calls = set(re.findall(r"\b(\w+)\s*\(", body))
-        if calls - {"DialogControlSetPosition", "UMSX_DialogControlSetPosition",
-                    "DialogControlLastCreated", "PlayerGroupAll", "Wait"}:
-            continue
-        name = f"uwScrollControl{loop.start()}"
-        if name in masked or name in declarations:
-            continue
-        declarations += "\nint " + name + ";\n"
-        edits.append((loop.start(), loop.start(), name + "=DialogControlLastCreated();\n"))
-        for ref in re.finditer(r"\bDialogControlLastCreated\(\)", body):
-            edits.append((loop.start(1)+ref.start(), loop.start(1)+ref.end(), name))
-    for start, end, value in reversed(edits):
+        replacements = []
+        for pos in refs:
+            parts = list(islice(tokens(actions[pos:pos+256]), 3))
+            if [x.text for x in parts] != ["DialogControlLastCreated", "(", ")"]:
+                break
+            replacements.extend((pos+t.start, pos+t.end, name if i==0 else "")
+                                for i,t in enumerate(parts))
+        else:
+            declarations += "\nint " + name + ";\n"
+            edits.append((start, start, name + "=DialogControlLastCreated();\n"))
+            edits.extend(replacements)
+    for start, end, value in sorted(edits, reverse=True):
         actions = actions[:start] + value + actions[end:]
     return actions, declarations
 
