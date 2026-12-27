@@ -41,7 +41,24 @@ The following comparisons use R1062 as the baseline. Each packaged map passed in
 
 R1065 includes `b7c4302`. R1066 includes `d4e334e`. The latter checks that each script consumer replaces the engine cursor before reading it. A conditional allocation alone does not establish ownership. The regression run completed 149 scripts with 525 PASS messages, including simulations of repeated retirement and recreation.
 
-Combining these four comparisons with the other eight baseline reports gives 472 partial fields. A fresh twelve-map build and in-game verification are still required.
+## R1067 full rebuild
+
+All twelve maps built from `f65e468` and passed packed-script inspection. Against R1062 the same four fields changed to Supported, with zero missing fields and zero lost UI evidence. The inventory contains 8,767 Supported, 472 Partial, 3 ExternalSkipped, zero Blocked and zero Unsupported. This measures compiler coverage. In-game verification is still outstanding.
+
+| Map | Partial |
+| --- | ---: |
+| Star Party | 118 |
+| Ultimate Boss Battles | 86 |
+| Unitazophobia | 59 |
+| Probes vs Zealot 2 | 54 |
+| Zombie Fallen | 43 |
+| KSP 3 | 34 |
+| Mercs | 34 |
+| Ice Baneling Escape 2 | 24 |
+| Roleplaying | 16 |
+| Mining Station | 2 |
+| Zombie World | 1 |
+| StarCraft Fortress | 1 |
 
 ## Reproduction
 
