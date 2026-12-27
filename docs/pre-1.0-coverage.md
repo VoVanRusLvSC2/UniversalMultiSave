@@ -120,6 +120,31 @@ R1077 (`167a415`) packaged and inspected all 12 maps at one revision. The report
 - R1078 (`2afc296`) rebuilt Mining Station Rescue and Roleplaying to include fieldless revealers. Both packed checks passed with the same field inventories. The Station has six direct placed-region creators. Roleplaying has one playable-area creator, replayed as estimated rectangular bounds.
 - Simulation covered 100 cycles each of allocation failure, cursor reuse, area expansion and partial exploration across a 30-bit word boundary with seat remapping. The labels reflect static verification and simulations only. They do not establish native map compilation, engine rendering, fog accuracy during movement, cliff-level fidelity or online play.
 
+## R1081 — detached controls and startup bindings
+
+Compiler revision `1452aa8` built all 12 maps. All 12 packed scripts passed static inspection. Compared with R1077, six fields moved from Partial to Supported, with no fields added or removed. The inventory has 8,779 Supported, 460 Partial and three ExternalSkipped entries. No Blocked, Unsupported or Unstable entries were reported.
+
+| Map | Partial before | Partial after |
+| --- | ---: | ---: |
+| Star Party | 113 | 109 |
+| Ultimate Boss Battles | 86 | 84 |
+| Unitazophobia | 59 | 59 |
+| Probes vs Zealot 2 | 54 | 54 |
+| Zombie Fallen | 42 | 42 |
+| KSP 3 | 34 | 34 |
+| Mercs Episode 3 | 34 | 34 |
+| Ice Baneling Escape 2 | 24 | 24 |
+| Roleplaying | 16 | 16 |
+| Mining Station Rescue | 2 | 2 |
+| Zombie World | 1 | 1 |
+| StarCraft Fortress | 1 | 1 |
+
+The report comparison exited with one UI mechanism loss. Star Party's `gv_introTitleTextatthetop` changed from DirectClaim48 to an independent scalar factory with parent and generation checks. Running the previous DirectClaim48 writer assertion against the new packed MapScript verified the same slot. A negative regression test rejects a redirected assignment. The original comparison remains unchanged.
+
+The other three Star Party fields use indexed repair of rows created after their parent. Boss uses a fixed panel hook and a minimap that also anchors another control. The AST excludes calls with unknown effects. The 150 targeted scripts passed, including 100-cycle simulations of child and parent loss. These checks do not establish native game behavior.
+
+The Probes vs Zealot 2 source references region name `24` in two event registrations. Its Regions file contains no such name. The original listeners remain unchanged and Partial. Do not substitute an ID for a missing name.
+
 ## Reproduction
 
 Use a CSV manifest with columns `map,revision,report,sha256` for each run. Each report path is relative to its manifest. Keep map identifiers stable and use one revision for the candidate run.

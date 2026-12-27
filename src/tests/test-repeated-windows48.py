@@ -220,6 +220,17 @@ assert "RepeatedClaims48\tControl\tgv_badge" not in report
 verify_source_claims([hud,code],fields,rows)
 stream = list(tokens(code))
 verify_scalar_widgets(stream,pairs(stream),fields,rows)
+# The independent factory replaces a former direct-only claim. Re-run
+# the prior writer check too, so no migration can drop or redirect the slot.
+from ums_scenario.verification.widget_claims import verify_observed_claims
+previous = ["DirectClaim48\tControl\tgv_badge\tConstructor result with generation check"]
+verify_observed_claims([hud], previous)
+try:
+    verify_observed_claims([hud.replace("gv_badge=UMSL47_Claim(", "gv_bar=UMSL47_Claim(")], previous)
+except ValueError:
+    pass
+else:
+    raise AssertionError("A different child acquired the original badge slot")
 exercise_badge(code,hud,False)
 for extra in ("Unknown(gv_badge);","gv_badge=other;"):
     assert "gv_badge" not in prepare(single+"void Escape(){"+extra+"}")[0].scalar_widgets
