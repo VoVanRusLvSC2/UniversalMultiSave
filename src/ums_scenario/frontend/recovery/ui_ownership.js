@@ -189,7 +189,7 @@ function umsWidgets(file,text,lazy=[]) {
     // One symbol index for all widget proofs. Ambiguous bodies keep their
     // names reserved but cannot serve as evidence for a safe call.
     const privateCallbacks=new Map(lazy.map(([callback,handle])=>[handle,callback]));
-    const defs=new Map(), hiddenCalls=new Set(), localNames=new Set();
+    const defs=new Map(), hiddenCalls=new Set(), localNames=new Set(), scalarGlobals=new Set();
     const scan=[file];
     while (scan.length) {
         const node=scan.pop();
@@ -198,6 +198,7 @@ function umsWidgets(file,text,lazy=[]) {
             const id=spell(node.name);
             hiddenCalls.add(id);
             if (node.parent!==file) localNames.add(id);
+            else if (tag(node)==="VariableDeclaration" && spell(node.type)==="int") scalarGlobals.add(id);
         }
         if (tag(node)!=="FunctionDeclaration" || !node.body) continue;
         const name=spell(node.name);
@@ -798,7 +799,7 @@ function umsWidgets(file,text,lazy=[]) {
     // through unrelated statements until a real control replaces it.
     const dispatchTail=umsDispatchTail(file,{tag,spell,call,defs,hiddenCalls,stockType,safeArguments});
     const dispatchProofs=new Map();
-    const cursorExit=umsCursorExit({tag,spell,call,defs,hiddenCalls,sdkUI,stockType,safeArguments,claimIndices,path,shadowedConstants});
+    const cursorExit=umsCursorExit({tag,spell,call,defs,hiddenCalls,scalarGlobals,localNames,sdkUI,stockType,safeArguments,claimIndices,path,shadowedConstants});
     // A worker that only animates an explicit handle may sleep between
     // moves. This does not authorize replay or a caller-side suspension.
     function motionWorker(expr) {

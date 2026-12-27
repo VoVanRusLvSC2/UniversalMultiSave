@@ -163,3 +163,13 @@ def unit_tail_arities(core):
     }
     return [[name, len(core[name])-1] for name, signature in signatures.items()
             if core.get(name)==signature.split()]
+
+
+def dispatch_tail_arities(core):
+    """These calls do not read LastCreated. Never replay a trigger change."""
+    signatures = {
+        "TriggerEnable": ["void", "trigger", "bool"],
+        "TriggerGetCurrent": ["trigger"],
+        "GameAttributeGameValue": ["string", "string"],
+    }
+    return [[name, len(sig)-1] for name, sig in signatures.items() if core.get(name)==sig]

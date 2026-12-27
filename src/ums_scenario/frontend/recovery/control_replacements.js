@@ -359,7 +359,7 @@ function umsSiblingStep(step,target,{tag,spell,claimIndices}) {
 // Prove the suffix cannot consume the implicit control cursor. A constructor
 // inside a conditional or loop never establishes a barrier on other paths.
 // Any reuse of a dynamic subscript after the handoff needs a separate proof.
-function umsCursorExit({tag,spell,call,defs,hiddenCalls,sdkUI,stockType,safeArguments,claimIndices,path,shadowedConstants}) {
+function umsCursorExit({tag,spell,call,defs,hiddenCalls,scalarGlobals,localNames,sdkUI,stockType,safeArguments,claimIndices,path,shadowedConstants}) {
     const neutral=new Map(umsControlArguments);
     // Only the two read-only player queries from the tail catalog are
     // valid in a guard. Bank mutations and waits stay outside this proof.
@@ -398,7 +398,8 @@ function umsCursorExit({tag,spell,call,defs,hiddenCalls,sdkUI,stockType,safeArgu
                     animation.observed=true;
                 // A gameplay loop may follow the last control. Inspect all
                 // nested operands without admitting its calls in constructors.
-                const gameplay=animation && umsUnitCursorTail.get(name)===node.arguments.length;
+                const gameplay=animation && (umsUnitCursorTail.get(name)===node.arguments.length ||
+                    umsDispatchCursorTail.get(name)===node.arguments.length);
                 if(!fade && !gameplay && neutral.get(name)!==node.arguments.length && !(sdkUI(node) &&
                    (knownWindow.has(name) || stockType(node) ||
                     /^(DialogControlSet|libNtve_gf_SetDialogItem)/.test(name)))) return false;
@@ -535,8 +536,11 @@ function umsCursorExit({tag,spell,call,defs,hiddenCalls,sdkUI,stockType,safeArgu
     return function closed(list,start,lhs,top,publication) {
         const animation={target:path(lhs),observed:false};
         if(!top) {
-            if(tag(lhs)!=="PropertyAccessExpression" || animation.target.includes("[") ||
-               animation.target.includes("?")) return false;
+            // The assignment has already executed in this arm. Check its
+            // suffix and every enclosing join, never an alternative arm.
+            const scalar=tag(lhs)==="Identifier" && scalarGlobals.has(spell(lhs)) && !localNames.has(spell(lhs));
+            if(!scalar && (tag(lhs)!=="PropertyAccessExpression" || animation.target.includes("[") ||
+               animation.target.includes("?"))) return false;
             const joined=joinedTail(list,start);
             if(!joined) return false;
             list=joined;
