@@ -195,3 +195,26 @@ for offset in (1,2,3):
                     ("All(),1);","All(),9);"), ('"Path/One"', 'GetText()')):
         assert not resolve(case.replace(old,new)), new
 print("PASS list publication before, between and after localized rows with exact packed order")
+
+# Handwritten globals are bound by declaration, without editor naming conventions.
+custom = src.replace("gv_host","choicePanel").replace("gv_list","customChoice")
+files = {"ui":custom}
+state = scan_scripts(ET.fromstring("<TriggerData/>"), "", files)
+state.external_triggers = permanent_triggers(custom)
+code, inventory = generate("", [], [], expanded=True, scripts=state)
+assert "Supported\tDialog\tchoicePanel\tRegistered window surface" in inventory
+assert "Supported\tControl\tcustomChoice\tRegistered stock control" in inventory
+assert "int customChoice;" not in code and files["ui"].count("int customChoice;")==1
+text = observe_actions(files["ui"], {}, Counter(), {}) + "\n" + code
+stream = list(tokens(text))
+verify_registered(stream, pairs(stream), inventory.splitlines())
+verify_click_routes(stream, pairs(stream), inventory.splitlines())
+for unsafe in (custom+"void Other(int customChoice){}",
+               custom+"void Other(){int customChoice;}",
+               custom+"int DialogControlLastCreated(){return 2;}",
+               custom+"int customChoice;",
+               custom.replace("int customChoice;", "string customChoice;"),
+               custom.replace("DialogControlLastCreated();","DialogControlLastCreated(1);")):
+    details = index(unsafe)["widgets"]
+    assert not any(name=="customChoice" for name,*_ in details["widgetOwners"])
+print("PASS custom names retain constructor, selection and slot evidence without accepting ambiguous names")

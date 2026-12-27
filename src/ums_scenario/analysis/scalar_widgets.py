@@ -31,7 +31,12 @@ def stamp_edits(tree, fields, indexed=()):
 def _project(body, required, indexed=(), *, bounded_loop=False, borrowed=(), layered=False):
     # Parse the emitted fragment afresh. Offsets in the original file need
     # not agree after dropping comments, rewriting fades or moving prefixes.
-    code = "void UMSL47_Project() {" + body + "\n}"
+    # Standalone projections lack the surrounding declarations needed to
+    # resolve handwritten globals. Materialize only known scalar handles
+    # in the analysis copy. The returned body never contains this prologue.
+    declarations = "".join(f"int {name};" for name in sorted(set(required))
+                           if name.isascii() and name.isidentifier() and not name.startswith("gv_"))
+    code = declarations + "void UMSL47_Project() {" + body + "\n}"
     tree = index(code)
     sites = tree["widgets"]["registrations"]
     if tree["errors"] or Counter(x[0] for x in sites) != Counter(required):

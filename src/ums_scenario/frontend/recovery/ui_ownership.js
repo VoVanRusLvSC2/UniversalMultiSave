@@ -190,6 +190,7 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
     // names reserved but cannot serve as evidence for a safe call.
     const privateCallbacks=new Map(lazy.map(([callback,handle])=>[handle,callback]));
     const defs=new Map(), hiddenCalls=new Set(), localNames=new Set(), scalarGlobals=new Set();
+    const customWrites=[], duplicateGlobals=new Set(), declaredGlobals=new Set();
     const scan=[file];
     while (scan.length) {
         const node=scan.pop();
@@ -198,8 +199,16 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
             const id=spell(node.name);
             hiddenCalls.add(id);
             if (node.parent!==file) localNames.add(id);
-            else if (tag(node)==="VariableDeclaration" && spell(node.type)==="int") scalarGlobals.add(id);
+            else {
+                if (declaredGlobals.has(id)) duplicateGlobals.add(id);
+                declaredGlobals.add(id);
+                if (tag(node)==="VariableDeclaration" && spell(node.type)==="int") scalarGlobals.add(id);
+            }
         }
+        if (tag(node)==="BinaryExpression" && tag(node.operatorToken)==="EqualsToken" &&
+            tag(node.left)==="Identifier" && tag(node.right)==="CallExpression" &&
+            (uiCreators.has(call(node.right)) || ["DialogLastCreated","DialogControlLastCreated"].includes(call(node.right))))
+            customWrites.push(node);
         if (tag(node)!=="FunctionDeclaration" || !node.body) continue;
         const name=spell(node.name);
         defs.set(name,defs.has(name)?null:node);
@@ -214,6 +223,15 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
     function sdkUI(node) {
         const name=call(node);
         return !!name && !hiddenCalls.has(name) && !defs.has(name) && umsUIArities.get(name)===node.arguments.length;
+    }
+    // A handwritten scalar can own the same native handle as an editor
+    // global. Resolve declarations before recording uses, including earlier
+    // callbacks. A local collision makes the entire spelling ambiguous.
+    const extraGlobals=new Set();
+    for (const assignment of customWrites) {
+        const name=spell(assignment.left);
+        if (scalarGlobals.has(name) && !duplicateGlobals.has(name) && !localNames.has(name) &&
+            !defs.has(name) && sdkUI(assignment.right)) extraGlobals.add(name);
     }
     const stable=new Map();
     function preservesLast(name) {
@@ -1421,7 +1439,7 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
             }
             else destroyed.add(path(arg));
         }
-        if (tag(node)!=="Identifier" || !/^(?:lib\w+_)?gv_/.test(spell(node))) continue;
+        if (tag(node)!=="Identifier" || (!/^(?:lib\w+_)?gv_/.test(spell(node)) && !extraGlobals.has(spell(node)))) continue;
         let n=node, p=n.parent;
         if (tag(p)==="PropertyAccessExpression" && p.name===n) continue;
         if ((tag(p)==="VariableDeclaration" || tag(p)==="ParameterDeclaration") && p.name===n) {
