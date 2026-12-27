@@ -2,7 +2,7 @@
 from ums_scenario.analysis.overwritten_controls import retain_controls
 from ums_scenario.frontend.recovery_ast import index
 
-source = """
+source = """// \U0001FA9F
 int[5] gv_parts;
 int gv_anchor;
 void InitGlobals() {

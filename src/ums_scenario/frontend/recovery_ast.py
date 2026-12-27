@@ -112,7 +112,7 @@ def _assemble(worker):
     queries = (
         "flow", "binding", "analysis_file",
         "references", "trigger_factories", "region_batches", "object_references", "board_families",
-        "state", "dialog_roots", "exclusive_seats", "broadcasts", "seat_windows", "window_recipe", "wait_windows", "alias_transfers", "overlay", "motion", "anonymous_slots", "delayed_parents", "dialog_aliases", "cursor_workers", "sentinel_reads", "list_controls", "control_replacements", "cursor_flow", "retained_labels", "loop_anchors", "click_routes", "cell_ranges", "startup_positions", "stock_slots", "startup_windows", "fixed_windows", "caption_exit", "startup_backdrops", "layout_groups", "startup_anchors", "control_effects", "caller_dialog", "panel_shells", "ui_ownership", "scenario_effects", "marker_arrays", "presentation_effects", "screen_wait", "delayed_labels", "event_borrows", "region_arguments", "world_effects",
+        "state", "dialog_roots", "exclusive_seats", "broadcasts", "seat_windows", "window_recipe", "wait_windows", "alias_transfers", "overlay", "motion", "anonymous_slots", "delayed_parents", "dialog_aliases", "cursor_workers", "sentinel_reads", "list_controls", "control_replacements", "cursor_flow", "loop_publications", "retained_labels", "loop_anchors", "click_routes", "cell_ranges", "startup_positions", "stock_slots", "startup_windows", "fixed_windows", "caption_exit", "startup_backdrops", "layout_groups", "startup_anchors", "control_effects", "caller_dialog", "panel_shells", "ui_ownership", "scenario_effects", "marker_arrays", "presentation_effects", "screen_wait", "delayed_labels", "event_borrows", "region_arguments", "world_effects",
         "tree", "worker_analysis", "call_sites", "worker_sites",
         "branch_factories", "passive_layouts", "window_lifetime", "presets", "conditional_windows", "journal_rows", "startup_edges", "seat_captions", "repeated_windows", "staged_controls", "refresh_loop", "dialogs", "ui_factories", "ui_startup",
     )
@@ -293,6 +293,16 @@ def _ranges(source, tree):
                 site[3] = [pos - bisect_left(extra, pos) for pos in site[3]]
                 if len(site) == 5:
                     site[4][0] -= bisect_left(extra, site[4][0])
+            for site in tree["widgets"].get("loopPublications", ()):
+                site[2] -= bisect_left(extra, site[2])
+                site[3] = [pos - bisect_left(extra, pos) for pos in site[3]]
+                for reset in site[4]:
+                    reset[0] -= bisect_left(extra, reset[0])
+            for site in tree["widgets"].get("literalCells", ()):
+                site[2] -= bisect_left(extra, site[2])
+                site[3] = [[pos - bisect_left(extra, pos) for pos in pair] for pair in site[3]]
+                for reset in site[4]:
+                    reset[0] -= bisect_left(extra, reset[0])
             for site in tree["widgets"].get("overwrittenClaims", ()):
                 for column in (1, 2):
                     site[column] -= bisect_left(extra, site[column])

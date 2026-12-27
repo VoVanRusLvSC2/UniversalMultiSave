@@ -82,6 +82,28 @@ def split_anchors(tree, sources, path):
             yield end,end,f" if ({cursor}=={index_value}) {{ {key}=c_invalidDialogControlId; }}"
 
 
+def loop_columns(tree, sources, path, edits):
+    """Keep write-only player-loop columns in their original creation order."""
+    text = sources[path]
+    for field, width, decl, positions, clears in tree["widgets"].get("loopPublications", ()):
+        prefix = "gv_umsColumn50_" + sha256(field.encode()).hexdigest()[:16] + "_"
+        if any(prefix in src or (other != path and field in src) for other, src in sources.items()):
+            continue
+        if not (positions and 1 <= width <= 256 and 0 <= decl < min(positions)
+                and text.startswith("int", decl) and positions == sorted(set(positions))
+                and all(text.startswith(field, pos) for pos in positions)
+                and all(0 < end <= len(text) and text[end-1] == ";" for end, _ in clears)):
+            raise ValueError(f"Bad player-loop control spans for {field}")
+        if any(a <= pos <= b for pos in positions for a, b, _ in edits):
+            continue
+        names = [prefix + str(i) for i in range(len(positions))]
+        yield decl, decl, "".join(f"int[{width}] {name}; " for name in names)
+        for pos, name in zip(positions, names):
+            yield pos, pos + len(field), name
+        for end, axis in clears:
+            yield end, end, "".join(f" {name}[{axis}]=c_invalidDialogControlId;" for name in names)
+
+
 def retain_controls(files, main):
     """Retain overwritten controls and private anchored cells in the game copy.
 
@@ -101,6 +123,7 @@ def retain_controls(files, main):
         edits.extend(split_anchors(tree, sources, path))
         from .layout_groups import group_edits
         edits.extend(list(group_edits(tree, sources, path, edits)))
+        edits.extend(list(loop_columns(tree, sources, path, edits)))
         for field, decl, offset in tree.get("widgets", {}).get("overwrittenClaims", ()):
             key = "gv_umsRetained48_" + sha256(field.encode()).hexdigest()[:16]
             if any(key in src or (other != path and field in src) for other, src in sources.items()):

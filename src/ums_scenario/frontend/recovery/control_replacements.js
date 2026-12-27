@@ -71,6 +71,38 @@ function umsPlacementHost(host,{tag,spell,call,sdkUI}) {
     return host;
 }
 
+// Prove a value expression is independent of the current handle. This
+// is deliberately narrower than a call-graph boundary. Mutating a loop
+// index, calling a wrapper or even reading LastCreated would invalidate it.
+function umsControlValue(expr,{tag,spell,call,defs,hiddenCalls}) {
+    const stack=[expr];
+    while(stack.length) {
+        const node=stack.pop();
+        switch(tag(node)) {
+            case "Identifier": case "TrueKeyword": case "FalseKeyword":
+            case "NumericLiteral": case "StringLiteral": break;
+            case "ParenthesizedExpression": stack.push(node.expression); break;
+            case "ElementAccessExpression": stack.push(node.expression,node.argumentExpression); break;
+            case "PrefixUnaryExpression":
+                if(tag(node.operand)!=="NumericLiteral" || !/^[-+]\d/.test(spell(node))) return false;
+                break;
+            case "BinaryExpression":
+                if(!["+","-","*"].includes(spell(node.operatorToken))) return false;
+                stack.push(node.left,node.right);
+                break;
+            case "CallExpression": {
+                const id=call(node);
+                if(!id || defs.has(id) || hiddenCalls.has(id) || id==="DialogControlLastCreated" ||
+                    umsControlArguments.get(id)!==node.arguments.length) return false;
+                stack.push(...node.arguments);
+                break;
+            }
+            default: return false;
+        }
+    }
+    return true;
+}
+
 function umsControlClaimTail({tag,spell,call,sdkUI,defs,hiddenCalls,shadowedConstants,
                               path,claimIndices,localIndices,journalOnly}) {
     // Only the post-assignment scan may consume these setters. Do not
@@ -93,6 +125,14 @@ function umsControlClaimTail({tag,spell,call,sdkUI,defs,hiddenCalls,shadowedCons
         if (!advanced && journalOnly(expr)) return true;
         if (!sdkUI(expr)) return false;
         const name=call(expr);
+        // The text belongs to this constructor, including per-player
+        // names and localized values. Never re-evaluate it during load.
+        if (!advanced && name==="libNtve_gf_SetDialogItemText") {
+            const [item,caption,players]=expr.arguments;
+            return call(item)==="DialogControlLastCreated" && sdkUI(item) &&
+                call(players)==="PlayerGroupAll" &&
+                [caption,players].every(v=>umsControlValue(v,{tag,spell,call,defs,hiddenCalls}));
+        }
         if (!advanced && (name==="DialogSetPositionRelative" || name==="DialogSetFullscreen"))
             return expr.arguments.every(v=>axes(v) || ["NumericLiteral","TrueKeyword","FalseKeyword"].includes(tag(v))
                 || (tag(v)==="PrefixUnaryExpression" && tag(v.operand)==="NumericLiteral")

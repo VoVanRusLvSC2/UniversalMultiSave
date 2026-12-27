@@ -127,6 +127,7 @@ function umsCursorFlow(file,{tag,spell,call,defs,hiddenCalls,stockType,sdkUI,loc
     function step(s,ctx,depth) {
         if(depth>48) return BAD;
         switch(tag(s)) {
+            case "EmptyStatement": return NEXT;
             case "Block": return block(s.statements,0,ctx,depth+1);
             case "ExpressionStatement": return action(s.expression,ctx,depth);
             case "VariableDeclaration": return safe(s.initializer,ctx,depth)?NEXT:BAD;

@@ -39,6 +39,29 @@ _WINDOW_PRESERVING = {
 # These calls may mutate other objects. They preserve only the
 # window cursor. Never admit them as replayable constructor arguments.
 _OWNER_ONLY = {
+    # Querying a scalar bank value does not publish a window. Unit
+    # restoration can dispatch events and is deliberately absent.
+    "BankExists": "bool string int",
+    "BankKeyExists": "bool bank string string",
+    "BankSectionExists": "bool bank string",
+    "BankKeyCount": "int bank string",
+    "BankKeyName": "string bank string int",
+    "BankSectionCount": "int bank",
+    "BankSectionName": "string bank int",
+    "BankValueGetAsFixed": "fixed bank string string",
+    "BankValueGetAsInt": "int bank string string",
+    "BankValueGetAsFlag": "bool bank string string",
+    "BankValueGetAsPoint": "point bank string string",
+    "BankValueGetAsString": "string bank string string",
+    "BankValueGetAsText": "text bank string string",
+    "PlayerHandle": "string int",
+    "PlayerGroupLoopBegin": "void playergroup",
+    "PlayerGroupLoopCurrent": "int",
+    "PlayerGroupLoopDone": "bool",
+    "PlayerGroupLoopEnd": "void",
+    "PlayerGroupLoopStep": "void",
+    "PortraitSetTeamColor": "void int color",
+    "PortraitSetTintColor": "void int color",
     "BankLastCreated": "bank",
     "BankLoad": "bank string int",
     "BankSave": "void bank",
@@ -89,6 +112,8 @@ _CONTROL_ARGUMENTS = {
     "EventUnitPropertyChangeInt": "int",
     "IntLoopCurrent": "int",
     "IntLoopCurrentDeprecated": "int",
+    "PlayerGroupLoopCurrent": "int",
+    "PlayerGroupLoopCurrentDeprecated": "int",
     "StringToText": "text string",
     "StringExternal": "text string",
     "TextWithColor": "text text color",
