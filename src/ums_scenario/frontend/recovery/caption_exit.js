@@ -101,7 +101,7 @@ function umsCaptionExit({tag,spell,call,defs,hiddenCalls,stockType,safeArguments
     closes.grid=function(list,start,axes,controlParent) {
         let fn=list[start];
         while(fn && tag(fn)!=="FunctionDeclaration") fn=fn.parent;
-        if(!fn || !axes.length) return false;
+        if(!fn) return false;
         const known=new Map(), mutable=new Set(), names=new Set();
         for(const n of fn.body.statements) {
             if(tag(n)!=="VariableDeclaration" || n.pos>=list[start].pos) continue;
@@ -123,6 +123,7 @@ function umsCaptionExit({tag,spell,call,defs,hiddenCalls,stockType,safeArguments
         function offset(n) {
             if(tag(n)==="ParenthesizedExpression") return offset(n.expression);
             if(tag(n)==="Identifier") return mutable.has(spell(n)) || known.has(spell(n));
+            if(tag(n)==="PrefixUnaryExpression" && spell(n).startsWith("-") && !spell(n).startsWith("--")) return offset(n.operand);
             if(tag(n)==="NumericLiteral") return typeof value(n,known)==="number";
             return tag(n)==="BinaryExpression" && ["+","-","*"].includes(spell(n.operatorToken)) &&
                 offset(n.left) && offset(n.right);

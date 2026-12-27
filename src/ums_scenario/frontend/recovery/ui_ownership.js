@@ -1089,7 +1089,16 @@ function umsWidgets(file,text,lazy=[]) {
         // builder can do so if its first allocation dominates every exit.
         // claimTail has already checked the two journal statements.
         const axes=claimIndices(ref), head=list[end-2], slot=list[end-1], next=list[end];
-        if(!axes) return false;
+        if(!axes) {
+            // A plain scalar or record member has no mutable selectors.
+            // Reuse only the guaranteed allocation proof, never the indexed
+            // handoff paths (their axis checks would be vacuously true).
+            let root=ref;
+            while(tag(root)==="PropertyAccessExpression") root=root.expression;
+            if(tag(root)!=="Identifier") return false;
+            if(!captionExit) captionExit=umsCaptionExit({tag,spell,call,defs,hiddenCalls,stockType,safeArguments});
+            return captionExit.grid(list,afterPublication,[],controlParent);
+        }
         if(axes.length===1 && !shadowedConstants.has("c_timeGame") && localIndices(ref)?.length===1) {
             if(!captionExit) captionExit=umsCaptionExit({tag,spell,call,defs,hiddenCalls,stockType,safeArguments});
             if(captionExit.loopExit(list,end,axes[0],file)) return true;

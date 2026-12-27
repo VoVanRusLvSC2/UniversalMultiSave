@@ -27,11 +27,11 @@ void Build(){
 """
 
 
-def captured(code):
+def captured(code, field="gv_items[]"):
     tree = index(code)
     assert not tree["errors"], tree["errors"]
     facts = tree["widgets"]
-    return any(facts["widgetOwners"][i][0]=="gv_items[]" for i,*_ in facts["rawControls"])
+    return any(facts["widgetOwners"][i][0]==field for i,*_ in facts["rawControls"])
 
 
 assert captured(source)
@@ -52,3 +52,11 @@ for old,new in (
     ("DialogControlCreate(w,", "Use(DialogControlLastCreated());DialogControlCreate(w,"),
 ):
     assert not captured(source.replace(old,new)),new
+
+member = source.replace("int[9] gv_items;", "struct Panel { int label; }; Panel gv_ui;").replace(
+    "gv_items[2]", "gv_ui.label").replace("x=y+", "x=-90+y+")
+assert captured(member, "gv_ui.label")
+for change in ("last=0", "last=DialogControlLastCreated()"):
+    assert not captured(member.replace("last=4", change), "gv_ui.label")
+assert not captured(member.replace("-90", "-GetX()"), "gv_ui.label")
+assert not captured(member.replace("gv_ui.label", "gv_ui[Pick()].label"), "gv_ui[].label")
