@@ -9,7 +9,7 @@ SDK = Path(__file__).with_name("recovery")
 
 
 @lru_cache(maxsize=1)
-def _bundle():
+def _sdk_chunks():
     # Resolve the fixed MIT language-core modules without filesystem imports in JS.
     chunks = []
     for name in ("types", "utils", "scanner", "parser", "binder", "checker", "printer"):
@@ -28,6 +28,12 @@ def _bundle():
                       lambda m: "const " + m[1].removeprefix("* as ") + " = sdk_" + m[2] + ";", code, flags=re.M)
         code = re.sub("^export ", "", code, flags=re.M)
         chunks.append("const sdk_" + name + "=(()=>{\n" + code + "\nreturn {" + ",".join(names) + "};})();")
+    return tuple(chunks)
+
+
+@lru_cache(maxsize=1)
+def _bundle():
+    chunks = list(_sdk_chunks())
     # Simple and full Recovery projects share the same SDK identities.
     # A prefix alone cannot establish that a user call preserves a handle.
     core = json.loads(_signatures())["core"]
@@ -108,6 +114,24 @@ def _bundle():
     return "\n".join(chunks) + "\n".join(
         (SDK / f"{name}.js").read_text(encoding="utf-8") for name in queries
     )
+
+
+@lru_cache(maxsize=1)
+def _validation_bundle():
+    # Keep syntax and declaration-order checks independent of map analysis.
+    # Cache exactly the code executed, including all vendored SDK modules.
+    rules = (SDK / "worker_analysis.js").read_text(encoding="utf-8")
+    return "\n".join((*_sdk_chunks(), rules))
+
+
+def _validation_vm(full=False):
+    from .query_cache import RecoveryQueries
+    return RecoveryQueries(_validation_bundle(), full)
+
+
+@lru_cache(maxsize=1)
+def _worker_validator():
+    return _validation_vm().get("umsWorkerErrors")
 
 
 def _vm(full=False):
@@ -334,8 +358,7 @@ def panel_stamps(source):
 
 def verify_worker(source):
     """Reject an invalid continuation before replacing the author's callback."""
-    vm, parse = _worker_parser()
-    errors = json.loads(parse(_parser_input(source)))
+    errors = json.loads(_worker_validator()(_parser_input(source)))
     if errors:
         raise ValueError(f"Recovery rejected generated worker: {errors[0]}")
 
@@ -410,7 +433,7 @@ def check_binding_order(files):
         for part,(line,chunk) in enumerate(_binding_chunks(source)):
             if not re.search(r"\bums\w*",chunk,re.I):
                 continue
-            vm=_vm(full=True)
+            vm=_validation_vm(full=True)
             encoded=vm.get("umsBindingOrder")(_parser_input(chunk))
             if not encoded:
                 report.append(f"RecoveryPartial\t{path}\tCannot validate generated binding order from line {line+1}")

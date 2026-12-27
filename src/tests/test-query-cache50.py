@@ -51,3 +51,19 @@ with TemporaryDirectory() as folder, patch.dict(os.environ, UMS_AST_CACHE=folder
         assert query(large, False) == expected
         assert not cache.statistics()["entries"]
 print("PASS Recovery query cache, engine inputs, source, argument types, dependencies, corruption and eviction")
+
+from ums_scenario.frontend.recovery_ast import _validation_vm, _validation_bundle
+with TemporaryDirectory() as folder, patch.dict(os.environ, UMS_AST_CACHE=folder):
+    cache.reset()
+    normal, checks = _vm(), _validation_vm()
+    assert "function umsWidgets(" not in checks.bundle
+    for name in ("umsWorkerErrors", "umsBindingOrder"):
+        for code in (large, large+"void UMSX_Late(){return 1;}",large+"int UMS47_NoEnd("):
+            assert checks.get(name)(code)==normal.get(name)(code)
+    cache.reset()
+    assert _validation_vm().get("umsWorkerErrors")(large)==normal.get("umsWorkerErrors")(large)
+    assert cache.statistics()["disk_hits"]==2
+    new_rules=cache.RecoveryQueries(_validation_bundle()+"\n// changed validator", False)
+    assert new_rules.get("umsWorkerErrors")(large)==checks.get("umsWorkerErrors")(large)
+    assert cache.statistics()["calls"]==1
+print("PASS isolated validation cache agrees on valid, invalid and unterminated Galaxy")

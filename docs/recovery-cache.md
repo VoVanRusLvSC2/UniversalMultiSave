@@ -20,7 +20,10 @@ reference build without the optional caches.
 - Recovery queries use the exact JS bundle, QuickJS extension for disk
   entries, export name and typed positional arguments. Project queries
   include the ordered sources and SDK. Changing a Python emitter keeps
-  reusable pure query results. Changing JS invalidates all query results.
+  reusable pure query results. Changing JS invalidates queries that
+  execute that bundle. Worker syntax and declaration-order checks run an
+  isolated bundle with the same SDK and validator code. Unrelated UI changes
+  can reuse those checks when the generated Galaxy text is byte-identical.
 - The separate project index includes dependency files, settings and
   analysis rules. Missing dependencies disable that index on disk.
 - Only completed token streams are shared. Tokens are immutable and each
