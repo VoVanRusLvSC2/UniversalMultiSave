@@ -171,6 +171,25 @@ assert "Refresh(i)" not in packed[packed.index("void UMSX_UI"):]
 verify(packed,log)
 from ums_scenario.presentation import index_table_names
 verify(index_table_names(packed),log)
+from ums_scenario.presentation import observed_adapter
+def check_installed(src):
+    stream = list(tokens(src))
+    builder_surfaces.verify(stream, pairs(stream), log.splitlines(), packed_script=True)
+
+installed = observed_adapter(packed)
+check_installed(installed)
+for bad in (packed, installed.replace("UMSX_DialogControlSetSize(", "DialogControlSetSize("),
+            installed.replace("UMSX_libNtve_gf_SetDialogItemTintColor(", "SetUnknown("),
+            installed.replace("20*100/255", "30*100/255"),
+            installed.replace('"Title"', '"Other"')):
+    assert bad != installed
+    try:
+        check_installed(bad)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("unobserved or changed constructor")
+print("PASS installed meter observers are complete and preserve all constructor operands")
 partial=build(s,False)
 assert "Partial\tControl\tgv_meter\tMeter properties checked." in partial[1]
 verify(*partial)

@@ -4,7 +4,7 @@ from ..presentation import binding_key, index_table_names
 from ..templates import galaxy
 
 
-def verify(stream, ends, rows):
+def verify(stream, ends, rows, *, packed_script=False):
     entries = [r.split("\t") for r in rows if r.startswith("BuilderSurface50\t")]
     conditional = [r.split("\t") for r in rows if r.startswith("ConditionalWindow50\t")]
     promoted = {r.split("\t")[2] for r in rows if r.startswith("Supported\tDialog\t")
@@ -75,7 +75,7 @@ def verify(stream, ends, rows):
                 raise ValueError(f"Missing UI builder check {field} in {phase}")
 
     if histories:
-        verify_history(histories, retained, rows, packed, phases, words, ends)
+        verify_history(histories, retained, rows, packed, phases, words, ends, packed_script)
     if conditional or retained:
         if packed.count("".join(t.text for t in tokens(galaxy("ConditionalChild50"))))!=1:
             raise ValueError("Damaged conditional family validator")
@@ -127,20 +127,44 @@ def verify_family(record,rows,words,ends,phases,packed):
             raise ValueError("Incomplete conditional pair checks "+parent)
 
 
-def verify_history(histories, retained, rows, packed, phases, words, ends):
+def _recipe_matches(body, digest, packed_script):
+    """Match the original constructor or its complete observer projection.
+
+    Raw adapters are checked before the presentation pass in tests. A packed
+    map must route every journaled call through its registered observer.
+    Only callee tokens participate. Keep literal values, argument order,
+    identifiers and failure guards in the original fingerprint.
+    """
+    from ..analysis.actions import SCRIPT_ACTIONS
+    from .window_art import _fingerprint
+    observed = frozenset(SCRIPT_ACTIONS)
+    mode = True if packed_script else None
+    original = list(body)
+    for i, word in enumerate(body[:-1]):
+        name = word.removeprefix("UMSX_")
+        if body[i+1] != "(" or name not in observed:
+            continue
+        wrapped = name != word
+        if mode is not None and wrapped != mode:
+            return False
+        mode = wrapped
+        original[i] = name
+    return _fingerprint(original) == digest
+
+
+def verify_history(histories, retained, rows, packed, phases, words, ends, packed_script):
     """Match the actual allocation, older child slots and the four I/O phases."""
     from ..compiler.family_history import HISTORY_KINDS, render
     owners = {r[2]:r[5] for r in retained}
     kinds = {(r[3],r[2]):r[4] for r in (line.split("\t") for line in rows)
              if r[0]=="BuilderControl49" and r[5]=="Child"}
     plans = {}
-    from .window_art import _fingerprint
     for _,kind,path,children,digest in histories:
         if path in plans or kind!="Dialog" or owners.get(path)!=children:
             raise ValueError("Invalid history family "+path)
         key=binding_key(path,kind)
         calls = [i+3 for i,w in enumerate(words) if w=="UMSX_UI"+key and words[i+1:i+4]==["(",")","{"]]
-        if len(calls)!=1 or _fingerprint(words[calls[0]+1:ends[calls[0]]])!=digest:
+        if len(calls)!=1 or not _recipe_matches(words[calls[0]+1:ends[calls[0]]], digest, packed_script):
             raise ValueError("Changed retained constructor "+path)
         if packed.count(f'{path}=UMSF50_Publish("{key}",{path},DialogLastCreated());')!=1:
             raise ValueError("Missing family publication "+path)
