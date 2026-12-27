@@ -48,3 +48,19 @@ with tempfile.TemporaryDirectory() as tmp:
     assert data["counts"]=={"example":{"Partial":2}}
     assert sum(r["total"] for r in data["object_evidence"])==2
 print("PASS ambiguous writers, conflicting effects and digest-bound object evidence")
+
+from ums_scenario.analysis.globals import ScriptState
+from ums_scenario.analysis.object_registry import remember_private
+from ums_scenario.frontend.recovery_ast import index
+from unittest.mock import patch
+facts=index(source)["widgets"]
+state=ScriptState(private_include_names={"gv_button"})
+remember_private(state,"lib.galaxy",facts)
+assert set(state.source_evidence)=={("Control","gv_button")}
+private=rows[:1]
+with patch("ums_scenario.frontend.recovery_ast.index", side_effect=AssertionError("unnecessary reindex")):
+    describe_partial("rewritten", private, state.source_evidence)
+detail=json.loads(private[-1].split("\t",3)[3])
+assert detail["origins"] and detail["source"]=="lib.galaxy"
+assert private[0].startswith("Partial")
+print("PASS source-level private claims survive rewriting without a second index or status change")

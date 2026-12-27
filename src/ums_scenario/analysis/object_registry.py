@@ -160,7 +160,22 @@ class ObjectRegistry:
                     registrations=len(obj.registrations))
 
 
-def describe_partial(source, report):
+def remember_private(state, path, facts):
+    """Freeze small summaries before instrumenting a private include.
+
+    A constructor later routed through a registry wrapper is no longer
+    visible as an SDK call. Keep the original site numbers file-local.
+    This diagnostic snapshot must never grant a runtime capability.
+    """
+    registry = ObjectRegistry(facts)
+    for role, objects in (("Control", registry.controls), ("Dialog", registry.dialogs)):
+        for name in objects:
+            root = name.split(".",1)[0].split("[",1)[0]
+            if root in state.private_include_names:
+                state.source_evidence[role,name] = dict(registry.describe(role,name), source=str(path))
+
+
+def describe_partial(source, report, evidence=None):
     """Report AST evidence separately from bank and packed verification."""
     import json
     from ..frontend.recovery_ast import index
@@ -169,11 +184,15 @@ def describe_partial(source, report):
         ("Partial\tControl\t", "Partial\tDialog\t"))]
     if not pending:
         return
-    tree = index(source)
-    if tree["errors"] or not tree.get("widgets"):
-        return
-    registry = ObjectRegistry(tree["widgets"])
+    registry = None
     for _, kind, path, _ in pending:
-        data = registry.describe(kind, path)
+        data = (evidence or {}).get((kind, shape(path)))
+        if data is None:
+            if registry is None:
+                tree = index(source)
+                registry = ObjectRegistry(tree["widgets"]) if not tree["errors"] and tree.get("widgets") else False
+            if not registry:
+                continue
+            data = registry.describe(kind, path)
         report.append(f"ObjectEvidence50\t{kind}\t{path}\t"+json.dumps(
             data, sort_keys=True, ensure_ascii=False, separators=(",",":")))

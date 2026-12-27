@@ -191,6 +191,8 @@ def observe_widgets(exported, files, state):
         for callback, local, owner, child, effects in handles:
             state.control_locals.setdefault(callback,set()).add(local)
             state.warnings.append(f"DelayedLabel50\t{owner}\t{child}\t{callback}\t{local}\t{",".join(effects)}")
+    from .object_registry import remember_private
+    remember_private(state, path, facts)
     constructors = dict(facts["constructors"])
     sites = {}
     by_path = {}

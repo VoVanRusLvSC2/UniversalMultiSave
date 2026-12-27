@@ -139,6 +139,7 @@ class ScriptState:
     sentinel_reads: dict = field(default_factory=dict)
     vacant_widgets: dict = field(default_factory=dict)
     dormant_widgets: dict = field(default_factory=dict)
+    source_evidence: dict = field(default_factory=dict)
     observed_widgets: dict = field(default_factory=dict)
     direct_claims: set = field(default_factory=set)
     branch_claims: dict = field(default_factory=dict)

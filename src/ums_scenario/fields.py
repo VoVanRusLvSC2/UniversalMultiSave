@@ -1519,7 +1519,7 @@ def generate(
         for key in sorted(private_images):
             report.append(f"IndexedImageCheck49\tControl\t{key}\t{scripts.private_images[key]}")
         from .analysis.object_registry import describe_partial
-        describe_partial(source, report)
+        describe_partial(source, report, scripts.source_evidence)
         from .compiler import widget_fades
         widget_fades.emit(lines, callbacks, report, fade_rows, observed, isolated, scripts.external_widgets,
                           widget_slots, set(scalar) | set(rebuild), unbound_cells, grids)
