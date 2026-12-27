@@ -691,6 +691,12 @@ def verify_stock_panels(stream, ends, rows):
     if not panels.keys() <= set(claimed):
         raise ValueError("Missing stock position claim for startup panel")
     words=[t.text for t in stream]
+    from ums_scenario.templates import galaxy
+    check = "void UMSX_CheckStock47"
+    expected = [t.text for t in tokens(check + galaxy("StockPosition").split(check,1)[1])]
+    starts = [i-1 for i,w in enumerate(words) if w=="UMSX_CheckStock47" and i and words[i-1]=="void"]
+    if len(starts)!=1 or words[starts[0]:starts[0]+len(expected)]!=expected:
+        raise ValueError("Missing or altered stock control readback")
     seen=Counter()
     links={}
     for key,field in keys.items():

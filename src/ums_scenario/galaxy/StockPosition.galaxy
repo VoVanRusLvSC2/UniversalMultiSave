@@ -49,6 +49,7 @@ void UMSX_CheckStock47(string key,int id) {
     int flags;
     int savedKind;
     int actual;
+    int rangeBits;
     bool expectedChecked;
     bool standard;
     int raw=UMS_LoadInt(key+"Raw48");
@@ -102,6 +103,14 @@ void UMSX_CheckStock47(string key,int id) {
                         if (expectedChecked) { issue="checked expected 1 got 0"; }
                         else { issue="checked expected 0 got 1"; }
                     }
+                }
+                // A later builder can overwrite a range that passed ApplyRange.
+                // Recheck only declared values on verified stock controls.
+                rangeBits=UMS_LoadInt(k+"Prop")&14;
+                if (issue=="" && rangeBits!=0 && (kind==c_triggerControlTypeProgressBar || kind==c_triggerControlTypeSlider)) {
+                    if ((rangeBits&2)!=0 && DialogControlGetPropertyAsFixed(id,c_triggerControlPropertyMinValue,q)!=UMS_LoadReal(k+"Prop2")) { issue="minimum"; }
+                    else if ((rangeBits&4)!=0 && DialogControlGetPropertyAsFixed(id,c_triggerControlPropertyMaxValue,q)!=UMS_LoadReal(k+"Prop4")) { issue="maximum"; }
+                    else if ((rangeBits&8)!=0 && DialogControlGetPropertyAsFixed(id,c_triggerControlPropertyValue,q)!=UMS_LoadReal(k+"Prop8")) { issue="current value"; }
                 }
                 if (issue!="") {
                     DataTableSetString(true,"UMS.VerifyError","Control "+key+" saved P"+IntToString(p)+" mapped P"+IntToString(q)+" mismatch: "+issue);
