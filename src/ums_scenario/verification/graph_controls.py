@@ -110,8 +110,8 @@ def _project(widgets, report, graph, raw, displaced, includes, panels):
     panel_hosts = {}
     for site, host in widgets.get("relativeControls", ()):
         panel_hosts.setdefault(widgets["widgetOwners"][site][0], set()).add(host)
-    facts = widgets.get("controlEffects", ())
-    uses = {ref: rest for ref, *rest in facts}
+    from ..analysis.object_registry import unique_effects
+    uses = unique_effects(widgets.get("controlEffects", ()))
     routes = verified_routes(report)
     for i, line in enumerate(report.copy()):
         parts = line.split("\t", 3)
@@ -219,11 +219,10 @@ def built_controls(source, report, graph, raw, children, includes, staged=None, 
     if not children and not projected:
         return
     facts = index(source)["widgets"]
-    uses = {r[0]:r[1:] for r in facts.get("controlEffects", ())}
-    kinds = {}
-    for site, native, *_ in facts.get("rawControls", ()):
-        name = facts["widgetOwners"][site][0]
-        kinds.setdefault(name,set()).add(native)
+    from ..analysis.object_registry import ObjectRegistry
+    registry = ObjectRegistry(facts)
+    uses = registry.effects.copy()
+    kinds = {name: obj.kinds for name, obj in registry.controls.items() if obj.native}
     from .staged_children import staged_children, pending_slots
     pending_slots(source, facts, report)
     branches = set()

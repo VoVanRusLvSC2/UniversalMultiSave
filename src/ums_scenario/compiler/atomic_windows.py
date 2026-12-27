@@ -1,5 +1,5 @@
 """Validate one-shot helper families which may be absent in an early save."""
-from collections import Counter
+from ..analysis.object_registry import ObjectRegistry
 
 from ..presentation import binding_key
 from ..source import shape
@@ -19,9 +19,8 @@ def _same_grid(parent, children, rows, graph):
 
 
 def bind_atomic(facts, graph, report, triggers, includes, lines, rows):
-    registrations = Counter(name for name, _, _ in facts["registrations"])
-    forbidden = set(facts["invalidWrites"]) | set(facts["destroyed"]) | set(includes)
-    effects = {name:(count,escapes) for name,count,_,_,escapes in facts["windowEffects"]}
+    registry = ObjectRegistry(facts)
+    effects = {name:(count,escapes) for name,(count,_,_,escapes) in registry.surfaces.items()}
     projected = {row.split("\t")[2] for row in report if row.startswith("GraphControl49\tControl\t")}
     supported = {row.split("\t")[2] for row in report if row.startswith("Supported\tControl\t")}
     for parent, route, children, *evidence in facts.get("atomicWindows", ()):
@@ -33,22 +32,16 @@ def bind_atomic(facts, graph, report, triggers, includes, lines, rows):
         keys = {shape(name) for name in names}
         if len(keys)!=len(children)+1 or any(n.split("[")[0] in includes for n in names):
             continue
-        if (report.count(row)!=1 or parent not in graph.windows or keys & forbidden
+        if (report.count(row)!=1 or parent not in graph.windows or keys & set(includes)
                 or set(children)!=set(graph.windows[parent]) or not set(children)<=projected & supported
-                or any(registrations[name]!=1 for name in keys)
                 or effects.get(shape(parent))!=(1,[]) or includes.intersection(route)):
             continue
-        origins = [v for field,kind,v in facts["widgetOwners"] if field==shape(parent) and kind=="Dialog"]
-        if len(origins)!=1 or not origins[0].startswith("#"):
-            continue
-        owners = {shape(parent),origins[0]}
         # The local scanner sees an anonymous child when setters precede
         # publication. Only discharge that warning at the exact AST site.
         sites = set(evidence[0]) if indexed and evidence else set()
         if indexed and len(sites)!=len(children):
             continue
-        if (any(v in owners and field not in keys for field,_,v in facts["widgetOwners"])
-                or any(entry[0] in owners and entry[2] not in sites for entry in facts["unboundChildren"])):
+        if not registry.private_family(parent, children, sites):
             continue
         if not any(triggers.get(handle)==callback and any(r.startswith(
                 f"Supported\ttrigger\t{handle}\tSingle startup binding {callback}, TriggerAddEventMapInit.")

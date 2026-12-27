@@ -398,6 +398,16 @@ def verify_shared_ui(stream, ends, rows):
         if key in claims or kind not in ("Dialog", "Control") or (not field.endswith("[i0]") and special.get(field) not in ("child","named")):
             raise ValueError(f"Bad shared UI claim {field}")
         claims[key] = (kind, field)
+    broadcasts = {}
+    for line in rows:
+        if line.startswith("BroadcastButton50\t"):
+            _, role, field, owner = line.split("\t")
+            if (role!="Control" or field in broadcasts or field not in buttons or field in raw_buttons
+                    or stock_labels[field]!=owner or special.get(owner) not in {"named","host"}):
+                raise ValueError(f"Bad broadcast button {field}")
+            broadcasts[field]=owner
+    if {field for field in buttons if special.get(stock_labels[field]) in {"named","host"}} != set(broadcasts):
+        raise ValueError("Missing broadcast button proof")
     if any(field not in buttons or stock_labels[field]!=owner for field,owner in raw_buttons.items()):
         raise ValueError("Missing shared raw button owner")
     for field, owner in stock_labels.items():
@@ -406,7 +416,7 @@ def verify_shared_ui(stream, ends, rows):
             expected="UMSX_libNtve_gf_CreateDialogItemLabel"
         if field in artwork:
             expected="UMSX_libNtve_gf_CreateDialogItem"+artwork[field]
-            if special.get(field)!="child" or special.get(owner)!="named" or (artwork[field]=="Label")!=(field in captions):
+            if special.get(field)!="child" or special.get(owner) not in {"named","host"} or (artwork[field]=="Label")!=(field in captions):
                 raise ValueError(f"Incomplete shared artwork {field}")
         if owner_checks.get(field) != owner or factories.get(field, ())[-1:] != (expected,):
             raise ValueError(f"Missing stock label factory or owner {field}")
@@ -565,6 +575,8 @@ def verify_shared_ui(stream, ends, rows):
                 helper = "UMSF48_Owner"+key.strip('"')
                 proof = definitions.get(helper,"")
                 target = owner_checks[field].replace("[i0]","[slot]")
+                if field in broadcasts and special.get(broadcasts[field])=="host":
+                    target = "UMSF47_Probe"+binding_key(broadcasts[field],"Dialog")+"()"
                 if ("owner="+target+";" not in proof or "returnowner>0&&DialogControlGetDialog(id)==owner;" not in proof):
                     raise ValueError(f"Missing shared owner read {field}")
                 expected.append("if(p>0&&!"+helper+"(p))")
@@ -605,10 +617,12 @@ def verify_shared_ui(stream, ends, rows):
                             raise ValueError(f"Missing shared parent proof {field}")
                         if fn=="UMS_AutoCheckFields":
                             expected.append('UMS_LoadInt("'+binding_key(parent_field,"Dialog")+'Slots47")<=1')
+                            if field in broadcasts:
+                                expected.append('mask==0&&UMS_LoadInt("'+binding_key(parent_field,"Dialog")+'Slots47")>1')
                         elif parent_field not in prepared:
                             raise ValueError(f"Shared control before parent {field}")
                     if fn=="UMS_AutoPrepareFields":
-                        if field in artwork or field in raw_buttons or field in native_labels or field in seat_captions or field in edits or field in lists:
+                        if field in broadcasts or field in artwork or field in raw_buttons or field in native_labels or field in seat_captions or field in edits or field in lists:
                             expected.append("if(mask==0&&p>0){UMS_RegisterControl(k,0);UMSL47_ForgetControl(p);DialogControlDestroy(p);p=0;}")
                         expected.append("p="+factory+"(p);")
                         if kind=="Dialog":

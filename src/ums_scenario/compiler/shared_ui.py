@@ -107,6 +107,7 @@ class Families(dict):
         self.checkboxes = set()
         self.buttons = set()
         self.raw_buttons = set()
+        self.broadcast_buttons = set()
         self.native_labels = set()
         self.seat_captions = set()
         self.edits = set()
@@ -198,8 +199,9 @@ def factories(source, shared, rows, report, excluded=(), startup=()):
     tree = index(source)
     uses = dict(tree.get("sharedUses", ()))
     widgets = tree["widgets"]
-    controls = {r[0]:r[1:] for r in widgets.get("controlEffects", ())}
-    windows = {r[0]:r[1:] for r in widgets.get("windowEffects", ())}
+    from ..analysis.object_registry import ObjectRegistry
+    registry = ObjectRegistry(widgets)
+    controls, windows = registry.effects, registry.surfaces
     for name, info in project(source, shared, rows, report, recipes, excluded):
         path = name if info.get("single") else name + "[i0]"
         if path in recipes.hosts or info.get("single"):
@@ -312,6 +314,28 @@ def factories(source, shared, rows, report, excluded=(), startup=()):
                     recipes.artwork[path]=kind
                     report.append(f"SharedArtwork49\tControl\t{path}\t{parent_path}\t{kind}")
             report.append(f"SharedOwnerCheck\tControl\t{path}\t{parent_path}")
+        # Broadcasts may belong to a scalar window or to a parent
+        # inferred from the complete sibling roster. Neither has a loop.
+        derived = parent_path in recipes.hosts
+        if (parent and (parent_path==parent or derived) and path.endswith("[i0]")
+                and name in uses and parent not in uses and not info.get("before")
+                and ctor=="UMSX_libNtve_gf_CreateDialogItemButton"
+                and not widgets.get("unknownRetirement", widgets["all"])
+                and not widgets.get("opaqueRetirement")
+                and registry.broadcast_owner(name,parent,"c_triggerControlTypeButton",startup,excluded,
+                                             derived=derived)):
+            route = button_route(tree,name,info,uses[name],[] if derived else windows[parent][1])
+            if route:
+                if derived:
+                    body += galaxy("SharedUIOwner").replace("@key",key).replace("@count","1").replace(
+                        "@handle",f"UMSF47_Probe{parent_key}()")
+                    recipes.owner_checks.add(path)
+                    report.append(f"SharedOwnerCheck\tControl\t{path}\t{parent_path}")
+                recipes.broadcast_buttons.add(path)
+                recipes.buttons.add(path)
+                dependency += f' || (mask==0 && UMS_LoadInt("{parent_key}Slots47")>1)'
+                report.append(f"BroadcastButton50\tControl\t{path}\t{parent_path}")
+                report.append(f"SharedButton49\tControl\t{path}\t{parent_path}\t{route[0]}\t{route[1]}")
         if info.get("caption"):
             body += galaxy("SharedUICaption").replace("@key", key)
             dependency += f" || (mask>0 && !UMSF47_Caption{key}())"
@@ -387,7 +411,7 @@ def transfer(path, kind, loops, action, track, factories=None):
             bind = galaxy("SharedUIWindow" if kind == "Dialog" else "SharedUIBind")
             if path in factories.retired:
                 head+=f"\n    if (mask==0 && p>0) {{ {factories.retired[path]}=p; }}"
-            if path in factories.artwork or path in factories.raw_buttons or path in factories.native_labels or path in factories.seat_captions or path in factories.edits or path in factories.lists:
+            if path in factories.broadcast_buttons or path in factories.artwork or path in factories.raw_buttons or path in factories.native_labels or path in factories.seat_captions or path in factories.edits or path in factories.lists:
                 bind += galaxy("SharedArtworkRelease49")
             template = head + "\n" + before + bind + tail
     if window and action in ("Save","Check","Prepare","Restore"):

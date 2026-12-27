@@ -1260,7 +1260,9 @@ def generate(
         signature=(signature,"shared-native49",sorted(shared_recipes.raw_buttons),sorted(shared_recipes.native_labels))
     if shared_recipes and shared_recipes.edits:
         signature=(signature,"shared-edit49",sorted(shared_recipes.edits))
-    if shared_recipes and (shared_recipes.seat_captions or shared_recipes.lists or shared_recipes.edits or shared_recipes.artwork or shared_recipes.raw_buttons or shared_recipes.native_labels):
+    if shared_recipes and shared_recipes.broadcast_buttons:
+        signature=(signature,"broadcast-buttons50",sorted(shared_recipes.broadcast_buttons))
+    if shared_recipes and (shared_recipes.broadcast_buttons or shared_recipes.seat_captions or shared_recipes.lists or shared_recipes.edits or shared_recipes.artwork or shared_recipes.raw_buttons or shared_recipes.native_labels):
         if not any("void UMSL47_ForgetControl(" in line for line in lines):
             lines.append(galaxy("ForgetControl"))
         signature=(signature,"shared-artwork49",sorted(shared_recipes.artwork.items()))
@@ -1461,6 +1463,8 @@ def generate(
             describe(report, graph.registered)
         for key in sorted(private_images):
             report.append(f"IndexedImageCheck49\tControl\t{key}\t{scripts.private_images[key]}")
+        from .analysis.object_registry import describe_partial
+        describe_partial(source, report)
         from .compiler import widget_fades
         widget_fades.emit(lines, callbacks, report, fade_rows, observed, isolated, scripts.external_widgets,
                           widget_slots, set(scalar) | set(rebuild), unbound_cells, grids)

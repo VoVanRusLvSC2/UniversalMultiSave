@@ -10,14 +10,21 @@ function umsExclusiveSeats({tag,spell,call,defs,hiddenCalls}) {
             spell(e.operatorToken)==="=" && tag(e.left)==="Identifier" && spell(e.left);
     }
     function cursor(loop) {
-        if(loops.has(loop)) return loops.get(loop);
-        loops.set(loop,null);
+        return groupCursor(loop, "PlayerGroupActive", loops);
+    }
+    const allPlayers=new WeakMap();
+    function broadcast(loop) {
+        return cursor(loop) || groupCursor(loop, "PlayerGroupAll", allPlayers);
+    }
+    function groupCursor(loop, source, cache) {
+        if(cache.has(loop)) return cache.get(loop);
+        cache.set(loop,null);
         const outer=loop.parent?.statements, at=outer?.indexOf(loop);
         const list=loop.statement?.statements || loop.body?.statements;
         if(!(at>=2) || !list || list.length<3 || tag(loop.expression)!=="TrueKeyword" ||
            tag(loop.parent.parent)!=="FunctionDeclaration") return null;
         const group=assigns(outer[at-2]), seat=assigns(outer[at-1]);
-        if(!group || !seat || group===seat || !native(outer[at-2].expression.right,"PlayerGroupActive",0) ||
+        if(!group || !seat || group===seat || !native(outer[at-2].expression.right,source,0) ||
            spell(outer[at-1].expression.right)!=="-1" || assigns(list[0])!==seat) return null;
         const next=list[0].expression.right, guard=list[1], test=guard.expression;
         if(!native(next,"PlayerGroupNextPlayer",2) || spell(next.arguments[0])!==group ||
@@ -43,7 +50,7 @@ function umsExclusiveSeats({tag,spell,call,defs,hiddenCalls}) {
             }
             sdk_utils.forEachChild(n,c=>{stack.push(c);});
         }
-        loops.set(loop,seat);
+        cache.set(loop,seat);
         return seat;
     }
     // A counted loop has the same one-publication property as the
@@ -97,5 +104,5 @@ function umsExclusiveSeats({tag,spell,call,defs,hiddenCalls}) {
         if(writers.length===2 && writers.some(x=>x[1]===branch.thenStatement) &&
            writers.some(x=>x[1]===branch.elseStatement)) pairs.push(writers.map(x=>x[0]));
     }
-    return {record,pairs,cursor};
+    return {record,pairs,cursor,broadcast};
 }

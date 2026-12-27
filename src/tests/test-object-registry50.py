@@ -1,0 +1,50 @@
+"""Evidence must follow constructor sites without hiding ambiguous array writers."""
+import csv
+import hashlib
+import json
+from pathlib import Path
+import sys
+import tempfile
+
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"tools"))
+from partial_audit import audit
+from ums_scenario.analysis.object_registry import ObjectRegistry, describe_partial
+
+facts = {
+    "widgetOwners": [["buttons[]","Control","panel"],["buttons[]","Control","panel"]],
+    "rawControls": [[0,"Button",["1"],25]],
+    "controlEffects": [["buttons[]",[],[],[],["Borrow"],[]],["buttons[]",[],[],[],[],[]]],
+}
+registry = ObjectRegistry(facts)
+assert registry.describe("Control","buttons[i0]")["stage"]=="untyped-site"
+assert "buttons[]" not in registry.effects
+facts["rawControls"].append([1,"Label",["2"],50])
+assert ObjectRegistry(facts).controls["buttons[]"].allocation_gap()=="mixed-types"
+
+source = """
+int gv_panel;
+int gv_button;
+void Setup() {
+    DialogCreate(10,10,c_anchorCenter,0,0,true);
+    gv_panel=DialogLastCreated();
+    DialogControlCreate(gv_panel,c_triggerControlTypeButton);
+    gv_button=DialogControlLastCreated();
+}
+"""
+rows = ["Partial\tControl\tgv_button\tExisting control","Partial\tDialog\tgv_panel\tExisting window"]
+describe_partial(source,rows)
+assert len(rows)==4
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    report = root/"report.tsv"
+    report.write_text("\n".join(rows),"utf8")
+    manifest = root/"batch.csv"
+    with manifest.open("w",encoding="utf8",newline="") as stream:
+        writer=csv.writer(stream)
+        writer.writerow(["map","revision","report","sha256"])
+        writer.writerow(["example","1",report.name,hashlib.sha256(report.read_bytes()).hexdigest()])
+    audit(manifest,root/"gap")
+    data=json.loads((root/"gap.json").read_text("utf8"))
+    assert data["counts"]=={"example":{"Partial":2}}
+    assert sum(r["total"] for r in data["object_evidence"])==2
+print("PASS ambiguous writers, conflicting effects and digest-bound object evidence")

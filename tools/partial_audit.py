@@ -19,9 +19,11 @@ def family(reason):
 
 
 def audit(manifest, output):
-    reports, evidence = read_evidence(manifest)
+    registry = {}
+    reports, evidence = read_evidence(manifest, objects=registry)
     groups = defaultdict(Counter)
     counts = {}
+    stages = defaultdict(Counter)
     with output.with_suffix(".tsv").open("w", encoding="utf-8", newline="") as stream:
         writer = csv.writer(stream, delimiter="\t")
         writer.writerow(["map", "kind", "field", "family", "reason", "evidence"])
@@ -33,6 +35,9 @@ def audit(manifest, output):
             for (kind, field), (state, reason) in sorted(fields.items()):
                 if state != "Partial":
                     continue
+                if (name,kind,field) in registry:
+                    data = registry[name,kind,field]
+                    stages[kind, data["stage"]][name] += 1
                 group = family(reason)
                 groups[kind, group][name] += 1
                 writer.writerow([name, kind, field, group, reason,
@@ -41,7 +46,9 @@ def audit(manifest, output):
             for (k, r), c in groups.items()]
     rows.sort(key=lambda row: -row["total"])
     output.with_suffix(".json").write_text(json.dumps(
-        dict(counts=counts, groups=rows), indent=2, ensure_ascii=False), encoding="utf-8")
+        dict(counts=counts, groups=rows, object_evidence=[
+            dict(kind=k, stage=stage, maps=counts, total=sum(counts.values()))
+            for (k, stage), counts in sorted(stages.items())]), indent=2, ensure_ascii=False), encoding="utf-8")
 
 
 if __name__ == "__main__":

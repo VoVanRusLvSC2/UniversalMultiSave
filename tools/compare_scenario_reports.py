@@ -50,6 +50,7 @@ UI_EVIDENCE_WIDTH = {
     "SelectorArray49": 2,
     "SelectorClick49": 4,
     "SharedButton49": 3,
+    "BroadcastButton50": 1,
     "SharedCheck49": 3,
     "SharedLabel49": 1,
     "SharedEdit49": 1,
@@ -79,7 +80,7 @@ def read_manifest(path):
     return read_evidence(path)[0]
 
 
-def read_evidence(path, skipped=None):
+def read_evidence(path, skipped=None, *, objects=None):
     """Use a stable map key, independent of the output filename and build."""
     result, mechanisms = {}, {}
     with path.open(encoding="utf-8-sig", newline="") as stream:
@@ -95,6 +96,11 @@ def read_evidence(path, skipped=None):
             fields = {}
             mechanisms[name] = Counter()
             for line, text in enumerate(contents.decode("utf-8-sig").splitlines(), 1):
+                if objects is not None and text.startswith("ObjectEvidence50\t"):
+                    _, kind, field, raw = text.split("\t",3)
+                    if (name,kind,field) in objects:
+                        raise ValueError(f"{name}: duplicate object evidence for {field}")
+                    objects[name,kind,field] = json.loads(raw)
                 state, *values = text.split("\t", 3)
                 if state == "ExternalSkipped" and skipped is not None:
                     if len(values)!=3 or not all(values):
