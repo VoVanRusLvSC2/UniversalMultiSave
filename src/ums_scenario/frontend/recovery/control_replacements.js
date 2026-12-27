@@ -74,7 +74,7 @@ function umsPlacementHost(host,{tag,spell,call,sdkUI}) {
 // Prove a value expression is independent of the current handle. This
 // is deliberately narrower than a call-graph boundary. Mutating a loop
 // index, calling a wrapper or even reading LastCreated would invalidate it.
-function umsControlValue(expr,{tag,spell,call,defs,hiddenCalls}) {
+function umsControlValue(expr,{tag,spell,call,defs,hiddenCalls,reads=umsControlArguments}) {
     const stack=[expr];
     while(stack.length) {
         const node=stack.pop();
@@ -87,13 +87,15 @@ function umsControlValue(expr,{tag,spell,call,defs,hiddenCalls}) {
                 if(tag(node.operand)!=="NumericLiteral" || !/^[-+]\d/.test(spell(node))) return false;
                 break;
             case "BinaryExpression":
-                if(!["+","-","*"].includes(spell(node.operatorToken))) return false;
+                if(!["+","-","*"].includes(spell(node.operatorToken)) &&
+                    !(spell(node.operatorToken)==="/" && tag(node.right)==="NumericLiteral" &&
+                      /^[1-9][0-9]{0,8}(?:\.0+)?$/.test(spell(node.right)))) return false;
                 stack.push(node.left,node.right);
                 break;
             case "CallExpression": {
                 const id=call(node);
                 if(!id || defs.has(id) || hiddenCalls.has(id) || id==="DialogControlLastCreated" ||
-                    umsControlArguments.get(id)!==node.arguments.length) return false;
+                    reads.get(id)!==node.arguments.length) return false;
                 stack.push(...node.arguments);
                 break;
             }

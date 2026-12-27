@@ -631,6 +631,7 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
     }
     const replacedControls=[];
     const retirement=umsControlReplacements({tag,spell,call,sdkUI,defs,visibilityOnly,localIndices,stableArguments});
+    const columnUpdate=umsColumnUpdates({tag,spell,call,defs,hiddenCalls,sdkUI,stockType,retirement});
     // A window handoff does not consume LastCreated for controls. Only
     // cross simple native statements whose arguments cannot export it.
     function journalOnly(node) {
@@ -1045,6 +1046,10 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
                     claimTail([prior],0,n.left,anchors)!==1) return;
             }
         }
+        // A proven replacement remains a replacement when its tail
+        // needs the interprocedural cursor proof rather than a local one.
+        if (columnUpdate(n,creator) || retirement.replacement(list,creator,n.left))
+            replacedControls.push(widgetOwners.length);
         let end=claimTail(list,at+1,n.left,anchors);
         // A numeric sibling cursor may advance between the final anchor and
         // the next constructor. Do not treat it as a replayable UI setter.
@@ -1097,7 +1102,6 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
         }
         if(kind==="c_triggerControlTypeLabel") retainedLabelSites.push([widgetOwners.length,n,creator]);
         if(kind==="c_triggerControlTypeButton") exclusiveSeats.record(widgetOwners.length,n,creator);
-        if (retirement.replacement(list,creator,n.left)) replacedControls.push(widgetOwners.length);
         for (const host of anchors) {
             relativeControls.push([widgetOwners.length,path(host)]);
             anchorUses.set(host,widgetOwners.length);
