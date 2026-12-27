@@ -1,5 +1,86 @@
 # Pre-1.0 coverage check
 
+## R1386 full batch at `a83092f`
+
+**Release held.** Of 429 original Partial fields, 92 now have complete
+static evidence and 337 remain Partial. The three external exclusions
+documented in R1350 are still open. The count of 8,907 Supported fields
+out of 9,244 measures compiler coverage only.
+
+| Map | Partial R1118 | Partial R1350 | Partial R1386 | Resolved since R1118 |
+| --- | ---: | ---: | ---: | ---: |
+| Star Party | 100 | 78 | 77 | 23 |
+| Ultimate Boss Battles | 82 | 69 | 68 | 14 |
+| Unitazophobia | 54 | 41 | 41 | 13 |
+| Probes vs Zealot 2 | 51 | 29 | 29 | 22 |
+| Zombie Fallen | 35 | 26 | 26 | 9 |
+| Mercs | 34 | 32 | 32 | 2 |
+| KSP 3 | 34 | 30 | 30 | 4 |
+| Ice Baneling Escape 2 | 24 | 23 | 23 | 1 |
+| Roleplaying | 12 | 10 | 10 | 2 |
+| Mining Station | 2 | 0 | 0 | 2 |
+| StarCraft Fortress | 1 | 1 | 1 | 0 |
+| Zombie World | 0 | 0 | 0 | 0 |
+| Total | 429 | 339 | 337 | 92 |
+
+The 92 improvements cover 62 controls, 13 dialogs, eight regions, four
+integer fields, two timer windows, two markers and one trigger. Four
+new Supported keys and 11 changes to Partial explanations contribute
+nothing to that total. The comparison found zero lost keys, lost UI
+mechanisms, Supported regressions, Blocked, Unsupported or Unstable verdicts.
+
+### Changes since R1350
+
+- Ownership evidence is shared by the compiler and diagnostics. Factory
+  owners can be proven independently of the control type. Callback
+  verification checks the full event set, including hover and click.
+  Handwritten scalar handles are resolved through declarations and SDK
+  calls, with separate checks for shadows and ambiguous assignments.
+- R1368 exposed three regressions in Star Party. We rejected that build
+  and separated allocation and type evidence. R1377 and R1386 both passed
+  comparison. The additional Supported fields are the game-ending hotspot
+  in Star Party and the music list in Boss. Localized list replay handles
+  inserts before and after the global handle assignment without inserting
+  the same rows twice. The packed verifier checks the row order.
+- Exploration grid checks now cover dimensions, saved scan position and
+  player remapping. The tint journal checks component presence before
+  replay. These checks do not prove the lifetime of every vision source
+  or the template defaults of every placed object.
+- 146 controls and 96 dialogs account for 242 of 337 remaining fields.
+  The other 95 comprise 22 sounds, 18 triggers, 14 actors, 11 revealers,
+  eight banks, seven cutscenes, six doodads, four regions, two markers
+  and one each for timer, objective and string.
+
+### Batch evidence
+
+| Check | Result |
+| --- | --- |
+| Build and initial packed inspection, three workers | 12/12 in 600.01 seconds |
+| Reinspect immutable archives against R1377 with `03e7029` | 12/12 in 63.21 seconds |
+| Export clean maps and compare extracted components | 12/12 in 89.74 seconds |
+| Python and Node.js suites, three workers | 323/323 in 233.16 seconds |
+| Native editor generation, mod only | Saved and reopened, 439 GUI bodies compared, zero differences |
+| Strict coverage check against R1118 | Failed on 337 Partial and 3 external exclusions |
+
+All 2,047 extracted files matched the inputs byte for byte, including
+12 scripts and 11 GUI trigger files. Star Party had no GUI trigger file.
+The first parallel test run exposed an obsolete name-based assertion
+about a global dialog. The updated test checks generated recipes and
+rejects real local and parameter collisions. Changes between `a83092f`
+and `03e7029` affect only verification and tests.
+
+The [UI selection tool](recovery-cache.md#select-ui-cases-for-a-focused-change)
+identified 41 runtime route families and 85 investigation groups. Boss,
+Star Party and Zombie Fallen cover 55 of these groups with 128 fields.
+There are 42 unclaimed last-created reads on 31 fields. Seventeen reads
+lack a direct predecessor. These cases stay open until the creation and
+mutation paths can be verified.
+
+Native editor checks covered the mod. Full-map native compilation,
+checkpoint playback and multiplayer behavior remain unverified for
+this batch. The local offline client failed to initialize its graphics
+device. No beta executable or main-branch release was produced.
+
 ## R1350 full batch at `ca12358`
 
 **Release held.** Of the 429 fields with partial support in R1118, 90

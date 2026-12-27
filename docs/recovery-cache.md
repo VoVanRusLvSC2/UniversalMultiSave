@@ -156,6 +156,15 @@ nothing about the correctness of its siblings. Only `fields_on_maps`
 counts concrete fields on selected maps. Run the full manifest comparison
 after changes to the compiler or runtime.
 
+Use `investigations` to group overlapping evidence across routes. It
+keeps alternative creators and mixed predecessor sets together. The
+`sample` selection uses these groups. A field contributes once even
+when a loop reads the same cursor repeatedly. Check the original entry
+under `groups[].items[].evidence.unclaimed_reads` for the preceding call
+and any call recorded across a wait. Offsets and line numbers refer to
+the normalized input of that analysis pass. A predecessor alone cannot
+prove which constructor owns the handle.
+
 ## Run the offline regression suites in batches
 
 Run the following from the repository root. Choose a fresh directory for
