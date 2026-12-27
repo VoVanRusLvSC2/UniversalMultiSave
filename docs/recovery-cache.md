@@ -28,8 +28,10 @@ reference build without the optional caches.
   analysis. Changes confined to cursor proofs leave cached trigger factories,
   shape queries and call sites usable. They still invalidate the full project.
   A change to a shared helper invalidates both bundles.
-- The separate project index includes dependency files, settings and
-  analysis rules. Missing dependencies disable that index on disk.
+- The separate project index includes dependency files, settings, engine
+  identity and analysis rules. Bundled rules use checkout-relative names
+  and exact bytes so an unchanged snapshot can reuse the same index.
+  External dependency locations remain part of the key. Missing dependencies disable that index on disk.
 - Only completed token streams are shared. Tokens are immutable and each
   consumer gets an independent iterator. Partial scans and lexical errors
   never publish an entry.
@@ -37,6 +39,9 @@ reference build without the optional caches.
   ID and Python version select the entry. Map triggers are read fresh.
 - Gameplay code generation, report generation, recovery archives and MPQ
   packing still run for each build. A corrupt cache entry is a miss.
+  Cache files are internal envelopes. A digest covers the payload including
+  its type. Raw UTF-8 string records avoid re-escaping serialized JSON or XML.
+  Existing JSON payloads remain readable.
 
 ## Reproduce the comparison
 

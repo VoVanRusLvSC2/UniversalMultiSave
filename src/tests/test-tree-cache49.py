@@ -30,3 +30,32 @@ with TemporaryDirectory() as folder, patch.dict("os.environ", UMS_AST_CACHE=fold
     with project(files, {}, [dep.with_suffix(".missing")]):
         assert current() is None
 print("PASS AST cache handles Unicode, corruption, includes, dependency changes and options")
+
+from hashlib import sha256
+from ums_scenario.frontend.tree_cache import cached_result, fingerprint
+
+with TemporaryDirectory() as folder:
+    root = Path(folder)
+    for name in ("left","right"):
+        (root/name).mkdir()
+        (root/name/"rule.js").write_bytes(b"same")
+    def stamp(name, engine=b"engine"):
+        return fingerprint(files, {}, [root/name/"rule.js"], root=root/name, engine=engine)
+    assert stamp("left")==stamp("right")
+    assert stamp("left")!=stamp("right",b"other")
+    (root/"right"/"rule.js").write_bytes(b"changed")
+    assert stamp("left")!=stamp("right")
+
+    key = "test"
+    target = root/"test.json"
+    legacy = b'"from old cache"'
+    target.write_bytes(sha256(root.name.encode()+key.encode()+legacy).hexdigest().encode()+b"\n"+legacy)
+    assert cached_result(root,key,lambda: None)=="from old cache"
+    for value in ("", "S", "🟠\nText", '["a","b"]', None, False, 0, ["S"]):
+        target.write_bytes(b"broken")
+        assert cached_result(root,key,lambda:value)==value
+        def fail():
+            raise AssertionError("cache miss")
+        stored = cached_result(root,key,fail)
+        assert type(stored)==type(value) and stored==value
+print("PASS portable rule identities, engine invalidation and compact UTF-8 cache records")
