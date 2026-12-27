@@ -1,6 +1,5 @@
 """Prepare and verify isolated QA copies, publishing a manifest only for a complete batch."""
 import argparse
-from concurrent.futures import ThreadPoolExecutor, as_completed
 import csv
 from hashlib import sha256
 import json
@@ -11,7 +10,7 @@ import subprocess
 import sys
 from time import perf_counter
 
-from compare_scenario_reports import read_evidence
+from recheck_archives import COLUMNS, checked_jobs, digest, pairs, verify
 
 TOOLS = Path(__file__).resolve().parent
 SRC = TOOLS.parent / "src"
@@ -46,14 +45,19 @@ def run(job, root, cache):
     built = perf_counter()
     report, = local.rglob("report.tsv")
     archive = folder / (key + "_UMS.SC2Map")
-    with (folder / "verify.log").open("wb") as log:
-        checked = subprocess.run([sys.executable, TOOLS / "check_compiled.py", archive, report],
-                                 cwd=SRC, env=env, stdout=subprocess.PIPE, stderr=log, check=True)
-    evidence = json.loads(checked.stdout)
+    report_hash, archive_hash = digest(report), digest(archive)
+    try:
+        evidence = verify(archive, report, env)
+        if (report_hash, archive_hash) != (digest(report), digest(archive)):
+            raise ValueError(f"{key}: files changed during verification")
+    except Exception as exc:
+        (folder / "verify.log").write_text(str(exc), encoding="utf-8")
+        raise
     evidence.update(buildSeconds=round(built-start,2), verifySeconds=round(perf_counter()-built,2))
     (folder / "check.json").write_text(json.dumps(evidence, indent=2), encoding="utf-8")
     print(key, evidence["Partial"], "Partial", evidence["buildSeconds"], "build seconds", flush=True)
-    return key, report.relative_to(root), sha256(report.read_bytes()).hexdigest()
+    return (key, report.relative_to(root), report_hash, archive.relative_to(root), archive_hash,
+            evidence["buildSeconds"], evidence["verifySeconds"])
 
 
 def batch(inputs, root, cache, jobs=3, prefix="QA"):
@@ -63,26 +67,15 @@ def batch(inputs, root, cache, jobs=3, prefix="QA"):
     if any(root.is_relative_to(src) or cache.is_relative_to(src) for src, _, _ in tasks):
         raise ValueError("Keep output and cache outside the input maps")
     root.mkdir(parents=True, exist_ok=False)
-    rows = []
-    errors = []
-    with ThreadPoolExecutor(max_workers=jobs) as pool:
-        # A verifier occupies the same worker as its builder. Never run
-        # three extra memory-intensive checks alongside three compilations.
-        active = {pool.submit(run, task, root, cache):task[1] for task in tasks}
-        for future in as_completed(active):
-            try:
-                rows.append(future.result())
-            except Exception as exc:
-                errors.append(f"{active[future]} {exc}")
-    if errors:
-        raise RuntimeError("\n".join(errors))
+    # Keep both stages on one worker to bound peak memory.
+    rows = checked_jobs([(task[1], (task, root, cache)) for task in tasks], run, jobs)
     manifest = root / "pending.csv"
     with manifest.open("w", encoding="utf-8", newline="") as stream:
         writer = csv.writer(stream)
-        writer.writerow(["map","revision","report","sha256"])
-        for key, path, digest in sorted(rows):
-            writer.writerow([key,root.name,path,digest])
-    read_evidence(manifest)
+        writer.writerow(COLUMNS)
+        for key, *receipt in sorted(rows):
+            writer.writerow([key, root.name, *receipt])
+    list(pairs(manifest))
     manifest.replace(root / "manifest.csv")
 
 

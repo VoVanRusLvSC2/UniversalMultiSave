@@ -1,5 +1,4 @@
 """Only a complete set of independently verified archives gets a manifest."""
-from hashlib import sha256
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
@@ -7,13 +6,16 @@ from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"tools"))
 import batch_recovery as runner
+import recheck_archives as recheck
 
 
 def fake(job, root, cache):
     _, key, ident = job
     report = root / (key+".tsv")
     report.write_text("Supported\tint\tgv_score\tSaved\n",encoding="utf-8")
-    return key, report.name, sha256(report.read_bytes()).hexdigest()
+    archive = root / (key+".SC2Map")
+    archive.write_bytes(ident.encode())
+    return key, report.name, recheck.digest(report), archive.name, recheck.digest(archive), 60, 2
 
 
 with TemporaryDirectory() as work:
@@ -41,4 +43,48 @@ with TemporaryDirectory() as work:
         else:
             raise AssertionError("incomplete set accepted")
     assert not (root/"Failed"/"manifest.csv").exists()
+
+    manifest = root/"Good"/"manifest.csv"
+    output = root/"verified.json"
+    original = manifest.read_bytes()
+
+    def rejects(exc, action):
+        try:
+            action()
+        except exc:
+            return
+        raise AssertionError("invalid batch accepted")
+
+    with patch.object(runner,"run",side_effect=AssertionError("unexpected rebuild")), \
+            patch.object(recheck,"verify",return_value={"Partial": 2}) as probe:
+        results = recheck.batch(manifest,output,2)
+        assert [row["map"] for row in results["maps"]] == ["One","Two"]
+        assert probe.call_count == 2 and output.is_file()
+        assert manifest.read_bytes() == original
+        rejects(FileExistsError, lambda: recheck.batch(manifest,output))
+        bad = root/"bad.json"
+        def check():
+            recheck.batch(manifest,bad,2)
+        for before, after in ((b"One,Good", b"One,Other"), (b"One,Good", b"Two,Good"),
+                              (b"One.SC2Map", b"Two.SC2Map"), (b"archive_sha256", b"missing")):
+            manifest.write_bytes(original.replace(before,after))
+            rejects(ValueError, check)
+        manifest.write_bytes(original)
+        for path, error in ((root/"Good"/"One.SC2Map",RuntimeError),(root/"Good"/"One.tsv",ValueError)):
+            data = path.read_bytes()
+            path.write_bytes(data+b"!")
+            rejects(error, check)
+            path.write_bytes(data)
+        def race(archive, report):
+            archive.write_bytes(b"other")
+            return {"Partial": 0}
+        probe.side_effect = race
+        try:
+            check()
+        except RuntimeError as err:
+            assert "One " in str(err) and "Two " in str(err)
+        else:
+            raise AssertionError("archive changed inside the verifier")
+        assert not bad.exists()
+    print("PASS packed-only verification, tampering, duplicate keys, mixed revisions and no partial receipt")
 print("PASS stable QA identifiers, input isolation and failure-safe manifest")

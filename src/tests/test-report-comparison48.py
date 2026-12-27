@@ -30,6 +30,20 @@ with tempfile.TemporaryDirectory() as tmp:
 
     from compare_scenario_reports import read_evidence
     window="Supported\tDialog\tgv_window\tchecked\n"
+    pair = "ImagePair\tgv_window\tgv_icon\tExclusive factory\n"
+    partners = window + "Partial\tControl\tgv_icon\tHistory missing\n"
+    snapshot(partners + pair)
+    bindings = read_evidence(manifest)[1]["HUD"]
+    assert bindings["ImagePair","Control","gv_icon","gv_window"] == 1
+    assert bindings["ImagePair","Dialog","gv_window","gv_icon"] == 1
+    saved = root / "pairs.csv"
+    saved.write_text(manifest.read_text().replace("report.tsv","pairs.tsv"))
+    (root/"pairs.tsv").write_bytes(report.read_bytes())
+    snapshot(partners)
+    assert needs_review(compare_files(saved, manifest))
+    reject(lambda: snapshot(partners + pair * 2))
+    reject(lambda: snapshot(window + pair))
+    reject(lambda: snapshot(partners + pair.replace("gv_icon", "gv_window")))
     graph = window + "WindowRoot49\tDialog\tgv_window\t1\nWindowEdge49\tControl\tgv_button\tgv_window\tgv_window\n"
     snapshot(graph)
     graph_manifest = root/"graph.csv"

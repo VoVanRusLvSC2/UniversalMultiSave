@@ -99,7 +99,7 @@ def read_evidence(path, skipped=None, *, objects=None):
             if digest != record["sha256"].lower():
                 raise ValueError(f"{name}: report digest mismatch")
             fields = {}
-            roots, edges = {}, {}
+            roots, edges, paired = {}, {}, set()
             mechanisms[name] = Counter()
             for line, text in enumerate(contents.decode("utf-8-sig").splitlines(), 1):
                 if objects is not None and text.startswith("ObjectEvidence50\t"):
@@ -118,6 +118,17 @@ def read_evidence(path, skipped=None, *, objects=None):
                             or not parts[5].startswith("UMSW_Run") or not parts[5][8:].isdecimal()
                             or not parts[6].isidentifier()):
                         raise ValueError(f"{name}:{line}: invalid player history")
+                if state == "ImagePair":
+                    if len(values) != 3 or not all(values) or "\t" in values[2]:
+                        raise ValueError(f"{name}:{line}: incomplete image pair")
+                    panel, image, _ = values
+                    if panel == image or ("Dialog", panel) in paired or ("Control", image) in paired:
+                        raise ValueError(f"{name}:{line}: conflicting image owner")
+                    # An exclusive factory binds both ends even if it cannot
+                    # yet account for every overwritten generation.
+                    for kind, field, peer in (("Control",image,panel), ("Dialog",panel,image)):
+                        paired.add((kind, field))
+                        mechanisms[name][(state,kind,field,peer)] += 1
                 if state == "PlayerImage":
                     # One worker owns a pair. Changes to the seat cursor or
                     # capacity invalidate both sides even with stable names.
@@ -236,6 +247,8 @@ def read_evidence(path, skipped=None, *, objects=None):
                 if key in fields:
                     raise ValueError(f"{name}:{line}: duplicate field {key}")
                 fields[key] = (state, values[2] if len(values)>2 else "")
+            if paired.difference(fields):
+                raise ValueError(f"{name}: image pair references a missing field")
             if Counter(edges.values()) != roots:
                 raise ValueError(f"{name}: window child counts do not match the recorded edges")
             if not fields or not record["revision"].strip():

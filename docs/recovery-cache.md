@@ -77,6 +77,28 @@ and prevents publication of manifest.csv. A complete manifest is input to
 compare_scenario_reports.py. The QA bank names differ from product names.
 A completed build can still contain Partial fields.
 
+## Repeat packed checks without rebuilding
+
+A new batch manifest records archive and report paths, both SHA-256 digests
+and build and verification times. After changing only the verifier, use an
+unused output filename on a volume supporting hard links.
+
+~~~powershell
+python tools/recheck_archives.py D:\QA\Run01\manifest.csv --out D:\QA\Run01\inspection-02.json --jobs 3
+~~~
+
+This command checks the exact files listed in one revision. Each worker
+checks its pair of digests before and after the packed-source inspection.
+The command collects failures across maps and publishes a new JSON receipt
+only when every listed map passes. The original manifest stays unchanged.
+Old report-only manifests still work for field comparison. They lack the
+archive identity required for this command.
+
+For changes to generator code, scripts, inputs or runtime, rebuild first.
+Compare with the complete baseline to detect omitted maps. A successful
+inspection reports coverage counts and does not imply zero Partial fields,
+native Galaxy compilation or gameplay verification.
+
 ## Wizard startup cost
 
 The wizard keeps a single private, comment-preserving XML tree until the

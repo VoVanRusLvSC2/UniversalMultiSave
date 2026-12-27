@@ -1,0 +1,122 @@
+"""Run current packed-Galaxy checks on an immutable batch without compiling it again."""
+
+import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
+import csv
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import NamedTemporaryFile
+from time import perf_counter
+
+from compare_scenario_reports import read_evidence
+
+TOOLS = Path(__file__).resolve().parent
+SRC = TOOLS.parent / "src"
+COLUMNS = ("map", "revision", "report", "sha256", "archive", "archive_sha256", "buildSeconds", "verifySeconds")
+
+
+def digest(path):
+    result = sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            result.update(chunk)
+    return result.hexdigest()
+
+
+def verify(archive, report, env=None):
+    """Use a fresh process for each map so that AST globals never leak between jobs."""
+    command = [sys.executable, TOOLS / "check_compiled.py", archive, report]
+    check = subprocess.run(command, cwd=SRC, env=env, capture_output=True)
+    if check.returncode:
+        raise ValueError(check.stderr.decode("utf-8", errors="replace").strip()
+                         or f"Verifier exited with {check.returncode}")
+    return json.loads(check.stdout)
+
+
+def pairs(manifest):
+    # Reuse field and relationship validation. A mixed revision is meaningful
+    # for exploratory comparisons, never for a single release batch.
+    inventories, _ = read_evidence(manifest)
+    if len({rev for rev, _, _ in inventories.values()}) != 1:
+        raise ValueError("Mixed revisions in the archive batch")
+    seen = set()
+    with manifest.open(encoding="utf-8-sig", newline="") as stream:
+        for row in csv.DictReader(stream):
+            name = row["map"].strip()
+            if not row.get("archive") or not row.get("archive_sha256"):
+                raise ValueError(f"{name}: missing archive identity")
+            report, archive = ((manifest.parent / row[key]).resolve(strict=True)
+                               for key in ("report", "archive"))
+            if (not archive.is_file() or archive.suffix.lower() != ".sc2map" or
+                    report in seen or archive in seen or report == archive):
+                raise ValueError(f"{name}: expected a distinct packed map and report")
+            seen.update((report, archive))
+            yield name, report, archive, row["sha256"].lower(), row["archive_sha256"].lower()
+
+
+def recheck(name, report, archive, report_hash, archive_hash):
+    def validate():
+        if digest(archive) != archive_hash or digest(report) != report_hash:
+            raise ValueError("archive or report digest mismatch")
+
+    validate()
+    start = perf_counter()
+    evidence = verify(archive, report)
+    elapsed = round(perf_counter() - start, 2)
+    validate()
+    print(name, evidence["Partial"], "Partial", elapsed, "verification seconds", flush=True)
+    return dict(map=name, sha256=report_hash, archive_sha256=archive_hash,
+                verifySeconds=elapsed, evidence=evidence)
+
+
+def checked_jobs(tasks, worker, jobs):
+    if not tasks or not 1 <= jobs <= 3:
+        raise ValueError("Choose maps and one to three workers")
+    results, errors = [], []
+    with ThreadPoolExecutor(max_workers=jobs) as pool:
+        active = {pool.submit(worker, *args): name for name, args in tasks}
+        for future in as_completed(active):
+            try:
+                results.append(future.result())
+            except Exception as exc:
+                errors.append(f"{active[future]} {exc}")
+    if errors:
+        raise RuntimeError("\n".join(sorted(errors)))
+    return results
+
+
+def batch(manifest, output, jobs=3):
+    if output.exists():
+        raise FileExistsError(output)
+    started = perf_counter()
+    original = digest(manifest)
+    tasks = [(item[0], item) for item in pairs(manifest)]
+    rows = checked_jobs(tasks, recheck, jobs)
+    if digest(manifest) != original:
+        raise ValueError("Manifest changed during verification")
+    result = dict(manifest_sha256=original, maps=sorted(rows, key=lambda row: row["map"]),
+                  wallSeconds=round(perf_counter() - started, 2))
+    # A hard link publishes a fully written file, and can never replace an
+    # existing receipt even if another run used the same output concurrently.
+    with NamedTemporaryFile(dir=output.parent, delete=False) as pending:
+        path = Path(pending.name)
+    try:
+        path.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+        os.link(path, output)
+    finally:
+        path.unlink(missing_ok=True)
+    return result
+
+
+if __name__ == "__main__":
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("manifest", type=Path)
+    cli.add_argument("--out", type=Path, required=True)
+    cli.add_argument("--jobs", type=int, default=3)
+    args = cli.parse_args()
+    receipt = batch(args.manifest, args.out, args.jobs)
+    print(len(receipt["maps"]), "archives verified in", receipt["wallSeconds"], "seconds")
