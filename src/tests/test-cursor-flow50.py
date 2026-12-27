@@ -121,3 +121,53 @@ assert not accepted(wrapped+"void Reuse(){Publish();Unknown(DialogControlLastCre
 assert not accepted(wrapped+'void Install(){TriggerCreate("Publish");}')
 assert not accepted(wrapped.replace("Publish();","Publish();if(run){Unknown();}"))
 print("PASS callers cannot borrow a returned cursor or export a helper")
+
+# Every signature contract must match the bundled SDK. Otherwise a typo in
+# a return type silently drops reachable controls from the ownership proof.
+import json
+from ums_scenario.catalog import dialog_effects
+from ums_scenario.frontend.recovery_ast import _signatures
+
+class Lookups(dict):
+    def get(self, name, default=None):
+        self.seen.add(name)
+        return super().get(name, default)
+
+core = Lookups(json.loads(_signatures())["core"])
+for key, lookup in vars(dialog_effects).items():
+    if not key.endswith("_arities"):
+        continue
+    core.seen = set()
+    actual = dict(lookup(core))
+    assert core.seen == actual.keys(), (key, core.seen - actual.keys())
+    for name in actual:
+        assert actual[name] == len(core[name])-1
+        assert name not in dict(lookup({**core, name: ["unknown", *core[name][1:]]}))
+print("PASS all dialog cursor contracts match their SDK arguments and return types")
+
+tail = """
+BankLoad("prefs",1);
+if (BankKeyExists(BankLastCreated(),"a","b")) {
+    BankValueSetFromFixed(BankLastCreated(),"a","b",GameGetMissionTime());
+    BankSave(BankLastCreated());
+}
+UIClearMessages(PlayerGroupAll(),1);
+BankOptionSet(BankLastCreated(),1,true);
+BankSectionRemove(BankLastCreated(),"temp");
+DataTableSetBool(true,"flag",true);
+UISetFrameVisible(PlayerGroupAll(),1,true);
+VisExploreArea(1,RegionEntireMap(),true,false);
+PlayerSetLighting(1,"day",0.0);
+"""
+bank = source.replace("Work(5);",tail+"Work(5);")
+assert accepted(bank)
+assert accepted(bank.replace('BankLoad("prefs",1);','BankWait(BankLastCreated());'))
+adapter, desc = generate(bank, [], [], expanded=True)
+assert "Supported\tControl\tgv_item\tBuilder stock control." in desc
+assert 'BankLoad("prefs"' not in adapter and "BankSave(BankLastCreated())" not in adapter
+for wrong in ('BankLoad("a");', 'BankLoad("a",DialogControlLastCreated());',
+              'BankValueGetAsInt(BankLastCreated(),"a",Unresolved());',
+              'BankWait(Lookup(DialogControlLastCreated()));', 'BankMystery("a",1);'):
+    assert not accepted(bank.replace('BankLoad("prefs",1);',wrong)),wrong
+assert not accepted('bank BankLoad(string a,int b){Borrow(DialogControlLastCreated());return null;}'+bank)
+print("PASS bank operations do not consume the control cursor and never run during reconstruction")
