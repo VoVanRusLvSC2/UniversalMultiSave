@@ -1,5 +1,30 @@
 # Pre-1.0 coverage check
 
+## R1406 full batch at `934d4ff`
+
+All 12 builds and packed checks passed in 418.72 seconds. Relative to
+R1118, 97 of 429 Partial fields have been resolved. The strict check
+still reports 332 Partial and three separate library exclusions. There
+are 8,912 Supported fields out of 9,244. No lost field, lost UI route
+or Supported regression was observed.
+
+- Mercs dropped from 32 to 31 and Probes vs Zealot 2 from 29 to 28.
+  The parent slot of a buff image or label now follows its local player
+  index through stock decorations. Index writes and unknown calls prevent
+  the projection. The generated owner checks and stock reconstruction
+  paths cover both controls. Localized text is checked for payload
+  presence only.
+- The other ten counts did not change. The Star Party leaderboard
+  already had a template reconstruction path. Its packed Galaxy was
+  byte-identical to R1400.
+- The scrolling label pass now checks loop headers and position targets
+  in Recovery syntax. The two Mercs loops still compile identically to
+  the R1403 focused build. A stored numeric label ID does not prove
+  identity after a cold load. Both dialogs remain Partial.
+
+The two changes passed focused batches of 53 and seven suites respectively.
+This batch did not include a live playthrough. Release remains on hold.
+
 ## R1400 publication checks at `c73f36a`
 
 The 12-map batch and packed checks took 558.81 seconds. All 334 Partial
