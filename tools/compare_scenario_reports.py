@@ -15,6 +15,7 @@ STATES = {"Supported", "Partial", "Blocked", "Unsupported", "Unstable"}
 DIALOG_EVIDENCE = {"WindowRoot49", "RegisteredWindow49", "PrivateWindow49",
                    "WindowSlots50", "FixedBuilder50", "ImageOrder50", "ImageWindow50"}
 UI_EVIDENCE_WIDTH = {
+    "LayerRow50": 4,
     "SlotEffects50": 6,
     "SlotClick50": 4,
     "WindowSlots50": 1,
@@ -73,7 +74,7 @@ UI_MECHANISMS = frozenset({
     *UI_EVIDENCE_WIDTH, "FixedWindow49", "AtomicWindow50",
     "SharedRetire49", "SharedWindow49", "CursorGuard49", "PlayerHead49",
     "LayoutSlots50", "RetainedLabel50", "StockForm49", "CheckedRoute49", "Decoration49", "IndexedImageCheck49", "CellRange48", "ClickRoute48", "ClickSelection48", "StartupSize49", "StartupPosition48", "StartupWindow48", "ChildPresence48", "ObservedCell48", "RepeatedClaims48", "ScalarWidgetFactory", "WidgetFactory", "DelayedFactory48", "RelativeWindow48", "WidgetPreflight",
-    "OwnedPosition", "LoopRepair50", "LayerRow50", "StagedPosition", "StockPosition", "WidgetFadeHold", "VacantSlot48",
+    "OwnedPosition", "LoopRepair50", "StagedPosition", "StockPosition", "WidgetFadeHold", "VacantSlot48",
     "SharedFactory", "ChildRebind", "LiveOwnerCheck", "LiveControl48", "SplitChild48", "ProjectedChild48", "Displaced48", "SharedOwnerCheck",
     "DialogLifetime", "ControlAlias", "ImageRebind", "DirectClaim48", "GuardedClaim48", "BorrowedSlot48", "BorrowedReplay49", "BranchClaim48",
 })
@@ -172,6 +173,20 @@ def read_evidence(path, skipped=None, *, objects=None):
                         if len(details)!=width or not all(details) or values[0] != ("Dialog" if state in DIALOG_EVIDENCE else "Control"):
                             raise ValueError(f"{name}:{line}: incomplete {state} evidence")
                         owner = values[2]
+                    if state=="LayerRow50":
+                        parent, low, high, order = details
+                        ranks, columns = set(), set()
+                        if not low.isdecimal() or not high.isdecimal() or not 0 <= int(low) < int(high) <= 512:
+                            raise ValueError(f"{name}:{line}: invalid layer range")
+                        for item in order.split(","):
+                            rank, _, col = item.partition(":")
+                            suffix = "[i0]" if col == "-" else "[i0][i1]"
+                            if (not rank.isdecimal() or int(rank) in ranks or col in columns
+                                    or not values[1].endswith(suffix)
+                                    or col != "-" and (not col.isdecimal() or int(col) >= 512)):
+                                raise ValueError(f"{name}:{line}: invalid layer order")
+                            ranks.add(int(rank))
+                            columns.add(col)
                     if state in ("LayoutSlots50", "RetainedLabel50"):
                         # The kind, callback and complete publication sequence
                         # belong to this proof, not just its first column.
@@ -255,6 +270,36 @@ def compare(before, after):
     return dict(evidence="static compiler reports", maps=maps, changes=changes)
 
 
+def _layer_upgrade(key, old, new, fields):
+    """Report superseded guards separately. Packed checks still inspect their writers."""
+    state, kind, path, owner = key
+    if old[key] != 1 or (state, kind) not in {("GuardedClaim48", "Control"), ("DirectClaim48", "Dialog")}:
+        return False
+    if kind == "Dialog":
+        owner = path
+    if ("[" in owner or new["ScalarWidgetFactory", "Dialog", owner, ""] != 1
+            or new["WidgetPreflight", "Dialog", owner, "-"] != 1
+            or fields.get(("Dialog", owner), (None,))[0] != "Supported"):
+        return False
+    def rows(mechanism, name):
+        return [k[3] for k,n in new.items() if k[0] == mechanism and k[2] == name for _ in range(n)]
+    if len(rows("RegisteredWindow49", owner)) != 1:
+        return False
+    layers = [k[2] for k in new if k[0] == "LayerRow50" and k[3].split("\t")[0] == owner]
+    if not layers or kind == "Control" and path not in layers:
+        return False
+    for target in layers:
+        if (fields.get(("Control", target), (None,))[0] != "Supported"
+                or new["DirectClaim48", "Control", target, ""] != 1
+                or new["WidgetPreflight", "Control", target, owner] != 1):
+            return False
+        for mechanism in ("LayerRow50", "RegisteredControl49"):
+            records = rows(mechanism, target)
+            if len(records) != 1 or records[0].split("\t")[0] != owner:
+                return False
+    return True
+
+
 def compare_files(baseline, current):
     """Compare exact paths, preserving both concrete slots and array projections."""
     prior_skips, current_skips = {}, {}
@@ -274,7 +319,10 @@ def compare_files(baseline, current):
         # A new warning is a regression signal. Resolving a warning must
         # never be counted as losing an existing restoration mechanism.
         removed, added = old-new, new-old
-        summary["ui_lost"] = sum(n for k,n in removed.items() if k[0] != "OverlayReview48")
+        migrated = {k for k in removed if _layer_upgrade(k, old, new, after[name][2])}
+        summary["ui_removed"] = sum(n for k,n in removed.items() if k[0] != "OverlayReview48")
+        summary["ui_migrated"] = len(migrated)
+        summary["ui_lost"] = summary["ui_removed"] - summary["ui_migrated"]
         summary["ui_added"] = sum(n for k,n in added.items() if k[0] != "OverlayReview48")
         summary["ui_review_added"] = sum(n for k,n in added.items() if k[0] == "OverlayReview48")
         for key in sorted(old.keys() | new.keys()):
@@ -282,7 +330,8 @@ def compare_files(baseline, current):
                 continue
             mechanism, kind, path, owner = key
             result["ui_changes"].append(dict(map=name, mechanism=mechanism, kind=kind,
-                                             path=path, owner=owner, before=old[key], after=new[key]))
+                                             path=path, owner=owner, before=old[key], after=new[key],
+                                             migrated_to="LayerRow50" if key in migrated else None))
     return result
 
 

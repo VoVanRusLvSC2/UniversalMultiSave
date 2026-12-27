@@ -44,6 +44,33 @@ with tempfile.TemporaryDirectory() as tmp:
     for edit in (graph.replace("gv_button","gv_child"), graph.replace("gv_window\n","gv_window[0]\n")):
         snapshot(edit)
         assert needs_review(compare_files(graph_manifest,manifest))
+    before = window + "DirectClaim48\tDialog\tgv_window\tclaim\nPartial\tControl\tc[i0]\tLive\nGuardedClaim48\tControl\tc[i0]\tgv_window\n"
+    snapshot(before)
+    (root/"guarded.tsv").write_bytes(report.read_bytes())
+    prior = root/"guarded.csv"
+    prior.write_text(manifest.read_text().replace("report.tsv","guarded.tsv"))
+    layers = (window + "Supported\tControl\tc[i0]\tChecked\n"
+        "WidgetPreflight\tControl\tc[i0]\tgv_window\nWidgetPreflight\tDialog\tgv_window\t-\n"
+        "RegisteredControl49\tControl\tc[i0]\tgv_window\tc_triggerControlTypeButton\tclick\n"
+        "RegisteredWindow49\tDialog\tgv_window\tvisible\n"
+        "DirectClaim48\tControl\tc[i0]\tclaim\nScalarWidgetFactory\tDialog\tgv_window\tfactory\n"
+        "LayerRow50\tControl\tc[i0]\tgv_window\t0\t5\t0:-\n")
+    snapshot(layers)
+    outcome = compare_files(prior, manifest)
+    assert not needs_review(outcome) and outcome["maps"]["HUD"]["ui_migrated"] == 2
+    assert sum(row["migrated_to"] == "LayerRow50" for row in outcome["ui_changes"]) == 2
+    for line in layers.splitlines(True)[2:]:
+        snapshot(layers.replace(line, ""))
+        assert needs_review(compare_files(prior, manifest)), line
+    for edit in (layers.replace("gv_window\t0","another\t0"),
+                 layers.replace("Supported\tControl", "Partial\tControl"),
+                 layers.replace("gv_window\tc_trigger", "another\tc_trigger")):
+        snapshot(edit)
+        assert needs_review(compare_files(prior, manifest))
+    reject(lambda: snapshot(layers.replace("0:-", "0:-,0:-")))
+    reject(lambda: snapshot(layers.replace("\t5\t0:-", "\t0\t0:-")))
+    print("PASS guarded ownership upgrades require the same panel, generation claim and captured properties")
+
     snapshot(window)
     assert needs_review(compare_files(graph_manifest,manifest))
     print("PASS window growth retains every prior edge, owner and projection")

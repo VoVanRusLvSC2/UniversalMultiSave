@@ -67,7 +67,10 @@ for old, new in (("x+=70;", "x+=Next();"), ("x=20;", "x=20;Mutate(x);"),
                  ("slot=1;", "slot=1;Unknown();")):
     assert "LayerRow50" not in compile_row(source.replace(old, new))[1], old
 
-for old, new in (("i1==3", "i1==2"), ("gv_sprites[i0][3]=UMSL47_Claim", "gv_sprites[i0][2]=UMSL47_Claim"),
+for old, new in (("UMSL48_OwnedReadback(k,gv_rings[i0]", "UMSL48_OwnedReadback(k,gv_rings[0]"),
+                 ("!UMSL47_Owns(k,true,gv_rings[i0]) || !(", "!UMSL47_Owns(k,true,gv_rings[0]) || !("),
+                 ("UMSL47_Owns(k,true,gv_rings[i0]) && (", "UMSL47_Owns(k,true,gv_rings[0]) && ("),
+                 ("i1==3", "i1==2"), ("gv_sprites[i0][3]=UMSL47_Claim", "gv_sprites[i0][2]=UMSL47_Claim"),
                  ("!UMSF50_Layers", "UMSF50_Layers"), ("!UMSL47_ChildLive(gv_rings[i0]", "!UMSL47_ChildLive(gv_rings[0]")):
     assert old in code, old
     broken = list(tokens(code.replace(old, new, 1)))

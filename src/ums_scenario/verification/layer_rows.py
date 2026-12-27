@@ -41,7 +41,7 @@ def verify_layers(stream, ends, rows, links, direct, known):
         return fields
     bodies = {}
     for i, t in enumerate(stream[:-2]):
-        if (t.text in ("UMS_AutoSave", "UMS_AutoPrepareFields")
+        if (t.text in ("UMS_AutoSave", "UMS_AutoPrepareFields", "UMSX_Prepare")
                 or t.text.startswith(("UMSF50_Layers", "UMSX_Scalar"))) and stream[i+1].text == "(":
             start = ends[i+1]+1
             if stream[start].text == "{":
@@ -65,6 +65,18 @@ def verify_layers(stream, ends, rows, links, direct, known):
                 or probe.count("i0+=1;") != 1 or read.count(check) != 1
                 or prepare.count(retire) != 1 or prepare.find(factory+"();") < prepare.index(retire)):
             raise ValueError(f"Unverified layered factory {owner}")
+        for key, path in {(key, path) for key, path, col in slots.values()}:
+            # The direct claim supersedes a live-child guard only while both
+            # generation stamps and the actual parent are checked at each stage.
+            linked = (f'(UMSL47_Owns("{parent}",false,{owner})&&UMSL47_DialogLive({owner})'
+                      f'&&UMSL47_ChildLive({path},{owner}))')
+            owned = f"UMSL47_Owns(k,true,{path})"
+            capture = f"if({owned}&&{linked}){{"
+            reject = f"if(!{owned}||!{linked}){{"
+            verify = f"UMSL48_OwnedReadback(k,{path},{owned}&&{linked})"
+            if (read.count(capture) != 1 or prepare.count(reject) != 1
+                    or prepare.count(capture) != 1 or bodies.get("UMSX_Prepare", "").count(verify) != 1):
+                raise ValueError(f"Lost layer generation guard for {path}")
         for i in range(len(slots)):
             key, path, col = slots[i]
             target = path.replace("[i1]", f"[{col}]")
