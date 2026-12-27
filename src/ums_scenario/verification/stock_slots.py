@@ -45,12 +45,60 @@ def _plans(rows):
     return plans
 
 
+def _parts(rows, slots):
+    from ..compiler.stock_parts import StockPart
+
+    claims = Counter(line.split("\t")[2] for line in rows if line.startswith("Supported\tControl\t")
+                     and "\tStartup panel child." in line)
+    panels = {line.split("\t")[2] for line in rows if line.startswith("StartupPosition48\tControl\t")}
+    parts = []
+    for line in rows:
+        if not line.startswith("StockPart50\t"):
+            continue
+        _, role, name, host, kind, anchor, offset, width, lo, hi = line.split("\t")
+        part = StockPart(name, host, kind, anchor, int(offset), int(width), int(lo), int(hi))
+        if (role != "Control" or host not in panels or anchor not in slots or claims[name] != 1
+                or kind not in {"c_triggerControlTypeImage", "c_triggerControlTypeLabel"}
+                or not 0 <= part.width <= 512 or name.endswith("[i0]") != bool(part.width)
+                or not 0 <= part.low < part.high <= (part.width or 1)
+                or not set(range(part.low + part.offset, part.high + part.offset)) <= dict(slots[anchor].cells).keys()):
+            raise ValueError(f"Unverified stock panel attachment {name}")
+        del claims[name]
+        parts.append(part)
+    if claims:
+        raise ValueError("Missing stock panel attachments")
+    return parts
+
+
+def _verify_parts(parts, bodies, require):
+    require(galaxy("StockPart50"), "UMSF50_StockPart", journal=True)
+    require(galaxy("GraphControl49"), "UMSF50_SeatProperties", journal=True)
+    for part in parts:
+        field = part.path
+        key = binding_key(field, "Control")
+        require(part.guard(True), "UMSF50_StockPart", bodies["UMS_AutoCheckFields"])
+        require(part.guard(False), "UMSF50_StockPart", bodies["UMSX_Prepare"])
+        for method, save in (("UMS_AutoSave", "true"), ("UMS_AutoPrepareFields", "false")):
+            before, after = f'k="{key}";', ''
+            if part.width:
+                before = f'i0=0; while(i0<{part.width}) {{ k="{key}"+"_"+IntToString(i0);'
+                after = 'i0+=1; }'
+            require(before + f' if ({field}>0) {{ UMSX_Control(k,{field},{save}); }}' + after,
+                    f'"{key}"', bodies[method])
+
+
 def verify_stock_slots(stream, ends, rows):
     plans = _plans(rows)
+    parts = _parts(rows, plans)
+    expected_parts = int(bool(parts)) + sum(4 if p.width else 2 for p in parts)
     positions = defaultdict(list)
     for i, t in enumerate(stream):
+        if t.text=="UMSF50_StockPart":
+            expected_parts -= 1
         if t.text.startswith("UMSF50_LayoutA"):
             positions[t.text].append(i)
+    if expected_parts:
+        raise ValueError("Missing or repeated stock attachment checks")
     if {plan.symbol(f): 4 for f, plan in plans.items()} != {k: len(v) for k, v in positions.items()}:
         raise ValueError("Missing or duplicate stock slot check")
     if not plans:
@@ -86,6 +134,8 @@ def verify_stock_slots(stream, ends, rows):
         if matches != 1:
             raise ValueError(f"Missing or altered stock slot validation in {anchor}")
 
+    if parts:
+        _verify_parts(parts, bodies, require)
     require(galaxy("StartupPosition48"), "UMSF49_StockState", journal=True)
     for field, plan in plans.items():
         name = plan.symbol(field)

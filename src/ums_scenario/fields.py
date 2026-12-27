@@ -866,6 +866,7 @@ def generate(
     stock_checks=[]
     position_links=[]
     slot_plans = {}
+    parts = []
     if expanded and routes:
         from .compiler.stock_slots import bind as bind_slots
         slot_plans = bind_slots(source, rows, routes, fixed_triggers,
@@ -1106,6 +1107,13 @@ def generate(
             lines.append(plan.render(field))
             checks.append(plan.guard(field,1))
             stock_checks.append(plan.guard(field,2))
+        if slot_plans and position_panels:
+            from .compiler.stock_parts import bind as bind_parts
+            parts = bind_parts(source, rows, position_panels, slot_plans, fixed_triggers,
+                               scripts.include_names - scripts.private_include_names, scripts.startup_imports,
+                               report, checks, stock_checks)
+            if parts:
+                signature = (signature, "stock-parts50", tuple(parts))
         windows48 = startup_windows.bind(source, live_links, raw, eligible, specialized,
                                          set(scripts.include_names), builders, report)
         release_images = {name for name, (_, image) in windows48.items() if image}
@@ -1332,8 +1340,10 @@ def generate(
         signature=(signature,"shared-artwork49",sorted(shared_recipes.artwork.items()))
     if shared_recipes and shared_recipes.stock and not positioned:
         lines.append(galaxy("StockPosition"))
-    if graph.profiles or graph.registered or graph.built or (shared_recipes and shared_recipes.stock):
+    if parts or graph.profiles or graph.registered or graph.built or (shared_recipes and shared_recipes.stock):
         lines.append(galaxy("GraphControl49"))
+    if parts:
+        lines.append(galaxy("StockPart50"))
     if shared_recipes and shared_recipes.seat_captions:
         signature=(signature,"shared-seat-caption50",sorted(shared_recipes.seat_captions))
         lines.append(galaxy("SharedSeatCaption50"))

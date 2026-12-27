@@ -15,6 +15,7 @@ STATES = {"Supported", "Partial", "Blocked", "Unsupported", "Unstable"}
 DIALOG_EVIDENCE = {"WindowRoot49", "RegisteredWindow49", "PrivateWindow49",
                    "WindowSlots50", "FixedBuilder50", "ImageOrder50", "ImageWindow50"}
 UI_EVIDENCE_WIDTH = {
+    "StockPart50": 7,
     "LayerRow50": 4,
     "SlotEffects50": 6,
     "SlotClick50": 4,

@@ -53,7 +53,11 @@ from widget_vm48 import install
 from ums_scenario.templates import galaxy
 vm=quickjs.Context()
 install(vm,galaxy("GraphControl49").replace("string issue;",'string issue="";'))
+install(vm,galaxy("StockPart50"))
 vm.eval("""
+let attachment=103;
+let UMSX_StandardControl=id=>id===child;
+const DialogControlGetRelativeControl=()=>attachment, DialogControlGetWidth=()=>55, DialogControlGetHeight=()=>32;
 const c_triggerControlTypeButton=1,c_triggerControlTypeLabel=3,c_maxPlayers=3,c_triggerControlTypeImage=2,c_triggerControlTypeCheckBox=4,c_triggerControlTypeEditBox=7,c_playerTypeUser=1,c_playerStatusActive=1;
 const bank=new Map(),table=new Map(),errors=[];
 let parent,child,kind;
@@ -81,6 +85,22 @@ for(kind of [2,3,4])for(let n=0;n<100;n++){
         for(const [suffix,v] of Object.entries(row))table.set(id+suffix,v);
     }
     if(kind===2 || kind===3) {
+        const linked=before=>UMSF50_StockPart("k",child,kind,"host",child+2,"slot",103,before);
+        bank.set("hostLive",true);bank.set("slotLive",true);
+        for(let p=1;p<=2;p++){
+            bank.set("ku"+p+"rel","slot");
+            bank.set("ku"+p+"H",32); bank.set("ku"+p+"W",55);
+        }
+        if(!linked(true) || !linked(false))throw Error("startup attachment");
+        bank.set("ku2rel","other");
+        if(linked(true))throw Error("wrong bank anchor accepted");
+        bank.set("ku2rel","slot");
+        attachment=104;
+        if(linked(false))throw Error("relative handle from another slot");
+        attachment=103;
+        if(!linked(false))throw Error("repeated startup attachment");
+        if(!UMSF50_StockPart("empty",0,kind,"host",child+2,"",0,false) ||
+            UMSF50_StockPart("empty",child,kind,"host",child+2,"",0,false))throw Error("unexpected cell");
         const artwork=kind===2 ? UMSF49_ArtworkImage : UMSF49_ArtworkLabel;
         if(!artwork("k",0,true)||!artwork("k",child,false))throw Error("artwork seat transfer");
         bank.set("ku1Type",0);
@@ -171,7 +191,8 @@ install(vm,src[start:src.index("\n}",start)+2].replace("playergroup pg","int pg"
 vm.eval("""
 let uxUnknown=0, standard=true, art;
 const c_triggerControlPropertyImage=4;
-const UMSX_StandardControl=()=>standard, UMSX_Properties=()=>{};
+UMSX_StandardControl=()=>standard;
+const UMSX_Properties=()=>{};
 const UMS_SaveBool=(k,v)=>bank.set(k,v),UMS_SaveString=UMS_SaveBool;
 const DataTableValueRemove=(_,k)=>table.delete(k);
 function UMSX_DialogControlSetPropertyAsString(id,prop,pg,value){

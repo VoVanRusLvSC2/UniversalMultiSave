@@ -1,0 +1,38 @@
+// The parent is an engine hookup. Its child has no Galaxy dialog of its
+// own. Verify the panel path and the actual per-seat anchor independently.
+bool UMSF50_StockPart(string key,int id,int kind,string panelKey,int panel,string target,int anchor,bool before) {
+    string error="UMS.Block";
+    string issue="";
+    int p=1;
+    int q;
+    string k;
+    int seats=UMS_LoadInt(key+"Seats48");
+    if (!before) { error="UMS.VerifyError"; }
+    if (target=="") {
+        if (seats==0 && (before || id<=0)) { return true; }
+        issue="unexpected cell";
+    }
+    else if (!UMS_LoadBool(panelKey+"Live") || !UMS_LoadBool(target+"Live")) { issue="missing anchor"; }
+    else if (!before && (panel<=0 || anchor<=0 || id<=0 || id==panel || id==anchor ||
+        DialogControlGetType(id)!=kind || !UMSX_StandardControl(id))) { issue="identity"; }
+    if (issue=="" && !UMSF50_SeatProperties(key,id,kind,before,kind+2,true)) { return false; }
+    while (issue=="" && p<c_maxPlayers) {
+        if ((seats&(1<<p))!=0) {
+            k=key+"u"+IntToString(p);
+            if (UMS_LoadInt(k+"full")!=1 || UMS_LoadString(k+"rel")!=target) { issue="attachment"; }
+            else if (kind==c_triggerControlTypeImage && !UMS_LoadBool(k+"HasImage")) { issue="artwork"; }
+            if (!before && issue=="") {
+                q=UMS_GetMappedPlayer(p);
+                if (q>0 && q<c_maxPlayers && PlayerType(q)==c_playerTypeUser && PlayerStatus(q)==c_playerStatusActive) {
+                    if (DialogControlGetRelativeControl(id,q)!=anchor) { issue="current attachment"; }
+                    else if (DialogControlGetWidth(id,q)!=UMS_LoadInt(k+"W") ||
+                             DialogControlGetHeight(id,q)!=UMS_LoadInt(k+"H")) { issue="size"; }
+                }
+            }
+        }
+        if (issue=="") { p+=1; }
+    }
+    if (issue=="") { return true; }
+    DataTableSetString(true,error,"Stock child "+key+" P"+IntToString(p)+" "+issue);
+    return false;
+}

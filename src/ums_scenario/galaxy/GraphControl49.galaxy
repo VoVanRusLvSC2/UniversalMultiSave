@@ -47,7 +47,7 @@ bool UMSF49_FadeMatches(string k,string fade) {
 
 // Only stock children with closed AST use sets enter here.
 // Preserve the saved roster even if a player left between sessions.
-bool UMSF49_SeatRecord(string key,int id,int parent,int kind,bool before,int record) {
+bool UMSF50_SeatProperties(string key,int id,int kind,bool before,int record,bool linked) {
     int seats=UMS_LoadInt(key+"Seats48");
     int p=1;
     int q;
@@ -58,7 +58,7 @@ bool UMSF49_SeatRecord(string key,int id,int parent,int kind,bool before,int rec
     string issue;
     if (record==1 && (before || id<=0)) { return true; }
     if (record!=kind+2 || seats<1 || (seats&1)==0 || (seats>>c_maxPlayers)!=0) { issue="presence"; }
-    else if (!before && (id<=0 || parent<=0 || DialogControlGetDialog(id)!=parent || DialogControlGetType(id)!=kind)) { issue="owner"; }
+    else if (!before && !linked) { issue="owner"; }
     while (issue=="" && p<c_maxPlayers) {
         k=key+"u"+IntToString(p);
         if ((seats&(1<<p))!=0) {
@@ -93,6 +93,11 @@ bool UMSF49_SeatRecord(string key,int id,int parent,int kind,bool before,int rec
     if (before) { DataTableSetString(true,"UMS.Block","Control "+key+" P"+IntToString(p)+" "+issue); }
     else { DataTableSetString(true,"UMS.VerifyError","Control "+key+" P"+IntToString(p)+" "+issue); }
     return false;
+}
+
+bool UMSF49_SeatRecord(string key,int id,int parent,int kind,bool before,int record) {
+    bool linked=before || (record==kind+2 && id>0 && parent>0 && DialogControlGetDialog(id)==parent && DialogControlGetType(id)==kind);
+    return UMSF50_SeatProperties(key,id,kind,before,record,linked);
 }
 
 bool UMSF49_GraphControl(string key,int id,int parent,int kind,bool before) {
