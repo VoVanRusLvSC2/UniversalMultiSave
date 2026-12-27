@@ -8,6 +8,30 @@ function umsWorkerExit(file,{tag,spell,call,defs,hiddenCalls,stockType,native,tr
             return umsCursorIndependent.has(name) && native(node,name,umsCursorIndependent.get(name));
         });
     }
+    // Follow local helper bodies without evaluating any call. A recursive
+    // cycle cannot certify itself. Cache only complete dependency sets.
+    const summaries=new Map();
+    function preserves(root,symbols,depth=0) {
+        if(depth>32) return false;
+        return umsEveryNode(root,node=>{
+            if(tag(node)!=="CallExpression") return true;
+            const name=call(node);
+            if(!name || hiddenCalls.has(name)) return false;
+            const arity=umsGameplayCursor.get(name) ?? umsCursorIndependent.get(name);
+            if(arity!==undefined) return native(node,name,arity);
+            const fn=defs.get(name);
+            if(!fn?.body || fn.parameters.length!==node.arguments.length) return false;
+            if(!summaries.has(name)) {
+                summaries.set(name,null);
+                const dependencies=new Set([name]);
+                if(preserves(fn.body,dependencies,depth+1)) summaries.set(name,dependencies);
+            }
+            const dependencies=summaries.get(name);
+            if(!dependencies) return false;
+            for(const dependency of dependencies) symbols.add(dependency);
+            return true;
+        });
+    }
     function lazyWorker(fn,symbols) {
         const list=fn.body.statements;
         if(list.length!==2 || fn.parameters.length) return false;
@@ -47,7 +71,7 @@ function umsWorkerExit(file,{tag,spell,call,defs,hiddenCalls,stockType,native,tr
             if(!["ExpressionStatement","WhileStatement","ForStatement","IfStatement"].includes(tag(stmt))) return null;
             // An early return bypasses the later synchronous creator.
             if(!umsEveryNode(stmt,n=>tag(n)!=="ReturnStatement")) return null;
-            if(independent(stmt)) continue;
+            if(independent(stmt) || preserves(stmt,symbols)) continue;
             if(tag(stmt)!=="ExpressionStatement" || tag(e)!=="CallExpression") return null;
             if(native(e,"TriggerExecute",3)) {
                 const [ref,check,wait]=e.arguments;

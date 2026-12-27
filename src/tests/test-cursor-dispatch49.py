@@ -158,3 +158,40 @@ for before, after in (
     assert before in program
     assert "gv_images" not in isolated_effects(facts(program.replace(before,after)),[]), before
 print("PASS asynchronous worker isolation, nested cursor reads and synchronous creator dominance")
+
+# User helpers can run inside zero-trip loops before the next synchronous
+# allocation. Inspect the helper call graph, never replay a gameplay effect.
+nested = """
+void Mark(unit subject){
+    TextTagShow(TextTagLastCreated(),PlayerGroupSingle(UnitGetOwner(subject)),true);
+}
+void NameUnit(unit subject){
+    Mark(subject);
+}
+""" + program.replace("Caption(20);", """
+    while(false){
+        UnitCreate(1,"Marine",0,1,Point(1,2),0.0);
+        NameUnit(UnitLastCreated());
+    }
+    Caption(20);""")
+proof=facts(nested)
+assert "gv_images" in isolated_effects(proof,[])
+for foreign in ("Mark","NameUnit"):
+    assert "gv_images" not in isolated_effects(proof,[foreign])
+script,report=compile_pair(nested)
+assert "RegisteredControl49\tControl\tgv_images" in report
+stream=list(tokens(script))
+verify(stream,pairs(stream),report.splitlines())
+assert "UnitCreate(" not in script and "NameUnit(" not in script
+for old,new in (
+    ("Mark(subject);","Mark(subject); Unknown();"),
+    ("Mark(subject);","NameUnit(subject);"),
+    ("TextTagLastCreated()", "DialogControlLastCreated()"),
+    ("UnitLastCreated()", "GetUnit(DialogControlLastCreated())"),
+    ("UnitGetOwner(subject)", "UnitGetOwner(subject,1)"),
+    ("Caption(20);", ""),
+    ("void Mark(unit", "int UnitGetOwner(unit u){return 1;} void Mark(unit"),
+):
+    assert old in nested
+    assert "gv_images" not in isolated_effects(facts(nested.replace(old,new)),[]),old
+print("PASS nested gameplay helpers, shadowed natives, recursion and foreign dependencies")

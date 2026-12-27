@@ -80,6 +80,21 @@ def _bundle():
         "TextTimeFormat", "StringToText", "ColorWithAlpha", "libNtve_gf_SetDialogItemStyle",
     )
     arities = [[name, len(core[name])-1] for name in cursor_independent if name in core]
+    # Gameplay and text-tag calls may change the world but cannot consume
+    # the implicit dialog-control cursor. Used only for dispatch analysis.
+    gameplay = (
+        "IntToText", "PlayerGroupCount", "PlayerGroupSingle",
+        "Point", "RandomInt", "RegionRandomPoint",
+        "RegionRect", "StringExternal", "TextTagAttachToUnit",
+        "TextTagCreate", "TextTagLastCreated", "TextTagSetText",
+        "UnitAbilityEnable", "UnitCreate", "UnitGetPropertyFixed",
+        "UnitLastCreated", "UnitSelect", "UnitSetCustomValue",
+        "UnitStatusBarClearOverride", "libNtve_gf_CreateUnitsWithDefaultFacing", "libNtve_gf_SetDialogItemText",
+        "TextTagSetColor", "libNtve_gf_ConvertPlayerColorToColor", "PlayerGetColorIndex",
+        "TextTagShow",
+    )
+    chunks.append("const umsGameplayCursor = new Map(" + json.dumps(
+        [[name, len(core[name])-1] for name in gameplay if name in core]) + ");")
     chunks.append("const umsCursorIndependent = new Map(" + json.dumps(arities) + ");")
     # Keep query order deterministic for the CLI and the frozen application.
     # All modules share a single Recovery VM and read-only syntax tree.
