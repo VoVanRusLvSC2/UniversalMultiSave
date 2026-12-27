@@ -8011,6 +8011,7 @@
             <Item Type="FunctionDef" Id="93CC9C6D" Library="A55E0401" />
             <Item Type="FunctionDef" Id="F283B747" Library="A55E0401" />
             <Item Type="FunctionDef" Id="595DCA93" Library="A55E0401" />
+            <Item Type="FunctionDef" Id="6D190C76" Library="A55E0401" />
             <Item Type="FunctionDef" Id="20FFC2CB" Library="A55E0401" />
             <Item Type="FunctionDef" Id="B93CA2FF" Library="A55E0401" />
             <Item Type="FunctionDef" Id="CA6D6469" Library="A55E0401" />
@@ -21460,6 +21461,10 @@
                     BoardSetState(boardId,pg,state,value);
                     UMSX_BoardFlags(boardId,pg,state,value);
                 }
+                // NativeLib exposes the showing bit with a different argument order.
+                void UMSX_libNtve_gf_ShowHideLeaderboard(int boardId,bool value,playergroup pg) {
+                    UMSX_BoardSetState(boardId,pg,c_boardStateShowing,value);
+                }
                 void UMSX_BoardMinimizeSetState(int boardId,playergroup pg,bool value) {
                     BoardMinimizeSetState(boardId,pg,value);
                     UMSX_BoardFlags(boardId,pg,6,value);
@@ -23180,6 +23185,16 @@
             <Parameter Type="ParamDef" Id="00000876" Library="Ntve" />
             <Parameter Type="ParamDef" Id="00000877" Library="Ntve" />
             <Parameter Type="ParamDef" Id="00000878" Library="Ntve" />
+        </Element>
+        <Element Type="FunctionDef" Id="6D190C76">
+            <Identifier>UMSX_libNtve_gf_ShowHideLeaderboard</Identifier>
+            <Label Type="Label" Id="00000008" Library="Ntve" />
+            <FlagAction />
+            <FlagNative />
+            <FlagHidden />
+            <Parameter Type="ParamDef" Id="FB428C46" Library="Ntve" />
+            <Parameter Type="ParamDef" Id="7AECE13D" Library="Ntve" />
+            <Parameter Type="ParamDef" Id="1BCA85E4" Library="Ntve" />
         </Element>
         <Element Type="FunctionDef" Id="20FFC2CB">
             <Identifier>UMSX_BoardMinimizeSetState</Identifier>

@@ -134,7 +134,7 @@ def generate(
     } if expanded else set()
     track_boards = expanded and bool(boards or re.search(r"\bBoardCreate\s*\(", code))
     from .frontend.recovery_ast import private_boards
-    checked_boards = (private_boards(source) & boards) - scripts.include_names if track_boards else set()
+    checked_boards = (private_boards(source) & boards) - (scripts.include_names - scripts.private_include_names) if track_boards else set()
     hints.update(scripts.hints)
     hints.update(scripts.external_widgets)
     # A positive id may still name a destroyed object. Never probe such ids.

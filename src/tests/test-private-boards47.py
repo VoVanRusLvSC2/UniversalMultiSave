@@ -101,3 +101,42 @@ stream=list(tokens(code))
 verify_startup_bindings(stream,pairs(stream),report.splitlines())
 assert route_observers(multi).count("UMSX_BoardShowAll(")==2
 print("PASS independent scoreboard builders, cursor fences and distinct constructor identities")
+
+# The column literal distinguishes builders even if a different player
+# count produces the same number of rows next game.
+def dynamic_panel(field, cols):
+    return f"""
+int gv_{field};
+void build{field}(){{
+    int width;
+    width={cols};
+    libNtve_gf_ShowHideLeaderboard(gv_{field},true,PlayerGroupAll());
+    BoardCreate(width,gv_count,StringExternal("{field}"),Color(100,100,100));
+    BoardSetAnchor(BoardLastCreated(),c_anchorTopRight,0,0);
+    gv_{field}=BoardLastCreated();
+    if(PlayerStatus(1)==c_playerStatusActive){{
+        BoardItemSetText(BoardLastCreated(),1,1,PlayerName(1));
+    }}
+    BoardMinimizeSetState(BoardLastCreated(),PlayerGroupAll(),true);
+}}
+"""
+
+cohort="int gv_count;"+dynamic_panel("top",6)+dynamic_panel("round",3)
+assert private_boards(cohort)=={"gv_top","gv_round"}
+assert route_observers(cohort).count("UMSX_libNtve_gf_ShowHideLeaderboard(")==2
+for bad in (cohort.replace("width=6","width=3"),
+            cohort.replace("width=6;","width=6; Mutate(width);"),
+            cohort.replace("width=6;","if(on){width=6;}"),
+            cohort.replace("BoardSetAnchor(","Wait(1,0);BoardSetAnchor("),
+            cohort.replace("BoardMinimizeSetState","Untracked"),
+            cohort+"void libNtve_gf_ShowHideLeaderboard(int b,bool v,playergroup pg){}"):
+    assert not private_boards(bad), bad
+from ums_scenario.analysis.globals import ScriptState
+names={"gv_top","gv_round"}
+for private,expected in ((names,2),(set(),0)):
+    state=ScriptState(include_names=names, private_include_names=private)
+    code,report=generate(cohort,(),(),expanded=True,scripts=state)
+    assert report.count("Private board slot.")==expected,report
+    stream=list(tokens(code))
+    verify_startup_bindings(stream,pairs(stream),report.splitlines())
+print("PASS dynamic row counts, distinct fixed columns, private include and pre-binding anchor")

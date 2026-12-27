@@ -147,6 +147,10 @@ void UMSX_BoardSetState(int boardId,playergroup pg,int state,bool value) {
     BoardSetState(boardId,pg,state,value);
     UMSX_BoardFlags(boardId,pg,state,value);
 }
+// NativeLib exposes the showing bit with a different argument order.
+void UMSX_libNtve_gf_ShowHideLeaderboard(int boardId,bool value,playergroup pg) {
+    UMSX_BoardSetState(boardId,pg,c_boardStateShowing,value);
+}
 void UMSX_BoardMinimizeSetState(int boardId,playergroup pg,bool value) {
     BoardMinimizeSetState(boardId,pg,value);
     UMSX_BoardFlags(boardId,pg,6,value);

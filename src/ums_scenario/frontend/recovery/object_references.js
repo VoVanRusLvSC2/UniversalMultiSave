@@ -359,7 +359,8 @@ function umsPrivateBoards(source) {
     const tag=n=>n && sdk_utils.getKindName(n.kind);
     const spell=n=>n?source.slice(n.pos,n.end).trim():"";
     const call=n=>tag(n)==="CallExpression"?spell(n.expression):"";
-    const allowed=new Set(["BoardDestroy","BoardItemSetSortValue","BoardItemSetText",
+    const visibility="libNtve_gf_ShowHideLeaderboard";
+    const allowed=new Set([visibility,"BoardDestroy","BoardItemSetSortValue","BoardItemSetText",
         "BoardItemSetIcon","BoardItemSetFontSize","BoardItemSetTextColor","BoardSetState",
         "BoardMinimizeSetState","BoardSort","BoardSetAnchor"]);
     const slots=new Set(), rejected=new Set(), assigned=new Set(), calls=[], bindings=[];
@@ -369,7 +370,7 @@ function umsPrivateBoards(source) {
     for(const n of file.statements) {
         const name=spell(n.name);
         if(tag(n)==="FunctionDeclaration" && n.body) shadows.add(name);
-        if(tag(n)==="FunctionDeclaration" && n.body && (pure.has(name)||name.startsWith("Board"))) return "[]";
+        if(tag(n)==="FunctionDeclaration" && n.body && (pure.has(name)||name===visibility||name.startsWith("Board"))) return "[]";
         if(tag(n)==="VariableDeclaration" && spell(n.type)==="int" &&
             ["","0","c_boardNone"].includes(spell(n.initializer))) slots.add(name);
     }
@@ -384,7 +385,7 @@ function umsPrivateBoards(source) {
                 // Birth numbers can coincide in a new game. Only a fixed title and
                 // color are safe to reuse without reading write-only properties.
                 const [cols,rows,title,tint]=n.arguments;
-                if(n.arguments.length!==4 || tag(cols)!=="NumericLiteral" || tag(rows)!=="NumericLiteral" ||
+                if(n.arguments.length!==4 || !umsBoardColumns(n,{tag,spell}) || !["Identifier","NumericLiteral"].includes(tag(rows)) ||
                     !["StringToText","StringExternal"].includes(call(title)) || title.arguments.length!==1 ||
                     tag(title.arguments[0])!=="StringLiteral" || call(tint)!=="Color" ||
                     tint.arguments.length!==3 || tint.arguments.some(x=>tag(x)!=="NumericLiteral")) return "[]";
@@ -413,6 +414,7 @@ function umsPrivateBoards(source) {
     if(creators.length>1) {
         return umsBoardCohort({creators,bindings,calls,rejected,resets,shadows,pure,tag,spell,call});
     }
+    if(creator && creator.arguments.slice(0,2).some(n=>tag(n)!=="NumericLiteral")) return "[]";
     if(calls.some(c=>call(c)==="BoardShowAll")) return "[]";
     for(const key of resets) rejected.add(key);
     if(!creator || bindings.some(n=>n.pos<creator.end || n.end>fn.end)) return "[]";
@@ -429,14 +431,38 @@ function umsPrivateBoards(source) {
     return JSON.stringify([...assigned].filter(k=>!rejected.has(k)));
 }
 
+// A dynamic row count is safe when a distinct fixed column count
+// identifies each constructor. Recover a local literal only if that local
+// has no other reads or writes, including calls through references.
+function umsBoardColumns(create,{tag,spell}) {
+    const value=create.arguments[0];
+    const valid=n=>tag(n)==="NumericLiteral" && /^[1-9][0-9]{0,8}$/.test(spell(n));
+    if(valid(value)) return spell(value);
+    if(tag(value)!=="Identifier") return null;
+    const block=create.parent.parent, id=spell(value);
+    let seed=null, decl=null;
+    for(const stmt of block.statements) {
+        if(stmt===create.parent) break;
+        if(tag(stmt)==="VariableDeclaration" && spell(stmt.name)===id &&
+           spell(stmt.type)==="int" && !stmt.initializer) decl=stmt.name;
+        const expr=stmt.expression;
+        if(decl && tag(stmt)==="ExpressionStatement" && tag(expr)==="BinaryExpression" &&
+           spell(expr.left)===id && spell(expr.operatorToken)==="=" && valid(expr.right))
+            seed=expr;
+    }
+    if(!seed || !umsEveryNode(block,n=>tag(n)!=="Identifier" || spell(n)!==id ||
+        n===decl || n===seed.left || n===value)) return null;
+    return spell(seed.right);
+}
+
 // A board cursor belongs to the uninterrupted prefix of one builder.
 // Later callbacks may write cells only through their saved field.
 function umsBoardCohort({creators,bindings,calls,rejected,resets,shadows,pure,tag,spell,call}) {
-    const values=new Set([...pure,"PlayerGroupActive","PlayerGroupNextPlayer","PlayerName",
+    const values=new Set([...pure,"PlayerStatus","PlayerHandle","PlayerGroupActive","PlayerGroupNextPlayer","PlayerName",
         "PlayerGetColorIndex","TextWithColor","libNtve_gf_ConvertPlayerColorToColor"]);
     const updates=new Set(["BoardItemSetText","BoardItemSetFontSize","BoardItemSetTextColor",
         "BoardItemSetIcon","BoardSetAnchor"]);
-    const shapes=new Map(), owners=new Set(), cursors=new Set();
+    const shapes=[], owners=new Set(), cursors=new Set();
     if(creators.length>128 || creators.length!==bindings.length ||
        [...values].some(n=>shadows.has(n))) return "[]";
     if(resets.length) {
@@ -448,7 +474,15 @@ function umsBoardCohort({creators,bindings,calls,rejected,resets,shadows,pure,ta
     for(const create of creators) {
         const list=create.parent.parent.statements;
         const start=list.indexOf(create.parent);
-        const binding=list[start+1]?.expression;
+        let at=start+1;
+        const anchor=list[at]?.expression;
+        if(call(anchor)==="BoardSetAnchor" && call(anchor.arguments[0])==="BoardLastCreated" &&
+           !anchor.arguments[0].arguments.length && anchor.arguments.length===4 &&
+           anchor.arguments.slice(1).every(n=>["Identifier","NumericLiteral"].includes(tag(n)))) {
+            cursors.add(anchor.arguments[0]);
+            at++;
+        }
+        const binding=list[at]?.expression;
         if(!pending.delete(binding) || binding.right.arguments.length) return "[]";
         const key=spell(binding.left);
         if(owners.has(key) || rejected.has(key) || resets.filter(k=>k===key).length>1) return "[]";
@@ -456,14 +490,24 @@ function umsBoardCohort({creators,bindings,calls,rejected,resets,shadows,pure,ta
         cursors.add(binding.right);
         // Birth counters restart between games. A slot reused by a different
         // builder must differ in dimensions or have the same title.
-        const [cols,rows,title]=create.arguments.map(spell);
-        if(![cols,rows].every(n=>/^[1-9][0-9]{0,8}$/.test(n))) return "[]";
-        const size=cols+"x"+rows;
-        if(shapes.has(size) && shapes.get(size)!==title) return "[]";
-        shapes.set(size,title);
-        const show=list.slice(start+2).find(s=>call(s.expression)==="BoardShowAll");
+        const cols=umsBoardColumns(create,{tag,spell});
+        const rows=tag(create.arguments[1])==="Identifier" ? null : spell(create.arguments[1]);
+        const title=spell(create.arguments[2]);
+        if(!cols || (rows!==null && !/^[1-9][0-9]{0,8}$/.test(rows))) return "[]";
+        if(shapes.some(([c,r,t])=>c===cols && (rows===null || r===null || r===rows) && t!==title))
+            return "[]";
+        shapes.push([cols,rows,title]);
+        const show=list.slice(at+1).find(s=>call(s.expression)==="BoardShowAll" ||
+            (call(s.expression)==="BoardMinimizeSetState" && call(s.expression.arguments[0])==="BoardLastCreated"));
         if(!show) return "[]";
-        const stack=list.slice(start+2,list.indexOf(show));
+        if(call(show.expression)==="BoardMinimizeSetState") {
+            const [cursor,group,flag]=show.expression.arguments;
+            if(show.expression.arguments.length!==3 || cursor.arguments.length ||
+               call(group)!=="PlayerGroupAll" || group.arguments.length ||
+               !["TrueKeyword","FalseKeyword"].includes(tag(flag))) return "[]";
+            cursors.add(cursor);
+        }
+        const stack=list.slice(at+1,list.indexOf(show));
         while(stack.length) {
             const n=stack.pop();
             if(tag(n)==="ReturnStatement") return "[]";
@@ -484,6 +528,7 @@ function umsBoardCohort({creators,bindings,calls,rejected,resets,shadows,pure,ta
         const [arg,group]=n.arguments;
         if(name==="BoardShowAll" && n.arguments.length===2 && call(group)==="PlayerGroupAll" &&
            !group.arguments.length && ["TrueKeyword","FalseKeyword"].includes(tag(arg))) continue;
+        if(name==="BoardMinimizeSetState" && cursors.has(arg)) continue;
         if(updates.has(name) && (owners.has(spell(arg)) || cursors.has(arg))) continue;
         return "[]";
     }
