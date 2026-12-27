@@ -33,7 +33,8 @@ def guard(key, phase):
 def emit(scripts, slots, isolated, conflicts, lines, report, checks, post, rows):
     dimensions = {name:dims for name,t,dims in rows if t=="Dialog"}
     result = {}
-    reserved = {"phase","key","peer","surface","windowId","aliasId","mode50","imageId","present","owned","linked"}
+    reserved = {"phase","key","peer","surface","windowId","aliasId","mode50","imageId","present","owned","linked",
+                "seats","slot","recipient","flags","routing","other","visibility","expected"}
     for host,(panel,cell,modal,before,after) in sorted(scripts.panel_shells.items()):
         root = panel.replace("[]","[i0]")
         base, idx = cell[:-1].split("[")

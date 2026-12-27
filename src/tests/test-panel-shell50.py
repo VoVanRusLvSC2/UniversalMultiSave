@@ -94,6 +94,17 @@ function UMS_LoadBool(k){return !!bank["B"+k]}
 function UMSX_BankKeyExists(_,__,k){return k in bank}
 const DialogGetWidth=()=>100,DialogGetHeight=()=>200,DialogGetAnchor=()=>1;
 const DialogGetOffsetX=()=>0,DialogGetOffsetY=()=>0,DialogIsModal=()=>false;
+const c_maxPlayers=5, c_playerTypeUser=1,c_playerStatusActive=1,IntToString=String;
+const UMS_LoadReal=k=>bank["F"+k],UMS_LoadString=k=>bank["S"+k];
+const UMS_GetMappedPlayer=s=>s===1?3:(s===2?1:0),PlayerType=()=>1,PlayerStatus=()=>1;
+const audience={1:true,3:false};
+function UMSX_WindowVisibility(w,layer,p,read){
+    if(!live.has(w)||layer!==7||!(p in audience)||!read)throw Error('wrong visibility route');
+    return audience[p];
+}
+const UMSX_OverlayIndex=()=>7,DialogIsOffscreen=()=>false,DialogIsFullscreen=()=>false;
+const DialogGetRelativeDialog=()=>0,DialogGetChannel=()=>0,DialogGetRenderPriority=()=>2;
+const DialogGetImage=()=>"",DialogGetTransparency=()=>0;
 const DialogIsEnabled=()=>true,DialogIsImageVisible=()=>false;
 """)
 start=code.index("bool UMSP50_New"+key)
@@ -106,13 +117,27 @@ function must(v){if(!v)throw Error("panel contract")}
 UMSL47_Claim(k,false,1);UMSL47_Claim(p,false,1);
 must(io(0));
 bank["B"+k+"UILive"]=bank["B"+p+"UILive"]=true;
-for(const [suffix,v] of Object.entries({mode:1,w:100,h:200,a:1,x:0,y:0}))
-    UMS_SaveInt(k+"surf"+suffix,v);
-UMS_SaveInt(k+"UID47",3);
+for(const name of [k,p]){
+    for(const [suffix,v] of Object.entries({mode:1,w:100,h:200,a:1,x:0,y:0}))
+        UMS_SaveInt(name+"surf"+suffix,v);
+    UMS_SaveInt(name+"UID47",3);
+    UMS_SaveInt(name+"Seats47",7);
+    bank["S"+name+"surfChannel"]="0 0";bank["S"+name+"surfOrder"]="2";
+    bank["S"+name+"surfimg"]="";bank["F"+name+"surfalpha"]=0;
+    bank["NameT"+name+"surftitle"]="";
+    bank["B"+name+"show1"]=false;bank["B"+name+"show2"]=true;
+}
 must(io(1));
-delete bank["I"+k+"surfx"];must(!io(1));
-UMS_SaveInt(k+"surfx",0);
-bank["B"+p+"UILive"]=false;must(!io(1));bank["B"+p+"UILive"]=true;
+for(const prop in bank){
+    const value=bank[prop];
+    delete bank[prop];must(!io(1));bank[prop]=value;
+}
+for(const [prop,value] of [["B"+p+"show1",true],["I"+p+"Seats47",3],["I"+p+"UID47",5],
+                          ["I"+p+"surfx",21],["S"+p+"surfimg","new"],["F"+p+"surfalpha",77],
+                          ["B"+p+"UILive",false]]){
+    const old=bank[prop];bank[prop]=value;must(!io(1));bank[prop]=old;
+}
+must(io(4));audience[3]=true;must(!io(4));audience[3]=false;
 const checkpoint={...bank};
 live.clear();gv_window=0;gv_pages[3]=-1;
 must(io(0));bank["B"+k+"UILive"]=bank["B"+p+"UILive"]=false;

@@ -9,6 +9,14 @@ bool UMSP50_Shell@key(int phase) {
     int aliasId=@alias;
     int mode50;
     int imageId;
+    int seats;
+    int slot=1;
+    int recipient;
+    int flags;
+    int routing=0;
+    string other=peer+"surf";
+    string visibility;
+    bool expected;
     bool present;
     bool owned=UMSL47_Owns(key,false,windowId) && UMSL47_DialogLive(windowId);
     bool linked=UMSL47_Owns(peer,false,aliasId) && UMSL47_DialogLive(aliasId);
@@ -36,10 +44,44 @@ bool UMSP50_Shell@key(int phase) {
                 && UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+peer+"Nil50")
                 && UMS_LoadInt(key+"Nil50")<=0 && UMS_LoadInt(peer+"Nil50")<=0;
         }
-        return UMS_LoadInt(surface+"mode")==1 && UMS_LoadInt(surface+"w")>0 && UMS_LoadInt(surface+"h")>0
-            && UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+surface+"a")
-            && UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+surface+"x")
-            && UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+surface+"y");
+        // A zero offset, hidden seat or empty texture must survive as a value.
+        // Check both projections before the first destructive operation.
+        flags=UMS_LoadInt(key+"UID47");
+        seats=UMS_LoadInt(key+"Seats47");
+        if (flags<1 || flags>7 || (flags&1)==0 || flags!=UMS_LoadInt(peer+"UID47")
+            || seats<1 || (seats&1)==0 || (seats>>c_maxPlayers)!=0 || seats!=UMS_LoadInt(peer+"Seats47")
+            || UMS_LoadInt(surface+"mode")!=1 || UMS_LoadInt(other+"mode")!=1
+            || UMS_LoadInt(surface+"w")<=0 || UMS_LoadInt(surface+"h")<=0
+            || UMS_LoadInt(surface+"w")!=UMS_LoadInt(other+"w") || UMS_LoadInt(surface+"h")!=UMS_LoadInt(other+"h")
+            || UMS_LoadString(surface+"Order")=="" || UMS_LoadString(surface+"Order")!=UMS_LoadString(other+"Order")
+            || UMS_LoadString(surface+"Channel")=="" || UMS_LoadString(surface+"Channel")!=UMS_LoadString(other+"Channel")) { return false; }
+        if (!UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+surface+"a")
+            || !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+other+"a")
+            || UMS_LoadInt(surface+"a")!=UMS_LoadInt(other+"a")) { return false; }
+        if (!UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+surface+"x")
+            || !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+other+"x")
+            || UMS_LoadInt(surface+"x")!=UMS_LoadInt(other+"x")) { return false; }
+        if (!UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+surface+"y")
+            || !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+other+"y")
+            || UMS_LoadInt(surface+"y")!=UMS_LoadInt(other+"y")) { return false; }
+        if (!UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"S"+surface+"img")
+            || !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"S"+other+"img")
+            || UMS_LoadString(surface+"img")!=UMS_LoadString(other+"img")) { return false; }
+        if (!UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"F"+surface+"alpha")
+            || !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"F"+other+"alpha")
+            || UMS_LoadReal(surface+"alpha")!=UMS_LoadReal(other+"alpha")) { return false; }
+        if (!UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"NameT"+surface+"title")
+            || !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"NameT"+other+"title")) { return false; }
+        while (slot<c_maxPlayers) {
+            if ((seats&(1<<slot))!=0) {
+                visibility="show"+IntToString(slot);
+                if (!UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"B"+key+visibility)
+                    || !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"B"+peer+visibility)
+                    || UMS_LoadBool(key+visibility)!=UMS_LoadBool(peer+visibility)) { return false; }
+            }
+            slot+=1;
+        }
+        return true;
     }
     if (owned!=linked || (owned && windowId!=aliasId)) { return false; }
     if (phase==2) {
@@ -67,7 +109,24 @@ bool UMSP50_Shell@key(int phase) {
         // @after
     }
     if (phase!=4) { return true; }
-    return DialogGetWidth(windowId)==UMS_LoadInt(surface+"w") && DialogGetHeight(windowId)==UMS_LoadInt(surface+"h")
+    seats=UMS_LoadInt(key+"Seats47");
+    while (slot<c_maxPlayers) {
+        if ((seats&(1<<slot))!=0) {
+            recipient=UMS_GetMappedPlayer(slot);
+            if (recipient>0 && recipient<c_maxPlayers && PlayerType(recipient)==c_playerTypeUser && PlayerStatus(recipient)==c_playerStatusActive) {
+                expected=UMS_LoadBool(key+"show"+IntToString(slot));
+                if (UMSX_WindowVisibility(windowId,UMSX_OverlayIndex(windowId),recipient,true,false)!=expected) { return false; }
+            }
+        }
+        slot+=1;
+    }
+    if (DialogIsOffscreen(windowId)) { routing+=1; }
+    if (DialogIsModal(windowId)) { routing+=2; }
+    return !DialogIsFullscreen(windowId) && DialogGetRelativeDialog(windowId)<=0
+        && IntToString(DialogGetChannel(windowId))+" "+IntToString(routing)==UMS_LoadString(surface+"Channel")
+        && IntToString(DialogGetRenderPriority(windowId))==UMS_LoadString(surface+"Order")
+        && DialogGetImage(windowId)==UMS_LoadString(surface+"img") && DialogGetTransparency(windowId)==UMS_LoadReal(surface+"alpha")
+        && DialogGetWidth(windowId)==UMS_LoadInt(surface+"w") && DialogGetHeight(windowId)==UMS_LoadInt(surface+"h")
         && DialogGetAnchor(windowId)==UMS_LoadInt(surface+"a") && DialogGetOffsetX(windowId)==UMS_LoadInt(surface+"x")
         && DialogGetOffsetY(windowId)==UMS_LoadInt(surface+"y") && DialogIsModal(windowId)==@modal
         && DialogIsEnabled(windowId)==((UMS_LoadInt(key+"UID47")&2)!=0)
