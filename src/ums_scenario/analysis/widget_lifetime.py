@@ -165,6 +165,20 @@ def observe_widgets(exported, files, state):
         base=field.split(".")[0]
         if base not in exported and all(base not in other for key,other in files.items() if key!=path):
             state.vacant_widgets[field]=kind
+    from .delayed_labels import retain_labels
+    other_files = [exported, *(v for k,v in files.items() if k != path)]
+    source, countdowns, handles = ((source, {}, []) if any("TriggerAddEventDialogControl" in s for s in other_files)
+                                    else retain_labels(source, other_files))
+    if countdowns:
+        updated = index(source)
+        if updated["errors"]:
+            raise ValueError("Invalid generated label declarations")
+        facts = updated["widgets"]
+        calls = [(i,fn) for i,_,_,fn,_ in updated["calls"] if fn in destructive]
+        files[path] = source
+        for callback, local, owner, child, effects in handles:
+            state.control_locals.setdefault(callback,set()).add(local)
+            state.warnings.append(f"DelayedLabel50\t{owner}\t{child}\t{callback}\t{local}\t{",".join(effects)}")
     constructors = dict(facts["constructors"])
     sites = {}
     by_path = {}
@@ -184,6 +198,11 @@ def observe_widgets(exported, files, state):
     others = [exported, *(v for k,v in files.items() if k != path)]
     state.registered_effects.update(isolated_effects(facts, others, state.registered_clicks))
     state.registered_windows.update(isolated_windows(facts, others))
+    # The generated global has a single local borrower. The label plan
+    # follows every read through the callback and proves the style baseline.
+    for _, _, _, child, effects in handles:
+        style = "libNtve_gf_SetDialogItemStyle"
+        state.registered_effects[child] = ("c_triggerControlTypeLabel", sorted(set(effects)|{style}), [style])
     factories = set()
     for field, end in facts.get("factorySites", []):
         if (field in facts["invalidWrites"] or field in state.guarded_widgets
@@ -237,6 +256,10 @@ def observe_widgets(exported, files, state):
         families = scalar_families(source, tree, available, other_sources, state.inherited_labels,
                                    delayed, links, equivalent, borrowed=borrowed, loop_children=state.loop_children,
                                    loop_payloads=state.loop_payloads)
+        for name, recipe in countdowns.items():
+            if name not in available:
+                raise ValueError(f"Missing label ownership for {name}")
+            families[name] = recipe
         if equivalent:
             windows = isolated_windows(facts, others, equivalent)
             state.registered_windows.update({k: windows[k] for k in equivalent if k in windows})

@@ -1,5 +1,30 @@
 # Pre-1.0 coverage check
 
+## R1106 focused check
+
+Star Party passed packed Galaxy inspection after a 448.5 second build.
+Against R1104, 1,283 fields are Supported and 100 are Partial. One existing
+dialog gained a replay path. One previously anonymous label now has its own
+checked field. No previous fields were lost. The inventory comparison
+returned nonzero for one removed DirectClaim48 row and reported eight new
+UI entries. Running check_compiled.py with the R1104 report as --previous
+verified the original generation claim for gv_g12Waterwarningdialog in
+the packed code, plus the new factory and preflight path.
+
+The original handler uses the implicit control register in two loops.
+The initial diagnosis missed the second phase after the water change.
+All three delayed text writes and both fades now use the same typed
+execution-local reference across five wait sites. The label is recreated
+under its original parent with a blank caption before the seat journal
+restores the saved text. Verification checks text payload presence.
+Interpolation during fades remains approximate.
+
+Nineteen Python scripts passed, including generated-worker simulations
+with 100 first-phase and 100 second-phase resumptions. The simulations
+substitute engine calls and supply the rebound control to the worker.
+They do not establish native runtime or gameplay behavior. This is a
+single-map result. R1104 remains the last complete twelve-map batch.
+
 ## R1104 full batch
 
 All twelve maps built from deb25e7 and passed packed Galaxy inspection.

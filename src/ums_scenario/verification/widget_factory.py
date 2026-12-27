@@ -224,7 +224,8 @@ def verify_overlays(stream, ends, rows):
 def verify_frame_controls(stream, ends, rows):
     """Match restored locals to their typed cells and stable key codec."""
     entries = [row.split("\t")[1:] for row in rows if row.startswith("WaitControl48\t")]
-    if not entries:
+    labels = [row.split("\t")[1:] for row in rows if row.startswith("DelayedLabel50\t")]
+    if not entries and not labels:
         return 0
     expected = {"UMSW_Run"+row[0] for row in entries} | {"UMSW_Fields"}
     bodies = _wait_bodies(stream, ends, expected)
@@ -240,6 +241,33 @@ def verify_frame_controls(stream, ends, rows):
         if (f"UMS_SaveString(k,UMSW_Key({cell}[i]));" not in codec
                 or f"{cell}[i]=UMSW_Button(UMS_LoadString(k));" not in codec):
             raise ValueError("Missing wait control binding "+cell)
+    if labels:
+        factories = {tuple(row.split("\t")[1:3]) for row in rows
+                     if row.startswith("ScalarWidgetFactory\t")}
+        for parent, child, callback, local, actions in labels:
+            slots = [(owner, cell) for owner, name, var, cell in entries
+                     if name == callback and var == local]
+            if not slots or not {("Dialog",parent), ("Control",child)} <= factories:
+                raise ValueError(f"Missing delayed label route for {parent}")
+            for owner, cell in slots:
+                body = bodies["UMSW_Run"+owner]
+                capture = f"{local}={child};"
+                stored = f"{cell}[uwSlot]={local};"
+                cleared = f"{local}=0;"
+                import re
+                from collections import Counter
+                for action, count in Counter(actions.split(",")).items():
+                    names = {action, "UMSX_"+action}
+                    if action == "DialogControlFadeTransparency":
+                        names.add("UMSX_Fade")
+                    # Count full identifier calls. Wrapped NativeLib calls
+                    # also contain the unprefixed spelling as a suffix.
+                    hits = sum(len(re.findall(r"(?<!\w)"+name+r"\("+local+",", body)) for name in names)
+                    if hits != count:
+                        raise ValueError(f"Unbound delayed label action {parent} {action}")
+                if (body.count(capture)!=1 or body.count(cleared)!=1 or
+                        not body.index(capture)<body.find(stored)<body.index(cleared)):
+                    raise ValueError(f"Invalid delayed label frame for {parent}")
     return len(entries)
 
 
