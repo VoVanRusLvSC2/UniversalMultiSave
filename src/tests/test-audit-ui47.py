@@ -64,3 +64,27 @@ for width, expected in [(90,2),(70,1)]:
         assert [(o["function"],o["line"],o["variant"]) for o in origins]==[("Setup",5,1),("More",2,expected)]
         assert ("distinct-dialog-constructors" in record["flags"])==(expected==2)
 print("PASS UI inventory exposes different parent construction sites without treating whitespace as a change")
+
+countdown="""// 🚀
+int gv_panel;
+void Countdown(){
+    DialogCreate(70,50,c_anchorTop,0,0,true);
+    gv_panel=DialogLastCreated();
+    libNtve_gf_CreateDialogItemLabel(DialogLastCreated(),1,1,c_anchorTop,0,0,null,null,false,1.0);
+    while(true){
+        libNtve_gf_SetDialogItemText(DialogControlLastCreated(),null,PlayerGroupAll());
+        Wait(1.0,c_timeGame);
+    }
+    DialogControlFadeTransparency(DialogControlLastCreated(),PlayerGroupAll(),1.0,100.0);
+}
+"""
+def labels(text):
+    return ui_evidence({"label.galaxy":text},["Partial\tDialog\tgv_panel\tExisting window"])[0]["delayedLabels"]
+
+events=labels(countdown)
+assert [(e["constructorLine"],e["line"],e["loop"]) for e in events]==[(6,8,True),(6,11,False)]
+assert all(e["function"]=="Countdown" for e in events)
+assert not labels(countdown.replace("Wait(1.0,c_timeGame);","/* Wait(1.0,c_timeGame); */"))
+assert not labels(countdown.replace("while(true)","OtherFactory(); while(true)"))
+assert not labels(countdown.replace("DialogControlLastCreated()","gv_button"))
+print("PASS implicit label reads after a wait include loop back edges and the following fade")

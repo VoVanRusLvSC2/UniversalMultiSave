@@ -10,7 +10,7 @@ import re
 import sys
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"src"))
-from ums_scenario.frontend.recovery_ast import index
+from ums_scenario.frontend.recovery_ast import index, _parser_input, _query
 from ums_scenario.parser.lexer import tokens
 
 
@@ -32,6 +32,7 @@ def ui_evidence(sources, rows):
     retired=defaultdict(list)
     parents=defaultdict(set)
     dialog_sites=defaultdict(dict)
+    delayed=defaultdict(list)
     invalid=set()
     escaped=set()
     global_risk=False
@@ -52,6 +53,22 @@ def ui_evidence(sources, rows):
             idx=bisect_right(starts,pos)-1
             fn=functions[idx][2] if idx>=0 and functions[idx][1]>pos else ""
             return dict(file=name,line=bisect_right(lines,pos)+1,function=fn)
+
+        if "libNtve_gf_CreateDialogItemLabel" in source and "Wait" in source:
+            text = _parser_input(source)
+            raw = _query("umsDelayedLabels", text)
+            if raw is None:
+                errors.append(name)
+            else:
+                extra = [match.start()+i+1 for i,match in enumerate(re.finditer(r"[^\u0000-\uffff]",text))]
+
+                def location(pos):
+                    return site(pos-bisect_right(extra,pos))
+
+                for parent, creator, uses in json.loads(raw):
+                    for pos, action, loop in uses:
+                        delayed[parent].append(dict(**location(pos), action=action, loop=loop,
+                                                    constructorLine=location(creator)["line"]))
 
         helpers={pos:dict(helper=helper,dialogArgument=slot,callLine=site(start)["line"])
                  for _,helper,slot,_,start,pos,_ in widgets.get("helperControls",())}
@@ -103,6 +120,9 @@ def ui_evidence(sources, rows):
                 origins.append(dict(**where,field=parent,variant=variant))
             if "[]" not in parent and len(variants)>1 and "distinct-dialog-constructors" not in flags:
                 flags.append("distinct-dialog-constructors")
+        delayed_reads = [event for root in sorted(set(roots)) for event in delayed[root]]
+        if delayed_reads:
+            flags.append("implicit-label-across-wait")
         if errors:
             flags.append("parse-error")
         if not sites:
@@ -129,7 +149,7 @@ def ui_evidence(sources, rows):
         result.append(dict(kind=kind,field=field,reason=reason,owners=owners,
                            registrations=sites,dialogConstructors=origins,unprovenGetters=uncertain,
                            retirements=[r for p in sorted(set(roots)) for r in retired[p]],
-                           flags=flags,parseErrors=errors))
+                           delayedLabels=delayed_reads,flags=flags,parseErrors=errors))
     return result
 
 
