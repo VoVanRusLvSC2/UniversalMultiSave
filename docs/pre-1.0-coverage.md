@@ -110,6 +110,16 @@ Three rebuilt archives passed inspection. Star Party moved from 114 to 113 parti
 
 Combining these three reports with the other nine from R1074 gives 8,773 supported fields, 466 partial fields and three external omissions. This is a mixed-revision estimate. The full-release check remains open.
 
+## Vision and exploration (R1076–R1078)
+
+R1077 (`167a415`) packaged and inspected all 12 maps at one revision. The reports contain 8,773 Supported, 466 Partial, 3 ExternalSkipped and no Blocked, Unsupported or Unstable fields. Compared with R1074 no field or UI binding was lost. The only verdict change is the Star Party score label above. The full-release check still fails. Eleven revealer fields stay partial because engine exploration history is sampled.
+
+- The last live revealer is stored by slot. A failed allocation restores the previous script cursor. The registry now changes the field schema signature on affected maps. Existing bank files are left in place.
+- Packed scripts routed all 68 source calls to VisExploreArea through the observer. StarCraft Fortress contributed 57, Probes vs Zealot 2 contributed 5, Ice Baneling Escape 2 contributed 3, Mercs contributed 2 and Star Party contributed 1.
+- The SC2 editor reopened and compiled the mod. All 437 generated GUI bodies matched, and the 144 action adapter signatures and parameter references passed the SDK check.
+- R1078 (`2afc296`) rebuilt Mining Station Rescue and Roleplaying to include fieldless revealers. Both packed checks passed with the same field inventories. The Station has six direct placed-region creators. Roleplaying has one playable-area creator, replayed as estimated rectangular bounds.
+- Simulation covered 100 cycles each of allocation failure, cursor reuse, area expansion and partial exploration across a 30-bit word boundary with seat remapping. The labels reflect static verification and simulations only. They do not establish native map compilation, engine rendering, fog accuracy during movement, cliff-level fidelity or online play.
+
 ## Reproduction
 
 Use a CSV manifest with columns `map,revision,report,sha256` for each run. Each report path is relative to its manifest. Keep map identifiers stable and use one revision for the candidate run.
