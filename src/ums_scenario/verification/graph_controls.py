@@ -66,7 +66,7 @@ _PROJECTED_ROUTES = frozenset({
     "ClickRoute48", "LocalClick49", "IndexedClick49", "ReverseClick49",
     "ExcludedClick49", "PredicateClick49", "ProjectedPointer49",
 })
-_ALL_ROUTES = _PROJECTED_ROUTES | {"ChildClick49", "ChildChecked49"}
+_ALL_ROUTES = _PROJECTED_ROUTES | {"ChildClick49", "ChildChecked49", "ChildPointer50"}
 
 
 def verified_routes(report, *, projected_only=False):
@@ -252,6 +252,8 @@ def built_controls(source, report, graph, raw, children, includes, staged=None, 
     registry = ObjectRegistry(facts)
     uses = registry.effects.copy()
     kinds = {name: obj.kinds for name, obj in registry.controls.items() if obj.native}
+    supported = {r.split("\t")[2] for r in report if r.startswith("Supported\tControl\t")}
+    kinds.update(registry.anchor_types(facts, projected, raw, supported))
     from .staged_children import staged_children, pending_slots
     pending_slots(source, facts, report)
     branches = set()

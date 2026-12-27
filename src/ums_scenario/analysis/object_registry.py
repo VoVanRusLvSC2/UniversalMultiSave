@@ -88,6 +88,37 @@ class ObjectRegistry:
                 if name in table:
                     table[name].retirements.append(event)
 
+    def anchor_types(self, facts, projected, raw, supported):
+        """Recover a declared type only after every layout borrower has a codec.
+
+        The live allocator admits borrowed controls bottom-up. Keep their
+        types scoped to the same projected family, never to unrelated claims.
+        """
+        sites = facts["widgetOwners"]
+        paths = {shape(path): path for path in projected}
+        for site, kind, _, (borrowers, copies) in facts.get("linkedControls", ()):
+            if not borrowers or copies:
+                continue
+            name, role, owner = sites[site]
+            host = paths.get(name)
+            if role != "Control" or not host or raw.get(host) != kind:
+                continue
+            record = self.controls[name]
+            if (record.unknown_write or record.native or len(record.sites)!=1
+                    or owner!=shape(projected[host]) or owner=="?"):
+                continue
+            for index in borrowers:
+                child, role, parent = sites[index]
+                path = paths.get(child)
+                entry = self.controls.get(child)
+                if (role!="Control" or child==name or parent!=owner or path not in supported
+                        or projected.get(path)!=projected[host] or not entry
+                        or entry.allocation_gap() or entry.anchors!={name}
+                        or entry.kinds!={raw.get(path)} or len(entry.sites)!=1):
+                    break
+            else:
+                yield name, {kind}
+
     def private_family(self, parent, members, claimed_sites=()):
         """Prove exclusive publication, including anonymous cursor children."""
         key = shape(parent)

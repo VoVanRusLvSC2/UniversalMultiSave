@@ -60,3 +60,31 @@ for reverse in (False, True):
     describe(targeted,{"gt_click":"OnClick"},fields,duplicate,fields)
     assert duplicate==rows
 print("PASS shared enter/exit callback, both operand directions and missing or extra subscriptions")
+
+for field in ("gv_ok", "gv_menu.ok"):
+    script = source.replace("int[4] box;", "int ok;").replace("Menu gv_menu;", "Menu gv_menu; int gv_ok;")
+    script = script.replace("gv_menu.box[2]",field).replace(listen,enter+leave)
+    report = [rows[0].replace("gv_menu.box[i0]",field)]
+    describe(script,{"gt_click":"OnClick"},{field},report,{field})
+    assert len(report)==2 and "MouseEnter+MouseExit" in report[-1]
+    assert verify(script)==1
+    for damaged in (script.replace(leave,""),script.replace("=="+field,"==other")):
+        try:
+            verify(damaged)
+        except ValueError:
+            continue
+        raise AssertionError(damaged)
+print("PASS scalar and record hover routes resolve the current handle")
+
+from ums_scenario.verification.click_routes import describe_children
+report=[f"ChildPresence48\tControl\t{field}\tgv_window"]
+describe_children(script,{"gt_click":"OnClick"},{field},report)
+assert verify(script)==1 and verified_routes(report)=={(field,"OnClick")}
+assert not verified_routes(report, projected_only=True)
+for damaged in (script.replace(enter,""),script.replace(leave,leave+listen)):
+    try:
+        verify(damaged)
+    except ValueError:
+        continue
+    raise AssertionError(damaged)
+print("PASS child handles need full pointer subscriptions and independent ownership")

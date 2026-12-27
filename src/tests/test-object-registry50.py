@@ -64,3 +64,21 @@ detail=json.loads(private[-1].split("\t",3)[3])
 assert detail["origins"] and detail["source"]=="lib.galaxy"
 assert private[0].startswith("Partial")
 print("PASS source-level private claims survive rewriting without a second index or status change")
+
+def anchor_types(owner="panel", borrowed=True, aliases=(), supported=("caption",)):
+    data = {
+        "widgetOwners": [["action","Control","panel"],["caption","Control",owner]],
+        "rawControls": [[1,"Label",None,70]],
+        "linkedControls": [[0,"Button",None,[[1],aliases]]],
+        "relativeControls": [[1,"action"]] if borrowed else [],
+    }
+    registry = ObjectRegistry(data)
+    return dict(registry.anchor_types(data, {"action":"panel","caption":owner},
+                                      {"action":"Button","caption":"Label"},supported))
+
+assert anchor_types()=={"action":{"Button"}}
+assert not anchor_types(owner="other")
+assert not anchor_types(borrowed=False)
+assert not anchor_types(aliases=["selected"])
+assert not anchor_types(supported=())
+print("PASS projected hosts require every sibling codec and exact anchor provenance")
