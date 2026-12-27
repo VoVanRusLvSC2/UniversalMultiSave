@@ -574,6 +574,33 @@ function umsDoodadActions(source) {
 }
 
 
+// Editor callbacks often copy a global handoff into a local before
+// querying a unit group. Check the entire use set (including nested calls)
+// and retain the same library-reader evidence as for direct arguments.
+function umsPlacedLocal(decl,{tag,spell,local,roots}) {
+    const fn=decl.parent?.parent;
+    if(tag(fn)!=="FunctionDeclaration" || decl.parent!==fn.body ||
+       spell(decl.type)!=="region") return null;
+    const id=spell(decl.name);
+    if(roots.has(id) || fn.parameters.some(p=>spell(p.name)===id)) return null;
+    const readers=new Set(), helpers=new Set();
+    if(!umsEveryNode(fn.body,n=>{
+        if(tag(n)!=="Identifier" || spell(n)!==id || n===decl.name) return true;
+        if(n.pos<decl.end) return false;
+        const read=umsShapeRead(n,spell,tag);
+        if(read===null) return false;
+        if(read) readers.add(read);
+        else if(tag(n.parent)==="CallExpression") {
+            const name=spell(n.parent.expression);
+            if(local.has(name)) return false;
+            helpers.add(name);
+        }
+        return true;
+    })) return null;
+    return {readers,helpers};
+}
+
+
 // Prove the origin of a region field independently of its runtime handle.
 // Whole-record operations, indirect writes and unresolved callers invalidate
 // the proof. A numeric index is always checked against the archive manifest.
@@ -585,6 +612,7 @@ function umsPlacedRegionOrigins(file,text) {
         if (tag(n)==="VariableDeclaration" && !n.initializer) roots.add(spell(n.name));
         if (tag(n)==="FunctionDeclaration" && n.body) local.set(spell(n.name),n);
     }
+    const localReads=new Map();
     const borrowers=new Map(), slots=new Map(), destinations=new Map();
     const writes=new Map(), uses=new Set(), invalid=new Set(), stack=[file];
     while (stack.length) {
@@ -611,6 +639,15 @@ function umsPlacedRegionOrigins(file,text) {
             p=p.parent;
         }
         uses.add(key);
+        if(tag(p)==="VariableDeclaration" && p.initializer===n) {
+            const evidence=umsPlacedLocal(p,{tag,spell,local,roots});
+            if(!evidence) invalid.add(key);
+            else {
+                if(!localReads.has(key)) localReads.set(key,[]);
+                localReads.get(key).push(evidence);
+            }
+            continue;
+        }
         if (tag(p)==="BinaryExpression") {
             const op=spell(p.operatorToken);
             if (["==","!="].includes(op)) continue;
@@ -718,6 +755,10 @@ function umsPlacedRegionOrigins(file,text) {
         for (let i=0;i<key.length;i++) if ((key[i]==="." || key[i]==="[") && uses.has(key.slice(0,i))) whole=true;
         if (whole) continue;
         const facts={ids:new Set(),named:new Set(),helpers:new Set(),deps:new Set(),readers:new Set(),computed:false};
+        for(const proof of localReads.get(key)||[]) {
+            for(const read of proof.readers) facts.readers.add(read);
+            for(const helper of proof.helpers) facts.helpers.add(helper);
+        }
         if (!(borrowers.get(key)||[]).every(site=>borrow(site,facts))) continue;
         if (values.every(n=>prove(n,facts,new Set())) && (facts.ids.size || facts.named.size || facts.computed))
             result.set(key,facts);

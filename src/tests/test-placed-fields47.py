@@ -52,6 +52,36 @@ with TemporaryDirectory() as tmp:
         assert fields.isdisjoint(discover(bad).placed_origins),bad
     for name in ("gv_slots","gv_current","Apply","Read"):
         assert fields.isdisjoint(discover(linked,{"Side.galaxy":f"void Side(){{Alter({name});}}"}).placed_origins)
+    # A callback borrows the handle through a published argument slot.
+    # Clearing the original array entry must not erase the worker's input.
+    handoff = """
+struct Wave { region area; };
+Wave[3] gv_waves;
+region gv_arg;
+void Start(region src){gv_arg=src;}
+void Apply(int i){
+    gv_waves[i].area=RegionFromId(7);
+    Start(gv_waves[i].area);
+    gv_waves[i].area=null;
+}
+bool Run(bool check,bool execute) {
+    region selected=gv_arg;
+    unitgroup items;
+    items=UnitGroup(null,2,selected,filter,0);
+    Wait(0.5,c_timeGame);
+    Consume(items);
+    return true;
+}
+"""
+    family = {"gv_waves[].area","gv_arg"}
+    assert family <= discover(handoff).placed_origins
+    assert family <= discover(handoff.replace("    items=", "    if(selected==null){return false;}\n    items=")).placed_origins
+    for extra in ("selected=RegionFromId(1);", "Store(selected);", "RegionAddRegion(selected,gv_arg);",
+                  "RegionSetCenter(selected,Point(1,1));", "gv_arg=Make();"):
+        altered = handoff.replace("Consume(items);", extra)
+        assert not family.intersection(discover(altered).placed_origins),extra
+    assert not family.intersection(discover(handoff,{"dep":"void Side(){gv_arg=null;}"}).placed_origins)
+    assert not family.intersection(discover(handoff.replace("    Start(gv_waves", "    Start(RegionFromId(81)); Start(gv_waves")).placed_origins)
     state=discover(code)
     key="gv_slots[].area"
     assert key in state.placed_origins,state.placed_origins
