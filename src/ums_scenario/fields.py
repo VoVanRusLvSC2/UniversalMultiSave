@@ -829,6 +829,12 @@ def generate(
                        set(scripts.include_names) | set(scalar) | set(isolated) | set(aliases) | set(rebuild)
                        | set(grids) | set(observed) | set(frames) | set(private) | set(staged_images) | set(image_recipes),
                        startup_callbacks)
+    if expanded and builders and "PlayerGroupActive" in source:
+        from .compiler import active_captions
+        shared_recipes = active_captions.bind(shared_ui.index(source), shared, shared_recipes, builders,
+            children, rows, report, startup_callbacks, scripts.include_names)
+        if shared_recipes and shared_recipes.active_captions:
+            signature=(signature,"active-caption50",sorted(shared_recipes.active_captions))
     if shared:
         # Keep the existing bank signature for maps without mixed families.
         signature = (signature, "shared-ui47", sorted(shared.items()), list(shared_recipes.items()))
@@ -900,6 +906,8 @@ def generate(
         signature=(signature,"local-panels47",hosts)
     if startup_arrays:
         signature=(signature,"startup-arrays47",startup_arrays)
+    if shared_recipes and shared_recipes.active_captions:
+        lines.append(galaxy("ActiveCaption50"))
     lines.extend(body for body, _, _ in shared_recipes.values())
     if checked_boards:
         lines.append(galaxy("PrivateBoard"))

@@ -160,7 +160,7 @@ function umsIndex(file,text,full,host) {
     }
     const hooked = new Map(), escaped = new Set(), positioned = new Set();
     const wholeValues = new Set();
-    const sharedUI=new Map(), unsafeUI=new Set(), sharedLoops=new Map(), shadowedUI=new Set();
+    const activeLoops=new Map(), sharedUI=new Map(), unsafeUI=new Set(), sharedLoops=new Map(), shadowedUI=new Set();
     // Every iteration must publish the same handle. Caption expressions
     // are observed at runtime and must never be evaluated during replay.
     function sharedWriter(ref,assign) {
@@ -180,7 +180,8 @@ function umsIndex(file,text,full,host) {
         const lhs=(s)=>kindOf(s)==="ExpressionStatement" && kindOf(s.expression)==="BinaryExpression" &&
             spell(s.expression.operatorToken)==="=" && kindOf(s.expression.left)==="Identifier" && spell(s.expression.left);
         const group=lhs(list[at-2]);
-        if(!group || group===cursor || !native(list[at-2].expression.right,"PlayerGroupAll",0) ||
+        const active=group && native(list[at-2].expression.right,"PlayerGroupActive",0);
+        if(!group || group===cursor || (!active && !native(list[at-2].expression.right,"PlayerGroupAll",0)) ||
            lhs(list[at-1])!==cursor || spell(list[at-1].expression.right)!=="-1" ||
            lhs(body.statements[0])!==cursor) return null;
         const next=body.statements[0].expression.right;
@@ -193,7 +194,7 @@ function umsIndex(file,text,full,host) {
            spell(test.operatorToken)!=="<" || spell(test.right)!=="0") return null;
         let visible=null, caption=null;
         if(kind==="Control" && body.statements.length>3) {
-            caption=umsSeatCaption(body.statements.slice(2),assign,cursor,{kindOf,spell,native});
+            caption=umsSeatCaption(body.statements.slice(2),assign,cursor,{kindOf,spell,native},active);
             if(!caption) return null;
         } else if(body.statements[2]!==assign.parent || body.statements.length>4) return null;
         else if(body.statements.length===4) {
@@ -204,6 +205,11 @@ function umsIndex(file,text,full,host) {
                spell(setter.arguments[1].arguments[0])!==cursor ||
                !["TrueKeyword","FalseKeyword"].includes(kindOf(setter.arguments[2]))) return null;
             visible=spell(setter.arguments[2]);
+        }
+        if(active) {
+            if(caption!==true || kind!=="Control") return null;
+            activeLoops.set(loop,spell(ref.expression));
+            return ["ActiveCaption",assign.line+1];
         }
         sharedLoops.set(loop,[spell(ref.expression),kind,visible,caption]);
         return [kind,assign.line+1];
@@ -583,7 +589,8 @@ function umsIndex(file,text,full,host) {
         }
     }
     const attachedButtons=[];
-    const result = {attachedButtons,functions, calls, nodes, triggers, helperRefs, errors, includes, lazy, closedLazy, preambles, intConstants, identityLiterals, stockHooks, conditionalLast, regionLookups,
+    const activeCaptions=umsActiveCaptions(activeLoops,unsafeUI,shadowedUI,sharedUses,kindOf,spell);
+    const result = {activeCaptions,attachedButtons,functions, calls, nodes, triggers, helperRefs, errors, includes, lazy, closedLazy, preambles, intConstants, identityLiterals, stockHooks, conditionalLast, regionLookups,
         positionedLayouts: stockHooks.filter(id=>positioned.has(id)),
         sharedFactories:["PlayerGroupAll","PlayerGroupNextPlayer","DialogLastCreated","DialogControlLastCreated"]
             .some(name=>shadowedUI.has(name)) ? [] : umsSharedFactories(sharedLoops,unsafeUI,shadowedUI,kindOf,spell,
@@ -595,7 +602,7 @@ function umsIndex(file,text,full,host) {
             kindOf(startupRefs[0].parent.parent.parent.parent)==="FunctionDeclaration" &&
             spell(startupRefs[0].parent.parent.parent.parent.name)==="InitMap",
         sharedChecks, sharedComparisons, sharedUses:[...sharedUI.keys()].filter(id=>!unsafeUI.has(id)).map(id=>[id,[...sharedUses.get(id)].sort()]),
-        sharedUI:[...sharedUI].filter(([id])=>!unsafeUI.has(id)),
+        sharedUI:[...sharedUI].filter(([id,row])=>row[0]!=="ActiveCaption" && !unsafeUI.has(id)),
         stockRecipes: stockHooks.map(id=>[id,hooked.get(id)])};
     if (!errors.length) {
         result.emptyHandles = [...emptyHandles].filter(([_,[,type]])=>

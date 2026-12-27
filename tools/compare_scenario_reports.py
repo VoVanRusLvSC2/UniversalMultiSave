@@ -57,6 +57,8 @@ UI_EVIDENCE_WIDTH = {
     "SharedList50": 3,
     "SharedNativeLabel49": 1,
     "SharedSeatCaption50": 1,
+    "ActiveCaption50": 3,
+    "AttachedButton50": 3,
     "SharedRawButton49": 1,
     "StagedChild49": 5,
     "StagedInheritance49": 1,

@@ -111,6 +111,7 @@ class Families(dict):
         self.attached = {}
         self.native_labels = set()
         self.seat_captions = set()
+        self.active_captions = set()
         self.edits = set()
         self.lists = {}
 
@@ -435,6 +436,14 @@ def transfer(path, kind, loops, action, track, factories=None):
         if path in factories.seat_captions:
             template = template.replace("UMSF49_SharedLabel(", "UMSF50_SeatCaption(")
             template = template.replace("UMSX_StockPosition47(p);", "UMSF50_CaptureSeatCaption(k,p); UMSX_StockPosition47(p);")
+        if path in factories.active_captions:
+            mapped = 'UMSF50_CaptionMask(UMS_LoadInt(k+"Slots47")-1,UMS_LoadInt(k+"Seats48"),@size)'
+            if action == "Prepare":
+                template = template.replace('mask=UMS_LoadInt(k+"Slots47")-1;', 'mask='+mapped+';')
+            elif action == "Readback":
+                template = template.replace('mask+1!=UMS_LoadInt(k+"Slots47")','mask!='+mapped)
+            elif action == "Check":
+                template = template.replace('mask>=@limit', 'mask>=@limit || '+mapped+'<0')
         if path in factories.native_labels:
             template = template.replace("UMSF49_SharedLabel(", "UMSF49_ArtworkLabel(")
         if path in factories.edits:

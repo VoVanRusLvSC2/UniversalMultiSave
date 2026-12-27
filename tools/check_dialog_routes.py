@@ -399,9 +399,21 @@ def verify_shared_ui(stream, ends, rows):
             raise ValueError(f"Bad shared UI claim {field}")
         claims[key] = (kind, field)
     attached = {}
+    active = {}
     leaders = {}
     split = {r[2]:r[3] for r in (line.split("\t") for line in rows) if r[0]=="SplitChild48"}
     for line in rows:
+        if line.startswith("ActiveCaption50\t"):
+            _,role,field,owner,anchor,size = line.split("\t")
+            if (role!="Control" or field in attached or field not in seat_captions or
+                    owner in factories or stock_labels[field]!=owner or not 2<=int(size)<=30 or
+                    not any(r.startswith(f"ChildRebind\tControl\t{anchor}\tSingle constructor on {owner},") for r in rows)
+                    or not any(r.startswith(f"BuilderSurface50\tDialog\t{owner}\t") for r in rows)):
+                raise ValueError(f"Bad attached active caption {field}")
+            attached[field]=anchor
+            leaders.setdefault(anchor,field)
+            active[field]=size
+            continue
         if not line.startswith("AttachedButton50\t"):
             continue
         _,role,field,owner,anchor,alias = line.split("\t")
@@ -453,6 +465,12 @@ def verify_shared_ui(stream, ends, rows):
     if not claims:
         return 0
     words = [token.text for token in stream]
+    if active:
+        expected = [token.text for token in tokens(galaxy("ActiveCaption50"))]
+        starts = [i-1 for i, word in enumerate(words) if word == "UMSF50_CaptionMask"
+                  and i and words[i-1] == "int"]
+        if len(starts)!=1 or words[starts[0]:starts[0]+len(expected)]!=expected:
+            raise ValueError("Missing or altered caption mask remapping")
     if seat_captions:
         expected = [token.text for token in tokens(galaxy("SharedSeatCaption50"))]
         starts = [i-1 for i, word in enumerate(words) if word == "UMSF50_CaptureSeatCaption"
@@ -547,11 +565,15 @@ def verify_shared_ui(stream, ends, rows):
             block = "".join(word.removeprefix("umsLocal_").rstrip("_")
                             if re.fullmatch(r"umsLocal_(k|p|mask|i0)_*", word) else word
                             for word in section)
+            mapped = ('UMSF50_CaptionMask(UMS_LoadInt(k+"Slots47")-1,UMS_LoadInt(k+"Seats48"),'
+                      +active.get(field,"0")+')')
             if readback:
                 if field not in stock_labels:
                     continue
                 required = ["p="+field+";", 'mask+1!=UMS_LoadInt(k+"Slots47")',
                             "UMSF48_Owner"+key.strip('"')+"(p)", probe+"(k,p,false)", "UMSX_CheckStock47(k,p)"]
+                if field in active:
+                    required[1]="mask!="+mapped
                 if "UMSX_EndLayout" not in words[brace:j] or not all(item in block for item in required):
                     raise ValueError(f"Missing shared label readback {field}")
                 seen[key,fn] += 1
@@ -606,7 +628,15 @@ def verify_shared_ui(stream, ends, rows):
                 if kind == "Control":
                     expected.append("UMSX_Control(k,p,true);")
             else:
-                expected.extend(['mask=UMS_LoadInt(k+"Slots47")-1;', "mask>="+str(1<<dimensions[key])])
+                if field in active and int(active[field])!=dimensions[key]:
+                    raise ValueError(f"Wrong active caption width {field}")
+                if field in active and fn=="UMS_AutoPrepareFields":
+                    expected.append("mask="+mapped+";")
+                else:
+                    expected.append('mask=UMS_LoadInt(k+"Slots47")-1;')
+                expected.append("mask>="+str(1<<dimensions[key]))
+                if field in active and fn=="UMS_AutoCheckFields":
+                    expected.append(mapped+"<0")
                 if field in factories:
                     _, parent, creator = factories[field]
                     factory = "UMSF47_Shared" + key.strip('"')

@@ -1,0 +1,22 @@
+// References are indexed by the player who owned the slot at save time.
+// Keep computer slots where they are and follow a human to the mapped slot.
+int UMSF50_CaptionMask(int mask,int seats,int size) {
+    int seat=0;
+    int target;
+    int result=0;
+    if (mask==0) { return 0; }
+    if (mask<0 || (mask>>size)!=0 || seats<1 || (seats&1)==0 ||
+        (seats&mask)!=(seats-1)) { return -1; }
+    while (seat<size) {
+        if ((mask&(1<<seat))!=0) {
+            target=seat;
+            if (seat>0 && (seats&(1<<seat))!=0) { target=UMS_GetMappedPlayer(seat); }
+            if (target==0 && seat>0) { seat+=1; continue; }
+            if (target<0 || target>=size || (result&(1<<target))!=0) { return -1; }
+            result=result|(1<<target);
+        }
+        seat+=1;
+    }
+    if (result==0) { return -1; }
+    return result;
+}

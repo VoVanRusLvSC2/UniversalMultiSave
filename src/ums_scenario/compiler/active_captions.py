@@ -1,0 +1,60 @@
+"""Attach raw labels published to the active players of a startup dialog."""
+from ..presentation import binding_key
+from ..templates import galaxy
+from .shared_ui import Families
+
+
+def _factory(key, parent, setters):
+    scan = galaxy("SharedUIParent").replace("@count","1").replace("@handle[slot]",parent)
+    body = (galaxy("SharedUIFactory").replace("@key",key).replace("@parent",scan.rstrip())
+            .replace("@verify",galaxy("SharedUIVerify").rstrip())
+            .replace("@setters","\n".join(f"        UMSX_{fn}(id,{','.join(args)});" for fn,args in setters))
+            .replace("@create","UMSX_DialogControlCreate(owner,c_triggerControlTypeLabel)"))
+    return body + galaxy("SharedUIOwner").replace("@key",key).replace("@count","1").replace("@handle",parent)
+
+
+def bind(tree, shared, recipes, builders, children, rows, report, startup, excluded):
+    groups = tree.get("activeCaptions")
+    if not groups or not tree.get("sharedStartup"):
+        return recipes
+    facts = tree["widgets"]
+    if facts.get("unknownRetirement",facts["all"]) or facts.get("opaqueRetirement"):
+        return recipes
+    windows = {name:(count,writes,escape) for name,count,writes,_,escape in facts["windowEffects"]}
+    sizes = {path:int(dims[0][1]) for path,kind,dims in rows
+             if kind=="Control" and len(dims)==1 and str(dims[0][1]).isdigit()}
+    for parent,anchor,fn,suffix,labels in groups:
+        paths = [name+"[i0]" for name,_ in labels]
+        count,writes,escape = windows.get(parent,(0,(),()))
+        tail = "\n    ".join(suffix)
+        if (fn not in startup or parent not in builders or parent in shared or parent in excluded or
+                count!=1 or escape or set(writes)-{"DialogDestroy","DialogSetVisible","DialogSetImageVisible"} or
+                children.get(anchor,(None,))[0]!=parent or not builders[parent].rstrip().endswith(tail) or
+                f"Partial\tDialog\t{parent}\tUI-only builder and live controls" not in report or
+                len(set(sizes.get(p,0) for p in paths))!=1 or not 2<=sizes.get(paths[0],0)<=30 or
+                any(path in shared or path.removesuffix("[i0]") in excluded or
+                    f"Partial\tControl\t{path}\tExisting control" not in report for path in paths)):
+            continue
+        if not recipes:
+            recipes=Families()
+        # The projection stops at the loop. Move the entire trailing label
+        # into its own factory so a cold load cannot create an orphan copy.
+        builders[parent]=builders[parent].rstrip()[:-len(tail)].rstrip()
+        owner=binding_key(parent,"Dialog")
+        for path,(_,setters) in zip(paths,labels):
+            key=binding_key(path,"Control")
+            dependency=f' || ((mask>0)!=UMS_LoadBool("{owner}Live"))'
+            if path!=paths[0]:
+                dependency+=f' || mask+1!=UMS_LoadInt("{binding_key(paths[0],"Control")}Slots47")'
+            shared[path]="Control"
+            recipes[path]=_factory(key,parent,setters),dependency,0
+            recipes.attached[path]=(parent,anchor)
+            recipes.active_captions.add(path)
+            recipes.seat_captions.add(path)
+            recipes.owner_checks.add(path)
+            report.extend([f"SharedUI\tControl\t{path}\tActive seat aliases. Static constructor available.",
+                           f"SharedFactory\tControl\t{path}\t{parent}\tUMSX_DialogControlCreate",
+                           f"SharedOwnerCheck\tControl\t{path}\t{parent}",
+                           f"ActiveCaption50\tControl\t{path}\t{parent}\t{anchor}\t{sizes[path]}",
+                           f"SharedSeatCaption50\tControl\t{path}\t{parent}"])
+    return recipes
