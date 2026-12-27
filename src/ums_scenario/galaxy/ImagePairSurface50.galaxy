@@ -1,0 +1,18 @@
+// The pair marker is owned by the window. The image has a separate seat
+// record. Never validate the child with the parent's key or vice versa.
+bool UMSF50_PairSurface(string key,string child,int parent,int id,bool before) {
+    int pair=UMS_LoadInt(key+"Pair47");
+    string error="UMS.VerifyError";
+    if (before) { error="UMS.Block"; }
+    if ((pair!=1 && pair!=2) || UMS_LoadBool(key+"Live")!=(pair==2)) {
+        DataTableSetString(true,error,"Image pair presence mismatch "+key);
+        return false;
+    }
+    if (pair==1 && !before && (parent>0 || id>0)) {
+        DataTableSetString(true,error,"Future image pair "+key);
+        return false;
+    }
+    if (!UMSF50_BuilderSurface(key,parent,before)) { return false; }
+    if (pair==1) { return true; }
+    return UMSF49_SeatRecord(child,id,parent,c_triggerControlTypeImage,before,c_triggerControlTypeImage+2);
+}

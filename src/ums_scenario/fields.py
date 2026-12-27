@@ -860,7 +860,8 @@ def generate(
                               set(image_recipes) | set(frames) | set(isolated) | set(grids) | set(aliases),
                               scripts.include_names, report, checks)
     if paired:
-        signature=(signature,"exclusive-image47",sorted(paired.items()))
+        positioned.update(paired.values())
+        signature=(signature,"exclusive-image50",sorted(paired.items()))
     sites = []
     if presets:
         from .compiler.dialogs import bind_presets
@@ -1437,6 +1438,8 @@ def generate(
         signature = (signature, "panel-audit50", sorted(
             (path, slot.root_dialog, slot.panel, slot.ordinal)
             for path, slot in widget_slots.items() if slot.panel or slot.root_dialog))
+    if paired:
+        image_pairs.surfaces(lines)
     schema = hashlib.sha256(repr(signature).encode()).hexdigest()[:16]
     from .compiler.adapter import render
     return render(lines,

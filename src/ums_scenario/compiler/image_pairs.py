@@ -38,6 +38,8 @@ def bind(pairs, rows, blocked, includes, report, checks):
         suffix='+"_"+IntToString(i0)' if dims else ''
         checks.append(f'    k="{key}"{suffix};')
         checks.append(galaxy("ImagePairCheck").rstrip())
+        image=binding_key(child,"Control")
+        checks.append(f'    if (!UMSF50_PairSurface(k,"{image}"{suffix},0,0,true)) {{ return false; }}')
         if dims:
             checks.append("    i0+=1; }")
     if active:
@@ -45,7 +47,7 @@ def bind(pairs, rows, blocked, includes, report, checks):
         for i,row in enumerate(report):
             parts=row.split("\t",3)
             if len(parts)==4 and parts[0]=="Partial" and parts[2] in members and parts[1] in ("Dialog","Control"):
-                report[i]="\t".join((*parts[:3],"Paired image creation and verified removal. Rendered state unverified."))
+                report[i]="\t".join((*parts[:3],"Paired image. Vacancy, layout and mapped seat properties checked. Displaced instances unverified."))
     return active
 
 
@@ -57,3 +59,19 @@ def emit(owner, child, value, conflicts, save):
     source=galaxy("ImagePairCapture" if save else "ImagePairPrepare")
     return (source.strip().replace("@panel",value).replace("@childKey",identity)
             .replace("@child",target).replace("@factory",factory))
+
+
+def surfaces(lines):
+    for template, marker in (("WindowGraph49","bool UMSF49_WindowRecord("),
+                             ("GraphControl49","bool UMSF49_SeatRecord("),
+                             ("BuilderSurface50","bool UMSF50_BuilderSurface(")):
+        if not any(marker in line for line in lines):
+            lines.append(galaxy(template))
+    lines.append(galaxy("ImagePairSurface50"))
+
+
+def readback(owner, child, value, conflicts):
+    target=("@global@" if child.split("[")[0].split(".")[0] in conflicts else "")+child
+    suffix='+"_"+IntToString(i0)' if "[i0]" in owner else ""
+    key=binding_key(child,"Control")
+    return f'if (!UMSF50_PairSurface(k,"{key}"{suffix},{value},{target},false)) {{ return; }}'

@@ -29,7 +29,8 @@ def verify(stream, ends, rows):
         raise ValueError("Missing retained family")
     if not histories and any(t.text=="UMSF50_Publish" for t in stream):
         raise ValueError("Unreported family history")
-    if not entries:
+    image_pairs = [r.split("\t")[1:3] for r in rows if r.startswith("ImagePair\t")]
+    if not entries and not image_pairs:
         if any(t.text=="UMSF50_BuilderSurface" for t in stream):
             raise ValueError("Unreported UI builder surface")
         return
@@ -45,14 +46,17 @@ def verify(stream, ends, rows):
             raise ValueError("Changed builder validation "+helper)
     phases = {}
     for i,word in enumerate(words[:-2]):
-        if word in ("UMS_AutoSave","UMS_AutoCheckFields","UMS_AutoRestore","UMS_AutoPrepareFields") and words[i+1]=="(":
+        if word in ("UMS_AutoSave","UMS_AutoCheckFields","UMS_AutoRestore","UMS_AutoPrepareFields","UMSX_Prepare") and words[i+1]=="(":
             begin = ends[i+1]+1
             if words[begin]=="{":
                 if word in phases:
                     raise ValueError("Duplicate UI phase "+word)
                 phases[word]="".join(words[begin+1:ends[begin]])
     seen=set()
-    if words.count("UMSF50_BuilderSurface")!=2*len(entries)+1:
+    if image_pairs:
+        from .image_pairs import verify_surfaces
+        verify_surfaces(words, packed, phases, image_pairs)
+    if words.count("UMSF50_BuilderSurface")!=2*len(entries)+1+bool(image_pairs):
         raise ValueError("Incomplete UI builder surface inventory")
     for _,kind,field,key in entries:
         if (kind!="Dialog" or key in seen or binding_key(field,kind)!=key or

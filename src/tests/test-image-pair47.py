@@ -106,7 +106,12 @@ function DialogControlGetDialog(id){must(id in live,'stale read');return live[id
 function DialogControlGetType(id){return 6;}
 function UMS_RegisterControl(k,id){controls[k]=id;}
 function UMS_RegisterDialog(k,id){dialogs[k]=id;}
-function UMSX_Control(k,id,save){must(id in live,'dead image');}
+function UMSX_StockPosition47(id){must(id in live,'layout on dead image');}
+function UMSX_Control(k,id,save){must(id in live,'dead image');if(save)store[k+"Seats48"]=3;}
+function UMSF50_BuilderSurface(k,id,before){return before||!!id===!!store[k+"Live"];}
+function UMSF49_SeatRecord(k,id,parent,kind,before,record) {
+ return kind==6 && record==8 && store[k+"Seats48"]===3 && (before||live[id]===parent);
+}
 function UMSL47_ForgetControl(id){released.push(id);}
 function UMSX_DialogDestroy(id){
     if(id===failed){failed=0;return;}
@@ -115,7 +120,7 @@ function UMSX_DialogDestroy(id){
     delete live[art];
 }
 """)
-for name in (constructor,"UMS_AutoRefresh","UMS_AutoSave","UMS_AutoCheckFields","UMS_AutoPrepareFields"):
+for name in (constructor,"UMSF50_PairSurface","UMS_AutoRefresh","UMS_AutoSave","UMS_AutoCheckFields","UMS_AutoPrepareFields"):
     ctx.eval(function(code,name))
 ctx.eval("const make="+constructor+",pk='"+binding_key(parent,"Dialog")+"_',ck='"+binding_key(child,"Control")+"_';")
 ctx.eval("""
@@ -123,6 +128,10 @@ fresh();
 for(let i=0;i<100;i++){
     store={};fresh();make(1);UMS_AutoRefresh();UMS_AutoSave();
     const first=gv_windows[1].art;
+    must(UMSF50_PairSurface(pk+1,ck+1,gv_windows[1].panel,first,false),"readback");
+    delete store[ck+"1Seats48"];
+    must(!UMS_AutoCheckFields(false,true),"missing image seats");
+    store[ck+"1Seats48"]=3;
     must(!error && UMS_AutoCheckFields(false,true),"snapshot");
     make(2);UMS_AutoRefresh();
     const later=gv_windows[2].art;
@@ -163,10 +172,15 @@ from ums_scenario.parser.lexer import tokens, pairs as token_pairs
 
 def validate(body):
     seq=list(tokens(body))
+    from ums_scenario.verification.builder_surfaces import verify
+    verify(seq,token_pairs(seq),report.splitlines())
     return verify_image_pairs(seq,token_pairs(seq),report.splitlines())
 
 assert validate(code)==1
-for broken in (code.replace("UMSX_DialogDestroy("+parent+");",""),
+for broken in (code.replace("UMSF50_PairSurface(k,","Wrong(k,"),
+               code.replace("UMSX_StockPosition47("+child+");",""),
+               code.replace("c_triggerControlTypeImage+2","c_triggerControlTypeImage+1"),
+               code.replace("UMSX_DialogDestroy("+parent+");",""),
                code.replace("UMSX_DialogDestroy(umsPair"+binding_key(parent,"Dialog")+");",""),
                code.replace("UMSL47_ForgetControl("+child+");",""),
                code.replace('UMS_LoadInt(k+"Pair47")!=1','false'),

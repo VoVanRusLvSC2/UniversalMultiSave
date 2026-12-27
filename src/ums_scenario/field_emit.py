@@ -201,7 +201,7 @@ def transfer(lines: list[str], plan: FieldLayout,
                 t == "Dialog"
                 and (action in ("Save", "Prepare") or path in ui.seat_pairs or path in ui.graph.windows
                      or path in ui.graph.fixed_windows or path in ui.graph.private_windows
-                     or path in ui.graph.builder_surfaces)
+                     or path in ui.graph.builder_surfaces or path in ui.paired)
                 or t == "Control"
                 and action in ("Save", "Prepare")
             ):
@@ -542,6 +542,8 @@ def transfer(lines: list[str], plan: FieldLayout,
                 if save and path in ui.image_recipes:
                     from .analysis.ui_factory import worker_transfer
                     stmt = worker_transfer(v, ui.image_recipes[path], stmt)
+            elif action == "Restore" and t == "Dialog" and path in ui.paired:
+                stmt = image_pairs.readback(path,ui.paired[path],v,plan.conflicts)
             elif action == "Restore" and t == "Dialog" and path in ui.seat_pairs:
                 modal = ui.seat_pairs[path][1][-1]
                 stmt = f'if (!UMSF48_PlayerPanel(k,{modal},{v},true)) {{ return; }}'
