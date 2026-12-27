@@ -129,6 +129,7 @@ class ScriptState:
     roots: set = field(default_factory=set)
     include_names: set = field(default_factory=set)
     private_include_names: set = field(default_factory=set)
+    include_actions: set = field(default_factory=set)
     startup_imports: frozenset = field(default_factory=frozenset)
     handles: set = field(default_factory=set)
     warnings: list = field(default_factory=list)

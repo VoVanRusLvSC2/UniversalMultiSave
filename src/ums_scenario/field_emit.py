@@ -187,6 +187,8 @@ def transfer(lines: list[str], plan: FieldLayout,
                           and (path in ui.rebuild or (path in ui.observed and shape(path) in plan.scripts.borrowed_controls)))
             if not grid_index and not slot_index and (path in ui.grids or path in ui.isolated or path in ui.observed or shape(path) in plan.scripts.external_widgets) and action not in ("Save","Prepare"):
                 continue
+            if t=="TimerWindow" and path in plan.absent and action not in ("Save","Restore"):
+                continue
             if action == "Prepare" and t not in (
                 "timer",
                 "TimerWindow",
@@ -242,7 +244,7 @@ def transfer(lines: list[str], plan: FieldLayout,
                 output.checks.extend([lines[-1], '        if (!UMSF50_BoardRecord(k)) { DataTableSetString(true,"UMS.Block","Invalid scoreboard record "+k); return false; }'])
                 for i, size in reversed(loops):
                     output.checks.append(f"        {i}+=1; }}")
-            if save and plan.expanded and t == "TimerWindow":
+            if save and plan.expanded and t == "TimerWindow" and path not in plan.absent:
                 for i, size in loops:
                     output.checks.append(f"        {i}=0; while ({i}<{size}) {{")
                 output.checks.extend([lines[-1], '        if (!UMSF49_TimerWindowRecord(k)) { DataTableSetString(true,"UMS.Block","Invalid timer window record "+k); return false; }'])
@@ -279,14 +281,9 @@ def transfer(lines: list[str], plan: FieldLayout,
                 output.checks.extend([lines[-1],f'        if (!{valid}) {{ DataTableSetString(true,"UMS.Block","Invalid {t} reference "+k); return false; }}'])
                 for i,size in reversed(loops):
                     output.checks.append(f"        {i}+=1; }}")
-            if path in plan.absent and t in ("sound","region"):
-                if save:
-                    for i,size in loops:
-                        output.checks.append(f"        {i}=0; while ({i}<{size}) {{")
-                    output.checks.extend([lines[-1],galaxy("NullHandleCheck49").strip().replace("@field",v)])
-                    for i,size in reversed(loops):
-                        output.checks.append(f"        {i}+=1; }}")
-                stmt=galaxy("NullHandleSave49" if save else "NullHandleLoad49").strip().replace("@field",v)
+            if path in plan.absent and t in ("sound","region","TimerWindow"):
+                from .compiler.empty_handles import emit as empty_transfer
+                stmt = empty_transfer(t, v, loops, lines[-1], output.checks, save)
             elif path in plan.derived:
                 if save:
                     output.checks.extend([lines[-1],galaxy("LiteralHandleCheck").rstrip()])

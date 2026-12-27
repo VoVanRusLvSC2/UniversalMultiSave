@@ -76,22 +76,9 @@ def generate(
                         and not next(iter(routes))[0] and "[" not in path}
     passive = {path for path in external_layouts
                if tuple(next(iter(frames[path]))[1:])==getattr(scripts,"passive_layouts",{}).get(path)}
-    windows = window_templates(source) if expanded else {}
-    from .compiler.window_templates import owned_windows
-    clock_origins = {}
-    record_windows = {}
-    owned_clocks = owned_windows(source, windows, scripts.include_names if scripts else (), origins=clock_origins, records=record_windows)
-    from .frontend.recovery_ast import private_countdowns
-    direct_windows = private_countdowns(source) if expanded else {}
-    if scripts:
-        direct_windows = {w:args for w,args in direct_windows.items()
-                          if w not in scripts.include_names and args[0] not in scripts.include_names}
-    private_timers = {args[0] for args in direct_windows.values()}
-    retire_timers = ({args[0] for args in private_countdowns(source, retire=True).values()}
-                     if private_timers else set())
-    retire_timers.intersection_update(private_timers)
-    checked_windows = {w:a[0] for w,a in direct_windows.items() if a[0] in retire_timers}
+    from .compiler.window_templates import WindowPlan
     scripts = scripts or ScriptState()
+    timer_ui = WindowPlan(source, scripts, expanded)
     scripts.local_panels.clear()
     from .compiler import control_copies
     flag_controls, flag_panels, staged_images, presets, slot_arrays, copies = {}, {}, {}, {}, {}, {}
@@ -228,14 +215,9 @@ def generate(
                     report.append(f"LibraryClockRead\ttimer\t{name}\tUMSW_Run{plan.owner}")
     startup_timers.difference_update(scripts.include_names)
     for listener, targets in timer_filters.items():
-        if not set(targets)<=startup_timers or set(targets).intersection(retire_timers):
+        if not set(targets)<=startup_timers or set(targets).intersection(timer_ui.retired):
             persistent.pop(listener, None)
-    from .compiler.window_templates import startup_window_clocks
-    window_layouts = {}
-    window_clocks = startup_window_clocks(clock_origins, windows, startup_timers, window_layouts)
-    for family in record_windows:
-        if clock_origins[family] in startup_timers:
-            window_clocks[family.replace("[]","[i0]")] = clock_origins[family]
+    timer_ui.bind(startup_timers)
     fixed_triggers = {}
     immediate = {}
     pending_units = {}
@@ -300,6 +282,14 @@ def generate(
             report.append(f"Supported	{t}	{path}	AST invariant null. Explicit bank marker, preflight and restore readback.")
             rows.append((path,t,loops))
             continue
+        if t=="TimerWindow" and shape(path) in timer_ui.idle:
+            owner, size = timer_ui.idle[shape(path)]
+            if (not loops and size=="-") or (len(loops)==1 and str(loops[0][1])==size):
+                absent.add(path)
+                report.append(f"Supported\tTimerWindow\t{path}\tAST invariant zero. Disconnected action, explicit marker and readback.")
+                report.append(f"IdleWindow50\tTimerWindow\t{path}\t{owner}\t{size}")
+                rows.append((path,t,loops))
+                continue
         evidence = managed_fields.get(shape(path))
         if evidence and evidence[0] == t:
             report.append(f"{evidence[1]}\t{t}\t{path}\t{evidence[2]}")
@@ -321,7 +311,7 @@ def generate(
             and (shape(path) in destroyed or t in destroyed_all)
             and not (
                 t == "TimerWindow"
-                and windows.get(shape(path))
+                and timer_ui.recipes.get(shape(path))
                 and t not in destroyed_all
             )
         ):
@@ -576,27 +566,10 @@ def generate(
             )
         if expanded and t=="timer" and path in startup_timers:
             mode, reason = "Supported", ("Startup timer array" if loops else "Single startup timer") + ". Observed interval, clock, remaining time and logical pause checked"
-        if expanded and t=="timer" and path in retire_timers:
+        if expanded and t=="timer" and path in timer_ui.retired:
             mode, reason = "Supported", "Private countdown timer. Recreate or retire, verify presence, duration, remaining time and logical pause"
-        if path in direct_windows:
-            reason = "AST guarded window, timer binding, existence and per-player visibility"
-        if t=="TimerWindow" and path in checked_windows:
-            mode, reason = "Supported", "Private countdown window. Presence and per-player visibility checked against "+checked_windows[path]
-        if t == "TimerWindow" and windows.get(shape(path)):
-            reason = "Generated builder and per-player visibility"
-            if shape(path) in owned_clocks:
-                report.append(f"WindowVacancy49\tTimerWindow\t{path}\t{shape(path)}")
-                reason = "Owned window. Constructor, vacancy and visibility checked. Clock and property closure pending"
-                if path in window_clocks:
-                    if shape(path) in record_windows:
-                        import json
-                        recipe = json.dumps(record_windows[shape(path)], ensure_ascii=True)
-                        report.append(f"WindowRecord50\tTimerWindow\t{path}\t{recipe}")
-                    if path in window_layouts:
-                        report.append(f"WindowLayout49\tTimerWindow\t{path}\t{window_layouts[path]}")
-                    report.append(f"WindowClock49\tTimerWindow\t{path}\t{window_clocks[path]}")
-                    mode = "Supported"
-                    reason = "Owned window. Fixed localized constructor, startup timer binding, vacancy and per-seat visibility checked. Timer binding verified through constructor journal"
+        if t == "TimerWindow":
+            mode, reason = timer_ui.describe(path, mode, reason, report)
         if t == "Dialog" and path in builders:
             reason = "UI-only builder and live controls"
         report.append(f"{mode}\t{t}\t{path}\t{reason}")
@@ -806,10 +779,10 @@ def generate(
         signature=(signature,"board-appearance50")
     if checked_boards:
         signature=(signature,"private-board47",tuple(sorted(checked_boards)))
-    if owned_clocks:
-        signature=(signature,"window-vacancy49",sorted(owned_clocks))
-    if checked_windows:
-        signature=(signature,"private-window47",tuple(sorted(checked_windows.items())))
+    if timer_ui.owned:
+        signature=(signature,"window-vacancy49",sorted(timer_ui.owned))
+    if timer_ui.checked:
+        signature=(signature,"private-window47",tuple(sorted(timer_ui.checked.items())))
     # Two layouts can have identical field types and dimensions but route
     # a saved slot to different controls. Validate the paths before replay.
     routes = sorted((path, sorted(frames[path])) for path, kind, _ in rows
@@ -949,7 +922,7 @@ def generate(
         lines.extend((galaxy("PrivateBoard"), galaxy("BoardRecord50")))
     if expanded and any(t == "TimerWindow" for _, t, *_ in rows):
         lines.append(galaxy("WindowRecord49"))
-    if checked_windows:
+    if timer_ui.checked:
         lines.append(galaxy("PrivateWindow"))
     if factory_positions:
         lines.append(galaxy("OwnedReadback48"))
@@ -1468,9 +1441,9 @@ def generate(
             motion=motion, visuals=visuals, visual_paths=visual_paths,
             table_visuals=table_visuals, track_boards=track_boards, cinema=cinema, ai=ai,
             geometries=geometries, bindings=bindings, placed_fields=placed_fields,
-            startup_fields=startup_fields, region_args=region_args, private_timers=private_timers,
-            retire_timers=retire_timers, direct_windows=direct_windows, windows=windows, owned_windows=owned_clocks, window_clocks=window_clocks,
-            checked_windows=checked_windows, startup_timers=startup_timers, boards=boards,
+            startup_fields=startup_fields, region_args=region_args, private_timers=timer_ui.timers,
+            retire_timers=timer_ui.retired, direct_windows=timer_ui.direct, windows=timer_ui.recipes, owned_windows=timer_ui.owned, window_clocks=timer_ui.clocks,
+            checked_windows=timer_ui.checked, startup_timers=startup_timers, boards=boards,
             checked_boards=checked_boards, goals=goals, destroyed_all=destroyed_all,
         ),
         emit.EventBindings(

@@ -130,6 +130,17 @@ def owned_windows(source, windows, excluded=(), *, origins=None, records=None):
     return set(result)
 
 
+def unused_windows(source, candidates, excluded):
+    """Only slot writes contained in a single unreferenced editor action."""
+    import json
+    from ..frontend.recovery_ast import _query, _parser_input
+    if not candidates or {"TimerWindowLastCreated", "TriggerCreate"}.intersection(excluded):
+        return {}
+    rows = _query("umsUnusedTimerWindows", _parser_input(source), json.dumps(sorted(candidates)),
+                  json.dumps(sorted(excluded)))
+    return {name: (owner, width) for name, owner, width in json.loads(rows)}
+
+
 def close_releases(code, report):
     """Clear destroyed handles in game-only helper bodies and wait workers."""
     paths = sorted({row.split("\t")[3] for row in report.splitlines()
@@ -243,3 +254,55 @@ def startup_window_clocks(origins, templates, startup, layouts=None):
                 layouts[path] = ",".join(style+anchor)
         clocks[path] = args[0]
     return clocks
+
+
+class WindowPlan:
+    """Resolve competing ownership claims before assigning a window codec."""
+
+    def __init__(self, source, scripts, expanded):
+        from ..frontend.recovery_ast import private_countdowns
+
+        self.recipes = window_templates(source) if expanded else {}
+        self.origins = {}
+        self.records = {}
+        self.owned = owned_windows(source, self.recipes, scripts.include_names,
+                                   origins=self.origins, records=self.records)
+        private = private_countdowns(source) if expanded else {}
+        self.direct = {w: args for w, args in private.items() if w not in scripts.include_names
+                       and args[0] not in scripts.include_names}
+        self.timers = {args[0] for args in self.direct.values()}
+        retired = private_countdowns(source, retire=True) if self.timers else {}
+        self.retired = {args[0] for args in retired.values()} & self.timers
+        self.checked = {w: args[0] for w, args in self.direct.items() if args[0] in self.retired}
+        self.idle = unused_windows(source, self.recipes.keys() - self.owned - self.direct.keys(),
+                                   scripts.include_names | scripts.include_actions)
+        self.layouts = {}
+        self.clocks = {}
+
+    def bind(self, startup_timers):
+        self.clocks = startup_window_clocks(self.origins, self.recipes, startup_timers, self.layouts)
+        for family in self.records:
+            if self.origins[family] in startup_timers:
+                self.clocks[family.replace("[]","[i0]")] = self.origins[family]
+
+    def describe(self, path, mode, reason, report):
+        if path in self.direct:
+            reason = "AST guarded window, timer binding, existence and per-player visibility"
+        if path in self.checked:
+            mode, reason = "Supported", "Private countdown window. Presence and per-player visibility checked against "+self.checked[path]
+        if self.recipes.get(shape(path)):
+            reason = "Generated builder and per-player visibility"
+            if shape(path) in self.owned:
+                report.append(f"WindowVacancy49\tTimerWindow\t{path}\t{shape(path)}")
+                reason = "Owned window. Constructor, vacancy and visibility checked. Clock and property closure pending"
+                if path in self.clocks:
+                    if shape(path) in self.records:
+                        import json
+                        recipe = json.dumps(self.records[shape(path)], ensure_ascii=True)
+                        report.append(f"WindowRecord50\tTimerWindow\t{path}\t{recipe}")
+                    if path in self.layouts:
+                        report.append(f"WindowLayout49\tTimerWindow\t{path}\t{self.layouts[path]}")
+                    report.append(f"WindowClock49\tTimerWindow\t{path}\t{self.clocks[path]}")
+                    mode = "Supported"
+                    reason = "Owned window. Fixed localized constructor, startup timer binding, vacancy and per-seat visibility checked. Timer binding verified through constructor journal"
+        return mode, reason

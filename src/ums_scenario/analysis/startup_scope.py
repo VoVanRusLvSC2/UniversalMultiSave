@@ -13,7 +13,15 @@ def scope(state, exported, providers):
     seen = _identifiers(exported)
     shared = set()
     for source in providers:
-        names = _identifiers(source)
+        # A quoted callback is not an identifier, but can keep an otherwise
+        # disconnected editor action live. Reuse this pass over the include.
+        names = Counter()
+        for token in tokens(source):
+            name = token.text
+            if name.isidentifier():
+                names[name] += 1
+            elif name.startswith('"gf_') and name.endswith('"'):
+                state.include_actions.add(name[1:-1])
         shared.update(seen.keys() & names.keys())
         seen.update(names)
         state.include_names.update(names)

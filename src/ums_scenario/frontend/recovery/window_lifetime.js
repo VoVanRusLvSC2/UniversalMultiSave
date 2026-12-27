@@ -394,3 +394,76 @@ function umsRecordWindows(text,requested,external) {
     }
     return JSON.stringify(cursors.size?[]:results);
 }
+
+// Prove a zero-initialized timer-window slot is never published. The editor
+// can leave a disconnected action in the executable script. Treat a reference
+// anywhere outside its declaration (including a string callback) as live.
+function umsUnusedTimerWindows(text, requested, external) {
+    const file=umsAnalysisFile("timer-window-owners.galaxy",text);
+    if(file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return "[]";
+    const tag=n=>n && sdk_utils.getKindName(n.kind);
+    const spell=n=>n ? text.slice(n.pos,n.end).trim() : "";
+    const call=n=>tag(n)==="CallExpression" ? spell(n.expression) : "";
+    const blocked=new Set(JSON.parse(external));
+    const roots=new Map(), actions=new Map();
+    for(const key of JSON.parse(requested)) {
+        const name=key.replace(/\[\]$/,"");
+        if(/^[A-Za-z_]\w*$/.test(name) && !blocked.has(name))
+            roots.set(name,{key,declared:false,owner:null});
+    }
+    for(const fn of file.statements) {
+        if(tag(fn)!=="FunctionDeclaration") continue;
+        const name=spell(fn.name);
+        if(!name.startsWith("gf_")) continue; // editor actions, never InitMap
+        if(spell(fn.type)!=="void" || fn.parameters.length) blocked.add(name);
+        if(fn.body) {
+            if(actions.has(name)) blocked.add(name);
+            actions.set(name,fn);
+        }
+    }
+    if(!actions.size || !roots.size) return "[]";
+    const todo=[file];
+    while(todo.length && roots.size) {
+        const n=todo.pop(), p=n.parent;
+        sdk_utils.forEachChild(n,child=>{todo.push(child);});
+        if(call(n)==="TriggerCreate" && (n.arguments.length!==1 ||
+           tag(n.arguments[0])!=="StringLiteral")) return "[]";
+        if(tag(n)==="StringLiteral") {
+            const value=spell(n).slice(1,-1);
+            if(actions.has(value)) blocked.add(value);
+            continue;
+        }
+        if(tag(n)!=="Identifier") continue;
+        const id=spell(n);
+        if(actions.has(id) && !(tag(p)==="FunctionDeclaration" && p.name===n))
+            blocked.add(id);
+        const entry=roots.get(id);
+        if(!entry) continue;
+        const indexed=entry.key!==id;
+        if(tag(p)==="VariableDeclaration" && p.name===n && p.parent===file &&
+           !p.initializer && !entry.declared && !p.modifiers?.length &&
+           (indexed ? tag(p.type)==="ArrayType" && spell(p.type.elementType)==="int" &&
+                      /^[1-9]\d*$/.test(spell(p.type.size)) : spell(p.type)==="int")) {
+            entry.declared=true;
+            entry.size=indexed ? spell(p.type.size) : "-";
+            continue;
+        }
+        const target=indexed?p:n;
+        const assign=target.parent;
+        if((indexed && (tag(p)!=="ElementAccessExpression" || p.expression!==n)) ||
+           tag(assign)!=="BinaryExpression" || assign.left!==target ||
+           spell(assign.operatorToken)!=="=" || tag(assign.parent)!=="ExpressionStatement" ||
+           call(assign.right)!=="TimerWindowLastCreated" || assign.right.arguments.length) {
+            roots.delete(id);
+            continue;
+        }
+        let fn=assign;
+        while(fn && tag(fn)!=="FunctionDeclaration") fn=fn.parent;
+        const name=spell(fn?.name);
+        if(!fn || actions.get(name)!==fn || (entry.owner && entry.owner!==name))
+            roots.delete(id);
+        else entry.owner=name;
+    }
+    return JSON.stringify([...roots.values()].filter(e=>e.declared && e.owner && !blocked.has(e.owner))
+        .map(e=>[e.key,e.owner,e.size]));
+}
