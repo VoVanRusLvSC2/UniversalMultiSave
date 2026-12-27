@@ -28,6 +28,21 @@ Against the previous per-map reports (R1055–R1057), seven fields gained suppor
 - The later runtime revision `8ea8aa8` was embedded and checked separately on Roleplaying, Unitazophobia and Mercs. All 3,210 field verdicts matched R1062. The SC2 editor reopened and compiled the mod, with 437 function bodies compared and zero differences.
 - The Station offline probe exited during graphics device creation before any evidence bank was written. Purchases, marker behavior and continued gameplay remain unverified. No Battle.net run was performed.
 
+## Targeted follow-up builds
+
+The following comparisons use R1062 as the baseline. Each packaged map passed inspection. No field or UI binding evidence disappeared.
+
+| Build | Map | Partial before | Partial after | New evidence |
+| --- | --- | ---: | ---: | --- |
+| R1065 | Ultimate Boss Battles | 89 | 86 | Voting controls retain their parent through synchronous portrait setup |
+| R1065 | Probes vs Zealot 2 | 54 | 54 | Regression check |
+| R1065 | Zombie Fallen | 43 | 43 | Regression check |
+| R1066 | Unitazophobia | 60 | 59 | The final shared window in a startup callback can be retired safely |
+
+R1065 includes `b7c4302`. R1066 includes `d4e334e`. The latter checks that each script consumer replaces the engine cursor before reading it. A conditional allocation alone does not establish ownership. The regression run completed 149 scripts with 525 PASS messages, including simulations of repeated retirement and recreation.
+
+Combining these four comparisons with the other eight baseline reports gives 472 partial fields. A fresh twelve-map build and in-game verification are still required.
+
 ## Reproduction
 
 Use a CSV manifest with columns `map,revision,report,sha256` for each run. Each report path is relative to its manifest. Keep map identifiers stable and use one revision for the candidate run.
