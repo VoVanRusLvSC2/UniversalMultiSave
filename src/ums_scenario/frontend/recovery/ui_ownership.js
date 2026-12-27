@@ -1345,6 +1345,11 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
                     // observation only: the selector is not a replay recipe.
                     if (umsPlacementCursors.has(op)) {
                         if (a.arguments.length || defs.has(op) || hiddenCalls.has(op)) return false;
+                    } else if (c && umsHandoffReads.has(op)) {
+                        // Only the SDK call itself is transparent. The stack
+                        // still visits every nested argument for UI effects.
+                        if (a.arguments.length!==umsHandoffReads.get(op) ||
+                            defs.has(op) || hiddenCalls.has(op)) return false;
                     } else if (!preservesLast(op)) return false;
                 }
                 sdk_utils.forEachChild(a, child=>{stack.push(child);});

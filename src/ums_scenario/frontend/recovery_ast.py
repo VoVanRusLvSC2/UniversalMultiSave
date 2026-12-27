@@ -87,6 +87,8 @@ def _assemble(worker):
     )
     arities = [[name, len(core[name])-1] for name in cursor_independent if name in core]
     if not worker:
+        from ..catalog.dialog_effects import handoff_read_arities
+        chunks.append("const umsHandoffReads = new Map(" + json.dumps(handoff_read_arities(core)) + ");")
         from ..catalog.dialog_effects import dispatch_tail_arities, unit_tail_arities, flow_arities
         chunks.append("const umsFlowCalls = new Map(" + json.dumps(flow_arities(core)) + ");")
         chunks.append("const umsDispatchCursorTail = new Map(" + json.dumps(dispatch_tail_arities(core)) + ");")

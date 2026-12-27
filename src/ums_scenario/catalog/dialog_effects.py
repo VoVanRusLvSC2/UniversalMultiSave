@@ -129,6 +129,22 @@ _CONTROL_ARGUMENTS = {
 }
 
 
+def handoff_read_arities(core):
+    """These SDK reads preserve the implicit handle, not the value they return.
+
+    The caller must inspect nested arguments. Never use this as permission
+    to repeat a lookup against the post-load world.
+    """
+    reads = {
+        "PlayerGroupActive": "playergroup",
+        "FixedToInt": "int fixed",
+        "CatalogFieldValueGet": "string int string string int",
+        "UnitBehaviorGet": "string unit int",
+    }
+    return [[name, len(core[name])-1] for name, signature in reads.items()
+            if core.get(name) == signature.split()]
+
+
 def control_argument_arities(core):
     signatures = {**_WINDOW_PRESERVING, **_CONTROL_ARGUMENTS}
     return [[name, len(core[name]) - 1] for name, signature in signatures.items()
