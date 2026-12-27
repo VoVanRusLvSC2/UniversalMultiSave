@@ -119,6 +119,26 @@ not needed. Run the separate release gate to require complete coverage.
 python tools/compare_scenario_reports.py D:\QA\Run01\manifest.csv D:\QA\Run02\manifest.csv D:\QA\Run02\diff.json --require-full
 ~~~
 
+## Select UI cases for a focused change
+
+~~~powershell
+python tools/ui_batches.py D:\QA\Run02\manifest.csv D:\QA\Run02\ui.json
+~~~
+
+`groups` retains the runtime routes, including separate evidence for
+literal cells in arrays. Each item also carries its own AST `stage`.
+A report that lacks this information uses `unreported`. A stage is a
+diagnostic observation, independent of the field's coverage verdict.
+
+`first_batch` chooses up to three maps. At each step it prefers the
+largest total weight of previously unrepresented route and stage pairs.
+A tie favors the map with more actual fields in these groups. Use the
+`stages` list for a change that targets a specific stage. Its `routes`
+are zero-based indices into `groups`. A representative field says
+nothing about the correctness of its siblings. Only `fields_on_maps`
+counts concrete fields on selected maps. Run the full manifest comparison
+after changes to the compiler or runtime.
+
 ## Run the offline regression suites in batches
 
 Run the following from the repository root. Choose a fresh directory for

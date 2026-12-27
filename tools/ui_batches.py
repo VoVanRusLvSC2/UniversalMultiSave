@@ -7,6 +7,7 @@ release gate, including maps with no partial UI fields.
 import argparse
 from collections import Counter, defaultdict
 import json
+from itertools import islice
 from pathlib import Path
 import re
 
@@ -18,7 +19,8 @@ def shape(path):
 
 
 def inventory(manifest):
-    maps, mechanisms = read_evidence(manifest)
+    registry = {}
+    maps, mechanisms = read_evidence(manifest, objects=registry)
     if len({rev for rev, _, _ in maps.values()}) != 1:
         raise ValueError("Mixed build revisions")
     groups = defaultdict(list)
@@ -55,6 +57,7 @@ def inventory(manifest):
             patterns = {tuple(sorted(v)) for k, v in cells.items() if k != field}
             groups[kind, direct, tuple(sorted(patterns))].append({
                 "map": name, "field": field, "reason": reason,
+                "stage": registry.get((name, kind, field), {}).get("stage") or "unreported",
                 "cells": {k: sorted(v) for k, v in sorted(cells.items()) if k != field},
             })
     return groups
@@ -67,7 +70,7 @@ def batches(groups):
                "fields": len(items), "maps": dict(counts.most_common()), "items": items}
 
 
-def regression_order(rows):
+def regression_order(rows, *, prefer_density=False):
     """Cover each route family once, preferring the largest uncovered groups."""
     pending = list(rows)
     while pending:
@@ -75,9 +78,57 @@ def regression_order(rows):
         for row in pending:
             for name in row["maps"]:
                 scores[name] += row["fields"]
-        chosen = min(scores, key=lambda name: (-scores[name], name))
+        # A tiny example and a heavily reused route can have identical
+        # group coverage. Exercise more concrete fields on a tie.
+        density = Counter()
+        if prefer_density:
+            for row in pending:
+                density.update(row["maps"])
+        chosen = min(scores, key=lambda name: (-scores[name], -density[name], name))
         yield chosen
         pending = [row for row in pending if chosen not in row["maps"]]
+
+
+def evidence_groups(rows):
+    """Split identical runtime routes at the first missing AST fact.
+
+    Keep original route indices for drill-down. Never attribute facts from
+    an adjacent cell or a different map to a field without its own record.
+    """
+    for index, row in enumerate(rows):
+        stages = defaultdict(Counter)
+        for item in row["items"]:
+            stages[item["stage"]][item["map"]] += 1
+        for stage, counts in sorted(stages.items()):
+            yield {"group": index, "kind": row["kind"], "stage": stage,
+                   "fields": sum(counts.values()), "maps": dict(sorted(counts.items()))}
+
+
+def first_wave(groups, width=3):
+    """Select representative routes for a bounded first batch.
+
+    Weights guide ordering only. Only fields on the chosen maps can be
+    exercised by the batch. The remaining fields still need a full build.
+    """
+    chosen = list(islice(regression_order(groups, prefer_density=True), width))
+    counts = [sum(group["maps"].get(name, 0) for name in chosen) for group in groups]
+    return {"maps": chosen, "fields_on_maps": sum(counts),
+            "groups_represented": sum(n > 0 for n in counts), "groups_total": len(groups)}
+
+
+def plan(manifest):
+    rows = list(batches(inventory(manifest)))
+    gaps = list(evidence_groups(rows))
+    by_stage = defaultdict(list)
+    for group in gaps:
+        by_stage[group["kind"], group["stage"]].append(group)
+    stages = [{"kind": kind, "stage": stage, "fields": sum(g["fields"] for g in groups),
+               "first_batch": first_wave(groups), "routes": [g["group"] for g in groups]}
+              for (kind, stage), groups in sorted(by_stage.items())]
+    return {"partial_ui": sum(row["fields"] for row in rows),
+            "smoke_maps": list(regression_order(rows)), "groups": rows,
+            "first_batch": first_wave(gaps),
+            "stages": sorted(stages, key=lambda item: -item["fields"])}
 
 
 if __name__ == "__main__":
@@ -85,9 +136,8 @@ if __name__ == "__main__":
     cli.add_argument("manifest", type=Path)
     cli.add_argument("output", type=Path)
     args = cli.parse_args()
-    groups = list(batches(inventory(args.manifest)))
-    data = {"partial_ui": sum(row["fields"] for row in groups),
-            "smoke_maps": list(regression_order(groups)), "groups": groups}
+    data = plan(args.manifest)
     args.output.write_text(json.dumps(data, ensure_ascii=False, indent=2)+"\n", encoding="utf-8")
-    print(data["partial_ui"], "partial UI fields in", len(groups), "route families")
-    print("First pass", *data["smoke_maps"])
+    print(data["partial_ui"], "partial UI fields in", len(data["groups"]), "route families")
+    print("By route and AST evidence", data["first_batch"])
+    print("First pass by route", *data["smoke_maps"])
