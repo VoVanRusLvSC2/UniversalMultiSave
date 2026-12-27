@@ -1,5 +1,158 @@
 # Pre-1.0 coverage check
 
+## R1350 full batch at `ca12358`
+
+**Release held.** Of the 429 fields with partial support in R1118, 90
+changed to Supported and 339 remain Partial. Three external exclusions
+also remain. All 12 maps were rebuilt using the same compiler and
+inspected as packed archives. This measures static coverage. It does
+not measure successful playthroughs or the probability of a clean load.
+
+| Map | Fields | Partial R1118 | Partial R1350 | Resolved |
+| --- | ---: | ---: | ---: | ---: |
+| Star Party | 1,383 | 100 | 78 | 22 |
+| Ultimate Boss Battles | 1,422 | 82 | 69 | 13 |
+| Unitazophobia | 677 | 54 | 41 | 13 |
+| Probes vs Zealot 2 | 966 | 51 | 29 | 22 |
+| Zombie Fallen | 750 | 35 | 26 | 9 |
+| Mercs | 887 | 34 | 32 | 2 |
+| KSP 3 | 311 | 34 | 30 | 4 |
+| Ice Baneling Escape 2 | 573 | 24 | 23 | 1 |
+| Roleplaying | 1,645 | 12 | 10 | 2 |
+| Mining Station | 145 | 2 | 0 | 2 |
+| StarCraft Fortress | 182 | 1 | 1 | 0 |
+| Zombie World | 303 | 0 | 0 | 0 |
+| Total | 9,244 | 429 | 339 | 90 |
+
+- 8,905 of 9,244 field keys were Supported. Four additional keys in Boss
+  retain overwritten controls. They are separate from the 90 improvements.
+  Nine existing partial fields received a different explanation only.
+- The 90 improvements cover 60 controls, 13 dialogs, eight regions, four
+  integer fields, two timer windows, two markers and one trigger.
+- No missing field keys, Supported to Partial regressions, Blocked,
+  Unsupported or Unstable verdicts were found. There were 235 additional
+  UI mechanism entries. These entries are not individual fixed fields.
+- Three Star Party UI writers moved to the layer mechanism. Reinspection
+  checked the previous direct dialog writer in the packed script. The two
+  former child guards now use direct claims with owner, generation and
+  parent readback checks. No UI mechanism loss remained.
+- The two excluded Escape library fields reference a countdown label and
+  a difficulty dialog whose lifetimes can end. A Unitazophobia debug
+  structure in an external library still lacks verified transfer.
+  These three exclusions are outside the field-key denominator.
+
+### Outstanding work
+
+| Area | Partial | Next evidence needed |
+| --- | ---: | --- |
+| Controls and dialogs | 244 | Assignments, template defaults, ownership, teardown, input routes and readback |
+| Sounds, actors, cutscenes | 43 | Playback position and lifetime checks, including skipped and completed effects |
+| Triggers | 18 | Event order, external continuations and recreated handlers |
+| Vision sources | 11 | Compare explored terrain separately from the visibility source state |
+| External banks and doodads | 14 | Distinguish shared live data from mutable mission state |
+| Regions | 4 | Geometry and reference changes across the checkpoint boundary |
+| Markers, timer, objective and string | 5 | Lifetime and initialization checks for each owner |
+
+The 148 control and 96 dialog fields fall into 41 runtime route families.
+Combining these routes with the first unresolved AST fact gives 69 groups.
+For instance, 55 controls with an identical existing-control message have
+six distinct evidence stages. Of these, 19 have no tracked publication,
+14 have unresolved ownership and 13 lack an unambiguous type at every
+site. The remaining nine require other checks.
+
+The [batch selector](recovery-cache.md#select-ui-cases-for-a-focused-change)
+picked Boss, Star Party and Unitazophobia for initial triage. They contain
+133 actual partial UI fields and represent 44 of the 69 groups. A targeted
+type-resolution change instead selects Boss, Star Party and KSP 3, with
+46 of the 63 relevant fields. These selections never alter the release gate.
+
+### Execution and verification
+
+| Check | Result |
+| --- | --- |
+| Build and initial packed inspection, three workers | 12/12 in 1,056.98 seconds |
+| Reinspect immutable archives against R1118 with `fb16524` | 12/12 in 64.55 seconds |
+| Sequential Python suites | 275/275 in 819.43 seconds |
+| Parallel Python and Node.js suites | 322/322 in 313.10 seconds |
+| Repeated parallel run with recorded durations | 322/322 in 239.55 seconds |
+| Export clean maps and compare extracted components | 12/12 in 55.22 seconds |
+| Baseline comparison | Passed |
+| Strict coverage check | Failed on 339 Partial and 3 external exclusions |
+
+Two Node.js fixtures initially failed after helper extraction. The edit
+test included a neighboring function and the list test omitted the new
+per-seat helper. Both were corrected in `6e3931d`. The parallel run
+included both and all original Python suites. Runs used different
+concurrent workloads. The timings are observations from this host.
+
+The [removal check](recovery-cache.md#verify-editable-map-recovery)
+compared 2,047 extracted files with the original inputs. All 12 scripts
+and all 11 original GUI trigger files matched. The Star Party source
+was script-only. Automatic recovery lookup on temporary copies and
+explicit recovery archives yielded the same component counts. An initial
+local input check treated KSP 3 as a file. It was resumed with directory
+hashing for component maps. The parallel command then ran all 12 from
+scratch. The negative component tests ran separately after the suite.
+
+No native compilation of all 12 maps, offline playthrough or multiplayer
+run is claimed here. The local game client failed to create a graphics
+device before the mission script could run. The release branch remains
+unpublished.
+
+## From constructor evidence to runtime checks
+
+1. [Object registry](../src/ums_scenario/analysis/object_registry.py)
+   joins constructor sites, assignments, owner references and retirement
+   operations from each Recovery AST. Two files can reuse the same numeric
+   site. A type attached to one site cannot establish a sibling's type.
+2. [Control contracts](../src/ums_scenario/analysis/control_plan.py) check
+   writers, defaults and event routes for a given allocation. A missing
+   property can use a runtime sample only if the matching reader exists.
+3. [Transfer inputs](../src/ums_scenario/compiler/transfer_plan.py) separate
+   field layout and schema from UI, world and event bindings.
+   [Registered UI](../src/ums_scenario/compiler/registered_ui.py) emits
+   guards for the selected route. [Adapter assembly](../src/ums_scenario/compiler/adapter.py)
+   shares field dimensions across validation, preparation and transfer,
+   including nested array claims that previously missed index declarations.
+4. [Packed verification](../tools/check_compiled.py) checks generated
+   callbacks against the report. [Batch comparison](../tools/compare_scenario_reports.py)
+   checks individual field keys and tracks replaced writers separately
+   from removed writers. A reader or a constructor alone cannot certify
+   the whole field.
+
+The transfer refactor was checked against 48 script and XML fixtures.
+The emitted results matched the revision immediately before the split.
+Subsequent functional changes require their own verification.
+
+## Focused batches R1263 through R1274
+
+| Comparison | Packed maps checked | Change in Partial |
+| --- | ---: | --- |
+| R1263 | 7 | Star Party 96 to 89 |
+| R1266 | 5 | Mining Station 1 to 0 |
+| R1274 | 6 | Star Party 89 to 83 |
+
+The latest results per map at this point covered 9,244 fields, with 8,890
+Supported and 354 Partial. In R1274 three UI writers moved to ordered
+layer rows. The comparison accepts a migration only with matching field,
+owner and generation checks. Additional rows do not offset a missing field.
+
+- Rebuilt template panels and layered controls retain their original
+  creation order and ownership. Tests include retired parents, incomplete
+  generations, a repeated load and delivery of a single click.
+- Timed markers distinguish overlapping calls by execution serial.
+  The timer-window plan separates a verified unused zero slot from a
+  running window. A nonzero value cannot pass the unused-slot check.
+- Shared dynamic regions preserve alias identity. Nested lookups distinguish
+  null, the entire map and validated placed IDs. Unsupported geometry
+  still requires a separate route.
+- The intermediate R1340 inspection found a report-index collision after
+  alias extraction on two maps. Deferred region decisions now resolve by
+  field key and the inventory rejects duplicate keys. An unrelated packed
+  verification failure came from observer names inside a retained UI
+  constructor. The check now matches instrumented callees and preserves
+  literal and argument comparisons. R1340 is excluded from release evidence.
+
 ## Focused batches R1236 through R1258
 
 These are incremental comparisons on different compiler revisions. They
