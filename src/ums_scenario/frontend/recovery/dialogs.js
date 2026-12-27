@@ -165,10 +165,14 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
         seenGlobals.add(id);
     }
     const artSites=new Map();
+    const refreshLoop=umsRefreshLoop(functions,new Set(JSON.parse(externalNames)),{tag,text,call,expr,binary});
     function visit(fn,branch=null) {
         const original=branch || fn.body.statements, locals=new Set(fn.parameters.map(p=>text(p.name)));
         for (const n of fn.body.statements) if (tag(n)==="VariableDeclaration") locals.add(text(n.name));
         const block=branch ? original : umsWindowStatements(original,expr,call,tag,text,locals,shadow);
+        const refresh=!stamped && !branch && withChildren && refreshLoop(original,locals);
+        const setup=refresh ? new Set([...controls,"libNtve_gf_SetDialogItemTintColor",
+            "libNtve_gf_SetDialogItemRenderPriority"]) : controls;
         const declarations=new Set(), values=new Map(), initialized=new Set();
         // The wait compiler rebuilds temporary panels at the recorded
         // phase, before it resumes companion workers. A second owner here
@@ -352,7 +356,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
         function bindingAfter(start,limit,child) {
             if (child && start+2<limit && priorWrites.has(block[start+1])) return start+2;
             if (child && placementAfter(start,limit)) return start+2;
-            const setter=child ? controls : windows;
+            const setter=child ? setup : windows;
             const getter=child ? "DialogControlLastCreated" : "DialogLastCreated";
             let j=start+1;
             while (j<limit) {
@@ -450,7 +454,9 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
                 !fresh || !last(args[0],"DialogControlLastCreated"))) return false;
             if (name==="libNtve_gf_SetDialogItemRotation" &&
                 (args.length!==3 || !args.slice(1).every(stable) || !handles.has(path(args[0])))) return false;
-            if (!controls.has(name) || !args.slice(1).every(pure)) return false;
+            if (!setup.has(name) || !args.slice(1).every(pure)) return false;
+            if (!controls.has(name) && (args.length!==3 || !fresh || !last(args[0],"DialogControlLastCreated") ||
+                !last(args[2],"PlayerGroupAll") || !stable(args[1]))) return false;
             if (!handles.has(path(args[0])) && !(fresh && last(args[0],"DialogControlLastCreated"))) return false;
             // The include projection needs the original call until LastCreated
             // dominance is checked. Its emitter then installs the fade adapter.
@@ -624,6 +630,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
                     stop++;
                     continue;
                 }
+                if (refresh && next===refresh.loop && [...refresh.fields].every(id=>handles.has(id))) break;
                 if (!operation(next)) {
                     const op=call(a)||call(a?.right);
                     if (create.has(op) || tag(next)==="ForStatement") valid=false;
