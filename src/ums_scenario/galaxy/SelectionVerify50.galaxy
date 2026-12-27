@@ -1,0 +1,34 @@
+// Check the full equivalence class after refresh and deferred layout.
+// A future slot must not silently acquire the ID of a restored selection.
+bool UMSF50_Selection@name() {
+    string savedKey;
+    int selectedItem;
+    int expectedSlot;
+    int scanSlot;
+    int p;
+    @locals
+    @begin
+    savedKey=@key;
+    selectedItem=@field;
+    expectedSlot=UMS_LoadInt(savedKey+"Alias")-1;
+    if (expectedSlot==0) {
+        if (selectedItem!=c_invalidDialogControlId) { return false; }
+    }
+    else {
+        if (expectedSlot<1 || selectedItem<=0) { return false; }
+        scanSlot=1;
+        while (scanSlot<=@size) {
+            p=scanSlot-1;
+            @decode
+            if (scanSlot==expectedSlot) {
+                if (@cell!=selectedItem || !UMSF48_SelectionOwner(@address,selectedItem,@parent)) { return false; }
+                expectedSlot=UMS_LoadInt(savedKey+"Peer"+IntToString(scanSlot));
+            }
+            else if (@cell==selectedItem) { return false; }
+            scanSlot+=1;
+        }
+        if (expectedSlot!=-1) { return false; }
+    }
+    @end
+    return true;
+}

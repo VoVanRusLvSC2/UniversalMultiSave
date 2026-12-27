@@ -103,6 +103,23 @@ def describe(source, report, graph, raw, displaced, includes, panels=None):
     bind(groups, graph, report)
 
 
+def _selection_uses(widgets, graph, includes):
+    """Match the alias effect walk to the independent selection codec."""
+    from collections import Counter
+    rows = widgets.get("selectionEffects", ())
+    counts = Counter(name for name, *_ in widgets["widgetOwners"])
+    aliases = {}
+    for dest, source in graph.selection_sources.items():
+        aliases.setdefault(shape(source), {})[shape(dest)] = dest
+    for peers, (name, makers, writes, events, escapes, baseline) in rows:
+        claimed = aliases.get(name, {})
+        if (counts[name]!=1 or not claimed or set(peers)!=claimed.keys() or escapes
+                or "DialogControlDestroy" in writes or any(counts[a] for a in peers)
+                or any(dest.split("[")[0] in includes for dest in claimed.values())):
+            continue
+        yield name, (tuple(sorted(claimed.values())), (makers, writes, events, escapes, baseline))
+
+
 def _project(widgets, report, graph, raw, displaced, includes, panels):
     # A mobile control can switch between absolute and relative positions.
     # Require the anchor to have its own typed codec and no outward links.
@@ -115,6 +132,7 @@ def _project(widgets, report, graph, raw, displaced, includes, panels):
         panel_hosts.setdefault(widgets["widgetOwners"][site][0], set()).add(host)
     from ..analysis.object_registry import unique_effects
     uses = unique_effects(widgets.get("controlEffects", ()))
+    selections = dict(_selection_uses(widgets, graph, includes))
     routes = verified_routes(report)
     for i, line in enumerate(report.copy()):
         parts = line.split("\t", 3)
@@ -126,6 +144,9 @@ def _project(widgets, report, graph, raw, displaced, includes, panels):
                 ref.split("[")[0].split(".")[0] in includes for ref in (path, edge.declaration)):
             continue
         fact = uses.get(shape(path))
+        peers = ()
+        if not fact and shape(path) in selections:
+            peers, fact = selections[shape(path)]
         if not fact:
             report.append(f"GraphGap49\tControl\t{path}\tNo closed use set")
             continue
@@ -195,6 +216,8 @@ def _project(widgets, report, graph, raw, displaced, includes, panels):
         if fixed:
             report.append(f"FixedMeter50\tControl\t{path}\t{graph.fixed_meters[path]}\t{','.join(sorted(ART & set(baseline)))}")
         graph.profiles.add(path)
+        for peer in peers:
+            report.append(f"SelectionUse50\tControl\t{peer}\t{path}\t{edge.expression}")
         for anchor in sorted(graph.anchors.get(path, ())):
             report.append(f"GraphAnchor49\tControl\t{path}\t{anchor}")
         report.append("\t".join(("GraphControl49", "Control", path, edge.expression, kind,

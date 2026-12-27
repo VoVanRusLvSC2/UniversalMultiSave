@@ -85,7 +85,7 @@ class Selection:
 
 def render(template, **values):
     body = galaxy(template)
-    if template != "SelectionTarget48":
+    if template not in {"SelectionTarget48", "SelectionVerify50"}:
         body = " ".join(line.strip() for line in body.splitlines())
     for name, value in values.items():
         body = body.replace("@" + name, value)
@@ -212,3 +212,42 @@ def dialog_pages(source, rows, windows, excluded, report):
         report[report.index(old)] = (f"Partial\tDialog\t{path}\tPage reference into {target}. "
                                      "Slot and presence checked. Requires restored owner.")
     return result
+
+
+def certify_selections(plans, rows, report, lines, stock_checks):
+    """Only certify aliases whose complete effect set reached the owner's codec."""
+    from ..parser.lexer import tokens
+    from ..verification.window_art import _fingerprint
+
+    dims = {field: axes for field, kind, axes in rows if kind=="Control"}
+    pending = {line.split("\t")[2]: i for i,line in enumerate(report)
+               if line.startswith("Partial\tControl\t")}
+    for row in report.copy():
+        if not row.startswith("SelectionUse50\t"):
+            continue
+        _, _, field, owner, dialog = row.split("\t")
+        plan = plans.get(field)
+        if (not plan or plan.dialog or not plan.native or plan.target!=owner or plan.parent!=dialog
+                or field not in pending or field not in dims):
+            raise ValueError(f"Incomplete selection binding for {field}")
+        axes = dims[field]
+        if plan.size * prod(int(size) for _,size in axes)>4096:
+            continue
+        key = binding_key(field,"Control")
+        locals_ = [axis for axis,_ in axes] + [f"slot{i}" for i in range(len(plan.dimensions))]
+        names = set(locals_) | {"savedKey","selectedItem","expectedSlot","scanSlot","p"}
+        if any(path.split("[")[0].split(".")[0] in names for path in (field,owner,dialog)):
+            continue
+        helper = render("SelectionVerify50", name=key,
+                        locals="\n    ".join(f"int {x};" for x in locals_),
+                        begin=" ".join(f"{i}=0; while ({i}<{n}) {{" for i,n in axes),
+                        end=" ".join(f"{i}+=1; }}" for i,_ in reversed(axes)),
+                        key='"'+key+'"'+"".join(f'+"_"+IntToString({i})' for i,_ in axes),
+                        field=field, size=str(plan.size), decode=plan.decode, address=plan.address,
+                        cell=owner.replace("[i","[slot"), parent=dialog.replace("[i","[slot"))
+        lines.append(helper)
+        digest = _fingerprint([t.text for t in tokens(helper)])
+        stock_checks.append(f'    if (!UMSF50_Selection{key}()) {{ DataTableSetString(true,"UMS.VerifyError","Selection mismatch "+"{key}"); return false; }}')
+        report.append(f"SelectionReadback50\tControl\t{field}\t{owner}\t{digest}")
+        report[pending[field]] = (f"Supported\tControl\t{field}\tSelection into {owner}. "
+                                  "Vacancy, complete peer set, type and dialog checked after refresh.")

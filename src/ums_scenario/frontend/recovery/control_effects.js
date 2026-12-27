@@ -381,7 +381,20 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,artworkBorrow,
         return false;
     }
     const slotEffects=[];
-    function collect(rows,owners,staging=false) {
+    // A selected item is a reference into an owning array. Fold writes
+    // through that reference into the owner's effects only when every use
+    // is a direct copy, a checked comparison or an explicit SDK setter.
+    function selected(rows,owners) {
+        const copies=new Map(), bySite=[];
+        for(const row of rows) {
+            const aliases=row[3][1], name=owners[row[0]][0];
+            if(!aliases.length || !name.endsWith("[]")) continue;
+            copies.set(name,aliases);
+            bySite.push(row);
+        }
+        return collect(bySite,owners,false,copies).map(row=>[copies.get(row[0]),row]);
+    }
+    function collect(rows,owners,staging=false,copies=null) {
         const result=new Map();
         for(const [site] of rows) {
             const id=owners[site][0];
@@ -423,7 +436,7 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,artworkBorrow,
                    spell(e.arguments[0])!==spell(assign.left))) break;
                 initial(e);
             }
-            if(!staging && id.endsWith("[]")) {
+            if(!staging && !copies && id.endsWith("[]")) {
                 slotEffects.push([site,name,[...initialWrites].sort(),[...baseline].sort()]);
             }
             if(groupedPriority(list,at,assign,origin)) baseline.add("libNtve_gf_SetDialogItemRenderPriority");
@@ -434,10 +447,37 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,artworkBorrow,
         }
         const output=[];
         for(const [id,g] of result) {
-            for(const ref of uses.get(id)||[]) {
+            const peers=copies?.get(id)||[];
+            const sources=copies?new Set(uses.get(id)||[]):uses.get(id)||[], destinations=new Set();
+            for(const peer of peers) {
+                const refs=uses.get(peer)||[];
+                if(!refs.length) g.unknown.add("missing:"+peer);
+                for(const ref of refs) {
+                    const p=ref.parent, op=tag(p)==="BinaryExpression"?spell(p.operatorToken):"";
+                    if(op==="=" && p.left===ref) {
+                        if(sources.has(p.right)) destinations.add(ref);
+                        else if(!["0","c_invalidDialogControlId"].includes(spell(p.right))) g.unknown.add("mixed:"+peer);
+                    } else if(op==="==" || op==="!=") {
+                        const other=p.left===ref?p.right:p.left;
+                        if(call(other)==="EventDialogControl" && !other.arguments.length &&
+                           !defs.has("EventDialogControl") && !hiddenCalls.has("EventDialogControl")) {
+                            g.events.add(containingFunction(p));
+                        } else if(!sources.has(other) && !["0","c_invalidDialogControlId"].includes(spell(other))) {
+                            g.unknown.add("comparison:"+peer);
+                        }
+                    } else if(sdkUI(p) && p.arguments[0]===ref &&
+                              ["libNtve_gf_SetDialogItemImage","DialogControlSetVisible","DialogControlSetEnabled"].includes(call(p))) {
+                        g.writes.add(call(p));
+                    } else g.unknown.add("escape:"+peer);
+                }
+            }
+            for(const ref of sources) {
                 const p=ref.parent, name=call(p);
                 if(tag(p)==="BinaryExpression") {
                     if(p.left===ref && tag(p.operatorToken)==="EqualsToken") continue; // checked by raw_kinds
+                    if(copies && destinations.has(p.left) && p.right===ref && spell(p.operatorToken)==="=") continue;
+                    if(copies && ["==","!="].includes(spell(p.operatorToken)) &&
+                       peers.some(peer=>uses.get(peer)?.includes(p.left===ref?p.right:p.left))) continue;
                     if(staging && selectorUses.has(ref)) {
                         g.unknown.add("selector:"+selectorUses.get(ref));
                         continue;
@@ -651,5 +691,5 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,artworkBorrow,
         }
         return output;
     }
-    return {closedNamed,broadcastClicks,slotEffects,slotWrites,gridAnchors,fixedBorrows,staged,stagedPositions,priorPositions,selectors,literalAnchors,anchorRun,placements,localRoutes,observe,factory,collect,windows,literalCells,delayedClicks};
+    return {selected,closedNamed,broadcastClicks,slotEffects,slotWrites,gridAnchors,fixedBorrows,staged,stagedPositions,priorPositions,selectors,literalAnchors,anchorRun,placements,localRoutes,observe,factory,collect,windows,literalCells,delayedClicks};
 }

@@ -23,6 +23,14 @@ def verify_selections(stream, ends, rows):
             if key in claims:
                 raise ValueError(f"Two selection plans for {field}")
             claims[key] = (field, owner, dialog)
+    profiles = {r.split("\t")[2] for r in rows if r.startswith("GraphControl49\tControl\t")}
+    for row in rows:
+        if row.startswith("SelectionUse50\t"):
+            _, _, field, owner, dialog = row.split("\t")
+            key = '"' + binding_key(field,"Control") + '"'
+            if (claims.get(key)!=(field,owner,dialog) or owner not in profiles or owner not in raw
+                    or dialog=="-"):
+                raise ValueError(f"Unverified selection effects for {field}")
     if not claims:
         return 0
     phases = ("UMS_AutoSave", "UMS_AutoCheckFields", "UMS_AutoPrepareFields")
@@ -90,4 +98,28 @@ def verify_selections(stream, ends, rows):
             guard = f'UMSF48_SelectionOwner("{prefix}"{indices},{target},{dialog})'
             if replay.count(guard) != 1 or replay.index(guard) > replay.index(f"{field}={target};"):
                 raise ValueError(f"Missing selection owner guard for {field}")
+    certified = {row.split("\t")[2] for row in rows if row.startswith("Supported\tControl\t")}
+    expected = {row.split("\t")[2] for row in rows if row.startswith("SelectionUse50\t")} & certified
+    for row in rows:
+        if not row.startswith("SelectionReadback50\t"):
+            continue
+        from .window_art import _fingerprint
+        _, _, field, owner, digest = row.split("\t")
+        key = binding_key(field, "Control")
+        name = "UMSF50_Selection" + key
+        sites = [i for i,w in enumerate(words) if w==name]
+        if (field not in expected or claims.get('"'+key+'"', ("",""))[1]!=owner or len(sites)!=2):
+            raise ValueError("Invalid selection readback "+field)
+        expected.remove(field)
+        first,last = sites
+        if (words[first-1]!="bool" or words[first+1:first+4]!=["(",")","{"] or
+                _fingerprint(words[first-1:ends[first+3]+1])!=digest):
+            raise ValueError("Modified selection readback "+field)
+        start = next((i for i,w in enumerate(words) if w=="UMSX_Prepare" and words[i-1]=="bool"),None)
+        if start is None or not start<last<ends[ends[start+1]+1] or "UMSX_EndLayout" not in words[start:last] or (
+                words[last-3:last]!=["if","(","!"] or words[last+1:last+5]!=["(",")",")","{"] or
+                words[ends[last+4]-3:ends[last+4]]!=["return","false",";"]):
+            raise ValueError("Selection readback must follow layout "+field)
+    if expected:
+        raise ValueError("Missing selection readback "+str(sorted(expected)))
     return len(claims)

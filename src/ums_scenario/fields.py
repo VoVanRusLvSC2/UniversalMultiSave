@@ -1175,6 +1175,8 @@ def generate(
             for field, literal in fixed_links(facts, live_links, dims).values():
                 if field in graph.edges and field not in displaced and raw.get(field)==METER:
                     graph.fixed_meters[field] = literal
+        graph.selection_sources = {dest: target for dest, (target, _) in aliases.items()
+                                   if target in live_links and target in raw and target not in displaced}
         graph_controls.describe(source, report, graph, raw, displaced, scripts.include_names,
                                 {name: rules[0][2] for name, rules in routes if name in positioned
                                  and len(rules)==1 and not rules[0][0] and rules[0][1]=="c_triggerControlTypePanel"})
@@ -1350,6 +1352,8 @@ def generate(
         signature = (signature, "dialog-selections50", sorted(pages.items()))
     selections = compile_selections(aliases, live_links, lines, report, raw, pages)
     if selections:
+        from .compiler.selections import certify_selections
+        certify_selections(selections, rows, report, lines, stock_checks)
         signature = (signature, "selection-peers48", sorted(selections.items()))
     seat_children={value[0] for value in seat_pairs.values()}
     if copies:

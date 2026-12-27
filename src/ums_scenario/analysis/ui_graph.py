@@ -37,6 +37,7 @@ class UIGraph:
     windows: dict[str, list[str]] = field(default_factory=dict)
 
     player_heads: dict = field(default_factory=dict)
+    selection_sources: dict[str, str] = field(default_factory=dict)
     selectors: dict = field(default_factory=dict)
     delayed_clicks: dict = field(default_factory=dict)
     panel_routes: dict = field(default_factory=dict)
