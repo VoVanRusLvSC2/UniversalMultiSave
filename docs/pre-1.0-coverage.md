@@ -1,5 +1,22 @@
 # Pre-1.0 coverage check
 
+## R1417 full batch at `335eed5`
+
+All 12 builds completed in 910.26 seconds. Independent archive inspection
+took 101.81 seconds and the source round trip took 107.61 seconds.
+The report and archive digests match the manifest. There were 8,914
+Supported fields out of 9,246, including two new scrolling label fields
+in Mercs. The original 429 Partial fields still split into 97 resolved
+and 332 open. Three external exclusions remain separate.
+
+The compiler now identifies scrolling label creation and wait boundaries
+through the Recovery tree. It binds a private field before worker lowering
+and restores the control through its parent and child constructors.
+Changing the saved instruction metadata or removing the builder route
+was rejected when checking the packed Mercs script. Neither enclosing
+window is fully verified. A separate simulation ran 100 rollback cycles
+with changed handles and seat assignments. These are offline checks.
+
 ## R1406 full batch at `934d4ff`
 
 All 12 builds and packed checks passed in 418.72 seconds. Relative to

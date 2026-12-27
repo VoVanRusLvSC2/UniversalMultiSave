@@ -164,6 +164,17 @@ for condition in ("gv_Menu!=c_invalidDialogId", "c_invalidDialogId==gv_Menu"):
     observed_script = observed_handoffs.apply()+"\n"+observed_adapter
     stream = list(tokens(observed_script))
     verify(stream,pairs(stream),observed_report.splitlines())
+    from ums_scenario.presentation import observed_adapter as instrument_adapter
+    observed_packed = observed_handoffs.apply()+"\n"+instrument_adapter(observed_adapter)
+    stream = list(tokens(observed_packed))
+    verify(stream,pairs(stream),observed_report.splitlines(),packed_script=True)
+    stream = list(tokens(observed_packed.replace(condition, "gv_Menu==gv_No")))
+    try:
+        verify(stream,pairs(stream),observed_report.splitlines(),packed_script=True)
+    except ValueError as exc:
+        assert "dialog presence tests" in str(exc)
+    else:
+        raise AssertionError("altered dialog comparison")
     for bad in ("gv_Menu==gv_Yes","Other(gv_Menu)", "gv_Menu!=c_invalidDialogControlId"):
         assert "PresenceWindow50\t" not in make(observed.replace(condition,bad))[1]
 
