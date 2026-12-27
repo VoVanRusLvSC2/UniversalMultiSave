@@ -1,5 +1,35 @@
 # Pre-1.0 coverage check
 
+## R1118 baseline and focused archive checks through R1152
+
+R1118 built all twelve maps with 8,811 Supported and 429 Partial.
+Packed script checks passed. There were three external exclusions and
+no Blocked or Unsupported records. The strict release gate remains open.
+
+The six focused archives below kept the same field keys as R1118.
+Every changed verdict was Partial to Supported. Each row represents
+a separate build. Substituting these reports into R1118 gives a provisional
+402 Partial. This figure requires a fresh full batch on a single revision.
+
+| Map | Archive | Fields | Baseline Partial | Focused Partial |
+| --- | --- | ---: | ---: | ---: |
+| Star Party | R1146 | 1383 | 100 | 97 |
+| Ultimate Boss Battles | R1136 | 1418 | 82 | 77 |
+| Unitazophobia | R1152 | 677 | 54 | 43 |
+| Probes vs Zealot 2 | R1141 | 966 | 51 | 47 |
+| KSP 3 | R1151 | 311 | 34 | 31 |
+| Mining Station | R1151 | 145 | 2 | 1 |
+
+R1151 on Unitazophobia regressed 36 controls while gaining four captions.
+Extracting a caption factory had invalidated the original constructor
+comparison for later siblings. R1152 preserves the source interval when
+the prior projection matches and discards stale alternative trims.
+The packed archive passed after the repair. Repeat the test with
+`python tests/test-active-captions50.py` from src with the test dependencies.
+
+These measurements cover compilation by UMS and packed-script inspection.
+They provide no new native SC2, gameplay or multiplayer results.
+
 ## R1115 focused check
 
 Roleplaying rebuilt in 318.8 seconds and passed packed Galaxy inspection.
