@@ -97,6 +97,7 @@ def read_evidence(path, skipped=None, *, objects=None):
             if digest != record["sha256"].lower():
                 raise ValueError(f"{name}: report digest mismatch")
             fields = {}
+            roots, edges = {}, {}
             mechanisms[name] = Counter()
             for line, text in enumerate(contents.decode("utf-8-sig").splitlines(), 1):
                 if objects is not None and text.startswith("ObjectEvidence50\t"):
@@ -171,6 +172,22 @@ def read_evidence(path, skipped=None, *, objects=None):
                         if len(details)!=width or not all(details) or values[0] != ("Dialog" if state in DIALOG_EVIDENCE else "Control"):
                             raise ValueError(f"{name}:{line}: incomplete {state} evidence")
                         owner = values[2]
+                    if state in ("LayoutSlots50", "RetainedLabel50"):
+                        # The kind, callback and complete publication sequence
+                        # belong to this proof, not just its first column.
+                        owner = values[2]
+                    if state=="WindowRoot49":
+                        # Count is a checksum of the edges, not the identity
+                        # of a window. A larger inventory must retain every
+                        # previous child, parent and index projection.
+                        if not owner.isdecimal() or int(owner)<1 or values[1] in roots:
+                            raise ValueError(f"{name}:{line}: invalid window root")
+                        roots[values[1]] = int(owner)
+                        owner = ""
+                    if state=="WindowEdge49":
+                        if values[1] in edges:
+                            raise ValueError(f"{name}:{line}: duplicate window child")
+                        edges[values[1]] = details[0]
                     if state in ("Decoration49", "StockForm49","CheckedRoute49"):
                         owner = values[2]
                     if state == "IndexedImageCheck49":
@@ -203,6 +220,8 @@ def read_evidence(path, skipped=None, *, objects=None):
                 if key in fields:
                     raise ValueError(f"{name}:{line}: duplicate field {key}")
                 fields[key] = (state, values[2] if len(values)>2 else "")
+            if Counter(edges.values()) != roots:
+                raise ValueError(f"{name}: window child counts do not match the recorded edges")
             if not fields or not record["revision"].strip():
                 raise ValueError(f"{name}: missing inventory or revision")
             result[name] = (record["revision"], digest, fields)

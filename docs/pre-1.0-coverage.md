@@ -1,5 +1,42 @@
 # Pre-1.0 coverage check
 
+## R1226 full batch at `9c8a718`
+
+All 12 builds and packed-script checks passed. The same 9,240 field keys
+as R1118 yielded 8,855 Supported and 385 Partial. All 44 changed verdicts
+were Partial to Supported. There were no Blocked or Unsupported records.
+**Release check failed** on 385 Partial and 3 external exclusions.
+
+| Map | Fields | Partial R1118 | Partial R1226 |
+| --- | ---: | ---: | ---: |
+| Star Party | 1383 | 100 | 97 |
+| Ultimate Boss Battles | 1418 | 82 | 76 |
+| Unitazophobia | 677 | 54 | 42 |
+| Probes vs Zealot 2 | 966 | 51 | 42 |
+| Zombie Fallen | 750 | 35 | 28 |
+| Mercs | 887 | 34 | 33 |
+| KSP 3 | 311 | 34 | 31 |
+| Ice Baneling Escape 2 | 573 | 24 | 24 |
+| Roleplaying | 1645 | 12 | 10 |
+| Mining Station | 145 | 2 | 1 |
+| StarCraft Fortress | 182 | 1 | 1 |
+| Zombie World | 303 | 0 | 0 |
+
+Remaining fields include 182 controls, 99 dialogs, 22 sounds, 18 triggers,
+14 actors, 11 regions, 11 revealers, 8 banks, 7 cutscenes, 6 doodads,
+3 pings and one each of objective, timer window, string and timer.
+
+All 206 selected standalone test scripts exited successfully. These results
+cover simulations and static inspection. They do not establish native game,
+editor or multiplayer behavior. Later changes such as stock slot arrays
+are outside this snapshot.
+
+The first comparison flagged three window counts in Boss. All 123 original
+child, parent and index triples survived. Six were added. The comparison
+now checks each root count against its actual child inventory before
+comparing the individual edges. An omitted or redirected child fails even
+when the total stays constant.
+
 ## R1118 baseline and focused archive checks through R1207
 
 R1118 built all twelve maps with 8,811 Supported and 429 Partial.

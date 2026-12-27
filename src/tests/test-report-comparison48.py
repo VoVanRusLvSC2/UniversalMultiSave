@@ -30,6 +30,24 @@ with tempfile.TemporaryDirectory() as tmp:
 
     from compare_scenario_reports import read_evidence
     window="Supported\tDialog\tgv_window\tchecked\n"
+    graph = window + "WindowRoot49\tDialog\tgv_window\t1\nWindowEdge49\tControl\tgv_button\tgv_window\tgv_window\n"
+    snapshot(graph)
+    graph_manifest = root/"graph.csv"
+    (root/"graph.tsv").write_bytes(report.read_bytes())
+    graph_manifest.write_text(manifest.read_text().replace("report.tsv","graph.tsv"))
+    extra = "WindowEdge49\tControl\tgv_child\tgv_window\tgv_window\n"
+    reject(lambda: snapshot(graph + extra))
+    reject(lambda: snapshot(graph.replace("\t1\n","\t2\n") + extra.replace("gv_child","gv_button")))
+    reject(lambda: snapshot(graph + "WindowRoot49\tDialog\tgv_window\t1\n"))
+    snapshot(graph.replace("\t1\n","\t2\n") + extra)
+    assert not needs_review(compare_files(graph_manifest,manifest))
+    for edit in (graph.replace("gv_button","gv_child"), graph.replace("gv_window\n","gv_window[0]\n")):
+        snapshot(edit)
+        assert needs_review(compare_files(graph_manifest,manifest))
+    snapshot(window)
+    assert needs_review(compare_files(graph_manifest,manifest))
+    print("PASS window growth retains every prior edge, owner and projection")
+
     family=window+"AtomicWindow50\tDialog\tgv_window\tgv_title,gv_button\tBuild\tBoot\tgt_Init\tInitMap\n"
     startup = window+"FixedBuilder50\tDialog\tgv_window\tgv_title,gv_button\n"
     shared = "Supported\tControl\tgv_choices[i0]\tchecked\nSharedList50\tControl\tgv_choices[i0]\tgv_window[i0]\tc_triggerControlTypePulldown\t31\n"
