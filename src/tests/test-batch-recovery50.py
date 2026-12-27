@@ -55,6 +55,37 @@ with TemporaryDirectory() as work:
             return
         raise AssertionError("invalid batch accepted")
 
+    # Scheduling metadata is independent of evidence. A slow map can be
+    # verified first while its previous report is still matched by name.
+    baseline = manifest.parent / "previous.csv"
+    baseline.write_text(manifest.read_text().replace(",60,2\n", ",90,3\n", 1), encoding="utf-8")
+    visits = []
+    def followup(job, folder, cache, previous):
+        assert previous == (manifest.parent / (job[1]+".tsv")).resolve()
+        visits.append(job[1])
+        return fake(job, folder, cache)
+
+    with patch.object(runner,"run",side_effect=followup):
+        runner.batch(inputs[::-1],root/"Next",root/"Cache",jobs=1,baseline=baseline)
+        assert visits == ["One","Two"]
+        rejects(ValueError, lambda: runner.batch(inputs[:1],root/"Short",root/"Cache",baseline=baseline))
+        assert not (root/"Short").exists()
+    with patch.object(recheck,"verify",return_value={"Partial":0}) as verifier:
+        run = recheck.batch(root/"Next"/"manifest.csv", root/"diff.json", baseline=baseline)
+        assert run["comparison"]["One"]["missing"] == 0
+        assert {call.kwargs["previous"] for call in verifier.call_args_list} == {
+            (manifest.parent / (name+".tsv")).resolve() for name in visits}
+        # Replace the field while keeping the same total. This must not
+        # produce a green receipt even if the current archives are valid.
+        candidate = root/"Next"/"manifest.csv"
+        report = candidate.parent/"Two.tsv"
+        old = recheck.digest(report)
+        report.write_text("Supported\tint\tgv_other\tSaved\n")
+        candidate.write_text(candidate.read_text().replace(old,recheck.digest(report)))
+        rejects(ValueError, lambda: recheck.batch(candidate,root/"lost.json",baseline=baseline))
+        assert not (root/"lost.json").exists()
+    print("PASS baseline map identity, longest-first scheduling and equal-count field loss")
+
     with patch.object(runner,"run",side_effect=AssertionError("unexpected rebuild")), \
             patch.object(recheck,"verify",return_value={"Partial": 2}) as probe:
         results = recheck.batch(manifest,output,2)

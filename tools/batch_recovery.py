@@ -10,7 +10,8 @@ import subprocess
 import sys
 from time import perf_counter
 
-from recheck_archives import COLUMNS, checked_jobs, digest, pairs, verify
+from recheck_archives import (COLUMNS, baseline_reports, checked_jobs, compare_baseline,
+                              digest, pairs, prioritize, verify)
 
 TOOLS = Path(__file__).resolve().parent
 SRC = TOOLS.parent / "src"
@@ -30,7 +31,7 @@ def plan(inputs, prefix):
     return list(jobs.values())
 
 
-def run(job, root, cache):
+def run(job, root, cache, previous=None):
     source, key, ident = job
     folder = root / key
     folder.mkdir()
@@ -47,7 +48,7 @@ def run(job, root, cache):
     archive = folder / (key + "_UMS.SC2Map")
     report_hash, archive_hash = digest(report), digest(archive)
     try:
-        evidence = verify(archive, report, env)
+        evidence = verify(archive, report, env, previous)
         if (report_hash, archive_hash) != (digest(report), digest(archive)):
             raise ValueError(f"{key}: files changed during verification")
     except Exception as exc:
@@ -60,15 +61,21 @@ def run(job, root, cache):
             evidence["buildSeconds"], evidence["verifySeconds"])
 
 
-def batch(inputs, root, cache, jobs=3, prefix="QA"):
+def batch(inputs, root, cache, jobs=3, prefix="QA", *, baseline=None):
     tasks = plan(inputs, prefix)
     if not tasks or not 1<=jobs<=3:
         raise ValueError("Choose maps and one to three workers")
     if any(root.is_relative_to(src) or cache.is_relative_to(src) for src, _, _ in tasks):
         raise ValueError("Keep output and cache outside the input maps")
+    queue = [(task[1], (task, root, cache)) for task in tasks]
+    if baseline:
+        original = digest(baseline)
+        previous = baseline_reports(baseline, [key for key, _ in queue])
+        queue = [(key, (*args, previous[key])) for key, args in queue]
+        queue = prioritize(queue, baseline, "buildSeconds")
     root.mkdir(parents=True, exist_ok=False)
     # Keep both stages on one worker to bound peak memory.
-    rows = checked_jobs([(task[1], (task, root, cache)) for task in tasks], run, jobs)
+    rows = checked_jobs(queue, run, jobs)
     manifest = root / "pending.csv"
     with manifest.open("w", encoding="utf-8", newline="") as stream:
         writer = csv.writer(stream)
@@ -76,6 +83,10 @@ def batch(inputs, root, cache, jobs=3, prefix="QA"):
         for key, *receipt in sorted(rows):
             writer.writerow([key, root.name, *receipt])
     list(pairs(manifest))
+    if baseline:
+        compare_baseline(baseline, manifest)
+        if digest(baseline) != original:
+            raise ValueError("Baseline changed during build")
     manifest.replace(root / "manifest.csv")
 
 
@@ -85,5 +96,6 @@ if __name__=="__main__":
     cli.add_argument("--out", type=Path, required=True)
     cli.add_argument("--cache", type=Path, required=True)
     cli.add_argument("--jobs", type=int, default=3)
+    cli.add_argument("--baseline", type=Path, help="Check all previous fields and schedule slow maps first")
     args = cli.parse_args()
-    batch(args.maps, args.out.resolve(), args.cache.resolve(), args.jobs)
+    batch(args.maps, args.out.resolve(), args.cache.resolve(), args.jobs, baseline=args.baseline)

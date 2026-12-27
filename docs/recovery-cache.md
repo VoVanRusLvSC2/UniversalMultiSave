@@ -99,6 +99,26 @@ Compare with the complete baseline to detect omitted maps. A successful
 inspection reports coverage counts and does not imply zero Partial fields,
 native Galaxy compilation or gameplay verification.
 
+## Compare transitions across large batches
+
+Both runners accept an optional previous manifest. Use the same input filenames.
+
+~~~powershell
+python tools/batch_recovery.py D:\QA\Input\One.SC2Map D:\QA\Input\Two.SC2Map --out D:\QA\Run02 --cache D:\QA\Cache --jobs 3 --baseline D:\QA\Run01\manifest.csv
+python tools/recheck_archives.py D:\QA\Run02\manifest.csv --out D:\QA\Run02\inspection-03.json --baseline D:\QA\Run01\manifest.csv
+~~~
+
+With a baseline, missing or additional maps fail before any job starts.
+Jobs with longer recorded build or verification times run first. The verifier
+uses the previous report for the same map to check migrated UI writers inside
+the packed code. Field and UI regressions prevent publication of the final
+manifest or receipt. Previous reports are hash-checked. Baseline archives are
+not needed. Run the separate release gate to require complete coverage.
+
+~~~powershell
+python tools/compare_scenario_reports.py D:\QA\Run01\manifest.csv D:\QA\Run02\manifest.csv D:\QA\Run02\diff.json --require-full
+~~~
+
 ## Wizard startup cost
 
 The wizard keeps a single private, comment-preserving XML tree until the

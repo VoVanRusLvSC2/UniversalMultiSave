@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import csv
 from hashlib import sha256
 import json
+import math
 import os
 from pathlib import Path
 import subprocess
@@ -12,7 +13,7 @@ import sys
 from tempfile import NamedTemporaryFile
 from time import perf_counter
 
-from compare_scenario_reports import read_evidence
+from compare_scenario_reports import compare_files, read_evidence, review_counts
 
 TOOLS = Path(__file__).resolve().parent
 SRC = TOOLS.parent / "src"
@@ -27,9 +28,11 @@ def digest(path):
     return result.hexdigest()
 
 
-def verify(archive, report, env=None):
+def verify(archive, report, env=None, previous=None):
     """Use a fresh process for each map so that AST globals never leak between jobs."""
     command = [sys.executable, TOOLS / "check_compiled.py", archive, report]
+    if previous is not None:
+        command.extend(["--previous", previous])
     check = subprocess.run(command, cwd=SRC, env=env, capture_output=True)
     if check.returncode:
         raise ValueError(check.stderr.decode("utf-8", errors="replace").strip()
@@ -58,14 +61,46 @@ def pairs(manifest):
             yield name, report, archive, row["sha256"].lower(), row["archive_sha256"].lower()
 
 
-def recheck(name, report, archive, report_hash, archive_hash):
+def baseline_reports(baseline, names):
+    """Match by map identity. A prior build may use a different worker order."""
+    inventories, _ = read_evidence(baseline)
+    missing = set(inventories).symmetric_difference(names)
+    if missing:
+        raise ValueError(f"Different baseline map set: {sorted(missing)}")
+    with baseline.open(encoding="utf-8-sig", newline="") as stream:
+        return {r["map"].strip(): (baseline.parent / r["report"]).resolve()
+                for r in csv.DictReader(stream)}
+
+
+def prioritize(tasks, manifest, column):
+    # Longest first avoids leaving a large map queued behind many small ones.
+    # Older, report-only manifests have no timings. Retain their input order.
+    costs = {}
+    with manifest.open(encoding="utf-8-sig", newline="") as stream:
+        for record in csv.DictReader(stream):
+            cost = float(record.get(column) or 0)
+            if not math.isfinite(cost) or cost < 0:
+                raise ValueError(f"Invalid {column} for {record['map']}")
+            costs[record["map"].strip()] = cost
+    return sorted(tasks, key=lambda task: -costs[task[0]])
+
+
+def compare_baseline(baseline, manifest):
+    changes = compare_files(baseline, manifest)
+    issues = review_counts(changes)
+    if issues:
+        raise ValueError(f"Baseline regressions: {dict(issues)}")
+    return changes["maps"]
+
+
+def recheck(name, report, archive, report_hash, archive_hash, previous=None):
     def validate():
         if digest(archive) != archive_hash or digest(report) != report_hash:
             raise ValueError("archive or report digest mismatch")
 
     validate()
     start = perf_counter()
-    evidence = verify(archive, report)
+    evidence = verify(archive, report, previous=previous) if previous else verify(archive, report)
     elapsed = round(perf_counter() - start, 2)
     validate()
     print(name, evidence["Partial"], "Partial", elapsed, "verification seconds", flush=True)
@@ -89,17 +124,27 @@ def checked_jobs(tasks, worker, jobs):
     return results
 
 
-def batch(manifest, output, jobs=3):
+def batch(manifest, output, jobs=3, *, baseline=None):
     if output.exists():
         raise FileExistsError(output)
     started = perf_counter()
     original = digest(manifest)
     tasks = [(item[0], item) for item in pairs(manifest)]
-    rows = checked_jobs(tasks, recheck, jobs)
+    baseline_hash = None
+    if baseline:
+        baseline_hash = digest(baseline)
+        previous = baseline_reports(baseline, [name for name, _ in tasks])
+        tasks = [(name, (*args, previous[name])) for name, args in tasks]
+    rows = checked_jobs(prioritize(tasks, manifest, "verifySeconds"), recheck, jobs)
     if digest(manifest) != original:
         raise ValueError("Manifest changed during verification")
     result = dict(manifest_sha256=original, maps=sorted(rows, key=lambda row: row["map"]),
                   wallSeconds=round(perf_counter() - started, 2))
+    if baseline:
+        result["comparison"] = compare_baseline(baseline, manifest)
+        if digest(baseline) != baseline_hash:
+            raise ValueError("Baseline changed during verification")
+        result["baseline_sha256"] = baseline_hash
     # A hard link publishes a fully written file, and can never replace an
     # existing receipt even if another run used the same output concurrently.
     with NamedTemporaryFile(dir=output.parent, delete=False) as pending:
@@ -117,6 +162,7 @@ if __name__ == "__main__":
     cli.add_argument("manifest", type=Path)
     cli.add_argument("--out", type=Path, required=True)
     cli.add_argument("--jobs", type=int, default=3)
+    cli.add_argument("--baseline", type=Path, help="Require all earlier fields and verify migrated writers")
     args = cli.parse_args()
-    receipt = batch(args.manifest, args.out, args.jobs)
+    receipt = batch(args.manifest, args.out, args.jobs, baseline=args.baseline)
     print(len(receipt["maps"]), "archives verified in", receipt["wallSeconds"], "seconds")
