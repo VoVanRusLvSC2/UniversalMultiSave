@@ -54,7 +54,10 @@ def covered_operations(kind, makers, baseline):
     allowed.update(set(baseline) & {"libNtve_gf_SetDialogItem" + op for op in (
         "ImageType", "Style", "RenderPriority", "DesaturationColor", "AcceptMouse", "Image2", "BackgroundVisible")})
     if makers == ["libNtve_gf_CreateDialogItemImage"]:
-        allowed.add("libNtve_gf_SetDialogItemImageType")
+        # Stock image creation seeds both integers for all seats. The mod
+        # records bit 2048 even for blend zero and reads the native value
+        # back after applying it. Raw and template controls lack that seed.
+        allowed.update({"libNtve_gf_SetDialogItemImageType", "libNtve_gf_SetDialogItemBlendMode"})
     return allowed
 
 

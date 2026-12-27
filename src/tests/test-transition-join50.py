@@ -47,3 +47,12 @@ for old,new in (
     assert "gv_layers.front" not in collected(source.replace(old,new)),new
 assert "gv_layers.back" not in collected(source.replace("if(visible)", "while(visible)"))
 assert "gv_layers.front" not in collected(source+"void TriggerEnable(trigger t,bool v){}")
+
+# Only the library image factory seeds a per-seat blend journal at birth.
+from ums_scenario.verification.graph_controls import covered_operations
+
+blend = "libNtve_gf_SetDialogItemBlendMode"
+factory = "libNtve_gf_CreateDialogItemImage"
+assert blend in covered_operations("Image", [factory], [])
+for makers in (["DialogControlCreate"], ["DialogControlCreateFromTemplate"], [factory,"Other"]):
+    assert blend not in covered_operations("Image", makers, [])

@@ -120,6 +120,15 @@ for(kind of [2,3,4])for(let n=0;n<100;n++){
     const check=()=>UMSF49_GraphControl("k",child,parent,kind,false);
     if(!UMSF49_GraphControl("k",0,0,kind,true)||!check()||!check())throw Error(errors);
     const journal="UMS.ui."+child+".1";
+    if(kind===2){
+        bank.set("ku2Prop2048",0);
+        if(check())throw Error("future blend survived rollback");
+        table.set(journal+"Prop2048",0);
+        if(!check())throw Error("zero blend lost after seat transfer");
+        table.delete(journal+"Prop2048");
+        if(check())throw Error("missing blend treated as zero");
+        bank.set("ku2Prop2048",1);table.set(journal+"Prop2048",1);
+    }
     const original=bank.get("ku2Prop");
     for(const [bit,sample,wrong] of [[32768,0,1],[524288,0,1],[1048576,0,1],[16777216,0,1],[262144,false,true],[131072,false,true]]){
         bank.set("ku2Prop",original|bit);table.set(journal+"Prop",original|bit);
