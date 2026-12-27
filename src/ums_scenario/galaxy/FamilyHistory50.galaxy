@@ -14,6 +14,11 @@ int UMSF50_Publish(string key,int previous,int current) {
 bool UMSF50_OldChild(string address,int phase,int parent,int kind) {
     int id=0;
     string error="UMS.VerifyError";
+    if (phase!=0 && UMS_LoadInt(address+"Raw48")!=kind+2) {
+        if (phase==1) { error="UMS.Block"; }
+        DataTableSetString(true,error,"Wrong prior control type "+address);
+        return false;
+    }
     if (phase==1) {
         return UMSF49_SeatRecord(address,0,0,kind,true,kind+2);
     }
@@ -26,6 +31,9 @@ bool UMSF50_OldChild(string address,int phase,int parent,int kind) {
         return false;
     }
     if (phase==0) {
+        // The layout verifier requires a positive type witness even
+        // for archived children that no longer have a named Child slot.
+        UMS_SaveInt(address+"Raw48",kind+2);
         UMSX_StockPosition47(id);
         UMSX_Control(address,id,true);
     }

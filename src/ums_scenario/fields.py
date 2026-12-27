@@ -1365,7 +1365,7 @@ def generate(
                 from .compiler.family_history import bind as bind_history
                 histories=bind_history(graph,certified,retained,handoffs,report,lines,checks,builders)
                 if histories:
-                    signature=(signature,"family-history50",histories)
+                    signature=(signature,"family-history50-v2",histories)
     from . import field_emit as emit
     from .compiler.widget_slots import bind_panels, resolve_slots
     widget_slots = resolve_slots(fade_rows, scripts, observed, isolated, unbound_cells, scalar)

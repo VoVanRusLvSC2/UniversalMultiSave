@@ -35,7 +35,7 @@ function UMSX_Control(k,id,save){
   if(save)bank[k]=buttons.get(id).text;
   else buttons.get(id).text=bank[k]
 }
-function UMSX_CheckStock47(k,id){if(buttons.get(id).text!==bank[k])throw Error('lost text')}
+function UMSX_CheckStock47(k,id){if(bank[k+'Raw48']!==buttons.get(id).kind+2||buttons.get(id).text!==bank[k])throw Error('lost text')}
 function UMSF49_SeatRecord(k,id,parent,kind,before){
     return k in bank && (before||buttons.get(id).parent===parent&&buttons.get(id).kind===kind)
 }
@@ -102,7 +102,11 @@ for(let i=0;i<100;i++){
     load(empty,'');load(abba,'ABBA')
 }
 const before=[...live.keys()].join();
-delete bank[Object.keys(bank).find(k=>k.endsWith('_C0'))];
+const cell=Object.keys(bank).find(k=>k.endsWith('_C0'));
+bank[cell+'Raw48']=1;
+if(UMSF50_FamilyHistory(1))throw Error('wrong control type');
+bank[cell+'Raw48']=8;
+delete bank[cell];
 if(UMSF50_FamilyHistory(1)||[...live.keys()].join()!==before)throw Error('missing control');
 """)
 print("PASS retained histories, child rebinding, preflight and 100 divergent rollbacks")
