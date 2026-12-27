@@ -114,17 +114,18 @@ def field_regions(ids, startup=()):
             + shared + galaxy("FieldRegions"))
 
 
-def local_shapes(declarations, initial, actions, data, readers=()):
+def local_shapes(declarations, initial, actions, data, readers=(), shape_inputs=None):
     """Prove geometry-only use before dropping a live region reference."""
     import json
     from ..frontend.recovery_ast import _parser_input, _worker_parser
 
     names = [name for kind, name in data if kind == "region" and name.isidentifier()]
-    if not names or ("RegionCircle" not in actions and "RegionRect" not in actions):
+    if not names or (not shape_inputs and "RegionCircle" not in actions and "RegionRect" not in actions):
         return {}
     source = "\n".join(("bool ShapeWorker(){", declarations, initial, actions, "}"))
     vm, _ = _worker_parser()
-    return json.loads(vm.get("umsLocalShapes")(_parser_input(source), json.dumps(names), json.dumps(sorted(readers))))
+    return json.loads(vm.get("umsLocalShapes")(_parser_input(source), json.dumps(names),
+                                                json.dumps(sorted(readers)), json.dumps(shape_inputs or {})))
 
 
 def region_diagnostics(path, source, tree, ids, names):

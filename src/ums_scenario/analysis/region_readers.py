@@ -44,6 +44,42 @@ def map_readers(definitions):
                           STOCK_READERS | {"UnitGroup/5/2","UnitCount/5/2"})
 
 
+def forwarded_shapes(tree, shared, proven):
+    """Geometry can cross an asynchronous handoff only if identity cannot escape.
+
+    A worker can outlive both its source array cell and the shared argument
+    slot. Serialize three independent values, never a pointer back to either.
+    Each producer/consumer component must close before admitting any member.
+    """
+    sources = {path: (form, set(needs)) for path, form, needs in tree.get("privateShapes", ())
+               if form in {"RegionRect", "RegionCircle"}}
+    anchors = {key for key, _, _ in tree.get("startupRegions", ())}
+    edges = {}
+    for alias, writer, origins, needs in tree.get("shapeArguments", ()):
+        if not origins or not proven(needs):
+            continue
+        identifiers = {alias, writer.split("/")[0], *(path.split(".")[0].split("[")[0] for path in origins)}
+        if not shared.isdisjoint(identifiers) or not anchors.isdisjoint(origins):
+            continue
+        if not all(path in sources and writer in sources[path][1] for path in origins):
+            continue
+        if len({sources[path][0] for path in origins}) != 1:
+            continue
+        edges[writer] = alias, origins
+
+    # A rejected sibling writer can invalidate a previously plausible route.
+    # Do not let an unverified call turn into a general-purpose reader.
+    while edges:
+        failed = {writer for writer, (_, origins) in edges.items()
+                  if any(not proven(sources[path][1] - edges.keys()) for path in origins)}
+        if not failed:
+            break
+        for writer in failed:
+            del edges[writer]
+    for writer, (alias, origins) in sorted(edges.items()):
+        yield alias, sources[origins[0]][0], writer, tuple(origins)
+
+
 if __name__ == "__main__":
     import sys
     from pathlib import Path

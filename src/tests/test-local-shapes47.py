@@ -26,6 +26,7 @@ assert worker[2]=={"localcircle":1,"localrect":1},worker[2]
 assert int(re.search(r"region\[(\d+)\] uwDatalocalcircle1;",runtime)[1])>=513
 assert "UMSW_SaveShape(k,uwDatalocalrect1[i],false)" in runtime
 assert "UMSW_ValidShape(" in runtime
+assert "UMSW_RebuildShape(k,true,null)" in runtime
 assert "uw47SameBankSession" not in runtime
 for expr in ("Consume(zone);","other=zone;","zone=other;","RegionSetOffset(zone,pos);",
              "RegionAddRegion(zone,other);","zone=RegionRect(1,2,3,4);","if (zone==other) {}",
@@ -37,10 +38,10 @@ assert local_shapes("region zone;", "", "zone=RegionCircle(p,r);Use(RegionGetCen
                     [("region","zone")])=={"zone":"localcircle"}
 print("PASS Recovery accepts private primitive shapes and rejects mutation, alias and identity escapes")
 
-src=galaxy("WaitShapes")
+src=galaxy("WaitShapes")+"\n"+galaxy("PrivateRegion").replace("UMSF47_", "UMSW_")
 src=re.sub(r"^(?:bool|void|region) (UMSW_\w+)\(",r"function \1(",src,flags=re.M)
-src=re.sub(r"(?<=[(,])(?:bool|string|region) (?=\w+[,)])","",src)
-src=re.sub(r"^    (?:int|fixed|point) ","    let ",src,flags=re.M)
+src=re.sub(r"(?<=[(,])(?:bool|string|region|point) (?=\w+[,)])","",src)
+src=re.sub(r"^    (?:int|fixed|point|region) ","    let ",src,flags=re.M)
 vm=quickjs.Context()
 vm.eval("""
 let saved={},errors=[];
@@ -73,6 +74,32 @@ for(let i=0;i<100;i++){
 errors.length===0""")
 assert vm.eval('UMSW_SaveShape("k",RegionRect(0,0,1,2),true);errors.length===1')
 print("PASS primitive shape bank round trips x100 with null, wrong kind and missing bounds")
+
+# One producer can be overwritten repeatedly while its old workers sleep.
+assert vm.eval("""
+errors=[];
+for (let i=0; i<100; i++){
+ let box=RegionCircle([i,1],1.25);
+ const before=JSON.stringify(box);
+ UMSW_SaveShape("old",box,true);
+ box=RegionCircle([i+1,2],2);
+ UMSW_SaveShape("inbox",box,true);
+ const next=JSON.stringify(box);
+ box=null;
+ saved=JSON.parse(JSON.stringify(saved));
+ for(let pass=0;pass<2;pass++){
+   const a=UMSW_RebuildShape("old",true,null);
+   box=UMSW_RebuildShape("inbox",true,null);
+   if(JSON.stringify(a)!==before || JSON.stringify(box)!==next || a===box)throw Error("worker overwritten");
+   box=RegionCircle([i,3],0.5);
+ }
+}
+if(errors.length)throw Error("unexpected verification failure");
+const makeRect=RegionRect;
+RegionRect=(a,b,c,d)=>makeRect(a+1,b,c,d);
+UMSW_RebuildShape("old",true,null)===null && errors.length===1
+""")
+print("PASS paired asynchronous region copies x100, repeated restore and geometry readback")
 
 from ums_scenario.analysis.region_readers import map_readers
 from ums_scenario.analysis.call_graph import functions

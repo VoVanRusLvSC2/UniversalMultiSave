@@ -113,6 +113,7 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
         lines.append(galaxy("MaskValue").replace("@prefix","UMSW47_"))
     if "localrect" in widths or "localcircle" in widths:
         lines.append(galaxy("WaitShapes"))
+        lines.append(galaxy("PrivateRegion").replace("UMSF47_", "UMSW_"))
     if "region" in widths:
         from .regions import region_runtime
         lines.append(region_runtime(regions,startup_regions))
@@ -207,7 +208,7 @@ def frame_io(workers, skipped, unsafe=(), install=(), refresh=(), observed=False
             elif kind in ("localcircle", "localrect"):
                 circle = str(kind == "localcircle").lower()
                 save = f"UMSW_SaveShape(k,{v},{circle});"
-                load = f"{v}=UMSW_LoadShape(k);"
+                load = f"{v}=UMSW_RebuildShape(k,{circle},null);"
                 owners = any_of(f"owner=={o}" for o,m in by_kind[kind] if m>=j)
                 checks.append(f'        if (({owners}) && !UMSW_ValidShape(k+"{kind}{j}",{circle})) {{ DataTableSetString(true,"UMS.Block","Invalid wait shape "+k); return false; }}')
             elif kind == "region":

@@ -1,9 +1,11 @@
 // A library-style async action can hand a startup region to a worker via
 // a global. Preserve the region identity, including an unused null slot.
-function umsRegionArguments(file,text,startup) {
+function umsRegionArguments(file,text,startup,shapes,forwarded) {
     const tag=n=>n && sdk_utils.getKindName(n.kind);
     const spell=n=>text.slice(n.pos,n.end).trim();
     const owners=new Set(startup.filter(r=>r[2]).map(r=>r[0]));
+    const geometry=new Map(shapes.filter(([,form])=>form==="RegionRect" || form==="RegionCircle")
+        .map(([key,form])=>[key,form]));
     const globals=new Map(), funcs=new Map(), escaped=new Set(), calls=new Map();
     for(const n of file.statements) {
         if(tag(n)==="VariableDeclaration" && spell(n.type)==="region" && !n.initializer)
@@ -13,7 +15,7 @@ function umsRegionArguments(file,text,startup) {
             funcs.set(spell(n.name),n);
         }
     }
-    if(!owners.size || !globals.size) return [];
+    if((!owners.size && !geometry.size) || !globals.size) return [];
     function nodes(root,visit) {
         const stack=[root];
         while(stack.length) {
@@ -23,7 +25,18 @@ function umsRegionArguments(file,text,startup) {
         }
         return true;
     }
-    const reader=(ref)=>{
+    const requirements=new Map();
+    const reader=(id,ref)=>{
+        // For a copy by geometry a consumer may use only proved read-only
+        // arguments. Keep helper obligations separate from the owner calls.
+        if(geometry.size) {
+            const need=umsShapeRead(ref,spell,tag);
+            if(need===null) return false;
+            if(need==="") return tag(ref.parent)!=="CallExpression" || !funcs.has(spell(ref.parent.expression));
+            if(!requirements.has(id)) requirements.set(id,new Set());
+            requirements.get(id).add(need);
+            return true;
+        }
         const p=ref.parent;
         if(tag(p)!=="CallExpression" || p.arguments[0]!==ref) return false;
         const fn=spell(p.expression);
@@ -45,7 +58,7 @@ function umsRegionArguments(file,text,startup) {
                 calls.get(id).push(p);
             } else if(tag(p)!=="FunctionDeclaration" || p.name!==n) escaped.add(id);
         }
-        if(!globals.has(id) || n===globals.get(id) || reader(n)) return;
+        if(!globals.has(id) || n===globals.get(id) || reader(id,n)) return;
         if(tag(p)==="BinaryExpression" && p.left===n && spell(p.operatorToken)==="=" &&
            tag(p.parent)==="ExpressionStatement" && tag(p.right)==="Identifier" && !writers.has(id)) {
             writers.set(id,p.right);
@@ -54,7 +67,7 @@ function umsRegionArguments(file,text,startup) {
         if(tag(p)==="VariableDeclaration" && p.initializer===n && spell(p.type)==="region") {
             const owner=enclosing(p);
             if(owner && p.parent===owner.body && nodes(owner.body,r=>
-                tag(r)!=="Identifier" || r===p.name || spell(r)!==spell(p.name) || reader(r))) return;
+                tag(r)!=="Identifier" || r===p.name || spell(r)!==spell(p.name) || reader(id,r))) return;
         }
         rejected.add(id);
     });
@@ -69,18 +82,26 @@ function umsRegionArguments(file,text,startup) {
         const targets=new Set();
         if(!sites.every(site=>{
             if(site.arguments.length!==fn.parameters.length) return false;
-            const arg=site.arguments[slot],key=spell(arg);
-            if(!owners.has(key)) return false;
-            let root=arg;
-            while(tag(root)==="PropertyAccessExpression") root=root.expression;
+            let root=site.arguments[slot], suffix="";
+            while(["PropertyAccessExpression","ElementAccessExpression"].includes(tag(root))) {
+                suffix=(tag(root)==="ElementAccessExpression"?"[]":"."+spell(root.name))+suffix;
+                root=root.expression;
+            }
+            const key=spell(root)+suffix;
+            if(!owners.has(key) && !geometry.has(key)) return false;
             if(tag(root)!=="Identifier") return false;
             const caller=enclosing(site);
-            if(!caller || !nodes(caller,r=>!["Parameter","VariableDeclaration"].includes(tag(r)) ||
+            if(!caller || !nodes(caller,r=>!["Parameter","ParameterDeclaration","VariableDeclaration"].includes(tag(r)) ||
                 !r.name || spell(r.name)!==spell(root))) return false;
             targets.add(key);
             return true;
         })) continue;
-        output.push([id,name,[...targets].sort()]);
+        const refs=[...targets].sort(), needs=[...(requirements.get(id)||[])].sort();
+        if(!needs.length && refs.every(x=>owners.has(x))) {
+            output.push([id,name,refs]);
+        } else if(refs.every(x=>geometry.has(x) && geometry.get(x)===geometry.get(refs[0]))) {
+            forwarded.push([id,name+"/"+fn.parameters.length+"/"+slot,refs,needs]);
+        }
     }
     return output;
 }

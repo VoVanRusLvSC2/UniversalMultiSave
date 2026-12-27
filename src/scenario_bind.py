@@ -821,7 +821,8 @@ def expand(
                 doodads=scripts.identities.get("doodad",()), worker_triggers=scripts.worker_triggers,
                 startup_regions=scripts.startup_regions, markers=markers, staged_bindings=scripts.staged_bindings,
                 library_loops=scripts.library_loops, control_locals=scripts.control_locals,
-                frame_controls=frame_controls, wait_control_sites=scripts.wait_control_sites
+                frame_controls=frame_controls, wait_control_sites=scripts.wait_control_sites,
+                shape_inputs=scripts.shape_inputs
             )
         code, script_guards = gate_callbacks(root, code, locals_, scripts.handles)
         wait_report += "".join(entry + "\n" for entry in script_guards)

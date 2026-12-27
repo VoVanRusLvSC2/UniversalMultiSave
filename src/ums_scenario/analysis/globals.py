@@ -170,6 +170,7 @@ class ScriptState:
     camera_sites: int = 0
     mixed_regions: dict = field(default_factory=dict)
     private_shapes: dict = field(default_factory=dict)
+    shape_inputs: dict = field(default_factory=dict)
     identities: dict = field(default_factory=dict)
     region_ids: tuple = ()
     motion_ids: tuple = ()
@@ -320,7 +321,10 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
                 region_candidates.append(i)
                 recipe = json.dumps(ops, ensure_ascii=True, separators=(",",":"))
                 result.warnings.append(f"RegionBatch49\t{paths[i]}:{line}\t{owner}\t{recipe}")
-        for key,kind,needs in index(src).get("privateShapes",()):
+        tree = index(src)
+        if tree["errors"]:
+            continue
+        for key,kind,needs in tree.get("privateShapes",()):
             # A shape may be authored entirely inside one include. Its own
             # constructor calls are already verified by that file's AST.
             if kind.startswith("MixedRect49:"):
@@ -343,6 +347,13 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
         # closure, including callers, shadowing and writes in other files.
         closure=index("\n".join(sources))
         anchors=() if closure["errors"] else closure.get("startupRegions",())
+        if not closure["errors"] and closure.get("shapeArguments"):
+            from .region_readers import forwarded_shapes
+            shared = result.include_names - result.private_include_names
+            for alias, form, writer, origins in forwarded_shapes(closure, shared, proven_readers):
+                result.private_shapes.update(dict.fromkeys((*origins, alias), form))
+                result.shape_inputs[alias] = "localcircle" if form == "RegionCircle" else "localrect"
+                result.warnings.append(f"ShapeArgument50\tregion\t{alias}\t{form}\t{writer}\t{','.join(origins)}")
         result.startup_regions=tuple(sorted((key,recipe) for key,recipe,_ in anchors
             if key not in result.private_shapes
             and not any(s in key for s in ("UMSW_","uwRegionCursor","uwRecentRegionKey"))))

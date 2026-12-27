@@ -109,7 +109,7 @@ function umsRegionReaders(source) {
 
 // Portable only if a local has no observable identity or external mutations.
 // Distinguish assignments from reads even in nested calls and short circuits.
-function umsLocalShapes(source, names, readers) {
+function umsLocalShapes(source, names, readers, forwarded="{}") {
     const file=umsAnalysisFile("shapes.galaxy",source);
     if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return "{}";
     const tag=n=>n && sdk_utils.getKindName(n.kind);
@@ -117,18 +117,31 @@ function umsLocalShapes(source, names, readers) {
     const allowed=new Set(JSON.parse(names));
     const made=new Map(), unsafe=new Set(), declared=new Set();
     const proven=new Set(JSON.parse(readers));
+    const slots=new Map(Object.entries(JSON.parse(forwarded)));
+    function assign(id,expr) {
+        let kind=null;
+        if(tag(expr)==="CallExpression") {
+            const f=spell(expr.expression);
+            kind=f==="RegionCircle" && expr.arguments.length===2 ? "localcircle" :
+                 f==="RegionRect" && expr.arguments.length===4 ? "localrect" : null;
+        } else if(tag(expr)==="Identifier") {
+            kind=slots.get(spell(expr));
+        }
+        if(!kind || (made.has(id) && made.get(id)!==kind)) unsafe.add(id);
+        else made.set(id,kind);
+    }
     function visit(node) {
         if (tag(node)==="Identifier" && allowed.has(spell(node))) {
             const id=spell(node), p=node.parent;
-            if (tag(p)==="VariableDeclaration" && p.name===node && !p.initializer && !declared.has(id)) {
+            if (tag(p)==="VariableDeclaration" && p.name===node && !declared.has(id)) {
                 declared.add(id);
+                if (p.initializer) {
+                    if (tag(p.initializer)==="Identifier") assign(id,p.initializer);
+                    else unsafe.add(id);
+                }
             } else if (tag(p)==="BinaryExpression" && p.left===node && spell(p.operatorToken)==="="
-                     && tag(p.parent)==="ExpressionStatement" && tag(p.right)==="CallExpression") {
-                const f=spell(p.right.expression);
-                const kind=f==="RegionCircle" && p.right.arguments.length===2 ? "localcircle" :
-                           f==="RegionRect" && p.right.arguments.length===4 ? "localrect" : null;
-                if (!kind || (made.has(id) && made.get(id)!==kind)) unsafe.add(id);
-                else made.set(id,kind);
+                     && tag(p.parent)==="ExpressionStatement") {
+                assign(id,p.right);
             } else {
                 const reader=umsShapeRead(node,spell,tag);
                 if (reader===null || (reader && !proven.has(reader))) unsafe.add(id);

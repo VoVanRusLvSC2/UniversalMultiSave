@@ -46,7 +46,7 @@ def timer_context(actions, code):
     ], init
 
 
-def wait_worker(name, body, owner, code="", film=False, *, readers=(), markers=(), timed_markers=(), staging=None, staged_bindings=None, control_locals=(), control_slots=None, overlays=None, frame_controls=None, inferred_slots=None):
+def wait_worker(name, body, owner, code="", film=False, *, readers=(), shape_inputs=None, markers=(), timed_markers=(), staging=None, staged_bindings=None, control_locals=(), control_slots=None, overlays=None, frame_controls=None, inferred_slots=None):
     """Build a trigger worker without reevaluating original GUI conditions."""
     if "// Actions" not in body:
         raise ValueError("blocking call or custom prologue")
@@ -274,7 +274,7 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), markers=(
     # Do not remap counters that are subsequently overwritten or incremented.
     masked_actions = clean(actions)
     from .regions import local_shapes
-    geometry = local_shapes(declarations, initial, actions, data, readers)
+    geometry = local_shapes(declarations, initial, actions, data, readers, shape_inputs)
     frame_handles = {}
     if frame_controls:
         eligible = {var for kind, var in data if kind == "int" and var.isidentifier()

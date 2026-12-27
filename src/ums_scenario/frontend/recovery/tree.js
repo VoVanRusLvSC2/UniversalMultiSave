@@ -627,7 +627,9 @@ function umsIndex(file,text,full,host) {
         if (text.includes("RegionRect") || text.includes("RegionCircle")) {
             result.privateShapes=umsGlobalShapes(file,text);
             result.startupRegions=umsStartupRegions(file,text);
-            result.regionArguments=umsRegionArguments(file,text,result.startupRegions);
+            result.shapeArguments=[];
+            result.regionArguments=umsRegionArguments(file,text,result.startupRegions,
+                result.privateShapes,result.shapeArguments);
         }
         if (text.includes("gv_") || text.includes("Dialog")) result.widgets = umsWidgets(file,text,lazy,new Map(result.stockRecipes),stockWriters);
     }

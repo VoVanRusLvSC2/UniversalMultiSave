@@ -341,7 +341,7 @@ def guard_waits(root, node, body):
 GUARD_RUNTIME = galaxy("WaitGuard")
 
 
-def delayed_library_entries(root, code, next_owner, readers=()):
+def delayed_library_entries(root, code, next_owner, readers=(), shape_inputs=None):
     """Move a single initial game delay to a map worker. Keep the original GUI tail."""
     mask = clean(code)
     changes = []
@@ -413,7 +413,7 @@ def delayed_library_entries(root, code, next_owner, readers=()):
                 + name
                 + ",false,true);\n    }\n    return true;"
             )
-            worker, num, counts = wait_worker(f"uwMap[{owner}]", text, owner, readers=readers)
+            worker, num, counts = wait_worker(f"uwMap[{owner}]", text, owner, readers=readers, shape_inputs=shape_inputs)
             changes.extend(
                 [
                     (start.start(), start.end()),
@@ -431,7 +431,7 @@ def delayed_library_entries(root, code, next_owner, readers=()):
     return code, extra
 
 
-def helper_entries(root, code, helpers, next_owner):
+def helper_entries(root, code, helpers, next_owner, shape_inputs=None):
     """Give an otherwise uncalled GUI action a real continuation for later direct use."""
     functions = []
 
@@ -515,7 +515,7 @@ def helper_entries(root, code, helpers, next_owner):
         )
         try:
             flat, _ = flatten_calls(entry, helpers)
-            worker, num, counts = wait_worker("TriggerGetCurrent()", flat, owner, readers=helpers.region_readers)
+            worker, num, counts = wait_worker("TriggerGetCurrent()", flat, owner, readers=helpers.region_readers, shape_inputs=shape_inputs)
         except (ValueError, RecursionError):
             continue
         if num != waits or len(worker.encode("utf8")) > MAX_WORKER_BYTES:
@@ -573,14 +573,14 @@ def extra_entries(workers, entries, report):
     return install, callbacks
 
 
-def expand_waits(root, code, cinema=False, local_code="", local_files=None, regions=(), doodads=(), worker_triggers=None, startup_regions=(), markers=(), staged_bindings=None, library_loops=None, control_locals=None, frame_controls=None, wait_control_sites=None):
+def expand_waits(root, code, cinema=False, local_code="", local_files=None, regions=(), doodads=(), worker_triggers=None, startup_regions=(), markers=(), staged_bindings=None, library_loops=None, control_locals=None, frame_controls=None, wait_control_sites=None, shape_inputs=None):
     """Replace supported trigger actions only in the generated components copy."""
     overlays={}
     staging={}
     inferred_slots = {}
     timed_markers = set()
     def bound_worker(*args,**kwargs):
-        result=wait_worker(*args, readers=helpers.region_readers, markers=markers, timed_markers=timed_markers, staging=staging, overlays=overlays, staged_bindings=staged_bindings, frame_controls=frame_controls, inferred_slots=inferred_slots, **kwargs)
+        result=wait_worker(*args, readers=helpers.region_readers, shape_inputs=shape_inputs, markers=markers, timed_markers=timed_markers, staging=staging, overlays=overlays, staged_bindings=staged_bindings, frame_controls=frame_controls, inferred_slots=inferred_slots, **kwargs)
         if result[2].get("doodad") and not doodads:
             raise ValueError("unresolved placed doodad")
         return result
@@ -597,9 +597,9 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
         raise ValueError(f"Expanded supports {MAX_OWNERS} map triggers.")
     nodes = trigger_nodes(names, root)
     helpers = helper_graph(code, local_code)
-    code, library = delayed_library_entries(root, code, len(names) + 1, helpers.region_readers)
+    code, library = delayed_library_entries(root, code, len(names) + 1, helpers.region_readers, shape_inputs)
     code, standalone = helper_entries(
-        root, code, helpers, len(names) + len(library) + 1
+        root, code, helpers, len(names) + len(library) + 1, shape_inputs
     )
     workers = {}
     specialized = set()
