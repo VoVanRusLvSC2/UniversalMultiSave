@@ -346,7 +346,7 @@ def _verify_selection(row, expected, bodies, workers):
 
 
 # Both direct and resumed dispatches can reference fixed slots. Player
-# lookups are accepted only in the direct form, before any suspension.
+# lookups after a wait require the original event player in the same frame.
 _LOCAL_TARGET = r"[a-zA-Z_]\w*(?:\.\w+)*(?:\[(?:0|[1-9]\d*)\])?"
 
 
@@ -386,7 +386,8 @@ def _local_hits(words, alias, target):
 
 def _resumed_local_hits(words, owner, alias, target):
     """Match the compiler's guarded switch and the event frame it resumes from."""
-    if not re.fullmatch(_LOCAL_TARGET, target) or words.count(alias)<2:
+    player_target = re.fullmatch(r"[a-zA-Z_]\w*\[EventPlayer\(\)\]", target)
+    if not (player_target or re.fullmatch(_LOCAL_TARGET, target)) or words.count(alias)<2:
         return 0
     code = " ".join(words)
     assignments = [j for j,w in enumerate(words) if w==alias and words[j+1:j+2]==["="]]
@@ -401,6 +402,24 @@ def _resumed_local_hits(words, owner, alias, target):
             or f"{slot[1]}[uwSlot]=uwEventDialogControl;" not in "".join(words)
             or sum(w=="uwEventDialogControl" and words[i+1:i+2]==["="] for i,w in enumerate(words))!=2):
         return 0
+    selector = _LOCAL_TARGET
+    if player_target:
+        # Validate both slot columns before matching the generated branch.
+        # A current-player query on resume would select a different button.
+        player = re.search(r"uwEventPlayer=(uwDataplayer\d+)\[uwSlot\];", prefix)
+        if (not player or prefix.count("uwEventPlayer=EventPlayer();")!=1 or
+                sum(w=="uwEventPlayer" and words[i+1:i+2]==["="] for i,w in enumerate(words))!=2):
+            return 0
+        def stores(field, var):
+            return [i for i,w in enumerate(words) if w==field and
+                    words[i+1:i+7]==["[","uwSlot","]","=",var,";"]]
+
+        seats = stores(player[1],"uwEventPlayer")
+        clicks = stores(slot[1],"uwEventDialogControl")
+        if not seats or len(seats)!=len(clicks) or any(abs(a-b)!=7 for a,b in zip(seats,clicks)):
+            return 0
+        target = target.replace("[EventPlayer()]","[uwEventPlayer]")
+        selector = r"[a-zA-Z_]\w*\[uwEventPlayer\]"
     for j in assignments:
         if j==start:
             continue
@@ -425,7 +444,7 @@ def _resumed_local_hits(words, owner, alias, target):
         except ValueError:
             return 0
         arm = re.fullmatch(r"if\((?:false|\(uwPc>=\d+&&uwPc<=\d+\))\|\|\(uwPc==0&&\("+
-                           re.escape(alias)+r"==("+_LOCAL_TARGET+r")\)\)\)", "".join(words[j:end]))
+                           re.escape(alias)+r"==("+selector+r")\)\)\)", "".join(words[j:end]))
         if not arm:
             return 0
         hits += arm[1]==target

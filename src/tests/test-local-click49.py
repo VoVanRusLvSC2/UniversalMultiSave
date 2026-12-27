@@ -121,3 +121,25 @@ for text in (indexed(scalar), indexed(packed)):
             continue
         raise AssertionError(target)
 print("literal member click routes passed")
+
+# Resume a per-player switch only when both columns travel together.
+from ums_scenario.verification.click_routes import _resumed_local_hits
+
+dynamic = worker.replace("cursor==gv_a", "cursor==gv_a[uwEventPlayer]").replace(
+    "cursor==gv_b", "cursor==gv_b[uwEventPlayer]").replace(
+    "uwEventDialogControl=uwDatacontrol2", "uwEventPlayer=uwDataplayer1[uwSlot];uwEventDialogControl=uwDatacontrol2").replace(
+    "uwEventDialogControl=EventDialogControl", "uwEventPlayer=EventPlayer();uwEventDialogControl=EventDialogControl").replace(
+    "uwDatacontrol2[uwSlot]=uwEventDialogControl", "uwDataplayer1[uwSlot]=uwEventPlayer;uwDatacontrol2[uwSlot]=uwEventDialogControl")
+
+
+def resumed(code):
+    return _resumed_local_hits([token.text for token in tokens(code)], "gt", "cursor", "gv_b[EventPlayer()]")
+
+
+assert resumed(dynamic)==1
+for old,new in (("uwEventPlayer=EventPlayer()", "uwEventPlayer=1"),
+                ("uwEventPlayer=uwDataplayer1", "uwEventPlayer=uwDataplayer2"),
+                ("uwDataplayer1[uwSlot]=uwEventPlayer;", ""),
+                ("gv_b[uwEventPlayer]", "gv_b[EventPlayer()]"),
+                ("cursor=uwEventDialogControl;", "uwEventPlayer=2;cursor=uwEventDialogControl;")):
+    assert not resumed(dynamic.replace(old,new)),old

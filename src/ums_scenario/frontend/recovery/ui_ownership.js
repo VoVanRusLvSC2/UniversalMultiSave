@@ -1556,6 +1556,7 @@ function umsWidgets(file,text,lazy=[]) {
         !unsafeNative.has(widgetOwners[site][0]) && !selectionUses.has(widgetOwners[site][0]));
     const registeredLists=listControls.filter(([site])=>genericEvents &&
         !unsafeNative.has(widgetOwners[site][0]) && !selectionUses.has(widgetOwners[site][0]));
+    effects49.broadcastClicks(broadcasts);
     const controlEffects=effects49.collect([...registeredLists,...registeredEdits,...independent,...anchored,...dispatchControls.map(([row])=>row)],widgetOwners);
     const branchRuns=[];
     const branchFactories=umsBranchFactories(file,{tag,spell,call,sdkUI,defs,shadows},branchRuns);

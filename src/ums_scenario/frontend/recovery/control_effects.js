@@ -165,6 +165,15 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,artworkBorrow,
         }
         return localTests.has(ref);
     }
+    // Broadcast handles are published in a separate loop, so they have
+    // no per-seat raw allocation to drive the normal effect collection.
+    function broadcastClicks(sites) {
+        for(const name of new Set(sites.map(s=>s.name))) {
+            for(const ref of uses.get(name+"[]") || []) {
+                if(tag(ref.parent)==="BinaryExpression" && !localTests.has(ref)) localClick(ref);
+            }
+        }
+    }
     function observe(id,node) {
         if(!uses.has(id)) uses.set(id,[]);
         uses.get(id).push(node);
@@ -626,5 +635,5 @@ function umsControlEffects({tag,spell,call,defs,sdkUI,hiddenCalls,artworkBorrow,
         }
         return output;
     }
-    return {slotEffects,slotWrites,gridAnchors,fixedBorrows,staged,stagedPositions,priorPositions,selectors,literalAnchors,anchorRun,placements,localRoutes,observe,factory,collect,windows,literalCells,delayedClicks};
+    return {broadcastClicks,slotEffects,slotWrites,gridAnchors,fixedBorrows,staged,stagedPositions,priorPositions,selectors,literalAnchors,anchorRun,placements,localRoutes,observe,factory,collect,windows,literalCells,delayedClicks};
 }
