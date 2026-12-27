@@ -140,3 +140,19 @@ for old,new in (("gv_pages[3]=", "gv_pages[i]="),
     assert old in source
     assert "PanelShell50" not in compile_ui(source.replace(old,new))[2]
 print("PASS ambiguous publishes, dynamic artwork, noninstant fades and suspension reject shell replay")
+
+# Registered widgets generate their own ownership guards between shell phases.
+_,mixed,mixed_report=compile_ui(source+"""
+int gv_dialog; int gv_meter;
+void Meter() {
+    DialogCreate(480,240,c_anchorCenter,0,0,true);
+    gv_dialog=DialogLastCreated();
+    DialogControlCreate(gv_dialog,c_triggerControlTypeProgressBar);
+    gv_meter=DialogControlLastCreated();
+    libNtve_gf_SetDialogItemMinimumValue(gv_meter,0.0,PlayerGroupAll());
+    libNtve_gf_SetDialogItemMaximumValue(gv_meter,100.0,PlayerGroupAll());
+}
+""")
+assert "WidgetPreflight\tControl\tgv_meter" in mixed_report
+assert "UMSP50_Shell"+binding_key("gv_window","Dialog")+"(3)" in mixed
+verify_worker(mixed)
