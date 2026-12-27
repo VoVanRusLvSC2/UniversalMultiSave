@@ -404,6 +404,33 @@ function umsCursorExit({tag,spell,call,defs,hiddenCalls,sdkUI,stockType,safeArgu
         }
         return true;
     }
+    function timedMotion(block,lhs) {
+        if(tag(block)!=="Block" || tag(lhs)!=="Identifier" || !hiddenCalls.has(spell(lhs))) return false;
+        // Only a named target survives a suspension. Check every nested
+        // operand and keep walking the outer suffix for the zero-trip path.
+        let moved=false, ticks=0;
+        for(const stmt of block.statements) {
+            if(tag(stmt)!=="ExpressionStatement") return false;
+            const e=stmt.expression, name=call(e);
+            if(name==="Wait") {
+                if(!moved || defs.has(name) || hiddenCalls.has(name) || e.arguments.length!==2 ||
+                   tag(e.arguments[0])!=="NumericLiteral" || spell(e.arguments[1])!=="c_timeGame" ||
+                   shadowedConstants.has("c_timeGame")) return false;
+                ticks++;
+                moved=false;
+                continue;
+            }
+            if(name==="libNtve_gf_SetDialogItemRotation" && sdkUI(e) &&
+               spell(e.arguments[0])===spell(lhs) && safeArguments(e.arguments.slice(1))) {
+                moved=true;
+                continue;
+            }
+            if(tag(e)!=="BinaryExpression" || !["+=","-="].includes(spell(e.operatorToken)) ||
+               tag(e.left)!=="Identifier" || spell(e.left)===spell(lhs) ||
+               tag(e.right)!=="NumericLiteral") return false;
+        }
+        return ticks>0 && !moved;
+    }
     // Check paths that may still observe the incoming control. A break
     // leaves the cursor intact, so the caller always scans the loop exit.
     // Once an unconditional constructor executes, later reads in that
@@ -544,7 +571,7 @@ function umsCursorExit({tag,spell,call,defs,hiddenCalls,sdkUI,stockType,safeArgu
                 if(!axes?.length && loopBody(stmt.statement)) continue;
             }
             if(!axes?.length && tag(stmt)==="WhileStatement" &&
-               independent([stmt.expression]) && loopBody(stmt.statement)) continue;
+               independent([stmt.expression]) && (loopBody(stmt.statement) || timedMotion(stmt.statement,lhs))) continue;
             // A plain suspension is not evidence that the cursor is safe.
             // Admit only the literal game-time step of an observed fade.
             const wait=stmt.expression;
@@ -660,12 +687,12 @@ function umsDispatchTail(file,{tag,spell,call,defs,hiddenCalls,stockType,safeArg
         return null;
     }
     const workerExit=umsWorkerExit(file,{tag,spell,call,defs,hiddenCalls,stockType,native,triggerUses,target});
-    return function proof(list,start,scalar,member){
+    return function proof(list,start,scalar,member,fixedCell=false){
         if(member || scalar) {
             const proof=workerExit(list,start);
             if(proof) return proof;
         }
-        if(scalar) {
+        if(scalar || fixedCell) {
             const symbols=sequence(list,start);
             if(symbols) return symbols;
         }

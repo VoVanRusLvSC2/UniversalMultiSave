@@ -236,3 +236,38 @@ for old,new in (
     assert old in pipeline
     assert "gv_images" not in isolated_effects(facts(pipeline.replace(old,new)),[]), old
 print("PASS nested worker parameter transfer and terminal dispatch")
+
+# A literal cell has no loop selector to invalidate at suspension.
+first = src.split("    TriggerEnable(next,true);")[0]
+last = src[src.index("    return true;"):]
+create = next(s for s in src.splitlines() if "CreateDialogItemLabel" in s)
+burst = first + """
+    TriggerExecute(next,true,false);
+    SoundPlay(SoundLink("clip",-1),PlayerGroupAll(),100.0,0.0);
+    Wait(0.1,c_timeGame);
+""" + create + "\n" + last
+assert "gv_images[]" in isolated_effects(facts(burst),[])
+assert "gv_images[]" not in isolated_effects(facts(burst),["Tick"])
+for bad in (burst.replace("gv_images[3]", "gv_images[testConds]"),
+            burst.replace("100.0,0.0", "100.0,DialogControlLastCreated()"),
+            burst.replace("0.1,c_timeGame", "Mystery(),c_timeGame")):
+    assert not facts(bad)["dispatchControls"]
+
+spin = first.split("    DialogControlFadeTransparency")[0].replace(
+    "int[4] gv_images", "int gv_images; bool gv_play;").replace("gv_images[3]", "gv_images").replace(
+    "    DialogCreate", "    int angle; DialogCreate") + """
+    while(gv_play==true) {
+        libNtve_gf_SetDialogItemRotation(gv_images,angle,PlayerGroupAll());
+        angle+=2;
+        Wait(0.0063,c_timeGame);
+    }
+""" + last
+assert "gv_images" in isolated_effects(facts(spin),[])
+for bad in (spin.replace("angle,Player", "DialogControlLastCreated(),Player"),
+            spin.replace("angle+=2", "angle+=Mystery()"),
+            spin.replace("0.0063", "DialogControlLastCreated()"),
+            spin.replace("    return true;", "    Escape(DialogControlLastCreated()); return true;",1),
+            spin.replace("gv_play==true", "Unknown()"),
+            spin.replace("gv_images,angle", "gv_panel,angle")):
+    assert "gv_images" not in isolated_effects(facts(bad),[])
+print("PASS named motion after suspension and literal-cell dispatch through audio")
