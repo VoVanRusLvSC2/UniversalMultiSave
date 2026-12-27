@@ -54,6 +54,9 @@ for extra in ("Opaque(gv_selected[seat]);","gv_selected[seat]=9;",
     modified=source.replace("    DialogControlSetVisible", "    "+extra+" DialogControlSetVisible")
     assert "SelectionReadback50" not in generate(modified,[],[],expanded=True)[1],extra
 
+raw = re.sub(r"libNtve_gf_CreateDialogItemButton\(.*?;", "DialogControlCreate(gv_host[i],c_triggerControlTypeButton);",source)
+assert raw!=source and "SelectionReadback50" not in generate(raw,[],[],expanded=True)[1]
+
 key=binding_key("gv_selected[i0]", "Control")
 name="UMSF50_Selection"+key
 start=code.index("bool "+name)

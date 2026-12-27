@@ -113,7 +113,10 @@ def _selection_uses(widgets, graph, includes):
         aliases.setdefault(shape(source), {})[shape(dest)] = dest
     for peers, (name, makers, writes, events, escapes, baseline) in rows:
         claimed = aliases.get(name, {})
-        if (counts[name]!=1 or not claimed or set(peers)!=claimed.keys() or escapes
+        # A raw button may have no caption journal. The GraphControl
+        # preflight requires that baseline even if no later setter ran.
+        if (makers not in (["libNtve_gf_CreateDialogItemButton"], ["libNtve_gf_CreateDialogItemImage"])
+                or counts[name]!=1 or not claimed or set(peers)!=claimed.keys() or escapes
                 or "DialogControlDestroy" in writes or any(counts[a] for a in peers)
                 or any(dest.split("[")[0] in includes for dest in claimed.values())):
             continue
