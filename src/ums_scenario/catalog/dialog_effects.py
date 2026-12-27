@@ -39,6 +39,12 @@ _WINDOW_PRESERVING = {
 # These calls may mutate other objects. They preserve only the
 # window cursor. Never admit them as replayable constructor arguments.
 _OWNER_ONLY = {
+    # These update an existing window. Their arguments are inspected for
+    # allocations independently. Do not replay them as constructor inputs.
+    "DialogSetRenderPriority": "void int int",
+    "DialogSetChannel": "void int int",
+    "DialogSetEnabled": "void int bool",
+    "DialogSetOffscreen": "void int bool",
     # Querying a scalar bank value does not publish a window. Unit
     # restoration can dispatch events and is deliberately absent.
     "BankExists": "bool string int",

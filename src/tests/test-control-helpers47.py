@@ -156,6 +156,16 @@ assert evidence(loop)["helperControls"][0][3]=="#"+str(loop.index("DialogCreate(
 for change in ["DialogCreate(50,50,c_anchorTop,0,0,false);","Wait(1.0,c_timeGame);","Opaque();",
                "MakeButton(DialogLastCreated(),Unknown());"]:
     assert evidence(loop.replace("i+=1;",change+" i+=1;"))["helperControls"][0][3]=="?"
+for setter, value in (("DialogSetRenderPriority","550"),("DialogSetChannel","1"),
+                      ("DialogSetEnabled","true"),("DialogSetOffscreen","false")):
+    operation=f"{setter}(DialogLastCreated(),{value});"
+    with_setter=loop.replace("while (i<8)", operation+" while (i<8)")
+    expected="#"+str(with_setter.index("DialogCreate("))
+    assert evidence(with_setter)["helperControls"][0][3]==expected
+    for invalid in (with_setter.replace(operation,f"{setter}(DialogLastCreated());"),
+                    with_setter.replace(operation,f"{setter}(DialogLastCreated(),Unknown());"),
+                    with_setter+f"void Shadow(int {setter}) {{}}"):
+        assert evidence(invalid)["helperControls"][0][3]=="?"
 print("PASS indexed children resolve outer dialogs only across stable loop back edges")
 
 preset="void Window() { DialogCreate(200,100,c_anchorTop,0,0,false); }\n"+loop.replace(
