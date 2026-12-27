@@ -257,6 +257,8 @@ Format 10 leaves earlier files untouched. Bank size and network limits still app
 
 The src directory includes editable SC2 components, commented Galaxy modules, layout XML, generator and tests. The packed files at the root are ready for testing. The editor compiler generated the GUI function bodies. The source comparison reported zero differences. The JavaScript tests simulate Galaxy native calls. Interactive multiplayer, Battle.net persistence and actual load time need gameplay testing.
 
+Development builds have a separate [12-map coverage report](docs/pre-1.0-coverage.md). The [batch verification guide](docs/recovery-cache.md) covers parallel suites, map preparation, inspection of existing archives and recovery of editable originals. These results apply to the development sources. The downloadable 0.49 files retain their own testing status.
+
 Run from src with Node.js and Python.
 
 ~~~sh
