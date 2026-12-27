@@ -1,0 +1,47 @@
+# Faster local regression builds
+
+From the repository root in PowerShell, point the build at a private local
+cache outside your maps, source checkout and distribution folder.
+
+```powershell
+$env:UMS_AST_CACHE = Join-Path $env:LOCALAPPDATA 'UniversalMultiSave\qa-cache'
+python src/setup_ums.py --prepare 'D:\Maps\Example.SC2Map'
+```
+
+The cache can contain private map data. Use a directory that only you can
+write to. Checksums detect damaged entries, but do not authenticate an
+untrusted cache. Clear the directory between campaigns if disk use grows.
+The build does not depend on these files. Without the variable only bounded
+in-process reuse is enabled. Set it to `off` in a fresh process for a
+reference build without the optional caches.
+
+## What gets reused
+
+- Recovery queries use the exact JS bundle, QuickJS extension for disk
+  entries, export name and typed positional arguments. Project queries
+  include the ordered sources and SDK. Changing a Python emitter keeps
+  reusable pure query results. Changing JS invalidates all query results.
+- The separate project index includes dependency files, settings and
+  analysis rules. Missing dependencies disable that index on disk.
+- Only completed token streams are shared. Tokens are immutable and each
+  consumer gets an independent iterator. Partial scans and lexical errors
+  never publish an entry.
+- Only the distributed library XML is shared across maps. Its bytes, library
+  ID and Python version select the entry. Map triggers are read fresh.
+- Gameplay code generation, report generation, recovery archives and MPQ
+  packing still run for each build. A corrupt cache entry is a miss.
+
+## Reproduce the comparison
+
+```powershell
+python tools/benchmark_recovery.py 'D:\Maps\Example.SC2Map'
+```
+
+Use a clean source map. The benchmark prepares disposable copies with the
+same map ID in three fresh processes. It measures the command including
+packaging and excludes staging the input and comparing the outputs. The
+first run disables the optional caches. The second populates an empty
+directory and the third uses it again. The comparison requires identical
+SHA-256 digests of the published MapScript.galaxy, Triggers and report.tsv.
+Archive container bytes may vary. These checks do not imply native Galaxy
+compilation or gameplay equivalence.

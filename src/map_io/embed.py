@@ -1,5 +1,8 @@
 from pathlib import Path
+from hashlib import sha256
+import os
 import re
+import sys
 import shutil
 import xml.etree.ElementTree as ET
 
@@ -9,14 +12,32 @@ from ums_scenario.installation import LIB
 MOD = Path(__file__).resolve().parents[1] / "UniversalMultiSave.SC2Mod"
 
 
+def _library(path):
+    # Only the distributed library is shared. Each map's own XML, including
+    # editable user triggers, is always read fresh and spliced independently.
+    data = path.read_bytes()
+
+    def serialize():
+        library = ET.fromstring(data).find(f"Library[@Id='{LIB}']")
+        if library is None:
+            raise ValueError("Incomplete UMS distribution.")
+        return ET.tostring(library, encoding="unicode")
+
+    cache = os.getenv("UMS_AST_CACHE")
+    if not cache or cache == "off":
+        return serialize()
+    from ums_scenario.frontend.tree_cache import cached_result
+    key = sha256(f"{sys.version}:{LIB}:".encode() + data).hexdigest()
+    return cached_result(Path(cache) / "embedded-library-v1", key, serialize)
+
+
 def embed(folder):
     """Install the exact editor-generated library and its local art and data."""
     xml=folder/"Triggers"
     text=bind.read(xml)
-    library=ET.parse(MOD/"Triggers").find(f"Library[@Id='{LIB}']")
-    if library is None: raise ValueError("Incomplete UMS distribution.")
+    library=_library(MOD/"Triggers")
     start=text.index(">",text.index("<TriggerData"))+1
-    text=text[:start]+"\n    "+ET.tostring(library,encoding="unicode")+text[start:]
+    text=text[:start]+"\n    "+library+text[start:]
     xml.write_text(text,"utf-8")
     script=folder/"MapScript.galaxy"
     code=bind.read(script)
