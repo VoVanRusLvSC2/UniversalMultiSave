@@ -200,6 +200,10 @@ def built_controls(source, report, graph, raw, children, includes, staged=None, 
     kinds = {name: obj.kinds for name, obj in registry.controls.items() if obj.native}
     supported = {r.split("\t")[2] for r in report if r.startswith("Supported\tControl\t")}
     kinds.update(registry.anchor_types(facts, projected, raw, supported))
+    from ..analysis.list_plan import builder_lists
+    lists = builder_lists(facts, uses, children, includes)
+    for field, (native, *_) in lists.items():
+        kinds.setdefault(field, {native})
     from .staged_children import staged_children, pending_slots
     pending_slots(source, facts, report)
     branches = set()
@@ -282,12 +286,14 @@ def built_controls(source, report, graph, raw, children, includes, staged=None, 
         progress = archived or (kind=="ProgressBar" and codec=="Child" and makers==["DialogControlCreate"]
                     and not events and path not in staged_routes and parent in single
                     and {"DialogControlSetPosition","DialogControlSetSize"} <= set(writes))
-        if (not checkbox and not progress and kind not in {"Label", "Button", "Image"}) or escapes or len(makers)!=1:
+        journal = (codec=="Child" and path in lists and native==lists[path][0]
+                   and path not in guarded and path not in staged_routes)
+        if (not checkbox and not progress and not journal and kind not in {"Label", "Button", "Image"}) or escapes or len(makers)!=1:
             continue
         if not plan.routable(routes):
             continue
         allowed = plan.operations()
-        if archived:
+        if archived or journal:
             allowed.update(plan.writes)
         # A delay between allocation and style can leave an inherited value.
         # Only a single unaliased child can be replaced without affecting z-order.
@@ -337,6 +343,10 @@ def built_controls(source, report, graph, raw, children, includes, staged=None, 
                     for child,*args in facts.get("priorPositions", ()):
                         if child==path:
                             report.append("\t".join(("PriorPosition49","Control",path,*args)))
+        if journal:
+            graph.builder_lists[path] = lists[path]
+            _, offset, selected, labels = lists[path]
+            report.append(f"BuilderRows50\tControl\t{path}\t{selected}\t{labels}\t{offset}")
         graph.built[path] = native, parent, codec
         for fn in sorted(events):
             report.append(f"BuilderEvent49\tControl\t{path}\t{fn}")

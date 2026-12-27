@@ -191,12 +191,19 @@ def verify(stream, ends, rows):
             if field in claims:
                 raise ValueError(f"Duplicate parent route for {field}")
             claims[field] = (route, owner)
+    from ..analysis.list_plan import TYPES, REQUIRED, ALLOWED
+    child_lists = {}
     for _, role, child, parent, native, codec, effects in built:
         route, owner = claims.get(child, (None, None))
         if child in branches and (route!="SplitChild48" or codec!="Raw48"
                                   or branches[child]!=(parent,native,effects)):
             raise ValueError(f"Branch factory mismatch for {child}")
         routes = {"ChildPresence48"} if codec=="Child" else {"ProjectedChild48","SplitChild48"}
+        if native in TYPES:
+            if (codec!="Child" or "[" in child or not REQUIRED <= set(effects.split(",")) <= ALLOWED
+                    or any(line.startswith(f"BuilderEvent49\tControl\t{child}\t") for line in rows)):
+                raise ValueError(f"Unverified stock list properties for {child}")
+            child_lists[child] = native
         if native=="c_triggerControlTypeProgressBar" and child not in refresh_meters:
             from .graph_controls import covered_operations
             writes=set(effects.split(","))
@@ -207,7 +214,7 @@ def verify(stream, ends, rows):
                 or owner!=parent or route not in routes
                 or f"StockPosition\tControl\t{child}" not in rows
                 or (child in checkboxes) != (native=="c_triggerControlTypeCheckBox")
-                or child not in mixed and native not in {"c_triggerControlType"+t for t in ("Label","Image","Button","CheckBox","ProgressBar")}):
+                or child not in mixed and child not in child_lists and native not in {"c_triggerControlType"+t for t in ("Label","Image","Button","CheckBox","ProgressBar")}):
             raise ValueError(f"Incomplete parent builder for {child}")
         built_supported.remove(child)
         key = '"' + binding_key(child, role) + '"'
@@ -249,13 +256,18 @@ def verify(stream, ends, rows):
             if key in list_guards or key in shared_lists:
                 raise ValueError(f"Duplicate list capture {field}")
             shared_lists[key] = "k,p," + kind
-    if selections:
+    for field, kind in child_lists.items():
+        key = '"'+binding_key(field, "Control")+'"'
+        if key in list_guards or key in shared_lists:
+            raise ValueError(f"Duplicate list capture {field}")
+        shared_lists[key] = "k," + field + "," + kind
+    if selections or child_lists or any(r.startswith("BuilderRows50\t") for r in rows):
         from ..templates import galaxy
         guard = "".join(t.text for t in tokens(galaxy("RegisteredList50")))
         if "".join(words).count(guard)!=1:
             raise ValueError("Changed registered list capture")
         from .list_controls import verify_rows
-        verify_rows(words, rows, selections)
+        verify_rows(words, rows, selections, child_lists)
     from .branch_order import verify_runs
     verify_runs(words, ends, rows, built)
     from .staged_children import verify_staged
@@ -275,8 +287,11 @@ def verify(stream, ends, rows):
             if words[j]=="UMSF50_ListCapture":
                 args = "".join(words[j+2:ends[j+1]])
                 if key in shared_lists:
-                    if (fn!="UMS_AutoSave" or shared_lists.pop(key)!=args
-                            or words[j-7:j]!=["if","(","p",">","0",")","{"]
+                    expected = shared_lists.pop(key)
+                    variable = [t.text for t in tokens(expected.split(",")[1])]
+                    width = len(variable)+6
+                    if (fn!="UMS_AutoSave" or expected!=args
+                            or words[j-width:j]!=["if","(",*variable,">","0",")","{"]
                             or words[ends[j+1]+1:ends[j+1]+3]!=[";","}"]):
                         raise ValueError("Changed shared list capture target")
                 elif fn!="UMS_AutoSave" or list_guards.pop(key,None)!=args or words[j-1]!=";":

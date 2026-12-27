@@ -1226,6 +1226,7 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
         if (c && conditionalControls(list[list.indexOf(n.parent)-1],id)) return true;
         // LastCreated remains valid across setters with pure literal/field
         // arguments. Stop at calls that might have created a different widget.
+        let listWrites=false;
         for (let i=list.indexOf(n.parent)-1;i>=0;i--) {
             const expr=list[i].expression, factory=call(expr);
             // Reading LastCreated into a second variable does not invalidate
@@ -1238,6 +1239,11 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
             if (!factory || (!parentArg && !sdkUI(expr))) break;
             if (c ? parentArg || /^(DialogControlCreate(?:InPanel)?(?:FromTemplate)?|libNtve_gf_CreateDialogItem(Image|Button|Label|CheckBox))$/.test(factory)
                   : factory==="DialogCreate") {
+                // List operations are transparent only for the exact typed
+                // constructor and a complete sequence of localized rows.
+                if (listWrites && (factory!=="DialogControlCreate" || !sdkUI(expr) ||
+                    !["c_triggerControlTypePulldown","c_triggerControlTypeListBox"].includes(spell(expr.arguments[1])) ||
+                    !listExit(n,expr,list,i))) return false;
                 const arg=parentArg || expr.arguments[0];
                 let parent=!c ? "#"+expr.pos : call(arg)==="DialogLastCreated" ? ownerOf(list,i)
                     : arg ? path(arg) : "?";
@@ -1274,7 +1280,7 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
                     const proof=listExit(n,expr,list,i);
                     if(proof) {
                         effects49.factory(widgetOwners.length,expr,n,proof.end);
-                        listControls.push([widgetOwners.length,spell(expr.arguments[1]),proof.symbols,proof.labels,proof.selected]);
+                        listControls.push([widgetOwners.length,spell(expr.arguments[1]),proof.symbols,proof.labels,proof.selected,proof.publication]);
                     }
                 }
                 const nativeType=bar ? "c_triggerControlTypeProgressBar" : origin?.kind || stockType(expr);
@@ -1305,6 +1311,10 @@ function umsWidgets(file,text,lazy=[],stockRecipes=new Map(),stockWriters=new Ma
                 if (c) claimSlots.push([id,claimIndices(n.left),n.right.expression.pos]);
                 registrations.push([id,c?"Control":"Dialog",n.right.expression.pos]);
                 return true;
+            }
+            if (c && (factory==="DialogControlAddItem" || factory==="DialogControlSelectItem")) {
+                listWrites=true;
+                continue;
             }
             if (!/^(Dialog(Control)?(Set|Fade)|libNtve_gf_SetDialogItem)/.test(factory)) break;
             const stack=[...expr.arguments];

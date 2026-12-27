@@ -8,7 +8,7 @@ function umsListExit({tag,spell,call,sdkUI,defs,hiddenCalls,safeArguments,
             node.arguments.length===size;
     }
     function layout(e) {
-        return ["DialogControlSetPosition","DialogControlSetSize"].includes(call(e)) &&
+        return ["DialogControlSetPosition","DialogControlSetSize","DialogControlSetVisible"].includes(call(e)) &&
             sdkUI(e) && plain(e.arguments[0],"DialogControlLastCreated",0) &&
             plain(e.arguments[1],"PlayerGroupAll",0) && safeArguments(e.arguments.slice(2));
     }
@@ -31,35 +31,49 @@ function umsListExit({tag,spell,call,sdkUI,defs,hiddenCalls,safeArguments,
     return function proof(n,creator,list,i) {
         const at=list.indexOf(n.parent);
         if(at<=i || shadowedConstants.has(spell(creator.arguments[1])) ||
-           !safeArguments(creator.arguments) || !list.slice(i+1,at).every(s=>
-                tag(s)==="ExpressionStatement" && layout(s.expression))) return null;
-        let end=at+1, selected=0;
+           !safeArguments(creator.arguments)) return null;
+        // Publication does not change the implicit cursor. Inspect both
+        // sides, but keep the exact order for independent packed checks.
+        let end=i+1, selected=0, publication=-1;
         const labels=[];
         for(;end<list.length;end++) {
+            if(end===at) {
+                publication=labels.length+(selected?1:0);
+                continue;
+            }
             const stmt=list[end], e=stmt.expression;
+            if(end<at && !labels.length && tag(stmt)==="ExpressionStatement" && layout(e)) continue;
             if(tag(stmt)!=="ExpressionStatement" || !sdkUI(e) ||
                !plain(e.arguments[0],"DialogControlLastCreated",0) ||
                !plain(e.arguments[1],"PlayerGroupAll",0)) break;
+            if(selected) return null;
             if(call(e)==="DialogControlAddItem" && plain(e.arguments[2],"StringExternal",1) &&
                tag(e.arguments[2].arguments[0])==="StringLiteral") labels.push(spell(e.arguments[2].arguments[0]));
             else if(call(e)==="DialogControlSelectItem" && tag(e.arguments[2])==="NumericLiteral" &&
                     /^[1-9][0-9]*$/.test(spell(e.arguments[2])) && Number(spell(e.arguments[2]))<=labels.length) {
                 selected=Number(spell(e.arguments[2]));
-                end++;
-                break;
             } else return null;
         }
-        if(!labels.length) return null;
+        if(!labels.length || publication<0) return null;
         const owner=n.parent.parent.parent;
-        if(tag(owner)==="FunctionDeclaration" && cursorExit(list,end,n.left,true)) return {end,symbols:[],labels,selected};
+        // The next stock control consumes the cursor unconditionally.
+        // Its arguments still run while the list is the current handle.
+        const nextControl=list[end]?.expression, type=nextControl?.arguments?.[1];
+        const replaces=call(nextControl)==="DialogControlCreate" && sdkUI(nextControl) &&
+            tag(type)==="Identifier" && !shadowedConstants.has(spell(type)) &&
+            !hiddenCalls.has(spell(type)) && umsUIConstants.has(spell(type)) &&
+            /^c_triggerControlType(Slider|EditBox|Pulldown|ListBox|ProgressBar)$/.test(spell(type)) &&
+            safeArguments(nextControl.arguments);
+        if(tag(owner)==="FunctionDeclaration" && (replaces || cursorExit(list,end,n.left,true)))
+            return {end,symbols:replaces?["DialogControlCreate",spell(type)]:[],labels,selected,publication};
         if(end!==list.length || tag(owner)!=="IfStatement" || owner.thenStatement!==n.parent.parent ||
            tag(owner.parent.parent)!=="FunctionDeclaration") return null;
         const outer=owner.parent.statements;
         let next=outer.indexOf(owner)+1;
         if(!next) return null;
         while(next<outer.length && guardedSibling(outer[next])) next++;
-        if(cursorExit(outer,next,n.left,true)) return {end,symbols:[],labels,selected};
+        if(cursorExit(outer,next,n.left,true)) return {end,symbols:[],labels,selected,publication};
         const symbols=dispatchTail(outer,next,false,false);
-        return symbols ? {end,symbols,labels,selected}:null;
+        return symbols ? {end,symbols,labels,selected,publication}:null;
     };
 }

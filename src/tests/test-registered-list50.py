@@ -157,3 +157,41 @@ for old, new in (("UMSF50_ListCapture(k,gv_list", "UMSF50_ListCapture(k,gv_other
         continue
     raise AssertionError(old)
 print("PASS a wrong list capture target or damaged capture guard fails packed verification")
+
+
+def move_claim(program, offset):
+    publication = "    gv_list=DialogControlLastCreated();\n"
+    body = program.replace(publication,"")
+    first = body.index("    DialogControlAddItem(")
+    rows = body[first:].splitlines(keepends=True)
+    rows.insert(offset, publication)
+    return body[:first]+"".join(rows)
+
+
+for kind in ("ListBox", "Pulldown"):
+    for offset in (1, 2, 3):
+        case = move_claim(src.replace("Pulldown", kind), offset)
+        files = {"ui":case}
+        state = scan_scripts(ET.fromstring("<TriggerData/>"), "", files)
+        state.external_triggers = permanent_triggers(case)
+        code, inventory = generate("", [], [], expanded=True, scripts=state)
+        assert "Supported\tControl\tgv_list\t" in inventory, inventory[:450]
+        output = observe_actions(files["ui"], {}, Counter(), {})+"\n"+code
+        candidate = list(tokens(output))
+        verify_registered(candidate, pairs(candidate), inventory.splitlines())
+        verify_click_routes(candidate, pairs(candidate), inventory.splitlines())
+        evidence, = [r for r in inventory.splitlines() if r.startswith("RegisteredRows50\t")]
+        assert evidence.endswith("\t"+str(offset))
+        for bad in (evidence.rsplit("\t",1)[0], evidence+"\t0", evidence[:-1]+"4"):
+            try:
+                verify_rows([t.text for t in candidate], [bad], {"gv_list"})
+            except ValueError:
+                continue
+            raise AssertionError(bad)
+for offset in (1,2,3):
+    case=move_claim(source,offset)
+    for old,new in (("StringExternal", "UserText"), ("PlayerGroupAll()", "PlayerGroupSingle(2)"),
+                    ("c_triggerControlTypePulldown","c_triggerControlTypeButton"),
+                    ("All(),1);","All(),9);"), ('"Path/One"', 'GetText()')):
+        assert not resolve(case.replace(old,new)), new
+print("PASS list publication before, between and after localized rows with exact packed order")

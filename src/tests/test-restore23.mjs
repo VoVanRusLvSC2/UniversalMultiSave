@@ -295,7 +295,8 @@ console.log('PASS two viewers, list deletion and fade restored on a new control 
 // Exercise the generated preflight and final readback against the mod's
 // row codec. Geometry here is a fixture for the separate position verifier.
 {
- load('GraphControl49','UMSF49_CheckJournal','UMSF49_FadeMatches','UMSF50_SeatProperties','UMSF49_SeatRecord','UMSF49_Registered');
+ load('GraphControl49','UMSF49_CheckJournal','UMSF49_FadeMatches','UMSF50_SeatProperties','UMSF49_SeatRecord','UMSF49_Registered',
+      'UMSF50_MeterRange','UMSF49_GraphControl','UMSF49_Built');
  const getParent=api.DialogControlGetDialog;
  const resize=api.UMSX_DialogControlSetSize;
  api.UMSX_DialogControlSetSize=(id,pg,w,h)=>assert.deepEqual([id,w,h],[72,100,60]);
@@ -328,6 +329,13 @@ console.log('PASS two viewers, list deletion and fade restored on a new control 
   store[seat+'pos']='0 0 0';
  }
  const check=before=>api.UMSF49_Registered(key,before?0:72,before?0:100,3,before);
+ const built=before=>api.UMSF49_Built(key,before?0:72,before?0:100,3,before,false);
+ assert(!built(true),'missing child marker');
+ store.ChoiceChild=1;
+ assert(built(true));
+ assert(!built(false),'a future list must disappear');
+ store.ChoiceChild=2;
+ assert(built(true),registry['UMS.Block']);
  const fixed=fs.readFileSync('ums_scenario/galaxy/SharedList50.galaxy','utf8')
   .replaceAll('@key','Choice').replaceAll('@kind','3').replaceAll('@rows','2');
  runFunctions(fixed,['UMSF50_ListChoice']);
@@ -337,6 +345,7 @@ console.log('PASS two viewers, list deletion and fade restored on a new control 
  for(let pass=0;pass<100;pass++){
   api.UMSX_AddItem(72,[1,2],'later');
   api.UMSX_Control(key,72,false);
+  assert(built(false),registry['UMS.VerifyError']);
   assert(shared(false),registry['UMS.VerifyError']);
   assert(check(false),registry['UMS.VerifyError']);
   assert.deepEqual(list(72,1),['first','second']);
@@ -345,6 +354,7 @@ console.log('PASS two viewers, list deletion and fade restored on a new control 
   assert.equal(api.DialogControlGetSelectedItem(72,2),2);
   api.DialogControlSelectItem(72,[1],2);
   assert(!shared(false));
+  assert(!built(false));
   assert(!check(false));
   assert.match(registry['UMS.VerifyError'],/list selection/);
   registry['UMS.VerifyError']='';
@@ -354,6 +364,7 @@ console.log('PASS two viewers, list deletion and fade restored on a new control 
   assert.notEqual(value,undefined);
   delete store[key+field];
   assert(!shared(true),field);
+  assert(!built(true),field);
   assert(!check(true),field);
   assert.match(registry["UMS.Block"],/Control Choice/);
   store[key+field]=value;
@@ -361,7 +372,7 @@ console.log('PASS two viewers, list deletion and fade restored on a new control 
  }
  api.DialogControlGetDialog=getParent;
  api.UMSX_DialogControlSetSize=resize;
- console.log('PASS registered list x100, mapped selection, missing roster, count, label and selection');
+ console.log('PASS registered and builder lists x100, mapped selection, missing roster, count, label and selection');
 }
 
 // An explicit zero selection differs from a missing bank key.

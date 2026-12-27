@@ -1323,7 +1323,9 @@ def generate(
         for field,(kind,count) in sorted(shared_recipes.lists.items()):
             lines.append(galaxy("SharedList50").replace("@key",binding_key(field,"Control"))
                          .replace("@kind",kind).replace("@rows",str(count)))
-    if (shared_recipes and shared_recipes.lists) or any(row.startswith("RegisteredRows50\t") for row in report):
+    if graph.builder_lists:
+        signature=(signature,"builder-lists50",sorted(graph.builder_lists.items()))
+    if (shared_recipes and shared_recipes.lists) or graph.builder_lists or any(row.startswith("RegisteredRows50\t") for row in report):
         lines.append(galaxy("RegisteredList50"))
     if graph.panel_routes:
         lines.append(galaxy("PanelAnchor49"))

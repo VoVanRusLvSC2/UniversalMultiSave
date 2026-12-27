@@ -32,6 +32,12 @@ class ObjectEvidence:
             return "no-publication"
         if "?" in self.sites.values():
             return "unresolved-owner"
+        return self.type_gap()
+
+    def type_gap(self):
+        """One type per writer. A separate factory can resolve the owner."""
+        if not self.sites or self.unknown_write:
+            return "unknown-write"
         if self.repeated_site or any(len(self.native.get(i, ())) != 1 for i in self.sites):
             return "untyped-site"
         if len(self.kinds) != 1:
@@ -62,10 +68,10 @@ class ObjectRegistry:
         sites = linked.get("widgetOwners", ())
         extra = list(linked.get("registeredEdits", ()))
         lists = {}
-        for i, kind, symbols, labels, selected in linked.get("registeredLists", ()):
+        for i, kind, symbols, labels, selected, *position in linked.get("registeredLists", ()):
             if not any(symbol in outside for symbol in symbols):
                 extra.append((i, kind))
-                lists[sites[i][0]] = (labels, selected)
+                lists[sites[i][0]] = (labels, selected, *position)
         for (i, kind, *_), symbols in linked.get("dispatchControls", ()):
             if not any(symbol in outside for symbol in symbols):
                 extra.append((i, kind))

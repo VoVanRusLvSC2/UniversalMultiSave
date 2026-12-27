@@ -517,6 +517,9 @@ def transfer(lines: list[str], plan: FieldLayout,
                             output.checks.append(
                                 f'        if (!UMSF49_BuilderAnchor("{key}","{stamp}",0,true)) {{ return false; }}')
                     output.report.append(f"ChildPresence48\tControl\t{path}\t{parent}")
+                    if path in ui.graph.builder_lists:
+                        native = ui.graph.builder_lists[path][0]
+                        stmt = f'if ({v}>0) {{ UMSF50_ListCapture(k,{v},{native}); }} ' + stmt
                     if parent in plan.conflicts:
                         parent = "@global@" + parent
                     stmt = (f'if ({v}>0 && ({parent}<=0 || DialogControlGetDialog({v})!={parent})) {{ '

@@ -227,9 +227,11 @@ def scalar_families(source, tree, observed, others, labels=None, delayed=None, l
     slots = _fixed_slots(tree,candidates,counts,observed)
     for targets in slots.values():
         fields.extend(sorted(targets))
+    from .list_plan import list_prefixes
+    lists = list_prefixes(tree, candidates, "\n".join(others))
     plan = json.loads(vm.get("umsDialogBuilders")(
         _parser_input(source), True, json.dumps(fields), True, "[]", False, False,
-        json.dumps(sorted(anchors.keys() & candidates))))
+        json.dumps(sorted(anchors.keys() & candidates)), "[]", json.dumps(lists)))
     result = _indexed_families(plan, slots, observed, candidates - borrowed)
     repeated = set()
     for owner, count, recipe, children in plan.get("repeated", ()):

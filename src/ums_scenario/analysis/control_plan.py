@@ -51,8 +51,8 @@ def registered_operations(kind, writes, baseline, allowed):
     if kind == "EditBox":
         operations = {"DialogControlSetSize", "DialogControlSetPosition", "libNtve_gf_SetDialogItemEditorValue"}
     elif kind in {"Pulldown", "ListBox"}:
-        operations = {"DialogControlSetPosition", "DialogControlSetSize", "DialogControlAddItem",
-                      "DialogControlSelectItem", "DialogControlFadeTransparency"}
+        from .list_plan import ALLOWED
+        operations = ALLOWED | {"DialogControlFadeTransparency"}
     elif kind == "Image":
         # Registered stock images have a typed zero-reset path in UMSX_Properties.
         operations = operations | {"libNtve_gf_SetDialogItemRotation"}

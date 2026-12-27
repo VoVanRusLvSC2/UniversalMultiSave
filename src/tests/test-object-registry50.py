@@ -106,6 +106,24 @@ assert not isolated_effects(multi, ["Setup"])
 assert ObjectRegistry(multi).controls["buttons[]"].allocation_gap()=="untyped-site"
 assert ObjectRegistry.registered(multi, "").describe("Control","buttons[i0]")["stage"]=="typed"
 assert ObjectRegistry.registered(multi, "Setup").describe("Control","buttons[i0]")["stage"]=="untyped-site"
+# The cursor alone may not reveal the parent. A registered factory
+# must prove that owner before this type evidence can become a profile.
+from types import SimpleNamespace
+from ums_scenario.analysis.registered_effects import registered_profiles
+from ums_scenario.analysis.control_plan import covered_operations
+multi["widgetOwners"][0][2]="?"
+multi["widgetOwners"][1][2]="?"
+registry=ObjectRegistry.registered(multi, "")
+assert registry.controls["buttons[]"].allocation_gap()=="unresolved-owner"
+assert not registry.controls["buttons[]"].type_gap()
+effects=isolated_effects(multi, [])
+assert "buttons[]" in effects
+state=SimpleNamespace(registered_effects=effects)
+field="buttons[i0]"
+params=([(field,"Control",())],state)
+assert not registered_profiles(*params,{}, {},{field},covered_operations)
+assert not registered_profiles(*params,{field:("panel",)}, {},{field},covered_operations)
+assert registered_profiles(*params,{field:("panel",),"panel":("",)}, {},{field},covered_operations)
 multi["controlEffects"] *= 2
 assert not isolated_effects(multi, [])
 print("PASS registered coverage is per site, excludes duplicate effects and leaves cached facts unchanged")

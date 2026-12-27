@@ -186,7 +186,8 @@ bool UMSF49_Built(string key,int id,int parent,int kind,bool before,bool project
     else {
         state=UMS_LoadInt(key+"Child");
         // Old banks use the existing child path when this marker is absent.
-        if (state==0) { return true; }
+        // The list codec always includes an explicit child marker.
+        if (state==0) { return kind!=c_triggerControlTypeListBox && kind!=c_triggerControlTypePulldown; }
         if (state==1) { return before || id<=0; }
         if (state!=2) { return false; }
     }

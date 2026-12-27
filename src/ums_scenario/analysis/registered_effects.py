@@ -78,6 +78,7 @@ class ListFamily:
     listeners: Counter
     labels: list
     selected: int
+    publication: int = 0
 
 
 def isolated_effects(facts, others, clicks=None, *, remember=None):
@@ -94,7 +95,7 @@ def isolated_effects(facts, others, clicks=None, *, remember=None):
         root = name.split("[")[0].split(".")[0]
         obj = registry.controls.get(name)
         if (not root or root in outside or escapes or len(makers) != 1 or not obj
-                or obj.allocation_gap()):
+                or obj.type_gap()):
             continue
         native, = obj.kinds
         kind = native.removeprefix("c_triggerControlType")
@@ -209,7 +210,8 @@ def registered_profiles(rows, scripts, scalar, rebuild, positioned, allowed, tri
             if isinstance(evidence,ListFamily):
                 route = "RegisteredSelection50"
                 labels = json.dumps(evidence.labels,ensure_ascii=True,separators=(",",":"))
-                report.append(f"RegisteredRows50\tControl\t{path}\t{evidence.selected}\t{labels}")
+                position = f"\t{evidence.publication}" if evidence.publication else ""
+                report.append(f"RegisteredRows50\tControl\t{path}\t{evidence.selected}\t{labels}{position}")
             for fn, count in sorted(routes.items()):
                 report.append(f"{route}\tControl\t{path}\t{owners[fn][0]}\t{fn}\t{path}\t{count}")
         profiles[path] = (native, parent, ",".join(writes) or "constructor")

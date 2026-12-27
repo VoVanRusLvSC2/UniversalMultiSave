@@ -277,9 +277,14 @@ def project_families(code, flag_controls=None, flag_panels=None, staged_images=N
     from ..analysis.scalar_widgets import map_record_handles
     scalars = []
     fields = map_record_handles(code, include_names, scalars)
+    prefixes = {}
+    if "DialogControlAddItem" in code:
+        from ..analysis.list_plan import list_prefixes
+        from ..frontend.recovery_ast import index
+        prefixes = list_prefixes(index(code), {*scalars, *fields}, include_names)
     projection = json.loads(vm.get("umsDialogBuilders")(_parser_input(code), True, json.dumps(fields),
                                                        False, json.dumps(scalars), False, copies is not None,
-                                                       "[]", json.dumps(sorted(include_names))))
+                                                       "[]", json.dumps(sorted(include_names)), json.dumps(prefixes)))
     if retained is not None and galaxy("RetainDialog").strip() in code:
         from ..frontend.recovery_ast import index
         if retains_dialog(code,index(code)):

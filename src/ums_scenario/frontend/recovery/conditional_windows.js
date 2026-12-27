@@ -556,3 +556,30 @@ function umsStartupSegment(fn, block, start, stop, members, stable, ctx) {
     const next=begin+stop-start;
     return umsNextFamily(original,next,stable,{...ctx,graphWrite:windowOp});
 }
+
+// The list analysis has checked purity and the enclosing cursor lifetime.
+// Match the same adjacent statements again in the independent factory tree.
+// A similar operation on an earlier control or another branch stays intact.
+function umsOmitListRows(statements, claims, {tag,text,call,binary,expr}) {
+    const omit=new Set();
+    function matches(stmt,value) {
+        const action=expr(stmt);
+        if(tag(stmt)!=="ExpressionStatement" || action?.arguments?.length!==3) return false;
+        const [id,group,arg]=action.arguments;
+        if(call(id)!=="DialogControlLastCreated" || id.arguments.length ||
+           call(group)!=="PlayerGroupAll" || group.arguments.length) return false;
+        if(call(action)==="DialogControlSelectItem")
+            return tag(arg)==="NumericLiteral" && text(arg)===value;
+        return call(action)==="DialogControlAddItem" && call(arg)==="StringExternal" &&
+            arg.arguments.length===1 && tag(arg.arguments[0])==="StringLiteral" && text(arg.arguments[0])===value;
+    }
+    for(let i=1;i<statements.length;i++) {
+        const claim=expr(statements[i]);
+        if(binary(claim)!=="=" || call(claim.right)!=="DialogControlLastCreated" ||
+           claim.right.arguments.length) continue;
+        const rows=claims.get(text(claim.left));
+        if(!rows || i<rows.length || !rows.every((v,j)=>matches(statements[i-rows.length+j],v))) continue;
+        for(let j=i-rows.length;j<i;j++) omit.add(statements[j]);
+    }
+    return statements.filter(stmt=>!omit.has(stmt));
+}

@@ -1,6 +1,6 @@
 // Project a straight-line window constructor. Never replay a handler prefix,
 // an arbitrary helper, or a setter on a handle from another window.
-function umsDialogBuilders(source, withChildren=false, recordFields=null, stamped=recordFields!==null, presetScalars="[]", profileOnly=false, allowCopies=false, relativeFields="[]", externalNames="[]") {
+function umsDialogBuilders(source, withChildren=false, recordFields=null, stamped=recordFields!==null, presetScalars="[]", profileOnly=false, allowCopies=false, relativeFields="[]", externalNames="[]", listClaims="{}") {
     const file=umsAnalysisFile("MapScript.galaxy",source);
     if (file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return "{}";
     const tag=n=>n && sdk_utils.getKindName(n.kind);
@@ -174,11 +174,16 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
             loopConstants.set(id,Number(text(n.initializer)));
         seenGlobals.add(id);
     }
+    const listPrefixes=new Map(Object.entries(JSON.parse(listClaims)));
     const artSites=new Map(), parkedCaptions=new Set();
     const refreshLoop=umsRefreshLoop(functions,new Set(JSON.parse(externalNames)),{tag,text,call,expr,binary});
     function visit(fn,branch=null) {
-        const original=branch || fn.body.statements, locals=new Set(fn.parameters.map(p=>text(p.name)));
+        const input=branch || fn.body.statements, locals=new Set(fn.parameters.map(p=>text(p.name)));
         for (const n of fn.body.statements) if (tag(n)==="VariableDeclaration") locals.add(text(n.name));
+        // Preserve actual suspension gaps while removing only journal rows
+        // certified by the ownership pass from this reconstruction view.
+        const original=listPrefixes.size ?
+            umsOmitListRows(input,listPrefixes,{tag,text,call,binary,expr}) : input;
         const block=branch ? original : umsWindowStatements(original,expr,call,tag,text,locals,shadow);
         const refresh=!stamped && !branch && withChildren && refreshLoop(original,locals);
         const setup=refresh ? new Set([...controls,"libNtve_gf_SetDialogItemTintColor",
