@@ -2,7 +2,7 @@
 from collections import Counter, defaultdict
 
 
-def linked_widgets(facts, external):
+def linked_widgets(facts, external, *, guarded=()):
     """Import a family only when all its writers are accounted for.
 
     External is the set of sibling identifiers (or their source in an
@@ -13,12 +13,21 @@ def linked_widgets(facts, external):
     if not candidates:
         return facts
     sites = facts["widgetOwners"]
+    # A flow proof only identifies the control kind. For a split builder,
+    # its guarded parent comes from a distinct allocation analysis. Join
+    # the proofs by site, never by assuming every unknown owner is safe.
+    conditional = set()
+    if guarded:
+        origins = dict(facts.get("cursorCandidates", ()))
+        for site, calls in facts.get("cursorRequirements", ()):
+            if calls and site in origins and sites[site][0] in guarded:
+                conditional.add(site)
     pending = defaultdict(list)
     blocked = set()
     for row, symbols in candidates:
         field, role, owner = sites[row[0]]
         root = field.split(".", 1)[0].split("[", 1)[0]
-        if (role != "Control" or owner == "?" or root in external
+        if (role != "Control" or (owner == "?" and row[0] not in conditional) or root in external
                 or any(name in external for name in symbols)):
             blocked.add(field)
         pending[field].append(row)

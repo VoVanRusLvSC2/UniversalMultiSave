@@ -361,7 +361,7 @@ def split_indexed_children(tree, owners, kinds, builders, alternatives, report):
     builders.update(trimmed)
 
 
-def guarded_children(tree, fields, dimensions, builders, alternatives, owners, raw, report, source=""):
+def guarded_children(tree, fields, dimensions, builders, alternatives, owners, raw, report, source="", include_names=()):
     """Test a cursor hypothesis without affecting the static owner graph.
 
     A foreign call may change LastCreated. Only a separate, typed allocation
@@ -380,7 +380,7 @@ def guarded_children(tree, fields, dimensions, builders, alternatives, owners, r
             parent=guesses[i]
         sites.append((name,kind,parent))
     shadow=dict(tree,widgets=dict(facts,widgetOwners=sites,parameterOwners=()))
-    possible=resolve(shadow,fields,dimensions)
+    possible=resolve(shadow,fields,dimensions,include_names)
     # Only the injected hide wrapper leaves the handle alive. An author
     # function with the same spelling does not establish that fact.
     retained=galaxy("RetainDialog") in source and sum(
@@ -389,8 +389,11 @@ def guarded_children(tree, fields, dimensions, builders, alternatives, owners, r
             if count==1 and (not escapes or (retained and escapes==["UMSL47_HideDialog"]))}
     proposed={child:parent for child,parent in possible.items()
               if child not in owners and shape(child) in candidates and parent in builders
-              and parent in stable}
-    kinds=dict(raw_kinds(tree,proposed,dimensions,builders=builders))
+              and parent in stable and not any(
+                  path.split("[",1)[0].split(".",1)[0] in include_names for path in (parent,child))}
+    from ..analysis.cursor_flow import linked_widgets
+    facts=linked_widgets(facts, include_names, guarded={shape(path) for path in proposed})
+    kinds=dict(raw_kinds(dict(tree,widgets=facts),proposed,dimensions,builders=builders))
     starts=defaultdict(list)
     for site,_,_,offset in facts.get("rawControls", ()):
         starts[sites[site][0]].append(offset)
@@ -437,7 +440,7 @@ def emit(source, fields, exclude, report, lines, rows, raw, builders, alternativ
         return {}
     dimensions = {p: loops for p, _, loops in rows}
     from ..analysis.cursor_flow import linked_widgets
-    tree = index(source)
+    original = tree = index(source)
     if tree.get("widgets") and not tree["errors"]:
         tree = dict(tree, widgets=linked_widgets(tree["widgets"], include_names))
     owners = resolve(tree, {p:t for p,t in fields.items() if p not in exclude}, dimensions, include_names)
@@ -452,8 +455,8 @@ def emit(source, fields, exclude, report, lines, rows, raw, builders, alternativ
         if field in raw:
             steps = "\t".join(callback+":"+handle for callback,handle in sequence)
             report.append(f"RetainedLabel50\tControl\t{field}\t{owners[field]}\t{steps}")
-    guarded_children(tree, {p:t for p,t in fields.items() if p not in exclude}, dimensions,
-                     builders, alternatives, owners, raw, report, source)
+    guarded_children(original, {p:t for p,t in fields.items() if p not in exclude}, dimensions,
+                     builders, alternatives, owners, raw, report, source, include_names)
     if library_graph is not None:
         from ..analysis.cursor_dependencies import describe
         describe(tree.get("widgets", {}), library_graph, report)

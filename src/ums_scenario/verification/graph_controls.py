@@ -193,7 +193,8 @@ def built_controls(source, report, graph, raw, children, includes, staged=None, 
                  if r[0] in {"ProjectedChild48", "SplitChild48"}}
     if not children and not projected:
         return
-    facts = linked_widgets(index(source)["widgets"], includes)
+    facts = linked_widgets(index(source)["widgets"], includes,
+                           guarded={shape(path) for path in guarded if path in projected and path in raw})
     from ..analysis.object_registry import ObjectRegistry
     registry = ObjectRegistry(facts)
     uses = registry.effects.copy()

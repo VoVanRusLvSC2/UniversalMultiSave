@@ -43,6 +43,34 @@ def accepted(s):
     return any(w["widgetOwners"][row[0]][0]=="gv_item" for row, _ in w["flowControls"])
 
 
+# A cursor proof for one site cannot supply a missing owner at another site.
+from ums_scenario.compiler.live_owners import guarded_children
+foreign = source.replace("gv_root=DialogLastCreated();", "gv_root=DialogLastCreated(); Foreign();")
+foreign = foreign.replace("Label(gv_root,", "Label(DialogLastCreated(),")
+tree = index(foreign)
+facts_before = deepcopy(tree["widgets"])
+site = facts_before["flowControls"][0][0][0]
+assert facts_before["widgetOwners"][site][2] == "?"
+assert not linked_widgets(facts_before, set())["rawControls"]
+
+def guarded(facts, external=(), stop=0):
+    owners, kinds, report = {}, {}, []
+    guarded_children(dict(tree, widgets=facts), {"gv_item":"Control","gv_root":"Dialog"}, {},
+                     {"gv_root":"Build();"}, {"gv_root":("Build();",1,stop)}, owners,
+                     kinds, report, foreign, external)
+    return owners, kinds, report
+
+owners, kinds, log = guarded(facts_before)
+assert owners == {"gv_item":"gv_root"} and kinds == {"gv_item":"c_triggerControlTypeLabel"}
+assert log == ["SplitChild48\tControl\tgv_item\tgv_root", "CursorGuard49\tControl\tgv_item\tgv_root"]
+for name in ("gv_item","gv_root","Boot","Work"):
+    assert not guarded(facts_before,{name})[0]
+for key in ("cursorRequirements","cursorCandidates","flowControls"):
+    assert not guarded(dict(facts_before, **{key:[]}))[0]
+assert not guarded(facts_before, stop=len(foreign))[0]
+assert facts_before == tree["widgets"]
+assert not linked_widgets(facts_before, set(), guarded={"gv_else"})["rawControls"]
+
 w = facts(source)
 assert accepted(source)
 assert w["flowControls"][0][1] == ["Boot", "Work"]
