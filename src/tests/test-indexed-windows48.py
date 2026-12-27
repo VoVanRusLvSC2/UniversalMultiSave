@@ -25,7 +25,10 @@ from ums_scenario.presentation import binding_key
 code,report=generate("",[],[],expanded=True,scripts=state)
 verify_worker(code)
 assert report.count("ScalarWidgetFactory") == 4
-assert report.count("Reconstruction routes: 2.") == 2, report[:900]
+assert "Supported\tDialog\tgv_ui.lv_win[i0]\tRegistered window surface." in report
+assert "Supported\tControl\tgv_ui.lv_text[i0]\tRegistered stock control. Reconstruction routes: 2." in report
+for i in (1,3):
+    assert f"RegisteredWindow49\tDialog\tgv_ui.lv_win[{i}]\t" in report
 assert "No reconstruction route." not in report
 assert code.split("void UMSF48_WidgetFades")[0].count("if (i0!=1 && i0!=3)") == 4
 assert code.count("if (i0!=1 && i0!=3)") == 4
@@ -202,6 +205,9 @@ print("PASS active fade resumes once on replacement handle and ignores retired c
 # boolean must be distinguishable from an explicitly absent widget.
 install(vm,Path("ums_scenario/galaxy/GraphControl49.galaxy").read_text().replace("string issue;", 'string issue="";'))
 install(vm,Path("ums_scenario/galaxy/WidgetPreflight.galaxy").read_text(encoding="utf-8-sig"))
+window=Path("ums_scenario/galaxy/RegisteredWindow49.galaxy").read_text(encoding="utf-8-sig")
+install(vm,window[window.index("bool UMSF49_WindowSurface("):])
+vm.set("windowKeys",",".join(binding_key(f"gv_ui.lv_win[{i}]","Dialog") for i in (1,3)))
 tail=code[code.index("bool UMS_AutoCheckFields"):]
 body=list(tokens(tail))
 install(vm,tail[:body[pairs(body)[next(i for i,t in enumerate(body) if t.text=="{")]].end])
@@ -217,7 +223,14 @@ function verifyExpected(ok) {
     if(UMS_AutoCheckFields(false,true)!==ok || seq!==count)throw Error(JSON.stringify(errors));
     errors.length=0;
 }
-Build(); UMS_AutoSave(); verifyExpected(true);
+Build(); UMS_AutoSave();
+// The lifetime mock above records presence only. Supply the mod's
+// window surface for both literal slots, initially without active seats.
+for(const key of windowKeys.split(",")){
+    bank.set(key+"Seats47",1);bank.set(key+"UID47",7);
+    bank.set(key+"surfmode",1);bank.set(key+"surfChannel","0 2");bank.set(key+"surfOrder","0");
+}
+verifyExpected(true);
 let gapKeys=[...bank.keys()].filter(k=>k.endsWith("_2UILive"));
 if(gapKeys.length!==2)throw Error(JSON.stringify([...bank.keys()]));
 for(let key of gapKeys){
@@ -269,10 +282,11 @@ for(let p of [1,3]){
     bank.delete(childKey+"u"+p+"Flags");
 }
 bank.set(parentKey+"Seats47",1);verifyExpected(true);
-bank.delete(parentKey+"Seats47");verifyExpected(true);
+bank.delete(parentKey+"Seats47");verifyExpected(false);
 bank.set(parentKey+"Slot47",1); bank.set(parentKey+"UILive",false);
 verifyExpected(false);
 bank.set(childKey+"Slot47",1);bank.set(childKey+"UILive",false);
+bank.set(parentKey+"Empty49",1);
 verifyExpected(true);
 bank.delete(childKey+"UILive");verifyExpected(false);
 bank.set(childKey+"UILive",true);verifyExpected(false);
