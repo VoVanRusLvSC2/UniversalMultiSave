@@ -78,6 +78,7 @@ class RecoveryQueries:
         self.full = full
         self.memory = 384 * 1024 * 1024
         self.context = None
+        self.modified = False
         self.digest = sha256(bundle.encode()).digest()
 
     def set_memory_limit(self, limit):
@@ -85,7 +86,7 @@ class RecoveryQueries:
         if self.context is not None:
             self.context.set_memory_limit(limit)
 
-    def _invoke(self, name, args):
+    def _context(self):
         if self.context is None:
             import quickjs
             vm = quickjs.Context()
@@ -94,14 +95,23 @@ class RecoveryQueries:
             vm.set_time_limit(90 if self.full else 35)
             vm.eval(self.bundle)
             self.context = vm
-        return self.context.get(name)(*args)
+        return self.context
+
+    def eval(self, code):
+        # Developer probes may alter JS globals. Never share results from
+        # an instrumented context with the compiler or with another probe.
+        self.modified = True
+        return self._context().eval(code)
+
+    def _invoke(self, name, args):
+        return self._context().get(name)(*args)
 
     def get(self, name):
         return lambda *args: self.query(name, args)
 
     def query(self, name, args):
         directory = os.getenv("UMS_AST_CACHE")
-        if directory == "off" or not name.startswith("ums"):
+        if self.modified or directory == "off" or not name.startswith("ums"):
             return self._invoke(name, args)
         key = _key(self.digest, name, args)
         if key is None:

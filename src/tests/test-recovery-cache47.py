@@ -6,6 +6,8 @@ vm=_vm()
 check=vm.eval("""(text)=>{
     const a=umsAnalysisFile("one",text);
     if(a!==umsAnalysisFile("two",text)) return false;
+    umsAnalysisFile("fragment","void Test(){}");
+    if(a!==umsAnalysisFile("again",text)) return false;
     const b=umsAnalysisFile("two",text.replace("Ping1","Ping2"));
     if(a===b) return false;
     if(umsAnalysisFile("one",text)===a) return false;

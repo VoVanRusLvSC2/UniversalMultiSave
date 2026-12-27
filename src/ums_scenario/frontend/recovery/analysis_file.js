@@ -5,8 +5,10 @@ let umsQuerySource=null;
 let umsQueryTree=null;
 function umsAnalysisFile(label,text) {
     if (umsQuerySource===text) return umsQueryTree;
-    // Release the prior graph before another large parse. Small snippets and
-    // unusually large maps should not retain an AST between calls.
+    // A one-off expression between two map queries must not evict the
+    // expensive map tree. Snippets themselves are never retained.
+    if (text.length<8192) return new sdk_parser.Parser().parseFile(label,text);
+    // Drop the prior graph before parsing another large source.
     umsQueryTree=null;
     umsQuerySource=null;
     const file=new sdk_parser.Parser().parseFile(label,text);

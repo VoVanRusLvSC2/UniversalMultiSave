@@ -20,6 +20,9 @@ with TemporaryDirectory() as folder, patch.dict(os.environ, UMS_AST_CACHE=folder
     lazy = _vm()
     assert lazy.get("umsTree")(large, False) == expected
     assert lazy.context is None and cache.statistics()["disk_hits"] == 1
+    lazy.eval('umsTree = () => "instrumented"')
+    assert lazy.get("umsTree")(large, False) == "instrumented"
+    assert query(large, False) == expected
     cache.reset()
     entry, = Path(folder).rglob("*.json")
     entry.write_bytes(b"bad")
