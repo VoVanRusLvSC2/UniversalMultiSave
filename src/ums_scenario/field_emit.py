@@ -837,6 +837,11 @@ def transfer(lines: list[str], plan: FieldLayout,
                       .replace("@field",v).replace("@callback",events.fixed_triggers[path]))
                 if save:
                     from .compiler.subscriptions import checkpoint
+                    if path in plan.scripts.named_inputs:
+                        from .compiler.named_inputs import template as named_template
+                        number,_,size,_ = plan.scripts.named_inputs[path]
+                        output.checks.extend([lines[-1],named_template("NamedInputCheck50",number,v,size)])
+                        stmt += "\n"+named_template("NamedInputSave50",number,v,size)
                     if path in plan.scripts.key_inputs:
                         from .compiler.key_inputs import template as key_template
                         number = plan.scripts.key_inputs[path][0]

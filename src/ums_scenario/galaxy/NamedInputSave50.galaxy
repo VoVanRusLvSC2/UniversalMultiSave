@@ -1,0 +1,5 @@
+if (umsn50Count@id!=@size || umsn50Owner@id!=@field) {
+    DataTableSetString(true,"UMS.Block","Unknown region subscription "+k);
+    return;
+}
+UMS_SaveString(k+"Areas50",umsn50Areas@id);

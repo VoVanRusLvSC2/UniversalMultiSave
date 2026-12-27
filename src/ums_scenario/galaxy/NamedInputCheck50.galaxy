@@ -1,0 +1,4 @@
+if (umsn50Count@id!=@size || umsn50Owner@id!=@field || UMS_LoadString(k+"Areas50")!=umsn50Areas@id) {
+    DataTableSetString(true,"UMS.Block","Region subscriptions changed "+k);
+    return false;
+}

@@ -223,6 +223,7 @@ def generate(
     if expanded:
         startup_timers.update(scripts.external_clocks & timer_fields)
         persistent.update(scripts.external_triggers)
+        persistent.update({k:(v[1],["TriggerAddEventUnitRegion"]*v[2]) for k,v in scripts.named_inputs.items()})
         persistent.update({k:(v[1],["TriggerAddEventKeyPressed"]) for k,v in scripts.key_inputs.items()})
         persistent.update({k:(v,[]) for k,v in batch_handlers.items()})
         persistent.update({k:(v[1],[]) for k,v in scripts.circle_events.items()})
@@ -370,6 +371,13 @@ def generate(
                 report.append(f"Partial\ttrigger\t{path}\tShared region replay. Engine delivery order pending verification")
             else:
                 detail = describe_binding(path, callback, events, scripts, clock_keys, tick_triggers)
+                if path in scripts.named_inputs:
+                    number, owner, size, digest = scripts.named_inputs[path]
+                    if callback!=owner:
+                        raise ValueError(f"Conflicting named region callback {path}")
+                    detail += " Ordered region identities checked before restore."
+                    ids = ",".join(map(str,scripts.region_ids))
+                    report.append(f"NamedInput50\ttrigger\t{path}\t{callback}\t{number}\t{size}\t{digest}\t{ids}")
                 if path in scripts.key_inputs:
                     number, owner, args = scripts.key_inputs[path]
                     if callback!=owner:
@@ -840,6 +848,8 @@ def generate(
     moving_children = {key for key, row in staged_images.items() if row[6]}
     if moving_children:
         signature=(signature,"staged-placement47",tuple(sorted(moving_children)))
+    if scripts.named_inputs:
+        signature=(signature,"startup-areas50",scripts.region_ids,sorted(scripts.named_inputs.items()))
     if scripts.key_inputs:
         signature=(signature,"startup-key50",sorted(scripts.key_inputs.items()))
     if scripts.circle_events:

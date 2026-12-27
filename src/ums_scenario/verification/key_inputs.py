@@ -9,6 +9,16 @@ def compact(script):
     return "".join(t.text for t in tokens(script))
 
 
+def snapshot_phases(words,ends):
+    phases = {}
+    for i,word in enumerate(words[:-1]):
+        if word in ("UMS_AutoSave","UMS_AutoCheckFields") and words[i+1]=="(":
+            begin = ends[i+1]+1
+            if words[begin]=="{":
+                phases[word]="".join(words[begin+1:ends[begin]])
+    return phases
+
+
 def verify(stream, ends, rows):
     entries = [r.split("\t") for r in rows if r.startswith("KeyInput50\t")]
     claimed = {r.split("\t")[2] for r in rows if r.startswith("Supported\ttrigger\t")
@@ -19,12 +29,7 @@ def verify(stream, ends, rows):
         return
     words = [t.text for t in stream]
     packed = "".join(words)
-    phases = {}
-    for i,word in enumerate(words[:-1]):
-        if word in ("UMS_AutoSave","UMS_AutoCheckFields") and words[i+1]=="(":
-            begin = ends[i+1]+1
-            if words[begin]=="{":
-                phases[word]="".join(words[begin+1:ends[begin]])
+    phases = snapshot_phases(words,ends)
     if len(claimed)!=len(entries) or sum(w.startswith("UMSK50_Listen") for w in words)!=2*len(entries):
         raise ValueError("Incomplete key binding inventory")
     for _,kind,field,callback,number,args in entries:

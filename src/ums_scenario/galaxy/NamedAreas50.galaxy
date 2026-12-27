@@ -1,0 +1,7 @@
+// Position in the sequence is part of the subscription identity. A null
+// lookup is distinct from an unrecognized runtime region.
+int UMSN50_Id(region area) {
+    if (area==null) { return 1; }
+@ids
+    return 0;
+}

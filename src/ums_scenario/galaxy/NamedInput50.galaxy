@@ -1,0 +1,13 @@
+int umsn50Count@id;
+trigger umsn50Owner@id;
+string umsn50Areas@id="";
+region UMSN50_Read@id(trigger owner,region area) {
+    int code=UMSN50_Id(area);
+    if (umsn50Count@id==0) { umsn50Owner@id=owner; }
+    if (owner!=umsn50Owner@id || code==0) { umsn50Count@id=-1; }
+    if (umsn50Count@id>=0 && umsn50Count@id<@size) {
+        umsn50Areas@id=umsn50Areas@id+":"+IntToString(code);
+        umsn50Count@id+=1;
+    } else { umsn50Count@id=-1; }
+    return area;
+}
