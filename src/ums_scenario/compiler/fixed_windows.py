@@ -5,7 +5,35 @@ import re
 from ..frontend.recovery_ast import index
 
 
-def bind(source, graph, report, triggers, includes, rows=(), lines=None):
+def _builder_roots(facts, graph, builders, supported):
+    """Match eager children to one parent allocation without replacing its builder."""
+    origins = defaultdict(list)
+    children = defaultdict(list)
+    for field, role, owner in facts["widgetOwners"]:
+        if role=="Dialog":
+            origins[field].append(owner)
+        else:
+            children[owner].append(field)
+    anonymous = {r[0] for r in facts.get("unboundChildren", ())}
+    roster = dict(facts.get("eagerChildren", ()))
+    extra = {path for path, _, _, calls, _ in facts["windowEffects"] if calls}
+    for path in builders:
+        if path not in roster or path in extra:
+            continue
+        if path in graph.windows or path in graph.private_windows or "[" in path:
+            continue
+        if len(origins[path])!=1 or not origins[path][0].startswith("#"):
+            continue
+        cursor=origins[path][0]
+        members=children[path]+children[cursor]
+        if (sorted(members)!=sorted(roster[path]) or len(members)!=len(set(members)) or not set(members)<=supported
+                or {path,cursor} & anonymous or any("[" in c for c in members)):
+            continue
+        if all(graph.built.get(c, (None,))[1:]==(path,"Child") for c in members):
+            yield path, sorted(members)
+
+
+def bind(source, graph, report, triggers, includes, rows=(), lines=None, builders=()):
     facts = index(source)["widgets"]
     if (facts.get("all") or facts.get("unknownRetirement") or facts.get("opaqueRetirement")
             or any(method=="DialogDestroy" and field=="?"
@@ -28,7 +56,8 @@ def bind(source, graph, report, triggers, includes, rows=(), lines=None):
         cell = re.fullmatch(r"([a-zA-Z_]\w*(?:\.\w+)*)\[(0|[1-9]\d{0,8})\]",name)
         if cell:
             indexed[cell[1]+"[i0]"].append((name,int(cell[2])))
-    for path, children in graph.windows.items():
+    eager = dict(_builder_roots(facts, graph, builders, supported))
+    for path, children in {**graph.windows, **eager}.items():
         name = slot = path
         if "[" in path:
             if len(indexed[path])!=1 or not limits.get(path):
@@ -54,11 +83,17 @@ def bind(source, graph, report, triggers, includes, rows=(), lines=None):
         if count!=1 or escapes or not set(writes)<=allowed:
             continue
         row = f"Partial\tDialog\t{path}\tExisting window"
+        if path in eager:
+            labels = ("AST isolated UI lifetime, live properties only", "UI-only builder and live controls")
+            row = next((f"Partial\tDialog\t{path}\t{label}" for label in labels
+                        if f"Partial\tDialog\t{path}\t{label}" in report), None)
         if report.count(row)!=1:
             continue
         if name!=path:
             graph.fixed_cells[path]=(cell,limits[path])
             report.append(f"FixedCell49\tDialog\t{path}\t{cell}\t{limits[path]}")
+        if path in eager:
+            report.append(f"FixedBuilder50\tDialog\t{path}\t{','.join(children)}")
         result[path] = (chain,helper)
         report[report.index(row)] = (f"Supported\tDialog\t{path}\tFixed startup window. "
             "Constructor, child ownership, mapped visibility, flags and layout checked.")

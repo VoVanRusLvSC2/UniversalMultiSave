@@ -310,7 +310,8 @@ def transfer(lines: list[str], plan: FieldLayout,
                     continue
             elif plan.expanded and (
                 t == "Dialog"
-                and (action in ("Save", "Prepare") or path in ui.seat_pairs or path in ui.graph.windows or path in ui.graph.private_windows)
+                and (action in ("Save", "Prepare") or path in ui.seat_pairs or path in ui.graph.windows
+                     or path in ui.graph.fixed_windows or path in ui.graph.private_windows)
                 or t == "Control"
                 and action in ("Save", "Prepare")
             ):

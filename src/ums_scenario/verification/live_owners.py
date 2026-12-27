@@ -124,7 +124,9 @@ def verify_live_owners(stream, ends, rows):
         factories.setdefault("UMSX_UI" + binding_key(parent, "Dialog"), []).append(child)
     from .registered_controls import verify as verify_registered
     verify_registered(stream, ends, rows)
-    if roots or any(r.startswith(('PrivateWindow49\t','ArtWindow49\t')) for r in rows):
+    eager = {r.split("\t")[2] for r in rows if r.startswith("FixedBuilder50\t")}
+    startup = any(r.startswith("FixedWindow49\t") for r in rows)
+    if roots or eager or startup or any(r.startswith(('PrivateWindow49\t','ArtWindow49\t')) for r in rows):
         words = [token.text for token in stream]
         # A correctly routed call is insufficient when the packed helper
         # itself lost a property read or stopped returning the failure.
@@ -140,7 +142,7 @@ def verify_live_owners(stream, ends, rows):
                   if word==check and words[i+1:i+2]==["("] and words[ends[i+1]+1]=="{"]
         if actual != [expected]:
             raise ValueError("Changed window property readback")
-    if not claims:
+    if not claims and not eager and not startup:
         return 0
     phases = {"UMS_AutoCheckFields": "true", "UMS_AutoSave": "true", "UMS_AutoPrepareFields": "false"}
     seen = Counter()
@@ -163,7 +165,7 @@ def verify_live_owners(stream, ends, rows):
     # as the factory. A probe on a sibling slot is not evidence.
     from .fixed_windows import verify as verify_fixed
     verify_fixed(words,ends,rows,roots)
-    pending = set(roots)
+    pending = set(roots) | eager
     for i, fn in enumerate(words):
         if fn != "UMS_AutoRestore" or words[i+1:i+2] != ["("]:
             continue

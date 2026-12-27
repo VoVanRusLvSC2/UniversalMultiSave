@@ -1,6 +1,6 @@
 // A top-level map-init assignment can identify a persistent window slot.
 // Do not replay the surrounding trigger: siblings can include rewards and waits.
-function umsFixedWindows(body,chain,output,preset,actions,{tag,spell,call,localNames}) {
+function umsFixedWindows(body,chain,output,eagerChildren,preset,actions,{tag,spell,call,localNames}) {
     if(!output) return;
     const setter=e=>preset.setter(e);
     for(let i=0;i<body.length;i++) {
@@ -40,6 +40,31 @@ function umsFixedWindows(body,chain,output,preset,actions,{tag,spell,call,localN
                   (preset.literal(e.right) || ["c_invalidDialogControlId","c_invalidDialogId"].includes(spell(e.right)))))) {
                 stable=false;break;
             }
+        }
+        // A cursor-based constructor can leave children without field names.
+        // Match every allocation with an immediate publication before accepting
+        // the complete family. Branches or calls outside this grammar stay open.
+        if(stable && !helper && j===i-1) {
+            const members=[];
+            let closed=true;
+            for(let k=i+1;k<body.length;k++) {
+                const step=body[k], e=step.expression;
+                if(k===body.length-1 && tag(step)==="ReturnStatement" && tag(e)==="TrueKeyword") break;
+                if(tag(step)!=="ExpressionStatement") {closed=false;break;}
+                const name=call(e);
+                if(["DialogSetVisible","DialogSetImageVisible"].includes(name) &&
+                   preset.api(e.arguments[0],"DialogLastCreated")) continue;
+                if(!(name==="DialogControlCreate" || /^libNtve_gf_CreateDialogItem/.test(name)) ||
+                   !preset.api(e.arguments[0],"DialogLastCreated")) {closed=false;break;}
+                const next=body[++k], assign=next?.expression;
+                if(!next || tag(next)!=="ExpressionStatement" || tag(assign)!=="BinaryExpression" ||
+                   spell(assign.operatorToken)!=="=" || tag(assign.left)!=="Identifier" ||
+                   localNames.has(spell(assign.left)) || !preset.api(assign.right,"DialogControlLastCreated")) {
+                    closed=false;break;
+                }
+                members.push(spell(assign.left));
+            }
+            if(closed && members.length) eagerChildren.push([spell(bind.left),members]);
         }
         if(stable) output.push([spell(bind.left),chain,call(make),bind.pos]);
     }

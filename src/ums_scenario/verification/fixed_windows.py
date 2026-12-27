@@ -6,6 +6,19 @@ from ..templates import galaxy
 
 def verify(words, ends, rows, roots):
     from .live_owners import _join
+    eager = {}
+    typed = {r.split("\t")[2] for r in rows if r.startswith("Supported\tControl\t")}
+    bindings = [r.split("\t") for r in rows if r.startswith("BuilderControl49\tControl\t")]
+    for item in rows:
+        if not item.startswith("FixedBuilder50\t"):
+            continue
+        _, kind, parent, csv = item.split("\t")
+        members = sorted(r[2] for r in bindings if r[3]==parent and r[5]=="Child")
+        if (not members or csv.split(",")!=members or not set(members)<=typed or
+                kind!="Dialog" or parent in eager or parent in roots or "[" in parent):
+            raise ValueError("Invalid fixed builder family "+parent)
+        eager[parent] = len(members)
+    roots = {**roots, **eager}
     verify_slots(words, ends, rows, roots)
     records = [row.split("\t") for row in rows if row.startswith("FixedWindow49\t")]
     paths = {r.split("\t")[2] for r in rows if r.startswith("Supported\tDialog\t")
@@ -16,6 +29,8 @@ def verify(words, ends, rows, roots):
     if (len(families)!=len(atomic) or atomic!={r[2] for r in families}
             or not atomic<=roots.keys() or atomic & paths):
         raise ValueError("Incomplete atomic window inventory")
+    if not eager.keys()<=paths:
+        raise ValueError("Unverified fixed builder surface")
     if not records and not paths and not atomic:
         return
     if len(records)!=len(paths) or paths!={r[2] for r in records} or not paths<=roots.keys():
@@ -70,6 +85,10 @@ def verify(words, ends, rows, roots):
         before=f'if(!{helper}("{key}",0,true)){{returnfalse;}}'
         after=(f'if(!UMSF49_VerifyWindow(k,{path})){{return;}}'
                f'if(!{helper}(k,{path},false)){{return;}}')
+        if path in eager:
+            guard = f'if(UMS_LoadBool(k+"Live")&&{path}<=0){{UMSX_UI{key}();}}'
+            if bodies.get("UMS_AutoPrepareFields","").count(guard)!=1:
+                raise ValueError("Missing startup builder "+path)
         if path in cells:
             slot,width=cells[path]
             before=(f'i0=0;while(i0<{width}){{if(!{indexed}("{key}_"+IntToString(i0),'

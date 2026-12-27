@@ -1169,10 +1169,13 @@ def generate(
         if graph.cursor_owners:
             lines.append(galaxy("CursorOwner49"))
             signature=(signature,"cursor-owner49",sorted(graph.cursor_owners.items()))
-        if graph.windows:
+        if graph.windows or (graph.built and builders):
             from .compiler.fixed_windows import bind as bind_fixed_windows, check_window_slots
-            check_window_slots(rows, graph.windows, checks, report)
-            graph.fixed_windows = bind_fixed_windows(source,graph,report,fixed_triggers,scripts.include_names,rows,lines)
+            graph.fixed_windows = bind_fixed_windows(source, graph, report, fixed_triggers,
+                                                     scripts.include_names, rows, lines, builders)
+            if graph.fixed_windows and not (graph.edges or verified_windows or graph.cursor_owners or graph.private_windows):
+                lines.append(galaxy("WindowGraph49"))
+            check_window_slots(rows, graph.windows.keys() | graph.fixed_windows.keys(), checks, report)
             if graph.fixed_windows or graph.atomic_windows:
                 if graph.atomic_windows:
                     lines.append(galaxy("AtomicWindow50"))
