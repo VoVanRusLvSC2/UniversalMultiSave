@@ -608,6 +608,8 @@ function umsIndex(file,text,full,host) {
                 .map(m=>spell(m.name)));
         result.wholeRecords = [...wholeValues].filter(id=>id.startsWith("gv_") || id.startsWith("lv_"));
         result.state = umsState(file,text);
+        if(text.includes("null") && (text.includes("region") || text.includes("sound")))
+            result.resetOnlyMembers=umsResetOnlyMembers(file,text);
         if (text.includes("RegionFromId") || text.includes("RegionFromName"))
             result.placedOrigins=umsPlacedRegionOrigins(file,text);
         if (text.includes("RegionRect") || text.includes("RegionCircle")) {

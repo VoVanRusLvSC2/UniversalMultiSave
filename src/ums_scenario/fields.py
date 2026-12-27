@@ -165,9 +165,15 @@ def generate(
     rows = []
     absent = set()
     empty_handles = {}
+    reset_members = {}
     if expanded:
         from .frontend.recovery_ast import index as handle_index
-        empty_handles = dict(handle_index(source).get("emptyHandles", ()))
+        handle_tree = handle_index(source)
+        empty_handles = dict(handle_tree.get("emptyHandles", ()))
+        reset_members = dict(scripts.reset_members)
+        for key, kind in handle_tree.get("resetOnlyMembers", ()):
+            if key.split(".",1)[0].split("[",1)[0] not in scripts.include_names:
+                reset_members[key] = kind
     report.extend(scripts.warnings)
     # A hand-written record may also match the GUI naming pattern. Give the
     # parsed declaration exclusive ownership and never serialize a field twice.
@@ -290,10 +296,11 @@ def generate(
                 if shape(name) == shape(path):
                     t = manual.pop(name)
         root = path.split("[", 1)[0]
-        if (t in ("sound","region") and "." not in path and empty_handles.get(root)==t
-                and root not in scripts.include_names and path not in scripts.static_refs
+        if (t in ("sound","region") and path not in scripts.static_refs
                 and path not in scripts.literal_handles and path not in scripts.private_phases
-                and ("SoundStop" if t=="sound" else "RegionSetCenter") not in scripts.include_names):
+                and (reset_members.get(shape(path))==t or
+                     ("." not in path and empty_handles.get(root)==t and root not in scripts.include_names
+                      and ("SoundStop" if t=="sound" else "RegionSetCenter") not in scripts.include_names))):
             absent.add(path)
             report.append(f"Supported	{t}	{path}	AST invariant null. Explicit bank marker, preflight and restore readback.")
             rows.append((path,t,loops))

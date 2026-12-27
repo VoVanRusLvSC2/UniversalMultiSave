@@ -167,6 +167,7 @@ class ScriptState:
     region_ids: tuple = ()
     motion_ids: tuple = ()
     placed_origins: set = field(default_factory=set)
+    reset_members: dict = field(default_factory=dict)
     region_names: tuple = ()
     point_ids: tuple = ()
     unit_ids: tuple = ()
@@ -234,6 +235,15 @@ def scan_scripts(root, exported, files, folder=None, dependencies=()):
         seen.update(names)
         result.include_names.update(names)
     result.private_include_names = result.include_names - shared
+    # A proof from an included record is valid only when its root is
+    # private to that translation unit, including references in the export.
+    for body in files.values():
+        if "null" in body and ("region" in body or "sound" in body):
+            from ..frontend.recovery_ast import index
+            for key, kind in index(body).get("resetOnlyMembers", ()):
+                root_name = key.split(".", 1)[0].split("[", 1)[0]
+                if root_name in result.private_include_names:
+                    result.reset_members[key] = kind
     if folder is not None:
         from ..compiler.regions import placed_regions, placed_points, placed_region_names
         result.region_ids=placed_regions(folder)
