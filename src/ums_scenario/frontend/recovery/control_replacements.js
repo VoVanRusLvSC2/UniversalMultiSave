@@ -455,9 +455,70 @@ function umsCursorExit({tag,spell,call,defs,hiddenCalls,sdkUI,stockType,safeArgu
         if(!summaries.has(name)) summaries.set(name,throughBlock(fn.body,0));
         return summaries.get(name);
     }
-    return function closed(list,start,lhs,top) {
+    // A branch-local allocation can escape through the enclosing suffix.
+    // Follow only structured if joins. Loops need a separate back-edge proof.
+    function joinedTail(list,start) {
+        const suffix=list.slice(start);
+        let scope=list[start]?.parent;
+        while(tag(scope)==="Block" && tag(scope.parent)==="IfStatement") {
+            const branch=scope.parent;
+            scope=branch.parent;
+            if(tag(scope)!=="Block") return null;
+            const at=scope.statements.indexOf(branch);
+            if(at<0) return null;
+            suffix.push(...scope.statements.slice(at+1));
+        }
+        return tag(scope?.parent)==="FunctionDeclaration" ? suffix : null;
+    }
+    // A literal pause is justified by one explicit transition on this
+    // path. Never carry the credit from one arm of a conditional to another.
+    function transitionTail(items,lhs,observed,depth=0) {
+        if(depth>32) return false;
+        for(const stmt of items) {
+            if(tag(stmt)==="ReturnStatement")
+                return ["TrueKeyword","FalseKeyword"].includes(tag(stmt.expression));
+            if(tag(stmt)==="IfStatement") {
+                if(!independent([stmt.expression])) return false;
+                for(const arm of [stmt.thenStatement,stmt.elseStatement].filter(Boolean))
+                    if(tag(arm)!=="Block" || !transitionTail(arm.statements,lhs,observed,depth+1)) return false;
+                observed=false;
+                continue;
+            }
+            if(tag(stmt)!=="ExpressionStatement") return false;
+            const expr=stmt.expression, name=call(expr);
+            if(stockType(expr)) return safeArguments(expr.arguments);
+            if(!name || hiddenCalls.has(name) || defs.has(name)) return false;
+            const args=expr.arguments;
+            if(name==="Wait" && observed && args.length===2 && tag(args[0])==="NumericLiteral" &&
+               spell(args[1])==="c_timeGame" && !shadowedConstants.has("c_timeGame")) {
+                observed=false;
+            } else if(name==="TriggerEnable" && args.length===2 && tag(args[0])==="Identifier" &&
+                      ["TrueKeyword","FalseKeyword"].includes(tag(args[1]))) {
+                continue;
+            } else if(name==="DialogControlFadeTransparency" && sdkUI(expr) &&
+                      spell(args[0])===spell(lhs) && safeArguments(args.slice(1))) {
+                observed=true;
+            } else return false;
+        }
+        return true;
+    }
+    return function closed(list,start,lhs,top,publication) {
         const animation={target:path(lhs),observed:false};
-        if(!top) return false;
+        if(!top) {
+            if(tag(lhs)!=="PropertyAccessExpression" || animation.target.includes("[") ||
+               animation.target.includes("?")) return false;
+            const joined=joinedTail(list,start);
+            if(!joined) return false;
+            list=joined;
+            start=0;
+            top=true;
+        } else if(publication!==undefined && tag(lhs)==="PropertyAccessExpression" &&
+                  !animation.target.includes("[") && !animation.target.includes("?") &&
+                  list.slice(publication+1,start).some(stmt=>{
+                      const e=stmt.expression;
+                      return call(e)==="DialogControlFadeTransparency" && sdkUI(e) &&
+                          spell(e.arguments[0])===spell(lhs);
+                  }) && transitionTail(list.slice(start),lhs,true)) return true;
         const axes=claimIndices(lhs);
         if(!axes) {
             while(tag(lhs)==="PropertyAccessExpression") lhs=lhs.expression;
