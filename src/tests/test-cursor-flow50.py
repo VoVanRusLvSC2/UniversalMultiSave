@@ -199,3 +199,17 @@ for bad in (panel.replace('"$Template"','""'),panel.replace('"$Template"','gv_pa
 assert not accepted("const int c_triggerControlTypePanel=5;"+boundary(panel))
 assert not accepted("int DialogControlHookupStandard(int i,string s){return i;}"+boundary(panel))
 print("PASS implicit cursor ownership after fixed native panel and child boundaries")
+
+# Destruction ends an object lifetime but does not publish a new control.
+# This test concerns only cursor observation, never replay of the action.
+for action in ("DialogDestroy(DialogLastCreated());", "if(RegionContainsPoint(RegionEntireMap(),PointFromId(1))){ DialogDestroy(gv_root); }"):
+    entered = source.replace("Work(5);", "Work(5); "+action)
+    assert accepted(entered), action
+    for native in ("DialogDestroy", "RegionContainsPoint"):
+        if native in action:
+            assert not linked_widgets(facts(entered), {native})["rawControls"]
+    assert not accepted(boundary(action))
+    assert not accepted(entered.replace("DialogDestroy(gv_root)", "DialogDestroy(DialogControlLastCreated())")
+                        .replace("DialogDestroy(DialogLastCreated())","DialogDestroy(DialogControlLastCreated())"))
+assert not accepted("void DialogDestroy(int id) { DialogControlLastCreated(); }"+entered)
+print("PASS cursor analysis checks destroy operands, shadowing and subsequent reads")

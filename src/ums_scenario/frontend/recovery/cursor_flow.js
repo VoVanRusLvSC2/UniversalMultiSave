@@ -93,6 +93,9 @@ function umsCursorFlow(file,{tag,spell,call,defs,hiddenCalls,stockType,sdkUI,loc
                name==="TriggerExecute" || name==="Wait") return false;
             if(defs.has(name)) return summarize(name,n.arguments.length,ctx,depth)!==BAD;
             if(name==="TriggerCreate" && tag(n.arguments[0])!=="StringLiteral") return false;
+            // The lifetime proof depends on these being the native calls.
+            // A sibling implementation could read the cursor itself.
+            if (name==="DialogDestroy" || name==="RegionContainsPoint") ctx.add(name);
             return calls.get(name)===n.arguments.length || (sdkUI(n) &&
                 /^(Dialog(Control)?(Set|Get|Is|Fade)|libNtve_gf_(Get|Set)DialogItem)/.test(name));
         });

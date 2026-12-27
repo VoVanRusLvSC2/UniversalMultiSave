@@ -267,6 +267,10 @@ def flow_arities(core):
         "TriggerStop": "void trigger",
         "SoundStop": "void sound bool",
         "DialogControlDestroy": "void int",
+        # These calls cannot read the previous control implicitly. They
+        # are not recipes and do not establish that the handle survives.
+        "DialogDestroy": "void int",
+        "RegionContainsPoint": "bool region point",
         "PlayerGroupLoopEnd": "void",
         "PlayerGroupLoopStep": "void",
         "PlayerGroupLoopDone": "bool",
