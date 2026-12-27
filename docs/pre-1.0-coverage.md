@@ -102,6 +102,14 @@ Zombie Fallen's camera lock window now requires a complete constructor roster, a
 
 The strict coverage check still fails on 467 partial fields and three external omissions. There are no Blocked, Unsupported or Unstable verdicts in the field inventory. Gameplay, native compilation of these maps and network behavior have not been verified by this batch.
 
+## R1075 worker checks
+
+Revision `bb68117` follows a scalar UI handle across a private worker, trigger dispatch and the next synchronous factory. The analysis checks nested arguments, all uses of the worker handle and early exits. It never schedules a second movement worker during reconstruction.
+
+Three rebuilt archives passed inspection. Star Party moved from 114 to 113 partial fields. Its blue team score label has a registered constructor, an initial all-player style, tracked text writes, seat checks and owned placement. Text verification checks payload presence only. Rendering and actual scores after a game reload still need in-game checks. Ultimate Boss Battles stayed at 86 and Unitazophobia at 59. No field or UI binding was lost. All 149 selected regression scripts exited successfully, including negative tests for cursor reads hidden in helper arguments and private callbacks.
+
+Combining these three reports with the other nine from R1074 gives 8,773 supported fields, 466 partial fields and three external omissions. This is a mixed-revision estimate. The full-release check remains open.
+
 ## Reproduction
 
 Use a CSV manifest with columns `map,revision,report,sha256` for each run. Each report path is relative to its manifest. Keep map identifiers stable and use one revision for the candidate run.
