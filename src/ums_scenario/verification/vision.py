@@ -34,6 +34,10 @@ def verify(stream, ends, rows):
             not exactly_once("UMS_AutoApply","UMSR47_LoadVision();")):
         raise ValueError("Unbound vision transaction")
 
+    if (sum(row.startswith("VisionCursor50\t") for row in rows)!=1 or
+            not exactly_once("UMSR47_SaveVision",'UMS_SaveInt("SightCursor50",UMSR47_Find(UMSR47_VisRevealerLastCreated())+1);') or
+            not exactly_once("UMSR47_ValidateVision",'int cursor=UMS_LoadInt("SightCursor50")-1;')):
+        raise ValueError("Incomplete vision cursor capture")
     source = galaxy("VisionState")
     validate = stages["UMSR47_ValidateVision"]
     load = stages["UMSR47_LoadVision"]
@@ -53,3 +57,24 @@ def verify(stream, ends, rows):
             or validate.count(_compact(checks))!=1):
         raise ValueError("Altered vision validation, allocation or cleanup")
     return 1
+
+def verify_cursor(sources):
+    """The owner registry may be in an editable include, separate from IO."""
+    template = galaxy("VisionOwners")
+    start = template.index("bool umsr47Override;")
+    end = template.index("void UMSR47_VisRevealerEnable(", start)
+    # Library adoption is inserted just before Enable. Search the complete
+    # cursor and allocator block independently of any such insertion.
+    expected = _compact(template[start:end])
+    cleanup = _compact(template[template.index("void UMSR47_VisRevealerDestroy("):])
+    owners = releases = native_reads = 0
+    for source in sources:
+        if "VisRevealerLastCreated" not in source and "UMSR47_VisRevealerDestroy" not in source:
+            continue
+        text = _compact(source)
+        owners += text.count(expected)
+        releases += text.count(cleanup)
+        native_reads += (" "+text).count(" VisRevealerLastCreated (")
+    if (owners, releases, native_reads)!=(1, 1, 2):
+        raise ValueError("Untracked vision cursor or altered registry helper")
+    return owners

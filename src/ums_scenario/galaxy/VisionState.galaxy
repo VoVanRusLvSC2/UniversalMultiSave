@@ -5,6 +5,7 @@ void UMSR47_SaveVision() {
     string key;
     if (umsr47Lost) { DataTableSetString(true,"UMS.Block","Vision registry overflow"); return; }
     UMS_SaveInt("Sight47",umsr47Top+1);
+    UMS_SaveInt("SightCursor50",UMSR47_Find(UMSR47_VisRevealerLastCreated())+1);
     while (i<=umsr47Top) {
         if (umsr47Live[i]!=null) {
             key="Sight47_"+IntToString(i);
@@ -22,6 +23,7 @@ void UMSR47_SaveVision() {
     }
 @saveFields
 }
+revealer umsr47PriorCursor;
 void UMSR47_AbortVision(int i,string reason) {
     while (i>0) {
         if (umsr47Pending[i]!=null) {
@@ -31,6 +33,8 @@ void UMSR47_AbortVision(int i,string reason) {
         }
         i-=1;
     }
+    UMSR47_RestoreCursor(umsr47PriorCursor);
+    umsr47PriorCursor=null;
     DataTableSetString(true,"UMS.Block",reason);
 }
 
@@ -39,6 +43,7 @@ bool UMSR47_ValidateVision() {
     int total=UMS_LoadInt("Sight47")-1;
     int position;
     int previous;
+    int cursor=UMS_LoadInt("SightCursor50")-1;
     int recipe;
     int owner;
     string key;
@@ -48,6 +53,10 @@ bool UMSR47_ValidateVision() {
     if (total<0 || total>4096 || libA55E0401_gf_GuiGet("ISight47")!=IntToString(total+1)) { DataTableSetString(true,"UMS.Block","Invalid vision registry"); return false; }
     // Validate saved references before clearing the current emitters or aliases.
 @preflight
+    if (cursor<0 || cursor>total || libA55E0401_gf_GuiGet("ISightCursor50")!=IntToString(cursor+1) ||
+        (cursor>0 && UMS_LoadInt("Sight47_"+IntToString(cursor))<=0)) {
+        DataTableSetString(true,"UMS.Block","Invalid vision cursor"); return false;
+    }
     while (i<=total) {
         key="Sight47_"+IntToString(i);
         recipe=UMS_LoadInt(key);
@@ -99,6 +108,7 @@ void UMSR47_LoadVision() {
 @tableStart
     // Validate again because recovery loads use the same path.
     if (!UMSR47_ValidateVision()) { return; }
+    umsr47PriorCursor=UMSR47_VisRevealerLastCreated();
     while (i<=total) {
         key="Sight47_"+IntToString(i);
         recipe=UMS_LoadInt(key);
@@ -157,6 +167,8 @@ void UMSR47_LoadVision() {
     }
     umsr47Top=total;
     umsr47Lost=false;
+    UMSR47_RestoreCursor(umsr47Live[UMS_LoadInt("SightCursor50")-1]);
+    umsr47PriorCursor=null;
 @loadFields
 @tableReady
 }

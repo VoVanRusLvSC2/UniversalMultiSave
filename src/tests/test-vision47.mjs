@@ -39,7 +39,8 @@ const ctx={
     RegionGetBoundsMin:a=>a.lo,RegionGetBoundsMax:a=>a.hi,
     UMS_GetMappedPlayer:i=>i===1?2:i,
     DataTableSetString(_,k,v){ctx[k]=v;},
-    VisRevealerCreate(player,area){const h={player,area,on:true};live.add(h);return h;},
+    VisRevealerLastCreated:()=>ctx.last??null,
+    VisRevealerCreate(player,area){const h={player,area,on:true};live.add(h);ctx.last=h;return h;},
     VisRevealerEnable(h,on){assert(live.has(h));h.on=on;},
     VisRevealerDestroy(h){assert(live.delete(h));}
 };
@@ -48,6 +49,7 @@ for(const [type,def] of [["Int",0],["Bool",false],["Point",null],["String",""]])
     ctx["UMS_Load"+type]=key=>type==="Int" ? Number(bag.get(type+key)??def) : (bag.get(type+key)??def);
 }
 for(const [,size,name] of src.matchAll(/^\w+\[(\d+)\] (\w+);/gm)) ctx[name]=Array(+size).fill(null);
+for(const [,name] of src.matchAll(/^revealer (umsr47\w+);/gm)) ctx[name]=null;
 for(const [,name] of src.matchAll(/^(?:int|bool) (umsr47\w+);/gm)) ctx[name]=0;
 for(const [code] of src.matchAll(/^\w+ UMSR47_\w+\([^\n]*\) \{[^]*?^\}/gm)){
     vm.runInNewContext(code.replace(/^\w+ (\w+)\(([^)]*)\)/,(_,n,p)=>"function "+n+"("+p.replace(/\w+ (\w+)/g,"$1")+")")
@@ -79,6 +81,7 @@ for(let i=0;i<100;i++){
     ctx.UMSR47_LoadVision();
     assert(!ctx["UMS.Block"]);
     assert.equal(live.size,3);
+    assert.equal(ctx.UMSR47_VisRevealerLastCreated().player,4);
     assert(!live.has(future));
     assert.equal(ctx.gv_view[1][0],null);
     const restored=ctx.gv_view[0][1];
@@ -96,7 +99,7 @@ for(let i=0;i<100;i++){
 const before=[...live], alias=table.get("Alias");
 // Missing and zero have different meanings in a sparse grid. Each invalid
 // record must leave both the engine objects and table aliases untouched.
-for(const [key,value] of [["IntSightRef0_",null],["IntSightRef0_0i0",null],
+for(const [key,value] of [["IntSightCursor50",null],["IntSightCursor50",5],["IntSightCursor50","04"],["IntSightRef0_",null],["IntSightRef0_0i0",null],
                          ["IntSightRef0_0i0","00"],["IntSightRef0_1i1",1],["IntSight47_1P",0],["IntSight47_1",9001],
                          ["IntSightRef0_1",0],["PointSight47_2H",null],
                          ["BoolSight47_1",null],["BoolSight47_3","invalid"],["IntSight47_3",0],
@@ -117,12 +120,14 @@ for(const [key,value] of [["IntSightRef0_",null],["IntSightRef0_0i0",null],
 console.log("PASS invalid vision reference, duplicate index, owner and shape preserve existing emitters");
 const originalCreate=ctx.VisRevealerCreate;
 for(let trial=0;trial<100;trial++){
+    const previousCursor=ctx.UMSR47_VisRevealerLastCreated();
     let allocations=0;
     ctx["UMS.Block"]="";
     ctx.VisRevealerCreate=(player,area)=>++allocations===2 ? null : originalCreate(player,area);
     ctx.UMSR47_LoadVision();
     assert.match(ctx["UMS.Block"],/Cannot restore Sight47_3/);
     assert.equal(allocations,2);
+    assert.equal(ctx.UMSR47_VisRevealerLastCreated(),previousCursor);
     assert.equal(live.size,before.length);
     assert(before.every(h=>live.has(h)));
     assert.equal(table.get("Alias"),alias);
@@ -161,3 +166,47 @@ assert.equal(table.get("Alias"),alias);
 ctx.UMSR47_VisRevealerEnable(alias,true);
 assert(alias.on);
 console.log("PASS retry after aborted load preserves stable placed-source identity and accepts later changes");
+
+// Reuse slot 1 after the higher-numbered dynamic sources were created.
+// The physical last allocation at reload is a different object.
+ctx.UMSR47_VisRevealerDestroy(alias);
+const newest=create(5,placed);
+assert.equal(ctx.UMSR47_Find(newest),1);
+ctx.gv_view[0][1]=newest;
+ctx.gv_view[1][3]=newest;
+bag.clear();
+ctx.UMSR47_SaveVision();
+ctx.UMSR47_SaveTableSight();
+assert.equal(bag.get("IntSightCursor50"),2);
+for(let cycle=0;cycle<100;cycle++){
+    ctx.UMSR47_LoadVision();
+    ctx.UMSR47_LoadTableSight();
+    const cursor=ctx.UMSR47_VisRevealerLastCreated();
+    assert.equal(cursor,ctx.gv_view[0][1]);
+    assert.notEqual(ctx.last,cursor);
+    ctx.UMSR47_VisRevealerDestroy(cursor);
+    assert(!live.has(cursor));
+    assert.equal(ctx.UMSR47_VisRevealerLastCreated(),null);
+    assert(live.has(ctx.last));
+}
+ctx.UMSR47_LoadVision();
+const fromLibrary=ctx.VisRevealerCreate(3,placed);
+assert.equal(ctx.UMSR47_VisRevealerLastCreated(),fromLibrary);
+ctx.VisRevealerDestroy(fromLibrary);
+const next=create(2,placed);
+assert.equal(ctx.UMSR47_VisRevealerLastCreated(),next);
+console.log("PASS restored script cursor x100, post-load destruction and later library or map creation");
+
+// Slot zero means no live last source. It must not alias slot 1 when
+// the previous cursor was destroyed, even if other sources are present.
+ctx.UMSR47_VisRevealerDestroy(next);
+bag.clear();
+ctx.UMSR47_SaveVision();
+ctx.UMSR47_SaveTableSight();
+assert.equal(bag.get("IntSightCursor50"),1);
+const future=create(1,placed);
+ctx.UMSR47_LoadVision();
+assert(!live.has(future));
+assert.equal(ctx.UMSR47_VisRevealerLastCreated(),null);
+assert(live.size>0);
+console.log("PASS empty cursor stays empty after future creation and reload");

@@ -6,7 +6,7 @@ from ..source import shape, fields
 from ..templates import galaxy
 
 HOOKS = {
-    "VisRevealerCreate", "VisRevealerEnable", "VisRevealerDestroy", "DataTableSetRevealer",
+    "VisRevealerCreate", "VisRevealerEnable", "VisRevealerDestroy", "VisRevealerLastCreated", "DataTableSetRevealer",
     "RegionEntireMap", "RegionCircle", "RegionRect",
 }
 

@@ -62,10 +62,27 @@ void UMSR47_Assign(int slot, revealer h, int player, region area, int recipe, bo
     umsr47Active[slot]=enabled;
     if (slot>umsr47Top) { umsr47Top=slot; }
 }
+// An internal allocation changes the native cursor, even when staging fails.
+// Keep the script's last handle until the map or another library creates one.
+bool umsr47Override;
+revealer umsr47NativeLast;
+revealer umsr47MapLast;
+revealer UMSR47_VisRevealerLastCreated() {
+    revealer current=VisRevealerLastCreated();
+    if (umsr47Override && current==umsr47NativeLast) { return umsr47MapLast; }
+    umsr47Override=false;
+    return current;
+}
+void UMSR47_RestoreCursor(revealer h) {
+    umsr47NativeLast=VisRevealerLastCreated();
+    umsr47MapLast=h;
+    umsr47Override=true;
+}
 revealer UMSR47_VisRevealerCreate(int player,region area) {
     revealer h=VisRevealerCreate(player,area);
     int slot=1;
     if (h==null) { return null; }
+    umsr47Override=false;
     while (slot<=umsr47Top && umsr47Live[slot]!=null) { slot+=1; }
     if (slot>4096) { umsr47Lost=true; return h; }
     UMSR47_Assign(slot,h,player,area,UMSR47_Recipe(area),true);
@@ -78,6 +95,9 @@ void UMSR47_VisRevealerEnable(revealer h,bool enabled) {
 }
 void UMSR47_VisRevealerDestroy(revealer h) {
     int slot=UMSR47_Find(h);
-    if (h!=null) { VisRevealerDestroy(h); }
+    if (h!=null) {
+        if (umsr47Override && h==umsr47MapLast) { umsr47MapLast=null; }
+        VisRevealerDestroy(h);
+    }
     if (slot!=0) { umsr47Live[slot]=null; umsr47Area[slot]=null; }
 }

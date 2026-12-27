@@ -735,6 +735,9 @@ def generate(
     motion = scripts.motion_ids if expanded else ()
     if motion:
         signature=(signature,"placed-motion47",motion)
+    if expanded and lifecycle and "UMSR47_LoadVision();" in lifecycle.restore:
+        signature=(signature,"vision-cursor50")
+        report.append("VisionCursor50\trevealer\tLast live source, including staged rollback")
     if expanded and transformed and "void UMSR47_SaveTableSight()" in transformed:
         signature=(signature,"vision-table47")
         report.append("VisionTable\trevealer\tDataTableSetRevealer")
