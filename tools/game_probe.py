@@ -30,6 +30,27 @@ def script_failure(directory, prior):
     return None
 
 
+def graphics_failure(directory, prior, staged):
+    """Match only the current probe, even if a separate client starts concurrently."""
+    for path in directory.glob("*Graphics.txt"):
+        if path in prior:
+            continue
+        try:
+            with path.open(encoding="utf-8-sig", errors="replace") as stream:
+                own = False
+                adapter = ""
+                for line in stream:
+                    if "<Parameters>" in line:
+                        own = str(staged).casefold() in line.casefold()
+                    if own and "Attempting CreateDevice" in line:
+                        adapter = line.strip()[:250]
+                    if own and "CreateDevice failed:" in line:
+                        return (adapter + " " + line.strip()).strip()
+        except OSError:
+            continue
+    return None
+
+
 def verify_opening(tree):
     """Check the scripted slot-1 rollback protocol, independent of SC2 startup."""
     stages = {}
@@ -117,6 +138,7 @@ def run(args):
     si.wShowWindow = 0
     logs = getattr(args, "isolated_logs", None)
     prior = set(logs.glob("*ScriptError*.txt")) if logs else set()
+    prior_graphics = set(logs.glob("*Graphics.txt")) if logs else set()
     start = time.monotonic()
     report = {"backend": "windowed", "instrumented": args.instrumented, "source": before.hex(), "status": "incomplete", "sections": []}
     try:
@@ -132,6 +154,11 @@ def run(args):
         previous = None
         while time.monotonic() - start < args.timeout:
             if logs and previous is None:
+                # A crash reporter can keep the Windows job alive after the game exits.
+                failure = graphics_failure(logs, prior_graphics, output / "GameTest.SC2Map")
+                if failure:
+                    report.update(status="graphics_device_failed", error=failure)
+                    raise RuntimeError(failure)
                 failure = script_failure(logs, prior)
                 if failure:
                     report.update(status="script_load_failed", error=failure)
@@ -175,7 +202,7 @@ if __name__ == "__main__":
     cli.add_argument("--finish", default="Final")
     cli.add_argument("--install", type=Path, default=Path(os.environ["ProgramFiles(x86)"]) / "StarCraft II")
     cli.add_argument("--isolated-logs", type=Path,
-                     help="Watch new ScriptError files in an exclusive SC2 GameLogs directory")
+                     help="Watch new script and graphics failures in an exclusive SC2 GameLogs directory")
     cli.add_argument("--timeout", type=int, default=360)
     cli.add_argument("--verify-opening", action="store_true", help="Require a successful slot-1 rollback and clock advance")
     run(cli.parse_args())
