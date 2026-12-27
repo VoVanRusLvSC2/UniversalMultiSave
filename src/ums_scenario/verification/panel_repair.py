@@ -28,7 +28,7 @@ def verify_panel_repairs(stream, ends, rows):
     post = phases.pop("UMSX_Prepare","").partition("UMSX_EndLayout();")[2]
     if len(phases)!=2 or any(body.count("UMSP49_Transfer(")!=len(entries) for body in phases.values()):
         raise ValueError("Incomplete panel repair phases")
-    helper = "".join(t.text for t in tokens(galaxy("PanelRepair49")+galaxy("PanelAudit50")))
+    helper = "".join(t.text for t in tokens(galaxy("PanelRepair49")+galaxy("PanelAudit50")+galaxy("PanelSeats50")))
     packed = "".join(t.text for t in stream)
     routed = helper
     for name in ("UMS.VerifyError", "UMS.Block"):
@@ -121,7 +121,8 @@ def verify_panel_audit(entries, roots, capture, prepare, checks, post):
             raise ValueError("Misbound panel anchor "+path)
         for phase,call in ((checks,f"UMSP50_Record(k,{root},{panel})"),
                            (post,f"UMSP50_Result(k,{path},{owner},{parent},{native},{panel})")):
-            if phase.count(prefix+key+"if(!"+call+"){returnfalse;}"+close)!=1:
+            seat = f"UMSP50_Seats(k,0,{native},true)" if phase is checks else f"UMSP50_Seats(k,{path},{native},false)"
+            if phase.count(prefix+key+"if(!"+call+"||!"+seat+"){returnfalse;}"+close)!=1:
                 raise ValueError("Misbound panel validation "+path)
 
 

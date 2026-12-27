@@ -39,7 +39,8 @@ assert verify(code,report)==1
 assert "Template child repair under a surviving panel" in report
 assert "PanelRoot49\tControl\tgv_hosts[i0]\tgv_window" in report
 assert "gv_hosts[i0]=UMSP49_Root(" in code
-for changed in (code.replace("UMSP50_Index(", "Missing(", 1),
+for changed in (code.replace("UMSP50_Seats(k,", "Missing(k,"),
+                code.replace("UMSP50_Index(", "Missing(", 1),
                 code.replace("UMSP50_Index(", "Missing("),
                 code.replace("UMSP50_Record(k,", "Missing(k,"),
                 code.replace("UMSP50_Result(k,gv_icons[i0]", "UMSP50_Result(k,gv_icons[1]"),
@@ -130,3 +131,43 @@ other=source.replace("int[8] gv_icons;", "int[8] gv_icons; int[8] gv_extra;")
 other=other.replace(block,block+block.replace("gv_icons","gv_extra").replace("ImageTemplate","OtherTemplate"))
 assert not compile_ui(other)[0].panel_roots
 print("PASS panel root needs an exact window assignment and known named children")
+
+# Execute the actual panel validator independently of the save/load mocks.
+import quickjs
+from widget_vm48 import install
+from ums_scenario.templates import galaxy
+
+vm=quickjs.Context()
+install(vm,galaxy("PanelSeats50"))
+vm.eval("""
+const c_maxPlayers=5,c_playerTypeUser=1,c_playerStatusActive=1;
+const libA55E0401_gv_ums_src=0,libA55E0401_gv_ums_sec=0;
+const bank={xUILive:true,xSeats48:7,xu1Type:3,xu2Type:3,xu1Flags:10,xu2Flags:0,
+            xu1HasW:true,xu1W:0,xu1H:5,xu1HasImage:true,xu1Image:""};
+const table={},errors=[],m="UMS.ui.8.3";
+const IntToString=String, UMS_LoadInt=k=>bank[k]??0,UMS_LoadBool=k=>!!bank[k],
+    UMS_LoadString=k=>bank[k],UMSX_BankKeyExists=(a,b,k)=>k.slice(1) in bank,
+    UMSX_ControlPayload=k=>true,UMSX_FadePayload=k=>true;
+const UMS_GetMappedPlayer=p=>p===1?3:0,PlayerType=q=>1,PlayerStatus=q=>1;
+const DataTableSetString=(g,k,v)=>errors.push([k,v]),DataTableValueExists=(g,k)=>k in table,
+    DataTableGetInt=(g,k)=>table[k],DataTableGetBool=DataTableGetInt,DataTableGetString=DataTableGetInt;
+function must(v){if(!v)throw Error(JSON.stringify(errors))}
+function check(b){return UMSP50_Seats("x",b?0:8,2,b)}
+for(let i=0;i<100;i++){
+    must(check(true));
+    for(let [suffix,value] of Object.entries({V:false,E:false,W:0,H:5,Image:""}))table[m+suffix]=value;
+    must(check(false));
+    for(let key of Object.keys(table)){
+        let value=table[key];delete table[key];
+        must(!check(false)&&errors.pop()[0]==="UMS.VerifyError");
+        table[key]=value;
+    }
+    table[m+"V"]=true;must(!check(false)&&errors.pop()[1].includes("visibility"));
+    for(let k of ["xSeats48","xu1Type","xu2Flags"]){
+        let value=bank[k];delete bank[k];
+        must(!check(true)&&errors.pop()[0]==="UMS.Block");bank[k]=value;
+    }
+}
+must(!errors.length);
+""")
+print("PASS panel seat validation x100, mapped flags, missing payload, zero size and empty artwork")

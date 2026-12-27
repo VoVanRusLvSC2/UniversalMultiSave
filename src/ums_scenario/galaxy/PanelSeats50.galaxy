@@ -1,0 +1,58 @@
+// XML controls can inherit flags and dimensions. Never ask SC2 to read
+// an unset property. Compare only the overrides serialized for this seat.
+string UMSP50_Overrides(string k,string m,int flags) {
+    if ((flags&2)!=0 && (!DataTableValueExists(true,m+"V") ||
+        DataTableGetBool(true,m+"V")!=((flags&1)!=0))) { return "visibility"; }
+    if ((flags&8)!=0 && (!DataTableValueExists(true,m+"E") ||
+        DataTableGetBool(true,m+"E")!=((flags&4)!=0))) { return "enabled"; }
+    if (UMS_LoadBool(k+"HasW")) {
+        if (!DataTableValueExists(true,m+"W") || DataTableGetInt(true,m+"W")!=UMS_LoadInt(k+"W")) { return "width"; }
+        if (!DataTableValueExists(true,m+"H") || DataTableGetInt(true,m+"H")!=UMS_LoadInt(k+"H")) { return "height"; }
+    }
+    if (UMS_LoadBool(k+"HasImage") && (!DataTableValueExists(true,m+"Image") ||
+        DataTableGetString(true,m+"Image")!=UMS_LoadString(k+"Image"))) { return "image"; }
+    if (UMS_LoadBool(k+"HasC") && (!DataTableValueExists(true,m+"C") ||
+        DataTableGetColor(true,m+"C")!=UMS_LoadColor(k+"C"))) { return "tint"; }
+    if (UMS_LoadBool(k+"HasT") && !DataTableValueExists(true,m+"T")) { return "tooltip"; }
+    if ((UMS_LoadInt(k+"Prop")&16)!=0 && !DataTableValueExists(true,m+"Prop16")) { return "caption"; }
+    return "";
+}
+
+bool UMSP50_Seats(string key,int id,int kind,bool before) {
+    int seats;
+    int p=1;
+    int q;
+    int flags;
+    string k;
+    string issue="";
+    string why;
+    if (!UMS_LoadBool(key+"UILive")) { return true; }
+    seats=UMS_LoadInt(key+"Seats48");
+    if (seats<1 || (seats&1)==0 || (seats>>c_maxPlayers)!=0) { issue="roster"; }
+    while (issue=="" && p<c_maxPlayers) {
+        k=key+"u"+IntToString(p);
+        if ((seats&(1<<p))!=0) {
+            flags=UMS_LoadInt(k+"Flags");
+            if (UMS_LoadInt(k+"Type")!=kind+1) { issue="type"; }
+            else if (before) {
+                if (flags<0 || flags>15 || (flags&3)==1 || (flags&12)==4 ||
+                    !UMSX_BankKeyExists(libA55E0401_gv_ums_src,libA55E0401_gv_ums_sec,"I"+k+"Flags")) { issue="flags"; }
+                else if (!UMSX_FadePayload(k,false)) { issue="fade"; }
+                else if (!UMSX_ControlPayload(k)) { issue="payload"; }
+            }
+            else {
+                q=UMS_GetMappedPlayer(p);
+                if (q>0 && q<c_maxPlayers && PlayerType(q)==c_playerTypeUser && PlayerStatus(q)==c_playerStatusActive) {
+                    issue=UMSP50_Overrides(k,"UMS.ui."+IntToString(id)+"."+IntToString(q),flags);
+                }
+            }
+        }
+        else if (before && UMS_LoadInt(k+"Type")!=0) { issue="unexpected seat"; }
+        if (issue=="") { p+=1; }
+    }
+    if (issue=="") { return true; }
+    why="Panel "+key+" P"+IntToString(p)+" "+issue;
+    if (before) { DataTableSetString(true,"UMS.Block",why); }
+    else { DataTableSetString(true,"UMS.VerifyError",why); }
+    return false;
+}

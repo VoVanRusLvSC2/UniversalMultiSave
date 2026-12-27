@@ -1402,7 +1402,7 @@ def generate(
         if not any("void UMSL47_ForgetControl(" in line for line in lines):
             lines.append(galaxy("ForgetControl"))
         from .compiler.widget_slots import panel_checks
-        lines.extend((galaxy("PanelRepair49"), galaxy("PanelAudit50")))
+        lines.extend((galaxy("PanelRepair49"), galaxy("PanelAudit50"), galaxy("PanelSeats50")))
         panel_checks(fade_rows, widget_slots, checks, stock_checks, position_links)
         from .compiler import panel_shells
         graph.panel_shells = panel_shells.emit(scripts,widget_slots,isolated,conflicts,lines,report,checks,stock_checks,fade_rows)

@@ -171,6 +171,8 @@ def panel_checks(rows, slots, checks, stock_checks, position_links):
             for axis, size in dims:
                 output.append(f"        {axis}=0; while ({axis}<{size}) {{")
             output.append(f"        k={grid_key(path)};")
-            output.append(f"        if (!{call}) {{ return false; }}")
+            args = ("0", "true") if output is checks else (path, "false")
+            verify = f"UMSP50_Seats(k,{args[0]},{native},{args[1]})"
+            output.append(f"        if (!{call} || !{verify}) {{ return false; }}")
             for axis, _ in reversed(dims):
                 output.append(f"        {axis}+=1; }}")
