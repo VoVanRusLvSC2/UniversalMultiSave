@@ -1258,7 +1258,15 @@ function umsWidgets(file,text,lazy=[]) {
             const stack=[...expr.arguments];
             while (stack.length) {
                 const a=stack.pop();
-                if (tag(a)==="CallExpression" && !preservesLast(call(a))) return false;
+                if (tag(a)==="CallExpression") {
+                    const op=call(a);
+                    // A typed SDK loop cursor used to select a setter value
+                    // reads the running loop, never the control ID. This is
+                    // observation only: the selector is not a replay recipe.
+                    if (umsPlacementCursors.has(op)) {
+                        if (a.arguments.length || defs.has(op) || hiddenCalls.has(op)) return false;
+                    } else if (!preservesLast(op)) return false;
+                }
                 sdk_utils.forEachChild(a, child=>{stack.push(child);});
             }
         }
