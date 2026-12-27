@@ -182,6 +182,37 @@ def _parser_input(source):
                      if m.lastgroup == "comment" and m[0].startswith("/*") else m[0],source)
 
 
+@lru_cache(maxsize=1)
+def _entry_bundle():
+    return "\n".join((*_sdk_chunks(), (SDK / "entry_point.js").read_text(encoding="utf-8")))
+
+
+def entry_span(source):
+    """Find a single initializer without computing a disposable widget index."""
+    from .query_cache import RecoveryQueries
+    from ..parser.lexer import tokens
+    text = _parser_input(source)
+    raw = RecoveryQueries(_entry_bundle(), False).get("umsEntryPoint")(text)
+    if not raw:
+        return None
+    offsets = json.loads(raw)
+    extra = [m.start()+i+1 for i,m in enumerate(re.finditer(r"[\U00010000-\U0010ffff]", text))]
+    start, opening, limit = (p - bisect_left(extra, p) for p in offsets)
+    if not (0 <= start < opening < limit <= len(source)) or source[opening] != "{":
+        return None
+    # Recovery includes trailing trivia in .end. A comment containing a
+    # closing brace must never become the insertion point.
+    depth = 0
+    for t in tokens(source[opening:limit]):
+        if t.text == "{":
+            depth += 1
+        elif t.text == "}":
+            depth -= 1
+            if depth == 0:
+                return start, opening+1, opening+t.start
+    return None
+
+
 def analyze_project(files):
     """Bind the entire resolved include set in one isolated Recovery project."""
     if not files:

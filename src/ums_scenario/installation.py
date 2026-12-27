@@ -198,12 +198,17 @@ def add_start(folder, map_id, title, *, in_memory=False):
     if not in_memory:
         ET.ElementTree(root).write(xml, encoding="utf-8", xml_declaration=True)
     # Append the trigger in the same order as the GUI tree. Register once.
-    initializers = [fn for fn in functions(code) if fn.name == "InitMap"]
-    if len(initializers) != 1:
-        raise ValueError("Expected a single map initializer.")
-    init = initializers[0]
-    end = init.body_end
-    if any(t.text == "return" for t in tokens(init.body)):
+    from .frontend.recovery_ast import entry_span
+    span = entry_span(code)
+    if span is None:
+        # Keep the existing extended-syntax path for script fragments.
+        initializers = [fn for fn in functions(code) if fn.name == "InitMap"]
+        if len(initializers) != 1:
+            raise ValueError("Expected a single map initializer.")
+        init = initializers[0]
+        span = init.start, init.body_start, init.body_end
+    start, opening, end = span
+    if any(t.text == "return" for t in tokens(code[opening:end])):
         raise ValueError(
             "InitMap can return before UMS registration. Use manual setup."
         )
@@ -223,9 +228,9 @@ bool gt_UMSStart_Func (bool testConds, bool runActions) {
     )
     setup = '    gt_UMSStart=TriggerCreate("gt_UMSStart_Func");\n    TriggerAddEventMapInit(gt_UMSStart);\n'
     code = (
-        code[: init.start]
+        code[:start]
         + worker
-        + code[init.start : end]
+        + code[start:end]
         + "\n    libA55E0401_InitLib();\n"
         + setup
         + code[end:]

@@ -31,3 +31,18 @@ for sample in (None, b"<TriggerData/>", b"<TriggerData><!--empty--></TriggerData
         root = Path(work)
         assert prepare(root/"legacy",sample,False)==prepare(root/"wizard",sample,True)
 print("PASS wizard and standalone XML, script-only input, empty trees and comments")
+
+from ums_scenario.frontend.recovery_ast import entry_span
+from ums_scenario.analysis.call_graph import functions
+
+for source in (
+    '// 🚀\nvoid InitMap(){if(true){ F("}"); }} // }',
+    'void InitMap(){string s="🚀";} /* } */',
+    'void InitMap();\nvoid InitMap () { }',
+    'void Other(){}\nvoid InitMap(){/* } */}\nvoid After(){}',
+):
+    init, = [f for f in functions(source) if f.name=="InitMap"]
+    assert entry_span(source)==(init.start, init.body_start, init.body_end),source
+for source in ('void Other(){}','void InitMap(){} void InitMap(){}','void InitMap(){'):
+    assert entry_span(source) is None
+print("PASS single initializer ranges, prototypes, comments, Unicode and conservative fallback")
