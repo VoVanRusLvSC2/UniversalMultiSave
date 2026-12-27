@@ -127,19 +127,40 @@ def bind_sequence_parent(info, tree, locals_, source):
     This local lives on the running stack. A loaded worker gets a fresh value
     from the reconstructed panel, never the old engine handle from the bank.
     """
-    if not info.get("pins"):
+    pins = info.get("pins", ())
+    reads = info.get("cursorReads", ())
+    if not pins and not reads:
         return
-    if "uwSequenceOwner48" in source:
-        raise ValueError("reserved panel local already in use")
     at, assignment = info["binding"]
-    edits = info["pins"]
-    if any(i >= len(tree) or tree[i] != original
-           for i, original in [(at, assignment), *((i, old) for i, old, _ in edits)]):
+    edits = list(pins)
+    captures = {}
+    for (_, make, _, original), use, _, old, replacement in reads:
+        captures[make] = original
+        edits.append((use, old, replacement))
+    expected = [(at, assignment), *captures.items(), *((i, old) for i, old, _ in edits)]
+    if any(i >= len(tree) or tree[i] != original for i, original in expected):
         raise ValueError("panel statements changed after ownership analysis")
-    locals_.append("int uwSequenceOwner48;")
+    additions = {}
+    if pins:
+        if "uwSequenceOwner48" in source:
+            raise ValueError("reserved panel local already in use")
+        locals_.append("int uwSequenceOwner48;")
+        additions[at] = "uwSequenceOwner48="+info["key"]+";"
+    if reads:
+        if "uwSequenceItem50" in source:
+            raise ValueError("reserved control local already in use")
+        locals_.append("int uwSequenceItem50;")
+        for i in captures:
+            additions[i] = _capture_item()
     for i, _, replacement in edits:
         tree[i] = replacement
-    tree.insert(at+1, "uwSequenceOwner48="+info["key"]+";")
+    for i in sorted(additions, reverse=True):
+        tree.insert(i+1, additions[i])
+
+
+def _capture_item():
+    # Always derive the ID from the freshly allocated child, never the bank.
+    return "uwSequenceItem50=DialogControlLastCreated();"
 
 
 def panel_sequence(info, fields):
@@ -155,13 +176,18 @@ def panel_sequence(info, fields):
     else:
         lines.append(f"if ({key}>0 && DataTableValueExists(true,{stamp}) && DataTableGetInt(true,{stamp})==uwEpoch) {{")
     phase = 0
-    for step, stmt in info["ops"]:
+    reads = info.get("cursorReads", ())
+    captures = {creator[2] for creator, *_ in reads}
+    replacements = {op: replacement for _, _, op, _, replacement in reads}
+    for op, (step, stmt) in enumerate(info["ops"]):
         if step != phase:
             if phase:
                 lines.append("}")
             lines.append(f"if (uwPc>={step}) {{")
             phase = step
-        lines.append("    "+stmt)
+        lines.append("    "+replacements.get(op, stmt))
+        if op in captures:
+            lines.append("    "+_capture_item())
     lines.append("}")
     for local in sorted(set(info["locals"])):
         if local in fields:

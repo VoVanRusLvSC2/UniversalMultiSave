@@ -1304,3 +1304,15 @@ for bad in ("UnknownGroup()", "gv_other"):
     altered=audience_panel.replace("gv_hud,lv_viewers,true","gv_hud,"+bad+",true")
     assert "// Restore literal panel owner" not in compile_actions(altered,"int lv_glow;\nplayergroup lv_viewers;")[0]
 print("PASS panel reuses frame audience without repeating player selection, sounds or setup effects")
+
+# The implicit item in a waiting handler may have been replaced by a
+# companion worker. Pin it to the constructor in both execution paths.
+sequence = panel_actions.replace(
+    "DialogControlFadeTransparency(lv_glow,PlayerGroupAll(),0.5,100.0);",
+    "DialogControlFadeTransparency(DialogControlLastCreated(),PlayerGroupAll(),0.5,100.0);")
+worker,_,_=compile_actions(sequence,"int lv_glow;")
+assert worker.count("uwSequenceItem50=DialogControlLastCreated();")==2,worker
+assert worker.count("DialogControlFadeTransparency(uwSequenceItem50,")==2,worker
+assert "uwSequenceItem50=uwData" not in worker
+assert "DialogControlFadeTransparency(DialogControlLastCreated()," not in worker
+print("PASS post-wait control references follow freshly created items on live and resumed paths")

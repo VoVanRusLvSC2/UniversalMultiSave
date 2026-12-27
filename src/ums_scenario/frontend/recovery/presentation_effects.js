@@ -426,7 +426,8 @@ function umsPanelSequence(text, frameGroups="[]") {
     const owns=nodes.some(n=>call(n)==="DialogCreate");
     let key="", created=false, ended=false, phase=1;
     const refs=new Set(), ops=[], locals=[], pins=[];
-    let binding=null, claim="";
+    let binding=null, claim="", last=null;
+    const cursorReads=[];
     for(let i=0;i<nodes.length;i++) {
         const node=nodes[i], fn=call(node), expr=node.expression;
         if(fn==="Wait") {
@@ -458,6 +459,7 @@ function umsPanelSequence(text, frameGroups="[]") {
             if(!key && /^gv_\w+$/.test(parent)) key=parent;
             if(!key || !(parent===key || (owns && parent==="DialogLastCreated()")) ||
                !expr.arguments.slice(1).every(literal)) return null;
+            last=[phase,i,ops.length,spell(node)];
             // Keep the invocation's own panel through asynchronous companion
             // triggers. Only rewrite the parent expression of this constructor.
             if (owns && phase>1 && parent==="DialogLastCreated()") {
@@ -486,6 +488,14 @@ function umsPanelSequence(text, frameGroups="[]") {
                !refs.has(spell(expr.arguments[0])) && expr.arguments.slice(1).every(literal)) continue;
             if(!created || !(control(expr.arguments[0]) || refs.has(spell(expr.arguments[0]))) ||
                !expr.arguments.slice(1).every(literal)) return null;
+            // The resumed stack has a different implicit cursor. Associate
+            // each post-wait read with its own last literal constructor.
+            const item=expr.arguments[0];
+            if(owns && last && phase>last[0] && spell(item)==="DialogControlLastCreated()") {
+                const replacement=(text.slice(node.pos,item.pos)+"uwSequenceItem50"+
+                                   text.slice(item.end,node.end)).trim();
+                cursorReads.push([last,i,ops.length,spell(node),replacement]);
+            }
         } else if(fn==="DialogDestroy" && owns && spell(expr.arguments[0])===key) {
             ended=true;
             break;
@@ -499,7 +509,7 @@ function umsPanelSequence(text, frameGroups="[]") {
         ops.push([phase,spell(node)]);
     }
     if(!ended || !created || !refs.size || phase<2) return null;
-    return JSON.stringify({key,ops,owns,locals,audiences:[...audiences],binding,pins,claim});
+    return JSON.stringify({key,ops,owns,locals,audiences:[...audiences],binding,pins,claim,cursorReads});
 }
 
 // Only re-run deterministic batches of actor constructors. Identify the

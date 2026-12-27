@@ -70,3 +70,24 @@ for bad in (claimed.replace(key, "wrong", 1), claimed.replace(",false,", ",true,
         continue
     raise AssertionError("incorrect owner claim accepted")
 print("PASS original and resumed panel claims match the expected dialog key and kind")
+
+from check_panel_owners import verify_item_bindings
+phase = """
+    UMSX_libNtve_gf_CreateDialogItemLabel(gv_panel,100);
+    uwSequenceItem50=DialogControlLastCreated();
+    UMSX_Fade(uwSequenceItem50,PlayerGroupAll(),1.0,0.0);
+"""
+seq = ("bool Run(){int uwSequenceItem50; if (uwPc>0) {" + phase +
+       "DataTableSetInt(true," + '"UMS47.Sequence."+IntToString(gv_panel),uwEpoch);}' +
+       phase.replace("gv_panel","uwSequenceOwner48") + "return true;}")
+verify_item_bindings(seq,["gv_panel"])
+for bad in (seq.replace("100","110",1), seq.replace("1.0","0.1",1),
+            seq.replace("DialogControlLastCreated()", "Old()",1),
+            seq.replace("Label(gv_panel,100);", "Label(gv_panel,100); Other();",1),
+            seq.replace("Fade(uwSequenceItem50,", "Fade(DialogControlLastCreated(),",1)):
+    try:
+        verify_item_bindings(bad,["gv_panel"])
+    except ValueError:
+        continue
+    raise AssertionError("Unmatched control accepted")
+print("PASS matching producer and delayed setter on both execution paths")

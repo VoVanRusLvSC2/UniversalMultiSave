@@ -1,7 +1,7 @@
 """Audit phase dependencies and scheduler order in emitted Galaxy."""
 from ums_scenario.compiler.loop_cursor import any_of
 from ums_scenario.frontend.recovery_ast import panel_stamps
-from ums_scenario.parser.lexer import tokens
+from ums_scenario.parser.lexer import tokens, pairs
 from ums_scenario.presentation import binding_key
 
 
@@ -38,12 +38,50 @@ def verify_parent_bindings(body, owns):
         raise ValueError("Panel local not captured at creation")
 
 
+def verify_item_bindings(body, owns):
+    """Match delayed item reads to the same constructor on both paths."""
+    local = "uwSequenceItem50"
+    if local not in body:
+        return
+    stream = list(tokens(body))
+    words = [token.text for token in stream]
+    sites = [i for i, word in enumerate(words) if word == local]
+    if not sites:
+        return
+    stamps = [i for i, word in enumerate(words) if word == '"UMS47.Sequence."'
+              and words[i-4:i] == ["DataTableSetInt","(", "true", ","]]
+    if len(owns)!=1 or words[sites[0]-1]!="int" or len(stamps)!=1:
+        raise ValueError("Invalid panel control declaration or producer")
+    ends = pairs(stream)
+    paths = ([], [])
+    for i in sites[1:]:
+        events = paths[int(i>stamps[0])]
+        if words[i+1:i+6] == ["=", "DialogControlLastCreated", "(", ")", ";"]:
+            if words[i-2:i] != [")", ";"]:
+                raise ValueError("Detached panel control capture")
+            start = ends[i-2]
+            name = words[start-1]
+            if not name.endswith(("libNtve_gf_CreateDialogItemImage","libNtve_gf_CreateDialogItemLabel")):
+                raise ValueError("Unknown panel control origin")
+            args = words[start+1:i-2]
+            if args[0]=="uwSequenceOwner48":
+                args[0]=owns[0]
+            events.append(("capture", name, args))
+        elif words[i-1]=="(" and words[i+1]=="," and events:
+            events.append(("use", words[i-2], words[i+1:ends[i-1]]))
+        else:
+            raise ValueError("Invalid panel control use")
+    if len(paths[0])<2 or paths[0]!=paths[1]:
+        raise ValueError("Panel control replay disagrees with continuation")
+
+
 def verify_panels(workers, launches):
     producers = {}
     consumers = {}
     for number, body in workers.items():
         owns, needs = panel_stamps(body)
         verify_parent_bindings(body, owns)
+        verify_item_bindings(body, owns)
         if owns:
             producers[number] = owns
         for key in needs:
