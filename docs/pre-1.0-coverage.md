@@ -1,5 +1,24 @@
 # Pre-1.0 coverage check
 
+## R1101 focused check
+
+Star Party built in 431.7 seconds and passed packed Galaxy inspection.
+The comparison with R1099 retained all 1,382 fields and added one UI
+binding. The character selection button array moved to Supported, bringing
+the map to 1,281 Supported and 101 Partial. Three wildcard listeners
+resolve against the current slot for click, mouse enter and mouse exit.
+
+The Recovery AST pass checks both successors of a suspended while loop.
+The next iteration has to replace the last control before reading it.
+Fallthrough requires a statically nonempty successor grid with an immediate
+constructor. A window creation alone cannot satisfy this condition.
+
+All 47 targeted test scripts passed. An additional simulation ran 100
+alternating window recreations with generated save and prepare code and
+original callback comparisons. The sibling ID stayed stable and callbacks
+rejected stale IDs. The engine and underlying widget bank were simulated.
+This is a focused result, not a new twelve-map baseline or gameplay run.
+
 ## R1100 focused check
 
 Unitazophobia built in 282.1 seconds. Packed inspection and the single-map

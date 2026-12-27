@@ -198,7 +198,8 @@ def registered_profiles(rows, scripts, scalar, rebuild, positioned, allowed, tri
             if not triggers or report is None:
                 continue
             if isinstance(evidence,PointerFamily):
-                routes=evidence.resolve(path,triggers)
+                indexed = path in rebuild and path.endswith("[i0]") and parent.endswith("[i0]")
+                routes=evidence.resolve(path,triggers,loop=indexed)
                 if routes:
                     report.extend(routes)
                     profiles[path]=(native,parent,f"pointer:{len(routes)}:"+(",".join(writes) or "constructor"))

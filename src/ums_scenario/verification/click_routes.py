@@ -105,6 +105,15 @@ def verify_click_routes(stream, ends, rows):
     selector_paths = {r.split("\t")[2] for r in rows if r.startswith("SelectorArray49\t")}
     selections = [r.split("\t") for r in rows if r.startswith("ClickSelection48\t")]
     loop_paths = {r.split("\t")[2] for r in rows if r.startswith("LoopRepair50\tControl\t")}
+    # A generation-stamped array of windows owns a distinct child in each
+    # cell. Dynamic pointer operands are valid only for this exact axis.
+    owners = {r.split("\t")[2]:r.split("\t")[3] for r in rows if r.startswith("WidgetPreflight\t")}
+    for row in rows:
+        if row.startswith("IndexedWidget48\t"):
+            _,child,parent,maker,*_ = row.split("\t")
+            if (maker=="libNtve_gf_CreateDialogItemButton" and child.endswith("[i0]")
+                    and parent.endswith("[i0]") and owners.get(child)==parent and owners.get(parent)=="-"):
+                loop_paths.add(child)
     pointer = {}
     aliases = {}
     predicates = {}

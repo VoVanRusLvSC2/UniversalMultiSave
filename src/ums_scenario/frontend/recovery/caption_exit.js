@@ -138,5 +138,75 @@ function umsCaptionExit({tag,spell,call,defs,hiddenCalls,stockType,safeArguments
         }
         return false;
     };
+    // A while loop can leave LastCreated pointing at its last published
+    // slot. Check the back edge and the fallthrough independently. Window
+    // creation alone is never a barrier for the control cursor.
+    closes.loopExit=function(list,start,axis,file) {
+        const body=list[0]?.parent, loop=body?.parent, block=loop?.parent, fn=block?.parent;
+        if(tag(loop)!=="WhileStatement" || loop.statement!==body ||
+           tag(fn)!=="FunctionDeclaration" || fn.body!==block || !independent([loop.expression])) return false;
+        const windowOps=new Map([["DialogCreate",6],["DialogLastCreated",0],
+            ["DialogSetImageVisible",2],["DialogSetVisible",3],["PlayerGroupAll",0]]);
+        const neutral=umsControlBoundary({tag,call,defs,hiddenCalls},windowOps);
+        const plain=stmt=>tag(stmt)==="ExpressionStatement" && neutral([stmt]);
+        let barrier=false;
+        for(const stmt of list) {
+            if(tag(stmt)==="ExpressionStatement" && stockType(stmt.expression)) {
+                if(!safeArguments(stmt.expression.arguments)) return false;
+                barrier=true;
+                break;
+            }
+            if(!plain(stmt)) return false;
+        }
+        if(!barrier) return false;
+        for(const stmt of list.slice(start)) {
+            const expr=stmt.expression;
+            if(tag(stmt)==="ExpressionStatement" && call(expr)==="Wait" &&
+               !defs.has("Wait") && !hiddenCalls.has("Wait") && expr.arguments.length===2 &&
+               tag(expr.arguments[0])==="NumericLiteral" && spell(expr.arguments[1])==="c_timeGame") continue;
+            if(!["ExpressionStatement","IfStatement"].includes(tag(stmt)) ||
+               !umsEveryNode(stmt,n=>!["CallExpression","ReturnStatement","BreakStatement",
+                   "ContinueStatement","VariableDeclaration"].includes(tag(n)))) return false;
+        }
+        const outer=block.statements;
+        let i=outer.indexOf(loop)+1;
+        if(!i) return false;
+        while(i+1<outer.length && tag(outer[i+1])!=="ForStatement" && plain(outer[i])) i++;
+        const seed=outer[i]?.expression, next=outer[i+1];
+        if(tag(outer[i])!=="ExpressionStatement" || tag(seed)!=="BinaryExpression" ||
+           spell(seed.operatorToken)!=="=" || spell(seed.left)!==axis || tag(seed.left)!=="Identifier" ||
+           tag(next)!=="ForStatement" || next.initializer || !next.condition || tag(next.statement)!=="Block")
+            return false;
+        const first=next.statement.statements[0];
+        if(tag(first)!=="ExpressionStatement" || !stockType(first.expression) ||
+           !safeArguments(first.expression.arguments)) return false;
+        const known=new Map(), locals=new Set(fn.parameters.map(p=>spell(p.name)));
+        let mutable=false;
+        // Only literal integer globals and preceding local constants may
+        // supply bounds. Never reuse a hidden constant or a mutable value.
+        for(const stmt of file.statements) {
+            if(stmt===fn) break;
+            if(tag(stmt)!=="VariableDeclaration" || spell(stmt.type)!=="int" ||
+               !stmt.modifiers?.some(t=>tag(t)==="ConstKeyword")) continue;
+            const key=spell(stmt.name);
+            if(!locals.has(key)) known.set(key,value(stmt.initializer,new Map()));
+        }
+        for(const stmt of outer) {
+            if(stmt===loop) break;
+            if(tag(stmt)!=="VariableDeclaration") continue;
+            const key=spell(stmt.name);
+            if(locals.has(key)) return false;
+            locals.add(key);
+            known.delete(key);
+            if(spell(stmt.type)!=="int") continue;
+            if(stmt.modifiers?.some(t=>tag(t)==="ConstKeyword")) known.set(key,value(stmt.initializer,known));
+            else if(key===axis) mutable=true;
+        }
+        if(!mutable || body.statements.some(n=>tag(n)==="VariableDeclaration")) return false;
+        const initial=value(seed.right,known);
+        if(typeof initial!=="number") return false;
+        known.set(axis,initial);
+        return value(next.condition,known)===true;
+    };
     return closes;
 }
