@@ -26,6 +26,8 @@ assert verify_live_owners(stream,pairs(stream),report.splitlines())==1
 
 vm=widget_vm("int umsl47DialogEpoch;\nbool UMSL47_DialogSurface")
 install_slot_checks(vm)
+from widget_vm48 import install_dialog_registry
+install_dialog_registry(vm,builder=True)
 vm.eval("""
 let gv_win=0,gv_item=Array(9).fill(0),textById=new Map(),created=0;
 const c_invalidDialogControlId=0,c_triggerControlTypeLabel=3;
@@ -56,7 +58,7 @@ for(let run=0;run<100;run++){
         reverse.set("control"+i,gv_item[i]);
         textById.set(gv_item[i],i===5?"":"label "+run);
     }
-    bank.clear();UMS_AutoSave();
+    bank.clear();UMS_AutoSave();captureWindows();
     DialogDestroy(gv_win);gv_win=0;gv_item.fill(0);reverse.clear();textById.clear();
     bank.set(key,false);check(!UMS_AutoCheckFields(false,true));
     check(errors.pop()[0]==="UMS.Block" && engine.size===0);

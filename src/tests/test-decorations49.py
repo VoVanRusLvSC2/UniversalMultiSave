@@ -130,6 +130,8 @@ print("PASS stock image and caption guards x100 each with remapped seats and dam
 from widget_vm48 import widget_vm
 from ums_scenario.presentation import binding_key
 vm=widget_vm("int umsl47DialogEpoch;\nbool UMSL47_DialogSurface")
+from widget_vm48 import install_dialog_registry
+install_dialog_registry(vm,builder=True)
 install(vm,galaxy("GraphControl49").replace("string issue;",'string issue="";'))
 for name in ("UMSX_UI"+binding_key("gv_win","Dialog"),"UMSF48_LiveOwner","UMSF48_SaveRaw",
              "UMSF48_CheckRaw","UMSF48_PrepareRaw","UMS_AutoSave","UMS_AutoPrepareFields",
@@ -140,9 +142,7 @@ vm.eval("""
 let gv_win=0,gv_pic=0,gv_text=0,gv_end=0;
 const kinds=new Map(),c_triggerControlTypeImage=2,c_triggerControlTypeCheckBox=4,c_triggerControlTypeLabel=3,c_triggerControlTypeProgressBar=9,c_maxPlayers=3;
 const c_invalidDialogControlId=0,c_playerTypeUser=1,c_playerStatusActive=1;
-const libA55E0401_gv_ums_src=0,libA55E0401_gv_ums_sec=0;
 const UMS_LoadString=k=>bank.get(k),UMS_LoadColor=UMS_LoadString;
-const UMSX_BankKeyExists=(a,b,k)=>bank.has(k.replace(/^(NameT|[SCIBF])/,""));
 const PlayerGroupAll=()=>0,PlayerStatus=()=>1,PlayerType=()=>1,UMS_GetMappedPlayer=p=>3-p;
 const DialogControlGetType=id=>kinds.get(id),DataTableGetColor=(_,k)=>table.get(k);
 const DataTableGetString=(_,k)=>table.get(k)||"";
@@ -182,7 +182,7 @@ function mutate(v){
 for(let n=0;n<100;n++){
  gv_win=DialogCreate();gv_pic=UMSX_DialogControlCreate(gv_win,2);gv_text=UMSX_DialogControlCreate(gv_win,3);
  gv_end=UMSX_DialogControlCreate(gv_win,3);
- mutate("A");UMS_AutoSave();mutate("B");
+ mutate("A");UMS_AutoSave();captureWindows();mutate("B");
  DialogDestroy(gv_win);gv_win=gv_pic=gv_text=gv_end=0;
  if(!UMS_AutoCheckFields(false,true)||!UMSX_Prepare(false,true)||!UMSX_Prepare(false,true))throw Error(JSON.stringify(errors));
  if(pictures.size!==3||table.get("UMS.ui."+gv_end+".1Prop16")!=="Aend2"||table.get("UMS.ui."+gv_pic+".2Image")!=="A1"||

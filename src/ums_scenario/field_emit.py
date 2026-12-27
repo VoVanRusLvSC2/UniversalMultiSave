@@ -775,6 +775,8 @@ def transfer(lines: list[str], plan: FieldLayout,
                 stmt = f'if (!UMSF48_PlayerPanel(k,{modal},{v},true)) {{ return; }}'
             elif action == "Restore" and t == "Dialog" and path in ui.graph.builder_surfaces:
                 stmt = f'if (!UMSF50_BuilderSurface(k,{v},false)) {{ return; }}'
+                for member in ui.graph.conditional_children.get(path, ()):
+                    stmt += f' if (!UMSF50_ConditionalPair(k,{v},{member},false)) {{ return; }}'
             elif action == "Restore" and t == "Dialog" and path in ui.graph.private_windows:
                 stmt = f'if (!UMSF49_PrivateWindow(k,{v})) {{ return; }}'
                 if path in ui.graph.art_history:
@@ -822,6 +824,8 @@ def transfer(lines: list[str], plan: FieldLayout,
                         if previous:
                             output.checks.append(f'    if (!UMSF49_PrivateOrder("{previous}","{child_key}")) {{ return false; }}')
                         previous=child_key
+                for member in ui.graph.conditional_children.get(path, ()):
+                    stmt += f' if (!UMSF50_ConditionalPair(k,{v},{member},true)) {{ return; }}'
                 if path in ui.private:
                     stmt += f' if ({v}<=0) {{ UMS_SaveInt(k+"Life",1); }} else {{ UMS_SaveInt(k+"Life",2); }}'
                     if path in ui.graph.art_history:

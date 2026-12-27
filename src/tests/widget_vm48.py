@@ -87,17 +87,24 @@ def install_slot_checks(vm):
     vm.eval("const c_maxPlayers=3,c_triggerControlTypeProgressBar=9;")
 
 
-def install_dialog_registry(vm):
+def install_dialog_registry(vm, *, builder=False):
     """Supply the part of the mod's window bank used by generated preflight."""
     from ums_scenario.templates import galaxy
 
     graph = galaxy("WindowGraph49")
     install(vm, graph[:graph.index("int UMSF49_ResolveWindow")])
+    if builder:
+        install(vm,galaxy("BuilderSurface50"))
+    vm.eval("const builderRegistry="+str(builder).lower()+";")
     vm.eval("""
-function libA55E0401_gf_GuiGet(k){return bank.get(k)||""}
+function libA55E0401_gf_GuiGet(k){
+    if(builderRegistry && k.startsWith("B") && bank.has(k.slice(1)))return bank.get(k.slice(1))?"1":"0";
+    return bank.get(k)||"";
+}
 const libA55E0401_gv_ums_src=1,libA55E0401_gv_ums_sec="test";
 function UMSX_BankKeyExists(src,section,key){
     if(src!==1 || section!=="test")return false;
+    if(builderRegistry && !key.startsWith("NameUIdialog_"))return bank.has(key.replace(/^(NameT|[SCIBF])/,""));
     return bank.has(key.startsWith("B") ? key.slice(1) : key);
 }
 function captureWindows(){
@@ -107,6 +114,7 @@ function captureWindows(){
         bank.set("dialog_"+id,"1 0 400 300 2 0 0 1.0 0 1 1 1 0 1");
         bank.set("NameUIdialog_"+id,"");
         bank.set("imgdialog_"+id,"");
+        bank.set("layoutdialog_"+id,"0 absolute");
     }
 }
 const StringLength=s=>s.length, StringSub=(s,a,b)=>s.slice(a-1,b), StringFind=(s,v)=>s.indexOf(v)+1;

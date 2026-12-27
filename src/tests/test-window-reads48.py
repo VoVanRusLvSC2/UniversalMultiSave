@@ -55,6 +55,8 @@ for broken in (report.replace("ProjectedChild48", "Untracked"), report + report)
 from widget_vm48 import install_slot_checks
 vm = widget_vm("int umsl47DialogEpoch;\nbool UMSL47_DialogSurface")
 install_slot_checks(vm)
+from widget_vm48 import install_dialog_registry
+install_dialog_registry(vm,builder=True)
 vm.eval("""
 let gv_window=0,gv_child=[0,0,0,0],restored=0,repairs=0;
 const c_invalidDialogControlId=0;
@@ -77,7 +79,7 @@ function UMS_LoadString(k){return bank.get(k)}
 for fn in (builder, "UMSF48_LiveOwner", "UMSF48_SaveRaw", "UMSF48_CheckRaw", "UMSF48_PrepareRaw", "UMS_AutoRefresh", "UMS_AutoSave", "UMS_AutoPrepareFields", "UMS_AutoCheckFields"):
     start = code.index(" " + fn + "(")
     install(vm, code[code.rfind("\n", 0, start)+1:code.index("\n}", start)+2])
-vm.eval(builder + "(); UMS_AutoRefresh();UMS_AutoSave();")
+vm.eval(builder + "(); UMS_AutoRefresh();UMS_AutoSave();captureWindows();")
 vm.eval("""
 for(let i=0;i<100;i++){
  DialogDestroy(gv_window);gv_window=0;gv_child.fill(0);
@@ -92,7 +94,7 @@ UMS_AutoPrepareFields();UMS_AutoPrepareFields();
 if(repairs!==1 || pictures.size!==5 || errors.length || !gv_child[2])throw Error("missing repair");
 for(const i of [0,1,3])if(gv_child[i]!==original[i])throw Error("replaced sibling");
 DialogControlDestroy(gv_child[1]);gv_child[1]=0;
-UMS_AutoRefresh();UMS_AutoSave();
+UMS_AutoRefresh();UMS_AutoSave();captureWindows();
 gv_child[1]=DialogControlCreate(gv_window,3);
 UMS_AutoPrepareFields();
 if(gv_child[1] || pictures.size!==4 || errors.length)throw Error("future slot survived");

@@ -47,6 +47,8 @@ print("PASS child capture and preflight reject missing, reversed or unrelated ow
 from widget_vm48 import install_slot_checks
 vm=quickjs.Context()
 install_slot_checks(vm)
+from widget_vm48 import install_dialog_registry
+install_dialog_registry(vm,builder=True)
 vm.eval("const c_triggerControlTypeButton=2,IntToString=String;")
 vm.eval("""
 let bank=new Map(),errors=[],payloads=0,reads=0,actual=2;
@@ -67,7 +69,7 @@ vm.set("child",child+"Child")
 vm.set("owner",owner+"Live")
 vm.eval("""
 function expect(ok){if(!ok)throw Error(JSON.stringify(errors))}
-UMS_AutoSave();
+UMS_AutoSave();captureWindows();
 expect(payloads===1 && reads===1 && bank.get(child)===2 && bank.get(owner));
 for(let state of [-1,0,1,2,3]){
     for(let present of [false,true]){

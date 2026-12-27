@@ -6,6 +6,12 @@ from ..templates import galaxy
 
 def verify(stream, ends, rows):
     entries = [r.split("\t") for r in rows if r.startswith("BuilderSurface50\t")]
+    conditional = [r.split("\t") for r in rows if r.startswith("ConditionalWindow50\t")]
+    promoted = {r.split("\t")[2] for r in rows if r.startswith("Supported\tDialog\t")
+                and "\tConditional startup dialog." in r}
+    if (len(conditional)!=len(promoted) or {r[2] for r in conditional}!=promoted
+            or not promoted<={r[2] for r in entries}):
+        raise ValueError("Incomplete conditional dialog inventory")
     if not entries:
         if any(t.text=="UMSF50_BuilderSurface" for t in stream):
             raise ValueError("Unreported UI builder surface")
@@ -33,7 +39,7 @@ def verify(stream, ends, rows):
         raise ValueError("Incomplete UI builder surface inventory")
     for _,kind,field,key in entries:
         if (kind!="Dialog" or key in seen or binding_key(field,kind)!=key or
-                f"Partial\tDialog\t{field}\tUI-only builder and live controls" not in rows):
+                field not in promoted and f"Partial\tDialog\t{field}\tUI-only builder and live controls" not in rows):
             raise ValueError("Invalid UI builder surface "+field)
         seen.add(key)
         prefix = f'k="{key}";'
@@ -46,3 +52,47 @@ def verify(stream, ends, rows):
         for phase,guard in checks.items():
             if phases.get(phase,"").count(guard)!=1:
                 raise ValueError(f"Missing UI builder check {field} in {phase}")
+
+    if conditional:
+        if packed.count("".join(t.text for t in tokens(galaxy("ConditionalChild50"))))!=1:
+            raise ValueError("Damaged conditional family validator")
+        for record in conditional:
+            verify_family(record,rows,words,ends,phases,packed)
+
+
+def verify_family(record,rows,words,ends,phases,packed):
+    from ..compiler.dialogs import retirement
+    _,kind,parent,callback,trigger,roster = record
+    children = roster.split(",")
+    key = binding_key(parent,kind)
+    startup = f"Supported\ttrigger\t{trigger}\tSingle startup binding {callback}, TriggerAddEventMapInit."
+    bindings = [r.split("\t")[2] for r in rows if r.startswith("BuilderControl49\tControl\t")
+                and r.split("\t")[3]==parent and r.split("\t")[5]=="Child"]
+    if (kind!="Dialog" or len(set(children))!=len(children) or sorted(children)!=sorted(bindings)
+            or not any(r.startswith(startup) for r in rows)):
+        raise ValueError("Invalid conditional ownership "+parent)
+    definitions = [i+3 for i,w in enumerate(words) if w=="UMSX_UI"+key and words[i+1:i+4]==["(",")","{"]]
+    if len(definitions)!=1:
+        raise ValueError("Missing conditional builder "+parent)
+    start=definitions[0]
+    assigned = [words[i-2] for i in range(start+2,ends[start])
+                if words[i]=="DialogControlLastCreated" and words[i-1]=="="]
+    if assigned!=children:
+        raise ValueError("Changed conditional child order "+parent)
+    lines=[]
+    retirement(lines,[],{parent:children},set(children),set())
+    if len(lines)!=1 or packed.count("".join(t.text for t in tokens(lines[0])))!=1:
+        raise ValueError("Broken conditional family retirement "+parent)
+    before=phases["UMS_AutoCheckFields"]
+    for child in children:
+        ck=binding_key(child,"Control")
+        if (not any(r.startswith(f"Supported\tControl\t{child}\t") for r in rows) or
+                before.count(f'if(!UMSF50_ConditionalChild("{key}","{ck}")){{returnfalse;}}')!=1):
+            raise ValueError("Missing conditional child proof "+child)
+    retire=f'elseif(!UMS_LoadBool(k+"Live")&&UMS_LoadInt(k+"Life")==1&&{parent}>0){{UMSX_Retire{key}();}}'
+    if phases["UMS_AutoPrepareFields"].count(retire)!=1:
+        raise ValueError("Missing retirement "+parent)
+    for phase,mode in [("Save","true"),("Restore","false")]:
+        checks = "".join(f'if(!UMSF50_ConditionalPair(k,{parent},{child},{mode})){{return;}}' for child in children)
+        if phases["UMS_Auto"+phase].count(checks)!=1:
+            raise ValueError("Incomplete conditional pair checks "+parent)

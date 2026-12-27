@@ -61,7 +61,8 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
     const flags=new Set(["DialogControlSetVisible","DialogControlSetEnabled"]);
     const initialArt=new Set();
     const artSetters=new Set(["libNtve_gf_SetDialogItemImage","libNtve_gf_SetDialogItemImageType"]);
-    let destructive=false;
+    let destructive=false, rawDestroy=false;
+    const eventReads=[], conditionalSites=new Map();
     let genericEvents=true;
     const lastReads=new Set();
     // Only map-side typed leaves have the whole-record escape proof.
@@ -95,7 +96,10 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
             references.get(text(n)).push(n);
         }
         if (name==="DialogControlLastCreated" || name==="DialogLastCreated") implicit.add(n);
-        if (name==="EventDialogControl" && !["==","!="].includes(binary(n.parent))) destructive=true;
+        if (name==="EventDialogControl" && !["==","!="].includes(binary(n.parent))) {
+            destructive=true;
+            eventReads.push(n);
+        }
         if (name==="DialogLastCreated" || name==="DialogControlLastCreated") {
             if (!(n.parent.arguments?.[0]===n && (controls.has(call(n.parent)) || windows.has(call(n.parent))))) {
                 lastReads.add(n.parent);
@@ -108,7 +112,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
             if (!refs.has(key)) refs.set(key,[]);
             refs.get(key).push(n);
         }
-        if (["DialogDestroy","DialogControlDestroy","DialogDestroyAll","DialogControlDestroyAll"].includes(call(n))) destructive=true;
+        if (["DialogDestroy","DialogControlDestroy","DialogDestroyAll","DialogControlDestroyAll"].includes(call(n))) destructive=rawDestroy=true;
         if (call(n)==="TriggerAddEventDialogControl" && text(n.arguments[2])!=="c_invalidDialogControlId") genericEvents=false;
         if (["=","-=","+=","*=","/=","%=","&=","|=","^="].includes(binary(n)) && ["Identifier","PropertyAccessExpression","ElementAccessExpression"].includes(tag(n.left))) {
             const id=text(n.left);
@@ -657,7 +661,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
                 // are independent of the original handler's stack.
                 if (withChildren && genericEvents && bindable(key) && writes.get(key)===1) {
                     const members=[];
-                    let closed=privateField(key) && !destructive && !aliases.size;
+                    let closed=privateField(key) && !rawDestroy && !aliases.size;
                     bindings.add(bind);
                     for (let j=i+1;j<stop;j++) {
                         const x=expr(block[j]), assigned=binary(x)==="=";
@@ -731,7 +735,13 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
                             });
                             if (!nextOwner || use.pos<nextOwner.pos) { closed=false; break; }
                         }
-                        if (closed) {
+                        if (closed && destructive && !stamped && !suspends &&
+                            ctor.arguments.length===6 && ctor.arguments.every(stable) &&
+                            original.includes(block[i]) && position.get(block[stop-1])-position.get(block[i])===stop-1-i &&
+                            original[original.length-2]===block[stop-1] && tag(original[original.length-1])==="ReturnStatement") {
+                            conditionalSites.set(key,[text(fn.name),members]);
+                        }
+                        if (closed && !destructive) {
                             closures.set(key,members);
                             if (ctor.arguments.length===6 && ctor.arguments.every(stable) && !suspends)
                                 panels.set(key,text(fn.name));
@@ -842,7 +852,7 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
     const init=file.statements.filter(n=>tag(n)==="FunctionDeclaration" && n.body && text(n.name)==="InitGlobals");
     const startup=file.statements.filter(n=>tag(n)==="FunctionDeclaration" && n.body && text(n.name)==="InitMap");
     const initCalls=[];
-    if (closures.size || artSites.size) {
+    if (closures.size || artSites.size || conditionalSites.size) {
         const scan=[file];
         while (scan.length) {
             const n=scan.pop();
@@ -1020,6 +1030,24 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
     }
     const stagedImages=umsStagedControls({tag,text,call,binary,expr,functions,shadow,collisions,scalar,
         owners,activations,references,profileTails,constantInteger,closures,bindings,flags,panelWrite,refs});
+    const conditionalWindows={};
+    const borrowed=conditionalSites.size && initOnce && !rawDestroy &&
+        umsEventBorrows(eventReads,{tag,text,call,binary,shadow,collisions});
+    if (borrowed) for(const [key,[fn,members]] of conditionalSites) {
+        const trigger=owners.get(fn);
+        if(!trigger || activations.get(fn)!==1 || !references.get(fn)?.every(n=>tag(n.parent)==="FunctionDeclaration") ||
+           !recipes.has(key) || !refs.get(key)?.every(n=>privateUse(n,false) &&
+              (!call(n.parent) || graphWrite(n.parent) || bindings.has(n.parent)))) continue;
+        const names=[key,...members];
+        if(!names.every(name=>scalar.has(name) && !collisions.has(name) &&
+            refs.get(name)?.filter(n=>binary(n.parent)==="=" && n.parent.left===n &&
+                text(n.parent.right)===(name===key?"c_invalidDialogId":"c_invalidDialogControlId") &&
+                n.parent.parent?.parent===init[0].body).length===1)) continue;
+        if(members.every(id=>children.get(id)?.[0]===key &&
+           refs.get(id).every(n=>borrowed.has(n.parent) ||
+               (binary(n.parent)!=="=" || n.parent.right!==n) && privateUse(n,true))))
+            conditionalWindows[key]=[fn,trigger,members];
+    }
     const closedWindows={};
     for (const [key,members] of closures) {
         const uses=refs.get(key);
@@ -1047,5 +1075,5 @@ function umsDialogBuilders(source, withChildren=false, recordFields=null, stampe
         umsPlayerImages(file,functions,tag,text,call,binary,expr,owners,activations,references,shadow,collisions,true);
     const artPrivate=initOnce ? umsDecoratedLifetimes(file,artSites,{
         tag,text,binary,call,init:init[0],recipes,shadow,collisions}) : {};
-    return JSON.stringify({journalRows,detachedRows,selectorWindows,closedWindows,artPrivate,loopChildren,loopFamilies:Object.fromEntries(loopFamilies),repeated:repeated.result(),deferredWindows,splitChildren,genericEvents,playerHistory,playerImages,copiedControls,localPanels,startupSlots,inheritedLabels,presets,stagedImages,flagPanels,flagControls,dialogs,children:Object.fromEntries(children),privateDialogs:{...Object.fromEntries(closures),...artPrivate},registered:Object.fromEntries(registered)});
+    return JSON.stringify({conditionalWindows,journalRows,detachedRows,selectorWindows,closedWindows,artPrivate,loopChildren,loopFamilies:Object.fromEntries(loopFamilies),repeated:repeated.result(),deferredWindows,splitChildren,genericEvents,playerHistory,playerImages,copiedControls,localPanels,startupSlots,inheritedLabels,presets,stagedImages,flagPanels,flagControls,dialogs,children:Object.fromEntries(children),privateDialogs:{...Object.fromEntries(closures),...artPrivate},registered:Object.fromEntries(registered)});
 }

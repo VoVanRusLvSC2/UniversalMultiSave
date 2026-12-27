@@ -18,3 +18,39 @@ def bind(graph, rows, builders, report, lines, checks):
         if not any("bool UMSF49_WindowRecord(" in line for line in lines):
             lines.append(galaxy("WindowGraph49"))
         lines.append(galaxy("BuilderSurface50"))
+
+
+def bind_conditional(candidates, graph, private, children, includes, report, triggers, lines, checks):
+    """Certify a closed optional family only after the child graph is final."""
+    from .dialogs import retirement
+
+    certified = {}
+    supported = {r.split("\t")[2] for r in report if r.startswith("Supported\tControl\t")}
+    for path,(callback,trigger,members) in sorted(candidates.items()):
+        if path not in graph.builder_surfaces or path in private or not members:
+            continue
+        if includes.intersection({callback,trigger,path,*members,"libNtve_gf_SetDialogItemColor"}):
+            continue
+        startup = f"Supported\ttrigger\t{trigger}\tSingle startup binding {callback}, TriggerAddEventMapInit."
+        if triggers.get(trigger)!=callback or not any(r.startswith(startup) for r in report):
+            continue
+        if (len(members)!=len(set(members)) or not set(members)<=supported or
+                set(members)!={c for c,(parent,_) in children.items() if parent==path} or
+                any(graph.built.get(c, (None,))[1:]!=(path,"Child") for c in members)):
+            continue
+        if not retirement(lines,report,{path:members},children,includes):
+            continue
+        if not certified:
+            lines.append(galaxy("ConditionalChild50"))
+        private.add(path)
+        graph.conditional_children[path]=tuple(members)
+        key=binding_key(path,"Dialog")
+        for child in members:
+            slot=binding_key(child,"Control")
+            checks.append(f'    if (!UMSF50_ConditionalChild("{key}","{slot}")) {{ return false; }}')
+        certified[path]=(callback,trigger,members)
+        row=f"Partial\tDialog\t{path}\tUI-only builder and live controls"
+        report[report.index(row)]=(f"Supported\tDialog\t{path}\tConditional startup dialog. Explicit absence, "
+                                   "ordered children, trigger ownership and mapped visibility checked.")
+        report.append(f"ConditionalWindow50\tDialog\t{path}\t{callback}\t{trigger}\t{','.join(members)}")
+    return certified

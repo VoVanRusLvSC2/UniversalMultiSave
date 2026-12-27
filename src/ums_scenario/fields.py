@@ -119,7 +119,8 @@ def generate(
     closed_windows = {}
     art_windows = set()
     selector_windows = {}
-    builders, children, private = dialog_families(source, flag_controls, flag_panels, staged_images, scripts.include_names, presets, slot_arrays, scripts.local_panels, copies, seat_candidates, split_children, closed_windows, selector_windows, art_windows) if expanded else ({}, {}, {})
+    conditional = {}
+    builders, children, private = dialog_families(source, flag_controls, flag_panels, staged_images, scripts.include_names, presets, slot_arrays, scripts.local_panels, copies, seat_candidates, split_children, closed_windows, selector_windows, art_windows, conditional) if expanded else ({}, {}, {})
     paired = image_pairs.extend_builders(source, builders) if expanded else {}
     hints = discover(code)
     boards = {
@@ -1307,6 +1308,12 @@ def generate(
     if expanded and builders:
         from .compiler.builder_surfaces import bind as bind_builder_surfaces
         bind_builder_surfaces(graph, rows, builders, report, lines, checks)
+        if conditional:
+            from .compiler.builder_surfaces import bind_conditional
+            certified = bind_conditional(conditional, graph, private, children, scripts.include_names,
+                                         report, fixed_triggers, lines, checks)
+            if certified:
+                signature=(signature,"conditional-builder50",sorted(certified.items()))
     from . import field_emit as emit
     from .compiler.widget_slots import bind_panels, resolve_slots
     widget_slots = resolve_slots(fade_rows, scripts, observed, isolated, unbound_cells, scalar)

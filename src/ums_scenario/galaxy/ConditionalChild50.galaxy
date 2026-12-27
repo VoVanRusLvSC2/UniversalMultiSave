@@ -1,0 +1,22 @@
+// The whole UI family is allocated without a yield. A live child with
+// a missing sibling would otherwise be recreated above later controls.
+bool UMSF50_ConditionalChild(string key,string child) {
+    string life=libA55E0401_gf_GuiGet("I"+key+"Life");
+    if (life==libA55E0401_gf_GuiGet("I"+child+"Child") &&
+        ((life=="1" && !UMS_LoadBool(key+"Live")) ||
+         (life=="2" && UMS_LoadBool(key+"Live")))) { return true; }
+    DataTableSetString(true,"UMS.Block","Incomplete atomic dialog "+key+" "+child);
+    return false;
+}
+
+bool UMSF50_ConditionalPair(string key,int id,int child,bool save) {
+    if (!save && (id>0)!=UMS_LoadBool(key+"Live")) {
+        DataTableSetString(true,"UMS.VerifyError","Dialog lifetime mismatch "+key);
+        return false;
+    }
+    if ((id>0 && child>0 && DialogControlGetDialog(child)==id) ||
+        (id==c_invalidDialogId && child==c_invalidDialogControlId)) { return true; }
+    if (save) { DataTableSetString(true,"UMS.Block","Broken dialog family "+key); }
+    else { DataTableSetString(true,"UMS.VerifyError","Dialog family mismatch "+key); }
+    return false;
+}
