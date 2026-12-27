@@ -1,5 +1,60 @@
 # Pre-1.0 coverage check
 
+## R1395 full batch at `5ad72e0`
+
+**Release held.** Of the 429 original Partial fields, 95 now pass the
+static checks. Of the 334 remaining, 143 are controls and 96 are dialogs.
+Three external fields are tracked separately. Four newly discovered fields
+do not count toward the 95. In total 8,910 of 9,244 fields are Supported.
+
+| Map | Partial R1118 | Partial R1386 | Partial R1395 | Resolved since R1118 |
+| --- | ---: | ---: | ---: | ---: |
+| Star Party | 100 | 77 | 77 | 23 |
+| Ultimate Boss Battles | 82 | 68 | 68 | 14 |
+| Unitazophobia | 54 | 41 | 40 | 14 |
+| Probes vs Zealot 2 | 51 | 29 | 29 | 22 |
+| Zombie Fallen | 35 | 26 | 26 | 9 |
+| Mercs | 34 | 32 | 32 | 2 |
+| KSP 3 | 34 | 30 | 28 | 6 |
+| Ice Baneling Escape 2 | 24 | 23 | 23 | 1 |
+| Roleplaying | 12 | 10 | 10 | 2 |
+| Mining Station | 2 | 0 | 0 | 2 |
+| StarCraft Fortress | 1 | 1 | 1 | 0 |
+| Zombie World | 0 | 0 | 0 | 0 |
+| Total | 429 | 337 | 334 | 95 |
+
+### Changes since R1386
+
+- Three controls gained complete static coverage. The KSP 3 Discord and
+  YouTube panels use their startup script to establish initial visibility,
+  placement and fade state. Unitazophobia's screen effect uses an explicit
+  visibility default in a local layout. The compiler checks the control
+  origin and the startup path before applying either strategy.
+- The panel tests simulated 300 rollbacks across three initial states.
+  They exercised remapped player slots, replacement handles, subsequent
+  writes and missing bank fields.
+- In Star Party the old replay code sorted five trigger factories by name.
+  The new code uses the order of the original startup calls. In the packed
+  script, all seven factories across three groups and all 42 region
+  subscriptions matched the authored sequences. The seven trigger fields
+  remain Partial pending evidence of engine delivery after a load.
+
+### Batch evidence
+
+| Check | Result |
+| --- | --- |
+| Build and initial packed inspection, three workers | 12/12 in 878.78 seconds |
+| Reinspect immutable archives against R1386 | 12/12 in 60.28 seconds |
+| Export clean maps and compare extracted components | 12/12 in 89.30 seconds |
+| Python and Node.js suites, two workers | 324/324 in 385.85 seconds |
+| Strict coverage check against R1118 | Failed on 334 Partial and 3 external exclusions |
+
+No field keys or UI mechanisms were lost. The comparison found no
+Supported regressions, Blocked, Unsupported or Unstable verdicts.
+All 2,047 original components matched byte for byte, including 12 scripts
+and 11 GUI trigger files. These checks cover source, simulation and
+packaged output. No offline or multiplayer playthrough was verified.
+
 ## R1386 full batch at `a83092f`
 
 **Release held.** Of 429 original Partial fields, 92 now have complete
