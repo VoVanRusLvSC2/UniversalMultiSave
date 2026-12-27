@@ -14,6 +14,9 @@ def install_links(vm,code):
         vm.eval("globalThis.c_invalidDialogId=-1;")
 
 def install(vm,text):
+    if "bool UMSF49_SeatRecord(" in text:
+        # Distinct fake SDK types for the registered list journal.
+        vm.eval("globalThis.c_triggerControlTypeListBox ??= 51; globalThis.c_triggerControlTypePulldown ??= 52;")
     text=re.sub(r"^(?:bool|void|int|string) (\w+)\(([^)]*)\)",lambda m:
                 "function "+m[1]+"("+re.sub(r"\b(?:int|bool|string) ","",m[2])+")",text,flags=re.M)
     vm.eval(re.sub(r"^(\s+)(?:string|int|bool) ",r"\1let ",text,flags=re.M))

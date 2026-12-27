@@ -1,0 +1,159 @@
+"""A registered list must keep its constructor, exact listener and seat journal."""
+from collections import Counter
+from types import SimpleNamespace
+import xml.etree.ElementTree as ET
+
+from ums_scenario.analysis.globals import scan_scripts
+from ums_scenario.fields import generate
+from ums_scenario.frontend.recovery_ast import permanent_triggers
+from ums_scenario.presentation import observe_actions
+from ums_scenario.verification.registered_controls import verify as verify_registered
+from ums_scenario.verification.list_controls import verify_rows
+from ums_scenario.templates import galaxy
+from ums_scenario.presentation import binding_key
+from ums_scenario.frontend.recovery_ast import index
+from ums_scenario.analysis.registered_effects import isolated_effects, registered_profiles
+from ums_scenario.verification.graph_controls import covered_operations
+from ums_scenario.verification.click_routes import verify_click_routes
+from ums_scenario.parser.lexer import tokens, pairs
+
+source = """
+int gv_host;
+int gv_list;
+trigger gt_pick;
+bool Pick(bool c,bool a) {
+    if (EventDialogControl()==gv_list) { return true; }
+    return false;
+}
+void Build() {
+    DialogCreate(500,500,c_anchorCenter,0,0,false);
+    gv_host=DialogLastCreated();
+    DialogControlCreate(DialogLastCreated(),c_triggerControlTypePulldown);
+    DialogControlSetPosition(DialogControlLastCreated(),PlayerGroupAll(),c_anchorTopLeft,0,0);
+    DialogControlSetSize(DialogControlLastCreated(),PlayerGroupAll(),100,60);
+    gv_list=DialogControlLastCreated();
+    DialogControlAddItem(DialogControlLastCreated(),PlayerGroupAll(),StringExternal("Path/One"));
+    DialogControlAddItem(DialogControlLastCreated(),PlayerGroupAll(),StringExternal("Path/Two"));
+    DialogControlSelectItem(DialogControlLastCreated(),PlayerGroupAll(),1);
+    return;
+}
+void InitMap() {
+    gt_pick=TriggerCreate("Pick");
+    TriggerAddEventDialogControl(gt_pick,c_playerAny,c_invalidDialogControlId,c_triggerControlEventTypeSelectionChanged);
+}
+"""
+
+
+def resolve(code, others=()):
+    clicks = {}
+    effects = isolated_effects(index(code)["widgets"], others, clicks)
+    scripts = SimpleNamespace(registered_effects=effects, registered_clicks=clicks)
+    report = []
+    profiles = registered_profiles([("gv_list","Control",())], scripts,
+        {"gv_host":("",),"gv_list":("gv_host",)}, {}, {"gv_list"}, covered_operations,
+        {"gt_pick":"Pick"}, report)
+    if not profiles:
+        return []
+    native, owner, writes = profiles["gv_list"]
+    report.append(f"RegisteredControl49\tControl\tgv_list\t{owner}\t{native}\t{writes}")
+    return report
+
+
+def verify(code, report):
+    stream = list(tokens(code))
+    verify_click_routes(stream, pairs(stream), report)
+
+
+for kind in ("Pulldown", "ListBox"):
+    code = source.replace("Pulldown", kind)
+    report = resolve(code)
+    assert report and report[1].startswith("RegisteredSelection50\tControl\tgv_list\t"), report
+    verify(code, report)
+    for old, new in (("SelectionChanged","Click"), ("==gv_list","==gv_other"),
+                     ("c_invalidDialogControlId","gv_list"), ('"Pick"', '"Other"')):
+        try:
+            verify(code.replace(old, new), report)
+        except ValueError:
+            continue
+        raise AssertionError(old)
+
+for old, new in (("PlayerGroupAll()", "PlayerGroupSingle(2)"), ("SelectionChanged","Click"),
+                 ('StringExternal("Path/Two")', 'Unknown()'), ("All(),1);","All(),3);"),
+                 ("    return;", "    Escape(DialogControlLastCreated());"),
+                 ("    return;", "    Escape(gv_list);")):
+    assert old in source and not resolve(source.replace(old, new)), new
+assert not resolve(source, ["Other(gv_list);"])
+print("PASS registered lists, ordered rows, wildcard selection and rejected listener or cursor changes")
+
+key = binding_key("gv_list", "Control")
+packed = galaxy("GraphControl49")+source.replace("gv_list=DialogControlLastCreated();",
+    f'gv_list=UMSL47_Claim("{key}",true,UMSL47_DialogControlLastCreated());').replace(
+        "DialogControlAddItem(", "UMSX_AddItem(")
+report = resolve(source)
+
+
+def validate(text):
+    verify_rows([t.text for t in tokens(text)], report, {"gv_list"})
+
+
+validate(packed)
+for a, b in (("Path/One","Path/Two"), ("UMSX_AddItem(", "DialogControlAddItem("),
+             ("All(),1);","All(),2);"), ("ObservedRows48","Missing"), ("gv_list=UMSL47","gv_other=UMSL47")):
+    assert a in packed
+    try:
+        validate(packed.replace(a,b))
+    except ValueError:
+        continue
+    raise AssertionError(a)
+print("PASS packed list rows require original writer, target, label order, default choice and readback")
+
+# Run the actual include rewriting and the generated preflight together.
+src = source.replace("void InitMap()", "void gt_pick_Init()").replace("Pick", "gt_pick_Func")
+src += """
+void Drop(){DialogDestroy(gv_host);}
+void InitTriggers(){gt_pick_Init();}
+void InitMap(){InitTriggers();}
+"""
+files = {"ui":src}
+state = scan_scripts(ET.fromstring("<TriggerData/>"), "", files)
+state.external_triggers = permanent_triggers(src)
+code, inventory = generate("", [], [], expanded=True, scripts=state)
+assert "Supported\tControl\tgv_list\t" in inventory
+text = observe_actions(files["ui"], {}, Counter(), {})+"\n"+code
+stream = list(tokens(text))
+verify_registered(stream, pairs(stream), inventory.splitlines())
+verify_click_routes(stream, pairs(stream), inventory.splitlines())
+for marker in ("RegisteredSelection50", "RegisteredRows50", "WidgetPreflight"):
+    incomplete = [r for r in inventory.splitlines() if not r.startswith(marker+"\tControl\tgv_list\t")]
+    try:
+        verify_registered(stream, pairs(stream), incomplete)
+    except ValueError:
+        continue
+    raise AssertionError(marker)
+print("PASS generated list factory and reader require row, event and parent evidence")
+
+# A later conditional can be skipped. Never let it mask a read of the
+# incoming cursor after both branches have joined.
+branch = source.replace("void Build() {", "void Build() {\n    if (true) {").replace("    return;", """
+    }
+    if (false) {
+        DialogCreate(500,500,c_anchorCenter,0,0,false);
+        DialogControlCreate(DialogLastCreated(),c_triggerControlTypeButton);
+    }
+    return;""")
+assert resolve(branch)
+assert not resolve(branch.replace("    return;", "    Escape(DialogControlLastCreated());"))
+assert not resolve(branch.replace("if (false)", "if (Unknown())"))
+assert not resolve(branch.replace("500,500", "ReadCursor(),500"))
+print("PASS conditional list publication checks both the sibling prefix and fallthrough")
+
+for old, new in (("UMSF50_ListCapture(k,gv_list", "UMSF50_ListCapture(k,gv_other"),
+                 ("Missing list label", "Changed guard")):
+    assert old in text
+    changed = list(tokens(text.replace(old, new)))
+    try:
+        verify_registered(changed, pairs(changed), inventory.splitlines())
+    except ValueError:
+        continue
+    raise AssertionError(old)
+print("PASS a wrong list capture target or damaged capture guard fails packed verification")

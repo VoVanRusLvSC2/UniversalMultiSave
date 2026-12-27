@@ -1,0 +1,32 @@
+// The engine exposes a count but no label getter. Require the complete
+// localized mirror before either a checkpoint or a recovery copy commits.
+void UMSF50_ListCapture(string key,int id,int kind) {
+    int p=1;
+    int count;
+    int row;
+    string prefix;
+    if (id<=0 || DialogControlGetType(id)!=kind) {
+        DataTableSetString(true,"UMS.Block","Invalid list type "+key);
+        return;
+    }
+    while (p<c_maxPlayers) {
+        if (PlayerType(p)==c_playerTypeUser && PlayerStatus(p)==c_playerStatusActive) {
+            prefix=UMSX_ListKey(id,p);
+            count=DialogControlGetItemCount(id,p);
+            if (count<0 || (count>0 && (!DataTableValueExists(true,prefix) || DataTableGetInt(true,prefix)!=count))
+                || DialogControlGetSelectedItem(id,p)>count) {
+                DataTableSetString(true,"UMS.Block","Incomplete list "+key+" P"+IntToString(p));
+                return;
+            }
+            row=1;
+            while (row<=count) {
+                if (!DataTableValueExists(true,prefix+IntToString(row))) {
+                    DataTableSetString(true,"UMS.Block","Missing list label "+key+" P"+IntToString(p)+" #"+IntToString(row));
+                    return;
+                }
+                row+=1;
+            }
+        }
+        p+=1;
+    }
+}

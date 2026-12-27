@@ -2,7 +2,7 @@
 // The compiler must separately prove that the callback has a fixed owner.
 function umsClickRoutes({tag,spell,call,defs,hiddenCalls,localNames,containingFunction}) {
     const subscriptions=new Map();
-    const listeners=[], pointer=[], checked=[], comparisons=[], selections=[], indexed=[], reversed=[], excluded=[];
+    const listeners=[], pointer=[], selectionChanged=[], checked=[], comparisons=[], selections=[], indexed=[], reversed=[], excluded=[];
     // Keep the entire operand so packed-script verification can distinguish
     // a player index from an unrelated slot in the same declaration.
     function indexedComparison(test,reverse=false,output=indexed) {
@@ -77,6 +77,7 @@ function umsClickRoutes({tag,spell,call,defs,hiddenCalls,localNames,containingFu
                 for(const kind of ["Click","MouseEnter","MouseExit"])
                     if(spell(event)==="c_triggerControlEventType"+kind) pointer.push([spell(owner),kind]);
                 if(spell(event)==="c_triggerControlEventTypeClick") listeners.push(spell(owner));
+                if(spell(event)==="c_triggerControlEventTypeSelectionChanged") selectionChanged.push(spell(owner));
                 if(spell(event)==="c_triggerControlEventTypeChecked") checked.push(spell(owner));
             }
         }
@@ -122,5 +123,5 @@ function umsClickRoutes({tag,spell,call,defs,hiddenCalls,localNames,containingFu
         if(selection) {selections.push([containingFunction(n),names.join("."),...selection]);return;}
         comparisons.push([containingFunction(n),names.join("."),slot]);
     }
-    return {observe,predicates,checked,pointer,subscriptions,listeners,comparisons,selections,indexed,reversed,excluded};
+    return {observe,predicates,checked,selectionChanged,pointer,subscriptions,listeners,comparisons,selections,indexed,reversed,excluded};
 }

@@ -981,7 +981,7 @@ def inspect(archive, tsv, previous=None):
         from ums_scenario.compiler.regions import placed_regions
         # On script-only maps the creator and event calls live in a real
         # include, while the bank bindings remain in the main script.
-        source = (game_source(root) if counts["CameraBounds49"] or counts["RegisteredPointer49"] or counts["RegisteredClick49"] or counts["RegisteredChecked49"] or counts["WindowPreset"] or counts["PlayerBinding"] or counts["RangePointBinding"] or counts["EventRegionBinding"] or counts["CircleEvents"]
+        source = (game_source(root) if counts["CameraBounds49"] or counts["RegisteredPointer49"] or counts["RegisteredClick49"] or counts["RegisteredSelection50"] or counts["RegisteredChecked49"] or counts["WindowPreset"] or counts["PlayerBinding"] or counts["RangePointBinding"] or counts["EventRegionBinding"] or counts["CircleEvents"]
                   else (root / "MapScript.galaxy").read_text(encoding="utf-8-sig"))
         workers = verify(source, callbacks, factories, inventory, scalars, private, rows, placed_regions(root))
     if len(workers) < counts["ResumableWait"] + counts["CustomWait"]:

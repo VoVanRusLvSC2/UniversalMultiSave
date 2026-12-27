@@ -68,6 +68,8 @@ bool UMSF49_SeatRecord(string key,int id,int parent,int kind,bool before,int rec
             else if (stretch==1 && (!UMS_LoadBool(k+"HasW") || UMS_LoadString(k+"pos")=="")) { issue="missing placement"; }
             else if (!UMSX_FadePayload(k,false)) { issue="fade payload"; }
             else if (!UMSX_ControlPayload(k)) { issue="payload"; }
+            else if ((kind==c_triggerControlTypeListBox || kind==c_triggerControlTypePulldown)
+                && (UMS_LoadInt(k+"ObservedRows48")<=0 || !UMSX_ListPayload(k))) { issue="missing list rows"; }
             else if (kind==c_triggerControlTypeCheckBox && (mask&64)==0) { issue="checked"; }
             else if ((kind==c_triggerControlTypeLabel || kind==c_triggerControlTypeButton) && (mask&16)==0) { issue="caption"; }
             if (!before && issue=="") {
@@ -75,6 +77,11 @@ bool UMSF49_SeatRecord(string key,int id,int parent,int kind,bool before,int rec
                 if (q>0 && q<c_maxPlayers && PlayerType(q)==c_playerTypeUser && PlayerStatus(q)==c_playerStatusActive) {
                     m="UMS.ui."+IntToString(id)+"."+IntToString(q);
                     issue=UMSF49_CheckJournal(k,m,mask);
+                    if (issue=="" && (kind==c_triggerControlTypeListBox || kind==c_triggerControlTypePulldown)) {
+                        if (DialogControlGetItemCount(id,q)+1!=UMS_LoadInt(k+"ObservedRows48")) { issue="list size"; }
+                        else if ((UMS_LoadInt(k+"Selected")>0 || DialogControlGetSelectedItem(id,q)>0)
+                            && DialogControlGetSelectedItem(id,q)!=UMS_LoadInt(k+"Selected")) { issue="list selection"; }
+                    }
                     if (issue=="" && !UMSF49_FadeMatches(k,"UMS.fade."+IntToString(id)+"."+IntToString(q))) { issue="fade journal"; }
                 }
             }
@@ -130,6 +137,10 @@ bool UMSF49_Registered(string key,int id,int parent,int kind,bool before) {
     if (kind==c_triggerControlTypeEditBox) {
         if (!before && (id<=0 || parent<=0 || DialogControlGetDialog(id)!=parent)) { return false; }
         return UMSF49_SharedEdit(key,id,before);
+    }
+    // A missing list roster cannot certify any player's selection.
+    if (kind==c_triggerControlTypeListBox || kind==c_triggerControlTypePulldown) {
+        return UMSF49_SeatRecord(key,id,parent,kind,before,kind+2);
     }
     // Older registered slots had only a parent roster. WidgetRecord
     // validates those rows and rejects an explicitly stored zero mask.

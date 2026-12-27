@@ -942,7 +942,9 @@ function umsWidgets(file,text,lazy=[]) {
     const exclusiveSeats=umsExclusiveSeats({tag,spell,call,defs,hiddenCalls});
     // Keep EditBox out of the generic raw allocator. Only a registered
     // factory with the exact native type can use the edit-text getter.
-    const editControls=[];
+    const editControls=[], listControls=[];
+    const listExit=umsListExit({tag,spell,call,sdkUI,defs,hiddenCalls,safeArguments,
+        shadowedConstants,cursorExit,dispatchTail});
     function recordEditor(n,creator,list,i) {
         const site=widgetOwners.length, at=list.indexOf(n.parent);
         if(at<=i || tag(n.parent.parent.parent)!=="FunctionDeclaration" ||
@@ -1203,6 +1205,14 @@ function umsWidgets(file,text,lazy=[]) {
                     (list[i+1]===n.parent || (indirect && seatMeter(n,expr,list,list.indexOf(n.parent))));
                 if(c && call(expr)==="DialogControlCreate" && sdkUI(expr) &&
                    spell(expr.arguments[1])==="c_triggerControlTypeEditBox") recordEditor(n,expr,list,i);
+                if(c && call(expr)==="DialogControlCreate" && sdkUI(expr) && !id.includes("[") &&
+                   ["c_triggerControlTypePulldown","c_triggerControlTypeListBox"].includes(spell(expr.arguments[1]))) {
+                    const proof=listExit(n,expr,list,i);
+                    if(proof) {
+                        effects49.factory(widgetOwners.length,expr,n,proof.end);
+                        listControls.push([widgetOwners.length,spell(expr.arguments[1]),proof.symbols,proof.labels,proof.selected]);
+                    }
+                }
                 const nativeType=bar ? "c_triggerControlTypeProgressBar" : origin?.kind || stockType(expr);
                 if (nativeType) {
                     const between=list.slice(i+1,list.indexOf(n.parent));
@@ -1520,10 +1530,12 @@ function umsWidgets(file,text,lazy=[]) {
     const delayedClicks=effects49.delayedClicks(shadows);
     const registeredEdits=editControls.filter(([site])=>genericEvents &&
         !unsafeNative.has(widgetOwners[site][0]) && !selectionUses.has(widgetOwners[site][0]));
-    const controlEffects=effects49.collect([...registeredEdits,...independent,...anchored,...dispatchControls.map(([row])=>row)],widgetOwners);
+    const registeredLists=listControls.filter(([site])=>genericEvents &&
+        !unsafeNative.has(widgetOwners[site][0]) && !selectionUses.has(widgetOwners[site][0]));
+    const controlEffects=effects49.collect([...registeredLists,...registeredEdits,...independent,...anchored,...dispatchControls.map(([row])=>row)],widgetOwners);
     const branchRuns=[];
     const branchFactories=umsBranchFactories(file,{tag,spell,call,sdkUI,defs,shadows},branchRuns);
-    return {callerOwners:dynamicCallback?[]:callerOwners,registeredEdits,gridAnchors,panelRoots,panelSites,parameterOwners,fixedWindows,eagerChildren,atomicWindows,borrowedOnly,branchRuns,branchFactories,cursorCandidates,cursorRequirements,stagedControls:effects49.staged(shadows),stagedPositions:effects49.stagedPositions,priorPositions:effects49.priorPositions,selectorArrays:effects49.selectors,placementHosts:[...effects49.placements].map(([n,s])=>[n,[...s]]),localClicks:effects49.localRoutes,delayedClicks,literalCells:effects49.literalCells(file,shadows),windowEffects:effects49.windows(widgetOwners,fixedWindows),fixedBorrows:effects49.fixedBorrows,clickPredicates:clicks.predicates(file),checkedListeners:clicks.checked,pointerListeners:clicks.pointer,subscriptionCounts:[...clicks.subscriptions],excludedClicks:clicks.excluded,reverseClicks:clicks.reversed,indexedClicks:clicks.indexed,controlEffects,slotEffects:effects49.slotEffects,slotWrites:effects49.slotWrites(),stockForms,decorations,startupPositions,linkedOrigins,startupWindows,startupCaptions,startupAnchors,layoutGroups,layoutRuns,overwrittenClaims:overwrittenClaims(),clicks:[clicks.listeners,clicks.comparisons],clickSelections:clicks.selections,cellRanges,rawControls:independent,exclusiveSeats:exclusiveSeats.pairs,dispatchControls,waitBorrows,linkedControls,relativeControls,namedAnchors,replacedControls,dialogSlots,dialogAliases,explicitChildren,delayedChildren,delayedParents,borrowedControls,claimSlots,assignmentAxes,dialogPublications,buttonTransfers,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
+    return {callerOwners:dynamicCallback?[]:callerOwners,registeredEdits,registeredLists,selectionChanged:clicks.selectionChanged,gridAnchors,panelRoots,panelSites,parameterOwners,fixedWindows,eagerChildren,atomicWindows,borrowedOnly,branchRuns,branchFactories,cursorCandidates,cursorRequirements,stagedControls:effects49.staged(shadows),stagedPositions:effects49.stagedPositions,priorPositions:effects49.priorPositions,selectorArrays:effects49.selectors,placementHosts:[...effects49.placements].map(([n,s])=>[n,[...s]]),localClicks:effects49.localRoutes,delayedClicks,literalCells:effects49.literalCells(file,shadows),windowEffects:effects49.windows(widgetOwners,fixedWindows),fixedBorrows:effects49.fixedBorrows,clickPredicates:clicks.predicates(file),checkedListeners:clicks.checked,pointerListeners:clicks.pointer,subscriptionCounts:[...clicks.subscriptions],excludedClicks:clicks.excluded,reverseClicks:clicks.reversed,indexedClicks:clicks.indexed,controlEffects,slotEffects:effects49.slotEffects,slotWrites:effects49.slotWrites(),stockForms,decorations,startupPositions,linkedOrigins,startupWindows,startupCaptions,startupAnchors,layoutGroups,layoutRuns,overwrittenClaims:overwrittenClaims(),clicks:[clicks.listeners,clicks.comparisons],clickSelections:clicks.selections,cellRanges,rawControls:independent,exclusiveSeats:exclusiveSeats.pairs,dispatchControls,waitBorrows,linkedControls,relativeControls,namedAnchors,replacedControls,dialogSlots,dialogAliases,explicitChildren,delayedChildren,delayedParents,borrowedControls,claimSlots,assignmentAxes,dialogPublications,buttonTransfers,anonymousPlans:safePlans,unboundChildren,ownerIndices,liveWindows,badLiveWindows:[...badLiveWindows,...shadows],
         seatMeters,constructors,directWidgets,placements,helperControls,unprovenGetters,pendingControlSlots,unsafeScalar:[...new Set([...unsafeScalar,...relativeReads.keys(),...shadows])],
         relativeOnly:[...relativeReads].filter(([id])=>!unsafeScalar.has(id) && !shadows.has(id.split(".")[0])),
         recipes,dormant,vacant,literalSlots,opaqueRetirement,widgetRetirements,localRetirements,widgetOwners,registrations,factorySites,invalidWrites:[...invalidWrites,...shadows],made,late,escaped:[...escaped,...shadows],destroyed:[...destroyed],all,unknownRetirement};

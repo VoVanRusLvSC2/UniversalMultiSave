@@ -129,6 +129,7 @@ def execute(text,extra="",setup="",clear=""):
         function UMS_LoadInt(k){return bank[k]||0;}
         function UMS_LoadString(k){return bank[k]||"";}
         const layoutData={},c_triggerControlTypeCheckBox=4,c_triggerControlTypeLabel=5;
+        globalThis.c_triggerControlTypeListBox=51; globalThis.c_triggerControlTypePulldown=52;
         const UMSX_StandardControl=()=>true, DialogControlIsFullDialog=()=>false;
         const DialogControlGetWidth=()=>100,DialogControlGetHeight=()=>20;
         const UMSX_LayoutKey=(id,p)=>"Layout."+id+"."+p;

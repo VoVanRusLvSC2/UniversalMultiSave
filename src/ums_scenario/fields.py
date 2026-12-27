@@ -1224,6 +1224,8 @@ def generate(
         lines.append(galaxy("StockPosition"))
     if graph.profiles or graph.registered or graph.built or (shared_recipes and shared_recipes.stock):
         lines.append(galaxy("GraphControl49"))
+    if any(row.startswith("RegisteredRows50\t") for row in report):
+        lines.append(galaxy("RegisteredList50"))
     if graph.panel_routes:
         lines.append(galaxy("PanelAnchor49"))
     if graph.samples:

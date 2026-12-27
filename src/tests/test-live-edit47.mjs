@@ -8,6 +8,7 @@ const src=trackedSource;
 const bank=new Map(),table=new Map(),live=new Map();
 let denied=false;
 const context={
+  c_triggerControlTypeSlider:8,c_triggerControlTypeProgressBar:9,c_triggerControlTypeCheckBox:6,
   c_triggerControlTypeButton:1,c_triggerControlTypeLabel:2,c_triggerControlTypeImage:3,
   c_triggerControlTypeListBox:4,c_triggerControlTypePulldown:5,c_triggerControlTypeEditBox:7,c_triggerControlPropertyEditText:12,
   DialogControlGetType:()=>7,IntToString:String,

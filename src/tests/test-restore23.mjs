@@ -29,10 +29,11 @@ const api={c_triggerControlTypeEditBox:7,GameGetMissionTime:()=>0,DataTableGetFi
  UnitIssueOrder:(u,o,mode)=>{actions.push([o,mode]);return true},ums_unitField:()=>String(12)
 };
 function load(file,...names){
- const src=file==='Tracked' ? trackedSource : fs.readFileSync((['LibraryLayout','ForgetControl'].includes(file)?'ums_scenario/galaxy/':'mod/')+file+'.galaxy','utf8');
+ const src=file==='Tracked' ? trackedSource : fs.readFileSync((['LibraryLayout','ForgetControl','GraphControl49','RegisteredList50'].includes(file)?'ums_scenario/galaxy/':'mod/')+file+'.galaxy','utf8');
  for(const name of names){
   const raw=src.match(new RegExp('^\\w+ '+name+'\\([^]*?^}', 'm'))[0];
   const fn=raw.replace(/^\w+ (\w+)\(([^)]*)\)/,(_,n,a)=>'function '+n+'('+a.replace(/\w+ (\w+)/g,'$1')+')')
+     .replace(/^(\s*)string (\w+);$/gm,'$1let $2="";')
      .replace(/^(\s*)(int|fixed|bool|point|order|unit|unitgroup|abilcmd|string|timer|playergroup) /gm,'$1let ');
   vm.runInNewContext(fn,api);
  }
@@ -214,6 +215,7 @@ console.log('PASS post-save buff removed, caster restored, structure combat pass
 const lists={};api.uxUnknown=0;
 const list=(id,p)=>lists[id+'.'+p]??=[];
 Object.assign(api,{
+ c_triggerControlTypeSlider:8,c_triggerControlTypeProgressBar:9,c_triggerControlTypeCheckBox:6,
  c_triggerControlTypeImage:5,c_triggerControlTypeButton:1,c_triggerControlTypeLabel:2,c_triggerControlTypeListBox:3,c_triggerControlTypePulldown:4,
  c_playerTypeUser:1,c_playerStatusActive:1,PlayerType:()=>1,PlayerStatus:()=>1,PlayerGroupSingle:q=>[q],
  UMS_GetMappedPlayer:p=>3-p,DialogControlGetType:()=>3,
@@ -286,6 +288,70 @@ for(let pass=0;pass<20;pass++){
  assert.equal(registry['UMS.fade.94.1'],35);
 }
 console.log('PASS two viewers, list deletion and fade restored on a new control after seat swap x20');
+
+// Exercise the generated preflight and final readback against the mod's
+// row codec. Geometry here is a fixture for the separate position verifier.
+{
+ load('GraphControl49','UMSF49_CheckJournal','UMSF49_FadeMatches','UMSF49_SeatRecord','UMSF49_Registered');
+ const getParent=api.DialogControlGetDialog;
+ const resize=api.UMSX_DialogControlSetSize;
+ api.UMSX_DialogControlSetSize=(id,pg,w,h)=>assert.deepEqual([id,w,h],[72,100,60]);
+ api.DialogControlGetDialog=()=>100;
+ const key='Choice';
+ api.UMSX_AddItem(71,[1,2],'first');
+ api.UMSX_AddItem(71,[1,2],'second');
+ api.DialogControlSelectItem(71,[1],2);
+ api.DialogControlClearSelectedItem(71,[2]);
+ load('RegisteredList50','UMSF50_ListCapture');
+ registry['UMS.Block']='';
+ api.UMSF50_ListCapture(key,71,3);
+ assert.equal(registry['UMS.Block'],'');
+ const missingLabel=api.UMSX_ListKey(71,2)+'2';
+ const savedLabel=registry[missingLabel];
+ delete registry[missingLabel];
+ api.UMSF50_ListCapture(key,71,3);
+ assert.match(registry['UMS.Block'],/Missing list label Choice P2 #2/);
+ registry[missingLabel]=savedLabel;
+ registry['UMS.Block']='';
+ api.UMSX_Control(key,71,true);
+ store.ChoiceSlot47=2;
+ store.ChoiceUILive=true;
+ for(const p of [1,2]) {
+  const seat=key+'u'+p;
+  store[seat+'full']=1;
+  store[seat+'HasW']=true;
+  store[seat+'W']=100;
+  store[seat+'H']=60;
+  store[seat+'pos']='0 0 0';
+ }
+ const check=before=>api.UMSF49_Registered(key,before?0:72,before?0:100,3,before);
+ assert(check(true),registry['UMS.Block']);
+ for(let pass=0;pass<100;pass++){
+  api.UMSX_AddItem(72,[1,2],'later');
+  api.UMSX_Control(key,72,false);
+  assert(check(false),registry['UMS.VerifyError']);
+  assert.deepEqual(list(72,1),['first','second']);
+  assert.deepEqual(list(72,2),['first','second']);
+  assert.equal(api.DialogControlGetSelectedItem(72,1),0);
+  assert.equal(api.DialogControlGetSelectedItem(72,2),2);
+  api.DialogControlSelectItem(72,[1],2);
+  assert(!check(false));
+  assert.match(registry['UMS.VerifyError'],/list selection/);
+  registry['UMS.VerifyError']='';
+ }
+ for(const field of ['Seats48','u1ObservedRows48','u2Selected','u2L2']){
+  const value=store[key+field];
+  assert.notEqual(value,undefined);
+  delete store[key+field];
+  assert(!check(true),field);
+  assert.match(registry["UMS.Block"],/Control Choice/);
+  store[key+field]=value;
+  registry['UMS.VerifyError']=registry['UMS.Block']='';
+ }
+ api.DialogControlGetDialog=getParent;
+ api.UMSX_DialogControlSetSize=resize;
+ console.log('PASS registered list x100, mapped selection, missing roster, count, label and selection');
+}
 
 // An explicit zero selection differs from a missing bank key.
 for(const section of ['live','UMS12_Recovery']){

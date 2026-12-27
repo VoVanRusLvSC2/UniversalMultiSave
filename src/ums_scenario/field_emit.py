@@ -521,6 +521,10 @@ def transfer(lines: list[str], plan: FieldLayout,
                         stmt=f"UMSX_StockPosition47({v}); " + stmt
                     if save and (payload == "@artwork" or (path in ui.rebuild and (private_image or "@artwork" in args[1]))):
                         stmt = f"UMSL48_CheckArtwork(k,{v}); " + stmt
+                    if save and path in ui.graph.registered:
+                        native = ui.graph.registered[path][0]
+                        if native in {"c_triggerControlTypePulldown", "c_triggerControlTypeListBox"}:
+                            stmt = f"UMSF50_ListCapture(k,{v},{native}); " + stmt
                     if save and payload == "@caption":
                         stmt = f"UMSL48_CheckContent(k,{v},true); " + stmt
                     if save and path in ui.rebuild:

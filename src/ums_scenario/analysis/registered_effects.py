@@ -2,6 +2,7 @@
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 import re
+import json
 
 from ..source import shape
 
@@ -49,6 +50,14 @@ class PointerFamily:
         return rows
 
 
+@dataclass
+class ListFamily:
+    routes: dict
+    listeners: Counter
+    labels: list
+    selected: int
+
+
 def isolated_effects(facts, others, clicks=None):
     sites = facts["widgetOwners"]
     origins = defaultdict(list)
@@ -56,10 +65,15 @@ def isolated_effects(facts, others, clicks=None):
         origins[sites[i][0]].append(kind)
     for i, kind in facts.get("registeredEdits", ()):
         origins[sites[i][0]].append(kind)
+    outside = "\n".join(others)
+    lists = {}
+    for i, kind, symbols, labels, selected in facts.get("registeredLists", ()):
+        if not any(symbol in outside for symbol in symbols):
+            origins[sites[i][0]].append(kind)
+            lists[sites[i][0]] = (labels,selected)
     listeners, comparisons = facts.get("clicks", ((), ()))
     tests = Counter(tuple(row) for row in comparisons)
     totals = Counter(name for name, kind, _ in sites if kind == "Control")
-    outside = "\n".join(others)
     # Keep dispatch proofs local to registered factories. Generic cursor
     # consumers have no visibility into writes from sibling libraries.
     for (i, kind, *_), symbols in facts.get("dispatchControls", ()):
@@ -73,6 +87,18 @@ def isolated_effects(facts, others, clicks=None):
             continue
         native = origins[name][0]
         kind = native.removeprefix("c_triggerControlType")
+        if kind in {"Pulldown","ListBox"} and makers==["DialogControlCreate"] and "[" not in name:
+            if not events or clicks is None or name in clicks:
+                continue
+            routes = {fn:tests[fn,name,""] for fn in events}
+            listeners_for_list = Counter(facts.get("selectionChanged", ()))
+            if not all(routes.values()) or not listeners_for_list:
+                continue
+            if totals[name]!=1 or name not in lists or name in facts.get("invalidWrites", ()):
+                continue
+            clicks[name]=ListFamily(routes,listeners_for_list,*lists[name])
+            result[name]=(native,writes,baseline)
+            continue
         if kind=="EditBox" and makers==["DialogControlCreate"] and "[" not in name:
             if "libNtve_gf_SetDialogItemEditorValue" not in baseline:
                 continue
@@ -129,6 +155,11 @@ def registered_profiles(rows, scripts, scalar, rebuild, positioned, allowed, tri
         # UMSX_Properties. XML hooks and alternate makers do not.
         if control == "EditBox":
             operations = {"DialogControlSetSize", "DialogControlSetPosition", "libNtve_gf_SetDialogItemEditorValue"}
+        if control in {"Pulldown","ListBox"}:
+            operations = {"DialogControlSetPosition","DialogControlSetSize","DialogControlAddItem",
+                          "DialogControlSelectItem","DialogControlFadeTransparency"}
+            if "DialogControlAddItem" not in writes or not getattr(scripts, "registered_clicks", {}).get(shape(path)):
+                continue
         if control == "Image":
             operations = operations | {"libNtve_gf_SetDialogItemRotation"}
         # StockPosition samples these values per seat and compares them
@@ -172,7 +203,10 @@ def registered_profiles(rows, scripts, scalar, rebuild, positioned, allowed, tri
                     report.extend(routes)
                     profiles[path]=(native,parent,f"pointer:{len(routes)}:"+(",".join(writes) or "constructor"))
                 continue
-            routes, listeners = evidence
+            if isinstance(evidence,ListFamily):
+                routes, listeners = evidence.routes, evidence.listeners
+            else:
+                routes, listeners = evidence
             functions = {fn for fn,_ in routes} if control=="CheckBox" else routes
             owners = {fn:[t for t, callback in triggers.items() if callback==fn] for fn in functions}
             if any(len(ids)!=1 or listeners[ids[0]]!=1 for ids in owners.values()):
@@ -182,8 +216,13 @@ def registered_profiles(rows, scripts, scalar, rebuild, positioned, allowed, tri
                     report.append(f"RegisteredChecked49\tControl\t{path}\t{owners[fn][0]}\t{fn}\t{target}\t{count}")
                 profiles[path]=(native,parent,",".join(writes) or "constructor")
                 continue
+            route = "RegisteredClick49"
+            if isinstance(evidence,ListFamily):
+                route = "RegisteredSelection50"
+                labels = json.dumps(evidence.labels,ensure_ascii=True,separators=(",",":"))
+                report.append(f"RegisteredRows50\tControl\t{path}\t{evidence.selected}\t{labels}")
             for fn, count in sorted(routes.items()):
-                report.append(f"RegisteredClick49\tControl\t{path}\t{owners[fn][0]}\t{fn}\t{path}\t{count}")
+                report.append(f"{route}\tControl\t{path}\t{owners[fn][0]}\t{fn}\t{path}\t{count}")
         profiles[path] = (native, parent, ",".join(writes) or "constructor")
     return profiles
 

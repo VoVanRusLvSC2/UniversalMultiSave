@@ -107,6 +107,9 @@ def verify(stream, ends, rows):
     pending = {}
     pointer=Counter(r.split("\t")[2] for r in rows if r.startswith("RegisteredPointer49\tControl\t"))
     checked={r.split("\t")[2] for r in rows if r.startswith("RegisteredChecked49\tControl\t")}
+    selections = {r.split("\t")[2] for r in rows if r.startswith("RegisteredSelection50\tControl\t")}
+    if selections != {r[2] for r in entries if r[4] in {"c_triggerControlTypePulldown","c_triggerControlTypeListBox"}}:
+        raise ValueError("Missing or mismatched registered list route")
     for _, role, child, parent, native, effects in entries:
         if (effects.startswith("pointer:") != bool(pointer[child]) or
                 (pointer[child] and (native not in {"c_triggerControlTypeButton","c_triggerControlTypeEditBox"} or
@@ -115,7 +118,7 @@ def verify(stream, ends, rows):
         if (native=="c_triggerControlTypeCheckBox") != (child in checked):
             raise ValueError(f"Missing or mismatched registered check route for {child}")
         if (role != "Control" or not effects or child not in positions or links.get(child)!=parent
-                or links.get(parent)!="-" or native not in {"c_triggerControlType"+t for t in ("Label","Image","Button","CheckBox","EditBox")}):
+                or links.get(parent)!="-" or native not in {"c_triggerControlType"+t for t in ("Label","Image","Button","CheckBox","EditBox","ListBox","Pulldown")}):
             raise ValueError(f"Incomplete registered factory for {child}")
         supported.discard(child)
         key = '"' + binding_key(child, role) + '"'
@@ -206,6 +209,14 @@ def verify(stream, ends, rows):
     if built_supported:
         raise ValueError("Missing parent builder evidence")
     words = [token.text for token in stream]
+    list_guards = {'"'+binding_key(r[2],"Control")+'"':f"k,{r[2]},{r[4]}" for r in entries if r[2] in selections}
+    if selections:
+        from ..templates import galaxy
+        guard = "".join(t.text for t in tokens(galaxy("RegisteredList50")))
+        if "".join(words).count(guard)!=1:
+            raise ValueError("Changed registered list capture")
+        from .list_controls import verify_rows
+        verify_rows(words, rows, selections)
     from .branch_order import verify_runs
     verify_runs(words, ends, rows, built)
     from .staged_children import verify_staged
@@ -222,6 +233,10 @@ def verify(stream, ends, rows):
         for j in range(start+1, ends[start]):
             if words[j-1]=="=" and words[j].startswith('"A'):
                 key = words[j]
+            if words[j]=="UMSF50_ListCapture":
+                args = "".join(words[j+2:ends[j+1]])
+                if fn!="UMS_AutoSave" or list_guards.pop(key,None)!=args or words[j-1]!=";":
+                    raise ValueError("Changed registered list capture target")
             if words[j] in ("UMSF49_SaveEmptyWindow", "UMSF49_EmptyWindow"):
                 path = empty.pop((fn,key), None)
                 args = "".join(words[j+2:ends[j+1]])
@@ -267,5 +282,7 @@ def verify(stream, ends, rows):
             args = "".join(words[j+2:ends[j+1]])
             if words[j-1]!="!" or pending.pop((fn,key), None)!=args:
                 raise ValueError(f"Wrong registered control check in {fn}")
+    if list_guards:
+        raise ValueError("Missing registered list capture")
     if empty or windows or pending or builders or literal or grids or anchors or siblings:
         raise ValueError("Missing registered control check")
