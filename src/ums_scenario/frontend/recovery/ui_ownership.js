@@ -1067,7 +1067,7 @@ function umsWidgets(file,text,lazy=[]) {
             if (!closedControlTail(list,end,top) && !namedFadeRun(list,end,widgetOwners.length) && (anchors.size || !cursorExit(list,end,n.left,top))) {
                 const proof=top && !anchors.size && dispatchTail(list,end,tag(n.left)==="Identifier",tag(n.left)==="PropertyAccessExpression" && !path(n.left).includes("["));
                 if(proof) dispatchProofs.set(widgetOwners.length,proof);
-                else if(!(top && scalarHandoff(list,end,n.left)) && !indexedWindowHandoff(list,end,n.left)) return;
+                else if(!(top && scalarHandoff(list,end,n.left)) && !indexedWindowHandoff(list,end,n.left,at+1)) return;
             }
         }
         if(kind==="c_triggerControlTypeButton") exclusiveSeats.record(widgetOwners.length,n,creator);
@@ -1084,7 +1084,7 @@ function umsWidgets(file,text,lazy=[]) {
         if(!callerDialog) callerDialog=umsCallerDialog(file,{tag,spell,call,defs,hiddenCalls,keepsDialog,ownerOf});
         return callerDialog;
     }
-    function indexedWindowHandoff(list,end,ref) {
+    function indexedWindowHandoff(list,end,ref,afterPublication) {
         // A new window does not consume the old control cursor. A void
         // builder can do so if its first allocation dominates every exit.
         // claimTail has already checked the two journal statements.
@@ -1100,10 +1100,18 @@ function umsWidgets(file,text,lazy=[]) {
             if(!captionExit) captionExit=umsCaptionExit({tag,spell,call,defs,hiddenCalls,stockType,safeArguments});
             if(captionExit(list.slice(end),list.slice(0,end))) return true;
         }
-        const seed=tag(next)==="ForStatement"?end-1:end;
-        if(tag(list[seed])==="ExpressionStatement" && tag(list[seed+1])==="ForStatement") {
+        // claimTail may already have consumed every setup assignment.
+        // Recover the contiguous local seeds without crossing publication.
+        let seed=end;
+        while(seed>afterPublication) {
+            const prev=list[seed-1], expr=prev.expression;
+            if(tag(prev)!=="ExpressionStatement" || tag(expr)!=="BinaryExpression" ||
+               tag(expr.operatorToken)!=="EqualsToken" || tag(expr.left)!=="Identifier") break;
+            seed--;
+        }
+        if(tag(list[seed])==="ExpressionStatement" && tag(list[seed].expression)==="BinaryExpression") {
             if(!captionExit) captionExit=umsCaptionExit({tag,spell,call,defs,hiddenCalls,stockType,safeArguments});
-            if(captionExit.grid(list,seed,axes)) return true;
+            if(captionExit.grid(list,seed,axes,controlParent)) return true;
         }
         // A conditional update to existing items can precede the next
         // constructor. Require both the window axis and control cursor.

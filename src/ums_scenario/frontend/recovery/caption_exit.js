@@ -98,7 +98,7 @@ function umsCaptionExit({tag,spell,call,defs,hiddenCalls,stockType,safeArguments
     // GUI grids seed each local immediately before its loop. Follow only
     // the first iteration, proving entry separately at every nesting level.
     // No setter, callback or subscript change may precede the next creator.
-    closes.grid=function(list,start,axes) {
+    closes.grid=function(list,start,axes,controlParent) {
         let fn=list[start];
         while(fn && tag(fn)!=="FunctionDeclaration") fn=fn.parent;
         if(!fn || !axes.length) return false;
@@ -113,28 +113,42 @@ function umsCaptionExit({tag,spell,call,defs,hiddenCalls,stockType,safeArguments
                 known.set(key,value(n.initializer,known));
             else mutable.add(key);
         }
-        if(!axes.every(axis=>mutable.has(axis))) return false;
+        if(!axes.every(axis=>mutable.has(axis) || /^\d+$/.test(axis))) return false;
         // Never import a constant hidden by a nested binding.
         for(let scope=list[start].parent;scope && scope!==fn.body;scope=scope.parent) {
             if(scope.statements?.some(n=>tag(n)==="VariableDeclaration" && names.has(spell(n.name)))) return false;
         }
+        // A computed position can be irrelevant to the loop guard. Accept
+        // pure integer arithmetic there, but never treat it as a known bound.
+        function offset(n) {
+            if(tag(n)==="ParenthesizedExpression") return offset(n.expression);
+            if(tag(n)==="Identifier") return mutable.has(spell(n)) || known.has(spell(n));
+            if(tag(n)==="NumericLiteral") return typeof value(n,known)==="number";
+            return tag(n)==="BinaryExpression" && ["+","-","*"].includes(spell(n.operatorToken)) &&
+                offset(n.left) && offset(n.right);
+        }
         const reserved=new Set(axes);
-        for(let depth=0;depth<16;depth++) {
-            const head=list[start],loop=list[start+1],seed=head?.expression;
-            if(tag(head)!=="ExpressionStatement" || tag(seed)!=="BinaryExpression" ||
-               tag(seed.operatorToken)!=="EqualsToken" || tag(seed.left)!=="Identifier" ||
-               tag(loop)!=="ForStatement" || loop.initializer || !loop.condition ||
-               tag(loop.statement)!=="Block") return false;
-            const key=spell(seed.left), initial=value(seed.right,known);
-            if(!mutable.has(key) || reserved.has(key) || typeof initial!=="number") return false;
+        let entered=false;
+        while(start<list.length) {
+            const head=list[start++];
+            if(tag(head)==="ForStatement") {
+                if(head.initializer || !head.condition || tag(head.statement)!=="Block" ||
+                   value(head.condition,known)!==true) return false;
+                entered=true;
+                list=head.statement.statements;
+                start=0;
+                continue;
+            }
+            if(tag(head)!=="ExpressionStatement") return false;
+            const expr=head.expression;
+            if(tag(expr)==="CallExpression")
+                return entered && !!(stockType(expr) || controlParent(expr)) && safeArguments(expr.arguments);
+            if(tag(expr)!=="BinaryExpression" || tag(expr.operatorToken)!=="EqualsToken" ||
+               tag(expr.left)!=="Identifier") return false;
+            const key=spell(expr.left);
+            if(!mutable.has(key) || reserved.has(key) || !offset(expr.right)) return false;
             reserved.add(key);
-            known.set(key,initial);
-            if(value(loop.condition,known)!==true) return false;
-            list=loop.statement.statements;
-            start=0;
-            const first=list[0];
-            if(tag(first)!=="ExpressionStatement") return false;
-            if(stockType(first.expression)) return safeArguments(first.expression.arguments);
+            known.set(key,value(expr.right,known));
         }
         return false;
     };
