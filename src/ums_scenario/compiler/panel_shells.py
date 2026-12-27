@@ -33,6 +33,7 @@ def guard(key, phase):
 def emit(scripts, slots, isolated, conflicts, lines, report, checks, post, rows):
     dimensions = {name:dims for name,t,dims in rows if t=="Dialog"}
     result = {}
+    added_cells = False
     reserved = {"phase","key","peer","surface","windowId","aliasId","mode50","imageId","present","owned","linked",
                 "seats","slot","recipient","flags","routing","other","visibility","expected"}
     for host,(panel,cell,modal,before,after) in sorted(scripts.panel_shells.items()):
@@ -49,12 +50,28 @@ def emit(scripts, slots, isolated, conflicts, lines, report, checks, post, rows)
             continue
         key = binding_key(host,"Dialog")
         peer = binding_key(alias,"Dialog") + ("" if alias == cell else "_"+idx)
-        code = (galaxy("PanelShell50").replace("@key",key).replace("@peer",peer)
+        from .panel_rows import plan
+        facts, waits = getattr(scripts,"panel_rows",{}).get(host, ((), ()))
+        grid = plan(facts, host, root, slots, rows) if not {"row50","cell50","root50","shell50"} & set(conflicts) else None
+        proof = ""
+        reuse = galaxy("PanelReuse50").strip()
+        if grid:
+            program, children = grid
+            if not added_cells:
+                lines.append(galaxy("PanelCells50"))
+                added_cells = True
+            lines.append(program)
+            proof = galaxy("PanelRowProof50").strip()
+            reuse = galaxy("PanelRefresh50").strip()
+            dependencies = ",".join(fn+":"+local for fn,local in waits) or "-"
+            report.append(f"PanelRows50\tControl\t{root}\t{','.join(children)}\t{dependencies}\t{digest(program)}")
+        code = (galaxy("PanelShell50").replace("// @rowProof",proof).replace("// @reuse",reuse)
+                .replace("@key",key).replace("@peer",peer)
                 .replace("@alias",cell).replace("@host",host).replace("@modal",modal)
                 .replace("// @before", layers(before)).replace("// @after", layers(after)))
         lines.append(code)
         checks.append(guard(key,1))
         post.append(guard(key,4))
-        result[key] = digest(code)
-        report.append(f"PanelShell50\tDialog\t{host}\t{cell}\t{root}\t{result[key]}")
+        result[key] = (digest(code), digest(program), digest(galaxy("PanelCells50"))) if grid else digest(code)
+        report.append(f"PanelShell50\tDialog\t{host}\t{cell}\t{root}\t{digest(code)}")
     return result

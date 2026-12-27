@@ -20,6 +20,7 @@ bool UMSP50_Shell@key(int phase) {
     bool present;
     bool owned=UMSL47_Owns(key,false,windowId) && UMSL47_DialogLive(windowId);
     bool linked=UMSL47_Owns(peer,false,aliasId) && UMSL47_DialogLive(aliasId);
+    // @rowProof
     if (phase==0) {
         if (owned!=linked || (owned && windowId!=aliasId)) { return false; }
         if (!owned && (windowId>0 || aliasId>0)) { return false; }
@@ -92,7 +93,7 @@ bool UMSP50_Shell@key(int phase) {
             @alias=UMS_LoadInt(peer+"Nil50");
             return true;
         }
-        if (owned) { return true; }
+        // @reuse
         windowId=UMSL47_DialogCreate(UMS_LoadInt(surface+"w"),UMS_LoadInt(surface+"h"),
             UMS_LoadInt(surface+"a"),UMS_LoadInt(surface+"x"),UMS_LoadInt(surface+"y"),@modal);
         if (windowId<=0) { return false; }

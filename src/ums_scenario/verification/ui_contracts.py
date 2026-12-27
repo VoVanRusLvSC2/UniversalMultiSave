@@ -144,6 +144,7 @@ def describe_registered_widgets(report):
     """Distinguish source fields from the individual slots emitted for them."""
     from collections import Counter
 
+    describe_panel_rows(report)
     prefix = "AST registered instances."
     fields = {}
     routes = Counter()
@@ -189,3 +190,24 @@ def describe_registered_widgets(report):
                 reason = (f"Worker binding recreated with {borrowed[kind,path]}. "
                           "Independent child reconstruction remains unverified.")
         report[i] = f"Partial\t{kind}\t{path}\t{prefix} {reason}"
+
+
+def describe_panel_rows(report):
+    """Report a group only when every template uses the same guarded transfer."""
+    grids = [row.split("\t") for row in report if row.startswith("PanelRows50\t")]
+    if not grids:
+        return
+    members = {row.split("\t")[2]:i for i,row in enumerate(report)
+               if row.startswith("Partial\tControl\t") and "\tAST registered instances." in row}
+    claims = {r.split("\t")[2] for r in report
+              if r.startswith(("DirectClaim48\tControl\t", "BorrowedSlot48\tControl\t"))}
+    shells = {r.split("\t")[4] for r in report if r.startswith("PanelShell50\t")}
+    for _,_,root,children,workers,_ in grids:
+        fields = [root,*children.split(",")]
+        if root not in shells or not set(fields)<=members.keys() & claims:
+            raise ValueError("Unbound members of managed panel "+root)
+        for field in fields:
+            i = members.pop(field)
+            report[i] = (f"Supported\tControl\t{field}\tClosed template row. "
+                         "Factory, generation, seat overrides, sibling order and anchors checked. "
+                         "Localized text checked by presence. Fade interpolation approximate.")

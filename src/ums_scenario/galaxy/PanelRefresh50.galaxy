@@ -1,0 +1,3 @@
+// This row is closed. Rebuild the shell and all layers together to
+        // discard overrides absent from the checkpoint, including tooltips.
+        if (owned) { UMSL47_DialogDestroy(windowId); }

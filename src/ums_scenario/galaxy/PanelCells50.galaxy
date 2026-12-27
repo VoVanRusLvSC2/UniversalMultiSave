@@ -1,0 +1,57 @@
+// A closed row is rebuilt from its registered XML templates. Missing
+// values must therefore still be inherited after restoring a warm game.
+bool UMSP50_RowCell(string key,string root,string shell,int id,int parent,int kind,bool declared,string relative,int required,bool before) {
+    bool panel=kind==c_triggerControlTypePanel;
+    bool live=UMS_LoadBool(key+"UILive");
+    int seats;
+    int slot=1;
+    int recipient;
+    int bits;
+    int flags;
+    string k;
+    string m;
+    int absent;
+    if (panel) { absent=UMS_LoadInt(key+"RootEmpty50"); }
+    else { absent=UMS_LoadInt(key+"PanelEmpty49"); }
+    if (!panel && live!=(declared && UMS_LoadBool(root+"Root49"))) { return false; }
+    if (!live) { return absent==1 || absent==2; }
+    if (!before && (id<=0 || parent<=0)) { return false; }
+    if (!declared || !UMS_LoadBool(shell+"UILive") || absent!=0) { return false; }
+    seats=UMS_LoadInt(key+"Seats48");
+    if (seats!=UMS_LoadInt(shell+"Seats47")) { return false; }
+    while (slot<c_maxPlayers) {
+        if ((seats&(1<<slot))!=0) {
+            k=key+"u"+IntToString(slot);
+            bits=UMS_LoadInt(k+"Prop");
+            if ((bits&required)!=required || !UMS_LoadBool(k+"HasW") ||
+                UMS_LoadString(k+"pos")=="" || UMS_LoadString(k+"rel")!=relative ||
+                (kind==c_triggerControlTypeImage && !UMS_LoadBool(k+"HasImage"))) { return false; }
+            if (!before) {
+                recipient=UMS_GetMappedPlayer(slot);
+                if (recipient>0 && recipient<c_maxPlayers && PlayerType(recipient)==c_playerTypeUser && PlayerStatus(recipient)==c_playerStatusActive) {
+                    m="UMS.ui."+IntToString(id)+"."+IntToString(recipient);
+                    flags=UMS_LoadInt(k+"Flags");
+                    if (panel && UMSX_UIFlags(id,recipient)!=flags) { return false; }
+                    if (!panel && (DataTableValueExists(true,m+"V")!=((flags&2)!=0) ||
+                        DataTableValueExists(true,m+"E")!=((flags&8)!=0))) { return false; }
+                    if (!panel && (DataTableValueExists(true,m+"T")!=UMS_LoadBool(k+"HasT") ||
+                        DataTableValueExists(true,m+"C")!=UMS_LoadBool(k+"HasC") ||
+                        DataTableValueExists(true,m+"Image")!=UMS_LoadBool(k+"HasImage"))) { return false; }
+                    if ((bits&256)!=0 && (!DataTableValueExists(true,m+"Prop256") ||
+                        DataTableGetString(true,m+"Prop256")!=UMS_LoadString(k+"Prop256"))) { return false; }
+                    if ((bits&1024)!=0 && (!DataTableValueExists(true,m+"Prop1024") ||
+                        DataTableGetInt(true,m+"Prop1024")!=UMS_LoadInt(k+"Prop1024"))) { return false; }
+                }
+            }
+        }
+        slot+=1;
+    }
+    return true;
+}
+
+bool UMSP50_RowCapture(string key,string owner,int id,int parent,int kind,bool declared) {
+    bool panel=kind==c_triggerControlTypePanel;
+    if (!panel && (id>0)!=(parent>0 && declared)) { return false; }
+    if (id<=0) { return id==0 || id==c_invalidDialogControlId; }
+    return declared && UMSP50_Linked(key,id,owner,parent,kind,panel);
+}

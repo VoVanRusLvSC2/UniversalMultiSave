@@ -37,3 +37,17 @@ def collect(facts, state, groups, claims, other_sources):
                 or groups[host][0][1] not in claims):
             continue
         state.panel_shells[host] = (panel,cell,modal,before,after)
+        plans = [row for row in facts.get("panelRows", ()) if row and row[0][0]==panel]
+        if len(plans)!=1 or {r[0] for r in plans[0][1:]}!=set(state.panel_roots[panel][1]):
+            continue
+        members = {r[0] for r in plans[0]}
+        if any(name.split("[")[0] in text for name in members for text in other_sources):
+            continue
+        waits = set()
+        for (fn,local),fields,_ in facts.get("borrowedControls", ()):
+            if members.intersection(fields):
+                if local not in state.control_locals.get(fn, ()):
+                    break
+                waits.add((fn,local))
+        else:
+            state.panel_rows[host] = plans[0], sorted(waits)

@@ -13,7 +13,8 @@ def verify_panel_repairs(stream, ends, rows):
         raise ValueError("Panel shell inventory mismatch")
     entries = [r.split("\t") for r in rows if r.startswith("PanelRepair49\t")]
     if not entries:
-        if any(t.text=="UMSP49_Transfer" for t in stream):
+        if (any(t.text=="UMSP49_Transfer" for t in stream)
+                or any(r.startswith("PanelRows50\t") or "\tClosed template row." in r for r in rows)):
             raise ValueError("Unreported panel repair")
         return 0
     claims = {r.split("\t")[2] for r in rows if r.startswith(("DirectClaim48\tControl\t","BorrowedSlot48\tControl\t"))}
@@ -82,6 +83,8 @@ def verify_panel_repairs(stream, ends, rows):
     verify_panel_audit(entries, roots, phases["UMS_AutoSave"], phases["UMS_AutoPrepareFields"], checks, post)
     if shells:
         verify_shells(shells, roots, phases, checks, post, stream, ends)
+    from .panel_rows import verify_rows
+    verify_rows(rows, shells, locations, stream, ends, packed)
     return len(entries)
 
 

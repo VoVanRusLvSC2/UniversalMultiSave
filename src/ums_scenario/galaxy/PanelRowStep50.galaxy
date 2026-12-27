@@ -1,0 +1,5 @@
+cell50=@cell;
+        if (phase==0) {
+            if (!UMSP50_RowCapture(cell50,@owner,@target,@parent,@kind,@declared)) { return false; }
+        }
+        else if (!UMSP50_RowCell(cell50,root50,shell50,@target,@parent,@kind,@declared,@relative,@required,phase==1)) { return false; }
