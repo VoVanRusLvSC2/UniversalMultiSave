@@ -4,6 +4,10 @@ from ..presentation import binding_key
 from ..templates import galaxy
 
 
+HISTORY_KINDS = frozenset({"c_triggerControlTypeButton", "c_triggerControlTypeLabel",
+                           "c_triggerControlTypeCheckBox"})
+
+
 def render(plans):
     """Reuse the chronological journal, including interleaved equal-priority peers."""
     sections = {}
@@ -44,7 +48,7 @@ def bind(graph, certified, retained, handoffs, report, lines, checks, builders):
         if path not in retained or not isinstance(marker,int):
             continue
         kinds = [(child,graph.built[child][0]) for child in members]
-        if all(kind in ("c_triggerControlTypeButton","c_triggerControlTypeLabel") for _,kind in kinds):
+        if all(kind in HISTORY_KINDS for _,kind in kinds):
             plans[path] = kinds
     if not handoffs.bind_families(plans):
         return

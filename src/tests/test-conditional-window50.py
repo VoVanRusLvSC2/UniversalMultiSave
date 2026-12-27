@@ -199,3 +199,29 @@ assert "soundlink umsEmptySound;" in adapter and "UMSF50_FamilyHistory(2)" in ad
 assert adapter.index("soundlink umsEmptySound;") < adapter.index("UMSF50_FamilyHistory(2)")
 assert not index(handoffs.apply()+"\n"+adapter)["errors"]
 print("PASS mixed soundlink and retained family declarations")
+
+# The first checkbox is published via the window variable. The next
+# independent window uses an explicit parent as well.
+checkbox=joined.replace('libNtve_gf_CreateDialogItemButton(DialogLastCreated(),100,50,c_anchorBottom,0,25,StringExternal("a"),StringExternal("b"),"");',
+    'libNtve_gf_CreateDialogItemCheckBox(gv_Menu,100,50,c_anchorBottom,0,25,StringExternal("a"),false);')
+checkbox=checkbox.replace("ItemLabel(DialogLastCreated(),80","ItemLabel(gv_Other,80")
+checkbox=checkbox.replace("if(lv_selected==gv_Yes){DialogSetVisible(gv_Menu,PlayerGroupAll(),false);}", "")
+checkbox=checkbox.replace("else if(lv_selected==gv_No)", "if(lv_selected==gv_No)")
+checkbox="trigger gt_Toggle;\n"+checkbox.replace("void InitTriggers(){", """
+bool OnToggle(bool a,bool b){
+    if(EventDialogControl()==gv_Yes){return true;}
+    return false;
+}
+void InitTriggers(){
+    gt_Toggle=TriggerCreate("OnToggle");
+    TriggerAddEventDialogControl(gt_Toggle,c_playerAny,c_invalidDialogControlId,c_triggerControlEventTypeChecked);
+""")
+handoffs=Handoffs(checkbox)
+adapter,report=generate(checkbox,("gv_Menu",),("gv_Yes","gv_No"),expanded=True,handoffs=handoffs)
+assert "FamilyHistory50\tDialog\tgv_Menu" in report,report
+assert "c_triggerControlTypeCheckBox" in adapter
+check(handoffs.apply()+"\n"+adapter)
+for changed in (checkbox.replace("ItemLabel(gv_Other,80","ItemLabel(gv_Menu,80"),
+                checkbox.replace("ItemCheckBox(gv_Menu","ItemCheckBox(gv_Other")):
+    assert "RetainedWindow50\t" not in make(changed)[1]
+print("PASS retained checkbox history, explicit owner, foreign window rejection")

@@ -365,23 +365,27 @@ function umsRetainedWindows(sites,ctx) {
         // An unrelated subsequent dialog does not replace the control cursor.
         if([...implicit].some(n=>n.pos>=end.end && n.end<=fn.body.end) &&
            !umsFamilyExit(outer.slice(outer.indexOf(end)+1),stable,ctx)) continue;
+        // The published window and its implicit cursor coincide inside
+        // this contiguous, non-yielding sequence. Never accept a peer ID.
+        const claim=body.find(s=>binary(expr(s))==="=" && text(expr(s).left)===key);
+        const parent=e=>call(e)==="DialogLastCreated" || (claim && e.pos>=claim.end && text(e)===key);
         if(body.some(s=>{
             const e=expr(s);
             if(bindings.has(e)) {
                 if(binary(e)==="=") return ![key,...members].includes(text(e.left)) ||
                     call(e.right)!==(text(e.left)===key?"DialogLastCreated":"DialogControlLastCreated");
-                return !["libNtve_gf_CreateDialogItemButton","libNtve_gf_CreateDialogItemLabel"].includes(call(e)) ||
-                    call(e.arguments[0])!=="DialogLastCreated" || !e.arguments.slice(1).every(stable) ||
+                return !["libNtve_gf_CreateDialogItemButton","libNtve_gf_CreateDialogItemLabel","libNtve_gf_CreateDialogItemCheckBox"].includes(call(e)) ||
+                    !parent(e.arguments[0]) || !e.arguments.slice(1).every(stable) ||
                     (call(e)==="libNtve_gf_CreateDialogItemLabel" && text(e.arguments[8])!=="false");
             }
             if(create.has(call(e))) {
                 // Anonymous artwork is immutable and replayed by the parent.
                 return call(e)!=="libNtve_gf_CreateDialogItemLabel" ||
-                    call(e.arguments[0])!=="DialogLastCreated" || text(e.arguments[8])!=="false" ||
+                    !parent(e.arguments[0]) || text(e.arguments[8])!=="false" ||
                     !e.arguments.slice(1).every(stable);
             }
             if(call(e)==="DialogCreate") return e.arguments.length!==6 || !e.arguments.every(stable);
-            return !graphWrite(e) || call(e.arguments[0])!=="DialogLastCreated" ||
+            return !graphWrite(e) || !parent(e.arguments[0]) ||
                 !e.arguments.slice(1).every(stable);
         })) continue;
         let hides=0;
@@ -410,6 +414,7 @@ function umsRetainedWindows(sites,ctx) {
                     return false;
                 }
                 if(!call(p) || p.arguments[0]!==n) return false;
+                if(create.has(call(p)) && body.includes(p.parent) && p.parent.expression===p) continue;
                 if(call(p)==="UMSL47_HideDialog" && p.arguments.length===1) {hides++;continue;}
                 if(graphWrite(p) || (call(p)==="DialogIsVisible" && p.arguments.length===2 &&
                    !shadow.has(call(p)))) continue;
@@ -461,6 +466,7 @@ function umsNextFamily(list,start,stable,{tag,text,expr,call,binary,create,shado
     const make=expr(list[start]);
     if(call(make)!=="DialogCreate" || shadow.has("DialogCreate") || collisions.has("DialogCreate") ||
        make.arguments.length!==6 || !make.arguments.every(stable)) return false;
+    let published="";
     for(const stmt of list.slice(start+1)) {
         const node=expr(stmt);
         if(!node) return false;
@@ -472,8 +478,12 @@ function umsNextFamily(list,start,stable,{tag,text,expr,call,binary,create,shado
         const name=call(e);
         if(!name || shadow.has(name) || collisions.has(name) ||
            umsUIArities.get(name)!==e.arguments.length) return false;
-        if(assigned && name==="DialogLastCreated") continue;
-        if(call(e.arguments[0])!=="DialogLastCreated" || e.arguments[0].arguments.length ||
+        if(assigned && name==="DialogLastCreated") {
+            published=tag(node.left)==="Identifier"?text(node.left):"";
+            continue;
+        }
+        if(!e.arguments.length || !((published && text(e.arguments[0])===published) ||
+           (call(e.arguments[0])==="DialogLastCreated" && !e.arguments[0].arguments.length)) ||
            shadow.has("DialogLastCreated") || collisions.has("DialogLastCreated") ||
            !e.arguments.slice(1).every(stable)) return false;
         if(create.has(name)) return true;

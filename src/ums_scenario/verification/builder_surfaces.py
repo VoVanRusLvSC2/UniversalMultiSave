@@ -122,7 +122,7 @@ def verify_family(record,rows,words,ends,phases,packed):
 
 def verify_history(histories, retained, rows, packed, phases, words, ends):
     """Match the actual allocation, older child slots and the four I/O phases."""
-    from ..compiler.family_history import render
+    from ..compiler.family_history import HISTORY_KINDS, render
     owners = {r[2]:r[5] for r in retained}
     kinds = {(r[3],r[2]):r[4] for r in (line.split("\t") for line in rows)
              if r[0]=="BuilderControl49" and r[5]=="Child"}
@@ -138,7 +138,7 @@ def verify_history(histories, retained, rows, packed, phases, words, ends):
         if packed.count(f'{path}=UMSF50_Publish("{key}",{path},DialogLastCreated());')!=1:
             raise ValueError("Missing family publication "+path)
         plans[path]=[(c,kinds.get((path,c))) for c in children.split(",")]
-        if any(t not in ("c_triggerControlTypeButton","c_triggerControlTypeLabel") for _,t in plans[path]):
+        if any(t not in HISTORY_KINDS for _,t in plans[path]):
             raise ValueError("Invalid history member type "+path)
     for code in [galaxy("FixedWindow49"),*render(plans)]:
         variants={"".join(t.text for t in tokens(s)) for s in (code,index_table_names(code))}
