@@ -1,5 +1,20 @@
 # Pre-1.0 coverage check
 
+## R1096 focused check
+
+KSP 3 built in 84.7 seconds. Packed inspection found the delayed fade in
+worker 143. The resumed branch uses the NativeLib screen slot. The live
+branch retains the author's last-created getter. The compiler accepts only
+an isolated literal constructor, optional static border, immediate initial
+fade and a direct game-time wait followed by the delayed fade. A missing
+slot can be created on resume without replaying prior game actions.
+
+A simulation ran 100 resumes with a stale last-created register. Packed
+mutations of the slot, resume flag and target were rejected. Coverage is
+unchanged at 277 Supported and 34 Partial. This fixes the continuation
+target only. The full screen button lifetime, click routing across loads
+and exact transition timing are still unverified in-game.
+
 ## R1095 focused check
 
 Probes vs Zealot 2 built in 299.5 seconds and passed packed Galaxy

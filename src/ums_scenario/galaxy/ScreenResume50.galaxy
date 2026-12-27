@@ -1,0 +1,15 @@
+if (uwScreenResume) {
+    if (libNtve_gf_ScreenButton(@slot)==c_invalidDialogControlId) {
+        @create
+        if (libNtve_gf_ScreenButton(@slot)!=c_invalidDialogControlId) {
+            @initial;
+        }
+    }
+    if (libNtve_gf_ScreenButton(@slot)!=c_invalidDialogControlId) {
+        @fade;
+    } else {
+        DataTableSetString(true,"UMS.FieldReport","Missing resumed screen button @slot");
+    }
+} else {
+    @original
+}

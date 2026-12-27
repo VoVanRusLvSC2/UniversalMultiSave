@@ -162,6 +162,8 @@ def verify_startup_bindings(stream, ends, rows):
     verify_key_inputs(stream, ends, rows)
     from ums_scenario.verification.named_inputs import verify as verify_named_inputs
     verify_named_inputs(stream, ends, rows)
+    from ums_scenario.verification.screen_wait import verify as verify_screen_wait
+    verify_screen_wait(stream, ends, rows)
     required = Counter()
     for row in rows:
         if not row.startswith("Supported\t"):

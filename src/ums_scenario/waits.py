@@ -773,6 +773,8 @@ def expand_waits(root, code, cinema=False, local_code="", local_files=None, regi
                 report.append(f"LastUnitContinuation\t{owner}\t{name}\tSaved live unit register in straight-line wait runs")
             if "bool uwSkip47Active=false;" in worker:
                 report.append(f"SkipContinuation\t{owner}\t{name}\tRestore active skip scope and audience. Prior skip votes unavailable.")
+            if "bool uwScreenResume=false;" in worker:
+                report.append(f"ScreenContinuation50\t{owner}\t{name}\tNativeLib slot rebound for delayed fade. Visual timing approximate.")
             if "bool uwMarkerResume=false;" in worker:
                 report.append(f"MarkerContinuation\t{owner}\t{name}\tResume with stored marker instead of the native last-created ID")
             for target, depth in chain:

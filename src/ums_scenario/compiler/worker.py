@@ -58,6 +58,8 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), markers=(
 
     from .marker_wait import marker_resume
     actions, marker_bound = marker_resume(actions[guard.end():],() if "uwMarkerResume" in pre else markers)
+    from .screen_wait import bind as bind_screen_wait
+    actions, screen_bound = bind_screen_wait(actions, code)
     actions, _ = lower_timer_waits(actions, code)
     inline, actions = action_locals("\n".join(canonical(parse(actions))))
     from .loop_cursor import player_loops
@@ -310,6 +312,8 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), markers=(
         "    fixed uwDelay;",
     ]
 
+    if screen_bound:
+        lines.append("    bool uwScreenResume=false;")
     if marker_bound:
         lines.append("    bool uwMarkerResume=false;")
     if handoffs:
@@ -332,6 +336,7 @@ def wait_worker(name, body, owner, code="", film=False, *, readers=(), markers=(
     lines += [
         f"    uwSlot=UMSW_Claim({owner});",
         "    if (uwSlot>0) {",
+        *(["        uwScreenResume=true;"] if screen_bound else []),
         *(["        uwMarkerResume=true;"] if marker_bound else []),
         *(["        uwProfileResume=true;"] if profile_label else []),
         "        uwPc=uwStep[uwSlot];",
