@@ -38,6 +38,8 @@ a, r = generate(source, [], [], expanded=True)
 assert "LayoutSlots50" in r and check(a, r) == 1
 
 assert "2 bindings, 2 vacant slots." in r
+from ums_scenario.presentation import index_table_names
+assert check(index_table_names(a), r) == 1
 for src in [
     source.replace("UI/Other", "UI/Cell1"),
     source.replace("UI/Cell2", "UI/Cell1"),
@@ -61,6 +63,9 @@ def reject(code, rows):
     raise AssertionError("an invalid layout array was accepted")
 
 
+indexed = index_table_names(a)
+assert "UMSX_TableKey(channel)" in indexed
+reject(indexed.replace("UMSX_TableKey(channel)", "UMSX_TableKey(other)"), r)
 for x,y in [
     ("i0,0)) { return; }", "i0,1)) { return; }"),
     ("i0,2)) { return false; }", "i0,1)) { return false; }"),

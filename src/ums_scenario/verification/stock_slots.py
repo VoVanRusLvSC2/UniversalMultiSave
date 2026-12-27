@@ -4,7 +4,7 @@ from collections import Counter, defaultdict
 
 from ..compiler.stock_slots import StockSlots
 from ..parser.lexer import tokens
-from ..presentation import binding_key
+from ..presentation import binding_key, index_table_names
 from ..templates import galaxy
 
 
@@ -55,7 +55,8 @@ def verify_stock_slots(stream, ends, rows):
         raise ValueError("Missing or duplicate stock slot check")
     if not plans:
         return
-    words = [t.text for t in stream]
+    local = re.compile(r"^umsLocal_(k|i0|p|mask)_*$")
+    words = [local.sub(r"\1", t.text) if t.text.startswith("umsLocal_") else t.text for t in stream]
     phases = ("UMS_AutoSave", "UMS_AutoCheckFields", "UMSX_Prepare", "UMS_AutoPrepareFields")
     bodies = {}
     for i, word in enumerate(words):
@@ -68,18 +69,24 @@ def verify_stock_slots(stream, ends, rows):
     if set(bodies) != set(phases):
         raise ValueError("Missing layout array dispatcher")
 
-    def require(source, anchor, region=(0, len(words))):
-        expected = [t.text for t in tokens(source)]
-        offset = expected.index(anchor)
+    def require(source, anchor, region=(0, len(words)), *, journal=False):
         lo, hi = region
         starts = positions.get(anchor)
         if starts is None:
-            starts = (i for i in range(lo, hi) if words[i] == anchor)
-        if sum(lo <= i-offset and i-offset+len(expected) <= hi and
-               words[i-offset:i-offset+len(expected)] == expected for i in starts) != 1:
+            starts = [i for i in range(lo, hi) if words[i] == anchor]
+        # The map instrumenter indexes computed DataTable names. Accept
+        # only its exact emitted variant or the original verification unit.
+        variants = {source, index_table_names(source)} if journal else {source}
+        matches = 0
+        for variant in variants:
+            expected = [t.text for t in tokens(variant)]
+            offset = expected.index(anchor)
+            matches += sum(lo <= i-offset and i-offset+len(expected) <= hi and
+                           words[i-offset:i-offset+len(expected)] == expected for i in starts)
+        if matches != 1:
             raise ValueError(f"Missing or altered stock slot validation in {anchor}")
 
-    require(galaxy("StartupPosition48"), "UMSF49_StockState")
+    require(galaxy("StartupPosition48"), "UMSF49_StockState", journal=True)
     for field, plan in plans.items():
         name = plan.symbol(field)
         key = binding_key(field, "Control")
