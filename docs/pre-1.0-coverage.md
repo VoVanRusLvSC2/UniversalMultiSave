@@ -78,6 +78,30 @@ The R1067 comparison found zero missing fields and flagged one missing UI eviden
 
 All 149 selected regression scripts exited successfully. The simulated loop fixture retired one child at a time for 100 cycles, prepared each checkpoint twice, checked the surviving siblings and positions, then retired and recreated the parent. This run did not test SC2 rendering or gameplay. Star Party has 43 registered fields without a reconstruction route.
 
+## R1074 startup dialog verification
+
+All 12 maps built from the compiler at `ef427ca` and passed packed Galaxy inspection. The stricter sibling-order verifier at `e21281c` was also run on the affected Zombie Fallen archive. Compared with R1072, the inventory gained one supported dialog and three entries documenting its restoration. No fields or UI evidence disappeared.
+
+| Map | Supported | Partial | External skipped |
+| --- | ---: | ---: | ---: |
+| Star Party | 1268 | 114 | 0 |
+| Ultimate Boss Battles | 1332 | 86 | 0 |
+| Roleplaying | 1629 | 16 | 0 |
+| Mercs Episode 3 | 853 | 34 | 0 |
+| Zombie Fallen | 708 | 42 | 0 |
+| Unitazophobia | 618 | 59 | 1 |
+| KSP 3 | 277 | 34 | 0 |
+| Ice Baneling Escape 2 | 549 | 24 | 2 |
+| Zombie World | 302 | 1 | 0 |
+| Mining Station Rescue | 143 | 2 | 0 |
+| StarCraft Fortress | 181 | 1 | 0 |
+| Probes vs Zealot 2 | 912 | 54 | 0 |
+| **Total** | **8772** | **467** | **3** |
+
+Zombie Fallen's camera lock window now requires a complete constructor roster, a valid saved layout and a successful live readback. The original constructor remains responsible for allocation. The new negative fixtures reject unbound children, escaped handles, destruction, incomplete child evidence, altered guards and reordered siblings. The selected regression suite passed all 149 scripts. The new builder fixture also passed separately.
+
+The strict coverage check still fails on 467 partial fields and three external omissions. There are no Blocked, Unsupported or Unstable verdicts in the field inventory. Gameplay, native compilation of these maps and network behavior have not been verified by this batch.
+
 ## Reproduction
 
 Use a CSV manifest with columns `map,revision,report,sha256` for each run. Each report path is relative to its manifest. Keep map identifiers stable and use one revision for the candidate run.

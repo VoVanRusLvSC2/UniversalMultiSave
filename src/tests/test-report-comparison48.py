@@ -5,7 +5,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]/"tools"))
-from compare_scenario_reports import compare, compare_files, needs_review, read_manifest
+from compare_scenario_reports import compare, compare_files, needs_review, read_manifest, review_counts
 
 
 def reject(fn):
@@ -115,6 +115,8 @@ with tempfile.TemporaryDirectory() as tmp:
                                                      hashlib.sha256(before.read_bytes()).hexdigest()))
     regression = compare_files(previous, manifest)
     assert not regression["ui_changes"] and needs_review(regression)
+    assert review_counts(regression)["regressed_to_partial"] == 1
+    assert review_counts(regression, require_full=True)["Partial"] >= 1
     reject(lambda: snapshot(unchanged+"DelayedFactory48\tControl\tmenu[2]"))
     print("PASS UI regressions remain visible across unchanged Partial verdicts and equal totals")
     transfers = "Displaced48\tControl\tmenu[i0]\tpanel[i0]\t"

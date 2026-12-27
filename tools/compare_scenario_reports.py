@@ -256,15 +256,26 @@ def compare_files(baseline, current):
     return result
 
 
-def needs_review(result, *, require_full=False):
-    unsafe = STATES - {"Supported"} if require_full else {"Blocked", "Unsupported", "Unstable"}
+def review_counts(result, *, require_full=False):
+    """Separate residual coverage gaps from regressions in the new build."""
+    reasons = Counter()
     for row in result["maps"].values():
-        if row.get("external_unaccounted") or (require_full and row.get("external_skipped")):
-            return True
-        if row["missing"] or row["ui_lost"] or row["ui_review_added"] or any(row["states"].get(s) for s in unsafe):
-            return True
-    return any(item["before"] == "Supported" and item["after"] == "Partial"
-               for item in result["changes"])
+        for key in ("missing", "ui_lost", "ui_review_added"):
+            reasons[key] += row[key]
+        reasons["external_unaccounted"] += len(row.get("external_unaccounted", ()))
+        if require_full:
+            reasons["external_skipped"] += len(row.get("external_skipped", ()))
+            reasons["Partial"] += row["states"].get("Partial", 0)
+        for state in ("Blocked", "Unsupported", "Unstable"):
+            reasons[state] += row["states"].get(state, 0)
+    reasons["regressed_to_partial"] = sum(
+        item["before"]=="Supported" and item["after"]=="Partial" for item in result["changes"]
+    )
+    return +reasons
+
+
+def needs_review(result, *, require_full=False):
+    return bool(review_counts(result, require_full=require_full))
 
 
 def main():
@@ -285,8 +296,9 @@ def main():
         print("Remaining Partial", remaining)
         for label in ("external_skipped", "external_unaccounted"):
             print(label, sum(len(row[label]) for row in result["maps"].values()))
-    if needs_review(result, require_full=args.require_full):
-        raise SystemExit("Review lost UI bindings, missing fields and coverage regressions")
+    reasons = review_counts(result, require_full=args.require_full)
+    if reasons:
+        raise SystemExit("Coverage check failed (" + ", ".join(f"{k}={v}" for k,v in reasons.items()) + ")")
 
 
 if __name__ == "__main__":
