@@ -624,7 +624,7 @@ function umsConfigWrites(text, key) {
 
 // Only follow direct wrappers with a guaranteed objective constructor.
 // Restore sampled position, tooltip and color without calling user code.
-function umsCampaignPings(text) {
+function umsCampaignPings(text,checked=false) {
     const file=umsAnalysisFile("objectives.galaxy",text);
     if(file.parseDiagnostics.length || file.additionalSyntacticDiagnostics.length) return null;
     const tag=n=>n && sdk_utils.getKindName(n.kind);
@@ -677,6 +677,7 @@ function umsCampaignPings(text) {
         if(model===null) unsafe.add(field);
         else recipes.set(field,[model,n.pos]);
     }
+    if(checked) return JSON.stringify(umsStaticMarkers(file,recipes,unsafe,{tag,spell,call}));
     return JSON.stringify([...recipes].filter(([field])=>!unsafe.has(field))
         .sort((a,b)=>a[1][1]-b[1][1]).map(([field,[model]])=>[field,model]));
 }

@@ -313,3 +313,39 @@ for(let i=0;i<100;i++){
 }
 """)
 print("PASS finite marker position and tint readback x100, expiry clock stays unverified")
+
+# Every member of a record array needs its own concrete saved readback.
+array="""
+struct Group {int[3] icons;};
+Group gv_ui;
+void Make() {
+    PingCreate(PlayerGroupAll(),"Main",Point(1,2),Color(1,2,3),0.0);
+    gv_ui.icons[0]=PingLastCreated();
+    PingSetTooltip(PingLastCreated(),StringExternal("Info"));
+    libVCMI_gf_CreateObjectivePing(true,Point(3,4));
+    gv_ui.icons[2]=PingLastCreated();
+}
+void Done() { PingDestroy(gv_ui.icons[0]); PingDestroy(gv_ui.icons[2]); }
+"""
+def family(text):
+    return objective_pings(text,SimpleNamespace(capture=[],restore=[]))
+body, fields=family(array)
+assert body.count("Persistent marker mismatch")==2
+released=" ".join(f"PingDestroy({f}); {f}=0;" for f in fields)
+owners=presentation_owners(array,released,"",fields,body)
+assert owners["gv_ui.icons[]"].startswith("Checked permanent")
+assert not presentation_owners(array,released,"",fields,body,{"gv_ui"})["gv_ui.icons[]"].startswith("Checked")
+for extra in ("Use(gv_ui);","Use(gv_ui.icons);","Use(gv_ui.icons[1]);",
+              "gv_ui.icons[i]=c_invalidPingId;","PingSetUnit(PingLastCreated(),u);"):
+    assert "Persistent marker mismatch" not in family(array+"void Leak(){"+extra+"}")[0]
+rows=[f"PersistentMarker\tPing\t{f}\tFactory" for f in fields]
+rows.append("Supported\tPing\tgv_ui.icons[i0]\t"+owners["gv_ui.icons[]"])
+for valid,script in [(True,body),(False,body.replace("PingGetRotation(gv_ui.icons[2])","0.0"))]:
+    stream=list(tokens(script))
+    try:
+        verify_marker_state(stream,pairs(stream),rows)
+    except ValueError:
+        assert not valid
+    else:
+        assert valid
+print("PASS record marker arrays, whole-object aliases, dynamic writes and individual packed checks")

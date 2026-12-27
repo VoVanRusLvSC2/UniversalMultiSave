@@ -145,7 +145,7 @@ def emit(recipes, transformed, lifecycle):
     return "\n".join([*drop, *save, "}", *load, "}", ""]), managed
 
 
-def presentation_owners(original, transformed, repaint, markers, marker_source=""):
+def presentation_owners(original, transformed, repaint, markers, marker_source="", excluded=()):
     """Credit a handle family only if all actual slots have matching lifetime hooks."""
     source = clean(original)
     final = clean(transformed)
@@ -193,9 +193,15 @@ def presentation_owners(original, transformed, repaint, markers, marker_source="
                     continue
                 import hashlib
                 key="Marker"+hashlib.sha256(family.encode()).hexdigest()[:16]
-                strict=(family in slots and f'"Persistent marker mismatch {key}"' in marker_source
-                        and f'UMS_PingState("{key}",{family},false);' in marker_source
-                        and f'UMS_PingState("{key}",{family},true);' in marker_source)
+                members={field for field in slots if shape(field)==family}
+                strict=family.split("[")[0].split(".")[0] not in excluded
+                for field in members:
+                    token="Marker"+hashlib.sha256(field.encode()).hexdigest()[:16]
+                    if (f'"Persistent marker mismatch {token}"' not in marker_source
+                            or f'UMS_PingState("{token}",{field},false);' not in marker_source
+                            or f'UMS_PingState("{token}",{field},true);' not in marker_source):
+                        strict=False
+                        break
                 if family in slots and f'"Timed marker mismatch {key}"' in marker_source:
                     result[family] = "Timed marker properties checked. Remaining expiry clock unverified"
                     continue

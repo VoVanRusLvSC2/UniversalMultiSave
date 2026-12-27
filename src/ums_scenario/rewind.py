@@ -199,12 +199,16 @@ def marker_preflight(markers, lifecycle):
 def objective_pings(source, lifecycle):
     """Recreate only persistent markers with an unambiguous factory and a named destination."""
     markers = persistent_arrays(source,scalar=True)
+    arrays = set()
     if "libVCMI_gf_CreateObjectivePing" in source or "PingCreate" in source:
         import json
         from .frontend.recovery_ast import _parser_input, _worker_parser
         vm,_=_worker_parser()
         pairs=vm.get("umsCampaignPings")(_parser_input(source))
-        for field, model in json.loads(pairs or "[]"):
+        campaign = json.loads(pairs or "[]")
+        if any("[" in row[0] for row in campaign):
+            arrays.update(json.loads(vm.get("umsCampaignPings")(_parser_input(source),True) or "[]"))
+        for field, model in campaign:
             key="Marker"+hashlib.sha256(field.encode()).hexdigest()[:16]
             # VoidCampaignMissionLib also activates a sound trigger. Recreate
             # just the persistent shell. UMS_PingState replays scale and tooltip.
@@ -232,7 +236,7 @@ def objective_pings(source, lifecycle):
         save.append(f'    UMS_SaveBool("{key}Live",{field}>0);')
         save.append(f'    if ({field}>0) {{ UMS_SaveBool("{key}Attached",PingGetUnit({field})!=null); UMS_PingState("{key}",{field},true); }}')
         restore = template
-        if field in checked:
+        if field in checked or field in arrays:
             check = galaxy("CheckFreeMarker")
             if field in finite:
                 check = check.replace("Persistent marker mismatch", "Timed marker mismatch")

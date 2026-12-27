@@ -225,6 +225,12 @@ def verify_marker_state(stream, ends, rows):
     """Match both generated lifecycle functions to the same stable marker IDs."""
     import hashlib
     fields=[r.split("\t")[2] for r in rows if r.startswith("PersistentMarker\tPing\t")]
+    from ums_scenario.source import shape
+    from ums_scenario.templates import galaxy
+    checked={shape(r.split("\t")[2]) for r in rows if r.startswith("Supported\tPing\t")
+             and "\tChecked permanent marker " in r}
+    if checked - {shape(f) for f in fields}:
+        raise ValueError("Missing checked marker family")
     if not fields:
         return
     if len(set(fields))!=len(fields):
@@ -255,7 +261,10 @@ def verify_marker_state(stream, ends, rows):
                        f'{field}=PingCreate(',f'{field}=umsrPrevious;']
             steps.append(f'UMS_PingState("{key}",{field},{mode})')
             if mode=="false":
-                steps.extend([f'PingGetDuration({field})!=UMS_LoadReal("{key}Duration")',
+                steps.append(f'PingGetDuration({field})!=UMS_LoadReal("{key}Duration")')
+                if shape(field) in checked:
+                    steps.append(galaxy("CheckFreeMarker").replace("@field",field).replace("@key",key))
+                steps.extend([
                               f'PingGetUnit({field})!=umsrTarget',f'PingIsVisible({field})!=UMS_LoadBool("{key}")',
                               f'PingDestroy({field});{field}=0;'])
             for step in steps:

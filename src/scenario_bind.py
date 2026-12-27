@@ -860,7 +860,7 @@ def expand(
         from ums_scenario.compiler.circles import instrument as instrument_circles
         runtime = instrument_circles(original, runtime, scripts, clock_keys, locals_.values())
         owners.update(
-            vision.presentation_owners(original, transformed, repaint, markers, marker_source)
+            vision.presentation_owners(original, transformed, repaint, markers, marker_source, scripts.include_names)
         )
     if expanded:
         from ums_scenario.rewind import rewind_facts
