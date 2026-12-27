@@ -1,5 +1,19 @@
 # Pre-1.0 coverage check
 
+## R1400 publication checks at `c73f36a`
+
+The 12-map batch and packed checks took 558.81 seconds. All 334 Partial
+fields and three external exclusions remain open. No prior field or UI
+mechanism was lost. The 34 focused test suites passed.
+
+Four control fields gained five observed assignment sites. Boss now checks
+the parent of surviving portrait controls and recognizes two additional
+hero-selection assignments. Mercs and Probes vs Zealot 2 now have typed
+constructor evidence for their buff controls. Reading through setter
+arguments establishes handle identity only. It does not authorize replay
+of a catalog lookup, or prove that a destroyed control can be rebuilt.
+No in-game behavior was verified in this batch.
+
 ## R1395 full batch at `5ad72e0`
 
 **Release held.** Of the 429 original Partial fields, 95 now pass the
